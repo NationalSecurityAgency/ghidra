@@ -194,9 +194,10 @@ class FunctionDefinitionDB extends DataTypeDB implements FunctionDefinition {
 	private void doReplaceWith(FunctionDefinition functionDefinition) {
 
 		boolean isResolveCacheOwner = false;
-
+		boolean isEquivalenceCacheOwner = false;
 		try {
 			isResolveCacheOwner = dataMgr.activateResolveCache();
+			isEquivalenceCacheOwner = dataMgr.activateEquivalenceCache();
 			checkDeleted();
 			doReplaceWith(functionDefinition, true);
 		}
@@ -206,6 +207,9 @@ class FunctionDefinitionDB extends DataTypeDB implements FunctionDefinition {
 		finally {
 			if (isResolveCacheOwner) {
 				dataMgr.processResolveQueue(true);
+			}
+			if (isEquivalenceCacheOwner) {
+				dataMgr.clearEquivalenceCache();
 			}
 		}
 	}
