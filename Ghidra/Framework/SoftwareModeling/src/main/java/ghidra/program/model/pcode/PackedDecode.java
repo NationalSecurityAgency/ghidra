@@ -395,6 +395,16 @@ public class PackedDecode implements Decoder, Closeable {
 	}
 
 	@Override
+	public boolean peekBool(AttributeId attribId) throws DecoderException {
+		Position tmpPos = inStream.allocatePosition();
+		tmpPos.copy(endPos);
+		openElement();
+		boolean res = readBool(attribId);
+		endPos.copy(tmpPos);
+		return res;
+	}
+
+	@Override
 	public long readSignedInteger() throws DecoderException {
 		byte header1 = curPos.getNextByte();
 		if ((header1 & HEADEREXTEND_MASK) != 0) {
@@ -423,6 +433,16 @@ public class PackedDecode implements Decoder, Closeable {
 		findMatchingAttribute(attribId);
 		long res = readSignedInteger();
 		curPos.copy(startPos);
+		return res;
+	}
+
+	@Override
+	public long peekSignedInteger(AttributeId attribId) throws DecoderException {
+		Position tmpPos = inStream.allocatePosition();
+		tmpPos.copy(endPos);
+		openElement();
+		long res = readSignedInteger(attribId);
+		endPos.copy(tmpPos);
 		return res;
 	}
 
@@ -490,6 +510,16 @@ public class PackedDecode implements Decoder, Closeable {
 	}
 
 	@Override
+	public long peekUnsignedInteger(AttributeId attribId) throws DecoderException {
+		Position tmpPos = inStream.allocatePosition();
+		tmpPos.copy(endPos);
+		openElement();
+		long res = readUnsignedInteger(attribId);
+		endPos.copy(tmpPos);
+		return res;
+	}
+
+	@Override
 	public String readString() throws DecoderException {
 		byte header1 = curPos.getNextByte();
 		if ((header1 & HEADEREXTEND_MASK) != 0) {
@@ -513,6 +543,16 @@ public class PackedDecode implements Decoder, Closeable {
 		findMatchingAttribute(attribId);
 		String res = readString();
 		curPos.copy(startPos);
+		return res;
+	}
+
+	@Override
+	public String peekString(AttributeId attribId) throws DecoderException {
+		Position tmpPos = inStream.allocatePosition();
+		tmpPos.copy(endPos);
+		openElement();
+		String res = readString(attribId);
+		endPos.copy(tmpPos);
 		return res;
 	}
 

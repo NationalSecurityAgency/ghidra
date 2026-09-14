@@ -81,6 +81,8 @@ void test_signed_attributes(ostringstream &outStream,Encoder &encoder,Decoder &d
   encoder.closeElement(ELEM_ADDR);
   istringstream inStream(outStream.str());
   decoder.ingestStream(inStream);
+  int8 peekval = decoder.peekSignedInteger(ATTRIB_DESTRUCTOR);
+  ASSERT_EQUALS(peekval, -0xabcdefa);
   uint4 el = decoder.openElement(ELEM_ADDR);
   uint4 flags = 0;
   for(;;) {
@@ -153,6 +155,8 @@ void test_unsigned_attributes(ostringstream &outStream,Encoder &encoder,Decoder 
   encoder.closeElement(ELEM_ADDR);
   istringstream inStream(outStream.str());
   decoder.ingestStream(inStream);
+  uint8 peekval = decoder.peekUnsignedInteger(ATTRIB_FORMAT);
+  ASSERT_EQUALS(peekval, 0x30101010101);
   uint4 el = decoder.openElement(ELEM_ADDR);
   uint8 val = decoder.readUnsignedInteger(ATTRIB_ALIGN);
   ASSERT_EQUALS(val, 3);
@@ -275,6 +279,8 @@ void test_attributes(ostringstream &outStream,Encoder &encoder,Decoder &decoder)
   encoder.closeElement(ELEM_DATA);
   istringstream inStream(outStream.str());
   decoder.ingestStream(inStream);
+  ASSERT_EQUALS(decoder.peekBool(ATTRIB_BIGENDIAN),false);
+  ASSERT_EQUALS(decoder.peekString(ATTRIB_VALUE),"hello");
   uint4 el = decoder.openElement(ELEM_DATA);
   bool bval = decoder.readBool(ATTRIB_ALIGN);
   ASSERT(bval);

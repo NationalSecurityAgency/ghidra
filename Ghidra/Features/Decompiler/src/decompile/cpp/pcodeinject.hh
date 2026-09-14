@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -24,6 +24,7 @@
 namespace ghidra {
 
 class Architecture;
+class FuncCallSpecs;
 
 extern AttributeId ATTRIB_DYNAMIC;	///< Marshaling attribute "dynamic"
 extern AttributeId ATTRIB_INCIDENTALCOPY;	///< Marshaling attribute "incidentalcopy"
@@ -104,7 +105,8 @@ public:
     CALLFIXUP_TYPE = 1,		///< Injection that replaces a CALL
     CALLOTHERFIXUP_TYPE = 2,	///< Injection that replaces a user-defined p-code op, CALLOTHER
     CALLMECHANISM_TYPE = 3,	///< Injection to patch up data-flow around the caller/callee boundary
-    EXECUTABLEPCODE_TYPE = 4	///< Injection running as a stand-alone p-code script
+    EXECUTABLEPCODE_TYPE = 4,	///< Injection running as a stand-alone p-code script
+    MODIFY_TYPE = 5		///< Makes (arbitrary) changes at call-site after parameter recovery
   };
 protected:
   string name;			///< Formal name of the payload
@@ -141,6 +143,8 @@ public:
   virtual void inject(InjectContext &context,PcodeEmit &emit) const=0;
 
   virtual void decode(Decoder &decoder)=0;		///< Decode \b this payload from a stream
+  virtual void decodeAdditional(Decoder &decoder) {
+    throw LowlevelError("Duplicate payload: "+getName()); }	///< Decode additional information from a stream
   virtual void printTemplate(ostream &s) const=0;	///< Print the p-code ops of the injection to a stream (for debugging)
   string getName(void) const { return name; }		///< Return the name of the injection
   int4 getType(void) const { return type; }		///< Return the type of injection (CALLFIXUP_TYPE, CALLOTHERFIXUP_TYPE, etc.)
@@ -170,6 +174,66 @@ public:
   virtual ~ExecutablePcode(void) { if (emitter != (PcodeEmit *)0) delete emitter; }
   virtual string getSource(void) const { return source; }
   uintb evaluate(const vector<uintb> &input);		///< Evaluate the snippet on the given inputs
+};
+
+/// \brief Replace a CALL immediately with empty p-code
+///
+/// The CALL/CALLIND/CALLOTHER is removed during initial p-code generation and replaced with a dead COPY.
+class InjectPayloadEmpty : public InjectPayload {
+public:
+  InjectPayloadEmpty(const string &nm,int4 type) : InjectPayload(nm,type) {}	///< Constructor
+  virtual void inject(InjectContext &context,PcodeEmit &emit) const;
+  virtual string getSource(void) const { return "Internal"; }
+  virtual void printTemplate(ostream &s) const { s << "--empty--"; }
+  virtual void decode(Decoder &decoder) { throw LowlevelError("Trying to decode InjectPayloadEmpty built-in"); }
+};
+
+/// \brief A class that modifies p-code at a specific CALL site
+///
+/// Instances are associated with FuncCallSpecs and then the apply() method is called
+/// for a particular CALL/CALLIND site to make p-code modifications.
+/// This class is designed to be built internally by the PcodeInjectLibrary.
+class CallModify : public InjectPayload {
+public:
+  CallModify(const string &nm) : InjectPayload(nm,MODIFY_TYPE) {}	///< Constructor
+  virtual void inject(InjectContext &context,PcodeEmit &emit) const {}	///< Inject nothing
+  virtual string getSource(void) const { return "Internal"; }
+  virtual void printTemplate(ostream &s) const { s << "--modify: " << name << "--"; }
+  virtual void decode(Decoder &decoder) { throw LowlevelError("Trying to decode CallModify built-in"); }
+
+  /// \brief Apply \b this modification, if possible, given a specific call site
+  ///
+  /// Attempt to change data-flow and/or control-flow. Return \b true if a modification is completed
+  /// or if the modification is not possible, in which case FuncCallSpecs::cannotModify() will return \b true.
+  /// Returning \b false indicates that the environment is not yet ready for the modification and that
+  /// another attempt should be made later.
+  /// \param data is the function to modify
+  /// \param fspec is the specification for the call site
+  /// \return \b true if the modification was successful or is never possible
+  virtual bool apply(Funcdata &data,FuncCallSpecs *fspec)=0;
+};
+
+/// \brief Remove a CALL/CALLIND p-code op
+///
+/// Modification is delayed until call parameters are determined.
+/// The effect of the CALL is intended to be present but hidden.
+class HideCall : public CallModify {
+  static bool canBeHidden(Funcdata &data,FuncCallSpecs *fspec);
+public:
+  HideCall(void) : CallModify("__hide") {}
+  virtual bool apply(Funcdata &data,FuncCallSpecs *fspec);
+};
+
+/// \brief Remove a CALL/CALLIND p-code op and alter control-flow so the CALL site is unreachable
+///
+/// Modification is delayed until call parameters are determined.
+/// A CBRANCH must be the only flow to the basic block containing the CALL.  The CBRANCH condition is
+/// set (to \b false) so that flow can never reach the block.
+class HideCallFlow : public CallModify {
+  static bool canBeHidden(Funcdata &data,FuncCallSpecs *fspec);
+public:
+  HideCallFlow(void) : CallModify("__hide_flow") {}
+  virtual bool apply(Funcdata &data,FuncCallSpecs *fspec);
 };
 
 /// \brief A collection of p-code injection payloads
@@ -220,7 +284,7 @@ protected:
   /// \param injectid is the id of the InjectPayload to finalize
   virtual void registerInject(int4 injectid)=0;
 public:
-  PcodeInjectLibrary(Architecture *g,uint4 tmpbase) { glb = g; tempbase = tmpbase; }	///< Constructor
+  PcodeInjectLibrary(Architecture *g,uint4 tmpbase);		///< Constructor
   virtual ~PcodeInjectLibrary(void);				///< Destructor
   uint4 getUniqueBase(void) const { return tempbase; }		///< Get the (current) offset for building temporary registers
   int4 getPayloadId(int4 type,const string &nm) const;		///< Map name and type to the payload id

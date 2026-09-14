@@ -1296,6 +1296,40 @@
 	  <span class="emphasis"><em>compiler specification</em></span> for the Program. Users can extend the available set
 	  of call-fixups (see <a class="xref" href="DecompilerOptions.html#ExtensionOptions" title="Specification Extensions">Specification Extensions</a>).
 	</p>
+	<p>
+	  Built-in call-fixups are available for any Program. When installed on a called function,
+	  they affect the decompilation of its callers as follows:
+	</p>
+	<div class="variablelist"><dl class="variablelist">
+<dt><span class="term"><code class="code">__empty</code></span></dt>
+<dd>
+	      <p>
+		Removes the call and its effects before analysis, treating the called function as doing nothing.
+		If parameters were passed between the caller and the function, removing the call may cause
+		unintended data-flow in the surrounding code.
+	      </p>
+	    </dd>
+<dt><span class="term"><code class="code">__hide</code></span></dt>
+<dd>
+	      <p>
+		Hides the call after recovering its parameters. Surrounding code used only to compute the call's
+		arguments is also recursively removed.  The call cannot be hidden if its return value is used or
+		if it does not return; in these cases, the Decompiler leaves the call visible and emits a warning.
+	      </p>
+	    </dd>
+<dt><span class="term"><code class="code">__hide_flow</code></span></dt>
+<dd>
+	      <p>
+		Hides the call after recovering its parameters and forces the conditional branch leading to
+		its block to bypass that block, removing the block and simplifying the surrounding control
+		flow. This can hide a call to a function that does not return. If the return
+		value is used or the incoming flow cannot be modified, the call remains visible with a warning.
+	      </p>
+	      <p>
+		This is intended to hide failure paths in the control-flow, such as canary checks.
+	      </p>
+	    </dd>
+</dl></div>
       </dd>
 </dl></div>
     </div>

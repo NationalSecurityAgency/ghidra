@@ -316,6 +316,28 @@ void Funcdata::opInsertInput(PcodeOp *op,Varnode *vn,int4 slot)
   opSetInput(op,vn,slot);
 }
 
+/// Remove the the CALL/CALLIND/CALLOTHER from data-flow completely.
+/// Any associated INDIRECTs are converted to COPYs.
+/// \param fspec is the call specification associated with the PcodeOp
+void Funcdata::opRemoveCall(FuncCallSpecs *fspec)
+
+{
+  PcodeOp *op = fspec->getOp();
+  if (op->getOut() != (Varnode *)0)
+    throw LowlevelError("Trying to remove CALL op with output");
+  list<PcodeOp *>::iterator iter = op->getBasicIter();
+  list<PcodeOp *>::iterator begiter = op->getParent()->beginOp();
+  while(iter != begiter) {
+    --iter;
+    PcodeOp *indop = *iter;
+    if (indop->code() != CPUI_INDIRECT) break;
+    opRemoveInput(indop, 1);
+    opSetOpcode(indop, CPUI_COPY);
+  }
+  deleteCallSpecs(op);
+  opDestroy(op);
+}
+
 /// \param inputs is the number of operands the new op will have
 /// \param pc is the Address associated with the new op
 /// \return the new PcodeOp

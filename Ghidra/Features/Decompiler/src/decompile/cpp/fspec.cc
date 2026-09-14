@@ -3778,6 +3778,7 @@ FuncProto::FuncProto(void)
   flags = 0;
   injectid = -1;
   returnBytesConsumed = 0;
+  extrapop = ProtoModel::extrapop_unknown;
 }
 
 /// \param op2 is the other function prototype to copy into \b this
@@ -3801,8 +3802,8 @@ void FuncProto::copy(const FuncProto &op2)
 void FuncProto::copyFlowEffects(const FuncProto &op2)
 
 {
-  flags &= ~((uint4)(is_inline|no_return));
-  flags |= op2.flags & (is_inline|no_return);
+  flags &= ~((uint4)(is_inline|no_return|does_modify));
+  flags |= op2.flags & (is_inline|no_return|does_modify);
   injectid = op2.injectid;
 }
 
@@ -4016,16 +4017,20 @@ void FuncProto::clearInput(void)
   flags &= ~((uint4)voidinputlock); // If a void was locked in clear it
 }
 
-/// Set the id directly.
-/// \param id is the new id
-void FuncProto::setInjectId(int4 id)
+/// Set the inject directly.
+/// \param id is the id associated with the payload
+/// \param payload is the payload to set (may be null)
+void FuncProto::setInject(int4 id,InjectPayload *payload)
 
 {
-  if (id < 0)
+  if (payload == (InjectPayload *)0)
     cancelInjectId();
   else {
     injectid = id;
-    flags |= is_inline;
+    if (payload->getType() == InjectPayload::MODIFY_TYPE)
+      flags |= does_modify;
+    else
+      flags |= is_inline;
   }
 }
 
@@ -4033,7 +4038,7 @@ void FuncProto::cancelInjectId(void)
 
 {
   injectid = -1;
-  flags &= ~((uint4)is_inline);
+  flags &= ~((uint4)is_inline|does_modify);
 }
 
 /// \brief Update input parameters based on active trials
@@ -4504,7 +4509,7 @@ bool FuncProto::isCompatible(const FuncProto &op2) const
   }
 
   if (injectid != op2.injectid) return false;
-  if ((flags&(is_inline|no_return)) != (op2.flags&(is_inline|no_return)))
+  if ((flags&(is_inline|no_return|does_modify)) != (op2.flags&(is_inline|no_return|does_modify)))
     return false;
   if (effectlist.size() != op2.effectlist.size()) return false;
   for(int4 i=0;i<effectlist.size();++i)
@@ -4755,8 +4760,12 @@ void FuncProto::decode(Decoder &decoder,Architecture *glb)
       decoder.openElement();
       string injectString = decoder.readString(ATTRIB_CONTENT);
       injectid = glb->pcodeinjectlib->getPayloadId(InjectPayload::CALLFIXUP_TYPE,injectString);
-      flags |= is_inline;
       decoder.closeElement(subId);
+      InjectPayload *payload = glb->pcodeinjectlib->getPayload(injectid);
+      if (payload->getType() == InjectPayload::MODIFY_TYPE)
+	flags |= does_modify;
+      else
+	flags |= is_inline;
     }
     else if (subId == ELEM_INTERNALLIST) {
       store->decode(decoder,model);

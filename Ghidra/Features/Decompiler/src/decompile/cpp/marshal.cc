@@ -276,6 +276,30 @@ int4 XmlDecode::findMatchingAttribute(const Element *el,const string &attribName
   throw DecoderError("Attribute missing: " + attribName);
 }
 
+/// \brief Find the attribute string by name in the next unopened element
+///
+/// \param attribName is the attribute string to find
+/// \return the matching string
+const string &XmlDecode::peekAttribute(const string &attribName)
+
+{
+  const Element *el;
+  if (elStack.empty()) {
+    if (rootElement == (const Element *)0)
+      throw DecoderError("No next element for attribute: "+attribName);
+    el = rootElement;
+  }
+  else {
+    el = elStack.back();
+    List::const_iterator iter = iterStack.back();
+    if (iter == el->getChildren().end())
+      throw DecoderError("No next element for attribute: "+attribName);
+    el = *iter;
+  }
+  int4 index = findMatchingAttribute(el, attribName);
+  return el->getAttributeValue(index);
+}
+
 bool XmlDecode::readBool(void)
 
 {
@@ -291,6 +315,13 @@ bool XmlDecode::readBool(const AttributeId &attribId)
     return xml_readbool(el->getContent());
   int4 index = findMatchingAttribute(el, attribId.getName());
   return xml_readbool(el->getAttributeValue(index));
+}
+
+bool XmlDecode::peekBool(const AttributeId &attribId)
+
+{
+  const string &attribVal( peekAttribute(attribId.getName()) );
+  return xml_readbool(attribVal);
 }
 
 intb XmlDecode::readSignedInteger(void)
@@ -320,6 +351,17 @@ intb XmlDecode::readSignedInteger(const AttributeId &attribId)
     s.unsetf(ios::dec | ios::hex | ios::oct);
     s >> res;
   }
+  return res;
+}
+
+intb XmlDecode::peekSignedInteger(const AttributeId &attribId)
+
+{
+  const string &attribVal( peekAttribute(attribId.getName()) );
+  intb res = 0;
+  istringstream s(attribVal);
+  s.unsetf(ios::dec | ios::hex | ios::oct);
+  s >> res;
   return res;
 }
 
@@ -380,6 +422,17 @@ uintb XmlDecode::readUnsignedInteger(const AttributeId &attribId)
   return res;
 }
 
+uintb XmlDecode::peekUnsignedInteger(const AttributeId &attribId)
+
+{
+  const string &attribVal( peekAttribute(attribId.getName()) );
+  uintb res = 0;
+  istringstream s(attribVal);
+  s.unsetf(ios::dec | ios::hex | ios::oct);
+  s >> res;
+  return res;
+}
+
 string XmlDecode::readString(void)
 
 {
@@ -395,6 +448,12 @@ string XmlDecode::readString(const AttributeId &attribId)
     return el->getContent();
   int4 index = findMatchingAttribute(el, attribId.getName());
   return el->getAttributeValue(index);
+}
+
+string XmlDecode::peekString(const AttributeId &attribId)
+
+{
+  return peekAttribute(attribId.getName());
 }
 
 AddrSpace *XmlDecode::readSpace(void)
@@ -896,6 +955,17 @@ bool PackedDecode::readBool(const AttributeId &attribId)
   return res;
 }
 
+bool PackedDecode::peekBool(const AttributeId &attribId)
+
+{
+  Position tmpPos = endPos;
+  openElement();
+  findMatchingAttribute(attribId);
+  bool res = readBool();
+  endPos = tmpPos;
+  return res;
+}
+
 intb PackedDecode::readSignedInteger(void)
 
 {
@@ -927,6 +997,17 @@ intb PackedDecode::readSignedInteger(const AttributeId &attribId)
   findMatchingAttribute(attribId);
   intb res = readSignedInteger();
   curPos = startPos;
+  return res;
+}
+
+intb PackedDecode::peekSignedInteger(const AttributeId &attribId)
+
+{
+  Position tmpPos = endPos;
+  openElement();
+  findMatchingAttribute(attribId);
+  intb res = readSignedInteger();
+  endPos = tmpPos;
   return res;
 }
 
@@ -994,6 +1075,17 @@ uintb PackedDecode::readUnsignedInteger(const AttributeId &attribId)
   return res;
 }
 
+uintb PackedDecode::peekUnsignedInteger(const AttributeId &attribId)
+
+{
+  Position tmpPos = endPos;
+  openElement();
+  findMatchingAttribute(attribId);
+  uintb res = readUnsignedInteger();
+  endPos = tmpPos;
+  return res;
+}
+
 string PackedDecode::readString(void)
 
 {
@@ -1036,6 +1128,17 @@ string PackedDecode::readString(const AttributeId &attribId)
   findMatchingAttribute(attribId);
   string res = readString();
   curPos = startPos;
+  return res;
+}
+
+string PackedDecode::peekString(const AttributeId &attribId)
+
+{
+  Position tmpPos = endPos;
+  openElement();
+  findMatchingAttribute(attribId);
+  string res = readString();
+  endPos = tmpPos;
   return res;
 }
 

@@ -25,6 +25,9 @@
 namespace ghidra {
 
 /// \brief Context for performing injection using the SLEIGH engine
+///
+/// The context includes: storage for partially generated Varnode and PcodeOp objects prior to emitting,
+/// and info for jumping into the SLEIGH parsing process.
 class InjectContextSleigh : public InjectContext {
 public:
   PcodeCacher cacher;		///< Cache of p-code data accumulated just prior to injection
@@ -62,14 +65,24 @@ public:
 };
 
 /// \brief An injection payload, described by SLEIGH, for replacing CALL ops to specific functions
+///
+/// When a p-code CALL operation is seen to a function that has been assigned \b this payload,
+/// the decompiler replaces the CALL with the payload's p-code.  This payload can be parsed directly
+/// from a compiler specification file and can include a list of function symbols to which it should be
+/// automatically applied.
 class InjectPayloadCallfixup : public InjectPayloadSleigh {
   vector<string> targetSymbolNames;	///< Names (symbols) of specific functions to replace with \b this payload
 public:
   InjectPayloadCallfixup(const string &sourceName);	///< Constructor
   virtual void decode(Decoder &decoder);
+  virtual void decodeAdditional(Decoder &decoder);
 };
 
 /// \brief An injection payload, described by SLEIGH, for replacing specific user (CALLOTHER) ops
+///
+/// When the decompiler sees the matching user-defined p-code op, it replaces it with the p-code produced
+/// by \b this payload.  The input operands to the original p-code op and the output it produces are substituted
+/// for the formally described input and output parameters of the payload.
 class InjectPayloadCallother : public InjectPayloadSleigh {
 public:
   InjectPayloadCallother(const string &sourceName);	///< Constructor

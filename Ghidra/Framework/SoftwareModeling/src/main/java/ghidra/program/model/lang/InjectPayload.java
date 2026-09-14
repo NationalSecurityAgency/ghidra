@@ -39,6 +39,7 @@ public interface InjectPayload {
 	public static final int CALLOTHERFIXUP_TYPE = 2;
 	public static final int CALLMECHANISM_TYPE = 3;
 	public static final int EXECUTABLEPCODE_TYPE = 4;
+	public static final int MODIFY_TYPE = 5;
 
 	public static class InjectParameter {
 		private String name;
@@ -171,6 +172,18 @@ public interface InjectPayload {
 	 * @throws XmlParseException for badly formed XML
 	 */
 	public void restoreXml(XmlPullParser parser, SleighLanguage language) throws XmlParseException;
+
+	/**
+	 * Restore additional information from an XML stream.  The injection has already been defined,
+	 * but new information needs to be incorporated.
+	 * @param parser is the XML stream
+	 * @param language is used to resolve registers and address spaces
+	 * @throws XmlParseException for badly formed XML
+	 */
+	public default void restoreAdditional(XmlPullParser parser, SleighLanguage language)
+			throws XmlParseException {
+		throw new XmlParseException("Duplicate injection payload: " + getName());
+	}
 
 	/**
 	 * Determine if this InjectPayload and another instance are equivalent

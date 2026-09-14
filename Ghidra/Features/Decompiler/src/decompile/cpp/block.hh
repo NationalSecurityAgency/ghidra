@@ -107,7 +107,8 @@ public:
     f_joined_block = 0x20000,	///< Block is a merged form of original basic blocks
     f_duplicate_block = 0x40000,	///< Block is a duplicated version of an original basic block
     f_delayed_donothing = 0x80000,	///< Potential \e do \e nothing block whose removal has been delayed
-    f_final_transform = 0x100000	///< Has the final transform been run
+    f_final_transform = 0x100000,	///< Has the final transform been run
+    f_hidden_block = 0x200000		///< Block is hidden (will ultimately be removed)
   };
   /// \brief Boolean properties on edges
   enum edge_flags {
@@ -301,6 +302,8 @@ public:
   bool hasSpecialLabel(void) const { return ((flags&(f_joined_block|f_duplicate_block))!=0); }	///< Return \b true if \b this uses a different label
   bool isJoined(void) const { return ((flags&f_joined_block)!=0); }		///< Return \b true if \b this is a \e joined basic block
   bool isDuplicated(void) const { return ((flags&f_duplicate_block)!=0); }	///< Return \b true if \b this is a \e duplicated block
+  bool isHidden(void) const { return ((flags&f_hidden_block)!=0); }	///< Return \b true if \b this block is hidden
+  void markHidden(void) { flags |= f_hidden_block; }		///< Mark \b block as hidden (will be removed)
   void setLoopExit(int4 i) { setOutEdgeFlag(i,f_loop_exit_edge); }	///< Label the edge exiting \b this as a loop
   void clearLoopExit(int4 i) { clearOutEdgeFlag(i,f_loop_exit_edge); }	///< Clear the loop exit edge
   void setBackEdge(int4 i) { setOutEdgeFlag(i,f_back_edge); }		///< Label the \e back edge of a loop

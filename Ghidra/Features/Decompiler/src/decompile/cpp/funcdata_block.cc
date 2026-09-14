@@ -385,10 +385,10 @@ bool Funcdata::removeUnreachableBlocks(bool issuewarning,bool checkexistence)
   bblocks.collectReachable(list,bblocks.getBlock(i),true); // Collect (un)reachable blocks
 
   for(i=0;i<list.size();++i) {
-    list[i]->setDead();
-    if (issuewarning) {
+    BlockBasic *bb = (BlockBasic *)list[i];
+    bb->setDead();
+    if (issuewarning && !bb->isHidden()) {
       ostringstream s;
-      BlockBasic *bb = (BlockBasic *)list[i];
       s << "Removing unreachable block (";
       s << bb->getStart().getSpace()->getName();
       s << ',';

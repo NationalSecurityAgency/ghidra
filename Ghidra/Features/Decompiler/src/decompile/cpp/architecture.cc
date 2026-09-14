@@ -1285,7 +1285,8 @@ void Architecture::parseCompilerConfig(DocumentStorage &store)
     else if (subId == ELEM_EVAL_CURRENT_PROTOTYPE)
       decodeProtoEval(decoder);
     else if (subId == ELEM_CALLFIXUP) {
-      pcodeinjectlib->decodeInject(archid+" : compiler spec", "", InjectPayload::CALLFIXUP_TYPE, decoder);
+      string injectName = decoder.peekString(ATTRIB_NAME);
+      pcodeinjectlib->decodeInject(archid+" : compiler spec", injectName, InjectPayload::CALLFIXUP_TYPE, decoder);
     }
     else if (subId == ELEM_CALLOTHERFIXUP) {
       userops.decodeCallOtherFixup(decoder,this);

@@ -26,6 +26,7 @@ namespace ghidra {
 
 class ProtoModel;
 class JoinRecord;
+class InjectPayload;
 
 extern AttributeId ATTRIB_CUSTOM;	///< Marshaling attribute "custom"
 extern AttributeId ATTRIB_DOTDOTDOT;	///< Marshaling attribute "dotdotdot"
@@ -1380,7 +1381,9 @@ class FuncProto {
     is_destructor = 0x400,	///< Function is an (object-oriented) destructor
     has_thisptr= 0x800,		///< Function is a method with a 'this' pointer as an argument
     is_override = 0x1000,	///< Set if \b this prototype is created to override a single call site
-    auto_killedbycall = 0x2000	///< Potential output storage should always be considered \e killed \e by \e call
+    auto_killedbycall = 0x2000,	///< Potential output storage should always be considered \e killed \e by \e call
+    does_modify = 0x4000,	///< Set if there is a CallModify action associated with the prototype
+    cannot_modify = 0x8000	///< Set in FuncCallSpecs if its CallModify action fails
   };
   ProtoModel *model;		///< Model of for \b this prototype
   ProtoStore *store;		///< Storage interface for parameters
@@ -1507,7 +1510,7 @@ public:
   void clearUnlockedInput(void);		///< Clear input parameters that have not been locked
   void clearUnlockedOutput(void);		///< Clear the return value if it has not been locked
   void clearInput(void);			///< Clear all input parameters regardless of lock
-  void setInjectId(int4 id);			///< Associate a given injection with \b this prototype
+  void setInject(int4 id,InjectPayload *payload);	///< Associate a given injection with \b this prototype
   void cancelInjectId(void);			///< Turn-off any in-lining for this function
 
   void resolveModel(ParamActive *active);
@@ -1567,6 +1570,9 @@ public:
   void setDotdotdot(bool val) { flags = val ? (flags|dotdotdot) : (flags & ~((uint4)dotdotdot)); }	///< Toggle whether \b this takes variable arguments
   bool isOverride(void) const { return ((flags&is_override)!=0); }	///< Return \b true if \b this is a call site override
   void setOverride(bool val) { flags = val ? (flags|is_override) : (flags & ~((uint4)is_override)); }	///< Toggle whether \b this is a call site override
+  bool doesModify(void) const { return ((flags & does_modify)!=0); }	///< Return \b true if there is a CallModify action
+  bool cannotModify(void) const { return ((flags & cannot_modify)!=0); }	///< Return \b true if the environment prevents a CallModify action
+  void setCannotModify(void) { flags |= cannot_modify; }	///< Mark that the CallModify action has failed
   uint4 hasEffect(const Address &addr,int4 size) const;
   vector<EffectRecord>::const_iterator effectBegin(void) const;	///< Get iterator to front of EffectRecord list
   vector<EffectRecord>::const_iterator effectEnd(void) const;	///< Get iterator to end of EffectRecord list
