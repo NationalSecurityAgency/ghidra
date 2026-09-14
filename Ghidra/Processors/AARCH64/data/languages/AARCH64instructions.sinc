@@ -3785,6 +3785,10 @@ macro Or2BytesWithExcludedTags(tmp)
 
 # end of memory-tagging macros
 
+macro conditionalAssign(dest, cond, trueVal, falseVal) {
+    dest = zext(cond) * trueVal | zext(!cond) * falseVal;	
+}
+
 macro addflags(op1, op2)
 {
 	tmpCY = carry(op1, op2);
