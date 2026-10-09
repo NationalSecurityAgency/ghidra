@@ -3175,6 +3175,7 @@ define pcodeop pacia;
 define pcodeop paciza;
 define pcodeop pacib;
 define pcodeop pacizb;
+define pcodeop pacm;
 define pcodeop SendEvent;
 define pcodeop SendEventLocally;
 define pcodeop SoftwareBreakpoint;
