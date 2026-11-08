@@ -436,7 +436,9 @@ public class DynamicHash {
 		ArrayList<PcodeOp> champion = new ArrayList<>();
 		int method;
 		long tmphash = 0;
+		long champhash = 0;
 		Address tmpaddr = null;
+		Address champaddr = null;
 		int maxduplicates = 8;
 
 		ToOpEdge move = moveOffSkip(op, slot);
@@ -454,7 +456,7 @@ public class DynamicHash {
 			clear();
 			calcHash(op, slot, method);
 			if (hash == 0) {
-				return;		// Can't get a good hash
+				break;		// Can't get a good hash at this depth; keep any earlier champion
 			}
 			tmphash = hash;
 			tmpaddr = addrresult;
@@ -475,6 +477,8 @@ public class DynamicHash {
 			if (oplist2.size() <= maxduplicates) {
 				if ((champion.size() == 0) || (oplist2.size() < champion.size())) {
 					champion = oplist2;
+					champhash = tmphash;
+					champaddr = tmpaddr;
 					oplist2 = new ArrayList<>();
 					if (champion.size() == 1) {
 						break;		// Current hash is unique
@@ -499,9 +503,9 @@ public class DynamicHash {
 			addrresult = Address.NO_ADDRESS;
 			return;
 		}
-		hash = tmphash | ((long) pos << 49);	// Store three bits for position with list of duplicate hashes
+		hash = champhash | ((long) pos << 49);	// Store three bits for position with list of duplicate hashes
 		hash |= ((long) total << 52);	// Store three bits for total number of duplicate hashes
-		addrresult = tmpaddr;
+		addrresult = champaddr;
 	}
 
 	private void uniqueHash(Varnode root, PcodeSyntaxTree fd) {
@@ -510,14 +514,16 @@ public class DynamicHash {
 		ArrayList<Varnode> champion = new ArrayList<>();
 		int method;
 		long tmphash = 0;
+		long champhash = 0;
 		Address tmpaddr = null;
+		Address champaddr = null;
 		int maxduplicates = 8;
 
 		for (method = 0; method < 4; ++method) {
 			clear();
 			calcHash(root, method);
 			if (hash == 0) {
-				return;				// Can't get a good hash
+				break;				// Can't get a good hash at this depth; keep any earlier champion
 			}
 			tmphash = hash;
 			tmpaddr = addrresult;
@@ -538,6 +544,8 @@ public class DynamicHash {
 			if (vnlist2.size() <= maxduplicates) {
 				if ((champion.size() == 0) || (vnlist2.size() < champion.size())) {
 					champion = vnlist2;
+					champhash = tmphash;
+					champaddr = tmpaddr;
 					vnlist2 = new ArrayList<>();
 					if (champion.size() == 1) {
 						break;		// Current hash is unique
@@ -562,9 +570,9 @@ public class DynamicHash {
 			addrresult = Address.NO_ADDRESS;
 			return;
 		}
-		hash = tmphash | ((long) pos << 49);	// Store three bits for position with list of duplicate hashes
+		hash = champhash | ((long) pos << 49);	// Store three bits for position with list of duplicate hashes
 		hash |= ((long) total << 52);	// Store three bits for total number of duplicate hashes
-		addrresult = tmpaddr;
+		addrresult = champaddr;
 	}
 
 	private void buildVnUp(Varnode vn) {		// Follow def edge
