@@ -4789,6 +4789,7 @@ int4 ActionSwitchNorm::apply(Funcdata &data)
 {
   for(int4 i=0;i<data.numJumpTables();++i) {
     JumpTable *jt = data.getJumpTable(i);
+    if (jt->getIndirectOp() == (PcodeOp *)0) continue;	// Override not reached by the flow
     if (!jt->isLabelled()) {
       jt->matchModel(&data);
       jt->recoverLabels(&data);	// Recover case statement labels

@@ -693,14 +693,19 @@ JumpTable *Funcdata::recoverJumpTable(Funcdata &partial,PcodeOp *op,FlowInfo *fl
 
 /// For each jump-table, for each address, the corresponding basic block index is computed.
 /// This also calculates the \e default branch for each jump-table.
+/// A jump-table override whose BRANCHIND has not been reached by the flow is skipped, but kept,
+/// as the flow may reach it after a restart.
 /// \param flow is the flow object (mapping addresses to p-code ops)
 void Funcdata::switchOverJumpTables(const FlowInfo &flow)
 
 {
   vector<JumpTable *>::iterator iter;
 
-  for(iter=jumpvec.begin();iter!=jumpvec.end();++iter)
-    (*iter)->switchOver(flow);
+  for(iter=jumpvec.begin();iter!=jumpvec.end();++iter) {
+    JumpTable *jt = *iter;
+    if (jt->getIndirectOp() == (PcodeOp *)0) continue;	// Override not reached by the flow
+    jt->switchOver(flow);
+  }
 }
 
 void Funcdata::installSwitchDefaults(void)
@@ -710,6 +715,7 @@ void Funcdata::installSwitchDefaults(void)
   for(iter=jumpvec.begin();iter!=jumpvec.end();++iter) {
     JumpTable *jt = *iter;
     PcodeOp *indop = jt->getIndirectOp();
+    if (indop == (PcodeOp *)0) continue;	// Override not reached by the flow
     BlockBasic *ind = indop->getParent();
 			 // Mark any switch blocks default edge
     if (jt->getDefaultBlock() != -1) // If a default case is present
@@ -736,7 +742,7 @@ void Funcdata::structureReset(void)
   for(iter=jumpvec.begin();iter!=jumpvec.end();++iter) {
     JumpTable *jt = *iter;
     PcodeOp *indop = jt->getIndirectOp();
-    if (indop->isDead()) {
+    if (indop != (PcodeOp *)0 && indop->isDead()) {	// Keep an override not reached by the flow
       warningHeader("Recovered jumptable eliminated as dead code");
       delete jt;
       continue;
