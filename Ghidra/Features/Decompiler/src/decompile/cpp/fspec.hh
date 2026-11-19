@@ -1338,6 +1338,7 @@ class ProtoStoreInternal : public ProtoStore {
   Datatype *voidtype;			///< Cached reference to the \b void data-type
   vector<ProtoParameter *> inparam;	///< Descriptions of input parameters
   ProtoParameter *outparam;		///< Description of the return value
+  void generateStorage(vector<ParameterPieces> &pieces,PrototypePieces &proto);
 public:
   ProtoStoreInternal(Datatype *vt);	///< Constructor
   virtual ~ProtoStoreInternal(void);
