@@ -19,7 +19,7 @@ define token testopbyte (8)
 ################################################################
 
 # Zero Page Indirect
-ZIOP:   (imm8)    is bbb=4; imm8  { addr:2 = imm8; tmp:2 = *:2 addr; export *:1 tmp; }
+ZIOP:   (imm8)    is bbb=4; imm8  { local zp:1 = imm8; tmp:2 = 0; readZpPointer(tmp, zp); export *:1 tmp; }
 
 OPTB:   imm8      is tbb=1; imm8  { export *:1 imm8; }
 OPTB:   imm16     is tbb=3; imm16 { export *:1 imm16; }

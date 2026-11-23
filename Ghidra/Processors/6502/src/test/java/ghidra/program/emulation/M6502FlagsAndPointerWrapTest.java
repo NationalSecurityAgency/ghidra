@@ -28,20 +28,26 @@ import ghidra.program.util.DefaultLanguageService;
 /**
  * Regression guards for 6502 semantics that were previously wrong: ADC losing a carry-out that
  * arises solely from the carry-in, ADC setting V to the unsigned carry rather than signed
- * overflow, SBC reporting C with inverted polarity, and the (zp,X) / (zp),Y pointer fetch not
- * wrapping within zero page when the pointer sits at $FF. The expected values match the
- * hardware-derived SingleStepTests/65x02 suite.
+ * overflow, SBC reporting C with inverted polarity, and the (zp,X) / (zp),Y pointer fetch (and
+ * the 65C02's (zp)) not wrapping within zero page when the pointer sits at $FF. The expected
+ * values match the hardware-derived SingleStepTests/65x02 suite.
  */
 public class M6502FlagsAndPointerWrapTest extends AbstractEmulationEquivalenceTest {
 	static final LanguageID LANG_ID_6502 = new LanguageID("6502:LE:16:default");
+	static final LanguageID LANG_ID_65C02 = new LanguageID("65C02:LE:16:default");
 
 	static SleighLanguage M6502;
+	static SleighLanguage M65C02;
 
 	@Before
 	public void setup6502() throws Exception {
 		if (M6502 == null) {
 			M6502 = (SleighLanguage) DefaultLanguageService.getLanguageService()
 					.getLanguage(LANG_ID_6502);
+		}
+		if (M65C02 == null) {
+			M65C02 = (SleighLanguage) DefaultLanguageService.getLanguageService()
+					.getLanguage(LANG_ID_65C02);
 		}
 	}
 
@@ -55,8 +61,13 @@ public class M6502FlagsAndPointerWrapTest extends AbstractEmulationEquivalenceTe
 	 * asserted automatically as the address following the last assembled instruction.
 	 */
 	private void run(List<String> lines, Map<String, String> regs) throws Exception {
+		run(M6502, lines, regs);
+	}
+
+	private void run(SleighLanguage language, List<String> lines, Map<String, String> regs)
+			throws Exception {
 		Map<String, String> expected = new HashMap<>(regs);
-		doTestEquiv(M6502, Map.of(), buf -> {
+		doTestEquiv(language, Map.of(), buf -> {
 			for (String line : lines) {
 				buf.assemble(line);
 			}
@@ -119,5 +130,10 @@ public class M6502FlagsAndPointerWrapTest extends AbstractEmulationEquivalenceTe
 	public void testIndexedIndirectXPointerWrapsWithinZeroPage() throws Exception {
 		run(withSeed("LDX #0x01", "LDA (0xfe,X)"),
 			Map.of("A", "aa", "X", "1", "Z", "0", "N", "1"));
+	}
+
+	@Test
+	public void testZeroPageIndirectPointerWrapsWithinZeroPage65C02() throws Exception {
+		run(M65C02, withSeed("LDA (0xff)"), Map.of("A", "aa", "Z", "0", "N", "1"));
 	}
 }
