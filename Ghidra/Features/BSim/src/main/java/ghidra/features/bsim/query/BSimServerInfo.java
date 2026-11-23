@@ -19,7 +19,6 @@ import java.io.Closeable;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.dbcp2.BasicDataSource;
@@ -61,7 +60,8 @@ public class BSimServerInfo implements Comparable<BSimServerInfo> {
 	private String shortDbName; // lazy: short DB Name 
 
 	private static String BAD_H2_CHARS = "';\"";
-	private static Pattern BAD_H2_CHARS_PATTERN = Pattern.compile(".*[" + BAD_H2_CHARS + "].*");
+	private static final Pattern BAD_H2_CHARS_PATTERN =
+		Pattern.compile("[" + BAD_H2_CHARS + "\\p{Cc}\\p{Zl}\\p{Zp}]");
 
 	/**
 	 * Construct a new {@link BSimServerInfo} object
@@ -246,8 +246,7 @@ public class BSimServerInfo implements Comparable<BSimServerInfo> {
 	private static String cleanupFilename(String name) {
 		// transform dbName into acceptable H2 DB file path
 
-		Matcher m = BAD_H2_CHARS_PATTERN.matcher(name);
-		if (m.matches()) {
+		if (BAD_H2_CHARS_PATTERN.matcher(name).find()) {
 			throw new IllegalArgumentException("Bad character in H2 database path. " +
 				"Disallowed characters: " + BAD_H2_CHARS);
 		}
@@ -319,7 +318,7 @@ public class BSimServerInfo implements Comparable<BSimServerInfo> {
 		throw new RuntimeException("Unsupported DBType: " + dbType);
 	}
 
-	private static String urlEncode(String text) {
+	static String urlEncode(String text) {
 		return URLEncoder.encode(text, StandardCharsets.UTF_8);
 	}
 
