@@ -226,4 +226,16 @@ public class GoString implements StructureMarkup<GoString> {
 	public void additionalMarkup(MarkupSession session) throws IOException {
 		session.markupAddress(getStringAddr(), getStringCharDataType());
 	}
+
+	@Override
+	public String toString() {
+		String value = "??";
+		try {
+			value = getStringValue();
+		}
+		catch (IOException e) {
+			// ignore
+		}
+		return "GoString [str=%#x, len=%d, value=%s]".formatted(str, len, value);
+	}
 }
