@@ -1,0 +1,18 @@
+[package]
+name = "ghidra_native"
+version = "0.1.0"
+edition = "2021"
+description = "Unified Rust native kernel for Ghidra — step 0 skeleton, ABI v1 (std-only, no third-party deps)"
+publish = false
+
+[lib]
+name = "ghidra_native"
+crate-type = ["cdylib"]
+
+[profile.release]
+# panic = "unwind" is mandatory: every exported function body is wrapped in
+# std::panic::catch_unwind; "abort" would kill the host JVM instead.
+panic = "unwind"
+
+[dependencies]
+# Intentionally empty — std only (design doc step0-unified-native-kernel.md §3/§4).

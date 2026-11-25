@@ -1,0 +1,118 @@
+//! `ghidra_native` — unified Rust native kernel, step 0 skeleton (ABI v1).
+//!
+//! Exports exactly the four functions frozen in
+//! `docs/programdb/design/step0-unified-native-kernel.md` §4:
+//!
+//! ```c
+//! GN_API uint32_t    gn_abi_version(void);     // 0x00010000 (major<<16|minor)
+//! GN_API const char *gn_last_error(void);      // thread_local UTF-8, never NULL
+//! GN_API int32_t     gn_last_error_kind(void); // thread_local, 0 = no error
+//! GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);
+//! ```
+//!
+//! Rules (l0-abi-draft.md §0): every body runs inside `catch_unwind` — no Rust
+//! panic may cross the FFI boundary; a panic maps to `GN_E_INTERNAL` (-101).
+//! Return 0/positive = success, negative = error. Zero third-party crates.
+
+use std::cell::RefCell;
+use std::ffi::CString;
+use std::os::raw::c_char;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+/// ABI version: major 1, minor 0.
+pub const GN_ABI_VERSION: u32 = 0x0001_0000;
+
+// Error kinds — mirror the enum in include/ghidra_native.h.
+const GN_OK: i32 = 0;
+const GN_E_ILLEGAL_ARG: i32 = -4;
+const GN_E_INTERNAL: i32 = -101;
+
+thread_local! {
+    /// Last error message for this thread (UTF-8, NUL-terminated).
+    /// Initialised to the empty string so `gn_last_error` never yields NULL.
+    static LAST_ERR: RefCell<CString> = RefCell::new(CString::new("").unwrap());
+
+    /// Last error kind for this thread; 0 = no error yet.
+    static LAST_KIND: RefCell<i32> = const { RefCell::new(0) };
+}
+
+/// Degenerate-case fallback (TLS already destroyed): static empty string.
+static EMPTY_MSG: [u8; 1] = [0];
+
+/// Record a thread-local error message + kind. Never panics on our inputs.
+fn set_err(msg: &str, kind: i32) {
+    LAST_ERR.with(|e| {
+        *e.borrow_mut() =
+            CString::new(msg).unwrap_or_else(|_| CString::new("error").unwrap());
+    });
+    LAST_KIND.with(|k| *k.borrow_mut() = kind);
+}
+
+#[no_mangle]
+pub extern "C" fn gn_abi_version() -> u32 {
+    catch_unwind(|| GN_ABI_VERSION).unwrap_or_else(|_| {
+        set_err("panic", GN_E_INTERNAL);
+        GN_E_INTERNAL as u32 // 0xFFFFFF9B; main-version check on the Java side fails -> fallback
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_last_error() -> *const c_char {
+    match catch_unwind(AssertUnwindSafe(|| LAST_ERR.with(|e| e.borrow().as_ptr()))) {
+        Ok(p) => p,
+        Err(_) => EMPTY_MSG.as_ptr() as *const c_char, // never NULL, never re-panic
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn gn_last_error_kind() -> i32 {
+    match catch_unwind(AssertUnwindSafe(|| LAST_KIND.with(|k| *k.borrow()))) {
+        Ok(v) => v,
+        Err(_) => GN_E_INTERNAL,
+    }
+}
+
+/// Link canary: `*out_echo = seed ^ 0x5A5A`, returns GN_OK.
+/// NULL `out_echo` -> last_error("null out pointer", GN_E_ILLEGAL_ARG), returns -4.
+#[no_mangle]
+pub extern "C" fn gn_native_ping(seed: i32, out_echo: *mut i32) -> i32 {
+    match catch_unwind(AssertUnwindSafe(|| {
+        if out_echo.is_null() {
+            set_err("null out pointer", GN_E_ILLEGAL_ARG);
+            return GN_E_ILLEGAL_ARG;
+        }
+        // Safety: null-checked above; i32 is trivially aligned for i32 arg type.
+        unsafe { *out_echo = seed ^ 0x5A5A };
+        GN_OK
+    })) {
+        Ok(v) => v,
+        Err(_) => {
+            set_err("panic", GN_E_INTERNAL);
+            GN_E_INTERNAL
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abi_version_is_v1() {
+        assert_eq!(gn_abi_version(), 0x0001_0000);
+    }
+
+    #[test]
+    fn ping_echo_canary() {
+        let mut out = 0i32;
+        assert_eq!(gn_native_ping(0x1234, &mut out), GN_OK);
+        assert_eq!(out, 0x486E);
+    }
+
+    #[test]
+    fn ping_null_sets_illegal_arg() {
+        assert_eq!(gn_native_ping(0, std::ptr::null_mut()), GN_E_ILLEGAL_ARG);
+        assert_eq!(gn_last_error_kind(), GN_E_ILLEGAL_ARG);
+        assert!(!gn_last_error().is_null());
+    }
+}
