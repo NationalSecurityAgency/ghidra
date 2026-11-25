@@ -1,0 +1,58 @@
+﻿{
+    "golden":  "D:\\prog\\github\\ghidra\\docs\\disassembly\\tools\\selftest\\golden.json",
+    "candidate":  "D:\\prog\\github\\ghidra\\docs\\disassembly\\tools\\selftest\\candidate.json",
+    "candidateArchId":  "x86:LE:32:default",
+    "knownNd":  false,
+    "knownNdList":  [
+
+                    ],
+    "instructions":  2,
+    "fieldSlots":  36,
+    "agreeFields":  35,
+    "disagreeFields":  1,
+    "agreeRate":  97.22,
+    "passCount":  1,
+    "knownNdCount":  0,
+    "failCount":  1,
+    "overallPass":  false,
+    "batchDifferences":  [
+
+                         ],
+    "strictDifferences":  [
+                              {
+                                  "instructionIndex":  1,
+                                  "field":  "length",
+                                  "goldenValue":  2,
+                                  "candidateValue":  3,
+                                  "sourceAnchor":  "oracle-schema.md SS2.2 (:43-68) length :51 (SS5.2)",
+                                  "class":  "strict"
+                              },
+                              {
+                                  "instructionIndex":  1,
+                                  "field":  "fallThrough==address+length",
+                                  "goldenValue":  "0x00401003",
+                                  "candidateValue":  "0x401004",
+                                  "sourceAnchor":  "oracle-schema.md SS2.2 (:43-68) fallThrough :59 (java-mount-design.md:123)",
+                                  "class":  "strict"
+                              }
+                          ],
+    "normalizedDifferences":  [
+
+                              ],
+    "perInstruction":  [
+                           {
+                               "index":  0,
+                               "status":  "PASS"
+                           },
+                           {
+                               "index":  1,
+                               "status":  "FAIL"
+                           }
+                       ],
+    "ruleSource":  [
+                       "oracle-schema.md SS2.2 (:43-68)",
+                       "oracle-schema.md SS5.2 (:241-255)",
+                       "oracle-schema.md SS5.3 (:257-259)",
+                       "oracle-schema.md SS5.4 (:261-265)"
+                   ]
+}

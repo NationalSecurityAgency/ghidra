@@ -1,0 +1,42 @@
+{
+  "$comment": "disasm oracle golden/candidate top-level format. Instance skeleton per docs/disassembly/design/oracle-schema.md SS2.1-2.2 (empty arrays = no records captured yet). Source anchors are inline in _sourceAnchors.",
+  "schemaVersion": "disasm-oracle/1",
+  "recordKind": "golden",
+  "backend": "java",
+  "archId": "x86:LE:32:default",
+  "slaPath": null,
+  "addressSpaceId": "ram",
+  "start": "0x00000000",
+  "end": "0x00000000",
+  "bytesBaseAddr": "0x00000000",
+  "bytesLen": 0,
+  "bytesHex": null,
+  "bytesFile": null,
+  "bytesSha256": "",
+  "initialContextWords": [],
+  "contextWordCount": 0,
+  "flags": 0,
+  "sourceLabel": "",
+  "determinism": "unverified",
+  "spaceMap": {},
+  "opcodeMap": {},
+  "_normalization": {
+    "N1": "mnemonic: trim + collapse consecutive whitespace; NO case folding (oracle-schema.md:249)",
+    "N2": "hex strings: parse as uintb, compare numerically; ignore leading zeros and case (oracle-schema.md:250)",
+    "N3": "pcode[].seqnum.index: renumber 0..n-1 within each seqnum.offset group (oracle-schema.md:251)",
+    "N4": "unique-space pcode offsets: bijection to T0..Tn in first-appearance order per instruction (oracle-schema.md:252)",
+    "N5": "space names: resolve via record-header spaceMap from ABI space_id (oracle-schema.md:253)"
+  },
+  "instructions": [],
+  "cacheObservation": null,
+  "fallbackCount": 0,
+  "_sourceAnchors": {
+    "schemaVersion": "oracle-schema.md:24",
+    "archId": "oracle-schema.md:27 / batch-abi-freeze.md:29",
+    "bytesSha256": "oracle-schema.md:34,206 / validate-replay.ps1:70-71",
+    "determinism": "oracle-schema.md:39,229-233 / validate-replay.ps1:52",
+    "instructions[]": "oracle-schema.md:45-68 (SS2.2 field list)",
+    "contextCommitDelta": "oracle-schema.md:65,88-90 (5-tuple addr_space,addr_offset,num,mask,value)",
+    "status.code": "oracle-schema.md:66,278 (0=OK..4=Other, decision-log.md:71)"
+  }
+}
