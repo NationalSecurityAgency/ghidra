@@ -34,6 +34,8 @@ public class G7ProbeScript extends GhidraScript {
 				insn.getLength() + "|" + insn.toString());
 		}
 		Files.write(Path.of(path), lines, StandardCharsets.UTF_8);
+		// classpath probe (solidification recon)
+		for (String e : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) { if (e.contains("SoftwareModeling")) { println("[CP-PROBE] " + e); java.io.File fp = new java.io.File(e); if (fp.isFile()) { try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(fp)) { for (String n : new String[]{"ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.class","ghidra/app/plugin/processors/sleigh/SleighLanguage.class"}) { java.util.zip.ZipEntry ze = z.getEntry(n); println("[CP-PROBE] entry " + n + " => " + (ze==null?"ABSENT":(ze.getSize()+"B@"+new java.util.Date(ze.getTime()).toString()))); } } catch (Exception ex) { println("[CP-PROBE] zip read fail " + ex); } } } }
 		println("[G7-PROBE] native_ok_calls=" + System.getProperty("g7.native_ok_calls", "<unset>")
 			+ " forceFallback=" + Boolean.getBoolean("g7.forceFallback")
 			+ " ffiEnabledProp=" + Boolean.getBoolean("ghidra.disassembly.ffiBackend.enabled")
