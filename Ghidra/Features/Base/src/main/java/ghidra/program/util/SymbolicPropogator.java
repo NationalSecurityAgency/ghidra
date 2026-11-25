@@ -19,6 +19,7 @@ import static ghidra.program.model.symbol.RefType.*;
 
 import java.math.BigInteger;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.commons.collections4.map.LRUMap;
 
@@ -82,6 +83,25 @@ public class SymbolicPropogator {
 	private static final int MAX_EXTRA_INSTRUCTION_FLOW = 16;
 
 	private static int LRU_SIZE = 4096;
+
+	/* --- CP instrumentation (enabled with -Dcp.instrument=true) --- */
+	private static final boolean CP_INSTRUMENT = Boolean.getBoolean("cp.instrument");
+	private static final AtomicLong PCODE_HIT = new AtomicLong();
+	private static final AtomicLong PCODE_MISS = new AtomicLong();
+	private static final AtomicLong INSTR_HIT = new AtomicLong();
+	private static final AtomicLong INSTR_MISS = new AtomicLong();
+
+	public static String getInstrumentationSummary() {
+		long pHit = PCODE_HIT.get(), pMiss = PCODE_MISS.get();
+		long iHit = INSTR_HIT.get(), iMiss = INSTR_MISS.get();
+		double pTotal = pHit + pMiss, iTotal = iHit + iMiss;
+		double pRate = pTotal == 0 ? 0 : pHit / pTotal;
+		double iRate = iTotal == 0 ? 0 : iHit / iTotal;
+		return "pcode: hit=" + pHit + " miss=" + pMiss + " hitRate=" +
+			String.format("%.3f", pRate) + "\n" +
+			"instruction: hit=" + iHit + " miss=" + iMiss + " hitRate=" +
+			String.format("%.3f", iRate);
+	}
 
 	/** NOTE: most of these caches are to reduce contention on the program lock to enable better threading.
 	 * Once the lock contention has been reduced, these can be cut back or removed.
@@ -762,8 +782,14 @@ public class SymbolicPropogator {
 	public PcodeOp[] getInstructionPcode(Instruction instruction) {
 		PcodeOp ops[] = pcodeCache.get(instruction.getMinAddress());
 		if (ops == null) {
+			if (CP_INSTRUMENT) {
+				PCODE_MISS.incrementAndGet();
+			}
 			ops = instruction.getPcode(true);
 			pcodeCache.put(instruction.getMinAddress(), ops);
+		}
+		else if (CP_INSTRUMENT) {
+			PCODE_HIT.incrementAndGet();
 		}
 		return ops;
 	}
@@ -771,12 +797,21 @@ public class SymbolicPropogator {
 	public Instruction getInstructionAt(Address addr) {
 		Instruction instr = instructionAtCache.get(addr);
 		if (instr != null) {
+			if (CP_INSTRUMENT) {
+				INSTR_HIT.incrementAndGet();
+			}
 			return instr;
 		}
 		if (instructionAtCache.containsKey(addr)) {
+			if (CP_INSTRUMENT) {
+				INSTR_HIT.incrementAndGet();
+			}
 			return null;
 		}
 
+		if (CP_INSTRUMENT) {
+			INSTR_MISS.incrementAndGet();
+		}
 		instr = program.getListing().getInstructionAt(addr);
 		cacheInstruction(addr, instr);
 		return instr;

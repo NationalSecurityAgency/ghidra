@@ -16,6 +16,9 @@
 package ghidra.app.plugin.core.analysis;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import generic.concurrent.*;
 import ghidra.app.services.*;
@@ -108,6 +111,32 @@ public class ConstantPropagationAnalyzer extends AbstractAnalyzer {
 
 	final static HashSet<String> handledProcessors = new HashSet<String>();
 	protected String processorName = "Basic";
+
+	/* --- CP instrumentation (enabled with -Dcp.instrument=true) --- */
+	private static final boolean CP_INSTRUMENT =
+		Boolean.getBoolean("cp.instrument");
+	private static final AtomicLong CP_TOTAL_RUNS = new AtomicLong();
+	private static final ConcurrentHashMap<String, AtomicInteger> CP_RUNS_PER_FUNC =
+		new ConcurrentHashMap<>();
+	static {
+		if (CP_INSTRUMENT) {
+			Runtime.getRuntime().addShutdownHook(new Thread(() -> printInstrumentation()));
+		}
+	}
+
+	private static void printInstrumentation() {
+		int uniqueFuncs = CP_RUNS_PER_FUNC.size();
+		long totalRuns = CP_TOTAL_RUNS.get();
+		double avg = uniqueFuncs == 0 ? 0 : (double) totalRuns / uniqueFuncs;
+		double dupRatio = totalRuns == 0 ? 0 : 1.0 - ((double) uniqueFuncs / totalRuns);
+		StringBuilder sb = new StringBuilder("\n=== CP instrumentation ===\n");
+		sb.append("totalRuns=").append(totalRuns).append('\n');
+		sb.append("uniqueFuncs=").append(uniqueFuncs).append('\n');
+		sb.append("avgRunsPerFunc=").append(String.format("%.3f", avg)).append('\n');
+		sb.append("duplicateRatio=").append(String.format("%.3f", dupRatio)).append('\n');
+		sb.append(SymbolicPropogator.getInstrumentationSummary()).append('\n');
+		System.out.println(sb);
+	}
 
 	public ConstantPropagationAnalyzer() {
 		this("Basic");
@@ -469,6 +498,11 @@ public class ConstantPropagationAnalyzer extends AbstractAnalyzer {
 		AddressSetView flowSet = set;
 		final Function func = program.getFunctionManager().getFunctionContaining(start);
 		if (func != null) {
+			if (CP_INSTRUMENT) {
+				String key = program.getName() + "@" + func.getEntryPoint();
+				CP_TOTAL_RUNS.incrementAndGet();
+				CP_RUNS_PER_FUNC.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
+			}
 			AddressSetView body = func.getBody();
 			// don't override flow set if only one address
 			if (body.getNumAddresses() > 1) {
