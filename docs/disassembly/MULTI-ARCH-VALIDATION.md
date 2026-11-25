@@ -39,6 +39,19 @@ x86-32 的 8/8 通过见 `E2E-VALIDATION.md` §9（DA16 复验）。本文件新
 - `GHIDRA_INSTALL_DIR`：`run-multiarch.ps1` 固定为主仓库路径，避免 hook 从 worktree 解析到无 `.sla` 的目录。
 - spaceMap：ARM golden p-code 用 `ram`、C++ 用 `s3`，映射补 `s1:s3 -> ram`。
 
+## 最终复审（fresh-context reviewer，2026-11-25）
+
+独立复审员对 `b1/multi-arch` 分支 4 个提交做只读复审（5 次工具调用、未改文件），六项逐条 PASS：
+
+1. 产品代码零改动 — PASS（4 commit diff 仅 9 个 `docs/**` 路径，`Ghidra/**` 为空）
+2. `resolveSla()` 四前缀分派 + 未匹配抛异常 — PASS（无静默 fallback）
+3. 报告 archId / 样本字节 / x86-64 13B、ARM 20B、MIPS 20B / 一致率数字与 DA18 互洽 — PASS
+4. 四条差距（pcode const size、MIPS delaySlot、`_nop` 命名、ARM delay-slot 未覆盖）如实记录且未修 — PASS
+5. `compare-oracle.ps1` / `ghidra_disasm.h` / DLL 二进制未改 — PASS
+6. `docs/FOLLOW-UPS.md` §2.3/§2.5 旧断言已更正、无冲突 — PASS
+
+**总判定：PASS — 可交付「B1 多架构验证完成」。**
+
 ## 结论
 
 B1 目标达成：四架构中 x86-32 保持 8/8 全等；其余三架构采集与逐字段比对链路稳定（strictDiff 基本为 0），并把「单架构 8/8 不能外推」的风险具体化为两条可见差距：pcode const size（跨架构）和 MIPS delay-slot 字段（native 未产）。按计划不改 native，差距记录进 `FOLLOW-UPS.md` 供后续 P1 修复。
