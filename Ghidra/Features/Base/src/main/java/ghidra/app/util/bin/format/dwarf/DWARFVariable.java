@@ -377,7 +377,7 @@ public class DWARFVariable {
 			}
 
 			if (prog.getImportOptions().isUseStaticStackFrameRegisterValue() &&
-				prog.getRegisterMappings() != null) {
+				prog.getRegisterMappings().isValid()) {
 				exprEvaluator.setValReader(exprEvaluator.withStaticStackRegisterValues(null,
 					prog.getRegisterMappings().getStackFrameRegisterOffset()));
 			}
@@ -403,6 +403,11 @@ public class DWARFVariable {
 
 			if (e instanceof DWARFExpressionValueException && expr != null) {
 				comment = expr.toString(cu);
+			}
+
+			if (e instanceof DWARFExpressionMissingRegisterInfoException) {
+				// don't log error because we already logged that the register info file is missing
+				return false;
 			}
 
 			importSummary.addProblematicDWARFExpression(e.getExpression());
