@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import ghidra.app.script.GhidraScript;
+import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend;
 import ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend.FfiContextDelta;
 import ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend.FfiDecodedResult;
@@ -94,6 +95,14 @@ public class DisasmOracleCaptureScript extends GhidraScript {
         }
 
         Memory mem = currentProgram.getMemory();
+
+        // Raw .bin samples import as executable memory but with no decoded
+        // instructions (auto-analysis has no entry point). Disassemble every
+        // executable block first so golden and candidate both sample real
+        // instruction boundaries from the listing. This mutates only the
+        // throwaway headless program, identically on both sides.
+        disassembleExecutableBlocks(mem);
+
         List<Address> samples = sampleAddresses(mem, count);
         int fallbackCount = 0;
 
@@ -382,6 +391,23 @@ public class DisasmOracleCaptureScript extends GhidraScript {
     }
 
     // ---- misc -----------------------------------------------------------
+
+    // Raw samples have no entry point, so decode each executable block explicitly
+    // to seed the instruction listing used by sampling and fullInstructionSpan.
+    private void disassembleExecutableBlocks(Memory mem) throws Exception {
+        ghidra.program.model.address.AddressSet starts = new ghidra.program.model.address.AddressSet();
+        ghidra.program.model.address.AddressSet exec = new ghidra.program.model.address.AddressSet();
+        for (MemoryBlock block : mem.getBlocks()) {
+            if (block.isExecute()) {
+                exec.add(block.getStart(), block.getEnd());
+                starts.add(block.getStart());
+            }
+        }
+        if (starts.isEmpty()) return;
+        DisassembleCommand cmd = new DisassembleCommand(starts, exec);
+        boolean ok = cmd.applyTo(currentProgram, monitor);
+        if (!ok) println("WARN: explicit disassembly of executable blocks reported failure");
+    }
 
     private List<Address> sampleAddresses(Memory mem, int count) {
         List<Address> out = new ArrayList<>();
