@@ -160,6 +160,8 @@ public class DisasmOracleCaptureScript extends GhidraScript {
             // the Java baseline uses, and N4 can bijection unique offsets.
             String spaceMap = "{"
                     + "\"s0\":\"const\","
+                    + "\"s1\":\"ram\","
+                    + "\"s3\":\"ram\","
                     + "\"s2\":\"unique\","
                     + "\"s4\":\"register\","
                     + "\"s-1\":\"\""
