@@ -124,6 +124,46 @@
 
 **结论**：B1 目标达成——采集链路在四架构稳定，strictDiff 基本为 0，「单架构 8/8 可外推」被证伪并收敛为两条可跟踪 native 差距（pcode const size、MIPS delay-slot）+ 一条工具归一化项（`_nop`）。`git diff -- 'Ghidra/**'` 全程为空，产品代码零改动。详见 `MULTI-ARCH-VALIDATION.md`。
 
+## DA19 — 反汇编切片有界产品集成启动（2026-11-25，用户 m06213 选「综合选最合适路径」+ m06219 澄清 docs-only 语义）
+
+用户 m06213「综合考虑我们的最终目标和现阶段任务，选择最合适的路径继续推进」。协调者分析后选定**有界 x86-32 产品集成**（`integration-plan.md`），理由：最终目标硬指标是 native 是否真进入 Ghidra 执行路径（反编译器已达标、反汇编器只有旁路 oracle、`applyFfiFields` 仍 TODO）；P1 修 native 是打磨不运行的 oracle、收益递减；ProgramDB 已 DA17 判定 ROI 差且是最后一片。范围限定唯一有 8/8 strictDiff=0 证据的 x86-32，B1 差距架构全部挡在白名单外。
+
+**角色澄清（m06219）**：用户指出 docs-only 约束**只限制协调者本人直接改代码，不限制派 subagent 改代码**。据此本阶段所有产品代码变更由 subagent 落地，协调者只写文档/派发/验收。授权流程取消。
+
+**落地范围**：① `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/SleighLanguage.java`（按 `SleighLanguage.patch.md` 插入字段/构造加载/parse 优先分派 + 实现 `applyFfiFields`）；② 同包新增 `FfiDisassemblerBackend.java`；③ DLL 部署产物（ignored）。灰度默认 false、archList 仅 `x86:LE:32:default`。6 道门禁见 `integration-plan.md` §4（G1 编译 / G2 灰度关零差异 / G3 x86-32 E2E 8/8 / G4 GUI F5 / G5 白名单外不受影响 / G6 diff 受控）。除这三项外 docs-only 不变。
+
+## DA20 — N1 混合落地启动（2026-11-25，用户 m06542 选 N1）
+
+G7 已实证当前 FFI 集成是 no-op（native 真跑 96785 次，但 listing dump 与 forceFallback 全等、0 差异）。用户 m06542 选 N1 混合落地：让 native 结果真正写入 InstructionPrototype，而非仅校验。
+
+**机制评估（`n1-feasibility-report.md`，协调者自查，subagent n1-feasibility 两次耗尽上下文未落盘后收回）**：`SleighInstructionPrototype` 非 final（`SleighInstructionPrototype.java:44`），length 私有无 setter（`:95`/`:395-402`），但 getLength/getMnemonic/getFlowType/getFlows/getPcode 全是 public 非 final 可覆写（`:118`/`:1335`/`:443`/`:701`/`:1002`）；hashCode 来自 Java 树（`:417`/`:1425`），可复用保持缓存 key 一致。结论：机制 A（反射写字段）不可行；机制 B（子类覆写 getter）可行；机制 C（只覆写 p-code+flow）是 B 子集。**选 B 分两阶段**：阶段 1 覆写 length/mnemonic/flowType/flows（x86-32 已 8/8 等价、风险低），阶段 2 再覆写 p-code（跨架构 const-size 差距未修，不捆绑）。
+
+**验收门禁重要修正**：`n1-hybrid-design.md` 初稿写"native on/off dump 必须不同"是逻辑错误——正确 native 产出本就应与 Java 等价、dump 应相同。改为三条：P1' 插桩 `native_applied_calls>0`（写入路径活着）；P1'' 临时扰动探针证明 dump 由 native 写入字段驱动（负向测试，验收后删除）；P2' 撤销扰动后 x86-32 E2E 8/8 PASS、无 crash/fallback。三条同时成立才算 native 真生效且正确。
+
+**已完成并独立验收（2026-11-25 15:07）**：s17-n1-hybrid 在 worktree b1 交付 `FfiBackedInstructionPrototype.java`（extends SleighInstructionPrototype，super 构造保 hashCode，覆写 getLength/getMnemonic/getFlowType/getFlows 四个 native getter，不覆写 getPcode），SleighLanguage.parse FFI 成功分支（:442）改为 `new FfiBackedInstructionPrototype(...)`，native 失败/异常仍 fallback、灰度默认 false 不变。**三条门禁实测全过**：P1' `native_applied_calls=10458`（写入路径活着）；P1'' 临时 `ZZZ_` 扰动 30/30 行驱动 listing（证明 dump 由 native 字段驱动，扰动已删）；P2' 撤销扰动后 x86:LE:32:default golden/candidate 8 对全 PASS、字段 100% 一致、strictDiff=0/normDiff=0、fallbackCount=0、无 crash。协调者独立核验：新类实现正确、FFI 分支落地、探针/扰动 grep 清零、主仓库 `Ghidra/**` 零改动（仅 2 个既有 CP 插桩）、两个 SoftwareModeling.jar 均含 FfiBackedInstructionPrototype.class。编译 exit 0、9 class 部署。**阶段 1 结论：native 结果真正进入 Ghidra 执行路径（不再是 no-op），且逐字段等价 Java 基线。** 已知限制：p-code 与 operand 渲染仍走 Java；仅 x86-32 白名单启用。详见 `N1-HYBRID-RESULT.md`。
+
+## DA21 — 反汇编切片 N1 最终收尾：默认开启验证通过、切片冻结（2026-11-25，目标 goal-c2f79d1f）
+
+N1 混合落地后（native 结果经 `FfiBackedInstructionPrototype` 覆写 length/mnemonic/flowType/flows 真正进入 Ghidra 执行路径），按 `default-on-validation-plan.md` 完成"最小默认开启验证"四门禁，全部通过：
+
+- **G-A 扩充样本**：`s10-abi-fix` 在原 subagent 上窄修 native INT3 语义缺口（`impl/cpp-dll/ghidra_disasm_shim.cc`：enum 补 `SHIM_REF_COMPUTED_CALL_TERMINATOR=15`、`infer_flow_type` 的 `saw_callind&&saw_return→15` 保 RET=5/CALLIND=8、`collect_flows` 按 `space.hh:30-38` spacetype 过滤 CALLIND 输入只留 const/processor）。根因：INT3(0xCC) 的 p-code = CALLOTHER(9)+CALLIND(8)+RETURN(10)，Java 判 `COMPUTED_CALL_TERMINATOR=15`，native 误判 TERMINATOR=5 且把 unique 临时 varnode 0x78600 当代码 flows。DLL 重建 2,559,488B / 5 导出齐全。WallaceSrc.exe、WallaceVersion2.exe 的 INT3@0x411000 修复后 flowType=15 / flows=[]、compare 全 PASS、fallback=0；WinHelloCPP.exe 8 对回归全 PASS / strictDiff=0。见 `impl/cpp-dll/INT3-FIX-REPORT.md`、`N1-EXTRA-SAMPLES.md`。
+- **G-B GUI F5 默认开启**：`s17-n1-hybrid` 把 `enable` 默认改 true（`System.getProperty(ENABLE_PROP,"true")`，仅显式 `-D...enabled=false` 关闭）、`archList` 默认 `x86:LE:32:default`（未设时只放 x86-32），保留全部 fallback。干净 JVM（无 ffiBackend 属性）自检：x86 `nativeDecoded=58260` 真介入、ARM `match=false` 走 Java。GUI（默认开启 + 显式 DLL 路径）启动后用户确认 F5 反汇编正常、无崩溃，15 分钟内 0 hs_err。见 `impl/java-ffi/DEFAULT-ON-ENABLE.md`。
+- **G-C 白名单外不受影响**：ARM（enabled=true、archList 仅 x86-32）用 G7ProbeScript dump 与 enabled=false 完全一致（147B / SHA256 全等 / 0 diff），无 crash。
+- **G-D 探针清零与产物受控**：产品源码 3 文件探针 token=0；主 jar `FfiDisassemblerBackend.class`=19521B 含新默认字符串、无探针；`git diff -- 'Ghidra/**'` 仅 2 个既有 CP 插桩文件（ConstantPropagationAnalyzer.java、SymbolicPropogator.java）。
+
+**结论**：反汇编切片②（反汇编/SLEIGH）有界产品集成完成并冻结——native FFI 结果真正进入 Ghidra 执行路径、x86-32 默认开启、逐字段等价 Java、白名单外安全 fallback。**已知限制（留未来，非本轮）**：p-code/operand 渲染仍走 Java（N1 阶段2 未做）；跨架构 x86-64/ARM/MIPS 的 const-size 8vs4 与 MIPS delay-slot 差距未修（白名单挡在 x86-32 外）；生产发布需把 `ghidra_disasm.dll` 放进 `Application.getOSFile` 可发现路径或设 `DLL_PATH_PROP`。详见 `E2E-VALIDATION.md`、`MULTI-ARCH-VALIDATION.md`、`FOLLOW-UPS.md`。
+
+## DA23 — const-size 单点修复（方案1）失败与回退（2026-11-25）
+
+用户 m07255 选方向 B（P1 正确性 + 扩白名单）、m07273 选方案1（const-size 单点修 + 梯度启用），计划 `docs/superpowers/plans/2026-11-25-const-size-fix.md`。结论：**方案1 失败并已回退，x86-32 恢复 DA22 全绿基线**。
+
+- 探针钉死：C++ `raw_size` 对 POP/stmdb 的 spacebase const 恒发 8；Java golden 宽度来自 SLEIGH 模板 `PcodeEmit.java:438` `vn.size = (int) vntpl.getSize().fix(walker)`，`raw_size` **不是权威值**。
+- T2 把 `shim_spacebase_const_size` 改为无条件 `return raw_size` 后：x86-64 PASS 3/3、ARM const-size 归零但 4 条独立 flows FAIL（BL 目标 golden="0x0" cand 空，**ARM 不能进白名单**）；**x86-32 回归 FAIL 1/8（7 FAIL）**，全为 `pcode in=(const,0x1a1,4)` golden vs 8 candidate。
+- 根因：const varnode 宽度**架构/模板相关**（x86-32=4；x86-64/ARM 部分常量=8），无单一正确值。只测目标架构会漏掉已启用架构的回归——**跨架构单点修改必须以全部已启用架构回归为门禁**。
+- 回退：s10-abi-fix 把 shim 恢复为 `if (opc == CPUI_LOAD && shim_mnemonic_is_return_variant(in->mnemonic)) return raw_size; return 4;`（`ghidra_disasm_shim.cc:186-194`），known-AddrSpace 校验段 `:241-266` 不动；探针清零；DLL 重建 **2,559,488B / 20:57:56 / 5 导出**。
+- 协调者独立复验：主仓库 headless x86-32 golden/candidate 各 8 JSON、EXIT 0、HS_ERR 0，`$env:TEMP\constsize-x86-revert` 逐对 **pass=8 fail=0 err=0**、Strict/Normalized diffs=0、0 FAIL → 全绿基线恢复。
+- 详见 `docs/disassembly/CONSTSIZE-CLOSURE.md`。遗留转 P1：const 宽度需按架构+const offset+模板语义推导（全部已启用架构回归为门禁）；ARM BL flows 目标缺失；x86-64 已具白名单条件但本轮未启用。
+
 ## 状态
 - DA1：已决策（Q1=S1 / Q2=B / Q3=保留 / Q4=proto 字段级 / Q5=暂缓待确认，Q5 已由 m03066 开工解锁；Q4 的 x86-64 已由 DA8 更正为 x86:LE:32）。
 - DA2：已决策（最大化复用 C++：19~25 个 .cc 直接复用；stage-1 库增量扩展；胶水最小化）。
@@ -142,3 +182,11 @@
 - 未决（Wave3 验收输入）：s7-cpp-dll 的 DLL 与 5 导出、s7-java-ffi 的 FFM 描述符与 patch、s7-tools 的 compare-oracle.ps1 三路产物待收。
 - DA14：已决策（受控 E2E 等价性收敛，2026-11-25 02:04，用户 m04392 授权攻 context 硬阻断 + m05179 回到协调者职责 + m05236 选 1 修最后 size 差异）：**最终 8/8 PASS、0 FAIL、strictDiff=0、normDiff=0**。四项修复链：① context 导出（hook 用纯公开 API `pc.getRegisterValue(base,addr).getUnsignedValueIgnoreMask()` 复刻 `ContextCache.getWords` 大端拆 word → words=[0x05000000,0]，FFM 后端 `decodeOneWithContext`；strictDiff 7→0）；② `in_base` 时机（`ghidra_disasm_shim.cc:157` 移到 output push 之后，修掉 inputs[0]==output）；③ spaceMap（hook 固定 `{"s0":"const","s2":"unique","s4":"register","s-1":""}`）；④ spaceID（`shim_java_space_id()` 复刻 `(unique<<7)|(logsize<<4)|type`，LOAD/STORE const-space 指针→Java spaceID）；⑤ spacebase size（`shim_spacebase_const_size()`：CPUI_LOAD+RET/RETF 保留 raw 8，其余 4，见 `impl/cpp-dll/SPACEBASE-SIZE-FIX.md`）。DLL 2,555,392B（mtime 2026-11-25 02:00:33，5 导出齐全）；`git diff -- 'Ghidra/**'` 仍仅 2 个既有 CP 插桩文件；产物 `$env:TEMP\e2e-out8`。**结论：反汇编块阶段 1 条件性 GO → 全面 GO（8 样本逐字段等价）。**
 - DA15：已决策（独立代码评审 P0 三项修复 + 回归验证，2026-11-25 02:42，用户 m05337「1+2」）：独立评审 `review/code-review.md`（292 行，结论有条件 GO / 阻断 0 / 高 4 / 中 9 / 低 6）。**H-4 已修**（`E2E-VALIDATION.md` 文首状态改 8/8、新增 §8 最终验收节，90 行）。**P0 三项已修**（`review/P0-FIX-REPORT.md`）：① **H-1** `FfiDisassemblerBackend.java:541-557` flows 读取前 `reinterpret(flowCount*8)`（与 pcode/inputs/deltas 一致）+ 新增 `catch(IndexOutOfBoundsException)` 记 `lastError`，不再静默截断 flow_count>=2；② **H-2** `ghidra_disasm_shim.cc` 新增 `std::mutex`（:381）、init 持锁（:477）、batch 全程 `lock_guard`（:521）覆盖 map 插入与 `setSnapshot` 原地改（方案①串行，理由=Java 侧已串行）；③ **H-3** 五个 `extern "C"` 导出全部 try/catch（init :463-490、batch :499-722、batch_free :734-741、shutdown :751-762、last_error :771-778，后者用 `thread_local` 保底返回指针生命周期）。**回归验证**：DLL 重建 2,558,464B（mtime 2026-11-25 02:40:00，98 objects，5 导出齐全）；冒烟全 PASS（4 条基础 + 3 条分支）；重跑受控 E2E（`$env:TEMP\p0-e2e-proj` / `p0-e2e-out`，golden enabled=false / candidate enabled=true）→ **PASS=8 FAIL=0 ERR=0**，无回归。**未改** `ghidra_disasm.h` / `build.bat` / `Ghidra/**`。
+- DA16：已决策（跨 batch 缓存污染 freshCtx 修复 + 反汇编层冻结，见下方 DA16 完整条目）；E2E 重采 e2e-out9 8/8 PASS。
+- DA17：已决策（ProgramDB 判定不值得完整复刻，见 `docs/programdb/design/decision-input.md`）。
+- DA18：已决策（B1 多架构验证，见下方 DA18 完整条目）。
+- DA19：已决策（有界 x86-32 产品集成启动；m06219 澄清 docs-only 只限协调者本人、subagent 可改产品代码，见上方 DA19 完整条目）。
+- DA20：已决策并验收（N1 混合落地，native 结果经 FfiBackedInstructionPrototype 真正写入 InstructionPrototype，三门禁全过，见上方 DA20 完整条目）。
+- DA21：已决策并验收（N1 最终收尾，2026-11-25）：默认开启四门禁 G-A/G-B/G-C/G-D 全通过——扩充样本 INT3 修复、GUI F5 默认开启正常、白名单外 ARM 无回归、探针清零产物受控。反汇编切片②有界产品集成完成并冻结，详见上方 DA21 完整条目。
+- DA22：已决策并验收（N1 阶段 2，目标 goal-db3a7018，2026-11-25）：p-code 由 native 提供并真正写入 Ghidra listing。设计冻结于 `n1-stage2-design.md`，由原 `s17-n1-hybrid` 落地 `FfiBackedInstructionPrototype` 覆写 `getPcode(InstructionContext,PcodeOverride)`（`Ghidra/Framework/SoftwareModeling/.../sleigh/FfiBackedInstructionPrototype.java:99-102` 返回构造期由 `mapPcode(nativeResult.pcode,...)` 转换好的 `nativePcode`；spaceId 0=const/2=unique/4=register/1,3=ram，序号用列表下标，转换异常即 fallback Java；super 构造保留 Java hashCode）。**五门禁全过**：P1' `pcodeApplied>0`（探针实测 A=12177/B=6612，listing 真调用覆写 getPcode）；P1'' `-Dn1stage2.probe=true` 扰动魔数 `0xDEADBEEF` 进入 listing p-code（A 0 次 / B 2846 次，A/B 各 14237 行，唯一系统性差异为魔数 offset 替换）；P2' 撤销扰动后干净 jar（class 7405B/sha 6eb1c70f…）x86-32 golden/candidate 8 对全 PASS、field agree 100%、strictDiff=0/normDiff=0、fallback0、无 crash；G-B GUI F5 用户确认正常无崩溃（javaw PID 5144 带 DLL 属性、默认开启 native 路径）；G-C ARM（白名单外）A/B dump 各 5 行 SHA256 全等 `BF1572E4…6395`、0 diff 走 Java fallback。**探针已全部清理**（源码 0 token、两 jar 均 7405B、tools 探针文件已删），`git diff -- 'Ghidra/**'` 仅 2 个既有 CP 插桩文件。**结论：N1 阶段 2 完成——反汇编器 p-code 现由 native C++ SLEIGH 提供并进入 Ghidra 执行路径，x86-32 逐字段等价 Java。** 已知限制（留未来）：operand pcode 与 `getPcodePacked` 仍 Java；跨架构 const-size 8vs4、MIPS delay-slot 差距未修（白名单挡在 x86-32 外）。详见 `N1-STAGE2-PROBE.md`、`n1-stage2-design.md`。
+- DA23：已决策并收尾（const-size 方案1 失败+回退，2026-11-25）：无条件 `raw_size` 修 x86-64/ARM 却破坏 x86-32（7/8 FAIL），根因 const 宽度架构/模板相关（x86-32=4、x86-64/ARM=8）、`raw_size` 非权威（Java 宽度来自 `PcodeEmit.java:438` 模板）；已回退 RET-only 基线、DLL 2,559,488B/20:57:56、x86-32 复验 8/8 PASS 全绿。遗留转 P1（架构相关宽度需按架构+offset+模板推导、以全部已启用架构回归为门禁；ARM BL flows 目标缺失不能进白名单；x86-64 具备条件但未启用）。详见 `docs/disassembly/CONSTSIZE-CLOSURE.md`。

@@ -55,18 +55,20 @@
 
 | 差距 | 覆盖架构 | 优先级 | 说明 |
 |---|---|---|---|
-| pcode const varnode size 8(golden) vs 4(candidate) | x86-64 / ARM / MIPS 全部 | P1 | 跨架构共同；DA14 的 `shim_spacebase_const_size()` 只覆盖 x86-32 的 LOAD/RET 特例，通用 const 宽度仍需按架构/spacebase 规则推导 |
+| pcode const varnode size 8(golden) vs 4(candidate) | x86-64 / ARM / MIPS 全部 | P1 | 跨架构共同；DA14 的 `shim_spacebase_const_size()` 只覆盖 x86-32 的 LOAD/RET 特例，通用 const 宽度仍需按架构/spacebase 规则推导。**DA23 方案1（无条件 raw_size）已试并失败回退**：x86-64/ARM 修好但 x86-32 回归 7/8 FAIL；宽度架构/模板相关（x86-32=4、x86-64/ARM 部分=8），`raw_size` 非权威（Java 来自 `PcodeEmit.java:438` 模板 `vntpl.getSize().fix(walker)`）。须按架构+const offset+模板语义推导，且**以全部已启用架构回归为门禁**。详见 `disassembly/CONSTSIZE-CLOSURE.md` |
 | `delaySlot.isInDelaySlot` golden=true cand=false | MIPS 延迟槽 `nop` | P1 | native 保守 0/NULL（DA11 遗留，ParserContext 私有字段无公开 getter）；MIPS 样例首次让它可见 |
 | `_nop`(Java) vs `nop`(C++) 命名 | MIPS | P2 | N1 归一化可处理，本轮按计划未改 compare-oracle.ps1 规则 |
+| ARM BL 目标 flows 缺失（`flows: golden="0x0" cand=空`） | ARM | P1 | DA23 方案1 中 const-size 归零后暴露的独立 4 FAIL；ARM 因此不能进默认白名单（会把错误引用写进 listing） |
+| x86-64 加入白名单 | x86-64 | 记录 | DA23 中 const-size 已归零、3/3 PASS；但需改 Java 默认 archList 并做四门禁回归后才能启用，本轮未改 |
 | ARM 真实 delay-slot 未覆盖 | ARM | P2（覆盖缺口） | 20B 样本无 branch+delay-slot 结构，golden 侧全 false，不判 FAIL |
 
 工具侧修正已落地（见 `disassembly/MULTI-ARCH-VALIDATION.md`）：`resolveSla()` 四架构前缀分派、raw `.bin` 预解码、`GHIDRA_INSTALL_DIR` 固定主仓库、spaceMap 补 `s1/s3 -> ram`。
 
-### 2.4 Java 集成层（从未落地产品代码）
+### 2.4 Java 集成层（已落地并冻结，2026-11-25 DA19–DA21）
 
-- `SleighLanguage.patch.md` 的 `applyFfiFields(...)` 仍是 `throw new UnsupportedOperationException("TODO")`（:220-221）。
-- 跨 `MemBuffer` block 首版 TODO；DllMain / native-access 警告 / session 并发锁（Java 侧）未验证。
-- **这是"验证可行"到"实际接进 Ghidra"的最后一公里**，需用户明确扩大 docs-only 授权。
+- ~~`applyFfiFields` 仍是 TODO~~ **已关闭**：s13/s14 落地产品集成；G7 实证首版是 no-op（native 跑 96785 次但 dump 零差异）；N1（DA20）用 `FfiBackedInstructionPrototype`（extends SleighInstructionPrototype，覆写 4 个 native getter、super 构造保 hashCode）让 native 结果**真正写入** InstructionPrototype，三门禁全过（native_applied_calls=10458 / ZZZ_ 扰动 30/30 / 撤销后 8 对全 PASS）。
+- **默认开启已生效（DA21）**：`FfiDisassemblerBackend` enable 默认 true、archList 默认仅 `x86:LE:32:default`，保留 fallback；G-A/G-B/G-C/G-D 四门禁全过（INT3 修复 + GUI F5 + ARM fallback + 探针清零）。最终验收见 `disassembly/acceptance-report.md`。
+- 仍开放的小项：~~p-code/operand 渲染仍走 Java（N1 阶段 2 未做）~~ **p-code 已由 native 提供（DA22，2026-11-25）**：`FfiBackedInstructionPrototype` 覆写 `getPcode()`，native `PcodeOpRawFlat`→Ghidra `PcodeOp/Varnode`，五门禁全过（pcodeApplied>0 / DEADBEEF 扰动进 listing / 干净 jar 8/8 PASS / GUI F5 / ARM fallback）。**operand 渲染与 `getPcodePacked` 仍走 Java**（阶段 2 只做 `getPcode(InstructionContext,PcodeOverride)`）；跨 `MemBuffer` block 首版 TODO；DllMain / native-access 警告 / session 并发锁（Java 侧）未做专门验证（native 侧 std::mutex 已加）；生产发布需把 DLL 放到可发现路径。
 
 ## 3. ProgramDB 切片（③）遗留（新项目级选项）
 
@@ -86,6 +88,8 @@ DA17 判定不值得完整复刻，暂存三选项：
 
 ## 5. 重启优先级建议（供决策，尚未执行）
 
-1. **先补验证覆盖**（2.3）：把 E2E 扩到 ARM + x86-64 + 一条 delay-slot 架构，这是让"逐字段等价"从单点证据变成可信结论的最便宜方式；全在 docs/工具范围，不动产品代码。
-2. **再补 P1 正确性**（2.2）：4096/64KiB 上限、flow 判据用快照区间替代启发式、N4 双射校验。
-3. **最后才是产品落地**（2.4）：若目标是"Rust 真正在 Ghidra 里生效"，必须落地 `applyFfiFields` 并改产品代码，需单独授权。
+> 状态更新（2026-11-25，DA21）：原建议 1（验证覆盖）已由 B1 完成（x86-64/ARM/MIPS），原建议 3（产品落地）已由 N1+默认开启完成并冻结（native 真进入执行路径）。以下为更新后的优先级。
+
+1. **P1 正确性**（2.2/2.5）：跨架构 pcode const-size 8vs4、MIPS delay-slot 字段、4096/64KiB 上限、flow 判据用快照区间替代 `NEAR_MAX` 启发式、N4 双射校验。若要把默认开启扩到 x86-32 以外，这些是前置。
+2. ~~**N1 阶段 2**：让 p-code / operand 渲染也由 native 提供（当前仍 Java），完成后才是"全字段 native"。~~ **p-code 已完成（DA22）**；剩余 operand 渲染与 `getPcodePacked` 仍 Java，属"全字段 native"的最后一段，可与上面 P1 正确性合并推进。
+3. **ProgramDB 切片**（§3）：DA17 原判"不值得完整复刻"已被用户 m07487 四步计划推翻（① 统一 Rust cdylib + Gradle ② Rust 存储引擎替换 db.*，.gbf 双向兼容硬要求 ③ 语义管理器逐个迁 ④ analyzer/Loader 直接用 Rust 模型）。权威战略见 `programdb/strategy-recommendation.md`：先固化前两片 → 钉死模式 A（Java 宿主 FFM downcall Rust）→ 第 1 步按"事务+缓冲+B+树，首开迁移，undo 后置，DataType blob 透明"重范围 → 再谈第 2/3 步。用户 m07560「好」同意，当前进入 ProgramDB 第 0 步（统一 Rust cdylib + Gradle 集成）。

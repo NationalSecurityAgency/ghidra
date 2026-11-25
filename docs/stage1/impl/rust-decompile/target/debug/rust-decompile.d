@@ -1,0 +1,1 @@
+D:\prog\github\ghidra\docs\stage1\impl\rust-decompile\target\debug\rust-decompile.exe: D:\prog\github\ghidra\docs\stage1\impl\rust-decompile\build.rs D:\prog\github\ghidra\docs\stage1\impl\rust-decompile\src\main.rs

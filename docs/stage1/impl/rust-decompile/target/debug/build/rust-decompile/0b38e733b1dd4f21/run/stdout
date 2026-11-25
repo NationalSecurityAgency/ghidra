@@ -1,0 +1,4 @@
+cargo:rustc-link-search=native=D:\prog\github\ghidra\docs\stage1\impl\rust-decompile\stub
+cargo:rustc-link-lib=static=ghidra_decomp_ffi
+cargo:rustc-link-arg=/LTCG
+cargo:rerun-if-env-changed=GHIDRA_FFI_LIB_DIR

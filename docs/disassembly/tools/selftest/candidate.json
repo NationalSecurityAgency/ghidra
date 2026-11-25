@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "disasm-oracle/1",
+  "recordKind": "candidate",
+  "backend": "ffi",
+  "archId": "x86:LE:32:default",
+  "bytesSha256": "selftest-golden-sha256",
+  "determinism": "verified",
+  "fallbackCount": 0,
+  "bytesLen": 2,
+  "flags": 0,
+  "spaceMap": { "1": "ram", "2": "unique" },
+  "opcodeMap": {},
+  "instructions": [
+    {
+      "address": "0x00401000",
+      "length": 1,
+      "mnemonic": "  NOP   ",
+      "flowType": "FALLTHROUGH",
+      "flows": [],
+      "fallThrough": "0x00401001",
+      "delaySlot": { "byteCount": 0, "depth": 0, "hasDelaySlots": false, "isInDelaySlot": false },
+      "pcode": [],
+      "contextCommitDelta": { "addr_space": "ram", "addr_offset": "0x0000", "num": 0, "mask": 0, "value": 0 },
+      "status": { "code": 0, "name": "OK" }
+    },
+    {
+      "address": "0x00401001",
+      "length": 3,
+      "mnemonic": "MOV",
+      "flowType": "FALLTHROUGH",
+      "flows": [],
+      "fallThrough": "0x00401003",
+      "delaySlot": { "byteCount": 0, "depth": 0, "hasDelaySlots": false, "isInDelaySlot": false },
+      "pcode": [],
+      "contextCommitDelta": { "addr_space": "ram", "addr_offset": "0x0000", "num": 0, "mask": 0, "value": 0 },
+      "status": { "code": 0, "name": "OK" }
+    }
+  ]
+}

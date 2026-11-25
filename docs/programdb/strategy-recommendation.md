@@ -1,0 +1,114 @@
+# ProgramDB 迁移战略建议
+
+> 状态：战略建议（已获用户同意落盘，m07560）。用于校准用户提供的四步迁移计划，作为进入第 0 步前的契约基线。
+> 背景：反编译器（切片①）与反汇编/SLEIGH（切片②，DA22）已落地；本文件针对路线 3 的最后一块 ProgramDB。
+> 硬约束：协调者只写文档/派发/核验，产品代码由 subagent 落地；subagent 耗尽只在原 agent 续跑。
+
+## 0. 一句话结论
+
+用户提供的四步计划方向正确，但必须先解决一个根本矛盾，否则会做出"带 Rust 存储引擎的 Java 程序"，而不是"Rust 为主、Java 为壳"。
+
+路线：**先固化前两片 → 钉死 A 模式宿主契约 → 第 1 步按"事务+缓冲+B+树，首开迁移，undo 后置，DataType blob 透明"重范围 → 再谈第 2/3 步。**
+
+---
+
+## 1. 必须先钉死"宿主"方向（最大歧义）
+
+第 0 步说 cdylib "成为整个 Rust 程序的宿主"——**这在架构上不成立**：cdylib 是被加载的库，不能当宿主。实际只有两种可能：
+
+| 模式 | 定义 | 与已落地切片的一致性 | 代价 |
+|---|---|---|---|
+| **(A) Java 进程宿主** | Java 是主进程，FFM downcall 调 Rust 内核。Rust 拥有数据+计算，Java 拥有生命周期/事件/GUI/CLI | 反编译器（换 decompile.exe）、反汇编器（FFM downcall）两条已落地切片都是 A | 低，与现状一致 |
+| (B) Rust 进程宿主 | Rust 是主程序，Java 退成被调用的库/upcall | 推翻前两条切片 | 要用 Rust 重写 GUI/headless 驱动/分析调度，远超计划范围 |
+
+**建议：选 A 并写死成契约。** 在 A 下，"Rust 为主"的准确含义是——**Rust 拥有全部核心状态与计算（存储、反编译、反汇编、分析内核），Java 退成薄壳（驱动 + 事件门面 + GUI 兼容）**。这个目标可达且与已落地成果一致。
+
+---
+
+## 2. ProgramDB 第 1 步要收窄，不要照原计划全做
+
+原计划第 1 步塞了太多东西，其中三项会翻车：
+
+### 2.1 `.gbf` 双向兼容是最大低估项
+
+读写 `.gbf` 等于要实现 Java Object Serialization 协议：
+- `Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java:28`（Externalizable）
+- `:32-36` `FORMAT_VERSION=0xEA`
+- `:47` `MAX_BUFFER_SIZE=65536`
+- `:50/:53/:61` 压缩相关字段
+- `:158` 序列化写入点
+
+**建议：改成"首开迁移"**——Rust 能读旧档、写新档，旧 Java 用一个薄 compat reader 读新档即可。不做真双向（成本翻倍且没有用户价值）。
+
+### 2.2 undo 不在 db 层
+
+Program 级 undo 在语义层：
+- `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDBChangeSet.java:21`
+- `*AdapterV0..V3`（版本适配器）
+
+不在 `db.*`。**第 1 步只迁：事务 + 缓冲管理 + B+树 + Table/DBRecord/Schema；undo 留到第 2 步跟语义层一起迁。**
+
+### 2.3 "签名不变 ⇒ 23 万行不改"是过度承诺
+
+`Ghidra/Framework/DB/src/main/java/db/DBRecord.java:28,37` 持有可变 `Field` 对象，语义层会就地改它；纯 FFM 替换做不到零改动。
+
+**建议**：目标改为"语义层改动最小化"，并在第 1 步先做一个真实 manager 打通验证，而不是先许诺数字。语义层规模参考（`docs/programdb/design/semantic-boundary.md`）：
+- `program/database` 382 文件 / 108301 行
+- `program/model` 695 文件 / 124229 行
+- `import db.*` 387 处
+
+---
+
+## 3. 一个容易被忽略的硬约束
+
+第 2 步把 DataTypeManager 排最后，但 DataType 数据从第 1 步起就躺在 Rust 存储里——**Rust 存储必须从第一天就把 DataType 序列化 blob 当不透明字节透明存取**，否则第 2 步没法迁。写第 1 步 ABI 时就要预留。
+
+参考 `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/Program.java:59`：`public interface Program extends DomainObject, ProgramArchitecture, DataTypeStore`（648 行，约 50 个直接方法 + 2 个 default）。
+
+---
+
+## 4. 动 ProgramDB 之前先固化前两片（强烈建议）
+
+当前状态有真实风险：
+- 反汇编切线的产品改动还在 worktree `b1/multi-arch` 未提交；
+- DLL 部署还要靠手动设 `GHIDRA_GUI_JAVA_OPTIONS` 的绝对路径；
+- 从全新 checkout 无法复现"native 已生效"。
+
+在启动 ProgramDB 这个最大最难模块前，花 1–2 天做：
+
+1. 把 worktree 的 FFI 集成合进主分支并提交；
+2. 让 DLL 成为构建产物的一部分（自动加载路径），去掉手动 env 依赖；
+3. 把 const-size 回退和失败结论记入遗留（const 宽度架构相关：x86-32=4 / x86-64+ARM=8，golden 为准，native raw_size 非权威）。
+
+**为什么先固化**：const-size 事件就是教训——一个未固化的假设（"raw_size 通用"）差点污染全绿的 x86-32（回退前 x86-32 回归 pass=1 fail=7）。ProgramDB 比 const-size 大几个数量级，如果连"当前哪版 DLL、哪版 Java class 是权威"都要靠记忆，第 1 步会在无法复现的环境里做。
+
+---
+
+## 5. 建议的四步修订
+
+| 步 | 用户原计划 | 修订建议 |
+|---|---|---|
+| 0 | 统一 Rust 内核 cdylib + Gradle 接入，成为宿主 | 保留 cdylib + 版本化 C ABI + 统一错误所有权 + 托管两份 C++ 库；**明确"宿主=Java 进程，Rust 被 downcall"（A 模式）**，删掉"cdylib 成为宿主"表述；一键发布包先修环境（PDB 缺 ATL / yajsw / ghidra-data） |
+| 1 | Rust 存储引擎替换 db.*，.gbf 真双向，undo 一起迁，23 万行不改 | 收窄为：事务 + 缓冲 + B+树 + Table/DBRecord/Schema；.gbf 首开迁移；undo 后置；DataType blob 透明存取；目标"语义层改动最小化"+ 一个真实 manager 打通 |
+| 2 | 语义层 manager 逐个迁，Java 变门面，事件留 Java 派发 | 顺序保留 Symbol→Listing/Code→Reference→DataType；undo 并入本步；事件门面按 Rust 变更记录派发的机制在第 1 步就预留 |
+| 3 | 分析器/Loader 直接用 Rust 数据模型 | 保留；前置条件是第 2 步所有 manager 已迁完 |
+
+---
+
+## 6. 两份 C++ 库同进程的额外风险（第 0 步）
+
+反编译器静态库（stage-1 `ghidra_decomp_ffi.lib`，80 .cc + /WHOLEARCHIVE）与反汇编/SLEIGH 库（cpp-dll，10 SLEIGH .cc + zlib）若在同一进程加载，需注意：
+- 全局构造器（CapabilityPoint）与 /WHOLEARCHIVE 的对象拉取；
+- `fresh ContextInternal` 生命周期（DA16 已验证的跨批缓存污染修复）；
+- CRT 一致性（统一 `/MD`）。
+
+建议在 A 模式下两者仍各自以独立 DLL 存在，Java 分别 FFM downcall，不强求合并进单一 Rust 内核 so/cdylib，避免全局状态互相干扰。
+
+---
+
+## 7. 进入第 0 步的门槛
+
+- [x] const-size 收尾完成（shim 回退全绿基线 + x86-32 8/8 复验 + 遗留记录）— 2026-11-25 DA23：`CONSTSIZE-CLOSURE.md`
+- [ ] 前两片固化（worktree FFI 集成并入主分支、DLL 自动加载）
+- [ ] 本建议的 A 模式契约获用户确认（**注意**：当前 goal 目标仍写「cdylib 成为整个 Rust 程序的宿主」=B 模式，与本建议 A 冲突，必须先澄清）
+- [ ] 第 0 步详细设计按 §5 修订后的范围重写

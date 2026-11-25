@@ -1,0 +1,11 @@
+[package]
+name = "rust-decompile"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[[bin]]
+name = "rust-decompile"
+path = "src/main.rs"
+
+[dependencies]

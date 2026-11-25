@@ -1,0 +1,37 @@
+{
+  "capture_dir": "$env:TEMP/cp-stage0-captures",
+  "captured_on": "2026-11-24",
+  "target": "WinHelloCPP.exe (x86:LE:32, decompiled via headless auto-analysis)",
+  "backend_that_produced_goldens": "C++ decompile.exe (Ghidra 12.3 DEV, 2,624,512 bytes)",
+  "total_sessions": 32,
+  "replay_validation": {
+    "validated_on": "2026-11-24",
+    "method": "feed recorded stdin into C++ backend, SHA256-compare stdout to golden",
+    "byte_identical_pass": 31,
+    "byte_identical_fail": 1,
+    "note": "31/32 sessions replay byte-identically. Session 1795512574121 is INTRINSICALLY NONDETERMINISTIC in the C++ backend itself: 4 repeated replays produced 4 distinct SHA256 outputs (272..290 differing bytes each, all in a binary PackedFormat p-code/query region ~offset 49140-101240). The golden for that session is therefore NOT a valid byte-for-byte oracle."
+  },
+  "nondeterministic_sessions": [
+    {
+      "stamp": "1795512574121",
+      "reason": "C++ backend emits varying bytes (likely unordered-map/iteration order in p-code query payload); same length 113288 B across runs, 242-290 bytes differ between any two runs.",
+      "handling": "exclude from byte-identical gate; use semantic/C-output comparison instead. Do NOT treat mismatch as a Rust-backend regression."
+    }
+  ],
+  "arm_capture": {
+    "captured_on": "2026-11-24",
+    "capture_dir": "$env:TEMP/cp-stage0-captures-arm",
+    "target": "hand-assembled ARM:LE:32:v8 raw binary (20 bytes: add r0,r0,#1; bx lr; push {lr}; bl 0; pop {pc})",
+    "trigger": "Stage0DecompileTrigger.java (-postScript, 5 functions decompiled)",
+    "sessions": 1,
+    "stamp": "1795513957939",
+    "stdin_bytes": 35369,
+    "stdout_bytes": 12604,
+    "verbs": {"registerProgram":2, "deregisterProgram":1, "flushNative":5, "decompileAt":5, "setAction":1},
+    "replay_validation": "PASS (byte-identical, 1/1)"
+  },
+  "usage": {
+    "byte_identical_gate": "validate-replay.ps1 -CaptureDir <dir> ; expect 31 PASS + 1 known-fail(1795512574121)",
+    "future_rust_backend": "must match all 31 deterministic sessions byte-for-byte; for the 1 nondeterministic session, compare decompiled C text / p-code semantically, not raw bytes"
+  }
+}
