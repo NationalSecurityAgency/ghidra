@@ -60,7 +60,13 @@ public class FfiBackedInstructionPrototype extends SleighInstructionPrototype {
 		super(lang, buf, context, cache, inDelaySlot, debug);
 		this.nativeResult = nativeResult;
 		this.nativeLength = nativeResult.length;
-		this.nativeMnemonic = nativeResult.mnemonic;
+		// The native mnemonic field carries the full printAssembly() text (e.g.
+		// "MOV EBX,ECX"). The listing face exposes only the first whitespace
+		// delimited token (e.g. "MOV") so it matches Java getMnemonicString()
+		// semantics; operand formatting stays in the Java display path.
+		String nativeAssembly = nativeResult.mnemonic;
+		this.nativeMnemonic =
+			(nativeAssembly == null) ? null : nativeAssembly.trim().split("\\s+")[0];
 		this.nativeFlowType = mapFlowType(nativeResult.flowType);
 		this.nativeFlows = mapFlows(nativeResult, lang, buf);
 		this.nativePcode = mapPcode(nativeResult.pcode, buf.getAddress(), lang);
