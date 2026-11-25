@@ -1,6 +1,6 @@
 # 第 0 步详细设计：统一 Rust 内核 cdylib + 版本化 C ABI + Gradle 一键
 
-日期：2026-11-25 ｜ 状态：**设计，待派发执行**
+日期：2026-11-25 ｜ 状态：**已实施，见 §10 修订记录**
 上游契约：`docs/programdb/strategy-recommendation.md`（§1 A 模式、§5 第 0 步行、§6 双 C++ 库隔离）——用户 m07560 同意、m07638 确认 A 模式。
 固化前提：`docs/SOLIDIFICATION.md`（两切片已并入 master 且默认生效）✅
 
@@ -31,7 +31,7 @@
 
 ```
 native/ghidra-native/                 # 与 GPL/ 平级的顶层 crate（不混进 Ghidra/** 模块扫描）
-  Cargo.toml                          # workspace: abi + kernel(cdylib) + db(第1步启用)
+  Cargo.toml                          # 实际：单 crate crate-type=["cdylib"]（见 §10-1）
   src/abi/       handles.rs errors.rs version.rs    # slot map / thread_local last_error / ABI 常量
   src/kernel/    lib.rs               # extern "C" 导出（catch_unwind 全包裹）
   src/db/        (第 1 步填充 gbf.rs bfile.rs bufmgr.rs …)
@@ -68,7 +68,7 @@ GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);  // out=seed
   - `copyNativeToModule`：产物拷入 `Ghidra/Framework/DB/build/os/win_x86_64/`；挂到 `:DB:assembleGhidraModule` dependsOn（若该任务链不存在，则挂 `processResources` 后钩子，实现时核实）；
   - `assembleDistribution` 块：按 `gradle/nativeProject.gradle:34-46` 模式把 `native/ghidra-native/**`（源码+头）拷进发布树，DLL 走 DB 模块既有 os 目录打包；
 - `packageNativeRelease`：汇总三件产物（`ghidra_native.dll`、`ghidra_disasm.dll`、`decompile.exe`）+ 头文件 + 各自 SHA256 + `gn_abi_version` 输出 → `build/native-release/`，附 `verify-native.ps1` 冒烟脚本；
-- 已知环境坑（先例记录）：`:PDB:win_x86_64PDBMake` 缺 ATL 需 `-x`；GhidraServer `yajsw-stable-13.18.zip` 需 `dependencies/GhidraServer/` 占位（stub 必须是真 zip+真 jar，sbom.gradle:65 校验）；ghidra.bin 缺席走 DEPS_DIR fallback。
+- 已知环境坑（先例记录）：`:PDB:win_x86_64PDBMake` 缺 ATL 需 `-x`；GhidraServer `yajsw-stable-13.18.zip` 需 `dependencies/GhidraServer/` 占位（stub 必须是真 zip+真 jar，sbom.gradle:65 校验）；ghidra.bin 缺席走 DEPS_DIR fallback。 + Gradle-9 三坑（task 级 exec 移除→providers.exec；GString 吞 $_ →转义；z3 占位 jar hash 门禁，绕见 w3 报告 §6）
 
 ## 7. `.gbf` 双向兼容冲突裁决（进第 1 步前必须落档）
 
@@ -94,3 +94,11 @@ GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);  // out=seed
 - **W4** S4 回归复跑 + `step0-acceptance.md` + decision-log DA24 + 战略文档 §7 门槛勾销（协调者核验，采集复用 autoload-check/deploy-replay 配方）
 
 约束：写范围互斥；subagent 耗尽只在原 agent 续（m06651/m06654）；主仓库产品代码改动只限 §3 列出的新文件与 `Ghidra/Framework/DB/**` 新增（不改既有类）。
+
+## 10. 实施修订记录（2026-11-26）
+
+- 单crate非workspace（src/lib.rs 118行4导出 gn_abi_version/gn_native_ping/gn_last_error/gn_last_error_kind，ABI=0x10000 见 ghidra_native.h）
+- S1-S3 全 PASS 见 w1/w2 报告
+- W3 gradle 接入 + packageNativeRelease→build/native-release 七件套 + verify-native fail=0（本文件 §6 三坑）
+- AUTOLOAD_PROVEN 运行时闭合——run4 探针 getOSFile 命中 os\win_x86_64\ghidra_disasm.dll 2,559,488B + GATE2 零属性候选 8/8 PASS strictDiff=0（docs/programdb/W4-ACCEPTANCE-RESULT.md）
+- 已知漂移 tracked DB os dll FF226B1A vs gradle 35AF9EEF，按 W2 功能契约裁决可接受、W5 重同步
