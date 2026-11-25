@@ -20,7 +20,10 @@ tasks.register('cargoBuild') {
 tasks.register('copyNativeToModule') {
     dependsOn 'cargoBuild'
     doLast {
-        if (dllFile.exists()) { copy { from dllFile; into dbBuildOs } ; logger.lifecycle("copied " + dllFile.name + " -> " + dbBuildOs) }
+        if (dllFile.exists()) { copy { from dllFile; into dbBuildOs }
+            def md = java.security.MessageDigest.getInstance('SHA-256')
+            dllFile.withInputStream { is -> def b = new byte[65536]; int n; while ((n = is.read(b)) > 0) md.update(b, 0, n) }
+            logger.lifecycle("copied " + dllFile.name + " sha256=" + md.digest().collect { String.format('%02x', it) }.join('') + " -> " + dbBuildOs) }
         else { logger.warn("no dll at " + dllFile) }
     }
 }
@@ -34,66 +37,20 @@ tasks.register('packageNativeRelease') {
         if (disasm.exists()) copy { from disasm; into out }
         if (dec.exists()) copy { from dec; into out }
         copy { from file('include/ghidra_native.h'); into out }
-        providers.exec { commandLine 'powershell','-NoProfile','-Command', "Get-ChildItem '" + out + "' -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object { (Get-FileHash \$_\u002EFullName).Hash + '  ' + \$_\u002EName } | Set-Content '" + out + "\\SHA256SUMS.txt' -Encoding ascii" }.result.get()
-        // --- ABI-MANIFEST.txt: abi version + per-file SHA256 + gen time + A-mode note ---
-        def sha = { File f -> def md = java.security.MessageDigest.getInstance('SHA-256'); f.withInputStream { is -> def b = new byte[65536]; int n; while ((n = is.read(b)) > 0) md.update(b, 0, n) }; md.digest().collect { String.format('%02x', it) }.join('') }
-        def ml = ['ghidra_native ABI manifest (ProgramDB step 0, W3)', 'abi_version=0x00010000 (major=1 minor=0)',
-                  'generated_utc=' + new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC')),
-                  'mode=A  host=Java process (headless/GUI); Rust is a loaded library, Java->Rust via FFM downcall; ABI major mismatch or load failure -> WARN + fall back to Java backend (docs/programdb/design/step0-unified-native-kernel.md section 2)']
-        ml << 'files:'
-        ['ghidra_native.dll', 'ghidra_disasm.dll', 'rust-decompile.exe', 'ghidra_native.h'].each { nm ->
-            def ff = new File(out, nm)
-            if (ff.exists()) ml << ('sha256=' + sha(ff) + '  size=' + ff.length() + '  ' + nm)
-            else logger.warn("packageNativeRelease: $nm not aggregated (missing source)")
-        }
-        new File(out, 'ABI-MANIFEST.txt').text = ml.join('\n') + '\n'
-        // --- verify-native.ps1: existence + SHA vs manifest + P/Invoke abi/ping smoke ---
-        new File(out, 'verify-native.ps1').text = '''# verify-native.ps1 - W3 release smoke: existence + SHA vs ABI-MANIFEST.txt + P/Invoke abi/ping
-$ErrorActionPreference = 'Stop'
-$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$fails = @()
-foreach ($f in 'ghidra_native.dll','ghidra_disasm.dll','rust-decompile.exe','ghidra_native.h','ABI-MANIFEST.txt') {
-    if (-not (Test-Path (Join-Path $dir $f))) { $fails += "missing: $f" }
-}
-$man = Join-Path $dir 'ABI-MANIFEST.txt'
-$abiLine = $false
-if (Test-Path $man) {
-    foreach ($line in Get-Content $man) {
-        if ($line -match '^abi_version=0x00010000') { $abiLine = $true }
-        if ($line -match '^sha256=([0-9a-fA-F]{64})\\s+size=\\d+\\s+(.+)$') {
-            $name = $Matches[3].Trim(); $want = $Matches[1].ToUpper()
-            $p = Join-Path $dir $name
-            if (Test-Path $p) {
-                $got = (Get-FileHash $p -Algorithm SHA256).Hash
-                if ($got -eq $want) { Write-Host "SHA OK   $name" } else { $fails += "sha mismatch: $name got=$got want=$want" }
-            } else { $fails += "manifest entry not on disk: $name" }
-        }
-    }
-    if (-not $abiLine) { $fails += 'manifest missing abi_version=0x00010000' }
-} else { $fails += 'missing ABI-MANIFEST.txt' }
-try {
-    Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class K32{[DllImport("kernel32",SetLastError=true)]public static extern bool SetDllDirectory(string p);[DllImport("kernel32",SetLastError=true,CharSet=CharSet.Unicode)]public static extern IntPtr LoadLibrary(string f);}'
-    [void][K32]::SetDllDirectory($dir)
-    if ([K32]::LoadLibrary((Join-Path $dir 'ghidra_native.dll')) -eq [IntPtr]::Zero) { $fails += 'LoadLibrary ghidra_native.dll failed' }
-    else {
-        Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class GN{[DllImport("ghidra_native",CallingConvention=CallingConventions.Cdecl)]public static extern uint gn_abi_version();[DllImport("ghidra_native",CallingConvention=CallingConventions.Cdecl)]public static extern int gn_native_ping(int seed, out int echo);[DllImport("ghidra_native",CallingConvention=CallingConventions.Cdecl)]public static extern int gn_last_error_kind();}'
-        $abi = [GN]::gn_abi_version()
-        if ($abi -eq 0x10000) { Write-Host ('ABI OK   0x' + $abi.ToString('X')) } else { $fails += ('abi mismatch: got 0x' + $abi.ToString('X') + ' want 0x10000') }
-        $echo = 0
-        $rc = [GN]::gn_native_ping(0x1234, [ref]$echo)
-        if ($rc -eq 0 -and $echo -eq 0x486E) { Write-Host ('PING OK  ' + $rc + '/0x' + ('{0:X}' -f $echo)) } else { $fails += ('ping bad: rc=' + $rc + ' echo=0x' + ('{0:X}' -f $echo) + ' kind=' + [GN]::gn_last_error_kind()) }
-    }
-} catch { $fails += ('P/Invoke error: ' + $_.Exception.Message) }
-if ($fails.Count -eq 0) { Write-Host 'PASS'; exit 0 }
-$fails | ForEach-Object { Write-Host "FAIL: $_" }
-Write-Host 'FAIL'; exit 1
-'''
         copy { from file('tools/verify-native.ps1'); into out }
-        def sums = new File(out, 'SHA256SUMS.txt')
-        def lines = ["Ghidra Native Release - ABI v1 (0x00010000) - A-mode host (Java loads via FFM)", "generated: " + new Date()]
-        sums.eachLine { lines << it }
-        new File(out, 'ABI-MANIFEST.txt').setText(lines.join("\r\n"), 'UTF-8')
-        logger.lifecycle("ABI-MANIFEST entries: " + (sums.readLines().size()))
+        // --- ABI-MANIFEST.txt + SHA256SUMS.txt: computed LAST, after all aggregated files (incl. verify-native.ps1) exist ---
+        def sha = { File f -> def md = java.security.MessageDigest.getInstance('SHA-256'); f.withInputStream { is -> def b = new byte[65536]; int n; while ((n = is.read(b)) > 0) md.update(b, 0, n) }; md.digest().collect { String.format('%02x', it) }.join('') }
+        def aggregated = out.listFiles().findAll { it.isFile() && it.name != 'ABI-MANIFEST.txt' && it.name != 'SHA256SUMS.txt' }.sort { it.name }
+        def sums = aggregated.collect { sha(it) + '  ' + it.name }
+        new File(out, 'SHA256SUMS.txt').text = sums.join('\n') + '\n'
+        def ml = ['Ghidra Native Release - ABI v1 (0x00010000) - A-mode host (Java loads via FFM)',
+                  'abi_version=0x00010000 (major=1 minor=0)',
+                  'generated_utc=' + new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC')),
+                  'mode=A  host=Java process (headless/GUI); Rust is a loaded library, Java->Rust via FFM downcall; ABI major mismatch or load failure -> WARN + fall back to Java backend (docs/programdb/design/step0-unified-native-kernel.md section 2)',
+                  'files:']
+        ml.addAll(sums.collect { 'sha256=' + it.substring(0, 64) + '  ' + it.substring(66) })
+        new File(out, 'ABI-MANIFEST.txt').text = ml.join('\n') + '\n'
+        logger.lifecycle("ABI-MANIFEST entries: " + aggregated.size())
         logger.lifecycle("native-release at " + out)
     }
 }
