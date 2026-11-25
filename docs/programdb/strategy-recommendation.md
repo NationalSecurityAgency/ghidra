@@ -109,6 +109,6 @@ Program 级 undo 在语义层：
 ## 7. 进入第 0 步的门槛
 
 - [x] const-size 收尾完成（shim 回退全绿基线 + x86-32 8/8 复验 + 遗留记录）— 2026-11-25 DA23：`CONSTSIZE-CLOSURE.md`
-- [ ] 前两片固化（worktree FFI 集成并入主分支、DLL 自动加载）
-- [ ] 本建议的 A 模式契约获用户确认（**注意**：当前 goal 目标仍写「cdylib 成为整个 Rust 程序的宿主」=B 模式，与本建议 A 冲突，必须先澄清）
-- [ ] 第 0 步详细设计按 §5 修订后的范围重写
+- [x] 前两片固化（b1/multi-arch 已 merge `64fa393eb3`；DLL 提交 `28173365bf` 且**无 env 自动加载实测 8/8 PASS**；Rust decompile.exe 已部署 tracked `os/` + A/B 冒烟逐行一致 `3c3cc4c95b`）— 证据：`docs/SOLIDIFICATION.md`
+- [x] A 模式契约获用户确认（m07638「A 模式：Java 宿主（推荐）」；goal-9fb6ee53 目标文本已按 A 改写，B 模式表述作废）
+- [x] 第 0 步详细设计按 §5 修订后的范围重写 — `docs/programdb/design/step0-unified-native-kernel.md`（含 §7 `.gbf` 冲突裁决：按本建议"首开迁移"，l0-buffer-layer-design 目标 #3 第 1 步开工时修订）
