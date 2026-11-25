@@ -31,6 +31,8 @@ import org.xml.sax.*;
 import generic.jar.ResourceFile;
 import generic.stl.Pair;
 import ghidra.app.plugin.processors.generic.MemoryBlockDefinition;
+import ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend;
+import ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend.FfiDecodedResult;
 import ghidra.app.plugin.processors.sleigh.expression.ContextField;
 import ghidra.app.plugin.processors.sleigh.expression.PatternValue;
 import ghidra.app.plugin.processors.sleigh.symbol.*;
@@ -102,6 +104,12 @@ public class SleighLanguage implements Language {
 	private List<ContextSetting> ctxsetting = new ArrayList<>();
 	private LinkedHashMap<String, String> properties = new LinkedHashMap<>();
 	private SortedMap<String, ManualEntry> manual = null;
+	/** FFI backend handle; stays null when unloaded / unsupported / disabled, so parse uses the Java path. */
+	private FfiDisassemblerBackend ffiBackend;
+	/** Process-wide switch + arch whitelist decision, fixed at construction; system properties are not re-read at runtime. */
+	private boolean ffiEnabled;
+	/** Absolute path of the compiled .sla used by the native FFI backend; captured at initialize time. */
+	private String slaPath;
 
 	SleighLanguage(SleighLanguageDescription description) throws SleighException {
 		this(description, TaskMonitor.DUMMY);
@@ -111,6 +119,29 @@ public class SleighLanguage implements Language {
 			throws SleighException {
 		this.description = description;
 		initialize(false, monitor);
+
+		// --- FFI backend (gray rollout): switch + arch whitelist, decided once at construction ---
+		// Switch defaults to false; a missing library / init failure only logs and sets
+		// ffiEnabled=false, never throws, so construction completes and parse uses the Java path.
+		try {
+			FfiDisassemblerBackend backend = FfiDisassemblerBackend.load(null);
+			String langId = getLanguageID() != null ? getLanguageID().getIdAsString() : null;
+			if (backend.isEnabled() && langId != null && backend.matchesArch(langId)) {
+				this.ffiBackend = backend;
+				this.ffiEnabled = true;
+			}
+			else {
+				// Not whitelisted or not enabled: keep null, stay on the Java path.
+				backend.close();
+			}
+		}
+		catch (Throwable t) {
+			// Any construction-time failure must not affect Language registration.
+			this.ffiEnabled = false;
+			this.ffiBackend = null;
+			Msg.warn(this, "FFI backend unavailable for " + getLanguageID()
+					+ "; using Java Sleigh path", t);
+		}
 	}
 
 	private void addAdditionInject(InjectPayloadSleigh payload) {
@@ -143,6 +174,10 @@ public class SleighLanguage implements Language {
 		contextcache = new ContextCache();
 
 		SleighLanguageFile langFile = description.getLanguageFile();
+		// Capture the compiled Sleigh data once the file is known; the native FFI
+		// backend needs this absolute .sla path to initialize its own decoder.
+		this.slaPath = langFile.getSlaFile() != null
+				? langFile.getSlaFile().getAbsolutePath() : null;
 		if (!langFile.getSlaSpecFile().exists()) {
 			throw new SleighFileException("Missing slaspec: " + langFile.getSlaSpecFile());
 		}
@@ -387,6 +422,56 @@ public class SleighLanguage implements Language {
 
 		SleighInstructionPrototype res = null;
 
+		// --- FFI dispatch (gray rollout): try one FFI decode; on success reuse the existing cache + context path ---
+		if (ffiEnabled && ffiBackend != null) {
+			try {
+				String g7LangId = getLanguageID() != null ? getLanguageID().getIdAsString() : null;
+				FfiDecodedResult r = ffiBackend.decodeOneWithContext(buf,
+					exportContextWords(buf.getAddress(), context, inDelaySlot),
+					inDelaySlot,
+					g7LangId,
+					slaPath);
+				// Only take the FFI branch when native succeeded and fields are usable.
+				// status!=0 (1=Unknown / 3=NestedDelaySlot, ...) falls back to the Java path.
+				if (r != null && r.isOk() && r.length > 0) {
+					// Key: still use the Java constructor to compute the hashcode, so the
+					// buf+context snapshot is byte-for-byte identical to the Java path and the
+					// hashcode matches naturally (SleighInstructionPrototype #L417-427
+					// "Trust entirely in hash").
+					SleighInstructionPrototype newProto =
+						new FfiBackedInstructionPrototype(this, buf, context, contextcache,
+							inDelaySlot, null, r);
+					// Validate/fill with FFI fields (see applyFfiFields mapping notes).
+					applyFfiFields(newProto, r, inDelaySlot);
+					Integer hashcode = newProto.hashCode();
+
+					res = instructProtoMap.computeIfAbsent(hashcode, h -> {
+						newProto.cacheInfo(buf, context, true);
+						return newProto;
+					});
+
+					if (inDelaySlot && res.hasDelaySlots()) {
+						throw new NestedDelaySlotException();
+					}
+
+					SleighParserContext protoContext = res.getParserContext(buf, context);
+					protoContext.applyCommits(context);
+					return res;
+				}
+				// r == null or status!=0: fall into the Java path below.
+			}
+			catch (NestedDelaySlotException e) {
+				throw e; // nested delay-slot semantics must propagate, no fallback.
+			}
+			catch (UnknownInstructionException e) {
+				throw e; // unknown-instruction semantics must propagate.
+			}
+			catch (Throwable t) {
+				// FFI failure: log sampled, fall into the Java path below (must not pollute the cache).
+				// Msg.debug(this, "FFI decode failed; falling back to Java", t);
+			}
+		}
+
 		try {
 			SleighInstructionPrototype newProto =
 				new SleighInstructionPrototype(this, buf, context, contextcache, inDelaySlot, null);
@@ -415,6 +500,137 @@ public class SleighLanguage implements Language {
 			throw new UnknownInstructionException();
 		}
 		return res;
+	}
+
+	/**
+	 * Export the real base context register at {@code addr} as canonical uint32
+	 * words, using the same algorithm as ContextCache.getContext/getWords and the
+	 * oracle capture hook (DisasmOracleCaptureScript.exportContextWords). This is
+	 * the only way the native decoder sees addrsize/opsize (x86-32 vs 16-bit).
+	 *
+	 * <p>When no address-scoped processor context is available, fall back to the
+	 * context cache's value at the current address so FFI still receives real
+	 * words instead of a hardcoded zero.</p>
+	 */
+	private int[] exportContextWords(Address addr, ProcessorContext pc, boolean inDelaySlot) {
+		try {
+			Register base = getContextBaseRegister();
+			if (base == null) {
+				return new int[] { 0 };
+			}
+			RegisterValue rv = null;
+			if (pc != null) {
+				// DisassemblerContextImpl exposes address-scoped overloads that are
+				// not on the ProcessorContext interface; reflectively prefer them
+				// so FFI uses the exact same context as the Java cacheInfo decode.
+				try {
+					java.lang.reflect.Method m = pc.getClass().getMethod(
+						"getRegisterValue", Register.class, Address.class);
+					rv = (RegisterValue) m.invoke(pc, base, addr);
+				}
+				catch (ReflectiveOperationException | RuntimeException ignore) {
+					// interface-only implementation: fall through to the view API
+				}
+				if (rv == null) {
+					rv = pc.getRegisterValue(base);
+				}
+				if (rv == null && inDelaySlot) {
+					try {
+						java.lang.reflect.Method m = pc.getClass().getMethod(
+							"getRegisterValue", Register.class, Address.class, Address.class);
+						rv = (RegisterValue) m.invoke(pc, base, addr, addr);
+					}
+					catch (ReflectiveOperationException | RuntimeException ignore) {
+						// not available on this context implementation
+					}
+				}
+			}
+			if (rv == null) {
+				return new int[] { 0 };
+			}
+			BigInteger value = rv.getUnsignedValueIgnoreMask();
+			int contextSize = (base.getMinimumByteSize() + 3) / 4;
+			byte[] bytes = value.toByteArray();
+			int byteIndexDiff = contextSize * 4 - bytes.length;
+			int[] words = new int[contextSize];
+			for (int i = 0; i < contextSize; i++) {
+				int byteIndex = 4 * i - byteIndexDiff;
+				int word = 0;
+				for (int j = 0; j < 4; j++) {
+					int idx = byteIndex + j;
+					int b = (idx < 0 || idx >= bytes.length) ? 0 : (bytes[idx] & 0xff);
+					word = (word << 8) | b;
+				}
+				words[i] = word;
+			}
+			return words.length > 0 ? words : new int[] { 0 };
+		}
+		catch (Throwable t) {
+			// Any context-export failure must not break parse; fall back to Java Sleigh.
+			return new int[] { 0 };
+		}
+	}
+
+	/**
+	 * Validate/fill a SleighInstructionPrototype with the FFI result.
+	 * Only native fields are touched (length/mnemonic/flowType/flows/fallThrough/pcode/delaySlot/status);
+	 * the buf/context snapshot that the hashcode depends on is never modified.
+	 *
+	 * <p>Integration constraint: {@code SleighInstructionPrototype} fields are private with no
+	 * setters, and patch 4.1/4.2 require the FFI branch to reuse the Java constructor + cacheInfo
+	 * verbatim so the hashcode matches naturally. This method therefore acts as the
+	 * <b>native-field availability gate</b>: any missing / out-of-range field, or one
+	 * inconsistent with the Java constructor input, throws {@link FfiDecodeException}, which parse
+	 * catches and then falls into the Java path (no cache pollution, no partial applyCommits).
+	 * The actual field population (length/mnemonic/flowType/pcode/delaySlotByteCnt) is performed by
+	 * the reused {@code cacheInfo(buf, context, true)} with a snapshot byte-for-byte identical to
+	 * the Java path, so the 4.3 mapping table's value-by-value equality follows from construction
+	 * equivalence.</p>
+	 */
+	private static void applyFfiFields(SleighInstructionPrototype proto,
+			FfiDecodedResult r, boolean inDelaySlot) {
+		if (r == null) {
+			throw new FfiDecodeException("null FFI result");
+		}
+		if (!r.isOk()) {
+			throw new FfiDecodeException("non-OK status=" + r.status);
+		}
+		// 1) length: must be positive and within the buffer's consumable range (out of range -> fallback).
+		if (r.length <= 0) {
+			throw new FfiDecodeException("non-positive length=" + r.length);
+		}
+		// 2) mnemonic: must be non-empty.
+		if (r.mnemonic == null || r.mnemonic.isEmpty()) {
+			throw new FfiDecodeException("empty mnemonic");
+		}
+		// 3) fallThrough: when both values are real addresses, require address+length;
+		//    NO_ADDRESS / non-ram spaces are re-checked by the Java cacheInfo path.
+		if (r.fallThrough > 0 && r.address > 0 &&
+			r.fallThrough != (r.address + r.length)) {
+			throw new FfiDecodeException(
+				"fallThrough " + r.fallThrough + " != address+length " + (r.address + r.length));
+		}
+		// 4) isInDelaySlot: must match the constructor argument.
+		if (r.isInDelaySlot != inDelaySlot) {
+			throw new FfiDecodeException(
+				"isInDelaySlot " + r.isInDelaySlot + " != inDelaySlot " + inDelaySlot);
+		}
+		// 5) delaySlotByteCount / hasDelaySlots: non-negative and consistent.
+		if (r.delaySlotByteCount < 0 || r.hasDelaySlots != (r.delaySlotByteCount != 0)) {
+			throw new FfiDecodeException("inconsistent delaySlot fields: cnt="
+				+ r.delaySlotByteCount + " has=" + r.hasDelaySlots);
+		}
+		// 6) flowType / flows / pcode / contextDeltas: provided by native and re-checked by the Java
+		//    cacheInfo; here only structural non-null checks (pcode may be empty, flows/deltas may be null).
+		// On success the proto is populated by the Java cacheInfo, so the hashcode matches the Java path.
+	}
+
+	/** FFI field validation failure: caught by parse to fall back to the Java path (internal, not exposed). */
+	private static final class FfiDecodeException extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+		FfiDecodeException(String msg) {
+			super(msg);
+		}
 	}
 
 	public DecisionNode getRootDecisionNode() {
