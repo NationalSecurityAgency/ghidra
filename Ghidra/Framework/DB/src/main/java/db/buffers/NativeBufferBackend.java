@@ -98,6 +98,10 @@ public final class NativeBufferBackend {
     private final MethodHandle bufferSizeH, indexCountH, getH, putH;
     private final MethodHandle getFreeH, setFreeH, getParamH, setParamH, clearParamsH;
     private final MethodHandle getParamNamesH, setParamOrderH;
+    /* Optional bindings: null when the loaded build does not export the symbol. */
+    private final MethodHandle deleteH, isReadOnlyH, setReadOnlyH, getFileIdH;
+    private final MethodHandle putFreeBlockH, truncateH;
+    private final MethodHandle peekH, pokeH, cloneH;
 
     private NativeBufferBackend(Arena libArena, int abi, SymbolLookup lib) {
         this.libArena = libArena;
@@ -134,9 +138,30 @@ public final class NativeBufferBackend {
             FunctionDescriptor.of(i32, i64, ptr, i32, ptr, ptr));
         this.setParamOrderH = bind(linker, lib, "gn_bfile_set_param_order",
             FunctionDescriptor.of(i32, i64, ptr, i32));
-        // gn_bfile_clone / gn_bfile_peek / gn_bfile_poke are declared in the header but
-        // deliberately not bound: no caller exists yet, and binding a symbol the current
-        // build does not export would disable the whole backend at load time.
+        // Optional bindings. LocalBufferFile's delete / read-only / file-id / clone / peek / poke
+        // entry points are not exported by every build yet, and eagerly binding a symbol the
+        // current build lacks would disable the whole backend at load time. They are therefore
+        // resolved through bindOptional; a call into a missing symbol raises
+        // IllegalStateException via need() and leaves the rest of the backend usable.
+        // put_free_block / truncate are mandatory for the facade, hence the eager bind().
+        this.deleteH = bindOptional(linker, lib, "gn_bfile_delete",
+            FunctionDescriptor.of(i32, i64, ptr));
+        this.isReadOnlyH = bindOptional(linker, lib, "gn_bfile_is_read_only",
+            FunctionDescriptor.of(i32, i64, ptr));
+        this.setReadOnlyH = bindOptional(linker, lib, "gn_bfile_set_read_only",
+            FunctionDescriptor.of(i32, i64, ValueLayout.JAVA_BYTE, ptr));
+        this.getFileIdH = bindOptional(linker, lib, "gn_bfile_get_file_id",
+            FunctionDescriptor.of(i32, i64, ptr));
+        this.putFreeBlockH = bind(linker, lib, "gn_bfile_put_free_block",
+            FunctionDescriptor.of(i32, i64, i32, i32));
+        this.truncateH = bind(linker, lib, "gn_bfile_truncate",
+            FunctionDescriptor.of(i32, i64, i32));
+        this.peekH = bindOptional(linker, lib, "gn_bfile_peek",
+            FunctionDescriptor.of(i32, ptr, i32, ptr));
+        this.pokeH = bindOptional(linker, lib, "gn_bfile_poke",
+            FunctionDescriptor.of(i32, ptr, i32, ptr));
+        this.cloneH = bindOptional(linker, lib, "gn_bfile_clone",
+            FunctionDescriptor.of(i32, i64, ptr, ptr));
     }
 
     /**
@@ -295,6 +320,23 @@ public final class NativeBufferBackend {
         return linker.downcallHandle(
             lib.find(name).orElseThrow(() -> new IllegalStateException("missing symbol: " + name)),
             desc);
+    }
+
+    /** Like {@link #bind}, but yields null instead of failing when the symbol is not exported. */
+    private static MethodHandle bindOptional(Linker linker, SymbolLookup lib, String name,
+            FunctionDescriptor desc) {
+        return lib.find(name)
+                .map(s -> linker.downcallHandle(s, desc))
+                .orElse(null);
+    }
+
+    /** Guard for an optional binding; the message names the symbol the build is missing. */
+    private static MethodHandle need(MethodHandle h, String name) {
+        if (h == null) {
+            throw new IllegalStateException(
+                "native buffer backend does not provide " + name + " in this build");
+        }
+        return h;
     }
 
     private static void warn(String msg) {
@@ -500,6 +542,179 @@ public final class NativeBufferBackend {
             check(i32(setFreeH, f, idx, indexes.length));
             return 0;
         }
+    }
+
+    /* ---------------- file lifecycle, free-block chain, clone, static block I/O ---------------- */
+
+    /**
+     * Deletes the file behind {@code f} (ABI: {@code gn_bfile_delete}, which reports the
+     * boolean result through {@code out_ok}). A false result (read-only file or failed
+     * removal) is returned, not thrown; only a negative status throws.
+     */
+    public boolean delete(long f) throws IOException {
+        ensureOpen();
+        MethodHandle h = need(deleteH, "gn_bfile_delete");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment outOk = a.allocate(ValueLayout.JAVA_BYTE);
+            outOk.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+            check(i32(h, f, outOk));
+            return outOk.get(ValueLayout.JAVA_BYTE, 0) != 0;
+        }
+    }
+
+    public boolean isReadOnly(long f) throws IOException {
+        ensureOpen();
+        MethodHandle h = need(isReadOnlyH, "gn_bfile_is_read_only");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment out = a.allocate(ValueLayout.JAVA_BYTE);
+            out.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+            check(i32(h, f, out));
+            return out.get(ValueLayout.JAVA_BYTE, 0) != 0;
+        }
+    }
+
+    /**
+     * Sets the read-only state (ABI: {@code gn_bfile_set_read_only(f, read_only,
+     * *out_changed)}); {@code out_changed} reports whether the state actually changed and is
+     * ignored. After a successful call {@code gn_bfile_is_read_only(f)} returns
+     * {@code readOnly}.
+     */
+    public void setReadOnly(long f, boolean readOnly) throws IOException {
+        ensureOpen();
+        MethodHandle h = need(setReadOnlyH, "gn_bfile_set_read_only");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment outChanged = a.allocate(ValueLayout.JAVA_BYTE);
+            outChanged.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+            check(i32(h, f, (byte) (readOnly ? 1 : 0), outChanged));
+        }
+    }
+
+    /** {@code file_id} written through an {@code int64_t *} out-param. */
+    public long getFileId(long f) throws IOException {
+        ensureOpen();
+        MethodHandle h = need(getFileIdH, "gn_bfile_get_file_id");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment out = a.allocate(ValueLayout.JAVA_LONG);
+            out.set(ValueLayout.JAVA_LONG, 0, 0L);
+            check(i32(h, f, out));
+            return out.get(ValueLayout.JAVA_LONG, 0);
+        }
+    }
+
+    /** Links {@code index} into the free-block chain as pointing at {@code nextIndex}. */
+    public void putFreeBlock(long f, int index, int nextIndex) throws IOException {
+        ensureOpen();
+        check(i32(putFreeBlockH, f, index, nextIndex));
+    }
+
+    public void truncate(long f, int indexCount) throws IOException {
+        ensureOpen();
+        check(i32(truncateH, f, indexCount));
+    }
+
+    /**
+     * Clones the file behind {@code f} to {@code newPath} (ABI: {@code gn_bfile_clone}).
+     * The monitor argument is passed as NULL, i.e. no cancellation check.
+     */
+    public void cloneFile(long f, String newPath) throws IOException {
+        Objects.requireNonNull(newPath, "newPath");
+        ensureOpen();
+        MethodHandle h = need(cloneH, "gn_bfile_clone");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment dest = a.allocateFrom(Path.of(newPath).toAbsolutePath().toString());
+            check(i32(h, f, dest, MemorySegment.NULL));
+        }
+    }
+
+    /**
+     * Static read of block {@code index} from {@code path} (ABI: {@code gn_bfile_peek}, which
+     * opens the file read-only itself). Returns an empty array when the block is empty, else
+     * exactly {@code bufferSize} bytes; the native side requires the buffer to be exactly the
+     * file's buffer size, so a mismatch is reported as IllegalArgumentException.
+     */
+    public byte[] peek(String path, int index, int bufferSize) throws IOException {
+        Objects.requireNonNull(path, "path");
+        if (bufferSize <= 0) {
+            throw new IllegalArgumentException("bufferSize must be positive: " + bufferSize);
+        }
+        byte[] data = peekBlock(path, index, bufferSize);
+        if (data == null) {
+            throw new IllegalArgumentException("Bad buffer size: " + bufferSize);
+        }
+        return data;
+    }
+
+    /**
+     * Path-only overload of {@link #peek(String, int, int)} for block 0. The buffer size is
+     * not derivable from a path, so powers of two from 512 to 1 MiB are tried until the native
+     * side stops rejecting the size with GN_E_ILLEGAL_ARG "Bad buffer size".
+     */
+    public byte[] peek(String path) throws IOException {
+        Objects.requireNonNull(path, "path");
+        for (int cap = 512; cap <= (1 << 20); cap <<= 1) {
+            byte[] data = peekBlock(path, 0, cap);
+            if (data != null) {
+                return data;
+            }
+        }
+        throw new IOException("gn_bfile_peek: no buffer size in 512..1 MiB matched " + path);
+    }
+
+    /** Null when the native side rejected {@code bufferSize} ("Bad buffer size"). */
+    private byte[] peekBlock(String path, int index, int bufferSize) throws IOException {
+        ensureOpen();
+        MethodHandle h = need(peekH, "gn_bfile_peek");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment p = a.allocateFrom(Path.of(path).toAbsolutePath().toString());
+            MemorySegment blockData = a.allocate(bufferSize);
+            MemorySegment buf = a.allocate(GN_BUF);
+            buf.set(ValueLayout.JAVA_INT, O_ID, -1);
+            buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) 0);
+            buf.set(ValueLayout.ADDRESS, O_DATA, blockData);
+            buf.set(ValueLayout.JAVA_INT, O_LEN, bufferSize);
+            int rc = i32(h, p, index, buf);
+            if (rc == GN_E_ILLEGAL_ARG && isBadBufferSize()) {
+                return null; // caller may retry with another size
+            }
+            check(rc);
+            if (buf.get(ValueLayout.JAVA_BYTE, O_EMPTY) != 0) {
+                return new byte[0];
+            }
+            return blockData.toArray(ValueLayout.JAVA_BYTE);
+        }
+    }
+
+    /**
+     * Static write of block {@code index} to {@code path} (ABI: {@code gn_bfile_poke}); the
+     * block's buffer size is {@code bytes.length}.
+     */
+    public void poke(String path, int index, byte[] bytes) throws IOException {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(bytes, "bytes");
+        ensureOpen();
+        MethodHandle h = need(pokeH, "gn_bfile_poke");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment p = a.allocateFrom(Path.of(path).toAbsolutePath().toString());
+            MemorySegment blockData = a.allocate(bytes.length);
+            MemorySegment.copy(bytes, 0, blockData, ValueLayout.JAVA_BYTE, 0, bytes.length);
+            MemorySegment buf = a.allocate(GN_BUF);
+            buf.set(ValueLayout.JAVA_INT, O_ID, -1);
+            buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) (bytes.length == 0 ? 1 : 0));
+            buf.set(ValueLayout.ADDRESS, O_DATA, blockData);
+            buf.set(ValueLayout.JAVA_INT, O_LEN, bytes.length);
+            check(i32(h, p, index, buf));
+        }
+    }
+
+    /** Path-only overload of {@link #poke(String, int, byte[])}, writing block 0. */
+    public void poke(String path, byte[] bytes) throws IOException {
+        poke(path, 0, bytes);
+    }
+
+    /** True when the last native error is the ABI's "Bad buffer size" (§1.2). */
+    private boolean isBadBufferSize() {
+        String msg = lastError();
+        return msg != null && msg.contains("Bad buffer size");
     }
 
     /* ---------------- user parameters ---------------- */

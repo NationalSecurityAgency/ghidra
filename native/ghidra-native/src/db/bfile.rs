@@ -202,19 +202,33 @@ impl BufferFile {
         Ok(())
     }
 
-    /// Write the header, mark the file read-only and reopen it read-only.
+    /// Bring the file into the requested read-only state; `true` when it changed.
     ///
-    /// Returns `true` when the file actually changed state, `false` when it was
-    /// already read-only.
-    pub fn set_read_only(&mut self) -> Result<bool, GbfError> {
-        if self.read_only {
+    /// Turning read-only writes the header before reopening the handle read-only;
+    /// turning writable reopens the same file read/write. A request that already
+    /// matches the current state is a no-op returning `false`.
+    pub fn set_read_only(&mut self, read_only: bool) -> Result<bool, GbfError> {
+        if self.read_only == read_only {
             return Ok(false);
         }
-        self.write_header()?;
-        self.flush()?;
+        if self.closed {
+            return Err(GbfError::Io("File is closed".to_string()));
+        }
+        if read_only {
+            self.write_header()?;
+            self.flush()?;
+        }
         self.file = None;
-        self.read_only = true;
-        match OpenOptions::new().read(true).open(&self.path) {
+        self.read_only = read_only;
+        let reopened = if read_only {
+            OpenOptions::new().read(true).open(&self.path)
+        } else {
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&self.path)
+        };
+        match reopened {
             Ok(file) => {
                 self.file = Some(file);
                 self.closed = false;

@@ -447,16 +447,16 @@ pub extern "C" fn gn_bfile_is_read_only(f: u64, out: *mut u8) -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn gn_bfile_set_read_only(f: u64, out_changed: *mut u8) -> i32 {
+pub extern "C" fn gn_bfile_set_read_only(f: u64, read_only: u8, out_changed: *mut u8) -> i32 {
     ffi_body!({
-        if let Err(c) = require_out(out_changed) {
-            return c;
-        }
         match with_file(f, |file| {
-            file.set_read_only().map(|b| b as u8).map_err(map_gbf)
+            file.set_read_only(read_only != 0).map_err(map_gbf)
         }) {
-            Ok(v) => {
-                unsafe { *out_changed = v };
+            Ok(changed) => {
+                // §1.3: out_changed is optional.
+                if !out_changed.is_null() {
+                    unsafe { *out_changed = changed as u8 };
+                }
                 GN_OK
             }
             Err(c) => c,
@@ -1095,6 +1095,50 @@ mod tests {
         assert_eq!(rb.id, 42);
         assert_eq!(rb.dirty, 0);
         assert!(out.iter().all(|&x| x == 0x22));
+
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn set_read_only_explicit_state() {
+        let path = temp_path("setro");
+        let h = create_file(&path);
+
+        // Requested read-only: changed, and is_read_only reflects the request.
+        let mut changed = 0u8;
+        assert_eq!(gn_bfile_set_read_only(h, 1, &mut changed), GN_OK);
+        assert_eq!(changed, 1);
+        let mut ro = 0u8;
+        assert_eq!(gn_bfile_is_read_only(h, &mut ro), GN_OK);
+        assert_eq!(ro, 1);
+        // Same request again: no change.
+        changed = 1;
+        assert_eq!(gn_bfile_set_read_only(h, 1, &mut changed), GN_OK);
+        assert_eq!(changed, 0);
+
+        // Back to writable; out_changed may be NULL.
+        assert_eq!(
+            gn_bfile_set_read_only(h, 0, ptr::null_mut()),
+            GN_OK
+        );
+        assert_eq!(gn_bfile_is_read_only(h, &mut ro), GN_OK);
+        assert_eq!(ro, 0);
+        changed = 1;
+        assert_eq!(gn_bfile_set_read_only(h, 0, &mut changed), GN_OK);
+        assert_eq!(changed, 0);
+
+        // The reopening really restored write access.
+        let mut d = vec![0x77u8; BS as usize];
+        let b = GnBuf {
+            id: 1,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: d.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_put(h, 0, &b), GN_OK);
 
         assert_eq!(gn_bfile_dispose(h), GN_OK);
         let _ = std::fs::remove_file(&path);

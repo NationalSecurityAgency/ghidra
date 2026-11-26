@@ -162,7 +162,10 @@ GN_API int32_t gn_bfile_dispose(gn_handle f);                 /* idempotent; rel
 GN_API int32_t gn_bfile_delete(gn_handle f, uint8_t *out_ok); /* mirrors boolean delete() */
 
 GN_API int32_t gn_bfile_is_read_only(gn_handle f, uint8_t *out);
-GN_API int32_t gn_bfile_set_read_only(gn_handle f, uint8_t *out_changed);
+/* Bring the file into the requested read-only state: read_only != 0 makes it
+ * read-only, 0 makes it writable. *out_changed (optional, may be NULL) reports
+ * whether the state actually changed (0 = already in that state). */
+GN_API int32_t gn_bfile_set_read_only(gn_handle f, uint8_t read_only, uint8_t *out_changed);
 GN_API int32_t gn_bfile_get_buffer_size(gn_handle f, int32_t *out);
 GN_API int32_t gn_bfile_get_index_count(gn_handle f, int32_t *out);
 GN_API int32_t gn_bfile_get_file_id(gn_handle f, int64_t *out);
