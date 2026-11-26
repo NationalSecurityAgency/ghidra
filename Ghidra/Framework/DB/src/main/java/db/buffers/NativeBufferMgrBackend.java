@@ -60,10 +60,13 @@ import java.util.Properties;
  * invalid, and {@link #open} rejects a zero handle instead of returning it.</li>
  * <li>Every buffer is caller-allocated; the native side never allocates and never retains
  * a pointer across the call.</li>
- * <li>Byte surfaces travel through {@code gn_buf} with two-phase length negotiation: the
- * first call passes {@code data == NULL}/{@code data_len == 0} purely to learn the required
- * length, the second call passes a buffer of that length. See the comment above
- * {@link #getBuffer} and the {@link #GN_BUF} layout.</li>
+ * <li>Byte surfaces travel through {@code gn_buf} with a mandatory caller-allocated plane:
+ * the header (:267-274) and {@code ffi_bmgr.rs} require {@code data != NULL} and
+ * {@code data_len == gn_bmgr_get_buffer_size()} for get/create/release, and reject anything
+ * else with {@code GN_E_ILLEGAL_ARG} ("null out pointer" / "Bad buffer size"). There is no
+ * NULL-probe pass on the buffer exports; the only two-phase negotiation left is the
+ * {@code gn_bmgr_get_status_info} string. See {@link #getBuffer} and the {@link #GN_BUF}
+ * layout.</li>
  * <li>Any status other than {@code GN_OK} becomes an {@link IOException} carrying the
  * thread-local {@code gn_last_error()} text, prefixed with the export name.</li>
  * </ul>
@@ -100,14 +103,14 @@ public final class NativeBufferMgrBackend {
      * struct gn_buf (ghidra_native_db.h:135): LP64, id / empty / dirty / 2 pad bytes, then
      * the pointer, then the length.
      *
-     * Two-phase length negotiation for the byte surface, exactly as for gn_bfile_get
-     * (header :180, recon §6.1): phase 1 calls the export with data == NULL and
-     * data_len == 0, and the native side writes the required length into data_len without
-     * touching any state; phase 2 allocates that many bytes, sets the pointer and length,
-     * and calls again. getBuffer uses the probe to size the caller's array, createBuffer
-     * uses it to learn the manager's buffer size before the real create. A length of 0 with
-     * empty == 1 means "no bytes to read". The probe pass must be side-effect free; in
-     * particular gn_bmgr_create_buffer must allocate nothing while data == NULL.
+     * Frozen plane rule (header :267-274, ffi_bmgr.rs:410-421, :452-459, :489-496): the
+     * caller allocates inout.data with data_len == gn_bmgr_get_buffer_size(), and the manager
+     * copies bytes into or out of that plane. data == NULL or any other length is
+     * GN_E_ILLEGAL_ARG ("null out pointer" / "Bad buffer size"); there is no length-probe
+     * call on these exports, so the plane size always comes from getBufferSize(bm).
+     * gn_bmgr_create_buffer's plane is a pure out-copy of the new buffer's current bytes
+     * (dirty == 1 is set natively), so persisting caller bytes is a get/create followed by a
+     * release with dirty == 1, never a create with data in the plane.
      */
     private static final MemoryLayout GN_BUF = MemoryLayout.structLayout(
         ValueLayout.JAVA_INT.withName("id"),
@@ -628,67 +631,82 @@ public final class NativeBufferMgrBackend {
     /* ================= buffers ================= */
 
     /**
-     * Reads block {@code id} into {@code dst}. Two-phase negotiation of the {@code gn_buf}
-     * byte surface (see the comment on {@link #GN_BUF}): phase 1 passes
-     * {@code data == NULL}/{@code data_len == 0} and learns the required length from the
-     * returned {@code data_len}; phase 2 allocates that many bytes ({@code dst} when supplied,
-     * else a fresh array) and calls again, so the bytes are copied straight into the caller's
-     * array without an intermediate Java copy.
+     * Reads block {@code id} into {@code dst}. {@code dst} must be a caller-allocated plane of
+     * {@code getBufferSize(bm)} bytes: the frozen ABI requires {@code data != NULL} and
+     * {@code data_len == gn_bmgr_get_buffer_size()} and rejects anything else with
+     * {@code GN_E_ILLEGAL_ARG} (header :267-274, ffi_bmgr.rs:410-421). There is therefore no
+     * length-probe pass here, and {@code dst == null} is a caller error, not "allocate for
+     * me". The bytes are copied straight into {@code dst} without an intermediate Java copy.
      * <p>
-     * {@code dst} may be {@code null} to let the client allocate; the array actually used is
-     * returned in the result, so the bytes are never silently dropped. A non-null {@code dst}
-     * whose length differs from the negotiated size is rejected like
-     * {@code NativeBufferBackend.get} ("Bad buffer size"), never truncated.
+     * A non-null {@code dst} whose length differs from the manager's buffer size is rejected
+     * like {@code NativeBufferBackend.get} ("Bad buffer size"), never truncated.
+     * {@code empty} in the result mirrors {@code out_empty}; the returned data array is empty
+     * exactly when {@code empty} is set, so the bytes are never silently dropped.
      */
     public BufferResult getBuffer(long bm, int id, byte[] dst) throws IOException {
         ensureOpen();
-        BufPass probe = getBufferPass(bm, id, null, 0);
-        int need = probe.len();
-        if (probe.empty() || need <= 0) {
-            // Empty block: no bytes exist, id is -1 and dirty is reported as returned.
-            return new BufferResult(probe.id(), probe.empty(), probe.dirty(), new byte[0]);
+        int bs = getBufferSize(bm);
+        if (dst == null) {
+            throw new IllegalArgumentException("dst is null: gn_bmgr_get_buffer needs a "
+                + "caller-supplied " + bs + "-byte plane");
         }
-        byte[] target = dst != null ? dst : new byte[need];
-        if (target.length != need) {
+        if (dst.length != bs) {
             throw new IllegalArgumentException(
-                "Bad buffer size: " + target.length + ", expected " + need);
+                "Bad buffer size: " + dst.length + ", expected " + bs);
         }
-        BufPass got = getBufferPass(bm, id, target, need);
-        return new BufferResult(got.id(), got.empty(), got.dirty(), target);
+        BufPass got = getBufferPass(bm, id, dst, bs);
+        return new BufferResult(got.id(), got.empty(), got.dirty(),
+            got.empty() ? new byte[0] : dst);
     }
 
     /**
-     * Creates a buffer holding {@code data}; {@code null} means an empty buffer (the Java
-     * {@code BufferMgr.createBuffer} case with no bytes). The new buffer is dirty by
-     * definition (BM:1015), so no dirty bit is passed. Returns the assigned native id.
+     * Creates a buffer and leaves {@code data} in it; {@code null} means an empty buffer (the
+     * Java {@code BufferMgr.createBuffer} case with no bytes). The new buffer is dirty by
+     * definition (BM:1015). Returns the assigned native id.
      * <p>
-     * Non-empty data goes through the same two-phase negotiation as {@link #getBuffer}: phase 1
-     * learns the manager's buffer size, phase 2 carries the bytes; a mismatching length is an
-     * {@link IllegalArgumentException}, never a partial write.
+     * The create export copies the new buffer's <em>current</em> bytes out into the plane and
+     * ignores whatever the plane held (ffi_bmgr.rs:452-466), so caller bytes cannot travel on
+     * the create call itself. They are persisted by the release that follows with
+     * {@code dirty == 1}, which is exactly the {@code createBuffer}/{@code releaseBuffer}
+     * pair the Java {@code BufferMgr} performs (BM:996-1040); the returned buffer is therefore
+     * unlocked and its bytes are readable through {@link #getBuffer}. A {@code data} length
+     * other than the manager's buffer size is an {@link IllegalArgumentException}, never a
+     * partial write.
+     * <p>
+     * An empty create ({@code data == null}) leaves the buffer <em>locked</em>, mirroring
+     * {@code BufferMgr.createBuffer()}: the caller finishes it with
+     * {@link #releaseBuffer}({@code bm, id, null, false, true}), which is the only way to tag
+     * it empty on the native side.
      */
     public int createBuffer(long bm, byte[] data) throws IOException {
         ensureOpen();
-        if (data == null) {
-            return createBufferPass(bm, null, 0, true).id();
-        }
-        BufPass probe = createBufferPass(bm, null, 0, false);
-        int need = probe.len();
-        if (probe.id() >= 0) {
-            // Defensive: a probe must not allocate. Never leak a buffer created by mistake.
-            throw new IOException("gn_bmgr_create_buffer: probe created buffer id " + probe.id());
-        }
-        if (data.length != need) {
+        int bs = getBufferSize(bm);
+        if (data != null && data.length != bs) {
             throw new IllegalArgumentException(
-                "Bad buffer size: " + data.length + ", expected " + need);
+                "Bad buffer size: " + data.length + ", expected " + bs);
         }
-        BufPass created = createBufferPass(bm, data, need, false);
-        return created.id();
+        // data == null: an empty buffer still needs a full-size plane, and empty == 1 tells
+        // the caller's intent to the Java layer below (the native create sets dirty itself).
+        byte[] plane = data == null ? new byte[bs] : data;
+        int id = createBufferPass(bm, plane, bs, data == null).id();
+        if (data != null) {
+            // Persist the caller's bytes: the create export is an out-copy only. This also
+            // unlocks the buffer, so a later getBuffer locks it like any other read.
+            releaseBuffer(bm, id, data, true, false);
+        }
+        return id;
     }
 
     /**
      * Releases (unlocks) buffer {@code id}. {@code dirty}/{@code empty} are explicit because a
      * bare byte array cannot express them: the facade branches on {@code buf.isDirty()}
      * (BM:1034). {@code data} may be null only when {@code empty}.
+     * <p>
+     * The plane is mandatory even for an empty buffer: the ABI rejects {@code data == NULL}
+     * and any length other than the manager's buffer size with {@code GN_E_ILLEGAL_ARG}
+     * (ffi_bmgr.rs:489-496). An empty release therefore sends a zero-filled full-size plane,
+     * which is what the native side checks and then discards in favour of the {@code empty}
+     * flag.
      */
     public void releaseBuffer(long bm, int id, byte[] data, boolean dirty, boolean empty)
             throws IOException {
@@ -696,18 +714,22 @@ public final class NativeBufferMgrBackend {
         if (!empty && data == null) {
             throw new IllegalArgumentException("data is null for a non-empty buffer");
         }
+        int bs = getBufferSize(bm);
+        if (data != null && data.length != bs) {
+            throw new IllegalArgumentException(
+                "Bad buffer size: " + data.length + ", expected " + bs);
+        }
         try (Arena a = Arena.ofConfined()) {
-            int len = data == null ? 0 : data.length;
-            MemorySegment block = data == null ? MemorySegment.NULL : a.allocate(len);
-            if (data != null && len > 0) {
-                MemorySegment.copy(data, 0, block, ValueLayout.JAVA_BYTE, 0, len);
+            MemorySegment block = a.allocate(bs);
+            if (data != null && bs > 0) {
+                MemorySegment.copy(data, 0, block, ValueLayout.JAVA_BYTE, 0, bs);
             }
             MemorySegment buf = a.allocate(GN_BUF);
             buf.set(ValueLayout.JAVA_INT, O_ID, id);
             buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) (empty ? 1 : 0));
             buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) (dirty ? 1 : 0));
             buf.set(ValueLayout.ADDRESS, O_DATA, block);
-            buf.set(ValueLayout.JAVA_INT, O_LEN, len);
+            buf.set(ValueLayout.JAVA_INT, O_LEN, bs);
             check(i32(releaseBufferH, bm, id, buf, (byte) (dirty ? 1 : 0), (byte) (empty ? 1 : 0)),
                 "gn_bmgr_release_buffer");
         }
@@ -820,38 +842,46 @@ public final class NativeBufferMgrBackend {
 
     /**
      * Status text, using the same two-phase string negotiation as
-     * {@code gn_bfile_get_param_names}: the first call may return {@code GN_E_ILLEGAL_ARG}
-     * with the required byte count in {@code out_len}; the buffer then grows and the call is
-     * retried. Bounded by {@link #MAX_TEXT_BYTES} so a bogus length cannot allocate wildly.
+     * {@code gn_bfile_get_param_names}: the first call passes a NULL buffer and zero capacity
+     * purely to learn the length, then a buffer of exactly that length is allocated and the
+     * call is repeated. Bounded by {@link #MAX_TEXT_BYTES} so a bogus length cannot allocate
+     * wildly.
      */
     public String getStatusInfo(long bm) throws IOException {
         ensureOpen();
-        int cap = 256;
-        for (int attempt = 0; attempt < 8; attempt++) {
-            try (Arena a = Arena.ofConfined()) {
-                MemorySegment buf = a.allocate(cap);
-                MemorySegment outLen = a.allocate(ValueLayout.JAVA_INT);
-                outLen.set(ValueLayout.JAVA_INT, 0, 0);
-                int rc = i32(statusInfoH, bm, buf, cap, outLen);
-                long needed = Integer.toUnsignedLong(outLen.get(ValueLayout.JAVA_INT, 0));
-                if (needed > cap) {
-                    if (needed > MAX_TEXT_BYTES) {
-                        throw new IOException("gn_bmgr_get_status_info: " + needed
-                            + " bytes exceeds the " + MAX_TEXT_BYTES + " byte limit");
-                    }
-                    cap = (int) needed;
-                    continue; // too small: grow and retry
-                }
-                if (rc == GN_OK) {
-                    int n = (int) Math.min(needed, cap);
-                    return new String(buf.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE),
-                        StandardCharsets.UTF_8);
-                }
-                check(rc, "gn_bmgr_get_status_info");
-                return "";
-            }
+        /* Phase 1 is the ABI's documented length probe (ffi_bmgr.rs:797-805): with a NULL
+         * buffer or a too-small capacity the export writes out_len and returns GN_OK without
+         * copying anything. out_len counts the terminating NUL. */
+        long total;
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment outLen = a.allocate(ValueLayout.JAVA_INT);
+            outLen.set(ValueLayout.JAVA_INT, 0, 0);
+            check(i32(statusInfoH, bm, MemorySegment.NULL, 0, outLen), "gn_bmgr_get_status_info");
+            total = Integer.toUnsignedLong(outLen.get(ValueLayout.JAVA_INT, 0));
         }
-        throw new IOException("gn_bmgr_get_status_info: size negotiation failed");
+        if (total == 0) {
+            return "";
+        }
+        if (total > MAX_TEXT_BYTES) {
+            throw new IOException("gn_bmgr_get_status_info: " + total
+                + " bytes exceeds the " + MAX_TEXT_BYTES + " byte limit");
+        }
+        /* Phase 2: allocate exactly total bytes, then decode total - 1 of them. The last
+         * byte is the ASCII NUL the native side appends; including it would put a stray
+         * U+0000 at the end of the returned String. */
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment buf = a.allocate(total);
+            MemorySegment outLen = a.allocate(ValueLayout.JAVA_INT);
+            outLen.set(ValueLayout.JAVA_INT, 0, 0);
+            check(i32(statusInfoH, bm, buf, (int) total, outLen), "gn_bmgr_get_status_info");
+            long got = Integer.toUnsignedLong(outLen.get(ValueLayout.JAVA_INT, 0));
+            int n = (int) Math.min(got, total);
+            if (n > 0) {
+                n--; // strip the NUL terminator
+            }
+            return new String(buf.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE),
+                StandardCharsets.UTF_8);
+        }
     }
 
     public void resetCacheStats(long bm) throws IOException {
@@ -933,11 +963,17 @@ public final class NativeBufferMgrBackend {
         return mon;
     }
 
-    /** One {@code gn_bmgr_get_buffer} round-trip; {@code data == null} is the probe pass. */
+    /**
+     * One {@code gn_bmgr_get_buffer} round-trip. The plane is always a real {@code len}-byte
+     * allocation: the export validates {@code data != NULL} and
+     * {@code data_len == gn_bmgr_get_buffer_size()} and rejects anything else with
+     * {@code GN_E_ILLEGAL_ARG} (ffi_bmgr.rs:410-421), so a NULL plane is never a length probe.
+     * The caller ({@link #getBuffer}) guarantees {@code data.length == len == buffer size}.
+     */
     private BufPass getBufferPass(long bm, int id, byte[] data, int len) throws IOException {
         try (Arena a = Arena.ofConfined()) {
-            MemorySegment block = data == null ? MemorySegment.NULL : a.allocate(len);
-            if (data != null && len > 0) {
+            MemorySegment block = a.allocate(len);
+            if (len > 0) {
                 MemorySegment.copy(data, 0, block, ValueLayout.JAVA_BYTE, 0, len);
             }
             MemorySegment buf = a.allocate(GN_BUF);
@@ -954,12 +990,12 @@ public final class NativeBufferMgrBackend {
             outDirty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
             check(i32(getBufferH, bm, id, buf, outId, outEmpty, outDirty), "gn_bmgr_get_buffer");
             boolean empty = outEmpty.get(ValueLayout.JAVA_BYTE, 0) != 0;
-            if (data != null && !empty && len > 0) {
+            if (!empty && len > 0) {
                 MemorySegment.copy(block, ValueLayout.JAVA_BYTE, 0, data, 0, len);
             }
-            /* The ABI reports the resolved id in out_id; a probe pass may leave it unset (-1),
-             * in which case the id already in the struct is the requested one. Taking the
-             * non-negative of the two never silently yields -1 for a real buffer. */
+            /* The ABI reports the resolved id in out_id (ffi_bmgr.rs:431). The struct field is
+             * the fallback only if an implementation leaves out_id unset, so a real buffer
+             * never resolves to -1. */
             int reportedId = outId.get(ValueLayout.JAVA_INT, 0);
             int id2 = reportedId >= 0 ? reportedId : buf.get(ValueLayout.JAVA_INT, O_ID);
             return new BufPass(id2, empty, outDirty.get(ValueLayout.JAVA_BYTE, 0) != 0,
@@ -967,12 +1003,17 @@ public final class NativeBufferMgrBackend {
         }
     }
 
-    /** One {@code gn_bmgr_create_buffer} round-trip; {@code data == null} is the probe pass. */
+    /**
+     * One {@code gn_bmgr_create_buffer} round-trip with a full-size, non-NULL plane. The
+     * native side copies the new buffer's current bytes out into the plane and overwrites
+     * whatever it held (ffi_bmgr.rs:452-466), so passing {@code data} here is a shape
+     * requirement, not a way to store bytes; see {@link #createBuffer}.
+     */
     private BufPass createBufferPass(long bm, byte[] data, int len, boolean empty)
             throws IOException {
         try (Arena a = Arena.ofConfined()) {
-            MemorySegment block = data == null ? MemorySegment.NULL : a.allocate(len);
-            if (data != null && len > 0) {
+            MemorySegment block = a.allocate(len);
+            if (len > 0) {
                 MemorySegment.copy(data, 0, block, ValueLayout.JAVA_BYTE, 0, len);
             }
             MemorySegment buf = a.allocate(GN_BUF);
@@ -984,8 +1025,7 @@ public final class NativeBufferMgrBackend {
             MemorySegment outId = a.allocate(ValueLayout.JAVA_INT);
             outId.set(ValueLayout.JAVA_INT, 0, -1);
             check(i32(createBufferH, bm, buf, outId), "gn_bmgr_create_buffer");
-            /* out_id is the ABI's id channel; the struct field is the fallback when a probe
-             * pass legitimately leaves out_id at -1. */
+            /* out_id is the ABI's id channel; the struct field is only a fallback. */
             int reportedId = outId.get(ValueLayout.JAVA_INT, 0);
             int id = reportedId >= 0 ? reportedId : buf.get(ValueLayout.JAVA_INT, O_ID);
             return new BufPass(id, empty, false, buf.get(ValueLayout.JAVA_INT, O_LEN));
