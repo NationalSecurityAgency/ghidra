@@ -246,10 +246,37 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 - 状态字段必须在可失败操作**之后**才更新；否则清理路径读到的是"想象中的新状态"，会把根因错误（ENOENT）替换成误导性错误（`File is read-only`），排查成本成倍上升。
 - 降级要选"数据正确"的一侧：改名已成功时，退回 Java 平面继续用新文件，优于让保存整体失败。
 
+## DA32 — S5 重新定位：native 覆盖的是瞬态数据库，拆桥暂缓（2026-11-27）
+
+两个只读探针（临时插桩 `BufferMgr` 构造器与 `handle()` 计数，跑完完整回退）推翻了"S5 可以删 `JavaBufferMgr`"这个隐含前提：
+
+- **import 周期**：10 个实例，9 native + 1 Java。native 覆盖主程序库、各 `ProgramUserDataDB`、从 search path 导入的 3 个库程序、`BuiltInDtArchiveDB`；唯一 Java 实例是打包 `.gdt` 档案（解包到 `packed-db-cache`）。`[L0] nativeBufferMgr downcalls=11140827`，其中 ~87% 来自 3 个库程序，~88% 发生在 import 阶段。
+- **open-from-project 周期**：打开 `%TEMP%\e2e-db4\on` 的 `proj1`，3 个实例里只有 1 个 Java，而那正是程序库本身 —— `impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile path=...\proj1.rep\idata\00\~00000000.db\db.2.gbf handleCalls=0`，**程序库 native downcall = 0**；同周期 native 文件层 `downcalls=874`，证明"Java BufferMgr + native 文件层"可以共存。
+
+根因是既定边界而不是缺陷：`BufferMgr.isNativeEligible`（`BufferMgr.java:251-259`）对 `LocalManagedBufferFile` 返回 false，因为 Rust 侧没有 change-map；而工程里保存下来的程序库恰恰是 `LocalManagedBufferFile`。
+
+### 决定
+
+- **S5 不再拆桥**：`JavaBufferMgr` 保留，定位为"带 change-map 的源对象的长期实现"，不是待删的过渡代码。要真删它，前提是 Rust 侧支持 change-map/版本化，DA25/DA17 已判定那是"成本翻倍"的方向，不在 L0 范围。
+- **S5 收窄为三件事**：①默认开关策略（按真实覆盖范围开，不宣称全覆盖）；②把边界写死进文档与验收口径；③按**两种周期**分别取证（import 周期、open 周期各跑 G2-sem/G3）。
+- **验收表述修正**：不得再说"打开工程后的缓冲层已经换成 Rust"或"所有工程数据都存储在 Rust 里"。正确表述是"导入/新建周期 BufferMgr 与文件层都 native；打开已保存工程时缓冲层是 Java 回退、文件层可以是 native；版本化/change-map 源整体 Java"。
+- **P1 证据必须带周期说明**：`downcalls=11,140,827`（import）与 `downcalls=1,997`（open，且程序库 0）不是同一件事，不能混引。
+
+### 证据
+
+- `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`（两次探测的实例表、时间线、对验收口径的四条影响）。
+- 探针回退核验：`git status --short` 仅三个既有未跟踪项、`SCOPEPROBE` 计数 0、重建后 `verify-native-consistency.ps1` `RESULT: CONSISTENT`、`DB.jar` 内 `BufferMgr.class` 无 `SCOPEPROBE`。
+
+### 教训
+
+- "门面 + 回退"这种设计很容易在门禁上看起来全绿：native 计数很大、比对也一致，但被回退的那条路径从未被计量。**验收必须按"哪一类源对象、在哪个周期"分层统计**，否则大数字会掩盖零覆盖。
+- 覆盖范围问题一旦暴露，要先判断它是缺陷还是边界。这里是边界（缺 change-map），所以正确动作是改文档与计划，而不是硬删 Java 实现去追指标。
+
 ### 状态
 
 - DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
 - DA29：已落地（S3 保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 转 PASS、G2-sem 7/7、G3 纯 Java 读 native 写 7/7）。
 - DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
 - DA31：已落地（native 缓冲文件跟随改名：新增 `gn_bfile_set_path` + `LocalBufferFile.renameFile` 通知 / 失败降级 + `set_read_only` 状态顺序修复；`cargo test --lib` 81 passed、`BufferMgrTest` 9/9、JUnit 12/0、一致性 CONSISTENT、红→绿驱动 `RESULT PASS`、端到端保存 `EXIT=0` 并写出 `db.3.gbf`、export 对拍 7/7 PASS；明细 `docs/programdb/NATIVE-RENAME-FIX.md`）。
-- 剩余：S5 = 拆桥删 `JavaBufferMgr`（`docs/programdb/design/l0-step4-s4-s5-plan.md`）。
+- DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。
+- 剩余：S5 已按 DA32 重新定位（拆桥暂缓、边界写死、两种周期分别取证），下一步是步骤 5 MVP 验收（含 decompiled C 语义门禁与 G5 杀进程重开）。

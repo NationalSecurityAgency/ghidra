@@ -56,6 +56,7 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 | 导出比对工具 | `docs/programdb/tools/ExportStateScript.java` + `compare-db.ps1`，exit 0/1/2 约定 |
 | 构建 ID/哈希启动校验 + 删除 tracked DLL | 构建时把 build id 写进 Java 侧资源文件，加载时与 native 库导出 build id 比对，不符告警并禁用 native；删除 tracked `ghidra_native.dll`，DLL 只来自本次构建（Q5 (a)(b)） |
 | G5 重定义 | 明确为"进程被杀 → 重开工程 → 最后保存状态完整"；RecoveryFile 恢复不纳入 MVP |
+| **native 覆盖边界（DA32）** | 导入/新建周期：BufferMgr 与文件层都 native；打开已保存工程：程序库是 `LocalManagedBufferFile`，缓冲层 Java 回退、文件层可 native；版本化/change-map 源整体 Java。证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`。**不得宣称"打开工程后缓冲层已是 Rust"** |
 
 ### 3.3 构建与门面边界
 - 门面是**外部可继承性的切点**：保留 `LocalBufferFile` / `BufferMgr` 公开类型签名与外部继承行为；内部实现 `LocalManagedBufferFile extends LocalBufferFile` 保留在 Java 侧，不作为外部门面的一部分。
@@ -100,7 +101,7 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 | 1 | **修构建、运行时守卫与删除 tracked DLL**：`cargoBuild` 只有"没装 cargo"才跳过并告警，编译失败让 Gradle 报错；构建时把 build id 写进 Java 资源，加载时与 native 库导出比对，不符告警并禁用 native；删除 tracked `ghidra_native.dll`，DLL 只来自本次构建 | 2–3 天 | 编译失败时 Gradle 报错；运行时只能加载本次构建产物；失配时 fallback |
 | 2 | ~~查清本地工程实际用到的 db.buffers 路径~~ **已完成**：R1/Q1/Q2 结论见 `docs/programdb/design/l0-recon-findings.md`；Q3–Q6 有简报 | 0.5–1 天 | ✅ 结论已写进本文和 L0 设计 |
 | 3 | **`LocalBufferFile` + `LocalManagedBufferFile`（非版本子集）→ Rust**：含 save/pre-save 语义与 `putFreeBlock`/block-stream hook | 1–1.5 周 | ✅ **已完成**：G0（`cargo test` gbf/bfile 39 项）、G2-sem（真实工程 off vs on 7/7 PASS，`docs/programdb/L0-STEP3-E2E.md` §2）、G3（纯 Java 打开 native 写出的工程 7/7 PASS）、P1（`ACTIVE` + downcalls=13374）、P2（扰动探针 FAIL 1/7，已回退）；G2-byte 按 DA27 永久废弃 |
-| 4 | **`BufferMgr` → Rust**：缓存、checkpoint、undo/redo、redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线 | 2–3 周 | S1 ✅（内核 34 导出 + Java FFM 客户端，真 DLL 冒烟 PASS）、S2 ✅（门面化：双模式对拍两模式 PASS、native 模式 `BufferMgrTest` 9/9、headless downcalls=11,197,338、G2-sem 7/7；`docs/programdb/L0-STEP4-S2-ACCEPTANCE.md`、DA28）。S3 ✅（保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 由 SKIP 转 PASS、G2-sem 7/7、**G3 native 写→纯 Java 读 7/7**、headless downcalls=11,208,664；`docs/programdb/L0-STEP4-S3-ACCEPTANCE.md`、DA29）。S4 ✅（越界路径收口：版本化源整实例回退 + 一行固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op（`takeRecoverySnapshot` 返回 false 不抛）+ `canRecover` 模式门、native 模式零 `ghidra*.cache`；双模式驱动 java 9 / native 10 case 全 PASS、cargo 74 passed、JUnit 9/9（native）与 12/0（java）、一致性 CONSISTENT；`docs/programdb/L0-STEP4-S4-ACCEPTANCE.md`、DA30）。**未完**：拆桥删 `JavaBufferMgr`（S5） |
+| 4 | **`BufferMgr` → Rust**：缓存、checkpoint、undo/redo、redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线 | 2–3 周 | S1 ✅（内核 34 导出 + Java FFM 客户端，真 DLL 冒烟 PASS）、S2 ✅（门面化：双模式对拍两模式 PASS、native 模式 `BufferMgrTest` 9/9、headless downcalls=11,197,338、G2-sem 7/7；`docs/programdb/L0-STEP4-S2-ACCEPTANCE.md`、DA28）。S3 ✅（保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 由 SKIP 转 PASS、G2-sem 7/7、**G3 native 写→纯 Java 读 7/7**、headless downcalls=11,208,664；`docs/programdb/L0-STEP4-S3-ACCEPTANCE.md`、DA29）。S4 ✅（越界路径收口：版本化源整实例回退 + 一行固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op（`takeRecoverySnapshot` 返回 false 不抛）+ `canRecover` 模式门、native 模式零 `ghidra*.cache`；双模式驱动 java 9 / native 10 case 全 PASS、cargo 74 passed、JUnit 9/9（native）与 12/0（java）、一致性 CONSISTENT；`docs/programdb/L0-STEP4-S4-ACCEPTANCE.md`、DA30）。S5 ✅ 按 DA32 重新定位（探针实证 open 周期程序库走 Java 回退、native downcall=0 → **拆桥暂缓**，`JavaBufferMgr` 保留为 change-map 源的长期实现；边界写入 §3.2 与验收口径；`docs/programdb/L0-NATIVE-SCOPE-FINDING.md`） |
 | 5 | **MVP 验收** | 3–5 天 | 跑通 §2 的端到端流程，结果和纯 Java 一致；G5 为"进程被杀→重开→最后保存状态完整"；同时记录性能数据 |
 
 门禁编号 G0–G7 的定义见 `l0-buffer-layer-design.md` §5，并按 MVP-REVIEW.md 的 Q1/Q3/Q4 修订执行。
@@ -108,12 +109,15 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 ## 7. 交付物
 
 做完以后得到的是：
-- 一个**所有工程数据都存储在 Rust 里的 Ghidra**，能日常使用、能一键回退到纯 Java；
-- `docs/programdb/tools/ExportStateScript.java` 与 `docs/programdb/tools/compare-db.ps1`，可复用的导出与比对工具；
+- 一个**导入期与瞬态数据库真正存储在 Rust 里的 Ghidra**，能日常使用、能一键回退到纯 Java；已保存工程库的缓冲层仍是 Java 回退（DA32 边界），文件层可 native；
+- `docs/programdb/tools/ExportStateScript.java` 与 `docs/programdb/tools/compare-db.ps1`，可复用的导出与比对工具（含 decompiled C 语义门禁）；
 - native 生效的 P1/P2 双断言证据与扰动探针记录（验收后探针删除）；
 - 设计 L1 需要的数据：FFM 调用量、耗时分布、并发行为。
 
 ## 8. 下一步
 - [x] 评审本文的范围和砍掉清单（MVP-REVIEW.md，用户已确认）
-- [ ] 执行步骤 1（修构建与运行时守卫）
+- [x] 执行步骤 1（修构建与运行时守卫）
 - [x] 执行步骤 2（核实 R1、Q1、Q2）→ `docs/programdb/design/l0-recon-findings.md`
+- [x] 执行步骤 3（`LocalBufferFile` + `LocalManagedBufferFile` 非版本子集 → Rust）→ `docs/programdb/L0-STEP3-E2E.md`
+- [x] 执行步骤 4（`BufferMgr` → Rust，S1–S4）→ `docs/programdb/L0-STEP4-S{1,2,3,4}-ACCEPTANCE.md`；S5 按 DA32 重新定位
+- [ ] 执行步骤 5（MVP 验收：两种周期 G2-sem/G3 + decompiled C 语义门禁 + G5 杀进程重开 + 性能 smoke）
