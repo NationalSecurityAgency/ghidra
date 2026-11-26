@@ -18,14 +18,33 @@
 
 ---
 
-## 2. A 模式宿主契约（钉死）
+## 2. A 模式宿主契约（过渡期固定）
 
-| 项 | 契约 |
+**定位：A 模式是过渡期（第 0～2 步）的宿主模式，不是终局架构。** 终局模式与切换条件见 §2.1。现阶段所有已落地切片与第 0/1/2 步实现均按 A 模式执行。
+
+| 项 | 契约（过渡期） |
 |---|---|
-| 宿主 | Java 进程（headless/GUI）；Rust 永远是被加载的库 |
+| 宿主 | Java 进程（headless/GUI）；Rust 是被加载的库 |
 | 调用方向 | Java→Rust：FFM downcall（JEP 454，已在反汇编切片验证）；Rust→Java：仅 `gn_monitor` 取消回调 upcall，长操作限定 |
 | 句柄 | `uint64_t`（slot 低 32 位 + generation 高 32 位），无效句柄返回 `GN_E_BAD_HANDLE`（`l0-abi-draft.md` §3.1） |
 | 失败语义 | ABI 主版本不符/加载失败 → 记 WARN + 回退 Java 后端，**不让应用失败**（`l0-abi-draft.md` §5） |
+
+### 2.1 终局模式与切换条件（不实现，仅记录方向）
+
+终局目标（用户总目标 m01857 选 B）：**程序转成 Rust 为主，CLI 由 Rust 实现，Java 退成兼容壳**。终局宿主模式：
+
+| 项 | 终局契约 |
+|---|---|
+| 宿主 | Rust 进程（`analyzeHeadless` 等 CLI 由 Rust 实现，直接持有数据+计算+调度） |
+| Java 位置 | 二选一：① Rust 通过 JNI Invocation API 嵌入 JVM（GUI/插件/Java API 门面继续在嵌入 JVM 内跑）；② Java 退成独立客户端进程，经 IPC 连接 Rust 宿主 |
+| 调用方向 | Rust→Java：JNI upcall 或 IPC；Java→Rust：不再是主调用方向 |
+
+**从 A 切到终局的触发条件（满足其一即启动终局迁移，当前均未满足）：**
+1. 第 2 步语义层 manager 全部迁完（`import db.*` 387 处清零、Program 契约树由 Rust 实现），Java 侧只剩 GUI/插件门面；
+2. Rust 存储+分析内核稳定到可以承载 CLI 生命周期（无 Java 进程也能跑 `analyzeHeadless` 等价命令）；
+3. 用户明确下达终局迁移指令。
+
+**切换前不做的事**：不重写 GUI/headless 驱动/分析调度为 Rust；不引入 JNI 嵌入 JVM；不改变现有 CLI 的 Java 实现。A 模式下的"Rust 为主"含义不变——Rust 拥有全部核心状态与计算，Java 是薄壳。
 
 ## 3. 工件与目录
 
@@ -70,11 +89,21 @@ GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);  // out=seed
 - `packageNativeRelease`：汇总三件产物（`ghidra_native.dll`、`ghidra_disasm.dll`、`decompile.exe`）+ 头文件 + 各自 SHA256 + `gn_abi_version` 输出 → `build/native-release/`，附 `verify-native.ps1` 冒烟脚本；
 - 已知环境坑（先例记录）：`:PDB:win_x86_64PDBMake` 缺 ATL 需 `-x`；GhidraServer `yajsw-stable-13.18.zip` 需 `dependencies/GhidraServer/` 占位（stub 必须是真 zip+真 jar，sbom.gradle:65 校验）；ghidra.bin 缺席走 DEPS_DIR fallback。 + Gradle-9 三坑（task 级 exec 移除→providers.exec；GString 吞 $_ →转义；z3 占位 jar hash 门禁，绕见 w3 报告 §6）
 
-## 7. `.gbf` 双向兼容冲突裁决（进第 1 步前必须落档）
+## 7. `.gbf` 格式兼容裁决（进第 1 步前必须落档，2026-11-26 修订）
 
-`design/l0-buffer-layer-design.md`（20:14 草案）目标 #3 写"双向字节兼容、不改格式"；`strategy-recommendation.md` §2.1（21:08，**用户 m07560 已同意**）改为**首开迁移**：Rust 读旧 `.gbf`（实现 Java DataBuffer Externalizable+压缩 FORMAT_VERSION=0xEA 的读侧即可），写新格式；本仓库 Java 门面同步具备读新格式能力；不做"原版旧 Java 读新档"。
-**裁决：按策略执行，l0-buffer-layer-design 目标 #3 于第 1 步开工时修订**。G2 门禁随之改为"Rust 读旧档逐块一致 + Rust 写→Rust 读往返一致 + 新档 Java 门面可读"。
-开放问题 Q1–Q6（l0-abi-draft §4）仍留第 1 步入口。
+**事实更正**：`design/l0-buffer-layer-design.md`（20:14 草案）目标 #3 写"双向字节兼容、不改格式"；`strategy-recommendation.md` §2.1（21:08，用户 m07560 同意）曾改为**首开迁移**，并把"实现 Java DataBuffer Externalizable+压缩 FORMAT_VERSION=0xEA 的读侧"当作读旧 `.gbf` 的前置——**这是概念混淆，现予更正**：
+
+- `.gbf` 块文件格式在 `LocalBufferFile.java`：魔数 `MAGIC_NUMBER=0x2f30312c34292c2aL`（:36）+ 文件头 `HEADER_FORMAT_VERSION=1`（:56，V1 固定头 32 字节 :96）+ 每块 5 字节前缀 `BUFFER_PREFIX_SIZE=5`（:93，flags 1 + DataBuffer ID 4）；`put` 直接写原始 data（:727），**不经过** `writeExternal`。
+- `DataBuffer` 的 `Externalizable` + 压缩 `FORMAT_VERSION=0xEA`（`DataBuffer.java:28/:47/:287-328/:362-395`）是 **DataBuffer 对象的 Java 序列化/传输格式**（GhidraServer/远程传输用），**不是 `.gbf` 块格式**。读旧 `.gbf` 只需实现 LocalBufferFile 块格式，不需要 DataBuffer Externalizable。
+
+**新裁决（取代首开迁移）：**
+1. **默认写旧格式（V1 块格式）**：Rust 读写均按 `HEADER_FORMAT_VERSION=1` 块格式，产出的 `.gbf` 原版 Java 可直接打开——保 `.gzf` 交换 / GhidraServer 共享仓库 / 混合版本团队兼容。
+2. **新格式做成显式开关**（类似"升级工程"操作）：仅当用户显式触发升级时，Rust 才写新格式；新格式需配版本号与迁移标记，且文档写明单向升级后果。
+3. **G2 门禁恢复"Rust 写 → 原版 Java 读"**：Rust 读旧档逐块一致 + Rust 写（默认旧格式）→ 原版 Java `LocalBufferFile` 可读 + Rust 写→Rust 读往返一致。新格式分支单独门禁。
+4. `l0-buffer-layer-design.md` 目标 #3"双向字节兼容、不改格式"**恢复为有效目标**，第 1 步开工时按本裁决对齐。
+5. DataBuffer Externalizable 兼容（若 GhidraServer 传输需要）列为**独立可选项**，与 `.gbf` 块格式解耦，不阻塞第 1 步。
+
+开放问题 Q1–Q6（`l0-abi-draft` §4）仍留第 1 步入口。
 
 ## 8. 验收门禁
 
@@ -102,3 +131,4 @@ GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);  // out=seed
 - W3 gradle 接入 + packageNativeRelease→build/native-release 七件套 + verify-native fail=0（本文件 §6 三坑）
 - AUTOLOAD_PROVEN 运行时闭合——run4 探针 getOSFile 命中 os\win_x86_64\ghidra_disasm.dll 2,559,488B + GATE2 零属性候选 8/8 PASS strictDiff=0（docs/programdb/W4-ACCEPTANCE-RESULT.md）
 - 已知漂移 tracked DB os dll FF226B1A vs gradle 35AF9EEF，按 W2 功能契约裁决可接受、W5 重同步
+- 2026-11-26 修订（用户 m09748 提出、协调者核实源码后落盘）：① §2 A 模式从"钉死/永远"改为**过渡期固定**，新增 §2.1 终局模式（Rust 宿主、CLI 由 Rust 实现、Java 退 JNI 嵌入或客户端进程）与切换条件（不实现）；② §7 `.gbf` 裁决从"首开迁移"改为**默认写旧格式 + 新格式显式开关 + G2 恢复"Rust 写→原版 Java 读"**，并更正"DataBuffer Externalizable=`.gbf` 块格式"的概念混淆（`.gbf` 块格式在 `LocalBufferFile.java:36/:56/:93`，DataBuffer Externalizable 是传输层 `DataBuffer.java:28/:47`）。

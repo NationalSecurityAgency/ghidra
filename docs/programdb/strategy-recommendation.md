@@ -8,20 +8,20 @@
 
 用户提供的四步计划方向正确，但必须先解决一个根本矛盾，否则会做出"带 Rust 存储引擎的 Java 程序"，而不是"Rust 为主、Java 为壳"。
 
-路线：**先固化前两片 → 钉死 A 模式宿主契约 → 第 1 步按"事务+缓冲+B+树，首开迁移，undo 后置，DataType blob 透明"重范围 → 再谈第 2/3 步。**
+路线：**先固化前两片 → 固定过渡期 A 模式宿主契约 → 第 1 步按"事务+缓冲+B+树，`.gbf` 默认写旧格式，undo 后置，DataType blob 透明"重范围 → 再谈第 2/3 步，最终按条件切到 Rust 宿主终局。**
 
 ---
 
-## 1. 必须先钉死"宿主"方向（最大歧义）
+## 1. 必须先固定"宿主"方向（最大歧义）
 
 第 0 步说 cdylib "成为整个 Rust 程序的宿主"——**这在架构上不成立**：cdylib 是被加载的库，不能当宿主。实际只有两种可能：
 
 | 模式 | 定义 | 与已落地切片的一致性 | 代价 |
 |---|---|---|---|
-| **(A) Java 进程宿主** | Java 是主进程，FFM downcall 调 Rust 内核。Rust 拥有数据+计算，Java 拥有生命周期/事件/GUI/CLI | 反编译器（换 decompile.exe）、反汇编器（FFM downcall）两条已落地切片都是 A | 低，与现状一致 |
-| (B) Rust 进程宿主 | Rust 是主程序，Java 退成被调用的库/upcall | 推翻前两条切片 | 要用 Rust 重写 GUI/headless 驱动/分析调度，远超计划范围 |
+| **(A) Java 进程宿主（过渡期）** | Java 是主进程，FFM downcall 调 Rust 内核。Rust 拥有数据+计算，Java 拥有生命周期/事件/GUI/CLI | 反编译器（换 decompile.exe）、反汇编器（FFM downcall）两条已落地切片都是 A | 低，与现状一致 |
+| (B) Rust 进程宿主（终局） | Rust 是主程序，CLI 由 Rust 实现，Java 退成 JNI 嵌入的 JVM 或 IPC 客户端 | 推翻前两条切片的宿主位置（但保留 Rust 内核成果） | 到终局才做，当前范围外 |
 
-**建议：选 A 并写死成契约。** 在 A 下，"Rust 为主"的准确含义是——**Rust 拥有全部核心状态与计算（存储、反编译、反汇编、分析内核），Java 退成薄壳（驱动 + 事件门面 + GUI 兼容）**。这个目标可达且与已落地成果一致。
+**建议：选 A 作为过渡期（第 0～2 步）固定契约，不写成永久架构。** 终局是 B（Rust 宿主），触发条件与方向见 `design/step0-unified-native-kernel.md` §2.1；当前不实现。在 A 下，"Rust 为主"的准确含义是——**Rust 拥有全部核心状态与计算（存储、反编译、反汇编、分析内核），Java 退成薄壳（驱动 + 事件门面 + GUI 兼容）**。这个目标可达且与已落地成果一致。
 
 ---
 
@@ -29,16 +29,14 @@
 
 原计划第 1 步塞了太多东西，其中三项会翻车：
 
-### 2.1 `.gbf` 双向兼容是最大低估项
+### 2.1 `.gbf` 格式兼容要分清两层，默认写旧格式
 
-读写 `.gbf` 等于要实现 Java Object Serialization 协议：
-- `Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java:28`（Externalizable）
-- `:32-36` `FORMAT_VERSION=0xEA`
-- `:47` `MAX_BUFFER_SIZE=65536`
-- `:50/:53/:61` 压缩相关字段
-- `:158` 序列化写入点
+**事实更正（2026-11-26，用户 m09748 指出、源码核实）**：`.gbf` 块文件格式与 `DataBuffer` 序列化格式是两层，不能混为一谈：
 
-**建议：改成"首开迁移"**——Rust 能读旧档、写新档，旧 Java 用一个薄 compat reader 读新档即可。不做真双向（成本翻倍且没有用户价值）。
+- `.gbf` 块格式在 `Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java`：魔数 `MAGIC_NUMBER=0x2f30312c34292c2aL`（:36）+ 文件头 `HEADER_FORMAT_VERSION=1`（:56，V1 固定头 32 字节 :96）+ 每块 5 字节前缀 `BUFFER_PREFIX_SIZE=5`（:93，flags 1 + DataBuffer ID 4）；`put` 直接写原始 data（:727），不经过 `writeExternal`。
+- `DataBuffer` 的 `Externalizable` + 压缩 `FORMAT_VERSION=0xEA`（`DataBuffer.java:28/:47/:287-328/:362-395`）是 **DataBuffer 对象的 Java 序列化/传输格式**（GhidraServer/远程传输），不是 `.gbf` 块格式。实现旧 `.gbf` 读侧只需块格式，不需要 Externalizable。
+
+**建议**：**默认继续写旧格式（V1 块格式）**，Rust 读旧 `.gbf` 逐块一致、写出的 `.gbf` 原版 Java 可直接打开——保 `.gzf` 交换 / GhidraServer 共享仓库 / 混合版本团队兼容。新格式做成**显式开关**（类似"升级工程"操作），新格式分支单独门禁。G2 门禁保留"Rust 写 → 原版 Java 读"。DataBuffer Externalizable 兼容列为独立可选项，与 `.gbf` 块格式解耦，不阻塞第 1 步。
 
 ### 2.2 undo 不在 db 层
 
@@ -88,8 +86,8 @@ Program 级 undo 在语义层：
 
 | 步 | 用户原计划 | 修订建议 |
 |---|---|---|
-| 0 | 统一 Rust 内核 cdylib + Gradle 接入，成为宿主 | 保留 cdylib + 版本化 C ABI + 统一错误所有权 + 托管两份 C++ 库；**明确"宿主=Java 进程，Rust 被 downcall"（A 模式）**，删掉"cdylib 成为宿主"表述；一键发布包先修环境（PDB 缺 ATL / yajsw / ghidra-data） |
-| 1 | Rust 存储引擎替换 db.*，.gbf 真双向，undo 一起迁，23 万行不改 | 收窄为：事务 + 缓冲 + B+树 + Table/DBRecord/Schema；.gbf 首开迁移；undo 后置；DataType blob 透明存取；目标"语义层改动最小化"+ 一个真实 manager 打通 |
+| 0 | 统一 Rust 内核 cdylib + Gradle 接入，成为宿主 | 保留 cdylib + 版本化 C ABI + 统一错误所有权 + 托管两份 C++ 库；**明确"过渡期宿主=Java 进程，Rust 被 downcall"（A 模式，第 0～2 步）**，删掉"cdylib 成为宿主"表述；终局（Rust 宿主）与切换条件记录在设计文档 §2.1，当前不实现；一键发布包先修环境（PDB 缺 ATL / yajsw / ghidra-data） |
+| 1 | Rust 存储引擎替换 db.*，.gbf 真双向，undo 一起迁，23 万行不改 | 收窄为：事务 + 缓冲 + B+树 + Table/DBRecord/Schema；`.gbf` 默认写旧格式（保原版 Java 可读）+ 新格式显式开关；undo 后置；DataType blob 透明存取；目标"语义层改动最小化"+ 一个真实 manager 打通 |
 | 2 | 语义层 manager 逐个迁，Java 变门面，事件留 Java 派发 | 顺序保留 Symbol→Listing/Code→Reference→DataType；undo 并入本步；事件门面按 Rust 变更记录派发的机制在第 1 步就预留 |
 | 3 | 分析器/Loader 直接用 Rust 数据模型 | 保留；前置条件是第 2 步所有 manager 已迁完 |
 
@@ -110,6 +108,6 @@ Program 级 undo 在语义层：
 
 - [x] const-size 收尾完成（shim 回退全绿基线 + x86-32 8/8 复验 + 遗留记录）— 2026-11-25 DA23：`CONSTSIZE-CLOSURE.md`
 - [x] 前两片固化（b1/multi-arch 已 merge `64fa393eb3`；DLL 提交 `28173365bf` 且**无 env 自动加载实测 8/8 PASS**；Rust decompile.exe 已部署 tracked `os/` + A/B 冒烟逐行一致 `3c3cc4c95b`）— 证据：`docs/SOLIDIFICATION.md`
-- [x] A 模式契约获用户确认（m07638「A 模式：Java 宿主（推荐）」；goal-9fb6ee53 目标文本已按 A 改写，B 模式表述作废）
-- [x] 第 0 步详细设计按 §5 修订后的范围重写 — `docs/programdb/design/step0-unified-native-kernel.md`（含 §7 `.gbf` 冲突裁决：按本建议"首开迁移"，l0-buffer-layer-design 目标 #3 第 1 步开工时修订）
+- [x] A 模式契约获用户确认（m07638「A 模式：Java 宿主（推荐）」；goal-9fb6ee53 目标文本已按 A 改写，B 模式表述作废）— 2026-11-26 修订：明确为**过渡期固定**（第 0～2 步），终局 Rust 宿主方向与设计见 `design/step0-unified-native-kernel.md` §2.1，当前不实现
+- [x] 第 0 步详细设计按 §5 修订后的范围重写 — `docs/programdb/design/step0-unified-native-kernel.md`（§7 于 2026-11-26 修订：`.gbf` 默认写旧格式 + 新格式显式开关 + G2 恢复"Rust 写→原版 Java 读"，并更正 DataBuffer Externalizable ≠ `.gbf` 块格式）
 - [x] 统一 Rust cdylib + 版本化 C ABI + Gradle 一键发布包完成 — W1/W2/W3（`ghidra_native.dll` ABI v1 ping 骨架 + `NativeKernelLoader` FFM 门面 + `native/ghidra-native` gradle 接入）；S5-full 一键发布包 `build\dist\ghidra_12.3_DEV_20261126.zip`（320,537,751B）含三产物且哈希核验通过；`verify-native.ps1` 全绿 — 2026-11-26 证据：`docs/programdb/S5-FULL-ACCEPTANCE.md`、`docs/programdb/W4-ACCEPTANCE-RESULT.md`、`docs/programdb/impl/w1..w3-kernel-*.md`
