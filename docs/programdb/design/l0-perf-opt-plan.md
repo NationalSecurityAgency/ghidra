@@ -62,6 +62,25 @@
 
 ## 3. 执行切分（两个 subagent，串行，避免同文件并发写）
 
+### 第一轮结果（O1+O2+O3，2026-11-27，已落地）
+
+改动仅 `Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java`（+358/−99）；`BufferMgr.java` 无需改动，锁与错误文案逐字不变。
+
+| 指标 | 改动前 | 改动后 | 变化 |
+|---|---|---|---|
+| downcalls（一次 import+全分析） | 11,451,624 | 5,713,025–5,723,535 | **−50.1%**（4→2 次/取放） |
+| ON 墙钟（同会话同工作负载） | 71.5 s | 57.4 / 59.5 / 60.0 s（均值 59.0） | **−17.5%** |
+| OFF 墙钟 | — | 40.0 / 41.2 s（均值 40.6） | — |
+| native 相对 OFF 的开销 | +30.9 s（+76%） | **+18.4 s（+45%）** | **−40%** |
+
+> 注：`PERF-ATTRIBUTION.md` 里的 +89%（80.8 s）是在 `on1` 上带 `-XX:StartFlightRecording` 跑出的，JFR 放大了绝对值；71.5 s 是干净的同条件基线。
+>
+> 与计划目标对比：**第一轮未达到 ≤+20%**。剩余 +18.4 s 已不是 Java 侧 downcall/分配开销（5.7 M 次 `invokeExact` 合计不到 1 s），而是 Rust 侧每次调用的成本（句柄表锁、`to_vec` 重复拷贝、`get_buffer` 内的换出落盘），即下一轮 O4+O5。
+
+门禁（第一轮）：`:DB:processResources :DB:jar` BUILD SUCCESSFUL；`CONC RESULT: PASS 0`（java+native）、`DUAL RESULT: PASS 0`（java+native）；`:DB:test --tests BufferMgrTest --tests LocalBufferFileTest` 两模式 exit 0（9/3 用例 0 失败）；五份导出 JSON 与 OFF 逐字节相同（629,646 B，sha256 前缀 `FA9721542076F70C`）。
+
+工具坑：Gradle CLI 的 `-Dghidra.db.nativeBufferMgr.enabled=true` **不会传给 fork 的测试 JVM**（`gradle/javaTestProject.gradle` 固定 `jvmArgs`），必须用 init 脚本 `systemProperty(...)` 并加 `--rerun`。
+
 - **第一轮（单 agent，串行）**：O1 + O2 + O3 全部在 Java 侧（`NativeBufferMgrBackend.java` 为主 + `BufferMgr.java` 的 `releaseBuffer`/`getBuffer` 门面段）。理由：这三项改的是同一批调用点，分开做会互相冲突。
 - **第二轮（单 agent）**：O4（纯 Rust，`ffi_bmgr.rs` + `bmgr.rs`）。与第一轮文件不重叠，但**必须等第一轮落地并复测完**，否则性能数字无法归因到单项。
 - **O5 只在证据支持时做**。

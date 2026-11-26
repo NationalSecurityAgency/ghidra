@@ -178,6 +178,28 @@ public final class NativeBufferMgrBackend {
     /** Optional binding: {@code gn_last_error_kind}, diagnostics only (see {@link #lastErrorKind()}). */
     private final MethodHandle lastErrorKindH;
 
+    /*
+     * O3: buffer size per open handle. The size is fixed for a manager's lifetime, so it is
+     * queried once (at open) and cached; the get/create/release hot paths must never spend a
+     * downcall on it. Interleaved {handle, size} pairs behind a single volatile read, so a
+     * read never needs a lock and never sees a half-updated entry. A handle that is absent
+     * here (closed, disposed, or foreign) still goes to the native export, which is what
+     * keeps GN_E_CLOSED / GN_E_BAD_HANDLE surfacing exactly as before.
+     */
+    private volatile long[] handleSizes = new long[0];
+    private final Object handleSizesLock = new Object();
+
+    /*
+     * O2: per-thread reusable native scratch. The old code allocated a confined Arena plus a
+     * fresh 4 KB (up to 64 KB) segment on every get/create/release, which is one allocation
+     * storm per analysis pass. A ThreadLocal gives every thread its own arena and plane, so
+     * concurrent analysis pools never share a mutable segment (G8); the arena is never closed
+     * explicitly because a confined arena may only be closed by its owner thread - it is
+     * released with the thread (the ThreadLocal entry dies with the Thread, taking the arena
+     * to its Cleaner).
+     */
+    private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
+
     private NativeBufferMgrBackend(Arena libArena, int abi, SymbolLookup lib) {
         this.libArena = libArena;
         this.abi = abi;
@@ -564,6 +586,7 @@ public final class NativeBufferMgrBackend {
             return;
         }
         closed = true;
+        handleSizes = new long[0]; // no cached size may outlive the binding that produced it
         try {
             libArena.close();
         }
@@ -600,22 +623,64 @@ public final class NativeBufferMgrBackend {
             if (bm == 0L) {
                 throw new IOException("gn_bmgr_open: native returned a null handle");
             }
+            /* O3: the one size query this handle ever needs. Every later get/create/release
+             * reads the cache instead of spending a downcall (and a 4 KB round trip) on a
+             * value that cannot change for the life of the manager. A failure here releases
+             * the handle rather than leaking it, because the caller only sees the throw. */
+            try {
+                cacheBufferSize(bm, intOut(bufferSizeH, "gn_bmgr_get_buffer_size", bm));
+            }
+            catch (IOException e) {
+                try {
+                    dispose(bm);
+                }
+                catch (Throwable ignored) {
+                    // already failing; the original error is the one that matters
+                }
+                throw e;
+            }
             return bm;
         }
     }
 
     /** Closes the manager but keeps the handle alive for {@link #dispose} (ABI: dispose(false)). */
     public void close(long bm) throws IOException {
-        call(closeH, "gn_bmgr_close", bm);
+        call1(closeH, "gn_bmgr_close", bm);
+        /* A closed manager rejects every later export with GN_E_CLOSED, so a cached size must
+         * not answer for it any more; dropping the entry restores that error path. */
+        forgetBufferSize(bm);
     }
 
     /** Releases the handle; idempotent like {@code gn_bfile_dispose}. */
     public void dispose(long bm) throws IOException {
-        call(disposeH, "gn_bmgr_dispose", bm);
+        try {
+            call1(disposeH, "gn_bmgr_dispose", bm);
+        }
+        finally {
+            forgetBufferSize(bm);
+        }
     }
 
+    /**
+     * The manager's buffer size (O3: served from the cache that {@link #open} fills, never a
+     * downcall on the hot path). A handle this backend has no size for - closed, disposed, or
+     * foreign - still goes to the export, so {@code GN_E_CLOSED} / {@code GN_E_BAD_HANDLE}
+     * keep surfacing exactly as before.
+     */
     public int getBufferSize(long bm) throws IOException {
-        return intOut(bufferSizeH, "gn_bmgr_get_buffer_size", bm);
+        return bufferSize(bm);
+    }
+
+    /**
+     * Re-reads the buffer size from the native side and refreshes the cache with it. Only
+     * needed when a caller genuinely distrusts the cached value: the size is fixed for a
+     * manager's lifetime, so nothing on the hot path calls this.
+     */
+    public int refreshBufferSize(long bm) throws IOException {
+        ensureOpen();
+        int size = intOut(bufferSizeH, "gn_bmgr_get_buffer_size", bm);
+        cacheBufferSize(bm, size);
+        return size;
     }
 
     public int getLockCount(long bm) throws IOException {
@@ -627,7 +692,7 @@ public final class NativeBufferMgrBackend {
     }
 
     public void setCorruptedState(long bm) throws IOException {
-        call(setCorruptedStateH, "gn_bmgr_set_corrupted_state", bm);
+        call1(setCorruptedStateH, "gn_bmgr_set_corrupted_state", bm);
     }
 
     /* ================= buffers ================= */
@@ -647,7 +712,7 @@ public final class NativeBufferMgrBackend {
      */
     public BufferResult getBuffer(long bm, int id, byte[] dst) throws IOException {
         ensureOpen();
-        int bs = getBufferSize(bm);
+        int bs = bufferSize(bm);
         if (dst == null) {
             throw new IllegalArgumentException("dst is null: gn_bmgr_get_buffer needs a "
                 + "caller-supplied " + bs + "-byte plane");
@@ -682,15 +747,17 @@ public final class NativeBufferMgrBackend {
      */
     public int createBuffer(long bm, byte[] data) throws IOException {
         ensureOpen();
-        int bs = getBufferSize(bm);
+        int bs = bufferSize(bm);
         if (data != null && data.length != bs) {
             throw new IllegalArgumentException(
                 "Bad buffer size: " + data.length + ", expected " + bs);
         }
-        // data == null: an empty buffer still needs a full-size plane, and empty == 1 tells
-        // the caller's intent to the Java layer below (the native create sets dirty itself).
-        byte[] plane = data == null ? new byte[bs] : data;
-        int id = createBufferPass(bm, plane, bs, data == null).id();
+        /* data == null: an empty buffer still needs a full-size plane (the export
+         * unconditionally copies the new buffer's bytes out into it), and empty == 1 tells
+         * the caller's intent to the Java layer below (the native create sets dirty itself).
+         * O2: that plane is the thread's reusable scratch, not a fresh zeroed array - the
+         * export is an out-copy, so whatever the plane held is overwritten and unobservable. */
+        int id = createBufferPass(bm, bs, data == null).id();
         if (data != null) {
             // Persist the caller's bytes: the create export is an out-copy only. This also
             // unlocks the buffer, so a later getBuffer locks it like any other read.
@@ -716,29 +783,36 @@ public final class NativeBufferMgrBackend {
         if (!empty && data == null) {
             throw new IllegalArgumentException("data is null for a non-empty buffer");
         }
-        int bs = getBufferSize(bm);
+        int bs = bufferSize(bm);
         if (data != null && data.length != bs) {
             throw new IllegalArgumentException(
                 "Bad buffer size: " + data.length + ", expected " + bs);
         }
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment block = a.allocate(bs);
-            if (data != null && bs > 0) {
+        /* O2: one reusable per-thread plane instead of a fresh Arena plus a 4 KB segment per
+         * release. This export is the only one that READS the plane in (ffi_bmgr.rs:514), so
+         * the content still matters here: caller bytes are copied in, and the empty case is
+         * zeroed because that is exactly what the old fresh allocation sent. */
+        Scratch s = scratch();
+        MemorySegment block = s.dataAtLeast(bs);
+        if (bs > 0) {
+            if (data != null) {
                 MemorySegment.copy(data, 0, block, ValueLayout.JAVA_BYTE, 0, bs);
             }
-            MemorySegment buf = a.allocate(GN_BUF);
-            buf.set(ValueLayout.JAVA_INT, O_ID, id);
-            buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) (empty ? 1 : 0));
-            buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) (dirty ? 1 : 0));
-            buf.set(ValueLayout.ADDRESS, O_DATA, block);
-            buf.set(ValueLayout.JAVA_INT, O_LEN, bs);
-            check(i32(releaseBufferH, bm, id, buf, (byte) (dirty ? 1 : 0), (byte) (empty ? 1 : 0)),
-                "gn_bmgr_release_buffer");
+            else {
+                block.asSlice(0, bs).fill((byte) 0);
+            }
         }
+        MemorySegment buf = s.buf;
+        buf.set(ValueLayout.JAVA_INT, O_ID, id);
+        buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) (empty ? 1 : 0));
+        buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) (dirty ? 1 : 0));
+        buf.set(ValueLayout.ADDRESS, O_DATA, block);
+        buf.set(ValueLayout.JAVA_INT, O_LEN, bs);
+        check(callReleaseBuffer(bm, id, buf, dirty, empty), "gn_bmgr_release_buffer");
     }
 
     public void deleteBuffer(long bm, int id) throws IOException {
-        call(deleteBufferH, "gn_bmgr_delete_buffer", bm, id);
+        call2(deleteBufferH, "gn_bmgr_delete_buffer", bm, id);
     }
 
     public int getAllocatedCount(long bm) throws IOException {
@@ -775,7 +849,7 @@ public final class NativeBufferMgrBackend {
     }
 
     public void clearCheckpoints(long bm) throws IOException {
-        call(clearCheckpointsH, "gn_bmgr_clear_checkpoints", bm);
+        call1(clearCheckpointsH, "gn_bmgr_clear_checkpoints", bm);
     }
 
     /**
@@ -784,7 +858,7 @@ public final class NativeBufferMgrBackend {
      * {@code DBHandle.setMaxUndos/getMaxUndos} round trip closes.
      */
     public void setMaxUndos(long bm, int maxUndos) throws IOException {
-        call(setMaxUndosH, "gn_bmgr_set_max_undos", bm, maxUndos);
+        call2(setMaxUndosH, "gn_bmgr_set_max_undos", bm, maxUndos);
     }
 
     public int getMaxUndos(long bm) throws IOException {
@@ -887,7 +961,7 @@ public final class NativeBufferMgrBackend {
     }
 
     public void resetCacheStats(long bm) throws IOException {
-        call(resetCacheStatsH, "gn_bmgr_reset_cache_stats", bm);
+        call1(resetCacheStatsH, "gn_bmgr_reset_cache_stats", bm);
     }
 
     /** Process-wide: removes stale {@code ghidra*.cache} files; no handle required. */
@@ -999,67 +1073,60 @@ public final class NativeBufferMgrBackend {
      * {@code data_len == gn_bmgr_get_buffer_size()} and rejects anything else with
      * {@code GN_E_ILLEGAL_ARG} (ffi_bmgr.rs:410-421), so a NULL plane is never a length probe.
      * The caller ({@link #getBuffer}) guarantees {@code data.length == len == buffer size}.
+     * <p>
+     * O2: the plane is the calling thread's reusable scratch segment, not a fresh 4 KB
+     * allocation. The export only writes into it ({@code copy_nonoverlapping(data.as_ptr(),
+     * b.data, bs)}, ffi_bmgr.rs:441-455), so no input content has to be copied in and whatever
+     * the previous call left there is unobservable; the bytes are copied out to {@code data}
+     * before this method returns, so no segment escapes to a caller.
      */
     private BufPass getBufferPass(long bm, int id, byte[] data, int len) throws IOException {
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment block = a.allocate(len);
-            if (len > 0) {
-                MemorySegment.copy(data, 0, block, ValueLayout.JAVA_BYTE, 0, len);
-            }
-            MemorySegment buf = a.allocate(GN_BUF);
-            buf.set(ValueLayout.JAVA_INT, O_ID, id);
-            buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) 0);
-            buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) 0);
-            buf.set(ValueLayout.ADDRESS, O_DATA, block);
-            buf.set(ValueLayout.JAVA_INT, O_LEN, len);
-            MemorySegment outId = a.allocate(ValueLayout.JAVA_INT);
-            MemorySegment outEmpty = a.allocate(ValueLayout.JAVA_BYTE);
-            MemorySegment outDirty = a.allocate(ValueLayout.JAVA_BYTE);
-            outId.set(ValueLayout.JAVA_INT, 0, -1);
-            outEmpty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
-            outDirty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
-            check(i32(getBufferH, bm, id, buf, outId, outEmpty, outDirty), "gn_bmgr_get_buffer");
-            boolean empty = outEmpty.get(ValueLayout.JAVA_BYTE, 0) != 0;
-            if (!empty && len > 0) {
-                MemorySegment.copy(block, ValueLayout.JAVA_BYTE, 0, data, 0, len);
-            }
-            /* The ABI reports the resolved id in out_id (ffi_bmgr.rs:431). The struct field is
-             * the fallback only if an implementation leaves out_id unset, so a real buffer
-             * never resolves to -1. */
-            int reportedId = outId.get(ValueLayout.JAVA_INT, 0);
-            int id2 = reportedId >= 0 ? reportedId : buf.get(ValueLayout.JAVA_INT, O_ID);
-            return new BufPass(id2, empty, outDirty.get(ValueLayout.JAVA_BYTE, 0) != 0,
-                buf.get(ValueLayout.JAVA_INT, O_LEN));
+        Scratch s = scratch();
+        MemorySegment block = s.dataAtLeast(len);
+        MemorySegment buf = s.buf;
+        buf.set(ValueLayout.JAVA_INT, O_ID, id);
+        buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) 0);
+        buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) 0);
+        buf.set(ValueLayout.ADDRESS, O_DATA, block);
+        buf.set(ValueLayout.JAVA_INT, O_LEN, len);
+        s.outId.set(ValueLayout.JAVA_INT, 0, -1);
+        s.outEmpty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+        s.outDirty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+        check(callGetBuffer(bm, id, buf, s.outId, s.outEmpty, s.outDirty), "gn_bmgr_get_buffer");
+        boolean empty = s.outEmpty.get(ValueLayout.JAVA_BYTE, 0) != 0;
+        if (!empty && len > 0) {
+            MemorySegment.copy(block, ValueLayout.JAVA_BYTE, 0, data, 0, len);
         }
+        /* The ABI reports the resolved id in out_id (ffi_bmgr.rs:431). The struct field is
+         * the fallback only if an implementation leaves out_id unset, so a real buffer
+         * never resolves to -1. */
+        int reportedId = s.outId.get(ValueLayout.JAVA_INT, 0);
+        int id2 = reportedId >= 0 ? reportedId : buf.get(ValueLayout.JAVA_INT, O_ID);
+        return new BufPass(id2, empty, s.outDirty.get(ValueLayout.JAVA_BYTE, 0) != 0,
+            buf.get(ValueLayout.JAVA_INT, O_LEN));
     }
 
     /**
      * One {@code gn_bmgr_create_buffer} round-trip with a full-size, non-NULL plane. The
      * native side copies the new buffer's current bytes out into the plane and overwrites
-     * whatever it held (ffi_bmgr.rs:452-466), so passing {@code data} here is a shape
-     * requirement, not a way to store bytes; see {@link #createBuffer}.
+     * whatever it held (ffi_bmgr.rs:452-466), so the plane is a shape requirement only: its
+     * incoming content is never read, which is why this takes no data array.
      */
-    private BufPass createBufferPass(long bm, byte[] data, int len, boolean empty)
-            throws IOException {
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment block = a.allocate(len);
-            if (len > 0) {
-                MemorySegment.copy(data, 0, block, ValueLayout.JAVA_BYTE, 0, len);
-            }
-            MemorySegment buf = a.allocate(GN_BUF);
-            buf.set(ValueLayout.JAVA_INT, O_ID, -1);
-            buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) (empty ? 1 : 0));
-            buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) 0);
-            buf.set(ValueLayout.ADDRESS, O_DATA, block);
-            buf.set(ValueLayout.JAVA_INT, O_LEN, len);
-            MemorySegment outId = a.allocate(ValueLayout.JAVA_INT);
-            outId.set(ValueLayout.JAVA_INT, 0, -1);
-            check(i32(createBufferH, bm, buf, outId), "gn_bmgr_create_buffer");
-            /* out_id is the ABI's id channel; the struct field is only a fallback. */
-            int reportedId = outId.get(ValueLayout.JAVA_INT, 0);
-            int id = reportedId >= 0 ? reportedId : buf.get(ValueLayout.JAVA_INT, O_ID);
-            return new BufPass(id, empty, false, buf.get(ValueLayout.JAVA_INT, O_LEN));
-        }
+    private BufPass createBufferPass(long bm, int len, boolean empty) throws IOException {
+        Scratch s = scratch();
+        MemorySegment block = s.dataAtLeast(len);
+        MemorySegment buf = s.buf;
+        buf.set(ValueLayout.JAVA_INT, O_ID, -1);
+        buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) (empty ? 1 : 0));
+        buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) 0);
+        buf.set(ValueLayout.ADDRESS, O_DATA, block);
+        buf.set(ValueLayout.JAVA_INT, O_LEN, len);
+        s.outId.set(ValueLayout.JAVA_INT, 0, -1);
+        check(callCreateBuffer(bm, buf, s.outId), "gn_bmgr_create_buffer");
+        /* out_id is the ABI's id channel; the struct field is only a fallback. */
+        int reportedId = s.outId.get(ValueLayout.JAVA_INT, 0);
+        int id = reportedId >= 0 ? reportedId : buf.get(ValueLayout.JAVA_INT, O_ID);
+        return new BufPass(id, empty, false, buf.get(ValueLayout.JAVA_INT, O_LEN));
     }
 
     private void ensureOpen() {
@@ -1071,8 +1138,14 @@ public final class NativeBufferMgrBackend {
         }
     }
 
-    /* invokeWithArguments keeps the ~37 handles readable; boxing is irrelevant while this is
-     * scaffolding. The call counter lives here so every counted path is a real downcall. */
+    /* O1: the generic invokeWithArguments path boxes every argument and enters the varargs
+     * collector of the bound handle (measured 138-195 ns against 12-14 ns for an exact
+     * invokeExact call). It survives only for exports that no per-buffer path touches:
+     * open, undo, cache_stats, status_info, save, save_as, get_free_indexes, cleanup, abi.
+     * Everything on the get/create/release axis has an exact-typed wrapper below whose
+     * signature matches the bound MethodType literally, so the call mutates no arguments and
+     * a descriptor mismatch fails loudly (WrongMethodTypeException wrapped as
+     * IllegalStateException) instead of silently mis-dispatching. */
     private int i32(MethodHandle h, Object... args) {
         DOWNCALLS.incrementAndGet();
         try {
@@ -1083,40 +1156,226 @@ public final class NativeBufferMgrBackend {
         }
     }
 
+    /** {@code gn_bmgr_get_buffer}: (int64, int32, gn_buf*, int32*, u8*, u8*) -> int32. */
+    private int callGetBuffer(long bm, int id, MemorySegment buf, MemorySegment outId,
+            MemorySegment outEmpty, MemorySegment outDirty) {
+        DOWNCALLS.incrementAndGet();
+        try {
+            return (int) getBufferH.invokeExact(bm, id, buf, outId, outEmpty, outDirty);
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
+    /** {@code gn_bmgr_create_buffer}: (int64, gn_buf*, int32*) -> int32. */
+    private int callCreateBuffer(long bm, MemorySegment buf, MemorySegment outId) {
+        DOWNCALLS.incrementAndGet();
+        try {
+            return (int) createBufferH.invokeExact(bm, buf, outId);
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
+    /** {@code gn_bmgr_release_buffer}: (int64, int32, gn_buf*, u8, u8) -> int32. */
+    private int callReleaseBuffer(long bm, int id, MemorySegment buf, boolean dirty,
+            boolean empty) {
+        DOWNCALLS.incrementAndGet();
+        try {
+            return (int) releaseBufferH.invokeExact(bm, id, buf, (byte) (dirty ? 1 : 0),
+                (byte) (empty ? 1 : 0));
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
+    /** Every {@code (int64, ptr) -> int32} export: the int/long/flag out-parameter queries. */
+    private int callOut(MethodHandle h, long bm, MemorySegment out) {
+        DOWNCALLS.incrementAndGet();
+        try {
+            return (int) h.invokeExact(bm, out);
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
+    /** Every {@code (int64) -> int32} command export. */
+    private int callCmd(MethodHandle h, long bm) {
+        DOWNCALLS.incrementAndGet();
+        try {
+            return (int) h.invokeExact(bm);
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
+    /** Every {@code (int64, int32) -> int32} command export. */
+    private int callCmd2(MethodHandle h, long bm, int arg) {
+        DOWNCALLS.incrementAndGet();
+        try {
+            return (int) h.invokeExact(bm, arg);
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
     /** Command export: no out-parameter, status only. */
-    private void call(MethodHandle h, String what, Object... args) throws IOException {
+    private void call1(MethodHandle h, String what, long bm) throws IOException {
         ensureOpen();
-        check(i32(h, args), what);
+        check(callCmd(h, bm), what);
+    }
+
+    /** Command export with one int32 argument ({@code delete_buffer}, {@code set_max_undos}). */
+    private void call2(MethodHandle h, String what, long bm, int arg) throws IOException {
+        ensureOpen();
+        check(callCmd2(h, bm, arg), what);
     }
 
     private int intOut(MethodHandle h, String what, long bm) throws IOException {
         ensureOpen();
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment out = a.allocate(ValueLayout.JAVA_INT);
-            out.set(ValueLayout.JAVA_INT, 0, 0);
-            check(i32(h, bm, out), what);
-            return out.get(ValueLayout.JAVA_INT, 0);
-        }
+        Scratch s = scratch();
+        s.outInt.set(ValueLayout.JAVA_INT, 0, 0);
+        check(callOut(h, bm, s.outInt), what);
+        return s.outInt.get(ValueLayout.JAVA_INT, 0);
     }
 
     private long longOut(MethodHandle h, String what, long bm) throws IOException {
         ensureOpen();
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment out = a.allocate(ValueLayout.JAVA_LONG);
-            out.set(ValueLayout.JAVA_LONG, 0, 0L);
-            check(i32(h, bm, out), what);
-            return out.get(ValueLayout.JAVA_LONG, 0);
-        }
+        Scratch s = scratch();
+        s.outLong.set(ValueLayout.JAVA_LONG, 0, 0L);
+        check(callOut(h, bm, s.outLong), what);
+        return s.outLong.get(ValueLayout.JAVA_LONG, 0);
     }
 
     private boolean flagOut(MethodHandle h, String what, long bm) throws IOException {
         ensureOpen();
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment out = a.allocate(ValueLayout.JAVA_BYTE);
-            out.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
-            check(i32(h, bm, out), what);
-            return out.get(ValueLayout.JAVA_BYTE, 0) != 0;
+        Scratch s = scratch();
+        s.outEmpty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+        check(callOut(h, bm, s.outEmpty), what);
+        return s.outEmpty.get(ValueLayout.JAVA_BYTE, 0) != 0;
+    }
+
+    /* ================= O2: per-thread call scratch ================= */
+
+    private Scratch scratch() {
+        return scratch.get();
+    }
+
+    /**
+     * Reusable call scratch, one instance per thread: the confined arena and the parameter
+     * planes every hot call needs are allocated once per thread instead of once per call (the
+     * old code paid an {@code Arena.ofConfined()} plus four to five segments per buffer
+     * get/release). Concurrency is by construction: {@link ThreadLocal} runs the constructor
+     * on the thread that will use it, so analysis-pool threads never share a mutable segment,
+     * and a confined arena rejects access from any other thread, turning a sharing mistake
+     * into an immediate exception instead of silent corruption. Nothing escapes a call: bytes
+     * are copied into Java arrays before the method returns, and the arena is reclaimed with
+     * the thread (its ThreadLocal entry) by the GC.
+     */
+    private static final class Scratch {
+        final Arena arena = Arena.ofConfined();
+        final MemorySegment buf = arena.allocate(GN_BUF);
+        final MemorySegment outId = arena.allocate(ValueLayout.JAVA_INT);
+        final MemorySegment outEmpty = arena.allocate(ValueLayout.JAVA_BYTE);
+        final MemorySegment outDirty = arena.allocate(ValueLayout.JAVA_BYTE);
+        final MemorySegment outInt = arena.allocate(ValueLayout.JAVA_INT);
+        final MemorySegment outLong = arena.allocate(ValueLayout.JAVA_LONG);
+        private MemorySegment data;
+        private long dataSize;
+
+        /**
+         * The data plane, at least {@code len} bytes. It grows and never shrinks: a thread
+         * that served a large file keeps that segment and pays nothing for smaller sizes.
+         * Never null - the ABI rejects a NULL plane - hence the minimum of one byte.
+         */
+        MemorySegment dataAtLeast(int len) {
+            int need = Math.max(len, 1);
+            if (data == null || dataSize < need) {
+                data = arena.allocate(need);
+                dataSize = need;
+            }
+            return data;
         }
+    }
+
+    /* ================= O3: per-handle buffer size ================= */
+
+    /**
+     * The buffer size is fixed for a manager's lifetime, so it is read once in {@link #open}
+     * and served from this table afterwards; {@link #refreshBufferSize} is the explicit escape
+     * hatch, and a handle with no entry (closed, disposed, foreign) still goes to the export so
+     * {@code GN_E_CLOSED}/{@code GN_E_BAD_HANDLE} keep surfacing unchanged.
+     * <p>
+     * Storage is an interleaved {@code {handle, size}} array published through a single volatile
+     * write (copy-on-write), so a reader takes no lock and never observes a half-written entry,
+     * while the lock serialises only the rare open/close/refresh writers. A handful of live
+     * managers means a handful of entries; a linear scan beats any map here.
+     */
+    private void cacheBufferSize(long bm, int size) {
+        synchronized (handleSizesLock) {
+            long[] cur = handleSizes;
+            for (int i = 0; i < cur.length; i += 2) {
+                if (cur[i] == bm) {
+                    if (cur[i + 1] == size) {
+                        return;
+                    }
+                    long[] next = cur.clone();
+                    next[i + 1] = size;
+                    handleSizes = next;
+                    return;
+                }
+            }
+            long[] next = new long[cur.length + 2];
+            System.arraycopy(cur, 0, next, 0, cur.length);
+            next[cur.length] = bm;
+            next[cur.length + 1] = size;
+            handleSizes = next;
+        }
+    }
+
+    /** Cached size for {@code bm}, or -1 when this backend never cached one. */
+    private int cachedBufferSize(long bm) {
+        long[] cur = handleSizes; // single volatile read: the whole table, consistently
+        for (int i = 0; i < cur.length; i += 2) {
+            if (cur[i] == bm) {
+                return (int) cur[i + 1];
+            }
+        }
+        return -1;
+    }
+
+    private void forgetBufferSize(long bm) {
+        synchronized (handleSizesLock) {
+            long[] cur = handleSizes;
+            int at = -1;
+            for (int i = 0; i < cur.length; i += 2) {
+                if (cur[i] == bm) {
+                    at = i;
+                    break;
+                }
+            }
+            if (at < 0) {
+                return;
+            }
+            long[] next = new long[cur.length - 2];
+            System.arraycopy(cur, 0, next, 0, at);
+            System.arraycopy(cur, at + 2, next, at, cur.length - at - 2);
+            handleSizes = next;
+        }
+    }
+
+    private int bufferSize(long bm) throws IOException {
+        int size = cachedBufferSize(bm);
+        if (size >= 0) {
+            return size;
+        }
+        return refreshBufferSize(bm);
     }
 
     /**
