@@ -104,8 +104,14 @@ def dbProj = project.findProject(':DB')
 if (dbProj != null) {
     dbProj.tasks.matching { it.name == 'jar' || it.name == 'assembleGhidraModule' }.all { it.dependsOn tasks.named('copyNativeToModule') }
     // build-id guard: publish generated-resources on the DB main resources path, and make
-    // processResources wait until the hash resource has been written.
+    // processResources wait until the hash resource has been written. The copied DLL must be in
+    // place too: otherwise the hash can describe a fresh DLL while build/os still holds the
+    // previous one, and the runtime build-id guard silently disables the native backend. The DLL
+    // is an input so a changed DLL also re-runs resource processing.
     dbProj.sourceSets.main.resources.srcDir generatedResourcesDir
-    dbProj.tasks.named('processResources').configure { it.dependsOn tasks.named('generateNativeBuildIdResource') }
-    logger.lifecycle("ghidra-native: hooked copyNativeToModule into :DB (jar/assembleGhidraModule); build-id resource dir=" + generatedResourcesDir)
+    dbProj.tasks.named('processResources').configure {
+        it.dependsOn tasks.named('generateNativeBuildIdResource'), tasks.named('copyNativeToModule')
+        it.inputs.file(dllFile)
+    }
+    logger.lifecycle("ghidra-native: hooked copyNativeToModule into :DB (processResources/jar/assembleGhidraModule); build-id resource dir=" + generatedResourcesDir)
 }
