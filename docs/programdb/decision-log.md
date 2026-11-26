@@ -135,7 +135,7 @@
 | headless 真实工程（WinHelloCPP.exe 全分析，native 开） | `L0 native buffer manager ACTIVE` + `L0 native BufferMgr ACTIVE` + `[L0] nativeBufferMgr downcalls=11197338`，导出 state.json 475,670 B |
 | G2-sem（off vs on） | `compare-db.ps1` **7/7 PASS**，`FIRST_DIFFS: none` |
 | Rust `cargo test --lib` | **64 passed / 0 failed** |
-| P2 扰动 | 见 §"P2"（由内核 agent 执行并回填） |
+| P2 扰动 | 7 次 headless 运行；6 次单字节翻转不可见，1 次命中导出中止（`memory or external address required`）。判定成立但未取得 "compare exit 1" 形态——详见 `docs/programdb/L0-STEP4-S2-ACCEPTANCE.md` §6 |
 
 ### 抓到的真缺陷（全部已修）
 
@@ -156,6 +156,38 @@
 - 工具/文档：`docs/programdb/tools/BufferMgrDualModeTest.java`、`docs/programdb/design/l0-step4-s2-plan.md`、`docs/programdb/L0-STEP4-S2-ACCEPTANCE.md`
 - 提交：`70303d8197`（S1 内核+FFI+客户端）、`90f4c4e417`（FFM 数据面 + BmgrSmoke）、`91d466aff8`（S2 门面 + JavaBufferMgr + 双模式脚本）、`c63e460f86`（内核 parity 修）
 
+## DA29 — L0 步骤 4 S3：保存面（save/saveAs/参数）迁 native（2026-11-26）
+
+S2 之后 native 已持有唯一权威的缓冲/事务状态，但保存面仍在 Java：`gn_bmgr_save`/`gn_bmgr_save_as` 是返回 `GN_E_ILLEGAL_STATE` 的 stub，门面用"逐 id 探测 + 块流写 `.gbf`"兜住。这一步把保存面也交给 native，否则 S5 拆桥时保存语义无处可退。
+
+### 决定
+
+1. **保存走"路径 ABI"**：`gn_bmgr_save(handle, out_path, monitor)` / `gn_bmgr_save_as(handle, out_path, associate, monitor)`，由内核用既有的 gbf/bfile 层把当前代的已分配缓冲、5 字节块前缀、空闲链、参数写进目标 `.gbf`，然后按 `JavaBufferMgr.doSave` 的顺序做重基线（`clear_checkpoints()` + `current_checkpoint = 0`）。
+2. **补"空闲索引查询"ABI**，替代门面原来"逐 id 探测 + 靠错误文案判断空闲"的写法——那条路径本身就是 S2 期对账 bug 的温床。
+3. **行为规范唯一来源 = `JavaBufferMgr`**：错误文案（`"Save not allowed"` 等）、异常类型、`canSave()` 的嵌套判断逐条照搬，不做"顺手改进"。
+4. `LocalManagedBufferFile` 源（change-map/版本化）仍回退 Java，属 S4 收口范围，不在本步硬做。
+
+### 门禁证据（全部实测）
+
+| 门禁 | 结果 |
+|---|---|
+| `cargo test --lib` | `74 passed; 0 failed`（S2 基线 64 + 10 新增） |
+| 构建 + build-id | `BUILD SUCCESSFUL`；`verify-native-consistency.ps1` → `RESULT: CONSISTENT`，dll=props=jar=`72ac4d90…` |
+| JUnit native 开 | `BufferMgrTest` 9/9，含 `testSave`/`testSaveAs` PASS；ACTIVE 行的 Java 侧清单已不含 save |
+| JUnit native 关 | 12 passed / 0 failed |
+| 双模式对拍 | java `PASS 0`（22/0/4）、native `PASS 0`（23/0/3，downcalls=151）；`8.save`/`8.saveAs` **由 SKIP 转 PASS** |
+| G2-sem | native ON vs OFF 导出 `compare-db.ps1` **7/7 PASS**，state 475,670 B |
+| **G3** | native ON 写出的工程用纯 Java 重新打开导出 → **7/7 PASS**（`.gbf` 双向兼容成立） |
+| P1 | ON 日志三条 ACTIVE + `downcalls=11208664`；OFF 侧标记 0 |
+
+### 教训
+
+- 保存面不能靠"门面读 native、写入靠 Java"的混合实现来交付——那等于两套状态机对账。要么整段 native，要么整段 Java。
+- "stub 会不会被走到"可以当证据用：stub 是响亮失败（`GN_E_ILLEGAL_STATE`），所以 native ON 下保存成功 + 纯 Java 可读，本身就证明保存面确实换了实现。
+- 严格 P2（保存写路径扰动）顺延到步骤 5 的 MVP 级 P2 统一执行；步骤 3/S2 已有两条 native 字节面 P2 证据，本轮不重复。
+
 ### 状态
 
-- DA28：已落地（S2 门禁全绿；S3 = save/saveAs/参数迁 native，S4 = 收口 out-of-scope，S5 = 拆桥删 `JavaBufferMgr`）。
+- DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
+- DA29：已落地（S3 保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 转 PASS、G2-sem 7/7、G3 纯 Java 读 native 写 7/7）。
+- 剩余：S4 = 收口 out-of-scope（`docs/programdb/design/l0-step4-s4-s5-plan.md`），S5 = 拆桥删 `JavaBufferMgr`。

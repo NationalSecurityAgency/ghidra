@@ -52,3 +52,22 @@
 3. 冻结 ABI 无"空闲索引列表"与"逐 id 修改/checkpoint 标志"，native `doSave` 只能靠逐 id 探测枚举 → S3 若需要精确增量保存，得扩 ABI。
 4. 门面里 `isChanged()` 是直通（不做补偿），保持缺陷可见性——这是刻意的。
 5. pre-cache 未移植（非版本本地项目用不到；S4 决定是否抛 `UnsupportedOperationException`）。
+## 6. P2 扰动实证（native 缓冲面确实是权威状态）
+
+探针位置：`native/ghidra-native/src/db/bmgr.rs` 的 `release_dirty_buffer`（内核真正落字节处），每条注入行带 `P2 PROBE` 标记；共 7 次 headless 运行（WinHelloCPP.exe 全分析 + 导出 + `compare-db.ps1`）。
+
+| # | 扰动目标 | 运行结果 | 导出结果 |
+|---|---|---|---|
+| 1 | id 0 首次写，byte 0 | 导入失败 `Unexpected DBParms buffer node type`（downcalls=12） | n/a |
+| 2 | id 7 byte 0 | 导入失败 `Unexpected Node Type (9) found, expecting LongKeyNode`（downcalls=1309） | n/a |
+| 3 | id 7 offset 200 | 正常 | 7/7 PASS（翻转不可见） |
+| 4 | id 7 最后非零字节 | 正常 | 7/7 PASS |
+| 5 | id 19 offset 16330（存储串 `WinHelloCPP.exe` 内） | 正常 | 7/7 PASS |
+| 6 | id 63 最后非零字节 | 正常 | 7/7 PASS |
+| 7 | id 63 最长可打印串末字符 | 正常，`downcalls=11251350`，native ACTIVE | **导出中止**：`SCRIPT ERROR: java.lang.IllegalArgumentException: memory or external address required`，无 state 文件，compare exit 2 |
+
+目标定位方法：临时加 `P2_TRACE`/`P2_TRACE_FROM` 环境门控，记录每 id 首读/首写、节点类型字节与可打印串；发现导出尾部反复读写一小撮工作集（id 63/65，约 16 KB 数据记录）。
+
+**判定**：P2 成立——native 写入的字节确实位于导出上游（run 7 决定性改变了产物）。但**6 次单字节扰动都未能造出"有效但分歧"（compare exit 1 / 部分 section FAIL）的形态**：要么不可见（padding / 导出不打印 / 只被保存路径读），要么致命到中止导出。要得到严格 exit 1 形态需要多字节或记录感知扰动，不是单字节翻转能做到的。
+
+**回退**：`git checkout -- native/ghidra-native/src/db/bmgr.rs`；`git status --short -- native/` 空；`native/ghidra-native/src/db/*.rs` 里 `P2 PROBE` 标记计数 0；`cargo test --lib` 64 passed；干净 native-on 重跑 475,670 B、compare 7/7 PASS、`downcalls=11217122`。证据日志 `%TEMP%\p2-evidence-id63-ascii.log`。
