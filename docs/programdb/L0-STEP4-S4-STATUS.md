@@ -26,3 +26,35 @@
 - 事实：门面当前 `takeRecoverySnapshot` 在 native 下 **会抛 RuntimeException**（`!(sourceFile instanceof LocalBufferFile)` / `!canSave()`），而 Q4 要求干净 no-op（返回 false、canRecover=false、不抛）。→ 需要改。
 - 事实：`isNativeEligible()` 对 `LocalManagedBufferFile` 返回 false，门面整体回退 Java（`this.javaMgr` 非空，`nativeMgr==null`），结构上不可能出现"半 native"实例；需用驱动证明该实例 native downcall 数为 0。
 - 待查：JavaBufferMgr 的 takeRecoverySnapshot / enablePreCache / 缓存文件创建逻辑。
+### 步骤 2（门面缺陷修复，已提交 26fcfbd965）
+- BufferMgr.takeRecovernSnapshot native 分支改为**干净 no-op**：仅 corrupted 时抛 IOException，其余直接 `logRecoveryNoopOnce(); return false;`（去掉两个 RuntimeException），新增固定行常量 `RECOVERY_NOOP_TEXT`：
+  `L0 native BufferMgr: takeRecoverySnapshot is a clean no-op (recovery snapshots are Java-only; no snapshot file is written, canRecover() stays false, existing files are left untouched) - MVP-REVIEW Q4`
+- `BufferMgr.canRecover(BufferFileManager)` 加模式门：`isNativeRequested() && NativeBufferMgrBackend.tryLoad() != null` → false（Q4）；否则仍委托 `JavaBufferMgr.canRecover`。
+- 结论：这是 S4 要收口的真实缺陷（旧行为在 native 下会抛 `RuntimeException("Invalid use of recovery manager"/"Recovery snapshot only permitted...")`，违反 Q4"不能抛异常"）。
+- 下一步：写 `docs/programdb/tools/L0OutOfScopeTest.java`。
+
+### 步骤 3（驱动已写，待编译/运行）
+- 新增 `docs/programdb/tools/L0OutOfScopeTest.java`（默认包，9 个断言点）：
+  `1.fallback.managed` / `1.fallback.ctors`（全 public 构造路径形状检查）/ `2.precache.nothread` /
+  `2.precache.localSource` / `3.recovery.noop`（native）/ `3.recovery.javaContract`（java 对照）/
+  `3.recovery.plainSource` / `3.recovery.untouched` / `4.cachefile.absent` / `4.cachefile.cleanup`。
+- 关键技术点：用 `Msg.setErrorLogger` + 动态代理捕获 `ghidra.util.Msg` 精确文本（不依赖 log4j 控制台配置）；
+  downcall 计数用反射 `NativeBufferMgrBackend.downcallCount()`；实例形状用反射读 `impl/javaMgr/nativeMgr/nativeHandle`。
+- 恢复残留真文件的做法：先用 ScratchBfMgr 建 v1 的 `LocalManagedBufferFile` → dispose → `bfMgr.version=1` →
+  用 `(BufferFileManager, true, -1, -1)` 构造（触发 pre-save 让 `canSave()==true`）→ `takeRecoverySnapshot(null,DUMMY)`。
+  若该 fixture 拿不到真 snapshot，驱动会打印在 observed 里（自适应分支，跑完后再按实测收紧）。
+
+### 步骤 4（驱动双模式全绿）
+- 关键 fixture 发现：`new LocalBufferFile(file, BUFFER)` 只是**空文件**（头部在 close 时才写），
+  原生内核 `gn_bmgr_open` 对它报 `Corrupt file`，facade 于是带固定 WARN 回退 Java。所以文件后端
+  的 native 实例必须由**已经写过盘的** buffer file 开出来：驱动用 `reopenSaved()`
+  （sourceless mgr → create/checkpoint → `saveAs(new LocalBufferFile(f,BUFFER), true, DUMMY)` → dispose
+  → `new LocalBufferFile(f,true)` 重开），实测 native 实例 handle 非 0。
+- 3c 的"纯 Java 残留"fixture：sourceless/plain mgr `saveAs` 出 v1 内容 → `bfMgr.version=1` →
+  `new LocalManagedBufferFile(bfMgr, true, -1, -1)`（versionUpdateEnabled 触发 pre-save ⇒ `canSave()==true`）
+  → `takeRecoverySnapshot(null,DUMMY)` 真的写出 `snapshotA.grf`；java 模式 `canRecover==true` 作为对照。
+- downcall 窗口修正：`checkpoint()` 是**合法**原生工作，不能算进"越界路径 0 downcall"窗口；
+  恢复类调用（takeRecoverySnapshot/clearRecoveryFiles）的窗口单独统计。
+- 结果：
+  `MODE=java` 9 PASS / 0 FAIL，`SCOPE RESULT: PASS 0`，exit 0（downcalls.atEnd=0，`produced=1` 个 ghidra*.cache）。
+  `MODE=native` 10 PASS / 0 FAIL，`SCOPE RESULT: PASS 0`，exit 0（`produced=0` 个 ghidra*.cache，恢复类 downcalls +0）。
