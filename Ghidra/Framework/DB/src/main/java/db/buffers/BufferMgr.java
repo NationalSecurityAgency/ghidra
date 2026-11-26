@@ -62,6 +62,7 @@ public class BufferMgr {
 	private static boolean fallbackUnavailableLogged = false;
 	private static boolean fallbackIneligibleLogged = false;
 	private static boolean fallbackOpenFailedLogged = false;
+	private static boolean recoveryNoopLogged = false;
 
 	/** Native-mode instances, disposed by a shutdown hook (Java mode uses JavaBufferMgr's list). */
 	private static HashSet<BufferMgr> nativeInstances = null;
@@ -314,6 +315,20 @@ public class BufferMgr {
 		fallbackOpenFailedLogged = true;
 		Msg.warn(BufferMgr.class, L0 + "native BufferMgr open failed (" + e.getMessage() +
 			") - falling back to Java BufferMgr", e);
+	}
+
+	/** Fixed, searchable one-time line for the Q4 recovery no-op (S4). */
+	static final String RECOVERY_NOOP_TEXT = L0 +
+		"native BufferMgr: takeRecoverySnapshot is a clean no-op (recovery snapshots are" +
+		" Java-only; no snapshot file is written, canRecover() stays false, existing files are" +
+		" left untouched) - MVP-REVIEW Q4";
+
+	private static synchronized void logRecoveryNoopOnce() {
+		if (recoveryNoopLogged) {
+			return;
+		}
+		recoveryNoopLogged = true;
+		Msg.info(BufferMgr.class, RECOVERY_NOOP_TEXT);
 	}
 
 	private static synchronized void addNativeInstance(BufferMgr bufMgr) {
@@ -1299,14 +1314,10 @@ public class BufferMgr {
 			if (corruptedState) {
 				throw new IOException("Corrupted BufferMgr state");
 			}
-			if (!(sourceFile instanceof LocalBufferFile)) {
-				throw new RuntimeException("Invalid use of recovery manager");
-			}
-			// recovery snapshots require the Java buffer/node state (S4)
-			if (!canSave()) {
-				throw new RuntimeException(
-					"Recovery snapshot only permitted for update of existing file");
-			}
+			// MVP-REVIEW Q4: recovery snapshots are Java-only; native mode degrades to a
+			// clean no-op - report "no snapshot taken", never throw, never touch recovery
+			// files left behind by an earlier pure-Java run (S4).
+			logRecoveryNoopOnce();
 			return false;
 		}
 		return javaMgr.takeRecoverySnapshot(changeSet, monitor);
@@ -1370,6 +1381,11 @@ public class BufferMgr {
 	 * @return true if recovery is possible
 	 */
 	public static boolean canRecover(BufferFileManager bfMgr) {
+		if (isNativeRequested() && NativeBufferMgrBackend.tryLoad() != null) {
+			// MVP-REVIEW Q4: the mode as a whole has no recovery snapshots (see
+			// takeRecoverySnapshot), so the probe reports false and never inspects the files.
+			return false;
+		}
 		return JavaBufferMgr.canRecover(bfMgr);
 	}
 
