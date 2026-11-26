@@ -1,0 +1,15 @@
+MODE=java  INFO run workdir=%TEMP%/scope-<uniq> tempDir=C:\Users\qiang\AppData\Local\Temp\ghidra nativeBackend=disabled
+MODE=java  INFO downcalls.atStart=0
+MODE=java  1.fallback.managed  PASS  warn=absent(not-applicable-in-java-mode) shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] downcalls=+0 roundtrip=true
+MODE=java  1.fallback.ctors  PASS  fileCtorsChecked=2 javaShaped=2 skipped=[3-arg, 0-arg]
+MODE=java  2.precache.nothread  PASS  shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] preCacheThreads=0->0 downcalls=+0
+MODE=java  INFO not-exercisable: remote pre-cache (the only Java pre-cache case) needs a remote BufferFileAdapter, i.e. a live Ghidra Server; JavaBufferMgr.startPreCacheIfNeeded returns unless sourceFile instanceof BufferFileAdapter && isRemote(), and BufferMgr.enablePreCache() returns immediately when impl=NATIVE (S4)
+MODE=java  2.precache.localSource  PASS  shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] preCacheThreads=0->0 downcalls=+0
+MODE=java  INFO empty Java-created buffer file -> shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] warn=absent (native kernel reports Corrupt file for a file whose header is written only on close; the facade then falls back to Java - unchanged by S4)
+MODE=java  3.recovery.javaContract  PASS  threw=RuntimeException:"Invalid use of recovery manager" log=absent
+MODE=java  3.recovery.plainSource  PASS  shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] threw=RuntimeException:"Recovery snapshot only permitted for update of existing file" (Java contract; native mode no-ops instead)
+MODE=java  3.recovery.untouched  PASS  recoveryFiles=1 fingerprintsEqual=true lifecycleThrew=false canRecover=true canSave=true snapshot=true lifecycle=snapshot:RuntimeException:"Recovery snapshot only permitted for update of existing file"
+MODE=java  4.cachefile.absent  PASS  produced=1 files=[ghidra15295702210573428267.cache] downcalls=+0 roundtrip=true shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0]
+MODE=java  4.cachefile.cleanup  PASS  baseline=0 residueAfterDispose=0
+MODE=java  INFO summary passes=9 fails=0 downcalls.atEnd=0
+SCOPE RESULT: PASS 0

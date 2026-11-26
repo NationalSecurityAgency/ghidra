@@ -19,6 +19,7 @@ native --enable-native-access=ALL-UNNAMED \
 | 门面修复 2 | `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:1383-1390` | 静态 `canRecover(BufferFileManager)` 加模式门：native 模式直接 `false`，不再去盘上探测 Java 恢复文件 |
 | 门面修复 3 | `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:65,321-332` | 固定文本常量 `RECOVERY_NOOP_TEXT` + 一次性日志 `logRecoveryNoopOnce()` |
 | 负向证明驱动 | `docs/programdb/tools/L0OutOfScopeTest.java` | 默认包，单文件，双模式可跑；9（java）/ 10（native）个 case 全 PASS，`SCOPE RESULT: PASS 0`，exit 0 |
+| 驱动落盘输出 | `docs/programdb/tools/L0OutOfScopeTest.java.out.txt` / `L0OutOfScopeTest.native.out.txt` | 两模式逐字输出（同 §2.1） |
 | 本记录 | `docs/programdb/L0-STEP4-S4-ACCEPTANCE.md` | 四案例表 + 逐字输出 + 回归门禁 + L0 边界清单 + 未证明项 |
 
 **没有改动 Rust**：四个路径全部能在 Java 门面层用"不回退 / 不下行"证明，内核不需要新查询。
@@ -39,6 +40,52 @@ native --enable-native-access=ALL-UNNAMED \
 - **Java 侧确实会写恢复文件**（`RecoveryMgr`：`snapshotA/B.grf`、`changeA/B.grf`）。所以 Q4 的"干净 no-op"不是"因为 Java 从不快照所以自动成立"，而是**必须显式实现**的差异——这正是 §1 门面修复 1 的理由。
 - 案例 1 的"没有混合实例"不是靠日志断言，而是靠**结构证据**：`BufferMgr.java:171-172` 在构造器里一次性决定实现（`if (!isNativeEligible(sourceFile)) { logIneligibleOnce(sourceFile); ... }`），`isNativeEligible`（`:251`）对 `LocalManagedBufferFile` 返回 false，native 分支一旦不选就 `javaMgr = new JavaBufferMgr(...)`、`nativeMgr = null`、`nativeHandle = 0`；驱动再读这 4 个字段确认形状。
 - 案例 2 的"没有远程源可测"是真实的能力缺口，驱动打印 `INFO … not-exercisable: …`（见 §6），不使用 SKIP/PASS 掩盖。
+
+### 2.1 逐字驱动输出（两模式，落盘副本见 `docs/programdb/tools/L0OutOfScopeTest.java.out.txt` / `L0OutOfScopeTest.native.out.txt`）
+
+java 模式（`nativeBackend=disabled`，9 PASS / 0 FAIL，exit 0）：
+
+```
+MODE=java  INFO run workdir=%TEMP%/scope-<uniq> tempDir=C:\Users\qiang\AppData\Local\Temp\ghidra nativeBackend=disabled
+MODE=java  INFO downcalls.atStart=0
+MODE=java  1.fallback.managed  PASS  warn=absent(not-applicable-in-java-mode) shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] downcalls=+0 roundtrip=true
+MODE=java  1.fallback.ctors  PASS  fileCtorsChecked=2 javaShaped=2 skipped=[3-arg, 0-arg]
+MODE=java  2.precache.nothread  PASS  shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] preCacheThreads=0->0 downcalls=+0
+MODE=java  INFO not-exercisable: remote pre-cache (the only Java pre-cache case) needs a remote BufferFileAdapter, i.e. a live Ghidra Server; JavaBufferMgr.startPreCacheIfNeeded returns unless sourceFile instanceof BufferFileAdapter && isRemote(), and BufferMgr.enablePreCache() returns immediately when impl=NATIVE (S4)
+MODE=java  2.precache.localSource  PASS  shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] preCacheThreads=0->0 downcalls=+0
+MODE=java  INFO empty Java-created buffer file -> shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] warn=absent (native kernel reports Corrupt file for a file whose header is written only on close; the facade then falls back to Java - unchanged by S4)
+MODE=java  3.recovery.javaContract  PASS  threw=RuntimeException:"Invalid use of recovery manager" log=absent
+MODE=java  3.recovery.plainSource  PASS  shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] threw=RuntimeException:"Recovery snapshot only permitted for update of existing file" (Java contract; native mode no-ops instead)
+MODE=java  3.recovery.untouched  PASS  recoveryFiles=1 fingerprintsEqual=true lifecycleThrew=false canRecover=true canSave=true snapshot=true lifecycle=snapshot:RuntimeException:"Recovery snapshot only permitted for update of existing file"
+MODE=java  4.cachefile.absent  PASS  produced=1 files=[ghidra15295702210573428267.cache] downcalls=+0 roundtrip=true shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0]
+MODE=java  4.cachefile.cleanup  PASS  baseline=0 residueAfterDispose=0
+MODE=java  INFO summary passes=9 fails=0 downcalls.atEnd=0
+SCOPE RESULT: PASS 0
+```
+
+native 模式（`nativeBackend=loaded`，10 PASS / 0 FAIL，exit 0；最后两行是 `NativeBufferMgrBackend` 关闭钩子的 stderr，被 `2>&1` 合并后重复一次）：
+
+```
+MODE=native  INFO run workdir=%TEMP%/scope-<uniq> tempDir=C:\Users\qiang\AppData\Local\Temp\ghidra nativeBackend=loaded
+MODE=native  INFO downcalls.atStart=0
+MODE=native  1.fallback.managed  PASS  warn=fixed-text-captured shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] downcalls=+0 roundtrip=true
+MODE=native  1.fallback.ctors  PASS  fileCtorsChecked=2 javaShaped=2 skipped=[3-arg, 0-arg]
+MODE=native  2.precache.nothread  PASS  shape=[impl=NATIVE javaMgr=null nativeMgr=set handle=1] preCacheThreads=0->0 downcalls=+0
+MODE=native  INFO not-exercisable: remote pre-cache (the only Java pre-cache case) needs a remote BufferFileAdapter, i.e. a live Ghidra Server; JavaBufferMgr.startPreCacheIfNeeded returns unless sourceFile instanceof BufferFileAdapter && isRemote(), and BufferMgr.enablePreCache() returns immediately when impl=NATIVE (S4)
+MODE=native  2.precache.localSource  PASS  shape=[impl=NATIVE javaMgr=null nativeMgr=set handle=12884901889] preCacheThreads=0->0 downcalls=+0
+MODE=native  INFO empty Java-created buffer file -> shape=[impl=JAVA javaMgr=set nativeMgr=null handle=0] warn=fixed-text-captured (native kernel reports Corrupt file for a file whose header is written only on close; the facade then falls back to Java - unchanged by S4)
+MODE=native  3.recovery.noop  PASS  returned=false threw=none log=fixed-text-captured downcalls=+0
+MODE=native  3.recovery.canRecover  PASS  canRecover=false
+MODE=native  3.recovery.plainSource  PASS  shape=[impl=NATIVE javaMgr=null nativeMgr=set handle=30064771073] returned=false threw=none log=absent
+MODE=native  3.recovery.untouched  PASS  recoveryFiles=1 fingerprintsEqual=true lifecycleThrew=false snapshotThrew=false downcalls=+0 canSave=true snapshot=true
+MODE=native  INFO canRecover with genuine leftovers=false (native mode reports false per Q4; the leftovers stay on disk)
+MODE=native  4.cachefile.absent  PASS  produced=0 tempDirFiles=[] downcalls=+18 roundtrip=true shape=[impl=NATIVE javaMgr=null nativeMgr=set handle=51539607553]
+MODE=native  4.cachefile.cleanup  PASS  baseline=0 residueAfterDispose=0
+MODE=native  INFO summary passes=10 fails=0 downcalls.atEnd=90
+SCOPE RESULT: PASS 0
+[L0] nativeBufferMgr downcalls=90
+[L0] nativeBufferMgr downcalls=90
+```
 
 ## 3. 门禁证据（全部实测）
 
