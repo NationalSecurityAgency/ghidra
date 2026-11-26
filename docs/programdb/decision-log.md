@@ -112,3 +112,50 @@
 ### 状态
 
 - DA27：已决策并落地（步骤 3 收口；步骤 4 = `BufferMgr` 迁移）。
+---
+
+## DA28 — L0 步骤 4 S2：`BufferMgr` 变门面，Java 实现留作对照（2026-11-26）
+
+### 决策
+
+1. `db.buffers.BufferMgr` 从"实现"改为**门面**：构造时一次性决定走 Java 还是 native，冻结在 `final` 字段里，运行期不切换；开关 `-Dghidra.db.nativeBufferMgr.enabled` 默认 **false**。
+2. 原实现整体搬迁到新类 `db.buffers.JavaBufferMgr`（**逐字搬，零语义改动**），S5 拆桥时才删。这是"可回退"的物理保证：开关关掉走的是原代码，不是重写版。
+3. 面切分（`design/l0-step4-s2-plan.md` §2）：**缓冲面 + 事务面 + 观察面**走 native；`save`/`saveAs`/保存参数/预缓存/恢复留在 Java（S3/S4），但 native 模式下这些路径必须**通过门面**读 native 缓冲。
+4. **`LocalManagedBufferFile` 源不进 native**：Rust DB 层没有 change-map/版本化支持（grep `native/ghidra-native/src/db/` 为证），所以版本化 DB、恢复快照、`save()` 仍走 Java 实现；命中时打 `WARN … LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr`。
+5. 锁语义留在 Java：`synchronized` 边界不动，native 侧不加内部锁。
+6. 异常类型/文案逐字保留；native 错误串统一经一个 normaliser 剥掉 `gn_bmgr_<export>: ` 前缀，`"Invalid buffer: N"` 只由一条谓词（`isFreeIndexText`）识别为"空闲索引"，绝不把 `"Invalid buffer state"` 误判成空闲。
+
+### 门禁证据
+
+| 门禁 | 结果 |
+|---|---|
+| 双模式脚本 `docs/programdb/tools/BufferMgrDualModeTest.java` | java `DUAL RESULT: PASS 0`（22 pass / 0 fail / 4 skip）；native `PASS 0`（23 pass / 0 fail / 3 skip） |
+| `:DB:test --tests db.buffers.BufferMgrTest`（native 开） | **9/9 PASSED** |
+| `:DB:test --tests LocalBufferFileTest --tests 'db.buffers.*BufferMgr*'`（native 关） | **12 passed / 0 failed** |
+| headless 真实工程（WinHelloCPP.exe 全分析，native 开） | `L0 native buffer manager ACTIVE` + `L0 native BufferMgr ACTIVE` + `[L0] nativeBufferMgr downcalls=11197338`，导出 state.json 475,670 B |
+| G2-sem（off vs on） | `compare-db.ps1` **7/7 PASS**，`FIRST_DIFFS: none` |
+| Rust `cargo test --lib` | **64 passed / 0 failed** |
+| P2 扰动 | 见 §"P2"（由内核 agent 执行并回填） |
+
+### 抓到的真缺陷（全部已修）
+
+1. **FFM 数据面被当成可选**（`90f4c4e417`）：Java 首版给 `createBuffer` 造了两段式探测（`data=NULL,len=0`），而冻结契约要求 `data != NULL && data_len == getBufferSize()`；真 DLL 冒烟直接 `IOException: gn_bmgr_create_buffer: null out pointer`。教训：跨语言"可选指针"必须写进头文件；两侧并行实现时**第一件事是用真 DLL 跑冒烟**。
+2. **checkpoint 原点差 1**（`c63e460f86`）：Rust `current_checkpoint` 从 0 起、`start_checkpoint()` 先自增，基线变 1；Java 是 `-1` 起、首次 checkpoint 得 0（`JavaBufferMgr.java:67/:1250`）。后果：新开的管理器 `is_changed()` 恒真，`BufferMgrTest` native 模式 7/9 失败。S1 单测只断言"会变脏"、没断言"干净"所以漏掉。
+3. **自造的对账守卫**（`c63e460f86`）：Rust 在 undo/redo 的"释放索引"分支加了 Java 没有的 `is_free` 前置检查，且报错文案与条件相反（分支条件是"新版本为空"，却报 `should be allocated but is free`），在"先释放后重新分配"场景直接失败。修法是**删掉**非 Java 守卫，不是修好它——契约是 parity，不是改进。
+4. **错误文案漂移**：`"Corrupted JavaBufferMgr state"`（搬类名进了字符串）、native 前缀没剥、`getStatusInfo()` 数字因 #2 差 1、`releaseBuffer` 未解锁场景异常类型/文案不一致。全部回归逐字契约。
+
+### 教训（写进下一步的检查表）
+
+- **搬类不许把类名搬进用户可见字符串**；`JavaBufferMgr` 里所有 `"… state"` 文案必须仍是 `"BufferMgr"`。
+- **门面必须有一个统一的 native 错误 normaliser**，由一处决定"这条回复是空闲索引 / 是损坏 / 是普通错误"；散在调用点判断必然漂移。
+- **对拍脚本比断言值钱**：`BufferMgrDualModeTest` 在 S2 一轮里抓出 5 个缺陷，其中 3 个不可能靠单侧单测发现。
+
+### 落盘
+
+- 产品代码：`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java`（门面）、`…/JavaBufferMgr.java`（新，对照实现）、`native/ghidra-native/src/db/bmgr.rs`、`…/ffi_bmgr.rs`
+- 工具/文档：`docs/programdb/tools/BufferMgrDualModeTest.java`、`docs/programdb/design/l0-step4-s2-plan.md`、`docs/programdb/L0-STEP4-S2-ACCEPTANCE.md`
+- 提交：`70303d8197`（S1 内核+FFI+客户端）、`90f4c4e417`（FFM 数据面 + BmgrSmoke）、`91d466aff8`（S2 门面 + JavaBufferMgr + 双模式脚本）、`c63e460f86`（内核 parity 修）
+
+### 状态
+
+- DA28：已落地（S2 门禁全绿；S3 = save/saveAs/参数迁 native，S4 = 收口 out-of-scope，S5 = 拆桥删 `JavaBufferMgr`）。
