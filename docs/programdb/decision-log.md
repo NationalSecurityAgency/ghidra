@@ -216,9 +216,40 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 - 静态 `canRecover(BufferFileManager)` 只拿得到盘上信息、拿不到实例信息，双实现期必然有一处答不准；本轮按 Q4 选"按模式答 false"，并把取舍写进验收记录（native 开关打开 + 版本化源时实例是 Java 回退、恢复能力其实还在），S5 拆桥后这个 false 自动变成严格正确。
 - 造 fixture 会悄悄改变被测路径：`new LocalBufferFile(new File(...), size)` 只建未写头的空文件，内核报 `Corrupt file` ⇒ 门面回退 Java。负向证明的 fixture 必须先用 `saveAs` 生成合法 GBF（驱动里的 `reopenSaved`）。
 
+## DA31 — 缓冲文件改名必须通知 native 句柄：新增 `gn_bfile_set_path`（2026-11-27）
+
+既有项目在两开关全开时保存必然失败：`saveCompleted` 先 `renameFile`（`LocalManagedBufferFile.java:715`）再 `setReadOnly`（`:728`），而 `LocalBufferFile.renameFile`（`LocalBufferFile.java:757-777`）只在磁盘上改名，native 句柄仍持旧路径；随后的只读重开（`bfile.rs:252-288`）按旧路径打开 → `ENOENT`（中文环境 `系统找不到指定的文件。(os error 2)`），保存中止、项目静默停留旧版本。次生缺陷：旧 `set_read_only` 在重开**之前**就写 `read_only = true`，重开失败后 `delete()` 只看到 `File is read-only`（`bfile.rs:294`），把真正的 ENOENT 掩盖成 `Native delete failed … File is read-only`（`LocalBufferFile.java:1350`）。
+
+### 决定
+
+- **改 ABI，不做 Java 侧 try/catch 掩盖**：新增 `gn_bfile_set_path(gn_handle, const char *path_utf8)`（`ghidra_native_db.h:168`、`ffi_bfile.rs:418-429`），只改 `path`，不改 `read_only`/头状态。理由：改名是"文件对象的位置变了"这一事实，只有知道新名字的 Java 门面能提供；在 Java 里 catch 掉 ENOENT 只会让 native 句柄继续指向不存在的文件，问题被推迟到下一次 `get/put/delete`。
+- **不在 Rust 里做"每次打开懒解析路径"**：`get/put` 使用的是已打开的文件句柄，改名后到下次重开之间没有任何事件能触发重解析；且路径字符串无法证明"仍是我这个文件"，名字复用时会静默指向错误的文件（比 ENOENT 更危险）。显式 `set_path` + Rust 侧 `path.is_file()` 校验把语义边界钉死（不存在 → `GN_E_IO`）。
+- **失败降级而不是让保存失败**：`renameFile` 里 `setPath` 抛任何 `Throwable` 都走 `nativeFailure("renameFile", t)`（释放 native 句柄、该实例退回 Java 平面）后仍返回 `true`。数据已在新路径上，此时让保存失败是最坏结果；降级会打 WARN，可观察、可断言。
+- **修状态顺序**：`set_read_only` 只在重开成功后改 `read_only`，失败只置 `closed = true` 并返回原始错误（`bfile.rs:252-288`），`delete()` 不再被误判成只读。
+- **ABI 版本保持 `0x00010000`**（`lib.rs:25`）：纯新增入口（草案 §5：主版本才破坏兼容），Java 侧 `bindOptional`（`NativeBufferBackend.java:169`），旧 DLL 缺符号时仅该实例降级，不会让整个 native 后端失效。
+- 其它磁盘改名点已排查不需要通知：`ChangeMapFile.java:230`、`LocalManagedBufferFile.java:533-548` 属 change-map 平面、始终 Java 持有；`LocalBufferFile.java:513/1263` 是同路径只读重开。
+
+### 门禁证据（全部实测）
+
+| 门 | 命令 | 结果 |
+| --- | --- | --- |
+| 红→绿驱动 | `docs/programdb/tools/LocalBufferFileRenameTest.java`（`run <dir>`） | native 修前 `RESULT FAIL FAILURES=1`（`1-set-readonly-after-rename` → `os error 2`）、修后 `RESULT PASS FAILURES=0`（`downcalls=47`）；java 模式两轮均 PASS |
+| Rust | `cargo test --lib` | `81 passed; 0 failed`（原 74 + 新增 7） |
+| 一致性不变式 | `verify-native-consistency.ps1` | `SUMMARY: 12 pass, 0 fail, 0 warn` / `RESULT: CONSISTENT`（dll=props=jar=`b4d9df30…48f9`，`gn_bfile_* present (27 occurrences)`） |
+| JUnit native | `-I %TEMP%\l0native.init.gradle :DB:test --tests db.buffers.BufferMgrTest` | `tests=9 failures=0` |
+| JUnit java | `:DB:test --tests db.buffers.LocalBufferFileTest --tests 'db.buffers.*BufferMgr*'` | `BufferMgrTest 9/9` + `LocalBufferFileTest 3/3` = 12 passed / 0 failed |
+| 端到端 | `analyzeHeadless.bat <copy of e2e-db4\on> proj1 -process WinHelloCPP.exe -noanalysis -postScript ExportStateScript.java <out>` | `EXIT=0`、`0` 条 `os error`/`Native delete failed`、新 `db.3.gbf` 2195456 B 落盘、export 与 golden 对拍 7/7 PASS |
+
+### 教训
+
+- "句柄持有路径"与"文件可被改名"是跨语言边界的契约漏洞：Java 侧改名成功、native 侧无感知，两者各自都"正确"，组合起来才出错。凡是 Java 能在磁盘上移动、而 native 长期持有句柄的文件，改名点都必须显式通知。
+- 状态字段必须在可失败操作**之后**才更新；否则清理路径读到的是"想象中的新状态"，会把根因错误（ENOENT）替换成误导性错误（`File is read-only`），排查成本成倍上升。
+- 降级要选"数据正确"的一侧：改名已成功时，退回 Java 平面继续用新文件，优于让保存整体失败。
+
 ### 状态
 
 - DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
 - DA29：已落地（S3 保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 转 PASS、G2-sem 7/7、G3 纯 Java 读 native 写 7/7）。
 - DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
+- DA31：已落地（native 缓冲文件跟随改名：新增 `gn_bfile_set_path` + `LocalBufferFile.renameFile` 通知 / 失败降级 + `set_read_only` 状态顺序修复；`cargo test --lib` 81 passed、`BufferMgrTest` 9/9、JUnit 12/0、一致性 CONSISTENT、红→绿驱动 `RESULT PASS`、端到端保存 `EXIT=0` 并写出 `db.3.gbf`、export 对拍 7/7 PASS；明细 `docs/programdb/NATIVE-RENAME-FIX.md`）。
 - 剩余：S5 = 拆桥删 `JavaBufferMgr`（`docs/programdb/design/l0-step4-s4-s5-plan.md`）。
