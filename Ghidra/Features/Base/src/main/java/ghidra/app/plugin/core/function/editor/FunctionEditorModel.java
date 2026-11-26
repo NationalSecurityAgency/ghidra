@@ -882,7 +882,7 @@ public class FunctionEditorModel {
 				true, sigSource);
 		}
 		catch (Exception e) {
-			Msg.showError(this, null, "Function Edit Error", e.getMessage());
+			Msg.showError(this, null, "Function Edit Error", e.getMessage(), e);
 			return false;
 		}
 
