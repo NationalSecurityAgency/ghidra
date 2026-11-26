@@ -16,6 +16,7 @@
 package db.buffers;
 
 import ghidra.framework.Application;
+import ghidra.util.Msg;
 
 import java.io.EOFException;
 import java.io.File;
@@ -70,6 +71,12 @@ public final class NativeBufferBackend {
     private static final String BUILD_ID_RESOURCE = "/ghidra_native_build.properties";
     private static final String BUILD_ID_KEY = "ghidra.native.kernel.sha256";
     private static final int EXPECTED_MAJOR = 1;
+
+    /* L0 observability: process-wide count of native downcalls, and the load state. */
+    private static final java.util.concurrent.atomic.AtomicLong DOWNCALLS =
+        new java.util.concurrent.atomic.AtomicLong();
+    private static volatile boolean active;
+    private static boolean shutdownHookRegistered;
 
     /* Error codes, mirroring ghidra_native_db.h / l0-abi-draft.md §2. */
     private static final int GN_E_IO = -1, GN_E_EOF = -2, GN_E_CLOSED = -3,
@@ -209,7 +216,12 @@ public final class NativeBufferBackend {
                 arena.close();
                 return null;
             }
-            return new NativeBufferBackend(arena, ver, lib);
+            NativeBufferBackend backend = new NativeBufferBackend(arena, ver, lib);
+            registerShutdownHook();
+            active = true;
+            Msg.info(NativeBufferBackend.class, "L0 native buffers ACTIVE dll="
+                + dll.getAbsolutePath() + " abi=0x" + Integer.toHexString(ver));
+            return backend;
         }
         catch (Throwable t) {
             warn("load failed: " + t + "; native buffer backend disabled");
@@ -370,6 +382,34 @@ public final class NativeBufferBackend {
 
     /* ---------------- facade status ---------------- */
 
+    /** True once a backend instance loaded successfully (feature flag on, DLL and ABI good). */
+    public static boolean isActive() {
+        return active;
+    }
+
+    /** Process-wide count of native downcalls made through this class. */
+    public static long downcallCount() {
+        return DOWNCALLS.get();
+    }
+
+    /** Registers the L0 evidence hook once per JVM; repeated successful loads are no-ops. */
+    private static synchronized void registerShutdownHook() {
+        if (shutdownHookRegistered) {
+            return;
+        }
+        shutdownHookRegistered = true;
+        try {
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                String line = "[L0] nativeBuffers downcalls=" + DOWNCALLS.get();
+                System.err.println(line);
+                System.out.println(line);
+            }, "native-buffers-l0-shutdown"));
+        }
+        catch (Throwable t) {
+            warn("shutdown hook registration failed: " + t);
+        }
+    }
+
     public boolean isAvailable() {
         return !closed;
     }
@@ -419,6 +459,7 @@ public final class NativeBufferBackend {
     /* ---------------- file handles ---------------- */
 
     public long createBufferFile(Path path, int bufferSize) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(path, "path");
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
@@ -430,6 +471,7 @@ public final class NativeBufferBackend {
     }
 
     public long openBufferFile(Path path, boolean readOnly) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(path, "path");
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
@@ -441,18 +483,21 @@ public final class NativeBufferBackend {
     }
 
     public int close(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         check(i32(closeH, f));
         return 0;
     }
 
     public int dispose(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         check(i32(disposeH, f));
         return 0;
     }
 
     public int getBufferSize(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
             MemorySegment out = a.allocate(ValueLayout.JAVA_INT);
@@ -462,6 +507,7 @@ public final class NativeBufferBackend {
     }
 
     public int getIndexCount(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
             MemorySegment out = a.allocate(ValueLayout.JAVA_INT);
@@ -474,6 +520,7 @@ public final class NativeBufferBackend {
 
     /** Reads block {@code index}; {@code data} may be null, else must be bufferSize long. */
     public BufResult get(long f, int index, byte[] data) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         int size = getBufferSize(f);
         byte[] dst = data != null ? data : new byte[size];
@@ -504,6 +551,7 @@ public final class NativeBufferBackend {
 
     /** Writes block {@code index}; {@code data} may be null only when {@code empty}. */
     public int put(long f, int index, int id, boolean empty, byte[] data) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         int size = getBufferSize(f);
         if (!empty) {
@@ -533,6 +581,7 @@ public final class NativeBufferBackend {
 
     /** Free indexes, ascending (ABI §4 Q2). Two-phase length negotiation. */
     public int[] getFreeIndexes(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         int cap = 64;
         for (int attempt = 0; attempt < 8; attempt++) {
@@ -559,6 +608,7 @@ public final class NativeBufferBackend {
     }
 
     public int setFreeIndexes(long f, int[] indexes) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(indexes, "indexes");
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
@@ -577,6 +627,7 @@ public final class NativeBufferBackend {
      * removal) is returned, not thrown; only a negative status throws.
      */
     public boolean delete(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         MethodHandle h = need(deleteH, "gn_bfile_delete");
         try (Arena a = Arena.ofConfined()) {
@@ -588,6 +639,7 @@ public final class NativeBufferBackend {
     }
 
     public boolean isReadOnly(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         MethodHandle h = need(isReadOnlyH, "gn_bfile_is_read_only");
         try (Arena a = Arena.ofConfined()) {
@@ -605,6 +657,7 @@ public final class NativeBufferBackend {
      * {@code readOnly}.
      */
     public void setReadOnly(long f, boolean readOnly) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         MethodHandle h = need(setReadOnlyH, "gn_bfile_set_read_only");
         try (Arena a = Arena.ofConfined()) {
@@ -616,6 +669,7 @@ public final class NativeBufferBackend {
 
     /** {@code file_id} written through an {@code int64_t *} out-param. */
     public long getFileId(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         MethodHandle h = need(getFileIdH, "gn_bfile_get_file_id");
         try (Arena a = Arena.ofConfined()) {
@@ -628,17 +682,20 @@ public final class NativeBufferBackend {
 
     /** Links {@code index} into the free-block chain as pointing at {@code nextIndex}. */
     public void putFreeBlock(long f, int index, int nextIndex) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         check(i32(putFreeBlockH, f, index, nextIndex));
     }
 
     public void truncate(long f, int indexCount) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         check(i32(truncateH, f, indexCount));
     }
 
     /** Sets the file id written into the header (ABI §1.3). */
     public void setFileId(long f, long fileId) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         int rc = i32(setFileIdH, f, fileId);
         if (rc == GN_E_ILLEGAL_ARG) {
@@ -649,6 +706,7 @@ public final class NativeBufferBackend {
 
     /** Sets the buffer count, i.e. grows or shrinks the index space (ABI §1.3). */
     public void setBufferCount(long f, int count) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         int rc = i32(setBufferCountH, f, count);
         if (rc == GN_E_ILLEGAL_ARG) {
@@ -662,6 +720,7 @@ public final class NativeBufferBackend {
      * The monitor argument is passed as NULL, i.e. no cancellation check.
      */
     public void cloneFile(long f, String newPath) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(newPath, "newPath");
         ensureOpen();
         MethodHandle h = need(cloneH, "gn_bfile_clone");
@@ -707,6 +766,7 @@ public final class NativeBufferBackend {
 
     /** Null when the native side rejected {@code bufferSize} ("Bad buffer size"). */
     private byte[] peekBlock(String path, int index, int bufferSize) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         MethodHandle h = need(peekH, "gn_bfile_peek");
         try (Arena a = Arena.ofConfined()) {
@@ -734,6 +794,7 @@ public final class NativeBufferBackend {
      * block's buffer size is {@code bytes.length}.
      */
     public void poke(String path, int index, byte[] bytes) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(bytes, "bytes");
         ensureOpen();
@@ -772,6 +833,7 @@ public final class NativeBufferBackend {
 
     /** Returns null when the parameter does not exist (GN_E_NO_SUCH_ELEMENT). */
     public Integer getParam(long f, String name) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(name, "name");
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
@@ -787,6 +849,7 @@ public final class NativeBufferBackend {
     }
 
     public int setParam(long f, String name, int value) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(name, "name");
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
@@ -796,6 +859,7 @@ public final class NativeBufferBackend {
     }
 
     public int clearParams(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         check(i32(clearParamsH, f));
         return 0;
@@ -803,6 +867,7 @@ public final class NativeBufferBackend {
 
     /** Sets the header write-out order (Hashtable.keys() order, ABI §1.3a). */
     public int setParamOrder(long f, String[] names) throws IOException {
+        DOWNCALLS.incrementAndGet();
         Objects.requireNonNull(names, "names");
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
@@ -816,6 +881,7 @@ public final class NativeBufferBackend {
      * empty when there are none. Two-phase length negotiation as everywhere else.
      */
     public String[] getParamNames(long f) throws IOException {
+        DOWNCALLS.incrementAndGet();
         ensureOpen();
         int cap = 256;
         for (int attempt = 0; attempt < 8; attempt++) {

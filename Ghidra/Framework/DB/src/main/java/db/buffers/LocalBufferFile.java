@@ -1155,7 +1155,12 @@ public class LocalBufferFile implements BufferFile {
 	boolean flush() throws IOException {
 
 		if (nativeHandle != 0) {
-			// The native implementation writes the header on close/setReadOnly.
+			// Mirror the Java precondition below exactly: the return value is load-bearing,
+			// callers use flush() == false to skip version bookkeeping.  In native mode the
+			// header is written by the native side, so a healthy handle is all that is needed.
+			if (readOnly || temporary || raf == null) {
+				return false;
+			}
 			return true;
 		}
 
