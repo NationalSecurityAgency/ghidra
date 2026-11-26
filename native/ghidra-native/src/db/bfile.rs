@@ -183,6 +183,26 @@ impl BufferFile {
         self.header.file_id
     }
 
+    /// Set the in-memory header file id (persisted by the next header write).
+    ///
+    /// Mirrors the package-private `LocalBufferFile.setFileId(long)`.
+    pub fn set_file_id(&mut self, file_id: i64) {
+        self.header.file_id = file_id;
+    }
+
+    /// Set the in-memory buffer count.
+    ///
+    /// Mirrors the package-private `LocalBufferFile.setBufferCount(int)`.
+    pub fn set_buffer_count(&mut self, count: i32) -> Result<(), GbfError> {
+        if count < 0 {
+            return Err(GbfError::IllegalArg(
+                "Bad buffer count".to_string(),
+            ));
+        }
+        self.buffer_count = count;
+        Ok(())
+    }
+
     /// True when the file is read-only.
     pub fn is_read_only(&self) -> bool {
         self.read_only
@@ -356,13 +376,14 @@ impl BufferFile {
         Ok(())
     }
 
-    /// Mark buffer `index` as free and link it to `next_index`.
+    /// Mark buffer `index` as free by writing its prefix, linking it to
+    /// `next_index`.
     ///
-    /// Mirrors `LocalBufferFile.putFreeBlock`: the block prefix is rewritten
-    /// with the `EMPTY_BUFFER` flag and `next_index` as its id, and an index
-    /// equal to the buffer count extends the count by one. The in-memory free
-    /// index list is kept ascending (no duplicates), which is what
-    /// [`BufferFile::close`] turns into the on-disk free chain.
+    /// Mirrors `LocalBufferFile.putFreeBlock`: only the 5-byte block prefix is
+    /// rewritten (`EMPTY_BUFFER` flag, `next_index` as its id), and an index
+    /// equal to the buffer count extends the count by one. The free index list
+    /// is deliberately not touched here — it is owned by the caller and set
+    /// through [`BufferFile::set_free_indexes`], exactly as `BufferMgr` does.
     pub fn put_free_block(&mut self, index: i32, next_index: i32) -> Result<(), GbfError> {
         if self.read_only {
             return Err(GbfError::Io("File is read-only".to_string()));
@@ -394,10 +415,6 @@ impl BufferFile {
         };
         self.write_all(&gbf::encode_block_prefix(&prefix))?;
         self.flush()?;
-        if !self.free_indexes.contains(&index) {
-            self.free_indexes.push(index);
-            self.free_indexes.sort_unstable();
-        }
         Ok(())
     }
 
@@ -405,7 +422,8 @@ impl BufferFile {
     ///
     /// Mirrors `LocalBufferFile.truncate`: the file length becomes
     /// `(index_count + 1) * block_size` (block 0 is the header), the buffer
-    /// count becomes `index_count` and free indexes beyond it are dropped.
+    /// count becomes `index_count` and free indexes beyond it are dropped —
+    /// after truncation only indexes `0..index_count` exist.
     pub fn truncate(&mut self, index_count: i32) -> Result<(), GbfError> {
         if self.read_only {
             return Err(GbfError::Io("File is read-only".to_string()));
@@ -422,7 +440,7 @@ impl BufferFile {
             .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
         f.set_len(size as u64).map_err(io_err)?;
         self.buffer_count = index_count;
-        self.free_indexes.retain(|&i| i <= index_count);
+        self.free_indexes.retain(|&i| i < index_count);
         Ok(())
     }
 
@@ -452,15 +470,19 @@ impl BufferFile {
         self.header.param(name)
     }
 
-    /// Set parameter `name` to `value`, appending it when it is new.
+    /// Set parameter `name` to `value`.
+    ///
+    /// Mirrors the `Hashtable` behind `LocalBufferFile.setParameter`: an existing
+    /// name is overwritten in place (its position is unchanged) and a new name
+    /// is appended.
     pub fn set_param(&mut self, name: &str, value: i32) -> Result<(), GbfError> {
         if name.len() > gbf::MAX_PARAM_NAME_LENGTH {
             return Err(GbfError::IllegalArg("Parm name too long".to_string()));
         }
-        if self.header.params.iter().any(|(n, _)| n == name) {
-            return Err(GbfError::IllegalArg("Duplicate parm name".to_string()));
+        match self.header.params.iter_mut().find(|(n, _)| n == name) {
+            Some((_, v)) => *v = value,
+            None => self.header.params.push((name.to_string(), value)),
         }
-        self.header.params.push((name.to_string(), value));
         Ok(())
     }
 

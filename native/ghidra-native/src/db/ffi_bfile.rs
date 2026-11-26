@@ -513,6 +513,29 @@ pub extern "C" fn gn_bfile_get_file_id(f: u64, out: *mut i64) -> i32 {
 }
 
 #[no_mangle]
+pub extern "C" fn gn_bfile_set_file_id(f: u64, file_id: i64) -> i32 {
+    ffi_body!({
+        match with_file(f, |file| {
+            file.set_file_id(file_id);
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_set_buffer_count(f: u64, count: i32) -> i32 {
+    ffi_body!({
+        match with_file(f, |file| file.set_buffer_count(count).map_err(map_gbf)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn gn_bfile_get(f: u64, index: i32, inout: *mut GnBuf) -> i32 {
     ffi_body!({
         if inout.is_null() {
@@ -992,6 +1015,12 @@ mod tests {
             let c = CString::new(name).unwrap();
             assert_eq!(gn_bfile_set_param(h, c.as_ptr(), value), GN_OK);
         }
+        // Hashtable semantics: a repeated name replaces the value in place and
+        // does not add a second entry or move the position.
+        assert_eq!(
+            gn_bfile_set_param(h, CString::new("alpha").unwrap().as_ptr(), 99),
+            GN_OK
+        );
 
         // Facade-supplied order: gamma, alpha, beta (packed NUL-separated).
         let packed = b"gamma\0alpha\0beta\0";
@@ -1027,6 +1056,12 @@ mod tests {
         };
         assert_eq!(raws, vec![b"gamma".as_slice(), b"alpha", b"beta"]);
         assert_eq!(gn_bfile_get_param(h2, CString::new("beta").unwrap().as_ptr(), &mut 0i32), GN_OK);
+        let mut alpha = 0i32;
+        assert_eq!(
+            gn_bfile_get_param(h2, CString::new("alpha").unwrap().as_ptr(), &mut alpha),
+            GN_OK
+        );
+        assert_eq!(alpha, 99);
 
         assert_eq!(gn_bfile_dispose(h2), GN_OK);
         assert_eq!(gn_bfile_dispose(h), GN_OK);
@@ -1101,6 +1136,35 @@ mod tests {
     }
 
     #[test]
+    fn set_file_id_roundtrip() {
+        let path = temp_path("fileid");
+        let h = create_file(&path);
+        let wanted: i64 = 0x1122_3344_5566_7788;
+
+        assert_eq!(gn_bfile_set_file_id(h, wanted), GN_OK);
+        let mut id = 0i64;
+        assert_eq!(gn_bfile_get_file_id(h, &mut id), GN_OK);
+        assert_eq!(id, wanted);
+        assert_eq!(gn_bfile_close(h), GN_OK);
+
+        let h2 = open_file(&path, false);
+        let mut id2 = 0i64;
+        assert_eq!(gn_bfile_get_file_id(h2, &mut id2), GN_OK);
+        assert_eq!(id2, wanted);
+
+        // set_buffer_count mirrors the package-private Java setter.
+        assert_eq!(gn_bfile_set_buffer_count(h2, -1), GN_E_ILLEGAL_ARG);
+        assert_eq!(gn_bfile_set_buffer_count(h2, 3), GN_OK);
+        let mut n = 0i32;
+        assert_eq!(gn_bfile_get_index_count(h2, &mut n), GN_OK);
+        assert_eq!(n, 3);
+
+        assert_eq!(gn_bfile_dispose(h2), GN_OK);
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn set_read_only_explicit_state() {
         let path = temp_path("setro");
         let h = create_file(&path);
@@ -1160,8 +1224,15 @@ mod tests {
             data_len: bs as u32,
         };
         assert_eq!(gn_bfile_put(h, 0, &b), GN_OK);
-        // Index == bufferCount (1) appends a free block at the end.
+        // Index == bufferCount (1) appends a free block at the end, but the
+        // free index list is owned by the caller and must stay untouched.
         assert_eq!(gn_bfile_put_free_block(h, 1, -1), GN_OK);
+        let mut free_len: u32 = 0;
+        assert_eq!(
+            gn_bfile_get_free_indexes(h, ptr::null_mut(), 0, &mut free_len),
+            GN_OK
+        );
+        assert_eq!(free_len, 0);
 
         let mut count = 0i32;
         assert_eq!(gn_bfile_get_index_count(h, &mut count), GN_OK);
@@ -1174,14 +1245,7 @@ mod tests {
             gn_bfile_get_free_indexes(h2, ptr::null_mut(), 0, &mut len),
             GN_OK
         );
-        assert_eq!(len, 1);
-        let mut buf = [0i32; 1];
-        let mut len2: u32 = 0;
-        assert_eq!(
-            gn_bfile_get_free_indexes(h2, buf.as_mut_ptr(), 1, &mut len2),
-            GN_OK
-        );
-        assert_eq!((len2, buf[0]), (1, 1));
+        assert_eq!(len, 0);
 
         assert_eq!(gn_bfile_dispose(h2), GN_OK);
         assert_eq!(gn_bfile_dispose(h), GN_OK);

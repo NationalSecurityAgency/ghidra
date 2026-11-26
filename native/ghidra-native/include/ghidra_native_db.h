@@ -168,6 +168,11 @@ GN_API int32_t gn_bfile_is_read_only(gn_handle f, uint8_t *out);
 GN_API int32_t gn_bfile_set_read_only(gn_handle f, uint8_t read_only, uint8_t *out_changed);
 GN_API int32_t gn_bfile_get_buffer_size(gn_handle f, int32_t *out);
 GN_API int32_t gn_bfile_get_index_count(gn_handle f, int32_t *out);
+/* In-memory header setters used when reconstructing managed buffer files;
+ * the file id is persisted by the next header write/close. count < 0 is
+ * GN_E_ILLEGAL_ARG. */
+GN_API int32_t gn_bfile_set_buffer_count(gn_handle f, int32_t count);
+GN_API int32_t gn_bfile_set_file_id(gn_handle f, int64_t file_id);
 GN_API int32_t gn_bfile_get_file_id(gn_handle f, int64_t *out);
 
 /* Block I/O. `data` is caller-owned in both directions; the native side only

@@ -187,6 +187,40 @@ public class LocalBufferFile implements BufferFile {
 	private int bufferCount = 0;
 
 	/**
+	 * Name of the system property documented by the L0 step 3 design to enable native
+	 * buffer file backing.  The backend itself reads
+	 * {@code ghidra.db.native.buffers.enabled}; see {@link #resolveNativeBackend()}.
+	 */
+	private static final String NATIVE_ENABLED_PROPERTY = "ghidra.db.nativeBuffers.enabled";
+
+	/**
+	 * Name of the system property consumed by {@link NativeBufferBackend#tryLoad()}.
+	 */
+	private static final String NATIVE_BACKEND_ENABLED_PROPERTY =
+		"ghidra.db.native.buffers.enabled";
+
+	/**
+	 * Lazily resolved, JVM-wide native backend instance (null when native buffers are
+	 * disabled or unavailable).  It is shared because it owns a shared arena which must
+	 * outlive every individual buffer file.
+	 */
+	private static volatile NativeBufferBackend sharedNativeBackend;
+	private static boolean sharedNativeBackendResolved;
+
+	/**
+	 * Native backend resolved for this instance, or null when the Java implementation is
+	 * used.  It may be non-null while {@link #nativeHandle} is 0: that happens when the
+	 * native initialization failed and this instance fell back to the Java path.
+	 */
+	private final NativeBufferBackend nativeBackend;
+
+	/**
+	 * Native buffer file handle, 0 when this instance is not backed by the native
+	 * implementation.
+	 */
+	private long nativeHandle;
+
+	/**
 	 * Create a temporary read/write block file.
 	 * @param bufferSize user buffer size
 	 * @param tmpPrefix temporary file prefix
@@ -203,6 +237,11 @@ public class LocalBufferFile implements BufferFile {
 		this.temporary = true;
 		file = Application.createTempFile(tmpPrefix, tmpExtension);
 		raf = new RandomAccessFile(file, "rw");
+
+		this.nativeBackend = resolveNativeBackend();
+		if (nativeBackend != null) {
+			initNativeBackend(false);
+		}
 	}
 
 	/**
@@ -232,6 +271,11 @@ public class LocalBufferFile implements BufferFile {
 		raf = new RandomAccessFile(file, "rw");
 
 		fileId = random.nextLong();
+
+		this.nativeBackend = resolveNativeBackend();
+		if (nativeBackend != null) {
+			initNativeBackend(false);
+		}
 	}
 
 	/**
@@ -245,7 +289,291 @@ public class LocalBufferFile implements BufferFile {
 		this.readOnly = readOnly;
 		raf = new RandomAccessFile(file, readOnly ? "r" : "rw");
 
-		readHeader();
+		this.nativeBackend = resolveNativeBackend();
+		if (!initNativeBackend(true)) {
+			readHeader();
+		}
+	}
+
+	/**
+	 * Resolve the shared native backend once per JVM.  Returns null when native buffer
+	 * support is disabled or unavailable; never throws.
+	 * @return the shared native backend or null
+	 */
+	private static NativeBufferBackend resolveNativeBackend() {
+		synchronized (LocalBufferFile.class) {
+			if (!sharedNativeBackendResolved) {
+				// The design switch is ghidra.db.nativeBuffers.enabled while the backend
+				// honors ghidra.db.native.buffers.enabled.  Bridge the documented property
+				// to the backend property (NativeBufferBackend must not be modified).
+				if (System.getProperty(NATIVE_BACKEND_ENABLED_PROPERTY) == null) {
+					String enabled = System.getProperty(NATIVE_ENABLED_PROPERTY);
+					if (enabled != null) {
+						System.setProperty(NATIVE_BACKEND_ENABLED_PROPERTY, enabled);
+					}
+				}
+				sharedNativeBackend = NativeBufferBackend.tryLoad();
+				sharedNativeBackendResolved = true;
+			}
+			return sharedNativeBackend;
+		}
+	}
+
+	/**
+	 * True when this buffer file is backed by the native implementation.
+	 * @return true when a native file handle is active
+	 */
+	boolean isNativeBacked() {
+		return nativeHandle != 0;
+	}
+
+	/**
+	 * Create or open the native file handle and populate the Java fields from the native
+	 * state.  Any failure leaves this instance on the Java path.
+	 * @param existingFile true to open an existing file, false to create a new one
+	 * @return true if native backing is active
+	 */
+	private boolean initNativeBackend(boolean existingFile) {
+		if (nativeBackend == null) {
+			return false;
+		}
+		long handle = 0;
+		try {
+			if (existingFile) {
+				handle = nativeBackend.openBufferFile(file.toPath(), readOnly);
+			}
+			else {
+				handle = nativeBackend.createBufferFile(file.toPath(), bufferSize);
+			}
+			nativeHandle = handle;
+			loadNativeState();
+			return true;
+		}
+		catch (Throwable t) {
+			Msg.warn(this, "Native buffer backend unavailable for " + file
+					+ "; using the Java buffer file implementation: " + t);
+			nativeHandle = 0;
+			if (handle != 0) {
+				try {
+					nativeBackend.dispose(handle);
+				}
+				catch (Throwable ignored) {
+					// best effort cleanup
+				}
+			}
+			return false;
+		}
+	}
+
+	/**
+	 * Populate the Java fields from the native file state.
+	 * @throws IOException if a native call fails
+	 */
+	private void loadNativeState() throws IOException {
+		bufferSize = nativeBackend.getBufferSize(nativeHandle);
+		blockSize = bufferSize + BUFFER_PREFIX_SIZE;
+		bufferCount = nativeBackend.getIndexCount(nativeHandle);
+		fileId = nativeBackend.getFileId(nativeHandle);
+		freeIndexes = nativeBackend.getFreeIndexes(nativeHandle);
+		userParms.clear();
+		for (String name : nativeBackend.getParamNames(nativeHandle)) {
+			Integer value = nativeBackend.getParam(nativeHandle, name);
+			if (value != null) {
+				userParms.put(name, value);
+			}
+		}
+	}
+
+	/**
+	 * Release the native handle of a file which is being closed, deleted or disposed.
+	 * The shared backend itself is intentionally never closed.
+	 */
+	private void releaseNativeHandle() {
+		long handle = nativeHandle;
+		nativeHandle = 0;
+		if (handle != 0) {
+			try {
+				nativeBackend.dispose(handle);
+			}
+			catch (Throwable t) {
+				Msg.warn(this, "Failed to dispose native buffer file handle: " + t);
+			}
+		}
+	}
+
+	/**
+	 * Report a native failure from a method which cannot throw a checked exception and
+	 * drop this instance back to the Java implementation.
+	 * @param operation name of the failed operation
+	 * @param t failure cause
+	 */
+	private void nativeFailure(String operation, Throwable t) {
+		Msg.warn(this, "Native buffer backend failed during " + operation
+				+ "; falling back to the Java buffer file implementation: " + t);
+		releaseNativeHandle();
+	}
+
+	/**
+	 * Native implementation of {@link #get(DataBuffer, int)}.  The Java buffer-size
+	 * validation is preserved: a wrong-sized caller array is only rejected for non-empty
+	 * blocks, after the block has been read.
+	 * @param buf target buffer
+	 * @param index buffer index
+	 * @return the target buffer
+	 * @throws IOException if the block cannot be read
+	 */
+	private DataBuffer getNative(DataBuffer buf, int index) throws IOException {
+		byte[] data = buf.data;
+		boolean usableData = data != null && data.length == bufferSize;
+		NativeBufferBackend.BufResult result =
+			nativeBackend.get(nativeHandle, index, usableData ? data : null);
+		if (result.empty()) {
+			buf.setEmpty(true);
+			buf.setId(-1);
+		}
+		else {
+			if (data != null && !usableData) {
+				throw new IllegalArgumentException("Bad buffer size");
+			}
+			buf.setEmpty(false);
+			buf.setId(result.id());
+			if (!usableData) {
+				buf.data = result.data();
+			}
+		}
+		buf.setDirty(false);
+		return buf;
+	}
+
+	/**
+	 * Native implementation of {@link #close()}.  Preserves the Java commit semantics:
+	 * temporary files are never committed and are deleted, and an improperly closed
+	 * output block stream still produces the critical error.
+	 * @throws IOException if the native header write fails
+	 */
+	private void closeNative() throws IOException {
+		boolean commit = false;
+		try {
+			if (activeOutputBlockStream != null) {
+				// active block stream was not closed properly
+				try {
+					activeOutputBlockStream.close();
+				}
+				catch (IOException e) {
+					// ignore
+				}
+			}
+			else {
+				// native flush is a no-op; commit matches Java flush() returning true
+				commit = !readOnly && !temporary;
+			}
+			IOException failure = null;
+			try {
+				releaseNativeAfterClose();
+			}
+			catch (IOException e) {
+				failure = e;
+			}
+			try {
+				raf.close();
+			}
+			catch (IOException e) {
+				if (failure == null) {
+					failure = e;
+				}
+			}
+			if (failure != null) {
+				throw failure;
+			}
+		}
+		finally {
+			raf = null;
+			if (!readOnly && !commit) {
+				// commit failed
+				file.delete();
+				if (activeOutputBlockStream != null) {
+					// block stream forced closed above but need to throw critical error
+					activeOutputBlockStream = null;
+					throw new IOException("active block stream was not closed properly");
+				}
+			}
+		}
+	}
+
+	/**
+	 * Native close followed by handle disposal.  The shared backend is never closed.
+	 * @throws IOException if the native close fails
+	 */
+	private void releaseNativeAfterClose() throws IOException {
+		long handle = nativeHandle;
+		nativeHandle = 0;
+		try {
+			nativeBackend.close(handle);
+		}
+		finally {
+			try {
+				nativeBackend.dispose(handle);
+			}
+			catch (Throwable t) {
+				Msg.warn(this, "Failed to dispose native buffer file handle: " + t);
+			}
+		}
+	}
+
+	/**
+	 * Native implementation of {@link #setReadOnly()}.  Preserves the Java path result
+	 * (false when already read-only, closed or temporary).
+	 * @return true if the file was made read-only
+	 * @throws IOException if the native header write or the file reopen fails
+	 */
+	private boolean setReadOnlyNative() throws IOException {
+		if (readOnly || raf == null || temporary) {
+			return false;
+		}
+		nativeBackend.setReadOnly(nativeHandle, true);
+		raf.close();
+		raf = new RandomAccessFile(file, "r");
+		readOnly = true;
+		return true;
+	}
+
+	/**
+	 * Native implementation of {@link #clone(File, TaskMonitor)}.
+	 * @param destinationFile destination file, which must not exist
+	 * @param monitor progress monitor
+	 * @throws IOException if the native copy fails
+	 * @throws CancelledException if the monitor cancels the operation
+	 */
+	private void cloneNative(File destinationFile, TaskMonitor monitor)
+			throws IOException, CancelledException {
+		if (destinationFile.exists()) {
+			throw new DuplicateFileException("File " + destinationFile + " already exists");
+		}
+		TaskMonitor taskMonitor = TaskMonitor.dummyIfNull(monitor);
+		taskMonitor.checkCancelled();
+		boolean success = false;
+		try {
+			nativeBackend.cloneFile(nativeHandle, destinationFile.getAbsolutePath());
+			taskMonitor.checkCancelled();
+			success = true;
+		}
+		finally {
+			if (!success) {
+				destinationFile.delete();
+			}
+		}
+	}
+
+	/**
+	 * Re-read the native state from the underlying file, replacing the current native
+	 * handle.  Used after a Java block stream wrote the header block through
+	 * {@link #raf}.
+	 * @throws IOException if the native file cannot be reopened
+	 */
+	private void refreshNativeState() throws IOException {
+		releaseNativeHandle();
+		nativeHandle = nativeBackend.openBufferFile(file.toPath(), readOnly);
+		loadNativeState();
 	}
 
 	/**
@@ -320,12 +648,40 @@ public class LocalBufferFile implements BufferFile {
 		catch (UnsupportedEncodingException e) {
 			throw new IllegalArgumentException("Unsupported parameter name", e);
 		}
-		userParms.put(name, value);
+		Integer previous = userParms.put(name, value);
+		if (nativeHandle != 0) {
+			try {
+				if (previous == null) {
+					nativeBackend.setParam(nativeHandle, name, value);
+				}
+				else {
+					// The native implementation rejects a duplicate parameter name while the
+					// Java implementation replaces the value: rebuild the native list.
+					nativeBackend.clearParams(nativeHandle);
+					for (String parmName : getParameterNames()) {
+						nativeBackend.setParam(nativeHandle, parmName, getParameter(parmName));
+					}
+				}
+				// keep the header parameter order identical to the Java Hashtable order
+				nativeBackend.setParamOrder(nativeHandle, getParameterNames());
+			}
+			catch (IOException e) {
+				nativeFailure("setParameter", e);
+			}
+		}
 	}
 
 	@Override
 	public void clearParameters() {
 		userParms.clear();
+		if (nativeHandle != 0) {
+			try {
+				nativeBackend.clearParams(nativeHandle);
+			}
+			catch (IOException e) {
+				nativeFailure("clearParameters", e);
+			}
+		}
 	}
 
 	@Override
@@ -349,6 +705,14 @@ public class LocalBufferFile implements BufferFile {
 	public void setFreeIndexes(int[] indexes) {
 		freeIndexes = indexes.clone();
 		Arrays.sort(freeIndexes);
+		if (nativeHandle != 0) {
+			try {
+				nativeBackend.setFreeIndexes(nativeHandle, freeIndexes);
+			}
+			catch (IOException e) {
+				nativeFailure("setFreeIndexes", e);
+			}
+		}
 	}
 
 	/**
@@ -501,6 +865,11 @@ public class LocalBufferFile implements BufferFile {
 	 */
 	private void writeHeader() throws IOException {
 
+		if (nativeHandle != 0) {
+			// The native implementation owns the header in native mode.
+			return;
+		}
+
 		if (readOnly) {
 			throw new IOException("File is read-only");
 		}
@@ -584,6 +953,20 @@ public class LocalBufferFile implements BufferFile {
 			++bufferCount;
 		}
 
+		if (nativeHandle != 0) {
+			nativeBackend.putFreeBlock(nativeHandle, index, nextFreeIndex);
+			// The Java implementation does not add the index to the free list here; that
+			// list is maintained by the caller, while the native implementation registers
+			// the index.  Restore the Java view of the list.
+			try {
+				nativeBackend.setFreeIndexes(nativeHandle, freeIndexes);
+			}
+			catch (IOException e) {
+				Msg.warn(this, "Failed to resynchronize native free index list: " + e);
+			}
+			return;
+		}
+
 		// Write version 1 buffer prefix
 		seekBufferBlock(index);
 
@@ -661,6 +1044,9 @@ public class LocalBufferFile implements BufferFile {
 		if (raf == null) {
 			throw new ClosedException();
 		}
+		if (nativeHandle != 0) {
+			return getNative(buf, index);
+		}
 
 		seekBufferBlock(index);
 
@@ -712,6 +1098,16 @@ public class LocalBufferFile implements BufferFile {
 			throw new IllegalArgumentException("Bad buffer size");
 		}
 
+		if (nativeHandle != 0) {
+			nativeBackend.put(nativeHandle, index, buf.getId(), empty, data);
+			if (index >= bufferCount) {
+				// we must assume that any buffers starting with bufferCount upto index will
+				// be accounted for in the ultimate free-list maintained outside the buffer file.
+				bufferCount = index + 1;
+			}
+			return;
+		}
+
 		seekBufferBlock(index);
 
 		// Write block
@@ -755,6 +1151,24 @@ public class LocalBufferFile implements BufferFile {
 			throw new IOException("File is read-only");
 		}
 
+		if (nativeHandle != 0) {
+			nativeBackend.truncate(nativeHandle, indexCount);
+			this.bufferCount = indexCount;
+			// Free indexes beyond the new count no longer reference an existing block.
+			int[] trimmed = new int[freeIndexes.length];
+			int count = 0;
+			for (int freeIndex : freeIndexes) {
+				if (freeIndex < indexCount) {
+					trimmed[count++] = freeIndex;
+				}
+			}
+			freeIndexes = Arrays.copyOf(trimmed, count);
+			// The native implementation retains the index equal to indexCount; force the
+			// documented Java semantics on the native state as well.
+			nativeBackend.setFreeIndexes(nativeHandle, freeIndexes);
+			return;
+		}
+
 		long size = (indexCount + 1) * blockSize;
 		raf.setLength(size);
 		this.bufferCount = indexCount;
@@ -766,6 +1180,11 @@ public class LocalBufferFile implements BufferFile {
 	 * @throws IOException thrown if flush failed
 	 */
 	boolean flush() throws IOException {
+
+		if (nativeHandle != 0) {
+			// The native implementation writes the header on close/setReadOnly.
+			return true;
+		}
 
 		if (raf == null || readOnly || temporary) {
 			return false;
@@ -815,11 +1234,16 @@ public class LocalBufferFile implements BufferFile {
 				}
 			}
 			activeOutputBlockStream = null;
+			releaseNativeHandle();
 		}
 	}
 
 	@Override
 	public synchronized boolean setReadOnly() throws IOException {
+
+		if (nativeHandle != 0) {
+			return setReadOnlyNative();
+		}
 
 		if (!flush()) {
 			return false;
@@ -851,6 +1275,10 @@ public class LocalBufferFile implements BufferFile {
 	@Override
 	public synchronized void close() throws IOException {
 		if (raf == null) {
+			return;
+		}
+		if (nativeHandle != 0) {
+			closeNative();
 			return;
 		}
 
@@ -891,6 +1319,42 @@ public class LocalBufferFile implements BufferFile {
 			return false;
 		}
 
+		if (nativeHandle != 0) {
+			boolean success = false;
+			long handle = nativeHandle;
+			nativeHandle = 0;
+			try {
+				// Windows cannot delete a file which is still open: close the Java random
+				// access file before asking the native implementation to remove the file.
+				try {
+					raf.close();
+				}
+				catch (IOException e) {
+					// ignored
+				}
+				raf = null;
+				try {
+					success = nativeBackend.delete(handle);
+				}
+				catch (IOException e) {
+					Msg.warn(this, "Native delete failed for " + file
+							+ "; falling back to deleting the file: " + e);
+				}
+			}
+			finally {
+				try {
+					nativeBackend.dispose(handle);
+				}
+				catch (Throwable t) {
+					Msg.warn(this, "Failed to dispose native buffer file handle: " + t);
+				}
+				if (!success) {
+					success = file.delete();
+				}
+			}
+			return success;
+		}
+
 		boolean success = false;
 		try {
 			try {
@@ -917,6 +1381,10 @@ public class LocalBufferFile implements BufferFile {
 	 */
 	public void clone(File destinationFile, TaskMonitor monitor)
 			throws IOException, CancelledException {
+		if (nativeHandle != 0) {
+			cloneNative(destinationFile, monitor);
+			return;
+		}
 		LocalBufferFile destBf = new LocalBufferFile(destinationFile, bufferSize);
 		boolean success = false;
 		try {
@@ -1422,14 +1890,22 @@ public class LocalBufferFile implements BufferFile {
 
 				try {
 					if (refreshOnClose) {
+						if (nativeHandle != 0) {
+							// restore fileId within file, then resynchronize the native state
+							fileId = orignalFileId;
+							seekBlock(0, FILE_ID_OFFSET);
+							raf.writeLong(fileId);
+							refreshNativeState();
+						}
+						else {
+							// read file header required
+							readHeader();
 
-						// read file header required
-						readHeader();
-
-						// restore fileId within file
-						fileId = orignalFileId;
-						seekBlock(0, FILE_ID_OFFSET);
-						raf.writeLong(fileId);
+							// restore fileId within file
+							fileId = orignalFileId;
+							seekBlock(0, FILE_ID_OFFSET);
+							raf.writeLong(fileId);
+						}
 					}
 				}
 				finally {
