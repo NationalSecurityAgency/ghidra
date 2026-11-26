@@ -587,6 +587,28 @@ pub extern "C" fn gn_bfile_set_free_indexes(f: u64, idx: *const i32, len: u32) -
 }
 
 #[no_mangle]
+pub extern "C" fn gn_bfile_put_free_block(f: u64, index: i32, next_index: i32) -> i32 {
+    ffi_body!({
+        match with_file(f, |file| {
+            file.put_free_block(index, next_index).map_err(map_gbf)
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_truncate(f: u64, index_count: i32) -> i32 {
+    ffi_body!({
+        match with_file(f, |file| file.truncate(index_count).map_err(map_gbf)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn gn_bfile_get_param(f: u64, name_utf8: *const c_char, out: *mut i32) -> i32 {
     ffi_body!({
         if let Err(c) = require_out(out) {
@@ -818,6 +840,16 @@ mod tests {
         let cp = cpath_of(p);
         let mut h: u64 = 0;
         assert_eq!(gn_bfile_open(cp.as_ptr(), ro as u8, &mut h), GN_OK);
+        h
+    }
+
+    /// Create a file with an explicit buffer size (`block_size = buffer_size + 5`;
+    /// the helpers above use [`BS`]).
+    fn create_file_sized(p: &Path, buffer_size: i32) -> u64 {
+        let cp = cpath_of(p);
+        let mut h: u64 = 0;
+        assert_eq!(gn_bfile_create(cp.as_ptr(), buffer_size, &mut h), GN_OK);
+        assert_ne!(h, 0);
         h
     }
 
@@ -1063,6 +1095,102 @@ mod tests {
         assert_eq!(rb.id, 42);
         assert_eq!(rb.dirty, 0);
         assert!(out.iter().all(|&x| x == 0x22));
+
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn put_free_block_appends() {
+        let path = temp_path("putfree");
+        let h = create_file_sized(&path, 512 - 5);
+        let bs = 512 - 5;
+
+        let mut d = vec![0x5Au8; bs];
+        let b = GnBuf {
+            id: 3,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: d.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        assert_eq!(gn_bfile_put(h, 0, &b), GN_OK);
+        // Index == bufferCount (1) appends a free block at the end.
+        assert_eq!(gn_bfile_put_free_block(h, 1, -1), GN_OK);
+
+        let mut count = 0i32;
+        assert_eq!(gn_bfile_get_index_count(h, &mut count), GN_OK);
+        assert_eq!(count, 2);
+        assert_eq!(gn_bfile_close(h), GN_OK);
+
+        let h2 = open_file(&path, false);
+        let mut len: u32 = 0;
+        assert_eq!(
+            gn_bfile_get_free_indexes(h2, ptr::null_mut(), 0, &mut len),
+            GN_OK
+        );
+        assert_eq!(len, 1);
+        let mut buf = [0i32; 1];
+        let mut len2: u32 = 0;
+        assert_eq!(
+            gn_bfile_get_free_indexes(h2, buf.as_mut_ptr(), 1, &mut len2),
+            GN_OK
+        );
+        assert_eq!((len2, buf[0]), (1, 1));
+
+        assert_eq!(gn_bfile_dispose(h2), GN_OK);
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn truncate_drops_blocks() {
+        let path = temp_path("truncate");
+        let h = create_file_sized(&path, 512 - 5);
+        let bs = 512 - 5;
+
+        for i in 0..4 {
+            let mut d = vec![i as u8; bs];
+            let b = GnBuf {
+                id: i,
+                empty: 0,
+                dirty: 0,
+                _pad: [0; 2],
+                data: d.as_mut_ptr(),
+                data_len: bs as u32,
+            };
+            assert_eq!(gn_bfile_put(h, i, &b), GN_OK);
+        }
+        assert_eq!(gn_bfile_truncate(h, 1), GN_OK);
+
+        let mut count = 0i32;
+        assert_eq!(gn_bfile_get_index_count(h, &mut count), GN_OK);
+        assert_eq!(count, 1);
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), (1 + 1) * 512);
+
+        let mut out = vec![0u8; bs];
+        let mut r = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: out.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        assert_eq!(gn_bfile_get(h, 1, &mut r), GN_E_EOF);
+
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn put_free_block_index_too_large() {
+        let path = temp_path("putfreebig");
+        let h = create_file_sized(&path, 512 - 5);
+
+        assert_eq!(gn_bfile_put_free_block(h, 5, -1), GN_E_EOF);
+        assert_eq!(unsafe { last_error() }, "Free buffer index too large (5 > 0)");
 
         assert_eq!(gn_bfile_dispose(h), GN_OK);
         let _ = std::fs::remove_file(&path);

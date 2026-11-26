@@ -342,6 +342,76 @@ impl BufferFile {
         Ok(())
     }
 
+    /// Mark buffer `index` as free and link it to `next_index`.
+    ///
+    /// Mirrors `LocalBufferFile.putFreeBlock`: the block prefix is rewritten
+    /// with the `EMPTY_BUFFER` flag and `next_index` as its id, and an index
+    /// equal to the buffer count extends the count by one. The in-memory free
+    /// index list is kept ascending (no duplicates), which is what
+    /// [`BufferFile::close`] turns into the on-disk free chain.
+    pub fn put_free_block(&mut self, index: i32, next_index: i32) -> Result<(), GbfError> {
+        if self.read_only {
+            return Err(GbfError::Io("File is read-only".to_string()));
+        }
+        if index < 0 {
+            return Err(GbfError::IllegalArg(
+                "Buffer index out of range".to_string(),
+            ));
+        }
+        if index > gbf::MAX_BUFFER_INDEX {
+            return Err(GbfError::Eof(
+                "Buffer index too large, exceeds max-int".to_string(),
+            ));
+        }
+        if index > self.buffer_count {
+            return Err(GbfError::Eof(format!(
+                "Free buffer index too large ({} > {})",
+                index, self.buffer_count
+            )));
+        }
+        if index == self.buffer_count {
+            self.buffer_count += 1;
+        }
+        let offset = self.block_offset(index)?;
+        self.seek_to(offset)?;
+        let prefix = BlockPrefix {
+            flags: EMPTY_BUFFER,
+            id: next_index,
+        };
+        self.write_all(&gbf::encode_block_prefix(&prefix))?;
+        self.flush()?;
+        if !self.free_indexes.contains(&index) {
+            self.free_indexes.push(index);
+            self.free_indexes.sort_unstable();
+        }
+        Ok(())
+    }
+
+    /// Truncate the file to `index_count` buffers.
+    ///
+    /// Mirrors `LocalBufferFile.truncate`: the file length becomes
+    /// `(index_count + 1) * block_size` (block 0 is the header), the buffer
+    /// count becomes `index_count` and free indexes beyond it are dropped.
+    pub fn truncate(&mut self, index_count: i32) -> Result<(), GbfError> {
+        if self.read_only {
+            return Err(GbfError::Io("File is read-only".to_string()));
+        }
+        if index_count < 0 {
+            return Err(GbfError::IllegalArg("Bad index count".to_string()));
+        }
+        let size = (index_count as i64 + 1)
+            .checked_mul(self.header.block_size as i64)
+            .ok_or_else(|| GbfError::IllegalArg("Bad index count".to_string()))?;
+        let f = self
+            .file
+            .as_mut()
+            .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
+        f.set_len(size as u64).map_err(io_err)?;
+        self.buffer_count = index_count;
+        self.free_indexes.retain(|&i| i <= index_count);
+        Ok(())
+    }
+
     /// The free buffer indexes, ascending.
     pub fn get_free_indexes(&self) -> &[i32] {
         &self.free_indexes

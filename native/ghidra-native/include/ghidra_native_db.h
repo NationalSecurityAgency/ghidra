@@ -40,8 +40,9 @@ extern "C" {
 /* ------------------------------------------------------------------ *
  * 0. Handles and error codes
  *
- * A handle is a slot-map value: low 32 bits = slot index, high 32 bits =
- * generation. A stale handle therefore yields GN_E_BAD_HANDLE instead of
+ * A handle is a slot-map value: high 32 bits = slot index, low 32 bits =
+ * generation. Generations start at 1 and are never 0, so GN_NULL_HANDLE is
+ * never issued. A stale handle therefore yields GN_E_BAD_HANDLE instead of
  * undefined behaviour. GN_NULL_HANDLE is only valid where documented
  * (gn_bufmgr_create's source_file), never for gn_bfile_*.
  *
@@ -179,6 +180,12 @@ GN_API int32_t gn_bfile_put(gn_handle f, int32_t index, const gn_buf *in);
 GN_API int32_t gn_bfile_get_free_indexes(gn_handle f, int32_t *buf, uint32_t cap,
                                          uint32_t *out_len);
 GN_API int32_t gn_bfile_set_free_indexes(gn_handle f, const int32_t *idx, uint32_t len);
+/* Update block `index` as free and link it to `next_index` (-1 ends the
+ * chain); mirrors LocalBufferFile.putFreeBlock. Returns GN_E_EOF for
+ * "Free buffer index too large" (§2). */
+GN_API int32_t gn_bfile_put_free_block(gn_handle f, int32_t index, int32_t next_index);
+/* Truncate to `index_count` buffers; mirrors LocalBufferFile.truncate. */
+GN_API int32_t gn_bfile_truncate(gn_handle f, int32_t index_count);
 
 /* User parameters. get_param returns GN_E_NO_SUCH_ELEMENT when the name is
  * absent (the Java facade turns that into null). Parameter names come back as
