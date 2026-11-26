@@ -14,6 +14,8 @@
 //! panic may cross the FFI boundary; a panic maps to `GN_E_INTERNAL` (-101).
 //! Return 0/positive = success, negative = error. Zero third-party crates.
 
+pub mod db;
+
 use std::cell::RefCell;
 use std::ffi::CString;
 use std::os::raw::c_char;

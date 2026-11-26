@@ -27,11 +27,16 @@
 
 | 项 | 值 |
 |---|---|
-| 魔数 | `0x2f30312c34292c2aL`（偏移 0，8 字节，大端，`RandomAccessFile` 语义） |
-| fileId | 偏移 8（`FILE_ID_OFFSET`），long |
-| 头格式版本 | `HEADER_FORMAT_VERSION = 1`，int |
-| blockSize | int，范围 `[512, DataBuffer.MAX_BUFFER_SIZE]`；默认 buffer 16 KiB（`BufferMgr.DEFAULT_BUFFER_SIZE`） |
-| 首个空闲块索引 | int，`-1` 表示没有空闲块 |
+固定头偏移（全部大端，32 字节，写侧 `LocalBufferFile.java:518-526`、读侧 `:458-487` 逐字段对齐；**已核对，勿再改动**）：
+
+| 字段 | 偏移 | 宽度 | 备注 |
+|---|---|---|---|
+| 魔数 | 0 | 8 | `0x2f30312c34292c2aL` |
+| fileId | 8 | 8 | `FILE_ID_OFFSET=8` |
+| 头格式版本 | 16 | 4 | `HEADER_FORMAT_VERSION = 1` |
+| blockSize | 20 | 4 | 范围 `[512, 65536]`；默认 buffer 16 KiB（`BufferMgr.DEFAULT_BUFFER_SIZE`） |
+| 首个空闲块索引 | 24 | 4 | `-1` 表示没有空闲块 |
+| 用户参数个数 | 28 | 4 | 之后紧接参数区，从偏移 32 开始 |
 | 用户参数 | `count:int`，之后每项为 `nameLen:int + UTF-8 name + value:int`；固定头长 32（`VER1_FIXED_HEADER_LENGTH`），总长不得超过 bufferSize；参数名不超过 40（`MAX_PARAM_NAME_LENGTH`）。**顺序（Q1 已核实）**：容器是 `Hashtable`（`LocalBufferFile.java:110`），`getParameterNames()` 返回 `keys()` 哈希桶序（`:332-341`），`writeHeader` 按该序写（`:525-537`）——非插入序、非排序、跨运行/JDK 不稳定。**Rust 必须消费 Java 门面传入的顺序，不得自行推导或排序** |
 | 块布局 | 第 0 块是文件头；buffer `i` 位于第 `i+1` 块（`bufferCount = len/blockSize - 1`）；文件长度必须是 blockSize 的整数倍，否则判为 "Corrupt file" |
 | 块前缀 | 5 字节（`BUFFER_PREFIX_SIZE`）：`flags:byte` + `id:int`；`bufferSize = blockSize - 5` |
