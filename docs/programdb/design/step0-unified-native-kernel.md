@@ -96,12 +96,11 @@ GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);  // out=seed
 - `.gbf` 块文件格式在 `LocalBufferFile.java`：魔数 `MAGIC_NUMBER=0x2f30312c34292c2aL`（:36）+ 文件头 `HEADER_FORMAT_VERSION=1`（:56，V1 固定头 32 字节 :96）+ 每块 5 字节前缀 `BUFFER_PREFIX_SIZE=5`（:93，flags 1 + DataBuffer ID 4）；`put` 直接写原始 data（:727），**不经过** `writeExternal`。
 - `DataBuffer` 的 `Externalizable` + 压缩 `FORMAT_VERSION=0xEA`（`DataBuffer.java:28/:47/:287-328/:362-395`）是 **DataBuffer 对象的 Java 序列化/传输格式**（GhidraServer/远程传输用），**不是 `.gbf` 块格式**。读旧 `.gbf` 只需实现 LocalBufferFile 块格式，不需要 DataBuffer Externalizable。
 
-**新裁决（取代首开迁移）：**
-1. **默认写旧格式（V1 块格式）**：Rust 读写均按 `HEADER_FORMAT_VERSION=1` 块格式，产出的 `.gbf` 原版 Java 可直接打开——保 `.gzf` 交换 / GhidraServer 共享仓库 / 混合版本团队兼容。
-2. **新格式做成显式开关**（类似"升级工程"操作）：仅当用户显式触发升级时，Rust 才写新格式；新格式需配版本号与迁移标记，且文档写明单向升级后果。
-3. **G2 门禁恢复"Rust 写 → 原版 Java 读"**：Rust 读旧档逐块一致 + Rust 写（默认旧格式）→ 原版 Java `LocalBufferFile` 可读 + Rust 写→Rust 读往返一致。新格式分支单独门禁。
-4. `l0-buffer-layer-design.md` 目标 #3"双向字节兼容、不改格式"**恢复为有效目标**，第 1 步开工时按本裁决对齐。
-5. DataBuffer Externalizable 兼容（若 GhidraServer 传输需要）列为**独立可选项**，与 `.gbf` 块格式解耦，不阻塞第 1 步。
+**裁决（取代首开迁移，2026-11-26）：**
+1. **读写均保持 V1 块格式，不引入新格式**：Rust 读写均按 `HEADER_FORMAT_VERSION=1` 块格式，产出的 `.gbf` 原版 Java 可直接打开——保 `.gzf` 交换 / GhidraServer 共享仓库 / 混合版本团队兼容。当前**没有定义新格式的需求**，不设升级开关、不写新格式分支。
+2. **G2 门禁恢复"Rust 写 → 原版 Java 读"**：Rust 读旧档逐块一致 + Rust 写 → 原版 Java `LocalBufferFile` 可读 + Rust 写→Rust 读往返一致。
+3. `l0-buffer-layer-design.md` 目标 #3"双向字节兼容、不改格式"**恢复为有效目标**，第 1 步开工时按本裁决对齐。
+4. DataBuffer Externalizable 兼容（若 GhidraServer 传输需要）列为**独立可选项**，与 `.gbf` 块格式解耦，不阻塞第 1 步。
 
 开放问题 Q1–Q6（`l0-abi-draft` §4）仍留第 1 步入口。
 
@@ -131,4 +130,4 @@ GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);  // out=seed
 - W3 gradle 接入 + packageNativeRelease→build/native-release 七件套 + verify-native fail=0（本文件 §6 三坑）
 - AUTOLOAD_PROVEN 运行时闭合——run4 探针 getOSFile 命中 os\win_x86_64\ghidra_disasm.dll 2,559,488B + GATE2 零属性候选 8/8 PASS strictDiff=0（docs/programdb/W4-ACCEPTANCE-RESULT.md）
 - 已知漂移 tracked DB os dll FF226B1A vs gradle 35AF9EEF，按 W2 功能契约裁决可接受、W5 重同步
-- 2026-11-26 修订（用户 m09748 提出、协调者核实源码后落盘）：① §2 A 模式从"钉死/永远"改为**过渡期固定**，新增 §2.1 终局模式（Rust 宿主、CLI 由 Rust 实现、Java 退 JNI 嵌入或客户端进程）与切换条件（不实现）；② §7 `.gbf` 裁决从"首开迁移"改为**默认写旧格式 + 新格式显式开关 + G2 恢复"Rust 写→原版 Java 读"**，并更正"DataBuffer Externalizable=`.gbf` 块格式"的概念混淆（`.gbf` 块格式在 `LocalBufferFile.java:36/:56/:93`，DataBuffer Externalizable 是传输层 `DataBuffer.java:28/:47`）。
+- 2026-11-26 修订（用户 m09748 提出、m09822 收敛）：① §2 A 模式从"钉死/永远"改为**过渡期固定**，新增 §2.1 终局模式（Rust 宿主、CLI 由 Rust 实现、Java 退 JNI 嵌入或客户端进程）与切换条件（不实现）；② §7 `.gbf` 裁决从"首开迁移"改为**读写均保持 V1 块格式、双向字节兼容**（用户 m09822 要求删掉无需求的"新格式显式开关"），并更正"DataBuffer Externalizable=`.gbf` 块格式"的概念混淆（`.gbf` 块格式在 `LocalBufferFile.java:36/:56/:93`，DataBuffer Externalizable 是传输层 `DataBuffer.java:28/:47`）。
