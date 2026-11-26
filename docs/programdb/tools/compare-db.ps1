@@ -2,6 +2,7 @@
 #
 # Usage:
 #   powershell -File compare-db.ps1 -Golden <json> -Candidate <json> [-OutJson <json>]
+#                                   [-MaxDiffs 5] [-KnownNdPatterns '<regex>[;<regex>...]']
 #
 # Normalization rules (HARD -- do not add more):
 #   N1  functions[].bodyMin / bodyMax compared exactly.
@@ -10,6 +11,21 @@
 #       trailing hex/decimal suffix number -> reported as KNOWN-ND, not a failure.
 #   N4  if BOTH sides report truncated=true the arrays compare as sets, else sequences.
 #   N5  program.name ignored; every other program field compared.
+#   N6  decompiled[].c is a SEMANTIC gate, not a byte gate. The decompiler C text is
+#       not byte-deterministic (the Stage 0 protocol capture found C++ unordered-map
+#       iteration non-determinism), so before comparison each function's C text is
+#       normalized line-by-line:
+#         N6a drop volatile decompiler comment lines:
+#             "/* Function: ... */" header, "/* WARNING: ... */" lines (header and
+#             body), and "/* ... at 0x00xx */" address-comment lines;
+#         N6b drop separator lines made only of dashes (optionally "/* ---- */");
+#         N6c strip trailing whitespace from every line;
+#         N6d collapse runs of blank lines to one and trim leading/trailing blanks.
+#       After N6, entry order, name and the remaining C text are compared exactly.
+#       A function that still differs is FAIL unless EVERY differing line pair is
+#       matched by the KNOWN-ND whitelist (-KnownNdPatterns); such a function is
+#       reported as KNOWN-ND instead. The whitelist is EMPTY by default on purpose:
+#       widening it to turn failures green defeats the gate.
 #
 # Exit: 0 = all sections PASS (KNOWN-ND allowed), 1 = any FAIL, 2 = usage/parse error.
 
@@ -17,15 +33,22 @@ param(
     [string]$Golden,
     [string]$Candidate,
     [string]$OutJson,
-    [int]$MaxDiffs = 5
+    [int]$MaxDiffs = 5,
+    [string[]]$KnownNdPatterns = @()
 )
 
 $ErrorActionPreference = 'Stop'
 
+# -KnownNdPatterns may be passed as several elements, or as one ';'-separated
+# string (powershell -File cannot deliver arrays; it joins them with ',').
+$script:KnownNdPatterns = @($KnownNdPatterns |
+        ForEach-Object { ([string]$_) -split ';' } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+
 function Write-Usage([string]$Message) {
     Write-Output "ERROR: $Message"
     Write-Output "RESULT: FAIL"
-    Write-Output "SECTIONS: 0/7"
+    Write-Output "SECTIONS: 0/8"
     Write-Output "FIRST_DIFFS: $Message"
     exit 2
 }
@@ -55,7 +78,153 @@ function Test-KnownNdName([string]$A, [string]$B) {
     return $false
 }
 
-# Returns @{ Missing; Count; Truncated; Keys; Base; Names } for one section.
+# N6: normalize one function's decompiler C text to its semantic form.
+# The rules are deliberately narrow (see header). Line joining is "\n".
+function Get-NormalizedC([string]$C) {
+    if ($null -eq $C) { return '' }
+    $lines = $C -split "\r?\n"
+    $kept = New-Object System.Collections.ArrayList
+    foreach ($ln in $lines) {
+        $t = $ln.TrimEnd()                                    # N6c trailing whitespace
+        if ($t -match '^\s*/\*\s*Function:.*\*/\s*$') { continue }        # N6a header
+        if ($t -match '^\s*/\*\s*WARNING:') { continue }                  # N6a warnings
+        if ($t -match '^\s*/\*.*\bat\s+(0x)?[0-9a-fA-F]{4,}\s*\*/\s*$') { continue } # N6a addr comment
+        if ($t -match '^\s*-{2,}\s*$') { continue }                       # N6b dash rule
+        if ($t -match '^\s*/\*\s*-{2,}\s*\*/\s*$') { continue }           # N6b wrapped dash rule
+        [void]$kept.Add($t)
+    }
+    # N6d: collapse blank-line runs, then trim leading/trailing blank lines.
+    $collapsed = New-Object System.Collections.ArrayList
+    $prevBlank = $false
+    foreach ($t in $kept) {
+        $blank = ($t.Trim().Length -eq 0)
+        if ($blank -and $prevBlank) { continue }
+        [void]$collapsed.Add($t)
+        $prevBlank = $blank
+    }
+    $start = 0
+    $end = $collapsed.Count - 1
+    while ($start -le $end -and $collapsed[$start].Trim().Length -eq 0) { $start++ }
+    while ($end -ge $start -and $collapsed[$end].Trim().Length -eq 0) { $end-- }
+    $body = New-Object System.Collections.ArrayList
+    for ($i = $start; $i -le $end; $i++) { [void]$body.Add([string]$collapsed[$i]) }
+    return (@($body.ToArray()) -join "`n")
+}
+
+# A differing line pair is KNOWN-ND only when BOTH sides match a whitelist pattern
+# (or the only side present on an added/removed line does). Anything else is a FAIL.
+function Test-Whitelisted([string]$Line) {
+    if ($Line -eq '<missing>') { return $false }
+    foreach ($p in $script:KnownNdPatterns) {
+        if ($Line -match $p) { return $true }
+    }
+    return $false
+}
+
+# Compare the decompiled sections function by function, line by line after N6.
+# Returns @{ Diffs; KnownNd; FailFunctions; DiffLines; Exact }
+function Compare-Decompiled($G, $C, [bool]$SetMode) {
+    $diffs = New-Object System.Collections.ArrayList
+    $known = 0
+    $failedFuncs = 0
+    $diffLines = 0
+    $exact = 0
+
+    if ($SetMode) {
+        # Truncated exports: compare the entry sets first, then the C text of the
+        # entries present on both sides. Entries are unique by construction.
+        $cmap = @{}
+        for ($i = 0; $i -lt $C.Entries.Count; $i++) { $cmap[[string]$C.Entries[$i]] = $i }
+        $matched = @{}
+        for ($i = 0; $i -lt $G.Entries.Count; $i++) {
+            $e = [string]$G.Entries[$i]
+            if (-not $cmap.ContainsKey($e)) {
+                [void]$diffs.Add(("decompiled entry {0} ({1}) missing in candidate" -f $e, [string]$G.Names[$i]))
+                $failedFuncs++
+                continue
+            }
+            $matched[$e] = $true
+            $k = $cmap[$e]
+            $r = Compare-DecompiledOne $e ([string]$G.Names[$i]) ([string]$C.Names[$k]) ([string]$G.Texts[$i]) ([string]$C.Texts[$k])
+            $known += $r.Known
+            $failedFuncs += $r.Fail
+            $diffLines += $r.DiffLines
+            $exact += $r.Exact
+            foreach ($d in $r.Diffs) { [void]$diffs.Add($d) }
+        }
+        for ($i = 0; $i -lt $C.Entries.Count; $i++) {
+            $e = [string]$C.Entries[$i]
+            if (-not $matched.ContainsKey($e)) {
+                [void]$diffs.Add(("decompiled entry {0} ({1}) extra in candidate" -f $e, [string]$C.Names[$i]))
+                $failedFuncs++
+            }
+        }
+        return @{ Diffs = @($diffs.ToArray()); KnownNd = $known; FailFunctions = $failedFuncs;
+            DiffLines = $diffLines; Exact = $exact
+        }
+    }
+
+    $n = [Math]::Max($G.Entries.Count, $C.Entries.Count)
+    for ($i = 0; $i -lt $n; $i++) {
+        $ge = '<missing>'
+        $ce = '<missing>'
+        if ($i -lt $G.Entries.Count) { $ge = [string]$G.Entries[$i] }
+        if ($i -lt $C.Entries.Count) { $ce = [string]$C.Entries[$i] }
+        if ($ge -ne $ce) {
+            [void]$diffs.Add((Format-Diff 'decompiled' $i ("entry|" + $ge) ("entry|" + $ce)))
+            $failedFuncs++
+            continue
+        }
+        $gn = '<missing>'
+        $cn = '<missing>'
+        if ($i -lt $G.Names.Count) { $gn = [string]$G.Names[$i] }
+        if ($i -lt $C.Names.Count) { $cn = [string]$C.Names[$i] }
+        $r = Compare-DecompiledOne $ge $gn $cn ([string]$G.Texts[$i]) ([string]$C.Texts[$i])
+        $known += $r.Known
+        $failedFuncs += $r.Fail
+        $diffLines += $r.DiffLines
+        $exact += $r.Exact
+        foreach ($d in $r.Diffs) { [void]$diffs.Add($d) }
+    }
+    return @{ Diffs = @($diffs.ToArray()); KnownNd = $known; FailFunctions = $failedFuncs;
+        DiffLines = $diffLines; Exact = $exact
+    }
+}
+
+# Compare one function. Returns @{ Diffs; Fail; Known; DiffLines; Exact }.
+function Compare-DecompiledOne([string]$Entry, [string]$GName, [string]$CName, [string]$GText, [string]$CText) {
+    $diffs = New-Object System.Collections.ArrayList
+    if ($GName -ne $CName) {
+        [void]$diffs.Add(("decompiled[{0}] name golden={1} candidate={2}" -f $Entry, (Format-Short $GName), (Format-Short $CName)))
+        return @{ Diffs = @($diffs.ToArray()); Fail = 1; Known = 0; DiffLines = 0; Exact = 0 }
+    }
+    if ($GText -eq $CText) {
+        return @{ Diffs = @(); Fail = 0; Known = 0; DiffLines = 0; Exact = 1 }
+    }
+    $gl = @($GText -split "`n")
+    $cl = @($CText -split "`n")
+    $m = [Math]::Max($gl.Count, $cl.Count)
+    $hard = New-Object System.Collections.ArrayList
+    for ($k = 0; $k -lt $m; $k++) {
+        $gv = '<missing>'
+        $cv = '<missing>'
+        if ($k -lt $gl.Count) { $gv = [string]$gl[$k] }
+        if ($k -lt $cl.Count) { $cv = [string]$cl[$k] }
+        if ($gv -eq $cv) { continue }
+        $gw = Test-Whitelisted $gv
+        $cw = Test-Whitelisted $cv
+        $softHit = (($gw -and $cw) -or (($gv -eq '<missing>') -and $cw) -or (($cv -eq '<missing>') -and $gw))
+        if ($softHit) { continue }
+        [void]$hard.Add(("decompiled[{0} {1}] line {2}: golden={3} candidate={4}" -f
+                    $Entry, $GName, ($k + 1), (Format-Short $gv 160), (Format-Short $cv 160)))
+    }
+    if ($hard.Count -eq 0) {
+        return @{ Diffs = @(); Fail = 0; Known = 1; DiffLines = 0; Exact = 0 }
+    }
+    return @{ Diffs = @($hard.ToArray()); Fail = 1; Known = 0; DiffLines = $hard.Count; Exact = 0 }
+}
+
+# Returns @{ Missing; Count; Truncated; Keys; Base; Names; Entries; Texts } for one section.
 function Get-SectionData($Doc, [string]$Name) {
     $res = @{
         Missing   = $false
@@ -64,6 +233,8 @@ function Get-SectionData($Doc, [string]$Name) {
         Keys      = @()
         Base      = @()
         Names     = @()
+        Entries   = @()
+        Texts     = @()
     }
     if ($null -eq $Doc) { $res.Missing = $true; return $res }
     $sec = $null
@@ -91,6 +262,29 @@ function Get-SectionData($Doc, [string]$Name) {
     $res.Truncated = ($sec.truncated -eq $true)
 
     if ($Name -eq 'definedData') { return $res }
+
+    if ($Name -eq 'decompiled') {
+        $items = @($sec.items)
+        $entries = New-Object System.Collections.ArrayList
+        $names = New-Object System.Collections.ArrayList
+        $texts = New-Object System.Collections.ArrayList
+        foreach ($it in $items) {
+            if ($null -eq $it) { continue }
+            [void]$entries.Add([string]$it.entry)
+            [void]$names.Add([string]$it.name)
+            if ($null -ne $it.error) {
+                [void]$texts.Add('ERROR|' + [string]$it.error)
+            }
+            else {
+                [void]$texts.Add((Get-NormalizedC ([string]$it.c)))
+            }
+        }
+        $res.Entries = @($entries.ToArray())
+        $res.Names = @($names.ToArray())
+        $res.Texts = @($texts.ToArray())
+        $res.Keys = @($entries.ToArray())
+        return $res
+    }
 
     if ($Name -eq 'dataTypes') {
         $keys = New-Object System.Collections.ArrayList
@@ -240,9 +434,16 @@ try {
 }
 catch { Write-Usage ("candidate JSON parse error: " + $_.Exception.Message) }
 
-$sectionNames = @('program', 'functions', 'symbols', 'instructions', 'references', 'dataTypes', 'definedData')
+$sectionNames = @('program', 'functions', 'symbols', 'instructions', 'references', 'dataTypes', 'definedData', 'decompiled')
 $knownSections = @{}
 foreach ($s in $sectionNames) { $knownSections[$s] = $true }
+Write-Output ("SECTION_LIST: " + ($sectionNames -join ', '))
+if ($script:KnownNdPatterns.Count -gt 0) {
+    Write-Output ("WHITELIST (decompiled KNOWN-ND): " + ($script:KnownNdPatterns -join ' ; '))
+}
+else {
+    Write-Output "WHITELIST (decompiled KNOWN-ND): none"
+}
 
 $extra = New-Object System.Collections.ArrayList
 $metaKeys = @{}
@@ -282,6 +483,8 @@ foreach ($name in $sectionNames) {
     $setMode = ($g.Truncated -and $c.Truncated)
     $diffs = @()
     $known = 0
+    $decompExact = 0
+    $decompFail = 0
 
     if (-not ($g.Missing -or $c.Missing)) {
         if ($g.Count -ne $c.Count) {
@@ -294,6 +497,13 @@ foreach ($name in $sectionNames) {
             $sr = Compare-Symbols $g $c $setMode
             $diffs = @($sr.Diffs)
             $known = [int]$sr.KnownNd
+        }
+        elseif ($name -eq 'decompiled') {
+            $dr = Compare-Decompiled $g $c $setMode
+            $diffs = @($dr.Diffs)
+            $known = [int]$dr.KnownNd
+            $decompExact = [int]$dr.Exact
+            $decompFail = [int]$dr.FailFunctions
         }
         else {
             $diffs = @(Compare-FlatKeys $g.Keys $c.Keys $setMode $name)
@@ -315,8 +525,17 @@ foreach ($name in $sectionNames) {
 
     $detailParts = New-Object System.Collections.ArrayList
     foreach ($p in $problems) { [void]$detailParts.Add([string]$p) }
-    if ($diffs.Count -gt 0) { [void]$detailParts.Add(("{0} diff(s)" -f $diffs.Count)) }
-    if ($known -gt 0) { [void]$detailParts.Add(("{0} KNOWN-ND" -f $known)) }
+    if ($name -eq 'decompiled') {
+        if ($diffs.Count -gt 0) { [void]$detailParts.Add(("{0} diff line(s)" -f $diffs.Count)) }
+        if (-not ($g.Missing -or $c.Missing)) {
+            [void]$detailParts.Add(("functions golden={0} candidate={1} exact={2} KNOWN-ND={3} FAIL={4}" -f
+                    $g.Count, $c.Count, $decompExact, $known, $decompFail))
+        }
+    }
+    else {
+        if ($diffs.Count -gt 0) { [void]$detailParts.Add(("{0} diff(s)" -f $diffs.Count)) }
+        if ($known -gt 0) { [void]$detailParts.Add(("{0} KNOWN-ND" -f $known)) }
+    }
     $detail = (@($detailParts.ToArray()) -join '; ')
     if ($detail -eq '') { $detail = 'counts and entries match' }
 

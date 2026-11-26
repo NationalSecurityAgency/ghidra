@@ -5,7 +5,10 @@
 // program state with the db.buffers native flag on and off (mvp-plan.md G2-sem).
 //
 // Script args (via analyzeHeadless -postScript ... <args>):
-//   -jsonOut <path>    output JSON file (required; a bare first arg path also works)
+//   -jsonOut <path>      output JSON file (required; a bare first arg path also works)
+//   -maxFunctions <n>    cap the number of functions decompiled into the `decompiled`
+//                        section (default 0 = every function). When capped, the section
+//                        reports truncated=true and its true total in count.
 //
 // Output shape (all arrays sorted; counts are TRUE totals even when capped):
 //   program      name/languageID/compilerSpecId/imageBase/minAddress/maxAddress
@@ -16,6 +19,9 @@
 //   references   {count,truncated,items:[{from,to,type}]}                            cap 20000
 //   dataTypes    {count,truncated,names:[...]}                                       cap 5000
 //   definedData  {count}
+//   decompiled   {count,truncated,items:[{entry,name,c} | {entry,name,error}]}
+//                C text is the decompiler's raw output for one function; a function
+//                that fails to decompile carries an `error` string instead of `c`.
 //   truncatedSections [names]
 //
 // Progress lines: EXPORT <section> <count>, then EXPORT_DONE <path>.
@@ -31,6 +37,10 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 
+import ghidra.app.decompiler.DecompInterface;
+import ghidra.app.decompiler.DecompileOptions;
+import ghidra.app.decompiler.DecompileResults;
+import ghidra.app.decompiler.DecompiledFunction;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
@@ -86,6 +96,8 @@ public class ExportStateScript extends GhidraScript {
         json.append(",\n");
         appendDefinedData(json);
         json.append(",\n");
+        appendDecompiled(json, truncatedSections);
+        json.append(",\n");
 
         StringBuilder ts = new StringBuilder("[");
         for (int i = 0; i < truncatedSections.size(); i++) {
@@ -135,6 +147,36 @@ public class ExportStateScript extends GhidraScript {
             return null;
         }
         return jsonOut.trim();
+    }
+
+    // ------------------------------------------------------------ args (2)
+
+    private static int resolveMaxFunctions(String[] args) {
+        if (args == null) {
+            return 0;
+        }
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
+            if (a == null) {
+                continue;
+            }
+            String v = null;
+            if ("-maxFunctions".equals(a) && i + 1 < args.length) {
+                v = args[++i];
+            }
+            else if (a.startsWith("-maxFunctions=")) {
+                v = a.substring("-maxFunctions=".length());
+            }
+            if (v != null) {
+                try {
+                    return Math.max(0, Integer.parseInt(v.trim()));
+                }
+                catch (NumberFormatException e) {
+                    return 0;
+                }
+            }
+        }
+        return 0;
     }
 
     // ------------------------------------------------------------- program
@@ -351,6 +393,121 @@ public class ExportStateScript extends GhidraScript {
         long total = currentProgram.getListing().getNumDefinedData();
         println("EXPORT definedData " + total);
         json.append("  \"definedData\": {\"count\": ").append(total).append("}");
+    }
+
+    // ---------------------------------------------------------- decompiled
+
+    private void appendDecompiled(StringBuilder json, List<String> truncated) {
+        int maxFunctions = resolveMaxFunctions(getScriptArgs());
+
+        List<Function> funcs = new ArrayList<Function>();
+        FunctionIterator it = currentProgram.getFunctionManager().getFunctions(true);
+        while (it.hasNext()) {
+            funcs.add(it.next());
+        }
+        Collections.sort(funcs, new Comparator<Function>() {
+            @Override
+            public int compare(Function a, Function b) {
+                int c = Long.compareUnsigned(a.getEntryPoint().getOffset(),
+                    b.getEntryPoint().getOffset());
+                return c != 0 ? c : a.getName().compareTo(b.getName());
+            }
+        });
+        long total = funcs.size();
+        int limit = (maxFunctions > 0 && maxFunctions < funcs.size()) ? maxFunctions : funcs.size();
+        boolean trunc = limit < funcs.size();
+        if (trunc) {
+            truncated.add("decompiled");
+        }
+
+        DecompInterface ifc = new DecompInterface();
+        String openError = null;
+        int timeoutSecs = 60;
+        try {
+            DecompileOptions options = new DecompileOptions();
+            ifc.setOptions(options);
+            ifc.toggleCCode(true);
+            ifc.toggleSyntaxTree(true);
+            ifc.setSimplificationStyle("decompile");
+            timeoutSecs = options.getDefaultTimeout();
+            if (timeoutSecs <= 0) {
+                timeoutSecs = 60;
+            }
+            if (!ifc.openProgram(currentProgram)) {
+                openError = "decompiler openProgram failed: " + ifc.getLastMessage();
+            }
+        }
+        catch (Exception e) {
+            openError = "decompiler init failed: " + e;
+        }
+
+        List<Rec> recs = new ArrayList<Rec>();
+        int withText = 0;
+        int withError = 0;
+        try {
+            for (int i = 0; i < limit; i++) {
+                Function f = funcs.get(i);
+                StringBuilder o = new StringBuilder();
+                o.append("{\"entry\": ").append(q(addr(f.getEntryPoint())));
+                o.append(", \"name\": ").append(q(f.getName()));
+                String c = null;
+                String err = openError;
+                if (err == null) {
+                    try {
+                        DecompileResults res = ifc.decompileFunction(f, timeoutSecs, getMonitor());
+                        if (res == null) {
+                            err = "decompileFunction returned null";
+                        }
+                        else if (!res.decompileCompleted()) {
+                            String why = res.isTimedOut() ? "timed out" : "incomplete";
+                            String msg = res.getErrorMessage();
+                            err = "decompile " + why +
+                                (msg == null || msg.isEmpty() ? "" : ": " + msg);
+                        }
+                        else {
+                            DecompiledFunction df = res.getDecompiledFunction();
+                            if (df == null) {
+                                err = "no C output";
+                            }
+                            else {
+                                c = df.getC();
+                            }
+                        }
+                    }
+                    catch (Exception e) {
+                        err = "exception: " + e;
+                    }
+                }
+                if (err != null) {
+                    o.append(", \"error\": ").append(q(err));
+                    withError++;
+                }
+                else {
+                    o.append(", \"c\": ").append(q(c == null ? "" : c));
+                    withText++;
+                }
+                o.append("}");
+                recs.add(new Rec(offset(f.getEntryPoint()), o.toString()));
+            }
+        }
+        finally {
+            try {
+                ifc.dispose();
+            }
+            catch (Exception e) {
+                // best effort: the process may already be gone
+            }
+        }
+        sortRecs(recs);
+        println("EXPORT decompiled " + total);
+        json.append("  \"decompiled\": {");
+        json.append("\"count\": ").append(total).append(", ");
+        json.append("\"truncated\": ").append(trunc).append(", ");
+        json.append("\"items\": ").append(joinRecs(recs)).append("}");
+        if (withError > 0) {
+            println("EXPORT decompiled_errors " + withError + " ok=" + withText +
+                " error=" + withError);
+        }
     }
 
     // ------------------------------------------------------------- helpers
