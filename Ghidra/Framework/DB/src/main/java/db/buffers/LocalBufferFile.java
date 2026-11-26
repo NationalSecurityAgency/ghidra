@@ -187,19 +187,6 @@ public class LocalBufferFile implements BufferFile {
 	private int bufferCount = 0;
 
 	/**
-	 * Name of the system property documented by the L0 step 3 design to enable native
-	 * buffer file backing.  The backend itself reads
-	 * {@code ghidra.db.native.buffers.enabled}; see {@link #resolveNativeBackend()}.
-	 */
-	private static final String NATIVE_ENABLED_PROPERTY = "ghidra.db.nativeBuffers.enabled";
-
-	/**
-	 * Name of the system property consumed by {@link NativeBufferBackend#tryLoad()}.
-	 */
-	private static final String NATIVE_BACKEND_ENABLED_PROPERTY =
-		"ghidra.db.native.buffers.enabled";
-
-	/**
 	 * Lazily resolved, JVM-wide native backend instance (null when native buffers are
 	 * disabled or unavailable).  It is shared because it owns a shared arena which must
 	 * outlive every individual buffer file.
@@ -303,15 +290,6 @@ public class LocalBufferFile implements BufferFile {
 	private static NativeBufferBackend resolveNativeBackend() {
 		synchronized (LocalBufferFile.class) {
 			if (!sharedNativeBackendResolved) {
-				// The design switch is ghidra.db.nativeBuffers.enabled while the backend
-				// honors ghidra.db.native.buffers.enabled.  Bridge the documented property
-				// to the backend property (NativeBufferBackend must not be modified).
-				if (System.getProperty(NATIVE_BACKEND_ENABLED_PROPERTY) == null) {
-					String enabled = System.getProperty(NATIVE_ENABLED_PROPERTY);
-					if (enabled != null) {
-						System.setProperty(NATIVE_BACKEND_ENABLED_PROPERTY, enabled);
-					}
-				}
 				sharedNativeBackend = NativeBufferBackend.tryLoad();
 				sharedNativeBackendResolved = true;
 			}
@@ -648,20 +626,10 @@ public class LocalBufferFile implements BufferFile {
 		catch (UnsupportedEncodingException e) {
 			throw new IllegalArgumentException("Unsupported parameter name", e);
 		}
-		Integer previous = userParms.put(name, value);
+		userParms.put(name, value);
 		if (nativeHandle != 0) {
 			try {
-				if (previous == null) {
-					nativeBackend.setParam(nativeHandle, name, value);
-				}
-				else {
-					// The native implementation rejects a duplicate parameter name while the
-					// Java implementation replaces the value: rebuild the native list.
-					nativeBackend.clearParams(nativeHandle);
-					for (String parmName : getParameterNames()) {
-						nativeBackend.setParam(nativeHandle, parmName, getParameter(parmName));
-					}
-				}
+				nativeBackend.setParam(nativeHandle, name, value);
 				// keep the header parameter order identical to the Java Hashtable order
 				nativeBackend.setParamOrder(nativeHandle, getParameterNames());
 			}
@@ -728,6 +696,14 @@ public class LocalBufferFile implements BufferFile {
 	 */
 	void setFileId(long id) {
 		fileId = id;
+		if (nativeHandle != 0) {
+			try {
+				nativeBackend.setFileId(nativeHandle, id);
+			}
+			catch (IOException e) {
+				nativeFailure("setFileId", e);
+			}
+		}
 	}
 
 	/**
@@ -745,6 +721,14 @@ public class LocalBufferFile implements BufferFile {
 	 */
 	void setBufferCount(int count) {
 		bufferCount = count;
+		if (nativeHandle != 0) {
+			try {
+				nativeBackend.setBufferCount(nativeHandle, count);
+			}
+			catch (IOException e) {
+				nativeFailure("setBufferCount", e);
+			}
+		}
 	}
 
 	/**
@@ -955,15 +939,6 @@ public class LocalBufferFile implements BufferFile {
 
 		if (nativeHandle != 0) {
 			nativeBackend.putFreeBlock(nativeHandle, index, nextFreeIndex);
-			// The Java implementation does not add the index to the free list here; that
-			// list is maintained by the caller, while the native implementation registers
-			// the index.  Restore the Java view of the list.
-			try {
-				nativeBackend.setFreeIndexes(nativeHandle, freeIndexes);
-			}
-			catch (IOException e) {
-				Msg.warn(this, "Failed to resynchronize native free index list: " + e);
-			}
 			return;
 		}
 
@@ -1154,7 +1129,8 @@ public class LocalBufferFile implements BufferFile {
 		if (nativeHandle != 0) {
 			nativeBackend.truncate(nativeHandle, indexCount);
 			this.bufferCount = indexCount;
-			// Free indexes beyond the new count no longer reference an existing block.
+			// prune the Java view of the free list with the same rule the native
+			// implementation applies: keep only indexes below the new count.
 			int[] trimmed = new int[freeIndexes.length];
 			int count = 0;
 			for (int freeIndex : freeIndexes) {
@@ -1163,9 +1139,6 @@ public class LocalBufferFile implements BufferFile {
 				}
 			}
 			freeIndexes = Arrays.copyOf(trimmed, count);
-			// The native implementation retains the index equal to indexCount; force the
-			// documented Java semantics on the native state as well.
-			nativeBackend.setFreeIndexes(nativeHandle, freeIndexes);
 			return;
 		}
 

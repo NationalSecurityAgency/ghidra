@@ -8,7 +8,7 @@ import java.util.Arrays;
 /**
  * Dual-mode test driver for {@link LocalBufferFile}.
  * <p>
- * Runs the same scenario against the Java implementation and against the native
+ * Runs the same scenarios against the Java implementation and against the native
  * implementation (selected with -Dghidra.db.nativeBuffers.enabled=true) so that the two
  * modes can be compared.  Plain main(), no JUnit.
  * <p>
@@ -22,14 +22,24 @@ import java.util.Arrays;
  *      --enable-native-access=ALL-UNNAMED db.buffers.LocalBufferFileDualModeTest \
  *      read &lt;file.gbf&gt;
  * </pre>
+ *
+ * The write command produces two files: {@code mode.gbf} (no free blocks) and
+ * {@code mode-free.gbf} (free chain 6 -> 7) so the on-disk free-list region can be
+ * compared between modes as well.
  */
 public class LocalBufferFileDualModeTest {
 
-	/** bufferSize used by the scenario; blockSize is BUFFER_SIZE + 5 = 4096 */
+	/** bufferSize used by the scenarios; blockSize is BUFFER_SIZE + 5 = 4096 */
 	private static final int BUFFER_SIZE = 4091;
 
-	/** number of payload blocks */
+	/** number of payload blocks in the no-free-file scenario */
 	private static final int PAYLOAD_BLOCKS = 5;
+
+	/** number of payload blocks in the free-list-file scenario */
+	private static final int FREE_PAYLOAD_BLOCKS = 6;
+
+	/** buffer count of the free-list-file scenario (payload 0..5 + free 6,7) */
+	private static final int FREE_BUFFER_COUNT = 8;
 
 	private static int failures = 0;
 
@@ -65,8 +75,8 @@ public class LocalBufferFileDualModeTest {
 	}
 
 	/**
-	 * Run the write scenario: create a buffer file, populate it, close it, reopen it
-	 * read-only and verify the persisted state.
+	 * Run both write scenarios: a buffer file without free blocks, then a buffer file
+	 * with a two-block free chain written to disk.
 	 * @param outDir output directory
 	 * @throws Exception on any failure
 	 */
@@ -74,6 +84,17 @@ public class LocalBufferFileDualModeTest {
 		if (!outDir.isDirectory() && !outDir.mkdirs()) {
 			throw new IllegalStateException("cannot create directory " + outDir);
 		}
+		writePlainFile(outDir);
+		writeFreeListFile(outDir);
+		System.out.println("RESULT " + (failures == 0 ? "PASS" : "FAIL"));
+	}
+
+	/**
+	 * Scenario 1: no free blocks, two parameters.
+	 * @param outDir output directory
+	 * @throws Exception on any failure
+	 */
+	private static void writePlainFile(File outDir) throws Exception {
 		File file = new File(outDir, "mode.gbf");
 		if (file.exists() && !file.delete()) {
 			throw new IllegalStateException("cannot delete " + file);
@@ -139,8 +160,7 @@ public class LocalBufferFileDualModeTest {
 
 		DataBuffer block5 = new DataBuffer(BUFFER_SIZE);
 		readBf.get(block5, PAYLOAD_BLOCKS);
-		step("reopen-empty-block5",
-			block5.isEmpty() && block5.getId() == -1,
+		step("reopen-empty-block5", block5.isEmpty() && block5.getId() == -1,
 			"empty=" + block5.isEmpty() + " id=" + block5.getId());
 
 		int[] frees = readBf.getFreeIndexes();
@@ -159,27 +179,89 @@ public class LocalBufferFileDualModeTest {
 
 		byte[] bytes = Files.readAllBytes(file.toPath());
 		System.out.println("SIZE=" + bytes.length + " BUFSIZE=" + bufferSize);
+		System.out.println("LEN=" + bytes.length);
 		System.out.println("SHA=" + sha256(bytes));
-		// normalized digest: zero the header file id (offsets 8..15) which is random
-		byte[] normalized = bytes.clone();
-		int limit = Math.min(16, normalized.length);
-		for (int i = 8; i < limit; i++) {
-			normalized[i] = 0;
-		}
-		System.out.println("SHA_NOFILEID=" + sha256(normalized));
-		System.out.println("RESULT " + (failures == 0 ? "PASS" : "FAIL"));
+		System.out.println("SHA_NOFILEID=" + sha256(zeroFileId(bytes)));
 	}
 
 	/**
-	 * Run the read scenario against an existing buffer file.
+	 * Scenario 2: blocks 0..5 plus an explicit two-block free chain 6 -> 7.
+	 * @param outDir output directory
+	 * @throws Exception on any failure
+	 */
+	private static void writeFreeListFile(File outDir) throws Exception {
+		File file = new File(outDir, "mode-free.gbf");
+		if (file.exists() && !file.delete()) {
+			throw new IllegalStateException("cannot delete " + file);
+		}
+
+		LocalBufferFile bf = new LocalBufferFile(file, BUFFER_SIZE);
+		System.out.println("NATIVE_BACKED_FREE=" + bf.isNativeBacked());
+		byte[][] expected = new byte[FREE_PAYLOAD_BLOCKS][];
+		for (int i = 0; i < FREE_PAYLOAD_BLOCKS; i++) {
+			byte[] payload = new byte[BUFFER_SIZE];
+			Arrays.fill(payload, (byte) (i * 31 + 7));
+			DataBuffer buf = new DataBuffer(BUFFER_SIZE);
+			buf.setData(payload);
+			buf.setId(200 + i);
+			buf.setEmpty(false);
+			bf.put(buf, i);
+			expected[i] = payload;
+		}
+		bf.putFreeBlock(6, 7);
+		bf.putFreeBlock(7, -1);
+		bf.setFreeIndexes(new int[] {6, 7});
+		step("free-put", bf.getIndexCount() == FREE_BUFFER_COUNT,
+			"count=" + bf.getIndexCount());
+		bf.close();
+
+		LocalBufferFile readBf = new LocalBufferFile(file, true);
+		step("free-reopen-count", readBf.getIndexCount() == FREE_BUFFER_COUNT,
+			"count=" + readBf.getIndexCount());
+		int[] frees = readBf.getFreeIndexes();
+		System.out.println("FREES2=" + join(frees));
+		step("free-reopen-frees", Arrays.equals(frees, new int[] {6, 7}),
+			"frees=" + join(frees));
+		boolean blocksOK = true;
+		for (int i = 0; i < FREE_PAYLOAD_BLOCKS; i++) {
+			DataBuffer buf = new DataBuffer(BUFFER_SIZE);
+			readBf.get(buf, i);
+			blocksOK &= !buf.isEmpty() && buf.getId() == 200 + i
+					&& Arrays.equals(buf.getData(), expected[i]);
+		}
+		step("free-reopen-blocks", blocksOK, "0.." + (FREE_PAYLOAD_BLOCKS - 1));
+		boolean freeEmpty = true;
+		for (int i = FREE_PAYLOAD_BLOCKS; i < FREE_BUFFER_COUNT; i++) {
+			DataBuffer buf = new DataBuffer(BUFFER_SIZE);
+			readBf.get(buf, i);
+			freeEmpty &= buf.isEmpty() && buf.getId() == -1;
+		}
+		step("free-reopen-free-blocks", freeEmpty,
+			"blocks " + FREE_PAYLOAD_BLOCKS + ".." + (FREE_BUFFER_COUNT - 1) + " empty");
+		readBf.close();
+
+		byte[] bytes = Files.readAllBytes(file.toPath());
+		System.out.println("LEN2=" + bytes.length);
+		System.out.println("SHA2=" + sha256(bytes));
+		System.out.println("SHA2_NOFILEID=" + sha256(zeroFileId(bytes)));
+	}
+
+	/**
+	 * Run the read scenario against an existing buffer file.  Both write layouts are
+	 * detected via {@link LocalBufferFile#getIndexCount()}.
 	 * @param file buffer file (.gbf)
 	 * @throws Exception on any failure
 	 */
 	private static void read(File file) throws Exception {
 		LocalBufferFile bf = new LocalBufferFile(file, true);
 		System.out.println("NATIVE_BACKED=" + bf.isNativeBacked());
-		System.out.println("COUNT=" + bf.getIndexCount());
+		int count = bf.getIndexCount();
+		System.out.println("COUNT=" + count);
 		System.out.println("BUFSIZE=" + bf.getBufferSize());
+
+		boolean freeLayout = count == FREE_BUFFER_COUNT;
+		int payloadBlocks = freeLayout ? FREE_PAYLOAD_BLOCKS : PAYLOAD_BLOCKS;
+		int idBase = freeLayout ? 200 : 100;
 
 		String[] names = bf.getParameterNames();
 		String[] sortedNames = names.clone();
@@ -194,22 +276,40 @@ public class LocalBufferFileDualModeTest {
 		System.out.println("PARAMS=" + params);
 		System.out.println("FREES=" + join(bf.getFreeIndexes()));
 
-		boolean allOK = bf.getIndexCount() >= PAYLOAD_BLOCKS
+		boolean allOK = (freeLayout || count >= PAYLOAD_BLOCKS)
 				&& bf.getBufferSize() == BUFFER_SIZE;
-		for (int i = 0; i < PAYLOAD_BLOCKS; i++) {
+		for (int i = 0; i < payloadBlocks; i++) {
 			byte[] payload = new byte[BUFFER_SIZE];
 			Arrays.fill(payload, (byte) (i * 31 + 7));
 			DataBuffer buf = new DataBuffer(BUFFER_SIZE);
 			bf.get(buf, i);
-			boolean ok = !buf.isEmpty() && buf.getId() == 100 + i
+			boolean ok = !buf.isEmpty() && buf.getId() == idBase + i
 					&& Arrays.equals(buf.getData(), payload);
 			System.out.println("BLOCK" + i + " " + (ok ? "PASS" : "FAIL"));
 			allOK &= ok;
 		}
-		boolean paramsOK = names.length == 2 && Integer.valueOf(1).equals(bf.getParameter("alpha"))
-				&& Integer.valueOf(2).equals(bf.getParameter("beta"));
-		System.out.println("PARAMS_CHECK " + (paramsOK ? "PASS" : "FAIL"));
-		allOK &= paramsOK;
+		if (freeLayout) {
+			int[] frees = bf.getFreeIndexes();
+			boolean freesOK = Arrays.equals(frees, new int[] {6, 7});
+			System.out.println("FREES_CHECK " + (freesOK ? "PASS" : "FAIL"));
+			allOK &= freesOK;
+			boolean freeEmpty = true;
+			for (int i = FREE_PAYLOAD_BLOCKS; i < FREE_BUFFER_COUNT; i++) {
+				DataBuffer buf = new DataBuffer(BUFFER_SIZE);
+				bf.get(buf, i);
+				boolean ok = buf.isEmpty() && buf.getId() == -1;
+				System.out.println("FREE_BLOCK" + i + " " + (ok ? "PASS" : "FAIL"));
+				freeEmpty &= ok;
+			}
+			allOK &= freeEmpty;
+		}
+		else {
+			boolean paramsOK = names.length == 2
+					&& Integer.valueOf(1).equals(bf.getParameter("alpha"))
+					&& Integer.valueOf(2).equals(bf.getParameter("beta"));
+			System.out.println("PARAMS_CHECK " + (paramsOK ? "PASS" : "FAIL"));
+			allOK &= paramsOK;
+		}
 		bf.close();
 		System.out.println("RESULT " + (allOK ? "PASS" : "FAIL"));
 	}
@@ -225,6 +325,15 @@ public class LocalBufferFileDualModeTest {
 			failures++;
 		}
 		System.out.println("STEP " + name + " " + (pass ? "PASS" : "FAIL") + " " + detail);
+	}
+
+	private static byte[] zeroFileId(byte[] bytes) {
+		byte[] normalized = bytes.clone();
+		int limit = Math.min(16, normalized.length);
+		for (int i = 8; i < limit; i++) {
+			normalized[i] = 0;
+		}
+		return normalized;
 	}
 
 	private static String join(int[] values) {

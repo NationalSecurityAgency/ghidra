@@ -60,7 +60,10 @@ import java.util.Properties;
 public final class NativeBufferBackend {
 
     private static final String DLL_NAME = "ghidra_native.dll";
-    private static final String ENABLED_PROP = "ghidra.db.native.buffers.enabled";
+    /** Canonical spelling (design docs / MVP plan); see {@link #enabled()}. */
+    private static final String ENABLED_PROP = "ghidra.db.nativeBuffers.enabled";
+    /** Legacy spelling, honoured only when the canonical property is absent. */
+    private static final String ENABLED_PROP_LEGACY = "ghidra.db.native.buffers.enabled";
     private static final String DLL_PROP = "ghidra.db.native.buffers.dll";
     /** Same DLL as the kernel, so its path override is honoured as a fallback. */
     private static final String DLL_PROP_LEGACY = "ghidra.native.kernel.dll";
@@ -100,7 +103,8 @@ public final class NativeBufferBackend {
     private final MethodHandle getParamNamesH, setParamOrderH;
     /* Optional bindings: null when the loaded build does not export the symbol. */
     private final MethodHandle deleteH, isReadOnlyH, setReadOnlyH, getFileIdH;
-    private final MethodHandle putFreeBlockH, truncateH;
+    /* Mandatory bindings: eager like the original core set. */
+    private final MethodHandle putFreeBlockH, truncateH, setFileIdH, setBufferCountH;
     private final MethodHandle peekH, pokeH, cloneH;
 
     private NativeBufferBackend(Arena libArena, int abi, SymbolLookup lib) {
@@ -156,6 +160,10 @@ public final class NativeBufferBackend {
             FunctionDescriptor.of(i32, i64, i32, i32));
         this.truncateH = bind(linker, lib, "gn_bfile_truncate",
             FunctionDescriptor.of(i32, i64, i32));
+        this.setFileIdH = bind(linker, lib, "gn_bfile_set_file_id",
+            FunctionDescriptor.of(i32, i64, i64));
+        this.setBufferCountH = bind(linker, lib, "gn_bfile_set_buffer_count",
+            FunctionDescriptor.of(i32, i64, i32));
         this.peekH = bindOptional(linker, lib, "gn_bfile_peek",
             FunctionDescriptor.of(i32, ptr, i32, ptr));
         this.pokeH = bindOptional(linker, lib, "gn_bfile_poke",
@@ -169,7 +177,7 @@ public final class NativeBufferBackend {
      * absent, its build-id mismatches, or a symbol is missing. Never throws.
      */
     public static NativeBufferBackend tryLoad() {
-        if (!Boolean.getBoolean(ENABLED_PROP)) {
+        if (!enabled()) {
             return null; // feature off by default: not a warning condition
         }
         Arena arena = null;
@@ -337,6 +345,23 @@ public final class NativeBufferBackend {
                 "native buffer backend does not provide " + name + " in this build");
         }
         return h;
+    }
+
+    /**
+     * Feature flag: canonical {@code ghidra.db.nativeBuffers.enabled}, falling back to the
+     * legacy {@code ghidra.db.native.buffers.enabled} when the canonical one is absent
+     * (canonical wins when both are set). {@code true}/{@code TRUE}/{@code 1} enable.
+     */
+    private static boolean enabled() {
+        String v = System.getProperty(ENABLED_PROP);
+        if (v == null) {
+            v = System.getProperty(ENABLED_PROP_LEGACY);
+        }
+        if (v == null) {
+            return false;
+        }
+        v = v.trim();
+        return v.equalsIgnoreCase("true") || v.equals("1");
     }
 
     private static void warn(String msg) {
@@ -612,6 +637,26 @@ public final class NativeBufferBackend {
         check(i32(truncateH, f, indexCount));
     }
 
+    /** Sets the file id written into the header (ABI §1.3). */
+    public void setFileId(long f, long fileId) throws IOException {
+        ensureOpen();
+        int rc = i32(setFileIdH, f, fileId);
+        if (rc == GN_E_ILLEGAL_ARG) {
+            throw new IllegalArgumentException(illegalArgMessage(rc));
+        }
+        check(rc);
+    }
+
+    /** Sets the buffer count, i.e. grows or shrinks the index space (ABI §1.3). */
+    public void setBufferCount(long f, int count) throws IOException {
+        ensureOpen();
+        int rc = i32(setBufferCountH, f, count);
+        if (rc == GN_E_ILLEGAL_ARG) {
+            throw new IllegalArgumentException(illegalArgMessage(rc));
+        }
+        check(rc);
+    }
+
     /**
      * Clones the file behind {@code f} to {@code newPath} (ABI: {@code gn_bfile_clone}).
      * The monitor argument is passed as NULL, i.e. no cancellation check.
@@ -709,6 +754,12 @@ public final class NativeBufferBackend {
     /** Path-only overload of {@link #poke(String, int, byte[])}, writing block 0. */
     public void poke(String path, byte[] bytes) throws IOException {
         poke(path, 0, bytes);
+    }
+
+    /** Native error text for a GN_E_ILLEGAL_ARG result, else a generic fallback. */
+    private String illegalArgMessage(int rc) {
+        String msg = lastError();
+        return msg == null || msg.isEmpty() ? "native error " + rc : msg;
     }
 
     /** True when the last native error is the ABI's "Bad buffer size" (§1.2). */
