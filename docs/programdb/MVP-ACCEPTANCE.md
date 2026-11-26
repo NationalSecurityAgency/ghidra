@@ -17,7 +17,7 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 | G3 | 真实工程语料，Java 侧打开 native 写出的工程 | ⚠️ **PASS（语料 N=1，见 §4.1）** 多轮 8/8 | `L0-STEP3-E2E.md` §3、`STEP5-G5-EVIDENCE.md`、`STEP5-CCODE-EVIDENCE.md` T2 |
 | G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ✅ **PASS（0 new failures）**：曾发现 1 个真实缺陷（`BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断，4 个 `db.RecoveryDBTest` 失败，DA34）；DA34+DA35 修复后整轮重取证 → 1639 tests / 9 fail（= 基线失败集，`NEW_FAILURES=0`）、`:FileSystem` **17/0**、`:DB:test` 320/0 | §3、§3.3 |
 | G5 | 端到端 + 进程被杀 → 重开 → 状态完整 | ✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期） | `STEP5-G5-EVIDENCE.md` |
-| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（+89%，+38.1 s）** | `PERF-ATTRIBUTION.md` |
+| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（两轮 D2-b 优化后 +38.5%，+16.2 s；优化前干净基线 +76%，带 JFR 的旧数字 +89%）** | `PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md` |
 | G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
 | G8 | 并发回归（多线程 get/release/create 双模式） | ✅ PASS（native/java 均 `CONC RESULT: PASS 0`；红态 `FAIL 4` 已证） | §3.4、`L0-STEP4-CONCURRENCY.md` |
 
@@ -127,19 +127,26 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 
 ## 6. G6：性能（FAIL）
 
-| 项 | 数值 |
-|---|---|
-| OFF 均值 | 42.7 s |
-| ON 均值 | 80.8 s |
-| 退化 | **+38.1 s / +89%** |
-| downcall 总数 | 11.48 M（buffer mgr）+ 11.9 k（buffer file） |
-| 折算到每次 buffer 取放 | ≈ 13.3 µs 净增 |
+| 项 | 优化前（干净基线） | D2-b 第一轮后 | D2-b 第二轮后（当前） |
+|---|---|---|---|
+| OFF 均值 | 40.6 s | 40.6 s | 42.15 s |
+| ON 均值 | 71.5 s | 59.0 s | **58.37 s** |
+| 退化 | +30.9 s / +76% | +18.4 s / +45% | **+16.2 s / +38.5%** |
+| downcall 总数（buffer mgr） | 11,451,624 | ~5,718,000 | ~5,717,000 |
+| 折算到每次 buffer 取放 | 2.70 µs | 3.22 µs | **2.84 µs** |
 
-归因（详见 `PERF-ATTRIBUTION.md`）：慢在**跨界调用编排**（varargs MethodHandle 195 ns vs 精确绑定 14 ns、每调用新建 4 KB Arena 185–290 ns、双向 4 KB 拷贝）+ **Rust 侧每次调用的重复克隆/两次全局锁/缓存落盘**；JFR 显示 storage+foreign 帧从 1.4% 升到 31.5%（≈ +24 s on-CPU）。
+> 口径说明：旧版本这里写的是 `+38.1 s / +89%`、`OFF 42.7 s / ON 80.8 s` —— 那一跑 ON 侧带了 `-XX:StartFlightRecording`，JFR 放大了绝对值（也把百分比从 +76% 抬到 +89%）。干净基线是 71.5 s / +30.9 s / +76%。两轮 D2-b 优化的完整记录见 `PERF-OPT-RESULT.md`（DA36）。
+
+原始归因（`PERF-ATTRIBUTION.md`）：**跨界调用编排**（varargs MethodHandle 195 ns vs 精确绑定 14 ns、每调用新建 4 KB Arena 185–290 ns、双向 4 KB 拷贝）+ **Rust 侧每次调用的重复克隆/两次全局锁/缓存落盘**；JFR 显示 storage+foreign 帧从 1.4% 升到 31.5%。
+
+两轮优化已把这些逐项消掉（精确绑定、线程内复用 Arena/平面、尺寸缓存、Rust 去重复拷贝 + `RwLock` 句柄表），代价是暴露了真正的剩余项（`PERF-OPT-RESULT.md` §4）：
+- 每次 get 都要从 `.gbf` **读回**被污染的缓存节点（`cache_reads=2,856,378` vs `cache_writes=665`），每行一次 seek+read；
+- Rust 侧查表+锁 161 ns、额外 4 KB 拷贝 61 ns —— 已远小于实测 2.84 µs/downcall，微优化到此为止；
+- 余额分散在 Java 胶水、FFI 边界、`.gbf` 读路径 syscall。
 
 **这是需要决策的项**：
 - 若"Rust 接管存储"是架构目标、性能不是本期验收项 → 把 G6 重新定义为"只做记录不作门禁"，MVP 判定为通过（并明确记录当前为负收益）。
-- 若性能确实是目标 → 需要进入 L1 的**批量/零拷贝 ABI**（预计可把退化压到 +10–20%；≤5% 需共享内存/mmap），这属于新的架构工作，不是 L0 打磨能解决的。
+- 若性能确实是目标 → 三条路（DA36）：**D2-c** 批量/零拷贝 ABI（架构级，可把 downcall 降一个量级）；**`.gbf` 缓存文件 I/O 缓冲**（中等成本、不动 ABI）；或继续压 Java 胶水（预期有限）。
 
 ## 7. 遗留与后续
 
@@ -158,5 +165,5 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 | 编号 | 问题 | 结论 |
 |---|---|---|
 | **D1** | native 模式下恢复快照被关闭；`db.RecoveryDBTest` 4 个用例失败 | **用户判定：真实缺陷，既不改测试也不豁免** → 根因是 `BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断（把 Q4 的"native 实例不写快照"扩大成"进程内一律不认恢复文件"）。修复方向与证据见 §3.2（DA34）。修复后 G4 复跑必须 0 new failures。 |
-| **D2** | G6 性能门禁（建议 ≤5%）实测 **+89%** | **用户选择 D2-b**：先做一轮廉价优化再复测（复用 Arena / `invokeExact` 精确绑定 / 删冗余 `getBufferSize` / Rust 去重复拷贝），预计 +89% → +10–20%；随后再决定是否进入 D2-c（批量/零拷贝 ABI）。 |
+| **D2** | G6 性能门禁（建议 ≤5%），优化前干净基线 **+76%**（+30.9 s） | **已执行 D2-b 两轮**：Java 侧精确绑定/复用平面/尺寸缓存 + Rust 侧去重复拷贝/`RwLock` 句柄表 ⇒ **+16.2 s / +38.5%**（downcall −50.1%、µs/downcall −12%，见 `PERF-OPT-RESULT.md`）。**未达 ≤+25% 中间目标**，微优化已收益递减；下一步待选：D2-c 批量/零拷贝 ABI、`.gbf` 缓存 I/O 缓冲、或把 G6 降级为只记录。 |
 | **D3** | 用户报告的两处并发缺陷（`releaseBuffer` 无锁共用平面；Rust `take_bm` 把并发变失败） | **核实为真、已修复（DA35）**：Java 门面复刻锁序 + Rust 每句柄 `Arc<Mutex<_>>` 排队；新增 G8 并发门禁（红态 `FAIL 4` / 141/144 内容错 → 绿态双模式 PASS）。修复后全部功能门禁重新取证：G1 320/0、G4 `NEW_FAILURES=0`、G2-sem/G3 8/8、一致性 CONSISTENT。 |

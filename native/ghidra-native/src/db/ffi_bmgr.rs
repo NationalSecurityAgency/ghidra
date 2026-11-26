@@ -14,11 +14,10 @@
 //! The export list is exactly the draft in `docs/programdb/design/
 //! l0-buffermgr-recon.md` §6.1 — same names, same parameter order.
 
-use std::collections::HashMap;
 use std::ffi::{c_char, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::bmgr::{cleanup_old_cache_files, Bm, BmError, BmErrorKind};
 use super::ffi_bfile::{monitor_cancelled, GnBuf, GnMonitor};
@@ -100,8 +99,8 @@ fn cpath_opt(p: *const c_char) -> Result<Option<String>, i32> {
 /// One handle slot.
 ///
 /// `bm` is shared (`Arc`) with every in-flight call, so a call that is already
-/// running keeps the manager alive after `gn_bmgr_dispose` removed the slot; the
-/// `Mutex` inside is the per-handle call lock required by
+/// running keeps the manager alive after `gn_bmgr_dispose` took the slot's
+/// reference; the `Mutex` inside is the per-handle call lock required by
 /// `docs/programdb/design/l0-abi-draft.md:227` ("同一个句柄允许跨线程调用 …
 /// Rust 内部对每个句柄加一把 Mutex").
 struct Slot {
@@ -115,18 +114,36 @@ struct Slot {
 #[derive(Default)]
 struct Table {
     next_index: u32,
-    slots: HashMap<u32, Slot>,
+    /// Indexed by [`slot_index`].  Indexes are handed out monotonically and are
+    /// never reused; a disposed slot stays behind as a tombstone (`bm == None`)
+    /// so this `Vec` keeps the index -> slot mapping stable and a stale handle
+    /// keeps reporting `GN_E_BAD_HANDLE`.
+    slots: Vec<Slot>,
 }
 
-static HANDLES: LazyLock<Mutex<Table>> = LazyLock::new(|| Mutex::new(Table::default()));
+/// The handle table — read-mostly, so lookups take it **shared**.
+///
+/// Every downcall performs exactly one lookup while the table is only mutated by
+/// `gn_bmgr_open` / `gn_bmgr_close` / `gn_bmgr_dispose`.  A plain `Mutex` made
+/// all ~5.7 M lookups per headless analysis — from 4+ analysis threads — queue
+/// on the same lock; with an `RwLock` the lookup path only takes the shared side
+/// (several threads may hold it at once) and the exclusive side still orders
+/// insert/close/dispose against every running lookup.
+static HANDLES: LazyLock<RwLock<Table>> = LazyLock::new(|| RwLock::new(Table::default()));
 
-/// Lock the handle table, recovering from a poisoned mutex.
-fn lock_handles() -> MutexGuard<'static, Table> {
-    HANDLES.lock().unwrap_or_else(|e| e.into_inner())
+/// Take the handle table shared (lookup path), recovering from a poisoned lock.
+fn read_handles() -> RwLockReadGuard<'static, Table> {
+    HANDLES.read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Take the handle table exclusively (insert / close / dispose), recovering from
+/// a poisoned lock.
+fn write_handles() -> RwLockWriteGuard<'static, Table> {
+    HANDLES.write().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Lock one handle's manager, recovering from a poisoned mutex exactly like
-/// [`lock_handles`], so a panicking call does not brick the handle.
+/// [`read_handles`], so a panicking call does not brick the handle.
 fn lock_bm(cell: &Mutex<Bm>) -> MutexGuard<'_, Bm> {
     cell.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -157,45 +174,58 @@ fn encode(idx: u32, gen: u32) -> u64 {
 
 /// Insert a manager and return its opaque handle.
 fn insert_bm(bm: Bm) -> u64 {
-    let mut table = lock_handles();
+    let mut table = write_handles();
     let idx = table.next_index;
     table.next_index = table.next_index.wrapping_add(1);
     let gen = 1;
-    table.slots.insert(
-        idx,
-        Slot {
-            gen,
-            bm: Some(Arc::new(Mutex::new(bm))),
-            closed: false,
-        },
-    );
+    let slot = Slot {
+        gen,
+        bm: Some(Arc::new(Mutex::new(bm))),
+        closed: false,
+    };
+    let at = idx as usize;
+    if at < table.slots.len() {
+        // Only reachable if `next_index` wrapped a u32; keep the slot aligned.
+        table.slots[at] = slot;
+    } else {
+        debug_assert_eq!(at, table.slots.len(), "handle table index out of sync");
+        table.slots.push(slot);
+    }
     encode(idx, gen)
 }
 
 /// Resolve `h` to its shared manager cell.
 ///
-/// Clones the `Arc` while the table lock is held and returns with the table
-/// lock **released**, so the caller can take the per-handle lock without ever
-/// holding both (see [`with_bm`]).
+/// Clones the `Arc` while the table's **shared** lock is held and returns with
+/// that lock released, so the caller can take the per-handle mutex without ever
+/// holding both (see [`with_bm`]).  The generation check and the closed/disposed
+/// state are validated under that lock: an unknown index or a stale generation
+/// is `GN_E_BAD_HANDLE`, a closed manager is `GN_E_CLOSED`, and a disposed one
+/// (tombstone) is `GN_E_BAD_HANDLE` again.
 fn lookup_cell(h: u64) -> Result<Arc<Mutex<Bm>>, i32> {
-    let table = lock_handles();
-    match table.slots.get(&slot_index(h)) {
+    let table = read_handles();
+    match table.slots.get(slot_index(h) as usize) {
         Some(slot) if slot.gen == handle_gen(h) => match &slot.bm {
             Some(cell) if !slot.closed => Ok(Arc::clone(cell)),
-            _ => Err(closed()),
+            // Closed, not yet disposed: the handle is still known to the table.
+            Some(_) => Err(closed()),
+            // Disposed tombstone: the handle is gone.
+            None => Err(bad_handle()),
         },
+        // Slot never allocated (or `Vec` not grown that far) / generation stale.
         _ => Err(bad_handle()),
     }
 }
 
 /// Run `f` on the handle's manager while holding only that handle's lock.
 ///
-/// Lock order is fixed: the global table mutex is taken, the `Arc` is cloned,
-/// the table mutex is dropped, and only then is the per-handle mutex taken.  The
-/// table mutex is never held across a per-handle lock (nor re-taken while one is
-/// held), so different handles do not serialize against each other and the two
-/// locks cannot be taken in opposite orders.  Concurrent calls on the *same*
-/// handle queue on its mutex, as `l0-abi-draft.md:227` requires.
+/// Lock order is fixed: the handle table is taken shared, the generation and
+/// closed state are checked, the `Arc` is cloned, the table lock is released,
+/// and only then is the per-handle mutex taken.  The table lock is never held
+/// across a per-handle lock (nor re-taken while one is held), so different
+/// handles do not serialize against each other and the two locks cannot be taken
+/// in opposite orders.  Concurrent calls on the *same* handle still queue on its
+/// mutex, as `l0-abi-draft.md:227` requires (gate G8).
 fn with_bm<T>(h: u64, f: impl FnOnce(&mut Bm) -> Result<T, i32>) -> Result<T, i32> {
     let cell = lookup_cell(h)?;
     let mut bm = lock_bm(&cell);
@@ -251,13 +281,20 @@ pub extern "C" fn gn_bmgr_close(bm: u64) -> i32 {
         // per-handle lock: an in-flight call finishes first, and every later
         // call sees GN_E_CLOSED without ever touching the disposed manager.
         let cell = {
-            let mut table = lock_handles();
-            match table.slots.get_mut(&slot_index(bm)) {
-                Some(slot) if slot.gen == handle_gen(bm) && !slot.closed => {
-                    slot.closed = true;
-                    slot.bm.clone()
+            let mut table = write_handles();
+            match table.slots.get_mut(slot_index(bm) as usize) {
+                Some(slot) if slot.gen == handle_gen(bm) => {
+                    if slot.closed {
+                        // Already closed: report GN_E_CLOSED below.
+                        None
+                    } else if slot.bm.is_some() {
+                        slot.closed = true;
+                        slot.bm.clone()
+                    } else {
+                        // Disposed tombstone.
+                        return bad_handle();
+                    }
                 }
-                Some(slot) if slot.gen == handle_gen(bm) => None,
                 _ => return bad_handle(),
             }
         };
@@ -278,15 +315,13 @@ pub extern "C" fn gn_bmgr_dispose(bm: u64) -> i32 {
     ffi_body!({
         // Take the slot out of the table first: later calls with this handle see
         // GN_E_BAD_HANDLE, while an in-flight call keeps its cloned `Arc` — and
-        // therefore the `Bm` — alive until it returns.
+        // therefore the `Bm` — alive until it returns.  The (now empty) slot
+        // stays as a tombstone so the index is never reused.
         let cell = {
-            let mut table = lock_handles();
-            let idx = slot_index(bm);
-            let ours = matches!(table.slots.get(&idx), Some(slot) if slot.gen == handle_gen(bm));
-            if ours {
-                table.slots.remove(&idx).and_then(|slot| slot.bm)
-            } else {
-                None
+            let mut table = write_handles();
+            match table.slots.get_mut(slot_index(bm) as usize) {
+                Some(slot) if slot.gen == handle_gen(bm) => slot.bm.take(),
+                _ => None,
             }
         };
         if let Some(cell) = cell {
@@ -436,8 +471,11 @@ pub extern "C" fn gn_bmgr_get_buffer(
             if b.data_len as usize != bs {
                 return Err(illegal("Bad buffer size"));
             }
-            let data = m.get_buffer(id).map_err(map_bm)?;
-            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), b.data, bs) };
+            // One copy, straight from the cache plane into the caller's plane:
+            // the manager keeps the cache plane for reuse, so no intermediate
+            // `Vec` is built here.
+            let dst = unsafe { std::slice::from_raw_parts_mut(b.data, bs) };
+            m.copy_buffer_into(id, dst).map_err(map_bm)?;
             b.id = id;
             b.empty = 0;
             b.dirty = 0;
@@ -474,8 +512,8 @@ pub extern "C" fn gn_bmgr_create_buffer(bm: u64, inout: *mut GnBuf, out_id: *mut
             if b.data_len as usize != bs {
                 return Err(illegal("Bad buffer size"));
             }
-            let (id, data) = m.create_buffer().map_err(map_bm)?;
-            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), b.data, bs) };
+            let dst = unsafe { std::slice::from_raw_parts_mut(b.data, bs) };
+            let id = m.create_buffer_into(dst).map_err(map_bm)?;
             b.id = id;
             b.empty = 0;
             b.dirty = 1;
@@ -511,8 +549,10 @@ pub extern "C" fn gn_bmgr_release_buffer(
             if b.data_len as usize != bs {
                 return Err(illegal("Bad buffer size"));
             }
-            let data = unsafe { std::slice::from_raw_parts(b.data, bs) }.to_vec();
-            m.release_buffer(id, &data, dirty != 0, empty != 0)
+            // Hand the caller's plane over as a borrow: `Bm` copies it once into
+            // the buffer manager's own plane (no intermediate `to_vec()` here).
+            let data = unsafe { std::slice::from_raw_parts(b.data, bs) };
+            m.release_buffer(id, data, dirty != 0, empty != 0)
                 .map_err(map_bm)
         }) {
             Ok(()) => GN_OK,
@@ -1614,5 +1654,96 @@ mod tests {
             "allocated count must equal the successful creations"
         );
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    /// Same-handle serialization after the handle table became read-mostly: with
+    /// the manager mutex held (as a long call would hold it), a second call on
+    /// that handle must **block** until the first finishes and then return
+    /// `GN_OK` — it may neither fail (`GN_E_ILLEGAL_STATE` / "handle is in use",
+    /// the removed `take_bm`/`put_bm` behaviour) nor run concurrently.
+    #[test]
+    fn second_call_on_one_handle_waits_for_the_first() {
+        let h = open_bm(1024, 10);
+
+        // Hold the manager exactly like an in-flight call does.
+        let cell = lookup_cell(h).expect("a live handle must resolve");
+        let guard = lock_bm(&cell);
+
+        let finished = Arc::new(AtomicBool::new(false));
+        let queued = {
+            let finished = Arc::clone(&finished);
+            std::thread::spawn(move || {
+                let mut bs: i32 = 0;
+                let rc = gn_bmgr_get_buffer_size(h, &mut bs);
+                let msg = last_error();
+                finished.store(true, Ordering::SeqCst);
+                (rc, msg)
+            })
+        };
+
+        // Give the queued call ample time to (wrongly) return early.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(
+            !finished.load(Ordering::SeqCst),
+            "a call on a busy handle must queue on its mutex, not race or fail"
+        );
+
+        drop(guard);
+        let (rc, msg) = queued.join().expect("the queued call must not panic");
+        assert_eq!(rc, GN_OK, "the queued call failed: {msg:?}");
+        assert!(finished.load(Ordering::SeqCst));
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    /// The new lookup path must keep the exact ABI codes: a stale generation or
+    /// a disposed handle is `GN_E_BAD_HANDLE` (-100), a closed-but-known handle is
+    /// `GN_E_CLOSED` (-3), and the messages stay byte-identical to Java's.
+    #[test]
+    fn lookup_rejects_stale_and_closed_handles_with_their_abi_codes() {
+        // Pin the numbers the Java side compares against.
+        assert_eq!(GN_E_BAD_HANDLE, -100);
+        assert_eq!(GN_E_CLOSED, -3);
+
+        let h = open_bm(1024, 10);
+        let (idx, gen) = (slot_index(h), handle_gen(h));
+        // Same slot, generation + 1: never handed out.
+        let stale = encode(idx, gen.wrapping_add(1));
+        // Same generation, slot far past the end of the table.
+        let unknown = encode(idx.wrapping_add(1000), gen);
+
+        let mut bs: i32 = 0;
+        assert_eq!(gn_bmgr_get_buffer_size(stale, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(last_error(), "bad handle");
+        assert!(matches!(lookup_cell(stale), Err(GN_E_BAD_HANDLE)));
+
+        assert_eq!(gn_bmgr_get_buffer_size(unknown, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(last_error(), "bad handle");
+        assert!(matches!(lookup_cell(unknown), Err(GN_E_BAD_HANDLE)));
+
+        // The live handle is unaffected by the rejected lookups.
+        assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_OK);
+        assert_eq!(bs, 1019);
+
+        // Closed but still in the table: GN_E_CLOSED with Java's message.
+        assert_eq!(gn_bmgr_close(h), GN_OK);
+        assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_CLOSED);
+        assert_eq!(last_error(), "buffer manager is closed");
+        // A stale generation of the closed slot is still a bad handle, not closed.
+        assert_eq!(gn_bmgr_get_buffer_size(stale, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(last_error(), "bad handle");
+        // Closing twice reports closed again (the slot is known).
+        assert_eq!(gn_bmgr_close(h), GN_E_CLOSED);
+        assert_eq!(last_error(), "buffer manager is closed");
+
+        // Disposed: the slot becomes a tombstone and the handle is unknown again.
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(last_error(), "bad handle");
+        assert!(matches!(lookup_cell(h), Err(GN_E_BAD_HANDLE)));
+
+        // Dispose stays idempotent, also for handles that were never inserted.
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        assert_eq!(gn_bmgr_dispose(unknown), GN_OK);
+        assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_BAD_HANDLE);
     }
 }

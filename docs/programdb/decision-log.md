@@ -351,6 +351,42 @@ public static boolean canRecover(BufferFileManager bfMgr) {
 
 - DA34：已落地（`BufferMgr.canRecover` 改为始终委派磁盘检查；`:FileSystem:test` 17/0、`:DB:test` 320/0、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
 
+## DA36 — D2-b 两轮优化的结果与判定：G6 仍 FAIL，微优化已到收益递减（2026-11-27）
+
+### 背景
+
+DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做一轮廉价优化再复测（计划 `docs/programdb/design/l0-perf-opt-plan.md`）。
+
+### 结果（同一机器、同一工作负载：WinHelloCPP.exe 导入 + 全量分析）
+
+| 阶段 | ON 均值 | OFF 均值 | 净增 | downcalls | µs/downcall |
+|---|---|---|---|---|---|
+| 优化前干净基线 | 71.5 s | 40.6 s | +30.9 s（+76%） | 11,451,624 | 2.70 |
+| 第一轮 O1+O2+O3（Java，`372dd2f75c`） | 59.0 s | 40.6 s | +18.4 s（+45%） | ~5,718,000 | 3.22 |
+| 第二轮 O4+O5（Rust，本提交） | 58.37 s | 42.15 s | **+16.2 s（+38.5%）** | ~5,717,000 | **2.84** |
+
+- 两轮合计：开销 **−40%**、downcall **−50.1%**、每次 downcall **−12%**；仍未达 G6 的 ≤+5%，也未达本轮 ≤+25% 的中间目标。
+- 第一轮：精确 `invokeExact` 绑定（12–14 ns vs 138–195 ns）、`ThreadLocal` 复用 Arena/平面（每次操作 4 次分配→0）、`bufferSize` 缓存（每取放 4→2 次 downcall）。
+- 第二轮：`release` 不再 `to_vec()`（借用调用方平面）、`copy_buffer_into`/`create_buffer_into` 直接一次拷进调用方平面、平面池（稳态零分配）、`HANDLES` 改 `RwLock<Table{slots}>`（每次 downcall 只取共享读锁，写锁只在 insert/close/dispose，锁序不变）。
+- 实测（一次性插桩后已移除）：`get=2,856,194 release=2,857,686 cache_writes=665 cache_reads=2,856,378`；Rust 侧查表+锁 **161 ns**、额外 4 KB 拷贝 **61 ns** ⇒ 句柄/锁/拷贝已远小于实测 2.84 µs/downcall。剩余成本在 Java 胶水 + FFI 边界 + `.gbf` 缓存读路径 syscall（每次 get 都从 `.gbf` 读回被污染的缓存节点）。
+
+### 决定
+
+1. **G6 判定保持 FAIL**，`MVP-ACCEPTANCE.md` 按新数字更新（+38.5%），不再以"优化中"占位。
+2. 停止对 Rust 句柄/拷贝的微优化（收益递减，已用证据证明）。
+3. 决策权交用户，三条路：**D2-c** 批量/零拷贝 ABI（架构级，降 downcall 一个量级）；`.gbf` 缓存文件 I/O 缓冲（中等成本，不动 ABI）；或接受现状并把 G6 降级为"只记录不作门禁"。
+4. 两轮优化本身**保留**（无功能回归：导出 629,646 B / `FA9721542076F70C…` 与优化前逐字节相同，G2-sem/G3 8/8、`CONC`/`DUAL` 双模式 PASS、cargo 88 passed）。
+
+### 教训
+
+- **性能数字必须标注测量条件**：带 JFR 的一跑把 +76% 报成了 +89%，差 13 个百分点；干净基线要单独测。
+- **downcall 次数减半 ≠ 时间减半**：要按"每次调用成本"和"调用构成"两层看，否则会误判下一步该优化哪里。
+- 先量"操作构成"（get/release/cache 读写）再决定优化方向，比按代码直觉猜快得多——本轮正是靠这条把方向从"Rust 锁"纠正到"缓存文件 I/O"。
+
+### 状态
+
+- 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
+- 未闭合：G6（等用户选 D2-c / 缓存 I/O / 降级）、G3 语料债。
 ## DA35 — 并发缺陷：门面 native 分支必须复刻 Java 锁序，Rust 端并发要排队不能报错（2026-11-27）
 
 ### 背景
@@ -403,4 +439,5 @@ public static boolean canRecover(BufferFileManager bfMgr) {
 - DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
 - DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
 - DA35：已落地（并发缺陷 F1/F3：`releaseBuffer` 复刻 Java 锁序、Rust 每句柄 `Arc<Mutex<_>>` 排队、新增 G8 并发门禁；红态 `corrupted=false` + 141/144 内容错、绿态双模式 PASS；`cargo test --lib` 86 passed、一致性 CONSISTENT `9AF5B87F…`、G1 320/0、G4 `NEW_FAILURES=0`（FileSystem 17/0）、G2-sem/G3 各 8/8；明细 `docs/programdb/L0-STEP4-CONCURRENCY.md`）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；未闭合项 = G6 性能（FAIL，D2-b 优化进行中）、G3 语料覆盖（候补 ARM/大型/跨版本样本）。
+- DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**，等用户选 D2-c / 缓存 I/O 缓冲 / 降级）。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口但 G6 未达门（DA36）；G3 语料覆盖（候补 ARM/大型/跨版本样本）。

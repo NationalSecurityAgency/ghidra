@@ -1,0 +1,70 @@
+# L0 D2-b 性能优化结果（两轮）
+
+对象：native BufferMgr 数据面（`NativeBufferMgrBackend` ⇄ `ghidra_native.dll`）。
+工作负载：`WinHelloCPP.exe`（110,592 B）导入 + 全量分析，每轮全新项目目录，`-Xmx2g`。
+测量方式：交替运行（OFF/ON 交替，避免机器漂移），ON 侧读 `[L0] nativeBufferMgr downcalls=` 计数。
+
+## 0. 一句话结论
+
+两轮廉价优化把 native 相对纯 Java 的开销从 **+30.9 s（+76%）** 压到 **+16.2 s（+38.5%）**，downcall 次数 **−50.1%**、每次 downcall 成本 **−12%**；**仍未达到 G6 的 ≤+5%（也未达到本轮 ≤+25% 的中间目标）**。剩余成本已不在"句柄锁 + 拷贝"这一层：Rust 侧查表+锁 161 ns/次、4 KB 拷贝 61 ns/次，合计远小于实测 2.84 µs/次。要继续收窄必须动架构（批量 ABI / 零拷贝）或 `.gbf` 缓存文件 I/O。
+
+## 1. 三轮数字（同一机器、同一工作负载）
+
+| 阶段 | ON 均值 | OFF 均值 | 净增 | downcalls | µs/downcall |
+|---|---|---|---|---|---|
+| 优化前（干净基线） | 71.5 s（单跑） | 40.6 s | **+30.9 s（+76%）** | 11,451,624 | 2.70 |
+| 第一轮 O1+O2+O3（Java） | 59.0 s（57.4/59.5/60.0） | 40.6 s | **+18.4 s（+45%）** | ~5,718,000 | 3.22 |
+| 第二轮 O4+O5（Rust） | **58.37 s（57.8/58.4/58.9）** | **42.15 s（41.7/42.6）** | **+16.2 s（+38.5%）** | ~5,717,000 | **2.84** |
+
+> 注明两处口径差异：①`PERF-ATTRIBUTION.md` 里的 **+89%（80.8 s）** 是在 ON #1 上带 `-XX:StartFlightRecording` 跑出来的，JFR 放大了绝对值；干净基线是 71.5 s。②第一轮之后 µs/downcall 反而升高（2.70→3.22）是"次数减半而总时长没同比减半"的算术结果，不是某处变慢；第二轮把它降到 2.84。
+
+## 2. 第一轮（O1+O2+O3，Java 侧，提交 `372dd2f75c`）
+
+只改 `Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java`（+358/−99）；`BufferMgr.java` 零改动，锁与错误文案逐字不变。
+
+- **O1 精确绑定**：热路径导出（`get/create/release buffer`、所有 `(i64,ptr)` 出参调用）改走精确类型的 `MethodHandle.invokeExact` 包装（12–14 ns），替代通用 `invokeWithArguments`（138–195 ns）；冷门导出保留通用路径。
+- **O2 复用平面**：`ThreadLocal<Scratch>` 持有 1 个 confined `Arena` + 只增不减的数据平面 + 可复用出参平面，每次缓冲操作从 4 次分配降到 0；线程私有，因此 G8 并发门禁不受影响。
+- **O3 尺寸缓存**：每句柄缓存 `bufferSize`（`open` 时填、`close/dispose` 时丢、新增 `refreshBufferSize()` 逃生口），`get/create/release` 不再各发一次 `gn_bmgr_get_buffer_size` → **每取放 4 次 downcall 变 2 次**。
+
+门禁：`CONC RESULT: PASS 0`（java+native）、`DUAL RESULT: PASS 0`（java+native）、`BufferMgrTest` 9/0 + `LocalBufferFileTest` 3/0 两模式绿、导出 JSON 与 OFF 逐字节相同（629,646 B，sha256 `FA9721542076F70C…`）。
+
+工具坑：Gradle CLI 的 `-Dghidra.db.nativeBufferMgr.enabled=true` **不会传给 fork 的测试 JVM**（`gradle/javaTestProject.gradle` 固定 `jvmArgs`），必须用 init 脚本 `systemProperty(...)` 并加 `--rerun`。
+
+## 3. 第二轮（O4+O5，Rust 侧）
+
+只改 `native/ghidra-native/src/db/{bmgr.rs,ffi_bmgr.rs}`（+262/−56）；**C ABI、`ghidra_native_db.h`、`GN_ABI_VERSION`、Java 全部零改动**。
+
+- **O4 去掉重复拷贝**：`gn_bmgr_release_buffer` 不再 `to_vec()`，直接把调用方平面 `&[u8]` 借给内核；新增 `Bm::copy_buffer_into` / `create_buffer_into` 让 `get/create` 一次拷进调用方平面；`cache_write` 不再克隆平面；`Bm` 增加平面池（`MAX_POOLED_PLANES=8`，`dispose` 清空），稳态取放零分配。一次"取+放"循环的净拷贝 **3 次 → 2 次**。
+- **O5 把全局句柄表锁移出排他路径**：`HANDLES` 从 `Mutex<HashMap>` 改为 `RwLock<Table{ next_index, slots: Vec<Slot> }>`，**每次 downcall 只取共享读锁**做代号校验 + `Arc::clone`，写锁只在 insert/close/dispose；被 dispose 的槽保留为墓碑，索引与代号映射稳定、旧句柄不会复活。锁序不变：表读锁 → 校验 → `Arc::clone` → **放表锁** → 每句柄 Mutex → 函数体。并发调用仍在每句柄 Mutex 上排队（G8 不变）。
+- 有意保留：空缓冲路径仍把（Java 侧已清零的）平面拷进管理器——若跳过就会把复用平面里的陈旧字节留在 `.gbf` 里。
+
+门禁：`cargo test --lib` **88 passed**（新增 2 个：`second_call_on_one_handle_waits_for_the_first` 证明排队而非报错、`lookup_rejects_stale_and_closed_handles_with_their_abi_codes` 钉死 `-100`/`-3`）；`cargo build --release` exit 0；`RESULT: CONSISTENT`（DLL 374,272 B sha256 `229ce0890f482702c8110f70512b6db9f406cd42a52c0cd7429b23be6c5d735f` = props = jar）；`CONC`/`DUAL` 双模式 `PASS 0`；导出 629,646 B / `FA9721542076F70C…` 与第一轮及优化前逐字节相同；G2-sem 8/8、G3 8/8。
+
+## 4. 剩余 +16.2 s 花在哪（实测，非推测）
+
+一次性插桩（已完整移除，`grep -c 'TEMPORARY|BMSTAT|STAT_|tmp_bench'` = 0）得到同一工作负载的操作构成：
+
+```
+[BMSTAT] get=2856194 release=2857686 cache_writes=665 cache_reads=2856378
+[L0] nativeBufferMgr downcalls=5715477
+```
+
+- 磁盘缓存**写**只有 **665 次**，**读**却有 **2.86 M 次** —— 热路径是"每次 get 都把被污染的缓存节点从 `.gbf` 读回来"（`seek` + 读前缀 + 读 4 KB 载荷），每行一次 I/O 往返。
+- Rust 侧微基准（调试构建，随后移除）：**查表+加锁 161 ns/次**、**额外 4 KB 拷贝 61 ns/次** ⇒ 句柄/锁/拷贝三者合计仍远小于实测 **2.84 µs/downcall**。
+- 因此剩下的 2.84 µs 分散在：Java 侧每次调用的胶水（`invokeExact` 装配、段/平面处理、计数）、FFI 边界本身、以及 `.gbf` 读路径的系统调用（`bfile.rs` 每次 `put/get` 约 3–6 次 syscall；Java 的 `RandomAccessFile` 同样有 syscall，但增量由 Rust 侧承担）。
+
+**结论：仅靠对 Rust 句柄/拷贝做微优化已到收益递减。** 继续压需要任一条：
+1. **批量 ABI / 零拷贝**（D2-c，架构级）：一次 downcall 传多个缓冲、或 mmap 共享窗口，直接把 5.7 M 次调用降一个量级；
+2. **`.gbf` 缓存文件 I/O 缓冲**：避免每次读都 `seek`+`read`+`metadata`（保持 `.gbf` 格式与 G2/G3 语义不变）；
+3. Java 胶水层再压（预期有限）。
+
+## 5. 判定
+
+- **G6 仍为 FAIL**（+38.5%，目标 ≤+5%）。D2-b 的价值是证明了"廉价优化能拿到 −40% 开销、−50% downcall"，但也证明了**继续微优化无法达门**。
+- 决策点交用户：进入 **D2-c**（批量/零拷贝 ABI，新架构工作，需重新设计数据面契约与门禁）／接受当前数字并把 G6 降级为"只记录不作门禁"／先做第 2 项（缓存 I/O 缓冲，中等成本、不动 ABI）。
+
+## 6. 产物
+
+- 提交：`372dd2f75c`（第一轮 O1+O2+O3）、本轮（O4+O5）、`372dd2f75c` 之前为 `cf5b25c59c`（并发修复 DA35）。
+- 计划与证据：`docs/programdb/design/l0-perf-opt-plan.md`、`docs/programdb/PERF-ATTRIBUTION.md`（原始归因）、本文档。
+- 驱动与脚本：`docs/programdb/tools/BufferMgrConcurrencyTest.java`、`BufferMgrDualModeTest.java`、`compare-db.ps1`、`ExportStateScript.java`；E2E 脚本 `%TEMP%\e2e-db45-run.ps1`。

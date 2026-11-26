@@ -54,6 +54,15 @@ const INITIAL_BUFFER_TABLE_SIZE: i32 = 1024;
 /// LocalBufferFile.java:93 — `BUFFER_PREFIX_SIZE`.
 const BUFFER_PREFIX_SIZE: i32 = 5;
 
+/// Upper bound on the byte planes `Bm` keeps for reuse (`pooled_planes`).
+///
+/// A plane is only pooled while it is *out of* the memory cache — i.e. between a
+/// `copy_buffer_into`/`create_buffer` handing its bytes to the caller and the
+/// matching `release_buffer` giving them back — so the number of planes that can
+/// ever be in the pool is bounded by the concurrent in-flight calls, not by the
+/// cache size.  The cap only exists to keep an idle manager small.
+const MAX_POOLED_PLANES: usize = 8;
+
 /// LocalBufferFile.getRecommendedBufferSize(int) (LocalBufferFile.java:1586).
 ///
 /// Used by `gn_bmgr_open` when no source file is supplied (BufferMgr.java:216).
@@ -360,6 +369,10 @@ pub struct Bm {
     cache_size: i32,
     buffers_on_hand: i32,
     free_buffers: Vec<Vec<u8>>,
+    /// Spare `buffer_size` planes lifted out of the memory cache by
+    /// [`Bm::copy_buffer_into`], waiting to be filled by the next
+    /// [`Bm::release_buffer`] instead of allocating a fresh `Vec` per call.
+    pooled_planes: Vec<Vec<u8>>,
     cache_hits: i64,
     cache_misses: i64,
     low_water_mark: i32,
@@ -467,6 +480,7 @@ impl Bm {
             cache_size: 0,
             buffers_on_hand: 0,
             free_buffers: Vec::new(),
+            pooled_planes: Vec::new(),
             cache_hits: 0,
             cache_misses: 0,
             low_water_mark: 0,
@@ -561,6 +575,7 @@ impl Bm {
         self.current_checkpoint_head = None;
         self.baseline_checkpoint_head = 0;
         self.nodes.clear();
+        self.pooled_planes.clear();
         self.cache_head = 0;
         self.cache_tail = 0;
         self.lock_count = 0;
@@ -859,12 +874,38 @@ impl Bm {
         self.free_buffers.push(buf);
     }
 
+    /// Keep `buf` for reuse by the next [`Bm::release_buffer`] (see
+    /// [`MAX_POOLED_PLANES`]).  Planes of any other size are simply dropped.
+    fn pool_plane(&mut self, buf: Vec<u8>) {
+        if buf.len() == self.buffer_size.max(0) as usize
+            && self.pooled_planes.len() < MAX_POOLED_PLANES
+        {
+            self.pooled_planes.push(buf);
+        }
+    }
+
+    /// `data` copied into a plane of exactly `data.len()` bytes — a pooled plane
+    /// when one is available, a fresh allocation otherwise.  This is the single
+    /// copy `release_buffer` makes; the FFI layer no longer copies on its side.
+    fn plane_from(&mut self, data: &[u8]) -> Vec<u8> {
+        match self.pooled_planes.pop() {
+            Some(mut buf) if buf.len() == data.len() => {
+                buf.copy_from_slice(data);
+                buf
+            }
+            _ => data.to_vec(),
+        }
+    }
+
     fn cache_write(&mut self, n: NodeId, index: i32) -> BmResult<()> {
         let id = self.nodes[n].id;
         let empty = self.nodes[n].buf_empty;
-        let data = self.nodes[n].buffer.clone();
+        // Borrow the plane instead of cloning it: `nodes` and `cache_file` are
+        // disjoint fields, so the immutable borrow of the node and the mutable
+        // borrow of the cache file coexist (no extra 4 KB copy per disk write).
+        let data = self.nodes[n].buffer.as_deref();
         match self.cache_file.as_mut() {
-            Some(cf) => cf.put_buffer(index, id, empty, data.as_deref())?,
+            Some(cf) => cf.put_buffer(index, id, empty, data)?,
             None => return Err(BmError::io("Cache file closed")),
         }
         Ok(())
@@ -1042,6 +1083,25 @@ impl Bm {
         Ok(buf)
     }
 
+    /// [`Bm::get_buffer`], with the bytes copied straight into the caller's
+    /// plane instead of handed over as an owned `Vec`.
+    ///
+    /// The plane that carried the bytes out of the memory cache is pooled
+    /// (`pooled_planes`) once it has been copied out, so the matching
+    /// [`Bm::release_buffer`] fills that same plane back in: the steady-state
+    /// get/release cycle allocates no memory and copies the payload exactly
+    /// twice (cache -> caller here, caller -> cache on release).
+    pub fn copy_buffer_into(&mut self, id: i32, dst: &mut [u8]) -> BmResult<()> {
+        let buf = self.get_buffer(id)?;
+        if buf.len() != dst.len() {
+            self.pool_plane(buf);
+            return Err(BmError::illegal_arg("Bad buffer size"));
+        }
+        dst.copy_from_slice(&buf);
+        self.pool_plane(buf);
+        Ok(())
+    }
+
     /// `createBuffer()` — returns the new id and its (dirty, non-empty) bytes.
     /// Reused buffers keep their previous content, exactly like Java.
     pub fn create_buffer(&mut self) -> BmResult<(i32, Vec<u8>)> {
@@ -1060,6 +1120,19 @@ impl Bm {
         };
         self.lock_count += 1;
         Ok((id, buf))
+    }
+
+    /// [`Bm::create_buffer`], with the bytes copied into the caller's plane (the
+    /// plane is pooled exactly like in [`Bm::copy_buffer_into`]).
+    pub fn create_buffer_into(&mut self, dst: &mut [u8]) -> BmResult<i32> {
+        let (id, buf) = self.create_buffer()?;
+        if buf.len() != dst.len() {
+            self.pool_plane(buf);
+            return Err(BmError::illegal_arg("Bad buffer size"));
+        }
+        dst.copy_from_slice(&buf);
+        self.pool_plane(buf);
+        Ok(id)
     }
 
     /// `releaseBuffer(DataBuffer buf)` — `dirty` / `empty` are decided by the
@@ -1100,7 +1173,8 @@ impl Bm {
         self.nodes[node].locked = false;
         self.lock_count -= 1;
         self.nodes[node].buf_empty = empty;
-        self.return_to_cache(node, data.to_vec())
+        let plane = self.plane_from(data);
+        self.return_to_cache(node, plane)
     }
 
     fn release_dirty_buffer(&mut self, id: i32, data: &[u8], empty: bool) -> BmResult<()> {
@@ -1154,7 +1228,8 @@ impl Bm {
             self.index_provider.free_index(id);
         }
         self.lock_count -= 1;
-        self.return_to_cache(node, data.to_vec())
+        let plane = self.plane_from(data);
+        self.return_to_cache(node, plane)
     }
 
     /// `deleteBuffer(int id)`.
