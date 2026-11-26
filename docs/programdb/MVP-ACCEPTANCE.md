@@ -1,0 +1,135 @@
+# L0 MVP 验收汇总（G0–G7 逐门判定）
+
+日期：2026-11-27
+HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新增为本文与 `PERF-ATTRIBUTION.md`）
+门禁定义来源：`docs/programdb/design/l0-buffer-layer-design.md` §5，按 `docs/programdb/MVP-REVIEW.md` 的 Q1/Q3/Q4 修订
+
+## 0. 一句话结论
+
+**功能面基本达标（G0/G1/G2-sem/G5/G7 通过；G3 在唯一语料上通过、覆盖不足；G4 除 4 个"恢复快照被有意关闭"的用例之外同集全绿），性能面不达标（G6 FAIL：+89%）**。L0 作为"Rust 真正接管 Ghidra 存储"的功能验证是成立的，作为"性能改进"是负收益——这两点（外加恢复快照的取舍）必须在推进 L1 前向用户确认口径。
+
+| 门禁 | 内容 | 判定 | 证据 |
+|---|---|---|---|
+| G0 | `.gbf` 编解码单元测试 | ✅ PASS（81 passed / 0 failed） | `cargo test --lib` |
+| G1 | `:DB` 自身测试在 native 后端下全绿 | ✅ PASS（320/320，两模式同集） | 见 §2 |
+| G2-sem | 双向往返 + 导出语义一致（硬门禁） | ✅ PASS（8/8 sections，含 decompiled C） | `L0-STEP3-E2E.md`、`STEP5-CCODE-EVIDENCE.md` |
+| G2-byte | 逐字节相等 | ⛔ 按 DA27 **永久废弃**（Java 自身两次运行就差 27,387 字节） | `L0-STEP3-E2E.md` §4 |
+| G3 | 真实工程语料，Java 侧打开 native 写出的工程 | ⚠️ **PASS（语料 N=1，见 §4.1）** 多轮 8/8 | `L0-STEP3-E2E.md` §3、`STEP5-G5-EVIDENCE.md`、`STEP5-CCODE-EVIDENCE.md` T2 |
+| G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ⚠️ **PASS-with-waiver**：new failures = 4，全部是 `db.RecoveryDBTest`（Q4"恢复快照 no-op"的**预期**后果，见 §3.2） | 见 §3 |
+| G5 | 端到端 + 进程被杀 → 重开 → 状态完整 | ✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期） | `STEP5-G5-EVIDENCE.md` |
+| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（+89%，+38.1 s）** | `PERF-ATTRIBUTION.md` |
+| G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
+
+## 1. G0：编解码单元测试
+
+`cd native\ghidra-native; cargo test --lib` → `test result: ok. 81 passed; 0 failed`（gbf 13 + bfile 11 + bmgr 25 + ffi_bfile 7 + ffi_bmgr 若干 + lib 3）。多次重建后同结果（S2 时 64、S3 时 74、S4 后 81）。
+
+## 2. G1：`:DB` 自身测试（native 后端）
+
+| 运行 | 结果 |
+|---|---|
+| `:DB:test --tests db.buffers.BufferMgrTest`（native ON） | tests=9 failures=0 errors=0（含 testSave / testSaveAs / testUndo / testRedo / testUndoAll / testUpdateBuffer / testDeleteBuffer / testRollback / testCreateBuffer） |
+| `:DB:test --tests db.buffers.LocalBufferFileTest` + `*BufferMgr*`（native OFF） | 12 passed / 0 failed |
+| `:DB:test`（**全模块**，native OFF） | BUILD SUCCESSFUL（5m7s）；日志中 `ERROR BufferMgr buffer release failed … AssertException: Unexpected Error` 为该测试类的既有负向路径噪声 |
+| `:DB:test`（**全模块**，native ON） | **320 tests / 0 failures / 0 errors / 0 skipped**（19 suites） |
+
+### 2.1 全模块 native 运行的实测记录
+
+- 命令：`.\gradlew.bat :DB:test --continue -I %TEMP%\g4\native.init.gradle`（init 脚本把两开关置 true 并钉死 DLL 路径，避免 Test JVM 继承不到系统属性）
+- 结果：`BUILD SUCCESSFUL`（3m27s）；XML 汇总 **suites=19 tests=320 fail=0 err=0 skip=0**
+- 基线对照（同命令换 `java.init.gradle`，两个 native 开关置 false）：**suites=19 tests=320 fail=0 err=0 skip=0** —— 两侧是同集全绿
+- native 确实参与：`db-native.log` 内 `L0 native buffer manager ACTIVE dll=…ghidra_native.dll abi=0x10000` × 16、`L0 native buffers ACTIVE` × 11、`[L0]` 标记 × 55、`[L0] nativeBufferMgr downcalls=206291` 等，`build-id mismatch` = 0；基线日志里同样标记数为 0
+- 脚本：`%TEMP%\g4\db-g1-drive.ps1`；日志 `%TEMP%\g4\db-{baseline,native}.log`；XML 快照 `%TEMP%\g4\db-xml-{baseline,native}\`
+
+## 3. G4：上层模块
+
+方法与判据：三个模块（`:SoftwareModeling`、`:Framework-TraceModeling`、`:FileSystem`）分别在 **native OFF 基线** 与 **native ON** 下跑全量 `:test --continue`，解析 JUnit XML 逐用例对比，要求 **new failures = 0**（即"与 Java 后端相同的通过集"，允许两侧都失败的既有失败）。
+
+| 模块 | 基线（native OFF） | native（ON） | new failures |
+|---|---|---|---|
+| `:SoftwareModeling` | tests=1035 fail=3 skip=3 | tests=1035 fail=3 skip=3 | 0 |
+| `:Framework-TraceModeling` | tests=587 fail=6 skip=18 | tests=587 fail=6 skip=18 | 0 |
+| `:FileSystem` | tests=17 fail=0 skip=0 | tests=17 **fail=4** skip=0 | **4**（全部 `db.RecoveryDBTest`） |
+| 合计 | 1639 用例 / 9 失败 | 1639 用例 / 13 失败 | **4** |
+
+### 3.1 实测记录
+
+- 基线：`.\gradlew.bat :SoftwareModeling:test :Framework-TraceModeling:test :FileSystem:test --continue -I %TEMP%\g4\java.init.gradle` → BUILD SUCCESSFUL，墙钟 1436 s，`NATIVE_EVIDENCE baseline buffersActive=0 mgrActive=0 downcalls=0`（确认开关确实关死）。
+- native：同命令换 `native.init.gradle`（两开关 true + 钉死 DLL 路径），并先 `cleanTest` 强制重跑（第一次尝试在 DLL 被另一个测试 JVM 占用时失败：`copyNativeToModule` 报 `ghidra_native.dll (另一个程序正在使用此文件)`，属并发构建冲突，非缺陷）→ BUILD SUCCESSFUL，墙钟 1522 s，`NATIVE_EVIDENCE native2 mgrActive=47 bufActive=16 buildIdMismatch=0`、`nativeBufferMgr downcalls=15,876,966`、`nativeBuffers downcalls=10,694`。
+- 逐用例对比（同 `{module}::{classname}.{name}` 键）：基线失败集 9 个、native 失败集 13 个、**new failures = 4**。
+- 基线那 9 个既有失败（两侧都失败，与本工作无关）：`Framework-TraceModeling::BytesTracePcodeEmulatorTest.{testDoublePUSH,testDoublePUSH_pCode,testInjectedInterrupt,testJMP,testMOV_EAX_dword_RBPm2_x64}`、`Framework-TraceModeling::DBTraceReferenceManagerTest.testGetReferenceSourcesAndDestinations`、`SoftwareModeling::ParserTest.{testEndsOptionalWhitespaceEpsilon,testLALRWithEpsilon37}`、`SoftwareModeling::SleighPreprocessorTest.testExternal`。
+- 脚本/产物：`%TEMP%\g4\g4-native2.ps1`、`run-native2.log`、`xml-native2\`；基线 `run-baseline.log`、`xml-baseline\`。
+
+### 3.2 那 4 个 new failure 的性质（不含糊其辞）
+
+全部是 `db.RecoveryDBTest.{testRecovery, testRecoveryWithUndo, testRecoveryWithUndoRedo, testRecoveryWithSave}`，失败点是**第一条断言** `assertTrue(dbItem.canRecover())`（`RecoveryDBTest.java:146 / :201 / :253 / :302`），不是数据被写坏、不是异常。
+
+原因链：MVP-REVIEW **Q4** 明确要求"native 模式下关闭自动恢复，且关闭必须干净 no-op"——落地为 `BufferMgr.takeRecoverySnapshot` native 分支 `return false`（`BufferMgr.java:1311-1324`）+ `canRecover` 模式门（`BufferMgr.java:1383-1390` 返回 false）。Java 的恢复快照实现（`JavaBufferMgr.java:1496-1617`）深度依赖 Java 私有的 `indexProvider`/`cacheFile`/`currentNode` 状态，无法在 native 平面直接复用；把恢复做成 native 可用需要按 native 缓冲重写整个快照/恢复循环（中等工作量）。
+
+因此：**这 4 个失败是设计取舍的显式后果，不是回归**。有两种处置口径，必须由用户拍板（见 §8 决策项 D1）：
+- **D1-a（现状，最省）**：接受"native 模式下无崩溃恢复"，把这 4 个用例登记为已知差异（G4 记为 PASS-with-waiver）。
+- **D1-b（更忠实）**：在 native 模式下把恢复快照重写为"经门面读 native 缓冲 → 写 Java `RecoveryFile`"，把 `canRecover` 恢复为真，G4 可严格同集。代价约 1 个 subagent 轮次 + 新的 ABI 读路径（已具备 `getBuffer`）。
+
+## 4. 端到端功能（G2-sem / G3 / G5）摘要
+
+完整证据见对应文档，这里只列判定所需的最小集：
+
+| 场景 | 结果 |
+|---|---|
+| import 周期：ON vs OFF 导出比对（7 段） | PASS 7/7，state.json 均 475,670 B |
+| import 周期：ON vs OFF 导出比对（8 段，含 decompiled C） | PASS 8/8，四份导出字节相同 629,646 B |
+| open 周期：纯 Java 打开 ON 写出的工程（G3） | PASS 7/7 与 8/8 多轮 |
+| open 周期：ON 处理并保存 → OFF 重开 | PASS 8/8 |
+| 进程被杀（5 个窗口） | 全部"重开可用 + 最后保存状态完整"，无静默坏数据 |
+| decompiled C 负向对照 | 改 5 处标识符 → FAIL 4 行 / exit 1（证明有鉴别力） |
+
+### 4.1 G3 的语料局限（必须说清）
+
+门禁原文要求"打开 N 个真实工程（x86 / ARM / 大型程序，含历史版本创建的），只读打开并遍历全部 buffer"。实际能用的语料只有 **1 个**：`GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP\WinHelloCPP.exe`（x86-32 PE，110,592 B，导入后 `.gbf` 2.19 MB、86 函数）。本 checkout 没有 ARM 程序、没有大型程序（如 10 MB+ 或数十万函数）、没有"历史版本 Ghidra 创建的工程"可用于对照。
+
+因此 G3 的结论只能表述为：**在唯一可用语料上，纯 Java 侧完整打开并遍历 native 写出的存储、语义完全一致**；"多架构 / 大型 / 跨版本"三种覆盖仍缺，属 L1 前应补的验证债（已在 §7 记录）。
+
+## 5. G7：双断言
+
+- **P1（native 真跑）**：import 周期日志三条 ACTIVE 行（`L0 native buffer manager ACTIVE … abi=0x10000`、`L0 native BufferMgr ACTIVE …`、`L0 native buffers ACTIVE …`）+ `[L0] nativeBufferMgr downcalls=11,208,664`、`[L0] nativeBuffers downcalls=13,374`；OFF 侧标记数 = 0。
+- **P2（产出可观测影响）**：
+  - 缓冲文件层（`bfile.rs::put_buffer` index 20 首字节 `^=0x01`）→ ON 导出比对 `FAIL`、sections 1/7、dataTypes 272→77；
+  - 缓冲管理器层（`bmgr.rs::release_dirty_buffer` 7 次注入）→ 6 次不可见、第 7 次（id 63）导致导出中止 `SCRIPT ERROR: memory or external address required`（runnable 但输出确实变化）；
+  - 两者都完整回退（探针标记 0、`git diff -- native/` 空、DLL sha 复原），回退后门禁复跑全绿。
+- 结论：**不是 no-op**，native 写入的字节确实决定上游输出。
+
+## 6. G6：性能（FAIL）
+
+| 项 | 数值 |
+|---|---|
+| OFF 均值 | 42.7 s |
+| ON 均值 | 80.8 s |
+| 退化 | **+38.1 s / +89%** |
+| downcall 总数 | 11.48 M（buffer mgr）+ 11.9 k（buffer file） |
+| 折算到每次 buffer 取放 | ≈ 13.3 µs 净增 |
+
+归因（详见 `PERF-ATTRIBUTION.md`）：慢在**跨界调用编排**（varargs MethodHandle 195 ns vs 精确绑定 14 ns、每调用新建 4 KB Arena 185–290 ns、双向 4 KB 拷贝）+ **Rust 侧每次调用的重复克隆/两次全局锁/缓存落盘**；JFR 显示 storage+foreign 帧从 1.4% 升到 31.5%（≈ +24 s on-CPU）。
+
+**这是需要决策的项**：
+- 若"Rust 接管存储"是架构目标、性能不是本期验收项 → 把 G6 重新定义为"只做记录不作门禁"，MVP 判定为通过（并明确记录当前为负收益）。
+- 若性能确实是目标 → 需要进入 L1 的**批量/零拷贝 ABI**（预计可把退化压到 +10–20%；≤5% 需共享内存/mmap），这属于新的架构工作，不是 L0 打磨能解决的。
+
+## 7. 遗留与后续
+
+1. `JavaBufferMgr` 按 DA32 保留（change-map 源需要它）；打开工程后的程序库当前仍是 Java 平面 —— 见 `L0-NATIVE-SCOPE-FINDING.md`。
+2. R1 级别：版本化源（`LocalManagedBufferFile` with change-map）整实例回退 Java，属 L1 范围。
+3. 恢复快照在 native 模式下是干净 no-op（Q4），`canRecover=false`；跨模式混用工程不受影响。
+4. 构建不可重现（PE 时间戳），build-id 守卫读 `DB.jar` 内资源 —— 内核改动后必须跟 `:DB:jar`。
+5. headless 在"程序打不开"时仍 exit 0，脚本化场景要读日志判定。
+6. G6 相关优化项已列 `PERF-ATTRIBUTION.md` §5（复用 Arena / 精确绑定 / 删冗余 `getBufferSize` / Rust 去重复拷贝 / 批量 ABI / 零拷贝）。
+7. **G3 验证债**：缺 ARM / 大型程序 / 跨版本工程语料（§4.1）。
+8. **G4 的 4 个恢复用例**：见 §3.2，等用户对 D1 拍板。
+
+## 8. 需要用户决策的两项
+
+| 编号 | 问题 | 选项 | 影响 |
+|---|---|---|---|
+| **D1** | native 模式下崩溃恢复快照被关闭，`db.RecoveryDBTest` 4 个用例失败 | **D1-a** 接受取舍，登记为已知差异（G4 = PASS-with-waiver）<br>**D1-b** 把快照/恢复在 native 模式下重写（经门面读 native 缓冲 → 写 `RecoveryFile`），`canRecover` 恢复为真 | D1-a 零成本但确认"native 模式无崩溃恢复"这一能力缺失；D1-b 约 1 个 subagent 轮次，G4 可严格同集、G5 更强 |
+| **D2** | G6 性能门禁（建议 ≤5%）实测 **+89%** | **D2-a** 把 G6 降级为"只记录不门禁"（本期目标是架构接管，不是提速），MVP 判定通过并明确记录负收益<br>**D2-b** 先做微观优化（Arena 复用 / `invokeExact` / 删冗余 downcall / Rust 去重复拷贝），预计到 +10–20%，再复测<br>**D2-c** 直接投入批量/零拷贝 ABI（共享内存或 mmap），这才是能接近 ≤5% 的解法，属 L1 架构改动 | D2-a 最快但等于承认"换成 Rust 更慢"；D2-b 中等成本、收益确定但达不到门禁；D2-c 成本最高，但决定 L1 是否有性能意义 |
+
+我的建议：**D1-b + D2-b**（先补回恢复能力、再做一轮廉价优化，然后带着真实数字进 L1 讨论）；若目标是"尽快验证架构可行性"，则 **D1-a + D2-a**，把两者都写进 L1 的输入清单。
