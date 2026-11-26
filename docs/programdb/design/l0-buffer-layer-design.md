@@ -32,11 +32,11 @@
 | 头格式版本 | `HEADER_FORMAT_VERSION = 1`，int |
 | blockSize | int，范围 `[512, DataBuffer.MAX_BUFFER_SIZE]`；默认 buffer 16 KiB（`BufferMgr.DEFAULT_BUFFER_SIZE`） |
 | 首个空闲块索引 | int，`-1` 表示没有空闲块 |
-| 用户参数 | `count:int`，之后每项为 `nameLen:int + UTF-8 name + value:int`；固定头长 32（`VER1_FIXED_HEADER_LENGTH`），总长不得超过 bufferSize；参数名不超过 40（`MAX_PARAM_NAME_LENGTH`） |
+| 用户参数 | `count:int`，之后每项为 `nameLen:int + UTF-8 name + value:int`；固定头长 32（`VER1_FIXED_HEADER_LENGTH`），总长不得超过 bufferSize；参数名不超过 40（`MAX_PARAM_NAME_LENGTH`）。**顺序（Q1 已核实）**：容器是 `Hashtable`（`LocalBufferFile.java:110`），`getParameterNames()` 返回 `keys()` 哈希桶序（`:332-341`），`writeHeader` 按该序写（`:525-537`）——非插入序、非排序、跨运行/JDK 不稳定。**Rust 必须消费 Java 门面传入的顺序，不得自行推导或排序** |
 | 块布局 | 第 0 块是文件头；buffer `i` 位于第 `i+1` 块（`bufferCount = len/blockSize - 1`）；文件长度必须是 blockSize 的整数倍，否则判为 "Corrupt file" |
 | 块前缀 | 5 字节（`BUFFER_PREFIX_SIZE`）：`flags:byte` + `id:int`；`bufferSize = blockSize - 5` |
 | 空块 | `flags & 0x01`（`EMPTY_BUFFER`）。空块的 `id` 字段存的是**下一个空闲块索引**，构成空闲链表；读出时 `id = -1` |
-| 空闲链表写回 | `writeHeader` 按 `freeIndexes` 顺序逐个写 `putFreeBlock(index, prev)`，头里记的是最后一个 index（栈语义） |
+| 空闲链表写回（Q2 已核实） | 内存 `freeIndexes` 恒升序（`setFreeIndexes` 内 `Arrays.sort`，`LocalBufferFile.java:348-352`）；`writeHeader` 按升序逐个 `putFreeBlock(index, prev)`（`:509-513`），每块链向**更小**的 index，`-1` 终止；头字段记**最后写入=最大 free index**（`:522`）。即：落盘是**以最大 index 为头的 LIFO 递减链**；读侧 `buildFreeIndexList`（`:543-568`）走链后重新升序排序。消费侧 `IndexProvider`（`IndexProvider.java:44-49/:71-76`）压栈后 pop 最大者（LIFO 分配） |
 | 索引上限 | `MAX_BUFFER_INDEX = Integer.MAX_VALUE - 1` |
 | 完整性 | **没有 checksum** |
 | 相关文件 | `.gbf` 本体、`.ps` / `tmp*` 预存盘文件、`.tmp`、`ghidra*.cache` 缓存文件、版本文件、ChangeMap 文件、恢复文件（`RecoveryFile`） |
@@ -123,9 +123,9 @@ ghidra_native/
 
 | 期 | 范围 | 说明 |
 |---|---|---|
-| L0-a | `gbf.rs` + `LocalBufferFile`（get/put/头/空闲链表/参数/只读/delete/clone） | 先做只读，再做读写；过 G0–G3 |
+| L0-a | `gbf.rs` + `LocalBufferFile`（get/put/头/空闲链表/参数/只读/delete/clone）**+ `LocalManagedBufferFile` 非版本子集**（save/pre-save、`putFreeBlock` 覆写 `LocalManagedBufferFile.java:263-273`、block-stream hook） | R1 已核实：本地工程 day-1 走 `PrivateDatabase`→`LocalManagedBufferFile`，此子集必须在第一期；先做只读，再做读写；过 G0–G3 |
 | L0-b | `BufferMgr`：缓存、checkpoint、undo/redo、save/saveAs、cache 文件 | 过 G1、G4、G5、G6 |
-| L0-c | `LocalManagedBufferFile`、`VersionFile`、`ChangeMap`、`RecoveryFile`（版本和恢复） | 共享工程和版本管理；GhidraServer 走本地文件的部分一起覆盖 |
+| L0-c | `VersionFile`、`ChangeMap`、`RecoveryFile`（版本和恢复，仅 `VersionedDatabase`/共享工程路径） | 本地工程不用（`Database.java:429-447` 供给全 null）；共享工程和版本管理；GhidraServer 走本地文件的部分一起覆盖 |
 | L0-d | 默认开启，Java 后端降为 fallback | 所有门禁通过后再切换 |
 
 ---
@@ -156,7 +156,7 @@ ghidra_native/
 ---
 
 ## 9. 下一步
-- [ ] 核实 `getParameterNames` 的容器顺序和 `freeIndexes` 的写回顺序，补进 §2
-- [ ] 细查 `LocalManagedBufferFile` / `VersionFile` / `ChangeMap` / `RecoveryFile` 的格式（L0-c 前置）
-- [ ] 复核 `LocalBufferFile` / `BufferMgr` 的外部子类和 protected 使用
-- [ ] 起草 `gn_bfile_*` / `gn_bufmgr_*` 的 ABI 草案（`l0-abi-draft.md` 已有草案，待按 Q1–Q6 关闭）
+- [x] 核实 `getParameterNames` 的容器顺序和 `freeIndexes` 的写回顺序，补进 §2（Q1=Hashtable.keys() 哈希桶序、Q2=升序数组/LIFO 落盘链，见 `l0-recon-findings.md`）
+- [ ] 细查 `VersionFile` / `ChangeMap` / `RecoveryFile` 的格式（L0-c 前置；本地工程不用，R1 已核实）
+- [x] 复核 `LocalBufferFile` / `BufferMgr` 的外部子类和 protected 使用（Q5：`LocalManagedBufferFile` 覆写包内 `putFreeBlock`（`:263-273`）并大量 super 调用，门面必须保留这些 hook；详见 `l0-recon-findings.md`）
+- [ ] 起草 `gn_bfile_*` / `gn_bufmgr_*` 的 ABI 草案（`l0-abi-draft.md` 已有草案，Q1–Q3 已关闭；需补"写头参数顺序由门面传入"的 ABI 入口）

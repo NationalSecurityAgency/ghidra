@@ -90,7 +90,8 @@ GN_API int32_t gn_bfile_set_free_indexes(gn_handle f, const int32_t *idx, uint32
 GN_API int32_t gn_bfile_get_param(gn_handle f, const char *name_utf8, int32_t *out);  /* 不存在则返回 GN_E_NO_SUCH_ELEMENT */
 GN_API int32_t gn_bfile_set_param(gn_handle f, const char *name_utf8, int32_t value);
 GN_API int32_t gn_bfile_clear_params(gn_handle f);
-/* 参数名以 '\0' 分隔连续写入 buf；顺序必须与 Java getParameterNames() 一致（§4 待核实） */
+/* 参数名以 '\0' 分隔连续写入 buf；顺序=Java Hashtable.keys() 哈希桶序（§4 Q1 已核实，跨运行不稳定）；
+   写头顺序由门面经 gn_bfile_set_param_order 传入（§1.3a） */
 GN_API int32_t gn_bfile_get_param_names(gn_handle f, char *buf, uint32_t cap,
                                         uint32_t *out_bytes, uint32_t *out_count);
 
@@ -220,16 +221,25 @@ GN_API int32_t gn_bfile_cleanup_old_presave_files(const char *dir_utf8, int64_t 
 
 ---
 
-## 4. 待核实（实现前必须关闭）
+## 4. 待核实 → 核实结论（2026-11-26 recon，证据全文见 `l0-recon-findings.md`）
 
-| # | 问题 | 影响 |
+| # | 问题 | 结论 |
 |---|---|---|
-| Q1 | `getParameterNames()` 用的容器和返回顺序 | 写头时的参数顺序决定 G2 能否逐字节一致 |
-| Q2 | `freeIndexes` 在 `setFreeIndexes` / `writeHeader` 里的顺序（栈语义，头部记录的是最后一个 index） | 同上 |
-| Q3 | `BufferMgr` 抛 `IllegalStateException` / `IOException` 的确切条件和消息 | 错误码表 -7 那一行 |
-| Q4 | `BufferMgr(BufferFile sourceFile)` 接收的是 `BufferFile` 接口：如果传进来的是**非 native** 的实现（比如 `BufferFileAdapter` 包着的远程文件），该怎么办 | 可能需要一个"Java 实现的 BufferFile → Rust"的 upcall 适配器；也可以规定这种情况整体走 Java 后端（建议先这样做） |
-| Q5 | `LocalBufferFile` 的 protected 和包内方法是否被 `LocalManagedBufferFile` 等子类依赖 | 决定门面需要暴露哪些内部 hook |
-| Q6 | `InputBlockStream` / `OutputBlockStream`（`getInputBlockStream` 等）是否需要 native 化 | 涉及 GhidraServer 传输；建议 L0-a 先留在 Java，在 native 句柄上用 get/put 模拟 |
+| Q1 | `getParameterNames()` 用的容器和返回顺序 | **已关闭**：`Hashtable<String,Integer>`（`LocalBufferFile.java:110`），返回 `keys()` 哈希桶序（`:332-341`），`writeHeader` 按该序写（`:525-537`）。非插入序、非排序、跨运行/JDK 不稳定 → **写头参数顺序必须由 Java 门面传入**（新增 ABI 入口见 §1.3a），Rust 不得自行推导/排序；G2-byte 因此连 Java 自身跨运行都不保证，G2-sem 为硬门禁 |
+| Q2 | `freeIndexes` 顺序语义 | **已关闭**：内存数组恒升序（`setFreeIndexes` 内 `Arrays.sort`，`LocalBufferFile.java:348-352`）；落盘为 LIFO 链：`writeHeader` 升序遍历 `putFreeBlock(index, prev)`（`:509-513`），每块链向更小 index，`-1` 终止，头字段=最大 free index（`:522`）；读侧走链后重排序（`:543-568`）。Rust：写 first-free=max、链递减、数组升序 |
+| Q3 | `BufferMgr` 异常条件与消息 | **已关闭（主要路径）**：`IllegalStateException` 仅 `BufferMgr.java:710` "pre-cache thread already active"；`IllegalArgumentException` `:1788` "Buffer size mismatch"、`:1923` "Empty buffer file must be provided"；其余均 `IOException`（"Corrupted BufferMgr state" `:1919` 等、"Save not allowed" `:1834`——注意 javadoc `:1817-1818` 误写 IllegalStateException，以代码为准）。错误码表 -7 行按此收窄 |
+| Q4 | 非 native `BufferFile` 传入 `BufferMgr` | **裁决**：整体走 Java 后端（ctor 接受任意 `BufferFile` `:178/:190/:203-212`，但 `save` 要求 `ManagedBufferFile` `:1833`、`setDBVersionedSourceFile` 要求 `LocalManagedBufferFile` `:1783-1786`）。native 后端只接 native 句柄来源 |
+| Q5 | protected/包内方法被子类依赖 | **已确认依赖**：`LocalManagedBufferFile` 覆写包内 `putFreeBlock`（`LocalManagedBufferFile.java:263-273`，super `:268`）、内部 `LocalOutputBlockStream`（`:962-996`）、大量 `super.get/put/setReadOnly/close/delete/getInputBlockStream`（`:311/:328/:375/:410/:442/:1010`）。门面必须保留这些 hook 的可覆写性；`LocalManagedBufferFile` 非版本子集纳入 L0-a |
+| Q6 | `InputBlockStream`/`OutputBlockStream` 是否 native 化 | **裁决（维持建议）**：L0-a 留在 Java，在 native 句柄上用 get/put 模拟；静态工厂按实现分支（`LocalBufferFile.java:968-1031`），远程走 handles（`RemoteBufferFileImpl.java:327-369`），不受影响 |
+
+### 1.3a 新增 ABI 入口（Q1 裁决，草案待实现）
+
+```c
+/* 写头前由 Java 门面传入参数名顺序（Hashtable.keys() 序）。
+   names 为 '\0' 分隔连续 UTF-8；count 为参数个数。
+   Rust 按此顺序写头；未调用时按 set_param 的调用顺序（仅测试用）。 */
+GN_API int32_t gn_bfile_set_param_order(gn_handle f, const char *names, uint32_t count);
+```
 
 ---
 
@@ -241,7 +251,7 @@ GN_API int32_t gn_bfile_cleanup_old_presave_files(const char *dir_utf8, int64_t 
 ---
 
 ## 6. 下一步
-- [ ] 关闭 Q1–Q3（读 `LocalBufferFile` / `BufferMgr` 源码）
-- [ ] 决定 Q4（建议：非 native 的 `BufferFile` 整体走 Java 后端）
-- [ ] 写 `gbf.rs` 编解码，加上 G0 fuzz 和 G2-sem 往返测试骨架；G2-byte 仅在导出工具证明 cheap 时补充
-- [ ] Java 门面原型：`LocalBufferFile` 委托 `NativeBufferBackend`
+- [x] 关闭 Q1–Q3（读 `LocalBufferFile` / `BufferMgr` 源码）→ `l0-recon-findings.md`
+- [x] 决定 Q4：非 native 的 `BufferFile` 整体走 Java 后端
+- [ ] 写 `gbf.rs` 编解码，加上 G0 fuzz 和 G2-sem 往返测试骨架；G2-byte 仅在导出工具证明 cheap 时补充（注意 Q1：参数序由门面传入，`gn_bfile_set_param_order`）
+- [ ] Java 门面原型：`LocalBufferFile` 委托 `NativeBufferBackend`（保留 Q5 列出的子类 hook）

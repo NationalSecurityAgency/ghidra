@@ -48,8 +48,9 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 | 项 | 说明 |
 |---|---|
 | `LocalBufferFile` → Rust | `.gbf` V1 格式读写、空闲链表、参数头、只读、delete |
+| `LocalManagedBufferFile`（非版本子集）→ Rust | R1 已核实：本地工程 day-1 就走它（`PrivateDatabase.java:124/:151/:165`），save/pre-save 与 `putFreeBlock` 覆写（`LocalManagedBufferFile.java:263-273`）必须覆盖；VersionFile/ChangeMap 保持 Java |
 | `BufferMgr` → Rust | 缓存、checkpoint、undo/redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线、cache 文件 |
-| 本地工程实际用到的版本文件路径 | 视 §5 风险 R1 的核查结果而定 |
+| 版本文件 / ChangeMap | **不做**（R1 已核实：本地非共享工程不创建/读取版本文件；仅 `VersionedDatabase` 用，见 `docs/programdb/design/l0-recon-findings.md`） |
 | Java fallback 开关 | `-Dghidra.db.nativeBuffers.enabled=false`，出问题时一键退回纯 Java |
 | native 生效双断言 | P1 native 真跑（启动日志 + downcall 计数）、P2 扰动探针（改字节→输出变化），探针验收后删除 |
 | 导出比对工具 | `docs/programdb/tools/ExportStateScript.java` + `compare-db.ps1`，exit 0/1/2 约定 |
@@ -79,14 +80,14 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 2. **`.gbf` 按 V1 格式读写**：几乎不增加工作量，而且能让"Rust 写、原版 Java 读"直接当验证工具用。出问题时也能用原版 Ghidra 打开现场排查。默认写 V1；新格式在当前没有具体需求时不做，未来若需要再显式开关。
 3. **Java fallback 开关**：MVP 阶段出问题时，能一键退回纯 Java 是唯一的安全网。
 4. **构建必须可靠**：见第 0 步审计第 3 条。`cargoBuild` 只有"没装 cargo"才跳过并告警，编译失败必须让 Gradle 失败；删除 tracked 旧 DLL，加载时校验 build id，不符时警告并禁用 native。否则你可能以为在测 Rust，实际跑的是旧二进制或者纯 Java。
-5. **R1 版本文件路径**：本地工程很可能也走 `PrivateDatabase` / `LocalManagedBufferFile`，step 2 必须先核实并写进本文与 L0 设计，不能假设可以往后排。
+5. **R1 已核实（结论）**：本地非共享工程走 `LocalDatabaseItem` → `PrivateDatabase` → `LocalManagedBufferFile`（`DBBufferFileManager`，`minChangeDataVer=-1`、`checkoutId=-1`），版本文件/ChangeMap 供给全部返回 null（`Database.java:429-447`），day-1 不需要；但 `LocalManagedBufferFile` 本身（save/pre-save、`putFreeBlock` 覆写）在 day-1 热路径上，step 3 必须覆盖。证据：`docs/programdb/design/l0-recon-findings.md`。
 
 ## 5. 风险
 
 | # | 风险 | 对策 |
 |---|---|---|
-| R1 | 本地工程（非共享）很可能**也走版本文件**：`PrivateDatabase` 底层可能用的是 `LocalManagedBufferFile`。如果是这样，版本文件和 ChangeMap 在 MVP 第一天就会用到，不能往后排。**未核实。** | 动手前先读 `PrivateDatabase` 和 `LocalManagedBufferFile` 确认（步骤 2）；step 2 还需区分 `PrivateDatabase` 与 `VersionedDatabase` 的版本文件/ChangeMap 路径 |
-| R2 | 参数名的写出顺序（Q1）、空闲链表的写回顺序（Q2）不清楚，影响 Rust 写出的文件能否和 Java 逐字节一致 | 步骤 2 一并核实；在 G2-byte 未证明 cheap 之前，不把字节一致当唯一硬门禁 |
+| R1 | ~~本地工程是否也走版本文件~~ **已核实关闭**：本地=PrivateDatabase+LocalManagedBufferFile（非版本），版本文件/ChangeMap day-1 不用；但 LocalManagedBufferFile 的 save/putFreeBlock 在热路径 | step 3 范围 = LocalBufferFile + LocalManagedBufferFile（非版本子集）；证据 `docs/programdb/design/l0-recon-findings.md`（LocalDatabaseItem.java:79/:262/:551/:582、PrivateDatabase.java:124/:151/:165、Database.java:429-447） |
+| R2 | ~~参数名写出顺序（Q1）、空闲链表写回顺序（Q2）不清楚~~ **已核实**：Q1=`Hashtable.keys()` 哈希桶序（`LocalBufferFile.java:110/:332-341`），跨运行/JDK 不稳定 → Rust 必须消费 Java 门面给的顺序，不得自行推导/排序；Q2=内存数组升序（`:348-352` Arrays.sort）、落盘 LIFO 链头为最大 index 递减到 -1（`:509-522`） | G2-byte 连 Java 自身跨运行都不稳定，进一步支持 G2-sem 为硬门禁；Rust 写头参数序由门面传入（ABI 需补顺序入口） |
 | R3 | 大规模调用时 FFM 开销过大 | MVP 只测量；数据作为 L1 设计输入 |
 | R4 | 构建不可靠，测的可能不是 Rust | 步骤 1 先修：删 tracked 旧 DLL、cargoBuild 失败即 Gradle 失败、运行时校验 build ID/哈希失配时禁用 native |
 | R5 | 只验 native 调用计数就宣称成功，实际是 no-op | 强制 G7 式 P1+P2 双断言；P2 扰动探针验收后删除 |
@@ -97,8 +98,8 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 | 步 | 内容 | 约时 | 出口 |
 |---|---|---|---|
 | 1 | **修构建、运行时守卫与删除 tracked DLL**：`cargoBuild` 只有"没装 cargo"才跳过并告警，编译失败让 Gradle 报错；构建时把 build id 写进 Java 资源，加载时与 native 库导出比对，不符告警并禁用 native；删除 tracked `ghidra_native.dll`，DLL 只来自本次构建 | 2–3 天 | 编译失败时 Gradle 报错；运行时只能加载本次构建产物；失配时 fallback |
-| 2 | **查清本地工程实际用到的 db.buffers 路径**：R1，以及 Q1、Q2；结论区分 `PrivateDatabase` / `VersionedDatabase` / `LocalManagedBufferFile` | 0.5–1 天 | 结论写进本文和 L0 设计 |
-| 3 | **`LocalBufferFile` → Rust** | 1–1.5 周 | 过 G0 格式测试、G2 往返测试（G2-sem 为主，G2-byte 视成本）、G3 语料只读比对 |
+| 2 | ~~查清本地工程实际用到的 db.buffers 路径~~ **已完成**：R1/Q1/Q2 结论见 `docs/programdb/design/l0-recon-findings.md`；Q3–Q6 有简报 | 0.5–1 天 | ✅ 结论已写进本文和 L0 设计 |
+| 3 | **`LocalBufferFile` + `LocalManagedBufferFile`（非版本子集）→ Rust**：含 save/pre-save 语义与 `putFreeBlock`/block-stream hook | 1–1.5 周 | 过 G0 格式测试、G2 往返测试（G2-sem 为主，G2-byte 视成本）、G3 语料只读比对 |
 | 4 | **`BufferMgr` → Rust**：缓存、checkpoint、undo/redo、redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线 | 2–3 周 | 过 DB 自带的 22 个测试 + native 生效双断言 |
 | 5 | **MVP 验收** | 3–5 天 | 跑通 §2 的端到端流程，结果和纯 Java 一致；G5 为"进程被杀→重开→最后保存状态完整"；同时记录性能数据 |
 
@@ -115,4 +116,4 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 ## 8. 下一步
 - [x] 评审本文的范围和砍掉清单（MVP-REVIEW.md，用户已确认）
 - [ ] 执行步骤 1（修构建与运行时守卫）
-- [ ] 执行步骤 2（核实 R1、Q1、Q2）
+- [x] 执行步骤 2（核实 R1、Q1、Q2）→ `docs/programdb/design/l0-recon-findings.md`
