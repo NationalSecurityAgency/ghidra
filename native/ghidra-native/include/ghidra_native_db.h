@@ -222,6 +222,121 @@ GN_API int32_t gn_bfile_clone(gn_handle f, const char *dest_path_utf8, const gn_
 GN_API int32_t gn_bfile_peek(const char *path_utf8, int32_t index, gn_buf *inout);
 GN_API int32_t gn_bfile_poke(const char *path_utf8, int32_t index, const gn_buf *in);
 
+/* =====================================================================
+ * L0 step 4: BufferMgr
+ *
+ * Native kernel of java db.buffers.BufferMgr (S1: the Java side is not
+ * modified yet).  One handle owns the buffer-node model (empty/modified
+ * flags, version chains, checkpoint chains), an IndexProvider, and a
+ * scratch cache file <temp>/ghidra<unique>.cache — the Java "ghidra" +
+ * ".cache" prefix/suffix pair of a LocalBufferFile.  All file I/O goes
+ * through the same BufferFile layer as gn_bfile_*, so a buffer's bytes
+ * cross this ABI twice: once as caller memory, once as the cache file.
+ *
+ * Semantics that are intentionally the Java ones (see the recon doc for
+ * the line references): max undos is reported as maxCheckpoints, i.e. the
+ * value already includes the +1 baseline slot; clear_checkpoints carries
+ * the upstream +1 drift; a corrupted manager refuses buffer traffic with
+ * GN_E_ILLEGAL_STATE ("Corrupted BufferMgr state") but gn_bmgr_can_save
+ * reports 0 instead of failing.
+ *
+ * Handle discipline matches gn_bfile_*: gn_bmgr_close is dispose(false)
+ * and leaves the slot closed, so every later call reports GN_E_CLOSED;
+ * gn_bmgr_dispose releases the slot and is idempotent.  Both delete the
+ * cache file.  Entry points are internally serialised.
+ * ===================================================================== */
+
+/* source_path_utf8 == NULL creates an empty manager and passes
+ * requested_buffer_size through LocalBufferFile.getRecommendedBufferSize;
+ * otherwise the source file is opened read/write and its own buffer size
+ * and index layout win.  approx_cache_size <= 0 keeps the 4MiB Java
+ * default, values below the 64KiB minimum are raised to it.  max_undos < 1
+ * selects DEFAULT_CHECKPOINT_COUNT (10) undo levels. */
+GN_API int32_t gn_bmgr_open(const char *source_path_utf8, int32_t requested_buffer_size,
+                            int64_t approx_cache_size, int32_t max_undos, gn_handle *out);
+GN_API int32_t gn_bmgr_close(gn_handle bm);   /* == dispose(false) */
+GN_API int32_t gn_bmgr_dispose(gn_handle bm); /* idempotent */
+
+/* Corruption flag.  is_corrupted never fails because of corruption: it
+ * only reports the sticky flag that set_corrupted_state raises. */
+GN_API int32_t gn_bmgr_get_buffer_size(gn_handle bm, int32_t *out);
+GN_API int32_t gn_bmgr_get_lock_count(gn_handle bm, int32_t *out);
+GN_API int32_t gn_bmgr_is_corrupted(gn_handle bm, uint8_t *out);
+GN_API int32_t gn_bmgr_set_corrupted_state(gn_handle bm);
+
+/* Byte plane.  The caller allocates *inout.data with data_len ==
+ * gn_bmgr_get_buffer_size() and the manager fills it (same rule as
+ * gn_bfile_get/put); NULL data means "no bytes exchanged", which is only
+ * valid where noted.  gn_bmgr_get_buffer mirrors getBuffer(id): it locks
+ * the node and returns a non-dirty buffer, hence out_dirty is always 0.
+ * gn_bmgr_release_buffer takes the dirty/empty decisions from the caller
+ * because the native side never derives them from a DataBuffer
+ * (releaseBuffer decides between the clean and the dirty path). */
+GN_API int32_t gn_bmgr_get_buffer(gn_handle bm, int32_t id, gn_buf *inout,
+                                  int32_t *out_id, uint8_t *out_empty, uint8_t *out_dirty);
+GN_API int32_t gn_bmgr_create_buffer(gn_handle bm, gn_buf *inout, int32_t *out_id);
+GN_API int32_t gn_bmgr_release_buffer(gn_handle bm, int32_t id, const gn_buf *in,
+                                      uint8_t dirty, uint8_t empty);
+GN_API int32_t gn_bmgr_delete_buffer(gn_handle bm, int32_t id);
+
+/* Allocated / free buffer counts straight from the index provider, so they
+ * agree with what get_buffer/create_buffer can hand out. */
+GN_API int32_t gn_bmgr_get_allocated_count(gn_handle bm, int32_t *out);
+GN_API int32_t gn_bmgr_get_free_count(gn_handle bm, int32_t *out);
+
+/* Checkpoints / undo / redo.  at_checkpoint is the Java
+ * currentCheckpointHead == null test that every other decision uses.
+ * undo(redoable = 0) discards the undone checkpoint and clears the whole
+ * redo stack (BufferMgr.undo :1353-1357), undo(redoable != 0) pushes it
+ * onto the redo stack for gn_bmgr_redo.  All three return 0 through *out_ok
+ * when the operation is legal but not applicable (nothing to do). */
+GN_API int32_t gn_bmgr_at_checkpoint(gn_handle bm, uint8_t *out);
+GN_API int32_t gn_bmgr_checkpoint(gn_handle bm, uint8_t *out_ok);
+GN_API int32_t gn_bmgr_undo(gn_handle bm, uint8_t redoable, uint8_t *out_ok);
+GN_API int32_t gn_bmgr_redo(gn_handle bm, uint8_t *out_ok);
+GN_API int32_t gn_bmgr_clear_checkpoints(gn_handle bm);
+GN_API int32_t gn_bmgr_set_max_undos(gn_handle bm, int32_t max_undos);
+
+/* Reports maxCheckpoints (max undos + 1), exactly like getMaxUndos(). */
+GN_API int32_t gn_bmgr_get_max_undos(gn_handle bm, int32_t *out);
+GN_API int32_t gn_bmgr_has_undo(gn_handle bm, uint8_t *out);
+GN_API int32_t gn_bmgr_has_redo(gn_handle bm, uint8_t *out);
+GN_API int32_t gn_bmgr_get_undo_count(gn_handle bm, int32_t *out);
+GN_API int32_t gn_bmgr_get_redo_count(gn_handle bm, int32_t *out);
+GN_API int32_t gn_bmgr_get_mod_count(gn_handle bm, int64_t *out);
+GN_API int32_t gn_bmgr_is_changed(gn_handle bm, uint8_t *out);
+GN_API int32_t gn_bmgr_modified_since_snapshot(gn_handle bm, uint8_t *out);
+
+/* Cache statistics: hits/misses since the last reset, the low-water mark,
+ * the current cache buffer count and the buffers held by the manager.
+ * reset_cache_stats sets low_water = cache_size - 1 (Java
+ * resetCacheStatistics). */
+GN_API int32_t gn_bmgr_get_cache_stats(gn_handle bm, int64_t *hits, int64_t *misses,
+                                       int32_t *low_water, int32_t *cache_size,
+                                       int32_t *buffers_on_hand);
+GN_API int32_t gn_bmgr_reset_cache_stats(gn_handle bm);
+
+/* getStatusInfo() text, same two-phase negotiation as
+ * gn_bfile_get_param_names: buf == NULL or cap < *out_len returns GN_OK
+ * with *out_len = bytes needed including the NUL. */
+GN_API int32_t gn_bmgr_get_status_info(gn_handle bm, char *buf, uint32_t cap, uint32_t *out_len);
+
+/* Deletes every <temp>/ghidra*.cache the current user can remove; returns
+ * GN_OK even when there was nothing to delete. */
+GN_API int32_t gn_bmgr_cleanup_old_cache_files(void);
+
+/* 0 when saving is not allowed, which includes the corrupted state (Java
+ * canSave returns false instead of throwing there). */
+GN_API int32_t gn_bmgr_can_save(gn_handle bm, uint8_t *out);
+
+/* S1: NOT implemented yet — both return GN_E_ILLEGAL_STATE with a message
+ * starting "BufferMgr save is not implemented" / "BufferMgr saveAs is not
+ * implemented".  The declarations are final so the Java facade can be
+ * wired before the native write path lands. */
+GN_API int32_t gn_bmgr_save(gn_handle bm, const char *comment_utf8, const gn_monitor *mon);
+GN_API int32_t gn_bmgr_save_as(gn_handle bm, gn_handle out_file, uint8_t associate,
+                               const gn_monitor *mon);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

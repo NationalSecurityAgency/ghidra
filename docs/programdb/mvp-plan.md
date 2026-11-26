@@ -99,7 +99,8 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 |---|---|---|---|
 | 1 | **修构建、运行时守卫与删除 tracked DLL**：`cargoBuild` 只有"没装 cargo"才跳过并告警，编译失败让 Gradle 报错；构建时把 build id 写进 Java 资源，加载时与 native 库导出比对，不符告警并禁用 native；删除 tracked `ghidra_native.dll`，DLL 只来自本次构建 | 2–3 天 | 编译失败时 Gradle 报错；运行时只能加载本次构建产物；失配时 fallback |
 | 2 | ~~查清本地工程实际用到的 db.buffers 路径~~ **已完成**：R1/Q1/Q2 结论见 `docs/programdb/design/l0-recon-findings.md`；Q3–Q6 有简报 | 0.5–1 天 | ✅ 结论已写进本文和 L0 设计 |
-| 3 | **`LocalBufferFile` + `LocalManagedBufferFile`（非版本子集）→ Rust**：含 save/pre-save 语义与 `putFreeBlock`/block-stream hook | 1–1.5 周 | 过 G0 格式测试、G2 往返测试（G2-sem 为主，G2-byte 视成本）、G3 语料只读比对 |
+| 3 | **`LocalBufferFile` + `LocalManagedBufferFile`（非版本子集）→ Rust**：含 save/pre-save 语义与 `putFreeBlock`/block-stream hook | 1–1.5 周 | ✅ **已完成**：G0（`cargo test` gbf/bfile 39 项）、G2-sem（真实工程 off vs on 7/7 PASS，`docs/programdb/L0-STEP3-E2E.md` §2）、G3（纯 Java 打开 native 写出的工程 7/7 PASS）、P1（`ACTIVE` + downcalls=13374）、P2（扰动探针 FAIL 1/7，已回退）；G2-byte 按 DA27 永久废弃 |
+| 4 | **`BufferMgr` → Rust**：缓存、checkpoint、undo/redo、redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线 | 2–3 周 | 过 DB 自带的 22 个测试 + native 生效双断言 |
 | 4 | **`BufferMgr` → Rust**：缓存、checkpoint、undo/redo、redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线 | 2–3 周 | 过 DB 自带的 22 个测试 + native 生效双断言 |
 | 5 | **MVP 验收** | 3–5 天 | 跑通 §2 的端到端流程，结果和纯 Java 一致；G5 为"进程被杀→重开→最后保存状态完整"；同时记录性能数据 |
 

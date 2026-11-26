@@ -1,0 +1,1060 @@
+//! `gn_bmgr_*` C ABI — L0 step 4, stage S1.
+//!
+//! Thin shims over the native kernel in [`super::bmgr`].  The handle discipline,
+//! the `ffi_body!` guard and the out-pointer checks are copied verbatim from
+//! [`super::ffi_bfile`] (recon §6.1): handles are `(slot << 32) | generation`,
+//! every call runs under `catch_unwind`, and the exact Java message text is
+//! published through `gn_last_error()`.
+//!
+//! The export list is exactly the draft in `docs/programdb/design/
+//! l0-buffermgr-recon.md` §6.1 — same names, same parameter order.
+
+use std::collections::HashMap;
+use std::ffi::{c_char, CStr};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+use super::bmgr::{cleanup_old_cache_files, Bm, BmError, BmErrorKind};
+use super::ffi_bfile::{GnBuf, GnMonitor};
+use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
+
+/// Underlying I/O failure.
+const GN_E_IO: i32 = -1;
+/// Handle was closed but not disposed.
+const GN_E_CLOSED: i32 = -3;
+/// Handle is currently owned by another in-flight call, or the manager is in a
+/// state the ABI forbids.
+const GN_E_ILLEGAL_STATE: i32 = -7;
+/// Unknown or already-disposed handle.
+const GN_E_BAD_HANDLE: i32 = -100;
+
+/// Run `$body` (an `i32`-returning block) under `catch_unwind`.
+macro_rules! ffi_body {
+    ($body:block) => {
+        match catch_unwind(AssertUnwindSafe(|| $body)) {
+            Ok(v) => v,
+            Err(_) => {
+                set_err("panic", GN_E_INTERNAL);
+                GN_E_INTERNAL
+            }
+        }
+    };
+}
+
+/// Record an illegal-argument error with `msg` and return `GN_E_ILLEGAL_ARG`.
+fn illegal(msg: &str) -> i32 {
+    set_err(msg, GN_E_ILLEGAL_ARG);
+    GN_E_ILLEGAL_ARG
+}
+
+/// Translate a kernel error into the ABI error code, publishing the Java-parity
+/// message first (recon §3.5).
+fn map_bm(e: BmError) -> i32 {
+    let code = match e.kind() {
+        BmErrorKind::Io => GN_E_IO,
+        BmErrorKind::IllegalArg => GN_E_ILLEGAL_ARG,
+        BmErrorKind::IllegalState => GN_E_ILLEGAL_STATE,
+        BmErrorKind::Closed => GN_E_CLOSED,
+        // UnsupportedOperationException maps to GN_E_ILLEGAL_STATE (§3.5).
+        BmErrorKind::Unsupported => GN_E_ILLEGAL_STATE,
+    };
+    set_err(e.message(), code);
+    code
+}
+
+/// Read a required out-pointer witness; NULL -> `GN_E_ILLEGAL_ARG`.
+fn require_out<T>(p: *mut T) -> Result<*mut T, i32> {
+    if p.is_null() {
+        Err(illegal("null out pointer"))
+    } else {
+        Ok(p)
+    }
+}
+
+/// Decode an optional UTF-8 C string (NULL -> `None`).
+fn cpath_opt(p: *const c_char) -> Result<Option<String>, i32> {
+    if p.is_null() {
+        return Ok(None);
+    }
+    // Safety: non-NULL, NUL-terminated, caller-owned.
+    match unsafe { CStr::from_ptr(p) }.to_str() {
+        Ok(s) => Ok(Some(s.to_owned())),
+        Err(_) => Err(illegal("Invalid UTF-8")),
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * Handle table (same shape as ffi_bfile)
+ * ------------------------------------------------------------------ */
+
+struct Slot {
+    gen: u32,
+    bm: Option<Bm>,
+    /// True while an in-flight call owns the `Bm`.
+    taken: bool,
+}
+
+#[derive(Default)]
+struct Table {
+    next_index: u32,
+    slots: HashMap<u32, Slot>,
+}
+
+static HANDLES: LazyLock<Mutex<Table>> = LazyLock::new(|| Mutex::new(Table::default()));
+
+/// Lock the handle table, recovering from a poisoned mutex.
+fn lock_handles() -> MutexGuard<'static, Table> {
+    HANDLES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn slot_index(h: u64) -> u32 {
+    (h >> 32) as u32
+}
+
+fn handle_gen(h: u64) -> u32 {
+    h as u32
+}
+
+fn encode(idx: u32, gen: u32) -> u64 {
+    ((idx as u64) << 32) | gen as u64
+}
+
+/// Insert a manager and return its opaque handle.
+fn insert_bm(bm: Bm) -> u64 {
+    let mut table = lock_handles();
+    let idx = table.next_index;
+    table.next_index = table.next_index.wrapping_add(1);
+    let gen = 1;
+    table.slots.insert(
+        idx,
+        Slot {
+            gen,
+            bm: Some(bm),
+            taken: false,
+        },
+    );
+    encode(idx, gen)
+}
+
+/// Remove the manager from its slot (unlocked afterwards); the caller must hand
+/// it back with [`put_bm`].
+fn take_bm(h: u64) -> Result<Bm, i32> {
+    let mut table = lock_handles();
+    let idx = slot_index(h);
+    let gen = handle_gen(h);
+    match table.slots.get_mut(&idx) {
+        Some(slot) if slot.gen == gen => {
+            if slot.taken {
+                return Err({
+                    set_err("handle is in use", GN_E_ILLEGAL_STATE);
+                    GN_E_ILLEGAL_STATE
+                });
+            }
+            match slot.bm.take() {
+                Some(bm) => {
+                    slot.taken = true;
+                    Ok(bm)
+                }
+                None => Err({
+                    set_err("buffer manager is closed", GN_E_CLOSED);
+                    GN_E_CLOSED
+                }),
+            }
+        }
+        _ => Err({
+            set_err("bad handle", GN_E_BAD_HANDLE);
+            GN_E_BAD_HANDLE
+        }),
+    }
+}
+
+/// Return ownership of `bm` to its slot; dropped when the slot disappeared.
+fn put_bm(h: u64, bm: Bm) {
+    let mut table = lock_handles();
+    let idx = slot_index(h);
+    let gen = handle_gen(h);
+    if let Some(slot) = table.slots.get_mut(&idx) {
+        if slot.gen == gen {
+            slot.bm = Some(bm);
+            slot.taken = false;
+        }
+    }
+}
+
+/// Run `f` on the handle's manager without holding the table lock.
+fn with_bm<T>(h: u64, f: impl FnOnce(&mut Bm) -> Result<T, i32>) -> Result<T, i32> {
+    let mut bm = take_bm(h)?;
+    let result = f(&mut bm);
+    put_bm(h, bm);
+    result
+}
+
+/* ------------------------------------------------------------------ *
+ * §6.1 lifecycle
+ * ------------------------------------------------------------------ */
+
+/// Open a buffer manager.  `source_path_utf8 == NULL` creates an empty manager
+/// with `requested_buffer_size` (BufferMgr.java:213-217); otherwise the source
+/// file's own buffer size wins (BufferMgr.java:211) and
+/// `requested_buffer_size` is ignored.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_open(
+    source_path_utf8: *const c_char,
+    requested_buffer_size: i32,
+    approx_cache_size: i64,
+    max_undos: i32,
+    out: *mut u64,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        let path = match cpath_opt(source_path_utf8) {
+            Ok(p) => p,
+            Err(c) => return c,
+        };
+        let path_ref = path.as_deref().map(Path::new);
+        match Bm::open(path_ref, requested_buffer_size, approx_cache_size, max_undos) {
+            Ok(bm) => {
+                unsafe { *out = insert_bm(bm) };
+                GN_OK
+            }
+            Err(e) => map_bm(e),
+        }
+    })
+}
+
+/// Close the manager (`BufferMgr.dispose()` — the cache file is deleted).
+/// The handle stays valid and reports `GN_E_CLOSED`, like `gn_bfile_close`.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_close(bm: u64) -> i32 {
+    ffi_body!({
+        let mut manager = match take_bm(bm) {
+            Ok(m) => m,
+            Err(c) => return c,
+        };
+        manager.dispose();
+        {
+            let mut table = lock_handles();
+            let idx = slot_index(bm);
+            if let Some(slot) = table.slots.get_mut(&idx) {
+                if slot.gen == handle_gen(bm) {
+                    slot.bm = None;
+                    slot.taken = false;
+                }
+            }
+        }
+        GN_OK
+    })
+}
+
+/// Dispose the manager and release the handle.  Idempotent (unknown handles are
+/// already gone), like `gn_bfile_dispose`.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_dispose(bm: u64) -> i32 {
+    ffi_body!({
+        let mut manager = {
+            let mut table = lock_handles();
+            let idx = slot_index(bm);
+            let mut taken = None;
+            if let Some(slot) = table.slots.get_mut(&idx) {
+                if slot.gen == handle_gen(bm) {
+                    taken = slot.bm.take();
+                }
+            }
+            taken
+        };
+        if let Some(m) = manager.as_mut() {
+            m.dispose();
+        }
+        {
+            let mut table = lock_handles();
+            let idx = slot_index(bm);
+            if let Some(slot) = table.slots.get(&idx) {
+                if slot.gen == handle_gen(bm) {
+                    table.slots.remove(&idx);
+                }
+            }
+        }
+        GN_OK
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * §6.1 simple state
+ * ------------------------------------------------------------------ */
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_buffer_size(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.buffer_size())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_lock_count(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.lock_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_is_corrupted(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.is_corrupted() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_set_corrupted_state(bm: u64) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| {
+            m.set_corrupted_state();
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_allocated_count(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.allocated_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_free_count(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.free_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * §6.1 buffer plane (two-phase, fixed buffer size)
+ * ------------------------------------------------------------------ */
+
+/// Read buffer `id` into the caller's `inout.data` plane.
+///
+/// `inout` is in/out: `data`/`data_len` address the caller-owned plane and must
+/// be `gn_bmgr_get_buffer_size()` bytes; on success `id`, `empty` and `dirty`
+/// describe the buffer.  The buffer stays locked until
+/// `gn_bmgr_release_buffer`.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_buffer(
+    bm: u64,
+    id: i32,
+    inout: *mut GnBuf,
+    out_id: *mut i32,
+    out_empty: *mut u8,
+    out_dirty: *mut u8,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_id) {
+            return c;
+        }
+        if let Err(c) = require_out(out_empty) {
+            return c;
+        }
+        if let Err(c) = require_out(out_dirty) {
+            return c;
+        }
+        if inout.is_null() {
+            return illegal("null out pointer");
+        }
+        let b = unsafe { &mut *inout };
+        match with_bm(bm, |m| {
+            let bs = m.buffer_size().max(0) as usize;
+            if b.data.is_null() {
+                return Err(illegal("null out pointer"));
+            }
+            if b.data_len as usize != bs {
+                return Err(illegal("Bad buffer size"));
+            }
+            let data = m.get_buffer(id).map_err(map_bm)?;
+            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), b.data, bs) };
+            b.id = id;
+            b.empty = 0;
+            b.dirty = 0;
+            unsafe {
+                *out_id = id;
+                *out_empty = 0;
+                *out_dirty = 0;
+            }
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Allocate a new (or recycled) buffer.  `inout.data` receives the current
+/// bytes; the buffer is dirty until released (BufferMgr.java:1013-1016).
+#[no_mangle]
+pub extern "C" fn gn_bmgr_create_buffer(bm: u64, inout: *mut GnBuf, out_id: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_id) {
+            return c;
+        }
+        if inout.is_null() {
+            return illegal("null out pointer");
+        }
+        let b = unsafe { &mut *inout };
+        match with_bm(bm, |m| {
+            let bs = m.buffer_size().max(0) as usize;
+            if b.data.is_null() {
+                return Err(illegal("null out pointer"));
+            }
+            if b.data_len as usize != bs {
+                return Err(illegal("Bad buffer size"));
+            }
+            let (id, data) = m.create_buffer().map_err(map_bm)?;
+            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), b.data, bs) };
+            b.id = id;
+            b.empty = 0;
+            b.dirty = 1;
+            unsafe { *out_id = id };
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Give a locked buffer back.  `dirty` / `empty` come from the Java
+/// `DataBuffer` (recon R2); the native side must not re-derive them.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_release_buffer(
+    bm: u64,
+    id: i32,
+    input: *const GnBuf,
+    dirty: u8,
+    empty: u8,
+) -> i32 {
+    ffi_body!({
+        if input.is_null() {
+            return illegal("null out pointer");
+        }
+        let b = unsafe { &*input };
+        match with_bm(bm, |m| {
+            let bs = m.buffer_size().max(0) as usize;
+            if b.data.is_null() {
+                return Err(illegal("null out pointer"));
+            }
+            if b.data_len as usize != bs {
+                return Err(illegal("Bad buffer size"));
+            }
+            let data = unsafe { std::slice::from_raw_parts(b.data, bs) }.to_vec();
+            m.release_buffer(id, &data, dirty != 0, empty != 0)
+                .map_err(map_bm)
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Delete buffer `id` (`BufferMgr.deleteBuffer`: empty + dirty release).
+#[no_mangle]
+pub extern "C" fn gn_bmgr_delete_buffer(bm: u64, id: i32) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| m.delete_buffer(id).map_err(map_bm)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * §6.1 checkpoint plane
+ * ------------------------------------------------------------------ */
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_at_checkpoint(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.at_checkpoint() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_checkpoint(bm: u64, out_ok: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_ok) {
+            return c;
+        }
+        match with_bm(bm, |m| m.checkpoint().map_err(map_bm)) {
+            Ok(v) => {
+                unsafe { *out_ok = v as u8 };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_undo(bm: u64, redoable: u8, out_ok: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_ok) {
+            return c;
+        }
+        match with_bm(bm, |m| m.undo(redoable != 0).map_err(map_bm)) {
+            Ok(v) => {
+                unsafe { *out_ok = v as u8 };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_redo(bm: u64, out_ok: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_ok) {
+            return c;
+        }
+        match with_bm(bm, |m| m.redo().map_err(map_bm)) {
+            Ok(v) => {
+                unsafe { *out_ok = v as u8 };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_clear_checkpoints(bm: u64) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| m.clear_checkpoints().map_err(map_bm)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_set_max_undos(bm: u64, max_undos: i32) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| m.set_max_undos(max_undos).map_err(map_bm)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_max_undos(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.max_undos())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_has_undo(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.has_undo() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_has_redo(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.has_redo() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_undo_count(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.undo_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_redo_count(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.redo_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_mod_count(bm: u64, out: *mut i64) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.mod_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_is_changed(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.is_changed() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_modified_since_snapshot(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.modified_since_snapshot() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * §6.1 diagnostics
+ * ------------------------------------------------------------------ */
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_cache_stats(
+    bm: u64,
+    hits: *mut i64,
+    misses: *mut i64,
+    low_water: *mut i32,
+    cache_size: *mut i32,
+    buffers_on_hand: *mut i32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(hits) {
+            return c;
+        }
+        if let Err(c) = require_out(misses) {
+            return c;
+        }
+        if let Err(c) = require_out(low_water) {
+            return c;
+        }
+        if let Err(c) = require_out(cache_size) {
+            return c;
+        }
+        if let Err(c) = require_out(buffers_on_hand) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.cache_stats())) {
+            Ok(s) => {
+                unsafe {
+                    *hits = s.hits;
+                    *misses = s.misses;
+                    *low_water = s.low_water;
+                    *cache_size = s.cache_size;
+                    *buffers_on_hand = s.buffers_on_hand;
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// `getStatusInfo()` with the same two-phase string negotiation as
+/// `gn_bfile_get_param_names`: `out_len` always receives the required byte count
+/// (UTF-8 text plus the terminating NUL); a NULL `buf` or a `cap` that is too
+/// small is the length-probe call and returns `GN_OK`.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_status_info(
+    bm: u64,
+    buf: *mut c_char,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.status_info())) {
+            Ok(text) => {
+                let total = text.len() + 1;
+                unsafe { *out_len = total as u32 };
+                if buf.is_null() || (cap as usize) < total {
+                    return GN_OK; // ask-for-the-length call
+                }
+                unsafe {
+                    std::ptr::copy_nonoverlapping(text.as_ptr(), buf as *mut u8, text.len());
+                    *buf.add(text.len()) = 0;
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_reset_cache_stats(bm: u64) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| {
+            m.reset_cache_stats();
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// `BufferMgr.cleanupOldCacheFiles()`: delete stale `ghidra*.cache` files in the
+/// temp directory.  No handle, no state.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_cleanup_old_cache_files() -> i32 {
+    ffi_body!({
+        let _ = cleanup_old_cache_files();
+        GN_OK
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * §6.1 save plane (stubbed for S1 — see the module docs)
+ * ------------------------------------------------------------------ */
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_can_save(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.can_save() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Not implemented in S1: returns `GN_E_ILLEGAL_STATE` (recon §9).
+#[no_mangle]
+pub extern "C" fn gn_bmgr_save(
+    bm: u64,
+    comment_utf8: *const c_char,
+    _mon: *const GnMonitor,
+) -> i32 {
+    ffi_body!({
+        let comment = match cpath_opt(comment_utf8) {
+            Ok(c) => c,
+            Err(code) => return code,
+        };
+        match with_bm(bm, |m| m.save(comment.as_deref()).map_err(map_bm)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Not implemented in S1: returns `GN_E_ILLEGAL_STATE` (recon §9).
+#[no_mangle]
+pub extern "C" fn gn_bmgr_save_as(
+    bm: u64,
+    _out_file: u64,
+    associate: u8,
+    _mon: *const GnMonitor,
+) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| m.save_as(associate != 0).map_err(map_bm)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * Tests
+ * ------------------------------------------------------------------ */
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn last_error() -> String {
+        unsafe { CStr::from_ptr(crate::gn_last_error()) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn open_bm(buffer_size: i32, max_undos: i32) -> u64 {
+        let mut h: u64 = 0;
+        let rc = gn_bmgr_open(
+            std::ptr::null(),
+            buffer_size,
+            64 * 1024,
+            max_undos,
+            &mut h,
+        );
+        assert_eq!(rc, GN_OK, "open failed: {}", last_error());
+        assert_ne!(h, 0);
+        h
+    }
+
+    fn buffer_size_of(h: u64) -> usize {
+        let mut bs: i32 = 0;
+        assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_OK);
+        bs.max(0) as usize
+    }
+
+    #[test]
+    fn ffi_create_release_checkpoint_undo_roundtrip() {
+        let h = open_bm(1024, 10);
+        let bs = buffer_size_of(h);
+        assert_eq!(bs, 1019);
+
+        let mut data = vec![0u8; bs];
+        let mut buf = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        let mut id: i32 = -1;
+        assert_eq!(gn_bmgr_create_buffer(h, &mut buf, &mut id), GN_OK);
+        assert_eq!(id, 0);
+        assert_eq!(buf.dirty, 1);
+
+        let mut ok: u8 = 0;
+        assert_eq!(gn_bmgr_checkpoint(h, &mut ok), GN_OK);
+        assert_eq!(ok, 0, "a locked buffer must not checkpoint");
+
+        // Release inside a tiny helper so the borrow of `data` ends.
+        data[0] = 0x42;
+        let release = GnBuf {
+            id,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        assert_eq!(gn_bmgr_release_buffer(h, id, &release, 1, 0), GN_OK);
+        assert_eq!(gn_bmgr_checkpoint(h, &mut ok), GN_OK);
+        assert_eq!(ok, 1);
+
+        let mut allocated: i32 = -1;
+        assert_eq!(gn_bmgr_get_allocated_count(h, &mut allocated), GN_OK);
+        assert_eq!(allocated, 1);
+
+        let mut undo_ok: u8 = 0;
+        assert_eq!(gn_bmgr_undo(h, 1, &mut undo_ok), GN_OK);
+        assert_eq!(undo_ok, 1);
+        assert_eq!(gn_bmgr_get_allocated_count(h, &mut allocated), GN_OK);
+        assert_eq!(allocated, 0);
+
+        let mut redo_ok: u8 = 0;
+        assert_eq!(gn_bmgr_redo(h, &mut redo_ok), GN_OK);
+        assert_eq!(redo_ok, 1);
+
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        assert_eq!(gn_bmgr_dispose(h), GN_OK, "dispose must be idempotent");
+    }
+
+    #[test]
+    fn ffi_bad_and_closed_handles_report_the_abi_codes() {
+        let mut bs: i32 = 0;
+        assert_eq!(gn_bmgr_get_buffer_size(0xdead_beef, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(last_error(), "bad handle");
+
+        let h = open_bm(1024, 4);
+        assert_eq!(gn_bmgr_close(h), GN_OK);
+        assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_CLOSED);
+        assert_eq!(last_error(), "buffer manager is closed");
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    #[test]
+    fn ffi_status_info_is_two_phase() {
+        let h = open_bm(1024, 10);
+        let mut len: u32 = 0;
+        assert_eq!(
+            gn_bmgr_get_status_info(h, std::ptr::null_mut(), 0, &mut len),
+            GN_OK
+        );
+        assert!(len > 1);
+        let mut text = vec![0u8; len as usize];
+        assert_eq!(
+            gn_bmgr_get_status_info(h, text.as_mut_ptr() as *mut c_char, len, &mut len),
+            GN_OK
+        );
+        let s = String::from_utf8_lossy(&text[..text.len() - 1]).into_owned();
+        assert!(s.starts_with("Checkpoints: "), "got {s:?}");
+        assert!(s.contains("Buffer size: 1019"));
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    #[test]
+    fn ffi_save_is_stubbed_with_illegal_state() {
+        let h = open_bm(1024, 10);
+        assert_eq!(gn_bmgr_save(h, std::ptr::null(), std::ptr::null()), GN_E_ILLEGAL_STATE);
+        assert!(last_error().contains("save is not implemented"));
+        assert_eq!(
+            gn_bmgr_save_as(h, 0, 1, std::ptr::null()),
+            GN_E_ILLEGAL_STATE
+        );
+        assert!(last_error().contains("saveAs is not implemented"));
+        let mut can: u8 = 9;
+        assert_eq!(gn_bmgr_can_save(h, &mut can), GN_OK);
+        assert_eq!(can, 0, "no source file => canSave() is false");
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    #[test]
+    fn ffi_corrupted_manager_refuses_buffers_but_reports_can_save() {
+        let h = open_bm(1024, 10);
+        assert_eq!(gn_bmgr_set_corrupted_state(h), GN_OK);
+        let mut corrupt: u8 = 0;
+        assert_eq!(gn_bmgr_is_corrupted(h, &mut corrupt), GN_OK);
+        assert_eq!(corrupt, 1);
+        let mut can: u8 = 9;
+        assert_eq!(gn_bmgr_can_save(h, &mut can), GN_OK);
+        assert_eq!(can, 0);
+        let bs = buffer_size_of(h);
+        let mut data = vec![0u8; bs];
+        let mut buf = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        let mut id: i32 = -1;
+        assert_eq!(
+            gn_bmgr_create_buffer(h, &mut buf, &mut id),
+            GN_E_IO,
+            "corrupted manager must refuse"
+        );
+        assert_eq!(last_error(), "Corrupted BufferMgr state");
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        let _ = SystemTime::now().duration_since(UNIX_EPOCH);
+    }
+}

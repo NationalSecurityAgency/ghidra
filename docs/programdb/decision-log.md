@@ -63,3 +63,52 @@
 ### 状态
 
 - DA26：已决策（文档修订完成，产品代码零改动；第 1 步范围以此为准）。
+
+---
+
+## DA27 — L0 步骤 3 收口：flush 返回值语义、P2 实证、字节门禁正式废弃（2026-11-26）
+
+步骤 3（`LocalBufferFile` + 非版本 `LocalManagedBufferFile` → Rust）在真实工程上过完 G0/G2-sem/G3/P1/P2。过程中抓到两个真缺陷，并拿到一个必须写进规则的负面结论。
+
+### 1. `flush()` 的布尔返回值是控制流，不是"是否刷盘"
+
+- `LocalBufferFile.flush()` native 分支原为无条件 `return true`；Java 分支在 `raf == null || readOnly || temporary` 时 `return false`（`LocalBufferFile.java:1155-1184`）。
+- `LocalManagedBufferFile.setReadOnly()`（`LocalManagedBufferFile.java:359-382`）用 `if (!flush()) return false;` 短路，随后**无条件** `super.setReadOnly()` 并 `if (openForUpdate) bfMgr.versionCreated(version, …)`。
+- 后果：native 下第二次 `setReadOnly()` 不被短路 → `versionCreated(1)` 触发两次 → `db.Database.versionCreated`（`Database.java:449-460`）判定版本异常并**删除版本文件**；headless 日志出现 `ERROR …: unexpected version created (1), expected version 2`。
+- **裁决**：native 分支必须逐字复刻 Java 前置条件（`if (readOnly || temporary || raf == null) return false;`）。凡 native 分支改写"返回值/副作用"，一律先问"这个值有没有被调用方当控制流"。
+
+### 2. 构建期 hash 与 os 目录 DLL 不一致 → 后端静默禁用
+
+- `processResources` 会重算 build-id 资源，而 `copyNativeToModule` 原先只挂在 `:DB:jar`/`assembleGhidraModule`；只跑 `processResources` 时资源是新 hash、`build/os` 是旧 DLL → 运行时守卫失配 → WARN 后禁用 native（表现为"开关开了但 downcalls=0"）。
+- **裁决**：`processResources` 同时依赖两者并把 DLL 声明为 inputs（已提交 `d676c18385`）；排查顺序固定为"先比 `build/os` DLL sha256 与 `build/resources/main/ghidra_native_build.properties`"。
+
+### 3. P2 扰动探针：native 写路径确实是权威的
+
+- 临时在 `src/db/bfile.rs::put_buffer` 对指定 index 首字节 `^= 0x01`（标记 `P2 PROBE`），探针 DLL sha `9659d37c…`；native-ON 导入+分析后导出与 golden 比对 **exit 1 / FAIL / 1 of 7**：functions 86→83、symbols 948→934、instructions 3045→2990、references 1232→1223、dataTypes 272→**77**。
+- 单独的 index 0–14/16 扰动**不产生任何导出差异**（这些缓冲在分析中被重写、导出路径不再读）；`index 20` 才可见。全 index 扰动的诊断版让导入直接失败（`Unexpected Node Type (8) found, expecting LongKeyNode … AssertException`）。
+- 探针已完整回退：`grep -c "P2 PROBE"` = 0、`git diff -- native/` 空、DLL sha 回到 `3ae8e358…`。
+
+### 4. `.gbf` 字节相等正式不可能作为门禁（实测数据）
+
+同一 `db.1.gbf`（2,195,456 B）：
+
+| 比较 | 差异字节 | 首差偏移 |
+|---|---|---|
+| 纯 Java 两次运行（off vs off2） | **27,387** | 8（`fileId`）后继续大面积不同 |
+| Java vs native（off vs on） | **19,302** | 8 |
+
+同一实现自身的跨运行差异**大于**两实现之间的差异 ⇒ G2-byte 永久废弃为门禁，只保留 G2-sem（状态导出比对）；字节等价仅在受控小文件（`LocalBufferFileDualModeTest`）上作为附加证据。
+
+### 5. DLL 构建不可重现
+
+从干净源码重建的 DLL 与既有产物差 28 字节（PE `TimeDateStamp` @0x108 + 调试/build-id 字段）。因此"写死 sha256"的检查只能校验**同一次构建产物之间的一致性**，重新构建后必然失效；要可重现需 `/Brepro`，不在 L0 范围。
+
+### 落盘
+
+- 产品代码：`Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java`（flush 前置条件）、`NativeBufferBackend.java`（P1 downcall 计数 + ACTIVE 日志 + shutdown hook）、`native/ghidra-native/build.gradle`（copy 顺序）
+- 文档：`docs/programdb/L0-STEP3-E2E.md`（全部证据）、`docs/programdb/tools/ExportStateScript.java`、`docs/programdb/tools/compare-db.ps1`
+- 提交：`d676c18385`、`ab62f31010`、`bb14bfa46b`
+
+### 状态
+
+- DA27：已决策并落地（步骤 3 收口；步骤 4 = `BufferMgr` 迁移）。

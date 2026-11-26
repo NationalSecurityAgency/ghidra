@@ -1,13 +1,13 @@
-//! ProgramDB L0 storage layer — pure codecs over byte slices.
-//!
-//! This module tree contains NO file I/O and NO FFI exports: every function is
-//! a pure transformation over `&[u8]` / `Vec<u8>` so it can be unit-tested
-//! exhaustively (gate G0: no panic on malformed input) and reused by the
-//! file-handle layer (`bfile`, next slice) and the eventual FFI layer.
+//! ProgramDB L0 storage layer.
 //!
 //! * [`gbf`] — Ghidra `.gbf` V1 block-file format codec
 //!   (mirrors `Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java`).
+//! * [`bfile`] — native buffer-file handle over [`gbf`] (`LocalBufferFile`).
+//! * [`bmgr`] — native buffer-manager kernel (`BufferMgr`), L0 step 4 / S1.
+//! * [`ffi_bfile`] / [`ffi_bmgr`] — the `gn_bfile_*` / `gn_bmgr_*` C ABI.
 
 pub mod bfile;
+pub mod bmgr;
 pub mod ffi_bfile;
+pub mod ffi_bmgr;
 pub mod gbf;

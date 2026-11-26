@@ -1,0 +1,1823 @@
+//! Native buffer-manager kernel (`BufferMgr` model) — L0 step 4, stage S1.
+//!
+//! This is a faithful port of
+//! `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java` restricted to
+//! the state the buffer manager owns itself.  The Java layer keeps its
+//! `DataBuffer` byte planes; this module owns the node graph, the index
+//! providers, the checkpoint / redo stacks and the disk cache file.
+//!
+//! Spec: `docs/programdb/design/l0-buffermgr-recon.md` §2, §6.1, §9.
+//!
+//! ## Fidelity notes (deliberate, see the DA27 recon)
+//!
+//! * The in-memory LRU cache list is modelled exactly (`cacheHead`/`cacheTail`
+//!   sentinels, `buffersOnHand`, `lowWaterMark`) and the disk cache file
+//!   `ghidra<N>.cache` is written through [`super::bfile`] with the same
+//!   `unloadCachedNode` / `loadCachedNode` rules.
+//! * Parameters live in the *cache* file (BufferMgr.java:262-267 / 383-394) and
+//!   are only copied into a saved file by `doSave`; nothing here writes the
+//!   source file.
+//! * `clear_checkpoints()` preserves the upstream `+1` drift bug
+//!   (BufferMgr.java:585-588 vs :570).  Do not "fix" it.
+//! * `save()` / `save_as()` are **not** implemented in S1: the save path needs
+//!   the managed-file layering (and a cross-module buffer-file handle) that S1
+//!   deliberately omits.  They fail with an explicit `IllegalState`, never with
+//!   `todo!()`.
+
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use super::bfile::{BufInfo, BufferFile};
+use super::gbf::{GbfError, MINIMUM_BLOCK_SIZE};
+
+/// BufferMgr.java:43.
+pub const DEFAULT_BUFFER_SIZE: i32 = 16 * 1024;
+/// BufferMgr.java:44.
+pub const DEFAULT_CHECKPOINT_COUNT: i32 = 10;
+/// BufferMgr.java:45.
+pub const DEFAULT_CACHE_SIZE: i64 = 4 * 1024 * 1024;
+/// BufferMgr.java:46.
+pub const MINIMUM_CACHE_SIZE: i64 = 64 * 1024;
+/// BufferMgr.java:48.
+pub const CACHE_FILE_PREFIX: &str = "ghidra";
+/// BufferMgr.java:49.
+pub const CACHE_FILE_EXT: &str = ".cache";
+/// BufferMgr.java:52 — sentinel node ids.
+pub const HEAD: i32 = -1;
+/// BufferMgr.java:53.
+pub const TAIL: i32 = -2;
+/// BufferMgr.java:136.
+const INITIAL_BUFFER_TABLE_SIZE: i32 = 1024;
+/// LocalBufferFile.java:93 — `BUFFER_PREFIX_SIZE`.
+const BUFFER_PREFIX_SIZE: i32 = 5;
+
+/// LocalBufferFile.getRecommendedBufferSize(int) (LocalBufferFile.java:1586).
+///
+/// Used by `gn_bmgr_open` when no source file is supplied (BufferMgr.java:216).
+pub fn get_recommended_buffer_size(requested_buffer_size: i32) -> i32 {
+    let mut size = requested_buffer_size.wrapping_add(BUFFER_PREFIX_SIZE) & -MINIMUM_BLOCK_SIZE;
+    if size <= 0 {
+        size = MINIMUM_BLOCK_SIZE;
+    }
+    size - BUFFER_PREFIX_SIZE
+}
+
+/* ------------------------------------------------------------------ *
+ * Errors
+ * ------------------------------------------------------------------ */
+
+/// Error class, mirroring the Java exception kinds the ABI maps back
+/// (recon §3.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BmErrorKind {
+    /// `IOException`
+    Io,
+    /// `IllegalArgumentException`
+    IllegalArg,
+    /// `IllegalStateException` / `AssertException` / `AssertionError` /
+    /// `UnsupportedOperationException`
+    IllegalState,
+    /// `ClosedException`
+    Closed,
+    /// `UnsupportedOperationException`
+    Unsupported,
+}
+
+/// Error with the exact Java-parity message text.
+#[derive(Debug, Clone)]
+pub struct BmError {
+    kind: BmErrorKind,
+    message: String,
+}
+
+impl BmError {
+    pub fn new(kind: BmErrorKind, message: impl Into<String>) -> Self {
+        BmError {
+            kind,
+            message: message.into(),
+        }
+    }
+
+    pub fn io(message: impl Into<String>) -> Self {
+        BmError::new(BmErrorKind::Io, message)
+    }
+
+    pub fn illegal_arg(message: impl Into<String>) -> Self {
+        BmError::new(BmErrorKind::IllegalArg, message)
+    }
+
+    pub fn illegal_state(message: impl Into<String>) -> Self {
+        BmError::new(BmErrorKind::IllegalState, message)
+    }
+
+    pub fn closed(message: impl Into<String>) -> Self {
+        BmError::new(BmErrorKind::Closed, message)
+    }
+
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        BmError::new(BmErrorKind::Unsupported, message)
+    }
+
+    pub fn kind(&self) -> BmErrorKind {
+        self.kind
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl fmt::Display for BmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl From<GbfError> for BmError {
+    /// Java maps every `IOException` from the buffer file layer to `GN_E_IO`
+    /// (recon §3.5); `GbfError::Eof`/`Corrupt` are IO failures as well.
+    fn from(e: GbfError) -> Self {
+        match e {
+            GbfError::Io(m) => BmError::io(m),
+            GbfError::Eof(m) => BmError::io(m),
+            GbfError::IllegalArg(m) => BmError::illegal_arg(m),
+            GbfError::Corrupt(m) => BmError::io(m),
+        }
+    }
+}
+
+type BmResult<T> = Result<T, BmError>;
+
+/* ------------------------------------------------------------------ *
+ * IndexProvider (IndexProvider.java, 146 lines)
+ * ------------------------------------------------------------------ */
+
+/// Free-index allocator.  The stack order is load-bearing: `undo`/`redo` push
+/// and pop ids and `get_free_indexes()` must reproduce the Java LIFO order.
+#[derive(Debug, Clone, Default)]
+pub struct IndexProvider {
+    next_index: i32,
+    /// `java.util.Stack<Integer>`: index 0 is the bottom of the stack.
+    free_indexes: Vec<i32>,
+}
+
+impl IndexProvider {
+    pub fn new() -> Self {
+        IndexProvider {
+            next_index: 0,
+            free_indexes: Vec::new(),
+        }
+    }
+
+    /// `IndexProvider(int indexCount, int[] freeIndexes)`.
+    pub fn with_indexes(index_count: i32, free_indexes: &[i32]) -> Self {
+        IndexProvider {
+            next_index: index_count,
+            free_indexes: free_indexes.to_vec(),
+        }
+    }
+
+    /// `getIndexCount()`.
+    pub fn index_count(&self) -> i32 {
+        self.next_index
+    }
+
+    /// `getFreeIndexCount()`.
+    pub fn free_index_count(&self) -> i32 {
+        self.free_indexes.len() as i32
+    }
+
+    /// `allocateIndex()`.
+    pub fn allocate_index(&mut self) -> i32 {
+        match self.free_indexes.pop() {
+            Some(i) => i,
+            None => {
+                let i = self.next_index;
+                self.next_index += 1;
+                i
+            }
+        }
+    }
+
+    /// `allocateIndex(int index)` — true when `index` was free (or is new).
+    pub fn allocate_index_at(&mut self, index: i32) -> bool {
+        if index >= self.next_index {
+            let mut i = self.next_index;
+            while i < index {
+                self.free_indexes.push(i);
+                i += 1;
+            }
+            self.next_index = index + 1;
+            return true;
+        }
+        // `Stack.remove(Integer.valueOf(index))` removes the *first* (bottom
+        // most) occurrence, matching java.util.Vector.remove(Object).
+        match self.free_indexes.iter().position(|&v| v == index) {
+            Some(pos) => {
+                self.free_indexes.remove(pos);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// `isFree(int index)`.
+    pub fn is_free(&self, index: i32) -> bool {
+        self.free_indexes.iter().any(|&v| v == index)
+    }
+
+    /// `freeIndex(int index)` — pushes without de-duplication, like Java.
+    pub fn free_index(&mut self, index: i32) {
+        self.free_indexes.push(index);
+    }
+
+    /// `truncate(int newIndexCnt)`.
+    pub fn truncate(&mut self, new_index_cnt: i32) -> bool {
+        if new_index_cnt >= self.next_index {
+            return false;
+        }
+        self.next_index = new_index_cnt;
+        self.free_indexes.retain(|&v| v < new_index_cnt);
+        true
+    }
+
+    /// `getFreeIndexes()` — stack (LIFO) order, not sorted.
+    pub fn free_indexes(&self) -> Vec<i32> {
+        self.free_indexes.clone()
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * BufferNode (BufferNode.java, 178 lines)
+ * ------------------------------------------------------------------ */
+
+/// Arena node handle.  Nodes are never moved out of the arena; a disposed node
+/// is simply unlinked (the arena retains its slot, like a GC'd Java node).
+pub type NodeId = usize;
+
+/// One buffer version (BufferNode.java).
+#[derive(Debug, Clone)]
+pub struct Node {
+    pub id: i32,
+    pub checkpoint: i32,
+    pub next_cached: Option<NodeId>,
+    pub prev_cached: Option<NodeId>,
+    pub next_version: Option<NodeId>,
+    pub prev_version: Option<NodeId>,
+    pub next_in_checkpoint: Option<NodeId>,
+    pub prev_in_checkpoint: Option<NodeId>,
+    /// Java `BufferNode.buffer` (the `DataBuffer` bytes), `None` while the
+    /// buffer is locked by a caller.
+    pub buffer: Option<Vec<u8>>,
+    /// The `DataBuffer.empty` flag that travels with `buffer`
+    /// (BufferMgr.java:971 `node.empty || buf.isEmpty()`).
+    pub buf_empty: bool,
+    pub disk_cache_index: i32,
+    pub locked: bool,
+    pub empty: bool,
+    pub modified: bool,
+    pub is_dirty: bool,
+    pub snapshot_taken: [bool; 2],
+}
+
+impl Node {
+    fn new(id: i32, checkpoint: i32) -> Self {
+        Node {
+            id,
+            checkpoint,
+            next_cached: None,
+            prev_cached: None,
+            next_version: None,
+            prev_version: None,
+            next_in_checkpoint: None,
+            prev_in_checkpoint: None,
+            buffer: None,
+            buf_empty: false,
+            disk_cache_index: -1,
+            locked: false,
+            empty: false,
+            modified: false,
+            is_dirty: false,
+            snapshot_taken: [false, false],
+        }
+    }
+
+    fn clear_snapshot_taken(&mut self) {
+        self.snapshot_taken = [false, false];
+    }
+}
+
+/// Cache statistics snapshot (`getCacheHits`/`getCacheMisses`/`getLowBufferCount`).
+#[derive(Debug, Clone, Copy)]
+pub struct CacheStats {
+    pub hits: i64,
+    pub misses: i64,
+    pub low_water: i32,
+    pub cache_size: i32,
+    pub buffers_on_hand: i32,
+}
+
+/* ------------------------------------------------------------------ *
+ * The buffer manager
+ * ------------------------------------------------------------------ */
+
+/// Native `BufferMgr` state (recon §2.3).
+pub struct Bm {
+    buffer_size: i32,
+    max_checkpoints: i32,
+    max_cache_size: i32,
+
+    index_provider: IndexProvider,
+    buffer_table: Vec<Option<NodeId>>,
+    nodes: Vec<Node>,
+
+    cache_head: NodeId,
+    cache_tail: NodeId,
+    cache_file: Option<BufferFile>,
+    cache_file_path: PathBuf,
+    cache_index_provider: IndexProvider,
+
+    checkpoint_heads: Vec<NodeId>,
+    redo_checkpoint_heads: Vec<NodeId>,
+    baseline_checkpoint_head: NodeId,
+    current_checkpoint_head: Option<NodeId>,
+    current_checkpoint: i32,
+
+    lock_count: i32,
+    mod_count: i64,
+    cache_size: i32,
+    buffers_on_hand: i32,
+    free_buffers: Vec<Vec<u8>>,
+    cache_hits: i64,
+    cache_misses: i64,
+    low_water_mark: i32,
+
+    corrupted_state: bool,
+    modified_since_snapshot: bool,
+    has_non_undoable_changes: bool,
+
+    source: Option<BufferFile>,
+    source_path: Option<PathBuf>,
+    disposed: bool,
+}
+
+fn new_cache_path() -> PathBuf {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!(
+        "{}{}_{}_{}{}",
+        CACHE_FILE_PREFIX,
+        std::process::id(),
+        n,
+        nanos,
+        CACHE_FILE_EXT
+    ))
+}
+
+impl Bm {
+    /* -------------------------------------------------------------- *
+     * Construction / teardown
+     * -------------------------------------------------------------- */
+
+    /// Collapsed form of the four Java constructors (recon §6.1):
+    /// `source_path = None` behaves like `BufferMgr(BufferFile sourceFile, ...)`
+    /// with `sourceFile == null` (BufferMgr.java:213-217); with a source the
+    /// requested buffer size is ignored and the source size is used
+    /// (BufferMgr.java:211).
+    pub fn open(
+        source_path: Option<&Path>,
+        requested_buffer_size: i32,
+        approx_cache_size: i64,
+        max_undos: i32,
+    ) -> BmResult<Bm> {
+        let mut source: Option<BufferFile> = None;
+        let mut index_provider = IndexProvider::new();
+        let mut buffer_size = requested_buffer_size;
+        let mut table_size = INITIAL_BUFFER_TABLE_SIZE;
+
+        if let Some(p) = source_path {
+            let src = BufferFile::open(p, true)?;
+            let cnt = src.index_count();
+            index_provider = IndexProvider::with_indexes(cnt, src.get_free_indexes());
+            table_size = cnt + INITIAL_BUFFER_TABLE_SIZE;
+            buffer_size = src.buffer_size() as i32;
+            source = Some(src);
+        } else {
+            buffer_size = get_recommended_buffer_size(buffer_size);
+        }
+
+        // BufferMgr.java:220.
+        let max_checkpoints = if max_undos < 1 {
+            DEFAULT_CHECKPOINT_COUNT
+        } else {
+            max_undos + 1
+        };
+        // BufferMgr.java:223-225.
+        let approx_cache_size = if approx_cache_size < MINIMUM_CACHE_SIZE {
+            MINIMUM_CACHE_SIZE
+        } else {
+            approx_cache_size
+        };
+        let max_cache_size = if buffer_size > 0 {
+            (approx_cache_size / buffer_size as i64) as i32
+        } else {
+            0
+        };
+
+        let mut bm = Bm {
+            buffer_size,
+            max_checkpoints,
+            max_cache_size,
+            index_provider,
+            buffer_table: vec![None; table_size.max(0) as usize],
+            nodes: Vec::new(),
+            cache_head: 0,
+            cache_tail: 0,
+            cache_file: None,
+            cache_file_path: PathBuf::new(),
+            cache_index_provider: IndexProvider::new(),
+            checkpoint_heads: Vec::new(),
+            redo_checkpoint_heads: Vec::new(),
+            baseline_checkpoint_head: 0,
+            current_checkpoint_head: None,
+            current_checkpoint: 0,
+            lock_count: 0,
+            mod_count: 0,
+            cache_size: 0,
+            buffers_on_hand: 0,
+            free_buffers: Vec::new(),
+            cache_hits: 0,
+            cache_misses: 0,
+            low_water_mark: 0,
+            corrupted_state: false,
+            modified_since_snapshot: false,
+            has_non_undoable_changes: false,
+            source,
+            source_path: source_path.map(|p| p.to_path_buf()),
+            disposed: false,
+        };
+
+        // BufferMgr.java:228-230 — baseline is checkpoint 0.
+        bm.start_checkpoint();
+        let baseline = match bm.current_checkpoint_head {
+            Some(h) => h,
+            None => return Err(BmError::io("BufferMgr initialization failed")),
+        };
+        bm.baseline_checkpoint_head = baseline;
+        bm.current_checkpoint_head = None;
+
+        bm.initialize_cache()?;
+        Ok(bm)
+    }
+
+    /// BufferMgr.java:237-274.
+    fn initialize_cache(&mut self) -> BmResult<()> {
+        if self.lock_count != 0 {
+            return Err(BmError::io(
+                "Unable to re-initialize buffer cache while in-use",
+            ));
+        }
+
+        self.delete_cache_file();
+
+        // Memory cache sentinels.
+        self.cache_head = self.new_node(HEAD, -1);
+        self.cache_tail = self.new_node(TAIL, -1);
+        let (head, tail) = (self.cache_head, self.cache_tail);
+        self.nodes[head].next_cached = Some(tail);
+        self.nodes[tail].prev_cached = Some(head);
+
+        self.cache_size = 0;
+        self.buffers_on_hand = 0;
+
+        // Disk cache file: `<temp>/ghidra<N>.cache`.
+        self.cache_file_path = new_cache_path();
+        self.cache_file = Some(BufferFile::create(&self.cache_file_path, self.buffer_size)?);
+        self.cache_index_provider = IndexProvider::new();
+
+        // BufferMgr.java:261-267 — parameters live in the cache file.
+        let params: Vec<(String, i32)> = match &self.source {
+            Some(src) => src
+                .param_names()
+                .into_iter()
+                .filter_map(|n| src.get_param(&n).map(|v| (n, v)))
+                .collect(),
+            None => Vec::new(),
+        };
+        if !params.is_empty() {
+            let cache = match self.cache_file.as_mut() {
+                Some(c) => c,
+                None => return Err(BmError::io("Cache file closed")),
+            };
+            for (name, value) in params {
+                cache.set_param(&name, value)?;
+            }
+        }
+
+        self.reset_cache_stats();
+        Ok(())
+    }
+
+    /// `BufferMgr.dispose()` / `dispose(false)` — full teardown, idempotent.
+    /// The cache file is always deleted (BufferMgr.java:414-430).
+    pub fn dispose(&mut self) {
+        if self.disposed {
+            return;
+        }
+        self.disposed = true;
+        self.has_non_undoable_changes = false;
+        self.delete_cache_file();
+        if let Some(mut src) = self.source.take() {
+            if !src.is_read_only() {
+                let _ = src.close();
+            }
+        }
+        self.buffer_table.clear();
+        self.checkpoint_heads.clear();
+        self.redo_checkpoint_heads.clear();
+        self.current_checkpoint_head = None;
+        self.baseline_checkpoint_head = 0;
+        self.nodes.clear();
+        self.cache_head = 0;
+        self.cache_tail = 0;
+        self.lock_count = 0;
+    }
+
+    fn delete_cache_file(&mut self) {
+        if let Some(mut f) = self.cache_file.take() {
+            let _ = f.close();
+            let _ = f.delete();
+        }
+        if !self.cache_file_path.as_os_str().is_empty() && self.cache_file_path.exists() {
+            let _ = fs::remove_file(&self.cache_file_path);
+        }
+    }
+
+    /* -------------------------------------------------------------- *
+     * Simple accessors
+     * -------------------------------------------------------------- */
+
+    pub fn buffer_size(&self) -> i32 {
+        self.buffer_size
+    }
+
+    pub fn lock_count(&self) -> i32 {
+        self.lock_count
+    }
+
+    pub fn is_corrupted(&self) -> bool {
+        self.corrupted_state
+    }
+
+    /// Sticky corruption flag (recon R8).
+    pub fn set_corrupted_state(&mut self) {
+        self.corrupted_state = true;
+    }
+
+    pub fn is_disposed(&self) -> bool {
+        self.disposed
+    }
+
+    pub fn source_path(&self) -> Option<&Path> {
+        self.source_path.as_deref()
+    }
+
+    pub fn cache_file_path(&self) -> &Path {
+        &self.cache_file_path
+    }
+
+    /// `getAllocatedBufferCount()` (BufferMgr.java:2114).
+    pub fn allocated_count(&self) -> i32 {
+        self.index_provider.index_count() - self.index_provider.free_index_count()
+    }
+
+    /// `getFreeBufferCount()` (BufferMgr.java:2118).
+    pub fn free_count(&self) -> i32 {
+        self.index_provider.free_index_count()
+    }
+
+    /// `getMaxUndos()` (BufferMgr.java:597) — returns `maxCheckpoints`, which
+    /// already carries the upstream `+1`.
+    pub fn max_undos(&self) -> i32 {
+        self.max_checkpoints
+    }
+
+    pub fn mod_count(&self) -> i64 {
+        self.mod_count
+    }
+
+    /// BufferMgr.java:1219-1221.
+    pub fn is_changed(&self) -> bool {
+        self.current_checkpoint != 0
+            || self.current_checkpoint_head.is_some()
+            || self.has_non_undoable_changes
+    }
+
+    pub fn modified_since_snapshot(&self) -> bool {
+        self.modified_since_snapshot
+    }
+
+    /// Exposed for the S1 fidelity tests (BufferMgr.java:509/2059/473).
+    pub fn has_non_undoable_changes(&self) -> bool {
+        self.has_non_undoable_changes
+    }
+
+    pub fn cache_stats(&self) -> CacheStats {
+        CacheStats {
+            hits: self.cache_hits,
+            misses: self.cache_misses,
+            low_water: self.low_water_mark,
+            cache_size: self.cache_size,
+            buffers_on_hand: self.buffers_on_hand,
+        }
+    }
+
+    /// BufferMgr.java:2079-2083.
+    pub fn reset_cache_stats(&mut self) {
+        self.cache_hits = 0;
+        self.cache_misses = 0;
+        self.low_water_mark = self.cache_size - 1;
+    }
+
+    /// BufferMgr.java:2085-2112.
+    pub fn status_info(&self) -> String {
+        let mut s = String::new();
+        if self.corrupted_state {
+            s.push_str("BufferMgr is Corrupt!\n");
+        }
+        s.push_str(&format!("Checkpoints: {}", self.current_checkpoint));
+        if let Some(p) = &self.source_path {
+            s.push_str(&format!("\n Source file: {}", p.display()));
+        }
+        s.push_str(&format!("\n Cache file: {}", self.cache_file_path.display()));
+        s.push_str(&format!("\n Buffer size: {}", self.buffer_size));
+        s.push_str(&format!("\n Cache size: {}", self.cache_size));
+        s.push_str(&format!("\n Cache hits: {}", self.cache_hits));
+        s.push_str(&format!("\n Cache misses: {}", self.cache_misses));
+        s.push_str(&format!("\n Locked buffers: {}", self.lock_count));
+        s.push_str(&format!(
+            "\n Low water buffer count: {}",
+            self.low_water_mark
+        ));
+        s.push('\n');
+        s
+    }
+
+    /* -------------------------------------------------------------- *
+     * Arena / list primitives (BufferNode.java list ops)
+     * -------------------------------------------------------------- */
+
+    fn new_node(&mut self, id: i32, checkpoint: i32) -> NodeId {
+        let node = Node::new(id, checkpoint);
+        self.nodes.push(node);
+        self.nodes.len() - 1
+    }
+
+    fn unlink_from_cache(&mut self, n: NodeId) {
+        let prev = self.nodes[n].prev_cached.take();
+        let next = self.nodes[n].next_cached.take();
+        if let Some(p) = prev {
+            self.nodes[p].next_cached = next;
+        }
+        if let Some(x) = next {
+            self.nodes[x].prev_cached = prev;
+        }
+    }
+
+    fn add_to_cache(&mut self, n: NodeId, head: NodeId) {
+        self.nodes[n].prev_cached = Some(head);
+        let next = self.nodes[head].next_cached;
+        self.nodes[n].next_cached = next;
+        if let Some(x) = next {
+            self.nodes[x].prev_cached = Some(n);
+        }
+        self.nodes[head].next_cached = Some(n);
+    }
+
+    fn remove_from_checkpoint(&mut self, n: NodeId) {
+        let prev = self.nodes[n].prev_in_checkpoint.take();
+        let next = self.nodes[n].next_in_checkpoint.take();
+        if let Some(p) = prev {
+            self.nodes[p].next_in_checkpoint = next;
+        }
+        if let Some(x) = next {
+            self.nodes[x].prev_in_checkpoint = prev;
+        }
+    }
+
+    fn add_to_checkpoint(&mut self, n: NodeId, head: NodeId) {
+        self.nodes[n].prev_in_checkpoint = Some(head);
+        let next = self.nodes[head].next_in_checkpoint;
+        self.nodes[n].next_in_checkpoint = next;
+        if let Some(x) = next {
+            self.nodes[x].prev_in_checkpoint = Some(n);
+        }
+        self.nodes[head].next_in_checkpoint = Some(n);
+    }
+
+    fn remove_from_version(&mut self, n: NodeId) {
+        let prev = self.nodes[n].prev_version.take();
+        let next = self.nodes[n].next_version.take();
+        if let Some(p) = prev {
+            self.nodes[p].next_version = next;
+        }
+        if let Some(x) = next {
+            self.nodes[x].prev_version = prev;
+        }
+    }
+
+    fn add_to_version(&mut self, n: NodeId, head: NodeId) {
+        self.nodes[n].prev_version = Some(head);
+        let next = self.nodes[head].next_version;
+        self.nodes[n].next_version = next;
+        if let Some(x) = next {
+            self.nodes[x].prev_version = Some(n);
+        }
+        self.nodes[head].next_version = Some(n);
+    }
+
+    fn table_get(&self, id: i32) -> Option<NodeId> {
+        if id < 0 {
+            return None;
+        }
+        self.buffer_table.get(id as usize).and_then(|v| *v)
+    }
+
+    fn table_put(&mut self, id: i32, node: NodeId) {
+        if id < 0 {
+            return;
+        }
+        let idx = id as usize;
+        if self.buffer_table.len() <= idx {
+            self.buffer_table.resize(idx + 1, None);
+        }
+        self.buffer_table[idx] = Some(node);
+    }
+
+    fn table_remove(&mut self, id: i32) {
+        if id < 0 {
+            return;
+        }
+        if let Some(slot) = self.buffer_table.get_mut(id as usize) {
+            *slot = None;
+        }
+    }
+
+    /* -------------------------------------------------------------- *
+     * Cache mechanics (BufferMgr.java:607-670 / 911-985)
+     * -------------------------------------------------------------- */
+
+    /// `getCacheBuffer()`.
+    fn get_cache_buffer(&mut self) -> BmResult<Vec<u8>> {
+        if self.cache_size < self.max_cache_size {
+            self.cache_size += 1;
+            self.low_water_mark = self.cache_size;
+            return Ok(vec![0u8; self.buffer_size.max(0) as usize]);
+        }
+
+        if let Some(buf) = self.free_buffers.pop() {
+            self.buffers_on_hand -= 1;
+            if self.buffers_on_hand < self.low_water_mark {
+                self.low_water_mark = self.buffers_on_hand;
+            }
+            return Ok(buf);
+        }
+
+        let old = match self.nodes[self.cache_tail].prev_cached {
+            Some(o) => o,
+            None => return Err(BmError::io("Out of cache buffer space")),
+        };
+        if self.nodes[old].id == HEAD {
+            return Err(BmError::io("Out of cache buffer space"));
+        }
+        // BufferMgr.java:631-636: unload the oldest buffer, then return its
+        // bytes to the caller and unlink it from the memory cache.
+        self.unload_cached_node(old)?;
+        match self.take_from_cache(old) {
+            Some(buf) => Ok(buf),
+            None => Err(BmError::io("Out of cache buffer space")),
+        }
+    }
+
+    /// `removeFromCache(node)` (BufferMgr.java:644-654) — unlinks and drops the
+    /// bytes, accounting only when a buffer was actually attached.  Returns the
+    /// bytes so callers that must keep them (`getBuffer`) can hand them to the
+    /// caller instead of discarding them.
+    fn take_from_cache(&mut self, n: NodeId) -> Option<Vec<u8>> {
+        if self.nodes[n].buffer.is_none() {
+            return None;
+        }
+        self.unlink_from_cache(n);
+        let buf = self.nodes[n].buffer.take();
+        self.buffers_on_hand -= 1;
+        if self.buffers_on_hand < self.low_water_mark {
+            self.low_water_mark = self.buffers_on_hand;
+        }
+        buf
+    }
+
+    /// `returnToCache(node, buf)`.
+    fn return_to_cache(&mut self, n: NodeId, buf: Vec<u8>) -> BmResult<()> {
+        if self.nodes[n].buffer.is_some() {
+            return Err(BmError::illegal_state("Invalid buffer state"));
+        }
+        self.nodes[n].buffer = Some(buf);
+        let head = self.cache_head;
+        self.add_to_cache(n, head);
+        self.buffers_on_hand += 1;
+        Ok(())
+    }
+
+    /// Java `returnFreeBuffer(DataBuffer)`.
+    fn return_free_buffer(&mut self, buf: Vec<u8>) {
+        self.free_buffers.push(buf);
+    }
+
+    fn cache_write(&mut self, n: NodeId, index: i32) -> BmResult<()> {
+        let id = self.nodes[n].id;
+        let empty = self.nodes[n].buf_empty;
+        let data = self.nodes[n].buffer.clone();
+        match self.cache_file.as_mut() {
+            Some(cf) => cf.put_buffer(index, id, empty, data.as_deref())?,
+            None => return Err(BmError::io("Cache file closed")),
+        }
+        Ok(())
+    }
+
+    /// `unloadCachedNode(node)`.
+    fn unload_cached_node(&mut self, n: NodeId) -> BmResult<()> {
+        if self.nodes[n].buffer.is_none() {
+            return Err(BmError::illegal_state("Invalid buffer state"));
+        }
+        let existing = self.nodes[n].disk_cache_index;
+        if existing < 0 {
+            let idx = self.cache_index_provider.allocate_index();
+            self.nodes[n].disk_cache_index = idx;
+            self.cache_write(n, idx)?;
+        } else if self.nodes[n].is_dirty {
+            self.cache_write(n, existing)?;
+        }
+        self.nodes[n].is_dirty = false;
+        Ok(())
+    }
+
+    /// `loadCachedNode(node)`.
+    fn load_cached_node(&mut self, n: NodeId) -> BmResult<()> {
+        if self.nodes[n].buffer.is_none() {
+            if self.nodes[n].locked || self.nodes[n].empty {
+                return Err(BmError::io("Invalid or locked buffer"));
+            }
+            let idx = self.nodes[n].disk_cache_index;
+            if idx < 0 {
+                return Err(BmError::io("Invalid or locked buffer"));
+            }
+            let mut buf = self.get_cache_buffer()?;
+            let info: BufInfo = match self.cache_file.as_mut() {
+                Some(cf) => match cf.get_buffer(idx, &mut buf) {
+                    Ok(i) => i,
+                    Err(e) => {
+                        self.return_free_buffer(buf);
+                        return Err(BmError::from(e));
+                    }
+                },
+                None => {
+                    self.return_free_buffer(buf);
+                    return Err(BmError::io("Cache file closed"));
+                }
+            };
+            self.nodes[n].buf_empty = info.empty;
+            self.return_to_cache(n, buf)?;
+            self.cache_misses += 1;
+        } else {
+            let head = self.cache_head;
+            if self.nodes[n].prev_cached != Some(head) {
+                self.unlink_from_cache(n);
+                self.add_to_cache(n, head);
+            }
+            self.cache_hits += 1;
+        }
+        Ok(())
+    }
+
+    /* -------------------------------------------------------------- *
+     * Node creation (BufferMgr.java:850-904)
+     * -------------------------------------------------------------- */
+
+    /// `createNewBufferNode(id, checkpointHead, versionHead)`.
+    fn create_new_buffer_node(
+        &mut self,
+        id: i32,
+        checkpoint_head: NodeId,
+        version_head: Option<NodeId>,
+    ) -> NodeId {
+        let checkpoint = self.nodes[checkpoint_head].checkpoint;
+        let node = self.new_node(id, checkpoint);
+        self.add_to_checkpoint(node, checkpoint_head);
+        match version_head {
+            None => {
+                self.create_new_buffer_list(id, node);
+            }
+            Some(head) => self.add_to_version(node, head),
+        }
+        node
+    }
+
+    /// `createNewBufferList(id, node)`.
+    fn create_new_buffer_list(&mut self, id: i32, node: NodeId) -> NodeId {
+        let head = self.new_node(HEAD, -1);
+        let tail = self.new_node(TAIL, -1);
+        self.nodes[head].next_version = Some(node);
+        self.nodes[node].prev_version = Some(head);
+        self.nodes[node].next_version = Some(tail);
+        self.nodes[tail].prev_version = Some(node);
+        self.table_put(id, head);
+        head
+    }
+
+    /// `getCachedBufferNode(id)` — the head of the version list is always the
+    /// current version (invariant I4).
+    fn get_cached_buffer_node(&self, id: i32) -> BmResult<Option<NodeId>> {
+        if self.disposed {
+            return Err(BmError::closed("Buffer manager is closed"));
+        }
+        Ok(self
+            .table_get(id)
+            .and_then(|head| self.nodes[head].next_version))
+    }
+
+    /// `getBufferNode(id, load)`.
+    fn get_buffer_node(&mut self, id: i32, load: bool) -> BmResult<NodeId> {
+        if let Some(node) = self.get_cached_buffer_node(id)? {
+            if self.nodes[node].locked {
+                return Err(BmError::io(format!("Locked buffer: {}", id)));
+            }
+            if load {
+                self.load_cached_node(node)?;
+            }
+            return Ok(node);
+        }
+
+        // First request for this buffer: read it from the source file.
+        if self.source.is_none() {
+            return Err(BmError::io("Invalid buffer"));
+        }
+        let mut buf = self.get_cache_buffer()?;
+        let read = {
+            let src = match self.source.as_mut() {
+                Some(s) => s,
+                None => {
+                    self.return_free_buffer(buf);
+                    return Err(BmError::io("Invalid buffer"));
+                }
+            };
+            src.get_buffer(id, &mut buf)
+        };
+        let info: BufInfo = match read {
+            Ok(i) => i,
+            Err(e) => {
+                self.return_free_buffer(buf);
+                return Err(BmError::from(e));
+            }
+        };
+
+        let baseline = self.baseline_checkpoint_head;
+        let node = self.create_new_buffer_node(id, baseline, None);
+        self.nodes[node].buf_empty = info.empty;
+        self.return_to_cache(node, buf)?;
+        Ok(node)
+    }
+
+    /* -------------------------------------------------------------- *
+     * §2.1 buffer plane
+     * -------------------------------------------------------------- */
+
+    /// `getBuffer(int id)` — the returned bytes are owned by the caller until
+    /// `release_buffer` gives them back (recon R1).
+    pub fn get_buffer(&mut self, id: i32) -> BmResult<Vec<u8>> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        let node = self.get_buffer_node(id, true)?;
+        if self.nodes[node].empty || self.nodes[node].buf_empty || self.nodes[node].buffer.is_none() {
+            return Err(BmError::io(format!("Invalid buffer: {}", id)));
+        }
+        // Invariant I3: a buffer from an older checkpoint must be flushed to the
+        // disk cache before its bytes leave the manager.
+        if self.nodes[node].checkpoint != self.current_checkpoint || self.current_checkpoint_head.is_none()
+        {
+            self.unload_cached_node(node)?;
+        }
+        let buf = match self.take_from_cache(node) {
+            Some(b) => b,
+            None => return Err(BmError::io(format!("Invalid buffer: {}", id))),
+        };
+        self.nodes[node].locked = true;
+        self.lock_count += 1;
+        Ok(buf)
+    }
+
+    /// `createBuffer()` — returns the new id and its (dirty, non-empty) bytes.
+    /// Reused buffers keep their previous content, exactly like Java.
+    pub fn create_buffer(&mut self) -> BmResult<(i32, Vec<u8>)> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        let id = self.index_provider.allocate_index();
+        let mut reused: Option<Vec<u8>> = None;
+        if let Some(node) = self.get_cached_buffer_node(id)? {
+            reused = self.take_from_cache(node);
+            self.nodes[node].locked = true;
+        }
+        let buf = match reused {
+            Some(b) => b,
+            None => self.get_cache_buffer()?,
+        };
+        self.lock_count += 1;
+        Ok((id, buf))
+    }
+
+    /// `releaseBuffer(DataBuffer buf)` — `dirty` / `empty` are decided by the
+    /// caller from its `DataBuffer` (recon R2); the native side never
+    /// re-derives them.
+    pub fn release_buffer(
+        &mut self,
+        id: i32,
+        data: &[u8],
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        let result = if dirty {
+            self.release_dirty_buffer(id, data, empty)
+        } else {
+            self.release_clean_buffer(id, data, empty)
+        };
+        match result {
+            Ok(()) => Ok(()),
+            Err(e) => Err(self.handle_corruption_exception(e)),
+        }
+    }
+
+    /// BufferMgr.java:1052-1069: a `ClosedException` is *not* corruption.
+    fn handle_corruption_exception(&mut self, e: BmError) -> BmError {
+        if e.kind() == BmErrorKind::Closed {
+            return e;
+        }
+        self.corrupted_state = true;
+        e
+    }
+
+    fn release_clean_buffer(&mut self, id: i32, data: &[u8], empty: bool) -> BmResult<()> {
+        let node = match self.get_cached_buffer_node(id)? {
+            Some(n) if self.nodes[n].locked => n,
+            _ => return Err(BmError::illegal_state("Invalid buffer state")),
+        };
+        self.nodes[node].locked = false;
+        self.lock_count -= 1;
+        self.nodes[node].buf_empty = empty;
+        self.return_to_cache(node, data.to_vec())
+    }
+
+    fn release_dirty_buffer(&mut self, id: i32, data: &[u8], empty: bool) -> BmResult<()> {
+        let existing = self.get_cached_buffer_node(id)?;
+        if let Some(n) = existing {
+            if !self.nodes[n].locked {
+                return Err(BmError::illegal_state("Invalid buffer state"));
+            }
+        }
+
+        self.mod_count += 1;
+        self.modified_since_snapshot = true;
+
+        // Establish the current checkpoint if necessary.
+        if self.current_checkpoint_head.is_none() {
+            self.start_checkpoint();
+        }
+        let current_head = match self.current_checkpoint_head {
+            Some(h) => h,
+            None => return Err(BmError::illegal_state("Invalid buffer state")),
+        };
+
+        let node = match existing {
+            None => self.create_new_buffer_node(id, current_head, None),
+            Some(n) => {
+                // Buffer should not be in the memory cache.
+                if self.nodes[n].buffer.is_some() {
+                    return Err(BmError::illegal_state("Invalid buffer state"));
+                }
+                if self.current_checkpoint != self.nodes[n].checkpoint {
+                    let head = self.nodes[n].prev_version;
+                    if head.map(|h| self.nodes[h].id) != Some(HEAD) {
+                        return Err(BmError::illegal_state("Head expected"));
+                    }
+                    self.nodes[n].locked = false;
+                    self.create_new_buffer_node(id, current_head, head)
+                } else {
+                    n
+                }
+            }
+        };
+
+        self.nodes[node].is_dirty = true;
+        self.nodes[node].modified = true;
+        self.nodes[node].empty = empty;
+        self.nodes[node].buf_empty = empty;
+        self.nodes[node].locked = false;
+
+        // Deleted buffer ids go back on the free stack (I5).
+        if empty {
+            self.index_provider.free_index(id);
+        }
+        self.lock_count -= 1;
+        self.return_to_cache(node, data.to_vec())
+    }
+
+    /// `deleteBuffer(int id)`.
+    pub fn delete_buffer(&mut self, id: i32) -> BmResult<()> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        let result = (|| -> BmResult<()> {
+            let buf = self.get_buffer(id)?;
+            self.release_buffer(id, &buf, true, true)
+        })();
+        match result {
+            Ok(()) => Ok(()),
+            Err(e) => Err(self.handle_corruption_exception(e)),
+        }
+    }
+
+    /* -------------------------------------------------------------- *
+     * §2.1 checkpoint plane
+     * -------------------------------------------------------------- */
+
+    /// `atCheckpoint()` (invariant I1).
+    pub fn at_checkpoint(&self) -> bool {
+        self.current_checkpoint_head.is_none()
+    }
+
+    /// `checkpoint()`.  Note the upstream javadoc claims the redo stack is
+    /// cleared here, but the code only drops `currentCheckpointHead`
+    /// (BufferMgr.java:1199); the redo stack is cleared by the next
+    /// `startCheckpoint` (BufferMgr.java:1230).  Copied verbatim.
+    pub fn checkpoint(&mut self) -> BmResult<bool> {
+        if self.current_checkpoint_head.is_none() {
+            return Ok(false);
+        }
+        if self.lock_count != 0 {
+            return Err(BmError::illegal_state(format!(
+                "Can't checkpoint with locked buffers ({} locks found)",
+                self.lock_count
+            )));
+        }
+        self.current_checkpoint_head = None;
+        Ok(true)
+    }
+
+    /// `hasUndoCheckpoints()`.
+    pub fn has_undo(&self) -> bool {
+        self.checkpoint_heads.len() > 1
+    }
+
+    /// `hasRedoCheckpoints()`.
+    pub fn has_redo(&self) -> bool {
+        !self.redo_checkpoint_heads.is_empty()
+    }
+
+    /// `getAvailableUndoCount()`.
+    pub fn undo_count(&self) -> i32 {
+        self.checkpoint_heads.len() as i32 - 1
+    }
+
+    /// `getAvailableRedoCount()`.
+    pub fn redo_count(&self) -> i32 {
+        self.redo_checkpoint_heads.len() as i32
+    }
+
+    /// `startCheckpoint()` (BufferMgr.java:1227-1245).
+    fn start_checkpoint(&mut self) {
+        self.dispose_redo_checkpoints();
+        self.current_checkpoint += 1;
+        let cp = self.current_checkpoint;
+        let head = self.new_node(HEAD, cp);
+        let tail = self.new_node(TAIL, cp);
+        self.nodes[head].next_in_checkpoint = Some(tail);
+        self.nodes[tail].prev_in_checkpoint = Some(head);
+        self.checkpoint_heads.push(head);
+        self.current_checkpoint_head = Some(head);
+        self.pack_checkpoints();
+    }
+
+    /// `packCheckpoints()` (BufferMgr.java:484-510).
+    fn pack_checkpoints(&mut self) {
+        if self.checkpoint_heads.len() as i32 <= self.max_checkpoints {
+            return;
+        }
+        let cp_head = self.checkpoint_heads[1]; // oldest checkpoint (not baseline)
+        let mut cur = self.nodes[cp_head].next_in_checkpoint;
+        while let Some(n) = cur {
+            if self.nodes[n].id == TAIL {
+                break;
+            }
+            let baseline = self.nodes[n].next_version;
+            let cp_next = self.nodes[n].next_in_checkpoint;
+            if let Some(b) = baseline {
+                if self.nodes[b].id != TAIL {
+                    // Discard the old baseline buffer node.
+                    self.dispose_node(b, true);
+                }
+            }
+            // This node becomes the new baseline version.
+            self.nodes[n].checkpoint = 0;
+            let base_head = self.baseline_checkpoint_head;
+            self.add_to_checkpoint(n, base_head);
+            cur = cp_next;
+        }
+        self.checkpoint_heads.remove(1);
+        self.has_non_undoable_changes = true;
+    }
+
+    /// `disposeNode(node, isVersioned)` (BufferMgr.java:518-531).
+    fn dispose_node(&mut self, n: NodeId, is_versioned: bool) {
+        self.remove_from_checkpoint(n);
+        if is_versioned {
+            self.remove_from_version(n);
+        }
+        if let Some(buf) = self.take_from_cache(n) {
+            self.free_buffers.push(buf);
+        }
+        if self.nodes[n].disk_cache_index >= 0 {
+            let idx = self.nodes[n].disk_cache_index;
+            self.cache_index_provider.free_index(idx);
+            self.nodes[n].disk_cache_index = -1;
+        }
+    }
+
+    /// `disposeNodeList(head)` (BufferMgr.java:537-544).
+    fn dispose_node_list(&mut self, head: NodeId) {
+        let mut cur = self.nodes[head].next_in_checkpoint;
+        while let Some(n) = cur {
+            if self.nodes[n].id == TAIL {
+                break;
+            }
+            let next = self.nodes[n].next_in_checkpoint;
+            self.dispose_node(n, false);
+            cur = next;
+        }
+    }
+
+    /// `disposeRedoCheckpoints()` (BufferMgr.java:549-558).
+    fn dispose_redo_checkpoints(&mut self) {
+        if self.redo_checkpoint_heads.is_empty() {
+            return;
+        }
+        let heads: Vec<NodeId> = self.redo_checkpoint_heads.drain(..).collect();
+        for h in heads {
+            self.dispose_node_list(h);
+        }
+    }
+
+    /// `undo(boolean redoable)` (BufferMgr.java:1284-1367).
+    ///
+    /// The per-id reconciliation of `node.empty` against the index provider is
+    /// invariant I5 and **must fail loudly** instead of repairing (recon §2.2).
+    pub fn undo(&mut self, redoable: bool) -> BmResult<bool> {
+        if self.lock_count != 0 {
+            return Err(BmError::illegal_state(format!(
+                "Can't undo with locked buffers ({} locks found)",
+                self.lock_count
+            )));
+        }
+        let ix = self.checkpoint_heads.len() as i32 - 1;
+        if ix < 1 {
+            return Ok(false);
+        }
+        self.modified_since_snapshot = true;
+
+        let cp_head = self.checkpoint_heads.remove(ix as usize);
+        let src_index_cnt = match &self.source {
+            Some(s) => s.index_count(),
+            None => 0,
+        };
+        let mut revised_index_cnt = self.index_provider.index_count();
+
+        let mut cur = self.nodes[cp_head].next_in_checkpoint;
+        while let Some(n) = cur {
+            if self.nodes[n].id == TAIL {
+                break;
+            }
+            let id = self.nodes[n].id;
+            let old_ver = match self.nodes[n].next_version {
+                Some(v) => v,
+                None => {
+                    return Err(BmError::illegal_state(format!(
+                        "Undo aborted: buffer {} has no previous version",
+                        id
+                    )))
+                }
+            };
+            let cp_next = self.nodes[n].next_in_checkpoint;
+            self.remove_from_version(n);
+            let old_prev = self.nodes[old_ver].prev_version;
+            if old_prev.map(|p| self.nodes[p].id) != Some(HEAD) {
+                return Err(BmError::illegal_state(format!(
+                    "Undo aborted: Head expected for buffer {}",
+                    id
+                )));
+            }
+
+            if self.nodes[old_ver].id == TAIL {
+                // No older version: the buffer did not exist before.
+                self.table_remove(id);
+                if self.source.is_none() || id >= src_index_cnt {
+                    revised_index_cnt = revised_index_cnt.min(id);
+                } else if !self.nodes[n].empty {
+                    self.index_provider.free_index(id);
+                }
+            } else {
+                if self.nodes[n].empty {
+                    if !self.nodes[old_ver].empty {
+                        if !self.index_provider.allocate_index_at(id) {
+                            return Err(BmError::illegal_state(format!(
+                                "Undo index reconciliation failed: buffer {} should be free but is not",
+                                id
+                            )));
+                        }
+                    }
+                } else if self.nodes[old_ver].empty {
+                    if !self.index_provider.is_free(id) {
+                        return Err(BmError::illegal_state(format!(
+                            "Undo index reconciliation failed: buffer {} should be allocated but is free",
+                            id
+                        )));
+                    }
+                    self.index_provider.free_index(id);
+                }
+                self.nodes[old_ver].clear_snapshot_taken();
+            }
+            cur = cp_next;
+        }
+
+        self.index_provider.truncate(revised_index_cnt);
+
+        if redoable {
+            self.redo_checkpoint_heads.push(cp_head);
+        } else {
+            self.dispose_node_list(cp_head);
+            self.dispose_redo_checkpoints();
+        }
+
+        let prev = self.checkpoint_heads[(ix - 1) as usize];
+        self.current_checkpoint = self.nodes[prev].checkpoint;
+        self.current_checkpoint_head = None;
+        Ok(true)
+    }
+
+    /// `redo()` (BufferMgr.java:1374-1446).
+    pub fn redo(&mut self) -> BmResult<bool> {
+        if self.lock_count != 0 {
+            return Err(BmError::illegal_state(format!(
+                "Can't redo with locked buffers ({} locks found)",
+                self.lock_count
+            )));
+        }
+        if self.redo_checkpoint_heads.is_empty() {
+            return Ok(false);
+        }
+        self.modified_since_snapshot = true;
+
+        let cp_head = match self.redo_checkpoint_heads.pop() {
+            Some(h) => h,
+            None => return Ok(false),
+        };
+        let mut cur = self.nodes[cp_head].next_in_checkpoint;
+        while let Some(n) = cur {
+            if self.nodes[n].id == TAIL {
+                break;
+            }
+            let id = self.nodes[n].id;
+            let cp_next = self.nodes[n].next_in_checkpoint;
+            match self.table_get(id) {
+                None => {
+                    if !self.index_provider.allocate_index_at(id) {
+                        return Err(BmError::illegal_state(format!(
+                            "Redo index reconciliation failed: buffer {} should be free but is not",
+                            id
+                        )));
+                    }
+                    if self.nodes[n].empty {
+                        self.index_provider.free_index(id);
+                    }
+                    self.nodes[n].clear_snapshot_taken();
+                    self.create_new_buffer_list(id, n);
+                }
+                Some(head) => {
+                    let cur_ver = self.nodes[head].next_version;
+                    let cur_empty = cur_ver.map(|v| self.nodes[v].empty).unwrap_or(false);
+                    if self.nodes[n].empty {
+                        if !cur_empty {
+                            if !self.index_provider.is_free(id) {
+                                return Err(BmError::illegal_state(format!(
+                                    "Redo index reconciliation failed: buffer {} should be allocated but is free",
+                                    id
+                                )));
+                            }
+                            self.index_provider.free_index(id);
+                        }
+                    } else if cur_empty && !self.index_provider.allocate_index_at(id) {
+                        return Err(BmError::illegal_state(format!(
+                            "Redo index reconciliation failed: buffer {} should be free but is not",
+                            id
+                        )));
+                    }
+                    self.nodes[n].clear_snapshot_taken();
+                    self.add_to_version(n, head);
+                }
+            }
+            cur = cp_next;
+        }
+
+        self.checkpoint_heads.push(cp_head);
+        self.current_checkpoint = self.nodes[cp_head].checkpoint;
+        self.current_checkpoint_head = None;
+        Ok(true)
+    }
+
+    /// `setMaxUndos(int)` (BufferMgr.java:567-577).  `maxUndos < 0` restores the
+    /// default; `maxCheckpoints` is always `maxUndos + 1`.
+    pub fn set_max_undos(&mut self, max_undos: i32) -> BmResult<()> {
+        self.max_checkpoints = if max_undos < 0 {
+            DEFAULT_CHECKPOINT_COUNT
+        } else {
+            max_undos + 1
+        };
+        while self.checkpoint_heads.len() as i32 > self.max_checkpoints {
+            self.pack_checkpoints();
+        }
+        self.dispose_redo_checkpoints();
+        Ok(())
+    }
+
+    /// `clearCheckpoints()` (BufferMgr.java:582-591).
+    ///
+    /// `setMaxUndos(oldMaxCheckpoints)` re-applies the `+1`, so every call
+    /// raises the undo cap by one.  That is the upstream behaviour.
+    pub fn clear_checkpoints(&mut self) -> BmResult<()> {
+        // faithful to BufferMgr.clearCheckpoints (DA27-recon §2.4): upstream +1 drift preserved
+        let old_max_checkpoints = self.max_checkpoints;
+        self.checkpoint()?;
+        self.set_max_undos(0)?;
+        self.set_max_undos(old_max_checkpoints)?;
+        Ok(())
+    }
+
+    /* -------------------------------------------------------------- *
+     * Save plane (recon §4/§5) — not implemented in S1
+     * -------------------------------------------------------------- */
+
+    /// `canSave()` (BufferMgr.java:1452-1460): corruption returns `false`
+    /// instead of throwing.
+    ///
+    /// S1 has no `ManagedBufferFile` layering, so a manager opened with a
+    /// source file reports `true` and one without a source reports `false`
+    /// (the Java `LocalBufferFile` branch).
+    pub fn can_save(&self) -> bool {
+        if self.corrupted_state {
+            return false;
+        }
+        self.source.is_some()
+    }
+
+    /// `save(...)` — stubbed for S1 (recon §9).
+    pub fn save(&mut self, _comment: Option<&str>) -> BmResult<()> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        Err(BmError::unsupported(
+            "BufferMgr save is not implemented in the native S1 kernel",
+        ))
+    }
+
+    /// `saveAs(...)` — stubbed for S1 (recon §9): needs the managed buffer file
+    /// layering that S1 omits.
+    pub fn save_as(&mut self, _associate: bool) -> BmResult<()> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        Err(BmError::unsupported(
+            "BufferMgr saveAs is not implemented in the native S1 kernel",
+        ))
+    }
+}
+
+/// `BufferMgr.cleanupOldCacheFiles()` (BufferMgr.java:2122-2132): delete every
+/// `ghidra*.cache` file in the temp directory.  Returns the number removed.
+pub fn cleanup_old_cache_files() -> i32 {
+    let dir = std::env::temp_dir();
+    let entries = match fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(_) => return 0,
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(CACHE_FILE_PREFIX) && name.ends_with(CACHE_FILE_EXT) {
+            if fs::remove_file(entry.path()).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open(max_undos: i32) -> Bm {
+        Bm::open(None, 1024, MINIMUM_CACHE_SIZE, max_undos).expect("open buffer manager")
+    }
+
+    fn write_dirty(bm: &mut Bm, id: i32, byte: u8) {
+        let mut data = vec![0u8; bm.buffer_size() as usize];
+        data[0] = byte;
+        bm.release_buffer(id, &data, true, false).expect("release dirty");
+    }
+
+    #[test]
+    fn recommended_buffer_size_matches_java() {
+        assert_eq!(get_recommended_buffer_size(1024), 1024 - 5);
+        assert_eq!(get_recommended_buffer_size(0), 507);
+        assert_eq!(get_recommended_buffer_size(1), 507);
+        assert_eq!(get_recommended_buffer_size(DEFAULT_BUFFER_SIZE), DEFAULT_BUFFER_SIZE - 5);
+    }
+
+    #[test]
+    fn create_release_roundtrip() {
+        let mut bm = open(10);
+        assert_eq!(bm.buffer_size(), 1019);
+        assert!(bm.at_checkpoint());
+        let (id, buf) = bm.create_buffer().expect("create");
+        assert_eq!(id, 0);
+        assert_eq!(buf.len(), 1019);
+        assert_eq!(bm.lock_count(), 1);
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(!bm.at_checkpoint());
+        assert!(bm.checkpoint().expect("checkpoint"));
+        assert!(bm.at_checkpoint());
+        let got = bm.get_buffer(id).expect("get");
+        assert_eq!(got, buf);
+        bm.release_buffer(id, &got, false, false).expect("clean release");
+        assert_eq!(bm.allocated_count(), 1);
+        assert_eq!(bm.free_count(), 0);
+        assert_eq!(bm.mod_count(), 1);
+        bm.dispose();
+    }
+
+    #[test]
+    fn undo_reuses_ids_of_buffers_created_in_the_undone_checkpoint() {
+        let mut bm = open(10);
+        let (id0, _) = bm.create_buffer().expect("create 0");
+        write_dirty(&mut bm, id0, 1);
+        bm.checkpoint().expect("checkpoint");
+
+        let (id1, _) = bm.create_buffer().expect("create 1");
+        write_dirty(&mut bm, id1, 2);
+        bm.checkpoint().expect("checkpoint");
+        assert_eq!((id0, id1), (0, 1));
+        assert_eq!(bm.allocated_count(), 2);
+
+        // Undo the checkpoint that created id 1: its version list ends up with a
+        // single TAIL entry, so the id is dropped from the table and the index
+        // provider is truncated back (BufferMgr.java:1316-1326).  The next
+        // createBuffer therefore reuses exactly that id.
+        assert!(bm.undo(true).expect("undo"));
+        assert_eq!(bm.allocated_count(), 1);
+        assert_eq!(bm.free_count(), 0);
+        let (id2, _) = bm.create_buffer().expect("create after undo");
+        assert_eq!(id2, id1, "undo must release the id for reuse");
+        bm.dispose();
+    }
+
+    #[test]
+    fn undo_restores_index_when_previous_version_exists() {
+        let mut bm = open(10);
+        let (id, buf) = bm.create_buffer().expect("create");
+        write_dirty(&mut bm, id, 1);
+        bm.checkpoint().expect("checkpoint");
+
+        // Delete the buffer, then undo the delete: the previous (non-empty)
+        // version must be restored and the id re-allocated (BM:1330-1340).
+        bm.delete_buffer(id).expect("delete");
+        assert_eq!(bm.free_count(), 1);
+        assert!(bm.undo(true).expect("undo"));
+        assert_eq!(bm.free_count(), 0);
+        assert_eq!(bm.allocated_count(), 1);
+        let mut got = bm.get_buffer(id).expect("restored buffer");
+        assert_eq!(got[0], 1);
+        got[0] = 7;
+        bm.release_buffer(id, &got, true, false).expect("release");
+        let _ = buf;
+        bm.dispose();
+    }
+
+    #[test]
+    fn undo_false_clears_the_redo_stack() {
+        let mut bm = open(10);
+        for i in 0..3 {
+            let (id, _) = bm.create_buffer().expect("create");
+            write_dirty(&mut bm, id, i as u8);
+            bm.checkpoint().expect("checkpoint");
+        }
+        assert_eq!(bm.undo_count(), 3);
+        assert!(bm.undo(true).expect("undo"));
+        assert!(bm.has_redo());
+        assert_eq!(bm.redo_count(), 1);
+        assert!(bm.undo(false).expect("non-redoable undo"));
+        // undo(false) disposes the redo stack (BM:1353-1357).
+        assert!(!bm.has_redo());
+        assert_eq!(bm.redo_count(), 0);
+        bm.dispose();
+    }
+
+    #[test]
+    fn redo_replays_a_non_redoable_undo() {
+        let mut bm = open(10);
+        let (id, _) = bm.create_buffer().expect("create");
+        write_dirty(&mut bm, id, 1);
+        bm.checkpoint().expect("checkpoint");
+        assert_eq!(bm.allocated_count(), 1);
+        assert!(bm.undo(true).expect("undo"));
+        assert_eq!(bm.allocated_count(), 0);
+        assert!(bm.redo().expect("redo"));
+        assert_eq!(bm.allocated_count(), 1);
+        assert_eq!(bm.redo_count(), 0);
+        bm.dispose();
+    }
+
+    #[test]
+    fn pack_checkpoints_marks_non_undoable_changes() {
+        // maxUndos = 2 -> maxCheckpoints = 3, so the fourth checkpoint packs the
+        // oldest one into the baseline (BM:484-510).
+        let mut bm = open(2);
+        assert_eq!(bm.max_undos(), 3);
+        for i in 0..5 {
+            let (id, _) = bm.create_buffer().expect("create");
+            write_dirty(&mut bm, id, i as u8);
+            bm.checkpoint().expect("checkpoint");
+        }
+        assert!(bm.undo_count() <= 2);
+        assert!(bm.has_non_undoable_changes());
+        // Undo everything: the history is gone but isChanged() stays true
+        // (BM:1220, intentional).
+        while bm.has_undo() {
+            assert!(bm.undo(true).expect("undo"));
+        }
+        assert!(bm.at_checkpoint());
+        assert!(bm.is_changed());
+        bm.dispose();
+    }
+
+    #[test]
+    fn max_undos_truncation_packs_history() {
+        let mut bm = open(10);
+        assert_eq!(bm.max_undos(), 11);
+        for i in 0..4 {
+            let (id, _) = bm.create_buffer().expect("create");
+            write_dirty(&mut bm, id, i as u8);
+            bm.checkpoint().expect("checkpoint");
+        }
+        assert_eq!(bm.undo_count(), 4);
+        bm.set_max_undos(2).expect("set max undos");
+        assert_eq!(bm.max_undos(), 3);
+        assert!(bm.undo_count() <= 2);
+        assert!(bm.has_non_undoable_changes());
+        bm.dispose();
+    }
+
+    #[test]
+    fn clear_checkpoints_preserves_the_upstream_plus_one_drift() {
+        let mut bm = open(3);
+        assert_eq!(bm.max_undos(), 4);
+        let (id, _) = bm.create_buffer().expect("create");
+        write_dirty(&mut bm, id, 1);
+        bm.clear_checkpoints().expect("clear");
+        // faithful to BufferMgr.clearCheckpoints (DA27-recon §2.4): upstream +1
+        // drift preserved — 4 -> 5, not 4.
+        assert_eq!(bm.max_undos(), 5);
+        bm.clear_checkpoints().expect("clear");
+        assert_eq!(bm.max_undos(), 6);
+        bm.dispose();
+    }
+
+    #[test]
+    fn corrupted_state_disables_can_save_and_buffer_access() {
+        let mut bm = open(10);
+        let (id, buf) = bm.create_buffer().expect("create");
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.set_corrupted_state();
+        assert!(bm.is_corrupted());
+        assert!(!bm.can_save());
+        let err = bm.get_buffer(id).expect_err("corrupted manager must refuse");
+        assert_eq!(err.message(), "Corrupted BufferMgr state");
+        assert_eq!(err.kind(), BmErrorKind::Io);
+        bm.dispose();
+    }
+
+    #[test]
+    fn checkpoint_rejects_locked_buffers() {
+        let mut bm = open(10);
+        let (id0, buf) = bm.create_buffer().expect("create");
+        bm.release_buffer(id0, &buf, true, false).expect("release");
+        // An *open* checkpoint plus a locked buffer is what the asserts guard
+        // (BufferMgr.java:1195-1196 / 1289-1290 / 1379-1380).
+        let (_id1, _locked) = bm.create_buffer().expect("create locked");
+        let err = bm.checkpoint().expect_err("checkpoint with a lock must fail");
+        assert!(err.message().starts_with("Can't checkpoint with locked buffers"));
+        assert_eq!(err.kind(), BmErrorKind::IllegalState);
+        let err = bm.undo(true).expect_err("undo with a lock must fail");
+        assert!(err.message().starts_with("Can't undo with locked buffers"));
+        let err = bm.redo().expect_err("redo with a lock must fail");
+        assert!(err.message().starts_with("Can't redo with locked buffers"));
+        bm.dispose();
+    }
+
+    #[test]
+    fn source_file_backed_manager_reads_buffers_and_free_indexes() {
+        use crate::db::bfile::BufferFile;
+
+        let path = std::env::temp_dir().join(format!(
+            "gn_bmgr_src_{}_{}.gbf",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        {
+            let mut f = BufferFile::create(&path, 1019).expect("create source");
+            let data = vec![0x5au8; 1019];
+            f.put_buffer(0, 0, false, Some(&data)).expect("put 0");
+            f.put_buffer(1, 1, true, None).expect("put 1");
+            f.set_free_indexes(&[1]).expect("free indexes");
+            f.close().expect("close");
+        }
+
+        let mut bm = Bm::open(Some(&path), 0, MINIMUM_CACHE_SIZE, 10).expect("open from source");
+        assert_eq!(bm.buffer_size(), 1019);
+        assert_eq!(bm.allocated_count(), 1);
+        assert_eq!(bm.free_count(), 1);
+        assert!(bm.can_save());
+
+        let got = bm.get_buffer(0).expect("get buffer 0");
+        assert_eq!(got[0], 0x5a);
+        bm.release_buffer(0, &got, false, false).expect("clean release");
+
+        let err = bm.get_buffer(1).expect_err("empty buffer must be rejected");
+        assert_eq!(err.message(), "Invalid buffer: 1");
+
+        bm.dispose();
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn index_provider_matches_java_semantics() {
+        let mut p = IndexProvider::new();
+        assert_eq!(p.allocate_index(), 0);
+        assert_eq!(p.allocate_index(), 1);
+        p.free_index(0);
+        assert!(p.is_free(0));
+        assert_eq!(p.allocate_index(), 0);
+        assert!(!p.allocate_index_at(0));
+        assert!(p.allocate_index_at(4));
+        assert_eq!(p.index_count(), 5);
+        assert_eq!(p.free_indexes(), vec![2, 3]);
+        assert!(!p.truncate(5));
+        assert!(p.truncate(3));
+        assert_eq!(p.index_count(), 3);
+        assert_eq!(p.free_indexes(), vec![2]);
+    }
+
+    #[test]
+    fn status_info_reports_the_java_fields() {
+        let mut bm = open(10);
+        let info = bm.status_info();
+        assert!(info.contains("Checkpoints: "));
+        assert!(info.contains("Buffer size: 1019"));
+        assert!(info.contains("Cache hits: "));
+        assert!(info.contains("Locked buffers: 0"));
+        assert!(info.ends_with('\n'));
+        assert!(!info.contains("Corrupt"));
+        bm.set_corrupted_state();
+        assert!(bm.status_info().starts_with("BufferMgr is Corrupt!\n"));
+        bm.dispose();
+    }
+}
