@@ -272,6 +272,41 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 - "门面 + 回退"这种设计很容易在门禁上看起来全绿：native 计数很大、比对也一致，但被回退的那条路径从未被计量。**验收必须按"哪一类源对象、在哪个周期"分层统计**，否则大数字会掩盖零覆盖。
 - 覆盖范围问题一旦暴露，要先判断它是缺陷还是边界。这里是边界（缺 change-map），所以正确动作是改文档与计划，而不是硬删 Java 实现去追指标。
 
+## DA33 — 步骤 5 MVP 验收完成：功能面通过（含 2 项带条件），性能门禁 G6 FAIL（2026-11-27）
+
+按 `mvp-plan.md` 步骤 5 执行全门禁实测，逐门判定写入 `docs/programdb/MVP-ACCEPTANCE.md`，性能归因写入 `docs/programdb/PERF-ATTRIBUTION.md`。**产品代码零改动**，只做测量与文档。
+
+### 判定
+
+| 门禁 | 判定 | 关键数字 |
+|---|---|---|
+| G0 编解码 | ✅ | `cargo test --lib` 81 passed / 0 failed |
+| G1 `:DB` 自身测试 | ✅ | 两模式同集：19 suites / 320 tests / 0 fail / 0 err（native 侧 `mgrActive=16`、`downcalls=206291`、`build-id mismatch=0`） |
+| G2-sem 双向往返 | ✅ | import 与 open 两周期各 7/7 与 8/8 PASS（含 decompiled C 段，四份导出字节相同 629,646 B） |
+| G2-byte 逐字节 | ⛔ 废弃 | Java 自身两次运行差 27,387 字节（DA27） |
+| G3 语料 | ⚠️ 通过但覆盖不足 | 语料仅 1 个（WinHelloCPP x86-32，110 KB）；ARM / 大型 / 跨版本工程无可用样本 —— 记为验证债 |
+| G4 上层测试 | ⚠️ PASS-with-waiver | 1639 用例：基线 9 失败、native 13 失败，**new failures = 4**，全部是 `db.RecoveryDBTest`，失败点为首条 `assertTrue(dbItem.canRecover())`，即 Q4 关闭恢复的**预期后果**，非数据损坏 |
+| G5 端到端 + 杀进程 | ✅ | 5 个杀点（首次分析中、重分析中、首次保存撕裂、presave 窗口、rename 提交窗口）+ open 周期全部"重开可用、最后保存状态完整、无静默坏数据" |
+| G6 性能 | ❌ **FAIL** | OFF 42.7 s vs ON 80.8 s = **+89%**；11.48 M downcall / 2.87 M 次取放 ≈ 13.3 µs/操作 |
+| G7 双断言 | ✅ | P1 downcalls 非零 + ACTIVE 行；P2 两层扰动均使导出变化（bfile 层 sections 1/7、bmgr 层导出中止） |
+
+### 决定
+
+- MVP 判定为"**功能可用、性能不达标**"，不把 L0 表述为性能改进；`mvp-plan.md` 步骤 5 标记完成但保留 G6 与 G3 两项未闭合。
+- 两项需用户拍板（`MVP-ACCEPTANCE.md` §8）：**D1** 恢复快照在 native 模式下是接受关闭（D1-a）还是重写为"经门面读 native 缓冲写 `RecoveryFile`"（D1-b）；**D2** G6 是降级为只记录（D2-a）、先做廉价优化（D2-b）、还是直接投入批量/零拷贝 ABI（D2-c）。
+- 协调者建议 D1-b + D2-b：先补回能力，再做一轮确定收益的优化，然后带真实数字进 L1。
+
+### 证据
+
+- `docs/programdb/MVP-ACCEPTANCE.md`（G0–G7 逐门表 + §2.1 G1 实测 + §3.1/3.2 G4 实测与 4 个失败的性质 + §4.1 G3 语料局限 + §8 决策项）、`docs/programdb/PERF-ATTRIBUTION.md`。
+- 脚本与原始数据：`%TEMP%\g4\{db-g1-drive.ps1,g4-native2.ps1,db-*.log,run-native2.log,xml-*}`、`%TEMP%\perf5*`、`%TEMP%\e2e-db4`。
+
+### 教训
+
+- 门禁必须用**能证伪的形态**：G4 第一次"new failures=0"是假的——native 那轮因为 DLL 被并发测试 JVM 占用而在 `copyNativeToModule` 就失败，测试根本没跑，脚本却复用了基线 XML。**判 native 是否真跑过，要看 ACTIVE/downcall 标记数，而不是看测试报告是否全绿。**
+- 性能退化不会自己消失：+89% 里只有一部分是"FFM 必然开销"，其余是每调用新建 4 KB arena、varargs 调用、Rust 侧重复克隆与两次全局锁、以及每个 get/release 都多问一次 `getBufferSize`。**"换成 Rust 会更快"是必须被测量而不是被假设的命题。**
+- 语料单一会让 G3 显得比实际更强：一个 110 KB 的 32 位 PE 通过 8/8，不能推出 ARM、大型工程、跨版本工程也通过。
+
 ### 状态
 
 - DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
@@ -279,4 +314,5 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 - DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
 - DA31：已落地（native 缓冲文件跟随改名：新增 `gn_bfile_set_path` + `LocalBufferFile.renameFile` 通知 / 失败降级 + `set_read_only` 状态顺序修复；`cargo test --lib` 81 passed、`BufferMgrTest` 9/9、JUnit 12/0、一致性 CONSISTENT、红→绿驱动 `RESULT PASS`、端到端保存 `EXIT=0` 并写出 `db.3.gbf`、export 对拍 7/7 PASS；明细 `docs/programdb/NATIVE-RENAME-FIX.md`）。
 - DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。
-- 剩余：S5 已按 DA32 重新定位（拆桥暂缓、边界写死、两种周期分别取证），下一步是步骤 5 MVP 验收（含 decompiled C 语义门禁与 G5 杀进程重开）。
+- DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 new failures=4 全为 `db.RecoveryDBTest` 的 Q4 预期后果（PASS-with-waiver）；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
+- 剩余：步骤 5 已完成（DA33）；未闭合项 = G6 性能（FAIL，候 D2 决策）、G3 语料覆盖（候补 ARM/大型/跨版本样本）、G4 的 4 个恢复用例（候 D1 决策）。

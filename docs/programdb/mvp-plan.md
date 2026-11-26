@@ -120,4 +120,7 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 - [x] 执行步骤 2（核实 R1、Q1、Q2）→ `docs/programdb/design/l0-recon-findings.md`
 - [x] 执行步骤 3（`LocalBufferFile` + `LocalManagedBufferFile` 非版本子集 → Rust）→ `docs/programdb/L0-STEP3-E2E.md`
 - [x] 执行步骤 4（`BufferMgr` → Rust，S1–S4）→ `docs/programdb/L0-STEP4-S{1,2,3,4}-ACCEPTANCE.md`；S5 按 DA32 重新定位
-- [ ] 执行步骤 5（MVP 验收：两种周期 G2-sem/G3 + decompiled C 语义门禁 + G5 杀进程重开 + 性能 smoke）
+- [x] 执行步骤 5（MVP 验收）→ `docs/programdb/MVP-ACCEPTANCE.md`（G0–G7 逐门判定）+ `docs/programdb/PERF-ATTRIBUTION.md`（DA33）
+  - 结果：G0/G1/G2-sem/G5/G7 ✅；G3 ⚠️ 语料仅 1 个（缺 ARM/大型/跨版本）；G4 ⚠️ new failures=4 全为 `db.RecoveryDBTest`（Q4 关闭恢复的预期后果）；**G6 ❌ FAIL（+89%）**
+- [ ] 待决 D1：native 模式恢复快照（接受关闭 / 重写为经门面写 `RecoveryFile`）
+- [ ] 待决 D2：G6 处置（只记录 / 廉价优化 / 批量·零拷贝 ABI）
