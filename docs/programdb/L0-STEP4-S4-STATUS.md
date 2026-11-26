@@ -10,14 +10,14 @@
 | # | 步骤 | 状态 |
 |---|---|---|
 | 0 | 建本状态文件 | DONE |
-| 1 | 读代码：BufferMgr 门面 / JavaBufferMgr 恢复+预缓存+缓存文件 / LocalManagedBufferFile | 进行中 |
-| 2 | 修门面缺陷（若存在半 native 实例 / 恢复 no-op 语义不符） | 待定 |
-| 3 | 写 `docs/programdb/tools/L0OutOfScopeTest.java` | 待定 |
-| 4 | 构建 + 一致性检查（必做，否则测的是纯 Java） | 待定 |
-| 5 | 双模式跑驱动，记录输出 | 待定 |
-| 6 | 回归门禁：cargo / JUnit 双模式 / consistency | 待定 |
-| 7 | 写 `L0-STEP4-S4-ACCEPTANCE.md` | 待定 |
-| 8 | DA30 + mvp-plan 勾选 + 提交 | 待定 |
+| 1 | 读代码：BufferMgr 门面 / JavaBufferMgr 恢复+预缓存+缓存文件 / LocalManagedBufferFile | DONE |
+| 2 | 修门面缺陷（若存在半 native 实例 / 恢复 no-op 语义不符） | DONE（真实缺陷 2 处，见步骤 2） |
+| 3 | 写 `docs/programdb/tools/L0OutOfScopeTest.java` | DONE |
+| 4 | 构建 + 一致性检查（必做，否则测的是纯 Java） | DONE |
+| 5 | 双模式跑驱动，记录输出 | DONE |
+| 6 | 回归门禁：cargo / JUnit 双模式 / consistency | DONE |
+| 7 | 写 `L0-STEP4-S4-ACCEPTANCE.md` | DONE |
+| 8 | DA30 + mvp-plan 勾选 + 提交 | DONE |
 
 ## 进展记录
 
@@ -58,3 +58,26 @@
 - 结果：
   `MODE=java` 9 PASS / 0 FAIL，`SCOPE RESULT: PASS 0`，exit 0（downcalls.atEnd=0，`produced=1` 个 ghidra*.cache）。
   `MODE=native` 10 PASS / 0 FAIL，`SCOPE RESULT: PASS 0`，exit 0（`produced=0` 个 ghidra*.cache，恢复类 downcalls +0）。
+
+### 步骤 5（回归门禁，全部实测）
+- 重建（改动后必做）：`.\gradlew.bat :ghidra-native:cargoBuild :DB:processResources :DB:jar` → `BUILD SUCCESSFUL`。
+- `cargo test --lib`（`native\ghidra-native`）→ `test result: ok. 74 passed; 0 failed`。
+- JUnit native：`-I $env:TEMP\l0native.init.gradle :DB:test --tests db.buffers.BufferMgrTest --rerun-tasks`
+  → `BUILD SUCCESSFUL in 3m 31s`，`TEST-db.buffers.BufferMgrTest.xml`：`tests=9 failures=0 errors=0 skipped=0`，
+  日志 `INFO L0 native buffer manager ACTIVE … abi=0x10000`。
+- JUnit java：`:DB:test --tests db.buffers.LocalBufferFileTest --tests 'db.buffers.*BufferMgr*' --rerun-tasks`
+  → `BUILD SUCCESSFUL in 3m 41s`，`BufferMgrTest 9/9` + `LocalBufferFileTest 3/3` = 12 passed / 0 failed。
+- `verify-native-consistency.ps1`（重跑消 warn）：`SUMMARY: 12 pass, 0 fail, 0 warn` / `RESULT: CONSISTENT`，
+  dll=props=jar=`72ac4d90bb191f7951c474002eca53a03fb28b2b4da728c1de9ea13457c18af3`。
+- 既存噪声（两模式都有、非 S4）：`ERROR BufferMgr buffer release failed … AssertException: Unexpected Error`
+  （java 侧 `JavaBufferMgr.java:1059`，native 侧 `BufferMgr.java:727`）。
+
+### 步骤 6-8（文档收口，已完成）
+- 新增 `docs/programdb/L0-STEP4-S4-ACCEPTANCE.md`：四案例表（断言 / 固定日志文本 / downcall / 两模式行为）、
+  逐字双模式输出、回归门禁表、真实缺陷与偏差（含 `canRecover` 静态门的已知取舍）、"仍是 Java by design"清单、
+  未证明项（远程 pre-cache 不可驱动；真实工程 DB 端到端属 S5/MVP）。
+- `docs/programdb/decision-log.md`：DA30 追加在 `### 状态` 之前，状态区新增 `- DA30：…`，`### 状态` 仍在最后。
+- `docs/programdb/mvp-plan.md:103`：步骤 4 行补 `S4 ✅`，`未完` 只剩 S5。
+- 提交：`feat(db): L0 step4 S4 - native recovery is a clean no-op (Q4) + mode-gated canRecover`（26fcfbd965）、
+  `docs(programdb): S4 out-of-scope driver - four negative proofs green in both modes`（394941bd68）、
+  本条文档提交 `docs(programdb): S4 acceptance record, DA30 and mvp-plan tick`。

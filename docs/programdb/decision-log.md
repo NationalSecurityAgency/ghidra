@@ -186,8 +186,39 @@ S2 之后 native 已持有唯一权威的缓冲/事务状态，但保存面仍�
 - "stub 会不会被走到"可以当证据用：stub 是响亮失败（`GN_E_ILLEGAL_STATE`），所以 native ON 下保存成功 + 纯 Java 可读，本身就证明保存面确实换了实现。
 - 严格 P2（保存写路径扰动）顺延到步骤 5 的 MVP 级 P2 统一执行；步骤 3/S2 已有两条 native 字节面 P2 证据，本轮不重复。
 
+## DA30 — L0 步骤 4 S4：越界路径收口（整实例回退 / 干净 no-op + 固定文本 + 零 downcall）（2026-11-26）
+
+S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言、可证伪**的行为。四条路径的验收口径统一为三件套：**行为 + 一行固定文本 + 该路径上 0 次 native downcall**。
+
+### 决定
+
+- **版本化 / change-map 源（`LocalManagedBufferFile`）**：保持**整实例回退**到 `JavaBufferMgr`，绝不构造"半 native"混合实例。回退决定发生在私有构造器内一次性完成（`BufferMgr.java:171-172` + `isNativeEligible` `:251`，`LocalManagedBufferFile` → false），回退时 `javaMgr=set / nativeMgr=null / nativeHandle=0`。WARN 保持一行固定文本（`BufferMgr.java:300-308`）：`L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr`。
+- **pre-cache**：native 模式 `enablePreCache()` 在触达任何后端之前直接 return（`BufferMgr.java:480-484`，注释 `pre-cache remains Java-side (S4)`）⇒ 不开线程、不产生 downcall。Java 侧本来也只为"远程 `BufferFileAdapter` 源"起线程（`JavaBufferMgr.startPreCacheIfNeeded()`）。
+- **恢复快照（MVP-REVIEW Q4）**：native 模式改为**干净 no-op**。`takeRecoverySnapshot` 打一条固定 INFO 后 `return false`，**删掉旧代码里的两条 `throw`**（它们会周期性冒到 `DBHandle.takeRecoverySnapshot` 的调用方）；`canRecover(BufferFileManager)` 在 native 模式直接 `false`（不再去盘上打开版本文件探测 Java 恢复文件）；`clearRecoveryFiles()` 不删也不改写既有 `.grf`。Java 侧照旧真写快照（`RecoveryMgr`），所以"no-op"是**显式实现的差异**，不是"Java 本来就不快照"的巧合。
+- **游离 cache 文件**：native 模式不构造 `JavaBufferMgr` ⇒ 不产生 `ghidra*.cache`；java 模式照旧产生、dispose 时清理。两种模式都要证明，缺一不可。
+- **不改 Rust**：四条路径都能在 Java 门面层用"不回退 / 不下行"证明，内核无需新增查询。
+
+### 门禁证据（全部实测）
+
+| 门 | 命令 | 结果 |
+| --- | --- | --- |
+| 一致性不变式 | `verify-native-consistency.ps1` | `SUMMARY: 12 pass, 0 fail, 0 warn` / `RESULT: CONSISTENT`（dll=props=jar=`72ac4d90…8af3`） |
+| Rust | `cargo test --lib` | `74 passed; 0 failed` |
+| JUnit native | `-I %TEMP%\l0native.init.gradle :DB:test --tests db.buffers.BufferMgrTest` | `tests=9 failures=0`，日志含 `L0 native buffer manager ACTIVE … abi=0x10000` |
+| JUnit java | `:DB:test --tests db.buffers.LocalBufferFileTest --tests 'db.buffers.*BufferMgr*'` | `BufferMgrTest 9/9` + `LocalBufferFileTest 3/3` = 12 passed / 0 failed |
+| 四个负向证明 | `docs/programdb/tools/L0OutOfScopeTest.java`（两模式） | java 9 PASS / 0 FAIL、native 10 PASS / 0 FAIL，均 `SCOPE RESULT: PASS 0`、exit 0 |
+
+明细与逐字输出：`docs/programdb/L0-STEP4-S4-ACCEPTANCE.md`。
+
+### 教训
+
+- "不支持的路径"只打日志不算证明：必须同时给出**行为断言、固定可搜索文本、零 downcall**，否则"回退了"与"其实还在走 native"在日志上看不出差别。
+- 静态 `canRecover(BufferFileManager)` 只拿得到盘上信息、拿不到实例信息，双实现期必然有一处答不准；本轮按 Q4 选"按模式答 false"，并把取舍写进验收记录（native 开关打开 + 版本化源时实例是 Java 回退、恢复能力其实还在），S5 拆桥后这个 false 自动变成严格正确。
+- 造 fixture 会悄悄改变被测路径：`new LocalBufferFile(new File(...), size)` 只建未写头的空文件，内核报 `Corrupt file` ⇒ 门面回退 Java。负向证明的 fixture 必须先用 `saveAs` 生成合法 GBF（驱动里的 `reopenSaved`）。
+
 ### 状态
 
 - DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
 - DA29：已落地（S3 保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 转 PASS、G2-sem 7/7、G3 纯 Java 读 native 写 7/7）。
-- 剩余：S4 = 收口 out-of-scope（`docs/programdb/design/l0-step4-s4-s5-plan.md`），S5 = 拆桥删 `JavaBufferMgr`。
+- DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
+- 剩余：S5 = 拆桥删 `JavaBufferMgr`（`docs/programdb/design/l0-step4-s4-s5-plan.md`）。
