@@ -112,3 +112,4 @@ Program 级 undo 在语义层：
 - [x] 前两片固化（b1/multi-arch 已 merge `64fa393eb3`；DLL 提交 `28173365bf` 且**无 env 自动加载实测 8/8 PASS**；Rust decompile.exe 已部署 tracked `os/` + A/B 冒烟逐行一致 `3c3cc4c95b`）— 证据：`docs/SOLIDIFICATION.md`
 - [x] A 模式契约获用户确认（m07638「A 模式：Java 宿主（推荐）」；goal-9fb6ee53 目标文本已按 A 改写，B 模式表述作废）
 - [x] 第 0 步详细设计按 §5 修订后的范围重写 — `docs/programdb/design/step0-unified-native-kernel.md`（含 §7 `.gbf` 冲突裁决：按本建议"首开迁移"，l0-buffer-layer-design 目标 #3 第 1 步开工时修订）
+- [x] 统一 Rust cdylib + 版本化 C ABI + Gradle 一键发布包完成 — W1/W2/W3（`ghidra_native.dll` ABI v1 ping 骨架 + `NativeKernelLoader` FFM 门面 + `native/ghidra-native` gradle 接入）；S5-full 一键发布包 `build\dist\ghidra_12.3_DEV_20261126.zip`（320,537,751B）含三产物且哈希核验通过；`verify-native.ps1` 全绿 — 2026-11-26 证据：`docs/programdb/S5-FULL-ACCEPTANCE.md`、`docs/programdb/W4-ACCEPTANCE-RESULT.md`、`docs/programdb/impl/w1..w3-kernel-*.md`

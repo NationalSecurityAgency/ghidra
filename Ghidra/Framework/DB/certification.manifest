@@ -1,3 +1,4 @@
 ##VERSION: 2.0
 Module.manifest||GHIDRA||reviewed||END|
 README.md||GHIDRA||||END|
+os/win_x86_64/ghidra_native.dll||GHIDRA||reviewed||END|

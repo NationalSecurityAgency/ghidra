@@ -14,6 +14,7 @@ data/languages/language_common.rxg||GHIDRA||||END|
 data/languages/language_definitions.rxg||GHIDRA||||END|
 data/languages/processor_spec.rxg||GHIDRA||||END|
 data/softwaremodeling.theme.properties||GHIDRA||||END|
+os/win_x86_64/ghidra_disasm.dll||GHIDRA||reviewed||END|
 src/main/antlr/ghidra/sleigh/grammar/BaseLexer.g||GHIDRA||||END|
 src/main/antlr/ghidra/sleigh/grammar/BooleanExpression.g||GHIDRA||||END|
 src/main/antlr/ghidra/sleigh/grammar/DisplayLexer.g||GHIDRA||||END|
