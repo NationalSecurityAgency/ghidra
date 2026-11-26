@@ -243,5 +243,5 @@ GN_API int32_t gn_bfile_cleanup_old_presave_files(const char *dir_utf8, int64_t 
 ## 6. 下一步
 - [ ] 关闭 Q1–Q3（读 `LocalBufferFile` / `BufferMgr` 源码）
 - [ ] 决定 Q4（建议：非 native 的 `BufferFile` 整体走 Java 后端）
-- [ ] 写 `gbf.rs` 编解码，加上 G0 fuzz 和 G2 往返测试骨架
+- [ ] 写 `gbf.rs` 编解码，加上 G0 fuzz 和 G2-sem 往返测试骨架；G2-byte 仅在导出工具证明 cheap 时补充
 - [ ] Java 门面原型：`LocalBufferFile` 委托 `NativeBufferBackend`

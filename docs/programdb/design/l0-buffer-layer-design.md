@@ -60,8 +60,9 @@ Remote* / BufferFileAdapter（不动，仍包装本地 BufferFile）
 
 ### 3.1 Java 门面策略
 - `LocalBufferFile` 和 `BufferMgr` 是**非 final 的公开类**，可能被外部继承。所以**不换类、只换实现**：类保留，字段和方法签名保留，方法体委托给一个 `NativeBufferBackend`（包内私有）。
+- 门面边界是**外部可继承性的切点**：`LocalManagedBufferFile extends LocalBufferFile` 等内部子类保留在 Java 侧，不要求它们成为 native 门面的一部分。
 - 原来的 Java 实现整体搬到 `JavaBufferBackend`，作为 fallback 和 oracle。
-- 后端选择：`-Dghidra.db.nativeBuffers.enabled`。初期默认 false，按门禁逐步改成默认 true。
+- 后端选择：`-Dghidra.db.nativeBuffers.enabled`。初期默认 false，按门禁逐步改成默认 true；运行时还必须在构建时写 build id 资源、加载时与 native 库导出 build id 比对，失配时警告并禁用 native。tracked `ghidra_native.dll` 按 MVP Q5 裁决删除，DLL 只来自本次构建。
 - `DataBuffer` 不迁移：它只是 `id/dirty/empty/data[]` 的值对象，有 29 个生产文件直接用它。跨 FFM 时只拷贝 `data[]`。
 
 ### 3.2 Rust 模块
@@ -93,7 +94,7 @@ ghidra_native/
 | 文件 | 只读打开、`setReadOnly()` 后写入要抛异常、`delete()` 返回值、`dispose()` 幂等、close 后访问抛 `ClosedException` |
 | 头 | 参数增删查、`getParameterNames()` 的顺序（要核实 Java 用的是哪种 Map，顺序影响写出的字节）、参数超长时抛 "Buffer size too small" |
 | 空闲链表 | `getFreeIndexes` / `setFreeIndexes` 的顺序语义；写回时链表方向与 Java 一致（影响字节级兼容） |
-| BufferMgr | `getBuffer` / `createBuffer` / `releaseBuffer` / `deleteBuffer`；lock count；`checkpoint()` 返回值；`undo(redoable)` / `redo()`；`getAvailableUndoCount` / `RedoCount`；`maxUndos` 截断；`isChanged` / `getModCount` / `atCheckpoint`；`setCorruptedState` / `isCorrupted` |
+| BufferMgr | `getBuffer` / `createBuffer` / `releaseBuffer` / `deleteBuffer`；lock count；`checkpoint()` 返回值；`undo(redoable)` / `redo()`；`getAvailableUndoCount` / `RedoCount`；`maxUndos` 截断；`clearCheckpoints()`；`saveAs` 时重基线；`isChanged` / `getModCount` / `atCheckpoint`；`setCorruptedState` / `isCorrupted` |
 | 保存 | `save(comment, changeSet, monitor)`、`saveAs(outFile, associate, monitor)`、预存盘 `.ps` 文件的生命周期、`cleanupOldPreSaveFiles` / `cleanupOldCacheFiles` |
 | 恢复 | `takeRecoverySnapshot`、`recover`、`canRecover`、`clearRecoveryFiles`、`dispose(keepRecoveryData)` |
 | 统计 | cache hits/misses、`getStatusInfo()` 等（可放宽为"数值合理"，不要求一致） |
@@ -108,12 +109,13 @@ ghidra_native/
 |---|---|---|
 | G0 格式 | `gbf.rs` 单元测试 + 对 `.gbf` 头和块前缀的 fuzz（cargo-fuzz） | 不 panic；非法输入返回和 Java 同类的错误 |
 | G1 自带测试 | `Ghidra/Framework/DB/src/test`（22 个文件 / 13.4k 行）在 native 后端下全绿，特别是 `db.buffers` 的测试（如 `VersionedLocalBufferFileTest`） | 100% 通过 |
-| G2 双向往返 | 对同一操作序列，Java 后端写 → Rust 读、Rust 写 → Java 读，加上两边各自写出的文件**逐字节相等** | 字节一致（fileId 是随机数，要固定种子或者比对时排除） |
+| G2-sem 双向往返 | 对同一操作序列，Java 后端写 → Rust 读、Rust 写 → 原版 Java 读，并用导出比对器验证 listing/符号/函数/引用语义一致 | 硬门禁，必须通过 |
+| G2-byte 逐字节 | 两边各自写出的文件逐字节相等（fileId 固定种子或比对时排除） | 降级为可选；仅当导出工具证明 cheap 时纳入 |
 | G3 语料 | 打开 N 个真实工程（x86 / ARM / 大型程序，含历史版本创建的），只读打开并遍历全部 buffer，与 Java 结果逐块比对 | 全部一致 |
 | G4 上层测试 | SoftwareModeling + TraceModeling + FileSystem 中依赖 DB 的测试集在 native 后端下全绿 | 与 Java 后端相同的通过集 |
-| G5 端到端 | `analyzeHeadless` 导入、分析、保存，再用 Java 原版打开；GUI 打开、编辑、undo/redo、保存；崩溃后恢复 | 行为无差异 |
+| G5 端到端 | `analyzeHeadless` 导入、分析、保存，再用 Java 原版打开；GUI 打开、编辑、undo/redo、保存；**进程被杀 → 重开工程 → 最后保存状态完整** | 行为无差异；RecoveryFile 自动恢复不纳入 MVP |
 | G6 性能 | JFR 对比同一工作负载的总耗时和 FFM 调用次数 | 不得有明显退化（阈值待定，建议 ≤5%） |
-| G7 负向 | 扰动测试：native 写入时故意改一个字节，确认 G2 能检出（证明测试有鉴别力）；验收后删除探针 | 能检出 |
+| G7 负向 + native 生效 | P1：启动日志 `nativeBuffers=ACTIVE` 且 native downcall 计数 > 0；P2：native 写入时故意改一个字节，确认导出结果变化（证明测试有鉴别力）；验收后删除探针 | P1 与 P2 必须同时成立；仅 P1 成立视为 no-op |
 
 ---
 
@@ -147,8 +149,9 @@ ghidra_native/
 
 1. L0 是否必须等第 0 步（统一内核 + Gradle）完成？建议：L0-a 可以和第 0 步并行开发，但合入前必须先完成第 0 步。
 2. G6 性能阈值定多少？
-3. 外部插件对 `db.buffers` 的兼容等级：只保证公开 API，还是连 protected 也保证？
-4. fileId 生成：沿用 Java 的 `Random` 语义，还是允许 Rust 用自己的随机源？（只影响 G2 比对方法，不影响兼容性）
+3. 外部插件对 `db.buffers` 的兼容等级：只保证公开 API，还是连 protected 也保证？建议先保证公开 API 与外部继承行为，protected/包内 hook 作为内部实现细节。
+4. fileId 生成：沿用 Java 的 `Random` 语义，还是允许 Rust 用自己的随机源？建议沿用 Java 语义或在 G2-byte 比对时固定种子/排除，不影响 G2-sem。
+5. `PrivateDatabase` vs `VersionedDatabase` 的版本文件/ChangeMap 路径需在 step 2 最终确认；在确认前不得宣称 R1 已关闭。
 
 ---
 
@@ -156,4 +159,4 @@ ghidra_native/
 - [ ] 核实 `getParameterNames` 的容器顺序和 `freeIndexes` 的写回顺序，补进 §2
 - [ ] 细查 `LocalManagedBufferFile` / `VersionFile` / `ChangeMap` / `RecoveryFile` 的格式（L0-c 前置）
 - [ ] 复核 `LocalBufferFile` / `BufferMgr` 的外部子类和 protected 使用
-- [ ] 起草 `gn_bfile_*` / `gn_bufmgr_*` 的 ABI 草案
+- [ ] 起草 `gn_bfile_*` / `gn_bufmgr_*` 的 ABI 草案（`l0-abi-draft.md` 已有草案，待按 Q1–Q6 关闭）

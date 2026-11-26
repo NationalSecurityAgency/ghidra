@@ -26,6 +26,7 @@
 |---|---|
 | 宿主 | Java 进程（headless/GUI）；Rust 是被加载的库 |
 | 调用方向 | Java→Rust：FFM downcall（JEP 454，已在反汇编切片验证）；Rust→Java：仅 `gn_monitor` 取消回调 upcall，长操作限定 |
+| L0 存储 | L0 的 `gn_bfile_*` / `gn_bufmgr_*` 走同一 Java→Rust FFM downcall；Java 侧保留原有 `synchronized` 与门面签名，Rust 内部再加 `Mutex` |
 | 句柄 | `uint64_t`（slot 低 32 位 + generation 高 32 位），无效句柄返回 `GN_E_BAD_HANDLE`（`l0-abi-draft.md` §3.1） |
 | 失败语义 | ABI 主版本不符/加载失败 → 记 WARN + 回退 Java 后端，**不让应用失败**（`l0-abi-draft.md` §5） |
 
@@ -55,7 +56,7 @@ native/ghidra-native/                 # 与 GPL/ 平级的顶层 crate（不混�
   src/kernel/    lib.rs               # extern "C" 导出（catch_unwind 全包裹）
   src/db/        (第 1 步填充 gbf.rs bfile.rs bufmgr.rs …)
   include/ghidra_native.h             # 手写头（同 ghidra_disasm.h 风格；不引 cbindgen）
-Ghidra/Framework/DB/os/win_x86_64/ghidra_native.dll # tracked 部署位（第 0 步先手动提交，同 DLL 模式）
+Ghidra/Framework/DB/os/win_x86_64/ghidra_native.dll # 第 0 步曾作为 tracked 部署位；MVP Q5 裁决后删除，DLL 只来自本次构建
 Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll # gradle 产物位（运行时优先，Application.java:514-521）
 ```
 
@@ -129,5 +130,5 @@ GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);  // out=seed
 - S1-S3 全 PASS 见 w1/w2 报告
 - W3 gradle 接入 + packageNativeRelease→build/native-release 七件套 + verify-native fail=0（本文件 §6 三坑）
 - AUTOLOAD_PROVEN 运行时闭合——run4 探针 getOSFile 命中 os\win_x86_64\ghidra_disasm.dll 2,559,488B + GATE2 零属性候选 8/8 PASS strictDiff=0（docs/programdb/W4-ACCEPTANCE-RESULT.md）
-- 已知漂移 tracked DB os dll FF226B1A vs gradle 35AF9EEF，按 W2 功能契约裁决可接受、W5 重同步
+- 已知漂移（历史记录）tracked DB os dll FF226B1A vs gradle 35AF9EEF；MVP Q5 裁决为**删除 tracked DLL + 构建时写 build id 资源、加载时比对失配禁用**，漂移问题随之关闭，不再做 W5 重同步。见 `mvp-plan.md` §3.3/§6 步骤 1。
 - 2026-11-26 修订（用户 m09748 提出、m09822 收敛）：① §2 A 模式从"钉死/永远"改为**过渡期固定**，新增 §2.1 终局模式（Rust 宿主、CLI 由 Rust 实现、Java 退 JNI 嵌入或客户端进程）与切换条件（不实现）；② §7 `.gbf` 裁决从"首开迁移"改为**读写均保持 V1 块格式、双向字节兼容**（用户 m09822 要求删掉无需求的"新格式显式开关"），并更正"DataBuffer Externalizable=`.gbf` 块格式"的概念混淆（`.gbf` 块格式在 `LocalBufferFile.java:36/:56/:93`，DataBuffer Externalizable 是传输层 `DataBuffer.java:28/:47`）。

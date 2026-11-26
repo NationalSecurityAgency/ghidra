@@ -1,7 +1,7 @@
 # MVP 计划评审清单
 
 日期：2026-11-26（Asia/Tokyo）
-状态：**待评审**
+状态：**已评审：部分采纳（Q1–Q4 采纳，Q5 改用替代方案）**
 对应文档：[mvp-plan.md](mvp-plan.md)（草案）
 评审对象：L0 存储层 MVP（`db.buffers` → Rust）
 
@@ -16,7 +16,7 @@
 **问题**：MVP 开关 `-Dghidra.db.nativeBuffers.enabled` 初期默认 false（[l0-buffer-layer-design.md](design/l0-buffer-layer-design.md):64）。如果没加"native 后端已生效"的可观测断言，§2 的所有比对都可能在纯 Java 后端上默默跑通——这正是反汇编切片 G7 实证门禁抓到的 no-op 陷阱（native 跑了 96785 次，dump 却逐字节相同）。存储路径比反汇编更容易 no-op，因为 Java 门面还在。
 
 **建议（采纳 / 否决）**：
-- [ ] **采纳**：加 G7 式双断言，两条都写进 §2 完成标准
+- [x] **采纳**：加 G7 式双断言，两条都写进 §2 完成标准
   - **P1（真跑了）**：启动日志打印 `nativeBuffers=ACTIVE` + native downcall 计数 >0（每次 headless 都自证）
   - **P2（有鉴别力）**：故意扰动探针——Rust 写入时改一个字节，跑一次，确认导出结果**发生变化**，验收后删探针
 - [ ] **否决**（或另提方案）
@@ -30,7 +30,7 @@
 **问题**：文档只列了要比的东西（listing、符号/函数/引用、C 代码），没指定导出脚本和比对器。反汇编切片有 `compare-oracle.ps1` + golden/candidate 双采集；MVP 没有对应物，等于无法验收。另外反编译 C 代码在本仓库 Stage 0 就有 1/32 的 C++ 内部非确定性（unordered-map 迭代，已标 KNOWN-ND），需要定 normalize 规则或白名单，否则"逐字节一致"这条永远过不了。
 
 **建议（采纳 / 否决）**：
-- [ ] **采纳**：建 `docs/programdb/tools/`：
+- [x] **采纳**：建 `docs/programdb/tools/`：
   - `ExportStateScript.java`（postScript，按地址规范化导出 listing/符号/函数/引用为 JSON）
   - `compare-db.ps1`（逐文件比对，exit 0/1/2，沿用 `compare-oracle.ps1` 模式）
   - **反编译 C 代码单独设门禁**：normalize 空白 + KNOWN-ND 白名单（Stage 0 那 1/32 的 unordered-map 迭代不确定性），不作为硬字节门槛
@@ -45,7 +45,7 @@
 **问题**：[l0-buffer-layer-design.md](design/l0-buffer-layer-design.md):111 要求 Java 写→Rust 读、Rust 写→Java 读且两边文件逐字节相等，同时自己注明"fileId 是随机数，要固定种子或比对时排除"。[mvp-plan.md](mvp-plan.md):74 的 R2（参数写出顺序、空闲链表写回顺序不清楚）也指向这一点。需要明确：**验收门槛到底是"字节一致"还是"原版 Java 能正确打开+语义一致"**？如果 Rust 用自己的空闲块分配策略，字节一致必然做不到，但 §4.2 想要的"Rust 写、原版 Java 读"照样成立。两者混着写，步骤 3 的出口会扯皮。
 
 **建议（采纳 / 否决）**：
-- [ ] **采纳**：硬门槛改为 G2-sem（"原版 Java 能打开 + 语义一致"）；把"逐字节相等"降为 G2-byte：仅在 Q1/Q2 核实后发现"复刻 Java 写序很便宜"才保留，否则不作为出口。fileId 测试固定种子，比对时单独标注排除的字节范围
+- [x] **采纳**：硬门槛改为 G2-sem（"原版 Java 能打开 + 语义一致"）；把"逐字节相等"降为 G2-byte：仅在 Q1/Q2 核实后发现"复刻 Java 写序很便宜"才保留，否则不作为出口。fileId 测试固定种子，比对时单独标注排除的字节范围
 - [ ] **否决**（或另提方案）
 
 **理由**：字节一致是手段不是目的。MVP 的目标是数据兼容（.gzf 交换/GhidraServer/混合团队），只要原版 Java 读得出正确状态就达成；Rust 若用了不同的空闲块分配顺序，字节必然不同但兼容性完好。
@@ -59,7 +59,8 @@
 **问题**：`mvp-plan.md` §4.1 第 56 行写「崩溃恢复快照（RecoveryFile）：native 模式下直接关闭自动恢复」，但门禁 G5（[l0-buffer-layer-design.md](design/l0-buffer-layer-design.md):115）明确包含「崩溃后恢复」。MVP 是宣布 G5 中这一项不适用，还是要改砍掉清单？现在 §2 的完成定义里没提崩溃恢复，但门禁表没同步。
 
 **建议（采纳 / 否决）**：
-- [ ] **采纳**：G5 中"崩溃后恢复"**明确豁免并改写**：native 模式下不做 RecoveryFile 快照，改为"进程异常终止 → 重新打开工程 → 最后已保存状态完整"。同步改 `l0-buffer-layer-design.md` §5 G5 和 `mvp-plan.md` §4.1
+- [x] **采纳**：G5 中"崩溃后恢复"**明确豁免并改写**：native 模式下不做 RecoveryFile 快照，改为"进程异常终止 → 重新打开工程 → 最后已保存状态完整"。同步 `l0-buffer-layer-design.md` §5 G5 和 `mvp-plan.md` §4.1（已落盘）。
+  - 评审附注：关闭恢复必须是**干净的 no-op**。上层定时调用 `takeRecoverySnapshot` 时返回"未做快照"，不能抛异常；`canRecover` 返回 false；不得删除或改写纯 Java 模式之前留下的恢复文件。G5 改写后加一条用例覆盖这三点。
 - [ ] **否决**（或另提方案）
 
 **理由**：豁免后仍有可验证的持久性门禁，不需要实现恢复快照，且和 §2 完成定义（导入→分析→保存→重开）一致。
@@ -74,7 +75,11 @@
 
 **建议（采纳 / 否决）**：
 - [ ] **采纳**：**不删 tracked DLL**，改成"禁止误加载旧产物"：启动时校验 native 库的 build id/hash 与本次 Gradle 产物一致，不符则日志告警并禁用 native 后端；同时把 tracked `ghidra_native.dll` 重同步到当前字节（收掉第 0 步遗留的 `FF226B1A` vs `35AF9EEF` 漂移）。fallback 只靠 `-Dghidra.db.nativeBuffers.enabled=false`，与 DLL 是否存在无关
-- [ ] **否决**（或另提方案）
+- [x] **否决**（或另提方案）——**采纳启动校验，不采纳保留 tracked DLL**
+  - 理由里有两点不成立：① S5 发布 zip 里的 DLL 来自 `build/os/<platform>`（Gradle 产物），不是 tracked 的 `os/`，删 tracked DLL 不影响 S5；② fallback 是走纯 Java，本身就不需要 DLL，"fallback 依赖被删的文件"不成立。
+  - 保留 tracked 二进制会让漂移反复出现（已经发生过一次），而且每次 Rust 变更都要手动重同步。
+  - 替代方案：(a) **采纳启动校验**：构建时把 build id 写进 Java 侧生成的资源文件，加载时与 native 库导出的 build id 比对，不符就告警并禁用 native；(b) **删除 tracked DLL**，dll 只来自本次构建；(c) 修正 `cargoBuild`：只有"没装 cargo"才跳过并告警，**编译失败必须让 Gradle 失败**（第 0 步审计第 3 条，本项原文未覆盖）。
+  - 需要改：`mvp-plan.md` §6 步骤 1 按 (a)(b)(c) 写；`step0-unified-native-kernel.md` §3 删除"tracked 部署位"一行、§10 的"W5 重同步"改为"删除 tracked DLL"。
 
 **理由**：删 tracked DLL 会破坏第 0 步 S5 的"zip 内三产物齐全"验收，还让 fallback 依赖一个被删的文件。误加载的真正风险来自构建产物优先级/陈旧 `build/os`，用启动校验直接堵住，比删文件更精准。
 
@@ -107,7 +112,7 @@
 ## 评审结论
 
 - [ ] Q1–Q5 全部采纳
-- [ ] 部分采纳（注明哪几条）
+- [x] 部分采纳（注明哪几条）：Q1、Q2、Q3、Q4 采纳（Q4 附 no-op 要求）；Q5 采纳启动校验，否决保留 tracked DLL，按 Q5 下的替代方案 (a)(b)(c) 执行；S1–S3 待办照单接受
 - [ ] 全部否决（注明理由）
 
-评审人：________  日期：________
+评审人：Quick（代 Standon 审阅，待本人确认）  日期：2026-11-26

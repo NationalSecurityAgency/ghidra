@@ -1,0 +1,118 @@
+# MVP 计划：让 Rust 存储跑通 Ghidra 真实负载
+
+日期：2026-11-26（Asia/Tokyo）
+状态：**草案，待评审**
+最终目标约束：CLI 兼容、Java API 兼容、保留 C++、其余转成 Rust（ProgramDB 在范围内）。
+现阶段目标：**先让程序跑起来，再考虑更全面的兼容。**
+
+相关文档：
+- `docs/programdb/db-api-surface.md`（db.* API 兼容面盘点）
+- `docs/programdb/design/l0-buffer-layer-design.md`（L0 设计）
+- `docs/programdb/design/l0-abi-draft.md`（L0 ABI 草案）
+- `docs/programdb/design/step0-unified-native-kernel.md`（第 0 步，已实施）
+
+---
+
+## 1. MVP 思路
+
+挑一条最窄的端到端路径，让 Rust **真正接管核心状态**，并在真实负载下跑通。
+
+- **范围可以窄**：只做 L0（`db.buffers` → Rust），只支持 win_x86_64、本地工程。
+- **验证不能放松**：结果必须和纯 Java 版本一致，否则"跑起来"没有意义。
+- **其余兼容一律推后**：多平台、共享仓库、Python 脚本、第三方插件等。
+
+## 2. "跑起来"的定义（MVP 完成标准）
+
+> 用 `analyzeHeadless` 导入一批真实二进制，跑完自动分析，用 postScript 把所有函数反编译出来，保存工程，然后在 GUI 里重新打开、修改、撤销、再保存。**整个过程的存储由 Rust 承担，输出结果和纯 Java 版本一致。**
+
+"一致"指比对以下导出结果（Q1 硬门禁）：
+- listing（指令和数据）
+- 符号、函数、引用
+- 反编译出来的 C 代码
+
+反编译 C 代码单独做归一化，并保留 KNOWN-ND 白名单（参考 Stage0 的 1/32 非确定性），不作为硬字节门禁。
+
+native 后端生效必须同时满足 G7 式双断言（Q1）：
+1. **P1 native 真跑**：启动日志出现 `nativeBuffers=ACTIVE`，且 native downcall 计数 > 0。
+2. **P2 产出可观测影响**：注入扰动探针（Rust 写入时改一个字节），确认导出结果发生变化；验收后删除探针。仅 P1 成立而 P2 不成立，视为 no-op，不得宣称 MVP 通过。
+
+## 3. 范围：只做 L0（db.buffers → Rust）
+
+### 3.1 为什么是 L0
+- **最小的"Rust 拥有状态"**：Ghidra 的每个工程、每次写入都经过它，接上就是真实的生产路径。
+- **接口最窄**：只有块的读写、checkpoint、undo/redo、redo 与 maxUndos 截断、clearCheckpoints、saveAs 时的重基线。上层 70 个 `db` 类和 23 万行语义层都不用动。
+- **能尽早暴露真正的风险**：大规模调用时 FFM 的开销、并发、和 JVM 生命周期的配合。
+- **为 L1 提供输入**：B+ 树和 Table 的设计要等拿到 L0 的数据之后再定。
+
+### 3.2 MVP 必须包含
+| 项 | 说明 |
+|---|---|
+| `LocalBufferFile` → Rust | `.gbf` V1 格式读写、空闲链表、参数头、只读、delete |
+| `BufferMgr` → Rust | 缓存、checkpoint、undo/redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线、cache 文件 |
+| 本地工程实际用到的版本文件路径 | 视 §5 风险 R1 的核查结果而定 |
+| Java fallback 开关 | `-Dghidra.db.nativeBuffers.enabled=false`，出问题时一键退回纯 Java |
+| native 生效双断言 | P1 native 真跑（启动日志 + downcall 计数）、P2 扰动探针（改字节→输出变化），探针验收后删除 |
+| 导出比对工具 | `docs/programdb/tools/ExportStateScript.java` + `compare-db.ps1`，exit 0/1/2 约定 |
+| 构建 ID/哈希启动校验 + 删除 tracked DLL | 构建时把 build id 写进 Java 侧资源文件，加载时与 native 库导出 build id 比对，不符告警并禁用 native；删除 tracked `ghidra_native.dll`，DLL 只来自本次构建（Q5 (a)(b)） |
+| G5 重定义 | 明确为"进程被杀 → 重开工程 → 最后保存状态完整"；RecoveryFile 恢复不纳入 MVP |
+
+### 3.3 构建与门面边界
+- 门面是**外部可继承性的切点**：保留 `LocalBufferFile` / `BufferMgr` 公开类型签名与外部继承行为；内部实现 `LocalManagedBufferFile extends LocalBufferFile` 保留在 Java 侧，不作为外部门面的一部分。
+- **删除 tracked `ghidra_native.dll`**（Q5 否决保留）：DLL 只来自本次构建，不再有 `FF226B1A…` vs `35AF9EEF…` 的字节漂移；加载时用 build id 校验，不符告警并禁用 native。`cargoBuild` 只有"没装 cargo"才跳过并告警，编译失败必须让 Gradle 失败。
+
+## 4. 范围取舍
+
+### 4.1 明确砍掉，以后再做
+| 先不做 | 原因 |
+|---|---|
+| Linux、macOS | 只做 win_x86_64 |
+| GhidraServer、共享仓库、远程 RMI | 只支持本地工程 |
+| 崩溃恢复快照（RecoveryFile） | native 模式下直接关闭自动恢复，GUI 照常可用；MVP 的 G5 改为"进程被杀→重开→最后保存状态完整" |
+| PyGhidra、Jython、第三方插件兼容 | 只要求仓库里自带的代码能跑 |
+| 外部继承 `db.buffers` 类的兼容 | 门面先做成能用的，可继承性以后再补 |
+| 性能优化 | 只测量，不优化，作为 L1 设计的输入 |
+| 新 `.gbf` 格式、DataBuffer Externalizable | 不做 |
+| 终局宿主模式（Rust 当宿主） | 不做 |
+
+### 4.2 看着能砍、其实不能砍
+1. **checkpoint 和 undo**：不能当成"GUI 才用的功能"砍掉。事务中止时（`endTransaction(commit=false)`）要靠 BufferMgr 回滚，分析器有时就会中止事务。没有 undo，headless 也会写出错误的数据。DA26 进一步确认：buffer 级 checkpoint/undo/redo、maxUndos 截断、clearCheckpoints 与 saveAs 重基线都必须在 step 1；Program 级编排放到 step 2。
+2. **`.gbf` 按 V1 格式读写**：几乎不增加工作量，而且能让"Rust 写、原版 Java 读"直接当验证工具用。出问题时也能用原版 Ghidra 打开现场排查。默认写 V1；新格式在当前没有具体需求时不做，未来若需要再显式开关。
+3. **Java fallback 开关**：MVP 阶段出问题时，能一键退回纯 Java 是唯一的安全网。
+4. **构建必须可靠**：见第 0 步审计第 3 条。`cargoBuild` 只有"没装 cargo"才跳过并告警，编译失败必须让 Gradle 失败；删除 tracked 旧 DLL，加载时校验 build id，不符时警告并禁用 native。否则你可能以为在测 Rust，实际跑的是旧二进制或者纯 Java。
+5. **R1 版本文件路径**：本地工程很可能也走 `PrivateDatabase` / `LocalManagedBufferFile`，step 2 必须先核实并写进本文与 L0 设计，不能假设可以往后排。
+
+## 5. 风险
+
+| # | 风险 | 对策 |
+|---|---|---|
+| R1 | 本地工程（非共享）很可能**也走版本文件**：`PrivateDatabase` 底层可能用的是 `LocalManagedBufferFile`。如果是这样，版本文件和 ChangeMap 在 MVP 第一天就会用到，不能往后排。**未核实。** | 动手前先读 `PrivateDatabase` 和 `LocalManagedBufferFile` 确认（步骤 2）；step 2 还需区分 `PrivateDatabase` 与 `VersionedDatabase` 的版本文件/ChangeMap 路径 |
+| R2 | 参数名的写出顺序（Q1）、空闲链表的写回顺序（Q2）不清楚，影响 Rust 写出的文件能否和 Java 逐字节一致 | 步骤 2 一并核实；在 G2-byte 未证明 cheap 之前，不把字节一致当唯一硬门禁 |
+| R3 | 大规模调用时 FFM 开销过大 | MVP 只测量；数据作为 L1 设计输入 |
+| R4 | 构建不可靠，测的可能不是 Rust | 步骤 1 先修：删 tracked 旧 DLL、cargoBuild 失败即 Gradle 失败、运行时校验 build ID/哈希失配时禁用 native |
+| R5 | 只验 native 调用计数就宣称成功，实际是 no-op | 强制 G7 式 P1+P2 双断言；P2 扰动探针验收后删除 |
+| R6 | 反编译 C 代码字节比对受非确定性影响 | C 代码单独归一化 + KNOWN-ND 白名单，不作硬字节门禁 |
+
+## 6. 实施顺序（约 4–6 周，估算）
+
+| 步 | 内容 | 约时 | 出口 |
+|---|---|---|---|
+| 1 | **修构建、运行时守卫与删除 tracked DLL**：`cargoBuild` 只有"没装 cargo"才跳过并告警，编译失败让 Gradle 报错；构建时把 build id 写进 Java 资源，加载时与 native 库导出比对，不符告警并禁用 native；删除 tracked `ghidra_native.dll`，DLL 只来自本次构建 | 2–3 天 | 编译失败时 Gradle 报错；运行时只能加载本次构建产物；失配时 fallback |
+| 2 | **查清本地工程实际用到的 db.buffers 路径**：R1，以及 Q1、Q2；结论区分 `PrivateDatabase` / `VersionedDatabase` / `LocalManagedBufferFile` | 0.5–1 天 | 结论写进本文和 L0 设计 |
+| 3 | **`LocalBufferFile` → Rust** | 1–1.5 周 | 过 G0 格式测试、G2 往返测试（G2-sem 为主，G2-byte 视成本）、G3 语料只读比对 |
+| 4 | **`BufferMgr` → Rust**：缓存、checkpoint、undo/redo、redo、maxUndos 截断、clearCheckpoints、save/saveAs 重基线 | 2–3 周 | 过 DB 自带的 22 个测试 + native 生效双断言 |
+| 5 | **MVP 验收** | 3–5 天 | 跑通 §2 的端到端流程，结果和纯 Java 一致；G5 为"进程被杀→重开→最后保存状态完整"；同时记录性能数据 |
+
+门禁编号 G0–G7 的定义见 `l0-buffer-layer-design.md` §5，并按 MVP-REVIEW.md 的 Q1/Q3/Q4 修订执行。
+
+## 7. 交付物
+
+做完以后得到的是：
+- 一个**所有工程数据都存储在 Rust 里的 Ghidra**，能日常使用、能一键回退到纯 Java；
+- `docs/programdb/tools/ExportStateScript.java` 与 `docs/programdb/tools/compare-db.ps1`，可复用的导出与比对工具；
+- native 生效的 P1/P2 双断言证据与扰动探针记录（验收后探针删除）；
+- 设计 L1 需要的数据：FFM 调用量、耗时分布、并发行为。
+
+## 8. 下一步
+- [x] 评审本文的范围和砍掉清单（MVP-REVIEW.md，用户已确认）
+- [ ] 执行步骤 1（修构建与运行时守卫）
+- [ ] 执行步骤 2（核实 R1、Q1、Q2）
