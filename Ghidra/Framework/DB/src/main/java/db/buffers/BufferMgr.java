@@ -1377,15 +1377,20 @@ public class BufferMgr {
 	}
 
 	/**
+	 * Determine if unsaved changes can be recovered for the current BufferFile
+	 * associated with the specified bfMgr.
+	 * <p>
+	 * The answer comes from the recovery files present on disk, not from the
+	 * process-level native switch: a manager instance may fall back to the Java
+	 * BufferMgr (see {@link #isNativeEligible}), and that instance does write
+	 * recovery snapshots.
 	 * @param bfMgr buffer file manager
 	 * @return true if recovery is possible
 	 */
 	public static boolean canRecover(BufferFileManager bfMgr) {
-		if (isNativeRequested() && NativeBufferMgrBackend.tryLoad() != null) {
-			// MVP-REVIEW Q4: the mode as a whole has no recovery snapshots (see
-			// takeRecoverySnapshot), so the probe reports false and never inspects the files.
-			return false;
-		}
+		// the probe reflects the recovery files on disk regardless of process mode; native
+		// instances never write snapshots (MVP-REVIEW Q4), so an all-native project reports
+		// false here because no files exist - not because the probe is mode-gated.
 		return JavaBufferMgr.canRecover(bfMgr);
 	}
 

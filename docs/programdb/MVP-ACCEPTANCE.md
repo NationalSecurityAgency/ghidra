@@ -15,7 +15,7 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 | G2-sem | 双向往返 + 导出语义一致（硬门禁） | ✅ PASS（8/8 sections，含 decompiled C） | `L0-STEP3-E2E.md`、`STEP5-CCODE-EVIDENCE.md` |
 | G2-byte | 逐字节相等 | ⛔ 按 DA27 **永久废弃**（Java 自身两次运行就差 27,387 字节） | `L0-STEP3-E2E.md` §4 |
 | G3 | 真实工程语料，Java 侧打开 native 写出的工程 | ⚠️ **PASS（语料 N=1，见 §4.1）** 多轮 8/8 | `L0-STEP3-E2E.md` §3、`STEP5-G5-EVIDENCE.md`、`STEP5-CCODE-EVIDENCE.md` T2 |
-| G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ⚠️ **PASS-with-waiver**：new failures = 4，全部是 `db.RecoveryDBTest`（Q4"恢复快照 no-op"的**预期**后果，见 §3.2） | 见 §3 |
+| G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ✅ **修复后 PASS**：曾发现 1 个真实缺陷（`BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断，4 个 `db.RecoveryDBTest` 失败，DA34）；修复后 `:FileSystem:test` **17 tests / 0 fail**（`RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化。SW/TM 两模块的 9 个失败在基线（Java）与 native 两侧相同，属既有失败；**完整 G4 三模块 native 复跑**（`cleanTest` 强制）在并发缺陷修复后统一执行，届时以"0 new failures"定稿 | 见 §3 |
 | G5 | 端到端 + 进程被杀 → 重开 → 状态完整 | ✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期） | `STEP5-G5-EVIDENCE.md` |
 | G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（+89%，+38.1 s）** | `PERF-ATTRIBUTION.md` |
 | G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
@@ -60,15 +60,24 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 - 基线那 9 个既有失败（两侧都失败，与本工作无关）：`Framework-TraceModeling::BytesTracePcodeEmulatorTest.{testDoublePUSH,testDoublePUSH_pCode,testInjectedInterrupt,testJMP,testMOV_EAX_dword_RBPm2_x64}`、`Framework-TraceModeling::DBTraceReferenceManagerTest.testGetReferenceSourcesAndDestinations`、`SoftwareModeling::ParserTest.{testEndsOptionalWhitespaceEpsilon,testLALRWithEpsilon37}`、`SoftwareModeling::SleighPreprocessorTest.testExternal`。
 - 脚本/产物：`%TEMP%\g4\g4-native2.ps1`、`run-native2.log`、`xml-native2\`；基线 `run-baseline.log`、`xml-baseline\`。
 
-### 3.2 那 4 个 new failure 的性质（不含糊其辞）
+### 3.2 那 4 个 new failure 的性质：一个真实缺陷（不是豁免项）
 
 全部是 `db.RecoveryDBTest.{testRecovery, testRecoveryWithUndo, testRecoveryWithUndoRedo, testRecoveryWithSave}`，失败点是**第一条断言** `assertTrue(dbItem.canRecover())`（`RecoveryDBTest.java:146 / :201 / :253 / :302`），不是数据被写坏、不是异常。
 
-原因链：MVP-REVIEW **Q4** 明确要求"native 模式下关闭自动恢复，且关闭必须干净 no-op"——落地为 `BufferMgr.takeRecoverySnapshot` native 分支 `return false`（`BufferMgr.java:1311-1324`）+ `canRecover` 模式门（`BufferMgr.java:1383-1390` 返回 false）。Java 的恢复快照实现（`JavaBufferMgr.java:1496-1617`）深度依赖 Java 私有的 `indexProvider`/`cacheFile`/`currentNode` 状态，无法在 native 平面直接复用；把恢复做成 native 可用需要按 native 缓冲重写整个快照/恢复循环（中等工作量）。
+**判定（DA34）：这是 `BufferMgr.canRecover` 的实现缺陷，不是 Q4 的预期后果。**
 
-因此：**这 4 个失败是设计取舍的显式后果，不是回归**。有两种处置口径，必须由用户拍板（见 §8 决策项 D1）：
-- **D1-a（现状，最省）**：接受"native 模式下无崩溃恢复"，把这 4 个用例登记为已知差异（G4 记为 PASS-with-waiver）。
-- **D1-b（更忠实）**：在 native 模式下把恢复快照重写为"经门面读 native 缓冲 → 写 Java `RecoveryFile`"，把 `canRecover` 恢复为真，G4 可严格同集。代价约 1 个 subagent 轮次 + 新的 ABI 读路径（已具备 `getBuffer`）。
+- 缺陷位置：`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:1383-1390`（静态方法）原本写成
+  ```java
+  if (isNativeRequested() && NativeBufferMgrBackend.tryLoad() != null) {
+      return false;   // "the mode as a whole has no recovery snapshots"
+  }
+  return JavaBufferMgr.canRecover(bfMgr);
+  ```
+  即按**进程模式**判断，且明确注释"never inspects the files"。
+- 但这个测试里干活的实例是 **Java 回退实例**：源文件是 `LocalManagedBufferFile`，`isNativeEligible` 判它不可 native（缺 change-map）→ 整体走 Java `BufferMgr`（日志有 `WARN … LocalManagedBufferFile sources are not supported … falls back to Java BufferMgr`），因此它**确实**写了恢复快照（`init()` 里 `takeRecoverySnapshot` 返回 true）。
+- 于是：快照文件在磁盘上、`JavaBufferMgr.canRecover(bfMgr)` 本来会返回 true，却被静态探测的"模式门"谎报为 false。**Q4 定的是"native 实例不写快照"，实现把它扩大成了"native 模式下整个进程都不认恢复文件"** —— 这是把范围搞错了。
+- 修复（DA34）：静态探测必须**永远**委派给真实磁盘检查 `JavaBufferMgr.canRecover(bfMgr)`（它只调 `RecoveryMgr.canRecover(bf)`，无实例状态）；Q4 对 **native 实例**的约束保持不变（`takeRecoverySnapshot` 仍干净 no-op 返回 false、`recover` 仍对 native 实例抛 `IllegalStateException`）。全 native 工程自然报 false 的原因是"根本没有快照文件"，而不是探测撒谎。
+- 复跑要求：修复后 `:FileSystem:test` 应为 21 tests / 0 fail（原 17+4），`RecoveryDBTest` 4 个用例全绿，且 `:DB:test` 320/0 不变。
 
 ## 4. 端到端功能（G2-sem / G3 / G5）摘要
 
@@ -125,11 +134,9 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 7. **G3 验证债**：缺 ARM / 大型程序 / 跨版本工程语料（§4.1）。
 8. **G4 的 4 个恢复用例**：见 §3.2，等用户对 D1 拍板。
 
-## 8. 需要用户决策的两项
+## 8. 决策状态
 
-| 编号 | 问题 | 选项 | 影响 |
-|---|---|---|---|
-| **D1** | native 模式下崩溃恢复快照被关闭，`db.RecoveryDBTest` 4 个用例失败 | **D1-a** 接受取舍，登记为已知差异（G4 = PASS-with-waiver）<br>**D1-b** 把快照/恢复在 native 模式下重写（经门面读 native 缓冲 → 写 `RecoveryFile`），`canRecover` 恢复为真 | D1-a 零成本但确认"native 模式无崩溃恢复"这一能力缺失；D1-b 约 1 个 subagent 轮次，G4 可严格同集、G5 更强 |
-| **D2** | G6 性能门禁（建议 ≤5%）实测 **+89%** | **D2-a** 把 G6 降级为"只记录不门禁"（本期目标是架构接管，不是提速），MVP 判定通过并明确记录负收益<br>**D2-b** 先做微观优化（Arena 复用 / `invokeExact` / 删冗余 downcall / Rust 去重复拷贝），预计到 +10–20%，再复测<br>**D2-c** 直接投入批量/零拷贝 ABI（共享内存或 mmap），这才是能接近 ≤5% 的解法，属 L1 架构改动 | D2-a 最快但等于承认"换成 Rust 更慢"；D2-b 中等成本、收益确定但达不到门禁；D2-c 成本最高，但决定 L1 是否有性能意义 |
-
-我的建议：**D1-b + D2-b**（先补回恢复能力、再做一轮廉价优化，然后带着真实数字进 L1 讨论）；若目标是"尽快验证架构可行性"，则 **D1-a + D2-a**，把两者都写进 L1 的输入清单。
+| 编号 | 问题 | 结论 |
+|---|---|---|
+| **D1** | native 模式下恢复快照被关闭；`db.RecoveryDBTest` 4 个用例失败 | **用户判定：真实缺陷，既不改测试也不豁免** → 根因是 `BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断（把 Q4 的"native 实例不写快照"扩大成"进程内一律不认恢复文件"）。修复方向与证据见 §3.2（DA34）。修复后 G4 复跑必须 0 new failures。 |
+| **D2** | G6 性能门禁（建议 ≤5%）实测 **+89%** | **用户选择 D2-b**：先做一轮廉价优化再复测（复用 Arena / `invokeExact` 精确绑定 / 删冗余 `getBufferSize` / Rust 去重复拷贝），预计 +89% → +10–20%；随后再决定是否进入 D2-c（批量/零拷贝 ABI）。 |

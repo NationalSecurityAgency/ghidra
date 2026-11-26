@@ -61,6 +61,7 @@
 **建议（采纳 / 否决）**：
 - [x] **采纳**：G5 中"崩溃后恢复"**明确豁免并改写**：native 模式下不做 RecoveryFile 快照，改为"进程异常终止 → 重新打开工程 → 最后已保存状态完整"。同步 `l0-buffer-layer-design.md` §5 G5 和 `mvp-plan.md` §4.1（已落盘）。
   - 评审附注：关闭恢复必须是**干净的 no-op**。上层定时调用 `takeRecoverySnapshot` 时返回"未做快照"，不能抛异常；`canRecover` 返回 false；不得删除或改写纯 Java 模式之前留下的恢复文件。G5 改写后加一条用例覆盖这三点。
+  - **Q4 修正（2026-11-27，DA34）**：以上"`canRecover` 返回 false"必须理解为 **native 实例不写快照 ⇒ 其自身没有可恢复的快照**，而不是"native 模式下整个进程的静态探测一律返回 false"。写成后者是一个真实缺陷：静态探测 `BufferMgr.canRecover(BufferFileManager)` 按**模式**判断而不看磁盘，导致"native 开关开着、但该实例是 Java 回退实例（如 `LocalManagedBufferFile` 源）且确实写下了快照"时被谎报为不可恢复（`RecoveryDBTest` 4 个用例因此在首条断言失败）。正确约束是：**静态探测 `canRecover` 必须如实反映磁盘上的恢复文件，不受模式影响**；模式只决定"这个实例会不会写快照"。
 - [ ] **否决**（或另提方案）
 
 **理由**：豁免后仍有可验证的持久性门禁，不需要实现恢复快照，且和 §2 完成定义（导入→分析→保存→重开）一致。

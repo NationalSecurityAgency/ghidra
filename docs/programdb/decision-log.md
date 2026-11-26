@@ -307,6 +307,50 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 - 性能退化不会自己消失：+89% 里只有一部分是"FFM 必然开销"，其余是每调用新建 4 KB arena、varargs 调用、Rust 侧重复克隆与两次全局锁、以及每个 get/release 都多问一次 `getBufferSize`。**"换成 Rust 会更快"是必须被测量而不是被假设的命题。**
 - 语料单一会让 G3 显得比实际更强：一个 110 KB 的 32 位 PE 通过 8/8，不能推出 ARM、大型工程、跨版本工程也通过。
 
+## DA34 — `canRecover` 静态探测必须看磁盘，不能看模式（2026-11-27）
+
+### 背景
+
+DA33 把 G4 的 4 个 new failure（`db.RecoveryDBTest`）当成"Q4 关闭恢复的预期后果"记为 PASS-with-waiver。用户否掉了这个口径：不改测试、也不豁免——这是 `BufferMgr.canRecover` 的实现缺陷。
+
+### 缺陷
+
+`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:1383-1390` 原本是
+
+```java
+public static boolean canRecover(BufferFileManager bfMgr) {
+    if (isNativeRequested() && NativeBufferMgrBackend.tryLoad() != null) {
+        // MVP-REVIEW Q4: the mode as a whole has no recovery snapshots ...
+        return false;
+    }
+    return JavaBufferMgr.canRecover(bfMgr);
+}
+```
+
+即**按进程模式**判，并且注释明说 never inspects the files。但测试里真正干活的是 Java 回退实例（源是 `LocalManagedBufferFile`，`isNativeEligible` 判它不可 native，日志有 `WARN … falls back to Java BufferMgr`），它的 `takeRecoverySnapshot` 确实返回 true、快照确实在磁盘上 → 静态探测把"磁盘上有可恢复快照"谎报成 false，4 个用例在首条断言 `assertTrue(dbItem.canRecover())` 失败。
+
+根因是**把 Q4 的范围搞错了**：Q4 约束的是"**native 实例**不写快照"，被实现成"native 模式下整个进程不认恢复文件"。
+
+### 决定
+
+1. 静态探测 `canRecover(bfMgr)` **永远**委派给真实磁盘检查 `JavaBufferMgr.canRecover(bfMgr)`（它只调 `RecoveryMgr.canRecover(bf)`，无实例状态）。
+2. Q4 对 **native 实例**的约束不变：`takeRecoverySnapshot` 仍是干净 no-op 返回 false（`BufferMgr.java:1311-1324`）、`recover` 对 native 实例仍抛 `IllegalStateException`（`:1369-1377`）。
+3. 全 native 工程报 false 的正确理由是"磁盘上根本没有快照文件"，不是探测撒谎。
+4. `Mvp-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步改写，G4 记"发现 1 个真实缺陷并修复"，最终以"修复后 0 new failures"判定。
+
+### 证据
+
+- 修复后 `:FileSystem:cleanTest :FileSystem:test`（native 开关打开）→ 6 测试类 / **17 tests / 0 fail / 0 err**，其中 `db.RecoveryDBTest` `tests="4" failures="0" errors="0"`（原为 4 失败）。
+- `:DB:test`（native 开）→ 19 suites / **320 tests / 0 fail / 0 err**，与 DA33 G1 基线同集，未退化。
+- 一致性 `verify-native-consistency.ps1` → `RESULT: CONSISTENT`。
+
+### 教训
+
+- **"取舍"和"缺陷"必须靠预期行为来分界，不能靠自己写的实现来倒推**：Q4 的豁免范围是收窄的（某个实例类别不写快照），实现却把它放大成全局门，然后在文档里把由此产生的失败写成"预期后果"。验收写"PASS-with-waiver"之前，必须问一句"用户当时批准的到底是哪一条"。
+- 静态方法里的 `isNativeRequested() && tryLoad() != null` 这类**进程级开关**一旦被塞进"该看磁盘"的判定，就会产生模式相关而数据无关的错误答案；凡是查询**持久状态**的 API，都必须以磁盘/数据为准。
+
+- DA34：已落地（`BufferMgr.canRecover` 改为始终委派磁盘检查；`:FileSystem:test` 17/0、`:DB:test` 320/0、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
+
 ### 状态
 
 - DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
@@ -314,5 +358,6 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 - DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
 - DA31：已落地（native 缓冲文件跟随改名：新增 `gn_bfile_set_path` + `LocalBufferFile.renameFile` 通知 / 失败降级 + `set_read_only` 状态顺序修复；`cargo test --lib` 81 passed、`BufferMgrTest` 9/9、JUnit 12/0、一致性 CONSISTENT、红→绿驱动 `RESULT PASS`、端到端保存 `EXIT=0` 并写出 `db.3.gbf`、export 对拍 7/7 PASS；明细 `docs/programdb/NATIVE-RENAME-FIX.md`）。
 - DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。
-- DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 new failures=4 全为 `db.RecoveryDBTest` 的 Q4 预期后果（PASS-with-waiver）；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
-- 剩余：步骤 5 已完成（DA33）；未闭合项 = G6 性能（FAIL，候 D2 决策）、G3 语料覆盖（候补 ARM/大型/跨版本样本）、G4 的 4 个恢复用例（候 D1 决策）。
+- DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
+- DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；未闭合项 = G6 性能（FAIL，D2-b 优化进行中）、G3 语料覆盖（候补 ARM/大型/跨版本样本）。
