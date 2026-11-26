@@ -1,0 +1,214 @@
+/* ghidra_native_db.h — Unified Rust native kernel, L0 buffer-layer ABI (frozen draft).
+ * Signatures copied verbatim from docs/programdb/design/l0-abi-draft.md §1.1-§1.3 and
+ * §1.3a (the Q1 addition). Macro style mirrors native/ghidra-native/include/ghidra_native.h
+ * (GHIDRA_DISASM_API -> GN_API; GN_EXPORTS selects dllexport on Windows).
+ * Hand-written; no cbindgen (design §3).
+ *
+ * Error codes: values mirror src/lib.rs and §2 of the draft. Where the draft and the
+ * existing ghidra_native.h enum GnativeError overlap they agree exactly (GN_OK 0,
+ * GN_E_IO -1, GN_E_ILLEGAL_ARG -4, GN_E_BAD_HANDLE -100, GN_E_INTERNAL -101,
+ * GN_E_ABI -102). The other codes (-2, -3, -5, -6, -7, -8) are added here because
+ * ghidra_native.h predates them. There is deliberately no separate "corrupt" code:
+ * a corrupt file reports GN_E_IO carrying the Java message "Corrupt file" (§2).
+ * The constants are macros wrapped in #ifndef, not enumerators, so this header may be
+ * included in the same TU as ghidra_native.h without a duplicate-enumerator error and
+ * without depending on include order.
+ */
+#ifndef GHIDRA_NATIVE_DB_H
+#define GHIDRA_NATIVE_DB_H
+
+#include <stdint.h>
+
+#if defined(_WIN32)
+#  ifdef GN_EXPORTS
+#    define GN_API __declspec(dllexport)
+#  else
+#    define GN_API __declspec(dllimport)
+#  endif
+#else
+#  if defined(__GNUC__) && __GNUC__ >= 4
+#    define GN_API __attribute__((visibility("default")))
+#  else
+#    define GN_API
+#  endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ------------------------------------------------------------------ *
+ * 0. Handles and error codes
+ *
+ * A handle is a slot-map value: low 32 bits = slot index, high 32 bits =
+ * generation. A stale handle therefore yields GN_E_BAD_HANDLE instead of
+ * undefined behaviour. GN_NULL_HANDLE is only valid where documented
+ * (gn_bufmgr_create's source_file), never for gn_bfile_*.
+ *
+ * Threading: the native side holds one mutex per handle, so a handle may be
+ * used from different threads over its lifetime (§3.5). This does NOT make
+ * handle *sequences* atomic — the Java facade keeps its existing
+ * synchronized blocks, taking the Java lock before the Rust lock and never
+ * the reverse. Callers must not interleave two operations on one handle from
+ * two threads and expect serialisable semantics.
+ *
+ * Ownership: every handle obtained from gn_bfile_create / gn_bfile_open must
+ * be released with gn_bfile_dispose (idempotent: a second dispose returns
+ * GN_OK). gn_bfile_close closes the file but the handle still needs disposal.
+ * ------------------------------------------------------------------ */
+typedef uint64_t gn_handle; /* 0 = invalid handle */
+#define GN_NULL_HANDLE ((gn_handle)0)
+
+#ifndef GN_OK
+#define GN_OK 0
+#endif
+#ifndef GN_E_IO
+#define GN_E_IO (-1)
+#endif
+#ifndef GN_E_EOF
+#define GN_E_EOF (-2)
+#endif
+#ifndef GN_E_CLOSED
+#define GN_E_CLOSED (-3)
+#endif
+#ifndef GN_E_ILLEGAL_ARG
+#define GN_E_ILLEGAL_ARG (-4)
+#endif
+#ifndef GN_E_NO_SUCH_ELEMENT
+#define GN_E_NO_SUCH_ELEMENT (-5)
+#endif
+#ifndef GN_E_CANCELLED
+#define GN_E_CANCELLED (-6)
+#endif
+#ifndef GN_E_ILLEGAL_STATE
+#define GN_E_ILLEGAL_STATE (-7)
+#endif
+#ifndef GN_E_FILE_NOT_FOUND
+#define GN_E_FILE_NOT_FOUND (-8)
+#endif
+#ifndef GN_E_BAD_HANDLE
+#define GN_E_BAD_HANDLE (-100)
+#endif
+#ifndef GN_E_INTERNAL
+#define GN_E_INTERNAL (-101)
+#endif
+#ifndef GN_E_ABI
+#define GN_E_ABI (-102)
+#endif
+
+/* ------------------------------------------------------------------ *
+ * 1.1 General / diagnostics
+ *
+ * gn_last_error() returns a thread_local, NUL-terminated UTF-8 string owned
+ * by the DLL. It is never NULL and never needs freeing; the pointer stays
+ * valid only until the next gn_* call on the same thread that sets an error
+ * (§3.4). Any negative return leaves a non-empty message, so callers may
+ * always build an exception message from it.
+ * ------------------------------------------------------------------ */
+GN_API uint32_t gn_abi_version(void);     /* major<<16 | minor; L0 = 0x00010000 */
+GN_API const char *gn_last_error(void);   /* thread_local, UTF-8 */
+GN_API int32_t gn_last_error_kind(void);  /* last error code on this thread, 0 = none */
+
+/* Cancellation callback: returning non-zero means "cancelled". The callback
+ * runs on the calling thread (Rust never spawns a thread to call it); ctx is
+ * passed through unchanged. A NULL is_cancelled makes the operation
+ * uncancellable. */
+typedef int32_t (*gn_cancel_fn)(void *ctx);
+typedef struct gn_monitor {
+  gn_cancel_fn is_cancelled; /* NULL: not cancellable */
+  void *ctx;
+} gn_monitor;
+
+/* ------------------------------------------------------------------ *
+ * 1.2 DataBuffer ABI view
+ *
+ * This does NOT migrate DataBuffer; it only describes the block across the
+ * boundary. Memory: `data` is always caller-allocated and caller-owned — the
+ * native side never allocates and never retains the pointer after return.
+ * `data_len` must equal the file's buffer_size, otherwise the call fails with
+ * GN_E_ILLEGAL_ARG ("Bad buffer size"). On get, `data` may be NULL only when
+ * reading an empty block; empty blocks are returned with id == -1 and dirty
+ * cleared to 0. On put, only the fields listed here are read; `dirty` and
+ * `_pad` are ignored.
+ * ------------------------------------------------------------------ */
+typedef struct gn_buf {
+  int32_t id;        /* DataBuffer.id; -1 when the block read back is empty */
+  uint8_t empty;     /* DataBuffer.empty */
+  uint8_t dirty;     /* DataBuffer.dirty; cleared to 0 after get */
+  uint8_t _pad[2];
+  uint8_t *data;     /* caller-allocated, length must be == buffer_size */
+  uint32_t data_len; /* must equal buffer_size (GN_E_ILLEGAL_ARG otherwise) */
+} gn_buf;
+
+/* ------------------------------------------------------------------ *
+ * 1.3 LocalBufferFile
+ *
+ * All functions return int32_t: 0 = success, positive = success-with-info
+ * (reserved for bool results), negative = GN_E_* code. Paths are UTF-8;
+ * Windows wide-char conversion and long-path (\\?\) handling are done on the
+ * Rust side (§3.6). Every out-pointer is caller-allocated and caller-owned;
+ * passing NULL for a required out-pointer yields GN_E_ILLEGAL_ARG.
+ *
+ * Handle lifecycle: create/open produce a handle; close() closes the file but
+ * the handle must still be disposed; dispose() releases the handle and is
+ * idempotent. Using a closed handle yields GN_E_CLOSED, using a disposed one
+ * GN_E_BAD_HANDLE.
+ * ------------------------------------------------------------------ */
+GN_API int32_t gn_bfile_create(const char *path_utf8, int32_t buffer_size, gn_handle *out);
+GN_API int32_t gn_bfile_open(const char *path_utf8, uint8_t read_only, gn_handle *out);
+GN_API int32_t gn_bfile_close(gn_handle f);
+GN_API int32_t gn_bfile_dispose(gn_handle f);                 /* idempotent; releases the handle */
+GN_API int32_t gn_bfile_delete(gn_handle f, uint8_t *out_ok); /* mirrors boolean delete() */
+
+GN_API int32_t gn_bfile_is_read_only(gn_handle f, uint8_t *out);
+GN_API int32_t gn_bfile_set_read_only(gn_handle f, uint8_t *out_changed);
+GN_API int32_t gn_bfile_get_buffer_size(gn_handle f, int32_t *out);
+GN_API int32_t gn_bfile_get_index_count(gn_handle f, int32_t *out);
+GN_API int32_t gn_bfile_get_file_id(gn_handle f, int64_t *out);
+
+/* Block I/O. `data` is caller-owned in both directions; the native side only
+ * reads/writes the caller's buffer and retains no pointer (§3.2). */
+GN_API int32_t gn_bfile_get(gn_handle f, int32_t index, gn_buf *inout);
+GN_API int32_t gn_bfile_put(gn_handle f, int32_t index, const gn_buf *in);
+
+/* Free blocks. Two-phase on purpose — the native side never allocates:
+ * call with buf == NULL (or a buffer whose cap is too small) and cap = 0 to
+ * learn the length in *out_len, then call again with a buffer of at least
+ * *out_len int32 slots. Returns GN_E_EOF for an out-of-range index, matching
+ * "Free buffer index too large" (§2). */
+GN_API int32_t gn_bfile_get_free_indexes(gn_handle f, int32_t *buf, uint32_t cap,
+                                         uint32_t *out_len);
+GN_API int32_t gn_bfile_set_free_indexes(gn_handle f, const int32_t *idx, uint32_t len);
+
+/* User parameters. get_param returns GN_E_NO_SUCH_ELEMENT when the name is
+ * absent (the Java facade turns that into null). Parameter names come back as
+ * consecutive NUL-terminated UTF-8 in the caller's buf; the order is the
+ * Java Hashtable.keys() bucket order, which is not insertion order, not
+ * sorted, and unstable across runs (§4 Q1) — the write-out order is supplied
+ * by the facade through gn_bfile_set_param_order, never derived by Rust. */
+GN_API int32_t gn_bfile_get_param(gn_handle f, const char *name_utf8, int32_t *out);
+GN_API int32_t gn_bfile_set_param(gn_handle f, const char *name_utf8, int32_t value);
+GN_API int32_t gn_bfile_clear_params(gn_handle f);
+GN_API int32_t gn_bfile_get_param_names(gn_handle f, char *buf, uint32_t cap,
+                                        uint32_t *out_bytes, uint32_t *out_count);
+
+/* 1.3a: order in which the header is written, supplied by the Java facade
+ * (Hashtable.keys() order, §4 Q1). `names` is consecutive NUL-terminated
+ * UTF-8 with `count` entries. If never called, Rust keeps set_param call
+ * order (tests only). Must be called before the header is written. */
+GN_API int32_t gn_bfile_set_param_order(gn_handle f, const char *names, uint32_t count);
+
+/* Long operation. The monitor, if non-NULL, is invoked on the calling thread;
+ * a non-zero return cancels with GN_E_CANCELLED. */
+GN_API int32_t gn_bfile_clone(gn_handle f, const char *dest_path_utf8, const gn_monitor *mon);
+
+/* Static helpers mirroring LocalBufferFile.peek / poke: no handle, no state —
+ * open the file, read/write one block, close. Same gn_buf ownership rules. */
+GN_API int32_t gn_bfile_peek(const char *path_utf8, int32_t index, gn_buf *inout);
+GN_API int32_t gn_bfile_poke(const char *path_utf8, int32_t index, const gn_buf *in);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* GHIDRA_NATIVE_DB_H */

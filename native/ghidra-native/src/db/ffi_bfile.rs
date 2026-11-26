@@ -1,0 +1,1070 @@
+//! C ABI (`gn_bfile_*`) for the L0 buffer layer.
+//!
+//! Thin, panic-safe wrapper over [`BufferFile`].  Every export declared in
+//! `include/ghidra_native_db.h` §1.3 / §1.3a lives here; the header is the
+//! authority for signatures and semantics.
+//!
+//! ## Handle table
+//!
+//! `HANDLES` maps a slot index to `Slot { gen, file, taken }`.  A handle is an
+//! opaque `u64` built as `(slot_index << 32) | generation`; `0` is never issued
+//! (generations start at 1), so `GN_NULL_HANDLE` always reports
+//! `GN_E_BAD_HANDLE`.  NOTE: the header's §0 comment says the opposite split
+//! (low = index, high = generation); the split used here is the one frozen for
+//! this slice by the caller of this module.  Both halves are opaque to C, so
+//! only the Rust side is affected.
+//!
+//! ## Locking
+//!
+//! The `HANDLES` mutex is never held across file I/O: [`take_file`] removes the
+//! `BufferFile` from its slot (marking the slot `taken`), the operation runs
+//! unlocked, and [`put_file`] returns ownership.  A second thread that touches
+//! the same handle while it is out gets `GN_E_ILLEGAL_STATE` (-7) rather than a
+//! spurious `GN_E_CLOSED`; the header already forbids interleaving two
+//! operations on one handle (§0 "Threading"), so this is a guard, not a
+//! supported workflow.
+//!
+//! ## Panic safety
+//!
+//! Every `extern "C"` body is wrapped in `catch_unwind`: a panic becomes
+//! `GN_E_INTERNAL` (-101) with `gn_last_error() == "panic"`.
+
+use std::collections::HashMap;
+use std::ffi::CStr;
+use std::os::raw::{c_char, c_void};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+use crate::db::bfile::BufferFile;
+use crate::db::gbf::GbfError;
+use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
+
+/// Underlying I/O failure (`GbfError::Io`, `GbfError::Corrupt`).
+const GN_E_IO: i32 = -1;
+/// Read past the end / buffer index too large.
+const GN_E_EOF: i32 = -2;
+/// File was closed but the handle was not disposed.
+const GN_E_CLOSED: i32 = -3;
+/// Parameter name absent (§1.3 `get_param`).
+const GN_E_NO_SUCH_ELEMENT: i32 = -5;
+/// Cancelled through the `gn_monitor` callback.
+const GN_E_CANCELLED: i32 = -6;
+/// Handle is currently owned by another in-flight call.
+const GN_E_ILLEGAL_STATE: i32 = -7;
+/// Unknown or already-disposed handle.
+const GN_E_BAD_HANDLE: i32 = -100;
+
+/// Run `$body` (an `i32`-returning block) under `catch_unwind`.
+macro_rules! ffi_body {
+    ($body:block) => {
+        match catch_unwind(AssertUnwindSafe(|| $body)) {
+            Ok(v) => v,
+            Err(_) => {
+                set_err("panic", GN_E_INTERNAL);
+                GN_E_INTERNAL
+            }
+        }
+    };
+}
+
+/// Record an illegal-argument error with `msg` and return `GN_E_ILLEGAL_ARG`.
+fn illegal(msg: &str) -> i32 {
+    set_err(msg, GN_E_ILLEGAL_ARG);
+    GN_E_ILLEGAL_ARG
+}
+
+/// Translate a codec/IO error into the ABI error code, recording the exact
+/// message first so `gn_last_error()` reports Java-parity text.
+fn map_gbf(e: GbfError) -> i32 {
+    let (code, msg) = match e {
+        GbfError::Io(m) => (GN_E_IO, m),
+        GbfError::Eof(m) => (GN_E_EOF, m),
+        GbfError::IllegalArg(m) => (GN_E_ILLEGAL_ARG, m),
+        // §0: there is deliberately no "corrupt" code — report GN_E_IO and
+        // carry the Java message ("Corrupt file", "Unrecognized file format").
+        GbfError::Corrupt(m) => (GN_E_IO, m),
+    };
+    set_err(&msg, code);
+    code
+}
+
+/// Read a required out-pointer witness; NULL -> `GN_E_ILLEGAL_ARG`.
+fn require_out<T>(p: *mut T) -> Result<*mut T, i32> {
+    if p.is_null() {
+        Err(illegal("null out pointer"))
+    } else {
+        Ok(p)
+    }
+}
+
+/// Decode a required UTF-8 C string path/name.
+fn cpath(p: *const c_char) -> Result<String, i32> {
+    if p.is_null() {
+        return Err(illegal("null out pointer"));
+    }
+    // Safety: non-NULL, NUL-terminated, caller-owned (header §1.3).
+    match unsafe { CStr::from_ptr(p) }.to_str() {
+        Ok(s) => Ok(s.to_owned()),
+        Err(_) => Err(illegal("Invalid UTF-8")),
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * Handle table
+ * ------------------------------------------------------------------ */
+
+/// One handle slot.  `file == None` after `gn_bfile_close` (slot still exists
+/// so the handle stays "valid" and reports `GN_E_CLOSED`).
+struct Slot {
+    gen: u32,
+    file: Option<BufferFile>,
+    /// True while an in-flight call owns the `BufferFile`.
+    taken: bool,
+}
+
+#[derive(Default)]
+struct Table {
+    next_index: u32,
+    slots: HashMap<u32, Slot>,
+}
+
+static HANDLES: LazyLock<Mutex<Table>> = LazyLock::new(|| Mutex::new(Table::default()));
+
+/// Lock the handle table, recovering from a poisoned mutex (a panic in one
+/// call must not brick every other handle).
+fn lock_handles() -> MutexGuard<'static, Table> {
+    HANDLES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn slot_index(h: u64) -> u32 {
+    (h >> 32) as u32
+}
+
+fn handle_gen(h: u64) -> u32 {
+    h as u32
+}
+
+fn encode(idx: u32, gen: u32) -> u64 {
+    ((idx as u64) << 32) | gen as u64
+}
+
+/// Allocate a slot for `file` and return its handle.
+fn insert_file(file: BufferFile) -> u64 {
+    let mut table = lock_handles();
+    let idx = table.next_index;
+    table.next_index = table.next_index.wrapping_add(1);
+    let gen = 1;
+    table.slots.insert(
+        idx,
+        Slot {
+            gen,
+            file: Some(file),
+            taken: false,
+        },
+    );
+    encode(idx, gen)
+}
+
+/// Remove the `BufferFile` from its slot (unlocked afterwards).  The caller
+/// must hand it back with [`put_file`].
+fn take_file(h: u64) -> Result<BufferFile, i32> {
+    let mut table = lock_handles();
+    let idx = slot_index(h);
+    let gen = handle_gen(h);
+    match table.slots.get_mut(&idx) {
+        Some(slot) if slot.gen == gen => {
+            if slot.taken {
+                return Err({
+                    set_err("handle is in use", GN_E_ILLEGAL_STATE);
+                    GN_E_ILLEGAL_STATE
+                });
+            }
+            match slot.file.take() {
+                Some(file) => {
+                    slot.taken = true;
+                    Ok(file)
+                }
+                None => Err({
+                    set_err("file is closed", GN_E_CLOSED);
+                    GN_E_CLOSED
+                }),
+            }
+        }
+        _ => Err({
+            set_err("bad handle", GN_E_BAD_HANDLE);
+            GN_E_BAD_HANDLE
+        }),
+    }
+}
+
+/// Return ownership of `file` to its slot; the file is dropped when the slot
+/// disappeared (`gn_bfile_dispose` raced with this call).
+fn put_file(h: u64, file: BufferFile) {
+    let mut table = lock_handles();
+    let idx = slot_index(h);
+    let gen = handle_gen(h);
+    if let Some(slot) = table.slots.get_mut(&idx) {
+        if slot.gen == gen {
+            slot.file = Some(file);
+            slot.taken = false;
+        }
+    }
+}
+
+/// Run `f` on the handle's file without holding the table lock.
+fn with_file<T>(h: u64, f: impl FnOnce(&mut BufferFile) -> Result<T, i32>) -> Result<T, i32> {
+    let mut file = take_file(h)?;
+    let result = f(&mut file);
+    put_file(h, file);
+    result
+}
+
+/* ------------------------------------------------------------------ *
+ * C structs
+ * ------------------------------------------------------------------ */
+
+/// Mirror of `gn_buf` (include/ghidra_native_db.h §1.2).  Layout:
+/// id(0..4) empty(4) dirty(5) _pad(6..8) data(8..16) data_len(16..20).
+#[repr(C)]
+pub struct GnBuf {
+    pub id: i32,
+    pub empty: u8,
+    pub dirty: u8,
+    pub _pad: [u8; 2],
+    pub data: *mut u8,
+    pub data_len: u32,
+}
+
+/// Mirror of `gn_monitor` (§1.1).
+#[repr(C)]
+pub struct GnMonitor {
+    pub is_cancelled: Option<unsafe extern "C" fn(*mut c_void) -> i32>,
+    pub ctx: *mut c_void,
+}
+
+/// True when the monitor is present, has a callback, and reports cancellation.
+///
+/// # Safety
+/// `mon`, when non-NULL, must point to a valid `gn_monitor` for this call.
+unsafe fn monitor_cancelled(mon: *const GnMonitor) -> bool {
+    if mon.is_null() {
+        return false;
+    }
+    let m = &*mon;
+    match m.is_cancelled {
+        Some(f) => f(m.ctx) != 0,
+        None => false,
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * Block I/O cores (shared by handle calls and peek/poke)
+ * ------------------------------------------------------------------ */
+
+/// Fill the caller's `gn_buf` from `index`.
+///
+/// # Safety
+/// `inout` must be non-NULL and point to a writable `gn_buf` whose `data`
+/// field is valid for `data_len` bytes when the block is non-empty.
+unsafe fn buf_read(file: &mut BufferFile, index: i32, inout: *mut GnBuf) -> i32 {
+    if inout.is_null() {
+        return illegal("null out pointer");
+    }
+    let bs = file.buffer_size();
+    // Always read into a native scratch buffer: the caller's `data` may be NULL
+    // for an empty block, and an empty block is the "is this slot free?" probe.
+    let mut scratch = vec![0u8; bs];
+    match file.get_buffer(index, &mut scratch) {
+        Ok(info) => {
+            let b = &mut *inout;
+            if info.empty {
+                b.id = -1;
+                b.empty = 1;
+                b.dirty = 0;
+                GN_OK
+            } else if b.data.is_null() {
+                illegal("null out pointer")
+            } else if b.data_len as usize != bs {
+                illegal("Bad buffer size")
+            } else {
+                std::ptr::copy_nonoverlapping(scratch.as_ptr(), b.data, bs);
+                b.id = info.id;
+                b.empty = 0;
+                b.dirty = 0;
+                GN_OK
+            }
+        }
+        Err(e) => map_gbf(e),
+    }
+}
+
+/// Write the caller's `gn_buf` at `index`.
+///
+/// # Safety
+/// `input` must be non-NULL and point to a readable `gn_buf` whose `data`
+/// field is valid for `data_len` bytes when the block is non-empty.
+unsafe fn buf_write(file: &mut BufferFile, index: i32, input: *const GnBuf) -> i32 {
+    if input.is_null() {
+        return illegal("null out pointer");
+    }
+    let b = &*input;
+    let bs = file.buffer_size();
+    if b.empty != 0 {
+        match file.put_buffer(index, b.id, true, None) {
+            Ok(()) => GN_OK,
+            Err(e) => map_gbf(e),
+        }
+    } else if b.data.is_null() {
+        illegal("null out pointer")
+    } else if b.data_len as usize != bs {
+        illegal("Bad buffer size")
+    } else {
+        let data = std::slice::from_raw_parts(b.data as *const u8, bs);
+        match file.put_buffer(index, b.id, false, Some(data)) {
+            Ok(()) => GN_OK,
+            Err(e) => map_gbf(e),
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * §1.3 LocalBufferFile
+ * ------------------------------------------------------------------ */
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_create(path_utf8: *const c_char, buffer_size: i32, out: *mut u64) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        let path = match cpath(path_utf8) {
+            Ok(p) => p,
+            Err(c) => return c,
+        };
+        match BufferFile::create(Path::new(&path), buffer_size) {
+            Ok(file) => {
+                unsafe { *out = insert_file(file) };
+                GN_OK
+            }
+            Err(e) => map_gbf(e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_open(path_utf8: *const c_char, read_only: u8, out: *mut u64) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        let path = match cpath(path_utf8) {
+            Ok(p) => p,
+            Err(c) => return c,
+        };
+        match BufferFile::open(Path::new(&path), read_only != 0) {
+            Ok(file) => {
+                unsafe { *out = insert_file(file) };
+                GN_OK
+            }
+            Err(e) => map_gbf(e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_close(f: u64) -> i32 {
+    ffi_body!({
+        let mut file = match take_file(f) {
+            Ok(file) => file,
+            Err(c) => return c,
+        };
+        let result = file.close().map_err(map_gbf);
+        // Keep the slot (the handle is still valid and must still be disposed)
+        // but drop the file so every later data call reports GN_E_CLOSED.
+        {
+            let mut table = lock_handles();
+            let idx = slot_index(f);
+            if let Some(slot) = table.slots.get_mut(&idx) {
+                if slot.gen == handle_gen(f) {
+                    slot.file = None;
+                    slot.taken = false;
+                }
+            }
+        }
+        match result {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_dispose(f: u64) -> i32 {
+    ffi_body!({
+        // Idempotent (§1.3, §0 "Ownership"): an unknown handle is already gone.
+        let mut table = lock_handles();
+        let idx = slot_index(f);
+        if let Some(slot) = table.slots.get(&idx) {
+            if slot.gen == handle_gen(f) {
+                table.slots.remove(&idx);
+            }
+        }
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_delete(f: u64, out_ok: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_ok) {
+            return c;
+        }
+        match with_file(f, |file| file.delete().map(|b| b as u8).map_err(map_gbf)) {
+            Ok(v) => {
+                unsafe { *out_ok = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_is_read_only(f: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_file(f, |file| Ok(file.is_read_only() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_set_read_only(f: u64, out_changed: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_changed) {
+            return c;
+        }
+        match with_file(f, |file| {
+            file.set_read_only().map(|b| b as u8).map_err(map_gbf)
+        }) {
+            Ok(v) => {
+                unsafe { *out_changed = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_get_buffer_size(f: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_file(f, |file| Ok(file.buffer_size() as i32)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_get_index_count(f: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_file(f, |file| Ok(file.index_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_get_file_id(f: u64, out: *mut i64) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_file(f, |file| Ok(file.file_id())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_get(f: u64, index: i32, inout: *mut GnBuf) -> i32 {
+    ffi_body!({
+        if inout.is_null() {
+            return illegal("null out pointer");
+        }
+        match with_file(f, |file| Ok(unsafe { buf_read(file, index, inout) })) {
+            Ok(code) => code,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_put(f: u64, index: i32, input: *const GnBuf) -> i32 {
+    ffi_body!({
+        if input.is_null() {
+            return illegal("null out pointer");
+        }
+        match with_file(f, |file| Ok(unsafe { buf_write(file, index, input) })) {
+            Ok(code) => code,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_get_free_indexes(
+    f: u64,
+    buf: *mut i32,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        match with_file(f, |file| Ok(file.get_free_indexes().to_vec())) {
+            Ok(indexes) => {
+                let len = indexes.len() as u32;
+                unsafe { *out_len = len };
+                // Two-phase (§1.3): NULL buf or too-small cap is the
+                // "ask for the length" call and still succeeds.
+                if buf.is_null() || cap < len {
+                    return GN_OK;
+                }
+                if len > 0 {
+                    unsafe { std::ptr::copy_nonoverlapping(indexes.as_ptr(), buf, len as usize) };
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_set_free_indexes(f: u64, idx: *const i32, len: u32) -> i32 {
+    ffi_body!({
+        if idx.is_null() && len > 0 {
+            return illegal("null out pointer");
+        }
+        let values: Vec<i32> = if len == 0 {
+            Vec::new()
+        } else {
+            unsafe { std::slice::from_raw_parts(idx, len as usize) }.to_vec()
+        };
+        match with_file(f, |file| file.set_free_indexes(&values).map_err(map_gbf)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_get_param(f: u64, name_utf8: *const c_char, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        let name = match cpath(name_utf8) {
+            Ok(n) => n,
+            Err(c) => return c,
+        };
+        match with_file(f, |file| Ok(file.get_param(&name))) {
+            Ok(Some(v)) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Ok(None) => {
+                set_err("No such element", GN_E_NO_SUCH_ELEMENT);
+                GN_E_NO_SUCH_ELEMENT
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_set_param(f: u64, name_utf8: *const c_char, value: i32) -> i32 {
+    ffi_body!({
+        let name = match cpath(name_utf8) {
+            Ok(n) => n,
+            Err(c) => return c,
+        };
+        match with_file(f, |file| file.set_param(&name, value).map_err(map_gbf)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_clear_params(f: u64) -> i32 {
+    ffi_body!({
+        match with_file(f, |file| {
+            file.clear_params();
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_get_param_names(
+    f: u64,
+    buf: *mut c_char,
+    cap: u32,
+    out_bytes: *mut u32,
+    out_count: *mut u32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_bytes) {
+            return c;
+        }
+        if let Err(c) = require_out(out_count) {
+            return c;
+        }
+        match with_file(f, |file| Ok(file.param_names())) {
+            Ok(names) => {
+                let total: usize = names.iter().map(|n| n.len() + 1).sum();
+                unsafe {
+                    *out_bytes = total as u32;
+                    *out_count = names.len() as u32;
+                }
+                if buf.is_null() || (cap as usize) < total {
+                    return GN_OK; // ask-for-the-length call
+                }
+                let mut off = 0usize;
+                for name in &names {
+                    let bytes = name.as_bytes();
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.add(off) as *mut u8, bytes.len());
+                        *buf.add(off + bytes.len()) = 0;
+                    }
+                    off += bytes.len() + 1;
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_set_param_order(f: u64, names: *const c_char, count: u32) -> i32 {
+    ffi_body!({
+        if names.is_null() && count > 0 {
+            return illegal("null out pointer");
+        }
+        let mut ordered: Vec<String> = Vec::with_capacity(count as usize);
+        let mut p = names;
+        for _ in 0..count {
+            // Safety: `names` is `count` consecutive NUL-terminated blobs (§1.3a).
+            let raw = unsafe { CStr::from_ptr(p) };
+            match raw.to_str() {
+                Ok(s) => ordered.push(s.to_owned()),
+                Err(_) => return illegal("Invalid UTF-8"),
+            }
+            p = unsafe { p.add(raw.to_bytes_with_nul().len()) };
+        }
+        match with_file(f, |file| {
+            file.set_param_order(ordered.clone());
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_clone(f: u64, dest_path_utf8: *const c_char, mon: *const GnMonitor) -> i32 {
+    ffi_body!({
+        let dest = match cpath(dest_path_utf8) {
+            Ok(d) => d,
+            Err(c) => return c,
+        };
+        // Cancellation is checked once before and once after the copy (§1.3).
+        if unsafe { monitor_cancelled(mon) } {
+            set_err("cancelled", GN_E_CANCELLED);
+            return GN_E_CANCELLED;
+        }
+        let copied = with_file(f, |file| file.clone_to(Path::new(&dest)).map_err(map_gbf));
+        match copied {
+            Ok(()) => {}
+            Err(c) => return c,
+        }
+        if unsafe { monitor_cancelled(mon) } {
+            set_err("cancelled", GN_E_CANCELLED);
+            return GN_E_CANCELLED;
+        }
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_peek(path_utf8: *const c_char, index: i32, inout: *mut GnBuf) -> i32 {
+    ffi_body!({
+        if inout.is_null() {
+            return illegal("null out pointer");
+        }
+        let path = match cpath(path_utf8) {
+            Ok(p) => p,
+            Err(c) => return c,
+        };
+        // peek must work on a non-writable file: always open read-only.
+        match BufferFile::open(Path::new(&path), true) {
+            Ok(mut file) => {
+                let code = unsafe { buf_read(&mut file, index, inout) };
+                let _ = file.close();
+                code
+            }
+            Err(e) => map_gbf(e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bfile_poke(path_utf8: *const c_char, index: i32, input: *const GnBuf) -> i32 {
+    ffi_body!({
+        if input.is_null() {
+            return illegal("null out pointer");
+        }
+        let path = match cpath(path_utf8) {
+            Ok(p) => p,
+            Err(c) => return c,
+        };
+        match BufferFile::open(Path::new(&path), false) {
+            Ok(mut file) => {
+                let code = unsafe { buf_write(&mut file, index, input) };
+                let _ = file.close();
+                code
+            }
+            Err(e) => map_gbf(e),
+        }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * Tests
+ * ------------------------------------------------------------------ */
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CString;
+    use std::path::PathBuf;
+    use std::ptr;
+
+    const BS: i32 = 1024;
+
+    /// A unique, non-existent temp path for one test.
+    fn temp_path(tag: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!(
+            "gn_ffi_bfile_{}_{}_{}.gbf",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_file(&p);
+        p
+    }
+
+    fn cpath_of(p: &Path) -> CString {
+        CString::new(p.to_str().unwrap()).unwrap()
+    }
+
+    fn create_file(p: &Path) -> u64 {
+        let cp = cpath_of(p);
+        let mut h: u64 = 0;
+        assert_eq!(gn_bfile_create(cp.as_ptr(), BS, &mut h), GN_OK);
+        assert_ne!(h, 0);
+        h
+    }
+
+    fn open_file(p: &Path, ro: bool) -> u64 {
+        let cp = cpath_of(p);
+        let mut h: u64 = 0;
+        assert_eq!(gn_bfile_open(cp.as_ptr(), ro as u8, &mut h), GN_OK);
+        h
+    }
+
+    unsafe fn last_error() -> String {
+        CStr::from_ptr(crate::gn_last_error())
+            .to_str()
+            .unwrap_or("")
+            .to_owned()
+    }
+
+    #[test]
+    fn create_put_get_dispose() {
+        let path = temp_path("putget");
+        let h = create_file(&path);
+
+        let mut d0 = vec![0xABu8; BS as usize];
+        let b0 = GnBuf {
+            id: 7,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: d0.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_put(h, 0, &b0), GN_OK);
+
+        let mut d1 = vec![0xCDu8; BS as usize];
+        let b1 = GnBuf {
+            id: 9,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: d1.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_put(h, 1, &b1), GN_OK);
+
+        let mut out0 = vec![0u8; BS as usize];
+        let mut r0 = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: out0.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_get(h, 0, &mut r0), GN_OK);
+        assert_eq!(r0.id, 7);
+        assert_eq!(r0.empty, 0);
+        assert_eq!(r0.dirty, 0);
+        assert!(out0.iter().all(|&b| b == 0xAB));
+
+        let mut out1 = vec![0u8; BS as usize];
+        let mut r1 = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: out1.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_get(h, 1, &mut r1), GN_OK);
+        assert_eq!(r1.id, 9);
+        assert!(out1.iter().all(|&b| b == 0xCD));
+
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn bad_handle_codes() {
+        let mut size = 0i32;
+        assert_eq!(gn_bfile_get_buffer_size(0, &mut size), GN_E_BAD_HANDLE);
+        assert_eq!(size, 0);
+
+        let path = temp_path("badhandle");
+        let h = create_file(&path);
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        // Second dispose is idempotent (§1.3).
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        // Use after dispose.
+        assert_eq!(gn_bfile_get_buffer_size(h, &mut size), GN_E_BAD_HANDLE);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn null_out_pointer() {
+        let path = temp_path("nullout");
+        let h = create_file(&path);
+        assert_eq!(
+            gn_bfile_get_buffer_size(h, ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
+        let msg = unsafe { last_error() };
+        assert_eq!(msg, "null out pointer");
+        assert_eq!(crate::gn_last_error_kind(), GN_E_ILLEGAL_ARG);
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn free_indexes_two_segment() {
+        let path = temp_path("freelist");
+        let h = create_file(&path);
+
+        let idx = [2i32, 5, 9];
+        assert_eq!(
+            gn_bfile_set_free_indexes(h, idx.as_ptr(), idx.len() as u32),
+            GN_OK
+        );
+
+        // Phase 1: NULL buf -> only the length.
+        let mut len: u32 = 0;
+        assert_eq!(
+            gn_bfile_get_free_indexes(h, ptr::null_mut(), 0, &mut len),
+            GN_OK
+        );
+        assert_eq!(len, 3);
+
+        // Phase 2: real buffer.
+        let mut buf = [0i32; 3];
+        let mut len2: u32 = 0;
+        assert_eq!(
+            gn_bfile_get_free_indexes(h, buf.as_mut_ptr(), 3, &mut len2),
+            GN_OK
+        );
+        assert_eq!(len2, 3);
+        assert_eq!(buf, [2, 5, 9]);
+
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn param_order_via_ffi() {
+        let path = temp_path("params");
+        let h = create_file(&path);
+
+        for (name, value) in [("alpha", 1i32), ("beta", 2), ("gamma", 3)] {
+            let c = CString::new(name).unwrap();
+            assert_eq!(gn_bfile_set_param(h, c.as_ptr(), value), GN_OK);
+        }
+
+        // Facade-supplied order: gamma, alpha, beta (packed NUL-separated).
+        let packed = b"gamma\0alpha\0beta\0";
+        assert_eq!(
+            gn_bfile_set_param_order(h, packed.as_ptr() as *const c_char, 3),
+            GN_OK
+        );
+        assert_eq!(gn_bfile_close(h), GN_OK);
+
+        let h2 = open_file(&path, false);
+        let mut bytes: u32 = 0;
+        let mut count: u32 = 0;
+        assert_eq!(
+            gn_bfile_get_param_names(h2, ptr::null_mut(), 0, &mut bytes, &mut count),
+            GN_OK
+        );
+        assert_eq!(count, 3);
+        assert_eq!(bytes, ("gamma".len() + 1 + "alpha".len() + 1 + "beta".len() + 1) as u32);
+
+        let mut buf = vec![0 as c_char; bytes as usize];
+        let mut bytes2: u32 = 0;
+        let mut count2: u32 = 0;
+        assert_eq!(
+            gn_bfile_get_param_names(h2, buf.as_mut_ptr(), bytes, &mut bytes2, &mut count2),
+            GN_OK
+        );
+        assert_eq!((bytes2, count2), (bytes, 3));
+        let raws: Vec<&[u8]> = unsafe {
+            std::slice::from_raw_parts(buf.as_ptr() as *const u8, bytes as usize)
+                .split(|&b| b == 0)
+                .filter(|s| !s.is_empty())
+                .collect()
+        };
+        assert_eq!(raws, vec![b"gamma".as_slice(), b"alpha", b"beta"]);
+        assert_eq!(gn_bfile_get_param(h2, CString::new("beta").unwrap().as_ptr(), &mut 0i32), GN_OK);
+
+        assert_eq!(gn_bfile_dispose(h2), GN_OK);
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn close_then_get_returns_closed() {
+        let path = temp_path("closed");
+        let h = create_file(&path);
+        assert_eq!(gn_bfile_close(h), GN_OK);
+
+        let mut out = vec![0u8; BS as usize];
+        let mut b = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: out.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_get(h, 0, &mut b), GN_E_CLOSED);
+        // The handle is still disposable after close.
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn peek_poke_static() {
+        let path = temp_path("pokee");
+        let h = create_file(&path);
+        let mut d = vec![0x11u8; BS as usize];
+        let b = GnBuf {
+            id: 1,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: d.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_put(h, 0, &b), GN_OK);
+        assert_eq!(gn_bfile_close(h), GN_OK);
+
+        let cp = cpath_of(&path);
+        let mut pd = vec![0x22u8; BS as usize];
+        let pbuf = GnBuf {
+            id: 42,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: pd.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_poke(cp.as_ptr(), 0, &pbuf), GN_OK);
+
+        let mut out = vec![0u8; BS as usize];
+        let mut rb = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: out.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(gn_bfile_peek(cp.as_ptr(), 0, &mut rb), GN_OK);
+        assert_eq!(rb.id, 42);
+        assert_eq!(rb.dirty, 0);
+        assert!(out.iter().all(|&x| x == 0x22));
+
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+}

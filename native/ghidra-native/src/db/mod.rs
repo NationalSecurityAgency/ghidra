@@ -8,4 +8,6 @@
 //! * [`gbf`] — Ghidra `.gbf` V1 block-file format codec
 //!   (mirrors `Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java`).
 
+pub mod bfile;
+pub mod ffi_bfile;
 pub mod gbf;
