@@ -351,6 +351,48 @@ public static boolean canRecover(BufferFileManager bfMgr) {
 
 - DA34：已落地（`BufferMgr.canRecover` 改为始终委派磁盘检查；`:FileSystem:test` 17/0、`:DB:test` 320/0、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
 
+## DA35 — 并发缺陷：门面 native 分支必须复刻 Java 锁序，Rust 端并发要排队不能报错（2026-11-27）
+
+### 背景
+
+用户（m11285）指出两处并发设计问题，要求核实。核实结论：**两条都真实**，且 G1–G5 全部漏检（320 个 JUnit 用例与 headless 的 11.46M 次 downcall 全在单线程上跑）。
+
+### 缺陷
+
+1. **F1【高】`BufferMgr.releaseBuffer` native 分支无锁、且共用实例级 `ioPlane`**：`BufferMgr.java:702-733` 修复前 `try { … planeOf(buf) … nativeMgr.releaseBuffer(…) }` 整个在锁外；而 `JavaBufferMgr.releaseDirtyBuffer`（`:1104`）锁 `snapshotLock`→`this`、`releaseCleanBuffer`（`:1088`）锁 `this`，`BufferMgr.getBuffer`（`:641`）与 `createBuffer`（`:672-695`）都在锁内用同一块 `ioPlane`（`:101`、`plane()` `:381-386`、`planeOf()` `:388-398`）。后果：并发 `release`/`get` 互相覆盖 4 KB 平面 → **静默写坏数据**；或两次调用同进 Rust → 触发 F3 → 门面 `handleNativeCorruption`（`:726-728`）→ `:450-462` 无条件置 `corruptedState=true` → 瞬时错误永久毒化。
+2. **F3【中】Rust 端把并发变失败**：`ffi_bmgr.rs:146-160` `take_bm` 在 `slot.taken` 时返回 `"handle is in use"`/`GN_E_ILLEGAL_STATE(-7)`，且调用期间把 `Bm` 移出句柄表；`ffi_bfile.rs:179` `take_file` 同款（21 个 `gn_bfile_*` 全受影响）。与 `docs/programdb/design/l0-abi-draft.md:227` 冻结约定「同一个句柄允许跨线程调用……Rust 内部对每个句柄加一把 Mutex」直接冲突。
+
+### 决定
+
+1. **Java 门面 native 分支复刻 Java 锁序**：`releaseBuffer` 按脏/净分派，脏缓冲 `synchronized(snapshotLock){synchronized(this){…}}`、净缓冲 `synchronized(this){…}`，原 body 抽成 `releaseNativeBuffer(DataBuffer,boolean)`，`ioPlane` 写入整体落在临界区内；外层 `handleNativeCorruption(e, "BufferMgr buffer release failed")` 文本逐字保留。原则固定为 **Java 锁在外、Rust 锁在内**（`l0-abi-draft.md:227`）。
+2. **Rust 端每句柄一把 `Arc<Mutex<_>>` 排队**：`Slot { gen, bm: Option<Arc<Mutex<Bm>>>, closed }` + `lookup_cell`（锁表→验 gen→`Arc::clone`→**放表锁**）+ `with_bm`（`lock_bm` poison 恢复 → `is_disposed()` 复查 → body）；删除 `take_bm`/`put_bm`。锁序固定 `global table mutex → gen → Arc::clone → 释放表锁 → per-handle mutex → body`（跨句柄不串行、无反转）。`ffi_bfile.rs` 同形状（`with_bf`），删除 `take_file`/`put_file`/`with_file`。错误码：`closed()`→`GN_E_CLOSED`、`bad_handle()`→`GN_E_BAD_HANDLE(-100)`。C ABI、`include/ghidra_native_db.h`、`GN_ABI_VERSION` 均未改动。
+3. **新增并发回归门禁 G8**（此前不存在）：`docs/programdb/tools/BufferMgrConcurrencyTest.java`，必须双模式 `CONC RESULT: PASS 0`。
+4. 该修复进入 L0 验收前置条件：**G1/G4/G2-sem/G3/双模式对拍/一致性必须在修复后的最终产物上重新取证**。
+
+### 证据
+
+- 最终产物三处一致：DLL 375,808 B sha256 `9AF5B87FBE8CDA93517852BA0A9C31277EDB0C22767C172C7E9C04DE8122C8C7` = `ghidra_native_build.properties` = `DB.jar` 内嵌；`verify-native-consistency.ps1` → `SUMMARY: 12 pass, 0 fail, 1 warn`、`RESULT: CONSISTENT`。
+- **红证明**（HEAD 版 `BufferMgr.class` 前置 + 修复后 DLL，native）：`3.clean contentMismatch=1`、`4.dirty contentMismatch=1`、`5.create created=120 contentMismatch=10852`、`6.health finalMismatch=141`（144 个缓冲里 141 个内容错）、`CONC RESULT: FAIL 4`、exit 1、**`corrupted=false`**（静默损坏、无异常）。Rust 侧红：旧 `take_bm`/`put_bm` 下三条测试全 FAIL `rc=-7 msg="handle is in use"`；旧 `take_file`/`put_file` 下两条 FAIL 同 payload。
+- **绿**：native `6/6 PASS`、`CONC RESULT: PASS 0`、`downcalls=98682`、`corrupted=false lockCount=0 finalMismatch=0`；java 模式 `CONC RESULT: PASS 0`。
+- `cargo test --lib` → **86 passed, 0 failed**（81 基线 → bmgr 84 → bfile 86）；`cargo build --release` exit 0。
+- `BufferMgrDualModeTest`：java `passes=22 fails=0 skips=4`、native `passes=23 fails=0 skips=3`，均 `DUAL RESULT: PASS 0`。
+- **G1**（`:DB:cleanTest :DB:test`，最终 DLL）：19 suites / **320 tests / 0 fail / 0 err / 0 skip**，wall 466 s。
+- **G4**（三模块 `cleanTest`+`test --continue`，最终 DLL）：1639 tests / 9 fail / 0 err / 21 skip，与基线 **`NEW_FAILURES=0`**；FileSystem **17/0**（`RecoveryDBTest` 4/4，印证 DA34）；既有 9 个失败两侧相同（`BytesTracePcodeEmulatorTest`×5、`DBTraceReferenceManagerTest`×1、`ParserTest`×2、`SleighPreprocessorTest`×1）。native 参与确证：`mgrActive=47 bufActive=16 buildIdMismatch=0`、`nativeBufferMgr downcalls=15834586`；wall 1456 s。
+- **G2-sem / G3**（`%TEMP%\e2e-db5`，on/off/jread 三轮 EXIT 全 0）：两侧均 `RESULT: PASS` / `SECTIONS: 8/8` / `FIRST_DIFFS: none`；三份 `state.json` 均 629,646 B；on 侧 `[L0] nativeBufferMgr downcalls=11462692`、`[L0] nativeBuffers downcalls=11933`，off/jread 侧 native 标记 0，唯一 ERROR 为既有噪声 `WEVTResourceDataType.java:148`，无 `unexpected version`。
+- 明细：`docs/programdb/L0-STEP4-CONCURRENCY.md`、`docs/programdb/design/l0-bmgr-concurrency-rust.md`、`docs/programdb/design/l0-bfile-concurrency-rust.md`。
+
+### 教训
+
+- **门面 + 回退最容易"全绿但零并发覆盖"**：单线程 320 用例 + 11.46M 次 downcall 全绿，掩盖了无锁共用平面。验收必须显式问"这个面有没有并发语义"，并为它写多线程门禁（本次补 G8）。
+- **跨语言锁序必须写死并可执行验证**：`l0-abi-draft.md:227` 早已写对，实现却用"取出-放回"的取巧形状；冻结的 ABI 约定需要可执行测试来兜底。
+- **红证明不可省**：只有"旧代码下测试真的失败、且失败形态与用户描述一致"（`corrupted=false` + 141/144 内容错）才证明修的不是别的东西。
+
+### 残余风险
+
+1. `ffi_bfile` close 竞态的错误码漂移：`BufferFile` 无 `is_closed()`，已入队、`gn_bfile_close` 先赢的调用拿到 `GN_E_IO(-1)`/`"File is closed"` 而非 `GN_E_CLOSED(-3)`（彻底修需 `Slot` 加 `Arc<AtomicBool>`）。
+2. `gen` 为 `u32`，同一 slot 插入 2^32 次后回绕才可能误认（实际不可达）。
+3. 并发门禁目前只覆盖 BufferMgr/bfile 的取放路径；`save`/`saveAs` 与并行分析的并发模型仍无压力测试。
+
 ### 状态
 
 - DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
@@ -360,4 +402,5 @@ public static boolean canRecover(BufferFileManager bfMgr) {
 - DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。
 - DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
 - DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；未闭合项 = G6 性能（FAIL，D2-b 优化进行中）、G3 语料覆盖（候补 ARM/大型/跨版本样本）。
+- DA35：已落地（并发缺陷 F1/F3：`releaseBuffer` 复刻 Java 锁序、Rust 每句柄 `Arc<Mutex<_>>` 排队、新增 G8 并发门禁；红态 `corrupted=false` + 141/144 内容错、绿态双模式 PASS；`cargo test --lib` 86 passed、一致性 CONSISTENT `9AF5B87F…`、G1 320/0、G4 `NEW_FAILURES=0`（FileSystem 17/0）、G2-sem/G3 各 8/8；明细 `docs/programdb/L0-STEP4-CONCURRENCY.md`）。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；未闭合项 = G6 性能（FAIL，D2-b 优化进行中）、G3 语料覆盖（候补 ARM/大型/跨版本样本）。

@@ -6,7 +6,7 @@
 //!
 //! ## Handle table
 //!
-//! `HANDLES` maps a slot index to `Slot { gen, file, taken }`.  A handle is an
+//! `HANDLES` maps a slot index to `Slot { gen, file, closed }`.  A handle is an
 //! opaque `u64` built as `(slot_index << 32) | generation`; `0` is never issued
 //! (generations start at 1), so `GN_NULL_HANDLE` always reports
 //! `GN_E_BAD_HANDLE`.  NOTE: the header's §0 comment says the opposite split
@@ -16,13 +16,16 @@
 //!
 //! ## Locking
 //!
-//! The `HANDLES` mutex is never held across file I/O: [`take_file`] removes the
-//! `BufferFile` from its slot (marking the slot `taken`), the operation runs
-//! unlocked, and [`put_file`] returns ownership.  A second thread that touches
-//! the same handle while it is out gets `GN_E_ILLEGAL_STATE` (-7) rather than a
-//! spurious `GN_E_CLOSED`; the header already forbids interleaving two
-//! operations on one handle (§0 "Threading"), so this is a guard, not a
-//! supported workflow.
+//! One handle may be called from several threads at once
+//! (`docs/programdb/design/l0-abi-draft.md:227`): every slot stores an
+//! `Arc<Mutex<BufferFile>>` and each call takes that per-handle lock, so
+//! concurrent calls on one handle queue instead of failing.  Lock order is
+//! fixed and never violated: global table mutex -> validate `gen` ->
+//! `Arc::clone` -> release the table mutex -> per-handle mutex -> body.  The
+//! table mutex is never held across a per-handle lock (nor re-taken while one is
+//! held), so different handles do not serialize against each other and the two
+//! locks cannot be taken in opposite orders.  See
+//! `docs/programdb/design/l0-bfile-concurrency-rust.md`.
 //!
 //! ## Panic safety
 //!
@@ -34,7 +37,7 @@ use std::ffi::CStr;
 use std::os::raw::{c_char, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use crate::db::bfile::BufferFile;
 use crate::db::gbf::GbfError;
@@ -50,8 +53,6 @@ const GN_E_CLOSED: i32 = -3;
 const GN_E_NO_SUCH_ELEMENT: i32 = -5;
 /// Cancelled through the `gn_monitor` callback.
 const GN_E_CANCELLED: i32 = -6;
-/// Handle is currently owned by another in-flight call.
-const GN_E_ILLEGAL_STATE: i32 = -7;
 /// Unknown or already-disposed handle.
 const GN_E_BAD_HANDLE: i32 = -100;
 
@@ -114,13 +115,19 @@ fn cpath(p: *const c_char) -> Result<String, i32> {
  * Handle table
  * ------------------------------------------------------------------ */
 
-/// One handle slot.  `file == None` after `gn_bfile_close` (slot still exists
-/// so the handle stays "valid" and reports `GN_E_CLOSED`).
+/// One handle slot.
+///
+/// `file` is shared (`Arc`) with every in-flight call, so a call that is already
+/// running keeps the `BufferFile` alive after `gn_bfile_dispose` removed the
+/// slot; the `Mutex` inside is the per-handle call lock required by
+/// `docs/programdb/design/l0-abi-draft.md:227` ("同一个句柄允许跨线程调用 …
+/// Rust 内部对每个句柄加一把 Mutex").
 struct Slot {
     gen: u32,
-    file: Option<BufferFile>,
-    /// True while an in-flight call owns the `BufferFile`.
-    taken: bool,
+    file: Option<Arc<Mutex<BufferFile>>>,
+    /// Set by `gn_bfile_close`: the file is closed but the slot stays so the
+    /// handle keeps reporting `GN_E_CLOSED` until `gn_bfile_dispose`.
+    closed: bool,
 }
 
 #[derive(Default)]
@@ -135,6 +142,25 @@ static HANDLES: LazyLock<Mutex<Table>> = LazyLock::new(|| Mutex::new(Table::defa
 /// call must not brick every other handle).
 fn lock_handles() -> MutexGuard<'static, Table> {
     HANDLES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Lock one handle's buffer file, recovering from a poisoned mutex exactly like
+/// [`lock_handles`], so a panicking call does not brick the handle.
+fn lock_bf(cell: &Mutex<BufferFile>) -> MutexGuard<'_, BufferFile> {
+    cell.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `GN_E_CLOSED` with the message this module has always published for a closed
+/// handle (the Java facade does not assert on the text).
+fn closed() -> i32 {
+    set_err("file is closed", GN_E_CLOSED);
+    GN_E_CLOSED
+}
+
+/// `GN_E_BAD_HANDLE` with the exact Java-parity message.
+fn bad_handle() -> i32 {
+    set_err("bad handle", GN_E_BAD_HANDLE);
+    GN_E_BAD_HANDLE
 }
 
 fn slot_index(h: u64) -> u32 {
@@ -159,65 +185,41 @@ fn insert_file(file: BufferFile) -> u64 {
         idx,
         Slot {
             gen,
-            file: Some(file),
-            taken: false,
+            file: Some(Arc::new(Mutex::new(file))),
+            closed: false,
         },
     );
     encode(idx, gen)
 }
 
-/// Remove the `BufferFile` from its slot (unlocked afterwards).  The caller
-/// must hand it back with [`put_file`].
-fn take_file(h: u64) -> Result<BufferFile, i32> {
-    let mut table = lock_handles();
-    let idx = slot_index(h);
-    let gen = handle_gen(h);
-    match table.slots.get_mut(&idx) {
-        Some(slot) if slot.gen == gen => {
-            if slot.taken {
-                return Err({
-                    set_err("handle is in use", GN_E_ILLEGAL_STATE);
-                    GN_E_ILLEGAL_STATE
-                });
-            }
-            match slot.file.take() {
-                Some(file) => {
-                    slot.taken = true;
-                    Ok(file)
-                }
-                None => Err({
-                    set_err("file is closed", GN_E_CLOSED);
-                    GN_E_CLOSED
-                }),
-            }
-        }
-        _ => Err({
-            set_err("bad handle", GN_E_BAD_HANDLE);
-            GN_E_BAD_HANDLE
-        }),
+/// Resolve `h` to its shared file cell.
+///
+/// Clones the `Arc` while the table lock is held and returns with the table lock
+/// **released**, so the caller can take the per-handle lock without ever holding
+/// both (see [`with_bf`]).
+fn lookup_cell(h: u64) -> Result<Arc<Mutex<BufferFile>>, i32> {
+    let table = lock_handles();
+    match table.slots.get(&slot_index(h)) {
+        Some(slot) if slot.gen == handle_gen(h) => match &slot.file {
+            Some(cell) if !slot.closed => Ok(Arc::clone(cell)),
+            _ => Err(closed()),
+        },
+        _ => Err(bad_handle()),
     }
 }
 
-/// Return ownership of `file` to its slot; the file is dropped when the slot
-/// disappeared (`gn_bfile_dispose` raced with this call).
-fn put_file(h: u64, file: BufferFile) {
-    let mut table = lock_handles();
-    let idx = slot_index(h);
-    let gen = handle_gen(h);
-    if let Some(slot) = table.slots.get_mut(&idx) {
-        if slot.gen == gen {
-            slot.file = Some(file);
-            slot.taken = false;
-        }
-    }
-}
-
-/// Run `f` on the handle's file without holding the table lock.
-fn with_file<T>(h: u64, f: impl FnOnce(&mut BufferFile) -> Result<T, i32>) -> Result<T, i32> {
-    let mut file = take_file(h)?;
-    let result = f(&mut file);
-    put_file(h, file);
-    result
+/// Run `f` on the handle's file while holding only that handle's lock.
+///
+/// Lock order is fixed: the global table mutex is taken, the `Arc` is cloned, the
+/// table mutex is dropped, and only then is the per-handle mutex taken.  The
+/// table mutex is never held across a per-handle lock (nor re-taken while one is
+/// held), so different handles do not serialize against each other and the two
+/// locks cannot be taken in opposite orders.  Concurrent calls on the *same*
+/// handle queue on its mutex, as `l0-abi-draft.md:227` requires.
+fn with_bf<T>(h: u64, f: impl FnOnce(&mut BufferFile) -> Result<T, i32>) -> Result<T, i32> {
+    let cell = lookup_cell(h)?;
+    let mut file = lock_bf(&cell);
+    f(&mut file)
 }
 
 /* ------------------------------------------------------------------ *
@@ -375,26 +377,26 @@ pub extern "C" fn gn_bfile_open(path_utf8: *const c_char, read_only: u8, out: *m
 #[no_mangle]
 pub extern "C" fn gn_bfile_close(f: u64) -> i32 {
     ffi_body!({
-        let mut file = match take_file(f) {
-            Ok(file) => file,
-            Err(c) => return c,
-        };
-        let result = file.close().map_err(map_gbf);
-        // Keep the slot (the handle is still valid and must still be disposed)
-        // but drop the file so every later data call reports GN_E_CLOSED.
-        {
+        // Mark the slot closed under the table lock, then close the file under
+        // the per-handle lock: an in-flight call finishes first, and every later
+        // call sees GN_E_CLOSED without touching a closed file.
+        let cell = {
             let mut table = lock_handles();
-            let idx = slot_index(f);
-            if let Some(slot) = table.slots.get_mut(&idx) {
-                if slot.gen == handle_gen(f) {
-                    slot.file = None;
-                    slot.taken = false;
+            match table.slots.get_mut(&slot_index(f)) {
+                Some(slot) if slot.gen == handle_gen(f) && !slot.closed => {
+                    slot.closed = true;
+                    slot.file.clone()
                 }
+                Some(slot) if slot.gen == handle_gen(f) => None,
+                _ => return bad_handle(),
             }
-        }
-        match result {
-            Ok(()) => GN_OK,
-            Err(c) => c,
+        };
+        match cell {
+            Some(cell) => match lock_bf(&cell).close() {
+                Ok(()) => GN_OK,
+                Err(e) => map_gbf(e),
+            },
+            None => closed(),
         }
     })
 }
@@ -402,14 +404,24 @@ pub extern "C" fn gn_bfile_close(f: u64) -> i32 {
 #[no_mangle]
 pub extern "C" fn gn_bfile_dispose(f: u64) -> i32 {
     ffi_body!({
-        // Idempotent (§1.3, §0 "Ownership"): an unknown handle is already gone.
-        let mut table = lock_handles();
-        let idx = slot_index(f);
-        if let Some(slot) = table.slots.get(&idx) {
-            if slot.gen == handle_gen(f) {
-                table.slots.remove(&idx);
+        // Take the slot out of the table first: later calls with this handle see
+        // GN_E_BAD_HANDLE, while an in-flight call keeps its cloned `Arc` — and
+        // therefore the `BufferFile` — alive until it returns.  Idempotent
+        // (§1.3, §0 "Ownership"): an unknown handle is already gone.
+        let cell = {
+            let mut table = lock_handles();
+            let idx = slot_index(f);
+            let ours = matches!(table.slots.get(&idx), Some(slot) if slot.gen == handle_gen(f));
+            if ours {
+                table.slots.remove(&idx).and_then(|slot| slot.file)
+            } else {
+                None
             }
-        }
+        };
+        // Finish outside the table lock: when no call is in flight this is the
+        // last reference, so the `BufferFile` is dropped here (never while the
+        // table lock is held).
+        drop(cell);
         GN_OK
     })
 }
@@ -421,7 +433,7 @@ pub extern "C" fn gn_bfile_set_path(f: u64, path_utf8: *const c_char) -> i32 {
             Ok(p) => p,
             Err(c) => return c,
         };
-        match with_file(f, |file| file.set_path(Path::new(&path)).map_err(map_gbf)) {
+        match with_bf(f, |file| file.set_path(Path::new(&path)).map_err(map_gbf)) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
@@ -434,7 +446,7 @@ pub extern "C" fn gn_bfile_delete(f: u64, out_ok: *mut u8) -> i32 {
         if let Err(c) = require_out(out_ok) {
             return c;
         }
-        match with_file(f, |file| file.delete().map(|b| b as u8).map_err(map_gbf)) {
+        match with_bf(f, |file| file.delete().map(|b| b as u8).map_err(map_gbf)) {
             Ok(v) => {
                 unsafe { *out_ok = v };
                 GN_OK
@@ -450,7 +462,7 @@ pub extern "C" fn gn_bfile_is_read_only(f: u64, out: *mut u8) -> i32 {
         if let Err(c) = require_out(out) {
             return c;
         }
-        match with_file(f, |file| Ok(file.is_read_only() as u8)) {
+        match with_bf(f, |file| Ok(file.is_read_only() as u8)) {
             Ok(v) => {
                 unsafe { *out = v };
                 GN_OK
@@ -463,7 +475,7 @@ pub extern "C" fn gn_bfile_is_read_only(f: u64, out: *mut u8) -> i32 {
 #[no_mangle]
 pub extern "C" fn gn_bfile_set_read_only(f: u64, read_only: u8, out_changed: *mut u8) -> i32 {
     ffi_body!({
-        match with_file(f, |file| {
+        match with_bf(f, |file| {
             file.set_read_only(read_only != 0).map_err(map_gbf)
         }) {
             Ok(changed) => {
@@ -484,7 +496,7 @@ pub extern "C" fn gn_bfile_get_buffer_size(f: u64, out: *mut i32) -> i32 {
         if let Err(c) = require_out(out) {
             return c;
         }
-        match with_file(f, |file| Ok(file.buffer_size() as i32)) {
+        match with_bf(f, |file| Ok(file.buffer_size() as i32)) {
             Ok(v) => {
                 unsafe { *out = v };
                 GN_OK
@@ -500,7 +512,7 @@ pub extern "C" fn gn_bfile_get_index_count(f: u64, out: *mut i32) -> i32 {
         if let Err(c) = require_out(out) {
             return c;
         }
-        match with_file(f, |file| Ok(file.index_count())) {
+        match with_bf(f, |file| Ok(file.index_count())) {
             Ok(v) => {
                 unsafe { *out = v };
                 GN_OK
@@ -516,7 +528,7 @@ pub extern "C" fn gn_bfile_get_file_id(f: u64, out: *mut i64) -> i32 {
         if let Err(c) = require_out(out) {
             return c;
         }
-        match with_file(f, |file| Ok(file.file_id())) {
+        match with_bf(f, |file| Ok(file.file_id())) {
             Ok(v) => {
                 unsafe { *out = v };
                 GN_OK
@@ -529,7 +541,7 @@ pub extern "C" fn gn_bfile_get_file_id(f: u64, out: *mut i64) -> i32 {
 #[no_mangle]
 pub extern "C" fn gn_bfile_set_file_id(f: u64, file_id: i64) -> i32 {
     ffi_body!({
-        match with_file(f, |file| {
+        match with_bf(f, |file| {
             file.set_file_id(file_id);
             Ok(())
         }) {
@@ -542,7 +554,7 @@ pub extern "C" fn gn_bfile_set_file_id(f: u64, file_id: i64) -> i32 {
 #[no_mangle]
 pub extern "C" fn gn_bfile_set_buffer_count(f: u64, count: i32) -> i32 {
     ffi_body!({
-        match with_file(f, |file| file.set_buffer_count(count).map_err(map_gbf)) {
+        match with_bf(f, |file| file.set_buffer_count(count).map_err(map_gbf)) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
@@ -555,7 +567,7 @@ pub extern "C" fn gn_bfile_get(f: u64, index: i32, inout: *mut GnBuf) -> i32 {
         if inout.is_null() {
             return illegal("null out pointer");
         }
-        match with_file(f, |file| Ok(unsafe { buf_read(file, index, inout) })) {
+        match with_bf(f, |file| Ok(unsafe { buf_read(file, index, inout) })) {
             Ok(code) => code,
             Err(c) => c,
         }
@@ -568,7 +580,7 @@ pub extern "C" fn gn_bfile_put(f: u64, index: i32, input: *const GnBuf) -> i32 {
         if input.is_null() {
             return illegal("null out pointer");
         }
-        match with_file(f, |file| Ok(unsafe { buf_write(file, index, input) })) {
+        match with_bf(f, |file| Ok(unsafe { buf_write(file, index, input) })) {
             Ok(code) => code,
             Err(c) => c,
         }
@@ -586,7 +598,7 @@ pub extern "C" fn gn_bfile_get_free_indexes(
         if let Err(c) = require_out(out_len) {
             return c;
         }
-        match with_file(f, |file| Ok(file.get_free_indexes().to_vec())) {
+        match with_bf(f, |file| Ok(file.get_free_indexes().to_vec())) {
             Ok(indexes) => {
                 let len = indexes.len() as u32;
                 unsafe { *out_len = len };
@@ -616,7 +628,7 @@ pub extern "C" fn gn_bfile_set_free_indexes(f: u64, idx: *const i32, len: u32) -
         } else {
             unsafe { std::slice::from_raw_parts(idx, len as usize) }.to_vec()
         };
-        match with_file(f, |file| file.set_free_indexes(&values).map_err(map_gbf)) {
+        match with_bf(f, |file| file.set_free_indexes(&values).map_err(map_gbf)) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
@@ -626,7 +638,7 @@ pub extern "C" fn gn_bfile_set_free_indexes(f: u64, idx: *const i32, len: u32) -
 #[no_mangle]
 pub extern "C" fn gn_bfile_put_free_block(f: u64, index: i32, next_index: i32) -> i32 {
     ffi_body!({
-        match with_file(f, |file| {
+        match with_bf(f, |file| {
             file.put_free_block(index, next_index).map_err(map_gbf)
         }) {
             Ok(()) => GN_OK,
@@ -638,7 +650,7 @@ pub extern "C" fn gn_bfile_put_free_block(f: u64, index: i32, next_index: i32) -
 #[no_mangle]
 pub extern "C" fn gn_bfile_truncate(f: u64, index_count: i32) -> i32 {
     ffi_body!({
-        match with_file(f, |file| file.truncate(index_count).map_err(map_gbf)) {
+        match with_bf(f, |file| file.truncate(index_count).map_err(map_gbf)) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
@@ -655,7 +667,7 @@ pub extern "C" fn gn_bfile_get_param(f: u64, name_utf8: *const c_char, out: *mut
             Ok(n) => n,
             Err(c) => return c,
         };
-        match with_file(f, |file| Ok(file.get_param(&name))) {
+        match with_bf(f, |file| Ok(file.get_param(&name))) {
             Ok(Some(v)) => {
                 unsafe { *out = v };
                 GN_OK
@@ -676,7 +688,7 @@ pub extern "C" fn gn_bfile_set_param(f: u64, name_utf8: *const c_char, value: i3
             Ok(n) => n,
             Err(c) => return c,
         };
-        match with_file(f, |file| file.set_param(&name, value).map_err(map_gbf)) {
+        match with_bf(f, |file| file.set_param(&name, value).map_err(map_gbf)) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
@@ -686,7 +698,7 @@ pub extern "C" fn gn_bfile_set_param(f: u64, name_utf8: *const c_char, value: i3
 #[no_mangle]
 pub extern "C" fn gn_bfile_clear_params(f: u64) -> i32 {
     ffi_body!({
-        match with_file(f, |file| {
+        match with_bf(f, |file| {
             file.clear_params();
             Ok(())
         }) {
@@ -711,7 +723,7 @@ pub extern "C" fn gn_bfile_get_param_names(
         if let Err(c) = require_out(out_count) {
             return c;
         }
-        match with_file(f, |file| Ok(file.param_names())) {
+        match with_bf(f, |file| Ok(file.param_names())) {
             Ok(names) => {
                 let total: usize = names.iter().map(|n| n.len() + 1).sum();
                 unsafe {
@@ -754,7 +766,7 @@ pub extern "C" fn gn_bfile_set_param_order(f: u64, names: *const c_char, count: 
             }
             p = unsafe { p.add(raw.to_bytes_with_nul().len()) };
         }
-        match with_file(f, |file| {
+        match with_bf(f, |file| {
             file.set_param_order(ordered.clone());
             Ok(())
         }) {
@@ -776,7 +788,7 @@ pub extern "C" fn gn_bfile_clone(f: u64, dest_path_utf8: *const c_char, mon: *co
             set_err("cancelled", GN_E_CANCELLED);
             return GN_E_CANCELLED;
         }
-        let copied = with_file(f, |file| file.clone_to(Path::new(&dest)).map_err(map_gbf));
+        let copied = with_bf(f, |file| file.clone_to(Path::new(&dest)).map_err(map_gbf));
         match copied {
             Ok(()) => {}
             Err(c) => return c,
@@ -842,6 +854,8 @@ mod tests {
     use std::ffi::CString;
     use std::path::PathBuf;
     use std::ptr;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
 
     const BS: i32 = 1024;
 
@@ -1366,6 +1380,157 @@ mod tests {
         assert_eq!(unsafe { last_error() }, "Free buffer index too large (5 > 0)");
 
         assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /* -------------------------------------------------------------- *
+     * Concurrency regressions (`l0-abi-draft.md:227`)
+     * -------------------------------------------------------------- */
+
+    /// Regression for the frozen ABI rule "同一个句柄允许跨线程调用 … Rust 内部
+    /// 对每个句柄加一把 Mutex" (`docs/programdb/design/l0-abi-draft.md:227`).
+    ///
+    /// The old `take_file`/`put_file` protocol moved the `BufferFile` out of the
+    /// handle table for the duration of every call, so a second overlapping call
+    /// on the same handle failed with `GN_E_ILLEGAL_STATE` (-7, "handle is in
+    /// use").  Calls must now queue on the per-handle mutex and all return
+    /// `GN_OK`.
+    #[test]
+    fn concurrent_calls_on_same_handle_queue() {
+        const THREADS: usize = 4;
+        const ITERS: usize = 100;
+        let path = temp_path("concurrent");
+        let h = create_file(&path);
+        let gate = Arc::new(Barrier::new(THREADS));
+        let rejections = Arc::new(Mutex::new(Vec::<String>::new()));
+
+        let mut workers = Vec::new();
+        for t in 0..THREADS {
+            let gate = Arc::clone(&gate);
+            let rejections = Arc::clone(&rejections);
+            workers.push(std::thread::spawn(move || {
+                for i in 0..ITERS {
+                    // Keep the four threads in lockstep so the calls overlap.
+                    gate.wait();
+                    let mut bs: i32 = 0;
+                    let rc = gn_bfile_get_buffer_size(h, &mut bs);
+                    if rc != GN_OK || bs != BS {
+                        rejections.lock().unwrap().push(format!(
+                            "thread {t} iter {i}: get_buffer_size rc={rc} out={bs} msg={:?}",
+                            unsafe { last_error() }
+                        ));
+                    }
+                    let mut count: i32 = -1;
+                    let rc = gn_bfile_get_index_count(h, &mut count);
+                    if rc != GN_OK || count != 0 {
+                        rejections.lock().unwrap().push(format!(
+                            "thread {t} iter {i}: get_index_count rc={rc} out={count} msg={:?}",
+                            unsafe { last_error() }
+                        ));
+                    }
+                    gate.wait();
+                }
+            }));
+        }
+        for w in workers {
+            w.join().expect("calls on a shared handle must not panic");
+        }
+
+        let rejections = rejections.lock().unwrap().clone();
+        assert!(
+            !rejections.iter().any(|r| r.contains("handle is in use")),
+            "the moved-out-of-slot protocol must be unreachable: {:?}",
+            rejections
+        );
+        assert!(
+            !rejections.iter().any(|r| r.contains("rc=-7 ")),
+            "no call may report GN_E_ILLEGAL_STATE: {:?}",
+            rejections
+        );
+        assert!(
+            rejections.is_empty(),
+            "every concurrent call on one handle must succeed, got {} failure(s): {:?}",
+            rejections.len(),
+            &rejections[..rejections.len().min(5)]
+        );
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// `gn_bfile_dispose` while other threads are inside calls: the in-flight
+    /// calls keep the `BufferFile` alive through their cloned `Arc` (no
+    /// use-after-free, no panic), concurrent callers still queue instead of
+    /// rejecting each other (the old protocol answered `GN_E_ILLEGAL_STATE`),
+    /// and every later call reports `GN_E_BAD_HANDLE`.
+    #[test]
+    fn dispose_while_call_in_flight_is_safe() {
+        let path = temp_path("disposeinflight");
+        let h = create_file(&path);
+        let stop = Arc::new(AtomicBool::new(false));
+        let completed = Arc::new(AtomicUsize::new(0));
+        let unexpected = Arc::new(Mutex::new(Vec::<String>::new()));
+
+        fn hammer(
+            h: u64,
+            stop: &AtomicBool,
+            completed: &AtomicUsize,
+            unexpected: &Mutex<Vec<String>>,
+        ) {
+            let mut bs: i32 = 0;
+            let mut count: i32 = 0;
+            while !stop.load(Ordering::Relaxed) {
+                let rc = gn_bfile_get_buffer_size(h, &mut bs);
+                // GN_OK while the handle lives; GN_E_BAD_HANDLE / GN_E_CLOSED
+                // once the dispose won.  Anything else is a defect: a panic
+                // reports GN_E_INTERNAL, and the old moved-out-of-slot protocol
+                // reported GN_E_ILLEGAL_STATE (-7) here.
+                if rc != GN_OK && rc != GN_E_BAD_HANDLE && rc != GN_E_CLOSED {
+                    unexpected.lock().unwrap().push(format!(
+                        "in-flight get_buffer_size rc={rc} msg={:?}",
+                        unsafe { last_error() }
+                    ));
+                }
+                let rc = gn_bfile_get_index_count(h, &mut count);
+                if rc != GN_OK && rc != GN_E_BAD_HANDLE && rc != GN_E_CLOSED {
+                    unexpected.lock().unwrap().push(format!(
+                        "in-flight get_index_count rc={rc} msg={:?}",
+                        unsafe { last_error() }
+                    ));
+                }
+                completed.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        // Two callers, so the dispose lands while one call is genuinely in
+        // flight and the other caller is queued on the same handle.
+        let mut workers = Vec::new();
+        for _ in 0..2 {
+            let stop = Arc::clone(&stop);
+            let completed = Arc::clone(&completed);
+            let unexpected = Arc::clone(&unexpected);
+            workers.push(std::thread::spawn(move || {
+                hammer(h, &stop, &completed, &unexpected)
+            }));
+        }
+
+        // Let the workers get well into the call loop, then pull the handle out
+        // from under them.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while completed.load(Ordering::Relaxed) < 10_000 && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        stop.store(true, Ordering::Relaxed);
+        for worker in workers {
+            worker.join().expect("an in-flight call must not panic");
+        }
+
+        let unexpected = unexpected.lock().unwrap().clone();
+        assert!(unexpected.is_empty(), "in-flight call failed: {unexpected:?}");
+
+        let mut bs: i32 = 0;
+        assert_eq!(gn_bfile_get_buffer_size(h, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(gn_bfile_dispose(h), GN_OK, "dispose stays idempotent");
         let _ = std::fs::remove_file(&path);
     }
 }

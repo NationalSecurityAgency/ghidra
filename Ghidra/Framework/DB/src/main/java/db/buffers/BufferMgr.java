@@ -702,25 +702,22 @@ public class BufferMgr {
 	public void releaseBuffer(DataBuffer buf) throws IOException {
 		if (isNative()) {
 			try {
-				int id = buf.getId();
-				boolean empty = buf.isEmpty();
-				boolean dirty = buf.isDirty();
-				byte[] data = (empty && buf.length() == 0) ? null : planeOf(buf);
-				try {
-					nativeMgr.releaseBuffer(handle(), id, data, dirty, empty);
-				}
-				catch (IOException e) {
-					String text = nativeText(e);
-					if ("Invalid buffer state".equals(text)) {
-						// releaseClean/DirtyBuffer() report an unlocked or unknown buffer with
-						// AssertException(); keep that type and text, and keep the corruption
-						// side effect that handleCorruptionException() applies below.
-						throw new AssertException();
+				// JavaBufferMgr.releaseBuffer() splits by dirtiness first: a dirty buffer goes
+				// through releaseDirtyBuffer(), which locks snapshotLock and then this; a clean
+				// buffer goes through releaseCleanBuffer(), which locks this only.  The whole
+				// native body, including the shared ioPlane write in planeOf(), must run inside
+				// those same locks (Java locks outside the Rust lock, l0-abi-draft.md:227).
+				if (buf.isDirty()) {
+					synchronized (snapshotLock) {
+						synchronized (this) {
+							releaseNativeBuffer(buf, true);
+						}
 					}
-					throw nativeIo(e);
 				}
-				if (dirty) {
-					buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
+				else {
+					synchronized (this) {
+						releaseNativeBuffer(buf, false);
+					}
 				}
 			}
 			catch (Exception e) {
@@ -729,6 +726,36 @@ public class BufferMgr {
 			return;
 		}
 		javaMgr.releaseBuffer(buf);
+	}
+
+	/**
+	 * Native body of releaseBuffer(), factored out so it runs under the same lock nesting
+	 * JavaBufferMgr uses: snapshotLock then this for a dirty buffer, this only for a clean one.
+	 * Nothing here may touch the shared ioPlane outside those locks.
+	 * @param buf data buffer
+	 * @param dirty buf.isDirty() as read by the caller (releaseBuffer() commits to one path)
+	 * @throws IOException if IO error occurs
+	 */
+	private void releaseNativeBuffer(DataBuffer buf, boolean dirty) throws IOException {
+		int id = buf.getId();
+		boolean empty = buf.isEmpty();
+		byte[] data = (empty && buf.length() == 0) ? null : planeOf(buf);
+		try {
+			nativeMgr.releaseBuffer(handle(), id, data, dirty, empty);
+		}
+		catch (IOException e) {
+			String text = nativeText(e);
+			if ("Invalid buffer state".equals(text)) {
+				// releaseClean/DirtyBuffer() report an unlocked or unknown buffer with
+				// AssertException(); keep that type and text, and keep the corruption
+				// side effect that handleCorruptionException() applies below.
+				throw new AssertException();
+			}
+			throw nativeIo(e);
+		}
+		if (dirty) {
+			buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
+		}
 	}
 
 	/**

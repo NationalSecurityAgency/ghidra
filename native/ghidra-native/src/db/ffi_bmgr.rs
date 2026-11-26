@@ -6,6 +6,11 @@
 //! every call runs under `catch_unwind`, and the exact Java message text is
 //! published through `gn_last_error()`.
 //!
+//! Unlike `ffi_bfile`, one handle may be called from several threads at once
+//! (`docs/programdb/design/l0-abi-draft.md:227`): every slot stores an
+//! `Arc<Mutex<Bm>>` and each call takes that per-handle lock, so concurrent
+//! calls queue instead of failing with `GN_E_ILLEGAL_STATE`.
+//!
 //! The export list is exactly the draft in `docs/programdb/design/
 //! l0-buffermgr-recon.md` §6.1 — same names, same parameter order.
 
@@ -13,7 +18,7 @@ use std::collections::HashMap;
 use std::ffi::{c_char, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use super::bmgr::{cleanup_old_cache_files, Bm, BmError, BmErrorKind};
 use super::ffi_bfile::{monitor_cancelled, GnBuf, GnMonitor};
@@ -92,11 +97,19 @@ fn cpath_opt(p: *const c_char) -> Result<Option<String>, i32> {
  * Handle table (same shape as ffi_bfile)
  * ------------------------------------------------------------------ */
 
+/// One handle slot.
+///
+/// `bm` is shared (`Arc`) with every in-flight call, so a call that is already
+/// running keeps the manager alive after `gn_bmgr_dispose` removed the slot; the
+/// `Mutex` inside is the per-handle call lock required by
+/// `docs/programdb/design/l0-abi-draft.md:227` ("同一个句柄允许跨线程调用 …
+/// Rust 内部对每个句柄加一把 Mutex").
 struct Slot {
     gen: u32,
-    bm: Option<Bm>,
-    /// True while an in-flight call owns the `Bm`.
-    taken: bool,
+    bm: Option<Arc<Mutex<Bm>>>,
+    /// Set by `gn_bmgr_close`: the manager is disposed but the slot stays so the
+    /// handle keeps reporting `GN_E_CLOSED` until `gn_bmgr_dispose`.
+    closed: bool,
 }
 
 #[derive(Default)]
@@ -110,6 +123,24 @@ static HANDLES: LazyLock<Mutex<Table>> = LazyLock::new(|| Mutex::new(Table::defa
 /// Lock the handle table, recovering from a poisoned mutex.
 fn lock_handles() -> MutexGuard<'static, Table> {
     HANDLES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Lock one handle's manager, recovering from a poisoned mutex exactly like
+/// [`lock_handles`], so a panicking call does not brick the handle.
+fn lock_bm(cell: &Mutex<Bm>) -> MutexGuard<'_, Bm> {
+    cell.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `GN_E_CLOSED` with the exact Java-parity message.
+fn closed() -> i32 {
+    set_err("buffer manager is closed", GN_E_CLOSED);
+    GN_E_CLOSED
+}
+
+/// `GN_E_BAD_HANDLE` with the exact Java-parity message.
+fn bad_handle() -> i32 {
+    set_err("bad handle", GN_E_BAD_HANDLE);
+    GN_E_BAD_HANDLE
 }
 
 fn slot_index(h: u64) -> u32 {
@@ -134,64 +165,46 @@ fn insert_bm(bm: Bm) -> u64 {
         idx,
         Slot {
             gen,
-            bm: Some(bm),
-            taken: false,
+            bm: Some(Arc::new(Mutex::new(bm))),
+            closed: false,
         },
     );
     encode(idx, gen)
 }
 
-/// Remove the manager from its slot (unlocked afterwards); the caller must hand
-/// it back with [`put_bm`].
-fn take_bm(h: u64) -> Result<Bm, i32> {
-    let mut table = lock_handles();
-    let idx = slot_index(h);
-    let gen = handle_gen(h);
-    match table.slots.get_mut(&idx) {
-        Some(slot) if slot.gen == gen => {
-            if slot.taken {
-                return Err({
-                    set_err("handle is in use", GN_E_ILLEGAL_STATE);
-                    GN_E_ILLEGAL_STATE
-                });
-            }
-            match slot.bm.take() {
-                Some(bm) => {
-                    slot.taken = true;
-                    Ok(bm)
-                }
-                None => Err({
-                    set_err("buffer manager is closed", GN_E_CLOSED);
-                    GN_E_CLOSED
-                }),
-            }
-        }
-        _ => Err({
-            set_err("bad handle", GN_E_BAD_HANDLE);
-            GN_E_BAD_HANDLE
-        }),
+/// Resolve `h` to its shared manager cell.
+///
+/// Clones the `Arc` while the table lock is held and returns with the table
+/// lock **released**, so the caller can take the per-handle lock without ever
+/// holding both (see [`with_bm`]).
+fn lookup_cell(h: u64) -> Result<Arc<Mutex<Bm>>, i32> {
+    let table = lock_handles();
+    match table.slots.get(&slot_index(h)) {
+        Some(slot) if slot.gen == handle_gen(h) => match &slot.bm {
+            Some(cell) if !slot.closed => Ok(Arc::clone(cell)),
+            _ => Err(closed()),
+        },
+        _ => Err(bad_handle()),
     }
 }
 
-/// Return ownership of `bm` to its slot; dropped when the slot disappeared.
-fn put_bm(h: u64, bm: Bm) {
-    let mut table = lock_handles();
-    let idx = slot_index(h);
-    let gen = handle_gen(h);
-    if let Some(slot) = table.slots.get_mut(&idx) {
-        if slot.gen == gen {
-            slot.bm = Some(bm);
-            slot.taken = false;
-        }
-    }
-}
-
-/// Run `f` on the handle's manager without holding the table lock.
+/// Run `f` on the handle's manager while holding only that handle's lock.
+///
+/// Lock order is fixed: the global table mutex is taken, the `Arc` is cloned,
+/// the table mutex is dropped, and only then is the per-handle mutex taken.  The
+/// table mutex is never held across a per-handle lock (nor re-taken while one is
+/// held), so different handles do not serialize against each other and the two
+/// locks cannot be taken in opposite orders.  Concurrent calls on the *same*
+/// handle queue on its mutex, as `l0-abi-draft.md:227` requires.
 fn with_bm<T>(h: u64, f: impl FnOnce(&mut Bm) -> Result<T, i32>) -> Result<T, i32> {
-    let mut bm = take_bm(h)?;
-    let result = f(&mut bm);
-    put_bm(h, bm);
-    result
+    let cell = lookup_cell(h)?;
+    let mut bm = lock_bm(&cell);
+    if bm.is_disposed() {
+        // `gn_bmgr_close` won the handle lock while this call was queued behind
+        // it: report what a later call on the closed handle reports.
+        return Err(closed());
+    }
+    f(&mut bm)
 }
 
 /* ------------------------------------------------------------------ *
@@ -234,22 +247,27 @@ pub extern "C" fn gn_bmgr_open(
 #[no_mangle]
 pub extern "C" fn gn_bmgr_close(bm: u64) -> i32 {
     ffi_body!({
-        let mut manager = match take_bm(bm) {
-            Ok(m) => m,
-            Err(c) => return c,
-        };
-        manager.dispose();
-        {
+        // Mark the slot closed under the table lock, then dispose under the
+        // per-handle lock: an in-flight call finishes first, and every later
+        // call sees GN_E_CLOSED without ever touching the disposed manager.
+        let cell = {
             let mut table = lock_handles();
-            let idx = slot_index(bm);
-            if let Some(slot) = table.slots.get_mut(&idx) {
-                if slot.gen == handle_gen(bm) {
-                    slot.bm = None;
-                    slot.taken = false;
+            match table.slots.get_mut(&slot_index(bm)) {
+                Some(slot) if slot.gen == handle_gen(bm) && !slot.closed => {
+                    slot.closed = true;
+                    slot.bm.clone()
                 }
+                Some(slot) if slot.gen == handle_gen(bm) => None,
+                _ => return bad_handle(),
             }
+        };
+        match cell {
+            Some(cell) => {
+                lock_bm(&cell).dispose();
+                GN_OK
+            }
+            None => closed(),
         }
-        GN_OK
     })
 }
 
@@ -258,28 +276,23 @@ pub extern "C" fn gn_bmgr_close(bm: u64) -> i32 {
 #[no_mangle]
 pub extern "C" fn gn_bmgr_dispose(bm: u64) -> i32 {
     ffi_body!({
-        let mut manager = {
+        // Take the slot out of the table first: later calls with this handle see
+        // GN_E_BAD_HANDLE, while an in-flight call keeps its cloned `Arc` — and
+        // therefore the `Bm` — alive until it returns.
+        let cell = {
             let mut table = lock_handles();
             let idx = slot_index(bm);
-            let mut taken = None;
-            if let Some(slot) = table.slots.get_mut(&idx) {
-                if slot.gen == handle_gen(bm) {
-                    taken = slot.bm.take();
-                }
+            let ours = matches!(table.slots.get(&idx), Some(slot) if slot.gen == handle_gen(bm));
+            if ours {
+                table.slots.remove(&idx).and_then(|slot| slot.bm)
+            } else {
+                None
             }
-            taken
         };
-        if let Some(m) = manager.as_mut() {
-            m.dispose();
-        }
-        {
-            let mut table = lock_handles();
-            let idx = slot_index(bm);
-            if let Some(slot) = table.slots.get(&idx) {
-                if slot.gen == handle_gen(bm) {
-                    table.slots.remove(&idx);
-                }
-            }
+        if let Some(cell) = cell {
+            // Wait for the last in-flight call, dispose, then drop the manager
+            // exactly once when this `Arc` (the slot's last reference) goes away.
+            lock_bm(&cell).dispose();
         }
         GN_OK
     })
@@ -944,6 +957,8 @@ pub extern "C" fn gn_bmgr_get_free_indexes(
 mod tests {
     use super::*;
     use std::ffi::{c_void, CString};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Barrier;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn last_error() -> String {
@@ -1352,6 +1367,252 @@ mod tests {
         assert_eq!(gn_bmgr_get_allocated_count(h, &mut allocated), GN_OK);
         assert_eq!(allocated, 1);
 
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    /* -------------------------------------------------------------- *
+     * Concurrency regressions (`l0-abi-draft.md:227`)
+     * -------------------------------------------------------------- */
+
+    /// Regression for the frozen ABI rule "同一个句柄允许跨线程调用 … Rust 内部
+    /// 对每个句柄加一把 Mutex" (`docs/programdb/design/l0-abi-draft.md:227`).
+    ///
+    /// The old `take_bm`/`put_bm` protocol moved the `Bm` out of the handle table
+    /// for the duration of every call, so a second overlapping call on the same
+    /// handle failed with `GN_E_ILLEGAL_STATE` ("handle is in use").  Calls must
+    /// now queue on the per-handle mutex and all return `GN_OK`.
+    #[test]
+    fn concurrent_calls_on_same_handle_queue() {
+        const THREADS: usize = 4;
+        const ITERS: usize = 100;
+        let h = open_bm(1024, 10);
+        let gate = Arc::new(Barrier::new(THREADS));
+        let rejections = Arc::new(Mutex::new(Vec::<String>::new()));
+
+        let mut workers = Vec::new();
+        for t in 0..THREADS {
+            let gate = Arc::clone(&gate);
+            let rejections = Arc::clone(&rejections);
+            workers.push(std::thread::spawn(move || {
+                for i in 0..ITERS {
+                    // Keep the four threads in lockstep so the calls overlap.
+                    gate.wait();
+                    let mut bs: i32 = 0;
+                    let rc = gn_bmgr_get_buffer_size(h, &mut bs);
+                    if rc != GN_OK {
+                        rejections.lock().unwrap().push(format!(
+                            "thread {t} iter {i}: get_buffer_size rc={rc} msg={:?}",
+                            last_error()
+                        ));
+                    }
+                    let mut len: u32 = 0;
+                    let rc = gn_bmgr_get_status_info(h, std::ptr::null_mut(), 0, &mut len);
+                    if rc != GN_OK {
+                        rejections.lock().unwrap().push(format!(
+                            "thread {t} iter {i}: get_status_info rc={rc} msg={:?}",
+                            last_error()
+                        ));
+                    }
+                    let (mut hits, mut misses) = (0i64, 0i64);
+                    let (mut low_water, mut cache_size, mut on_hand) = (0i32, 0i32, 0i32);
+                    let rc = gn_bmgr_get_cache_stats(
+                        h,
+                        &mut hits,
+                        &mut misses,
+                        &mut low_water,
+                        &mut cache_size,
+                        &mut on_hand,
+                    );
+                    if rc != GN_OK {
+                        rejections.lock().unwrap().push(format!(
+                            "thread {t} iter {i}: get_cache_stats rc={rc} msg={:?}",
+                            last_error()
+                        ));
+                    }
+                    gate.wait();
+                }
+            }));
+        }
+        for w in workers {
+            w.join().expect("calls on a shared handle must not panic");
+        }
+
+        let rejections = rejections.lock().unwrap().clone();
+        assert!(
+            !rejections.iter().any(|r| r.contains("handle is in use")),
+            "the moved-out-of-slot protocol must be unreachable: {:?}",
+            rejections
+        );
+        assert!(
+            !rejections
+                .iter()
+                .any(|r| r.contains(&format!("rc={GN_E_ILLEGAL_STATE} "))),
+            "no call may report GN_E_ILLEGAL_STATE: {:?}",
+            rejections
+        );
+        assert!(
+            rejections.is_empty(),
+            "every concurrent call on one handle must succeed, got {} failure(s): {:?}",
+            rejections.len(),
+            &rejections[..rejections.len().min(5)]
+        );
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    /// `gn_bmgr_dispose` while other threads are inside calls: the in-flight
+    /// calls keep the `Bm` alive through their cloned `Arc` (no use-after-free,
+    /// no panic), concurrent callers still queue instead of rejecting each other
+    /// (the old protocol answered `GN_E_ILLEGAL_STATE`), and every later call
+    /// reports `GN_E_BAD_HANDLE`.
+    #[test]
+    fn dispose_while_call_in_flight_is_safe() {
+        let h = open_bm(1024, 10);
+        let stop = Arc::new(AtomicBool::new(false));
+        let completed = Arc::new(AtomicUsize::new(0));
+        let unexpected = Arc::new(Mutex::new(Vec::<String>::new()));
+
+        fn hammer(
+            h: u64,
+            stop: &AtomicBool,
+            completed: &AtomicUsize,
+            unexpected: &Mutex<Vec<String>>,
+        ) {
+            let mut bs: i32 = 0;
+            while !stop.load(Ordering::Relaxed) {
+                let rc = gn_bmgr_get_buffer_size(h, &mut bs);
+                // GN_OK while the handle lives; GN_E_BAD_HANDLE / GN_E_CLOSED
+                // once the dispose won.  Anything else is a defect: a panic
+                // reports GN_E_INTERNAL, and the old moved-out-of-slot protocol
+                // reported GN_E_ILLEGAL_STATE here.
+                if rc != GN_OK && rc != GN_E_BAD_HANDLE && rc != GN_E_CLOSED {
+                    unexpected
+                        .lock()
+                        .unwrap()
+                        .push(format!("in-flight rc={rc} msg={:?}", last_error()));
+                }
+                completed.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        // Two callers, so the dispose lands while one call is genuinely in
+        // flight and the other caller is queued on the same handle.
+        let mut workers = Vec::new();
+        for _ in 0..2 {
+            let stop = Arc::clone(&stop);
+            let completed = Arc::clone(&completed);
+            let unexpected = Arc::clone(&unexpected);
+            workers.push(std::thread::spawn(move || {
+                hammer(h, &stop, &completed, &unexpected)
+            }));
+        }
+
+        // Let the worker get well into the call loop, then pull the handle out
+        // from under it.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while completed.load(Ordering::Relaxed) < 10_000 && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        stop.store(true, Ordering::Relaxed);
+        for worker in workers {
+            worker.join().expect("an in-flight call must not panic");
+        }
+
+        let unexpected = unexpected.lock().unwrap().clone();
+        assert!(unexpected.is_empty(), "in-flight call failed: {unexpected:?}");
+
+        let mut bs: i32 = 0;
+        assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(last_error(), "bad handle");
+        assert_eq!(gn_bmgr_dispose(h), GN_OK, "dispose stays idempotent");
+    }
+
+    /// Per-handle serialization keeps the manager's own state consistent: with
+    /// four threads creating and releasing buffers on one handle, every id is
+    /// handed out exactly once and the manager's allocated count equals the
+    /// number of successful creations.
+    #[test]
+    fn serialized_calls_see_consistent_state() {
+        const THREADS: usize = 4;
+        const ITERS: usize = 50;
+        let h = open_bm(1024, 10);
+        let bs = buffer_size_of(h);
+        let ids = Arc::new(Mutex::new(Vec::<i32>::new()));
+        let failures = Arc::new(Mutex::new(Vec::<String>::new()));
+
+        let mut workers = Vec::new();
+        for t in 0..THREADS {
+            let ids = Arc::clone(&ids);
+            let failures = Arc::clone(&failures);
+            workers.push(std::thread::spawn(move || {
+                let mut data = vec![0u8; bs];
+                for i in 0..ITERS {
+                    let mut created = GnBuf {
+                        id: 0,
+                        empty: 0,
+                        dirty: 0,
+                        _pad: [0; 2],
+                        data: data.as_mut_ptr(),
+                        data_len: bs as u32,
+                    };
+                    let mut id: i32 = -1;
+                    let rc = gn_bmgr_create_buffer(h, &mut created, &mut id);
+                    if rc != GN_OK {
+                        failures.lock().unwrap().push(format!(
+                            "thread {t} iter {i}: create_buffer rc={rc} msg={:?}",
+                            last_error()
+                        ));
+                        continue;
+                    }
+                    data[0] = t as u8;
+                    data[1] = i as u8;
+                    let payload = GnBuf {
+                        id,
+                        empty: 0,
+                        dirty: 1,
+                        _pad: [0; 2],
+                        data: data.as_mut_ptr(),
+                        data_len: bs as u32,
+                    };
+                    let rc = gn_bmgr_release_buffer(h, id, &payload, 1, 0);
+                    if rc != GN_OK {
+                        failures.lock().unwrap().push(format!(
+                            "thread {t} iter {i}: release_buffer id={id} rc={rc} msg={:?}",
+                            last_error()
+                        ));
+                        continue;
+                    }
+                    ids.lock().unwrap().push(id);
+                }
+            }));
+        }
+        for w in workers {
+            w.join().expect("concurrent create/release must not panic");
+        }
+
+        let failures = failures.lock().unwrap().clone();
+        assert!(
+            failures.is_empty(),
+            "concurrent create/release failed: {failures:?}"
+        );
+
+        let mut seen = ids.lock().unwrap().clone();
+        assert_eq!(seen.len(), THREADS * ITERS);
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(
+            seen.len(),
+            THREADS * ITERS,
+            "the same buffer id was handed out twice"
+        );
+
+        let mut allocated: i32 = -1;
+        assert_eq!(gn_bmgr_get_allocated_count(h, &mut allocated), GN_OK);
+        assert_eq!(
+            allocated as usize,
+            THREADS * ITERS,
+            "allocated count must equal the successful creations"
+        );
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
     }
 }

@@ -15,10 +15,11 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 | G2-sem | 双向往返 + 导出语义一致（硬门禁） | ✅ PASS（8/8 sections，含 decompiled C） | `L0-STEP3-E2E.md`、`STEP5-CCODE-EVIDENCE.md` |
 | G2-byte | 逐字节相等 | ⛔ 按 DA27 **永久废弃**（Java 自身两次运行就差 27,387 字节） | `L0-STEP3-E2E.md` §4 |
 | G3 | 真实工程语料，Java 侧打开 native 写出的工程 | ⚠️ **PASS（语料 N=1，见 §4.1）** 多轮 8/8 | `L0-STEP3-E2E.md` §3、`STEP5-G5-EVIDENCE.md`、`STEP5-CCODE-EVIDENCE.md` T2 |
-| G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ✅ **修复后 PASS**：曾发现 1 个真实缺陷（`BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断，4 个 `db.RecoveryDBTest` 失败，DA34）；修复后 `:FileSystem:test` **17 tests / 0 fail**（`RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化。SW/TM 两模块的 9 个失败在基线（Java）与 native 两侧相同，属既有失败；**完整 G4 三模块 native 复跑**（`cleanTest` 强制）在并发缺陷修复后统一执行，届时以"0 new failures"定稿 | 见 §3 |
+| G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ✅ **PASS（0 new failures）**：曾发现 1 个真实缺陷（`BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断，4 个 `db.RecoveryDBTest` 失败，DA34）；DA34+DA35 修复后整轮重取证 → 1639 tests / 9 fail（= 基线失败集，`NEW_FAILURES=0`）、`:FileSystem` **17/0**、`:DB:test` 320/0 | §3、§3.3 |
 | G5 | 端到端 + 进程被杀 → 重开 → 状态完整 | ✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期） | `STEP5-G5-EVIDENCE.md` |
 | G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（+89%，+38.1 s）** | `PERF-ATTRIBUTION.md` |
 | G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
+| G8 | 并发回归（多线程 get/release/create 双模式） | ✅ PASS（native/java 均 `CONC RESULT: PASS 0`；红态 `FAIL 4` 已证） | §3.4、`L0-STEP4-CONCURRENCY.md` |
 
 ## 1. G0：编解码单元测试
 
@@ -45,12 +46,14 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 
 方法与判据：三个模块（`:SoftwareModeling`、`:Framework-TraceModeling`、`:FileSystem`）分别在 **native OFF 基线** 与 **native ON** 下跑全量 `:test --continue`，解析 JUnit XML 逐用例对比，要求 **new failures = 0**（即"与 Java 后端相同的通过集"，允许两侧都失败的既有失败）。
 
-| 模块 | 基线（native OFF） | native（ON） | new failures |
+| 模块 | 基线（native OFF） | native（ON，修复前） | native（ON，DA34+DA35 修复后，最终取证） |
 |---|---|---|---|
-| `:SoftwareModeling` | tests=1035 fail=3 skip=3 | tests=1035 fail=3 skip=3 | 0 |
-| `:Framework-TraceModeling` | tests=587 fail=6 skip=18 | tests=587 fail=6 skip=18 | 0 |
-| `:FileSystem` | tests=17 fail=0 skip=0 | tests=17 **fail=4** skip=0 | **4**（全部 `db.RecoveryDBTest`） |
-| 合计 | 1639 用例 / 9 失败 | 1639 用例 / 13 失败 | **4** |
+| `:SoftwareModeling` | tests=1035 fail=3 skip=3 | tests=1035 fail=3 skip=3 | tests=1035 fail=3 skip=3 |
+| `:Framework-TraceModeling` | tests=587 fail=6 skip=18 | tests=587 fail=6 skip=18 | tests=587 fail=6 skip=18 |
+| `:FileSystem` | tests=17 fail=0 skip=0 | tests=17 **fail=4** skip=0 | tests=17 **fail=0** skip=0 |
+| 合计 | 1639 用例 / 9 失败 | 1639 用例 / 13 失败（new=4） | 1639 用例 / 9 失败（**new=0**） |
+
+> 最终判定：**G4 PASS（0 new failures）**。中途发现的 4 个 new failure 是真实缺陷（`canRecover` 按模式判断，DA34），已修复并复跑；并发缺陷（DA35）修复后整轮重取证，FileSystem 恢复 17/0。
 
 ### 3.1 实测记录
 
@@ -77,7 +80,22 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 - 但这个测试里干活的实例是 **Java 回退实例**：源文件是 `LocalManagedBufferFile`，`isNativeEligible` 判它不可 native（缺 change-map）→ 整体走 Java `BufferMgr`（日志有 `WARN … LocalManagedBufferFile sources are not supported … falls back to Java BufferMgr`），因此它**确实**写了恢复快照（`init()` 里 `takeRecoverySnapshot` 返回 true）。
 - 于是：快照文件在磁盘上、`JavaBufferMgr.canRecover(bfMgr)` 本来会返回 true，却被静态探测的"模式门"谎报为 false。**Q4 定的是"native 实例不写快照"，实现把它扩大成了"native 模式下整个进程都不认恢复文件"** —— 这是把范围搞错了。
 - 修复（DA34）：静态探测必须**永远**委派给真实磁盘检查 `JavaBufferMgr.canRecover(bfMgr)`（它只调 `RecoveryMgr.canRecover(bf)`，无实例状态）；Q4 对 **native 实例**的约束保持不变（`takeRecoverySnapshot` 仍干净 no-op 返回 false、`recover` 仍对 native 实例抛 `IllegalStateException`）。全 native 工程自然报 false 的原因是"根本没有快照文件"，而不是探测撒谎。
-- 复跑要求：修复后 `:FileSystem:test` 应为 21 tests / 0 fail（原 17+4），`RecoveryDBTest` 4 个用例全绿，且 `:DB:test` 320/0 不变。
+- 复跑要求：修复后 `:FileSystem:test` 应为 17 tests / 0 fail（`RecoveryDBTest` 4 个用例全绿，总数仍 17），且 `:DB:test` 320/0 不变。
+
+### 3.3 最终取证（DA34 + DA35 修复后，最终产物）
+
+产物：DLL 375,808 B sha256 `9AF5B87FBE8CDA93517852BA0A9C31277EDB0C22767C172C7E9C04DE8122C8C7`（= props = `DB.jar` 内嵌，`RESULT: CONSISTENT`）。
+
+- **G1**（`:DB:cleanTest :DB:test`，native ON）：19 suites / **320 tests / 0 fail / 0 err / 0 skip**，墙钟 466 s。
+- **G4**（三模块 `cleanTest` + `test --continue`，native ON，墙钟 1456 s）：1639 tests / 9 fail / 0 err / 21 skip，与基线失败集**逐用例相同** → `NEW_FAILURES=0`；`:FileSystem` 17/0（`RecoveryDBTest` 4/4）。
+- native 参与确证（不看报告是否全绿）：`NATIVE_EVIDENCE mgrActive=47 bufActive=16 buildIdMismatch=0`、`nativeBufferMgr downcalls=15,834,586`。
+- 脚本/产物：`%TEMP%\g4\verify-da36.ps1`、`run-native-final.log`、`db-native-final.log`。
+
+### 3.4 G8：并发回归门禁（新增，DA35）
+
+判据：`docs/programdb/tools/BufferMgrConcurrencyTest.java`（4 线程 × 120 轮并发 get/release/create）在 java 与 native 两模式都必须 `CONC RESULT: PASS 0`。
+
+实测（最终产物）：native `6/6 PASS`、`downcalls=98682`、`corrupted=false finalMismatch=0`、`CONC RESULT: PASS 0`；java `CONC RESULT: PASS 0`。红态（HEAD 版 `BufferMgr` + 修复后 DLL）`CONC RESULT: FAIL 4`，`5.create contentMismatch=10852`、`6.health finalMismatch=141`、`corrupted=false`（静默写坏）。明细见 `L0-STEP4-CONCURRENCY.md`。
 
 ## 4. 端到端功能（G2-sem / G3 / G5）摘要
 
@@ -132,7 +150,8 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 5. headless 在"程序打不开"时仍 exit 0，脚本化场景要读日志判定。
 6. G6 相关优化项已列 `PERF-ATTRIBUTION.md` §5（复用 Arena / 精确绑定 / 删冗余 `getBufferSize` / Rust 去重复拷贝 / 批量 ABI / 零拷贝）。
 7. **G3 验证债**：缺 ARM / 大型程序 / 跨版本工程语料（§4.1）。
-8. **G4 的 4 个恢复用例**：见 §3.2，等用户对 D1 拍板。
+8. ~~**G4 的 4 个恢复用例**：等用户对 D1 拍板~~ → 已闭合：判定为真实缺陷并修复（DA34），最终 G4 `NEW_FAILURES=0`（§3.3）。
+9. **并发面（DA35）**：`save`/`saveAs` 与并行分析的并发模型仍无压力测试；`ffi_bfile` close 竞态的错误码可能漂移为 `GN_E_IO`（`L0-STEP4-CONCURRENCY.md` §5）。
 
 ## 8. 决策状态
 
@@ -140,3 +159,4 @@ HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新�
 |---|---|---|
 | **D1** | native 模式下恢复快照被关闭；`db.RecoveryDBTest` 4 个用例失败 | **用户判定：真实缺陷，既不改测试也不豁免** → 根因是 `BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断（把 Q4 的"native 实例不写快照"扩大成"进程内一律不认恢复文件"）。修复方向与证据见 §3.2（DA34）。修复后 G4 复跑必须 0 new failures。 |
 | **D2** | G6 性能门禁（建议 ≤5%）实测 **+89%** | **用户选择 D2-b**：先做一轮廉价优化再复测（复用 Arena / `invokeExact` 精确绑定 / 删冗余 `getBufferSize` / Rust 去重复拷贝），预计 +89% → +10–20%；随后再决定是否进入 D2-c（批量/零拷贝 ABI）。 |
+| **D3** | 用户报告的两处并发缺陷（`releaseBuffer` 无锁共用平面；Rust `take_bm` 把并发变失败） | **核实为真、已修复（DA35）**：Java 门面复刻锁序 + Rust 每句柄 `Arc<Mutex<_>>` 排队；新增 G8 并发门禁（红态 `FAIL 4` / 141/144 内容错 → 绿态双模式 PASS）。修复后全部功能门禁重新取证：G1 320/0、G4 `NEW_FAILURES=0`、G2-sem/G3 8/8、一致性 CONSISTENT。 |
