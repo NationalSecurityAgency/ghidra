@@ -18,6 +18,7 @@ package db.buffers;
 import ghidra.framework.Application;
 
 import java.io.File;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -26,6 +27,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
+import java.security.MessageDigest;
 
 /**
  * A-mode FFM loader facade for the unified Rust native kernel (ghidra_native.dll).
@@ -39,6 +41,8 @@ import java.lang.invoke.MethodHandle;
  * </ol>
  *
  * Gated by {@code ghidra.native.kernel.enabled} (default false). Self-check on load:
+ * the SHA-256 of the loaded DLL must match the build-id resource
+ * {@code /ghidra_native_build.properties} (written by the build from the produced DLL);
  * gn_abi_version() major (top 16 bits) must equal 1 and gn_native_ping(0x1234,&amp;out)
  * must return 0 with out==0x486E; otherwise WARN "kernel" + available=false.
  * Never throws — every failure degrades silently to pure-Java operation.
@@ -48,6 +52,8 @@ public class NativeKernelLoader {
     private static final String DLL_NAME = "ghidra_native.dll";
     private static final String ENABLED_PROP = "ghidra.native.kernel.enabled";
     private static final String DLL_PROP = "ghidra.native.kernel.dll";
+    private static final String BUILD_ID_RESOURCE = "/ghidra_native_build.properties";
+    private static final String BUILD_ID_KEY = "ghidra.native.kernel.sha256";
     private static final int EXPECTED_MAJOR = 1;
 
     private static NativeKernelLoader INSTANCE;
@@ -99,6 +105,9 @@ public class NativeKernelLoader {
                     + "; native kernel disabled");
                 return UNAVAILABLE;
             }
+            if (!verifyBuildId(dll)) {
+                return UNAVAILABLE;
+            }
             Arena arena = Arena.global();
             SymbolLookup lib = SymbolLookup.libraryLookup(dll.getAbsolutePath(), arena);
             Linker linker = Linker.nativeLinker();
@@ -135,6 +144,65 @@ public class NativeKernelLoader {
             System.err.println(
                 "WARN kernel: load failed: " + t + "; native kernel disabled");
             return UNAVAILABLE;
+        }
+    }
+
+    /**
+     * Build-id guard: compares the SHA-256 of the actually-loaded DLL against the
+     * expected hash published by the build as a classpath resource. A missing
+     * resource or a mismatch disables the native kernel with a WARN (never throws).
+     */
+    private static boolean verifyBuildId(File dll) {
+        String expected = readExpectedBuildId();
+        if (expected == null) {
+            System.err.println("WARN kernel: build-id resource " + BUILD_ID_RESOURCE
+                + " missing or unreadable; native kernel disabled");
+            return false;
+        }
+        String actual = sha256(dll);
+        if (actual == null) {
+            System.err.println("WARN kernel: cannot hash " + dll + "; native kernel disabled");
+            return false;
+        }
+        if (!expected.equalsIgnoreCase(actual)) {
+            System.err.println("WARN kernel: build-id mismatch for " + dll
+                + " expected=" + expected + " actual=" + actual + "; native kernel disabled");
+            return false;
+        }
+        return true;
+    }
+
+    private static String readExpectedBuildId() {
+        try (InputStream in = NativeKernelLoader.class.getResourceAsStream(BUILD_ID_RESOURCE)) {
+            if (in == null) {
+                return null;
+            }
+            java.util.Properties props = new java.util.Properties();
+            props.load(in);
+            String v = props.getProperty(BUILD_ID_KEY);
+            return (v == null || v.isBlank()) ? null : v.trim();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static String sha256(File f) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[65536];
+            try (InputStream in = new java.io.FileInputStream(f)) {
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    md.update(buf, 0, n);
+                }
+            }
+            StringBuilder sb = new StringBuilder(64);
+            for (byte b : md.digest()) {
+                sb.append(String.format("%02x", b & 0xff));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return null;
         }
     }
 

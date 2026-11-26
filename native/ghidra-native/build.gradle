@@ -4,26 +4,72 @@ def rustTarget = new File(buildDir, 'rust-target')
 def dllFile = new File(rustTarget, 'release/ghidra_native.dll')
 def dbBuildOs = rootProject.file('Ghidra/Framework/DB/build/os/win_x86_64')
 
+// ---- build-id guard: SHA-256 of the produced DLL, published as a DB classpath resource ----
+def generatedResourcesDir = new File(buildDir, 'generated-resources')
+def buildIdFile = new File(generatedResourcesDir, 'ghidra_native_build.properties')
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { is -> def b = new byte[65536]; int n; while ((n = is.read(b)) > 0) md.update(b, 0, n) }
+    md.digest().collect { String.format('%02x', it) }.join('')
+}
+
 tasks.register('cargoBuild') {
-    description 'Build ghidra_native cdylib via cargo (skip+warn if cargo unavailable)'
+    description 'Build ghidra_native cdylib via cargo (fail build on compile error; skip+warn only if cargo is absent)'
     inputs.dir file('src'); inputs.file file('Cargo.toml'); inputs.file file('include/ghidra_native.h')
     outputs.file dllFile
     doLast {
-        try {
-            def eo = providers.exec { commandLine cargoBin, 'build', '--release'; workingDir projectDir; environment 'CARGO_TARGET_DIR', rustTarget.absolutePath }
-            def code = eo.result.get()
-            logger.lifecycle("cargo exit=" + code)
-            eo.standardOutput.asText.get().readLines().findAll { it =~ /Compiling|Finished|error/ }.each { logger.lifecycle(it) }
-        } catch (Exception e) { logger.warn("cargo build skipped: " + e.message) }
+        def cargoExe = new File(cargoBin)
+        if (!cargoExe.exists() && !cargoBin.contains(File.separator) && !cargoBin.contains('/')) {
+            // Bare command name: probe PATH the same way a shell would.
+            def pathExt = (System.getenv('PATHEXT') ?: '.EXE').split(';').collect { it.toLowerCase() }
+            def found = System.getenv('PATH').split(File.pathSeparator).any { dir ->
+                pathExt.any { ext -> new File(dir, cargoBin + ext).isFile() }
+            }
+            if (!found) {
+                logger.warn("cargo executable not found (CARGO=" + cargoBin + "); skipping native build")
+                return
+            }
+        }
+        def eo = providers.exec { commandLine cargoBin, 'build', '--release'; workingDir projectDir; environment 'CARGO_TARGET_DIR', rustTarget.absolutePath }
+        def result = eo.result.get()
+        int code = result.exitValue
+        logger.lifecycle("cargo exit=" + code)
+        eo.standardOutput.asText.get().readLines().findAll { it =~ /Compiling|Finished|error/ }.each { logger.lifecycle(it) }
+        if (code != 0) {
+            throw new org.gradle.api.GradleException(
+                "cargo build --release failed with exit code " + code +
+                " (cargo=" + cargoBin + ", cwd=" + projectDir + ")")
+        }
     }
 }
+
+tasks.register('generateNativeBuildIdResource') {
+    description 'Write SHA-256 of the built ghidra_native.dll as a DB classpath resource (build-id guard)'
+    dependsOn 'cargoBuild'
+    inputs.files({ dllFile.isFile() ? [dllFile] : [] })
+    outputs.file buildIdFile
+    doLast {
+        if (!dllFile.isFile()) {
+            // No DLL (e.g. cargo genuinely absent): skip+warn and let a pure-Java build
+            // succeed. Drop any stale hash so an old value can never validate a stale DLL;
+            // the runtime guard treats a missing resource as WARN + native disabled.
+            if (buildIdFile.exists()) {
+                buildIdFile.delete()
+            }
+            logger.warn("no native dll; skipping build-id resource (native will be disabled at runtime)")
+            return
+        }
+        generatedResourcesDir.mkdirs()
+        buildIdFile.text = 'ghidra.native.kernel.sha256=' + sha256(dllFile) + '\n'
+        logger.lifecycle("build-id resource: " + buildIdFile + " sha256=" + sha256(dllFile))
+    }
+}
+
 tasks.register('copyNativeToModule') {
     dependsOn 'cargoBuild'
     doLast {
         if (dllFile.exists()) { copy { from dllFile; into dbBuildOs }
-            def md = java.security.MessageDigest.getInstance('SHA-256')
-            dllFile.withInputStream { is -> def b = new byte[65536]; int n; while ((n = is.read(b)) > 0) md.update(b, 0, n) }
-            logger.lifecycle("copied " + dllFile.name + " sha256=" + md.digest().collect { String.format('%02x', it) }.join('') + " -> " + dbBuildOs) }
+            logger.lifecycle("copied " + dllFile.name + " sha256=" + sha256(dllFile) + " -> " + dbBuildOs) }
         else { logger.warn("no dll at " + dllFile) }
     }
 }
@@ -57,5 +103,9 @@ tasks.register('packageNativeRelease') {
 def dbProj = project.findProject(':DB')
 if (dbProj != null) {
     dbProj.tasks.matching { it.name == 'jar' || it.name == 'assembleGhidraModule' }.all { it.dependsOn tasks.named('copyNativeToModule') }
-    logger.lifecycle("ghidra-native: hooked copyNativeToModule into :DB (jar/assembleGhidraModule)")
+    // build-id guard: publish generated-resources on the DB main resources path, and make
+    // processResources wait until the hash resource has been written.
+    dbProj.sourceSets.main.resources.srcDir generatedResourcesDir
+    dbProj.tasks.named('processResources').configure { it.dependsOn tasks.named('generateNativeBuildIdResource') }
+    logger.lifecycle("ghidra-native: hooked copyNativeToModule into :DB (jar/assembleGhidraModule); build-id resource dir=" + generatedResourcesDir)
 }
