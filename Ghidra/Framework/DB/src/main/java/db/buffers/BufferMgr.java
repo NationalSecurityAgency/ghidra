@@ -40,9 +40,9 @@ import ghidra.util.task.TaskMonitor;
  * <p>
  * Lock semantics remain in Java: the <code>synchronized</code> boundaries of the
  * original class are preserved here (the native kernel adds no internal lock).
- * The Java-side planes which are not yet native (save/saveAs, parameters,
- * pre-cache, recovery) are implemented here and, in native mode, read buffers
- * through this facade so that they always see the native state.
+ * The Java-side planes which are not yet native (parameters, pre-cache, recovery,
+ * change-map/versioned sources) are implemented here; the save plane (save /
+ * saveAs) is native and mirrors JavaBufferMgr.doSave through the S3 ABI.
  */
 public class BufferMgr {
 
@@ -283,8 +283,8 @@ public class BufferMgr {
 			return;
 		}
 		nativeActiveLogged = true;
-		Msg.info(BufferMgr.class, L0 + "native BufferMgr ACTIVE (Java-side planes: save/saveAs," +
-			" parameters, pre-cache, recovery stay in Java)");
+		Msg.info(BufferMgr.class, L0 + "native BufferMgr ACTIVE (Java-side planes:" +
+			" parameters, pre-cache, recovery, change-map sources stay in Java)");
 	}
 
 	private static synchronized void logUnavailableOnce() {
@@ -1062,7 +1062,7 @@ public class BufferMgr {
 					if (comment != null) {
 						outFile.setVersionComment(comment);
 					}
-					doSave(outFile, monitor);
+					doSaveNative(outFile, false, monitor);
 					monitor.setCancelEnabled(false);
 					if (changeSet != null) {
 						BufferFile changeFile = ((ManagedBufferFile) sourceFile).getSaveChangeDataFile();
@@ -1120,7 +1120,7 @@ public class BufferMgr {
 				monitor.initialize(indexCnt);
 				boolean success = false;
 				try {
-					doSave(outFile, monitor);
+					doSaveNative(outFile, true, monitor);
 					monitor.setCancelEnabled(false);
 					monitor.setMessage("Completing file save...");
 					outFile.setReadOnly();
@@ -1139,95 +1139,74 @@ public class BufferMgr {
 		}
 	}
 
-	/**
-	 * Native-mode save: enumerate allocated buffers through the facade and write them
-	 * to the specified buffer file.  The S1 ABI exposes no free-index list and no
-	 * per-id modified/checkpoint flags, so every id is probed with
-	 * getBuffer/releaseBuffer(dirty=false), which is a state-neutral pair on the
-	 * native side: ids which fail with "Invalid buffer" are exactly the free/empty
-	 * ids that the Java doSave skips (an empty buffer frees its index in both
-	 * implementations).  Allocated buffers are written unconditionally, which is
-	 * equivalent to the Java implementation whose condition can only exclude
-	 * unchanged blocks.
+/**
+	 * Native-mode save: hand the target file to the S3 ABI ({@code gn_bmgr_save} /
+	 * {@code gn_bmgr_save_as}), which streams every allocated buffer of the current
+	 * generation, the free chain and the cache-file parameters straight into that file -
+	 * the native equivalent of JavaBufferMgr.doSave (lines 1982-2052).  The kernel cannot
+	 * touch Java-side objects, so this method then performs the bookkeeping doSave does:
+	 * the target's in-memory state is reloaded from the header the kernel just wrote, the
+	 * change map of a managed target records the written buffers, and the facade's
+	 * parameter map is pushed into the target.
 	 * @param outFile output buffer file
+	 * @param saveAs true for saveAs (the target must be empty), false for save
 	 * @param monitor task monitor
 	 * @throws IOException if an IO error occurs
 	 * @throws CancelledException if the operation is cancelled
 	 */
-	private void doSave(BufferFile outFile, TaskMonitor monitor)
+	private void doSaveNative(BufferFile outFile, boolean saveAs, TaskMonitor monitor)
 			throws IOException, CancelledException {
 
-		int indexCnt = getAllocatedBufferCount() + getFreeBufferCount();
-		int preSaveCnt = outFile.getIndexCount();
+		if (!(outFile instanceof LocalBufferFile)) {
+			throw new IOException("Save not allowed");
+		}
+		LocalBufferFile localOut = (LocalBufferFile) outFile;
 		if (monitor == null) {
 			monitor = TaskMonitor.DUMMY;
 		}
+		int indexCnt = getAllocatedBufferCount() + getFreeBufferCount();
 		monitor.initialize(indexCnt);
 		monitor.setMessage("Saving file...");
 
-		boolean[] allocated = new boolean[indexCnt];
-		int bufCount = 0;
-		for (int id = 0; id < indexCnt; id++) {
-			monitor.checkCancelled();
-			monitor.setProgress(id);
-			if (isAllocated(id)) {
-				allocated[id] = true;
-				++bufCount;
-			}
+		long bm = handle();
+		String outPath = localOut.getFile().getAbsolutePath();
+		if (saveAs) {
+			nativeMgr.saveAs(bm, outPath, monitor);
+		}
+		else {
+			nativeMgr.save(bm, outPath, monitor);
 		}
 
-		monitor.initialize(indexCnt);
-		try (OutputBlockStream out = LocalBufferFile.getOutputBlockStream(outFile, bufCount,
-			monitor)) {
+		/*
+		 * The kernel owns the bytes on disk now: reload the Java-side state before the
+		 * flush / setReadOnly / saveCompleted path writes a header of its own.
+		 */
+		localOut.reloadFileState();
+
+		if (localOut instanceof LocalManagedBufferFile) {
+			LocalManagedBufferFile managed = (LocalManagedBufferFile) localOut;
+			boolean[] free = new boolean[indexCnt];
+			for (int id : nativeMgr.getFreeIndexes(bm)) {
+				if (id >= 0 && id < indexCnt) {
+					free[id] = true;
+				}
+			}
 			for (int id = 0; id < indexCnt; id++) {
-				if (!allocated[id]) {
-					continue;
-				}
-				monitor.checkCancelled();
-				monitor.setProgress(id);
-				DataBuffer buf = getBuffer(id);
-				try {
-					out.writeBlock(LocalBufferFile.getBufferFileBlock(buf, bufferSize));
-				}
-				finally {
-					releaseBuffer(buf);
+				if (!free[id]) {
+					managed.nativeBufferWritten(id);
 				}
 			}
 		}
 
-		int[] freeIndexes = new int[indexCnt - bufCount];
-		for (int id = 0, n = 0; id < indexCnt; id++) {
-			if (!allocated[id]) {
-				freeIndexes[n++] = id;
-			}
-		}
-		outFile.setFreeIndexes(freeIndexes);
-
+		/*
+		 * doSave epilogue (JavaBufferMgr.java:2045-2050): the facade parameter map is the
+		 * save-time authority; the kernel only carries the cache-file parameters seeded
+		 * from the source file.
+		 */
 		for (Map.Entry<String, Integer> entry : parameters.entrySet()) {
-			outFile.setParameter(entry.getKey(), entry.getValue());
+			localOut.setParameter(entry.getKey(), entry.getValue());
 		}
 	}
-
-	/**
-	 * @param id buffer id
-	 * @return true if the specified id is an allocated, non-empty buffer
-	 * @throws IOException if an unexpected IO error occurs
-	 */
-	private boolean isAllocated(int id) throws IOException {
-		try {
-			DataBuffer buf = getBuffer(id);
-			releaseBuffer(buf);
-			return true;
-		}
-		catch (IOException e) {
-			String text = normaliseNativeText(e.getMessage());
-			if (isFreeIndexText(text)) {
-				return false;
-			}
-			throw e;
-		}
-	}
-
 	/**
 	 * Native-mode doSetSourceFile: adopt the new backing file.  The S1 ABI has no
 	 * "replace source" export, so the native manager is re-opened on the new file;

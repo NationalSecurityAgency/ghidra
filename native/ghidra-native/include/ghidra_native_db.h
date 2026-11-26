@@ -329,13 +329,33 @@ GN_API int32_t gn_bmgr_cleanup_old_cache_files(void);
  * canSave returns false instead of throwing there). */
 GN_API int32_t gn_bmgr_can_save(gn_handle bm, uint8_t *out);
 
-/* S1: NOT implemented yet — both return GN_E_ILLEGAL_STATE with a message
- * starting "BufferMgr save is not implemented" / "BufferMgr saveAs is not
- * implemented".  The declarations are final so the Java facade can be
- * wired before the native write path lands. */
-GN_API int32_t gn_bmgr_save(gn_handle bm, const char *comment_utf8, const gn_monitor *mon);
-GN_API int32_t gn_bmgr_save_as(gn_handle bm, gn_handle out_file, uint8_t associate,
-                               const gn_monitor *mon);
+/* S3: save plane (JavaBufferMgr.doSave / save / saveAs).
+ *
+ * Both take the *path* of the target buffer file: the host passes the file it
+ * obtained from ManagedBufferFile.getSaveFile() (save) or the empty
+ * LocalBufferFile handed to saveAs.  The kernel opens/writes/closes that file
+ * itself — every allocated buffer of the current generation, then the free
+ * chain and the cache-file parameters — and leaves the association /
+ * rebaselining step to the host, exactly where Java runs doSetSourceFile
+ * (after saveCompleted / setReadOnly).  A zero-length target is created as a
+ * fresh buffer file (LocalBufferFile defers the header write).
+ *
+ * Errors, with the Java message text: "Save not allowed" (save without a
+ * source), "Corrupted BufferMgr state", "Attempted save while buffers are
+ * locked" / "Attempted saveAs while buffers are locked",
+ * "Empty buffer file must be provided" (saveAs target not empty).
+ * Monitor cancellation returns GN_E_CANCELLED. */
+GN_API int32_t gn_bmgr_save(gn_handle bm, const char *out_path_utf8, const gn_monitor *mon);
+GN_API int32_t gn_bmgr_save_as(gn_handle bm, const char *out_path_utf8, const gn_monitor *mon);
+
+/* The ascending free-index list of the current generation, i.e.
+ * indexProvider.getFreeIndexes() — what doSave passes to
+ * outFile.setFreeIndexes(...).  Same two-phase negotiation as
+ * gn_bmgr_get_status_info: out == NULL or cap < *out_len returns GN_OK with
+ * *out_len = number of indexes; otherwise the indexes are written and
+ * *out_len is set. */
+GN_API int32_t gn_bmgr_get_free_indexes(gn_handle bm, int32_t *out, uint32_t cap,
+                                        uint32_t *out_len);
 
 #ifdef __cplusplus
 } /* extern "C" */

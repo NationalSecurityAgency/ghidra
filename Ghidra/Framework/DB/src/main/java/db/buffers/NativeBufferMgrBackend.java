@@ -174,7 +174,7 @@ public final class NativeBufferMgrBackend {
     private final MethodHandle undoCountH, redoCountH, modCountH, isChangedH;
     private final MethodHandle modifiedSinceSnapshotH;
     private final MethodHandle cacheStatsH, statusInfoH, resetCacheStatsH, cleanupOldCacheFilesH;
-    private final MethodHandle canSaveH, saveH, saveAsH;
+    private final MethodHandle canSaveH, saveH, saveAsH, getFreeIndexesH;
     /** Optional binding: {@code gn_last_error_kind}, diagnostics only (see {@link #lastErrorKind()}). */
     private final MethodHandle lastErrorKindH;
 
@@ -259,7 +259,9 @@ public final class NativeBufferMgrBackend {
         this.canSaveH = bind(linker, lib, "gn_bmgr_can_save", FunctionDescriptor.of(i32, i64, ptr));
         this.saveH = bind(linker, lib, "gn_bmgr_save", FunctionDescriptor.of(i32, i64, ptr, ptr));
         this.saveAsH = bind(linker, lib, "gn_bmgr_save_as",
-            FunctionDescriptor.of(i32, i64, i64, u8, ptr));
+            FunctionDescriptor.of(i32, i64, ptr, ptr));
+        this.getFreeIndexesH = bind(linker, lib, "gn_bmgr_get_free_indexes",
+            FunctionDescriptor.of(i32, i64, ptr, i32, ptr));
 
         /*
          * Optional bindings. Everything the facade needs is required above and bound eagerly;
@@ -901,20 +903,23 @@ public final class NativeBufferMgrBackend {
     }
 
     /**
-     * Saves the manager's state through its (native-side) save file. {@code comment} may be
-     * null. The monitor, when non-null and not {@link TaskMonitor#DUMMY}, is bridged as a
-     * {@code gn_monitor} whose callback runs on this thread and reports cancellation; the
-     * native side then fails with {@code GN_E_CANCELLED}, which {@link #check} turns into an
-     * {@link IOException}. Passing null/DUMMY passes a NULL monitor, i.e. no cancellation check.
+     * Saves the manager's state into the buffer file at {@code outPath} (the file returned by
+     * {@code ManagedBufferFile.getSaveFile()}). The kernel writes the blocks, the free chain and
+     * the cache-file parameters; the host then re-applies its in-memory file state (see
+     * {@code BufferMgr.doSaveNative}). The monitor, when non-null and not
+     * {@link TaskMonitor#DUMMY}, is bridged as a {@code gn_monitor} whose callback runs on this
+     * thread and reports cancellation; the native side then fails with {@code GN_E_CANCELLED},
+     * which {@link #check} turns into an {@link IOException}. Passing null/DUMMY passes a NULL
+     * monitor, i.e. no cancellation check.
      */
-    public void save(long bm, String comment, TaskMonitor monitor) throws IOException {
+    public void save(long bm, String outPath, TaskMonitor monitor) throws IOException {
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
-            MemorySegment c = comment == null ? MemorySegment.NULL : a.allocateFrom(comment);
+            MemorySegment p = a.allocateFrom(outPath);
             MemorySegment mon = monitorOrNull(a, monitor);
             CALL_MONITOR.set(monitor);
             try {
-                check(i32(saveH, bm, c, mon), "gn_bmgr_save");
+                check(i32(saveH, bm, p, mon), "gn_bmgr_save");
             }
             finally {
                 CALL_MONITOR.remove();
@@ -923,24 +928,49 @@ public final class NativeBufferMgrBackend {
     }
 
     /**
-     * Saves into {@code outFileHandle}, which must be an already opened file-layer handle
-     * ({@code gn_bfile_open}/{@code gn_bfile_create}). {@code associate} mirrors
-     * {@code BufferMgr.saveAs(..., associateWithNewFile, ...)}: when true the manager adopts
-     * the output file and rebaselines (BM:1951-1953). The monitor rules match {@link #save}.
+     * Saves into the empty buffer file at {@code outPath} ({@code BufferMgr.saveAs}). The
+     * {@code associate} step stays host-side ({@code BufferMgr.saveAs} → {@code doSetSourceFile}),
+     * because Java runs it after {@code outFile.setReadOnly()} and after
+     * {@code saveCompleted}. The monitor rules match {@link #save}.
      */
-    public void saveAs(long bm, long outFileHandle, boolean associate, TaskMonitor monitor)
-            throws IOException {
+    public void saveAs(long bm, String outPath, TaskMonitor monitor) throws IOException {
         ensureOpen();
         try (Arena a = Arena.ofConfined()) {
+            MemorySegment p = a.allocateFrom(outPath);
             MemorySegment mon = monitorOrNull(a, monitor);
             CALL_MONITOR.set(monitor);
             try {
-                check(i32(saveAsH, bm, outFileHandle, (byte) (associate ? 1 : 0), mon),
-                    "gn_bmgr_save_as");
+                check(i32(saveAsH, bm, p, mon), "gn_bmgr_save_as");
             }
             finally {
                 CALL_MONITOR.remove();
             }
+        }
+    }
+
+    /**
+     * {@code indexProvider.getFreeIndexes()} — the ascending free-index list the Java
+     * {@code doSave} passes to {@code outFile.setFreeIndexes(...)}. Two-phase negotiation
+     * (NULL buffer asks for the length), mirroring {@link #getStatusInfo}.
+     */
+    public int[] getFreeIndexes(long bm) throws IOException {
+        ensureOpen();
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment outLen = a.allocate(ValueLayout.JAVA_INT);
+            outLen.set(ValueLayout.JAVA_INT, 0, 0);
+            check(i32(getFreeIndexesH, bm, MemorySegment.NULL, 0, outLen),
+                "gn_bmgr_get_free_indexes");
+            int count = (int) Integer.toUnsignedLong(outLen.get(ValueLayout.JAVA_INT, 0));
+            if (count == 0) {
+                return new int[0];
+            }
+            MemorySegment buf = a.allocate((long) count * ValueLayout.JAVA_INT.byteSize());
+            outLen.set(ValueLayout.JAVA_INT, 0, 0);
+            check(i32(getFreeIndexesH, bm, buf, count, outLen), "gn_bmgr_get_free_indexes");
+            int got = (int) Math.min(Integer.toUnsignedLong(outLen.get(ValueLayout.JAVA_INT, 0)),
+                count);
+            MemorySegment values = buf.asSlice(0, (long) got * ValueLayout.JAVA_INT.byteSize());
+            return values.toArray(ValueLayout.JAVA_INT);
         }
     }
 

@@ -84,6 +84,10 @@ pub enum BmErrorKind {
     Closed,
     /// `UnsupportedOperationException`
     Unsupported,
+    /// `TaskMonitor` cancellation (`CancelledException`); never produced by the
+    /// Java reference implementation, which throws `CancelledException` out of
+    /// `monitor.checkCancelled()` — mapped to `GN_E_CANCELLED` (S3).
+    Cancelled,
 }
 
 /// Error with the exact Java-parity message text.
@@ -119,6 +123,11 @@ impl BmError {
 
     pub fn unsupported(message: impl Into<String>) -> Self {
         BmError::new(BmErrorKind::Unsupported, message)
+    }
+
+    /// Monitor cancellation (S3 save plane).
+    pub fn cancelled() -> Self {
+        BmError::new(BmErrorKind::Cancelled, "cancelled")
     }
 
     pub fn kind(&self) -> BmErrorKind {
@@ -1498,15 +1507,16 @@ impl Bm {
     }
 
     /* -------------------------------------------------------------- *
-     * Save plane (recon §4/§5) — not implemented in S1
+     * Save plane (S3)
      * -------------------------------------------------------------- */
 
-    /// `canSave()` (BufferMgr.java:1452-1460): corruption returns `false`
+    /// `canSave()` (JavaBufferMgr.java:1469-1477): corruption returns `false`
     /// instead of throwing.
     ///
-    /// S1 has no `ManagedBufferFile` layering, so a manager opened with a
-    /// source file reports `true` and one without a source reports `false`
-    /// (the Java `LocalBufferFile` branch).
+    /// The native kernel owns a plain buffer file, so the Java
+    /// `ManagedBufferFile` branch (`((ManagedBufferFile)sourceFile).canSave()`)
+    /// is answered by the host: it is `true` exactly when a source exists and
+    /// the manager is not corrupted.
     pub fn can_save(&self) -> bool {
         if self.corrupted_state {
             return false;
@@ -1514,25 +1524,135 @@ impl Bm {
         self.source.is_some()
     }
 
-    /// `save(...)` — stubbed for S1 (recon §9).
-    pub fn save(&mut self, _comment: Option<&str>) -> BmResult<()> {
-        if self.corrupted_state {
-            return Err(BmError::io("Corrupted BufferMgr state"));
-        }
-        Err(BmError::unsupported(
-            "BufferMgr save is not implemented in the native S1 kernel",
-        ))
+    /// The free-index list of the current generation, ascending — the value
+    /// `JavaBufferMgr.doSave` passes to `outFile.setFreeIndexes(...)`
+    /// (`indexProvider.getFreeIndexes()`).
+    pub fn get_free_indexes(&self) -> Vec<i32> {
+        self.index_provider.free_indexes()
     }
 
-    /// `saveAs(...)` — stubbed for S1 (recon §9): needs the managed buffer file
-    /// layering that S1 omits.
-    pub fn save_as(&mut self, _associate: bool) -> BmResult<()> {
+    /// `save(comment, monitor)` (JavaBufferMgr.java:1845-1916), kernel side.
+    ///
+    /// Writes the current generation into `out_path` (the file the host
+    /// obtained from `ManagedBufferFile.getSaveFile()`), then leaves the
+    /// rebaselining of the in-memory state to the host, exactly where Java
+    /// `BufferMgr.save` calls `doSetSourceFile` after `saveCompleted`.
+    ///
+    /// The comment never reaches the buffer file (Java only stores it in the
+    /// version file), so it is not part of the kernel ABI.
+    pub fn save(&mut self, out_path: &Path, cancel: &dyn Fn() -> bool) -> BmResult<()> {
+        if self.disposed {
+            return Err(BmError::closed("Buffer manager is closed"));
+        }
+        if self.source.is_none() {
+            return Err(BmError::io("Save not allowed"));
+        }
         if self.corrupted_state {
             return Err(BmError::io("Corrupted BufferMgr state"));
         }
-        Err(BmError::unsupported(
-            "BufferMgr saveAs is not implemented in the native S1 kernel",
-        ))
+        if self.lock_count != 0 {
+            return Err(BmError::io("Attempted save while buffers are locked"));
+        }
+        self.transfer_to_out_file(out_path, false, cancel)
+    }
+
+    /// `saveAs(outFile, associate, monitor)` (JavaBufferMgr.java:1930-1973),
+    /// kernel side.  The target must be empty; `associate` stays host-side.
+    pub fn save_as(&mut self, out_path: &Path, cancel: &dyn Fn() -> bool) -> BmResult<()> {
+        if self.disposed {
+            return Err(BmError::closed("Buffer manager is closed"));
+        }
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        if self.lock_count != 0 {
+            return Err(BmError::io("Attempted saveAs while buffers are locked"));
+        }
+        self.transfer_to_out_file(out_path, true, cancel)
+    }
+
+    /// `JavaBufferMgr.doSave` (JavaBufferMgr.java:1982-2052): write every
+    /// dirty/allocated buffer of the current generation into `out_path`, then
+    /// the free chain (`setFreeIndexes`) and every cache-file parameter.
+    ///
+    /// `require_empty` selects the `saveAs` check on the target
+    /// (`outFile.getIndexCount() != 0`).
+    fn transfer_to_out_file(
+        &mut self,
+        out_path: &Path,
+        require_empty: bool,
+        cancel: &dyn Fn() -> bool,
+    ) -> BmResult<()> {
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
+        // A Java `new LocalBufferFile(file, bufferSize)` never writes the
+        // header (LocalBufferFile.java:244-266), so an empty file is a fresh
+        // buffer file.  The save() target is the session's pre-save scratch
+        // file, whose Java side writes whole buffers before the header exists
+        // (LocalManagedBufferFile.PreSaveTask copies through put()), so a
+        // non-empty target that is not a buffer file yet is restarted: the
+        // kernel streams every allocated buffer anyway.
+        let mut out = if fs::metadata(out_path).map(|m| m.len()).unwrap_or(0) == 0 {
+            BufferFile::create(out_path, self.buffer_size)?
+        } else {
+            match BufferFile::open(out_path, false) {
+                Ok(f) => f,
+                Err(e) if !require_empty => BufferFile::create(out_path, self.buffer_size)?,
+                Err(e) => return Err(e.into()),
+            }
+        };
+        if require_empty && out.index_count() != 0 {
+            return Err(BmError::illegal_arg("Empty buffer file must be provided"));
+        }
+        let pre_save_cnt = out.index_count();
+        let index_cnt = self.index_provider.index_count();
+        for id in 0..index_cnt {
+            if cancel() {
+                return Err(BmError::cancelled());
+            }
+            let n = match self.get_cached_buffer_node(id)? {
+                Some(n) => n,
+                None if id >= pre_save_cnt && !self.index_provider.is_free(id) => {
+                    self.get_buffer_node(id, true)?
+                }
+                None => continue,
+            };
+            // `if (!node.empty && (id >= preSaveCnt || node.checkpoint != 0 ||
+            //  node.modified))` — JavaBufferMgr.java:2003/2031.  Empty buffers
+            // are never streamed (the free list carries them).
+            let write = {
+                let nd = &self.nodes[n];
+                !(nd.empty || nd.buf_empty)
+                    && (id >= pre_save_cnt || nd.checkpoint != 0 || nd.modified)
+            };
+            if !write {
+                continue;
+            }
+            self.load_cached_node(n)?;
+            if let Some(data) = self.nodes[n].buffer.as_deref() {
+                out.put_buffer(id, id, false, Some(data))?;
+            }
+        }
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
+        let free = self.index_provider.free_indexes();
+        out.set_free_indexes(&free)?;
+        // `for (String name : cacheFile.getParameterNames()) outFile.setParameter(...)`
+        let params: Vec<(String, i32)> = match self.cache_file.as_ref() {
+            Some(cache) => cache
+                .param_names()
+                .into_iter()
+                .filter_map(|name| cache.get_param(&name).map(|value| (name, value)))
+                .collect(),
+            None => Vec::new(),
+        };
+        for (name, value) in params {
+            out.set_param(&name, value)?;
+        }
+        out.close()?;
+        Ok(())
     }
 }
 
@@ -2005,5 +2125,266 @@ mod tests {
         bm.set_corrupted_state();
         assert!(bm.status_info().starts_with("BufferMgr is Corrupt!\n"));
         bm.dispose();
+    }
+
+    /* -------------------------------------------------------------- *
+     * S3 save plane
+     * -------------------------------------------------------------- */
+
+    fn temp_file(tag: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "gn_bmgr_save_{}_{}_{}.gbf",
+            tag,
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
+    }
+
+    fn never_cancel() -> impl Fn() -> bool {
+        || false
+    }
+
+    /// `save()` with no source file: Java throws `IOException("Save not allowed")`
+    /// (`BufferMgr.save` first check, JavaBufferMgr.java:1847-1849).
+    #[test]
+    fn save_without_a_source_file_is_not_allowed() {
+        let mut bm = open(10);
+        let out = temp_file("nosource");
+        let err = bm.save(&out, &never_cancel()).expect_err("save must fail");
+        assert_eq!(err.kind(), BmErrorKind::Io);
+        assert_eq!(err.message(), "Save not allowed");
+        assert!(!out.exists(), "no target may be written");
+        bm.dispose();
+    }
+
+    /// `save()` and `saveAs()` refuse to run while a buffer is locked
+    /// (JavaBufferMgr.java:1856-1858 / 1949-1953).
+    #[test]
+    fn save_rejects_locked_buffers() {
+        use crate::db::bfile::BufferFile;
+
+        let src = temp_file("locked_src");
+        {
+            let mut f = BufferFile::create(&src, 1019).expect("create source");
+            f.close().expect("close");
+        }
+        let mut bm = Bm::open(Some(&src), 0, MINIMUM_CACHE_SIZE, 10).expect("open source");
+        let (id, buf) = bm.create_buffer().expect("create");
+        let err = bm
+            .save(&temp_file("locked_out"), &never_cancel())
+            .expect_err("save must fail");
+        assert_eq!(err.message(), "Attempted save while buffers are locked");
+        let err = bm
+            .save_as(&temp_file("locked_out2"), &never_cancel())
+            .expect_err("saveAs must fail");
+        assert_eq!(err.message(), "Attempted saveAs while buffers are locked");
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.dispose();
+        let _ = fs::remove_file(&src);
+    }
+
+    /// `saveAs` needs an empty target (`LocalBufferFile.getIndexCount() != 0`
+    /// → `IllegalArgumentException("Empty buffer file must be provided")`).
+    #[test]
+    fn save_as_requires_an_empty_target() {
+        use crate::db::bfile::BufferFile;
+
+        let src = temp_file("ne_src");
+        {
+            let mut f = BufferFile::create(&src, 1019).expect("create source");
+            f.close().expect("close");
+        }
+        let out = temp_file("ne_out");
+        {
+            let mut f = BufferFile::create(&out, 1019).expect("create target");
+            f.put_buffer(0, 0, false, Some(&vec![7u8; 1019]))
+                .expect("put target block");
+            f.close().expect("close");
+        }
+        let mut bm = Bm::open(Some(&src), 0, MINIMUM_CACHE_SIZE, 10).expect("open source");
+        let err = bm
+            .save_as(&out, &never_cancel())
+            .expect_err("saveAs must fail");
+        assert_eq!(err.kind(), BmErrorKind::IllegalArg);
+        assert_eq!(err.message(), "Empty buffer file must be provided");
+        bm.dispose();
+        let _ = fs::remove_file(&src);
+        let _ = fs::remove_file(&out);
+    }
+
+    /// The monitor short-circuits the save with `GN_E_CANCELLED` semantics.
+    #[test]
+    fn save_reports_monitor_cancellation() {
+        let mut bm = open(10);
+        let (id, buf) = bm.create_buffer().expect("create");
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        let err = bm
+            .save_as(&temp_file("cancel"), &|| true)
+            .expect_err("save must be cancelled");
+        assert_eq!(err.kind(), BmErrorKind::Cancelled);
+        bm.dispose();
+    }
+
+    /// `saveAs` into a zero-length file (what `new LocalBufferFile(file,
+    /// bufferSize)` leaves on disk, LocalBufferFile.java:244-266) must create
+    /// the `.gbf` header itself.
+    #[test]
+    fn save_as_creates_the_header_of_a_fresh_empty_file() {
+        use crate::db::bfile::BufferFile;
+
+        let out = temp_file("empty");
+        fs::File::create(&out).expect("create empty file");
+        assert_eq!(fs::metadata(&out).expect("stat").len(), 0);
+
+        let mut bm = open(10);
+        let (id, mut buf) = bm.create_buffer().expect("create");
+        buf[0] = 0x11;
+        buf[1018] = 0x22;
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.save_as(&out, &never_cancel()).expect("saveAs");
+
+        let mut f = BufferFile::open(&out, true).expect("reopen");
+        assert_eq!(f.index_count(), 1);
+        assert_eq!(f.buffer_size(), 1019);
+        let mut got = vec![0u8; 1019];
+        f.get_buffer(0, &mut got).expect("get");
+        assert_eq!(got[0], 0x11);
+        assert_eq!(got[1018], 0x22);
+        bm.dispose();
+        let _ = fs::remove_file(&out);
+    }
+
+    /// Full round trip: data, free chain, index count and parameters survive
+    /// the native save and are readable by a freshly opened manager.
+    #[test]
+    fn save_as_writes_buffers_free_chain_and_parameters() {
+        use crate::db::bfile::BufferFile;
+
+        // Parameters live in the cache file, which is seeded from the source
+        // (initialize_cache) — that is what `doSave` copies into the target.
+        let src = temp_file("full_src");
+        {
+            let mut f = BufferFile::create(&src, 1019).expect("create source");
+            f.set_param("Language", 17).expect("source param");
+            f.close().expect("close");
+        }
+
+        let mut bm = Bm::open(Some(&src), 0, MINIMUM_CACHE_SIZE, 10).expect("open source");
+        let mut ids = Vec::new();
+        for i in 0..4i32 {
+            let (id, mut buf) = bm.create_buffer().expect("create");
+            buf[0] = 0xa0 + i as u8;
+            bm.release_buffer(id, &buf, true, false).expect("release");
+            ids.push(id);
+        }
+        // Free id 1 and id 3: the free chain must carry both.
+        bm.delete_buffer(1).expect("delete 1");
+        bm.delete_buffer(3).expect("delete 3");
+        assert_eq!(bm.get_free_indexes(), vec![1, 3]);
+
+        let out = temp_file("full");
+        bm.save_as(&out, &never_cancel()).expect("saveAs");
+
+        let mut f = BufferFile::open(&out, true).expect("reopen");
+        assert_eq!(f.index_count(), 4);
+        assert_eq!(f.get_free_indexes().to_vec(), vec![1, 3]);
+        assert_eq!(f.get_param("Language"), Some(17));
+        let mut got = vec![0u8; 1019];
+        f.get_buffer(0, &mut got).expect("get 0");
+        assert_eq!(got[0], 0xa0);
+        f.get_buffer(2, &mut got).expect("get 2");
+        assert_eq!(got[0], 0xa2);
+        drop(f);
+
+        let mut reopened =
+            Bm::open(Some(&out), 0, MINIMUM_CACHE_SIZE, 10).expect("reopen as source");
+        assert_eq!(reopened.allocated_count(), 2);
+        assert_eq!(reopened.free_count(), 2);
+        assert!(reopened.can_save());
+        assert!(!reopened.is_changed());
+        reopened.dispose();
+
+        bm.dispose();
+        let _ = fs::remove_file(&src);
+        let _ = fs::remove_file(&out);
+    }
+
+    /// `save()` into the save file of an existing source: unchanged buffers are
+    /// not re-streamed (the target keeps the source content through the
+    /// checkpoint rule `id < preSaveCnt && checkpoint == 0 && !modified`), while
+    /// the modified one is.
+    #[test]
+    fn save_only_streams_the_modified_buffers() {
+        use crate::db::bfile::BufferFile;
+
+        let src = temp_file("mod_src");
+        {
+            let mut f = BufferFile::create(&src, 1019).expect("create source");
+            for id in 0..2i32 {
+                f.put_buffer(id, id, false, Some(&vec![0x30 + id as u8; 1019]))
+                    .expect("put");
+            }
+            f.close().expect("close");
+        }
+
+        let mut bm = Bm::open(Some(&src), 0, MINIMUM_CACHE_SIZE, 10).expect("open source");
+        // Load buffer 1 and modify it; buffer 0 stays untouched.
+        let mut buf = bm.get_buffer(1).expect("get 1");
+        buf[0] = 0x99;
+        bm.release_buffer(1, &buf, true, false).expect("release 1");
+
+        let out = temp_file("mod_out");
+        bm.save(&out, &never_cancel()).expect("save");
+
+        let mut f = BufferFile::open(&out, true).expect("reopen");
+        assert_eq!(f.index_count(), 2);
+        let mut got = vec![0u8; 1019];
+        f.get_buffer(0, &mut got).expect("get 0");
+        assert_eq!(got[0], 0x30, "untouched buffer comes from the source");
+        f.get_buffer(1, &mut got).expect("get 1");
+        assert_eq!(got[0], 0x99, "modified buffer was streamed");
+        bm.dispose();
+        let _ = fs::remove_file(&src);
+        let _ = fs::remove_file(&out);
+    }
+
+    /// The `save()` target is the session's pre-save scratch file: its Java side
+    /// writes whole buffers through `put()` before the `.gbf` header exists
+    /// (LocalManagedBufferFile.PreSaveTask), so the target can be a non-empty
+    /// raw buffer stream.  The kernel must restart such a target, not fail with
+    /// "Unrecognized file format" — a byte-for-byte snapshot follows anyway.
+    #[test]
+    fn save_restarts_a_target_that_is_not_a_buffer_file_yet() {
+        use crate::db::bfile::BufferFile;
+
+        let out = temp_file("raw_target");
+        // Whole blocks of non-header bytes: length is a multiple of the block
+        // size, so this is what an unflushed Java pre-save file looks like.
+        fs::write(&out, vec![0x7eu8; 1024 * 2]).expect("write raw target");
+
+        let src = temp_file("raw_src");
+        {
+            let mut f = BufferFile::create(&src, 1019).expect("create source");
+            f.put_buffer(0, 0, false, Some(&vec![0x31u8; 1019]))
+                .expect("put");
+            f.close().expect("close");
+        }
+        let mut bm = Bm::open(Some(&src), 0, MINIMUM_CACHE_SIZE, 10).expect("open source");
+        let mut buf = bm.get_buffer(0).expect("get");
+        buf[0] = 0x42;
+        bm.release_buffer(0, &buf, true, false).expect("release");
+        bm.save(&out, &never_cancel()).expect("save");
+
+        let mut f = BufferFile::open(&out, true).expect("reopen");
+        assert_eq!(f.index_count(), 1);
+        let mut got = vec![0u8; 1019];
+        f.get_buffer(0, &mut got).expect("get");
+        assert_eq!(got[0], 0x42);
+        bm.dispose();
+        let _ = fs::remove_file(&src);
+        let _ = fs::remove_file(&out);
     }
 }

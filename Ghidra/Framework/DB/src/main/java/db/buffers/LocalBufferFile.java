@@ -1188,6 +1188,22 @@ public class LocalBufferFile implements BufferFile {
 		return true;
 	}
 
+	/**
+	 * Re-sync this object's in-memory file state (file id, block/buffer size, buffer count,
+	 * free list and user parameters) from the header on disk.
+	 * <p>
+	 * The native save plane writes the blocks, the free chain and the parameters straight
+	 * into the target file, bypassing {@link #put(DataBuffer, int)} /
+	 * {@link #setFreeIndexes(int[])} / {@link #setParameter(String, int)}; without this
+	 * re-sync the next {@link #flush()} would write a stale header.  The Java
+	 * {@code BufferMgr.doSave} keeps the same state up to date simply by writing through
+	 * those methods.
+	 * @throws IOException if the header cannot be read back
+	 */
+	void reloadFileState() throws IOException {
+		readHeader();
+	}
+
 	@Override
 	public void dispose() {
 		try {

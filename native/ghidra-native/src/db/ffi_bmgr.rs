@@ -16,11 +16,13 @@ use std::path::Path;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use super::bmgr::{cleanup_old_cache_files, Bm, BmError, BmErrorKind};
-use super::ffi_bfile::{GnBuf, GnMonitor};
+use super::ffi_bfile::{monitor_cancelled, GnBuf, GnMonitor};
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 /// Underlying I/O failure.
 const GN_E_IO: i32 = -1;
+/// Cancelled through the `gn_monitor` callback (S3).
+const GN_E_CANCELLED: i32 = -6;
 /// Handle was closed but not disposed.
 const GN_E_CLOSED: i32 = -3;
 /// Handle is currently owned by another in-flight call, or the manager is in a
@@ -58,6 +60,8 @@ fn map_bm(e: BmError) -> i32 {
         BmErrorKind::Closed => GN_E_CLOSED,
         // UnsupportedOperationException maps to GN_E_ILLEGAL_STATE (§3.5).
         BmErrorKind::Unsupported => GN_E_ILLEGAL_STATE,
+        // CancelledException maps to GN_E_CANCELLED (§3.5, S3).
+        BmErrorKind::Cancelled => GN_E_CANCELLED,
     };
     set_err(e.message(), code);
     code
@@ -852,38 +856,83 @@ pub extern "C" fn gn_bmgr_can_save(bm: u64, out: *mut u8) -> i32 {
     })
 }
 
-/// Not implemented in S1: returns `GN_E_ILLEGAL_STATE` (recon §9).
+/// `save(...)`: write the current generation into the target buffer file.
+///
+/// `out_path_utf8` is the file the host obtained from
+/// `ManagedBufferFile.getSaveFile()`; the kernel opens/writes/closes it.  The
+/// host keeps the `associate` / rebaseline step (`doSetSourceFile`) because
+/// Java runs it after `saveCompleted` and after `outFile.setReadOnly()`.
 #[no_mangle]
 pub extern "C" fn gn_bmgr_save(
     bm: u64,
-    comment_utf8: *const c_char,
-    _mon: *const GnMonitor,
+    out_path_utf8: *const c_char,
+    mon: *const GnMonitor,
 ) -> i32 {
     ffi_body!({
-        let comment = match cpath_opt(comment_utf8) {
-            Ok(c) => c,
+        let out_path = match cpath_opt(out_path_utf8) {
+            Ok(Some(p)) => p,
+            Ok(None) => return illegal("null out path"),
             Err(code) => return code,
         };
-        match with_bm(bm, |m| m.save(comment.as_deref()).map_err(map_bm)) {
+        let cancel = || unsafe { monitor_cancelled(mon) };
+        match with_bm(bm, |m| m.save(Path::new(&out_path), &cancel).map_err(map_bm)) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
     })
 }
 
-/// Not implemented in S1: returns `GN_E_ILLEGAL_STATE` (recon §9).
+/// `saveAs(...)`: same as [`gn_bmgr_save`] but the target must be empty.  The
+/// `associate` flag is applied by the host (`BufferMgr.saveAs` → `doSetSourceFile`).
 #[no_mangle]
 pub extern "C" fn gn_bmgr_save_as(
     bm: u64,
-    _out_file: u64,
-    associate: u8,
-    _mon: *const GnMonitor,
+    out_path_utf8: *const c_char,
+    mon: *const GnMonitor,
 ) -> i32 {
     ffi_body!({
-        match with_bm(bm, |m| m.save_as(associate != 0).map_err(map_bm)) {
+        let out_path = match cpath_opt(out_path_utf8) {
+            Ok(Some(p)) => p,
+            Ok(None) => return illegal("null out path"),
+            Err(code) => return code,
+        };
+        let cancel = || unsafe { monitor_cancelled(mon) };
+        match with_bm(bm, |m| m.save_as(Path::new(&out_path), &cancel).map_err(map_bm)) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
+    })
+}
+
+/// The ascending free-index list of the current generation (`doSave`'s
+/// `outFile.setFreeIndexes(indexProvider.getFreeIndexes())`).
+///
+/// Length-probe semantics like `gn_bfile_get_param_names`: with `out == NULL`
+/// (or `cap` too small) nothing is written, `*out_len` receives the required
+/// count and `GN_OK` is returned.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_free_indexes(
+    bm: u64,
+    out: *mut i32,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        let free = match with_bm(bm, |m| Ok(m.get_free_indexes())) {
+            Ok(v) => v,
+            Err(c) => return c,
+        };
+        unsafe { *out_len = free.len() as u32 };
+        if out.is_null() || (cap as usize) < free.len() {
+            return GN_OK; // ask-for-the-length call
+        }
+        for (i, index) in free.iter().enumerate() {
+            unsafe { *out.add(i) = *index };
+        }
+        GN_OK
     })
 }
 
@@ -894,6 +943,7 @@ pub extern "C" fn gn_bmgr_save_as(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::{c_void, CString};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn last_error() -> String {
@@ -1012,19 +1062,134 @@ mod tests {
     }
 
     #[test]
-    fn ffi_save_is_stubbed_with_illegal_state() {
+    fn ffi_save_without_source_is_rejected_and_can_save_is_false() {
         let h = open_bm(1024, 10);
-        assert_eq!(gn_bmgr_save(h, std::ptr::null(), std::ptr::null()), GN_E_ILLEGAL_STATE);
-        assert!(last_error().contains("save is not implemented"));
-        assert_eq!(
-            gn_bmgr_save_as(h, 0, 1, std::ptr::null()),
-            GN_E_ILLEGAL_STATE
-        );
-        assert!(last_error().contains("saveAs is not implemented"));
         let mut can: u8 = 9;
         assert_eq!(gn_bmgr_can_save(h, &mut can), GN_OK);
         assert_eq!(can, 0, "no source file => canSave() is false");
+        let out = temp_path("nosrc");
+        let out_c = CString::new(out.to_string_lossy().into_owned()).expect("path");
+        assert_eq!(gn_bmgr_save(h, out_c.as_ptr(), std::ptr::null()), GN_E_IO);
+        assert_eq!(last_error(), "Save not allowed");
+        // saveAs does not need a source (JavaBufferMgr.saveAs:1927-1953).
+        assert_eq!(
+            gn_bmgr_save_as(h, out_c.as_ptr(), std::ptr::null()),
+            GN_OK
+        );
+        assert!(out.is_file(), "saveAs must create the target file");
+        let mut len: u32 = 0;
+        assert_eq!(
+            gn_bmgr_get_free_indexes(h, std::ptr::null_mut(), 0, &mut len),
+            GN_OK
+        );
+        assert_eq!(len, 0);
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn ffi_save_as_roundtrip_through_path_and_free_indexes() {
+        let h = open_bm(1024, 10);
+        let bs = buffer_size_of(h);
+        let mut data = vec![0u8; bs];
+        let mut id: i32 = -1;
+        let mut ids = Vec::new();
+        for i in 0..3u8 {
+            let mut buf = GnBuf {
+                id: 0,
+                empty: 0,
+                dirty: 1,
+                _pad: [0; 2],
+                data: data.as_mut_ptr(),
+                data_len: bs as u32,
+            };
+            // create_buffer is in/out: it fills the plane, so set the payload
+            // afterwards and release it as dirty.
+            assert_eq!(gn_bmgr_create_buffer(h, &mut buf, &mut id), GN_OK);
+            data[0] = i;
+            assert_eq!(gn_bmgr_release_buffer(h, id, &buf, 1, 0), GN_OK);
+            ids.push(id);
+        }
+        // Free a non-last id: freeing the last id truncates the index space.
+        assert_eq!(gn_bmgr_delete_buffer(h, ids[1]), GN_OK);
+
+        let out = temp_path("as_path");
+        let out_c = CString::new(out.to_string_lossy().into_owned()).expect("path");
+        assert_eq!(
+            gn_bmgr_save_as(h, out_c.as_ptr(), std::ptr::null()),
+            GN_OK
+        );
+
+        let mut len: u32 = u32::MAX;
+        assert_eq!(
+            gn_bmgr_get_free_indexes(h, std::ptr::null_mut(), 0, &mut len),
+            GN_OK,
+            "NULL buffer is the ask-for-the-length call"
+        );
+        assert_eq!(len, 1);
+        let mut free = vec![0i32; len as usize];
+        assert_eq!(
+            gn_bmgr_get_free_indexes(h, free.as_mut_ptr(), len, &mut len),
+            GN_OK
+        );
+        assert_eq!(free, vec![1]);
+
+        let mut f = crate::db::bfile::BufferFile::open(&out, true).expect("reopen");
+        assert_eq!(f.index_count(), 3);
+        assert_eq!(f.get_free_indexes().to_vec(), vec![1]);
+        let mut got = vec![0u8; bs];
+        f.get_buffer(0, &mut got).expect("get 0");
+        assert_eq!(got[0], 0);
+        f.get_buffer(2, &mut got).expect("get 2");
+        assert_eq!(got[0], 2);
+        drop(f);
+
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn ffi_save_reports_cancellation() {
+        let h = open_bm(1024, 10);
+        let bs = buffer_size_of(h);
+        let mut data = vec![0u8; bs];
+        let mut buf = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        let mut id: i32 = -1;
+        assert_eq!(gn_bmgr_create_buffer(h, &mut buf, &mut id), GN_OK);
+        assert_eq!(gn_bmgr_release_buffer(h, id, &buf, 1, 0), GN_OK);
+        assert_eq!(last_error(), "");
+
+        unsafe extern "C" fn cancelled(_ctx: *mut c_void) -> i32 {
+            1
+        }
+        let mon = GnMonitor {
+            is_cancelled: Some(cancelled),
+            ctx: std::ptr::null_mut(),
+        };
+        let out = temp_path("cancel");
+        let out_c = CString::new(out.to_string_lossy().into_owned()).expect("path");
+        let rc = gn_bmgr_save_as(h, out_c.as_ptr(), &mon); let _ = mon; assert_eq!(rc, GN_E_CANCELLED, "msg={}", last_error());
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    fn temp_path(tag: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "gn_ffi_bmgr_save_{}_{}_{}.gbf",
+            tag,
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
     }
 
     #[test]

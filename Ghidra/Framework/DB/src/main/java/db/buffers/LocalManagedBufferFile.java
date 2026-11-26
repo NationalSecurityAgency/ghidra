@@ -333,6 +333,25 @@ public class LocalManagedBufferFile extends LocalBufferFile implements ManagedBu
 	}
 
 	/**
+	 * Records a buffer written by the native save plane in this file's change map, exactly
+	 * as {@link #put(DataBuffer, int)} and {@code LocalManagedOutputBlockStream} do for a
+	 * Java-side write (the version file copy is a no-op for a save file: its
+	 * {@code versionOutFile} is null).
+	 * <p>
+	 * Conservative on purpose: the caller records every allocated buffer, not only the
+	 * buffers the kernel re-streamed, which matches the "changed" semantics of the change
+	 * map (an entry means the buffer must be read from this file).
+	 * @param index buffer index that was written
+	 * @throws IOException if the change map cannot be updated
+	 */
+	void nativeBufferWritten(int index) throws IOException {
+		if (changeMap != null) {
+			versionBufferIfNeeded(index);
+			changeMap.bufferChanged(index, false);
+		}
+	}
+
+	/**
 	 * Output old data for a specified buffer if required for version file.
 	 * @param index buffer index
 	 * @throws IOException

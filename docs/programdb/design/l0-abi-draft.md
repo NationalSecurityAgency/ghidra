@@ -139,7 +139,20 @@ GN_API int32_t gn_bufmgr_save(gn_handle m, const char *comment_utf8,
 GN_API int32_t gn_bufmgr_save_as(gn_handle m, gn_handle out_file,
                                  uint8_t associate_with_new_file, const gn_monitor *mon);
 
-/* 统计信息（不要求和 Java 数值一致） */
+/* S3 冻结的保存面（与上面的草案不同，见 §3.4）：改成传“目标文件路径”，
+   kernel 自己开/写/关该 .gbf；关联(associate)/重基由宿主门面在 Java 侧
+   doSetSourceFile 完成，因为 Java 的顺序是 doSave → setReadOnly →
+   saveCompleted → doSetSourceFile。comment 不上线（版本注释由
+   ManagedBufferFile.setVersionComment 在 Java 侧保存），change set 由门面
+   写进 getSaveChangeDataFile() 返回的 BufferFile（§3.3 不变）。 */
+GN_API int32_t gn_bmgr_can_save(gn_handle bm);
+GN_API int32_t gn_bmgr_save(gn_handle bm, const char *out_path_utf8, const gn_monitor *mon);
+GN_API int32_t gn_bmgr_save_as(gn_handle bm, const char *out_path_utf8, const gn_monitor *mon);
+/* indexProvider.getFreeIndexes()：两段式取数，供 Java 侧的 doSave 收尾
+   (outFile.setFreeIndexes) 与 LocalManagedBufferFile 的 change-map 记账。 */
+GN_API int32_t gn_bmgr_get_free_indexes(gn_handle bm, int32_t *out, uint32_t cap,
+                                        uint32_t *out_len);
+
 typedef struct gn_bufmgr_stats {
   int64_t cache_hits, cache_misses;
   int32_t low_buffer_count, allocated_buffer_count, free_buffer_count;
@@ -218,6 +231,17 @@ GN_API int32_t gn_bfile_cleanup_old_presave_files(const char *dir_utf8, int64_t 
 ### 3.6 字节序与路径
 - 磁盘格式一律大端（和 Java `RandomAccessFile` 一致）。ABI 内存里的整数用平台原生字节序。
 - 路径用 UTF-8。Windows 下 Rust 转成宽字符路径，支持长路径（`\\?\` 前缀由 Rust 处理）。
+
+### 3.7 S3 保存面（已实现，2026-11-26）
+- **ABI 从"句柄"改成"路径"**：`gn_bmgr_save(bm, out_path_utf8, mon)` / `gn_bmgr_save_as(bm, out_path_utf8, mon)`。S1/S2 冻结草案里的 `comment_utf8`、`change_data_file`、`associate_with_new_file` 三个参数全部去掉：
+  - `comment` 只用于 `ManagedBufferFile.setVersionComment`（Java 侧版本文件元数据，不在 `.gbf` 里），门面在调用前已写好，kernel 无需知道；
+  - `change set` 仍按 §3.3 不跨边界——Java 门面在 `doSave` 之后把它写进 `getSaveChangeDataFile()` 返回的 `BufferFile`（这条路径 S3 未改动）；
+  - `associate` 是"门面换源"语义，Java 的顺序是 `doSave → outFile.setReadOnly() → saveCompleted → doSetSourceFile`，若 kernel 在写完后自己重开元数据会早于 Java 的 flush/rename，故留在宿主。
+- 传路径而不是 `gn_bfile` 句柄，是因为 S2 之后 `LocalBufferFile` 默认走 Java 实现（`ghidra.db.nativeBuffers.enabled` 默认 false，JUnit/双模也只在 `ghidra.db.nativeBufferMgr` 面开），宿主持有的目标对象往往没有 native 句柄；kernel 用 `BufferFile::create/open` 自行开、写、关（与 `LocalBufferFile.put/writeHeader` 的落盘结果等价）。
+- **目标文件三种形态**：长度 0 = `new LocalBufferFile(file, bufferSize)` 尚未写头 → `create`；非空且能解码 `.gbf` → `open`（`preSaveCnt>0` 时按 Java 条件只重流有变化的 buffer）；非空但不是 `.gbf` = `LocalManagedBufferFile.PreSaveTask` 只写了 buffer 还没 flush 头 → `save` 路径直接 `create` 重来（kernel 反正会流全部已分配 buffer），`saveAs` 路径不允许（目标必须空）。
+- **新增 `gn_bmgr_get_free_indexes`**：两段式取数（同 `gn_bfile_get_param_names` / `gn_bmgr_get_status_info`）。用途不是 kernel 写盘（kernel 自己会写 free chain），而是 Java 侧收尾：facade 把 free 列表补进 `LocalBufferFile` 的内存态、并给 `LocalManagedBufferFile` 补 change-map 记账。
+- **Java 侧的内存态重同步**：kernel 直接写文件后，宿主 `LocalBufferFile` 对象的 `fileId/bufferCount/freeIndexes/userParms` 仍是旧值，若直接 `flush()/setReadOnly()` 会写回旧头。因此新增包内方法 `LocalBufferFile.reloadFileState()`（= 重跑 `readHeader()`）与 `LocalManagedBufferFile.nativeBufferWritten(index)`（= `versionBufferIfNeeded` + `changeMap.bufferChanged`，与 `put()`/`LocalManagedOutputBlockStream` 一致）。
+- **错误**：`"Save not allowed"`（save 无 source）、`"Corrupted BufferMgr state"`、`"Attempted save while buffers are locked"` / `"Attempted saveAs while buffers are locked"`、`"Empty buffer file must be provided"`，取消 → `GN_E_CANCELLED`（-6，S3 新增到 `BmErrorKind::Cancelled`）。
 
 ---
 

@@ -247,7 +247,7 @@ pub struct GnMonitor {
 ///
 /// # Safety
 /// `mon`, when non-NULL, must point to a valid `gn_monitor` for this call.
-unsafe fn monitor_cancelled(mon: *const GnMonitor) -> bool {
+pub(crate) unsafe fn monitor_cancelled(mon: *const GnMonitor) -> bool {
     if mon.is_null() {
         return false;
     }
