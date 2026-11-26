@@ -1057,4 +1057,136 @@ mod tests {
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
         let _ = SystemTime::now().duration_since(UNIX_EPOCH);
     }
+
+    /// ABI-level regression for the fresh-manager `isChanged()` defect: the
+    /// facade reads the initial state right after gn_bmgr_open and must see an
+    /// unchanged manager sitting at the baseline checkpoint.
+    #[test]
+    fn ffi_fresh_manager_is_not_changed() {
+        let h = open_bm(1024, 10);
+
+        let mut changed: u8 = 9;
+        assert_eq!(gn_bmgr_is_changed(h, &mut changed), GN_OK);
+        assert_eq!(changed, 0, "fresh manager must not report a change");
+
+        let mut at_cp: u8 = 9;
+        assert_eq!(gn_bmgr_at_checkpoint(h, &mut at_cp), GN_OK);
+        assert_eq!(at_cp, 1);
+
+        let mut mod_count: i64 = -1;
+        assert_eq!(gn_bmgr_get_mod_count(h, &mut mod_count), GN_OK);
+        assert_eq!(mod_count, 0);
+
+        let mut can: u8 = 9;
+        assert_eq!(gn_bmgr_can_save(h, &mut can), GN_OK);
+        assert_eq!(can, 0, "no source file yet, so saving is not allowed");
+
+        // The initial status text shows the 0-based baseline id.
+        let mut len: u32 = 0;
+        assert_eq!(
+            gn_bmgr_get_status_info(h, std::ptr::null_mut(), 0, &mut len),
+            GN_OK
+        );
+        let mut text = vec![0i8; len as usize];
+        assert_eq!(
+            gn_bmgr_get_status_info(h, text.as_mut_ptr(), len, &mut len),
+            GN_OK
+        );
+        let s = unsafe { CStr::from_ptr(text.as_ptr()) }
+            .to_string_lossy()
+            .into_owned();
+        assert!(s.starts_with("Checkpoints: 0"), "got {s:?}");
+
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    /// ABI-level regression for the freed-then-reallocated undo/redo sequence
+    /// that native-mode `BufferMgrTest.testRedo` hit (BufferMgrTest.java:581).
+    /// Java's undo/redo free the index unconditionally
+    /// (JavaBufferMgr.java:1355-1358 and :1433-1439), so the ABI must return
+    /// GN_OK for a correct sequence instead of a reconciliation error.
+    #[test]
+    fn ffi_reallocated_buffer_undo_redo_returns_ok() {
+        let h = open_bm(1024, 10);
+        let bs = buffer_size_of(h);
+        let mut data = vec![0u8; bs];
+        let mut id: i32 = -1;
+
+        {
+            let mut buf = GnBuf {
+                id: 0,
+                empty: 0,
+                dirty: 0,
+                _pad: [0; 2],
+                data: data.as_mut_ptr(),
+                data_len: bs as u32,
+            };
+            assert_eq!(gn_bmgr_create_buffer(h, &mut buf, &mut id), GN_OK);
+        }
+        assert_eq!(id, 0);
+        data[0] = 1;
+        let rel = GnBuf {
+            id,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        assert_eq!(gn_bmgr_release_buffer(h, id, &rel, 1, 0), GN_OK);
+
+        let mut ok: u8 = 0;
+        assert_eq!(gn_bmgr_checkpoint(h, &mut ok), GN_OK);
+        assert_eq!(ok, 1);
+
+        // Free buffer 0 and hand the freed index out again in a later checkpoint.
+        assert_eq!(gn_bmgr_delete_buffer(h, id), GN_OK);
+        assert_eq!(gn_bmgr_checkpoint(h, &mut ok), GN_OK);
+        assert_eq!(ok, 1);
+
+        let mut reused: i32 = -1;
+        {
+            let mut buf = GnBuf {
+                id: 0,
+                empty: 0,
+                dirty: 0,
+                _pad: [0; 2],
+                data: data.as_mut_ptr(),
+                data_len: bs as u32,
+            };
+            assert_eq!(gn_bmgr_create_buffer(h, &mut buf, &mut reused), GN_OK);
+        }
+        assert_eq!(reused, id, "the freed index must be reused");
+        let rel2 = GnBuf {
+            id: reused,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        assert_eq!(gn_bmgr_release_buffer(h, reused, &rel2, 1, 0), GN_OK);
+        assert_eq!(gn_bmgr_checkpoint(h, &mut ok), GN_OK);
+        assert_eq!(ok, 1);
+
+        // undo the re-allocation: Java frees the index, no guard.
+        let mut undo_ok: u8 = 0;
+        let rc = gn_bmgr_undo(h, 1, &mut undo_ok);
+        assert_eq!(rc, GN_OK, "gn_bmgr_undo: {}", last_error());
+        assert_eq!(undo_ok, 1);
+        let mut free: i32 = -1;
+        assert_eq!(gn_bmgr_get_free_count(h, &mut free), GN_OK);
+        assert_eq!(free, 1);
+
+        // redo it: the index is allocated again.
+        let mut redo_ok: u8 = 0;
+        let rc = gn_bmgr_redo(h, &mut redo_ok);
+        assert_eq!(rc, GN_OK, "gn_bmgr_redo: {}", last_error());
+        assert_eq!(redo_ok, 1);
+        let mut allocated: i32 = -1;
+        assert_eq!(gn_bmgr_get_allocated_count(h, &mut allocated), GN_OK);
+        assert_eq!(allocated, 1);
+
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
 }
