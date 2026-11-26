@@ -161,6 +161,12 @@ GN_API int32_t gn_bfile_close(gn_handle f);
 GN_API int32_t gn_bfile_dispose(gn_handle f);                 /* idempotent; releases the handle */
 GN_API int32_t gn_bfile_delete(gn_handle f, uint8_t *out_ok); /* mirrors boolean delete() */
 
+/* Repoint an open handle at the new path after the Java facade renamed the file
+ * on disk (LocalBufferFile.renameFile). The new path must already name the
+ * renamed file: GN_E_IO otherwise, GN_E_CLOSED for a closed handle. Only the
+ * path changes; the open handle, header state and read-only flag are kept. */
+GN_API int32_t gn_bfile_set_path(gn_handle f, const char *path_utf8);
+
 GN_API int32_t gn_bfile_is_read_only(gn_handle f, uint8_t *out);
 /* Bring the file into the requested read-only state: read_only != 0 makes it
  * read-only, 0 makes it writable. *out_changed (optional, may be NULL) reports

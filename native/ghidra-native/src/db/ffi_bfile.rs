@@ -415,6 +415,20 @@ pub extern "C" fn gn_bfile_dispose(f: u64) -> i32 {
 }
 
 #[no_mangle]
+pub extern "C" fn gn_bfile_set_path(f: u64, path_utf8: *const c_char) -> i32 {
+    ffi_body!({
+        let path = match cpath(path_utf8) {
+            Ok(p) => p,
+            Err(c) => return c,
+        };
+        match with_file(f, |file| file.set_path(Path::new(&path)).map_err(map_gbf)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn gn_bfile_delete(f: u64, out_ok: *mut u8) -> i32 {
     ffi_body!({
         if let Err(c) = require_out(out_ok) {
@@ -1204,6 +1218,57 @@ mod tests {
         };
         assert_eq!(gn_bfile_put(h, 0, &b), GN_OK);
 
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn set_path_then_set_read_only_via_ffi() {
+        let old = temp_path("setpathffi");
+        let new = temp_path("setpathffi-new");
+        let _ = std::fs::remove_file(&old);
+        let _ = std::fs::remove_file(&new);
+        let h = create_file(&old);
+        assert!(old.exists());
+        std::fs::rename(&old, &new).unwrap();
+
+        let cp = cpath_of(&new);
+        assert_eq!(gn_bfile_set_path(h, cp.as_ptr()), GN_OK);
+        let mut changed = 0u8;
+        assert_eq!(gn_bfile_set_read_only(h, 1, &mut changed), GN_OK);
+        assert_eq!(changed, 1);
+        let mut ro = 0u8;
+        assert_eq!(gn_bfile_is_read_only(h, &mut ro), GN_OK);
+        assert_eq!(ro, 1);
+
+        // delete() after the rename must target the new name, not ENOENT.
+        assert_eq!(gn_bfile_dispose(h), GN_OK);
+        let _ = std::fs::remove_file(&new);
+        assert!(!new.exists());
+    }
+
+    #[test]
+    fn set_path_error_codes_via_ffi() {
+        let path = temp_path("setpatherr");
+        let _ = std::fs::remove_file(&path);
+        let h = create_file(&path);
+
+        // A NULL path is an illegal argument, not a crash.
+        assert_eq!(gn_bfile_set_path(h, ptr::null()), GN_E_ILLEGAL_ARG);
+        assert_eq!(crate::gn_last_error_kind(), GN_E_ILLEGAL_ARG);
+
+        // A path that does not exist is rejected (GN_E_IO) instead of being
+        // adopted, so a typo can never retarget the handle silently.
+        let missing = temp_path("setpatherr-missing");
+        let _ = std::fs::remove_file(&missing);
+        let cp = cpath_of(&missing);
+        assert_eq!(gn_bfile_set_path(h, cp.as_ptr()), GN_E_IO);
+        assert_eq!(crate::gn_last_error_kind(), GN_E_IO);
+
+        // After close the handle exists but has no file.
+        assert_eq!(gn_bfile_close(h), GN_OK);
+        let cp2 = cpath_of(&path);
+        assert_eq!(gn_bfile_set_path(h, cp2.as_ptr()), GN_E_CLOSED);
         assert_eq!(gn_bfile_dispose(h), GN_OK);
         let _ = std::fs::remove_file(&path);
     }

@@ -265,12 +265,26 @@ GN_API int32_t gn_bfile_cleanup_old_presave_files(const char *dir_utf8, int64_t 
 GN_API int32_t gn_bfile_set_param_order(gn_handle f, const char *names, uint32_t count);
 ```
 
+### 1.3b 新增 ABI 入口（rename 修复，2026-11-27）
+
+```c
+/* Java 门面在磁盘上改名后（LocalBufferFile.renameFile -> File.renameTo），把仍打开的
+   句柄指到新路径。新路径必须已经指向改名后的文件：否则 GN_E_IO（不允许把句柄静默
+   指向另一个文件）；已 close 的句柄返回 GN_E_CLOSED。只改 path，打开句柄、内存头
+   状态和 read_only 标志都不变。用于修复 setReadOnly/delete 仍按旧路径操作导致的
+   ENOENT 与 "File is read-only" 清理失败。 */
+GN_API int32_t gn_bfile_set_path(gn_handle f, const char *path_utf8);
+```
+
 ---
 
 ## 5. 版本策略
 - `gn_abi_version()` 主版本变化 = 破坏性变更；次版本变化 = 只新增函数。
 - Java 门面启动时检查主版本。不匹配就记一条警告并回退到 Java 后端，**不让应用失败**。
 - L0-c 新增的恢复和版本函数只升次版本。
+- §1.3b 的 `gn_bfile_set_path` 是纯新增入口：主版本不变，`GN_ABI_VERSION` 仍为
+  `0x00010000`（Java 只校验主版本，且该符号在门面里是可选的：旧 DLL 没有它时
+  `renameFile` 退回 Java 实现，见 `LocalBufferFile.renameFile`）。
 
 ---
 

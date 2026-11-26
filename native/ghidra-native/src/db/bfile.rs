@@ -163,6 +163,28 @@ impl BufferFile {
         &self.path
     }
 
+    /// Point this handle at the new location of its file after a rename.
+    ///
+    /// The Java facade renames the file while the handle stays open
+    /// (`LocalBufferFile.renameFile` -> `File.renameTo`); only the path is
+    /// stale, the open handle itself remains valid.  Later operations that
+    /// reopen or remove the file by path (`set_read_only`, `delete`) must use
+    /// the new location, otherwise they hit ENOENT or delete the wrong name.
+    ///
+    /// The new path must already name the renamed file: accepting an
+    /// arbitrary path would silently retarget the handle at a different file,
+    /// which is how a stale-path rename could corrupt a project.
+    pub fn set_path(&mut self, path: &Path) -> Result<(), GbfError> {
+        if self.closed {
+            return Err(GbfError::Io("File is closed".to_string()));
+        }
+        if !path.is_file() {
+            return Err(GbfError::Io(format!("File not found: {}", path.display())));
+        }
+        self.path = path.to_path_buf();
+        Ok(())
+    }
+
     /// Size of one block, including its 5-byte prefix.
     pub fn block_size(&self) -> i32 {
         self.header.block_size
@@ -238,27 +260,31 @@ impl BufferFile {
             self.write_header()?;
             self.flush()?;
         }
+        // The old handle is released first (a reopen may want exclusive access on
+        // platforms that do not share handles), but the read-only flag is only
+        // mutated once the reopen has actually succeeded.
         self.file = None;
-        self.read_only = read_only;
         let reopened = if read_only {
             OpenOptions::new().read(true).open(&self.path)
         } else {
-            OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(&self.path)
+            OpenOptions::new().read(true).write(true).open(&self.path)
         };
         match reopened {
             Ok(file) => {
                 self.file = Some(file);
+                self.read_only = read_only;
                 self.closed = false;
+                Ok(true)
             }
             Err(e) => {
+                // Keep `read_only` describing the last successful open.  Flipping
+                // it here would make the subsequent cleanup report "File is
+                // read-only" for a file that is in fact still writable (a stale
+                // path used to turn a failed reopen into a failed delete).
                 self.closed = true;
-                return Err(io_err(e));
+                Err(io_err(e))
             }
         }
-        Ok(true)
     }
 
     /// Delete the underlying file.
@@ -982,6 +1008,136 @@ mod tests {
             assert_eq!(buf, payload(0x77, 1019));
             f.close().unwrap();
         }
+        cleanup(&path);
+    }
+
+    #[test]
+    fn set_path_then_set_read_only_uses_new_path() {
+        let old = temp_path("setpath-old");
+        let new = temp_path("setpath-new");
+        cleanup(&old);
+        cleanup(&new);
+        {
+            let mut f = BufferFile::create(&old, 1019).unwrap();
+            f.put_buffer(0, 11, false, Some(&payload(0x31, 1019)))
+                .unwrap();
+            std::fs::rename(&old, &new).unwrap();
+            assert!(!old.exists());
+
+            // The handle must be told where its file went; afterwards the
+            // read-only transition reopens by the new path.
+            f.set_path(&new).unwrap();
+            assert_eq!(f.path(), new.as_path());
+            assert!(f.set_read_only(true).unwrap());
+            assert!(f.is_read_only());
+            assert_eq!(f.path(), new.as_path());
+            f.close().unwrap();
+        }
+        assert!(!old.exists());
+        {
+            let mut f = BufferFile::open(&new, true).unwrap();
+            assert_eq!(f.index_count(), 1);
+            let mut buf = payload(0, 1019);
+            let info = f.get_buffer(0, &mut buf).unwrap();
+            assert_eq!(info.id, 11);
+            assert_eq!(buf, payload(0x31, 1019));
+            f.close().unwrap();
+        }
+        cleanup(&new);
+        assert!(!new.exists());
+    }
+
+    #[test]
+    fn failed_reopen_keeps_read_only_state() {
+        let old = temp_path("stale-ro");
+        let moved = temp_path("stale-ro-new");
+        cleanup(&old);
+        cleanup(&moved);
+        let mut f = BufferFile::create(&old, 1019).unwrap();
+        f.put_buffer(0, 1, false, Some(&payload(4, 1019))).unwrap();
+        std::fs::rename(&old, &moved).unwrap();
+
+        // No set_path: the reopen targets a name that no longer exists.
+        let err = f.set_read_only(true).unwrap_err();
+        assert!(!err.message().is_empty());
+        // The flag must keep describing the last successful open; flipping it
+        // here used to turn the caller's cleanup into "File is read-only".
+        assert!(!f.is_read_only());
+        // delete() reports "nothing at the old path" rather than an error.
+        assert_eq!(f.delete(), Ok(false));
+        cleanup(&moved);
+
+        let ro = temp_path("stale-rw");
+        let ro_moved = temp_path("stale-rw-new");
+        cleanup(&ro);
+        cleanup(&ro_moved);
+        {
+            let mut f = BufferFile::create(&ro, 1019).unwrap();
+            f.put_buffer(0, 2, false, Some(&payload(5, 1019))).unwrap();
+            f.close().unwrap();
+        }
+        let mut f = BufferFile::open(&ro, true).unwrap();
+        std::fs::rename(&ro, &ro_moved).unwrap();
+        let err = f.set_read_only(false).unwrap_err();
+        assert!(!err.message().is_empty());
+        // The writable reopen failed, so the handle is still read-only.
+        assert!(f.is_read_only());
+        f.close().unwrap();
+        cleanup(&ro_moved);
+    }
+
+    #[test]
+    fn rename_then_get_put_delete() {
+        let old = temp_path("rename-ops");
+        let new = temp_path("rename-ops-new");
+        cleanup(&old);
+        cleanup(&new);
+        let mut f = BufferFile::create(&old, 1019).unwrap();
+        f.put_buffer(0, 21, false, Some(&payload(0x41, 1019)))
+            .unwrap();
+        std::fs::rename(&old, &new).unwrap();
+        f.set_path(&new).unwrap();
+
+        let mut buf = payload(0, 1019);
+        assert_eq!(f.get_buffer(0, &mut buf).unwrap().id, 21);
+        f.put_buffer(1, 22, false, Some(&payload(0x42, 1019)))
+            .unwrap();
+        assert_eq!(f.get_buffer(1, &mut buf).unwrap().id, 22);
+        f.close().unwrap();
+
+        // Cleanup after a rename must target the new name and succeed.
+        assert!(f.delete().unwrap());
+        assert!(!new.exists());
+        assert!(!old.exists());
+    }
+
+    #[test]
+    fn set_path_rejects_missing_path() {
+        let path = temp_path("setpath-missing");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.put_buffer(0, 31, false, Some(&payload(0x51, 1019)))
+            .unwrap();
+        let missing = temp_path("setpath-missing-target");
+        cleanup(&missing);
+        let err = f.set_path(&missing).unwrap_err();
+        assert!(err.message().contains("File not found"));
+        // A rejected path must not change the handle.
+        assert_eq!(f.path(), path.as_path());
+        let mut buf = payload(0, 1019);
+        assert_eq!(f.get_buffer(0, &mut buf).unwrap().id, 31);
+        f.close().unwrap();
+        cleanup(&path);
+    }
+
+    #[test]
+    fn set_path_on_closed_file_is_rejected() {
+        let path = temp_path("setpath-closed");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.close().unwrap();
+        let err = f.set_path(&path).unwrap_err();
+        assert_eq!(err.message(), "File is closed");
         cleanup(&path);
     }
 }

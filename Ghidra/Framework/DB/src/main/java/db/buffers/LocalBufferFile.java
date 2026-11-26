@@ -741,7 +741,15 @@ public class LocalBufferFile implements BufferFile {
 	}
 
 	/**
-	 * Rename underlying file
+	 * Rename underlying file.
+	 * <p>
+	 * The native handle keeps the path it was opened with, so a pure on-disk rename would
+	 * leave it pointing at a file that no longer exists; a later
+	 * {@link #setReadOnly()} reopens by path and would fail with ENOENT. The handle is
+	 * therefore told about the new path. If the native side cannot follow (missing
+	 * symbol, rejected path), this instance drops back to the Java implementation rather
+	 * than failing the save: the data is already at the new path and the Java plane can
+	 * continue from there.
 	 * @param newFile the new file for this class
 	 * @return true if rename successful
 	 * @throws IOException if an I/O error occurs
@@ -752,6 +760,14 @@ public class LocalBufferFile implements BufferFile {
 		}
 		if (file.renameTo(newFile)) {
 			file = newFile;
+			if (nativeHandle != 0) {
+				try {
+					nativeBackend.setPath(nativeHandle, file.toPath());
+				}
+				catch (Throwable t) {
+					nativeFailure("renameFile", t);
+				}
+			}
 			if (raf != null) {
 				raf = new RandomAccessFile(file, "rw");
 			}

@@ -109,7 +109,7 @@ public final class NativeBufferBackend {
     private final MethodHandle getFreeH, setFreeH, getParamH, setParamH, clearParamsH;
     private final MethodHandle getParamNamesH, setParamOrderH;
     /* Optional bindings: null when the loaded build does not export the symbol. */
-    private final MethodHandle deleteH, isReadOnlyH, setReadOnlyH, getFileIdH;
+    private final MethodHandle deleteH, isReadOnlyH, setReadOnlyH, getFileIdH, setPathH;
     /* Mandatory bindings: eager like the original core set. */
     private final MethodHandle putFreeBlockH, truncateH, setFileIdH, setBufferCountH;
     private final MethodHandle peekH, pokeH, cloneH;
@@ -162,6 +162,11 @@ public final class NativeBufferBackend {
         this.setReadOnlyH = bindOptional(linker, lib, "gn_bfile_set_read_only",
             FunctionDescriptor.of(i32, i64, ValueLayout.JAVA_BYTE, ptr));
         this.getFileIdH = bindOptional(linker, lib, "gn_bfile_get_file_id",
+            FunctionDescriptor.of(i32, i64, ptr));
+        // New in the rename fix: older builds of this DLL do not export it. A Java facade
+        // running against such a build falls back to the Java buffer file for that instance
+        // when it needs to follow a rename (see LocalBufferFile.renameFile).
+        this.setPathH = bindOptional(linker, lib, "gn_bfile_set_path",
             FunctionDescriptor.of(i32, i64, ptr));
         this.putFreeBlockH = bind(linker, lib, "gn_bfile_put_free_block",
             FunctionDescriptor.of(i32, i64, i32, i32));
@@ -664,6 +669,24 @@ public final class NativeBufferBackend {
             MemorySegment outChanged = a.allocate(ValueLayout.JAVA_BYTE);
             outChanged.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
             check(i32(h, f, (byte) (readOnly ? 1 : 0), outChanged));
+        }
+    }
+
+    /**
+     * Repoints an open native handle at the new path of its file (ABI:
+     * {@code gn_bfile_set_path}). The Java facade calls this after it renamed the file on
+     * disk, because the native handle keeps the old path and later path-based operations
+     * ({@code set_read_only}, {@code delete}) would otherwise target a file that no longer
+     * exists. The new path must already name the renamed file.
+     */
+    public void setPath(long f, Path path) throws IOException {
+        DOWNCALLS.incrementAndGet();
+        Objects.requireNonNull(path, "path");
+        ensureOpen();
+        MethodHandle h = need(setPathH, "gn_bfile_set_path");
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment p = a.allocateFrom(path.toAbsolutePath().toString());
+            check(i32(h, f, p));
         }
     }
 
