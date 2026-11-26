@@ -35,3 +35,31 @@
 ### 状态
 
 - DA25：已决策（文档修订完成，产品代码零改动；第 1 步开工前以本裁决为准；2026-11-26 按 m09822 删掉新格式分支）。
+
+---
+
+## DA26 — undo 分两层：buffer 级第 1 步必做，Program 级后置（2026-11-26）
+
+用户 m09859 指出 `strategy-recommendation.md` §2.2「undo 不在 db 层 / undo 留到第 2 步」有误：`BufferMgr` 本身实现 `checkpoint()`/`undo(redoable)`/`redo()`，Program 级 undo 是语义层通过它驱动的；Rust 替换 `BufferMgr` 却不做 undo，Program 撤销会失效。协调者读源码逐条核实，**问题成立**，原表述把两层 undo 混为一谈。
+
+### 事实核实（源码）
+
+- **buffer 级（db 层）**：`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java` `checkpoint()` :1186、`undo(boolean redoable)` :1284、`redo()` :1374、`hasUndoCheckpoints()` :1251、`hasRedoCheckpoints()` :1259；`checkpointHeads` :99 / `redoHeads` :102 版本链；`maxUndos` 截断 :561。
+- **db 层编排（DBHandle）**：`Ghidra/Framework/DB/src/main/java/db/DBHandle.java` `doEndTransaction` :512-539——`commit=true` → `bufferMgr.checkpoint()`（:521）；`commit=false`（事务回滚）→ `bufferMgr.undo(false)`（:530）+ `reloadTables()` + `DBRollbackException`；`undo()` :639 → `bufferMgr.undo(true)`（:642）；`redo()` :685 → `bufferMgr.redo()`（:688）。
+- **语义层编排（Project/SoftwareModeling）**：`Ghidra/Framework/Project/src/main/java/ghidra/framework/data/DomainObjectTransactionManager.java` `doUndo` :284-299（先 `domainObj.dbh.undo()` :288，再 `domainObj.changeSet.undo()` :290）、`doRedo` :266-281（先 `dbh.redo()` :269，再 `changeSet.redo()` :272）；`ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDBChangeSet.java` `undoList`/`redoList`（:504/:508）、`setMaxUndos` :514。
+- **后果**：分析器中止事务走 `endTransaction(commit=false)` → `bufferMgr.undo(false)` 回滚；`mvp-plan.md:64` 已写死"没有 undo，headless 也会写出错误的数据"。Rust 替换 `BufferMgr` 不实现 checkpoint/undo → 事务回滚失效、Program 撤销失效。
+- **与 L0 设计一致**：`design/l0-buffer-layer-design.md:13/:53/:73/:96/:125` 与 `l0-abi-draft.md:117-122`（`gn_bufmgr_checkpoint`/`gn_bufmgr_at_checkpoint`/`gn_bufmgr_clear_checkpoints`）已把 checkpoint/undo 列入 L0；`db-api-surface.md:88`、`db-layer-seam.md:50` 同。本次只修正 `strategy-recommendation.md`，L0 设计不改。
+
+### 修订
+
+- `strategy-recommendation.md`：§2.2 标题改为「undo 分两层：buffer 级必须在第 1 步实现，Program 级编排留第 2 步」，补两层源码行号与裁决；§0 路线、§5 步 1/步 2、§7 门槛同步。
+- **裁决**：第 1 步迁 "事务 + 缓冲 + **checkpoint/undo/redo（buffer 级物理版本链，含 `maxUndos` 截断、`clearCheckpoints`/`saveAs` 的 re-baseline）** + B+树 + Table/DBRecord/Schema"；第 2 步迁 Program 级 undo 编排（`ProgramDBChangeSet` 适配器 + `DomainObjectTransactionManager` 接 Rust buffer 级 undo 回调）。
+
+### 落盘
+
+- `docs/programdb/strategy-recommendation.md`（§0/§2.2/§5/§7）
+- 本文件
+
+### 状态
+
+- DA26：已决策（文档修订完成，产品代码零改动；第 1 步范围以此为准）。

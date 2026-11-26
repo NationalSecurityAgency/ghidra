@@ -8,7 +8,7 @@
 
 用户提供的四步计划方向正确，但必须先解决一个根本矛盾，否则会做出"带 Rust 存储引擎的 Java 程序"，而不是"Rust 为主、Java 为壳"。
 
-路线：**先固化前两片 → 固定过渡期 A 模式宿主契约 → 第 1 步按"事务+缓冲+B+树，`.gbf` 双向字节兼容（保持 V1 不改格式），undo 后置，DataType blob 透明"重范围 → 再谈第 2/3 步，最终按条件切到 Rust 宿主终局。**
+路线：**先固化前两片 → 固定过渡期 A 模式宿主契约 → 第 1 步按"事务+缓冲+B+树，`.gbf` 双向字节兼容（保持 V1 不改格式），buffer 级 checkpoint/undo 必做、Program 级 undo 编排后置，DataType blob 透明"重范围 → 再谈第 2/3 步，最终按条件切到 Rust 宿主终局。**
 
 ---
 
@@ -38,13 +38,14 @@
 
 **建议**：**读写均保持 V1 块格式（双向字节兼容）**，Rust 读旧 `.gbf` 逐块一致、写出的 `.gbf` 原版 Java 可直接打开——保 `.gzf` 交换 / GhidraServer 共享仓库 / 混合版本团队兼容。当前**没有定义新格式的需求**，不设升级开关、不写新格式分支（用户 m09822）。G2 门禁保留"Rust 写 → 原版 Java 读"。DataBuffer Externalizable 兼容列为独立可选项，与 `.gbf` 块格式解耦，不阻塞第 1 步。
 
-### 2.2 undo 不在 db 层
+### 2.2 undo 分两层：buffer 级必须在第 1 步实现，Program 级编排留第 2 步
 
-Program 级 undo 在语义层：
-- `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDBChangeSet.java:21`
-- `*AdapterV0..V3`（版本适配器）
+**事实更正（2026-11-26，用户 m09859 指出、源码核实）**：原写"undo 不在 db 层 / undo 留到第 2 步"是错的，把两层 undo 混为一谈：
 
-不在 `db.*`。**第 1 步只迁：事务 + 缓冲管理 + B+树 + Table/DBRecord/Schema；undo 留到第 2 步跟语义层一起迁。**
+- **buffer 级 undo（db 层，第 1 步必做）**：`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java` 的 `checkpoint()`（:1186）、`undo(boolean redoable)`（:1284）、`redo()`（:1374）、`hasUndoCheckpoints()`（:1251）、`hasRedoCheckpoints()`（:1259）、`checkpointHeads`（:99）/ `redoHeads`（:102）维护版本链。`DBHandle.doEndTransaction`（:512-539）在 `commit=true` 时 `bufferMgr.checkpoint()`（:521）、`commit=false`（事务回滚）时 `bufferMgr.undo(false)`（:530）再 `reloadTables()` + `DBRollbackException`；`DBHandle.undo()`（:639）/`redo()`（:685）也直接调 `bufferMgr.undo(true)`/`bufferMgr.redo()`。分析器中止事务时走的就是这条回滚路径——**Rust 替换 `BufferMgr` 却不实现 checkpoint/undo，事务回滚直接失效，headless 会写出错误数据**（`mvp-plan.md:64` 已写死这条教训）。
+- **Program 级 undo 编排（语义层，第 2 步迁）**：`ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDBChangeSet.java`（`undoList`/`redoList`，:504/:508/:514 `setMaxUndos`）记录地址集/数据类型/符号的 diff；`ghidra/Framework/Project/src/main/java/ghidra/framework/data/DomainObjectTransactionManager.java:284-299 doUndo()` 先 `domainObj.dbh.undo()`（:288，buffer 级）再 `domainObj.changeSet.undo()`（:290，语义级）；`:266-281 doRedo()` 同理。这部分是变更集编排（地址集、事务名、工具状态恢复），确实在语义层、可后置。
+
+**裁决**：第 1 步迁 "事务 + 缓冲 + **checkpoint/undo/redo（buffer 级物理版本链，含 `maxUndos` 截断、`clearCheckpoints`/`saveAs` 的 re-baseline）** + B+树 + Table/DBRecord/Schema"；第 2 步迁 Program 级 undo 编排（changeSet 适配器 + `DomainObjectTransactionManager` 接 Rust buffer 级 undo 的回调）。`design/l0-buffer-layer-design.md:13/:53/:73/:96/:125` 与 `l0-abi-draft.md:117-122`（`gn_bufmgr_checkpoint`/`gn_bufmgr_at_checkpoint`/`gn_bufmgr_clear_checkpoints`）已把 checkpoint/undo 列进 L0 范围，与本条一致——本次是修正 `strategy-recommendation.md`，L0 设计不动。
 
 ### 2.3 "签名不变 ⇒ 23 万行不改"是过度承诺
 
@@ -87,8 +88,8 @@ Program 级 undo 在语义层：
 | 步 | 用户原计划 | 修订建议 |
 |---|---|---|
 | 0 | 统一 Rust 内核 cdylib + Gradle 接入，成为宿主 | 保留 cdylib + 版本化 C ABI + 统一错误所有权 + 托管两份 C++ 库；**明确"过渡期宿主=Java 进程，Rust 被 downcall"（A 模式，第 0～2 步）**，删掉"cdylib 成为宿主"表述；终局（Rust 宿主）与切换条件记录在设计文档 §2.1，当前不实现；一键发布包先修环境（PDB 缺 ATL / yajsw / ghidra-data） |
-| 1 | Rust 存储引擎替换 db.*，.gbf 真双向，undo 一起迁，23 万行不改 | 收窄为：事务 + 缓冲 + B+树 + Table/DBRecord/Schema；`.gbf` 读写均保持 V1 块格式、双向字节兼容（保原版 Java 可读，不引入新格式）；undo 后置；DataType blob 透明存取；目标"语义层改动最小化"+ 一个真实 manager 打通 |
-| 2 | 语义层 manager 逐个迁，Java 变门面，事件留 Java 派发 | 顺序保留 Symbol→Listing/Code→Reference→DataType；undo 并入本步；事件门面按 Rust 变更记录派发的机制在第 1 步就预留 |
+| 1 | Rust 存储引擎替换 db.*，.gbf 真双向，undo 一起迁，23 万行不改 | 收窄为：事务 + 缓冲 + B+树 + Table/DBRecord/Schema；`.gbf` 读写均保持 V1 块格式、双向字节兼容（保原版 Java 可读，不引入新格式）；**buffer 级 checkpoint/undo/redo 必做**（`BufferMgr` 物理版本链 + `maxUndos` 截断，否则事务回滚失效）；Program 级 undo 编排（changeSet/事务名/工具状态）后置；DataType blob 透明存取；目标"语义层改动最小化"+ 一个真实 manager 打通 |
+| 2 | 语义层 manager 逐个迁，Java 变门面，事件留 Java 派发 | 顺序保留 Symbol→Listing/Code→Reference→DataType；**Program 级 undo 编排并入本步**（`ProgramDBChangeSet` 适配器 + `DomainObjectTransactionManager.doUndo/doRedo` 接 Rust buffer 级 undo 回调）；事件门面按 Rust 变更记录派发的机制在第 1 步就预留 |
 | 3 | 分析器/Loader 直接用 Rust 数据模型 | 保留；前置条件是第 2 步所有 manager 已迁完 |
 
 ---
@@ -111,3 +112,4 @@ Program 级 undo 在语义层：
 - [x] A 模式契约获用户确认（m07638「A 模式：Java 宿主（推荐）」；goal-9fb6ee53 目标文本已按 A 改写，B 模式表述作废）— 2026-11-26 修订：明确为**过渡期固定**（第 0～2 步），终局 Rust 宿主方向与设计见 `design/step0-unified-native-kernel.md` §2.1，当前不实现
 - [x] 第 0 步详细设计按 §5 修订后的范围重写 — `docs/programdb/design/step0-unified-native-kernel.md`（§7 于 2026-11-26 修订：`.gbf` 读写均保持 V1 块格式、双向字节兼容（不设新格式分支），G2 恢复"Rust 写→原版 Java 读"，并更正 DataBuffer Externalizable ≠ `.gbf` 块格式）
 - [x] 统一 Rust cdylib + 版本化 C ABI + Gradle 一键发布包完成 — W1/W2/W3（`ghidra_native.dll` ABI v1 ping 骨架 + `NativeKernelLoader` FFM 门面 + `native/ghidra-native` gradle 接入）；S5-full 一键发布包 `build\dist\ghidra_12.3_DEV_20261126.zip`（320,537,751B）含三产物且哈希核验通过；`verify-native.ps1` 全绿 — 2026-11-26 证据：`docs/programdb/S5-FULL-ACCEPTANCE.md`、`docs/programdb/W4-ACCEPTANCE-RESULT.md`、`docs/programdb/impl/w1..w3-kernel-*.md`
+- [x] §2.2 于 2026-11-26 更正：undo 分两层——buffer 级 `BufferMgr.checkpoint()/undo()/redo()`（`BufferMgr.java:1186/:1284/:1374`，`DBHandle.java:521/:530/:639/:688`）是事务回滚的物理版本链，**第 1 步必做**；Program 级 `ProgramDBChangeSet` 编排（`DomainObjectTransactionManager.doUndo/doRedo :284-299`）后置到第 2 步
