@@ -60,6 +60,7 @@
 | **B3** | VersionFile + VersionFileHandler 读侧 | ≈3.5 | 打开旧版本、merge 也走 native |
 
 - 格式层合计约 **13 人日（11–15）**；**另加 30–50% 验证预算**（G1/G4/G2-sem/G3/G5/G8 全量重跑与取证），按 L0 经验不可省。**已核定（协调者）**：13 人日含每块对拍（≈3.9 人日）但不含全门禁重跑取证，+30–50% 为追加项，总预算 ≈17–20 人日（cost-estimate §5）。
+- **设计细化**：`design/l1-b1-design.md`（DA52 有条件通过）；ChainedBuffer 口径=按全格式设计、B1 只实现 ChangeMapFile exercised 子集 + 全格式骨架，其余节点操作留 L2；`-Dghidra.db.nativeManaged.enabled`（默认 false）为 B1 临时闸门。
 - B2 排在 B3 前：崩溃恢复影响每一次打开，旧版本重建只影响少数操作。
 - **为什么不选 A（只做 B1）**：native 模式不构造 RecoveryMgr，程序库会失去崩溃恢复，与 DA34 同类回归，也和"默认开启前功能不得倒退"冲突。B1 只作中间点。
 - **性能**：程序库一走 native，打开周期会吃到 L0 buffer 级的 +38.5%。性能要等 L1 主体完成才恢复，所以 **第 1 步只设功能门禁**；生产环境 native 开关保持默认关闭，直到 L1 G6 通过。

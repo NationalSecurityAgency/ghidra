@@ -2,6 +2,42 @@
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
+> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA52 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+
+## DA52 — B1 详细设计评审：有条件通过（ChainedBuffer 口径需拍板）（2026-11-27）
+
+依据：`design/l1-b1-design.md`（s-b1design 草案，720 行，10 节 + Q1–Q10）。协调者读完并逐项复核。
+
+### 评审结论
+
+**有条件通过**：设计覆盖面完整（目标/闸门/Rust/FFI/门面/quirk/验收/风险/人日），强制项都落到了——§1.4 无崩溃恢复响亮 WARN（DA34）、§2.2 测试开关默认关（DA51）、§5.4 save/换源压平 checkpoint 等价、§6 逐字 quirk（含 typo `paramater`）、§7.1 按实例三判据 + 永久观测 + 负向验证、§7.4 语义门禁 + 受控字节 fixture（DA27）。**唯一阻塞点是 §8-Q4 的 ChainedBuffer 口径**（下面决定）。
+
+### 对 Q1–Q10 的协调者意见
+
+| Q | 意见 |
+|---|---|
+| Q1 Java `ChangeMap` 去留 | 采纳设计倾向：**bitmap 格式逻辑在 Rust（供 ChangeMapFile），Java `ChangeMap` 保留值对象**。编排留 Java、逐 index 调用是百万级 downcall 风险；DA51「迁 ChangeMap」理解为格式逻辑迁移即可 |
+| Q2 容器选型 | 采纳推荐：**`Bm`**，复用 `Bm::save_as` 得到 tmp+rename 语义；裸 BufferFile 等价性风险更高。属实现细节，不再上抛 |
+| Q3 双 native 句柄协调 | **验证项**，实现期用 fixture 确认；L0 plain 文件已有此模式，managed 源须专门验证 |
+| Q4 ChainedBuffer 全格式 | **阻塞点，见决定行** |
+| Q5 保守置位 vs 精确置位 | **验证项，B1 最大语义风险**；必须用「读回/copyFile 选块结果一致」判定，不得要求 bitmap 字节一致 |
+| Q6 参数落盘序 | **验证项**；以 Java 实际落盘序为准做字节 fixture |
+| Q7 开关名 + WARN 文案 | **采纳** `-Dghidra.db.nativeManaged.enabled`（默认 false）与 §1.4 WARN 文案作为正式值，写入 l1-design §2.2；Q7 关闭 |
+| Q8 按实例 handleCalls 观测 | 采纳「永久产品观测点」；实现期决定计数位置（`handle()` vs 每次 downcall），`dispose` debug 输出 `impl/sourceClass/handleCalls`，进产品长期保留 |
+| Q9 save 压平等价手段 | 采纳设计建议：save 后 undo 深度=0、全 baseline、读回一致、受控字节 fixture；不得仅凭注释认定 |
+| Q10 bitmap 越界兜底 | **验证项**；确认新块越界→true 的兜底与 Java 一致，copyFile 正确拷新块 |
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| ChainedBuffer 口径（Q4） | **按 DA51 原意：B1 按全格式设计、只实现 ChangeMapFile exercised 的子集操作 + 全格式读写骨架（节点 8/9 + XOR 布局/元数据到位），其余节点操作留 L2。** 守住 B1 4–5 人日；全格式完整实现留在 L2 迁移时做，届时不得返工（数据结构/布局不留坑）。若有朝一日需在 B1 完整实现全格式，须回来修订 DA51 的 4–5 数字 |
+| B1 开工条件 | 上述口径 + Q1/Q2/Q7 关闭后，B1 实施可开工；Q3/Q5/Q6/Q8/Q9/Q10 为实现期验证项，不阻塞开工 |
+| 验证预算 | 维持 17–20 人日总口径（DA51 已核定），B1 块内 4–5 人日独立 |
+
+### 状态
+
+- DA52：已落地。B1 详细设计有条件通过；`design/l1-b1-design.md` 状态行更新为「已评审（DA52 有条件通过）」；B1 实施可开工（待用户授权）。
 
 ## DA25 — A 模式改为过渡期 + `.gbf` 默认写旧格式（2026-11-26）
 
