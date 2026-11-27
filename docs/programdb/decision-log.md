@@ -386,7 +386,46 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 ### 状态
 
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
-- 未闭合：G6（等用户选 D2-c / 缓存 I/O / 降级）、G3 语料债。
+- 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
+
+## DA37 — `.gbf` 缓存读回不是 native 独有开销：G6 的 ≤+5% 靠缓存行为不可达（2026-11-27）
+
+### 背景
+
+DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓存节点"（`cache_reads=2,856,378` vs `cache_writes=665`）。用户要求先确认这是不是 native 独有的问题再决定是否继续：一、Java 自己有多少次 cache miss？二、≤5% 是否可能？
+
+### 对照测量（两侧同一计数器语义，同工作负载，每格 2 样本、交错、丢弃预热）
+
+| 模式 / 缓存 | 墙钟 (s) | get | 内存命中 | miss = 缓存文件读 | 缓存文件写 | 单次读成本 |
+|---|---|---|---|---|---|---|
+| Java 4 MiB（默认） | 34.83 / 34.72 | 3,250,589 | 3,245,747 | **3,975** | 1,631 | 26.1–26.7 µs |
+| native 4 MiB（默认） | 49.99 / 49.75 | 2,772,023 | 2,772,129 | **27** | 634 | 24.9–27.4 µs |
+| Java 64 MiB | 34.44 / 34.50 | 3,244,499 | 3,243,632 | **0** | 1,155 | — |
+| native 64 MiB | 48.11 / 48.27 | 2,776,068 | 2,776,201 | **0** | 155 | — |
+
+- 计数器是两侧同一组代码点：`getBuffer`/`releaseBuffer` 入口、`loadCachedNode` 入口/命中/未命中、`unloadCachedNode` 的两处 `cacheFile.put`、源读点。Java 的 miss 由 `load_calls − hits` 导出（3,249,722 − 3,245,747 = 3,975，与直接计数一致）。
+- native 的 27 次是**native 管理器自身**计数；同一 native 运行里还有一个 Java 回退管理器（DA32 的 import/open 周期分层：get=536,799、misses=3,945、37.8–38.4 µs/读），不计入上表。
+- 单次读成本三种测法：native `Instant` 累加 24.9–27.4 µs；Java `System.nanoTime` 累加 26.1–26.7 µs；强制未命中（`-Dcmstat.cache.size=65536`，4 个缓冲）native 11.6 µs / Java 17.6 µs ⇒ 取 **12–27 µs/读** 为带宽。
+- 大缓存 A/B：Java −0.31 s（与 3,975 × 26 µs ≈ 0.10 s 同量级），native −1.68 s 但 27 次读最多解释 0.7 ms ⇒ 属跑序/状态噪声。
+
+### 判定
+
+1. **`cache_reads=2,856,378` 是插桩错误**：该值与同一次运行的 `get=2,856,194` 几乎相同，说明计数器装在每-get 路径而非 `cf.get_buffer`；正确插桩后同一位置是 **27 次/运行**。
+2. **缓存读回不是 native 独有开销**：两侧命中率都极高（native 99.999%、Java 99.88%），native 读缓存文件比 Java **少 147 倍**（0.67–0.74 ms vs 103–106 ms）。
+3. **账**：`savable = (27 − 3975) × ~25 µs = −98.7 ms ≈ −0.10 s`（负值）。即使把 1.68 s 的 A/B 差值全部计入缓存行为，native 仍 +13.4 s（+38.6%），约为 +2.1 s 门槛的 6 倍。**`≤+5%` 靠缓存行为不可达。**
+4. **剩余成本重新定位**：约 5.54 M 次 native `get`+`release`/运行 ≈ 2.5 µs/次，是每次 downcall 的固定开销（Java 胶水 + FFI 边界 + 句柄表/`Arc<Mutex>` 编排），不是 I/O。
+5. **`.gbf` 缓存 I/O 缓冲方案否决**（DA36 的第 2 条路）；只剩 **D2-c** 批量/零拷贝 ABI 有量级收益，或把 G6 推到 L1 / 降级为只记录。
+
+### 教训
+
+- **插桩必须先自证**：计数器读数与某个已知总量（这里是 `get`）几乎相等，就是放错位置的典型信号；这类错误会把优化方向整体带偏（本轮曾据此写了"每次 get 都读回"的结论）。
+- **"native 慢"不等于"native 多做了同一件事"**：必须先量两侧同一语义的次数，再比时间；次数相同而时间不同才是编排/边界问题。
+- **A/B 的差值要能用量级解释**：27 次读解释不了 1.68 s，就得当噪声处理，不能当证据。
+
+### 状态
+
+- 已落地：结论回写 `MVP-ACCEPTANCE.md` §6、`PERF-OPT-RESULT.md` §4/§5（划掉原 `cache_reads` 结论）；探针全部回退（`git diff` 空、`grep CMSTAT` 无命中），重建 DLL `304ac7a8…` 一致性 `CONSISTENT`（12 pass / 0 fail / 0 warn）。
+- 未闭合：G6（等用户在 D2-c / 降级 / 推到 L1 之间选）、G3 语料债。
 ## DA35 — 并发缺陷：门面 native 分支必须复刻 Java 锁序，Rust 端并发要排队不能报错（2026-11-27）
 
 ### 背景
@@ -439,5 +478,5 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
 - DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
 - DA35：已落地（并发缺陷 F1/F3：`releaseBuffer` 复刻 Java 锁序、Rust 每句柄 `Arc<Mutex<_>>` 排队、新增 G8 并发门禁；红态 `corrupted=false` + 141/144 内容错、绿态双模式 PASS；`cargo test --lib` 86 passed、一致性 CONSISTENT `9AF5B87F…`、G1 320/0、G4 `NEW_FAILURES=0`（FileSystem 17/0）、G2-sem/G3 各 8/8；明细 `docs/programdb/L0-STEP4-CONCURRENCY.md`）。
-- DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**，等用户选 D2-c / 缓存 I/O 缓冲 / 降级）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口但 G6 未达门（DA36）；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
+- DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**）。\n- DA37：已落地（对照测量推翻"缓存读回是瓶颈"：native 27 次读 vs Java 3,975 次，`savable ≈ −0.1 s`，≤+5% 靠缓存不可达；`.gbf` I/O 缓冲方案否决；剩余成本是 5.54 M 次 downcall × ~2.5 µs 的固定开销；探针已回退、DLL `304ac7a8…` CONSISTENT）。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）且 cache-miss 对照已判定（DA37）；**G6 未达门，等用户在 D2-c / 降级 / 推到 L1 间决策**；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
