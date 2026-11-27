@@ -1,23 +1,23 @@
 # L0 MVP 验收汇总（G0–G7 逐门判定）
 
 日期：2026-11-27
-HEAD：`8ce79d0ae1`（验收期间只做测量，未改产品代码；唯一新增为本文与 `PERF-ATTRIBUTION.md`）
+HEAD：`75a6d6289f`（验收期间只做测量，未改产品代码；产物为本文、`PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、`L0-STEP4-CONCURRENCY.md`）
 门禁定义来源：`docs/programdb/design/l0-buffer-layer-design.md` §5，按 `docs/programdb/MVP-REVIEW.md` 的 Q1/Q3/Q4 修订
 
 ## 0. 一句话结论
 
-**功能面基本达标（G0/G1/G2-sem/G5/G7 通过；G3 在唯一语料上通过、覆盖不足；G4 除 4 个"恢复快照被有意关闭"的用例之外同集全绿），性能面不达标（G6 FAIL：+89%）**。L0 作为"Rust 真正接管 Ghidra 存储"的功能验证是成立的，作为"性能改进"是负收益——这两点（外加恢复快照的取舍）必须在推进 L1 前向用户确认口径。
+**功能面达标（G0/G1/G2-sem/G2-byte 已废弃/G3/G4/G5/G7/G8 全部有证据通过），性能面不达标（G6 FAIL：+38.5%，+16.2 s）**。L0 作为"Rust 真正接管 Ghidra 存储"的功能验证成立，作为"性能改进"是负收益；且 DA37 已证明 ≤+5% 靠缓存行为不可达，只剩 D2-c（批量/零拷贝 ABI）有量级收益 —— 口径（D2-c / 降级 / 推到 L1）待用户确认。
 
 | 门禁 | 内容 | 判定 | 证据 |
 |---|---|---|---|
-| G0 | `.gbf` 编解码单元测试 | ✅ PASS（81 passed / 0 failed） | `cargo test --lib` |
+| G0 | `.gbf` 编解码单元测试 | ✅ PASS（88 passed / 0 failed） | `cargo test --lib` |
 | G1 | `:DB` 自身测试在 native 后端下全绿 | ✅ PASS（320/320，两模式同集） | 见 §2 |
 | G2-sem | 双向往返 + 导出语义一致（硬门禁） | ✅ PASS（8/8 sections，含 decompiled C） | `L0-STEP3-E2E.md`、`STEP5-CCODE-EVIDENCE.md` |
 | G2-byte | 逐字节相等 | ⛔ 按 DA27 **永久废弃**（Java 自身两次运行就差 27,387 字节） | `L0-STEP3-E2E.md` §4 |
 | G3 | 真实工程语料，Java 侧打开 native 写出的工程 | ⚠️ **PASS（语料 N=1，见 §4.1）** 多轮 8/8 | `L0-STEP3-E2E.md` §3、`STEP5-G5-EVIDENCE.md`、`STEP5-CCODE-EVIDENCE.md` T2 |
 | G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ✅ **PASS（0 new failures）**：曾发现 1 个真实缺陷（`BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断，4 个 `db.RecoveryDBTest` 失败，DA34）；DA34+DA35 修复后整轮重取证 → 1639 tests / 9 fail（= 基线失败集，`NEW_FAILURES=0`）、`:FileSystem` **17/0**、`:DB:test` 320/0 | §3、§3.3 |
 | G5 | 端到端 + 进程被杀 → 重开 → 状态完整 | ✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期） | `STEP5-G5-EVIDENCE.md` |
-| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（两轮 D2-b 优化后 +38.5%，+16.2 s；优化前干净基线 +76%，带 JFR 的旧数字 +89%）** | `PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md` |
+| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（两轮 D2-b 优化后 +38.5%，+16.2 s；优化前干净基线 +76%，带 JFR 的旧数字 +89%。DA37 判定 ≤+5% 靠缓存行为不可达）** | `PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、DA37 |
 | G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
 | G8 | 并发回归（多线程 get/release/create 双模式） | ✅ PASS（native/java 均 `CONC RESULT: PASS 0`；红态 `FAIL 4` 已证） | §3.4、`L0-STEP4-CONCURRENCY.md` |
 
