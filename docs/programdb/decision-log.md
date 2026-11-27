@@ -11,18 +11,19 @@
 ### 决定
 
 - **B1 功能验收通过**：ChangeMap/ChangeMapFile、ChainedBuffer 全格式骨架与 exercised 子集、`gn_changemap_*` ABI、Java 门面、双开关资格闸门、按实例 `handleCalls` 均已落地。
-- 真实 ProgramDB 打开周期正向门禁：主实例 `impl=NATIVE`、`sourceClass=db.buffers.LocalManagedBufferFile`、`handleCalls=3534`（save 后 7944）、change-map 回退 WARN=0；无崩溃恢复 WARN 存在。
-- 负向门禁：关闭 `ghidra.db.nativeManaged.enabled` 后同一主实例 `impl=JAVA`、`handleCalls=0`、回退 WARN 存在，判据有鉴别力。
-- 换源/checkpoint 压平在 native 与 Java 两模式均通过：`atCheckpoint=true`、undo/redo 清空、`isChanged=false`、替换 buffer 与 freeList 正确。
+- 真实 ProgramDB 打开周期正向门禁：主实例 `impl=NATIVE`、`sourceClass=db.buffers.LocalManagedBufferFile`、`handleCalls=3534`（save 后 7944）、change-map 回退 WARN=0；无崩溃恢复 WARN 存在。可复跑 runner 两轮均 `restore=verified`，主库 `DB.jar`/DLL 与 backup 逐字节一致。
+- 负向门禁：关闭 `ghidra.db.nativeManaged.enabled` 后同一主实例 `impl=JAVA`、`handleCalls=0`、回退 WARN 存在；L0/B1 双关闭在 PASS 前被拒绝（exit 1）。
+- 换源/checkpoint 压平在 native 与 Java 两模式均通过：`atCheckpoint=true`、undo/redo 清空、`isChanged=false`、替换 buffer 与 freeList `[1,2,3]` 正确。
 - 生产开关仍默认关闭；B1 不设 G6；native managed 无崩溃恢复的限制保留到 B2。
 
 ### 证据
 
 - `cargo test --lib`：124 passed / 0 failed。
-- native managed DB 功能测试：`BufferMgrTest` 9/9、`ChangeMapFileNativeTest` 10/10、`LocalBufferFileTest` 3/3、`VersionFileTest` 1/1、`VersionedLocalBufferFileTest` 8/8，合计 31/31，0 skip。
-- 真实 headless 打开周期：`B1OpenCycleScript` 正/负两轮均 `B1_RESULT PASS`；读写、undo/redo、save 后 checkpoint 压平通过。
-- `B1ManagedSwitchTest`：native 与 Java 两模式均 `B1_RESULT PASS`。
-- 完整命令、环境与输出见 `docs/programdb/L1-B1-ACCEPTANCE.md`。
+- native managed DB 功能测试：`BufferMgrTest` 9/9、`ChangeMapFileNativeTest` 13/13、`LocalBufferFileTest` 3/3、`VersionFileTest` 1/1、`VersionedLocalBufferFileTest` 8/8；native managed 开/关两组各 34/34，0 failure/error/skip。
+- 真实 headless 打开周期：`B1OpenCycleScript` 正/负两轮均 `B1_RESULT PASS`；读写、undo/redo、save 后 checkpoint 压平通过；双关闭拒绝。
+- 真实工程语义对拍：8/8 sections PASS，decompiled 86/86 exact，KNOWN-ND=0、FAIL=0。
+- `B1ManagedSwitchTest`：native 与 Java 两模式均 `B1_RESULT PASS`，freeList 均为 `[1,2,3]`。
+- 完整命令、环境与 captured output 见 `docs/programdb/L1-B1-ACCEPTANCE.md` 与 `docs/programdb/evidence/l1-b1/`。
 
 ### 状态
 
@@ -64,7 +65,7 @@
 ### 状态
 
 - DA52：已落地。B1 详细设计有条件通过；`design/l1-b1-design.md` 状态行更新为「已评审（DA52 有条件通过）」；B1 实施可开工（待用户授权）。**后续状态：已由 DA53 实现并验收通过。**
-- DA53：已落地。B1 功能验收通过；真实打开周期按实例三判据与负向验证均 PASS，Rust 124/124、DB 相关 31/31；生产开关仍默认关闭，崩溃恢复留 B2。
+- DA53：已落地。B1 功能验收通过；真实打开周期按实例三判据与负向验证均 PASS，Rust 124/124、DB 双模式各 34/34、语义对拍 8/8；生产开关仍默认关闭，崩溃恢复留 B2。
 
 ## DA25 — A 模式改为过渡期 + `.gbf` 默认写旧格式（2026-11-26）
 

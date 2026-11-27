@@ -30,7 +30,7 @@ public class B1ManagedSwitchTest {
 		}
 		boolean nativeMode = Boolean.parseBoolean(System.getProperty(B1));
 		FilesManager sourceFiles = new FilesManager(dir, "source");
-		create(sourceFiles, 111, new byte[] { 11, 12, 13 });
+		create(sourceFiles, 111, new byte[] { 11, 12, 13 }, new int[] { 1 });
 		LocalManagedBufferFile source = new LocalManagedBufferFile(sourceFiles, true, -1, 1);
 		BufferMgr manager = new BufferMgr(source);
 		try {
@@ -43,7 +43,7 @@ public class B1ManagedSwitchTest {
 			check(manager.hasUndoCheckpoints(), "checkpoint must be undoable before switch");
 
 			FilesManager targetFiles = new FilesManager(dir, "target");
-			create(targetFiles, 222, new byte[] { 31, 32, 33 });
+			create(targetFiles, 222, new byte[] { 31, 32, 33 }, new int[] { 3, 1, 2 });
 			LocalManagedBufferFile target = new LocalManagedBufferFile(targetFiles, false, -1, 1);
 			manager.setDBVersionedSourceFile(target);
 
@@ -59,13 +59,15 @@ public class B1ManagedSwitchTest {
 			finally {
 				manager.releaseBuffer(read);
 			}
-			Field sourceField = BufferMgr.class.getDeclaredField("sourceFile");
-			sourceField.setAccessible(true);
-			LocalManagedBufferFile adopted = (LocalManagedBufferFile) sourceField.get(manager);
-			check(Arrays.equals(new int[] { 1 }, adopted.getFreeIndexes()),
-				"replacement free list must be preserved");
+			LocalManagedBufferFile adopted = (LocalManagedBufferFile) manager.getSourceFile();
+			int[] freeIndexes = adopted.getFreeIndexes();
+			int[] expectedFreeIndexes = { 1, 2, 3 };
+			check(Arrays.equals(expectedFreeIndexes, freeIndexes),
+				"replacement free list must retain exact sorted order: expected=" +
+					Arrays.toString(expectedFreeIndexes) + " actual=" + Arrays.toString(freeIndexes));
 			System.out.println("B1_SWITCH impl=" + impl(manager) + " atCheckpoint=true hasUndo=false " +
-				"hasRedo=false isChanged=false replacementRead=true freeList=true changedId=" + changedId);
+				"hasRedo=false isChanged=false replacementRead=true freeList=true freeIndexes=" +
+				Arrays.toString(freeIndexes) + " changedId=" + changedId);
 			System.out.println("B1_RESULT PASS nativeMode=" + nativeMode);
 		}
 		finally {
@@ -74,17 +76,22 @@ public class B1ManagedSwitchTest {
 		}
 	}
 
-	private static void create(FilesManager files, long id, byte[] data) throws Exception {
+	private static void create(FilesManager files, long id, byte[] data, int[] freeIndexes)
+			throws Exception {
 		LocalManagedBufferFile file = new LocalManagedBufferFile(SIZE, files, 1);
 		try {
 			file.setFileId(id);
 			DataBuffer buffer = new DataBuffer(SIZE);
 			buffer.put(0, data);
 			file.put(buffer, 0);
+			int maxFreeIndex = freeIndexes[0];
+			for (int freeIndex : freeIndexes) {
+				maxFreeIndex = Math.max(maxFreeIndex, freeIndex);
+			}
 			DataBuffer spare = new DataBuffer(SIZE);
 			spare.put(0, new byte[] { 41, 42, 43 });
-			file.put(spare, 1);
-			file.setFreeIndexes(new int[] { 1 });
+			file.put(spare, maxFreeIndex);
+			file.setFreeIndexes(freeIndexes);
 			file.setParameter("B1.Order", 7);
 		}
 		finally {

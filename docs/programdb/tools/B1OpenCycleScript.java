@@ -26,7 +26,10 @@ public class B1OpenCycleScript extends GhidraScript {
 		if (expectNative && !"true".equals(System.getProperty(B1))) {
 			throw new AssertionError("native-positive run requires " + B1 + "=true");
 		}
-		if (!expectNative && "true".equals(System.getProperty(B1))) {
+		if (!expectNative && !"true".equals(System.getProperty(L0))) {
+			throw new AssertionError("negative run requires " + L0 + "=true");
+		}
+		if (!expectNative && !"false".equals(System.getProperty(B1))) {
 			throw new AssertionError("negative run requires " + B1 + "=false");
 		}
 

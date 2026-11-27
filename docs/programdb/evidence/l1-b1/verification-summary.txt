@@ -1,0 +1,35 @@
+L1 B1 final verification summary
+Date: 2026-11-28 (Asia/Tokyo)
+
+Rust:
+  cargo test --lib
+  124 passed / 0 failed / 0 ignored
+
+DB selected suites:
+  native managed ON: 34 tests / 0 failures / 0 errors / 0 skipped
+  native managed OFF: 34 tests / 0 failures / 0 errors / 0 skipped
+  BufferMgrTest: 9
+  ChangeMapFileNativeTest: 13
+  LocalBufferFileTest: 3
+  VersionFileTest: 1
+  VersionedLocalBufferFileTest: 8
+
+Real ProgramDB open cycle:
+  native: B1_OPEN handleCalls=3534; B1_AFTER_SAVE handleCalls=7944; B1_RESULT PASS expectNative=true
+  java: B1_OPEN handleCalls=0; B1_AFTER_SAVE handleCalls=0; B1_RESULT PASS expectNative=false
+  both switches off: rejected before PASS with "negative run requires ghidra.db.nativeBufferMgr.enabled=true"; EXIT_CODE=1
+
+Source-switch/checkpoint fixture:
+  native: freeIndexes=[1, 2, 3]; B1_RESULT PASS nativeMode=true; EXIT_CODE=0
+  java: freeIndexes=[1, 2, 3]; B1_RESULT PASS nativeMode=false; EXIT_CODE=0
+
+Semantic state comparison:
+  RESULT: PASS
+  SECTIONS: 8/8
+  decompiled: golden=86 candidate=86 exact=86 KNOWN-ND=0 FAIL=0
+  FIRST_DIFFS: none
+
+Runner restoration:
+  native run: restore=verified
+  java run: restore=verified
+  final main DB.jar and ghidra_native.dll byte comparison against preserved backups: identical

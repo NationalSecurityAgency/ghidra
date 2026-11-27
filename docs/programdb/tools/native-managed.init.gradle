@@ -1,0 +1,11 @@
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
+        systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
+        systemProperty 'ghidra.db.nativeBufferMgr.dll',
+            rootProject.file('Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll').absolutePath
+        testLogging {
+            showStandardStreams = true
+        }
+    }
+}

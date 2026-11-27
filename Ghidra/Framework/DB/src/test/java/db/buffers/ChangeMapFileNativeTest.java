@@ -120,6 +120,81 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 	}
 
 	@Test
+	public void changeMapBytesMatchExceptForNondeterministicGbfFileId() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		Fixture java = byteFixture("bytes-java", false);
+		Fixture nativeFixture = byteFixture("bytes-native", true);
+
+		assertEquals(java.oldFileId, nativeFixture.oldFileId);
+		assertEquals(java.targetFileId, nativeFixture.targetFileId);
+		assertEquals(java.oldFileId, java.targetFileId);
+		assertEquals(java.version, nativeFixture.version);
+		assertEquals(java.indexCount, nativeFixture.indexCount);
+		assertArrayEquals(java.data, nativeFixture.data);
+		assertBytesDifferOnlyAtGbfFileId(java.bytes, nativeFixture.bytes);
+	}
+
+	@Test
+	public void missingIndexCountParameterErrorsMatchInJavaAndNativeModes() throws Exception {
+		Fixture java = fixture("missing-index", false);
+		LocalBufferFile raw = new LocalBufferFile(java.map, false);
+		try {
+			String[] names = raw.getParameterNames();
+			int[] values = new int[names.length];
+			for (int i = 0; i < names.length; i++) {
+				values[i] = raw.getParameter(names[i]);
+			}
+			// Keep the valid GBF layout and chained-buffer data, removing only the required count.
+			raw.clearParameters();
+			for (int i = 0; i < names.length; i++) {
+				if (!"~MF.IndexCnt".equals(names[i])) {
+					raw.setParameter(names[i], values[i]);
+				}
+			}
+		}
+		finally {
+			raw.close();
+		}
+		String expected = "Required modification map paramater (~MF.IndexCnt) not found: " + java.map;
+		String javaError = ioError(() -> openRead(java.map, java.target, false));
+		assertEquals(expected, javaError);
+
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		assertEquals(expected, ioError(() -> openRead(java.map, java.target, true)));
+	}
+
+	@Test
+	public void canRecoverReportsDiskSnapshotAfterB1IsReenabled() throws Exception {
+		System.setProperty(L0, "true");
+		System.clearProperty(B1);
+		BufferFileManager bfMgr = bufferFileManager("recovery-source");
+		LocalManagedBufferFile source = managed("recovery-source", true, bfMgr);
+		BufferMgr mgr = new BufferMgr(source);
+		try {
+			assertEquals("JAVA", impl(mgr));
+			assertFalse(BufferMgr.canRecover(bfMgr));
+			DataBuffer buffer = mgr.createBuffer();
+			buffer.put(0, new byte[SIZE]);
+			mgr.releaseBuffer(buffer);
+			assertTrue("close the change checkpoint before requesting a recovery snapshot",
+				mgr.checkpoint());
+			assertTrue(mgr.takeRecoverySnapshot(null, ghidra.util.task.TaskMonitor.DUMMY));
+			assertTrue(BufferMgr.canRecover(bfMgr));
+
+			System.setProperty(B1, "true");
+			assertTrue("the on-disk Java snapshot must remain visible with B1 enabled",
+				BufferMgr.canRecover(bfMgr));
+			mgr.dispose(true);
+			assertTrue("the preserved snapshot must survive disposal of the Java fallback",
+				BufferMgr.canRecover(bfMgr));
+		}
+		finally {
+			mgr.dispose(true);
+			source.dispose();
+		}
+	}
+
+	@Test
 	public void changeMapErrorsMatchInJavaAndNativeModes() throws Exception {
 		Fixture java = fixture("errors", false);
 		File bad = badFile();
@@ -446,12 +521,83 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * Compare the complete persisted files, allowing only the GBF header's random fileId
+	 * (little-endian i64 at byte offset 8) to differ. Any other byte difference fails.
+	 */
+	private void assertBytesDifferOnlyAtGbfFileId(byte[] expected, byte[] actual) {
+		assertEquals(expected.length, actual.length);
+		StringBuilder otherDifferences = new StringBuilder();
+		boolean fileIdDiffers = false;
+		for (int i = 0; i < expected.length; i++) {
+			if (expected[i] != actual[i]) {
+				if (i >= 8 && i < 16) {
+					fileIdDiffers = true;
+				}
+				else {
+					otherDifferences.append(i).append(',');
+				}
+			}
+		}
+		assertEquals("bytes outside the .gbf fileId field [8, 16) must match: " +
+			otherDifferences, "", otherDifferences.toString());
+		if (!java.util.Arrays.equals(expected, actual)) {
+			assertTrue("raw files differ, but not in the .gbf fileId field", fileIdDiffers);
+		}
+		byte[] maskedExpected = expected.clone();
+		byte[] maskedActual = actual.clone();
+		java.util.Arrays.fill(maskedExpected, 8, 16, (byte) 0);
+		java.util.Arrays.fill(maskedActual, 8, 16, (byte) 0);
+		assertArrayEquals("full GBF bytes after masking only fileId at offset 8",
+			maskedExpected, maskedActual);
+	}
+
+	private Fixture byteFixture(String tag, boolean nativeMode) throws Exception {
+		System.setProperty(L0, Boolean.toString(nativeMode));
+		System.setProperty(B1, Boolean.toString(nativeMode));
+		File map = new File(dir, tag + ".map");
+		LocalManagedBufferFile old = managedOpenForUpdate(tag + "-old");
+		LocalManagedBufferFile target = managedOpenForUpdate(tag + "-target");
+		long fileId = 0x0102030405060708L;
+		old.setFileId(fileId);
+		target.setFileId(fileId);
+		Fixture f = new Fixture(map, target);
+		f.oldFileId = old.getFileId();
+		f.targetFileId = target.getFileId();
+		f.version = old.getVersion();
+		f.indexCount = old.getIndexCount();
+		try {
+			ChangeMapFile writer = new ChangeMapFile(map, old, target);
+			try {
+				assertEquals(nativeMode, nativeHandle(writer) != 0);
+				for (int i = 0; i < 17; i++) {
+					writer.bufferChanged(i, i % 3 == 0);
+				}
+				writer.bufferChanged(100, false);
+				f.data = writer.getModData();
+			}
+			finally {
+				writer.close();
+			}
+			f.bytes = Files.readAllBytes(map.toPath());
+			return f;
+		}
+		finally {
+			old.dispose();
+			target.dispose();
+		}
+	}
+
 	private LocalManagedBufferFile managed(String tag) throws Exception {
 		return managed(tag, false);
 	}
 
 	private LocalManagedBufferFile managed(String tag, boolean versionUpdateEnabled) throws Exception {
-		BufferFileManager mgr = bufferFileManager(tag);
+		return managed(tag, versionUpdateEnabled, bufferFileManager(tag));
+	}
+
+	private LocalManagedBufferFile managed(String tag, boolean versionUpdateEnabled,
+			BufferFileManager mgr) throws Exception {
 		LocalManagedBufferFile result = managedOpenForUpdate(tag, mgr);
 		result.close();
 		return new LocalManagedBufferFile(mgr, versionUpdateEnabled, -1, 1);
@@ -507,6 +653,17 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 		catch (Exception e) {
 			return e.getMessage();
 		}
+	}
+
+	private String ioError(Throwing action) throws Exception {
+		try {
+			action.run();
+		}
+		catch (IOException e) {
+			return e.getMessage();
+		}
+		fail("expected IOException");
+		return null;
 	}
 
 	private boolean nativeAvailable() {
@@ -580,6 +737,10 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 		byte[] bytes;
 		byte[] data;
 		String[] names;
+		long oldFileId;
+		long targetFileId;
+		int version;
+		int indexCount;
 
 		Fixture(File map, LocalManagedBufferFile target) {
 			this.map = map;
