@@ -388,6 +388,42 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
 - 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
 
+## DA41 — iterNext 复测：真实值 955,463，ΣN=4,972,249（距 5M 仅 0.56%），C 组下限≈iterCreate 成立
+
+日期：2026-11-27
+执行：`s-itern2`（补插 6 个 key 迭代器的 next/previous）；协调者核验回退证据。
+
+### 数字（导入周期 native ON）
+
+| 项 | 旧（下界） | 新（真实值） |
+|---|---|---|
+| iterNext | 357,896 | **955,463** |
+| C 组 | 2,427,426（56.5%） | **3,046,361（61.27%）** |
+| 平均迭代长度 iterNext/iterCreate | 0.481 | **1.2613** |
+| iterHas/iterNext | 3.70 | **1.3954** |
+| ΣN_i(A–E) | 4,384,102 | **4,972,249** |
+| c_allow（N_res=D, c_buf=132.1 ns） | 468 ns | **412.8 ns** |
+
+C 组内部：iterHas 26.81% > iterNext 19.22% > iterCreate 15.24%。
+
+### 决定
+
+1. **§5 第 3 行不触发**：ΣN=4,972,249 < 5,000,000，余量仅 **27,751（0.56%）**。§7.4 原写「修正后可达 5.26M → 边界触发」被本测否定；但余量不足 0.6%，任何口径变化（插桩覆盖率、分析器非确定性）都会越线 ⇒ 边界上移（`getRecords(long[])`/adapter 迁 Rust）应作为**预案**保留，不作为 L1 v1 必做。
+2. **§7.5 第 2 条成立**：C 组下限≈iterCreate=757,526（创建必过一次边界），原「约 12k 次」确实算低；按「创建带回第一页」ABI，C 组 → ≈758k。
+3. **§7.5 第 3 条数值更新**：A+B+E+iterCreate=2,324,268，加 D=359,146 ⇒ **2,683,414 ≈ 2.68M 次**，单次预算 **≈0.78 µs**（原 2.6M/0.8 µs）。
+4. **ON vs OFF 差异记录**：ON 比 OFF get +6.59%、has +4.48%；两次 OFF 间 −0.77%/−0.29%。G2-sem 已过 ⇒ 语义等价，差异来自分析器路径随耗时变化。
+
+### 插桩方法教训（补充 DA39）
+
+- 12 处锚点全部成功、0 失败。4 处（LongKeyIterator/FieldKeyIterator）方法体只有一条 depth-1 `return keyIter.next();`，直接命中「最后一条非 `return null;` 的 return 之前」。
+- 其余 8 处那条 return 嵌在 `if (hasNext || hasNext()) { … return key; }` 里（depth 2），插到它之前会把探针放进 if 分支、漏掉 `throw new NoSuchElementException()` ⇒ 退化为**方法体首条语句**（每条路径恰好计一次，无 unreachable、不改结构）。
+- 结论：锚点规则应写「最后一条 **depth-1** 的 return」，而非「最后一条 return」。
+
+### 状态
+
+- 已落地：§7.5 第 3 条数值、§7.7 第 1 条标记解决。
+- 未闭合：DA40 归因实验（task-3，`s-attrib2` 进行中）；G6 口径；G3 语料债。
+- 注意：`s-itern2` 报告 `native/ghidra-native/src/db/ffi_bmgr.rs` 出现 ` M`（159+/12−，mtime 14:20:39），属 task-3 并发写范围，非本轮改动；DLL 由 `:DB:jar` 触发重建为 `e973edcc…`（gitignored 产物）。
 ## DA40 — L0 未归因开销（约 2.5 µs/call）必须先查清，L1 结论改为「有条件可行」
 
 日期：2026-11-27
@@ -587,6 +623,7 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
 - 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
 - DA40：已落地（用户 m11955 三点修正：余量比错对象、L1 漏 change-map 前提、页批量收益算高；§7.5 重写为「前提 0 + 创建带回第一页 + 2.6M/0.8 µs + 有条件可行」；归因实验 task-3 与 iterNext 复测 task-4 已派发）。
 - DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
 - 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）均已判定；**G6 未达门，口径待定（D2-c 进 L1 / 降级 / 推到 L1）**；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
