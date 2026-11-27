@@ -4,6 +4,32 @@
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
 > 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA52 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
 
+## DA53 — L1 B1 实现与功能验收通过（2026-11-28）
+
+依据：`design/l1-b1-design.md`（DA52）、`L1-B1-ACCEPTANCE.md`、分支 `l1/b1` 提交 `4d9bc097c4`..`c9e0d3b7c8b`。
+
+### 决定
+
+- **B1 功能验收通过**：ChangeMap/ChangeMapFile、ChainedBuffer 全格式骨架与 exercised 子集、`gn_changemap_*` ABI、Java 门面、双开关资格闸门、按实例 `handleCalls` 均已落地。
+- 真实 ProgramDB 打开周期正向门禁：主实例 `impl=NATIVE`、`sourceClass=db.buffers.LocalManagedBufferFile`、`handleCalls=3534`（save 后 7944）、change-map 回退 WARN=0；无崩溃恢复 WARN 存在。
+- 负向门禁：关闭 `ghidra.db.nativeManaged.enabled` 后同一主实例 `impl=JAVA`、`handleCalls=0`、回退 WARN 存在，判据有鉴别力。
+- 换源/checkpoint 压平在 native 与 Java 两模式均通过：`atCheckpoint=true`、undo/redo 清空、`isChanged=false`、替换 buffer 与 freeList 正确。
+- 生产开关仍默认关闭；B1 不设 G6；native managed 无崩溃恢复的限制保留到 B2。
+
+### 证据
+
+- `cargo test --lib`：124 passed / 0 failed。
+- native managed DB 功能测试：`BufferMgrTest` 9/9、`ChangeMapFileNativeTest` 10/10、`LocalBufferFileTest` 3/3、`VersionFileTest` 1/1、`VersionedLocalBufferFileTest` 8/8，合计 31/31，0 skip。
+- 真实 headless 打开周期：`B1OpenCycleScript` 正/负两轮均 `B1_RESULT PASS`；读写、undo/redo、save 后 checkpoint 压平通过。
+- `B1ManagedSwitchTest`：native 与 Java 两模式均 `B1_RESULT PASS`。
+- 完整命令、环境与输出见 `docs/programdb/L1-B1-ACCEPTANCE.md`。
+
+### 状态
+
+- DA53：已落地。B1 收官；B2 RecoveryFile/RecoveryMgr 与 B3 VersionFile/Handler 按 DA51 继续。
+
+---
+
 ## DA52 — B1 详细设计评审：有条件通过（ChainedBuffer 口径需拍板）（2026-11-27）
 
 依据：`design/l1-b1-design.md`（s-b1design 草案，720 行，10 节 + Q1–Q10）。协调者读完并逐项复核。
@@ -37,7 +63,8 @@
 
 ### 状态
 
-- DA52：已落地。B1 详细设计有条件通过；`design/l1-b1-design.md` 状态行更新为「已评审（DA52 有条件通过）」；B1 实施可开工（待用户授权）。
+- DA52：已落地。B1 详细设计有条件通过；`design/l1-b1-design.md` 状态行更新为「已评审（DA52 有条件通过）」；B1 实施可开工（待用户授权）。**后续状态：已由 DA53 实现并验收通过。**
+- DA53：已落地。B1 功能验收通过；真实打开周期按实例三判据与负向验证均 PASS，Rust 124/124、DB 相关 31/31；生产开关仍默认关闭，崩溃恢复留 B2。
 
 ## DA25 — A 模式改为过渡期 + `.gbf` 默认写旧格式（2026-11-26）
 
@@ -1011,4 +1038,4 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 - DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
 - DA40：已落地（用户 m11955 三点修正：余量比错对象、L1 漏 change-map 前提、页批量收益算高；§7.5 重写为「前提 0 + 创建带回第一页 + 2.6M/0.8 µs + 有条件可行」；归因实验 task-3 与 iterNext 复测 task-4 已派发）。
 - DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移），A4/A5/A6/C1/C2 待决**。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移）；B1 已由 DA53 实现并验收通过，B2/B3 待实施；A4/A5/A6/C1/C2 待决**。

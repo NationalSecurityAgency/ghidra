@@ -1,6 +1,6 @@
-# L1 第 1 步 · 里程碑 B1 详细设计（草案）
+# L1 第 1 步 · 里程碑 B1 详细设计（已实现）
 
-> 状态：**已评审（DA52 有条件通过）；ChainedBuffer 口径按 DA52 决定：按全格式设计、B1 只实现 ChangeMapFile exercised 子集 + 全格式骨架，其余节点操作留 L2；B1 实施可开工（待用户授权）。**
+> 状态：**已实现并通过 B1 功能验收（DA53，2026-11-28）**；ChainedBuffer 按 DA52 口径完成全格式骨架与 ChangeMapFile exercised 子集，其余节点操作留 L2；生产开关仍默认关闭，native managed 无崩溃恢复的限制由 B2 补齐。
 > 权威依据：DA51 / DA50 / DA32 / DA34 / DA27（`docs/programdb/decision-log.md`）、
 > `docs/programdb/design/l1-design.md`、`docs/programdb/design/l1-step1-cost-estimate.md`、
 > 侦察报告 `FMT.md` / `FLOW.md`（`C:\Users\qiang\AppData\Local\Temp\l1-cost\`）。
