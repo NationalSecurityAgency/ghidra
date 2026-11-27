@@ -8,6 +8,8 @@
 
 pub mod bfile;
 pub mod bmgr;
+pub mod chained;
+pub mod changemap;
 pub mod ffi_bfile;
 pub mod ffi_bmgr;
 pub mod gbf;
