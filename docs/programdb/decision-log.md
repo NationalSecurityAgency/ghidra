@@ -388,6 +388,38 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
 - 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
 
+## DA47 — G3 第1批盘点：本地已有大语料可用，跨架构/旧版本仍是缺口
+
+日期：2026-11-27
+执行：`s-g3inv`（task-7，只读），原始数据 `%TEMP%\g3-inventory\INVENTORY.md`（附 `g3-project-rows.tsv`、`g3-build-rows.tsv`）。
+
+### 发现
+
+- ExerciseFiles：46 文件 / 371,285 B；16 个 ELF64 LE x86-64、3 个 PE32 x86、27 个源码/文本；最大仅 110,592 B ⇒ **不能覆盖 >10 MB 多 block**。
+- 构建产物：`DB.jar` 362,004 B、`DB-test.jar` 127,122 B、`ghidra_native.dll` 374,272 B（PE32+ x86-64、`machine=0x8664`、`magic=0x020B`）。
+- 工程残留：仓库内 22 匹配 / 2,598,843 B；`%TEMP%` 1,135 匹配 / 3,205,431,579 B；**276 个 `.gpr` 工程、15 个 `.gbf` ≥10 MB**。
+- 最佳大语料：`cp-headless-proj\{CPProj,CPProf,CPRereg}.gpr` 各约 528,121,856 B / 4 GBF；`cp-ab-a1..a6`、`cp-byteaddr-b1..b6` 各约 175 MB / 1 GBF；`e2e-proj3\E2ECandidate5.gpr`/`E2EGolden5.gpr` 各 12,320,768 B / 4 GBF（**有 Candidate/Golden 配对**）。
+- 跨架构：工程元数据提到 `arm-delay.bin`/`mips-delay.bin`/`x86-64.bin`/`arm-golden.bin`，但原始源大多找不到；`%TEMP%\arm-sample.elf` 实为 **ELF64 BE、e_machine=22 (EM_PPC)**，不是 ARM。
+- 风险③：276 个临时工程创建时间 2026-11-23～27，均非旧 release ⇒ 需要外部旧工程。风险②只作结构推断，本轮未打开 DB 验证表数。
+
+### 推荐顺序（协调者建议）
+
+1. `cp-headless-proj\CPProj.gpr`（528 MB / 4 GBF）：导入 ON/OFF + 导出位相同；打开 ON vs 纯 Java。
+2. `cp-ab-a1\CPAB.gpr`（175 MB / 单 GBF）：分裂路径。
+3. `e2e-proj3` Candidate/Golden 配对（12 MB / 4 GBF）：最短闭环。
+4. `l0-mvp5\g5\b2b*`：多 GBF 打开周期。
+5. 跨架构补充：先找回源，或把 `arm-sample.elf`（实为 PPC 大端）当大端样本。
+
+### 缺口
+
+- ①需稳定归档 >10 MB 多 GBF 语料及源哈希（现在都在 `%TEMP%`，会被清理）。
+- ②需合成多表/变长字段 DB 并给出表数元数据（本轮只作结构推断）。
+- ③必须外部旧 Ghidra release 工程（现有全部是最近 4 天创建的）。
+- ④需稳定 ARM/MIPS/AArch64/RISC-V 与 >10 MB 大端样本（`arm-sample.elf` 实为 PPC）。
+
+### 状态
+
+- task-7 completed；第 2–4 批未开始；L1 实施未开始。
 ## DA46 — L0 收口裁决（用户 m12096）：G6 FAIL 已知不再修、native 默认关闭、L0 功能达标；G6 硬门禁原样迁 L1
 
 日期：2026-11-27
@@ -805,6 +837,7 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
 - 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA47：已落地（G3 第1批盘点：本地有 15 个 ≥10 MB .gbf、276 个 .gpr，最佳 CPProj 528 MB/4 GBF 与 e2e-proj3 Candidate/Golden 配对；跨架构/旧版本仍是缺口；原始 `%TEMP%\g3-inventory\INVENTORY.md`）。
 - DA46：已落地（L0 收口：G6 FAIL 已知不再修、buffer 级过边界注定负收益 +38.5%、native 默认关闭、功能达标收口；L1 的 G6 硬门禁 ≤+2.1 s 导入+打开双周期原样迁移；G3 盘点 task-7 已派）。
 - DA45：已落地（实验2：Data 表竖切原型记录级含编解码 124–135 ns/call ≤ 0.78 µs；L1 定案逐条 + 迭代器首页带回，不做批量 ABI/不上移 manager；DA42 的 1.26 µs 非硬下限；原型在 worktree l1/proto 隔离、未合并）。
 - DA44：已落地（实验1：分配/GC 放大属实，胶水 993→286 ns、FFI 213→203 ns，46 GB 分配全消；固定成本 0.65 µs < 0.78 µs 硬预算，编解码余量仅 0.36 s；G2-sem 8/8、回退干净；1.47 s 非硬预算，已纠正口径）。
