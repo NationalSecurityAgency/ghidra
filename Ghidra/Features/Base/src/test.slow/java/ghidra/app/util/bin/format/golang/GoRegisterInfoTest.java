@@ -119,7 +119,7 @@ public class GoRegisterInfoTest extends AbstractGhidraHeadlessIntegrationTest {
 			for (GoVer ver : align64FeatureRange) {
 				GoApiSnapshot gas = GoApiSnapshot.get(ver, "386", "linux", TaskMonitor.DUMMY);
 				try (GoRttiMapper goBinary =
-					new GoRttiMapper(program, null, 4 /*sizeof(32bit_ptr)*/, ver, gas)) {
+					new GoRttiMapper(program, null, 4 /*sizeof(32bit_ptr)*/, ver, gas, null)) {
 
 					Structure i64 = (Structure) goBinary.getGoTypes()
 							.getSnapshotDataType(GoSymbolName.parseTypeName("main.PIUS"),
@@ -156,7 +156,7 @@ public class GoRegisterInfoTest extends AbstractGhidraHeadlessIntegrationTest {
 			for (GoVer ver : align64FeatureRange) {
 				GoApiSnapshot gas = GoApiSnapshot.get(ver, "amd64", "linux", TaskMonitor.DUMMY);
 				try (GoRttiMapper goBinary =
-					new GoRttiMapper(program, null, 8 /*sizeof(64bit_ptr)*/, ver, gas)) {
+					new GoRttiMapper(program, null, 8 /*sizeof(64bit_ptr)*/, ver, gas, null)) {
 
 					Structure i64 = (Structure) goBinary.getGoTypes()
 							.getSnapshotDataType(GoSymbolName.parseTypeName("main.PIUS"),

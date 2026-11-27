@@ -127,7 +127,7 @@ public class GolangSymbolAnalyzer extends AbstractAnalyzer {
 		aam = AutoAnalysisManager.getAnalysisManager(program);
 
 		if (!analyzerOptions.fallbackGoVer.isEmpty()) {
-			GoBuildInfo.setFallbackVersion(program, analyzerOptions.fallbackGoVer);
+			GoRttiMapper.setFallbackVersion(program, analyzerOptions.fallbackGoVer);
 		}
 
 		goBinary = GoRttiMapper.getSharedGoBinary(program, monitor);
@@ -1310,7 +1310,8 @@ public class GolangSymbolAnalyzer extends AbstractAnalyzer {
 
 		static final String FALLBACK_GOVER_OPTIONNAME = "Fallback Go Version";
 		static final String FALLBACK_GOVER_DESC = """
-				Go version to use if the Go metadata has been obfuscated.
+				Go version (or range) to use if the Go metadata has been obfuscated.
+				Examples: "1.15", or "1.15-1.18"
 				""";
 
 		public String fallbackGoVer;
