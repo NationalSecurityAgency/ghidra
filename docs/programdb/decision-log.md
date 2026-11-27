@@ -388,6 +388,34 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
 - 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
 
+## DA46 — L0 收口裁决（用户 m12096）：G6 FAIL 已知不再修、native 默认关闭、L0 功能达标；G6 硬门禁原样迁 L1
+
+日期：2026-11-27
+来源：用户 m12096。
+
+### 用户裁决（逐条）
+
+1. **ABI 形状定案**：L1 走逐条记录级 + 迭代器创建带回首页（DA45）。
+2. **L0 G6 记为 FAIL，已知、不再修**。结论写成「buffer 级过边界的形状注定是负收益，+38.5%」。
+3. **生产环境 native 开关默认关闭**（已核实：`ghidra.db.nativeBuffers.enabled` 在 `NativeBufferBackend.java:65`、`:373-375` 与 `ghidra.db.nativeBufferMgr.enabled` 在 `NativeBufferMgrBackend.java:78`、`:483` 与 `BufferMgr.java:56` 均默认 false）。
+4. **L0 按功能达标收口**（G0/G1/G2-sem/G3/G4/G5/G7/G8 全部有证据通过）。
+5. **L1 的 G6 原样迁过来作为硬门禁**：同一配方（无 JFR 交替跑），端到端墙钟 ≤+5%（基线 42.7 s ⇒ ≤+2.1 s），**导入和打开两个周期都要测**，任一超 2.1 s ⇒ FAIL。
+6. 用户问 G3 建议，协调者给出四批性价比方案；用户 m12107「ok」批准第 1 批（只读盘点），已派 s-g3inv / task-7。
+
+### 决定与落地
+
+- `docs/programdb/MVP-ACCEPTANCE.md`：头部结论改为「功能达标、G6 FAIL 已知不再修、默认关闭、L0 功能达标收口」；G6 行改为「FAIL 已知不再修 + buffer 级过边界注定负收益 +38.5%」；新增 §9「L1 的 G6 硬门禁」（指标/门槛/周期/配方/判定/依据，注明分母 2.68M 与 L0 的 5.54M 不可混用）。提交 `40dd5e6643`。
+- G3 盘点（task-7）进行中：只读列 `GhidraDocs\GhidraClass\ExerciseFiles\`、构建产物、残留工程，按四类风险标注，产出 `%TEMP%\g3-inventory\INVENTORY.md`。
+
+### 教训
+
+- L0 的失败不是实现质量问题，是**边界层级选错**：buffer 级每 4 KB 一次 downcall，形状注定负收益；L1 把边界上移到记录级后，单次成本从 7,635 ns（L0 Java 路径）降到 124–135 ns（含编解码）。
+- 性能门禁必须写清分母口径（L0 5.54M buffer 调用 vs L1 2.68M 记录调用），否则数字不可比。
+
+### 状态
+
+- 已落地：task-5/task-6 completed；DA45（L1 ABI 定案）；L0 收口（`40dd5e6643`）；task-7 派发。
+- 未闭合：G3 盘点结果；G3 第 2–4 批；原型分支 `l1/proto` 去留；L1 实施（正式 B+树、全表迁移、迭代器路由）未开始。
 ## DA45 — 实验2（L1 竖切原型）：记录级含编解码 124–135 ns/call ≤ 0.78 µs，L1 走逐条 + 迭代器首页带回
 
 日期：2026-11-27
@@ -777,6 +805,7 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
 - 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA46：已落地（L0 收口：G6 FAIL 已知不再修、buffer 级过边界注定负收益 +38.5%、native 默认关闭、功能达标收口；L1 的 G6 硬门禁 ≤+2.1 s 导入+打开双周期原样迁移；G3 盘点 task-7 已派）。
 - DA45：已落地（实验2：Data 表竖切原型记录级含编解码 124–135 ns/call ≤ 0.78 µs；L1 定案逐条 + 迭代器首页带回，不做批量 ABI/不上移 manager；DA42 的 1.26 µs 非硬下限；原型在 worktree l1/proto 隔离、未合并）。
 - DA44：已落地（实验1：分配/GC 放大属实，胶水 993→286 ns、FFI 213→203 ns，46 GB 分配全消；固定成本 0.65 µs < 0.78 µs 硬预算，编解码余量仅 0.36 s；G2-sem 8/8、回退干净；1.47 s 非硬预算，已纠正口径）。
 - DA43：已落地（用户 m12043 预算倒推 0.78 µs/call；两个待验推论：环境放大 1.26 µs、胶水可压到 200 ns；先做实验1 去 4 KB 拷贝与实验2 L1 竖切原型，再定 ABI；DA42 的「逐条不可行」降为上限结论）。
