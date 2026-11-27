@@ -1,0 +1,107 @@
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava
+
+> Task :Generic:compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :DB:compileJava
+Note: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\src\main\java\db\FieldIndexTable.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+
+> Task :DB:classes
+> Task :DB:compileTestJava
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses
+> Task :Generic:processResources
+> Task :Generic:classes
+> Task :Generic:jar
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes
+> Task :Utility:jar
+[L0] nativeBufferMgr downcalls=28
+[L0] nativeBufferMgr downcalls=28
+
+> Task :DB:test
+:DB:test started: Sat Nov 28 02:51:56 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l1b1\build/output
+Test Temp Dir: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build
+Test Report Dir: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\JUnit\reports
+Java Debug Port: 18403
+
+ChangeMapFileNativeTest > nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_82e5c949-5a0d-4d90-b642-404ac6bb59ef\temp.data
+    02:51:58 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    02:51:58 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_82e5c949-5a0d-4d90-b642-404ac6bb59ef\temp.data\application.log   (LoggingInitialization.java:56) 
+    02:51:58 DEBUG Sat Nov 28 02:51:58 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted *****   (AbstractGenericTest.java:121) 
+    02:51:58 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:350) 
+    02:51:58 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:304) 
+    02:51:58 WARN  L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr land in B2) - data written since last save is lost on crash. Test-switch only.   (BufferMgr.java:313) 
+    02:51:58 ERROR L0 native BufferMgr: cannot re-open the native manager on the new source file (gn_bmgr_open: 系统找不到指定的文件。 (os error 2)); the manager is now unusable java.io.IOException: gn_bmgr_open: 系统找不到指定的文件。 (os error 2)
+    	at db.buffers.NativeBufferMgrBackend.check(NativeBufferMgrBackend.java:1436)
+    	at db.buffers.NativeBufferMgrBackend.open(NativeBufferMgrBackend.java:636)
+    	at db.buffers.BufferMgr.doSetSourceFile(BufferMgr.java:1315)
+    	at db.buffers.BufferMgr.setDBVersionedSourceFile(BufferMgr.java:1496)
+    	at db.buffers.ChangeMapFileNativeTest.nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted(ChangeMapFileNativeTest.java:374)
+    	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+    	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+    	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+    	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+    	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+    	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+    	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+    	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+    	at generic.test.TestThread.run(TestThread.java:106)
+      (BufferMgr.java:1333) 
+    02:51:58 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.ChangeMapFileNativeTest$2 handleCalls=1   (BufferMgr.java:634) 
+    02:51:58 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted ✓	   (AbstractGenericTest.java:121) 
+
+ChangeMapFileNativeTest > nativeSourceSwitchReplacesParametersForSaveAndSaveAs STANDARD_OUT
+    02:51:58 DEBUG Sat Nov 28 02:51:58 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - nativeSourceSwitchReplacesParametersForSaveAndSaveAs *****   (AbstractGenericTest.java:121) 
+    02:51:58 INFO  L1-B1 native change-map backend ACTIVE   (NativeChangeMapBackend.java:117) 
+    02:51:58 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=3   (BufferMgr.java:634) 
+    02:51:58 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeSourceSwitchReplacesParametersForSaveAndSaveAs ✓	   (AbstractGenericTest.java:121) 
+:DB:test ended: Sat Nov 28 02:51:58 JST 2026
+:DB:test elapsed time: 0:00:01
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1b1/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 15s
+8 actionable tasks: 8 executed

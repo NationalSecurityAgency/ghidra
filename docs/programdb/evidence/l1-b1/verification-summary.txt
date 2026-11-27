@@ -1,18 +1,26 @@
 L1 B1 final verification summary
 Date: 2026-11-28 (Asia/Tokyo)
+Product head: 97c29ea196
 
 Rust:
   cargo test --lib
   124 passed / 0 failed / 0 ignored
 
 DB selected suites:
-  native managed ON: 34 tests / 0 failures / 0 errors / 0 skipped
-  native managed OFF: 34 tests / 0 failures / 0 errors / 0 skipped
+  native managed ON: 41 tests / 0 failures / 0 errors / 0 skipped
+  native managed OFF: 41 tests / 0 failures / 0 errors / 0 skipped
   BufferMgrTest: 9
-  ChangeMapFileNativeTest: 13
+  ChangeMapFileNativeTest: 20
   LocalBufferFileTest: 3
   VersionFileTest: 1
   VersionedLocalBufferFileTest: 8
+
+Final-review fix wave:
+  native VersionFile old-buffer ordering: RED -> GREEN
+  source-switch parameter replacement/failure retention: RED -> GREEN
+  real change-map checkin selection/readback/freeList/LIFO: RED -> GREEN
+  scoped re-review: all 3 findings ADDRESSED; no new Critical/Important breakage
+  raw RED/GREEN logs: final-fix/
 
 Real ProgramDB open cycle:
   native: B1_OPEN handleCalls=3534; B1_AFTER_SAVE handleCalls=7944; B1_RESULT PASS expectNative=true

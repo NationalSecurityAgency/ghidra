@@ -48,73 +48,73 @@ Note: Recompile with -Xlint:removal for details.
 > Task :Utility:jar
 
 > Task :DB:test
-:DB:test started: Sat Nov 28 02:03:37 JST 2026
+:DB:test started: Sat Nov 28 03:17:53 JST 2026
 Test Machine Name: wzq
 Root Test Dir: build
 Test Output Dir: D:\prog\github\ghidra-l1b1\build/output
 Test Temp Dir: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build
 Test Report Dir: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\JUnit\reports
-Java Debug Port: 18348
+Java Debug Port: 18323
 
 BufferMgrTest > testRedo STANDARD_OUT
-    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_7f71241b-0017-422a-b4a9-50b50029463c\temp.data
-    02:03:39 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
-    02:03:39 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_7f71241b-0017-422a-b4a9-50b50029463c\temp.data\application.log   (LoggingInitialization.java:56) 
-    02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_b83f65cb-4842-4352-95f7-1ac96e58c4cc\temp.data
+    03:17:55 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    03:17:55 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_b83f65cb-4842-4352-95f7-1ac96e58c4cc\temp.data\application.log   (LoggingInitialization.java:56) 
+    03:17:55 DEBUG Sat Nov 28 03:17:55 JST 2026
     ***** STARTING Test: BufferMgrTest - testRedo *****   (AbstractGenericTest.java:121) 
-    02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testRedo ✓	   (AbstractGenericTest.java:121) 
+    03:17:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:55 DEBUG 	✓ PASSED Test: BufferMgrTest - testRedo ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testSave STANDARD_OUT
-    02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+    03:17:55 DEBUG Sat Nov 28 03:17:55 JST 2026
     ***** STARTING Test: BufferMgrTest - testSave *****   (AbstractGenericTest.java:121) 
-    02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testSave ✓	   (AbstractGenericTest.java:121) 
+    03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testSave ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testUndo STANDARD_OUT
-    02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+    03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
     ***** STARTING Test: BufferMgrTest - testUndo *****   (AbstractGenericTest.java:121) 
-    02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndo ✓	   (AbstractGenericTest.java:121) 
+    03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndo ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testUndoAll STANDARD_OUT
-    02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+    03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
     ***** STARTING Test: BufferMgrTest - testUndoAll *****   (AbstractGenericTest.java:121) 
-    02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndoAll ✓	   (AbstractGenericTest.java:121) 
+    03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndoAll ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testUpdateBuffer STANDARD_OUT
-    02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+    03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
     ***** STARTING Test: BufferMgrTest - testUpdateBuffer *****   (AbstractGenericTest.java:121) 
-    02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testUpdateBuffer ✓	   (AbstractGenericTest.java:121) 
+    03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testUpdateBuffer ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testDeleteBuffer STANDARD_OUT
-    02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+    03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
     ***** STARTING Test: BufferMgrTest - testDeleteBuffer *****   (AbstractGenericTest.java:121) 
-    02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testDeleteBuffer ✓	   (AbstractGenericTest.java:121) 
+    03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testDeleteBuffer ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testRollback STANDARD_OUT
-    02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+    03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
     ***** STARTING Test: BufferMgrTest - testRollback *****   (AbstractGenericTest.java:121) 
-    02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testRollback ✓	   (AbstractGenericTest.java:121) 
+    03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testRollback ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testSaveAs STANDARD_OUT
-    02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+    03:17:57 DEBUG Sat Nov 28 03:17:57 JST 2026
     ***** STARTING Test: BufferMgrTest - testSaveAs *****   (AbstractGenericTest.java:121) 
-    02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testSaveAs ✓	   (AbstractGenericTest.java:121) 
+    03:17:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:17:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testSaveAs ✓	   (AbstractGenericTest.java:121) 
 
 BufferMgrTest > testCreateBuffer STANDARD_OUT
-    02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+    03:17:57 DEBUG Sat Nov 28 03:17:57 JST 2026
     ***** STARTING Test: BufferMgrTest - testCreateBuffer *****   (AbstractGenericTest.java:121) 
-    02:03:40 ERROR >>>>>>>>>>>>>>>> Expected Exception   (BufferMgrTest.java:142) 
-    02:03:40 ERROR <<<<<<<<<<<<<<<< End Expected Exception   (BufferMgrTest.java:150) 
-    02:03:40 ERROR BufferMgr buffer release failed ghidra.util.exception.AssertException: Unexpected Error
+    03:17:57 ERROR >>>>>>>>>>>>>>>> Expected Exception   (BufferMgrTest.java:142) 
+    03:17:57 ERROR <<<<<<<<<<<<<<<< End Expected Exception   (BufferMgrTest.java:150) 
+    03:17:57 ERROR BufferMgr buffer release failed ghidra.util.exception.AssertException: Unexpected Error
     	at db.buffers.JavaBufferMgr.releaseCleanBuffer(JavaBufferMgr.java:1094)
     	at db.buffers.JavaBufferMgr.releaseBuffer(JavaBufferMgr.java:1055)
     	at db.buffers.BufferMgr.releaseBuffer(BufferMgr.java:761)
@@ -129,220 +129,305 @@ BufferMgrTest > testCreateBuffer STANDARD_OUT
     	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
     	at generic.test.TestThread.run(TestThread.java:106)
       (JavaBufferMgr.java:1077) 
-    02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testCreateBuffer ✓	   (AbstractGenericTest.java:121) 
+    03:17:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testCreateBuffer ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > managedSourceWithB1OffUsesJavaFallback STANDARD_OUT
-    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_daf1f367-a6ce-4535-87b1-4302f7c5f9b7\temp.data
-    02:03:42 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
-    02:03:42 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_daf1f367-a6ce-4535-87b1-4302f7c5f9b7\temp.data\application.log   (LoggingInitialization.java:56) 
-    02:03:42 DEBUG Sat Nov 28 02:03:42 JST 2026
+    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_f7abdbd2-5204-4680-bf7a-2dff625ef9c9\temp.data
+    03:17:59 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    03:17:59 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_f7abdbd2-5204-4680-bf7a-2dff625ef9c9\temp.data\application.log   (LoggingInitialization.java:56) 
+    03:17:59 DEBUG Sat Nov 28 03:17:59 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - managedSourceWithB1OffUsesJavaFallback *****   (AbstractGenericTest.java:121) 
-    02:03:42 WARN  L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr   (BufferMgr.java:330) 
-    02:03:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:42 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - managedSourceWithB1OffUsesJavaFallback ✓	   (AbstractGenericTest.java:121) 
+    03:17:59 WARN  L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr   (BufferMgr.java:330) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:17:59 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - managedSourceWithB1OffUsesJavaFallback ✓	   (AbstractGenericTest.java:121) 
+
+ChangeMapFileNativeTest > nativeChangeMapCheckinMatchesJavaSelectionReadbackAndLifoReuse STANDARD_OUT
+    03:17:59 DEBUG Sat Nov 28 03:17:59 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - nativeChangeMapCheckinMatchesJavaSelectionReadbackAndLifoReuse *****   (AbstractGenericTest.java:121) 
+    03:17:59 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:350) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:17:59 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:304) 
+    03:17:59 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=21   (BufferMgr.java:634) 
+    03:17:59 WARN  L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr land in B2) - data written since last save is lost on crash. Test-switch only.   (BufferMgr.java:313) 
+    03:18:00 INFO  L1-B1 native change-map backend ACTIVE   (NativeChangeMapBackend.java:117) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=30   (BufferMgr.java:634) 
+    03:18:00 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeChangeMapCheckinMatchesJavaSelectionReadbackAndLifoReuse ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > missingIndexCountParameterErrorsMatchInJavaAndNativeModes STANDARD_OUT
-    02:03:42 DEBUG Sat Nov 28 02:03:42 JST 2026
+    03:18:00 DEBUG Sat Nov 28 03:18:00 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - missingIndexCountParameterErrorsMatchInJavaAndNativeModes *****   (AbstractGenericTest.java:121) 
-    02:03:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:42 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:350) 
-    02:03:42 INFO  L1-B1 native change-map backend ACTIVE   (NativeChangeMapBackend.java:117) 
-    02:03:42 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - missingIndexCountParameterErrorsMatchInJavaAndNativeModes ✓	   (AbstractGenericTest.java:121) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - missingIndexCountParameterErrorsMatchInJavaAndNativeModes ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > cachedChangeMapBackendStillHonorsL0Switch STANDARD_OUT
-    02:03:42 DEBUG Sat Nov 28 02:03:42 JST 2026
+    03:18:00 DEBUG Sat Nov 28 03:18:00 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - cachedChangeMapBackendStillHonorsL0Switch *****   (AbstractGenericTest.java:121) 
-    02:03:43 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - cachedChangeMapBackendStillHonorsL0Switch ✓	   (AbstractGenericTest.java:121) 
+    03:18:00 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - cachedChangeMapBackendStillHonorsL0Switch ✓	   (AbstractGenericTest.java:121) 
+
+ChangeMapFileNativeTest > javaChangeMapCheckinSelectsChangesAndPreservesLifoReuse STANDARD_OUT
+    03:18:00 DEBUG Sat Nov 28 03:18:00 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - javaChangeMapCheckinSelectsChangesAndPreservesLifoReuse *****   (AbstractGenericTest.java:121) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=30   (BufferMgr.java:634) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21   (BufferMgr.java:634) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:01 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - javaChangeMapCheckinSelectsChangesAndPreservesLifoReuse ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > backendCountsTransactionAndSaveCallsButNotProbes STANDARD_OUT
-    02:03:43 DEBUG Sat Nov 28 02:03:43 JST 2026
+    03:18:01 DEBUG Sat Nov 28 03:18:01 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - backendCountsTransactionAndSaveCallsButNotProbes *****   (AbstractGenericTest.java:121) 
-    02:03:43 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - backendCountsTransactionAndSaveCallsButNotProbes ✓	   (AbstractGenericTest.java:121) 
+    03:18:01 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - backendCountsTransactionAndSaveCallsButNotProbes ✓	   (AbstractGenericTest.java:121) 
+
+ChangeMapFileNativeTest > javaSourceSwitchReplacesParametersForSaveAndSaveAs STANDARD_OUT
+    03:18:01 DEBUG Sat Nov 28 03:18:01 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - javaSourceSwitchReplacesParametersForSaveAndSaveAs *****   (AbstractGenericTest.java:121) 
+    03:18:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:01 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - javaSourceSwitchReplacesParametersForSaveAndSaveAs ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > managedSourceWithBothSwitchesUsesNative STANDARD_OUT
-    02:03:43 DEBUG Sat Nov 28 02:03:43 JST 2026
+    03:18:01 DEBUG Sat Nov 28 03:18:01 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - managedSourceWithBothSwitchesUsesNative *****   (AbstractGenericTest.java:121) 
-    02:03:43 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:304) 
-    02:03:43 WARN  L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr land in B2) - data written since last save is lost on crash. Test-switch only.   (BufferMgr.java:313) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=2   (BufferMgr.java:634) 
-    02:03:43 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - managedSourceWithBothSwitchesUsesNative ✓	   (AbstractGenericTest.java:121) 
+    03:18:01 WARN  L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr land in B2) - data written since last save is lost on crash. Test-switch only.   (BufferMgr.java:313) 
+    03:18:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=2   (BufferMgr.java:634) 
+    03:18:01 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - managedSourceWithBothSwitchesUsesNative ✓	   (AbstractGenericTest.java:121) 
+
+ChangeMapFileNativeTest > nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted STANDARD_OUT
+    03:18:01 DEBUG Sat Nov 28 03:18:01 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted *****   (AbstractGenericTest.java:121) 
+    03:18:01 ERROR L0 native BufferMgr: cannot re-open the native manager on the new source file (gn_bmgr_open: 系统找不到指定的文件。 (os error 2)); the manager is now unusable java.io.IOException: gn_bmgr_open: 系统找不到指定的文件。 (os error 2)
+    	at db.buffers.NativeBufferMgrBackend.check(NativeBufferMgrBackend.java:1436)
+    	at db.buffers.NativeBufferMgrBackend.open(NativeBufferMgrBackend.java:636)
+    	at db.buffers.BufferMgr.doSetSourceFile(BufferMgr.java:1348)
+    	at db.buffers.BufferMgr.setDBVersionedSourceFile(BufferMgr.java:1529)
+    	at db.buffers.ChangeMapFileNativeTest.nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted(ChangeMapFileNativeTest.java:376)
+    	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+    	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+    	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+    	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+    	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+    	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+    	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+    	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+    	at generic.test.TestThread.run(TestThread.java:106)
+      (BufferMgr.java:1366) 
+    03:18:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.ChangeMapFileNativeTest$2 handleCalls=1   (BufferMgr.java:634) 
+    03:18:01 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > canRecoverReportsDiskSnapshotAfterB1IsReenabled STANDARD_OUT
-    02:03:43 DEBUG Sat Nov 28 02:03:43 JST 2026
+    03:18:01 DEBUG Sat Nov 28 03:18:01 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - canRecoverReportsDiskSnapshotAfterB1IsReenabled *****   (AbstractGenericTest.java:121) 
-    02:03:43 WARN  L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr   (BufferMgr.java:330) 
-    02:03:43 INFO  Sat Nov 28 02:03:43 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_daf1f367-a6ce-4535-87b1-4302f7c5f9b7\temp.data\generic.test.temp.dir12957822597669686029\ChangeMapFileNativeTest\snapshotA.grf   (RecoveryMgr.java:385) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - canRecoverReportsDiskSnapshotAfterB1IsReenabled ✓	   (AbstractGenericTest.java:121) 
+    03:18:01 WARN  L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr   (BufferMgr.java:330) 
+    03:18:01 INFO  Sat Nov 28 03:18:01 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_f7abdbd2-5204-4680-bf7a-2dff625ef9c9\temp.data\generic.test.temp.dir14377488355874455918\ChangeMapFileNativeTest\snapshotA.grf   (RecoveryMgr.java:385) 
+    03:18:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:01 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - canRecoverReportsDiskSnapshotAfterB1IsReenabled ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > nativeManagedSaveWritesReadableChangeMap STANDARD_OUT
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:634) 
-    02:03:43 DEBUG Sat Nov 28 02:03:43 JST 2026
+    03:18:01 DEBUG Sat Nov 28 03:18:01 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - nativeManagedSaveWritesReadableChangeMap *****   (AbstractGenericTest.java:121) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=3   (BufferMgr.java:634) 
-    02:03:43 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeManagedSaveWritesReadableChangeMap ✓	   (AbstractGenericTest.java:121) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=37   (BufferMgr.java:634) 
+    03:18:02 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeManagedSaveWritesReadableChangeMap ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > existingMapUpdateUsesPersistedIndexCountAfterTruncateRegrow STANDARD_OUT
-    02:03:43 DEBUG Sat Nov 28 02:03:43 JST 2026
+    03:18:02 DEBUG Sat Nov 28 03:18:02 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - existingMapUpdateUsesPersistedIndexCountAfterTruncateRegrow *****   (AbstractGenericTest.java:121) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - existingMapUpdateUsesPersistedIndexCountAfterTruncateRegrow ✓	   (AbstractGenericTest.java:121) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:02 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - existingMapUpdateUsesPersistedIndexCountAfterTruncateRegrow ✓	   (AbstractGenericTest.java:121) 
+
+ChangeMapFileNativeTest > nativeManagedSavePreservesModifiedReleasedAndNewBufferHistory STANDARD_OUT
+    03:18:02 DEBUG Sat Nov 28 03:18:02 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - nativeManagedSavePreservesModifiedReleasedAndNewBufferHistory *****   (AbstractGenericTest.java:121) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=13   (BufferMgr.java:634) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18   (BufferMgr.java:634) 
+    03:18:02 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeManagedSavePreservesModifiedReleasedAndNewBufferHistory ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > nativeChangeMapMatchesJavaReadbackAndParameters STANDARD_OUT
-    02:03:43 DEBUG Sat Nov 28 02:03:43 JST 2026
+    03:18:02 DEBUG Sat Nov 28 03:18:02 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - nativeChangeMapMatchesJavaReadbackAndParameters *****   (AbstractGenericTest.java:121) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:44 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeChangeMapMatchesJavaReadbackAndParameters ✓	   (AbstractGenericTest.java:121) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:02 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeChangeMapMatchesJavaReadbackAndParameters ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > changeMapErrorsMatchInJavaAndNativeModes STANDARD_OUT
-    02:03:44 DEBUG Sat Nov 28 02:03:44 JST 2026
+    03:18:02 DEBUG Sat Nov 28 03:18:02 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - changeMapErrorsMatchInJavaAndNativeModes *****   (AbstractGenericTest.java:121) 
-    02:03:44 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:44 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:44 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - changeMapErrorsMatchInJavaAndNativeModes ✓	   (AbstractGenericTest.java:121) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:02 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - changeMapErrorsMatchInJavaAndNativeModes ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > nativeOpenDisposesHandleWhenPostOpenInitializationFails STANDARD_OUT
-    02:03:44 DEBUG Sat Nov 28 02:03:44 JST 2026
+    03:18:02 DEBUG Sat Nov 28 03:18:02 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - nativeOpenDisposesHandleWhenPostOpenInitializationFails *****   (AbstractGenericTest.java:121) 
-    02:03:44 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeOpenDisposesHandleWhenPostOpenInitializationFails ✓	   (AbstractGenericTest.java:121) 
+    03:18:03 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeOpenDisposesHandleWhenPostOpenInitializationFails ✓	   (AbstractGenericTest.java:121) 
+
+ChangeMapFileNativeTest > nativeSourceSwitchReplacesParametersForSaveAndSaveAs STANDARD_OUT
+    03:18:03 DEBUG Sat Nov 28 03:18:03 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - nativeSourceSwitchReplacesParametersForSaveAndSaveAs *****   (AbstractGenericTest.java:121) 
+    03:18:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=5   (BufferMgr.java:634) 
+    03:18:03 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - nativeSourceSwitchReplacesParametersForSaveAndSaveAs ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > changeMapBytesMatchExceptForNondeterministicGbfFileId STANDARD_OUT
-    02:03:44 DEBUG Sat Nov 28 02:03:44 JST 2026
+    03:18:03 DEBUG Sat Nov 28 03:18:03 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - changeMapBytesMatchExceptForNondeterministicGbfFileId *****   (AbstractGenericTest.java:121) 
-    02:03:44 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:44 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - changeMapBytesMatchExceptForNondeterministicGbfFileId ✓	   (AbstractGenericTest.java:121) 
+    03:18:03 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:03 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - changeMapBytesMatchExceptForNondeterministicGbfFileId ✓	   (AbstractGenericTest.java:121) 
 
 ChangeMapFileNativeTest > backendCountsOnlyDataCallsAndPerHandle STANDARD_OUT
-    02:03:44 DEBUG Sat Nov 28 02:03:44 JST 2026
+    03:18:03 DEBUG Sat Nov 28 03:18:03 JST 2026
     ***** STARTING Test: ChangeMapFileNativeTest - backendCountsOnlyDataCallsAndPerHandle *****   (AbstractGenericTest.java:121) 
-    02:03:44 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - backendCountsOnlyDataCallsAndPerHandle ✓	   (AbstractGenericTest.java:121) 
+    03:18:03 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - backendCountsOnlyDataCallsAndPerHandle ✓	   (AbstractGenericTest.java:121) 
 
-[L0] nativeBufferMgr downcalls=57
-[L0] nativeBufferMgr downcalls=57
+ChangeMapFileNativeTest > javaManagedSavePreservesModifiedReleasedAndNewBufferHistory STANDARD_OUT
+    03:18:03 DEBUG Sat Nov 28 03:18:03 JST 2026
+    ***** STARTING Test: ChangeMapFileNativeTest - javaManagedSavePreservesModifiedReleasedAndNewBufferHistory *****   (AbstractGenericTest.java:121) 
+    03:18:03 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:03 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:03 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:03 DEBUG 	✓ PASSED Test: ChangeMapFileNativeTest - javaManagedSavePreservesModifiedReleasedAndNewBufferHistory ✓	   (AbstractGenericTest.java:121) 
+
+[L0] nativeBufferMgr downcalls=250
+[L0] nativeBufferMgr downcalls=250
 
 > Task :DB:test
 
 LocalBufferFileTest > testTempFile STANDARD_OUT
-    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_8b71a533-39ee-40eb-ae15-c6d1cf5c2698\temp.data
-    02:03:46 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
-    02:03:46 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_8b71a533-39ee-40eb-ae15-c6d1cf5c2698\temp.data\application.log   (LoggingInitialization.java:56) 
-    02:03:46 DEBUG Sat Nov 28 02:03:46 JST 2026
+    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_2304da01-0209-4032-8513-c21c99811f3f\temp.data
+    03:18:05 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    03:18:05 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_2304da01-0209-4032-8513-c21c99811f3f\temp.data\application.log   (LoggingInitialization.java:56) 
+    03:18:05 DEBUG Sat Nov 28 03:18:05 JST 2026
     ***** STARTING Test: LocalBufferFileTest - testTempFile *****   (AbstractGenericTest.java:121) 
-    02:03:46 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testTempFile ✓	   (AbstractGenericTest.java:121) 
+    03:18:05 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testTempFile ✓	   (AbstractGenericTest.java:121) 
 
 LocalBufferFileTest > testFileSave STANDARD_OUT
-    02:03:46 DEBUG Sat Nov 28 02:03:46 JST 2026
+    03:18:05 DEBUG Sat Nov 28 03:18:05 JST 2026
     ***** STARTING Test: LocalBufferFileTest - testFileSave *****   (AbstractGenericTest.java:121) 
-    02:03:46 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testFileSave ✓	   (AbstractGenericTest.java:121) 
+    03:18:06 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testFileSave ✓	   (AbstractGenericTest.java:121) 
 
 LocalBufferFileTest > testFileModify STANDARD_OUT
-    02:03:46 DEBUG Sat Nov 28 02:03:46 JST 2026
+    03:18:06 DEBUG Sat Nov 28 03:18:06 JST 2026
     ***** STARTING Test: LocalBufferFileTest - testFileModify *****   (AbstractGenericTest.java:121) 
-    02:03:46 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testFileModify ✓	   (AbstractGenericTest.java:121) 
+    03:18:06 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testFileModify ✓	   (AbstractGenericTest.java:121) 
 
 VersionFileTest > testVersionFile STANDARD_OUT
-    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_8d1d7d68-e545-4f96-88ec-1a5cc1b6e87d\temp.data
-    02:03:48 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
-    02:03:48 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_8d1d7d68-e545-4f96-88ec-1a5cc1b6e87d\temp.data\application.log   (LoggingInitialization.java:56) 
-    02:03:48 DEBUG Sat Nov 28 02:03:48 JST 2026
+    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_a557b1b8-18b8-4d14-b516-9b631034b451\temp.data
+    03:18:08 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    03:18:08 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_a557b1b8-18b8-4d14-b516-9b631034b451\temp.data\application.log   (LoggingInitialization.java:56) 
+    03:18:08 DEBUG Sat Nov 28 03:18:08 JST 2026
     ***** STARTING Test: VersionFileTest - testVersionFile *****   (AbstractGenericTest.java:121) 
-    02:03:48 DEBUG 	✓ PASSED Test: VersionFileTest - testVersionFile ✓	   (AbstractGenericTest.java:121) 
+    03:18:08 DEBUG 	✓ PASSED Test: VersionFileTest - testVersionFile ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testPrivateModify STANDARD_OUT
-    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_1677ad67-c916-40dd-a537-eea97566c305\temp.data
-    02:03:50 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
-    02:03:50 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_1677ad67-c916-40dd-a537-eea97566c305\temp.data\application.log   (LoggingInitialization.java:56) 
-    02:03:50 DEBUG Sat Nov 28 02:03:50 JST 2026
+    Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_c3a0a5fb-66cc-4acc-a900-bdc5db290975\temp.data
+    03:18:09 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    03:18:09 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_c3a0a5fb-66cc-4acc-a900-bdc5db290975\temp.data\application.log   (LoggingInitialization.java:56) 
+    03:18:09 DEBUG Sat Nov 28 03:18:09 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testPrivateModify *****   (AbstractGenericTest.java:121) 
-    02:03:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:50 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testPrivateModify ✓	   (AbstractGenericTest.java:121) 
+    03:18:10 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:10 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testPrivateModify ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testVersionLocalExpansionUpdate STANDARD_OUT
-    02:03:50 DEBUG Sat Nov 28 02:03:50 JST 2026
+    03:18:10 DEBUG Sat Nov 28 03:18:10 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate *****   (AbstractGenericTest.java:121) 
-    02:03:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:51 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate ✓	   (AbstractGenericTest.java:121) 
+    03:18:10 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:10 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:10 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:10 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:10 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:11 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testVersionQuickUpdate STANDARD_OUT
-    02:03:51 DEBUG Sat Nov 28 02:03:51 JST 2026
+    03:18:11 DEBUG Sat Nov 28 03:18:11 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testVersionQuickUpdate *****   (AbstractGenericTest.java:121) 
-    02:03:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:52 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionQuickUpdate ✓	   (AbstractGenericTest.java:121) 
+    03:18:11 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:11 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:11 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionQuickUpdate ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testOldVersionOpen STANDARD_OUT
-    02:03:52 DEBUG Sat Nov 28 02:03:52 JST 2026
+    03:18:11 DEBUG Sat Nov 28 03:18:11 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testOldVersionOpen *****   (AbstractGenericTest.java:121) 
-    02:03:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:52 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testOldVersionOpen ✓	   (AbstractGenericTest.java:121) 
+    03:18:11 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:11 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:11 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testOldVersionOpen ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testVersionLocalUpdate STANDARD_OUT
-    02:03:52 DEBUG Sat Nov 28 02:03:52 JST 2026
+    03:18:11 DEBUG Sat Nov 28 03:18:11 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalUpdate *****   (AbstractGenericTest.java:121) 
-    02:03:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalUpdate ✓	   (AbstractGenericTest.java:121) 
+    03:18:12 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:12 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:12 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:12 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:12 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:12 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalUpdate ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testVersionLocalExpansionUpdate2 STANDARD_OUT
-    02:03:53 DEBUG Sat Nov 28 02:03:53 JST 2026
+    03:18:12 DEBUG Sat Nov 28 03:18:12 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate2 *****   (AbstractGenericTest.java:121) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:54 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate2 ✓	   (AbstractGenericTest.java:121) 
+    03:18:12 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:12 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate2 ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testVersionLocalTruncationUpdate STANDARD_OUT
-    02:03:54 DEBUG Sat Nov 28 02:03:54 JST 2026
+    03:18:13 DEBUG Sat Nov 28 03:18:13 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalTruncationUpdate *****   (AbstractGenericTest.java:121) 
-    02:03:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-    02:03:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-    02:03:54 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalTruncationUpdate ✓	   (AbstractGenericTest.java:121) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+    03:18:13 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:14 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+    03:18:14 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalTruncationUpdate ✓	   (AbstractGenericTest.java:121) 
 
 VersionedLocalBufferFileTest > testVersionedFileCreateAndCopy STANDARD_OUT
-    02:03:54 DEBUG Sat Nov 28 02:03:54 JST 2026
+    03:18:14 DEBUG Sat Nov 28 03:18:14 JST 2026
     ***** STARTING Test: VersionedLocalBufferFileTest - testVersionedFileCreateAndCopy *****   (AbstractGenericTest.java:121) 
-    02:03:54 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionedFileCreateAndCopy ✓	   (AbstractGenericTest.java:121) 
-:DB:test ended: Sat Nov 28 02:03:55 JST 2026
-:DB:test elapsed time: 0:00:17
+    03:18:14 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionedFileCreateAndCopy ✓	   (AbstractGenericTest.java:121) 
+:DB:test ended: Sat Nov 28 03:18:14 JST 2026
+:DB:test elapsed time: 0:00:20
 
 [Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1b1/build/reports/problems/problems-report.html
 
@@ -352,5 +437,5 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 31s
+BUILD SUCCESSFUL in 33s
 8 actionable tasks: 8 executed

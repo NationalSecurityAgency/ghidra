@@ -1,57 +1,57 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="db.buffers.BufferMgrTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-11-27T17:03:38.323Z" hostname="WZQ" time="2.28">
+<testsuite name="db.buffers.BufferMgrTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-11-27T18:17:54.974Z" hostname="WZQ" time="2.285">
   <properties/>
-  <testcase name="testRedo" classname="db.buffers.BufferMgrTest" time="0.827"/>
-  <testcase name="testSave" classname="db.buffers.BufferMgrTest" time="0.543"/>
-  <testcase name="testUndo" classname="db.buffers.BufferMgrTest" time="0.131"/>
-  <testcase name="testUndoAll" classname="db.buffers.BufferMgrTest" time="0.128"/>
-  <testcase name="testUpdateBuffer" classname="db.buffers.BufferMgrTest" time="0.129"/>
+  <testcase name="testRedo" classname="db.buffers.BufferMgrTest" time="0.83"/>
+  <testcase name="testSave" classname="db.buffers.BufferMgrTest" time="0.54"/>
+  <testcase name="testUndo" classname="db.buffers.BufferMgrTest" time="0.132"/>
+  <testcase name="testUndoAll" classname="db.buffers.BufferMgrTest" time="0.129"/>
+  <testcase name="testUpdateBuffer" classname="db.buffers.BufferMgrTest" time="0.13"/>
   <testcase name="testDeleteBuffer" classname="db.buffers.BufferMgrTest" time="0.128"/>
   <testcase name="testRollback" classname="db.buffers.BufferMgrTest" time="0.128"/>
-  <testcase name="testSaveAs" classname="db.buffers.BufferMgrTest" time="0.128"/>
-  <testcase name="testCreateBuffer" classname="db.buffers.BufferMgrTest" time="0.129"/>
-  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_7f71241b-0017-422a-b4a9-50b50029463c\temp.data
-02:03:39 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
-02:03:39 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_7f71241b-0017-422a-b4a9-50b50029463c\temp.data\application.log   (LoggingInitialization.java:56) 
-02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+  <testcase name="testSaveAs" classname="db.buffers.BufferMgrTest" time="0.129"/>
+  <testcase name="testCreateBuffer" classname="db.buffers.BufferMgrTest" time="0.13"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_b83f65cb-4842-4352-95f7-1ac96e58c4cc\temp.data
+03:17:55 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b1/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+03:17:55 INFO  Using log file: D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\qiang-ghidra\test_b83f65cb-4842-4352-95f7-1ac96e58c4cc\temp.data\application.log   (LoggingInitialization.java:56) 
+03:17:55 DEBUG Sat Nov 28 03:17:55 JST 2026
 ***** STARTING Test: BufferMgrTest - testRedo *****   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testRedo ✓	   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+03:17:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:55 DEBUG 	✓ PASSED Test: BufferMgrTest - testRedo ✓	   (AbstractGenericTest.java:121) 
+03:17:55 DEBUG Sat Nov 28 03:17:55 JST 2026
 ***** STARTING Test: BufferMgrTest - testSave *****   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
-02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testSave ✓	   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:624) 
+03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testSave ✓	   (AbstractGenericTest.java:121) 
+03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
 ***** STARTING Test: BufferMgrTest - testUndo *****   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndo ✓	   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndo ✓	   (AbstractGenericTest.java:121) 
+03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
 ***** STARTING Test: BufferMgrTest - testUndoAll *****   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:39 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndoAll ✓	   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG Sat Nov 28 02:03:39 JST 2026
+03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndoAll ✓	   (AbstractGenericTest.java:121) 
+03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
 ***** STARTING Test: BufferMgrTest - testUpdateBuffer *****   (AbstractGenericTest.java:121) 
-02:03:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testUpdateBuffer ✓	   (AbstractGenericTest.java:121) 
-02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testUpdateBuffer ✓	   (AbstractGenericTest.java:121) 
+03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
 ***** STARTING Test: BufferMgrTest - testDeleteBuffer *****   (AbstractGenericTest.java:121) 
-02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testDeleteBuffer ✓	   (AbstractGenericTest.java:121) 
-02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:56 DEBUG 	✓ PASSED Test: BufferMgrTest - testDeleteBuffer ✓	   (AbstractGenericTest.java:121) 
+03:17:56 DEBUG Sat Nov 28 03:17:56 JST 2026
 ***** STARTING Test: BufferMgrTest - testRollback *****   (AbstractGenericTest.java:121) 
-02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testRollback ✓	   (AbstractGenericTest.java:121) 
-02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+03:17:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testRollback ✓	   (AbstractGenericTest.java:121) 
+03:17:57 DEBUG Sat Nov 28 03:17:57 JST 2026
 ***** STARTING Test: BufferMgrTest - testSaveAs *****   (AbstractGenericTest.java:121) 
-02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
-02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testSaveAs ✓	   (AbstractGenericTest.java:121) 
-02:03:40 DEBUG Sat Nov 28 02:03:40 JST 2026
+03:17:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:624) 
+03:17:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testSaveAs ✓	   (AbstractGenericTest.java:121) 
+03:17:57 DEBUG Sat Nov 28 03:17:57 JST 2026
 ***** STARTING Test: BufferMgrTest - testCreateBuffer *****   (AbstractGenericTest.java:121) 
-02:03:40 ERROR >>>>>>>>>>>>>>>> Expected Exception   (BufferMgrTest.java:142) 
-02:03:40 ERROR <<<<<<<<<<<<<<<< End Expected Exception   (BufferMgrTest.java:150) 
-02:03:40 ERROR BufferMgr buffer release failed ghidra.util.exception.AssertException: Unexpected Error
+03:17:57 ERROR >>>>>>>>>>>>>>>> Expected Exception   (BufferMgrTest.java:142) 
+03:17:57 ERROR <<<<<<<<<<<<<<<< End Expected Exception   (BufferMgrTest.java:150) 
+03:17:57 ERROR BufferMgr buffer release failed ghidra.util.exception.AssertException: Unexpected Error
 	at db.buffers.JavaBufferMgr.releaseCleanBuffer(JavaBufferMgr.java:1094)
 	at db.buffers.JavaBufferMgr.releaseBuffer(JavaBufferMgr.java:1055)
 	at db.buffers.BufferMgr.releaseBuffer(BufferMgr.java:761)
@@ -66,8 +66,8 @@
 	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
 	at generic.test.TestThread.run(TestThread.java:106)
   (JavaBufferMgr.java:1077) 
-02:03:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
-02:03:40 DEBUG 	✓ PASSED Test: BufferMgrTest - testCreateBuffer ✓	   (AbstractGenericTest.java:121) 
+03:17:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:624) 
+03:17:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testCreateBuffer ✓	   (AbstractGenericTest.java:121) 
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

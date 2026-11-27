@@ -6,7 +6,7 @@
 
 ## DA53 — L1 B1 实现与功能验收通过（2026-11-28）
 
-依据：`design/l1-b1-design.md`（DA52）、`L1-B1-ACCEPTANCE.md`、分支 `l1/b1` 提交 `4d9bc097c4`..`c9e0d3b7c8b`。
+依据：`design/l1-b1-design.md`（DA52）、`L1-B1-ACCEPTANCE.md`、分支 `l1/b1` 提交 `4d9bc097c4`..`97c29ea196`。
 
 ### 决定
 
@@ -19,7 +19,8 @@
 ### 证据
 
 - `cargo test --lib`：124 passed / 0 failed。
-- native managed DB 功能测试：`BufferMgrTest` 9/9、`ChangeMapFileNativeTest` 13/13、`LocalBufferFileTest` 3/3、`VersionFileTest` 1/1、`VersionedLocalBufferFileTest` 8/8；native managed 开/关两组各 34/34，0 failure/error/skip。
+- native managed DB 功能测试：`BufferMgrTest` 9/9、`ChangeMapFileNativeTest` 20/20、`LocalBufferFileTest` 3/3、`VersionFileTest` 1/1、`VersionedLocalBufferFileTest` 8/8；native managed 开/关两组各 41/41，0 failure/error/skip。
+- 最终复审修复：native save 写盘前捕获 VersionFile 旧块；换源参数完整替换且失败保留；真实 checkin 的选块/readback/freeList/LIFO 门禁补齐。三项 RED→GREEN，scoped re-review 全部 ADDRESSED，无新增 Critical/Important。
 - 真实 headless 打开周期：`B1OpenCycleScript` 正/负两轮均 `B1_RESULT PASS`；读写、undo/redo、save 后 checkpoint 压平通过；双关闭拒绝。
 - 真实工程语义对拍：8/8 sections PASS，decompiled 86/86 exact，KNOWN-ND=0、FAIL=0。
 - `B1ManagedSwitchTest`：native 与 Java 两模式均 `B1_RESULT PASS`，freeList 均为 `[1,2,3]`。
@@ -65,7 +66,7 @@
 ### 状态
 
 - DA52：已落地。B1 详细设计有条件通过；`design/l1-b1-design.md` 状态行更新为「已评审（DA52 有条件通过）」；B1 实施可开工（待用户授权）。**后续状态：已由 DA53 实现并验收通过。**
-- DA53：已落地。B1 功能验收通过；真实打开周期按实例三判据与负向验证均 PASS，Rust 124/124、DB 双模式各 34/34、语义对拍 8/8；生产开关仍默认关闭，崩溃恢复留 B2。
+- DA53：已落地。B1 功能验收通过；真实打开周期按实例三判据与负向验证均 PASS，Rust 124/124、DB 双模式各 41/41、语义对拍 8/8；最终复审阻塞项已修复并复审通过；生产开关仍默认关闭，崩溃恢复留 B2。
 
 ## DA25 — A 模式改为过渡期 + `.gbf` 默认写旧格式（2026-11-26）
 

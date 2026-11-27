@@ -1,0 +1,140 @@
+warning: unused variable: `e`
+    --> src\db\bmgr.rs:1714:21
+     |
+1714 |                 Err(e) if !require_empty => BufferFile::create(out_path, self.buffer_size)?,
+     |                     ^ help: if this is intentional, prefix it with an underscore: `_e`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ghidra_native` (lib test) generated 1 warning (run `cargo fix --lib -p ghidra_native --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src\lib.rs (target\debug\build\ghidra_native/80ffca2e18ff7ef6\out\ghidra_native-80ffca2e18ff7ef6.exe)
+
+running 124 tests
+test db::bfile::tests::bad_buffer_size ... ok
+test db::bfile::tests::delete_removes_file ... ok
+test db::bfile::tests::empty_buffer_read ... ok
+test db::bfile::tests::index_too_large ... ok
+test db::bfile::tests::set_path_on_closed_file_is_rejected ... ok
+test db::bfile::tests::set_path_rejects_missing_path ... ok
+test db::bmgr::tests::checkpoint_ids_are_zero_based_like_java ... ok
+test db::bmgr::tests::index_provider_matches_java_semantics ... ok
+test db::bmgr::tests::clear_checkpoints_preserves_the_upstream_plus_one_drift ... ok
+test db::bmgr::tests::corrupted_state_disables_can_save_and_buffer_access ... ok
+test db::bmgr::tests::recommended_buffer_size_matches_java ... ok
+test db::bfile::tests::open_corrupt_file ... ok
+test db::bmgr::tests::checkpoint_rejects_locked_buffers ... ok
+test db::bmgr::tests::create_release_roundtrip ... ok
+test db::bmgr::tests::fresh_manager_is_not_changed ... ok
+test db::bfile::tests::create_put_get_roundtrip ... ok
+test db::bfile::tests::rename_then_get_put_delete ... ok
+test db::bfile::tests::free_indexes_roundtrip ... ok
+test db::bfile::tests::header_values_survive_reopen ... ok
+test db::bfile::tests::read_only_blocks_put ... ok
+test db::bfile::tests::params_roundtrip_and_order ... ok
+test db::bmgr::tests::max_undos_truncation_packs_history ... ok
+test db::bfile::tests::truncate_grow_on_put ... ok
+test db::bmgr::tests::pack_checkpoints_marks_non_undoable_changes ... ok
+test db::bmgr::tests::redo_of_a_deleted_buffer_frees_the_index_without_reconciling ... ok
+test db::bmgr::tests::redo_replays_a_non_redoable_undo ... ok
+test db::bmgr::tests::save_reports_monitor_cancellation ... ok
+test db::bmgr::tests::save_without_a_source_file_is_not_allowed ... ok
+test db::bmgr::tests::undo_and_redo_of_a_reallocated_buffer_do_not_reconcile ... ok
+test db::chained::integer_codec_is_big_endian ... ok
+test db::bmgr::tests::undo_restores_index_when_previous_version_exists ... ok
+test db::bmgr::tests::status_info_reports_the_java_fields ... ok
+test db::bmgr::tests::undo_false_clears_the_redo_stack ... ok
+test db::bmgr::tests::undo_reuses_ids_of_buffers_created_in_the_undone_checkpoint ... ok
+test db::chained::node_header_codec_rejects_invalid_types_and_short_input ... ok
+test db::chained::node_header_codecs_preserve_xor_flag_and_index_link ... ok
+test db::bfile::tests::set_path_then_set_read_only_uses_new_path ... ok
+test db::changemap::absent_and_out_of_range_indexes_are_changed ... ok
+test db::changemap::adding_map_data_ors_the_minimum_length ... ok
+test db::chained::new_allocates_one_nonindexed_data_node_and_reopens ... ok
+test db::changemap::bitmap_bits_are_lsb_first ... ok
+test db::changemap::changed_and_unchanged_indexes_skip_out_of_range ... ok
+test db::changemap::empty_map_ignores_index_updates ... ok
+test db::chained::byte_and_range_io_enforce_bounds_without_modifying_data ... ok
+test db::chained::new_rejects_zero_and_defers_large_node_allocation_to_l2 ... ok
+test db::chained::xor_nodes_round_trip_and_apply_mask_per_data_node ... ok
+test db::chained::unallocated_data_nodes_read_zero_but_are_not_allocated_on_write ... ok
+test db::chained::existing_index_chain_reads_and_writes_across_data_nodes ... ok
+test db::chained::open_rejects_invalid_node_and_releases_the_buffer ... ok
+test db::changemap::file_tests::cancelled_close_discards_tmp_and_closes_the_map ... ok
+test db::bmgr::tests::save_as_creates_the_header_of_a_fresh_empty_file ... ok
+test db::bfile::tests::failed_reopen_keeps_read_only_state ... ok
+test db::bmgr::tests::save_as_requires_an_empty_target ... ok
+test db::changemap::negative_byte_offset_panics_like_java_array_access - should panic ... ok
+test db::changemap::negative_indexes_set_changed_matches_java ... ok
+test db::changemap::negative_indexes_set_unchanged_matches_java ... ok
+test db::changemap::negative_one_has_changed_matches_java ... ok
+test db::bmgr::tests::save_rejects_locked_buffers ... ok
+test db::changemap::file_tests::close_rejects_a_stale_tmp_without_deleting_it ... ok
+test db::bmgr::tests::source_file_backed_manager_reads_buffers_and_free_indexes ... ok
+test db::ffi_bfile::tests::close_then_get_returns_closed ... ok
+test db::ffi_bfile::tests::bad_handle_codes ... ok
+test db::ffi_bfile::tests::create_put_get_dispose ... ok
+test db::ffi_bfile::tests::free_indexes_two_segment ... ok
+test db::changemap::file_tests::create_writes_magic_parameters_and_spare_bits ... ok
+test db::ffi_bfile::tests::null_out_pointer ... ok
+test db::ffi_bfile::tests::concurrent_calls_on_same_handle_queue ... ok
+test db::bmgr::tests::save_as_writes_buffers_free_chain_and_parameters ... ok
+test db::bmgr::tests::save_only_streams_the_modified_buffers ... ok
+test db::changemap::file_tests::explicit_parameter_order_is_preserved_on_save ... ok
+test db::bmgr::tests::save_restarts_a_target_that_is_not_a_buffer_file_yet ... ok
+test db::ffi_bfile::tests::put_free_block_index_too_large ... ok
+test db::ffi_bfile::tests::param_order_via_ffi ... ok
+test db::ffi_bfile::tests::set_path_error_codes_via_ffi ... ok
+test db::changemap::file_tests::close_reports_the_exact_rename_failure_message ... ok
+test db::ffi_bfile::tests::dispose_while_call_in_flight_is_safe ... ok
+test db::changemap::file_tests::shrinking_target_is_illegal_state_without_a_message ... ok
+test db::changemap::file_tests::abort_does_not_publish_a_new_or_modified_file ... ok
+test db::ffi_bfile::tests::truncate_drops_blocks ... ok
+test db::ffi_bmgr::tests::ffi_bad_and_closed_handles_report_the_abi_codes ... ok
+test db::ffi_bmgr::tests::ffi_corrupted_manager_refuses_buffers_but_reports_can_save ... ok
+test db::ffi_bfile::tests::put_free_block_appends ... ok
+test db::ffi_bmgr::tests::ffi_fresh_manager_is_not_changed ... ok
+test db::ffi_bmgr::tests::dispose_while_call_in_flight_is_safe ... ok
+test db::ffi_bmgr::tests::ffi_reallocated_buffer_undo_redo_returns_ok ... ok
+test db::ffi_bfile::tests::set_file_id_roundtrip ... ok
+test db::ffi_bmgr::tests::ffi_create_release_checkpoint_undo_roundtrip ... ok
+test db::ffi_bfile::tests::peek_poke_static ... ok
+test db::changemap::file_tests::constructors_reject_bad_magic_target_and_missing_parameters ... ok
+test db::ffi_bmgr::tests::ffi_save_reports_cancellation ... ok
+test db::ffi_bfile::tests::set_read_only_explicit_state ... ok
+test db::ffi_bmgr::tests::ffi_status_info_is_two_phase ... ok
+test db::ffi_bmgr::tests::lookup_rejects_stale_and_closed_handles_with_their_abi_codes ... ok
+test db::gbf::tests::bad_block_size ... ok
+test db::gbf::tests::bad_magic ... ok
+test db::gbf::tests::bad_version ... ok
+test db::gbf::tests::block_prefix_roundtrip ... ok
+test db::gbf::tests::duplicate_param_name ... ok
+test db::gbf::tests::empty_free_chain ... ok
+test db::gbf::tests::file_len_not_multiple ... ok
+test db::gbf::tests::header_roundtrip ... ok
+test db::ffi_bmgr::tests::concurrent_calls_on_same_handle_queue ... ok
+test db::gbf::tests::param_order_preserved ... ok
+test db::gbf::tests::param_size_overflow ... ok
+test db::gbf::tests::single_free_chain ... ok
+test db::gbf::tests::three_free_chain ... ok
+test db::gbf::tests::truncated_header_no_panic ... ok
+test db::ffi_changemap::tests::ffi_cancelled_close_is_swallowed_and_leaves_no_file ... ok
+test tests::abi_version_is_v1 ... ok
+test tests::ping_echo_canary ... ok
+test tests::ping_null_sets_illegal_arg ... ok
+test db::changemap::file_tests::existing_write_updates_target_and_preserves_bitmap ... ok
+test db::ffi_bmgr::tests::serialized_calls_see_consistent_state ... ok
+test db::ffi_bmgr::tests::ffi_save_without_source_is_rejected_and_can_save_is_false ... ok
+test db::ffi_bfile::tests::set_path_then_set_read_only_via_ffi ... ok
+test db::ffi_changemap::tests::ffi_rejects_bad_handles_and_null_outputs ... ok
+test db::ffi_bmgr::tests::ffi_save_as_roundtrip_through_path_and_free_indexes ... ok
+test db::ffi_changemap::tests::ffi_create_two_phase_read_update_validate_and_close ... ok
+test db::ffi_changemap::tests::ffi_serializes_concurrent_calls_on_one_handle ... ok
+test db::ffi_changemap::tests::ffi_set_param_order_controls_saved_header_and_validates_arguments ... ok
+test db::ffi_changemap::tests::ffi_open_read_and_abort_have_distinct_publication_behavior ... ok
+test db::ffi_changemap::tests::ffi_constructor_errors_keep_java_codes_and_messages ... ok
+test db::ffi_bmgr::tests::second_call_on_one_handle_waits_for_the_first ... ok
+test db::ffi_changemap::tests::ffi_second_call_on_one_handle_waits_for_the_first ... ok
+
+test result: ok. 124 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+

@@ -2,7 +2,7 @@
 
 日期：2026-11-28（Asia/Tokyo）
 分支：`l1/b1`
-产品代码基线：`c9e0d3b7c8b`
+产品代码基线：`97c29ea196`
 结论：**B1 功能验收通过（DA53）**。生产开关仍默认关闭；B1 native managed 无崩溃恢复，启用时保留响亮 WARN。
 
 ## 1. 验收范围
@@ -67,16 +67,16 @@ $GRADLE --configure-on-demand :DB:test `
   --rerun-tasks -x :DB:processResources
 ```
 
-两模式均为 **34 tests / 0 failures / 0 errors / 0 skipped**：
+两模式均为 **41 tests / 0 failures / 0 errors / 0 skipped**：
 
 | 套件 | tests | failures | errors | skipped |
 |---|---:|---:|---:|---:|
 | `BufferMgrTest` | 9 | 0 | 0 | 0 |
-| `ChangeMapFileNativeTest` | 13 | 0 | 0 | 0 |
+| `ChangeMapFileNativeTest` | 20 | 0 | 0 | 0 |
 | `LocalBufferFileTest` | 3 | 0 | 0 | 0 |
 | `VersionFileTest` | 1 | 0 | 0 | 0 |
 | `VersionedLocalBufferFileTest` | 8 | 0 | 0 | 0 |
-| **合计** | **34** | **0** | **0** | **0** |
+| **合计** | **41** | **0** | **0** | **0** |
 
 证据：[db-managed-on.log](evidence/l1-b1/db-managed-on.txt)、[db-managed-off.log](evidence/l1-b1/db-managed-off.txt)、[managed-off JUnit XML](evidence/l1-b1/junit-managed-off/)。
 
@@ -87,6 +87,11 @@ $GRADLE --configure-on-demand :DB:test `
 - `canRecoverReportsDiskSnapshotAfterB1IsReenabled`：`canRecover` 只看磁盘快照。
 - 已有 map 使用持久化 `~MF.IndexCnt`；post-open 失败释放 native 句柄；cached backend 遵守 L0 开关。
 - `handleCalls` 对 open-only/属性探测为 0，对实际数据调用递增。
+- native save 在写盘前捕获 VersionFile 旧块；修改/释放/新增块保存后旧版本内容、free list、参数均可重建。
+- 换源后参数集合与顺序替换为新源；失败/损坏换源保留旧参数并报错。
+- 真实 checkout/checkin fixture 覆盖未改/修改/释放/新增块，选块为 `[1,4,7,10]`、free list 为 `[8]`，LIFO 首次复用为 `7` 然后 `4`。
+
+最终复审修复波次的三项 RED→GREEN 与 scoped re-review 证据见 [final-fix/](evidence/l1-b1/final-fix/)。
 
 ### 3.3 换源与 checkpoint 压平
 
