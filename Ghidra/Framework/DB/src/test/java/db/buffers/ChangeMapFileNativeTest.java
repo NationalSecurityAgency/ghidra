@@ -26,6 +26,10 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.NoSuchElementException;
 
 import org.junit.After;
 import org.junit.Assume;
@@ -327,6 +331,94 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 	}
 
 	@Test
+	public void javaManagedSavePreservesModifiedReleasedAndNewBufferHistory() throws Exception {
+		assertManagedSavePreservesVersionHistory("version-java", false);
+	}
+
+	@Test
+	public void nativeManagedSavePreservesModifiedReleasedAndNewBufferHistory() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		assertManagedSavePreservesVersionHistory("version-native", true);
+	}
+
+	@Test
+	public void javaSourceSwitchReplacesParametersForSaveAndSaveAs() throws Exception {
+		assertSourceSwitchReplacesParameters("switch-java", false);
+	}
+
+	@Test
+	public void nativeSourceSwitchReplacesParametersForSaveAndSaveAs() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		assertSourceSwitchReplacesParameters("switch-native", true);
+	}
+
+	@Test
+	public void nativeFailedSourceSwitchRetainsParametersAndBecomesCorrupted() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		System.setProperty(B1, "true");
+		LocalManagedBufferFile oldSource = parameterSource("switch-fail-old", 11,
+			"OldOnly", "Shared");
+		BufferMgr mgr = new BufferMgr(oldSource);
+		try {
+			mgr.setParameter("SessionOnly", 12);
+			BufferFileManager newFiles = bufferFileManager("switch-fail-new");
+			LocalManagedBufferFile seeded = parameterSource(newFiles, 21, "NewOnly", "Shared");
+			seeded.dispose();
+			LocalManagedBufferFile missingSource = new LocalManagedBufferFile(
+				newFiles, true, -1, 1) {
+				@Override
+				public File getFile() {
+					return new File(dir, "switch-fail-new-missing.bf");
+				}
+			};
+			try {
+				mgr.setDBVersionedSourceFile(missingSource);
+				fail("a missing native source must fail the switch");
+			}
+			catch (IOException e) {
+				assertEquals("Corrupted BufferMgr state", e.getMessage());
+			}
+			assertSame(missingSource, mgr.getSourceFile());
+			assertEquals(11, mgr.getParameter("OldOnly"));
+			assertEquals(12, mgr.getParameter("SessionOnly"));
+			try {
+				mgr.setDBVersionedSourceFile(missingSource);
+				fail("a corrupted manager must reject another source switch");
+			}
+			catch (IOException e) {
+				assertEquals("Corrupted BufferMgr state", e.getMessage());
+			}
+			assertEquals(11, mgr.getParameter("OldOnly"));
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void javaChangeMapCheckinSelectsChangesAndPreservesLifoReuse() throws Exception {
+		CheckinFixture fixture = checkinFixture("checkin-java", false);
+		assertCheckinFixture(fixture);
+	}
+
+	@Test
+	public void nativeChangeMapCheckinMatchesJavaSelectionReadbackAndLifoReuse() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		CheckinFixture javaFixture = checkinFixture("checkin-java", false);
+		CheckinFixture nativeFixture = checkinFixture("checkin-native", true);
+		assertCheckinFixture(nativeFixture);
+		assertArrayEquals(javaFixture.mapData, nativeFixture.mapData);
+		assertArrayEquals(javaFixture.selected, nativeFixture.selected);
+		assertArrayEquals(javaFixture.freeIndexes, nativeFixture.freeIndexes);
+		assertEquals(javaFixture.contents.length, nativeFixture.contents.length);
+		for (int id = 0; id < javaFixture.contents.length; id++) {
+			assertArrayEquals("readback buffer " + id, javaFixture.contents[id],
+				nativeFixture.contents[id]);
+		}
+	}
+
+	@Test
 	public void backendCountsOnlyDataCallsAndPerHandle() throws Exception {
 		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
 		System.setProperty(L0, "true");
@@ -413,6 +505,315 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 		finally {
 			backend.dispose(handle);
 		}
+	}
+
+	private CheckinFixture checkinFixture(String tag, boolean nativeMode) throws Exception {
+		System.setProperty(L0, Boolean.toString(nativeMode));
+		System.setProperty(B1, Boolean.toString(nativeMode));
+		BufferFileManager targetFiles = changeDataFileManager(tag + "-target");
+		BufferFileManager privateFiles = changeDataFileManager(tag + "-private");
+		BufferMgr writer = null;
+		LocalManagedBufferFile targetForCheckin = null;
+		LocalManagedBufferFile targetV2 = null;
+		try {
+			writer = new BufferMgr(SIZE, 65536, 10);
+			for (int id = 0; id < 10; id++) {
+				DataBuffer buffer = writer.createBuffer();
+				assertEquals(id, buffer.getId());
+				buffer.put(0, versionPattern(id, 1, writer.getBufferSize()));
+				writer.releaseBuffer(buffer);
+			}
+			LocalManagedBufferFile targetV1 =
+				new LocalManagedBufferFile(writer.getBufferSize(), targetFiles, 1);
+			writer.saveAs(targetV1, true, ghidra.util.task.TaskMonitor.DUMMY);
+			writer.dispose();
+			writer = null;
+
+			LocalManagedBufferFile checkout =
+				new LocalManagedBufferFile(targetFiles, false, -1, 1);
+			LocalManagedBufferFile privateV1 =
+				new LocalManagedBufferFile(checkout.getBufferSize(), privateFiles, 1);
+			try {
+				LocalBufferFile.copyFile(checkout, privateV1, null,
+					ghidra.util.task.TaskMonitor.DUMMY);
+			}
+			finally {
+				privateV1.close();
+				checkout.close();
+			}
+
+			LocalManagedBufferFile privateSource =
+				new LocalManagedBufferFile(privateFiles, true, -1, 1);
+			writer = new BufferMgr(privateSource, 65536, 10);
+			assertEquals(nativeMode ? "NATIVE" : "JAVA", impl(writer));
+			writeBuffer(writer, 1, versionPattern(1, 2, writer.getBufferSize()));
+			writer.deleteBuffer(4);
+			writer.deleteBuffer(7);
+			DataBuffer firstReuse = writer.createBuffer();
+			assertEquals("first reuse must pop the Java LIFO free stack", 7, firstReuse.getId());
+			firstReuse.put(0, versionPattern(7, 2, writer.getBufferSize()));
+			writer.releaseBuffer(firstReuse);
+			DataBuffer secondReuse = writer.createBuffer();
+			assertEquals(4, secondReuse.getId());
+			secondReuse.put(0, versionPattern(4, 2, writer.getBufferSize()));
+			writer.releaseBuffer(secondReuse);
+			DataBuffer added = writer.createBuffer();
+			assertEquals(10, added.getId());
+			added.put(0, versionPattern(10, 2, writer.getBufferSize()));
+			writer.releaseBuffer(added);
+			writer.deleteBuffer(8);
+			writer.save("change-map checkin source", null, ghidra.util.task.TaskMonitor.DUMMY);
+
+			LocalManagedBufferFile privateCurrent =
+				(LocalManagedBufferFile) writer.getSourceFile();
+			File mapFile = privateFiles.getChangeMapFile();
+			ChangeMapFile reader = new ChangeMapFile(mapFile, privateCurrent);
+			byte[] mapData;
+			try {
+				assertEquals(nativeMode, nativeHandle(reader) != 0);
+				assertTrue(reader.isValidFor(privateCurrent));
+				mapData = reader.getModData();
+			}
+			finally {
+				reader.close();
+			}
+			List<Integer> selected = new ArrayList<>();
+			try (InputBlockStream input = privateCurrent.getInputBlockStream(mapData)) {
+				BufferFileBlock block;
+				while ((block = input.readBlock()) != null) {
+					selected.add(block.getIndex() - 1);
+				}
+			}
+
+			targetForCheckin = new LocalManagedBufferFile(targetFiles, true, -1, 1);
+			privateCurrent.createNewVersion(targetForCheckin, "checked in",
+				ghidra.util.task.TaskMonitor.DUMMY);
+			targetForCheckin.dispose();
+			targetForCheckin = null;
+			targetV2 = new LocalManagedBufferFile(targetFiles, false, -1, 1);
+			assertEquals(2, targetV2.getVersion());
+			byte[][] contents = new byte[targetV2.getIndexCount()][];
+			for (int id = 0; id < contents.length; id++) {
+				contents[id] = targetV2.get(new DataBuffer(), id).data;
+			}
+			return new CheckinFixture(mapData, selected, targetV2.getFreeIndexes(), contents);
+		}
+		finally {
+			if (targetV2 != null) {
+				targetV2.close();
+			}
+			if (targetForCheckin != null) {
+				targetForCheckin.dispose();
+			}
+			if (writer != null) {
+				writer.dispose();
+			}
+		}
+	}
+
+	private void assertCheckinFixture(CheckinFixture fixture) {
+		assertArrayEquals(new byte[] { (byte) 0x92, (byte) 0xFC }, fixture.mapData);
+		assertArrayEquals(new int[] { 1, 4, 7, 10 }, fixture.selected);
+		assertArrayEquals(new int[] { 8 }, fixture.freeIndexes);
+		assertEquals(11, fixture.contents.length);
+		assertNull(fixture.contents[8]);
+		for (int id = 0; id < fixture.contents.length; id++) {
+			if (id == 8) {
+				continue;
+			}
+			int version = id == 1 || id == 4 || id == 7 || id == 10 ? 2 : 1;
+			assertArrayEquals("checked-in buffer " + id,
+				versionPattern(id, version, fixture.contents[id].length), fixture.contents[id]);
+		}
+	}
+
+	private void assertSourceSwitchReplacesParameters(String tag, boolean nativeMode)
+			throws Exception {
+		System.setProperty(L0, Boolean.toString(nativeMode));
+		System.setProperty(B1, Boolean.toString(nativeMode));
+		LocalManagedBufferFile oldSource = parameterSource(tag + "-old", 11,
+			"OldOnly", "Shared");
+		BufferMgr mgr = new BufferMgr(oldSource);
+		LocalBufferFile copied = null;
+		try {
+			mgr.setParameter("SessionOnly", 12);
+			BufferFileManager newFiles = bufferFileManager(tag + "-new");
+			LocalManagedBufferFile newSource = parameterSource(newFiles, 22,
+				"NewOnly", "Shared");
+			String[] expectedOrder = newSource.getParameterNames();
+			mgr.setDBVersionedSourceFile(newSource);
+			assertEquals(nativeMode ? "NATIVE" : "JAVA", impl(mgr));
+			assertEquals(22, mgr.getParameter("NewOnly"));
+			assertEquals(22, mgr.getParameter("Shared"));
+			assertMissingParameter(mgr, "OldOnly");
+			assertMissingParameter(mgr, "SessionOnly");
+
+			copied = new LocalBufferFile(new File(dir, tag + "-copy.bf"), mgr.getBufferSize());
+			mgr.saveAs(copied, false, ghidra.util.task.TaskMonitor.DUMMY);
+			assertArrayEquals(expectedOrder, copied.getParameterNames());
+			assertEquals(22, copied.getParameter("NewOnly"));
+			assertEquals(22, copied.getParameter("Shared"));
+			assertMissingParameter(copied, "OldOnly");
+			assertMissingParameter(copied, "SessionOnly");
+
+			mgr.save("switched source", null, ghidra.util.task.TaskMonitor.DUMMY);
+			LocalBufferFile saved = new LocalBufferFile(newFiles.getBufferFile(2), true);
+			try {
+				assertArrayEquals(expectedOrder, saved.getParameterNames());
+				assertEquals(22, saved.getParameter("NewOnly"));
+				assertEquals(22, saved.getParameter("Shared"));
+				assertMissingParameter(saved, "OldOnly");
+				assertMissingParameter(saved, "SessionOnly");
+			}
+			finally {
+				saved.close();
+			}
+		}
+		finally {
+			if (copied != null) {
+				copied.dispose();
+			}
+			mgr.dispose();
+		}
+	}
+
+	private LocalManagedBufferFile parameterSource(String tag, int shared, String... names)
+			throws Exception {
+		return parameterSource(bufferFileManager(tag), shared, names);
+	}
+
+	private LocalManagedBufferFile parameterSource(BufferFileManager files, int shared,
+			String... names) throws Exception {
+		LocalManagedBufferFile file = new LocalManagedBufferFile(SIZE, files, 1);
+		try {
+			DataBuffer buffer = new DataBuffer(SIZE);
+			Arrays.fill(buffer.data, (byte) shared);
+			file.put(buffer, 0);
+			for (String name : names) {
+				file.setParameter(name, shared);
+			}
+			file.close();
+		}
+		finally {
+			file.dispose();
+		}
+		return new LocalManagedBufferFile(files, true, -1, 1);
+	}
+
+	private void assertMissingParameter(BufferMgr mgr, String name) {
+		try {
+			mgr.getParameter(name);
+			fail("parameter must be absent after source switch: " + name);
+		}
+		catch (NoSuchElementException e) {
+			// expected
+		}
+	}
+
+	private void assertMissingParameter(LocalBufferFile file, String name) {
+		try {
+			file.getParameter(name);
+			fail("parameter must be absent from saved file: " + name);
+		}
+		catch (NoSuchElementException e) {
+			// expected
+		}
+	}
+
+	private void assertManagedSavePreservesVersionHistory(String tag, boolean nativeMode)
+			throws Exception {
+		System.setProperty(L0, Boolean.toString(nativeMode));
+		System.setProperty(B1, Boolean.toString(nativeMode));
+		BufferFileManager files = new DummyBufferFileMgr(dir, tag, true, true) {
+			@Override
+			public File getChangeMapFile() {
+				return new File(dir, tag + ".map");
+			}
+		};
+		BufferMgr mgr = new BufferMgr(SIZE, 65536, 10);
+		LocalManagedBufferFile oldVersion = null;
+		try {
+			mgr.setParameter("OldOnly", 101);
+			mgr.setParameter("Shared", 102);
+			for (int id = 0; id < 6; id++) {
+				DataBuffer buffer = mgr.createBuffer();
+				assertEquals(id, buffer.getId());
+				buffer.put(0, versionPattern(id, 1, mgr.getBufferSize()));
+				mgr.releaseBuffer(buffer);
+			}
+			LocalManagedBufferFile initial = new LocalManagedBufferFile(mgr.getBufferSize(), files, 1);
+			mgr.saveAs(initial, true, ghidra.util.task.TaskMonitor.DUMMY);
+			mgr.dispose();
+			mgr = null;
+
+			LocalManagedBufferFile source = new LocalManagedBufferFile(files, true, -1, 1);
+			mgr = new BufferMgr(source);
+			assertEquals(nativeMode ? "NATIVE" : "JAVA", impl(mgr));
+			writeBuffer(mgr, 0, versionPattern(0, 2, mgr.getBufferSize()));
+			writeBuffer(mgr, 1, versionPattern(1, 2, mgr.getBufferSize()));
+			DataBuffer added = mgr.createBuffer();
+			assertEquals(6, added.getId());
+			added.put(0, versionPattern(6, 2, mgr.getBufferSize()));
+			mgr.releaseBuffer(added);
+			mgr.deleteBuffer(2);
+			mgr.setParameter("Shared", 202);
+			mgr.setParameter("NewOnly", 203);
+			mgr.save("modified, released and added", null, ghidra.util.task.TaskMonitor.DUMMY);
+
+			oldVersion = new LocalManagedBufferFile(files, 1, -1);
+			assertEquals(6, oldVersion.getIndexCount());
+			assertArrayEquals(new int[0], oldVersion.getFreeIndexes());
+			assertArrayEquals(new String[] { "OldOnly", "Shared" },
+				sortedParameterNames(oldVersion));
+			assertEquals(101, oldVersion.getParameter("OldOnly"));
+			assertEquals(102, oldVersion.getParameter("Shared"));
+			for (int id = 0; id < 6; id++) {
+				assertBuffer(oldVersion, id, versionPattern(id, 1, mgr.getBufferSize()));
+			}
+
+			LocalManagedBufferFile current = (LocalManagedBufferFile) mgr.getSourceFile();
+			assertEquals(7, current.getIndexCount());
+			assertArrayEquals(new int[] { 2 }, current.getFreeIndexes());
+			assertArrayEquals(new String[] { "NewOnly", "OldOnly", "Shared" },
+				sortedParameterNames(current));
+			assertEquals(202, current.getParameter("Shared"));
+			assertEquals(203, current.getParameter("NewOnly"));
+			assertBuffer(current, 0, versionPattern(0, 2, current.getBufferSize()));
+			assertBuffer(current, 1, versionPattern(1, 2, current.getBufferSize()));
+			assertBuffer(current, 6, versionPattern(6, 2, current.getBufferSize()));
+		}
+		finally {
+			if (oldVersion != null) {
+				oldVersion.close();
+			}
+			if (mgr != null) {
+				mgr.dispose();
+			}
+		}
+	}
+
+	private byte[] versionPattern(int id, int version, int length) {
+		byte[] data = new byte[length];
+		Arrays.fill(data, (byte) (id * 29 + version * 71));
+		return data;
+	}
+
+	private void writeBuffer(BufferMgr mgr, int id, byte[] data) throws IOException {
+		DataBuffer buffer = mgr.getBuffer(id);
+		buffer.put(0, data);
+		mgr.releaseBuffer(buffer);
+	}
+
+	private void assertBuffer(LocalBufferFile file, int id, byte[] expected) throws IOException {
+		DataBuffer buffer = file.get(new DataBuffer(), id);
+		assertFalse("buffer " + id + " must not be empty", buffer.isEmpty());
+		assertArrayEquals("buffer " + id + " content", expected, buffer.data);
+	}
+
+	private String[] sortedParameterNames(LocalBufferFile file) {
+		String[] names = file.getParameterNames();
+		Arrays.sort(names);
+		return names;
 	}
 
 	private byte[] updateAfterTruncateRegrow(String tag, boolean nativeMode) throws Exception {
@@ -617,6 +1018,15 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 		return result;
 	}
 
+	private BufferFileManager changeDataFileManager(String tag) {
+		return new DummyBufferFileMgr(dir, tag, false, true) {
+			@Override
+			public File getChangeMapFile() {
+				return new File(dir, tag + ".map");
+			}
+		};
+	}
+
 	private BufferFileManager bufferFileManager(String tag) {
 		return new DummyBufferFileMgr(dir, tag, false, false) {
 			@Override
@@ -729,6 +1139,21 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 
 	private interface Throwing {
 		void run() throws Exception;
+	}
+
+	private static final class CheckinFixture {
+		final byte[] mapData;
+		final int[] selected;
+		final int[] freeIndexes;
+		final byte[][] contents;
+
+		CheckinFixture(byte[] mapData, List<Integer> selected, int[] freeIndexes,
+				byte[][] contents) {
+			this.mapData = mapData;
+			this.selected = selected.stream().mapToInt(Integer::intValue).toArray();
+			this.freeIndexes = freeIndexes;
+			this.contents = contents;
+		}
 	}
 
 	private static final class Fixture {

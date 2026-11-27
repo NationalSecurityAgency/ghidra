@@ -286,14 +286,14 @@ public class BufferMgr {
 		if (!(src instanceof LocalBufferFile)) {
 			return;
 		}
-		try {
-			for (String name : src.getParameterNames()) {
-				parameters.put(name, src.getParameter(name));
-			}
+		Map<String, Integer> sourceParameters = new LinkedHashMap<>();
+		for (String name : src.getParameterNames()) {
+			sourceParameters.put(name, src.getParameter(name));
 		}
-		catch (NoSuchElementException e) {
-			// no parameters present
-		}
+		// Replace only after the complete new source has been read successfully.  A failed
+		// read or native source open must leave the previous parameter store untouched.
+		parameters.clear();
+		parameters.putAll(sourceParameters);
 	}
 
 	private static synchronized void logNativeActiveOnce(BufferFile sourceFile) {
@@ -1221,7 +1221,7 @@ public class BufferMgr {
 	 * the native equivalent of JavaBufferMgr.doSave (lines 1982-2052).  The kernel cannot
 	 * touch Java-side objects, so this method then performs the bookkeeping doSave does:
 	 * the target's in-memory state is reloaded from the header the kernel just wrote, the
-	 * change map of a managed target records the written buffers, and the facade's
+	 * change map of a managed target records content changes and free indexes, and the facade's
 	 * parameter map is pushed into the target.
 	 * @param outFile output buffer file
 	 * @param saveAs true for saveAs (the target must be empty), false for save
@@ -1246,6 +1246,49 @@ public class BufferMgr {
 		long bm = handle();
 		String outPath = localOut.getFile().getAbsolutePath();
 		long targetFileId = localOut.getFileId();
+		int preSaveCnt = localOut.getIndexCount();
+		int[] freeIndexes = nativeMgr.getFreeIndexes(bm);
+		boolean[] free = new boolean[indexCnt];
+		for (int id : freeIndexes) {
+			if (id >= 0 && id < indexCnt) {
+				free[id] = true;
+			}
+		}
+
+		LocalManagedBufferFile managed = localOut instanceof LocalManagedBufferFile
+			? (LocalManagedBufferFile) localOut : null;
+		List<Integer> changedIndexes = new ArrayList<>();
+		if (managed != null) {
+			// The pre-save file is the only remaining copy of the old generation.  Capture
+			// version data before the kernel overwrites it, including buffers now on the
+			// free list; after the write only change-map bookkeeping is safe.
+			managed.captureOldBuffersForNativeSave(indexCnt, monitor);
+			if (managed.hasNativeChangeMap()) {
+				// The native ABI exposes the free list but not individual dirty-node flags.
+				// Compare against pre-save contents before the write so unchanged buffers do
+				// not become false positive changes.  This costs one native and one old-file
+				// read per allocated pre-save index, only when a change map is present.
+				byte[] current = plane();
+				for (int id = 0; id < indexCnt; id++) {
+					monitor.checkCancelled();
+					if (free[id] || id >= preSaveCnt) {
+						continue;
+					}
+					DataBuffer oldBuffer = managed.get(new DataBuffer(), id);
+					NativeBufferMgrBackend.BufferResult result =
+						nativeMgr.getBuffer(bm, id, current);
+					try {
+						if (result.empty() || !Arrays.equals(oldBuffer.data, current)) {
+							changedIndexes.add(id);
+						}
+					}
+					finally {
+						// getBuffer locks the native node; this comparison is a clean read.
+						nativeMgr.releaseBuffer(bm, id, current, false, false);
+					}
+				}
+			}
+		}
 		if (saveAs) {
 			nativeMgr.saveAs(bm, outPath, monitor);
 		}
@@ -1261,18 +1304,14 @@ public class BufferMgr {
 		// Keep the Java pre-save target ID already recorded in its ChangeMapFile.
 		localOut.setFileId(targetFileId);
 
-		if (localOut instanceof LocalManagedBufferFile) {
-			LocalManagedBufferFile managed = (LocalManagedBufferFile) localOut;
-			boolean[] free = new boolean[indexCnt];
-			for (int id : nativeMgr.getFreeIndexes(bm)) {
-				if (id >= 0 && id < indexCnt) {
-					free[id] = true;
+		if (managed != null && managed.hasNativeChangeMap()) {
+			for (int id = 0; id < indexCnt; id++) {
+				if (free[id]) {
+					managed.nativeBufferFreed(id);
 				}
 			}
-			for (int id = 0; id < indexCnt; id++) {
-				if (!free[id]) {
-					managed.nativeBufferWritten(id);
-				}
+			for (int id : changedIndexes) {
+				managed.nativeBufferWritten(id);
 			}
 		}
 
@@ -1488,6 +1527,9 @@ public class BufferMgr {
 				}
 				clearCheckpoints();
 				doSetSourceFile(versionedSourceBufferFile);
+				if (corruptedState) {
+					throw new IOException("Corrupted BufferMgr state");
+				}
 				seedParameters(versionedSourceBufferFile);
 			}
 		}

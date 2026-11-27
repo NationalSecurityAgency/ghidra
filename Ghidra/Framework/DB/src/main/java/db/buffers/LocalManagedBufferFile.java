@@ -333,21 +333,55 @@ public class LocalManagedBufferFile extends LocalBufferFile implements ManagedBu
 	}
 
 	/**
-	 * Records a buffer written by the native save plane in this file's change map, exactly
-	 * as {@link #put(DataBuffer, int)} and {@code LocalManagedOutputBlockStream} do for a
-	 * Java-side write (the version file copy is a no-op for a save file: its
-	 * {@code versionOutFile} is null).
-	 * <p>
-	 * Conservative on purpose: the caller records every allocated buffer, not only the
-	 * buffers the kernel re-streamed, which matches the "changed" semantics of the change
-	 * map (an entry means the buffer must be read from this file).
+	 * Records a buffer written by the native save plane in this file's change map.  Old
+	 * buffer data must already have been captured before the native write; calling this
+	 * method after the write must never feed new data back into the version file.
 	 * @param index buffer index that was written
 	 * @throws IOException if the change map cannot be updated
 	 */
 	void nativeBufferWritten(int index) throws IOException {
 		if (changeMap != null) {
-			versionBufferIfNeeded(index);
 			changeMap.bufferChanged(index, false);
+		}
+	}
+
+	/**
+	 * Clear the change-map entry for an index that is free in the saved generation.
+	 * @param index freed buffer index
+	 * @throws IOException if the change map cannot be updated
+	 */
+	void nativeBufferFreed(int index) throws IOException {
+		if (changeMap != null) {
+			changeMap.bufferChanged(index, true);
+		}
+	}
+
+	/** @return true if this save file has a forward change map to update */
+	boolean hasNativeChangeMap() {
+		return changeMap != null;
+	}
+
+	/**
+	 * Capture the pre-save contents needed to reconstruct this file's older version before
+	 * the native save plane overwrites the save file.  {@link VersionFile#isPutOK(int)}
+	 * limits capture to allocated indexes from the original version and records each index
+	 * only once.  This conservatively visits every candidate index (including unchanged
+	 * buffers), trading extra reads and version-file space for independence from native
+	 * dirty-node internals; original free indexes and newly allocated indexes are not copied.
+	 * @param indexCnt number of indexes in the saved generation
+	 * @param monitor task monitor
+	 * @throws IOException if old buffer data cannot be captured
+	 * @throws CancelledException if the operation is cancelled
+	 */
+	synchronized void captureOldBuffersForNativeSave(int indexCnt, TaskMonitor monitor)
+			throws IOException, CancelledException {
+		if (versionOutFile == null) {
+			return;
+		}
+		for (int index = 0; index < indexCnt; index++) {
+			monitor.checkCancelled();
+			versionBufferIfNeeded(index);
+			monitor.setProgress(index);
 		}
 	}
 
