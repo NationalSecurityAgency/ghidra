@@ -237,11 +237,24 @@ impl BufferFile {
         }
         if !self.read_only {
             self.write_header()?;
-            self.flush()?;
+            self.sync_data()?;
         }
         self.file = None;
         self.closed = true;
         Ok(())
+    }
+
+    /// Flush buffered writes and force file data and metadata to stable storage.
+    ///
+    /// This uses `sync_all` (`FlushFileBuffers` on Windows), so header/metadata
+    /// updates are durable too; unlike `flush()`, failure must be propagated.
+    pub fn sync_data(&mut self) -> Result<(), GbfError> {
+        self.flush()?;
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| GbfError::io("File is closed"))?;
+        file.sync_all().map_err(io_err)
     }
 
     /// Bring the file into the requested read-only state; `true` when it changed.
@@ -684,7 +697,7 @@ impl BufferFile {
 
     /// Write the header, extend the file to a whole number of blocks and write
     /// every free block prefix (each linking to the next, smaller index).
-    fn write_header(&mut self) -> Result<(), GbfError> {
+    pub(crate) fn write_header(&mut self) -> Result<(), GbfError> {
         let order = self.ordered_params();
         let buffer_size = self.buffer_size();
         let mut total = gbf::FIXED_HEADER_LENGTH;
@@ -1138,6 +1151,47 @@ mod tests {
         f.close().unwrap();
         let err = f.set_path(&path).unwrap_err();
         assert_eq!(err.message(), "File is closed");
+        cleanup(&path);
+    }
+
+    fn non_durable_device() -> File {
+        #[cfg(windows)]
+        return OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("NUL")
+            .unwrap();
+        #[cfg(unix)]
+        return OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/null")
+            .unwrap();
+    }
+
+    #[test]
+    fn sync_data_propagates_real_flush_file_buffers_failure() {
+        let path = temp_path("sync-failure");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.file = Some(non_durable_device());
+        let error = f.sync_data().expect_err("device cannot be flushed");
+        assert!(!error.message().is_empty());
+        cleanup(&path);
+    }
+
+    #[test]
+    fn close_propagates_sync_failure_without_reporting_success() {
+        let path = temp_path("close-sync-failure");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.file = Some(non_durable_device());
+        let error = f.close().expect_err("close must not swallow sync failure");
+        assert!(!error.message().is_empty());
+        assert!(
+            !f.closed,
+            "failed close must retain the handle for diagnosis"
+        );
         cleanup(&path);
     }
 }

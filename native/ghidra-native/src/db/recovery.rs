@@ -1,0 +1,1037 @@
+//! Ghidra recovery-file (`.grf`) format over [`BufferFile`].
+//!
+//! RF nodes intentionally differ from `ChainedBuffer`: payload offset 0 is the
+//! next physical index, followed by 8-byte map pairs or 4-byte free entries.
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use super::bfile::BufferFile;
+use super::bmgr::IndexProvider;
+use super::gbf::GbfError;
+use super::intint::IntIntHashtable;
+
+const MAGIC: i32 = 0x38DE7654;
+const VALID: i32 = 1;
+const PREFIX: &str = "~RF.";
+const MAGIC_KEY: &str = "~RF.VersionFile";
+const VALID_KEY: &str = "~RF.OrigBufCnt";
+const SRC_HI: &str = "~RF.SrcIdHi";
+const SRC_LOW: &str = "~RF.SrcIdLow";
+const TIME_HI: &str = "~RF.TimestampHi";
+const TIME_LOW: &str = "~RF.TimestampLow";
+const COUNT_KEY: &str = "~RF.BufferCount";
+const MAP_KEY: &str = "~RF.MapIndex";
+const FREE_KEY: &str = "~RF.FreeListIndex";
+const FREE_SIZE_KEY: &str = "~RF.FreeListSize";
+const BAD_MAP: &str = "Recovery file is corrupt - bad buffer map";
+const BAD_FREE: &str = "Recovery file is corrupt - bad free list";
+const CLOSED: &str = "Version file is closed";
+const READ_ONLY: &str = "Version file is read-only";
+
+fn corrupt(message: &str) -> GbfError {
+    GbfError::Io(message.to_string())
+}
+
+fn param(file: &BufferFile, name: &str) -> Result<i32, GbfError> {
+    file.get_param(name)
+        .ok_or_else(|| corrupt("Corrupt recovery file"))
+}
+
+fn read_i32(data: &[u8], offset: usize) -> Result<i32, GbfError> {
+    let bytes = data
+        .get(offset..offset + 4)
+        .ok_or_else(|| GbfError::corrupt("Corrupt file"))?;
+    Ok(i32::from_be_bytes(bytes.try_into().expect("four bytes")))
+}
+
+fn write_i32(data: &mut [u8], offset: usize, value: i32) {
+    data[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+}
+
+/// Rust-owned recovery snapshot. Java continues to own A/B orchestration.
+#[derive(Debug)]
+pub struct RecoveryFile {
+    file: BufferFile,
+    source_file_id: i64,
+    index_count: i32,
+    timestamp: i64,
+    valid: bool,
+    modified: bool,
+    read_only: bool,
+    closed: bool,
+    map: IntIntHashtable,
+    map_index: i32,
+    free_indexes: Vec<i32>,
+    free_index: i32,
+    indexes: IndexProvider,
+}
+
+impl RecoveryFile {
+    /// Create an invalid snapshot associated with `source_file_id`.
+    pub fn create(
+        path: &Path,
+        source_file_id: i64,
+        index_count: i32,
+        buffer_size: i32,
+        param_order: Vec<String>,
+    ) -> Result<Self, GbfError> {
+        if index_count < 0 {
+            return Err(GbfError::illegal_arg("Bad index count"));
+        }
+        let mut file = BufferFile::create(path, buffer_size)?;
+        file.set_param_order(param_order);
+        file.set_param(MAGIC_KEY, MAGIC)?;
+        file.set_param(VALID_KEY, 0)?;
+        file.set_param(SRC_HI, (source_file_id >> 32) as i32)?;
+        file.set_param(SRC_LOW, source_file_id as i32)?;
+        file.set_param(COUNT_KEY, index_count)?;
+        file.write_header()?;
+        Ok(Self {
+            file,
+            source_file_id,
+            index_count,
+            timestamp: 0,
+            valid: false,
+            modified: true,
+            read_only: false,
+            closed: false,
+            map: IntIntHashtable::new(),
+            map_index: -1,
+            free_indexes: Vec::new(),
+            free_index: -1,
+            indexes: IndexProvider::new(),
+        })
+    }
+
+    /// Open a valid snapshot for update, checking its source identity.
+    pub fn open_write(
+        path: &Path,
+        source_file_id: i64,
+        param_order: Vec<String>,
+    ) -> Result<Self, GbfError> {
+        let mut file = BufferFile::open(path, false)?;
+        file.set_param_order(param_order);
+        if param(&file, VALID_KEY)? != VALID {
+            return Err(corrupt("Can not update invalid recovery file"));
+        }
+        let mut recovery = Self::parse(file)?;
+        if recovery.source_file_id != source_file_id {
+            return Err(corrupt("Recovery file not associated with source file"));
+        }
+        let physical_count = recovery.file.index_count();
+        let physical_free = recovery.file.get_free_indexes().to_vec();
+        recovery.indexes = IndexProvider::with_indexes(physical_count, &physical_free);
+        Ok(recovery)
+    }
+
+    /// Open a snapshot read-only, whether valid or invalid.
+    pub fn open_read(path: &Path) -> Result<Self, GbfError> {
+        Self::parse(BufferFile::open(path, true)?)
+    }
+
+    fn parse(mut file: BufferFile) -> Result<Self, GbfError> {
+        if param(&file, MAGIC_KEY)? != MAGIC {
+            return Err(corrupt("Invalid recovery file"));
+        }
+        let timestamp = match (file.get_param(TIME_HI), file.get_param(TIME_LOW)) {
+            (Some(hi), Some(lo)) => ((hi as i64) << 32) | (lo as u32) as i64,
+            _ => file
+                .path()
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .map_err(|e| GbfError::io(e.to_string()))?
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_millis() as i64)
+                .unwrap_or(0),
+        };
+        let source_file_id =
+            ((param(&file, SRC_HI)? as i64) << 32) | (param(&file, SRC_LOW)? as u32) as i64;
+        let index_count = param(&file, COUNT_KEY)?;
+        let map_index = param(&file, MAP_KEY)?;
+        let free_index = param(&file, FREE_KEY)?;
+        let free_size = param(&file, FREE_SIZE_KEY)?;
+        if index_count < 0 || free_size < 0 {
+            return Err(corrupt("Corrupt recovery file"));
+        }
+        let mut map = IntIntHashtable::new();
+        Self::read_map(&mut file, map_index, &mut map)?;
+        let free_indexes = Self::read_free(&mut file, free_index, free_size, index_count)?;
+        let valid = param(&file, VALID_KEY)? == VALID;
+        let read_only = file.is_read_only();
+        Ok(Self {
+            file,
+            source_file_id,
+            index_count,
+            timestamp,
+            valid,
+            modified: false,
+            read_only,
+            closed: false,
+            map,
+            map_index,
+            free_indexes,
+            free_index,
+            indexes: IndexProvider::new(),
+        })
+    }
+
+    /// Whether the on-disk valid flag and source id match.
+    pub fn is_valid_for(&self, source_file_id: i64) -> bool {
+        self.valid && self.source_file_id == source_file_id
+    }
+
+    /// Snapshot timestamp in wall-clock milliseconds.
+    pub const fn timestamp(&self) -> i64 {
+        self.timestamp
+    }
+
+    /// Source buffer-file id encoded in the snapshot.
+    pub const fn source_file_id(&self) -> i64 {
+        self.source_file_id
+    }
+
+    /// Source logical index count.
+    pub const fn index_count(&self) -> i32 {
+        self.index_count
+    }
+
+    /// Change source index count; newly appended indexes are absent from map.
+    pub fn set_index_count(&mut self, count: i32) -> Result<(), GbfError> {
+        self.check_writable()?;
+        if count < 0 {
+            return Err(GbfError::illegal_arg("Bad index count"));
+        }
+        self.mark_modified();
+        for index in self.index_count..count {
+            self.remove_buffer(index)?;
+        }
+        self.index_count = count;
+        Ok(())
+    }
+
+    /// Replace source logical free indexes, preserving Java removal order.
+    pub fn set_free_index_list(&mut self, indexes: &[i32]) -> Result<(), GbfError> {
+        self.check_writable()?;
+        for &index in indexes {
+            if index < 0 || index >= self.index_count {
+                return Err(GbfError::illegal_arg("Bad buffer index"));
+            }
+        }
+        self.mark_modified();
+        self.free_indexes = indexes.to_vec();
+        self.free_indexes.sort_unstable();
+        for &index in indexes {
+            self.remove_buffer(index)?;
+        }
+        Ok(())
+    }
+
+    /// Store a modified source buffer, allocating or reusing physical storage.
+    pub fn put_buffer(&mut self, id: i32, data: &[u8]) -> Result<(), GbfError> {
+        self.check_writable()?;
+        if id < 0 {
+            return Err(GbfError::illegal_arg("Bad buffer index"));
+        }
+        if data.len() != self.file.buffer_size() {
+            return Err(GbfError::illegal_arg("Bad buffer size"));
+        }
+        self.mark_modified();
+        let physical = match self.map.get(id) {
+            Some(index) => index,
+            None => {
+                let index = self.indexes.allocate_index();
+                self.map.put(id, index);
+                index
+            }
+        };
+        self.file.put_buffer(physical, id, false, Some(data))
+    }
+
+    /// Read a modified source buffer; `None` means it is not in the snapshot.
+    pub fn get_buffer(&mut self, id: i32, data: &mut [u8]) -> Result<Option<i32>, GbfError> {
+        self.check_open()?;
+        let physical = match self.map.get(id) {
+            Some(index) => index,
+            None => return Ok(None),
+        };
+        let info = self.file.get_buffer(physical, data)?;
+        if info.empty {
+            return Err(corrupt(BAD_MAP));
+        }
+        Ok(Some(info.id))
+    }
+
+    /// Remove a source buffer from the map and return its physical index to LIFO.
+    pub fn remove_buffer(&mut self, id: i32) -> Result<(), GbfError> {
+        self.check_writable()?;
+        self.mark_modified();
+        if let Some(index) = self.map.remove(id) {
+            self.indexes.free_index(index);
+        }
+        Ok(())
+    }
+
+    /// User parameter names in explicit storage order, excluding `~RF.` keys.
+    pub fn user_parameter_names(&self) -> Result<Vec<String>, GbfError> {
+        self.check_open()?;
+        Ok(self
+            .file
+            .param_names()
+            .into_iter()
+            .filter(|name| !name.starts_with(PREFIX))
+            .collect())
+    }
+
+    /// Read any parameter, including recovery-internal names.
+    pub fn get_user_parameter(&self, name: &str) -> Result<Option<i32>, GbfError> {
+        self.check_open()?;
+        Ok(self.file.get_param(name))
+    }
+
+    /// Set a user parameter, including reserved names for Java compatibility.
+    pub fn set_user_parameter(&mut self, name: &str, value: i32) -> Result<(), GbfError> {
+        self.check_writable()?;
+        self.mark_modified();
+        self.file.set_param(name, value)
+    }
+
+    /// Clear user parameters while preserving every internal recovery key.
+    pub fn clear_user_parameters(&mut self) -> Result<(), GbfError> {
+        self.check_writable()?;
+        self.mark_modified();
+        let order = self.file.param_names();
+        let mut internal = Vec::new();
+        for name in order.iter().filter(|name| name.starts_with(PREFIX)) {
+            if let Some(value) = self.file.get_param(name) {
+                internal.push((name.clone(), value));
+            }
+        }
+        self.file.clear_params();
+        self.file.set_param_order(
+            order
+                .into_iter()
+                .filter(|name| name.starts_with(PREFIX))
+                .collect(),
+        );
+        for (name, value) in internal {
+            self.file.set_param(&name, value)?;
+        }
+        Ok(())
+    }
+
+    /// Supply Java's explicit `Hashtable.keys()` disk order.
+    pub fn set_parameter_order(&mut self, names: Vec<String>) {
+        self.file.set_param_order(names);
+    }
+
+    /// Persist map/free chains and source metadata, sync data, then publish valid
+    /// and sync the final header. Any error is returned to the caller.
+    pub fn close(&mut self) -> Result<(), GbfError> {
+        if self.closed {
+            return Ok(());
+        }
+        if !self.read_only && self.modified {
+            self.save_chain(self.map_keys(), self.map_index, true)?;
+            self.save_chain(self.free_indexes.clone(), self.free_index, false)?;
+            self.file.set_param(COUNT_KEY, self.index_count)?;
+            self.file
+                .set_param(FREE_SIZE_KEY, self.free_indexes.len() as i32)?;
+            self.file.set_param(FREE_KEY, self.free_index)?;
+            self.file.set_param(MAP_KEY, self.map_index)?;
+            self.file.set_free_indexes(&self.indexes.free_indexes())?;
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|e| GbfError::io(e.to_string()))?
+                .as_millis() as i64;
+            self.timestamp = now;
+            self.file.set_param(TIME_HI, (now >> 32) as i32)?;
+            self.file.set_param(TIME_LOW, now as i32)?;
+            // Data must reach stable storage before the valid bit is written.
+            self.file.sync_data()?;
+            self.file.set_param(VALID_KEY, VALID)?;
+            self.valid = true;
+            self.modified = false;
+        }
+        self.file.close()?;
+        self.read_only = true;
+        self.closed = true;
+        Ok(())
+    }
+
+    fn check_open(&self) -> Result<(), GbfError> {
+        if self.closed {
+            return Err(corrupt(CLOSED));
+        }
+        Ok(())
+    }
+
+    fn check_writable(&self) -> Result<(), GbfError> {
+        self.check_open()?;
+        if self.read_only {
+            return Err(corrupt(READ_ONLY));
+        }
+        Ok(())
+    }
+
+    fn mark_modified(&mut self) {
+        if self.valid {
+            self.file
+                .set_param(VALID_KEY, 0)
+                .expect("in-memory parameter update");
+            self.valid = false;
+        }
+        self.modified = true;
+    }
+
+    fn map_keys(&self) -> Vec<i32> {
+        self.map.keys()
+    }
+
+    fn read_map(
+        file: &mut BufferFile,
+        head: i32,
+        map: &mut IntIntHashtable,
+    ) -> Result<(), GbfError> {
+        let max = (file.buffer_size() - 8) & !7;
+        let mut current = head;
+        let mut seen = HashSet::new();
+        let mut physical_indexes = HashSet::new();
+        let mut data = vec![0; file.buffer_size()];
+        loop {
+            if current < 0 || current >= file.index_count() || !seen.insert(current) {
+                return Err(corrupt(BAD_MAP));
+            }
+            let info = file
+                .get_buffer(current, &mut data)
+                .map_err(|_| corrupt(BAD_MAP))?;
+            if info.empty {
+                return Err(corrupt(BAD_MAP));
+            }
+            let mut offset = 4;
+            loop {
+                if offset > max {
+                    current = read_i32(&data, 0)?;
+                    break;
+                }
+                let id = read_i32(&data, offset).map_err(|_| corrupt(BAD_MAP))?;
+                if id == -1 {
+                    return Ok(());
+                }
+                if id < 0 {
+                    return Err(corrupt(BAD_MAP));
+                }
+                let physical = read_i32(&data, offset + 4).map_err(|_| corrupt(BAD_MAP))?;
+                if physical < 0
+                    || physical >= file.index_count()
+                    || map.contains(id)
+                    || !physical_indexes.insert(physical)
+                {
+                    return Err(corrupt(BAD_MAP));
+                }
+                map.put(id, physical);
+                offset += 8;
+            }
+        }
+    }
+
+    fn read_free(
+        file: &mut BufferFile,
+        head: i32,
+        size: i32,
+        index_count: i32,
+    ) -> Result<Vec<i32>, GbfError> {
+        let max = (file.buffer_size() - 4) & !3;
+        let mut current = head;
+        let mut seen = HashSet::new();
+        let mut entries = HashSet::new();
+        let mut result = Vec::new();
+        let mut data = vec![0; file.buffer_size()];
+        loop {
+            if current < 0 || current >= file.index_count() || !seen.insert(current) {
+                return Err(corrupt(BAD_FREE));
+            }
+            let info = file
+                .get_buffer(current, &mut data)
+                .map_err(|_| corrupt(BAD_FREE))?;
+            if info.empty {
+                return Err(corrupt(BAD_FREE));
+            }
+            let mut offset = 4;
+            loop {
+                if offset > max {
+                    current = read_i32(&data, 0)?;
+                    break;
+                }
+                let index = read_i32(&data, offset).map_err(|_| corrupt(BAD_FREE))?;
+                if index == -1 {
+                    result.sort_unstable();
+                    return if result.len() == size as usize {
+                        Ok(result)
+                    } else {
+                        Err(corrupt(BAD_FREE))
+                    };
+                }
+                if index < 0 || index >= index_count || !entries.insert(index) {
+                    return Err(corrupt(BAD_FREE));
+                }
+                if result.len() >= size as usize {
+                    return Err(corrupt(BAD_FREE));
+                }
+                result.push(index);
+                offset += 4;
+            }
+        }
+    }
+
+    fn save_chain(&mut self, entries: Vec<i32>, head: i32, is_map: bool) -> Result<(), GbfError> {
+        let max = if is_map {
+            (self.file.buffer_size() - 8) & !7
+        } else {
+            (self.file.buffer_size() - 4) & !3
+        };
+        let mut current = head;
+        let mut data = vec![0; self.file.buffer_size()];
+        if current < 0 {
+            current = self.indexes.allocate_index();
+            data.fill(0);
+            write_i32(&mut data, 0, -1);
+            if is_map {
+                self.map_index = current;
+            } else {
+                self.free_index = current;
+            }
+        } else {
+            let info = self.file.get_buffer(current, &mut data)?;
+            if info.empty {
+                return Err(corrupt(if is_map { BAD_MAP } else { BAD_FREE }));
+            }
+        }
+        let mut offset = 4;
+        let mut position = 0;
+        loop {
+            if offset > max {
+                let mut next = read_i32(&data, 0)?;
+                let new_node = next < 0;
+                if new_node {
+                    next = self.indexes.allocate_index();
+                }
+                write_i32(&mut data, 0, next);
+                self.file.put_buffer(current, current, false, Some(&data))?;
+                current = next;
+                if new_node {
+                    data.fill(0);
+                    write_i32(&mut data, 0, -1);
+                } else {
+                    let info = self.file.get_buffer(current, &mut data)?;
+                    if info.empty {
+                        return Err(corrupt(if is_map { BAD_MAP } else { BAD_FREE }));
+                    }
+                }
+                offset = 4;
+            }
+            let value = entries.get(position).copied().unwrap_or(-1);
+            if is_map {
+                write_i32(&mut data, offset, value);
+                write_i32(
+                    &mut data,
+                    offset + 4,
+                    if position < entries.len() {
+                        self.map.get(value).expect("map key")
+                    } else {
+                        -1
+                    },
+                );
+                offset += 8;
+            } else {
+                write_i32(&mut data, offset, value);
+                offset += 4;
+            }
+            position += 1;
+            if position > entries.len() {
+                self.file.put_buffer(current, current, false, Some(&data))?;
+                return Ok(());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::gbf;
+    use std::fs::OpenOptions;
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    fn path(tag: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "ghidra-native-recovery-{}-{}-{}.grf",
+            tag,
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+
+    fn create(tag: &str, size: i32) -> (std::path::PathBuf, RecoveryFile) {
+        let path = path(tag);
+        let file = RecoveryFile::create(&path, 0x1122_3344_5566_7788, 100, size, Vec::new())
+            .expect("create recovery");
+        (path, file)
+    }
+
+    fn snapshot(tag: &str, size: i32) -> std::path::PathBuf {
+        let (path, mut file) = create(tag, size);
+        file.close().expect("close recovery");
+        path
+    }
+
+    fn raw(path: &Path) -> Vec<u8> {
+        let mut bytes = std::fs::read(path).unwrap();
+        let block_size = i32::from_be_bytes(bytes[20..24].try_into().unwrap()) as usize;
+        bytes.drain(..block_size);
+        bytes
+    }
+
+    fn header(path: &Path) -> gbf::Header {
+        let bytes = std::fs::read(path).unwrap();
+        let size = i32::from_be_bytes(bytes[20..24].try_into().unwrap()) as usize;
+        gbf::decode_header(&bytes[..size], bytes.len() as u64).unwrap()
+    }
+
+    fn block(path: &Path, index: i32) -> Vec<u8> {
+        let bytes = raw(path);
+        let size = header(path).block_size as usize;
+        bytes[index as usize * size + 5..(index as usize + 1) * size].to_vec()
+    }
+
+    fn patch_block(path: &Path, index: i32, offset: usize, bytes: &[u8]) {
+        let mut contents = std::fs::read(path).unwrap();
+        let start = (index as u64 + 1) * header(path).block_size as u64 + 5 + offset as u64;
+        contents[start as usize..start as usize + bytes.len()].copy_from_slice(bytes);
+        let mut writer = OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)
+            .unwrap();
+        writer.write_all(&contents).unwrap();
+        writer.sync_all().unwrap();
+    }
+
+    fn patch_header(path: &Path, edit: impl FnOnce(&mut gbf::Header)) {
+        let bytes = std::fs::read(path).unwrap();
+        let len = bytes.len() as u64;
+        let mut head = header(path);
+        edit(&mut head);
+        let encoded = gbf::encode_header(&head).unwrap();
+        let mut file = OpenOptions::new().write(true).open(path).unwrap();
+        file.write_all(&encoded).unwrap();
+        file.sync_all().unwrap();
+        let _ = len;
+    }
+
+    fn put(file: &mut RecoveryFile, id: i32, byte: u8) {
+        file.put_buffer(id, &vec![byte; file.file.buffer_size()])
+            .expect("put recovery buffer");
+    }
+
+    #[test]
+    fn create_writes_exact_internal_parameters_and_invalid_flag() {
+        let (path, file) = create("params", 1019);
+        drop(file);
+        let head = header(&path);
+        assert_eq!(head.header_format_version, 1);
+        assert_eq!(head.param(MAGIC_KEY), Some(0x38DE7654));
+        assert_eq!(head.param(VALID_KEY), Some(0));
+        assert_eq!(head.param(SRC_HI), Some(0x11223344));
+        assert_eq!(head.param(SRC_LOW), Some(1432778632));
+        assert_eq!(head.param(COUNT_KEY), Some(100));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn put_update_remove_reopen_and_lifo_reuse_preserve_source_ids() {
+        let (path, mut file) = create("roundtrip", 1019);
+        put(&mut file, 9, 1);
+        put(&mut file, 4, 2);
+        put(&mut file, 9, 3);
+        file.remove_buffer(4).unwrap();
+        put(&mut file, 7, 4);
+        file.set_index_count(101).unwrap();
+        file.close().unwrap();
+        drop(file);
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert!(read.is_valid_for(0x1122_3344_5566_7788));
+        assert_eq!(read.index_count(), 101);
+        assert_eq!(read.get_buffer(4, &mut [0; 1019]).unwrap(), None);
+        for (id, byte) in [(9, 3), (7, 4)] {
+            let mut data = [0; 1019];
+            assert_eq!(read.get_buffer(id, &mut data).unwrap(), Some(id));
+            assert_eq!(data, [byte; 1019]);
+        }
+        read.close().unwrap();
+        drop(read);
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        assert!(write.file.get_free_indexes().is_empty());
+        write.remove_buffer(9).unwrap();
+        put(&mut write, 12, 5);
+        assert_eq!(write.map.get(12), Some(0));
+        write.close().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn map_and_free_chains_grow_reuse_next_and_keep_stale_tails() {
+        let path = path("chains");
+        let mut file =
+            RecoveryFile::create(&path, 0x1122_3344_5566_7788, 400, 507, Vec::new()).unwrap();
+        for id in 0..130 {
+            put(&mut file, id, id as u8);
+        }
+        file.set_free_index_list(&(130..270).collect::<Vec<_>>())
+            .unwrap();
+        file.close().unwrap();
+        let head = header(&path);
+        assert_eq!(head.param(MAP_KEY), Some(130));
+        assert_eq!(head.param(FREE_KEY), Some(133));
+        let first = block(&path, 130);
+        assert_eq!(read_i32(&first, 0).unwrap(), 131);
+        assert_eq!(read_i32(&block(&path, 131), 0).unwrap(), 132);
+        assert_eq!(read_i32(&block(&path, 132), 0).unwrap(), -1);
+        assert_eq!(&block(&path, 131)[504..], &[0; 3]);
+        assert_eq!(read_i32(&block(&path, 133), 0).unwrap(), 134);
+
+        let before = block(&path, 130);
+        let original_free = block(&path, 133);
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        write.set_free_index_list(&[269, 268]).unwrap();
+        for id in (0..130).rev() {
+            if id > 5 {
+                write.remove_buffer(id).unwrap();
+            }
+        }
+        write.close().unwrap();
+        let after = block(&path, 130);
+        assert_eq!(
+            read_i32(&after, 0).unwrap(),
+            131,
+            "stale next pointer is retained"
+        );
+        assert_eq!(&before[60..], &after[60..], "stale map tail must survive");
+        assert_eq!(read_i32(&original_free, 0).unwrap(), 134);
+        let new_free = block(&path, 133);
+        assert_eq!(
+            read_i32(&new_free, 0).unwrap(),
+            134,
+            "stale next pointer is retained"
+        );
+        assert_eq!(
+            &original_free[16..],
+            &new_free[16..],
+            "stale free tail must survive"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn free_array_order_controls_lifo_physical_allocation() {
+        let (path, mut file) = create("lifo", 1019);
+        for id in 0..6 {
+            put(&mut file, id, id as u8);
+        }
+        file.close().unwrap();
+        drop(file);
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        for id in 0..6 {
+            assert_eq!(write.map.get(id), Some(id));
+        }
+        write.set_free_index_list(&[4, 2, 3, 1, 0]).unwrap();
+        assert_eq!(write.indexes.free_indexes(), [4, 2, 3, 1, 0]);
+        put(&mut write, 90, 9);
+        put(&mut write, 91, 8);
+        assert_eq!(write.map.get(90), Some(0));
+        assert_eq!(write.map.get(91), Some(1));
+        write.close().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn timestamp_is_persisted_and_bounded_by_close() {
+        let (path, mut file) = create("timestamp", 1019);
+        let before = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        file.close().unwrap();
+        let after = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        let stamp = file.timestamp();
+        assert!((before..=after).contains(&stamp));
+        drop(file);
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert_eq!(read.timestamp(), stamp);
+        read.close().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn valid_and_source_checks_reject_mismatched_or_invalid_snapshots() {
+        let path = snapshot("valid", 1019);
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert!(!read.is_valid_for(1));
+        read.close().unwrap();
+        assert_eq!(
+            RecoveryFile::open_write(&path, 1, Vec::new())
+                .unwrap_err()
+                .message(),
+            "Recovery file not associated with source file"
+        );
+        patch_header(&path, |head| {
+            head.params.retain(|(name, _)| name != VALID_KEY)
+        });
+        assert_eq!(
+            RecoveryFile::open_read(&path).unwrap_err().message(),
+            "Corrupt recovery file"
+        );
+        // Recreate a valid snapshot, then invalidate its publication flag.
+        std::fs::remove_file(path).unwrap();
+        let path = snapshot("invalid", 1019);
+        patch_header(&path, |head| {
+            if let Some((_, value)) = head.params.iter_mut().find(|(name, _)| name == VALID_KEY) {
+                *value = 0;
+            }
+        });
+        assert!(!RecoveryFile::open_read(&path)
+            .unwrap()
+            .is_valid_for(0x1122_3344_5566_7788));
+        assert_eq!(
+            RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new())
+                .unwrap_err()
+                .message(),
+            "Can not update invalid recovery file"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn every_required_parameter_is_checked_and_magic_has_java_error() {
+        for key in [
+            MAGIC_KEY,
+            SRC_HI,
+            SRC_LOW,
+            COUNT_KEY,
+            MAP_KEY,
+            FREE_KEY,
+            FREE_SIZE_KEY,
+        ] {
+            let path = snapshot("missing", 1019);
+            patch_header(&path, |head| head.params.retain(|(name, _)| name != key));
+            let error = RecoveryFile::open_read(&path).unwrap_err();
+            assert_eq!(error.message(), "Corrupt recovery file");
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn corrupt_map_duplicate_negative_out_of_range_and_cycle_are_rejected() {
+        let path = path("bad-map");
+        let mut write =
+            RecoveryFile::create(&path, 0x1122_3344_5566_7788, 400, 507, Vec::new()).unwrap();
+        for id in 0..130 {
+            put(&mut write, id, id as u8);
+        }
+        write.close().unwrap();
+        let map = header(&path).param(MAP_KEY).unwrap();
+        assert_eq!(read_i32(&block(&path, map), 4).unwrap(), 0);
+        assert_eq!(read_i32(&block(&path, map), 12).unwrap(), 1);
+        let original = block(&path, map);
+        for (offset, bytes) in [
+            (12, 0i32.to_be_bytes().as_slice()),
+            (8, (-1i32).to_be_bytes().as_slice()),
+            (16, 0i32.to_be_bytes().as_slice()),
+            (8, 999i32.to_be_bytes().as_slice()),
+            (4, (-2i32).to_be_bytes().as_slice()),
+            (0, map.to_be_bytes().as_slice()),
+            (0, 999i32.to_be_bytes().as_slice()),
+            (0, (-2i32).to_be_bytes().as_slice()),
+        ] {
+            patch_block(&path, map, 0, &original);
+            patch_block(&path, map, offset, bytes);
+            assert_eq!(
+                read_i32(&block(&path, map), offset).unwrap(),
+                i32::from_be_bytes(bytes.try_into().unwrap())
+            );
+            let mut direct = BufferFile::open(&path, true).unwrap();
+            let mut payload = vec![0; direct.buffer_size()];
+            direct.get_buffer(map, &mut payload).unwrap();
+            assert_eq!(
+                read_i32(&payload, offset).unwrap(),
+                i32::from_be_bytes(bytes.try_into().unwrap()),
+                "BufferFile must read patched node"
+            );
+            drop(direct);
+            let before_open = std::fs::read(&path).unwrap();
+            let before_offset =
+                (map as u64 + 1) * header(&path).block_size as u64 + 5 + offset as u64;
+            assert_eq!(
+                i32::from_be_bytes(
+                    before_open[before_offset as usize..before_offset as usize + 4]
+                        .try_into()
+                        .unwrap()
+                ),
+                i32::from_be_bytes(bytes.try_into().unwrap()),
+                "patch must persist before recovery open"
+            );
+            match RecoveryFile::open_read(&path) {
+                Err(error) => assert_eq!(error.message(), BAD_MAP),
+                Ok(_) => {
+                    assert_eq!(
+                        std::fs::read(&path).unwrap(),
+                        before_open,
+                        "opening must not rewrite the snapshot"
+                    );
+                    panic!("corruption at offset {offset} was accepted")
+                }
+            }
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn corrupt_free_size_entry_and_cycle_are_rejected() {
+        let path = path("bad-free");
+        let mut write =
+            RecoveryFile::create(&path, 0x1122_3344_5566_7788, 200, 507, Vec::new()).unwrap();
+        write
+            .set_free_index_list(&(0..130).collect::<Vec<_>>())
+            .unwrap();
+        write.close().unwrap();
+        let free = header(&path).param(FREE_KEY).unwrap();
+        for (offset, bytes) in [
+            (0, free.to_be_bytes().as_slice()),
+            (4, (-2i32).to_be_bytes().as_slice()),
+        ] {
+            patch_block(&path, free, offset, bytes);
+            assert_eq!(
+                RecoveryFile::open_read(&path).unwrap_err().message(),
+                BAD_FREE
+            );
+        }
+        patch_block(&path, free, 0, &(-1i32).to_be_bytes());
+        patch_header(&path, |head| {
+            if let Some((_, value)) = head
+                .params
+                .iter_mut()
+                .find(|(name, _)| name == FREE_SIZE_KEY)
+            {
+                *value = 131;
+            }
+        });
+        assert_eq!(
+            RecoveryFile::open_read(&path).unwrap_err().message(),
+            BAD_FREE
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn corrupt_free_entries_reject_bad_terminator_bounds_and_duplicates() {
+        let path = path("bad-free-entries");
+        let mut write =
+            RecoveryFile::create(&path, 0x1122_3344_5566_7788, 200, 507, Vec::new()).unwrap();
+        write.set_free_index_list(&[0, 1, 2]).unwrap();
+        write.close().unwrap();
+        let free = header(&path).param(FREE_KEY).unwrap();
+        let original = block(&path, free);
+        for (offset, value, size) in [(4, -2i32, 0), (4, 999, 3), (8, 0, 3)] {
+            patch_block(&path, free, 0, &original);
+            patch_block(&path, free, offset, &value.to_be_bytes());
+            patch_header(&path, |head| {
+                if let Some((_, stored)) = head
+                    .params
+                    .iter_mut()
+                    .find(|(name, _)| name == FREE_SIZE_KEY)
+                {
+                    *stored = size;
+                }
+            });
+            assert_eq!(
+                RecoveryFile::open_read(&path).unwrap_err().message(),
+                BAD_FREE
+            );
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn user_parameters_filter_reserved_keys_and_clear_preserves_them() {
+        let (path, mut file) = create("user", 1019);
+        file.set_user_parameter("zeta", 7).unwrap();
+        file.set_user_parameter("", 8).unwrap();
+        file.set_user_parameter("alpha", 9).unwrap();
+        file.set_parameter_order(vec!["alpha".into(), "zeta".into(), "".into()]);
+        assert_eq!(file.user_parameter_names().unwrap(), ["alpha", "zeta", ""]);
+        assert_eq!(file.get_user_parameter("").unwrap(), Some(8));
+        file.set_user_parameter(MAGIC_KEY, 0).unwrap();
+        assert_eq!(file.get_user_parameter(MAGIC_KEY).unwrap(), Some(0));
+        file.set_user_parameter(MAGIC_KEY, MAGIC).unwrap();
+        file.clear_user_parameters().unwrap();
+        assert!(file.user_parameter_names().unwrap().is_empty());
+        assert_eq!(file.get_user_parameter(MAGIC_KEY).unwrap(), Some(MAGIC));
+        file.close().unwrap();
+        assert_eq!(header(&path).param(VALID_KEY), Some(VALID));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn explicit_parameter_order_controls_disk_layout_and_survives_reopen() {
+        let (path, mut file) = create("param-order", 1019);
+        file.set_user_parameter("zeta", 7).unwrap();
+        file.set_user_parameter("alpha", 9).unwrap();
+        file.set_user_parameter("", 8).unwrap();
+        file.set_parameter_order(vec!["alpha".into(), "zeta".into(), "".into()]);
+        file.close().unwrap();
+        let head = header(&path);
+        assert_eq!(
+            head.params[..3]
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            ["alpha", "zeta", ""]
+        );
+        drop(file);
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert_eq!(read.user_parameter_names().unwrap(), ["alpha", "zeta", ""]);
+        assert_eq!(read.get_user_parameter("").unwrap(), Some(8));
+        read.close().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn closed_and_read_only_errors_use_java_messages() {
+        let path = snapshot("errors", 1019);
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert_eq!(
+            read.put_buffer(1, &[0; 1019]).unwrap_err().message(),
+            READ_ONLY
+        );
+        assert_eq!(read.remove_buffer(1).unwrap_err().message(), READ_ONLY);
+        read.close().unwrap();
+        assert_eq!(read.remove_buffer(1).unwrap_err().message(), CLOSED);
+        std::fs::remove_file(path).unwrap();
+
+        let (path, mut write) = create("closed", 1019);
+        write.close().unwrap();
+        assert_eq!(
+            write.get_buffer(1, &mut [0; 1019]).unwrap_err().message(),
+            CLOSED
+        );
+        assert_eq!(write.user_parameter_names().unwrap_err().message(), CLOSED);
+        std::fs::remove_file(path).unwrap();
+    }
+}
