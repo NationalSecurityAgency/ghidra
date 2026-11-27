@@ -23,19 +23,6 @@ pub const CHANGEMAP_TARGET_ID_LOW_PARM: &str = "~MF.TargetIdLow";
 pub const CHANGEMAP_INDEX_CNT_PARM: &str = "~MF.IndexCnt";
 pub const CHANGEMAP_INITIAL_VERSION_PARM: &str = "~MF.InitialVersion";
 
-/// Explicit `Hashtable.keys()` order for the six `ChangeMapFile` parameters.
-///
-/// This is the Java 25 order confirmed with JShell. It is stored as data, not
-/// derived with a Rust hash map, because `.gbf` bytes depend on this order.
-pub const CHANGEMAP_JAVA_PARAM_ORDER: &[&str] = &[
-    CHANGEMAP_TARGET_ID_HI_PARM,
-    CHANGEMAP_INDEX_CNT_PARM,
-    CHANGEMAP_INITIAL_VERSION_PARM,
-    CHANGEMAP_BUFFER_ID_PARM,
-    CHANGEMAP_TARGET_ID_LOW_PARM,
-    CHANGEMAP_MAGIC_PARM,
-];
-
 /// Scalar target-file facts supplied by the Java facade.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TargetInfo {
@@ -236,7 +223,6 @@ impl ChangeMapFile {
 
             container.set_parameter(CHANGEMAP_TARGET_ID_HI_PARM, (new.file_id >> 32) as i32)?;
             container.set_parameter(CHANGEMAP_TARGET_ID_LOW_PARM, (new.file_id as u32) as i32)?;
-            container.set_parameter_order(CHANGEMAP_JAVA_PARAM_ORDER)?;
             Ok(Self {
                 container,
                 chained,
@@ -290,6 +276,19 @@ impl ChangeMapFile {
             file: file.to_path_buf(),
             closed: false,
         })
+    }
+
+    /// Set the explicit header parameter order supplied by the Java facade.
+    ///
+    /// The order is the Java `Hashtable.keys()` enumeration order. Rust never
+    /// derives it. This may be called after either constructor and must be
+    /// called before close/save for a writable map.
+    pub fn set_param_order(&mut self, names: &[&str]) -> Result<(), CmError> {
+        if self.closed {
+            return Err(CmError::new(CmErrorKind::Closed, "change map is closed"));
+        }
+        self.container.set_parameter_order(names)?;
+        Ok(())
     }
 
     /// `bufferChanged(index, empty)` (`ChangeMapFile.java:258-275`).
@@ -699,6 +698,15 @@ mod file_tests {
         let mut map =
             ChangeMapFile::create(&path, &target(0x1122_3344_5566_7788, 10), &target(9, 20))
                 .expect("create");
+        map.set_param_order(&[
+            CHANGEMAP_TARGET_ID_HI_PARM,
+            CHANGEMAP_INDEX_CNT_PARM,
+            CHANGEMAP_INITIAL_VERSION_PARM,
+            CHANGEMAP_BUFFER_ID_PARM,
+            CHANGEMAP_TARGET_ID_LOW_PARM,
+            CHANGEMAP_MAGIC_PARM,
+        ])
+        .expect("set Java parameter order");
 
         assert_eq!(map.get_mod_data().expect("data"), vec![0x00, 0xfc]);
         map.buffer_changed(3, false).expect("set");
@@ -731,6 +739,36 @@ mod file_tests {
                 CHANGEMAP_TARGET_ID_LOW_PARM,
                 CHANGEMAP_MAGIC_PARM,
             ]
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn explicit_parameter_order_is_preserved_on_save() {
+        let path = temp_path("param_order");
+        let mut map = ChangeMapFile::create(&path, &target(1, 8), &target(2, 8)).expect("create");
+        let order = [
+            CHANGEMAP_TARGET_ID_LOW_PARM,
+            CHANGEMAP_MAGIC_PARM,
+            CHANGEMAP_BUFFER_ID_PARM,
+            CHANGEMAP_TARGET_ID_HI_PARM,
+            CHANGEMAP_INITIAL_VERSION_PARM,
+            CHANGEMAP_INDEX_CNT_PARM,
+        ];
+        map.set_param_order(&order).expect("set order");
+        map.close().expect("close");
+
+        assert_eq!(param_names(&path), order.map(String::from));
+
+        let mut map = ChangeMapFile::open_read(&path, &target(2, 8)).expect("open read");
+        map.set_param_order(&order)
+            .expect("set order on read-only handle");
+        map.close().expect("close read");
+        assert_eq!(
+            map.set_param_order(&order)
+                .expect_err("closed handle")
+                .kind(),
+            CmErrorKind::Closed
         );
         let _ = std::fs::remove_file(path);
     }

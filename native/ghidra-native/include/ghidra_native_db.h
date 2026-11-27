@@ -390,6 +390,12 @@ GN_API int32_t gn_changemap_create_write(uint64_t *out_handle, const char *file_
 GN_API int32_t gn_changemap_open_read(uint64_t *out_handle, const char *file_path,
                                       int64_t target_file_id, int64_t target_index_cnt);
 
+/* Set the header parameter order supplied by the Java facade. `names` is
+ * consecutive NUL-terminated UTF-8 with `count` entries. Call after create/open
+ * and before close/save; Rust never derives this order. */
+GN_API int32_t gn_changemap_set_param_order(uint64_t handle, const char *names,
+                                            uint32_t count);
+
 /* bufferChanged(index, empty): empty != 0 clears the bit, otherwise sets it. */
 GN_API int32_t gn_changemap_buffer_changed(uint64_t handle, int64_t index, int32_t empty);
 

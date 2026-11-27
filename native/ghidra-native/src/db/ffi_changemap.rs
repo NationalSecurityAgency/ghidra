@@ -235,6 +235,38 @@ pub extern "C" fn gn_changemap_open_read(
     })
 }
 
+/// Set the explicit header parameter order supplied by the Java facade.
+#[no_mangle]
+pub extern "C" fn gn_changemap_set_param_order(
+    handle: u64,
+    names: *const c_char,
+    count: u32,
+) -> i32 {
+    ffi_body!({
+        if names.is_null() && count > 0 {
+            return illegal("null out pointer");
+        }
+        let mut ordered: Vec<String> = Vec::with_capacity(count as usize);
+        let mut p = names;
+        for _ in 0..count {
+            // Safety: `names` is `count` consecutive NUL-terminated blobs.
+            let raw = unsafe { CStr::from_ptr(p) };
+            match raw.to_str() {
+                Ok(s) => ordered.push(s.to_owned()),
+                Err(_) => return illegal("Invalid UTF-8"),
+            }
+            p = unsafe { p.add(raw.to_bytes_with_nul().len()) };
+        }
+        match with_map(handle, |map| {
+            let names: Vec<&str> = ordered.iter().map(String::as_str).collect();
+            map.set_param_order(&names)
+        }) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
 /// Mark a buffer changed or unchanged (`ChangeMapFile.java:258-275`).
 #[no_mangle]
 pub extern "C" fn gn_changemap_buffer_changed(handle: u64, index: i64, empty: i32) -> i32 {
@@ -418,6 +450,26 @@ mod tests {
         }
     }
 
+    fn last_error() -> String {
+        unsafe { CStr::from_ptr(crate::gn_last_error()) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn packed_param_order() -> Vec<u8> {
+        [
+            super::super::changemap::CHANGEMAP_TARGET_ID_LOW_PARM,
+            super::super::changemap::CHANGEMAP_MAGIC_PARM,
+            super::super::changemap::CHANGEMAP_BUFFER_ID_PARM,
+            super::super::changemap::CHANGEMAP_TARGET_ID_HI_PARM,
+            super::super::changemap::CHANGEMAP_INITIAL_VERSION_PARM,
+            super::super::changemap::CHANGEMAP_INDEX_CNT_PARM,
+        ]
+        .into_iter()
+        .flat_map(|name| name.bytes().chain(std::iter::once(0)))
+        .collect()
+    }
+
     unsafe extern "C" fn cancel(_ctx: *mut std::ffi::c_void) -> i32 {
         1
     }
@@ -476,6 +528,73 @@ mod tests {
         assert_eq!(gn_changemap_dispose(handle), GN_OK);
         assert_eq!(gn_changemap_dispose(handle), GN_OK);
         assert_eq!(gn_changemap_buffer_changed(handle, 0, 0), GN_E_BAD_HANDLE);
+    }
+
+    #[test]
+    fn ffi_set_param_order_controls_saved_header_and_validates_arguments() {
+        use crate::db::bfile::BufferFile;
+        use crate::db::changemap::{
+            CHANGEMAP_BUFFER_ID_PARM, CHANGEMAP_INDEX_CNT_PARM, CHANGEMAP_INITIAL_VERSION_PARM,
+            CHANGEMAP_MAGIC_PARM, CHANGEMAP_TARGET_ID_HI_PARM, CHANGEMAP_TARGET_ID_LOW_PARM,
+        };
+
+        let file = TempFile::new("param_order");
+        let mut handle = 0u64;
+        assert_eq!(
+            gn_changemap_create_write(&mut handle, file.c_string().as_ptr(), 1, 8, 0, 2, 8),
+            GN_OK
+        );
+
+        let packed = packed_param_order();
+        assert_eq!(
+            gn_changemap_set_param_order(handle, packed.as_ptr() as *const c_char, 6),
+            GN_OK
+        );
+        assert_eq!(
+            gn_changemap_set_param_order(handle, std::ptr::null(), 1),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(last_error(), "null out pointer");
+        let invalid_utf8 = [0xffu8, 0];
+        assert_eq!(
+            gn_changemap_set_param_order(handle, invalid_utf8.as_ptr() as *const c_char, 1),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(last_error(), "Invalid UTF-8");
+        assert_eq!(
+            gn_changemap_set_param_order(0, std::ptr::null(), 0),
+            GN_E_BAD_HANDLE
+        );
+
+        assert_eq!(gn_changemap_close(handle, std::ptr::null()), GN_OK);
+        let map_file = BufferFile::open(&file.0, true).expect("open saved map");
+        assert_eq!(
+            map_file.param_names(),
+            vec![
+                CHANGEMAP_TARGET_ID_LOW_PARM,
+                CHANGEMAP_MAGIC_PARM,
+                CHANGEMAP_BUFFER_ID_PARM,
+                CHANGEMAP_TARGET_ID_HI_PARM,
+                CHANGEMAP_INITIAL_VERSION_PARM,
+                CHANGEMAP_INDEX_CNT_PARM,
+            ]
+        );
+        assert_eq!(
+            gn_changemap_set_param_order(handle, packed.as_ptr() as *const c_char, 6),
+            GN_E_CLOSED
+        );
+        assert_eq!(gn_changemap_dispose(handle), GN_OK);
+
+        assert_eq!(
+            gn_changemap_open_read(&mut handle, file.c_string().as_ptr(), 2, 8),
+            GN_OK
+        );
+        assert_eq!(
+            gn_changemap_set_param_order(handle, packed.as_ptr() as *const c_char, 6),
+            GN_OK
+        );
+        assert_eq!(gn_changemap_close(handle, std::ptr::null()), GN_OK);
+        assert_eq!(gn_changemap_dispose(handle), GN_OK);
     }
 
     #[test]
@@ -595,12 +714,6 @@ mod tests {
     fn ffi_constructor_errors_keep_java_codes_and_messages() {
         use crate::db::bfile::BufferFile;
         use crate::db::changemap::{CHANGEMAP_MAGIC_PARM, CHANGEMAP_TARGET_ID_HI_PARM};
-
-        fn last_error() -> String {
-            unsafe { CStr::from_ptr(crate::gn_last_error()) }
-                .to_string_lossy()
-                .into_owned()
-        }
 
         let file = TempFile::new("errors");
         let mut handle = 0u64;
