@@ -1,0 +1,5 @@
+L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr
+B1_SWITCH impl=JAVA atCheckpoint=true hasUndo=false hasRedo=false isChanged=false replacementRead=true freeList=true freeIndexes=[1, 2, 3] changedId=1
+B1_RESULT PASS nativeMode=false
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+EXIT_CODE=0

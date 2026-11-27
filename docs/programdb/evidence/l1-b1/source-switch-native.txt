@@ -1,0 +1,9 @@
+L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1b1\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000
+L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr land in B2) - data written since last save is lost on crash. Test-switch only.
+B1_SWITCH impl=NATIVE atCheckpoint=true hasUndo=false hasRedo=false isChanged=false replacementRead=true freeList=true freeIndexes=[1, 2, 3] changedId=1
+B1_RESULT PASS nativeMode=true
+L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=6
+[L0] nativeBufferMgr downcalls=18
+[L0] nativeBufferMgr downcalls=18
+EXIT_CODE=0

@@ -35,7 +35,7 @@ cd native/ghidra-native
 cargo test --lib
 ```
 
-结果：**124 passed / 0 failed / 0 ignored**。证据：[cargo-test.log](evidence/l1-b1/cargo-test.log)。
+结果：**124 passed / 0 failed / 0 ignored**。证据：[cargo-test.log](evidence/l1-b1/cargo-test.txt)。
 
 覆盖位序、越界与 Java 负索引语义、节点 8/9/XOR/字段编解码、ChangeMapFile 参数/尾 spare bits/关闭、FFI 两段式输出/错误码/句柄互斥。
 
@@ -78,7 +78,7 @@ $GRADLE --configure-on-demand :DB:test `
 | `VersionedLocalBufferFileTest` | 8 | 0 | 0 | 0 |
 | **合计** | **34** | **0** | **0** | **0** |
 
-证据：[db-managed-on.log](evidence/l1-b1/db-managed-on.log)、[db-managed-off.log](evidence/l1-b1/db-managed-off.log)、[managed-off JUnit XML](evidence/l1-b1/junit-managed-off/)。
+证据：[db-managed-on.log](evidence/l1-b1/db-managed-on.txt)、[db-managed-off.log](evidence/l1-b1/db-managed-off.txt)、[managed-off JUnit XML](evidence/l1-b1/junit-managed-off/)。
 
 新增或强化覆盖：
 
@@ -112,7 +112,7 @@ java --enable-native-access=ALL-UNNAMED `
   db.buffers.B1ManagedSwitchTest D:/prog/github/ghidra-l1b1/build/b1-source-switch-java
 ```
 
-两模式均得到 `freeIndexes=[1, 2, 3]`、`atCheckpoint=true`、undo/redo 清空、`isChanged=false`，且 `B1_RESULT PASS`。证据：[source-switch-native.log](evidence/l1-b1/source-switch-native.log)、[source-switch-java.log](evidence/l1-b1/source-switch-java.log)。
+两模式均得到 `freeIndexes=[1, 2, 3]`、`atCheckpoint=true`、undo/redo 清空、`isChanged=false`，且 `B1_RESULT PASS`。证据：[source-switch-native.log](evidence/l1-b1/source-switch-native.txt)、[source-switch-java.log](evidence/l1-b1/source-switch-java.txt)。
 
 ## 4. 真实 ProgramDB 打开周期
 
@@ -138,7 +138,7 @@ B1_AFTER_SAVE impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCa
 B1_RESULT PASS expectNative=true
 ```
 
-判定：native 身份、该实例 `handleCalls>0`、change-map 回退 WARN=0、无崩溃恢复 WARN 存在、读写/undo/redo/save 压平均 PASS。证据：[open-cycle-native.log](evidence/l1-b1/open-cycle-native.log)。
+判定：native 身份、该实例 `handleCalls>0`、change-map 回退 WARN=0、无崩溃恢复 WARN 存在、读写/undo/redo/save 压平均 PASS。证据：[open-cycle-native.log](evidence/l1-b1/open-cycle-native.txt)。
 
 ### 4.3 负向：B1 关闭、L0 保持开启
 
@@ -150,7 +150,7 @@ B1_AFTER_SAVE impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCall
 B1_RESULT PASS expectNative=false
 ```
 
-判定：Java 身份、该实例零调用、回退 WARN 存在，负向门禁有鉴别力。证据：[open-cycle-java.log](evidence/l1-b1/open-cycle-java.log)。
+判定：Java 身份、该实例零调用、回退 WARN 存在，负向门禁有鉴别力。证据：[open-cycle-java.log](evidence/l1-b1/open-cycle-java.txt)。
 
 ### 4.4 双关闭拒绝
 
@@ -161,7 +161,7 @@ ERROR Abort due to Headless analyzer error: negative run requires ghidra.db.nati
 EXIT_CODE=1
 ```
 
-证据：[both-off-rejection.log](evidence/l1-b1/both-off-rejection.log)。
+证据：[both-off-rejection.log](evidence/l1-b1/both-off-rejection.txt)。
 
 ## 5. 语义对拍
 
@@ -172,7 +172,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/com
   -OutJson docs/programdb/evidence/l1-b1/state-compare.json
 ```
 
-结果：**RESULT PASS / SECTIONS 8/8 / FIRST_DIFFS none**；decompiled `golden=86 candidate=86 exact=86 KNOWN-ND=0 FAIL=0`。证据：[state-compare.log](evidence/l1-b1/state-compare.log)、[state-compare.json](evidence/l1-b1/state-compare.json)。
+结果：**RESULT PASS / SECTIONS 8/8 / FIRST_DIFFS none**；decompiled `golden=86 candidate=86 exact=86 KNOWN-ND=0 FAIL=0`。证据：[state-compare.log](evidence/l1-b1/state-compare.txt)、[state-compare.json](evidence/l1-b1/state-compare.json)。
 
 大程序库不做字节相等断言；受控小文件字节 fixture 是附加格式证据，语义对拍才是主门禁。
 
