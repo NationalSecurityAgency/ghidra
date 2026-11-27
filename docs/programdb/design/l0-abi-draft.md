@@ -291,5 +291,5 @@ GN_API int32_t gn_bfile_set_path(gn_handle f, const char *path_utf8);
 ## 6. 下一步
 - [x] 关闭 Q1–Q3（读 `LocalBufferFile` / `BufferMgr` 源码）→ `l0-recon-findings.md`
 - [x] 决定 Q4：非 native 的 `BufferFile` 整体走 Java 后端
-- [ ] 写 `gbf.rs` 编解码，加上 G0 fuzz 和 G2-sem 往返测试骨架；G2-byte 仅在导出工具证明 cheap 时补充（注意 Q1：参数序由门面传入，`gn_bfile_set_param_order`）
+- [x] 写 `gbf.rs` 编解码，加上 G0 fuzz 和 G2-sem 往返测试骨架；~~G2-byte 仅在导出工具证明 cheap 时补充~~ **G2-byte 已由 DA27 永久废弃**（Java 自身两次运行就差 27,387 字节），不再作为门禁（注意 Q1：参数序由门面传入，`gn_bfile_set_param_order`）
 - [ ] Java 门面原型：`LocalBufferFile` 委托 `NativeBufferBackend`（保留 Q5 列出的子类 hook）

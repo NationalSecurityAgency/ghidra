@@ -1,7 +1,7 @@
 # MVP 计划：让 Rust 存储跑通 Ghidra 真实负载
 
 日期：2026-11-26（Asia/Tokyo）
-状态：**草案，待评审**
+状态：**已执行收口**（2026-11-27）——L0 门禁逐门判定见 `docs/programdb/MVP-ACCEPTANCE.md`；G6 按 DA46 记为 FAIL（已知、不再修），生产 native 开关默认关闭，L0 按功能达标收口。
 最终目标约束：CLI 兼容、Java API 兼容、保留 C++、其余转成 Rust（ProgramDB 在范围内）。
 现阶段目标：**先让程序跑起来，再考虑更全面的兼容。**
 
@@ -120,7 +120,11 @@ native 后端生效必须同时满足 G7 式双断言（Q1）：
 - [x] 执行步骤 2（核实 R1、Q1、Q2）→ `docs/programdb/design/l0-recon-findings.md`
 - [x] 执行步骤 3（`LocalBufferFile` + `LocalManagedBufferFile` 非版本子集 → Rust）→ `docs/programdb/L0-STEP3-E2E.md`
 - [x] 执行步骤 4（`BufferMgr` → Rust，S1–S4）→ `docs/programdb/L0-STEP4-S{1,2,3,4}-ACCEPTANCE.md`；S5 按 DA32 重新定位
-- [x] 执行步骤 5（MVP 验收）→ `docs/programdb/MVP-ACCEPTANCE.md`（G0–G7 逐门判定）+ `docs/programdb/PERF-ATTRIBUTION.md`（DA33）
-  - 结果：G0/G1/G2-sem/G5/G7 ✅；G3 ⚠️ 语料仅 1 个（缺 ARM/大型/跨版本）；G4 ⚠️ new failures=4 全为 `db.RecoveryDBTest`（Q4 关闭恢复的预期后果）；**G6 ❌ FAIL（+89%）**
-- [ ] 待决 D1：native 模式恢复快照（接受关闭 / 重写为经门面写 `RecoveryFile`）
-- [ ] 待决 D2：G6 处置（只记录 / 廉价优化 / 批量·零拷贝 ABI）
+- [x] 执行步骤 5（MVP 验收）→ `docs/programdb/MVP-ACCEPTANCE.md`（G0–G8 逐门判定）+ `docs/programdb/PERF-ATTRIBUTION.md`（DA33）
+  - 结果（按 DA46/DA47/DA34/DA36 更新；**历史数字保留可追溯**）：
+    - G0/G1/G2-sem/G2-byte(已废弃)/G5/G7/G8 ✅；G3 ⚠️→**PASS**：DA47 语料盘点完成，715 MB 大语料已归档到 `D:\prog\github\ghidra-corpus\`（cp-headless-proj 528 MB / cp-ab-a1 175 MB / e2e-proj3 12 MB，有 Candidate/Golden 配对），"语料仅 1 个"已不再是现状；仅"跨架构 / 旧版本"仍缺。
+    - G4 ✅ **PASS（0 new failures）**：最终 1639 用例 / 9 失败（= 基线失败集）、`:FileSystem` 17/0、`:DB:test` 320/0。历史行写的"new failures=4 全为 `db.RecoveryDBTest`（Q4 关闭恢复的预期后果）"**是错的**：那 4 个是 `BufferMgr.canRecover` 按模式判断的真实缺陷，按 DA34 修复后归零。
+    - G6 ❌ **FAIL（已知、不再修）**：历史行写的 `+89%` 是带 `-XX:StartFlightRecording` 的一跑，**作废**（DA36）；干净基线 +76%（ON 71.5 s / OFF 40.6 s = +30.9 s），两轮 D2-b 后 **+38.5%（+16.2 s）**。生产 native 开关默认关闭，L0 按功能达标收口（DA46）。
+- [x] 待决 D1（native 模式恢复快照）→ **已闭合（DA34）**：判定为真实缺陷，既不改测试也不豁免；`canRecover` 改为始终委派 `JavaBufferMgr.canRecover`（只看磁盘），Q4 对 native 实例的约束不变。
+- [x] 待决 D2（G6 处置）→ **已裁决（DA46）**：G6 记 FAIL、已知、不再修；结论"buffer 级过边界的形状注定是负收益，+38.5%"；生产默认关闭；G6 原样迁到 L1 作硬门禁（同配方端到端墙钟 ≤+5%，基线 42.7 s ⇒ ≤+2.1 s，导入与打开两周期都测）。
+- [x] 待决 D3（两处并发缺陷）→ 已修复（DA35），新增 G8 并发门禁（红态 `FAIL 4` / 绿态双模式 PASS）。

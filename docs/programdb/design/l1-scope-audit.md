@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | 1 | `docs/programdb/db-api-surface.md:89` | 「`Table` / `DBRecord` 公开 API 做门面」 | **错误**（与同文 §4 关键发现 4 自相矛盾） | `Table` 做门面；**`DBRecord` 留 Java 侧做值对象**（按字段读写、使用面最大，避免每次字段访问穿 FFM） |
 | 2 | `docs/programdb/db-api-surface.md:89` | 「包内私有的节点类整体替换」 | **过时**（未反映 DA32 分层） | 补「**change-map 源留 Java**（DA32：open 周期程序库走 Java） |
-| 3 | `docs/programdb/db-api-surface.md:96` | 「JFR 性能对比，不得出现明显退化」 | **过时**（JFR 放大绝对值） | 「**无 JFR** 交替跑；干净基线 42.7 s；门槛数字待定」 |
+| 3 | `docs/programdb/db-api-surface.md:96` | 「JFR 性能对比，不得出现明显退化」 | **过时**（JFR 放大绝对值） | 「**无 JFR** 交替跑；干净基线 42.7 s；**门槛 ≤+5% ⇒ ≤+2.1 s（DA46 已定）**」 |
 | 4 | `docs/programdb/design/l0-buffer-layer-design.md:19` | 「不动 `db` 包（Table、B+ 树、DBRecord 等），这是 L1 的范围」 | **过时**（DA32 后 `BufferMgr` 已是门面、`JavaBufferMgr` 长期保留） | 追加限定：L0 的不动是阶段性的，DA32 后已部分改动 |
 | 5 | 协调者上轮口述 | 「L1 = 包内私有节点类整体替换」 | **错误**（层级混淆） | L1 = **存储层**（B+ 树 / Table 引擎）；**L2 = 语义层**（manager / adapter） |
 | 6 | 协调者上轮口述 | 「`DBRecord` 公开 API 保留为门面」 | **错误** | 同 #1 |
@@ -33,16 +33,20 @@
 |---|---|
 | Rust-native 为主 | ✅ L1 把 B+ 树/Table 引擎（存储层）迁 Rust |
 | Java 退兼容壳 | ✅ `Table` 门面 + `DBRecord` 值对象 + 远程/RMI 留 Java |
-| A 模式（Java 宿主 + FFM downcall） | ✅ L1 仍是 downcall 形态；ABI 粒度待定 |
+| A 模式（Java 宿主 + FFM downcall） | ✅ L1 仍是 downcall 形态；**ABI 粒度已定案**：逐条记录级 + 迭代器创建带回首页（DA45） |
 | 路线 3（冻结接缝 → 垂直切片） | ✅ L0 已收口，L1 是第 2 片 |
 
-## 4. 仍未明确（不由本审计解决）
+## 4. 原"仍未明确"5 项 —— **已全部解决（DA39/DA41/DA45/DA46）**
 
-1. **ABI 粒度**：逐条记录级 / 迭代器批量 / 边界上移 manager 或 adapter —— 由 `l1-cost-estimate.md` 实测（`s-l1probe` 进行中）决定。
-2. **L1 是否必须含 `DBBuffer` / `ChainedBuffer`**：取决于 D 组占比。
-3. **G6 口径**：D2-c 进 L1 / 降级 / 推到 L1 —— 用户裁决。
-4. **性能门槛数值**：沿用 ≤+5% 或按 `c_allow` 重定。
-5. **批量/零拷贝是否作为 L1 硬前提**：`l0-perf-opt-plan.md` R5、`MVP-ACCEPTANCE.md:154` 已写"唯一有量级收益的路"，但未写进 L1 范围。
+| 项 | 结论 | 依据 |
+|---|---|---|
+| 1. ABI 粒度 | **逐条记录级 + 迭代器创建时带回第一页**；不做批量 ABI；不上移 manager/adapter | DA45（原型实测含编解码 124–135 ns/次 ≤ 0.78 µs 预算）、DA41（ΣN=4,972,249 < 5M，边界不触发） |
+| 2. 是否必含 `DBBuffer` / `ChainedBuffer` | **必含**（D 组 0.36M 不可消除、全是字节级） | DA39（D 组 5.91%）、DA45 |
+| 3. G6 口径 | L0 记 FAIL 已知不再修；**L1 原样迁来作硬门禁** | DA46（用户 m12096） |
+| 4. 性能门槛数值 | **≤+5%（基线 42.7 s ⇒ ≤+2.1 s），导入与打开双周期都测** | DA46 |
+| 5. 批量/零拷贝是否 L1 硬前提 | **否**（原型实测逐条已达标，批量无必要） | DA45 |
+
+> 原文（保留以便对照）：1 由 `s-l1probe` 实测决定；2 取决于 D 组占比；3 用户裁决；4 沿用 ≤+5% 或按 `c_allow` 重定；5 `l0-perf-opt-plan.md` R5 曾写"唯一有量级收益的路"。
 
 ## 5. 教训
 

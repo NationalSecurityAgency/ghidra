@@ -1,15 +1,15 @@
 # L1 成本估算方案：记录级调用次数与 ABI 预算
 
 日期：2026-11-27（Asia/Tokyo）
-状态：**方案，待执行**
+状态：**已执行**（§3 方案 → §7 实测结果与判定）。L1 ABI 定案见 **DA45**（逐条记录级 + 迭代器创建带回首页；不做批量 ABI；不上移 manager），G6 口径见 **DA46**（L0 记 FAIL 不再修，原样迁 L1 作硬门禁 ≤+5%）。
 上游：`docs/programdb/MVP-ACCEPTANCE.md` §6（G6 FAIL）、`docs/programdb/PERF-ATTRIBUTION.md`
-目的：L1（B+ 树 / Table → Rust）开工**前**，用实测的记录级调用次数判断它能否满足性能门禁，并据此定 L1 ABI 的粒度。
+目的：L1（B+ 树 / Table → Rust）开工**前**，用实测的记录级调用次数判断它能否满足性能门禁，并据此定 L1 ABI 的粒度。**结论已产出（§7），本文件同时保留原始方案以便对照。**
 
 ---
 
 ## 0. 背景与结论前提
 
-- L0 结论：每个 4 KB buffer 过一次边界，单次约 **2.5 µs**，5.54M 次 get+release → **+16.2 s / +38.5%**（两轮 D2-b 后）。缓存行为已排除，L0 内不可能到 ≤+5%。
+- L0 结论：每个 4 KB buffer 过一次边界，**get+release 一次循环**（2 次 downcall + 4 KB 拷贝）实测约 **2.5 µs**；5.54M 次 get+release → **+16.2 s / +38.5%**（两轮 D2-b 后）。缓存行为已排除（DA37），L0 内不可能到 ≤+5%（DA46 已据此判定 L0 G6 记 FAIL 不再修）。
 - L1 后过边界的单位变成**记录级操作**。调用次数会降，但每次要传的东西会变（键、记录编码）。**不保证一定更快**，所以先估算。
 
 ## 1. 预算公式
@@ -26,7 +26,7 @@
 | `N_i` | 第 i 类记录级调用的次数 | **本方案实测**（§3） |
 | `c_i` | 第 i 类调用每次的跨边界成本 | 下限实验（`MVP-ACCEPTANCE.md` 讨论的"空 downcall + critical 堆段"测底），未做前先用 §2 假设值 |
 | `N_buf_residual` | L1 后仍需过边界的 buffer 级调用（`ChainedBuffer` / `DBBuffer` 直接字节访问） | **本方案实测** |
-| `c_buf` | buffer 级每次成本 | 现值约 2.5 µs |
+| `c_buf` | buffer 级每次成本 | **132.1 ns（现状）/ 25.2 ns（下限）**，见 §2 的 DA38 横幅（原写"现值约 2.5 µs"是 get+release 循环口径，已更正） |
 
 判定量：**每次记录调用允许的平均成本** `c_allow = (Δmax − N_buf_residual × c_buf) / Σ N_i`。
 
@@ -123,10 +123,10 @@
 | 实测结果 | L1 ABI 要求 |
 |---|---|
 | ΣN ≤ 1M，迭代占比低 | 逐条记录级 ABI 即可：`DBRecord` 扁平编码、`invokeExact`、无每调用 Arena |
-| `iterNext` 占主导 | **迭代器从第一版起就批量返回**（批量大小按"平均迭代长度"定），点查保持逐条 |
-| ΣN ≥ 5M 且分散在点查 | 记录级粒度不够：L1 边界上移到 manager / adapter 级批量操作，或 **ProgramDB adapter 一起迁到 Rust** |
-| D 组占比高 | L1 范围必须包含 `DBBuffer` / `ChainedBuffer` |
-| `c_allow` < 下限实验测出的单次成本 | 即使最优 ABI 也达不到 ≤5%：G6 在 L1 继续"只记录"，或门槛按数据重新定 |
+| `iterNext` 占主导 | ~~**迭代器从第一版起就批量返回**（批量大小按"平均迭代长度"定），点查保持逐条~~ → **已被 DA41/DA45 取代**：iterNext 实测仅占 19.22%（955,463 / 4,972,249，DA41），定案为**迭代器创建时带回第一页**，不做批量返回 |
+| ΣN ≥ 5M 且分散在点查 | ~~记录级粒度不够：L1 边界上移到 manager / adapter 级批量操作，或 **ProgramDB adapter 一起迁到 Rust**~~ → **未触发**（DA41：ΣN=4,972,249 < 5M），DA45 定案不上移 manager |
+| D 组占比高 | L1 范围必须包含 `DBBuffer` / `ChainedBuffer`（DA39/DA45 已采纳） |
+| `c_allow` < 下限实验测出的单次成本 | 即使最优 ABI 也达不到 ≤5%：G6 在 L1 继续"只记录"，或门槛按数据重新定（**实测未触发**：`c_allow`=468–479 ns 远高于下限 25.2 ns，见 §7.4） |
 
 ## 6. 执行步骤
 
@@ -180,7 +180,7 @@
 
 1. **`bufGet/bufRelease/bufCreate` 在 OFF 轮恒 0**：三个门面探针位于 `if (isNative())` 分支内，OFF 走 Java 分支不经过。§3.2 要求"两模式都计"实际只有 ON 轮有效 ⇒ §3.3 的"直接字节占比"在 OFF 轮无分母，只能用 `D/(D+G)` 口径。
 2. **`txStart` 恒 0 是插桩缺陷，不是真实值**：锚点 `long txId = startTransaction();` 命中匿名 `Transaction` 内部，`startTransaction` 的探针落进 `if (isClosed())` 分支。只有 `txEnd`（34 / 6）可信。
-3. **`iterNext` 是下界**：8 个迭代器类中只有 2 个 `RecordIterator` 的 `next/previous` 被插（4 处），6 个 key 迭代器的 12 个 `next/previous` 未插。`iterHas` 覆盖全部 8 类 ⇒ `iterHas/iterNext=3.70` 被高估，真实 `iterNext` ∈ [357,896, 1,324,135]。
+3. **`iterNext` 是下界**：8 个迭代器类中只有 2 个 `RecordIterator` 的 `next/previous` 被插（4 处），6 个 key 迭代器的 12 个 `next/previous` 未插。`iterHas` 覆盖全部 8 类 ⇒ `iterHas/iterNext=3.70` 被高估，真实 `iterNext` ∈ [357,896, 1,324,135]。→ **已由 DA41 解决**：补齐 12 处后 iterNext=955,463（ON），落在区间内偏上。
 4. **Field 重载单列**：`getField/getNeighborField/hasField/deleteField/deleteRangeField` 与 long 版是委托关系，ΣN_i 只取 long 基础计数，Field 计数作重叠量单列。
 
 ### 7.3 §3.3 六项派生指标
@@ -188,11 +188,11 @@
 | 指标 | 导入 OFF | 导入 ON | 打开 OFF | 说明 |
 |---|---|---|---|---|
 | 每次 `next` 对应 buffer 访问数 | 不可测（bufGet=0\*） | **7.79**（上界，含非迭代路径） | 不可测 | 扣 D 组后 7.14 |
-| 迭代占比 `iterNext ÷ ΣN_i` | **8.34%**（下界） | 8.38% | **7.00%** | 若 iterNext 修正到 iterHas 量级则 ~25% |
-| 平均迭代长度 `iterNext ÷ iterCreate` | **0.481** | 0.485 | **0.892** | 绝大多数迭代器创建后 ≤1 次 next |
+| 迭代占比 `iterNext ÷ ΣN_i` | **8.34%**（下界） | 8.38% | **7.00%** | 若 iterNext 修正到 iterHas 量级则 ~25%；**DA41 实测 19.22%**（955,463 / 4,972,249，ON） |
+| 平均迭代长度 `iterNext ÷ iterCreate` | **0.481** | 0.485 | **0.892** | 绝大多数迭代器创建后 ≤1 次 next；**DA41 修正为 1.2613**（补齐 12 处 next 后） |
 | 直接字节占比 | 无分母；`D/(D+G)`=100% | **5.91%** | 同 OFF | D 组不是主导但不可消除 |
 | 每事务记录操作数 `(A+B) ÷ txEnd` | **39,731** | 41,218 | **4,220** | 单事务内记录操作极密集（事务仅 34 次）⇒ 事务级批量收益有限 |
-| `iterHas ÷ iterNext`（附加） | **3.70** | 3.63 | **4.09** | hasNext 被反复调用，C 组最大单项（31% ΣN） |
+| `iterHas ÷ iterNext`（附加） | **3.70** | 3.63 | **4.09** | hasNext 被反复调用，C 组最大单项（31% ΣN）；DA41 修正后 ON 为 **1.3954** |
 
 **C 组结构（导入 OFF-1）**：iterHas 1,325,481（30.9% ΣN）+ iterCreate 743,976（17.3%）+ iterNext 357,896（8.3%）+ iterDelete 122。**主导项是 hasNext 与 create，不是 next。**
 
@@ -202,33 +202,32 @@
 |---|---|---|
 | ΣN ≤ 1M，迭代占比低 | ΣN=4.29M（导入）/0.149M（打开） | 否 |
 | `iterNext` 占主导 | iterNext 仅 8.3%；C 组 56.5% 由 iterHas+iterCreate 构成 | **否（但 C 组整体主导）** |
-| ΣN ≥ 5M 且分散点查 | 4.29M；iterNext 覆盖率修正后可达 **5.26M** | **边界触发** |
+| ΣN ≥ 5M 且分散点查 | 4.29M；~~iterNext 覆盖率修正后可达 **5.26M**~~ **→ DA41 否定**：真实 iterNext=955,463，ΣN=**4,972,249 < 5M** | **否（余量 0.56%）** |
 | D 组占比高 | 5.91%（ON） | 否（但不可消除） |
-| `c_allow` < 下限单次成本 | c_allow ≈ 468–478 ns vs 下限 25.2 ns | **否，但比法不成立**（DA40：分母应为实测 2.84 µs，其中 2.5 µs 未归因） |
+| `c_allow` < 下限单次成本 | c_allow ≈ 468–478 ns vs 下限 25.2 ns | **否**（DA40 指出拿 c_allow 比空 downcall 是错分母；DA42 已归因，见 §7.5） |
 
-**结论：G6 在 L1 只是「有条件可行」——条件是把每次调用约 2.5 µs 的未归因开销查清（DA40 / task-3）。在归因前不得声称余量充足。**
+**结论（已被 DA45/DA46 取代）**：原写「G6 在 L1 只是有条件可行——条件是查清 2.5 µs 未归因」→ DA42 已完成归因（98.9%，残差 0.21 s），DA45 用原型实测**记录级含编解码 124–135 ns/次 ≤ 0.78 µs 预算**，DA46 用户裁决 **L1 的 G6 原样迁来作硬门禁**（≤+5% / ≤+2.1 s，导入与打开双周期）。
 
-### 7.5 L1 ABI 要求（用户 m11955 修正：结论改为「有条件可行」）
+### 7.5 L1 ABI 要求（**DA45 定案**；DA46 定 G6 口径）
 
-> **2026-11-27 两次修正**：①用户审阅（m11955）指出原版拿 c_allow≈478 ns 比空 downcall 下限 25.2 ns 不成立（L0 实测增量 2.84 µs，其中 2.5 µs 未归因），且「压到约 12k 次」算高（迭代器平均 next 0.48 次，创建本身要过边界，C 组下限≈iterCreate 744k）。②DA42 归因实验把 2.5 µs 完整拆开（98.9%，残差 0.21 s）：**1805 ns 是 `new DataBuffer(plane.clone())` 的 4 KB 冷拷贝**（记录级调用没有），**1.26 µs 是每次调用固定成本**（FFI 187 + Java 胶水 912 + Rust 句柄/锁 161），× 2.68M = 3.38 s ⇒ **逐条 ABI 不可行，改批量**。以下四条已按此重写。
+> **2026-11-27 三次修正（本节此前并存 DA42 口径 7 条与 DA39 口径 5 条两套结论，已合并为一套）**：
+> ①用户审阅（m11955）指出原版拿 c_allow≈478 ns 比空 downcall 下限 25.2 ns 是错分母，且「压到约 12k 次」算高（迭代器平均 next 0.48 次，创建本身要过边界，C 组下限≈iterCreate 744k）。
+> ②DA42 归因实验把 2.5 µs 完整拆开（98.9%，残差 0.21 s）：**1805 ns 是 `new DataBuffer(plane.clone())` 的 4 KB 冷拷贝**（记录级调用没有），**1.26 µs 是每次调用固定成本**（FFI 187 + Java 胶水 912 + Rust 句柄/锁 161）；据此推出的「逐条不可行、改批量」**只是上限结论**（DA43）。
+> ③**DA45 原型实测否决了批量结论**：记录级**含编解码 124–135 ns/次**（固定 24–52 ns，对照 L0 Java 路径 7,635 ns）⇒ **定案：逐条记录级 + 迭代器创建时带回第一页；不做批量 ABI；不上移 manager/adapter**。DA46 用户裁决：L0 的 G6 记 FAIL 不再修，**L1 的 G6 原样迁来作硬门禁**（≤+5% ⇒ ≤+2.1 s，导入与打开两周期都测）。
+> 下述 1–6 条即定案内容；被划掉的表述保留只为展示演化。
 
 **前提 0（最高优先级，先于 ABI）：L1 第一步必须让 native BufferMgr 支持 `LocalManagedBufferFile` 与 change-map。**
 
 理由（DA32 已证实）：打开已有工程时程序库走 `JavaBufferMgr`，因为 change-map 源不走 native。若 L1 把 B+ 树搬进 Rust，打开周期里 Rust 的 B+ 树要读的 buffer 在 Java 的 BufferMgr 里，只有两种结局：每读一个节点回调 Java 一次（比现在更慢），或打开周期整个继续走 Java。按「整个过程的存储都由 Rust 承担」的目标，**L1 只覆盖导入周期就是不合格的**。这一条排在 ABI 之前。
 
-1. ~~**逐条记录级**~~ **改为批量记录级（DA42 推翻）**：DA40 归因实测每次调用固定成本 ≈1.26 µs（FFI 跳板 187 ns + Java 胶水 912 ns + Rust 句柄/锁 161 ns），× 2.68M = 3.38 s > 2.1 s 预算 ⇒ **逐条 ABI 不可行**。改为一次 downcall 处理一批 key（`getRecords(long[])` 返回扁平记录集、`hasRecords(long[])` 返回位图），把固定成本摊到每批。
-2. **迭代器 = 创建时带回第一页**（不是 next 批量）：一次 downcall 返回 `(key[], count, hasMore)`，Java 缓存该页，`hasNext/next` 本地命中零 downcall。理由：平均迭代长度 0.48，next 批量无意义；创建必须过边界 ⇒ C 组下限≈iterCreate 744k。
-3. **调用量（DA41 实测 iterNext=955,463）**：A+B+E+迭代器创建 = **2,324,268**，加 D 组 359,146 = **2,683,414 ≈ 2.68M 次记录级操作**。按 DA42 的批量 ABI，实际 downcall 次数 = 批次数（批大小待 L1 原型实测），预算按 2.1 s 摊。
-4. **L1 必须显式包含 `DBBuffer` + `ChainedBuffer` 字节通道**（D 组 0.36M 无法用记录级 ABI 表达）。
-5. **记录编解码要单独测**：`DBRecord` 留 Java ⇒ put/get 都要字段编解码，开销随 schema 变化，下限实验测不到；L1 原型必须单独测。
-6. **边界上移升为必做（DA42）**：`Table`/`IndexTable` 加批量 API，或把 ProgramDB adapter 一起迁 Rust；ΣN=4,972,249 距 5M 仅 0.56%，任何口径变化都会越线。
-7. **G6 判定（DA42 改写）**：**按逐条记录级 ABI 不可行**（固定成本 1.26 µs × 2.68M = 3.38 s）；**按批量 ABI 待 L1 原型实测**。DA40 的 2.5 µs 已完整归因（98.9%，残差 0.21 s），不再是未知项。
+1. **逐条记录级 + 迭代器首页带回**（DA45 定案）：点查 A 组 936k（21.8% ΣN）+ 写 B 组 414k 走逐条 `DBRecord` 扁平编码 + `invokeExact` + 无每调用 Arena；迭代器一次 downcall 返回首页 `(key[], count, hasMore)`，Java 缓存该页，`hasNext/next` 本地命中零 downcall。~~改为批量 `getRecords(long[])`~~（DA42 上限结论，已被 DA45 实测否决）。
+2. **调用量（DA41 实测 iterNext=955,463）**：A+B+E+迭代器创建 = **2,324,268**，加 D 组 359,146 = **2,683,414 ≈ 2.68M 次记录级操作**，**逐条**过边界；预算 2.1 s ⇒ 每次 ≤0.78 µs。
+3. **L1 必须显式包含 `DBBuffer` + `ChainedBuffer` 字节通道**（D 组 0.36M 无法用记录级 ABI 表达，且不可消除）。
+4. **记录编解码要单独测**：`DBRecord` 留 Java ⇒ put/get 都要字段编解码；**DA45 已实测 124–135 ns/次，占 0.78 µs 预算的 16–17%**。
+5. ~~**边界上移升为必做**~~（DA42 上限结论）→ **不做**（DA41：ΣN=4,972,249 < 5M，第 3 行不触发；DA45 定案不上移 manager）。
+6. **G6 判定**：L0 记 FAIL 不再修（DA46）；L1 以「端到端墙钟 ≤+5%（≤+2.1 s），导入与打开双周期」为硬门禁（DA46），原型实测单次 124–135 ns 表明机制层可达，剩余风险在 G 组残余与打开周期的 change-map 前提（前提 0）。
 
-1. **逐条记录级**：点查 A 组 936k（21.8% ΣN）+ 写 B 组 414k，必须逐条 `DBRecord` 扁平编码 + `invokeExact` + 无每调用 Arena。按 c_allow=478 ns，单次可宽到 ~0.4 µs（DA38 下限 25.2 ns 的 16 倍），**不需要** `critical` 那套激进优化。
-2. **迭代器第一版就必须批量，但批量单位是"页"不是 `next`**：iterHas 占 ΣN 31%、平均迭代长度 0.48 ⇒ 64/128/256 的 next 批量无意义。正确 ABI = **一次 downcall 返回一页 `(key[], count, hasMore)`**，Java 侧缓存该页，`hasNext/next` 本地命中、零 downcall。可把 C 组 2.43M 压到 ~iterCreate 量级（每页 64 键则 ~12k 次）。
-3. **边界上移（条件触发）**：若修正后 ΣN 确认 >5M，应在 `Table`/`IndexTable` 加批量 API（`getRecords(long[])`、`hasRecords(long[])`）或把 ProgramDB adapter 一起迁 Rust。当前数据不足以判定必须走，**建议 L1 第一版先逐条 + 迭代器批量，用同一探针复测 iterNext 后再决定**。
-4. **L1 必须含 `DBBuffer` + `ChainedBuffer`**：D 组 359k（ON）是 L1 之后**唯一不可消除**的边界流量，且全是字节级（`getByte/getInt/getLong/put*/fill/append/split/delete`），无法用记录级 ABI 表达。否则 FileBytes/内存块路径仍走 Java。
-5. **G6 判定（已被 DA40 取代）**：原写「`c_allow ≈ 468–478 ns` >> 25.2 ns ⇒ 可达标」——比法不成立，见 §7.5 前提 0 与 DA40。总预算在 c_i=25.2/132.1/250/500 ns 下为 0.10/0.57/1.07/2.15 s（占 T0=42.7 s 的 0.2%/1.3%/2.5%/5.0%）；**真正风险是每次调用的未归因 2.5 µs 与 G 组残余**（5.72M×132 ns = 755 ms，吃掉 36% 预算）。
+> **已删除**：此处原并存第二组（DA39 口径）5 条结论（逐条 / 迭代器批量 / 边界上移条件触发 / 必含 DBuffer / G6 可达标），与上文 DA45 定案重复且措辞过时（"迭代器第一版就必须批量"、"边界上移条件触发"、"未归因 2.5 µs"）。其**正确内核**已并入上文 1–6 条：逐条记录级、迭代器首页带回、必含 `DBBuffer`/`ChainedBuffer`。演化过程见 `decision-log.md` DA39/DA41/DA42/DA43/DA45。
 
 ### 7.6 回退证据（协调者复核）
 
@@ -237,7 +236,7 @@
 - DLL 未变：`304ac7a87cd8f7f86f78b27e48c3de7da4b8e7e0182a615ad6478479e934e8d8`，374,272 B。
 - 原始数据：`%TEMP%\l1probe\results\L1-*.json`（5 份）、`logs\`、`exports\`；抽查 `L1-IMP-ON-1.json` 与上表逐项吻合（get=529921、iterHas=1333250、bufGet=2860596、chainedGet=235249、dbBufGet=121165、txEnd=34、exit=0）。
 
-### 7.7 未决（DA41 已解决第 1 条）
+### 7.7 未决（DA41 已解决第 1 条；其余为口径限制，非阻塞）
 
 1. ~~`iterNext` 真实值未知~~ **已由 DA41 解决**：真实值 955,463（ON），ΣN=4,972,249 < 5M（余量 0.56%，任何口径变化都会越线），§5 第 3 行不触发。
 2. `txStart` 未测到；"每事务记录操作数"用 `txEnd` 反推。

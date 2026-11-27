@@ -1,8 +1,9 @@
-# G4 · 上层测试在 native 后端下全绿（运行状态）
+# G4 · 上层测试在 native 后端下全绿（已完成）
 
-最后更新：2026-11-27（进行中）
+最后更新：2026-11-27（**已完成**；权威结论见 `docs/programdb/MVP-ACCEPTANCE.md` §3）
 执行者：s-g4-tests
-HEAD：`8ce79d0ae1`（工作树干净，仅 `.agents/`、`bg_1.pid`、`skills-lock.json` 未跟踪）
+HEAD：`8ce79d0ae1`（**测量时 HEAD，非当前**；当前 HEAD 约 `95bdf83f86`）
+状态：**已完成 — G4 PASS（0 new failures）**
 
 ## 0. 前置校验（已通过）
 
@@ -15,7 +16,7 @@ HEAD：`8ce79d0ae1`（工作树干净，仅 `.agents/`、`bg_1.pid`、`skills-lo
 
 冒烟（native 开）：`:SoftwareModeling:test --tests ghidra.program.database.mem.FileBytesTest` → 10/10 PASS，
 日志出现 `INFO L0 native buffer manager ACTIVE`、`INFO L0 native buffers ACTIVE`、
-`[L0] nativeBuffers downcalls=474`、`[L0] nativeBufferMgr downcalls=13272`，**无 `build-id mismatch`**。
+`[L0] native buffers downcalls=474`、`[L0] nativeBufferMgr downcalls=13272`，**无 `build-id mismatch`**。
 
 ## 1. 模块选择
 
@@ -34,18 +35,28 @@ HEAD：`8ce79d0ae1`（工作树干净，仅 `.agents/`、`bg_1.pid`、`skills-lo
 - `--enable-native-access=ALL-UNNAMED` 已由 `gradle/javaTestProject.gradle:214` 统一注入，无需另加。
 - 结果一律从 `<module>/build/test-results/test/*.xml` 解析（`ignoreFailures=true`，退出码不可信）。
 
-## 3. 运行记录
+## 3. 运行记录（历史，三行均已完成）
 
 | 阶段 | 命令 | 状态 |
 |---|---|---|
 | 冒烟 | `:SoftwareModeling:test --tests ghidra.program.database.mem.FileBytesTest`（native） | ✅ 10/10，native 生效 |
-| 基线（natives off） | `:SoftwareModeling:test :Framework-TraceModeling:test :FileSystem:test --continue --parallel -I java.init.gradle` | 🔄 后台运行中 job `pwsh-61635d26be3540dd` |
-| native | 三模块逐个跑（每模块独立日志，便于取证） | ⏳ 待基线完成 |
+| 基线（natives off） | `:SoftwareModeling:test :Framework-TraceModeling:test :FileSystem:test --continue --parallel -I java.init.gradle` | ✅ 完成（历史行里的后台 job `pwsh-61635d26be3540dd` 早已结束；结果见 §4。该 job 的"🔄 后台运行中"是当时的快照，不是现状） |
+| native | 三模块逐个跑（每模块独立日志，便于取证） | ✅ 完成（含 DA34/DA35 修复后的最终一轮重取证；历史行里的"⏳ 待基线完成"已作废） |
 
-## 4. 结果
+## 4. 结果（已填；权威版本在 `docs/programdb/MVP-ACCEPTANCE.md` §3）
 
-（待填）
+| 模块 | 基线（native OFF） | native（ON，最终取证） |
+|---|---|---|
+| `:SoftwareModeling` | tests=1035 fail=3 skip=3 | tests=1035 fail=3 skip=3 |
+| `:Framework-TraceModeling` | tests=587 fail=6 skip=18 | tests=587 fail=6 skip=18 |
+| `:FileSystem` | tests=17 fail=0 skip=0 | tests=17 **fail=0** skip=0 |
+| 合计 | **1639 用例 / 9 失败** | **1639 用例 / 9 失败（`NEW_FAILURES=0`）** |
+
+- 中途出现的 4 个 new failure（全为 `db.RecoveryDBTest.{testRecovery, testRecoveryWithUndo, testRecoveryWithUndoRedo, testRecoveryWithSave}`）是 `BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断的**真实缺陷**，按 DA34 修复后归零；**不是** Q4 的预期后果。
+- 基线那 9 个既有失败两侧相同，与本工作无关（清单见 `MVP-ACCEPTANCE.md` §3.1）。
+- 最终产物：DLL sha256 `9AF5B87FBE8CDA93517852BA0A9C31277EDB0C22767C172C7E9C04DE8122C8C7`（= props = `DB.jar` 内嵌，`RESULT: CONSISTENT`）；`NATIVE_EVIDENCE mgrActive=47 bufActive=16 buildIdMismatch=0`、`nativeBufferMgr downcalls=15,834,586`。
 
 ## 5. 判定
 
-（待填）
+**G4 PASS（0 new failures）**。三模块在 native 后端下的通过集与 Java 基线逐用例相同；`:FileSystem` 17/0；`:DB:test` 320/0（G1）。
+本文件只保留过程记录，**当前权威结论与证据索引以 `docs/programdb/MVP-ACCEPTANCE.md` §3 为准**。

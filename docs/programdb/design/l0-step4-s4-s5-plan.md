@@ -4,6 +4,8 @@
 上游：S3（`docs/programdb/design/l0-step4-s3-plan.md`，save/saveAs/参数面迁 native）
 下游：步骤 5 MVP 验收（`docs/programdb/design/l0-step5-mvp-acceptance-plan.md`）
 
+> **状态注记（2026-11-27，DA32 / DA46）**：S4 已按本方案执行完毕（见 `../L0-STEP4-S4-ACCEPTANCE.md`）。**S5「拆桥」未执行且已暂缓**：DA32 裁定 `JavaBufferMgr` **长期保留**为 change-map 源，打开工程周期走 `JavaBufferMgr`，native BufferMgr 只服务 import 周期；§2.2 第 1 步"默认 false → true"**作废**（DA46：生产两个 native 开关默认保持 `false`，L0 按功能达标收口）。§2.2 第 2 条末尾的**降级分支（"`JavaBufferMgr` 仅服务版本化源，非版本源全 native"）就是实际采纳的路线**，原文保留以便追溯。
+
 ## 1. S4：把 L0 明确不做的能力"响亮地"收口
 
 L0 只管缓冲层。S4 的目的不是补功能，而是**让未支持的路径不可能被静默当成支持**——要么明确回退 Java，要么抛出带解释的异常。
@@ -18,7 +20,9 @@ L0 只管缓冲层。S4 的目的不是补功能，而是**让未支持的路径
 
 S4 的验收形式是**负面测试**：native 开，逐一走上述四条路径，断言"回退或 no-op，且日志有一条固定文案，且没有任何 native downcall 发生在该路径上"。
 
-## 2. S5：拆桥（删除 `JavaBufferMgr`）
+## 2. S5：拆桥（删除 `JavaBufferMgr`）—— **已暂缓，不执行（DA32）**
+
+> **DA32 裁定（2026-11-27）**：拆桥/删 `JavaBufferMgr` **暂缓**；`JavaBufferMgr` **长期保留**，打开工程周期走 `JavaBufferMgr`（change-map 源），native BufferMgr 只服务 import 周期。因此本节整体是**历史计划**，不得据此施工。下文 §2.2 第 2 条末尾的降级分支即实际路线。
 
 拆桥是这一层"真的换成 Rust 了"的唯一硬证据。它必须最后做，因为它是不可逆的。
 
@@ -31,9 +35,9 @@ S4 的验收形式是**负面测试**：native 开，逐一走上述四条路径
 
 ### 2.2 拆桥步骤
 
-1. **先切默认**：`ghidra.db.nativeBufferMgr.enabled` 默认 false → true，跑一轮全量 `:DB:test` + G2-sem + G3。默认值切换本身要单独一个提交，便于回退。
+1. ~~**先切默认**：`ghidra.db.nativeBufferMgr.enabled` 默认 false → true，跑一轮全量 `:DB:test` + G2-sem + G3。默认值切换本身要单独一个提交，便于回退。~~ **已作废（DA46）**：生产环境 `ghidra.db.nativeBufferMgr.enabled` / `ghidra.db.nativeBuffers.enabled` **默认保持 `false`**，不切默认；L0 的 G6 记 FAIL、已知不再修，按功能达标收口。
 2. **保留回退开关**：`-Dghidra.db.nativeBufferMgr.enabled=false` 必须仍然可用——即"删 `JavaBufferMgr`"与"保留 Java 路径"是两件事。真正的拆桥定义是：**删掉 `JavaBufferMgr`，版本化/change-map 源改为明确的 `UnsupportedOperationException`**（不再回退纯 Java）。
-   - 若产品需求要求版本化工程仍可打开，则拆桥降级为"`JavaBufferMgr` 仅服务版本化源，非版本源全 native"，并在文档里写清这条长期存在（见 DA25/DA17 的成本判断）。
+   - **✅ 实际采纳（DA32）**：若产品需求要求版本化工程仍可打开，则拆桥降级为"`JavaBufferMgr` 仅服务版本化源，非版本源全 native"，并在文档里写清这条长期存在（见 DA25/DA17 的成本判断）。**这就是 DA32 的最终路线：`JavaBufferMgr` 长期保留，open 工程周期走它，native BufferMgr 只服务 import 周期。**
 3. 删除后清理：`BufferMgr.java` 的 `enum Impl` / `normaliseNativeText` / `isFreeIndexText` / `nativeText` 等 S2 期间的适配代码一并移除，`BufferMgr` 回归单一实现。
 4. 文档：`docs/programdb/L0-STEP4-S5-ACCEPTANCE.md` + DA30；`mvp-plan.md` 步骤 4 全勾。
 
@@ -46,7 +50,7 @@ S4 的验收形式是**负面测试**：native 开，逐一走上述四条路径
 
 | 阶段 | 产出 | 门禁 |
 |---|---|---|
-| S4 | 负面测试脚本 `docs/programdb/tools/L0OutOfScopeTest.java` + 回退文案表 | 四路径全部"回退/no-op + 固定文案 + 0 native downcall" |
-| S5-a | 默认开启提交 | `:DB:test` 全绿、G2-sem、G3 |
-| S5-b | 拆桥提交 | 同上 + G5 |
-| 收尾 | `L0-STEP4-S5-ACCEPTANCE.md`、DA30、step4 全勾 | 全部证据可复跑 |
+| S4 | 负面测试脚本 `docs/programdb/tools/L0OutOfScopeTest.java` + 回退文案表 | 四路径全部"回退/no-op + 固定文案 + 0 native downcall"（✅ 已完成） |
+| S5-a | 默认开启提交 | ❌ **已作废（DA46）**：默认保持 `false` |
+| S5-b | 拆桥提交 | ❌ **已暂缓（DA32）**：`JavaBufferMgr` 长期保留 |
+| 收尾 | `L0-STEP4-S5-ACCEPTANCE.md`、DA30、step4 全勾 | 部分作废：S5 未执行，无 `L0-STEP4-S5-ACCEPTANCE.md`；step 5 已按 `MVP-ACCEPTANCE.md` 收口 |

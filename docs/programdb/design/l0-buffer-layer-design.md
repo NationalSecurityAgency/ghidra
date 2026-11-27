@@ -1,7 +1,7 @@
 # L0 设计：db.buffers 块存储层迁移到 Rust
 
 日期：2026-11-25（Asia/Tokyo）
-状态：**草案，待评审**
+状态：**已执行收口**（2026-11-27）——L0 门禁逐门结果见 `docs/programdb/MVP-ACCEPTANCE.md`；G6 按 DA46 记 FAIL（已知、不再修），生产 native 开关默认关闭。
 前置：`docs/programdb/db-api-surface.md`（API 兼容面盘点）
 最终目标约束：CLI 兼容、Java API 兼容、保留 C++、其余转 Rust（ProgramDB 在范围内）。
 
@@ -68,7 +68,7 @@ Remote* / BufferFileAdapter（不动，仍包装本地 BufferFile）
 - `LocalBufferFile` 和 `BufferMgr` 是**非 final 的公开类**，可能被外部继承。所以**不换类、只换实现**：类保留，字段和方法签名保留，方法体委托给一个 `NativeBufferBackend`（包内私有）。
 - 门面边界是**外部可继承性的切点**：`LocalManagedBufferFile extends LocalBufferFile` 等内部子类保留在 Java 侧，不要求它们成为 native 门面的一部分。
 - 原来的 Java 实现整体搬到 `JavaBufferBackend`，作为 fallback 和 oracle。
-- 后端选择：`-Dghidra.db.nativeBuffers.enabled`。初期默认 false，按门禁逐步改成默认 true；运行时还必须在构建时写 build id 资源、加载时与 native 库导出 build id 比对，失配时警告并禁用 native。tracked `ghidra_native.dll` 按 MVP Q5 裁决删除，DLL 只来自本次构建。
+- 后端选择：`-Dghidra.db.nativeBuffers.enabled`。~~初期默认 false，按门禁逐步改成默认 true~~ **已被 DA46 取代：生产环境两个 native 开关（`ghidra.db.nativeBuffers.enabled` / `ghidra.db.nativeBufferMgr.enabled`）默认保持 `false`，不再计划"逐步改 true"**（L0 的 G6 记 FAIL、已知不再修，按功能达标收口）；运行时还必须在构建时写 build id 资源、加载时与 native 库导出 build id 比对，失配时警告并禁用 native。tracked `ghidra_native.dll` 按 MVP Q5 裁决删除，DLL 只来自本次构建。
 - `DataBuffer` 不迁移：它只是 `id/dirty/empty/data[]` 的值对象，有 29 个生产文件直接用它。跨 FFM 时只拷贝 `data[]`。
 
 ### 3.2 Rust 模块
@@ -116,11 +116,11 @@ ghidra_native/
 | G0 格式 | `gbf.rs` 单元测试 + 对 `.gbf` 头和块前缀的 fuzz（cargo-fuzz） | 不 panic；非法输入返回和 Java 同类的错误 |
 | G1 自带测试 | `Ghidra/Framework/DB/src/test`（22 个文件 / 13.4k 行）在 native 后端下全绿，特别是 `db.buffers` 的测试（如 `VersionedLocalBufferFileTest`） | 100% 通过 |
 | G2-sem 双向往返 | 对同一操作序列，Java 后端写 → Rust 读、Rust 写 → 原版 Java 读，并用导出比对器验证 listing/符号/函数/引用语义一致 | 硬门禁，必须通过 |
-| G2-byte 逐字节 | 两边各自写出的文件逐字节相等（fileId 固定种子或比对时排除） | 降级为可选；仅当导出工具证明 cheap 时纳入 |
+| G2-byte 逐字节 | 两边各自写出的文件逐字节相等（fileId 固定种子或比对时排除） | ⛔ **已永久废弃（DA27）**：纯 Java 自身两次运行就差 27,387 B，逐字节门禁无意义；不得再作为通过条件，只在历史文档保留结论 |
 | G3 语料 | 打开 N 个真实工程（x86 / ARM / 大型程序，含历史版本创建的），只读打开并遍历全部 buffer，与 Java 结果逐块比对 | 全部一致 |
 | G4 上层测试 | SoftwareModeling + TraceModeling + FileSystem 中依赖 DB 的测试集在 native 后端下全绿 | 与 Java 后端相同的通过集 |
 | G5 端到端 | `analyzeHeadless` 导入、分析、保存，再用 Java 原版打开；GUI 打开、编辑、undo/redo、保存；**进程被杀 → 重开工程 → 最后保存状态完整** | 行为无差异；RecoveryFile 自动恢复不纳入 MVP |
-| G6 性能 | JFR 对比同一工作负载的总耗时和 FFM 调用次数 | 不得有明显退化（阈值待定，建议 ≤5%） |
+| G6 性能 | JFR 对比同一工作负载的总耗时和 FFM 调用次数 | ❌ **L0 判 FAIL（已知、不再修，DA46）**：同配方端到端墙钟 **+38.5%（+16.2 s）**；结论"buffer 级过边界的形状注定是负收益"。**该门禁原样迁到 L1 作硬门禁**：≤+5%（基线 42.7 s ⇒ ≤+2.1 s），导入与打开两周期都测（历史"阈值待定，建议 ≤5%"已被 DA46 定案取代） |
 | G7 负向 + native 生效 | P1：启动日志 `nativeBuffers=ACTIVE` 且 native downcall 计数 > 0；P2：native 写入时故意改一个字节，确认导出结果变化（证明测试有鉴别力）；验收后删除探针 | P1 与 P2 必须同时成立；仅 P1 成立视为 no-op |
 
 ---
@@ -132,7 +132,7 @@ ghidra_native/
 | L0-a | `gbf.rs` + `LocalBufferFile`（get/put/头/空闲链表/参数/只读/delete/clone）**+ `LocalManagedBufferFile` 非版本子集**（save/pre-save、`putFreeBlock` 覆写 `LocalManagedBufferFile.java:263-273`、block-stream hook） | R1 已核实：本地工程 day-1 走 `PrivateDatabase`→`LocalManagedBufferFile`，此子集必须在第一期；先做只读，再做读写；过 G0–G3 |
 | L0-b | `BufferMgr`：缓存、checkpoint、undo/redo、save/saveAs、cache 文件 | 过 G1、G4、G5、G6 |
 | L0-c | `VersionFile`、`ChangeMap`、`RecoveryFile`（版本和恢复，仅 `VersionedDatabase`/共享工程路径） | 本地工程不用（`Database.java:429-447` 供给全 null）；共享工程和版本管理；GhidraServer 走本地文件的部分一起覆盖 |
-| L0-d | 默认开启，Java 后端降为 fallback | 所有门禁通过后再切换 |
+| L0-d | ~~默认开启，Java 后端降为 fallback~~ **已作废（DA46）**：生产环境两个 native 开关默认保持 `false`，L0 按功能达标收口，"切默认开启"不再执行 | 原表文保留以便追溯；现结论见 `docs/programdb/MVP-ACCEPTANCE.md` §0/§9 |
 
 ---
 
@@ -141,7 +141,7 @@ ghidra_native/
 | 风险 | 对策 |
 |---|---|
 | FFM 调用粒度过细（每次 getBuffer 都要过边界） | BufferMgr 整体放在 Rust，Java 只在 get/release 时过一次边界；用 JFR 量化，必要时批量预取 |
-| 没有 checksum，格式错误不容易发现 | G2 逐字节比对 + G3 语料 + G7 扰动验证 |
+| 没有 checksum，格式错误不容易发现 | ~~G2 逐字节比对~~ **G2-byte 已按 DA27 永久废弃**；改用 G2-sem 语义比对 + G3 语料 + G7 扰动验证 |
 | 参数和空闲链表的顺序影响字节一致 | 实现前先核实 Java 用的容器类型和遍历顺序，写成测试 |
 | 外部继承 `LocalBufferFile` / `BufferMgr` | 保留类和可覆写方法；protected 和包内方法的语义也照旧（实施前先跑继承点复核） |
 | 跨 FFM 的异常和消息文本 | 错误码映射表加消息模板，G1 / G4 覆盖 |
@@ -154,9 +154,9 @@ ghidra_native/
 ## 8. 开放问题（待决策）
 
 1. L0 是否必须等第 0 步（统一内核 + Gradle）完成？建议：L0-a 可以和第 0 步并行开发，但合入前必须先完成第 0 步。
-2. G6 性能阈值定多少？
+2. ~~G6 性能阈值定多少？~~ **已定（DA46）**：L0 的 G6 判 FAIL（已知、不再修，实测 +38.5% / +16.2 s）；同一条门禁原样迁到 L1 作硬门禁，阈值 **≤+5%**（基线 42.7 s ⇒ ≤+2.1 s），导入与打开两周期都测。
 3. 外部插件对 `db.buffers` 的兼容等级：只保证公开 API，还是连 protected 也保证？建议先保证公开 API 与外部继承行为，protected/包内 hook 作为内部实现细节。
-4. fileId 生成：沿用 Java 的 `Random` 语义，还是允许 Rust 用自己的随机源？建议沿用 Java 语义或在 G2-byte 比对时固定种子/排除，不影响 G2-sem。
+4. ~~fileId 生成：沿用 Java 的 `Random` 语义，还是允许 Rust 用自己的随机源？建议沿用 Java 语义或在 G2-byte 比对时固定种子/排除，不影响 G2-sem。~~ **G2-byte 已按 DA27 永久废弃**，本问题随之关闭（fileId 不再需要固定种子或排除，只要求 G2-sem 一致）。
 5. `PrivateDatabase` vs `VersionedDatabase` 的版本文件/ChangeMap 路径需在 step 2 最终确认；在确认前不得宣称 R1 已关闭。
 
 ---

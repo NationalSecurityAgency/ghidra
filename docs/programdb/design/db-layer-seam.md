@@ -60,7 +60,7 @@
 3. **`ghidra.util` 数据结构**：`IntSet`/`IntIntHashtable`/`IntArrayList`/`IntObjectHashtable`/`WeakSet`/`NoValueException`（`buffers/RecoveryMgr.java:26`、`db/DBHandle.java:26-27`、`db/Table.java:23`）——这些是纯 Java 容器，Java 侧保留即可，Rust 侧用 `HashMap`/`Vec` 对应。
 4. **上层 `program/database`**：`Ghidra/Features/Base/src/main/java/ghidra/program/database` 及其子包用 `db.*` 类型承载 `Program`/`Address`/`DataType`/`Language` 语义（例：同目录 `ProgramBuilder.java:41-42` 引入 `ghidra.program.model.address.*` / `data.*`）。注意：用户给的“387 处 import db.*”在当前 checkout 的 `Ghidra/Features/Base` 全树只精确匹配到 31 处 `^import db.`（`GhidraThreadGroup.java:18`、`AbstractAssemblePatchDialog.java:27` 等），387 更可能是 `db.` 全词引用数；结论不受影响：**耦合在 Java 语义层，Rust 层绝不能引入这些类型**。
 5. **键/值语义替代**：上层用 `long`/`Field` 编码地址、数据类型的持久 ID（如 `Field.getLongValue()` `db/Field.java:170`、`getBinaryData()` :269）。Rust 引擎应把这些当作不透明的 `i64`/`&[u8]`，不得解析其含义。
-6. **序列化格式**：`DataBuffer` 的 `Externalizable`（`buffers/DataBuffer.java:28,30`）与 `COMPRESSED_SERIAL_OUTPUT_PROPERTY`（`:32`）决定磁盘布局兼容；Rust 重写必须逐字节复刻，否则旧 Program 文件不可读。
+6. **序列化格式**：`DataBuffer` 的 `Externalizable`（`buffers/DataBuffer.java:28,30`）与 `COMPRESSED_SERIAL_OUTPUT_PROPERTY`（`:32`）决定磁盘布局兼容；Rust 重写必须逐字节复刻，否则旧 Program 文件不可读。（**澄清**：此处「逐字节复刻」指 `DataBuffer` Externalizable 的**磁盘布局契约**，与已废弃的 **G2-byte 门禁**（两实现导出逐字节相等，DA27 永久废弃）是两回事，勿混。）
 
 ## 5 Rust 存储引擎接口建议
 

@@ -400,7 +400,7 @@ gradlew :DB:test --tests db.buffers.BufferMgrTest -Dghidra.db.nativeBufferMgr.en
 最小改动：`takeRecoverySnapshot/getRecoveryChangeSetFile/clearRecoveryFiles/recover/canRecover` 在 native 下抛 `UnsupportedOperationException`（BM:1479/1589/1602/1625/1744）；`enablePreCache` 变 no-op（BM:282）；`dispose` 里 native handle 必须幂等释放；保留 `cleanupOldCacheFiles`（BM:2122，改成删 native 命名规则的临时文件）。
 门禁：`gradlew :DB:test` 全绿；手工验证 temp 目录无 `ghidra*.cache` 残留。
 
-**S5 — 拆桥**
+**S5 — 拆桥**（**已按 DA32 暂缓，不执行；以下为历史计划**：`JavaBufferMgr` 长期保留为 change-map 源，打开工程周期走它，native BufferMgr 只服务 import 周期；生产 native 开关默认保持 false，见 DA46）
 最小改动：删 `JavaBufferMgr`、删 flag 分支、默认 native；`BufferMgr` 只剩 §1 的公有签名。
 门禁：`gradlew :DB:test`、`gradlew :DB:test --tests "db.buffers.*"`，再跑一次受影响上层模块（`未确认`范围，见 §8）。
 

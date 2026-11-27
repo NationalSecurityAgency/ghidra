@@ -90,30 +90,33 @@
 
 ## 三个附带点
 
-### S1. R1 已核实一半：本地工程确实用 LocalManagedBufferFile，但版本文件待定
+### S1. R1 已核实一半：本地工程确实用 LocalManagedBufferFile，但版本文件待定 —— ✅ **已落实（步骤 2 已出结论）**
 
 `PrivateDatabase`（[PrivateDatabase.java](Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/store/db/PrivateDatabase.java):29/:66/:119-165）确实直接用 `LocalManagedBufferFile`。但"是否走版本文件/ChangeMap"取决于实例化 `PrivateDatabase` 还是 `VersionedDatabase`（[VersionedDatabase.java](Ghidra/Framework/FileSystem/src/main/java/ghidra/framework/store/db/VersionedDatabase.java):151/:297/:342 才带 version/checkinId）。这决定 §3.2 版本文件路径是否第一天就做，步骤 2 的结论会直接改变步骤 3 的范围。
 
 **待办**：步骤 2 必须把这个问题写成明确结论。
+> **已落实（2026-11-27）**：步骤 2 已完成，结论落在 `docs/programdb/design/l0-recon-findings.md`；版本文件 / ChangeMap 归属由 **DA32** 定案 —— 打开工程周期走 `JavaBufferMgr`（change-map 源），`JavaBufferMgr` 长期保留，native BufferMgr 只服务 import 周期。因此"版本文件路径第一天就做"的问题不再影响步骤 3 范围。
 
 ### S2. §3.1 "接口最窄，只有块的读写、checkpoint 和 undo" 与 DA26 口径略窄
 
 按 DA26（[decision-log.md](decision-log.md)），buffer 级还必须含 redo、`maxUndos` 截断、`clearCheckpoints`/`saveAs` 的 re-baseline，否则事务回滚和 Program 撤销会失效。§3.2 已经列了 redo/save/saveAs，§3.1 那句建议同步。
 
 **待办**：`mvp-plan.md` §3.1 补一句。
+> **已落实（2026-11-27）**：`mvp-plan.md` §3.1 已补 redo / `maxUndos` 截断 / `clearCheckpoints` / `saveAs` re-baseline 四项（DA26 口径）。
 
-### S3. 门面边界不清
+### S3. 门面边界不清 —— ✅ **已落实（DA32 定案）**
 
 §4.1 说砍掉"外部继承 `db.buffers` 类"的兼容，但生产代码里 `LocalManagedBufferFile extends LocalBufferFile`、测试里大量实例化 `LocalManagedBufferFile`。如果 Java 侧保留同名 facade 类做委派，内部继承可以不动；要说清"砍的是外部可继承性，不是内部继承关系"，否则 G1 测试范围会有歧义。
 
 **待办**：`mvp-plan.md` §4.1 加注。
+> **已落实（2026-11-27）**：门面边界按 **DA32** 定案 —— Java 侧保留同名 facade（`BufferMgr` / `JavaBufferMgr`）做委派，**内部继承关系不动**；`JavaBufferMgr` 长期保留。`mvp-plan.md` §4.1 已加注"砍的是外部可继承性，不是内部继承关系"，G1 测试范围据此确定。
 
 ---
 
 ## 评审结论
 
 - [ ] Q1–Q5 全部采纳
-- [x] 部分采纳（注明哪几条）：Q1、Q2、Q3、Q4 采纳（Q4 附 no-op 要求）；Q5 采纳启动校验，否决保留 tracked DLL，按 Q5 下的替代方案 (a)(b)(c) 执行；S1–S3 待办照单接受
+- [x] 部分采纳（注明哪几条）：Q1、Q2、Q3、Q4 采纳（Q4 附 no-op 要求）；Q5 采纳启动校验，否决保留 tracked DLL，按 Q5 下的替代方案 (a)(b)(c) 执行；~~S1–S3 待办照单接受~~ **S1–S3 待办均已落实（2026-11-27，见各节 ✅ 注记；步骤 2 结论见 `docs/programdb/design/l0-recon-findings.md`，DA32 已定）**
 - [ ] 全部否决（注明理由）
 
 评审人：Quick（代 Standon 审阅，待本人确认）  日期：2026-11-26

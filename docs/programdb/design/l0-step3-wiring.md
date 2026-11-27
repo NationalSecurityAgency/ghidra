@@ -95,7 +95,7 @@ Java 侧 `raf`（`RandomAccessFile`）不能关：`LocalInputBlockStream` / `Loc
 | **P1 native 真跑** | downcall 计数 > 0 且有非 fallback 的句柄 | 临时探针：`NativeBufferBackend` 静态计数 + 退出时打印；headless 跑一次导入；计数写进日志 |
 | **P2 产出可观测影响** | 扰动 Rust 侧写出的某一字节 → 导出结果变化 | 扰动探针：临时让 native `put` 对 payload 首字节做 XOR 0x01；导出对比必须出现差异；**验收后删除探针** |
 | **G2-sem** | 原版 Java 打开 Rust 写出的 .gbf，语义一致 | 用未打补丁的 Ghidra 打开同一工程，导出 listing/符号，与 native 模式导出比对 |
-| **G2-byte** | 降级为参考项（Q1 参数序跨运行不稳定），不作为硬门禁 | 同进程内两模式写出后逐字节比对，差异仅允许参数区顺序 |
+| **G2-byte** | ~~降级为参考项（Q1 参数序跨运行不稳定），不作为硬门禁~~ **已由 DA27 永久废弃**（Java 自身两次运行就差 27,387 字节，与参数序无关），不再作为门禁 | 同进程内两模式写出后逐字节比对，差异仅允许参数区顺序 |
 | **G3** | Rust 写 → 原版 Java 读 | 与 G2-sem 同一次实验 |
 | **G0/G1** | Rust 单测全绿、cargo build 干净 | `cargo test` |
 

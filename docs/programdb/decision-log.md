@@ -194,7 +194,7 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 
 - **版本化 / change-map 源（`LocalManagedBufferFile`）**：保持**整实例回退**到 `JavaBufferMgr`，绝不构造"半 native"混合实例。回退决定发生在私有构造器内一次性完成（`BufferMgr.java:171-172` + `isNativeEligible` `:251`，`LocalManagedBufferFile` → false），回退时 `javaMgr=set / nativeMgr=null / nativeHandle=0`。WARN 保持一行固定文本（`BufferMgr.java:300-308`）：`L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr`。
 - **pre-cache**：native 模式 `enablePreCache()` 在触达任何后端之前直接 return（`BufferMgr.java:480-484`，注释 `pre-cache remains Java-side (S4)`）⇒ 不开线程、不产生 downcall。Java 侧本来也只为"远程 `BufferFileAdapter` 源"起线程（`JavaBufferMgr.startPreCacheIfNeeded()`）。
-- **恢复快照（MVP-REVIEW Q4）**：native 模式改为**干净 no-op**。`takeRecoverySnapshot` 打一条固定 INFO 后 `return false`，**删掉旧代码里的两条 `throw`**（它们会周期性冒到 `DBHandle.takeRecoverySnapshot` 的调用方）；`canRecover(BufferFileManager)` 在 native 模式直接 `false`（不再去盘上打开版本文件探测 Java 恢复文件）；`clearRecoveryFiles()` 不删也不改写既有 `.grf`。Java 侧照旧真写快照（`RecoveryMgr`），所以"no-op"是**显式实现的差异**，不是"Java 本来就不快照"的巧合。
+- **恢复快照（MVP-REVIEW Q4）**：native 模式改为**干净 no-op**。`takeRecoverySnapshot` 打一条固定 INFO 后 `return false`，**删掉旧代码里的两条 `throw`**（它们会周期性冒到 `DBHandle.takeRecoverySnapshot` 的调用方）；`canRecover(BufferFileManager)` 在 native 模式直接 `false`（不再去盘上打开版本文件探测 Java 恢复文件）→ **DA34 已推翻此做法（真实回归缺陷），改为始终委派 `JavaBufferMgr.canRecover(bfMgr)` 只看磁盘**；`clearRecoveryFiles()` 不删也不改写既有 `.grf`。Java 侧照旧真写快照（`RecoveryMgr`），所以"no-op"是**显式实现的差异**，不是"Java 本来就不快照"的巧合。
 - **游离 cache 文件**：native 模式不构造 `JavaBufferMgr` ⇒ 不产生 `ghidra*.cache`；java 模式照旧产生、dispose 时清理。两种模式都要证明，缺一不可。
 - **不改 Rust**：四条路径都能在 Java 门面层用"不回退 / 不下行"证明，内核无需新增查询。
 
@@ -213,7 +213,7 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 ### 教训
 
 - "不支持的路径"只打日志不算证明：必须同时给出**行为断言、固定可搜索文本、零 downcall**，否则"回退了"与"其实还在走 native"在日志上看不出差别。
-- 静态 `canRecover(BufferFileManager)` 只拿得到盘上信息、拿不到实例信息，双实现期必然有一处答不准；本轮按 Q4 选"按模式答 false"，并把取舍写进验收记录（native 开关打开 + 版本化源时实例是 Java 回退、恢复能力其实还在），S5 拆桥后这个 false 自动变成严格正确。
+- 静态 `canRecover(BufferFileManager)` 只拿得到盘上信息、拿不到实例信息，双实现期必然有一处答不准；本轮按 Q4 选"按模式答 false"，并把取舍写进验收记录（native 开关打开 + 版本化源时实例是 Java 回退、恢复能力其实还在），~~S5 拆桥后这个 false 自动变成严格正确~~ → **DA34 判定"按模式答 false"是真实回归缺陷并推翻**：改为始终看磁盘；且 DA32 已定 S5 拆桥暂缓、`JavaBufferMgr` 长期保留，"拆桥后自动正确"的前提不成立。
 - 造 fixture 会悄悄改变被测路径：`new LocalBufferFile(new File(...), size)` 只建未写头的空文件，内核报 `Corrupt file` ⇒ 门面回退 Java。负向证明的 fixture 必须先用 `saveAs` 生成合法 GBF（驱动里的 `reopenSaved`）。
 
 ## DA31 — 缓冲文件改名必须通知 native 句柄：新增 `gn_bfile_set_path`（2026-11-27）
@@ -284,10 +284,10 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 | G1 `:DB` 自身测试 | ✅ | 两模式同集：19 suites / 320 tests / 0 fail / 0 err（native 侧 `mgrActive=16`、`downcalls=206291`、`build-id mismatch=0`） |
 | G2-sem 双向往返 | ✅ | import 与 open 两周期各 7/7 与 8/8 PASS（含 decompiled C 段，四份导出字节相同 629,646 B） |
 | G2-byte 逐字节 | ⛔ 废弃 | Java 自身两次运行差 27,387 字节（DA27） |
-| G3 语料 | ⚠️ 通过但覆盖不足 | 语料仅 1 个（WinHelloCPP x86-32，110 KB）；ARM / 大型 / 跨版本工程无可用样本 —— 记为验证债 |
-| G4 上层测试 | ⚠️ PASS-with-waiver | 1639 用例：基线 9 失败、native 13 失败，**new failures = 4**，全部是 `db.RecoveryDBTest`，失败点为首条 `assertTrue(dbItem.canRecover())`，即 Q4 关闭恢复的**预期后果**，非数据损坏 |
+| G3 语料 | ⚠️ 通过但当时覆盖不足 | 当时语料仅 1 个（WinHelloCPP x86-32，110 KB）；ARM / 大型 / 跨版本工程无可用样本 —— 记为验证债。**DA47 已归档 715 MB 大语料（528 MB / 175 MB / 12 MB 三档 + Candidate/Golden 配对），大型已补齐；仅跨架构与旧版本仍缺** |
+| G4 上层测试 | ⚠️ PASS-with-waiver（**已被 DA34 推翻并修复**） | 1639 用例：基线 9 失败、native 13 失败，**new failures = 4**，全部是 `db.RecoveryDBTest`，失败点为首条 `assertTrue(dbItem.canRecover())`，当时判为 Q4 关闭恢复的**预期后果**；DA34 判定为**真实缺陷**（静态探测按模式而非磁盘）并修复，最终 `NEW_FAILURES=0`（FileSystem 17/0、DB 320/0） |
 | G5 端到端 + 杀进程 | ✅ | 5 个杀点（首次分析中、重分析中、首次保存撕裂、presave 窗口、rename 提交窗口）+ open 周期全部"重开可用、最后保存状态完整、无静默坏数据" |
-| G6 性能 | ❌ **FAIL** | OFF 42.7 s vs ON 80.8 s = **+89%**；11.48 M downcall / 2.87 M 次取放 ≈ 13.3 µs/操作 |
+| G6 性能 | ❌ **FAIL** | 当时：OFF 42.7 s vs ON 80.8 s = **+89%**；11.48 M downcall / 2.87 M 次取放 ≈ 13.3 µs/操作。**该 +89% 是带 JFR 的旧口径**；干净基线 +76%（71.5 s / +30.9 s），两轮 D2-b 后 **+38.5%（+16.2 s）**，见 DA36 |
 | G7 双断言 | ✅ | P1 downcalls 非零 + ACTIVE 行；P2 两层扰动均使导出变化（bfile 层 sections 1/7、bmgr 层导出中止） |
 
 ### 决定
@@ -304,8 +304,8 @@ S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言�
 ### 教训
 
 - 门禁必须用**能证伪的形态**：G4 第一次"new failures=0"是假的——native 那轮因为 DLL 被并发测试 JVM 占用而在 `copyNativeToModule` 就失败，测试根本没跑，脚本却复用了基线 XML。**判 native 是否真跑过，要看 ACTIVE/downcall 标记数，而不是看测试报告是否全绿。**
-- 性能退化不会自己消失：+89% 里只有一部分是"FFM 必然开销"，其余是每调用新建 4 KB arena、varargs 调用、Rust 侧重复克隆与两次全局锁、以及每个 get/release 都多问一次 `getBufferSize`。**"换成 Rust 会更快"是必须被测量而不是被假设的命题。**
-- 语料单一会让 G3 显得比实际更强：一个 110 KB 的 32 位 PE 通过 8/8，不能推出 ARM、大型工程、跨版本工程也通过。
+- 性能退化不会自己消失：~~+89%~~ 里只有一部分是"FFM 必然开销"，其余是每调用新建 4 KB arena、varargs 调用、Rust 侧重复克隆与两次全局锁、以及每个 get/release 都多问一次 `getBufferSize`。**"换成 Rust 会更快"是必须被测量而不是被假设的命题。**（口径注：+89% 是带 JFR 的一跑；干净基线 +76%，两轮 D2-b 后 +38.5%，见 DA36。DA42 进一步把剩余开销 98.9% 归因到 4 KB 冷拷贝 1,805 ns + 每次调用固定成本 1.26 µs。）
+- 语料单一会让 G3 显得比实际更强：一个 110 KB 的 32 位 PE 通过 8/8，不能推出 ARM、大型工程、跨版本工程也通过。（**DA47 已补：大型语料已归档 715 MB 三档 + 一对 Candidate/Golden；跨架构与旧版本仍是缺口**。）
 
 ## DA34 — `canRecover` 静态探测必须看磁盘，不能看模式（2026-11-27）
 
@@ -473,7 +473,7 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
    - DA42 的 1.26 µs 固定成本不是硬下限——那是 L0 buffer 路径的形状（含 4 KB 拷贝/46 GB 分配），L1 记录级不走那条路。
 2. **如果以后要加批量 ABI，从 64 条/批起步（~8 µs/批目标）再测，不作为前置条件。**
 3. **原型 BTreeMap 只是 B+树形状的引擎**，生产可用正式 B+树替换而不改 ABI；ABI 草案见 worktree `L1PROTO-PLAN.md`。
-4. 门槛数值与 G6 最终口径仍待用户裁决；本 DA 只锁定 **ABI 形状**，不宣布 L1 完成。
+4. 门槛数值与 G6 最终口径**已由 DA46 裁决**（用户 m12096）：L0 G6 记 FAIL 已知不再修、生产默认关闭、L0 功能达标收口；G6 原样迁 L1 作硬门禁（≤+5% ⇒ ≤+2.1 s，导入与打开双周期）。本 DA 只锁定 **ABI 形状**（DA45 进一步实测确认逐条 + 迭代器首页带回，不做批量），不宣布 L1 完成。
 
 ### 隔离证据
 
@@ -822,28 +822,102 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 2. `gen` 为 `u32`，同一 slot 插入 2^32 次后回绕才可能误认（实际不可达）。
 3. 并发门禁目前只覆盖 BufferMgr/bfile 的取放路径；`save`/`saveAs` 与并行分析的并发模型仍无压力测试。
 
+---
+
+## DA48 — 文档治理：清除过时/矛盾表述（2026-11-27）
+
+用户 m12152：「l1/proto保留，治理一下现有文档，看有没有前后矛盾或过时的表述」。协调者 docs-only（m02449/m06219）。
+
+### 过程
+
+- 只读审计 subagent `s-docaudit` 全量扫描 `docs/programdb/**/*.md`（54 文件），按「必须修（A）/建议修（B）/加注（C）」分组给出逐条 `文件:行号` + 判定 + DA 依据。
+- 协调者并行自查，与审计结论交叉验证后统一修；B 组 14 文件由 subagent `s-docfix-b` 落地，A 组与 C 组由协调者落地。
+
+### 治理原则
+
+1. **历史 DA 正文与历史数字不改**（保留决策演化可追溯性）；只改**状态行 / 结论行 / 索引**，并加「已被 DAxx 取代 / 口径注」行内注记。
+2. **明确错误与文内自相矛盾直接改**（如 `db-api-surface.md` 的「批量穿过 FFM」、`strategy-recommendation.md` §4 与 §7 互斥）。
+3. **归档 / 历史工作日志加顶部横幅**（`archive/L0-PERF-ARCHIVE.md`、`PERF-ATTRIBUTION-STATUS.md`、`PERF-ATTRIBUTION.md`）。
+4. 历史 HEAD 标注「测量时 HEAD，非当前」，数字保留。
+
+### 主要修正（权威口径）
+
+| 主题 | 过时表述 | 统一为（依据） |
+|---|---|---|
+| L1 ABI | 「改批量 ABI / 逐条不可行 / 边界上移必做」 | **逐条 + 迭代器创建带回首页，不做批量、不上移 manager**（DA45） |
+| L0 G6 | 「口径待定 / 交用户裁决」 | **记 FAIL 已知不再修、生产默认关闭、功能达标收口；G6 原样迁 L1 ≤+5% / ≤+2.1 s 双周期**（DA46） |
+| 2.71 µs | 「native 侧真实工作（含缓存 I/O）」 | 缓存 I/O 排除（DA37）+ 98.9% 归因：4 KB 冷拷贝 1,805 ns + 固定成本 1.26 µs（DA42）；DA44 压到 0.65 µs |
+| G3 语料 | 「N=1 / 无大型 / 无 ARM」 | 大型已补齐（DA47 归档 715 MB 三档 + Candidate/Golden）；**仅跨架构与旧版本仍缺** |
+| iterNext | 「5.26M → 边界触发」 | **4,972,249 < 5M，不触发**（DA41） |
+| 拆桥 | 「S5 删 `JavaBufferMgr` / 默认开启」 | **拆桥暂缓、`JavaBufferMgr` 长期保留、生产默认 false**（DA32/DA46） |
+| canRecover | 「native 模式按模式答 false」 | **始终委派 `JavaBufferMgr.canRecover` 只看磁盘**（DA34） |
+| G2-byte | 「降级为参考项 / cheap 时补」 | **永久废弃**（DA27） |
+
+### 结果
+
+- 共修 **23 个文档**（A 组协调者 9 + B 组 subagent 14），全部在 `docs/` 内；产品代码零改动。
+- `l1/proto` 分支按用户裁决**保留**（原样隔离，未合并）。
+- 未新增决策正文数字，仅加注与状态刷新。
+
 ### 状态
+
+- DA48：已落地（54 文档审计 + 23 文件治理，权威口径见上表；`l1/proto` 保留）。
+
+---
+
+## DA49 — G3 第2步验收：大语料双周期对拍 4/4 PASS（2026-11-27）
+
+用户 m12129「做吧」批准 G3 第①步归档与第②步验收；s-g3acc（task-8）完成，原始证据 `%TEMP%\g3-accept\RESULT.md`。
+
+### 决定
+
+按 DA47 归档的三档语料跑 native ON vs 纯 Java OFF 双周期对拍，**4/4 场景 PASS**，G3 的"大型程序"覆盖闭合（"跨架构/旧版本"仍是第 3/4 批的债）。
+
+### 证据
+
+| 场景 | ON / OFF 墙钟 | 导出 | 判定 |
+|---|---|---|---|
+| e2e-proj3 导入 | 51.2 s / 38.1 s | 629,646 B，SHA256 `FA972154…A1F` 位相同（与 L0 基线一致） | PASS 8/8 |
+| e2e-proj3 打开 | 20.1 s / 20.4 s | 2,377,862 B，`B0C55389…B5D` 位相同 | PASS 8/8 |
+| cp-ab-a1 打开（175 MB 单 GBF） | 463.5 s / 469.9 s | 28,243,252 B，`933BDF8C…E73` 位相同 | PASS 8/8 |
+| CPProj 打开（大库 OneDriveSetup.exe，GBF 174,981,120 B） | 455.3 s / 478.1 s | 28,243,252 B 位相同，decompiled 13,865/13,865 exact、KNOWN-ND=0、FAIL=0、FIRST_DIFFS none | PASS 8/8 |
+
+- cp-ab-a1 规模：13,865 functions / 109,491 symbols / 832,597 instructions / 473,265 refs / 1,751 datatypes / 56,618 definedData，无截断段。
+- **表数实测**（只读脚本 `CountTablesScript.java` 调 `DBHandle(File).getTableCount()`）：e2e-proj3 1 GBF/58 表、cp-ab-a1 1 GBF/64 表、CPProj 2 GBF/58+64 表。
+- native 激活：ON 日志三条 ACTIVE 行；cp-ab-a1 `nativeBufferMgr downcalls=1008` / `nativeBuffers downcalls=99428`；CPProj `1007` / `100030`。
+- 如实记录：①打开周期单实例回退 WARN（DA32 已知）；②`-readOnly` 下 headless 仍重写 `idata\~index.*`/`versioned\~index.*` 并消费 `~journal.bak`，但 GBF / `project.prp` / `.prp` / `.gpr` 哈希与 `SHA256SUMS.txt` 完全一致；③大库导出 `decompiled_errors 2 ok=13863` 在 ON/OFF 完全相同、非 native 引入；④CPProj 的 WinHelloCPP.exe 导出与 e2e-proj3 打开逐字节相同、非独立证据。
+- 未改产品代码/docs/语料、未做 git。
+
+### 状态
+
+- DA49：已落地（G3 第2步 4/4 PASS；回写 `MVP-ACCEPTANCE.md` §0 表 / §4.1 / §7；仍缺跨架构与旧版本）。
+
+### 全局状态（逐 DA 落地快照）
+
+> **口径注（2026-11-27 文档治理，DA49 后更新）**：以下各 DA 条目里的「未闭合：… G6 口径（D2-c 进 L1 / 降级 / 推到 L1）…」是**当时快照**，**已由 DA46 裁决**（L0 G6 记 FAIL 已知不再修、生产默认关闭、L0 功能达标收口；G6 原样迁 L1 作硬门禁 ≤+5% / ≤+2.1 s，导入+打开双周期）；「G3 语料债」的**大型语料部分已由 DA47 归档、DA49 验收通过**（715 MB 三档语料，4/4 双周期对拍位相同），仅跨架构与旧版本仍缺；「原型分支去留」已由用户 m12152 定为**保留**。各条历史数字（如 +89%）为测量当时口径，最新口径见 DA36/DA42/DA45。
 
 - DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
 - DA29：已落地（S3 保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 转 PASS、G2-sem 7/7、G3 纯 Java 读 native 写 7/7）。
 - DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
 - DA31：已落地（native 缓冲文件跟随改名：新增 `gn_bfile_set_path` + `LocalBufferFile.renameFile` 通知 / 失败降级 + `set_read_only` 状态顺序修复；`cargo test --lib` 81 passed、`BufferMgrTest` 9/9、JUnit 12/0、一致性 CONSISTENT、红→绿驱动 `RESULT PASS`、端到端保存 `EXIT=0` 并写出 `db.3.gbf`、export 对拍 7/7 PASS；明细 `docs/programdb/NATIVE-RENAME-FIX.md`）。
 - DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。
-- DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
+- DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 当时语料 N=1 记为验证债（**DA47 已归档 715 MB 大语料，仅跨架构/旧版本仍缺**）；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 当时记 +89%（带 JFR 的旧口径；干净基线 +76%，两轮 D2-b 后 +38.5%，见 DA36）**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
 - DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
 - DA35：已落地（并发缺陷 F1/F3：`releaseBuffer` 复刻 Java 锁序、Rust 每句柄 `Arc<Mutex<_>>` 排队、新增 G8 并发门禁；红态 `corrupted=false` + 141/144 内容错、绿态双模式 PASS；`cargo test --lib` 86 passed、一致性 CONSISTENT `9AF5B87F…`、G1 320/0、G4 `NEW_FAILURES=0`（FileSystem 17/0）、G2-sem/G3 各 8/8；明细 `docs/programdb/L0-STEP4-CONCURRENCY.md`）。
 - DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**）。
 - DA37：已落地（对照测量推翻"缓存读回是瓶颈"：native 27 次读 vs Java 3,975 次，`savable ≈ −0.1 s`，≤+5% 靠缓存不可达；`.gbf` I/O 缓冲方案否决；探针已回退、DLL `304ac7a8…` CONSISTENT）。
-- DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
+- DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达；~~2.71 µs 是 native 侧真实工作~~ **该表述已被 DA42 取代**：DA42 归因 98.9%，其中 1,805 ns 是 4 KB 冷拷贝、约 1.26 µs 是每次调用固定成本；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
 - 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA48：已落地（54 文档审计 + 23 文件治理，权威口径见 DA48 表；`l1/proto` 保留；产品代码零改动）。
+- DA49：已落地（G3 第2步验收 4/4 PASS：e2e-proj3 导入+打开、cp-ab-a1 打开、CPProj 大库 OneDriveSetup.exe 打开，均位相同；表数实测 58/64/58+64；仍缺跨架构与旧版本）。
 - DA47：已落地（G3 第1批盘点：本地有 15 个 ≥10 MB .gbf、276 个 .gpr，最佳 CPProj 528 MB/4 GBF 与 e2e-proj3 Candidate/Golden 配对；跨架构/旧版本仍是缺口；原始 `%TEMP%\g3-inventory\INVENTORY.md`）。
 - DA46：已落地（L0 收口：G6 FAIL 已知不再修、buffer 级过边界注定负收益 +38.5%、native 默认关闭、功能达标收口；L1 的 G6 硬门禁 ≤+2.1 s 导入+打开双周期原样迁移；G3 盘点 task-7 已派）。
 - DA45：已落地（实验2：Data 表竖切原型记录级含编解码 124–135 ns/call ≤ 0.78 µs；L1 定案逐条 + 迭代器首页带回，不做批量 ABI/不上移 manager；DA42 的 1.26 µs 非硬下限；原型在 worktree l1/proto 隔离、未合并）。
 - DA44：已落地（实验1：分配/GC 放大属实，胶水 993→286 ns、FFI 213→203 ns，46 GB 分配全消；固定成本 0.65 µs < 0.78 µs 硬预算，编解码余量仅 0.36 s；G2-sem 8/8、回退干净；1.47 s 非硬预算，已纠正口径）。
 - DA43：已落地（用户 m12043 预算倒推 0.78 µs/call；两个待验推论：环境放大 1.26 µs、胶水可压到 200 ns；先做实验1 去 4 KB 拷贝与实验2 L1 竖切原型，再定 ABI；DA42 的「逐条不可行」降为上限结论）。
-- DA42：已落地（归因完成：2.5 µs 随每次调用走、98.9% 归因、残差 0.21 s；最大单项是 4 KB 冷拷贝 1805 ns；L1 逐条记录级不可行，改批量 ABI + 边界上移）。
+- DA42：已落地（归因完成：2.5 µs 随每次调用走、98.9% 归因、残差 0.21 s；最大单项是 4 KB 冷拷贝 1805 ns；~~L1 逐条记录级不可行，改批量 ABI + 边界上移~~ **该结论已被 DA43 降为上限结论、被 DA45 实测否决**：L1 定案逐条 + 迭代器首页带回，不做批量、不上移 manager）。
 - DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
 - DA40：已落地（用户 m11955 三点修正：余量比错对象、L1 漏 change-map 前提、页批量收益算高；§7.5 重写为「前提 0 + 创建带回第一页 + 2.6M/0.8 µs + 有条件可行」；归因实验 task-3 与 iterNext 复测 task-4 已派发）。
 - DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）均已判定；**G6 未达门，口径待定（D2-c 进 L1 / 降级 / 推到 L1）**；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**。

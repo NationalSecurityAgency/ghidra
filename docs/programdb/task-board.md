@@ -19,7 +19,7 @@
 
 ## 决策
 
-- DA17（是否做 (A) Rust 存储引擎 / (C) 旁路计算 / 暂缓）：已汇总到 `design/decision-input.md` §3，**待用户决策**（选项1 收尾 / 选项2 只读探针 / 选项3 转 C）。
+- DA17（是否做 (A) Rust 存储引擎 / (C) 旁路计算 / 暂缓）：已汇总到 `design/decision-input.md` §3，~~**待用户决策**（选项1 收尾 / 选项2 只读探针 / 选项3 转 C）。~~ **已裁决（2026-11-27）**：**DA25** 采纳 **A 模式过渡期**（native 与 Java 并存、按模式切换，不做一次性拆桥）；**DA32** 定 `JavaBufferMgr` **长期保留**（change-map 源），打开工程周期走 `JavaBufferMgr`，native BufferMgr 只服务 import 周期，"拆桥/删 `JavaBufferMgr`"暂缓。选项 2（只读探针）/ 选项 3（转 C 旁路）**均不采纳**。后续执行与验收见 `docs/programdb/MVP-ACCEPTANCE.md`。
 
 ## 经验约束（subagent）
 

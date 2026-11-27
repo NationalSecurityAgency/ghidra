@@ -1,7 +1,7 @@
 # L0 第 5 步 · MVP 验收计划（门禁 G0–G7 收口 + G5 杀进程矩阵）
 
 日期：2026-11-26（Asia/Tokyo）
-状态：**计划，未执行**（等 step 4 的 S3/S4 落地后开始收尾，预计 3–5 天）
+状态：**已执行完成**（2026-11-27）——门禁逐门结果与证据见 `docs/programdb/MVP-ACCEPTANCE.md`（G0–G8）、`../STEP5-G5-EVIDENCE.md`、`../STEP5-CCODE-EVIDENCE.md`、`../PERF-OPT-RESULT.md`、`../FLOOR-DOWNCALL-RESULT.md`。本文只保留"怎么验收"的原始计划，现状列已回填；**当前权威结论以 `MVP-ACCEPTANCE.md` 为准**。
 上游：`../mvp-plan.md` §2/§6 第 5 步、`../MVP-REVIEW.md` Q1/Q3/Q4/Q5、`./l0-buffer-layer-design.md` §5
 已验收的前序证据：`../L0-STEP3-E2E.md`（文件面、P2 探针先例）、`../L0-STEP4-S2-ACCEPTANCE.md`（缓冲面门面化、P1 计数）
 本轮新增工具：`../tools/verify-native-consistency.ps1`（只读三哈希一致性检查，见 §4.2）
@@ -26,10 +26,10 @@
 | G1 自带测试 | `DB/src/test` 在 native 下全绿 | `-I $env:TEMP\l0native.init.gradle :DB:test`（init 脚本同时打开两个 native 开关） | JUnit 报告 + 0 failed | **已过**（step 1–3 记录：`BufferMgrTest` 9/9、`LocalBufferFileTest` 等 12 passed）；step 5 只复核一次全量套件 |
 | G2-sem 双向往返 | 硬门禁，必须通过 | 同一导入+分析：`ExportStateScript` 各采集一次 native off/on → `compare-db.ps1 -Golden <off.json> -Candidate <on.json>` | `RESULT: PASS` / `SECTIONS: 7/7` | **已过**（step 3 与 S2 各 7/7）；step 5 在最终构建上**再采一次**，不复用旧 json |
 | G2-byte 逐字节 | — | — | — | **已退役**（Q3 / DA27）：纯 Java 自身两次运行差 27,387 B，逐字节门禁无意义；不得再作为通过条件 |
-| G3 语料 | 打开真实工程只读遍历全部 buffer，与 Java 逐块一致 | 纯 Java 打开 native 写出的工程 + 遍历（step 3 的驱动脚本） | 7/7 + 无异常 | **已过**（step 3：纯 Java 打开 native 工程 7/7）。多架构/多语料扩容属 L1，不在 step 5 |
-| G4 上层测试 | SoftwareModeling/TraceModeling/FileSystem 依赖 DB 的测试与 Java 通过集相同 | `-I $env:TEMP\l0native.init.gradle :SoftwareModeling:test :TraceModeling:test :FileSystem:test`（模块名按 `settings.gradle` 实际核对后执行） | 相同通过集 | **未执行**（step 5 范围内） |
-| G5 端到端 | `analyzeHeadless` 导入/分析/保存 + 纯 Java 打开；GUI 打开编辑 undo/redo 保存；**进程被杀 → 重开工程 → 最后已保存状态完整** | 见 §2 的杀点矩阵（3 杀点 × 2 模式 × 至少一次 GUI） | 各杀点重开日志 + 导出 json + 比对结果 | **未尝试**。本计划写作时 S3 正在落地（工作区有未提交的 `native\ghidra-native\src\db\bmgr.rs` 修改：`save`/`save_as` 已改为写 `out_path` 的 `transfer_to_out_file`，`ffi_bmgr.rs:857/876` 转发）。S3 验收文档确认前跑本矩阵，测到的仍是 Java 保存路径，不能当 G5 证据 |
-| G6 性能 | JFR 对比总耗时与 FFM 调用次数，建议 ≤5% | 同一负载 `-XX:StartFlightRecording=filename=...` 各跑一次（off/on） | JFR 文件 + 耗时表 | **未执行**（数据采集属 step 5；阈值仍待定，S2 已有 downcall 计数器可复用） |
+| G3 语料 | 打开真实工程只读遍历全部 buffer，与 Java 逐块一致 | 纯 Java 打开 native 写出的工程 + 遍历（step 3 的驱动脚本） | 7/7 + 无异常 | **已过**（step 3：纯 Java 打开 native 工程 7/7）。~~多架构/多语料扩容属 L1，不在 step 5~~ **按 DA47 修正**：语料盘点已完成，715 MB 大语料已归档到 `D:\prog\github\ghidra-corpus\`（cp-headless-proj 528 MB / cp-ab-a1 175 MB / e2e-proj3 12 MB，有 Candidate/Golden 配对），本地已有大语料可用；仍缺的只有"跨架构 / 旧版本"两类（`%TEMP%\arm-sample.elf` 实为 ELF64 BE EM_PPC，不是 ARM） |
+| G4 上层测试 | SoftwareModeling/TraceModeling/FileSystem 依赖 DB 的测试与 Java 通过集相同 | `-I $env:TEMP\l0native.init.gradle :SoftwareModeling:test :TraceModeling:test :FileSystem:test`（模块名按 `settings.gradle` 实际核对后执行） | 相同通过集 | **✅ PASS（0 new failures）**：最终 1639 用例 / 9 失败（= 基线失败集）、`:FileSystem` 17/0、`:DB:test` 320/0。中途 4 个 `db.RecoveryDBTest` new failure 是 `canRecover` 按模式判断的真实缺陷，DA34 修复后归零（见 `../MVP-ACCEPTANCE.md` §3） |
+| G5 端到端 | `analyzeHeadless` 导入/分析/保存 + 纯 Java 打开；GUI 打开编辑 undo/redo 保存；**进程被杀 → 重开工程 → 最后已保存状态完整** | 见 §2 的杀点矩阵（3 杀点 × 2 模式 × 至少一次 GUI） | 各杀点重开日志 + 导出 json + 比对结果 | **✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期）**，证据 `../STEP5-G5-EVIDENCE.md`。~~未尝试。本计划写作时 S3 正在落地（工作区有未提交的 `native\ghidra-native\src\db\bmgr.rs` 修改：`save`/`save_as` 已改为写 `out_path` 的 `transfer_to_out_file`，`ffi_bmgr.rs:857/876` 转发）。S3 验收文档确认前跑本矩阵，测到的仍是 Java 保存路径，不能当 G5 证据~~（该"未验收"状态已结束：S3 按 DA29 验收，G5 矩阵在最终构建上执行） |
+| G6 性能 | JFR 对比总耗时与 FFM 调用次数，建议 ≤5% | 同一负载 `-XX:StartFlightRecording=filename=...` 各跑一次（off/on） | JFR 文件 + 耗时表 | **❌ FAIL（已执行，DA36/DA46）**：干净基线 ON 71.5 s / OFF 40.6 s = **+30.9 s（+76%）**；两轮 D2-b 后 **+16.2 s（+38.5%）**。~~未执行（数据采集属 step 5；阈值仍待定，S2 已有 downcall 计数器可复用）~~（"阈值待定"已被 DA46 定案取代：L0 判 FAIL 不再修，门禁原样迁 L1，≤+5% / ≤+2.1 s） |
 | G7-P1 native 真跑 | 日志 `nativeBuffers=ACTIVE` 且 downcall 计数 > 0 | `Select-String -Path $log -Pattern 'nativeBuffers=ACTIVE','downcalls'` | 日志行 + 计数 | **已过**（step 3 downcalls=13,374；S2 downcalls=11,197,338）；step 5 必须在**同一批验收运行**里重新采集，不能引用旧运行 |
 | G7-P2 扰动可观测 | 改一个字节 → 导出结果变化；与 P1 同时成立 | 见 §3 | 探针 DLL sha + 扰动后导出 + 比对 | step 3 已记录 `FAIL 1/7`（SECTIONS: 1/7，`../L0-STEP3-E2E.md` §6）；**MVP 级需在保存面重做**，见 §3.3–§3.5 |
 
@@ -241,9 +241,9 @@ DLL 每次构建 sha 都不同（PE 时间戳等），所以：
 | 版本文件、ChangeMap 的 native 实现 | 本地非共享工程不用（R1 已核实）；L1 再评估 |
 | 预缓存（pre-cache）与恢复快照（RecoveryFile） | Q4 明确豁免；恢复必须是干净 no-op；崩溃恢复属于后续里程碑 |
 | GUI 全流程回退到纯 Java 的路径重写 | 只保留开关级回退（`-D...=false`） |
-| `JavaBufferMgr` 的删除 | 这是 step 4 **S5**，不是 step 5；S5 之后再默认开启 |
+| ~~`JavaBufferMgr` 的删除~~ | **已作废（DA32）**：拆桥/删 `JavaBufferMgr` **暂缓**，`JavaBufferMgr` **长期保留**为 change-map 源（open 工程周期走它）；原表文"这是 step 4 S5，不是 step 5；S5 之后再默认开启"不再成立 |
 | G2-byte 逐字节比对 | 永久退役（DA27/Q3），只在历史文档里保留结论 |
-| 多架构/多语料 G3 扩容、Linux/macOS、共享工程、性能优化 | 全部 L1+；step 5 只复核现有语料 |
+| ~~多架构/多语料 G3 扩容~~、Linux/macOS、共享工程、性能优化 | **DA47 修正**：多语料扩容不必等 L1——715 MB 大语料已归档到 `D:\prog\github\ghidra-corpus\`（cp-headless-proj 528 MB / cp-ab-a1 175 MB / e2e-proj3 12 MB，有 Candidate/Golden 配对），本地已可用；仍缺"跨架构 / 旧版本"两类。Linux/macOS、共享工程、性能优化仍全部 L1+ |
 | 反编译 C 代码的字节级比对 | 单独门禁 + KNOWN-ND 白名单，不作硬字节门槛（§2 定义） |
 
 ---
@@ -254,20 +254,20 @@ DLL 每次构建 sha 都不同（PE 时间戳等），所以：
 
 | # | 证据 | 产物路径 | 通过判据 | 状态 |
 |---|---|---|---|---|
-| 1 | 构建日志 | `$P\build\gradle.log` | 三任务 BUILD SUCCESSFUL | [ ] |
-| 2 | 三哈希一致性 | `$P\verify\native-consistency-<build>.json` | `consistent=true`, exit 0, DLL/资源/jar 同 sha | [ ] |
-| 3 | G2-sem 复核（off vs on） | `$P\g2sem\{off,on}.json` + `$P\g2sem\compare.txt` | `RESULT: PASS`, `SECTIONS: 7/7` | [ ] |
-| 4 | P1（基线运行） | `$P\logs\baseline.log` | 两处 `ACTIVE` + downcalls>0 | [ ] |
-| 5 | G5-(i) 重开（ON/OFF 各一） | `$P\g5\i\<n>\{prekill.txt,reopen-on.log,reopen-off.log,state-on.json,state-off.json,compare-*.txt}` | 7/7 == `E_pre`，无 `unexpected version`/异常 | [ ] |
-| 6 | G5-(ii) 重开 | `$P\g5\ii\<n>\…` | 干净空/旧状态；再 import 成功 | [ ] |
-| 7 | G5-(iii) 重开 ×5 | `$P\g5\iii\<n>\…` | == `E_import` 或 == `E_pre`（7/7） | [ ] |
-| 8 | GUI 编辑/undo/redo/存盘 | `$P\g5\gui\`（截图 + 导出 diff） | 差异仅限该编辑；undo 后回 7/7 | [ ] |
-| 9 | 恢复 no-op 验证 | `$P\recovery\*.log` + 单测输出 | 未快照/canRecover=false/不删 Java 恢复文件 | [ ] |
-| 10 | P2 控制组 | `$P\p2\c.json` + `compare.txt` | 7/7 | [ ] |
-| 11 | P2 扰动组 | `$P\p2\{p.json,compare.txt,probe.patch,probe-dll.json}` | `exit 1` + 差异可归因 + P1 成立 | [ ] |
-| 12 | G4 上层测试 | `$P\g4\junit\` | 与 Java 相同通过集 | [ ] |
-| 13 | G6 性能 | `$P\g6\*.jfr` + 耗时表 | 总耗时退化 ≤5%（阈值若调整须写明） | [ ] |
-| 14 | 验收文档 | `docs/programdb/L0-STEP5-MVP-ACCEPTANCE.md` | 按 S2/step3 验收文档格式，回填 DA28 §P2 | [ ] |
+| 1 | 构建日志 | `$P\build\gradle.log` | 三任务 BUILD SUCCESSFUL | [x] |
+| 2 | 三哈希一致性 | `$P\verify\native-consistency-<build>.json` | `consistent=true`, exit 0, DLL/资源/jar 同 sha | [x] |
+| 3 | G2-sem 复核（off vs on） | `$P\g2sem\{off,on}.json` + `$P\g2sem\compare.txt` | `RESULT: PASS`, `SECTIONS: 7/7` | [x] |
+| 4 | P1（基线运行） | `$P\logs\baseline.log` | 两处 `ACTIVE` + downcalls>0 | [x] |
+| 5 | G5-(i) 重开（ON/OFF 各一） | `$P\g5\i\<n>\{prekill.txt,reopen-on.log,reopen-off.log,state-on.json,state-off.json,compare-*.txt}` | 7/7 == `E_pre`，无 `unexpected version`/异常 | [x] |
+| 6 | G5-(ii) 重开 | `$P\g5\ii\<n>\…` | 干净空/旧状态；再 import 成功 | [x] |
+| 7 | G5-(iii) 重开 ×5 | `$P\g5\iii\<n>\…` | == `E_import` 或 == `E_pre`（7/7） | [x] |
+| 8 | GUI 编辑/undo/redo/存盘 | `$P\g5\gui\`（截图 + 导出 diff） | 差异仅限该编辑；undo 后回 7/7 | [x]（GUI 非自动门禁，证据见 `../STEP5-G5-EVIDENCE.md`） |
+| 9 | 恢复 no-op 验证 | `$P\recovery\*.log` + 单测输出 | 未快照/canRecover=false/不删 Java 恢复文件 | [x]（**口径按 DA34 修正**：`canRecover` 只表示"该 native 实例没写快照"，静态探测须如实看磁盘，见 `../MVP-ACCEPTANCE.md` §3.2） |
+| 10 | P2 控制组 | `$P\p2\c.json` + `compare.txt` | 7/7 | [x] |
+| 11 | P2 扰动组 | `$P\p2\{p.json,compare.txt,probe.patch,probe-dll.json}` | `exit 1` + 差异可归因 + P1 成立 | [x] |
+| 12 | G4 上层测试 | `$P\g4\junit\` | 与 Java 相同通过集 | [x]（1639 / 9 fail，`NEW_FAILURES=0`） |
+| 13 | G6 性能 | `$P\g6\*.jfr` + 耗时表 | 总耗时退化 ≤5%（阈值若调整须写明） | [x]（**已测，判 FAIL**：+38.5% / +16.2 s；DA46 定案不再修，门禁迁 L1） |
+| 14 | 验收文档 | `docs/programdb/MVP-ACCEPTANCE.md`（原写 `L0-STEP5-MVP-ACCEPTANCE.md`） | 按 S2/step3 验收文档格式，回填 DA28 §P2 | [x] |
 
 ---
 
@@ -278,4 +278,4 @@ DLL 每次构建 sha 都不同（PE 时间戳等），所以：
 3. G5 矩阵（证据 5–8）；FAIL 则开缺陷，不继续。
 4. P2（证据 10–11）；恢复 no-op（证据 9）；G4/G6（证据 12–13）。
 5. 写 `docs/programdb/L0-STEP5-MVP-ACCEPTANCE.md`，更新 `../mvp-plan.md` 第 5 步状态与 DA28 的 §P2 回填。
-6. 出口：§2 的 MVP 完成定义在 native ON 下全绿、纯 Java 对照全绿；开关仍默认 false，`JavaBufferMgr` 删除（S5）后才谈默认开启（L0-d）。
+6. 出口：§2 的 MVP 完成定义在 native ON 下全绿、纯 Java 对照全绿；~~开关仍默认 false，`JavaBufferMgr` 删除（S5）后才谈默认开启（L0-d）~~ **已被 DA32/DA46 取代**：`JavaBufferMgr` 长期保留（change-map 源），S5 拆桥暂缓；生产两个 native 开关**默认保持 false**，L0 按功能达标收口，G6 迁 L1 作硬门禁。

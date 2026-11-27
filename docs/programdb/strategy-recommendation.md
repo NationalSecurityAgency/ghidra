@@ -66,9 +66,16 @@
 
 ---
 
-## 4. 动 ProgramDB 之前先固化前两片（强烈建议）
+## 4. 动 ProgramDB 之前先固化前两片（强烈建议，**已完成，见 §7**）
 
-当前状态有真实风险：
+> **状态（DA32 之后更新）**：本节写于固化之前，所列三项风险**均已消除**，保留原文以便对照：
+> 1. worktree `b1/multi-arch` 的 FFI 集成**已合入主分支并提交**（`64fa393eb3`）；
+> 2. DLL **已是构建产物的一部分**（`ghidra-native` 由 Gradle `cargoBuild` 产出 + build-id 资源比对，**无 env 自动加载实测 8/8 PASS**），手动 `GHIDRA_GUI_JAVA_OPTIONS` 依赖已去掉；
+> 3. const-size 回退与失败结论已记入遗留（`docs/disassembly/CONSTSIZE-CLOSURE.md`，DA23）。
+>
+> 逐条证据见本文 §7。
+
+当前状态（**写作时点，已过时**）有真实风险：
 - 反汇编切线的产品改动还在 worktree `b1/multi-arch` 未提交；
 - DLL 部署还要靠手动设 `GHIDRA_GUI_JAVA_OPTIONS` 的绝对路径；
 - 从全新 checkout 无法复现"native 已生效"。

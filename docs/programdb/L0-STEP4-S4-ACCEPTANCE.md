@@ -1,5 +1,10 @@
 # L0 第 4 步 · S4 验收记录：越界路径"响亮失败 / 显式降级"
 
+> **状态注记（2026-11-27）**：本文是 S4 当时的历史记录，正文与数字保留不改写。其中两处结论已被后续决策取代，阅读时以注记为准：
+> ① **DA34**：`canRecover` 的"模式门"（§1 门面修复 2、§4 第 2/4 条、§7 第 1 条）**作废** —— 改为始终委派 `JavaBufferMgr.canRecover`（只看磁盘），"native 模式直接 false"是真实缺陷。
+> ② **DA32**：§5 表格里"`JavaBufferMgr` 在 S5 删除"**作废** —— 拆桥/删 `JavaBufferMgr` 暂缓，`JavaBufferMgr` 长期保留为 change-map 源（open 周期走它），native BufferMgr 只服务 import 周期。
+> 当前权威结论见 `docs/programdb/MVP-ACCEPTANCE.md`。
+
 S4 的目标不是加能力，而是**给所有故意不支持的路径定性**：要么整实例回退到 Java 实现并打一条固定可搜索的日志，要么降级成干净 no-op，并且**证明这些路径上一次 native downcall 都没有**。
 四个负向证明由 `docs/programdb/tools/L0OutOfScopeTest.java` 驱动，两个模式都必须 PASS：
 
@@ -16,7 +21,7 @@ native --enable-native-access=ALL-UNNAMED \
 | 项 | 文件 | 说明 |
 | --- | --- | --- |
 | 门面修复 1 | `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:1311-1324` | `takeRecoverySnapshot` native 分支改为 clean no-op：删掉原来两条 `throw`，改为打一次固定 INFO 后 `return false` |
-| 门面修复 2 | `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:1383-1390` | 静态 `canRecover(BufferFileManager)` 加模式门：native 模式直接 `false`，不再去盘上探测 Java 恢复文件 |
+| 门面修复 2 | `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:1383-1390` | 静态 `canRecover(BufferFileManager)` 加模式门：native 模式直接 `false`，不再去盘上探测 Java 恢复文件。**⚠️ 已被 DA34 取代**：该"模式门"是真实缺陷（按进程模式而非磁盘判断），已改为**始终委派 `JavaBufferMgr.canRecover(bfMgr)`（只看磁盘）**；模式只决定"该实例会不会写快照"。本行保留原文以便追溯 |
 | 门面修复 3 | `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:65,321-332` | 固定文本常量 `RECOVERY_NOOP_TEXT` + 一次性日志 `logRecoveryNoopOnce()` |
 | 负向证明驱动 | `docs/programdb/tools/L0OutOfScopeTest.java` | 默认包，单文件，双模式可跑；9（java）/ 10（native）个 case 全 PASS，`SCOPE RESULT: PASS 0`，exit 0 |
 | 驱动落盘输出 | `docs/programdb/tools/L0OutOfScopeTest.java.out.txt` / `L0OutOfScopeTest.native.out.txt` | 两模式逐字输出（同 §2.1） |
@@ -103,9 +108,9 @@ SCOPE RESULT: PASS 0
 ## 4. 与 S4 方案的偏差 / 本轮修掉的真实缺陷
 
 1. **真实缺陷（已修）**：native 模式下 `takeRecoverySnapshot` 会**抛异常**（旧代码保留了两条 Java 断言：`RuntimeException("Invalid use of recovery manager")`、`RuntimeException("Recovery snapshot only permitted for update of existing file")`）。上层 `DBHandle.takeRecoverySnapshot`（`DBHandle.java:281-303`）是周期调用的，抛异常会冒到事务/插件层 ⇒ 直接违反 Q4"不抛"。修复见 `BufferMgr.java:1311-1324`。
-2. **真实缺陷（已修）**：静态 `BufferMgr.canRecover(BufferFileManager)` 与模式无关（S3 前是 `return JavaBufferMgr.canRecover(bfMgr)`），native 模式下仍会去盘上打开版本文件、探测 Java 恢复文件并**可能返回 true**，而上层拿到 true 后会尝试恢复一个本模式永远不写的快照。修复见 `BufferMgr.java:1383-1390`。
+2. **真实缺陷（当时判为已修，后被 DA34 判为修错方向）**：静态 `BufferMgr.canRecover(BufferFileManager)` 与模式无关（S3 前是 `return JavaBufferMgr.canRecover(bfMgr)`），native 模式下仍会去盘上打开版本文件、探测 Java 恢复文件并**可能返回 true**，而上层拿到 true 后会尝试恢复一个本模式永远不写的快照。当时的修复是加"模式门"（`BufferMgr.java:1383-1390`）。**DA34 更正**：模式门本身是一个真实缺陷——它把 Q4 的"native 实例不写快照"扩大成"native 模式下整个进程都不认恢复文件"，导致 native 开关开着但该实例是 Java 回退实例（如 `LocalManagedBufferFile` 源）且确实写了快照时被谎报为不可恢复（`db.RecoveryDBTest` 4 个用例首条断言失败）。**正确修复：`canRecover` 始终委派 `JavaBufferMgr.canRecover(bfMgr)`（只看磁盘），不受模式影响**；Q4 对 native 实例的约束（`takeRecoverySnapshot` 干净 no-op、`recover` 抛 `IllegalStateException`）保持不变。
 3. **已确认无需修复**：门面不存在"半 native 实例"的代码路径——实现选择在构造器里一次性完成，`isNativeEligible` 先于 backend 打开，native 分支不会构造 `JavaBufferMgr`，Java 分支不会保留 `nativeMgr`/`nativeHandle`；驱动对 4 个公开构造器中的 2 个带 `BufferFile` 的逐个取形状验证（`javaShaped=2`）。
-4. **偏差（已知取舍，记录在案）**：`canRecover` 是静态方法、只拿到 `BufferFileManager`，**无法知道某个 caller 最终会不会回退到 Java**。因此在"native 开关打开 + 版本化源（真实工程 DB 总是 `LocalManagedBufferFile`）"的组合下：实例本身是 Java 回退（恢复功能其实还在），但 `canRecover` 仍报告 false。取这个方向的理由：Q4 明确要求 native 模式 `canRecover()==false`；S5 删除 `JavaBufferMgr` 后版本化源不再回退，这个 false 就变成严格正确的答案；本轮不引入 `canRecover` 的实例级重载（那属于新语义，S4 不允许发明）。代价是：开关打开期间，真实工程 DB 的"崩溃后恢复"入口会被关掉——`L0` 的开关默认关闭，且该开关在 S5 前只用于验证，可接受。
+4. **偏差（已知取舍，记录在案；结论已被 DA34/DA32 改写）**：`canRecover` 是静态方法、只拿到 `BufferFileManager`，**无法知道某个 caller 最终会不会回退到 Java**。因此在"native 开关打开 + 版本化源（真实工程 DB 总是 `LocalManagedBufferFile`）"的组合下：实例本身是 Java 回退（恢复功能其实还在），但 `canRecover` 仍报告 false。取这个方向的理由：Q4 明确要求 native 模式 `canRecover()==false`；~~S5 删除 `JavaBufferMgr` 后版本化源不再回退，这个 false 就变成严格正确的答案~~ **已被 DA32 取代（拆桥/删 `JavaBufferMgr` 暂缓，`JavaBufferMgr` 长期保留）**，因此"等 S5 后自动严格正确"不再成立；本轮不引入 `canRecover` 的实例级重载（那属于新语义，S4 不允许发明）。代价是：开关打开期间，真实工程 DB 的"崩溃后恢复"入口会被关掉——`L0` 的开关默认关闭，且该开关在 S5 前只用于验证，可接受。**DA34 最终结论**：`canRecover` 改为始终委派 `JavaBufferMgr.canRecover`（只看磁盘），上述"模式门"整体作废；**DA46 最终结论**：生产两个 native 开关默认保持 `false`。
 5. 驱动侧两个实现约束（不是产品缺陷）：`LocalBufferFile` 文件后端要求 `bufferSize + 5 >= 512`，所以驱动用 507；`new LocalBufferFile(new File(..), size)` 创建的是**未写头的空文件**，native 内核会报 `Corrupt file` 并回退 Java（`L0 native BufferMgr open failed (gn_bmgr_open: Corrupt file) - falling back to Java BufferMgr`），因此驱动用"先 saveAs 写盘、再只读重开"的方式造合法文件（`reopenSaved`）。
 
 ## 5. L0 里**仍然是 Java**的部分（按设计，S4 只给它们定性）
@@ -115,7 +120,7 @@ SCOPE RESULT: PASS 0
 | 恢复快照 / 恢复写入 | native 模式 no-op；`recover(...)` 抛 `IllegalStateException("L0 native BufferMgr: recovery write is not supported (S4)")`；`getRecoveryChangeSetFile()`→null；`clearRecoveryFiles()` 不动盘 | 一直 Java（`RecoveryMgr` 整个类），S5 也不迁 |
 | 版本化 / change-map 源 | `LocalManagedBufferFile` 源 ⇒ 整实例回退 `JavaBufferMgr`，WARN 一条固定文本 | 一直 Java；S5 只删门面回退，不迁 change-map |
 | pre-cache 线程 | 仅 Java、仅远程 `BufferFileAdapter` 源；native 模式直接返回 | 一直 Java |
-| `JavaBufferMgr` 本体 + 它的磁盘 cache 文件（`ghidra*.cache`） | native 模式不构造 ⇒ 不产生 cache 文件；java 模式照旧产生并在 dispose 时删除 | S5 删除（`JavaBufferMgr` 与 `BufferMgr.CACHE_FILE_PREFIX/CACHE_FILE_EXT` 一起） |
+| `JavaBufferMgr` 本体 + 它的磁盘 cache 文件（`ghidra*.cache`） | native 模式不构造 ⇒ 不产生 cache 文件；java 模式照旧产生并在 dispose 时删除 | ~~S5 删除（`JavaBufferMgr` 与 `BufferMgr.CACHE_FILE_PREFIX/CACHE_FILE_EXT` 一起）~~ **已被 DA32 取代：`JavaBufferMgr` 长期保留**（change-map 源 / open 工程周期走它），S5 拆桥暂缓；native BufferMgr 只服务 import 周期 |
 | Java 侧 `ioPlane` 字节拷贝 | native 分支用 host 侧 `byte[]` 中转 `getBuffer/releaseBuffer` | 一直 Java（Java 是 host，marshalling 不可消除） |
 | 未写头/空 GBF 文件的 open | 内核报 `Corrupt file` ⇒ 门面回退 Java 并打固定 WARN | 一直如此（这是回退机制，不是越界能力） |
 
@@ -129,5 +134,5 @@ SCOPE RESULT: PASS 0
 
 ## 7. 遗留
 
-- 上面 §4 第 4 条的 `canRecover` 静态门是"模式级"答案；S5 拆桥时应把它变成**唯一**答案（届时版本化源也走 native，false 天然正确），或按需加 `canRecover(BufferFile)` 实例级重载——现在加属于发明新语义。
+- 上面 §4 第 4 条的 `canRecover` 静态门是"模式级"答案；~~S5 拆桥时应把它变成**唯一**答案（届时版本化源也走 native，false 天然正确），或按需加 `canRecover(BufferFile)` 实例级重载~~ **已被 DA34/DA32 取代**：DA34 直接改为始终委派 `JavaBufferMgr.canRecover`（只看磁盘），不再依赖"模式"；DA32 定 `JavaBufferMgr` 长期保留、拆桥暂缓，因此"届时 false 天然正确"的前提不成立。现在加实例级重载属于发明新语义，不做。
 - 远程源 pre-cache 的负向证明（§6 第 1 条）建议在步骤 5 的 MVP 验收里用真 Ghidra Server 补一条，或明确把它列为 L0 非目标。

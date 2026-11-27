@@ -2,7 +2,7 @@
 
 日期：2026-11-26
 上游：`docs/programdb/design/l0-buffermgr-recon.md`（契约）、`docs/programdb/L0-STEP4-S1-ACCEPTANCE.md`（S1 内核已可用）
-下游：S3 迁 save/saveAs/参数、S4 收口 out-of-scope、S5 拆桥（删除 Java 实现）
+下游：S3 迁 save/saveAs/参数、S4 收口 out-of-scope、~~S5 拆桥（删除 Java 实现）~~ **S5 已按 DA32 暂缓（`JavaBufferMgr` 长期保留，拆桥不执行）**
 
 ## 1. 目标与不变量
 

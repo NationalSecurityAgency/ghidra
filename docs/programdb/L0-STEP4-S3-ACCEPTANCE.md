@@ -48,5 +48,5 @@
 
 1. `LocalManagedBufferFile` 源（change-map/版本化）→ S4 收口为固定回退文案或显式 `UnsupportedOperationException`。
 2. 参数面：保存时参数落盘已由 native 完成，但 `getSaveParameter`/`setSaveParameter` 的 ABI 归属仍在 Java（S4 决定是否迁）。
-3. 拆桥（删 `JavaBufferMgr`）→ S5，方案见 `docs/programdb/design/l0-step4-s4-s5-plan.md`。
+3. ~~拆桥（删 `JavaBufferMgr`）→ S5，方案见 `docs/programdb/design/l0-step4-s4-s5-plan.md`。~~ **已被 DA32 取代**：拆桥/删 `JavaBufferMgr` **暂缓**，`JavaBufferMgr` **长期保留**为 change-map 源；打开工程周期走 `JavaBufferMgr`（`JavaBufferMgr` 只服务 change-map 源），native BufferMgr 只服务 import 周期。原 S5 计划保留在 `docs/programdb/design/l0-step4-s4-s5-plan.md` §2 作历史记录。
 4. 进程被杀的恢复语义（G5）→ 步骤 5 MVP 验收，方案见 `docs/programdb/design/l0-step5-mvp-acceptance-plan.md`。

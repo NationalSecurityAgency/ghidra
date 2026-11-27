@@ -35,6 +35,12 @@
 
 ProgramDB 阶段0 未触碰任何产品代码（全部写入 `docs/programdb/`）。
 
-## 5. 待用户决策（DA17）
+## 5. ~~待用户决策（DA17）~~ **已裁决（DA25 / DA32）**
 
 见 `design/decision-input.md` §3：选项1 收尾项目（推荐）/ 选项2 只读探针 / 选项3 转 (C) 旁路计算。
+
+> **已裁决（2026-11-27）**：DA17 的"待用户决策"**已关闭**。
+> - **DA25**：采纳 **A 模式过渡期** —— native 与 Java 两套实现并存，按模式切换，不做一次性拆桥；本阶段的"（C）旁路计算"与"立即收尾"两个选项均不采纳。
+> - **DA32**：**`JavaBufferMgr` 长期保留**（change-map 源），打开工程周期走 `JavaBufferMgr`，native BufferMgr 只服务 import 周期；"拆桥/删 `JavaBufferMgr`"**暂缓**。
+>
+> 后续实际执行与验收结论见 `docs/programdb/MVP-ACCEPTANCE.md`。

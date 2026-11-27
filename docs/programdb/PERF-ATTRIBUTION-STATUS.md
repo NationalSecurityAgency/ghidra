@@ -1,5 +1,17 @@
 # PERF-ATTRIBUTION - STATUS (incremental work log)
 
+> ## ⚠️ 历史工作日志：数字作废，见 DA36 / DA37 / DA42
+>
+> 本文件是归因期（HEAD `8ce79d0ae1`、DLL 367616 B）的**增量工作日志**，按原样保留以供追溯。**其中所有性能数字与"L1 六项建议"均已作废**，不得再作为 L1 决策依据：
+>
+> - **DA36**：干净基线 ON 71.5 s / OFF 40.6 s = **+30.9 s（+76%）**；两轮 D2-b 优化后 **+16.2 s（+38.5%）**。本文件里的 `~1.85x` / `+~28 s` 口径对应的是带 `-XX:StartFlightRecording` 的一跑，**作废**；旧 `+89%（80.8 s）` 同样作废。
+> - **DA37**：`.gbf` 缓存 I/O **不是**原因（native 每次运行只读 27 次 vs Java 3,975 次），"缓存 I/O 缓冲"方案**否决**。
+> - **DA42**：增量 **98.9% 归因**（残差 0.21 s）；`get` 4,124 ns 分解：Rust 997 / FFI 187 / Java 胶水 912 / `new DataBuffer(plane.clone())` 4 KB **1805** / 其它 122 / 残差 51（ns）。下方 §"Source-level cost inventory" 的定性清单仍成立，但"各项权重"以 DA42 分解为准。
+> - **DA43/DA44/DA45**：DA42 的"逐条不可行"只是**上限结论**（DA43）；实验 1 固定成本 0.65 µs < 0.78 µs 硬预算（DA44，硬预算 = 2.1 s）；实验 2 记录级含编解码 **124–135 ns/次** ⇒ **L1 定案：逐条记录级 + 迭代器创建时带回第一页；不做批量 ABI；不上移 manager/adapter**（DA45）。
+> - **DA46**：L0 的 G6 记 FAIL、已知不再修；生产 native 开关默认关闭；L0 按功能达标收口；L1 的 G6 原样迁来作硬门禁（同配方端到端墙钟 ≤+5%，基线 42.7 s ⇒ ≤+2.1 s，导入与打开两周期都测）。
+>
+> 权威结论：`docs/programdb/MVP-ACCEPTANCE.md`；过程归档：`docs/programdb/archive/L0-PERF-ARCHIVE.md`。
+
 Task: explain why the natives-ON DB storage backend is ~1.85x slower than pure Java on the
 same import+analysis of `GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP\WinHelloCPP.exe`,
 and split the +~28 s into (a) FFM per-call marshalling, (b) Rust-side work that is slower than

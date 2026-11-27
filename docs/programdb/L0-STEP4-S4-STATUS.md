@@ -1,9 +1,10 @@
-# L0 第 4 步 · S4 进行状态（实时追加，防止上下文丢失）
+# L0 第 4 步 · S4 状态（**已完成**；实时追加，防止上下文丢失）
 
 日期：2026-11-26（Asia/Tokyo）
+状态：**已完成**（步骤 0–8 全部 DONE；验收记录见 `docs/programdb/L0-STEP4-S4-ACCEPTANCE.md`）
 任务：把 L0 明确不做的四条路径"响亮地"收口，产出负面证明。
 方案：`docs/programdb/design/l0-step4-s4-s5-plan.md` §1
-基线：HEAD `dd7565340a`
+基线：HEAD `dd7565340a`（**测量时 HEAD，非当前**；当前 HEAD 约 `95bdf83f86`）
 
 ## 步骤清单
 
@@ -30,6 +31,7 @@
 - BufferMgr.takeRecovernSnapshot native 分支改为**干净 no-op**：仅 corrupted 时抛 IOException，其余直接 `logRecoveryNoopOnce(); return false;`（去掉两个 RuntimeException），新增固定行常量 `RECOVERY_NOOP_TEXT`：
   `L0 native BufferMgr: takeRecoverySnapshot is a clean no-op (recovery snapshots are Java-only; no snapshot file is written, canRecover() stays false, existing files are left untouched) - MVP-REVIEW Q4`
 - `BufferMgr.canRecover(BufferFileManager)` 加模式门：`isNativeRequested() && NativeBufferMgrBackend.tryLoad() != null` → false（Q4）；否则仍委托 `JavaBufferMgr.canRecover`。
+  > **已被 DA34 取代（2026-11-27）**：这个"模式门"是真实缺陷（按进程模式而非磁盘判断），现已改为**始终委派 `JavaBufferMgr.canRecover(bfMgr)`（只看磁盘）**，不受模式影响；"native 模式直接 false / 拆桥后自动严格正确"作废。本行保留原文以便追溯。
 - 结论：这是 S4 要收口的真实缺陷（旧行为在 native 下会抛 `RuntimeException("Invalid use of recovery manager"/"Recovery snapshot only permitted...")`，违反 Q4"不能抛异常"）。
 - 下一步：写 `docs/programdb/tools/L0OutOfScopeTest.java`。
 
@@ -77,7 +79,7 @@
   逐字双模式输出、回归门禁表、真实缺陷与偏差（含 `canRecover` 静态门的已知取舍）、"仍是 Java by design"清单、
   未证明项（远程 pre-cache 不可驱动；真实工程 DB 端到端属 S5/MVP）。
 - `docs/programdb/decision-log.md`：DA30 追加在 `### 状态` 之前，状态区新增 `- DA30：…`，`### 状态` 仍在最后。
-- `docs/programdb/mvp-plan.md:103`：步骤 4 行补 `S4 ✅`，`未完` 只剩 S5。
+- `docs/programdb/mvp-plan.md:103`：步骤 4 行补 `S4 ✅`，~~`未完` 只剩 S5~~（S5 已按 DA32 暂缓，不再"未完待做"）。
 - 提交：`feat(db): L0 step4 S4 - native recovery is a clean no-op (Q4) + mode-gated canRecover`（26fcfbd965）、
   `docs(programdb): S4 out-of-scope driver - four negative proofs green in both modes`（394941bd68）、
   本条文档提交 `docs(programdb): S4 acceptance record, DA30 and mvp-plan tick`。

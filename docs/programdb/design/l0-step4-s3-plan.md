@@ -2,7 +2,7 @@
 
 日期：2026-11-26
 上游：S1（内核+FFI+Java 客户端）、S2（门面化，缓冲/事务/观察面已走 native，`docs/programdb/L0-STEP4-S2-ACCEPTANCE.md`）
-下游：S4 收口 out-of-scope、S5 拆桥（删 `JavaBufferMgr`）
+下游：S4 收口 out-of-scope、~~S5 拆桥（删 `JavaBufferMgr`）~~ **S5 已按 DA32 暂缓（`JavaBufferMgr` 长期保留，拆桥不执行）**
 
 ## 1. 为什么 S3 必须做
 

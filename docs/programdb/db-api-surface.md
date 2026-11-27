@@ -86,14 +86,14 @@
 ## 5. 对第 1 步设计的建议
 
 - **L0：`db.buffers` 块存储 + `.gbf` 读写 → Rust**。接口最窄（块读写、checkpoint、undo、恢复）。Java 保留 `BufferFile` / `BufferMgr` 签名作门面，上层 70 个 `db` 类不动。
-- **L1：B+ 树 / Table 引擎 → Rust**。包内私有的节点类整体替换，**change-map 源留 Java**（DA32：open 周期程序库走 Java）；`Table` 公开 API 做门面，**`DBRecord` 留 Java 侧做值对象**（按字段读写、使用面最大，避免每次字段访问穿 FFM），批量穿过 FFM。
+- **L1：B+ 树 / Table 引擎 → Rust**。**`change-map` 源留 Java**（DA32：open 周期程序库走 Java）；`Table` 公开 API 做门面，**`DBRecord` 留 Java 侧做值对象**（按字段读写、使用面最大，避免每次字段访问穿 FFM）；边界形状 = **逐条记录级 + 迭代器创建时带回第一页**（DA45 原型实测 124–135 ns/次；**不做批量 ABI**）。
 - **远程 / RMI 暂留 Java**，只把其下层的本地文件换成 Rust。
 - **验收门禁**：
   1. DB 自带 22 个测试（13.4k 行）全绿；
   2. SoftwareModeling + TraceModeling 中依赖 DB 的测试集全绿；
   3. `.gbf` 双向往返测试（Java 写 / Rust 读，Rust 写 / Java 读）+ 真实工程语料；
   4. 打开真实工程跑 `analyzeHeadless`，导出结果比对；
-  5. **无 JFR** 交替跑性能对比，不得出现明显退化（干净基线 42.7 s；门槛数字待定，见 `MVP-ACCEPTANCE.md` G6）。
+  5. **无 JFR** 交替跑性能对比，不得出现明显退化（干净基线 42.7 s；**门槛已定：≤+5% ⇒ ≤+2.1 s，导入与打开两周期都测**，见 `MVP-ACCEPTANCE.md` §9 / DA46）。
 
 ## 6. 待办
 
