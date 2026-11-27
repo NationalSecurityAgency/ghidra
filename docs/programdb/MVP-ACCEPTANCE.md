@@ -6,7 +6,7 @@ HEAD：`a6170c6f9e`（验收期间只做测量，未改产品代码；产物为�
 
 ## 0. 一句话结论
 
-**功能面达标（G0/G1/G2-sem/G2-byte 已废弃/G3/G4/G5/G7/G8 全部有证据通过），性能面不达标（G6 FAIL：+38.5%，+16.2 s）**。L0 作为"Rust 真正接管 Ghidra 存储"的功能验证成立，作为"性能改进"是负收益；且 DA37 已证明 ≤+5% 靠缓存行为不可达，只剩 D2-c（批量/零拷贝 ABI）有量级收益 —— 口径（D2-c / 降级 / 推到 L1）待用户确认。
+**功能面达标（G0/G1/G2-sem/G2-byte 已废弃/G3/G4/G5/G7/G8 全部有证据通过），性能面 G6 记为 FAIL（已知、不再修）**。L0 作为"Rust 真正接管 Ghidra 存储"的功能验证成立，作为"性能改进"是负收益。**用户裁决（m12096）**：G6 记为 FAIL、已知、不再修；结论写成"buffer 级过边界的形状注定是负收益，+38.5%"；**生产环境 native 开关默认关闭**（`ghidra.db.nativeBuffers.enabled` / `ghidra.db.nativeBufferMgr.enabled` 均默认 `false`，已核实）；**L0 按功能达标收口**。G6 作为硬门禁原样迁到 L1（见 §9）。
 
 | 门禁 | 内容 | 判定 | 证据 |
 |---|---|---|---|
@@ -17,7 +17,7 @@ HEAD：`a6170c6f9e`（验收期间只做测量，未改产品代码；产物为�
 | G3 | 真实工程语料，Java 侧打开 native 写出的工程 | ⚠️ **PASS（语料 N=1，见 §4.1）** 多轮 8/8 | `L0-STEP3-E2E.md` §3、`STEP5-G5-EVIDENCE.md`、`STEP5-CCODE-EVIDENCE.md` T2 |
 | G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ✅ **PASS（0 new failures）**：曾发现 1 个真实缺陷（`BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断，4 个 `db.RecoveryDBTest` 失败，DA34）；DA34+DA35 修复后整轮重取证 → 1639 tests / 9 fail（= 基线失败集，`NEW_FAILURES=0`）、`:FileSystem` **17/0**、`:DB:test` 320/0 | §3、§3.3 |
 | G5 | 端到端 + 进程被杀 → 重开 → 状态完整 | ✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期） | `STEP5-G5-EVIDENCE.md` |
-| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（两轮 D2-b 优化后 +38.5%，+16.2 s；优化前干净基线 +76%，带 JFR 的旧数字 +89%。DA37：≤+5% 靠缓存行为不可达；DA38：机制层可达（下限 20 ns/downcall），缺口在 native 侧工作量）** | `PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、`FLOOR-DOWNCALL-RESULT.md` |
+| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（已知、不再修）：buffer 级过边界的形状注定是负收益，+38.5%（+16.2 s）**；两轮 D2-b 优化后 +38.5%（优化前干净基线 +76%，带 JFR 的旧数字 +89%）；DA37 缓存行为不可达、DA38 机制层可达（下限 20 ns/downcall）、DA42/DA44 归因（2.5 µs 随每次调用走，98.9% 归因；固定成本 0.65 µs）。**生产默认关闭，L0 按功能达标收口；G6 硬门禁迁到 L1** | `PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、`FLOOR-DOWNCALL-RESULT.md`、`DA42`–`DA45` |
 | G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
 | G8 | 并发回归（多线程 get/release/create 双模式） | ✅ PASS（native/java 均 `CONC RESULT: PASS 0`；红态 `FAIL 4` 已证） | §3.4、`L0-STEP4-CONCURRENCY.md` |
 
@@ -172,3 +172,17 @@ HEAD：`a6170c6f9e`（验收期间只做测量，未改产品代码；产物为�
 | **D1** | native 模式下恢复快照被关闭；`db.RecoveryDBTest` 4 个用例失败 | **用户判定：真实缺陷，既不改测试也不豁免** → 根因是 `BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断（把 Q4 的"native 实例不写快照"扩大成"进程内一律不认恢复文件"）。修复方向与证据见 §3.2（DA34）。修复后 G4 复跑必须 0 new failures。 |
 | **D2** | G6 性能门禁（建议 ≤5%），优化前干净基线 **+76%**（+30.9 s） | **已执行 D2-b 两轮**：Java 侧精确绑定/复用平面/尺寸缓存 + Rust 侧去重复拷贝/`RwLock` 句柄表 ⇒ **+16.2 s / +38.5%**（downcall −50.1%、µs/downcall −12%，见 `PERF-OPT-RESULT.md`）。**未达 ≤+25% 中间目标**，微优化已收益递减；下一步待选：D2-c 批量/零拷贝 ABI、`.gbf` 缓存 I/O 缓冲、或把 G6 降级为只记录。 |
 | **D3** | 用户报告的两处并发缺陷（`releaseBuffer` 无锁共用平面；Rust `take_bm` 把并发变失败） | **核实为真、已修复（DA35）**：Java 门面复刻锁序 + Rust 每句柄 `Arc<Mutex<_>>` 排队；新增 G8 并发门禁（红态 `FAIL 4` / 141/144 内容错 → 绿态双模式 PASS）。修复后全部功能门禁重新取证：G1 320/0、G4 `NEW_FAILURES=0`、G2-sem/G3 8/8、一致性 CONSISTENT。 |
+## 9. L1 的 G6 硬门禁（用户 m12096 裁决，原样迁移）
+
+L0 的 G6 记为 FAIL、已知、不再修；**同一条门禁原样搬到 L1，作为硬门禁**：
+
+| 项 | 内容 |
+|---|---|
+| 指标 | 端到端墙钟相对基线的增量 |
+| 门槛 | **≤ +5%**（基线 42.7 s ⇒ ≤ **+2.1 s**） |
+| 周期 | **导入与打开两个周期都要测**（打开周期同样受 DA32 change-map 前提约束） |
+| 配方 | 同一配方：无 JFR 的干净交替跑（DA36 口径），native ON vs OFF |
+| 判定 | 任一周期 > +2.1 s ⇒ L1 G6 FAIL |
+| 依据 | 实验2（DA45）记录级含编解码 124–135 ns/call ≤ 0.78 µs（= 2.1 s / 2.68M），有 6–7× 余量；实验1（DA44）固定成本 0.65 µs；但**正式 B+树 + 全表迁移后的真实数字仍须按本门禁实测** |
+
+注意：L1 的预算分母是 2.68M 次（A+B+E+迭代器创建 2.32M + D 组 0.36M，DA41/DA45）；L0 的 5.54M 是 buffer 级 get+release，两者不可混用。
