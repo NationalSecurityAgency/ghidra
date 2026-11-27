@@ -157,7 +157,7 @@ impl RecoveryFile {
         }
         let mut map = IntIntHashtable::new();
         Self::read_map(&mut file, map_index, &mut map)?;
-        let free_indexes = Self::read_free(&mut file, free_index, free_size, index_count)?;
+        let free_indexes = Self::read_free(&mut file, free_index, free_size)?;
         let valid = param(&file, VALID_KEY)? == VALID;
         let read_only = file.is_read_only();
         Ok(Self {
@@ -436,16 +436,10 @@ impl RecoveryFile {
         }
     }
 
-    fn read_free(
-        file: &mut BufferFile,
-        head: i32,
-        size: i32,
-        index_count: i32,
-    ) -> Result<Vec<i32>, GbfError> {
+    fn read_free(file: &mut BufferFile, head: i32, size: i32) -> Result<Vec<i32>, GbfError> {
         let max = (file.buffer_size() - 4) & !3;
         let mut current = head;
         let mut seen = HashSet::new();
-        let mut entries = HashSet::new();
         let mut result = Vec::new();
         let mut data = vec![0; file.buffer_size()];
         loop {
@@ -465,16 +459,13 @@ impl RecoveryFile {
                     break;
                 }
                 let index = read_i32(&data, offset).map_err(|_| corrupt(BAD_FREE))?;
-                if index == -1 {
+                if index < 0 {
                     result.sort_unstable();
                     return if result.len() == size as usize {
                         Ok(result)
                     } else {
                         Err(corrupt(BAD_FREE))
                     };
-                }
-                if index < 0 || index >= index_count || !entries.insert(index) {
-                    return Err(corrupt(BAD_FREE));
                 }
                 if result.len() >= size as usize {
                     return Err(corrupt(BAD_FREE));
@@ -940,17 +931,22 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_free_entries_reject_bad_terminator_bounds_and_duplicates() {
-        let path = path("bad-free-entries");
+    fn java_free_list_entry_semantics_are_preserved() {
+        let path = path("java-free-entries");
         let mut write =
             RecoveryFile::create(&path, 0x1122_3344_5566_7788, 200, 507, Vec::new()).unwrap();
-        write.set_free_index_list(&[0, 1, 2]).unwrap();
+        write.set_free_index_list(&[0, 0, 1]).unwrap();
         write.close().unwrap();
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert_eq!(read.free_indexes, [0, 0, 1]);
+        read.close().unwrap();
+
         let free = header(&path).param(FREE_KEY).unwrap();
         let original = block(&path, free);
-        for (offset, value, size) in [(4, -2i32, 0), (4, 999, 3), (8, 0, 3)] {
+        for (value, size, expected) in [(-2i32, 0, Vec::new()), (999, 1, vec![999])] {
             patch_block(&path, free, 0, &original);
-            patch_block(&path, free, offset, &value.to_be_bytes());
+            patch_block(&path, free, 4, &value.to_be_bytes());
+            patch_block(&path, free, 8, &(-1i32).to_be_bytes());
             patch_header(&path, |head| {
                 if let Some((_, stored)) = head
                     .params
@@ -961,8 +957,8 @@ mod tests {
                 }
             });
             assert_eq!(
-                RecoveryFile::open_read(&path).unwrap_err().message(),
-                BAD_FREE
+                RecoveryFile::open_read(&path).unwrap().free_indexes,
+                expected
             );
         }
         std::fs::remove_file(path).unwrap();
