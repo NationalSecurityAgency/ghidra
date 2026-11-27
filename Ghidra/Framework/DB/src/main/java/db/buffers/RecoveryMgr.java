@@ -71,7 +71,7 @@ class RecoveryMgr {
 		snapshotFiles = getSnapshotFiles(lbf);
 		changeFiles = getChangeFiles(lbf);
 
-		RecoveryFile recoveryFile = getRecoveryFile(lbf, snapshotFiles);
+		RecoveryFile recoveryFile = getRecoveryFile(bufferMgr, lbf, snapshotFiles);
 		if (recoveryFile != null) {
 			try {
 				lastSnapshotTime = recoveryFile.getFile().lastModified();
@@ -174,7 +174,7 @@ class RecoveryMgr {
 		RecoveryFile rf = null;
 		try {
 			File[] snapshotFiles = getSnapshotFiles(bf);
-			rf = getRecoveryFile(bf, snapshotFiles);
+			rf = getRecoveryFile(null, bf, snapshotFiles);
 			if (rf != null) {
 				boolean canRecover = true;
 				try {
@@ -203,13 +203,14 @@ class RecoveryMgr {
 		return false;
 	}
 
-	private static RecoveryFile getRecoveryFile(LocalBufferFile srcBf, File[] snapshotFiles) {
+	private static RecoveryFile getRecoveryFile(BufferMgr owner, LocalBufferFile srcBf,
+			File[] snapshotFiles) {
 		RecoveryFile[] recoveryFiles = new RecoveryFile[2];
 		long[] modTimes = new long[2];
 		for (int i = 0; i < recoveryFiles.length; i++) {
 			if (snapshotFiles[i].exists()) {
 				try {
-					RecoveryFile rf = new RecoveryFile(srcBf, snapshotFiles[i]);
+					RecoveryFile rf = new RecoveryFile(owner, srcBf, snapshotFiles[i]);
 					if (rf.isValid()) {
 						recoveryFiles[i] = rf;
 						modTimes[i] = rf.getTimestamp();
@@ -307,7 +308,7 @@ class RecoveryMgr {
 		try {
 			newSnapshot = !snapshotFiles[snapshotIndex].exists();
 			try {
-				activeFile = new RecoveryFile((LocalBufferFile) bufferMgr.getSourceFile(),
+				activeFile = new RecoveryFile(bufferMgr, (LocalBufferFile) bufferMgr.getSourceFile(),
 					snapshotFiles[snapshotIndex], newSnapshot);
 			}
 			catch (IOException e) {
@@ -317,7 +318,7 @@ class RecoveryMgr {
 				// Assume an invalid file - remove bad snapshot and create a new file
 				snapshotFiles[snapshotIndex].delete();
 				newSnapshot = true;
-				activeFile = new RecoveryFile((LocalBufferFile) bufferMgr.getSourceFile(),
+				activeFile = new RecoveryFile(bufferMgr, (LocalBufferFile) bufferMgr.getSourceFile(),
 					snapshotFiles[snapshotIndex], newSnapshot);
 			}
 			activeFile.setIndexCount(indexCnt);

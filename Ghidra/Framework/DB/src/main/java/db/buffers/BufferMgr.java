@@ -391,7 +391,7 @@ public class BufferMgr {
 		}
 	}
 
-	private boolean isNative() {
+	boolean isNative() {
 		return impl == Impl.NATIVE;
 	}
 

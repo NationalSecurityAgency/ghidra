@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
- *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -17,597 +17,379 @@ package db.buffers;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.*;
+import java.util.Collections;
+import java.util.Hashtable;
+import java.util.NoSuchElementException;
 
 import ghidra.util.datastruct.IntIntHashtable;
-import ghidra.util.exception.AssertException;
 import ghidra.util.exception.NoValueException;
 
 /**
  * <code>VersionFile</code> records buffer changes and parameters necessary to reconstruct an
- * older version of a LocalBufferFile.
+ * older version of a LocalBufferFile. The legacy constructors always retain Java behavior;
+ * owner-aware constructors bind the backend once for this file's lifetime.
  */
 class RecoveryFile {
-
-	private static final int MAGIC_NUMBER = 0x38DE7654;
-
-	private static final int VALID = 1;
-	private static final int INVALID = 0;
-
-	// Version file parameter keys
-	private static final String RECOVERY_PARM_PREFIX = "~RF.";
-	private static final String MAGIC_NUMBER_PARM = RECOVERY_PARM_PREFIX + "VersionFile";
-	private static final String SRC_FILE_ID_HI_PARM = RECOVERY_PARM_PREFIX + "SrcIdHi";
-	private static final String SRC_FILE_ID_LOW_PARM = RECOVERY_PARM_PREFIX + "SrcIdLow";
-	private static final String IS_VALID_PARM = RECOVERY_PARM_PREFIX + "OrigBufCnt";
-	private static final String TIMESTAMP_HI_PARM = RECOVERY_PARM_PREFIX + "TimestampHi";
-	private static final String TIMESTAMP_LOW_PARM = RECOVERY_PARM_PREFIX + "TimestampLow";
-	private static final String MAP_BUFFER_INDEX_PARM = RECOVERY_PARM_PREFIX + "MapIndex";
-	private static final String FREE_LIST_BUFFER_INDEX_PARM =
-		RECOVERY_PARM_PREFIX + "FreeListIndex";
-	private static final String FREE_LIST_SIZE_PARM = RECOVERY_PARM_PREFIX + "FreeListSize";
-	private static final String INDEX_COUNT_PARM = RECOVERY_PARM_PREFIX + "BufferCount";
-
-	// Exception messages
-	private static final String BAD_FREE_LIST = "Recovery file is corrupt - bad free list";
-	private static final String BAD_BUFFER_MAP = "Recovery file is corrupt - bad buffer map";
-
-	// Used by both the Buffer Map and Free Index List
-	private static final int NEXT_BUFFER_INDEX_OFFSET = 0;
-	private static final int FIRST_ENTRY_OFFSET = 4;
-
+	private JavaRecoveryFile javaFile;
+	private NativeRecoveryBackend nativeBackend;
+	private long nativeHandle;
+	private File file;
 	private boolean readOnly;
-
-	private boolean valid = false;
+	private boolean closed;
+	private boolean valid;
 	private long timestamp;
-	private boolean modified = false;
-	private LocalBufferFile recoveryFile;
 	private long srcFileId;
 	private int indexCnt;
-	private IndexProvider vfIndexProvider;
-	private int freeListIndex = -1;
-	private int mapIndex = -1;
+	private int bufferSize;
+	private int[] freeIndexes = new int[0];
+	private final IntIntHashtable bufferIndexMap = new IntIntHashtable();
 
-	private int[] freeIndexes; // sorted to facilitate binary search
-
-	// maps buffer IDs to version file buffer indexes
-	private IntIntHashtable bufferIndexMap = new IntIntHashtable();
-
-	/**
-	 * Construct a new recovery file for update/output.
-	 * @param srcBf the original source buffer file to which this file applies.
-	 * @param rfile version buffer file to be updated/created
-	 * @param create true to create the file
-	 * @throws IOException if the file already exists or an IO error occurs
-	 */
+	/** Construct a new recovery file for update/output using the Java implementation. */
 	RecoveryFile(LocalBufferFile srcBf, File rfile, boolean create) throws IOException {
-
-		readOnly = false;
-
-		if (create) {
-			indexCnt = srcBf.getIndexCount();
-
-			recoveryFile = new LocalBufferFile(rfile, srcBf.getBufferSize());
-
-			// Save magic number for version file
-			recoveryFile.setParameter(MAGIC_NUMBER_PARM, MAGIC_NUMBER);
-
-			// Mark as invalid
-			recoveryFile.setParameter(IS_VALID_PARM, INVALID);
-
-			// Save original and source file ID as user parameter values
-			srcFileId = srcBf.getFileId();
-			recoveryFile.setParameter(SRC_FILE_ID_HI_PARM, (int) (srcFileId >>> 32));
-			recoveryFile.setParameter(SRC_FILE_ID_LOW_PARM, (int) (srcFileId & 0xffffffffL));
-
-			vfIndexProvider = new IndexProvider();
-
-			modified = true;
-		}
-		else {
-			recoveryFile = new LocalBufferFile(rfile, false);
-
-			valid = (recoveryFile.getParameter(IS_VALID_PARM) == VALID);
-			if (!valid) {
-				throw new IOException("Can not update invalid recovery file");
-			}
-
-			parseFile();
-
-			if (srcFileId != srcBf.getFileId()) {
-				throw new IOException("Recovery file not associated with source file");
-			}
-
-			vfIndexProvider =
-				new IndexProvider(recoveryFile.getIndexCount(), recoveryFile.getFreeIndexes());
-		}
-
+		javaFile = new JavaRecoveryFile(srcBf, rfile, create);
 	}
 
-	/**
-	 * Construct a read-only recovery file
-	 * @param srcBf the original source buffer file to which this file applies.
-	 * @param rfile version buffer file to be updated/created
-	 * @throws IOException if the file already exists or an IO error occurs
-	 */
+	/** Construct a read-only recovery file using the Java implementation. */
 	RecoveryFile(LocalBufferFile srcBf, File rfile) throws IOException {
-		recoveryFile = new LocalBufferFile(rfile, true);
-		readOnly = true;
-		parseFile();
-		valid =
-			(recoveryFile.getParameter(IS_VALID_PARM) == VALID && srcFileId == srcBf.getFileId());
+		javaFile = new JavaRecoveryFile(srcBf, rfile);
 	}
 
-	private void setModified() {
-		if (valid) {
-			recoveryFile.setParameter(IS_VALID_PARM, INVALID);
-			valid = false;
-			modified = true;
+	/** Bind native recovery only when the owning manager actually selected native. */
+	RecoveryFile(BufferMgr owner, LocalBufferFile srcBf, File rfile, boolean create)
+			throws IOException {
+		this(owner, srcBf, rfile, create, false);
+	}
+
+	/** Owner-aware read-only constructor used by RecoveryMgr. */
+	RecoveryFile(BufferMgr owner, LocalBufferFile srcBf, File rfile) throws IOException {
+		this(owner, srcBf, rfile, false, true);
+	}
+
+	private RecoveryFile(BufferMgr owner, LocalBufferFile srcBf, File rfile, boolean create,
+			boolean readOnly) throws IOException {
+		file = rfile;
+		this.readOnly = readOnly;
+		if ((owner == null || owner.isNative()) && openNative(srcBf, rfile, create)) {
+			return;
 		}
+		javaFile = create ? new JavaRecoveryFile(srcBf, rfile, true)
+			: readOnly ? new JavaRecoveryFile(srcBf, rfile)
+				: new JavaRecoveryFile(srcBf, rfile, false);
+	}
+
+	private boolean openNative(LocalBufferFile srcBf, File rfile, boolean create) throws IOException {
+		NativeRecoveryBackend backend = NativeRecoveryBackend.tryLoad();
+		if (backend == null) {
+			return false;
+		}
+		long handle = 0;
+		boolean success = false;
+		try {
+			bufferSize = srcBf.getBufferSize();
+			handle = create ? backend.createWrite(rfile, srcBf.getFileId(), srcBf.getIndexCount(),
+				bufferSize) : readOnly ? backend.openRead(rfile)
+					: backend.openWrite(rfile, srcBf.getFileId());
+			nativeBackend = backend;
+			nativeHandle = handle;
+			srcFileId = backend.getSourceId(handle);
+			indexCnt = backend.getIndexCount(handle);
+			timestamp = backend.getTimestamp(handle);
+			valid = !readOnly || backend.isValidFor(handle, srcBf.getFileId());
+			if (create) {
+				backend.setParameterOrder(handle, initialParameterOrder());
+			}
+			else {
+				backend.setParameterOrder(handle, parameterOrder(backend.getUserParameterNames(handle)));
+			}
+			if (!create) {
+				// The frozen ABI intentionally has no map-key enumeration export. Seed only the
+				// facade's key mirror from the already-validated snapshot; native owns all I/O.
+				JavaRecoveryFile mirror = new JavaRecoveryFile(srcBf, rfile);
+				try {
+					freeIndexes = mirror.getFreeIndexList();
+					for (int id : mirror.getBufferIndexes()) {
+						bufferIndexMap.put(id, 0);
+					}
+				}
+				finally {
+					mirror.close();
+				}
+			}
+			success = true;
+			return true;
+		}
+		finally {
+			if (!success && handle != 0) {
+				try { backend.dispose(handle); } catch (IOException ignored) { }
+				nativeHandle = 0;
+				nativeBackend = null;
+			}
+		}
+	}
+
+	/** Native handle for Task 4's single apply call, or zero for the Java implementation. */
+	long nativeHandle() {
+		return nativeHandle;
 	}
 
 	File getFile() {
-		return recoveryFile.getFile();
+		return javaFile != null ? javaFile.getFile() : file;
 	}
 
 	boolean isValid() {
-		return valid;
+		return javaFile != null ? javaFile.isValid() : valid;
 	}
 
 	long getTimestamp() {
-		return timestamp;
+		return javaFile != null ? javaFile.getTimestamp() : timestamp;
 	}
 
 	void close() throws IOException {
-
-		if (recoveryFile == null) {
+		if (javaFile != null) {
+			javaFile.close();
 			return;
 		}
-
-		if (!readOnly && modified && !recoveryFile.isReadOnly()) {
-			saveBufferMap();
-			saveFreeIndexList();
-			recoveryFile.setParameter(INDEX_COUNT_PARM, indexCnt);
-			recoveryFile.setFreeIndexes(vfIndexProvider.getFreeIndexes());
-
-			long t = (new Date()).getTime();
-			recoveryFile.setParameter(TIMESTAMP_HI_PARM, (int) (t >>> 32));
-			recoveryFile.setParameter(TIMESTAMP_LOW_PARM, (int) (t & 0xffffffffL));
-
-			recoveryFile.setParameter(IS_VALID_PARM, VALID); // mark as valid
+		if (nativeHandle == 0) {
+			return;
 		}
-		recoveryFile.close();
-		recoveryFile = null;
-	}
-
-	private void parseFile() throws IOException {
-
+		boolean closeSucceeded = false;
 		try {
-			if (MAGIC_NUMBER != recoveryFile.getParameter(MAGIC_NUMBER_PARM)) {
-				throw new IOException("Invalid recovery file");
+			if (!readOnly) {
+				nativeBackend.setParameterOrder(nativeHandle,
+					parameterOrder(nativeBackend.getUserParameterNames(nativeHandle)));
 			}
-
-			try {
-				timestamp = ((long) recoveryFile.getParameter(TIMESTAMP_HI_PARM) << 32) |
-					(recoveryFile.getParameter(TIMESTAMP_LOW_PARM) & 0xffffffffL);
-			}
-			catch (NoSuchElementException e) {
-				// Not as good - better than nothing
-				timestamp = recoveryFile.getFile().lastModified();
-			}
-
-			srcFileId = ((long) recoveryFile.getParameter(SRC_FILE_ID_HI_PARM) << 32) |
-				(recoveryFile.getParameter(SRC_FILE_ID_LOW_PARM) & 0xffffffffL);
-
-			indexCnt = recoveryFile.getParameter(INDEX_COUNT_PARM);
-
-			readBufferMap();
-
-			readFreeIndexList();
-
-		}
-		catch (NoSuchElementException e) {
-			throw new IOException("Corrupt recovery file");
-		}
-
-	}
-
-	private void saveBufferMap() throws IOException {
-
-		DataBuffer buf = new DataBuffer(recoveryFile.getBufferSize());
-
-		if (mapIndex < 0) {
-			mapIndex = vfIndexProvider.allocateIndex();
-			buf.setId(mapIndex);
-			buf.putInt(NEXT_BUFFER_INDEX_OFFSET, -1);
-			recoveryFile.setParameter(MAP_BUFFER_INDEX_PARM, mapIndex);
-		}
-		else {
-			recoveryFile.get(buf, mapIndex);
-		}
-
-		int maxOffset = (recoveryFile.getBufferSize() - 8) & ~0x07;
-		int offset = FIRST_ENTRY_OFFSET;
-
-		// Save new map entries
-		int thisIndex = mapIndex;
-		int[] realIndexes = bufferIndexMap.getKeys();
-		for (int i = 0; i <= realIndexes.length; i++) {
-
-			if (offset > maxOffset) {
-
-				boolean newBuf = false;
-				int nextIndex = buf.getInt(NEXT_BUFFER_INDEX_OFFSET);
-				if (nextIndex < 0) {
-					nextIndex = vfIndexProvider.allocateIndex();
-					newBuf = true;
-				}
-
-				buf.putInt(NEXT_BUFFER_INDEX_OFFSET, nextIndex);
-				recoveryFile.put(buf, thisIndex);
-
-				thisIndex = nextIndex;
-				if (newBuf) {
-					buf.setId(thisIndex);
-					buf.putInt(NEXT_BUFFER_INDEX_OFFSET, -1);
-				}
-				else {
-					recoveryFile.get(buf, thisIndex);
-				}
-
-				offset = FIRST_ENTRY_OFFSET;
-			}
-
-			// Save map entry as single integer
-			if (i == realIndexes.length) {
-				buf.putInt(offset, -1);
-			}
-			else {
-				try {
-					offset = buf.putInt(offset, realIndexes[i]);
-					offset = buf.putInt(offset, bufferIndexMap.get(realIndexes[i]));
-				}
-				catch (NoValueException e) {
-					throw new AssertException();
-				}
+			nativeBackend.close(nativeHandle, null);
+			closeSucceeded = true;
+			if (!readOnly) {
+				valid = true;
 			}
 		}
-
-		// Make sure last buffer is saved
-		recoveryFile.put(buf, thisIndex);
-	}
-
-	private void readBufferMap() throws NoSuchElementException, IOException {
-
-		mapIndex = recoveryFile.getParameter(MAP_BUFFER_INDEX_PARM);
-
-		int maxOffset = (recoveryFile.getBufferSize() - 8) & ~0x07;
-
-		int thisIndex = mapIndex;
-		DataBuffer mapBuffer = new DataBuffer();
-		recoveryFile.get(mapBuffer, thisIndex);
-		if (mapBuffer.isEmpty()) {
-			throw new IOException(BAD_BUFFER_MAP);
-		}
-
-		int nextMapEntryOffset = FIRST_ENTRY_OFFSET;
-
-		while (true) {
-			if (nextMapEntryOffset > maxOffset) {
-				// Get next map buffer
-				thisIndex = mapBuffer.getInt(NEXT_BUFFER_INDEX_OFFSET);
-				recoveryFile.get(mapBuffer, thisIndex);
-				if (mapBuffer.isEmpty()) {
-					throw new IOException(BAD_BUFFER_MAP);
+		finally {
+			if (closeSucceeded) {
+				try { nativeBackend.dispose(nativeHandle); }
+				catch (IOException e) {
+					System.err.println("WARN native-db: recovery dispose failed: " + e.getMessage());
 				}
-				nextMapEntryOffset = FIRST_ENTRY_OFFSET;
+				nativeHandle = 0;
+				closed = true;
 			}
-
-			// Read map entry - end of list signified by -1
-			int realIndex = mapBuffer.getInt(nextMapEntryOffset);
-			if (realIndex < 0) {
-				return;
-			}
-			nextMapEntryOffset += 4;
-			int recoveryIndex = mapBuffer.getInt(nextMapEntryOffset);
-			nextMapEntryOffset += 4;
-			bufferIndexMap.put(realIndex, recoveryIndex);
 		}
 	}
 
-	private void saveFreeIndexList() throws IOException {
-
-		DataBuffer buf = new DataBuffer(recoveryFile.getBufferSize());
-		if (freeListIndex < 0) {
-			freeListIndex = vfIndexProvider.allocateIndex();
-			buf.setId(freeListIndex);
-			buf.putInt(NEXT_BUFFER_INDEX_OFFSET, -1);
-			recoveryFile.setParameter(FREE_LIST_BUFFER_INDEX_PARM, freeListIndex);
+	private void setModified() throws IOException {
+		if (valid) {
+			valid = false;
 		}
-		else {
-			recoveryFile.get(buf, freeListIndex);
-		}
-		recoveryFile.setParameter(FREE_LIST_SIZE_PARM, freeIndexes.length);
-
-		int maxOffset = (recoveryFile.getBufferSize() - 4) & ~0x03;
-		int offset = FIRST_ENTRY_OFFSET;
-
-		// Save freeIndexes entries
-		int thisIndex = freeListIndex;
-		for (int i = 0; i <= freeIndexes.length; i++) {
-
-			if (offset > maxOffset) {
-
-				boolean newBuf = false;
-				int nextIndex = buf.getInt(NEXT_BUFFER_INDEX_OFFSET);
-				if (nextIndex < 0) {
-					nextIndex = vfIndexProvider.allocateIndex();
-					newBuf = true;
-				}
-
-				buf.putInt(NEXT_BUFFER_INDEX_OFFSET, nextIndex);
-				recoveryFile.put(buf, thisIndex);
-
-				thisIndex = nextIndex;
-				if (newBuf) {
-					buf.setId(thisIndex);
-					buf.putInt(NEXT_BUFFER_INDEX_OFFSET, -1);
-				}
-				else {
-					recoveryFile.get(buf, thisIndex);
-				}
-
-				offset = FIRST_ENTRY_OFFSET;
-			}
-
-			// Save list entry as single integer
-			int val = (i == freeIndexes.length ? -1 : freeIndexes[i]);
-			offset = buf.putInt(offset, val);
-		}
-
-		// Make sure last buffer is saved
-		recoveryFile.put(buf, thisIndex);
 	}
 
-	private void readFreeIndexList() throws NoSuchElementException, IOException {
-
-		freeListIndex = recoveryFile.getParameter(FREE_LIST_BUFFER_INDEX_PARM);
-
-		int size = recoveryFile.getParameter(FREE_LIST_SIZE_PARM);
-		freeIndexes = new int[size];
-
-		int maxOffset = (recoveryFile.getBufferSize() - 4) & ~0x03;
-
-		int thisIndex = freeListIndex;
-		DataBuffer listBuffer = new DataBuffer();
-		recoveryFile.get(listBuffer, thisIndex);
-		if (listBuffer.isEmpty()) {
-			throw new IOException(BAD_FREE_LIST);
-		}
-		int offset = FIRST_ENTRY_OFFSET;
-		int entryIx = 0;
-
-		while (true) {
-			if (offset > maxOffset) {
-				// Get next list buffer
-				thisIndex = listBuffer.getInt(NEXT_BUFFER_INDEX_OFFSET);
-				recoveryFile.get(listBuffer, thisIndex);
-				if (listBuffer.isEmpty()) {
-					throw new IOException(BAD_FREE_LIST);
-				}
-				offset = FIRST_ENTRY_OFFSET;
-			}
-
-			// Read entry - end of list signified by -1
-			int origIndex = listBuffer.getInt(offset);
-			if (origIndex < 0) {
-				break;
-			}
-			if (entryIx == size) {
-				throw new IOException(BAD_FREE_LIST);
-			}
-			offset += 4;
-			freeIndexes[entryIx++] = origIndex;
-		}
-		if (entryIx != size) {
-			throw new IOException(BAD_FREE_LIST);
-		}
-		Arrays.sort(freeIndexes);
-	}
-
-	/**
-	 * Set the current index count for the file
-	 * @param newIndexCount the count
-	 */
 	void setIndexCount(int newIndexCount) {
-		setModified();
-		for (int index = indexCnt; index < newIndexCount; index++) {
-			removeBuffer(index);
+		if (javaFile != null) {
+			javaFile.setIndexCount(newIndexCount);
+			return;
 		}
-		indexCnt = newIndexCount;
+		try {
+			setModified();
+			for (int index = indexCnt; index < newIndexCount; index++) {
+				removeBuffer(index);
+			}
+			nativeBackend.setIndexCount(nativeHandle, newIndexCount);
+			indexCnt = newIndexCount;
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e.getMessage(), e);
+		}
 	}
 
-	/**
-	 * Returns the index count for the file
-	 * @return the count
-	 */
 	int getIndexCount() {
-		return indexCnt;
+		return javaFile != null ? javaFile.getIndexCount() : indexCnt;
 	}
 
-	/**
-	 * Set the free index list
-	 * @param freeIndexes the indexes
-	 */
 	void setFreeIndexList(int[] freeIndexes) {
-		setModified();
-		this.freeIndexes = freeIndexes.clone();
-		Arrays.sort(this.freeIndexes);
-		for (int index : freeIndexes) {
-			removeBuffer(index);
+		if (javaFile != null) {
+			javaFile.setFreeIndexList(freeIndexes);
+			return;
+		}
+		try {
+			setModified();
+			nativeBackend.setFreeIndexList(nativeHandle, freeIndexes);
+			freeIndexes = freeIndexes.clone();
+			java.util.Arrays.sort(freeIndexes);
+			for (int index : freeIndexes) {
+				removeLocal(index);
+			}
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e.getMessage(), e);
 		}
 	}
 
-	/**
-	 * Returns the list of free indexes associated with the original buffer file.
-	 * @return the indexes
-	 */
 	int[] getFreeIndexList() {
-		return freeIndexes;
+		return javaFile != null ? javaFile.getFreeIndexList() : freeIndexes;
 	}
 
-	/**
-	 * Store buffer which has been modified in the target.
-	 * @param buf modified buffer
-	 * @throws IOException if an IO error occurs
-	 */
 	void putBuffer(DataBuffer buf) throws IOException {
-		if (recoveryFile == null) {
-			throw new IOException("Version file is closed");
+		if (javaFile != null) {
+			javaFile.putBuffer(buf);
+			return;
 		}
+		checkOpen();
+		setModified();
 		if (readOnly) {
 			throw new IOException("Version file is read-only");
 		}
-		setModified();
-		int vfIndex;
-		int id = buf.getId();
+		byte[] data = buf.getData();
+		if (data != null && data.length != bufferSize()) {
+			throw new IllegalArgumentException("Bad buffer size");
+		}
+		if (buf.isEmpty()) {
+			data = new byte[bufferSize()];
+		}
+		nativeBackend.putBuffer(nativeHandle, buf.getId(), data);
 		try {
-			vfIndex = bufferIndexMap.get(id);
+			bufferIndexMap.get(buf.getId());
 		}
 		catch (NoValueException e) {
-			vfIndex = vfIndexProvider.allocateIndex();
-			bufferIndexMap.put(id, vfIndex);
+			bufferIndexMap.put(buf.getId(), 0);
 		}
-		recoveryFile.put(buf, vfIndex);
 	}
 
-	/**
-	 * Remove a buffer previously stored to the snapshot
-	 * by removing it from the map.  It is OK to invoke
-	 * this method for an index whose buffer was never
-	 * put into this file.
-	 * @param id buffer ID
-	 */
 	void removeBuffer(int id) {
-		setModified();
-		try {
-			int vfIndex = bufferIndexMap.remove(id);
-			vfIndexProvider.freeIndex(vfIndex);
+		if (javaFile != null) {
+			javaFile.removeBuffer(id);
+			return;
 		}
-		catch (NoValueException e) {
-			// ignore?
+		try {
+			setModified();
+			nativeBackend.removeBuffer(nativeHandle, id);
+			removeLocal(id);
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e.getMessage(), e);
 		}
 	}
 
-	/**
-	 * Get modified buffer associated with the specified storage index in the
-	 * original file.
-	 * @param buf data buffer
-	 * @param id buffer ID
-	 * @return data buffer or null if buffer has not been modified
-	 * @throws IOException if an IO error occurs
-	 */
 	DataBuffer getBuffer(DataBuffer buf, int id) throws IOException {
-		if (recoveryFile == null) {
-			throw new IOException("Version file is closed");
+		if (javaFile != null) {
+			return javaFile.getBuffer(buf, id);
 		}
-		int vfIndex;
-		try {
-			vfIndex = bufferIndexMap.get(id);
-		}
-		catch (NoValueException e) {
+		checkOpen();
+		byte[] data = nativeBackend.getBuffer(nativeHandle, id);
+		if (data == null) {
 			return null;
 		}
-		recoveryFile.get(buf, vfIndex);
+		if (buf.getData() != null && buf.getData().length != data.length) {
+			throw new IllegalArgumentException("Bad buffer size");
+		}
+		if (buf.getData() == null) {
+			buf.setData(data);
+		}
+		else {
+			buf.put(0, data);
+		}
+		buf.setId(id);
+		buf.setEmpty(false);
+		buf.setDirty(false);
 		return buf;
 	}
 
-	/**
-	 * Returns list of buffer indexes stored within this file.
-	 * These indexes reflect those buffers which have been modified and stored.
-	 * @return the indexes
-	 */
 	int[] getBufferIndexes() {
-		return bufferIndexMap.getKeys();
+		return javaFile != null ? javaFile.getBufferIndexes() : bufferIndexMap.getKeys();
 	}
 
-	/**
-	 * Returns file ID for original source buffer file which may be produced with this version file.
-	 * @return the id
-	 */
 	long getSourceFileID() {
-		return srcFileId;
+		return javaFile != null ? javaFile.getSourceFileID() : srcFileId;
 	}
 
-	/**
-	 * Returns a list of parameters defined within the original buffer file.
-	 * @return the names
-	 * @throws IOException if the recovery file is null
-	 */
 	String[] getUserParameterNames() throws IOException {
-		if (recoveryFile == null) {
-			throw new IOException("Version file is closed");
+		if (javaFile != null) {
+			return javaFile.getUserParameterNames();
 		}
-		String[] allNames = recoveryFile.getParameterNames();
-		ArrayList<String> list = new ArrayList<>();
-		for (String name : allNames) {
-			if (!name.startsWith(RECOVERY_PARM_PREFIX)) {
-				list.add(name);
-			}
-		}
-		String[] names = new String[list.size()];
-		list.toArray(names);
-		return names;
+		checkOpen();
+		return nativeBackend.getUserParameterNames(nativeHandle);
 	}
 
-	/**
-	 * Get a parameter value associated with the original buffer file.
-	 * @param name parameter name
-	 * @return parameter value
-	 * @throws IOException if the recovery file is null
-	 */
 	int getParameter(String name) throws IOException {
-		if (recoveryFile == null) {
+		if (javaFile != null) {
+			return javaFile.getParameter(name);
+		}
+		checkOpen();
+		return nativeBackend.getParameter(nativeHandle, name);
+	}
+
+	void clearParameters() {
+		if (javaFile != null) {
+			javaFile.clearParameters();
+			return;
+		}
+		try {
+			setModified();
+			nativeBackend.clearParameters(nativeHandle);
+			nativeBackend.setParameterOrder(nativeHandle, parameterOrder(new String[0]));
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e.getMessage(), e);
+		}
+	}
+
+	void setParameter(String name, int value) {
+		if (javaFile != null) {
+			javaFile.setParameter(name, value);
+			return;
+		}
+		try {
+			setModified();
+			nativeBackend.setParameter(nativeHandle, name, value);
+			nativeBackend.setParameterOrder(nativeHandle,
+				parameterOrder(nativeBackend.getUserParameterNames(nativeHandle)));
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e.getMessage(), e);
+		}
+	}
+
+	private int bufferSize() {
+		return bufferSize;
+	}
+
+	private void removeLocal(int id) {
+		try {
+			bufferIndexMap.remove(id);
+		}
+		catch (NoValueException e) { }
+	}
+
+	private void checkOpen() throws IOException {
+		if (closed || (javaFile != null && javaFile.getFile() == null)) {
 			throw new IOException("Version file is closed");
 		}
-		return recoveryFile.getParameter(name);
 	}
 
-	/**
-	 * Clear all user parameters
-	 */
-	void clearParameters() {
-		setModified();
+	private static String[] initialParameterOrder() {
+		return orderedParameters(JavaRecoveryFile.MAGIC_NUMBER_PARM, JavaRecoveryFile.IS_VALID_PARM,
+			JavaRecoveryFile.SRC_FILE_ID_HI_PARM, JavaRecoveryFile.SRC_FILE_ID_LOW_PARM);
+	}
 
-		// Remember recovery parameters
-		String[] allNames = recoveryFile.getParameterNames();
-		Hashtable<String, Integer> recoveryProps = new Hashtable<>();
-		for (String name : allNames) {
-			if (name.startsWith(RECOVERY_PARM_PREFIX)) {
-				recoveryProps.put(name, recoveryFile.getParameter(name));
-			}
+	private static String[] orderedParameters(String... names) {
+		Hashtable<String, Integer> parameters = new Hashtable<>();
+		for (String name : names) {
+			parameters.put(name, 0);
 		}
+		return Collections.list(parameters.keys()).toArray(new String[0]);
+	}
 
-		// Clear all parameters
-		recoveryFile.clearParameters();
-
-		// Restore recovery parameters
-		Iterator<String> iter = recoveryProps.keySet().iterator();
-		while (iter.hasNext()) {
-			String name = iter.next();
-			recoveryFile.setParameter(
-				name, recoveryProps.get(name).intValue());
+	private String[] parameterOrder(String[] userNames) {
+		Hashtable<String, Integer> parameters = new Hashtable<>();
+		for (String name : userNames) {
+			parameters.put(name, 0);
 		}
+		for (String name : new String[] { JavaRecoveryFile.MAGIC_NUMBER_PARM,
+			JavaRecoveryFile.IS_VALID_PARM, JavaRecoveryFile.SRC_FILE_ID_HI_PARM,
+			JavaRecoveryFile.SRC_FILE_ID_LOW_PARM, JavaRecoveryFile.TIMESTAMP_HI_PARM,
+			JavaRecoveryFile.TIMESTAMP_LOW_PARM, JavaRecoveryFile.MAP_BUFFER_INDEX_PARM,
+			JavaRecoveryFile.FREE_LIST_BUFFER_INDEX_PARM, JavaRecoveryFile.FREE_LIST_SIZE_PARM,
+			JavaRecoveryFile.INDEX_COUNT_PARM }) {
+			parameters.put(name, 0);
+		}
+		return Collections.list(parameters.keys()).toArray(new String[0]);
 	}
-
-	/**
-	 * Set user parameter
-	 * @param name the name
-	 * @param value the value
-	 */
-	void setParameter(String name, int value) {
-		setModified();
-		recoveryFile.setParameter(name, value);
-	}
-
 }
