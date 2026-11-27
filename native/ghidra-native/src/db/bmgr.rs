@@ -1766,6 +1766,22 @@ impl Bm {
     }
 
     fn dispose_out_of_range_buffers(&mut self, count: i32) {
+        // Undone nodes are detached from their version chains but remain in the
+        // redo checkpoint lists. Remove only entries outside the restored extent
+        // so in-range redo remains available without allowing redo to grow it.
+        for checkpoint in 0..self.redo_checkpoint_heads.len() {
+            let head = self.redo_checkpoint_heads[checkpoint];
+            let mut node = self.nodes[head].next_in_checkpoint;
+            while let Some(n) = node {
+                if self.nodes[n].id == TAIL {
+                    break;
+                }
+                node = self.nodes[n].next_in_checkpoint;
+                if self.nodes[n].id >= count {
+                    self.dispose_node(n, false);
+                }
+            }
+        }
         for id in count..self.buffer_table.len() as i32 {
             let Some(head) = self.table_get(id) else {
                 continue;
@@ -3023,9 +3039,18 @@ mod tests {
 
     #[test]
     fn recovery_source_cancellation_between_reads_never_publishes() {
+        use crate::db::bfile::BufferFile;
         use crate::db::recovery::RecoveryFile;
 
         let path = recovery_snapshot("between-reads");
+        // The second mapped source buffer has a bad stored prefix. If it is read,
+        // staging fails with BAD_MAP instead of observing the cancellation first.
+        {
+            let mut file = BufferFile::open(&path, false).unwrap();
+            file.put_buffer(0, 99, false, Some(&vec![0x55; 1019]))
+                .unwrap();
+            file.close().unwrap();
+        }
         let mut bm = open(10);
         write_allocated_dirty(&mut bm, 0x7a);
         bm.checkpoint().unwrap();
@@ -3034,11 +3059,16 @@ mod tests {
         let mut recovery = RecoveryFile::open_read(&path).unwrap();
         let error = recovery
             .apply_to_bm(&mut bm, &|| {
-                calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 3
+                calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 2
             })
             .unwrap_err();
-        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
-        assert_eq!(error.kind(), BmErrorKind::Cancelled);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert_eq!(
+            error.kind(),
+            BmErrorKind::Cancelled,
+            "poll 3 must cancel before the second source read"
+        );
+        assert_eq!(bm.recovery_cache_writes, 0, "no staged buffer was published");
         assert_eq!(recovery_observable_state(&bm), before);
         assert!(bm.is_corrupted());
         bm.dispose();
@@ -3153,6 +3183,68 @@ mod tests {
         assert!(bm.get_buffer(9).is_err());
         let (id, _) = bm.create_buffer().unwrap();
         assert_eq!(id, 2);
+        bm.dispose();
+    }
+
+    #[test]
+    fn recovery_index_setter_shrink_removes_only_out_of_range_redo_state() {
+        let mut bm = open(10);
+        for byte in [0x11, 0x22, 0x33] {
+            let (id, mut data) = bm.create_buffer().unwrap();
+            data.fill(byte);
+            bm.release_buffer(id, &data, true, false).unwrap();
+        }
+        bm.checkpoint().unwrap();
+        for (id, byte) in [(1, 0x44), (2, 0x55)] {
+            let mut data = bm.get_buffer(id).unwrap();
+            data.fill(byte);
+            bm.release_buffer(id, &data, true, false).unwrap();
+        }
+        bm.checkpoint().unwrap();
+        assert!(bm.undo(true).unwrap());
+        assert_eq!(bm.redo_count(), 1);
+        let redo_head = bm.redo_checkpoint_heads[0];
+        let first_redo = bm.nodes[redo_head].next_in_checkpoint.unwrap();
+        let in_range_redo = bm.nodes[first_redo].next_in_checkpoint.unwrap();
+        let redo_tail = bm.nodes[in_range_redo].next_in_checkpoint.unwrap();
+        assert_eq!(bm.nodes[first_redo].id, 2);
+        assert_eq!(bm.nodes[in_range_redo].id, 1);
+        assert_eq!(bm.nodes[redo_tail].id, TAIL);
+
+        bm.set_index_count(2).unwrap();
+        assert_eq!(bm.buffer_table.len(), 2 + INITIAL_BUFFER_TABLE_SIZE as usize);
+        assert_eq!(bm.redo_count(), 1, "in-range redo must survive");
+        assert_eq!(bm.redo_checkpoint_heads, [redo_head]);
+        assert_eq!(bm.nodes[redo_head].next_in_checkpoint, Some(in_range_redo));
+        assert_eq!(bm.nodes[in_range_redo].next_in_checkpoint, Some(redo_tail));
+        assert_eq!(bm.nodes[redo_tail].prev_in_checkpoint, Some(in_range_redo));
+        assert_eq!(bm.nodes[first_redo].prev_in_checkpoint, None);
+        assert_eq!(bm.nodes[first_redo].next_in_checkpoint, None);
+        assert_eq!(bm.nodes[first_redo].disk_cache_index, -1);
+        assert!(bm.get_buffer(2).is_err());
+        for head in &bm.checkpoint_heads {
+            let mut node = bm.nodes[*head].next_in_checkpoint;
+            while let Some(n) = node {
+                assert!(bm.nodes[n].id < 2);
+                node = bm.nodes[n].next_in_checkpoint;
+            }
+        }
+        for entry in bm.buffer_table.iter().flatten() {
+            let mut version = bm.nodes[*entry].next_version;
+            while let Some(node) = version {
+                assert!(bm.nodes[node].id < 2);
+                version = bm.nodes[node].next_version;
+            }
+        }
+
+        assert!(bm.redo().unwrap(), "in-range redo must still execute");
+        assert_eq!(bm.index_provider.index_count(), 2);
+        assert_eq!(bm.get_buffer(1).unwrap(), vec![0x44; 1019]);
+        bm.release_buffer(1, &vec![0x44; 1019], false, false)
+            .unwrap();
+        assert!(!bm.redo().unwrap(), "high-ID redo must not re-extend the table");
+        assert_eq!(bm.index_provider.index_count(), 2);
+        assert!(bm.get_buffer(2).is_err());
         bm.dispose();
     }
 
