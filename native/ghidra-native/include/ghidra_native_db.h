@@ -363,6 +363,54 @@ GN_API int32_t gn_bmgr_save_as(gn_handle bm, const char *out_path_utf8, const gn
 GN_API int32_t gn_bmgr_get_free_indexes(gn_handle bm, int32_t *out, uint32_t cap,
                                         uint32_t *out_len);
 
+/* =====================================================================
+ * L1 B1: ChangeMapFile
+ *
+ * Independent handles own a Bm + ChainedBuffer pair for changemap.gbf.
+ * Every entry point is internally serialized by a per-handle mutex. The
+ * facade must continue to take its Java lock before entering Rust and never
+ * in the reverse order.
+ *
+ * Handle discipline matches gn_bmgr_*: close/abort leave the slot closed, so
+ * later calls report GN_E_CLOSED until dispose releases it. dispose is
+ * idempotent. get_mod_data uses two-phase negotiation: out_data == NULL or
+ * out_cap smaller than the required size returns GN_OK and writes the required
+ * byte count to out_len without touching out_data.
+ * ===================================================================== */
+
+/* Write constructor. Creates the map when file_path does not exist; otherwise
+ * updates it after validating the old target id and index count. old_version
+ * is written only for a new map. */
+GN_API int32_t gn_changemap_create_write(uint64_t *out_handle, const char *file_path,
+                                         int64_t old_file_id, int64_t old_index_cnt,
+                                         int32_t old_version, int64_t new_file_id,
+                                         int64_t new_index_cnt);
+
+/* Read-only constructor; validates magic and target id before returning. */
+GN_API int32_t gn_changemap_open_read(uint64_t *out_handle, const char *file_path,
+                                      int64_t target_file_id, int64_t target_index_cnt);
+
+/* bufferChanged(index, empty): empty != 0 clears the bit, otherwise sets it. */
+GN_API int32_t gn_changemap_buffer_changed(uint64_t handle, int64_t index, int32_t empty);
+
+/* getModData(); two-phase output as described above. */
+GN_API int32_t gn_changemap_get_mod_data(uint64_t handle, uint8_t *out_data,
+                                         int64_t out_cap, int64_t *out_len);
+
+/* isValidFor(targetFile); *out_valid is 0 or 1. */
+GN_API int32_t gn_changemap_is_valid_for(uint64_t handle, int64_t target_file_id,
+                                         int32_t *out_valid);
+
+/* close through the Java tmp+rename dance. GN_E_CANCELLED is swallowed and
+ * reported as GN_OK, matching ChangeMapFile.close(). */
+GN_API int32_t gn_changemap_close(uint64_t handle, const gn_monitor *monitor);
+
+/* Abort publication without tmp+rename. */
+GN_API int32_t gn_changemap_abort(uint64_t handle);
+
+/* Idempotently release the handle. */
+GN_API int32_t gn_changemap_dispose(uint64_t handle);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

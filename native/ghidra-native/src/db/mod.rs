@@ -12,4 +12,5 @@ pub mod chained;
 pub mod changemap;
 pub mod ffi_bfile;
 pub mod ffi_bmgr;
+pub mod ffi_changemap;
 pub mod gbf;

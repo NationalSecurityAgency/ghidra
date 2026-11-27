@@ -169,6 +169,12 @@ impl From<GbfError> for BmError {
 
 type BmResult<T> = Result<T, BmError>;
 
+impl Drop for Bm {
+    fn drop(&mut self) {
+        self.dispose();
+    }
+}
+
 /* ------------------------------------------------------------------ *
  * IndexProvider (IndexProvider.java, 146 lines)
  * ------------------------------------------------------------------ */
@@ -622,6 +628,38 @@ impl Bm {
 
     pub fn cache_file_path(&self) -> &Path {
         &self.cache_file_path
+    }
+
+    /// Read a user parameter from the manager's cache-file parameter table.
+    pub fn get_parameter(&self, name: &str) -> Option<i32> {
+        self.cache_file.as_ref()?.get_param(name)
+    }
+
+    /// Set a user parameter in the manager's cache-file parameter table.
+    ///
+    /// `save_as` serializes this table, matching `BufferMgr.setParameter`.
+    pub fn set_parameter(&mut self, name: &str, value: i32) -> BmResult<()> {
+        if self.disposed {
+            return Err(BmError::closed("Buffer manager is closed"));
+        }
+        match self.cache_file.as_mut() {
+            Some(cache) => Ok(cache.set_param(name, value)?),
+            None => Err(BmError::closed("Cache file closed")),
+        }
+    }
+
+    /// Set the explicit header parameter order supplied by the Java facade.
+    pub fn set_parameter_order(&mut self, names: &[&str]) -> BmResult<()> {
+        if self.disposed {
+            return Err(BmError::closed("Buffer manager is closed"));
+        }
+        match self.cache_file.as_mut() {
+            Some(cache) => {
+                cache.set_param_order(names.iter().map(|name| (*name).to_owned()).collect());
+                Ok(())
+            }
+            None => Err(BmError::closed("Cache file closed")),
+        }
     }
 
     /// `getAllocatedBufferCount()` (BufferMgr.java:2114).
