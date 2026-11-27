@@ -21,9 +21,11 @@ HEAD：`75a6d6289f`（验收期间只做测量，未改产品代码；产物为�
 | G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
 | G8 | 并发回归（多线程 get/release/create 双模式） | ✅ PASS（native/java 均 `CONC RESULT: PASS 0`；红态 `FAIL 4` 已证） | §3.4、`L0-STEP4-CONCURRENCY.md` |
 
+> 性能全过程的归档汇总见 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（L1 输入）。
+
 ## 1. G0：编解码单元测试
 
-`cd native\ghidra-native; cargo test --lib` → `test result: ok. 81 passed; 0 failed`（gbf 13 + bfile 11 + bmgr 25 + ffi_bfile 7 + ffi_bmgr 若干 + lib 3）。多次重建后同结果（S2 时 64、S3 时 74、S4 后 81）。
+`cd native\ghidra-native; cargo test --lib` → `test result: ok. 81 passed; 0 failed`（gbf 13 + bfile 11 + bmgr 25 + ffi_bfile 7 + ffi_bmgr 若干 + lib 3）。多次重建后同结果（S2 时 64、S3 时 74、S4 后 81）。**D2-b 第二轮后最终为 88 passed / 0 failed**（新增 2 个句柄表并发/失效句柄用例，见 `PERF-OPT-RESULT.md` §3）。
 
 ## 2. G1：`:DB` 自身测试（native 后端）
 

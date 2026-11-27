@@ -519,4 +519,5 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**）。
 - DA37：已落地（对照测量推翻"缓存读回是瓶颈"：native 27 次读 vs Java 3,975 次，`savable ≈ −0.1 s`，≤+5% 靠缓存不可达；`.gbf` I/O 缓冲方案否决；探针已回退、DLL `304ac7a8…` CONSISTENT）。
 - DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
+- 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）均已判定；**G6 未达门，口径待定（D2-c 进 L1 / 降级 / 推到 L1）**；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
