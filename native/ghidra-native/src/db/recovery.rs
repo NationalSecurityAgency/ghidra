@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::bfile::BufferFile;
-use super::bmgr::IndexProvider;
+use super::bmgr::{Bm, BmError, BmErrorKind, IndexProvider};
 use super::gbf::GbfError;
 use super::intint::IntIntHashtable;
 
@@ -201,6 +201,11 @@ impl RecoveryFile {
         self.index_count
     }
 
+    /// Snapshot payload size used by the ABI's two-phase buffer output.
+    pub(crate) fn buffer_size(&self) -> usize {
+        self.file.buffer_size()
+    }
+
     /// Change source index count; newly appended indexes are absent from map.
     pub fn set_index_count(&mut self, count: i32) -> Result<(), GbfError> {
         self.check_writable()?;
@@ -275,6 +280,60 @@ impl RecoveryFile {
             self.indexes.free_index(index);
         }
         Ok(())
+    }
+
+    /// Stage and apply this snapshot to a native buffer manager (design §5).
+    ///
+    /// The free list and every mapped source id are validated independently of
+    /// the Java-compatible parser, which intentionally accepts historical free
+    /// entry values. Modified buffers are read in ascending source-id order before
+    /// `Bm` publishes any state. Every failure poisons the target manager.
+    pub fn apply_to_bm(&mut self, bm: &mut Bm, cancel: &dyn Fn() -> bool) -> Result<(), BmError> {
+        let result = (|| -> Result<(), BmError> {
+            self.check_open().map_err(recovery_bm_error)?;
+            if !self.valid {
+                return Err(BmError::io("Invalid recovery file"));
+            }
+            if cancel() {
+                return Err(BmError::cancelled());
+            }
+            if self.file.buffer_size() != bm.buffer_size().max(0) as usize {
+                return Err(BmError::illegal_arg("Bad buffer size"));
+            }
+
+            let mut free = std::collections::HashSet::with_capacity(self.free_indexes.len());
+            for &index in &self.free_indexes {
+                if index < 0 || index >= self.index_count || !free.insert(index) {
+                    return Err(BmError::io(BAD_FREE));
+                }
+            }
+            let mut ids = self.map.keys();
+            ids.sort_unstable();
+            let mut buffers = Vec::with_capacity(ids.len());
+            for id in ids {
+                if cancel() {
+                    return Err(BmError::cancelled());
+                }
+                if id < 0 || id >= self.index_count || free.contains(&id) {
+                    return Err(BmError::io(BAD_MAP));
+                }
+                let mut data = vec![0u8; self.file.buffer_size()];
+                match self.get_buffer(id, &mut data) {
+                    Ok(Some(stored_id)) if stored_id == id => {}
+                    Ok(_) => return Err(BmError::io(BAD_MAP)),
+                    Err(_) => return Err(BmError::io(BAD_MAP)),
+                }
+                buffers.push((id, data));
+            }
+            if cancel() {
+                return Err(BmError::cancelled());
+            }
+            bm.apply_recovery(self.index_count, &self.free_indexes, buffers, cancel)
+        })();
+        if result.is_err() {
+            bm.set_corrupted_state();
+        }
+        result
     }
 
     /// User parameter names in explicit storage order, excluding `~RF.` keys.
@@ -561,6 +620,13 @@ impl RecoveryFile {
                 return Ok(());
             }
         }
+    }
+}
+
+fn recovery_bm_error(error: GbfError) -> BmError {
+    match error {
+        GbfError::IllegalArg(message) => BmError::new(BmErrorKind::IllegalArg, message),
+        message => BmError::io(message.message()),
     }
 }
 

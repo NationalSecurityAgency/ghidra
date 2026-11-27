@@ -56,7 +56,7 @@ fn illegal(msg: &str) -> i32 {
 
 /// Translate a kernel error into the ABI error code, publishing the Java-parity
 /// message first (recon §3.5).
-fn map_bm(e: BmError) -> i32 {
+pub(crate) fn map_bm(e: BmError) -> i32 {
     let code = match e.kind() {
         BmErrorKind::Io => GN_E_IO,
         BmErrorKind::IllegalArg => GN_E_ILLEGAL_ARG,
@@ -144,7 +144,7 @@ fn write_handles() -> RwLockWriteGuard<'static, Table> {
 
 /// Lock one handle's manager, recovering from a poisoned mutex exactly like
 /// [`read_handles`], so a panicking call does not brick the handle.
-fn lock_bm(cell: &Mutex<Bm>) -> MutexGuard<'_, Bm> {
+pub(crate) fn lock_bm(cell: &Mutex<Bm>) -> MutexGuard<'_, Bm> {
     cell.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -202,7 +202,7 @@ fn insert_bm(bm: Bm) -> u64 {
 /// state are validated under that lock: an unknown index or a stale generation
 /// is `GN_E_BAD_HANDLE`, a closed manager is `GN_E_CLOSED`, and a disposed one
 /// (tombstone) is `GN_E_BAD_HANDLE` again.
-fn lookup_cell(h: u64) -> Result<Arc<Mutex<Bm>>, i32> {
+pub(crate) fn lookup_cell(h: u64) -> Result<Arc<Mutex<Bm>>, i32> {
     let table = read_handles();
     match table.slots.get(slot_index(h) as usize) {
         Some(slot) if slot.gen == handle_gen(h) => match &slot.bm {

@@ -417,6 +417,74 @@ GN_API int32_t gn_changemap_abort(uint64_t handle);
 /* Idempotently release the handle. */
 GN_API int32_t gn_changemap_dispose(uint64_t handle);
 
+/* =====================================================================
+ * L1 B2: RecoveryFile
+ *
+ * Recovery snapshots use independent generation handles and one mutex per
+ * handle, with the same close/dispose and thread-local error discipline as
+ * gn_changemap_*. The Java facade supplies header parameter order explicitly.
+ * Rust never derives Hashtable enumeration order.
+ *
+ * gn_recovery_apply is the only operation taking two handles. Its fixed lock
+ * order is recovery handle -> Bm handle; callers must not introduce a reverse
+ * acquisition. It validates buffer size, free entries and all mapped source data
+ * before publishing, then extends indexes, restores the free list, installs
+ * modified buffers in ascending source-id order, checkpoints, and clears the
+ * modified-since-snapshot flag. Cancellation, I/O, bad data or panic leaves the
+ * Bm corrupted and unusable; the caller must dispose it.
+ * ===================================================================== */
+
+/* Constructors. create_write starts invalid; close publishes valid only after
+ * durable data/header sync. open_write requires a valid snapshot with the same
+ * source id. open_read accepts valid or invalid snapshots. */
+GN_API int32_t gn_recovery_create_write(uint64_t *out_handle, const char *file_path,
+                                        int64_t source_file_id, int32_t index_count,
+                                        int32_t buffer_size);
+GN_API int32_t gn_recovery_open_write(uint64_t *out_handle, const char *file_path,
+                                      int64_t source_file_id);
+GN_API int32_t gn_recovery_open_read(uint64_t *out_handle, const char *file_path);
+
+GN_API int32_t gn_recovery_is_valid_for(uint64_t handle, int64_t source_file_id,
+                                        int32_t *out_valid);
+GN_API int32_t gn_recovery_get_timestamp(uint64_t handle, int64_t *out_timestamp);
+GN_API int32_t gn_recovery_get_source_id(uint64_t handle, int64_t *out_source_id);
+GN_API int32_t gn_recovery_get_index_count(uint64_t handle, int32_t *out_count);
+GN_API int32_t gn_recovery_set_index_count(uint64_t handle, int32_t count);
+GN_API int32_t gn_recovery_set_free_index_list(uint64_t handle, const int32_t *indexes,
+                                               uint32_t len);
+
+/* Modified source buffers. put_buffer requires data_len == snapshot buffer_size.
+ * get_buffer is two-phase: out_data == NULL or out_cap too small returns GN_OK,
+ * sets *out_len to the required size and *out_found to 1, and does not touch
+ * out_data. An absent source id reports *out_len = 0 and *out_found = 0. */
+GN_API int32_t gn_recovery_put_buffer(uint64_t handle, int32_t source_id,
+                                      const uint8_t *data, uint32_t data_len);
+GN_API int32_t gn_recovery_get_buffer(uint64_t handle, int32_t source_id,
+                                      uint8_t *out_data, uint32_t out_cap,
+                                      uint32_t *out_len, uint8_t *out_found);
+GN_API int32_t gn_recovery_remove_buffer(uint64_t handle, int32_t source_id);
+
+/* User parameters exclude ~RF. internal keys. get_user_params uses the same
+ * two-phase packed-NUL output as gn_bfile_get_param_names. get_user_param returns
+ * GN_E_NO_SUCH_ELEMENT for an absent name. */
+GN_API int32_t gn_recovery_get_user_params(uint64_t handle, char *out_names, uint32_t out_cap,
+                                           uint32_t *out_bytes, uint32_t *out_count);
+GN_API int32_t gn_recovery_get_user_param(uint64_t handle, const char *name_utf8,
+                                          int32_t *out_value);
+GN_API int32_t gn_recovery_set_user_param(uint64_t handle, const char *name_utf8,
+                                          int32_t value);
+GN_API int32_t gn_recovery_clear_user_params(uint64_t handle);
+GN_API int32_t gn_recovery_set_parameter_order(uint64_t handle, const char *names,
+                                               uint32_t count);
+
+/* Cancellation before close returns GN_E_CANCELLED and leaves the handle open
+ * for retry. Once started, durable close is not interrupted. A failed close is
+ * retryable on the same handle; success leaves it GN_E_CLOSED until dispose. */
+GN_API int32_t gn_recovery_close(uint64_t handle, const gn_monitor *monitor);
+GN_API int32_t gn_recovery_dispose(uint64_t handle); /* idempotent */
+GN_API int32_t gn_recovery_apply(uint64_t recovery, gn_handle bm,
+                                 const gn_monitor *monitor);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

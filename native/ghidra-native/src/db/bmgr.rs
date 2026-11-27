@@ -272,6 +272,16 @@ impl IndexProvider {
     pub fn free_indexes(&self) -> Vec<i32> {
         self.free_indexes.clone()
     }
+
+    /// Replace the logical index extent while retaining the current free stack.
+    fn restore_index_count(&mut self, count: i32) {
+        if count >= self.next_index {
+            self.next_index = count;
+        } else {
+            self.next_index = count;
+            self.free_indexes.retain(|&index| index < count);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ *
@@ -1644,6 +1654,184 @@ impl Bm {
         self.index_provider.free_indexes()
     }
 
+    /// Extend or truncate the source logical index extent (L1 B2 recovery).
+    pub fn set_index_count(&mut self, count: i32) -> BmResult<()> {
+        self.check_recovery_target()?;
+        if count < 0 || count > super::gbf::MAX_BUFFER_INDEX {
+            return Err(BmError::illegal_arg("Bad index count"));
+        }
+        let wanted = count as usize + INITIAL_BUFFER_TABLE_SIZE as usize;
+        self.buffer_table
+            .try_reserve_exact(wanted.saturating_sub(self.buffer_table.len()))
+            .map_err(|_| BmError::io("Unable to allocate buffer table"))?;
+        let old_count = self.index_provider.index_count();
+        self.index_provider.restore_index_count(count);
+        if self.buffer_table.len() < wanted {
+            self.buffer_table.resize(wanted, None);
+        } else if count < old_count {
+            self.buffer_table.truncate(wanted);
+        }
+        Ok(())
+    }
+
+    /// Replace the source logical free stack after validating every entry.
+    pub fn set_free_index_list(&mut self, indexes: &[i32]) -> BmResult<()> {
+        self.check_recovery_target()?;
+        let count = self.index_provider.index_count();
+        let mut seen = std::collections::HashSet::with_capacity(indexes.len());
+        for &index in indexes {
+            if index < 0 || index >= count || !seen.insert(index) {
+                return Err(BmError::io("Recovery file is corrupt - bad free list"));
+            }
+        }
+        let mut restored = Vec::new();
+        restored
+            .try_reserve_exact(indexes.len())
+            .map_err(|_| BmError::io("Unable to allocate free index list"))?;
+        restored.extend_from_slice(indexes);
+        self.index_provider.free_indexes = restored;
+        Ok(())
+    }
+
+    /// Clear the snapshot dirty flag after a successful recovery checkpoint.
+    pub fn reset_modified_since_snapshot(&mut self) {
+        self.modified_since_snapshot = false;
+    }
+
+    fn check_recovery_target(&self) -> BmResult<()> {
+        if self.disposed {
+            return Err(BmError::closed("Buffer manager is closed"));
+        }
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        Ok(())
+    }
+
+    /// Apply a fully staged recovery snapshot in design §5 order.
+    ///
+    /// Validation and all variable-size reservations happen before the first
+    /// state change. Cache writes are the only fallible publication step; any
+    /// error (including cancellation between stages) makes the corruption flag
+    /// sticky, so no caller can use a partially recovered manager.
+    pub fn apply_recovery(
+        &mut self,
+        index_count: i32,
+        free_indexes: &[i32],
+        mut buffers: Vec<(i32, Vec<u8>)>,
+        cancel: &dyn Fn() -> bool,
+    ) -> BmResult<()> {
+        let result = self.apply_recovery_inner(index_count, free_indexes, &mut buffers, cancel);
+        if result.is_err() {
+            self.corrupted_state = true;
+        }
+        result
+    }
+
+    fn apply_recovery_inner(
+        &mut self,
+        index_count: i32,
+        free_indexes: &[i32],
+        buffers: &mut Vec<(i32, Vec<u8>)>,
+        cancel: &dyn Fn() -> bool,
+    ) -> BmResult<()> {
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
+        self.check_recovery_target()?;
+        if index_count < 0 || index_count > super::gbf::MAX_BUFFER_INDEX {
+            return Err(BmError::illegal_arg("Bad index count"));
+        }
+        if self.lock_count != 0 {
+            return Err(BmError::illegal_state(
+                "Attempted recovery while buffers are locked",
+            ));
+        }
+        let mut free = std::collections::HashSet::with_capacity(free_indexes.len());
+        for &index in free_indexes {
+            if index < 0 || index >= index_count || !free.insert(index) {
+                return Err(BmError::io("Recovery file is corrupt - bad free list"));
+            }
+        }
+        let mut source_ids = std::collections::HashSet::with_capacity(buffers.len());
+        for (id, data) in buffers.iter() {
+            if data.len() != self.buffer_size.max(0) as usize {
+                return Err(BmError::illegal_arg("Bad buffer size"));
+            }
+            if *id < 0 || *id >= index_count || free.contains(id) || !source_ids.insert(*id) {
+                return Err(BmError::io("Recovery file is corrupt - bad buffer map"));
+            }
+        }
+        buffers.sort_unstable_by_key(|(id, _)| *id);
+
+        // Reserve everything needed by index/free restoration and node creation
+        // before publishing even the index count.
+        let wanted_table = index_count as usize + INITIAL_BUFFER_TABLE_SIZE as usize;
+        self.buffer_table
+            .try_reserve_exact(wanted_table.saturating_sub(self.buffer_table.len()))
+            .map_err(|_| BmError::io("Unable to allocate buffer table"))?;
+        self.nodes
+            .try_reserve_exact(buffers.len().saturating_mul(3))
+            .map_err(|_| BmError::io("Unable to allocate buffer nodes"))?;
+        let mut restored_free = Vec::new();
+        restored_free
+            .try_reserve_exact(free_indexes.len())
+            .map_err(|_| BmError::io("Unable to allocate free index list"))?;
+        restored_free.extend_from_slice(free_indexes);
+        self.index_provider.restore_index_count(index_count);
+        if self.buffer_table.len() < wanted_table {
+            self.buffer_table.resize(wanted_table, None);
+        }
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
+        self.index_provider.free_indexes = restored_free;
+
+        let baseline = self.baseline_checkpoint_head;
+        for (id, data) in buffers {
+            if cancel() {
+                return Err(BmError::cancelled());
+            }
+            let cache_index = self.cache_index_provider.allocate_index();
+            {
+                let cache = self
+                    .cache_file
+                    .as_mut()
+                    .ok_or_else(|| BmError::io("Cache file closed"))?;
+                cache.put_buffer(cache_index, *id, false, Some(data))?;
+            }
+            let node = match self.get_cached_buffer_node(*id)? {
+                Some(node) => {
+                    if self.nodes[node].buffer.is_some() {
+                        drop(self.take_from_cache(node));
+                    }
+                    if self.nodes[node].disk_cache_index >= 0 {
+                        self.cache_index_provider
+                            .free_index(self.nodes[node].disk_cache_index);
+                    }
+                    self.remove_from_checkpoint(node);
+                    self.add_to_checkpoint(node, baseline);
+                    node
+                }
+                None => self.create_new_buffer_node(*id, baseline, None),
+            };
+            self.nodes[node].checkpoint = 0;
+            self.nodes[node].disk_cache_index = cache_index;
+            self.nodes[node].buf_empty = false;
+            self.nodes[node].locked = false;
+            self.nodes[node].empty = false;
+            self.nodes[node].modified = true;
+            self.nodes[node].is_dirty = false;
+            self.nodes[node].clear_snapshot_taken();
+        }
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
+        self.checkpoint()?;
+        self.reset_modified_since_snapshot();
+        Ok(())
+    }
+
     /// `save(comment, monitor)` (JavaBufferMgr.java:1845-1916), kernel side.
     ///
     /// Writes the current generation into `out_path` (the file the host
@@ -1711,7 +1899,7 @@ impl Bm {
         } else {
             match BufferFile::open(out_path, false) {
                 Ok(f) => f,
-                Err(e) if !require_empty => BufferFile::create(out_path, self.buffer_size)?,
+                Err(_e) if !require_empty => BufferFile::create(out_path, self.buffer_size)?,
                 Err(e) => return Err(e.into()),
             }
         };
@@ -2499,5 +2687,224 @@ mod tests {
         bm.dispose();
         let _ = fs::remove_file(&src);
         let _ = fs::remove_file(&out);
+    }
+
+    /* -------------------------------------------------------------- *
+     * L1 B2 controlled recovery application
+     * -------------------------------------------------------------- */
+
+    fn recovery_path(tag: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "gn_bmgr_recovery_{}_{}_{}.grf",
+            tag,
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
+    }
+
+    fn recovery_snapshot(tag: &str) -> std::path::PathBuf {
+        use crate::db::recovery::RecoveryFile;
+
+        let path = recovery_path(tag);
+        let mut file = RecoveryFile::create(&path, 77, 6, 1019, Vec::new()).unwrap();
+        file.put_buffer(5, &vec![0x55; 1019]).unwrap();
+        file.put_buffer(1, &vec![0x11; 1019]).unwrap();
+        file.set_free_index_list(&[0, 3]).unwrap();
+        file.close().unwrap();
+        path
+    }
+
+    fn stored_buffer(bm: &Bm, id: i32) -> &[u8] {
+        let node = bm.get_cached_buffer_node(id).unwrap().unwrap();
+        bm.nodes[node].buffer.as_deref().unwrap()
+    }
+
+    #[test]
+    fn recovery_restores_indexes_free_list_buffers_and_snapshot_flag() {
+        use crate::db::recovery::RecoveryFile;
+
+        let path = recovery_snapshot("success");
+        let mut bm = open(10);
+        bm.modified_since_snapshot = true;
+        let mut recovery = RecoveryFile::open_read(&path).unwrap();
+        recovery.apply_to_bm(&mut bm, &|| false).unwrap();
+
+        assert_eq!(bm.index_provider.index_count(), 6);
+        assert_eq!(bm.get_free_indexes(), [0, 3]);
+        assert_eq!(bm.allocated_count(), 4);
+        assert!(bm.at_checkpoint());
+        assert!(!bm.is_changed());
+        assert!(!bm.modified_since_snapshot());
+        assert!(!bm.is_corrupted());
+        let node1 = bm.get_cached_buffer_node(1).unwrap().unwrap();
+        let node5 = bm.get_cached_buffer_node(5).unwrap().unwrap();
+        assert_eq!(
+            bm.nodes[node1].disk_cache_index, 0,
+            "source id 1 installs first"
+        );
+        assert_eq!(
+            bm.nodes[node5].disk_cache_index, 1,
+            "source id 5 installs second"
+        );
+        for (id, byte) in [(1, 0x11), (5, 0x55)] {
+            let data = bm.get_buffer(id).unwrap();
+            assert_eq!(data, vec![byte; 1019]);
+            bm.release_buffer(id, &data, false, false).unwrap();
+        }
+        bm.dispose();
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn recovery_setters_restore_layout_and_reset_snapshot_flag() {
+        let mut bm = open(10);
+        bm.set_index_count(6).unwrap();
+        bm.set_free_index_list(&[0, 3]).unwrap();
+        bm.modified_since_snapshot = true;
+        bm.reset_modified_since_snapshot();
+        assert_eq!(bm.index_provider.index_count(), 6);
+        assert_eq!(bm.get_free_indexes(), [0, 3]);
+        assert!(!bm.modified_since_snapshot());
+        assert_eq!(bm.allocated_count(), 4);
+        bm.dispose();
+    }
+
+    #[test]
+    fn recovery_checkpoints_an_open_target_checkpoint() {
+        let mut bm = open(10);
+        bm.start_checkpoint();
+        bm.modified_since_snapshot = true;
+        assert!(!bm.at_checkpoint());
+        bm.apply_recovery(1, &[], vec![(0, vec![0x44; 1019])], &|| false)
+            .unwrap();
+        assert!(bm.at_checkpoint());
+        assert!(!bm.modified_since_snapshot());
+        assert_eq!(bm.get_buffer(0).unwrap(), vec![0x44; 1019]);
+        bm.release_buffer(0, &vec![0x44; 1019], false, false).unwrap();
+        bm.dispose();
+    }
+
+    #[test]
+    fn recovery_rejects_size_mismatch_before_changing_target() {
+        use crate::db::recovery::RecoveryFile;
+
+        let path = recovery_path("size");
+        let mut file = RecoveryFile::create(&path, 77, 6, 1018, Vec::new()).unwrap();
+        file.put_buffer(1, &vec![0x11; 1018]).unwrap();
+        file.close().unwrap();
+        let mut bm = open(10);
+        let (id, data) = bm.create_buffer().unwrap();
+        bm.release_buffer(id, &data, true, false).unwrap();
+        bm.checkpoint().unwrap();
+
+        let mut recovery = RecoveryFile::open_read(&path).unwrap();
+        let error = recovery.apply_to_bm(&mut bm, &|| false).unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalArg);
+        assert_eq!(error.message(), "Bad buffer size");
+        assert_eq!(bm.index_provider.index_count(), 1);
+        assert_eq!(stored_buffer(&bm, id), data);
+        assert!(
+            bm.is_corrupted(),
+            "a failed recovery must poison the target"
+        );
+        bm.dispose();
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn recovery_cancellation_and_bad_data_never_publish_partial_state() {
+        let mut bm = open(10);
+        let (id, mut original) = bm.create_buffer().unwrap();
+        original.fill(0x7a);
+        bm.release_buffer(id, &original, true, false).unwrap();
+        bm.checkpoint().unwrap();
+
+        let error = bm
+            .apply_recovery(6, &[0, 3], vec![(5, vec![0x55; 1019])], &|| true)
+            .unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::Cancelled);
+        assert_eq!(bm.index_provider.index_count(), 1);
+        assert!(bm.get_free_indexes().is_empty());
+        assert_eq!(stored_buffer(&bm, id), original);
+        assert!(bm.is_corrupted());
+
+        let mut bad = open(10);
+        let error = bad
+            .apply_recovery(
+                6,
+                &[0, 3],
+                vec![(1, vec![0x11; 1019]), (5, vec![0x55; 1018])],
+                &|| false,
+            )
+            .unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalArg);
+        assert_eq!(error.message(), "Bad buffer size");
+        assert_eq!(bad.index_provider.index_count(), 0);
+        assert!(bad.get_free_indexes().is_empty());
+        assert!(bad.is_corrupted());
+        bad.dispose();
+        bm.dispose();
+    }
+
+    #[test]
+    fn recovery_mid_cancellation_poisons_published_indexes_before_buffers() {
+        let mut bm = open(10);
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let error = bm
+            .apply_recovery(6, &[0, 3], vec![(5, vec![0x55; 1019])], &|| {
+                calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 2
+            })
+            .unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::Cancelled);
+        assert_eq!(bm.index_provider.index_count(), 6);
+        assert_eq!(bm.get_free_indexes(), [0, 3]);
+        assert!(bm.get_cached_buffer_node(5).unwrap().is_none());
+        assert!(bm.is_corrupted());
+        bm.dispose();
+    }
+
+    #[test]
+    fn recovery_late_cache_io_failure_poisons_target() {
+        use crate::db::recovery::RecoveryFile;
+
+        let path = recovery_snapshot("io");
+        let mut bm = open(10);
+        bm.cache_file.as_mut().unwrap().close().unwrap();
+        let mut recovery = RecoveryFile::open_read(&path).unwrap();
+        let error = recovery.apply_to_bm(&mut bm, &|| false).unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::Io);
+        assert_eq!(
+            bm.index_provider.index_count(),
+            6,
+            "index publication preceded cache I/O"
+        );
+        assert!(bm.is_corrupted());
+        assert!(bm.get_buffer(5).is_err());
+        bm.dispose();
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn recovery_rejects_source_id_outside_index_and_free_map_overlap() {
+        let mut bm = open(10);
+        let error = bm
+            .apply_recovery(6, &[0, 3], vec![(6, vec![0x11; 1019])], &|| false)
+            .unwrap_err();
+        assert_eq!(error.message(), "Recovery file is corrupt - bad buffer map");
+        assert_eq!(bm.index_provider.index_count(), 0);
+        assert!(bm.is_corrupted());
+
+        let mut overlap = open(10);
+        let error = overlap
+            .apply_recovery(6, &[0, 3], vec![(3, vec![0x33; 1019])], &|| false)
+            .unwrap_err();
+        assert_eq!(error.message(), "Recovery file is corrupt - bad buffer map");
+        assert_eq!(overlap.index_provider.index_count(), 0);
+        assert!(overlap.is_corrupted());
+        overlap.dispose();
+        bm.dispose();
     }
 }
