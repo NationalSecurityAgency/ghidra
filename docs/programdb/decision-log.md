@@ -388,6 +388,43 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
 - 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
 
+## DA45 — 实验2（L1 竖切原型）：记录级含编解码 124–135 ns/call ≤ 0.78 µs，L1 走逐条 + 迭代器首页带回
+
+日期：2026-11-27
+执行：`s-exp2`（task-6），协调者核验隔离证据与原始数据。
+原始数据：`%TEMP%\l1proto\RESULT.md`；原型 worktree `D:\prog\github\ghidra-l1proto`，branch `l1/proto`（off `c2dfde768e`），ABI 草案在该 worktree 根 `L1PROTO-PLAN.md`。
+
+### 选表
+
+按 per-table 探针 `TBL-IMP-ON-1`（headless import WinHelloCPP.exe，native ON）：Data **111,507 / 553,755 = 20.1%**（最大）；FROM REFS 75,426、Function Parameters 64,505、Instructions 53,602、TO REFS 38,840。Data schema = `Schema(0,"Address",{LongField.INSTANCE},{"Data Type ID"})`，扁平行 = key(i64)+LongField(i64)=16 B。
+
+### 原型与实测
+
+- 原型：Rust `l1tree.rs`（`HashMap<u64,Arc<Mutex<L1Table>>>`，`L1Table{name,rows:BTreeMap<i64,Vec<u8>>}`，get/put/has/delete + 迭代器首页）+ `ffi_l1.rs`（`gn_l1_table_open/close/get/has/put/delete/iter_open/iter_next_page/ping`，全 `catch_unwind`）；Java `L1NativeBackend`（FFM downcall，开关 `-Dghidra.db.l1proto.enabled=true`、DLL `-Dghidra.db.l1proto.dll`、表 `-Dghidra.db.l1proto.table=Data`）+ `L1RecordCodec`（DBRecord 扁平编解码）+ `Table.java` 门面对 Data 表路由。
+- **记录级单次成本（含 Java DBRecord 编解码 + FFI 行拷贝）**：run2 **124 ns/call**（108,170 次，13,418,300 ns 总）、run3 **135 ns/call**（108,020 次，14,597,600 ns 总）；两次均 headless import + native ON、exit 0、wall ~50.6 s。
+- 对照：L0 Java 路径 REC-IMP-ON-1 `GET_DATA` 7,635 ns/call（526,621 次，未过滤，非 L1 结果）。
+- 固定成本（无行拷贝无编解码）：L1FIXED 52 ns/call（2M 次）、L1FIXED2 24 ns/call（5M，热态）。
+- 编解码：独立 DBRecord-codec-only 基准因临时 classpath 缺 `commons-lang3` 未跑通；但编解码已包含在 124–135 ns 端到端里，不作为阻塞项。
+
+### 决定
+
+1. **L1 定案：走「逐条记录级调用 + 迭代器创建时带回首页」，不做批量 ABI、不把边界上移到 manager 层。**
+   - 124–135 ns ≤ 0.78 µs（6–7× 余量），含编解码 ⇒ 0.36 s 编解码预算（DA44）也够。
+   - DA42 的 1.26 µs 固定成本不是硬下限——那是 L0 buffer 路径的形状（含 4 KB 拷贝/46 GB 分配），L1 记录级不走那条路。
+2. **如果以后要加批量 ABI，从 64 条/批起步（~8 µs/批目标）再测，不作为前置条件。**
+3. **原型 BTreeMap 只是 B+树形状的引擎**，生产可用正式 B+树替换而不改 ABI；ABI 草案见 worktree `L1PROTO-PLAN.md`。
+4. 门槛数值与 G6 最终口径仍待用户裁决；本 DA 只锁定 **ABI 形状**，不宣布 L1 完成。
+
+### 隔离证据
+
+- 主工作树 `D:\prog\github\ghidra` 在 `9af5800ff8`，`git status --short` 只剩 `.agents/`、`bg_1.pid`、`skills-lock.json`；无提交、无 docs 改动。
+- 原型的 11 个改动文件全在 worktree `D:\prog\github\ghidra-l1proto`（branch `l1/proto`），flag-gated（不带 `-Dghidra.db.l1proto.enabled=true` 自动回退 L0），DLL 只落在 worktree build 目录。
+- task-6 / task-5 均 completed；两个实验结果齐全。
+
+### 状态
+
+- 已落地：task-6 complete；本 DA。
+- 未闭合：原型分支是否合并/保留/删除（待用户裁决）；G6 口径；G3 语料债；正式 B+树实现与全表迁移属 L1 实施范围，尚未开始。
 ## DA44 — 实验1 结果：46 GB 分配/GC 放大属实，胶水降到 286 ns（未到 200 ns），但固定成本 0.65 µs 仍在 2.1 s 硬预算内
 
 日期：2026-11-27
@@ -740,6 +777,7 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
 - 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA45：已落地（实验2：Data 表竖切原型记录级含编解码 124–135 ns/call ≤ 0.78 µs；L1 定案逐条 + 迭代器首页带回，不做批量 ABI/不上移 manager；DA42 的 1.26 µs 非硬下限；原型在 worktree l1/proto 隔离、未合并）。
 - DA44：已落地（实验1：分配/GC 放大属实，胶水 993→286 ns、FFI 213→203 ns，46 GB 分配全消；固定成本 0.65 µs < 0.78 µs 硬预算，编解码余量仅 0.36 s；G2-sem 8/8、回退干净；1.47 s 非硬预算，已纠正口径）。
 - DA43：已落地（用户 m12043 预算倒推 0.78 µs/call；两个待验推论：环境放大 1.26 µs、胶水可压到 200 ns；先做实验1 去 4 KB 拷贝与实验2 L1 竖切原型，再定 ABI；DA42 的「逐条不可行」降为上限结论）。
 - DA42：已落地（归因完成：2.5 µs 随每次调用走、98.9% 归因、残差 0.21 s；最大单项是 4 KB 冷拷贝 1805 ns；L1 逐条记录级不可行，改批量 ABI + 边界上移）。
