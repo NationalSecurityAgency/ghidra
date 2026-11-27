@@ -17,7 +17,7 @@ HEAD：`75a6d6289f`（验收期间只做测量，未改产品代码；产物为�
 | G3 | 真实工程语料，Java 侧打开 native 写出的工程 | ⚠️ **PASS（语料 N=1，见 §4.1）** 多轮 8/8 | `L0-STEP3-E2E.md` §3、`STEP5-G5-EVIDENCE.md`、`STEP5-CCODE-EVIDENCE.md` T2 |
 | G4 | 上层模块（SoftwareModeling/TraceModeling/FileSystem）测试 | ✅ **PASS（0 new failures）**：曾发现 1 个真实缺陷（`BufferMgr.canRecover` 静态探测按"模式"而非"磁盘"判断，4 个 `db.RecoveryDBTest` 失败，DA34）；DA34+DA35 修复后整轮重取证 → 1639 tests / 9 fail（= 基线失败集，`NEW_FAILURES=0`）、`:FileSystem` **17/0**、`:DB:test` 320/0 | §3、§3.3 |
 | G5 | 端到端 + 进程被杀 → 重开 → 状态完整 | ✅ PASS（5/5 判定：A、A2、B1、B2a、B2b + open 周期） | `STEP5-G5-EVIDENCE.md` |
-| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（两轮 D2-b 优化后 +38.5%，+16.2 s；优化前干净基线 +76%，带 JFR 的旧数字 +89%。DA37 判定 ≤+5% 靠缓存行为不可达）** | `PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、DA37 |
+| G6 | 性能不得明显退化（建议 ≤5%） | ❌ **FAIL（两轮 D2-b 优化后 +38.5%，+16.2 s；优化前干净基线 +76%，带 JFR 的旧数字 +89%。DA37：≤+5% 靠缓存行为不可达；DA38：机制层可达（下限 20 ns/downcall），缺口在 native 侧工作量）** | `PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、`FLOOR-DOWNCALL-RESULT.md` |
 | G7 | P1 native 真生效 + P2 扰动可观测 | ✅ PASS（双断言同时成立） | 见 §5 |
 | G8 | 并发回归（多线程 get/release/create 双模式） | ✅ PASS（native/java 均 `CONC RESULT: PASS 0`；红态 `FAIL 4` 已证） | §3.4、`L0-STEP4-CONCURRENCY.md` |
 
@@ -144,10 +144,10 @@ HEAD：`75a6d6289f`（验收期间只做测量，未改产品代码；产物为�
 - `.gbf` 缓存文件读回 **不是 native 独有开销，也不是瓶颈**：同一工作负载下 native 每次运行只读 27 次（合计 0.67–0.74 ms），Java 读 3,975 次（合计 103–106 ms），单次成本两侧同量级（native 24.9–27.4 µs、Java 26.1–26.7 µs；热路径下限 ~12 µs）。命中率 native 99.999%、Java 99.88%。
 - 因此 `savable = (27 − 3975) × ~25 µs ≈ −0.10 s`（负值）。上一版写的 `cache_reads=2,856,378` 是**插桩点放错**（该计数器与 `get` 次数重合，统计的是每-get 路径而非 `cf.get_buffer`）；正确插桩后同一位置是 27 次/运行。
 - Rust 侧查表+锁 161 ns、额外 4 KB 拷贝 61 ns —— 已远小于实测 2.84 µs/downcall，微优化到此为止。
-- 余额是**每次 downcall 的固定开销**：约 5.54 M 次 native `get`+`release` / 运行 ≈ 2.5 µs/次，分散在 Java 胶水 + FFI 边界 + 句柄表/`Arc<Mutex>` 编排。
+- 余额约 2.71 µs/downcall（≈15.0 s）是 **native 侧真实工作**（handle 表 + per-handle `Mutex` + 缓存/文件 I/O）；Java 编排 132 ns + FFI 边界 ~20 ns 合计 <0.14 µs（DA38 JMH 空 downcall 实测，4 KB 拷贝占 108 ns）。
 - 大缓存 A/B（4 MiB → 64 MiB）：Java −0.31 s（与 3,975 次读 × 26 µs ≈ 0.10 s 量级相符），native −1.68 s 但 27 次读最多解释 0.7 ms，属跑序/状态噪声；即使全部计入，native 仍 +13.4 s（+38.6%），约为 +2.1 s 门槛的 6 倍。
 
-**这是需要决策的项**（`≤+5%` 的可达性已由 DA37 判定为"靠缓存行为不可达"）：
+**这是需要决策的项**（`≤+5%` 靠缓存行为不可达已由 DA37 判定；DA38 进一步证明机制层可达——下限 20 ns/downcall 比 0.38 µs 门限低 19 倍，未达标原因在 native 侧工作量）：
 - 若"Rust 接管存储"是架构目标、性能不是本期验收项 → 把 G6 重新定义为"只做记录不作门禁"，MVP 判定为通过（并明确记录当前为负收益）。
 - 若性能确实是目标 → 只剩两条有量级收益的路：**D2-c** 批量/零拷贝 ABI（架构级，把 5.54 M 次 downcall 降一个量级，是唯一有希望接近 ≤+5% 的方向）；或把 G6 推到 L1 与 D2-c 一起做。`.gbf` 缓存 I/O 缓冲已被 DA37 否决（savable ≈ 0）。
 

@@ -388,6 +388,44 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
 - 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
 
+## DA38 — JMH 空 downcall 下限：FFI 边界仅 ~20 ns，2.71 µs 是 native 侧真实工作（2026-11-27）
+
+### 背景
+
+DA37 判定 `≤+5%` 靠缓存行为不可达，剩余成本"是每次 downcall 的固定开销（Java 胶水 + FFI 边界 + 句柄表）"。用户要求做**限时 1 天的测底实验**：用同样签名写空 downcall，在 JMH 里对比"现状写法"与"`critical(true)` + 直接传 `byte[]` 堆段（不建 Arena、不拷贝）"，回答 (1) 2.5 µs 里有多少是自己代码能去掉的、(2) 理论下限是多少；若下限 > 0.38 µs 则 G6 盖棺定论。结果只用于决策，不用于继续在 L0 优化。
+
+### 结果（JMH 1.37 / JDK 25 / 1 fork / warmup 3×2 s / measure 5×2 s / AverageTime / ns；中位）
+
+| 变式 | 中位 ns/op | ×5.54M |
+|---|---|---|
+| F 空 Java 方法（编排下限） | 1.0 | 0.006 s |
+| H critical + 预绑定 native 平面 | 17.7 | 0.103 s |
+| E critical + 预绑定堆段 | 19.8 | 0.110 s |
+| **D critical + 每次 `ofArray` 堆段** | **21.3** | **0.118 s** |
+| C `invokeExact` + Arena 平面、无拷贝 | 25.2 | 0.140 s |
+| A 现状（+4 KB 拷贝 + `AtomicLong`） | 132.1 | 0.739 s |
+
+派生：`A−F=132.3 ns`（编排+跨界）、`D−F=20.25 ns`（**理论下限**）、`E−F=18.80`、`A−C=108.14 ns`（**4 KB 拷贝单独成本**）、`G−E=108.52`（critical 下拷贝同样 ≈108 ⇒ 拷贝是拷贝）、`D−E=1.45`（每次 `ofArray`）、`A−B=7.62`（`AtomicLong`，噪声内 ≈0）。
+
+### 判定
+
+1. **≤+5% 在机制层完全可达**：下限 20 ns/downcall = 0.11 s/运行，比 0.38 µs 门限低 **19 倍**；即使现状 A 也只 0.739 s。
+2. **DA37 的"固定开销"表述被修正**：FFI 边界 20 ns（0.7%）、Java 编排 132 ns（4.7%），**约 2.71 µs/downcall（≈15.0 s）是 native 侧真实工作**（handle 表 + per-handle `Mutex` + 缓存/文件 I/O）。
+3. **G6 不能以"机制不可行"盖棺**：未达标的真实原因是 native 侧工作量；预算式 = native ≤ ~0.36 µs/downcall。
+4. **L1/D2-c 的 Java 侧目标 ≤25 ns/downcall**（变式 C）；4 KB 拷贝必须去掉或下沉 native；但抹掉全部 Java 编排只回收 0.74 s / 16.2 s。
+5. **L0 处置**：G6 保持 FAIL 的事实不变，结论改为"native 侧工作量待攻"；L0 按功能达标收口，G6 随 D2-c 进 L1。
+
+### 教训
+
+- **"跨界贵"必须用空实现量**：先砍 FFI 会把方向带偏（实测 FFI 20 ns vs 拷贝 108 ns）。
+- **拷贝是拷贝**：堆段/native 段、critical 与否都 ≈108 ns，要省只能不拷（下沉 native 或共享内存）。
+- `AtomicLong` 计数不是问题（A−B ≈ 0），不必为它设计无锁方案。
+
+### 状态
+
+- 已落地：结论回写 `MVP-ACCEPTANCE.md` §6、`PERF-OPT-RESULT.md` §5、DA37 的"固定开销"表述修正；正文 `docs/programdb/FLOOR-DOWNCALL-RESULT.md`。
+- 实验性改动全部回退（`git diff` 空，临时 DLL 已删），生产产物未重建（`304ac7a8…`）。
+- 未闭合：G6（随 D2-c 进 L1 或降级）、G3 语料债。
 ## DA37 — `.gbf` 缓存读回不是 native 独有开销：G6 的 ≤+5% 靠缓存行为不可达（2026-11-27）
 
 ### 背景
@@ -478,5 +516,7 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 语料 N=1 记为验证债；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 FAIL +89%**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
 - DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
 - DA35：已落地（并发缺陷 F1/F3：`releaseBuffer` 复刻 Java 锁序、Rust 每句柄 `Arc<Mutex<_>>` 排队、新增 G8 并发门禁；红态 `corrupted=false` + 141/144 内容错、绿态双模式 PASS；`cargo test --lib` 86 passed、一致性 CONSISTENT `9AF5B87F…`、G1 320/0、G4 `NEW_FAILURES=0`（FileSystem 17/0）、G2-sem/G3 各 8/8；明细 `docs/programdb/L0-STEP4-CONCURRENCY.md`）。
-- DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**）。\n- DA37：已落地（对照测量推翻"缓存读回是瓶颈"：native 27 次读 vs Java 3,975 次，`savable ≈ −0.1 s`，≤+5% 靠缓存不可达；`.gbf` I/O 缓冲方案否决；剩余成本是 5.54 M 次 downcall × ~2.5 µs 的固定开销；探针已回退、DLL `304ac7a8…` CONSISTENT）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）且 cache-miss 对照已判定（DA37）；**G6 未达门，等用户在 D2-c / 降级 / 推到 L1 间决策**；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
+- DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**）。
+- DA37：已落地（对照测量推翻"缓存读回是瓶颈"：native 27 次读 vs Java 3,975 次，`savable ≈ −0.1 s`，≤+5% 靠缓存不可达；`.gbf` I/O 缓冲方案否决；探针已回退、DLL `304ac7a8…` CONSISTENT）。
+- DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）均已判定；**G6 未达门，口径待定（D2-c 进 L1 / 降级 / 推到 L1）**；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
