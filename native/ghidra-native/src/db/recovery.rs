@@ -58,6 +58,8 @@ pub struct RecoveryFile {
     index_count: i32,
     timestamp: i64,
     valid: bool,
+    /// A valid header may be visible even though durable publication failed.
+    valid_publication_attempted: bool,
     modified: bool,
     read_only: bool,
     closed: bool,
@@ -94,6 +96,7 @@ impl RecoveryFile {
             index_count,
             timestamp: 0,
             valid: false,
+            valid_publication_attempted: false,
             modified: true,
             read_only: false,
             closed: false,
@@ -166,6 +169,7 @@ impl RecoveryFile {
             index_count,
             timestamp,
             valid,
+            valid_publication_attempted: false,
             modified: false,
             read_only,
             closed: false,
@@ -356,10 +360,12 @@ impl RecoveryFile {
             self.file.set_param(VALID_KEY, 0)?;
             self.file.write_header()?;
             self.file.sync_data()?;
+            self.valid_publication_attempted = true;
             self.file.set_param(VALID_KEY, VALID)?;
             self.file.close()?;
             self.timestamp = now;
             self.valid = true;
+            self.valid_publication_attempted = false;
             self.modified = false;
         } else {
             self.file.close()?;
@@ -391,11 +397,12 @@ impl RecoveryFile {
     }
 
     fn invalidate(&mut self) -> Result<(), GbfError> {
-        if self.valid {
+        if self.valid || self.valid_publication_attempted {
             self.file.set_param(VALID_KEY, 0)?;
             self.file.write_header()?;
             self.file.sync_data()?;
             self.valid = false;
+            self.valid_publication_attempted = false;
         }
         Ok(())
     }
@@ -606,6 +613,12 @@ mod tests {
         bytes[start..start + size].to_vec()
     }
 
+    fn stored_data(path: &Path) -> Vec<u8> {
+        let bytes = std::fs::read(path).unwrap();
+        let header_size = i32::from_be_bytes(bytes[20..24].try_into().unwrap()) as usize;
+        bytes[header_size..].to_vec()
+    }
+
     fn patch_bytes(path: &Path, offset: usize, bytes: &[u8]) {
         let mut contents = std::fs::read(path).unwrap();
         contents[offset..offset + bytes.len()].copy_from_slice(bytes);
@@ -647,6 +660,26 @@ mod tests {
     fn put(file: &mut RecoveryFile, id: i32, byte: u8) {
         file.put_buffer(id, &vec![byte; file.file.buffer_size()])
             .expect("put recovery buffer");
+    }
+
+    fn after_failed_final_publication(tag: &str) -> (std::path::PathBuf, RecoveryFile, Vec<u8>) {
+        let (path, mut file) = create(tag, 1019);
+        put(&mut file, 7, 1);
+        file.close().unwrap();
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        put(&mut write, 7, 2); // successful invalidation is sync call 1
+        write.file.fail_sync_at(3); // pre-valid metadata sync is call 2
+        let error = write
+            .close()
+            .expect_err("final sync failure must propagate");
+        assert_eq!(error, GbfError::io("injected sync failure"));
+        assert_eq!(header(&path).param(VALID_KEY), Some(VALID));
+        assert!(!write.valid);
+        assert!(write.modified);
+        assert!(!write.closed);
+        assert!(!write.file.is_closed_for_test());
+        let data = stored_data(&path);
+        (path, write, data)
     }
 
     #[test]
@@ -800,6 +833,95 @@ mod tests {
         assert!(write.modified);
         assert!(!write.closed);
         assert!(!write.file.is_closed_for_test());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn put_buffer_after_final_sync_failure_reinvalidates_before_mutating() {
+        let (path, mut write, original_data) =
+            after_failed_final_publication("put-after-final-sync-failure");
+        let original_keys = write.map.keys();
+        let original_physical = write.map.get(7);
+        let original_indexes = write.indexes.free_indexes();
+        write.file.fail_sync_at(4); // re-invalidation must be the next sync
+
+        let error = write
+            .put_buffer(7, &vec![3; write.file.buffer_size()])
+            .expect_err("failed re-invalidation must stop the mutation");
+        assert_eq!(error, GbfError::io("injected sync failure"));
+        assert_eq!(header(&path).param(VALID_KEY), Some(0));
+        assert!(
+            stored_data(&path) == original_data,
+            "buffer, map, free, and physical-free data must be unchanged"
+        );
+        assert_eq!(write.map.keys(), original_keys);
+        assert_eq!(write.map.get(7), original_physical);
+        assert_eq!(write.indexes.free_indexes(), original_indexes);
+        assert!(!write.valid);
+        assert!(write.modified);
+        assert!(!write.closed);
+        assert!(!write.file.is_closed_for_test());
+
+        // The one-shot failure is past. Retrying must durably re-invalidate before
+        // changing the buffer, and the updated snapshot must still publish.
+        write
+            .put_buffer(7, &vec![3; write.file.buffer_size()])
+            .unwrap();
+        assert_eq!(header(&path).param(VALID_KEY), Some(0));
+        assert_eq!(block(&path, 0), vec![3; 1019]);
+        write.close().unwrap();
+        assert!(write.valid);
+        assert!(write.closed);
+        assert_eq!(header(&path).param(VALID_KEY), Some(VALID));
+        drop(write);
+
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        let mut data = [0; 1019];
+        assert_eq!(read.get_buffer(7, &mut data).unwrap(), Some(7));
+        assert_eq!(data, [3; 1019]);
+        read.close().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn close_retry_after_final_sync_failure_reinvalidates_before_saving_chains() {
+        let (path, mut write, _) =
+            after_failed_final_publication("close-retry-after-final-sync-failure");
+        // Make a premature save_chain observable: it would restore this map
+        // source id before the pre-valid sync if re-invalidation were skipped.
+        let map = header(&path).param(MAP_KEY).unwrap();
+        patch_block(&path, map, 4, &99i32.to_be_bytes());
+        let original_data = stored_data(&path);
+        write.file.fail_sync_at(4); // re-invalidation must precede save_chain
+
+        let error = write
+            .close()
+            .expect_err("failed re-invalidation must stop the close retry");
+        assert_eq!(error, GbfError::io("injected sync failure"));
+        assert_eq!(header(&path).param(VALID_KEY), Some(0));
+        assert_eq!(read_i32(&block(&path, map), 4).unwrap(), 99);
+        assert!(
+            stored_data(&path) == original_data,
+            "close retry must not rewrite buffer, map, free, or physical-free data"
+        );
+        assert!(!write.valid);
+        assert!(write.modified);
+        assert!(!write.closed);
+        assert!(!write.file.is_closed_for_test());
+
+        // The one-shot failure is past. A successful retry must re-invalidate,
+        // repair the pending chain, and publish the complete snapshot.
+        write.close().unwrap();
+        assert!(write.valid);
+        assert!(write.closed);
+        assert_eq!(header(&path).param(VALID_KEY), Some(VALID));
+        drop(write);
+
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        let mut data = [0; 1019];
+        assert_eq!(read.get_buffer(7, &mut data).unwrap(), Some(7));
+        assert_eq!(data, [2; 1019]);
+        read.close().unwrap();
         std::fs::remove_file(path).unwrap();
     }
 
