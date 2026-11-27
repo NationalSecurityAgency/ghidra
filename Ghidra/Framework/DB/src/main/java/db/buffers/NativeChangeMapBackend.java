@@ -85,15 +85,17 @@ public final class NativeChangeMapBackend {
 
 	/** Load once under the L0 switch; absence or ABI mismatch disables the facade. */
 	public static NativeChangeMapBackend tryLoad() {
+		if (!enabled()) {
+			return null;
+		}
 		NativeChangeMapBackend loaded = current;
 		if (loaded != null) {
 			return loaded;
 		}
-		String value = System.getProperty(ENABLED_PROP);
-		if (value == null || !(value.trim().equalsIgnoreCase("true") || value.trim().equals("1"))) {
-			return null;
-		}
 		synchronized (NativeChangeMapBackend.class) {
+			if (!enabled()) {
+				return null;
+			}
 			if (current != null) {
 				return current;
 			}
@@ -258,6 +260,11 @@ public final class NativeChangeMapBackend {
 			FunctionDescriptor descriptor) {
 		return linker.downcallHandle(lib.find(name).orElseThrow(
 			() -> new IllegalStateException("missing symbol: " + name)), descriptor);
+	}
+
+	private static boolean enabled() {
+		String value = System.getProperty(ENABLED_PROP);
+		return value != null && (value.trim().equalsIgnoreCase("true") || value.trim().equals("1"));
 	}
 
 	private static File locateDll() {

@@ -342,12 +342,13 @@ public class ChangeMapFile {
 		}
 		long handle = 0;
 		try {
+			boolean existing = file.exists();
 			handle = backend.createWrite(file, oldFile.getFileId(), oldFile.getIndexCount(),
 				oldFile.getVersion(), newFile.getFileId(), newFile.getIndexCount());
+			indexCnt = existing ? persistedIndexCount(file) : oldFile.getIndexCount();
 			nativeBackend = backend;
 			nativeHandle = handle;
-			indexCnt = oldFile.getIndexCount();
-			parameterOrder = file.exists() ? existingJavaParameterOrder(file)
+			parameterOrder = existing ? existingJavaParameterOrder(file)
 				: javaParameterOrder(oldFile.getVersion());
 			backend.setParamOrder(handle, parameterOrder);
 			return true;
@@ -380,9 +381,33 @@ public class ChangeMapFile {
 		}
 		nativeBackend = backend;
 		nativeHandle = handle;
+		boolean success = false;
+		try {
+			LocalBufferFile raw = new LocalBufferFile(file, true);
+			try {
+				indexCnt = raw.getParameter(INDEX_CNT_PARM);
+			}
+			catch (NoSuchElementException e) {
+				throw new IOException("Required modification map paramater (" + e.getMessage() +
+					") not found: " + file);
+			}
+			finally {
+				raw.close();
+			}
+			success = true;
+			return true;
+		}
+		finally {
+			if (!success) {
+				disposeNative();
+			}
+		}
+	}
+
+	private static int persistedIndexCount(File file) throws IOException {
 		LocalBufferFile raw = new LocalBufferFile(file, true);
 		try {
-			indexCnt = raw.getParameter(INDEX_CNT_PARM);
+			return raw.getParameter(INDEX_CNT_PARM);
 		}
 		catch (NoSuchElementException e) {
 			throw new IOException("Required modification map paramater (" + e.getMessage() +
@@ -391,7 +416,6 @@ public class ChangeMapFile {
 		finally {
 			raw.close();
 		}
-		return true;
 	}
 
 	private static boolean nativeRequested() {

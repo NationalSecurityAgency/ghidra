@@ -19,10 +19,13 @@ import static org.junit.Assert.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.nio.file.Files;
-import java.util.Arrays;
 
 import org.junit.After;
 import org.junit.Assume;
@@ -41,6 +44,7 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 	private File dir;
 	private String oldL0;
 	private String oldB1;
+	private long lastOpenedHandle;
 
 	@Before
 	public void setUp() throws Exception {
@@ -106,29 +110,105 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 	}
 
 	@Test
-	public void nativeChangeMapMatchesJavaReadbackParametersAndErrors() throws Exception {
+	public void nativeChangeMapMatchesJavaReadbackAndParameters() throws Exception {
 		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
 		Fixture java = fixture("java", false);
 		Fixture nativeFixture = fixture("native", true);
 		assertEquals(java.bytes.length, nativeFixture.bytes.length);
 		assertArrayEquals(java.names, nativeFixture.names);
 		assertArrayEquals(java.data, nativeFixture.data);
+	}
 
-		assertEquals("Bad modification map file: " + badFile(),
-			error(() -> openRead(badFile(), java.target, true)));
-		assertEquals("Bad modification map file: " + badFile(),
-			error(() -> openRead(badFile(), nativeFixture.target, true)));
-
+	@Test
+	public void changeMapErrorsMatchInJavaAndNativeModes() throws Exception {
+		Fixture java = fixture("errors", false);
+		File bad = badFile();
 		LocalManagedBufferFile wrong = managed("wrong");
 		try {
+			String javaBadMagic = error(() -> openRead(bad, java.target, false));
+			assertEquals("Bad modification map file: " + bad, javaBadMagic);
+			String javaTargetMismatch = error(() -> openRead(java.map, wrong, false));
 			assertEquals("Modification map file does not correspond to target: " + java.map,
-				error(() -> openRead(java.map, wrong, true)));
-			assertEquals("Modification map file does not correspond to target: " + nativeFixture.map,
-				error(() -> openRead(nativeFixture.map, wrong, true)));
+				javaTargetMismatch);
+
+			Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+			assertEquals(javaBadMagic, error(() -> openRead(bad, java.target, true)));
+			assertEquals(javaTargetMismatch, error(() -> openRead(java.map, wrong, true)));
 		}
 		finally {
 			wrong.dispose();
 		}
+	}
+
+	@Test
+	public void existingMapUpdateUsesPersistedIndexCountAfterTruncateRegrow() throws Exception {
+		byte[] javaData = updateAfterTruncateRegrow("update-java", false);
+		assertEquals(3, javaData.length);
+		assertEquals("changed bit 10 must be cleared", 0, javaData[1] & (1 << 2));
+
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		byte[] nativeData = updateAfterTruncateRegrow("update-native", true);
+		assertArrayEquals(javaData, nativeData);
+		assertEquals("changed bit 10 must be cleared", 0, nativeData[1] & (1 << 2));
+	}
+
+	@Test
+	public void nativeOpenDisposesHandleWhenPostOpenInitializationFails() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		System.setProperty(B1, "true");
+		File map = new File(dir, "cleanup.map");
+		LocalManagedBufferFile old = managed("cleanup-old");
+		LocalManagedBufferFile target = managed("cleanup-target");
+		NativeChangeMapBackend backend = NativeChangeMapBackend.tryLoad();
+		assertNotNull(backend);
+		Field openReadField = NativeChangeMapBackend.class.getDeclaredField("openReadH");
+		openReadField.setAccessible(true);
+		MethodHandle originalOpenRead = (MethodHandle) openReadField.get(backend);
+		try {
+			ChangeMapFile writer = new ChangeMapFile(map, old, target);
+			writer.bufferChanged(10, false);
+			writer.close();
+
+			lastOpenedHandle = 0;
+			openReadField.set(backend, recordingOpenRead(originalOpenRead));
+			File missing = new File(dir, "missing.map") {
+				@Override
+				public String getAbsolutePath() {
+					return map.getAbsolutePath();
+				}
+			};
+			assertTrue(error(() -> new ChangeMapFile(missing, target)).contains("missing.map"));
+			assertTrue("native open must have succeeded", lastOpenedHandle != 0);
+			try {
+				backend.isValidFor(lastOpenedHandle, target.getFileId());
+				fail("post-open failure leaked a live native handle");
+			}
+			catch (IllegalStateException e) {
+				assertTrue(e.getMessage(), e.getMessage().endsWith("bad handle"));
+			}
+		}
+		finally {
+			openReadField.set(backend, originalOpenRead);
+			if (lastOpenedHandle != 0) {
+				try { backend.dispose(lastOpenedHandle); } catch (IOException ignored) { }
+			}
+			old.dispose();
+			target.dispose();
+		}
+	}
+
+	@Test
+	public void cachedChangeMapBackendStillHonorsL0Switch() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		NativeChangeMapBackend loaded = NativeChangeMapBackend.tryLoad();
+		assertNotNull(loaded);
+		assertSame(loaded, NativeChangeMapBackend.tryLoad());
+		System.clearProperty(L0);
+		assertNull(NativeChangeMapBackend.tryLoad());
+		System.setProperty(L0, "true");
+		assertSame(loaded, NativeChangeMapBackend.tryLoad());
 	}
 
 	@Test
@@ -260,6 +340,68 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 		}
 	}
 
+	private byte[] updateAfterTruncateRegrow(String tag, boolean nativeMode) throws Exception {
+		System.setProperty(L0, Boolean.toString(nativeMode));
+		System.setProperty(B1, Boolean.toString(nativeMode));
+		File map = new File(dir, tag + ".map");
+		LocalManagedBufferFile old = managedOpenForUpdate(tag + "-old");
+		LocalManagedBufferFile target = managedOpenForUpdate(tag + "-target");
+		try {
+			ChangeMapFile writer = new ChangeMapFile(map, old, old);
+			try {
+				assertEquals(nativeMode, nativeHandle(writer) != 0);
+				writer.bufferChanged(10, false);
+			}
+			finally {
+				writer.close();
+			}
+
+			old.truncate(5);
+			target.truncate(5);
+			target.put(new DataBuffer(SIZE), 16);
+			assertEquals(5, old.getIndexCount());
+			assertEquals(17, target.getIndexCount());
+			LocalBufferFile persisted = new LocalBufferFile(map, true);
+			try {
+				assertEquals(17, persisted.getParameter("~MF.IndexCnt"));
+			}
+			finally {
+				persisted.close();
+			}
+
+			writer = new ChangeMapFile(map, old, target);
+			try {
+				assertEquals(nativeMode, nativeHandle(writer) != 0);
+				writer.bufferChanged(10, true);
+				return writer.getModData();
+			}
+			finally {
+				writer.close();
+			}
+		}
+		finally {
+			old.dispose();
+			target.dispose();
+		}
+	}
+
+	private MethodHandle recordingOpenRead(MethodHandle delegate) throws ReflectiveOperationException {
+		MethodType type = MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class,
+			long.class, int.class, MethodHandle.class);
+		MethodHandle interceptor = MethodHandles.lookup()
+			.findVirtual(getClass(), "openReadAndRecord", type).bindTo(this);
+		return MethodHandles.insertArguments(interceptor, 4, delegate);
+	}
+
+	private int openReadAndRecord(MemorySegment out, MemorySegment path, long targetId,
+			int targetCount, MethodHandle delegate) throws Throwable {
+		int rc = (int) delegate.invokeWithArguments(out, path, targetId, targetCount);
+		if (rc == 0) {
+			lastOpenedHandle = out.get(ValueLayout.JAVA_LONG, 0);
+		}
+		return rc;
+	}
+
 	private Fixture fixture(String tag, boolean nativeMode) throws Exception {
 		System.setProperty(L0, Boolean.toString(nativeMode));
 		System.setProperty(B1, Boolean.toString(nativeMode));
@@ -309,25 +451,44 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 	}
 
 	private LocalManagedBufferFile managed(String tag, boolean versionUpdateEnabled) throws Exception {
-		File file = new File(dir, tag + ".bf");
-		BufferFileManager mgr = new DummyBufferFileMgr(dir, tag, false, false) {
-			@Override
-			public File getChangeMapFile() {
-				return new File(dir, tag + ".map");
-			}
-		};
+		BufferFileManager mgr = bufferFileManager(tag);
+		LocalManagedBufferFile result = managedOpenForUpdate(tag, mgr);
+		result.close();
+		return new LocalManagedBufferFile(mgr, versionUpdateEnabled, -1, 1);
+	}
+
+	private LocalManagedBufferFile managedOpenForUpdate(String tag) throws Exception {
+		return managedOpenForUpdate(tag, bufferFileManager(tag));
+	}
+
+	private LocalManagedBufferFile managedOpenForUpdate(String tag, BufferFileManager mgr)
+			throws Exception {
 		LocalManagedBufferFile result = new LocalManagedBufferFile(SIZE, mgr, 1);
 		result.setFileId(tag.hashCode() & 0x7fffffffL);
 		for (int i = 0; i < 17; i++) {
 			result.put(new DataBuffer(SIZE), i);
 		}
-		result.close();
-		return new LocalManagedBufferFile(mgr, versionUpdateEnabled, -1, 1);
+		return result;
+	}
+
+	private BufferFileManager bufferFileManager(String tag) {
+		return new DummyBufferFileMgr(dir, tag, false, false) {
+			@Override
+			public File getChangeMapFile() {
+				return new File(dir, tag + ".map");
+			}
+		};
 	}
 
 	private File badFile() throws Exception {
 		File file = new File(dir, "bad.map");
-		Files.write(file.toPath(), new byte[] { 1, 2, 3 });
+		LocalBufferFile raw = new LocalBufferFile(file, SIZE);
+		try {
+			raw.setParameter("~MF.ModMapFile", 0x73D9A3BD);
+		}
+		finally {
+			raw.close();
+		}
 		return file;
 	}
 
