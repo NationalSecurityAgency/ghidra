@@ -203,7 +203,7 @@ impl RecoveryFile {
         if count < 0 {
             return Err(GbfError::illegal_arg("Bad index count"));
         }
-        self.mark_modified();
+        self.mark_modified()?;
         for index in self.index_count..count {
             self.remove_buffer(index)?;
         }
@@ -219,7 +219,7 @@ impl RecoveryFile {
                 return Err(GbfError::illegal_arg("Bad buffer index"));
             }
         }
-        self.mark_modified();
+        self.mark_modified()?;
         self.free_indexes = indexes.to_vec();
         self.free_indexes.sort_unstable();
         for &index in indexes {
@@ -237,7 +237,7 @@ impl RecoveryFile {
         if data.len() != self.file.buffer_size() {
             return Err(GbfError::illegal_arg("Bad buffer size"));
         }
-        self.mark_modified();
+        self.mark_modified()?;
         let physical = match self.map.get(id) {
             Some(index) => index,
             None => {
@@ -266,7 +266,7 @@ impl RecoveryFile {
     /// Remove a source buffer from the map and return its physical index to LIFO.
     pub fn remove_buffer(&mut self, id: i32) -> Result<(), GbfError> {
         self.check_writable()?;
-        self.mark_modified();
+        self.mark_modified()?;
         if let Some(index) = self.map.remove(id) {
             self.indexes.free_index(index);
         }
@@ -293,14 +293,14 @@ impl RecoveryFile {
     /// Set a user parameter, including reserved names for Java compatibility.
     pub fn set_user_parameter(&mut self, name: &str, value: i32) -> Result<(), GbfError> {
         self.check_writable()?;
-        self.mark_modified();
+        self.mark_modified()?;
         self.file.set_param(name, value)
     }
 
     /// Clear user parameters while preserving every internal recovery key.
     pub fn clear_user_parameters(&mut self) -> Result<(), GbfError> {
         self.check_writable()?;
-        self.mark_modified();
+        self.mark_modified()?;
         let order = self.file.param_names();
         let mut internal = Vec::new();
         for name in order.iter().filter(|name| name.starts_with(PREFIX)) {
@@ -333,6 +333,8 @@ impl RecoveryFile {
             return Ok(());
         }
         if !self.read_only && self.modified {
+            // Be defensive if a future mutator reaches close without invalidating.
+            self.invalidate()?;
             self.save_chain(self.map_keys(), self.map_index, true)?;
             self.save_chain(self.free_indexes.clone(), self.free_index, false)?;
             self.file.set_param(COUNT_KEY, self.index_count)?;
@@ -345,16 +347,23 @@ impl RecoveryFile {
                 .duration_since(UNIX_EPOCH)
                 .map_err(|e| GbfError::io(e.to_string()))?
                 .as_millis() as i64;
-            self.timestamp = now;
             self.file.set_param(TIME_HI, (now >> 32) as i32)?;
             self.file.set_param(TIME_LOW, now as i32)?;
-            // Data must reach stable storage before the valid bit is written.
+
+            // Persist every non-valid header field and the physical free chain
+            // before publishing. BufferFile::close writes valid=1 and performs
+            // the final sync before releasing the handle.
+            self.file.set_param(VALID_KEY, 0)?;
+            self.file.write_header()?;
             self.file.sync_data()?;
             self.file.set_param(VALID_KEY, VALID)?;
+            self.file.close()?;
+            self.timestamp = now;
             self.valid = true;
             self.modified = false;
+        } else {
+            self.file.close()?;
         }
-        self.file.close()?;
         self.read_only = true;
         self.closed = true;
         Ok(())
@@ -375,14 +384,20 @@ impl RecoveryFile {
         Ok(())
     }
 
-    fn mark_modified(&mut self) {
+    fn mark_modified(&mut self) -> Result<(), GbfError> {
+        self.invalidate()?;
+        self.modified = true;
+        Ok(())
+    }
+
+    fn invalidate(&mut self) -> Result<(), GbfError> {
         if self.valid {
-            self.file
-                .set_param(VALID_KEY, 0)
-                .expect("in-memory parameter update");
+            self.file.set_param(VALID_KEY, 0)?;
+            self.file.write_header()?;
+            self.file.sync_data()?;
             self.valid = false;
         }
-        self.modified = true;
+        Ok(())
     }
 
     fn map_keys(&self) -> Vec<i32> {
@@ -525,15 +540,9 @@ impl RecoveryFile {
             let value = entries.get(position).copied().unwrap_or(-1);
             if is_map {
                 write_i32(&mut data, offset, value);
-                write_i32(
-                    &mut data,
-                    offset + 4,
-                    if position < entries.len() {
-                        self.map.get(value).expect("map key")
-                    } else {
-                        -1
-                    },
-                );
+                if position < entries.len() {
+                    write_i32(&mut data, offset + 4, self.map.get(value).expect("map key"));
+                }
                 offset += 8;
             } else {
                 write_i32(&mut data, offset, value);
@@ -580,13 +589,6 @@ mod tests {
         path
     }
 
-    fn raw(path: &Path) -> Vec<u8> {
-        let mut bytes = std::fs::read(path).unwrap();
-        let block_size = i32::from_be_bytes(bytes[20..24].try_into().unwrap()) as usize;
-        bytes.drain(..block_size);
-        bytes
-    }
-
     fn header(path: &Path) -> gbf::Header {
         let bytes = std::fs::read(path).unwrap();
         let size = i32::from_be_bytes(bytes[20..24].try_into().unwrap()) as usize;
@@ -594,15 +596,19 @@ mod tests {
     }
 
     fn block(path: &Path, index: i32) -> Vec<u8> {
-        let bytes = raw(path);
-        let size = header(path).block_size as usize;
-        bytes[index as usize * size + 5..(index as usize + 1) * size].to_vec()
+        stored_block(path, index)[5..].to_vec()
     }
 
-    fn patch_block(path: &Path, index: i32, offset: usize, bytes: &[u8]) {
+    fn stored_block(path: &Path, index: i32) -> Vec<u8> {
+        let bytes = std::fs::read(path).unwrap();
+        let size = header(path).block_size as usize;
+        let start = (index as usize + 1) * size;
+        bytes[start..start + size].to_vec()
+    }
+
+    fn patch_bytes(path: &Path, offset: usize, bytes: &[u8]) {
         let mut contents = std::fs::read(path).unwrap();
-        let start = (index as u64 + 1) * header(path).block_size as u64 + 5 + offset as u64;
-        contents[start as usize..start as usize + bytes.len()].copy_from_slice(bytes);
+        contents[offset..offset + bytes.len()].copy_from_slice(bytes);
         let mut writer = OpenOptions::new()
             .write(true)
             .truncate(true)
@@ -612,16 +618,30 @@ mod tests {
         writer.sync_all().unwrap();
     }
 
+    fn patch_block(path: &Path, index: i32, offset: usize, bytes: &[u8]) {
+        let start = (index as u64 + 1) * header(path).block_size as u64 + 5 + offset as u64;
+        patch_bytes(path, start as usize, bytes);
+    }
+
+    fn patch_stored_block(path: &Path, index: i32, bytes: &[u8]) {
+        let start = (index as usize + 1) * header(path).block_size as usize;
+        patch_bytes(path, start, bytes);
+    }
+
+    fn patch_prefix(path: &Path, index: i32, prefix: gbf::BlockPrefix) {
+        let start = (index as u64 + 1) * header(path).block_size as u64;
+        patch_bytes(path, start as usize, &gbf::encode_block_prefix(&prefix));
+    }
+
+    fn restore_header(path: &Path, head: &gbf::Header) {
+        let encoded = gbf::encode_header(head).unwrap();
+        patch_bytes(path, 0, &encoded);
+    }
+
     fn patch_header(path: &Path, edit: impl FnOnce(&mut gbf::Header)) {
-        let bytes = std::fs::read(path).unwrap();
-        let len = bytes.len() as u64;
         let mut head = header(path);
         edit(&mut head);
-        let encoded = gbf::encode_header(&head).unwrap();
-        let mut file = OpenOptions::new().write(true).open(path).unwrap();
-        file.write_all(&encoded).unwrap();
-        file.sync_all().unwrap();
-        let _ = len;
+        restore_header(path, &head);
     }
 
     fn put(file: &mut RecoveryFile, id: i32, byte: u8) {
@@ -640,6 +660,46 @@ mod tests {
         assert_eq!(head.param(SRC_HI), Some(0x11223344));
         assert_eq!(head.param(SRC_LOW), Some(1432778632));
         assert_eq!(head.param(COUNT_KEY), Some(100));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn new_map_node_leaves_terminator_physical_word_zero() {
+        let (path, mut file) = create("map-terminator-zero", 1019);
+        put(&mut file, 7, 1);
+        file.close().unwrap();
+        let map = header(&path).param(MAP_KEY).unwrap();
+        let node = block(&path, map);
+        assert_eq!(read_i32(&node, 4).unwrap(), 7);
+        assert_eq!(read_i32(&node, 8).unwrap(), 0);
+        assert_eq!(read_i32(&node, 12).unwrap(), -1);
+        assert_eq!(
+            read_i32(&node, 16).unwrap(),
+            0,
+            "Java writes only the terminator source word"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn reused_map_node_preserves_terminator_physical_word() {
+        let (path, mut file) = create("map-terminator-stale", 1019);
+        put(&mut file, 0, 1);
+        put(&mut file, 1, 2);
+        file.close().unwrap();
+        let map = header(&path).param(MAP_KEY).unwrap();
+        assert_eq!(read_i32(&block(&path, map), 16).unwrap(), 1);
+
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        write.remove_buffer(1).unwrap();
+        write.close().unwrap();
+        let node = block(&path, map);
+        assert_eq!(read_i32(&node, 12).unwrap(), -1);
+        assert_eq!(
+            read_i32(&node, 16).unwrap(),
+            1,
+            "the old physical word is stale tail, not a terminator field"
+        );
         std::fs::remove_file(path).unwrap();
     }
 
@@ -675,6 +735,75 @@ mod tests {
     }
 
     #[test]
+    fn invalidation_sync_failure_stops_first_in_place_mutation() {
+        let (path, mut file) = create("invalidate-sync-failure", 1019);
+        put(&mut file, 7, 1);
+        file.close().unwrap();
+        let original = block(&path, 0);
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        write.file.fail_sync_at(1);
+        let error = write
+            .put_buffer(7, &vec![2; write.file.buffer_size()])
+            .expect_err("invalidation failure must stop the mutation");
+        assert_eq!(error, GbfError::io("injected sync failure"));
+        assert_eq!(header(&path).param(VALID_KEY), Some(0));
+        assert_eq!(block(&path, 0), original, "buffer data must be unchanged");
+        assert!(
+            !write.modified,
+            "failed mutation must not mark the object modified"
+        );
+        assert!(!write.closed);
+        assert!(!write.file.is_closed_for_test());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn close_pre_valid_sync_failure_leaves_snapshot_invalid_and_open() {
+        let (path, mut file) = create("close-pre-valid-sync-failure", 1019);
+        put(&mut file, 7, 1);
+        file.close().unwrap();
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        put(&mut write, 7, 2); // successful invalidation is sync call 1
+        write.file.fail_sync_at(2);
+        let error = write
+            .close()
+            .expect_err("pre-valid sync failure must propagate");
+        assert_eq!(error, GbfError::io("injected sync failure"));
+        assert_eq!(header(&path).param(VALID_KEY), Some(0));
+        assert!(!write.is_valid_for(0x1122_3344_5566_7788));
+        assert!(!write.valid);
+        assert!(write.modified);
+        assert!(!write.closed);
+        assert!(!write.file.is_closed_for_test());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn close_final_sync_failure_does_not_claim_valid_or_closed() {
+        let (path, mut file) = create("close-final-sync-failure", 1019);
+        put(&mut file, 7, 1);
+        file.close().unwrap();
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        put(&mut write, 7, 2); // successful invalidation is sync call 1
+        write.file.fail_sync_at(3); // pre-valid metadata sync is call 2
+        let error = write
+            .close()
+            .expect_err("final sync failure must propagate");
+        assert_eq!(error, GbfError::io("injected sync failure"));
+        assert_eq!(
+            header(&path).param(VALID_KEY),
+            Some(VALID),
+            "the final header write reaches disk before its sync fails"
+        );
+        assert!(!write.is_valid_for(0x1122_3344_5566_7788));
+        assert!(!write.valid);
+        assert!(write.modified);
+        assert!(!write.closed);
+        assert!(!write.file.is_closed_for_test());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn map_and_free_chains_grow_reuse_next_and_keep_stale_tails() {
         let path = path("chains");
         let mut file =
@@ -688,42 +817,69 @@ mod tests {
         let head = header(&path);
         assert_eq!(head.param(MAP_KEY), Some(130));
         assert_eq!(head.param(FREE_KEY), Some(133));
-        let first = block(&path, 130);
-        assert_eq!(read_i32(&first, 0).unwrap(), 131);
+        assert_eq!(read_i32(&block(&path, 130), 0).unwrap(), 131);
         assert_eq!(read_i32(&block(&path, 131), 0).unwrap(), 132);
         assert_eq!(read_i32(&block(&path, 132), 0).unwrap(), -1);
         assert_eq!(&block(&path, 131)[504..], &[0; 3]);
         assert_eq!(read_i32(&block(&path, 133), 0).unwrap(), 134);
 
-        let before = block(&path, 130);
-        let original_free = block(&path, 133);
+        // Establish an existing physical-free node so shrinking must retain it
+        // while extending the chain with newly removed map buffers.
+        let mut prepare =
+            RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        prepare.remove_buffer(129).unwrap();
+        prepare.close().unwrap();
+        drop(prepare);
+        let before_header = header(&path);
+        assert_eq!(before_header.first_free_index, 129);
+        let original_nodes: Vec<(i32, Vec<u8>)> = [130, 131, 132, 133, 134]
+            .into_iter()
+            .map(|index| (index, stored_block(&path, index)))
+            .collect();
+        let original_physical_free = stored_block(&path, 129);
+
         let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
         write.set_free_index_list(&[269, 268]).unwrap();
-        for id in (0..130).rev() {
+        for id in (0..129).rev() {
             if id > 5 {
                 write.remove_buffer(id).unwrap();
             }
         }
         write.close().unwrap();
-        let after = block(&path, 130);
+        for (index, before) in original_nodes {
+            let after = stored_block(&path, index);
+            match index {
+                130 => {
+                    assert_eq!(read_i32(&after[5..], 0).unwrap(), 131);
+                    assert_eq!(&before[65..], &after[65..], "stale map tail must survive");
+                }
+                133 => {
+                    assert_eq!(read_i32(&after[5..], 0).unwrap(), 134);
+                    assert_eq!(&before[21..], &after[21..], "stale free tail must survive");
+                }
+                _ => assert_eq!(
+                    after, before,
+                    "downstream old node {index} must be retained"
+                ),
+            }
+        }
+
+        let after_header = header(&path);
         assert_eq!(
-            read_i32(&after, 0).unwrap(),
-            131,
-            "stale next pointer is retained"
+            after_header.first_free_index,
+            before_header.first_free_index
         );
-        assert_eq!(&before[60..], &after[60..], "stale map tail must survive");
-        assert_eq!(read_i32(&original_free, 0).unwrap(), 134);
-        let new_free = block(&path, 133);
+        let physical_free = stored_block(&path, 129);
+        assert_eq!(physical_free[0], gbf::EMPTY_BUFFER);
+        assert_eq!(read_i32(&physical_free, 1).unwrap(), 128);
         assert_eq!(
-            read_i32(&new_free, 0).unwrap(),
-            134,
-            "stale next pointer is retained"
+            physical_free[5..],
+            original_physical_free[5..],
+            "physical-free payload must not be cleared"
         );
-        assert_eq!(
-            &original_free[16..],
-            &new_free[16..],
-            "stale free tail must survive"
-        );
+        let mut reopened = BufferFile::open(&path, true).unwrap();
+        assert_eq!(reopened.get_free_indexes(), (6..=129).collect::<Vec<_>>());
+        reopened.close().unwrap();
         std::fs::remove_file(path).unwrap();
     }
 
@@ -746,6 +902,24 @@ mod tests {
         assert_eq!(write.map.get(90), Some(0));
         assert_eq!(write.map.get(91), Some(1));
         write.close().unwrap();
+        drop(write);
+
+        let head = header(&path);
+        let free = head.param(FREE_KEY).unwrap();
+        assert_eq!(head.param(FREE_SIZE_KEY), Some(5));
+        let node = block(&path, free);
+        assert_eq!(
+            (4..24)
+                .step_by(4)
+                .map(|offset| read_i32(&node, offset).unwrap())
+                .collect::<Vec<_>>(),
+            [0, 1, 2, 3, 4],
+            "source free entries must be persisted in ascending order"
+        );
+        assert_eq!(read_i32(&node, 24).unwrap(), -1);
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert_eq!(read.free_indexes, [0, 1, 2, 3, 4]);
+        read.close().unwrap();
         std::fs::remove_file(path).unwrap();
     }
 
@@ -894,7 +1068,19 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_free_size_entry_and_cycle_are_rejected() {
+    fn corrupt_free_cases_are_independent_and_cover_bounds_empty_and_size() {
+        #[derive(Debug, Clone, Copy)]
+        enum Corruption {
+            BadHeadNegative,
+            BadHeadOutOfRange,
+            BadNextNegative,
+            BadNextOutOfRange,
+            CyclicNext,
+            EmptyNode,
+            SizeTooSmall,
+            SizeTooLarge,
+        }
+
         let path = path("bad-free");
         let mut write =
             RecoveryFile::create(&path, 0x1122_3344_5566_7788, 200, 507, Vec::new()).unwrap();
@@ -902,31 +1088,78 @@ mod tests {
             .set_free_index_list(&(0..130).collect::<Vec<_>>())
             .unwrap();
         write.close().unwrap();
-        let free = header(&path).param(FREE_KEY).unwrap();
-        for (offset, bytes) in [
-            (0, free.to_be_bytes().as_slice()),
-            (4, (-2i32).to_be_bytes().as_slice()),
+        let original_header = header(&path);
+        let free = original_header.param(FREE_KEY).unwrap();
+        let original_node = stored_block(&path, free);
+        assert_eq!(read_i32(&original_node[5..], 0).unwrap(), free + 1);
+
+        for corruption in [
+            Corruption::BadHeadNegative,
+            Corruption::BadHeadOutOfRange,
+            Corruption::BadNextNegative,
+            Corruption::BadNextOutOfRange,
+            Corruption::CyclicNext,
+            Corruption::EmptyNode,
+            Corruption::SizeTooSmall,
+            Corruption::SizeTooLarge,
         ] {
-            patch_block(&path, free, offset, bytes);
+            patch_stored_block(&path, free, &original_node);
+            restore_header(&path, &original_header);
+            match corruption {
+                Corruption::BadHeadNegative => patch_header(&path, |head| {
+                    if let Some((_, value)) =
+                        head.params.iter_mut().find(|(name, _)| name == FREE_KEY)
+                    {
+                        *value = -2;
+                    }
+                }),
+                Corruption::BadHeadOutOfRange => patch_header(&path, |head| {
+                    if let Some((_, value)) =
+                        head.params.iter_mut().find(|(name, _)| name == FREE_KEY)
+                    {
+                        *value = 999;
+                    }
+                }),
+                Corruption::BadNextNegative => {
+                    patch_block(&path, free, 0, &(-2i32).to_be_bytes());
+                }
+                Corruption::BadNextOutOfRange => {
+                    patch_block(&path, free, 0, &999i32.to_be_bytes());
+                }
+                Corruption::CyclicNext => patch_block(&path, free, 0, &free.to_be_bytes()),
+                Corruption::EmptyNode => patch_prefix(
+                    &path,
+                    free,
+                    gbf::BlockPrefix {
+                        flags: gbf::EMPTY_BUFFER,
+                        id: -1,
+                    },
+                ),
+                Corruption::SizeTooSmall => patch_header(&path, |head| {
+                    if let Some((_, value)) = head
+                        .params
+                        .iter_mut()
+                        .find(|(name, _)| name == FREE_SIZE_KEY)
+                    {
+                        *value = 129;
+                    }
+                }),
+                Corruption::SizeTooLarge => patch_header(&path, |head| {
+                    if let Some((_, value)) = head
+                        .params
+                        .iter_mut()
+                        .find(|(name, _)| name == FREE_SIZE_KEY)
+                    {
+                        *value = 131;
+                    }
+                }),
+            }
             assert_eq!(
                 RecoveryFile::open_read(&path).unwrap_err().message(),
-                BAD_FREE
+                BAD_FREE,
+                "independent corruption case: {corruption:?}"
             );
         }
-        patch_block(&path, free, 0, &(-1i32).to_be_bytes());
-        patch_header(&path, |head| {
-            if let Some((_, value)) = head
-                .params
-                .iter_mut()
-                .find(|(name, _)| name == FREE_SIZE_KEY)
-            {
-                *value = 131;
-            }
-        });
-        assert_eq!(
-            RecoveryFile::open_read(&path).unwrap_err().message(),
-            BAD_FREE
-        );
         std::fs::remove_file(path).unwrap();
     }
 

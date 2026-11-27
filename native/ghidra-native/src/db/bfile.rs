@@ -73,6 +73,10 @@ pub struct BufferFile {
     param_order: Option<Vec<String>>,
     /// Free buffer indexes, always kept in ascending order.
     free_indexes: Vec<i32>,
+    #[cfg(test)]
+    sync_fail_at: Option<usize>,
+    #[cfg(test)]
+    sync_calls: usize,
 }
 
 impl BufferFile {
@@ -118,6 +122,10 @@ impl BufferFile {
             temporary: true,
             param_order: None,
             free_indexes: Vec::new(),
+            #[cfg(test)]
+            sync_fail_at: None,
+            #[cfg(test)]
+            sync_calls: 0,
         };
         bf.write_header()?;
         Ok(bf)
@@ -153,6 +161,10 @@ impl BufferFile {
             temporary: false,
             param_order: None,
             free_indexes: Vec::new(),
+            #[cfg(test)]
+            sync_fail_at: None,
+            #[cfg(test)]
+            sync_calls: 0,
         };
         bf.free_indexes = bf.load_free_indexes()?;
         Ok(bf)
@@ -249,12 +261,31 @@ impl BufferFile {
     /// This uses `sync_all` (`FlushFileBuffers` on Windows), so header/metadata
     /// updates are durable too; unlike `flush()`, failure must be propagated.
     pub fn sync_data(&mut self) -> Result<(), GbfError> {
+        #[cfg(test)]
+        {
+            self.sync_calls += 1;
+            if self.sync_fail_at == Some(self.sync_calls) {
+                return Err(GbfError::io("injected sync failure"));
+            }
+        }
         self.flush()?;
         let file = self
             .file
             .as_mut()
             .ok_or_else(|| GbfError::io("File is closed"))?;
         file.sync_all().map_err(io_err)
+    }
+
+    /// Fail one selected `sync_data` call in unit tests. Production builds have
+    /// no fault-injection state and always execute the real `sync_all` below.
+    #[cfg(test)]
+    pub(crate) fn fail_sync_at(&mut self, call: usize) {
+        self.sync_fail_at = Some(call);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_closed_for_test(&self) -> bool {
+        self.closed
     }
 
     /// Bring the file into the requested read-only state; `true` when it changed.
@@ -1154,29 +1185,14 @@ mod tests {
         cleanup(&path);
     }
 
-    fn non_durable_device() -> File {
-        #[cfg(windows)]
-        return OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open("NUL")
-            .unwrap();
-        #[cfg(unix)]
-        return OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open("/dev/null")
-            .unwrap();
-    }
-
     #[test]
-    fn sync_data_propagates_real_flush_file_buffers_failure() {
+    fn sync_data_propagates_injected_sync_failure() {
         let path = temp_path("sync-failure");
         cleanup(&path);
         let mut f = BufferFile::create(&path, 1019).unwrap();
-        f.file = Some(non_durable_device());
-        let error = f.sync_data().expect_err("device cannot be flushed");
-        assert!(!error.message().is_empty());
+        f.fail_sync_at(1);
+        let error = f.sync_data().expect_err("sync failure must propagate");
+        assert_eq!(error, GbfError::io("injected sync failure"));
         cleanup(&path);
     }
 
@@ -1185,13 +1201,24 @@ mod tests {
         let path = temp_path("close-sync-failure");
         cleanup(&path);
         let mut f = BufferFile::create(&path, 1019).unwrap();
-        f.file = Some(non_durable_device());
+        f.put_buffer(0, 7, false, Some(&payload(3, 1019))).unwrap();
+        f.set_free_indexes(&[0]).unwrap();
+        f.set_param("written-before-sync", 9).unwrap();
+        f.fail_sync_at(1);
         let error = f.close().expect_err("close must not swallow sync failure");
-        assert!(!error.message().is_empty());
+        assert_eq!(error, GbfError::io("injected sync failure"));
         assert!(
             !f.closed,
             "failed close must retain the handle for diagnosis"
         );
+        assert!(f.file.is_some());
+        let disk = BufferFile::open(&path, true).unwrap();
+        assert_eq!(disk.get_param("written-before-sync"), Some(9));
+        assert_eq!(disk.get_free_indexes(), [0]);
+        drop(disk);
+        // The one-shot failure is past, so the still-open handle can retry close.
+        f.close().unwrap();
+        assert!(f.closed);
         cleanup(&path);
     }
 }

@@ -216,9 +216,18 @@ mod tests {
         assert_eq!(table.size(), 10);
         assert_eq!(table.get(3), Some(30));
         assert_eq!(table.get(999), None);
+        let hole = table.find_key(36).unwrap();
+        let next_free = table.free_ptr;
         assert_eq!(table.remove(36), Some(360));
         assert_eq!(table.remove(36), None);
+        assert_eq!(table.free_ptr, hole);
         table.put(70, 700);
+        assert_eq!(
+            table.find_key(70),
+            Some(hole),
+            "the smallest compact-index hole must be reused"
+        );
+        assert_eq!(table.free_ptr, next_free);
         assert_eq!(
             table.keys(),
             [-2147483648, 3, 5, 122, 88, 52, 17, -1, 70, 71]
@@ -266,6 +275,57 @@ mod tests {
         );
         assert_eq!(grown.get(17), Some(17));
         assert_eq!(grown.get(70), Some(700));
+    }
+
+    #[test]
+    fn java_collision_chain_deletes_head_middle_and_tail_and_reuses_holes() {
+        for (removed, expected_keys, expected_hole) in [
+            (75, vec![38, 1, 100], 2),
+            (38, vec![75, 1, 100], 1),
+            (1, vec![75, 38, 100], 0),
+        ] {
+            let mut table = IntIntHashtable::new();
+            for key in [1, 38, 75] {
+                table.put(key, key * 10);
+            }
+            assert_eq!(table.index_capacity(), 37);
+            assert_eq!(table.keys(), [75, 38, 1]);
+            assert_eq!(table.heads[1], 2);
+            assert_eq!(table.links[2], 1);
+            assert_eq!(table.links[1], 0);
+            assert_eq!(table.links[0], END);
+
+            assert_eq!(table.find_key(removed), Some(expected_hole));
+            let next_free = table.free_ptr;
+            assert_eq!(table.remove(removed), Some(removed * 10));
+            assert_eq!(table.keys(), expected_keys[..2]);
+            assert_eq!(table.free_ptr, expected_hole);
+            table.put(100, 1000);
+            assert_eq!(table.find_key(100), Some(expected_hole));
+            assert_eq!(table.free_ptr, next_free);
+            assert_eq!(table.keys(), expected_keys);
+        }
+    }
+
+    #[test]
+    fn java_collision_chain_order_survives_growth_to_131() {
+        let mut table = IntIntHashtable::new();
+        for key in 0..38 {
+            table.put(key, key);
+        }
+        assert_eq!(table.index_capacity(), 131);
+        assert_eq!(table.capacity(), 131);
+        // Key 1 already exists; 132 and 263 collide with it after rehashing.
+        table.put(1, 10);
+        table.put(132, 1320);
+        table.put(263, 2630);
+        assert_eq!(table.heads[1], 39);
+        assert_eq!(table.links[39], 38);
+        assert_eq!(table.links[38], 1);
+        assert_eq!(table.links[1], END);
+        assert_eq!(table.keys()[..6], [0, 263, 132, 1, 2, 3]);
+        assert_eq!(table.size(), 40);
+        assert_eq!(table.get(263), Some(2630));
     }
 
     #[test]
