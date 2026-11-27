@@ -17,6 +17,7 @@
 
 ### 非目标（本步不做）
 - 不动 `db` 包（Table、B+ 树、DBRecord 等），这是 L1 的范围。
+  > **限定（2026-11-27 审计）**：此"不动"是 L0 阶段性的。DA32 之后 `BufferMgr` 已变为门面（`enum Impl`）、`JavaBufferMgr` 作为 change-map 源长期保留，因此 L1 的边界不是"零改动"，而是"在门面之下迁引擎"。详见 `l1-scope-audit.md`。
 - 不动远程和 RMI（`RemoteManagedBufferFileHandle`、`RemoteBufferFileHandle`、GhidraServer），只替换它们底下的本地文件。
 - 不改 `.gbf` 格式，不加 checksum、版本字段或任何新结构。
 - 不改 FileSystem 模块（`PackedDatabase` / `VersionedDatabase` / `PrivateDatabase`）。
