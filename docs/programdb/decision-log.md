@@ -892,6 +892,36 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 
 - DA49：已落地（G3 第2步 4/4 PASS；回写 `MVP-ACCEPTANCE.md` §0 表 / §4.1 / §7；仍缺跨架构与旧版本）。
 
+---
+
+## DA50 — L1 设计裁决：推翻 DA32 决定部分（成本摸底先行）、删 Java 限定存储层、linux/mac 后移（2026-11-27）
+
+用户 m12489 要求审阅 `design/l1-design.md`（97 行草案），协调者 m12495 提出 A1–A6 / B1–B3 / C1–C2 待确认项；用户 m12496 拍板 A1/A2/A3/B1，其余待决。本文回写 `l1-design.md`，并用本 DA 固化裁决。
+
+### 决定
+
+| 项 | 裁决 | 落地位置 |
+|---|---|---|
+| **A1（DA32）** | **推翻 DA32 的决定部分**（`JavaBufferMgr` 由"长期实现"→"临时回退、L1′ 删除"）；**事实部分保留**（打开周期程序库因 change-map 回退走 Java、native downcall=0）。**排期前置：先花 1–2 天把 change-map / 版本文件 / 恢复快照迁 Rust 的成本摸清楚，再排进计划**——出估算不出实现 | `l1-design.md` §3 第 2 条、§3.1、§9 |
+| **A2（删 Java 范围）** | L1′ 的"删 Java"**只删存储层双实现**（`JavaBufferMgr`、Java B+ 树、`db.buffers` Java 后端）；**门面层保留**（`db.*` 公开签名/可继承性/异常类型、`DBRecord` 值对象、迭代器接口）。Java 整体退场属更后续阶段，不是 L1′ 目标 | `l1-design.md` §1 |
+| **A3（平台范围）** | linux_x86_64 与 mac 通过 G1–G5 **移出 L1 删除前提，拆到后续阶段**；L1/L1′ 只覆盖当前有 native 内核的 Windows x86-64 | `l1-design.md` §5-4、§6 |
+| **B1（判据）** | §2.1 按实例判据已由用户改进落地：**身份 native + 该实例 `handleCalls>0` + change-map 回退 WARN=0**。"native 调用次数>0"作废——DA49 的 `nativeBuffers downcalls≈99,428` 来自文件层/scratch pad/内置档案库，程序库仍 Java 回退，是 G7 no-op 陷阱重演 | `l1-design.md` §2.1（用户自改） |
+
+### 证据与理由
+
+- A1：DA32 当初基于"成本翻倍"（DA25/DA17）判拆桥暂缓；该成本判断仍成立，推翻=明确接受这笔成本，不是重新估低。最终目标 ProgramDB 转 Rust、Java 退兼容壳，`JavaBufferMgr` 长期保留会让 L1/L2 只覆盖导入周期。
+- B1：DA49 实测打开周期已有 99,428 次 native downcall，但程序库 `BufferMgr` 因 change-map 源回退仍是 Java（有 WARN）——总次数>0 当前已满足却证明不了目标，与 G7 no-op 同类陷阱。
+- A2：门面按永久兼容层写（§3-3），只删内部实现，Java API 兼容不破坏。
+- A3：linux/mac 的 native 内核、FFM 加载、G1–G5、G6 基线全空白，工作量不亚于 L1 本身，不阻塞 L1′。
+
+### 尚未拍板（保留在 `l1-design.md` §9）
+
+A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5 灰度 N 周、A6 L2 方向、C1 `.gbf` fsck 标准与归属、C2 仓库外扩展（改为迁移指南+门面兼容，不承诺穷举）、B3 调试回读校验不进生产。
+
+### 状态
+
+- DA50：已落地（`l1-design.md` 状态改"已评审"、§1/§3-2/§3.1/§5-4/§6/§9 回写；A1 成本摸底为 §2 第 1 步排期前置；产品代码零改动）。DA32 决定部分作废、事实部分保留。
+
 ### 全局状态（逐 DA 落地快照）
 
 > **口径注（2026-11-27 文档治理，DA49 后更新）**：以下各 DA 条目里的「未闭合：… G6 口径（D2-c 进 L1 / 降级 / 推到 L1）…」是**当时快照**，**已由 DA46 裁决**（L0 G6 记 FAIL 已知不再修、生产默认关闭、L0 功能达标收口；G6 原样迁 L1 作硬门禁 ≤+5% / ≤+2.1 s，导入+打开双周期）；「G3 语料债」的**大型语料部分已由 DA47 归档、DA49 验收通过**（715 MB 三档语料，4/4 双周期对拍位相同），仅跨架构与旧版本仍缺；「原型分支去留」已由用户 m12152 定为**保留**。各条历史数字（如 +89%）为测量当时口径，最新口径见 DA36/DA42/DA45。
@@ -900,7 +930,7 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA29：已落地（S3 保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 转 PASS、G2-sem 7/7、G3 纯 Java 读 native 写 7/7）。
 - DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
 - DA31：已落地（native 缓冲文件跟随改名：新增 `gn_bfile_set_path` + `LocalBufferFile.renameFile` 通知 / 失败降级 + `set_read_only` 状态顺序修复；`cargo test --lib` 81 passed、`BufferMgrTest` 9/9、JUnit 12/0、一致性 CONSISTENT、红→绿驱动 `RESULT PASS`、端到端保存 `EXIT=0` 并写出 `db.3.gbf`、export 对拍 7/7 PASS；明细 `docs/programdb/NATIVE-RENAME-FIX.md`）。
-- DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。
+- DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。**注：决定部分（长期实现/拆桥暂缓）已由 DA50 推翻，改为临时回退、L1′ 删除（成本摸底先行）；事实部分保留。**
 - DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 当时语料 N=1 记为验证债（**DA47 已归档 715 MB 大语料，仅跨架构/旧版本仍缺**）；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 当时记 +89%（带 JFR 的旧口径；干净基线 +76%，两轮 D2-b 后 +38.5%，见 DA36）**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
 - DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
 - DA35：已落地（并发缺陷 F1/F3：`releaseBuffer` 复刻 Java 锁序、Rust 每句柄 `Arc<Mutex<_>>` 排队、新增 G8 并发门禁；红态 `corrupted=false` + 141/144 内容错、绿态双模式 PASS；`cargo test --lib` 86 passed、一致性 CONSISTENT `9AF5B87F…`、G1 320/0、G4 `NEW_FAILURES=0`（FileSystem 17/0）、G2-sem/G3 各 8/8；明细 `docs/programdb/L0-STEP4-CONCURRENCY.md`）。
@@ -920,4 +950,4 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
 - DA40：已落地（用户 m11955 三点修正：余量比错对象、L1 漏 change-map 前提、页批量收益算高；§7.5 重写为「前提 0 + 创建带回第一页 + 2.6M/0.8 µs + 有条件可行」；归因实验 task-3 与 iterNext 复测 task-4 已派发）。
 - DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移），A4/A5/A6/C1/C2 待决**。
