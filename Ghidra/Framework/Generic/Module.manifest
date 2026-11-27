@@ -1,7 +1,7 @@
 MODULE FILE LICENSE: lib/commons-compress-1.27.1.jar Apache License 2.0
 MODULE FILE LICENSE: lib/commons-codec-1.18.0.jar Apache License 2.0
-MODULE FILE LICENSE: lib/guava-32.1.3-jre.jar Apache License 2.0
-MODULE FILE LICENSE: lib/failureaccess-1.0.1.jar Apache License 2.0
+MODULE FILE LICENSE: lib/guava-33.8.0-jre.jar Apache License 2.0
+MODULE FILE LICENSE: lib/failureaccess-1.0.3.jar Apache License 2.0
 MODULE FILE LICENSE: lib/jdom2-2.0.6.1.jar JDOM License
 MODULE FILE LICENSE: lib/log4j-api-2.26.1.jar Apache License 2.0
 MODULE FILE LICENSE: lib/log4j-core-2.26.1.jar Apache License 2.0
