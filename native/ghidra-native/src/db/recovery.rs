@@ -275,6 +275,9 @@ impl RecoveryFile {
     /// Remove a source buffer from the map and return its physical index to LIFO.
     pub fn remove_buffer(&mut self, id: i32) -> Result<(), GbfError> {
         self.check_writable()?;
+        if id < 0 {
+            return Err(GbfError::illegal_arg("Bad buffer index"));
+        }
         self.mark_modified()?;
         if let Some(index) = self.map.remove(id) {
             self.indexes.free_index(index);
@@ -334,6 +337,11 @@ impl RecoveryFile {
             bm.set_corrupted_state();
         }
         result
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_close_sync_at(&mut self, call: usize) {
+        self.file.fail_sync_at(call);
     }
 
     /// User parameter names in explicit storage order, excluding `~RF.` keys.

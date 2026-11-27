@@ -430,8 +430,11 @@ GN_API int32_t gn_changemap_dispose(uint64_t handle);
  * acquisition. It validates buffer size, free entries and all mapped source data
  * before publishing, then extends indexes, restores the free list, installs
  * modified buffers in ascending source-id order, checkpoints, and clears the
- * modified-since-snapshot flag. Cancellation, I/O, bad data or panic leaves the
- * Bm corrupted and unusable; the caller must dispose it.
+ * modified-since-snapshot flag. Successful recovery first discards target
+ * undo/redo/current-checkpoint history. Cancellation, I/O, bad data or panic
+ * leaves the Bm corrupted, drops both handle locks, and disposes the Bm handle;
+ * later calls on that handle return GN_E_BAD_HANDLE. Direct Bm diagnostics
+ * retain the sticky corruption flag.
  * ===================================================================== */
 
 /* Constructors. create_write starts invalid; close publishes valid only after

@@ -84,6 +84,41 @@ struct Table {
     slots: Vec<Slot>,
 }
 
+impl Table {
+    fn insert(&mut self, index: u32, recovery: RecoveryFile) -> u64 {
+        let gen = self
+            .slots
+            .get(index as usize)
+            .map_or(0, |slot| slot.gen)
+            .wrapping_add(1);
+        let gen = if gen == 0 { 1 } else { gen };
+        let slot = Slot {
+            gen,
+            recovery: Some(Arc::new(Mutex::new(recovery))),
+            closed: false,
+        };
+        let at = index as usize;
+        if at < self.slots.len() {
+            self.slots[at] = slot;
+        } else {
+            debug_assert_eq!(at, self.slots.len(), "handle table index out of sync");
+            self.slots.push(slot);
+        }
+        encode(index, gen)
+    }
+
+    fn lookup(&self, handle: u64) -> Result<Arc<Mutex<RecoveryFile>>, i32> {
+        match self.slots.get(slot_index(handle) as usize) {
+            Some(slot) if slot.gen == handle_gen(handle) => match &slot.recovery {
+                Some(cell) if !slot.closed => Ok(Arc::clone(cell)),
+                Some(_) => Err(closed()),
+                None => Err(bad_handle()),
+            },
+            _ => Err(bad_handle()),
+        }
+    }
+}
+
 static HANDLES: LazyLock<RwLock<Table>> = LazyLock::new(|| RwLock::new(Table::default()));
 
 fn read_handles() -> RwLockReadGuard<'static, Table> {
@@ -124,31 +159,22 @@ fn insert_recovery(recovery: RecoveryFile) -> u64 {
     let mut table = write_handles();
     let index = table.next_index;
     table.next_index = table.next_index.wrapping_add(1);
-    let slot = Slot {
-        gen: 1,
-        recovery: Some(Arc::new(Mutex::new(recovery))),
-        closed: false,
-    };
-    let at = index as usize;
-    if at < table.slots.len() {
-        table.slots[at] = slot;
-    } else {
-        debug_assert_eq!(at, table.slots.len(), "handle table index out of sync");
-        table.slots.push(slot);
-    }
-    encode(index, 1)
+    table.insert(index, recovery)
 }
 
 fn lookup_cell(handle: u64) -> Result<Arc<Mutex<RecoveryFile>>, i32> {
     let table = read_handles();
-    match table.slots.get(slot_index(handle) as usize) {
-        Some(slot) if slot.gen == handle_gen(handle) => match &slot.recovery {
-            Some(cell) if !slot.closed => Ok(Arc::clone(cell)),
-            Some(_) => Err(closed()),
-            None => Err(bad_handle()),
-        },
-        _ => Err(bad_handle()),
-    }
+    let cell = table.lookup(handle)?;
+    drop(table);
+    #[cfg(test)]
+    tests::pause_at_recovery_lookup();
+    Ok(cell)
+}
+
+fn revalidate_recovery(handle: u64) -> Result<(), i32> {
+    let table = read_handles();
+    table.lookup(handle)?;
+    Ok(())
 }
 
 fn with_recovery<T>(
@@ -157,6 +183,7 @@ fn with_recovery<T>(
 ) -> Result<T, i32> {
     let cell = lookup_cell(handle)?;
     let mut recovery = lock_recovery(&cell);
+    revalidate_recovery(handle)?;
     function(&mut recovery).map_err(map_recovery)
 }
 
@@ -654,6 +681,9 @@ pub extern "C" fn gn_recovery_apply(
             Err(code) => return code,
         };
         let mut recovery = lock_recovery(&recovery_cell);
+        if let Err(code) = revalidate_recovery(recovery_handle) {
+            return code;
+        }
         let bm_cell = match super::ffi_bmgr::lookup_cell(bm_handle) {
             Ok(cell) => cell,
             Err(code) => return code,
@@ -664,7 +694,7 @@ pub extern "C" fn gn_recovery_apply(
             return GN_E_CLOSED;
         }
         let cancel = || unsafe { monitor_cancelled(monitor) };
-        match catch_unwind(AssertUnwindSafe(|| recovery.apply_to_bm(&mut bm, &cancel))) {
+        let code = match catch_unwind(AssertUnwindSafe(|| recovery.apply_to_bm(&mut bm, &cancel))) {
             Ok(result) => match result {
                 Ok(()) => GN_OK,
                 Err(error) => map_bm(error),
@@ -674,7 +704,15 @@ pub extern "C" fn gn_recovery_apply(
                 set_err("panic", GN_E_INTERNAL);
                 GN_E_INTERNAL
             }
+        };
+        // Design §7: a failed FFI apply disposes the Bm handle. Drop both
+        // per-handle guards first; dispose reacquires the Bm handle lock.
+        drop(bm);
+        drop(recovery);
+        if code != GN_OK {
+            super::ffi_bmgr::gn_bmgr_dispose(bm_handle);
         }
+        code
     })
 }
 
@@ -690,8 +728,58 @@ mod tests {
     use crate::{GN_E_ILLEGAL_ARG, GN_OK};
     use std::ffi::{c_void, CStr, CString};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    use std::sync::Arc;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    thread_local! {
+        static LOOKUP_GATE: std::cell::RefCell<Option<Arc<(Mutex<u8>, Condvar)>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    type LookupGate = (Mutex<u8>, Condvar);
+
+    pub(super) fn pause_at_recovery_lookup() {
+        LOOKUP_GATE.with(|slot| {
+            if let Some(gate) = slot.borrow().as_ref() {
+                let (lock, cv) = &**gate;
+                let mut state = lock.lock().unwrap();
+                *state = 1;
+                cv.notify_all();
+                while *state != 2 {
+                    state = cv.wait(state).unwrap();
+                }
+            }
+        });
+    }
+
+    fn lookup_gate() -> Arc<LookupGate> {
+        let gate = Arc::new((Mutex::new(0), Condvar::new()));
+        LOOKUP_GATE.with(|slot| *slot.borrow_mut() = Some(Arc::clone(&gate)));
+        gate
+    }
+
+    fn await_lookup(gate: &LookupGate) {
+        let (lock, cv) = gate;
+        let mut state = lock.lock().unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while *state == 0 {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(
+                left > Duration::ZERO,
+                "worker did not reach recovery lookup"
+            );
+            let (next, _) = cv.wait_timeout(state, left).unwrap();
+            state = next;
+        }
+        assert_eq!(*state, 1);
+    }
+
+    fn release_lookup(gate: &LookupGate) {
+        let (lock, cv) = gate;
+        *lock.lock().unwrap() = 2;
+        cv.notify_all();
+        LOOKUP_GATE.with(|slot| *slot.borrow_mut() = None);
+    }
 
     const SOURCE_ID: i64 = 0x1122_3344_5566_7788;
     const BS: usize = 1019;
@@ -785,6 +873,120 @@ mod tests {
             GN_OK
         );
         handle
+    }
+
+    fn prepare_populated_bm(bm: u64) {
+        for expected in 0..6 {
+            let mut data = vec![0xa0 + expected as u8; BS];
+            let mut buf = GnBuf {
+                id: 0,
+                empty: 0,
+                dirty: 1,
+                _pad: [0; 2],
+                data: data.as_mut_ptr(),
+                data_len: BS as u32,
+            };
+            let mut id = -1;
+            assert_eq!(
+                crate::db::ffi_bmgr::gn_bmgr_create_buffer(bm, &mut buf, &mut id),
+                GN_OK
+            );
+            assert_eq!(id, expected);
+            data.fill(0xa0 + expected as u8);
+            assert_eq!(gn_bmgr_release_buffer(bm, id, &buf, 1, 0), GN_OK);
+        }
+        let mut checkpointed = 0;
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_checkpoint(bm, &mut checkpointed),
+            GN_OK
+        );
+        assert_eq!(checkpointed, 1);
+    }
+
+    fn bm_observable_state(bm: u64) -> String {
+        let mut allocated = -1;
+        let mut free_count = -1;
+        let mut mods = -1;
+        let mut changed = 255u8;
+        let mut modified = 255u8;
+        let mut undo = -1;
+        let mut redo = -1;
+        let mut checkpointed = 255u8;
+        let mut free_len = 0;
+        assert_eq!(gn_bmgr_get_allocated_count(bm, &mut allocated), GN_OK);
+        assert_eq!(gn_bmgr_get_free_count(bm, &mut free_count), GN_OK);
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_get_mod_count(bm, &mut mods),
+            GN_OK
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_is_changed(bm, &mut changed),
+            GN_OK
+        );
+        assert_eq!(gn_bmgr_modified_since_snapshot(bm, &mut modified), GN_OK);
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_get_undo_count(bm, &mut undo),
+            GN_OK
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_get_redo_count(bm, &mut redo),
+            GN_OK
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_at_checkpoint(bm, &mut checkpointed),
+            GN_OK
+        );
+        assert_eq!(
+            gn_bmgr_get_free_indexes(bm, std::ptr::null_mut(), 0, &mut free_len),
+            GN_OK
+        );
+        let mut free = vec![0i32; free_len as usize];
+        assert_eq!(
+            gn_bmgr_get_free_indexes(bm, free.as_mut_ptr(), free_len, &mut free_len),
+            GN_OK
+        );
+        let mut buffers = Vec::new();
+        for id in 0..8 {
+            let mut data = vec![0u8; BS];
+            let mut out_id = -1;
+            let mut empty = 1;
+            let mut dirty = 0;
+            let mut buf = GnBuf {
+                id,
+                empty: 0,
+                dirty: 0,
+                _pad: [0; 2],
+                data: data.as_mut_ptr(),
+                data_len: BS as u32,
+            };
+            let rc = gn_bmgr_get_buffer(bm, id, &mut buf, &mut out_id, &mut empty, &mut dirty);
+            if rc == GN_OK {
+                assert_eq!(gn_bmgr_release_buffer(bm, out_id, &buf, 0, 0), GN_OK);
+            }
+            buffers.push((id, rc, data));
+        }
+        format!("allocated={allocated} free_count={free_count} free={free:?} mods={mods} changed={changed} modified={modified} undo={undo} redo={redo} checkpointed={checkpointed} buffers={buffers:?}")
+    }
+
+    fn assert_bm_buffer(bm: u64, id: i32, expected: u8) {
+        let mut data = vec![0u8; BS];
+        let mut out_id = -1;
+        let mut empty = 1;
+        let mut dirty = 0;
+        let mut buf = GnBuf {
+            id,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        assert_eq!(
+            gn_bmgr_get_buffer(bm, id, &mut buf, &mut out_id, &mut empty, &mut dirty),
+            GN_OK
+        );
+        assert_eq!(data, vec![expected; BS]);
+        assert_eq!(gn_bmgr_release_buffer(bm, out_id, &buf, 0, 0), GN_OK);
     }
 
     #[test]
@@ -1021,8 +1223,8 @@ mod tests {
     }
 
     #[test]
-    fn ffi_apply_restores_native_bm_and_reports_cancellation_as_corruption() {
-        let file = TempFile::new("apply");
+    fn ffi_apply_success_reconciles_complete_populated_target_state() {
+        let file = TempFile::new("apply-success");
         let snapshot = create_snapshot(&file);
         assert_eq!(gn_recovery_dispose(snapshot), GN_OK);
         let mut recovery = 0;
@@ -1031,35 +1233,58 @@ mod tests {
             GN_OK
         );
         let bm = open_bm(1024);
-        assert_eq!(gn_recovery_apply(recovery, bm, std::ptr::null()), GN_OK);
-        let mut allocated = 0;
-        let mut free = 0;
+        prepare_populated_bm(bm);
         let mut modified = 1;
-        let mut corrupted = 0;
+        assert_eq!(gn_bmgr_modified_since_snapshot(bm, &mut modified), GN_OK);
+        assert_eq!(modified, 1);
+        assert_eq!(gn_recovery_apply(recovery, bm, std::ptr::null()), GN_OK);
+        assert_bm_buffer(bm, 1, 0x11);
+        assert_bm_buffer(bm, 5, 0x55);
+        assert_bm_buffer(bm, 2, 0xa2);
+        let mut free_len = 0;
+        assert_eq!(
+            gn_bmgr_get_free_indexes(bm, std::ptr::null_mut(), 0, &mut free_len),
+            GN_OK
+        );
+        assert_eq!(free_len, 2);
+        let mut free = [0i32; 2];
+        assert_eq!(
+            gn_bmgr_get_free_indexes(bm, free.as_mut_ptr(), 2, &mut free_len),
+            GN_OK
+        );
+        assert_eq!(free, [0, 3]);
+        let mut allocated = -1;
+        let mut corrupted = 255u8;
+        let mut changed = 255u8;
+        let mut checkpointed = 255u8;
+        let mut undo = -1;
+        let mut redo = -1;
         assert_eq!(gn_bmgr_get_allocated_count(bm, &mut allocated), GN_OK);
         assert_eq!(allocated, 4);
-        assert_eq!(gn_bmgr_get_free_count(bm, &mut free), GN_OK);
-        assert_eq!(free, 2);
         assert_eq!(gn_bmgr_modified_since_snapshot(bm, &mut modified), GN_OK);
         assert_eq!(modified, 0);
         assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_OK);
         assert_eq!(corrupted, 0);
-        let mut len = 0;
         assert_eq!(
-            gn_bmgr_get_free_indexes(bm, std::ptr::null_mut(), 0, &mut len),
+            crate::db::ffi_bmgr::gn_bmgr_is_changed(bm, &mut changed),
             GN_OK
         );
-        assert_eq!(len, 2);
-        let mut indexes = [0i32; 2];
+        assert_eq!(changed, 0);
         assert_eq!(
-            gn_bmgr_get_free_indexes(bm, indexes.as_mut_ptr(), 2, &mut len),
+            crate::db::ffi_bmgr::gn_bmgr_at_checkpoint(bm, &mut checkpointed),
             GN_OK
         );
-        assert_eq!(indexes, [0, 3]);
-        let mut data = [0u8; BS];
-        let mut id = 0;
-        let mut empty = 1;
-        let mut dirty = 1;
+        assert_eq!(checkpointed, 1);
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_get_undo_count(bm, &mut undo),
+            GN_OK
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_get_redo_count(bm, &mut redo),
+            GN_OK
+        );
+        assert_eq!((undo, redo), (0, 0));
+        let mut data = vec![0u8; BS];
         let mut buf = GnBuf {
             id: 0,
             empty: 0,
@@ -1068,15 +1293,20 @@ mod tests {
             data: data.as_mut_ptr(),
             data_len: BS as u32,
         };
+        let mut id = -1;
+        let mut empty = 1;
+        let mut dirty = 0;
         assert_eq!(
-            gn_bmgr_get_buffer(bm, 5, &mut buf, &mut id, &mut empty, &mut dirty),
-            GN_OK
+            gn_bmgr_get_buffer(bm, 0, &mut buf, &mut id, &mut empty, &mut dirty),
+            GN_E_IO
         );
-        assert_eq!(data, [0x55; BS]);
-        assert_eq!(gn_bmgr_release_buffer(bm, id, &buf, 0, 0), GN_OK);
         assert_eq!(gn_bmgr_dispose(bm), GN_OK);
         assert_eq!(gn_recovery_dispose(recovery), GN_OK);
+    }
 
+    #[test]
+    fn ffi_failed_apply_disposes_bm_after_releasing_locks() {
+        let mut corrupted = 255u8;
         let file = TempFile::new("cancel");
         let snapshot = create_snapshot(&file);
         assert_eq!(gn_recovery_dispose(snapshot), GN_OK);
@@ -1092,8 +1322,7 @@ mod tests {
         };
         assert_eq!(gn_recovery_apply(recovery, bm, &monitor), GN_E_CANCELLED);
         assert_eq!(last_error(), "cancelled");
-        assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_OK);
-        assert_eq!(corrupted, 1);
+        assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_E_BAD_HANDLE);
         assert_eq!(gn_bmgr_dispose(bm), GN_OK);
         assert_eq!(gn_recovery_dispose(recovery), GN_OK);
 
@@ -1124,8 +1353,7 @@ mod tests {
             GN_E_ILLEGAL_ARG
         );
         assert_eq!(last_error(), "Bad buffer size");
-        assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_OK);
-        assert_eq!(corrupted, 1);
+        assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_E_BAD_HANDLE);
         assert_eq!(gn_bmgr_dispose(bm), GN_OK);
         assert_eq!(gn_recovery_dispose(recovery), GN_OK);
     }
@@ -1169,14 +1397,47 @@ mod tests {
             "the Java-compatible parser accepts the historical entry value"
         );
         let bm = open_bm(1024);
+        prepare_populated_bm(bm);
+        let before = bm_observable_state(bm);
         assert_eq!(gn_recovery_apply(recovery, bm, std::ptr::null()), GN_E_IO);
         assert_eq!(last_error(), "Recovery file is corrupt - bad free list");
         let mut allocated = -1;
-        let mut corrupted = 0;
-        assert_eq!(gn_bmgr_get_allocated_count(bm, &mut allocated), GN_OK);
-        assert_eq!(allocated, 0);
-        assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_OK);
-        assert_eq!(corrupted, 1);
+        assert_eq!(
+            gn_bmgr_get_allocated_count(bm, &mut allocated),
+            GN_E_BAD_HANDLE
+        );
+        let mut data = vec![0u8; BS];
+        let mut buf = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 0,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: BS as u32,
+        };
+        let mut ok = 0u8;
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_create_buffer(bm, &mut buf, &mut allocated),
+            GN_E_BAD_HANDLE
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_undo(bm, 1, &mut ok),
+            GN_E_BAD_HANDLE
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_redo(bm, &mut ok),
+            GN_E_BAD_HANDLE
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_set_max_undos(bm, 1),
+            GN_E_BAD_HANDLE
+        );
+        assert_eq!(
+            crate::db::ffi_bmgr::gn_bmgr_clear_checkpoints(bm),
+            GN_E_BAD_HANDLE
+        );
+        assert!(before.contains("allocated=6"));
+        assert!(before.contains("modified=1"));
         assert_eq!(gn_bmgr_dispose(bm), GN_OK);
         assert_eq!(gn_recovery_dispose(recovery), GN_OK);
     }
@@ -1206,16 +1467,614 @@ mod tests {
             GN_OK
         );
         let bm = open_bm(1024);
+        prepare_populated_bm(bm);
+        let before = bm_observable_state(bm);
         assert_eq!(gn_recovery_apply(recovery, bm, std::ptr::null()), GN_E_IO);
         assert_eq!(last_error(), "Recovery file is corrupt - bad buffer map");
         let mut allocated = -1;
-        let mut corrupted = 0;
-        assert_eq!(gn_bmgr_get_allocated_count(bm, &mut allocated), GN_OK);
-        assert_eq!(allocated, 0);
-        assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_OK);
-        assert_eq!(corrupted, 1);
+        assert_eq!(
+            gn_bmgr_get_allocated_count(bm, &mut allocated),
+            GN_E_BAD_HANDLE
+        );
+        assert!(before.contains("allocated=6"));
+        assert!(before.contains("checkpointed=1"));
         assert_eq!(gn_bmgr_dispose(bm), GN_OK);
         assert_eq!(gn_recovery_dispose(recovery), GN_OK);
+    }
+
+    #[test]
+    fn ffi_reused_slot_and_wraparound_never_alias_old_handles() {
+        use crate::db::recovery::RecoveryFile;
+
+        let file = TempFile::new("slot-reuse");
+        let path = std::path::Path::new(&file.0);
+        let mut table = Table::default();
+        let old = table.insert(
+            0,
+            RecoveryFile::create(path, SOURCE_ID, 6, BS as i32, Vec::new()).unwrap(),
+        );
+        table.next_index = 1;
+        table.slots[0].recovery = None;
+        let new = table.insert(
+            0,
+            RecoveryFile::create(path, SOURCE_ID, 7, BS as i32, Vec::new()).unwrap(),
+        );
+        assert_ne!(new, old);
+        assert_eq!(handle_gen(new), 2);
+        assert_eq!(table.lookup(old).unwrap_err(), GN_E_BAD_HANDLE);
+        let cell = table.lookup(new).unwrap();
+        assert_eq!(lock_recovery(&cell).index_count(), 7);
+        drop(table);
+
+        table = Table::default();
+        table.insert(
+            0,
+            RecoveryFile::create(path, SOURCE_ID, 6, BS as i32, Vec::new()).unwrap(),
+        );
+        table.slots[0].gen = u32::MAX;
+        let wrapping_old = encode(0, u32::MAX);
+        assert!(table.lookup(wrapping_old).is_ok());
+        table.slots[0].recovery = None;
+        let new = table.insert(
+            0,
+            RecoveryFile::create(path, SOURCE_ID, 8, BS as i32, Vec::new()).unwrap(),
+        );
+        assert_eq!(new, encode(0, 1));
+        assert_eq!(table.lookup(wrapping_old).unwrap_err(), GN_E_BAD_HANDLE);
+        assert_eq!(lock_recovery(&table.lookup(new).unwrap()).index_count(), 8);
+    }
+
+    #[test]
+    fn ffi_constructor_validity_and_failed_constructors_publish_no_handle() {
+        use crate::db::bfile::BufferFile;
+
+        let file = TempFile::new("validity");
+        let mut handle = u64::MAX;
+        assert_eq!(
+            gn_recovery_create_write(
+                &mut handle,
+                file.c_string().as_ptr(),
+                SOURCE_ID,
+                6,
+                BS as i32
+            ),
+            GN_OK
+        );
+        let mut valid = -1;
+        assert_eq!(
+            gn_recovery_is_valid_for(handle, SOURCE_ID, &mut valid),
+            GN_OK
+        );
+        assert_eq!(valid, 0);
+        assert_eq!(gn_recovery_close(handle, std::ptr::null()), GN_OK);
+        assert_eq!(gn_recovery_dispose(handle), GN_OK);
+        let mut read = 0;
+        assert_eq!(
+            gn_recovery_open_read(&mut read, file.c_string().as_ptr()),
+            GN_OK
+        );
+        assert_eq!(gn_recovery_is_valid_for(read, SOURCE_ID, &mut valid), GN_OK);
+        assert_eq!(valid, 1);
+        assert_eq!(gn_recovery_dispose(read), GN_OK);
+
+        // Produce a structurally complete but explicitly invalid snapshot.
+        {
+            let mut raw = BufferFile::open(&file.0, false).unwrap();
+            raw.set_param("~RF.OrigBufCnt", 0).unwrap();
+            raw.close().unwrap();
+        }
+        assert_eq!(
+            gn_recovery_open_read(&mut read, file.c_string().as_ptr()),
+            GN_OK
+        );
+        assert_eq!(gn_recovery_is_valid_for(read, SOURCE_ID, &mut valid), GN_OK);
+        assert_eq!(valid, 0);
+        assert_eq!(gn_recovery_dispose(read), GN_OK);
+        let mut rejected = u64::MAX;
+        assert_eq!(
+            gn_recovery_open_write(&mut rejected, file.c_string().as_ptr(), SOURCE_ID),
+            GN_E_IO
+        );
+        assert_eq!(rejected, u64::MAX);
+        assert_eq!(
+            gn_recovery_get_index_count(rejected, &mut valid),
+            GN_E_BAD_HANDLE
+        );
+
+        {
+            let mut raw = BufferFile::open(&file.0, false).unwrap();
+            raw.set_param("~RF.OrigBufCnt", 1).unwrap();
+            raw.close().unwrap();
+        }
+        let mut update = 0;
+        assert_eq!(
+            gn_recovery_open_write(&mut update, file.c_string().as_ptr(), SOURCE_ID),
+            GN_OK
+        );
+        assert_eq!(gn_recovery_dispose(update), GN_OK);
+        rejected = u64::MAX;
+        assert_eq!(
+            gn_recovery_open_write(&mut rejected, file.c_string().as_ptr(), SOURCE_ID + 1),
+            GN_E_IO
+        );
+        assert_eq!(rejected, u64::MAX);
+        assert_eq!(
+            gn_recovery_get_index_count(rejected, &mut valid),
+            GN_E_BAD_HANDLE
+        );
+        let mut verify = 0;
+        assert_eq!(
+            gn_recovery_open_read(&mut verify, file.c_string().as_ptr()),
+            GN_OK
+        );
+        assert_eq!(
+            gn_recovery_is_valid_for(verify, SOURCE_ID, &mut valid),
+            GN_OK
+        );
+        assert_eq!(valid, 1);
+        assert_eq!(gn_recovery_dispose(verify), GN_OK);
+    }
+
+    #[test]
+    fn ffi_failed_constructors_never_publish_their_sentinel_output() {
+        let file = TempFile::new("constructor-failures");
+        let path = file.c_string();
+        let missing = CString::new(format!("{}.missing", file.0.display())).unwrap();
+        let mut out = u64::MAX;
+        assert_eq!(
+            gn_recovery_create_write(&mut out, path.as_ptr(), SOURCE_ID, -1, BS as i32),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(out, u64::MAX);
+        let mut count = 0;
+        assert_eq!(
+            gn_recovery_get_index_count(out, &mut count),
+            GN_E_BAD_HANDLE
+        );
+        assert_eq!(
+            gn_recovery_create_write(&mut out, path.as_ptr(), SOURCE_ID, 6, 0),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(out, u64::MAX);
+        assert_eq!(gn_recovery_open_read(&mut out, missing.as_ptr()), GN_E_IO);
+        assert_eq!(out, u64::MAX);
+        let mut source = 0;
+        assert_eq!(gn_recovery_get_source_id(out, &mut source), GN_E_BAD_HANDLE);
+        assert_eq!(gn_recovery_open_read(&mut out, path.as_ptr()), GN_E_IO);
+        assert_eq!(out, u64::MAX);
+        assert_eq!(gn_recovery_dispose(out), GN_OK);
+    }
+
+    #[test]
+    fn ffi_queued_getter_and_apply_revalidate_after_concurrent_close() {
+        for apply in [false, true] {
+            let file = TempFile::new(if apply {
+                "queued-apply"
+            } else {
+                "queued-getter"
+            });
+            let snapshot = create_snapshot(&file);
+            assert_eq!(gn_recovery_dispose(snapshot), GN_OK);
+            let mut recovery = 0;
+            assert_eq!(
+                gn_recovery_open_read(&mut recovery, file.c_string().as_ptr()),
+                GN_OK
+            );
+            let bm = open_bm(1024);
+            let cell = lookup_cell(recovery).unwrap();
+            let guard = lock_recovery(&cell);
+            let (tx, rx) = std::sync::mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                let gate = lookup_gate();
+                tx.send(Arc::clone(&gate)).unwrap();
+                let mut out = -1;
+                let rc = if apply {
+                    gn_recovery_apply(recovery, bm, std::ptr::null())
+                } else {
+                    gn_recovery_get_index_count(recovery, &mut out)
+                };
+                (rc, out)
+            });
+            let gate = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            await_lookup(&gate);
+            let closer = std::thread::spawn(move || gn_recovery_close(recovery, std::ptr::null()));
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !read_handles().slots[slot_index(recovery) as usize].closed {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "close did not mark the slot"
+                );
+                std::thread::yield_now();
+            }
+            release_lookup(&gate);
+            drop(guard);
+            assert_eq!(closer.join().unwrap(), GN_OK);
+            let (rc, out) = worker.join().unwrap();
+            assert_eq!(rc, GN_E_CLOSED);
+            if !apply {
+                assert_eq!(out, -1);
+            }
+            let mut corrupted = 255u8;
+            assert_eq!(gn_bmgr_is_corrupted(bm, &mut corrupted), GN_OK);
+            assert_eq!(
+                corrupted, 0,
+                "source close must not poison a healthy target"
+            );
+            assert_eq!(gn_bmgr_dispose(bm), GN_OK);
+            assert_eq!(gn_recovery_dispose(recovery), GN_OK);
+        }
+    }
+
+    #[test]
+    fn ffi_failed_close_sync_remains_retryable_and_handle_errors_precede_cancellation() {
+        let file = TempFile::new("close-sync");
+        let handle = write_snapshot(&file);
+        lookup_cell(handle)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .fail_close_sync_at(2);
+        assert_eq!(gn_recovery_close(handle, std::ptr::null()), GN_E_IO);
+        assert_eq!(last_error(), "injected sync failure");
+        let mut count = -1;
+        assert_eq!(gn_recovery_get_index_count(handle, &mut count), GN_OK);
+        assert_eq!(count, 6);
+        assert_eq!(gn_recovery_close(handle, std::ptr::null()), GN_OK);
+        let monitor = GnMonitor {
+            is_cancelled: Some(cancel_immediately),
+            ctx: std::ptr::null_mut(),
+        };
+        assert_eq!(gn_recovery_close(handle, &monitor), GN_E_CLOSED);
+        let stale = encode(slot_index(handle), handle_gen(handle).wrapping_add(1));
+        assert_eq!(gn_recovery_close(stale, &monitor), GN_E_BAD_HANDLE);
+        assert_eq!(gn_recovery_dispose(handle), GN_OK);
+        let mut verify = 0;
+        assert_eq!(
+            gn_recovery_open_read(&mut verify, file.c_string().as_ptr()),
+            GN_OK
+        );
+        let mut valid = 0;
+        assert_eq!(
+            gn_recovery_is_valid_for(verify, SOURCE_ID, &mut valid),
+            GN_OK
+        );
+        assert_eq!(valid, 1);
+        assert_eq!(gn_recovery_dispose(verify), GN_OK);
+    }
+
+    #[test]
+    fn ffi_argument_table_checks_every_export_and_thread_local_error() {
+        let file = TempFile::new("arguments");
+        let path = file.c_string();
+        let handle = write_snapshot(&file);
+        let payload = [0x55u8; BS];
+        let oversized = [0x55u8; BS + 1];
+        let alpha = CString::new("alpha").unwrap();
+        let mut cases: Vec<(&str, i32, Box<dyn FnOnce() -> i32>)> = vec![
+            (
+                "create null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    gn_recovery_create_write(
+                        std::ptr::null_mut(),
+                        path.as_ptr(),
+                        SOURCE_ID,
+                        6,
+                        BS as i32,
+                    )
+                }),
+            ),
+            (
+                "create null path",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut h = 0;
+                    gn_recovery_create_write(&mut h, std::ptr::null(), SOURCE_ID, 6, BS as i32)
+                }),
+            ),
+            (
+                "create negative count",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut h = 0;
+                    gn_recovery_create_write(&mut h, path.as_ptr(), SOURCE_ID, -1, BS as i32)
+                }),
+            ),
+            (
+                "create zero size",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut h = 0;
+                    gn_recovery_create_write(&mut h, path.as_ptr(), SOURCE_ID, 6, 0)
+                }),
+            ),
+            (
+                "create small size",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut h = 0;
+                    gn_recovery_create_write(&mut h, path.as_ptr(), SOURCE_ID, 6, 506)
+                }),
+            ),
+            (
+                "create huge size",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut h = 0;
+                    gn_recovery_create_write(&mut h, path.as_ptr(), SOURCE_ID, 6, i32::MAX)
+                }),
+            ),
+            (
+                "open write null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_open_write(std::ptr::null_mut(), path.as_ptr(), SOURCE_ID)),
+            ),
+            (
+                "open write null path",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut h = 0;
+                    gn_recovery_open_write(&mut h, std::ptr::null(), SOURCE_ID)
+                }),
+            ),
+            (
+                "open read null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_open_read(std::ptr::null_mut(), path.as_ptr())),
+            ),
+            (
+                "open read null path",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut h = 0;
+                    gn_recovery_open_read(&mut h, std::ptr::null())
+                }),
+            ),
+            (
+                "valid null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_is_valid_for(handle, SOURCE_ID, std::ptr::null_mut())),
+            ),
+            (
+                "timestamp null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_get_timestamp(handle, std::ptr::null_mut())),
+            ),
+            (
+                "source null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_get_source_id(handle, std::ptr::null_mut())),
+            ),
+            (
+                "count null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_get_index_count(handle, std::ptr::null_mut())),
+            ),
+            (
+                "negative index count",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_set_index_count(handle, -1)),
+            ),
+            (
+                "free null list",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_set_free_index_list(handle, std::ptr::null(), 1)),
+            ),
+            (
+                "free negative id",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_set_free_index_list(handle, [-1].as_ptr(), 1)),
+            ),
+            (
+                "free empty null list",
+                GN_OK,
+                Box::new(|| gn_recovery_set_free_index_list(handle, std::ptr::null(), 0)),
+            ),
+            (
+                "put null data",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_put_buffer(handle, 1, std::ptr::null(), BS as u32)),
+            ),
+            (
+                "put negative id",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_put_buffer(handle, -1, payload.as_ptr(), BS as u32)),
+            ),
+            (
+                "put under size",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_put_buffer(handle, 1, payload.as_ptr(), (BS - 1) as u32)),
+            ),
+            (
+                "put exact size",
+                GN_OK,
+                Box::new(|| gn_recovery_put_buffer(handle, 1, payload.as_ptr(), BS as u32)),
+            ),
+            (
+                "put over size",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_put_buffer(handle, 1, oversized.as_ptr(), (BS + 1) as u32)),
+            ),
+            (
+                "get null len",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    gn_recovery_get_buffer(
+                        handle,
+                        1,
+                        std::ptr::null_mut(),
+                        0,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                    )
+                }),
+            ),
+            (
+                "get null found",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut len = 0;
+                    gn_recovery_get_buffer(
+                        handle,
+                        1,
+                        std::ptr::null_mut(),
+                        0,
+                        &mut len,
+                        std::ptr::null_mut(),
+                    )
+                }),
+            ),
+            (
+                "get negative id",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut len = 0;
+                    let mut found = 0;
+                    gn_recovery_get_buffer(
+                        handle,
+                        -1,
+                        std::ptr::null_mut(),
+                        0,
+                        &mut len,
+                        &mut found,
+                    )
+                }),
+            ),
+            (
+                "remove negative id",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_remove_buffer(handle, -1)),
+            ),
+            (
+                "params null bytes",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    gn_recovery_get_user_params(
+                        handle,
+                        std::ptr::null_mut(),
+                        0,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                    )
+                }),
+            ),
+            (
+                "params null count",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut bytes = 0;
+                    gn_recovery_get_user_params(
+                        handle,
+                        std::ptr::null_mut(),
+                        0,
+                        &mut bytes,
+                        std::ptr::null_mut(),
+                    )
+                }),
+            ),
+            (
+                "param null name",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    let mut value = 0;
+                    gn_recovery_get_user_param(handle, std::ptr::null(), &mut value)
+                }),
+            ),
+            (
+                "param null out",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| {
+                    gn_recovery_get_user_param(handle, alpha.as_ptr(), std::ptr::null_mut())
+                }),
+            ),
+            (
+                "set param null name",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_set_user_param(handle, std::ptr::null(), 1)),
+            ),
+            (
+                "order null list",
+                GN_E_ILLEGAL_ARG,
+                Box::new(|| gn_recovery_set_parameter_order(handle, std::ptr::null(), 1)),
+            ),
+            (
+                "order empty null list",
+                GN_OK,
+                Box::new(|| gn_recovery_set_parameter_order(handle, std::ptr::null(), 0)),
+            ),
+            (
+                "apply bad recovery",
+                GN_E_BAD_HANDLE,
+                Box::new(|| gn_recovery_apply(0, 0, std::ptr::null())),
+            ),
+            (
+                "apply bad bm",
+                GN_E_BAD_HANDLE,
+                Box::new(|| gn_recovery_apply(handle, 0, std::ptr::null())),
+            ),
+        ];
+        for (name, expected, call) in cases.drain(..) {
+            assert_eq!(call(), expected, "{name}");
+            assert!(
+                !last_error().is_empty(),
+                "{name} must set thread-local error"
+            );
+        }
+        assert_eq!(gn_recovery_dispose(handle), GN_OK);
+    }
+
+    #[test]
+    fn ffi_user_params_undersized_probe_is_no_touch_and_empty_result_is_exact() {
+        let file = TempFile::new("param-probe");
+        let snapshot = create_snapshot(&file);
+        assert_eq!(gn_recovery_dispose(snapshot), GN_OK);
+        let mut read = 0;
+        assert_eq!(
+            gn_recovery_open_read(&mut read, file.c_string().as_ptr()),
+            GN_OK
+        );
+        let mut bytes = 0;
+        let mut count = 0;
+        let mut packed = [0xa5u8; 12];
+        assert_eq!(
+            gn_recovery_get_user_params(
+                read,
+                packed.as_mut_ptr().cast(),
+                10,
+                &mut bytes,
+                &mut count
+            ),
+            GN_OK
+        );
+        assert_eq!((bytes, count), (11, 2));
+        assert_eq!(packed, [0xa5; 12]);
+        assert_eq!(gn_recovery_clear_user_params(read), GN_E_IO);
+        assert_eq!(gn_recovery_dispose(read), GN_OK);
+        let mut update = 0;
+        assert_eq!(
+            gn_recovery_open_write(&mut update, file.c_string().as_ptr(), SOURCE_ID),
+            GN_OK
+        );
+        assert_eq!(gn_recovery_clear_user_params(update), GN_OK);
+        assert_eq!(gn_recovery_close(update, std::ptr::null()), GN_OK);
+        assert_eq!(gn_recovery_dispose(update), GN_OK);
+        assert_eq!(
+            gn_recovery_open_read(&mut read, file.c_string().as_ptr()),
+            GN_OK
+        );
+        assert_eq!(
+            gn_recovery_get_user_params(
+                read,
+                packed.as_mut_ptr().cast(),
+                0,
+                &mut bytes,
+                &mut count
+            ),
+            GN_OK
+        );
+        assert_eq!((bytes, count), (0, 0));
+        assert_eq!(packed, [0xa5; 12]);
+        assert_eq!(gn_recovery_dispose(read), GN_OK);
     }
 
     unsafe extern "C" fn cancel_immediately(_ctx: *mut c_void) -> i32 {
