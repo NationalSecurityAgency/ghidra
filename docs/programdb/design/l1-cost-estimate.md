@@ -208,7 +208,21 @@
 
 **结论：G6 在 L1 有达成可能，但"逐条记录级 ABI"不够。**
 
-### 7.5 L1 ABI 要求（四条）
+### 7.5 L1 ABI 要求（用户 m11955 修正：结论改为「有条件可行」）
+
+> **2026-11-27 用户审阅修正（m11955）**：本节原版拿 c_allow≈478 ns 去比空 downcall 下限 25.2 ns，得出「余量 18–19 倍」——**这个比法不成立**，因为 L0 实测每次调用增量是 2.84 µs，其中约 2.5 µs 尚未归因（见 `FLOOR-DOWNCALL-RESULT.md` 与 DA40 归因实验）。原版第 2 条的「压到约 12k 次」也算高了：迭代器平均只 next 0.48 次，创建本身就要过一次边界，C 组下限≈iterCreate 744k 次。以下四条已按此重写。
+
+**前提 0（最高优先级，先于 ABI）：L1 第一步必须让 native BufferMgr 支持 `LocalManagedBufferFile` 与 change-map。**
+
+理由（DA32 已证实）：打开已有工程时程序库走 `JavaBufferMgr`，因为 change-map 源不走 native。若 L1 把 B+ 树搬进 Rust，打开周期里 Rust 的 B+ 树要读的 buffer 在 Java 的 BufferMgr 里，只有两种结局：每读一个节点回调 Java 一次（比现在更慢），或打开周期整个继续走 Java。按「整个过程的存储都由 Rust 承担」的目标，**L1 只覆盖导入周期就是不合格的**。这一条排在 ABI 之前。
+
+1. **逐条记录级**：点查 A 组 936k + 写 B 组 414k 必须逐条（`DBRecord` 扁平编码 + `invokeExact` + 无每调用 Arena）。单次预算按重算后的 ~0.8 µs（见第 2 条）留，仍高于 DA38 下限 25.2 ns，但**必须先扣除前提 0 与 DA40 的未归因开销**。
+2. **迭代器 = 创建时带回第一页**（不是 next 批量）：一次 downcall 返回 `(key[], count, hasMore)`，Java 缓存该页，`hasNext/next` 本地命中零 downcall。理由：平均迭代长度 0.48，next 批量无意义；创建必须过边界 ⇒ C 组下限≈iterCreate 744k。
+3. **重算后的调用量**：A+B+E+迭代器创建 ≈ 2.26M，加 D 组 0.36M ≈ **2.6M 次**，单次预算 ≈ **0.8 µs**（2.1 s / 2.6M）。看着宽，但**前提是 DA40 把 2.5 µs 归因清楚**。
+4. **L1 必须显式包含 `DBBuffer` + `ChainedBuffer` 字节通道**（D 组 0.36M 无法用记录级 ABI 表达）。
+5. **记录编解码要单独测**：`DBRecord` 留 Java ⇒ put/get 都要字段编解码，开销随 schema 变化，下限实验测不到；L1 原型必须单独测。
+6. **边界上移（`getRecords(long[])`/adapter 迁 Rust）暂不触发**：修正后 ΣN 若确认 >5M 才启动。
+7. **G6 判定：有条件可行，取决于第 1 步（DA40 归因）**。在 2.5 µs 未归因之前，不得声称余量充足。
 
 1. **逐条记录级**：点查 A 组 936k（21.8% ΣN）+ 写 B 组 414k，必须逐条 `DBRecord` 扁平编码 + `invokeExact` + 无每调用 Arena。按 c_allow=478 ns，单次可宽到 ~0.4 µs（DA38 下限 25.2 ns 的 16 倍），**不需要** `critical` 那套激进优化。
 2. **迭代器第一版就必须批量，但批量单位是"页"不是 `next`**：iterHas 占 ΣN 31%、平均迭代长度 0.48 ⇒ 64/128/256 的 next 批量无意义。正确 ABI = **一次 downcall 返回一页 `(key[], count, hasMore)`**，Java 侧缓存该页，`hasNext/next` 本地命中、零 downcall。可把 C 组 2.43M 压到 ~iterCreate 量级（每页 64 键则 ~12k 次）。
