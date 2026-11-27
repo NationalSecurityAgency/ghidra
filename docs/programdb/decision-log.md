@@ -388,6 +388,49 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
 - 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
 
+## DA44 — 实验1 结果：46 GB 分配/GC 放大属实，胶水降到 286 ns（未到 200 ns），但固定成本 0.65 µs 仍在 2.1 s 硬预算内
+
+日期：2026-11-27
+执行：`s-exp1`（task-5），协调者核验回退证据与 G2-sem。
+
+### 实测（每格现场 run，get/release 全量）
+
+| 变体 | get avg ns | FFI=abi−rust ns | Java 胶水=mgr−abi ns | 4 KB clone ns | DataBuffer 构造/字节 | GC ON 次数/暂停 ms |
+|---|---:|---:|---:|---:|---|---:|
+| base 原始 clone | 4184.2 | 213 | 993 | 1940 | 2,825,113 / 46.27 GB | 48 / 1500.7 |
+| reuse2 identity slots | 2118.5 | 196 | 795 | 49 | 0 / 0 | 14 / 742.5 |
+| direct3 critical+heap | 1665.6 | — | 311 | 50 | 0 / 0 | 15 / 659.5 |
+| direct4 critical+heap | 1824.2 | — | 366 | 51 | 0 / 0 | 15 / 887.8 |
+| direct5 critical+heap | 1856.1 | **203** | **286** | 49 | 0 / 0 | 14 / 706.2 |
+
+两条路都试了：①每线程复用 DataBuffer（胶水 993→795，FFI 213→196）；②`critical(true)` + 堆段直接写（胶水最低 **286**，FFI **203**）。46.27 GB 分配与 GC 被完全消掉，但 native get 仍 1.8–2.1 µs——direct5 里 Rust 内部 `copy_buffer_into` 自身 **918 ns**（buffer 级 4 KB 拷贝，L1 记录级没有）。
+
+### 口径纠正（关键）
+
+实验报告写「最佳 203+286+161 = 650 ns × 2.68M = 1.74 s > 1.47 s 预算」——**1.47 s 不是硬预算**，它是 m12043 里「胶水 200 ns ⇒ 留 0.6 s 编解码」那个推算目标的中间值。**硬预算是 2.1 s**（= 0.78 µs/call × 2.68M）。
+
+- 实测固定成本 **0.65 µs < 0.78 µs** ⇒ **固定成本本身达标**。
+- 余额：0.78 − 0.65 = **0.13 µs/call × 2.68M ≈ 0.36 s** 留给记录编解码（比 m12043 推算的 0.6 s 少）。
+- 结论：**L1 逐条 ABI 仍有可能，但编解码余量很紧——这正是实验2（s-exp2 / task-6）要现场测的那个数**。
+
+### 胶水重的具体位置（reuse2 残余 795 ns）
+
+不在 `isNative` 分支 / 异常映射 / `corruptedState` 检查 / `synchronized` 本身（这些在计时窗口之外或只剩 ~177 ns）。具体是：`BufferMgr.takeReuse` 的 ThreadLocal/slot 查找、`NativeBufferMgrBackend.getBufferDirect` 的 `bufferSize(bm)` 额外 downcall + ensureOpen/参数检查、`getBufferPass` 的 ThreadLocal scratch + `MemorySegment.set/get` + out 参数读写 + `BufPass`/`BufferResult` 构造。direct 路径把这些压到 286–366 ns。
+
+### 机制
+
+JMH 热态 25 ns vs 现场 912/993 ns 的 36× 差距，主因是 46 GB 分配/GC/冷缓存；消掉分配后胶水降到 286 ns（约 11× 热态），**环境放大确实存在但不足以单独达到 200 ns 目标**。另外：naive depth 复用 DataBuffer 导致 `Corrupted BufferMgr state`，改用 identity-slot 解决——不要再用 depth accounting。
+
+### 证据
+
+- G2-sem：ON state.json 629,646 B、sha256 `FA9721542076F70C7F49BB4AF30B6ADBA137AFC36FF60CB745A40C0B8F8FFA1F`；base vs reuse2/direct3/4/5 全 8/8 PASS、decompiled 86 exact / 0 FAIL。
+- 回退：`git checkout --` 三个临时文件、删 `L0T.java`；重建 DLL sha256 `9882e74d1e4f6bad92a217c0033cb4eacba538270e33c9ee4abed696fe436312`；`verify-native-consistency.ps1` = `CONSISTENT` 12 pass/0 fail/0 warn；marker 扫描 0 命中；`git status` 只剩 `.agents/`、`bg_1.pid`、`skills-lock.json`。未提交、未改 docs。
+- 原始：`%TEMP%\exp1\RESULT.md`。
+
+### 状态
+
+- 已落地：task-5 complete；本 DA。
+- 未闭合：实验2（记录级含编解码是否 ≤0.78 µs）；G6 口径；G3 语料债。
 ## DA43 — L1 路线待两个便宜实验定标：实验1（去 4 KB 拷贝）与实验2（L1 竖切原型）
 
 日期：2026-11-27
@@ -697,6 +740,7 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
 - 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA44：已落地（实验1：分配/GC 放大属实，胶水 993→286 ns、FFI 213→203 ns，46 GB 分配全消；固定成本 0.65 µs < 0.78 µs 硬预算，编解码余量仅 0.36 s；G2-sem 8/8、回退干净；1.47 s 非硬预算，已纠正口径）。
 - DA43：已落地（用户 m12043 预算倒推 0.78 µs/call；两个待验推论：环境放大 1.26 µs、胶水可压到 200 ns；先做实验1 去 4 KB 拷贝与实验2 L1 竖切原型，再定 ABI；DA42 的「逐条不可行」降为上限结论）。
 - DA42：已落地（归因完成：2.5 µs 随每次调用走、98.9% 归因、残差 0.21 s；最大单项是 4 KB 冷拷贝 1805 ns；L1 逐条记录级不可行，改批量 ABI + 边界上移）。
 - DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
