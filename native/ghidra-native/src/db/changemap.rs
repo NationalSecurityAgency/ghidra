@@ -11,6 +11,21 @@ pub struct ChangeMap {
     max_index: i64,
 }
 
+/// Divide by eight with Java's truncation toward zero.
+fn java_byte_offset(index: i64) -> i64 {
+    let magnitude = index.unsigned_abs() / 8;
+    if index < 0 {
+        -(magnitude as i64)
+    } else {
+        magnitude as i64
+    }
+}
+
+/// Compute Java's five-bit-masked shift mask without narrowing before a read.
+fn java_bit_mask(index: i64) -> i32 {
+    1i32 << ((index % 8) as u32 & 0x1f)
+}
+
 impl ChangeMap {
     /// Construct a map from optional bitmap bytes (`ChangeMap.java:33-36`).
     pub fn new(map_data: Option<Vec<u8>>) -> Self {
@@ -30,17 +45,19 @@ impl ChangeMap {
 
     /// Returns true when `index` is changed or lies beyond this map.
     ///
-    /// As in Java, callers supply non-negative database indexes.
+    /// Java integer division truncates toward zero, and Java masks shift
+    /// distances to five bits. In particular, index `-1` addresses byte zero's
+    /// high bit; negative byte offsets still panic as out-of-bounds accesses.
     pub fn has_changed(&self, index: i64) -> bool {
         let Some(data) = self.map_data.as_deref() else {
             return true;
         };
-        assert!(index >= 0, "negative change-map index");
         if index > self.max_index {
             return true;
         }
-        let byte = data[index as usize / 8];
-        byte & (1u8 << (index % 8)) != 0
+        let byte_offset = java_byte_offset(index);
+        let byte = data[byte_offset as usize];
+        i32::from(byte as i8) & java_bit_mask(index) != 0
     }
 
     /// Returns true when `index` does not exceed the bitmap's maximum index.
@@ -68,9 +85,9 @@ impl ChangeMap {
             if i64::from(index) > self.max_index {
                 continue;
             }
-            assert!(index >= 0, "negative change-map index");
-            let byte = &mut data[index as usize / 8];
-            *byte |= 1u8 << (index % 8);
+            let byte_offset = java_byte_offset(i64::from(index));
+            let byte = &mut data[byte_offset as usize];
+            *byte = (i32::from(*byte as i8) | java_bit_mask(i64::from(index))) as u8;
         }
     }
 
@@ -83,9 +100,9 @@ impl ChangeMap {
             if i64::from(index) > self.max_index {
                 continue;
             }
-            assert!(index >= 0, "negative change-map index");
-            let byte = &mut data[index as usize / 8];
-            *byte &= !(1u8 << (index % 8));
+            let byte_offset = java_byte_offset(i64::from(index));
+            let byte = &mut data[byte_offset as usize];
+            *byte = (i32::from(*byte as i8) & !java_bit_mask(i64::from(index))) as u8;
         }
     }
 }
@@ -145,6 +162,47 @@ fn changed_and_unchanged_indexes_skip_out_of_range() {
 
     map.set_unchanged_indexes(&[0, 7, 8, 9, 15, 16, 100]);
     assert_eq!(map.get_data(), Some([0x56, 0x00].as_slice()));
+}
+
+#[test]
+fn negative_one_has_changed_matches_java() {
+    assert_eq!(java_byte_offset(-1), 0);
+    assert_eq!(java_bit_mask(-1), 1i32 << 31);
+    let map = ChangeMap::new(Some(vec![0x80]));
+
+    assert!(map.contains_index(-1));
+    assert!(map.has_changed(-1));
+    assert!(!ChangeMap::new(Some(vec![0x00])).has_changed(-1));
+}
+
+#[test]
+fn negative_indexes_set_changed_matches_java() {
+    let mut map = ChangeMap::new(Some(vec![0x80]));
+    map.set_changed_indexes(&[-1]);
+    assert_eq!(map.get_data(), Some([0x80].as_slice()));
+    assert!(map.has_changed(-1));
+
+    let mut clear_bit = ChangeMap::new(Some(vec![0x00]));
+    clear_bit.set_changed_indexes(&[-1]);
+    assert_eq!(clear_bit.get_data(), Some([0x00].as_slice()));
+}
+
+#[test]
+fn negative_indexes_set_unchanged_matches_java() {
+    let mut map = ChangeMap::new(Some(vec![0x80]));
+    map.set_unchanged_indexes(&[-1]);
+    assert_eq!(map.get_data(), Some([0x80].as_slice()));
+    assert!(map.has_changed(-1));
+
+    let mut all_bits = ChangeMap::new(Some(vec![0xff]));
+    all_bits.set_unchanged_indexes(&[-1]);
+    assert_eq!(all_bits.get_data(), Some([0xff].as_slice()));
+}
+
+#[test]
+#[should_panic]
+fn negative_byte_offset_panics_like_java_array_access() {
+    ChangeMap::new(Some(vec![0x00])).has_changed(-8);
 }
 
 #[test]
