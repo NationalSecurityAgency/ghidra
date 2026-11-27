@@ -1,0 +1,428 @@
+/* ###
+ * IP: GHIDRA
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package db.buffers;
+
+import static org.junit.Assert.*;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.util.Arrays;
+
+import org.junit.After;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Test;
+
+import generic.test.AbstractGenericTest;
+import utilities.util.FileUtilities;
+
+/** B1 native-managed gate, ChangeMapFile facade parity, and per-handle observability. */
+public class ChangeMapFileNativeTest extends AbstractGenericTest {
+	private static final String L0 = "ghidra.db.nativeBufferMgr.enabled";
+	private static final String B1 = "ghidra.db.nativeManaged.enabled";
+	private static final int SIZE = 1024;
+
+	private File dir;
+	private String oldL0;
+	private String oldB1;
+
+	@Before
+	public void setUp() throws Exception {
+		dir = createTempDirectory(getClass().getSimpleName());
+		oldL0 = System.getProperty(L0);
+		oldB1 = System.getProperty(B1);
+		System.clearProperty(L0);
+		System.clearProperty(B1);
+	}
+
+	@After
+	public void tearDown() throws Exception {
+		restore(L0, oldL0);
+		restore(B1, oldB1);
+		FileUtilities.deleteDir(dir);
+	}
+
+	@Test
+	public void managedSourceWithB1OffUsesJavaFallback() throws Exception {
+		LocalManagedBufferFile source = managed("source");
+		try {
+			System.setProperty(L0, "true");
+			resetLog("fallbackIneligibleLogged");
+			BufferMgr l0Only = new BufferMgr(source);
+			try {
+				assertEquals("JAVA", impl(l0Only));
+				assertTrue(field("fallbackIneligibleLogged"));
+			}
+			finally {
+				l0Only.dispose();
+			}
+		}
+		finally {
+			source.dispose();
+		}
+	}
+
+	@Test
+	public void managedSourceWithBothSwitchesUsesNative() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		LocalManagedBufferFile source = managed("source");
+		try {
+			resetLog("fallbackIneligibleLogged");
+			resetLog("nativeManagedWarningLogged");
+			System.setProperty(B1, "true");
+			BufferMgr both = new BufferMgr(source);
+			try {
+				assertEquals("NATIVE", impl(both));
+				assertTrue(field("nativeManagedWarningLogged"));
+				assertEquals(0, handleCalls(both));
+				assertFalse(field("fallbackIneligibleLogged"));
+				DataBuffer b = both.createBuffer();
+				both.releaseBuffer(b);
+				assertTrue(handleCalls(both) > 0);
+			}
+			finally {
+				both.dispose();
+			}
+		}
+		finally {
+			source.dispose();
+		}
+	}
+
+	@Test
+	public void nativeChangeMapMatchesJavaReadbackParametersAndErrors() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		Fixture java = fixture("java", false);
+		Fixture nativeFixture = fixture("native", true);
+		assertEquals(java.bytes.length, nativeFixture.bytes.length);
+		assertArrayEquals(java.names, nativeFixture.names);
+		assertArrayEquals(java.data, nativeFixture.data);
+
+		assertEquals("Bad modification map file: " + badFile(),
+			error(() -> openRead(badFile(), java.target, true)));
+		assertEquals("Bad modification map file: " + badFile(),
+			error(() -> openRead(badFile(), nativeFixture.target, true)));
+
+		LocalManagedBufferFile wrong = managed("wrong");
+		try {
+			assertEquals("Modification map file does not correspond to target: " + java.map,
+				error(() -> openRead(java.map, wrong, true)));
+			assertEquals("Modification map file does not correspond to target: " + nativeFixture.map,
+				error(() -> openRead(nativeFixture.map, wrong, true)));
+		}
+		finally {
+			wrong.dispose();
+		}
+	}
+
+	@Test
+	public void nativeManagedSaveWritesReadableChangeMap() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		System.setProperty(B1, "true");
+		LocalManagedBufferFile source = managed("save-source", true);
+		BufferMgr mgr = new BufferMgr(source);
+		try {
+			DataBuffer b = mgr.createBuffer();
+			b.put(0, new byte[SIZE]);
+			int id = b.getId();
+			mgr.releaseBuffer(b);
+			mgr.save("B1 native save", null, ghidra.util.task.TaskMonitor.DUMMY);
+			assertTrue(new File(dir, "save-source.map").isFile());
+			LocalManagedBufferFile target = (LocalManagedBufferFile) fieldValue(mgr, "sourceFile");
+			assertEquals(2, target.getVersion());
+			LocalBufferFile savedMap = new LocalBufferFile(new File(dir, "save-source.map"), true);
+			try {
+				long mapTargetId = ((long) savedMap.getParameter("~MF.TargetIdHi") << 32) |
+					(savedMap.getParameter("~MF.TargetIdLow") & 0xffffffffL);
+				assertEquals(target.getFileId(), mapTargetId);
+			}
+			finally {
+				savedMap.close();
+			}
+			ChangeMapFile reader = new ChangeMapFile(new File(dir, "save-source.map"), target);
+			try {
+				assertTrue(nativeHandle(reader) != 0);
+				assertTrue(reader.isValidFor(target));
+				assertTrue((reader.getModData()[id / 8] & (1 << (id % 8))) != 0);
+			}
+			finally {
+				reader.close();
+			}
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void backendCountsOnlyDataCallsAndPerHandle() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		NativeBufferMgrBackend backend = NativeBufferMgrBackend.tryLoad();
+		assertNotNull(backend);
+		long first = backend.open(null, SIZE, 4096, 2);
+		long second = backend.open(null, SIZE, 4096, 2);
+		byte[] plane = new byte[backend.getBufferSize(first)];
+		try {
+			assertEquals(0, backend.handleCalls(first));
+			assertEquals(0, backend.handleCalls(second));
+			backend.getBufferSize(first);
+			backend.getLockCount(first);
+			assertEquals(0, backend.handleCalls(first));
+			int id = backend.createBuffer(first, null);
+			backend.releaseBuffer(first, id, plane, true, false);
+			backend.getBuffer(first, id, plane);
+			assertTrue(backend.handleCalls(first) >= 2);
+			assertEquals(0, backend.handleCalls(second));
+		}
+		finally {
+			backend.dispose(first);
+			backend.dispose(second);
+		}
+	}
+
+	@Test
+	public void backendCountsTransactionAndSaveCallsButNotProbes() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		File sourceFile = new File(dir, "counter-source.bf");
+		LocalBufferFile source = new LocalBufferFile(sourceFile, SIZE);
+		try {
+			source.close();
+		}
+		finally {
+			source.dispose();
+		}
+		NativeBufferMgrBackend backend = NativeBufferMgrBackend.tryLoad();
+		assertNotNull(backend);
+		long handle = backend.open(sourceFile.getAbsolutePath(), SIZE, 4096, 2);
+		byte[] plane = new byte[backend.getBufferSize(handle)];
+		try {
+			assertEquals(0, backend.handleCalls(handle));
+			backend.refreshBufferSize(handle);
+			backend.getBufferSize(handle);
+			backend.getLockCount(handle);
+			backend.getMaxUndos(handle);
+			backend.atCheckpoint(handle);
+			backend.hasUndo(handle);
+			backend.hasRedo(handle);
+			backend.getUndoCount(handle);
+			backend.getRedoCount(handle);
+			backend.getModCount(handle);
+			backend.isChanged(handle);
+			backend.modifiedSinceSnapshot(handle);
+			backend.canSave(handle);
+			backend.getAllocatedCount(handle);
+			backend.getFreeCount(handle);
+			backend.getStatusInfo(handle);
+			assertEquals("property probes", 0, backend.handleCalls(handle));
+
+			backend.checkpoint(handle);
+			assertEquals("checkpoint", 1, backend.handleCalls(handle));
+			int id = backend.createBuffer(handle, null);
+			backend.releaseBuffer(handle, id, plane, true, false);
+			assertTrue(backend.undo(handle, true));
+			assertEquals("undo", 4, backend.handleCalls(handle));
+			assertTrue(backend.redo(handle));
+			assertEquals("redo", 5, backend.handleCalls(handle));
+			backend.clearCheckpoints(handle);
+			assertEquals("clearCheckpoints", 6, backend.handleCalls(handle));
+			backend.setMaxUndos(handle, 3);
+			assertEquals("setMaxUndos", 7, backend.handleCalls(handle));
+			backend.save(handle, new File(dir, "counter-save.bf").getAbsolutePath(),
+				ghidra.util.task.TaskMonitor.DUMMY);
+			assertEquals("save", 8, backend.handleCalls(handle));
+			backend.saveAs(handle, new File(dir, "counter-save-as.bf").getAbsolutePath(),
+				ghidra.util.task.TaskMonitor.DUMMY);
+			assertEquals("saveAs", 9, backend.handleCalls(handle));
+			backend.deleteBuffer(handle, id);
+			assertEquals("delete", 10, backend.handleCalls(handle));
+		}
+		finally {
+			backend.dispose(handle);
+		}
+	}
+
+	private Fixture fixture(String tag, boolean nativeMode) throws Exception {
+		System.setProperty(L0, Boolean.toString(nativeMode));
+		System.setProperty(B1, Boolean.toString(nativeMode));
+		File map = new File(dir, tag + ".map");
+		LocalManagedBufferFile old = managed(tag + "-old");
+		LocalManagedBufferFile target = managed(tag + "-target");
+		Fixture f = new Fixture(map, target);
+		try {
+			ChangeMapFile writer = new ChangeMapFile(map, old, target);
+			assertEquals(nativeMode, nativeHandle(writer) != 0);
+			for (int i = 0; i < 17; i++) {
+				writer.bufferChanged(i, i % 3 == 0);
+			}
+			writer.bufferChanged(100, false);
+			f.data = writer.getModData();
+			assertTrue(writer.isValidFor(target));
+			writer.close();
+			f.bytes = Files.readAllBytes(map.toPath());
+			LocalBufferFile raw = new LocalBufferFile(map, true);
+			try {
+				f.names = raw.getParameterNames();
+				assertEquals(0x73D9A3BC, raw.getParameter("~MF.ModMapFile"));
+				assertEquals(17, raw.getParameter("~MF.IndexCnt"));
+			}
+			finally {
+				raw.close();
+			}
+			ChangeMapFile reader = new ChangeMapFile(map, target);
+			try {
+				assertEquals(nativeMode, nativeHandle(reader) != 0);
+				assertArrayEquals(f.data, reader.getModData());
+				assertTrue(reader.isValidFor(target));
+			}
+			finally {
+				reader.close();
+			}
+			return f;
+		}
+		finally {
+			old.dispose();
+			target.dispose();
+		}
+	}
+
+	private LocalManagedBufferFile managed(String tag) throws Exception {
+		return managed(tag, false);
+	}
+
+	private LocalManagedBufferFile managed(String tag, boolean versionUpdateEnabled) throws Exception {
+		File file = new File(dir, tag + ".bf");
+		BufferFileManager mgr = new DummyBufferFileMgr(dir, tag, false, false) {
+			@Override
+			public File getChangeMapFile() {
+				return new File(dir, tag + ".map");
+			}
+		};
+		LocalManagedBufferFile result = new LocalManagedBufferFile(SIZE, mgr, 1);
+		result.setFileId(tag.hashCode() & 0x7fffffffL);
+		for (int i = 0; i < 17; i++) {
+			result.put(new DataBuffer(SIZE), i);
+		}
+		result.close();
+		return new LocalManagedBufferFile(mgr, versionUpdateEnabled, -1, 1);
+	}
+
+	private File badFile() throws Exception {
+		File file = new File(dir, "bad.map");
+		Files.write(file.toPath(), new byte[] { 1, 2, 3 });
+		return file;
+	}
+
+	private ChangeMapFile openRead(File map, LocalManagedBufferFile target, boolean nativeMode) throws IOException {
+		System.setProperty(L0, Boolean.toString(nativeMode));
+		System.setProperty(B1, Boolean.toString(nativeMode));
+		return new ChangeMapFile(map, target);
+	}
+
+	private String error(Throwing action) throws Exception {
+		try {
+			action.run();
+			fail("expected exception");
+			return null;
+		}
+		catch (Exception e) {
+			return e.getMessage();
+		}
+	}
+
+	private boolean nativeAvailable() {
+		System.setProperty(L0, "true");
+		try {
+			return Class.forName("db.buffers.NativeBufferMgrBackend")
+				.getMethod("tryLoad").invoke(null) != null;
+		}
+		catch (Throwable t) {
+			return false;
+		}
+	}
+
+	private long nativeHandle(ChangeMapFile map) throws Exception {
+		try {
+			Field f = ChangeMapFile.class.getDeclaredField("nativeHandle");
+			f.setAccessible(true);
+			return ((Number) f.get(map)).longValue();
+		}
+		catch (NoSuchFieldException e) {
+			return 0;
+		}
+	}
+
+	private String impl(BufferMgr mgr) throws Exception {
+		return String.valueOf(fieldValue(mgr, "impl"));
+	}
+
+	private long handleCalls(BufferMgr mgr) throws Exception {
+		Object backend = fieldValue(mgr, "nativeMgr");
+		if (backend == null) {
+			return 0;
+		}
+		long handle = ((Number) fieldValue(mgr, "nativeHandle")).longValue();
+		return ((Number) backend.getClass().getMethod("handleCalls", long.class).invoke(backend, handle))
+			.longValue();
+	}
+
+	private boolean field(String name) throws Exception {
+		return (boolean) fieldValue(null, name);
+	}
+
+	private Object fieldValue(Object target, String name) throws Exception {
+		Field f = BufferMgr.class.getDeclaredField(name);
+		f.setAccessible(true);
+		return f.get(target);
+	}
+
+	private void resetLog(String name) throws Exception {
+		Field f = BufferMgr.class.getDeclaredField(name);
+		f.setAccessible(true);
+		f.set(null, false);
+	}
+
+	private void restore(String key, String value) {
+		if (value == null) {
+			System.clearProperty(key);
+		}
+		else {
+			System.setProperty(key, value);
+		}
+	}
+
+	private interface Throwing {
+		void run() throws Exception;
+	}
+
+	private static final class Fixture {
+		final File map;
+		final LocalManagedBufferFile target;
+		byte[] bytes;
+		byte[] data;
+		String[] names;
+
+		Fixture(File map, LocalManagedBufferFile target) {
+			this.map = map;
+			this.target = target;
+		}
+	}
+}

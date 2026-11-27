@@ -89,6 +89,9 @@ public final class NativeBufferMgrBackend {
     /* L0 observability: process-wide count of native downcalls, and the loaded singleton. */
     private static final java.util.concurrent.atomic.AtomicLong DOWNCALLS =
         new java.util.concurrent.atomic.AtomicLong();
+    /** Data-path downcalls by live handle; lifecycle and property probes are excluded. */
+    private static final java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicLong> HANDLE_CALLS =
+        new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile NativeBufferMgrBackend current;
     private static boolean shutdownHookRegistered;
 
@@ -597,6 +600,19 @@ public final class NativeBufferMgrBackend {
 
     /* ================= lifecycle ================= */
 
+    /** Actual data-path FFI calls for this handle; zero for an open-only handle. */
+    public long handleCalls(long bm) {
+        java.util.concurrent.atomic.AtomicLong count = HANDLE_CALLS.get(bm);
+        return count == null ? 0 : count.get();
+    }
+
+    private void countHandleCall(long bm) {
+        java.util.concurrent.atomic.AtomicLong count = HANDLE_CALLS.get(bm);
+        if (count != null) {
+            count.incrementAndGet();
+        }
+    }
+
     /** Process-wide count of native downcalls made through this class. */
     public static long downcallCount() {
         return DOWNCALLS.get();
@@ -639,6 +655,7 @@ public final class NativeBufferMgrBackend {
                 }
                 throw e;
             }
+            HANDLE_CALLS.put(bm, new java.util.concurrent.atomic.AtomicLong());
             return bm;
         }
     }
@@ -658,6 +675,7 @@ public final class NativeBufferMgrBackend {
         }
         finally {
             forgetBufferSize(bm);
+            HANDLE_CALLS.remove(bm);
         }
     }
 
@@ -839,6 +857,7 @@ public final class NativeBufferMgrBackend {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment out = a.allocate(ValueLayout.JAVA_BYTE);
             out.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+            countHandleCall(bm);
             check(i32(undoH, bm, (byte) (redoable ? 1 : 0), out), "gn_bmgr_undo");
             return out.get(ValueLayout.JAVA_BYTE, 0) != 0;
         }
@@ -993,6 +1012,7 @@ public final class NativeBufferMgrBackend {
             MemorySegment mon = monitorOrNull(a, monitor);
             CALL_MONITOR.set(monitor);
             try {
+                countHandleCall(bm);
                 check(i32(saveH, bm, p, mon), "gn_bmgr_save");
             }
             finally {
@@ -1014,6 +1034,7 @@ public final class NativeBufferMgrBackend {
             MemorySegment mon = monitorOrNull(a, monitor);
             CALL_MONITOR.set(monitor);
             try {
+                countHandleCall(bm);
                 check(i32(saveAsH, bm, p, mon), "gn_bmgr_save_as");
             }
             finally {
@@ -1160,6 +1181,7 @@ public final class NativeBufferMgrBackend {
     private int callGetBuffer(long bm, int id, MemorySegment buf, MemorySegment outId,
             MemorySegment outEmpty, MemorySegment outDirty) {
         DOWNCALLS.incrementAndGet();
+        countHandleCall(bm);
         try {
             return (int) getBufferH.invokeExact(bm, id, buf, outId, outEmpty, outDirty);
         }
@@ -1171,6 +1193,7 @@ public final class NativeBufferMgrBackend {
     /** {@code gn_bmgr_create_buffer}: (int64, gn_buf*, int32*) -> int32. */
     private int callCreateBuffer(long bm, MemorySegment buf, MemorySegment outId) {
         DOWNCALLS.incrementAndGet();
+        countHandleCall(bm);
         try {
             return (int) createBufferH.invokeExact(bm, buf, outId);
         }
@@ -1183,6 +1206,7 @@ public final class NativeBufferMgrBackend {
     private int callReleaseBuffer(long bm, int id, MemorySegment buf, boolean dirty,
             boolean empty) {
         DOWNCALLS.incrementAndGet();
+        countHandleCall(bm);
         try {
             return (int) releaseBufferH.invokeExact(bm, id, buf, (byte) (dirty ? 1 : 0),
                 (byte) (empty ? 1 : 0));
@@ -1195,6 +1219,9 @@ public final class NativeBufferMgrBackend {
     /** Every {@code (int64, ptr) -> int32} export: the int/long/flag out-parameter queries. */
     private int callOut(MethodHandle h, long bm, MemorySegment out) {
         DOWNCALLS.incrementAndGet();
+        if (h == checkpointH || h == redoH) {
+            countHandleCall(bm);
+        }
         try {
             return (int) h.invokeExact(bm, out);
         }
@@ -1206,6 +1233,9 @@ public final class NativeBufferMgrBackend {
     /** Every {@code (int64) -> int32} command export. */
     private int callCmd(MethodHandle h, long bm) {
         DOWNCALLS.incrementAndGet();
+        if (h == clearCheckpointsH) {
+            countHandleCall(bm);
+        }
         try {
             return (int) h.invokeExact(bm);
         }
@@ -1217,6 +1247,9 @@ public final class NativeBufferMgrBackend {
     /** Every {@code (int64, int32) -> int32} command export. */
     private int callCmd2(MethodHandle h, long bm, int arg) {
         DOWNCALLS.incrementAndGet();
+        if (h == deleteBufferH || h == setMaxUndosH) {
+            countHandleCall(bm);
+        }
         try {
             return (int) h.invokeExact(bm, arg);
         }

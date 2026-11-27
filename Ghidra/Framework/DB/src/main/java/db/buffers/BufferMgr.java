@@ -54,6 +54,11 @@ public class BufferMgr {
 
 	/** System property which enables the native buffer manager (S2 switch). */
 	private static final String NATIVE_ENABLED_PROPERTY = "ghidra.db.nativeBufferMgr.enabled";
+	/** Temporary B1 managed-source gate; default off until G6 (DA51/DA52). */
+	static final String NATIVE_MANAGED_ENABLED_PROPERTY = "ghidra.db.nativeManaged.enabled";
+	static final String NATIVE_MANAGED_NO_CRASH_RECOVERY_TEXT =
+		"L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr" +
+		" land in B2) - data written since last save is lost on crash. Test-switch only.";
 
 	private static final String L0 = "L0 ";
 
@@ -63,6 +68,7 @@ public class BufferMgr {
 	private static boolean fallbackIneligibleLogged = false;
 	private static boolean fallbackOpenFailedLogged = false;
 	private static boolean recoveryNoopLogged = false;
+	private static boolean nativeManagedWarningLogged = false;
 
 	/** Native-mode instances, disposed by a shutdown hook (Java mode uses JavaBufferMgr's list). */
 	private static HashSet<BufferMgr> nativeInstances = null;
@@ -83,6 +89,8 @@ public class BufferMgr {
 
 	/** Native manager handle (replaced only by an explicit source-file change). */
 	private long nativeHandle;
+	/** Data calls retired with earlier handles, retained for instance-level observability. */
+	private long retiredNativeHandleCalls;
 
 	/** Buffer size reported by the chosen implementation. */
 	private final int bufferSize;
@@ -91,7 +99,7 @@ public class BufferMgr {
 	private final long approxCacheSize;
 	private final int maxUndos;
 
-	/** Native mode: current backing file (Java mode keeps it inside JavaBufferMgr). */
+	/** Current backing file; Java mode retains it only for disposal observability. */
 	private BufferFile sourceFile;
 
 	/** Native mode: cache-file parameter store (the Java implementation stores them in its cache file). */
@@ -215,10 +223,14 @@ public class BufferMgr {
 				seedParameters(sourceFile);
 			}
 			logNativeActiveOnce(sourceFile);
+			if (sourceFile instanceof LocalManagedBufferFile) {
+				logNativeManagedWarningOnce();
+			}
 			addNativeInstance(this);
 		}
 		else {
 			this.impl = Impl.JAVA;
+			this.sourceFile = sourceFile;
 			this.nativeMgr = null;
 			this.nativeHandle = 0;
 			JavaBufferMgr mgr =
@@ -240,20 +252,25 @@ public class BufferMgr {
 		return "true".equalsIgnoreCase(value) || "1".equals(value);
 	}
 
+	static boolean isNativeManagedRequested() {
+		String value = System.getProperty(NATIVE_MANAGED_ENABLED_PROPERTY);
+		if (value == null) {
+			return false;
+		}
+		value = value.trim();
+		return "true".equalsIgnoreCase(value) || "1".equals(value);
+	}
+
 	/**
-	 * The S1 native kernel serves plain (complete) buffer files only - it has no
-	 * change-map support, so a versioned/managed source file cannot be handed to it.
-	 * Such managers stay on the Java implementation (whole-instance fallback, never
-	 * a per-method one).
-	 * @param sourceFile source buffer file or null
-	 * @return true if the native kernel can serve this source file
+	 * The S1 native kernel serves plain files; B1 also admits managed sources when
+	 * both the L0 switch and the temporary managed-source switch are enabled.
 	 */
 	private static boolean isNativeEligible(BufferFile sourceFile) {
 		if (sourceFile == null) {
 			return true;
 		}
 		if (sourceFile instanceof LocalManagedBufferFile) {
-			return false;
+			return isNativeManagedRequested();
 		}
 		return sourceFile instanceof LocalBufferFile;
 	}
@@ -285,7 +302,15 @@ public class BufferMgr {
 		}
 		nativeActiveLogged = true;
 		Msg.info(BufferMgr.class, L0 + "native BufferMgr ACTIVE (Java-side planes:" +
-			" parameters, pre-cache, recovery, change-map sources stay in Java)");
+			" parameters, pre-cache and recovery; B1 managed change-maps use the native backend)");
+	}
+
+	private static synchronized void logNativeManagedWarningOnce() {
+		if (nativeManagedWarningLogged) {
+			return;
+		}
+		nativeManagedWarningLogged = true;
+		Msg.warn(BufferMgr.class, NATIVE_MANAGED_NO_CRASH_RECOVERY_TEXT);
 	}
 
 	private static synchronized void logUnavailableOnce() {
@@ -596,11 +621,19 @@ public class BufferMgr {
 		synchronized (snapshotLock) {
 
 			if (!isNative()) {
+				Msg.debug(BufferMgr.class, "L1-B1 BufferMgr dispose impl=" + impl +
+					" sourceClass=" + (sourceFile == null ? "null" : sourceFile.getClass().getName()) +
+					" handleCalls=0");
 				javaMgr.dispose(keepRecoveryData);
 				return;
 			}
 
 			synchronized (this) {
+				long instanceCalls = retiredNativeHandleCalls +
+					(nativeHandle == 0 ? 0 : nativeMgr.handleCalls(nativeHandle));
+				Msg.debug(BufferMgr.class, "L1-B1 BufferMgr dispose impl=" + impl +
+					" sourceClass=" + (sourceFile == null ? "null" : sourceFile.getClass().getName()) +
+					" handleCalls=" + instanceCalls);
 				removeNativeInstance(this);
 				if (nativeHandle != 0) {
 					try {
@@ -1212,6 +1245,7 @@ public class BufferMgr {
 
 		long bm = handle();
 		String outPath = localOut.getFile().getAbsolutePath();
+		long targetFileId = localOut.getFileId();
 		if (saveAs) {
 			nativeMgr.saveAs(bm, outPath, monitor);
 		}
@@ -1224,6 +1258,8 @@ public class BufferMgr {
 		 * flush / setReadOnly / saveCompleted path writes a header of its own.
 		 */
 		localOut.reloadFileState();
+		// Keep the Java pre-save target ID already recorded in its ChangeMapFile.
+		localOut.setFileId(targetFileId);
 
 		if (localOut instanceof LocalManagedBufferFile) {
 			LocalManagedBufferFile managed = (LocalManagedBufferFile) localOut;
@@ -1306,6 +1342,7 @@ public class BufferMgr {
 		}
 
 		if (nativeHandle != 0) {
+			retiredNativeHandleCalls += nativeMgr.handleCalls(nativeHandle);
 			try {
 				nativeMgr.dispose(nativeHandle);
 			}

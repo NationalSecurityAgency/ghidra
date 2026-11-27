@@ -20,6 +20,7 @@ import ghidra.util.exception.CancelledException;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Hashtable;
 import java.util.NoSuchElementException;
 
 import db.ChainedBuffer;
@@ -48,6 +49,9 @@ public class ChangeMapFile {
 	private ChainedBuffer buffer;
 	private int indexCnt;
 	private boolean readOnly;
+	private NativeChangeMapBackend nativeBackend;
+	private long nativeHandle;
+	private String[] parameterOrder;
 
 	/**
 	 * Construct a map file for output.  If the file exists it will be updated,
@@ -61,6 +65,9 @@ public class ChangeMapFile {
 
 		this.file = file;
 		readOnly = false;
+		if (createNative(file, oldFile, newFile)) {
+			return;
+		}
 		
 		LocalBufferFile mapFile = null;
 		boolean success = false;
@@ -149,6 +156,9 @@ public class ChangeMapFile {
 
 		this.file = file;
 		readOnly = true;
+		if (openNative(file, targetFile)) {
+			return;
+		}
 		
 		LocalBufferFile mapFile = null;
 		boolean success = false;
@@ -195,6 +205,14 @@ public class ChangeMapFile {
 	 * @param targetFile
 	 */
 	boolean isValidFor(LocalBufferFile targetFile) {
+		if (nativeHandle != 0) {
+			try {
+				return nativeBackend.isValidFor(nativeHandle, targetFile.getFileId());
+			}
+			catch (IOException e) {
+				throw new IllegalStateException(e.getMessage(), e);
+			}
+		}
 		long targetFileId = ((long)bufMgr.getParameter(TARGET_FILE_ID_HI_PARM) << 32) |
 			(bufMgr.getParameter(TARGET_FILE_ID_LOW_PARM) & 0xffffffffL);
 		return (targetFileId == targetFile.getFileId());
@@ -207,7 +225,18 @@ public class ChangeMapFile {
 	 * or remove it if it was new.
 	 */
 	void abort() {
-		if (bufMgr != null) {
+		if (nativeHandle != 0) {
+			try {
+				nativeBackend.abort(nativeHandle);
+			}
+			catch (IOException e) {
+				throw new IllegalStateException(e.getMessage(), e);
+			}
+			finally {
+				disposeNative();
+			}
+		}
+		else if (bufMgr != null) {
 			bufMgr.dispose();
 			bufMgr = null;
 		}
@@ -217,6 +246,18 @@ public class ChangeMapFile {
 	 * Close the file.
 	 */
 	void close() throws IOException {		
+		if (nativeHandle != 0) {
+			try {
+				if (!readOnly) {
+					nativeBackend.setParamOrder(nativeHandle, parameterOrder);
+				}
+				nativeBackend.close(nativeHandle);
+			}
+			finally {
+				disposeNative();
+			}
+			return;
+		}
 		LocalBufferFile mapFile = null;
 		boolean success = false;
 		try {
@@ -259,6 +300,10 @@ public class ChangeMapFile {
 		if (index >= indexCnt) {
 			return; // no need to track new buffers
 		}
+		if (nativeHandle != 0) {
+			nativeBackend.bufferChanged(nativeHandle, index, empty);
+			return;
+		}
 		int byteOffset = index / 8;
 		byte b;
 		if (empty) {
@@ -280,7 +325,117 @@ public class ChangeMapFile {
 	 * @see ChangeMap
 	 */
 	byte[] getModData() throws IOException {
+		if (nativeHandle != 0) {
+			return nativeBackend.getModData(nativeHandle);
+		}
 		return buffer.get(0, buffer.length());
+	}
+
+	private boolean createNative(File file, LocalManagedBufferFile oldFile,
+			LocalManagedBufferFile newFile) throws IOException {
+		if (!nativeRequested()) {
+			return false;
+		}
+		NativeChangeMapBackend backend = NativeChangeMapBackend.tryLoad();
+		if (backend == null) {
+			return false;
+		}
+		long handle = 0;
+		try {
+			handle = backend.createWrite(file, oldFile.getFileId(), oldFile.getIndexCount(),
+				oldFile.getVersion(), newFile.getFileId(), newFile.getIndexCount());
+			nativeBackend = backend;
+			nativeHandle = handle;
+			indexCnt = oldFile.getIndexCount();
+			parameterOrder = file.exists() ? existingJavaParameterOrder(file)
+				: javaParameterOrder(oldFile.getVersion());
+			backend.setParamOrder(handle, parameterOrder);
+			return true;
+		}
+		catch (IOException | RuntimeException e) {
+			if (handle != 0) {
+				try { backend.dispose(handle); } catch (IOException ignored) { }
+			}
+			throw e;
+		}
+	}
+
+	private boolean openNative(File file, LocalBufferFile targetFile) throws IOException {
+		if (!nativeRequested()) {
+			return false;
+		}
+		NativeChangeMapBackend backend = NativeChangeMapBackend.tryLoad();
+		if (backend == null) {
+			return false;
+		}
+		long handle;
+		try {
+			handle = backend.openRead(file, targetFile.getFileId(), targetFile.getIndexCount());
+		}
+		catch (IOException e) {
+			if ("Corrupt file".equals(e.getMessage())) {
+				throw new IOException("Bad modification map file: " + file);
+			}
+			throw e;
+		}
+		nativeBackend = backend;
+		nativeHandle = handle;
+		LocalBufferFile raw = new LocalBufferFile(file, true);
+		try {
+			indexCnt = raw.getParameter(INDEX_CNT_PARM);
+		}
+		catch (NoSuchElementException e) {
+			throw new IOException("Required modification map paramater (" + e.getMessage() +
+				") not found: " + file);
+		}
+		finally {
+			raw.close();
+		}
+		return true;
+	}
+
+	private static boolean nativeRequested() {
+		return BufferMgr.isNativeManagedRequested();
+	}
+
+	private static String[] existingJavaParameterOrder(File file) throws IOException {
+		LocalBufferFile raw = new LocalBufferFile(file, true);
+		try {
+			Hashtable<String, Integer> parameters = new Hashtable<>();
+			for (String name : raw.getParameterNames()) {
+				parameters.put(name, raw.getParameter(name));
+			}
+			return java.util.Collections.list(parameters.keys()).toArray(new String[0]);
+		}
+		finally {
+			raw.close();
+		}
+	}
+
+	/** Reproduce the Java parameter Hashtable, then supply its actual keys() enumeration. */
+	private static String[] javaParameterOrder(int version) {
+		Hashtable<String, Integer> parameters = new Hashtable<>();
+		parameters.put(MAGIC_NUMBER_PARM, MAGIC_NUMBER);
+		parameters.put(INITIAL_VERSION_PARM, version);
+		parameters.put(INDEX_CNT_PARM, 0);
+		parameters.put(BUFFER_ID_PARM, 0);
+		parameters.put(TARGET_FILE_ID_HI_PARM, 0);
+		parameters.put(TARGET_FILE_ID_LOW_PARM, 0);
+		return java.util.Collections.list(parameters.keys()).toArray(new String[0]);
+	}
+
+	private void disposeNative() {
+		if (nativeHandle != 0) {
+			try {
+				nativeBackend.dispose(nativeHandle);
+			}
+			catch (IOException e) {
+				System.err.println("WARN native-db: change-map dispose failed: " + e.getMessage());
+			}
+			finally {
+				nativeHandle = 0;
+			}
+		}
 	}
 	
 }
