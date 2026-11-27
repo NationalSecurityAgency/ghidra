@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -44,7 +44,7 @@ import utilities.util.reflection.ReflectionUtilities;
  */
 public class ErrLogDialog extends AbstractErrDialog {
 	private static final int TEXT_ROWS = 20;
-	private static final int TEXT_COLUMNS = 80;
+	private static final int TEXT_COLUMNS = 120;
 
 	private static final String SEND = "Log Error...";
 	private static final String DETAIL = "Details >>>";
@@ -232,11 +232,17 @@ public class ErrLogDialog extends AbstractErrDialog {
 	}
 
 	private void showDetails(boolean visible) {
+
 		isShowingDetails = visible;
 		String label = (visible ? CLOSE : DETAIL);
 		detailsButton.setText(label);
 		detailsPane.setVisible(visible);
 		repack();  // need to re-pack so the detailsPanel can be hidden correctly
+
+		if (isShowingDetails) {
+			// full details; ensure that the bottom does not go offscreen
+			WindowUtilities.ensureOnScreen(dialog);
+		}
 	}
 
 	@Override
@@ -246,6 +252,7 @@ public class ErrLogDialog extends AbstractErrDialog {
 
 	@Override
 	protected void dialogShown() {
+		super.dialogShown();
 		WindowUtilities.ensureEntirelyOnScreen(getDialog());
 		Swing.runLater(() -> okButton.requestFocusInWindow());
 	}
@@ -417,8 +424,11 @@ public class ErrLogDialog extends AbstractErrDialog {
 			Dimension size = super.getPreferredSize();
 
 			// Cap preferred width to something reasonable; most displays have more than 1000 width.
+			// Keep the height from getting too large for long stack traces. This panel shares space
+			// in the split pane with the bottom table.
 			// Users can still resize as desired
-			size.width = Math.min(size.width, 1000);
+			size.width = Math.min(size.width, 1200);
+			size.height = Math.min(size.height, 600);
 			return size;
 		}
 
