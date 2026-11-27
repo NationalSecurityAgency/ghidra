@@ -137,9 +137,98 @@
 5. **完整回退探针**：`git diff -- Ghidra/` 为空、`[L1PROBE]` 标记计数 0、build-id 一致。
 6. 结果写入本文 §7，并在 `decision-log.md` 记一条决策（L1 ABI 粒度）。
 
-## 7. 结果
+## 7. 结果（2026-11-27 实测，`s-l1probe`）
 
-（待填）
+### 7.1 结果表
+
+| 组 | 计数项 | 导入 OFF-1 | 导入 OFF-2 | Δ% | 导入 ON-1 | 打开 OFF-1 | 打开 OFF-2 |
+|---|---|---|---|---|---|---|---|
+| A | get | 497,163 | 493,312 | −0.77 | 529,921 | 18,987 | 16,990 |
+| A | getField | 21,129 | 20,977 | −0.72 | 21,506 | 2,363 | 2,358 |
+| A | getNeighbor / Field | 0 / 0 | 0 / 0 | — | 0 / 0 | 0 / 0 | 0 / 0 |
+| A | has | 397,379 | 396,243 | −0.29 | 415,192 | 5,319 | 5,148 |
+| A | hasField | 8 | 8 | 0 | 8 | 0 | 0 |
+| A | find | 41,852 | 41,851 | 0 | 41,852 | 582 | 582 |
+| B | put | 406,739 | 406,739 | 0 | 406,739 | 433 | 433 |
+| B | delete | 7,705 | 7,705 | 0 | 7,705 | 0 | 0 |
+| B | deleteField | 7,703 | 7,703 | 0 | 7,703 | 0 | 0 |
+| B | deleteRange / Field | 9 / 0 | 9 / 0 | 0 | 9 / 0 | 0 / 0 | 0 / 0 |
+| B | deleteAll | 2 | 2 | 0 | 2 | 0 | 0 |
+| C | iterCreate | 743,976 | 742,439 | −0.21 | 757,526 | 11,735 | 11,555 |
+| C | iterNext | 357,896 | 357,069 | −0.23 | 367,305 | 10,467 | 10,296 |
+| C | iterHas | 1,325,481 | 1,324,135 | −0.10 | 1,333,250 | 42,796 | 42,584 |
+| C | iterDelete | 122 | 122 | 0 | 122 | 0 | 0 |
+| D | chainedGet / Put | 228,039 / 2,727 | 224,127 / 2,727 | −1.72 / 0 | 235,249 / 2,727 | 39,254 / 0 | 39,252 / 0 |
+| D | dbBufGet / Put | 117,563 / 5 | 115,605 / 5 | −1.67 / 0 | 121,165 / 5 | 19,628 / 0 | 19,627 / 0 |
+| E | tableMeta | 165,333 | 165,333 | 0 | 165,333 | 256 | 256 |
+| F | txStart / txEnd | 0\* / 34 | 0\* / 34 | — | 0\* / 34 | 0\* / 6 | 0\* / 6 |
+| G | bufGet / Release / Create | 0\* / 0\* / 0\* | 0\* / 0\* / 0\* | — | 2,860,596 / 2,862,037 / 1,441 | 0\* / 0\* / 0\* | 0\* / 0\* / 0\* |
+| — | **ΣN_i（A–E）** | **4,291,991** | **4,277,853** | −0.33 | **4,384,102** | **149,457** | **146,723** |
+| — | ΣN_i（A–C,E，不含 D） | 3,943,657 | 3,934,993 | −0.22 | 4,024,956 | 90,575 | 87,844 |
+| — | **c_allow**（N_res=D，c_buf=132.1 ns） | **478 ns** | **479 ns** | — | **468 ns** | **22,700 ns** | **23,400 ns** |
+| — | c_allow（N_res=D，c_buf=25.2 ns） | 487 ns | 488 ns | — | 477 ns | 23,100 ns | 23,800 ns |
+
+\* = 探针缺陷或分支限制，见 §7.2。导入 ON 轮 `[L0] nativeBufferMgr downcalls=5,724,281`，wall 48 s、exit 0。
+
+`c_allow` 计算式：`c_allow = (2.1e9 − N_res × c_buf) / ΣN_i`。
+- 导入 OFF-1：N_res=D=348,334，c_buf=132.1 ns → (2.1e9 − 46.0e6)/4,291,991 = **478 ns**
+- 导入 ON-1（L1 后最可能口径）：N_res=D=359,146 → **468 ns**
+- 保守把 G 组也算残余（N_res=D+G=6,081,779，132.1 ns）→ **322 ns**；乐观界 c_buf=25.2 ns → **484 ns**
+- 打开周期 c_allow ≈ **22.7–23.8 µs**（ΣN 小两个数量级，预算几乎不构成约束）
+
+### 7.2 与 §3.2 的 4 条差异（影响口径，必须记住）
+
+1. **`bufGet/bufRelease/bufCreate` 在 OFF 轮恒 0**：三个门面探针位于 `if (isNative())` 分支内，OFF 走 Java 分支不经过。§3.2 要求"两模式都计"实际只有 ON 轮有效 ⇒ §3.3 的"直接字节占比"在 OFF 轮无分母，只能用 `D/(D+G)` 口径。
+2. **`txStart` 恒 0 是插桩缺陷，不是真实值**：锚点 `long txId = startTransaction();` 命中匿名 `Transaction` 内部，`startTransaction` 的探针落进 `if (isClosed())` 分支。只有 `txEnd`（34 / 6）可信。
+3. **`iterNext` 是下界**：8 个迭代器类中只有 2 个 `RecordIterator` 的 `next/previous` 被插（4 处），6 个 key 迭代器的 12 个 `next/previous` 未插。`iterHas` 覆盖全部 8 类 ⇒ `iterHas/iterNext=3.70` 被高估，真实 `iterNext` ∈ [357,896, 1,324,135]。
+4. **Field 重载单列**：`getField/getNeighborField/hasField/deleteField/deleteRangeField` 与 long 版是委托关系，ΣN_i 只取 long 基础计数，Field 计数作重叠量单列。
+
+### 7.3 §3.3 六项派生指标
+
+| 指标 | 导入 OFF | 导入 ON | 打开 OFF | 说明 |
+|---|---|---|---|---|
+| 每次 `next` 对应 buffer 访问数 | 不可测（bufGet=0\*） | **7.79**（上界，含非迭代路径） | 不可测 | 扣 D 组后 7.14 |
+| 迭代占比 `iterNext ÷ ΣN_i` | **8.34%**（下界） | 8.38% | **7.00%** | 若 iterNext 修正到 iterHas 量级则 ~25% |
+| 平均迭代长度 `iterNext ÷ iterCreate` | **0.481** | 0.485 | **0.892** | 绝大多数迭代器创建后 ≤1 次 next |
+| 直接字节占比 | 无分母；`D/(D+G)`=100% | **5.91%** | 同 OFF | D 组不是主导但不可消除 |
+| 每事务记录操作数 `(A+B) ÷ txEnd` | **39,731** | 41,218 | **4,220** | 单事务内记录操作极密集（事务仅 34 次）⇒ 事务级批量收益有限 |
+| `iterHas ÷ iterNext`（附加） | **3.70** | 3.63 | **4.09** | hasNext 被反复调用，C 组最大单项（31% ΣN） |
+
+**C 组结构（导入 OFF-1）**：iterHas 1,325,481（30.9% ΣN）+ iterCreate 743,976（17.3%）+ iterNext 357,896（8.3%）+ iterDelete 122。**主导项是 hasNext 与 create，不是 next。**
+
+### 7.4 §5 判定
+
+| §5 行 | 实测 | 触发 |
+|---|---|---|
+| ΣN ≤ 1M，迭代占比低 | ΣN=4.29M（导入）/0.149M（打开） | 否 |
+| `iterNext` 占主导 | iterNext 仅 8.3%；C 组 56.5% 由 iterHas+iterCreate 构成 | **否（但 C 组整体主导）** |
+| ΣN ≥ 5M 且分散点查 | 4.29M；iterNext 覆盖率修正后可达 **5.26M** | **边界触发** |
+| D 组占比高 | 5.91%（ON） | 否（但不可消除） |
+| `c_allow` < 下限单次成本 | c_allow ≈ 468–478 ns vs 下限 25.2 ns | **否，余量 18–19×** |
+
+**结论：G6 在 L1 有达成可能，但"逐条记录级 ABI"不够。**
+
+### 7.5 L1 ABI 要求（四条）
+
+1. **逐条记录级**：点查 A 组 936k（21.8% ΣN）+ 写 B 组 414k，必须逐条 `DBRecord` 扁平编码 + `invokeExact` + 无每调用 Arena。按 c_allow=478 ns，单次可宽到 ~0.4 µs（DA38 下限 25.2 ns 的 16 倍），**不需要** `critical` 那套激进优化。
+2. **迭代器第一版就必须批量，但批量单位是"页"不是 `next`**：iterHas 占 ΣN 31%、平均迭代长度 0.48 ⇒ 64/128/256 的 next 批量无意义。正确 ABI = **一次 downcall 返回一页 `(key[], count, hasMore)`**，Java 侧缓存该页，`hasNext/next` 本地命中、零 downcall。可把 C 组 2.43M 压到 ~iterCreate 量级（每页 64 键则 ~12k 次）。
+3. **边界上移（条件触发）**：若修正后 ΣN 确认 >5M，应在 `Table`/`IndexTable` 加批量 API（`getRecords(long[])`、`hasRecords(long[])`）或把 ProgramDB adapter 一起迁 Rust。当前数据不足以判定必须走，**建议 L1 第一版先逐条 + 迭代器批量，用同一探针复测 iterNext 后再决定**。
+4. **L1 必须含 `DBBuffer` + `ChainedBuffer`**：D 组 359k（ON）是 L1 之后**唯一不可消除**的边界流量，且全是字节级（`getByte/getInt/getLong/put*/fill/append/split/delete`），无法用记录级 ABI 表达。否则 FileBytes/内存块路径仍走 Java。
+5. **G6 判定**：`c_allow ≈ 468–478 ns` >> 25.2 ns ⇒ **可达标**。总预算在 c_i=25.2/132.1/250/500 ns 下为 0.10/0.57/1.07/2.15 s（占 T0=42.7 s 的 0.2%/1.3%/2.5%/5.0%）。**真正风险不是 ABI 单次成本，而是 G 组残余**：若 L1 不彻底消除 bufGet，5.72M×132 ns = 755 ms，吃掉 36% 预算。
+
+### 7.6 回退证据（协调者复核）
+
+- `git diff --stat -- Ghidra/` 空；`git status --short` 只剩 `.agents/`、`bg_1.pid`、`skills-lock.json`。
+- `git grep -I 'L1PROBE' -- 'Ghidra/'` → 0 命中；`L1Probe.java` 已删（`Test-Path` = False）。
+- DLL 未变：`304ac7a87cd8f7f86f78b27e48c3de7da4b8e7e0182a615ad6478479e934e8d8`，374,272 B。
+- 原始数据：`%TEMP%\l1probe\results\L1-*.json`（5 份）、`logs\`、`exports\`；抽查 `L1-IMP-ON-1.json` 与上表逐项吻合（get=529921、iterHas=1333250、bufGet=2860596、chainedGet=235249、dbBufGet=121165、txEnd=34、exit=0）。
+
+### 7.7 未决
+
+1. `iterNext` 真实值未知（下界 357,896，上界 ≈1,324,135），决定 ΣN 是否越 5M ⇒ 建议 L1 开工前补一次只插 6 个 key 迭代器 `next/previous` 的 10 分钟复测。
+2. `txStart` 未测到；"每事务记录操作数"用 `txEnd` 反推。
+3. "每次 next 对应 buffer 访问数"在 OFF 轮不可测；ON 轮 7.79 是上界。
+4. `indexIterator*` 6 个重载中 1 个多行签名漏插 `ITER_CREATE`（误差 <3.6%）。
 
 ## 8. 依赖与未决
 

@@ -388,6 +388,41 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
 - 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
 
+## DA39 — L1 成本实测：记录级 ΣN=4.29M、c_allow≈468–478 ns，G6 可达但 ABI 必须"逐条 + 迭代器按页批量"
+
+日期：2026-11-27
+执行：`s-l1probe`（临时插桩 `db/**` → 跑负载 → 完整回退）；协调者复核回退证据与原始 JSON。
+方案与结果正文：`docs/programdb/design/l1-cost-estimate.md` §3 / §7。
+
+### 数字
+
+| 口径 | 导入 OFF | 导入 ON | 打开 OFF |
+|---|---|---|---|
+| ΣN_i（A–E） | 4,291,991 / 4,277,853 | 4,384,102 | 149,457 / 146,723 |
+| c_allow（N_res=D, c_buf=132.1 ns） | 478 / 479 ns | **468 ns** | 22,700 / 23,400 ns |
+| 主导项 | C 组 56.5%（iterHas 30.9% + iterCreate 17.3% + iterNext 8.3%） | 同 | 同 |
+
+C 组结构决定 ABI 形态：iterHas 1,325,481 + iterCreate 743,976 + iterNext 357,896（下界）+ iterDelete 122；平均迭代长度 0.481（绝大多数迭代器创建后 ≤1 次 next）。D 组（`ChainedBuffer`/`DBBuffer` 字节级）359k（ON）= 5.91%，是 L1 后唯一不可消除的边界流量。G 组 bufGet 5.72M（ON）。
+
+### 决定
+
+1. **L1 ABI 第一版 = 逐条记录级 + 迭代器按页批量**。逐条：点查 A 936k + 写 B 414k，`DBRecord` 扁平编码 + `invokeExact` + 无每调用 Arena；按 c_allow=478 ns 单次可宽到 ~0.4 µs（DA38 下限 25.2 ns 的 16 倍），**不采用 `critical` 激进优化**。
+2. **迭代器批量单位是"页"不是 `next`**：一次 downcall 返回 `(key[], count, hasMore)`，Java 侧缓存页，`hasNext/next` 本地命中零 downcall（C 组 2.43M → ~iterCreate 量级）。理由：平均迭代长度 0.48，next 批量无意义；hasNext 被反复调用占 ΣN 31%。
+3. **L1 范围必须显式包含 `DBBuffer` + `ChainedBuffer` 的字节通道**（D 组无法用记录级 ABI 表达）。
+4. **边界上移（`getRecords(long[])`/adapter 迁 Rust）暂不触发**：ΣN=4.29M，仅当 iterNext 修正后确认 >5M 才启动；L1 第一版后用同一探针复测再定。
+5. **G6 在 L1 可达标**：c_allow 468–478 ns >> 25.2 ns，余量 18–19×；真正的预算风险是 **G 组残余**（5.72M×132 ns = 755 ms，吃掉 36%），L1 必须彻底消除 bufGet 而不是优化它。
+
+### 教训
+
+- **插桩探针的位置比数量重要**：`bufGet` 插在 `isNative()` 分支内 ⇒ OFF 轮恒 0，直接废掉两个派生指标；`txStart` 锚点落在匿名类 ⇒ 恒 0。探针必须先在两种模式下各跑一次验证非零。
+- **迭代器插桩是最大成本**（约 300 步）：同一签名文本在文件里出现 8 次、插到 `return` 后 unreachable、插到 `if/else` 中间破坏结构。可行解 = 显式 (declLine, anchorLine) 三元组表 + 从 body end 往前找最后一条非 `return null;` 的 return 插到它之前。
+- **两次 OFF 计数差 −0.3%~−1.7% 但导出完全一致** ⇒ 差异来自分析器非确定性（`Invalid or missing function at 100e31dc`），不是负载差异；计数类门禁要允许这个量级。
+- 源码 CRLF 无 BOM，`Set-Content -Encoding utf8` 会加 BOM + 改 LF，必须 `[IO.File]::WriteAllText(path, text, UTF8Encoding($false))`。
+
+### 状态
+
+- 已落地：探针全部回退（`git diff -- Ghidra/` 空、`L1PROBE` 0 命中、`L1Probe.java` 已删、DLL `304ac7a8…` 未变）；结果写入 `l1-cost-estimate.md` §7；L1 范围审计见 `design/l1-scope-audit.md`。
+- 未闭合：`iterNext` 真实值（决定 §5 第 3 行是否触发）；G6 口径（D2-c 进 L1 / 降级 / 推到 L1）待用户裁决；G3 语料债。
 ## DA38 — JMH 空 downcall 下限：FFI 边界仅 ~20 ns，2.71 µs 是 native 侧真实工作（2026-11-27）
 
 ### 背景
@@ -521,4 +556,5 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 - DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达，2.71 µs 是 native 侧真实工作；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
 - 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
 - L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
 - 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）均已判定；**G6 未达门，口径待定（D2-c 进 L1 / 降级 / 推到 L1）**；G3 语料覆盖（候补 ARM/大型/跨版本样本）。
