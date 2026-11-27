@@ -1,7 +1,7 @@
-# L0 MVP 验收汇总（G0–G7 逐门判定）
+# L0 MVP 验收汇总（G0–G8 逐门判定）
 
 日期：2026-11-27
-HEAD：`75a6d6289f`（验收期间只做测量，未改产品代码；产物为本文、`PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、`L0-STEP4-CONCURRENCY.md`）
+HEAD：`a6170c6f9e`（验收期间只做测量，未改产品代码；产物为本文、`PERF-ATTRIBUTION.md`、`PERF-OPT-RESULT.md`、`FLOOR-DOWNCALL-RESULT.md`、`L0-STEP4-CONCURRENCY.md`、`archive/L0-PERF-ARCHIVE.md`）
 门禁定义来源：`docs/programdb/design/l0-buffer-layer-design.md` §5，按 `docs/programdb/MVP-REVIEW.md` 的 Q1/Q3/Q4 修订
 
 ## 0. 一句话结论
