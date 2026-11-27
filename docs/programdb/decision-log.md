@@ -894,6 +894,31 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 
 ---
 
+## DA51 — L1 第 1 步定案：范围 B（拆 B1/B2/B3）、远程 (b) 暂缓、"成本翻倍"不成立（2026-11-27）
+
+依据：`design/l1-step1-cost-estimate.md`（A1 成本摸底）。用户 m12610 按协调者建议拍板。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| 第 1 步范围 | **B 格式层全量**，拆三个里程碑：**B1** ChangeMap + ChangeMapFile + 放开资格（4–5 人日，只在测试开关下启用）→ **B2** RecoveryFile + RecoveryMgr（≈6）→ **B3** VersionFile/Handler 读侧（≈3.5）。编排、PreSaveTask、DBChangeSet 留 Java |
+| 不选 A 的理由 | native 不构造 RecoveryMgr，程序库会失去崩溃恢复（DA34 同类回归），与"默认开启前功能不倒退"冲突；A 只作 B1 中间点 |
+| A4 远程路径 | **(b)，写作"暂缓"**：客户端远程源 `ManagedBufferFileAdapter` 继续 `JavaBufferMgr`，L1′ 删除范围收窄为"本地源全 native"。研究项：远程打开周期源读次数（推断≈不同 buffer 个数，未测），若几千次量级可回收为收窄版 (a) |
+| 设计建议 | cost-estimate §7 第 1–4 条全部采纳（ChainedBuffer 全格式、语义级门禁 + 字节级 fixture、DBChangeSet 留 Java、编排留 Java） |
+| 性能 | 第 1 步只设功能门禁，G6 留 L1；生产 native 默认关闭直到 L1 G6 通过 |
+| 验证预算 | 13 人日之外另加 30–50%，**已核定**：13 含每块对拍（≈3.9 人日）、不含全门禁重跑取证，追加成立，总 ≈17–20 人日（cost-estimate §5） |
+| 新增门禁 | G5 加打开周期崩溃恢复用例、保存/签入/换源中途杀进程用例；G3 补真实 checkout 版本化样本（B3 前置） |
+
+### 更正与作废
+
+- **更正 DA50 / `l1-design.md` §3.1 的"成本翻倍依然成立"**：摸底实测四类磁盘结构全是大端裸字节 I/O、DB main 无任何 Java 序列化，`.gbf` 容器和参数表 L0 已在 Rust，第 1 步"成本翻倍"不成立。DA32 的成本依据被否定。
+- **MVP-REVIEW Q4 / DA30"native 恢复快照干净 no-op"**：在 B2 完成时作废（native 模式也做恢复快照）。
+
+### 状态
+
+- DA51：已定案（`l1-design.md` §2 / §2.2 / §3-4 / §3.1 / §5-2 / §9 回写；cost-estimate 状态改已拍板；产品代码零改动）。B1 详细设计可开工。
+
 ## DA50 — L1 设计裁决：推翻 DA32 决定部分（成本摸底先行）、删 Java 限定存储层、linux/mac 后移（2026-11-27）
 
 用户 m12489 要求审阅 `design/l1-design.md`（97 行草案），协调者 m12495 提出 A1–A6 / B1–B3 / C1–C2 待确认项；用户 m12496 拍板 A1/A2/A3/B1，其余待决。本文回写 `l1-design.md`，并用本 DA 固化裁决。
