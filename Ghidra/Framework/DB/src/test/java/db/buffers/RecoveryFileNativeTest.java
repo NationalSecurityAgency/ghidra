@@ -773,6 +773,7 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		writer.setParameter("", 1);
 		writer.setParameter("alpha", -9);
 		writer.setParameter("~RF.CustomReserved", 123);
+		writer.setParameter(" 6", 6); // Java Hashtable collision with ~RF.BufferCount
 		for (int id = 0; id < 130; id++) {
 			if (id % 4 != 0) {
 				writer.putBuffer(buffer(id, id + 1));
@@ -786,7 +787,7 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		try {
 			String[] expectedNames = expected.getParameterNames();
 			String[] actualNames = actual.getParameterNames();
-			for (String required : new String[] { "~RF.CustomReserved", "~RF.MapIndex",
+			for (String required : new String[] { " 6", "~RF.CustomReserved", "~RF.MapIndex",
 				"~RF.FreeListIndex", "~RF.FreeListSize", "~RF.TimestampHi", "~RF.TimestampLow" }) {
 				assertTrue("missing extra reserved or late standard key " + required,
 					Arrays.asList(expectedNames).contains(required));

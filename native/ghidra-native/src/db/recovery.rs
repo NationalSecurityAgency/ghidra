@@ -71,6 +71,9 @@ pub struct RecoveryFile {
     /// Parameter insertion history, independent of explicit disk order. Java
     /// Hashtable collision chains depend on this history when keys are added.
     parameter_insertion_order: Vec<String>,
+    /// Create persists BufferCount immediately, but Java inserts its Hashtable
+    /// key only at close. Reopened files retain their disk-loaded history.
+    created_snapshot: bool,
 }
 
 impl RecoveryFile {
@@ -113,8 +116,8 @@ impl RecoveryFile {
                 VALID_KEY.to_string(),
                 SRC_HI.to_string(),
                 SRC_LOW.to_string(),
-                COUNT_KEY.to_string(),
             ],
+            created_snapshot: true,
         })
     }
 
@@ -190,6 +193,7 @@ impl RecoveryFile {
             free_index,
             indexes: IndexProvider::new(),
             parameter_insertion_order,
+            created_snapshot: false,
         })
     }
 
@@ -454,6 +458,7 @@ impl RecoveryFile {
             self.remember_parameter(FREE_KEY);
             self.save_chain(self.free_indexes.clone(), self.free_index, false)?;
             self.remember_parameter(FREE_SIZE_KEY);
+            self.remember_parameter(COUNT_KEY);
             self.file.set_param(COUNT_KEY, self.index_count)?;
             self.file
                 .set_param(FREE_SIZE_KEY, self.free_indexes.len() as i32)?;
@@ -491,10 +496,15 @@ impl RecoveryFile {
     }
 
     fn remember_parameter(&mut self, name: &str) {
-        if self.file.get_param(name).is_none()
-            && !self.parameter_insertion_order.iter().any(|stored| stored == name)
-        {
-            self.parameter_insertion_order.push(name.to_string());
+        let already_persisted = self.file.get_param(name).is_some();
+        if !already_persisted || (self.created_snapshot && name == COUNT_KEY) {
+            if !self
+                .parameter_insertion_order
+                .iter()
+                .any(|stored| stored == name)
+            {
+                self.parameter_insertion_order.push(name.to_string());
+            }
         }
     }
 
@@ -823,6 +833,58 @@ mod tests {
         assert_eq!(head.param(SRC_HI), Some(0x11223344));
         assert_eq!(head.param(SRC_LOW), Some(1432778632));
         assert_eq!(head.param(COUNT_KEY), Some(100));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn created_parameter_history_matches_java_insertion_sequence_and_reopen() {
+        let (path, mut file) = create("java-insertion-history", 1019);
+        assert_eq!(
+            file.parameter_names().unwrap(),
+            [MAGIC_KEY, VALID_KEY, SRC_HI, SRC_LOW]
+        );
+        file.set_user_parameter(" 6", 6).unwrap();
+        file.close().unwrap();
+        let expected = [
+            MAGIC_KEY,
+            VALID_KEY,
+            SRC_HI,
+            SRC_LOW,
+            " 6",
+            MAP_KEY,
+            FREE_KEY,
+            FREE_SIZE_KEY,
+            COUNT_KEY,
+            TIME_HI,
+            TIME_LOW,
+        ];
+        let head = header(&path);
+        let disk_order = head
+            .params
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>();
+        for name in expected {
+            assert!(disk_order.contains(&name), "missing persisted key {name}");
+        }
+        assert_eq!(file.parameter_insertion_order, expected);
+        drop(file);
+        let mut read = RecoveryFile::open_read(&path).unwrap();
+        assert_eq!(read.parameter_names().unwrap(), disk_order);
+        assert_eq!(read.get_user_parameter(COUNT_KEY).unwrap(), Some(100));
+        read.close().unwrap();
+        drop(read);
+        let mut write = RecoveryFile::open_write(&path, 0x1122_3344_5566_7788, Vec::new()).unwrap();
+        assert_eq!(write.parameter_names().unwrap(), disk_order);
+        write.close().unwrap();
+        assert_eq!(
+            header(&path)
+                .params
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            disk_order
+        );
         std::fs::remove_file(path).unwrap();
     }
 

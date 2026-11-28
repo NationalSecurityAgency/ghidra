@@ -362,14 +362,14 @@ class RecoveryFile {
 		for (String name : allNames) {
 			parameters.put(name, 0);
 		}
-		// Rust adds these standard keys during close. Seed the complete Java key
-		// set now so late keys participate in Hashtable order instead of being appended.
+		// Seed the complete Java key set in Java insertion order so late keys
+		// participate in Hashtable collision chains instead of being appended.
 		for (String name : new String[] { JavaRecoveryFile.MAGIC_NUMBER_PARM,
 			JavaRecoveryFile.IS_VALID_PARM, JavaRecoveryFile.SRC_FILE_ID_HI_PARM,
-			JavaRecoveryFile.SRC_FILE_ID_LOW_PARM, JavaRecoveryFile.TIMESTAMP_HI_PARM,
-			JavaRecoveryFile.TIMESTAMP_LOW_PARM, JavaRecoveryFile.MAP_BUFFER_INDEX_PARM,
+			JavaRecoveryFile.SRC_FILE_ID_LOW_PARM, JavaRecoveryFile.MAP_BUFFER_INDEX_PARM,
 			JavaRecoveryFile.FREE_LIST_BUFFER_INDEX_PARM, JavaRecoveryFile.FREE_LIST_SIZE_PARM,
-			JavaRecoveryFile.INDEX_COUNT_PARM }) {
+			JavaRecoveryFile.INDEX_COUNT_PARM, JavaRecoveryFile.TIMESTAMP_HI_PARM,
+			JavaRecoveryFile.TIMESTAMP_LOW_PARM }) {
 			parameters.put(name, 0);
 		}
 		return Collections.list(parameters.keys()).toArray(new String[0]);
