@@ -20,6 +20,7 @@ import static org.junit.Assert.*;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
@@ -31,6 +32,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import generic.test.AbstractGenericTest;
+import ghidra.framework.Application;
 import utilities.util.FileUtilities;
 
 /**
@@ -53,6 +55,7 @@ public class VersionFileNativeTest extends AbstractGenericTest {
 
 	private static final String L0_PROP = "ghidra.db.nativeBufferMgr.enabled";
 	private static final String B1_PROP = "ghidra.db.nativeManaged.enabled";
+	private static final String DLL_PROP = "ghidra.db.nativeBufferMgr.dll";
 
 	/** Buffer size: 63 map and 127 free-list entries fit in one version-file block. */
 	private static final int SIZE = 512;
@@ -353,6 +356,77 @@ public class VersionFileNativeTest extends AbstractGenericTest {
 			NativeVersionBackend.openHandleCount());
 	}
 
+	/**
+	 * Both switches on but the native backend unusable: selection must fall back to
+	 * Java and an old version must still open and read.
+	 * <p>
+	 * Three test-only levers make the outcome the same in a native-on and a
+	 * native-off JVM: the private static {@code NativeVersionBackend.current} cache is
+	 * cleared (a previous test may have loaded it), the DLL property points at a
+	 * nonexistent file, and the {@code Application} static is cleared for the probe
+	 * because {@code locateDll()} otherwise resolves the staged build DLL through
+	 * {@code Application.getOSFile}. Everything is restored in {@code finally}; the
+	 * restored backend is not closed.
+	 * @throws Exception if the fixture or reflection fails
+	 */
+	@Test
+	public void testBackendUnavailableFallsBackToJava() throws Exception {
+		File missingDll = new File(dir, "missing-ghidra_native.dll");
+		assertFalse("the fallback probe DLL must not exist", missingDll.exists());
+		String oldL0 = System.getProperty(L0_PROP);
+		String oldB1 = System.getProperty(B1_PROP);
+		String oldDll = System.getProperty(DLL_PROP);
+		Field currentField = NativeVersionBackend.class.getDeclaredField("current");
+		currentField.setAccessible(true);
+		Object cachedBackend = currentField.get(null);
+		Field appField = Application.class.getDeclaredField("app");
+		appField.setAccessible(true);
+		Object application = appField.get(null);
+		TestMgr mgr = new TestMgr(dir);
+		long targetId = mgr.targetFileId();
+		VersionHandler selected = null;
+		boolean appCleared = false;
+		try {
+			currentField.set(null, null);
+			appField.set(null, null);
+			appCleared = true;
+			System.setProperty(L0_PROP, "true");
+			System.setProperty(B1_PROP, "true");
+			System.setProperty(DLL_PROP, missingDll.getAbsolutePath());
+			assertNull("missing DLL and an empty cache must leave the backend unavailable",
+				NativeVersionBackend.tryLoad());
+
+			long javaConstructed = VersionFileHandler.constructedCount();
+			selected = VersionHandlers.open(mgr, targetId, CHAIN_VERSION, 0);
+			appField.set(null, application);
+			appCleared = false;
+			assertEquals("a missing backend must select the Java handler", "JAVA",
+				selected.impl());
+			assertEquals("no native call may be made without a backend", 0,
+				selected.nativeCalls());
+			assertEquals("the Java handler must have been constructed", javaConstructed + 1,
+				VersionFileHandler.constructedCount());
+
+			DataBuffer old = selected.getOldBuffer(new DataBuffer(), MAP_FROM);
+			assertNotNull("a mapped old buffer must still open without the backend", old);
+			assertEquals("stored id", OLD_ID_BASE + MAP_FROM, old.getId());
+			assertFalse("stored old buffer is not empty", old.isEmpty());
+			assertArrayEquals("payload", pattern(MAP_FROM, 1), old.getData());
+		}
+		finally {
+			if (selected != null) {
+				selected.close();
+			}
+			if (appCleared) {
+				appField.set(null, application);
+			}
+			currentField.set(null, cachedBackend);
+			restoreProperty(L0_PROP, oldL0);
+			restoreProperty(B1_PROP, oldB1);
+			restoreProperty(DLL_PROP, oldDll);
+		}
+	}
+
 	// ----------------------------------------------------------------- fixture
 
 	private void buildChain(File root) throws IOException {
@@ -580,6 +654,15 @@ public class VersionFileNativeTest extends AbstractGenericTest {
 	private static boolean enabled(String property) {
 		String value = System.getProperty(property);
 		return value != null && (value.trim().equalsIgnoreCase("true") || value.trim().equals("1"));
+	}
+
+	private static void restoreProperty(String property, String value) {
+		if (value == null) {
+			System.clearProperty(property);
+		}
+		else {
+			System.setProperty(property, value);
+		}
 	}
 
 	@FunctionalInterface
