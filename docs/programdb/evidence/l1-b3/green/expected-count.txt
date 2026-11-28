@@ -1,0 +1,1 @@
+functions=86 exact decompiled count=86 (golden version 1, native off)

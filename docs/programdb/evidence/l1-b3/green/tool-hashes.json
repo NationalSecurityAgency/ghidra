@@ -1,0 +1,14 @@
+﻿[
+    {
+        "Path":  "D:\\prog\\github\\ghidra-l1b3\\Ghidra\\Framework\\DB\\ghidra_scripts\\B3VersionedProgramDriver.java",
+        "SHA256":  "A682C744F6684CCF1509C30E9F07FB653463EE5B190E0A872D8C55F10973E379"
+    },
+    {
+        "Path":  "D:\\prog\\github\\ghidra-l1b3\\Ghidra\\Framework\\DB\\ghidra_scripts\\ExportStateScript.java",
+        "SHA256":  "001A1A7353F9A26A50496FCDEA84A044E4863EEA1DE6D81E9C2A650F7403CB97"
+    },
+    {
+        "Path":  "D:\\prog\\github\\ghidra-l1b3\\docs\\programdb\\tools\\run-b3-gate.ps1",
+        "SHA256":  "60FCFC77BFF93912513BEC3129AA9177AD5B72F6F507D0B6F95159CAE49EF0D6"
+    }
+]

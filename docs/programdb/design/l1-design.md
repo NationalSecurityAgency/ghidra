@@ -1,7 +1,7 @@
 # L1 设计：Rust 完整接管存储层（路线与约束）
 
 日期：2026-11-27（Asia/Tokyo）
-状态：**已评审（m12496 裁决）；A1/A2/A3/B1 已回写；B1 已实现并通过功能验收（DA53）；B2 已实现并通过 G5 验收（DA54）；B3 已设计批准（DA55）并进入实施；A4/A5/A6/C1/C2 待决**
+状态：**已评审（m12496 裁决）；A1/A2/A3/B1 已回写；B1 已实现并通过功能验收（DA53）；B2 已实现并通过 G5 验收（DA54）；B3 已实现并通过验收（DA56）；A4/A5/A6/C1/C2 待决**
 最终目标：CLI 兼容、Java API 兼容、保留 C++、其余转成 Rust（ProgramDB 在范围内）；Java 退成兼容壳。
 层级定义（`l1-scope-audit.md` §5）：L0 = 块存储 buffer；**L1 = 存储层（B+ 树 / Table 引擎）**；L2 = 语义层（manager / adapter）。
 
@@ -178,5 +178,5 @@ DA32 包含两部分，处理方式不同：
 - [x] 第 1 步 B2 详细设计、评审与批准（DA51/DA53；`L1-B2-ACCEPTANCE.md`）
 - [x] 第 1 步 B2 实现与 G5 验收（DA54；`L1-B2-ACCEPTANCE.md`，G5 10/10、语义 8/8）
 - [x] 第 1 步 B3 详细设计与批准（DA55；`l1-b3-design.md`，方案 A + 范围口径小决策）
-- [ ] 第 1 步 B3 实现与门禁（本地 VersionedDatabase 旧版本/merge + ProgramDB 旧版本语义）
+- [x] 第 1 步 B3 实现与门禁（本地 VersionedDatabase 旧版本/merge + ProgramDB 旧版本语义；DA56）
 - [x] `decision-log.md` 记一条决策（**DA50**）：L1′ 为 L1 终点、删 Java 限定存储层、DA32 决定部分作废（事实保留）、linux/mac 后移、成本摸底先行。

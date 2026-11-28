@@ -1,0 +1,2 @@
+EXPECTED RED (main path): corrupt ver.1.gbf export failed with verbatim "Corrupt version file"
+gate stayed impl=NATIVE (no Java fallback); fixture will be restored before GREEN

@@ -1,0 +1,4 @@
+SELF-TEST PASS: RED (corrupt ver.1.gbf main path) -> GREEN (restored fixture)
+ver.1.gbf restored hash=A10763BD20E079C85FD865020FC4708FDDB358B2CA7F24EBD71E74E816A56902
+expected decompiled=86
+compare RESULT: PASS, SECTIONS: 8/8, KNOWN-ND=0, no truncated section

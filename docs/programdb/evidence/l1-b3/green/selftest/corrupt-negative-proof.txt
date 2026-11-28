@@ -1,0 +1,1 @@
+NEGATIVE CONTROL PASS: corrupt ver.1.gbf -> verbatim "Corrupt version file", B3_IMPL impl=NATIVE calls=0, no Java fallback

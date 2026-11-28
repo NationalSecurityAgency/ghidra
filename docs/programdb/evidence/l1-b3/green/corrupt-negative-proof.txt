@@ -1,0 +1,2 @@
+corrupt ver.1.gbf magic -> non-zero exit, verbatim "Corrupt version file", B3_IMPL impl=NATIVE calls=0, no Java fallback
+ver.1.gbf restored hash=903CC26DCFD4F5D1352159B9B9A9C34CB0E6AA989BACB992F91CD24B341D93C1

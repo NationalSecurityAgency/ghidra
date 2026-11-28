@@ -1,0 +1,12 @@
+﻿gn_version_handler_ exports=10 (expected 10)
+gn_recovery_ exports=25
+        103   66 00049E80 gn_version_handler_close
+        104   67 0004A880 gn_version_handler_dispose
+        105   68 0004ABD0 gn_version_handler_get_forward_mod_map
+        106   69 0004B0A0 gn_version_handler_get_free_indexes
+        107   6A 0004B620 gn_version_handler_get_old_buffer
+        108   6B 0004BD00 gn_version_handler_get_old_parameter
+        109   6C 0004C2B0 gn_version_handler_get_old_parameter_names
+        110   6D 0004C9B0 gn_version_handler_get_original_buffer_count
+        111   6E 0004CDD0 gn_version_handler_get_original_file_id
+        112   6F 0004D1F0 gn_version_handler_open

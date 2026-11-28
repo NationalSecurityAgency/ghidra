@@ -1,0 +1,3 @@
+BASELINE PASS: golden native off vs candidate native on
+compare RESULT: PASS, SECTIONS: 8/8, KNOWN-ND=0
+expected decompiled=86

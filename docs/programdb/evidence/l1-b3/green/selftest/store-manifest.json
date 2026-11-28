@@ -1,0 +1,27 @@
+﻿[
+    {
+        "Path":  "db\\change.1.gbf",
+        "Length":  16384,
+        "SHA256":  "675CA3EA7A82BD183B17DE7A5AB25E17007527644E9BE51DDB136F40A712AF10"
+    },
+    {
+        "Path":  "db\\db.1.gbf",
+        "Length":  2195456,
+        "SHA256":  "A6A5747B99FD7861DE3CA713D85F9455C6580D54DC392B8060B44CC23C62C1C3"
+    },
+    {
+        "Path":  "db\\db.2.gbf",
+        "Length":  2195456,
+        "SHA256":  "EAC7A20B507F9BCB24A22078C23ED6FCD63C929980CD333A0D7E9E4069AEED34"
+    },
+    {
+        "Path":  "db\\ver.1.gbf",
+        "Length":  65536,
+        "SHA256":  "A10763BD20E079C85FD865020FC4708FDDB358B2CA7F24EBD71E74E816A56902"
+    },
+    {
+        "Path":  "program.gbf",
+        "Length":  2195456,
+        "SHA256":  "3AA2EB85880BB086569AC847AF3A6A44F4631036461236412F77F9C2B1745608"
+    }
+]
