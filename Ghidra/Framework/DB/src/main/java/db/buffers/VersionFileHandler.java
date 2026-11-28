@@ -20,6 +20,7 @@ import ghidra.util.exception.NoValueException;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * <code>VersionFileHandler</code> allows a set of VersionFile's to be used in
@@ -29,9 +30,19 @@ import java.util.*;
  * <p>
  * When constructed, this handler determines the set of VersionFile's needed to 
  * reconstruct an older version from a specified target version.
+ * <p>
+ * This is the Java implementation of {@link VersionHandler}; it remains the
+ * fallback whenever the native handler is unavailable.
  */
-public class VersionFileHandler {
-	
+public class VersionFileHandler implements VersionHandler {
+
+	/**
+	 * Number of Java handlers constructed in this JVM. Test observation only: the
+	 * native-selected path must never construct this class, and that is asserted
+	 * by {@code VersionFileNativeTest}. Not part of the public API.
+	 */
+	private static final AtomicLong CONSTRUCTED = new AtomicLong();
+
 	private VersionFile[] versionFiles;
 	private int openFileIx;
 	
@@ -59,6 +70,7 @@ public class VersionFileHandler {
 	 */
 	VersionFileHandler(BufferFileManager bfMgr, long targetFileId, int targetVer, int origVer) throws IOException {
 
+		CONSTRUCTED.incrementAndGet();
 		versionFiles = new VersionFile[targetVer - origVer];
 		long lastTargetFileId = 0;
 		boolean success = false;
@@ -119,7 +131,8 @@ public class VersionFileHandler {
 	/**
 	 * Close all file resources.
 	 */
-	void close() {
+	@Override
+	public void close() {
 		try {
 			if (openFileIx != -1 && versionFiles[openFileIx] != null) {
 				versionFiles[openFileIx].close();
@@ -127,11 +140,27 @@ public class VersionFileHandler {
 		} catch (IOException e) {
 		}
 	}
+
+	@Override
+	public String impl() {
+		return "JAVA";
+	}
+
+	@Override
+	public long nativeCalls() {
+		return 0;
+	}
+
+	/** @return number of Java handlers constructed so far (test observation only) */
+	static long constructedCount() {
+		return CONSTRUCTED.get();
+	}
 	
 	/**
 	 * Returns file ID associated with original buffer file.
 	 */
-	long getOriginalFileID() {
+	@Override
+	public long getOriginalFileID() {
 		return originalFileId;
 	}
 	
@@ -139,7 +168,8 @@ public class VersionFileHandler {
 	 * Returns the list of free indexes associated with the original
 	 * buffer file.
 	 */
-	int[] getFreeIndexList() {
+	@Override
+	public int[] getFreeIndexList() {
 		return freeIndexes;
 	}
 	
@@ -160,7 +190,8 @@ public class VersionFileHandler {
 	 * @return data buffer or null if buffer is not empty and has not been modified
 	 * @throws IOException if an IO error occurs
 	 */
-	DataBuffer getOldBuffer(DataBuffer buf, int index) throws IOException {
+	@Override
+	public DataBuffer getOldBuffer(DataBuffer buf, int index) throws IOException {
 		try {
 			int vfIndex = bufferMap.get(index);
 			return getVersionFile(vfIndex).getOldBuffer(buf, index);
@@ -209,7 +240,8 @@ public class VersionFileHandler {
 	 * version (e.g., oldest) which have been modified during any revision up until the original version.
 	 * NOTE: The bit mask may identify buffers which have been removed in the current version. 
 	 */
-	byte[] getForwardModMapData() {
+	@Override
+	public byte[] getForwardModMapData() {
 		
 		// Allocate map based upon number of buffers corresponding to latest version changes
 		int bitMapSize = (originalBufCount + 7) / 8;
@@ -238,6 +270,7 @@ public class VersionFileHandler {
 	/**
 	 * Returns buffer count for original buffer file. 
 	 */
+	@Override
 	public int getOriginalBufferCount() {
 		return originalBufCount;
 	}
@@ -245,7 +278,8 @@ public class VersionFileHandler {
 	/**
 	 * Returns a list of parameters defined within the original beffer file.
 	 */
-	String[] getOldParameterNames() {
+	@Override
+	public String[] getOldParameterNames() {
 		ArrayList<String> list = new ArrayList<String>();
 		Enumeration<String> it = origParms.keys();
 		while (it.hasMoreElements()) {
@@ -262,7 +296,8 @@ public class VersionFileHandler {
 	 * @param name parameter name
 	 * @return parameter value
 	 */
-	int getOldParameter(String name) {
+	@Override
+	public int getOldParameter(String name) {
 		Object obj = origParms.get(name);
 		if (obj == null)
 			throw new NoSuchElementException();

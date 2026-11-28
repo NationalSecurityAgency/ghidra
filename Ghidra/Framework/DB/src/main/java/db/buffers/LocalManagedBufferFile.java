@@ -37,7 +37,7 @@ public class LocalManagedBufferFile extends LocalBufferFile implements ManagedBu
 	 * <code>versionFileHandler</code> provides original buffer file data for 
 	 * older non-updatable versions.
 	 */
-	private VersionFileHandler versionFileHandler;
+	private VersionHandler versionFileHandler;
 
 	/**
 	 * <code>versionOutFile</code> tracks changes made to a pre-save file for 
@@ -222,16 +222,24 @@ public class LocalManagedBufferFile extends LocalBufferFile implements ManagedBu
 		this.minChangeDataVer = minChangeDataVer;
 		int curVer = bfManager.getCurrentVersion();
 
-		versionFileHandler = new VersionFileHandler(bfManager, getFileId(), curVer, version);
+		versionFileHandler = VersionHandlers.open(bfManager, getFileId(), curVer, version);
 
-		// Use general data and free list from version files
-		setFileId(versionFileHandler.getOriginalFileID());
-		setBufferCount(versionFileHandler.getOriginalBufferCount());
-		setFreeIndexes(versionFileHandler.getFreeIndexList());
-		String[] names = versionFileHandler.getOldParameterNames();
-		clearParameters();
-		for (String name : names) {
-			setParameter(name, versionFileHandler.getOldParameter(name));
+		try {
+			// Use general data and free list from version files
+			setFileId(versionFileHandler.getOriginalFileID());
+			setBufferCount(versionFileHandler.getOriginalBufferCount());
+			setFreeIndexes(versionFileHandler.getFreeIndexList());
+			String[] names = versionFileHandler.getOldParameterNames();
+			clearParameters();
+			for (String name : names) {
+				setParameter(name, versionFileHandler.getOldParameter(name));
+			}
+		}
+		catch (RuntimeException | Error e) {
+			// The handler may own a native handle: never leak it on a failed open.
+			versionFileHandler.close();
+			versionFileHandler = null;
+			throw e;
 		}
 	}
 
@@ -535,8 +543,8 @@ public class LocalManagedBufferFile extends LocalBufferFile implements ManagedBu
 		if (oldVersion < 1 || oldVersion >= version) {
 			throw new IOException("Invalid mod-map version requested: " + oldVersion);
 		}
-		VersionFileHandler modMapGenerator =
-			new VersionFileHandler(bfMgr, getFileId(), version, oldVersion);
+		VersionHandler modMapGenerator =
+			VersionHandlers.open(bfMgr, getFileId(), version, oldVersion);
 		try {
 			return modMapGenerator.getForwardModMapData();
 		}
