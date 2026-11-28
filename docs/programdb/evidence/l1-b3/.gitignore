@@ -1,0 +1,5 @@
+# Throwaway project copies, versioned stores and runtime backups stay under
+# <repo>/build/b3-gate (gitignored). Everything committed here is evidence:
+# logs, exported JSON, compare output, manifests and restore proofs.
+**/project/
+**/store-*/
