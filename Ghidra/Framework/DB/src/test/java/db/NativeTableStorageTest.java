@@ -236,6 +236,97 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * An iterator owns one native cursor slot and one page of decoded bodies. A
+	 * caller which reads a single record and drops the iterator
+	 * ({@code Table.getRecordBefore/After}, range deletes) must not pin either for
+	 * the life of the storage: the owner releases the iterator through
+	 * {@link TableStorage#closeIterator(RecordIterator)}, and an iterator which is
+	 * fully consumed in one direction releases itself.
+	 */
+	@Test
+	public void testIteratorCursorRelease() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			long[] keys = { 10, 20, 30, 40, 50 };
+			for (long key : keys) {
+				storage.put(record(key));
+			}
+			assertEquals("a fresh storage holds no iterator", 0, storage.openIteratorCountForTest());
+
+			// A partially read iterator is tracked until its owner releases it.
+			RecordIterator partial = storage.iterator(10, 50, 10, true, true);
+			assertEquals("a live iterator is tracked", 1, storage.openIteratorCountForTest());
+			assertTrue(partial.hasNext());
+			assertEquals(10, partial.next().getKey());
+
+			long callsBeforeRelease = storage.nativeCalls();
+			storage.closeIterator(partial);
+			assertEquals("the release closes the native cursor", callsBeforeRelease + 1,
+				storage.nativeCalls());
+			assertEquals("closeIterator unregisters the iterator", 0,
+				storage.openIteratorCountForTest());
+			assertThrows("a released iterator is unusable", ClosedException.class,
+				partial::hasNext);
+			assertThrows("a released iterator can not be stepped", ClosedException.class,
+				partial::next);
+
+			// Releasing twice, or releasing null, is harmless and costs no downcall.
+			long callsAfterRelease = storage.nativeCalls();
+			storage.closeIterator(partial);
+			storage.closeIterator(null);
+			assertEquals("a repeated release does not touch the native side", callsAfterRelease,
+				storage.nativeCalls());
+			assertEquals(0, storage.openIteratorCountForTest());
+
+			// A fully consumed iterator releases itself.
+			RecordIterator drained = storage.iterator(10, 50, 10, true, true);
+			assertEquals("a live iterator is tracked", 1, storage.openIteratorCountForTest());
+			List<Long> seen = new ArrayList<>();
+			for (long key : keys) {
+				assertTrue(drained.hasNext());
+				assertEquals(key, drained.next().getKey());
+				seen.add(key);
+				assertEquals("the iterator stays live while a record remains", 1,
+					storage.openIteratorCountForTest());
+			}
+			assertEquals(List.of(10L, 20L, 30L, 40L, 50L), seen);
+
+			// Reading past the end closes the cursor and drops the decoded page.
+			long callsBeforeEnd = storage.nativeCalls();
+			assertFalse("no record past the range end", drained.hasNext());
+			assertEquals("the end of the range closes the native cursor", callsBeforeEnd + 1,
+				storage.nativeCalls());
+			assertEquals("an exhausted iterator is no longer held", 0,
+				storage.openIteratorCountForTest());
+
+			// Repeated hasNext at the end must not reopen a cursor.
+			long callsPastEnd = storage.nativeCalls();
+			assertFalse(drained.hasNext());
+			assertFalse(drained.hasNext());
+			assertNull(drained.next());
+			assertEquals("no downcall past the end of a range", callsPastEnd,
+				storage.nativeCalls());
+			assertEquals(0, storage.openIteratorCountForTest());
+
+			// A reverse traversal releases itself as well.
+			RecordIterator reversed = storage.iterator(10, 50, 50, true, false);
+			List<Long> rseen = new ArrayList<>();
+			while (reversed.hasPrevious()) {
+				rseen.add(reversed.previous().getKey());
+			}
+			assertEquals(List.of(50L, 40L, 30L, 20L, 10L), rseen);
+			assertFalse(reversed.hasPrevious());
+			assertEquals("an exhausted reverse iterator is no longer held", 0,
+				storage.openIteratorCountForTest());
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
 	/* ==================== buffer-too-small retries ==================== */
 
 	@Test

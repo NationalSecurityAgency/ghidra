@@ -101,6 +101,29 @@ interface TableStorage extends AutoCloseable {
 			boolean forward) throws IOException;
 
 	/**
+	 * Release an iterator returned by {@link #iterator(long, long, long, boolean, boolean)}
+	 * before it has been exhausted.
+	 * <p>
+	 * A {@link RecordIterator} may own per-iterator native resources (a cursor slot
+	 * and one cache page of decoded bodies). The normal single-record patterns of
+	 * {@link Table} - {@code getRecordBefore/After/AtOrBefore/AtOrAfter} and the
+	 * range helper of a delete - create an iterator, consume at most one record and
+	 * drop it, so the creating code must call this method to avoid pinning those
+	 * resources for the life of the storage. An iterator which is fully consumed in
+	 * one direction releases itself and needs no call.
+	 * <p>
+	 * The iterator is unusable afterwards; a released iterator reports
+	 * {@link ghidra.util.exception.ClosedException} from its methods. Calling this
+	 * more than once, with null, or for an iterator which was already exhausted or
+	 * belongs to another storage, is harmless. The default does nothing, for
+	 * storages which hold nothing per iterator.
+	 * @param iterator iterator to release, may be null
+	 */
+	default void closeIterator(RecordIterator iterator) {
+		// nothing to release
+	}
+
+	/**
 	 * Table node statistics. The returned object deliberately leaves
 	 * {@link TableStatistics#name} and {@link TableStatistics#indexColumn}
 	 * untouched: those are Java metadata which the caller fills in.

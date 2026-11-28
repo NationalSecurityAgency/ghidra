@@ -78,6 +78,19 @@ import ghidra.util.task.TaskMonitor;
  * one native cursor. Cursors are closed before the table handle and are never
  * double closed, because {@code gn_table_iter_close} is not idempotent (Task 2
  * carry-forward).
+ * <p>
+ * A cursor slot plus the page of decoded bodies is only held while the cursor is
+ * live, because the single-record access patterns of {@link Table}
+ * ({@code getRecordBefore/After/AtOrBefore/AtOrAfter}, range deletes) create an
+ * iterator, read one record and drop it. Two mechanisms keep that bounded:
+ * <ul>
+ * <li>an iterator which reaches the end of the range in one direction releases
+ * its cursor and its cache immediately and unregisters itself, so a second
+ * {@code hasNext()} at the end costs no downcall;</li>
+ * <li>the owner releases a partially read iterator through
+ * {@link #closeIterator(RecordIterator)}, the only iterator API reachable from
+ * outside this class.</li>
+ * </ul>
  */
 final class NativeTableStorage implements TableStorage {
 
@@ -685,10 +698,52 @@ final class NativeTableStorage implements TableStorage {
 	public synchronized RecordIterator iterator(long minKey, long maxKey, long startKey,
 			boolean startInclusive, boolean forward) throws IOException {
 		ensureOpen();
-		NativeRecordIterator it = new NativeRecordIterator(this, minKey, maxKey, startKey,
-			startInclusive, forward);
-		iterators.add(it);
-		return it;
+		// The constructor opens the first cursor, which registers the iterator.
+		return new NativeRecordIterator(this, minKey, maxKey, startKey, startInclusive, forward);
+	}
+
+	/**
+	 * Release a partially read iterator: its cursor, its decoded page and its
+	 * registration. This is the only iterator API visible outside this class, so the
+	 * owner of an iterator it does not finish can hand it back without any public
+	 * surface.
+	 * <p>
+	 * Idempotent, null tolerant and a no-op for an iterator which is not owned by
+	 * this storage (already exhausted, already released, or foreign).
+	 * @param iterator iterator to release, may be null
+	 */
+	@Override
+	public void closeIterator(RecordIterator iterator) {
+		if (iterator instanceof NativeRecordIterator nativeIterator &&
+			nativeIterator.storage == this) {
+			nativeIterator.close();
+		}
+	}
+
+	/**
+	 * Number of iterators which currently hold native resources of this storage.
+	 * Test observation hook: it must drop back to zero when every iterator has been
+	 * consumed in one direction or released through
+	 * {@link #closeIterator(RecordIterator)}.
+	 * @return count of registered iterators
+	 */
+	synchronized int openIteratorCountForTest() {
+		return iterators.size();
+	}
+
+	/** Register an iterator whose cursor is live. Idempotent. */
+	private synchronized void track(NativeRecordIterator iterator) {
+		if (!iterator.tracked) {
+			iterator.tracked = true;
+			iterators.add(iterator);
+		}
+	}
+
+	private synchronized void forget(NativeRecordIterator iterator) {
+		if (iterator.tracked) {
+			iterator.tracked = false;
+			iterators.remove(iterator);
+		}
 	}
 
 	/** Release the table handle and every cursor built on it. Idempotent. */
@@ -731,10 +786,6 @@ final class NativeTableStorage implements TableStorage {
 		catch (Throwable t) {
 			Msg.debug(NativeTableStorage.class, "gn_table_dispose failed: " + t);
 		}
-	}
-
-	private synchronized void forget(NativeRecordIterator iterator) {
-		iterators.remove(iterator);
 	}
 
 	/** Close one cursor, tolerating a table close which already flagged it. */
@@ -946,8 +997,22 @@ final class NativeTableStorage implements TableStorage {
 	 * Record removal goes through {@link Table#deleteRecord(long)} when a table is
 	 * known, so transaction checks and secondary-index hooks are never bypassed
 	 * (design §5.6).
+	 * <p>
+	 * Resource lifetime: the cursor and the decoded page are held only while a
+	 * direction can still advance. Reaching the end of the range in one direction
+	 * releases both and unregisters the iterator from the storage, so a
+	 * single-record consumer which reads past the end costs nothing afterwards and a
+	 * repeated {@code hasNext()} at the end issues no downcall. The opposite
+	 * direction still works: it re-anchors a fresh cursor at the current key, which
+	 * is exactly the direction-switch rule used while the cursor is live. A caller
+	 * which stops before the end hands the iterator back through
+	 * {@link NativeTableStorage#closeIterator(RecordIterator)}.
+	 * <p>
+	 * Package-private (not public) so only the storage facade can drive it; the
+	 * nested class is invisible outside the {@code db} package because the enclosing
+	 * storage is package-private.
 	 */
-	private static final class NativeRecordIterator implements RecordIterator {
+	static final class NativeRecordIterator implements RecordIterator {
 
 		private final NativeTableStorage storage;
 		private final long minKey;
@@ -962,6 +1027,14 @@ final class NativeTableStorage implements TableStorage {
 		private boolean pageHasMore;
 		private byte pageDirection = -1;
 		private long cursor;
+
+		/** True while the storage holds this iterator in its cursor registry. */
+		boolean tracked;
+		/** Set by close(); a closed iterator never touches the native side again. */
+		private boolean closed;
+		/** No further entry can be produced in that direction from the current position. */
+		private boolean forwardDone;
+		private boolean reverseDone;
 
 		private DBRecord current;
 		private DBRecord lastRecord;
@@ -1047,15 +1120,54 @@ final class NativeTableStorage implements TableStorage {
 			return storage.delete(key).deleted;
 		}
 
-		/** Release the native cursor and stop tracking it. Called by the storage. */
+		/**
+		 * Release the cursor, the decoded page and the registration; the iterator is
+		 * unusable afterwards. Called by the storage (table close or
+		 * {@link NativeTableStorage#closeIterator(RecordIterator)}). Idempotent.
+		 */
 		void close() {
+			closed = true;
 			storage.forget(this);
 			releaseCursor();
+			clearPage();
+			current = null;
+			lastRecord = null;
+			hasNextFlag = false;
+			hasPrevFlag = false;
+			forwardDone = false;
+			reverseDone = false;
+		}
+
+		/** Drop the decoded bodies of the current page. */
+		private void clearPage() {
+			entries.clear();
+			position = -1;
+			pageHasMore = false;
+			pageDirection = -1;
 		}
 
 		/**
-		 * Release the native cursor of a re-anchoring step but keep this iterator
-		 * registered, so a later storage close still releases its new cursor.
+		 * The range is exhausted in <code>direction</code> from the current position:
+		 * release the cursor and the cached page and unregister, so a caller which
+		 * only ever reads one record past the end holds no native resource. The
+		 * position itself (the cached record) is kept, so stepping back remains
+		 * possible and a repeated {@code hasNext()} costs no downcall.
+		 */
+		private void exhausted(byte direction) {
+			if (direction == DIRECTION_FORWARD) {
+				forwardDone = true;
+			}
+			else {
+				reverseDone = true;
+			}
+			releaseCursor();
+			clearPage();
+			storage.forget(this);
+		}
+
+		/**
+		 * Release the native cursor slot, leaving the registration to the caller (a
+		 * re-anchoring step or an exhaustion keeps the iterator object alive).
 		 */
 		private void releaseCursor() {
 			long handle = cursor;
@@ -1067,7 +1179,7 @@ final class NativeTableStorage implements TableStorage {
 
 		private void ensureOpen() throws ClosedException {
 			storage.ensureOpen();
-			if (cursor == 0) {
+			if (closed) {
 				throw new ClosedException("native table iterator");
 			}
 		}
@@ -1079,6 +1191,10 @@ final class NativeTableStorage implements TableStorage {
 		 */
 		private Entry advance(boolean forward) throws IOException {
 			byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
+			if (forward ? forwardDone : reverseDone) {
+				// Already known to be empty in this direction: no cursor is opened again.
+				return null;
+			}
 			if (cursor == 0 || pageDirection != direction) {
 				long anchor = current == null ? startKey : current.getKey();
 				boolean inclusive = current == null && startInclusive;
@@ -1091,9 +1207,13 @@ final class NativeTableStorage implements TableStorage {
 				int next = position + 1;
 				if (next < entries.size()) {
 					position = next;
+					// The position moved, so neither direction is provably at its end.
+					forwardDone = false;
+					reverseDone = false;
 					return entries.get(next);
 				}
 				if (!pageHasMore) {
+					exhausted(direction);
 					return null;
 				}
 				fetchPage(direction);
@@ -1121,6 +1241,7 @@ final class NativeTableStorage implements TableStorage {
 					throw new IOException("gn_table_iter_open: buffer-too-small without cursor");
 				}
 				cursor = handle;
+				storage.track(this);
 				pageCapacity = nextCapacity(pageCapacity,
 					scratch.length.get(ValueLayout.JAVA_INT, 0), "gn_table_iter_open");
 				fetchPage(direction);
@@ -1131,6 +1252,7 @@ final class NativeTableStorage implements TableStorage {
 				throw new IOException("gn_table_iter_open returned an empty cursor");
 			}
 			cursor = handle;
+			storage.track(this);
 			decodePage(page, scratch.length.get(ValueLayout.JAVA_INT, 0),
 				scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 				scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, direction);
