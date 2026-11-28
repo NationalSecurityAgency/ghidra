@@ -6,6 +6,9 @@
 //! * [`bmgr`] — native buffer-manager kernel (`BufferMgr`), L0 step 4 / S1.
 //! * [`ffi_bfile`] / [`ffi_bmgr`] — the `gn_bfile_*` / `gn_bmgr_*` C ABI.
 //! * [`ffi_version`] — the `gn_version_handler_*` C ABI (read-only `.ver.N.gbf`).
+//! * [`ffi_table`] — the `gn_table_*` C ABI (long-key tables, design §7).
+//! * [`table`] — the table engine behind that ABI: a test-only in-memory
+//!   `BTreeMap` here, a "not linked" stub in a production build.
 
 pub mod bfile;
 pub mod bmgr;
@@ -15,8 +18,10 @@ pub mod ffi_bfile;
 pub mod ffi_bmgr;
 pub mod ffi_changemap;
 pub mod ffi_recovery;
+pub mod ffi_table;
 pub mod ffi_version;
 pub mod gbf;
 pub mod intint;
 pub mod recovery;
+pub mod table;
 pub mod version_file;

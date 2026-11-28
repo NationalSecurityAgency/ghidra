@@ -10,6 +10,8 @@
  * GN_E_ABI -102). The other codes (-2, -3, -5, -6, -7, -8) are added here because
  * ghidra_native.h predates them. There is deliberately no separate "corrupt" code:
  * a corrupt file reports GN_E_IO carrying the Java message "Corrupt file" (§2).
+ * GN_E_BUFFER_TOO_SMALL (-9) was added with the L1 table ABI (design
+ * l1-table-dbrecord-design.md §7.1); it means "retry with the reported size".
  * The constants are macros wrapped in #ifndef, not enumerators, so this header may be
  * included in the same TU as ghidra_native.h without a duplicate-enumerator error and
  * without depending on include order.
@@ -86,6 +88,13 @@ typedef uint64_t gn_handle; /* 0 = invalid handle */
 #endif
 #ifndef GN_E_FILE_NOT_FOUND
 #define GN_E_FILE_NOT_FOUND (-8)
+#endif
+/* Added for L1 tables: the caller's buffer is too small, so the call wrote
+ * nothing and reported the exact byte count in its *out_len / *out_bytes slot.
+ * Java retries internally after growing its buffer and only surfaces this as an
+ * IOException when the record exceeds its own limit (design §7.5). */
+#ifndef GN_E_BUFFER_TOO_SMALL
+#define GN_E_BUFFER_TOO_SMALL (-9)
 #endif
 #ifndef GN_E_BAD_HANDLE
 #define GN_E_BAD_HANDLE (-100)
@@ -581,6 +590,105 @@ GN_API int32_t gn_version_handler_get_forward_mod_map(uint64_t handle, uint8_t *
 
 GN_API int32_t gn_version_handler_close(uint64_t handle);   /* idempotent */
 GN_API int32_t gn_version_handler_dispose(uint64_t handle); /* idempotent */
+
+/* =====================================================================
+ * L1 table: long-key primary table over a native buffer manager
+ *
+ * Frozen ABI of docs/programdb/design/l1-table-dbrecord-design.md §7. A table
+ * handle is bound to the gn_bmgr handle passed to gn_table_open for its whole
+ * lifetime; the table never closes or disposes that manager. Record bodies are
+ * opaque bytes: this layer neither encodes nor decodes DBRecord fields, and an
+ * iterator page entry is exactly [key:i64be][bodyLen:i32be][body] (§6.5/§7.4).
+ *
+ * Ownership: every buffer is caller-allocated and caller-owned. No Rust heap
+ * allocation leaves an export; gn_last_error() stays the only library-owned
+ * string. All out-pointers are required (NULL -> GN_E_ILLEGAL_ARG) except the
+ * data buffers documented as optional probes below.
+ *
+ * Lifecycle: close is idempotent and also closes every cursor of the table;
+ * afterwards table calls report GN_E_CLOSED. dispose releases the handle
+ * (idempotent, unknown handles included); afterwards calls report
+ * GN_E_BAD_HANDLE, as they do for a stale generation.
+ *
+ * Errors: GN_E_ILLEGAL_ARG for a NULL out-pointer, a negative capacity, an
+ * unsupported key type (only LONG_TYPE 3) or field type, or a malformed schema
+ * encoding; GN_E_BUFFER_TOO_SMALL with the exact required size and no partial
+ * write when a body or a page entry does not fit. A cancelled monitor reports
+ * GN_E_CANCELLED. A build without a table engine (production default) answers
+ * GN_E_ILLEGAL_STATE with the message "native table engine not linked" from
+ * every export, so the in-memory test engine can never stand in for L1
+ * persistence.
+ * ===================================================================== */
+
+typedef struct gn_table_statistics {
+    int32_t buffer_count;
+    int32_t size;
+    int32_t interior_node_count;
+    int32_t record_node_count;
+    int32_t chained_buffer_count;
+} gn_table_statistics;
+
+GN_API int32_t gn_table_open(gn_handle bmgr, int32_t root_buffer_id,
+                             uint8_t key_type, int32_t schema_version,
+                             const uint8_t *field_types, int32_t field_types_len,
+                             gn_handle *out_table);
+
+GN_API int32_t gn_table_close(gn_handle table);
+GN_API int32_t gn_table_dispose(gn_handle table);
+
+/* Missing key: GN_OK, *out_found = 0, *out_len = 0. Found but out_cap is too
+ * small: GN_E_BUFFER_TOO_SMALL with the exact *out_len and no partial write.
+ * A NULL out_body probes the length (behaves as out_cap == 0). */
+GN_API int32_t gn_table_get(gn_handle table, int64_t key,
+                            uint8_t *out_body, int32_t out_cap,
+                            int32_t *out_len, uint8_t *out_found);
+
+GN_API int32_t gn_table_put(gn_handle table, int64_t key,
+                            const uint8_t *body, int32_t body_len,
+                            int32_t *out_root_buffer_id, uint8_t *out_inserted);
+
+GN_API int32_t gn_table_has(gn_handle table, int64_t key, uint8_t *out_found);
+
+GN_API int32_t gn_table_delete(gn_handle table, int64_t key,
+                               int32_t *out_root_buffer_id, uint8_t *out_deleted);
+
+/* direction: 0 = forward, 1 = reverse; anything else is GN_E_ILLEGAL_ARG.
+ * start_inclusive must be 0 or 1. min_key/max_key are inclusive (i64::MIN/MAX
+ * for unbounded); start_key is the anchor of the first page, and
+ * start_inclusive = 0 starts strictly beyond it, which is what before/after
+ * cursors need. Every later page — in either direction — resumes strictly
+ * beyond the key the cursor returned last, so switching direction continues
+ * from the neighbouring entry instead of repeating that key. The cursor is
+ * still reported when the first page does not fit, so the caller can retry in
+ * place. */
+GN_API int32_t gn_table_iter_open(gn_handle table,
+                                  int64_t min_key, int64_t max_key,
+                                  int64_t start_key, uint8_t start_inclusive,
+                                  uint8_t direction,
+                                  uint8_t *out_page, int32_t out_page_cap,
+                                  int32_t *out_bytes, int32_t *out_count,
+                                  uint8_t *out_has_more, gn_handle *out_cursor);
+
+/* A page that stops because the next entry does not fit returns
+ * GN_E_BUFFER_TOO_SMALL with *out_bytes required, *out_count = 0, *out_has_more
+ * = 1 and no position change; retrying the same direction returns that entry.
+ * No entry is ever truncated. */
+GN_API int32_t gn_table_iter_next_page(gn_handle cursor, uint8_t direction,
+                                       uint8_t *out_page, int32_t out_page_cap,
+                                       int32_t *out_bytes, int32_t *out_count,
+                                       uint8_t *out_has_more);
+
+GN_API int32_t gn_table_iter_close(gn_handle cursor);
+
+/* Five-field statistics of this table (db.TableStatistics). */
+GN_API int32_t gn_table_get_statistics(gn_handle table,
+                                       gn_table_statistics *out_stats);
+
+/* Structural self-check: cancellation is GN_E_CANCELLED and writes no verdict;
+ * a failed check is GN_OK with *out_consistent = 0, matching Java
+ * Table.isConsistent(). */
+GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor,
+                                      uint8_t *out_consistent);
 
 #ifdef __cplusplus
 } /* extern "C" */

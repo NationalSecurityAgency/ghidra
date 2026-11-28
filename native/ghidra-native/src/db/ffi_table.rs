@@ -1,0 +1,1398 @@
+//! `gn_table_*` C ABI — long-key table facade over a native table engine.
+//!
+//! The ABI is frozen in `docs/programdb/design/l1-table-dbrecord-design.md` §7
+//! and mirrored by `include/ghidra_native_db.h`. Every body runs inside
+//! `catch_unwind`; a panic becomes `GN_E_INTERNAL`, never an unwind into the
+//! JVM. Handles are opaque `u64` slot+generation values, failure details go to
+//! the thread-local `gn_last_error()`, and every buffer is caller-allocated and
+//! caller-owned: no Rust-owned allocation ever escapes an export.
+//!
+//! The storage behind the ABI is [`super::table`], which is a process-local
+//! `BTreeMap` under `cfg(test)` / the `test-table-engine` feature and a stub
+//! otherwise. In a build without the engine every export returns
+//! `GN_E_ILLEGAL_STATE` with "native table engine not linked", so the flat
+//! engine can never stand in for L1 persistence (§9.4).
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+use super::ffi_bfile::{monitor_cancelled, GnMonitor};
+use super::table::{self, Bounds, Direction, Page, Stats, GN_E_BUFFER_TOO_SMALL};
+use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
+
+const GN_E_CANCELLED: i32 = -6;
+
+macro_rules! ffi_body {
+    ($body:block) => {
+        match catch_unwind(AssertUnwindSafe(|| $body)) {
+            Ok(value) => value,
+            Err(_) => {
+                set_err("panic", GN_E_INTERNAL);
+                GN_E_INTERNAL
+            }
+        }
+    };
+}
+
+fn illegal(message: &str) -> i32 {
+    set_err(message, GN_E_ILLEGAL_ARG);
+    GN_E_ILLEGAL_ARG
+}
+
+fn require_out<T>(pointer: *mut T) -> Result<*mut T, i32> {
+    if pointer.is_null() {
+        Err(illegal("null out pointer"))
+    } else {
+        Ok(pointer)
+    }
+}
+
+/// Value of `gn_table_statistics` (§7.2); mirrors `db.TableStatistics`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GnTableStatistics {
+    pub buffer_count: i32,
+    pub size: i32,
+    pub interior_node_count: i32,
+    pub record_node_count: i32,
+    pub chained_buffer_count: i32,
+}
+
+fn parse_direction(direction: u8) -> Result<Direction, i32> {
+    match direction {
+        0 => Ok(Direction::Forward),
+        1 => Ok(Direction::Reverse),
+        _ => Err(illegal("direction must be 0 (forward) or 1 (reverse)")),
+    }
+}
+
+/// Body length of one field type, or `None` for a variable-length field.
+///
+/// Field type numbers come from `db.Field` (BYTE 0, SHORT 1, INT 2, LONG 3,
+/// STRING 4, BINARY 5, BOOLEAN 6, FIXED_10 7).
+fn field_length(field_type: u8) -> Option<i32> {
+    match field_type {
+        0 | 6 => Some(1),
+        1 => Some(2),
+        2 => Some(4),
+        3 => Some(8),
+        4 | 5 => None,
+        7 => Some(10),
+        _ => None,
+    }
+}
+
+/// Parse an encoded field type list and return the fixed body length.
+///
+/// Mirrors `Schema.initializeFields`/`Schema.parseSparseColumnIndexes`
+/// (`Ghidra/Framework/DB/src/main/java/db/Schema.java:281-336`): types `0..=7`,
+/// then at most one `-1` extension group holding the sparse column list.
+/// `Ok(None)` means the schema is variable length (a string/binary field or a
+/// non-empty sparse list), so no body length can be checked up front.
+fn parse_schema(key_type: u8, field_types: &[u8]) -> Result<Option<i32>, i32> {
+    const LONG_TYPE: u8 = 3;
+    const EXTENSION_INDICATOR: u8 = 0xff;
+    const SPARSE_FIELD_LIST_EXTENSION: u8 = 1;
+
+    if key_type != LONG_TYPE {
+        return Err(illegal("only long keys are supported"));
+    }
+
+    let mut fixed_length: i32 = 0;
+    let mut variable = false;
+    let mut field_count: usize = 0;
+    let mut at = 0usize;
+    while at < field_types.len() {
+        let field_type = field_types[at];
+        at += 1;
+        if field_type == EXTENSION_INDICATOR {
+            break;
+        }
+        match field_length(field_type) {
+            Some(length) => fixed_length = fixed_length.saturating_add(length),
+            None => {
+                if field_type > 7 {
+                    return Err(illegal("unsupported field type"));
+                }
+                variable = true;
+            }
+        }
+        field_count += 1;
+    }
+
+    if at < field_types.len() {
+        let extension = field_types[at];
+        at += 1;
+        if extension != SPARSE_FIELD_LIST_EXTENSION {
+            return Err(illegal("unsupported field extension"));
+        }
+        let mut columns: Vec<u8> = Vec::new();
+        while at < field_types.len() && field_types[at] != EXTENSION_INDICATOR {
+            let column = field_types[at];
+            at += 1;
+            if column > 127 || column as usize >= field_count {
+                return Err(illegal("sparse column index out of range"));
+            }
+            if columns.contains(&column) {
+                return Err(illegal("duplicate sparse column index"));
+            }
+            columns.push(column);
+        }
+        // `Schema` consumes exactly one extension group; anything still left is
+        // a malformed encoding.
+        if at != field_types.len() {
+            return Err(illegal("unsupported trailing schema extension"));
+        }
+        variable |= !columns.is_empty();
+    }
+
+    Ok(if variable { None } else { Some(fixed_length) })
+}
+
+/// Copy a page into caller memory and report the two-phase result.
+fn write_page(
+    out_page: *mut u8,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    page: &Page,
+) -> i32 {
+    unsafe {
+        *out_bytes = page.bytes.len() as i32;
+        *out_count = page.count;
+        *out_has_more = u8::from(page.has_more);
+    }
+    // The engine only fills `bytes` when the whole page fits the caller's
+    // capacity, so this copy never truncates an entry.
+    if !page.bytes.is_empty() {
+        unsafe { std::ptr::copy_nonoverlapping(page.bytes.as_ptr(), out_page, page.bytes.len()) };
+    }
+    match page.required {
+        Some(required) => {
+            // Nothing was written: report the size retry and keep the position.
+            unsafe {
+                *out_bytes = required;
+                *out_count = 0;
+            }
+            set_err("page output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            GN_E_BUFFER_TOO_SMALL
+        }
+        None => GN_OK,
+    }
+}
+
+/// Open a table over a live native buffer manager (§7.3).
+///
+/// `root_buffer_id < 0` denotes an empty table. The table binds `bmgr` for its
+/// whole lifetime and never closes it. On failure `*out_table` is 0.
+#[no_mangle]
+pub extern "C" fn gn_table_open(
+    bmgr: u64,
+    root_buffer_id: i32,
+    key_type: u8,
+    schema_version: i32,
+    field_types: *const u8,
+    field_types_len: i32,
+    out_table: *mut u64,
+) -> i32 {
+    ffi_body!({
+        let out_table = match require_out(out_table) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        unsafe { *out_table = 0 };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        // The real engine persists the schema version with the tree; the flat
+        // engine has nothing to record.
+        let _ = schema_version;
+        if field_types_len < 0 {
+            return illegal("negative field type count");
+        }
+        let field_types: &[u8] = if field_types_len == 0 {
+            &[]
+        } else {
+            if field_types.is_null() {
+                return illegal("null field type pointer");
+            }
+            // Safety: the caller passes `field_types_len` readable bytes.
+            unsafe { std::slice::from_raw_parts(field_types, field_types_len as usize) }
+        };
+        let fixed_length = match parse_schema(key_type, field_types) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        match table::open_table(bmgr, root_buffer_id, fixed_length) {
+            Ok(handle) => {
+                unsafe { *out_table = handle };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Close the table and every cursor built on it. Idempotent (§7.3).
+#[no_mangle]
+pub extern "C" fn gn_table_close(table: u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::close_table(table) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Release the table handle. Idempotent, including for unknown handles.
+#[no_mangle]
+pub extern "C" fn gn_table_dispose(table: u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::dispose_table(table) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Read one record body (§7.3).
+///
+/// Missing key: `GN_OK`, `*out_found = 0`, `*out_len = 0`. Found but
+/// `out_cap < required`: `GN_E_BUFFER_TOO_SMALL` with the exact `*out_len` and
+/// no partial write. A NULL `out_body` is a size probe: it behaves like
+/// `out_cap == 0` so callers can ask for the length first.
+#[no_mangle]
+pub extern "C" fn gn_table_get(
+    table: u64,
+    key: i64,
+    out_body: *mut u8,
+    out_cap: i32,
+    out_len: *mut i32,
+    out_found: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_len = match require_out(out_len) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_found = match require_out(out_found) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_len = 0;
+            *out_found = 0;
+        }
+        if out_cap < 0 {
+            return illegal("negative output capacity");
+        }
+        let body = match table::get_body(table, key) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let body = match body {
+            Some(body) => body,
+            None => return GN_OK,
+        };
+        unsafe {
+            *out_len = body.len() as i32;
+            *out_found = 1;
+        }
+        if body.is_empty() {
+            return GN_OK;
+        }
+        if out_body.is_null() || (out_cap as usize) < body.len() {
+            set_err("output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        // Safety: `out_body` holds at least `out_cap >= body.len()` bytes.
+        unsafe { std::ptr::copy_nonoverlapping(body.as_ptr(), out_body, body.len()) };
+        GN_OK
+    })
+}
+
+/// Store a record body and report the new root plus the insert flag (§7.3).
+#[no_mangle]
+pub extern "C" fn gn_table_put(
+    table: u64,
+    key: i64,
+    body: *const u8,
+    body_len: i32,
+    out_root_buffer_id: *mut i32,
+    out_inserted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_root = match require_out(out_root_buffer_id) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_inserted = match require_out(out_inserted) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_root = -1;
+            *out_inserted = 0;
+        }
+        if body_len < 0 {
+            return illegal("negative body length");
+        }
+        if body_len > 0 && body.is_null() {
+            return illegal("null body pointer");
+        }
+        let body: &[u8] = if body_len == 0 {
+            &[]
+        } else {
+            // Safety: the caller passes `body_len` readable bytes.
+            unsafe { std::slice::from_raw_parts(body, body_len as usize) }
+        };
+        match table::put_body(table, key, body) {
+            Ok((root, inserted)) => {
+                unsafe {
+                    *out_root = root;
+                    *out_inserted = u8::from(inserted);
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Report whether a key is present.
+#[no_mangle]
+pub extern "C" fn gn_table_has(table: u64, key: i64, out_found: *mut u8) -> i32 {
+    ffi_body!({
+        let out_found = match require_out(out_found) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe { *out_found = 0 };
+        match table::has_key(table, key) {
+            Ok(found) => {
+                unsafe { *out_found = u8::from(found) };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Delete a record and report the new root plus the delete flag (§7.3).
+#[no_mangle]
+pub extern "C" fn gn_table_delete(
+    table: u64,
+    key: i64,
+    out_root_buffer_id: *mut i32,
+    out_deleted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_root = match require_out(out_root_buffer_id) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_deleted = match require_out(out_deleted) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_root = -1;
+            *out_deleted = 0;
+        }
+        match table::delete_key(table, key) {
+            Ok((root, deleted)) => {
+                unsafe {
+                    *out_root = root;
+                    *out_deleted = u8::from(deleted);
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Open a cursor and return its first page (§7.4).
+///
+/// `direction` is 0 (forward) or 1 (reverse); `min_key`/`max_key` are
+/// inclusive, unbounded is `i64::MIN`/`i64::MAX`; `start_key` with
+/// `start_inclusive = 0` starts strictly beyond the start key. The cursor is
+/// reported even when the page does not fit, so the caller can retry with a
+/// larger buffer without losing its position.
+#[no_mangle]
+pub extern "C" fn gn_table_iter_open(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+    start_key: i64,
+    start_inclusive: u8,
+    direction: u8,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_cursor: *mut u64,
+) -> i32 {
+    ffi_body!({
+        let out_bytes = match require_out(out_bytes) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_has_more = match require_out(out_has_more) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_cursor = match require_out(out_cursor) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_bytes = 0;
+            *out_count = 0;
+            *out_has_more = 0;
+            *out_cursor = 0;
+        }
+        if out_page_cap < 0 {
+            return illegal("negative page capacity");
+        }
+        if out_page.is_null() && out_page_cap > 0 {
+            return illegal("null page pointer");
+        }
+        let direction = match parse_direction(direction) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let start_inclusive = match start_inclusive {
+            0 => false,
+            1 => true,
+            _ => return illegal("start_inclusive must be 0 or 1"),
+        };
+        let bounds = Bounds {
+            min_key,
+            max_key,
+            start_key,
+            start_inclusive,
+        };
+        let cursor = match table::open_cursor(table, bounds) {
+            Ok(handle) => handle,
+            Err(code) => return code,
+        };
+        match table::next_page(cursor, direction, out_page_cap as usize) {
+            Ok(page) => {
+                unsafe { *out_cursor = cursor };
+                write_page(out_page, out_bytes, out_count, out_has_more, &page)
+            }
+            Err(code) => {
+                // Never leak the cursor of a failed open.
+                let _ = table::close_cursor(cursor);
+                code
+            }
+        }
+    })
+}
+
+/// Continue a cursor in `direction` (§7.4).
+///
+/// A page that stops because the next entry does not fit returns
+/// `GN_E_BUFFER_TOO_SMALL` with `*out_bytes` required, `*out_count = 0`, and no
+/// position change; retrying the same direction returns that same entry.
+#[no_mangle]
+pub extern "C" fn gn_table_iter_next_page(
+    cursor: u64,
+    direction: u8,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_bytes = match require_out(out_bytes) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_has_more = match require_out(out_has_more) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_bytes = 0;
+            *out_count = 0;
+            *out_has_more = 0;
+        }
+        if out_page_cap < 0 {
+            return illegal("negative page capacity");
+        }
+        if out_page.is_null() && out_page_cap > 0 {
+            return illegal("null page pointer");
+        }
+        let direction = match parse_direction(direction) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        match table::next_page(cursor, direction, out_page_cap as usize) {
+            Ok(page) => write_page(out_page, out_bytes, out_count, out_has_more, &page),
+            Err(code) => code,
+        }
+    })
+}
+
+/// Release a cursor. Unknown handles report `GN_E_BAD_HANDLE`.
+#[no_mangle]
+pub extern "C" fn gn_table_iter_close(cursor: u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::close_cursor(cursor) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Table node statistics (§7.2).
+#[no_mangle]
+pub extern "C" fn gn_table_get_statistics(table: u64, out_stats: *mut GnTableStatistics) -> i32 {
+    ffi_body!({
+        let out_stats = match require_out(out_stats) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe { *out_stats = GnTableStatistics::default() };
+        match table::statistics(table) {
+            Ok(Stats {
+                buffer_count,
+                size,
+                interior_node_count,
+                record_node_count,
+                chained_buffer_count,
+            }) => {
+                unsafe {
+                    *out_stats = GnTableStatistics {
+                        buffer_count,
+                        size,
+                        interior_node_count,
+                        record_node_count,
+                        chained_buffer_count,
+                    };
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Structural self-check (§7.3).
+///
+/// A cancelled monitor reports `GN_E_CANCELLED` and writes no verdict; a failed
+/// check is `GN_OK` with `*out_consistent = 0`, matching Java `isConsistent`.
+#[no_mangle]
+pub extern "C" fn gn_table_is_consistent(
+    table: u64,
+    monitor: *const GnMonitor,
+    out_consistent: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_consistent = match require_out(out_consistent) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        let cancel = || unsafe { monitor_cancelled(monitor) };
+        if cancel() {
+            set_err("cancelled", GN_E_CANCELLED);
+            return GN_E_CANCELLED;
+        }
+        match table::is_consistent(table) {
+            Ok(consistent) => {
+                if cancel() {
+                    set_err("cancelled", GN_E_CANCELLED);
+                    return GN_E_CANCELLED;
+                }
+                unsafe { *out_consistent = u8::from(consistent) };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ffi_bmgr::gn_bmgr_open;
+    use super::*;
+    use std::ffi::{c_void, CStr};
+
+    use crate::db::ffi_bfile::GnMonitor;
+
+    const GN_E_CLOSED: i32 = -3;
+    const GN_E_CANCELLED: i32 = -6;
+    const GN_E_BAD_HANDLE: i32 = -100;
+
+    fn last_error() -> String {
+        unsafe { CStr::from_ptr(crate::gn_last_error()) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn open_bmgr() -> u64 {
+        let mut handle = 0u64;
+        let rc = gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut handle);
+        assert_eq!(rc, GN_OK, "bmgr open failed: {}", last_error());
+        assert_ne!(handle, 0);
+        handle
+    }
+
+    fn open_table(bm: u64, root: i32, field_types: &[u8]) -> u64 {
+        let mut handle = 0u64;
+        let rc = gn_table_open(
+            bm,
+            root,
+            3,
+            0,
+            field_types.as_ptr(),
+            field_types.len() as i32,
+            &mut handle,
+        );
+        assert_eq!(rc, GN_OK, "table open failed: {}", last_error());
+        assert_ne!(handle, 0);
+        handle
+    }
+
+    fn put(table: u64, key: i64, body: &[u8]) -> (i32, i32, u8) {
+        let mut root = -99i32;
+        let mut inserted = 9u8;
+        let rc = gn_table_put(
+            table,
+            key,
+            body.as_ptr(),
+            body.len() as i32,
+            &mut root,
+            &mut inserted,
+        );
+        (rc, root, inserted)
+    }
+
+    fn get(table: u64, key: i64, cap: usize) -> (i32, i32, u8, Vec<u8>) {
+        let mut body = vec![0xAAu8; cap];
+        let mut len = -5i32;
+        let mut found = 9u8;
+        let rc = gn_table_get(
+            table,
+            key,
+            body.as_mut_ptr(),
+            cap as i32,
+            &mut len,
+            &mut found,
+        );
+        (rc, len, found, body)
+    }
+
+    fn has(table: u64, key: i64) -> (i32, u8) {
+        let mut found = 9u8;
+        let rc = gn_table_has(table, key, &mut found);
+        (rc, found)
+    }
+
+    fn delete(table: u64, key: i64) -> (i32, i32, u8) {
+        let mut root = -99i32;
+        let mut deleted = 9u8;
+        let rc = gn_table_delete(table, key, &mut root, &mut deleted);
+        (rc, root, deleted)
+    }
+
+    /// One `gn_table_iter_*` page as seen by the caller.
+    struct PageView {
+        rc: i32,
+        bytes: i32,
+        count: i32,
+        has_more: u8,
+        buffer: Vec<u8>,
+        entries: Vec<(i64, Vec<u8>)>,
+    }
+
+    impl PageView {
+        fn keys(&self) -> Vec<i64> {
+            self.entries.iter().map(|(key, _)| *key).collect()
+        }
+
+        fn bodies(&self) -> Vec<&[u8]> {
+            self.entries
+                .iter()
+                .map(|(_, body)| body.as_slice())
+                .collect()
+        }
+    }
+
+    fn decode_entries(bytes: &[u8], count: i32) -> Vec<(i64, Vec<u8>)> {
+        let mut entries = Vec::new();
+        let mut at = 0usize;
+        for _ in 0..count {
+            assert!(
+                at + 12 <= bytes.len(),
+                "truncated page entry header at {at} of {}",
+                bytes.len()
+            );
+            let key = i64::from_be_bytes(bytes[at..at + 8].try_into().expect("key bytes"));
+            let body_len =
+                i32::from_be_bytes(bytes[at + 8..at + 12].try_into().expect("length bytes"));
+            assert!(body_len >= 0, "negative body length in page");
+            let body_len = body_len as usize;
+            assert!(
+                at + 12 + body_len <= bytes.len(),
+                "truncated page entry body at {at} of {}",
+                bytes.len()
+            );
+            entries.push((key, bytes[at + 12..at + 12 + body_len].to_vec()));
+            at += 12 + body_len;
+        }
+        assert_eq!(at, bytes.len(), "page must be fully consumed");
+        entries
+    }
+
+    fn page_from(rc: i32, buffer: Vec<u8>, bytes: i32, count: i32, has_more: u8) -> PageView {
+        let entries = if rc == GN_OK && bytes > 0 {
+            decode_entries(&buffer[..bytes as usize], count)
+        } else {
+            Vec::new()
+        };
+        assert_eq!(entries.len() as i32, if rc == GN_OK { count } else { 0 });
+        PageView {
+            rc,
+            bytes,
+            count,
+            has_more,
+            buffer,
+            entries,
+        }
+    }
+
+    fn iter_first_page(
+        table: u64,
+        min: i64,
+        max: i64,
+        start: i64,
+        inclusive: u8,
+        direction: u8,
+        cap: usize,
+    ) -> (u64, PageView) {
+        let mut page = vec![0xAAu8; cap];
+        let mut bytes = -5i32;
+        let mut count = -5i32;
+        let mut has_more = 9u8;
+        let mut cursor = 0u64;
+        let rc = gn_table_iter_open(
+            table,
+            min,
+            max,
+            start,
+            inclusive,
+            direction,
+            page.as_mut_ptr(),
+            cap as i32,
+            &mut bytes,
+            &mut count,
+            &mut has_more,
+            &mut cursor,
+        );
+        (cursor, page_from(rc, page, bytes, count, has_more))
+    }
+
+    fn iter_page(cursor: u64, direction: u8, cap: usize) -> PageView {
+        let mut page = vec![0xAAu8; cap];
+        let mut bytes = -5i32;
+        let mut count = -5i32;
+        let mut has_more = 9u8;
+        let rc = gn_table_iter_next_page(
+            cursor,
+            direction,
+            page.as_mut_ptr(),
+            cap as i32,
+            &mut bytes,
+            &mut count,
+            &mut has_more,
+        );
+        page_from(rc, page, bytes, count, has_more)
+    }
+
+    unsafe extern "C" fn cancel(_ctx: *mut c_void) -> i32 {
+        1
+    }
+
+    #[test]
+    fn open_get_put_has_delete_roundtrip() {
+        let bm = open_bmgr();
+        // One variable-length column (STRING_TYPE) so any body length is legal.
+        let table = open_table(bm, -1, &[4]);
+
+        let (rc, len, found, _) = get(table, 5, 32);
+        assert_eq!(rc, GN_OK);
+        assert_eq!(len, 0, "a missing key reports length 0");
+        assert_eq!(found, 0);
+        assert_eq!(has(table, 5), (GN_OK, 0));
+
+        let (rc, root, inserted) = put(table, 5, b"hello");
+        assert_eq!(rc, GN_OK, "put failed: {}", last_error());
+        assert_eq!(inserted, 1);
+        assert_eq!(root, 7);
+
+        let (rc, len, found, body) = get(table, 5, 32);
+        assert_eq!(rc, GN_OK);
+        assert_eq!((len, found), (5, 1));
+        assert_eq!(&body[..5], b"hello");
+        assert_eq!(has(table, 5), (GN_OK, 1));
+
+        // Replacing an existing key is not an insert.
+        let (rc, root, inserted) = put(table, 5, b"hi");
+        assert_eq!(rc, GN_OK);
+        assert_eq!(inserted, 0);
+        assert_eq!(root, 7);
+        let (_, len, _, body) = get(table, 5, 32);
+        assert_eq!(len, 2);
+        assert_eq!(&body[..2], b"hi");
+
+        // Several keys coexist and every body round-trips byte for byte.
+        assert_eq!(put(table, -3, b"neg").0, GN_OK);
+        assert_eq!(put(table, i64::MAX, &[]).0, GN_OK);
+        let binary: Vec<u8> = (0u8..=255).collect();
+        assert_eq!(put(table, 42, &binary).0, GN_OK);
+        let (_, _, _, body) = get(table, 42, 300);
+        assert_eq!(&body[..binary.len()], binary.as_slice());
+        let (_, len, found, _) = get(table, i64::MAX, 0);
+        assert_eq!((len, found), (0, 1), "an empty body is found with length 0");
+
+        let (rc, root, deleted) = delete(table, 5);
+        assert_eq!(rc, GN_OK);
+        assert_eq!(deleted, 1);
+        assert_eq!(root, 7, "the table still holds other records");
+        assert_eq!(has(table, 5), (GN_OK, 0));
+        let (_, len, found, _) = get(table, 5, 32);
+        assert_eq!((len, found), (0, 0));
+
+        let (rc, root, deleted) = delete(table, 5);
+        assert_eq!(rc, GN_OK);
+        assert_eq!(deleted, 0, "deleting an absent key reports deleted=0");
+        assert_eq!(root, 7);
+
+        // A fixed-length schema rejects bodies of the wrong size.
+        let fixed = open_table(bm, -1, &[3]);
+        let (rc, _, _) = put(fixed, 1, &[0u8; 8]);
+        assert_eq!(rc, GN_OK, "fixed-length put failed: {}", last_error());
+        let (rc, _, _) = put(fixed, 2, &[0u8; 7]);
+        assert_eq!(rc, GN_E_ILLEGAL_ARG);
+        assert!(!last_error().is_empty());
+        let (rc, _, _) = put(fixed, 3, &[0u8; 9]);
+        assert_eq!(rc, GN_E_ILLEGAL_ARG);
+
+        // Every stored byte is returned verbatim; a 256-byte body needs 256 bytes.
+        let (rc, len, found, body) = get(table, 42, 256);
+        assert_eq!(rc, GN_OK);
+        assert_eq!((len, found), (256, 1));
+        assert_eq!(&body[..256], binary.as_slice());
+
+        assert_eq!(gn_table_close(table), GN_OK);
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(gn_table_close(fixed), GN_OK);
+        assert_eq!(gn_table_dispose(fixed), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
+    fn put_delete_return_root_and_flags() {
+        let bm = open_bmgr();
+        let table = open_table(bm, -1, &[]);
+
+        // The test engine reports the fixed root id 7 while the table is non-empty
+        // and -1 for an empty table.
+        let (rc, root, inserted) = put(table, 1, &[]);
+        assert_eq!(rc, GN_OK);
+        assert_eq!((root, inserted), (7, 1));
+
+        let (rc, root, inserted) = put(table, 1, &[]);
+        assert_eq!(rc, GN_OK);
+        assert_eq!((root, inserted), (7, 0), "same body, still not an insert");
+
+        let (rc, root, deleted) = delete(table, 2);
+        assert_eq!(rc, GN_OK);
+        assert_eq!((root, deleted), (7, 0), "absent key leaves the root alone");
+
+        let (rc, root, deleted) = delete(table, 1);
+        assert_eq!(rc, GN_OK);
+        assert_eq!((root, deleted), (-1, 1), "an emptied table has no root");
+
+        // Re-opening an existing root id is accepted; the root is recomputed.
+        let reopened = open_table(bm, 7, &[]);
+        assert_eq!(put(reopened, 9, &[]).1, 7);
+        assert_eq!(delete(reopened, 9).1, -1);
+
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(gn_table_dispose(reopened), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
+    fn buffer_too_small_reports_required_bytes() {
+        let bm = open_bmgr();
+        let table = open_table(bm, -1, &[4]);
+        assert_eq!(put(table, 1, b"0123456789").0, GN_OK);
+
+        // Too small: exact required length, no partial body written.
+        let (rc, len, found, body) = get(table, 1, 4);
+        assert_eq!(rc, GN_E_BUFFER_TOO_SMALL);
+        assert_eq!(len, 10, "out_len carries the exact body length");
+        assert_eq!(found, 1);
+        assert_eq!(body, vec![0xAAu8; 4], "no partial body may be written");
+
+        // Exact size succeeds.
+        let (rc, len, found, body) = get(table, 1, 10);
+        assert_eq!(rc, GN_OK);
+        assert_eq!((len, found), (10, 1));
+        assert_eq!(body, b"0123456789");
+
+        // A NULL body pointer is a size probe, not a partial write.
+        let mut len = -5i32;
+        let mut found = 9u8;
+        assert_eq!(
+            gn_table_get(table, 1, std::ptr::null_mut(), 0, &mut len, &mut found),
+            GN_E_BUFFER_TOO_SMALL
+        );
+        assert_eq!((len, found), (10, 1));
+
+        // Zero-length bodies need no buffer at all.
+        assert_eq!(put(table, 2, &[]).0, GN_OK);
+        let mut len = -5i32;
+        let mut found = 9u8;
+        assert_eq!(
+            gn_table_get(table, 2, std::ptr::null_mut(), 0, &mut len, &mut found),
+            GN_OK
+        );
+        assert_eq!((len, found), (0, 1));
+
+        // A missing key keeps its two-phase answer even with no buffer.
+        let mut len = -5i32;
+        let mut found = 9u8;
+        assert_eq!(
+            gn_table_get(table, 3, std::ptr::null_mut(), 0, &mut len, &mut found),
+            GN_OK
+        );
+        assert_eq!((len, found), (0, 0));
+
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
+    fn iterator_forward_reverse_and_bounds() {
+        let bm = open_bmgr();
+        let table = open_table(bm, -1, &[0]);
+        for key in [10i64, 20, 30, 40, 50] {
+            assert_eq!(put(table, key, &[key as u8]).0, GN_OK);
+        }
+
+        let (cursor, page) = iter_first_page(table, i64::MIN, i64::MAX, i64::MIN, 1, 0, 4096);
+        assert_eq!(page.rc, GN_OK);
+        assert_eq!(page.keys(), vec![10, 20, 30, 40, 50]);
+        assert_eq!(page.count, 5);
+        assert_eq!(page.has_more, 0);
+        assert_eq!(page.bodies()[2], &[30u8]);
+        assert_ne!(cursor, 0);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        // min/max are inclusive bounds.
+        let (cursor, page) = iter_first_page(table, 20, 40, 20, 1, 0, 4096);
+        assert_eq!(page.keys(), vec![20, 30, 40]);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        let (cursor, page) = iter_first_page(table, 25, 45, 25, 1, 0, 4096);
+        assert_eq!(page.keys(), vec![30, 40]);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        let (cursor, page) = iter_first_page(table, 100, 200, 100, 1, 0, 4096);
+        assert_eq!(page.rc, GN_OK, "an empty range is not an error");
+        assert!(page.keys().is_empty());
+        assert_eq!((page.bytes, page.count, page.has_more), (0, 0, 0));
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        let (cursor, page) = iter_first_page(table, 40, 20, 40, 1, 0, 4096);
+        assert!(page.keys().is_empty(), "min above max yields an empty page");
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        // start_key with start_inclusive 1 (inclusive) and 0 (exclusive).
+        let (cursor, page) = iter_first_page(table, 10, 50, 30, 1, 0, 4096);
+        assert_eq!(page.keys(), vec![30, 40, 50]);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        let (cursor, page) = iter_first_page(table, 10, 50, 30, 0, 0, 4096);
+        assert_eq!(
+            page.keys(),
+            vec![40, 50],
+            "start_inclusive=0 skips the start key"
+        );
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        // Reverse: the first page starts at start_key and walks down.
+        let (cursor, page) = iter_first_page(table, i64::MIN, i64::MAX, i64::MAX, 1, 1, 4096);
+        assert_eq!(page.keys(), vec![50, 40, 30, 20, 10]);
+        assert_eq!(page.has_more, 0);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        let (cursor, page) = iter_first_page(table, 10, 50, 40, 1, 1, 4096);
+        assert_eq!(page.keys(), vec![40, 30, 20, 10]);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        let (cursor, page) = iter_first_page(table, 10, 50, 40, 0, 1, 4096);
+        assert_eq!(page.keys(), vec![30, 20, 10]);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        // Pages split on capacity and resume where they stopped.
+        // One entry is 12 header bytes + 1 body byte = 13 bytes.
+        let (cursor, page) = iter_first_page(table, 10, 50, 10, 1, 0, 26);
+        assert_eq!(page.keys(), vec![10, 20]);
+        assert_eq!((page.bytes, page.count, page.has_more), (26, 2, 1));
+        let page = iter_page(cursor, 0, 26);
+        assert_eq!(page.keys(), vec![30, 40]);
+        assert_eq!(page.has_more, 1);
+        let page = iter_page(cursor, 0, 4096);
+        assert_eq!(page.keys(), vec![50]);
+        assert_eq!(page.has_more, 0);
+        let page = iter_page(cursor, 0, 4096);
+        assert_eq!((page.rc, page.count, page.has_more), (GN_OK, 0, 0));
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        // Switching direction resumes strictly beyond the last returned key.
+        let (cursor, page) = iter_first_page(table, 10, 50, 10, 1, 0, 39);
+        assert_eq!(page.keys(), vec![10, 20, 30]);
+        let page = iter_page(cursor, 1, 4096);
+        assert_eq!(page.keys(), vec![20, 10]);
+        assert_eq!(page.has_more, 0);
+        let page = iter_page(cursor, 1, 4096);
+        assert_eq!((page.rc, page.count), (GN_OK, 0));
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        // An illegal direction is rejected.
+        let (_, page) = iter_first_page(table, i64::MIN, i64::MAX, i64::MIN, 1, 2, 4096);
+        assert_eq!(page.rc, GN_E_ILLEGAL_ARG);
+        assert!(!last_error().is_empty());
+
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
+    fn iterator_page_too_small_retries_without_position_change() {
+        let bm = open_bmgr();
+        let table = open_table(bm, -1, &[4]);
+        for key in [1i64, 2, 3] {
+            assert_eq!(put(table, key, &[7u8; 10]).0, GN_OK);
+        }
+        // One entry is 12 + 10 = 22 bytes.
+
+        let (cursor, page) = iter_first_page(table, i64::MIN, i64::MAX, i64::MIN, 1, 0, 30);
+        assert_eq!(page.rc, GN_OK);
+        assert_eq!(page.keys(), vec![1]);
+        assert_eq!(page.has_more, 1);
+
+        // The next entry does not fit: exact required bytes, nothing written,
+        // and the cursor must not move.
+        let page = iter_page(cursor, 0, 21);
+        assert_eq!(page.rc, GN_E_BUFFER_TOO_SMALL);
+        assert_eq!(page.bytes, 22, "out_bytes is the required entry size");
+        assert_eq!(page.count, 0);
+        assert_eq!(page.has_more, 1);
+        assert_eq!(
+            page.buffer,
+            vec![0xAAu8; 21],
+            "no partial page may be written"
+        );
+
+        let page = iter_page(cursor, 0, 21);
+        assert_eq!(page.rc, GN_E_BUFFER_TOO_SMALL);
+        assert_eq!(page.bytes, 22);
+
+        // Retrying with enough room yields the same entry, not the one after it.
+        let page = iter_page(cursor, 0, 22);
+        assert_eq!(page.rc, GN_OK);
+        assert_eq!(page.keys(), vec![2]);
+        assert_eq!((page.bytes, page.count, page.has_more), (22, 1, 1));
+
+        let page = iter_page(cursor, 0, 4096);
+        assert_eq!(page.keys(), vec![3]);
+        assert_eq!(page.has_more, 0);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        // A single record larger than the page is reported, never truncated.
+        let big = open_table(bm, -1, &[4]);
+        assert_eq!(put(big, 1, &[0x5Au8; 100]).0, GN_OK);
+        let (cursor, page) = iter_first_page(big, i64::MIN, i64::MAX, i64::MIN, 1, 0, 50);
+        assert_eq!(page.rc, GN_E_BUFFER_TOO_SMALL);
+        assert_eq!(page.bytes, 112, "12 header bytes plus a 100 byte body");
+        assert_eq!(page.count, 0);
+        assert_ne!(cursor, 0, "the cursor survives so the caller can retry");
+        let page = iter_page(cursor, 0, 112);
+        assert_eq!(page.rc, GN_OK);
+        assert_eq!(page.keys(), vec![1]);
+        assert_eq!(page.bodies()[0], &[0x5Au8; 100][..]);
+        assert_eq!(page.has_more, 0);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(gn_table_dispose(big), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
+    fn statistics_and_consistency() {
+        let bm = open_bmgr();
+        let table = open_table(bm, -1, &[4]);
+
+        let mut stats = GnTableStatistics {
+            buffer_count: -1,
+            size: -1,
+            interior_node_count: -1,
+            record_node_count: -1,
+            chained_buffer_count: -1,
+        };
+        assert_eq!(gn_table_get_statistics(table, &mut stats), GN_OK);
+        assert_eq!(
+            (
+                stats.buffer_count,
+                stats.size,
+                stats.interior_node_count,
+                stats.record_node_count,
+                stats.chained_buffer_count
+            ),
+            (0, 0, 0, 0, 0),
+            "an empty table has no node and no bytes"
+        );
+
+        assert_eq!(put(table, 1, b"abc").0, GN_OK);
+        assert_eq!(put(table, 2, b"def").0, GN_OK);
+        assert_eq!(gn_table_get_statistics(table, &mut stats), GN_OK);
+        assert_eq!(stats.buffer_count, 1, "the flat engine has one record node");
+        assert_eq!(stats.record_node_count, 1);
+        assert_eq!(stats.interior_node_count, 0);
+        assert_eq!(stats.chained_buffer_count, 0);
+        assert_eq!(stats.size, 2 * (12 + 3), "key + length header + body");
+        assert_eq!(
+            gn_table_get_statistics(table, std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
+
+        let mut consistent = 9u8;
+        assert_eq!(
+            gn_table_is_consistent(table, std::ptr::null(), &mut consistent),
+            GN_OK
+        );
+        assert_eq!(consistent, 1);
+
+        // A cancelled monitor reports GN_E_CANCELLED and writes no verdict.
+        let monitor = GnMonitor {
+            is_cancelled: Some(cancel),
+            ctx: std::ptr::null_mut(),
+        };
+        let mut consistent = 9u8;
+        assert_eq!(
+            gn_table_is_consistent(table, &monitor, &mut consistent),
+            GN_E_CANCELLED
+        );
+        assert_eq!(consistent, 9);
+        assert_eq!(
+            gn_table_is_consistent(table, std::ptr::null(), std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
+
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
+    fn close_dispose_and_bad_handle() {
+        let bm = open_bmgr();
+        let table = open_table(bm, -1, &[4]);
+        assert_eq!(put(table, 1, b"x").0, GN_OK);
+        let (cursor, page) = iter_first_page(table, i64::MIN, i64::MAX, i64::MIN, 1, 0, 4096);
+        assert_eq!(page.rc, GN_OK);
+
+        // close is idempotent, and afterwards every table call reports GN_E_CLOSED.
+        assert_eq!(gn_table_close(table), GN_OK);
+        assert_eq!(gn_table_close(table), GN_OK, "close must be idempotent");
+        assert_eq!(get(table, 1, 8).0, GN_E_CLOSED);
+        assert_eq!(has(table, 1).0, GN_E_CLOSED);
+        assert_eq!(put(table, 2, b"y").0, GN_E_CLOSED);
+        assert_eq!(delete(table, 1).0, GN_E_CLOSED);
+        let (_, page) = iter_first_page(table, i64::MIN, i64::MAX, i64::MIN, 1, 0, 8);
+        assert_eq!(page.rc, GN_E_CLOSED);
+        assert_eq!(
+            gn_table_get_statistics(table, &mut GnTableStatistics::default()),
+            GN_E_CLOSED
+        );
+        // Closing the table closed its cursor too.
+        assert_eq!(iter_page(cursor, 0, 4096).rc, GN_E_CLOSED);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        assert_eq!(iter_page(cursor, 0, 4096).rc, GN_E_BAD_HANDLE);
+
+        // dispose releases the handle; repeating it is harmless.
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(get(table, 1, 8).0, GN_E_BAD_HANDLE);
+        assert_eq!(gn_table_close(table), GN_E_BAD_HANDLE);
+
+        // Handles that were never issued are rejected, including a stale generation.
+        assert_eq!(get(0, 1, 8).0, GN_E_BAD_HANDLE);
+        assert_eq!(get(u64::MAX, 1, 8).0, GN_E_BAD_HANDLE);
+        assert_eq!(gn_table_iter_close(0), GN_E_BAD_HANDLE);
+        assert_eq!(iter_page(u64::MAX, 0, 8).rc, GN_E_BAD_HANDLE);
+
+        // Argument validation.
+        let mut handle = 77u64;
+        assert_eq!(
+            gn_table_open(bm, -1, 3, 0, std::ptr::null(), 1, &mut handle),
+            GN_E_ILLEGAL_ARG,
+            "a NULL field_types array is rejected"
+        );
+        assert_eq!(handle, 0, "a failed open clears out_table");
+        assert_eq!(
+            gn_table_open(bm, -1, 3, 0, std::ptr::null(), -1, &mut handle),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_table_open(bm, -1, 2, 0, std::ptr::null(), 0, &mut handle),
+            GN_E_ILLEGAL_ARG,
+            "only long keys are supported"
+        );
+        let unsupported = [9u8];
+        assert_eq!(
+            gn_table_open(
+                bm,
+                -1,
+                3,
+                0,
+                unsupported.as_ptr(),
+                unsupported.len() as i32,
+                &mut handle
+            ),
+            GN_E_ILLEGAL_ARG
+        );
+        let out_of_range_sparse = [4u8, 0xFF, 0x01, 0x05];
+        assert_eq!(
+            gn_table_open(
+                bm,
+                -1,
+                3,
+                0,
+                out_of_range_sparse.as_ptr(),
+                out_of_range_sparse.len() as i32,
+                &mut handle
+            ),
+            GN_E_ILLEGAL_ARG,
+            "a sparse column index past the last field is rejected"
+        );
+        let duplicate_sparse = [4u8, 4, 0xFF, 0x01, 0x00, 0x00];
+        assert_eq!(
+            gn_table_open(
+                bm,
+                -1,
+                3,
+                0,
+                duplicate_sparse.as_ptr(),
+                duplicate_sparse.len() as i32,
+                &mut handle
+            ),
+            GN_E_ILLEGAL_ARG,
+            "duplicate sparse columns are rejected"
+        );
+        assert_eq!(
+            gn_table_open(bm, -1, 3, 0, std::ptr::null(), 0, std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_table_open(0, -1, 3, 0, std::ptr::null(), 0, &mut handle),
+            GN_E_BAD_HANDLE,
+            "the buffer manager handle must be live"
+        );
+        assert_eq!(
+            gn_table_open(bm, -1, 3, 0, std::ptr::null(), 0, &mut handle),
+            GN_OK,
+            "a sparse-free variable-length schema opens: {}",
+            last_error()
+        );
+        let sparse = open_table(bm, -1, &[4, 4, 0xFF, 0x01, 0x00, 0x01]);
+        assert_eq!(put(sparse, 1, b"sparse").0, GN_OK);
+
+        // A NULL mandatory out pointer is an argument error, not a panic.
+        assert_eq!(
+            gn_table_get(
+                table,
+                1,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                &mut 9u8
+            ),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_table_put(handle, 1, b"z".as_ptr(), 1, std::ptr::null_mut(), &mut 9u8),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_table_iter_next_page(
+                u64::MAX,
+                0,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                &mut 0i32,
+                &mut 0u8
+            ),
+            GN_E_ILLEGAL_ARG
+        );
+
+        assert_eq!(gn_table_dispose(handle), GN_OK);
+        assert_eq!(gn_table_dispose(sparse), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
+    fn production_build_reports_the_engine_gate() {
+        // Under `cfg(test)` the engine is always linked; this test pins the
+        // message so the disabled build (feature off) keeps the same contract.
+        assert_eq!(
+            super::super::table::ENGINE_NOT_LINKED,
+            "native table engine not linked"
+        );
+    }
+}
