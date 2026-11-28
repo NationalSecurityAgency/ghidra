@@ -17,3 +17,4 @@ pub mod ffi_recovery;
 pub mod gbf;
 pub mod intint;
 pub mod recovery;
+pub mod version_file;
