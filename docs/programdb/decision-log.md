@@ -2,7 +2,52 @@
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
-> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA56 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA59 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+
+## DA59 — native table 三开关门控（2026-11-29）
+
+依据：`design/l1-table-dbrecord-design.md` §8（DA58）、`l1-design.md` §2/§3、DA32/DA51/DA57。
+
+### 决定
+
+- native Table 生效必须**三个开关全开**：
+  1. `ghidra.db.nativeBufferMgr.enabled=true`
+  2. `ghidra.db.nativeManaged.enabled=true`
+  3. `ghidra.db.nativeTable.enabled=true`
+- 同时要求当前 `BufferMgr.getNativeHandle() != 0`；任一开关关闭、DLL/build-id/符号不可用、表不在白名单，均整表回退 Java。
+- 三个开关默认均为 false；`nativeTable` 独立于下层双开关，不替代它们。
+- 该开关是 JVM 级、按白名单批量启用；本阶段不提供逐表 allowlist/denylist。
+- native 一旦选中，后续失败抛出并保留 `gn_last_error()`，不按方法/按记录回退 Java。
+
+### 理由
+
+table 位于 managed buffer 之上；若下层仍是 Java BufferMgr，“Rust B+ 树 + Java BufferMgr”会重演 DA32 的回调陷阱。三开关全开把这一组合从配置上排除。
+
+### 状态
+
+- DA59：已批准（设计 §8 已按此定稿；产品代码未改，生产开关仍默认关闭）。
+
+---
+
+## DA58 — L1 主体 Table/DBRecord 详细设计批准（2026-11-29）
+
+依据：`design/l1-table-dbrecord-design.md`、DA45、DA46、DA57、用户 2026-11-29 批准。
+
+### 决定
+
+- **设计批准**：范围 A（Table 门面 + DBRecord 编解码 + native 行字节 ABI）通过；B+ 树节点/分裂合并/二级索引持久化与 `DBBuffer`/`ChainedBuffer` 另立设计。
+- **Table 门面**：新增包内 `TableStorage` 窄接口，只替代 native 可覆盖的操作；现有 Java B+ 树路径原样保留为回退，不搬进 `JavaTableStorage`。
+- **DBRecord 编解码**：`DBRecord` 留 Java；body 严格复用 `DBRecord.write/read`，不加 key/length/type 标签；transport envelope 不落盘。
+- **ABI**：`gn_table_*` 逐条 get/put/has/delete + 迭代器首页带回 + 双向分页 + 统计 + 一致性检查；buffer 不足返回精确 required bytes，不截断。
+- **第一阶段白名单**：long-key 主表（可带 Java 二级索引）；不含 Master、index backing table、Field key、128 sparse columns、未知 field type。
+- **跨后端兼容**：native B+ 树必须沿用现有 Java 磁盘布局；Java/native 仅靠开关可交叉打开、读取、修改对方写的数据库，列为硬门禁。
+- **三开关门控**：按 DA59 执行。
+
+### 状态
+
+- DA58：已批准。下一步：按 `l1-table-dbrecord-design.md` §12 编写实施计划并分任务落地；生产开关仍默认关闭。
+
+---
 
 ## DA56 — L1 B3 实现与验收通过（2026-11-29）
 
@@ -1031,6 +1076,26 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 ### 状态
 
 - DA49：已落地（G3 第2步 4/4 PASS；回写 `MVP-ACCEPTANCE.md` §0 表 / §4.1 / §7；仍缺跨架构与旧版本）。
+
+---
+
+## DA57 — 第 1 步（B1/B2/B3）全部完工：change-map、崩溃恢复、版本文件读侧已在 Rust；推进 L1 主体（2026-11-29）
+
+依据：`L1-B1-ACCEPTANCE.md`（DA53）、`L1-B2-ACCEPTANCE.md`（DA54）、`L1-B3-ACCEPTANCE.md`（DA56）。三项均已逐一审核（代码核实 + 验收证据核对），结论一致：功能验收通过，生产开关默认关闭，G6 未跑、不在本阶段范围内。
+
+### 决定
+
+1. **`l1-design.md` §2 第 1 步标记为完工**：change-map/ChangeMapFile（B1）、RecoveryFile/RecoveryMgr（B2）、VersionFile/VersionFileHandler 读侧（B3）均已迁至 Rust，判据见各自验收报告：
+   - B1：`BufferMgr` 按 §2.1 三条判据对打开周期程序库实例生效；真实工程打开周期 `handleCalls>0`、无 change-map 回退 WARN。
+   - B2：G5 崩溃恢复矩阵 10/10 case 全 PASS（真实杀进程 + 重开），durability 修复（sync 失败回归）通过 scoped re-review。
+   - B3：真实本地 `VersionedDatabase`（v1/v2）旧版本重建与 merge 语义对拍 8/8、decompiled exact 86；验收过程中发现并修复一个会导致数据损坏的集成缺陷（`isNativeEligible` 对带 `versionFileHandler` 的旧版本源错误判定为 native-eligible，绕过版本重建直读当前文件，导致 `Unexpected Node Type (-77)`）——已修复并补回归测试。
+2. **第 1 步的退出条件（`l1-design.md` §5 第 1 条）部分达成**：change-map/恢复快照/版本文件已在 Rust；"打开周期程序库 native 调用次数>0 且无回退 WARN"待在 L1 主体合入后，于默认开启前的灰度验证中最终确认（本阶段按设计验收口径核实为已满足）。
+3. **推进到 L1 主体**：按 `l1-design.md` §2 第 2 步，开始 B+ 树 / Table / `DBBuffer` / `ChainedBuffer` 的详细设计。ABI 形状沿用 DA45：逐条记录级调用 + 迭代器创建时带回首页；范围必须包含 `DBBuffer`/`ChainedBuffer`（DA39 D 组）；`DBRecord` 留 Java 值对象，`Table` 做门面。
+4. **生产开关继续默认关闭**，直到 L1 主体完成并通过 G6（导入 + 打开两个周期，≤+5% / ≤+2.1s）。
+
+### 状态
+
+- DA57：已落地（`l1-design.md` §2 第 1 步标记完工；产品代码零改动，本次仅为决策记录与路线确认）。L1 主体（B+ 树/Table）详细设计可开工。
 
 ---
 

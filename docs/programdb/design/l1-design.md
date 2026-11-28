@@ -1,7 +1,7 @@
 # L1 设计：Rust 完整接管存储层（路线与约束）
 
 日期：2026-11-27（Asia/Tokyo）
-状态：**已评审（m12496 裁决）；A1/A2/A3/B1 已回写；B1 已实现并通过功能验收（DA53）；B2 已实现并通过 G5 验收（DA54）；B3 已实现并通过验收（DA56）；A4/A5/A6/C1/C2 待决**
+状态：**已评审（m12496 裁决）；A1/A2/A3/B1 已回写；B1 已实现并通过功能验收（DA53）；B2 已实现并通过 G5 验收（DA54）；B3 已实现并通过验收（DA56）；L1 主体 Table/DBRecord 详细设计已批准（DA58/DA59）；A4/A5/A6/C1/C2 待决**
 最终目标：CLI 兼容、Java API 兼容、保留 C++、其余转成 Rust（ProgramDB 在范围内）；Java 退成兼容壳。
 层级定义（`l1-scope-audit.md` §5）：L0 = 块存储 buffer；**L1 = 存储层（B+ 树 / Table 引擎）**；L2 = 语义层（manager / adapter）。
 
@@ -26,8 +26,8 @@
 
 | 步 | 内容 | 出口 |
 |---|---|---|
-| 1 | **补全 buffer 层**（范围 B，DA51）：change-map、恢复快照、版本文件读侧迁到 Rust，分 B1/B2/B3 三个里程碑（§2.2） | 打开周期**程序库本身**的 BufferMgr 实例走 native（判据见 §2.1）；`RecoveryDBTest` 等在 native 下全绿；**只设功能门禁，G6 不在第 1 步卡** |
-| 2 | **L1**：B+ 树、Table、`DBBuffer` / `ChainedBuffer` 迁到 Rust，保留临时回退开关 | 功能门禁全绿；G6 在导入、打开两个周期都实测 |
+| 1 | **补全 buffer 层**（范围 B，DA51）：change-map、恢复快照、版本文件读侧迁到 Rust，分 B1/B2/B3 三个里程碑（§2.2） | ✅ **已完工（DA57）**：B1/B2/B3 均验收通过（`L1-B1/B2/B3-ACCEPTANCE.md`）；打开周期程序库按 §2.1 判据走 native；`RecoveryDBTest` 等在 native 下全绿；生产开关仍默认关闭 |
+| 2 | **L1 主体（进行中，DA57 起）**：B+ 树、Table、`DBBuffer` / `ChainedBuffer` 迁到 Rust，保留临时回退开关 | 功能门禁全绿；G6 在导入、打开两个周期都实测 |
 | 3 | **验证与灰度**：默认打开 native，稳定运行 N 周 | §5 的 6 条删除前提全部满足 |
 | 4 | **完成 L1′**：生产代码删除**存储层** Java 双实现，挪到测试代码作对照基准（门面层保留，见 §1） | 存储层 Java 代码真正减少；测试仍可双实现对拍 |
 
