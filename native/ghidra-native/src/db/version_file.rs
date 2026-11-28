@@ -542,6 +542,13 @@ mod tests {
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
+    /// Buffer sizes the plan review requires for the block-boundary fixtures.
+    ///
+    /// 4096 matters on its own: at that size an exactly full free block ends on
+    /// the very last payload byte of the block, so the block-crossing test has
+    /// to read the entry at `buffer_size - 4`.
+    const BUFFER_SIZES: [i32; 2] = [1024, 4096];
+
     fn temp_path(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
             "ghidra-native-vf-{}-{}-{}.ver.1.gbf",
@@ -557,6 +564,30 @@ mod tests {
 
     fn put_i32(data: &mut [u8], offset: usize, value: i32) {
         data[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    /// Map entries that fill one chain block exactly (`(buffer_size - 8) / 8`).
+    fn map_entries_per_block(buffer_size: i32) -> usize {
+        ((buffer_size - MAP_ENTRY_SIZE) / MAP_ENTRY_SIZE) as usize
+    }
+
+    /// Free entries that fill one chain block exactly (`(buffer_size - 4) / 4`).
+    fn free_entries_per_block(buffer_size: i32) -> usize {
+        ((buffer_size - FREE_LIST_ENTRY_SIZE) / FREE_LIST_ENTRY_SIZE) as usize
+    }
+
+    /// Blocks [`write_chain`] needs for `count` entries.
+    ///
+    /// Entries never straddle blocks, and a completely full last data block
+    /// puts the `-1` terminator into one additional block.
+    fn chain_blocks(count: usize, per_block: usize) -> usize {
+        let used = count.div_ceil(per_block);
+        if used * per_block == count {
+            // The last data block is exactly full, so the terminator needs one.
+            used + 1
+        } else {
+            used
+        }
     }
 
     /// Description of a version file written by [`write_vf`].
@@ -584,6 +615,11 @@ mod tests {
                 free: Vec::new(),
                 params: Vec::new(),
             }
+        }
+
+        fn with_buffer_size(mut self, buffer_size: i32) -> Self {
+            self.buffer_size = buffer_size;
+            self
         }
 
         fn with_original_count(mut self, count: i32) -> Self {
@@ -856,61 +892,182 @@ mod tests {
 
     #[test]
     fn map_chain_multiple_blocks() {
-        let path = temp_path("map-chain");
-        cleanup(&path);
-        let pairs: Vec<(i32, i32)> = (0..600).map(|index| (index, index)).collect();
-        let spec = VfSpec::new(1, 2)
-            .with_original_count(600)
-            .with_map(&pairs);
-        let layout = write_vf(&path, &spec);
-        assert!(
-            layout.map_blocks.len() >= 3,
-            "600 pairs must span at least three blocks: {:?}",
-            layout.map_blocks
-        );
+        for buffer_size in BUFFER_SIZES {
+            let path = temp_path("map-chain");
+            cleanup(&path);
+            let pairs: Vec<(i32, i32)> = (0..600).map(|index| (index, index)).collect();
+            let spec = VfSpec::new(1, 2)
+                .with_buffer_size(buffer_size)
+                .with_original_count(600)
+                .with_map(&pairs);
+            let layout = write_vf(&path, &spec);
+            let expected = chain_blocks(pairs.len(), map_entries_per_block(buffer_size));
+            assert!(expected >= 2, "600 pairs must cross a block boundary");
+            assert_eq!(
+                layout.map_blocks.len(),
+                expected,
+                "600 pairs at buffer size {} span {} blocks: {:?}",
+                buffer_size,
+                expected,
+                layout.map_blocks
+            );
 
-        let mut h = VersionHandler::open(&[path.clone()], 2, 2, 1).unwrap();
-        assert_eq!(h.original_buffer_count(), 600);
-        assert_eq!(
-            h.get_old_buffer(0, None).unwrap(),
-            OldBuffer::Found { id: 0, size: 1024 }
-        );
-        assert_eq!(
-            h.get_old_buffer(599, None).unwrap(),
-            OldBuffer::Found { id: 599, size: 1024 }
-        );
-        let map = h.forward_mod_map();
-        assert_eq!(map.len(), 75);
-        assert!(map.iter().all(|&byte| byte == 0xff));
-        h.close().unwrap();
-        cleanup(&path);
+            let mut h = VersionHandler::open(&[path.clone()], 2, 2, 1).unwrap();
+            assert_eq!(h.original_buffer_count(), 600);
+            assert_eq!(
+                h.get_old_buffer(0, None).unwrap(),
+                OldBuffer::Found {
+                    id: 0,
+                    size: buffer_size
+                }
+            );
+            let mut last = vec![0u8; buffer_size as usize];
+            assert_eq!(
+                h.get_old_buffer(599, Some(&mut last)).unwrap(),
+                OldBuffer::Found {
+                    id: 599,
+                    size: buffer_size
+                }
+            );
+            assert!(
+                last.iter().all(|&byte| byte == (599 % 256) as u8),
+                "payload of the last pair"
+            );
+            // 600 owners fill the whole (count+7)/8 bit map for both sizes.
+            let map = h.forward_mod_map();
+            assert_eq!(map.len(), 75);
+            assert!(map.iter().all(|&byte| byte == 0xff));
+            h.close().unwrap();
+            cleanup(&path);
+        }
     }
 
     #[test]
     fn free_chain_multiple_blocks() {
-        let path = temp_path("free-chain");
-        cleanup(&path);
-        let free: Vec<i32> = (0..1200).rev().collect();
-        let spec = VfSpec::new(1, 2)
-            .with_original_count(1200)
-            .with_free(&free);
-        let layout = write_vf(&path, &spec);
-        assert!(
-            layout.free_blocks.len() >= 2,
-            "1200 free entries must span at least two blocks: {:?}",
-            layout.free_blocks
-        );
+        for buffer_size in BUFFER_SIZES {
+            let path = temp_path("free-chain");
+            cleanup(&path);
+            let free: Vec<i32> = (0..1200).rev().collect();
+            let spec = VfSpec::new(1, 2)
+                .with_buffer_size(buffer_size)
+                .with_original_count(1200)
+                .with_free(&free);
+            let layout = write_vf(&path, &spec);
+            let expected = chain_blocks(free.len(), free_entries_per_block(buffer_size));
+            assert!(expected >= 2, "1200 free entries must cross a block boundary");
+            assert_eq!(
+                layout.free_blocks.len(),
+                expected,
+                "1200 free entries at buffer size {} span {} blocks: {:?}",
+                buffer_size,
+                expected,
+                layout.free_blocks
+            );
 
-        let mut h = VersionHandler::open(&[path.clone()], 2, 2, 1).unwrap();
-        let indexes = h.free_indexes();
-        assert_eq!(indexes.len(), 1200);
-        assert!(indexes.windows(2).all(|pair| pair[0] < pair[1]), "sorted ascending");
-        assert_eq!(indexes.first(), Some(&0));
-        assert_eq!(indexes.last(), Some(&1199));
-        assert_eq!(h.get_old_buffer(500, None).unwrap(), OldBuffer::Empty);
-        assert_eq!(h.get_old_buffer(1200, None).unwrap(), OldBuffer::Missing);
-        h.close().unwrap();
-        cleanup(&path);
+            let mut h = VersionHandler::open(&[path.clone()], 2, 2, 1).unwrap();
+            let indexes = h.free_indexes();
+            assert_eq!(indexes.len(), 1200);
+            assert!(
+                indexes.windows(2).all(|pair| pair[0] < pair[1]),
+                "sorted ascending"
+            );
+            assert_eq!(indexes.first(), Some(&0));
+            assert_eq!(indexes.last(), Some(&1199));
+            assert_eq!(h.get_old_buffer(0, None).unwrap(), OldBuffer::Empty);
+            assert_eq!(h.get_old_buffer(500, None).unwrap(), OldBuffer::Empty);
+            assert_eq!(h.get_old_buffer(1199, None).unwrap(), OldBuffer::Empty);
+            assert_eq!(h.get_old_buffer(1200, None).unwrap(), OldBuffer::Missing);
+            h.close().unwrap();
+            cleanup(&path);
+        }
+    }
+
+    /// A chain block filled to its very last byte must still be read correctly.
+    ///
+    /// An exactly full data block ends on the block's last payload byte (offset
+    /// `buffer_size - 8` for a map pair, `buffer_size - 4` for a free entry) and
+    /// the `-1` terminator moves into a fresh second block. 4096 is the size the
+    /// plan review calls out: the last free entry then occupies the final
+    /// payload byte of the block.
+    #[test]
+    fn exactly_full_chain_blocks() {
+        for buffer_size in BUFFER_SIZES {
+            // Map: entries_per_block pairs fill block 0 to its last byte.
+            let pairs_count = map_entries_per_block(buffer_size);
+            let map_path = temp_path("full-map");
+            cleanup(&map_path);
+            let pairs: Vec<(i32, i32)> = (0..pairs_count as i32)
+                .map(|index| (index, index))
+                .collect();
+            let layout = write_vf(
+                &map_path,
+                &VfSpec::new(1, 2)
+                    .with_buffer_size(buffer_size)
+                    .with_original_count(pairs_count as i32)
+                    .with_map(&pairs),
+            );
+            assert_eq!(
+                layout.map_blocks.len(),
+                2,
+                "an exactly full map block at {} needs one extra block for the \
+                 terminator: {:?}",
+                buffer_size,
+                layout.map_blocks
+            );
+
+            let mut h = VersionHandler::open(&[map_path.clone()], 2, 2, 1).unwrap();
+            let last = pairs_count as i32 - 1;
+            assert_eq!(
+                h.get_old_buffer(last, None).unwrap(),
+                OldBuffer::Found {
+                    id: last,
+                    size: buffer_size
+                }
+            );
+            let map = h.forward_mod_map();
+            assert_eq!(map.len(), pairs_count.div_ceil(8));
+            assert!(map.iter().all(|&byte| byte == 0xff));
+            h.close().unwrap();
+            cleanup(&map_path);
+
+            // Free: entries_per_block entries fill block 0 to its last byte.
+            let free_count = free_entries_per_block(buffer_size);
+            let free_path = temp_path("full-free");
+            cleanup(&free_path);
+            let free: Vec<i32> = (0..free_count as i32).collect();
+            let layout = write_vf(
+                &free_path,
+                &VfSpec::new(3, 4)
+                    .with_buffer_size(buffer_size)
+                    .with_original_count(free_count as i32)
+                    .with_free(&free),
+            );
+            assert_eq!(
+                layout.free_blocks.len(),
+                2,
+                "an exactly full free block at {} needs one extra block for the \
+                 terminator: {:?}",
+                buffer_size,
+                layout.free_blocks
+            );
+
+            let mut h = VersionHandler::open(&[free_path.clone()], 4, 2, 1).unwrap();
+            let indexes = h.free_indexes();
+            assert_eq!(indexes.len(), free_count);
+            assert_eq!(indexes.first(), Some(&0));
+            assert_eq!(indexes.last(), Some(&(free_count as i32 - 1)));
+            // The entry on the last payload byte is served, the next index is not.
+            assert_eq!(
+                h.get_old_buffer(free_count as i32 - 1, None).unwrap(),
+                OldBuffer::Empty
+            );
+            assert_eq!(
+                h.get_old_buffer(free_count as i32, None).unwrap(),
+                OldBuffer::Missing
+            );
+            h.close().unwrap();
+            cleanup(&free_path);
+        }
     }
 
     #[test]
@@ -947,6 +1104,7 @@ mod tests {
         edit(&missing, |file| file.clear_params());
         let h = VersionHandler::open(&[missing.clone()], target_id, 2, 1).unwrap_err();
         assert_eq!(h, VersionError::CorruptFile);
+        assert_eq!(h.to_string(), "Corrupt version file");
         cleanup(&missing);
 
         // Wrong magic value.
@@ -972,6 +1130,7 @@ mod tests {
         });
         let h = VersionHandler::open(&[empty_map.clone()], target_id, 2, 1).unwrap_err();
         assert_eq!(h, VersionError::BadBufferMap);
+        assert_eq!(h.to_string(), "Version file is corrupt - bad buffer map");
         cleanup(&empty_map);
 
         // Empty map block in the middle of a multi-block chain.
@@ -1004,6 +1163,7 @@ mod tests {
         });
         let h = VersionHandler::open(&[empty_free.clone()], target_id, 2, 1).unwrap_err();
         assert_eq!(h, VersionError::BadFreeList);
+        assert_eq!(h.to_string(), "Version file is corrupt - bad free list");
         cleanup(&empty_free);
 
         // Empty free block in the middle of a multi-block chain.
@@ -1067,6 +1227,7 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(h, VersionError::WrongFileId);
+        assert_eq!(h.to_string(), "Incorrect version file - wrong file ID");
         cleanup(&link_first);
         cleanup(&link_second);
 
@@ -1126,6 +1287,94 @@ mod tests {
         cleanup(&free_path);
     }
 
+    /// `target_ver <= orig_ver` is a caller error, reported as `IllegalArg`
+    /// (Task 2 maps it to `GN_E_ILLEGAL_ARG`), never as a file problem.
+    #[test]
+    fn open_rejects_bad_version_range() {
+        let path = temp_path("bad-range");
+        cleanup(&path);
+        write_vf(&path, &VfSpec::new(1, 2));
+
+        // Zero-length range: `target_ver == orig_ver`.
+        let err = VersionHandler::open(&[path.clone()], 2, 2, 2).unwrap_err();
+        assert!(matches!(err, VersionError::IllegalArg(_)), "{err:?}");
+        assert_eq!(
+            err.to_string(),
+            "Illegal version range: 1 version file(s) for versions 2..2"
+        );
+
+        // Reversed range: `target_ver < orig_ver`.
+        let err = VersionHandler::open(&[path.clone()], 2, 1, 2).unwrap_err();
+        assert!(matches!(err, VersionError::IllegalArg(_)), "{err:?}");
+        assert_eq!(
+            err.to_string(),
+            "Illegal version range: 1 version file(s) for versions 2..1"
+        );
+        cleanup(&path);
+    }
+
+    /// The path count must be exactly `target_ver - orig_ver`.
+    #[test]
+    fn open_rejects_path_count_mismatch() {
+        let path = temp_path("count-mismatch");
+        cleanup(&path);
+        write_vf(&path, &VfSpec::new(1, 2));
+
+        // Too few paths for a two-version range.
+        let err = VersionHandler::open(&[path.clone()], 2, 3, 1).unwrap_err();
+        assert!(matches!(err, VersionError::IllegalArg(_)), "{err:?}");
+        assert_eq!(
+            err.to_string(),
+            "Illegal version range: 1 version file(s) for versions 1..3"
+        );
+
+        // Too many paths. One of them does not exist, so `IllegalArg` also
+        // proves the count check runs before any version file is opened.
+        let absent = temp_path("count-mismatch-absent");
+        cleanup(&absent);
+        let err = VersionHandler::open(&[absent.clone(), path.clone()], 2, 2, 1).unwrap_err();
+        assert!(matches!(err, VersionError::IllegalArg(_)), "{err:?}");
+        assert_eq!(
+            err.to_string(),
+            "Illegal version range: 2 version file(s) for versions 1..2"
+        );
+        assert!(!absent.exists(), "no version file is opened before the check");
+
+        // No paths at all.
+        let err = VersionHandler::open(&[], 2, 2, 1).unwrap_err();
+        assert!(matches!(err, VersionError::IllegalArg(_)), "{err:?}");
+        assert_eq!(
+            err.to_string(),
+            "Illegal version range: 0 version file(s) for versions 1..2"
+        );
+        cleanup(&path);
+    }
+
+    /// The Java texts are verbatim: Task 2 copies `Display` into its last-error
+    /// text, so these strings are a contract.
+    #[test]
+    fn error_display_strings_are_verbatim() {
+        assert_eq!(VersionError::CorruptFile.to_string(), "Corrupt version file");
+        assert_eq!(
+            VersionError::BadBufferMap.to_string(),
+            "Version file is corrupt - bad buffer map"
+        );
+        assert_eq!(
+            VersionError::BadFreeList.to_string(),
+            "Version file is corrupt - bad free list"
+        );
+        assert_eq!(
+            VersionError::WrongFileId.to_string(),
+            "Incorrect version file - wrong file ID"
+        );
+        assert_eq!(VersionError::Closed.to_string(), "Version file is closed");
+        let missing = PathBuf::from("no-such-dir").join("x.ver.1.gbf");
+        assert_eq!(
+            VersionError::FileNotFound(missing.clone()).to_string(),
+            missing.display().to_string()
+        );
+    }
+
     #[test]
     fn lifecycle() {
         let path = temp_path("lifecycle");
@@ -1138,7 +1387,9 @@ mod tests {
             OldBuffer::Found { id: 30, size: 1024 }
         );
         h.close().unwrap();
-        assert_eq!(h.get_old_buffer(3, None), Err(VersionError::Closed));
+        let err = h.get_old_buffer(3, None).unwrap_err();
+        assert_eq!(err, VersionError::Closed);
+        assert_eq!(err.to_string(), "Version file is closed");
         assert_eq!(h.get_old_buffer(1, None), Err(VersionError::Closed));
         h.close().unwrap(); // idempotent
         cleanup(&path);
@@ -1150,6 +1401,7 @@ mod tests {
         cleanup(&path);
         let err = VersionHandler::open(&[path.clone()], 7, 2, 1).unwrap_err();
         assert_eq!(err, VersionError::FileNotFound(path.clone()));
+        assert_eq!(err.to_string(), path.display().to_string());
         assert!(!path.exists());
     }
 }
