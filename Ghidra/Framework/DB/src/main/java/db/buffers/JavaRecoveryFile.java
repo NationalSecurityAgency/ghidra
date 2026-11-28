@@ -21,7 +21,9 @@ import java.util.*;
 
 import ghidra.util.datastruct.IntIntHashtable;
 import ghidra.util.exception.AssertException;
+import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.NoValueException;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * <code>VersionFile</code> records buffer changes and parameters necessary to reconstruct an
@@ -81,6 +83,11 @@ class JavaRecoveryFile {
 	 * @throws IOException if the file already exists or an IO error occurs
 	 */
 	JavaRecoveryFile(LocalBufferFile srcBf, File rfile, boolean create) throws IOException {
+		this(srcBf, rfile, create, false);
+	}
+
+	private JavaRecoveryFile(LocalBufferFile srcBf, File rfile, boolean create, boolean overwrite)
+			throws IOException {
 
 		readOnly = false;
 		boolean success = false;
@@ -88,7 +95,7 @@ class JavaRecoveryFile {
 			if (create) {
 				indexCnt = srcBf.getIndexCount();
 
-				recoveryFile = new LocalBufferFile(rfile, srcBf.getBufferSize());
+				recoveryFile = new LocalBufferFile(rfile, srcBf.getBufferSize(), overwrite);
 
 				// Save magic number for version file
 				recoveryFile.setParameter(MAGIC_NUMBER_PARM, MAGIC_NUMBER);
@@ -165,18 +172,20 @@ class JavaRecoveryFile {
 
 	/** Replace a snapshot with a durably invalid file without publishing valid=1. */
 	static void invalidateSnapshot(LocalBufferFile srcBf, File file) throws IOException {
-		if (file.exists() && !file.delete()) {
-			throw new IOException("Unable to delete recovery file: " + file);
-		}
-		JavaRecoveryFile recovery = new JavaRecoveryFile(srcBf, file, true);
+		JavaRecoveryFile recovery = new JavaRecoveryFile(srcBf, file, true, true);
 		recovery.invalidateAndClose();
 	}
 
 	void invalidateAndClose() throws IOException {
 		try {
 			if (!readOnly && modified && !recoveryFile.isReadOnly()) {
-				saveBufferMap();
-				saveFreeIndexList();
+				try {
+					saveBufferMap(TaskMonitor.DUMMY);
+					saveFreeIndexList(TaskMonitor.DUMMY);
+				}
+				catch (CancelledException e) {
+					throw new IOException(e.getMessage(), e);
+				}
 				recoveryFile.setParameter(INDEX_COUNT_PARM, indexCnt);
 				recoveryFile.setFreeIndexes(vfIndexProvider.getFreeIndexes());
 				long t = (new Date()).getTime();
@@ -184,7 +193,7 @@ class JavaRecoveryFile {
 				recoveryFile.setParameter(TIMESTAMP_LOW_PARM, (int) (t & 0xffffffffL));
 			}
 			recoveryFile.setParameter(IS_VALID_PARM, INVALID);
-			recoveryFile.flush();
+			recoveryFile.flushStrict();
 		}
 		finally {
 			// Never let close() publish a valid snapshot on this path.
@@ -216,14 +225,24 @@ class JavaRecoveryFile {
 	}
 
 	void close() throws IOException {
+		try {
+			close(TaskMonitor.DUMMY);
+		}
+		catch (CancelledException e) {
+			throw new IOException(e.getMessage(), e);
+		}
+	}
+
+	void close(TaskMonitor monitor) throws IOException, CancelledException {
 
 		if (recoveryFile == null) {
 			return;
 		}
+		monitor = TaskMonitor.dummyIfNull(monitor);
 
 		if (!readOnly && modified && !recoveryFile.isReadOnly()) {
-			saveBufferMap();
-			saveFreeIndexList();
+			saveBufferMap(monitor);
+			saveFreeIndexList(monitor);
 			recoveryFile.setParameter(INDEX_COUNT_PARM, indexCnt);
 			recoveryFile.setFreeIndexes(vfIndexProvider.getFreeIndexes());
 
@@ -269,8 +288,9 @@ class JavaRecoveryFile {
 
 	}
 
-	private void saveBufferMap() throws IOException {
+	private void saveBufferMap(TaskMonitor monitor) throws IOException, CancelledException {
 
+		monitor.checkCancelled();
 		DataBuffer buf = new DataBuffer(recoveryFile.getBufferSize());
 
 		if (mapIndex < 0) {
@@ -291,6 +311,7 @@ class JavaRecoveryFile {
 		int[] realIndexes = bufferIndexMap.getKeys();
 		for (int i = 0; i <= realIndexes.length; i++) {
 
+			monitor.checkCancelled();
 			if (offset > maxOffset) {
 
 				boolean newBuf = false;
@@ -331,6 +352,7 @@ class JavaRecoveryFile {
 		}
 
 		// Make sure last buffer is saved
+		monitor.checkCancelled();
 		recoveryFile.put(buf, thisIndex);
 	}
 
@@ -372,8 +394,9 @@ class JavaRecoveryFile {
 		}
 	}
 
-	private void saveFreeIndexList() throws IOException {
+	private void saveFreeIndexList(TaskMonitor monitor) throws IOException, CancelledException {
 
+		monitor.checkCancelled();
 		DataBuffer buf = new DataBuffer(recoveryFile.getBufferSize());
 		if (freeListIndex < 0) {
 			freeListIndex = vfIndexProvider.allocateIndex();
@@ -393,6 +416,7 @@ class JavaRecoveryFile {
 		int thisIndex = freeListIndex;
 		for (int i = 0; i <= freeIndexes.length; i++) {
 
+			monitor.checkCancelled();
 			if (offset > maxOffset) {
 
 				boolean newBuf = false;
@@ -423,6 +447,7 @@ class JavaRecoveryFile {
 		}
 
 		// Make sure last buffer is saved
+		monitor.checkCancelled();
 		recoveryFile.put(buf, thisIndex);
 	}
 

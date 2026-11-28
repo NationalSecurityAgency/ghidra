@@ -85,6 +85,7 @@ fn map_gbf(e: GbfError) -> i32 {
         // §0: there is deliberately no "corrupt" code — report GN_E_IO and
         // carry the Java message ("Corrupt file", "Unrecognized file format").
         GbfError::Corrupt(m) => (GN_E_IO, m),
+        GbfError::Cancelled => (GN_E_CANCELLED, "cancelled".to_string()),
     };
     set_err(&msg, code);
     code

@@ -41,7 +41,7 @@ import java.util.NoSuchElementException;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** FFM client for the twenty-four {@code gn_recovery_*} exports. */
+/** FFM client for the twenty-five {@code gn_recovery_*} exports. */
 final class NativeRecoveryBackend {
 	private static final String DLL_NAME = "ghidra_native.dll";
 	private static final String L0_PROP = "ghidra.db.nativeBufferMgr.enabled";
@@ -84,7 +84,8 @@ final class NativeRecoveryBackend {
 	private final MethodHandle getBufferIndexesH, getFreeIndexListH;
 	private final MethodHandle getUserParamsH, getParameterNamesH, getUserParamH, setUserParamH,
 		clearUserParamsH;
-	private final MethodHandle setParameterOrderH, closeH, disposeH, applyH, invalidateH;
+	private final MethodHandle setParameterOrderH, closeH, closeCancellableH, disposeH, applyH,
+		invalidateH;
 
 	private NativeRecoveryBackend(Arena arena, int abi, SymbolLookup lib) {
 		this.arena = arena;
@@ -133,7 +134,10 @@ final class NativeRecoveryBackend {
 			FunctionDescriptor.of(i32, i64));
 		setParameterOrderH = bind(linker, lib, "gn_recovery_set_parameter_order",
 			FunctionDescriptor.of(i32, i64, ptr, i32));
+		// Bind the legacy export too so loading proves the preserved 24-symbol surface.
 		closeH = bind(linker, lib, "gn_recovery_close", FunctionDescriptor.of(i32, i64, ptr));
+		closeCancellableH = bind(linker, lib, "gn_recovery_close_cancellable",
+			FunctionDescriptor.of(i32, i64, ptr));
 		disposeH = bind(linker, lib, "gn_recovery_dispose", FunctionDescriptor.of(i32, i64));
 		applyH = bind(linker, lib, "gn_recovery_apply", FunctionDescriptor.of(i32, i64, i64, ptr));
 		invalidateH = bind(linker, lib, "gn_recovery_invalidate",
@@ -408,12 +412,16 @@ final class NativeRecoveryBackend {
 		}
 	}
 
-	void close(long handle, TaskMonitor monitor) throws IOException {
+	void close(long handle, TaskMonitor monitor) throws IOException, CancelledException {
 		try (Arena a = Arena.ofConfined()) {
 			MemorySegment mon = monitorOrNull(a, monitor);
 			CALL_MONITOR.set(monitor);
 			try {
-				check(call(closeH, handle, mon), "gn_recovery_close");
+				int rc = call(closeCancellableH, handle, mon);
+				if (rc == GN_E_CANCELLED) {
+					throw new CancelledException(lastError());
+				}
+				check(rc, "gn_recovery_close_cancellable");
 			}
 			finally {
 				CALL_MONITOR.remove();

@@ -163,6 +163,7 @@ impl From<GbfError> for BmError {
             GbfError::Eof(m) => BmError::io(m),
             GbfError::IllegalArg(m) => BmError::illegal_arg(m),
             GbfError::Corrupt(m) => BmError::io(m),
+            GbfError::Cancelled => BmError::cancelled(),
         }
     }
 }

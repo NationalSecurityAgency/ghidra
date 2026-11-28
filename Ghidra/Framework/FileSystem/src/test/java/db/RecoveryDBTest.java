@@ -370,7 +370,14 @@ public class RecoveryDBTest extends AbstractGenericTest {
 				@Override
 				public void read(DBHandle dbh) { }
 				@Override
-				public void write(DBHandle dbh, boolean isRecoverySave) { }
+				public void write(DBHandle dbh, boolean isRecoverySave) throws IOException {
+					long changeTx = dbh.startTransaction();
+					Table changeTable = dbh.createTable("changeData", SCHEMA);
+					DBRecord changeRecord = SCHEMA.createRecord(42);
+					changeRecord.setString(0, "recognizable-change-data");
+					changeTable.putRecord(changeRecord);
+					dbh.endTransaction(changeTx, true);
+				}
 			};
 			assertTrue(dbh.takeRecoverySnapshot(changeSet, TaskMonitor.DUMMY));
 			assertFalse(dbh.getBufferMgr().modifiedSinceSnapshot());
@@ -380,7 +387,25 @@ public class RecoveryDBTest extends AbstractGenericTest {
 			dbh2 = new DBHandle(bf, true, TaskMonitor.DUMMY);
 			BufferFile changes = dbh2.getRecoveryChangeSetFile();
 			assertNotNull(changes);
-			changes.dispose();
+			DBHandle changeDb = new DBHandle(changes);
+			try {
+				Table changeTable = changeDb.getTable("changeData");
+				assertNotNull(changeTable);
+				assertEquals("recognizable-change-data",
+					changeTable.getRecord(42).getString(0));
+			}
+			finally {
+				changeDb.close();
+			}
+
+			txId = dbh.startTransaction();
+			Table afterSnapshotTable = dbh.getTable("table1");
+			DBRecord afterSnapshotRecord = afterSnapshotTable.getRecord(1);
+			afterSnapshotRecord.setString(0, "after-snapshot");
+			afterSnapshotTable.putRecord(afterSnapshotRecord);
+			dbh.endTransaction(txId, true);
+			assertTrue("a post-snapshot mutation must set modifiedSinceSnapshot",
+				dbh.getBufferMgr().modifiedSinceSnapshot());
 		}
 		finally {
 			dbh.close();
@@ -398,6 +423,13 @@ public class RecoveryDBTest extends AbstractGenericTest {
 			DatabaseItem dbItem = (DatabaseItem) fileSystem.getItem("/", "testDb");
 			BufferFile bf = dbItem.openForUpdate(FolderItem.DEFAULT_CHECKOUT_ID);
 			recovered = new BufferMgr(bf);
+			long nativeHandleBefore = nativeHandle(recovered);
+			if (isNative(recovered)) {
+				assertTrue("native quarantine test must select native", nativeHandleBefore != 0);
+			}
+			else {
+				assertEquals("Java quarantine test must have no native handle", 0, nativeHandleBefore);
+			}
 			TaskMonitor cancelled = new TaskMonitor() {
 				@Override public boolean isCancelled() { return true; }
 				@Override public void setShowProgressValue(boolean show) { }
@@ -427,6 +459,8 @@ public class RecoveryDBTest extends AbstractGenericTest {
 			}
 			catch (CancelledException expected) { }
 			assertTrue(recovered.isCorrupted());
+			assertEquals("recovery failure must zero the native Bm handle", 0,
+				nativeHandle(recovered));
 			BufferMgr failedRecovery = recovered;
 			assertRejected(failedRecovery::createBuffer);
 			assertRejected(() -> failedRecovery.getBuffer(0));
@@ -441,6 +475,18 @@ public class RecoveryDBTest extends AbstractGenericTest {
 				recovered.dispose();
 			}
 		}
+	}
+
+	private static boolean isNative(BufferMgr mgr) throws Exception {
+		java.lang.reflect.Method method = BufferMgr.class.getDeclaredMethod("isNative");
+		method.setAccessible(true);
+		return (Boolean) method.invoke(mgr);
+	}
+
+	private static long nativeHandle(BufferMgr mgr) throws Exception {
+		java.lang.reflect.Field field = BufferMgr.class.getDeclaredField("nativeHandle");
+		field.setAccessible(true);
+		return field.getLong(mgr);
 	}
 
 	private static void assertRejected(ThrowingRunnable action) throws Exception {

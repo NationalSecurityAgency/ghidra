@@ -63,6 +63,7 @@ fn map_recovery(error: GbfError) -> i32 {
         GbfError::Eof(_) => GN_E_EOF,
         GbfError::IllegalArg(_) => GN_E_ILLEGAL_ARG,
         GbfError::Io(_) | GbfError::Corrupt(_) => GN_E_IO,
+        GbfError::Cancelled => GN_E_CANCELLED,
     };
     set_err(error.message(), code);
     code
@@ -724,10 +725,7 @@ pub extern "C" fn gn_recovery_set_parameter_order(
     })
 }
 
-/// Persist and publish the snapshot. Cancellation before close leaves the handle
-/// open for retry; once durable close starts it is deliberately not interrupted.
-#[no_mangle]
-pub extern "C" fn gn_recovery_close(handle: u64, monitor: *const GnMonitor) -> i32 {
+fn close_recovery(handle: u64, monitor: *const GnMonitor, cancellable: bool) -> i32 {
     ffi_body!({
         if let Err(code) = lookup_cell(handle) {
             return code;
@@ -751,10 +749,17 @@ pub extern "C" fn gn_recovery_close(handle: u64, monitor: *const GnMonitor) -> i
             Some(cell) => cell,
             None => return closed(),
         };
-        let code = match lock_recovery(&cell).close() {
+        let mut recovery = lock_recovery(&cell);
+        let result = if cancellable {
+            recovery.close_with_cancel(&|| unsafe { monitor_cancelled(monitor) })
+        } else {
+            recovery.close()
+        };
+        let code = match result {
             Ok(()) => GN_OK,
             Err(error) => map_recovery(error),
         };
+        drop(recovery);
         if code != GN_OK {
             // A failed/uncertain publication must remain retryable on the same
             // RecoveryFile, whose invalidation protocol owns the retry.
@@ -767,6 +772,18 @@ pub extern "C" fn gn_recovery_close(handle: u64, monitor: *const GnMonitor) -> i
         }
         code
     })
+}
+
+/// Persist and publish the snapshot. Cancellation is checked before close only.
+#[no_mangle]
+pub extern "C" fn gn_recovery_close(handle: u64, monitor: *const GnMonitor) -> i32 {
+    close_recovery(handle, monitor, false)
+}
+
+/// Persist and publish while checking cancellation during map/free finalization.
+#[no_mangle]
+pub extern "C" fn gn_recovery_close_cancellable(handle: u64, monitor: *const GnMonitor) -> i32 {
+    close_recovery(handle, monitor, true)
 }
 
 /// Idempotently release a recovery handle.
@@ -851,7 +868,7 @@ mod tests {
     };
     use crate::{GN_E_ILLEGAL_ARG, GN_OK};
     use std::ffi::{c_void, CStr, CString};
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -1961,6 +1978,25 @@ mod tests {
     }
 
     #[test]
+    fn ffi_cancellable_close_checks_during_map_finalization_and_remains_retryable() {
+        let file = TempFile::new("close-cancel-finalization");
+        let handle = write_snapshot(&file);
+        let checks = AtomicUsize::new(0);
+        let monitor = GnMonitor {
+            is_cancelled: Some(cancel_on_second_check),
+            ctx: &checks as *const AtomicUsize as *mut c_void,
+        };
+        assert_eq!(gn_recovery_close_cancellable(handle, &monitor), GN_E_CANCELLED);
+        assert_eq!(last_error(), "cancelled");
+        assert_eq!(checks.load(Ordering::SeqCst), 2);
+        let mut count = -1;
+        assert_eq!(gn_recovery_get_index_count(handle, &mut count), GN_OK);
+        assert_eq!(count, 6);
+        assert_eq!(gn_recovery_close_cancellable(handle, std::ptr::null()), GN_OK);
+        assert_eq!(gn_recovery_dispose(handle), GN_OK);
+    }
+
+    #[test]
     fn ffi_failed_close_sync_remains_retryable_and_handle_errors_precede_cancellation() {
         let file = TempFile::new("close-sync");
         let handle = write_snapshot(&file);
@@ -2334,5 +2370,10 @@ mod tests {
 
     unsafe extern "C" fn cancel_immediately(_ctx: *mut c_void) -> i32 {
         1
+    }
+
+    unsafe extern "C" fn cancel_on_second_check(ctx: *mut c_void) -> i32 {
+        let checks = &*(ctx as *const AtomicUsize);
+        i32::from(checks.fetch_add(1, Ordering::SeqCst) >= 1)
     }
 }

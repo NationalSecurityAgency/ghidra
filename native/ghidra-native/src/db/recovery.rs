@@ -475,6 +475,11 @@ impl RecoveryFile {
     /// Persist map/free chains and source metadata, sync data, then publish valid
     /// and sync the final header. Any error is returned to the caller.
     pub fn close(&mut self) -> Result<(), GbfError> {
+        self.close_with_cancel(&|| false)
+    }
+
+    /// Close while polling cancellation during map/free-chain serialization.
+    pub fn close_with_cancel(&mut self, cancel: &dyn Fn() -> bool) -> Result<(), GbfError> {
         if self.closed {
             return Ok(());
         }
@@ -482,9 +487,9 @@ impl RecoveryFile {
             // Be defensive if a future mutator reaches close without invalidating.
             self.invalidate()?;
             self.remember_parameter(MAP_KEY);
-            self.save_chain(self.map_keys(), self.map_index, true)?;
+            self.save_chain_with_cancel(self.map_keys(), self.map_index, true, cancel)?;
             self.remember_parameter(FREE_KEY);
-            self.save_chain(self.free_indexes.clone(), self.free_index, false)?;
+            self.save_chain_with_cancel(self.free_indexes.clone(), self.free_index, false, cancel)?;
             self.remember_parameter(FREE_SIZE_KEY);
             self.remember_parameter(COUNT_KEY);
             self.file.set_param(COUNT_KEY, self.index_count)?;
@@ -660,6 +665,19 @@ impl RecoveryFile {
     }
 
     fn save_chain(&mut self, entries: Vec<i32>, head: i32, is_map: bool) -> Result<(), GbfError> {
+        self.save_chain_with_cancel(entries, head, is_map, &|| false)
+    }
+
+    fn save_chain_with_cancel(
+        &mut self,
+        entries: Vec<i32>,
+        head: i32,
+        is_map: bool,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(), GbfError> {
+        if cancel() {
+            return Err(GbfError::cancelled());
+        }
         let max = if is_map {
             (self.file.buffer_size() - 8) & !7
         } else {
@@ -676,6 +694,9 @@ impl RecoveryFile {
             } else {
                 self.free_index = current;
             }
+            // Publish the newly allocated node before the next cancellation poll
+            // so a cancelled close remains retryable.
+            self.file.put_buffer(current, current, false, Some(&data))?;
         } else {
             let info = self.file.get_buffer(current, &mut data)?;
             if info.empty {
@@ -685,6 +706,9 @@ impl RecoveryFile {
         let mut offset = 4;
         let mut position = 0;
         loop {
+            if cancel() {
+                return Err(GbfError::cancelled());
+            }
             if offset > max {
                 let mut next = read_i32(&data, 0)?;
                 let new_node = next < 0;
@@ -697,6 +721,7 @@ impl RecoveryFile {
                 if new_node {
                     data.fill(0);
                     write_i32(&mut data, 0, -1);
+                    self.file.put_buffer(current, current, false, Some(&data))?;
                 } else {
                     let info = self.file.get_buffer(current, &mut data)?;
                     if info.empty {

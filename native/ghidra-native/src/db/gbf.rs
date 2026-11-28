@@ -38,6 +38,8 @@ pub enum GbfError {
     IllegalArg(String),
     /// Malformed / inconsistent on-disk data.
     Corrupt(String),
+    /// Operation cancelled through a monitor callback.
+    Cancelled,
 }
 
 impl GbfError {
@@ -61,6 +63,11 @@ impl GbfError {
         GbfError::Corrupt(message.into())
     }
 
+    /// Build a cancellation error.
+    pub fn cancelled() -> Self {
+        GbfError::Cancelled
+    }
+
     /// The human readable inner message.
     pub fn message(&self) -> &str {
         match self {
@@ -68,6 +75,7 @@ impl GbfError {
             GbfError::Eof(m) => m,
             GbfError::IllegalArg(m) => m,
             GbfError::Corrupt(m) => m,
+            GbfError::Cancelled => "cancelled",
         }
     }
 }

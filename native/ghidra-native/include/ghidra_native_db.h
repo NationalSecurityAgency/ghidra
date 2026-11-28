@@ -504,6 +504,8 @@ GN_API int32_t gn_recovery_set_parameter_order(uint64_t handle, const char *name
  * for retry. Once started, durable close is not interrupted. A failed close is
  * retryable on the same handle; success leaves it GN_E_CLOSED until dispose. */
 GN_API int32_t gn_recovery_close(uint64_t handle, const gn_monitor *monitor);
+/* Additive cancellable close: also polls during map/free-chain serialization. */
+GN_API int32_t gn_recovery_close_cancellable(uint64_t handle, const gn_monitor *monitor);
 GN_API int32_t gn_recovery_dispose(uint64_t handle); /* idempotent */
 GN_API int32_t gn_recovery_apply(uint64_t recovery, gn_handle bm,
                                  const gn_monitor *monitor);

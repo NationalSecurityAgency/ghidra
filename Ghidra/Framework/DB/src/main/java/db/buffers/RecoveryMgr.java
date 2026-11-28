@@ -419,10 +419,20 @@ class RecoveryMgr {
 	 * the snapshot is deleted.
 	 */
 	void endSnapshot(boolean commit) throws IOException {
+		try {
+			endSnapshot(commit, TaskMonitor.DUMMY);
+		}
+		catch (CancelledException e) {
+			throw new IOException(e.getMessage(), e);
+		}
+	}
+
+	void endSnapshot(boolean commit, TaskMonitor monitor) throws IOException, CancelledException {
 		if (activeFile == null) {
 			throw new AssertException("Snapshot not in progress");
 		}
-		IOException failure = null;
+		monitor = TaskMonitor.dummyIfNull(monitor);
+		Exception failure = null;
 		boolean invalidateAttempted = false;
 		try {
 			if (commit) {
@@ -431,11 +441,12 @@ class RecoveryMgr {
 				// its original unmodified state.
 				int[] indexes = oldIndexSet.getValues();
 				for (int i = 0; i < indexes.length; i++) {
+					monitor.checkCancelled();
 					activeFile.removeBuffer(indexes[i]);
 				}
 				buffersRemoved[snapshotIndex] = indexes.length;
 				File file = activeFile.getFile();
-				activeFile.close();
+				activeFile.close(monitor);
 				lastSnapshotTime = file.lastModified();
 				Msg.info(this,
 					(new Date()) + " Recovery snapshot created: " + snapshotFiles[snapshotIndex]);
@@ -445,7 +456,7 @@ class RecoveryMgr {
 				activeFile.invalidateAndClose();
 			}
 		}
-		catch (IOException e) {
+		catch (IOException | CancelledException e) {
 			failure = e;
 			commit = false;
 			if (!invalidateAttempted && activeFile != null) {
@@ -467,8 +478,11 @@ class RecoveryMgr {
 				snapshotIndex = 1;
 			}
 		}
-		if (failure != null) {
-			throw failure;
+		if (failure instanceof IOException) {
+			throw (IOException) failure;
+		}
+		if (failure instanceof CancelledException) {
+			throw (CancelledException) failure;
 		}
 	}
 

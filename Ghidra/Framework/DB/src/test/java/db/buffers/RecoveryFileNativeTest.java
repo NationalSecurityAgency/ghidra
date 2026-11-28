@@ -75,6 +75,9 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		LocalBufferFile source = source("default");
 		BufferMgr owner = new BufferMgr(source);
 		try {
+			assertFalse("both switches unset must select Java", owner.isNative());
+			assertEquals("Java owner must have zero native handles", 0, nativeHandle(owner));
+			assertEquals("Java source must have zero native handles", 0, nativeHandle(source));
 			RecoveryFile recovery = new RecoveryFile(owner, source, new File(dir, "default.grf"), true);
 			try {
 				assertEquals(0, recovery.nativeHandle());
@@ -599,7 +602,13 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 			TaskMonitor cancelled = (TaskMonitor) Proxy.newProxyInstance(
 				TaskMonitor.class.getClassLoader(), new Class<?>[] { TaskMonitor.class },
 				(proxy, method, args) -> "isCancelled".equals(method.getName()) ? true : null);
-			assertEquals("cancelled", ioMessage(() -> backend.close(handle, cancelled)));
+			try {
+				backend.close(handle, cancelled);
+				fail("cancelled native close must throw CancelledException");
+			}
+			catch (CancelledException e) {
+				assertEquals("cancelled", e.getMessage());
+			}
 			assertEquals(handle, recovery.nativeHandle());
 			recovery.close();
 			assertEquals(0, recovery.nativeHandle());
@@ -707,6 +716,18 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		finally {
 			source.dispose();
 		}
+	}
+
+	private static long nativeHandle(BufferMgr mgr) throws Exception {
+		Field field = BufferMgr.class.getDeclaredField("nativeHandle");
+		field.setAccessible(true);
+		return field.getLong(mgr);
+	}
+
+	private static long nativeHandle(LocalBufferFile file) throws Exception {
+		Field field = LocalBufferFile.class.getDeclaredField("nativeHandle");
+		field.setAccessible(true);
+		return field.getLong(file);
 	}
 
 	private LocalBufferFile source(String name) throws Exception {

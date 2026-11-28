@@ -47,6 +47,9 @@ public class LocalBufferFile implements BufferFile {
 
 	private static final Random random = new Random();
 
+	/** Test-only, thread-confined sync failure injection for checked invalidation. */
+	private static final ThreadLocal<SyncFailedException> SYNC_FAILURE_FOR_TEST = new ThreadLocal<>();
+
 	/**
 	 * Current file header format version number.
 	 * The third field of the file header indicates a
@@ -242,7 +245,12 @@ public class LocalBufferFile implements BufferFile {
 	 * @throws IOException if an I/O error occurs during file creation
 	 */
 	public LocalBufferFile(File file, int bufferSize) throws IOException {
-		if (file.exists()) {
+		this(file, bufferSize, false);
+	}
+
+	/** Create a buffer file, optionally truncating an existing file for invalidation. */
+	LocalBufferFile(File file, int bufferSize, boolean overwrite) throws IOException {
+		if (file.exists() && !overwrite) {
 			throw new DuplicateFileException("File " + file + " already exists");
 		}
 		this.file = file;
@@ -256,6 +264,9 @@ public class LocalBufferFile implements BufferFile {
 
 		this.readOnly = false;
 		raf = new RandomAccessFile(file, "rw");
+		if (overwrite) {
+			raf.setLength(0);
+		}
 
 		fileId = random.nextLong();
 
@@ -1169,6 +1180,24 @@ public class LocalBufferFile implements BufferFile {
 	 * @throws IOException thrown if flush failed
 	 */
 	boolean flush() throws IOException {
+		return flush(false);
+	}
+
+	/** Flush and require a successful durable sync instead of preserving legacy best effort. */
+	boolean flushStrict() throws IOException {
+		return flush(true);
+	}
+
+	static void failNextSyncForTest(SyncFailedException failure) {
+		if (failure == null) {
+			SYNC_FAILURE_FOR_TEST.remove();
+		}
+		else {
+			SYNC_FAILURE_FOR_TEST.set(failure);
+		}
+	}
+
+	private boolean flush(boolean strictSync) throws IOException {
 
 		if (nativeHandle != 0) {
 			// Mirror the Java precondition below exactly: the return value is load-bearing,
@@ -1194,11 +1223,19 @@ public class LocalBufferFile implements BufferFile {
 			raf.setLength(len - d + blockSize);
 		}
 
+		SyncFailedException injected = SYNC_FAILURE_FOR_TEST.get();
+		SYNC_FAILURE_FOR_TEST.remove();
+		if (injected != null && strictSync) {
+			throw injected;
+		}
 		try {
 			raf.getFD().sync();
 		}
 		catch (SyncFailedException e) {
-			// Sync not supported - we tried our best
+			if (strictSync) {
+				throw e;
+			}
+			// Legacy flush preserves its historical best-effort behavior.
 		}
 
 		return true;

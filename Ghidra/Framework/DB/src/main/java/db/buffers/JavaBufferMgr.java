@@ -1502,6 +1502,7 @@ public class JavaBufferMgr {
 	public boolean takeRecoverySnapshot(DBChangeSet changeSet, TaskMonitor monitor)
 			throws IOException, CancelledException {
 
+		monitor = TaskMonitor.dummyIfNull(monitor);
 		if (corruptedState) {
 			throw new IOException("Corrupted BufferMgr state");
 		}
@@ -1589,14 +1590,16 @@ public class JavaBufferMgr {
 						recoveryMgr.putBuffer(buf, node);
 					}
 				}
-				modifiedSinceSnapshot = false;
 				success = true;
 			}
 			finally {
 				if (recoveryMgr.isSnapshotInProgress()) {
-					recoveryMgr.endSnapshot(success);
+					recoveryMgr.endSnapshot(success, monitor);
 				}
 				//			recoveryMgr.printStats();
+			}
+			if (success) {
+				modifiedSinceSnapshot = false;
 			}
 			return success;
 		}
@@ -1639,10 +1642,12 @@ public class JavaBufferMgr {
 		if (!(sourceFile instanceof LocalBufferFile)) {
 			return;
 		}
-		if (recoveryMgr == null) {
-			recoveryMgr = new RecoveryMgr(owner, false);
+		RecoveryMgr cleanup = recoveryMgr;
+		if (cleanup == null) {
+			cleanup = new RecoveryMgr(owner, false);
 		}
-		recoveryMgr.clearChecked();
+		cleanup.clearChecked();
+		recoveryMgr = null;
 	}
 
 	/**

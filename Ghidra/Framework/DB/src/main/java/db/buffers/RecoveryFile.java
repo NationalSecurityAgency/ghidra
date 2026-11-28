@@ -157,8 +157,17 @@ class RecoveryFile {
 	}
 
 	void close() throws IOException {
+		try {
+			close(TaskMonitor.DUMMY);
+		}
+		catch (CancelledException e) {
+			throw new IOException(e.getMessage(), e);
+		}
+	}
+
+	void close(TaskMonitor monitor) throws IOException, CancelledException {
 		if (javaFile != null) {
-			javaFile.close();
+			javaFile.close(monitor);
 			return;
 		}
 		if (nativeHandle == 0) {
@@ -170,7 +179,7 @@ class RecoveryFile {
 				nativeBackend.setParameterOrder(nativeHandle,
 					parameterOrder(nativeBackend.getParameterNames(nativeHandle)));
 			}
-			nativeBackend.close(nativeHandle, null);
+			nativeBackend.close(nativeHandle, monitor);
 			closeSucceeded = true;
 		}
 		finally {

@@ -1467,7 +1467,7 @@ public class BufferMgr {
 								nativeMgr.releaseBuffer(bm, id, plane, false, result.empty());
 							}
 						}
-						recoveryMgr.endSnapshot(true);
+						recoveryMgr.endSnapshot(true, monitor);
 						nativeMgr.resetModifiedSinceSnapshot(bm);
 						return true;
 					}
@@ -1532,10 +1532,12 @@ public class BufferMgr {
 		if (!(sourceFile instanceof LocalBufferFile)) {
 			return;
 		}
-		if (recoveryMgr == null) {
-			recoveryMgr = new RecoveryMgr(this, false);
+		RecoveryMgr cleanup = recoveryMgr;
+		if (cleanup == null) {
+			cleanup = new RecoveryMgr(this, false);
 		}
-		recoveryMgr.clearChecked();
+		cleanup.clearChecked();
+		recoveryMgr = null;
 	}
 
 	/**

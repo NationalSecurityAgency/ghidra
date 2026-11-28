@@ -19,8 +19,14 @@ import static org.junit.Assert.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.SyncFailedException;
 import java.lang.reflect.Field;
+import java.nio.channels.FileChannel;
+import java.nio.file.StandardOpenOption;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.sun.nio.file.ExtendedOpenOption;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
@@ -37,6 +43,7 @@ import db.Database;
 import generic.test.AbstractGenericTest;
 import ghidra.framework.store.db.PrivateDatabase;
 import ghidra.util.datastruct.IntSet;
+import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import utilities.util.FileUtilities;
 
@@ -480,11 +487,11 @@ public class RecoveryFileTest extends AbstractGenericTest {
 			boolean[] failClose = { true };
 			RecoveryFile failing = new RecoveryFile(bf, snapshot, true) {
 				@Override
-				void close() throws IOException {
+				void close(TaskMonitor monitor) throws IOException, CancelledException {
 					if (failClose[0]) {
 						throw new IOException("close failed");
 					}
-					super.close();
+					super.close(monitor);
 				}
 			};
 			failing.setIndexCount(0);
@@ -624,20 +631,27 @@ public class RecoveryFileTest extends AbstractGenericTest {
 	public void testRecoveryIoFailureQuarantinesManager() throws Exception {
 		LocalBufferFile bf = createSource();
 		BufferMgr mgr = new BufferMgr(bf);
-		if (!mgr.isNative()) {
-			mgr.dispose();
-			return;
-		}
 		try {
-			RecoveryFile failing = new RecoveryFile(bf, new File(testDir, "bad.grf"), true) {
+			File badSnapshot = new File(testDir, "bad.grf");
+			RecoveryFile writer = new RecoveryFile(mgr, bf, badSnapshot, true);
+			writer.setIndexCount(1);
+			writer.setFreeIndexList(new int[0]);
+			DataBuffer recoveredBuffer = new DataBuffer(BUFFER_SIZE);
+			recoveredBuffer.setId(0);
+			writer.putBuffer(recoveredBuffer);
+			writer.close();
+			RecoveryFile failing = new RecoveryFile(mgr, bf, badSnapshot) {
 				@Override
 				void apply(long bmHandle, TaskMonitor monitor) throws IOException {
 					throw new IOException("injected apply IO failure");
 				}
+
+				@Override
+				DataBuffer getBuffer(DataBuffer buf, int id) throws IOException {
+					throw new IOException("injected apply IO failure");
+				}
 			};
-			failing.setIndexCount(0);
-			failing.setFreeIndexList(new int[0]);
-			failing.close();
+			long nativeHandleBefore = nativeHandle(mgr);
 			try {
 				try {
 					mgr.recover(failing, 0, TaskMonitor.DUMMY);
@@ -645,6 +659,16 @@ public class RecoveryFileTest extends AbstractGenericTest {
 				}
 				catch (IOException expected) {
 					assertEquals("injected apply IO failure", expected.getMessage());
+				}
+				if (mgr.isNative()) {
+					assertTrue("native quarantine must start with a live Bm handle",
+						nativeHandleBefore != 0);
+					assertEquals("failed native recovery must zero the Bm handle", 0,
+						nativeHandle(mgr));
+				}
+				else {
+					assertEquals("Java quarantine has no native Bm handle", 0, nativeHandleBefore);
+					assertEquals(0, nativeHandle(mgr));
 				}
 				assertTrue(mgr.isCorrupted());
 				assertRejected(mgr::createBuffer);
@@ -685,25 +709,202 @@ public class RecoveryFileTest extends AbstractGenericTest {
 	}
 
 	@Test
-	public void testCheckedSaveAsCleanupFailureAbortsSave() throws Exception {
+	public void testJavaSnapshotCloseFailureKeepsModifiedFlagAndRetries() throws Exception {
+		String oldL0 = System.getProperty("ghidra.db.nativeBufferMgr.enabled");
+		String oldB1 = System.getProperty("ghidra.db.nativeManaged.enabled");
+		System.clearProperty("ghidra.db.nativeBufferMgr.enabled");
+		System.clearProperty("ghidra.db.nativeManaged.enabled");
+		BufferMgr mgr = null;
+		try {
+			LocalBufferFile bf = createSource();
+			mgr = new BufferMgr(bf);
+			assertFalse(mgr.isNative());
+			JavaBufferMgr javaMgr = (JavaBufferMgr) getField(mgr, "javaMgr");
+			AtomicBoolean failClose = new AtomicBoolean(true);
+			RecoveryMgr recovery = new RecoveryMgr(mgr) {
+				@Override
+				void endSnapshot(boolean commit, TaskMonitor monitor)
+						throws IOException, CancelledException {
+					if (commit && failClose.get()) {
+						super.endSnapshot(false, monitor);
+						throw new IOException("injected close failure");
+					}
+					super.endSnapshot(commit, monitor);
+				}
+			};
+			setField(javaMgr, "recoveryMgr", recovery);
+			DataBuffer buffer = mgr.createBuffer();
+			buffer.putInt(0, 0x1234);
+			mgr.releaseBuffer(buffer);
+			mgr.checkpoint();
+			try {
+				mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY);
+				fail("Expected snapshot close failure");
+			}
+			catch (IOException expected) {
+				assertEquals("injected close failure", expected.getMessage());
+			}
+			assertTrue("failed close must not suppress a later snapshot",
+				mgr.modifiedSinceSnapshot());
+			failClose.set(false);
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			assertFalse(mgr.modifiedSinceSnapshot());
+			assertTrue(RecoveryMgr.canRecover(bf));
+		}
+		finally {
+			if (mgr != null) {
+				mgr.dispose();
+			}
+			restoreProperty("ghidra.db.nativeBufferMgr.enabled", oldL0);
+			restoreProperty("ghidra.db.nativeManaged.enabled", oldB1);
+		}
+	}
+
+	@Test
+	public void testCrossDirectorySaveAsRebindsLaterSnapshots() throws Exception {
+		LocalBufferFile oldSource = createSource();
+		BufferMgr mgr = new BufferMgr(oldSource);
+		try {
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			File newDir = new File(testDir, "new-source");
+			assertTrue(newDir.mkdir());
+			LocalBufferFile newSource = PrivateDatabase.createDatabase(newDir,
+				new DBFileListener() {
+					@Override
+					public void versionCreated(Database db, int version) { }
+				}, BUFFER_SIZE);
+			mgr.saveAs(newSource, true, TaskMonitor.DUMMY);
+			DataBuffer buffer = mgr.createBuffer();
+			buffer.putInt(0, 0x5678);
+			mgr.releaseBuffer(buffer);
+			mgr.checkpoint();
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			assertTrue("snapshot must be written beside the new source",
+				new File(newDir, "snapshotA.grf").exists());
+			assertFalse("cleanup-only manager must not retain the old directory",
+				new File(testDir, "snapshotA.grf").exists());
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testCheckedInvalidationPropagatesSyncFailure() throws Exception {
 		LocalBufferFile bf = createSource();
 		BufferMgr mgr = new BufferMgr(bf);
 		try {
 			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
 			File snapshot = new File(testDir, "snapshotA.grf");
-			assertTrue(snapshot.renameTo(new File(testDir, "old-snapshot.grf")));
-			assertTrue(snapshot.mkdir());
-			assertTrue(new File(snapshot, "locked").createNewFile());
-			File outPath = new File(testDir, "save-as.gbf");
-			LocalBufferFile out = new LocalBufferFile(outPath, BUFFER_SIZE);
+			assertTrue(RecoveryMgr.canRecover(bf));
+			LocalBufferFile.failNextSyncForTest(new SyncFailedException("injected sync failure"));
 			try {
-				mgr.saveAs(out, true, TaskMonitor.DUMMY);
-				fail("Expected checked recovery cleanup to abort saveAs");
+				// Owner null deliberately exercises the Java checked-invalidation implementation.
+				RecoveryFile.invalidateSnapshot(null, bf, snapshot);
+				fail("Expected strict invalidation sync failure");
 			}
-			catch (IOException expected) { }
-			assertFalse(outPath.exists());
+			catch (IOException expected) {
+				assertEquals("injected sync failure", expected.getMessage());
+			}
+			assertFalse("failed sync must not leave a recoverable snapshot",
+				RecoveryMgr.canRecover(bf));
 		}
 		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testCancellationDuringSnapshotFinalizationAbortsSnapshot() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		try {
+			RecoveryMgr recovery = new RecoveryMgr(mgr);
+			recovery.startSnapshot(0, new int[0], null, TaskMonitor.DUMMY);
+			AtomicInteger checks = new AtomicInteger();
+			TaskMonitor cancelDuringFinalization = (TaskMonitor) java.lang.reflect.Proxy.newProxyInstance(
+				TaskMonitor.class.getClassLoader(), new Class<?>[] { TaskMonitor.class },
+				(proxy, method, args) -> {
+					if (method.getName().equals("checkCancelled")) {
+						if (checks.incrementAndGet() >= 2) {
+							throw new CancelledException();
+						}
+						return null;
+					}
+					if (method.getName().equals("isCancelled")) {
+						return checks.incrementAndGet() >= 2;
+					}
+					return null;
+				});
+			try {
+				recovery.endSnapshot(true, cancelDuringFinalization);
+				fail("Expected cancellation during map/free finalization");
+			}
+			catch (CancelledException expected) { }
+			assertFalse(recovery.isSnapshotInProgress());
+			assertFalse(RecoveryMgr.canRecover(bf));
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testCheckedSaveAsCleanupDeleteFailureLeavesInvalidSnapshot() throws Exception {
+		assertCheckedCleanupDeleteFailure(false);
+	}
+
+	@Test
+	public void testCheckedSourceSwitchCleanupDeleteFailureLeavesInvalidSnapshot() throws Exception {
+		assertCheckedCleanupDeleteFailure(true);
+	}
+
+	private void assertCheckedCleanupDeleteFailure(boolean sourceSwitch) throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		FileChannel locked = null;
+		LocalBufferFile switchedSource = null;
+		try {
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			File snapshot = new File(testDir, "snapshotA.grf");
+			assertTrue(RecoveryMgr.canRecover(bf));
+			locked = FileChannel.open(snapshot.toPath(), StandardOpenOption.READ,
+				StandardOpenOption.WRITE, ExtendedOpenOption.NOSHARE_DELETE);
+			if (sourceSwitch) {
+				File newDir = new File(testDir, "switch-source");
+				assertTrue(newDir.mkdir());
+				switchedSource = PrivateDatabase.createDatabase(newDir,
+					new DBFileListener() {
+						@Override
+						public void versionCreated(Database db, int version) { }
+					}, BUFFER_SIZE);
+				try {
+					mgr.setDBVersionedSourceFile((LocalManagedBufferFile) switchedSource);
+					fail("Expected checked source-switch cleanup to fail during deletion");
+				}
+				catch (IOException expected) { }
+				assertSame("failed source switch must retain the old source", bf, mgr.getSourceFile());
+			}
+			else {
+				File outPath = new File(testDir, "save-as.gbf");
+				LocalBufferFile out = new LocalBufferFile(outPath, BUFFER_SIZE);
+				try {
+					mgr.saveAs(out, true, TaskMonitor.DUMMY);
+					fail("Expected checked saveAs cleanup to fail during deletion");
+				}
+				catch (IOException expected) { }
+				assertFalse(outPath.exists());
+			}
+			assertFalse("invalidation must succeed before the blocked deletion",
+				RecoveryMgr.canRecover(bf));
+		}
+		finally {
+			if (locked != null) {
+				locked.close();
+			}
+			if (switchedSource != null && mgr.getSourceFile() != switchedSource) {
+				switchedSource.dispose();
+			}
 			mgr.dispose();
 		}
 	}
@@ -716,6 +917,21 @@ public class RecoveryFileTest extends AbstractGenericTest {
 		BufferMgr mgr = new BufferMgr(BUFFER_SIZE, 16 * 1024, 4);
 		mgr.saveAs(bf, true, TaskMonitor.DUMMY);
 		return bf;
+	}
+
+	private static long nativeHandle(BufferMgr mgr) throws Exception {
+		Field field = BufferMgr.class.getDeclaredField("nativeHandle");
+		field.setAccessible(true);
+		return field.getLong(mgr);
+	}
+
+	private static void restoreProperty(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		}
+		else {
+			System.setProperty(name, value);
+		}
 	}
 
 	private static Object getField(Object target, String name) throws Exception {
