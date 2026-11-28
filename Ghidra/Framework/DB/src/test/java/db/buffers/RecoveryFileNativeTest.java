@@ -36,6 +36,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import generic.test.AbstractGenericTest;
+import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import utilities.util.FileUtilities;
 
@@ -43,23 +44,27 @@ import utilities.util.FileUtilities;
 public class RecoveryFileNativeTest extends AbstractGenericTest {
 	private static final String L0 = "ghidra.db.nativeBufferMgr.enabled";
 	private static final String B1 = "ghidra.db.nativeManaged.enabled";
+	private static final String NATIVE_BUFFERS = "ghidra.db.nativeBuffers.enabled";
 	private static final int SIZE = 1024;
 
 	private File dir;
 	private String oldL0;
 	private String oldB1;
+	private String oldNativeBuffers;
 
 	@Before
 	public void setUp() throws Exception {
 		dir = createTempDirectory(getClass().getSimpleName());
 		oldL0 = System.getProperty(L0);
 		oldB1 = System.getProperty(B1);
+		oldNativeBuffers = System.getProperty(NATIVE_BUFFERS);
 	}
 
 	@After
 	public void tearDown() throws Exception {
 		restore(L0, oldL0);
 		restore(B1, oldB1);
+		restore(NATIVE_BUFFERS, oldNativeBuffers);
 		FileUtilities.deleteDir(dir);
 	}
 
@@ -70,7 +75,16 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		LocalBufferFile source = source("default");
 		BufferMgr owner = new BufferMgr(source);
 		try {
-			assertEquals(0, create(owner, source, "default.grf").nativeHandle());
+			RecoveryFile recovery = new RecoveryFile(owner, source, new File(dir, "default.grf"), true);
+			try {
+				assertEquals(0, recovery.nativeHandle());
+				assertFalse(recovery.isValid());
+				recovery.setFreeIndexList(new int[0]);
+			}
+			finally {
+				recovery.close();
+			}
+			assertFalse("same Java object stays invalid after close", recovery.isValid());
 		}
 		finally {
 			owner.dispose();
@@ -105,26 +119,53 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
 		System.setProperty(L0, "true");
 		System.setProperty(B1, "true");
+		System.setProperty(NATIVE_BUFFERS, "true");
+		NativeBufferBackend fileBackend = NativeBufferBackend.tryLoad();
+		assertNotNull("native buffer-file backend unavailable", fileBackend);
+		Field sharedBackend = LocalBufferFile.class.getDeclaredField("sharedNativeBackend");
+		Field backendResolved = LocalBufferFile.class.getDeclaredField("sharedNativeBackendResolved");
+		sharedBackend.setAccessible(true);
+		backendResolved.setAccessible(true);
+		Object previousBackend = sharedBackend.get(null);
+		boolean previouslyResolved = backendResolved.getBoolean(null);
+		sharedBackend.set(null, fileBackend);
+		backendResolved.setBoolean(null, true);
 		BufferFileManager files = new DummyBufferFileMgr(dir, "fallback", false, false);
 		File realFile = files.getBufferFile(1);
-		boolean[] hideRealFile = { true };
-		LocalManagedBufferFile source = new LocalManagedBufferFile(SIZE, files, 1) {
-			@Override
-			public File getFile() {
-				return hideRealFile[0] ? new File(dir, "missing-native-source.bf") : realFile;
-			}
-		};
+		boolean[] hideRealFile = { false };
+		LocalManagedBufferFile source = null;
 		BufferMgr owner = null;
 		try {
+			source = new LocalManagedBufferFile(SIZE, files, 1) {
+				@Override
+				public File getFile() {
+					return hideRealFile[0] ? new File(dir, "missing-native-source.bf") : realFile;
+				}
+			};
+			assertTrue("source must open native before forcing owner fallback", source.isNativeBacked());
+			hideRealFile[0] = true;
 			owner = new BufferMgr(source);
 			hideRealFile[0] = false;
-			assertEquals(0, create(owner, source, "fallback.grf").nativeHandle());
+			assertFalse(owner.isNative());
+			assertTrue(source.isNativeBacked());
+			RecoveryFile recovery = new RecoveryFile(owner, source, new File(dir, "fallback.grf"), true);
+			try {
+				assertEquals(0, recovery.nativeHandle());
+				recovery.setFreeIndexList(new int[0]);
+			}
+			finally {
+				recovery.close();
+			}
 		}
 		finally {
 			if (owner != null) {
 				owner.dispose();
 			}
-			source.dispose();
+			if (source != null) {
+				source.dispose();
+			}
+			sharedBackend.set(null, previousBackend);
+			backendResolved.setBoolean(null, previouslyResolved);
 		}
 	}
 
@@ -136,7 +177,14 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		BufferMgr owner = new BufferMgr(source);
 		try {
 			assertTrue(owner.isNative());
-			assertEquals(0, create(owner, source, "l0-only.grf").nativeHandle());
+			RecoveryFile recovery = new RecoveryFile(owner, source, new File(dir, "l0-only.grf"), true);
+			try {
+				assertEquals(0, recovery.nativeHandle());
+				recovery.setFreeIndexList(new int[0]);
+			}
+			finally {
+				recovery.close();
+			}
 		}
 		finally {
 			owner.dispose();
@@ -155,6 +203,7 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		try {
 			RecoveryFile writer = new RecoveryFile(owner, source, file, true);
 			assertTrue(writer.nativeHandle() != 0);
+			assertFalse("legacy create validity", writer.isValid());
 			writer.setIndexCount(4);
 			writer.setFreeIndexList(new int[] { 2 });
 			writer.setParameter("discarded", 99);
@@ -171,7 +220,7 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 			assertEquals(1, writer.getParameter(""));
 			writer.close();
 			assertEquals(0, writer.nativeHandle());
-			assertTrue(writer.isValid());
+			assertFalse("same native-bound Java facade stays invalid after close", writer.isValid());
 
 			RecoveryFile reader = new RecoveryFile(owner, source, file);
 			try {
@@ -201,10 +250,15 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 			}
 
 			RecoveryFile update = new RecoveryFile(owner, source, file, false);
-			update.removeBuffer(1);
-			update.putBuffer(buffer(2, 4));
-			update.setParameter("alpha", 11);
-			update.close();
+			try {
+				assertTrue(update.nativeHandle() != 0);
+				update.removeBuffer(1);
+				update.putBuffer(buffer(2, 4));
+				update.setParameter("alpha", 11);
+			}
+			finally {
+				update.close();
+			}
 
 			RecoveryFile javaReader = new RecoveryFile(source, file);
 			try {
@@ -252,9 +306,14 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 				nativeReader.close();
 			}
 			RecoveryFile nativeWriter = new RecoveryFile(owner, source, file, false);
-			nativeWriter.putBuffer(buffer(0, 6));
-			nativeWriter.setParameter("fromNative", 23);
-			nativeWriter.close();
+			try {
+				assertTrue(nativeWriter.nativeHandle() != 0);
+				nativeWriter.putBuffer(buffer(0, 6));
+				nativeWriter.setParameter("fromNative", 23);
+			}
+			finally {
+				nativeWriter.close();
+			}
 
 			System.clearProperty(L0);
 			System.clearProperty(B1);
@@ -301,6 +360,7 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		System.clearProperty(B1);
 		normalizeTimestamp(javaFile);
 		normalizeTimestamp(nativeFile);
+		assertStoredParametersEqual(javaFile, nativeFile);
 		byte[] expected = Files.readAllBytes(javaFile.toPath());
 		byte[] actual = Files.readAllBytes(nativeFile.toPath());
 		assertEquals(expected.length, actual.length);
@@ -309,6 +369,139 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 				continue;
 			}
 			assertEquals("byte " + i + " outside GBF fileId", expected[i], actual[i]);
+		}
+	}
+
+	@Test
+	public void validityTransitionsMatchLegacyJava() throws Exception {
+		LocalBufferFile source = source("validity");
+		File javaFile = new File(dir, "validity-java.grf");
+		File nativeFile = new File(dir, "validity-native.grf");
+		System.clearProperty(L0);
+		System.clearProperty(B1);
+		RecoveryFile javaWriter = new RecoveryFile(source, javaFile, true);
+		assertFalse(javaWriter.isValid());
+		javaWriter.setFreeIndexList(new int[0]);
+		javaWriter.close();
+		assertFalse(javaWriter.isValid());
+
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		System.setProperty(B1, "true");
+		BufferMgr owner = new BufferMgr(source);
+		try {
+			RecoveryFile nativeWriter = new RecoveryFile(owner, source, nativeFile, true);
+			try {
+				assertEquals(javaWriter.isValid(), nativeWriter.isValid());
+			}
+			finally {
+				nativeWriter.close();
+			}
+			assertEquals(javaWriter.isValid(), nativeWriter.isValid());
+
+			RecoveryFile javaReader = new RecoveryFile(source, javaFile);
+			RecoveryFile nativeReader = new RecoveryFile(owner, source, nativeFile);
+			try {
+				assertTrue(javaReader.isValid());
+				assertEquals(javaReader.isValid(), nativeReader.isValid());
+				assertEquals("Version file is read-only",
+					ioMessage(() -> javaReader.putBuffer(buffer(0, 9))));
+				assertEquals("Version file is read-only",
+					ioMessage(() -> nativeReader.putBuffer(buffer(0, 9))));
+				assertEquals(javaReader.isValid(), nativeReader.isValid());
+			}
+			finally {
+				javaReader.close();
+				nativeReader.close();
+			}
+		}
+		finally {
+			owner.dispose();
+			source.dispose();
+		}
+	}
+
+	@Test
+	public void boundNativeApplySurvivesSwitchChangeAndMapsCancellation() throws Exception {
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		System.setProperty(B1, "true");
+		LocalBufferFile source = source("bound-apply");
+		BufferMgr owner = new BufferMgr(source);
+		RecoveryFile recovery = null;
+		try {
+			File snapshot = new File(dir, "bound-apply.grf");
+			recovery = new RecoveryFile(owner, source, snapshot, true);
+			recovery.setFreeIndexList(new int[0]);
+			recovery.close();
+			recovery = new RecoveryFile(owner, source, snapshot);
+			long recoveryHandle = recovery.nativeHandle();
+			assertTrue(recoveryHandle != 0);
+			Field handle = BufferMgr.class.getDeclaredField("nativeHandle");
+			handle.setAccessible(true);
+			long bmHandle = handle.getLong(owner);
+			assertTrue(bmHandle != 0);
+			NativeRecoveryBackend backend = NativeRecoveryBackend.tryLoad();
+			TaskMonitor cancelled = (TaskMonitor) Proxy.newProxyInstance(
+				TaskMonitor.class.getClassLoader(), new Class<?>[] { TaskMonitor.class },
+				(proxy, method, args) -> "isCancelled".equals(method.getName()) ? true : null);
+			System.clearProperty(B1);
+			assertNull(NativeRecoveryBackend.tryLoad());
+			try {
+				recovery.apply(bmHandle, cancelled);
+				fail("cancelled native apply must throw");
+			}
+			catch (CancelledException e) {
+				assertEquals("cancelled", e.getMessage());
+			}
+			assertEquals(recoveryHandle, recovery.nativeHandle());
+			assertEquals(1, backend.isValidFor(recoveryHandle, source.getFileId()) ? 1 : 0);
+		}
+		finally {
+			if (recovery != null) {
+				recovery.close();
+			}
+			owner.dispose();
+			source.dispose();
+		}
+	}
+
+	@Test
+	public void overlongParameterNameMatchesJavaException() throws Exception {
+		LocalBufferFile source = source("long-name");
+		System.clearProperty(L0);
+		System.clearProperty(B1);
+		RecoveryFile javaFile = new RecoveryFile(source, new File(dir, "long-java.grf"), true);
+		try {
+			javaFile.setFreeIndexList(new int[0]);
+			assertIllegalParameterName(() -> javaFile.setParameter("x".repeat(41), 1));
+		}
+		finally {
+			javaFile.close();
+		}
+		Assume.assumeTrue("native DLL/build-id unavailable", nativeAvailable());
+		System.setProperty(L0, "true");
+		System.setProperty(B1, "true");
+		BufferMgr owner = new BufferMgr(source);
+		RecoveryFile nativeFile = new RecoveryFile(owner, source,
+			new File(dir, "long-native.grf"), true);
+		try {
+			assertIllegalParameterName(() -> nativeFile.setParameter("x".repeat(41), 1));
+		}
+		finally {
+			nativeFile.close();
+			owner.dispose();
+			source.dispose();
+		}
+	}
+
+	private static void assertIllegalParameterName(Runnable action) {
+		try {
+			action.run();
+			fail("expected IllegalArgumentException");
+		}
+		catch (IllegalArgumentException e) {
+			assertEquals("Parameter name is too long", e.getMessage());
 		}
 	}
 
@@ -349,6 +542,12 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 				ioMessage(() -> new RecoveryFile(owner, source, missingMap)));
 			assertEquals("Recovery file not associated with source file",
 				ioMessage(() -> new RecoveryFile(owner, wrong, fixture, false)));
+			assertTrue("failed Java open must release bad-magic fixture",
+				Files.deleteIfExists(badMagic.toPath()));
+			assertTrue("failed Java update open must release invalid fixture",
+				Files.deleteIfExists(invalid.toPath()));
+			assertTrue("failed Java parse must release corrupt fixture",
+				Files.deleteIfExists(missingMap.toPath()));
 
 			RecoveryFile readOnly = new RecoveryFile(owner, source, fixture);
 			try {
@@ -435,15 +634,22 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		field.setAccessible(true);
 		MethodHandle original = (MethodHandle) field.get(backend);
 		long[] opened = { 0 };
+		field.set(backend, recordingOpenRead(original, opened));
+		Field enumeration = NativeRecoveryBackend.class.getDeclaredField("getFreeIndexListH");
+		enumeration.setAccessible(true);
+		MethodHandle originalEnumeration = (MethodHandle) enumeration.get(backend);
+		enumeration.set(backend, MethodHandles.lookup().findStatic(RecoveryFileNativeTest.class,
+			"failEnumeration", MethodType.methodType(int.class, long.class, MemorySegment.class,
+				int.class, MemorySegment.class)));
 		try {
-			field.set(backend, recordingOpenRead(original, opened));
-			File missing = new File(dir, "missing-cleanup.grf") {
-				@Override
-				public String getAbsolutePath() {
-					return fixture.getAbsolutePath();
-				}
-			};
-			assertTrue(ioMessage(() -> new RecoveryFile(owner, source, missing)).contains("missing-cleanup"));
+			Throwable failure = null;
+			try {
+				new RecoveryFile(owner, source, fixture);
+			}
+			catch (Throwable t) {
+				failure = t;
+			}
+			assertNotNull(failure);
 			assertTrue("native open must have succeeded", opened[0] != 0);
 			try {
 				backend.isValidFor(opened[0], source.getFileId());
@@ -455,6 +661,7 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		}
 		finally {
 			field.set(backend, original);
+			enumeration.set(backend, originalEnumeration);
 			if (opened[0] != 0) {
 				try { backend.dispose(opened[0]); } catch (IOException ignored) { }
 			}
@@ -500,14 +707,6 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		finally {
 			source.dispose();
 		}
-	}
-
-	private RecoveryFile create(BufferMgr owner, LocalBufferFile source, String name)
-			throws Exception {
-		RecoveryFile recovery = new RecoveryFile(owner, source, new File(dir, name), true);
-		recovery.setFreeIndexList(new int[] { 2 });
-		recovery.close();
-		return recovery;
 	}
 
 	private LocalBufferFile source(String name) throws Exception {
@@ -573,10 +772,36 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 		writer.setParameter("zeta", 7);
 		writer.setParameter("", 1);
 		writer.setParameter("alpha", -9);
+		writer.setParameter("~RF.CustomReserved", 123);
 		for (int id = 0; id < 130; id++) {
 			if (id % 4 != 0) {
 				writer.putBuffer(buffer(id, id + 1));
 			}
+		}
+	}
+
+	private void assertStoredParametersEqual(File expectedFile, File actualFile) throws Exception {
+		LocalBufferFile expected = new LocalBufferFile(expectedFile, true);
+		LocalBufferFile actual = new LocalBufferFile(actualFile, true);
+		try {
+			String[] expectedNames = expected.getParameterNames();
+			String[] actualNames = actual.getParameterNames();
+			for (String required : new String[] { "~RF.CustomReserved", "~RF.MapIndex",
+				"~RF.FreeListIndex", "~RF.FreeListSize", "~RF.TimestampHi", "~RF.TimestampLow" }) {
+				assertTrue("missing extra reserved or late standard key " + required,
+					Arrays.asList(expectedNames).contains(required));
+				assertTrue("missing extra reserved or late standard key " + required,
+					Arrays.asList(actualNames).contains(required));
+			}
+			assertArrayEquals("extra reserved and late standard keys must use exact Java order",
+				expectedNames, actualNames);
+			for (String name : expectedNames) {
+				assertEquals(name, expected.getParameter(name), actual.getParameter(name));
+			}
+		}
+		finally {
+			expected.close();
+			actual.close();
 		}
 	}
 
@@ -705,6 +930,11 @@ public class RecoveryFileNativeTest extends AbstractGenericTest {
 			opened[0] = out.get(ValueLayout.JAVA_LONG, 0);
 		}
 		return rc;
+	}
+
+	private static int failEnumeration(long handle, MemorySegment data, int capacity,
+			MemorySegment count) throws IOException {
+		throw new IOException("injected enumeration failure");
 	}
 
 	@FunctionalInterface

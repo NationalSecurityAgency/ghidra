@@ -467,6 +467,14 @@ GN_API int32_t gn_recovery_get_buffer(uint64_t handle, int32_t source_id,
                                       uint32_t *out_len, uint8_t *out_found);
 GN_API int32_t gn_recovery_remove_buffer(uint64_t handle, int32_t source_id);
 
+/* Two-phase enumeration: NULL or too-small output returns GN_OK, writes the
+ * required *out_count, and leaves output untouched. Buffer indexes use native
+ * IntIntHashtable bucket order; free indexes retain stored order. */
+GN_API int32_t gn_recovery_get_buffer_indexes(uint64_t handle, int32_t *out_indexes,
+                                             uint32_t out_cap, uint32_t *out_count);
+GN_API int32_t gn_recovery_get_free_index_list(uint64_t handle, int32_t *out_indexes,
+                                              uint32_t out_cap, uint32_t *out_count);
+
 /* User parameters exclude ~RF. internal keys. get_user_params uses the same
  * two-phase packed-NUL output as gn_bfile_get_param_names. get_user_param returns
  * GN_E_NO_SUCH_ELEMENT for an absent name. */
@@ -477,6 +485,13 @@ GN_API int32_t gn_recovery_get_user_param(uint64_t handle, const char *name_utf8
 GN_API int32_t gn_recovery_set_user_param(uint64_t handle, const char *name_utf8,
                                           int32_t value);
 GN_API int32_t gn_recovery_clear_user_params(uint64_t handle);
+
+/* All parameter names, including reserved keys, in packed NUL-terminated UTF-8.
+ * Two-phase semantics match get_user_params; Java supplies Hashtable enumeration
+ * order explicitly rather than relying on this storage order. */
+GN_API int32_t gn_recovery_get_parameter_names(uint64_t handle, char *out_names,
+                                              uint32_t out_cap, uint32_t *out_bytes,
+                                              uint32_t *out_count);
 GN_API int32_t gn_recovery_set_parameter_order(uint64_t handle, const char *names,
                                                uint32_t count);
 

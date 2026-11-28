@@ -18,6 +18,7 @@ package db.buffers;
 import ghidra.framework.Application;
 import ghidra.util.Msg;
 import ghidra.util.exception.AssertException;
+import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
 import java.io.File;
@@ -40,7 +41,7 @@ import java.util.NoSuchElementException;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** FFM client for the frozen twenty {@code gn_recovery_*} exports. */
+/** FFM client for the twenty-three {@code gn_recovery_*} exports. */
 final class NativeRecoveryBackend {
 	private static final String DLL_NAME = "ghidra_native.dll";
 	private static final String L0_PROP = "ghidra.db.nativeBufferMgr.enabled";
@@ -52,6 +53,7 @@ final class NativeRecoveryBackend {
 	private static final int EXPECTED_MAJOR = 1;
 	private static final int GN_OK = 0;
 	private static final int GN_E_CLOSED = -3;
+	private static final int GN_E_ILLEGAL_ARG = -4;
 	private static final int GN_E_NO_SUCH_ELEMENT = -5;
 	private static final int GN_E_CANCELLED = -6;
 	private static final int GN_E_ILLEGAL_STATE = -7;
@@ -79,7 +81,9 @@ final class NativeRecoveryBackend {
 	private final MethodHandle isValidForH, timestampH, sourceIdH, indexCountH;
 	private final MethodHandle setIndexCountH, setFreeIndexListH;
 	private final MethodHandle putBufferH, getBufferH, removeBufferH;
-	private final MethodHandle getUserParamsH, getUserParamH, setUserParamH, clearUserParamsH;
+	private final MethodHandle getBufferIndexesH, getFreeIndexListH;
+	private final MethodHandle getUserParamsH, getParameterNamesH, getUserParamH, setUserParamH,
+		clearUserParamsH;
 	private final MethodHandle setParameterOrderH, closeH, disposeH, applyH;
 
 	private NativeRecoveryBackend(Arena arena, int abi, SymbolLookup lib) {
@@ -113,7 +117,13 @@ final class NativeRecoveryBackend {
 			FunctionDescriptor.of(i32, i64, i32, ptr, i32, ptr, ptr));
 		removeBufferH = bind(linker, lib, "gn_recovery_remove_buffer",
 			FunctionDescriptor.of(i32, i64, i32));
+		getBufferIndexesH = bind(linker, lib, "gn_recovery_get_buffer_indexes",
+			FunctionDescriptor.of(i32, i64, ptr, i32, ptr));
+		getFreeIndexListH = bind(linker, lib, "gn_recovery_get_free_index_list",
+			FunctionDescriptor.of(i32, i64, ptr, i32, ptr));
 		getUserParamsH = bind(linker, lib, "gn_recovery_get_user_params",
+			FunctionDescriptor.of(i32, i64, ptr, i32, ptr, ptr));
+		getParameterNamesH = bind(linker, lib, "gn_recovery_get_parameter_names",
 			FunctionDescriptor.of(i32, i64, ptr, i32, ptr, ptr));
 		getUserParamH = bind(linker, lib, "gn_recovery_get_user_param",
 			FunctionDescriptor.of(i32, i64, ptr, ptr));
@@ -280,22 +290,29 @@ final class NativeRecoveryBackend {
 	}
 
 	String[] getUserParameterNames(long handle) throws IOException {
+		return packedNames(handle, getUserParamsH, "gn_recovery_get_user_params");
+	}
+
+	String[] getParameterNames(long handle) throws IOException {
+		return packedNames(handle, getParameterNamesH, "gn_recovery_get_parameter_names");
+	}
+
+	private String[] packedNames(long handle, MethodHandle function, String what)
+			throws IOException {
 		try (Arena a = Arena.ofConfined()) {
 			MemorySegment bytes = a.allocate(ValueLayout.JAVA_INT);
 			MemorySegment count = a.allocate(ValueLayout.JAVA_INT);
-			check(call(getUserParamsH, handle, MemorySegment.NULL, 0, bytes, count),
-				"gn_recovery_get_user_params");
+			check(call(function, handle, MemorySegment.NULL, 0, bytes, count), what);
 			int size = bytes.get(ValueLayout.JAVA_INT, 0);
 			int names = count.get(ValueLayout.JAVA_INT, 0);
 			if (size < 0 || size > MAX_TEXT_BYTES || names < 0) {
-				throw new IOException("gn_recovery_get_user_params: invalid output size");
+				throw new IOException(what + ": invalid output size");
 			}
 			if (names == 0) {
 				return new String[0];
 			}
 			MemorySegment data = a.allocate(size);
-			check(call(getUserParamsH, handle, data, size, bytes, count),
-				"gn_recovery_get_user_params");
+			check(call(function, handle, data, size, bytes, count), what);
 			byte[] packed = data.asSlice(0, size).toArray(ValueLayout.JAVA_BYTE);
 			String[] result = new String[names];
 			int offset = 0;
@@ -303,12 +320,37 @@ final class NativeRecoveryBackend {
 				int end = offset;
 				while (end < packed.length && packed[end] != 0) { end++; }
 				if (end == packed.length) {
-					throw new IOException("gn_recovery_get_user_params: unterminated name");
+					throw new IOException(what + ": unterminated name");
 				}
 				result[i] = new String(packed, offset, end - offset, StandardCharsets.UTF_8);
 				offset = end + 1;
 			}
 			return result;
+		}
+	}
+
+	int[] getBufferIndexes(long handle) throws IOException {
+		return intList(handle, getBufferIndexesH, "gn_recovery_get_buffer_indexes");
+	}
+
+	int[] getFreeIndexList(long handle) throws IOException {
+		return intList(handle, getFreeIndexListH, "gn_recovery_get_free_index_list");
+	}
+
+	private int[] intList(long handle, MethodHandle function, String what) throws IOException {
+		try (Arena a = Arena.ofConfined()) {
+			MemorySegment count = a.allocate(ValueLayout.JAVA_INT);
+			check(call(function, handle, MemorySegment.NULL, 0, count), what);
+			int size = count.get(ValueLayout.JAVA_INT, 0);
+			if (size < 0 || size > MAX_BUFFER_BYTES / 4) {
+				throw new IOException(what + ": invalid count " + size);
+			}
+			if (size == 0) {
+				return new int[0];
+			}
+			MemorySegment data = a.allocate(size * 4L);
+			check(call(function, handle, data, size, count), what);
+			return data.asSlice(0, size * 4L).toArray(ValueLayout.JAVA_INT);
 		}
 	}
 
@@ -374,12 +416,16 @@ final class NativeRecoveryBackend {
 		check(call(disposeH, handle), "gn_recovery_dispose");
 	}
 
-	void apply(long handle, long bm, TaskMonitor monitor) throws IOException {
+	void apply(long handle, long bm, TaskMonitor monitor) throws IOException, CancelledException {
 		try (Arena a = Arena.ofConfined()) {
 			MemorySegment mon = monitorOrNull(a, monitor);
 			CALL_MONITOR.set(monitor);
 			try {
-				check(call(applyH, handle, bm, mon), "gn_recovery_apply");
+				int rc = call(applyH, handle, bm, mon);
+				if (rc == GN_E_CANCELLED) {
+					throw new CancelledException(lastError());
+				}
+				check(rc, "gn_recovery_apply");
 			}
 			finally {
 				CALL_MONITOR.remove();
@@ -411,6 +457,9 @@ final class NativeRecoveryBackend {
 			return;
 		}
 		String message = lastError();
+		if (rc == GN_E_ILLEGAL_ARG && "Parm name too long".equals(message)) {
+			throw new IllegalArgumentException("Parameter name is too long");
+		}
 		if (rc == GN_E_ILLEGAL_STATE && (message == null || message.isEmpty())) {
 			throw new AssertException();
 		}

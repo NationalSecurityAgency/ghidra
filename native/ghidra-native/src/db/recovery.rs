@@ -68,6 +68,9 @@ pub struct RecoveryFile {
     free_indexes: Vec<i32>,
     free_index: i32,
     indexes: IndexProvider,
+    /// Parameter insertion history, independent of explicit disk order. Java
+    /// Hashtable collision chains depend on this history when keys are added.
+    parameter_insertion_order: Vec<String>,
 }
 
 impl RecoveryFile {
@@ -105,6 +108,13 @@ impl RecoveryFile {
             free_indexes: Vec::new(),
             free_index: -1,
             indexes: IndexProvider::new(),
+            parameter_insertion_order: vec![
+                MAGIC_KEY.to_string(),
+                VALID_KEY.to_string(),
+                SRC_HI.to_string(),
+                SRC_LOW.to_string(),
+                COUNT_KEY.to_string(),
+            ],
         })
     }
 
@@ -163,6 +173,7 @@ impl RecoveryFile {
         let free_indexes = Self::read_free(&mut file, free_index, free_size)?;
         let valid = param(&file, VALID_KEY)? == VALID;
         let read_only = file.is_read_only();
+        let parameter_insertion_order = file.param_names();
         Ok(Self {
             file,
             source_file_id,
@@ -178,6 +189,7 @@ impl RecoveryFile {
             free_indexes,
             free_index,
             indexes: IndexProvider::new(),
+            parameter_insertion_order,
         })
     }
 
@@ -344,6 +356,24 @@ impl RecoveryFile {
         self.file.fail_sync_at(call);
     }
 
+    /// Source buffer ids in Java-compatible IntIntHashtable bucket order.
+    pub fn buffer_indexes(&self) -> Result<Vec<i32>, GbfError> {
+        self.check_open()?;
+        Ok(self.map.keys())
+    }
+
+    /// Source logical free indexes in their stored (sorted) order.
+    pub fn free_index_list(&self) -> Result<Vec<i32>, GbfError> {
+        self.check_open()?;
+        Ok(self.free_indexes.clone())
+    }
+
+    /// Every stored parameter name, including reserved `~RF.` keys.
+    pub fn parameter_names(&self) -> Result<Vec<String>, GbfError> {
+        self.check_open()?;
+        Ok(self.parameter_insertion_order.clone())
+    }
+
     /// User parameter names in explicit storage order, excluding `~RF.` keys.
     pub fn user_parameter_names(&self) -> Result<Vec<String>, GbfError> {
         self.check_open()?;
@@ -365,7 +395,11 @@ impl RecoveryFile {
     pub fn set_user_parameter(&mut self, name: &str, value: i32) -> Result<(), GbfError> {
         self.check_writable()?;
         self.mark_modified()?;
-        self.file.set_param(name, value)
+        self.file.set_param(name, value)?;
+        if !self.parameter_insertion_order.iter().any(|stored| stored == name) {
+            self.parameter_insertion_order.push(name.to_string());
+        }
+        Ok(())
     }
 
     /// Clear user parameters while preserving every internal recovery key.
@@ -389,11 +423,20 @@ impl RecoveryFile {
         for (name, value) in internal {
             self.file.set_param(&name, value)?;
         }
+        self.parameter_insertion_order =
+            self.parameter_insertion_order.iter().filter(|name| name.starts_with(PREFIX)).cloned().collect();
         Ok(())
     }
 
     /// Supply Java's explicit `Hashtable.keys()` disk order.
     pub fn set_parameter_order(&mut self, names: Vec<String>) {
+        let mut insertion = names.clone();
+        for name in &self.parameter_insertion_order {
+            if !insertion.contains(name) {
+                insertion.push(name.clone());
+            }
+        }
+        self.parameter_insertion_order = insertion;
         self.file.set_param_order(names);
     }
 
@@ -406,8 +449,11 @@ impl RecoveryFile {
         if !self.read_only && self.modified {
             // Be defensive if a future mutator reaches close without invalidating.
             self.invalidate()?;
+            self.remember_parameter(MAP_KEY);
             self.save_chain(self.map_keys(), self.map_index, true)?;
+            self.remember_parameter(FREE_KEY);
             self.save_chain(self.free_indexes.clone(), self.free_index, false)?;
+            self.remember_parameter(FREE_SIZE_KEY);
             self.file.set_param(COUNT_KEY, self.index_count)?;
             self.file
                 .set_param(FREE_SIZE_KEY, self.free_indexes.len() as i32)?;
@@ -418,6 +464,8 @@ impl RecoveryFile {
                 .duration_since(UNIX_EPOCH)
                 .map_err(|e| GbfError::io(e.to_string()))?
                 .as_millis() as i64;
+            self.remember_parameter(TIME_HI);
+            self.remember_parameter(TIME_LOW);
             self.file.set_param(TIME_HI, (now >> 32) as i32)?;
             self.file.set_param(TIME_LOW, now as i32)?;
 
@@ -440,6 +488,14 @@ impl RecoveryFile {
         self.read_only = true;
         self.closed = true;
         Ok(())
+    }
+
+    fn remember_parameter(&mut self, name: &str) {
+        if self.file.get_param(name).is_none()
+            && !self.parameter_insertion_order.iter().any(|stored| stored == name)
+        {
+            self.parameter_insertion_order.push(name.to_string());
+        }
     }
 
     fn check_open(&self) -> Result<(), GbfError> {

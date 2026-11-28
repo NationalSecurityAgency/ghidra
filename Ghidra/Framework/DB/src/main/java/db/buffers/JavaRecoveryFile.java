@@ -83,45 +83,50 @@ class JavaRecoveryFile {
 	JavaRecoveryFile(LocalBufferFile srcBf, File rfile, boolean create) throws IOException {
 
 		readOnly = false;
+		boolean success = false;
+		try {
+			if (create) {
+				indexCnt = srcBf.getIndexCount();
 
-		if (create) {
-			indexCnt = srcBf.getIndexCount();
+				recoveryFile = new LocalBufferFile(rfile, srcBf.getBufferSize());
 
-			recoveryFile = new LocalBufferFile(rfile, srcBf.getBufferSize());
+				// Save magic number for version file
+				recoveryFile.setParameter(MAGIC_NUMBER_PARM, MAGIC_NUMBER);
 
-			// Save magic number for version file
-			recoveryFile.setParameter(MAGIC_NUMBER_PARM, MAGIC_NUMBER);
+				// Mark as invalid
+				recoveryFile.setParameter(IS_VALID_PARM, INVALID);
 
-			// Mark as invalid
-			recoveryFile.setParameter(IS_VALID_PARM, INVALID);
+				// Save original and source file ID as user parameter values
+				srcFileId = srcBf.getFileId();
+				recoveryFile.setParameter(SRC_FILE_ID_HI_PARM, (int) (srcFileId >>> 32));
+				recoveryFile.setParameter(SRC_FILE_ID_LOW_PARM, (int) (srcFileId & 0xffffffffL));
 
-			// Save original and source file ID as user parameter values
-			srcFileId = srcBf.getFileId();
-			recoveryFile.setParameter(SRC_FILE_ID_HI_PARM, (int) (srcFileId >>> 32));
-			recoveryFile.setParameter(SRC_FILE_ID_LOW_PARM, (int) (srcFileId & 0xffffffffL));
+				vfIndexProvider = new IndexProvider();
 
-			vfIndexProvider = new IndexProvider();
-
-			modified = true;
-		}
-		else {
-			recoveryFile = new LocalBufferFile(rfile, false);
-
-			valid = (recoveryFile.getParameter(IS_VALID_PARM) == VALID);
-			if (!valid) {
-				throw new IOException("Can not update invalid recovery file");
+				modified = true;
 			}
+			else {
+				recoveryFile = new LocalBufferFile(rfile, false);
 
-			parseFile();
+				valid = (recoveryFile.getParameter(IS_VALID_PARM) == VALID);
+				if (!valid) {
+					throw new IOException("Can not update invalid recovery file");
+				}
 
-			if (srcFileId != srcBf.getFileId()) {
-				throw new IOException("Recovery file not associated with source file");
+				parseFile();
+
+				if (srcFileId != srcBf.getFileId()) {
+					throw new IOException("Recovery file not associated with source file");
+				}
+
+				vfIndexProvider =
+					new IndexProvider(recoveryFile.getIndexCount(), recoveryFile.getFreeIndexes());
 			}
-
-			vfIndexProvider =
-				new IndexProvider(recoveryFile.getIndexCount(), recoveryFile.getFreeIndexes());
+			success = true;
 		}
-
+		finally {
+			closeAfterFailedConstruction(success);
+		}
 	}
 
 	/**
@@ -133,9 +138,28 @@ class JavaRecoveryFile {
 	JavaRecoveryFile(LocalBufferFile srcBf, File rfile) throws IOException {
 		recoveryFile = new LocalBufferFile(rfile, true);
 		readOnly = true;
-		parseFile();
-		valid =
-			(recoveryFile.getParameter(IS_VALID_PARM) == VALID && srcFileId == srcBf.getFileId());
+		boolean success = false;
+		try {
+			parseFile();
+			valid =
+				(recoveryFile.getParameter(IS_VALID_PARM) == VALID && srcFileId == srcBf.getFileId());
+			success = true;
+		}
+		finally {
+			closeAfterFailedConstruction(success);
+		}
+	}
+
+	private void closeAfterFailedConstruction(boolean success) {
+		if (!success && recoveryFile != null) {
+			try {
+				recoveryFile.close();
+			}
+			catch (IOException e) {
+				// Preserve the constructor's parse/open failure; LocalBufferFile close is best-effort.
+			}
+			recoveryFile = null;
+		}
 	}
 
 	private void setModified() {

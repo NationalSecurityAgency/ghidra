@@ -17,12 +17,15 @@ package db.buffers;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Hashtable;
 import java.util.NoSuchElementException;
 
 import ghidra.util.datastruct.IntIntHashtable;
+import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.NoValueException;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * <code>VersionFile</code> records buffer changes and parameters necessary to reconstruct an
@@ -94,25 +97,11 @@ class RecoveryFile {
 			srcFileId = backend.getSourceId(handle);
 			indexCnt = backend.getIndexCount(handle);
 			timestamp = backend.getTimestamp(handle);
-			valid = !readOnly || backend.isValidFor(handle, srcBf.getFileId());
-			if (create) {
-				backend.setParameterOrder(handle, initialParameterOrder());
-			}
-			else {
-				backend.setParameterOrder(handle, parameterOrder(backend.getUserParameterNames(handle)));
-			}
+			valid = create ? false : backend.isValidFor(handle, srcBf.getFileId());
 			if (!create) {
-				// The frozen ABI intentionally has no map-key enumeration export. Seed only the
-				// facade's key mirror from the already-validated snapshot; native owns all I/O.
-				JavaRecoveryFile mirror = new JavaRecoveryFile(srcBf, rfile);
-				try {
-					freeIndexes = mirror.getFreeIndexList();
-					for (int id : mirror.getBufferIndexes()) {
-						bufferIndexMap.put(id, 0);
-					}
-				}
-				finally {
-					mirror.close();
+				freeIndexes = backend.getFreeIndexList(handle);
+				for (int id : backend.getBufferIndexes(handle)) {
+					bufferIndexMap.put(id, 0);
 				}
 			}
 			success = true;
@@ -127,9 +116,17 @@ class RecoveryFile {
 		}
 	}
 
-	/** Native handle for Task 4's single apply call, or zero for the Java implementation. */
+	/** Native handle for diagnostics, or zero for the Java implementation. */
 	long nativeHandle() {
 		return nativeHandle;
+	}
+
+	/** Apply through the backend bound at open, without consulting runtime switches. */
+	void apply(long bmHandle, TaskMonitor monitor) throws IOException, CancelledException {
+		if (nativeBackend == null) {
+			throw new UnsupportedOperationException("Recovery file is not native-backed");
+		}
+		nativeBackend.apply(nativeHandle, bmHandle, monitor);
 	}
 
 	File getFile() {
@@ -156,13 +153,10 @@ class RecoveryFile {
 		try {
 			if (!readOnly) {
 				nativeBackend.setParameterOrder(nativeHandle,
-					parameterOrder(nativeBackend.getUserParameterNames(nativeHandle)));
+					parameterOrder(nativeBackend.getParameterNames(nativeHandle)));
 			}
 			nativeBackend.close(nativeHandle, null);
 			closeSucceeded = true;
-			if (!readOnly) {
-				valid = true;
-			}
 		}
 		finally {
 			if (closeSucceeded) {
@@ -233,10 +227,10 @@ class RecoveryFile {
 			return;
 		}
 		checkOpen();
-		setModified();
 		if (readOnly) {
 			throw new IOException("Version file is read-only");
 		}
+		setModified();
 		byte[] data = buf.getData();
 		if (data != null && data.length != bufferSize()) {
 			throw new IllegalArgumentException("Bad buffer size");
@@ -324,7 +318,8 @@ class RecoveryFile {
 		try {
 			setModified();
 			nativeBackend.clearParameters(nativeHandle);
-			nativeBackend.setParameterOrder(nativeHandle, parameterOrder(new String[0]));
+			nativeBackend.setParameterOrder(nativeHandle,
+				parameterOrder(nativeBackend.getParameterNames(nativeHandle)));
 		}
 		catch (IOException e) {
 			throw new IllegalStateException(e.getMessage(), e);
@@ -339,8 +334,6 @@ class RecoveryFile {
 		try {
 			setModified();
 			nativeBackend.setParameter(nativeHandle, name, value);
-			nativeBackend.setParameterOrder(nativeHandle,
-				parameterOrder(nativeBackend.getUserParameterNames(nativeHandle)));
 		}
 		catch (IOException e) {
 			throw new IllegalStateException(e.getMessage(), e);
@@ -364,24 +357,13 @@ class RecoveryFile {
 		}
 	}
 
-	private static String[] initialParameterOrder() {
-		return orderedParameters(JavaRecoveryFile.MAGIC_NUMBER_PARM, JavaRecoveryFile.IS_VALID_PARM,
-			JavaRecoveryFile.SRC_FILE_ID_HI_PARM, JavaRecoveryFile.SRC_FILE_ID_LOW_PARM);
-	}
-
-	private static String[] orderedParameters(String... names) {
+	private String[] parameterOrder(String[] allNames) {
 		Hashtable<String, Integer> parameters = new Hashtable<>();
-		for (String name : names) {
+		for (String name : allNames) {
 			parameters.put(name, 0);
 		}
-		return Collections.list(parameters.keys()).toArray(new String[0]);
-	}
-
-	private String[] parameterOrder(String[] userNames) {
-		Hashtable<String, Integer> parameters = new Hashtable<>();
-		for (String name : userNames) {
-			parameters.put(name, 0);
-		}
+		// Rust adds these standard keys during close. Seed the complete Java key
+		// set now so late keys participate in Hashtable order instead of being appended.
 		for (String name : new String[] { JavaRecoveryFile.MAGIC_NUMBER_PARM,
 			JavaRecoveryFile.IS_VALID_PARM, JavaRecoveryFile.SRC_FILE_ID_HI_PARM,
 			JavaRecoveryFile.SRC_FILE_ID_LOW_PARM, JavaRecoveryFile.TIMESTAMP_HI_PARM,

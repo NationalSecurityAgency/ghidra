@@ -480,6 +480,58 @@ pub extern "C" fn gn_recovery_remove_buffer(handle: u64, id: i32) -> i32 {
     })
 }
 
+/// Two-phase source buffer ids in native IntIntHashtable bucket order.
+#[no_mangle]
+pub extern "C" fn gn_recovery_get_buffer_indexes(
+    handle: u64,
+    out_indexes: *mut i32,
+    out_cap: u32,
+    out_count: *mut u32,
+) -> i32 {
+    ffi_body!({
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let indexes = match with_recovery(handle, |recovery| recovery.buffer_indexes()) {
+            Ok(indexes) => indexes,
+            Err(code) => return code,
+        };
+        unsafe { *out_count = indexes.len() as u32 };
+        if out_indexes.is_null() || (out_cap as usize) < indexes.len() {
+            return GN_OK;
+        }
+        unsafe { std::ptr::copy_nonoverlapping(indexes.as_ptr(), out_indexes, indexes.len()) };
+        GN_OK
+    })
+}
+
+/// Two-phase source free-index list in stored order.
+#[no_mangle]
+pub extern "C" fn gn_recovery_get_free_index_list(
+    handle: u64,
+    out_indexes: *mut i32,
+    out_cap: u32,
+    out_count: *mut u32,
+) -> i32 {
+    ffi_body!({
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let indexes = match with_recovery(handle, |recovery| recovery.free_index_list()) {
+            Ok(indexes) => indexes,
+            Err(code) => return code,
+        };
+        unsafe { *out_count = indexes.len() as u32 };
+        if out_indexes.is_null() || (out_cap as usize) < indexes.len() {
+            return GN_OK;
+        }
+        unsafe { std::ptr::copy_nonoverlapping(indexes.as_ptr(), out_indexes, indexes.len()) };
+        GN_OK
+    })
+}
+
 /// Two-phase packed NUL-terminated user-parameter names, excluding `~RF.` keys.
 #[no_mangle]
 pub extern "C" fn gn_recovery_get_user_params(
@@ -499,6 +551,52 @@ pub extern "C" fn gn_recovery_get_user_params(
             Err(code) => return code,
         };
         let names = match with_recovery(handle, |recovery| recovery.user_parameter_names()) {
+            Ok(names) => names,
+            Err(code) => return code,
+        };
+        let total: usize = names.iter().map(|name| name.len() + 1).sum();
+        unsafe {
+            *out_bytes = total as u32;
+            *out_count = names.len() as u32;
+        }
+        if out_names.is_null() || (out_cap as usize) < total {
+            return GN_OK;
+        }
+        let mut offset = 0usize;
+        for name in &names {
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    name.as_ptr(),
+                    out_names.add(offset) as *mut u8,
+                    name.len(),
+                );
+                *out_names.add(offset + name.len()) = 0;
+            }
+            offset += name.len() + 1;
+        }
+        GN_OK
+    })
+}
+
+/// Two-phase packed NUL-terminated names of every parameter, including reserved keys.
+#[no_mangle]
+pub extern "C" fn gn_recovery_get_parameter_names(
+    handle: u64,
+    out_names: *mut c_char,
+    out_cap: u32,
+    out_bytes: *mut u32,
+    out_count: *mut u32,
+) -> i32 {
+    ffi_body!({
+        let out_bytes = match require_out(out_bytes) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let names = match with_recovery(handle, |recovery| recovery.parameter_names()) {
             Ok(names) => names,
             Err(code) => return code,
         };
@@ -1133,6 +1231,110 @@ mod tests {
         );
         assert_eq!((bytes, names), (0, 0));
         assert_eq!(gn_recovery_dispose(verify), GN_OK);
+    }
+
+    fn packed_parameter_names(names: &[&str]) -> Vec<u8> {
+        let mut packed = Vec::new();
+        for name in names {
+            packed.extend_from_slice(name.as_bytes());
+            packed.push(0);
+        }
+        packed
+    }
+
+    #[test]
+    fn ffi_two_phase_enumeration_preserves_map_free_and_all_parameter_names() {
+        let file = TempFile::new("enumerate");
+        let handle = write_snapshot(&file);
+        let reserved = CString::new("~RF.CustomReserved").unwrap();
+        assert_eq!(
+            gn_recovery_set_user_param(handle, reserved.as_ptr(), 42),
+            GN_OK
+        );
+        assert_eq!(gn_recovery_close(handle, std::ptr::null()), GN_OK);
+        assert_eq!(gn_recovery_dispose(handle), GN_OK);
+        let mut handle = 0;
+        assert_eq!(
+            gn_recovery_open_read(&mut handle, file.c_string().as_ptr()),
+            GN_OK
+        );
+
+        let mut count = u32::MAX;
+        assert_eq!(
+            gn_recovery_get_buffer_indexes(handle, std::ptr::null_mut(), 0, &mut count),
+            GN_OK
+        );
+        assert_eq!(count, 2);
+        let mut indexes = [0i32; 2];
+        assert_eq!(
+            gn_recovery_get_buffer_indexes(
+                handle,
+                indexes.as_mut_ptr(),
+                indexes.len() as u32,
+                &mut count
+            ),
+            GN_OK
+        );
+        assert_eq!(indexes, [1, 5], "map keys use Rust/Java bucket order");
+
+        assert_eq!(
+            gn_recovery_get_free_index_list(handle, std::ptr::null_mut(), 0, &mut count),
+            GN_OK
+        );
+        assert_eq!(count, 2);
+        let mut free = [0i32; 2];
+        assert_eq!(
+            gn_recovery_get_free_index_list(
+                handle,
+                free.as_mut_ptr(),
+                free.len() as u32,
+                &mut count
+            ),
+            GN_OK
+        );
+        assert_eq!(free, [0, 3], "free list retains stored order");
+
+        let mut bytes = 0;
+        assert_eq!(
+            gn_recovery_get_parameter_names(
+                handle,
+                std::ptr::null_mut(),
+                0,
+                &mut bytes,
+                &mut count
+            ),
+            GN_OK
+        );
+        let expected = [
+            "zeta",
+            "alpha",
+            "~RF.VersionFile",
+            "~RF.OrigBufCnt",
+            "~RF.SrcIdHi",
+            "~RF.SrcIdLow",
+            "~RF.BufferCount",
+            "~RF.CustomReserved",
+            "~RF.FreeListSize",
+            "~RF.FreeListIndex",
+            "~RF.MapIndex",
+            "~RF.TimestampHi",
+            "~RF.TimestampLow",
+        ];
+        assert_eq!(count, expected.len() as u32);
+        assert_eq!(bytes, packed_parameter_names(&expected).len() as u32);
+        let mut names = vec![0u8; bytes as usize];
+        assert_eq!(
+            gn_recovery_get_parameter_names(
+                handle,
+                names.as_mut_ptr().cast(),
+                bytes,
+                &mut bytes,
+                &mut count
+            ),
+            GN_OK
+        );
+        assert_eq!(names, packed_parameter_names(&expected));
+        assert_eq!(gn_recovery_dispose(handle), GN_OK);
     }
 
     #[test]
