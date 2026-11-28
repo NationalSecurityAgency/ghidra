@@ -26,7 +26,9 @@ param(
     [string]$Worktree = "D:\prog\github\ghidra-l1b3",
     [string]$MainRepo = "D:\prog\github\ghidra",
     [string]$Evidence = "",
-    [switch]$SelfTestOnly
+    [switch]$SelfTestOnly,
+    [switch]$DumpOnly,
+    [string]$DumpStore = ""
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path $Worktree).Path
@@ -54,9 +56,11 @@ $mainJar = Join-Path $main 'Ghidra\Framework\DB\build\libs\DB.jar'
 $mainDll = Join-Path $main 'Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll'
 $wtJar = Join-Path $repo 'Ghidra\Framework\DB\build\libs\DB.jar'
 $wtDll = Join-Path $repo 'Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll'
-$scripts = Join-Path $repo 'docs\programdb\tools'
-$driver = Join-Path $scripts 'B3VersionedProgramDriver.java'
-$exporter = Join-Path $scripts 'ExportStateScript.java'
+$toolsDir = Join-Path $repo 'docs\programdb\tools'
+$driverDir = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
+$scripts = "$driverDir;$toolsDir"
+$driver = Join-Path $driverDir 'B3VersionedProgramDriver.java'
+$exporter = Join-Path $driverDir 'ExportStateScript.java'
 $runner = if ($PSCommandPath) { (Resolve-Path $PSCommandPath).Path } else { (Resolve-Path $MyInvocation.MyCommand.Path).Path }
 $headless = Join-Path $main 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat'
 $pe = Join-Path $main 'GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP\WinHelloCPP.exe'
@@ -268,7 +272,7 @@ function Assert-ExportResult([string]$JsonOut, [string]$Log, [string]$Impl, [int
     return [pscustomobject]@{ Functions = $functions; Decompiled = $decompiled }
 }
 function Assert-Compare([string]$Golden, [string]$Candidate, [string]$CompareLog, [string]$CompareJson) {
-    $text = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'compare-db.ps1') `
+    $text = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir 'compare-db.ps1') `
         -Golden $Golden -Candidate $Candidate -OutJson $CompareJson 2>&1
     $joined = @($text) -join "`n"
     [IO.File]::WriteAllText($CompareLog, $joined)
@@ -329,16 +333,28 @@ function Invoke-SelfTest([string]$StoreDir, [string]$OutDir, [string]$Golden, [i
         Invoke-CorruptNegative $StoreDir "$OutDir\corrupt-negative.log"
         'NEGATIVE CONTROL PASS: corrupt ver.1.gbf -> verbatim "Corrupt version file", B3_IMPL impl=NATIVE calls=0, no Java fallback' |
             Set-Content "$OutDir\corrupt-negative-proof.txt"
+        @(
+            'EXPECTED RED (main path): corrupt ver.1.gbf export failed with verbatim "Corrupt version file"',
+            'gate stayed impl=NATIVE (no Java fallback); fixture will be restored before GREEN'
+        ) | Set-Content "$OutDir\self-test-red-corrupt.txt"
 
         $needle = 'println("B3_IMPL impl=" + (nativeBackendLoaded() ? "NATIVE" : "JAVA") + " calls=0");'
         $replacement = 'println("B3_IMPL impl=" + (nativeBackendLoaded() ? "NATIVE" : "JAVA") + " calls=MUTATED");'
-        $driverBytes = [IO.File]::ReadAllBytes($driver)
+        $savedScripts = $scripts
+        $mutScripts = Join-Path $OutDir 'scripts'
+        if (Test-Path $mutScripts) { Remove-Item -Recurse -Force $mutScripts }
+        New-Item -ItemType Directory -Force -Path $mutScripts | Out-Null
+        Copy-Item (Join-Path $driverDir '*') $mutScripts -Force
+        Copy-Item (Join-Path (Join-Path $repo 'docs\programdb\tools') '*') $mutScripts -Force
+        $mutDriver = Join-Path $mutScripts 'B3VersionedProgramDriver.java'
+        $driverBytes = [IO.File]::ReadAllBytes($mutDriver)
         try {
             $source = [Text.Encoding]::UTF8.GetString($driverBytes)
             if (-not $source.Contains($needle)) { throw 'driver mutation target absent' }
             if ([regex]::Matches($source, [regex]::Escape($needle)).Count -ne 1) { throw 'driver mutation target is not unique' }
-            [IO.File]::WriteAllText($driver, $source.Replace($needle, $replacement), [Text.UTF8Encoding]::new($false))
-            if ((Get-Sha $driver) -eq $DriverHash) { throw 'driver mutation did not change the file' }
+            [IO.File]::WriteAllText($mutDriver, $source.Replace($needle, $replacement), [Text.UTF8Encoding]::new($false))
+            if ((Get-Sha $mutDriver) -eq (Get-Sha $driver)) { throw 'driver mutation did not change the copy' }
+            $scripts = $mutScripts
             $red = $null
             try { Invoke-CorruptNegative $StoreDir "$OutDir\corrupt-negative-mutated.log" }
             catch { $red = $_.Exception.Message }
@@ -349,9 +365,10 @@ function Invoke-SelfTest([string]$StoreDir, [string]$OutDir, [string]$Golden, [i
             "EXPECTED RED: $red" | Set-Content "$OutDir\self-test-red.txt"
         }
         finally {
-            [IO.File]::WriteAllBytes($driver, $driverBytes)
-            if ((Get-Sha $driver) -ne $DriverHash) { throw 'driver restore not byte-identical' }
-            $DriverHash | Set-Content "$OutDir\driver-restored.sha256"
+            $scripts = $savedScripts
+            Remove-Item -Recurse -Force $mutScripts
+            if ((Get-Sha $driver) -ne $DriverHash) { throw 'tracked driver was modified by the self-test' }
+            $DriverHash | Set-Content "$OutDir\driver-untouched.sha256"
         }
     }
     finally {
@@ -401,8 +418,46 @@ try {
         "gn_recovery_ exports=$(@($exports | Select-String '\bgn_recovery_').Count)"
     ) + @($versionExports | ForEach-Object { $_.Line }) | Set-Content -Encoding UTF8 (Join-Path $out 'dll-exports.txt')
 
+    if ($DumpOnly) {
+        if (-not $DumpStore) { $DumpStore = Join-Path $build 'dump-store' }
+        New-Item -ItemType Directory -Force -Path $prepared | Out-Null
+        if (-not (Test-Path (Join-Path $prepared 'proj1.rep'))) {
+            Invoke-Headless -Project $prepared -ScriptArgs @('-import', $pe) -Log "$out\dump-import.log" -Mode 'off' -Analyze | Out-Null
+        }
+        if (-not (Test-Path (Join-Path $DumpStore 'db\ver.1.gbf'))) {
+            $r = Invoke-Headless -Project $prepared -ScriptArgs @(
+                '-process', 'WinHelloCPP.exe',
+                '-postScript', 'B3VersionedProgramDriver.java',
+                '-mode', 'build', '-store', $DumpStore
+            ) -Log "$out\dump-build.log" -Mode 'off'
+            if ($r.Text -notmatch 'B3_RESULT PASS') { throw "dump store build failed: $out\dump-build.log" }
+        }
+        foreach ($m in @('off', 'on')) {
+            Invoke-Headless -Project $prepared -ScriptArgs @(
+                '-process', 'WinHelloCPP.exe',
+                '-postScript', 'B3VersionedProgramDriver.java',
+                '-mode', 'dump-old', '-store', $DumpStore, '-version', '1',
+                '-dumpOut', "$out\dump-$m.txt"
+            ) -Log "$out\dump-$m.log" -Mode $m | Out-Null
+        }
+        # Probe: B3 native handler with the Java L0 buffer manager (mode b1).
+        Invoke-Headless -Project $prepared -ScriptArgs @(
+            '-process', 'WinHelloCPP.exe',
+            '-postScript', 'B3VersionedProgramDriver.java',
+            '-mode', 'export', '-store', $DumpStore, '-version', '1',
+            '-jsonOut', "$out\probe-b1.json"
+        ) -Log "$out\probe-b1.log" -Mode 'b1' -AllowFailure | Out-Null
+        Invoke-Headless -Project $prepared -ScriptArgs @(
+            '-process', 'WinHelloCPP.exe',
+            '-postScript', 'B3VersionedProgramDriver.java',
+            '-mode', 'export', '-store', $DumpStore, '-version', '1',
+            '-jsonOut', "$out\probe-on.json"
+        ) -Log "$out\probe-on.log" -Mode 'on' -AllowFailure | Out-Null
+        return
+    }
+
     # --- prepared project (import with analysis, native off) -----------------
-    New-Item -ItemType Directory -Force -Path (Split-Path $prepared) | Out-Null
+    New-Item -ItemType Directory -Force -Path $prepared | Out-Null
     $r = Invoke-Headless -Project $prepared -ScriptArgs @('-import', $pe) -Log "$out\import.log" -Mode 'off' -Analyze
     if (-not (Test-Path (Join-Path $prepared 'proj1.rep'))) { throw 'imported project is missing' }
 

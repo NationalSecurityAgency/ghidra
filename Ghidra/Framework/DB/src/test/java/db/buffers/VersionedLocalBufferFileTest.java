@@ -498,6 +498,55 @@ public class VersionedLocalBufferFileTest extends AbstractGenericTest {
 	}
 
 	/**
+	 * An old-version file reconstructs buffers through its version file handler, which the
+	 * native kernel cannot do (it would read the current file by buffer id).  Even with both
+	 * native switches on, such a source must stay with the Java buffer manager.
+	 * @throws Exception
+	 */
+	@Test
+	public void testOldVersionSourceIsNotNativeEligible() throws Exception {
+
+		testVersionQuickUpdate();
+
+		String nativeProperty = "ghidra.db.nativeBufferMgr.enabled";
+		String managedProperty = "ghidra.db.nativeManaged.enabled";
+		String oldNative = System.getProperty(nativeProperty);
+		String oldManaged = System.getProperty(managedProperty);
+		LocalManagedBufferFile vbf = null;
+		BufferMgr mgr = null;
+		try {
+			System.setProperty(nativeProperty, "true");
+			System.setProperty(managedProperty, "true");
+
+			vbf = new LocalManagedBufferFile(versionedTestFileMgr, 1, -1);
+			assertTrue("old version must reconstruct through a version file handler",
+				vbf.hasVersionFileHandler());
+
+			mgr = new BufferMgr(vbf);
+			assertFalse("old-version reads must stay in the Java buffer manager", mgr.isNative());
+		}
+		finally {
+			if (mgr != null) {
+				mgr.dispose();
+			}
+			if (vbf != null) {
+				vbf.close();
+			}
+			restoreProperty(nativeProperty, oldNative);
+			restoreProperty(managedProperty, oldManaged);
+		}
+	}
+
+	private static void restoreProperty(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		}
+		else {
+			System.setProperty(name, value);
+		}
+	}
+
+	/**
 	 * Modifies version-2 and produces version-3 which contains:
 	 * 		Parms: TestParm1=0x329, TestParm2=0x549, TestParm2=0x679
 	 * 		Buffers: 0[-1]=empty, 1[11]=0xf1.., 2[12]=0xf2.., 3[13]=0xf3.., 4[14]=empty, 5[15]=0xf5.., 6[-1]=empty, 7[17]=0xf7.., 8[18]=0xf8.., 9[19]=0xf9..

@@ -40,6 +40,14 @@ public class LocalManagedBufferFile extends LocalBufferFile implements ManagedBu
 	private VersionHandler versionFileHandler;
 
 	/**
+	 * @return true if this file is an older non-updatable version whose reads are
+	 * reconstructed through a {@link VersionHandler}
+	 */
+	boolean hasVersionFileHandler() {
+		return versionFileHandler != null;
+	}
+
+	/**
 	 * <code>versionOutFile</code> tracks changes made to a pre-save file for 
 	 * reverse reconstruction.
 	 */

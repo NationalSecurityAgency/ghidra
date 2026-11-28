@@ -265,6 +265,11 @@ public class BufferMgr {
 			return true;
 		}
 		if (sourceFile instanceof LocalManagedBufferFile) {
+			// Old versions are reconstructed read-by-read through the Java version file
+			// handler; the native kernel would read the current file by buffer id instead.
+			if (((LocalManagedBufferFile) sourceFile).hasVersionFileHandler()) {
+				return false;
+			}
 			return isNativeManagedRequested();
 		}
 		return sourceFile instanceof LocalBufferFile;
