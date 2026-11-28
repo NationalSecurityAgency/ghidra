@@ -17,7 +17,7 @@ $mainDll = Join-Path $MainRepo 'Ghidra\Framework\DB\build\os\win_x86_64\ghidra_n
 $wtJar = Join-Path $Worktree 'Ghidra\Framework\DB\build\libs\DB.jar'
 $wtDll = Join-Path $Worktree 'Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll'
 $headless = Join-Path $MainRepo 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat'
-$scripts = Join-Path $Worktree 'docs\programdb\tools'
+$scripts = (Join-Path $Worktree 'Ghidra\Framework\DB\ghidra_scripts') + ';' + (Join-Path $Worktree 'docs\programdb\tools')
 
 function Restore-B1RuntimeFile {
     [CmdletBinding()]

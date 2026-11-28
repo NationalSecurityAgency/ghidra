@@ -34,7 +34,7 @@ Copy-Item $mainDll (Join-Path $backup 'ghidra_native.dll')
 Get-Item $mainJar,$mainDll | ForEach-Object {
     [pscustomobject]@{ Path=$_.FullName; Length=$_.Length; SHA256=(Get-FileHash $_.FullName).Hash }
 } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $backup 'original-hashes.json')
-$scripts = Join-Path $repo 'docs\programdb\tools'
+$scripts = (Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts') + ';' + (Join-Path $repo 'docs\programdb\tools')
 $driver = Join-Path $scripts 'B2CrashRecoveryDriver.java'
 $headless = Join-Path $main 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat'
 $pe = Join-Path $main 'GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP\WinHelloCPP.exe'

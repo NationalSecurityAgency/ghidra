@@ -107,6 +107,7 @@ public class B3VersionedProgramDriver extends GhidraScript {
 		switch (mode) {
 			case "build": build(); break;
 			case "export": export(); break;
+			case "dump-old": dumpOld(); break;
 			case "defaults": probe(true); break;
 			case "probe-one": probe(false); break;
 			default: throw new IllegalArgumentException("unknown mode " + mode);
@@ -136,6 +137,9 @@ public class B3VersionedProgramDriver extends GhidraScript {
 		LocalBufferFile dst = new LocalBufferFile(new File(store, SOURCE_FILE),
 			dbh.getBufferSize());
 		try {
+			// The postScript runs inside a transaction; DBHandle.saveAs refuses to
+			// save while one is open (B2 driver ends it the same way).
+			end(true);
 			dbh.saveAs(dst, false, monitor);
 			db = new VersionedDatabase(dbDir, dst, listener, 0, "L1 B3 v1", monitor);
 		}
@@ -203,6 +207,65 @@ public class B3VersionedProgramDriver extends GhidraScript {
 		Arrays.fill(block, BLOCK_PREFIX, block.length, WRITE_FILL);
 		// Public block conversion; DataBuffer's own mutators are package-private.
 		return LocalBufferFile.getDataBuffer(new BufferFileBlock(1, block));
+	}
+
+	// -------------------------------------------------------------- dump-old
+
+	/** Diagnostic only: dump every reconstructed old-version buffer, native vs Java. */
+	private void dumpOld() throws Exception {
+		File store = storeArg();
+		int version = integerArg("version", 1);
+		String out = scriptArg("dumpOut", null);
+		if (out == null) {
+			throw new IllegalArgumentException("missing -dumpOut");
+		}
+		VersionedDatabase db = new VersionedDatabase(new File(store, DB_DIR), new TestListener());
+		requireOlderVersion(db, version);
+		StringBuilder sb = new StringBuilder();
+		LocalManagedBufferFile bf = null;
+		try {
+			bf = db.openBufferFile(version, -1);
+			ObservedHandler handler = observeHandler(bf);
+			sb.append("IMPL ").append(handler.impl).append(" calls=").append(handler.calls).append('\n');
+			sb.append("META count=").append(bf.getIndexCount())
+				.append(" size=").append(bf.getBufferSize())
+				.append(" free=").append(Arrays.toString(bf.getFreeIndexes()))
+				.append('\n');
+			String[] pnames = bf.getParameterNames();
+			Arrays.sort(pnames);
+			for (String pn : pnames) {
+				sb.append("PARAM ").append(pn).append('=').append(bf.getParameter(pn)).append('\n');
+			}
+			int count = bf.getIndexCount();
+			for (int i = 0; i < count; i++) {
+				DataBuffer buf = new DataBuffer();
+				bf.get(buf, i);
+				int len = buf.length();
+				byte[] bytes = len == 0 ? new byte[0] : buf.get(0, len);
+				sb.append("IDX ").append(i)
+					.append(" id=").append(buf.getId())
+					.append(" empty=").append(buf.isEmpty())
+					.append(" len=").append(len)
+					.append(" hash=").append(Arrays.hashCode(bytes))
+					.append(" head=").append(hex(bytes, 16))
+					.append('\n');
+			}
+			println("DUMP_OLD impl=" + handler.impl + " count=" + count + " out=" + out);
+		}
+		finally {
+			if (bf != null) {
+				bf.dispose();
+			}
+		}
+		Files.write(new File(out).toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String hex(byte[] bytes, int max) {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < Math.min(max, bytes.length); i++) {
+			sb.append(String.format("%02x", bytes[i] & 0xff));
+		}
+		return sb.toString();
 	}
 
 	// ----------------------------------------------------------------- export
