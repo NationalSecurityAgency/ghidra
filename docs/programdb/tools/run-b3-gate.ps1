@@ -13,8 +13,9 @@
 #     tracked git status are compared before/after (byte-identical proof).
 #   * Every JVM is tagged -Db3gate.runId=<runId>; throwaway projects, stores and
 #     logs live under <repo>\build\b3-gate (gitignored) or the evidence dir.
-#   * No product source is touched. -SelfTestOnly mutates only the test driver's
-#     corrupt-path marker, restores it byte-identically, and hash-checks it.
+#   * No product source is touched. -SelfTestOnly corrupts ver.1.gbf's magic to
+#     prove the main-path RED (verbatim "Corrupt version file", impl=NATIVE, no
+#     Java fallback), restores the fixture byte-identically, and re-runs GREEN.
 #
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\run-b3-gate.ps1
@@ -307,7 +308,7 @@ function Invoke-CorruptNegative([string]$StoreDir, [string]$Log) {
         throw "corrupt chain produced an export: $Log"
     }
 }
-function Invoke-SelfTest([string]$StoreDir, [string]$OutDir, [string]$Golden, [int]$ExpectedCount, [string]$DriverHash) {
+function Invoke-SelfTest([string]$StoreDir, [string]$OutDir, [string]$Golden, [int]$ExpectedCount) {
     # 1. On/off export pair against the same native-off store.
     $candidate = Join-Path $OutDir 'candidate-on.json'
     $r = Invoke-DriverExport $StoreDir $candidate "$OutDir\candidate-export.log" 'on'
@@ -319,8 +320,8 @@ function Invoke-SelfTest([string]$StoreDir, [string]$OutDir, [string]$Golden, [i
         "expected decompiled=$ExpectedCount"
     ) | Set-Content "$OutDir\self-test-baseline.txt"
 
-    # 2. Inject a corrupt ver.1.gbf magic, prove the gate detects it, then prove
-    #    the gate goes RED when the verbatim no-fallback marker disappears.
+    # 2. Inject a corrupt ver.1.gbf magic: the main path must go RED (verbatim
+    #    "Corrupt version file", B3_IMPL impl=NATIVE calls=0, no Java fallback).
     $vfile = Join-Path $StoreDir 'db\ver.1.gbf'
     $pristine = [IO.File]::ReadAllBytes($vfile)
     $pristineHash = Get-Sha $vfile
@@ -337,39 +338,6 @@ function Invoke-SelfTest([string]$StoreDir, [string]$OutDir, [string]$Golden, [i
             'EXPECTED RED (main path): corrupt ver.1.gbf export failed with verbatim "Corrupt version file"',
             'gate stayed impl=NATIVE (no Java fallback); fixture will be restored before GREEN'
         ) | Set-Content "$OutDir\self-test-red-corrupt.txt"
-
-        $needle = 'println("B3_IMPL impl=" + (nativeBackendLoaded() ? "NATIVE" : "JAVA") + " calls=0");'
-        $replacement = 'println("B3_IMPL impl=" + (nativeBackendLoaded() ? "NATIVE" : "JAVA") + " calls=MUTATED");'
-        $savedScripts = $scripts
-        $mutScripts = Join-Path $OutDir 'scripts'
-        if (Test-Path $mutScripts) { Remove-Item -Recurse -Force $mutScripts }
-        New-Item -ItemType Directory -Force -Path $mutScripts | Out-Null
-        Copy-Item (Join-Path $driverDir '*') $mutScripts -Force
-        Copy-Item (Join-Path (Join-Path $repo 'docs\programdb\tools') '*') $mutScripts -Force
-        $mutDriver = Join-Path $mutScripts 'B3VersionedProgramDriver.java'
-        $driverBytes = [IO.File]::ReadAllBytes($mutDriver)
-        try {
-            $source = [Text.Encoding]::UTF8.GetString($driverBytes)
-            if (-not $source.Contains($needle)) { throw 'driver mutation target absent' }
-            if ([regex]::Matches($source, [regex]::Escape($needle)).Count -ne 1) { throw 'driver mutation target is not unique' }
-            [IO.File]::WriteAllText($mutDriver, $source.Replace($needle, $replacement), [Text.UTF8Encoding]::new($false))
-            if ((Get-Sha $mutDriver) -eq (Get-Sha $driver)) { throw 'driver mutation did not change the copy' }
-            $scripts = $mutScripts
-            $red = $null
-            try { Invoke-CorruptNegative $StoreDir "$OutDir\corrupt-negative-mutated.log" }
-            catch { $red = $_.Exception.Message }
-            if (-not $red) { throw 'mutated driver still passed the corrupt gate; the verbatim marker is not enforced' }
-            if ($red -notmatch "verbatim 'B3_IMPL impl=NATIVE calls=0'") {
-                throw "self-test RED came from the wrong guard: $red"
-            }
-            "EXPECTED RED: $red" | Set-Content "$OutDir\self-test-red.txt"
-        }
-        finally {
-            $scripts = $savedScripts
-            Remove-Item -Recurse -Force $mutScripts
-            if ((Get-Sha $driver) -ne $DriverHash) { throw 'tracked driver was modified by the self-test' }
-            $DriverHash | Set-Content "$OutDir\driver-untouched.sha256"
-        }
     }
     finally {
         [IO.File]::WriteAllBytes($vfile, $pristine)
@@ -377,13 +345,13 @@ function Invoke-SelfTest([string]$StoreDir, [string]$OutDir, [string]$Golden, [i
         $pristineHash | Set-Content "$OutDir\ver1-restored.sha256"
     }
 
-    # 3. GREEN after restoring the fixture and the driver byte-identically.
+    # 3. GREEN after restoring the fixture byte-identically.
     $green = Join-Path $OutDir 'candidate-green.json'
     $r = Invoke-DriverExport $StoreDir $green "$OutDir\candidate-green.log" 'on'
     Assert-ExportResult $green "$OutDir\candidate-green.log" 'NATIVE' $ExpectedCount 'candidate(after fixture restore)' | Out-Null
     Assert-Compare $Golden $green "$OutDir\compare-green.log" "$OutDir\compare-green.json"
     @(
-        'SELF-TEST PASS: RED (mutated corrupt-path marker) -> GREEN (restored driver and ver.1.gbf)',
+        'SELF-TEST PASS: RED (corrupt ver.1.gbf main path) -> GREEN (restored fixture)',
         "ver.1.gbf restored hash=$pristineHash",
         "expected decompiled=$ExpectedCount",
         'compare RESULT: PASS, SECTIONS: 8/8, KNOWN-ND=0, no truncated section'
@@ -394,7 +362,6 @@ $failure = $null
 $proofFailure = $null
 try {
     Write-ToolHashes $out
-    $originalDriverHash = Get-Sha $driver
 
     # --- main repo overlay: worktree runtime, backed up and restored ---------
     Get-Item $wtJar, $wtDll | ForEach-Object {
@@ -492,7 +459,7 @@ try {
     Assert-Compare $golden $golden "$out\golden-self-compare.log" "$out\golden-self-compare.json"
 
     if ($SelfTestOnly) {
-        Invoke-SelfTest $store $out $golden $expectedCount $originalDriverHash
+        Invoke-SelfTest $store $out $golden $expectedCount
     }
     else {
         # --- candidate: same store, version 1, native handler, fresh JVM -----

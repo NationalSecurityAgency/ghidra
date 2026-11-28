@@ -34,8 +34,10 @@ Copy-Item $mainDll (Join-Path $backup 'ghidra_native.dll')
 Get-Item $mainJar,$mainDll | ForEach-Object {
     [pscustomobject]@{ Path=$_.FullName; Length=$_.Length; SHA256=(Get-FileHash $_.FullName).Hash }
 } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $backup 'original-hashes.json')
-$scripts = (Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts') + ';' + (Join-Path $repo 'docs\programdb\tools')
-$driver = Join-Path $scripts 'B2CrashRecoveryDriver.java'
+$toolsDir = Join-Path $repo 'docs\programdb\tools'
+$driverDir = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
+$scripts = "$driverDir;$toolsDir"
+$driver = Join-Path $toolsDir 'B2CrashRecoveryDriver.java'
 $headless = Join-Path $main 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat'
 $pe = Join-Path $main 'GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP\WinHelloCPP.exe'
 $oldOptions = $env:GHIDRA_JAVA_OPTIONS
@@ -148,7 +150,7 @@ function Get-RecoveryValid([string]$Path) {
     } finally { $br.Dispose(); $fs.Dispose() }
 }
 function Assert-Semantics([string]$Golden, [string]$Candidate, [string]$CompareLog, [string]$CompareJson, [int]$ExpectedCount) {
-    $text = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'compare-db.ps1') -Golden $Golden -Candidate $Candidate -OutJson $CompareJson 2>&1
+    $text = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir 'compare-db.ps1') -Golden $Golden -Candidate $Candidate -OutJson $CompareJson 2>&1
     $joined=$text -join "`n"
     [IO.File]::WriteAllText($CompareLog, $joined)
     if ($LASTEXITCODE -ne 0 -or $joined -notmatch 'RESULT: PASS' -or $joined -notmatch 'SECTIONS: 8/8' -or $joined -notmatch 'KNOWN-ND=0' -or $joined -match 'FAIL=[1-9]' -or $joined -match 'ignored extra section') { throw "semantic compare failed: $CompareLog" }
