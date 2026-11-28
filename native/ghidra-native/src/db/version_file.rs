@@ -533,8 +533,10 @@ impl VersionHandler {
     }
 }
 
+// The `ffi_version` tests reuse `write_vf` and its fixture helpers so the
+// `.ver.N.gbf` writer exists exactly once.
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::db::bfile::BufferFile;
     use std::path::{Path, PathBuf};
@@ -549,7 +551,7 @@ mod tests {
     /// to read the entry at `buffer_size - 4`.
     const BUFFER_SIZES: [i32; 2] = [1024, 4096];
 
-    fn temp_path(tag: &str) -> PathBuf {
+    pub(crate) fn temp_path(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
             "ghidra-native-vf-{}-{}-{}.ver.1.gbf",
             tag,
@@ -558,11 +560,11 @@ mod tests {
         ))
     }
 
-    fn cleanup(path: &Path) {
+    pub(crate) fn cleanup(path: &Path) {
         let _ = std::fs::remove_file(path);
     }
 
-    fn put_i32(data: &mut [u8], offset: usize, value: i32) {
+    pub(crate) fn put_i32(data: &mut [u8], offset: usize, value: i32) {
         data[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
     }
 
@@ -592,20 +594,20 @@ mod tests {
 
     /// Description of a version file written by [`write_vf`].
     #[derive(Clone)]
-    struct VfSpec {
-        buffer_size: i32,
-        original_count: i32,
-        original_id: i64,
-        target_id: i64,
+    pub(crate) struct VfSpec {
+        pub(crate) buffer_size: i32,
+        pub(crate) original_count: i32,
+        pub(crate) original_id: i64,
+        pub(crate) target_id: i64,
         /// `(origIndex, stored buffer id)`; each entry gets its own payload block.
-        map: Vec<(i32, i32)>,
-        free: Vec<i32>,
+        pub(crate) map: Vec<(i32, i32)>,
+        pub(crate) free: Vec<i32>,
         /// Business parameters appended after the nine reserved `~VF.*` keys.
-        params: Vec<(&'static str, i32)>,
+        pub(crate) params: Vec<(&'static str, i32)>,
     }
 
     impl VfSpec {
-        fn new(original_id: i64, target_id: i64) -> Self {
+        pub(crate) fn new(original_id: i64, target_id: i64) -> Self {
             Self {
                 buffer_size: 1024,
                 original_count: 10,
@@ -617,40 +619,40 @@ mod tests {
             }
         }
 
-        fn with_buffer_size(mut self, buffer_size: i32) -> Self {
+        pub(crate) fn with_buffer_size(mut self, buffer_size: i32) -> Self {
             self.buffer_size = buffer_size;
             self
         }
 
-        fn with_original_count(mut self, count: i32) -> Self {
+        pub(crate) fn with_original_count(mut self, count: i32) -> Self {
             self.original_count = count;
             self
         }
 
-        fn with_map(mut self, pairs: &[(i32, i32)]) -> Self {
+        pub(crate) fn with_map(mut self, pairs: &[(i32, i32)]) -> Self {
             self.map = pairs.to_vec();
             self
         }
 
-        fn with_free(mut self, indexes: &[i32]) -> Self {
+        pub(crate) fn with_free(mut self, indexes: &[i32]) -> Self {
             self.free = indexes.to_vec();
             self
         }
 
-        fn with_params(mut self, params: &[(&'static str, i32)]) -> Self {
+        pub(crate) fn with_params(mut self, params: &[(&'static str, i32)]) -> Self {
             self.params = params.to_vec();
             self
         }
     }
 
     /// Block layout produced by [`write_vf`].
-    struct VfLayout {
-        map_index: i32,
-        free_index: i32,
-        map_blocks: Vec<i32>,
-        free_blocks: Vec<i32>,
+    pub(crate) struct VfLayout {
+        pub(crate) map_index: i32,
+        pub(crate) free_index: i32,
+        pub(crate) map_blocks: Vec<i32>,
+        pub(crate) free_blocks: Vec<i32>,
         /// Payload block index for each map entry, in map order.
-        old_blocks: Vec<i32>,
+        pub(crate) old_blocks: Vec<i32>,
     }
 
     /// Write a chain of blocks: offset 0 holds the next index, `chunk`-sized
@@ -714,7 +716,7 @@ mod tests {
     /// The nine reserved parameters are stored in the exact order Java writes
     /// them, followed by the business parameters. Map payload blocks hold the
     /// stored buffer id the read side must report back.
-    fn write_vf(path: &Path, spec: &VfSpec) -> VfLayout {
+    pub(crate) fn write_vf(path: &Path, spec: &VfSpec) -> VfLayout {
         let mut file = BufferFile::create(path, spec.buffer_size).unwrap();
         let mut next: i32 = 0;
 
@@ -762,7 +764,7 @@ mod tests {
     }
 
     /// Reopen a fixture for writing, apply `edit` and persist the header again.
-    fn edit(path: &Path, edit: impl FnOnce(&mut BufferFile)) {
+    pub(crate) fn edit(path: &Path, edit: impl FnOnce(&mut BufferFile)) {
         let mut file = BufferFile::open(path, false).unwrap();
         edit(&mut file);
         file.close().unwrap();

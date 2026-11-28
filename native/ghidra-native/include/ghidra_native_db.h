@@ -510,6 +510,78 @@ GN_API int32_t gn_recovery_dispose(uint64_t handle); /* idempotent */
 GN_API int32_t gn_recovery_apply(uint64_t recovery, gn_handle bm,
                                  const gn_monitor *monitor);
 
+/* =====================================================================
+ * L1 B3: version file handler (read-only .ver.N.gbf chain)
+ *
+ * One generation handle per opened chain, one mutex per handle, and the same
+ * close/dispose and thread-local error discipline as gn_recovery_*. The
+ * handler opens versions orig_ver..target_ver-1 and serves the original buffer
+ * file identified by target_file_id.
+ *
+ * Two-phase outputs: a NULL or too-small buffer writes only the required
+ * size/count and copies nothing; the caller retries with a large enough
+ * buffer. Every output pointer is mandatory and a NULL one reports
+ * GN_E_ILLEGAL_ARG. No Rust-owned allocation ever leaves a call: buffers and
+ * strings are caller-allocated and caller-owned, and gn_last_error() stays the
+ * only library-owned string. Names are UTF-8.
+ *
+ * Errors: a missing version file is GN_E_FILE_NOT_FOUND; a bad version range
+ * or path count is GN_E_ILLEGAL_ARG before any file is touched; corruption is
+ * GN_E_IO carrying the verbatim Java text in gn_last_error(); an index or
+ * parameter the chain does not hold is GN_E_NO_SUCH_ELEMENT. After
+ * gn_version_handler_close every other call reports GN_E_CLOSED; after
+ * gn_version_handler_dispose every other call reports GN_E_BAD_HANDLE.
+ * Repeating close or dispose itself always returns GN_OK.
+ * ===================================================================== */
+
+/* Open `count` UTF-8 paths in ascending version order for target_file_id.
+ * `count` must equal target_ver - orig_ver and target_ver must exceed
+ * orig_ver; a NULL array is GN_E_ILLEGAL_ARG. On failure *out_handle is left
+ * untouched. */
+GN_API int32_t gn_version_handler_open(uint64_t *out_handle, const char *const *paths,
+                                       uint32_t count, int64_t target_file_id,
+                                       int32_t target_ver, int32_t orig_ver);
+
+/* Original file id / buffer count, both taken from the first version file. */
+GN_API int32_t gn_version_handler_get_original_file_id(uint64_t handle, int64_t *out);
+GN_API int32_t gn_version_handler_get_original_buffer_count(uint64_t handle, int32_t *out);
+
+/* Two-phase original free-index list in ascending order. */
+GN_API int32_t gn_version_handler_get_free_indexes(uint64_t handle, int32_t *buf,
+                                                   uint32_t cap, uint32_t *out_len);
+
+/* Two-phase packed NUL-terminated UTF-8 parameter names of the first version
+ * file in on-disk storage order, reserved ~VF. keys included. *out_bytes counts
+ * the terminating NUL of every name. Java rebuilds Hashtable enumeration order
+ * itself; this order is never the product order. */
+GN_API int32_t gn_version_handler_get_old_parameter_names(uint64_t handle, char *buf,
+                                                          uint32_t cap, uint32_t *out_bytes,
+                                                          uint32_t *out_count);
+
+/* Value of a first-version-file parameter; an absent name reports
+ * GN_E_NO_SUCH_ELEMENT. */
+GN_API int32_t gn_version_handler_get_old_parameter(uint64_t handle, const char *name_utf8,
+                                                    int32_t *out);
+
+/* Two-phase original buffer lookup. On GN_OK the metadata is always written:
+ * a free or payload-less buffer reports *out_empty = 1, *out_id = -1 and
+ * *out_size = 0 while reading no payload; a stored buffer reports
+ * *out_empty = 0, its block id and the owning version file's buffer size.
+ * data == NULL or cap < *out_size stops after the metadata, so callers retry
+ * with at least *out_size bytes. An index the chain never modified reports
+ * GN_E_NO_SUCH_ELEMENT and leaves the output parameters untouched. */
+GN_API int32_t gn_version_handler_get_old_buffer(uint64_t handle, int32_t index,
+                                                 uint8_t *data, uint32_t cap,
+                                                 uint32_t *out_size, int32_t *out_id,
+                                                 int32_t *out_empty);
+
+/* Two-phase forward modified-buffer bit map of the original buffer file. */
+GN_API int32_t gn_version_handler_get_forward_mod_map(uint64_t handle, uint8_t *buf,
+                                                      uint32_t cap, uint32_t *out_len);
+
+GN_API int32_t gn_version_handler_close(uint64_t handle);   /* idempotent */
+GN_API int32_t gn_version_handler_dispose(uint64_t handle); /* idempotent */
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif
