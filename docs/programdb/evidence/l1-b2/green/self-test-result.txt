@@ -1,0 +1,1 @@
+PASS restored stage enforcement and real crash/reopen verification

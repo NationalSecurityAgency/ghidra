@@ -1,0 +1,1 @@
+EXPECTED RED: mutation removed B2_STAGE snapshot; harness timed out awaiting stage proof

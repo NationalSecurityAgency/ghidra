@@ -1,0 +1,1 @@
+GREEN snapshot stage proof and valid=1

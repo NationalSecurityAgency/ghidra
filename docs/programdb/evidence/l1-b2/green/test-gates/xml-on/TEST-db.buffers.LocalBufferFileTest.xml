@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.LocalBufferFileTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-11-28T08:03:09.537Z" hostname="WZQ" time="1.104">
+  <properties/>
+  <testcase name="testTempFile" classname="db.buffers.LocalBufferFileTest" time="0.818"/>
+  <testcase name="testFileSave" classname="db.buffers.LocalBufferFileTest" time="0.146"/>
+  <testcase name="testFileModify" classname="db.buffers.LocalBufferFileTest" time="0.132"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1b2\Ghidra\Framework\DB\build\qiang-ghidra\test_cc918824-efd3-4d0b-8e29-2263d6a9f976\temp.data
+17:03:10 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b2/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+17:03:10 INFO  Using log file: D:\prog\github\ghidra-l1b2\Ghidra\Framework\DB\build\qiang-ghidra\test_cc918824-efd3-4d0b-8e29-2263d6a9f976\temp.data\application.log   (LoggingInitialization.java:56) 
+17:03:10 DEBUG Sat Nov 28 17:03:10 JST 2026
+***** STARTING Test: LocalBufferFileTest - testTempFile *****   (AbstractGenericTest.java:121) 
+17:03:10 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testTempFile ✓	   (AbstractGenericTest.java:121) 
+17:03:10 DEBUG Sat Nov 28 17:03:10 JST 2026
+***** STARTING Test: LocalBufferFileTest - testFileSave *****   (AbstractGenericTest.java:121) 
+17:03:10 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testFileSave ✓	   (AbstractGenericTest.java:121) 
+17:03:10 DEBUG Sat Nov 28 17:03:10 JST 2026
+***** STARTING Test: LocalBufferFileTest - testFileModify *****   (AbstractGenericTest.java:121) 
+17:03:10 DEBUG 	✓ PASSED Test: LocalBufferFileTest - testFileModify ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

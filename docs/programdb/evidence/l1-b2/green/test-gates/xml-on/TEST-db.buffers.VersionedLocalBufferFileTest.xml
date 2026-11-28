@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.VersionedLocalBufferFileTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-11-28T08:03:13.674Z" hostname="WZQ" time="5.152">
+  <properties/>
+  <testcase name="testPrivateModify" classname="db.buffers.VersionedLocalBufferFileTest" time="1.11"/>
+  <testcase name="testVersionLocalExpansionUpdate" classname="db.buffers.VersionedLocalBufferFileTest" time="0.74"/>
+  <testcase name="testVersionQuickUpdate" classname="db.buffers.VersionedLocalBufferFileTest" time="0.432"/>
+  <testcase name="testOldVersionOpen" classname="db.buffers.VersionedLocalBufferFileTest" time="0.43"/>
+  <testcase name="testVersionLocalUpdate" classname="db.buffers.VersionedLocalBufferFileTest" time="0.731"/>
+  <testcase name="testVersionLocalExpansionUpdate2" classname="db.buffers.VersionedLocalBufferFileTest" time="0.841"/>
+  <testcase name="testVersionLocalTruncationUpdate" classname="db.buffers.VersionedLocalBufferFileTest" time="0.734"/>
+  <testcase name="testVersionedFileCreateAndCopy" classname="db.buffers.VersionedLocalBufferFileTest" time="0.127"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1b2\Ghidra\Framework\DB\build\qiang-ghidra\test_92d3e265-f283-4cc6-9322-5c371ac7d5c0\temp.data
+17:03:14 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b2/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+17:03:14 INFO  Using log file: D:\prog\github\ghidra-l1b2\Ghidra\Framework\DB\build\qiang-ghidra\test_92d3e265-f283-4cc6-9322-5c371ac7d5c0\temp.data\application.log   (LoggingInitialization.java:56) 
+17:03:14 DEBUG Sat Nov 28 17:03:14 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testPrivateModify *****   (AbstractGenericTest.java:121) 
+17:03:14 INFO  L1-B1 native change-map backend ACTIVE   (NativeChangeMapBackend.java:117) 
+17:03:14 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testPrivateModify ✓	   (AbstractGenericTest.java:121) 
+17:03:14 DEBUG Sat Nov 28 17:03:14 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate *****   (AbstractGenericTest.java:121) 
+17:03:15 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate ✓	   (AbstractGenericTest.java:121) 
+17:03:15 DEBUG Sat Nov 28 17:03:15 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testVersionQuickUpdate *****   (AbstractGenericTest.java:121) 
+17:03:15 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionQuickUpdate ✓	   (AbstractGenericTest.java:121) 
+17:03:15 DEBUG Sat Nov 28 17:03:15 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testOldVersionOpen *****   (AbstractGenericTest.java:121) 
+17:03:16 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testOldVersionOpen ✓	   (AbstractGenericTest.java:121) 
+17:03:16 DEBUG Sat Nov 28 17:03:16 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalUpdate *****   (AbstractGenericTest.java:121) 
+17:03:17 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalUpdate ✓	   (AbstractGenericTest.java:121) 
+17:03:17 DEBUG Sat Nov 28 17:03:17 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate2 *****   (AbstractGenericTest.java:121) 
+17:03:17 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalExpansionUpdate2 ✓	   (AbstractGenericTest.java:121) 
+17:03:17 DEBUG Sat Nov 28 17:03:17 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testVersionLocalTruncationUpdate *****   (AbstractGenericTest.java:121) 
+17:03:18 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionLocalTruncationUpdate ✓	   (AbstractGenericTest.java:121) 
+17:03:18 DEBUG Sat Nov 28 17:03:18 JST 2026
+***** STARTING Test: VersionedLocalBufferFileTest - testVersionedFileCreateAndCopy *****   (AbstractGenericTest.java:121) 
+17:03:18 DEBUG 	✓ PASSED Test: VersionedLocalBufferFileTest - testVersionedFileCreateAndCopy ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

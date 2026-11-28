@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.RecoveryFileTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-11-28T08:02:16.355Z" hostname="WZQ" time="5.463">
+  <properties/>
+  <testcase name="testRecoveryAfterUndo" classname="db.buffers.RecoveryFileTest" time="1.416"/>
+  <testcase name="testRecoveryAfterMultiUndo" classname="db.buffers.RecoveryFileTest" time="0.64"/>
+  <testcase name="testJavaSnapshotCloseFailureKeepsModifiedFlagAndRetries" classname="db.buffers.RecoveryFileTest" time="0.133"/>
+  <testcase name="testStartSnapshotFailureRollsBackSlot" classname="db.buffers.RecoveryFileTest" time="0.129"/>
+  <testcase name="testCheckedSourceSwitchCleanupDeleteFailureLeavesInvalidSnapshot" classname="db.buffers.RecoveryFileTest" time="0.135"/>
+  <testcase name="testRecoveryIoFailureQuarantinesManager" classname="db.buffers.RecoveryFileTest" time="0.13"/>
+  <testcase name="testJavaPreValidCloseSyncFailureCleansUpAndRetries" classname="db.buffers.RecoveryFileTest" time="0.128"/>
+  <testcase name="testEndSnapshotPropagatesCloseFailure" classname="db.buffers.RecoveryFileTest" time="0.129"/>
+  <testcase name="testJavaPostValidCloseSyncFailureCleansUpAndRetries" classname="db.buffers.RecoveryFileTest" time="0.13"/>
+  <testcase name="testAbortRemovesSnapshotAndChangeSet" classname="db.buffers.RecoveryFileTest" time="0.128"/>
+  <testcase name="testCrossDirectorySaveAsRebindsLaterSnapshots" classname="db.buffers.RecoveryFileTest" time="0.128"/>
+  <testcase name="testRecovery" classname="db.buffers.RecoveryFileTest" time="0.529"/>
+  <testcase name="testDeleteFailureWarnsAndClearRemainsBestEffort" classname="db.buffers.RecoveryFileTest" time="0.128"/>
+  <testcase name="testCheckedSaveAsCleanupDeleteFailureLeavesInvalidSnapshot" classname="db.buffers.RecoveryFileTest" time="0.129"/>
+  <testcase name="testSameTimestampDiscardsBothAndMissingChangeDoesNotRecover" classname="db.buffers.RecoveryFileTest" time="0.229"/>
+  <testcase name="testRecoveryWithSave" classname="db.buffers.RecoveryFileTest" time="0.831"/>
+  <testcase name="testInvalidateSnapshotMakesOldSnapshotUnrecoverable" classname="db.buffers.RecoveryFileTest" time="0.127"/>
+  <testcase name="testCheckedInvalidationPropagatesSyncFailure" classname="db.buffers.RecoveryFileTest" time="0.127"/>
+  <testcase name="testCancellationDuringSnapshotFinalizationAbortsSnapshot" classname="db.buffers.RecoveryFileTest" time="0.128"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data
+17:02:17 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b2/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+17:02:17 INFO  Using log file: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\application.log   (LoggingInitialization.java:56) 
+17:02:17 DEBUG Sat Nov 28 17:02:17 JST 2026
+***** STARTING Test: RecoveryFileTest - testRecoveryAfterUndo *****   (AbstractGenericTest.java:121) 
+Added 507 buffers
+17:02:17 INFO  Sat Nov 28 17:02:17 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+Deleted 2788 buffers
+Modified 140 buffers
+17:02:17 INFO  Sat Nov 28 17:02:17 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+Modified 139 buffers
+17:02:17 INFO  Sat Nov 28 17:02:17 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+Modified 279 buffers
+17:02:17 INFO  Sat Nov 28 17:02:17 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+17:02:17 INFO  Sat Nov 28 17:02:17 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:17 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\db.1.gbf   (RecoveryMgr.java:86) 
+17:02:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:17 DEBUG 	✓ PASSED Test: RecoveryFileTest - testRecoveryAfterUndo ✓	   (AbstractGenericTest.java:121) 
+17:02:17 DEBUG Sat Nov 28 17:02:17 JST 2026
+***** STARTING Test: RecoveryFileTest - testRecoveryAfterMultiUndo *****   (AbstractGenericTest.java:121) 
+Added 507 buffers
+17:02:18 INFO  Sat Nov 28 17:02:18 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+Deleted 2788 buffers
+Modified 140 buffers
+17:02:18 INFO  Sat Nov 28 17:02:18 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+Modified 139 buffers
+17:02:18 INFO  Sat Nov 28 17:02:18 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+Modified 279 buffers
+17:02:18 INFO  Sat Nov 28 17:02:18 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+17:02:18 INFO  Sat Nov 28 17:02:18 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:18 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\db.1.gbf   (RecoveryMgr.java:86) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG 	✓ PASSED Test: RecoveryFileTest - testRecoveryAfterMultiUndo ✓	   (AbstractGenericTest.java:121) 
+17:02:18 DEBUG Sat Nov 28 17:02:18 JST 2026
+***** STARTING Test: RecoveryFileTest - testJavaSnapshotCloseFailureKeepsModifiedFlagAndRetries *****   (AbstractGenericTest.java:121) 
+17:02:18 INFO  Sat Nov 28 17:02:18 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG 	✓ PASSED Test: RecoveryFileTest - testJavaSnapshotCloseFailureKeepsModifiedFlagAndRetries ✓	   (AbstractGenericTest.java:121) 
+17:02:18 DEBUG Sat Nov 28 17:02:18 JST 2026
+***** STARTING Test: RecoveryFileTest - testStartSnapshotFailureRollsBackSlot *****   (AbstractGenericTest.java:121) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG 	✓ PASSED Test: RecoveryFileTest - testStartSnapshotFailureRollsBackSlot ✓	   (AbstractGenericTest.java:121) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG Sat Nov 28 17:02:18 JST 2026
+***** STARTING Test: RecoveryFileTest - testCheckedSourceSwitchCleanupDeleteFailureLeavesInvalidSnapshot *****   (AbstractGenericTest.java:121) 
+17:02:18 INFO  Sat Nov 28 17:02:18 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG 	✓ PASSED Test: RecoveryFileTest - testCheckedSourceSwitchCleanupDeleteFailureLeavesInvalidSnapshot ✓	   (AbstractGenericTest.java:121) 
+17:02:18 DEBUG Sat Nov 28 17:02:18 JST 2026
+***** STARTING Test: RecoveryFileTest - testRecoveryIoFailureQuarantinesManager *****   (AbstractGenericTest.java:121) 
+17:02:18 ERROR Buffer file recover failed using: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\bad.grf   (JavaBufferMgr.java:1770) 
+17:02:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:18 DEBUG 	✓ PASSED Test: RecoveryFileTest - testRecoveryIoFailureQuarantinesManager ✓	   (AbstractGenericTest.java:121) 
+17:02:18 DEBUG Sat Nov 28 17:02:18 JST 2026
+***** STARTING Test: RecoveryFileTest - testJavaPreValidCloseSyncFailureCleansUpAndRetries *****   (AbstractGenericTest.java:121) 
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+17:02:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:19 DEBUG 	✓ PASSED Test: RecoveryFileTest - testJavaPreValidCloseSyncFailureCleansUpAndRetries ✓	   (AbstractGenericTest.java:121) 
+17:02:19 DEBUG Sat Nov 28 17:02:19 JST 2026
+***** STARTING Test: RecoveryFileTest - testEndSnapshotPropagatesCloseFailure *****   (AbstractGenericTest.java:121) 
+17:02:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:19 DEBUG 	✓ PASSED Test: RecoveryFileTest - testEndSnapshotPropagatesCloseFailure ✓	   (AbstractGenericTest.java:121) 
+17:02:19 DEBUG Sat Nov 28 17:02:19 JST 2026
+***** STARTING Test: RecoveryFileTest - testJavaPostValidCloseSyncFailureCleansUpAndRetries *****   (AbstractGenericTest.java:121) 
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+17:02:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:19 DEBUG 	✓ PASSED Test: RecoveryFileTest - testJavaPostValidCloseSyncFailureCleansUpAndRetries ✓	   (AbstractGenericTest.java:121) 
+17:02:19 DEBUG Sat Nov 28 17:02:19 JST 2026
+***** STARTING Test: RecoveryFileTest - testAbortRemovesSnapshotAndChangeSet *****   (AbstractGenericTest.java:121) 
+17:02:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:19 DEBUG 	✓ PASSED Test: RecoveryFileTest - testAbortRemovesSnapshotAndChangeSet ✓	   (AbstractGenericTest.java:121) 
+17:02:19 DEBUG Sat Nov 28 17:02:19 JST 2026
+***** STARTING Test: RecoveryFileTest - testCrossDirectorySaveAsRebindsLaterSnapshots *****   (AbstractGenericTest.java:121) 
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\new-source\snapshotA.grf   (RecoveryMgr.java:451) 
+17:02:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:19 DEBUG 	✓ PASSED Test: RecoveryFileTest - testCrossDirectorySaveAsRebindsLaterSnapshots ✓	   (AbstractGenericTest.java:121) 
+17:02:19 DEBUG Sat Nov 28 17:02:19 JST 2026
+***** STARTING Test: RecoveryFileTest - testRecovery *****   (AbstractGenericTest.java:121) 
+Added 507 buffers
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+Deleted 2788 buffers
+Modified 140 buffers
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+Modified 139 buffers
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotA.grf   (RecoveryMgr.java:451) 
+Modified 279 buffers
+17:02:19 INFO  Sat Nov 28 17:02:19 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\snapshotB.grf   (RecoveryMgr.java:451) 
+17:02:19 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_650d31dc-fa39-4ef8-8996-7f461c7c235e\temp.data\test\db.1.gbf   (RecoveryMgr.java:86) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG 	✓ PASSED Test: RecoveryFileTest - testRecovery ✓	   (AbstractGenericTest.java:121) 
+17:02:20 DEBUG Sat Nov 28 17:02:20 JST 2026
+***** STARTING Test: RecoveryFileTest - testDeleteFailureWarnsAndClearRemainsBestEffort *****   (AbstractGenericTest.java:121) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG 	✓ PASSED Test: RecoveryFileTest - testDeleteFailureWarnsAndClearRemainsBestEffort ✓	   (AbstractGenericTest.java:121) 
+17:02:20 DEBUG Sat Nov 28 17:02:20 JST 2026
+***** STARTING Test: RecoveryFileTest - testCheckedSaveAsCleanupDeleteFailureLeavesInvalidSnapshot *****   (AbstractGenericTest.java:121) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG 	✓ PASSED Test: RecoveryFileTest - testCheckedSaveAsCleanupDeleteFailureLeavesInvalidSnapshot ✓	   (AbstractGenericTest.java:121) 
+17:02:20 DEBUG Sat Nov 28 17:02:20 JST 2026
+***** STARTING Test: RecoveryFileTest - testSameTimestampDiscardsBothAndMissingChangeDoesNotRecover *****   (AbstractGenericTest.java:121) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:20 DEBUG 	✓ PASSED Test: RecoveryFileTest - testSameTimestampDiscardsBothAndMissingChangeDoesNotRecover ✓	   (AbstractGenericTest.java:121) 
+17:02:20 DEBUG Sat Nov 28 17:02:20 JST 2026
+***** STARTING Test: RecoveryFileTest - testRecoveryWithSave *****   (AbstractGenericTest.java:121) 
+Added 507 buffers
+Deleted 2788 buffers
+Modified 140 buffers
+Modified 139 buffers
+Modified 279 buffers
+17:02:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:597) 
+17:02:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:21 DEBUG 	✓ PASSED Test: RecoveryFileTest - testRecoveryWithSave ✓	   (AbstractGenericTest.java:121) 
+17:02:21 DEBUG Sat Nov 28 17:02:21 JST 2026
+***** STARTING Test: RecoveryFileTest - testInvalidateSnapshotMakesOldSnapshotUnrecoverable *****   (AbstractGenericTest.java:121) 
+17:02:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:21 DEBUG 	✓ PASSED Test: RecoveryFileTest - testInvalidateSnapshotMakesOldSnapshotUnrecoverable ✓	   (AbstractGenericTest.java:121) 
+17:02:21 DEBUG Sat Nov 28 17:02:21 JST 2026
+***** STARTING Test: RecoveryFileTest - testCheckedInvalidationPropagatesSyncFailure *****   (AbstractGenericTest.java:121) 
+17:02:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:21 DEBUG 	✓ PASSED Test: RecoveryFileTest - testCheckedInvalidationPropagatesSyncFailure ✓	   (AbstractGenericTest.java:121) 
+17:02:21 DEBUG Sat Nov 28 17:02:21 JST 2026
+***** STARTING Test: RecoveryFileTest - testCancellationDuringSnapshotFinalizationAbortsSnapshot *****   (AbstractGenericTest.java:121) 
+17:02:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:597) 
+17:02:21 DEBUG 	✓ PASSED Test: RecoveryFileTest - testCancellationDuringSnapshotFinalizationAbortsSnapshot ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

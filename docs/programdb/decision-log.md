@@ -2,7 +2,34 @@
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
-> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA52 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA54 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+
+## DA54 — L1 B2 实现与 G5 崩溃恢复验收通过（2026-11-28）
+
+依据：`design/l1-b2-design.md`（DA51/DA53）、`L1-B2-ACCEPTANCE.md`、分支 `l1/b2` 产品代码基线 `5b8cf853e1dd25ab26d9cc23a0cdeffb24edb580`。
+
+### 决定
+
+- **B2 功能验收通过**：Rust `RecoveryFile` 格式/耐久性、`gn_recovery_*` ABI、原生 `Bm` 恢复应用、Java `RecoveryMgr` A/B 编排与 `BufferMgr` native managed 恢复接线均已落地；RecoveryMgr 编排保留在 Java，Rust 拥有格式、buffer 数据面与 Bm 应用（方案 A 口径不变）。
+- **G5 真实 ProgramDB 门禁通过**：单一干净运行完成 10 个杀点 × attempt 1：explicit snapshot、A-write、B-write、pre-save、change-data、save/check-in rename、source switch、Windows lock/delete/rename。每点均来自 fresh copy、唯一 `-Db2g5.runId` 硬杀、native ON 重开；无 skip、无超时、无含糊证据。
+- **语义与默认值门禁通过**：golden 为 clean analyzed prepared reopen（86 functions / 86 decompiled，`expected-count.txt` 由其派生）；所有候选 `RESULT: PASS`、`SECTIONS: 8/8`、`KNOWN-ND=0`、decompiled exact 86、无截断 section。B1-off Java control 为 `impl=JAVA`/`handleCalls=0` 且仍写出有效 Java snapshot；fresh JVM 双属性 unset 为 `impl=JAVA`/`nativeHandleCalls=0`；scoped 日志无 change-map fallback WARN、无 B1「无崩溃恢复」WARN。
+- 生产开关 `ghidra.db.nativeBufferMgr.enabled`、`ghidra.db.nativeManaged.enabled` 继续默认关闭；G6 不在 B2 范围，未跑 G6 前不得开启。
+- 取证期修正均为 test-only harness：lock-fail 外部锁改为拒写允读（invalidation 必败、有效性探针可读）；Java control 接受 `B2_SNAPSHOT_DONE`；`defaults-probe` 先于 native 期望判定；每 case 先清 3 个 attempt 目录；首次 import 启用分析、后续 `-noanalysis`。产品代码未因取证改动。
+
+### 证据
+
+- Rust `cargo test --lib`：192 passed / 0 failed / 0 ignored。
+- DB 双模式：五类 41/41 × 2；含 `RecoveryDBTest` 6/6 与 `RecoveryFileTest` 19/19 × 2，JUnit XML 全部 0 failure/error/skip。
+- G5 `green/gate-summary.txt`：`B2 G5 PASS; B2 excludes G6; production defaults remain off`；`run9.log` `EXIT=0`；`attempts.json` 10/10 PASS attempt 1；逐 case `stage-proof.txt`、`files-*.json`、`verify/verify.log`、`verify/compare.log` 见 `docs/programdb/evidence/l1-b2/green/`。
+- 红绿自证：`-SelfTestOnly` PASS（`green/self-test-result.txt`）；RED 删除 stage 标记按预期超时 FAIL；GREEN 真 crash/reopen 通过；driver 还原哈希 `181E27E8…` 与当前文件一致。
+- 运行时 overlay 与 hash：`DB.jar` `B501D8E0…`、DLL `23CCCEF5…`；运行后主仓库按 backup 逐字节还原（`C345E8A1…` / `4FC2B280…`）。DLL 导出含 `gn_recovery_*` 25、`gn_bmgr_*` 37。
+- 完整命令、环境与 captured output 见 `docs/programdb/L1-B2-ACCEPTANCE.md`。
+
+### 状态
+
+- DA54：已落地。B2 收官；B3 VersionFile/Handler 与 G6 按 DA51 继续。生产开关仍默认关闭。
+
+---
 
 ## DA53 — L1 B1 实现与功能验收通过（2026-11-28）
 
@@ -28,6 +55,7 @@
 
 ### 状态
 
+- DA54：已落地。B2 收官（G5 10/10、语义 8/8、双模式与默认关闭闸门全绿）；B3 VersionFile/Handler 与 G6 按 DA51 继续，生产开关仍默认关闭。
 - DA53：已落地。B1 收官；B2 RecoveryFile/RecoveryMgr 与 B3 VersionFile/Handler 按 DA51 继续。
 
 ---
@@ -1040,4 +1068,4 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 - DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
 - DA40：已落地（用户 m11955 三点修正：余量比错对象、L1 漏 change-map 前提、页批量收益算高；§7.5 重写为「前提 0 + 创建带回第一页 + 2.6M/0.8 µs + 有条件可行」；归因实验 task-3 与 iterNext 复测 task-4 已派发）。
 - DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
-- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移）；B1 已由 DA53 实现并验收通过，B2/B3 待实施；A4/A5/A6/C1/C2 待决**。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移）；B1 已由 DA53 实现并验收通过，B2 已由 DA54 实现并验收通过（G5 10/10、语义 8/8），B3 待实施；A4/A5/A6/C1/C2 待决**。

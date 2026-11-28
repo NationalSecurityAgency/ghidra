@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.RecoveryDBTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-11-28T08:03:46.447Z" hostname="WZQ" time="2.595">
+  <properties/>
+  <testcase name="testRecovery" classname="db.RecoveryDBTest" time="1.324"/>
+  <testcase name="testRecoveryChangeSetAndModifiedSinceSnapshot" classname="db.RecoveryDBTest" time="0.24"/>
+  <testcase name="testCancelledRecoveryQuarantinesNativeManager" classname="db.RecoveryDBTest" time="0.234"/>
+  <testcase name="testRecoveryWithUndoRedo" classname="db.RecoveryDBTest" time="0.231"/>
+  <testcase name="testRecoveryWithSave" classname="db.RecoveryDBTest" time="0.33"/>
+  <testcase name="testRecoveryWithUndo" classname="db.RecoveryDBTest" time="0.228"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data
+17:03:47 INFO  Using log config file: file:/D:/prog/github/ghidra-l1b2/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+17:03:47 INFO  Using log file: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\application.log   (LoggingInitialization.java:56) 
+17:03:47 DEBUG Sat Nov 28 17:03:47 JST 2026
+***** STARTING Test: RecoveryDBTest - testRecovery *****   (AbstractGenericTest.java:121) 
+17:03:47 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1b2\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:354) 
+17:03:47 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:299) 
+17:03:47 INFO  /testDb: file created   (LocalDatabaseItem.java:269) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12   (BufferMgr.java:607) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=12   (BufferMgr.java:607) 
+17:03:47 INFO  L1-B2 native recovery backend ACTIVE   (NativeRecoveryBackend.java:178) 
+17:03:47 INFO  Sat Nov 28 17:03:47 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:47 INFO  Sat Nov 28 17:03:47 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotB.grf   (RecoveryMgr.java:451) 
+17:03:47 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\db.1.gbf   (RecoveryMgr.java:86) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=16177   (BufferMgr.java:607) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12009   (BufferMgr.java:607) 
+17:03:47 DEBUG 	✓ PASSED Test: RecoveryDBTest - testRecovery ✓	   (AbstractGenericTest.java:121) 
+17:03:47 DEBUG Sat Nov 28 17:03:47 JST 2026
+***** STARTING Test: RecoveryDBTest - testRecoveryChangeSetAndModifiedSinceSnapshot *****   (AbstractGenericTest.java:121) 
+17:03:47 INFO  /testDb: file created   (LocalDatabaseItem.java:269) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12   (BufferMgr.java:607) 
+17:03:47 INFO  Sat Nov 28 17:03:47 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:47 INFO  Sat Nov 28 17:03:47 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotB.grf   (RecoveryMgr.java:451) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=21   (BufferMgr.java:607) 
+17:03:47 INFO  Sat Nov 28 17:03:47 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:47 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\db.1.gbf   (RecoveryMgr.java:86) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=8   (BufferMgr.java:607) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=115   (BufferMgr.java:607) 
+17:03:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=9   (BufferMgr.java:607) 
+17:03:48 DEBUG 	✓ PASSED Test: RecoveryDBTest - testRecoveryChangeSetAndModifiedSinceSnapshot ✓	   (AbstractGenericTest.java:121) 
+17:03:48 DEBUG Sat Nov 28 17:03:48 JST 2026
+***** STARTING Test: RecoveryDBTest - testCancelledRecoveryQuarantinesNativeManager *****   (AbstractGenericTest.java:121) 
+17:03:48 INFO  /testDb: file created   (LocalDatabaseItem.java:269) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12   (BufferMgr.java:607) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotB.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\db.1.gbf   (RecoveryMgr.java:86) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=97   (BufferMgr.java:607) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:607) 
+17:03:48 DEBUG 	✓ PASSED Test: RecoveryDBTest - testCancelledRecoveryQuarantinesNativeManager ✓	   (AbstractGenericTest.java:121) 
+17:03:48 DEBUG Sat Nov 28 17:03:48 JST 2026
+***** STARTING Test: RecoveryDBTest - testRecoveryWithUndoRedo *****   (AbstractGenericTest.java:121) 
+17:03:48 INFO  /testDb: file created   (LocalDatabaseItem.java:269) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12   (BufferMgr.java:607) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotB.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotB.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\db.1.gbf   (RecoveryMgr.java:86) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=16645   (BufferMgr.java:607) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12009   (BufferMgr.java:607) 
+17:03:48 DEBUG 	✓ PASSED Test: RecoveryDBTest - testRecoveryWithUndoRedo ✓	   (AbstractGenericTest.java:121) 
+17:03:48 DEBUG Sat Nov 28 17:03:48 JST 2026
+***** STARTING Test: RecoveryDBTest - testRecoveryWithSave *****   (AbstractGenericTest.java:121) 
+17:03:48 INFO  /testDb: file created   (LocalDatabaseItem.java:269) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12   (BufferMgr.java:607) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotB.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\db.1.gbf   (RecoveryMgr.java:86) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=10   (BufferMgr.java:607) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=16177   (BufferMgr.java:607) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12008   (BufferMgr.java:607) 
+17:03:48 DEBUG 	✓ PASSED Test: RecoveryDBTest - testRecoveryWithSave ✓	   (AbstractGenericTest.java:121) 
+17:03:48 DEBUG Sat Nov 28 17:03:48 JST 2026
+***** STARTING Test: RecoveryDBTest - testRecoveryWithUndo *****   (AbstractGenericTest.java:121) 
+17:03:48 INFO  /testDb: file created   (LocalDatabaseItem.java:269) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12   (BufferMgr.java:607) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotB.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Sat Nov 28 17:03:48 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\snapshotA.grf   (RecoveryMgr.java:451) 
+17:03:48 INFO  Applying buffer file recovery data: D:\prog\github\ghidra-l1b2\Ghidra\Framework\FileSystem\build\qiang-ghidra\test_9acca41f-5b8b-4352-bc0b-55df22fac908\temp.data\test\00\~00000000.db\db.1.gbf   (RecoveryMgr.java:86) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=16339   (BufferMgr.java:607) 
+17:03:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=6007   (BufferMgr.java:607) 
+17:03:49 DEBUG 	✓ PASSED Test: RecoveryDBTest - testRecoveryWithUndo ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

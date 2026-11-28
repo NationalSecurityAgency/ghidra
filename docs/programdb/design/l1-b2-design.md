@@ -1,7 +1,7 @@
 # L1 B2 详细设计：native 崩溃恢复
 
 日期：2026-11-28（Asia/Tokyo）
-状态：**草案，待独立 builder check 与用户批准**
+状态：**已评审并批准（DA51/DA53）；已实现并通过 G5 验收（DA54）**
 依据：`l1-design.md` §2.2（DA51）、DA53、`l1-step1-cost-estimate.md` §2/§3/§5/§8。
 
 ## 1. 意图与边界

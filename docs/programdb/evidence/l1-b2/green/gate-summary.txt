@@ -1,0 +1,1 @@
+B2 G5 PASS; B2 excludes G6; production defaults remain off

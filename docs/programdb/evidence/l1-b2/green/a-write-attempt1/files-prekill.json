@@ -1,0 +1,37 @@
+﻿[
+    {
+        "Name":  "change.data.gbf",
+        "Length":  32768,
+        "LastWriteTimeUtc":  "\/Date(1795852196851)\/"
+    },
+    {
+        "Name":  "change.map.gbf",
+        "Length":  32768,
+        "LastWriteTimeUtc":  "\/Date(1795852196887)\/"
+    },
+    {
+        "Name":  "changeA.grf",
+        "Length":  65536,
+        "LastWriteTimeUtc":  "\/Date(1795852255585)\/"
+    },
+    {
+        "Name":  "db.1.gbf",
+        "Length":  2195456,
+        "LastWriteTimeUtc":  "\/Date(1795852186017)\/"
+    },
+    {
+        "Name":  "db.2.gbf",
+        "Length":  2195456,
+        "LastWriteTimeUtc":  "\/Date(1795852196892)\/"
+    },
+    {
+        "Name":  "snapshotA.grf",
+        "Length":  16384,
+        "LastWriteTimeUtc":  "\/Date(1795852255568)\/"
+    },
+    {
+        "Name":  "tmp6698010252760907982.ps",
+        "Length":  0,
+        "LastWriteTimeUtc":  "\/Date(1795852249207)\/"
+    }
+]

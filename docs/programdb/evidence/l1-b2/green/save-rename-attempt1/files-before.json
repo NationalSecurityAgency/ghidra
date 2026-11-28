@@ -1,0 +1,22 @@
+﻿[
+    {
+        "Name":  "change.data.gbf",
+        "Length":  32768,
+        "LastWriteTimeUtc":  "\/Date(1795852196851)\/"
+    },
+    {
+        "Name":  "change.map.gbf",
+        "Length":  32768,
+        "LastWriteTimeUtc":  "\/Date(1795852196887)\/"
+    },
+    {
+        "Name":  "db.1.gbf",
+        "Length":  2195456,
+        "LastWriteTimeUtc":  "\/Date(1795852186017)\/"
+    },
+    {
+        "Name":  "db.2.gbf",
+        "Length":  2195456,
+        "LastWriteTimeUtc":  "\/Date(1795852196892)\/"
+    }
+]
