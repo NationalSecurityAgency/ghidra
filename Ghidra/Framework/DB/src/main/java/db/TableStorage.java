@@ -1,0 +1,164 @@
+/* ###
+ * IP: GHIDRA
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package db;
+
+import java.io.IOException;
+
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.TaskMonitor;
+
+/**
+ * <code>TableStorage</code> is the package-private seam which lets {@link Table}
+ * route a subset of its operations to a native table backend (design
+ * {@code docs/programdb/design/l1-table-dbrecord-design.md} §5.1).
+ * <p>
+ * Only the operations a native B+ tree can replace are described here. The Java
+ * primary table implementation is <b>not</b> moved behind this interface: when
+ * no native backend is selected {@link Table} keeps executing its existing
+ * {@link LongKeyRecordNode} code. That keeps the diff and the regression surface
+ * of the Java path at zero (design §5.1, decision DA58.5).
+ * <p>
+ * The interface returns {@link DBRecord} rather than a byte array on purpose, so
+ * {@link DBRecordCodec} stays in a single place - the native implementation.
+ * The native ABI still carries record bodies as opaque bytes.
+ * <p>
+ * Implementations are not required to be thread safe: {@link Table} calls all
+ * storage methods while holding the {@link DBHandle} lock, exactly as it does
+ * for the Java node code.
+ */
+interface TableStorage extends AutoCloseable {
+
+	/**
+	 * Implementation identifier for tests and debug logging.
+	 * @return {@code "NATIVE"} for the native backend
+	 */
+	String impl();
+
+	/**
+	 * Number of native calls issued through this storage so far. Zero for a
+	 * storage which does not leave the JVM.
+	 * @return monotonic call count
+	 */
+	long nativeCalls();
+
+	/**
+	 * Read a record.
+	 * @param key primary key
+	 * @return decoded record, or null when the key is not present
+	 * @throws IOException database IO error
+	 */
+	DBRecord get(long key) throws IOException;
+
+	/**
+	 * Determine if a key is present.
+	 * @param key primary key
+	 * @return true if the record exists
+	 * @throws IOException database IO error
+	 */
+	boolean has(long key) throws IOException;
+
+	/**
+	 * Store a record, replacing any record with the same key.
+	 * @param record record to store (its schema must match this storage)
+	 * @return new root buffer id and whether the key was inserted
+	 * @throws IOException database IO error
+	 */
+	PutResult put(DBRecord record) throws IOException;
+
+	/**
+	 * Delete a record.
+	 * @param key primary key
+	 * @return new root buffer id and whether a record was deleted
+	 * @throws IOException database IO error
+	 */
+	DeleteResult delete(long key) throws IOException;
+
+	/**
+	 * Create a bidirectional iterator over an inclusive key range.
+	 * @param minKey minimum key (inclusive)
+	 * @param maxKey maximum key (inclusive)
+	 * @param startKey initial position
+	 * @param startInclusive false to start strictly beyond <code>startKey</code>
+	 * (the before/after cursors of {@link Table})
+	 * @param forward true for a forward initial position, false for reverse
+	 * @return record iterator with the same contract as the Java iterators
+	 * @throws IOException database IO error
+	 */
+	RecordIterator iterator(long minKey, long maxKey, long startKey, boolean startInclusive,
+			boolean forward) throws IOException;
+
+	/**
+	 * Table node statistics. The returned object deliberately leaves
+	 * {@link TableStatistics#name} and {@link TableStatistics#indexColumn}
+	 * untouched: those are Java metadata which the caller fills in.
+	 * @return statistics of the primary table
+	 * @throws IOException database IO error
+	 */
+	TableStatistics getStatistics() throws IOException;
+
+	/**
+	 * Structural self check of the primary table.
+	 * @param monitor task monitor (may be null or {@link TaskMonitor#DUMMY})
+	 * @return true if the structure is consistent
+	 * @throws IOException database IO error
+	 * @throws CancelledException if the monitor cancelled the check
+	 */
+	boolean isConsistent(TaskMonitor monitor) throws IOException, CancelledException;
+
+	/**
+	 * Release every native resource of this storage, including all iterators
+	 * created by it. Idempotent; later operations report a closed storage.
+	 */
+	@Override
+	void close();
+
+	/**
+	 * Result of a {@link TableStorage#put(DBRecord)}: the (possibly new) root
+	 * buffer id of the primary tree plus the insert flag used to maintain the
+	 * record count.
+	 */
+	final class PutResult {
+
+		/** Root buffer id after the write; -1 for an empty tree. */
+		public final int rootBufferId;
+
+		/** True when no record with this key existed before the write. */
+		public final boolean inserted;
+
+		PutResult(int rootBufferId, boolean inserted) {
+			this.rootBufferId = rootBufferId;
+			this.inserted = inserted;
+		}
+	}
+
+	/**
+	 * Result of a {@link TableStorage#delete(long)}: the (possibly new) root
+	 * buffer id of the primary tree plus the delete flag.
+	 */
+	final class DeleteResult {
+
+		/** Root buffer id after the delete; -1 for an empty tree. */
+		public final int rootBufferId;
+
+		/** True when a record with this key was removed. */
+		public final boolean deleted;
+
+		DeleteResult(int rootBufferId, boolean deleted) {
+			this.rootBufferId = rootBufferId;
+			this.deleted = deleted;
+		}
+	}
+}

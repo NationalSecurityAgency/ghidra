@@ -1,0 +1,67 @@
+/*
+ * L1 table native-mode test gate: docs/programdb/design/l1-table-dbrecord-design.md §8.
+ *
+ * Enables all three native switches for Test tasks and points the facades at the
+ * test-only DLL built with
+ *
+ *   cargo build --release --features test-table-engine --target-dir target-l1table
+ *
+ * from native/ghidra-native. That DLL is deliberately not the one the Ghidra build
+ * publishes, so the run-time build-id guards (NativeBufferMgrBackend,
+ * NativeTableStorage) would reject it. The gate therefore regenerates
+ * /ghidra_native_build.properties from the freshly built file and puts that resource
+ * directory first on the :DB test classpath. The DLL and the resource are build
+ * artifacts under build/ and target-l1table/ and are never committed.
+ *
+ * The three switches are process-wide, so this script is for the focused scoped
+ * tests only (NativeTableStorageTest, later the routing tests), never for the
+ * default DB suite.
+ */
+def testDllOf = { -> rootProject.file(
+    'native/ghidra-native/target-l1table/release/ghidra_native.dll') }
+
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        def buffer = new byte[65536]
+        int n
+        while ((n = input.read(buffer)) > 0) {
+            md.update(buffer, 0, n)
+        }
+    }
+    md.digest().collect { String.format('%02x', it) }.join('')
+}
+
+allprojects { p ->
+    def testDll = testDllOf()
+    // The main resources output dir is on the DB test runtime classpath; writing the
+    // hash there lets the run-time build-id guard accept the test DLL. Nothing here
+    // touches tracked sources, and build/ is never committed.
+    def resourceDir = new File(p.projectDir, 'build/resources/main')
+    def buildIdFile = new File(resourceDir, 'ghidra_native_build.properties')
+
+    p.tasks.withType(Test).configureEach { t ->
+        systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
+        systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
+        systemProperty 'ghidra.db.nativeTable.enabled', 'true'
+        systemProperty 'ghidra.db.nativeBufferMgr.dll', testDll.absolutePath
+        systemProperty 'ghidra.db.nativeTable.dll', testDll.absolutePath
+
+        t.doFirst {
+            if (!testDll.isFile()) {
+                throw new GradleException('test table DLL missing: ' + testDll +
+                    ' (run: cargo build --release --features test-table-engine ' +
+                    '--target-dir target-l1table in native/ghidra-native)')
+            }
+            resourceDir.mkdirs()
+            def hash = sha256(testDll)
+            buildIdFile.text = 'ghidra.native.kernel.sha256=' + hash + '\n'
+            logger.lifecycle('L1 table test DLL ' + testDll + ' sha256=' + hash)
+        }
+
+        testLogging {
+            showStandardStreams = true
+            events 'passed', 'failed', 'skipped'
+        }
+    }
+}

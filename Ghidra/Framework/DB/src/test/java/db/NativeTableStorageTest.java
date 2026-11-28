@@ -1,0 +1,427 @@
+/* ###
+ * IP: GHIDRA
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package db;
+
+import static org.junit.Assert.*;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.After;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Test;
+
+import db.buffers.BufferMgr;
+import generic.test.AbstractGenericTest;
+import ghidra.util.exception.ClosedException;
+
+/**
+ * Tests for the {@link NativeTableStorage} FFM facade over the {@code gn_table_*}
+ * ABI (design §5.1, §7, §9.3).
+ * <p>
+ * The native side is the test-only engine selected by the cargo feature
+ * {@code test-table-engine}; a production DLL answers
+ * {@code GN_E_ILLEGAL_STATE} ("native table engine not linked") from every
+ * export, so these tests are gated on a native {@link BufferMgr} actually being
+ * available. Run them with
+ * {@code -I docs/programdb/tools/native-table.init.gradle}; without that gate the
+ * tests are skipped because {@link BufferMgr#getNativeHandle()} is {@code 0}.
+ * <p>
+ * The test engine validates (but does not otherwise use) the buffer-manager
+ * handle passed to {@code gn_table_open}, so the fixture opens a real native
+ * {@link BufferMgr} and hands its handle to
+ * {@link NativeTableStorage#openWithHandleForTest(long, int, Schema)}.
+ */
+public class NativeTableStorageTest extends AbstractGenericTest {
+
+	private static final String BUFFERMGR_SWITCH = "ghidra.db.nativeBufferMgr.enabled";
+	private static final String MANAGED_SWITCH = "ghidra.db.nativeManaged.enabled";
+	private static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
+
+	private static final Schema SCHEMA = new Schema(0, LongField.INSTANCE, "Key",
+		new Field[] { IntField.INSTANCE, StringField.INSTANCE, BinaryField.INSTANCE },
+		new String[] { "id", "name", "data" }, null);
+
+	private String oldBufferMgrSwitch;
+	private String oldManagedSwitch;
+	private String oldTableSwitch;
+
+	@Before
+	public void setUp() {
+		oldBufferMgrSwitch = System.getProperty(BUFFERMGR_SWITCH);
+		oldManagedSwitch = System.getProperty(MANAGED_SWITCH);
+		oldTableSwitch = System.getProperty(TABLE_SWITCH);
+	}
+
+	@After
+	public void tearDown() {
+		restore(BUFFERMGR_SWITCH, oldBufferMgrSwitch);
+		restore(MANAGED_SWITCH, oldManagedSwitch);
+		restore(TABLE_SWITCH, oldTableSwitch);
+	}
+
+	/* ==================== CRUD through the FFM facade ==================== */
+
+	@Test
+	public void testCrudRoundtripThroughFfm() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			assertEquals("NATIVE", storage.impl());
+			assertEquals(0, storage.nativeCalls());
+
+			assertFalse("empty table has no key 42", storage.has(42));
+			assertNull("missing record decodes to null", storage.get(42));
+
+			DBRecord record = SCHEMA.createRecord(42);
+			record.setIntValue(0, 7);
+			record.setString(1, "alpha");
+			record.setBinaryData(2, new byte[] { 1, 2, 3 });
+
+			TableStorage.PutResult put = storage.put(record);
+			assertTrue("first put inserts", put.inserted);
+			assertTrue("put reports the new root buffer id", put.rootBufferId >= -1);
+			assertTrue("put issues at least one downcall", storage.nativeCalls() > 0);
+
+			assertTrue(storage.has(42));
+			DBRecord fetched = storage.get(42);
+			assertNotNull(fetched);
+			assertEquals(42, fetched.getKey());
+			assertEquals(7, fetched.getIntValue(0));
+			assertEquals("alpha", fetched.getString(1));
+			assertArrayEquals(new byte[] { 1, 2, 3 }, fetched.getBinaryData(2));
+			assertFalse("decoded record is not dirty", fetched.isDirty());
+
+			record.setIntValue(0, 8);
+			TableStorage.PutResult again = storage.put(record);
+			assertFalse("overwriting an existing key is not an insert", again.inserted);
+			assertEquals(8, storage.get(42).getIntValue(0));
+
+			TableStorage.DeleteResult deleted = storage.delete(42);
+			assertTrue(deleted.deleted);
+			assertTrue("delete reports a root buffer id", deleted.rootBufferId >= -1);
+
+			assertFalse(storage.has(42));
+			assertNull(storage.get(42));
+			assertFalse("deleting a missing key reports false", storage.delete(42).deleted);
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	@Test
+	public void testStringAndBinaryFieldsRoundtrip() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			DBRecord nullRecord = SCHEMA.createRecord(1);
+			nullRecord.setString(1, null);
+			nullRecord.setBinaryData(2, null);
+			storage.put(nullRecord);
+
+			DBRecord emptyRecord = SCHEMA.createRecord(2);
+			emptyRecord.setString(1, "");
+			emptyRecord.setBinaryData(2, new byte[0]);
+			storage.put(emptyRecord);
+
+			String unicode = "h\u00e9llo \u6f22\u5b57 \ud83d\ude00";
+			byte[] blob = new byte[1024];
+			for (int i = 0; i < blob.length; i++) {
+				blob[i] = (byte) (i * 31);
+			}
+			DBRecord richRecord = SCHEMA.createRecord(3);
+			richRecord.setIntValue(0, -12345);
+			richRecord.setString(1, unicode);
+			richRecord.setBinaryData(2, blob);
+			storage.put(richRecord);
+
+			DBRecord nullOut = storage.get(1);
+			assertTrue("null string stays null", nullOut.getFieldValue(1).isNull());
+			assertTrue("null binary stays null", nullOut.getFieldValue(2).isNull());
+			assertNull(nullOut.getString(1));
+			assertNull(nullOut.getBinaryData(2));
+
+			DBRecord emptyOut = storage.get(2);
+			assertFalse("empty string is not null", emptyOut.getFieldValue(1).isNull());
+			assertFalse("empty binary is not null", emptyOut.getFieldValue(2).isNull());
+			assertEquals("", emptyOut.getString(1));
+			assertEquals(0, emptyOut.getBinaryData(2).length);
+
+			DBRecord richOut = storage.get(3);
+			assertEquals(-12345, richOut.getIntValue(0));
+			assertEquals(unicode, richOut.getString(1));
+			assertArrayEquals(blob, richOut.getBinaryData(2));
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/* ==================== iterators ==================== */
+
+	@Test
+	public void testIteratorForwardReverse() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			long[] keys = { 10, 20, 30, 40, 50 };
+			for (long key : keys) {
+				storage.put(record(key));
+			}
+
+			assertEquals(List.of(10L, 20L, 30L, 40L, 50L),
+				forwardKeys(storage, Long.MIN_VALUE, Long.MAX_VALUE, Long.MIN_VALUE));
+			assertEquals(List.of(50L, 40L, 30L, 20L, 10L),
+				reverseKeys(storage, Long.MIN_VALUE, Long.MAX_VALUE, Long.MAX_VALUE));
+
+			// range bounds are inclusive
+			assertEquals(List.of(20L, 30L, 40L),
+				forwardKeys(storage, 20, 40, 20));
+			assertEquals(List.of(40L, 30L, 20L),
+				reverseKeys(storage, 20, 40, 40));
+
+			// positional iterator: exclusive start for before/after semantics
+			assertEquals(List.of(40L, 50L), forwardKeys(storage, Long.MIN_VALUE,
+				Long.MAX_VALUE, 30, false, true));
+			assertEquals(List.of(20L, 10L), reverseKeys(storage, Long.MIN_VALUE,
+				Long.MAX_VALUE, 30, false, false));
+
+			// Java bidirectional semantics: next() then previous() repeats the record
+			RecordIterator it = storage.iterator(10, 30, 10, true, true);
+			assertTrue(it.hasNext());
+			assertEquals(10, it.next().getKey());
+			assertEquals(10, it.previous().getKey());
+			assertEquals(10, it.next().getKey());
+			assertEquals(20, it.next().getKey());
+			assertEquals(30, it.next().getKey());
+			assertFalse(it.hasNext());
+			assertNull("next past the last record is null", it.next());
+
+			// multiple pages: 200 records with 100 byte strings cross a 4 KiB page
+			for (long key = 1000; key < 1200; key++) {
+				DBRecord rec = SCHEMA.createRecord(key);
+				rec.setString(1, "x".repeat(100));
+				storage.put(rec);
+			}
+			List<Long> paged = forwardKeys(storage, 1000, 1200, 1000);
+			assertEquals(200, paged.size());
+			assertEquals(1000L, paged.get(0).longValue());
+			assertEquals(1199L, paged.get(199).longValue());
+			List<Long> pagedReverse = reverseKeys(storage, 1000, 1200, 1200);
+			assertEquals(200, pagedReverse.size());
+			assertEquals(1199L, pagedReverse.get(0).longValue());
+			assertEquals(1000L, pagedReverse.get(199).longValue());
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/* ==================== buffer-too-small retries ==================== */
+
+	@Test
+	public void testBufferTooSmallRetries() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			// far larger than the facade's initial read buffer
+			String large = "".concat("ab\u00e9".repeat(10000));
+			DBRecord big = SCHEMA.createRecord(77);
+			big.setString(1, large);
+			big.setBinaryData(2, new byte[5000]);
+			storage.put(big);
+
+			DBRecord out = storage.get(77);
+			assertNotNull(out);
+			assertEquals("buffer-too-small is retried, never truncated", large,
+				out.getString(1));
+			assertEquals(5000, out.getBinaryData(2).length);
+
+			// a single entry larger than the initial page must also be retried
+			RecordIterator it = storage.iterator(77, 77, 77, true, true);
+			assertTrue(it.hasNext());
+			DBRecord pageRecord = it.next();
+			assertEquals(large, pageRecord.getString(1));
+
+			long before = storage.nativeCalls();
+			assertNotNull(storage.get(77));
+			assertTrue("retry costs more than one downcall", storage.nativeCalls() - before > 1);
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/* ==================== lifecycle and error mapping ==================== */
+
+	@Test
+	public void testCloseDisposesHandle() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA);
+		try {
+			storage.put(record(1));
+			assertNotNull(storage.get(1));
+			RecordIterator iterator = storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE,
+				Long.MIN_VALUE, true, true);
+			assertTrue(iterator.hasNext());
+
+			storage.close();
+
+			assertThrows(ClosedException.class, () -> storage.get(1));
+			assertThrows(ClosedException.class, () -> storage.has(1));
+			assertThrows(ClosedException.class, () -> storage.put(record(2)));
+			assertThrows(ClosedException.class, () -> storage.delete(1));
+			assertThrows(ClosedException.class, () -> storage.iterator(Long.MIN_VALUE,
+				Long.MAX_VALUE, Long.MIN_VALUE, true, true));
+			assertThrows(ClosedException.class, () -> storage.getStatistics());
+			assertThrows(ClosedException.class, iterator::hasNext);
+
+			// close is idempotent from the Java side
+			storage.close();
+			storage.close();
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	@Test
+	public void testTryOpenRequiresThreeSwitches() throws IOException {
+		Schema longKeySchema = SCHEMA;
+		Schema intKeySchema = new Schema(0, IntField.INSTANCE, "Key",
+			new Field[] { IntField.INSTANCE }, new String[] { "value" }, null);
+
+		setSwitches(false, false, false);
+		assertNull("all switches off", NativeTableStorage.tryOpen(null, null, -1, longKeySchema));
+
+		setSwitches(true, false, false);
+		assertNull("buffer-manager switch off",
+			NativeTableStorage.tryOpen(null, null, -1, longKeySchema));
+
+		setSwitches(false, true, false);
+		assertNull("managed switch off",
+			NativeTableStorage.tryOpen(null, null, -1, longKeySchema));
+
+		setSwitches(true, true, false);
+		assertNull("table switch off",
+			NativeTableStorage.tryOpen(null, null, -1, longKeySchema));
+
+		// all three on, but no native buffer manager behind the table
+		setSwitches(true, true, true);
+		assertNull("null buffer manager", NativeTableStorage.tryOpen(null, null, -1, longKeySchema));
+
+		setSwitches(false, false, false);
+		BufferMgr javaBufferMgr = new BufferMgr();
+		try {
+			assertEquals("fixture must be a Java buffer manager", 0,
+				javaBufferMgr.getNativeHandle());
+			setSwitches(true, true, true);
+			assertNull("Java buffer manager", NativeTableStorage.tryOpen(null, javaBufferMgr, -1,
+				longKeySchema));
+		}
+		finally {
+			javaBufferMgr.dispose();
+		}
+
+		// unsupported schema (non-long key) stays on the Java path
+		assertNull("fixed-key schema", NativeTableStorage.tryOpen(null, null, -1, intKeySchema));
+
+		// the master table schema is supported by the codec but is never native
+		assertNull("master table schema",
+			NativeTableStorage.tryOpen(null, null, -1, TableRecord.getTableRecordSchema()));
+	}
+
+	/* ==================== fixtures ==================== */
+
+	private BufferMgr nativeBufferMgr() throws IOException {
+		BufferMgr bmgr = new BufferMgr();
+		if (bmgr.getNativeHandle() == 0) {
+			bmgr.dispose();
+			Assume.assumeTrue("native BufferMgr unavailable (switch off, DLL or build-id missing)",
+				false);
+		}
+		return bmgr;
+	}
+
+	private static DBRecord record(long key) {
+		DBRecord record = SCHEMA.createRecord(key);
+		record.setIntValue(0, (int) key);
+		record.setString(1, "record-" + key);
+		return record;
+	}
+
+	private static List<Long> forwardKeys(NativeTableStorage storage, long minKey, long maxKey,
+			long startKey) throws IOException {
+		return forwardKeys(storage, minKey, maxKey, startKey, true, true);
+	}
+
+	private static List<Long> forwardKeys(NativeTableStorage storage, long minKey, long maxKey,
+			long startKey, boolean startInclusive, boolean forward) throws IOException {
+		RecordIterator it = storage.iterator(minKey, maxKey, startKey, startInclusive, forward);
+		List<Long> keys = new ArrayList<>();
+		while (it.hasNext()) {
+			keys.add(it.next().getKey());
+		}
+		return keys;
+	}
+
+	private static List<Long> reverseKeys(NativeTableStorage storage, long minKey, long maxKey,
+			long startKey) throws IOException {
+		return reverseKeys(storage, minKey, maxKey, startKey, true, false);
+	}
+
+	private static List<Long> reverseKeys(NativeTableStorage storage, long minKey, long maxKey,
+			long startKey, boolean startInclusive, boolean forward) throws IOException {
+		RecordIterator it = storage.iterator(minKey, maxKey, startKey, startInclusive, forward);
+		List<Long> keys = new ArrayList<>();
+		while (it.hasPrevious()) {
+			keys.add(it.previous().getKey());
+		}
+		return keys;
+	}
+
+	private static void setSwitches(boolean bufferMgr, boolean managed, boolean table) {
+		setSwitch(BUFFERMGR_SWITCH, bufferMgr);
+		setSwitch(MANAGED_SWITCH, managed);
+		setSwitch(TABLE_SWITCH, table);
+	}
+
+	private static void setSwitch(String name, boolean on) {
+		if (on) {
+			System.setProperty(name, "true");
+		}
+		else {
+			System.clearProperty(name);
+		}
+	}
+
+	private static void restore(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		}
+		else {
+			System.setProperty(name, value);
+		}
+	}
+}
