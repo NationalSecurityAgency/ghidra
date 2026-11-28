@@ -9,9 +9,10 @@
 //!
 //! The storage behind the ABI is [`super::table`], which is a process-local
 //! `BTreeMap` under `cfg(test)` / the `test-table-engine` feature and a stub
-//! otherwise. In a build without the engine every export returns
-//! `GN_E_ILLEGAL_STATE` with "native table engine not linked", so the flat
-//! engine can never stand in for L1 persistence (§9.4).
+//! otherwise. In a build without the engine every export which gets past
+//! argument validation returns `GN_E_ILLEGAL_STATE` with "native table engine
+//! not linked" (an invalid argument still reports `GN_E_ILLEGAL_ARG` first), so
+//! the flat engine can never stand in for L1 persistence (§9.4).
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -149,6 +150,10 @@ fn parse_schema(key_type: u8, field_types: &[u8]) -> Result<Option<i32>, i32> {
 }
 
 /// Copy a page into caller memory and report the two-phase result.
+///
+/// `page.required` is only set when not a single entry fits. That case is
+/// answered before any copy, so the caller's plane is untouched and the retry
+/// sees exactly the same entry.
 fn write_page(
     out_page: *mut u8,
     out_bytes: *mut i32,
@@ -156,6 +161,16 @@ fn write_page(
     out_has_more: *mut u8,
     page: &Page,
 ) -> i32 {
+    if let Some(required) = page.required {
+        // Nothing was written: report the size retry and keep the position.
+        unsafe {
+            *out_bytes = required;
+            *out_count = 0;
+            *out_has_more = 1;
+        }
+        set_err("page output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+        return GN_E_BUFFER_TOO_SMALL;
+    }
     unsafe {
         *out_bytes = page.bytes.len() as i32;
         *out_count = page.count;
@@ -166,18 +181,7 @@ fn write_page(
     if !page.bytes.is_empty() {
         unsafe { std::ptr::copy_nonoverlapping(page.bytes.as_ptr(), out_page, page.bytes.len()) };
     }
-    match page.required {
-        Some(required) => {
-            // Nothing was written: report the size retry and keep the position.
-            unsafe {
-                *out_bytes = required;
-                *out_count = 0;
-            }
-            set_err("page output buffer is too small", GN_E_BUFFER_TOO_SMALL);
-            GN_E_BUFFER_TOO_SMALL
-        }
-        None => GN_OK,
-    }
+    GN_OK
 }
 
 /// Open a table over a live native buffer manager (§7.3).
@@ -433,8 +437,10 @@ pub extern "C" fn gn_table_delete(
 ///
 /// `direction` is 0 (forward) or 1 (reverse); `min_key`/`max_key` are
 /// inclusive, unbounded is `i64::MIN`/`i64::MAX`; `start_key` with
-/// `start_inclusive = 0` starts strictly beyond the start key. The cursor is
-/// reported even when the page does not fit, so the caller can retry with a
+/// `start_inclusive = 0` starts strictly beyond the start key. A page which
+/// stops on a full capacity returns `GN_OK` with the entries that fit and
+/// `*out_has_more = 1`; when not even the first entry fits the cursor is still
+/// reported (with `GN_E_BUFFER_TOO_SMALL`), so the caller can retry with a
 /// larger buffer without losing its position.
 #[no_mangle]
 pub extern "C" fn gn_table_iter_open(
@@ -518,9 +524,15 @@ pub extern "C" fn gn_table_iter_open(
 
 /// Continue a cursor in `direction` (§7.4).
 ///
-/// A page that stops because the next entry does not fit returns
-/// `GN_E_BUFFER_TOO_SMALL` with `*out_bytes` required, `*out_count = 0`, and no
-/// position change; retrying the same direction returns that same entry.
+/// A page which stops because the *next* entry does not fit is not an error: it
+/// returns `GN_OK` with the entries that fit and `*out_has_more = 1`, and the
+/// next call resumes at the entry that did not fit. Only a page where not even
+/// the first entry fits returns `GN_E_BUFFER_TOO_SMALL`, with `*out_bytes`
+/// required, `*out_count = 0`, `*out_has_more = 1`, nothing written and no
+/// position change; retrying the same direction then returns that same entry.
+/// `out_page == NULL` with `out_page_cap == 0` is a probe: it reports
+/// `GN_OK`/count 0/has_more 0 when no entry remains and the required size
+/// otherwise.
 #[no_mangle]
 pub extern "C" fn gn_table_iter_next_page(
     cursor: u64,
@@ -1124,6 +1136,25 @@ mod tests {
         assert_eq!(page.rc, GN_OK);
         assert_eq!(page.keys(), vec![1]);
         assert_eq!(page.has_more, 1);
+
+        // A NULL page with capacity 0 is the documented probe: no write, the
+        // required size of the next entry, and no position change.
+        let mut bytes = -1i32;
+        let mut count = -1i32;
+        let mut has_more = 9u8;
+        assert_eq!(
+            gn_table_iter_next_page(
+                cursor,
+                0,
+                std::ptr::null_mut(),
+                0,
+                &mut bytes,
+                &mut count,
+                &mut has_more
+            ),
+            GN_E_BUFFER_TOO_SMALL
+        );
+        assert_eq!((bytes, count, has_more), (22, 0, 1));
 
         // The next entry does not fit: exact required bytes, nothing written,
         // and the cursor must not move.

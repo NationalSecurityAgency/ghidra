@@ -613,11 +613,12 @@ GN_API int32_t gn_version_handler_dispose(uint64_t handle); /* idempotent */
  * Errors: GN_E_ILLEGAL_ARG for a NULL out-pointer, a negative capacity, an
  * unsupported key type (only LONG_TYPE 3) or field type, or a malformed schema
  * encoding; GN_E_BUFFER_TOO_SMALL with the exact required size and no partial
- * write when a body or a page entry does not fit. A cancelled monitor reports
- * GN_E_CANCELLED. A build without a table engine (production default) answers
- * GN_E_ILLEGAL_STATE with the message "native table engine not linked" from
- * every export, so the in-memory test engine can never stand in for L1
- * persistence.
+ * write when a body or the first page entry does not fit. A cancelled monitor
+ * reports GN_E_CANCELLED. A build without a table engine (production default)
+ * answers GN_E_ILLEGAL_STATE with the message "native table engine not linked"
+ * from every export that gets past argument validation - an invalid argument
+ * still reports GN_E_ILLEGAL_ARG first - so the in-memory test engine can never
+ * stand in for L1 persistence.
  * ===================================================================== */
 
 typedef struct gn_table_statistics {
@@ -658,9 +659,10 @@ GN_API int32_t gn_table_delete(gn_handle table, int64_t key,
  * start_inclusive = 0 starts strictly beyond it, which is what before/after
  * cursors need. Every later page — in either direction — resumes strictly
  * beyond the key the cursor returned last, so switching direction continues
- * from the neighbouring entry instead of repeating that key. The cursor is
- * still reported when the first page does not fit, so the caller can retry in
- * place. */
+ * from the neighbouring entry instead of repeating that key. A page which
+ * stops on a full capacity returns GN_OK with the entries that fit and
+ * *out_has_more = 1; when not even the first entry fits the cursor is still
+ * reported (with GN_E_BUFFER_TOO_SMALL), so the caller can retry in place. */
 GN_API int32_t gn_table_iter_open(gn_handle table,
                                   int64_t min_key, int64_t max_key,
                                   int64_t start_key, uint8_t start_inclusive,
@@ -669,10 +671,15 @@ GN_API int32_t gn_table_iter_open(gn_handle table,
                                   int32_t *out_bytes, int32_t *out_count,
                                   uint8_t *out_has_more, gn_handle *out_cursor);
 
-/* A page that stops because the next entry does not fit returns
- * GN_E_BUFFER_TOO_SMALL with *out_bytes required, *out_count = 0, *out_has_more
- * = 1 and no position change; retrying the same direction returns that entry.
- * No entry is ever truncated. */
+/* A page that stops because the next entry does not fit is not an error: it
+ * returns GN_OK with the entries that fit and *out_has_more = 1, and the next
+ * call resumes at the entry that did not fit. GN_E_BUFFER_TOO_SMALL (with
+ * *out_bytes required, *out_count = 0, *out_has_more = 1, nothing written and
+ * no position change) is reported only when not even the first entry fits;
+ * retrying the same direction then returns that same entry. No entry is ever
+ * truncated. out_page == NULL with out_page_cap == 0 is a probe: it answers
+ * GN_OK with *out_count = 0 and *out_has_more = 0 when no entry remains, and
+ * GN_E_BUFFER_TOO_SMALL with the required size of the next entry otherwise. */
 GN_API int32_t gn_table_iter_next_page(gn_handle cursor, uint8_t direction,
                                        uint8_t *out_page, int32_t out_page_cap,
                                        int32_t *out_bytes, int32_t *out_count,

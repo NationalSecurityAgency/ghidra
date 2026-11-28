@@ -17,12 +17,14 @@ package db;
 
 import static org.junit.Assert.*;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.*;
 
 import org.junit.*;
 
 import db.Field.UnsupportedFieldException;
+import db.buffers.BufferMgr;
 import generic.test.AbstractGenericTest;
 import ghidra.util.task.TaskMonitor;
 
@@ -233,6 +235,92 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 			inclusive + ":" + forward;
 	}
 
+	/* ==================== iterator relocation (native gate) ==================== */
+
+	/**
+	 * A routed iterator must relocate after a same-table write, exactly like
+	 * {@code Table.LongKeyRecordIterator}: the native cursor and its decoded page
+	 * are dropped and re-opened exclusively at the current key, so a delete during
+	 * iteration is never replayed and an insert is never hidden (design §5.6).
+	 * <p>
+	 * This is the one routing test which needs the native engine, because the
+	 * relocation lives in {@link NativeTableStorage.NativeRecordIterator} and needs
+	 * an owning {@link Table} for {@link Table#modCount}. Run it through
+	 * {@code -I docs/programdb/tools/native-table.init.gradle}; without that gate it
+	 * is skipped.
+	 */
+	@Test
+	public void testNativeIteratorRelocatesAfterSameTableWrite() throws Exception {
+		BufferMgr bmgr = new BufferMgr();
+		if (bmgr.getNativeHandle() == 0) {
+			bmgr.dispose();
+			Assume.assumeTrue("native BufferMgr unavailable (switch off, DLL or build-id missing)",
+				false);
+			return;
+		}
+		NativeTableStorage nativeStorage = null;
+		try {
+			nativeStorage = NativeTableStorage.tryOpen(table, bmgr, -1, SCHEMA);
+			if (nativeStorage == null) {
+				Assume.assumeTrue("native table backend unavailable", false);
+				return;
+			}
+			// The storage gets the table as owner, so iterator.delete() routes through
+			// Table.deleteRecord and every write bumps Table.modCount.
+			table.setStorageForTest(nativeStorage);
+			for (long key = 10; key <= 50; key += 10) {
+				table.putRecord(newRecord(key, (int) key, "r" + key));
+			}
+
+			// Forward: a page is cached before the table changes.
+			RecordIterator forward = table.iterator();
+			try {
+				assertEquals(10L, forward.next().getKey());
+
+				assertTrue("the current record can be deleted through the table",
+					forward.delete());
+				assertFalse("the deleted record is gone", table.hasRecord(10L));
+				assertTrue(table.deleteRecord(20L));
+				table.putRecord(newRecord(15, 15, "fifteen"));
+				table.putRecord(newRecord(60, 60, "sixty"));
+
+				List<Long> seen = new ArrayList<>();
+				while (forward.hasNext()) {
+					seen.add(forward.next().getKey());
+				}
+				assertFalse("a deleted record is never replayed", seen.contains(20L));
+				assertEquals("the iterator continues at the live neighbours",
+					List.of(15L, 30L, 40L, 50L, 60L), seen);
+			}
+			finally {
+				nativeStorage.closeIterator(forward);
+			}
+
+			// Reverse: same relocation rule, anchored exclusively from the current key.
+			RecordIterator reverse = nativeStorage.iterator(10, 60, 60, true, false);
+			try {
+				assertEquals(60L, reverse.previous().getKey());
+				assertTrue(table.deleteRecord(50L));
+				table.putRecord(newRecord(55, 55, "fifty-five"));
+
+				List<Long> seen = new ArrayList<>();
+				while (reverse.hasPrevious()) {
+					seen.add(reverse.previous().getKey());
+				}
+				assertEquals(List.of(55L, 40L, 30L, 15L), seen);
+			}
+			finally {
+				nativeStorage.closeIterator(reverse);
+			}
+		}
+		finally {
+			if (nativeStorage != null) {
+				nativeStorage.close();
+			}
+			bmgr.dispose();
+		}
+	}
+
 	/* ==================== range delete ==================== */
 
 	@Test
@@ -273,6 +361,22 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 		storage.calls.clear();
 		table.deleteAll();
 		assertFalse(storage.calls.contains("delete:10"));
+	}
+
+	@Test
+	public void testDeleteAllClearsRootEvenWhenStorageKeepsOne() throws IOException {
+		// A real native tree may report a valid (empty) root buffer id after its
+		// last record is deleted. deleteAll must still leave the table rootless,
+		// exactly like the Java deleteAll, so the next write starts a fresh tree.
+		storage.emptyRootId = 12;
+		table.putRecord(newRecord(10, 1, "ten"));
+		table.putRecord(newRecord(20, 2, "twenty"));
+
+		table.deleteAll();
+
+		assertEquals(-1, table.getRootBufferIdForTest());
+		assertEquals(0, table.getRecordCount());
+		assertEquals(Long.MIN_VALUE, table.getMaxKey());
 	}
 
 	/* ==================== index hook ordering ==================== */
@@ -378,6 +482,38 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 
 		assertTrue("the rebuilt count matches the native table", table.isConsistent(
 			TaskMonitor.DUMMY));
+	}
+
+	@Test
+	public void testRebuildKeepsMaxKeyForRoutedWrites() throws Exception {
+		// rebuild returns early for a rootless table, so give the table the root of a
+		// storage which holds a record the table does not know about.
+		TableRecord masterRecord = masterRecord(TABLE_NAME);
+		masterRecord.setRootBufferId(FakeTableStorage.ROOT_ID);
+		masterRecord.setMaxKey(Long.MIN_VALUE);
+		table.tableRecordChanged();
+		storage.put(newRecord(10, 10, "ten"));
+		assertEquals(Long.MIN_VALUE, table.getMaxKey());
+
+		table.rebuild(TaskMonitor.DUMMY);
+		assertEquals("rebuild raises the master maximum", 10L, table.getMaxKey());
+
+		// The routed write paths compare against the mutable maximumKey field. If
+		// rebuild left it stale, this write would lower the master maximum to 5.
+		table.putRecord(newRecord(5, 5, "five"));
+		assertEquals("a routed put below the rebuilt maximum keeps it", 10L,
+			table.getMaxKey());
+		assertEquals("the key allocator must not hand out an existing key", 11L,
+			table.getKey());
+	}
+
+	private TableRecord masterRecord(String name) {
+		for (TableRecord record : dbh.getMasterTable().getTableRecords()) {
+			if (name.equals(record.getName())) {
+				return record;
+			}
+		}
+		throw new AssertionError("master record not found: " + name);
 	}
 
 	/* ==================== no silent fallback ==================== */
@@ -543,6 +679,91 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 	}
 
 	@Test
+	public void testTableRecordChangedKeepsNativeStorage() throws Exception {
+		table.putRecord(newRecord(1, 10, "one"));
+		assertTrue(table.hasNativeStorageForTest());
+
+		// The master table calls this after every routed write (it is how root and
+		// count reach the master record), so it must never drop the storage.
+		table.tableRecordChanged();
+
+		assertFalse("a master record refresh must not close the native storage",
+			storage.closed);
+		assertTrue("the storage stays selected", table.hasNativeStorageForTest());
+
+		storage.calls.clear();
+		table.putRecord(newRecord(2, 20, "two"));
+		assertTrue("later writes still reach the storage", storage.calls.contains("put:2"));
+	}
+
+	@Test
+	public void testInvalidateClosesStorageAndBlocksReselection() throws Exception {
+		assertTrue("fixture storage is selected", table.hasNativeStorageForTest());
+
+		table.invalidate();
+
+		assertTrue("invalidate releases the native storage", storage.closed);
+		assertFalse("an invalid table keeps no storage", table.hasNativeStorageForTest());
+		assertEquals("an invalid table has no records", 0, table.getRecordCount());
+
+		// A selection attempt would throw the injected failure; the invalidated table
+		// must keep the backend decided instead of selecting again.
+		table.setSelectionFailureForTest(new IOException("must not select"));
+		storage.calls.clear();
+		assertFalse("an invalid table has no records to find", table.hasRecord(1L));
+		assertTrue("no call reaches the closed storage", storage.calls.isEmpty());
+	}
+
+	@Test
+	public void testResetNativeStoragesOnlyWhenHandleChanges() throws Exception {
+		Table second = dbh.createTable("SecondTable", SCHEMA);
+		FakeTableStorage secondStorage = new FakeTableStorage(SCHEMA);
+		second.setStorageForTest(secondStorage);
+		assertTrue(table.hasNativeStorageForTest());
+		assertTrue(second.hasNativeStorageForTest());
+
+		long nativeHandle = dbh.getBufferMgr().getNativeHandle();
+		assertEquals("fixture is a Java buffer manager", 0, nativeHandle);
+
+		// A save which keeps the native handle must not disturb the tables.
+		dbh.resetNativeStoragesIfHandleChanged(nativeHandle);
+		assertFalse("an unchanged native handle keeps the first storage", storage.closed);
+		assertFalse("an unchanged native handle keeps the second storage",
+			secondStorage.closed);
+		assertTrue(table.hasNativeStorageForTest());
+		assertTrue(second.hasNativeStorageForTest());
+
+		// A source-file switch installs a new native handle: every table storage of
+		// the old one is dangling and must be dropped.
+		dbh.resetNativeStoragesIfHandleChanged(nativeHandle + 1);
+		assertTrue("a replaced native handle drops the first storage", storage.closed);
+		assertTrue("a replaced native handle drops every table storage", secondStorage.closed);
+		assertFalse(table.hasNativeStorageForTest());
+		assertFalse(second.hasNativeStorageForTest());
+	}
+
+	@Test
+	public void testSaveAsKeepsStorageWhenNativeHandleIsUnchanged() throws Exception {
+		table.putRecord(newRecord(1, 10, "one"));
+		assertEquals("fixture is a Java buffer manager", 0,
+			dbh.getBufferMgr().getNativeHandle());
+
+		File out = File.createTempFile("l1table", ".db");
+		assertTrue(out.delete());
+		out.deleteOnExit();
+		dbh.endTransaction(txId, true);
+		try {
+			dbh.saveAs(out, true, TaskMonitor.DUMMY);
+			assertFalse("a save which keeps the native handle keeps the storage",
+				storage.closed);
+			assertTrue(table.hasNativeStorageForTest());
+		}
+		finally {
+			txId = dbh.startTransaction();
+		}
+	}
+
+	@Test
 	public void testUnsupportedSchemaFallsBack() throws Exception {
 		enableNativeSwitches();
 		try {
@@ -623,6 +844,7 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 		private final Set<String> failures = new HashSet<>();
 
 		private int rootBufferId = -1;
+		private int emptyRootId = -1;
 		private int closedIterators;
 		private boolean closed;
 		private boolean consistentResult = true;
@@ -674,7 +896,7 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 			calls.add("delete:" + key);
 			checkFailure("delete");
 			boolean deleted = records.remove(key) != null;
-			rootBufferId = records.isEmpty() ? -1 : ROOT_ID;
+			rootBufferId = records.isEmpty() ? emptyRootId : ROOT_ID;
 			return new DeleteResult(rootBufferId, deleted);
 		}
 

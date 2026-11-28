@@ -327,6 +327,49 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * {@code delete()} removes the record {@code next()} or {@code previous()}
+	 * returned last, once, and never the neighbour the cursor is about to produce
+	 * (design §5.6). Without a table the iterator deletes straight through the
+	 * storage.
+	 */
+	@Test
+	public void testIteratorDeleteLastReturnedRecord() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			storage.put(record(10));
+			storage.put(record(20));
+			storage.put(record(30));
+
+			RecordIterator it = storage.iterator(10, 30, 10, true, true);
+			try {
+				assertFalse("nothing has been returned yet", it.delete());
+				assertEquals(10, it.next().getKey());
+				assertTrue("delete removes the last returned record", it.delete());
+				assertFalse("a returned record is deleted only once", it.delete());
+				assertFalse("the deleted record is gone", storage.has(10));
+
+				// The cached page is unaffected: the next record is still 20.
+				assertTrue(it.hasNext());
+				assertEquals(20, it.next().getKey());
+				assertTrue(it.delete());
+				assertFalse(storage.has(20));
+				assertEquals(30, it.next().getKey());
+			}
+			finally {
+				storage.closeIterator(it);
+			}
+			assertFalse(storage.has(10));
+			assertFalse(storage.has(20));
+			assertTrue("an untouched record survives its neighbours' deletes", storage.has(30));
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
 	/* ==================== buffer-too-small retries ==================== */
 
 	@Test
@@ -453,6 +496,43 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		// the master table schema is supported by the codec but is never native
 		assertNull("master table schema",
 			NativeTableStorage.tryOpen(null, null, -1, TableRecord.getTableRecordSchema()));
+	}
+
+	/**
+	 * The first-stage whitelist never opens the master table or a secondary index
+	 * backing table, and an ordinary long-key table proves the refusals come from
+	 * the whitelist rather than from an unusable buffer manager (design §5.2).
+	 */
+	@Test
+	public void testWhitelistExcludesMasterAndIndexSchemas() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		NativeTableStorage supported = null;
+		try {
+			// Positive control: this buffer manager really does open a plain table.
+			supported = NativeTableStorage.tryOpen(null, bmgr, -1, SCHEMA);
+			assertNotNull("an ordinary long-key schema is whitelisted", supported);
+
+			Schema masterSchema = TableRecord.getTableRecordSchema();
+			assertTrue("the master schema is codec-supported, so only the whitelist blocks it",
+				DBRecordCodec.isSupported(masterSchema));
+			assertNull("the master table is never native",
+				NativeTableStorage.tryOpen(null, bmgr, -1, masterSchema));
+
+			// Exactly the key type FieldIndexTable generates for a secondary index.
+			IndexField indexKey = new IndexField(IntField.INSTANCE, LongField.INSTANCE);
+			Schema indexSchema = new Schema(0, indexKey, "IndexKey", new Field[0],
+				new String[0], null);
+			assertFalse("an index backing table does not use long key nodes",
+				indexSchema.useLongKeyNodes());
+			assertNull("an index backing table is never native",
+				NativeTableStorage.tryOpen(null, bmgr, -1, indexSchema));
+		}
+		finally {
+			if (supported != null) {
+				supported.close();
+			}
+			bmgr.dispose();
+		}
 	}
 
 	/* ==================== fixtures ==================== */

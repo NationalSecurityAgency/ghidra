@@ -279,9 +279,12 @@ final class NativeTableStorage implements TableStorage {
 	 * {@link Table} with the singleton {@link TableRecord#getTableRecordSchema()}
 	 * schema, and this class can not look at the private {@link TableRecord} of a
 	 * {@link Table}. Excluding a user table which happens to use that exact schema
-	 * instance only costs a Java fallback. Secondary index backing tables are
-	 * excluded by the codec predicate because their key column is an
-	 * {@link IndexField} with a packed type above 7.
+	 * instance only costs a Java fallback.
+	 * <p>
+	 * Secondary index backing tables are excluded by the same codec predicate: such
+	 * a table is created only for a schema with an indexed column, and
+	 * {@link DBRecordCodec#isSupported} requests long key nodes, which an index
+	 * table (whose key column is an {@link IndexField}) does not use.
 	 */
 	private static boolean isWhitelisted(Schema schema) {
 		if (schema == null || schema == TableRecord.getTableRecordSchema()) {
@@ -1020,6 +1023,14 @@ final class NativeTableStorage implements TableStorage {
 	 * key with an exclusive bound, which is exactly the "continue beyond the last
 	 * returned key" rule of {@code gn_table_iter_*} (design §7.4).
 	 * <p>
+	 * <b>Relocation.</b> The page is a cache, not a snapshot. {@link Table#modCount}
+	 * is snapshotted whenever a page is anchored; a same-table write invalidates
+	 * both the page and the cursor, so the next advance releases them and re-opens
+	 * exclusively at the current key in the direction being read - the same
+	 * relocation {@code LongKeyRecordIterator.getRecordLeaf} performs. A deleted
+	 * record is therefore never replayed and an inserted neighbour is never hidden
+	 * (design §5.6).
+	 * <p>
 	 * Record removal goes through {@link Table#deleteRecord(long)} when a table is
 	 * known, so transaction checks and secondary-index hooks are never bypassed
 	 * (design §5.6).
@@ -1053,6 +1064,13 @@ final class NativeTableStorage implements TableStorage {
 		private boolean pageHasMore;
 		private byte pageDirection = -1;
 		private long cursor;
+
+		/**
+		 * {@link Table#modCount} observed when the current page was anchored. A
+		 * different value means a same-table write may have invalidated the decoded
+		 * page and the native cursor has to be re-anchored (design §5.6).
+		 */
+		private int expectedModCount;
 
 		/** True while the storage holds this iterator in its cursor registry. */
 		boolean tracked;
@@ -1211,12 +1229,50 @@ final class NativeTableStorage implements TableStorage {
 		}
 
 		/**
+		 * True when the owning table changed since the current page was anchored.
+		 * Always false for the test-only storage without an owner, which can not
+		 * observe {@link Table#modCount}.
+		 * @return true if the decoded page may be stale
+		 */
+		private boolean tableChanged() {
+			Table table = storage.owner;
+			return table != null && expectedModCount != table.modCount;
+		}
+
+		/**
+		 * Drop the cursor and the decoded page of the stale generation and re-open
+		 * exclusively at the current key in the requested direction (design §5.6).
+		 * <p>
+		 * This is the relocation {@code Table.LongKeyRecordIterator.getRecordLeaf}
+		 * performs after a modification: the neighbour of the current key is the only
+		 * safe continuation, whether the current record still exists or not. A write
+		 * which happened before anything was returned re-opens at the start position
+		 * instead, which is what a fresh iterator would see.
+		 * @param direction direction to re-anchor in
+		 * @throws IOException if the re-open fails
+		 */
+		private void reopen(byte direction) throws IOException {
+			long anchor = current == null ? startKey : current.getKey();
+			boolean inclusive = current == null && startInclusive;
+			// The new page is authoritative again, in both directions.
+			forwardDone = false;
+			reverseDone = false;
+			// openAt() releases the stale cursor and page and re-snapshots modCount.
+			openAt(anchor, inclusive, direction);
+		}
+
+		/**
 		 * Position the cursor on the neighbouring entry and consume it.
 		 * @param forward true for the successor, false for the predecessor
 		 * @return the entry, or null when the range is exhausted in that direction
 		 */
 		private Entry advance(boolean forward) throws IOException {
 			byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
+			if (tableChanged()) {
+				// The cached page (and the cursor behind it) predates a write to this
+				// table: replaying it could return a deleted record or hide an insert.
+				reopen(direction);
+			}
 			if (forward ? forwardDone : reverseDone) {
 				// Already known to be empty in this direction: no cursor is opened again.
 				return null;
@@ -1271,6 +1327,7 @@ final class NativeTableStorage implements TableStorage {
 				pageCapacity = nextCapacity(pageCapacity,
 					scratch.length.get(ValueLayout.JAVA_INT, 0), "gn_table_iter_open");
 				fetchPage(direction);
+				expectedModCount = modCount();
 				return;
 			}
 			check(storage.lib, rc, "gn_table_iter_open");
@@ -1282,6 +1339,15 @@ final class NativeTableStorage implements TableStorage {
 			decodePage(page, scratch.length.get(ValueLayout.JAVA_INT, 0),
 				scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 				scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, direction);
+			// Snapshot the generation this page belongs to, so the next advance can
+			// tell a live page from one a same-table write invalidated (design §5.6).
+			expectedModCount = modCount();
+		}
+
+		/** {@link Table#modCount} of the owning table; 0 without an owner. */
+		private int modCount() {
+			Table table = storage.owner;
+			return table == null ? 0 : table.modCount;
 		}
 
 		private void fetchPage(byte direction) throws IOException {
@@ -1306,6 +1372,10 @@ final class NativeTableStorage implements TableStorage {
 				decodePage(page, scratch.length.get(ValueLayout.JAVA_INT, 0),
 					scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 					scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, direction);
+				// Every anchored page belongs to the generation observed here, so a
+				// same-table write after this point forces a relocation on the next
+				// advance (design §5.6).
+				expectedModCount = modCount();
 				return;
 			}
 		}
@@ -1333,7 +1403,9 @@ final class NativeTableStorage implements TableStorage {
 				long key = page.get(PAGE_KEY, at);
 				int bodyLength = page.get(PAGE_BODY_LENGTH, at + 8);
 				at += 12;
-				if (bodyLength < 0 || at + bodyLength > bytes) {
+				// Compare against the remaining bytes rather than `at + bodyLength`,
+				// which would overflow for a hostile length near Integer.MAX_VALUE.
+				if (bodyLength < 0 || bodyLength > bytes - at) {
 					throw new IOException("truncated iterator page entry body at " + at);
 				}
 				byte[] body = new byte[bodyLength];

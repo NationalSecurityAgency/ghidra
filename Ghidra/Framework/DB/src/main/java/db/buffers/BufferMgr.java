@@ -379,8 +379,9 @@ public class BufferMgr {
 	 * <p>
 	 * The handle is owned <b>exclusively</b> by this manager: callers must never
 	 * close, dispose or re-open it, and must not use it after this manager has been
-	 * disposed or has switched its source file ({@link #setSourceFile(BufferFile)}),
-	 * which replaces the native handle. This method exists only to cross the
+	 * disposed or has switched its source file (the internal
+	 * {@code doSetSourceFile(BufferFile)} used by save/saveAs), which replaces the
+	 * native handle. This method exists only to cross the
 	 * {@code db} / {@code db.buffers} package boundary (decision DA58.4).
 	 * @return native handle, or 0 when this manager uses the Java implementation,
 	 * is closed, or is disposed

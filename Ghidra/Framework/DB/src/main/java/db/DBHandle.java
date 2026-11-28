@@ -778,6 +778,38 @@ public class DBHandle {
 	}
 
 	/**
+	 * Drop the native backend of every table so each one re-selects it lazily on
+	 * its next operation (design §5.3).
+	 * <p>
+	 * A save which switches the source file re-opens the native buffer manager and
+	 * installs a new native handle ({@link BufferMgr#getNativeHandle()}), while
+	 * every native table handle stays bound to the disposed one. Without this reset
+	 * those tables would fail permanently with an invalid handle. The per-table
+	 * reset is the same one {@link #reloadTables()} uses, so the storage is closed
+	 * exactly once and never re-used.
+	 */
+	void resetNativeStorages() {
+		if (tables == null) {
+			return;
+		}
+		for (Table table : tables.values()) {
+			table.resetNativeStorage();
+		}
+	}
+
+	/**
+	 * Reset the table storages only when a save replaced the native buffer manager
+	 * handle.
+	 * @param previousNativeHandle handle captured before the save
+	 */
+	void resetNativeStoragesIfHandleChanged(long previousNativeHandle) {
+		if (bufferMgr == null || bufferMgr.getNativeHandle() == previousNativeHandle) {
+			return;
+		}
+		resetNativeStorages();
+	}
+
+	/**
 	 * Save this database to a new version.
 	 * @param comment if version history is maintained, this comment will be 
 	 * associated with the new version.
@@ -798,6 +830,9 @@ public class DBHandle {
 			throw new AssertException("Can't save during transaction");
 		}
 
+		// A save which switches the source file installs a new native buffer manager
+		// handle; tables bound to the old one must re-select afterwards.
+		long nativeHandle = bufferMgr.getNativeHandle();
 		try {
 			long txId = startTransaction();
 			try {
@@ -810,6 +845,7 @@ public class DBHandle {
 			bufferMgr.save(comment, changeSet, monitor);
 		}
 		finally {
+			resetNativeStoragesIfHandleChanged(nativeHandle);
 			cacheChangedState();
 		}
 	}
@@ -834,6 +870,8 @@ public class DBHandle {
 			throw new AssertException("Can't save during transaction");
 		}
 
+		// Re-associating with outFile replaces the native buffer manager handle.
+		long nativeHandle = bufferMgr.getNativeHandle();
 		try {
 			long txId = startTransaction();
 			boolean addedTx = false;
@@ -857,6 +895,7 @@ public class DBHandle {
 			}
 		}
 		finally {
+			resetNativeStoragesIfHandleChanged(nativeHandle);
 			cacheChangedState();
 		}
 	}
@@ -887,6 +926,8 @@ public class DBHandle {
 			throw new IllegalStateException("Can't save during transaction");
 		}
 
+		// Re-associating with outFile replaces the native buffer manager handle.
+		long nativeHandle = bufferMgr.getNativeHandle();
 		try {
 			long txId = startTransaction();
 			try {
@@ -905,6 +946,7 @@ public class DBHandle {
 			bufferMgr.saveAs(outFile, associateWithNewFile, monitor);
 		}
 		finally {
+			resetNativeStoragesIfHandleChanged(nativeHandle);
 			cacheChangedState();
 		}
 	}
@@ -934,6 +976,8 @@ public class DBHandle {
 			LocalBufferFile outFile = new LocalBufferFile(file, bufferMgr.getBufferSize());
 			boolean success = false;
 			try {
+				// The native-storage reset is handled by the BufferFile overload,
+				// which is the single place where the source file is switched.
 				saveAs(outFile, associateWithNewFile, monitor);
 				success = true;
 			}

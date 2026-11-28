@@ -525,10 +525,12 @@ public class Table {
 			if (maxKey != null && maxKey.getLongValue() > tableRecord.getMaxKey()) {
 				tableRecord.setMaxKey(maxKey.getLongValue());
 			}
-			// Keep the mutable counter in step with the master record: the routed
-			// native write paths count from this field (design §5.4, §5.5).
+			// Keep the mutable counter and the maximum in step with the master record:
+			// the routed native write paths compare against (and persist) these fields
+			// (design §5.4, §5.5).
 			recordCount = actualCount;
 			tableRecord.setRecordCount(actualCount);
+			maximumKey = tableRecord.getMaxKey();
 
 			if (!isConsistent(monitor)) {
 				throw new IOException(
@@ -1435,6 +1437,9 @@ public class Table {
 			}
 			deleteNativeRecord(storage, key);
 		}
+		// Match the Java deleteAll: an empty table has no root, whatever the
+		// storage reported for its emptied tree (design §5.4).
+		tableRecord.setRootBufferId(rootBufferId = -1);
 		tableRecord.setRecordCount(recordCount = 0);
 		tableRecord.setMaxKey(maximumKey = Long.MIN_VALUE);
 	}
