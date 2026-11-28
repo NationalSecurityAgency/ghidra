@@ -17,7 +17,7 @@
 ### 证据
 
 - Rust：`cargo test --lib` 212/212；`db::version_file` 15 项。
-- Java 双模式：DB 六类 51 项，native off 50/50 + 1 个 native-only skip、native on 51/51；五类 42/42；FileSystem `VersionedDatabaseVersionFileTest` 2/2 × 2 模式。
+- Java 双模式：DB 六类 52 项，native off 51/51 + 1 个 native-only skip、native on 52/52；五类 42/42；FileSystem `VersionedDatabaseVersionFileTest` 2/2 × 2 模式。`VersionFileNativeTest` 10/10 含 §9.6.4 后端不可用回退（`testBackendUnavailableFallsBackToJava`）与 native 打开失败不回退（`testNativeOpenFailureDoesNotFallBack`）。
 - ProgramDB：golden JAVA 86/86、candidate NATIVE 86/86；compare `SECTIONS: 8/8`、`KNOWN-ND=0`、decompiled exact=86、无截断；默认与单开关探针 JAVA；损坏 magic 逐字 `Corrupt version file` 且 NATIVE 不回退；`-SelfTestOnly` RED→GREEN；主仓库运行时逐字节还原。
 - 边界：Windows 共享模式、极端损坏、跨架构/旧版本语料、DLL staging、R11 skip 均在验收报告 §6 记录。
 

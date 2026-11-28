@@ -31,9 +31,9 @@
 命令：`:DB:test`（native on 加 `-I docs/programdb/tools/native-managed.init.gradle`），类集合：
 `VersionedLocalBufferFileTest`、`VersionFileTest`、`LocalBufferFileTest`、`ChangeMapFileNativeTest`、`BufferMgrTest`、`VersionFileNativeTest`。
 
-- native off：51 tests / 0 failures / 1 skipped（`testNativeOpenFailureDoesNotFallBack` 为 native-only，见 Ruling 11），实际执行 50/50；其中 B1/B2 五类 42/42。
-- native on：51/51，0 skip；五类 42/42，`VersionFileNativeTest` 9/9。
-- `VersionFileNativeTest` 覆盖与 Java 对拍：元数据、旧 buffer 全 index、参数哈希碰撞序、forward mod map、四类损坏文案、缺文件、模式断言、幂等 close、native 失败不回退。
+- native off：52 tests / 0 failures / 1 skipped（`testNativeOpenFailureDoesNotFallBack` 为 native-only，见 Ruling 11），实际执行 51/51；其中 B1/B2 五类 42/42。
+- native on：52/52，0 skip；五类 42/42，`VersionFileNativeTest` 10/10。
+- `VersionFileNativeTest` 覆盖与 Java 对拍：元数据、旧 buffer 全 index、参数哈希碰撞序、forward mod map、四类损坏文案、缺文件、模式断言、幂等 close、native 失败不回退，以及 **§9.6.4 后端不可用回退**（双开但 DLL/构建号不可用 → `impl=JAVA`、`nativeCalls()==0`，旧 buffer 仍可读）。
 
 ### 3.3 FileSystem 真实版本库
 
@@ -49,7 +49,7 @@
   - `compare-db.ps1`：`RESULT: PASS`、`SECTIONS: 8/8`、`[8/8] decompiled PASS exact=86 KNOWN-ND=0 FAIL=0`、`FIRST_DIFFS: none`、无截断 section。
 - 默认值：fresh JVM 双属性 unset → `impl=JAVA calls=0`，`B3_DEFAULTS`、`B3_RESULT PASS`。
 - 单开关探针：仅 L0 或仅 B1 → `impl=JAVA calls=0`，`B3_RESULT PASS`。
-- 负向：改坏 `ver.1.gbf` magic → 逐字 `Corrupt version file`，`B3_IMPL impl=NATIVE calls=0`（未回退 Java），无 `B3_EXPORT`/`B3_RESULT PASS`；fixture 逐字节还原。
+- 负向：改坏 `ver.1.gbf` magic → 逐字 `Corrupt version file`，`B3_IMPL impl=NATIVE calls=0`，无 `B3_EXPORT`/`B3_RESULT PASS`；fixture 逐字节还原。该标记证明 native 在解析前被选中；“未回退 Java”由 `testNativeOpenFailureDoesNotFallBack`（`NativeVersionBackend.nativeOpenAttempts()>0` 且 `VersionFileHandler.constructedCount()` 不变）证明，门禁日志本身无法区分两个后端产生的同文案。
 - 红绿自证（`-SelfTestOnly`）：`SELF-TEST PASS: RED (corrupt ver.1.gbf main path) -> GREEN (restored fixture)`；恢复后 compare 仍 8/8、exact 86。
 - 主仓库运行时 `DB.jar`/`ghidra_native.dll` 门禁前后 hash 相同、tracked git status 不变（`main-repo-byte-identical.txt`：True）。
 
@@ -64,7 +64,10 @@
 - 真实样本限于本地 WinHelloCPP 版本库（v1/v2）；跨架构、旧 Ghidra 版本语料仍缺（DA49/DA55 已记）。
 - `:ghidra-native:cargoBuild` 在本 worktree 不可用（`Debugger-agent-dbgeng` TLB 问题）；DLL 由 `cargo build --release` 直接构建后 staging，构建产物不入库。
 - Java 模式 1 个 native-only 测试 skip（Ruling 11），属模式应跑集合 0 skip。
-- Task 2+ 评审记录的 Minor 项（死分支、自造守卫文案、观测计数口径等）未在本阶段修复，留最终全分支评审/后续处理。
+- 双开旧版本打开会触发既有的一次性 WARN，文案仍写 “no change-map support”，实际原因是旧版本 handler；属既有告警文本、本阶段不改，列为后续 Minor。
+- 设计 §9.4.4 的“handler 持有时能否删除 v1 文件”未单测；Windows 只读共享/删除语义差异留在边界，不作为 PASS 条件。
+- B1/B2 runner 因 `ExportStateScript` 迁移改为双 scriptPath，本阶段未重跑 B1/B2 门禁（仅 B3 门禁运行）；属工具路径调整。
+- Task 2+ 评审记录的 Minor 项（死分支、自造守卫文案、观测计数口径等）未在本阶段修复，留后续处理。
 
 ## 7. 结论
 

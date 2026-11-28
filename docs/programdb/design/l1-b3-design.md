@@ -202,6 +202,7 @@ struct VersionHandler {
   - native 打开抛错 → 直接抛出，不回退；
   - 否则 Java。
 - `LocalManagedBufferFile`：字段类型改为 `VersionHandler`；`LocalManagedBufferFile(bfMgr, version, ...)` 与 `getForwardModMapData(oldVersion)` 改走工厂；构造失败时关闭 handler，避免句柄泄漏。
+- `BufferMgr.isNativeEligible`：带 `versionFileHandler` 的旧版本 `LocalManagedBufferFile` 一律不判 native eligible（`hasVersionFileHandler()` 守门，`29032900dc`）。否则 L0 的 `getBuffer(id)` 会按 id 读当前 buffer 文件、绕过 B3 版本重建，真实 ProgramDB 旧版本出现 `Unexpected Node Type (-77)`。与开关组合无关：只要 handler 存在即回 Java 内核路径。
 - `NativeVersionBackend`：新 FFM 客户端，沿用 DLL 路径/构建号/双开关校验与 `lastError` 约定；不重构现有 B1/B2 backend。
 - 观测：包内 `impl()`（`"NATIVE"`/`"JAVA"`）与 `nativeCalls()`，只用于门禁与调试；不新增产品 WARN。
 
@@ -217,6 +218,7 @@ struct VersionHandler {
 | `LocalManagedBufferFile.java:446-448` | close 时 `versionFileHandler.close()` | 不变；native close 释放句柄 |
 | `LocalManagedBufferFile.java:534-543` | `new VersionFileHandler(...)` 做 forward mod map | `VersionHandlers.open(...)`，finally close |
 | `LocalManagedBufferFile.java:693-699` | 写侧 `new VersionFile(this, saveFile, vfile)` | **不改**（Java 写侧） |
+| `BufferMgr.isNativeEligible` | 旧版本 `LocalManagedBufferFile` 可被 L0 判 native eligible | `hasVersionFileHandler()` 为真时返回 false，旧版本 buffer 走 Java 读路径 |
 
 ### 7.2 生命周期与失败路径
 
