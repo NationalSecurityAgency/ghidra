@@ -9,7 +9,9 @@
 - **`DBRecordCodec`**（`Ghidra/Framework/DB/src/main/java/db/DBRecordCodec.java`）：flat record body 的 `encode/decode/isSupported`，严格复用 `DBRecord.write/read`；null/empty、变长、sparse、unknown field type、128 sparse 拒绝等边界按设计 §6 处理。
 - **`TableStorage` 窄接口 + `NativeTableStorage`**（`TableStorage.java`、`NativeTableStorage.java`）：CRUD、双向迭代、统计、一致性检查、`closeIterator`、root/count 观测；FFM 下调用 `gn_table_*`，buffer-too-small 精确重试，错误按设计 §7.5 映射。
 - **`gn_table_*` C ABI + 仅测试引擎**（`native/ghidra-native/include/ghidra_native_db.h`、`src/db/ffi_table.rs`、`src/db/table.rs`）：生产构建只导出返回 `GN_E_ILLEGAL_STATE` 的占位；`--features test-table-engine` 才链接进程内引擎，用于 ABI/FFM 合约验收。
-- **`Table` 路由**（`Table.java`）：仅在选中 native 时路由 long-key 主表的 get/has/put/delete/范围删除/迭代/统计/一致性/rebuild 迭代；Master、index backing table、Field key、128 sparse、未知 field type 仍走 Java；选型阶段失败回退 Java，选中后失败直接抛出不回退。
+- **`Table` 路由**（`Table.java`）：仅在选中 native 时路由 long-key 主表的 get/has/put/delete/范围删除/迭代/统计/一致性/rebuild 迭代；Master、index backing table、Field key、128 sparse、未知 field type 仍走 Java。**「选型阶段失败回退 Java」只对一种情形成立**，另一种必须区别对待（`Table.java:105-135`）：
+  - **返回 null = 静默的 Java 回退**：`NativeTableStorage.tryOpen` 返回 null（三开关未全开 / DLL 不可用 / BufferMgr 是 Java / schema 不在白名单）时保留 Java B+ 树，不报错。
+  - **抛出 = 不是回退**：`tryOpen` 抛 `IOException` 的选型失败不回退——`storageSelected` 未置位，后端保持未决，后续每次操作都会重试并再次抛出；native 已选中之后的失败同样直接抛出，绝不退回 Java（一张表不得半 native 半 Java，设计 §5.2、§8）。
 - **三开关门控**（设计 §8）：`ghidra.db.nativeBufferMgr.enabled`、`ghidra.db.nativeManaged.enabled`、`ghidra.db.nativeTable.enabled` 必须全开；三者默认均未设置（等价 false）。
 - 生命周期：`Table.closeStorage()` 在 `DBHandle` 关闭时先释放 native storage/cursor，再 dispose BufferMgr；reload/addIndex 后按新 root 重开。
 - 非目标（本计划不做）：B+ 树节点格式与分裂/合并、二级索引持久化、`DBBuffer`/`ChainedBuffer` native 化、L1 总门禁。
@@ -83,7 +85,7 @@ $GRADLE --configure-on-demand -I docs/programdb/tools/native-table.init.gradle :
 | 对照：三开 | `db.L1TableProbe all-on` + 同一 DLL | `isRequested()=true`；`tryOpen(...)=NATIVE` | PASS（证明上一条的 null 来自 managed 开关） |
 | 选中后失败不回退 | 引用 `TableStorageRoutingTest.testNativeFailureDoesNotFallBack` 与 `testFailedSelectionDoesNotFallBack`（不重复写探针） | 两者在 3.3 运行中 PASSED：native get/put 失败按 `IOException` 抛出、storage 保持选中、Java 树未被使用；选型失败后再次操作仍失败，不清洗为 Java | PASS |
 
-探针源码为一次性驱动（`.superpowers/sdd/.../probe/db/L1TableProbe.java`），未入库；原始输出在证据目录。
+探针源码为一次性驱动，原文按文本入库：`docs/programdb/evidence/l1-table/probe/L1TableProbe.java.txt`（`.superpowers/sdd/.../probe/db/L1TableProbe.java` 的逐字副本）。三条探针的原始输出与实际 `java -cp` 命令行分别在 `probe-default-switches.txt`、`probe-managed-switch-off.txt`、`probe-all-switches-on-positive-control.txt`。复现时把该 `.txt` 复制为 `db/L1TableProbe.java`，用同样的 `-cp` 加 `-d <out>` 编译，再把 `<out>` 放到上面 `-cp` 中 probe out 的位置。
 
 ## 4. 与 brief 期望值的差异（已被本轮实测取代）
 
@@ -108,7 +110,7 @@ brief 的期望数字相对已落地代码是陈旧的，本记录只采用本�
 
 ## 6. 评审遗留的已知限制（本计划未修）
 
-- **`Table.rebuild()` 不抬高 `maximumKey` 字段**（与已修复的 recordCount 属同一类问题）：`rebuild` 仅在遍历到的 maxKey 大于 `tableRecord.getMaxKey()` 时 `setMaxKey`（`Table.java:527-529`），既不回落也不更新可变字段 `maximumKey`；随后 native 路由 put 以该过期字段比较（`Table.java:1229-1231`），可能把 master 记录的 maxKey 降到实际最大值以下。当前只影响 master 的 maxKey 观测值，不影响主表/索引数据；随 B+ 树设计处理。
+- **`Table.rebuild()` 不抬高 `maximumKey` 字段**（与已修复的 recordCount 属同一类问题）：`rebuild` 仅在遍历到的 maxKey 大于 `tableRecord.getMaxKey()` 时 `setMaxKey`（`Table.java:525-527`），既不回落也不更新可变字段 `maximumKey`；随后 native 路由 put 以该过期字段比较（`Table.java:1229-1231`），可能把 master 记录的 maxKey 降到实际最大值以下。当前只影响 master 的 maxKey 观测值，不影响主表/索引数据；随 B+ 树设计处理。
 - **native 迭代器不持有 DBHandle 监视器**：路由迭代在 `synchronized(db)` 内创建，但跨线程读取不全程持锁；Task 4 评审记录为设计允许的偏差，待真实 B+ 树引擎落地时重新评估。
 - 其余 Task 1–4 评审 Minor（错误文案一致性、少数分支未单测、per-thread scratch 未释放等）不阻塞本次 scoped 验收，随 B+ 树设计一并处理。
 
@@ -126,6 +128,7 @@ brief 的期望数字相对已落地代码是陈旧的，本记录只采用本�
 | `probe-all-switches-on-positive-control.txt` | 三开对照：`tryOpen=NATIVE` |
 | `probe-no-fallback-tests.txt` | 选中后失败不回退的两项路由测试与日志行号 |
 | `probe-summary.json` | 全部探针的结构化结论 |
+| `probe/L1TableProbe.java.txt` | 探针驱动源码逐字文本（一次性驱动，供复现三条探针） |
 | `verification-summary.txt` | 上述命令/计数/边界的汇总 |
 
 ## 8. 结论
