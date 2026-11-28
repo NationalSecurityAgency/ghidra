@@ -6,11 +6,13 @@
 //! manager traffic at all. It is compiled only under
 //! `#[cfg(any(test, feature = "test-table-engine"))]`.
 //!
-//! A production build (`test-table-engine` off) compiles only the [`disabled`]
+//! A production build (`test-table-engine` off) exports only the [`disabled`]
 //! stub: [`ensure_linked`] fails and every `gn_table_*` export reports
 //! `GN_E_ILLEGAL_STATE` with [`ENGINE_NOT_LINKED`], so no table — and no
 //! in-memory table — can ever be created there. That is what keeps the flat
-//! `BTreeMap` from masquerading as L1 persistence (design §9.4).
+//! `BTreeMap` from masquerading as L1 persistence (design §9.4). The stub is
+//! kept compiled in test builds too (nothing is re-exported from it there) so a
+//! unit test can call it and pin that gate.
 //!
 //! The ABI-shaped types below ([`Direction`], [`Bounds`], [`Page`], [`Stats`])
 //! are shared by both builds so `ffi_table.rs` needs no `cfg` of its own.
@@ -414,8 +416,14 @@ mod memory {
     }
 }
 
-#[cfg(not(any(test, feature = "test-table-engine")))]
-mod disabled {
+/// Production stub: no engine is linked, so every entry point fails.
+///
+/// Compiled in **every** configuration — including test builds, where the
+/// `memory` engine is the one actually exported — so `cargo test` can call these
+/// directly and pin the feature-off gate. The re-export at the bottom of this
+/// module still decides which implementation the ABI sees: `memory` under
+/// `cfg(test)`/`test-table-engine`, `disabled` in a feature-off build.
+pub(crate) mod disabled {
     use super::{Bounds, Direction, Page, Stats, ENGINE_NOT_LINKED, GN_E_ILLEGAL_STATE};
     use crate::set_err;
 

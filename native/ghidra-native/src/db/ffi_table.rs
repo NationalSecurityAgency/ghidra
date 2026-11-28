@@ -1388,11 +1388,49 @@ mod tests {
 
     #[test]
     fn production_build_reports_the_engine_gate() {
-        // Under `cfg(test)` the engine is always linked; this test pins the
-        // message so the disabled build (feature off) keeps the same contract.
+        // `table::disabled` is what a production build (feature off) exports.
+        // It is compiled into test builds too, so this test — not only a manual
+        // P/Invoke run — pins the gate: every entry point fails with
+        // `GN_E_ILLEGAL_STATE` and leaves the frozen message in the thread-local
+        // last error, so no table can ever be created there.
+        use crate::db::table::{disabled, Bounds, Direction, ENGINE_NOT_LINKED};
+
+        const GN_E_ILLEGAL_STATE: i32 = -7;
+        const NOT_LINKED: &str = "native table engine not linked";
+
+        assert_eq!(ENGINE_NOT_LINKED, NOT_LINKED);
+
+        assert_eq!(disabled::ensure_linked(), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(last_error(), NOT_LINKED, "ensure_linked");
+
+        assert_eq!(disabled::open_table(1, -1, None), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(last_error(), NOT_LINKED, "open_table");
+
+        assert_eq!(disabled::close_table(1), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(disabled::dispose_table(1), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(disabled::get_body(1, 2), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(last_error(), NOT_LINKED, "get_body");
+        assert_eq!(disabled::put_body(1, 2, b"x"), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(disabled::has_key(1, 2), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(disabled::delete_key(1, 2), Err(GN_E_ILLEGAL_STATE));
+
+        let bounds = Bounds {
+            min_key: i64::MIN,
+            max_key: i64::MAX,
+            start_key: 0,
+            start_inclusive: true,
+        };
+        assert_eq!(disabled::open_cursor(1, bounds), Err(GN_E_ILLEGAL_STATE));
         assert_eq!(
-            super::super::table::ENGINE_NOT_LINKED,
-            "native table engine not linked"
+            disabled::next_page(1, Direction::Forward, 64).map(|_| ()),
+            Err(GN_E_ILLEGAL_STATE)
+        );
+        assert_eq!(last_error(), NOT_LINKED, "next_page");
+        assert_eq!(disabled::close_cursor(1), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(disabled::statistics(1).map(|_| ()), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(
+            disabled::is_consistent(1).map(|_| ()),
+            Err(GN_E_ILLEGAL_STATE)
         );
     }
 }
