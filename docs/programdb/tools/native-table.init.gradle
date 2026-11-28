@@ -14,8 +14,8 @@
  * artifacts under build/ and target-l1table/ and are never committed.
  *
  * The three switches are process-wide, so this script is for the focused scoped
- * tests only (NativeTableStorageTest, later the routing tests), never for the
- * default DB suite.
+ * tests only (db.NativeTableStorageTest and the native-gated relocation test in
+ * db.TableStorageRoutingTest), never for the default DB suite.
  */
 def testDllOf = { -> rootProject.file(
     'native/ghidra-native/target-l1table/release/ghidra_native.dll') }

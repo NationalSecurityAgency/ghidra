@@ -3,7 +3,7 @@ package db;
 import db.buffers.BufferMgr;
 
 /**
- * Task 5 Step 3 probe driver (throw-away, never committed).
+ * Task 5 Step 3 probe driver, kept as text for reproduction (acceptance §3.5).
  *
  * Modes:
  *   default      - no switches set: isRequested()==false, tryOpen(..., java bmgr)==null
