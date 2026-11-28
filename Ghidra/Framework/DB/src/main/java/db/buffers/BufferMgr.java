@@ -56,9 +56,6 @@ public class BufferMgr {
 	private static final String NATIVE_ENABLED_PROPERTY = "ghidra.db.nativeBufferMgr.enabled";
 	/** Temporary B1 managed-source gate; default off until G6 (DA51/DA52). */
 	static final String NATIVE_MANAGED_ENABLED_PROPERTY = "ghidra.db.nativeManaged.enabled";
-	static final String NATIVE_MANAGED_NO_CRASH_RECOVERY_TEXT =
-		"L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr" +
-		" land in B2) - data written since last save is lost on crash. Test-switch only.";
 
 	private static final String L0 = "L0 ";
 
@@ -67,8 +64,6 @@ public class BufferMgr {
 	private static boolean fallbackUnavailableLogged = false;
 	private static boolean fallbackIneligibleLogged = false;
 	private static boolean fallbackOpenFailedLogged = false;
-	private static boolean recoveryNoopLogged = false;
-	private static boolean nativeManagedWarningLogged = false;
 
 	/** Native-mode instances, disposed by a shutdown hook (Java mode uses JavaBufferMgr's list). */
 	private static HashSet<BufferMgr> nativeInstances = null;
@@ -109,6 +104,9 @@ public class BufferMgr {
 	private byte[] ioPlane;
 
 	private final Object snapshotLock = new Object();
+
+	/** Native mode: lazy Java recovery orchestration over the native Bm handle. */
+	private RecoveryMgr recoveryMgr;
 
 	private boolean corruptedState = false;
 
@@ -223,9 +221,6 @@ public class BufferMgr {
 				seedParameters(sourceFile);
 			}
 			logNativeActiveOnce(sourceFile);
-			if (sourceFile instanceof LocalManagedBufferFile) {
-				logNativeManagedWarningOnce();
-			}
 			addNativeInstance(this);
 		}
 		else {
@@ -305,14 +300,6 @@ public class BufferMgr {
 			" parameters, pre-cache and recovery; B1 managed change-maps use the native backend)");
 	}
 
-	private static synchronized void logNativeManagedWarningOnce() {
-		if (nativeManagedWarningLogged) {
-			return;
-		}
-		nativeManagedWarningLogged = true;
-		Msg.warn(BufferMgr.class, NATIVE_MANAGED_NO_CRASH_RECOVERY_TEXT);
-	}
-
 	private static synchronized void logUnavailableOnce() {
 		if (fallbackUnavailableLogged) {
 			return;
@@ -340,20 +327,6 @@ public class BufferMgr {
 		fallbackOpenFailedLogged = true;
 		Msg.warn(BufferMgr.class, L0 + "native BufferMgr open failed (" + e.getMessage() +
 			") - falling back to Java BufferMgr", e);
-	}
-
-	/** Fixed, searchable one-time line for the Q4 recovery no-op (S4). */
-	static final String RECOVERY_NOOP_TEXT = L0 +
-		"native BufferMgr: takeRecoverySnapshot is a clean no-op (recovery snapshots are" +
-		" Java-only; no snapshot file is written, canRecover() stays false, existing files are" +
-		" left untouched) - MVP-REVIEW Q4";
-
-	private static synchronized void logRecoveryNoopOnce() {
-		if (recoveryNoopLogged) {
-			return;
-		}
-		recoveryNoopLogged = true;
-		Msg.info(BufferMgr.class, RECOVERY_NOOP_TEXT);
 	}
 
 	private static synchronized void addNativeInstance(BufferMgr bufMgr) {
@@ -635,6 +608,17 @@ public class BufferMgr {
 					" sourceClass=" + (sourceFile == null ? "null" : sourceFile.getClass().getName()) +
 					" handleCalls=" + instanceCalls);
 				removeNativeInstance(this);
+				if (recoveryMgr != null) {
+					if (!keepRecoveryData) {
+						try {
+							recoveryMgr.dispose();
+						}
+						catch (RuntimeException e) {
+							Msg.warn(this, "Unable to clean native recovery files during dispose", e);
+						}
+					}
+					recoveryMgr = null;
+				}
 				if (nativeHandle != 0) {
 					try {
 						nativeMgr.dispose(nativeHandle);
@@ -734,6 +718,9 @@ public class BufferMgr {
 	 */
 	public void releaseBuffer(DataBuffer buf) throws IOException {
 		if (isNative()) {
+			if (corruptedState) {
+				throw new IOException("Corrupted BufferMgr state");
+			}
 			try {
 				// JavaBufferMgr.releaseBuffer() splits by dirtiness first: a dirty buffer goes
 				// through releaseDirtyBuffer(), which locks snapshotLock and then this; a clean
@@ -901,6 +888,9 @@ public class BufferMgr {
 		if (isNative()) {
 			synchronized (snapshotLock) {
 				synchronized (this) {
+					if (corruptedState) {
+						throw new IllegalStateException("Corrupted BufferMgr state");
+					}
 					try {
 						return nativeMgr.checkpoint(handle());
 					}
@@ -918,6 +908,9 @@ public class BufferMgr {
 	 */
 	public synchronized long getModCount() {
 		if (isNative()) {
+			if (corruptedState) {
+				throw new IllegalStateException("Corrupted BufferMgr state");
+			}
 			try {
 				return nativeMgr.getModCount(handle());
 			}
@@ -1150,6 +1143,7 @@ public class BufferMgr {
 						}
 					}
 					monitor.setMessage("Completing file save...");
+					clearRecoveryFilesChecked();
 					success = true;
 				}
 				finally {
@@ -1199,11 +1193,19 @@ public class BufferMgr {
 					monitor.setCancelEnabled(false);
 					monitor.setMessage("Completing file save...");
 					outFile.setReadOnly();
+					clearRecoveryFilesChecked();
 					success = true;
 				}
 				finally {
 					if (!success) {
-						outFile.delete();
+						if (outFile instanceof LocalBufferFile) {
+							LocalBufferFile localOut = (LocalBufferFile) outFile;
+							localOut.dispose();
+							localOut.getFile().delete();
+						}
+						else {
+							outFile.delete();
+						}
 					}
 					monitor.setCancelEnabled(true);
 				}
@@ -1401,7 +1403,7 @@ public class BufferMgr {
 	}
 
 	/*
-	 * ==================== recovery plane (Java side; S4) ====================
+	 * ==================== recovery plane (Java orchestration; native Bm data) ====================
 	 */
 
 	/**
@@ -1414,14 +1416,74 @@ public class BufferMgr {
 	public boolean takeRecoverySnapshot(DBChangeSet changeSet, TaskMonitor monitor)
 			throws IOException, CancelledException {
 		if (isNative()) {
-			if (corruptedState) {
-				throw new IOException("Corrupted BufferMgr state");
+			synchronized (snapshotLock) {
+				synchronized (this) {
+					if (corruptedState) {
+						throw new IOException("Corrupted BufferMgr state");
+					}
+					if (!(sourceFile instanceof LocalBufferFile)) {
+						throw new RuntimeException("Invalid use of recovery manager");
+					}
+					if (!canSave()) {
+						throw new RuntimeException(
+							"Recovery snapshot only permitted for update of existing file");
+					}
+					if (monitor == null) {
+						monitor = TaskMonitor.DUMMY;
+					}
+					try {
+						if (!nativeMgr.atCheckpoint(handle())) {
+							return false;
+						}
+						if (recoveryMgr == null) {
+							recoveryMgr = new RecoveryMgr(this);
+						}
+						long bm = handle();
+						int indexCnt = nativeMgr.getIndexCount(bm);
+						int[] freeIndexes = nativeMgr.getFreeIndexes(bm);
+						boolean[] free = new boolean[indexCnt];
+						for (int id : freeIndexes) {
+							free[id] = true;
+						}
+						recoveryMgr.startSnapshot(indexCnt, freeIndexes, changeSet, monitor);
+						monitor.initialize(indexCnt);
+						byte[] plane = plane();
+						for (int id = 0; id < indexCnt; id++) {
+							monitor.checkCancelled();
+							monitor.setProgress(id);
+							if (free[id]) {
+								continue;
+							}
+							NativeBufferMgrBackend.BufferResult result =
+								nativeMgr.getBuffer(bm, id, plane);
+							try {
+								if (!result.empty()) {
+									DataBuffer buffer = new DataBuffer(plane.clone());
+									buffer.setId(id);
+									recoveryMgr.putBuffer(buffer);
+								}
+							}
+							finally {
+								nativeMgr.releaseBuffer(bm, id, plane, false, result.empty());
+							}
+						}
+						recoveryMgr.endSnapshot(true);
+						nativeMgr.resetModifiedSinceSnapshot(bm);
+						return true;
+					}
+					catch (CancelledException | IOException | RuntimeException e) {
+						if (recoveryMgr != null && recoveryMgr.isSnapshotInProgress()) {
+							try {
+								recoveryMgr.endSnapshot(false);
+							}
+							catch (IOException cleanupFailure) {
+								e.addSuppressed(cleanupFailure);
+							}
+						}
+						throw e;
+					}
+				}
 			}
-			// MVP-REVIEW Q4: recovery snapshots are Java-only; native mode degrades to a
-			// clean no-op - report "no snapshot taken", never throw, never touch recovery
-			// files left behind by an earlier pure-Java run (S4).
-			logRecoveryNoopOnce();
-			return false;
 		}
 		return javaMgr.takeRecoverySnapshot(changeSet, monitor);
 	}
@@ -1432,7 +1494,9 @@ public class BufferMgr {
 	 */
 	public LocalBufferFile getRecoveryChangeSetFile() throws IOException {
 		if (isNative()) {
-			return null;
+			synchronized (snapshotLock) {
+				return recoveryMgr == null ? null : recoveryMgr.getRecoveryChangeSetFile();
+			}
 		}
 		return javaMgr.getRecoveryChangeSetFile();
 	}
@@ -1442,9 +1506,36 @@ public class BufferMgr {
 	 */
 	public void clearRecoveryFiles() {
 		if (isNative()) {
+			synchronized (snapshotLock) {
+				synchronized (this) {
+					try {
+						if (!(sourceFile instanceof LocalBufferFile) || recoveryMgr != null ||
+								nativeMgr.getLockCount(handle()) != 0) {
+							return;
+						}
+						if (!nativeMgr.isChanged(handle())) {
+							new RecoveryMgr(this);
+						}
+					}
+					catch (IOException e) {
+						Msg.warn(this, "Unable to clear native recovery files", e);
+					}
+				}
+			}
 			return;
 		}
 		javaMgr.clearRecoveryFiles();
+	}
+
+	/** Save/source-switch cleanup: durably invalidate before deleting and propagate failures. */
+	private void clearRecoveryFilesChecked() throws IOException {
+		if (!(sourceFile instanceof LocalBufferFile)) {
+			return;
+		}
+		if (recoveryMgr == null) {
+			recoveryMgr = new RecoveryMgr(this, false);
+		}
+		recoveryMgr.clearChecked();
 	}
 
 	/**
@@ -1456,7 +1547,24 @@ public class BufferMgr {
 	 */
 	public boolean recover(TaskMonitor monitor) throws IOException, CancelledException {
 		if (isNative()) {
-			return false;
+			synchronized (snapshotLock) {
+				synchronized (this) {
+					if (!(sourceFile instanceof LocalBufferFile) || recoveryMgr != null ||
+							corruptedState) {
+						return false;
+					}
+					try {
+						if (nativeMgr.isChanged(handle()) || nativeMgr.getLockCount(handle()) != 0) {
+							return false;
+						}
+					}
+					catch (IOException e) {
+						throw nativeIo(e);
+					}
+					recoveryMgr = new RecoveryMgr(this, monitor);
+					return recoveryMgr.recovered();
+				}
+			}
 		}
 		return javaMgr.recover(monitor);
 	}
@@ -1472,9 +1580,27 @@ public class BufferMgr {
 	synchronized void recover(RecoveryFile recoveryFile, int recoveryIndex, TaskMonitor monitor)
 			throws IOException, CancelledException {
 		if (isNative()) {
-			// only reachable through RecoveryMgr, which native mode never constructs
-			throw new IllegalStateException(
-				"L0 native BufferMgr: recovery write is not supported (S4)");
+			if (corruptedState) {
+				throw new IOException("Corrupted BufferMgr state");
+			}
+			try {
+				recoveryFile.apply(handle(), monitor);
+			}
+			catch (CancelledException | IOException | RuntimeException e) {
+				corruptedState = true;
+				long failedHandle = nativeHandle;
+				nativeHandle = 0;
+				if (failedHandle != 0) {
+					try {
+						nativeMgr.dispose(failedHandle);
+					}
+					catch (IOException | RuntimeException disposeFailure) {
+						e.addSuppressed(disposeFailure);
+					}
+				}
+				throw e;
+			}
+			return;
 		}
 		javaMgr.recover(recoveryFile, recoveryIndex, monitor);
 	}
@@ -1491,9 +1617,8 @@ public class BufferMgr {
 	 * @return true if recovery is possible
 	 */
 	public static boolean canRecover(BufferFileManager bfMgr) {
-		// the probe reflects the recovery files on disk regardless of process mode; native
-		// instances never write snapshots (MVP-REVIEW Q4), so an all-native project reports
-		// false here because no files exist - not because the probe is mode-gated.
+		// The probe reflects only recovery files on disk, regardless of the selected
+		// BufferMgr implementation or the current process switches.
 		return JavaBufferMgr.canRecover(bfMgr);
 	}
 
@@ -1525,6 +1650,7 @@ public class BufferMgr {
 				if (getLockCount() != 0) {
 					throw new IOException("Attempted checkout update while buffers are locked");
 				}
+				clearRecoveryFilesChecked();
 				clearCheckpoints();
 				doSetSourceFile(versionedSourceBufferFile);
 				if (corruptedState) {

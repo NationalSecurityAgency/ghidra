@@ -676,6 +676,11 @@ impl Bm {
         }
     }
 
+    /// `IndexProvider.getIndexCount()` — logical extent, including free indexes.
+    pub fn index_count(&self) -> i32 {
+        self.index_provider.index_count()
+    }
+
     /// `getAllocatedBufferCount()` (BufferMgr.java:2114).
     pub fn allocated_count(&self) -> i32 {
         self.index_provider.index_count() - self.index_provider.free_index_count()

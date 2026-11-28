@@ -19,13 +19,24 @@ import static org.junit.Assert.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.*;
 
+import db.DBChangeSet;
 import db.DBFileListener;
 import db.Database;
 import generic.test.AbstractGenericTest;
 import ghidra.framework.store.db.PrivateDatabase;
+import ghidra.util.datastruct.IntSet;
 import ghidra.util.task.TaskMonitor;
 import utilities.util.FileUtilities;
 
@@ -435,5 +446,300 @@ public class RecoveryFileTest extends AbstractGenericTest {
 				bufferMgr2.dispose();
 			}
 		}
+	}
+
+	@Test
+	public void testStartSnapshotFailureRollsBackSlot() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		try {
+			RecoveryMgr recovery = new RecoveryMgr(mgr);
+			setField(recovery, "snapshotIndex", 1);
+			File[] snapshots = (File[]) getField(recovery, "snapshotFiles");
+			snapshots[0] = new File(testDir, "missing/snapshotA.grf");
+			try {
+				recovery.startSnapshot(0, new int[0], null, TaskMonitor.DUMMY);
+				fail("Expected snapshot start failure");
+			}
+			catch (IOException expected) { }
+			assertEquals(1, getField(recovery, "snapshotIndex"));
+			assertNull(getField(recovery, "activeFile"));
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testEndSnapshotPropagatesCloseFailure() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		try {
+			RecoveryMgr recovery = new RecoveryMgr(mgr);
+			File snapshot = new File(testDir, "snapshotA.grf");
+			boolean[] failClose = { true };
+			RecoveryFile failing = new RecoveryFile(bf, snapshot, true) {
+				@Override
+				void close() throws IOException {
+					if (failClose[0]) {
+						throw new IOException("close failed");
+					}
+					super.close();
+				}
+			};
+			failing.setIndexCount(0);
+			failing.setFreeIndexList(new int[0]);
+			setField(recovery, "activeFile", failing);
+			setField(recovery, "oldIndexSet", new IntSet(0));
+			setField(recovery, "snapshotIndex", 0);
+			try {
+				recovery.endSnapshot(true);
+				fail("Expected close failure");
+			}
+			catch (Exception expected) {
+				assertEquals("close failed", expected.getMessage());
+			}
+			finally {
+				failClose[0] = false;
+				failing.close();
+			}
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testAbortRemovesSnapshotAndChangeSet() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		try {
+			RecoveryMgr recovery = new RecoveryMgr(mgr);
+			recovery.startSnapshot(0, new int[0], null, TaskMonitor.DUMMY);
+			File[] snapshots = (File[]) getField(recovery, "snapshotFiles");
+			File[] changes = (File[]) getField(recovery, "changeFiles");
+			assertTrue(changes[0].createNewFile());
+			recovery.endSnapshot(false);
+			assertFalse(snapshots[0].exists());
+			assertFalse(changes[0].exists());
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testDeleteFailureWarnsAndClearRemainsBestEffort() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		try {
+			RecoveryMgr recovery = new RecoveryMgr(mgr);
+			File[] snapshots = (File[]) getField(recovery, "snapshotFiles");
+			File[] changes = (File[]) getField(recovery, "changeFiles");
+			assertTrue(snapshots[0].mkdir());
+			assertTrue(new File(snapshots[0], "locked").createNewFile());
+			assertTrue(changes[0].mkdir());
+			assertTrue(new File(changes[0], "locked").createNewFile());
+			AtomicBoolean warned = new AtomicBoolean();
+			Logger logger = (Logger) LogManager.getLogger(RecoveryMgr.class);
+			AbstractAppender appender = new AbstractAppender("recovery-warn-test", null,
+				PatternLayout.createDefaultLayout(), false, Property.EMPTY_ARRAY) {
+				@Override
+				public void append(LogEvent event) {
+					if (event.getLevel() == Level.WARN) {
+						warned.set(true);
+					}
+				}
+			};
+			appender.start();
+			logger.addAppender(appender);
+			try {
+				recovery.clear();
+			}
+			finally {
+				logger.removeAppender(appender);
+				appender.stop();
+			}
+			assertTrue("delete failure must WARN", warned.get());
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testSameTimestampDiscardsBothAndMissingChangeDoesNotRecover() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		BufferMgr recovered = null;
+		try {
+			RecoveryMgr recovery = new RecoveryMgr(mgr);
+			DBChangeSet changeSet = new DBChangeSet() {
+				@Override
+				public void read(db.DBHandle dbh) { }
+				@Override
+				public void write(db.DBHandle dbh, boolean recoverySave) { }
+			};
+			recovery.startSnapshot(0, new int[0], changeSet, TaskMonitor.DUMMY);
+			recovery.endSnapshot(true);
+			recovery.startSnapshot(0, new int[0], changeSet, TaskMonitor.DUMMY);
+			recovery.endSnapshot(true);
+			File[] snapshots = (File[]) getField(recovery, "snapshotFiles");
+			File[] changes = (File[]) getField(recovery, "changeFiles");
+			for (File snapshot : snapshots) {
+				LocalBufferFile file = new LocalBufferFile(snapshot, false);
+				try {
+					file.setParameter(JavaRecoveryFile.TIMESTAMP_HI_PARM, 0);
+					file.setParameter(JavaRecoveryFile.TIMESTAMP_LOW_PARM, 1234);
+				}
+				finally {
+					file.close();
+				}
+			}
+			assertFalse(RecoveryMgr.canRecover(bf));
+
+			assertTrue(changes[0].delete());
+			LocalBufferFile first = new LocalBufferFile(snapshots[0], false);
+			try {
+				first.setParameter(JavaRecoveryFile.TIMESTAMP_HI_PARM, 0);
+				first.setParameter(JavaRecoveryFile.TIMESTAMP_LOW_PARM, 1235);
+			}
+			finally {
+				first.close();
+			}
+			assertFalse(RecoveryMgr.canRecover(bf));
+			recovered = new BufferMgr(bf);
+			assertFalse(recovered.recover(TaskMonitor.DUMMY));
+			assertFalse(recovered.isCorrupted());
+		}
+		finally {
+			mgr.dispose();
+			if (recovered != null) {
+				recovered.dispose();
+			}
+		}
+	}
+
+	@Test
+	public void testRecoveryIoFailureQuarantinesManager() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		if (!mgr.isNative()) {
+			mgr.dispose();
+			return;
+		}
+		try {
+			RecoveryFile failing = new RecoveryFile(bf, new File(testDir, "bad.grf"), true) {
+				@Override
+				void apply(long bmHandle, TaskMonitor monitor) throws IOException {
+					throw new IOException("injected apply IO failure");
+				}
+			};
+			failing.setIndexCount(0);
+			failing.setFreeIndexList(new int[0]);
+			failing.close();
+			try {
+				try {
+					mgr.recover(failing, 0, TaskMonitor.DUMMY);
+					fail("Expected recovery failure");
+				}
+				catch (IOException expected) {
+					assertEquals("injected apply IO failure", expected.getMessage());
+				}
+				assertTrue(mgr.isCorrupted());
+				assertRejected(mgr::createBuffer);
+				assertRejected(() -> mgr.getBuffer(0));
+				assertRejected(mgr::checkpoint);
+				assertRejected(mgr::getModCount);
+			}
+			finally {
+				failing.close();
+			}
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testInvalidateSnapshotMakesOldSnapshotUnrecoverable() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		try {
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			File snapshot = new File(testDir, "snapshotA.grf");
+			assertTrue(RecoveryMgr.canRecover(bf));
+			RecoveryFile.invalidateSnapshot(mgr, bf, snapshot);
+			assertFalse(RecoveryMgr.canRecover(bf));
+			RecoveryFile invalid = new RecoveryFile(mgr, bf, snapshot);
+			try {
+				assertFalse(invalid.isValid());
+			}
+			finally {
+				invalid.close();
+			}
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	@Test
+	public void testCheckedSaveAsCleanupFailureAbortsSave() throws Exception {
+		LocalBufferFile bf = createSource();
+		BufferMgr mgr = new BufferMgr(bf);
+		try {
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			File snapshot = new File(testDir, "snapshotA.grf");
+			assertTrue(snapshot.renameTo(new File(testDir, "old-snapshot.grf")));
+			assertTrue(snapshot.mkdir());
+			assertTrue(new File(snapshot, "locked").createNewFile());
+			File outPath = new File(testDir, "save-as.gbf");
+			LocalBufferFile out = new LocalBufferFile(outPath, BUFFER_SIZE);
+			try {
+				mgr.saveAs(out, true, TaskMonitor.DUMMY);
+				fail("Expected checked recovery cleanup to abort saveAs");
+			}
+			catch (IOException expected) { }
+			assertFalse(outPath.exists());
+		}
+		finally {
+			mgr.dispose();
+		}
+	}
+
+	private LocalBufferFile createSource() throws Exception {
+		LocalBufferFile bf = PrivateDatabase.createDatabase(testDir, new DBFileListener() {
+			@Override
+			public void versionCreated(Database db, int version) { }
+		}, BUFFER_SIZE);
+		BufferMgr mgr = new BufferMgr(BUFFER_SIZE, 16 * 1024, 4);
+		mgr.saveAs(bf, true, TaskMonitor.DUMMY);
+		return bf;
+	}
+
+	private static Object getField(Object target, String name) throws Exception {
+		Field field = target.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		return field.get(target);
+	}
+
+	private static void setField(Object target, String name, Object value) throws Exception {
+		Field field = target.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		field.set(target, value);
+	}
+
+	private static void assertRejected(ThrowingRunnable action) throws Exception {
+		try {
+			action.run();
+			fail("Expected corrupted manager to reject operation");
+		}
+		catch (IOException | RuntimeException expected) { }
+	}
+
+	@FunctionalInterface
+	private interface ThrowingRunnable {
+		void run() throws Exception;
 	}
 }

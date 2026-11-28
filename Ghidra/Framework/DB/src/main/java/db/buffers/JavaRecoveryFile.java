@@ -102,6 +102,7 @@ class JavaRecoveryFile {
 				recoveryFile.setParameter(SRC_FILE_ID_LOW_PARM, (int) (srcFileId & 0xffffffffL));
 
 				vfIndexProvider = new IndexProvider();
+				freeIndexes = new int[0];
 
 				modified = true;
 			}
@@ -160,6 +161,38 @@ class JavaRecoveryFile {
 			}
 			recoveryFile = null;
 		}
+	}
+
+	/** Replace a snapshot with a durably invalid file without publishing valid=1. */
+	static void invalidateSnapshot(LocalBufferFile srcBf, File file) throws IOException {
+		if (file.exists() && !file.delete()) {
+			throw new IOException("Unable to delete recovery file: " + file);
+		}
+		JavaRecoveryFile recovery = new JavaRecoveryFile(srcBf, file, true);
+		recovery.invalidateAndClose();
+	}
+
+	void invalidateAndClose() throws IOException {
+		try {
+			if (!readOnly && modified && !recoveryFile.isReadOnly()) {
+				saveBufferMap();
+				saveFreeIndexList();
+				recoveryFile.setParameter(INDEX_COUNT_PARM, indexCnt);
+				recoveryFile.setFreeIndexes(vfIndexProvider.getFreeIndexes());
+				long t = (new Date()).getTime();
+				recoveryFile.setParameter(TIMESTAMP_HI_PARM, (int) (t >>> 32));
+				recoveryFile.setParameter(TIMESTAMP_LOW_PARM, (int) (t & 0xffffffffL));
+			}
+			recoveryFile.setParameter(IS_VALID_PARM, INVALID);
+			recoveryFile.flush();
+		}
+		finally {
+			// Never let close() publish a valid snapshot on this path.
+			modified = false;
+			recoveryFile.close();
+			recoveryFile = null;
+		}
+		valid = false;
 	}
 
 	private void setModified() {

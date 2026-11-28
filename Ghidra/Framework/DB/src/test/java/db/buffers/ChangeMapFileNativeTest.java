@@ -92,12 +92,10 @@ public class ChangeMapFileNativeTest extends AbstractGenericTest {
 		LocalManagedBufferFile source = managed("source");
 		try {
 			resetLog("fallbackIneligibleLogged");
-			resetLog("nativeManagedWarningLogged");
 			System.setProperty(B1, "true");
 			BufferMgr both = new BufferMgr(source);
 			try {
 				assertEquals("NATIVE", impl(both));
-				assertTrue(field("nativeManagedWarningLogged"));
 				assertEquals(0, handleCalls(both));
 				assertFalse(field("fallbackIneligibleLogged"));
 				DataBuffer b = both.createBuffer();

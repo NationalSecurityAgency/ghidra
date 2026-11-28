@@ -399,6 +399,22 @@ pub extern "C" fn gn_bmgr_set_corrupted_state(bm: u64) -> i32 {
 }
 
 #[no_mangle]
+pub extern "C" fn gn_bmgr_get_index_count(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.index_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn gn_bmgr_get_allocated_count(bm: u64, out: *mut i32) -> i32 {
     ffi_body!({
         if let Err(c) = require_out(out) {
@@ -788,6 +804,16 @@ pub extern "C" fn gn_bmgr_modified_since_snapshot(bm: u64, out: *mut u8) -> i32 
     })
 }
 
+#[no_mangle]
+pub extern "C" fn gn_bmgr_reset_modified_since_snapshot(bm: u64) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| m.reset_modified_since_snapshot().map_err(map_bm)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
 /* ------------------------------------------------------------------ *
  * §6.1 diagnostics
  * ------------------------------------------------------------------ */
@@ -1081,6 +1107,48 @@ mod tests {
 
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
         assert_eq!(gn_bmgr_dispose(h), GN_OK, "dispose must be idempotent");
+    }
+
+    #[test]
+    fn ffi_index_count_and_snapshot_flag_reset_cover_logical_extent() {
+        let h = open_bm(1024, 10);
+        let bs = buffer_size_of(h);
+        let mut data = vec![0u8; bs];
+        let mut ids = Vec::new();
+        for i in 0..3u8 {
+            let mut buf = GnBuf {
+                id: 0,
+                empty: 0,
+                dirty: 1,
+                _pad: [0; 2],
+                data: data.as_mut_ptr(),
+                data_len: bs as u32,
+            };
+            let mut id = -1;
+            assert_eq!(gn_bmgr_create_buffer(h, &mut buf, &mut id), GN_OK);
+            data[0] = i;
+            assert_eq!(gn_bmgr_release_buffer(h, id, &buf, 1, 0), GN_OK);
+            ids.push(id);
+        }
+        assert_eq!(gn_bmgr_delete_buffer(h, ids[1]), GN_OK);
+
+        let mut count = -1;
+        assert_eq!(gn_bmgr_get_index_count(h, &mut count), GN_OK);
+        assert_eq!(count, 3, "logical extent retains the non-tail free index");
+        let mut modified = 0;
+        assert_eq!(gn_bmgr_modified_since_snapshot(h, &mut modified), GN_OK);
+        assert_eq!(modified, 1);
+        assert_eq!(gn_bmgr_reset_modified_since_snapshot(h), GN_OK);
+        assert_eq!(gn_bmgr_modified_since_snapshot(h, &mut modified), GN_OK);
+        assert_eq!(modified, 0);
+
+        assert_eq!(
+            gn_bmgr_get_index_count(h, std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(gn_bmgr_close(h), GN_OK);
+        assert_eq!(gn_bmgr_get_index_count(h, &mut count), GN_E_CLOSED);
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
     }
 
     #[test]

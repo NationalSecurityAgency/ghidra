@@ -41,7 +41,7 @@ import java.util.NoSuchElementException;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** FFM client for the twenty-three {@code gn_recovery_*} exports. */
+/** FFM client for the twenty-four {@code gn_recovery_*} exports. */
 final class NativeRecoveryBackend {
 	private static final String DLL_NAME = "ghidra_native.dll";
 	private static final String L0_PROP = "ghidra.db.nativeBufferMgr.enabled";
@@ -84,7 +84,7 @@ final class NativeRecoveryBackend {
 	private final MethodHandle getBufferIndexesH, getFreeIndexListH;
 	private final MethodHandle getUserParamsH, getParameterNamesH, getUserParamH, setUserParamH,
 		clearUserParamsH;
-	private final MethodHandle setParameterOrderH, closeH, disposeH, applyH;
+	private final MethodHandle setParameterOrderH, closeH, disposeH, applyH, invalidateH;
 
 	private NativeRecoveryBackend(Arena arena, int abi, SymbolLookup lib) {
 		this.arena = arena;
@@ -136,6 +136,8 @@ final class NativeRecoveryBackend {
 		closeH = bind(linker, lib, "gn_recovery_close", FunctionDescriptor.of(i32, i64, ptr));
 		disposeH = bind(linker, lib, "gn_recovery_dispose", FunctionDescriptor.of(i32, i64));
 		applyH = bind(linker, lib, "gn_recovery_apply", FunctionDescriptor.of(i32, i64, i64, ptr));
+		invalidateH = bind(linker, lib, "gn_recovery_invalidate",
+			FunctionDescriptor.of(i32, ptr, i64, i32, i32));
 	}
 
 	/** Load once, rechecking both switches even when the backend is already cached. */
@@ -191,6 +193,13 @@ final class NativeRecoveryBackend {
 				indexCount, bufferSize);
 			check(rc, "gn_recovery_create_write");
 			return checkedHandle(out, "gn_recovery_create_write");
+		}
+	}
+
+	void invalidate(File file, long sourceId, int indexCount, int bufferSize) throws IOException {
+		try (Arena a = Arena.ofConfined()) {
+			check(call(invalidateH, a.allocateFrom(file.getAbsolutePath()), sourceId, indexCount,
+				bufferSize), "gn_recovery_invalidate");
 		}
 	}
 

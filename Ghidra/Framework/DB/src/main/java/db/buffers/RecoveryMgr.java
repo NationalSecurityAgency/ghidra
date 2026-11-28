@@ -97,12 +97,12 @@ class RecoveryMgr {
 			}
 		}
 		if (snapshotIndex != 0) {
-			snapshotFiles[0].delete();
-			changeFiles[0].delete();
+			deleteBestEffort(snapshotFiles[0]);
+			deleteBestEffort(changeFiles[0]);
 		}
 		if (snapshotIndex != 1) {
-			snapshotFiles[1].delete();
-			changeFiles[1].delete();
+			deleteBestEffort(snapshotFiles[1]);
+			deleteBestEffort(changeFiles[1]);
 		}
 	}
 
@@ -111,6 +111,11 @@ class RecoveryMgr {
 	 * @param bufferMgr
 	 */
 	RecoveryMgr(BufferMgr bufferMgr) {
+		this(bufferMgr, true);
+	}
+
+	/** Snapshot-use constructor; checked cleanup constructs without deleting first. */
+	RecoveryMgr(BufferMgr bufferMgr, boolean deleteExisting) {
 
 		this.bufferMgr = bufferMgr;
 		BufferFile bf = bufferMgr.getSourceFile();
@@ -121,21 +126,28 @@ class RecoveryMgr {
 		snapshotFiles = getSnapshotFiles(lbf);
 		changeFiles = getChangeFiles(lbf);
 
-		snapshotFiles[0].delete();
-		snapshotFiles[1].delete();
-		changeFiles[0].delete();
-		changeFiles[1].delete();
+		if (deleteExisting) {
+			deleteBestEffort(snapshotFiles[0]);
+			deleteBestEffort(snapshotFiles[1]);
+			deleteBestEffort(changeFiles[0]);
+			deleteBestEffort(changeFiles[1]);
+		}
 	}
 
 	void dispose() {
 		if (activeFile != null) {
-			endSnapshot(false);
+			try {
+				endSnapshot(false);
+			}
+			catch (IOException e) {
+				Msg.warn(this, "Unable to close recovery snapshot during dispose", e);
+			}
 			activeFile = null;
 		}
-		snapshotFiles[0].delete();
-		changeFiles[0].delete();
-		snapshotFiles[1].delete();
-		changeFiles[1].delete();
+		deleteBestEffort(snapshotFiles[0]);
+		deleteBestEffort(changeFiles[0]);
+		deleteBestEffort(snapshotFiles[1]);
+		deleteBestEffort(changeFiles[1]);
 
 		snapshotFiles[0] = null;
 		snapshotFiles[1] = null;
@@ -161,13 +173,44 @@ class RecoveryMgr {
 	}
 
 	void clear() {
+		clearBestEffort();
+	}
+
+	/** Invalidate old snapshots durably before deleting them; any failure aborts the caller. */
+	void clearChecked() throws IOException {
 		if (activeFile != null) {
 			throw new AssertException("Snapshot already in progress");
 		}
-		snapshotFiles[0].delete();
-		snapshotFiles[1].delete();
-		changeFiles[0].delete();
-		changeFiles[1].delete();
+		LocalBufferFile source = (LocalBufferFile) bufferMgr.getSourceFile();
+		for (int i = 0; i < snapshotFiles.length; i++) {
+			if (snapshotFiles[i].exists()) {
+				RecoveryFile.invalidateSnapshot(bufferMgr, source, snapshotFiles[i]);
+			}
+			deleteChecked(snapshotFiles[i]);
+			deleteChecked(changeFiles[i]);
+		}
+	}
+
+	private void clearBestEffort() {
+		if (activeFile != null) {
+			throw new AssertException("Snapshot already in progress");
+		}
+		for (int i = 0; i < snapshotFiles.length; i++) {
+			deleteBestEffort(snapshotFiles[i]);
+			deleteBestEffort(changeFiles[i]);
+		}
+	}
+
+	private static void deleteBestEffort(File file) {
+		if (file.exists() && !file.delete()) {
+			Msg.warn(RecoveryMgr.class, "Unable to delete recovery file: " + file);
+		}
+	}
+
+	private static void deleteChecked(File file) throws IOException {
+		if (file.exists() && !file.delete()) {
+			throw new IOException("Unable to delete recovery file: " + file);
+		}
 	}
 
 	static boolean canRecover(LocalBufferFile bf) {
@@ -288,6 +331,7 @@ class RecoveryMgr {
 			throw new AssertException("Snapshot already in progress");
 		}
 		recovered = false;
+		int previousSnapshotIndex = snapshotIndex;
 		++snapshotIndex;
 		if (snapshotIndex == 2) {
 			snapshotIndex = 0;
@@ -342,11 +386,19 @@ class RecoveryMgr {
 			success = true;
 		}
 		finally {
-			if (!success && activeFile != null) {
-				activeFile.close();
-				activeFile = null;
-				snapshotFiles[snapshotIndex].delete();
-				changeFiles[snapshotIndex].delete();
+			if (!success) {
+				if (activeFile != null) {
+					try {
+						activeFile.invalidateAndClose();
+					}
+					catch (IOException e) {
+						Msg.warn(this, "Unable to invalidate failed recovery snapshot", e);
+					}
+					activeFile = null;
+				}
+				deleteBestEffort(snapshotFiles[snapshotIndex]);
+				deleteBestEffort(changeFiles[snapshotIndex]);
+				snapshotIndex = previousSnapshotIndex;
 			}
 		}
 		buffersSaved[snapshotIndex] = 0;
@@ -366,10 +418,12 @@ class RecoveryMgr {
 	 * @param commit if true the snapshot is finalized and stored, otherwise
 	 * the snapshot is deleted.
 	 */
-	void endSnapshot(boolean commit) {
+	void endSnapshot(boolean commit) throws IOException {
 		if (activeFile == null) {
 			throw new AssertException("Snapshot not in progress");
 		}
+		IOException failure = null;
+		boolean invalidateAttempted = false;
 		try {
 			if (commit) {
 				// Elliminate buffers if they were not put into the snapshot.
@@ -387,20 +441,34 @@ class RecoveryMgr {
 					(new Date()) + " Recovery snapshot created: " + snapshotFiles[snapshotIndex]);
 			}
 			else {
-				activeFile.close();
+				invalidateAttempted = true;
+				activeFile.invalidateAndClose();
 			}
 		}
 		catch (IOException e) {
+			failure = e;
 			commit = false;
+			if (!invalidateAttempted && activeFile != null) {
+				try {
+					activeFile.invalidateAndClose();
+				}
+				catch (IOException cleanupFailure) {
+					e.addSuppressed(cleanupFailure);
+				}
+			}
 		}
 
 		activeFile = null;
 		if (!commit) {
-			snapshotFiles[snapshotIndex].delete();
+			deleteBestEffort(snapshotFiles[snapshotIndex]);
+			deleteBestEffort(changeFiles[snapshotIndex]);
 			--snapshotIndex;
 			if (snapshotIndex < 0) {
 				snapshotIndex = 1;
 			}
+		}
+		if (failure != null) {
+			throw failure;
 		}
 	}
 
@@ -440,6 +508,15 @@ class RecoveryMgr {
 			++buffersIgnored[snapshotIndex];
 		}
 		oldIndexSet.remove(node.id);
+	}
+
+	void putBuffer(DataBuffer buffer) throws IOException {
+		if (activeFile == null) {
+			throw new AssertException("Snapshot not in progress");
+		}
+		activeFile.putBuffer(buffer);
+		++buffersSaved[snapshotIndex];
+		oldIndexSet.remove(buffer.getId());
 	}
 
 	void printStats() {

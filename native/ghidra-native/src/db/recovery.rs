@@ -121,6 +121,34 @@ impl RecoveryFile {
         })
     }
 
+    /// Replace any existing snapshot with a newly created, durably invalid file.
+    pub fn invalidate_snapshot(
+        path: &Path,
+        source_file_id: i64,
+        index_count: i32,
+        buffer_size: i32,
+        param_order: Vec<String>,
+    ) -> Result<(), GbfError> {
+        let mut recovery =
+            Self::create(path, source_file_id, index_count, buffer_size, param_order)?;
+        recovery.remember_parameter(MAP_KEY);
+        recovery.save_chain(recovery.map_keys(), recovery.map_index, true)?;
+        recovery.remember_parameter(FREE_KEY);
+        recovery.save_chain(recovery.free_indexes.clone(), recovery.free_index, false)?;
+        recovery.remember_parameter(FREE_SIZE_KEY);
+        recovery.remember_parameter(COUNT_KEY);
+        recovery.file.set_param(COUNT_KEY, recovery.index_count)?;
+        recovery.file.set_param(FREE_SIZE_KEY, 0)?;
+        recovery.file.set_param(FREE_KEY, recovery.free_index)?;
+        recovery.file.set_param(MAP_KEY, recovery.map_index)?;
+        recovery.file.set_free_indexes(&[])?;
+        recovery.file.set_param(VALID_KEY, 0)?;
+        recovery.file.write_header()?;
+        recovery.file.sync_data()?;
+        recovery.modified = false;
+        recovery.file.close()
+    }
+
     /// Open a valid snapshot for update, checking its source identity.
     pub fn open_write(
         path: &Path,
@@ -980,6 +1008,19 @@ mod tests {
         assert!(!write.closed);
         assert!(!write.file.is_closed_for_test());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn invalidate_snapshot_truncates_and_durably_clears_valid() {
+        let path = snapshot("invalidate-snapshot", 512);
+        assert!(RecoveryFile::open_read(&path)
+            .unwrap()
+            .is_valid_for(0x1122_3344_5566_7788));
+        RecoveryFile::invalidate_snapshot(&path, 0x1122_3344_5566_7788, 7, 512, Vec::new())
+            .expect("invalidate snapshot");
+        let invalid = RecoveryFile::open_read(&path).expect("open invalid snapshot");
+        assert!(!invalid.is_valid_for(0x1122_3344_5566_7788));
+        assert_eq!(invalid.index_count(), 7);
     }
 
     #[test]

@@ -18,14 +18,19 @@ package db;
 import static org.junit.Assert.*;
 
 import java.io.File;
+import java.io.IOException;
 
 import org.junit.*;
 
 import db.buffers.BufferFile;
+import db.buffers.BufferMgr;
+import db.buffers.DataBuffer;
 import generic.test.AbstractGenericTest;
 import ghidra.framework.store.DatabaseItem;
 import ghidra.framework.store.FolderItem;
 import ghidra.framework.store.local.LocalFileSystem;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.CancelledListener;
 import ghidra.util.task.TaskMonitor;
 import utilities.util.FileUtilities;
 
@@ -345,6 +350,109 @@ public class RecoveryDBTest extends AbstractGenericTest {
 				dbh2.close();
 			}
 		}
+	}
 
+	@Test
+	public void testRecoveryChangeSetAndModifiedSinceSnapshot() throws Exception {
+		DBHandle dbh = init(10);
+		DBHandle dbh2 = null;
+		try {
+			assertFalse(dbh.getBufferMgr().modifiedSinceSnapshot());
+			long txId = dbh.startTransaction();
+			Table table = dbh.getTable("table1");
+			DBRecord record = table.getRecord(1);
+			record.setString(0, "changed");
+			table.putRecord(record);
+			dbh.endTransaction(txId, true);
+			assertTrue(dbh.getBufferMgr().modifiedSinceSnapshot());
+
+			DBChangeSet changeSet = new DBChangeSet() {
+				@Override
+				public void read(DBHandle dbh) { }
+				@Override
+				public void write(DBHandle dbh, boolean isRecoverySave) { }
+			};
+			assertTrue(dbh.takeRecoverySnapshot(changeSet, TaskMonitor.DUMMY));
+			assertFalse(dbh.getBufferMgr().modifiedSinceSnapshot());
+
+			DatabaseItem dbItem = (DatabaseItem) fileSystem.getItem("/", "testDb");
+			BufferFile bf = dbItem.openForUpdate(FolderItem.DEFAULT_CHECKOUT_ID);
+			dbh2 = new DBHandle(bf, true, TaskMonitor.DUMMY);
+			BufferFile changes = dbh2.getRecoveryChangeSetFile();
+			assertNotNull(changes);
+			changes.dispose();
+		}
+		finally {
+			dbh.close();
+			if (dbh2 != null) {
+				dbh2.close();
+			}
+		}
+	}
+
+	@Test
+	public void testCancelledRecoveryQuarantinesNativeManager() throws Exception {
+		DBHandle dbh = init(10);
+		BufferMgr recovered = null;
+		try {
+			DatabaseItem dbItem = (DatabaseItem) fileSystem.getItem("/", "testDb");
+			BufferFile bf = dbItem.openForUpdate(FolderItem.DEFAULT_CHECKOUT_ID);
+			recovered = new BufferMgr(bf);
+			TaskMonitor cancelled = new TaskMonitor() {
+				@Override public boolean isCancelled() { return true; }
+				@Override public void setShowProgressValue(boolean show) { }
+				@Override public void setMessage(String message) { }
+				@Override public String getMessage() { return ""; }
+				@Override public void setProgress(long value) { }
+				@Override public void initialize(long max) { }
+				@Override public void setMaximum(long max) { }
+				@Override public long getMaximum() { return 0; }
+				@Override public void setIndeterminate(boolean value) { }
+				@Override public boolean isIndeterminate() { return false; }
+				@Override public void checkCancelled() throws CancelledException {
+					throw new CancelledException();
+				}
+				@Override public void incrementProgress(long amount) { }
+				@Override public long getProgress() { return 0; }
+				@Override public void cancel() { }
+				@Override public void addCancelledListener(CancelledListener listener) { }
+				@Override public void removeCancelledListener(CancelledListener listener) { }
+				@Override public void setCancelEnabled(boolean enabled) { }
+				@Override public boolean isCancelEnabled() { return false; }
+				@Override public void clearCancelled() { }
+			};
+			try {
+				recovered.recover(cancelled);
+				fail("Expected cancelled recovery");
+			}
+			catch (CancelledException expected) { }
+			assertTrue(recovered.isCorrupted());
+			BufferMgr failedRecovery = recovered;
+			assertRejected(failedRecovery::createBuffer);
+			assertRejected(() -> failedRecovery.getBuffer(0));
+			assertRejected(() -> failedRecovery.releaseBuffer(new DataBuffer()));
+			assertRejected(() -> failedRecovery.deleteBuffer(0));
+			assertRejected(failedRecovery::checkpoint);
+			assertRejected(failedRecovery::getModCount);
+		}
+		finally {
+			dbh.close();
+			if (recovered != null) {
+				recovered.dispose();
+			}
+		}
+	}
+
+	private static void assertRejected(ThrowingRunnable action) throws Exception {
+		try {
+			action.run();
+			fail("Expected corrupted manager to reject operation");
+		}
+		catch (IOException | RuntimeException expected) { }
+	}
+
+	@FunctionalInterface
+	private interface ThrowingRunnable {
+		void run() throws Exception;
 	}
 }

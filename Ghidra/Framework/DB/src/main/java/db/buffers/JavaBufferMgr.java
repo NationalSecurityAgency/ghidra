@@ -1203,6 +1203,9 @@ public class JavaBufferMgr {
 	public boolean checkpoint() {
 		synchronized (snapshotLock) {
 			synchronized (this) {
+				if (corruptedState) {
+					throw new IllegalStateException("Corrupted BufferMgr state");
+				}
 				if (currentCheckpointHead == null) {
 					// Nothing has been stored at current checkpoint
 					return false;
@@ -1224,6 +1227,9 @@ public class JavaBufferMgr {
 	 * @return current modification count
 	 */
 	public synchronized long getModCount() {
+		if (corruptedState) {
+			throw new IllegalStateException("Corrupted BufferMgr state");
+		}
 		return modCount;
 	}
 
@@ -1628,6 +1634,17 @@ public class JavaBufferMgr {
 		}
 	}
 
+	/** Save/source-switch cleanup: durably invalidate before deleting and propagate failures. */
+	private void clearRecoveryFilesChecked() throws IOException {
+		if (!(sourceFile instanceof LocalBufferFile)) {
+			return;
+		}
+		if (recoveryMgr == null) {
+			recoveryMgr = new RecoveryMgr(owner, false);
+		}
+		recoveryMgr.clearChecked();
+	}
+
 	/**
 	 * Immediately following instatiation of this JavaBufferMgr, attempt a unsaved data recovery.
 	 * If successful, the method getRecoveryChangeSetFile should be invoked to obtain/open the
@@ -1815,6 +1832,7 @@ public class JavaBufferMgr {
 
 				stopPreCache();
 
+				clearRecoveryFilesChecked();
 				clearCheckpoints();
 
 				doSetSourceFile(versionedSourceBufferFile);
@@ -1903,6 +1921,7 @@ public class JavaBufferMgr {
 						}
 					}
 					monitor.setMessage("Completing file save...");
+					clearRecoveryFilesChecked();
 					success = true;
 				}
 				finally {
@@ -1957,11 +1976,19 @@ public class JavaBufferMgr {
 					monitor.setCancelEnabled(false);
 					monitor.setMessage("Completing file save...");
 					outFile.setReadOnly();
+					clearRecoveryFilesChecked();
 					success = true;
 				}
 				finally {
 					if (!success) {
-						outFile.delete();
+						if (outFile instanceof LocalBufferFile) {
+							LocalBufferFile localOut = (LocalBufferFile) outFile;
+							localOut.dispose();
+							localOut.getFile().delete();
+						}
+						else {
+							outFile.delete();
+						}
 					}
 					monitor.setCancelEnabled(true);
 				}

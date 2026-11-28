@@ -116,6 +116,21 @@ class RecoveryFile {
 		}
 	}
 
+	/** Create/truncate a snapshot and leave it durably invalid for checked cleanup. */
+	static void invalidateSnapshot(BufferMgr owner, LocalBufferFile srcBf, File file)
+			throws IOException {
+		if (owner != null && owner.isNative()) {
+			NativeRecoveryBackend backend = NativeRecoveryBackend.tryLoad();
+			if (backend == null) {
+				throw new IOException("Native recovery backend unavailable");
+			}
+			backend.invalidate(file, srcBf.getFileId(), srcBf.getIndexCount(),
+				srcBf.getBufferSize());
+			return;
+		}
+		JavaRecoveryFile.invalidateSnapshot(srcBf, file);
+	}
+
 	/** Native handle for diagnostics, or zero for the Java implementation. */
 	long nativeHandle() {
 		return nativeHandle;
@@ -167,6 +182,49 @@ class RecoveryFile {
 				nativeHandle = 0;
 				closed = true;
 			}
+		}
+	}
+
+	/** Close an in-progress snapshot without ever publishing valid=1. */
+	void invalidateAndClose() throws IOException {
+		if (javaFile != null) {
+			javaFile.invalidateAndClose();
+			closed = true;
+			return;
+		}
+		if (closed) {
+			return;
+		}
+		if (nativeHandle == 0) {
+			nativeBackend.invalidate(file, srcFileId, indexCnt, bufferSize);
+			valid = false;
+			closed = true;
+			return;
+		}
+		long handle = nativeHandle;
+		nativeHandle = 0;
+		IOException failure = null;
+		try {
+			nativeBackend.dispose(handle);
+		}
+		catch (IOException e) {
+			failure = e;
+		}
+		try {
+			nativeBackend.invalidate(file, srcFileId, indexCnt, bufferSize);
+			valid = false;
+			closed = true;
+		}
+		catch (IOException e) {
+			if (failure == null) {
+				failure = e;
+			}
+			else {
+				failure.addSuppressed(e);
+			}
+		}
+		if (failure != null) {
+			throw failure;
 		}
 	}
 

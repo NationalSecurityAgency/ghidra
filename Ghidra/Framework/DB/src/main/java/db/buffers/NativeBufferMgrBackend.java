@@ -171,11 +171,11 @@ public final class NativeBufferMgrBackend {
     private final MethodHandle openH, closeH, disposeH;
     private final MethodHandle bufferSizeH, lockCountH, isCorruptedH, setCorruptedStateH;
     private final MethodHandle getBufferH, createBufferH, releaseBufferH, deleteBufferH;
-    private final MethodHandle allocatedCountH, freeCountH;
+    private final MethodHandle allocatedCountH, freeCountH, indexCountH;
     private final MethodHandle atCheckpointH, checkpointH, undoH, redoH, clearCheckpointsH;
     private final MethodHandle setMaxUndosH, getMaxUndosH, hasUndoH, hasRedoH;
     private final MethodHandle undoCountH, redoCountH, modCountH, isChangedH;
-    private final MethodHandle modifiedSinceSnapshotH;
+    private final MethodHandle modifiedSinceSnapshotH, resetModifiedSinceSnapshotH;
     private final MethodHandle cacheStatsH, statusInfoH, resetCacheStatsH, cleanupOldCacheFilesH;
     private final MethodHandle canSaveH, saveH, saveAsH, getFreeIndexesH;
     /** Optional binding: {@code gn_last_error_kind}, diagnostics only (see {@link #lastErrorKind()}). */
@@ -239,6 +239,8 @@ public final class NativeBufferMgrBackend {
             FunctionDescriptor.of(i32, i64, i32, ptr, u8, u8));
         this.deleteBufferH = bind(linker, lib, "gn_bmgr_delete_buffer",
             FunctionDescriptor.of(i32, i64, i32));
+        this.indexCountH = bind(linker, lib, "gn_bmgr_get_index_count",
+            FunctionDescriptor.of(i32, i64, ptr));
         this.allocatedCountH = bind(linker, lib, "gn_bmgr_get_allocated_count",
             FunctionDescriptor.of(i32, i64, ptr));
         this.freeCountH = bind(linker, lib, "gn_bmgr_get_free_count",
@@ -269,6 +271,8 @@ public final class NativeBufferMgrBackend {
             FunctionDescriptor.of(i32, i64, ptr));
         this.modifiedSinceSnapshotH = bind(linker, lib, "gn_bmgr_modified_since_snapshot",
             FunctionDescriptor.of(i32, i64, ptr));
+        this.resetModifiedSinceSnapshotH = bind(linker, lib,
+            "gn_bmgr_reset_modified_since_snapshot", FunctionDescriptor.of(i32, i64));
 
         /* Statistics / diagnostics. */
         this.cacheStatsH = bind(linker, lib, "gn_bmgr_get_cache_stats",
@@ -833,6 +837,10 @@ public final class NativeBufferMgrBackend {
         call2(deleteBufferH, "gn_bmgr_delete_buffer", bm, id);
     }
 
+    public int getIndexCount(long bm) throws IOException {
+        return intOut(indexCountH, "gn_bmgr_get_index_count", bm);
+    }
+
     public int getAllocatedCount(long bm) throws IOException {
         return intOut(allocatedCountH, "gn_bmgr_get_allocated_count", bm);
     }
@@ -910,6 +918,11 @@ public final class NativeBufferMgrBackend {
 
     public boolean modifiedSinceSnapshot(long bm) throws IOException {
         return flagOut(modifiedSinceSnapshotH, "gn_bmgr_modified_since_snapshot", bm);
+    }
+
+    public void resetModifiedSinceSnapshot(long bm) throws IOException {
+        ensureOpen();
+        check(i32(resetModifiedSinceSnapshotH, bm), "gn_bmgr_reset_modified_since_snapshot");
     }
 
     /* ================= statistics / diagnostics ================= */

@@ -238,6 +238,32 @@ pub extern "C" fn gn_recovery_create_write(
     })
 }
 
+/// Replace a snapshot with a durably invalid file and never publish valid=1.
+#[no_mangle]
+pub extern "C" fn gn_recovery_invalidate(
+    file_path: *const c_char,
+    source_file_id: i64,
+    index_count: i32,
+    buffer_size: i32,
+) -> i32 {
+    ffi_body!({
+        let path = match cpath(file_path) {
+            Ok(path) => path,
+            Err(code) => return code,
+        };
+        match RecoveryFile::invalidate_snapshot(
+            std::path::Path::new(&path),
+            source_file_id,
+            index_count,
+            buffer_size,
+            Vec::new(),
+        ) {
+            Ok(()) => GN_OK,
+            Err(error) => map_recovery(error),
+        }
+    })
+}
+
 /// Open a valid snapshot for update after checking its source identity.
 #[no_mangle]
 pub extern "C" fn gn_recovery_open_write(
@@ -962,6 +988,33 @@ mod tests {
         let handle = write_snapshot(file);
         assert_eq!(gn_recovery_close(handle, std::ptr::null()), GN_OK);
         handle
+    }
+
+    #[test]
+    fn invalidate_export_replaces_valid_snapshot_with_durable_invalid_file() {
+        let file = TempFile::new("invalidate-export");
+        let handle = create_snapshot(&file);
+        assert_eq!(gn_recovery_dispose(handle), GN_OK);
+        assert_eq!(
+            gn_recovery_invalidate(file.c_string().as_ptr(), SOURCE_ID, 3, BS as i32),
+            GN_OK
+        );
+        let mut invalid = 0;
+        assert_eq!(
+            gn_recovery_open_read(&mut invalid, file.c_string().as_ptr()),
+            GN_OK
+        );
+        let mut valid = 1;
+        assert_eq!(
+            gn_recovery_is_valid_for(invalid, SOURCE_ID, &mut valid),
+            GN_OK
+        );
+        assert_eq!(valid, 0);
+        let mut count = -1;
+        assert_eq!(gn_recovery_get_index_count(invalid, &mut count), GN_OK);
+        assert_eq!(count, 3);
+        assert_eq!(gn_recovery_close(invalid, std::ptr::null()), GN_OK);
+        assert_eq!(gn_recovery_dispose(invalid), GN_OK);
     }
 
     fn open_bm(buffer_size: i32) -> u64 {

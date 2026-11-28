@@ -287,6 +287,7 @@ GN_API int32_t gn_bmgr_delete_buffer(gn_handle bm, int32_t id);
 
 /* Allocated / free buffer counts straight from the index provider, so they
  * agree with what get_buffer/create_buffer can hand out. */
+GN_API int32_t gn_bmgr_get_index_count(gn_handle bm, int32_t *out);
 GN_API int32_t gn_bmgr_get_allocated_count(gn_handle bm, int32_t *out);
 GN_API int32_t gn_bmgr_get_free_count(gn_handle bm, int32_t *out);
 
@@ -312,6 +313,7 @@ GN_API int32_t gn_bmgr_get_redo_count(gn_handle bm, int32_t *out);
 GN_API int32_t gn_bmgr_get_mod_count(gn_handle bm, int64_t *out);
 GN_API int32_t gn_bmgr_is_changed(gn_handle bm, uint8_t *out);
 GN_API int32_t gn_bmgr_modified_since_snapshot(gn_handle bm, uint8_t *out);
+GN_API int32_t gn_bmgr_reset_modified_since_snapshot(gn_handle bm);
 
 /* Cache statistics: hits/misses since the last reset, the low-water mark,
  * the current cache buffer count and the buffers held by the manager.
@@ -443,6 +445,9 @@ GN_API int32_t gn_changemap_dispose(uint64_t handle);
 GN_API int32_t gn_recovery_create_write(uint64_t *out_handle, const char *file_path,
                                         int64_t source_file_id, int32_t index_count,
                                         int32_t buffer_size);
+/* Create/truncate an invalid snapshot, sync valid=0, and close without publishing. */
+GN_API int32_t gn_recovery_invalidate(const char *file_path, int64_t source_file_id,
+                                      int32_t index_count, int32_t buffer_size);
 GN_API int32_t gn_recovery_open_write(uint64_t *out_handle, const char *file_path,
                                       int64_t source_file_id);
 GN_API int32_t gn_recovery_open_read(uint64_t *out_handle, const char *file_path);
