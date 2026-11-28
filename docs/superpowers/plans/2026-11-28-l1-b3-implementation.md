@@ -229,9 +229,9 @@ git commit -m "feat(programdb): add version handler ABI"
 - `testForwardModMapMatchesJava`：`Arrays.equals`，含末字节高位与越界 index。
 - `testCorruptMessagesMatchJava`：四类损坏分别断言异常类型与 `getMessage()` 逐字等于 Java handler。
 - `testMissingVersionFile`：断言 `FileNotFoundException`。
-- `testDefaultOffUsesJava`：双属性 unset 时 `impl()=="JAVA"`、`nativeCalls()==0`。
+- `testImplMatchesSwitches`：按当前系统属性断言 `impl()`（双开→`NATIVE`，否则→`JAVA`）；仅双属性 unset 时额外断言 `nativeCalls()==0`（用 `Assume` 区分模式）。
 - `testCloseIsIdempotent`：两次 `close()` 不抛；native 后端打开句柄计数归零。
-- `testNativeOpenFailureDoesNotFallBack`：native 选中损坏文件时 `impl()` 仍为 `NATIVE` 且抛出。
+- `testNativeOpenFailureDoesNotFallBack`：native 模式（`Assume`）下打开损坏文件，断言抛出逐字文案、`NativeVersionBackend.nativeOpenAttempts()>0`，且没有 Java handler 被构造。
 
 - [ ] **Step 2: 运行测试确认失败**
 
@@ -280,7 +280,7 @@ git commit -m "feat(programdb): add native version handler facade"
 - [ ] **Step 1: 写 FileSystem 版本库失败测试**
 
 `VersionedDatabaseVersionFileTest`（`ghidra.framework.store.db` 包）：
-- `TestListener implements VersionedDBListener`：`getCheckoutVersion(id)` 返回 1、`versionCreated` 返回 true 并计数、其余空实现。
+- `TestListener implements VersionedDBListener`：可变的 `checkoutVersion` 初值 1；`getCheckoutVersion(id)` 返回当前值；`versionCreated` 计数、返回 true，并把 `checkoutVersion` 更新为 `version`（下一次 checkout 基于最新版本）；其余空实现。
 - 构造版本库：临时 `LocalBufferFile`（1024，40 个 buffer，参数 `A/B/C`，free `[3,7]`）→ `new VersionedDatabase(dbDir, src, listener, 0, "v1", TaskMonitor.DUMMY)`。
 - 产出 v2/v3：`db.openBufferFileForUpdate(0)` → `getSaveFile` → 写 index 2/15 → `saveCompleted(true)` → close；断言 `listener.versions == 2/3`。
 - `testOldVersionOpen`：`db.openBufferFile(1,-1)`/`(2,-1)` 逐 index 比较 `id/empty/data` 与预期内容；参数/free/count 一致。
