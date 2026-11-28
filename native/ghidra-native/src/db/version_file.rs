@@ -9,7 +9,7 @@
 //!
 //! This module is read-only: version files are still written by Java.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -52,6 +52,9 @@ const CLOSED: &str = "Version file is closed";
 pub enum VersionError {
     /// Underlying block-file I/O or range failure.
     Io(String),
+    /// A caller argument is illegal; the FFI layer maps it to
+    /// `GN_E_ILLEGAL_ARG`. Carries the message.
+    IllegalArg(String),
     /// The requested version file does not exist.
     FileNotFound(PathBuf),
     /// The caller supplied a buffer of the wrong size.
@@ -74,6 +77,7 @@ impl fmt::Display for VersionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             VersionError::Io(message) => f.write_str(message),
+            VersionError::IllegalArg(message) => f.write_str(message),
             VersionError::FileNotFound(path) => write!(f, "{}", path.display()),
             VersionError::BadBufferSize(message) => f.write_str(message),
             VersionError::CorruptFile => f.write_str(CORRUPT_FILE),
@@ -128,16 +132,37 @@ fn reserved_param(file: &BufferFile, name: &str) -> Result<i32, VersionError> {
     file.get_param(name).ok_or(VersionError::CorruptFile)
 }
 
+/// Reject a chain that revisits a block or walks more blocks than the file has.
+///
+/// Java's `readBufferMap`/`readFreeIndexList` have no bound, so a corrupt
+/// `nextIndex` cycle would spin forever. `VersionFile`'s writer never emits such
+/// chains; this is a defensive read-side limit (on-disk format unchanged).
+fn enter_chain_block(
+    file: &BufferFile,
+    visited: &mut HashSet<i32>,
+    index: i32,
+    error: VersionError,
+) -> Result<(), VersionError> {
+    // Buffer 0..=index_count() can hold chain blocks; more visits than that is
+    // a repeat by definition.
+    if !visited.insert(index) || visited.len() as i32 > file.index_count() + 1 {
+        return Err(error);
+    }
+    Ok(())
+}
+
 /// Walk the buffer-map chain: `nextIndex` at offset 0, `(origIndex, vfIndex)`
 /// pairs from offset 4, terminated by a negative `origIndex`.
 fn read_buffer_map(file: &mut BufferFile, head: i32) -> Result<Vec<(i32, i32)>, VersionError> {
     let max_offset = file.buffer_size() as i32 - MAP_ENTRY_SIZE;
     let mut data = vec![0u8; file.buffer_size()];
+    let mut visited: HashSet<i32> = HashSet::new();
     let mut index = head;
     let mut info = file.get_buffer(index, &mut data).map_err(gbf_error)?;
     if info.empty {
         return Err(VersionError::BadBufferMap);
     }
+    enter_chain_block(file, &mut visited, index, VersionError::BadBufferMap)?;
     let mut entries: Vec<(i32, i32)> = Vec::new();
     let mut positions: HashMap<i32, usize> = HashMap::new();
     let mut offset = FIRST_ENTRY_OFFSET;
@@ -145,6 +170,7 @@ fn read_buffer_map(file: &mut BufferFile, head: i32) -> Result<Vec<(i32, i32)>, 
         if offset as i32 > max_offset {
             // The next block is fetched before the entry is read.
             index = int_at(&data, NEXT_INDEX_OFFSET)?;
+            enter_chain_block(file, &mut visited, index, VersionError::BadBufferMap)?;
             info = file.get_buffer(index, &mut data).map_err(gbf_error)?;
             if info.empty {
                 return Err(VersionError::BadBufferMap);
@@ -184,16 +210,19 @@ fn read_free_index_list(
     }
     let max_offset = file.buffer_size() as i32 - FREE_LIST_ENTRY_SIZE;
     let mut data = vec![0u8; file.buffer_size()];
+    let mut visited: HashSet<i32> = HashSet::new();
     let mut index = head;
     let mut info = file.get_buffer(index, &mut data).map_err(gbf_error)?;
     if info.empty {
         return Err(VersionError::BadFreeList);
     }
+    enter_chain_block(file, &mut visited, index, VersionError::BadFreeList)?;
     let mut free = Vec::new();
     let mut offset = FIRST_ENTRY_OFFSET;
     loop {
         if offset as i32 > max_offset {
             index = int_at(&data, NEXT_INDEX_OFFSET)?;
+            enter_chain_block(file, &mut visited, index, VersionError::BadFreeList)?;
             info = file.get_buffer(index, &mut data).map_err(gbf_error)?;
             if info.empty {
                 return Err(VersionError::BadFreeList);
@@ -319,7 +348,9 @@ impl VersionHandler {
     ) -> Result<Self, VersionError> {
         let expected = target_ver.saturating_sub(orig_ver);
         if target_ver <= orig_ver || expected as usize != paths.len() {
-            return Err(VersionError::Io(format!(
+            // Caller error, not a file problem: the FFI layer maps this to
+            // `GN_E_ILLEGAL_ARG`.
+            return Err(VersionError::IllegalArg(format!(
                 "Illegal version range: {} version file(s) for versions {}..{}",
                 paths.len(),
                 orig_ver,
@@ -701,6 +732,22 @@ mod tests {
         file.close().unwrap();
     }
 
+    /// Point `block`'s chain link at `next` and clear the `-1` terminator
+    /// [`write_chain`] wrote at `terminator_offset`, so the walk reads entries
+    /// past the last stored one and has to cross the block boundary.
+    fn patch_chain_block(
+        file: &mut BufferFile,
+        block: i32,
+        next: i32,
+        terminator_offset: usize,
+    ) {
+        let mut data = vec![0u8; file.buffer_size()];
+        file.get_buffer(block, &mut data).unwrap();
+        put_i32(&mut data, NEXT_INDEX_OFFSET, next);
+        put_i32(&mut data, terminator_offset, 0);
+        file.put_buffer(block, block, false, Some(&data)).unwrap();
+    }
+
     #[test]
     fn metadata_and_params_roundtrip() {
         let path = temp_path("metadata");
@@ -1030,6 +1077,53 @@ mod tests {
         let h = VersionHandler::open(&[wrong_target.clone()], target_id, 2, 1).unwrap_err();
         assert_eq!(h, VersionError::WrongFileId);
         cleanup(&wrong_target);
+    }
+
+    /// A chain that points back at itself must be rejected, not walked forever.
+    ///
+    /// `VersionFile`'s writer never emits such chains and Java's
+    /// `readBufferMap`/`readFreeIndexList` have no bound, so this is a
+    /// defensive read-side limit for corrupt inputs only.
+    #[test]
+    fn cyclic_map_and_free_are_rejected() {
+        let original_id = 0x0b0b_0c0c_0d0d_0e0e;
+        let target_id = 0x0f0f_1010_1111_1212;
+
+        // Map: the single map block links to itself and its one pair is
+        // followed by zero entries instead of the `-1` terminator.
+        let map_path = temp_path("cyclic-map");
+        cleanup(&map_path);
+        let layout = write_vf(
+            &map_path,
+            &VfSpec::new(original_id, target_id).with_map(&[(3, 30)]),
+        );
+        let map_head = layout.map_index;
+        let map_terminator = FIRST_ENTRY_OFFSET + MAP_ENTRY_SIZE as usize;
+        edit(&map_path, |file| {
+            patch_chain_block(file, map_head, map_head, map_terminator);
+        });
+        let err = VersionHandler::open(&[map_path.clone()], target_id, 2, 1).unwrap_err();
+        assert_eq!(err, VersionError::BadBufferMap);
+        cleanup(&map_path);
+
+        // Free: same self-loop. The declared size is far above the two stored
+        // entries, so the size check alone would keep the walk busy for a long
+        // time; the cycle has to be detected.
+        let free_path = temp_path("cyclic-free");
+        cleanup(&free_path);
+        let layout = write_vf(
+            &free_path,
+            &VfSpec::new(original_id, target_id).with_free(&[1, 9]),
+        );
+        let free_head = layout.free_index;
+        let free_terminator = FIRST_ENTRY_OFFSET + 2 * FREE_LIST_ENTRY_SIZE as usize;
+        edit(&free_path, |file| {
+            patch_chain_block(file, free_head, free_head, free_terminator);
+            file.set_param("~VF.FreeListSize", 1_000_000).unwrap();
+        });
+        let err = VersionHandler::open(&[free_path.clone()], target_id, 2, 1).unwrap_err();
+        assert_eq!(err, VersionError::BadFreeList);
+        cleanup(&free_path);
     }
 
     #[test]
