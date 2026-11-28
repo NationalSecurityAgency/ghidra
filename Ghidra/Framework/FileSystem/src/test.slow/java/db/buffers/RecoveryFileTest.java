@@ -761,6 +761,71 @@ public class RecoveryFileTest extends AbstractGenericTest {
 	}
 
 	@Test
+	public void testJavaPreValidCloseSyncFailureCleansUpAndRetries() throws Exception {
+		assertJavaCloseSyncFailureCleansUpAndRetries(1);
+	}
+
+	@Test
+	public void testJavaPostValidCloseSyncFailureCleansUpAndRetries() throws Exception {
+		assertJavaCloseSyncFailureCleansUpAndRetries(2);
+	}
+
+	private void assertJavaCloseSyncFailureCleansUpAndRetries(int failingSync) throws Exception {
+		String oldL0 = System.getProperty("ghidra.db.nativeBufferMgr.enabled");
+		String oldB1 = System.getProperty("ghidra.db.nativeManaged.enabled");
+		System.clearProperty("ghidra.db.nativeBufferMgr.enabled");
+		System.clearProperty("ghidra.db.nativeManaged.enabled");
+		BufferMgr mgr = null;
+		try {
+			LocalBufferFile bf = createSource();
+			mgr = new BufferMgr(bf);
+			assertFalse(mgr.isNative());
+			DataBuffer buffer = mgr.createBuffer();
+			buffer.putInt(0, 0x1234);
+			mgr.releaseBuffer(buffer);
+			mgr.checkpoint();
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			RecoveryMgr recovery = (RecoveryMgr) getField(
+				getField(mgr, "javaMgr"), "recoveryMgr");
+			int previousSlot = (Integer) getField(recovery, "snapshotIndex");
+			buffer = mgr.createBuffer();
+			buffer.putInt(0, 0x5678);
+			mgr.releaseBuffer(buffer);
+			mgr.checkpoint();
+			LocalBufferFile.failSyncForTest(new SyncFailedException("injected sync failure"),
+				failingSync);
+			try {
+				mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY);
+				fail("Expected strict snapshot sync failure at call " + failingSync);
+			}
+			catch (IOException expected) {
+				assertEquals("injected sync failure", expected.getMessage());
+			}
+			assertTrue("failed close must not suppress a later snapshot",
+				mgr.modifiedSinceSnapshot());
+			assertFalse(recovery.isSnapshotInProgress());
+			assertEquals("failed snapshot must roll back the A/B slot", previousSlot,
+				(int) (Integer) getField(recovery, "snapshotIndex"));
+			File[] snapshots = (File[]) getField(recovery, "snapshotFiles");
+			assertFalse("cleanup must remove the failed half-snapshot",
+				snapshots[1 - previousSlot].exists());
+			assertTrue("the previous complete snapshot must remain recoverable",
+				RecoveryMgr.canRecover(bf));
+			assertTrue(mgr.takeRecoverySnapshot(null, TaskMonitor.DUMMY));
+			assertFalse(mgr.modifiedSinceSnapshot());
+			assertTrue(RecoveryMgr.canRecover(bf));
+		}
+		finally {
+			LocalBufferFile.failNextSyncForTest(null);
+			if (mgr != null) {
+				mgr.dispose();
+			}
+			restoreProperty("ghidra.db.nativeBufferMgr.enabled", oldL0);
+			restoreProperty("ghidra.db.nativeManaged.enabled", oldB1);
+		}
+	}
+
+	@Test
 	public void testCrossDirectorySaveAsRebindsLaterSnapshots() throws Exception {
 		LocalBufferFile oldSource = createSource();
 		BufferMgr mgr = new BufferMgr(oldSource);
@@ -808,6 +873,17 @@ public class RecoveryFileTest extends AbstractGenericTest {
 			}
 			assertFalse("failed sync must not leave a recoverable snapshot",
 				RecoveryMgr.canRecover(bf));
+			LocalBufferFile invalid = new LocalBufferFile(snapshot, false);
+			try {
+				assertEquals("baseline failure must precede all chain allocation", 0,
+					invalid.getIndexCount());
+				assertEquals("baseline failure must leave only the header block",
+					invalid.getBufferSize() + 5,
+					snapshot.length());
+			}
+			finally {
+				invalid.close();
+			}
 		}
 		finally {
 			mgr.dispose();

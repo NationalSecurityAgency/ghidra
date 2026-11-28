@@ -173,12 +173,36 @@ class JavaRecoveryFile {
 	/** Replace a snapshot with a durably invalid file without publishing valid=1. */
 	static void invalidateSnapshot(LocalBufferFile srcBf, File file) throws IOException {
 		JavaRecoveryFile recovery = new JavaRecoveryFile(srcBf, file, true, true);
-		recovery.invalidateAndClose();
+		try {
+			// Make the invalid baseline durable before publishing any replacement chains.
+			recovery.recoveryFile.flushStrict();
+		}
+		catch (IOException | RuntimeException e) {
+			try {
+				recovery.recoveryFile.close();
+			}
+			catch (IOException closeFailure) {
+				e.addSuppressed(closeFailure);
+			}
+			recovery.recoveryFile = null;
+			throw e;
+		}
+		recovery.invalidateAndClose(true);
 	}
 
 	void invalidateAndClose() throws IOException {
+		invalidateAndClose(false);
+	}
+
+	private void invalidateAndClose(boolean invalidBaselineSynced) throws IOException {
 		try {
 			if (!readOnly && modified && !recoveryFile.isReadOnly()) {
+				if (!invalidBaselineSynced) {
+					// A failed final sync may have published valid=1. Durably clear it
+					// before cleanup rewrites any chains.
+					recoveryFile.setParameter(IS_VALID_PARM, INVALID);
+					recoveryFile.flushStrict();
+				}
 				try {
 					saveBufferMap(TaskMonitor.DUMMY);
 					saveFreeIndexList(TaskMonitor.DUMMY);
@@ -250,10 +274,16 @@ class JavaRecoveryFile {
 			recoveryFile.setParameter(TIMESTAMP_HI_PARM, (int) (t >>> 32));
 			recoveryFile.setParameter(TIMESTAMP_LOW_PARM, (int) (t & 0xffffffffL));
 
-			recoveryFile.setParameter(IS_VALID_PARM, VALID); // mark as valid
+			// Publish only after every non-valid byte is durable. Keep the legacy
+			// LocalBufferFile.close()/flush() best-effort behavior for other callers.
+			recoveryFile.setParameter(IS_VALID_PARM, INVALID);
+			recoveryFile.flushStrict();
+			recoveryFile.setParameter(IS_VALID_PARM, VALID);
+			recoveryFile.flushStrict();
 		}
 		recoveryFile.close();
 		recoveryFile = null;
+		modified = false;
 	}
 
 	private void parseFile() throws IOException {

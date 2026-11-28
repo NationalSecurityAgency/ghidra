@@ -22,6 +22,16 @@ use super::gbf::{self, BlockPrefix, GbfError, Header, BUFFER_PREFIX_SIZE, EMPTY_
 /// Monotonic counter mixed into generated file identifiers.
 static FILE_ID_COUNTER: AtomicI64 = AtomicI64::new(0);
 
+#[cfg(test)]
+thread_local! {
+    static FAIL_NEXT_SYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn fail_next_sync() {
+    FAIL_NEXT_SYNC.with(|fail| fail.set(true));
+}
+
 /// Derive a "random-ish" file identifier from the clock, the process id and a
 /// process-local counter.
 fn next_file_id() -> i64 {
@@ -263,6 +273,9 @@ impl BufferFile {
     pub fn sync_data(&mut self) -> Result<(), GbfError> {
         #[cfg(test)]
         {
+            if FAIL_NEXT_SYNC.with(|fail| fail.replace(false)) {
+                return Err(GbfError::io("injected sync failure"));
+            }
             self.sync_calls += 1;
             if self.sync_fail_at == Some(self.sync_calls) {
                 return Err(GbfError::io("injected sync failure"));

@@ -49,6 +49,7 @@ public class LocalBufferFile implements BufferFile {
 
 	/** Test-only, thread-confined sync failure injection for checked invalidation. */
 	private static final ThreadLocal<SyncFailedException> SYNC_FAILURE_FOR_TEST = new ThreadLocal<>();
+	private static final ThreadLocal<Integer> SYNC_FAILURE_AT_FOR_TEST = new ThreadLocal<>();
 
 	/**
 	 * Current file header format version number.
@@ -1189,11 +1190,17 @@ public class LocalBufferFile implements BufferFile {
 	}
 
 	static void failNextSyncForTest(SyncFailedException failure) {
+		failSyncForTest(failure, 1);
+	}
+
+	static void failSyncForTest(SyncFailedException failure, int strictSyncCall) {
+		SYNC_FAILURE_AT_FOR_TEST.remove();
 		if (failure == null) {
 			SYNC_FAILURE_FOR_TEST.remove();
 		}
 		else {
 			SYNC_FAILURE_FOR_TEST.set(failure);
+			SYNC_FAILURE_AT_FOR_TEST.set(strictSyncCall);
 		}
 	}
 
@@ -1223,10 +1230,20 @@ public class LocalBufferFile implements BufferFile {
 			raf.setLength(len - d + blockSize);
 		}
 
-		SyncFailedException injected = SYNC_FAILURE_FOR_TEST.get();
-		SYNC_FAILURE_FOR_TEST.remove();
-		if (injected != null && strictSync) {
-			throw injected;
+		if (strictSync) {
+			SyncFailedException injected = SYNC_FAILURE_FOR_TEST.get();
+			SYNC_FAILURE_FOR_TEST.remove();
+			Integer remaining = SYNC_FAILURE_AT_FOR_TEST.get();
+			SYNC_FAILURE_AT_FOR_TEST.remove();
+			if (injected != null) {
+				if (remaining != null && remaining > 1) {
+					SYNC_FAILURE_FOR_TEST.set(injected);
+					SYNC_FAILURE_AT_FOR_TEST.set(remaining - 1);
+				}
+				else {
+					throw injected;
+				}
+			}
 		}
 		try {
 			raf.getFD().sync();

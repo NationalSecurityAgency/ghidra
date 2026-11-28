@@ -131,6 +131,8 @@ impl RecoveryFile {
     ) -> Result<(), GbfError> {
         let mut recovery =
             Self::create(path, source_file_id, index_count, buffer_size, param_order)?;
+        // Durably replace any old valid header before publishing replacement chains.
+        recovery.file.sync_data()?;
         recovery.remember_parameter(MAP_KEY);
         recovery.save_chain(recovery.map_keys(), recovery.map_index, true)?;
         recovery.remember_parameter(FREE_KEY);
@@ -1046,6 +1048,34 @@ mod tests {
         let invalid = RecoveryFile::open_read(&path).expect("open invalid snapshot");
         assert!(!invalid.is_valid_for(0x1122_3344_5566_7788));
         assert_eq!(invalid.index_count(), 7);
+    }
+
+    #[test]
+    fn invalidate_snapshot_baseline_sync_failure_prevents_chain_publication() {
+        let path = snapshot("invalidate-baseline-sync-failure", 512);
+        assert!(RecoveryFile::open_read(&path)
+            .unwrap()
+            .is_valid_for(0x1122_3344_5566_7788));
+        crate::db::bfile::fail_next_sync();
+        let error = RecoveryFile::invalidate_snapshot(
+            &path,
+            0x1122_3344_5566_7788,
+            7,
+            512,
+            Vec::new(),
+        )
+        .expect_err("invalid baseline sync failure must propagate");
+        assert_eq!(error, GbfError::io("injected sync failure"));
+        let head = header(&path);
+        assert_eq!(head.param(VALID_KEY), Some(0));
+        assert_eq!(head.param(MAP_KEY), None, "map chain must not be published");
+        assert_eq!(head.param(FREE_KEY), None, "free chain must not be published");
+        assert!(stored_data(&path).is_empty(), "no chain blocks may be written");
+        assert!(
+            RecoveryFile::open_read(&path).is_err(),
+            "an incomplete invalid baseline must not be selectable"
+        );
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
