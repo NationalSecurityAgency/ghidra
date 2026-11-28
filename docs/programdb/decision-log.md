@@ -12,7 +12,7 @@
 
 - **B2 功能验收通过**：Rust `RecoveryFile` 格式/耐久性、`gn_recovery_*` ABI、原生 `Bm` 恢复应用、Java `RecoveryMgr` A/B 编排与 `BufferMgr` native managed 恢复接线均已落地；RecoveryMgr 编排保留在 Java，Rust 拥有格式、buffer 数据面与 Bm 应用（方案 A 口径不变）。
 - **G5 真实 ProgramDB 门禁通过**：单一干净运行完成 10 个杀点 × attempt 1：explicit snapshot、A-write、B-write、pre-save、change-data、save/check-in rename、source switch、Windows lock/delete/rename。每点均来自 fresh copy、唯一 `-Db2g5.runId` 硬杀、native ON 重开；无 skip、无超时、无含糊证据。
-- **语义与默认值门禁通过**：golden 为 clean analyzed prepared reopen（86 functions / 86 decompiled，`expected-count.txt` 由其派生）；所有候选 `RESULT: PASS`、`SECTIONS: 8/8`、`KNOWN-ND=0`、decompiled exact 86、无截断 section。B1-off Java control 为 `impl=JAVA`/`handleCalls=0` 且仍写出有效 Java snapshot；fresh JVM 双属性 unset 为 `impl=JAVA`/`nativeHandleCalls=0`；scoped 日志无 change-map fallback WARN、无 B1「无崩溃恢复」WARN。
+- **语义与默认值门禁通过**：golden 为 clean analyzed prepared reopen（86 functions / 86 decompiled，`expected-count.txt` 由其派生）；所有候选 `RESULT: PASS`、`SECTIONS: 8/8`、`KNOWN-ND=0`、decompiled exact 86、无截断 section。B1-off Java control 为 `impl=JAVA`/`handleCalls=0` 且仍写出有效 Java snapshot；fresh JVM 双属性 unset 为 `impl=JAVA`/`nativeHandleCalls=0`；scoped 日志无 change-map fallback WARN（活检查）；B1「无崩溃恢复」WARN 已由 `4af181bc` 从产品移除，harness 逐字检查作为回归守卫保留（结构性，不单独作为运行期结论）。
 - 生产开关 `ghidra.db.nativeBufferMgr.enabled`、`ghidra.db.nativeManaged.enabled` 继续默认关闭；G6 不在 B2 范围，未跑 G6 前不得开启。
 - 取证期修正均为 test-only harness：lock-fail 外部锁改为拒写允读（invalidation 必败、有效性探针可读）；Java control 接受 `B2_SNAPSHOT_DONE`；`defaults-probe` 先于 native 期望判定；每 case 先清 3 个 attempt 目录；首次 import 启用分析、后续 `-noanalysis`。产品代码未因取证改动。
 

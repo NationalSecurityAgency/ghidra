@@ -146,7 +146,7 @@ B2 G5 PASS; B2 excludes G6; production defaults remain off
 - golden 来自 clean analyzed prepared reopen：`expected-count.txt` 为 `functions=86 exact decompiled count=86 (clean prepared reopen)`；golden self-compare 与每个候选 compare 均为 8/8、exact 86。
 - B1-off Java control：`B2_IMPL JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0`，`L0=true B1=false`；Java snapshot 写出有效 `snapshotA.grf`（`B2_SNAPSHOT_DONE`），随后 `B2_PREPARE_SAVED version=3`。
 - fresh JVM 双属性均 unset：`B2_SWITCHES L0=null B1=null`、`B2_DEFAULTS L0=false B1=false impl=JAVA nativeHandleCalls=0`、`B2_RESULT PASS defaults`。
-- 每个 verify 日志均通过 WARN 闸门：无 change-map fallback WARN（`LocalManagedBufferFile sources are not supported`），无 B1「无崩溃恢复」WARN。
+- 每个 verify 日志均通过 WARN 闸门：无 change-map fallback WARN（`BufferMgr.logIneligibleOnce` 的活跃文案，harness 逐字匹配）。B1「无崩溃恢复」WARN 已在 Task 4（`4af181bc` 接入恢复时）从产品移除，harness 保留其逐字检查作为回归守卫；该项缺失是结构性的，不是运行期观测结论。
 
 ### 4.2 红绿自证
 
@@ -167,6 +167,14 @@ B2 G5 PASS; B2 excludes G6; production defaults remain off
 
 以上修正已包含在 runner/driver 当前版本，不影响产品代码基线。
 
+### 4.4 终审自审记录
+
+- 复核 10 个 case 的 `result.txt`、`killed-jvm.json`、`verify/state.json`、`verify/compare.log` 一致性：runId 唯一且出现在被杀 JVM 命令行，双开关均为 `true`，`truncatedSections` 全为空，decompiled 全为 86，compare 全为 PASS/8/8/KNOWN-ND=0/FAIL=0。
+- 复核 runner PASS 路径：必须依次经过 `Wait-Stage`、case 专属外部证明、`Stop-Child`（要求恰好一个匹配 runId 的 JVM）、`Verify-Candidate`（driver verify + 导出 + compare + WARN 闸门）才会写 `result.txt`；异常路径只在 attempt 3 才向上抛。
+- 修正一处表述：B1「无崩溃恢复」WARN 字符串已随 `4af181bc` 从产品移除，因此「无此 WARN」是结构性事实；报告已改为区分活检查（change-map fallback）与回归守卫（B1 文案）。
+- 复核 change-data 的 `main db not renamed`：`files-prekill.json` 中确无 `db.3.gbf`，与 stage 断言一致。
+- 验收提交 `9dc149c16f` 仅含 docs/tools/evidence，无产品代码、无 `.grf/.gbf/.rep/.dll/.jar` 工程副本。
+
 ## 5. 语义对拍与默认开关
 
 状态：**PASS**。
@@ -175,7 +183,7 @@ B2 G5 PASS; B2 excludes G6; production defaults remain off
 - native snapshot/kill/reopen 候选全部 `RESULT: PASS`、`SECTIONS: 8/8`、`KNOWN-ND=0`、无截断 section、decompiled exact 86。
 - B1-off Java snapshot/save control 通过（见 §4.1）。
 - fresh JVM 两属性 unset 时 `impl=JAVA`、native handle calls 为 0。
-- scoped native 日志无 change-map fallback WARN，且无 B1「无崩溃恢复」WARN。
+- scoped native 日志无 change-map fallback WARN（活检查）；B1「无崩溃恢复」WARN 已由 `4af181bc` 删除，harness 的逐字守卫作为回归检查保留。
 - 生产开关 `ghidra.db.nativeBufferMgr.enabled`、`ghidra.db.nativeManaged.enabled` 仍默认关闭。
 
 ## 6. 已知边界与残留风险
