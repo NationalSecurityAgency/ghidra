@@ -62,6 +62,13 @@ public class Table {
 	private boolean storageSelected;
 
 	/**
+	 * Test hook: when non-null, the next selection attempts fail with this exception
+	 * instead of reaching {@link NativeTableStorage#tryOpen}. Lets a test prove that a
+	 * failed selection keeps the backend undecided (design §5.2, §8).
+	 */
+	private IOException selectionFailureForTest;
+
+	/**
 	 * Modification counter
 	 */
 	int modCount = 0;
@@ -106,12 +113,29 @@ public class Table {
 	 * @throws IOException if the native table exists but can not be opened
 	 */
 	private void selectNativeStorage() throws IOException {
-		storageSelected = true;
 		if (tableRecord == null || tableRecord.getIndexedColumn() >= 0) {
 			// master table, index backing table, or an invalidated table
+			storageSelected = true;
 			return;
 		}
+		IOException injected = selectionFailureForTest;
+		if (injected != null) {
+			throw injected;
+		}
+		// The flag is only set once the outcome is decided: a failed open keeps the
+		// backend undecided, so every later operation retries (and fails again)
+		// instead of running the Java B+ tree over native pages.
 		nativeStorage = NativeTableStorage.tryOpen(this, db.getBufferMgr(), rootBufferId, schema);
+		storageSelected = true;
+	}
+
+	/**
+	 * Test hook: fail every backend selection attempt with the specified exception
+	 * until called again with a null failure.
+	 * @param failure injected selection failure, may be null
+	 */
+	void setSelectionFailureForTest(IOException failure) {
+		this.selectionFailureForTest = failure;
 	}
 
 	/**
@@ -138,6 +162,25 @@ public class Table {
 		TableStorage storage = nativeStorage;
 		nativeStorage = null;
 		storageSelected = false;
+		if (storage != null) {
+			storage.close();
+		}
+	}
+
+	/**
+	 * Close the native storage without touching the table metadata, and mark the
+	 * backend as decided so it is never selected again. Called by
+	 * {@link DBHandle#close(boolean)} before the buffer manager is disposed, so that
+	 * native handles and cursors never outlive the native buffer manager
+	 * (design §5.3). Unlike {@link #invalidate()} the table record, root buffer id and
+	 * node manager are kept.
+	 * <p>
+	 * Idempotent: a second call is a no-op.
+	 */
+	void closeStorage() {
+		storageSelected = true;
+		TableStorage storage = nativeStorage;
+		nativeStorage = null;
 		if (storage != null) {
 			storage.close();
 		}
@@ -482,6 +525,9 @@ public class Table {
 			if (maxKey != null && maxKey.getLongValue() > tableRecord.getMaxKey()) {
 				tableRecord.setMaxKey(maxKey.getLongValue());
 			}
+			// Keep the mutable counter in step with the master record: the routed
+			// native write paths count from this field (design §5.4, §5.5).
+			recordCount = actualCount;
 			tableRecord.setRecordCount(actualCount);
 
 			if (!isConsistent(monitor)) {

@@ -738,6 +738,14 @@ public class DBHandle {
 			if (bufferMgr == null) {
 				return;
 			}
+			// Release every native table handle and cursor before the native buffer
+			// manager goes away (design §5.3). Idempotent, so a table which was
+			// already invalidated or reset is not closed twice.
+			if (tables != null) {
+				for (Table table : tables.values()) {
+					table.closeStorage();
+				}
+			}
 			bufferMgr.dispose(keepRecoveryData);
 			bufferMgr = null;
 			cachedChangedState = false;

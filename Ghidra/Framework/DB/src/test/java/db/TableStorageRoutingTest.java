@@ -354,6 +354,32 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 		assertEquals(30L, table.getMaxKey());
 	}
 
+	@Test
+	public void testRebuildKeepsCountForRoutedWrites() throws Exception {
+		// Records only the storage knows about, so rebuild has to change the count.
+		storage.put(newRecord(10, 1, "ten"));
+		storage.put(newRecord(20, 2, "twenty"));
+		table.putRecord(newRecord(30, 3, "thirty"));
+		assertEquals(1, table.getRecordCount());
+
+		table.rebuild(TaskMonitor.DUMMY);
+		assertEquals("rebuild stores the count it iterated", 3, table.getRecordCount());
+
+		// The routed write paths increment the mutable counter, so rebuild must also
+		// have updated it: otherwise the next write persists the stale pre-rebuild
+		// value into the master record (design §5.4, §5.5).
+		table.putRecord(newRecord(40, 4, "forty"));
+		assertEquals("a put after a rebuild continues from the rebuilt count", 4,
+			table.getRecordCount());
+
+		assertTrue(table.deleteRecord(10L));
+		assertEquals("a delete after a rebuild continues from the rebuilt count", 3,
+			table.getRecordCount());
+
+		assertTrue("the rebuilt count matches the native table", table.isConsistent(
+			TaskMonitor.DUMMY));
+	}
+
 	/* ==================== no silent fallback ==================== */
 
 	@Test
@@ -393,6 +419,82 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 	}
 
 	/* ==================== lifecycle ==================== */
+
+	@Test
+	public void testFailedSelectionDoesNotFallBack() throws Exception {
+		// A plain Java-backed table: the native switches are off, so selection lands on
+		// the Java B+ tree and record 1 really lives in a Java leaf node.
+		Table plain = dbh.createTable("SelectionTable", SCHEMA);
+		plain.putRecord(newRecord(1, 10, "one"));
+		assertEquals(10, plain.getRecord(1L).getIntValue(0));
+
+		// A reload marks the backend as undecided, so the next operation re-runs the
+		// selection. Make that attempt fail.
+		plain.resetNativeStorage();
+		plain.setSelectionFailureForTest(new IOException("native open failed"));
+
+		try {
+			plain.getRecord(1L);
+			fail("a failed backend selection must be reported, not swallowed");
+		}
+		catch (IOException e) {
+			assertEquals("native open failed", e.getMessage());
+		}
+		assertFalse("the failed selection leaves no storage behind",
+			plain.hasNativeStorageForTest());
+
+		// The selection never reached a decision, so the next operation must fail again.
+		// The Java B+ tree does hold record 1: returning it here would be exactly the
+		// half native / half Java degradation design §5.2 and §8 forbid.
+		try {
+			plain.getRecord(1L);
+			fail("the failed selection must not degrade to the Java tree");
+		}
+		catch (IOException e) {
+			assertEquals("native open failed", e.getMessage());
+		}
+
+		// Clearing the injected failure lets a later operation select a backend again.
+		plain.setSelectionFailureForTest(null);
+		assertEquals("the Java backend is re-selected after the failure is cleared", 10,
+			plain.getRecord(1L).getIntValue(0));
+		assertTrue("the re-selection stored record 1 in the Java tree",
+			plain.getRootBufferIdForTest() >= 0);
+	}
+
+	@Test
+	public void testCloseReleasesNativeStorage() throws Exception {
+		table.putRecord(newRecord(1, 10, "one"));
+		assertTrue(table.hasNativeStorageForTest());
+		assertEquals(0, countCalls("close"));
+
+		// A real close happens outside a transaction; the commit also keeps tearDown's
+		// rollback from touching the table again.
+		dbh.endTransaction(txId, true);
+		dbh.close();
+
+		assertTrue("DBHandle.close releases the native storage", storage.closed);
+		assertEquals("the native storage is closed exactly once", 1, countCalls("close"));
+		assertFalse("the closed table drops its storage handle",
+			table.hasNativeStorageForTest());
+
+		dbh.close();
+		assertEquals("a second close does not close the storage again", 1,
+			countCalls("close"));
+
+		table.closeStorage();
+		assertEquals("closeStorage is idempotent", 1, countCalls("close"));
+	}
+
+	private int countCalls(String name) {
+		int count = 0;
+		for (String call : storage.calls) {
+			if (call.equals(name)) {
+				++count;
+			}
+		}
+		return count;
+	}
 
 	@Test
 	public void testReloadResetsStorage() throws Exception {
