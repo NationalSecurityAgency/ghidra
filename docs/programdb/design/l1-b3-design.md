@@ -167,7 +167,7 @@ struct VersionHandler {
 | `..._get_free_indexes` | handle、`int32_t* buf`、cap | 两阶段：`*out_len`；与 `gn_bfile_get_free_indexes` 同约定 |
 | `..._get_old_parameter_names` | handle、`char* buf`、cap | 两阶段打包 NUL 结尾 UTF-8，存储顺序，含 `~VF.*` |
 | `..._get_old_parameter` | handle、name | `int32_t*`；缺失 `GN_E_NO_SUCH_ELEMENT` |
-| `..._get_old_buffer` | handle、index、`uint8_t* data`、cap | 两阶段：`*out_size`、`*out_id`、`*out_empty`；缺失 `GN_E_NO_SUCH_ELEMENT`；cap 不足 `GN_E_ILLEGAL_ARG "Bad buffer size"` |
+| `..._get_old_buffer` | handle、index、`uint8_t* data`、cap | 两阶段：`*out_size`、`*out_id`、`*out_empty`；缺失 `GN_E_NO_SUCH_ELEMENT`；`data=NULL` 或 `cap < *out_size` 只回元数据并返回 `GN_OK`（payload 不写），Java 按 `*out_size` 重新分配后再读；`cap ≥ size` 时只读 size 字节 |
 | `..._get_forward_mod_map` | handle、`uint8_t* buf`、cap | 两阶段 `*out_len` |
 | `..._close` / `..._dispose` | handle | 幂等；closed/disposed 语义同现有 ABI |
 
@@ -183,6 +183,8 @@ struct VersionHandler {
 | map 链损坏 | `GN_E_IO` + `"Version file is corrupt - bad buffer map"` | 同文案 |
 | free 链损坏 | `GN_E_IO` + `"Version file is corrupt - bad free list"` | 同文案 |
 | 链 fileID 不符 | `GN_E_IO` + `"Incorrect version file - wrong file ID"` | 同文案 |
+| 底层 gbf/链范围 I/O 失败 | `GN_E_IO` + 原始文案 | `IOException` 同文案 |
+| open 参数非法（路径数组、版本范围、count 不符） | `GN_E_ILLEGAL_ARG` | `IllegalArgumentException` |
 | 参数缺失 | `GN_E_NO_SUCH_ELEMENT` | `NoSuchElementException` |
 | 旧 buffer 不存在 | `GN_E_NO_SUCH_ELEMENT` | Java 返回 null 路径 |
 | 句柄状态 | `GN_E_CLOSED` / `GN_E_BAD_HANDLE` | 既有 `ClosedException`/`IllegalStateException` 映射 |
