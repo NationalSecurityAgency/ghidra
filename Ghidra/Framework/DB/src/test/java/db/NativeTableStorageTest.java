@@ -377,7 +377,16 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 				Long.MIN_VALUE, true, true);
 			assertTrue(iterator.hasNext());
 
+			assertEquals("an open storage has not disposed its native table", 0,
+				storage.disposeCountForTest());
+
 			storage.close();
+
+			// gn_table_dispose releases the native table slot. It must actually run:
+			// the export returns an int, so a void-typed invocation throws
+			// WrongMethodTypeException and leaks the slot.
+			assertEquals("close must run gn_table_dispose to completion", 1,
+				storage.disposeCountForTest());
 
 			assertThrows(ClosedException.class, () -> storage.get(1));
 			assertThrows(ClosedException.class, () -> storage.has(1));
@@ -388,9 +397,12 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 			assertThrows(ClosedException.class, () -> storage.getStatistics());
 			assertThrows(ClosedException.class, iterator::hasNext);
 
-			// close is idempotent from the Java side
+			// close is idempotent from the Java side, and a repeated close must not
+			// dispose the handle a second time
 			storage.close();
 			storage.close();
+			assertEquals("a repeated close must not dispose twice", 1,
+				storage.disposeCountForTest());
 		}
 		finally {
 			bmgr.dispose();

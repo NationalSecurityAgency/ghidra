@@ -205,6 +205,8 @@ final class NativeTableStorage implements TableStorage {
 	/** Data-path downcalls issued by this instance. */
 	private long calls;
 	private boolean closed;
+	/** Successful {@code gn_table_dispose} downcalls; test observation hook. */
+	private int disposeCount;
 	/** Iterators owning a native cursor of this table. */
 	private final List<NativeRecordIterator> iterators = new ArrayList<>();
 
@@ -731,6 +733,18 @@ final class NativeTableStorage implements TableStorage {
 		return iterators.size();
 	}
 
+	/**
+	 * Number of {@code gn_table_dispose} downcalls which completed with
+	 * {@link #GN_OK}. Test observation hook: it stays 0 while the storage is open,
+	 * becomes 1 after {@link #close()}, and stays 1 when close is repeated. A
+	 * non-zero value proves the native table slot was actually released, not just
+	 * that the Java-side flag was set.
+	 * @return count of successful disposals
+	 */
+	synchronized int disposeCountForTest() {
+		return disposeCount;
+	}
+
 	/** Register an iterator whose cursor is live. Idempotent. */
 	private synchronized void track(NativeRecordIterator iterator) {
 		if (!iterator.tracked) {
@@ -781,7 +795,19 @@ final class NativeTableStorage implements TableStorage {
 		}
 		try {
 			++calls;
-			lib.disposeH.invokeExact(handle);
+			// gn_table_dispose returns i32; invoking the (i64)i32 handle as a void
+			// expression throws WrongMethodTypeException and leaves the native table
+			// slot allocated, so the result is captured and checked like closeH.
+			int rc = (int) lib.disposeH.invokeExact(handle);
+			if (rc != GN_OK) {
+				Msg.debug(NativeTableStorage.class, "gn_table_dispose failed: " +
+					message(lib, "gn_table_dispose", rc));
+			}
+			else {
+				synchronized (this) {
+					disposeCount++;
+				}
+			}
 		}
 		catch (Throwable t) {
 			Msg.debug(NativeTableStorage.class, "gn_table_dispose failed: " + t);
