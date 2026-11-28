@@ -1062,6 +1062,13 @@ public class DBHandle {
 						t = new Table(this, tableRecord);
 						notifyTableAdded(t);
 					}
+					else {
+						// A surviving table keeps its identity but the reload replaced
+						// its root and possibly the native buffer manager generation, so
+						// any native storage handle is stale and must be re-selected
+						// lazily on the next operation (design §5.3).
+						t.resetNativeStorage();
+					}
 					tables.put(tableName, t);
 				}
 
