@@ -1,0 +1,36 @@
+L1 table Task 5 Step 3 probe 3 - selected backend failure does not retry Java
+Git HEAD 2f2d9b3b40
+Source: db.TableStorageRoutingTest (Ghidra/Framework/DB/src/test/java/db/TableStorageRoutingTest.java)
+No duplicate probe was written; the coverage already exists in the routing suite.
+
+Test 1: testNativeFailureDoesNotFallBack (line 386)
+  // fixtures: table with a FakeTableStorage selected, record 1 already stored natively
+  // storage.failures.add("get") -> table.getRecord(1L) throws IOException("native get failed")
+  //   assertions: hasNativeStorageForTest()==true (storage stays selected),
+  //               getRootBufferIdForTest()==FakeTableStorage.ROOT_ID (Java tree not used)
+  // storage.failures.add("put") -> table.putRecord(...) throws IOException("native put failed")
+  //   assertions: the failed put stored nothing, hasRecord(2L)==false,
+  //               later operations still call the storage ("put:2")
+  // This is the brief's bullet 3: native already selected, operation fails, exception
+  // propagates per call, no per-record or per-method fallback to the Java B+ tree.
+
+Test 2: testFailedSelectionDoesNotFallBack (line 424)
+  // a Java-backed table, resetNativeStorage() + setSelectionFailureForTest(IOException)
+  //   first getRecord(1L) throws "native open failed"
+  //   hasNativeStorageForTest()==false (no half-native storage)
+  //   second getRecord(1L) throws again even though the Java tree holds record 1
+  //   clearing the injection re-selects Java and returns 10
+
+Observed result lines, extracted from docs/programdb/evidence/l1-table/java-default-scoped.txt
+(command: $GRADLE --configure-on-demand :DB:test --tests db.DBRecordCodecTest --tests db.TableStorageRoutingTest ... ; exit 0):
+
+  line 865: TableStorageRoutingTest > testNativeFailureDoesNotFallBack STANDARD_OUT
+  line 867:     ***** STARTING Test: TableStorageRoutingTest - testNativeFailureDoesNotFallBack *****
+  line 869:     04:01:05 DEBUG  PASSED Test: TableStorageRoutingTest - testNativeFailureDoesNotFallBack
+
+  line 925: TableStorageRoutingTest > testFailedSelectionDoesNotFallBack STANDARD_OUT
+  line 927:     ***** STARTING Test: TableStorageRoutingTest - testFailedSelectionDoesNotFallBack *****
+  line 929:     04:01:06 DEBUG  PASSED Test: TableStorageRoutingTest - testFailedSelectionDoesNotFallBack
+
+Verdict: PASS - a native-selected table never degrades to the Java tree, at selection time
+or after a per-operation native failure.

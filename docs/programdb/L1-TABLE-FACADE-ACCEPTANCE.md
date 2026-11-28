@@ -1,0 +1,133 @@
+# L1 Table 门面与 DBRecord 编解码 scoped 验收记录
+
+日期：2026-11-29（Asia/Tokyo）
+依据：`design/l1-table-dbrecord-design.md`（DA58/DA59）、实施计划 `docs/superpowers/plans/2026-11-29-l1-table-dbrecord.md`。
+结论：**本计划范围内的门面/编解码/ABI 契约验收通过；L1 主体未完成**。真实 B+ 树持久化、跨后端互开、真实 undo/redo 与 G6 不在本计划内，生产开关仍默认关闭。
+
+## 1. 本计划交付
+
+- **`DBRecordCodec`**（`Ghidra/Framework/DB/src/main/java/db/DBRecordCodec.java`）：flat record body 的 `encode/decode/isSupported`，严格复用 `DBRecord.write/read`；null/empty、变长、sparse、unknown field type、128 sparse 拒绝等边界按设计 §6 处理。
+- **`TableStorage` 窄接口 + `NativeTableStorage`**（`TableStorage.java`、`NativeTableStorage.java`）：CRUD、双向迭代、统计、一致性检查、`closeIterator`、root/count 观测；FFM 下调用 `gn_table_*`，buffer-too-small 精确重试，错误按设计 §7.5 映射。
+- **`gn_table_*` C ABI + 仅测试引擎**（`native/ghidra-native/include/ghidra_native_db.h`、`src/db/ffi_table.rs`、`src/db/table.rs`）：生产构建只导出返回 `GN_E_ILLEGAL_STATE` 的占位；`--features test-table-engine` 才链接进程内引擎，用于 ABI/FFM 合约验收。
+- **`Table` 路由**（`Table.java`）：仅在选中 native 时路由 long-key 主表的 get/has/put/delete/范围删除/迭代/统计/一致性/rebuild 迭代；Master、index backing table、Field key、128 sparse、未知 field type 仍走 Java；选型阶段失败回退 Java，选中后失败直接抛出不回退。
+- **三开关门控**（设计 §8）：`ghidra.db.nativeBufferMgr.enabled`、`ghidra.db.nativeManaged.enabled`、`ghidra.db.nativeTable.enabled` 必须全开；三者默认均未设置（等价 false）。
+- 生命周期：`Table.closeStorage()` 在 `DBHandle` 关闭时先释放 native storage/cursor，再 dispose BufferMgr；reload/addIndex 后按新 root 重开。
+- 非目标（本计划不做）：B+ 树节点格式与分裂/合并、二级索引持久化、`DBBuffer`/`ChainedBuffer` native 化、L1 总门禁。
+
+## 2. 环境与提交
+
+- worktree：`D:\prog\github\ghidra-l1table`，分支 `l1/table`，产品 head `2f2d9b3b40`。
+- 本计划产品提交：`ec072fa965..2f2d9b3b40`（8 次提交，首个为 `a8e4ed028f`；`ec072fa965` 为计划文档 cherry-pick 后的起点）。
+- 工具链：Gradle 9.9.1 / JVM 25.0.5；cargo 1.100.0 / rustc 1.100.0；Windows 11 x86_64。
+- 测试 DLL：`native/ghidra-native/target-l1table/release/ghidra_native.dll`，`sha256 12c449d1c117d24e28b0cdd5a42a5f281f71467ac753a08e3e9bf8776559f159`（构建产物与 `target-l1table/` 不入库）。
+- 所有数字均为本轮实际观测，原始日志在 `docs/programdb/evidence/l1-table/`。
+
+## 3. 本次运行观测
+
+### 3.1 Rust 全量库测试（Step 1）
+
+命令（`native/ghidra-native`）：`cargo test --lib`
+观测：`test result: ok. 220 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s`，退出码 0。
+构成：master `8f0a09e4a9` 基线 212 + 本计划 8 项 `db::ffi_table::tests::*`。
+
+### 3.2 Rust `gn_table_*` ABI 合约（Step 1，同上一次运行）
+
+`db::ffi_table::tests` 8/8 通过：
+`production_build_reports_the_engine_gate`、`open_get_put_has_delete_roundtrip`、`put_delete_return_root_and_flags`、`buffer_too_small_reports_required_bytes`、`iterator_forward_reverse_and_bounds`、`iterator_page_too_small_retries_without_position_change`、`statistics_and_consistency`、`close_dispose_and_bad_handle`。
+其中 `production_build_reports_the_engine_gate` 逐字覆盖生产构建下 12 个 `gn_table_*` 导出（含 `gn_table_open`）以及内部 `ensure_linked` 入口全部返回 `GN_E_ILLEGAL_STATE`，并校验冻结的 `last_error` 文案。
+
+### 3.3 默认模式 scoped Java 回归（Step 1）
+
+命令（worktree 根）：
+
+```
+$GRADLE --configure-on-demand :DB:test --tests db.DBRecordCodecTest \
+  --tests db.TableStorageRoutingTest --tests db.DBLongKeyTableTest \
+  --tests db.DBIndexedTableTest --tests db.TableTest --tests db.TableConcurrencyTest \
+  --tests db.DBTest --rerun-tasks -x :DB:processResources
+```
+
+观测：`BUILD SUCCESSFUL in 1m 1s`，退出码 0；三项开关均未设置。JUnit XML 汇总 **134 tests / 0 failures / 0 errors / 0 skipped**：
+
+| 套件 | tests | failures | skipped |
+|---|---|---|---|
+| `db.DBRecordCodecTest` | 10 | 0 | 0 |
+| `db.TableStorageRoutingTest` | 15 | 0 | 0 |
+| `db.DBLongKeyTableTest` | 50 | 0 | 0 |
+| `db.DBIndexedTableTest` | 24 | 0 | 0 |
+| `db.TableTest` | 2 | 0 | 0 |
+| `db.TableConcurrencyTest` | 11 | 0 | 0 |
+| `db.DBTest` | 22 | 0 | 0 |
+
+### 3.4 测试引擎构建 + native 模式 scoped 运行（Step 2）
+
+构建命令（`native/ghidra-native`）：`cargo build --release --features test-table-engine --target-dir target-l1table` → 退出码 0（仅 4 条既有 dead-code/unused-import 警告），DLL 存在且 `sha256` 如上。
+
+运行命令（worktree 根，先确认 DLL 存在再执行）：
+
+```
+$GRADLE --configure-on-demand -I docs/programdb/tools/native-table.init.gradle :DB:test \
+  --tests db.NativeTableStorageTest --tests db.DBRecordCodecTest \
+  --rerun-tasks -x :DB:processResources
+```
+
+观测：`BUILD SUCCESSFUL in 17s`，退出码 0；JUnit XML 汇总 **17 tests / 0 failures / 0 errors / 0 skipped**：`db.NativeTableStorageTest` 7（FFM 门面：CRUD、String/Binary、双向迭代、cursor 释放、buffer-too-small 重试、close dispose、三开关门控）+ `db.DBRecordCodecTest` 10（codec）。
+
+### 3.5 默认关闭与失败不回退探针（Step 3）
+
+| 探针 | 做法 | 观测 | 结论 |
+|---|---|---|---|
+| 默认（无 init script、无三属性） | `db.L1TableProbe default`（包内探针，编译于已构建 DB classes） | 三属性 `null`；`BufferMgr.getNativeHandle()=0`；`NativeTableStorage.isRequested()=false`；`tryOpen(...)=null` | PASS |
+| 默认模式测试类 | `:DB:test --tests db.NativeTableStorageTest`（无 init script/无属性） | 7 tests：1 passed（`testTryOpenRequiresThreeSwitches`，对各关闭组合断言 `tryOpen==null`）、6 skipped、0 failed | PASS |
+| 关闭 managed 开关 | `db.L1TableProbe managed-off` + 测试 DLL（bufferMgr=true、managed=false、table=true） | `BufferMgr.getNativeHandle()=1`；`isRequested()=false`；`tryOpen(...)=null` | PASS（整表回退 Java） |
+| 对照：三开 | `db.L1TableProbe all-on` + 同一 DLL | `isRequested()=true`；`tryOpen(...)=NATIVE` | PASS（证明上一条的 null 来自 managed 开关） |
+| 选中后失败不回退 | 引用 `TableStorageRoutingTest.testNativeFailureDoesNotFallBack` 与 `testFailedSelectionDoesNotFallBack`（不重复写探针） | 两者在 3.3 运行中 PASSED：native get/put 失败按 `IOException` 抛出、storage 保持选中、Java 树未被使用；选型失败后再次操作仍失败，不清洗为 Java | PASS |
+
+探针源码为一次性驱动（`.superpowers/sdd/.../probe/db/L1TableProbe.java`），未入库；原始输出在证据目录。
+
+## 4. 与 brief 期望值的差异（已被本轮实测取代）
+
+brief 的期望数字相对已落地代码是陈旧的，本记录只采用本轮观测值：
+
+| 项 | brief 期望 | 本轮实测 | 原因 |
+|---|---|---|---|
+| `TableStorageRoutingTest` | 12 | 15 | Task 4 修复轮新增 3 项（含 `testFailedSelectionDoesNotFallBack`） |
+| `NativeTableStorageTest`（FFM） | 6 | 7 | Task 3/4 修复轮补齐 close/iterator 用例 |
+| Rust `db::ffi_table` ABI | 7 | 8 | Task 2 修复轮补 `production_build_reports_the_engine_gate` |
+| Rust `cargo test --lib` | 212 + 未指明 | 220 | 212 基线 + 8 项 ABI 测试 |
+| Step 2 合并计数 | 16 | 17 | 7 + 10 |
+
+## 5. 未完成 / 未验证
+
+- 真实 B+ 树持久化：本计划的 native 引擎是进程内测试引擎，不落盘、不实现节点分裂/合并；`.gbf` 中仍无原生主树。
+- 跨后端 Java/native 互开：同一数据库被 Java 写过再由 native 打开（或反向）未验证；测试引擎不写持久树，无法做该对拍。
+- 真实 undo/redo 数据：native 路由只依赖同一 BufferMgr 的物理 undo，未在真实库上验证 undo/redo 后主表数据与 root/count 的一致性。
+- ProgramDB export compare（`compare-db.ps1` 8/8 exact）与 G6 门禁：本计划不重跑，也未在 native table 路由下取证。
+- 生产开关：`ghidra.db.nativeTable.enabled` 仍默认 false（连同另两项），生产 DLL 的 `gn_table_open` 返回 `GN_E_ILLEGAL_STATE`，不会启用进程内测试引擎。
+- 因此**不得**把本记录解读为 L1 主体完成或 L1 G6 通过。
+
+## 6. 评审遗留的已知限制（本计划未修）
+
+- **`Table.rebuild()` 不抬高 `maximumKey` 字段**（与已修复的 recordCount 属同一类问题）：`rebuild` 仅在遍历到的 maxKey 大于 `tableRecord.getMaxKey()` 时 `setMaxKey`（`Table.java:527-529`），既不回落也不更新可变字段 `maximumKey`；随后 native 路由 put 以该过期字段比较（`Table.java:1229-1231`），可能把 master 记录的 maxKey 降到实际最大值以下。当前只影响 master 的 maxKey 观测值，不影响主表/索引数据；随 B+ 树设计处理。
+- **native 迭代器不持有 DBHandle 监视器**：路由迭代在 `synchronized(db)` 内创建，但跨线程读取不全程持锁；Task 4 评审记录为设计允许的偏差，待真实 B+ 树引擎落地时重新评估。
+- 其余 Task 1–4 评审 Minor（错误文案一致性、少数分支未单测、per-thread scratch 未释放等）不阻塞本次 scoped 验收，随 B+ 树设计一并处理。
+
+## 7. 证据清单（`docs/programdb/evidence/l1-table/`）
+
+| 文件 | 内容 |
+|---|---|
+| `rust-cargo-test-lib.txt` / `rust-cargo-test-lib-counts.json` | `cargo test --lib` 全量日志与计数（220/0） |
+| `rust-build-test-table-engine.txt` | `test-table-engine` release 构建、DLL 存在性与 sha256 |
+| `java-default-scoped.txt` / `java-default-scoped-counts.json` | 默认模式 scoped Java 运行日志、命令、时间戳、XML 套件计数（134/0/0/0） |
+| `java-native-scoped.txt` / `java-native-scoped-counts.json` | 三开 native 模式 scoped 运行日志与计数（17/0/0/0） |
+| `probe-default-switches.txt` | 默认探针：`isRequested=false`、`tryOpen=null` |
+| `probe-native-table-test-default-mode.txt` | 默认模式 `NativeTableStorageTest`：1 passed / 6 skipped |
+| `probe-managed-switch-off.txt` | managed 关闭（其余两开、native bmgr 在）：`tryOpen=null` |
+| `probe-all-switches-on-positive-control.txt` | 三开对照：`tryOpen=NATIVE` |
+| `probe-no-fallback-tests.txt` | 选中后失败不回退的两项路由测试与日志行号 |
+| `probe-summary.json` | 全部探针的结构化结论 |
+| `verification-summary.txt` | 上述命令/计数/边界的汇总 |
+
+## 8. 结论
+
+本计划交付的 `DBRecordCodec`、`TableStorage`/`NativeTableStorage` FFM 门面、`gn_table_*` ABI 与测试引擎、`Table` native 路由与三开关门控，均有可复现的 scoped 证据：默认模式 134/134、native 模式 17/17、Rust 220/220，默认关闭、managed 关闭、选中后失败不回退三条门控探针均 PASS。真实 B+ 树持久化、跨后端互开、真实 undo/redo、ProgramDB 对拍与 G6 仍未验证，生产开关保持默认 false。

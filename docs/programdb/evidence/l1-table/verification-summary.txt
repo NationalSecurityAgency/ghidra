@@ -1,0 +1,63 @@
+L1 table facade / DBRecord codec - Task 5 verification summary
+Date: 2026-11-29 (Asia/Tokyo)
+Worktree: D:/prog/github/ghidra-l1table, branch l1/table, product head 2f2d9b3b40
+Plan: docs/superpowers/plans/2026-11-29-l1-table-dbrecord.md (Task 5)
+
+Step 1 - full Rust lib suite
+  cargo test --lib   (native/ghidra-native, default features)
+  test result: ok. 220 passed; 0 failed; 0 ignored; finished in 0.75s
+  EXIT_CODE=0
+  baseline 212 (master 8f0a09e4a9) + 8 ffi_table tests = 220
+  raw: rust-cargo-test-lib.txt / rust-cargo-test-lib-counts.json
+
+Step 1 - default-mode scoped Java regression (native table off)
+  BUILD SUCCESSFUL in 1m 1s, EXIT_CODE=0
+  db.DBRecordCodecTest          10 / 0 / 0 skipped
+  db.TableStorageRoutingTest    15 / 0 / 0 skipped
+  db.DBLongKeyTableTest         50 / 0 / 0 skipped
+  db.DBIndexedTableTest         24 / 0 / 0 skipped
+  db.TableTest                   2 / 0 / 0 skipped
+  db.TableConcurrencyTest       11 / 0 / 0 skipped
+  db.DBTest                     22 / 0 / 0 skipped
+  TOTAL                         134 / 0 failures / 0 errors / 0 skipped
+  raw: java-default-scoped.txt / java-default-scoped-counts.json
+
+Step 2 - test-only engine release build
+  cargo build --release --features test-table-engine --target-dir target-l1table
+  EXIT_CODE=0; 4 pre-existing dead-code/unused-import warnings
+  native/ghidra-native/target-l1table/release/ghidra_native.dll present before the Java run
+  sha256 12c449d1c117d24e28b0cdd5a42a5f281f71467ac753a08e3e9bf8776559f159
+  raw: rust-build-test-table-engine.txt
+
+Step 2 - native-mode scoped Java run
+  BUILD SUCCESSFUL in 17s, EXIT_CODE=0
+  db.NativeTableStorageTest      7 / 0 / 0 skipped
+  db.DBRecordCodecTest          10 / 0 / 0 skipped
+  TOTAL                         17 / 0 failures / 0 errors / 0 skipped
+  raw: java-native-scoped.txt / java-native-scoped-counts.json
+
+Step 3 - gating probes
+  default (no switches)          isRequested=false, tryOpen=null          PASS
+  managed switch off, others on  native bmgr handle=1, tryOpen=null        PASS
+  all switches on (control)      isRequested=true,  tryOpen=NATIVE         PASS
+  NativeTableStorageTest default 7 tests: 1 passed, 6 skipped, 0 failed   PASS
+  selected-then-failure          TableStorageRoutingTest
+                                 testNativeFailureDoesNotFallBack PASS
+                                 testFailedSelectionDoesNotFallBack PASS
+  raw: probe-default-switches.txt, probe-managed-switch-off.txt,
+       probe-all-switches-on-positive-control.txt,
+       probe-native-table-test-default-mode.txt, probe-no-fallback-tests.txt,
+       probe-summary.json
+
+Stale brief figures superseded by this run:
+  routing 12 -> 15   (3 tests added in the Task 4 fix round)
+  FFM/ABI 6 -> 7     (NativeTableStorageTest)
+  rust ABI 7 -> 8    (ffi_table.rs)
+  rust total 212 -> 220
+  Step 2 combined 16 -> 17
+
+Not verified here: real B+ tree persistence, cross-backend Java/native reopen of the
+same file, real undo/redo data under native routing, ProgramDB export compare, G6.
+Production default for ghidra.db.nativeTable.enabled is false and the production DLL
+answers GN_E_ILLEGAL_STATE from gn_table_open (covered by the Rust test
+db::ffi_table::tests::production_build_reports_the_engine_gate in Step 1).

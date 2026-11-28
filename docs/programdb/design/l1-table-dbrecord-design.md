@@ -1,7 +1,7 @@
 # L1 主体详细设计：Table 门面、DBRecord 编解码与 native 行字节 ABI
 
 日期：2026-11-29（Asia/Tokyo）  
-状态：**已批准（DA58/DA59）**。范围 A 已由用户确认：先定 Table 门面、DBRecord 编解码与 native 行字节 ABI；B+ 树节点、分裂/合并、二级索引持久化与 `DBBuffer`/`ChainedBuffer` 另立设计。  
+状态：**已批准（DA58/DA59）**。范围 A 已由用户确认：先定 Table 门面、DBRecord 编解码与 native 行字节 ABI；B+ 树节点、分裂/合并、二级索引持久化与 `DBBuffer`/`ChainedBuffer` 另立设计。scoped acceptance recorded: docs/programdb/L1-TABLE-FACADE-ACCEPTANCE.md（门面/编解码/ABI 契约验收；B+ 树持久化与 L1 总门禁未完成）。  
 依据：DA45、DA46、DA57、`l1-design.md` §2/§3/§4/§7、`l1-scope-audit.md`、`db-api-surface.md`、L1 原型 `L1PROTO-PLAN.md`。
 
 ## 0. 证据与口径

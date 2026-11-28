@@ -1,0 +1,58 @@
+{
+  "evidence": "L1 table Task 5 Step 3 - switch gating and no-fallback probes",
+  "gitHead": "2f2d9b3b40",
+  "probe1_defaultNoSwitches": {
+    "how": "db.L1TableProbe default (throw-away probe compiled against the built DB classes; no init script, no -D switches)",
+    "observed": {
+      "ghidra.db.nativeBufferMgr.enabled": null,
+      "ghidra.db.nativeManaged.enabled": null,
+      "ghidra.db.nativeTable.enabled": null,
+      "BufferMgr.getNativeHandle()": 0,
+      "NativeTableStorage.isRequested()": false,
+      "NativeTableStorage.tryOpen(...)": "null"
+    },
+    "verdict": "PASS - default requested=false, tryOpen=null",
+    "processExitCode": 0,
+    "evidence": "docs/programdb/evidence/l1-table/probe-default-switches.txt"
+  },
+  "probe1b_defaultModeTestClass": {
+    "how": "$GRADLE --configure-on-demand :DB:test --tests db.NativeTableStorageTest --rerun-tasks -x :DB:processResources (no init script, no switches)",
+    "observed": { "tests": 7, "passed": 1, "skipped": 6, "failures": 0 },
+    "note": "testTryOpenRequiresThreeSwitches runs and asserts tryOpen==null for every off combination; the 6 native fixtures skip because BufferMgr.getNativeHandle()==0",
+    "verdict": "PASS",
+    "processExitCode": 0,
+    "evidence": "docs/programdb/evidence/l1-table/probe-native-table-test-default-mode.txt"
+  },
+  "probe2_managedSwitchOff": {
+    "how": "db.L1TableProbe managed-off with ghidra.db.nativeBufferMgr.enabled=true, ghidra.db.nativeManaged.enabled=false, ghidra.db.nativeTable.enabled=true and the test-table-engine DLL",
+    "observed": {
+      "BufferMgr.getNativeHandle()": 1,
+      "NativeTableStorage.isRequested()": false,
+      "NativeTableStorage.tryOpen(...)": "null"
+    },
+    "verdict": "PASS - whole-table fallback to the Java tree",
+    "processExitCode": 0,
+    "evidence": "docs/programdb/evidence/l1-table/probe-managed-switch-off.txt"
+  },
+  "probe2b_allOnPositiveControl": {
+    "how": "db.L1TableProbe all-on with all three switches true and the same DLL",
+    "observed": {
+      "BufferMgr.getNativeHandle()": 1,
+      "NativeTableStorage.isRequested()": true,
+      "NativeTableStorage.tryOpen(...)": "NATIVE"
+    },
+    "verdict": "PASS - control proving probe2 null was caused by the managed switch, not a broken fixture",
+    "processExitCode": 0,
+    "evidence": "docs/programdb/evidence/l1-table/probe-all-switches-on-positive-control.txt"
+  },
+  "probe3_selectedThenFailureThrows": {
+    "how": "cited from db.TableStorageRoutingTest (no duplicate probe written)",
+    "tests": [
+      "testNativeFailureDoesNotFallBack - native get/put failure propagates as IOException, storage stays selected, Java tree untouched",
+      "testFailedSelectionDoesNotFallBack - failed selection throws, later operations fail again, never degrade to the Java tree"
+    ],
+    "observed": "both PASSED in the default-mode scoped run (java-default-scoped.txt lines 865-869 and 925-929)",
+    "verdict": "PASS",
+    "evidence": "docs/programdb/evidence/l1-table/probe-no-fallback-tests.txt"
+  }
+}

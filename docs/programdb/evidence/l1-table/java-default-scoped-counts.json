@@ -1,0 +1,24 @@
+{
+  "evidence": "L1 table Task 5 Step 1 - default-mode scoped Java regression (no native switches, native table off)",
+  "command": "$GRADLE --configure-on-demand :DB:test --tests db.DBRecordCodecTest --tests db.TableStorageRoutingTest --tests db.DBLongKeyTableTest --tests db.DBIndexedTableTest --tests db.TableTest --tests db.TableConcurrencyTest --tests db.DBTest --rerun-tasks -x :DB:processResources",
+  "gradle": "Gradle 9.9.1 (JVM 25)",
+  "workingDir": "D:/prog/github/ghidra-l1table",
+  "gitHead": "2f2d9b3b40",
+  "startedUtc": "2026-11-28T19:00:09Z",
+  "finishedUtc": "2026-11-28T19:01:11Z",
+  "buildResult": "BUILD SUCCESSFUL in 1m 1s",
+  "processExitCode": 0,
+  "xmlSource": "Ghidra/Framework/DB/build/test-results/test/TEST-db.*.xml",
+  "suites": [
+    { "suite": "db.DBRecordCodecTest", "tests": 10, "failures": 0, "errors": 0, "skipped": 0 },
+    { "suite": "db.TableStorageRoutingTest", "tests": 15, "failures": 0, "errors": 0, "skipped": 0 },
+    { "suite": "db.DBLongKeyTableTest", "tests": 50, "failures": 0, "errors": 0, "skipped": 0 },
+    { "suite": "db.DBIndexedTableTest", "tests": 24, "failures": 0, "errors": 0, "skipped": 0 },
+    { "suite": "db.TableTest", "tests": 2, "failures": 0, "errors": 0, "skipped": 0 },
+    { "suite": "db.TableConcurrencyTest", "tests": 11, "failures": 0, "errors": 0, "skipped": 0 },
+    { "suite": "db.DBTest", "tests": 22, "failures": 0, "errors": 0, "skipped": 0 }
+  ],
+  "totals": { "tests": 134, "failures": 0, "errors": 0, "skipped": 0 },
+  "rawLog": "docs/programdb/evidence/l1-table/java-default-scoped.txt",
+  "note": "The brief expected 12 routing tests; the shipped TableStorageRoutingTest has 15 (3 added in the Task 4 fix round). Observed value recorded here."
+}
