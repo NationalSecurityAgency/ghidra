@@ -123,7 +123,7 @@ fn default_build_opens_real_empty_table_and_rejects_disposed_bmgr() {
 }
 
 #[test]
-fn persistent_open_and_mutations_fail_explicitly_until_implemented() {
+fn persistent_open_and_mutations_support_variable_table() {
     let fixture = Fixture::open();
     let mut table = 0;
     let fields = [4u8];
@@ -138,25 +138,42 @@ fn persistent_open_and_mutations_fail_explicitly_until_implemented() {
             &mut table,
         ),
         GN_E_INTERNAL,
-        "nonempty root must not silently open empty: {}",
+        "invalid root open: {}",
         last_error()
     );
     assert_eq!(table, 0);
-    assert_eq!(last_error(), "node codec not implemented");
 
     let table = fixture.open_table(-1);
     let mut root = -1;
     let mut inserted = 0;
     assert_eq!(
         gn_table_put(table, 1, b"x".as_ptr(), 1, &mut root, &mut inserted),
-        GN_E_INTERNAL,
-        "put must not fall back to memory: {}",
+        GN_OK,
+        "persistent put: {}",
         last_error()
     );
-    assert_eq!((root, inserted), (-1, 0));
-    assert_eq!(last_error(), "node mutation not implemented");
+    assert_eq!(inserted, 1);
+    assert!(root >= 0);
+
+    let mut body = [0u8; 1];
     let mut len = 0;
     let mut found = 0;
+    assert_eq!(
+        gn_table_get(
+            table,
+            1,
+            body.as_mut_ptr(),
+            body.len() as i32,
+            &mut len,
+            &mut found,
+        ),
+        GN_OK,
+        "persistent get: {}",
+        last_error()
+    );
+    assert_eq!((len, found), (1, 1));
+    assert_eq!(body, [b'x']);
+
     assert_eq!(gn_table_close(table), GN_OK);
     assert_eq!(gn_table_close(table), GN_OK, "close is idempotent");
     assert_eq!(
