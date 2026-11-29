@@ -1,0 +1,14 @@
+{
+  "evidence": "L1 table Task 5 Step 1 - full Rust lib test suite (default features, native table engine off)",
+  "command": "cargo test --lib",
+  "workingDir": "D:/prog/github/ghidra-l1table/native/ghidra-native",
+  "toolchain": "cargo 1.100.0 (3acc79c0c 2026-11-05), rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "gitHead": "2f2d9b3b40",
+  "startedUtc": "2026-11-28T18:59:38Z",
+  "finishedUtc": "2026-11-28T18:59:38Z",
+  "processExitCode": 0,
+  "summaryLine": "test result: ok. 220 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s",
+  "totals": { "tests": 220, "passed": 220, "failed": 0, "ignored": 0 },
+  "baseline": { "master8f0a09e4a9": 212, "delta": 8, "deltaSource": "native/ghidra-native/src/db/ffi_table.rs #[test] count == 8 (table.rs itself has no unit tests)" },
+  "rawLog": "docs/programdb/evidence/l1-table/rust-cargo-test-lib.txt"
+}

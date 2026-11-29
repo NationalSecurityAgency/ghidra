@@ -373,6 +373,23 @@ public class BufferMgr {
 		return impl == Impl.NATIVE;
 	}
 
+	/**
+	 * Native manager handle for layers which must bind to this manager (the L1
+	 * table backend opens its tree over it).
+	 * <p>
+	 * The handle is owned <b>exclusively</b> by this manager: callers must never
+	 * close, dispose or re-open it, and must not use it after this manager has been
+	 * disposed or has switched its source file (the internal
+	 * {@code doSetSourceFile(BufferFile)} used by save/saveAs), which replaces the
+	 * native handle. This method exists only to cross the
+	 * {@code db} / {@code db.buffers} package boundary (decision DA58.4).
+	 * @return native handle, or 0 when this manager uses the Java implementation,
+	 * is closed, or is disposed
+	 */
+	public long getNativeHandle() {
+		return nativeHandle;
+	}
+
 	private long handle() throws IOException {
 		if (nativeHandle == 0) {
 			throw new ClosedException();

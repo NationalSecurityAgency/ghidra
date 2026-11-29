@@ -1,0 +1,70 @@
+package db;
+
+import db.buffers.BufferMgr;
+
+/**
+ * Task 5 Step 3 probe driver, kept as text for reproduction (acceptance §3.5).
+ *
+ * Modes:
+ *   default      - no switches set: isRequested()==false, tryOpen(..., java bmgr)==null
+ *   managed-off  - bufferMgr+table on, managed off: native bmgr available, tryOpen==null
+ *   all-on       - positive control: all three on, native bmgr available, tryOpen!=null
+ */
+public class L1TableProbe {
+
+	private static final String BUFFERMGR = "ghidra.db.nativeBufferMgr.enabled";
+	private static final String MANAGED = "ghidra.db.nativeManaged.enabled";
+	private static final String TABLE = "ghidra.db.nativeTable.enabled";
+
+	public static void main(String[] args) throws Exception {
+		String mode = args.length > 0 ? args[0] : "default";
+		String dll = args.length > 1 ? args[1] : null;
+		Schema schema = new Schema(0, LongField.INSTANCE, "Key",
+			new Field[] { IntField.INSTANCE }, new String[] { "value" }, null);
+
+		System.out.println("PROBE mode=" + mode);
+		System.out.println("PROBE java.version=" + System.getProperty("java.version"));
+		if (dll != null) {
+			System.setProperty("ghidra.db.nativeBufferMgr.dll", dll);
+			System.setProperty("ghidra.db.nativeTable.dll", dll);
+		}
+		switch (mode) {
+			case "default":
+				break;
+			case "managed-off":
+				System.setProperty(BUFFERMGR, "true");
+				System.setProperty(MANAGED, "false");
+				System.setProperty(TABLE, "true");
+				break;
+			case "all-on":
+				System.setProperty(BUFFERMGR, "true");
+				System.setProperty(MANAGED, "true");
+				System.setProperty(TABLE, "true");
+				break;
+			default:
+				throw new IllegalArgumentException(mode);
+		}
+		System.out.println("PROBE " + BUFFERMGR + "=" + System.getProperty(BUFFERMGR));
+		System.out.println("PROBE " + MANAGED + "=" + System.getProperty(MANAGED));
+		System.out.println("PROBE " + TABLE + "=" + System.getProperty(TABLE));
+
+		BufferMgr bmgr = new BufferMgr();
+		try {
+			long handle = bmgr.getNativeHandle();
+			System.out.println("PROBE BufferMgr.getNativeHandle()=" + handle);
+			boolean requested = NativeTableStorage.isRequested();
+			System.out.println("PROBE NativeTableStorage.isRequested()=" + requested);
+			NativeTableStorage storage = NativeTableStorage.tryOpen(null, bmgr, -1, schema);
+			System.out.println("PROBE NativeTableStorage.tryOpen(...)="
+				+ (storage == null ? "null" : storage.impl()));
+			if (storage != null) {
+				storage.close();
+			}
+			System.out.println("PROBE RESULT requested=" + requested
+				+ " tryOpen=" + (storage == null ? "null" : "non-null"));
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+}

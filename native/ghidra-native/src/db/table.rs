@@ -1,0 +1,496 @@
+//! Table engine behind the `gn_table_*` C ABI.
+//!
+//! The real B+ tree engine is not written yet. To exercise the ABI contract
+//! before it exists, this module carries a **test-only** process-local engine:
+//! one `BTreeMap<i64, Vec<u8>>` of record bodies per table, with no buffer
+//! manager traffic at all. It is compiled only under
+//! `#[cfg(any(test, feature = "test-table-engine"))]`.
+//!
+//! A production build (`test-table-engine` off) exports only the [`disabled`]
+//! stub: [`ensure_linked`] fails and every `gn_table_*` export reports
+//! `GN_E_ILLEGAL_STATE` with [`ENGINE_NOT_LINKED`], so no table — and no
+//! in-memory table — can ever be created there. That is what keeps the flat
+//! `BTreeMap` from masquerading as L1 persistence (design §9.4). The stub is
+//! kept compiled in test builds too (nothing is re-exported from it there) so a
+//! unit test can call it and pin that gate.
+//!
+//! The ABI-shaped types below ([`Direction`], [`Bounds`], [`Page`], [`Stats`])
+//! are shared by both builds so `ffi_table.rs` needs no `cfg` of its own.
+
+// A build without an engine only names the error codes and the ABI-shaped types
+// in its stubs, so they look unused there.
+#![allow(dead_code)]
+
+/// `gn_last_error()` text of a build without any table engine.
+pub(crate) const ENGINE_NOT_LINKED: &str = "native table engine not linked";
+
+// Codes repeated here, as every `gn_*` module does, so the engine does not
+// depend on the ABI layer. `GN_E_ILLEGAL_ARG` comes from the crate root.
+pub(crate) const GN_E_CLOSED: i32 = -3;
+pub(crate) const GN_E_ILLEGAL_STATE: i32 = -7;
+pub(crate) const GN_E_BUFFER_TOO_SMALL: i32 = -9;
+pub(crate) const GN_E_BAD_HANDLE: i32 = -100;
+
+/// Iterator direction: `0 = forward`, `1 = reverse` on the wire (§7.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Direction {
+    Forward,
+    Reverse,
+}
+
+/// Range and initial position of a cursor. `min_key`/`max_key` are inclusive;
+/// `start_inclusive` selects whether the first page may return `start_key`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Bounds {
+    pub min_key: i64,
+    pub max_key: i64,
+    pub start_key: i64,
+    pub start_inclusive: bool,
+}
+
+/// One encoded page: `[key:i64be][bodyLen:i32be][body]` per entry (§7.4).
+///
+/// `required` is `Some(n)` when the page is empty only because the next entry
+/// does not fit; the caller returns `GN_E_BUFFER_TOO_SMALL` with `n` required
+/// bytes, writes nothing, and retries without the cursor having moved.
+#[derive(Debug)]
+pub(crate) struct Page {
+    pub bytes: Vec<u8>,
+    pub count: i32,
+    pub has_more: bool,
+    pub required: Option<i32>,
+}
+
+/// Value of `gn_table_statistics` (§7.2), mirroring `TableStatistics`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Stats {
+    pub buffer_count: i32,
+    pub size: i32,
+    pub interior_node_count: i32,
+    pub record_node_count: i32,
+    pub chained_buffer_count: i32,
+}
+
+#[cfg(any(test, feature = "test-table-engine"))]
+mod memory {
+    use std::collections::{BTreeMap, HashMap};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+
+    use super::{Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED};
+    use crate::{set_err, GN_E_ILLEGAL_ARG};
+
+    /// Root buffer id the flat engine reports while a table is non-empty
+    /// (`-1` for an empty table, like the real engine).
+    const TEST_ROOT_BUFFER_ID: i32 = 7;
+
+    /// Per-table rows. The flat engine has no nodes: one conceptual record node
+    /// holds every body, so `interior_node_count` is always 0.
+    struct TableData {
+        rows: BTreeMap<i64, Vec<u8>>,
+        /// `Some(n)` for a fixed-length schema: every body must be exactly `n`
+        /// bytes. `None` (variable length or sparse) accepts any length.
+        fixed_length: Option<i32>,
+    }
+
+    struct TableSlot {
+        generation: u32,
+        closed: bool,
+        data: Arc<Mutex<TableData>>,
+    }
+
+    struct CursorState {
+        closed: bool,
+        table: u64,
+        bounds: Bounds,
+        /// Last key this cursor returned; the next page in either direction
+        /// resumes strictly beyond it. `None` until the first page is emitted.
+        last_key: Option<i64>,
+    }
+
+    struct CursorSlot {
+        generation: u32,
+        state: Arc<Mutex<CursorState>>,
+    }
+
+    /// Handles are `slot << 32 | generation`; slot ids are never reused, so a
+    /// stale handle always misses the table and reports `GN_E_BAD_HANDLE`.
+    static NEXT_HANDLE: AtomicU64 = AtomicU64::new(1);
+    static TABLES: LazyLock<Mutex<HashMap<u64, TableSlot>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    static CURSORS: LazyLock<Mutex<HashMap<u64, CursorSlot>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
+        cell.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn generation(handle: u64) -> u32 {
+        handle as u32
+    }
+
+    fn new_handle() -> u64 {
+        let slot = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed) & 0xFFFF_FFFF;
+        (slot << 32) | 1
+    }
+
+    fn closed() -> i32 {
+        set_err("table is closed", GN_E_CLOSED);
+        GN_E_CLOSED
+    }
+
+    fn bad_handle() -> i32 {
+        set_err("bad handle", GN_E_BAD_HANDLE);
+        GN_E_BAD_HANDLE
+    }
+
+    fn illegal(message: &str) -> i32 {
+        set_err(message, GN_E_ILLEGAL_ARG);
+        GN_E_ILLEGAL_ARG
+    }
+
+    fn root_of(data: &TableData) -> i32 {
+        if data.rows.is_empty() {
+            -1
+        } else {
+            TEST_ROOT_BUFFER_ID
+        }
+    }
+
+    fn table_cell(table: u64) -> Result<Arc<Mutex<TableData>>, i32> {
+        let tables = lock(&TABLES);
+        match tables.get(&table) {
+            Some(slot) if slot.generation == generation(table) => {
+                if slot.closed {
+                    Err(closed())
+                } else {
+                    Ok(Arc::clone(&slot.data))
+                }
+            }
+            _ => Err(bad_handle()),
+        }
+    }
+
+    fn with_table<T>(
+        table: u64,
+        body: impl FnOnce(&mut TableData) -> Result<T, i32>,
+    ) -> Result<T, i32> {
+        let cell = table_cell(table)?;
+        let mut data = lock(&cell);
+        body(&mut data)
+    }
+
+    fn cursor_cell(cursor: u64) -> Result<Arc<Mutex<CursorState>>, i32> {
+        let cursors = lock(&CURSORS);
+        match cursors.get(&cursor) {
+            Some(slot) if slot.generation == generation(cursor) => Ok(Arc::clone(&slot.state)),
+            _ => Err(bad_handle()),
+        }
+    }
+
+    pub(crate) fn ensure_linked() -> Result<(), i32> {
+        Ok(())
+    }
+
+    pub(crate) fn open_table(
+        bmgr: u64,
+        root_buffer_id: i32,
+        fixed_length: Option<i32>,
+    ) -> Result<u64, i32> {
+        // The table binds the live native buffer manager and never closes it.
+        if let Err(code) = crate::db::ffi_bmgr::lookup_cell(bmgr) {
+            return Err(code);
+        }
+        // The flat engine cannot reload rows, so `root_buffer_id >= 0` only
+        // records that the caller expects an existing tree; it starts empty.
+        let _ = root_buffer_id;
+        let handle = new_handle();
+        let data = Arc::new(Mutex::new(TableData {
+            rows: BTreeMap::new(),
+            fixed_length,
+        }));
+        lock(&TABLES).insert(
+            handle,
+            TableSlot {
+                generation: generation(handle),
+                closed: false,
+                data,
+            },
+        );
+        Ok(handle)
+    }
+
+    pub(crate) fn close_table(table: u64) -> Result<(), i32> {
+        {
+            let mut tables = lock(&TABLES);
+            match tables.get_mut(&table) {
+                Some(slot) if slot.generation == generation(table) => {
+                    if slot.closed {
+                        return Ok(());
+                    }
+                    slot.closed = true;
+                }
+                _ => return Err(bad_handle()),
+            }
+        }
+        // Closing a table closes every cursor built on it (§7.3).
+        let cursors = lock(&CURSORS);
+        for slot in cursors.values() {
+            let mut state = lock(&slot.state);
+            if state.table == table {
+                state.closed = true;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
+        lock(&TABLES).remove(&table);
+        lock(&CURSORS).retain(|_, slot| lock(&slot.state).table != table);
+        Ok(())
+    }
+
+    pub(crate) fn get_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+        with_table(table, |data| Ok(data.rows.get(&key).cloned()))
+    }
+
+    pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+        with_table(table, |data| {
+            if let Some(fixed) = data.fixed_length {
+                if body.len() != fixed as usize {
+                    return Err(illegal(
+                        "body length does not match the fixed-length schema",
+                    ));
+                }
+            }
+            let inserted = data.rows.insert(key, body.to_vec()).is_none();
+            Ok((root_of(data), inserted))
+        })
+    }
+
+    pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
+        with_table(table, |data| Ok(data.rows.contains_key(&key)))
+    }
+
+    pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
+        with_table(table, |data| {
+            let deleted = data.rows.remove(&key).is_some();
+            Ok((root_of(data), deleted))
+        })
+    }
+
+    pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
+        table_cell(table)?;
+        let handle = new_handle();
+        let state = Arc::new(Mutex::new(CursorState {
+            closed: false,
+            table,
+            bounds,
+            last_key: None,
+        }));
+        lock(&CURSORS).insert(
+            handle,
+            CursorSlot {
+                generation: generation(handle),
+                state,
+            },
+        );
+        Ok(handle)
+    }
+
+    pub(crate) fn next_page(cursor: u64, direction: Direction, cap: usize) -> Result<Page, i32> {
+        let state_cell = cursor_cell(cursor)?;
+        let mut state = lock(&state_cell);
+        if state.closed {
+            return Err(closed());
+        }
+        let bounds = state.bounds;
+        let data_cell = table_cell(state.table)?;
+        let data = lock(&data_cell);
+
+        // Resume strictly beyond the last returned key; the first page starts
+        // at `start_key`, honouring `start_inclusive`. A `None` here means the
+        // resume point fell off the i64 range, i.e. no entry is left.
+        let start = match state.last_key {
+            Some(key) => match direction {
+                Direction::Forward => key.checked_add(1),
+                Direction::Reverse => key.checked_sub(1),
+            },
+            None => match direction {
+                Direction::Forward if bounds.start_inclusive => Some(bounds.start_key),
+                Direction::Forward => bounds.start_key.checked_add(1),
+                Direction::Reverse if bounds.start_inclusive => Some(bounds.start_key),
+                Direction::Reverse => bounds.start_key.checked_sub(1),
+            },
+        };
+
+        let selection: Box<dyn Iterator<Item = (&i64, &Vec<u8>)> + '_> = match (start, direction) {
+            (None, _) => Box::new(std::iter::empty()),
+            (Some(from), Direction::Forward) => {
+                let from = from.max(bounds.min_key);
+                if from > bounds.max_key {
+                    Box::new(std::iter::empty())
+                } else {
+                    Box::new(data.rows.range(from..=bounds.max_key))
+                }
+            }
+            (Some(to), Direction::Reverse) => {
+                let to = to.min(bounds.max_key);
+                if to < bounds.min_key {
+                    Box::new(std::iter::empty())
+                } else {
+                    Box::new(data.rows.range(bounds.min_key..=to).rev())
+                }
+            }
+        };
+
+        let mut bytes = Vec::new();
+        let mut count = 0i32;
+        let mut last = None;
+        let mut required = None;
+        let mut has_more = false;
+        for (key, body) in selection {
+            let entry_len = 12 + body.len();
+            if bytes.len() + entry_len > cap {
+                // Nothing was emitted: report the exact size of the entry that
+                // does not fit and leave the cursor where it is.
+                if count == 0 {
+                    required = Some(entry_len.min(i32::MAX as usize) as i32);
+                }
+                has_more = true;
+                break;
+            }
+            bytes.extend_from_slice(&key.to_be_bytes());
+            bytes.extend_from_slice(&(body.len() as i32).to_be_bytes());
+            bytes.extend_from_slice(body);
+            count += 1;
+            last = Some(*key);
+        }
+        if let Some(key) = last {
+            state.last_key = Some(key);
+        }
+        Ok(Page {
+            bytes,
+            count,
+            has_more,
+            required,
+        })
+    }
+
+    pub(crate) fn close_cursor(cursor: u64) -> Result<(), i32> {
+        // Releasing the slot (rather than only flagging it) means a released
+        // cursor reports `GN_E_BAD_HANDLE` while a table close reports
+        // `GN_E_CLOSED` without destroying the cursor.
+        let mut cursors = lock(&CURSORS);
+        match cursors.get(&cursor) {
+            Some(slot) if slot.generation == generation(cursor) => {
+                cursors.remove(&cursor);
+                Ok(())
+            }
+            _ => Err(bad_handle()),
+        }
+    }
+
+    pub(crate) fn statistics(table: u64) -> Result<Stats, i32> {
+        with_table(table, |data| {
+            let non_empty = i32::from(!data.rows.is_empty());
+            let size: usize = data
+                .rows
+                .values()
+                .map(|body| 12 + body.len())
+                .sum::<usize>()
+                .min(i32::MAX as usize);
+            Ok(Stats {
+                buffer_count: non_empty,
+                size: size as i32,
+                interior_node_count: 0,
+                record_node_count: non_empty,
+                chained_buffer_count: 0,
+            })
+        })
+    }
+
+    pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
+        // A `BTreeMap` cannot be inconsistent; the real engine will walk nodes.
+        with_table(table, |_| Ok(true))
+    }
+}
+
+/// Production stub: no engine is linked, so every entry point fails.
+///
+/// Compiled in **every** configuration — including test builds, where the
+/// `memory` engine is the one actually exported — so `cargo test` can call these
+/// directly and pin the feature-off gate. The re-export at the bottom of this
+/// module still decides which implementation the ABI sees: `memory` under
+/// `cfg(test)`/`test-table-engine`, `disabled` in a feature-off build.
+pub(crate) mod disabled {
+    use super::{Bounds, Direction, Page, Stats, ENGINE_NOT_LINKED, GN_E_ILLEGAL_STATE};
+    use crate::set_err;
+
+    fn not_linked<T>() -> Result<T, i32> {
+        set_err(ENGINE_NOT_LINKED, GN_E_ILLEGAL_STATE);
+        Err(GN_E_ILLEGAL_STATE)
+    }
+
+    pub(crate) fn ensure_linked() -> Result<(), i32> {
+        not_linked()
+    }
+
+    pub(crate) fn open_table(
+        _bmgr: u64,
+        _root_buffer_id: i32,
+        _fixed_length: Option<i32>,
+    ) -> Result<u64, i32> {
+        not_linked()
+    }
+
+    pub(crate) fn close_table(_table: u64) -> Result<(), i32> {
+        not_linked()
+    }
+
+    pub(crate) fn dispose_table(_table: u64) -> Result<(), i32> {
+        not_linked()
+    }
+
+    pub(crate) fn get_body(_table: u64, _key: i64) -> Result<Option<Vec<u8>>, i32> {
+        not_linked()
+    }
+
+    pub(crate) fn put_body(_table: u64, _key: i64, _body: &[u8]) -> Result<(i32, bool), i32> {
+        not_linked()
+    }
+
+    pub(crate) fn has_key(_table: u64, _key: i64) -> Result<bool, i32> {
+        not_linked()
+    }
+
+    pub(crate) fn delete_key(_table: u64, _key: i64) -> Result<(i32, bool), i32> {
+        not_linked()
+    }
+
+    pub(crate) fn open_cursor(_table: u64, _bounds: Bounds) -> Result<u64, i32> {
+        not_linked()
+    }
+
+    pub(crate) fn next_page(_cursor: u64, _direction: Direction, _cap: usize) -> Result<Page, i32> {
+        not_linked()
+    }
+
+    pub(crate) fn close_cursor(_cursor: u64) -> Result<(), i32> {
+        not_linked()
+    }
+
+    pub(crate) fn statistics(_table: u64) -> Result<Stats, i32> {
+        not_linked()
+    }
+
+    pub(crate) fn is_consistent(_table: u64) -> Result<bool, i32> {
+        not_linked()
+    }
+}
+
+#[cfg(any(test, feature = "test-table-engine"))]
+pub(crate) use memory::*;
+
+#[cfg(not(any(test, feature = "test-table-engine")))]
+pub(crate) use disabled::*;

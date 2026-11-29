@@ -1,0 +1,39 @@
+# Command: cargo build --release --features test-table-engine --target-dir target-l1table
+# Working dir: native/ghidra-native
+# Git HEAD: 2f2d9b3b40
+# Started (UTC): 2026-11-28T19:01:18Z
+
+warning: unused import: `BmErrorKind`
+ --> src\db\chained.rs:7:32
+  |
+7 | use super::bmgr::{Bm, BmError, BmErrorKind};
+  |                                ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `open` is never used
+   --> src\db\chained.rs:394:4
+    |
+394 | fn open() -> Bm {
+    |    ^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `create_raw` is never used
+   --> src\db\chained.rs:398:4
+    |
+398 | fn create_raw(bm: &mut Bm, bytes: &[u8]) -> i32 {
+    |    ^^^^^^^^^^
+
+warning: function `data_node` is never used
+   --> src\db\chained.rs:406:4
+    |
+406 | fn data_node(size: i32, xor: bool, payload: &[u8]) -> Vec<u8> {
+    |    ^^^^^^^^^
+
+warning: `ghidra_native` (lib) generated 4 warnings (run `cargo fix --lib -p ghidra_native` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 0.02s
+EXIT_CODE=0
+-rwxr-xr-x 2 qiang 197609 674304 Nov 29 02:40 target-l1table/release/ghidra_native.dll
+12c449d1c117d24e28b0cdd5a42a5f281f71467ac753a08e3e9bf8776559f159 *target-l1table/release/ghidra_native.dll
+# Finished (UTC): 2026-11-28T19:01:18Z

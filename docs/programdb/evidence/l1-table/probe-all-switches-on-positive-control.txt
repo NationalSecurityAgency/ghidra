@@ -1,0 +1,30 @@
+# Probe driver: package-private probe compiled against Ghidra/Framework/DB/build/classes/java/main
+# Source: docs/programdb/evidence/l1-table/probe/L1TableProbe.java.txt (verbatim text of the throw-away .superpowers/sdd/2026-11-29-l1-table-dbrecord/probe/db/L1TableProbe.java)
+# Command: java -cp D:/prog/github/ghidra-l1table/Ghidra/Framework/DB/build/classes/java/main;D:/prog/github/ghidra-l1table/Ghidra/Framework/DB/build/resources/main;D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/build/classes/java/main;D:/prog/github/ghidra-l1table/Ghidra/Framework/Utility/build/classes/java/main;D:/prog/github/ghidra-l1table/.superpowers/sdd/2026-11-29-l1-table-dbrecord/probe/out;C:/Users/qiang/.gradle/caches/modules-2/files-2.1/org.apache.commons/commons-lang3/3.20.0/65897b3e5731220962e659e001904af3c3cbeba9/commons-lang3-3.20.0.jar db.L1TableProbe all-on D:/prog/github/ghidra-l1table/native/ghidra-native/target-l1table/release/ghidra_native.dll
+# Classpath provenance: the original argv was not captured verbatim (the header previously held a shape placeholder); entries were reconstructed from the captured FFM warning file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/DB/build/classes/java/main/, the build tree, the probe out dir and the single cached commons-lang3 3.20.0 jar, and re-checked on 2026-11-29 to resolve db.L1TableProbe and every db class it references.
+# Working dir: D:/prog/github/ghidra-l1table
+# Git HEAD: 2f2d9b3b40
+# Started (UTC): 2026-11-28T19:04:44Z
+
+PROBE mode=all-on
+PROBE java.version=25.0.5
+PROBE ghidra.db.nativeBufferMgr.enabled=true
+PROBE ghidra.db.nativeManaged.enabled=true
+PROBE ghidra.db.nativeTable.enabled=true
+WARNING: A restricted method in java.lang.foreign.SymbolLookup has been called
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by db.buffers.NativeBufferMgrBackend in an unnamed module (file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/DB/build/classes/java/main/)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1table\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+PROBE BufferMgr.getNativeHandle()=1
+PROBE NativeTableStorage.isRequested()=true
+L1 native table ACTIVE dll=D:\prog\github\ghidra-l1table\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+PROBE NativeTableStorage.tryOpen(...)=NATIVE
+PROBE RESULT requested=true tryOpen=non-null
+L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0
+[L0] nativeBufferMgr downcalls=3
+[L0] nativeBufferMgr downcalls=3
+EXIT_CODE=0
+# Finished (UTC): 2026-11-28T19:04:44Z

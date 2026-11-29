@@ -1,0 +1,1553 @@
+# Command: $GRADLE --configure-on-demand :DB:test --tests db.DBRecordCodecTest --tests db.TableStorageRoutingTest --tests db.DBLongKeyTableTest --tests db.DBIndexedTableTest --tests db.TableTest --tests db.TableConcurrencyTest --tests db.DBTest --rerun-tasks -x :DB:processResources
+# Working dir: D:/prog/github/ghidra-l1table
+# Git HEAD: 2f2d9b3b40
+# Switches: none (default mode, native table disabled)
+# Started (UTC): 2026-11-28T19:00:09Z
+
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava
+
+> Task :Generic:compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :DB:compileJava
+Note: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\src\main\java\db\FieldIndexTable.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+
+> Task :DB:classes
+> Task :DB:compileTestJava
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses
+> Task :Generic:processResources
+> Task :Generic:classes
+> Task :Generic:jar
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes
+> Task :Utility:jar
+
+> Task :DB:test
+:DB:test started: Sun Nov 29 04:00:22 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l1table\build/output
+Test Temp Dir: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build
+Test Report Dir: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\JUnit\reports
+Java Debug Port: 18331
+
+DBIndexedTableTest > testStoredUpdateRandomRecordIterator STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_34daa6b1-7994-4d02-abeb-2e3b57a6cce5\temp.data
+    04:00:24 INFO  Using log config file: file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    04:00:24 INFO  Using log file: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_34daa6b1-7994-4d02-abeb-2e3b57a6cce5\temp.data\application.log   (LoggingInitialization.java:56) 
+    04:00:24 DEBUG Sun Nov 29 04:00:24 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testStoredUpdateRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testStoredUpdateRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testForwardRecordIterator STANDARD_OUT
+    04:00:25 DEBUG Sun Nov 29 04:00:25 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testForwardRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testForwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testStoredBackwardRecordIterator STANDARD_OUT
+    04:00:25 DEBUG Sun Nov 29 04:00:25 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testStoredBackwardRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:25 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testStoredBackwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testRandomRecordIteratorUndoRedo STANDARD_OUT
+    04:00:25 DEBUG Sun Nov 29 04:00:25 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testRandomRecordIteratorUndoRedo *****   (AbstractGenericTest.java:121) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testRandomRecordIteratorUndoRedo ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testFindStoredRecordsSmallVLR STANDARD_OUT
+    04:00:26 DEBUG Sun Nov 29 04:00:26 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testFindStoredRecordsSmallVLR *****   (AbstractGenericTest.java:121) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testFindStoredRecordsSmallVLR ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testFindRecordsSmallVLR STANDARD_OUT
+    04:00:26 DEBUG Sun Nov 29 04:00:26 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testFindRecordsSmallVLR *****   (AbstractGenericTest.java:121) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testFindRecordsSmallVLR ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testStoredRandomRecordIterator STANDARD_OUT
+    04:00:26 DEBUG Sun Nov 29 04:00:26 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testStoredRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:26 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testStoredRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testBackwardUpdateRecordIterator STANDARD_OUT
+    04:00:26 DEBUG Sun Nov 29 04:00:26 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testBackwardUpdateRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:27 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testBackwardUpdateRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testForwardUpdateRecordIterator STANDARD_OUT
+    04:00:27 DEBUG Sun Nov 29 04:00:27 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testForwardUpdateRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:27 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testForwardUpdateRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testFindRecordsBigVLR STANDARD_OUT
+    04:00:27 DEBUG Sun Nov 29 04:00:27 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testFindRecordsBigVLR *****   (AbstractGenericTest.java:121) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:27 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testFindRecordsBigVLR ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testRandomRecordIterator STANDARD_OUT
+    04:00:27 DEBUG Sun Nov 29 04:00:27 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:27 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testConsistencyAndIndexRebuild STANDARD_OUT
+    04:00:27 DEBUG Sun Nov 29 04:00:27 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testConsistencyAndIndexRebuild *****   (AbstractGenericTest.java:121) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:27 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:28 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:28 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:28 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testConsistencyAndIndexRebuild ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testIndexFieldIteratorDelete STANDARD_OUT
+    04:00:28 DEBUG Sun Nov 29 04:00:28 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testIndexFieldIteratorDelete *****   (AbstractGenericTest.java:121) 
+    04:00:28 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:28 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testIndexFieldIteratorDelete ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testFindStoredRecordsEmptyVLR STANDARD_OUT
+    04:00:29 DEBUG Sun Nov 29 04:00:29 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testFindStoredRecordsEmptyVLR *****   (AbstractGenericTest.java:121) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testFindStoredRecordsEmptyVLR ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testStoredUpdateBackwardRecordIterator STANDARD_OUT
+    04:00:29 DEBUG Sun Nov 29 04:00:29 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testStoredUpdateBackwardRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testStoredUpdateBackwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testRecordIteratorExtents STANDARD_OUT
+    04:00:29 DEBUG Sun Nov 29 04:00:29 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testRecordIteratorExtents *****   (AbstractGenericTest.java:121) 
+    04:00:29 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:29 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testRecordIteratorExtents ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testRecordIteratorDelete STANDARD_OUT
+    04:00:29 DEBUG Sun Nov 29 04:00:29 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testRecordIteratorDelete *****   (AbstractGenericTest.java:121) 
+    04:00:30 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:30 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:30 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:30 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testRecordIteratorDelete ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testStoredForwardRecordIterator STANDARD_OUT
+    04:00:31 DEBUG Sun Nov 29 04:00:31 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testStoredForwardRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:31 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testStoredForwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testFindStoredRecordsBigVLR STANDARD_OUT
+    04:00:31 DEBUG Sun Nov 29 04:00:31 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testFindStoredRecordsBigVLR *****   (AbstractGenericTest.java:121) 
+    04:00:31 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testFindStoredRecordsBigVLR ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testRandomUpdateRecordIterator STANDARD_OUT
+    04:00:31 DEBUG Sun Nov 29 04:00:31 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testRandomUpdateRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:31 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:31 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testRandomUpdateRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testBackwardRecordIterator STANDARD_OUT
+    04:00:31 DEBUG Sun Nov 29 04:00:31 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testBackwardRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testBackwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testEmptyLongKeyIterator STANDARD_OUT
+    04:00:32 DEBUG Sun Nov 29 04:00:32 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testEmptyLongKeyIterator *****   (AbstractGenericTest.java:121) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testEmptyLongKeyIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testFindStoredRecordsNullVLR STANDARD_OUT
+    04:00:32 DEBUG Sun Nov 29 04:00:32 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testFindStoredRecordsNullVLR *****   (AbstractGenericTest.java:121) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testFindStoredRecordsNullVLR ✓	   (AbstractGenericTest.java:121) 
+
+DBIndexedTableTest > testStoredUpdateForwardRecordIterator STANDARD_OUT
+    04:00:32 DEBUG Sun Nov 29 04:00:32 JST 2026
+    ***** STARTING Test: DBIndexedTableTest - testStoredUpdateForwardRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:32 DEBUG 	✓ PASSED Test: DBIndexedTableTest - testStoredUpdateForwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testUpdateUndoLongKeyRecords STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_5ff3e3bd-a07a-4714-8fbe-7ff20571dc61\temp.data
+    04:00:34 INFO  Using log config file: file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    04:00:34 INFO  Using log file: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_5ff3e3bd-a07a-4714-8fbe-7ff20571dc61\temp.data\application.log   (LoggingInitialization.java:56) 
+    04:00:34 DEBUG Sun Nov 29 04:00:34 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testUpdateUndoLongKeyRecords *****   (AbstractGenericTest.java:121) 
+    04:00:35 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:35 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateUndoLongKeyRecords ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testBackwardLongKeyRecordIterator STANDARD_OUT
+    04:00:35 DEBUG Sun Nov 29 04:00:35 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:35 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:35 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testInsertLongKeyRecordWithNullField STANDARD_OUT
+    04:00:35 DEBUG Sun Nov 29 04:00:35 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testInsertLongKeyRecordWithNullField *****   (AbstractGenericTest.java:121) 
+    04:00:35 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:35 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertLongKeyRecordWithNullField ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testDeleteAllLongKeyRecords STANDARD_OUT
+    04:00:35 DEBUG Sun Nov 29 04:00:35 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testDeleteAllLongKeyRecords *****   (AbstractGenericTest.java:121) 
+    04:00:35 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteAllLongKeyRecords ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testStoredGetMissingLongKeyRecord STANDARD_OUT
+    04:00:36 DEBUG Sun Nov 29 04:00:36 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testStoredGetMissingLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredGetMissingLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testUpdateBigLongKeyRecord STANDARD_OUT
+    04:00:36 DEBUG Sun Nov 29 04:00:36 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testUpdateBigLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:36 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateBigLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetMissingLongKeyRecord STANDARD_OUT
+    04:00:37 DEBUG Sun Nov 29 04:00:37 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetMissingLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetMissingLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testReverseDeleteIterator STANDARD_OUT
+    04:00:37 DEBUG Sun Nov 29 04:00:37 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testReverseDeleteIterator *****   (AbstractGenericTest.java:121) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testReverseDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testInsertLongKeyRecordWithEmptyField STANDARD_OUT
+    04:00:37 DEBUG Sun Nov 29 04:00:37 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testInsertLongKeyRecordWithEmptyField *****   (AbstractGenericTest.java:121) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertLongKeyRecordWithEmptyField ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetLongKeyRecordAfter STANDARD_OUT
+    04:00:37 DEBUG Sun Nov 29 04:00:37 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetLongKeyRecordAfter *****   (AbstractGenericTest.java:121) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:37 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetLongKeyRecordAfter ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testForwardLongKeyRecordIterator STANDARD_OUT
+    04:00:37 DEBUG Sun Nov 29 04:00:37 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetLongKeyRecordAtOrAfter STANDARD_OUT
+    04:00:38 DEBUG Sun Nov 29 04:00:38 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrAfter *****   (AbstractGenericTest.java:121) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrAfter ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testShortToLongKeyIteratorTransitionForward STANDARD_OUT
+    04:00:38 DEBUG Sun Nov 29 04:00:38 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionForward *****   (AbstractGenericTest.java:121) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionForward ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testDeleteLongKeyRecord STANDARD_OUT
+    04:00:38 DEBUG Sun Nov 29 04:00:38 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:38 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testBigBackwardLongKeyRecordIterator STANDARD_OUT
+    04:00:38 DEBUG Sun Nov 29 04:00:38 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testBigBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:39 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testForwardDeleteLongKeyRecord STANDARD_OUT
+    04:00:39 DEBUG Sun Nov 29 04:00:39 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testForwardDeleteLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:39 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:40 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardDeleteLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testBigStoredBackwardLongKeyRecordIterator STANDARD_OUT
+    04:00:40 DEBUG Sun Nov 29 04:00:40 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testBigStoredBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:40 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:41 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:41 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigStoredBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testInsertSingleChainedBufferLongKeyRecord STANDARD_OUT
+    04:00:41 DEBUG Sun Nov 29 04:00:41 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testInsertSingleChainedBufferLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:41 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:41 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertSingleChainedBufferLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testUpdateLongKeyRecord STANDARD_OUT
+    04:00:41 DEBUG Sun Nov 29 04:00:41 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testUpdateLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:41 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:41 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:41 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:41 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testStoredBackwardLongKeyRecordIterator STANDARD_OUT
+    04:00:41 DEBUG Sun Nov 29 04:00:41 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testStoredBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:41 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testStoredLongKeyRandomRecordIterator STANDARD_OUT
+    04:00:42 DEBUG Sun Nov 29 04:00:42 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testStoredLongKeyRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredLongKeyRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetSmallLongKeyRecord STANDARD_OUT
+    04:00:42 DEBUG Sun Nov 29 04:00:42 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetSmallLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:42 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetSmallLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testBigStoredRandomLongKeyRecordIterator STANDARD_OUT
+    04:00:42 DEBUG Sun Nov 29 04:00:42 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testBigStoredRandomLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:44 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigStoredRandomLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetLongKeyRecordAtOrBefore STANDARD_OUT
+    04:00:44 DEBUG Sun Nov 29 04:00:44 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrBefore *****   (AbstractGenericTest.java:121) 
+    04:00:44 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:44 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrBefore ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testRandomLongKeyRecordIterator STANDARD_OUT
+    04:00:44 DEBUG Sun Nov 29 04:00:44 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testRandomLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:44 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:44 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:44 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testRandomLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testForwardLongKeyIterator STANDARD_OUT
+    04:00:44 DEBUG Sun Nov 29 04:00:44 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testForwardLongKeyIterator *****   (AbstractGenericTest.java:121) 
+    04:00:44 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:44 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardLongKeyIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testDeleteLongKeyRangeRecords2 STANDARD_OUT
+    04:00:44 DEBUG Sun Nov 29 04:00:44 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords2 *****   (AbstractGenericTest.java:121) 
+    04:00:45 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:45 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords2 ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testBigStoredForwardLongKeyRecordIterator STANDARD_OUT
+    04:00:45 DEBUG Sun Nov 29 04:00:45 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testBigStoredForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:45 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:45 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:45 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:46 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:46 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigStoredForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testBigForwardLongKeyRecordIterator STANDARD_OUT
+    04:00:46 DEBUG Sun Nov 29 04:00:46 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testBigForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:46 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:46 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testStoredForwardLongKeyRecordIterator STANDARD_OUT
+    04:00:46 DEBUG Sun Nov 29 04:00:46 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testStoredForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:47 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:47 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:47 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:47 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetStoredSmallLongKeyRecord STANDARD_OUT
+    04:00:47 DEBUG Sun Nov 29 04:00:47 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetStoredSmallLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:47 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:47 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:47 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredSmallLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testInsertSmallLongKeyRecord STANDARD_OUT
+    04:00:47 DEBUG Sun Nov 29 04:00:47 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testInsertSmallLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:47 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:47 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertSmallLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testForwardDeleteIterator STANDARD_OUT
+    04:00:47 DEBUG Sun Nov 29 04:00:47 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testForwardDeleteIterator *****   (AbstractGenericTest.java:121) 
+    04:00:47 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:47 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testRandomLongKeyIterator STANDARD_OUT
+    04:00:48 DEBUG Sun Nov 29 04:00:48 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testRandomLongKeyIterator *****   (AbstractGenericTest.java:121) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testRandomLongKeyIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testShortToLongKeyIteratorTransitionReverse STANDARD_OUT
+    04:00:48 DEBUG Sun Nov 29 04:00:48 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionReverse *****   (AbstractGenericTest.java:121) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionReverse ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetSingleChainedBufferLongKeyRecord STANDARD_OUT
+    04:00:48 DEBUG Sun Nov 29 04:00:48 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetSingleChainedBufferLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetSingleChainedBufferLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetStoredSingleChainedBufferLongKeyRecord STANDARD_OUT
+    04:00:48 DEBUG Sun Nov 29 04:00:48 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetStoredSingleChainedBufferLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredSingleChainedBufferLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetVeryLargeChainedBuffersLongKeyRecord STANDARD_OUT
+    04:00:48 DEBUG Sun Nov 29 04:00:48 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetVeryLargeChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetVeryLargeChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetMultChainedBuffersLongKeyRecord STANDARD_OUT
+    04:00:48 DEBUG Sun Nov 29 04:00:48 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetMultChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetMultChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetStoredVeryLargeChainedBuffersLongKeyRecord STANDARD_OUT
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG Sun Nov 29 04:00:48 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetStoredVeryLargeChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:48 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredVeryLargeChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testLongKeyRecordIterator STANDARD_OUT
+    04:00:49 DEBUG Sun Nov 29 04:00:49 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testReverseDeleteLongKeyRecord STANDARD_OUT
+    04:00:49 DEBUG Sun Nov 29 04:00:49 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testReverseDeleteLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testReverseDeleteLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testDeleteLongKeyRangeRecords STANDARD_OUT
+    04:00:49 DEBUG Sun Nov 29 04:00:49 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords *****   (AbstractGenericTest.java:121) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testForwardSkippingLongKeyIterator STANDARD_OUT
+    04:00:49 DEBUG Sun Nov 29 04:00:49 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testForwardSkippingLongKeyIterator *****   (AbstractGenericTest.java:121) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:50 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardSkippingLongKeyIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testGetStoredMultChainedBuffersLongKeyRecord STANDARD_OUT
+    04:00:50 DEBUG Sun Nov 29 04:00:50 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testGetStoredMultChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:50 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredMultChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testUpdateUndoRedoLongKeyRecords STANDARD_OUT
+    04:00:50 DEBUG Sun Nov 29 04:00:50 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testUpdateUndoRedoLongKeyRecords *****   (AbstractGenericTest.java:121) 
+    04:00:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:51 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateUndoRedoLongKeyRecords ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testInsertMultChainedBuffersLongKeyRecord STANDARD_OUT
+    04:00:51 DEBUG Sun Nov 29 04:00:51 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testInsertMultChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:51 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertMultChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testDeleteLongKeyRangeAllRecords STANDARD_OUT
+    04:00:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:51 DEBUG Sun Nov 29 04:00:51 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRangeAllRecords *****   (AbstractGenericTest.java:121) 
+    04:00:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:51 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRangeAllRecords ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testInsertVeryLargeChainedBuffersLongKeyRecord STANDARD_OUT
+    04:00:51 DEBUG Sun Nov 29 04:00:51 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testInsertVeryLargeChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+    04:00:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:51 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertVeryLargeChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+
+DBLongKeyTableTest > testBigRandomLongKeyRecordIterator STANDARD_OUT
+    04:00:51 DEBUG Sun Nov 29 04:00:51 JST 2026
+    ***** STARTING Test: DBLongKeyTableTest - testBigRandomLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:00:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:52 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigRandomLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testStoredNonIndexedTables STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_a1d490f5-b1ef-4e93-8283-48ad03b52d60\temp.data
+    04:00:55 INFO  Using log config file: file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    04:00:55 INFO  Using log file: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_a1d490f5-b1ef-4e93-8283-48ad03b52d60\temp.data\application.log   (LoggingInitialization.java:56) 
+    04:00:55 DEBUG Sun Nov 29 04:00:55 JST 2026
+    ***** STARTING Test: DBTest - testStoredNonIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:55 DEBUG 	✓ PASSED Test: DBTest - testStoredNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testCreateDatabaseCopies STANDARD_OUT
+    04:00:56 DEBUG Sun Nov 29 04:00:56 JST 2026
+    ***** STARTING Test: DBTest - testCreateDatabaseCopies *****   (AbstractGenericTest.java:121) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG 	✓ PASSED Test: DBTest - testCreateDatabaseCopies ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testStoredRemoveIndexedTables STANDARD_OUT
+    04:00:56 DEBUG Sun Nov 29 04:00:56 JST 2026
+    ***** STARTING Test: DBTest - testStoredRemoveIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG 	✓ PASSED Test: DBTest - testStoredRemoveIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testCreateLongKeyTable STANDARD_OUT
+    04:00:56 DEBUG Sun Nov 29 04:00:56 JST 2026
+    ***** STARTING Test: DBTest - testCreateLongKeyTable *****   (AbstractGenericTest.java:121) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG 	✓ PASSED Test: DBTest - testCreateLongKeyTable ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testStoredRemoveNonIndexedTables STANDARD_OUT
+    04:00:56 DEBUG Sun Nov 29 04:00:56 JST 2026
+    ***** STARTING Test: DBTest - testStoredRemoveNonIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG 	✓ PASSED Test: DBTest - testStoredRemoveNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testStoredIndexedTables STANDARD_OUT
+    04:00:56 DEBUG Sun Nov 29 04:00:56 JST 2026
+    ***** STARTING Test: DBTest - testStoredIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testStoredIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testIndexedTables STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testStoredCreateLongKeyTable STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testStoredCreateLongKeyTable *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testStoredCreateLongKeyTable ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testMasterTableUndo STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testMasterTableUndo *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testMasterTableUndo ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testCreateVarKeyTable STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testCreateVarKeyTable *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testCreateVarKeyTable ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testRemoveIndexedTables STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testRemoveIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testRemoveIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testTableWithIndexRecreateUndo STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testTableWithIndexRecreateUndo *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testTableWithIndexRecreateUndo ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testCreateExistingDatabase STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testCreateExistingDatabase *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:57 DEBUG 	✓ PASSED Test: DBTest - testCreateExistingDatabase ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testIsChanged STANDARD_OUT
+    04:00:57 DEBUG Sun Nov 29 04:00:57 JST 2026
+    ***** STARTING Test: DBTest - testIsChanged *****   (AbstractGenericTest.java:121) 
+    04:00:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG 	✓ PASSED Test: DBTest - testIsChanged ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testLargeMasterTable STANDARD_OUT
+    04:00:58 DEBUG Sun Nov 29 04:00:58 JST 2026
+    ***** STARTING Test: DBTest - testLargeMasterTable *****   (AbstractGenericTest.java:121) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG 	✓ PASSED Test: DBTest - testLargeMasterTable ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testStoredCreateVarKeyTable STANDARD_OUT
+    04:00:58 DEBUG Sun Nov 29 04:00:58 JST 2026
+    ***** STARTING Test: DBTest - testStoredCreateVarKeyTable *****   (AbstractGenericTest.java:121) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG 	✓ PASSED Test: DBTest - testStoredCreateVarKeyTable ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testNonIndexedTables STANDARD_OUT
+    04:00:58 DEBUG Sun Nov 29 04:00:58 JST 2026
+    ***** STARTING Test: DBTest - testNonIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG 	✓ PASSED Test: DBTest - testNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testEvents STANDARD_OUT
+    04:00:58 DEBUG Sun Nov 29 04:00:58 JST 2026
+    ***** STARTING Test: DBTest - testEvents *****   (AbstractGenericTest.java:121) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG 	✓ PASSED Test: DBTest - testEvents ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testCreateDatabase STANDARD_OUT
+    04:00:58 DEBUG Sun Nov 29 04:00:58 JST 2026
+    ***** STARTING Test: DBTest - testCreateDatabase *****   (AbstractGenericTest.java:121) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG 	✓ PASSED Test: DBTest - testCreateDatabase ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testOpenForReadOnlyDuringUpdate STANDARD_OUT
+    04:00:58 DEBUG Sun Nov 29 04:00:58 JST 2026
+    ***** STARTING Test: DBTest - testOpenForReadOnlyDuringUpdate *****   (AbstractGenericTest.java:121) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:58 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:59 DEBUG 	✓ PASSED Test: DBTest - testOpenForReadOnlyDuringUpdate ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testRemoveNonIndexedTables STANDARD_OUT
+    04:00:59 DEBUG Sun Nov 29 04:00:59 JST 2026
+    ***** STARTING Test: DBTest - testRemoveNonIndexedTables *****   (AbstractGenericTest.java:121) 
+    04:00:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:59 DEBUG 	✓ PASSED Test: DBTest - testRemoveNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+
+DBTest > testStoredLargeMasterTable STANDARD_OUT
+    04:00:59 DEBUG Sun Nov 29 04:00:59 JST 2026
+    ***** STARTING Test: DBTest - testStoredLargeMasterTable *****   (AbstractGenericTest.java:121) 
+    04:00:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:00:59 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:618) 
+    04:00:59 DEBUG 	✓ PASSED Test: DBTest - testStoredLargeMasterTable ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testVarKeyIteratorA STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_a3c9ed9f-0c9d-4a0e-add0-6baa816a4020\temp.data
+    04:01:01 INFO  Using log config file: file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    04:01:01 INFO  Using log file: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_a3c9ed9f-0c9d-4a0e-add0-6baa816a4020\temp.data\application.log   (LoggingInitialization.java:56) 
+    04:01:01 DEBUG Sun Nov 29 04:01:01 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testVarKeyIteratorA *****   (AbstractGenericTest.java:121) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testVarKeyIteratorA ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testVarKeyIteratorB STANDARD_OUT
+    04:01:01 DEBUG Sun Nov 29 04:01:01 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testVarKeyIteratorB *****   (AbstractGenericTest.java:121) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testVarKeyIteratorB ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testVarKeyIteratorC STANDARD_OUT
+    04:01:01 DEBUG Sun Nov 29 04:01:01 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testVarKeyIteratorC *****   (AbstractGenericTest.java:121) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testVarKeyIteratorC ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testVarKeyRecordIterator STANDARD_OUT
+    04:01:01 DEBUG Sun Nov 29 04:01:01 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testVarKeyIteratorBReverse STANDARD_OUT
+    04:01:01 DEBUG Sun Nov 29 04:01:01 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testVarKeyIteratorBReverse *****   (AbstractGenericTest.java:121) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testVarKeyIteratorBReverse ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testLongKeyRecordIteratorReverse STANDARD_OUT
+    04:01:01 DEBUG Sun Nov 29 04:01:01 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testLongKeyRecordIteratorReverse *****   (AbstractGenericTest.java:121) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testLongKeyRecordIteratorReverse ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testLongKeyIteratorBReverse STANDARD_OUT
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:01 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:02 DEBUG Sun Nov 29 04:01:01 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testLongKeyIteratorBReverse *****   (AbstractGenericTest.java:121) 
+    04:01:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:02 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testLongKeyIteratorBReverse ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testLongKeyRecordIterator STANDARD_OUT
+    04:01:02 DEBUG Sun Nov 29 04:01:02 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+    04:01:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:02 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testLongKeyIteratorA STANDARD_OUT
+    04:01:02 DEBUG Sun Nov 29 04:01:02 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testLongKeyIteratorA *****   (AbstractGenericTest.java:121) 
+    04:01:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:02 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testLongKeyIteratorA ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testLongKeyIteratorB STANDARD_OUT
+    04:01:02 DEBUG Sun Nov 29 04:01:02 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testLongKeyIteratorB *****   (AbstractGenericTest.java:121) 
+    04:01:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:02 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testLongKeyIteratorB ✓	   (AbstractGenericTest.java:121) 
+
+TableConcurrencyTest > testLongKeyIteratorC STANDARD_OUT
+    04:01:02 DEBUG Sun Nov 29 04:01:02 JST 2026
+    ***** STARTING Test: TableConcurrencyTest - testLongKeyIteratorC *****   (AbstractGenericTest.java:121) 
+    04:01:02 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:02 DEBUG 	✓ PASSED Test: TableConcurrencyTest - testLongKeyIteratorC ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testRebuildIteratesNativeStorage STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_1b8cd23d-fe4d-4eec-a9ee-d11465164841\temp.data
+    04:01:04 INFO  Using log config file: file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    04:01:04 INFO  Using log file: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_1b8cd23d-fe4d-4eec-a9ee-d11465164841\temp.data\application.log   (LoggingInitialization.java:56) 
+    04:01:04 DEBUG Sun Nov 29 04:01:04 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testRebuildIteratesNativeStorage *****   (AbstractGenericTest.java:121) 
+    04:01:04 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:04 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testRebuildIteratesNativeStorage ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testRangeDeleteAndDeleteAll STANDARD_OUT
+    04:01:04 DEBUG Sun Nov 29 04:01:04 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testRangeDeleteAndDeleteAll *****   (AbstractGenericTest.java:121) 
+    04:01:04 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:04 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testRangeDeleteAndDeleteAll ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testStatisticsAndConsistencyRouteToStorage STANDARD_OUT
+    04:01:04 DEBUG Sun Nov 29 04:01:04 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testStatisticsAndConsistencyRouteToStorage *****   (AbstractGenericTest.java:121) 
+    04:01:04 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:04 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testStatisticsAndConsistencyRouteToStorage ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testNativeFailureDoesNotFallBack STANDARD_OUT
+    04:01:04 DEBUG Sun Nov 29 04:01:04 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testNativeFailureDoesNotFallBack *****   (AbstractGenericTest.java:121) 
+    04:01:04 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testNativeFailureDoesNotFallBack ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testAddIndexKeepsNativeStorage STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testAddIndexKeepsNativeStorage *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testAddIndexKeepsNativeStorage ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testRebuildKeepsCountForRoutedWrites STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testRebuildKeepsCountForRoutedWrites *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testRebuildKeepsCountForRoutedWrites ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testDeleteUpdatesCountAndRoot STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testDeleteUpdatesCountAndRoot *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testDeleteUpdatesCountAndRoot ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testCloseReleasesNativeStorage STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testCloseReleasesNativeStorage *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testCloseReleasesNativeStorage ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testGetAndHasRouteToStorage STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testGetAndHasRouteToStorage *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testGetAndHasRouteToStorage ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testPutUpdatesCountMaxAndRoot STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testPutUpdatesCountMaxAndRoot *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testPutUpdatesCountMaxAndRoot ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testUnsupportedSchemaFallsBack STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testUnsupportedSchemaFallsBack *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:05 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testUnsupportedSchemaFallsBack ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testPositionedReadsUseIterator STANDARD_OUT
+    04:01:05 DEBUG Sun Nov 29 04:01:05 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testPositionedReadsUseIterator *****   (AbstractGenericTest.java:121) 
+    04:01:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:06 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testPositionedReadsUseIterator ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testFailedSelectionDoesNotFallBack STANDARD_OUT
+    04:01:06 DEBUG Sun Nov 29 04:01:06 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testFailedSelectionDoesNotFallBack *****   (AbstractGenericTest.java:121) 
+    04:01:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:06 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testFailedSelectionDoesNotFallBack ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testIndexHooksBeforeStorageMutation STANDARD_OUT
+    04:01:06 DEBUG Sun Nov 29 04:01:06 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testIndexHooksBeforeStorageMutation *****   (AbstractGenericTest.java:121) 
+    04:01:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:06 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testIndexHooksBeforeStorageMutation ✓	   (AbstractGenericTest.java:121) 
+
+TableStorageRoutingTest > testReloadResetsStorage STANDARD_OUT
+    04:01:06 DEBUG Sun Nov 29 04:01:06 JST 2026
+    ***** STARTING Test: TableStorageRoutingTest - testReloadResetsStorage *****   (AbstractGenericTest.java:121) 
+    04:01:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:06 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testReloadResetsStorage ✓	   (AbstractGenericTest.java:121) 
+
+TableTest > testVariableSizeDeleteRecords STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_8e19966c-d9d0-4a0a-8ce4-51c2c3a55b08\temp.data
+    04:01:08 INFO  Using log config file: file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    04:01:08 INFO  Using log file: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_8e19966c-d9d0-4a0a-8ce4-51c2c3a55b08\temp.data\application.log   (LoggingInitialization.java:56) 
+    04:01:08 DEBUG Sun Nov 29 04:01:08 JST 2026
+    ***** STARTING Test: TableTest - testVariableSizeDeleteRecords *****   (AbstractGenericTest.java:121) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG 	✓ PASSED Test: TableTest - testVariableSizeDeleteRecords ✓	   (AbstractGenericTest.java:121) 
+
+TableTest > testFixedSizeDeleteRecords STANDARD_OUT
+    04:01:08 DEBUG Sun Nov 29 04:01:08 JST 2026
+    ***** STARTING Test: TableTest - testFixedSizeDeleteRecords *****   (AbstractGenericTest.java:121) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:08 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:01:09 DEBUG 	✓ PASSED Test: TableTest - testFixedSizeDeleteRecords ✓	   (AbstractGenericTest.java:121) 
+:DB:test ended: Sun Nov 29 04:01:09 JST 2026
+:DB:test elapsed time: 0:00:46
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1table/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m 1s
+8 actionable tasks: 8 executed
+EXIT_CODE=0
+# Finished (UTC): 2026-11-28T19:01:11Z

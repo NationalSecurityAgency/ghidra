@@ -1,0 +1,30 @@
+{
+  "evidence": "L1 table Task 5 Step 2 - native-mode scoped Java run (all three switches on, test-table-engine DLL)",
+  "command": "$GRADLE --configure-on-demand -I docs/programdb/tools/native-table.init.gradle :DB:test --tests db.NativeTableStorageTest --tests db.DBRecordCodecTest --rerun-tasks -x :DB:processResources",
+  "gradle": "Gradle 9.9.1 (JVM 25)",
+  "workingDir": "D:/prog/github/ghidra-l1table",
+  "gitHead": "2f2d9b3b40",
+  "switches": {
+    "ghidra.db.nativeBufferMgr.enabled": "true",
+    "ghidra.db.nativeManaged.enabled": "true",
+    "ghidra.db.nativeTable.enabled": "true"
+  },
+  "dll": {
+    "path": "native/ghidra-native/target-l1table/release/ghidra_native.dll",
+    "presentBeforeRun": true,
+    "sha256": "12c449d1c117d24e28b0cdd5a42a5f281f71467ac753a08e3e9bf8776559f159",
+    "builtBy": "cargo build --release --features test-table-engine --target-dir target-l1table (exit 0)"
+  },
+  "startedUtc": "2026-11-28T19:01:22Z",
+  "finishedUtc": "2026-11-28T19:01:39Z",
+  "buildResult": "BUILD SUCCESSFUL in 17s",
+  "processExitCode": 0,
+  "xmlSource": "Ghidra/Framework/DB/build/test-results/test/TEST-db.*.xml",
+  "suites": [
+    { "suite": "db.NativeTableStorageTest", "tests": 7, "failures": 0, "errors": 0, "skipped": 0 },
+    { "suite": "db.DBRecordCodecTest", "tests": 10, "failures": 0, "errors": 0, "skipped": 0 }
+  ],
+  "totals": { "tests": 17, "failures": 0, "errors": 0, "skipped": 0 },
+  "rawLog": "docs/programdb/evidence/l1-table/java-native-scoped.txt",
+  "note": "The brief expected 16/16 (12 codec/FFM); the shipped NativeTableStorageTest has 7 tests, so the combined count is 17. Observed value recorded here."
+}

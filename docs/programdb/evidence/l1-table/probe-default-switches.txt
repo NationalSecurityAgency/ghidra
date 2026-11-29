@@ -1,0 +1,20 @@
+# Probe driver: package-private probe compiled against Ghidra/Framework/DB/build/classes/java/main
+# Source: docs/programdb/evidence/l1-table/probe/L1TableProbe.java.txt (verbatim text of the throw-away .superpowers/sdd/2026-11-29-l1-table-dbrecord/probe/db/L1TableProbe.java)
+# Command: java -cp D:/prog/github/ghidra-l1table/Ghidra/Framework/DB/build/classes/java/main;D:/prog/github/ghidra-l1table/Ghidra/Framework/DB/build/resources/main;D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/build/classes/java/main;D:/prog/github/ghidra-l1table/Ghidra/Framework/Utility/build/classes/java/main;D:/prog/github/ghidra-l1table/.superpowers/sdd/2026-11-29-l1-table-dbrecord/probe/out;C:/Users/qiang/.gradle/caches/modules-2/files-2.1/org.apache.commons/commons-lang3/3.20.0/65897b3e5731220962e659e001904af3c3cbeba9/commons-lang3-3.20.0.jar db.L1TableProbe default 
+# Classpath provenance: the original argv was not captured verbatim (the header previously held a shape placeholder); entries were reconstructed from the captured FFM warning file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/DB/build/classes/java/main/, the build tree, the probe out dir and the single cached commons-lang3 3.20.0 jar, and re-checked on 2026-11-29 to resolve db.L1TableProbe and every db class it references.
+# Working dir: D:/prog/github/ghidra-l1table
+# Git HEAD: 2f2d9b3b40
+# Started (UTC): 2026-11-28T19:04:43Z
+
+PROBE mode=default
+PROBE java.version=25.0.5
+PROBE ghidra.db.nativeBufferMgr.enabled=null
+PROBE ghidra.db.nativeManaged.enabled=null
+PROBE ghidra.db.nativeTable.enabled=null
+PROBE BufferMgr.getNativeHandle()=0
+PROBE NativeTableStorage.isRequested()=false
+PROBE NativeTableStorage.tryOpen(...)=null
+PROBE RESULT requested=false tryOpen=null
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+EXIT_CODE=0
+# Finished (UTC): 2026-11-28T19:04:43Z

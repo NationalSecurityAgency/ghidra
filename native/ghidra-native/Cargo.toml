@@ -9,6 +9,14 @@ publish = false
 name = "ghidra_native"
 crate-type = ["cdylib"]
 
+[features]
+# Test-only process-local table engine behind gn_table_* (a BTreeMap of record
+# bodies, no buffer-manager traffic). Off by default: a production build has no
+# table engine and gn_table_open reports GN_E_ILLEGAL_STATE
+# ("native table engine not linked"), so the flat engine can never stand in for
+# L1 persistence. `cargo test` enables it through cfg(test) as well.
+test-table-engine = []
+
 [profile.release]
 # panic = "unwind" is mandatory: every exported function body is wrapped in
 # std::panic::catch_unwind; "abort" would kill the host JVM instead.

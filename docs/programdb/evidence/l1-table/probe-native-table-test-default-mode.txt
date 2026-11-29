@@ -1,0 +1,118 @@
+# Probe 1 (brief Step 3 bullet 1): run NativeTableStorageTest with no init script and none of the three switches
+# Command: $GRADLE --configure-on-demand :DB:test --tests db.NativeTableStorageTest --rerun-tasks -x :DB:processResources
+# Working dir: D:/prog/github/ghidra-l1table
+# Git HEAD: 2f2d9b3b40
+# Switches: none
+# Started (UTC): 2026-11-28T19:03:51Z
+
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava
+
+> Task :Generic:compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :DB:compileJava
+Note: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\src\main\java\db\FieldIndexTable.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API that is marked for removal.
+Note: Recompile with -Xlint:removal for details.
+
+> Task :DB:classes
+> Task :DB:compileTestJava
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses
+> Task :Generic:processResources
+> Task :Generic:classes
+> Task :Generic:jar
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes
+> Task :Utility:jar
+
+> Task :DB:test
+:DB:test started: Sun Nov 29 04:04:03 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l1table\build/output
+Test Temp Dir: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build
+Test Report Dir: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\JUnit\reports
+Java Debug Port: 18380
+
+NativeTableStorageTest > testBufferTooSmallRetries STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_a1d23493-6eac-45bd-bfda-c926c944b51a\temp.data
+    04:04:05 INFO  Using log config file: file:/D:/prog/github/ghidra-l1table/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    04:04:05 INFO  Using log file: D:\prog\github\ghidra-l1table\Ghidra\Framework\DB\build\qiang-ghidra\test_a1d23493-6eac-45bd-bfda-c926c944b51a\temp.data\application.log   (LoggingInitialization.java:56) 
+    04:04:05 DEBUG Sun Nov 29 04:04:05 JST 2026
+    ***** STARTING Test: NativeTableStorageTest - testBufferTooSmallRetries *****   (AbstractGenericTest.java:121) 
+    04:04:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+
+NativeTableStorageTest > testTryOpenRequiresThreeSwitches STANDARD_OUT
+    04:04:05 DEBUG Sun Nov 29 04:04:05 JST 2026
+    ***** STARTING Test: NativeTableStorageTest - testTryOpenRequiresThreeSwitches *****   (AbstractGenericTest.java:121) 
+    04:04:05 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+    04:04:06 DEBUG 	✓ PASSED Test: NativeTableStorageTest - testTryOpenRequiresThreeSwitches ✓	   (AbstractGenericTest.java:121) 
+
+NativeTableStorageTest > testStringAndBinaryFieldsRoundtrip STANDARD_OUT
+    04:04:06 DEBUG Sun Nov 29 04:04:06 JST 2026
+    ***** STARTING Test: NativeTableStorageTest - testStringAndBinaryFieldsRoundtrip *****   (AbstractGenericTest.java:121) 
+    04:04:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+
+NativeTableStorageTest > testCloseDisposesHandle STANDARD_OUT
+    04:04:06 DEBUG Sun Nov 29 04:04:06 JST 2026
+    ***** STARTING Test: NativeTableStorageTest - testCloseDisposesHandle *****   (AbstractGenericTest.java:121) 
+    04:04:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+
+NativeTableStorageTest > testCrudRoundtripThroughFfm STANDARD_OUT
+    04:04:06 DEBUG Sun Nov 29 04:04:06 JST 2026
+    ***** STARTING Test: NativeTableStorageTest - testCrudRoundtripThroughFfm *****   (AbstractGenericTest.java:121) 
+    04:04:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+
+NativeTableStorageTest > testIteratorCursorRelease STANDARD_OUT
+    04:04:06 DEBUG Sun Nov 29 04:04:06 JST 2026
+    ***** STARTING Test: NativeTableStorageTest - testIteratorCursorRelease *****   (AbstractGenericTest.java:121) 
+    04:04:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+
+NativeTableStorageTest > testIteratorForwardReverse STANDARD_OUT
+    04:04:06 DEBUG Sun Nov 29 04:04:06 JST 2026
+    ***** STARTING Test: NativeTableStorageTest - testIteratorForwardReverse *****   (AbstractGenericTest.java:121) 
+    04:04:06 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:618) 
+:DB:test ended: Sun Nov 29 04:04:06 JST 2026
+:DB:test elapsed time: 0:00:02
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1table/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 15s
+8 actionable tasks: 8 executed
+EXIT_CODE=0
+# Finished (UTC): 2026-11-28T19:04:07Z

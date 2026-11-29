@@ -48,6 +48,27 @@ public class Table {
 	private boolean isIndexed = false;
 
 	/**
+	 * Native backend of this table, or null to keep using the Java B+ tree
+	 * (design {@code l1-table-dbrecord-design.md} §5.2). Selected once per table
+	 * generation; after {@link #resetNativeStorage()} it is re-selected lazily.
+	 */
+	private TableStorage nativeStorage;
+
+	/**
+	 * True once a backend selection was performed for the current table
+	 * generation. Prevents a re-selection on every routed operation when the Java
+	 * backend is in use.
+	 */
+	private boolean storageSelected;
+
+	/**
+	 * Test hook: when non-null, the next selection attempts fail with this exception
+	 * instead of reaching {@link NativeTableStorage#tryOpen}. Lets a test prove that a
+	 * failed selection keeps the backend undecided (design §5.2, §8).
+	 */
+	private IOException selectionFailureForTest;
+
+	/**
 	 * Modification counter
 	 */
 	int modCount = 0;
@@ -57,8 +78,9 @@ public class Table {
 	 * @param db database handle
 	 * @param tableRecord master table record for this table.
 	 * @throws UnsupportedFieldException if unsupported schema field encountered
+	 * @throws IOException if the selected native backend can not be opened
 	 */
-	Table(DBHandle db, TableRecord tableRecord) throws UnsupportedFieldException {
+	Table(DBHandle db, TableRecord tableRecord) throws UnsupportedFieldException, IOException {
 		this.db = db;
 		this.tableRecord = tableRecord;
 
@@ -70,6 +92,123 @@ public class Table {
 		maximumKey = tableRecord.getMaxKey();
 
 		nodeMgr = new NodeMgr(this, db.getBufferMgr());
+
+		selectNativeStorage();
+	}
+
+	/**
+	 * Select the backend of this table (design §5.2).
+	 * <p>
+	 * All eligibility rules live in
+	 * {@link NativeTableStorage#tryOpen(Table, db.buffers.BufferMgr, int, Schema)},
+	 * which returns null - "keep the Java B+ tree" - when the switches are off,
+	 * the DLL is unusable, the buffer manager is Java or the schema is outside the
+	 * first-stage whitelist. The only check which can not live there is the
+	 * secondary-index backing table test, because the table record is private to
+	 * this class.
+	 * <p>
+	 * A null result is the selection fallback and is silent. Once a native table is
+	 * selected its open failure is reported: a table must never run half native and
+	 * half Java (design §5.2, §8).
+	 * @throws IOException if the native table exists but can not be opened
+	 */
+	private void selectNativeStorage() throws IOException {
+		if (tableRecord == null || tableRecord.getIndexedColumn() >= 0) {
+			// master table, index backing table, or an invalidated table
+			storageSelected = true;
+			return;
+		}
+		IOException injected = selectionFailureForTest;
+		if (injected != null) {
+			throw injected;
+		}
+		// The flag is only set once the outcome is decided: a failed open keeps the
+		// backend undecided, so every later operation retries (and fails again)
+		// instead of running the Java B+ tree over native pages.
+		nativeStorage = NativeTableStorage.tryOpen(this, db.getBufferMgr(), rootBufferId, schema);
+		storageSelected = true;
+	}
+
+	/**
+	 * Test hook: fail every backend selection attempt with the specified exception
+	 * until called again with a null failure.
+	 * @param failure injected selection failure, may be null
+	 */
+	void setSelectionFailureForTest(IOException failure) {
+		this.selectionFailureForTest = failure;
+	}
+
+	/**
+	 * Get the selected storage, performing a deferred selection if the storage was
+	 * reset (requires DBHandle lock). A null result means the Java B+ tree is in
+	 * use.
+	 * @return native storage or null
+	 * @throws IOException if the native table exists but can not be opened
+	 */
+	private TableStorage getNativeStorage() throws IOException {
+		if (!storageSelected) {
+			selectNativeStorage();
+		}
+		return nativeStorage;
+	}
+
+	/**
+	 * Close the native storage and force a fresh selection on the next operation.
+	 * Called by {@link DBHandle#reloadTables()} for every surviving table, because
+	 * a reload replaces the root buffer ids and may replace the native buffer
+	 * manager generation (design §5.3).
+	 */
+	void resetNativeStorage() {
+		TableStorage storage = nativeStorage;
+		nativeStorage = null;
+		storageSelected = false;
+		if (storage != null) {
+			storage.close();
+		}
+	}
+
+	/**
+	 * Close the native storage without touching the table metadata, and mark the
+	 * backend as decided so it is never selected again. Called by
+	 * {@link DBHandle#close(boolean)} before the buffer manager is disposed, so that
+	 * native handles and cursors never outlive the native buffer manager
+	 * (design §5.3). Unlike {@link #invalidate()} the table record, root buffer id and
+	 * node manager are kept.
+	 * <p>
+	 * Idempotent: a second call is a no-op.
+	 */
+	void closeStorage() {
+		storageSelected = true;
+		TableStorage storage = nativeStorage;
+		nativeStorage = null;
+		if (storage != null) {
+			storage.close();
+		}
+	}
+
+	/**
+	 * Test hook: install a storage without going through backend selection.
+	 * @param storage storage to use, may be null
+	 */
+	void setStorageForTest(TableStorage storage) {
+		nativeStorage = storage;
+		storageSelected = true;
+	}
+
+	/**
+	 * Test hook.
+	 * @return true if a native storage is currently selected
+	 */
+	boolean hasNativeStorageForTest() {
+		return nativeStorage != null;
+	}
+
+	/**
+	 * Test hook.
+	 * @return current root buffer id of this table
+	 */
+	int getRootBufferIdForTest() {
+		return rootBufferId;
 	}
 
 	/**
@@ -99,6 +238,12 @@ public class Table {
 	 * Callback notification indicating that the tableRecord has been
 	 * changed by the masterTable.  This method is called via the MasterTable
 	 * following an undo or redo.
+	 * <p>
+	 * Only the metadata is refreshed. The native storage is deliberately kept:
+	 * a native put/delete updates the root through this same callback, so closing
+	 * the storage here would drop the handle after every write. A reload which
+	 * really invalidates the root goes through {@link DBHandle#reloadTables()},
+	 * which calls {@link #resetNativeStorage()}.
 	 */
 	void tableRecordChanged() {
 		rootBufferId = tableRecord.getRootBufferId();
@@ -112,6 +257,12 @@ public class Table {
 	 * Subsequent table use may generate an exception.
 	 */
 	void invalidate() {
+		TableStorage storage = nativeStorage;
+		nativeStorage = null;
+		storageSelected = true; // an invalid table must not select a backend again
+		if (storage != null) {
+			storage.close();
+		}
 		tableRecord = null;
 		rootBufferId = -1;
 		nodeMgr = null;
@@ -208,6 +359,12 @@ public class Table {
 	 */
 	public TableStatistics getStatistics() throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				TableStatistics stats = storage.getStatistics();
+				stats.name = getName();
+				return stats;
+			}
 			TableStatistics stats = new TableStatistics();
 			stats.name = getName();
 			try {
@@ -226,6 +383,10 @@ public class Table {
 	 * NOTE: Records for this table instance must not be modified until
 	 * after all existing secondary indexes are added.  Failure to comply may
 	 * result in an inconsistent index.
+	 * <p>
+	 * The primary backend is not changed: a native primary table stays native and
+	 * the index is a Java table filled through the existing callbacks (design
+	 * §5.3).
 	 * @param indexTable secondary index table
 	 */
 	void addIndex(IndexTable indexTable) {
@@ -300,19 +461,30 @@ public class Table {
 				return;
 			}
 
-			try {
-				BTreeNode rootNode = getBTreeNode(rootBufferId);
-				if (!rootNode.isConsistent(getName(), monitor)) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				// Java keeps orchestrating the rebuild: only the primary tree check
+				// and the iteration are native (design §5.7).
+				if (!storage.isConsistent(monitor)) {
 					throw new IOException("Low level tree consistency error (" + getName() +
 						"): Unable to rebuild database");
 				}
 			}
-			catch (IOException t) {
-				throw new IOException("Low level tree consistency error (" + getName() +
-					"): failed to fetch root buffer: " + t.getMessage());
-			}
-			finally {
-				nodeMgr.releaseNodes();
+			else {
+				try {
+					BTreeNode rootNode = getBTreeNode(rootBufferId);
+					if (!rootNode.isConsistent(getName(), monitor)) {
+						throw new IOException("Low level tree consistency error (" + getName() +
+							"): Unable to rebuild database");
+					}
+				}
+				catch (IOException t) {
+					throw new IOException("Low level tree consistency error (" + getName() +
+						"): failed to fetch root buffer: " + t.getMessage());
+				}
+				finally {
+					nodeMgr.releaseNodes();
+				}
 			}
 
 			// Rebuild table indexes
@@ -353,7 +525,12 @@ public class Table {
 			if (maxKey != null && maxKey.getLongValue() > tableRecord.getMaxKey()) {
 				tableRecord.setMaxKey(maxKey.getLongValue());
 			}
+			// Keep the mutable counter and the maximum in step with the master record:
+			// the routed native write paths compare against (and persist) these fields
+			// (design §5.4, §5.5).
+			recordCount = actualCount;
 			tableRecord.setRecordCount(actualCount);
+			maximumKey = tableRecord.getMaxKey();
 
 			if (!isConsistent(monitor)) {
 				throw new IOException(
@@ -383,18 +560,31 @@ public class Table {
 
 			monitor.setMessage("Check Table " + getName());
 
+			TableStorage storage = getNativeStorage();
 			boolean consistent;
-			try {
-				BTreeNode rootNode = getBTreeNode(rootBufferId);
-				consistent = rootNode.isConsistent(getName(), monitor);
+			if (storage != null) {
+				try {
+					consistent = storage.isConsistent(monitor);
+				}
+				catch (IOException t) {
+					Msg.debug(this, "Consistency Error (" + getName() +
+						"): failed to check native table: " + t.getMessage());
+					return false;
+				}
 			}
-			catch (IOException t) {
-				Msg.debug(this, "Consistency Error (" + getName() +
-					"): failed to fetch root buffer: " + t.getMessage());
-				return false;
-			}
-			finally {
-				nodeMgr.releaseNodes();
+			else {
+				try {
+					BTreeNode rootNode = getBTreeNode(rootBufferId);
+					consistent = rootNode.isConsistent(getName(), monitor);
+				}
+				catch (IOException t) {
+					Msg.debug(this, "Consistency Error (" + getName() +
+						"): failed to fetch root buffer: " + t.getMessage());
+					return false;
+				}
+				finally {
+					nodeMgr.releaseNodes();
+				}
 			}
 
 			// Check consistency of index tables
@@ -501,6 +691,11 @@ public class Table {
 		synchronized (db) {
 			db.checkTransaction();
 			if (rootBufferId < 0) {
+				return;
+			}
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				deleteNativeAll(storage);
 				return;
 			}
 			try {
@@ -644,6 +839,10 @@ public class Table {
 	 */
 	public boolean hasRecord(long key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.has(key);
+			}
 			if (rootBufferId < 0) {
 				return false;
 			}
@@ -667,6 +866,10 @@ public class Table {
 	 */
 	public boolean hasRecord(Field key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.has(longKey(key));
+			}
 			if (schema.useLongKeyNodes()) {
 				return hasRecord(key.getLongValue());
 			}
@@ -694,6 +897,10 @@ public class Table {
 	 */
 	public DBRecord getRecord(long key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.get(key);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -716,6 +923,10 @@ public class Table {
 	 */
 	public DBRecord getRecord(Field key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.get(longKey(key));
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -747,6 +958,10 @@ public class Table {
 	 */
 	public DBRecord getRecordBefore(long key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, key, false, false);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -770,6 +985,10 @@ public class Table {
 	 */
 	public DBRecord getRecordBefore(Field key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, longKey(key), false, false);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -796,6 +1015,10 @@ public class Table {
 	 */
 	public DBRecord getRecordAfter(long key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, key, false, true);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -819,6 +1042,10 @@ public class Table {
 	 */
 	public DBRecord getRecordAfter(Field key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, longKey(key), false, true);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -845,6 +1072,10 @@ public class Table {
 	 */
 	public DBRecord getRecordAtOrBefore(long key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, key, true, false);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -868,6 +1099,10 @@ public class Table {
 	 */
 	public DBRecord getRecordAtOrBefore(Field key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, longKey(key), true, false);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -894,6 +1129,10 @@ public class Table {
 	 */
 	public DBRecord getRecordAtOrAfter(long key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, key, true, true);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -917,6 +1156,10 @@ public class Table {
 	 */
 	public DBRecord getRecordAtOrAfter(Field key) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return getNativeRecordAt(storage, longKey(key), true, true);
+			}
 			if (rootBufferId < 0) {
 				return null;
 			}
@@ -941,13 +1184,57 @@ public class Table {
 	public void putRecord(DBRecord record) throws IOException {
 		synchronized (db) {
 			db.checkTransaction();
-			if (schema.useLongKeyNodes()) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				putNativeRecord(storage, record);
+			}
+			else if (schema.useLongKeyNodes()) {
 				putLongKeyRecord(record);
 			}
 			else {
 				putFieldKeyRecord(record);
 			}
 
+		}
+	}
+
+	/**
+	 * Store a record in the native primary table (requires DBHandle lock).
+	 * <p>
+	 * The index callbacks run before the primary write, exactly as
+	 * {@link LongKeyRecordNode#putRecord} does, so a rollback of the primary tree
+	 * and of the Java index tables stays consistent (design §4.2, §5.5).
+	 * @param storage native storage
+	 * @param record record to be inserted or updated
+	 * @throws IOException throw if an IO Error occurs
+	 */
+	private void putNativeRecord(TableStorage storage, DBRecord record) throws IOException {
+		++modCount;
+		long recKey = record.getKey();
+
+		if (isIndexed) {
+			DBRecord oldRecord = storage.get(recKey);
+			if (oldRecord != null) {
+				updatedRecord(oldRecord, record);
+			}
+			else {
+				insertedRecord(record);
+			}
+		}
+
+		TableStorage.PutResult result = storage.put(record);
+
+		if (rootBufferId != result.rootBufferId) {
+			rootBufferId = result.rootBufferId;
+			tableRecord.setRootBufferId(rootBufferId);
+		}
+		if (maximumKey < recKey) {
+			maximumKey = recKey;
+			tableRecord.setMaxKey(maximumKey);
+		}
+		if (result.inserted) {
+			++recordCount;
+			tableRecord.setRecordCount(recordCount);
 		}
 	}
 
@@ -1064,6 +1351,10 @@ public class Table {
 			if (!schema.useLongKeyNodes()) {
 				throw new IllegalArgumentException("Field key required");
 			}
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return deleteNativeRecord(storage, key);
+			}
 			try {
 				++modCount;
 				LongKeyNode rootNode = nodeMgr.getLongKeyNode(rootBufferId);
@@ -1094,6 +1385,135 @@ public class Table {
 			}
 			return result;
 		}
+	}
+
+	/**
+	 * Delete a record from the native primary table (requires DBHandle lock and an
+	 * active transaction).
+	 * <p>
+	 * The index callback runs before the primary delete, matching
+	 * {@link LongKeyRecordNode#deleteRecord} (design §4.2, §5.5).
+	 * @param storage native storage
+	 * @param key record key
+	 * @return true if a record was deleted
+	 * @throws IOException if an IO Error occurs
+	 */
+	private boolean deleteNativeRecord(TableStorage storage, long key) throws IOException {
+		++modCount;
+
+		if (isIndexed) {
+			DBRecord oldRecord = storage.get(key);
+			if (oldRecord != null) {
+				deletedRecord(oldRecord);
+			}
+		}
+
+		TableStorage.DeleteResult result = storage.delete(key);
+
+		if (rootBufferId != result.rootBufferId) {
+			rootBufferId = result.rootBufferId;
+			tableRecord.setRootBufferId(rootBufferId);
+		}
+		if (result.deleted) {
+			--recordCount;
+			tableRecord.setRecordCount(recordCount);
+		}
+		return result.deleted;
+	}
+
+	/**
+	 * Delete every record in the native primary table (requires DBHandle lock).
+	 * <p>
+	 * The keys are collected first and every record is then deleted through the
+	 * normal routed delete, so the Java index tables and the primary tree stay
+	 * consistent and no native cursor is held across a mutation (design §5.4).
+	 * @param storage native storage
+	 * @throws IOException if an IO Error occurs
+	 */
+	private void deleteNativeAll(TableStorage storage) throws IOException {
+		for (long key : collectNativeKeys(storage, Long.MIN_VALUE, Long.MAX_VALUE)) {
+			if (rootBufferId < 0) {
+				break; // the storage reported an empty tree
+			}
+			deleteNativeRecord(storage, key);
+		}
+		// Match the Java deleteAll: an empty table has no root, whatever the
+		// storage reported for its emptied tree (design §5.4).
+		tableRecord.setRootBufferId(rootBufferId = -1);
+		tableRecord.setRecordCount(recordCount = 0);
+		tableRecord.setMaxKey(maximumKey = Long.MIN_VALUE);
+	}
+
+	/**
+	 * Collect the keys of an inclusive key range from the native primary table
+	 * (requires DBHandle lock). The iterator is always released.
+	 * @param storage native storage
+	 * @param startKey minimum key (inclusive)
+	 * @param endKey maximum key (inclusive)
+	 * @return ascending keys
+	 * @throws IOException if an IO Error occurs
+	 */
+	private List<Long> collectNativeKeys(TableStorage storage, long startKey, long endKey)
+			throws IOException {
+		List<Long> keys = new ArrayList<>();
+		if (startKey > endKey) {
+			return keys;
+		}
+		RecordIterator iterator = storage.iterator(startKey, endKey, startKey, true, true);
+		try {
+			while (iterator.hasNext()) {
+				DBRecord record = iterator.next();
+				if (record == null) {
+					break;
+				}
+				keys.add(record.getKey());
+			}
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+		return keys;
+	}
+
+	/**
+	 * Read one record through a one-shot native iterator (requires DBHandle lock).
+	 * <p>
+	 * Used by the positioned reads of this table. The iterator is released in a
+	 * {@code finally} block: a native iterator owns a cursor slot and one page of
+	 * decoded bodies, and the table only consumes at most one record from it.
+	 * @param storage native storage
+	 * @param startKey initial position
+	 * @param inclusive false to start strictly beyond <code>startKey</code>
+	 * @param forward true for at-or-after/after, false for at-or-before/before
+	 * @return the record, or null when the range is empty
+	 * @throws IOException if an IO Error occurs
+	 */
+	private DBRecord getNativeRecordAt(TableStorage storage, long startKey, boolean inclusive,
+			boolean forward) throws IOException {
+		RecordIterator iterator = storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey,
+			inclusive, forward);
+		try {
+			if (forward) {
+				return iterator.hasNext() ? iterator.next() : null;
+			}
+			return iterator.hasPrevious() ? iterator.previous() : null;
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+	}
+
+	/**
+	 * Get the long key value of a key field for a routed operation.
+	 * @param key key field
+	 * @return key value
+	 * @throws IllegalArgumentException if the key is not a {@link LongField}
+	 */
+	private static long longKey(Field key) {
+		if (!(key instanceof LongField)) {
+			throw new IllegalArgumentException("Long key required");
+		}
+		return key.getLongValue();
 	}
 
 	/**
@@ -1164,6 +1584,18 @@ public class Table {
 
 			boolean result = false;
 			if (rootBufferId < 0) {
+				return result;
+			}
+
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				List<Long> keys = collectNativeKeys(storage, startKey, endKey);
+				for (long key : keys) {
+					if (rootBufferId < 0) {
+						break; // the storage reported an empty tree
+					}
+					result |= deleteNativeRecord(storage, key);
+				}
 				return result;
 			}
 
@@ -1826,6 +2258,11 @@ public class Table {
 	 */
 	public RecordIterator iterator() throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, Long.MIN_VALUE, true,
+					true);
+			}
 			if (schema.useLongKeyNodes()) {
 				return new LongKeyRecordIterator();
 			}
@@ -1844,6 +2281,10 @@ public class Table {
 		synchronized (db) {
 			if (!schema.useLongKeyNodes()) {
 				throw new IllegalArgumentException("Field key required");
+			}
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey, true, true);
 			}
 			return new LongKeyRecordIterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey);
 		}
@@ -1865,6 +2306,10 @@ public class Table {
 			if (!schema.useLongKeyNodes()) {
 				throw new IllegalArgumentException("Field key required");
 			}
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.iterator(minKey, maxKey, startKey, true, true);
+			}
 			return new LongKeyRecordIterator(minKey, maxKey, startKey);
 		}
 	}
@@ -1878,6 +2323,11 @@ public class Table {
 	 */
 	public RecordIterator iterator(Field startKey) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, longKey(startKey), true,
+					true);
+			}
 			if (schema.useLongKeyNodes()) {
 				return new LongKeyRecordIterator(Long.MIN_VALUE, Long.MAX_VALUE,
 					startKey.getLongValue());
@@ -1897,6 +2347,13 @@ public class Table {
 	 */
 	public RecordIterator iterator(Field minKey, Field maxKey, Field startKey) throws IOException {
 		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				long min = minKey != null ? longKey(minKey) : Long.MIN_VALUE;
+				long max = maxKey != null ? longKey(maxKey) : Long.MAX_VALUE;
+				long start = startKey != null ? longKey(startKey) : min;
+				return storage.iterator(min, max, start, true, true);
+			}
 			if (schema.useLongKeyNodes()) {
 				long min = minKey != null ? minKey.getLongValue() : Long.MIN_VALUE;
 				long max = maxKey != null ? maxKey.getLongValue() : Long.MAX_VALUE;
@@ -1917,6 +2374,11 @@ public class Table {
 			if (!schema.useLongKeyNodes()) {
 				throw new AssertException();
 			}
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return new NativeLongKeyIterator(storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE,
+					Long.MIN_VALUE, true, true));
+			}
 			return new LongKeyIterator();
 		}
 	}
@@ -1932,6 +2394,11 @@ public class Table {
 		synchronized (db) {
 			if (!schema.useLongKeyNodes()) {
 				throw new AssertException();
+			}
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return new NativeLongKeyIterator(storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE,
+					startKey, true, true));
 			}
 			return new LongKeyIterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey);
 		}
@@ -1951,6 +2418,11 @@ public class Table {
 		synchronized (db) {
 			if (!schema.useLongKeyNodes()) {
 				throw new AssertException();
+			}
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return new NativeLongKeyIterator(storage.iterator(minKey, maxKey, startKey, true,
+					true));
 			}
 			return new LongKeyIterator(minKey, maxKey, startKey);
 		}
@@ -2653,6 +3125,58 @@ public class Table {
 			return true;
 		}
 
+	}
+
+	/**
+	 * A long key iterator over a {@link TableStorage} record iterator.
+	 * <p>
+	 * The storage iterator keeps the bidirectional, range and relocation semantics;
+	 * this adapter only projects records onto their keys and maps the exhausted
+	 * result to {@link DBLongIterator}'s {@link NoSuchElementException} contract
+	 * (design §5.6).
+	 */
+	private static class NativeLongKeyIterator implements DBLongIterator {
+
+		private final RecordIterator iterator;
+
+		NativeLongKeyIterator(RecordIterator iterator) {
+			this.iterator = iterator;
+		}
+
+		@Override
+		public boolean hasNext() throws IOException {
+			return iterator.hasNext();
+		}
+
+		@Override
+		public boolean hasPrevious() throws IOException {
+			return iterator.hasPrevious();
+		}
+
+		@Override
+		public long next() throws IOException {
+			DBRecord record = iterator.next();
+			if (record == null) {
+				throw new NoSuchElementException();
+			}
+			return record.getKey();
+		}
+
+		@Override
+		public long previous() throws IOException {
+			DBRecord record = iterator.previous();
+			if (record == null) {
+				throw new NoSuchElementException();
+			}
+			return record.getKey();
+		}
+
+		@Override
+		public boolean delete() throws IOException {
+			// The iterator delegates back to the owning table, so the transaction
+			// check and the index callbacks are not bypassed (design §5.6).
+			return iterator.delete();
+		}
 	}
 
 	/**
