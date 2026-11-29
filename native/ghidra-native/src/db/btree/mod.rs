@@ -5,6 +5,8 @@
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) mod engine;
 #[cfg(any(test, not(feature = "test-table-engine")))]
+mod cursor;
+#[cfg(any(test, not(feature = "test-table-engine")))]
 mod interior;
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) mod leaf_fixed;

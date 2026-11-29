@@ -11,6 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use super::super::bmgr::Bm;
 use super::super::ffi_bmgr::{lock_bm, lookup_cell};
 use super::super::table::{Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED};
+use super::cursor::{self, CursorState};
 use super::node::NodeCache;
 use crate::{set_err, GN_E_INTERNAL};
 
@@ -35,16 +36,33 @@ struct TableState {
     closed: bool,
 }
 
+struct CursorSlot {
+    table: u64,
+    generation: u32,
+    state: Arc<Mutex<CursorState>>,
+}
+
 #[derive(Default)]
 struct Handles {
     next: u64,
     tables: HashMap<u64, TableState>,
+    cursors: HashMap<u64, CursorSlot>,
 }
 
 static HANDLES: LazyLock<Mutex<Handles>> = LazyLock::new(|| Mutex::new(Handles::default()));
 
 fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
     cell.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+fn generation(handle: u64) -> u32 {
+    handle as u32
+}
+
+fn new_handle(handles: &mut Handles) -> u64 {
+    let slot = handles.next;
+    handles.next = handles.next.wrapping_add(1);
+    (slot << 32) | 1
 }
 
 fn bad_handle() -> i32 {
@@ -129,6 +147,14 @@ fn known_table_cell(table: u64) -> Result<(Arc<Mutex<Engine>>, bool), i32> {
     match handles.tables.get(&table) {
         Some(slot) => Ok((Arc::clone(&slot.engine), slot.closed)),
         None => Err(bad_handle()),
+    }
+}
+
+fn known_cursor_cell(cursor: u64) -> Result<Arc<Mutex<CursorState>>, i32> {
+    let handles = lock(&HANDLES);
+    match handles.cursors.get(&cursor) {
+        Some(slot) if slot.generation == generation(cursor) => Ok(Arc::clone(&slot.state)),
+        _ => Err(bad_handle()),
     }
 }
 
@@ -220,9 +246,7 @@ pub(crate) fn open_table(
     }
     let _ = fixed_length;
     let mut handles = lock(&HANDLES);
-    let slot = handles.next;
-    handles.next = handles.next.wrapping_add(1);
-    let handle = (slot << 32) | 1;
+    let handle = new_handle(&mut handles);
     handles.tables.insert(
         handle,
         TableState {
@@ -244,18 +268,35 @@ pub(crate) fn open_table(
 pub(crate) fn close_table(table: u64) -> Result<(), i32> {
     let (cell, _) = known_table_cell(table)?;
     validate_bm(&lock(&cell))?;
-    let mut handles = lock(&HANDLES);
-    match handles.tables.get_mut(&table) {
-        Some(slot) => {
-            slot.closed = true;
-            Ok(())
-        }
-        None => Err(bad_handle()),
+    let cursor_cells = {
+        let mut handles = lock(&HANDLES);
+        let slot = handles
+            .tables
+            .get_mut(&table)
+            .ok_or_else(bad_handle)?;
+        slot.closed = true;
+        handles
+            .cursors
+            .values()
+            .filter(|cursor| cursor.table == table)
+            .map(|cursor| Arc::clone(&cursor.state))
+            .collect::<Vec<_>>()
+    };
+    // Do not hold the registry while locking cursor state: next_page locks the
+    // state before resolving its table. Registration and table close are
+    // serialized above, so no cursor can miss this close notification.
+    for cell in cursor_cells {
+        lock(&cell).closed = true;
     }
+    Ok(())
 }
 
 pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
-    lock(&HANDLES).tables.remove(&table);
+    let mut handles = lock(&HANDLES);
+    handles.tables.remove(&table);
+    handles
+        .cursors
+        .retain(|_, cursor| cursor.table != table);
     Ok(())
 }
 
@@ -966,16 +1007,65 @@ fn delete_variable_key(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32
     Ok((root, deleted))
 }
 
-pub(crate) fn open_cursor(table: u64, _bounds: Bounds) -> Result<u64, i32> {
-    with_engine(table, |_| Err(internal("node cursor not implemented")))
+pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
+    let cell = table_cell(table)?;
+    let engine = lock(&cell);
+    validate_bm(&engine)?;
+    ensure_usable(&engine)?;
+
+    // Registration and table close share the registry lock. Holding the table
+    // cell here also prevents a concurrent mutation from publishing a new root
+    // between validation and cursor creation.
+    let mut handles = lock(&HANDLES);
+    match handles.tables.get(&table) {
+        Some(slot) if slot.closed => return Err(closed()),
+        Some(_) => {}
+        None => return Err(bad_handle()),
+    }
+    let handle = new_handle(&mut handles);
+    handles.cursors.insert(
+        handle,
+        CursorSlot {
+            table,
+            generation: generation(handle),
+            state: Arc::new(Mutex::new(CursorState {
+                table,
+                closed: false,
+                bounds,
+                last_key: None,
+            })),
+        },
+    );
+    Ok(handle)
 }
 
-pub(crate) fn next_page(_cursor: u64, _direction: Direction, _cap: usize) -> Result<Page, i32> {
-    Err(bad_handle())
+pub(crate) fn next_page(cursor: u64, direction: Direction, cap: usize) -> Result<Page, i32> {
+    let cell = known_cursor_cell(cursor)?;
+    let mut state = lock(&cell);
+    if state.closed {
+        return Err(closed());
+    }
+    let table = state.table;
+    let bounds = state.bounds;
+    let last_key = state.last_key;
+    let result = with_engine_mut(table, |engine| {
+        cursor::next_page(engine, bounds, last_key, direction, cap)
+    })?;
+    if let Some(key) = result.last_key {
+        state.last_key = Some(key);
+    }
+    Ok(result.page)
 }
 
-pub(crate) fn close_cursor(_cursor: u64) -> Result<(), i32> {
-    Err(bad_handle())
+pub(crate) fn close_cursor(cursor: u64) -> Result<(), i32> {
+    let mut handles = lock(&HANDLES);
+    match handles.cursors.get(&cursor) {
+        Some(slot) if slot.generation == generation(cursor) => {
+            handles.cursors.remove(&cursor);
+            Ok(())
+        }
+        _ => Err(bad_handle()),
+    }
 }
 
 pub(crate) fn statistics(table: u64) -> Result<Stats, i32> {

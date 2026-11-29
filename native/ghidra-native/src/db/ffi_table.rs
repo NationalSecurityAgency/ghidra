@@ -1435,18 +1435,23 @@ mod tests {
         assert_eq!(persistent::get_body(table, 1), Ok(None));
         assert_eq!(persistent::has_key(table, 1), Ok(false));
         assert_eq!(persistent::delete_key(table, 1), Err(GN_E_INTERNAL));
-        assert_eq!(
-            persistent::open_cursor(
-                table,
-                Bounds {
-                    min_key: i64::MIN,
-                    max_key: i64::MAX,
-                    start_key: 0,
-                    start_inclusive: true,
-                },
-            ),
-            Err(GN_E_INTERNAL)
-        );
+        let cursor = persistent::open_cursor(
+            table,
+            Bounds {
+                min_key: i64::MIN,
+                max_key: i64::MAX,
+                start_key: 0,
+                start_inclusive: true,
+            },
+        )
+        .expect("open empty-table cursor");
+        let page = persistent::next_page(cursor, Direction::Forward, 16).unwrap();
+        assert_eq!((page.bytes.len(), page.count, page.has_more), (0usize, 0i32, false));
+        assert_eq!(persistent::close_cursor(cursor), Ok(()));
+        assert!(matches!(
+            persistent::next_page(cursor, Direction::Forward, 16),
+            Err(code) if code == GN_E_BAD_HANDLE
+        ));
         assert!(matches!(
             persistent::next_page(u64::MAX, Direction::Forward, 16),
             Err(code) if code == GN_E_BAD_HANDLE
