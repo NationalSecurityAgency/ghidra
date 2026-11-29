@@ -1,0 +1,313 @@
+//! Java-compatible node envelopes and operation-scoped buffer pin ownership.
+
+use std::cell::Cell;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use super::super::bmgr::Bm;
+use super::interior::Interior;
+use super::leaf_fixed::FixedLeaf;
+use crate::{set_err, GN_E_INTERNAL};
+
+pub(super) const NODE_HEADER_SIZE: usize = 5;
+pub(super) const FIXED_LEAF_HEADER_SIZE: usize = 13;
+pub(super) const KEY_SIZE: usize = 8;
+pub(super) const INTERIOR_ENTRY_SIZE: usize = 12;
+
+fn internal(message: &str) -> i32 {
+    set_err(message, GN_E_INTERNAL);
+    GN_E_INTERNAL
+}
+
+fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
+    cell.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+pub(super) fn read_i32(bytes: &[u8], offset: usize) -> i32 {
+    i32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap())
+}
+
+pub(super) fn read_i64(bytes: &[u8], offset: usize) -> i64 {
+    i64::from_be_bytes(bytes[offset..offset + 8].try_into().unwrap())
+}
+
+pub(super) fn write_i32(bytes: &mut [u8], offset: usize, value: i32) {
+    bytes[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+}
+
+struct CachedNode {
+    bytes: Rc<RefCell<Vec<u8>>>,
+    dirty: Rc<Cell<bool>>,
+    key_count: usize,
+    child_ids: Vec<i32>,
+    pinned: bool,
+}
+
+/// A validated node whose bytes remain owned by its operation-scoped cache.
+/// Repeated gets share the bytes; `write` only marks them dirty until the final
+/// release, so Bm never sees duplicate dirty releases for one buffer id.
+pub(crate) struct Node {
+    buffer_id: i32,
+    pub(super) bytes: Rc<RefCell<Vec<u8>>>,
+    dirty: Rc<Cell<bool>>,
+    key_count: usize,
+    child_ids: Vec<i32>,
+}
+
+impl Node {
+    pub(super) fn read(bytes: Vec<u8>) -> Result<Self, i32> {
+        Self::from_bytes(-1, bytes)
+    }
+
+    pub(super) fn from_bytes(buffer_id: i32, bytes: Vec<u8>) -> Result<Self, i32> {
+        if bytes.len() < NODE_HEADER_SIZE {
+            return Err(internal("truncated node header"));
+        }
+        let key_count = read_i32(&bytes, 1);
+        if key_count < 0 {
+            return Err(internal("negative node key count"));
+        }
+        let key_count = key_count as usize;
+        let mut child_ids = Vec::new();
+        match bytes[0] {
+            0 => {
+                let count = key_count
+                    .checked_mul(INTERIOR_ENTRY_SIZE)
+                    .ok_or_else(|| internal("node key count overflow"))?;
+                if count > bytes.len() - NODE_HEADER_SIZE {
+                    return Err(internal("interior entries exceed buffer"));
+                }
+                let mut previous = None;
+                for index in 0..key_count {
+                    let offset = NODE_HEADER_SIZE + index * INTERIOR_ENTRY_SIZE;
+                    let key = read_i64(&bytes, offset);
+                    let child = read_i32(&bytes, offset + KEY_SIZE);
+                    if child < 0 || previous.is_some_and(|last| key <= last) {
+                        return Err(internal("invalid interior separator or child id"));
+                    }
+                    previous = Some(key);
+                    child_ids.push(child);
+                }
+            }
+            2 => {
+                if bytes.len() < FIXED_LEAF_HEADER_SIZE
+                    || key_count
+                        .checked_mul(KEY_SIZE)
+                        .is_none_or(|size| size > bytes.len() - FIXED_LEAF_HEADER_SIZE)
+                {
+                    return Err(internal("leaf entries exceed buffer"));
+                }
+            }
+            _ => return Err(internal("unsupported or corrupt node type")),
+        };
+        let dirty = Rc::new(Cell::new(false));
+        Ok(Node {
+            buffer_id,
+            bytes: Rc::new(RefCell::new(bytes)),
+            dirty,
+            key_count,
+            child_ids,
+        })
+    }
+
+    pub(super) fn key_count(&self) -> usize {
+        self.key_count
+    }
+
+    pub(super) fn buffer_id(&self) -> i32 {
+        self.buffer_id
+    }
+
+    pub(super) fn buffer(&self) -> std::cell::Ref<'_, [u8]> {
+        std::cell::Ref::map(self.bytes.borrow(), |bytes| bytes.as_slice())
+    }
+
+    pub(super) fn buffer_mut(&mut self) -> std::cell::RefMut<'_, [u8]> {
+        std::cell::RefMut::map(self.bytes.borrow_mut(), |bytes| bytes.as_mut_slice())
+    }
+
+    pub(super) fn references(&self) -> &[i32] {
+        &self.child_ids
+    }
+
+    pub(super) fn as_interior(&self) -> Option<Interior<'_>> {
+        (self.bytes.borrow()[0] == 0).then_some(Interior { node: self })
+    }
+
+    pub(super) fn as_fixed_leaf(&self, record_length: usize) -> Option<FixedLeaf<'_>> {
+        if self.bytes.borrow()[0] != 2 {
+            return None;
+        }
+        let entry_size = KEY_SIZE
+            .checked_add(record_length)
+            .ok_or_else(|| internal("record length overflow"))
+            .ok()?;
+        let end = self
+            .key_count
+            .checked_mul(entry_size)
+            .and_then(|size| size.checked_add(FIXED_LEAF_HEADER_SIZE));
+        let bytes = self.bytes.borrow();
+        if end.is_none_or(|end| end > bytes.len()) {
+            return None;
+        }
+        for index in 1..self.key_count {
+            let offset = FIXED_LEAF_HEADER_SIZE + (index - 1) * entry_size;
+            if read_i64(&bytes, offset) >= read_i64(&bytes, offset + entry_size) {
+                return None;
+            }
+        }
+        Some(FixedLeaf {
+            node: self,
+            entry_size,
+        })
+    }
+
+    pub(super) fn write(&mut self, cache: &mut NodeCache, dirty: bool) -> Result<(), i32> {
+        cache.mark_dirty(self.buffer_id, dirty)
+    }
+}
+
+/// Owns all nodes visited by one engine operation. Bm pins are taken only for
+/// the duration of `get`/`create`; dirty bytes are flushed exactly once by
+/// `release_all`, including on early-error paths.
+pub(crate) struct NodeCache {
+    bm: Arc<Mutex<Bm>>,
+    nodes: HashMap<i32, CachedNode>,
+}
+
+impl NodeCache {
+    pub(super) fn new(bm: Arc<Mutex<Bm>>) -> Self {
+        NodeCache {
+            bm,
+            nodes: HashMap::new(),
+        }
+    }
+
+    pub(super) fn get(&mut self, id: i32) -> Result<Node, i32> {
+        if let Some(cached) = self.nodes.get(&id) {
+            return Ok(Node {
+                buffer_id: id,
+                bytes: Rc::clone(&cached.bytes),
+                dirty: Rc::clone(&cached.dirty),
+                key_count: cached.key_count,
+                child_ids: cached.child_ids.clone(),
+            });
+        }
+        let node = {
+            let mut bm = lock(&self.bm);
+            let bytes = bm
+                .get_buffer(id)
+                .map_err(|error| internal(&error.message().to_owned()))?;
+            // Keep a separate copy for parsing so malformed nodes can still be
+            // released through Bm on the error path.
+            let result = Node::from_bytes(id, bytes.clone());
+            let release = bm.release_buffer(id, &bytes, false, false);
+            match result {
+                Ok(node) => {
+                    release.map_err(|error| internal(&error.message().to_owned()))?;
+                    node
+                }
+                Err(error) => {
+                    let _ = release;
+                    return Err(error);
+                }
+            }
+        };
+        self.nodes.insert(
+            id,
+            CachedNode {
+                bytes: Rc::clone(&node.bytes),
+                dirty: Rc::clone(&node.dirty),
+                key_count: node.key_count,
+                child_ids: node.child_ids.clone(),
+                pinned: false,
+            },
+        );
+        Ok(node)
+    }
+
+    pub(super) fn create(
+        &mut self,
+        node_type: u8,
+        previous_leaf: i32,
+        next_leaf: i32,
+    ) -> Result<Node, i32> {
+        if node_type != 0 && node_type != 2 {
+            return Err(internal("unsupported node type"));
+        }
+        let (id, mut bytes) = {
+            let mut bm = lock(&self.bm);
+            bm.create_buffer()
+                .map_err(|error| internal(&error.message().to_owned()))?
+        };
+        bytes.fill(0);
+        bytes[0] = node_type;
+        if node_type == 2 {
+            write_i32(&mut bytes, 5, previous_leaf);
+            write_i32(&mut bytes, 9, next_leaf);
+        }
+        let mut node = Node::from_bytes(id, bytes)
+            .map_err(|_| internal("failed to initialize node header"))?;
+        self.nodes.insert(
+            id,
+            CachedNode {
+                bytes: Rc::clone(&node.bytes),
+                dirty: Rc::clone(&node.dirty),
+                key_count: node.key_count,
+                child_ids: Vec::new(),
+                pinned: true,
+            },
+        );
+        node.write(self, true)?;
+        Ok(node)
+    }
+
+    pub(super) fn mark_dirty(&mut self, id: i32, dirty: bool) -> Result<(), i32> {
+        let cached = self
+            .nodes
+            .get(&id)
+            .ok_or_else(|| internal("node is not owned by this cache"))?;
+        cached.dirty.set(cached.dirty.get() || dirty);
+        Ok(())
+    }
+
+    pub(super) fn release_all(&mut self) -> Result<(), i32> {
+        let mut first_error = None;
+        for (id, cached) in self.nodes.drain() {
+            if !cached.dirty.get() {
+                continue;
+            }
+            let bytes = cached.bytes.borrow();
+            let mut bm = lock(&self.bm);
+            // Existing nodes were clean-released after reading. Re-pin before
+            // the dirty release; newly created nodes still own their first pin.
+            let _pinned = if cached.pinned {
+                None
+            } else {
+                match bm.get_buffer(id) {
+                    Ok(bytes) => Some(bytes),
+                    Err(error) => {
+                        if first_error.is_none() {
+                            first_error = Some(internal(&error.message().to_owned()));
+                        }
+                        continue;
+                    }
+                }
+            };
+            if let Err(error) = bm.release_buffer(id, &bytes, true, false) {
+                if first_error.is_none() {
+                    first_error = Some(internal(&error.message().to_owned()));
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+}
+
+impl Drop for NodeCache {
+    fn drop(&mut self) {
+        let _ = self.release_all();
+    }
+}
