@@ -270,6 +270,27 @@ mod fixed_put {
     }
 
     #[test]
+    fn full_root_split_updates_new_separator_for_lower_left_minimum() {
+        let keys: Vec<i64> = (0..100).collect();
+        let fixture = Fixture::new();
+        let root = fixture.install(&fixed_leaf_keys(&keys, -1, -1));
+        let mut tree = Tree {
+            fixture,
+            table: 0,
+            root,
+        };
+        tree.table = tree.fixture.open(root);
+        tree.put(-1, true);
+        let children = tree.children();
+        assert_eq!((children[0].0, children[1].0), (-1, 50));
+        assert_eq!(tree.leaf(children[0].1).0, (-1..50).collect::<Vec<_>>());
+        assert_eq!(tree.leaf(children[1].1).0, (50..100).collect::<Vec<_>>());
+        assert_eq!(engine::get_body(tree.table, -1), Ok(Some(body_for(-1))));
+        assert_eq!(engine::get_body(tree.table, 0), Ok(Some(body_for(0))));
+        tree.check_no_pins();
+    }
+
+    #[test]
     fn full_nonrightmost_leaf_splits_at_half_and_preserves_links_and_separator() {
         let keys: Vec<i64> = (0..100).map(|key| key * 2).collect();
         let fixture = Fixture::new();
@@ -361,6 +382,51 @@ mod fixed_put {
         assert_eq!(engine::get_body(tree.table, 8399), Ok(Some(body_for(8399))));
         assert_eq!(engine::get_body(tree.table, 8401), Ok(None));
         tree.check_no_pins();
+    }
+
+    #[test]
+    fn failed_leaf_append_and_split_discard_staged_bytes_and_release_pins() {
+        // old_next passes root-open validation but fails once a split has
+        // staged dirty bytes, exercising operation-error cleanup after staging.
+        for key in [-1, 100] {
+            let keys: Vec<i64> = (0..100).collect();
+            let fixture = Fixture::new();
+            let mut root_bytes = fixed_leaf_keys(&keys, -1, -1);
+            let malformed = fixture.install(&[9; 64]);
+            put_i32(&mut root_bytes, 9, malformed);
+            let root = fixture.install(&root_bytes);
+            let mut tree = Tree {
+                fixture,
+                table: 0,
+                root,
+            };
+            tree.table = tree.fixture.open(root);
+            let mod_count = tree.fixture.bm.lock().unwrap().mod_count();
+            let index_count = tree.fixture.bm.lock().unwrap().index_count();
+            assert_eq!(
+                engine::put_body(tree.table, key, &body_for(key)),
+                Err(GN_E_INTERNAL)
+            );
+            assert_eq!(tree.fixture.bm.lock().unwrap().lock_count(), 0);
+            // Only BufferMgr's empty allocation/free record is committed; no
+            // staged mutation of the original leaf is flushed.
+            assert_eq!(tree.fixture.bm.lock().unwrap().mod_count(), mod_count + 1);
+            assert!(tree.fixture.bm.lock().unwrap().checkpoint().is_ok());
+            assert_eq!(tree.leaf(root), (keys, -1, malformed));
+            assert_eq!(engine::get_body(tree.table, key), Ok(None));
+            assert_eq!(engine::get_body(tree.table, 0), Ok(Some(body_for(0))));
+            assert_eq!(
+                tree.fixture.bm.lock().unwrap().index_count(),
+                index_count + 1
+            );
+            // Abort frees the newly created node as empty through BufferMgr;
+            // no unreferenced populated node remains.
+            let mut bm = tree.fixture.bm.lock().unwrap();
+            assert!(bm.get_buffer(index_count).is_err());
+            drop(bm);
+            assert_eq!(tree.fixture.bm.lock().unwrap().lock_count(), 0);
+            assert!(tree.fixture.bm.lock().unwrap().checkpoint().is_ok());
+        }
     }
 
     #[test]

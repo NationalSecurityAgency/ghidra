@@ -63,18 +63,23 @@ fn node_codec_missing<T>() -> Result<T, i32> {
     Err(internal("node codec not implemented"))
 }
 
-/// Run a node operation and release every dirty/clean buffer on every path.
+/// Run a node operation, discarding staged bytes on error and flushing only
+/// successful results. The caller publishes mutation results only after this
+/// returns `Ok`; a release failure leaves the old root published and any physical
+/// cleanup/recovery to BufferMgr.
 fn with_node_cache<T>(
     engine: &Engine,
     body: impl FnOnce(&mut NodeCache) -> Result<T, i32>,
 ) -> Result<T, i32> {
     let mut cache = NodeCache::new(Arc::clone(&engine.bm));
-    let result = body(&mut cache);
-    let release = cache.release_all();
-    match (result, release) {
-        (Err(error), _) => Err(error),
-        (Ok(_), Err(error)) => Err(error),
-        (Ok(value), Ok(())) => Ok(value),
+    match body(&mut cache) {
+        Ok(value) => cache.release_all().map(|()| value),
+        Err(error) => {
+            // Preserve the operation error; a failed abort is a BufferMgr-level
+            // failure and must not cause a dirty reflush during cache drop.
+            let _ = cache.abort();
+            Err(error)
+        }
     }
 }
 
@@ -476,15 +481,22 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
                 target.insert(index, key, body);
                 target.node.write(cache, true)?;
                 if index == 0 {
-                    change_minimum(cache, &path, key)?;
+                    if path.is_empty() {
+                        let root_node = cache.get(root)?;
+                        let mut root_interior = root_node.as_interior().unwrap();
+                        root_interior.set_key(0, key);
+                        root_node.write(cache, true)?;
+                    } else {
+                        change_minimum(cache, &path, key)?;
+                    }
                 }
                 return Ok((root, true));
             }
         });
-        result.map(|(root, inserted)| {
-            engine.root = root;
-            (root, inserted)
-        })
+        // `with_node_cache` has flushed successfully; only now publish the root.
+        let (root, inserted) = result?;
+        engine.root = root;
+        Ok((root, inserted))
     })
 }
 

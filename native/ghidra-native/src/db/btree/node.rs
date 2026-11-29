@@ -39,6 +39,7 @@ pub(super) fn write_i32(bytes: &mut [u8], offset: usize, value: i32) {
 
 struct CachedNode {
     bytes: Rc<RefCell<Vec<u8>>>,
+    original_bytes: Vec<u8>,
     dirty: Rc<Cell<bool>>,
     child_ids: Vec<i32>,
     pinned: bool,
@@ -172,8 +173,8 @@ impl Node {
 }
 
 /// Owns all nodes visited by one engine operation. Bm pins are taken only for
-/// the duration of `get`/`create`; dirty bytes are flushed exactly once by
-/// `release_all`, including on early-error paths.
+/// the duration of `get`/`create`; dirty bytes are flushed exactly once by an
+/// explicit successful `release_all`. Aborted operations discard staged bytes.
 pub(crate) struct NodeCache {
     bm: Arc<Mutex<Bm>>,
     nodes: HashMap<i32, CachedNode>,
@@ -220,6 +221,7 @@ impl NodeCache {
             id,
             CachedNode {
                 bytes: Rc::clone(&node.bytes),
+                original_bytes: node.bytes.borrow().clone(),
                 dirty: Rc::clone(&node.dirty),
                 child_ids: node.child_ids.clone(),
                 pinned: false,
@@ -254,6 +256,7 @@ impl NodeCache {
             id,
             CachedNode {
                 bytes: Rc::clone(&node.bytes),
+                original_bytes: node.bytes.borrow().clone(),
                 dirty: Rc::clone(&node.dirty),
                 child_ids: Vec::new(),
                 pinned: true,
@@ -272,6 +275,8 @@ impl NodeCache {
         Ok(())
     }
 
+    /// Release every staged node as dirty, preserving BufferMgr's ownership of
+    /// physical undo/redo. The caller must not publish a new root if this fails.
     pub(super) fn release_all(&mut self) -> Result<(), i32> {
         let mut first_error = None;
         for (id, cached) in self.nodes.drain() {
@@ -303,10 +308,52 @@ impl NodeCache {
         }
         first_error.map_or(Ok(()), Err)
     }
+
+    /// Discard every staged mutation and release all owned buffers. Existing
+    /// nodes are restored and clean-released; newly created nodes are freed as
+    /// empty through BufferMgr, which retains sole ownership of physical undo/redo
+    /// and of the allocation/free records. No populated node or partial linkage
+    /// is published by an aborted operation.
+    pub(super) fn abort(&mut self) -> Result<(), i32> {
+        let mut first_error = None;
+        for (id, cached) in self.nodes.drain() {
+            let pinned;
+            let result = if cached.pinned {
+                pinned = None;
+                // A new buffer has no pre-existing Bm cache node. Its first
+                // release must be dirty; empty=true returns the id to the free list.
+                lock(&self.bm).release_buffer(id, &cached.original_bytes, true, true)
+            } else {
+                pinned = {
+                    let mut bm = lock(&self.bm);
+                    match bm.get_buffer(id) {
+                        Ok(bytes) => Some(bytes),
+                        Err(error) => {
+                            if first_error.is_none() {
+                                first_error = Some(internal(&error.message().to_owned()));
+                            }
+                            continue;
+                        }
+                    }
+                };
+                // Restored bytes are clean, so Bm does not stage a modification.
+                lock(&self.bm).release_buffer(id, &cached.original_bytes, false, false)
+            };
+            if let Err(error) = result {
+                if first_error.is_none() {
+                    first_error = Some(internal(&error.message().to_owned()));
+                }
+            }
+            drop(pinned);
+        }
+        first_error.map_or(Ok(()), Err)
+    }
 }
 
 impl Drop for NodeCache {
     fn drop(&mut self) {
-        let _ = self.release_all();
+        // Never commit implicitly on early return or panic. Successful callers
+        // explicitly call `release_all` before publishing their result.
+        let _ = self.abort();
     }
 }
