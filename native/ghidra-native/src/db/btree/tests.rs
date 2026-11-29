@@ -1,4 +1,5 @@
-//! Task 2 golden vectors and persistent fixed-node read-path tests.
+//! Task 2 golden vectors and persistent fixed-node read-path tests,
+//! plus Task 3 Java-compatible fixed-record insertion vectors.
 
 use std::sync::{Arc, Mutex};
 
@@ -87,6 +88,14 @@ impl Fixture {
         id
     }
 
+    fn replace(&self, id: i32, bytes: &[u8]) {
+        let mut bm = self.bm.lock().unwrap();
+        let mut buffer = bm.get_buffer(id).unwrap();
+        assert!(bytes.len() <= buffer.len());
+        buffer[..bytes.len()].copy_from_slice(bytes);
+        bm.release_buffer(id, &buffer, true, false).unwrap();
+    }
+
     fn open(&self, root: i32) -> u64 {
         engine::open_table(self.handle, root, 7, &[4], Some(2)).expect("open table")
     }
@@ -117,6 +126,277 @@ fn install_tree(fixture: &Fixture) -> i32 {
     );
     assert_eq!(i64::from_be_bytes(root[17..25].try_into().unwrap()), -4);
     fixture.install(&root)
+}
+
+// Hand-encoded from FixedRecNode's layout, including leaf links. Capacity is
+// exactly one 1019-byte Bm payload; keys are consecutive integers starting at 0.
+fn fixed_leaf_keys(keys: &[i64], previous: i32, next: i32) -> Vec<u8> {
+    let mut buf = vec![0xa5; 1019];
+    buf[TYPE_OFFSET] = 2;
+    put_i32(&mut buf, COUNT_OFFSET, keys.len() as i32);
+    put_i32(&mut buf, 5, previous);
+    put_i32(&mut buf, 9, next);
+    for (index, key) in keys.iter().enumerate() {
+        let offset = LEAF_HEADER + index * 10;
+        put_i64(&mut buf, offset, *key);
+        buf[offset + KEY_SIZE..offset + 10].copy_from_slice(&body_for(*key));
+    }
+    buf
+}
+
+fn interior_children(children: &[(i64, i32)]) -> Vec<u8> {
+    let mut buf = vec![0x5a; 1019];
+    buf[TYPE_OFFSET] = 0;
+    put_i32(&mut buf, COUNT_OFFSET, children.len() as i32);
+    for (index, (key, child)) in children.iter().enumerate() {
+        put_i64(&mut buf, INTERIOR_HEADER + index * INTERIOR_ENTRY, *key);
+        put_i32(
+            &mut buf,
+            INTERIOR_HEADER + index * INTERIOR_ENTRY + KEY_SIZE,
+            *child,
+        );
+    }
+    buf
+}
+
+fn body_for(key: i64) -> Vec<u8> {
+    vec![key as u8, (key >> 8) as u8]
+}
+
+mod fixed_put {
+    use super::*;
+
+    struct Tree {
+        fixture: Fixture,
+        table: u64,
+        root: i32,
+    }
+
+    impl Tree {
+        fn new(root: i32) -> Self {
+            let fixture = Fixture::new();
+            let table = fixture.open(root);
+            Self {
+                fixture,
+                table,
+                root,
+            }
+        }
+
+        fn put(&mut self, key: i64, inserted: bool) {
+            let (root, actual_inserted) =
+                engine::put_body(self.table, key, &body_for(key)).expect("put body");
+            assert_eq!(actual_inserted, inserted);
+            self.root = root;
+        }
+
+        fn leaf(&self, id: i32) -> (Vec<i64>, i32, i32) {
+            let mut cache = NodeCache::new(Arc::clone(&self.fixture.bm));
+            let node = cache.get(id).unwrap();
+            let leaf = node.as_fixed_leaf(2).unwrap();
+            let result = (
+                (0..leaf.key_count()).map(|index| leaf.key(index)).collect(),
+                leaf.previous_leaf(),
+                leaf.next_leaf(),
+            );
+            cache.release_all().unwrap();
+            assert_eq!(self.fixture.bm.lock().unwrap().lock_count(), 0);
+            result
+        }
+
+        fn children_of(&self, id: i32) -> Vec<(i64, i32)> {
+            let mut cache = NodeCache::new(Arc::clone(&self.fixture.bm));
+            let node = cache.get(id).unwrap();
+            let interior = node.as_interior().unwrap();
+            let result = (0..interior.key_count())
+                .map(|index| (interior.key(index), interior.child(index)))
+                .collect();
+            cache.release_all().unwrap();
+            result
+        }
+
+        fn children(&self) -> Vec<(i64, i32)> {
+            self.children_of(self.root)
+        }
+
+        fn check_no_pins(&self) {
+            assert_eq!(self.fixture.bm.lock().unwrap().lock_count(), 0);
+            assert!(self.fixture.bm.lock().unwrap().checkpoint().unwrap());
+        }
+    }
+
+    #[test]
+    fn empty_table_insert_and_update_return_root_and_inserted_flag() {
+        let mut tree = Tree::new(-1);
+        tree.put(7, true);
+        assert!(tree.root >= 0);
+        let (keys, previous, next) = tree.leaf(tree.root);
+        assert_eq!(keys, [7]);
+        assert_eq!((previous, next), (-1, -1));
+        assert_eq!(engine::get_body(tree.table, 7), Ok(Some(body_for(7))));
+        tree.put(7, false);
+        assert_eq!(engine::get_body(tree.table, 7), Ok(Some(body_for(7))));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn inserts_into_existing_empty_leaf_and_updates_existing_record() {
+        let mut tree = Tree::new(-1);
+        tree.put(-5, true);
+        tree.put(-5, false);
+        tree.put(0, true);
+        assert_eq!(tree.leaf(tree.root).0, [-5, 0]);
+        assert_eq!(engine::get_body(tree.table, -5), Ok(Some(body_for(-5))));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn full_rightmost_leaf_appends_one_record_leaf() {
+        let keys: Vec<i64> = (0..100).collect();
+        let fixture = Fixture::new();
+        let root = fixture.install(&fixed_leaf_keys(&keys, -1, -1));
+        let mut tree = Tree {
+            fixture,
+            table: 0,
+            root,
+        };
+        tree.table = tree.fixture.open(root);
+        tree.put(100, true);
+        let children = tree.children();
+        assert_eq!(children, [(0, root), (100, children[1].1)]);
+        assert_eq!(tree.leaf(children[0].1), (keys, -1, children[1].1));
+        assert_eq!(tree.leaf(children[1].1), (vec![100], children[0].1, -1));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn full_nonrightmost_leaf_splits_at_half_and_preserves_links_and_separator() {
+        let keys: Vec<i64> = (0..100).map(|key| key * 2).collect();
+        let fixture = Fixture::new();
+        let mut left_bytes = fixed_leaf_keys(&keys, -1, -1);
+        let left = fixture.install(&left_bytes);
+        let right = fixture.install(&fixed_leaf_keys(&[1000], left, -1));
+        put_i32(&mut left_bytes, 9, right);
+        fixture.replace(left, &left_bytes);
+        let root = fixture.install(&interior_children(&[(0, left), (1000, right)]));
+        let mut tree = Tree {
+            fixture,
+            table: 0,
+            root,
+        };
+        tree.table = tree.fixture.open(root);
+        tree.put(1, true);
+        let children = tree.children();
+        assert_eq!(children.len(), 3);
+        assert_eq!(
+            (children[0].0, children[1].0, children[2].0),
+            (0, 100, 1000)
+        );
+        let middle = children[1].1;
+        let mut expected_left: Vec<i64> = (0..50).map(|key| key * 2).collect();
+        expected_left.insert(1, 1);
+        assert_eq!(tree.leaf(left).0, expected_left);
+        assert_eq!(tree.leaf(left).1, -1);
+        assert_eq!(tree.leaf(left).2, middle);
+        assert_eq!(
+            tree.leaf(middle).0,
+            (50..100).map(|key| key * 2).collect::<Vec<_>>()
+        );
+        assert_eq!(tree.leaf(middle).1, left);
+        assert_eq!(tree.leaf(middle).2, right);
+        assert_eq!(tree.leaf(right), (vec![1000], middle, -1));
+        for key in 0..100 {
+            assert_eq!(
+                engine::get_body(tree.table, key * 2 + 1),
+                Ok((key == 0).then(|| body_for(1)))
+            );
+        }
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn full_interior_splits_and_creates_two_child_root() {
+        let fixture = Fixture::new();
+        let mut leaves = Vec::new();
+        let mut children = Vec::new();
+        for index in 0..84 {
+            let previous = leaves.last().copied().unwrap_or(-1);
+            let keys: Vec<i64> = if index == 83 {
+                (8300..8400).collect()
+            } else {
+                vec![index * 100]
+            };
+            let id = fixture.install(&fixed_leaf_keys(&keys, previous, -1));
+            leaves.push(id);
+            children.push((index * 100, id));
+        }
+        // Fill the final leaf so appending 8400 creates a child and forces the
+        // already-full root interior node to split.
+        let root = fixture.install(&interior_children(&children));
+        let mut tree = Tree {
+            fixture,
+            table: 0,
+            root,
+        };
+        tree.table = tree.fixture.open(root);
+        tree.put(8400, true);
+        let roots = tree.children();
+        assert_eq!(roots.len(), 2);
+        assert_eq!((roots[0].0, roots[1].0), (0, 4200));
+        assert_eq!(roots[0].1, root);
+        let left = tree.children_of(roots[0].1);
+        let right = tree.children_of(roots[1].1);
+        assert_eq!(left.len(), 42);
+        assert_eq!(right.len(), 43);
+        assert_eq!(left[0].0, 0);
+        assert_eq!(left[41].0, 4100);
+        assert_eq!(right[0].0, 4200);
+        assert_eq!(right[41].0, 8300);
+        assert_eq!(right[42].0, 8400);
+        assert_ne!(right[42].1, root);
+        assert_ne!(right[42].1, right[41].1);
+        assert_eq!(tree.leaf(right[41].1).0, (8300..8400).collect::<Vec<_>>());
+        assert_eq!(tree.leaf(right[42].1).0, [8400]);
+        assert_eq!(engine::get_body(tree.table, 8400), Ok(Some(body_for(8400))));
+        assert_eq!(engine::get_body(tree.table, 8399), Ok(Some(body_for(8399))));
+        assert_eq!(engine::get_body(tree.table, 8401), Ok(None));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn java_golden_ascending_sequence_matches_leaf_counts_and_separators() {
+        let mut tree = Tree::new(-1);
+        for key in 0..200 {
+            tree.put(key, true);
+        }
+        let children = tree.children();
+        assert_eq!(
+            children.iter().map(|entry| entry.0).collect::<Vec<_>>(),
+            [0, 100]
+        );
+        let first: Vec<i64> = (0..100).collect();
+        let second: Vec<i64> = (100..200).collect();
+        assert_eq!(tree.leaf(children[0].1), (first.clone(), -1, children[1].1));
+        assert_eq!(tree.leaf(children[1].1), (second, children[0].1, -1));
+        for key in 0..200 {
+            assert_eq!(engine::get_body(tree.table, key), Ok(Some(body_for(key))));
+        }
+        assert_eq!(engine::get_body(tree.table, 200), Ok(None));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn rejects_wrong_record_length_without_changing_root_or_leaking_pins() {
+        let mut tree = Tree::new(-1);
+        let (root, inserted) = engine::put_body(tree.table, 1, &body_for(1)).expect("initial put");
+        assert!(inserted);
+        tree.root = root;
+        assert_eq!(engine::put_body(tree.table, 2, &[0; 3]), Err(GN_E_INTERNAL));
+        assert_eq!(tree.root, root);
+        assert_eq!(engine::get_body(tree.table, 2), Ok(None));
+        assert_eq!(tree.fixture.bm.lock().unwrap().lock_count(), 0);
+        tree.check_no_pins();
+    }
 }
 
 mod node_codec {
@@ -266,7 +546,7 @@ mod node_codec {
         cache.release_all().unwrap();
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
 
-        let mut node = cache.create(2, -1, -1).unwrap();
+        let node = cache.create(2, -1, -1).unwrap();
         assert_eq!(node.buffer_id(), id + 1, "installed id={id}");
         assert_eq!(node.buffer()[0], 2);
         assert_eq!(node.as_fixed_leaf(2).unwrap().key_count(), 0);
@@ -281,7 +561,7 @@ mod node_codec {
         let fixture = Fixture::new();
         let id = fixture.install(&fixed_leaf_golden(2));
         let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
-        let mut node = cache.get(id).unwrap();
+        let node = cache.get(id).unwrap();
         node.write(&mut cache, true).unwrap();
         drop(node);
         cache.release_all().unwrap();

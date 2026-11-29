@@ -40,7 +40,6 @@ pub(super) fn write_i32(bytes: &mut [u8], offset: usize, value: i32) {
 struct CachedNode {
     bytes: Rc<RefCell<Vec<u8>>>,
     dirty: Rc<Cell<bool>>,
-    key_count: usize,
     child_ids: Vec<i32>,
     pinned: bool,
 }
@@ -52,7 +51,6 @@ pub(crate) struct Node {
     buffer_id: i32,
     pub(super) bytes: Rc<RefCell<Vec<u8>>>,
     dirty: Rc<Cell<bool>>,
-    key_count: usize,
     child_ids: Vec<i32>,
 }
 
@@ -107,13 +105,17 @@ impl Node {
             buffer_id,
             bytes: Rc::new(RefCell::new(bytes)),
             dirty,
-            key_count,
             child_ids,
         })
     }
 
     pub(super) fn key_count(&self) -> usize {
-        self.key_count
+        read_i32(&self.bytes.borrow(), 1) as usize
+    }
+
+    pub(super) fn set_key_count(&self, count: usize) {
+        let count = i32::try_from(count).expect("node key count exceeds i32");
+        write_i32(&mut self.bytes.borrow_mut(), 1, count);
     }
 
     pub(super) fn buffer_id(&self) -> i32 {
@@ -144,15 +146,15 @@ impl Node {
             .checked_add(record_length)
             .ok_or_else(|| internal("record length overflow"))
             .ok()?;
-        let end = self
-            .key_count
+        let key_count = self.key_count();
+        let end = key_count
             .checked_mul(entry_size)
             .and_then(|size| size.checked_add(FIXED_LEAF_HEADER_SIZE));
         let bytes = self.bytes.borrow();
         if end.is_none_or(|end| end > bytes.len()) {
             return None;
         }
-        for index in 1..self.key_count {
+        for index in 1..key_count {
             let offset = FIXED_LEAF_HEADER_SIZE + (index - 1) * entry_size;
             if read_i64(&bytes, offset) >= read_i64(&bytes, offset + entry_size) {
                 return None;
@@ -164,7 +166,7 @@ impl Node {
         })
     }
 
-    pub(super) fn write(&mut self, cache: &mut NodeCache, dirty: bool) -> Result<(), i32> {
+    pub(super) fn write(&self, cache: &mut NodeCache, dirty: bool) -> Result<(), i32> {
         cache.mark_dirty(self.buffer_id, dirty)
     }
 }
@@ -191,7 +193,6 @@ impl NodeCache {
                 buffer_id: id,
                 bytes: Rc::clone(&cached.bytes),
                 dirty: Rc::clone(&cached.dirty),
-                key_count: cached.key_count,
                 child_ids: cached.child_ids.clone(),
             });
         }
@@ -220,7 +221,6 @@ impl NodeCache {
             CachedNode {
                 bytes: Rc::clone(&node.bytes),
                 dirty: Rc::clone(&node.dirty),
-                key_count: node.key_count,
                 child_ids: node.child_ids.clone(),
                 pinned: false,
             },
@@ -248,14 +248,13 @@ impl NodeCache {
             write_i32(&mut bytes, 5, previous_leaf);
             write_i32(&mut bytes, 9, next_leaf);
         }
-        let mut node = Node::from_bytes(id, bytes)
+        let node = Node::from_bytes(id, bytes)
             .map_err(|_| internal("failed to initialize node header"))?;
         self.nodes.insert(
             id,
             CachedNode {
                 bytes: Rc::clone(&node.bytes),
                 dirty: Rc::clone(&node.dirty),
-                key_count: node.key_count,
                 child_ids: Vec::new(),
                 pinned: true,
             },

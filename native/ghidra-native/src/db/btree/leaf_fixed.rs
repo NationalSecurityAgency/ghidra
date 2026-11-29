@@ -35,6 +35,49 @@ impl FixedLeaf<'_> {
         read_i32(&self.node.bytes.borrow(), 9)
     }
 
+    pub(super) fn set_links(&mut self, previous: i32, next: i32) {
+        let mut bytes = self.node.bytes.borrow_mut();
+        super::node::write_i32(&mut bytes, 5, previous);
+        super::node::write_i32(&mut bytes, 9, next);
+    }
+
+    pub(super) fn insert(&mut self, index: usize, key: i64, body: &[u8]) {
+        assert!(index <= self.key_count());
+        assert_eq!(body.len() + KEY_SIZE, self.entry_size);
+        let count = self.key_count();
+        let mut bytes = self.node.bytes.borrow_mut();
+        let end = 13 + count * self.entry_size;
+        let start = 13 + index * self.entry_size;
+        bytes.copy_within(start..end, start + self.entry_size);
+        bytes[start..start + KEY_SIZE].copy_from_slice(&key.to_be_bytes());
+        bytes[start + KEY_SIZE..start + self.entry_size].copy_from_slice(body);
+        drop(bytes);
+        self.node.set_key_count(count + 1);
+    }
+
+    pub(super) fn update(&mut self, index: usize, body: &[u8]) {
+        assert!(index < self.key_count());
+        assert_eq!(body.len() + KEY_SIZE, self.entry_size);
+        let start = self.offset(index) + KEY_SIZE;
+        self.node.bytes.borrow_mut()[start..start + body.len()].copy_from_slice(body);
+    }
+
+    /// FixedRecNode.splitData: move the right half to an empty right leaf.
+    pub(super) fn split_data(&mut self, right: &mut FixedLeaf<'_>) {
+        assert_eq!(right.key_count(), 0);
+        assert_eq!(right.entry_size, self.entry_size);
+        let split = self.key_count() / 2;
+        let count = self.key_count() - split;
+        let len = count * self.entry_size;
+        let source = 13 + split * self.entry_size;
+        let target_len = right.node.bytes.borrow().len();
+        assert!(13 + len <= target_len);
+        right.node.bytes.borrow_mut()[13..13 + len]
+            .copy_from_slice(&self.node.bytes.borrow()[source..source + len]);
+        self.node.set_key_count(split);
+        right.node.set_key_count(count);
+    }
+
     pub(super) fn references(&self) -> &[i32] {
         &[]
     }

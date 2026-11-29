@@ -139,6 +139,16 @@ fn with_engine<T>(table: u64, body: impl FnOnce(&Engine) -> Result<T, i32>) -> R
     body(&engine)
 }
 
+fn with_engine_mut<T>(
+    table: u64,
+    body: impl FnOnce(&mut Engine) -> Result<T, i32>,
+) -> Result<T, i32> {
+    let cell = table_cell(table)?;
+    let mut engine = lock(&cell);
+    validate_bm(&engine)?;
+    body(&mut engine)
+}
+
 pub(crate) fn ensure_linked() -> Result<(), i32> {
     Ok(())
 }
@@ -212,6 +222,96 @@ pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
     Ok(())
 }
 
+/// Propagate a changed minimum up only the left spine (Java keyChanged).
+fn change_minimum(cache: &mut NodeCache, path: &[(i32, usize)], new_key: i64) -> Result<(), i32> {
+    for depth in (0..path.len()).rev() {
+        let (parent_id, child_index) = path[depth];
+        if child_index != 0 {
+            break;
+        }
+        let parent = cache.get(parent_id)?;
+        parent
+            .as_interior()
+            .ok_or_else(|| internal("invalid parent during minimum-key change"))?
+            .set_key(0, new_key);
+        parent.write(cache, true)?;
+    }
+    Ok(())
+}
+
+fn new_root(
+    cache: &mut NodeCache,
+    left_key: i64,
+    left: i32,
+    right_key: i64,
+    right: i32,
+) -> Result<i32, i32> {
+    let root = cache.create(0, -1, -1)?;
+    root.as_interior().unwrap().insert_entry(0, left_key, left);
+    root.as_interior()
+        .unwrap()
+        .insert_entry(1, right_key, right);
+    root.write(cache, true)?;
+    Ok(root.buffer_id())
+}
+
+/// Insert a right sibling at its parent, splitting interior nodes bottom-up.
+/// `path` excludes the leaf and runs from root to the leaf's direct parent.
+fn append_child(
+    cache: &mut NodeCache,
+    path: &mut Vec<(i32, usize)>,
+    current_root: i32,
+    key: i64,
+    right: i32,
+) -> Result<i32, i32> {
+    let Some((parent_id, _)) = path.pop() else {
+        return Err(internal("child insert reached above the root"));
+    };
+    let parent = cache.get(parent_id)?;
+    let mut interior = parent
+        .as_interior()
+        .ok_or_else(|| internal("invalid parent during child insert"))?;
+    if interior.insert_space().is_some() {
+        let index = -(interior.key_index(key) + 1) as usize;
+        interior.insert_entry(index, key, right);
+        parent.write(cache, true)?;
+        return Ok(current_root);
+    }
+
+    let right_parent = cache.create(0, -1, -1)?;
+    let right_key = parent
+        .as_interior()
+        .unwrap()
+        .split_data(&mut right_parent.as_interior().unwrap());
+    let left_parent_id = parent.buffer_id();
+    let right_parent_id = right_parent.buffer_id();
+    // LongKeyInteriorNode.split: compare the new child against the promoted
+    // right minimum, then insert into the appropriate half.
+    if key < right_key {
+        let index = -(parent.as_interior().unwrap().key_index(key) + 1) as usize;
+        parent
+            .as_interior()
+            .unwrap()
+            .insert_entry(index, key, right);
+    } else {
+        let index = -(right_parent.as_interior().unwrap().key_index(key) + 1) as usize;
+        right_parent
+            .as_interior()
+            .unwrap()
+            .insert_entry(index, key, right);
+    }
+    parent.write(cache, true)?;
+    right_parent.write(cache, true)?;
+    drop(parent);
+    drop(right_parent);
+    if path.is_empty() {
+        let left_key = cache.get(left_parent_id)?.as_interior().unwrap().key(0);
+        new_root(cache, left_key, left_parent_id, right_key, right_parent_id)
+    } else {
+        append_child(cache, path, current_root, right_key, right_parent_id)
+    }
+}
+
 fn lookup_body(engine: &Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
     if engine.root < 0 {
         return Ok(None);
@@ -245,8 +345,147 @@ pub(crate) fn get_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
     with_engine(table, |engine| lookup_body(engine, key))
 }
 
-pub(crate) fn put_body(table: u64, _key: i64, _body: &[u8]) -> Result<(i32, bool), i32> {
-    with_engine(table, |_| mutation_missing())
+pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+    with_engine_mut(table, |engine| {
+        if engine.field_types != [4] {
+            return Err(internal("only long-key tables are supported"));
+        }
+        let length = record_length(engine)?;
+        if body.len() != length {
+            return Err(internal("record body does not match fixed record length"));
+        }
+        let result = with_node_cache(engine, |cache| {
+            if engine.root < 0 {
+                let leaf = cache.create(2, -1, -1)?;
+                leaf.as_fixed_leaf(length).unwrap().insert(0, key, body);
+                leaf.write(cache, true)?;
+                return Ok((leaf.buffer_id(), true));
+            }
+
+            // Descend without pins; retain only the route for separator changes
+            // and bottom-up split propagation.
+            let mut id = engine.root;
+            let mut path = Vec::new();
+            let mut visited = HashSet::new();
+            loop {
+                if !visited.insert(id) {
+                    return Err(internal("cycle in node tree"));
+                }
+                let node = cache.get(id)?;
+                if let Some(interior) = node.as_interior() {
+                    if interior.key_count() < 2 {
+                        return Err(internal("interior node has fewer than two children"));
+                    }
+                    let index = interior.find_child(key);
+                    path.push((id, index));
+                    id = interior.child(index);
+                    continue;
+                }
+                let leaf = node;
+                let mut leaf = leaf
+                    .as_fixed_leaf(length)
+                    .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
+                let index = leaf.key_index(key);
+                if index >= 0 {
+                    leaf.update(index as usize, body);
+                    leaf.node.write(cache, true)?;
+                    return Ok((engine.root, false));
+                }
+                let index = -(index + 1) as usize;
+                if leaf.insert_space(index).is_some() {
+                    leaf.insert(index, key, body);
+                    leaf.node.write(cache, true)?;
+                    if index == 0 {
+                        change_minimum(cache, &path, key)?;
+                    }
+                    return Ok((engine.root, true));
+                }
+
+                let leaf_id = leaf.node.buffer_id();
+                if index == leaf.key_count() {
+                    // Java's special case: append a one-record right leaf.
+                    let old_next = leaf.next_leaf();
+                    let right = cache.create(2, leaf_id, old_next)?;
+                    right.as_fixed_leaf(length).unwrap().insert(0, key, body);
+                    leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+                    leaf.node.write(cache, true)?;
+                    if old_next >= 0 {
+                        let sibling = cache.get(old_next)?;
+                        let mut sibling_leaf = sibling.as_fixed_leaf(length).ok_or_else(|| {
+                            internal("invalid next leaf during leaf split or append")
+                        })?;
+                        let next = sibling_leaf.next_leaf();
+                        sibling_leaf.set_links(right.buffer_id(), next);
+                        sibling.write(cache, true)?;
+                    }
+                    let root = if path.is_empty() {
+                        new_root(cache, leaf.key(0), leaf_id, key, right.buffer_id())?
+                    } else {
+                        append_child(
+                            cache,
+                            &mut path.clone(),
+                            engine.root,
+                            key,
+                            right.buffer_id(),
+                        )?
+                    };
+                    right.write(cache, true)?;
+                    return Ok((root, true));
+                }
+
+                // Java LongKeyRecordNode.split, then FixedRecNode.splitData.
+                let old_next = leaf.next_leaf();
+                let right = cache.create(2, leaf_id, old_next)?;
+                leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+                leaf.node.write(cache, true)?;
+                if old_next >= 0 {
+                    let sibling = cache.get(old_next)?;
+                    let mut sibling_leaf = sibling
+                        .as_fixed_leaf(length)
+                        .ok_or_else(|| internal("invalid next leaf during leaf split or append"))?;
+                    let next = sibling_leaf.next_leaf();
+                    sibling_leaf.set_links(right.buffer_id(), next);
+                    sibling.write(cache, true)?;
+                }
+                let mut right_leaf = right.as_fixed_leaf(length).unwrap();
+                leaf.split_data(&mut right_leaf);
+                right.write(cache, true)?;
+                let right_key = right_leaf.key(0);
+                let root = if path.is_empty() {
+                    new_root(cache, leaf.key(0), leaf_id, right_key, right.buffer_id())?
+                } else {
+                    append_child(
+                        cache,
+                        &mut path.clone(),
+                        engine.root,
+                        right_key,
+                        right.buffer_id(),
+                    )?
+                };
+                // Complete insertion in the leaf selected by the new separator.
+                let leaf_id = if key < right_key {
+                    leaf_id
+                } else {
+                    right.buffer_id()
+                };
+                let target = cache.get(leaf_id)?;
+                let mut target = target
+                    .as_fixed_leaf(length)
+                    .ok_or_else(|| internal("invalid split leaf"))?;
+                let index = -(target.key_index(key) + 1) as usize;
+                target.insert(index, key, body);
+                target.node.write(cache, true)?;
+                if index == 0 {
+                    change_minimum(cache, &path, key)?;
+                }
+                return Ok((root, true));
+            }
+        });
+        result.map(|(root, inserted)| {
+            engine.root = root;
+            (root, inserted)
+        })
+    })
 }
 
 pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
