@@ -3,6 +3,8 @@
 <!-- Set up x86 16-bit in real mode -->
 <processor_spec>
   <properties>
+    <property key="relativeSegmentContext" value="codeSegment"/>
+    <property key="relativeSegmentValidContext" value="segmentRelative"/>
     <property key="useOperandReferenceAnalyzerSwitchTables" value="true"/>
     <property key="useropLibs" value="x86"/>
   </properties>

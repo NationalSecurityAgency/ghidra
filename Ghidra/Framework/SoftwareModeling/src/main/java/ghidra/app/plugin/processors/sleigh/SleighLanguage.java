@@ -57,6 +57,32 @@ import utilities.util.FileUtilities;
 
 public class SleighLanguage implements Language {
 
+
+	/**
+	 * Return the optional decoder context derived from a segmented code address.
+	 * The value belongs to this address and is never written to program context.
+	 *
+	 * @param address is the address being decoded or assembled
+	 * @return partial context for the address, or null if the language has no such context
+	 */
+	RegisterValue getAddressContext(Address address) {
+		if (!(address instanceof SegmentedAddress segmented)) {
+			return null;
+		}
+		String segmentName = getProperty("relativeSegmentContext");
+		String validName = getProperty("relativeSegmentValidContext");
+		if (segmentName == null || validName == null) {
+			return null;
+		}
+		Register segmentReg = getRegister(segmentName);
+		Register validReg = getRegister(validName);
+		if (segmentReg == null || validReg == null) {
+			throw new SleighException("Unknown relative branch segment context register");
+		}
+		return new RegisterValue(segmentReg, BigInteger.valueOf(segmented.getSegment()))
+				.combineValues(new RegisterValue(validReg, BigInteger.ONE));
+	}
+
 	private Map<CompilerSpecID, SleighCompilerSpecDescription> compilerSpecDescriptions;
 	private HashMap<CompilerSpecID, BasicCompilerSpec> compilerSpecs;
 	private List<InjectPayloadSleigh> additionalInject = null;
