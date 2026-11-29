@@ -12,6 +12,8 @@ mod interior;
 pub(crate) mod leaf_fixed;
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) mod node;
+#[cfg(any(test, not(feature = "test-table-engine")))]
+mod stats;
 
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) use node::Node;

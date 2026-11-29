@@ -658,7 +658,11 @@ pub extern "C" fn gn_table_is_consistent(
             set_err("cancelled", GN_E_CANCELLED);
             return GN_E_CANCELLED;
         }
-        match table::is_consistent(table) {
+        #[cfg(any(test, feature = "test-table-engine"))]
+        let result = table::is_consistent(table);
+        #[cfg(not(any(test, feature = "test-table-engine")))]
+        let result = crate::db::btree::engine::is_consistent_with_cancel(table, &cancel);
+        match result {
             Ok(consistent) => {
                 if cancel() {
                     set_err("cancelled", GN_E_CANCELLED);
@@ -872,6 +876,12 @@ mod tests {
 
     unsafe extern "C" fn cancel(_ctx: *mut c_void) -> i32 {
         1
+    }
+
+    unsafe extern "C" fn cancel_on_second_check(ctx: *mut c_void) -> i32 {
+        let checks = &mut *(ctx as *mut std::cell::Cell<u32>);
+        checks.set(checks.get() + 1);
+        i32::from(checks.get() >= 2)
     }
 
     #[test]
@@ -1264,6 +1274,20 @@ mod tests {
             GN_E_CANCELLED
         );
         assert_eq!(consistent, 9);
+
+        let checks = std::cell::Cell::new(0u32);
+        let monitor = GnMonitor {
+            is_cancelled: Some(cancel_on_second_check),
+            ctx: std::ptr::addr_of!(checks).cast_mut().cast(),
+        };
+        let mut consistent = 9u8;
+        assert_eq!(
+            gn_table_is_consistent(table, &monitor, &mut consistent),
+            GN_E_CANCELLED
+        );
+        assert_eq!(checks.get(), 2);
+        assert_eq!(consistent, 9, "mid-check cancellation writes no verdict");
+
         assert_eq!(
             gn_table_is_consistent(table, std::ptr::null(), std::ptr::null_mut()),
             GN_E_ILLEGAL_ARG

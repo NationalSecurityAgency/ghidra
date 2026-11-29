@@ -80,10 +80,6 @@ fn internal(message: &str) -> i32 {
     GN_E_INTERNAL
 }
 
-fn node_codec_missing<T>() -> Result<T, i32> {
-    Err(internal("node codec not implemented"))
-}
-
 /// Run a node operation, discarding staged bytes on error and flushing only
 /// successful results. The caller publishes mutation results only after this
 /// returns `Ok`; a release failure leaves the old root published and any physical
@@ -177,14 +173,6 @@ fn validate_bm(engine: &Engine) -> Result<(), i32> {
         return Err(closed());
     }
     Ok(())
-}
-
-fn with_engine<T>(table: u64, body: impl FnOnce(&Engine) -> Result<T, i32>) -> Result<T, i32> {
-    let cell = table_cell(table)?;
-    let engine = lock(&cell);
-    validate_bm(&engine)?;
-    ensure_usable(&engine)?;
-    body(&engine)
 }
 
 fn with_engine_mut<T>(
@@ -1069,21 +1057,18 @@ pub(crate) fn close_cursor(cursor: u64) -> Result<(), i32> {
 }
 
 pub(crate) fn statistics(table: u64) -> Result<Stats, i32> {
-    with_engine(table, |engine| {
-        if engine.root < 0 {
-            Ok(Stats::default())
-        } else {
-            node_codec_missing()
-        }
-    })
+    with_engine_mut(table, super::stats::statistics)
 }
 
 pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
-    with_engine(table, |engine| {
-        if engine.root < 0 {
-            Ok(true)
-        } else {
-            node_codec_missing()
-        }
+    with_engine_mut(table, super::stats::is_consistent)
+}
+
+pub(crate) fn is_consistent_with_cancel(
+    table: u64,
+    cancel: impl Fn() -> bool,
+) -> Result<bool, i32> {
+    with_engine_mut(table, |engine| {
+        super::stats::is_consistent_with_cancel(engine, &cancel)
     })
 }
