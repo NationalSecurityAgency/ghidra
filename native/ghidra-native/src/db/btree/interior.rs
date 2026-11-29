@@ -148,6 +148,7 @@ impl Interior<'_> {
         right.node.set_key_count(right_count + count);
     }
 
+    #[cfg(test)]
     pub(super) fn references(&self) -> &[i32] {
         self.node.references()
     }

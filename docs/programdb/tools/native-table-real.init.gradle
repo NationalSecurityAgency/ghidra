@@ -1,0 +1,55 @@
+/*
+ * L1 B+1 real-mode test gate. The DLL is the default-feature production build:
+ *
+ *   cargo build --release --target-dir target-l1table
+ *
+ * No test-table-engine feature is enabled for the production persistence gate.
+ * The runner may override l1.btree.dll for the unchanged variable-length ABI
+ * contract suite, which intentionally requires the test-table-engine feature.
+ * run-l1-btree-gate.ps1 moves the published DB/build/os DLL aside
+ * (Application.getOSFile precedence) and restores it in finally. The matching
+ * build-id resource lives only in build/.
+ */
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int n
+        while ((n = input.read(buffer)) > 0) {
+            md.update(buffer, 0, n)
+        }
+    }
+    md.digest().collect { String.format('%02x', it) }.join('')
+}
+
+allprojects { p ->
+    def testDll = p.rootProject.file(p.findProperty('l1.btree.dll') ?:
+        'native/ghidra-native/target-l1table/release/ghidra_native.dll')
+    def driver = p.rootProject.file('docs/programdb/tools/BTreeCrossOpenDriver.java')
+    p.tasks.withType(Test).configureEach { t ->
+        t.systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeTable.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeBufferMgr.dll', testDll.absolutePath
+        t.systemProperty 'ghidra.db.nativeTable.dll', testDll.absolutePath
+        t.systemProperty 'l1.btree.driver', driver.absolutePath
+
+        t.doFirst {
+            t.systemProperty 'l1.btree.driverClasspath', p.sourceSets.test.runtimeClasspath.asPath
+            if (!testDll.isFile()) {
+                throw new GradleException('release DLL missing: ' + testDll +
+                    ' (cargo build --release --target-dir target-l1table)')
+            }
+            def resourceDir = new File(p.projectDir, 'build/resources/main')
+            resourceDir.mkdirs()
+            def hash = sha256(testDll)
+            new File(resourceDir, 'ghidra_native_build.properties').text =
+                'ghidra.native.kernel.sha256=' + hash + '\n'
+            t.logger.lifecycle('L1 B+1 production DLL ' + testDll + ' sha256=' + hash)
+        }
+        t.testLogging {
+            showStandardStreams = true
+            events 'passed', 'failed', 'skipped'
+        }
+    }
+}

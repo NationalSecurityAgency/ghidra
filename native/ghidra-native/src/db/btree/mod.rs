@@ -12,7 +12,9 @@ pub(crate) mod leaf_fixed;
 pub(crate) mod node;
 
 #[cfg(any(test, not(feature = "test-table-engine")))]
-pub(crate) use node::{Node, NodeCache};
+pub(crate) use node::Node;
+#[cfg(test)]
+pub(crate) use node::NodeCache;
 
 #[cfg(test)]
 mod tests;

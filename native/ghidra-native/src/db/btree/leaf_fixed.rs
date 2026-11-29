@@ -90,6 +90,7 @@ impl FixedLeaf<'_> {
         right.node.set_key_count(count);
     }
 
+    #[cfg(test)]
     pub(super) fn references(&self) -> &[i32] {
         &[]
     }

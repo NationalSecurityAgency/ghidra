@@ -190,13 +190,18 @@ pub(crate) fn open_table(
         return Err(GN_E_CLOSED);
     }
     if root_buffer_id >= 0 {
-        if field_types != [4] {
-            set_err("only long-key tables are supported", GN_E_INTERNAL);
-            return Err(GN_E_INTERNAL);
-        }
+        // The node codec stores record lengths, not field descriptors. Fixed
+        // schemas therefore reopen exactly like the original variable schema;
+        // field_types is retained by the handle for schema identity/validation.
         let length = fixed_length
             .and_then(|length| usize::try_from(length).ok())
-            .ok_or_else(|| internal("fixed-length records required for node reads"))?;
+            .ok_or_else(|| {
+                set_err(
+                    "fixed-length records required for node reads (variable leaf is B+2 scope)",
+                    GN_E_INTERNAL,
+                );
+                GN_E_INTERNAL
+            })?;
         let mut cache = NodeCache::new(Arc::clone(&bm));
         let result = (|| {
             let node = cache.get(root_buffer_id)?;
@@ -373,9 +378,6 @@ pub(crate) fn get_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
 
 pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| {
-        if engine.field_types != [4] {
-            return Err(internal("only long-key tables are supported"));
-        }
         let length = record_length(engine)?;
         if body.len() != length {
             return Err(internal("record body does not match fixed record length"));
@@ -633,9 +635,6 @@ fn balance_child(
 
 pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| {
-        if engine.field_types != [4] {
-            return Err(internal("only long-key tables are supported"));
-        }
         let length = record_length(engine)?;
         let root = engine.root;
         let result = with_node_cache(engine, |cache| {

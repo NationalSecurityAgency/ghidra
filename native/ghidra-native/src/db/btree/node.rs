@@ -57,6 +57,7 @@ pub(crate) struct Node {
 }
 
 impl Node {
+    #[cfg(test)]
     pub(super) fn read(bytes: Vec<u8>) -> Result<Self, i32> {
         Self::from_bytes(-1, bytes)
     }
@@ -128,10 +129,12 @@ impl Node {
         std::cell::Ref::map(self.bytes.borrow(), |bytes| bytes.as_slice())
     }
 
+    #[cfg(test)]
     pub(super) fn buffer_mut(&mut self) -> std::cell::RefMut<'_, [u8]> {
         std::cell::RefMut::map(self.bytes.borrow_mut(), |bytes| bytes.as_mut_slice())
     }
 
+    #[cfg(test)]
     pub(super) fn references(&self) -> &[i32] {
         &self.child_ids
     }
