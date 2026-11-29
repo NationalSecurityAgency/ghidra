@@ -599,6 +599,19 @@
         </element>
       </zeroOrMore>
 
+      <!-- Reuse a call mechanism defined by a previously declared prototype. -->
+      <zeroOrMore>
+        <element name="inject">
+          <attribute name="name"/>
+          <attribute name="type">
+            <choice>
+              <value>uponentry</value>
+              <value>uponreturn</value>
+            </choice>
+          </attribute>
+        </element>
+      </zeroOrMore>
+
       <!--
           likelytrash indicates when calls will put random
           data in places that could be construed as global data
