@@ -1138,6 +1138,17 @@ Datatype *TypeOpIntLessEqual::propagateType(Datatype *alttype,PcodeOp *op,Varnod
   return TypeOpEqual::propagateAcrossCompare(alttype, tlst, invn, outvn, inslot, outslot);
 }
 
+static string sizedOperatorName(const string &name,int4 firstSize,int4 secondSize)
+
+{
+  ostringstream s;
+  s << name << dec << firstSize;
+  if (firstSize >= 10 || secondSize >= 10)
+    s << '_';
+  s << secondSize;
+  return s.str();
+}
+
 TypeOpIntZext::TypeOpIntZext(TypeFactory *t)
   : TypeOpFunc(t,CPUI_INT_ZEXT,"ZEXT",TYPE_UINT,TYPE_UINT)
 {
@@ -1148,10 +1159,7 @@ TypeOpIntZext::TypeOpIntZext(TypeFactory *t)
 string TypeOpIntZext::getOperatorName(const PcodeOp *op) const
 
 {
-  ostringstream s;
-  
-  s << name << dec << op->getIn(0)->getSize() << op->getOut()->getSize();
-  return s.str();
+  return sizedOperatorName(name,op->getIn(0)->getSize(),op->getOut()->getSize());
 }
 
 Datatype *TypeOpIntZext::getInputCast(const PcodeOp *op,int4 slot,const CastStrategy *castStrategy) const
@@ -1174,10 +1182,7 @@ TypeOpIntSext::TypeOpIntSext(TypeFactory *t)
 string TypeOpIntSext::getOperatorName(const PcodeOp *op) const
 
 {
-  ostringstream s;
-  
-  s << name << dec << op->getIn(0)->getSize() << op->getOut()->getSize();
-  return s.str();
+  return sizedOperatorName(name,op->getIn(0)->getSize(),op->getOut()->getSize());
 }
 
 Datatype *TypeOpIntSext::getInputCast(const PcodeOp *op,int4 slot,const CastStrategy *castStrategy) const
@@ -2187,10 +2192,7 @@ TypeOpPiece::TypeOpPiece(TypeFactory *t)
 string TypeOpPiece::getOperatorName(const PcodeOp *op) const
 
 {
-  ostringstream s;
-
-  s << name << dec << op->getIn(0)->getSize() << op->getIn(1)->getSize();
-  return s.str();
+  return sizedOperatorName(name,op->getIn(0)->getSize(),op->getIn(1)->getSize());
 }
 
 Datatype *TypeOpPiece::getInputCast(const PcodeOp *op,int4 slot,const CastStrategy *castStrategy) const
@@ -2266,10 +2268,7 @@ TypeOpSubpiece::TypeOpSubpiece(TypeFactory *t)
 string TypeOpSubpiece::getOperatorName(const PcodeOp *op) const
 
 {
-  ostringstream s;
-
-  s << name << dec << op->getIn(0)->getSize() << op->getOut()->getSize();
-  return s.str();
+  return sizedOperatorName(name,op->getIn(0)->getSize(),op->getOut()->getSize());
 }
 
 Datatype *TypeOpSubpiece::getInputCast(const PcodeOp *op,int4 slot,const CastStrategy *castStrategy) const
