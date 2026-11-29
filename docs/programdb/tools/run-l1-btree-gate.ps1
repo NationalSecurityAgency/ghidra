@@ -138,7 +138,7 @@ try {
         $moved = $true
     }
     Invoke-Gradle (Join-Path $evidence 'java-real.txt') @('db.NativeTablePersistenceTest') -Real
-    Assert-JunitGreen 'java-real' -ExpectedSuites @('db.NativeTablePersistenceTest') -MinimumTests 1 -RequireNoSkips
+    Assert-JunitGreen 'java-real' -ExpectedSuites @('db.NativeTablePersistenceTest') -MinimumTests 2 -RequireNoSkips
 
     # NativeTableStorageTest retains the original variable-length ABI contract,
     # which is B+2 scope for the production engine. Run every assertion unchanged
@@ -149,7 +149,7 @@ try {
     Save-Hash $contractDll 'contract-dll.sha256'
     Invoke-Gradle (Join-Path $evidence 'java-contract.txt') @('db.NativeTableStorageTest') -Real -Dll $contractDll
     Assert-JunitGreen 'java-contract' -ExpectedSuites @('db.NativeTableStorageTest') -MinimumTests 1 -RequireNoSkips
-    'PASS: real fixed-tree production smoke and Java/native cross-open' |
+    'PASS: real fixed-tree smoke plus fixed and variable/sparse Java/native cross-open' |
         Set-Content (Join-Path $evidence 'gate-summary.txt')
 }
 finally {
