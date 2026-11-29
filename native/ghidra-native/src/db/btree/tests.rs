@@ -2565,6 +2565,48 @@ mod cursor {
         engine::dispose_table(table).unwrap();
     }
 
+    fn assert_invalid_single_leaf_links_rejected(previous: i32, next: i32, direction: Direction) {
+        let fixture = Fixture::new();
+        let (root, _) = fixed_tree(&fixture, &[&[1, 2]]);
+        let table = fixture.open(root);
+        let cursor_bounds = match direction {
+            Direction::Forward => all(),
+            Direction::Reverse => bounds(i64::MIN, i64::MAX, i64::MAX, true),
+        };
+        let cursor = engine::open_cursor(table, cursor_bounds).unwrap();
+        fixture.replace(root, &fixed_leaf_keys(&[1, 2], previous, next));
+
+        assert_eq!(
+            engine::next_page(cursor, direction, 4096).unwrap_err(),
+            GN_E_INTERNAL,
+            "{direction:?} accepted single-leaf links prev={previous}, next={next}"
+        );
+        assert_no_pins(&fixture);
+        assert_eq!(engine::close_cursor(cursor), Ok(()));
+        assert_eq!(engine::dispose_table(table), Ok(()));
+        assert_no_pins(&fixture);
+    }
+
+    #[test]
+    fn single_leaf_root_rejects_invalid_previous_link_forward() {
+        assert_invalid_single_leaf_links_rejected(-2, -1, Direction::Forward);
+    }
+
+    #[test]
+    fn single_leaf_root_rejects_invalid_previous_link_reverse() {
+        assert_invalid_single_leaf_links_rejected(-2, -1, Direction::Reverse);
+    }
+
+    #[test]
+    fn single_leaf_root_rejects_invalid_next_link_forward() {
+        assert_invalid_single_leaf_links_rejected(-1, -2, Direction::Forward);
+    }
+
+    #[test]
+    fn single_leaf_root_rejects_invalid_next_link_reverse() {
+        assert_invalid_single_leaf_links_rejected(-1, -2, Direction::Reverse);
+    }
+
     #[test]
     fn corrupt_unvisited_leaf_after_first_page_fails_without_pin_leaks() {
         let fixture = Fixture::new();

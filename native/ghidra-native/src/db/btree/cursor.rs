@@ -130,12 +130,17 @@ impl<'a> Leaf<'a> {
         }
     }
 
-    fn incoming_link(&self, direction: Direction) -> i32 {
-        match (self, direction) {
+    fn incoming_link(&self, direction: Direction) -> Result<i32, i32> {
+        let id = match (self, direction) {
             (Self::Fixed(leaf), Direction::Forward) => leaf.previous_leaf(),
             (Self::Fixed(leaf), Direction::Reverse) => leaf.next_leaf(),
             (Self::Variable(leaf), Direction::Forward) => leaf.previous_leaf(),
             (Self::Variable(leaf), Direction::Reverse) => leaf.next_leaf(),
+        };
+        if id < -1 {
+            Err(internal("invalid negative leaf sibling id"))
+        } else {
+            Ok(id)
         }
     }
 }
@@ -272,7 +277,8 @@ fn read_page(
     loop {
         let (outgoing, stop, bounded) = {
             let leaf = Leaf::new(&node, cache, record_length)?;
-            if expected_incoming.is_some_and(|expected| leaf.incoming_link(direction) != expected) {
+            let incoming = leaf.incoming_link(direction)?;
+            if expected_incoming.is_some_and(|expected| incoming != expected) {
                 return Err(internal("inconsistent leaf sibling links"));
             }
             let count = leaf.key_count();
