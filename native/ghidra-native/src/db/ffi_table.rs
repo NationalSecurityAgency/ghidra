@@ -1433,6 +1433,37 @@ mod tests {
         let table = persistent::open_table(bm, -1, 7, &[4], None).expect("open empty table");
         assert_ne!(table, 0);
         assert_eq!(persistent::get_body(table, 1), Ok(None));
+        assert_eq!(persistent::has_key(table, 1), Ok(false));
+        assert_eq!(persistent::delete_key(table, 1), Err(GN_E_INTERNAL));
+        assert_eq!(
+            persistent::open_cursor(
+                table,
+                Bounds {
+                    min_key: i64::MIN,
+                    max_key: i64::MAX,
+                    start_key: 0,
+                    start_inclusive: true,
+                },
+            ),
+            Err(GN_E_INTERNAL)
+        );
+        assert!(matches!(
+            persistent::next_page(u64::MAX, Direction::Forward, 16),
+            Err(code) if code == GN_E_BAD_HANDLE
+        ));
+        assert_eq!(persistent::close_cursor(u64::MAX), Err(GN_E_BAD_HANDLE));
+        let stats = persistent::statistics(table).expect("empty-table statistics");
+        assert_eq!(
+            (
+                stats.buffer_count,
+                stats.size,
+                stats.interior_node_count,
+                stats.record_node_count,
+                stats.chained_buffer_count,
+            ),
+            (0, 0, 0, 0, 0)
+        );
+        assert_eq!(persistent::is_consistent(table), Ok(true));
 
         assert_eq!(super::super::ffi_bmgr::gn_bmgr_close(bm), GN_OK);
         assert!(matches!(
