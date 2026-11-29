@@ -1,9 +1,13 @@
 //! Java-compatible long-key variable-record leaves and indirect records.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use crate::db::bmgr::{Bm, BmError};
-use crate::db::btree::node::{read_i32, read_i64, write_i32, Node, NodeCache, KEY_SIZE};
+use crate::db::btree::node::{
+    read_i32, read_i64, write_i32, ChainJournal, Node, NodeCache, KEY_SIZE,
+};
 use crate::db::chained::ChainedBuffer;
 use crate::{set_err, GN_E_INTERNAL};
 
@@ -24,6 +28,9 @@ fn bm_error(error: BmError) -> i32 {
 pub(crate) struct VarLeaf<'a> {
     pub(crate) node: &'a Node,
     bm: Arc<Mutex<Bm>>,
+    chains: Rc<RefCell<ChainJournal>>,
+    #[cfg(test)]
+    fail_chain_put: Rc<Cell<bool>>,
 }
 
 impl<'a> VarLeaf<'a> {
@@ -31,6 +38,9 @@ impl<'a> VarLeaf<'a> {
         Self {
             node,
             bm: Arc::clone(&cache.bm),
+            chains: cache.chain_journal(),
+            #[cfg(test)]
+            fail_chain_put: cache.chain_put_failure(),
         }
     }
 
@@ -170,18 +180,27 @@ impl<'a> VarLeaf<'a> {
         let length = i32::try_from(body.len()).map_err(|_| internal("record body is too large"))?;
         let mut bm = self.bm.lock().unwrap_or_else(|error| error.into_inner());
         let mut chain = ChainedBuffer::new(length, &mut bm).map_err(bm_error)?;
+        let id = chain.get_id();
+        // Register before the first data-node write: put may allocate and flush
+        // some buffers before failing. Abort will reclaim this partial chain.
+        self.chains.borrow_mut().created.push(id);
+        #[cfg(test)]
+        if self.fail_chain_put.replace(false) {
+            // Arm the existing I/O hook only after ChainedBuffer::new has
+            // finished, so the failure exercises partial chain population.
+            bm.fail_next_dirty_release_after_io();
+        }
         chain
             .put(&mut bm, 0, body)
             .map_err(|error| internal(&error.message().to_owned()))?;
-        Ok(chain.get_id())
+        Ok(id)
     }
 
-    fn delete_chain(&self, id: i32) -> Result<(), i32> {
-        let mut bm = self.bm.lock().unwrap_or_else(|error| error.into_inner());
-        let mut chain = ChainedBuffer::open(&mut bm, id).map_err(bm_error)?;
-        chain
-            .delete(&mut bm)
-            .map_err(|error| internal(&error.message().to_owned()))
+    fn retire_chain(&self, id: i32) {
+        let mut chains = self.chains.borrow_mut();
+        if !chains.retired.contains(&id) {
+            chains.retired.push(id);
+        }
     }
 
     pub(crate) fn insert(&mut self, index: usize, key: i64, body: &[u8]) -> Result<bool, i32> {
@@ -238,7 +257,7 @@ impl<'a> VarLeaf<'a> {
             None
         };
         if let Some(id) = old_chain_id.filter(|_| !use_indirect) {
-            self.delete_chain(id)?;
+            self.retire_chain(id);
         }
         let offset = if old_length == length {
             old_offset
@@ -251,7 +270,7 @@ impl<'a> VarLeaf<'a> {
             self.node.bytes.borrow_mut()[offset..offset + INDIRECT_SIZE]
                 .copy_from_slice(&id.to_be_bytes());
             if let Some(id) = old_chain_id {
-                self.delete_chain(id)?;
+                self.retire_chain(id);
             }
         } else {
             self.node.bytes.borrow_mut()[offset..offset + length].copy_from_slice(body);
@@ -263,10 +282,10 @@ impl<'a> VarLeaf<'a> {
     pub(crate) fn remove(&mut self, index: usize) -> Result<(), i32> {
         assert!(index < self.key_count());
         if self.indirect(index) {
-            self.delete_chain(read_i32(
+            self.retire_chain(read_i32(
                 &self.node.bytes.borrow(),
                 self.record_offset(index),
-            ))?;
+            ));
         }
         let length = self.record_length(index);
         self.move_records(index + 1, length as i32);
@@ -283,10 +302,10 @@ impl<'a> VarLeaf<'a> {
     pub(crate) fn delete_chains(&self) -> Result<(), i32> {
         for index in 0..self.key_count() {
             if self.indirect(index) {
-                self.delete_chain(read_i32(
+                self.retire_chain(read_i32(
                     &self.node.bytes.borrow(),
                     self.record_offset(index),
-                ))?;
+                ));
             }
         }
         Ok(())

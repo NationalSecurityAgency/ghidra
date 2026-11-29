@@ -70,7 +70,7 @@ fn node_codec_missing<T>() -> Result<T, i32> {
 /// successful results. The caller publishes mutation results only after this
 /// returns `Ok`; a release failure leaves the old root published and any physical
 /// cleanup/recovery to BufferMgr.
-fn with_node_cache<T>(
+pub(super) fn with_node_cache<T>(
     engine: &mut Engine,
     body: impl FnOnce(&mut NodeCache) -> Result<T, i32>,
 ) -> Result<T, i32> {
@@ -87,9 +87,15 @@ fn with_node_cache<T>(
             }
         },
         Err(error) => {
-            // Preserve the operation error; a failed abort is a BufferMgr-level
-            // failure and must not cause a dirty reflush during cache drop.
+            // Preserve both the operation code and its diagnostic. Abort/cleanup
+            // may set its own error, and must not replace the original failure or
+            // cause a dirty reflush during cache drop.
+            let kind = crate::gn_last_error_kind();
+            let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) }
+                .to_string_lossy()
+                .into_owned();
             let _ = cache.abort();
+            set_err(&message, kind);
             Err(error)
         }
     }

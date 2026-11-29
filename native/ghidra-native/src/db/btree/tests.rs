@@ -1180,6 +1180,18 @@ mod variable_leaf {
             self.root = root;
         }
 
+        fn cache_engine(&self) -> engine::Engine {
+            engine::Engine {
+                bm: Arc::clone(&self.fixture.bm),
+                bmgr: self.fixture.handle,
+                root: self.root,
+                commit_failed: false,
+                fixed_length: None,
+                schema_version: 7,
+                field_types: vec![4],
+            }
+        }
+
         fn raw(&self, id: i32) -> Vec<u8> {
             let mut bm = self.fixture.bm.lock().unwrap();
             let bytes = bm.get_buffer(id).expect("get raw node");
@@ -1516,12 +1528,38 @@ mod variable_leaf {
 
     #[test]
     fn oversized_update_reinserts_and_splits_without_losing_neighbors() {
-        let records: Vec<_> = (0..10).map(|key| (key, patterned(70, key as u8))).collect();
+        let records: Vec<_> = (0..10).map(|key| (key, patterned(80, key as u8))).collect();
         let fixture = Fixture::new();
         let root = fixture.install(&variable_leaf(&records, -1, -1));
         let mut tree = Tree::from_fixture(fixture, root);
         let replacement = patterned(238, 55);
+        {
+            let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+            let node = cache.get(root).unwrap();
+            let leaf = node.as_var_leaf(&cache).unwrap();
+            assert!(!leaf.can_update(5, replacement.len()));
+            cache.release_all().unwrap();
+        }
         tree.put(5, &replacement, false);
+        let children = tree.children_of(tree.root);
+        assert_eq!(
+            children.iter().map(|entry| entry.0).collect::<Vec<_>>(),
+            [0, 3]
+        );
+        assert_eq!(
+            tree.entries(children[0].1)
+                .iter()
+                .map(|entry| entry.0)
+                .collect::<Vec<_>>(),
+            [0, 1, 2]
+        );
+        assert_eq!(
+            tree.entries(children[1].1)
+                .iter()
+                .map(|entry| entry.0)
+                .collect::<Vec<_>>(),
+            [3, 4, 5, 6, 7, 8, 9]
+        );
         assert_eq!(
             engine::get_body(tree.table, 5),
             Ok(Some(replacement.clone()))
@@ -1534,6 +1572,279 @@ mod variable_leaf {
         let mut model: BTreeMap<_, _> = records.into_iter().collect();
         model.insert(5, replacement);
         tree.check_model(&model);
+    }
+
+    #[test]
+    fn failed_chain_creation_rolls_back_node_bytes_and_allocation() {
+        let mut tree = Tree::new();
+        let original = patterned(70, 11);
+        tree.put(1, &original, true);
+        let root_before = tree.raw(tree.root);
+        let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
+        let mut cache_engine = tree.cache_engine();
+        let error = engine::with_node_cache(&mut cache_engine, |cache| {
+            cache.fail_next_chain_put();
+            let node = cache.get(tree.root)?;
+            let mut leaf = node.as_var_leaf(cache).unwrap();
+            leaf.update(0, &patterned(239, 12))?;
+            Ok(())
+        })
+        .expect_err("put failure");
+        assert_eq!(error, GN_E_INTERNAL);
+        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
+        assert_eq!(
+            message.to_string_lossy(),
+            "injected dirty release failure after I/O"
+        );
+        assert_eq!(tree.raw(tree.root), root_before);
+        assert_eq!(engine::get_body(tree.table, 1), Ok(Some(original)));
+        assert_eq!(
+            tree.fixture.bm.lock().unwrap().allocated_count(),
+            allocated_before
+        );
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn failed_chain_creation_preserves_existing_indirect_record_without_leaks() {
+        let mut tree = Tree::new();
+        let original = patterned(239, 13);
+        tree.put(1, &original, true);
+        let root_before = tree.raw(tree.root);
+        let entry = tree.entries(tree.root)[0];
+        let old_chain = i32::from_be_bytes(
+            root_before[entry.1 as usize..entry.1 as usize + 4]
+                .try_into()
+                .unwrap(),
+        );
+        let chain_before = tree.raw(old_chain);
+        let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
+        let mut cache_engine = tree.cache_engine();
+        let error = engine::with_node_cache(&mut cache_engine, |cache| {
+            cache.fail_next_chain_put();
+            let node = cache.get(tree.root)?;
+            let mut leaf = node.as_var_leaf(cache).unwrap();
+            leaf.update(0, &patterned(700, 14))?;
+            Ok(())
+        })
+        .expect_err("put failure");
+        assert_eq!(error, GN_E_INTERNAL);
+        assert_eq!(tree.raw(tree.root), root_before);
+        assert_eq!(tree.raw(old_chain), chain_before);
+        assert_eq!(engine::get_body(tree.table, 1), Ok(Some(original)));
+        assert_eq!(
+            tree.fixture.bm.lock().unwrap().allocated_count(),
+            allocated_before
+        );
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn aborted_operation_reclaims_a_successfully_created_chain() {
+        let mut tree = Tree::new();
+        let original = patterned(70, 24);
+        tree.put(1, &original, true);
+        let root_before = tree.raw(tree.root);
+        let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
+        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let node = cache.get(tree.root).unwrap();
+        let mut leaf = node.as_var_leaf(&cache).unwrap();
+        assert!(leaf.insert(1, 2, &patterned(239, 25)).unwrap());
+        assert_eq!(
+            tree.fixture.bm.lock().unwrap().allocated_count(),
+            allocated_before + 1
+        );
+        assert!(cache.get(i32::MAX).is_err());
+        cache.abort().unwrap();
+
+        assert_eq!(tree.raw(tree.root), root_before);
+        assert_eq!(engine::get_body(tree.table, 1), Ok(Some(original)));
+        assert_eq!(engine::get_body(tree.table, 2), Ok(None));
+        assert_eq!(
+            tree.fixture.bm.lock().unwrap().allocated_count(),
+            allocated_before
+        );
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn aborted_remove_preserves_the_retired_chain_until_publication() {
+        let mut tree = Tree::new();
+        let first = patterned(239, 15);
+        let second = patterned(239, 16);
+        tree.put(1, &first, true);
+        tree.put(2, &second, true);
+        let root_before = tree.raw(tree.root);
+        let entry = tree.entries(tree.root)[0];
+        let old_chain = i32::from_be_bytes(
+            root_before[entry.1 as usize..entry.1 as usize + 4]
+                .try_into()
+                .unwrap(),
+        );
+        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let node = cache.get(tree.root).unwrap();
+        let mut leaf = node.as_var_leaf(&cache).unwrap();
+        leaf.remove(0).unwrap();
+        assert!(tree.fixture.bm.lock().unwrap().is_allocated(old_chain));
+        cache.abort().unwrap();
+
+        assert_eq!(tree.raw(tree.root), root_before);
+        assert_eq!(engine::get_body(tree.table, 1), Ok(Some(first)));
+        assert_eq!(engine::get_body(tree.table, 2), Ok(Some(second)));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn aborted_update_preserves_the_retired_chain_until_publication() {
+        let mut tree = Tree::new();
+        let original = patterned(239, 17);
+        tree.put(1, &original, true);
+        let root_before = tree.raw(tree.root);
+        let entry = tree.entries(tree.root)[0];
+        let old_chain = i32::from_be_bytes(
+            root_before[entry.1 as usize..entry.1 as usize + 4]
+                .try_into()
+                .unwrap(),
+        );
+        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let node = cache.get(tree.root).unwrap();
+        let mut leaf = node.as_var_leaf(&cache).unwrap();
+        assert!(leaf.update(0, b"direct").unwrap());
+        assert!(tree.fixture.bm.lock().unwrap().is_allocated(old_chain));
+        cache.abort().unwrap();
+
+        assert_eq!(tree.raw(tree.root), root_before);
+        assert_eq!(engine::get_body(tree.table, 1), Ok(Some(original)));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn aborted_leaf_deletion_preserves_all_chains_until_publication() {
+        let mut tree = Tree::new();
+        let first = patterned(239, 18);
+        let second = patterned(700, 19);
+        tree.put(1, &first, true);
+        tree.put(2, &second, true);
+        let root_before = tree.raw(tree.root);
+        let chains: Vec<_> = tree
+            .entries(tree.root)
+            .iter()
+            .map(|entry| {
+                i32::from_be_bytes(
+                    root_before[entry.1 as usize..entry.1 as usize + 4]
+                        .try_into()
+                        .unwrap(),
+                )
+            })
+            .collect();
+        let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
+        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let node = cache.get(tree.root).unwrap();
+        let leaf = node.as_var_leaf(&cache).unwrap();
+        leaf.delete_chains().unwrap();
+        assert_eq!(
+            tree.fixture.bm.lock().unwrap().allocated_count(),
+            allocated_before
+        );
+        cache.abort().unwrap();
+
+        assert_eq!(tree.raw(tree.root), root_before);
+        for id in chains {
+            assert!(tree.fixture.bm.lock().unwrap().is_allocated(id));
+        }
+        assert_eq!(engine::get_body(tree.table, 1), Ok(Some(first)));
+        assert_eq!(engine::get_body(tree.table, 2), Ok(Some(second)));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn failed_node_publication_preserves_retired_chains_and_quarantines_table() {
+        let mut tree = Tree::new();
+        let original = patterned(239, 20);
+        tree.put(1, &original, true);
+        let entry = tree.entries(tree.root)[0];
+        let old_chain = i32::from_be_bytes({
+            let raw = tree.raw(tree.root);
+            raw[entry.1 as usize..entry.1 as usize + 4]
+                .try_into()
+                .unwrap()
+        });
+        tree.fixture
+            .bm
+            .lock()
+            .unwrap()
+            .fail_next_dirty_release_after_io();
+
+        let error = engine::put_body(tree.table, 1, b"direct").expect_err("publication failure");
+        assert_eq!(error, GN_E_INTERNAL);
+        assert!(tree.fixture.bm.lock().unwrap().is_allocated(old_chain));
+        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let node = cache.get(tree.root).unwrap();
+        let leaf = node.as_var_leaf(&cache).unwrap();
+        assert_eq!(leaf.body(0).unwrap(), b"direct");
+        cache.release_all().unwrap();
+        let error = engine::get_body(tree.table, 1).expect_err("quarantined table");
+        assert_eq!(error, GN_E_INTERNAL);
+        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
+        assert_eq!(
+            message.to_string_lossy(),
+            "table commit failed; recover BufferMgr and reopen the table"
+        );
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn retired_chain_cleanup_failure_occurs_after_publication_and_quarantines_table() {
+        let mut tree = Tree::new();
+        tree.put(1, &patterned(239, 21), true);
+        tree.fixture.bm.lock().unwrap().fail_next_delete_after_io();
+
+        let error = engine::put_body(tree.table, 1, b"direct").expect_err("cleanup failure");
+        assert_eq!(error, GN_E_INTERNAL);
+        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
+        assert_eq!(
+            message.to_string_lossy(),
+            "injected physical delete failure after I/O"
+        );
+        assert_eq!(
+            tree.entries(tree.root)[0].2,
+            0,
+            "node publication preceded cleanup"
+        );
+        assert_eq!(engine::get_body(tree.table, 1), Err(GN_E_INTERNAL));
+        tree.check_no_pins();
+    }
+
+    #[test]
+    fn abort_cleanup_failure_does_not_replace_the_operation_error_or_leak_buffers() {
+        let mut tree = Tree::new();
+        let original = patterned(70, 22);
+        tree.put(1, &original, true);
+        let root_before = tree.raw(tree.root);
+        let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
+        tree.fixture.bm.lock().unwrap().fail_next_delete_after_io();
+        let mut cache_engine = tree.cache_engine();
+        let error = engine::with_node_cache(&mut cache_engine, |cache| {
+            cache.fail_next_chain_put();
+            let node = cache.get(tree.root)?;
+            let mut leaf = node.as_var_leaf(cache).unwrap();
+            leaf.update(0, &patterned(239, 23))?;
+            Ok(())
+        })
+        .expect_err("put failure");
+        assert_eq!(error, GN_E_INTERNAL);
+        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
+        assert_eq!(
+            message.to_string_lossy(),
+            "injected dirty release failure after I/O"
+        );
+        assert_eq!(tree.raw(tree.root), root_before);
+        assert_eq!(engine::get_body(tree.table, 1), Ok(Some(original)));
+        assert_eq!(
+            tree.fixture.bm.lock().unwrap().allocated_count(),
+            allocated_before
+        );
+        tree.check_no_pins();
     }
 
     #[test]

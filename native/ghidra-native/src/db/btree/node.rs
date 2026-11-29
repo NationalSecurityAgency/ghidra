@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::super::bmgr::Bm;
+use super::super::chained::ChainedBuffer;
 use super::interior::Interior;
 use super::leaf_fixed::FixedLeaf;
 use crate::{set_err, GN_E_INTERNAL};
@@ -218,12 +219,23 @@ impl Node {
     }
 }
 
-/// Owns all nodes visited by one engine operation. Bm pins are taken only for
-/// the duration of `get`/`create`; dirty bytes are flushed exactly once by an
-/// explicit successful `release_all`. Aborted operations discard staged bytes.
+#[derive(Default)]
+pub(super) struct ChainJournal {
+    pub(super) created: Vec<i32>,
+    pub(super) retired: Vec<i32>,
+}
+
+/// Owns all nodes and variable chains touched by one engine operation. Bm pins
+/// are taken only for the duration of individual I/O calls; dirty bytes are
+/// flushed exactly once by an explicit successful `release_all`. Aborted
+/// operations discard staged bytes, preserve retired chains, and free newly
+/// created chains. The journal is operation-local, not a second transaction log.
 pub(crate) struct NodeCache {
     bm: Arc<Mutex<Bm>>,
     nodes: HashMap<i32, CachedNode>,
+    chains: Rc<RefCell<ChainJournal>>,
+    #[cfg(test)]
+    fail_chain_put: Rc<Cell<bool>>,
 }
 
 impl NodeCache {
@@ -231,7 +243,46 @@ impl NodeCache {
         NodeCache {
             bm,
             nodes: HashMap::new(),
+            chains: Rc::new(RefCell::new(ChainJournal::default())),
+            #[cfg(test)]
+            fail_chain_put: Rc::new(Cell::new(false)),
         }
+    }
+
+    pub(super) fn chain_journal(&self) -> Rc<RefCell<ChainJournal>> {
+        Rc::clone(&self.chains)
+    }
+
+    #[cfg(test)]
+    pub(super) fn fail_next_chain_put(&self) {
+        self.fail_chain_put.set(true);
+    }
+
+    #[cfg(test)]
+    pub(super) fn chain_put_failure(&self) -> Rc<Cell<bool>> {
+        Rc::clone(&self.fail_chain_put)
+    }
+
+    /// Best-effort physical cleanup. Keep the first error and continue so one
+    /// damaged chain does not pin buffers or prevent cleanup of other chains.
+    fn cleanup_chains(&self, ids: Vec<i32>) -> Result<(), i32> {
+        let mut first_error = None;
+        for id in ids {
+            let result = (|| {
+                let mut bm = lock(&self.bm);
+                let mut chain = ChainedBuffer::open(&mut bm, id)
+                    .map_err(|error| internal(&error.message().to_owned()))?;
+                chain
+                    .delete(&mut bm)
+                    .map_err(|error| internal(&error.message().to_owned()))
+            })();
+            if let Err(error) = result {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 
     pub(super) fn get(&mut self, id: i32) -> Result<Node, i32> {
@@ -336,10 +387,15 @@ impl NodeCache {
     }
 
     /// Release every staged node as dirty, preserving BufferMgr's ownership of
-    /// physical undo/redo. The caller must not publish a new root if this fails.
+    /// physical undo/redo. Retired chains are freed only after every node has
+    /// published successfully. Any failure quarantines the caller's table: a
+    /// post-publication cleanup failure may leave harmless unreachable chains,
+    /// while a node failure may be partial and must preserve every chain for
+    /// BufferMgr recovery. The caller must not publish a new root on failure.
     pub(super) fn release_all(&mut self) -> Result<(), i32> {
         let mut first_error = None;
         let mut deleted = Vec::new();
+        let journal = std::mem::take(&mut *self.chains.borrow_mut());
         for (id, cached) in self.nodes.drain() {
             if cached.deleted {
                 deleted.push(id);
@@ -382,6 +438,11 @@ impl NodeCache {
                 }
             }
         }
+        if first_error.is_none() {
+            if let Err(error) = self.cleanup_chains(journal.retired) {
+                first_error = Some(error);
+            }
+        }
         first_error.map_or(Ok(()), Err)
     }
 
@@ -392,6 +453,7 @@ impl NodeCache {
     /// is published by an aborted operation.
     pub(super) fn abort(&mut self) -> Result<(), i32> {
         let mut first_error = None;
+        let journal = std::mem::take(&mut *self.chains.borrow_mut());
         for (id, cached) in self.nodes.drain() {
             if cached.deleted {
                 // The old bytes are still intact on disk: deletion is deferred
@@ -426,6 +488,13 @@ impl NodeCache {
                 }
             }
             drop(pinned);
+        }
+        // Retired chains still belong to the original nodes and are untouched.
+        // Cleanup errors must not replace the operation error at the caller.
+        if let Err(error) = self.cleanup_chains(journal.created) {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
         }
         first_error.map_or(Ok(()), Err)
     }
