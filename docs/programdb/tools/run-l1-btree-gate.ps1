@@ -8,7 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path $Worktree).Path
-$native = Join-Path $repo 'native\ghidra-native'
+$native = Join-Path $repo 'native/ghidra-native'
 $evidence = Join-Path $repo 'build\l1-btree-gate'
 if (Test-Path $evidence) { Remove-Item -Recurse -Force $evidence }
 New-Item -ItemType Directory -Force -Path $evidence | Out-Null
@@ -41,18 +41,40 @@ function Invoke-Logged([string]$Log, [string]$Exe, [string[]]$Arguments, [string
     Write-Host $text
     if ($process.ExitCode -ne 0) { throw "command failed exit=$($process.ExitCode): $Exe $Arguments log=$Log" }
 }
-function Assert-JunitGreen([string]$Label) {
+function Assert-JunitGreen([string]$Label, [string[]]$ExpectedSuites = @(), [int]$MinimumTests = 0,
+    [switch]$RequireNoSkips) {
     $results = Join-Path $repo 'Ghidra\Framework\DB\build\test-results\test'
     $reports = @(Get-ChildItem $results -Filter 'TEST-*.xml' -File -ErrorAction SilentlyContinue)
     if ($reports.Count -eq 0) { throw "$Label produced no JUnit XML" }
+    $actualSuites = @($reports | ForEach-Object { $reportXml = [xml](Get-Content $_.FullName -Raw); $reportXml.testsuite.name })
+    foreach ($expected in $ExpectedSuites) {
+        if ($actualSuites -notcontains $expected) { throw "$Label missing expected JUnit suite: $expected" }
+    }
+    $tests = 0
+    $executed = 0
+    $skipped = 0
+    $failures = 0
+    $errors = 0
     foreach ($report in $reports) {
         [xml]$xml = Get-Content $report.FullName -Raw
         $suite = $xml.testsuite
-        if ([int]$suite.failures -ne 0 -or [int]$suite.errors -ne 0) {
-            throw "$Label JUnit failures=$($suite.failures) errors=$($suite.errors): $($report.FullName)"
-        }
+        $tests += [int]$suite.tests
+        $skipped += [int]$suite.skipped
+        $failures += [int]$suite.failures
+        $errors += [int]$suite.errors
     }
-    "$Label JUnit GREEN reports=$($reports.Count)" | Set-Content (Join-Path $evidence "$Label-junit.txt")
+    $executed = $tests - $skipped
+    if ($failures -ne 0 -or $errors -ne 0) {
+        throw "$Label JUnit failures=$failures errors=$errors"
+    }
+    if ($executed -lt $MinimumTests) {
+        throw "$Label executed tests=$executed below minimum=$MinimumTests"
+    }
+    if ($RequireNoSkips -and $skipped -ne 0) {
+        throw "$Label JUnit skips=$skipped (zero required)"
+    }
+    "$Label JUnit GREEN reports=$($reports.Count) tests=$tests executed=$executed skipped=$skipped failures=$failures errors=$errors" |
+        Set-Content (Join-Path $evidence "$Label-junit.txt")
 }
 function Invoke-Cargo([string]$Log, [string[]]$Arguments) {
     Invoke-Logged $Log 'cargo' $Arguments $native
@@ -116,7 +138,7 @@ try {
         $moved = $true
     }
     Invoke-Gradle (Join-Path $evidence 'java-real.txt') @('db.NativeTablePersistenceTest') -Real
-    Assert-JunitGreen 'java-real'
+    Assert-JunitGreen 'java-real' -ExpectedSuites @('db.NativeTablePersistenceTest') -MinimumTests 1 -RequireNoSkips
 
     # NativeTableStorageTest retains the original variable-length ABI contract,
     # which is B+2 scope for the production engine. Run every assertion unchanged
@@ -126,7 +148,7 @@ try {
         'build', '--release', '--features', 'test-table-engine', '--target-dir', 'target-l1table-test')
     Save-Hash $contractDll 'contract-dll.sha256'
     Invoke-Gradle (Join-Path $evidence 'java-contract.txt') @('db.NativeTableStorageTest') -Real -Dll $contractDll
-    Assert-JunitGreen 'java-contract'
+    Assert-JunitGreen 'java-contract' -ExpectedSuites @('db.NativeTableStorageTest') -MinimumTests 1 -RequireNoSkips
     'PASS: real fixed-tree production smoke and Java/native cross-open' |
         Set-Content (Join-Path $evidence 'gate-summary.txt')
 }
