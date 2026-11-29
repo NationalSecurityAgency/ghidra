@@ -171,4 +171,17 @@
       <register name="DF"/>
     </unaffected>
   </prototype>
+  <!-- Opt in for the Microsoft Win16 near stack probe after identifying its implementation.
+       Model the returning path; the probe's overflow exit does not return. -->
+  <callfixup name="win16_msvc_chkstk">
+    <pcode>
+      <body><![CDATA[
+        local stackAddress:4 = segment(SS,SP);
+        BX = *:2 stackAddress;
+        local allocSize:2 = (AX + 1) & 0xfffe;
+        SP = SP + 2 - allocSize;
+        AX = SP;
+      ]]></body>
+    </pcode>
+  </callfixup>
 </compiler_spec>
