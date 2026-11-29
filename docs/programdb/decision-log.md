@@ -2,7 +2,26 @@
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
-> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA59 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA60 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+
+## DA60 — L1 原生 B+ 树持久化引擎详细设计批准（2026-11-29）
+
+依据：`design/l1-bplus-tree-design.md`、DA58/DA59、用户 2026-11-29 批准。
+
+### 决定
+
+- **设计批准**：采用完整兼容移植路线，按 Java 节点格式与算法实现 Rust long-key B+ 树；默认生产构建启用真实引擎，`test-table-engine` 仅保留 ABI/FFM 合约用途。
+- **磁盘兼容**：复刻 type 0/1/2/8/9 节点、子树最小键分隔、最右追加单 leaf、叶子不合并、interior 半满合并/重分配、variable record 与 ChainedBuffer 布局；Java/native 必须双向交叉打开、修改、保存。
+- **数据通道**：所有节点/链字节只经 native `BufferMgr`，参与现有 checkpoint/undo/redo；不引入第二套事务日志。
+- **生命周期**：操作级 node cache，cursor 不跨 ABI 调用持 pin；save/saveAs/reload 后旧 storage/cursor 全部失效。
+- **实施顺序**：B+1 fixed 核心 → B+2 variable/ChainedBuffer → B+3 完整语义 → B+4 双向交叉后端、真实恢复、ProgramDB 对拍与 G6 双周期门禁。
+- **开关**：真实门禁通过前三个生产开关继续默认 false；不得以设计或单元测试通过为由提前打开。
+
+### 状态
+
+- DA60：已批准。下一步：编写实施计划并在隔离 worktree 分阶段落地；生产开关仍默认关闭。
+
+---
 
 ## DA59 — native table 三开关门控（2026-11-29）
 
