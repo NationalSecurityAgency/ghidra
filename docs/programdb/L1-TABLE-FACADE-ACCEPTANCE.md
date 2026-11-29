@@ -153,6 +153,7 @@ brief 的期望数字相对已落地代码是陈旧的，本记录只采用本�
 | `probe-no-fallback-tests.txt` | 选中后失败不回退的两项路由测试与日志行号 |
 | `probe-summary.json` | 全部探针的结构化结论 |
 | `probe/L1TableProbe.java.txt` | 探针驱动源码逐字文本（一次性驱动，供复现三条探针） |
+| `final-review-fix-wave.md` | 最终评审修复波的逐项变更、RED/GREEN 证据与复跑计数（对应 §3.6） |
 | `verification-summary.txt` | 上述命令/计数/边界的汇总 |
 
 ## 8. 结论
