@@ -43,6 +43,7 @@ struct CachedNode {
     dirty: Rc<Cell<bool>>,
     child_ids: Vec<i32>,
     pinned: bool,
+    deleted: bool,
 }
 
 /// A validated node whose bytes remain owned by its operation-scoped cache.
@@ -225,6 +226,7 @@ impl NodeCache {
                 dirty: Rc::clone(&node.dirty),
                 child_ids: node.child_ids.clone(),
                 pinned: false,
+                deleted: false,
             },
         );
         Ok(node)
@@ -260,6 +262,7 @@ impl NodeCache {
                 dirty: Rc::clone(&node.dirty),
                 child_ids: Vec::new(),
                 pinned: true,
+                deleted: false,
             },
         );
         node.write(self, true)?;
@@ -275,11 +278,28 @@ impl NodeCache {
         Ok(())
     }
 
+    /// Stage deletion until the operation commits. No buffer is pinned here;
+    /// BufferMgr performs the physical free and its undo/redo bookkeeping.
+    pub(super) fn delete_buffer(&mut self, id: i32) -> Result<(), i32> {
+        let cached = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| internal("node is not owned by this cache"))?;
+        cached.deleted = true;
+        cached.dirty.set(false);
+        Ok(())
+    }
+
     /// Release every staged node as dirty, preserving BufferMgr's ownership of
     /// physical undo/redo. The caller must not publish a new root if this fails.
     pub(super) fn release_all(&mut self) -> Result<(), i32> {
         let mut first_error = None;
+        let mut deleted = Vec::new();
         for (id, cached) in self.nodes.drain() {
+            if cached.deleted {
+                deleted.push(id);
+                continue;
+            }
             if !cached.dirty.get() {
                 continue;
             }
@@ -306,6 +326,14 @@ impl NodeCache {
                 }
             }
         }
+        for id in deleted {
+            let mut bm = lock(&self.bm);
+            if let Err(error) = bm.delete_buffer(id) {
+                if first_error.is_none() {
+                    first_error = Some(internal(&error.message().to_owned()));
+                }
+            }
+        }
         first_error.map_or(Ok(()), Err)
     }
 
@@ -317,6 +345,11 @@ impl NodeCache {
     pub(super) fn abort(&mut self) -> Result<(), i32> {
         let mut first_error = None;
         for (id, cached) in self.nodes.drain() {
+            if cached.deleted {
+                // The old bytes are still intact on disk: deletion is deferred
+                // to release_all, so abort simply leaves this node untouched.
+                continue;
+            }
             let pinned;
             let result = if cached.pinned {
                 pinned = None;

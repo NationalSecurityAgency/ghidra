@@ -55,6 +55,18 @@ impl FixedLeaf<'_> {
         self.node.set_key_count(count + 1);
     }
 
+    /// FixedRecNode.remove: shift the following key/body pairs left by one.
+    pub(super) fn remove(&mut self, index: usize) {
+        assert!(index < self.key_count());
+        let count = self.key_count();
+        let mut bytes = self.node.bytes.borrow_mut();
+        let start = 13 + (index + 1) * self.entry_size;
+        let end = 13 + count * self.entry_size;
+        bytes.copy_within(start..end, start - self.entry_size);
+        drop(bytes);
+        self.node.set_key_count(count - 1);
+    }
+
     pub(super) fn update(&mut self, index: usize, body: &[u8]) {
         assert!(index < self.key_count());
         assert_eq!(body.len() + KEY_SIZE, self.entry_size);

@@ -95,6 +95,59 @@ impl Interior<'_> {
         right.key(0)
     }
 
+    /// LongKeyInteriorNode.deleteEntry, with the same one-based increment.
+    pub(super) fn delete_entry(&mut self, index: usize) {
+        assert!(
+            self.key_count() >= 3 && index < self.key_count(),
+            "count={} index={index}",
+            self.key_count()
+        );
+        let count = self.key_count();
+        let mut bytes = self.node.bytes.borrow_mut();
+        let start = NODE_HEADER_SIZE + (index + 1) * INTERIOR_ENTRY_SIZE;
+        let end = NODE_HEADER_SIZE + count * INTERIOR_ENTRY_SIZE;
+        bytes.copy_within(start..end, start - INTERIOR_ENTRY_SIZE);
+        drop(bytes);
+        self.node.set_key_count(count - 1);
+    }
+
+    /// LongKeyInteriorNode.moveKeysLeft, including partial right-node movement.
+    pub(super) fn move_keys_left(&mut self, right: &mut Interior<'_>, count: usize) {
+        assert!(count <= right.key_count());
+        let left_count = self.key_count();
+        let len = count * INTERIOR_ENTRY_SIZE;
+        let left_offset = NODE_HEADER_SIZE + left_count * INTERIOR_ENTRY_SIZE;
+        let right_offset = NODE_HEADER_SIZE + len;
+        self.node.bytes.borrow_mut()[left_offset..left_offset + len]
+            .copy_from_slice(&right.node.bytes.borrow()[NODE_HEADER_SIZE..NODE_HEADER_SIZE + len]);
+        self.node.set_key_count(left_count + count);
+        if count < right.key_count() {
+            let remaining = right.key_count() - count;
+            right.node.bytes.borrow_mut().copy_within(
+                right_offset..right_offset + remaining * INTERIOR_ENTRY_SIZE,
+                NODE_HEADER_SIZE,
+            );
+            right.node.set_key_count(remaining);
+        }
+    }
+
+    /// LongKeyInteriorNode.moveKeysRight.
+    pub(super) fn move_keys_right(&mut self, right: &mut Interior<'_>, count: usize) {
+        assert!(count <= self.key_count());
+        let left_count = self.key_count();
+        let right_count = right.key_count();
+        let left_offset = NODE_HEADER_SIZE + (left_count - count) * INTERIOR_ENTRY_SIZE;
+        let len = count * INTERIOR_ENTRY_SIZE;
+        right.node.bytes.borrow_mut().copy_within(
+            NODE_HEADER_SIZE..NODE_HEADER_SIZE + right_count * INTERIOR_ENTRY_SIZE,
+            NODE_HEADER_SIZE + len,
+        );
+        right.node.bytes.borrow_mut()[NODE_HEADER_SIZE..NODE_HEADER_SIZE + len]
+            .copy_from_slice(&self.node.bytes.borrow()[left_offset..left_offset + len]);
+        self.node.set_key_count(left_count - count);
+        right.node.set_key_count(right_count + count);
+    }
+
     pub(super) fn references(&self) -> &[i32] {
         self.node.references()
     }

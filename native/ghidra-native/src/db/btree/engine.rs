@@ -103,10 +103,6 @@ fn validate_root(node: &super::Node, record_length: usize) -> Result<(), i32> {
     }
 }
 
-fn mutation_missing<T>() -> Result<T, i32> {
-    Err(internal("node mutation not implemented"))
-}
-
 /// Clone the table cell, rejecting unknown handles regardless of closed state.
 fn known_table_cell(table: u64) -> Result<(Arc<Mutex<Engine>>, bool), i32> {
     let handles = lock(&HANDLES);
@@ -231,15 +227,15 @@ pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
 fn change_minimum(cache: &mut NodeCache, path: &[(i32, usize)], new_key: i64) -> Result<(), i32> {
     for depth in (0..path.len()).rev() {
         let (parent_id, child_index) = path[depth];
-        if child_index != 0 {
-            break;
-        }
         let parent = cache.get(parent_id)?;
         parent
             .as_interior()
             .ok_or_else(|| internal("invalid parent during minimum-key change"))?
-            .set_key(0, new_key);
+            .set_key(child_index, new_key);
         parent.write(cache, true)?;
+        if child_index != 0 {
+            break;
+        }
     }
     Ok(())
 }
@@ -504,8 +500,199 @@ pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
     with_engine(table, |engine| Ok(lookup_body(engine, key)?.is_some()))
 }
 
-pub(crate) fn delete_key(table: u64, _key: i64) -> Result<(i32, bool), i32> {
-    with_engine(table, |_| mutation_missing())
+fn interior_max_keys(node: &super::Node) -> Result<usize, i32> {
+    if node.as_interior().is_none() {
+        return Err(internal("invalid interior node during delete"));
+    }
+    Ok((node.buffer().len() - super::node::NODE_HEADER_SIZE) / super::node::INTERIOR_ENTRY_SIZE)
+}
+
+/// LongKeyInteriorNode.deleteChild, including two-child root collapse.
+/// `path` contains the parent's own route and is consumed bottom-up.
+fn delete_child(
+    cache: &mut NodeCache,
+    path: &mut Vec<(i32, usize)>,
+    current_root: i32,
+    key: i64,
+) -> Result<i32, i32> {
+    let is_root = path.len() == 1;
+    let (parent_id, _) = path
+        .pop()
+        .ok_or_else(|| internal("child delete reached above the root"))?;
+    let parent = cache.get(parent_id)?;
+    let key_index = parent
+        .as_interior()
+        .ok_or_else(|| internal("invalid parent during child delete"))?
+        .key_index(key);
+    if key_index < 0 {
+        return Err(internal("missing child separator during delete"));
+    }
+    let index = key_index as usize;
+    if parent.as_interior().unwrap().key_count() == 2 && is_root {
+        let survivor = parent.as_interior().unwrap().child(1 - index);
+        cache.delete_buffer(parent_id)?;
+        return Ok(survivor);
+    }
+    parent.as_interior().unwrap().delete_entry(index);
+    let new_minimum = parent.as_interior().unwrap().key(0);
+    parent.write(cache, true)?;
+    if index == 0 {
+        change_minimum(cache, path, new_minimum)?;
+    }
+    // The root has no sibling to rebalance with; only a two-child root
+    // collapses, handled above.
+    if is_root {
+        return Ok(current_root);
+    }
+    let balance_parent_id = path
+        .last()
+        .copied()
+        .ok_or_else(|| internal("missing parent during interior balancing"))?
+        .0;
+    balance_child(cache, path, current_root, balance_parent_id, parent_id)
+}
+
+/// LongKeyInteriorNode.balanceChild: right sibling first, merge first,
+/// otherwise redistribute around the integer midpoint.
+fn balance_child(
+    cache: &mut NodeCache,
+    path: &[(i32, usize)],
+    current_root: i32,
+    parent_id: i32,
+    node_id: i32,
+) -> Result<i32, i32> {
+    let parent = cache.get(parent_id)?;
+    let max_keys = interior_max_keys(&parent)?;
+    let node = cache.get(node_id)?;
+    let node_count = node.as_interior().unwrap().key_count();
+    if node_count > max_keys / 2 {
+        return Ok(current_root);
+    }
+    let node_minimum = node.as_interior().unwrap().key(0);
+    drop(node);
+    let index = parent.as_interior().unwrap().find_child(node_minimum);
+    let node_is_rightmost = index + 1 == parent.as_interior().unwrap().key_count();
+    let (left_id, right_id) = if node_is_rightmost {
+        (parent.as_interior().unwrap().child(index - 1), node_id)
+    } else {
+        (node_id, parent.as_interior().unwrap().child(index + 1))
+    };
+    let left = cache.get(left_id)?;
+    let right = cache.get(right_id)?;
+    let left_count = left.as_interior().unwrap().key_count();
+    let right_count = right.as_interior().unwrap().key_count();
+    let old_right_key = right.as_interior().unwrap().key(0);
+    if left_count + right_count <= max_keys {
+        left.as_interior()
+            .unwrap()
+            .move_keys_left(&mut right.as_interior().unwrap(), right_count);
+        left.write(cache, true)?;
+        cache.delete_buffer(right_id)?;
+        return delete_child(cache, &mut path.to_vec(), current_root, old_right_key);
+    }
+
+    let new_left_count = (left_count + right_count) / 2;
+    if new_left_count < left_count {
+        left.as_interior().unwrap().move_keys_right(
+            &mut right.as_interior().unwrap(),
+            left_count - new_left_count,
+        );
+    } else if new_left_count > left_count {
+        left.as_interior().unwrap().move_keys_left(
+            &mut right.as_interior().unwrap(),
+            new_left_count - left_count,
+        );
+    }
+    left.write(cache, true)?;
+    right.write(cache, true)?;
+    let new_right_key = right.as_interior().unwrap().key(0);
+    // keyChanged(rightKey, newRightKey) addresses the right child's separator,
+    // not the left child's index used to choose the sibling pair.
+    let right_index = if node_is_rightmost { index } else { index + 1 };
+    parent
+        .as_interior()
+        .unwrap()
+        .set_key(right_index, new_right_key);
+    parent.write(cache, true)?;
+    Ok(current_root)
+}
+
+pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
+    with_engine_mut(table, |engine| {
+        if engine.field_types != [4] {
+            return Err(internal("only long-key tables are supported"));
+        }
+        let length = record_length(engine)?;
+        let result = with_node_cache(engine, |cache| {
+            if engine.root < 0 {
+                return Ok((engine.root, false));
+            }
+            let mut id = engine.root;
+            let mut path = Vec::new();
+            let mut visited = HashSet::new();
+            loop {
+                if !visited.insert(id) {
+                    return Err(internal("cycle in node tree"));
+                }
+                let node = cache.get(id)?;
+                if let Some(interior) = node.as_interior() {
+                    if interior.key_count() < 2 {
+                        return Err(internal("interior node has fewer than two children"));
+                    }
+                    let index = interior.find_child(key);
+                    path.push((id, index));
+                    id = interior.child(index);
+                    continue;
+                }
+                let mut leaf = node
+                    .as_fixed_leaf(length)
+                    .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
+                let index = leaf.key_index(key);
+                if index < 0 {
+                    return Ok((engine.root, false));
+                }
+                let index = index as usize;
+                let old_minimum = leaf.key(0);
+                if leaf.key_count() == 1 {
+                    // LongKeyRecordNode.removeLeaf: unlink siblings before the
+                    // parent removes this child; deletion itself is deferred.
+                    let previous = leaf.previous_leaf();
+                    let next = leaf.next_leaf();
+                    if previous >= 0 {
+                        let sibling = cache.get(previous)?;
+                        let mut sibling = sibling
+                            .as_fixed_leaf(length)
+                            .ok_or_else(|| internal("invalid previous leaf during leaf removal"))?;
+                        sibling.set_links(sibling.previous_leaf(), next);
+                        sibling.node.write(cache, true)?;
+                    }
+                    if next >= 0 {
+                        let sibling = cache.get(next)?;
+                        let mut sibling = sibling
+                            .as_fixed_leaf(length)
+                            .ok_or_else(|| internal("invalid next leaf during leaf removal"))?;
+                        sibling.set_links(previous, sibling.next_leaf());
+                        sibling.node.write(cache, true)?;
+                    }
+                    cache.delete_buffer(id)?;
+                    if path.is_empty() {
+                        return Ok((-1, true));
+                    }
+                    let root = delete_child(cache, &mut path, engine.root, old_minimum)?;
+                    return Ok((root, true));
+                }
+                leaf.remove(index);
+                leaf.node.write(cache, true)?;
+                if index == 0 {
+                    change_minimum(cache, &path, leaf.key(0))?;
+                }
+                return Ok((engine.root, true));
+            }
+        });
+        let (root, deleted) = result?;
+        engine.root = root;
+        Ok((root, deleted))
+    })
 }
 
 pub(crate) fn open_cursor(table: u64, _bounds: Bounds) -> Result<u64, i32> {
