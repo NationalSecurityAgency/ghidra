@@ -320,6 +320,24 @@ mod read_path {
     }
 
     #[test]
+    fn below_minimum_keys_are_misses_without_pins() {
+        let fixture = Fixture::new();
+        let root = install_tree(&fixture);
+        let table = fixture.open(root);
+        assert_eq!(engine::get_body(table, -9), Ok(None));
+        assert!(!engine::has_key(table, -9).unwrap());
+        engine::dispose_table(table).unwrap();
+
+        let root = fixture.install(&fixed_leaf_golden(2));
+        let table = fixture.open(root);
+        assert_eq!(engine::get_body(table, -9), Ok(None));
+        assert!(!engine::has_key(table, -9).unwrap());
+        engine::dispose_table(table).unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+        assert!(fixture.bm.lock().unwrap().checkpoint().is_ok());
+    }
+
+    #[test]
     fn root_leaf_and_empty_table_reads() {
         let fixture = Fixture::new();
         let root = fixture.install(&fixed_leaf_golden(2));

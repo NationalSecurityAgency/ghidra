@@ -22,6 +22,7 @@ impl Interior<'_> {
     }
 
     /// Index of the last separator <= key (Java `getIdIndex`).
+    /// Keys below separator 0 use child 0, matching Java's search start at 1.
     pub(super) fn find_child(&self, key: i64) -> usize {
         assert!(self.key_count() > 0);
         let mut low = 0;
@@ -34,7 +35,7 @@ impl Interior<'_> {
                 high = middle;
             }
         }
-        low - 1
+        low.saturating_sub(1)
     }
 
     pub(super) fn references(&self) -> &[i32] {
