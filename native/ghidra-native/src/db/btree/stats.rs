@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::db::bmgr::BmErrorKind;
 use crate::db::chained::ChainedBuffer;
 use crate::db::table::Stats;
 use crate::{set_err, GN_E_INTERNAL};
@@ -213,7 +214,14 @@ fn validate_chain(
     check_cancel(cancel)?;
     let mut chain = {
         let mut bm = lock(bm);
-        ChainedBuffer::open(&mut bm, id).map_err(|error| internal(&error.message().to_owned()))?
+        ChainedBuffer::open_with_cancel(&mut bm, id, cancel).map_err(|error| {
+            if error.kind() == BmErrorKind::Cancelled {
+                set_err(error.message(), GN_E_CANCELLED);
+                GN_E_CANCELLED
+            } else {
+                internal(&error.message().to_owned())
+            }
+        })?
     };
     check_cancel(cancel)?;
     let mut offset = 0;

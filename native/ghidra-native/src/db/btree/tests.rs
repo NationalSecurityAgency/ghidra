@@ -3035,6 +3035,41 @@ mod statistics {
     }
 
     #[test]
+    fn cancellation_inside_chained_index_open_returns_cancelled_not_false() {
+        let mut tree = Tree::variable();
+        let indexes_per_buffer = (tree.fixture.bm.lock().unwrap().buffer_size() as usize - 9) / 4;
+        let data_space = tree.fixture.bm.lock().unwrap().buffer_size() - 1;
+        let size = data_space * (indexes_per_buffer as i32 + 1) + 1;
+        tree.put(1, &patterned(size as usize, 1));
+
+        let leaf = tree.raw(tree.root);
+        let record_offset = i32::from_be_bytes(leaf[21..25].try_into().unwrap());
+        let chain = i32::from_be_bytes(
+            leaf[record_offset as usize..record_offset as usize + 4]
+                .try_into()
+                .unwrap(),
+        );
+        let first_index = tree.raw(chain);
+        let second_index = i32::from_be_bytes(first_index[5..9].try_into().unwrap());
+        let mut corrupt_successor = tree.raw(second_index);
+        corrupt_successor[0] = 9;
+        put_i32(&mut corrupt_successor, 1, 1);
+        tree.replace(second_index, &corrupt_successor);
+
+        let checks = std::cell::Cell::new(0);
+        let result = engine::is_consistent_with_cancel(tree.table, || {
+            checks.set(checks.get() + 1);
+            // A failed try-lock means the callback is running inside
+            // ChainedBuffer::open while an index buffer is still pinned.
+            tree.fixture.bm.try_lock().is_err()
+        });
+        assert_eq!(result, Err(-6));
+        assert!(checks.get() > 0);
+        tree.assert_no_pins();
+        assert!(tree.fixture.bm.lock().unwrap().checkpoint().is_ok());
+    }
+
+    #[test]
     fn invalid_and_closed_table_handles_keep_abi_errors() {
         assert!(matches!(
             engine::statistics(u64::MAX),

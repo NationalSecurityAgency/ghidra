@@ -85,6 +85,24 @@ fn invalid_buffer() -> BmError {
     BmError::io("Invalid Buffer")
 }
 
+fn cancelled_or(cancel: &dyn Fn() -> bool, error: BmError) -> BmError {
+    if error.kind() == BmErrorKind::Cancelled || cancel() {
+        BmError::cancelled()
+    } else {
+        error
+    }
+}
+
+fn release_open_buffer(
+    mgr: &mut Bm,
+    id: i32,
+    bytes: &[u8],
+    cancel: &dyn Fn() -> bool,
+) -> Result<(), BmError> {
+    mgr.release_buffer(id, bytes, false, false)
+        .map_err(|error| cancelled_or(cancel, error))
+}
+
 fn index_layout(buffer_size: usize, size: i32) -> Result<(i32, i32, usize, usize), BmError> {
     let data_space = buffer_size as i32 - DATA_BASE_OFFSET_INDEXED as i32;
     let indexes_per_buffer = (buffer_size as i32 - INDEX_BASE_OFFSET as i32) / 4;
@@ -264,29 +282,48 @@ impl ChainedBuffer {
         })
     }
 
-    /// Open an existing data node or index-node chain.
+    /// Open an existing data node or index-node chain without cancellation.
     pub fn open(mgr: &mut Bm, buffer_id: i32) -> Result<Self, BmError> {
-        let first = mgr.get_buffer(buffer_id)?;
+        Self::open_with_cancel(mgr, buffer_id, &|| false)
+    }
+
+    /// Open an existing data node or index-node chain, checking cancellation
+    /// while each index buffer is pinned. Every return path releases its pin.
+    pub fn open_with_cancel(
+        mgr: &mut Bm,
+        buffer_id: i32,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Self, BmError> {
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
+        let first = match mgr.get_buffer(buffer_id) {
+            Ok(buffer) => buffer,
+            Err(error) => return Err(cancelled_or(cancel, error)),
+        };
         let header = match decode_node_header(&first) {
             Ok(header) => header,
             Err(error) => {
-                mgr.release_buffer(buffer_id, &first, false, false)?;
-                return Err(error);
+                release_open_buffer(mgr, buffer_id, &first, cancel)?;
+                return Err(cancelled_or(cancel, error));
             }
         };
         let size = header.data_length;
         if size <= 0 {
-            mgr.release_buffer(buffer_id, &first, false, false)?;
-            return Err(invalid_buffer());
+            release_open_buffer(mgr, buffer_id, &first, cancel)?;
+            return Err(cancelled_or(cancel, invalid_buffer()));
         }
         match header.node_type {
             NODE_TYPE_DATA => {
                 let data_space = first.len() as i32 - DATA_BASE_OFFSET_NONINDEXED as i32;
                 if size > data_space {
-                    mgr.release_buffer(buffer_id, &first, false, false)?;
-                    return Err(invalid_buffer());
+                    release_open_buffer(mgr, buffer_id, &first, cancel)?;
+                    return Err(cancelled_or(cancel, invalid_buffer()));
                 }
-                mgr.release_buffer(buffer_id, &first, false, false)?;
+                release_open_buffer(mgr, buffer_id, &first, cancel)?;
+                if cancel() {
+                    return Err(BmError::cancelled());
+                }
                 Ok(Self {
                     size,
                     first_buffer_id: buffer_id,
@@ -298,7 +335,7 @@ impl ChainedBuffer {
                     data_space,
                 })
             }
-            NODE_TYPE_INDEX => Self::open_index(mgr, buffer_id, first, header),
+            NODE_TYPE_INDEX => Self::open_index(mgr, buffer_id, first, header, cancel),
             _ => unreachable!("decode_node_header validates the node type"),
         }
     }
@@ -308,9 +345,16 @@ impl ChainedBuffer {
         buffer_id: i32,
         first: Vec<u8>,
         header: NodeHeader,
+        cancel: &dyn Fn() -> bool,
     ) -> Result<Self, BmError> {
         let (data_space, indexes_per_buffer, index_count, index_buffer_count) =
-            index_layout(first.len(), header.data_length)?;
+            match index_layout(first.len(), header.data_length) {
+                Ok(layout) => layout,
+                Err(error) => {
+                    release_open_buffer(mgr, buffer_id, &first, cancel)?;
+                    return Err(cancelled_or(cancel, error));
+                }
+            };
         let mut index_buffer_id_table = Vec::with_capacity(index_buffer_count);
         let mut data_buffer_id_table = vec![0; index_count];
         let mut index_ids = HashSet::with_capacity(index_buffer_count);
@@ -321,6 +365,9 @@ impl ChainedBuffer {
         let result = (|| {
             let mut data_index = 0usize;
             for index_buffer in 0..index_buffer_count {
+                if cancel() {
+                    return Err(BmError::cancelled());
+                }
                 let bytes = current.as_ref().expect("current index buffer is locked");
                 if bytes.first() != Some(&NODE_TYPE_INDEX)
                     || !index_ids.insert(current_id)
@@ -350,22 +397,27 @@ impl ChainedBuffer {
                     return Err(invalid_buffer());
                 }
                 let bytes = current.take().expect("current index buffer is locked");
-                mgr.release_buffer(current_id, &bytes, false, false)?;
+                release_open_buffer(mgr, current_id, &bytes, cancel)?;
                 current_id = next_id;
                 current = Some(mgr.get_buffer(current_id)?);
             }
             Ok(())
         })();
         if let Some(bytes) = current {
-            mgr.release_buffer(current_id, &bytes, false, false)?;
+            release_open_buffer(mgr, current_id, &bytes, cancel)?;
         }
-        result?;
+        result.map_err(|error| cancelled_or(cancel, error))?;
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
 
-        if data_buffer_id_table
-            .iter()
-            .any(|&id| id >= 0 && (!mgr.is_allocated(id) || index_ids.contains(&id)))
-        {
-            return Err(invalid_buffer());
+        for &id in &data_buffer_id_table {
+            if cancel() {
+                return Err(BmError::cancelled());
+            }
+            if id >= 0 && (!mgr.is_allocated(id) || index_ids.contains(&id)) {
+                return Err(cancelled_or(cancel, invalid_buffer()));
+            }
         }
 
         let chained = Self {
@@ -378,7 +430,12 @@ impl ChainedBuffer {
             data_base_offset: DATA_BASE_OFFSET_INDEXED,
             data_space,
         };
-        chained.validate_layout()?;
+        chained
+            .validate_layout()
+            .map_err(|error| cancelled_or(cancel, error))?;
+        if cancel() {
+            return Err(BmError::cancelled());
+        }
         Ok(chained)
     }
 
@@ -1138,6 +1195,46 @@ fn failed_next_index_allocation_preserves_the_error_and_cleans_up_with_one_cache
     );
     assert_eq!(bm.lock_count(), 0);
     assert!(!bm.is_corrupted());
+    bm.dispose();
+}
+
+#[test]
+fn open_with_cancel_cancels_inside_multi_index_chain_and_releases_pin() {
+    let mut bm = open();
+    let buffer_size = bm.buffer_size() as usize;
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let indexes_per_buffer = (buffer_size - INDEX_BASE_OFFSET) / 4;
+    let size = data_space * (indexes_per_buffer as i32 + 1) + 1;
+
+    // The successor is a data node, so opening without cancellation fails while
+    // that successor is pinned. Cancellation at the second index-buffer check
+    // must take precedence over the corruption error.
+    let second_id = create_raw(&mut bm, &data_node(1, false, &[]));
+    let first_id = create_raw(
+        &mut bm,
+        &index_node(
+            buffer_size,
+            size,
+            false,
+            second_id,
+            &vec![-1; indexes_per_buffer],
+        ),
+    );
+    let checks = std::cell::Cell::new(0);
+    let error = ChainedBuffer::open_with_cancel(&mut bm, first_id, &|| {
+        checks.set(checks.get() + 1);
+        checks.get() == 3
+    })
+    .expect_err("cancellation inside the index chain");
+    assert_eq!(error.kind(), BmErrorKind::Cancelled, "{error:?}");
+    assert_eq!(checks.get(), 3);
+    assert_eq!(bm.lock_count(), 0);
+    assert!(!bm.is_corrupted());
+
+    // The existing non-cancellable entry point still reports the corruption.
+    let error = ChainedBuffer::open(&mut bm, first_id).expect_err("corrupt successor");
+    assert_eq!(error.kind(), BmErrorKind::Io, "{error:?}");
+    assert_eq!(bm.lock_count(), 0);
     bm.dispose();
 }
 

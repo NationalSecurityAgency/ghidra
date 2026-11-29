@@ -5,9 +5,11 @@
 //! The library dependency is built without `cfg(test)`, unlike unit tests in
 //! `ffi_table.rs`, so this exercises the default persistent engine.
 
+use ghidra_native::db::ffi_bfile::GnMonitor;
 use ghidra_native::db::ffi_bmgr::{gn_bmgr_close, gn_bmgr_dispose, gn_bmgr_open};
 use ghidra_native::db::ffi_table::{
-    gn_table_close, gn_table_dispose, gn_table_get, gn_table_open, gn_table_put,
+    gn_table_close, gn_table_dispose, gn_table_get, gn_table_is_consistent, gn_table_open,
+    gn_table_put,
 };
 use ghidra_native::gn_last_error;
 use std::ffi::{CStr, CString};
@@ -18,6 +20,7 @@ const GN_OK: i32 = 0;
 const GN_E_INTERNAL: i32 = -101;
 const GN_E_BAD_HANDLE: i32 = -100;
 const GN_E_CLOSED: i32 = -3;
+const GN_E_CANCELLED: i32 = -6;
 const LONG_TYPE: u8 = 3;
 
 struct Fixture {
@@ -186,4 +189,88 @@ fn persistent_open_and_mutations_support_variable_table() {
         gn_table_get(table, 1, std::ptr::null_mut(), 0, &mut len, &mut found),
         GN_E_BAD_HANDLE
     );
+}
+
+unsafe extern "C" fn always_cancelled(_ctx: *mut std::ffi::c_void) -> i32 {
+    1
+}
+
+unsafe extern "C" fn cancel_on_sixteenth_check(ctx: *mut std::ffi::c_void) -> i32 {
+    // Safety: the caller keeps `checks` alive for the entire FFI call.
+    let checks = unsafe { &*ctx.cast::<std::cell::Cell<u32>>() };
+    let count = checks.get() + 1;
+    checks.set(count);
+    i32::from(count == 16)
+}
+
+#[test]
+fn persistent_consistency_honors_null_pre_cancelled_and_mid_check_monitors() {
+    let fixture = Fixture::open();
+    let table = fixture.open_table(-1);
+    let body = vec![0x5a; 512];
+    let mut root = -1;
+    for key in 0..128i64 {
+        let mut inserted = 9;
+        assert_eq!(
+            gn_table_put(
+                table,
+                key,
+                body.as_ptr(),
+                body.len() as i32,
+                &mut root,
+                &mut inserted,
+            ),
+            GN_OK,
+            "persistent put {key}: {}",
+            last_error()
+        );
+        assert_eq!(inserted, 1);
+    }
+    assert!(root >= 0, "128 indirect records must create a real tree");
+
+    let mut consistent = 9;
+    assert_eq!(
+        gn_table_is_consistent(table, std::ptr::null(), &mut consistent),
+        GN_OK,
+        "persistent consistency: {}",
+        last_error()
+    );
+    assert_eq!(consistent, 1);
+
+    let monitor = GnMonitor {
+        is_cancelled: Some(always_cancelled),
+        ctx: std::ptr::null_mut(),
+    };
+    consistent = 9;
+    assert_eq!(
+        gn_table_is_consistent(table, &monitor, &mut consistent),
+        GN_E_CANCELLED
+    );
+    assert_eq!(consistent, 9, "pre-cancellation writes no verdict");
+
+    let checks = std::cell::Cell::new(0u32);
+    let monitor = GnMonitor {
+        is_cancelled: Some(cancel_on_sixteenth_check),
+        ctx: std::ptr::addr_of!(checks).cast_mut().cast(),
+    };
+    consistent = 9;
+    assert_eq!(
+        gn_table_is_consistent(table, &monitor, &mut consistent),
+        GN_E_CANCELLED,
+        "mid-check cancellation: {}",
+        last_error()
+    );
+    assert_eq!(checks.get(), 16, "cancellation must occur during traversal");
+    assert_eq!(consistent, 9, "mid-check cancellation writes no verdict");
+
+    // Cancellation must release every pin and leave the table usable.
+    consistent = 9;
+    assert_eq!(
+        gn_table_is_consistent(table, std::ptr::null(), &mut consistent),
+        GN_OK,
+        "consistency after cancellation: {}",
+        last_error()
+    );
+    assert_eq!(consistent, 1);
+    assert_eq!(gn_table_dispose(table), GN_OK);
 }
