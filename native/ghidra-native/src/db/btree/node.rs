@@ -326,11 +326,14 @@ impl NodeCache {
                 }
             }
         }
-        for id in deleted {
-            let mut bm = lock(&self.bm);
-            if let Err(error) = bm.delete_buffer(id) {
-                if first_error.is_none() {
+        // A dirty-release failure means publication may be partial. Do not
+        // perform any irreversible physical deletion after that boundary.
+        if first_error.is_none() {
+            for id in deleted {
+                let mut bm = lock(&self.bm);
+                if let Err(error) = bm.delete_buffer(id) {
                     first_error = Some(internal(&error.message().to_owned()));
+                    break;
                 }
             }
         }

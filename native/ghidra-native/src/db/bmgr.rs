@@ -405,6 +405,10 @@ pub struct Bm {
     cache_write_fail_at: Option<usize>,
     #[cfg(test)]
     recovery_cache_writes: usize,
+    #[cfg(test)]
+    fail_next_dirty_release_after_io: bool,
+    #[cfg(test)]
+    fail_next_delete_after_io: bool,
 }
 
 fn new_cache_path() -> PathBuf {
@@ -515,6 +519,10 @@ impl Bm {
             cache_write_fail_at: None,
             #[cfg(test)]
             recovery_cache_writes: 0,
+            #[cfg(test)]
+            fail_next_dirty_release_after_io: false,
+            #[cfg(test)]
+            fail_next_delete_after_io: false,
         };
 
         // JavaBufferMgr.java:234-237 — "Setup baseline - checkpoint 0":
@@ -622,6 +630,16 @@ impl Bm {
 
     pub fn buffer_size(&self) -> i32 {
         self.buffer_size
+    }
+
+    #[cfg(test)]
+    pub fn fail_next_dirty_release_after_io(&mut self) {
+        self.fail_next_dirty_release_after_io = true;
+    }
+
+    #[cfg(test)]
+    pub fn fail_next_delete_after_io(&mut self) {
+        self.fail_next_delete_after_io = true;
     }
 
     pub fn lock_count(&self) -> i32 {
@@ -1216,7 +1234,16 @@ impl Bm {
             self.release_clean_buffer(id, data, empty)
         };
         match result {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                #[cfg(test)]
+                if dirty && std::mem::take(&mut self.fail_next_dirty_release_after_io) {
+                    // Model ClosedException (which Bm does not treat as
+                    // corruption) reported after the flush has unlocked the
+                    // buffer: no transactional rollback is available.
+                    return Err(BmError::closed("injected dirty release failure after I/O"));
+                }
+                Ok(())
+            }
             Err(e) => Err(self.handle_corruption_exception(e)),
         }
     }
@@ -1307,7 +1334,15 @@ impl Bm {
             self.release_buffer(id, &buf, true, true)
         })();
         match result {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                #[cfg(test)]
+                if std::mem::take(&mut self.fail_next_delete_after_io) {
+                    return Err(BmError::closed(
+                        "injected physical delete failure after I/O",
+                    ));
+                }
+                Ok(())
+            }
             Err(e) => Err(self.handle_corruption_exception(e)),
         }
     }

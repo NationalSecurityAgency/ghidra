@@ -20,6 +20,9 @@ pub(crate) struct Engine {
     /// Opaque manager handle used to detect disposal/replacement on every call.
     pub bmgr: u64,
     pub root: i32,
+    /// A failed commit may have flushed bytes or freed buffers. Bm owns physical
+    /// recovery; this handle must never traverse its retained root afterwards.
+    pub commit_failed: bool,
     pub fixed_length: Option<i32>,
     #[allow(dead_code)] // Retained schema metadata for Tasks 2–10.
     pub schema_version: u8,
@@ -68,12 +71,21 @@ fn node_codec_missing<T>() -> Result<T, i32> {
 /// returns `Ok`; a release failure leaves the old root published and any physical
 /// cleanup/recovery to BufferMgr.
 fn with_node_cache<T>(
-    engine: &Engine,
+    engine: &mut Engine,
     body: impl FnOnce(&mut NodeCache) -> Result<T, i32>,
 ) -> Result<T, i32> {
     let mut cache = NodeCache::new(Arc::clone(&engine.bm));
     match body(&mut cache) {
-        Ok(value) => cache.release_all().map(|()| value),
+        Ok(value) => match cache.release_all() {
+            Ok(()) => Ok(value),
+            Err(error) => {
+                // Bm cannot roll back a partially completed release. Retain the
+                // old root for diagnostics but make this handle unusable until
+                // BufferMgr recovery and table reopen.
+                engine.commit_failed = true;
+                Err(error)
+            }
+        },
         Err(error) => {
             // Preserve the operation error; a failed abort is a BufferMgr-level
             // failure and must not cause a dirty reflush during cache drop.
@@ -137,6 +149,7 @@ fn with_engine<T>(table: u64, body: impl FnOnce(&Engine) -> Result<T, i32>) -> R
     let cell = table_cell(table)?;
     let engine = lock(&cell);
     validate_bm(&engine)?;
+    ensure_usable(&engine)?;
     body(&engine)
 }
 
@@ -147,7 +160,17 @@ fn with_engine_mut<T>(
     let cell = table_cell(table)?;
     let mut engine = lock(&cell);
     validate_bm(&engine)?;
+    ensure_usable(&engine)?;
     body(&mut engine)
+}
+
+fn ensure_usable(engine: &Engine) -> Result<(), i32> {
+    if engine.commit_failed {
+        return Err(internal(
+            "table commit failed; recover BufferMgr and reopen the table",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn ensure_linked() -> Result<(), i32> {
@@ -195,6 +218,7 @@ pub(crate) fn open_table(
                 bm,
                 bmgr,
                 root: root_buffer_id,
+                commit_failed: false,
                 fixed_length,
                 schema_version,
                 field_types: field_types.to_vec(),
@@ -313,13 +337,14 @@ fn append_child(
     }
 }
 
-fn lookup_body(engine: &Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
+fn lookup_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
     if engine.root < 0 {
         return Ok(None);
     }
     let length = record_length(engine)?;
+    let root = engine.root;
     with_node_cache(engine, |cache| {
-        let mut id = engine.root;
+        let mut id = root;
         let mut visited = HashSet::new();
         loop {
             if !visited.insert(id) {
@@ -343,7 +368,7 @@ fn lookup_body(engine: &Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
 }
 
 pub(crate) fn get_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
-    with_engine(table, |engine| lookup_body(engine, key))
+    with_engine_mut(table, |engine| lookup_body(engine, key))
 }
 
 pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
@@ -355,8 +380,9 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
         if body.len() != length {
             return Err(internal("record body does not match fixed record length"));
         }
+        let root = engine.root;
         let result = with_node_cache(engine, |cache| {
-            if engine.root < 0 {
+            if root < 0 {
                 let leaf = cache.create(2, -1, -1)?;
                 leaf.as_fixed_leaf(length).unwrap().insert(0, key, body);
                 leaf.write(cache, true)?;
@@ -365,7 +391,7 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
 
             // Descend without pins; retain only the route for separator changes
             // and bottom-up split propagation.
-            let mut id = engine.root;
+            let mut id = root;
             let mut path = Vec::new();
             let mut visited = HashSet::new();
             loop {
@@ -390,7 +416,7 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
                 if index >= 0 {
                     leaf.update(index as usize, body);
                     leaf.node.write(cache, true)?;
-                    return Ok((engine.root, false));
+                    return Ok((root, false));
                 }
                 let index = -(index + 1) as usize;
                 if leaf.insert_space(index).is_some() {
@@ -399,7 +425,7 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
                     if index == 0 {
                         change_minimum(cache, &path, key)?;
                     }
-                    return Ok((engine.root, true));
+                    return Ok((root, true));
                 }
 
                 let leaf_id = leaf.node.buffer_id();
@@ -422,13 +448,7 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
                     let root = if path.is_empty() {
                         new_root(cache, leaf.key(0), leaf_id, key, right.buffer_id())?
                     } else {
-                        append_child(
-                            cache,
-                            &mut path.clone(),
-                            engine.root,
-                            key,
-                            right.buffer_id(),
-                        )?
+                        append_child(cache, &mut path.clone(), root, key, right.buffer_id())?
                     };
                     right.write(cache, true)?;
                     return Ok((root, true));
@@ -455,13 +475,7 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
                 let root = if path.is_empty() {
                     new_root(cache, leaf.key(0), leaf_id, right_key, right.buffer_id())?
                 } else {
-                    append_child(
-                        cache,
-                        &mut path.clone(),
-                        engine.root,
-                        right_key,
-                        right.buffer_id(),
-                    )?
+                    append_child(cache, &mut path.clone(), root, right_key, right.buffer_id())?
                 };
                 // Complete insertion in the leaf selected by the new separator.
                 let leaf_id = if key < right_key {
@@ -497,7 +511,7 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
 }
 
 pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
-    with_engine(table, |engine| Ok(lookup_body(engine, key)?.is_some()))
+    with_engine_mut(table, |engine| Ok(lookup_body(engine, key)?.is_some()))
 }
 
 fn interior_max_keys(node: &super::Node) -> Result<usize, i32> {
@@ -623,11 +637,12 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
             return Err(internal("only long-key tables are supported"));
         }
         let length = record_length(engine)?;
+        let root = engine.root;
         let result = with_node_cache(engine, |cache| {
-            if engine.root < 0 {
-                return Ok((engine.root, false));
+            if root < 0 {
+                return Ok((root, false));
             }
-            let mut id = engine.root;
+            let mut id = root;
             let mut path = Vec::new();
             let mut visited = HashSet::new();
             loop {
@@ -649,7 +664,7 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
                     .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
                 let index = leaf.key_index(key);
                 if index < 0 {
-                    return Ok((engine.root, false));
+                    return Ok((root, false));
                 }
                 let index = index as usize;
                 let old_minimum = leaf.key(0);
@@ -678,7 +693,7 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
                     if path.is_empty() {
                         return Ok((-1, true));
                     }
-                    let root = delete_child(cache, &mut path, engine.root, old_minimum)?;
+                    let root = delete_child(cache, &mut path, root, old_minimum)?;
                     return Ok((root, true));
                 }
                 leaf.remove(index);
@@ -686,7 +701,7 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
                 if index == 0 {
                     change_minimum(cache, &path, leaf.key(0))?;
                 }
-                return Ok((engine.root, true));
+                return Ok((root, true));
             }
         });
         let (root, deleted) = result?;

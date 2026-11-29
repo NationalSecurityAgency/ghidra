@@ -904,6 +904,144 @@ mod fixed_delete {
     }
 
     #[test]
+    fn error_after_staging_leaf_deletion_restores_root_links_and_counts() {
+        let fixture = Fixture::new();
+        let mut children = Vec::new();
+        let mut ids = Vec::new();
+        for key in 0..43 {
+            let id = fixture.install(&fixed_leaf_keys(&[key], -1, -1));
+            ids.push(id);
+            children.push((key, id));
+        }
+        let middle = fixture.install(&interior_children(&children));
+        // Root-open validation accepts this shape, but balancing the deficient
+        // middle node fails after the leaf deletion has been staged.
+        let missing = fixture.bm.lock().unwrap().index_count() + 1;
+        let root = fixture.install(&interior_children(&[(0, middle), (1000, missing)]));
+        let tree = Tree::from_fixture(fixture, root);
+        let root_before = bm_bytes(&tree.fixture, root);
+        let middle_before = bm_bytes(&tree.fixture, middle);
+        let leaf_before = bm_bytes(&tree.fixture, ids[42]);
+        let mod_count = tree.fixture.bm.lock().unwrap().mod_count();
+        let free_count = tree.fixture.bm.lock().unwrap().free_count();
+        assert_eq!(engine::delete_key(tree.table, 42), Err(GN_E_INTERNAL));
+        assert_eq!(tree.fixture.bm.lock().unwrap().lock_count(), 0);
+        assert_eq!(tree.fixture.bm.lock().unwrap().mod_count(), mod_count);
+        assert_eq!(tree.fixture.bm.lock().unwrap().free_count(), free_count);
+        assert_eq!(bm_bytes(&tree.fixture, root), root_before);
+        assert_eq!(bm_bytes(&tree.fixture, middle), middle_before);
+        assert_eq!(bm_bytes(&tree.fixture, ids[42]), leaf_before);
+        assert_eq!(tree.leaf(ids[42]), (vec![42], -1, -1));
+        assert_eq!(engine::get_body(tree.table, 42), Ok(Some(body_for(42))));
+        tree.check_no_pins();
+    }
+
+    fn bm_bytes(fixture: &Fixture, id: i32) -> Vec<u8> {
+        let mut bm = fixture.bm.lock().unwrap();
+        let bytes = bm.get_buffer(id).unwrap();
+        bm.release_buffer(id, &bytes, false, false).unwrap();
+        bytes
+    }
+
+    fn assert_recovery_error(result: Result<impl std::fmt::Debug, i32>) {
+        assert!(matches!(result, Err(GN_E_INTERNAL)));
+        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
+        assert!(
+            message.to_string_lossy().contains("recover"),
+            "unexpected error: {}",
+            message.to_string_lossy()
+        );
+    }
+
+    fn assert_failed_table_is_fail_closed(tree: &Tree) {
+        assert_eq!(tree.fixture.bm.lock().unwrap().lock_count(), 0);
+        assert!(!tree.fixture.bm.lock().unwrap().is_corrupted());
+        assert_recovery_error(engine::get_body(tree.table, 10));
+        assert_recovery_error(engine::get_body(tree.table, 20));
+        assert_recovery_error(engine::has_key(tree.table, 10));
+        assert_recovery_error(engine::put_body(tree.table, 30, &body_for(30)));
+        assert_recovery_error(engine::delete_key(tree.table, 20));
+        assert_eq!(tree.fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn dirty_release_failure_during_delete_commit_is_fail_closed() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&fixed_leaf_keys(&[10, 20], -1, -1));
+        let tree = Tree::from_fixture(fixture, root);
+        let mod_count = tree.fixture.bm.lock().unwrap().mod_count();
+        let free_count = tree.fixture.bm.lock().unwrap().free_count();
+        tree.fixture
+            .bm
+            .lock()
+            .unwrap()
+            .fail_next_dirty_release_after_io();
+        assert_eq!(engine::delete_key(tree.table, 10), Err(GN_E_INTERNAL));
+        // Bm flushed the dirty leaf before reporting failure. The engine cannot
+        // roll those bytes back and must quarantine the table instead.
+        assert_eq!(tree.fixture.bm.lock().unwrap().mod_count(), mod_count + 1);
+        assert_eq!(tree.fixture.bm.lock().unwrap().free_count(), free_count);
+        assert_failed_table_is_fail_closed(&tree);
+    }
+
+    #[test]
+    fn dirty_release_failure_skips_staged_physical_deletes_and_is_fail_closed() {
+        let fixture = Fixture::new();
+        let (ids, children) = linked_leaves(&fixture, &[&[10], &[20, 21]]);
+        let root = fixture.install(&interior_children(&children));
+        let tree = Tree::from_fixture(fixture, root);
+        let root_before = bm_bytes(&tree.fixture, root);
+        let mod_count = tree.fixture.bm.lock().unwrap().mod_count();
+        let free_count = tree.fixture.bm.lock().unwrap().free_count();
+        tree.fixture
+            .bm
+            .lock()
+            .unwrap()
+            .fail_next_dirty_release_after_io();
+        assert_eq!(engine::delete_key(tree.table, 10), Err(GN_E_INTERNAL));
+        // The surviving leaf's repaired link was flushed, but neither the
+        // emptied leaf nor the old root may be physically deleted afterwards.
+        assert_eq!(tree.fixture.bm.lock().unwrap().mod_count(), mod_count + 1);
+        assert_eq!(tree.fixture.bm.lock().unwrap().free_count(), free_count);
+        assert_eq!(bm_bytes(&tree.fixture, root), root_before);
+        assert_eq!(tree.leaf(ids[1]), (vec![20, 21], -1, -1));
+        assert_failed_table_is_fail_closed(&tree);
+    }
+
+    #[test]
+    fn physical_delete_failure_during_delete_commit_is_fail_closed() {
+        let fixture = Fixture::new();
+        let (ids, children) = linked_leaves(&fixture, &[&[10], &[20], &[30]]);
+        let root = fixture.install(&interior_children(&children));
+        let tree = Tree::from_fixture(fixture, root);
+        let mod_count = tree.fixture.bm.lock().unwrap().mod_count();
+        let free_count = tree.fixture.bm.lock().unwrap().free_count();
+        tree.fixture.bm.lock().unwrap().fail_next_delete_after_io();
+        assert_eq!(engine::delete_key(tree.table, 20), Err(GN_E_INTERNAL));
+        // Both sibling-link writes, the root separator update, and the
+        // physical leaf free completed.
+        assert_eq!(tree.fixture.bm.lock().unwrap().mod_count(), mod_count + 4);
+        assert_eq!(tree.fixture.bm.lock().unwrap().free_count(), free_count + 1);
+        assert_failed_table_is_fail_closed(&tree);
+        assert!(tree.fixture.bm.lock().unwrap().get_buffer(ids[1]).is_err());
+    }
+
+    #[test]
+    fn physical_delete_failure_of_old_root_is_fail_closed() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&fixed_leaf_keys(&[10], -1, -1));
+        let tree = Tree::from_fixture(fixture, root);
+        let mod_count = tree.fixture.bm.lock().unwrap().mod_count();
+        let free_count = tree.fixture.bm.lock().unwrap().free_count();
+        tree.fixture.bm.lock().unwrap().fail_next_delete_after_io();
+        assert_eq!(engine::delete_key(tree.table, 10), Err(GN_E_INTERNAL));
+        assert_eq!(tree.fixture.bm.lock().unwrap().mod_count(), mod_count + 1);
+        assert_eq!(tree.fixture.bm.lock().unwrap().free_count(), free_count + 1);
+        assert_failed_table_is_fail_closed(&tree);
+        assert!(tree.fixture.bm.lock().unwrap().get_buffer(root).is_err());
+    }
+
+    #[test]
     fn deterministic_random_put_delete_matches_sorted_model() {
         let mut tree = Tree::new(-1);
         let mut model = BTreeMap::new();
