@@ -525,6 +525,7 @@
         <optional> <attribute name="killedbycall"/> </optional>
         <optional> <attribute name="separatefloat"/> </optional>
         <interleave>
+        <optional> <attribute name="reverseargs"><ref name="boolean_type"/></attribute> </optional>
           <zeroOrMore>
             <element name="pentry">
               <ref name="pentry_type"/>

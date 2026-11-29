@@ -29,6 +29,7 @@ AttributeId ATTRIB_MINSIZE = AttributeId("minsize",121);
 AttributeId ATTRIB_MODELLOCK = AttributeId("modellock",122);
 AttributeId ATTRIB_NORETURN = AttributeId("noreturn",123);
 AttributeId ATTRIB_POINTERMAX = AttributeId("pointermax",124);
+AttributeId ATTRIB_REVERSEARGS = AttributeId("reverseargs",200);
 AttributeId ATTRIB_SEPARATEFLOAT = AttributeId("separatefloat",125);
 AttributeId ATTRIB_STACKSHIFT = AttributeId("stackshift",126);
 AttributeId ATTRIB_STRATEGY = AttributeId("strategy",127);
@@ -604,6 +605,7 @@ ParamListStandard::ParamListStandard(const ParamListStandard &op2)
   maxdelay = op2.maxdelay;
   thisbeforeret = op2.thisbeforeret;
   autoKilledByCall = op2.autoKilledByCall;
+  reverseArgs = op2.reverseArgs;
   resourceStart = op2.resourceStart;
   glb = op2.glb;
   for(list<ModelRule>::const_iterator iter=op2.modelRules.begin();iter!=op2.modelRules.end();++iter) {
@@ -793,10 +795,15 @@ void ParamListStandard::allocateStatus(vector<int4> &status) const
 void ParamListStandard::assignMap(const PrototypePieces &proto,TypeFactory &typefactory,vector<int4> &status,
 				  vector<ParameterPieces> &res) const
 {
-  for(int4 i=0;i<proto.intypes.size();++i) {
-    res.emplace_back();
-    Datatype *dt = proto.intypes[i];
-    uint4 responseCode = assignAddress(dt,proto,i,typefactory,status,res.back());
+  int4 count = proto.intypes.size();
+  int4 first = res.size();
+  if (reverseArgs && proto.firstVarArgSlot >= 0)
+    throw ParamUnassignedError("Reversed stack argument order does not support variable arguments");
+  res.resize(first+count);
+  for(int4 i=0;i<count;++i) {
+    int4 pos = reverseArgs ? count-1-i : i;
+    Datatype *dt = proto.intypes[pos];
+    uint4 responseCode = assignAddress(dt,proto,pos,typefactory,status,res[first+pos]);
     if (responseCode == AssignAction::fail || responseCode == AssignAction::no_assignment)
       throw ParamUnassignedError("Cannot assign parameter address for " + dt->getName());
   }
@@ -1293,6 +1300,8 @@ void ParamListStandard::fillinMap(ParamActive *active) const
     if (paramtrial.isActive())
       paramtrial.markUsed();
   }
+  if (reverseArgs)
+    active->reverseTrials();
 }
 
 bool ParamListStandard::checkJoin(const Address &hiaddr,int4 hisize,const Address &loaddr,int4 losize) const
@@ -1448,6 +1457,7 @@ void ParamListStandard::decode(Decoder &decoder,vector<EffectRecord> &effectlist
   int4 pointermax = 0;
   thisbeforeret = false;
   autoKilledByCall = false;
+  reverseArgs = false;
   bool splitFloat = true;		// True if we should split FLOAT entries into their own resource section
   uint4 elemId = decoder.openElement();
   for(;;) {
@@ -1461,6 +1471,9 @@ void ParamListStandard::decode(Decoder &decoder,vector<EffectRecord> &effectlist
     }
     else if (attribId == ATTRIB_KILLEDBYCALL) {
       autoKilledByCall = decoder.readBool();
+    }
+    else if (attribId == ATTRIB_REVERSEARGS) {
+      reverseArgs = decoder.readBool();
     }
     else if (attribId == ATTRIB_SEPARATEFLOAT) {
       splitFloat = decoder.readBool();
@@ -1491,6 +1504,10 @@ void ParamListStandard::decode(Decoder &decoder,vector<EffectRecord> &effectlist
     }
   }
   decoder.closeElement(elemId);
+  if (reverseArgs && (elemId != ELEM_INPUT || entry.size() != 1 ||
+      entry.front().getSpace()->getType() != IPTR_SPACEBASE || entry.front().isExclusion() ||
+      !modelRules.empty() || pointermax != 0))
+    throw LowlevelError("reverseargs requires a single input stack range with no assignment rules");
   resourceStart.push_back(numgroup);
   calcDelay();
   populateResolver();

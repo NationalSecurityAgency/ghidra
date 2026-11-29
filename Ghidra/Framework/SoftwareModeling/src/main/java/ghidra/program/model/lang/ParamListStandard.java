@@ -43,6 +43,7 @@ public class ParamListStandard implements ParamList {
 	protected int numgroup;				// Number of "groups" in this parameter convention
 //	protected int maxdelay;
 	protected boolean thisbeforeret;	// Do hidden return pointers usurp the storage of the this pointer
+	protected boolean reverseArgs;	// Does stack storage run in reverse signature order
 	protected boolean autoKilledByCall;	// Is storage in this list automatically "killed by call"
 	protected boolean splitMetatype;	// Are metatyped entries in separate resource sections
 //	protected int[] resourceStart;		// The starting group for each resource section
@@ -191,18 +192,19 @@ public class ParamListStandard implements ParamList {
 	@Override
 	public void assignMap(PrototypePieces proto, DataTypeManager dtManager, int[] status,
 			ArrayList<ParameterPieces> res, boolean addAutoParams) {
-		for (int i = 0; i < proto.intypes.size(); ++i) {
-			ParameterPieces store = new ParameterPieces();
-			res.add(store);
-			int resCode = assignAddress(proto.intypes.get(i), proto, i, dtManager, status, store);
+		int first = res.size();
+		int count = proto.intypes.size();
+		for (int i = 0; i < count; ++i) {
+			res.add(new ParameterPieces());
+		}
+		if (reverseArgs && proto.firstVarArgSlot >= 0) {
+			return;	// Variable arguments are unsupported for reversed stack models.
+		}
+		for (int i = 0; i < count; ++i) {
+			int pos = reverseArgs ? count - 1 - i : i;
+			int resCode = assignAddress(proto.intypes.get(pos), proto, pos, dtManager, status,
+				res.get(first + pos));
 			if (resCode == AssignAction.FAIL || resCode == AssignAction.NO_ASSIGNMENT) {
-				// Do not continue to assign after first failure
-				++i;
-				while (i < proto.intypes.size()) {
-					store = new ParameterPieces();		// Fill out with UNASSIGNED pieces
-					res.add(store);
-					++i;
-				}
 				return;
 			}
 		}
@@ -240,6 +242,9 @@ public class ParamListStandard implements ParamList {
 		encoder.openElement(isInput ? ELEM_INPUT : ELEM_OUTPUT);
 		if (thisbeforeret) {
 			encoder.writeBool(ATTRIB_THISBEFORERETPOINTER, true);
+		}
+		if (isInput && reverseArgs) {
+			encoder.writeBool(ATTRIB_REVERSEARGS, true);
 		}
 		encoder.writeBool(ATTRIB_KILLEDBYCALL, autoKilledByCall);
 		if (isInput && !splitMetatype) {
@@ -350,6 +355,8 @@ public class ParamListStandard implements ParamList {
 		if (attribute != null) {
 			autoKilledByCall = SpecXmlUtils.decodeBoolean(attribute);
 		}
+		attribute = mainel.getAttribute(ATTRIB_REVERSEARGS.name());
+		reverseArgs = attribute != null && SpecXmlUtils.decodeBoolean(attribute);
 		attribute = mainel.getAttribute(ATTRIB_SEPARATEFLOAT.name());
 		if (attribute != null) {
 			splitMetatype = SpecXmlUtils.decodeBoolean(attribute);
@@ -391,6 +398,12 @@ public class ParamListStandard implements ParamList {
 		}
 
 		parser.end(mainel);
+		if (reverseArgs && (!ELEM_INPUT.name().equals(mainel.getName()) || entry.length != 1 ||
+			!entry[0].getSpace().isStackSpace() || entry[0].isExclusion() ||
+			!rules.isEmpty() || pointermax != 0)) {
+			throw new XmlParseException(
+				"reverseargs requires a single input stack range with no assignment rules");
+		}
 //		int[] newResourceStart = new int[resourceStart.length + 1];
 //		System.arraycopy(resourceStart, 0, newResourceStart, 0, resourceStart.length);
 //		newResourceStart[resourceStart.length] = numgroup;
@@ -499,7 +512,7 @@ public class ParamListStandard implements ParamList {
 		if (thisbeforeret != op2.thisbeforeret) {
 			return false;
 		}
-		if (autoKilledByCall != op2.autoKilledByCall) {
+		if (reverseArgs != op2.reverseArgs || autoKilledByCall != op2.autoKilledByCall) {
 			return false;
 		}
 		return true;
