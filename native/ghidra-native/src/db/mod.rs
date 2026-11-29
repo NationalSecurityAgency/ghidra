@@ -7,10 +7,11 @@
 //! * [`ffi_bfile`] / [`ffi_bmgr`] — the `gn_bfile_*` / `gn_bmgr_*` C ABI.
 //! * [`ffi_version`] — the `gn_version_handler_*` C ABI (read-only `.ver.N.gbf`).
 //! * [`ffi_table`] — the `gn_table_*` C ABI (long-key tables, design §7).
-//! * [`table`] — the table engine behind that ABI: a test-only in-memory
-//!   `BTreeMap` here, a "not linked" stub in a production build.
+//! * [`btree`] — persistent long-key B+ tree engine; [`table`] selects it by
+//!   default and retains the memory engine only for ABI/FFM contract tests.
 
 pub mod bfile;
+pub mod btree;
 pub mod bmgr;
 pub mod chained;
 pub mod changemap;

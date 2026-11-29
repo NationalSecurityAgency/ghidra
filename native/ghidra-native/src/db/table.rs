@@ -1,28 +1,14 @@
 //! Table engine behind the `gn_table_*` C ABI.
 //!
-//! The real B+ tree engine is not written yet. To exercise the ABI contract
-//! before it exists, this module carries a **test-only** process-local engine:
-//! one `BTreeMap<i64, Vec<u8>>` of record bodies per table, with no buffer
-//! manager traffic at all. It is compiled only under
-//! `#[cfg(any(test, feature = "test-table-engine"))]`.
-//!
-//! A production build (`test-table-engine` off) exports only the [`disabled`]
-//! stub: [`ensure_linked`] fails and every `gn_table_*` export reports
-//! `GN_E_ILLEGAL_STATE` with [`ENGINE_NOT_LINKED`], so no table — and no
-//! in-memory table — can ever be created there. That is what keeps the flat
-//! `BTreeMap` from masquerading as L1 persistence (design §9.4). The stub is
-//! kept compiled in test builds too (nothing is re-exported from it there) so a
-//! unit test can call it and pin that gate.
+//! Production builds use the persistent [`crate::db::btree::engine`], which owns
+//! its buffer manager and revalidates the manager handle on every operation.
+//! The process-local `BTreeMap` engine is retained only for ABI/FFM contract
+//! tests under `cfg(test)` / the `test-table-engine` feature.
 //!
 //! The ABI-shaped types below ([`Direction`], [`Bounds`], [`Page`], [`Stats`])
 //! are shared by both builds so `ffi_table.rs` needs no `cfg` of its own.
 
-// A build without an engine only names the error codes and the ABI-shaped types
-// in its stubs, so they look unused there.
 #![allow(dead_code)]
-
-/// `gn_last_error()` text of a build without any table engine.
-pub(crate) const ENGINE_NOT_LINKED: &str = "native table engine not linked";
 
 // Codes repeated here, as every `gn_*` module does, so the engine does not
 // depend on the ABI layer. `GN_E_ILLEGAL_ARG` comes from the crate root.
@@ -195,6 +181,8 @@ mod memory {
     pub(crate) fn open_table(
         bmgr: u64,
         root_buffer_id: i32,
+        _schema_version: u8,
+        _field_types: &[u8],
         fixed_length: Option<i32>,
     ) -> Result<u64, i32> {
         // The table binds the live native buffer manager and never closes it.
@@ -416,81 +404,8 @@ mod memory {
     }
 }
 
-/// Production stub: no engine is linked, so every entry point fails.
-///
-/// Compiled in **every** configuration — including test builds, where the
-/// `memory` engine is the one actually exported — so `cargo test` can call these
-/// directly and pin the feature-off gate. The re-export at the bottom of this
-/// module still decides which implementation the ABI sees: `memory` under
-/// `cfg(test)`/`test-table-engine`, `disabled` in a feature-off build.
-pub(crate) mod disabled {
-    use super::{Bounds, Direction, Page, Stats, ENGINE_NOT_LINKED, GN_E_ILLEGAL_STATE};
-    use crate::set_err;
-
-    fn not_linked<T>() -> Result<T, i32> {
-        set_err(ENGINE_NOT_LINKED, GN_E_ILLEGAL_STATE);
-        Err(GN_E_ILLEGAL_STATE)
-    }
-
-    pub(crate) fn ensure_linked() -> Result<(), i32> {
-        not_linked()
-    }
-
-    pub(crate) fn open_table(
-        _bmgr: u64,
-        _root_buffer_id: i32,
-        _fixed_length: Option<i32>,
-    ) -> Result<u64, i32> {
-        not_linked()
-    }
-
-    pub(crate) fn close_table(_table: u64) -> Result<(), i32> {
-        not_linked()
-    }
-
-    pub(crate) fn dispose_table(_table: u64) -> Result<(), i32> {
-        not_linked()
-    }
-
-    pub(crate) fn get_body(_table: u64, _key: i64) -> Result<Option<Vec<u8>>, i32> {
-        not_linked()
-    }
-
-    pub(crate) fn put_body(_table: u64, _key: i64, _body: &[u8]) -> Result<(i32, bool), i32> {
-        not_linked()
-    }
-
-    pub(crate) fn has_key(_table: u64, _key: i64) -> Result<bool, i32> {
-        not_linked()
-    }
-
-    pub(crate) fn delete_key(_table: u64, _key: i64) -> Result<(i32, bool), i32> {
-        not_linked()
-    }
-
-    pub(crate) fn open_cursor(_table: u64, _bounds: Bounds) -> Result<u64, i32> {
-        not_linked()
-    }
-
-    pub(crate) fn next_page(_cursor: u64, _direction: Direction, _cap: usize) -> Result<Page, i32> {
-        not_linked()
-    }
-
-    pub(crate) fn close_cursor(_cursor: u64) -> Result<(), i32> {
-        not_linked()
-    }
-
-    pub(crate) fn statistics(_table: u64) -> Result<Stats, i32> {
-        not_linked()
-    }
-
-    pub(crate) fn is_consistent(_table: u64) -> Result<bool, i32> {
-        not_linked()
-    }
-}
-
 #[cfg(any(test, feature = "test-table-engine"))]
 pub(crate) use memory::*;
 
 #[cfg(not(any(test, feature = "test-table-engine")))]
-pub(crate) use disabled::*;
+pub(crate) use crate::db::btree::engine::*;

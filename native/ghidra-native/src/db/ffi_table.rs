@@ -7,12 +7,9 @@
 //! the thread-local `gn_last_error()`, and every buffer is caller-allocated and
 //! caller-owned: no Rust-owned allocation ever escapes an export.
 //!
-//! The storage behind the ABI is [`super::table`], which is a process-local
-//! `BTreeMap` under `cfg(test)` / the `test-table-engine` feature and a stub
-//! otherwise. In a build without the engine every export which gets past
-//! argument validation returns `GN_E_ILLEGAL_STATE` with "native table engine
-//! not linked" (an invalid argument still reports `GN_E_ILLEGAL_ARG` first), so
-//! the flat engine can never stand in for L1 persistence (§9.4).
+//! The production storage behind the ABI is the persistent B+ tree engine in
+//! [`super::btree::engine`]. The process-local `BTreeMap` is used only under
+//! `cfg(test)` / the `test-table-engine` feature for ABI/FFM contract tests.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -207,9 +204,6 @@ pub extern "C" fn gn_table_open(
         if let Err(code) = table::ensure_linked() {
             return code;
         }
-        // The real engine persists the schema version with the tree; the flat
-        // engine has nothing to record.
-        let _ = schema_version;
         if field_types_len < 0 {
             return illegal("negative field type count");
         }
@@ -222,11 +216,21 @@ pub extern "C" fn gn_table_open(
             // Safety: the caller passes `field_types_len` readable bytes.
             unsafe { std::slice::from_raw_parts(field_types, field_types_len as usize) }
         };
+        let schema_version = match u8::try_from(schema_version) {
+            Ok(value) => value,
+            Err(_) => return illegal("schema version out of range"),
+        };
         let fixed_length = match parse_schema(key_type, field_types) {
             Ok(value) => value,
             Err(code) => return code,
         };
-        match table::open_table(bmgr, root_buffer_id, fixed_length) {
+        match table::open_table(
+            bmgr,
+            root_buffer_id,
+            schema_version,
+            field_types,
+            fixed_length,
+        ) {
             Ok(handle) => {
                 unsafe { *out_table = handle };
                 GN_OK
@@ -1418,50 +1422,32 @@ mod tests {
     }
 
     #[test]
-    fn production_build_reports_the_engine_gate() {
-        // `table::disabled` is what a production build (feature off) exports.
-        // It is compiled into test builds too, so this test — not only a manual
-        // P/Invoke run — pins the gate: every entry point fails with
-        // `GN_E_ILLEGAL_STATE` and leaves the frozen message in the thread-local
-        // last error, so no table can ever be created there.
-        use crate::db::table::{disabled, Bounds, Direction, ENGINE_NOT_LINKED};
+    fn persistent_engine_is_linked_by_default() {
+        // The integration test proves the default export; call the persistent
+        // implementation directly here as well because unit tests select the
+        // memory engine for the rest of this ABI contract suite.
+        use crate::db::btree::engine as persistent;
 
-        const GN_E_ILLEGAL_STATE: i32 = -7;
-        const NOT_LINKED: &str = "native table engine not linked";
+        assert_eq!(persistent::ensure_linked(), Ok(()));
+        let bm = open_bmgr();
+        let table = persistent::open_table(bm, -1, 7, &[4], None).expect("open empty table");
+        assert_ne!(table, 0);
+        assert_eq!(persistent::get_body(table, 1), Ok(None));
 
-        assert_eq!(ENGINE_NOT_LINKED, NOT_LINKED);
-
-        assert_eq!(disabled::ensure_linked(), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(last_error(), NOT_LINKED, "ensure_linked");
-
-        assert_eq!(disabled::open_table(1, -1, None), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(last_error(), NOT_LINKED, "open_table");
-
-        assert_eq!(disabled::close_table(1), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(disabled::dispose_table(1), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(disabled::get_body(1, 2), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(last_error(), NOT_LINKED, "get_body");
-        assert_eq!(disabled::put_body(1, 2, b"x"), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(disabled::has_key(1, 2), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(disabled::delete_key(1, 2), Err(GN_E_ILLEGAL_STATE));
-
-        let bounds = Bounds {
-            min_key: i64::MIN,
-            max_key: i64::MAX,
-            start_key: 0,
-            start_inclusive: true,
-        };
-        assert_eq!(disabled::open_cursor(1, bounds), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(
-            disabled::next_page(1, Direction::Forward, 64).map(|_| ()),
-            Err(GN_E_ILLEGAL_STATE)
-        );
-        assert_eq!(last_error(), NOT_LINKED, "next_page");
-        assert_eq!(disabled::close_cursor(1), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(disabled::statistics(1).map(|_| ()), Err(GN_E_ILLEGAL_STATE));
-        assert_eq!(
-            disabled::is_consistent(1).map(|_| ()),
-            Err(GN_E_ILLEGAL_STATE)
-        );
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_close(bm), GN_OK);
+        assert!(matches!(
+            persistent::get_body(table, 1),
+            Err(code) if code == GN_E_BAD_HANDLE || code == GN_E_CLOSED
+        ));
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+        assert!(matches!(
+            persistent::put_body(table, 1, b"x"),
+            Err(code) if code == GN_E_BAD_HANDLE || code == GN_E_CLOSED
+        ));
+        assert!(matches!(
+            persistent::close_table(table),
+            Err(code) if code == GN_E_BAD_HANDLE || code == GN_E_CLOSED
+        ));
+        assert_eq!(persistent::dispose_table(table), Ok(()));
     }
 }
