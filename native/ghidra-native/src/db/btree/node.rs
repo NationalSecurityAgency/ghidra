@@ -11,8 +11,14 @@ use super::interior::Interior;
 use super::leaf_fixed::FixedLeaf;
 use crate::{set_err, GN_E_INTERNAL};
 
+#[path = "leaf_var.rs"]
+pub(super) mod leaf_var;
+pub(super) use leaf_var::VarLeaf;
+
 pub(super) const NODE_HEADER_SIZE: usize = 5;
 pub(super) const FIXED_LEAF_HEADER_SIZE: usize = 13;
+pub(super) const VAR_LEAF_HEADER_SIZE: usize = 13;
+pub(super) const VAR_LEAF_ENTRY_SIZE: usize = 13;
 pub(super) const KEY_SIZE: usize = 8;
 pub(super) const INTERIOR_ENTRY_SIZE: usize = 12;
 
@@ -101,6 +107,37 @@ impl Node {
                     return Err(internal("leaf entries exceed buffer"));
                 }
             }
+            1 => {
+                let entries_end = key_count
+                    .checked_mul(VAR_LEAF_ENTRY_SIZE)
+                    .and_then(|size| size.checked_add(VAR_LEAF_HEADER_SIZE))
+                    .ok_or_else(|| internal("node key count overflow"))?;
+                if entries_end > bytes.len() {
+                    return Err(internal("variable leaf entries exceed buffer"));
+                }
+                let mut data_start = bytes.len();
+                let mut previous_key = None;
+                for index in 0..key_count {
+                    let entry = VAR_LEAF_HEADER_SIZE + index * VAR_LEAF_ENTRY_SIZE;
+                    let key = read_i64(&bytes, entry);
+                    let offset = read_i32(&bytes, entry + KEY_SIZE) as usize;
+                    if offset < entries_end
+                        || offset > data_start
+                        || previous_key.is_some_and(|last| key <= last)
+                    {
+                        return Err(internal("invalid variable leaf key or record offset"));
+                    }
+                    let indirect = bytes[entry + KEY_SIZE + 4] != 0;
+                    let length = data_start - offset;
+                    if (indirect && (length != 4 || read_i32(&bytes, offset) < 0))
+                        || (!indirect && length > i32::MAX as usize)
+                    {
+                        return Err(internal("invalid variable leaf record storage"));
+                    }
+                    previous_key = Some(key);
+                    data_start = offset;
+                }
+            }
             _ => return Err(internal("unsupported or corrupt node type")),
         };
         let dirty = Rc::new(Cell::new(false));
@@ -141,6 +178,11 @@ impl Node {
 
     pub(super) fn as_interior(&self) -> Option<Interior<'_>> {
         (self.bytes.borrow()[0] == 0).then_some(Interior { node: self })
+    }
+
+    pub(super) fn as_var_leaf(&self, cache: &NodeCache) -> Option<VarLeaf<'_>> {
+        let is_variable = self.bytes.borrow()[0] == 1;
+        is_variable.then(|| VarLeaf::new(self, cache))
     }
 
     pub(super) fn as_fixed_leaf(&self, record_length: usize) -> Option<FixedLeaf<'_>> {
@@ -241,7 +283,7 @@ impl NodeCache {
         previous_leaf: i32,
         next_leaf: i32,
     ) -> Result<Node, i32> {
-        if node_type != 0 && node_type != 2 {
+        if node_type != 0 && node_type != 1 && node_type != 2 {
             return Err(internal("unsupported node type"));
         }
         let (id, mut bytes) = {
@@ -251,7 +293,7 @@ impl NodeCache {
         };
         bytes.fill(0);
         bytes[0] = node_type;
-        if node_type == 2 {
+        if node_type == 1 || node_type == 2 {
             write_i32(&mut bytes, 5, previous_leaf);
             write_i32(&mut bytes, 9, next_leaf);
         }

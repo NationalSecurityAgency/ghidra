@@ -102,16 +102,18 @@ fn record_length(engine: &Engine) -> Result<usize, i32> {
         .ok_or_else(|| internal("fixed-length records required for node reads"))
 }
 
-fn validate_root(node: &super::Node, record_length: usize) -> Result<(), i32> {
+fn validate_root(node: &super::Node, record_length: Option<usize>) -> Result<(), i32> {
     if let Some(interior) = node.as_interior() {
         if interior.key_count() < 2 {
             return Err(internal("interior root has fewer than two children"));
         }
         Ok(())
-    } else if node.as_fixed_leaf(record_length).is_some() {
+    } else if record_length.is_some_and(|length| node.as_fixed_leaf(length).is_some())
+        || (record_length.is_none() && node.buffer()[0] == 1)
+    {
         Ok(())
     } else {
-        Err(internal("invalid fixed leaf root or record length"))
+        Err(internal("invalid leaf root or record length"))
     }
 }
 
@@ -190,18 +192,17 @@ pub(crate) fn open_table(
         return Err(GN_E_CLOSED);
     }
     if root_buffer_id >= 0 {
-        // The node codec stores record lengths, not field descriptors. Fixed
-        // schemas therefore reopen exactly like the original variable schema;
-        // field_types is retained by the handle for schema identity/validation.
+        // The node codec stores record lengths, not field descriptors. A fixed
+        // schema selects type 2; a variable schema selects type 1. Field types
+        // remain handle metadata for schema identity/validation.
         let length = fixed_length
-            .and_then(|length| usize::try_from(length).ok())
-            .ok_or_else(|| {
-                set_err(
-                    "fixed-length records required for node reads (variable leaf is B+2 scope)",
-                    GN_E_INTERNAL,
-                );
-                GN_E_INTERNAL
-            })?;
+            .map(|length| {
+                usize::try_from(length).map_err(|_| {
+                    set_err("invalid fixed record length", GN_E_INTERNAL);
+                    GN_E_INTERNAL
+                })
+            })
+            .transpose()?;
         let mut cache = NodeCache::new(Arc::clone(&bm));
         let result = (|| {
             let node = cache.get(root_buffer_id)?;
@@ -346,6 +347,9 @@ fn lookup_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
     if engine.root < 0 {
         return Ok(None);
     }
+    if engine.fixed_length.is_none() {
+        return lookup_variable_body(engine, key);
+    }
     let length = record_length(engine)?;
     let root = engine.root;
     with_node_cache(engine, |cache| {
@@ -372,12 +376,43 @@ fn lookup_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
     })
 }
 
+fn lookup_variable_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
+    let root = engine.root;
+    with_node_cache(engine, |cache| {
+        let mut id = root;
+        let mut visited = HashSet::new();
+        loop {
+            if !visited.insert(id) {
+                return Err(internal("cycle in node tree"));
+            }
+            let node = cache.get(id)?;
+            if let Some(interior) = node.as_interior() {
+                if interior.key_count() < 2 {
+                    return Err(internal("interior node has fewer than two children"));
+                }
+                id = interior.child(interior.find_child(key));
+                continue;
+            }
+            let leaf = node
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid variable leaf"))?;
+            let index = leaf.key_index(key);
+            return Ok((index >= 0)
+                .then(|| leaf.body(index as usize))
+                .transpose()?);
+        }
+    })
+}
+
 pub(crate) fn get_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
     with_engine_mut(table, |engine| lookup_body(engine, key))
 }
 
 pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| {
+        if engine.fixed_length.is_none() {
+            return put_variable_body(engine, key, body);
+        }
         let length = record_length(engine)?;
         if body.len() != length {
             return Err(internal("record body does not match fixed record length"));
@@ -512,6 +547,145 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
     })
 }
 
+fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+    let root = engine.root;
+    let result = with_node_cache(engine, |cache| {
+        if root < 0 {
+            let leaf = cache.create(1, -1, -1)?;
+            let mut leaf = leaf.as_var_leaf(cache).unwrap();
+            if !leaf.insert(0, key, body)? {
+                return Err(internal("record does not fit in an empty variable leaf"));
+            }
+            leaf.node.write(cache, true)?;
+            return Ok((leaf.node.buffer_id(), true));
+        }
+
+        let mut id = root;
+        let mut path = Vec::new();
+        let mut visited = HashSet::new();
+        loop {
+            if !visited.insert(id) {
+                return Err(internal("cycle in node tree"));
+            }
+            let node = cache.get(id)?;
+            if let Some(interior) = node.as_interior() {
+                if interior.key_count() < 2 {
+                    return Err(internal("interior node has fewer than two children"));
+                }
+                let index = interior.find_child(key);
+                path.push((id, index));
+                id = interior.child(index);
+                continue;
+            }
+            let mut leaf = node
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid variable leaf"))?;
+            let mut inserted = true;
+            let mut index = leaf.key_index(key);
+            if index >= 0 {
+                if leaf.update(index as usize, body)? {
+                    leaf.node.write(cache, true)?;
+                    return Ok((root, false));
+                }
+                // Java updateRecord removes and re-adds a record which cannot
+                // grow in place. Reuse its entry space before considering split.
+                leaf.remove(index as usize)?;
+                inserted = false;
+                index = -(leaf.key_index(key) + 1);
+            }
+            let mut index = -(index + 1) as usize;
+            if leaf.insert(index, key, body)? {
+                leaf.node.write(cache, true)?;
+                if index == 0 {
+                    change_minimum(cache, &path, key)?;
+                }
+                return Ok((root, inserted));
+            }
+
+            let leaf_id = leaf.node.buffer_id();
+            if index == leaf.key_count() {
+                let old_next = leaf.next_leaf();
+                let right = cache.create(1, leaf_id, old_next)?;
+                let mut right_leaf = right.as_var_leaf(cache).unwrap();
+                if !right_leaf.insert(0, key, body)? {
+                    return Err(internal("record does not fit in an empty variable leaf"));
+                }
+                leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+                leaf.node.write(cache, true)?;
+                if old_next >= 0 {
+                    let sibling = cache.get(old_next)?;
+                    let mut sibling = sibling
+                        .as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid next variable leaf"))?;
+                    sibling.set_links(right.buffer_id(), sibling.next_leaf());
+                    sibling.node.write(cache, true)?;
+                }
+                let root = if path.is_empty() {
+                    new_root(cache, leaf.key(0), leaf_id, key, right.buffer_id())?
+                } else {
+                    append_child(cache, &mut path.clone(), root, key, right.buffer_id())?
+                };
+                right.write(cache, true)?;
+                return Ok((root, inserted));
+            }
+
+            let old_next = leaf.next_leaf();
+            let right = cache.create(1, leaf_id, old_next)?;
+            leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+            leaf.node.write(cache, true)?;
+            if old_next >= 0 {
+                let sibling = cache.get(old_next)?;
+                let mut sibling = sibling
+                    .as_var_leaf(cache)
+                    .ok_or_else(|| internal("invalid next variable leaf"))?;
+                sibling.set_links(right.buffer_id(), sibling.next_leaf());
+                sibling.node.write(cache, true)?;
+            }
+            let mut right_leaf = right.as_var_leaf(cache).unwrap();
+            leaf.split(&mut right_leaf)?;
+            right.write(cache, true)?;
+            let right_key = right_leaf.key(0);
+            let root = if path.is_empty() {
+                new_root(cache, leaf.key(0), leaf_id, right_key, right.buffer_id())?
+            } else {
+                append_child(cache, &mut path.clone(), root, right_key, right.buffer_id())?
+            };
+            let target_id = if key < right_key {
+                leaf_id
+            } else {
+                right.buffer_id()
+            };
+            index = if key < right_key {
+                index
+            } else {
+                -(right_leaf.key_index(key) + 1) as usize
+            };
+            let target = cache.get(target_id)?;
+            let mut target = target
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid split variable leaf"))?;
+            if !target.insert(index, key, body)? {
+                return Err(internal("record does not fit after variable leaf split"));
+            }
+            target.node.write(cache, true)?;
+            if index == 0 {
+                if path.is_empty() {
+                    let root_node = cache.get(root)?;
+                    let mut root_interior = root_node.as_interior().unwrap();
+                    root_interior.set_key(0, key);
+                    root_node.write(cache, true)?;
+                } else {
+                    change_minimum(cache, &path, key)?;
+                }
+            }
+            return Ok((root, inserted));
+        }
+    });
+    let (root, inserted) = result?;
+    engine.root = root;
+    Ok((root, inserted))
+}
+
 pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
     with_engine_mut(table, |engine| Ok(lookup_body(engine, key)?.is_some()))
 }
@@ -635,6 +809,9 @@ fn balance_child(
 
 pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| {
+        if engine.fixed_length.is_none() {
+            return delete_variable_key(engine, key);
+        }
         let length = record_length(engine)?;
         let root = engine.root;
         let result = with_node_cache(engine, |cache| {
@@ -707,6 +884,80 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
         engine.root = root;
         Ok((root, deleted))
     })
+}
+
+fn delete_variable_key(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
+    let root = engine.root;
+    if root < 0 {
+        // Preserve the pre-variable-leaf ABI contract for rootless variable
+        // tables (the existing FFI contract asserts this error).
+        return record_length(engine).map(|_| (root, false));
+    }
+    let result = with_node_cache(engine, |cache| {
+        let mut id = root;
+        let mut path = Vec::new();
+        let mut visited = HashSet::new();
+        loop {
+            if !visited.insert(id) {
+                return Err(internal("cycle in node tree"));
+            }
+            let node = cache.get(id)?;
+            if let Some(interior) = node.as_interior() {
+                if interior.key_count() < 2 {
+                    return Err(internal("interior node has fewer than two children"));
+                }
+                let index = interior.find_child(key);
+                path.push((id, index));
+                id = interior.child(index);
+                continue;
+            }
+            let mut leaf = node
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid variable leaf"))?;
+            let index = leaf.key_index(key);
+            if index < 0 {
+                return Ok((root, false));
+            }
+            let index = index as usize;
+            let old_minimum = leaf.key(0);
+            if leaf.key_count() == 1 {
+                leaf.delete_chains()?;
+                let previous = leaf.previous_leaf();
+                let next = leaf.next_leaf();
+                if previous >= 0 {
+                    let sibling = cache.get(previous)?;
+                    let mut sibling = sibling
+                        .as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid previous variable leaf"))?;
+                    sibling.set_links(sibling.previous_leaf(), next);
+                    sibling.node.write(cache, true)?;
+                }
+                if next >= 0 {
+                    let sibling = cache.get(next)?;
+                    let mut sibling = sibling
+                        .as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid next variable leaf"))?;
+                    sibling.set_links(previous, sibling.next_leaf());
+                    sibling.node.write(cache, true)?;
+                }
+                cache.delete_buffer(id)?;
+                if path.is_empty() {
+                    return Ok((-1, true));
+                }
+                let root = delete_child(cache, &mut path, root, old_minimum)?;
+                return Ok((root, true));
+            }
+            leaf.remove(index)?;
+            leaf.node.write(cache, true)?;
+            if index == 0 {
+                change_minimum(cache, &path, leaf.key(0))?;
+            }
+            return Ok((root, true));
+        }
+    });
+    let (root, deleted) = result?;
+    engine.root = root;
+    Ok((root, deleted))
 }
 
 pub(crate) fn open_cursor(table: u64, _bounds: Bounds) -> Result<u64, i32> {
