@@ -700,6 +700,12 @@ impl Bm {
         self.index_provider.index_count()
     }
 
+    /// Whether `id` names an allocated buffer index, excluding free and
+    /// out-of-range indexes without pinning or loading the buffer.
+    pub fn is_allocated(&self, id: i32) -> bool {
+        id >= 0 && id < self.index_provider.index_count() && !self.index_provider.is_free(id)
+    }
+
     /// `getAllocatedBufferCount()` (BufferMgr.java:2114).
     pub fn allocated_count(&self) -> i32 {
         self.index_provider.index_count() - self.index_provider.free_index_count()

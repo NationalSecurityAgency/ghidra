@@ -225,7 +225,9 @@ impl ChainedBuffer {
             let (next_id, mut next) = match mgr.create_buffer() {
                 Ok(next) => next,
                 Err(error) => {
-                    mgr.release_buffer(current_id, &buffer, false, true)?;
+                    // This fresh allocation has no Bm version node until its
+                    // first dirty release. Clean release cannot unlock it.
+                    let _ = mgr.release_buffer(current_id, &buffer, true, true);
                     return Err(error);
                 }
             };
@@ -361,7 +363,7 @@ impl ChainedBuffer {
 
         if data_buffer_id_table
             .iter()
-            .any(|&id| id >= 0 && index_ids.contains(&id))
+            .any(|&id| id >= 0 && (!mgr.is_allocated(id) || index_ids.contains(&id)))
         {
             return Err(invalid_buffer());
         }
@@ -1112,6 +1114,34 @@ fn failed_index_release_does_not_double_release_the_current_buffer() {
 }
 
 #[test]
+fn failed_next_index_allocation_preserves_the_error_and_cleans_up_with_one_cache_slot() {
+    let mut bm = Bm::open(None, 64 * 1024, 64 * 1024, 1).expect("open one-slot buffer manager");
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let indexes_per_buffer = (bm.buffer_size() as usize - INDEX_BASE_OFFSET) / 4;
+    let size = data_space * indexes_per_buffer as i32 + 1;
+
+    let error = ChainedBuffer::new(size, &mut bm).expect_err("second index exceeds one-slot cache");
+    assert_eq!(error.kind(), BmErrorKind::Io, "{error:?}");
+    assert_eq!(error.message(), "Out of cache buffer space");
+    assert_eq!(bm.lock_count(), 0);
+    assert!(!bm.is_corrupted());
+
+    let mut chained = ChainedBuffer::new(4, &mut bm).expect("reuse manager after failed create");
+    chained
+        .put_byte(&mut bm, 0, 0x5a)
+        .expect("write after failed create");
+    assert_eq!(
+        chained
+            .get_byte(&mut bm, 0)
+            .expect("read after failed create"),
+        0x5a
+    );
+    assert_eq!(bm.lock_count(), 0);
+    assert!(!bm.is_corrupted());
+    bm.dispose();
+}
+
+#[test]
 fn open_rejects_corrupt_lengths_index_links_and_data_ids() {
     let mut bm = open();
     let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
@@ -1241,6 +1271,44 @@ fn open_rejects_cyclic_links_duplicate_data_ids_and_non_index_successors() {
         .expect("delete wrong-successor index");
     bm.delete_buffer(successor_id)
         .expect("delete data successor");
+    bm.dispose();
+}
+
+#[test]
+fn open_rejects_out_of_range_data_ids() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let buffer_size = bm.buffer_size() as usize;
+    let index_id = create_raw(
+        &mut bm,
+        &index_node(buffer_size, data_space + 1, false, -1, &[i32::MAX, -1]),
+    );
+
+    let error = ChainedBuffer::open(&mut bm, index_id).expect_err("out-of-range data id");
+    assert_eq!(error.message(), "Invalid Buffer");
+    assert_eq!(bm.lock_count(), 0);
+    assert!(!bm.is_corrupted());
+    bm.dispose();
+}
+
+#[test]
+fn open_rejects_freed_data_ids() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let buffer_size = bm.buffer_size() as usize;
+    let index_id = create_raw(
+        &mut bm,
+        &index_node(buffer_size, data_space + 1, false, -1, &[1, -1]),
+    );
+    let data_id = create_raw(&mut bm, &data_node(1, false, &[]));
+    assert_eq!(data_id, 1);
+    bm.delete_buffer(data_id)
+        .expect("free referenced data node");
+
+    let error = ChainedBuffer::open(&mut bm, index_id).expect_err("freed data id");
+    assert_eq!(error.message(), "Invalid Buffer");
+    assert_eq!(bm.lock_count(), 0);
+    assert!(!bm.is_corrupted());
     bm.dispose();
 }
 
