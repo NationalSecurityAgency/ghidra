@@ -78,12 +78,39 @@ class DBRecordCodec {
 			throw new IOException("DBRecord schema mismatch");
 		}
 		byte[] out = new byte[record.length()];
-		ByteArrayBuffer buf = new ByteArrayBuffer(out);
+		encode(schema, record, out);
+		return out;
+	}
+
+	/**
+	 * Encode a record body into a caller-supplied buffer.
+	 * @param schema record schema
+	 * @param record record to encode (must belong to a schema with the same
+	 * field layout as <code>schema</code>)
+	 * @param out destination, at least {@code record.length()} bytes
+	 * @return exact record body length written to {@code out}
+	 * @throws IOException if the schema does not match, the destination is null
+	 * or too small, or the bytes consumed by the record do not match its computed
+	 * length
+	 */
+	static int encode(Schema schema, DBRecord record, byte[] out) throws IOException {
+		if (!record.hasSameSchema(schema)) {
+			throw new IOException("DBRecord schema mismatch");
+		}
+		int length = record.length();
+		if (out == null) {
+			throw new IOException("Record body destination is null");
+		}
+		if (out.length < length) {
+			throw new IOException("Record body destination too small: required " + length +
+				" bytes, available " + out.length);
+		}
+		ByteArrayBuffer buf = new ByteArrayBuffer(out, 0, length);
 		record.write(buf, 0);
-		if (buf.getConsumed() != out.length) {
+		if (buf.getConsumed() != length) {
 			throw new IOException("DBRecord length mismatch");
 		}
-		return out;
+		return length;
 	}
 
 	/**
@@ -96,15 +123,35 @@ class DBRecordCodec {
 	 * consume exactly <code>body.length</code> bytes
 	 */
 	static DBRecord decode(Schema schema, long key, byte[] body) throws IOException {
+		return decode(schema, key, body, 0, body == null ? 0 : body.length);
+	}
+
+	/**
+	 * Decode a record body slice using the specified schema and key.
+	 * @param schema record schema used to create the record
+	 * @param key primary key for the decoded record (not part of the body)
+	 * @param body array containing the flat record body
+	 * @param offset first byte of the body in {@code body}
+	 * @param length exact body length
+	 * @return decoded record
+	 * @throws IOException if the array or range is null/invalid, the body is
+	 * truncated, malformed, or does not consume exactly {@code length} bytes
+	 */
+	static DBRecord decode(Schema schema, long key, byte[] body, int offset, int length)
+			throws IOException {
 		if (body == null) {
 			throw new IOException("Record body is null");
 		}
+		if (offset < 0 || length < 0 || offset > body.length - length) {
+			throw new IOException("Record body range invalid: offset=" + offset + ", length=" +
+				length + ", array size=" + body.length);
+		}
 		DBRecord record = schema.createRecord(key);
-		ByteArrayBuffer buf = new ByteArrayBuffer(body);
+		ByteArrayBuffer buf = new ByteArrayBuffer(body, offset, length);
 		record.read(buf, 0);
-		if (buf.getConsumed() != body.length) {
+		if (buf.getConsumed() != length) {
 			throw new IOException(
-				"DBRecord length mismatch: expected " + body.length + " bytes, consumed " +
+				"DBRecord length mismatch: expected " + length + " bytes, consumed " +
 					buf.getConsumed());
 		}
 		return record;
@@ -159,23 +206,32 @@ class DBRecordCodec {
 	private static class ByteArrayBuffer implements Buffer {
 
 		private final byte[] data;
+		private final int baseOffset;
+		private final int logicalLength;
 
 		/** Offset immediately following the last completed read or write */
 		private int consumed;
 
 		ByteArrayBuffer(byte[] data) {
+			this(data, 0, data.length);
+		}
+
+		ByteArrayBuffer(byte[] data, int baseOffset, int logicalLength) {
 			this.data = data;
+			this.baseOffset = baseOffset;
+			this.logicalLength = logicalLength;
 		}
 
 		int getConsumed() {
 			return consumed;
 		}
 
-		private void checkRange(int offset, int length) throws IOException {
-			if (offset < 0 || length < 0 || offset > data.length - length) {
+		private int checkRange(int offset, int length) throws IOException {
+			if (offset < 0 || length < 0 || offset > logicalLength - length) {
 				throw new IOException("Record body truncated: offset=" + offset + ", length=" +
-					length + ", body size=" + data.length);
+					length + ", body size=" + logicalLength);
 			}
+			return baseOffset + offset;
 		}
 
 		@Override
@@ -185,122 +241,122 @@ class DBRecordCodec {
 
 		@Override
 		public int length() {
-			return data.length;
+			return logicalLength;
 		}
 
 		@Override
 		public void get(int offset, byte[] bytes) throws IOException {
-			checkRange(offset, bytes.length);
-			System.arraycopy(data, offset, bytes, 0, bytes.length);
+			int at = checkRange(offset, bytes.length);
+			System.arraycopy(data, at, bytes, 0, bytes.length);
 			consumed = offset + bytes.length;
 		}
 
 		@Override
 		public void get(int offset, byte[] bytes, int dataOffset, int length) throws IOException {
-			checkRange(offset, length);
-			System.arraycopy(data, offset, bytes, dataOffset, length);
+			int at = checkRange(offset, length);
+			System.arraycopy(data, at, bytes, dataOffset, length);
 			consumed = offset + length;
 		}
 
 		@Override
 		public byte[] get(int offset, int length) throws IOException {
-			checkRange(offset, length);
+			int at = checkRange(offset, length);
 			byte[] bytes = new byte[length];
-			System.arraycopy(data, offset, bytes, 0, length);
+			System.arraycopy(data, at, bytes, 0, length);
 			consumed = offset + length;
 			return bytes;
 		}
 
 		@Override
 		public byte getByte(int offset) throws IOException {
-			checkRange(offset, 1);
+			int at = checkRange(offset, 1);
 			consumed = offset + 1;
-			return data[offset];
+			return data[at];
 		}
 
 		@Override
 		public int getInt(int offset) throws IOException {
-			checkRange(offset, 4);
+			int at = checkRange(offset, 4);
 			consumed = offset + 4;
-			return ((data[offset] & 0xff) << 24) | ((data[offset + 1] & 0xff) << 16) |
-				((data[offset + 2] & 0xff) << 8) | (data[offset + 3] & 0xff);
+			return ((data[at] & 0xff) << 24) | ((data[at + 1] & 0xff) << 16) |
+				((data[at + 2] & 0xff) << 8) | (data[at + 3] & 0xff);
 		}
 
 		@Override
 		public short getShort(int offset) throws IOException {
-			checkRange(offset, 2);
+			int at = checkRange(offset, 2);
 			consumed = offset + 2;
-			return (short) (((data[offset] & 0xff) << 8) | (data[offset + 1] & 0xff));
+			return (short) (((data[at] & 0xff) << 8) | (data[at + 1] & 0xff));
 		}
 
 		@Override
 		public long getLong(int offset) throws IOException {
-			checkRange(offset, 8);
+			int at = checkRange(offset, 8);
 			consumed = offset + 8;
-			return ((long) data[offset] & 0xff) << 56 |
-				((long) data[offset + 1] & 0xff) << 48 | ((long) data[offset + 2] & 0xff) << 40 |
-				((long) data[offset + 3] & 0xff) << 32 | ((long) data[offset + 4] & 0xff) << 24 |
-				((long) data[offset + 5] & 0xff) << 16 | ((long) data[offset + 6] & 0xff) << 8 |
-				((long) data[offset + 7] & 0xff);
+			return ((long) data[at] & 0xff) << 56 |
+				((long) data[at + 1] & 0xff) << 48 | ((long) data[at + 2] & 0xff) << 40 |
+				((long) data[at + 3] & 0xff) << 32 | ((long) data[at + 4] & 0xff) << 24 |
+				((long) data[at + 5] & 0xff) << 16 | ((long) data[at + 6] & 0xff) << 8 |
+				((long) data[at + 7] & 0xff);
 		}
 
 		@Override
 		public int put(int offset, byte[] bytes, int dataOffset, int length) throws IOException {
-			checkRange(offset, length);
-			System.arraycopy(bytes, dataOffset, data, offset, length);
+			int at = checkRange(offset, length);
+			System.arraycopy(bytes, dataOffset, data, at, length);
 			consumed = offset + length;
-			return offset + length;
+			return consumed;
 		}
 
 		@Override
 		public int put(int offset, byte[] bytes) throws IOException {
-			checkRange(offset, bytes.length);
-			System.arraycopy(bytes, 0, data, offset, bytes.length);
+			int at = checkRange(offset, bytes.length);
+			System.arraycopy(bytes, 0, data, at, bytes.length);
 			consumed = offset + bytes.length;
-			return offset + bytes.length;
+			return consumed;
 		}
 
 		@Override
 		public int putByte(int offset, byte b) throws IOException {
-			checkRange(offset, 1);
-			data[offset] = b;
+			int at = checkRange(offset, 1);
+			data[at] = b;
 			consumed = offset + 1;
-			return offset + 1;
+			return consumed;
 		}
 
 		@Override
 		public int putInt(int offset, int v) throws IOException {
-			checkRange(offset, 4);
-			data[offset] = (byte) (v >> 24);
-			data[offset + 1] = (byte) (v >> 16);
-			data[offset + 2] = (byte) (v >> 8);
-			data[offset + 3] = (byte) v;
+			int at = checkRange(offset, 4);
+			data[at] = (byte) (v >> 24);
+			data[at + 1] = (byte) (v >> 16);
+			data[at + 2] = (byte) (v >> 8);
+			data[at + 3] = (byte) v;
 			consumed = offset + 4;
-			return offset + 4;
+			return consumed;
 		}
 
 		@Override
 		public int putShort(int offset, short v) throws IOException {
-			checkRange(offset, 2);
-			data[offset] = (byte) (v >> 8);
-			data[offset + 1] = (byte) v;
+			int at = checkRange(offset, 2);
+			data[at] = (byte) (v >> 8);
+			data[at + 1] = (byte) v;
 			consumed = offset + 2;
-			return offset + 2;
+			return consumed;
 		}
 
 		@Override
 		public int putLong(int offset, long v) throws IOException {
-			checkRange(offset, 8);
-			data[offset] = (byte) (v >> 56);
-			data[offset + 1] = (byte) (v >> 48);
-			data[offset + 2] = (byte) (v >> 40);
-			data[offset + 3] = (byte) (v >> 32);
-			data[offset + 4] = (byte) (v >> 24);
-			data[offset + 5] = (byte) (v >> 16);
-			data[offset + 6] = (byte) (v >> 8);
-			data[offset + 7] = (byte) v;
+			int at = checkRange(offset, 8);
+			data[at] = (byte) (v >> 56);
+			data[at + 1] = (byte) (v >> 48);
+			data[at + 2] = (byte) (v >> 40);
+			data[at + 3] = (byte) (v >> 32);
+			data[at + 4] = (byte) (v >> 24);
+			data[at + 5] = (byte) (v >> 16);
+			data[at + 6] = (byte) (v >> 8);
+			data[at + 7] = (byte) v;
 			consumed = offset + 8;
-			return offset + 8;
+			return consumed;
 		}
 	}
 }

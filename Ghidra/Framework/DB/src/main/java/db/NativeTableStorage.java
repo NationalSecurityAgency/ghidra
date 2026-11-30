@@ -32,6 +32,7 @@ import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Properties;
@@ -552,9 +553,9 @@ final class NativeTableStorage implements TableStorage {
 				throw new IOException("gn_table_get reported " + length +
 					" bytes into a " + capacity + " byte buffer");
 			}
-			byte[] body = new byte[length];
-			MemorySegment.copy(out, 0, MemorySegment.ofArray(body), 0, length);
-			return DBRecordCodec.decode(schema, key, body);
+			byte[] body = scratch.bytesAtLeast(length);
+			MemorySegment.copy(out, 0, scratch.bytesSegment, 0, length);
+			return DBRecordCodec.decode(schema, key, body, 0, length);
 		}
 	}
 
@@ -580,17 +581,18 @@ final class NativeTableStorage implements TableStorage {
 		if (!record.hasSameSchema(schema)) {
 			throw new IOException("DBRecord schema mismatch");
 		}
-		byte[] body = DBRecordCodec.encode(schema, record);
 		Scratch scratch = SCRATCH.get();
+		byte[] body = scratch.bytesAtLeast(record.length());
+		int bodyLength = DBRecordCodec.encode(schema, record, body);
 		MemorySegment in = MemorySegment.NULL;
-		if (body.length > 0) {
-			in = scratch.dataAtLeast(body.length);
-			MemorySegment.copy(MemorySegment.ofArray(body), 0, in, 0, body.length);
+		if (bodyLength > 0) {
+			in = scratch.dataAtLeast(bodyLength);
+			MemorySegment.copy(scratch.bytesSegment, 0, in, 0, bodyLength);
 		}
 		int rc;
 		try {
 			++calls;
-			rc = (int) lib.putH.invokeExact(tableHandle, record.getKey(), in, body.length,
+			rc = (int) lib.putH.invokeExact(tableHandle, record.getKey(), in, bodyLength,
 				scratch.intOut, scratch.found);
 		}
 		catch (Throwable t) {
@@ -922,6 +924,16 @@ final class NativeTableStorage implements TableStorage {
 		final MemorySegment statistics = arena.allocate(GN_TABLE_STATISTICS);
 
 		private MemorySegment data;
+		private byte[] bytes = new byte[INITIAL_RECORD_BUFFER];
+		private MemorySegment bytesSegment = MemorySegment.ofArray(bytes);
+
+		byte[] bytesAtLeast(int length) {
+			if (bytes.length < length) {
+				bytes = new byte[Math.max(length, Math.min(bytes.length * 2, MAX_BUFFER))];
+				bytesSegment = MemorySegment.ofArray(bytes);
+			}
+			return bytes;
+		}
 
 		/**
 		 * The shared byte plane, at least <code>length</code> bytes. It grows and
@@ -1059,7 +1071,12 @@ final class NativeTableStorage implements TableStorage {
 
 		/** Page size target; grows when one entry does not fit (design §7.4). */
 		private int pageCapacity = INITIAL_PAGE_BUFFER;
-		private final List<Entry> entries = new ArrayList<>();
+		private byte[] pageBytes = new byte[INITIAL_PAGE_BUFFER];
+		private MemorySegment pageBytesSegment = MemorySegment.ofArray(pageBytes);
+		private long[] pageKeys = new long[16];
+		private int[] pageBodyOffsets = new int[16];
+		private int[] pageBodyLengths = new int[16];
+		private int entryCount;
 		private int position = -1;
 		private boolean pageHasMore;
 		private byte pageDirection = -1;
@@ -1099,11 +1116,10 @@ final class NativeTableStorage implements TableStorage {
 		public boolean hasNext() throws IOException {
 			ensureOpen();
 			if (!hasNextFlag) {
-				Entry entry = advance(true);
-				if (entry == null) {
+				if (!advance(true)) {
 					return false;
 				}
-				current = decode(entry);
+				current = decode(position);
 				hasNextFlag = true;
 				hasPrevFlag = false;
 			}
@@ -1114,11 +1130,10 @@ final class NativeTableStorage implements TableStorage {
 		public boolean hasPrevious() throws IOException {
 			ensureOpen();
 			if (!hasPrevFlag) {
-				Entry entry = advance(false);
-				if (entry == null) {
+				if (!advance(false)) {
 					return false;
 				}
-				current = decode(entry);
+				current = decode(position);
 				hasPrevFlag = true;
 				hasNextFlag = false;
 			}
@@ -1182,9 +1197,18 @@ final class NativeTableStorage implements TableStorage {
 			reverseDone = false;
 		}
 
-		/** Drop the decoded bodies of the current page. */
+		/** Drop the decoded bodies of the current page and release its storage. */
 		private void clearPage() {
-			entries.clear();
+			resetPage();
+			pageBytes = null;
+			pageBytesSegment = null;
+			pageKeys = null;
+			pageBodyOffsets = null;
+			pageBodyLengths = null;
+		}
+
+		private void resetPage() {
+			entryCount = 0;
 			position = -1;
 			pageHasMore = false;
 			pageDirection = -1;
@@ -1250,15 +1274,16 @@ final class NativeTableStorage implements TableStorage {
 
 		/** True when the native cursor's last returned key is the current entry. */
 		private boolean cursorAtCurrentEntry() {
-			return cursor != 0 && current != null && position == entries.size() - 1;
+			return cursor != 0 && current != null && position == entryCount - 1;
 		}
 
 		/**
 		 * Position the cursor on the neighbouring entry and consume it.
 		 * @param forward true for the successor, false for the predecessor
-		 * @return the entry, or null when the range is exhausted in that direction
+		 * @return true when an entry is available at {@link #position}, or false
+		 * when the range is exhausted in that direction
 		 */
-		private Entry advance(boolean forward) throws IOException {
+		private boolean advance(boolean forward) throws IOException {
 			byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
 			if (tableChanged()) {
 				if (cursorAtCurrentEntry()) {
@@ -1270,7 +1295,7 @@ final class NativeTableStorage implements TableStorage {
 			}
 			if (forward ? forwardDone : reverseDone) {
 				// Already known to be empty in this direction: no cursor is opened again.
-				return null;
+				return false;
 			}
 			if (cursor == 0 || pageDirection != direction) {
 				if (cursorAtCurrentEntry()) {
@@ -1287,16 +1312,16 @@ final class NativeTableStorage implements TableStorage {
 				// ascending for a forward page, descending for a reverse page. Steps
 				// inside a page therefore always move to the next index.
 				int next = position + 1;
-				if (next < entries.size()) {
+				if (next < entryCount) {
 					position = next;
 					// The position moved, so neither direction is provably at its end.
 					forwardDone = false;
 					reverseDone = false;
-					return entries.get(next);
+					return true;
 				}
 				if (!pageHasMore) {
 					exhausted(direction);
-					return null;
+					return false;
 				}
 				fetchPage(direction);
 			}
@@ -1306,9 +1331,7 @@ final class NativeTableStorage implements TableStorage {
 		private void refreshPage(byte direction) throws IOException {
 			forwardDone = false;
 			reverseDone = false;
-			entries.clear();
-			position = -1;
-			pageHasMore = false;
+			resetPage();
 			fetchPage(direction);
 		}
 
@@ -1392,11 +1415,11 @@ final class NativeTableStorage implements TableStorage {
 
 		/**
 		 * Decode the page envelope {@code [key:i64be][bodyLen:i32be][body]} (§6.5,
-		 * §7.4) into Java entries and reset the in-page position so the next
-		 * {@code advance} starts at the first (forward) or last (reverse) entry.
+		 * §7.4) into parallel primitive arrays and reset the in-page position so the
+		 * next {@code advance} starts at the first (forward) or last (reverse) entry.
 		 * <p>
-		 * The page is decoded immediately, before any other call can reuse the
-		 * per-thread scratch plane; entries own their body arrays afterwards.
+		 * The native page is copied once into iterator-owned storage. Later table
+		 * operations may reuse the per-thread native plane without affecting this page.
 		 */
 		private void decodePage(MemorySegment page, int bytes, int count, boolean hasMore,
 				byte direction) throws IOException {
@@ -1404,46 +1427,61 @@ final class NativeTableStorage implements TableStorage {
 				throw new IOException(
 					"gn_table_iter page length " + bytes + " exceeds " + pageCapacity);
 			}
-			entries.clear();
+			if (count < 0 || count > bytes / 12) {
+				throw new IOException("invalid iterator page entry count " + count +
+					" for " + bytes + " bytes");
+			}
+			ensurePageCapacity(pageCapacity);
+			MemorySegment.copy(page, 0, pageBytesSegment, 0, bytes);
+			ensureEntryCapacity(count);
+
 			int at = 0;
 			for (int i = 0; i < count; ++i) {
-				if (at + 12 > bytes) {
+				if (bytes - at < 12) {
 					throw new IOException("truncated iterator page entry header at " + at);
 				}
-				long key = page.get(PAGE_KEY, at);
-				int bodyLength = page.get(PAGE_BODY_LENGTH, at + 8);
+				pageKeys[i] = pageBytesSegment.get(PAGE_KEY, at);
+				int bodyLength = pageBytesSegment.get(PAGE_BODY_LENGTH, at + 8);
 				at += 12;
 				// Compare against the remaining bytes rather than `at + bodyLength`,
 				// which would overflow for a hostile length near Integer.MAX_VALUE.
 				if (bodyLength < 0 || bodyLength > bytes - at) {
 					throw new IOException("truncated iterator page entry body at " + at);
 				}
-				byte[] body = new byte[bodyLength];
-				if (bodyLength > 0) {
-					MemorySegment.copy(page, at, MemorySegment.ofArray(body), 0, bodyLength);
-				}
+				pageBodyOffsets[i] = at;
+				pageBodyLengths[i] = bodyLength;
 				at += bodyLength;
-				entries.add(new Entry(key, body));
 			}
+			entryCount = count;
 			position = -1;
 			pageHasMore = hasMore;
 			pageDirection = direction;
 		}
 
-		private DBRecord decode(Entry entry) throws IOException {
-			return DBRecordCodec.decode(storage.schema, entry.key, entry.body);
+		private void ensurePageCapacity(int capacity) {
+			if (pageBytes == null || pageBytes.length < capacity) {
+				pageBytes = new byte[capacity];
+				pageBytesSegment = MemorySegment.ofArray(pageBytes);
+			}
 		}
 
-		/** One page entry: the key plus its flat record body. */
-		private static final class Entry {
-
-			final long key;
-			final byte[] body;
-
-			Entry(long key, byte[] body) {
-				this.key = key;
-				this.body = body;
+		private void ensureEntryCapacity(int count) {
+			if (pageKeys == null) {
+				pageKeys = new long[16];
+				pageBodyOffsets = new int[16];
+				pageBodyLengths = new int[16];
 			}
+			if (pageKeys.length < count) {
+				int capacity = Math.max(count, pageKeys.length * 2);
+				pageKeys = Arrays.copyOf(pageKeys, capacity);
+				pageBodyOffsets = Arrays.copyOf(pageBodyOffsets, capacity);
+				pageBodyLengths = Arrays.copyOf(pageBodyLengths, capacity);
+			}
+		}
+
+		private DBRecord decode(int position) throws IOException {
+			return DBRecordCodec.decode(storage.schema, pageKeys[position], pageBytes,
+				pageBodyOffsets[position], pageBodyLengths[position]);
 		}
 	}
 }

@@ -175,6 +175,66 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		}
 	}
 
+	@Test
+	public void testVariableGetPutDoesNotOverwriteIteratorPage() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+			storage.put(variableRecord(100, 70000, 1));
+			storage.put(variableRecord(101, 3, 2));
+			storage.put(variableRecord(102, 20000, 3));
+			storage.put(variableRecord(103, 1, 4));
+
+			RecordIterator forward = storage.iterator(100, 103, 100, true, true);
+			try {
+				assertTrue(forward.hasNext());
+				DBRecord first = forward.next();
+				assertVariableRecord(first, 100, 70000, 1);
+				for (int i = 0; i < 4; i++) {
+					long key = 1000 + i;
+					int length = i % 2 == 0 ? 90000 + i : 2 + i;
+					storage.put(variableRecord(key, length, 10 + i));
+					assertVariableRecord(storage.get(key), key, length, 10 + i);
+				}
+				assertVariableRecord(first, 100, 70000, 1);
+				assertVariableRecord(forward.next(), 101, 3, 2);
+				assertVariableRecord(storage.get(1002), 1002, 90002, 12);
+				assertVariableRecord(forward.next(), 102, 20000, 3);
+				storage.put(variableRecord(2000, 60000, 20));
+				assertVariableRecord(storage.get(2000), 2000, 60000, 20);
+				assertVariableRecord(forward.next(), 103, 1, 4);
+				assertFalse(forward.hasNext());
+			}
+			finally {
+				storage.closeIterator(forward);
+			}
+
+			RecordIterator reverse = storage.iterator(100, 103, 103, true, false);
+			try {
+				assertTrue(reverse.hasPrevious());
+				assertVariableRecord(reverse.previous(), 103, 1, 4);
+				storage.put(variableRecord(3000, 80000, 30));
+				assertVariableRecord(storage.get(3000), 3000, 80000, 30);
+				assertTrue(reverse.hasPrevious());
+				assertVariableRecord(reverse.previous(), 102, 20000, 3);
+				assertVariableRecord(storage.get(100), 100, 70000, 1);
+				assertTrue(reverse.hasPrevious());
+				assertVariableRecord(reverse.previous(), 101, 3, 2);
+				storage.put(variableRecord(3001, 5, 31));
+				assertVariableRecord(storage.get(3001), 3001, 5, 31);
+				assertTrue(reverse.hasPrevious());
+				assertVariableRecord(reverse.previous(), 100, 70000, 1);
+				assertFalse(reverse.hasPrevious());
+			}
+			finally {
+				storage.closeIterator(reverse);
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
 	/* ==================== iterators ==================== */
 
 	@Test
@@ -322,6 +382,17 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 			assertNull(drained.next());
 			assertEquals("no downcall past the end of a range", callsPastEnd,
 				storage.nativeCalls());
+			assertEquals(0, storage.openIteratorCountForTest());
+
+			// Exhaustion releases page storage, but the opposite direction can
+			// re-anchor and rebuild it without replaying or losing the current record.
+			assertTrue(drained.hasPrevious());
+			assertEquals(50, drained.previous().getKey());
+			for (long key = 40; key >= 10; key -= 10) {
+				assertTrue(drained.hasPrevious());
+				assertEquals(key, drained.previous().getKey());
+			}
+			assertFalse(drained.hasPrevious());
 			assertEquals(0, storage.openIteratorCountForTest());
 
 			// A reverse traversal releases itself as well.
@@ -592,6 +663,31 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 				false);
 		}
 		return bmgr;
+	}
+
+	private static DBRecord variableRecord(long key, int binaryLength, int seed) {
+		DBRecord record = SCHEMA.createRecord(key);
+		record.setIntValue(0, (int) key);
+		record.setString(1, "variable-" + key);
+		byte[] data = new byte[binaryLength];
+		for (int i = 0; i < data.length; i++) {
+			data[i] = (byte) (seed + i * 31);
+		}
+		record.setBinaryData(2, data);
+		return record;
+	}
+
+	private static void assertVariableRecord(DBRecord record, long key, int binaryLength,
+			int seed) {
+		assertNotNull(record);
+		assertEquals(key, record.getKey());
+		assertEquals((int) key, record.getIntValue(0));
+		assertEquals("variable-" + key, record.getString(1));
+		byte[] expected = new byte[binaryLength];
+		for (int i = 0; i < expected.length; i++) {
+			expected[i] = (byte) (seed + i * 31);
+		}
+		assertArrayEquals(expected, record.getBinaryData(2));
 	}
 
 	private static DBRecord record(long key) {
