@@ -592,6 +592,7 @@ mod fixed_delete {
                 assert!(interior.key_count() >= 2);
                 assert!(interior.key_count() <= 84);
                 let mut first = true;
+                let mut children = Vec::new();
                 for index in 0..interior.key_count() {
                     let child_id = interior.child(index);
                     let child = cache.get(child_id).unwrap();
@@ -604,7 +605,13 @@ mod fixed_delete {
                         assert!(interior.key_count() > 42);
                     }
                     first = false;
-                    drop(child);
+                    children.push(child_id);
+                }
+                // A nested verifier cache must not re-get a child still pinned by
+                // this cache. Parent validation is complete, so release it first.
+                cache.release_all().unwrap();
+                drop(node);
+                for child_id in children {
                     self.walk(child_id, model, leaves, seen);
                 }
             } else {
@@ -612,8 +619,8 @@ mod fixed_delete {
                 assert!(leaf.key_count() <= 100);
                 let keys = (0..leaf.key_count()).map(|index| leaf.key(index)).collect();
                 leaves.push((keys, leaf.previous_leaf(), leaf.next_leaf(), id));
+                cache.release_all().unwrap();
             }
-            cache.release_all().unwrap();
         }
     }
 
@@ -2068,6 +2075,44 @@ mod node_codec {
         assert_eq!(bm.lock_count(), 0);
         assert_eq!(bm.mod_count(), before + 1);
         assert!(bm.checkpoint().unwrap());
+    }
+
+    #[test]
+    fn node_cache_retains_fetched_pin_until_release_all_without_reget() {
+        let fixture = Fixture::new();
+        let id = fixture.install(&fixed_leaf_golden(2));
+        fixture.bm.lock().unwrap().reset_cache_stats();
+        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut node = cache.get(id).unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 1);
+        node.buffer_mut()[100] = 0x33;
+        node.write(&mut cache, true).unwrap();
+        drop(node);
+        cache.release_all().unwrap();
+
+        let bm = fixture.bm.lock().unwrap();
+        assert_eq!(bm.lock_count(), 0);
+        let stats = bm.cache_stats();
+        assert_eq!(stats.hits + stats.misses, 1, "fetched node was re-get");
+    }
+
+    #[test]
+    fn node_cache_retains_fetched_pin_until_abort_without_reget() {
+        let fixture = Fixture::new();
+        let id = fixture.install(&fixed_leaf_golden(2));
+        fixture.bm.lock().unwrap().reset_cache_stats();
+        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut node = cache.get(id).unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 1);
+        node.buffer_mut()[100] = 0x33;
+        node.write(&mut cache, true).unwrap();
+        drop(node);
+        cache.abort().unwrap();
+
+        let bm = fixture.bm.lock().unwrap();
+        assert_eq!(bm.lock_count(), 0);
+        let stats = bm.cache_stats();
+        assert_eq!(stats.hits + stats.misses, 1, "aborted node was re-get");
     }
 
     #[test]

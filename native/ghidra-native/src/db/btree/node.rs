@@ -49,7 +49,7 @@ struct CachedNode {
     original_bytes: Vec<u8>,
     dirty: Rc<Cell<bool>>,
     child_ids: Vec<i32>,
-    pinned: bool,
+    created: bool,
     deleted: bool,
 }
 
@@ -226,10 +226,11 @@ pub(super) struct ChainJournal {
 }
 
 /// Owns all nodes and variable chains touched by one engine operation. Bm pins
-/// are taken only for the duration of individual I/O calls; dirty bytes are
-/// flushed exactly once by an explicit successful `release_all`. Aborted
-/// operations discard staged bytes, preserve retired chains, and free newly
-/// created chains. The journal is operation-local, not a second transaction log.
+/// are retained from the first get/create until the final release, so dirty
+/// bytes never require a cache unload/reload cycle. Dirty bytes are flushed
+/// exactly once by an explicit successful `release_all`. Aborted operations
+/// discard staged bytes, preserve retired chains, and free newly created chains.
+/// The journal is operation-local, not a second transaction log.
 pub(crate) struct NodeCache {
     bm: Arc<Mutex<Bm>>,
     nodes: HashMap<i32, CachedNode>,
@@ -296,35 +297,32 @@ impl NodeCache {
         }
         let node = {
             let mut bm = lock(&self.bm);
-            let bytes = bm
+            let original_bytes = bm
                 .get_buffer(id)
                 .map_err(|error| internal(&error.message().to_owned()))?;
-            // Keep a separate copy for parsing so malformed nodes can still be
-            // released through Bm on the error path.
-            let result = Node::from_bytes(id, bytes.clone());
-            let release = bm.release_buffer(id, &bytes, false, false);
-            match result {
+            // Parse one working clone while retaining both the original bytes and
+            // the Bm pin for the operation's final release or abort.
+            match Node::from_bytes(id, original_bytes.clone()) {
                 Ok(node) => {
-                    release.map_err(|error| internal(&error.message().to_owned()))?;
+                    self.nodes.insert(
+                        id,
+                        CachedNode {
+                            bytes: Rc::clone(&node.bytes),
+                            original_bytes,
+                            dirty: Rc::clone(&node.dirty),
+                            child_ids: node.child_ids.clone(),
+                            created: false,
+                            deleted: false,
+                        },
+                    );
                     node
                 }
                 Err(error) => {
-                    let _ = release;
+                    let _ = bm.release_buffer(id, &original_bytes, false, false);
                     return Err(error);
                 }
             }
         };
-        self.nodes.insert(
-            id,
-            CachedNode {
-                bytes: Rc::clone(&node.bytes),
-                original_bytes: node.bytes.borrow().clone(),
-                dirty: Rc::clone(&node.dirty),
-                child_ids: node.child_ids.clone(),
-                pinned: false,
-                deleted: false,
-            },
-        );
         Ok(node)
     }
 
@@ -337,27 +335,33 @@ impl NodeCache {
         if node_type != 0 && node_type != 1 && node_type != 2 {
             return Err(internal("unsupported node type"));
         }
-        let (id, mut bytes) = {
+        let (id, mut original_bytes) = {
             let mut bm = lock(&self.bm);
             bm.create_buffer()
                 .map_err(|error| internal(&error.message().to_owned()))?
         };
-        bytes.fill(0);
-        bytes[0] = node_type;
+        original_bytes.fill(0);
+        original_bytes[0] = node_type;
         if node_type == 1 || node_type == 2 {
-            write_i32(&mut bytes, 5, previous_leaf);
-            write_i32(&mut bytes, 9, next_leaf);
+            write_i32(&mut original_bytes, 5, previous_leaf);
+            write_i32(&mut original_bytes, 9, next_leaf);
         }
-        let node = Node::from_bytes(id, bytes)
-            .map_err(|_| internal("failed to initialize node header"))?;
+        let node = match Node::from_bytes(id, original_bytes.clone()) {
+            Ok(node) => node,
+            Err(_) => {
+                let mut bm = lock(&self.bm);
+                let _ = bm.release_buffer(id, &original_bytes, true, true);
+                return Err(internal("failed to initialize node header"));
+            }
+        };
         self.nodes.insert(
             id,
             CachedNode {
                 bytes: Rc::clone(&node.bytes),
-                original_bytes: node.bytes.borrow().clone(),
+                original_bytes,
                 dirty: Rc::clone(&node.dirty),
                 child_ids: Vec::new(),
-                pinned: true,
+                created: true,
                 deleted: false,
             },
         );
@@ -386,45 +390,32 @@ impl NodeCache {
         Ok(())
     }
 
-    /// Release every staged node as dirty, preserving BufferMgr's ownership of
-    /// physical undo/redo. Retired chains are freed only after every node has
-    /// published successfully. Any failure quarantines the caller's table: a
-    /// post-publication cleanup failure may leave harmless unreachable chains,
-    /// while a node failure may be partial and must preserve every chain for
-    /// BufferMgr recovery. The caller must not publish a new root on failure.
+    /// Release every staged node exactly once, using modified bytes for dirty
+    /// nodes and original bytes for clean or deleted nodes. Deleted nodes are
+    /// unlocked before physical deletion. Retired chains are freed only after
+    /// every node has published successfully. Any failure quarantines the caller's
+    /// table: a post-publication cleanup failure may leave harmless unreachable
+    /// chains, while a node failure may be partial and must preserve every chain
+    /// for BufferMgr recovery. The caller must not publish a new root on failure.
     pub(super) fn release_all(&mut self) -> Result<(), i32> {
         let mut first_error = None;
         let mut deleted = Vec::new();
         let journal = std::mem::take(&mut *self.chains.borrow_mut());
         for (id, cached) in self.nodes.drain() {
-            if cached.deleted {
-                deleted.push(id);
-                continue;
-            }
-            if !cached.dirty.get() {
-                continue;
-            }
+            let dirty = !cached.deleted && cached.dirty.get();
             let bytes = cached.bytes.borrow();
-            let mut bm = lock(&self.bm);
-            // Existing nodes were clean-released after reading. Re-pin before
-            // the dirty release; newly created nodes still own their first pin.
-            let _pinned = if cached.pinned {
-                None
+            let release_bytes = if dirty {
+                &bytes[..]
             } else {
-                match bm.get_buffer(id) {
-                    Ok(bytes) => Some(bytes),
-                    Err(error) => {
-                        if first_error.is_none() {
-                            first_error = Some(internal(&error.message().to_owned()));
-                        }
-                        continue;
-                    }
-                }
+                &cached.original_bytes[..]
             };
-            if let Err(error) = bm.release_buffer(id, &bytes, true, false) {
+            let mut bm = lock(&self.bm);
+            if let Err(error) = bm.release_buffer(id, release_bytes, dirty, false) {
                 if first_error.is_none() {
                     first_error = Some(internal(&error.message().to_owned()));
                 }
+            } else if cached.deleted {
+                deleted.push(id);
             }
         }
         // A dirty-release failure means publication may be partial. Do not
@@ -455,39 +446,17 @@ impl NodeCache {
         let mut first_error = None;
         let journal = std::mem::take(&mut *self.chains.borrow_mut());
         for (id, cached) in self.nodes.drain() {
-            if cached.deleted {
-                // The old bytes are still intact on disk: deletion is deferred
-                // to release_all, so abort simply leaves this node untouched.
-                continue;
-            }
-            let pinned;
-            let result = if cached.pinned {
-                pinned = None;
-                // A new buffer has no pre-existing Bm cache node. Its first
-                // release must be dirty; empty=true returns the id to the free list.
-                lock(&self.bm).release_buffer(id, &cached.original_bytes, true, true)
-            } else {
-                pinned = {
-                    let mut bm = lock(&self.bm);
-                    match bm.get_buffer(id) {
-                        Ok(bytes) => Some(bytes),
-                        Err(error) => {
-                            if first_error.is_none() {
-                                first_error = Some(internal(&error.message().to_owned()));
-                            }
-                            continue;
-                        }
-                    }
-                };
-                // Restored bytes are clean, so Bm does not stage a modification.
-                lock(&self.bm).release_buffer(id, &cached.original_bytes, false, false)
-            };
-            if let Err(error) = result {
+            // Existing deleted nodes still have their old bytes on disk: release
+            // the retained pin cleanly and defer the physical free. New buffers
+            // must instead be freed empty, including newly created deleted nodes.
+            let mut bm = lock(&self.bm);
+            if let Err(error) =
+                bm.release_buffer(id, &cached.original_bytes, cached.created, cached.created)
+            {
                 if first_error.is_none() {
                     first_error = Some(internal(&error.message().to_owned()));
                 }
             }
-            drop(pinned);
         }
         // Retired chains still belong to the original nodes and are untouched.
         // Cleanup errors must not replace the operation error at the caller.

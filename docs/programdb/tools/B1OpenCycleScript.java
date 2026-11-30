@@ -20,6 +20,7 @@ public class B1OpenCycleScript extends GhidraScript {
 
 	@Override
 	public void run() throws Exception {
+		long g6Start = System.nanoTime();
 		boolean expectNative = Boolean.parseBoolean(arg("expectNative"));
 		boolean expectNativeTable = Boolean.parseBoolean(optionalArg("expectNativeTable", "false"));
 		boolean defaultsProbe = Boolean.parseBoolean(optionalArg("defaultsProbe", "false"));
@@ -33,10 +34,19 @@ public class B1OpenCycleScript extends GhidraScript {
 		if (!defaultsProbe && expectNativeTable && !"true".equals(System.getProperty(T1))) {
 			throw new AssertionError("native-table run requires " + T1 + "=true");
 		}
-		if (!defaultsProbe && !expectNative && !"true".equals(System.getProperty(L0))) {
-			throw new AssertionError("negative run requires " + L0 + "=true");
+		if (!defaultsProbe && !expectNative && "false".equals(System.getProperty(L0))) {
+			// G6 OFF must be genuinely Java/zero-native without triggering the deliberate
+			// L0=true/B1=false unsupported-source fallback warning. Keep the same full
+			// functional/save workload as native ON and require all three switches off.
+			if (!"false".equals(System.getProperty(B1)) ||
+					!"false".equals(System.getProperty(T1))) {
+				throw new AssertionError("all-off negative run requires B1/T1=false");
+			}
 		}
-		if (!defaultsProbe && !expectNative && !"false".equals(System.getProperty(B1))) {
+		else if (!defaultsProbe && !expectNative && !"true".equals(System.getProperty(L0))) {
+			throw new AssertionError("negative run requires an explicit " + L0 + " value");
+		}
+		else if (!defaultsProbe && !expectNative && !"false".equals(System.getProperty(B1))) {
 			throw new AssertionError("negative run requires " + B1 + "=false");
 		}
 
@@ -80,7 +90,7 @@ public class B1OpenCycleScript extends GhidraScript {
 		println("B1_KERNEL available=" + loaderClass.getMethod("isAvailable").invoke(loader) +
 			" abi=0x" + Integer.toHexString(((Integer) loaderClass.getMethod("abi").invoke(loader))));
 		if (!"db.buffers.LocalManagedBufferFile".equals(sourceClass) &&
-			!(importPhase && expectNative && source == null)) {
+			!(importPhase && source == null)) {
 			throw new AssertionError("not the ProgramDB managed source: " + sourceClass);
 		}
 		if (expectNativeTable) {
@@ -93,6 +103,10 @@ public class B1OpenCycleScript extends GhidraScript {
 		}
 		else if (!"JAVA".equals(impl) || calls != 0) {
 			throw new AssertionError("negative Java/zero-traffic gate failed");
+		}
+		println("B1_TIMING phase=identity elapsedMs=" + ((System.nanoTime() - g6Start) / 1_000_000));
+		if (!expectNativeTable && inspectNativeTables(dbh, false) != 0) {
+			throw new AssertionError("negative run selected native tables");
 		}
 
 		Listing listing = currentProgram.getListing();
@@ -123,12 +137,16 @@ public class B1OpenCycleScript extends GhidraScript {
 			throw new AssertionError("redo failed");
 		}
 		println("B1_FUNCTIONAL readWrite=true undo=true redo=true");
+		println("B1_TIMING phase=functional elapsedMs=" + ((System.nanoTime() - g6Start) / 1_000_000));
 		if (importPhase) {
-			println("B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true");
+			println("B1_RESULT PASS expectNative=" + expectNative +
+				" expectNativeTable=" + expectNativeTable + " importPhase=true");
 			return;
 		}
 
+		println("B1_TIMING phase=beforeSave elapsedMs=" + ((System.nanoTime() - g6Start) / 1_000_000));
 		currentProgram.save("L1 B1 open-cycle acceptance", monitor);
+		println("B1_TIMING phase=afterSave elapsedMs=" + ((System.nanoTime() - g6Start) / 1_000_000));
 		boolean atCheckpoint = (boolean) managerClass.getMethod("atCheckpoint").invoke(manager);
 		boolean hasUndo = (boolean) managerClass.getMethod("hasUndoCheckpoints").invoke(manager);
 		boolean hasRedo = (boolean) managerClass.getMethod("hasRedoCheckpoints").invoke(manager);
