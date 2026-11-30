@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "task": "Task 14 read-path wave 2",
+  "base": "f69a9fde06933bfa7684bf9d3e512c732ce983de",
+  "sourceCommit": "90533d383a036520315544b96606b86d3fe4f158",
+  "branch": "l1/btree",
+  "scope": "D cursor-local sibling hint plus E allocation-free find_leaf cycle/depth detection",
+  "tdd": {
+    "red": {
+      "apiCommand": "cargo test --lib",
+      "apiResult": "EXPECTED_RED",
+      "apiReason": "Tests referenced not-yet-present LeafHint, engine::cursor_hint, engine::set_cursor_hint, and next_page_observed APIs; compilation failed with 31 errors (task-14-readpath-wave2-red-api.log).",
+      "behavioralCommand": "cargo test --lib btree::tests::cursor",
+      "behavioralResult": "EXPECTED_RED",
+      "behavioralReason": "16 passed / 2 failed: hint_lets_the_next_page_skip_a_corrupt_root returned -101 after the root was corrupted, and descent_beyond_the_fixed_stack_fails_with_a_depth_error saw no depth error from the old HashSet descent (task-14-readpath-wave2-red-behavioral.log)."
+    },
+    "green": {
+      "focusedCommand": "cargo test --lib btree::tests::cursor",
+      "focusedTests": 24,
+      "focusedFailures": 0,
+      "command": "cargo test --lib",
+      "result": "PASS",
+      "tests": 349,
+      "failures": 0,
+      "ignored": 0
+    }
+  },
+  "newTests": [
+    "hint_lets_the_next_page_skip_a_corrupt_root",
+    "descent_beyond_the_fixed_stack_fails_with_a_depth_error",
+    "hint_hit_is_reported_for_a_page_resumed_inside_the_same_leaf",
+    "invalid_type_range_and_incoming_hints_fall_back_to_the_root",
+    "direction_switch_ignores_the_stored_hint",
+    "first_entry_overflow_keeps_the_leaf_hint_and_the_last_key",
+    "pages_after_inserts_and_deletes_still_return_the_correct_sequence",
+    "exhaustion_close_and_errors_clear_the_leaf_hint"
+  ],
+  "verification": {
+    "cargoTestLib": { "passed": 349, "failed": 0, "ignored": 0, "result": "PASS" },
+    "releaseBuild": { "command": "cargo build --release --target-dir D:\\prog\\github\\ghidra-l1btree\\native\\ghidra-native\\target-l1table", "result": "PASS", "warnings": "six pre-existing dead-code warnings" },
+    "nativeTablePersistenceRealMode": { "tests": 5, "failures": 0, "errors": 0, "skipped": 0, "result": "PASS" },
+    "crossOpen": {
+      "result": "PASS",
+      "directions": "2/2",
+      "physicalDumps": "16/16",
+      "semanticViews": "8/8",
+      "productionFfmCursor": "1/1",
+      "nativeFallbacks": 0,
+      "indexedVariableChains": "4/4"
+    }
+  },
+  "profile": {
+    "diagnosticOnly": true,
+    "jfrUsedForAcceptance": false,
+    "jfrInG6Evidence": false,
+    "summary": ".superpowers/sdd/2026-11-29-l1-bplus-tree/task-14-readpath-wave2-profile/profile-summary.json",
+    "beforeHead": "f69a9fde06933bfa7684bf9d3e512c732ce983de",
+    "head": "90533d383a036520315544b96606b86d3fe4f158",
+    "before": { "offWallSeconds": 34.318, "onWallSeconds": 51.533, "onGcPauseSeconds": 1.0876 },
+    "after": { "offWallSeconds": 32.301, "onWallSeconds": 47.376, "onGcPauseSeconds": 0.970506 },
+    "note": "Single diagnostic pair; the OFF control moved -5.877% and main CPU sample counts differ, so this is not causal performance evidence."
+  },
+  "g6": {
+    "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/run-l1-btree-g6.ps1 -Worktree D:/prog/github/ghidra-l1btree -Evidence D:/prog/github/ghidra-l1btree/.superpowers/sdd/2026-11-29-l1-bplus-tree/task-14-readpath-wave2-g6 -Rounds 2",
+    "runnerSha256": "25CAA8B8B72F4C21ADBC34A47271335C75B4AC63E531E34F17F5B2B1620999FB",
+    "head": "90533d383a036520315544b96606b86d3fe4f158",
+    "exitCode": 1,
+    "result": "RED",
+    "selfTestRun": false,
+    "limits": { "absoluteSeconds": 2.1, "relativePct": 5.0 },
+    "rounds": [
+      { "round": 1, "offImportSeconds": 39.314, "onImportSeconds": 57.452, "offOpenSeconds": 20.193, "onOpenSeconds": 22.182 },
+      { "round": 2, "offImportSeconds": 39.281, "onImportSeconds": 52.493, "offOpenSeconds": 17.138, "onOpenSeconds": 20.191 }
+    ],
+    "means": {
+      "offImportSeconds": 39.2975,
+      "onImportSeconds": 54.9725,
+      "importDeltaSeconds": 15.675,
+      "importDeltaPct": 39.888,
+      "offOpenSeconds": 18.6655,
+      "onOpenSeconds": 21.1865,
+      "openDeltaSeconds": 2.521,
+      "openDeltaPct": 13.5062
+    },
+    "cycleResults": { "import": "RED", "open": "RED" },
+    "firstFailedAssertion": "G6 cycle threshold failed: OFF=39.314 ON=57.452 delta=18.138 pct=46.1362364552068 limits=2.1s,5%",
+    "summaryJsonWritten": false,
+    "functionalRunMetrics": "PASS",
+    "semanticSections": "8/8",
+    "knownNd": 0,
+    "fallbackWarnings": 0,
+    "truncatedSections": 0,
+    "jfr": false
+  }
+}
