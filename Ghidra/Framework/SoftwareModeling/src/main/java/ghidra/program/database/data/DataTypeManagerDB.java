@@ -1755,14 +1755,20 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 	@Override
 	public void addDataTypes(Collection<DataType> dataTypes, DataTypeConflictHandler handler,
 			TaskMonitor monitor) throws CancelledException {
-		boolean isEquivalenceCacheOwner = false;
-		boolean isResolveCacheOwner = false;
+
+		try (Closeable _ = lock.write()) {
+			doAddDataTypes(dataTypes, handler, monitor);
+		}
+	}
+
+	private void doAddDataTypes(Collection<DataType> dataTypes, DataTypeConflictHandler handler,
+			TaskMonitor monitor) throws CancelledException {
+
 		// Note: extended hold time on lock may cause the GUI to become unresponsive.  Consider 
 		// releasing lock between resolves, although this exposes risk of having active resolve 
 		// queue/cache without lock.
-		// Note: we can't use auto-closeable lock here because we need to maintain the lock in
-		// the finally clause (java auto-closeable's close gets called before the finally block)
-		lock.writeLock().lock();
+		boolean isEquivalenceCacheOwner = false;
+		boolean isResolveCacheOwner = false;
 		try {
 			isEquivalenceCacheOwner = activateEquivalenceCache();
 			isResolveCacheOwner = activateResolveCache();
@@ -1786,7 +1792,6 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 			if (isEquivalenceCacheOwner) {
 				clearEquivalenceCache();
 			}
-			lock.writeLock().unlock();
 		}
 	}
 
