@@ -1,0 +1,36 @@
+{
+    "round":  1,
+    "mode":  "native",
+    "result":  "PASS",
+    "importWallSeconds":  49.359,
+    "openWallSeconds":  18.143,
+    "import":  {
+                   "handleCalls":  224551,
+                   "sourceClass":  "null",
+                   "eligibleTables":  51,
+                   "nativeTables":  51,
+                   "tableCalls":  192663,
+                   "tables":  [
+
+                              ]
+               },
+    "open":  {
+                 "handleCalls":  1044,
+                 "sourceClass":  "db.buffers.LocalManagedBufferFile",
+                 "eligibleTables":  52,
+                 "nativeTables":  52,
+                 "tableCalls":  1017,
+                 "tables":  [
+
+                            ]
+             },
+    "decompiled":  86,
+    "truncatedSections":  0,
+    "compare":  "PASS",
+    "sections":  "8/8",
+    "knownNd":  0,
+    "fallbackWarnings":  0,
+    "jvmOptions":  "-Xmx2g -Dghidra.db.nativeBufferMgr.dll=D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll -Dghidra.db.nativeTable.dll=D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeTable.enabled=true",
+    "jfr":  false,
+    "freshProject":  "D:\\prog\\github\\ghidra-l1btree\\build\\l1-btree-g6\\round-1-native\\project"
+}
