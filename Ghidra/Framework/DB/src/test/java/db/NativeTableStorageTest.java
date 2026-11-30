@@ -216,6 +216,19 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 			assertFalse(it.hasNext());
 			assertNull("next past the last record is null", it.next());
 
+			RecordIterator switching = storage.iterator(10, 30, 20, true, true);
+			assertEquals(20, switching.next().getKey());
+			long beforeDirectionSwitch = storage.nativeCalls();
+			assertEquals(20, switching.previous().getKey());
+			assertEquals("previous repeats the current record without a downcall",
+				beforeDirectionSwitch, storage.nativeCalls());
+			assertEquals(10, switching.previous().getKey());
+			assertEquals(10, switching.next().getKey());
+			assertEquals(20, switching.next().getKey());
+			long switchCalls = storage.nativeCalls() - beforeDirectionSwitch;
+			assertTrue("direction switches must reuse at least one cursor instead of two re-opens",
+				switchCalls <= 3);
+
 			// multiple pages: 200 records with 100 byte strings cross a 4 KiB page
 			for (long key = 1000; key < 1200; key++) {
 				DBRecord rec = SCHEMA.createRecord(key);
@@ -321,6 +334,40 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 			assertFalse(reversed.hasPrevious());
 			assertEquals("an exhausted reverse iterator is no longer held", 0,
 				storage.openIteratorCountForTest());
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/** A direction switch must discard stale decoded entries and resume the cursor. */
+	@Test
+	public void testIteratorRefreshesStalePageOnDirectionSwitch() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+			storage.put(record(10));
+			storage.put(record(20));
+			storage.put(record(30));
+			RecordIterator it = storage.iterator(10, 30, 10, true, true);
+			try {
+				assertEquals(10, it.next().getKey());
+				storage.put(record(15));
+				assertTrue("the current record may be deleted after it was returned",
+					storage.delete(10).deleted);
+				assertTrue("a cached successor may be deleted before it is returned",
+					storage.delete(20).deleted);
+				assertEquals(10, it.previous().getKey());
+				assertNull("the stale page's predecessor range is empty", it.previous());
+				assertEquals(10, it.next().getKey());
+				assertEquals("stale successor entries must not be replayed", 15,
+					it.next().getKey());
+				assertEquals(30, it.next().getKey());
+				assertNull(it.next());
+			}
+			finally {
+				storage.closeIterator(it);
+			}
 		}
 		finally {
 			bmgr.dispose();

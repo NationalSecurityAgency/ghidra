@@ -1239,26 +1239,18 @@ final class NativeTableStorage implements TableStorage {
 			return table != null && expectedModCount != table.modCount;
 		}
 
-		/**
-		 * Drop the cursor and the decoded page of the stale generation and re-open
-		 * exclusively at the current key in the requested direction (design §5.6).
-		 * <p>
-		 * This is the relocation {@code Table.LongKeyRecordIterator.getRecordLeaf}
-		 * performs after a modification: the neighbour of the current key is the only
-		 * safe continuation, whether the current record still exists or not. A write
-		 * which happened before anything was returned re-opens at the start position
-		 * instead, which is what a fresh iterator would see.
-		 * @param direction direction to re-anchor in
-		 * @throws IOException if the re-open fails
-		 */
+		/** Re-anchor exclusively at the current Java entry after a stale page. */
 		private void reopen(byte direction) throws IOException {
 			long anchor = current == null ? startKey : current.getKey();
 			boolean inclusive = current == null && startInclusive;
-			// The new page is authoritative again, in both directions.
 			forwardDone = false;
 			reverseDone = false;
-			// openAt() releases the stale cursor and page and re-snapshots modCount.
 			openAt(anchor, inclusive, direction);
+		}
+
+		/** True when the native cursor's last returned key is the current entry. */
+		private boolean cursorAtCurrentEntry() {
+			return cursor != 0 && current != null && position == entries.size() - 1;
 		}
 
 		/**
@@ -1269,18 +1261,26 @@ final class NativeTableStorage implements TableStorage {
 		private Entry advance(boolean forward) throws IOException {
 			byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
 			if (tableChanged()) {
-				// The cached page (and the cursor behind it) predates a write to this
-				// table: replaying it could return a deleted record or hide an insert.
-				reopen(direction);
+				if (cursorAtCurrentEntry()) {
+					refreshPage(direction);
+				}
+				else {
+					reopen(direction);
+				}
 			}
 			if (forward ? forwardDone : reverseDone) {
 				// Already known to be empty in this direction: no cursor is opened again.
 				return null;
 			}
 			if (cursor == 0 || pageDirection != direction) {
-				long anchor = current == null ? startKey : current.getKey();
-				boolean inclusive = current == null && startInclusive;
-				openAt(anchor, inclusive, direction);
+				if (cursorAtCurrentEntry()) {
+					refreshPage(direction);
+				}
+				else {
+					long anchor = current == null ? startKey : current.getKey();
+					boolean inclusive = current == null && startInclusive;
+					openAt(anchor, inclusive, direction);
+				}
 			}
 			for (;;) {
 				// A page always lists its entries in the order the ABI produced them:
@@ -1300,6 +1300,16 @@ final class NativeTableStorage implements TableStorage {
 				}
 				fetchPage(direction);
 			}
+		}
+
+		/** Discard a stale page and resume the existing native cursor exclusively. */
+		private void refreshPage(byte direction) throws IOException {
+			forwardDone = false;
+			reverseDone = false;
+			entries.clear();
+			position = -1;
+			pageHasMore = false;
+			fetchPage(direction);
 		}
 
 		/** Open (or re-anchor) the native cursor and take its first page. */

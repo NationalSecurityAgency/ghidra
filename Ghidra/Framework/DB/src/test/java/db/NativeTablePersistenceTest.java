@@ -384,9 +384,46 @@ public class NativeTablePersistenceTest {
 					assertKeys(storage.iterator(50, 250, 50, true, true), range(50, 250, 10), true);
 					assertKeys(storage.iterator(50, 250, 250, true, false), reverse(range(50, 250, 10)), false);
 				}
+				testTableIteratorStalePageAndDirectionSwitch(db, table);
 			}
 			System.out.println("BTREE_CURSOR_PHASE PASS production=1 forward=1 reverse=1 bounds=1 " +
-				"nullCap0Probe=1 overflowRetry=1 closeSemantics=1");
+				"stalePage=1 directionSwitch=1 nullCap0Probe=1 overflowRetry=1 closeSemantics=1");
+		}
+
+		private static void testTableIteratorStalePageAndDirectionSwitch(DBHandle db, Table table)
+				throws Exception {
+			long transaction = db.startTransaction();
+			try {
+				RecordIterator iterator = table.iterator(50, 250, 50);
+				assertEquals(50, iterator.next().getKey());
+				DBRecord inserted = SCHEMA.createRecord(55);
+				inserted.setIntValue(0, 55);
+				table.putRecord(inserted);
+				assertTrue(table.deleteRecord(60));
+				assertEquals("a stale decoded page must not hide an insert or replay a delete",
+					55, iterator.next().getKey());
+				assertEquals("previous repeats the current record after relocation", 55,
+					iterator.previous().getKey());
+				assertEquals("next resumes the same native cursor in the other direction", 55,
+					iterator.next().getKey());
+				assertEquals(70, iterator.next().getKey());
+				RecordIterator reverse = table.iterator(50, 250, 50);
+				while (reverse.hasNext()) {
+					if (reverse.next().getKey() == 250) {
+						break;
+					}
+				}
+				assertTrue(table.deleteRecord(240));
+				DBRecord reverseInserted = SCHEMA.createRecord(245);
+				reverseInserted.setIntValue(0, 245);
+				table.putRecord(reverseInserted);
+				assertEquals(250, reverse.previous().getKey());
+				assertEquals("reverse relocation must observe inserts and deletes", 245,
+					reverse.previous().getKey());
+			}
+			finally {
+				db.endTransaction(transaction, true);
+			}
 		}
 
 		private static void testRawCursor(Ffm ffm, long handle) throws Throwable {
