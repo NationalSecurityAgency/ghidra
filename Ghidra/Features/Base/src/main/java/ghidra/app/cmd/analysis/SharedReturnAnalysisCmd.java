@@ -101,11 +101,12 @@ public class SharedReturnAnalysisCmd extends BackgroundCommand<Program> {
 					Address srcAddr = refSrcIter.next();
 					RefType flow = null;
 					Address destAddr = null;
+					boolean multipleFlows = false;
 					for (Reference ref : refMgr.getReferencesFrom(srcAddr)) {
 						RefType refType = ref.getReferenceType();
 						if (refType.isFlow()) {
 							if (flow != null) {
-								// ignore points with multiple flows
+								multipleFlows = true;
 								break;
 							}
 							flow = refType;
@@ -115,6 +116,17 @@ public class SharedReturnAnalysisCmd extends BackgroundCommand<Program> {
 					if (destAddr == null || flow == null || !flow.isJump() ||
 						!flow.isUnConditional()) {
 						continue;
+					}
+					// A source with multiple flows (such as a switch) is judged by its first
+					// flow. Skip it when that destination is in the source's own function:
+					// creating a function there would split that function, and a failed
+					// create restores its body, which queues this analysis again.
+					if (multipleFlows) {
+						Function owner =
+							program.getFunctionManager().getFunctionContaining(srcAddr);
+						if (owner != null && owner.getBody().contains(destAddr)) {
+							continue;
+						}
 					}
 					if (srcAddr.getAddressSpace() != destAddr.getAddressSpace()) {
 						continue; // can't handle flows between different spaces/overlays
