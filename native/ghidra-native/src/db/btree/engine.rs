@@ -1021,6 +1021,7 @@ pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
                 closed: false,
                 bounds,
                 last_key: None,
+                leaf_hint: None,
             })),
         },
     );
@@ -1028,21 +1029,70 @@ pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
 }
 
 pub(crate) fn next_page(cursor: u64, direction: Direction, cap: usize) -> Result<Page, i32> {
+    Ok(next_page_result(cursor, direction, cap)?.page)
+}
+
+/// Advance the cursor and retain the advisory leaf hint only on success. The
+/// hint holds ids and a direction; the root descent stays authoritative.
+fn next_page_result(
+    cursor: u64,
+    direction: Direction,
+    cap: usize,
+) -> Result<cursor::CursorPage, i32> {
     let cell = known_cursor_cell(cursor)?;
     let mut state = lock(&cell);
     if state.closed {
+        state.leaf_hint = None;
         return Err(closed());
     }
     let table = state.table;
     let bounds = state.bounds;
     let last_key = state.last_key;
-    let result = with_engine_mut(table, |engine| {
-        cursor::next_page(engine, bounds, last_key, direction, cap)
-    })?;
-    if let Some(key) = result.last_key {
-        state.last_key = Some(key);
+    let hint = state.leaf_hint;
+    match with_engine_mut(table, |engine| {
+        cursor::next_page(engine, bounds, last_key, direction, cap, hint)
+    }) {
+        Ok(result) => {
+            if let Some(key) = result.last_key {
+                state.last_key = Some(key);
+            }
+            state.leaf_hint = result.hint;
+            Ok(result)
+        }
+        Err(error) => {
+            state.leaf_hint = None;
+            Err(error)
+        }
     }
-    Ok(result.page)
+}
+
+/// cfg(test)-only observation of whether the last page used the sibling hint.
+#[cfg(test)]
+pub(crate) fn next_page_observed(
+    cursor: u64,
+    direction: Direction,
+    cap: usize,
+) -> Result<(Page, bool), i32> {
+    let result = next_page_result(cursor, direction, cap)?;
+    Ok((result.page, result.used_hint))
+}
+
+#[cfg(test)]
+pub(crate) fn cursor_hint(cursor: u64) -> Option<cursor::LeafHint> {
+    known_cursor_cell(cursor)
+        .ok()
+        .and_then(|cell| lock(&cell).leaf_hint)
+}
+
+#[cfg(test)]
+pub(crate) fn set_cursor_hint(cursor: u64, hint: Option<cursor::LeafHint>) -> bool {
+    match known_cursor_cell(cursor) {
+        Ok(cell) => {
+            lock(&cell).leaf_hint = hint;
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 pub(crate) fn close_cursor(cursor: u64) -> Result<(), i32> {

@@ -2466,7 +2466,16 @@ mod read_path {
 
 mod cursor {
     use super::*;
+    use crate::db::btree::cursor::LeafHint;
     use crate::db::table::{Bounds, Direction, Page, GN_E_BAD_HANDLE, GN_E_CLOSED};
+
+    fn hint(leaf_id: i32, incoming: i32, direction: Direction) -> LeafHint {
+        LeafHint {
+            leaf_id,
+            incoming,
+            direction,
+        }
+    }
 
     fn bounds(min_key: i64, max_key: i64, start_key: i64, start_inclusive: bool) -> Bounds {
         Bounds {
@@ -2932,6 +2941,281 @@ mod cursor {
         assert_no_pins(&fixture);
         engine::close_cursor(cursor).unwrap();
         engine::dispose_table(table).unwrap();
+    }
+
+    // Wave 2: cursor-local sibling hints only carry leaf ids, so a resumed page
+    // inside the hinted leaf must not need the root at all.
+    #[test]
+    fn hint_lets_the_next_page_skip_a_corrupt_root() {
+        let fixture = Fixture::new();
+        let (root, _) = fixed_tree(&fixture, &[&[1, 2, 3, 4], &[5, 6]]);
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(table, all()).unwrap();
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 30).unwrap()),
+            vec![1, 2]
+        );
+        // Root descent would fail on this node; only the cursor-local hint can
+        // serve the resumed position inside the still-linked first leaf.
+        fixture.replace(root, &[0; 64]);
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 30).unwrap()),
+            vec![3, 4],
+            "the hint must serve the next page without a root descent"
+        );
+        assert_no_pins(&fixture);
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+    }
+
+    // Wave 2: the fixed-size descent stack must report a depth limit instead of
+    // silently reusing or overflowing its slots. A chain of 32 interior nodes
+    // plus a leaf needs 33 path entries.
+    #[test]
+    fn descent_beyond_the_fixed_stack_fails_with_a_depth_error() {
+        let fixture = Fixture::new();
+        let leaf = fixture.install(&fixed_leaf_keys(&[1, 2], -1, -1));
+        let mut root = leaf;
+        for _ in 0..32 {
+            root = fixture.install(&interior_children(&[(0, root), (1, root)]));
+        }
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(table, all()).unwrap();
+        assert!(matches!(
+            engine::next_page(cursor, Direction::Forward, 4096),
+            Err(code) if code == GN_E_INTERNAL
+        ));
+        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) }
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            message.contains("depth"),
+            "unexpected depth-limit error: {message}"
+        );
+        assert_no_pins(&fixture);
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+    }
+
+    #[test]
+    fn hint_hit_is_reported_for_a_page_resumed_inside_the_same_leaf() {
+        let fixture = Fixture::new();
+        let (root, leaves) = fixed_tree(&fixture, &[&[1, 2, 3, 4], &[5, 6]]);
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(table, all()).unwrap();
+
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 30).unwrap();
+        assert_eq!(keys(&page), vec![1, 2]);
+        assert!(!used, "the first page descends from the root");
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            Some(hint(leaves[0], -1, Direction::Forward))
+        );
+
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 30).unwrap();
+        assert_eq!(keys(&page), vec![3, 4]);
+        assert!(used, "the resumed page must start at the hinted leaf");
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            Some(hint(leaves[1], leaves[0], Direction::Forward))
+        );
+        assert_no_pins(&fixture);
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+    }
+
+    #[test]
+    fn invalid_type_range_and_incoming_hints_fall_back_to_the_root() {
+        for case in 0..4 {
+            let fixture = Fixture::new();
+            let (root, leaves) = fixed_tree(&fixture, &[&[1, 2, 3, 4], &[5, 6]]);
+            let table = fixture.open(root);
+            let cursor = engine::open_cursor(table, all()).unwrap();
+            assert_eq!(
+                keys(&engine::next_page(cursor, Direction::Forward, 30).unwrap()),
+                vec![1, 2]
+            );
+            let bad = match case {
+                0 => hint(1_000_000, -1, Direction::Forward),
+                1 => hint(root, -1, Direction::Forward),
+                2 => hint(leaves[1], leaves[0], Direction::Forward),
+                _ => hint(leaves[0], 424_242, Direction::Forward),
+            };
+            assert!(engine::set_cursor_hint(cursor, Some(bad)));
+
+            let (page, used) =
+                engine::next_page_observed(cursor, Direction::Forward, 30).unwrap();
+            assert_eq!(keys(&page), vec![3, 4], "case {case}");
+            assert!(!used, "case {case} must fall back to the root");
+            assert_no_pins(&fixture);
+            engine::close_cursor(cursor).unwrap();
+            engine::dispose_table(table).unwrap();
+        }
+    }
+
+    #[test]
+    fn direction_switch_ignores_the_stored_hint() {
+        let fixture = Fixture::new();
+        let (root, _) = fixed_tree(&fixture, &[&[1, 2, 3, 4], &[5, 6]]);
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(table, all()).unwrap();
+
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 30).unwrap();
+        assert_eq!(keys(&page), vec![1, 2]);
+        assert!(!used);
+        assert!(engine::cursor_hint(cursor).is_some());
+
+        let (page, used) = engine::next_page_observed(cursor, Direction::Reverse, 4096).unwrap();
+        assert_eq!(keys(&page), vec![1]);
+        assert!(!used, "a forward hint must not serve a reverse page");
+        assert_eq!(engine::cursor_hint(cursor), None);
+
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 4096).unwrap();
+        assert_eq!(keys(&page), vec![2, 3, 4, 5, 6]);
+        assert!(!used);
+        assert_no_pins(&fixture);
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+    }
+
+    #[test]
+    fn first_entry_overflow_keeps_the_leaf_hint_and_the_last_key() {
+        let fixture = Fixture::new();
+        let table = fixture.open_variable(-1);
+        let (root, _) = engine::put_body(table, 1, &[0x5a; 100]).unwrap();
+        engine::put_body(table, 2, b"z").unwrap();
+        let cursor = engine::open_cursor(table, all()).unwrap();
+
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 50).unwrap();
+        assert_eq!((page.count, page.has_more, page.required), (0, true, Some(112)));
+        assert!(!used);
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            Some(hint(root, -1, Direction::Forward)),
+            "overflow must retain the current leaf"
+        );
+
+        // The unchanged last key retries the same entry. The stored hint names
+        // this leaf; the retry itself may still need the root because the
+        // resume key sits below the leaf minimum.
+        let (page, _) = engine::next_page_observed(cursor, Direction::Forward, 112).unwrap();
+        assert_eq!(decode(&page), vec![(1, vec![0x5a; 100])]);
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            Some(hint(root, -1, Direction::Forward)),
+            "the retry must keep the same leaf hint and last key"
+        );
+
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 13).unwrap();
+        assert!(used);
+        assert_eq!(decode(&page), vec![(2, b"z".to_vec())]);
+        assert_eq!(engine::cursor_hint(cursor), None);
+        assert_no_pins(&fixture);
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+    }
+
+    #[test]
+    fn pages_after_inserts_and_deletes_still_return_the_correct_sequence() {
+        let fixture = Fixture::new();
+        let table = fixture.open_variable(-1);
+        for key in 0..300i64 {
+            engine::put_body(table, key, &body_for(key)).unwrap();
+        }
+        let cursor = engine::open_cursor(table, all()).unwrap();
+        let mut actual = Vec::new();
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 14 * 40).unwrap();
+        assert!(!used);
+        actual.extend(keys(&page));
+        assert_eq!(actual, (0..40).collect::<Vec<i64>>());
+        assert!(engine::cursor_hint(cursor).is_some());
+
+        // Appends past the tail split the last leaf; the delete happens behind
+        // the cursor. The stale hint must not change the returned sequence.
+        for key in 300..320i64 {
+            engine::put_body(table, key, &body_for(key)).unwrap();
+        }
+        assert!(engine::delete_key(table, 250).unwrap().1);
+
+        loop {
+            let (page, _) =
+                engine::next_page_observed(cursor, Direction::Forward, 14 * 40).unwrap();
+            if page.count == 0 {
+                assert_empty(&page);
+                break;
+            }
+            actual.extend(keys(&page));
+        }
+        let expected: Vec<i64> = (0..320).filter(|key| *key != 250).collect();
+        assert_eq!(actual, expected);
+        assert_eq!(engine::cursor_hint(cursor), None);
+        assert_no_pins(&fixture);
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+    }
+
+    #[test]
+    fn exhaustion_close_and_errors_clear_the_leaf_hint() {
+        let fixture = Fixture::new();
+        let (root, leaves) = fixed_tree(&fixture, &[&[1, 2], &[3, 4]]);
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(table, all()).unwrap();
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 30).unwrap()),
+            vec![1, 2]
+        );
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            Some(hint(leaves[1], leaves[0], Direction::Forward))
+        );
+        let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 30).unwrap();
+        assert_eq!(keys(&page), vec![3, 4]);
+        assert!(used);
+        assert_eq!(engine::cursor_hint(cursor), None, "the chain ended");
+        assert_empty(&engine::next_page(cursor, Direction::Forward, 30).unwrap());
+        assert_eq!(engine::cursor_hint(cursor), None, "exhaustion clears the hint");
+        engine::close_cursor(cursor).unwrap();
+        assert_eq!(engine::cursor_hint(cursor), None);
+        engine::dispose_table(table).unwrap();
+        assert_no_pins(&fixture);
+
+        let fixture = Fixture::new();
+        let (root, leaves) = fixed_tree(&fixture, &[&[1, 2], &[3, 4]]);
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(table, all()).unwrap();
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 30).unwrap()),
+            vec![1, 2]
+        );
+        assert!(engine::cursor_hint(cursor).is_some());
+        fixture.replace(leaves[1], &[0; 64]);
+        assert!(matches!(
+            engine::next_page(cursor, Direction::Forward, 30),
+            Err(code) if code == GN_E_INTERNAL
+        ));
+        assert_eq!(engine::cursor_hint(cursor), None, "an error clears the hint");
+        assert_no_pins(&fixture);
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+
+        let fixture = Fixture::new();
+        let (root, _) = fixed_tree(&fixture, &[&[1, 2], &[3, 4]]);
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(table, all()).unwrap();
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 30).unwrap()),
+            vec![1, 2]
+        );
+        assert!(engine::cursor_hint(cursor).is_some());
+        engine::close_table(table).unwrap();
+        assert!(matches!(
+            engine::next_page(cursor, Direction::Forward, 30),
+            Err(code) if code == GN_E_CLOSED
+        ));
+        assert_eq!(engine::cursor_hint(cursor), None, "table close clears the hint");
+        engine::close_cursor(cursor).unwrap();
+        engine::dispose_table(table).unwrap();
+        assert_no_pins(&fixture);
     }
 }
 

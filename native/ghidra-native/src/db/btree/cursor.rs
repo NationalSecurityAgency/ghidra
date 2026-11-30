@@ -1,7 +1,8 @@
 //! Persistent bidirectional table cursors.
 //!
-//! A cursor retains only its table handle, bounds, and last returned key. Every
-//! page resolves that key from the root again and uses a fresh operation-scoped
+//! A cursor retains only its table handle, bounds, last returned key, and an
+//! advisory sibling hint made of leaf ids. Every page that cannot use the hint
+//! resolves its key from the root again and uses a fresh operation-scoped
 //! `NodeCache`; no node bytes or BufferMgr pins survive an ABI call.
 
 use std::collections::HashSet;
@@ -14,6 +15,20 @@ use crate::{set_err, GN_E_INTERNAL};
 
 const PAGE_ENTRY_HEADER: usize = 12;
 
+/// Fixed capacity for one root descent. Interior nodes always hold at least two
+/// children, so an i32 node-id tree cannot have a legitimate path this long.
+const MAX_DESCENT: usize = 32;
+
+/// Advisory cursor-local sibling hint. It stores ids and a direction only; no
+/// node bytes, `Node`, `Ref`, pin, or owned buffer may cross an ABI call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LeafHint {
+    pub(super) leaf_id: i32,
+    /// Sibling id expected in `incoming_link(direction)` for that leaf.
+    pub(super) incoming: i32,
+    pub(super) direction: Direction,
+}
+
 pub(super) struct CursorState {
     pub(super) table: u64,
     pub(super) closed: bool,
@@ -21,11 +36,17 @@ pub(super) struct CursorState {
     /// Last key actually returned. Empty pages and first-entry overflow leave it
     /// unchanged, so a retry observes exactly the same entry.
     pub(super) last_key: Option<i64>,
+    /// Advisory hint for the next same-direction page. Cleared on error,
+    /// direction change, exhaustion, and close; the root stays authoritative.
+    pub(super) leaf_hint: Option<LeafHint>,
 }
 
 pub(super) struct CursorPage {
     pub(super) page: Page,
     pub(super) last_key: Option<i64>,
+    pub(super) hint: Option<LeafHint>,
+    #[cfg(test)]
+    pub(super) used_hint: bool,
 }
 
 fn internal(message: &str) -> i32 {
@@ -42,7 +63,23 @@ fn empty_page() -> CursorPage {
             required: None,
         },
         last_key: None,
+        hint: None,
+        #[cfg(test)]
+        used_hint: false,
     }
+}
+
+fn finish_page(builder: PageBuilder, hint: Option<LeafHint>, used_hint: bool) -> CursorPage {
+    let page = builder.finish(hint);
+    #[cfg(test)]
+    let page = {
+        let mut page = page;
+        page.used_hint = used_hint;
+        page
+    };
+    #[cfg(not(test))]
+    let _ = used_hint;
+    page
 }
 
 /// Apply the shared memory-engine cursor contract without adding/subtracting at
@@ -167,13 +204,22 @@ fn first_index(leaf: &Leaf<'_>, key: i64, direction: Direction) -> Option<usize>
     }
 }
 
+/// Descend from the root with an allocation-free visited stack. Duplicate
+/// detection stays linear over the current path; a path longer than the fixed
+/// capacity is a corrupt tree rather than a legitimate one.
 fn find_leaf(cache: &mut NodeCache, root: i32, key: i64) -> Result<Node, i32> {
     let mut id = root;
-    let mut visited = HashSet::new();
+    let mut visited = [0i32; MAX_DESCENT];
+    let mut depth = 0usize;
     loop {
-        if !visited.insert(id) {
+        if visited[..depth].contains(&id) {
             return Err(internal("cycle in node tree"));
         }
+        if depth == MAX_DESCENT {
+            return Err(internal("node tree depth exceeds limit"));
+        }
+        visited[depth] = id;
+        depth += 1;
         let node = cache.get(id)?;
         if let Some(interior) = node.as_interior() {
             if interior.key_count() < 2 {
@@ -184,6 +230,36 @@ fn find_leaf(cache: &mut NodeCache, root: i32, key: i64) -> Result<Node, i32> {
         }
         return Ok(node);
     }
+}
+
+/// Accept the advisory hint only when it still describes a leaf that can hold
+/// the resumed position: expected type and record length, at least one key, the
+/// resume key inside its range, and the expected incoming sibling link. Any
+/// mismatch falls back to the root, which remains the correctness authority.
+fn usable_hint(
+    cache: &mut NodeCache,
+    hint: LeafHint,
+    record_length: Option<usize>,
+    start: i64,
+    direction: Direction,
+) -> bool {
+    if hint.direction != direction {
+        return false;
+    }
+    let Ok(node) = cache.get(hint.leaf_id) else {
+        return false;
+    };
+    let Ok(leaf) = Leaf::new(&node, cache, record_length) else {
+        return false;
+    };
+    if leaf.key_count() == 0 || first_index(&leaf, start, direction).is_none() {
+        return false;
+    }
+    let in_range = match direction {
+        Direction::Forward => start >= leaf.key(0),
+        Direction::Reverse => start <= leaf.key(leaf.key_count() - 1),
+    };
+    in_range && matches!(leaf.incoming_link(direction), Ok(id) if id == hint.incoming)
 }
 
 struct PageBuilder {
@@ -246,7 +322,7 @@ impl PageBuilder {
         Ok(false)
     }
 
-    fn finish(self) -> CursorPage {
+    fn finish(self, hint: Option<LeafHint>) -> CursorPage {
         CursorPage {
             page: Page {
                 bytes: self.bytes,
@@ -255,6 +331,9 @@ impl PageBuilder {
                 required: self.required,
             },
             last_key: self.last_returned,
+            hint,
+            #[cfg(test)]
+            used_hint: false,
         }
     }
 }
@@ -267,16 +346,23 @@ fn read_page(
     start: i64,
     direction: Direction,
     cap: usize,
+    hint: Option<LeafHint>,
 ) -> Result<CursorPage, i32> {
-    let mut node = find_leaf(cache, root, start)?;
+    let (mut node, expected_incoming, used_hint) = match hint {
+        Some(hint) if usable_hint(cache, hint, record_length, start, direction) => {
+            // The validation get above already cached and pinned the leaf.
+            (cache.get(hint.leaf_id)?, Some(hint.incoming), true)
+        }
+        _ => (find_leaf(cache, root, start)?, None, false),
+    };
     let mut id = node.buffer_id();
     let mut visited = HashSet::from([id]);
     let mut seek = start;
-    let mut expected_incoming = None;
+    let mut expected_incoming = expected_incoming;
     let mut builder = PageBuilder::new();
 
     loop {
-        let (outgoing, stop, bounded) = {
+        let (outgoing, incoming, stop, bounded) = {
             let leaf = Leaf::new(&node, cache, record_length)?;
             let incoming = leaf.incoming_link(direction)?;
             if expected_incoming.is_some_and(|expected| incoming != expected) {
@@ -306,14 +392,27 @@ fn read_page(
                     Direction::Reverse => at.checked_sub(1),
                 };
             }
-            (leaf.outgoing_link(direction)?, stop, bounded)
+            (leaf.outgoing_link(direction)?, incoming, stop, bounded)
         };
 
-        if stop || bounded {
-            return Ok(builder.finish());
+        if stop {
+            // The unwritten entry is still in this leaf and `last_key` did not
+            // move, so the retry must start here instead of re-descending.
+            return Ok(finish_page(
+                builder,
+                Some(LeafHint {
+                    leaf_id: id,
+                    incoming,
+                    direction,
+                }),
+                used_hint,
+            ));
+        }
+        if bounded {
+            return Ok(finish_page(builder, None, used_hint));
         }
         let Some(next) = outgoing else {
-            return Ok(builder.finish());
+            return Ok(finish_page(builder, None, used_hint));
         };
         if !visited.insert(next) {
             return Err(internal("cycle in leaf sibling links"));
@@ -334,6 +433,7 @@ pub(super) fn next_page(
     last_key: Option<i64>,
     direction: Direction,
     cap: usize,
+    hint: Option<LeafHint>,
 ) -> Result<CursorPage, i32> {
     if bounds.min_key > bounds.max_key || engine.root < 0 {
         return Ok(empty_page());
@@ -349,6 +449,15 @@ pub(super) fn next_page(
     };
     let root = engine.root;
     with_node_cache(engine, |cache| {
-        read_page(cache, root, record_length, bounds, start, direction, cap)
+        read_page(
+            cache,
+            root,
+            record_length,
+            bounds,
+            start,
+            direction,
+            cap,
+            hint,
+        )
     })
 }
