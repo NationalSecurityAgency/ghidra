@@ -908,7 +908,7 @@ public class BundleHost {
 				bundle = createGhidraBundle(this, bundleFile, isEnabled, isSystem);
 				newBundles.add(bundle);
 			}
-			if (bundle != null && isActive) {
+			if (bundle != null && isEnabled && isActive) {
 				bundlesToActivate.add(bundle);
 			}
 		}
