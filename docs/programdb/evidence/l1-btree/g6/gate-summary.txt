@@ -1,0 +1,11 @@
+G6_DUAL_CYCLE RED rounds=2/2 cycles=4/4
+base=f52e6caaa8
+absoluteLimit=2.1s relativeLimit=5% unchanged
+import mean OFF=33.202s ON=54.4035s delta=+21.2015s (+63.856093%) FAIL
+open mean OFF=17.133s ON=18.127s delta=+0.994s (+5.801669%) FAIL
+round-1 import OFF=33.174s ON=54.424s delta=+21.250s (+64.056189%) FAIL
+round-1 open OFF=17.113s ON=18.124s delta=+1.011s (+5.907789%) FAIL
+round-2 import OFF=33.230s ON=54.383s delta=+21.153s (+63.656335%) FAIL
+round-2 open OFF=17.153s ON=18.130s delta=+0.977s (+5.695797%) FAIL
+All four runs passed identity/functional/export/semantic checks before the unchanged gate rejected timing.
+No gate summary.json was generated because the runner threw at the first failed threshold.

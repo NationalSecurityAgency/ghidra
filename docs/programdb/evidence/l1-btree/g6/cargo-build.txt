@@ -1,0 +1,48 @@
+warning: unused import: `Cell`
+ --> src\db\btree\leaf_var.rs:3:17
+  |
+3 | use std::cell::{Cell, RefCell};
+  |                 ^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `is_consistent` is never used
+    --> src\db\btree\engine.rs:1063:15
+     |
+1063 | pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `is_consistent` is never used
+   --> src\db\btree\stats.rs:402:15
+    |
+402 | pub(super) fn is_consistent(engine: &mut Engine) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `open` is never used
+   --> src\db\chained.rs:648:4
+    |
+648 | fn open() -> Bm {
+    |    ^^^^
+
+warning: function `create_raw` is never used
+   --> src\db\chained.rs:652:4
+    |
+652 | fn create_raw(bm: &mut Bm, bytes: &[u8]) -> i32 {
+    |    ^^^^^^^^^^
+
+warning: function `data_node` is never used
+   --> src\db\chained.rs:660:4
+    |
+660 | fn data_node(size: i32, xor: bool, payload: &[u8]) -> Vec<u8> {
+    |    ^^^^^^^^^
+
+warning: function `index_node` is never used
+   --> src\db\chained.rs:673:4
+    |
+673 | fn index_node(buffer_size: usize, size: i32, xor: bool, next_id: i32, data_ids: &[i32]) -> Vec<u8> {
+    |    ^^^^^^^^^^
+
+warning: `ghidra_native` (lib) generated 7 warnings (run `cargo fix --lib -p ghidra_native` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 0.02s
