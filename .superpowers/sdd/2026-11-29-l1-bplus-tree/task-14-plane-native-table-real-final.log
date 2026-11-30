@@ -1,0 +1,300 @@
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :DB:compileJava UP-TO-DATE
+> Task :DB:processResources NO-SOURCE
+> Task :DB:classes UP-TO-DATE
+> Task :DB:compileTestJava UP-TO-DATE
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses UP-TO-DATE
+> Task :Generic:processResources UP-TO-DATE
+> Task :Generic:classes UP-TO-DATE
+> Task :Generic:jar UP-TO-DATE
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes UP-TO-DATE
+> Task :Utility:jar UP-TO-DATE
+
+> Task :DB:test
+:DB:test started: Mon Nov 30 22:08:33 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l1btree\build/output
+Test Temp Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build
+Test Report Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\JUnit\reports
+Java Debug Port: 18524
+L1 B+1 production DLL D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll sha256=4cdf8a3cadf78e650a856971bc2ed06b774a678253c913cf4e9cb7935c3da9f1
+
+NativeTablePersistenceTest > nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors STANDARD_OUT
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    gn_table_close failed: gn_table_close: bad handle
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18642
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1628
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=1637
+    gn_table_close failed: gn_table_close: bad handle
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=6501
+    BTREE_LIFECYCLE_PHASE PASS phase=transaction impl=NATIVE pins=0
+    [L0] nativeBufferMgr downcalls=28513
+    [L0] nativeBufferMgr downcalls=28513
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=3244
+    BTREE_LIFECYCLE_PHASE PASS phase=reopen impl=NATIVE pins=0
+    [L0] nativeBufferMgr downcalls=3251
+    [L0] nativeBufferMgr downcalls=3251
+
+    BTREE_PHYSICAL PASS table=LifecycleFixed impl=JAVA nodes=3 chains=0 root=7 count=106 max=159 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\lifecycle-associated-LifecycleFixed-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=LifecycleFixed impl=NATIVE nodes=3 chains=0 root=7 count=106 max=159 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\lifecycle-associated-LifecycleFixed-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=1132
+    [L0] nativeBufferMgr downcalls=1135
+    [L0] nativeBufferMgr downcalls=1135
+
+    BTREE_PHYSICAL PASS table=LifecycleVariable impl=JAVA nodes=3 chains=2 root=12 count=6 max=800 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\lifecycle-associated-LifecycleVariable-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=LifecycleVariable impl=NATIVE nodes=3 chains=2 root=12 count=6 max=800 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\lifecycle-associated-LifecycleVariable-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=90
+    [L0] nativeBufferMgr downcalls=93
+    [L0] nativeBufferMgr downcalls=93
+
+    BTREE_LIFECYCLE PASS transactions=undo-redo saveAs=independent-associated cursors=invalid
+
+NativeTablePersistenceTest > nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors PASSED
+
+NativeTablePersistenceTest > productionFfmCursorContractUsesPersistentTree STANDARD_OUT
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=19
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=9
+    BTREE_CURSOR_PHASE PASS production=1 forward=1 reverse=1 bounds=1 stalePage=1 directionSwitch=1 nullCap0Probe=1 overflowRetry=1 closeSemantics=1
+    [L0] nativeBufferMgr downcalls=53
+    [L0] nativeBufferMgr downcalls=53
+
+    BTREE_CURSOR PASS forward=1 reverse=1 bounds=1 nullCap0Probe=1 overflowRetry=1 closeSemantics=1
+
+NativeTablePersistenceTest > productionFfmCursorContractUsesPersistentTree PASSED
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedFixedTables STANDARD_OUT
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+    BTREE_PHASE PASS phase=java-write impl=JAVA dataset=fixed tables=2 records=10000
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    gn_table_close failed: gn_table_close: bad handle
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=14
+    BTREE_PHASE PASS phase=native-mutate impl=NATIVE dataset=fixed tables=2 records=10000
+    [L0] nativeBufferMgr downcalls=31
+    [L0] nativeBufferMgr downcalls=31
+
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+    BTREE_PHASE PASS phase=java-verify impl=JAVA dataset=fixed tables=2 records=10000
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    gn_table_close failed: gn_table_close: bad handle
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=26
+    BTREE_PHASE PASS phase=native-write impl=NATIVE dataset=fixed tables=2 records=10000
+    [L0] nativeBufferMgr downcalls=46
+    [L0] nativeBufferMgr downcalls=46
+
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+    BTREE_PHASE PASS phase=java-mutate impl=JAVA dataset=fixed tables=2 records=10000
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8
+    BTREE_PHASE PASS phase=native-verify impl=NATIVE dataset=fixed tables=2 records=10000
+    [L0] nativeBufferMgr downcalls=11
+    [L0] nativeBufferMgr downcalls=11
+
+    BTREE_PHYSICAL PASS table=FixedInt impl=JAVA nodes=137 chains=0 root=191 count=10230 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-java-first-FixedInt-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=FixedInt impl=NATIVE nodes=137 chains=0 root=191 count=10230 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-java-first-FixedInt-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=282
+    [L0] nativeBufferMgr downcalls=285
+    [L0] nativeBufferMgr downcalls=285
+
+    BTREE_PHYSICAL PASS table=FixedInt impl=JAVA nodes=137 chains=0 root=191 count=10565 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-native-first-FixedInt-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=FixedInt impl=NATIVE nodes=137 chains=0 root=191 count=10565 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-native-first-FixedInt-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=282
+    [L0] nativeBufferMgr downcalls=285
+    [L0] nativeBufferMgr downcalls=285
+
+    BTREE_PHYSICAL PASS table=FixedIntShort impl=JAVA nodes=159 chains=0 root=162 count=10230 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-java-first-FixedIntShort-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=FixedIntShort impl=NATIVE nodes=159 chains=0 root=162 count=10230 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-java-first-FixedIntShort-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=326
+    [L0] nativeBufferMgr downcalls=329
+    [L0] nativeBufferMgr downcalls=329
+
+    BTREE_PHYSICAL PASS table=FixedIntShort impl=JAVA nodes=159 chains=0 root=162 count=10565 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-native-first-FixedIntShort-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=FixedIntShort impl=NATIVE nodes=159 chains=0 root=162 count=10565 max=10999 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\fixed-native-first-FixedIntShort-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=326
+    [L0] nativeBufferMgr downcalls=329
+    [L0] nativeBufferMgr downcalls=329
+
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedFixedTables PASSED
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedVariableSparseTables STANDARD_OUT
+    BTREE_VARIABLE BOUNDARY PASS table=VariableSparse directBody=238 indirectBody=239 directLimit=238 indexedBody=4096 codec=DBRecordCodec sparseColumns=2,3
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+    BTREE_PHASE PASS phase=java-write impl=JAVA dataset=variable table=VariableSparse records=8->9
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=10
+    BTREE_PHASE PASS phase=native-mutate impl=NATIVE dataset=variable table=VariableSparse records=8->9
+    [L0] nativeBufferMgr downcalls=28
+    [L0] nativeBufferMgr downcalls=28
+
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+    BTREE_PHASE PASS phase=java-verify impl=JAVA dataset=variable table=VariableSparse records=8->9
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    gn_table_close failed: gn_table_close: bad handle
+    BTREE_VARIABLE BOUNDARY PASS table=VariableSparse directBody=238 indirectBody=239 directLimit=238 indexedBody=4096 codec=DBRecordCodec sparseColumns=2,3
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=20
+    BTREE_PHASE PASS phase=native-write impl=NATIVE dataset=variable table=VariableSparse records=8->9
+    [L0] nativeBufferMgr downcalls=41
+    [L0] nativeBufferMgr downcalls=41
+
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+    BTREE_PHASE PASS phase=java-mutate impl=JAVA dataset=variable table=VariableSparse records=8->9
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=6
+    BTREE_PHASE PASS phase=native-verify impl=NATIVE dataset=variable table=VariableSparse records=8->9
+    [L0] nativeBufferMgr downcalls=9
+    [L0] nativeBufferMgr downcalls=9
+
+    BTREE_PHYSICAL PASS table=VariableSparse impl=JAVA nodes=1 chains=4 root=2 count=9 max=1000 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\variable-java-first-VariableSparse-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=VariableSparse impl=NATIVE nodes=1 chains=4 root=2 count=9 max=1000 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\variable-java-first-VariableSparse-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=28
+    [L0] nativeBufferMgr downcalls=31
+    [L0] nativeBufferMgr downcalls=31
+
+    BTREE_PHYSICAL PASS table=VariableSparse impl=JAVA nodes=1 chains=3 root=2 count=9 max=1000 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\variable-native-first-VariableSparse-java.json
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    BTREE_PHYSICAL PASS table=VariableSparse impl=NATIVE nodes=1 chains=3 root=2 count=9 max=1000 output=D:\prog\github\ghidra-l1btree\.superpowers\sdd\2026-11-29-l1-bplus-tree\task-14-plane-real-final\variable-native-first-VariableSparse-native.json
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=34
+    [L0] nativeBufferMgr downcalls=37
+    [L0] nativeBufferMgr downcalls=37
+
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedVariableSparseTables PASSED
+
+NativeTablePersistenceTest > nativeReloadReopensStorageWithoutPins STANDARD_OUT
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    gn_table_close failed: gn_table_close: bad handle
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18642
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1628
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=1637
+    gn_table_close failed: gn_table_close: bad handle
+    gn_table_close failed: gn_table_close: bad handle
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=6501
+    BTREE_LIFECYCLE_PHASE PASS phase=transaction impl=NATIVE pins=0
+    [L0] nativeBufferMgr downcalls=28513
+    [L0] nativeBufferMgr downcalls=28513
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=4877
+    BTREE_LIFECYCLE_PHASE PASS phase=reload impl=NATIVE pins=0
+    [L0] nativeBufferMgr downcalls=4888
+    [L0] nativeBufferMgr downcalls=4888
+
+    BTREE_RELOAD PASS nativeStorage=reselected pins=0 records=verified
+
+NativeTablePersistenceTest > nativeReloadReopensStorageWithoutPins PASSED
+:DB:test ended: Mon Nov 30 22:08:59 JST 2026
+:DB:test elapsed time: 0:00:26
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1btree/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 33s
+8 actionable tasks: 1 executed, 7 up-to-date

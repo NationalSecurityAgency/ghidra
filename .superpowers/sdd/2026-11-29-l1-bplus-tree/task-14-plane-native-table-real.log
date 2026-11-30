@@ -1,0 +1,158 @@
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :DB:compileJava UP-TO-DATE
+> Task :DB:processResources NO-SOURCE
+> Task :DB:classes UP-TO-DATE
+> Task :DB:compileTestJava UP-TO-DATE
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses UP-TO-DATE
+> Task :Generic:processResources UP-TO-DATE
+> Task :Generic:classes UP-TO-DATE
+> Task :Generic:jar UP-TO-DATE
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes UP-TO-DATE
+> Task :Utility:jar UP-TO-DATE
+
+> Task :DB:test
+:DB:test started: Mon Nov 30 21:50:49 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l1btree\build/output
+Test Temp Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build
+Test Report Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\JUnit\reports
+Java Debug Port: 18377
+L1 B+1 production DLL D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll sha256=afce75e41a4b09b0b6189290d2713d30806641b8a7a941cf29065970355cdffb
+
+NativeTablePersistenceTest > nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors STANDARD_OUT
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1928
+    Exception in thread "main" java.lang.AssertionError
+    	at org.junit.Assert.fail(Assert.java:87)
+    	at org.junit.Assert.assertTrue(Assert.java:42)
+    	at org.junit.Assert.assertTrue(Assert.java:53)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.verify(NativeTablePersistenceTest.java:791)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.checkpoint(NativeTablePersistenceTest.java:771)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.transaction(NativeTablePersistenceTest.java:925)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.main(NativeTablePersistenceTest.java:688)
+    [L0] nativeBufferMgr downcalls=1950
+    [L0] nativeBufferMgr downcalls=1950
+
+
+NativeTablePersistenceTest > nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors FAILED
+    java.lang.AssertionError at NativeTablePersistenceTest.java:216
+
+NativeTablePersistenceTest > productionFfmCursorContractUsesPersistentTree STANDARD_OUT
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=19
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=6
+    Exception in thread "main" java.lang.AssertionError: cursor fixture must contain key 20
+    	at org.junit.Assert.fail(Assert.java:89)
+    	at org.junit.Assert.assertTrue(Assert.java:42)
+    	at org.junit.Assert.assertNotNull(Assert.java:713)
+    	at db.NativeTablePersistenceTest$CursorDriver.main(NativeTablePersistenceTest.java:368)
+    [L0] nativeBufferMgr downcalls=47
+    [L0] nativeBufferMgr downcalls=47
+
+
+NativeTablePersistenceTest > productionFfmCursorContractUsesPersistentTree FAILED
+    java.lang.AssertionError at NativeTablePersistenceTest.java:240
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedFixedTables STANDARD_OUT
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+    BTREE_PHASE PASS phase=java-write impl=JAVA dataset=fixed tables=2 records=10000
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8
+    Exception in thread "main" java.lang.AssertionError: FixedInt missing delete key 0
+    	at db.BTreeCrossOpenDriver.mutate(BTreeCrossOpenDriver.java:123)
+    	at db.BTreeCrossOpenDriver.main(BTreeCrossOpenDriver.java:76)
+    [L0] nativeBufferMgr downcalls=13
+    [L0] nativeBufferMgr downcalls=13
+
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedFixedTables FAILED
+    java.lang.AssertionError at NativeTablePersistenceTest.java:275
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedVariableSparseTables STANDARD_OUT
+    BTREE_VARIABLE BOUNDARY PASS table=VariableSparse directBody=238 indirectBody=239 directLimit=238 indexedBody=4096 codec=DBRecordCodec sparseColumns=2,3
+    L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+    BTREE_PHASE PASS phase=java-write impl=JAVA dataset=variable table=VariableSparse records=8->9
+
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=6
+    Exception in thread "main" java.lang.AssertionError: missing indirect delete key 700
+    	at db.BTreeCrossOpenDriver.mutateVariable(BTreeCrossOpenDriver.java:227)
+    	at db.BTreeCrossOpenDriver.mutate(BTreeCrossOpenDriver.java:113)
+    	at db.BTreeCrossOpenDriver.main(BTreeCrossOpenDriver.java:76)
+    [L0] nativeBufferMgr downcalls=11
+    [L0] nativeBufferMgr downcalls=11
+
+
+NativeTablePersistenceTest > javaAndNativeExchangePersistedVariableSparseTables FAILED
+    java.lang.AssertionError at NativeTablePersistenceTest.java:275
+
+NativeTablePersistenceTest > nativeReloadReopensStorageWithoutPins STANDARD_OUT
+    L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+    L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+    L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1928
+    Exception in thread "main" java.lang.AssertionError
+    	at org.junit.Assert.fail(Assert.java:87)
+    	at org.junit.Assert.assertTrue(Assert.java:42)
+    	at org.junit.Assert.assertTrue(Assert.java:53)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.verify(NativeTablePersistenceTest.java:791)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.checkpoint(NativeTablePersistenceTest.java:771)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.transaction(NativeTablePersistenceTest.java:925)
+    	at db.NativeTablePersistenceTest$LifecycleDriver.main(NativeTablePersistenceTest.java:688)
+    [L0] nativeBufferMgr downcalls=1950
+    [L0] nativeBufferMgr downcalls=1950
+
+
+NativeTablePersistenceTest > nativeReloadReopensStorageWithoutPins FAILED
+    java.lang.AssertionError at NativeTablePersistenceTest.java:216
+
+5 tests completed, 5 failed
+There were failing tests. See the report at: file:///D:/prog/github/ghidra-l1btree/Ghidra/Framework/DB/build/reports/tests/test/index.html
+:DB:test ended: Mon Nov 30 21:50:58 JST 2026
+:DB:test elapsed time: 0:00:09
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1btree/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 15s
+8 actionable tasks: 1 executed, 7 up-to-date
