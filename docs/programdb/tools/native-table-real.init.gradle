@@ -26,6 +26,8 @@ allprojects { p ->
     def testDll = p.rootProject.file(p.findProperty('l1.btree.dll') ?:
         'native/ghidra-native/target-l1table/release/ghidra_native.dll')
     def driver = p.rootProject.file('docs/programdb/tools/BTreeCrossOpenDriver.java')
+    def lifecycleDriver = p.rootProject.file(
+        'Ghidra/Framework/DB/src/test/java/db/NativeTablePersistenceTest.java')
     p.tasks.withType(Test).configureEach { t ->
         t.systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
         t.systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
@@ -33,6 +35,7 @@ allprojects { p ->
         t.systemProperty 'ghidra.db.nativeBufferMgr.dll', testDll.absolutePath
         t.systemProperty 'ghidra.db.nativeTable.dll', testDll.absolutePath
         t.systemProperty 'l1.btree.driver', driver.absolutePath
+        t.systemProperty 'l1.btree.lifecycleDriver', lifecycleDriver.absolutePath
 
         t.doFirst {
             t.systemProperty 'l1.btree.driverClasspath', p.sourceSets.test.runtimeClasspath.asPath
