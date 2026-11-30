@@ -145,6 +145,14 @@ public class PackedDecode implements Decoder, Closeable {
 		return res;
 	}
 
+	private int readStringLength(int lengthCode) throws DecoderException {
+		long length = readInteger(lengthCode);
+		if (length < 0 || length > Integer.MAX_VALUE) {
+			throw new DecoderException("Illegal string length in encoded stream: " + length);
+		}
+		return (int) length;
+	}
+
 	private void findMatchingAttribute(AttributeId attribId) throws DecoderException {
 		curPos.copy(startPos);
 		for (;;) {
@@ -177,7 +185,7 @@ public class PackedDecode implements Decoder, Closeable {
 		}
 		int length = typeByte & LENGTHCODE_MASK;			// Length of data in bytes
 		if (attribType == TYPECODE_STRING) {				// For a string
-			length = (int) readInteger(length);	// Read length field to get final length of string
+			length = readStringLength(length);	// Read length field to get final length of string
 		}
 		curPos.advancePosition(length);			// Skip -length- data		
 	}
@@ -189,7 +197,7 @@ public class PackedDecode implements Decoder, Closeable {
 		}
 		int length = typeByte & LENGTHCODE_MASK;	// Length of data in bytes
 		if (attribType == TYPECODE_STRING) {		// For a string
-			length = (int) readInteger(length);	// Read length field to get final length of string
+			length = readStringLength(length);	// Read length field to get final length of string
 		}
 		curPos.advancePosition(length);			// Skip -length- data			
 	}
@@ -501,8 +509,7 @@ public class PackedDecode implements Decoder, Closeable {
 			skipAttributeRemaining(typeByte);
 			throw new DecoderException("Expecting string attribute");
 		}
-		int length = typeByte & LENGTHCODE_MASK;
-		length = (int) readInteger(length);
+		int length = readStringLength(typeByte & LENGTHCODE_MASK);
 
 		attributeRead = true;
 		return curPos.getNextString(length);
