@@ -96,6 +96,7 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		addWorkPanel(createWorkPanel());
 		addApplyButton();
 		addCancelButton();
+		setCancelButtonText("Close");
 	}
 
 	/**

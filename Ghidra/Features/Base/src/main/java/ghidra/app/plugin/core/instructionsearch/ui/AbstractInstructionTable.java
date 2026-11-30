@@ -56,7 +56,7 @@ public abstract class AbstractInstructionTable extends GhidraTable {
 
 	protected JToolBar toolbar;
 
-	protected InstructionTableCellRenderer renderer = new InstructionTableCellRenderer();
+	protected InstructionTableCellRenderer defaultRenderer = new InstructionTableCellRenderer();
 
 	protected InstructionSearchData searchData;
 
@@ -115,7 +115,7 @@ public abstract class AbstractInstructionTable extends GhidraTable {
 	 */
 	@Override
 	public TableCellRenderer getDefaultRenderer(Class<?> columnClass) {
-		return renderer;
+		return defaultRenderer;
 	}
 
 	public JToolBar getToolbar() {
@@ -129,7 +129,7 @@ public abstract class AbstractInstructionTable extends GhidraTable {
 	@Override
 	protected void initDefaultRenderers() {
 		super.initDefaultRenderers();
-		setDefaultRenderer(InstructionTableDataObject.class, renderer);
+		setDefaultRenderer(InstructionTableDataObject.class, defaultRenderer);
 	}
 
 	/**
