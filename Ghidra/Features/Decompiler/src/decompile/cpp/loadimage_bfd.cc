@@ -133,12 +133,19 @@ void LoadImageBfd::loadFill(uint1 *ptr,int4 size,const Address &addr)
   if (addr.getSpace() != spaceid)
     throw DataUnavailError("Trying to get loadimage bytes from space: "+addr.getSpace()->getName());
   curaddr = addr.getOffset();
-  if ((curaddr>=bufoffset)&&(curaddr+size<bufoffset+bufsize)) {	// Requested bytes were previously buffered
+  if ((size > 0)&&((uint4)size > bufsize)) {
+    uint1 *grown = new uint1[ size ];
+    delete [] buffer;
+    buffer = grown;
+    bufsize = (uint4)size;
+    bufoffset = ~((uintb)0);
+  }
+  if ((bufoffset != ~((uintb)0))&&(curaddr>=bufoffset)&&(curaddr-bufoffset<bufsize)&&((uintb)size<bufsize-(curaddr-bufoffset))) {	// Requested bytes were previously buffered
     uint1 *bufptr = buffer + (curaddr-bufoffset);
     memcpy(ptr,bufptr,size);
     return;
   }
-  bufoffset = curaddr;		// Load buffer with bytes from new address
+  bufoffset = ~((uintb)0);
   offset = 0;
   cursize = bufsize;		// Read an entire buffer
 
@@ -148,6 +155,7 @@ void LoadImageBfd::loadFill(uint1 *ptr,int4 size,const Address &addr)
       if (offset==0)		// Initial address not mapped
 	break;
       memset(buffer+offset,0,cursize); // Fill out the rest of the buffer with 0
+      bufoffset = addr.getOffset();
       memcpy(ptr,buffer,size);
       return;
     }
@@ -163,7 +171,17 @@ void LoadImageBfd::loadFill(uint1 *ptr,int4 size,const Address &addr)
       readsize = cursize;
       if (curaddr+readsize>p->vma+secsize)	// Adjust to biggest possible read
 	readsize = (bfd_size_type)(p->vma+secsize-curaddr);
-      bfd_get_section_contents(thebfd,p,buffer+offset,(file_ptr)(curaddr-p->vma),readsize);
+      if (!bfd_get_section_contents(thebfd,p,buffer+offset,(file_ptr)(curaddr-p->vma),readsize)) {
+	if (offset < (uintb)size) {	// Read-ahead failed, try only the bytes still requested
+	  bfd_size_type needsize = (bfd_size_type)(size - offset);
+	  if (needsize >= readsize)
+	    break;
+	  if (!bfd_get_section_contents(thebfd,p,buffer+offset,(file_ptr)(curaddr-p->vma),needsize))
+	    break;
+	}
+	memcpy(ptr,buffer,size);	// Buffer is only partly valid, so it is not kept as a cache
+	return;
+      }
     }
     offset += readsize;
     cursize -= readsize;
@@ -175,6 +193,7 @@ void LoadImageBfd::loadFill(uint1 *ptr,int4 size,const Address &addr)
     addr.printRaw(errmsg);
     throw DataUnavailError(errmsg.str());
   }
+  bufoffset = addr.getOffset();
   memcpy(ptr,buffer,size);	// Copy requested bytes from the buffer
 }
 
