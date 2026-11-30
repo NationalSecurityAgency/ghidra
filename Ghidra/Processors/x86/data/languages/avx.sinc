@@ -2776,18 +2776,16 @@ define pcodeop vsqrtps_avx ;
 # SQRTSD 4-638 PAGE 1758 LINE 91272
 :VSQRTSD XmmReg1, vexVVVV_XmmReg, XmmReg2_m64 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F2) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x51; (XmmReg1 & ZmmReg1) ... & XmmReg2_m64
 {
-	local m:16 = XmmReg2_m64;
-	XmmReg1[0,64] = sqrt(vexVVVV_XmmReg[0,64]);
-	XmmReg1[64,64]= m[64,64];
+	XmmReg1[0,64] = sqrt(XmmReg2_m64[0,64]);
+	XmmReg1[64,64]= vexVVVV_XmmReg[64,64];
 	ZmmReg1 = zext(XmmReg1);
 }
 
 # SQRTSS 4-640 PAGE 1760 LINE 91367
 :VSQRTSS XmmReg1, vexVVVV_XmmReg, XmmReg2_m32 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F3) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x51; (XmmReg1 & ZmmReg1) ... & XmmReg2_m32
 {
-	local m:16 = XmmReg2_m32;
-	XmmReg1[0,32] = sqrt(vexVVVV_XmmReg[0,32]);
-	XmmReg1[32,96]= m[32,96];
+	XmmReg1[0,32] = sqrt(XmmReg2_m32[0,32]);
+	XmmReg1[32,96]= vexVVVV_XmmReg[32,96];
 	ZmmReg1 = zext(XmmReg1);
 }
 
