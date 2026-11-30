@@ -106,6 +106,7 @@ public class SharedReturnAnalysisCmd extends BackgroundCommand<Program> {
 						if (refType.isFlow()) {
 							if (flow != null) {
 								// ignore points with multiple flows
+								flow = null;
 								break;
 							}
 							flow = refType;
