@@ -4,10 +4,10 @@ DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   
 INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
 INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
 INFO  Searching for classes...   (ClassSearcher.java:447) 
-INFO  Class search complete (1976 ms)   (ClassSearcher.java:135) 
+INFO  Class search complete (1968 ms)   (ClassSearcher.java:135) 
 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:354) 
-DEBUG Initialize Language 542ms (252ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
-INFO  Headless startup complete (6241 ms)   (AnalyzeHeadless.java:202) 
+DEBUG Initialize Language 572ms (241ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+INFO  Headless startup complete (6328 ms)   (AnalyzeHeadless.java:202) 
 INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
 INFO  HEADLESS Script Paths:
     D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
@@ -57,11 +57,11 @@ INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and re
 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeTableStorage.java:385) 
 WARN  Invalid or missing function at 100e31dc   (ExportDataDirectory.java:187) 
 DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
-DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=248861   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=249089   (BufferMgr.java:629) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=373783   (BufferMgr.java:629) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
-DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=347429   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=346063   (BufferMgr.java:629) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
 INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
 INFO  ANALYZING all memory and code: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1058) 
@@ -86,52 +86,52 @@ DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (Buff
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:629) 
 INFO  Applied data type archive: windows_vs12_32   (ApplyDataArchiveAnalyzer.java:112) 
 INFO  -----------------------------------------------------
-    ASCII Strings                              0.527 secs
-    Apply Data Archives                        0.224 secs
-    Call Convention ID                         0.006 secs
-    Call-Fixup Installer                       0.011 secs
-    Create Address Tables                      0.159 secs
-    Create Address Tables - One Time           0.535 secs
-    Create Function                            0.093 secs
+    ASCII Strings                              0.497 secs
+    Apply Data Archives                        0.277 secs
+    Call Convention ID                         0.007 secs
+    Call-Fixup Installer                       0.010 secs
+    Create Address Tables                      0.111 secs
+    Create Address Tables - One Time           0.586 secs
+    Create Function                            0.096 secs
     DWARF                                      0.003 secs
-    Data Reference                             0.363 secs
-    Decompiler Parameter ID                    3.930 secs
-    Decompiler Switch Analysis                 5.209 secs
-    Demangler Microsoft                        0.015 secs
-    Disassemble                                0.992 secs
-    Disassemble Entry Points                   0.008 secs
-    Embedded Media                             0.007 secs
+    Data Reference                             0.392 secs
+    Decompiler Parameter ID                    3.904 secs
+    Decompiler Switch Analysis                 5.269 secs
+    Demangler Microsoft                        0.012 secs
+    Disassemble                                0.976 secs
+    Disassemble Entry Points                   0.007 secs
+    Embedded Media                             0.003 secs
     External Entry References                  0.000 secs
-    Function ID                                0.034 secs
-    Function Start Pre Search                  0.009 secs
-    Function Start Search                      0.062 secs
-    Function Start Search After Code           0.035 secs
-    Function Start Search After Data           0.053 secs
-    Function Start Search delayed - One Time   0.009 secs
-    Non-Returning Functions - Discovered       0.035 secs
+    Function ID                                0.035 secs
+    Function Start Pre Search                  0.007 secs
+    Function Start Search                      0.067 secs
+    Function Start Search After Code           0.036 secs
+    Function Start Search After Data           0.055 secs
+    Function Start Search delayed - One Time   0.008 secs
+    Non-Returning Functions - Discovered       0.036 secs
     Non-Returning Functions - Known            0.007 secs
     PDB Universal                              0.018 secs
-    Reference                                  0.469 secs
-    Scalar Operand References                  0.066 secs
-    Shared Return Calls                        0.029 secs
-    Source Language Support                    0.002 secs
-    Stack                                      0.096 secs
-    Subroutine References                      0.282 secs
-    Variadic Function Signature Override       0.078 secs
-    Windows x86 PE Exception Handling          4.382 secs
-    Windows x86 PE RTTI Analyzer               0.323 secs
-    Windows x86 Thread Environment Block (TEB) Analyzer     0.038 secs
-    WindowsResourceReference                   0.426 secs
-    X86 Function Callee Purge                  0.035 secs
-    x86 Constant Reference Analyzer            0.309 secs
+    Reference                                  0.427 secs
+    Scalar Operand References                  0.100 secs
+    Shared Return Calls                        0.028 secs
+    Source Language Support                    0.003 secs
+    Stack                                      0.166 secs
+    Subroutine References                      0.209 secs
+    Variadic Function Signature Override       0.079 secs
+    Windows x86 PE Exception Handling          4.379 secs
+    Windows x86 PE RTTI Analyzer               0.266 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.034 secs
+    WindowsResourceReference                   0.481 secs
+    X86 Function Callee Purge                  0.036 secs
+    x86 Constant Reference Analyzer            0.376 secs
 -----------------------------------------------------
-     Total Time   18 secs
+     Total Time   19 secs
 -----------------------------------------------------
    (AutoAnalysisManager.java:1271) 
 INFO  REPORT: Analysis succeeded for file: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1068) 
 INFO  REPORT: Execute script: B1OpenCycleScript.java '-expectNative' 'true' '-expectNativeTable' 'true' '-importPhase' 'true'    (HeadlessAnalyzer.java:895) 
 INFO  SCRIPT: D:\prog\github\ghidra-l1btree\docs\programdb\tools\B1OpenCycleScript.java   (HeadlessAnalyzer.java:594) 
-INFO  B1OpenCycleScript.java> B1_OPEN impl=NATIVE sourceClass=null handleCalls=228015   (B1OpenCycleScript.java:73) 
+INFO  B1OpenCycleScript.java> B1_OPEN impl=NATIVE sourceClass=null handleCalls=231371   (B1OpenCycleScript.java:73) 
 INFO  B1OpenCycleScript.java> B1_SWITCHES L0=true B1=true T1=true   (B1OpenCycleScript.java:74) 
 INFO  B1OpenCycleScript.java> B1_DB_CODE_SOURCE=file:/D:/prog/github/ghidra/Ghidra/Framework/DB/build/libs/DB.jar   (B1OpenCycleScript.java:76) 
 INFO  B1OpenCycleScript.java> B1_KERNEL available=true abi=0x10000   (B1OpenCycleScript.java:80) 
@@ -191,7 +191,7 @@ INFO  B1OpenCycleScript.java> B1_TABLE name=Thunk Functions supported=true stora
 INFO  B1OpenCycleScript.java> B1_TABLE name=Trees supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:238) 
 INFO  B1OpenCycleScript.java> B1_TABLE name=Typedefs supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:238) 
 INFO  B1OpenCycleScript.java> B1_TABLE name=Variable Storage supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:238) 
-INFO  B1OpenCycleScript.java> B1_NATIVE_TABLES eligible=51 native=51 tableCalls=200112   (B1OpenCycleScript.java:245) 
+INFO  B1OpenCycleScript.java> B1_NATIVE_TABLES eligible=51 native=51 tableCalls=203815   (B1OpenCycleScript.java:245) 
 INFO  B1OpenCycleScript.java> B1_FUNCTIONAL readWrite=true undo=true redo=true   (B1OpenCycleScript.java:125) 
 INFO  B1OpenCycleScript.java> B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true   (B1OpenCycleScript.java:127) 
 INFO  ANALYZING changes made by post scripts: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1137) 
@@ -217,8 +217,8 @@ DEBUG gn_table_close failed: gn_table_close: bad handle   (NativeTableStorage.ja
 DEBUG gn_table_close failed: gn_table_close: bad handle   (NativeTableStorage.java:792) 
 INFO  REPORT: Save succeeded for: /WinHelloCPP.exe (proj1:/WinHelloCPP.exe)   (HeadlessAnalyzer.java:1636) 
 INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
-DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=230396   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=233752   (BufferMgr.java:629) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=474   (BufferMgr.java:629) 
-[L0] nativeBufferMgr downcalls=1534310
-[L0] nativeBufferMgr downcalls=1534310
+[L0] nativeBufferMgr downcalls=1536528
+[L0] nativeBufferMgr downcalls=1536528

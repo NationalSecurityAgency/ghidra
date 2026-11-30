@@ -45,4 +45,4 @@ warning: function `index_node` is never used
     |    ^^^^^^^^^^
 
 warning: `ghidra_native` (lib) generated 7 warnings (run `cargo fix --lib -p ghidra_native` to apply 1 suggestion)
-    Finished `release` profile [optimized] target(s) in 0.02s
+    Finished `release` profile [optimized] target(s) in 0.13s

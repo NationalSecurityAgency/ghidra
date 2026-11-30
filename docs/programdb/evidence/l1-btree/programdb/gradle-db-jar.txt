@@ -24,7 +24,7 @@ Searching for latest Visual Studio and required components...
 > Task :DB:compileJava UP-TO-DATE
 > Task :DB:processResources NO-SOURCE
 > Task :DB:classes UP-TO-DATE
-> Task :DB:jar
+> Task :DB:jar UP-TO-DATE
 > Task :Gui:compileJava UP-TO-DATE
 > Task :Help:compileJava UP-TO-DATE
 > Task :Docking:compileJava UP-TO-DATE
@@ -35,7 +35,7 @@ Searching for latest Visual Studio and required components...
 > Task :SoftwareModeling:compileJava UP-TO-DATE
 > Task :SoftwareModeling:processResources UP-TO-DATE
 > Task :SoftwareModeling:classes UP-TO-DATE
-> Task :SoftwareModeling:jar UP-TO-DATE
+> Task :SoftwareModeling:jar
 
 [Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1btree/build/reports/problems/problems-report.html
 
@@ -45,5 +45,5 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 7s
+BUILD SUCCESSFUL in 10s
 14 actionable tasks: 1 executed, 13 up-to-date

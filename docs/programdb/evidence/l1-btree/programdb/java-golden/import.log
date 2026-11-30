@@ -4,9 +4,9 @@ DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   
 INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
 INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
 INFO  Searching for classes...   (ClassSearcher.java:447) 
-INFO  Class search complete (1969 ms)   (ClassSearcher.java:135) 
-DEBUG Initialize Language 520ms (234ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
-INFO  Headless startup complete (6152 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class search complete (2423 ms)   (ClassSearcher.java:135) 
+DEBUG Initialize Language 988ms (545ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+INFO  Headless startup complete (15763 ms)   (AnalyzeHeadless.java:202) 
 INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
 INFO  HEADLESS Script Paths:
     D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
@@ -83,46 +83,46 @@ DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (Buffer
 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619) 
 INFO  Applied data type archive: windows_vs12_32   (ApplyDataArchiveAnalyzer.java:112) 
 INFO  -----------------------------------------------------
-    ASCII Strings                              0.412 secs
-    Apply Data Archives                        0.146 secs
-    Call Convention ID                         0.003 secs
-    Call-Fixup Installer                       0.007 secs
-    Create Address Tables                      0.037 secs
-    Create Address Tables - One Time           0.259 secs
-    Create Function                            0.029 secs
-    DWARF                                      0.003 secs
-    Data Reference                             0.253 secs
-    Decompiler Parameter ID                    3.719 secs
-    Decompiler Switch Analysis                 5.121 secs
-    Demangler Microsoft                        0.008 secs
-    Disassemble                                1.027 secs
-    Disassemble Entry Points                   0.006 secs
-    Embedded Media                             0.005 secs
+    ASCII Strings                              0.572 secs
+    Apply Data Archives                        0.181 secs
+    Call Convention ID                         0.000 secs
+    Call-Fixup Installer                       0.010 secs
+    Create Address Tables                      0.040 secs
+    Create Address Tables - One Time           0.251 secs
+    Create Function                            0.028 secs
+    DWARF                                      0.000 secs
+    Data Reference                             0.251 secs
+    Decompiler Parameter ID                    3.853 secs
+    Decompiler Switch Analysis                 5.532 secs
+    Demangler Microsoft                        0.007 secs
+    Disassemble                                1.147 secs
+    Disassemble Entry Points                   0.000 secs
+    Embedded Media                             0.008 secs
     External Entry References                  0.000 secs
-    Function ID                                0.034 secs
-    Function Start Pre Search                  0.008 secs
-    Function Start Search                      0.033 secs
-    Function Start Search After Code           0.013 secs
-    Function Start Search After Data           0.013 secs
-    Function Start Search delayed - One Time   0.002 secs
-    Non-Returning Functions - Discovered       0.010 secs
-    Non-Returning Functions - Known            0.006 secs
-    PDB Universal                              0.018 secs
-    Reference                                  0.252 secs
-    Scalar Operand References                  0.028 secs
-    Shared Return Calls                        0.010 secs
-    Source Language Support                    0.003 secs
-    Stack                                      0.062 secs
-    Subroutine References                      0.196 secs
-    Variadic Function Signature Override       0.025 secs
-    Windows x86 PE Exception Handling          1.944 secs
-    Windows x86 PE RTTI Analyzer               0.166 secs
-    Windows x86 Thread Environment Block (TEB) Analyzer     0.014 secs
-    WindowsResourceReference                   0.435 secs
+    Function ID                                0.037 secs
+    Function Start Pre Search                  0.012 secs
+    Function Start Search                      0.026 secs
+    Function Start Search After Code           0.016 secs
+    Function Start Search After Data           0.030 secs
+    Function Start Search delayed - One Time   0.000 secs
+    Non-Returning Functions - Discovered       0.006 secs
+    Non-Returning Functions - Known            0.025 secs
+    PDB Universal                              0.055 secs
+    Reference                                  0.245 secs
+    Scalar Operand References                  0.054 secs
+    Shared Return Calls                        0.009 secs
+    Source Language Support                    0.000 secs
+    Stack                                      0.079 secs
+    Subroutine References                      0.172 secs
+    Variadic Function Signature Override       0.028 secs
+    Windows x86 PE Exception Handling          2.794 secs
+    Windows x86 PE RTTI Analyzer               0.239 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.018 secs
+    WindowsResourceReference                   0.532 secs
     X86 Function Callee Purge                  0.012 secs
-    x86 Constant Reference Analyzer            0.224 secs
+    x86 Constant Reference Analyzer            0.312 secs
 -----------------------------------------------------
-     Total Time   14 secs
+     Total Time   16 secs
 -----------------------------------------------------
    (AutoAnalysisManager.java:1271) 
 INFO  REPORT: Analysis succeeded for file: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1068) 

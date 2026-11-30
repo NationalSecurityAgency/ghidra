@@ -1,6 +1,6 @@
 ﻿{
     "result":  "PASS",
-    "base":  "32bd84c34697317b6bd98cc5248852aee2d1d03d",
+    "base":  "6448caeec49ca1bde2450b303ada465bde8651ea",
     "corpusSha256":  "7A98A934DE5F578C3A547AF873221B221D037BAFA87CEEE71DD4F089DD228202",
     "corpusLength":  110592,
     "exactDecompiled":  86,
@@ -11,10 +11,10 @@
                      "run":  1,
                      "result":  "PASS",
                      "import":  {
-                                    "handleCalls":  230795,
+                                    "handleCalls":  229727,
                                     "eligibleTables":  51,
                                     "nativeTables":  51,
-                                    "tableCalls":  206127
+                                    "tableCalls":  201434
                                 },
                      "open":  {
                                   "handleCalls":  1044,
@@ -33,10 +33,10 @@
                      "run":  2,
                      "result":  "PASS",
                      "import":  {
-                                    "handleCalls":  227877,
+                                    "handleCalls":  227153,
                                     "eligibleTables":  51,
                                     "nativeTables":  51,
-                                    "tableCalls":  199696
+                                    "tableCalls":  203621
                                 },
                      "open":  {
                                   "handleCalls":  1044,
@@ -55,10 +55,10 @@
                      "run":  3,
                      "result":  "PASS",
                      "import":  {
-                                    "handleCalls":  228015,
+                                    "handleCalls":  231371,
                                     "eligibleTables":  51,
                                     "nativeTables":  51,
-                                    "tableCalls":  200112
+                                    "tableCalls":  203815
                                 },
                      "open":  {
                                   "handleCalls":  1044,

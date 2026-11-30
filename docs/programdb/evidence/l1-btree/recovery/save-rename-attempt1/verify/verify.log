@@ -4,10 +4,10 @@ DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   
 INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
 INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
 INFO  Searching for classes...   (ClassSearcher.java:447) 
-INFO  Class search complete (1953 ms)   (ClassSearcher.java:135) 
+INFO  Class search complete (1985 ms)   (ClassSearcher.java:135) 
 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:354) 
 WARN  Neither the -import parameter nor the -process parameter was specified; therefore, the specified prescripts and/or postscripts will be executed without any type of program context.   (AnalyzeHeadless.java:501) 
-INFO  Headless startup complete (3935 ms)   (AnalyzeHeadless.java:202) 
+INFO  Headless startup complete (4032 ms)   (AnalyzeHeadless.java:202) 
 INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
 INFO  HEADLESS Script Paths:
     D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
@@ -49,14 +49,14 @@ INFO  HEADLESS Script Paths:
     D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
     D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
 INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
-INFO  Opening existing project: D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\save-rename-attempt1\project\proj1   (HeadlessAnalyzer.java:1825) 
-INFO  Opening project: D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\save-rename-attempt1\project\proj1   (DefaultProject.java:118) 
+INFO  Opening existing project: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\save-rename-attempt1\project\proj1   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\save-rename-attempt1\project\proj1   (DefaultProject.java:118) 
 INFO  REPORT: Execute script: B2CrashRecoveryDriver.java '-runDir' 'D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\save-rename-attempt1\verify' '-mode' 'verify' '-expectNative' 'true' '-expectRecovery' 'false' '-expectedVersion' '4' '-comment' 'B2-E1'    (HeadlessAnalyzer.java:895) 
-INFO  Removed old presave file: D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\save-rename-attempt1\project\proj1.rep\idata\00\~00000002.db\tmp3776024030889116888.ps   (LocalBufferFile.java:1662) 
+INFO  Removed old presave file: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\save-rename-attempt1\project\proj1.rep\idata\00\~00000002.db\tmp11294442760387308564.ps   (LocalBufferFile.java:1662) 
 INFO  SCRIPT: D:\prog\github\ghidra-l1btree\docs\programdb\tools\B2CrashRecoveryDriver.java   (HeadlessAnalyzer.java:594) 
 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:304) 
 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeTableStorage.java:385) 
-DEBUG Initialize Language 541ms (204ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+DEBUG Initialize Language 548ms (197ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=11   (BufferMgr.java:629) 
 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=6   (BufferMgr.java:629) 
 INFO  B2CrashRecoveryDriver.java> B2_IMPL NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=622   (B2CrashRecoveryDriver.java:322) 
@@ -121,6 +121,5 @@ DEBUG gn_table_close failed: gn_table_close: bad handle   (NativeTableStorage.ja
 INFO  B2CrashRecoveryDriver.java> B2_UNDO_REDO hasUndo=false undoChanged=false redo=true   (B2CrashRecoveryDriver.java:299) 
 INFO  B2CrashRecoveryDriver.java> B2_VERIFY commentOk=true batchOk=true recovered=false version=5   (B2CrashRecoveryDriver.java:300) 
 INFO  B2CrashRecoveryDriver.java> B2_RESULT PASS expectNative=true expectRecovery=false   (B2CrashRecoveryDriver.java:301) 
-DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=474   (BufferMgr.java:629) 
 [L0] nativeBufferMgr downcalls=1475
 [L0] nativeBufferMgr downcalls=1475
