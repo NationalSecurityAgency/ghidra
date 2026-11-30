@@ -50,7 +50,7 @@ function Assert-Properties($Object, [string[]]$Names, [string]$Context) {
 }
 
 function Assert-PhysicalDump([string]$Path, [string]$Label, [int]$ExpectedCount, [long]$ExpectedMax,
-    [bool]$RequireChains = $false, [bool]$RequireIndex = $false) {
+    [bool]$RequireChains = $false, [bool]$RequireIndex = $false, [bool]$RequireIndexedChain = $false) {
     if (-not (Test-Path $Path)) { throw "$Label missing physical dump: $Path" }
     $text = [IO.File]::ReadAllText($Path)
     try { $doc = $text | ConvertFrom-Json -ErrorAction Stop }
@@ -61,8 +61,6 @@ function Assert-PhysicalDump([string]$Path, [string]$Label, [int]$ExpectedCount,
         throw "$Label metadata mismatch count=$($doc.count) max=$($doc.max)"
     }
     if ([int]$doc.root -lt 0 -or @($doc.nodes).Count -eq 0) { throw "$Label has no physical root/nodes" }
-    if ($RequireChains -and @($doc.chains).Count -eq 0) { throw "$Label has no ChainedBuffer IDs/nodes" }
-    if ($RequireIndex -and @($doc.indexMetadata).Count -ne 1) { throw "$Label must contain one secondary index" }
     foreach ($node in @($doc.nodes)) {
         Assert-Properties $node @('id','type','keyCount','keys','entries','separators','siblingLinks') "$Label node"
         if ([int]$node.keyCount -ne @($node.keys).Count -or [int]$node.keyCount -ne @($node.entries).Count) {
@@ -70,16 +68,37 @@ function Assert-PhysicalDump([string]$Path, [string]$Label, [int]$ExpectedCount,
         }
         Assert-Properties $node.siblingLinks @('prev','next') "$Label siblingLinks"
     }
+    if ($RequireChains -and @($doc.chains).Count -eq 0) { throw "$Label has no ChainedBuffer IDs/nodes" }
+    $indexedChainCount = 0
     foreach ($chain in @($doc.chains)) {
         Assert-Properties $chain @('id','nodes') "$Label chain"
         if (@($chain.nodes).Count -eq 0) { throw "$Label chain has no physical nodes" }
+        $indexNodes = @($chain.nodes | Where-Object { [int]$_.type -eq 8 })
+        $dataNodes = @($chain.nodes | Where-Object { [int]$_.type -eq 9 })
+        if ($indexNodes.Count -gt 0) { $indexedChainCount++ }
         foreach ($chainNode in @($chain.nodes)) {
             Assert-Properties $chainNode @('id','type','length','nextIndexId','dataBufferIds','payloadSha256') "$Label chain node"
-            if ([int]$chainNode.type -eq 8 -and @($chainNode.dataBufferIds).Count -eq 0) {
-                throw "$Label chain index has no data buffer IDs"
+            if ([int]$chainNode.type -eq 8) {
+                if (@($chainNode.dataBufferIds).Count -eq 0) {
+                    throw "$Label chain index has no data buffer IDs"
+                }
+                if ($RequireIndexedChain) {
+                    if ([long]$chainNode.length -lt 4096 -or $dataNodes.Count -eq 0) {
+                        throw "$Label indexed chain lacks large logical data/type-9 nodes"
+                    }
+                    foreach ($dataId in @($chainNode.dataBufferIds)) {
+                        if ([int]$dataId -ge 0 -and @($dataNodes | Where-Object { [int]$_.id -eq [int]$dataId }).Count -ne 1) {
+                            throw "$Label index dataBufferId $dataId lacks unique type-9 evidence"
+                        }
+                    }
+                }
             }
         }
     }
+    if ($RequireIndexedChain -and $indexedChainCount -eq 0) {
+        throw "$Label has no type-8 indexed ChainedBuffer"
+    }
+    if ($RequireIndex -and @($doc.indexMetadata).Count -ne 1) { throw "$Label must contain one secondary index" }
     return $doc
 }
 
@@ -139,18 +158,22 @@ try {
             $expected["fixed-$direction-$table-java.json"] = @{ Count=$count; Max=10999; Chains=$false; Index=$false }
             $expected["fixed-$direction-$table-native.json"] = @{ Count=$count; Max=10999; Chains=$false; Index=$false }
         }
-        $expected["variable-$direction-VariableSparse-java.json"] = @{ Count=8; Max=900; Chains=$true; Index=$false }
-        $expected["variable-$direction-VariableSparse-native.json"] = @{ Count=8; Max=900; Chains=$true; Index=$false }
+        $expected["variable-$direction-VariableSparse-java.json"] = @{ Count=9; Max=1000; Chains=$true; Index=$false; Indexed=$true }
+        $expected["variable-$direction-VariableSparse-native.json"] = @{ Count=9; Max=1000; Chains=$true; Index=$false; Indexed=$true }
     }
     foreach ($view in @('java','native')) {
         $expected["lifecycle-associated-LifecycleFixed-$view.json"] = @{ Count=106; Max=159; Chains=$false; Index=$true }
         $expected["lifecycle-associated-LifecycleVariable-$view.json"] = @{ Count=6; Max=800; Chains=$true; Index=$true }
     }
     $docs = @{}
+    $indexedVariableDumps = 0
     foreach ($name in $expected.Keys) {
         $meta = $expected[$name]
-        $docs[$name] = Assert-PhysicalDump (Join-Path $Evidence $name) $name $meta.Count $meta.Max $meta.Chains $meta.Index
+        $requireIndexed = $meta.ContainsKey('Indexed') -and $meta.Indexed
+        $docs[$name] = Assert-PhysicalDump (Join-Path $Evidence $name) $name $meta.Count $meta.Max $meta.Chains $meta.Index $requireIndexed
+        if ($requireIndexed) { $indexedVariableDumps++ }
     }
+    if ($indexedVariableDumps -ne 4) { throw "indexed variable physical dumps=$indexedVariableDumps expected=4" }
     foreach ($direction in @('java-first','native-first')) {
         foreach ($table in @('FixedInt','FixedIntShort','VariableSparse')) {
             $dataset = if ($table -eq 'VariableSparse') { 'variable' } else { 'fixed' }
@@ -167,9 +190,9 @@ try {
         }
     }
     if ($tests -lt 5) { throw "real-mode executed tests=$tests below minimum=5" }
-    'BTREE_CROSS_OPEN PASS directions=2/2 physicalDumps=16/16 semanticViews=8/8 productionFfmCursor=1/1 nativeFallbacks=0' |
+    'BTREE_CROSS_OPEN PASS directions=2/2 physicalDumps=16/16 semanticViews=8/8 productionFfmCursor=1/1 nativeFallbacks=0 indexedVariableChains=4/4' |
         Set-Content (Join-Path $Evidence 'gate-summary.txt')
-    Write-Host 'BTREE_CROSS_OPEN PASS directions=2/2 physicalDumps=16/16 semanticViews=8/8 productionFfmCursor=1/1'
+    Write-Host 'BTREE_CROSS_OPEN PASS directions=2/2 physicalDumps=16/16 semanticViews=8/8 productionFfmCursor=1/1 indexedVariableChains=4/4'
 }
 finally {
     try {

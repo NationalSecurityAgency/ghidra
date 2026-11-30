@@ -280,7 +280,7 @@ public class NativeTablePersistenceTest {
 			assertTrue(phase + " missing codec-derived boundary marker:\n" + output,
 				output.contains("BTREE_VARIABLE BOUNDARY PASS table=VariableSparse " +
 					"directBody=238 indirectBody=239 directLimit=238 " +
-					"codec=DBRecordCodec sparseColumns=2,3"));
+					"indexedBody=4096 codec=DBRecordCodec sparseColumns=2,3"));
 		}
 	}
 

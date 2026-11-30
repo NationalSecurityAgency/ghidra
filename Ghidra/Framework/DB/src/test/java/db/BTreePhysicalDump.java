@@ -58,6 +58,7 @@ public final class BTreePhysicalDump {
 	private static final int LEAF_HEADER_SIZE = 13;
 	private static final int VAR_ENTRY_SIZE = 13;
 	private static final int CHAIN_INDEX_HEADER_SIZE = 9;
+	private static final int INDEXED_DATA_HEADER_SIZE = 1;
 
 	private BTreePhysicalDump() {
 	}
@@ -103,6 +104,8 @@ public final class BTreePhysicalDump {
 		private final Map<Integer, Map<String, Object>> nodes = new LinkedHashMap<>();
 		private final Map<Integer, Map<String, Object>> chains = new LinkedHashMap<>();
 		private final Set<Integer> chainIds = new HashSet<>();
+		private final Set<Integer> chainIndexIds = new HashSet<>();
+		private final Set<Integer> chainDataIds = new HashSet<>();
 		private final List<LeafInfo> leaves = new ArrayList<>();
 		private final List<Map<String, Object>> semanticRecords = new ArrayList<>();
 		private final List<String> invariants = new ArrayList<>();
@@ -138,6 +141,7 @@ public final class BTreePhysicalDump {
 				throw new AssertionError("nonempty table has no root");
 			}
 			validateLeaves();
+			invariants.add("chainedBufferLengthsAndIds");
 			int physicalCount = semanticRecords.size();
 			if (physicalCount != count) {
 				throw new AssertionError("physical record count " + physicalCount +
@@ -357,10 +361,13 @@ public final class BTreePhysicalDump {
 			}
 			byte[] first = readBuffer(chainId);
 			int firstType = first[0] & 0xff;
+			int length = intAt(first, 1) & 0x7fffffff;
 			List<Map<String, Object>> chainNodes = new ArrayList<>();
 			java.io.ByteArrayOutputStream actual = new java.io.ByteArrayOutputStream();
 			if (firstType == CHAINED_BUFFER_DATA_NODE) {
-				int length = intAt(first, 1);
+				if (!chainDataIds.add(chainId)) {
+					throw new AssertionError("duplicate ChainedBuffer data id " + chainId);
+				}
 				byte[] payload = checkedSlice(first, 5, length, chainId);
 				actual.write(payload);
 				chainNodes.add(chainNode(chainId, CHAINED_BUFFER_DATA_NODE, length, -1,
@@ -368,44 +375,57 @@ public final class BTreePhysicalDump {
 			}
 			else if (firstType == CHAINED_BUFFER_INDEX_NODE) {
 				int indexId = chainId;
-				Set<Integer> seen = new HashSet<>();
-				boolean firstIndex = true;
-				while (indexId >= 0) {
-					if (!seen.add(indexId)) {
-						throw new AssertionError("ChainedBuffer index cycle at " + indexId);
+				int indexedDataSpace = bufferSize - INDEXED_DATA_HEADER_SIZE;
+				int indexesPerBuffer = (bufferSize - CHAIN_INDEX_HEADER_SIZE) / 4;
+				int requiredDataNodes = ((length - 1) / indexedDataSpace) + 1;
+				int requiredIndexNodes = ((requiredDataNodes - 1) / indexesPerBuffer) + 1;
+				int dataIndex = 0;
+				for (int indexNode = 0; indexNode < requiredIndexNodes; indexNode++) {
+					if (indexId < 0 || !chainIndexIds.add(indexId)) {
+						throw new AssertionError("ChainedBuffer index cycle or missing id at " + indexId);
 					}
 					byte[] indexBytes = readBuffer(indexId);
 					if ((indexBytes[0] & 0xff) != CHAINED_BUFFER_INDEX_NODE) {
 						throw new AssertionError("ChainedBuffer index type mismatch at " + indexId);
 					}
 					int lengthField = intAt(indexBytes, 1);
-					int length = lengthField & 0x7fffffff;
-					if (firstIndex && length != expected.length) {
-						throw new AssertionError("ChainedBuffer logical length " + length +
+					int indexLength = lengthField & 0x7fffffff;
+					if (indexNode == 0 && indexLength != expected.length) {
+						throw new AssertionError("ChainedBuffer logical length " + indexLength +
 							" != record length " + expected.length);
 					}
-					firstIndex = false;
 					int nextIndexId = intAt(indexBytes, 5);
-					int indexesPerBuffer = (bufferSize - CHAIN_INDEX_HEADER_SIZE) / 4;
 					List<Integer> dataIds = new ArrayList<>();
+					int slots = Math.min(indexesPerBuffer, requiredDataNodes - dataIndex);
 					for (int i = 0; i < indexesPerBuffer; i++) {
 						int dataId = intAt(indexBytes, CHAIN_INDEX_HEADER_SIZE + i * 4);
 						dataIds.add(dataId);
-						if (dataId < 0) {
-							actual.write(new byte[Math.max(0, expected.length - actual.size())]);
+						// Java's buildIndex reads only the slots implied by the logical
+						// length. Unused slots and any trailing index chain are not payload.
+						if (i >= slots) {
 							continue;
+						}
+						if (dataId < 0) {
+							throw new AssertionError("negative ChainedBuffer data id " + dataId +
+								" at required data-buffer slot " + dataIndex);
+						}
+						if (!chainDataIds.add(dataId)) {
+							throw new AssertionError("duplicate ChainedBuffer data id " + dataId +
+								" at required data-buffer slot " + dataIndex);
 						}
 						byte[] dataBytes = readBuffer(dataId);
 						if ((dataBytes[0] & 0xff) != CHAINED_BUFFER_DATA_NODE) {
 							throw new AssertionError("ChainedBuffer data type mismatch at " + dataId);
 						}
-						int dataLength = intAt(dataBytes, 1);
-						byte[] payload = checkedSlice(dataBytes, 5, dataLength, dataId);
+						int payloadLength = Math.min(indexedDataSpace, length - actual.size());
+						byte[] payload = checkedSlice(dataBytes, INDEXED_DATA_HEADER_SIZE,
+							payloadLength, dataId);
 						actual.write(payload);
-						chainNodes.add(chainNode(dataId, CHAINED_BUFFER_DATA_NODE, dataLength,
+						dataIndex++;
+						chainNodes.add(chainNode(dataId, CHAINED_BUFFER_DATA_NODE, payloadLength,
 							-1, new ArrayList<>(), payload));
 					}
-					chainNodes.add(chainNode(indexId, CHAINED_BUFFER_INDEX_NODE, length,
+					chainNodes.add(chainNode(indexId, CHAINED_BUFFER_INDEX_NODE, indexLength,
 						nextIndexId, dataIds, new byte[0]));
 					indexId = nextIndexId;
 				}
@@ -415,12 +435,15 @@ public final class BTreePhysicalDump {
 					" at " + chainId);
 			}
 			byte[] actualBytes = actual.toByteArray();
-			if (actualBytes.length < expected.length ||
-				!Arrays.equals(Arrays.copyOf(actualBytes, expected.length), expected)) {
+			if (actualBytes.length != expected.length) {
+				throw new AssertionError("ChainedBuffer reconstructed length " + actualBytes.length +
+					" != logical length " + expected.length + " for chain " + chainId);
+			}
+			if (!Arrays.equals(actualBytes, expected)) {
 				throw new AssertionError("ChainedBuffer payload mismatch for chain " + chainId);
 			}
 			chains.put(chainId, map("id", chainId, "nodes", chainNodes));
-			return Arrays.copyOf(actualBytes, expected.length);
+			return actualBytes;
 		}
 
 		private List<Map<String, Object>> dumpIndexes() throws Exception {

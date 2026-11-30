@@ -20,7 +20,7 @@ public class BTreeCrossOpenDriver {
 	private static final int APPEND_COUNT = 1_000;
 	private static final String[] TABLES = { "FixedInt", "FixedIntShort" };
 	private static final String VARIABLE_TABLE = "VariableSparse";
-	private static final long[] VARIABLE_KEYS = { 100, 200, 300, 400, 500, 600, 700 };
+	private static final long[] VARIABLE_KEYS = { 100, 200, 300, 400, 500, 600, 700, 1000 };
 	private static final long[] VARIABLE_APPEND_KEYS = { 800, 900 };
 	private static final Schema VARIABLE_SCHEMA = new Schema(0, LongField.INSTANCE, "Key",
 		new Field[] { StringField.INSTANCE, BinaryField.INSTANCE,
@@ -207,7 +207,7 @@ public class BTreeCrossOpenDriver {
 		verifyVariable(db, nativeMode, 1);
 		System.out.println("BTREE_VARIABLE BOUNDARY PASS table=" + VARIABLE_TABLE +
 			" directBody=238 indirectBody=239 directLimit=" + directLimit +
-			" codec=DBRecordCodec sparseColumns=2,3");
+			" indexedBody=4096 codec=DBRecordCodec sparseColumns=2,3");
 	}
 
 	private static void mutateVariable(DBHandle db, boolean nativeMode, int generation)
@@ -219,7 +219,8 @@ public class BTreeCrossOpenDriver {
 			// changes indirect->direct. Key 400 also grows in the native direction.
 			// Key 700 is deleted while indirect. The 200/300 updates replace sparse
 			// index sets, including transitions between empty and null.
-			for (long key : new long[] { 200, 300, 400, 500, 600 }) {
+			// Key 1000 rewrites a multi-data-node indexed chain in the opposite backend.
+			for (long key : new long[] { 200, 300, 400, 500, 600, 1000 }) {
 				putVariable(table, key, generation);
 			}
 			if (!table.deleteRecord(700)) {
@@ -313,6 +314,9 @@ public class BTreeCrossOpenDriver {
 		if (key == 900 && generation == 4) {
 			return 238;
 		}
+		if (key == 1000) {
+			return generation == 3 ? 8192 : 4096;
+		}
 		return -1;
 	}
 
@@ -396,6 +400,8 @@ public class BTreeCrossOpenDriver {
 			case 800 -> setBoundary(record, 239, "append-indirect", new byte[] { 0, (byte) 0xff },
 				"append-two");
 			case 900 -> setBoundary(record, 238, "append-direct", new byte[0], "");
+			case 1000 -> setBoundary(record, boundaryLength(key, generation),
+				"indexed-" + generation, new byte[] { 0, (byte) 0xff, 0 }, "present");
 			default -> throw new IllegalArgumentException("unexpected variable key " + key);
 		}
 		return record;
