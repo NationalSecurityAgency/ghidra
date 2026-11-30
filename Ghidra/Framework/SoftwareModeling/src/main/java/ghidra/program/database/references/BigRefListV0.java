@@ -93,7 +93,10 @@ class BigRefListV0 extends RefList {
 			ProgramDB program, boolean isFrom) throws IOException {
 
 		super(addrMap.getKey(address, true), address, adapter, addrMap, program, isFrom);
-		record = ToAdapter.TO_REFS_SCHEMA.createRecord(key);
+		record = (isFrom ? FromAdapter.FROM_REFS_SCHEMA : ToAdapter.TO_REFS_SCHEMA).createRecord(key);
+		if (!isFrom) {
+			record.setByteValue(ToAdapter.REF_LEVEL_COL, (byte) -1);
+		}
 		table = program.getDBHandle()
 				.createTable(getTableName(), BIG_REFS_SCHEMA, new int[] { ADDRESS_COL });
 	}

@@ -1,0 +1,128 @@
+Command: ./gradlew.bat :SoftwareModeling:test --tests ghidra.program.database.references.BigRefListV0SchemaTest --configure-on-demand --console=plain
+
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :DB:compileJava UP-TO-DATE
+> Task :DB:processResources NO-SOURCE
+> Task :DB:classes UP-TO-DATE
+> Task :DB:jar UP-TO-DATE
+> Task :MarkdownSupport:compileJava UP-TO-DATE
+> Task :MarkdownSupport:processResources NO-SOURCE
+> Task :MarkdownSupport:classes UP-TO-DATE
+> Task :Docking:buildGlobalMarkdown SKIPPED
+> Task :Docking:indexHelp UP-TO-DATE
+> Task :Generic:processResources UP-TO-DATE
+> Task :Generic:classes UP-TO-DATE
+> Task :Generic:jar UP-TO-DATE
+> Task :Gui:compileJava UP-TO-DATE
+> Task :Gui:processResources UP-TO-DATE
+> Task :Gui:classes UP-TO-DATE
+> Task :Gui:jar UP-TO-DATE
+> Task :Help:compileJava UP-TO-DATE
+> Task :Help:processResources UP-TO-DATE
+> Task :Help:classes UP-TO-DATE
+> Task :Help:jar UP-TO-DATE
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes UP-TO-DATE
+> Task :Utility:jar UP-TO-DATE
+> Task :Docking:buildHelpFiles UP-TO-DATE
+> Task :Docking:buildModuleHelp UP-TO-DATE
+> Task :Docking:compileJava UP-TO-DATE
+> Task :Docking:processResources UP-TO-DATE
+> Task :Docking:classes UP-TO-DATE
+> Task :Docking:jar UP-TO-DATE
+> Task :FileSystem:compileJava UP-TO-DATE
+> Task :FileSystem:processResources NO-SOURCE
+> Task :FileSystem:classes UP-TO-DATE
+> Task :FileSystem:jar UP-TO-DATE
+> Task :Graph:buildGlobalMarkdown SKIPPED
+> Task :Graph:indexHelp UP-TO-DATE
+> Task :Graph:buildHelpFiles UP-TO-DATE
+> Task :Graph:buildModuleHelp UP-TO-DATE
+> Task :Graph:compileJava UP-TO-DATE
+> Task :Graph:processResources UP-TO-DATE
+> Task :Graph:classes UP-TO-DATE
+> Task :Graph:jar UP-TO-DATE
+> Task :Project:compileJava UP-TO-DATE
+> Task :Project:processResources UP-TO-DATE
+> Task :Project:classes UP-TO-DATE
+> Task :Project:jar UP-TO-DATE
+> Task :SoftwareModeling:generateGrammarSource UP-TO-DATE
+> Task :SoftwareModeling:compileJava UP-TO-DATE
+> Task :SoftwareModeling:processResources UP-TO-DATE
+> Task :SoftwareModeling:classes UP-TO-DATE
+> Task :SoftwareModeling:generateTestGrammarSource NO-SOURCE
+> Task :SoftwareModeling:compileTestJava
+> Task :SoftwareModeling:processTestResources UP-TO-DATE
+> Task :SoftwareModeling:testClasses
+
+> Task :SoftwareModeling:test
+:SoftwareModeling:test started: Mon Nov 30 17:06:53 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l1btree\build/output
+Test Temp Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\SoftwareModeling\build
+Test Report Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\SoftwareModeling\build\JUnit\reports
+Java Debug Port: 18405
+
+BigRefListV0SchemaTest > testFromListUsesFromRefsSchema STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\SoftwareModeling\build\qiang-ghidra\test_62e88816-0e8a-4d58-b017-cf2cbc95c725\temp.data
+    17:06:55 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55)
+    17:06:55 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\SoftwareModeling\build\qiang-ghidra\test_62e88816-0e8a-4d58-b017-cf2cbc95c725\temp.data\application.log   (LoggingInitialization.java:56)
+    17:06:55 DEBUG Mon Nov 30 17:06:55 JST 2026
+    ***** STARTING Test: BigRefListV0SchemaTest - testFromListUsesFromRefsSchema *****   (AbstractGenericTest.java:121)
+    17:06:58 DEBUG Initialize Language 1658ms (1485ms in lock): D:\prog\github\ghidra-l1btree\Ghidra\Processors\Toy\data\languages\toy64_be.slaspec -> D:\prog\github\ghidra-l1btree\Ghidra\Processors\Toy\data\languages\toy64_be.sla   (SleighLanguage.java:239)
+    17:07:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619)
+    17:07:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619)
+    17:07:00 DEBUG 	✖ FAILED Test: BigRefListV0SchemaTest - testFromListUsesFromRefsSchema ✖	   (AbstractGenericTest.java:121)
+
+BigRefListV0SchemaTest > testFromListUsesFromRefsSchema FAILED
+    java.lang.AssertionError at BigRefListV0SchemaTest.java:82
+
+BigRefListV0SchemaTest > testToListUsesToRefsSchema STANDARD_OUT
+    17:07:00 DEBUG Mon Nov 30 17:07:00 JST 2026
+    ***** STARTING Test: BigRefListV0SchemaTest - testToListUsesToRefsSchema *****   (AbstractGenericTest.java:121)
+    17:07:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619)
+    17:07:00 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619)
+    17:07:00 DEBUG 	✓ PASSED Test: BigRefListV0SchemaTest - testToListUsesToRefsSchema ✓	   (AbstractGenericTest.java:121)
+
+2 tests completed, 1 failed
+There were failing tests. See the report at: file:///D:/prog/github/ghidra-l1btree/Ghidra/Framework/SoftwareModeling/build/reports/tests/test/index.html
+:SoftwareModeling:test ended: Mon Nov 30 17:07:00 JST 2026
+:SoftwareModeling:test elapsed time: 0:00:07
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1btree/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 15s
+37 actionable tasks: 2 executed, 35 up-to-date
+JUnit exact counts: tests=2 failures=1 errors=0 skipped=0
+Failure detail: testFromListUsesFromRefsSchema - FROM REFS record must match its two-column table schema
+Gradle process exit: 0
