@@ -59,6 +59,15 @@ public class BufferMgr {
 
 	private static final String L0 = "L0 ";
 
+	/** Shared detached storage exposed by DataBuffers whose native release succeeded. */
+	private static final byte[] EMPTY_DATA = new byte[0];
+
+	/**
+	 * Native-mode plane cache bound. At the 64 KiB maximum buffer size this retains
+	 * at most 16 MiB per BufferMgr instance; excess releases are left for GC.
+	 */
+	private static final int MAX_POOLED_PLANES = 256;
+
 	/** One-time log gates so that a headless log stays greppable without spam. */
 	private static boolean nativeActiveLogged = false;
 	private static boolean fallbackUnavailableLogged = false;
@@ -102,6 +111,9 @@ public class BufferMgr {
 
 	/** Native mode: full-size plane required by the frozen get/create/release ABI. */
 	private byte[] ioPlane;
+
+	/** Native mode: detached full-size planes, accessed only while holding this manager's lock. */
+	private final ArrayDeque<byte[]> planePool = new ArrayDeque<>();
 
 	private final Object snapshotLock = new Object();
 
@@ -405,6 +417,21 @@ public class BufferMgr {
 		return ioPlane;
 	}
 
+	/** Must be called with this manager's lock held, as must all planePool accesses. */
+	private byte[] acquireBufferPlane() {
+		byte[] plane = planePool.pollFirst();
+		return plane != null ? plane : new byte[bufferSize];
+	}
+
+	/** Must be called only after a successful native release, with this manager's lock held. */
+	private void recycleBufferPlane(DataBuffer buf) {
+		byte[] plane = buf.getData();
+		buf.setData(EMPTY_DATA);
+		if (plane.length == bufferSize && planePool.size() < MAX_POOLED_PLANES) {
+			planePool.offerLast(plane);
+		}
+	}
+
 	private byte[] planeOf(DataBuffer buf) {
 		byte[] plane = plane();
 		int n = Math.min(buf.length(), plane.length);
@@ -656,6 +683,7 @@ public class BufferMgr {
 				}
 				parameters.clear();
 				ioPlane = null;
+				planePool.clear();
 				corruptedState = false;
 			}
 		}
@@ -688,7 +716,9 @@ public class BufferMgr {
 				if (result.empty()) {
 					throw new IOException("Invalid buffer: " + id);
 				}
-				DataBuffer buf = new DataBuffer(plane.clone());
+				byte[] bufferPlane = acquireBufferPlane();
+				System.arraycopy(plane, 0, bufferPlane, 0, bufferPlane.length);
+				DataBuffer buf = new DataBuffer(bufferPlane);
 				buf.setId(id);
 				return buf;
 			}
@@ -722,7 +752,10 @@ public class BufferMgr {
 					catch (IOException e) {
 						throw nativeIo(e);
 					}
-					DataBuffer buf = new DataBuffer(plane().clone());
+					byte[] ioPlane = plane();
+					byte[] bufferPlane = acquireBufferPlane();
+					System.arraycopy(ioPlane, 0, bufferPlane, 0, bufferPlane.length);
+					DataBuffer buf = new DataBuffer(bufferPlane);
 					buf.setId(id);
 					buf.setDirty(true);
 					buf.setEmpty(false);
@@ -798,6 +831,7 @@ public class BufferMgr {
 		if (dirty) {
 			buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
 		}
+		recycleBufferPlane(buf);
 	}
 
 	/**
