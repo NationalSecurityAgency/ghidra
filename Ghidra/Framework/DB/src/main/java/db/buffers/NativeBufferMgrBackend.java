@@ -231,13 +231,13 @@ public final class NativeBufferMgrBackend {
             FunctionDescriptor.of(i32, i64));
 
         /* Buffers (gn_buf in/out plus explicit flags for release). */
-        this.getBufferH = bindCritical(linker, lib, "gn_bmgr_get_buffer",
+        this.getBufferH = bind(linker, lib, "gn_bmgr_get_buffer",
             FunctionDescriptor.of(i32, i64, i32, ptr, ptr, ptr, ptr));
-        this.createBufferH = bindCritical(linker, lib, "gn_bmgr_create_buffer",
+        this.createBufferH = bind(linker, lib, "gn_bmgr_create_buffer",
             FunctionDescriptor.of(i32, i64, ptr, ptr));
-        this.releaseBufferH = bindCritical(linker, lib, "gn_bmgr_release_buffer",
+        this.releaseBufferH = bind(linker, lib, "gn_bmgr_release_buffer",
             FunctionDescriptor.of(i32, i64, i32, ptr, u8, u8));
-        this.deleteBufferH = bindCritical(linker, lib, "gn_bmgr_delete_buffer",
+        this.deleteBufferH = bind(linker, lib, "gn_bmgr_delete_buffer",
             FunctionDescriptor.of(i32, i64, i32));
         this.indexCountH = bind(linker, lib, "gn_bmgr_get_index_count",
             FunctionDescriptor.of(i32, i64, ptr));

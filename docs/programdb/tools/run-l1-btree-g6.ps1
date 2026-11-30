@@ -496,7 +496,7 @@ finally {
             elseif (Test-Path $buildId) { Remove-Item $buildId -Force }
         }
         finally {
-            if ($hadOptions) { $env:GHIDRA_JAVA_OPTIONS = $oldOptions } else { Remove-Item Env:\GHIDRA_JAVA_OPTIONS }
+            if ($hadOptions) { $env:GHIDRA_JAVA_OPTIONS = $oldOptions } else { Remove-Item Env:\GHIDRA_JAVA_OPTIONS -ErrorAction SilentlyContinue }
         }
     }
 }
