@@ -1958,10 +1958,41 @@ mod node_codec {
         assert_eq!(node.key(0), i64::MIN);
         assert_eq!(node.key(2), i64::MAX);
         assert_eq!(node.child(1), 8);
-        assert_eq!(node.references(), &[7, 8, 9]);
+        assert_eq!(
+            (0..3).map(|index| node.child(index)).collect::<Vec<_>>(),
+            [7, 8, 9]
+        );
         for (key, child) in [(i64::MIN, 7), (-5, 7), (-4, 8), (0, 8), (i64::MAX, 9)] {
             assert_eq!(node.child(node.find_child(key)), child);
         }
+    }
+
+    // Interior order/child-id validation is no longer part of the read-path
+    // parse; `is_consistent` (stats::check_tree) remains its validator.
+    #[test]
+    fn interior_parse_accepts_out_of_order_separators() {
+        let mut bytes = interior_golden();
+        put_i64(&mut bytes, INTERIOR_HEADER + INTERIOR_ENTRY, i64::MIN);
+        assert!(Node::from_bytes(0, bytes).is_ok());
+    }
+
+    #[test]
+    fn interior_parse_accepts_negative_child_id() {
+        let mut bytes = interior_golden();
+        put_i32(&mut bytes, INTERIOR_HEADER + KEY_SIZE, -2);
+        assert!(Node::from_bytes(0, bytes).is_ok());
+    }
+
+    // The fixed-leaf order rescan moved out of `as_fixed_leaf`; a corrupt order
+    // is now reported only by `is_consistent`.
+    #[test]
+    fn fixed_leaf_order_is_not_rescanned_when_opening() {
+        let mut bytes = fixed_leaf_golden(2);
+        put_i64(&mut bytes, LEAF_HEADER + 10, -9);
+        let node = Node::from_bytes(0, bytes).unwrap();
+        let leaf = node.as_fixed_leaf(2).expect("order is not checked");
+        assert_eq!(leaf.key_count(), 2);
+        assert_eq!((leaf.key(0), leaf.key(1)), (-8, -9));
     }
 
     #[test]
@@ -2031,19 +2062,13 @@ mod node_codec {
             .err()
             .is_some_and(|&code| code == GN_E_INTERNAL));
 
-        let mut bytes = interior_golden();
-        put_i32(&mut bytes, INTERIOR_HEADER + KEY_SIZE, -2);
-        assert!(Node::from_bytes(0, bytes).is_err());
-        let mut bytes = interior_golden();
-        put_i64(&mut bytes, INTERIOR_HEADER + INTERIOR_ENTRY, i64::MIN);
-        assert!(Node::from_bytes(0, bytes).is_err());
-
+        // Interior order and child-id checks are covered by the acceptance tests
+        // above; only the size/type boundaries remain parse-time errors.
         let mut bytes = fixed_leaf_golden(2);
         put_i64(&mut bytes, LEAF_HEADER + 10, -9);
-        assert!(Node::from_bytes(0, bytes)
-            .unwrap()
-            .as_fixed_leaf(2)
-            .is_none());
+        let node = Node::from_bytes(0, bytes);
+        assert!(node.is_ok());
+        assert!(node.unwrap().as_fixed_leaf(2).is_some());
     }
 
     #[test]
@@ -2189,17 +2214,20 @@ mod node_codec {
     }
 
     #[test]
-    fn repeated_interior_get_shares_child_ids() {
+    fn repeated_interior_get_shares_bytes() {
         let fixture = Fixture::new();
         let id = fixture.install(&interior_golden());
         let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
         let first = cache.get(id).unwrap();
         let second = cache.get(id).unwrap();
-        assert!(Rc::ptr_eq(
-            &first.shared_child_ids(),
-            &second.shared_child_ids()
-        ));
-        assert_eq!(second.references(), &[7, 8, 9]);
+        assert!(Rc::ptr_eq(&first.bytes, &second.bytes));
+        let interior = second.as_interior().unwrap();
+        assert_eq!(
+            (0..3)
+                .map(|index| interior.child(index))
+                .collect::<Vec<_>>(),
+            [7, 8, 9]
+        );
         cache.release_all().unwrap();
     }
 
@@ -2374,6 +2402,76 @@ mod read_path {
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
         assert!(fixture.bm.lock().unwrap().checkpoint().is_ok());
         engine::dispose_table(table).unwrap();
+    }
+
+    // `has` is Java `Table.hasRecord` parity: descend once and check key
+    // presence. It must never open an indirect record's ChainedBuffer.
+    #[test]
+    fn has_does_not_read_a_corrupt_indirect_chain() {
+        let fixture = Fixture::new();
+        let table = fixture.open_variable(-1);
+        let body = vec![0x5a; 239];
+        let (root, inserted) = engine::put_body(table, 7, &body).unwrap();
+        assert!(inserted);
+        let mut bytes = {
+            let mut bm = fixture.bm.lock().unwrap();
+            let bytes = bm.get_buffer(root).unwrap();
+            bm.release_buffer(root, &bytes, false, false).unwrap();
+            bytes
+        };
+        assert_eq!(bytes[0], 1, "root must be a variable leaf");
+        let record_offset = i32::from_be_bytes(bytes[21..25].try_into().unwrap()) as usize;
+        assert_eq!(bytes[25], 1, "record must be indirect");
+        put_i32(&mut bytes, record_offset, i32::MAX);
+        fixture.replace(root, &bytes);
+
+        assert_eq!(engine::has_key(table, 7), Ok(true));
+        assert_eq!(engine::get_body(table, 7), Err(GN_E_INTERNAL));
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+        assert!(fixture.bm.lock().unwrap().checkpoint().is_ok());
+        engine::dispose_table(table).unwrap();
+    }
+
+    #[test]
+    fn has_reports_missing_keys_in_fixed_and_variable_trees() {
+        let fixture = Fixture::new();
+        let root = install_tree(&fixture);
+        let fixed = fixture.open(root);
+        assert_eq!(engine::has_key(fixed, -8), Ok(true));
+        assert_eq!(engine::has_key(fixed, 100), Ok(false));
+        engine::dispose_table(fixed).unwrap();
+
+        let variable = fixture.open_variable(-1);
+        engine::put_body(variable, 1, b"a").unwrap();
+        engine::put_body(variable, 3, b"c").unwrap();
+        assert_eq!(engine::has_key(variable, 3), Ok(true));
+        assert_eq!(engine::has_key(variable, 2), Ok(false));
+        engine::dispose_table(variable).unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+        assert!(fixture.bm.lock().unwrap().checkpoint().is_ok());
+    }
+
+    #[test]
+    fn has_tracks_put_and_delete_in_fixed_and_variable_trees() {
+        let fixture = Fixture::new();
+        let variable = fixture.open_variable(-1);
+        assert_eq!(engine::has_key(variable, 5), Ok(false));
+        engine::put_body(variable, 5, b"x").unwrap();
+        assert_eq!(engine::has_key(variable, 5), Ok(true));
+        engine::delete_key(variable, 5).unwrap();
+        assert_eq!(engine::has_key(variable, 5), Ok(false));
+        engine::dispose_table(variable).unwrap();
+
+        let root = install_tree(&fixture);
+        let fixed = fixture.open(root);
+        assert_eq!(engine::has_key(fixed, 42), Ok(false));
+        engine::put_body(fixed, 42, b"zz").unwrap();
+        assert_eq!(engine::has_key(fixed, 42), Ok(true));
+        engine::delete_key(fixed, 42).unwrap();
+        assert_eq!(engine::has_key(fixed, 42), Ok(false));
+        engine::dispose_table(fixed).unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+        assert!(fixture.bm.lock().unwrap().checkpoint().is_ok());
     }
 
     #[test]
@@ -3369,6 +3467,15 @@ mod statistics {
         let tree = Tree::fixed(&[&[1, 2]]);
         let mut bytes = tree.raw(tree.root);
         put_i64(&mut bytes, LEAF_HEADER + 10, 1);
+        tree.replace(tree.root, &bytes);
+        tree.assert_consistent(false);
+    }
+
+    #[test]
+    fn fixed_leaf_out_of_order_keys_fail_consistency() {
+        let tree = Tree::fixed(&[&[1, 2]]);
+        let mut bytes = tree.raw(tree.root);
+        put_i64(&mut bytes, LEAF_HEADER + 10, 0);
         tree.replace(tree.root, &bytes);
         tree.assert_consistent(false);
     }

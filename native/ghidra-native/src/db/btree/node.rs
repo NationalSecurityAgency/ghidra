@@ -48,7 +48,6 @@ struct CachedNode {
     bytes: Rc<RefCell<Vec<u8>>>,
     original_bytes: Rc<RefCell<Option<Vec<u8>>>>,
     dirty: Rc<Cell<bool>>,
-    child_ids: Rc<Vec<i32>>,
     created: bool,
     deleted: bool,
 }
@@ -61,7 +60,6 @@ pub(crate) struct Node {
     pub(super) bytes: Rc<RefCell<Vec<u8>>>,
     original_bytes: Rc<RefCell<Option<Vec<u8>>>>,
     dirty: Rc<Cell<bool>>,
-    child_ids: Rc<Vec<i32>>,
 }
 
 impl Node {
@@ -71,23 +69,24 @@ impl Node {
     }
 
     pub(super) fn from_bytes(buffer_id: i32, bytes: Vec<u8>) -> Result<Self, i32> {
-        let child_ids = Self::parse(buffer_id, &bytes)?;
-        Ok(Self::from_validated(buffer_id, bytes, child_ids))
+        Self::parse(buffer_id, &bytes)?;
+        Ok(Self::from_validated(buffer_id, bytes))
     }
 
-    fn from_validated(buffer_id: i32, bytes: Vec<u8>, child_ids: Rc<Vec<i32>>) -> Self {
+    fn from_validated(buffer_id: i32, bytes: Vec<u8>) -> Self {
         Node {
             buffer_id,
             bytes: Rc::new(RefCell::new(bytes)),
             original_bytes: Rc::new(RefCell::new(None)),
             dirty: Rc::new(Cell::new(false)),
-            child_ids,
         }
     }
 
     /// Validate before taking ownership so a caller can clean-release the
     /// original Bm buffer on a parse error without making another working copy.
-    fn parse(_buffer_id: i32, bytes: &[u8]) -> Result<Rc<Vec<i32>>, i32> {
+    /// Structural sizes and the type are checked here; separator/key order and
+    /// child ids are validated by `stats::check_tree` instead of on every read.
+    fn parse(_buffer_id: i32, bytes: &[u8]) -> Result<(), i32> {
         if bytes.len() < NODE_HEADER_SIZE {
             return Err(internal("truncated node header"));
         }
@@ -96,7 +95,6 @@ impl Node {
             return Err(internal("negative node key count"));
         }
         let key_count = key_count as usize;
-        let mut child_ids = Vec::new();
         match bytes[0] {
             0 => {
                 let count = key_count
@@ -104,17 +102,6 @@ impl Node {
                     .ok_or_else(|| internal("node key count overflow"))?;
                 if count > bytes.len() - NODE_HEADER_SIZE {
                     return Err(internal("interior entries exceed buffer"));
-                }
-                let mut previous = None;
-                for index in 0..key_count {
-                    let offset = NODE_HEADER_SIZE + index * INTERIOR_ENTRY_SIZE;
-                    let key = read_i64(&bytes, offset);
-                    let child = read_i32(&bytes, offset + KEY_SIZE);
-                    if child < 0 || previous.is_some_and(|last| key <= last) {
-                        return Err(internal("invalid interior separator or child id"));
-                    }
-                    previous = Some(key);
-                    child_ids.push(child);
                 }
             }
             2 => {
@@ -158,8 +145,8 @@ impl Node {
                 }
             }
             _ => return Err(internal("unsupported or corrupt node type")),
-        };
-        Ok(Rc::new(child_ids))
+        }
+        Ok(())
     }
 
     pub(super) fn key_count(&self) -> usize {
@@ -205,16 +192,6 @@ impl Node {
             .then(|| std::cell::Ref::map(original, |bytes| bytes.as_ref().unwrap()))
     }
 
-    #[cfg(test)]
-    pub(super) fn shared_child_ids(&self) -> &Rc<Vec<i32>> {
-        &self.child_ids
-    }
-
-    #[cfg(test)]
-    pub(super) fn references(&self) -> &[i32] {
-        &self.child_ids
-    }
-
     pub(super) fn as_interior(&self) -> Option<Interior<'_>> {
         (self.bytes.borrow()[0] == 0).then_some(Interior { node: self })
     }
@@ -240,12 +217,8 @@ impl Node {
         if end.is_none_or(|end| end > bytes.len()) {
             return None;
         }
-        for index in 1..key_count {
-            let offset = FIXED_LEAF_HEADER_SIZE + (index - 1) * entry_size;
-            if read_i64(&bytes, offset) >= read_i64(&bytes, offset + entry_size) {
-                return None;
-            }
-        }
+        // Key order is not rescanned here: every read-path opening would repeat
+        // an O(keyCount) scan. `stats::check_tree` remains the order validator.
         Some(FixedLeaf {
             node: self,
             entry_size,
@@ -331,7 +304,6 @@ impl NodeCache {
                 bytes: Rc::clone(&cached.bytes),
                 original_bytes: Rc::clone(&cached.original_bytes),
                 dirty: Rc::clone(&cached.dirty),
-                child_ids: Rc::clone(&cached.child_ids),
             });
         }
         let node = {
@@ -342,15 +314,14 @@ impl NodeCache {
             // Keep one working buffer. Its original snapshot is taken lazily by
             // Node::bytes_mut before the first mutation; Bm retains the pin.
             match Node::parse(id, &bytes) {
-                Ok(child_ids) => {
-                    let node = Node::from_validated(id, bytes, child_ids);
+                Ok(()) => {
+                    let node = Node::from_validated(id, bytes);
                     self.nodes.insert(
                         id,
                         CachedNode {
                             bytes: Rc::clone(&node.bytes),
                             original_bytes: Rc::clone(&node.original_bytes),
                             dirty: Rc::clone(&node.dirty),
-                            child_ids: Rc::clone(&node.child_ids),
                             created: false,
                             deleted: false,
                         },
@@ -403,7 +374,6 @@ impl NodeCache {
                     Rc::clone(&node.original_bytes)
                 },
                 dirty: Rc::clone(&node.dirty),
-                child_ids: Rc::clone(&node.child_ids),
                 created: true,
                 deleted: false,
             },

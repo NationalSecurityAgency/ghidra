@@ -754,8 +754,38 @@ fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32,
     Ok((root, inserted))
 }
 
+/// Java `Table.hasRecord` parity: presence only. Descend once and check the
+/// leaf's key index; never read a body or open an indirect record's chain.
 pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
-    with_engine_mut(table, |engine| Ok(lookup_body(engine, key)?.is_some()))
+    with_engine_mut(table, |engine| {
+        if engine.root < 0 {
+            return Ok(false);
+        }
+        let root = engine.root;
+        let length = engine
+            .fixed_length
+            .is_some()
+            .then(|| record_length(engine))
+            .transpose()?;
+        with_node_cache(engine, |cache| {
+            let node = cursor::find_leaf(cache, root, key)?;
+            let found = match length {
+                Some(length) => {
+                    node.as_fixed_leaf(length)
+                        .ok_or_else(|| internal("invalid fixed leaf or record length"))?
+                        .key_index(key)
+                        >= 0
+                }
+                None => {
+                    node.as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid variable leaf"))?
+                        .key_index(key)
+                        >= 0
+                }
+            };
+            Ok(found)
+        })
+    })
 }
 
 fn interior_max_keys(node: &super::Node) -> Result<usize, i32> {

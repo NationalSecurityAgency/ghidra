@@ -207,7 +207,7 @@ fn first_index(leaf: &Leaf<'_>, key: i64, direction: Direction) -> Option<usize>
 /// Descend from the root with an allocation-free visited stack. Duplicate
 /// detection stays linear over the current path; a path longer than the fixed
 /// capacity is a corrupt tree rather than a legitimate one.
-fn find_leaf(cache: &mut NodeCache, root: i32, key: i64) -> Result<Node, i32> {
+pub(super) fn find_leaf(cache: &mut NodeCache, root: i32, key: i64) -> Result<Node, i32> {
     let mut id = root;
     let mut visited = [0i32; MAX_DESCENT];
     let mut depth = 0usize;
