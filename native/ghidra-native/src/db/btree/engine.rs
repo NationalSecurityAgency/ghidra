@@ -626,7 +626,7 @@ fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32,
                 // grow in place. Reuse its entry space before considering split.
                 leaf.remove(index as usize)?;
                 inserted = false;
-                index = -(leaf.key_index(key) + 1);
+                index = leaf.key_index(key);
             }
             let mut index = -(index + 1) as usize;
             if leaf.insert(index, key, body)? {

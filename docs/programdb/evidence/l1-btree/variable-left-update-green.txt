@@ -1,0 +1,9 @@
+   Compiling ghidra_native v0.1.0 (D:\prog\github\ghidra-l1btree\native\ghidra-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.45s
+     Running unittests src\lib.rs (target\debug\build\ghidra_native/17d106901267c665\out\ghidra_native-17d106901267c665.exe)
+
+running 1 test
+test db::btree::tests::variable_leaf::oversized_update_in_left_half_reinserts_without_losing_neighbors ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 333 filtered out; finished in 0.01s
+

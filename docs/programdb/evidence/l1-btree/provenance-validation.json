@@ -1,0 +1,86 @@
+{
+  "result": "PASS",
+  "base": "32bd84c34697317b6bd98cc5248852aee2d1d03d",
+  "programdb": {
+    "nativeRuns": "3/3",
+    "sections": "8/8",
+    "knownNd": 0,
+    "decompiled": 86,
+    "fallbackWarnings": 0
+  },
+  "recovery": {
+    "cases": "10/10",
+    "attempts": 10,
+    "treeVerification": "10/10",
+    "nativeFallbackWarnings": 0,
+    "javaControlFallbacks": 2
+  },
+  "focused": {
+    "schemaRED": "2 tests, 1 failure",
+    "schemaGREEN": "2 tests, 0 failures",
+    "variableUpdateRED": "0 passed, 1 failed",
+    "variableUpdateGREEN": "1 passed, 0 failed",
+    "cargoLib": "334 passed, 0 failed",
+    "recoverySelfTest": "PASS"
+  },
+  "currentSourceSha256": {
+    "Ghidra\\Framework\\DB\\build\\libs\\DB.jar": "B08C35DFF44043D54C45D29B906384B3C91AF3A0E577EF14CA1BA77D09A92071",
+    "Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar": "3BD8A36A5C79AC1DE1CCD9F6416FC9499E3793FD8E1513434F9781358197363F",
+    "native\\ghidra-native\\target-l1table\\release\\ghidra_native.dll": "829EDCA657B35F1A144BAF257188CD467CC8A2EA05DE31A604345B61D6F6944C",
+    "Ghidra\\Framework\\SoftwareModeling\\src\\main\\java\\ghidra\\program\\database\\references\\RefListV0.java": "300D3C07913FA8C6918EEAEC13F6C2FB08DC91960CD06A574F996B3DDDD7FC4A",
+    "native\\ghidra-native\\src\\db\\btree\\engine.rs": "BAF2658F01CE2377B6926F7C9C06C787353720C15EF76EC96BD2114DD18E7038",
+    "docs\\programdb\\tools\\B1OpenCycleScript.java": "762F947807337525208F0AD61D67BAA51B17CEE56F6F4F28B6084F021B18A94C",
+    "docs\\programdb\\tools\\run-l1-btree-recovery.ps1": "8E38D568038BE8A0F79FC1E9AE88212006128985A43D94EAA5956EA52F1F77FD"
+  },
+  "currentArtifactSha256": {
+    "Ghidra\\Framework\\DB\\build\\libs\\DB.jar": "B08C35DFF44043D54C45D29B906384B3C91AF3A0E577EF14CA1BA77D09A92071",
+    "Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar": "3BD8A36A5C79AC1DE1CCD9F6416FC9499E3793FD8E1513434F9781358197363F",
+    "native\\ghidra-native\\target-l1table\\release\\ghidra_native.dll": "829EDCA657B35F1A144BAF257188CD467CC8A2EA05DE31A604345B61D6F6944C"
+  },
+  "recordedRuntimeHashes": {
+    "programdb": [
+      {
+        "Path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\DB\\build\\libs\\DB.jar",
+        "Length": 446398,
+        "SHA256": "445CA046969864A4572DC153BA5EE98BA7502E987A7FB929808B58753A399B88"
+      },
+      {
+        "Path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar",
+        "Length": 4951172,
+        "SHA256": "3BD8A36A5C79AC1DE1CCD9F6416FC9499E3793FD8E1513434F9781358197363F"
+      },
+      {
+        "Path": "D:\\prog\\github\\ghidra-l1btree\\native\\ghidra-native\\target-l1table\\release\\ghidra_native.dll",
+        "Length": 851968,
+        "SHA256": "CBF0559EA1BA3C33A7028E3E350FD44DE5F897986DC19F7E115DB214C29D9CCD"
+      }
+    ],
+    "recovery": [
+      {
+        "Path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\DB\\build\\libs\\DB.jar",
+        "Length": 446398,
+        "SHA256": "DD03AFB802C19136085AA275FA4A13BC0A3619B48AA6BCD4915735F2B5D0E912"
+      },
+      {
+        "Path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar",
+        "Length": 4951172,
+        "SHA256": "3BD8A36A5C79AC1DE1CCD9F6416FC9499E3793FD8E1513434F9781358197363F"
+      },
+      {
+        "Path": "D:\\prog\\github\\ghidra-l1btree\\native\\ghidra-native\\target-l1table\\release\\ghidra_native.dll",
+        "Length": 851968,
+        "SHA256": "CBF0559EA1BA3C33A7028E3E350FD44DE5F897986DC19F7E115DB214C29D9CCD"
+      }
+    ]
+  },
+  "rerunDecision": "Full ProgramDB/recovery gates retained: post-gate changes are limited to recovery runtime-project placement/transient-file cleanup and runner self-test; both product fixes were restored exactly and re-proved RED-to-GREEN. Release rebuild hashes may differ from recorded gate artifacts; source behavior was not changed.",
+  "scope": {
+    "mainTrackedProductChanges": 0,
+    "productionSwitchesDefaultFalse": [
+      "ghidra.db.nativeBufferMgr.enabled",
+      "ghidra.db.nativeManaged.enabled",
+      "ghidra.db.nativeTable.enabled"
+    ],
+    "comparatorUnchanged": true
+  }
+}

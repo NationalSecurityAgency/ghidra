@@ -1,0 +1,27 @@
+﻿[
+    {
+        "Name":  "change.1.gbf",
+        "Length":  65536,
+        "LastWriteTimeUtc":  "\/Date(1796023801025)\/"
+    },
+    {
+        "Name":  "checkout.dat",
+        "Length":  282,
+        "LastWriteTimeUtc":  "\/Date(1796023811784)\/"
+    },
+    {
+        "Name":  "db.2.gbf",
+        "Length":  2195456,
+        "LastWriteTimeUtc":  "\/Date(1796023801046)\/"
+    },
+    {
+        "Name":  "history.dat",
+        "Length":  52,
+        "LastWriteTimeUtc":  "\/Date(1796023801058)\/"
+    },
+    {
+        "Name":  "ver.1.gbf",
+        "Length":  147456,
+        "LastWriteTimeUtc":  "\/Date(1796023801044)\/"
+    }
+]

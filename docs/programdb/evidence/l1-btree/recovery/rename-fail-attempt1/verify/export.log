@@ -1,0 +1,77 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1995 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:354) 
+INFO  Headless startup complete (3992 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\docs\programdb\tools
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\rename-fail-attempt1\project\proj1   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\rename-fail-attempt1\project\proj1   (DefaultProject.java:118) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:304) 
+DEBUG Initialize Language 540ms (220ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=11   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=2   (BufferMgr.java:629) 
+INFO  REPORT: Processing project file: /WinHelloCPP.exe   (HeadlessAnalyzer.java:1202) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:629) 
+INFO  REPORT: Execute script: ExportStateScript.java '-jsonOut' 'D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\rename-fail-attempt1\verify\state.json'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\ExportStateScript.java   (HeadlessAnalyzer.java:594) 
+INFO  ExportStateScript.java> EXPORT functions 86   (ExportStateScript.java:260) 
+INFO  ExportStateScript.java> EXPORT symbols 948   (ExportStateScript.java:295) 
+INFO  ExportStateScript.java> EXPORT instructions 3045   (ExportStateScript.java:327) 
+INFO  ExportStateScript.java> EXPORT references 1232   (ExportStateScript.java:364) 
+INFO  ExportStateScript.java> EXPORT dataTypes 272   (ExportStateScript.java:390) 
+INFO  ExportStateScript.java> EXPORT definedData 1094   (ExportStateScript.java:409) 
+INFO  ExportStateScript.java> EXPORT decompiled 86   (ExportStateScript.java:517) 
+INFO  ExportStateScript.java> EXPORT_DONE D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\rename-fail-attempt1\verify\state.json   (ExportStateScript.java:134) 
+INFO  L1-B1 native change-map backend ACTIVE   (NativeChangeMapBackend.java:117) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=12   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=12   (BufferMgr.java:629) 
+INFO  REPORT: Save succeeded for processed file: /WinHelloCPP.exe   (HeadlessAnalyzer.java:1238) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=179609   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=984   (BufferMgr.java:629) 
+[L0] nativeBufferMgr downcalls=180672
+[L0] nativeBufferMgr downcalls=180672

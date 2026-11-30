@@ -1,0 +1,3 @@
+@echo off
+call "D:\prog\github\ghidra\Ghidra\RuntimeScripts\support\analyzeHeadless.bat" "D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\prepared\project" "proj1" "-noanalysis" "-scriptPath" "D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\ghidra_scripts;D:\prog\github\ghidra-l1btree\docs\programdb\tools" "-postScript" "BTreeRecoveryDriver.java" "-mode" "seed" "-commit" "v3"
+exit /b %errorlevel%

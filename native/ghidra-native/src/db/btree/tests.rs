@@ -1575,6 +1575,42 @@ mod variable_leaf {
     }
 
     #[test]
+    fn oversized_update_in_left_half_reinserts_without_losing_neighbors() {
+        let records: Vec<_> = (0..10).map(|key| (key, patterned(80, key as u8))).collect();
+        let fixture = Fixture::new();
+        let root = fixture.install(&variable_leaf(&records, -1, -1));
+        let mut tree = Tree::from_fixture(fixture, root);
+        let replacement = patterned(238, 55);
+        {
+            let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+            let node = cache.get(root).unwrap();
+            let leaf = node.as_var_leaf(&cache).unwrap();
+            assert!(!leaf.can_update(1, replacement.len()));
+            cache.release_all().unwrap();
+        }
+        tree.put(1, &replacement, false);
+        let children = tree.children_of(tree.root);
+        assert_eq!(
+            children.iter().map(|entry| entry.0).collect::<Vec<_>>(),
+            [0, 4]
+        );
+        assert_eq!(
+            tree.entries(children[0].1)
+                .iter()
+                .map(|entry| entry.0)
+                .collect::<Vec<_>>(),
+            [0, 1, 2, 3]
+        );
+        assert_eq!(
+            engine::get_body(tree.table, 1),
+            Ok(Some(replacement.clone()))
+        );
+        let mut model: BTreeMap<_, _> = records.into_iter().collect();
+        model.insert(1, replacement);
+        tree.check_model(&model);
+    }
+
+    #[test]
     fn failed_chain_creation_rolls_back_node_bytes_and_allocation() {
         let mut tree = Tree::new();
         let original = patterned(70, 11);

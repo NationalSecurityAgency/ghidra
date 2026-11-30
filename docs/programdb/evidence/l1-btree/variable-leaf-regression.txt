@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src\lib.rs (target\debug\build\ghidra_native/17d106901267c665\out\ghidra_native-17d106901267c665.exe)
+
+running 20 tests
+test db::btree::tests::variable_leaf::aborted_operation_reclaims_a_successfully_created_chain ... ok
+test db::btree::tests::variable_leaf::direct_indirect_updates_replace_storage_and_delete_the_old_chain ... ok
+test db::btree::tests::variable_leaf::abort_cleanup_failure_does_not_replace_the_operation_error_or_leak_buffers ... ok
+test db::btree::tests::variable_leaf::empty_variable_delete_preserves_the_existing_error_contract ... ok
+test db::btree::tests::variable_leaf::golden_type1_bytes_and_reverse_payload_round_trip ... ok
+test db::btree::tests::variable_leaf::aborted_update_preserves_the_retired_chain_until_publication ... ok
+test db::btree::tests::variable_leaf::oversized_update_reinserts_and_splits_without_losing_neighbors ... ok
+test db::btree::tests::variable_leaf::failed_chain_creation_preserves_existing_indirect_record_without_leaks ... ok
+test db::btree::tests::variable_leaf::failed_chain_creation_rolls_back_node_bytes_and_allocation ... ok
+test db::btree::tests::variable_leaf::failed_node_publication_preserves_retired_chains_and_quarantines_table ... ok
+test db::btree::tests::variable_leaf::oversized_update_in_left_half_reinserts_without_losing_neighbors ... ok
+test db::btree::tests::variable_leaf::aborted_leaf_deletion_preserves_all_chains_until_publication ... ok
+test db::btree::tests::variable_leaf::removing_records_and_the_last_leaf_deletes_every_indirect_chain ... ok
+test db::btree::tests::variable_leaf::aborted_remove_preserves_the_retired_chain_until_publication ... ok
+test db::btree::tests::variable_leaf::retired_chain_cleanup_failure_occurs_after_publication_and_quarantines_table ... ok
+test db::btree::tests::variable_leaf::sparse_and_empty_bodies_are_opaque_in_direct_and_indirect_storage ... ok
+test db::btree::tests::variable_leaf::root_split_propagates_the_new_lower_minimum_and_preserves_bodies ... ok
+test db::btree::tests::variable_leaf::split_uses_payload_midpoint_and_corrects_right_offsets ... ok
+test db::btree::tests::variable_leaf::threshold_238_is_direct_and_239_uses_a_chain ... ok
+test db::btree::tests::variable_leaf::deterministic_random_variable_operations_match_model_and_reopen ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 314 filtered out; finished in 0.10s
+

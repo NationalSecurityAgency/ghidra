@@ -1,0 +1,1 @@
+PASS: Java control produced the expected fallback in both phases; no unsupported-recovery WARN

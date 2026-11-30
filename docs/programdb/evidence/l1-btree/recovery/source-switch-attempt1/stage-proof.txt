@@ -1,0 +1,3 @@
+source-switch valid=1 file=snapshotA.grf
+source-switch valid=0 (checked reflected path; delete lock held)
+source-switch deleted=true

@@ -1,0 +1,129 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1961 ms)   (ClassSearcher.java:135) 
+INFO  Headless startup complete (3841 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\docs\programdb\tools
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra-l1btree\build\l1-btree-programdb\java-golden\project\proj1   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra-l1btree\build\l1-btree-programdb\java-golden\project\proj1   (DefaultProject.java:118) 
+DEBUG Initialize Language 550ms (225ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619) 
+INFO  REPORT: Processing project file: /WinHelloCPP.exe   (HeadlessAnalyzer.java:1202) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619) 
+INFO  REPORT: Execute script: B1OpenCycleScript.java '-expectNative' 'false' '-defaultsProbe' 'true'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra-l1btree\docs\programdb\tools\B1OpenCycleScript.java   (HeadlessAnalyzer.java:594) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=ADDRESS MAP supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Arrays supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Bookmark Types supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Bookmarks0 supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Bookmarks1 supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Built-in datatypes supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Calling Conventions supported=false storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Categories supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Comment History supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Comments supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Component Data Types supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Composite Data Types supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=ContextTable supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=DT_PARENT_CHILD supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Data supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Data Type Archive IDs supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=DataTypeManager supported=false storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Default Settings supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Default Settings Names supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Enumeration Data Types supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Enumeration Values supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Equate References supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Equates supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=FROM REFS supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=File Bytes supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Fragment Table0 supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Function Data supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Function Definitions supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Function Parameters supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Instance Settings supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Instance Settings Names supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Instructions supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Label History supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Memory Blocks supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Metadata supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Module Table0 supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Parent/Child Relationships0 supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Pointers supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Program supported=false storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Properties supported=false storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Property Map - CallFixup supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Property Map - Lengths supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Property Table supported=false storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Prototypes supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - AddressSet - CodeMap supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - AddressSet - PreFunctionMatch supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - Fragment Addresses0 supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - Register_FS_OFFSET supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - SCOPE ADDRESSES supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Relocations supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Sub Memory Blocks supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Symbols supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=TO REFS supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Thunk Functions supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Trees supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Typedefs supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Variable Storage supported=true storage=JAVA   (B1OpenCycleScript.java:238) 
+INFO  B1OpenCycleScript.java> B1_NATIVE_TABLES eligible=52 native=0 tableCalls=0   (B1OpenCycleScript.java:245) 
+INFO  B1OpenCycleScript.java> B1_DEFAULTS L0=false B1=false T1=false impl=JAVA nativeHandleCalls=0 nativeTables=0   (B1OpenCycleScript.java:68) 
+INFO  REPORT: Execute script: ExportStateScript.java '-jsonOut' 'D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\programdb\java-golden\state.json'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\ExportStateScript.java   (HeadlessAnalyzer.java:594) 
+INFO  ExportStateScript.java> EXPORT functions 86   (ExportStateScript.java:260) 
+INFO  ExportStateScript.java> EXPORT symbols 948   (ExportStateScript.java:295) 
+INFO  ExportStateScript.java> EXPORT instructions 3045   (ExportStateScript.java:327) 
+INFO  ExportStateScript.java> EXPORT references 1232   (ExportStateScript.java:364) 
+INFO  ExportStateScript.java> EXPORT dataTypes 272   (ExportStateScript.java:390) 
+INFO  ExportStateScript.java> EXPORT definedData 1094   (ExportStateScript.java:409) 
+INFO  ExportStateScript.java> EXPORT decompiled 86   (ExportStateScript.java:517) 
+INFO  ExportStateScript.java> EXPORT_DONE D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\programdb\java-golden\state.json   (ExportStateScript.java:134) 
+INFO  REPORT: Save succeeded for processed file: /WinHelloCPP.exe   (HeadlessAnalyzer.java:1238) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:619) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:619) 

@@ -12,6 +12,7 @@ if (-not $Evidence) {
     $Evidence = if ($SelfTestOnly) { Join-Path $recoveryRoot 'evidence\self-test' }
         else { Join-Path $recoveryRoot 'evidence' }
 }
+$Evidence = [IO.Path]::GetFullPath($Evidence)
 New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
 $build = Join-Path $recoveryRoot $(if ($SelfTestOnly) { 'self-test-work' } else { 'matrix-work' })
 $gradle = Join-Path $repo 'gradlew.bat'
@@ -19,16 +20,24 @@ $native = Join-Path $repo 'native\ghidra-native'
 $releaseDll = Join-Path $native 'target-l1table\release\ghidra_native.dll'
 $mainJar = Join-Path $main 'Ghidra\Framework\DB\build\libs\DB.jar'
 $mainDll = Join-Path $main 'Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll'
+$mainModelingJar = Join-Path $main 'Ghidra\Framework\SoftwareModeling\build\libs\SoftwareModeling.jar'
 $wtJar = Join-Path $repo 'Ghidra\Framework\DB\build\libs\DB.jar'
+$wtModelingJar = Join-Path $repo 'Ghidra\Framework\SoftwareModeling\build\libs\SoftwareModeling.jar'
 $wtDll = $releaseDll
 $backup = Join-Path $build 'runtime-backup'
 
 function Restore-Backup([string]$Path) {
     Copy-Item (Join-Path $Path 'DB.jar') $mainJar -Force
     Copy-Item (Join-Path $Path 'ghidra_native.dll') $mainDll -Force
+    $modelingBackup = Join-Path $Path 'SoftwareModeling.jar'
+    $hasModelingBackup = Test-Path -LiteralPath $modelingBackup
+    if ($hasModelingBackup) { Copy-Item $modelingBackup $mainModelingJar -Force }
     if ((Get-FileHash $mainJar).Hash -ne (Get-FileHash (Join-Path $Path 'DB.jar')).Hash -or
-        (Get-FileHash $mainDll).Hash -ne (Get-FileHash (Join-Path $Path 'ghidra_native.dll')).Hash) { throw 'runtime restore mismatch' }
-    Get-Item $mainJar,$mainDll | ForEach-Object {
+        (Get-FileHash $mainDll).Hash -ne (Get-FileHash (Join-Path $Path 'ghidra_native.dll')).Hash -or
+        ($hasModelingBackup -and (Get-FileHash $mainModelingJar).Hash -ne (Get-FileHash $modelingBackup).Hash)) { throw 'runtime restore mismatch' }
+    $restored = @(Get-Item $mainJar,$mainDll)
+    if ($hasModelingBackup) { $restored += Get-Item $mainModelingJar }
+    $restored | ForEach-Object {
         [pscustomobject]@{ Path=$_.FullName; Length=$_.Length; SHA256=(Get-FileHash $_.FullName).Hash }
     } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Path 'restored-hashes.json')
 }
@@ -38,7 +47,8 @@ if (Test-Path $build) { Remove-Item -Recurse -Force $build }
 New-Item -ItemType Directory -Path $backup | Out-Null
 Copy-Item $mainJar (Join-Path $backup 'DB.jar')
 Copy-Item $mainDll (Join-Path $backup 'ghidra_native.dll')
-Get-Item $mainJar,$mainDll | ForEach-Object {
+Copy-Item $mainModelingJar (Join-Path $backup 'SoftwareModeling.jar')
+Get-Item $mainJar,$mainDll,$mainModelingJar | ForEach-Object {
     [pscustomobject]@{ Path=$_.FullName; Length=$_.Length; SHA256=(Get-FileHash $_.FullName).Hash }
 } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $backup 'original-hashes.json')
 $toolsDir = Join-Path $repo 'docs\programdb\tools'
@@ -111,6 +121,7 @@ function Invoke-Headless([string]$Project, [string[]]$ScriptArgs, [string]$Log, 
     $p = Start-Process cmd.exe -ArgumentList @('/d', '/c', "`"$cmdFile`"") -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
     $text = [IO.File]::ReadAllText($out) + [IO.File]::ReadAllText($err)
     [IO.File]::WriteAllText($Log, $text)
+    Remove-Item -LiteralPath $out,$err -Force -ErrorAction SilentlyContinue
     if ($p.ExitCode -ne 0 -or $text -match 'REPORT SCRIPT ERROR') { throw "headless failure exit=$($p.ExitCode) log=$Log" }
     if ($ScriptArgs -contains 'B2CrashRecoveryDriver.java' -and
         $text -notmatch 'B2_(RESULT PASS|PREPARE_SAVED|SNAPSHOT_DONE)') { throw "missing exact B2 process marker: $Log" }
@@ -152,6 +163,7 @@ function Stop-Child([string]$RunId, [string]$Dir) {
     if (Test-Path "$Dir\child.stderr") { $text += Read-SharedText "$Dir\child.stderr" }
     [IO.File]::WriteAllText("$Dir\child.log", $text)
     @($javas | Select-Object ProcessId,CommandLine) | ConvertTo-Json | Set-Content -Encoding UTF8 "$Dir\killed-jvm.json"
+    Remove-Item -LiteralPath "$Dir\child.stdout","$Dir\child.stderr" -Force -ErrorAction SilentlyContinue
 }
 function Wait-Stage([string]$Dir, [string]$Stage, [int]$Seconds = 90) {
     $deadline=(Get-Date).AddSeconds($Seconds)
@@ -242,17 +254,17 @@ $originalBuildId = if ($hadBuildId) { [IO.File]::ReadAllBytes($buildId) } else {
 try {
     Invoke-Logged "$Evidence\cargo-build.txt" 'cargo' @('build','--release','--target-dir','target-l1table') $native
     if ((Get-FileHash $wtDll).Hash -ne (Get-FileHash $releaseDll).Hash) { throw 'release DLL selection mismatch' }
-    Invoke-Logged "$Evidence\gradle-db-jar.txt" $gradle @('-p',$repo,':DB:jar','--configure-on-demand','--console=plain') $repo
+    Invoke-Logged "$Evidence\gradle-db-jar.txt" $gradle @('-p',$repo,':DB:jar',':SoftwareModeling:jar','--configure-on-demand','--console=plain') $repo
     # The module has no declared resources, so Gradle may clean a stale test-only
     # build-id file. Add the matching release hash to the freshly built jar itself.
     New-Item -ItemType Directory -Force -Path (Split-Path $buildId -Parent) | Out-Null
     $dllHash = (Get-FileHash $wtDll).Hash
     [IO.File]::WriteAllText($buildId, "ghidra.native.kernel.sha256=$dllHash`n")
     Invoke-Logged "$Evidence\jar-build-id.txt" 'jar.exe' @('uf',$wtJar,'-C',(Split-Path $buildId -Parent),'ghidra_native_build.properties') $repo
-    Get-Item $wtJar,$wtDll | ForEach-Object {
+    Get-Item $wtJar,$wtModelingJar,$wtDll | ForEach-Object {
         [pscustomobject]@{ Path=$_.FullName; Length=$_.Length; SHA256=(Get-FileHash $_.FullName).Hash }
     } | ConvertTo-Json | Set-Content -Encoding UTF8 "$Evidence\runtime-hashes.json"
-    Copy-Item $wtJar $mainJar -Force; Copy-Item $wtDll $mainDll -Force
+    Copy-Item $wtJar $mainJar -Force; Copy-Item $wtModelingJar $mainModelingJar -Force; Copy-Item $wtDll $mainDll -Force
     $dumpbin = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $dumpbin) { throw 'dumpbin.exe not found' }
     $exports = & $dumpbin.FullName /exports $wtDll
@@ -350,7 +362,8 @@ try {
             $dir = Join-Path $Evidence ($case.Name + '-attempt' + $attempt)
             if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            $project = Join-Path $dir 'project'; Copy-Item $prepared $project -Recurse
+            # Runtime projects belong to the ignored build tree; Evidence keeps text only.
+            $project = Join-Path $build "$($case.Name)-attempt$attempt\project"; Copy-Item $prepared $project -Recurse
             $p=$null; $lock=$null
             try {
                 $mode = if ($case.Name -eq 'a-write' -or $case.Name -eq 'b-write') { 'ab-write' } else { $case.Name }
@@ -453,7 +466,7 @@ try {
     }
     $results | ConvertTo-Json | Set-Content -Encoding UTF8 "$Evidence\attempts.json"
     $javaDir = Join-Path $Evidence 'java-control'; if (Test-Path $javaDir) { Remove-Item -Recurse -Force $javaDir }; New-Item -ItemType Directory $javaDir | Out-Null
-    $javaProject = Join-Path $javaDir 'project'; Copy-Item $prepared $javaProject -Recurse
+    $javaProject = Join-Path $build 'java-control\project'; Copy-Item $prepared $javaProject -Recurse
     Invoke-Headless $javaProject @('-process','WinHelloCPP.exe','-postScript','B2CrashRecoveryDriver.java','-runDir',$javaDir,'-mode','snapshot','-comment','B2-JAVA','-expectNative','false') "$javaDir\snapshot.log" 'java' | Out-Null
     Invoke-Headless $javaProject @('-process','WinHelloCPP.exe','-postScript','B2CrashRecoveryDriver.java','-runDir',$javaDir,'-mode','prepare','-comment','B2-JAVA-SAVED','-expectNative','false') "$javaDir\save.log" 'java' 'v4' | Out-Null
     $javaText = (Get-ChildItem $javaDir -Filter '*.log' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
@@ -462,13 +475,14 @@ try {
     'PASS: Java control produced the expected fallback in both phases; no unsupported-recovery WARN' |
         Set-Content "$javaDir\expected-fallback.txt"
     $defDir = Join-Path $Evidence 'defaults-probe'; if (Test-Path $defDir) { Remove-Item -Recurse -Force $defDir }; New-Item -ItemType Directory $defDir | Out-Null
-    $defProject = Join-Path $defDir 'project'; Copy-Item $prepared $defProject -Recurse
+    $defProject = Join-Path $build 'defaults-probe\project'; Copy-Item $prepared $defProject -Recurse
     $env:GHIDRA_JAVA_OPTIONS = "-Dghidra.db.nativeBufferMgr.dll=$mainDll --enable-native-access=ALL-UNNAMED"
     if ($env:GHIDRA_JAVA_OPTIONS -match 'ghidra.db.native(BufferMgr|Managed|Table)\.enabled') { throw 'defaults probe sets a native switch' }
     $args=HeadlessArgs $defProject @('-process','WinHelloCPP.exe','-postScript','B2CrashRecoveryDriver.java','-runDir',$defDir,'-mode','defaults-probe')
     Write-Cmd "$defDir\probe.cmd" $args
     $p=Start-Process cmd.exe -ArgumentList @('/d','/c',"`"$defDir\probe.cmd`"") -NoNewWindow -Wait -PassThru -RedirectStandardOutput "$defDir\stdout" -RedirectStandardError "$defDir\stderr"
     [IO.File]::WriteAllText("$defDir\probe.log",[IO.File]::ReadAllText("$defDir\stdout")+[IO.File]::ReadAllText("$defDir\stderr"))
+    Remove-Item -LiteralPath "$defDir\stdout","$defDir\stderr" -Force -ErrorAction SilentlyContinue
     if ($p.ExitCode -ne 0 -or [IO.File]::ReadAllText("$defDir\probe.log") -notmatch 'B2_DEFAULTS L0=false B1=false impl=JAVA nativeHandleCalls=0') { throw 'fresh-JVM defaults probe failed' }
     $passes = @($results | Where-Object result -eq 'PASS')
     $failures = @($results | Where-Object result -eq 'FAIL')

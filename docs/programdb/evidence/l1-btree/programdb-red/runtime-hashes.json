@@ -1,0 +1,12 @@
+﻿[
+    {
+        "Path":  "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\DB\\build\\libs\\DB.jar",
+        "Length":  446396,
+        "SHA256":  "2F5D2FCC42006D4A21E8AFE80BD539A96DA47FD423C752103D178888B9A8DC4C"
+    },
+    {
+        "Path":  "D:\\prog\\github\\ghidra-l1btree\\native\\ghidra-native\\target-l1table\\release\\ghidra_native.dll",
+        "Length":  851968,
+        "SHA256":  "5EC4545AA098C967D93A944E44E7EDD1A99D15D1C16129B0538D39B0CC125B8C"
+    }
+]

@@ -1,0 +1,8 @@
+{
+  "phase": "RED",
+  "tests": 2,
+  "failures": 1,
+  "errors": 0,
+  "skipped": 0,
+  "expected": "FROM schema assertion fails with reversed fix"
+}

@@ -16,24 +16,30 @@ public class B1OpenCycleScript extends GhidraScript {
 	private final String comment = "L1-B1 native managed open-cycle acceptance " + System.nanoTime();
 	private static final String L0 = "ghidra.db.nativeBufferMgr.enabled";
 	private static final String B1 = "ghidra.db.nativeManaged.enabled";
+	private static final String T1 = "ghidra.db.nativeTable.enabled";
 
 	@Override
 	public void run() throws Exception {
 		boolean expectNative = Boolean.parseBoolean(arg("expectNative"));
-		if (expectNative && !"true".equals(System.getProperty(L0))) {
+		boolean expectNativeTable = Boolean.parseBoolean(optionalArg("expectNativeTable", "false"));
+		boolean defaultsProbe = Boolean.parseBoolean(optionalArg("defaultsProbe", "false"));
+		boolean importPhase = Boolean.parseBoolean(optionalArg("importPhase", "false"));
+		if (!defaultsProbe && expectNative && !"true".equals(System.getProperty(L0))) {
 			throw new AssertionError("native-positive run requires " + L0 + "=true");
 		}
-		if (expectNative && !"true".equals(System.getProperty(B1))) {
+		if (!defaultsProbe && expectNative && !"true".equals(System.getProperty(B1))) {
 			throw new AssertionError("native-positive run requires " + B1 + "=true");
 		}
-		if (!expectNative && !"true".equals(System.getProperty(L0))) {
+		if (!defaultsProbe && expectNativeTable && !"true".equals(System.getProperty(T1))) {
+			throw new AssertionError("native-table run requires " + T1 + "=true");
+		}
+		if (!defaultsProbe && !expectNative && !"true".equals(System.getProperty(L0))) {
 			throw new AssertionError("negative run requires " + L0 + "=true");
 		}
-		if (!expectNative && !"false".equals(System.getProperty(B1))) {
+		if (!defaultsProbe && !expectNative && !"false".equals(System.getProperty(B1))) {
 			throw new AssertionError("negative run requires " + B1 + "=false");
 		}
 
-		System.setProperty("ghidra.native.kernel.enabled", "true");
 		Class<?> dbHandleClass = Class.forName("db.DBHandle", true,
 			currentProgram.getClass().getClassLoader());
 		Method getHandle = currentProgram.getClass().getMethod("getDBHandle");
@@ -46,15 +52,39 @@ public class B1OpenCycleScript extends GhidraScript {
 		Object source = field(manager, "sourceFile");
 		String sourceClass = source == null ? "null" : source.getClass().getName();
 		long calls = handleCalls(manager);
+		if (defaultsProbe) {
+			for (String property : new String[] { L0, B1, T1 }) {
+				if ("true".equals(System.getProperty(property))) {
+					throw new AssertionError("defaults probe unexpectedly enabled " + property);
+				}
+			}
+			if (!"JAVA".equals(impl) || calls != 0) {
+				throw new AssertionError("defaults probe is not Java/zero-traffic");
+			}
+			int nativeTables = inspectNativeTables(dbh, false);
+			if (nativeTables != 0) {
+				throw new AssertionError("defaults probe selected " + nativeTables + " native tables");
+			}
+			println("B1_DEFAULTS L0=false B1=false T1=false impl=JAVA nativeHandleCalls=0 nativeTables=0");
+			return;
+		}
+
+		System.setProperty("ghidra.native.kernel.enabled", "true");
 		println("B1_OPEN impl=" + impl + " sourceClass=" + sourceClass + " handleCalls=" + calls);
+		println("B1_SWITCHES L0=" + System.getProperty(L0) + " B1=" + System.getProperty(B1) +
+			" T1=" + System.getProperty(T1));
 		println("B1_DB_CODE_SOURCE=" + managerClass.getProtectionDomain().getCodeSource().getLocation());
 		Class<?> loaderClass = Class.forName("db.buffers.NativeKernelLoader", true,
 			managerClass.getClassLoader());
 		Object loader = loaderClass.getMethod("load").invoke(null);
 		println("B1_KERNEL available=" + loaderClass.getMethod("isAvailable").invoke(loader) +
 			" abi=0x" + Integer.toHexString(((Integer) loaderClass.getMethod("abi").invoke(loader))));
-		if (!"db.buffers.LocalManagedBufferFile".equals(sourceClass)) {
+		if (!"db.buffers.LocalManagedBufferFile".equals(sourceClass) &&
+			!(importPhase && expectNative && source == null)) {
 			throw new AssertionError("not the ProgramDB managed source: " + sourceClass);
+		}
+		if (expectNativeTable) {
+			inspectNativeTables(dbh, true);
 		}
 		if (expectNative) {
 			if (!"NATIVE".equals(impl) || calls <= 0) {
@@ -93,6 +123,10 @@ public class B1OpenCycleScript extends GhidraScript {
 			throw new AssertionError("redo failed");
 		}
 		println("B1_FUNCTIONAL readWrite=true undo=true redo=true");
+		if (importPhase) {
+			println("B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true");
+			return;
+		}
 
 		currentProgram.save("L1 B1 open-cycle acceptance", monitor);
 		boolean atCheckpoint = (boolean) managerClass.getMethod("atCheckpoint").invoke(manager);
@@ -103,6 +137,10 @@ public class B1OpenCycleScript extends GhidraScript {
 			throw new AssertionError("save did not flatten checkpoints and clear change state");
 		}
 		Object savedSource = field(manager, "sourceFile");
+		String savedSourceClass = savedSource == null ? "null" : savedSource.getClass().getName();
+		if (!"db.buffers.LocalManagedBufferFile".equals(savedSourceClass)) {
+			throw new AssertionError("save did not select the ProgramDB managed source: " + savedSourceClass);
+		}
 		java.io.File savedFile = (java.io.File) savedSource.getClass().getMethod("getFile")
 			.invoke(savedSource);
 		if (!savedFile.isFile()) {
@@ -121,7 +159,11 @@ public class B1OpenCycleScript extends GhidraScript {
 		println("B1_AFTER_SAVE impl=" + field(manager, "impl") +
 			" sourceClass=" + field(manager, "sourceFile").getClass().getName() +
 			" handleCalls=" + handleCalls(manager));
-		println("B1_RESULT PASS expectNative=" + expectNative);
+		if (expectNativeTable) {
+			inspectNativeTables(dbh, true);
+		}
+		println("B1_RESULT PASS expectNative=" + expectNative + " expectNativeTable=" + expectNativeTable +
+			" importPhase=" + importPhase);
 	}
 
 	private String arg(String name) {
@@ -135,6 +177,74 @@ public class B1OpenCycleScript extends GhidraScript {
 			}
 		}
 		throw new IllegalArgumentException("missing script arg " + name);
+	}
+
+	private String optionalArg(String name, String fallback) {
+		String[] args = getScriptArgs();
+		for (int i = 0; i < args.length; i++) {
+			if (("-" + name).equals(args[i]) && i + 1 < args.length) return args[i + 1];
+		}
+		return fallback;
+	}
+
+	private int inspectNativeTables(Object dbh, boolean requireNative) throws Exception {
+		Class<?> dbHandleClass = dbh.getClass();
+		Class<?> tableClass = Class.forName("db.Table", true, dbHandleClass.getClassLoader());
+		Class<?> schemaClass = Class.forName("db.Schema", true, dbHandleClass.getClassLoader());
+		Class<?> codecClass = Class.forName("db.DBRecordCodec", true, dbHandleClass.getClassLoader());
+		Method isSupported = codecClass.getDeclaredMethod("isSupported", schemaClass);
+		isSupported.setAccessible(true);
+		Method masterSchema = Class.forName("db.TableRecord", true, dbHandleClass.getClassLoader())
+			.getDeclaredMethod("getTableRecordSchema");
+		masterSchema.setAccessible(true);
+		Object master = masterSchema.invoke(null);
+		Field storageField = tableClass.getDeclaredField("nativeStorage");
+		storageField.setAccessible(true);
+		Object[] tables = (Object[]) dbHandleClass.getMethod("getTables").invoke(dbh);
+		java.util.Arrays.sort(tables, java.util.Comparator.comparing(t -> {
+			try { return (String) tableClass.getMethod("getName").invoke(t); }
+			catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+		}));
+		int eligible = 0;
+		int nativeCount = 0;
+		long tableCalls = 0;
+		for (Object table : tables) {
+			Object schema = tableClass.getMethod("getSchema").invoke(table);
+			boolean supported = schema != master && Boolean.TRUE.equals(isSupported.invoke(null, schema));
+			if (requireNative && supported) {
+				// saveAs/reload resets storage selection lazily; force the real routed read
+				// before inspecting the selected backend instance.
+				tableClass.getMethod("hasRecord", long.class).invoke(table, Long.MIN_VALUE);
+			}
+			Object storage = storageField.get(table);
+			String storageClass = storage == null ? "JAVA" : storage.getClass().getName();
+			if (supported) {
+				eligible++;
+				if (requireNative && !"db.NativeTableStorage".equals(storageClass)) {
+					throw new AssertionError("eligible ProgramDB table is not NativeTableStorage: " +
+						tableClass.getMethod("getName").invoke(table) + " storage=" + storageClass);
+				}
+				if ("db.NativeTableStorage".equals(storageClass)) {
+					nativeCount++;
+					long handle = ((Number) field(storage, "tableHandle")).longValue();
+					long calls = ((Number) field(storage, "calls")).longValue();
+					if (handle <= 0) throw new AssertionError("native table handle is not live");
+					tableCalls += calls;
+				}
+			}
+			else if (storage != null) {
+				throw new AssertionError("out-of-scope table unexpectedly selected native storage");
+			}
+			println("B1_TABLE name=" + tableClass.getMethod("getName").invoke(table) +
+				" supported=" + supported + " storage=" + storageClass);
+		}
+		if (requireNative && (eligible == 0 || nativeCount != eligible || tableCalls <= 0)) {
+			throw new AssertionError("native table coverage/traffic failed: eligible=" + eligible +
+				" native=" + nativeCount + " tableCalls=" + tableCalls);
+		}
+		println("B1_NATIVE_TABLES eligible=" + eligible + " native=" + nativeCount +
+			" tableCalls=" + tableCalls);
+		return nativeCount;
 	}
 
 	private static Object field(Object target, String name) throws Exception {

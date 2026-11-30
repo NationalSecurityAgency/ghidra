@@ -1,0 +1,1 @@
+EXPECTED RED: missing exact tree verification marker: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\evidence\self-test\missing-tree-marker\red.log
