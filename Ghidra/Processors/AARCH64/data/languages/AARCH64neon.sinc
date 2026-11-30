@@ -31215,7 +31215,7 @@ is b_3131=0 & q=1 & b_2429=0xe & advSIMD3.size=1 & b_2121=0 & Rm_VPR128.8H & b_1
 :bfcvt Rd_FPR16, Rn_FPR32
 is b_1031=0b0001111001100011010000 & Rd_FPR16 & Rn_FPR32 & Zd
 {
-	Rd_FPR16 = float2float(Rn_FPR32);
+	Rd_FPR16 = NEON_bfcvt(Rn_FPR32);
 	zext_zh(Zd); # zero upper 30 bytes of Zd
 }
 
@@ -31226,16 +31226,11 @@ is b_1031=0b0001111001100011010000 & Rd_FPR16 & Rn_FPR32 & Zd
 # SMACRO(pseudo) ARG1 ARG2 &=NEON_fcvtn/2@4
 # b_0031=0.00111010100001011010..........
 
-:bfcvtn Rd_VPR128.4S, Rn_VPR128.4H
-is b_3131=0b0 & Q=0 & b_1029=0b00111010100001011010 & Rn_VPR128.4H & Rd_VPR128.4S & Zd
+:bfcvtn Rd_VPR64.4H, Rn_VPR128.4S
+is b_3131=0b0 & Q=0 & b_1029=0b00111010100001011010 & Rn_VPR128.4S & Rd_VPR64.4H & Zd
 {
-	TMPQ1 = Rn_VPR128.4H;
-	# simd resize Rd_VPR128.4S = float2float(TMPQ1) (lane size 4 to 4)
-	Rd_VPR128.4S[0,32] = float2float(TMPQ1[0,32]);
-	Rd_VPR128.4S[32,32] = float2float(TMPQ1[32,32]);
-	Rd_VPR128.4S[64,32] = float2float(TMPQ1[64,32]);
-	Rd_VPR128.4S[96,32] = float2float(TMPQ1[96,32]);
-	zext_zq(Zd); # zero upper 16 bytes of Zd
+	Rd_VPR64.4H = NEON_bfcvtn(Rn_VPR128.4S);
+	zext_zd(Zd); # zero upper 24 bytes of Zd
 }
 
 # C7.2.14 BFCVTN, BFCVTN2 page C7-2038 line 119011 MATCH x0ea16800/mask=xbffffc00
@@ -31244,15 +31239,12 @@ is b_3131=0b0 & Q=0 & b_1029=0b00111010100001011010 & Rn_VPR128.4H & Rd_VPR128.4
 # SMACRO ARG1 ARG2 =var =$float2float@4:8
 # SMACRO(pseudo) ARG1 ARG2 &=NEON_fcvtn/2@4
 
-:bfcvtn2 Rd_VPR128.4S, Rn_VPR128.8H
-is b_3131=0b0 & Q=1 & b_1029=0b00111010100001011010 & Rn_VPR128.8H & Rd_VPR128.4S & Zd
+:bfcvtn2 Rd_VPR128.8H, Rn_VPR128.4S
+is b_3131=0b0 & Q=1 & b_1029=0b00111010100001011010 & Rn_VPR128.4S & Rd_VPR128.8H & Zd
 {
-	TMPQ1 = Rn_VPR128.8H;
-	# simd resize Rd_VPR128.4S = float2float(TMPQ1) (lane size 4 to 4)
-	Rd_VPR128.4S[0,32] = float2float(TMPQ1[0,32]);
-	Rd_VPR128.4S[32,32] = float2float(TMPQ1[32,32]);
-	Rd_VPR128.4S[64,32] = float2float(TMPQ1[64,32]);
-	Rd_VPR128.4S[96,32] = float2float(TMPQ1[96,32]);
+	TMPD1 = NEON_bfcvtn(Rn_VPR128.4S);
+	# simd copy Rd_VPR128.8H element 1:1 = TMPD1 (lane size 8)
+	Rd_VPR128.8H[64,64] = TMPD1;
 	zext_zq(Zd); # zero upper 16 bytes of Zd
 }
 
