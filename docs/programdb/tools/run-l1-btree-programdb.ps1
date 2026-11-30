@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$script:GateInvocation = $MyInvocation.Line
 $repo = (Resolve-Path $Worktree).Path
 $main = (Resolve-Path $MainRepo).Path
 if (-not $Evidence) { $Evidence = Join-Path $repo 'docs\programdb\evidence\l1-btree\programdb' }
@@ -47,6 +48,90 @@ $script:FallbackPatterns = @(
     'L1 native table load failed',
     'L1-B1 native managed BufferMgr: crash recovery is NOT available yet'
 )
+
+function Write-GateProvenance([string]$Repo, [string]$EvidencePath) {
+    $head = (& git -C $Repo rev-parse HEAD)
+    if ($LASTEXITCODE -ne 0 -or -not $head) { throw 'cannot resolve gate source HEAD' }
+    $branch = (& git -C $Repo branch --show-current)
+    if ($LASTEXITCODE -ne 0) { throw 'cannot resolve gate source branch' }
+    $nativeTracked = @(& git -C $Repo ls-files -- native/ghidra-native/src native/ghidra-native/include native/ghidra-native/tests)
+    if ($LASTEXITCODE -ne 0) { throw 'cannot enumerate native gate sources' }
+    $relativePaths = @(
+        'Ghidra/Framework/DB/src/main/java/db/DBRecord.java',
+        'Ghidra/Framework/DB/src/main/java/db/DBRecordCodec.java',
+        'Ghidra/Framework/DB/src/main/java/db/NativeTableStorage.java',
+        'Ghidra/Framework/DB/src/main/java/db/Schema.java',
+        'Ghidra/Framework/DB/src/main/java/db/Table.java',
+        'Ghidra/Framework/DB/src/main/java/db/TableStorage.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/ChangeMap.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/ChangeMapFile.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/LocalManagedBufferFile.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/ManagedBufferFile.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferBackend.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/NativeChangeMapBackend.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/NativeKernelLoader.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/NativeRecoveryBackend.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/NativeVersionBackend.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/NativeVersionFileHandler.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/RecoveryFile.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/RecoveryMgr.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/VersionFile.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/VersionHandler.java',
+        'Ghidra/Framework/DB/src/main/java/db/buffers/VersionHandlers.java',
+        'Ghidra/Framework/DB/ghidra_scripts/ExportStateScript.java',
+        'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/BigRefListV0.java',
+        'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/RefListV0.java',
+        'docs/programdb/tools/B1OpenCycleScript.java',
+        'docs/programdb/tools/B2CrashRecoveryDriver.java',
+        'docs/programdb/tools/BTreeRecoveryDriver.java',
+        'docs/programdb/tools/compare-db.ps1',
+        'docs/programdb/tools/run-l1-btree-programdb.ps1',
+        'docs/programdb/tools/run-l1-btree-recovery.ps1',
+        'native/ghidra-native/Cargo.toml',
+        'native/ghidra-native/Cargo.lock',
+        'native/ghidra-native/build.gradle',
+        'Ghidra/Framework/DB/build.gradle',
+        'Ghidra/Framework/SoftwareModeling/build.gradle'
+    ) + @($nativeTracked | Where-Object { $_ -match '\.(rs|h)$' })
+    $relativePaths = @($relativePaths | Sort-Object -Unique)
+    $files = @(foreach ($relativePath in $relativePaths) {
+        $fullPath = Join-Path $Repo ($relativePath -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { throw "gate source missing: $relativePath" }
+        $file = Get-Item -LiteralPath $fullPath
+        [pscustomobject]@{
+            path = $relativePath.Replace('\', '/')
+            length = $file.Length
+            sha256 = (Get-FileHash -LiteralPath $fullPath -Algorithm SHA256).Hash
+        }
+    })
+    $invocation = $script:GateInvocation
+    if ([string]::IsNullOrWhiteSpace($invocation)) {
+        # Windows PowerShell leaves MyInvocation.Line empty for a top-level -File launch.
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$PID"
+        $invocation = $process.CommandLine
+    }
+    if ([string]::IsNullOrWhiteSpace($invocation)) { throw 'top-level gate invocation is empty' }
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText((Join-Path $EvidencePath 'gate-command.txt'), $invocation + "`n", $utf8)
+    $manifest = [ordered]@{
+        schemaVersion = 1
+        generatedAtUtc = [DateTime]::UtcNow.ToString('o')
+        worktree = $Repo
+        branch = ($branch -join '')
+        head = ($head -join '').Trim()
+        invocation = $invocation
+        hashAlgorithm = 'SHA256'
+        fileCount = $files.Count
+        files = $files
+    }
+    [IO.File]::WriteAllText((Join-Path $EvidencePath 'source-hashes.json'),
+        ($manifest | ConvertTo-Json -Depth 5) + "`n", $utf8)
+}
+
+Write-GateProvenance -Repo $repo -EvidencePath $Evidence
 
 function Assert-MainTrackedClean {
     git -C $main diff --quiet
