@@ -305,6 +305,31 @@ fn change_minimum(cache: &mut NodeCache, path: &[(i32, usize)], new_key: i64) ->
     Ok(())
 }
 
+/// Repair the separator chain for `key` starting at the tree's current root.
+/// A leaf split can raise a new root after the descent path was captured, so
+/// the cached path may top out at the old root and leave the new one stale.
+fn change_minimum_from_root(cache: &mut NodeCache, root: i32, key: i64) -> Result<(), i32> {
+    let mut path = Vec::new();
+    let mut id = root;
+    let mut visited = HashSet::new();
+    loop {
+        if !visited.insert(id) {
+            return Err(internal("cycle in node tree"));
+        }
+        let node = cache.get(id)?;
+        let Some(interior) = node.as_interior() else {
+            break;
+        };
+        if interior.key_count() < 2 {
+            return Err(internal("interior node has fewer than two children"));
+        }
+        let index = interior.find_child(key);
+        path.push((id, index));
+        id = interior.child(index);
+    }
+    change_minimum(cache, &path, key)
+}
+
 fn new_root(
     cache: &mut NodeCache,
     left_key: i64,
@@ -568,6 +593,10 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
                         let mut root_interior = root_node.as_interior().unwrap();
                         root_interior.set_key(0, key);
                         root_node.write(cache, true)?;
+                    } else if root != path[0].0 {
+                        // The split raised a new root, so the captured path
+                        // still tops out at the old root.
+                        change_minimum_from_root(cache, root, key)?;
                     } else {
                         change_minimum(cache, &path, key)?;
                     }
@@ -709,6 +738,10 @@ fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32,
                     let mut root_interior = root_node.as_interior().unwrap();
                     root_interior.set_key(0, key);
                     root_node.write(cache, true)?;
+                } else if root != path[0].0 {
+                    // The split raised a new root, so the captured path still
+                    // tops out at the old root.
+                    change_minimum_from_root(cache, root, key)?;
                 } else {
                     change_minimum(cache, &path, key)?;
                 }
