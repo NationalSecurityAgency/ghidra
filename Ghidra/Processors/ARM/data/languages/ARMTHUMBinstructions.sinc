@@ -5285,7 +5285,7 @@ Pcrel: [pc,Rm0003]  is Rm0003 & thc0404=1 & pc
 :ubfx^ItCond Rd0811,Rn0003,thLsbImm,thWidthMinus1	is TMode=1 & ItCond & op4=0xf3c & Rn0003; thc1515=0 & Rd0811 & thLsbImm & thc0505=0 & thWidthMinus1
 {
   build ItCond;
-  tmpmask:4 = ((1:4 << (1 + thWidthMinus1)) - 1);
+  local tmpmask:4 = ((1:4 << (1 + thWidthMinus1)) - 1);
   Rd0811 = (Rn0003 >> thLsbImm) & tmpmask;
 }
 

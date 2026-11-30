@@ -6050,7 +6050,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
 :ubfx^COND Rd,Rm,lsbImm,widthMinus1	is $(AMODE) & ARMcond=1 & COND & c2127=0x3f & widthMinus1 & Rd & lsbImm & c0406=5 & Rm
 {
   build COND;
-  tmpmask:4 = ((1:4 << (1 + widthMinus1)) - 1);
+  local tmpmask:4 = ((1:4 << (1 + widthMinus1)) - 1);
   Rd = (Rm >> lsbImm) & tmpmask;
 }
 
