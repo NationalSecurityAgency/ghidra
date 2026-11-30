@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use super::super::table::{Bounds, Direction, Page};
 use super::engine::{with_node_cache, Engine};
 use super::leaf_fixed::FixedLeaf;
-use super::node::{Node, NodeCache, VarLeaf};
+use super::node::{Node, NodeCache, RecordBody, VarLeaf};
 use crate::{set_err, GN_E_INTERNAL};
 
 const PAGE_ENTRY_HEADER: usize = 12;
@@ -109,10 +109,10 @@ impl<'a> Leaf<'a> {
         }
     }
 
-    fn body(&self, index: usize) -> Result<Vec<u8>, i32> {
+    fn body(&self, index: usize) -> Result<RecordBody<'_>, i32> {
         match self {
-            Self::Fixed(leaf) => Ok(leaf.body(index)),
-            Self::Variable(leaf) => leaf.body(index),
+            Self::Fixed(leaf) => Ok(RecordBody::Borrowed(leaf.body_slice(index))),
+            Self::Variable(leaf) => leaf.cursor_body(index),
         }
     }
 
@@ -219,7 +219,8 @@ impl PageBuilder {
 
     /// Returns `true` when the next entry did not fit and page construction must
     /// stop. A first-entry overflow never changes `last_returned`.
-    fn push(&mut self, key: i64, body: Vec<u8>, cap: usize) -> Result<bool, i32> {
+    fn push(&mut self, key: i64, body: impl AsRef<[u8]>, cap: usize) -> Result<bool, i32> {
+        let body = body.as_ref();
         let body_length =
             i32::try_from(body.len()).map_err(|_| internal("record body is too large"))?;
         let entry_length = PAGE_ENTRY_HEADER
@@ -235,7 +236,7 @@ impl PageBuilder {
 
         self.bytes.extend_from_slice(&key.to_be_bytes());
         self.bytes.extend_from_slice(&body_length.to_be_bytes());
-        self.bytes.extend_from_slice(&body);
+        self.bytes.extend_from_slice(body);
         self.count = self
             .count
             .checked_add(1)

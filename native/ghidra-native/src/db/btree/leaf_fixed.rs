@@ -22,9 +22,14 @@ impl FixedLeaf<'_> {
     }
 
     pub(super) fn body(&self, index: usize) -> Vec<u8> {
-        let bytes = self.node.bytes.borrow();
+        self.body_slice(index).to_vec()
+    }
+
+    pub(super) fn body_slice(&self, index: usize) -> std::cell::Ref<'_, [u8]> {
         let start = self.offset(index) + KEY_SIZE;
-        bytes[start..start + self.entry_size - KEY_SIZE].to_vec()
+        std::cell::Ref::map(self.node.bytes.borrow(), move |bytes| {
+            &bytes[start..start + self.entry_size - KEY_SIZE]
+        })
     }
 
     pub(super) fn previous_leaf(&self) -> i32 {
@@ -36,7 +41,7 @@ impl FixedLeaf<'_> {
     }
 
     pub(super) fn set_links(&mut self, previous: i32, next: i32) {
-        let mut bytes = self.node.bytes.borrow_mut();
+        let mut bytes = self.node.bytes_mut();
         super::node::write_i32(&mut bytes, 5, previous);
         super::node::write_i32(&mut bytes, 9, next);
     }
@@ -45,7 +50,7 @@ impl FixedLeaf<'_> {
         assert!(index <= self.key_count());
         assert_eq!(body.len() + KEY_SIZE, self.entry_size);
         let count = self.key_count();
-        let mut bytes = self.node.bytes.borrow_mut();
+        let mut bytes = self.node.bytes_mut();
         let end = 13 + count * self.entry_size;
         let start = 13 + index * self.entry_size;
         bytes.copy_within(start..end, start + self.entry_size);
@@ -59,7 +64,7 @@ impl FixedLeaf<'_> {
     pub(super) fn remove(&mut self, index: usize) {
         assert!(index < self.key_count());
         let count = self.key_count();
-        let mut bytes = self.node.bytes.borrow_mut();
+        let mut bytes = self.node.bytes_mut();
         let start = 13 + (index + 1) * self.entry_size;
         let end = 13 + count * self.entry_size;
         bytes.copy_within(start..end, start - self.entry_size);
@@ -71,7 +76,7 @@ impl FixedLeaf<'_> {
         assert!(index < self.key_count());
         assert_eq!(body.len() + KEY_SIZE, self.entry_size);
         let start = self.offset(index) + KEY_SIZE;
-        self.node.bytes.borrow_mut()[start..start + body.len()].copy_from_slice(body);
+        self.node.bytes_mut()[start..start + body.len()].copy_from_slice(body);
     }
 
     /// FixedRecNode.splitData: move the right half to an empty right leaf.
@@ -84,7 +89,7 @@ impl FixedLeaf<'_> {
         let source = 13 + split * self.entry_size;
         let target_len = right.node.bytes.borrow().len();
         assert!(13 + len <= target_len);
-        right.node.bytes.borrow_mut()[13..13 + len]
+        right.node.bytes_mut()[13..13 + len]
             .copy_from_slice(&self.node.bytes.borrow()[source..source + len]);
         self.node.set_key_count(split);
         right.node.set_key_count(count);

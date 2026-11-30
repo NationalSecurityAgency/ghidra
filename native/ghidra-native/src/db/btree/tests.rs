@@ -1,11 +1,12 @@
 //! Task 2 golden vectors and persistent fixed-node read-path tests,
 //! plus Task 3 Java-compatible fixed-record insertion vectors.
 
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use super::super::bmgr::Bm;
 use super::super::ffi_bmgr;
-use super::{engine, Node, NodeCache};
+use super::{engine, node::RecordBody, Node, NodeCache};
 use crate::GN_E_INTERNAL;
 
 const TYPE_OFFSET: usize = 0;
@@ -2132,6 +2133,204 @@ mod node_codec {
         drop(node);
         cache.release_all().unwrap();
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn existing_node_snapshot_is_lazy_and_first_mutation_is_retained_for_abort() {
+        let fixture = Fixture::new();
+        let original = fixed_leaf_golden(2);
+        let id = fixture.install(&original);
+        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let node = cache.get(id).unwrap();
+        assert!(!node.has_original_snapshot(), "get eagerly cloned the node");
+        node.bytes_mut()[100] = 0x11;
+        assert!(node.has_original_snapshot());
+        let snapshot = node.original_snapshot().unwrap();
+        assert_eq!(&snapshot[..original.len()], &original[..]);
+        assert_eq!(snapshot.len(), 1019);
+        let snapshot_ptr = snapshot.as_ptr();
+        drop(snapshot);
+        node.bytes_mut()[101] = 0x22;
+        assert_eq!(node.original_snapshot().unwrap().as_ptr(), snapshot_ptr);
+        assert_eq!(
+            &node.original_snapshot().unwrap()[..original.len()],
+            &original[..]
+        );
+        drop(node);
+        cache.abort().unwrap();
+
+        let mut probe = NodeCache::new(Arc::clone(&fixture.bm));
+        assert_eq!(
+            &probe.get(id).unwrap().buffer()[..original.len()],
+            &original[..]
+        );
+        assert!(!probe.get(id).unwrap().has_original_snapshot());
+        probe.release_all().unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn clean_existing_node_release_without_snapshot_succeeds() {
+        let fixture = Fixture::new();
+        let original = fixed_leaf_golden(2);
+        let id = fixture.install(&original);
+        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let node = cache.get(id).unwrap();
+        assert!(!node.has_original_snapshot());
+        drop(node);
+        cache.release_all().unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+        let mut probe = NodeCache::new(Arc::clone(&fixture.bm));
+        assert_eq!(
+            &probe.get(id).unwrap().buffer()[..original.len()],
+            &original[..]
+        );
+        probe.release_all().unwrap();
+    }
+
+    #[test]
+    fn repeated_interior_get_shares_child_ids() {
+        let fixture = Fixture::new();
+        let id = fixture.install(&interior_golden());
+        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let first = cache.get(id).unwrap();
+        let second = cache.get(id).unwrap();
+        assert!(Rc::ptr_eq(
+            &first.shared_child_ids(),
+            &second.shared_child_ids()
+        ));
+        assert_eq!(second.references(), &[7, 8, 9]);
+        cache.release_all().unwrap();
+    }
+
+    #[test]
+    fn cursor_borrows_fixed_and_inline_variable_bodies_and_owns_indirect() {
+        let fixture = Fixture::new();
+        let fixed_id = fixture.install(&fixed_leaf_golden(2));
+        let mut variable = vec![0x5a; 64];
+        variable[0] = 1;
+        put_i32(&mut variable, 1, 2);
+        put_i64(&mut variable, 13, -8);
+        put_i64(&mut variable, 26, 99);
+        put_i32(&mut variable, 21, 42);
+        put_i32(&mut variable, 34, 39);
+        variable[38] = 0;
+        variable[25] = 0;
+        variable[42..45].copy_from_slice(b"abc");
+        variable[39..41].copy_from_slice(b"de");
+        let variable_id = fixture.install(&variable);
+        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let fixed_node = cache.get(fixed_id).unwrap();
+        let fixed = fixed_node.as_fixed_leaf(2).unwrap();
+        let body = fixed.body_slice(0);
+        assert_eq!(&*body, b"ab");
+        assert_eq!(body.as_ptr(), fixed.node.buffer().as_ptr().wrapping_add(21));
+        drop(body);
+        drop(fixed);
+        drop(fixed_node);
+        let node = cache.get(variable_id).unwrap_or_else(|code| {
+            let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
+            panic!("variable get failed: {code}: {}", message.to_string_lossy())
+        });
+        let var = node.as_var_leaf(&cache).unwrap();
+        assert!(matches!(
+            var.cursor_body(0).unwrap(),
+            RecordBody::Borrowed(_)
+        ));
+        assert!(matches!(
+            var.cursor_body(1).unwrap(),
+            RecordBody::Borrowed(_)
+        ));
+        let body = var.cursor_body(0).unwrap();
+        match &body {
+            RecordBody::Borrowed(bytes) => {
+                assert_eq!(bytes.as_ptr(), var.node.buffer().as_ptr().wrapping_add(42));
+            }
+            RecordBody::Owned(_) => panic!("inline body was copied"),
+        }
+        assert_eq!(&body.as_ref()[..3], b"abc");
+        assert_eq!(body.as_ref().len(), 977);
+        drop(body);
+        let second = var.cursor_body(1).unwrap();
+        assert_eq!(&second.as_ref()[..2], b"de");
+        assert_eq!(second.as_ref().len(), 3);
+        drop(second);
+        drop(var);
+        drop(node);
+
+        let mut bm = fixture.bm.lock().unwrap();
+        let mut chain = crate::db::chained::ChainedBuffer::new(5, &mut bm).unwrap();
+        chain.put(&mut bm, 0, b"large").unwrap();
+        let chain_id = chain.get_id();
+        drop(chain);
+        let mut indirect = vec![0x5a; 1019];
+        indirect[0] = 1;
+        put_i32(&mut indirect, 1, 1);
+        put_i64(&mut indirect, 13, -8);
+        put_i32(&mut indirect, 21, 1015);
+        indirect[38] = 1;
+        indirect[1015..1019].copy_from_slice(&chain_id.to_be_bytes());
+        drop(bm);
+        let indirect_id = fixture.install(&indirect);
+        let node = cache.get(indirect_id).unwrap();
+        let var = node.as_var_leaf(&cache).unwrap();
+        assert!(matches!(var.cursor_body(0).unwrap(), RecordBody::Owned(_)));
+        assert_eq!(var.cursor_body(0).unwrap().as_ref(), b"large");
+        cache.release_all().unwrap();
+    }
+
+    #[test]
+    fn mixed_leaf_scan_page_bytes_match_borrowed_body_layout() {
+        let fixture = Fixture::new();
+        let mut left_bytes = fixed_leaf_golden(2);
+        put_i64(&mut left_bytes, LEAF_HEADER + 10, -7);
+        let mut right_bytes = fixed_leaf_golden(2);
+        put_i64(&mut right_bytes, LEAF_HEADER, -4);
+        let left = fixture.install(&left_bytes);
+        let right = fixture.install(&right_bytes);
+        let mut root = interior_golden();
+        put_i32(&mut root, COUNT_OFFSET, 2);
+        put_i64(&mut root, INTERIOR_HEADER, -8);
+        put_i32(&mut root, INTERIOR_HEADER + KEY_SIZE, left);
+        put_i64(&mut root, INTERIOR_HEADER + INTERIOR_ENTRY, -4);
+        put_i32(
+            &mut root,
+            INTERIOR_HEADER + INTERIOR_ENTRY + KEY_SIZE,
+            right,
+        );
+        put_i32(&mut left_bytes, 5, -1);
+        put_i32(&mut left_bytes, 9, right);
+        put_i32(&mut right_bytes, 5, left);
+        put_i32(&mut right_bytes, 9, -1);
+        fixture.replace(left, &left_bytes);
+        fixture.replace(right, &right_bytes);
+        let root = fixture.install(&root);
+        let table = fixture.open(root);
+        let cursor = engine::open_cursor(
+            table,
+            crate::db::table::Bounds {
+                min_key: i64::MIN,
+                max_key: i64::MAX,
+                start_key: i64::MIN,
+                start_inclusive: true,
+            },
+        )
+        .unwrap();
+        let page = engine::next_page(cursor, crate::db::table::Direction::Forward, 4096).unwrap();
+        let mut expected = Vec::new();
+        for (key, body) in [
+            (-8i64, b"ab".as_slice()),
+            (-7, b"cd"),
+            (-4, b"ab"),
+            (99, b"cd"),
+        ] {
+            expected.extend_from_slice(&key.to_be_bytes());
+            expected.extend_from_slice(&2i32.to_be_bytes());
+            expected.extend_from_slice(body);
+        }
+        assert_eq!(page.bytes, expected);
+        assert_eq!(page.count, 4);
+        assert!(!page.has_more);
     }
 
     #[test]

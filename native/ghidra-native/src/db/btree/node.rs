@@ -14,7 +14,7 @@ use crate::{set_err, GN_E_INTERNAL};
 
 #[path = "leaf_var.rs"]
 pub(super) mod leaf_var;
-pub(super) use leaf_var::VarLeaf;
+pub(super) use leaf_var::{RecordBody, VarLeaf};
 
 pub(super) const NODE_HEADER_SIZE: usize = 5;
 pub(super) const FIXED_LEAF_HEADER_SIZE: usize = 13;
@@ -46,9 +46,9 @@ pub(super) fn write_i32(bytes: &mut [u8], offset: usize, value: i32) {
 
 struct CachedNode {
     bytes: Rc<RefCell<Vec<u8>>>,
-    original_bytes: Vec<u8>,
+    original_bytes: Rc<RefCell<Option<Vec<u8>>>>,
     dirty: Rc<Cell<bool>>,
-    child_ids: Vec<i32>,
+    child_ids: Rc<Vec<i32>>,
     created: bool,
     deleted: bool,
 }
@@ -59,8 +59,9 @@ struct CachedNode {
 pub(crate) struct Node {
     buffer_id: i32,
     pub(super) bytes: Rc<RefCell<Vec<u8>>>,
+    original_bytes: Rc<RefCell<Option<Vec<u8>>>>,
     dirty: Rc<Cell<bool>>,
-    child_ids: Vec<i32>,
+    child_ids: Rc<Vec<i32>>,
 }
 
 impl Node {
@@ -70,6 +71,23 @@ impl Node {
     }
 
     pub(super) fn from_bytes(buffer_id: i32, bytes: Vec<u8>) -> Result<Self, i32> {
+        let child_ids = Self::parse(buffer_id, &bytes)?;
+        Ok(Self::from_validated(buffer_id, bytes, child_ids))
+    }
+
+    fn from_validated(buffer_id: i32, bytes: Vec<u8>, child_ids: Rc<Vec<i32>>) -> Self {
+        Node {
+            buffer_id,
+            bytes: Rc::new(RefCell::new(bytes)),
+            original_bytes: Rc::new(RefCell::new(None)),
+            dirty: Rc::new(Cell::new(false)),
+            child_ids,
+        }
+    }
+
+    /// Validate before taking ownership so a caller can clean-release the
+    /// original Bm buffer on a parse error without making another working copy.
+    fn parse(_buffer_id: i32, bytes: &[u8]) -> Result<Rc<Vec<i32>>, i32> {
         if bytes.len() < NODE_HEADER_SIZE {
             return Err(internal("truncated node header"));
         }
@@ -141,13 +159,7 @@ impl Node {
             }
             _ => return Err(internal("unsupported or corrupt node type")),
         };
-        let dirty = Rc::new(Cell::new(false));
-        Ok(Node {
-            buffer_id,
-            bytes: Rc::new(RefCell::new(bytes)),
-            dirty,
-            child_ids,
-        })
+        Ok(Rc::new(child_ids))
     }
 
     pub(super) fn key_count(&self) -> usize {
@@ -156,7 +168,7 @@ impl Node {
 
     pub(super) fn set_key_count(&self, count: usize) {
         let count = i32::try_from(count).expect("node key count exceeds i32");
-        write_i32(&mut self.bytes.borrow_mut(), 1, count);
+        write_i32(&mut self.bytes_mut(), 1, count);
     }
 
     pub(super) fn buffer_id(&self) -> i32 {
@@ -167,9 +179,35 @@ impl Node {
         std::cell::Ref::map(self.bytes.borrow(), |bytes| bytes.as_slice())
     }
 
+    /// Snapshot the pre-mutation bytes exactly once, before any mutable borrow.
+    /// Created nodes already retain their initialization snapshot.
+    pub(super) fn bytes_mut(&self) -> std::cell::RefMut<'_, [u8]> {
+        if self.original_bytes.borrow().is_none() {
+            *self.original_bytes.borrow_mut() = Some(self.bytes.borrow().clone());
+        }
+        std::cell::RefMut::map(self.bytes.borrow_mut(), |bytes| bytes.as_mut_slice())
+    }
+
     #[cfg(test)]
     pub(super) fn buffer_mut(&mut self) -> std::cell::RefMut<'_, [u8]> {
-        std::cell::RefMut::map(self.bytes.borrow_mut(), |bytes| bytes.as_mut_slice())
+        self.bytes_mut()
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_original_snapshot(&self) -> bool {
+        self.original_bytes.borrow().is_some()
+    }
+
+    #[cfg(test)]
+    pub(super) fn original_snapshot(&self) -> Option<std::cell::Ref<'_, Vec<u8>>> {
+        let original = self.original_bytes.borrow();
+        (!original.is_none())
+            .then(|| std::cell::Ref::map(original, |bytes| bytes.as_ref().unwrap()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn shared_child_ids(&self) -> &Rc<Vec<i32>> {
+        &self.child_ids
     }
 
     #[cfg(test)]
@@ -291,26 +329,28 @@ impl NodeCache {
             return Ok(Node {
                 buffer_id: id,
                 bytes: Rc::clone(&cached.bytes),
+                original_bytes: Rc::clone(&cached.original_bytes),
                 dirty: Rc::clone(&cached.dirty),
-                child_ids: cached.child_ids.clone(),
+                child_ids: Rc::clone(&cached.child_ids),
             });
         }
         let node = {
             let mut bm = lock(&self.bm);
-            let original_bytes = bm
+            let bytes = bm
                 .get_buffer(id)
                 .map_err(|error| internal(&error.message().to_owned()))?;
-            // Parse one working clone while retaining both the original bytes and
-            // the Bm pin for the operation's final release or abort.
-            match Node::from_bytes(id, original_bytes.clone()) {
-                Ok(node) => {
+            // Keep one working buffer. Its original snapshot is taken lazily by
+            // Node::bytes_mut before the first mutation; Bm retains the pin.
+            match Node::parse(id, &bytes) {
+                Ok(child_ids) => {
+                    let node = Node::from_validated(id, bytes, child_ids);
                     self.nodes.insert(
                         id,
                         CachedNode {
                             bytes: Rc::clone(&node.bytes),
-                            original_bytes,
+                            original_bytes: Rc::clone(&node.original_bytes),
                             dirty: Rc::clone(&node.dirty),
-                            child_ids: node.child_ids.clone(),
+                            child_ids: Rc::clone(&node.child_ids),
                             created: false,
                             deleted: false,
                         },
@@ -318,7 +358,7 @@ impl NodeCache {
                     node
                 }
                 Err(error) => {
-                    let _ = bm.release_buffer(id, &original_bytes, false, false);
+                    let _ = bm.release_buffer(id, &bytes, false, false);
                     return Err(error);
                 }
             }
@@ -358,9 +398,12 @@ impl NodeCache {
             id,
             CachedNode {
                 bytes: Rc::clone(&node.bytes),
-                original_bytes,
+                original_bytes: {
+                    let _ = node.original_bytes.replace(Some(original_bytes));
+                    Rc::clone(&node.original_bytes)
+                },
                 dirty: Rc::clone(&node.dirty),
-                child_ids: Vec::new(),
+                child_ids: Rc::clone(&node.child_ids),
                 created: true,
                 deleted: false,
             },
@@ -404,10 +447,11 @@ impl NodeCache {
         for (id, cached) in self.nodes.drain() {
             let dirty = !cached.deleted && cached.dirty.get();
             let bytes = cached.bytes.borrow();
+            let original = cached.original_bytes.borrow();
             let release_bytes = if dirty {
                 &bytes[..]
             } else {
-                &cached.original_bytes[..]
+                original.as_deref().unwrap_or(&bytes)
             };
             let mut bm = lock(&self.bm);
             if let Err(error) = bm.release_buffer(id, release_bytes, dirty, false) {
@@ -449,9 +493,11 @@ impl NodeCache {
             // Existing deleted nodes still have their old bytes on disk: release
             // the retained pin cleanly and defer the physical free. New buffers
             // must instead be freed empty, including newly created deleted nodes.
+            let original = cached.original_bytes.borrow();
+            let bytes = cached.bytes.borrow();
+            let release_bytes = original.as_deref().unwrap_or(&bytes);
             let mut bm = lock(&self.bm);
-            if let Err(error) =
-                bm.release_buffer(id, &cached.original_bytes, cached.created, cached.created)
+            if let Err(error) = bm.release_buffer(id, release_bytes, cached.created, cached.created)
             {
                 if first_error.is_none() {
                     first_error = Some(internal(&error.message().to_owned()));
