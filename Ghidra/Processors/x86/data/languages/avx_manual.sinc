@@ -197,14 +197,11 @@
 :VPINSRD XmmReg1, vexVVVV_XmmReg, rm32, imm8 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F3A) & $(VEX_W0) & vexVVVV_XmmReg; byte=0x22; (XmmReg1 & ZmmReg1) ... & rm32; imm8
 {
 	local tmp:4 = rm32;
-	local cond0:1 = (imm8:1 & 0x3) == 0;
-	local cond1:1 = (imm8:1 & 0x3) == 1;
-	local cond2:1 = (imm8:1 & 0x3) == 2;
-	local cond3:1 = (imm8:1 & 0x3) == 3;
-	conditionalAssign(XmmReg1[ 0,32], cond0, tmp, vexVVVV_XmmReg[ 0,32]);
-	conditionalAssign(XmmReg1[32,32], cond0, tmp, vexVVVV_XmmReg[32,32]);
-	conditionalAssign(XmmReg1[64,32], cond0, tmp, vexVVVV_XmmReg[64,32]);
-	conditionalAssign(XmmReg1[96,32], cond0, tmp, vexVVVV_XmmReg[96,32]);
+	local cImm:1 = imm8:1 & 0x3;
+	conditionalAssign(XmmReg1[ 0,32], cImm == 0, tmp, vexVVVV_XmmReg[ 0,32]);
+	conditionalAssign(XmmReg1[32,32], cImm == 1, tmp, vexVVVV_XmmReg[32,32]);
+	conditionalAssign(XmmReg1[64,32], cImm == 2, tmp, vexVVVV_XmmReg[64,32]);
+	conditionalAssign(XmmReg1[96,32], cImm == 3, tmp, vexVVVV_XmmReg[96,32]);
 	ZmmReg1 = zext(XmmReg1);
 }
 
