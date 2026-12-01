@@ -6,10 +6,18 @@ macro checkDivByZero(reg, rd, adjustment) {
 	<NOTZERO>
 }
 
+macro checkDivByZeroAndOverflow(reg1, reg2, rd, min_value, div0, overflow) {
+	checkDivByZero(reg2, rd, div0);
+	if (reg1 != min_value || reg2 != ~0) goto <NOTDIVOVERFLOW>;
+	rd = overflow;
+	goto inst_next;
+	<NOTDIVOVERFLOW>
+}
+
 # div d,s,t 02004033 fe00707f SIMPLE (0, 0) 
 :div rd,rs1,rs2 is rs1 & rs2 & rd & op0001=0x3 & op0204=0x4 & op0506=0x1 & funct3=0x4 & funct7=0x1
 {
-	checkDivByZero(rs2, rd, ~0);
+	checkDivByZeroAndOverflow(rs1, rs2, rd, (1 << (($(XLEN) * 8) - 1)), ~0, (1 << (($(XLEN) * 8) - 1)));
 	rd = rs1 s/ rs2;
 }
 
@@ -62,7 +70,7 @@ macro checkDivByZero(reg, rd, adjustment) {
 # rem d,s,t 02006033 fe00707f SIMPLE (0, 0) 
 :rem rd,rs1,rs2 is rs1 & rs2 & rd & op0001=0x3 & op0204=0x4 & op0506=0x1 & funct3=0x6 & funct7=0x1
 {
-	checkDivByZero(rs2, rd, rs1);
+	checkDivByZeroAndOverflow(rs1, rs2, rd, (1 << (($(XLEN) * 8) - 1)), rs1, 0);
 	rd = rs1 s% rs2;
 }
 
