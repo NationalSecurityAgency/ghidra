@@ -773,7 +773,7 @@ public class PcodeStability<V extends ValueDomain<V>>
 
 		for (Identifier id : trends.getKeys()) {
 			Trend t = trends.getState(id);
-			map.computeIfAbsent(t, k -> new HashSet<>()).add(id);
+			map.computeIfAbsent(t, _ -> new HashSet<>()).add(id);
 		}
 
 		return map;

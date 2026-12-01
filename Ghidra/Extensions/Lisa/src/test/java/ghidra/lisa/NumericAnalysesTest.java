@@ -210,7 +210,7 @@ public class NumericAnalysesTest extends AbstractLisaTest {
 		equalsAssert(valueOf("0040003a:0:register:00000000"), "[-Inf, 3]");
 		equalsAssert(valueOf("00400042:0:register:00000000"), "[0, 3]");
 		equalsAssert(valueOf("00400045:0:register:00000000"), "[-Inf, -1]");
-		equalsAssert(valueOf("0040004a:0:register:00000000"), "[-Inf, -1]");  // Should be _|_
+		equalsAssert(valueOf("0040004a:0:register:00000000"), "_|_");
 		equalsAssert(valueOf("0040004d:0:register:00000000"), "[-Inf, -1]");
 	}
 
