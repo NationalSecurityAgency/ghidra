@@ -41,7 +41,7 @@ dependencies {
 	api project(':SoftwareModeling')
 	api project(':Emulation')
 
-	api 'org.apache.felix:org.apache.felix.framework:7.0.5'
+	api 'org.apache.felix:org.apache.felix.framework:8.0.0'
 	api 'com.github.rotty3000:phidias:0.3.7'
 	api 'biz.aQute.bnd:biz.aQute.bnd.util:7.0.0'
 	api ('biz.aQute.bnd:biz.aQute.bndlib:7.0.0') {exclude group: 'org.osgi'}
