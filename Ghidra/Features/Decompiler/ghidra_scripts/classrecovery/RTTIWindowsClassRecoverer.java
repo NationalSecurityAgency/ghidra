@@ -865,10 +865,18 @@ public class RTTIWindowsClassRecoverer extends RTTIClassRecoverer {
 		Set<String> dupes = new HashSet<>();
 
 		List<Symbol> classHierarchyDescriptorList = getListOfClassHierarchyDescriptors();
+		Set<Address> chdAddresses = new HashSet<>();
 
 		for (Symbol classHierarchyDescriptorSymbol : classHierarchyDescriptorList) {
 			monitor.checkCancelled();
 			Address classHierarchyDescriptorAddress = classHierarchyDescriptorSymbol.getAddress();
+
+			if (chdAddresses.contains(classHierarchyDescriptorAddress)) {
+				continue; // already processed - may be more than one chd symbol at same address due 
+							// to pdb/rtti analyzer overlap
+			}
+
+			chdAddresses.add(classHierarchyDescriptorAddress);
 
 			// Get class name from class vftable is in
 			Namespace classNamespace = classHierarchyDescriptorSymbol.getParentNamespace();
@@ -881,7 +889,10 @@ public class RTTIWindowsClassRecoverer extends RTTIClassRecoverer {
 
 			// NEW CHECK: don't process invalid classes that have more than one Base Class Array
 			List<Symbol> symbols = symbolTable.getSymbols("RTTI_Base_Class_Array", classNamespace);
-			if (symbols.size() > 1) {
+
+			// need to check unique addresses in case more than one at same addr
+			List<Address> symbolAddresses = getSymbolAddresses(symbols);
+			if (symbolAddresses.size() > 1) {
 				dupes.add(classNamespace.getName(true));
 				continue;
 			}
@@ -1171,9 +1182,10 @@ public class RTTIWindowsClassRecoverer extends RTTIClassRecoverer {
 		List<Symbol> symbols = extendedFlatAPI.getListOfSymbolsByNameInNamespace(
 			RTTI_BASE_CLASS_ARRAY_LABEL, recoveredClass.getClassNamespace(), false);
 
-		if (symbols.size() == 1) {
-			Symbol rttiBaseClassSymbol = symbols.get(0);
-			Address rttiBaseClassAddress = rttiBaseClassSymbol.getAddress();
+		List<Address> baseClassArrayAddresses = getSymbolAddresses(symbols);
+
+		if (baseClassArrayAddresses.size() == 1) {
+			Address rttiBaseClassAddress = baseClassArrayAddresses.get(0);
 			Data rttiBaseClassDescriptorArray = api.getDataAt(rttiBaseClassAddress);
 			int numPointers = rttiBaseClassDescriptorArray.getNumComponents();
 
@@ -1224,11 +1236,22 @@ public class RTTIWindowsClassRecoverer extends RTTIClassRecoverer {
 
 			}
 		}
-		else if (symbols.size() > 1) {
+		else if (baseClassArrayAddresses.size() > 1) {
 			throw new IllegalArgumentException("More than one Base Class Array for " +
 				recoveredClass.getClassNamespace().getName(true));
 		}
 		return classHierarchy;
+	}
+
+	private List<Address> getSymbolAddresses(List<Symbol> symbols) throws CancelledException {
+		Set<Address> symbolSet = new HashSet<>();
+
+		for (Symbol symbol : symbols) {
+			monitor.checkCancelled();
+			symbolSet.add(symbol.getAddress());
+		}
+
+		return new ArrayList<Address>(symbolSet);
 	}
 
 	/**
@@ -1245,8 +1268,10 @@ public class RTTIWindowsClassRecoverer extends RTTIClassRecoverer {
 		List<Symbol> symbols = extendedFlatAPI.getListOfSymbolsByNameInNamespace(
 			RTTI_CLASS_HIERARCHY_DESCRIPTOR_LABEL, classNamespace, false);
 
-		if (symbols.size() >= 1) {
-			return (extendedFlatAPI.getInt(symbols.get(0).getAddress().add(4)));
+		List<Address> chdAddresses = getSymbolAddresses(symbols);
+
+		if (chdAddresses.size() >= 1) {
+			return (extendedFlatAPI.getInt(chdAddresses.get(0).add(4)));
 		}
 
 		return NONE;
@@ -1399,13 +1424,15 @@ public class RTTIWindowsClassRecoverer extends RTTIClassRecoverer {
 			List<Symbol> baseClassArray = extendedFlatAPI.getListOfSymbolsByNameInNamespace(
 				RTTI_BASE_CLASS_ARRAY_LABEL, recoveredClass.getClassNamespace(), false);
 
+			List<Address> baseClassArrayAddresses = getSymbolAddresses(baseClassArray);
+
 			// this should never happen
-			if (baseClassArray.size() != 1) {
+			if (baseClassArrayAddresses.size() != 1) {
 				throw new Exception(
 					recoveredClass.getName() + " has more than one RTTI base class array");
 			}
 
-			Address baseClassArrayAddress = baseClassArray.get(0).getAddress();
+			Address baseClassArrayAddress = baseClassArrayAddresses.get(0);
 			Data baseClassArrayData = api.getDataAt(baseClassArrayAddress);
 
 			if (!baseClassArrayData.isArray()) {
@@ -2595,11 +2622,13 @@ public class RTTIWindowsClassRecoverer extends RTTIClassRecoverer {
 		List<Symbol> baseClassArray = extendedFlatAPI.getListOfSymbolsByNameInNamespace(
 			RTTI_BASE_CLASS_ARRAY_LABEL, recoveredClass.getClassNamespace(), false);
 
-		if (baseClassArray.size() != 1) {
+		List<Address> baseClassArrayAddresses = getSymbolAddresses(baseClassArray);
+
+		if (baseClassArrayAddresses.size() != 1) {
 			return null;
 		}
 
-		Address baseClassArrayAddress = baseClassArray.get(0).getAddress();
+		Address baseClassArrayAddress = baseClassArrayAddresses.get(0);
 		Data baseClassArrayData = api.getDataAt(baseClassArrayAddress);
 		if (!baseClassArrayData.isArray()) {
 			return null;
