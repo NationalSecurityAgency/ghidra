@@ -1111,6 +1111,8 @@ TICC:  "%xcc"  is cc1_4=1 &cc0_4=0 { }
 trap: RS1+RS2     is i=0 & RS1 & RS2    { local tmp = ((RS1 + RS2)    & 0x7F); export tmp; }
 trap: RS1+swtrap  is i=1 & RS1 & swtrap { local tmp = ((RS1 + swtrap) & 0x7F); export tmp; }
 
+:tn TICC, trap                       is op=0x2 & op3=0x3a & cond=0x0 & TICC & trap { }
+
 :t^tcc TICC, trap                    is op=0x2 & op3=0x3a & tcc & TICC & trap
 {
 	if (!tcc) goto inst_next;
