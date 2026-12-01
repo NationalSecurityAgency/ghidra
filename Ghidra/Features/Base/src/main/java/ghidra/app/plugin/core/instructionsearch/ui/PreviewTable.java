@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -16,7 +16,6 @@
 package ghidra.app.plugin.core.instructionsearch.ui;
 
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
@@ -96,33 +95,21 @@ public class PreviewTable extends AbstractInstructionTable {
 	}
 
 	/**
-	 * Must override this in order for horizontal scrolling to work. Scrolling
-	 * isn't automatically given when embedding a jtable in a scrollpanel; the
-	 * preferred width of the table must be explicitly set to the width of the
-	 * contents of the widest cell.
-	 * 
-	 * Note: We could override getPreferredSize() instead but we don't want to
-	 * change the default behavior for setting the preferred height, only the
-	 * width. So it's better to do it here.
+	 * Override to provide a horizontal scrollbar if the cell values become too wide.  Tables will
+	 * normally just clip the text.  We can avoid clipping by adding as scrollbar.
 	 */
 	@Override
 	public boolean getScrollableTracksViewportWidth() {
 
-		// Loop over all cells, getting the width of the largest cell.
+		// Note: this table has only 1 column.  The largest cell will dictate if scrolling is needed
 		int width = 0;
 		for (int row = 0; row < getRowCount(); row++) {
-			TableCellRenderer rendererr = getCellRenderer(row, 0);
-			Component comp = prepareRenderer(rendererr, row, 0);
+			TableCellRenderer renderer = getCellRenderer(row, 0);
+			Component comp = prepareRenderer(renderer, row, 0);
 			width = Math.max(comp.getPreferredSize().width, width);
 		}
 
-		// Now set the new preferred size using that max width, and the
-		// existing preferred height.
-		this.setPreferredSize(new Dimension(width, getPreferredSize().height));
-
-		// Return true if the viewport has changed such that the table columns need to 
-		// be resized.
-		return getPreferredSize().width < getParent().getWidth();
+		return width < getParent().getWidth();
 	}
 
 	/**
