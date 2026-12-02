@@ -140,7 +140,7 @@ void LoadImageBfd::loadFill(uint1 *ptr,int4 size,const Address &addr)
     bufsize = (uint4)size;
     bufoffset = ~((uintb)0);
   }
-  if ((bufoffset != ~((uintb)0))&&(curaddr>=bufoffset)&&(curaddr-bufoffset<bufsize)&&((uintb)size<bufsize-(curaddr-bufoffset))) {	// Requested bytes were previously buffered
+  if ((bufoffset != ~((uintb)0))&&(curaddr>=bufoffset)&&(curaddr-bufoffset<bufsize)&&((uintb)size<bufsize-(curaddr-bufoffset))) {
     uint1 *bufptr = buffer + (curaddr-bufoffset);
     memcpy(ptr,bufptr,size);
     return;
@@ -172,14 +172,14 @@ void LoadImageBfd::loadFill(uint1 *ptr,int4 size,const Address &addr)
       if (curaddr+readsize>p->vma+secsize)	// Adjust to biggest possible read
 	readsize = (bfd_size_type)(p->vma+secsize-curaddr);
       if (!bfd_get_section_contents(thebfd,p,buffer+offset,(file_ptr)(curaddr-p->vma),readsize)) {
-	if (offset < (uintb)size) {	// Read-ahead failed, try only the bytes still requested
+	if (offset < (uintb)size) {
 	  bfd_size_type needsize = (bfd_size_type)(size - offset);
 	  if (needsize >= readsize)
 	    break;
 	  if (!bfd_get_section_contents(thebfd,p,buffer+offset,(file_ptr)(curaddr-p->vma),needsize))
 	    break;
 	}
-	memcpy(ptr,buffer,size);	// Buffer is only partly valid, so it is not kept as a cache
+	memcpy(ptr,buffer,size);
 	return;
       }
     }
