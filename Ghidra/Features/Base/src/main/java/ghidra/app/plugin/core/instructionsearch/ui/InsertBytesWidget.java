@@ -274,6 +274,12 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		AddressSetView initializedAddressSet = program.getMemory().getAllInitializedAddressSet();
 		Address minExecInitAddress = executeSet.findFirstAddressInCommon(initializedAddressSet);
 
+		if (minExecInitAddress == null) {
+			msgPanel.setMessageText("No initialized executable memory to pseudo disassemble the " +
+				"pattern.", Messages.ERROR);
+			return;
+		}
+
 		List<InstructionMetadata> instructions = new ArrayList<>();
 
 		while (allBytes.size() > 0) {

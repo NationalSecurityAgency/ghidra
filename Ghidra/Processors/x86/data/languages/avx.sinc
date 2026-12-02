@@ -53,15 +53,17 @@
 # ADDSD 3-39 PAGE 609 LINE 33718
 :VADDSD XmmReg1, vexVVVV_XmmReg, XmmReg2_m64 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F2) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x58; (XmmReg1 & ZmmReg1) ... & XmmReg2_m64
 {
-	local tmp:8 = vexVVVV_XmmReg[0,64] f+ XmmReg2_m64[0,64];
-	ZmmReg1 = zext(tmp);
+	XmmReg1[0,64] = vexVVVV_XmmReg[0,64] f+ XmmReg2_m64[0,64];
+	XmmReg1[64,64] = vexVVVV_XmmReg[64,64];
+	ZmmReg1 = zext(XmmReg1);
 }
 
 # ADDSS 3-41 PAGE 611 LINE 33812
 :VADDSS XmmReg1, vexVVVV_XmmReg, XmmReg2_m32 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F3) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x58; (XmmReg1 & ZmmReg1) ... & XmmReg2_m32
 {
-	local tmp:4 = vexVVVV_XmmReg[0,32] f+ XmmReg2_m32[0,32];
-	ZmmReg1 = zext(tmp);
+	XmmReg1[0,32] = vexVVVV_XmmReg[0,32] f+ XmmReg2_m32[0,32];
+	XmmReg1[32,96] = vexVVVV_XmmReg[32,96];
+	ZmmReg1 = zext(XmmReg1);
 }
 
 # ADDSUBPD 3-43 PAGE 613 LINE 33906
@@ -1493,15 +1495,17 @@ define pcodeop vmpsadbw_avx ;
 # MULSD 4-152 PAGE 1272 LINE 65956
 :VMULSD XmmReg1, vexVVVV_XmmReg, XmmReg2_m64 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F2) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x59; (XmmReg1 & ZmmReg1) ... & XmmReg2_m64
 {
-	local tmp:8 =  vexVVVV_XmmReg[0,64] f* XmmReg2_m64[0,64];
-	ZmmReg1 = zext(tmp);
+	XmmReg1[0,64] = vexVVVV_XmmReg[0,64] f* XmmReg2_m64[0,64];
+	XmmReg1[64,64] = vexVVVV_XmmReg[64,64];
+	ZmmReg1 = zext(XmmReg1);
 }
 
 # MULSS 4-154 PAGE 1274 LINE 66052
 :VMULSS XmmReg1, vexVVVV_XmmReg, XmmReg2_m32 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F3) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x59; (XmmReg1 & ZmmReg1) ... & XmmReg2_m32
 {
-	local tmp:4 = vexVVVV_XmmReg[0,32] f* XmmReg2_m32[0,32];
-	ZmmReg1 = zext(tmp);
+	XmmReg1[0,32] = vexVVVV_XmmReg[0,32] f* XmmReg2_m32[0,32];
+	XmmReg1[32,96] = vexVVVV_XmmReg[32,96];
+	ZmmReg1 = zext(XmmReg1);
 }
 
 # ORPD 4-168 PAGE 1288 LINE 66720
@@ -2776,18 +2780,16 @@ define pcodeop vsqrtps_avx ;
 # SQRTSD 4-638 PAGE 1758 LINE 91272
 :VSQRTSD XmmReg1, vexVVVV_XmmReg, XmmReg2_m64 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F2) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x51; (XmmReg1 & ZmmReg1) ... & XmmReg2_m64
 {
-	local m:16 = XmmReg2_m64;
-	XmmReg1[0,64] = sqrt(vexVVVV_XmmReg[0,64]);
-	XmmReg1[64,64]= m[64,64];
+	XmmReg1[0,64] = sqrt(XmmReg2_m64[0,64]);
+	XmmReg1[64,64]= vexVVVV_XmmReg[64,64];
 	ZmmReg1 = zext(XmmReg1);
 }
 
 # SQRTSS 4-640 PAGE 1760 LINE 91367
 :VSQRTSS XmmReg1, vexVVVV_XmmReg, XmmReg2_m32 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F3) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x51; (XmmReg1 & ZmmReg1) ... & XmmReg2_m32
 {
-	local m:16 = XmmReg2_m32;
-	XmmReg1[0,32] = sqrt(vexVVVV_XmmReg[0,32]);
-	XmmReg1[32,96]= m[32,96];
+	XmmReg1[0,32] = sqrt(XmmReg2_m32[0,32]);
+	XmmReg1[32,96]= vexVVVV_XmmReg[32,96];
 	ZmmReg1 = zext(XmmReg1);
 }
 
@@ -2831,15 +2833,17 @@ define pcodeop vsubps_avx ;
 # SUBSD 4-662 PAGE 1782 LINE 92419
 :VSUBSD XmmReg1, vexVVVV_XmmReg, XmmReg2_m64 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F2) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x5C; (XmmReg1 & ZmmReg1) ... & XmmReg2_m64
 {
-	local tmp:8 = vexVVVV_XmmReg[0,64] f- XmmReg2_m64[0,64];
-	ZmmReg1 = zext(tmp);
+	XmmReg1[0,64] = vexVVVV_XmmReg[0,64] f- XmmReg2_m64[0,64];
+	XmmReg1[64,64] = vexVVVV_XmmReg[64,64];
+	ZmmReg1 = zext(XmmReg1);
 }
 
 # SUBSS 4-664 PAGE 1784 LINE 92512
 :VSUBSS XmmReg1, vexVVVV_XmmReg, XmmReg2_m32 is $(VEX_NDS) & $(VEX_L128) & $(VEX_PRE_F3) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x5C; (XmmReg1 & ZmmReg1) ... & XmmReg2_m32
 {
-	local tmp:4 = vexVVVV_XmmReg[0,32] f- XmmReg2_m32[0,32];
-	ZmmReg1 = zext(tmp);
+	XmmReg1[0,32] = vexVVVV_XmmReg[0,32] f- XmmReg2_m32[0,32];
+	XmmReg1[32,96] = vexVVVV_XmmReg[32,96];
+	ZmmReg1 = zext(XmmReg1);
 }
 
 # UCOMISD 4-683 PAGE 1803 LINE 93421
