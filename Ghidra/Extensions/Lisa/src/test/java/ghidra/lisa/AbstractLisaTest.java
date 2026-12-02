@@ -446,7 +446,7 @@ public class AbstractLisaTest extends AbstractGhidraHeadedIntegrationTest {
 		createProgram("x86:LE:64:default", "gcc");
 		intoProject(program);
 
-		try (Transaction tx = program.openTransaction("Assemble")) {
+		try (Transaction _ = program.openTransaction("Assemble")) {
 			ProgramBasedDataTypeManager dtm = program.getDataTypeManager();
 			Structure structure = new StructureDataType("MyStruct", 0, dtm);
 			structure.add(DWordDataType.dataType, "f1", "");

@@ -158,6 +158,11 @@ public class PcodeParity implements PcodeNonRelationalValueDomain<PcodeParity> {
 			PcodeParity arg,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
+		PcodeLocation ploc = (PcodeLocation) pp.getLocation();
+		if (ploc.getOpcode() == PcodeOp.INT_NEGATE) {
+			// INT_NEGATE is bitwise NOT: ~x = -x -1, which flips parity
+			return arg.isEven() ? ODD : (arg.isOdd() ? EVEN : arg);
+		}
 		return arg;
 	}
 
@@ -168,6 +173,11 @@ public class PcodeParity implements PcodeNonRelationalValueDomain<PcodeParity> {
 			PcodeParity right,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
+		// Technically, this first guard is unnecessary as it is handled by LiSA's evaluation visitor before 
+		//  this hook is involved, i.e. its contract guarantees non-bottom operands.		
+		if (left.isBottom() || right.isBottom()) {
+			return bottom();
+		}
 		if (left.isTop() || right.isTop()) {
 			return top();
 		}
@@ -192,10 +202,8 @@ public class PcodeParity implements PcodeNonRelationalValueDomain<PcodeParity> {
 			return left.isEven() || right.isEven() ? EVEN : ODD;
 		}
 		else if (opcode == PcodeOp.INT_DIV || opcode == PcodeOp.FLOAT_DIV) {
-			if (left.isOdd()) {
-				return right.isOdd() ? ODD : EVEN;
-			}
-			return right.isOdd() ? EVEN : TOP;
+			// truncating division does not preserve parity (e.g. 7/3 == 2)
+			return TOP;
 		}
 		else if (opcode == PcodeOp.INT_REM || opcode == PcodeOp.INT_SREM) {
 			return TOP;
@@ -217,7 +225,7 @@ public class PcodeParity implements PcodeNonRelationalValueDomain<PcodeParity> {
 				return EVEN;
 			return ODD;
 		}
-		return left;
+		return TOP;
 	}
 
 	@Override
