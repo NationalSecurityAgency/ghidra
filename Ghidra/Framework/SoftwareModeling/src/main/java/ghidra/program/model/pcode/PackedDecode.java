@@ -185,7 +185,7 @@ public class PackedDecode implements Decoder, Closeable {
 		}
 		int length = typeByte & LENGTHCODE_MASK;			// Length of data in bytes
 		if (attribType == TYPECODE_STRING) {				// For a string
-			length = readStringLength(length);	// Read length field to get final length of string
+			length = readStringLength(length);
 		}
 		curPos.advancePosition(length);			// Skip -length- data		
 	}
@@ -197,7 +197,7 @@ public class PackedDecode implements Decoder, Closeable {
 		}
 		int length = typeByte & LENGTHCODE_MASK;	// Length of data in bytes
 		if (attribType == TYPECODE_STRING) {		// For a string
-			length = readStringLength(length);	// Read length field to get final length of string
+			length = readStringLength(length);
 		}
 		curPos.advancePosition(length);			// Skip -length- data			
 	}
