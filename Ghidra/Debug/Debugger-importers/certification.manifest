@@ -3,3 +3,9 @@ Module.manifest||GHIDRA||||END|
 README.md||GHIDRA||||END|
 data/TenetPlusPlus_PinTool/Makefile||GHIDRA||||END|
 data/TenetPlusPlus_PinTool/Readme.md||GHIDRA||||END|
+src/main/help/help/TOC_Source.xml||GHIDRA||||END|
+src/main/help/help/topics/TtdTraceLoader/TtdTraceLoader.html||GHIDRA||||END|
+ttd/README.md||GHIDRA||||END|
+ttd/differential-timing.md||GHIDRA||||END|
+ttd/loader-options.md||GHIDRA||||END|
+ttd/packet-layouts.md||GHIDRA||||END|
