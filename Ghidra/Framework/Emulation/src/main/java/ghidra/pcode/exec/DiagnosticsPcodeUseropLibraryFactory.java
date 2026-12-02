@@ -15,6 +15,8 @@
  */
 package ghidra.pcode.exec;
 
+import java.util.HexFormat;
+
 import ghidra.app.plugin.processors.sleigh.SleighLanguage;
 import ghidra.pcode.exec.PcodeArithmetic.Purpose;
 import ghidra.pcode.exec.PcodeExecutorStatePiece.Reason;
@@ -22,7 +24,6 @@ import ghidra.pcode.exec.PcodeUseropLibraryFactory.UseropLibrary;
 import ghidra.pcode.utils.Utils;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 @UseropLibrary(id = "diagnostics", includeAlways = true)
 public class DiagnosticsPcodeUseropLibraryFactory implements PcodeUseropLibraryFactory {
@@ -55,7 +56,7 @@ public class DiagnosticsPcodeUseropLibraryFactory implements PcodeUseropLibraryF
 			}
 			String concreteString = concrete == null ? null
 					: "%s (%s)".formatted(
-						NumericUtilities.convertBytesToString(concrete, ":"),
+						HexFormat.ofDelimiter(":").formatHex(concrete),
 						Utils.bytesToBigInteger(concrete, in.getSize(), language.isBigEndian(),
 							false));
 			if (value == concrete) {

@@ -16,6 +16,7 @@
 package ghidra.app.plugin.core.assembler.completion;
 
 import java.math.BigInteger;
+import java.util.HexFormat;
 import java.util.Map.Entry;
 
 import ghidra.program.model.address.Address;
@@ -24,7 +25,6 @@ import ghidra.program.model.listing.Program;
 import ghidra.program.model.listing.ProgramContext;
 import ghidra.program.model.mem.ByteMemBufferImpl;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 /**
  * Represents an encoding for a complete assembly instruction
@@ -39,7 +39,7 @@ public class InstructionAssemblyCompletion extends AssemblyCompletion {
 	public InstructionAssemblyCompletion(Program program, Language language, Address at, String text,
 			byte[] data, RegisterValue ctxVal, int preference) {
 		// LATER: Description to display constructor tree information?
-		super("", NumericUtilities.convertBytesToString(data, " "), switch (preference) {
+		super("", HexFormat.ofDelimiter(" ").formatHex(data), switch (preference) {
 			case 10000 -> AssemblyAutocompleter.FG_PREFERENCE_MOST;
 			case 5000 -> AssemblyAutocompleter.FG_PREFERENCE_MIDDLE;
 			default -> AssemblyAutocompleter.FG_PREFERENCE_LEAST;
@@ -58,7 +58,7 @@ public class InstructionAssemblyCompletion extends AssemblyCompletion {
 		}
 		catch (InsufficientBytesException | UnknownInstructionException e) {
 			Msg.error(this, "Cannot disassembly just-assembled instruction?: " +
-				NumericUtilities.convertBytesToString(data));
+				HexFormat.of().formatHex(data));
 		}
 		adjustOrderByContextChanges(program);
 	}

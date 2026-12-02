@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -25,7 +25,6 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.data.*;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.MemoryAccessException;
-import ghidra.util.NumericUtilities;
 import ghidra.util.datastruct.FixedSizeHashMap;
 import ghidra.util.exception.DuplicateNameException;
 
@@ -189,7 +188,7 @@ public class DexHeader implements StructConverter {
 		Structure structure = new StructureDataType("header_item", 0);
 		structure.add(UTF8, 8, "magic", null);
 		structure.add(DWORD, "checksum", "adler-32");
-		String comment = "SHA1:" + NumericUtilities.convertBytesToString(signature);
+		String comment = "SHA1:" + HexFormat.of().formatHex(signature);
 		structure.add(new ArrayDataType(BYTE, 20, BYTE.getLength()), "signature", comment);
 		structure.add(DWORD, "fileSize", null);
 		structure.add(DWORD, "headerSize", null);

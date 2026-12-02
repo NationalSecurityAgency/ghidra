@@ -21,6 +21,7 @@ import static org.junit.Assert.*;
 
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
+import java.util.HexFormat;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -45,7 +46,6 @@ import ghidra.program.util.ProgramLocation;
 import ghidra.program.util.ProgramSelection;
 import ghidra.test.AbstractGhidraHeadedIntegrationTest;
 import ghidra.test.DummyTool;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.AssertException;
 import ghidra.util.task.TaskMonitor;
 
@@ -219,7 +219,7 @@ public class ByteViewerClipboardProviderTest extends AbstractGhidraHeadedIntegra
 		byte[] memoryBytes = new byte[length];
 		memory.getBytes(addr(address), memoryBytes, 0, length);
 
-		String memoryByteString = NumericUtilities.convertBytesToString(memoryBytes, " ");
+		String memoryByteString = HexFormat.ofDelimiter(" ").formatHex(memoryBytes);
 		assertEquals(bytes, memoryByteString);
 	}
 

@@ -306,7 +306,7 @@ public class IndexedLocalFileSystem extends LocalFileSystem {
 			digest(idLine, messageDigest);
 			indexWriter.println(idLine);
 			indexWriter.println(
-				MD5_PREFIX + NumericUtilities.convertBytesToString(messageDigest.digest()));
+				MD5_PREFIX + HexFormat.of().formatHex(messageDigest.digest()));
 			indexWriter.flush();
 			indexWriter.close();
 			if (indexWriter.checkError()) {
@@ -557,7 +557,7 @@ public class IndexedLocalFileSystem extends LocalFileSystem {
 			throw new IndexReadException("Invalid Filesystem Index (NEXT-ID): " + indexFile);
 		}
 
-		String md5Digest = NumericUtilities.convertBytesToString(messageDigest.digest());
+		String md5Digest = HexFormat.of().formatHex(messageDigest.digest());
 		if (md5Str == null || !md5Str.equals(md5Digest)) {
 			throw new IndexReadException("Invalid Filesystem Index (MD5): " + indexFile);
 		}

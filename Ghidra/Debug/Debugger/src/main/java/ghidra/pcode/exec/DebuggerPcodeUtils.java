@@ -58,7 +58,6 @@ import ghidra.trace.model.guest.TracePlatform;
 import ghidra.trace.model.memory.TraceMemoryState;
 import ghidra.trace.model.symbol.TraceSymbol;
 import ghidra.trace.model.symbol.TraceSymbolWithLifespan;
-import ghidra.util.NumericUtilities;
 
 /**
  * Utilities for evaluating or executing Sleigh/p-code in the Debugger
@@ -402,7 +401,7 @@ public enum DebuggerPcodeUtils {
 		@Override
 		public String toString() {
 			return "PrettyBytes[bigEndian=" + bigEndian + ",bytes=" +
-				NumericUtilities.convertBytesToString(bytes, ":") + ",value=" +
+				HexFormat.ofDelimiter(":").formatHex(bytes) + ",value=" +
 				toBigInteger(false) + "]";
 		}
 
@@ -432,7 +431,7 @@ public enum DebuggerPcodeUtils {
 					buf.append('\n');
 				}
 				int len = Math.min(16, bytes.length - i);
-				buf.append(NumericUtilities.convertBytesToString(bytes, i, len, " "));
+				buf.append(HexFormat.ofDelimiter(" ").formatHex(bytes, i, i + len));
 			}
 			return buf.toString();
 		}

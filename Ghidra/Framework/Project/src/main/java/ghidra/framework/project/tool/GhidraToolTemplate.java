@@ -16,6 +16,7 @@
 package ghidra.framework.project.tool;
 
 import java.util.ArrayList;
+import java.util.HexFormat;
 
 import javax.swing.ImageIcon;
 
@@ -179,7 +180,7 @@ public class GhidraToolTemplate implements ToolTemplate {
 		Element iconElem = new Element(ICON_XML_NAME);
 		iconElem.setAttribute(LOCATION_XML_NAME, iconURL.getLocation());
 		if (iconURL.getIconBytes() != null) {
-			iconElem.setText(NumericUtilities.convertBytesToString(iconURL.getIconBytes()));
+			iconElem.setText(HexFormat.of().formatHex(iconURL.getIconBytes()));
 		}
 		root.addContent(iconElem);
 		root.addContent(toolElement.clone());

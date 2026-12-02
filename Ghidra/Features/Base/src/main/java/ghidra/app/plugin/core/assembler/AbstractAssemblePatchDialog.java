@@ -182,7 +182,7 @@ public abstract class AbstractAssemblePatchDialog<T extends Program>
 		@Override
 		public String getValue(AssemblyRow row, Settings settings, Void data,
 				ServiceProvider serviceProvider) throws IllegalArgumentException {
-			return row.bytes == null ? "" : NumericUtilities.convertBytesToString(row.bytes, " ");
+			return row.bytes == null ? "" : HexFormat.ofDelimiter(" ").formatHex(row.bytes);
 		}
 	}
 

@@ -358,10 +358,10 @@ public class DefaultWatchRow implements WatchRow {
 				// TODO: I'd like this not to affect the actual value, just the display
 				//   esp., since this will be the "value" when starting to edit.
 				return "{ " +
-					NumericUtilities.convertBytesToString(value, 0, TRUNCATE_BYTES_LENGTH, " ") +
+					HexFormat.ofDelimiter(" ").formatHex(value, 0, TRUNCATE_BYTES_LENGTH) +
 					" ... }";
 			}
-			return "{ " + NumericUtilities.convertBytesToString(value, " ") + " }";
+			return "{ " + HexFormat.ofDelimiter(" ").formatHex(value) + " }";
 		}
 	}
 

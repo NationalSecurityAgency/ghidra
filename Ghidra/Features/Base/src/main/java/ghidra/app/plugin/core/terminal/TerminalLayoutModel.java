@@ -270,7 +270,7 @@ public class TerminalLayoutModel implements LayoutModel, VtHandler {
 	private static String dumpBuf(ByteBuffer bb) {
 		byte[] data = new byte[bb.remaining()];
 		bb.get(bb.position(), data);
-		return NumericUtilities.convertBytesToString(data, ":");
+		return HexFormat.ofDelimiter(":").formatHex(data);
 	}
 
 	protected void doHandleCharBytes() {

@@ -17,6 +17,7 @@ package ghidra.app.plugin.core.debug.gui.emulation;
 
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.HexFormat;
 
 import ghidra.pcode.utils.Utils;
 import ghidra.program.model.address.AddressSpace;
@@ -51,7 +52,7 @@ enum RawStyle {
 			if (value == null) {
 				return "";
 			}
-			return "{ %s }".formatted(NumericUtilities.convertBytesToString(value, " "));
+			return "{ %s }".formatted(HexFormat.ofDelimiter(" ").formatHex(value));
 		}
 
 		@Override
