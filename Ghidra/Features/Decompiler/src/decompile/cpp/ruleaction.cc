@@ -5910,6 +5910,33 @@ int4 RuleEqual2Constant::applyOp(PcodeOp *op,Funcdata &data)
   return 1;
 }
 
+bool AddTreeState::MultiplyMod::apply(Funcdata &data)
+
+{
+  if (!isApplied)
+    return false;
+  if (multOp->code() == CPUI_INT_LEFT) {
+    uintb coeff = (uintb)1 << multOp->getIn(1)->getOffset();
+    data.opSetOpcode(multOp, CPUI_INT_MULT);
+    data.opSetInput(multOp,data.newConstant(multOp->getIn(0)->getSize(),coeff),1);
+  }
+  if (!data.distributeIntMultAdd(multOp))
+    return false;
+  // Collapse any z = (x * #c) * #d  expressions produced by the distribute
+  data.collapseIntMultMult(multOp->getIn(0));
+  data.collapseIntMultMult(multOp->getIn(1));
+  return true;
+}
+
+bool AddTreeState::ArrayIndexMod::apply(Funcdata &data)
+
+{
+  ArrayIndexExpression expr;
+  if (!expr.traceIndex(rootOp))
+    return false;
+  return expr.pullOutSize(size, data);
+}
+
 void AddTreeState::clear(void)
 
 {
@@ -5926,9 +5953,28 @@ void AddTreeState::clear(void)
   correct = 0;
   offset = 0;
   valid = true;
-  isDistributeUsed = false;
   isSubtype = false;
-  distributeOp = (PcodeOp *)0;
+  clearMods();
+}
+
+void AddTreeState::clearMods(void)
+
+{
+  for(int4 i=0;i<mods.size();++i)
+    delete mods[i];
+  mods.clear();
+}
+
+/// \return the number of mods successfully applied
+int4 AddTreeState::applyMods(void)
+
+{
+  int4 count = 0;
+  for(int4 i=0;i<mods.size();++i) {
+    if (mods[i]->apply(data))
+      count += 1;
+  }
+  return count;
 }
 
 /// For some forms of pointer (TypePointerRel), the pointer can be interpreted as having two versions
@@ -5949,7 +5995,7 @@ bool AddTreeState::initAlternateForm(void)
     size = AddrSpace::byteToAddressInt(baseType->getAlignSize(),ct->getWordSize());
   int4 unitsize = AddrSpace::addressToByteInt(1,ct->getWordSize());
   isDegenerate = (baseType->getAlignSize() <= unitsize && baseType->getAlignSize() > 0);
-  preventDistribution = false;
+  preventMultiplicationMod = false;
   clear();
   return true;
 }
@@ -5981,12 +6027,70 @@ AddTreeState::AddTreeState(Funcdata &d,PcodeOp *op,int4 slot)
   correct = 0;
   offset = 0;
   valid = true;		// Valid until proven otherwise
-  preventDistribution = false;
-  isDistributeUsed = false;
+  preventMultiplicationMod = false;
+  preventArrayIndexMod = !data.getArch()->undo_strength_reduction;
   isSubtype = false;
-  distributeOp = (PcodeOp *)0;
   int4 unitsize = AddrSpace::addressToByteInt(1,ct->getWordSize());
   isDegenerate = (baseType->getAlignSize() <= unitsize && baseType->getAlignSize() > 0);
+}
+
+/// If the multiplier is not constant or is too big, return 0.
+/// \param op is the multiply operation (INT_MULT or INT_LEFT)
+/// \param last is the multiply operation being applied to the current sub-tree
+/// \return the coefficient or 0
+uint8 AddTreeState::getMultCoeff(PcodeOp *op,MultiplyMod *last)
+
+{
+  if (!op->getIn(1)->isConstant())
+    return 0;
+  uintb newCoeff = op->getIn(1)->getOffset();
+  if (op->code() == CPUI_INT_LEFT) {
+    if (newCoeff > 32)
+      return 0;
+    newCoeff = (uintb)1 << newCoeff;
+  }
+  if (last != (MultiplyMod *)0)
+    newCoeff = (last->getCoeff() * newCoeff) & ptrmask;
+  return newCoeff;
+}
+
+/// \param last is the multiply operation applied to the current sub-tree
+void AddTreeState::unknownMultCoeff(MultiplyMod *last)
+
+{
+  if (last != (MultiplyMod *)0 && last->getCoeff() > biggestNonMultCoeff)
+    biggestNonMultCoeff = last->getCoeff();
+  else if (biggestNonMultCoeff == 0)
+    biggestNonMultCoeff = 1;
+}
+
+/// This assumes a suitable pointer expression has not been found for \b baseOp and it is still an INT_ADD.
+/// Test if the input \b ptr is defined by a PTRSUB and if it makes sense to propagate the PTRSUB input
+/// into \b baseOp and combine the PTRSUB and INT_ADD into one add.
+/// \return \b true if the PTRSUB and INT_ADD are combined
+bool AddTreeState::checkPtrsubAdd(void)
+
+{
+  if (baseSlot != 0) return false;
+  Varnode *cvn = baseOp->getIn(1);
+  if (!cvn->isConstant()) return false;
+  if (!ptr->isWritten()) return false;
+  PcodeOp *ptrsub = ptr->getDef();
+  if (ptrsub->code() != CPUI_PTRSUB) return false;
+  Datatype *dt = ptrsub->getIn(0)->getTypeReadFacing(ptrsub);
+  if (dt->getMetatype() != TYPE_PTR) return false;
+  dt = ((TypePointer *)dt)->getPtrTo();
+  int8 off = cvn->getOffset();
+  int8 sum = (ptrsub->getIn(1)->getOffset() + off) & calc_mask(ptr->getSize());
+  int8 rem;
+  Datatype *alttype = dt->getSubType(sum, &rem);
+  if (alttype != (Datatype *)0 && rem != off) {
+    Varnode *vn = ptrsub->getIn(0);
+    data.opSetInput(baseOp,vn,0);
+    data.opSetInput(baseOp,data.newConstant(vn->getSize(),sum),1);
+    return true;
+  }
+  return false;
 }
 
 /// Examine a CPUI_INT_MULT element in the middle of the add tree. Determine if we treat
@@ -5996,12 +6100,11 @@ AddTreeState::AddTreeState(Funcdata &d,PcodeOp *op,int4 slot)
 /// root of another additive sub-tree, return \b true if no sub-node is a multiple.
 /// \param vn is the output Varnode of the operation
 /// \param op is the CPUI_INT_MULT operation
-/// \param treeCoeff is constant multiple being applied to the node
+/// \param multMod is the current constant multiple being applied to the node
 /// \return \b true if there are no multiples of the base data-type size discovered
-bool AddTreeState::checkMultTerm(Varnode *vn,PcodeOp *op,uint8 treeCoeff)
+bool AddTreeState::checkMultTerm(Varnode *vn,PcodeOp *op,MultiplyMod *multMod)
 
 {
-  Varnode *vnconst = op->getIn(1);
   Varnode *vnterm = op->getIn(0);
   uint8 val;
 
@@ -6009,8 +6112,8 @@ bool AddTreeState::checkMultTerm(Varnode *vn,PcodeOp *op,uint8 treeCoeff)
     valid = false;
     return false;
   }
-  if (vnconst->isConstant()) {
-    val = (vnconst->getOffset() * treeCoeff) & ptrmask;
+  val = getMultCoeff(op, multMod);
+  if (val != 0) {
     intb sval = sign_extend(val, vn->getSize() * 8 - 1);
     intb rem = (size == 0) ? sval : sval % size;
     if (rem != 0) {
@@ -6018,37 +6121,64 @@ bool AddTreeState::checkMultTerm(Varnode *vn,PcodeOp *op,uint8 treeCoeff)
 	valid = false; // Size is too big: pointer type must be wrong
 	return false;
       }
-      if (!preventDistribution) {
+      uint4 vncoeff = (sval < 0) ? (uint4)-sval : (uint4)sval;
+      if (!preventMultiplicationMod) {
 	if (vnterm->isWritten() && vnterm->getDef()->code() == CPUI_INT_ADD) {
-	  if (distributeOp == (PcodeOp *)0)
-	    distributeOp = op;
-	  return spanAddTree(vnterm->getDef(), val);
+	  MultiplyMod *newMod = new MultiplyMod(op,vncoeff);
+	  mods.push_back(newMod);
+	  return spanAddTree(vnterm->getDef(), newMod);
 	}
       }
-      uint4 vncoeff = (sval < 0) ? (uint4)-sval : (uint4)sval;
       if (vncoeff > biggestNonMultCoeff)
 	biggestNonMultCoeff = vncoeff;
       return true;
     }
     else {
-      if (treeCoeff != 1)
-	isDistributeUsed = true;
+      if (multMod != (MultiplyMod *)0)
+	multMod->setApplied();
       multiple.push_back(vnterm);
       coeff.push_back(sval);
       return false;
     }
   }
-  if (treeCoeff > biggestNonMultCoeff)
-    biggestNonMultCoeff = treeCoeff;
+  unknownMultCoeff(multMod);
+  return true;
+}
+
+/// If the MULTIEQUAL matches an array index expression and size is a possible factor of the expression,
+/// create a modification to pull out the size factor and return \b false.
+/// \param vn is the output of the MULTIEQUAL
+/// \param op is the MULTIEQUAL
+/// \param multMod is the current multiple applied to the op
+/// \return \b true if the sub-tree rooted at the given Varnode contains no multiples
+bool AddTreeState::checkMultiequalTerm(Varnode *vn,PcodeOp *op,MultiplyMod *multMod)
+
+{
+  ArrayIndexExpression expr;
+  if (size != 0 && expr.traceIndex(op) && expr.getGCD() > 1) {
+    uint8 val = expr.getGCD();
+    if (multMod != (MultiplyMod *)0)
+      val *= multMod->getCoeff();
+    if (val >= size && val % size == 0) {
+      if (multMod == (MultiplyMod *)0) {
+	ArrayIndexMod *mod = new ArrayIndexMod(op,size);
+	mods.push_back(mod);
+      }
+      multiple.push_back(vn);
+      coeff.push_back(val);
+      return false;
+    }
+  }
+  unknownMultCoeff(multMod);
   return true;
 }
 
 /// If the given Varnode is a constant or multiplicative term, update
 /// totals. If the Varnode is additive, traverse its sub-terms.
 /// \param vn is the given Varnode term
-/// \param treeCoeff is a constant multiple applied to the entire sub-tree
+/// \param multMod is the constant multiple being applied to the sub-tree
 /// \return \b true if the sub-tree rooted at the given Varnode contains no multiples
-bool AddTreeState::checkTerm(Varnode *vn,uint8 treeCoeff)
+bool AddTreeState::checkTerm(Varnode *vn,MultiplyMod *multMod)
 
 {
   uint8 val;
@@ -6056,42 +6186,46 @@ bool AddTreeState::checkTerm(Varnode *vn,uint8 treeCoeff)
 
   if (vn == ptr) return false;
   if (vn->isConstant()) {
-    val = vn->getOffset() * treeCoeff;
+    val = vn->getOffset();
+    if (multMod != (MultiplyMod *)0)
+      val *= multMod->getCoeff();
     intb sval = sign_extend(val,vn->getSize()*8-1);
     intb rem = (size == 0) ? sval : (sval % size);
     if (rem!=0) {		// constant is not multiple of size
-      if (treeCoeff != 1) {
+      if (multMod != (MultiplyMod *)0) {
 	// An offset "into" the base data-type makes little sense unless is has subcomponents
 	if (baseType->getMetatype() == TYPE_ARRAY || baseType->getMetatype() == TYPE_STRUCT)
-	  isDistributeUsed = true;
+	  multMod->setApplied();
       }
       nonmultsum += val;
       nonmultsum &= ptrmask;
       return true;
     }
-    if (treeCoeff != 1)
-      isDistributeUsed = true;
+    if (multMod != (MultiplyMod *)0)
+      multMod->setApplied();
     multsum += val;		// Add multiples of size into multsum
     multsum &= ptrmask;
     return false;
   }
   if (vn->isWritten()) {
     def = vn->getDef();
-    if (def->code() == CPUI_INT_ADD) // Recurse
-      return spanAddTree(def, treeCoeff);
-    if (def->code() == CPUI_COPY) { // Not finished reducing yet
+    OpCode opc = def->code();
+    if (opc == CPUI_INT_ADD) // Recurse
+      return spanAddTree(def, multMod);
+    if (opc == CPUI_COPY) { // Not finished reducing yet
       valid = false;
       return false;
     }
-    if (def->code() == CPUI_INT_MULT)	// Check for constant coeff indicating size
-      return checkMultTerm(vn, def, treeCoeff);
+    if (opc == CPUI_INT_MULT || opc == CPUI_INT_LEFT)	// Multiply operation
+      return checkMultTerm(vn, def, multMod);
+    if (opc == CPUI_MULTIEQUAL && !preventArrayIndexMod)
+      return checkMultiequalTerm(vn, def, multMod);
   }
   else if (vn->isFree()) {
     valid = false;
     return false;
   }
-  if (treeCoeff > biggestNonMultCoeff)
-    biggestNonMultCoeff = treeCoeff;
+  unknownMultCoeff(multMod);
   return true;
 }
 
@@ -6104,16 +6238,16 @@ bool AddTreeState::checkTerm(Varnode *vn,uint8 treeCoeff)
 /// This routine returns \b true if no node of the sub-tree is considered a multiple
 /// of the base data-type size (or \b false if any node is considered a multiple).
 /// \param op is the root of the sub-expression to traverse
-/// \param treeCoeff is a constant multiple applied to the entire additive tree
+/// \param multMod is the constant multiple being applied to the sub-tree
 /// \return \b true if the given sub-tree contains no multiple nodes
-bool AddTreeState::spanAddTree(PcodeOp *op,uint8 treeCoeff)
+bool AddTreeState::spanAddTree(PcodeOp *op,MultiplyMod *multMod)
 
 {
   bool one_is_non,two_is_non;
 
-  one_is_non = checkTerm(op->getIn(0),treeCoeff);
+  one_is_non = checkTerm(op->getIn(0),multMod);
   if (!valid) return false;
-  two_is_non = checkTerm(op->getIn(1),treeCoeff);
+  two_is_non = checkTerm(op->getIn(1),multMod);
   if (!valid) return false;
 
   if (pRelType != (const TypePointerRel *)0) {
@@ -6340,39 +6474,26 @@ bool AddTreeState::apply(void)
 {
   if (isDegenerate)
     return buildDegenerate();
-  spanAddTree(baseOp,1);
-  if (!valid) return false;		// Were there any show stoppers
-  if (distributeOp != (PcodeOp *)0 && !isDistributeUsed) {
-    clear();
-    preventDistribution = true;
-    spanAddTree(baseOp,1);
+  spanAddTree(baseOp,(MultiplyMod *)0);
+  if (!valid) {
+    return checkPtrsubAdd();
   }
   calcSubtype();
-  if (!valid) return false;
-  while(valid && distributeOp != (PcodeOp *)0) {
-    if (!data.distributeIntMultAdd(distributeOp)) {
-      valid = false;
-      break;
-    }
-    // Collapse any z = (x * #c) * #d  expressions produced by the distribute
-    data.collapseIntMultMult(distributeOp->getIn(0));
-    data.collapseIntMultMult(distributeOp->getIn(1));
+  bool modsPerformed = false;
+
+  while(valid && !mods.empty()) {
+    int4 numApplied = applyMods();
+    if (numApplied != mods.size())
+      preventMultiplicationMod = true;
+    if (numApplied > 0)
+      modsPerformed = true;
     clear();
-    spanAddTree(baseOp,1);
-    if (distributeOp != (PcodeOp *)0 && !isDistributeUsed) {
-      clear();
-      preventDistribution = true;
-      spanAddTree(baseOp,1);
-    }
+    spanAddTree(baseOp,(MultiplyMod *)0);
+    if (!valid) break;
     calcSubtype();
   }
   if (!valid) {
-    // Distribution transforms were made
-    ostringstream s;
-    s << "Problems distributing in pointer arithmetic at ";
-    baseOp->getAddr().printRaw(s);
-    data.warningHeader(s.str());
-    return true;
+    return modsPerformed;
   }
   buildTree();
   return true;
@@ -6552,6 +6673,35 @@ int4 RulePtrArith::applyOp(PcodeOp *op,Funcdata &data)
   if (state.apply()) return 1;
   if (state.initAlternateForm()) {
     if (state.apply()) return 1;
+  }
+  return 0;
+}
+
+/// \class RulePtrsubIterate
+/// \brief Distribute PTRSUB operations into loops iterating over the parent pointer.
+///
+/// Compilers can pull out add operations, from a pointer to a subfield, out of loops as
+/// part of strength reduction.  This rule redistributes the add (PTRSUB) into the loop, when
+/// it detects the pointer increment within the loop, matches the size of the parent pointer.
+void RulePtrsubIterate::getOpList(vector<uint4> &oplist) const
+
+{
+  oplist.push_back(CPUI_INT_ADD);
+  oplist.push_back(CPUI_PTRSUB);
+  oplist.push_back(CPUI_PTRADD);
+}
+
+int4 RulePtrsubIterate::applyOp(PcodeOp *op,Funcdata &data)
+
+{
+  if (!data.hasTypeRecoveryStarted()) return 0;
+  PcodeOp *rootMulti = PtrsubIteratorExpression::findRoot(op);
+  if (rootMulti != (PcodeOp *)0) {
+    PtrsubIteratorExpression expr;
+    if (expr.test(rootMulti)) {
+	expr.subtractOffset(rootMulti, data);
+	return 1;
+    }
   }
   return 0;
 }
@@ -6809,20 +6959,75 @@ int4 RulePtraddUndo::applyOp(PcodeOp *op,Funcdata &data)
 
 {
   if (!data.hasTypeRecoveryStarted()) return 0;
+  if (undoBadType(op,data))
+    return 1;
+  if (undoPtrsubChain(op,data))
+    return 1;
+  return 0;
+}
+
+/// If the PTRADD does not match the pointer, replace it with INT_ADD and return \b true.
+/// \param op is the PTRADD to check
+/// \param data is the function
+/// \return \b true if the PTRADD was replaced
+bool RulePtraddUndo::undoBadType(PcodeOp *op,Funcdata &data)
+
+{
   int4 size = (int4)op->getIn(2)->getOffset(); // Size the PTRADD thinks we are pointing
   Varnode *basevn = op->getIn(0);
   Datatype *dt = basevn->getTypeReadFacing(op);
-  if (dt->getMetatype() == TYPE_PTR) {								// Make sure we are still a pointer
+  if (dt->getMetatype() == TYPE_PTR) {			// Make sure we are still a pointer
     TypePointer *tp = (TypePointer *)dt;
     if (tp->getPtrTo()->getAlignSize()==AddrSpace::addressToByteInt(size,tp->getWordSize())) {	// of the correct size
       Varnode *indVn = op->getIn(1);
-      if ((!indVn->isConstant()) || (indVn->getOffset() != 0))					// and that index isn't zero
-	return 0;
+      if ((!indVn->isConstant()) || (indVn->getOffset() != 0))		// and that index isn't zero
+	return false;
     }
   }
 
   data.opUndoPtradd(op,false);
-  return 1;
+  return true;
+}
+
+/// Check for PTRADD(PTRSUB(ptr,offset),c,mult) where c is constant and either
+///   - the offset off of ptr cannot be an array OR
+///   - offset + c*mult is bigger than the base data-type of ptr
+/// If found, combine the PTRADD and PTRSUB into a single INT_ADD.
+/// \param op is the PTRADD
+/// \param data is the function
+/// \return \b true
+bool RulePtraddUndo::undoPtrsubChain(PcodeOp *op,Funcdata &data)
+
+{
+  Varnode *indexvn = op->getIn(1);
+  if (!indexvn->isConstant()) return false;
+  Varnode *vn = op->getIn(0);
+  if (!vn->isWritten()) return false;
+  PcodeOp *ptrsub = vn->getDef();
+  OpCode opc = ptrsub->code();
+  if (opc != CPUI_PTRSUB) return false;
+  int8 offset = ptrsub->getIn(1)->getOffset();
+  if (offset == 0) return false;
+  Varnode *baseVn = ptrsub->getIn(0);
+  if (baseVn->isFree()) return false;
+  Datatype *dt = baseVn->getTypeReadFacing(ptrsub);
+  if (dt->getMetatype() != TYPE_PTR) return false;
+  dt = ((TypePointer *)dt)->getPtrTo();
+  uintb val  = (indexvn->getOffset() * op->getIn(2)->getOffset() + offset) & calc_mask(vn->getSize());
+  if (dt->getAlignSize() == 0 || val < dt->getAlignSize()) {	// Does adding the PTRADD extend past the base data-type
+    while(dt != (Datatype *)0) {
+      if (dt->getMetatype() == TYPE_ARRAY) return false;
+      if (dt->getMetatype() == TYPE_UNION) return false;
+      dt = dt->getSubType(offset,&offset);
+    }
+    // Reaching here we know vn is not a is not a pointer to an array-like object
+  }
+  // Combine constants
+  data.opRemoveInput(op, 2);
+  data.opSetOpcode(op, CPUI_INT_ADD);
+  data.opSetInput(op,baseVn,0);
+  data.opSetInput(op,data.newConstant(vn->getSize(),val),1);
+  return true;
 }
 
 /// \class RulePtrsubUndo

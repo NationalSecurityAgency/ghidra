@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 #include "expression.hh"
-#include "database.hh"
+#include "funcdata.hh"
 
 namespace ghidra {
 
@@ -390,6 +390,485 @@ void AddExpression::gatherTwoTermsRoot(Varnode *root)
 
 {
   gather(root,(uintb)1,1);
+}
+
+/// Only traverse MULTIEQUAL, COPY, INT_ADD, and INT_MULT.
+/// \param op is the operation
+/// \param stack is the dfs stack
+/// \return \b true if the operation is allowed in the expression
+bool ArrayIndexExpression::pushOp(PcodeOp *op,vector<PcodeOpNode> &stack)
+
+{
+  switch(op->code()) {
+    case CPUI_MULTIEQUAL:
+    case CPUI_COPY:
+      stack.emplace_back(op,0);
+      return true;
+    case CPUI_INT_ADD:
+      if (!op->getIn(1)->isConstant()) return false;
+      stack.emplace_back(op,0);
+      return true;
+    case CPUI_INT_MULT:
+      if (!op->getIn(1)->isConstant()) return false;
+      stack.emplace_back(op,1);		// Only walk the constant
+      return true;
+    default:
+      break;
+  }
+  return false;
+}
+
+/// Calculate gcd of given constant with all other constants seen.
+/// If the gcd is 1, then no factor can be pulled out of the constant, and we return \b false.
+/// \param vn is the constant
+/// \return \b true if the Varnode can be part of the expression
+bool ArrayIndexExpression::checkVarnode(Varnode *vn)
+
+{
+  intb sval = sign_extend(vn->getOffset(), vn->getSize() * 8 - 1);	// Treat constant as signed
+  if (sval == 0)
+    return true;
+  uintb val = (sval < 0) ? -sval : sval;
+  if ((val >> (8*sizeof(uint8)-1))!=0)
+    return false;
+  if (gcd == 0)
+    gcd = val;
+  else
+    gcd = calc_gcd(gcd,val);
+  return (gcd != 1);
+}
+
+/// Perform depth-first traversal backward through defining operations, checking
+/// operations and inputs immediately.  Return \b true if all operations are MULTIEQUAL,
+/// COPY, or INT_ADD by a constant, and if all inputs are constants.
+/// \param rootMulti is the initial MULTIEQUAL
+/// \return \b true if expression matches an array index
+bool ArrayIndexExpression::traceIndex(PcodeOp *rootMulti)
+
+{
+  Varnode *rootVarnode = rootMulti->getOut();
+  vector<PcodeOpNode> stack;
+  stack.emplace_back(rootMulti,0);
+  vars.push_back(rootVarnode);
+  rootVarnode->setMark();
+  bool status = true;
+
+  while(!stack.empty()) {
+    PcodeOpNode &node( stack.back() );
+    if (node.slot >= node.op->numInput()) {
+      stack.pop_back();
+      continue;
+    }
+    Varnode *vn = node.op->getIn(node.slot++);
+    if (vn->isMark()) {
+      continue;
+    }
+    vn->setMark();
+    vars.push_back(vn);
+    if (vn->isWritten()) {
+      if (!pushOp(vn->getDef(),stack)) {
+	status = false;
+	break;
+      }
+    }
+    else if (vn->isConstant()) {
+      if (!checkVarnode(vn)) {
+	status = false;
+	break;
+      }
+    }
+    else {
+      status = false;
+      break;
+    }
+  }
+
+  for(int4 i=0;i<vars.size();++i)
+    vars[i]->clearMark();
+  return status;
+}
+
+/// Create a companion expression alongside the original, where a companion Varnode holds the value
+/// of the original divided by \b size. For any use of an original Varnode outside the expression,
+/// recreate the original Varnode by inserting an INT_MULT, that multiplies its companion Varnode by \b size.
+/// \param size is the size to factor out
+/// \param data is the function
+/// \return \b true if a factor was successfully pulled out
+bool ArrayIndexExpression::pullOutSize(uint8 size,Funcdata &data)
+
+{
+  if (gcd < size || (gcd % size) != 0)
+    return false;
+  map<Varnode *,Varnode *> replace;			// Map from undivided variable to divided variable
+  for(int4 i=0;i<vars.size();++i) {
+    Varnode *vn = vars[i];
+    if (vn->isConstant()) {				// Divide size from constants in expression
+      intb sval = sign_extend(vn->getOffset(), vn->getSize() * 8 - 1);
+      uintb newval = (sval / (intb)size) & calc_mask(vn->getSize());	// Do signed division
+      PcodeOp *op = vn->loneDescend();
+      int4 slot = op->getSlot(vn);
+      data.opSetInput(op,data.newConstant(vn->getSize(),newval),slot);
+    }
+    else {
+      PcodeOp *op = vn->getDef();			// Create unique representing divided variable
+      data.opUnsetOutput(op);
+      Varnode *newOut = data.newUniqueOut(vn->getSize(), op);	// Replace expression outputs with divided version
+      replace[vn] = newOut;
+    }
+  }
+  for(auto miter=replace.begin();miter!=replace.end();++miter) {	// Replace inputs to ops in expression with divided version
+    Varnode *vn = (*miter).second;
+    PcodeOp *op = vn->getDef();
+    for(int4 slot=0;slot<op->numInput();++slot) {
+      Varnode *invn = op->getIn(slot);
+      if (invn->isConstant()) continue;
+      auto iter = replace.find(invn);
+      if (iter != replace.end()) {
+	data.opSetInput(op,(*iter).second,slot);
+      }
+    }
+  }
+  for(int4 i=0;i<vars.size();++i) {			// For original (undivided) outputs of ops in expression
+    Varnode *vn = vars[i];
+    if (vn->isConstant()) continue;
+    if (!vn->isAddrForce() && vn->hasNoDescend()) continue;	// If there are still uses outside the expression
+    auto iter = replace.find(vn);
+    if (iter == replace.end()) continue;
+    Varnode *newvn = (*iter).second;
+    PcodeOp *op = newvn->getDef();
+    PcodeOp *newMult = data.newOp(2,op->getAddr());
+    data.opSetOpcode(newMult, CPUI_INT_MULT);		// Rebuild original from divided with new INT_MULT
+    data.opSetInput(newMult,newvn,0);
+    data.opSetInput(newMult,data.newConstant(newvn->getSize(),size),1);
+    data.opSetOutput(newMult,vn);
+    data.opInsertAfter(newMult, op);
+  }
+  return true;
+}
+
+/// \param val is the new value to include in the GCD
+/// \return \b true if the new GCD remains bigger than 1
+bool PtrsubIteratorExpression::updateCurrentGcd(uintb val) const
+
+{
+  intb sval = sign_extend(val, pointerSize * 8 - 1);	// Treat constant as signed
+  if (sval == 0)
+    return false;
+  val = (sval < 0) ? -sval : sval;
+  if ((val >> (8*sizeof(uint8)-1))!=0)
+    return false;
+  if (currentGcd == 0)
+    currentGcd = val;
+  else
+    currentGcd = calc_gcd(currentGcd,val);
+  return (currentGcd != 1);
+}
+
+/// Operation restrictions are kept separate from traversal so additional restrictions can be added here.
+/// \param op is a collected operation
+/// \return \b true if the operation is allowed in the expression
+bool PtrsubIteratorExpression::checkOp(PcodeOp *op) const
+
+{
+  OpCode opc = op->code();
+  if (opc == CPUI_MULTIEQUAL)
+    return true;
+  if (opc == CPUI_INT_ADD) {
+    Varnode *vn = op->getIn(1);
+    if (!vn->isConstant()) return false;
+    return updateCurrentGcd(vn->getOffset());
+  }
+  else if (opc == CPUI_PTRSUB)
+    return updateCurrentGcd(op->getIn(1)->getOffset());
+  else if (opc == CPUI_PTRADD) {
+    Varnode *vn = op->getIn(1);
+    if (!vn->isConstant()) return false;
+    return updateCurrentGcd(vn->getOffset() * op->getIn(2)->getOffset());
+  }
+  return false;
+}
+
+/// Collect loops through valid INT_ADD/PTRSUB/PTRADD and MULTIEQUAL ops.  Collect Varnodes along the loops.
+/// \param rootMulti is the MULTIEQUAL to test for loops
+/// \return \b true if at least one loop valid loop is discovered
+bool PtrsubIteratorExpression::traceLoops(PcodeOp *rootMulti)
+
+{
+  loopgcd.resize(rootMulti->numInput(),0);
+  Varnode *rootVarnode = rootMulti->getOut();
+  vector<Varnode *> visited;
+  vector<PcodeOp *> badOps;
+  vector<PcodeOpNode> stack;
+  stack.emplace_back(rootMulti,0);
+  visited.push_back(rootVarnode);
+  rootVarnode->setMark();
+  bool status = true;
+  int4 visitpos = 1;
+
+  while(!stack.empty()) {
+    PcodeOpNode &node( stack.back() );
+    if (stack.size() == 1 && node.slot != 0) {
+      if (status) {						// Found a loop
+	loopgcd[node.slot-1] = currentGcd;			// Store GCD for the loop
+	for(;visitpos < visited.size();visitpos += 1) {		// Save varnodes
+	  Varnode *vn = visited[visitpos];
+	  vars.push_back(vn);
+	}
+      }
+      visitpos = visited.size();
+      status = true;
+      currentGcd = 0;
+    }
+    else if (!status) {
+ 	stack.pop_back();
+	continue;
+    }
+    if (node.slot >= node.op->numInput()) {
+      stack.pop_back();
+      continue;
+    }
+    Varnode *vn = node.op->getIn(node.slot++);
+    if (!vn->isWritten()) {
+      if (!vn->isConstant())
+	status = false;
+      continue;
+    }
+    if (vn->isMark()) {
+      status = !vn->getDef()->isMark();
+      continue;
+    }
+    vn->setMark();
+    visited.push_back(vn);
+    if (vn->isWritten()) {
+      PcodeOp *newOp = vn->getDef();
+      if (!checkOp(newOp)) {
+	badOps.push_back(newOp);
+	newOp->setMark();
+	status = false;
+      }
+      else if (vn->getTypeDefFacing()->isFormalPointerRel())
+	status = false;		// Don't distribute in the presence of formal relative pointers
+      else {
+	stack.emplace_back(newOp,0);
+      }
+    }
+    else
+      status = false;
+  }
+
+  for(int4 i=0;i<visited.size();++i)
+    visited[i]->clearMark();
+  for(int4 i=0;i<badOps.size();++i)
+    badOps[i]->clearMark();
+  if (!vars.empty()) {	// a loop must exist
+    vars.push_back(rootMulti->getOut());
+    return true;
+  }
+  return false;
+}
+
+void PtrsubIteratorExpression::calcFinalGcd(void)
+
+{
+   for(int4 i=0;i<loopgcd.size();++i) {
+    uint8 gcd = loopgcd[i];
+    if (gcd == 0) continue;
+    if (finalGcd == 0)
+      finalGcd = gcd;
+    else
+      finalGcd = calc_gcd(finalGcd,gcd);
+  }
+}
+
+/// Run over all inputs to the given MULTIEQUAL that are \e not looping.
+/// If one such input is constructed from a PTRSUB from a data-type whose size matches
+/// the \b finalGcd, and all the other inputs are formed via INT_ADD or PTRSUB,
+/// return \b true.
+/// \param rootMulti is the given MULTIEQUAL
+/// \return \b true if a valid initializer for the iterator is discovered
+bool PtrsubIteratorExpression::checkValidPtrsub(PcodeOp *rootMulti)
+
+{
+  bool foundValid = false;
+  Datatype *dt = rootMulti->getOut()->getTypeDefFacing();
+  for(int4 i=0;i<rootMulti->numInput();++i) {
+    if (loopgcd[i] != 0) continue;		// Skip looping inputs
+    Varnode *vn = rootMulti->getIn(i);
+    if (!vn->isWritten()) continue;
+    PcodeOp *op = vn->getDef();
+    if (op->code() == CPUI_INT_ADD) {
+      if (!op->getIn(1)->isConstant()) return false;
+      if (op->getIn(0)->isFree()) return false;
+      continue;
+    }
+    if (op->code() != CPUI_PTRSUB) continue;
+    if (vn->getTypeReadFacing(op) != dt) continue;
+    uint8 offset = 0;
+    do {
+      offset += op->getIn(1)->getOffset();
+      Varnode *ptr = op->getIn(0);
+      if (ptr->isFree())
+	return false;
+      Datatype *curDt = ptr->getTypeReadFacing(op);
+      if (curDt->getMetatype() != TYPE_PTR)
+	break;
+      curDt = ((TypePointer *)curDt)->getPtrTo();
+      uint8 typeSize = curDt->getAlignSize();
+      if (typeSize == 0)
+	break;
+      if (typeSize <= finalGcd && (finalGcd % typeSize)==0) {
+	foundValid = true;
+	offsetAmount = offset;
+      }
+      if (!ptr->isWritten())
+	break;
+      op = ptr->getDef();
+    } while(op->code() == CPUI_PTRSUB);
+  }
+  return foundValid;
+}
+
+/// Create a companion expression alongside the original, where a companion Varnode holds the value
+/// of the original minus \b offsetAmount. For any use of an original Varnode outside the expression,
+/// recreate the original Varnode by inserting an INT_ADD, that adds \b offsetAmount to the  companion Varnode.
+/// \param data is the function
+void PtrsubIteratorExpression::buildCompanionLoop(Funcdata &data)
+
+{
+  map<Varnode *,Varnode *> replace;			// Map from original variable to subtracted variable
+  for(int4 i=0;i<vars.size();++i) {
+    Varnode *vn = vars[i];
+    PcodeOp *op = vn->getDef();			// Create unique representing subtracted variable
+    if (op->code() == CPUI_PTRSUB)
+      data.opSetOpcode(op, CPUI_INT_ADD);	// Convert any PTRSUB/PTRADD back to INT_ADD
+    else if (op->code() == CPUI_PTRADD) {
+      uintb val = op->getIn(1)->getOffset() * op->getIn(2)->getOffset();
+      data.opSetOpcode(op, CPUI_INT_ADD);
+      data.opRemoveInput(op, 2);
+      data.opSetInput(op, data.newConstant(pointerSize,val),1);
+    }
+    data.opUnsetOutput(op);
+    Varnode *newOut = data.newUniqueOut(vn->getSize(), op);	// Replace expression outputs with subtracted version
+    replace[vn] = newOut;
+  }
+  for(auto miter=replace.begin();miter!=replace.end();++miter) {	// Replace inputs to ops in expression with subtracted version
+    Varnode *vn = (*miter).second;
+    PcodeOp *op = vn->getDef();
+    for(int4 slot=0;slot<op->numInput();++slot) {
+      Varnode *invn = op->getIn(slot);
+      if (invn->isConstant()) continue;
+      auto iter = replace.find(invn);
+      if (iter != replace.end()) {
+	data.opSetInput(op,(*iter).second,slot);
+      }
+    }
+  }
+  for(int4 i=0;i<vars.size();++i) {			// For original (unsubstracted) outputs of ops in expression
+    Varnode *vn = vars[i];
+    if (!vn->isAddrForce() && vn->hasNoDescend()) continue;	// If there are still uses outside the expression
+    auto iter = replace.find(vn);
+    if (iter == replace.end()) continue;
+    Varnode *newvn = (*iter).second;
+    PcodeOp *op = newvn->getDef();
+    PcodeOp *newAdd = data.newOp(2,op->getAddr());
+    data.opSetOpcode(newAdd, CPUI_INT_ADD);		// Rebuild original from subtracted with new INT_ADD
+    data.opSetInput(newAdd,newvn,0);
+    data.opSetInput(newAdd,data.newConstant(newvn->getSize(),offsetAmount),1);
+    data.opSetOutput(newAdd,vn);
+    data.opInsertAfter(newAdd, op);
+  }
+}
+
+void PtrsubIteratorExpression::subtractInitializers(PcodeOp *rootMulti,Funcdata &data)
+
+{
+  for(int4 i=0;i<loopgcd.size();++i) {
+    if (loopgcd[i] != 0) continue;
+    Varnode *vn = rootMulti->getIn(i);
+    PcodeOp *op = vn->getDef();		// We know op is PTRSUB or INT_ADD
+    Varnode *replaceVn = (Varnode *)0;
+    uint8 curOff = 0;
+    PcodeOp *tmpOp = op;
+    while (tmpOp->code() == CPUI_PTRSUB) {
+      curOff += tmpOp->getIn(1)->getOffset();
+      if (curOff > offsetAmount) break;
+      Varnode *tmpVn = tmpOp->getIn(0);
+      if (curOff == offsetAmount) {
+	replaceVn = tmpVn;
+	break;
+      }
+      if (!tmpVn->isWritten()) break;
+      tmpOp = tmpVn->getDef();
+    }
+    if (replaceVn == (Varnode *)0) {
+      PcodeOp *newAdd = data.newOp(2,op->getAddr());
+      data.opSetOpcode(newAdd, CPUI_INT_ADD);
+      replaceVn = data.newUniqueOut(vn->getSize(), newAdd);
+      uintb subVal = offsetAmount;
+      subVal = -subVal & calc_mask(vn->getSize());
+      data.opSetInput(newAdd, vn, 0);
+      data.opSetInput(newAdd, data.newConstant(vn->getSize(),subVal),1);
+      data.opInsertAfter(newAdd, op);
+    }
+    data.opSetInput(rootMulti, replaceVn, i);
+  }
+}
+
+/// \param rootMulti is the given root of the expression
+/// \return \b true if the expression is a valid iterator expression
+bool PtrsubIteratorExpression::test(PcodeOp *rootMulti)
+
+{
+  pointerSize = rootMulti->getOut()->getSize();
+  if (!traceLoops(rootMulti)) return false;
+  calcFinalGcd();
+  if (finalGcd <= 1) return false;
+  return checkValidPtrsub(rootMulti);
+}
+
+/// \param rootMulti is the root of the expression
+/// \param data is the function
+void PtrsubIteratorExpression::subtractOffset(PcodeOp *rootMulti,Funcdata &data)
+
+{
+  buildCompanionLoop(data);
+  subtractInitializers(rootMulti, data);
+}
+
+/// Verify that the expression looks like `a = PTRSUB(ptr); b = MULTIEQUAL( a ); c = b + const;`
+/// where const is as big as the data-type pointed to by ptr.
+/// \param opAdd is the given INT_ADD/PTRSUB/PTRADD
+/// \return the MULTIEQUAL root for testing or null if the INT_ADD is not suitable
+PcodeOp *PtrsubIteratorExpression::findRoot(PcodeOp *opAdd)
+
+{
+  Varnode *cvn = opAdd->getIn(1);
+  if (!cvn->isConstant()) return (PcodeOp *)0;
+  Varnode *vn = opAdd->getIn(0);
+  if (!vn->isWritten()) return (PcodeOp *)0;
+  PcodeOp *op = vn->getDef();
+  if (op->code() != CPUI_MULTIEQUAL) return (PcodeOp *)0;
+  uintb offset = cvn->getOffset();
+  if (opAdd->code() == CPUI_PTRADD)
+    offset *= opAdd->getIn(2)->getOffset();
+  bool foundPtrsub = false;
+  for(int4 i=0;i<op->numInput();++i) {
+    Varnode *inVn = op->getIn(i);
+    if (!inVn->isWritten()) return (PcodeOp *)0;
+    OpCode opc = inVn->getDef()->code();
+    if (opc == CPUI_PTRSUB) {
+      Datatype *dt = inVn->getDef()->getIn(0)->getTypeReadFacing(inVn->getDef());
+      if (dt->isFormalPointerRel())
+	return (PcodeOp *)0;
+      if (dt->getMetatype() != TYPE_PTR) continue;
+      dt = ((TypePointer *)dt)->getPtrTo();
+      if (offset >= dt->getAlignSize())
+	foundPtrsub = true;
+    }
+    else if (opc != CPUI_INT_ADD && opc != CPUI_PTRADD)
+      return (PcodeOp *)0;
+  }
+  return foundPtrsub ? op : (PcodeOp *)0;
 }
 
 /// Find the structure immediately containing the byte range described by the given data-type.

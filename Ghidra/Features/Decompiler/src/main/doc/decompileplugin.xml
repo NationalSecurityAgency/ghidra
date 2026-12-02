@@ -3170,6 +3170,15 @@
 	</para>
       </listitem>
     </varlistentry>
+    <varlistentry id="AnalysisStrengthReduce">
+      <term><emphasis role="bold">Undo strength reduction</emphasis></term>
+      <listitem>
+	<para>
+	  When enabled, the Decompiler tries to recover array indices in loops where the
+	  compiler replaced indexing with pointer increments. This option is enabled by default.
+	</para>
+      </listitem>
+    </varlistentry>
     <varlistentry id="AnalysisReadOnly">
       <term><emphasis role="bold">Respect read-only flags</emphasis></term>
       <listitem>

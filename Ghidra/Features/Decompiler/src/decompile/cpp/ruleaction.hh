@@ -42,6 +42,36 @@ namespace ghidra {
 /// is rewritten using a CPUI_PTRSUB.  Other terms are added back in.  Analysis may cause
 /// multiplication (CPUI_INT_MULT) by a constant to be distributed to its CPUI_INT_ADD input.
 class AddTreeState {
+  /// \brief A modification that should be applied to a pointer expression
+  class ModificationRecord {
+  public:
+    virtual ~ModificationRecord(void) {}	///< Destructor
+    /// \brief Apply \b this modification
+    ///
+    /// \param data is the function to modify
+    /// \return \b true if the modification was successfully applied
+    virtual bool apply(Funcdata &data)=0;
+  };
+  /// \brief A multiply operation in the pointer expression
+  class MultiplyMod : public ModificationRecord {
+    PcodeOp *multOp;		///< The multiply operation: INT_MULT or INT_LEFT
+    uint8 coeff;		///< Current multiplication coeff
+    bool isApplied;		///< \b true if the multiply should be distributed
+  public:
+    MultiplyMod(PcodeOp *op,uint8 c) { multOp = op; coeff = c; isApplied = false; }	///< Constructor
+    uint8 getCoeff(void) const { return coeff; }	///< Get the multiplication coefficient
+    void setApplied(void) { isApplied = true; }		///< Mark the multiply should be distributed
+    virtual bool apply(Funcdata &data);
+  };
+  /// \brief An array index expression
+  class ArrayIndexMod : public ModificationRecord {
+    PcodeOp *rootOp;		///< Root MULTIEQUAL
+    uint8 size;			///< Size to be pulled out of index
+  public:
+    ArrayIndexMod(PcodeOp *op,uint8 sz) { rootOp = op; size = sz; }	///< Constructor
+    uint8 getSize(void) const { return size; }	///< Get the size
+    virtual bool apply(Funcdata &data);
+  };
   Funcdata &data;		///< The function containing the expression
   PcodeOp *baseOp;		///< Base of the ADD tree
   Varnode *ptr;			///< The pointer varnode
@@ -58,17 +88,21 @@ class AddTreeState {
   vector<Varnode *> multiple;	///< Varnodes which are multiples of size
   vector<intb> coeff;		///< Associated constant multiple
   vector<Varnode *> nonmult;	///< Varnodes which are not multiples
-  PcodeOp *distributeOp;	///< A CPUI_INT_MULT op that needs to be distributed
   uint8 multsum;		///< Sum of multiple constants
   uint8 nonmultsum;		///< Sum of non-multiple constants
-  bool preventDistribution;	///< Do not distribute "multiply by constant" operation
-  bool isDistributeUsed;	///< Are terms produced by distributing used
+  vector<ModificationRecord *> mods;	///< Modifications that need to be performed
+  bool preventMultiplicationMod;	///< If \b true, do not distribute "multiply by constant" operation
+  bool preventArrayIndexMod;		///< If \b true, do not factor size out of array index
   bool isSubtype;		///< Is there a sub-type (using CPUI_PTRSUB)
   bool valid;			///< Set to \b true if the whole expression can be transformed
   bool isDegenerate;		///< Set to \b true if pointer to unitsize or smaller
-  bool checkMultTerm(Varnode *vn,PcodeOp *op,uint8 treeCoeff);	///< Accumulate details of INT_MULT term and continue traversal if appropriate
-  bool checkTerm(Varnode *vn,uint8 treeCoeff);			///< Accumulate details of given term and continue tree traversal
-  bool spanAddTree(PcodeOp *op,uint8 treeCoeff);		///< Walk the given sub-tree accumulating details
+  uint8 getMultCoeff(PcodeOp *op,MultiplyMod *last);	///< Get the constant coefficient of the given multiply op
+  void unknownMultCoeff(MultiplyMod *last);	///< Record the coefficient of an unknown additive term
+  bool checkPtrsubAdd(void);			///< Check if a PTRSUB -> INT_ADD chain needs to be collapsed
+  bool checkMultTerm(Varnode *vn,PcodeOp *op,MultiplyMod *multMod);	///< Accumulate details of INT_MULT term and continue traversal if appropriate
+  bool checkMultiequalTerm(Varnode *vn,PcodeOp *op,MultiplyMod *multMod);	///< Check for MULTIEQUAL for possible index expression
+  bool checkTerm(Varnode *vn,MultiplyMod *multMod);		///< Accumulate details of given term and continue tree traversal
+  bool spanAddTree(PcodeOp *op,MultiplyMod *multMod);		///< Walk the given sub-tree accumulating details
   void calcSubtype(void);		///< Calculate final sub-type offset
   void assignPropagatedType(PcodeOp *op);	///< Assign a data-type propagated through the given PcodeOp
   Varnode *buildMultiples(void);	///< Build part of tree that is multiple of base size
@@ -76,8 +110,11 @@ class AddTreeState {
   bool buildDegenerate(void);		///< Transform ADD into degenerate PTRADD
   void buildTree(void);			///< Build the transformed ADD tree
   void clear(void);			///< Reset for a new ADD tree traversal
+  void clearMods(void);			///< Clear any modification records
+  int4 applyMods(void);			///< Apply any modifications
 public:
   AddTreeState(Funcdata &d,PcodeOp *op,int4 slot);	///< Construct given root of ADD tree and pointer
+  ~AddTreeState(void) { clearMods(); }	///< Destructor
   bool apply(void);		///< Attempt to transform the pointer expression
   bool initAlternateForm(void);		///< Prepare analysis if there is an alternate form of the base pointer
 };
@@ -1063,6 +1100,16 @@ public:
   virtual int4 applyOp(PcodeOp *op,Funcdata &data);
   static int4 evaluatePointerExpression(PcodeOp *op,int4 slot);
 };
+class RulePtrsubIterate : public Rule {
+public:
+  RulePtrsubIterate(const string &g) : Rule(g, 0, "ptrsubiterate") {}	///< Constructor
+  virtual Rule *clone(const ActionGroupList &grouplist) const {
+    if (!grouplist.contains(getGroup())) return (Rule *)0;
+    return new RulePtrsubIterate(getGroup());
+  }
+  virtual void getOpList(vector<uint4> &oplist) const;
+  virtual int4 applyOp(PcodeOp *op,Funcdata &data);
+};
 class RuleStructOffset0 : public Rule {
 public:
   RuleStructOffset0(const string &g) : Rule(g, 0, "structoffset0") {}	///< Constructor
@@ -1087,6 +1134,8 @@ public:
   static void duplicateNeed(PcodeOp *op,Funcdata &data);
 };
 class RulePtraddUndo : public Rule {
+  static bool undoBadType(PcodeOp *op,Funcdata &data);		///< Make sure PTRADD is off of a pointer with matching size
+  static bool undoPtrsubChain(PcodeOp *op,Funcdata &data);	///< Make sure an array is possible
 public:
   RulePtraddUndo(const string &g) : Rule(g, 0, "ptraddundo") {}	///< Constructor
   virtual Rule *clone(const ActionGroupList &grouplist) const {

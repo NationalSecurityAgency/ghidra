@@ -1,0 +1,40 @@
+<decompilertest>
+<binaryimage arch="x86:LE:64:default:gcc">
+<!-- Test undoing loop strength reduction optimizations
+     The first loop advances its byte offset by 4 until it reaches 64.
+     In the second loop, the byte offset starts at 4 * start. An odd running sum skips
+     two extra elements. If the sum is zero, reset the byte offset to 20 so the next iteration
+     reads array2[5]. -->
+<bytechunk space="ram" offset="0x100000" readonly="true">
+31c031c903040f4883c1044883f94075
+f3c3
+</bytechunk>
+<bytechunk space="ram" offset="0x100020" readonly="true">
+31c0488d0cb50000000003040fa80174
+044883c1084883c10485c07505b91400
+0000ffca75e4c3
+</bytechunk>
+<symbol space="ram" offset="0x100000" name="arrayindex_basic"/>
+<symbol space="ram" offset="0x100020" name="arrayindex_conditional"/>
+</binaryimage>
+<script>
+  <com>parse line extern int4 arrayindex_basic(int4 *array1);</com>
+  <com>lo fu arrayindex_basic</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>parse line extern int4 arrayindex_conditional(int4 *array2,int8 start,int4 count);</com>
+  <com>lo fu arrayindex_conditional</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="Array index: subscript" min="1" max="1">array1\[([iu]Var[0-9]+)\]</stringmatch>
+<stringmatch name="Array index: step" min="1" max="1">([iu]Var[0-9]+) = \1 \+ 1;</stringmatch>
+<stringmatch name="Array index: bound" min="1" max="1">while \(.* != 0x10\)</stringmatch>
+<stringmatch name="Array index conditional: subscript" min="1" max="1">array2\[start\]</stringmatch>
+<stringmatch name="Array index conditional: skip" min="1" max="1">if \(.* &amp; 1\) != 0\) \{
+start = start \+ 2;</stringmatch>
+<stringmatch name="Array index conditional: step" min="1" max="1">start = start \+ 1;</stringmatch>
+<stringmatch name="Array index conditional: reset" min="1" max="1">if \(.* == 0\) \{
+start = 5;</stringmatch>
+</decompilertest>

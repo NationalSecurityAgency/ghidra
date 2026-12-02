@@ -1179,4 +1179,23 @@ int4 bit_transitions(uintb val,int4 sz)
   return res;
 }
 
+/// \param a is the first unsigned integer
+/// \param b is the second unsigned integer
+/// \return the greatest common divisor or 0 if an input is 0
+uint8 calc_gcd(uint8 a,uint8 b)
+
+{
+  if (b > a) {
+    uintb tmp = b;
+    b = a;
+    a = tmp;
+  }
+  while(b != 0) {
+    uintb tmp = a % b;
+    a = b;
+    b = tmp;
+  }
+  return a;
+}
+
 } // End namespace ghidra

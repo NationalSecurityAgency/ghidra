@@ -56,6 +56,7 @@ ElementId ELEM_PROTOEVAL = ElementId("protoeval",205);
 ElementId ELEM_SETACTION = ElementId("setaction",206);
 ElementId ELEM_SETLANGUAGE = ElementId("setlanguage",207);
 ElementId ELEM_SPLITDATATYPE = ElementId("splitdatatype",270);
+ElementId ELEM_STRENGTHREDUCE = ElementId("strengthreduce",292);
 ElementId ELEM_STRUCTALIGN = ElementId("structalign",208);
 ElementId ELEM_TOGGLERULE = ElementId("togglerule",209);
 ElementId ELEM_WARNING = ElementId("warning",210);
@@ -97,6 +98,7 @@ OptionDatabase::OptionDatabase(Architecture *g)
   glb = g;
   registerOption(new OptionExtraPop());
   registerOption(new OptionReadOnly());
+  registerOption(new OptionStrengthReduce());
   registerOption(new OptionIgnoreUnimplemented());
   registerOption(new OptionErrorUnimplemented());
   registerOption(new OptionErrorReinterpreted());
@@ -259,6 +261,25 @@ string OptionReadOnly::apply(Architecture *glb,const string &p1,const string &p2
   if (glb->readonlypropagate)
     return "Read-only memory locations now propagate as constants";
   return "Read-only memory locations now do not propagate";
+}
+
+/// \class OptionStrengthReduce
+/// \brief Toggle whether the decompiler undoes strength reduction on array indices
+string OptionStrengthReduce::apply(Architecture *glb,const string &p1,const string &p2,const string &p3) const
+
+{
+  if (p1.size()==0)
+    throw ParseError("Strength reduction option must be set \"on\" or \"off\"");
+  glb->undo_strength_reduction = onOrOff(p1);
+  if (glb->undo_strength_reduction)
+    glb->allacts.getCurrent()->enableRule("ptrsubiterate");
+  else
+    glb->allacts.getCurrent()->disableRule("ptrsubiterate");
+
+  if (glb->undo_strength_reduction) {
+    return "Undoing strength reduction on array indices is enabled";
+  }
+  return "Undoing strength reduction on array indices is disabled";
 }
 
 /// \class OptionDefaultPrototype

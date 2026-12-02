@@ -62,6 +62,7 @@ extern ElementId ELEM_PROTOEVAL;		///< Marshaling element \<protoeval>
 extern ElementId ELEM_SETACTION;		///< Marshaling element \<setaction>
 extern ElementId ELEM_SETLANGUAGE;		///< Marshaling element \<setlanguage>
 extern ElementId ELEM_SPLITDATATYPE;		///< Marshaling element \<splitdatatype>
+extern ElementId ELEM_STRENGTHREDUCE;		///< Marshaling element \<strengthreduce>
 extern ElementId ELEM_STRUCTALIGN;		///< Marshaling element \<structalign>
 extern ElementId ELEM_TOGGLERULE;		///< Marshaling element \<togglerule>
 extern ElementId ELEM_WARNING;			///< Marshaling element \<warning>
@@ -125,6 +126,12 @@ public:
 class OptionReadOnly : public ArchOption {
 public:
   OptionReadOnly(void) { name = "readonly"; }	///< Constructor
+  virtual string apply(Architecture *glb,const string &p1,const string &p2,const string &p3) const;
+};
+
+class OptionStrengthReduce : public ArchOption {
+public:
+  OptionStrengthReduce(void) { name = "strengthreduce"; }	///< Constructor
   virtual string apply(Architecture *glb,const string &p1,const string &p2,const string &p3) const;
 };
 
