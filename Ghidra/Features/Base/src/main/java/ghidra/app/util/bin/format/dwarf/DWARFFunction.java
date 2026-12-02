@@ -95,17 +95,22 @@ public class DWARFFunction {
 		dfunc.noReturn = diea.getBool(DW_AT_noreturn, false);
 
 		// Retrieve the frame base if it exists
-		DWARFLocationList frameBaseLocs = diea.getLocationList(DW_AT_frame_base);
-		if (!frameBaseLocs.isEmpty()) {
+		DWARFRegisterMappings regMappings = prog.getRegisterMappings();
+		if (regMappings.isValid() &&
+			diea.getLocationList(DW_AT_frame_base) instanceof DWARFLocationList frameBaseLocs &&
+			!frameBaseLocs.isEmpty()) {
+
 			DWARFLocation frameLoc = frameBaseLocs.getLocationContaining(dfunc.getEntryPc());
+
 			// get the framebase register, find where the frame is finally setup.
 			if (frameLoc != null) {
 				try {
 					DWARFExpressionEvaluator evaluator =
 						new DWARFExpressionEvaluator(diea.getCompilationUnit());
-					if (prog.getImportOptions().isUseStaticStackFrameRegisterValue()) {
+					if (prog.getImportOptions().isUseStaticStackFrameRegisterValue() &&
+						regMappings.isValid()) {
 						evaluator.setValReader(evaluator.withStaticStackRegisterValues(null,
-							prog.getRegisterMappings().getStackFrameRegisterOffset()));
+							regMappings.getStackFrameRegisterOffset()));
 					}
 					evaluator.evaluate(frameLoc.getExpr());
 					frameLoc.setResolvedValue(evaluator.popVarnode());

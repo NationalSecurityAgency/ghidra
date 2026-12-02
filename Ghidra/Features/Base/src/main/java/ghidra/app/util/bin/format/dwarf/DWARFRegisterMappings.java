@@ -106,6 +106,10 @@ public class DWARFRegisterMappings {
 		return dwarfRegisterMap.get(dwarfRegNum);
 	}
 
+	public boolean isValid() {
+		return !dwarfRegisterMap.isEmpty();
+	}
+
 	/**
 	 * 'Static' value for a function's CFA value (instead of trying to extract it from the func's
 	 * CIE metadata).

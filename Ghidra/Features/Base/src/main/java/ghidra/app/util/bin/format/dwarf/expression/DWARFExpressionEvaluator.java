@@ -19,7 +19,8 @@ import static ghidra.app.util.bin.format.dwarf.attribs.DWARFForm.*;
 import static ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionOpCode.*;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 import ghidra.app.util.bin.format.dwarf.*;
 import ghidra.program.model.address.Address;
@@ -79,8 +80,7 @@ public class DWARFExpressionEvaluator {
 	public DWARFExpressionEvaluator(DWARFCompilationUnit cu) {
 		this.cu = cu;
 		this.dprog = cu.getProgram();
-		this.registerMappings =
-			Objects.requireNonNullElse(dprog.getRegisterMappings(), DWARFRegisterMappings.DUMMY);
+		this.registerMappings = dprog.getRegisterMappings();
 		this.lang = dprog.getGhidraProgram().getLanguage();
 	}
 
@@ -341,6 +341,7 @@ public class DWARFExpressionEvaluator {
 	}
 
 	private Register getReg(int dwarfRegNum) throws DWARFExpressionException {
+		ensureRegisterMappings();
 		Register reg = registerMappings.getGhidraReg(dwarfRegNum);
 		if (reg == null) {
 			throw new DWARFExpressionException(
@@ -401,6 +402,7 @@ public class DWARFExpressionEvaluator {
 					push(register);
 					break;
 				case DW_OP_fbreg: {
+					ensureRegisterMappings();
 					if (frameBaseVal == null) {
 						throw new DWARFExpressionException(
 							"Frame base has not been set, DW_OP_fbreg can not be evaluated");
@@ -466,6 +468,7 @@ public class DWARFExpressionEvaluator {
 				}
 
 				case DW_OP_call_frame_cfa: {
+					ensureRegisterMappings();
 					if (!registerMappings.hasStaticCFA()) {
 						throw new DWARFExpressionException(
 							"CFA not specified in DWARF register mappings for this arch");
@@ -739,6 +742,12 @@ public class DWARFExpressionEvaluator {
 			return "Finished";
 		}
 		return "Running";
+	}
+
+	private void ensureRegisterMappings() throws DWARFExpressionMissingRegisterInfoException {
+		if (!registerMappings.isValid()) {
+			throw new DWARFExpressionMissingRegisterInfoException();
+		}
 	}
 
 

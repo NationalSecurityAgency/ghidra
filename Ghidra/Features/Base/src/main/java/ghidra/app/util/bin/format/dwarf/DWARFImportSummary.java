@@ -170,7 +170,7 @@ public class DWARFImportSummary {
 	void addProblematicDWARFExpression(DWARFExpression expr) {
 		if (expr != null) {
 			expr = expr.toGenericForm();
-			failedExpressions.compute(expr, (prevexpr, count) -> count != null ? count + 1 : 1);
+			failedExpressions.compute(expr, (_, count) -> count != null ? count + 1 : 1);
 		}
 	}
 }

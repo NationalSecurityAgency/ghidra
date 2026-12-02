@@ -101,7 +101,7 @@ public class DWARFAnalyzer extends AbstractAnalyzer {
 			}
 
 			try (DWARFProgram prog = new DWARFProgram(program, importOptions, dsp)) {
-				if (prog.getRegisterMappings() == null && importOptions.isImportFuncs()) {
+				if (!prog.getRegisterMappings().isValid() && importOptions.isImportFuncs()) {
 					log.appendMsg("No DWARF to Ghidra register mappings found for this program's " +
 						"language [%s], function information may be incorrect / incomplete."
 								.formatted(program.getLanguageID().getIdAsString()));
