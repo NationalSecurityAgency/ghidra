@@ -1166,6 +1166,40 @@ void PrintC::opPtrsub(const PcodeOp *op)
 /// - slot 2 is the pointer we are really interested in printing
 ///
 /// \param op is the SEGMENTOP PcodeOp
+/// Check for an address of a stack local with its original stack segment.
+static bool isFarStackAddress(const PcodeOp *op,Architecture *glb)
+
+{
+  const Varnode *high = op->getIn(0);
+  const Varnode *low = op->getIn(1);
+  if (glb->stackSegment.space == (AddrSpace *)0 || !high->isInput() ||
+      !(VarnodeData(high->getAddr(),high->getSize()) == glb->stackSegment) ||
+      op->getOut()->getSize() != glb->types->getSizeOfAltPointer())
+    return false;
+  const PcodeOp *offsetDef = low->getDef();
+  if (offsetDef == (const PcodeOp *)0 || offsetDef->code() != CPUI_PTRSUB)
+    return false;
+  AddrSpace *stack = glb->getStackSpace();
+  const Varnode *base = offsetDef->getIn(0);
+  if (stack == (AddrSpace *)0 || !base->isInput() ||
+      !(VarnodeData(base->getAddr(),base->getSize()) == stack->getSpacebase(0)))
+    return false;
+  const Varnode *result = op->getOut();
+  const PcodeOp *consumer = result->loneDescend();
+  if (consumer != (const PcodeOp *)0 && consumer->code() == CPUI_CAST)
+    result = consumer->getOut();
+  return result->getHighTypeDefFacing()->getMetatype() == TYPE_PTR;
+}
+
+void PrintC::opPiece(const PcodeOp *op)
+
+{
+  if (isFarStackAddress(op,glb))
+    pushVn(op->getIn(1),op,mods);
+  else
+    opFunc(op);
+}
+
 void PrintC::opSegmentOp(const PcodeOp *op)
 
 {
