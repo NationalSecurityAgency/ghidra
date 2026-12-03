@@ -1,7 +1,8 @@
-# L1 G6 性能优化完整记录（截至 2026-12-03）
+# L1 G6 性能优化完整记录（截至 2026-12-04）
 
-> 仓库：`D:\prog\github\ghidra-l1btree`，分支 `l1/btree`，HEAD `0f1893d6a0`
+> 仓库：`D:\prog\github\ghidra-l1btree`，分支 `l1/btree`，HEAD `efb70ba3a8`
 > 性质：汇总文档。**不产生新测量、不改代码、不跑基准**；所有数字来自 §附录 B 的素材（仓库 `docs/programdb` 及相邻台账、本轮 temp 证据目录）。
+> 本轮新增（2026-12-03 ~ 12-04）：E2/OpJournal/Rc 等落地、三个方向证伪、G6 6 对认证**未通过**；结论见 §1、§3.9–§3.11。
 > 标签：`[实测]` 原始计数器/日志/配对墙钟直接读出；`[推算]` 由原始值经公式得到；`[假设]` 含未实测单价、比例或外推。
 > 冲突处理：旧数与本轮数冲突时，旧数标 **作废**，不圆场；作废清单见附录 A。
 
@@ -27,16 +28,21 @@
 | stub 复用后 | indexed put 复用每线程 stub | 38.336（中位） | 33.335（中位） | **4.993**（3 对中位）`[实测]` | +3.248 |
 | 最终 | observed put 改默认 get+put；机械项落地 | 36.305（中位） | 32.273（中位） | **4.049**（3 对中位）`[实测]` | **+2.304** |
 | 同代码补足 6 对 | 同上 | — | — | **4.55**（中位，全距 2.99–5.13）`[实测]` | +2.805 |
+| **本轮最终二进制** | **E2 undo/OpJournal/Rc + tree/release/setup/hit；无探针** | 41.304–48.454（中位 ≈45.9） | 35.323–40.382（中位 ≈39.3） | **+5.567**（6 对均值；95% CI +1.30…+9.84；MDE 5.80）`[实测，4+2 对严格交替]` | **+3.47**（按绝对 2.1 s） |
 
-- 最新口径取 **4.049 s**；考虑同代码 6 对中位 4.55 s，当前应表述为 **约 4.0–4.6 s**。
+- **本轮唯一可作门禁判定的口径是 +5.567 s**（WinHelloCPP、最终二进制、6 对、无探针）。逐对判定 **5/6 触发**（Δ≤2.1 s 且 ≤5%）。
+- 12-03 的 **4.049 / 4.55 s** 是另一轮（OFF 中位 32.3 s）；本轮 OFF 35.3–40.4 s，机器状态不同，**跨轮不可相减**，不能拿 4.05 当"现在"。
 - 名义累计已移除 `12.08 − 4.049 = 8.03 s`；但 12.08 是另一轮、口径不同，后面是配对中位，**跨轮不可相加**，8.03 只作量级。
-- Route B 一轮的 OFF 极差 **2.053 s**、ON 极差 0.995 s；最终 6 对的 Δ 全距 **2.14 s**。单对差异落在这个带内时不能算收益。
+- Route B 一轮的 OFF 极差 **2.053 s**、ON 极差 0.995 s；本轮 OFF 极差 **5.059 s**、ON 极差 11.13 s。单对差异落在这个带内时不能算收益。
 
 ### 1.2 门禁还差多少
 
-- 门禁有两个数：**1.745 s**（干净基线 34.9 s 的 5%）与 DA46 的 **≤+2.1 s**；脚本按每轮 `min(2.1, 5%×OFF)` 判。当前 OFF 32.273 s 对应 5% 为 1.614 s，所以按更严的 1.745 s 说。
-- 4.049 s → 还差 **2.304 s**；4.55 s → 还差 **2.805 s**。当前 Δ 约为门禁的 **2.3–2.6 倍**。
-- 噪声：5 对 MDE 在快状态 0.715 s、慢状态 2.407 s；慢状态 OFF 极差 2.071 s 已大于 1.745 s，属"不可判定"。**门禁能否复现取决于当天机器状态，不取决于代码。**
+- 门禁有两个数：**1.745 s**（干净基线 34.9 s 的 5%）与 DA46 的 **≤+2.1 s**；脚本按每轮 `min(2.1, 5%×OFF)` 逐对判。
+- **本轮 G6 认证：未通过。** 6 对（4+2）中 **5/6 对触发**；Δ 均值 **+5.567 s**（95% CI +1.30…+9.84，MDE 5.80）。
+  按绝对门禁差 **3.47 s**；按用户口径"当轮 OFF 极差 5.059 s"仍高 **0.51 s**。
+- **open 腿通过**：均值 **+0.796 s**（95% CI +0.36…+1.23，MDE 0.59），门禁 2.1 s；6 对里 5 对约 +0.95、1 对 −0.04，无 5% 越界。
+- 噪声：本轮 MDE 5.80 s 大于效应 5.567 s，单看均值区间**不能**以 95% 置信"证明"超门禁；但门禁是**逐对**判定，5/6 对触发已足以给出"未过"，不依赖均值检验。
+- 功能侧：12/12 次运行 PASS、语义比对 8/8、无 fallback 警告。
 
 ### 1.3 已量化但没做的项
 
@@ -49,13 +55,19 @@
 | 不加载 3 个导入 DLL（符号抖动） | **≈0.80** | `[实测单价 × 次数]` | **与 Symbols 索引项重叠**，不可再相加 | 是导入语义决策，会降低外部符号解析质量 |
 | observed put 的 upcall 通道（路径一） | **0** | `[实测证伪]` | — | 语义卡住；且 1.31 s 本身不成立 |
 | 逐入口残差 | **0.611** | `[实测差值]` | 当前残差 | 单调用点计时已到噪声底，需 JFR 分配采样或 native 逐入口探针 |
-| 热消费者循环进 Rust（L2） | 无实测值；旧模型 2.3–4.2 s | `[推算/假设]` | 已包含在旧的 9.18 s 上界内，不是额外收益 | 未授权；且旧模型建立在已作废的 12.08 分桶上 |
+| 热消费者循环进 Rust（L2-a：常驻游标/窗口） | **0（结构不可达）**；`iter.next` 整槽 3.472 s 为硬上限 | `[实测计数]` | 537k 记录 / 533k 查询 = **1.0 条/查询**，crossing 最多 ≈2×；P1 实测 1.008×、+0.973 s | 判据 ①③ 均不过，已停；原型已回退 |
+| 消费者合并范围扫描（查找层） | **0.29–0.45 s（全量点查）；可合并 ≤0.3 s（含胶水）** | `[实测单价×计数 + 推算]` | 519k–525k 次点查、0.56–0.86 µs/次；同表邻居对仅省 ≤0.15 s 下调用 | 热站点是写入前边界检查，预取破坏可见性；不新增 ABI |
 
-> 0.060 + 0.35 + 0.78 + 0.3 不能直接相加：符号索引与符号抖动、批量写与索引写有重叠。**没有任何"已量化项组合"能在不碰语义的前提下补上 2.3 s。**
+> 0.060 + 0.35 + 0.78 + 0.3 不能直接相加：符号索引与符号抖动、批量写与索引写有重叠。
+> 本轮追加的两项（L2-a / 消费者合并）也都**不能**补上 **3.47 s**：前者结构不可达，后者全量也只有 0.29–0.45 s。
 
 ### 1.4 一句话判断
 
-**1.745 s 尚未达到，但也未被证明结构性不可达。** 已落地部分把 Δ 从 12.08 s 压到约 4.0–4.6 s；剩余缺口要么靠语义决策（符号/导入库），要么靠尚未实测的 L2 类改造，要么靠重新定义门禁口径。这三条都需要用户拍板。
+**门禁未达，且现有已识别路径下不可达。** 最终二进制 6 对实测 Δ **+5.567 s**，按绝对门禁差 **3.47 s**；
+当前形态内剩余可压项合计 **≤0.5 s**；L2-a 结构不可达（平均 **1.0 条/查询**，crossing 最多 ≈2×）；
+消费者合并全量点查也只有 **0.29–0.45 s**、可合并部分 ≤0.3 s。
+唯一剩下的候选是**索引表 + FileBytes 的 bmgr 路径原生**（与 `semantic-boundary.md` §5 冲突，
+需单独裁决，未做）。
 
 ---
 
@@ -82,7 +94,7 @@
 
 这两项保留，作为后续底座；但不能计入 12.08→4.05 的收益。
 
-### 2.2 本轮逐轮（2026-12-02 ~ 12-03）
+### 2.2 本轮逐轮（2026-12-02 ~ 12-04）
 
 | 日期 | 轮次 | 改了什么 | 关键实测单价 | 同轮配对（或同构建 A/B）前→后 | 是否保留 |
 |---|---|---|---|---|---:|
@@ -98,6 +110,21 @@
 | 12-03 | 批量跨界实验 | native 增 `put_batch/get_batch`，临时 JUnit 基准直连生产 DLL | plain **4.50→3.67 µs/put**（batch32）；observed 模型 **6.126→3.947**；全量投影 **0.33–0.35 s**（0.9–1.0% 墙钟） | 未接产品路径 | **未采用**；代码已移除 |
 | 12-03 | Symbols 索引决策 | 只读分析 8 个索引的消费者与按列写入 | 总 **0.765→0.78 s**（按列收口）；Address 138.8 / Name 201.8 / Namespace 138.5 / Hash 129.4 / Primary 97.9 ms；外部三个仅 72 ms；ExtOrigImportName 0 写入 | — | **未采用**：要 V7 或 DB 核心 API |
 | 12-03 | 符号抖动分析 | 只读按程序/调用栈计数 | 创建 14,314、删除 **612**；94% 创建来自 3 个临时 DLL 程序；不加载它们约 **0.80 s** | — | **未采用**：导入语义决策 |
+| 12-03 | **四段微优化**（tree/release/setup/hit） | tree 去 HashSet/Vec、body 借用、key_index/insert 单借用；release 去三个每操作 Vec；setup 三次取锁并一次；hit 把 LRU 移出命中路径 | put **5.85 → 5.25–5.47 µs**（导入探针）`[实测]` | 各段无独立同轮配对（探针只证单价）；逐段可单独回退 | 保留 |
+| 12-03 | **E3 入口分段** | 空 `gn_table_ping` + 1,000 万次 | 空往返 **11.3 ns**、put 形 **20.5 ns**；入口段（句柄表+每表锁）**0.181 µs** | 不改变路径，只定价 | 分析保留 |
+| 12-03 | **E1 常驻叶原型** | leaf 常驻 Rust、Java 侧只改 Bm 契约（A/B 两流程，1M put） | 省 **71 ns/put**，但回写多拷 **550 ns** → **净 −480 ns/put** | 未接产品路径；Bm 契约无法表达常驻 | **回退**（§3.9） |
+| 12-03 | **E2 undo 日志替换整页快照** | 写路径不再读镜像：范围记录 + abort 反向回放 | 整页拷贝 **0.947 → 0 µs/put**；undo ≲0.1 µs；abort 回滚逐位一致（单测）`[实测]` | 无独立配对；随 R2 计入进程内曲线 | 保留，可单独回退 |
+| 12-03 | R2-1 OpJournal 每线程复用 | reset + 保留 map/arena 容量 | bench **−585 ns/put** `[实测]` | 同构建 A/B | 保留 |
+| 12-03 | R2-2 每节点 3 Rc → 1 | `Rc<RefCell<NodeCell>>` | bench **−463 ns/put** `[实测]` | 同构建 A/B | 保留 |
+| 12-03 | R2-3 / R2-4 锁与脏页发布 | 镜像双锁对小数组扫；脏页发布单锁 + drain 保留容量 | 对 put **0**（不可分辨 ≤40 ns）`[实测]` | — | 保留但不计收益 |
+| 12-03 | **进程内 put 曲线** | E2 + R2-1/2 落地后 | **3,794 → 2,782 ns/put（−1,012 ns，−26.7%）**；导入推算终值 ≈**4.4 µs/put** `[实测/推算]` | 20 万次 update 稳态、16 KiB 页、4 次中位 | 保留 |
+| 12-04 | **消费者查找层画像** | 临时探针（已删）：点查/迭代器开附调用栈 + 精确计数 | 点查 **519k–525k 次**、`read_at` **0.56–0.86 µs/次** → **0.29–0.45 s**；迭代器开 22.8k 次 ≈0.1 s；`checkValidAddressRange` 4 次同锚点、`computeLength` 跨表 2 次 | 未改代码；可合并同表邻居对 ≤0.15 s 下调用 | **停**（§3.11） |
+| 12-04 | **L2-a 评估** | 只读拆解 + P1 原型（已回退） | 平均 **1.0 条/查询**；`iter.next` 整槽 **3.472 s**；100% 移除后 Δ 仍 2.095 s；P1 **1.008×、+0.973 s** | 判据 ①③ 均不过 | **停**，未跑 3 对 |
+| 12-04 | **G6 认证（最终二进制）** | 无探针，4+2 对严格交替 | import Δ **+5.567 s**（CI +1.30…+9.84，MDE 5.80），5/6 对触发；open **+0.796 s** 通过 | 12/12 功能 PASS、语义 8/8、无 fallback | **未通过** |
+
+> 关于 "put 单价 5.79 → 2.78 µs"：两个数**不同口径**——5.79 µs 是导入侧旧单价（task16 口径），
+> 2.78 µs 是进程内 update 稳态；不能直接相减。同口径曲线为：导入探针 **5.85 → 5.25–5.47 µs**；
+> 进程内 **3,794 → 2,782 ns/put**；导入推算终值 **≈4.4 µs/put**。
 
 ### 2.3 Route B 分站明细（各站跨轮独立测量，不可相加）
 
@@ -178,6 +205,39 @@
 **错在哪**：分母用了"最终符号数"而不是"创建来源"；把索引项删除当记录删除。
 **现状**：主程序内没有 15× 抖动；能拿的 0.80 s 只能改"是否加载 3 个导入库"的语义。
 
+### 3.9 E1 常驻叶：以为把叶留在 Rust 能省下降与回写
+
+**原假设**：叶节点常驻 Rust、Java 只按 Bm 契约读写页，可省掉每次 put 的下降与页组装。
+**实测**（A/B 两流程、1M put）：省 **71 ns/put**，但回写要多拷 **550 ns** → **净 −480 ns/put**（更慢）。
+**错在哪**：只算了"省下的下降"，没算"回写必须把整页交回 Java Bm"的新增拷贝；且 Bm 契约要求页可驱逐/回写，**常驻叶无法表达**。
+**现状**：原型回退；`3.3 s 常驻叶收益` 作废（附录 A）。
+
+### 3.10 slotted page：以为变长记录压紧能省拷贝
+
+**原假设**：slotted page / 追加式布局可减少变长记录的 memmove 与页内整理。
+**实测**：变长叶的实际 memmove 只有 **42 ns/put**；改成压紧布局反而新增整理成本 **≈550 ns**。
+**错在哪**：把"页内碎片"当主成本；实测 memmove 不是瓶颈，压紧的写放大远大于收益。
+**现状**：上限仅 **≈0.07 s**，还要改事务边界；不做。
+
+### 3.11 消费者合并范围扫描：以为 52 万次一次性查询能合并成 1–2 s
+
+**原假设**：把 `AddressKeyRecordIterator` 一族 `getRecordBefore/After/AtOrBefore/AtOrAfter`
+以及循环里的"每次查询取一条"合并成范围扫描/批量定位，可省 **1–2 s**。
+**实测**（临时 Java 调用栈探针，已删；WinHelloCPP 导入）：
+- 一次性定位查询 **519,034–524,815 次**；`gn_table_read_at` 下调用时 **0.56–0.86 µs/次**
+  → 全部点查合计 **0.29–0.45 s**。
+- 站点占比：`checkValidAddressRange` 四行合计 **48.7%**（inst/data × before/atOrAfter，同一锚点），
+  `computeLength → getDefinedAddressAfter` 两行 **25.6%**（inst/data 跨表），`AddressRangeMapDB` 同表邻居对约 **10%**。
+- 迭代器打开仅 22,802–22,803 次（4.3–6.7 µs/次，探针态），合计 ≈0.1 s。
+**错在哪**：
+1. 52 万次点查的**跨界本身只有 0.29–0.45 s**，不是 1–2 s；单价把上限封死。
+2. 热站点是**写入前的边界检查**（`createData` 前检查、通过后立即写记录），下一次查询的"相邻记录"
+   可能正是上次写的；预取范围会读到写前状态，**语义不成立**。
+3. `computeLength` 的两次查询在 **inst / data 两张不同表**，无法合成一次 native 调用。
+4. 唯一可安全合并的是**单次调用内、写前**的同表邻居对（`checkValid` 4→2、`AddressRangeMapDB` 若干对），
+   需新增 native `neighbors` 导出，收益仅 **≤0.15 s（下调用）/ ≤0.3 s（含胶水）**。
+**现状**：未改产品代码、未跑 3 对；`消费者合并 1–2 s` 作废（附录 A）。
+
 ---
 
 ## 4. 方法
@@ -238,69 +298,63 @@
 
 ## 5. 未提交改动清单
 
-> 现场读取：`git status --porcelain`、`git diff --numstat`（2026-12-03）。产品代码 **36 个文件 +9,610/−1,863**；全仓含文档/证据 **67 个文件 +9,917/−4,468**（含删除）。均未提交。
+> 现场读取：`git status --porcelain`、`git diff --numstat`（2026-12-04，HEAD `efb70ba3a8`）。
+> 当前未提交：**产品代码 6 个文件（全部 Rust）**；文档 1 个修改 + 1 个新增；另有临时产物。
+> 此前 12-03 的 36 个 Java/Rust 文件已随 `efb70ba3a8` 提交，不再列在本节。
 
 ### 5.1 产品代码（Java）
 
-| 文件 | 行数 | 改了什么 | 本轮验证 |
-|---|---|---:|---|
-| `db/NativeTableStorage.java` | +1188/−73 | Route B 点读/存在性通道、窗口读路径、开关缓存、迭代器调整；删除每次 put 新建 upcall stub 的整套机器 | 最终指纹/字节一致；单测 20/20 |
-| `db/TableStorage.java` | +133/−0 | 新默认接口：`put(record, observer)`（默认 get+put）、`tracksOwnRoot`、`supportsKeyRangeProbe`、`firstKeyInRange`/`lastKeyInRange`、`getRecordAt`、`invalidateViews` | 同上 |
-| `db/Table.java` | +228/−122 | 点读入口、`hasRecord` 快速路径、`nativeAnyKeyAtOrBefore`、懒打开 `NativeLongKeyIterator`、root 变化时重置 storage | 同上 |
-| `db/DBRecordCodec.java` | +356/−7 | 新增 `encode(schema, record, MemorySegment, len)`、`decode(schema, key, MemorySegment, offset, len)`；get/put/read_at 去掉 `native→byte[]`、`byte[]→native` 拷贝 | 同上 |
-| `db/DBHandle.java` | +39/−35 | storage 生命周期/root 跟踪配套 | 同上 |
-| `db/buffers/BufferMgr.java` | +66/−46 | native buffer manager 取还路径配套 | 同上 |
-| `db/buffers/NativeBufferMgrBackend.java` | +20/−1 | 同上 | 同上 |
+**无未提交改动。** `db/` 下的 `NativeTableStorage`、`Table`、`TableStorage`、`DBRecordCodec`、
+`DBHandle`、`buffers/*` 均已随 HEAD 提交；本轮临时探针（`db.L1SiteProbe` 与调用点插桩）
+已全部删除，`git diff -- Ghidra` 为空。
 
 ### 5.2 产品代码（SoftwareModeling，Route B 消费侧）
 
-| 文件 | 行数 | 改了什么 |
-|---|---:|---|
-| `code/CodeManager.java` | +14/−14 | `checkValidAddressRange` 改用 `getRecordAtOrAfter` + `getRecordBefore` |
-| `code/DataDBAdapter.java` / `DataDBAdapterV0.java` | +18/−0、+12/−4 | 增加 `getRecordAtOrAfter`/`getRecordBefore` 点读 |
-| `code/InstDBAdapter.java` / `InstDBAdapterV0.java` / `InstDBAdapterV1.java` | +19、+10、+12/−4 | 同上 |
-| `map/AddressKeyIterator.java` | +119/−33 | 邻域/存在性路径调整 |
-| `map/AddressKeyRecordIterator.java` | +215/−31 | 新增 `isEmptyKeyRange`（存在性探针），减少空迭代器构造 |
-| `util/AddressRangeMapDB.java` | +117/−9 | 三个邻域取改点读 |
+**无未提交改动。** Route B 的 `CodeManager`、`DataDBAdapter*`、`InstDBAdapter*`、
+`AddressKeyIterator`、`AddressKeyRecordIterator`、`AddressRangeMapDB` 均已随 HEAD 提交；
+本轮只在其中加过临时计时/探针，现已还原（`git diff` 为空）。
 
-### 5.3 产品代码（Rust native）
+### 5.3 产品代码（Rust native，**当前未提交**）
 
 | 文件 | 行数 | 改了什么 |
 |---|---:|---|
-| `src/db/btree/engine.rs` | +1754/−1142 | 读路径 O(1) 结构解析、窗口/游标、has 只查键存在、镜像缓存接线 |
-| `src/db/btree/cursor.rs` | +1008/−14 | 游标/窗口跨叶交付、方向与边界处理 |
-| `src/db/ffi_table.rs` | +1135/−164 | `read_at`/`read_window`/`iter_next_page` 等导出与窗口读路径；**批量导出已移除**（当前源码无 `put_batch/get_batch`） |
-| `src/db/btree/table.rs` | +318/−9 | 表级游标/边界 |
-| `src/db/bmgr.rs` | +288/−4 | 页版本/镜像与 release 计数 |
-| `src/db/btree/node.rs` | +660/−78 | `NodeImageStore`、结构解析 O(1) |
-| `src/db/btree/leaf_var.rs` / `leaf_fixed.rs` / `stats.rs` / `mod.rs` | +43/−22、+5、+6/−6、+1/−1 | 变长叶链、定长叶、统计配套 |
-| `include/ghidra_native_db.h` | +115/−0 | 新导出声明 |
-| `src/db/ffi_bmgr.rs`、`src/lib.rs` | +100/−1、+1/−1 | 共享 handle 探测、模块注册 |
-| `tests/table_persistent_engine.rs`、`src/db/btree/tests.rs` | +335/−4、+713/−33 | 真实持久化/游标/窗口回归 |
+| `src/db/btree/node.rs` | +464/−162 | 每节点 3 `Rc` 并为 1 个 `Rc<RefCell<NodeCell>>`；E2 undo 范围记录与反向回放；body 借用/单借用 |
+| `src/db/btree/engine.rs` | +65/−42 | 写路径不再读镜像（E2）；OpJournal 每线程复用（reset + 保留容量）；release 去三个每操作 Vec |
+| `src/db/btree/leaf_var.rs` | +54/−48 | 变长叶 undo 记录、借用与拷贝路径 |
+| `src/db/btree/interior.rs` | +35/−25 | 内部页 undo 记录与单借用 |
+| `src/db/btree/leaf_fixed.rs` | +24/−24 | 定长叶 undo/借用路径 |
+| `src/db/btree/tests.rs` | +41/−11 | undo abort 逐位一致、Rc 合并与写路径回归 |
+
+> 以上为 `git diff --numstat` 现场值；均**未提交**。E2/R2-1/R2-2 各自可独立回退（互不依赖）。
 
 ### 5.4 测试
 
-`DBRecordCodecTest` (+34/−1)、`NativeTablePersistenceTest` (+14/−1)、`NativeTableStorageTest` (+498/−0)、`TableStorageRoutingTest` (+9/−3)、`VersionFileNativeTest` (+7/−0)；另有未跟踪目录 `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/map/`。
+**无未提交改动。** 12-03 的 Java 用例（`DBRecordCodecTest`、`NativeTablePersistenceTest`、
+`NativeTableStorageTest`、`TableStorageRoutingTest`、`VersionFileNativeTest`）已随 HEAD 提交。
+本轮 native 单测新增/覆盖在 `src/db/btree/tests.rs`（见 §5.3）。
 
 ### 5.5 文档与证据
 
-- 修改：`docs/programdb/decision-log.md`（+130/−1，DA63 及 Phase 0 状态）、`docs/programdb/design/l1-bplus-tree-design.md`（+85）、`docs/programdb/tools/native-table-real.init.gradle`（+4）、`.superpowers/sdd/2026-11-29-l1-bplus-tree/progress.md`（+22，wave 1–3B 台账）、`docs/programdb/evidence/l1-btree/g6/` 下的 `corpus.json`、`gate-command.txt`、`round-*/metrics|state.json`、`runtime-hashes.json`、`source-hashes.json`（索引/指纹刷新）。
-- 未跟踪（新设计/证据）：`design/window-abi-plan.md`、`design/consumer-migration-plan.md`、`design/g6-target-engine-budget.md`、`design/g6-gate-redefinition-proposal.md`、`design/p0-slot-tree-measurement-plan.md`、`design/endgame-storage-record-access-plan.md`、`design/pending-da45-amendment-anchored-open.md`、`design/l1-direction-agnostic-open-design.md`；`evidence/PERF-MEASUREMENT-GOVERNANCE-CHECKLIST.md`、`evidence/PERF-REPORT-REVIEW-2026-12-02.md`；`evidence/l1-btree/g6/{da63-wave4,phase0-narrowing,task14e-route1-matrix,task14f-methodology-audit,task14f-phase0-residual,task15-phase1-image-store,task16-on-vs-off-work}/`。
-- **提交前曾显示为删除**（相对 `docs/programdb/evidence/l1-btree/g6/`）：`cargo-build.txt`、`g6-failure.json`、`gate-summary.txt`、`gradle-jars.txt`、`profiling/*`、`self-test/*`、`task14-tests/*`、`task-14-report.md`。已逐个从 HEAD 恢复，本次提交不含删除；`jar-build-id.txt` 是修改（删 1 行），不是删除。
-- 仓库根还有未跟踪的 `q1jfr-off.jfr`、`q1jfr-on.jfr`、`target-l1table/`，属临时产物。
+- **修改（未提交）**：`docs/programdb/design/g6-target-engine-budget.md`（+73/−6）——按本轮实测重算
+  downcall 0.181 µs/次、节点变更净差 0–0.5 µs/put、COW 80 ms→0、L1′ 混合上限 2.11→1.37 s。
+- **新增（未跟踪）**：`docs/programdb/design/l2-planning-assessment.md`。
+- **仓库根临时产物（未跟踪）**：`q1jfr-off.jfr`、`q1jfr-on.jfr`、`target-l1table/`。
+- **仓库外证据**（`C:\Users\qiang\Documents\Trae-CN\temp_20261201_01`）：
+  `morning-report-2026-12-04.md`、`l2-crossing-decomposition.md`、
+  `probe-run/siteprobe*.txt`（含 OFF 对照）、`probe-run/import*.log`。
 
 ### 5.6 验证到什么程度
 
 | 项 | 状态 |
 |---|---|
-| 四项指纹 | 最终二进制在多次 ON/OFF 中完全一致 `[实测]` |
-| 项目字节 | project 4,392,002 / `.gbf` 4,390,912 一致 `[实测]` |
-| B1 功能 | readWrite/undo/redo true、`B1_NATIVE_TABLES` OK `[实测]` |
-| 单测 | `db.NativeTableStorageTest` 20/20；Rust `db::ffi_table` 8/8 `[实测]` |
-| 探针残留 | `probe_refs=0`，临时类/批量导出已删除 `[实测]` |
-| 完整 G6 脚本 | **未重跑**：最近数字来自手工 3/6 对配对，不是门禁脚本 `[缺口]` |
-| 打开周期 | **未在新代码上复测**；旧值为 −0.009 ~ +2.521 s，跨轮不可用 `[缺口]` |
-| 全量正式验收 | **未做**：没有 5×OFF/5×ON、没有每轮原始值落盘的门禁报告 `[缺口]` |
+| 四项指纹 | 本轮最终二进制（Notepad++）B1 四项 PASS，逐项同基线：363,996/`8fdbc3d5…`、8,811/`93a8a24c…`、61,647/`b8de1bef…`、138,277/`427fd363…` `[实测]` |
+| 项目字节 | `.gbf` **45,137,920 B**（Notepad++）；project 字节本轮未单列 `[实测/缺口]` |
+| B1 功能 | readWrite/undo/redo true、`B1_NATIVE_TABLES` OK；WinHelloCPP 12/12 运行 PASS、语义 8/8 `[实测]` |
+| 单测/重建 | Rust `cargo test --release` **387 passed / 0 failed**（378 lib + 8 integration + 1 smoke）；`cargo clean -p ghidra_native` + `cargo build --release --target-dir target-l1table`（DLL 1,095,680 B）、`:DB:clean :DB:jar`、`:SoftwareModeling:jar` 均成功 `[实测，本次收尾]` |
+| 探针残留 | `probe_refs=0`（`L1SiteProbe`/`TEMP PROBE`/`GHIDRA_DB_PROBE`/`put_batch`/`get_batch`/`bench_put_unit_cost` 均 0）；无 `probe.rs` `[实测，本次收尾]` |
+| 完整 G6 脚本 | **已跑**：6 对（4+2），import **5/6 对触发**、open PASS `[实测]` |
+| 打开周期 | 本轮 **+0.796 s（CI +0.36…+1.23）通过** `[实测]` |
+| 全量正式验收 | 6 对已落盘（`runs/g6*`），但 import **未过**；无 5×OFF/5×ON `[缺口]` |
 
 ---
 
@@ -310,29 +364,34 @@
 
 | 排序 | 项 | 可去秒数 | 依据 | 前置条件 |
 |---:|---|---:|---|---|
-| 1 | 符号抖动：不加载 3 个导入 DLL | ≈0.80 `[实测单价×次数]` | 13,464 个符号 ×（主表 5.27 + 索引 ≈54 µs） | 导入语义决策；会降低外部符号解析 |
-| 2 | Symbols 索引重构（5 热 + 外部 3 个） | 0.71 集中在热索引 / 0.072 才是可删项 | 5 热索引按列实测：138.8+201.8+138.5+129.4+97.9 ms | V7 schema 或 DB 核心 API；热索引删任何一个都破 API/热路径 |
-| 3 | 批量跨界 | 0.33–0.35 `[实测外推]` | batch32 投影 | 新调用点 + 跨层 API；observed 半程还依赖重排 |
-| 4 | 索引表 native（var-key） | ≈0.3 `[推算，未实测]` | native plain put 5.28 µs 粗估 | 引擎主键改变长组合键；工程量最大 |
-| 5 | 索引对象复用 | 0.060 `[实测]` | `IndexField` 16.1 ms + `DBRecord` 44.5 ms（392,072 个对象） | 改 `IndexTable` 插入接口，不改语义 |
-| 6 | 残差 0.611 s | 未测 | 单调用点计时噪声底 | JFR 分配采样 / native 逐入口探针 |
-| 7 | L2 消费者循环 | 无实测 | 旧模型 2.3–4.2 s（已含在旧 9.18 s 内） | 未授权；旧模型基于作废分桶，需重新取证 |
+| 1 | 当前形态内残余（put 0.5–0.9 µs/put、release 0.1–0.2 s、memmove 0.01 s） | **≤0.5** `[实测单价×次数]` | 0.13–0.23 + 0.1–0.2 + 0.01 | 不改语义；补不上 3.47 s |
+| 2 | 符号抖动：不加载 3 个导入 DLL | ≈0.80 `[实测单价×次数]` | 13,464 个符号 ×（主表 5.27 + 索引 ≈54 µs） | 导入语义决策；会降低外部符号解析 |
+| 3 | Symbols 索引重构（5 热 + 外部 3 个） | 0.71 热索引 / 0.072 可删项 | 5 热索引按列实测 | V7 schema 或 DB 核心 API |
+| 4 | **L2-b：索引表 + FileBytes 的 bmgr 路径原生** | **载体槽 1.947 s（buffer.get+release）**；净收益未实测 | task16 子槽；与 `semantic-boundary.md` §5 直接冲突 | **需单独裁决**；未做 |
+| 5 | 消费者合并范围扫描 | 全量 0.29–0.45；可合并 ≤0.3 | 519k–525k 次点查、0.56–0.86 µs/次 | 需新 native `neighbors`；热站点写前检查，预取不合法 |
+| 6 | L2-a 常驻游标 / 循环搬 Rust | **0（结构不可达）** | 1.0 条/查询；最多 ≈2× | 已停 |
+| 7 | 残差（当前口径） | 未测 | 单调用点计时噪声底 | JFR 分配采样 / native 逐入口探针 |
 
-> 1 与 2 重叠（符号抖动里的索引写入就是 Symbols 索引成本），3 与 2 也部分重叠。**不能把 0.80 + 0.71 + 0.35 相加。**
+> 2 与 3 重叠（符号抖动里的索引写入就是 Symbols 索引成本）。**不能把 0.80 + 0.71 相加。**
+> 1 是当前形态内唯一可做项，合计 ≤0.5 s，改变不了结论。
 
 ### 6.2 需要什么决策
 
-1. **门禁口径**：是继续按 1.745 s 硬判，还是按 `g6-gate-redefinition-proposal.md` 把"真值超标 / 贴阈值 / 不可复现"分开？当前 open 周期真值约 +4.99%，正好压在 5% 上，任何规则通过率都趋近 50%。
-2. **是否动语义**：符号/导入库（≈0.80 s）与 Symbols schema（≈0.78 s）都能到秒级，但都改变产品行为或工程格式。
-3. **是否授权 L2**：把 `iter.next` 与高频 get/put/has 的消费者循环搬进 Rust。旧推算说上限可到 1.20 s，但那是**假设表**，不是实测；在授权前需要一轮同轮配对原型。
-4. **是否接受"当前不可达 1.745"**：如果 1–3 都不做，剩余只有 0.060 + 0.35 + 0.3 ≈ 0.7 s 量级，Δ 仍在 3.3 s 以上。
+1. **是否接受"门禁未达、且现有已识别路径下不可达"**：当前 Δ +5.567 s，门禁差 3.47 s；
+   形态内残余 ≤0.5 s；L2-a 与消费者合并都已实测为不足。
+2. **是否裁决 L2-b**：索引表 + FileBytes 的 bmgr 路径原生是唯一剩下的秒级候选
+   （载体是 `buffer.get/release` 1.947 s），但与 `semantic-boundary.md` §5 冲突，
+   需要先做语义裁决，再做单站原型；未授权前不动。
+3. **门禁口径**：open 腿本轮已通过（+0.796 s）；若继续按 1.745 s / 2.1 s 硬判 import，
+   则在现形态下不会通过。
 
 ### 6.3 下一步最小验证（按性价比）
 
-1. **补门禁级证据**：对当前二进制跑 5×OFF/5×ON，导入 + 打开双周期，每对原始值落盘；先确认 4.05–4.55 s 在正式协议下可复现。
-2. **重测打开周期**：旧值跨轮不可用；打开周期可能已经是 PASS 或已在阈值边缘。
-3. **选一个语义项做单站配对**：优先"不加载 3 个导入 DLL"（0.80 s，改动集中），按同轮配对验证净收益与符号质量损失。
-4. **残差定价**：用 JFR 分配采样回答 0.611 s 里有多少是 `DBRecord`/`byte[]` 分配，再决定是否值得动 API。
+1. **L2-b 语义裁决**：先回答"索引表与 FileBytes 的 bmgr 路径能否进 Rust"，再谈原型；
+   不能裁决则不再有路径。
+2. 若裁决通过：只做**一个站**（索引表 `buffer.get/release`）的同轮配对原型，
+   按 `N × c_remove − M × c_add` 验收，不接产品。
+3. 若裁决不通过：停止 L1 优化，把本记录作为最终结论；不再用已作废的方向（附录 A）凑数。
 
 ---
 
@@ -346,7 +405,11 @@
 | "结构性不可达" | 结论 | **作废**：改为"未达到，现有已量化项不足以闭合 2.30 s" |
 | Route B 2.0–3.4 s 估计 | 站点收益 | **作废**：s1 实测净 0.26 s，均值单价高估 2.2× |
 | "25.4 万次 put 都新建 stub → 5.4 s" | stub 收益 | **作废**：只有 94,148 次 indexed，实测 2.009 s |
-| "observed upcall 可去 1.31 s" | 下一站 | **作废**：替代路径实测 21.53 µs，差值主要是索引维护 |
+| "observed upcall 可去 1.31 s" | 下一站 | **作废**：替代路径实测 21.53 µs，差值主要是索引维护；本轮复核仍不成立 |
+| **"2–3 µs 跨界地板"** | crossing 单价下限 | **作废**：E3 实测 put 形 FFI **20.5 ns**、入口 **0.181 µs**；`gn_table_read_at` 全调用 **0.56–0.86 µs/次**，旧地板高估 3–5× |
+| **"FFI 0.16–0.34 µs/次"** | downcall 单价 | **作废**：分段探针实测空往返 **11.3 ns**、入口段 **0.181 µs**；0.34 是旧估值 |
+| **"常驻叶可省 3.3 s"** | E1 收益 | **作废**：1M put A/B 实测省 **71 ns**、回写多拷 **550 ns** → **净 −480 ns/put**；Bm 契约无法表达常驻 |
+| **"消费者合并 1–2 s"** | 查找层收益 | **作废**：519k–525k 次点查 × 0.56–0.86 µs = **0.29–0.45 s**；可合并部分 ≤**0.3 s**；热站点是写前检查，预取不合法 |
 | "15× 符号抖动 / 1.19 万次删除" | 符号优化 | **作废**：94% 来自 3 个临时 DLL；记录删除仅 612 |
 | 57.64 GB release copies / 51.2 GB allocations / "88% clean" | 拷贝成本 | **作废**（已撤回）：字节/分配量不是时间 |
 | DA61 "open 910k→538k" 目标 | 锚点打开验收 | **作废**：实测锚点打开净 +5.84 s |
@@ -385,5 +448,8 @@
 - [open-cost-result.md](file:///C:/Users/qiang/Documents/Trae-CN/temp_20261201_01/open-cost-result.md)
 - [blindspot-evidence.md](file:///C:/Users/qiang/Documents/Trae-CN/temp_20261201_01/blindspot-evidence.md)
 - [window-abi-plan.md（原始副本）](file:///C:/Users/qiang/Documents/Trae-CN/temp_20261201_01/window-abi-plan.md)
+- [morning-report-2026-12-04.md](file:///C:/Users/qiang/Documents/Trae-CN/temp_20261201_01/morning-report-2026-12-04.md)（本轮汇总：单价、G6 6 对、预算重算）
+- [l2-crossing-decomposition.md](file:///C:/Users/qiang/Documents/Trae-CN/temp_20261201_01/l2-crossing-decomposition.md)（L2 五项拆解与判据核算）
+- `probe-run/siteprobe4.txt` / `siteprobe5.txt` / `siteprobe-off.txt`（消费者查找层调用栈与单价；临时探针，已删）
 
 > 说明：`p0-slot-tree-measurement-plan.md` 与 `consumer-migration-plan.md` 实际位于仓库 `docs/programdb/design/`，不在 `temp_20261201_01`；上表按实际位置引用。
