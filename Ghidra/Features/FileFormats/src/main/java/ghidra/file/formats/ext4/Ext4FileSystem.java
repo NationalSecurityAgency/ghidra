@@ -22,6 +22,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.BitSet;
 import java.util.Date;
+import java.util.HexFormat;
 
 import org.apache.commons.io.FilenameUtils;
 
@@ -31,7 +32,6 @@ import ghidra.formats.gfilesystem.annotations.FileSystemInfo;
 import ghidra.formats.gfilesystem.fileinfo.FileAttributes;
 import ghidra.formats.gfilesystem.fileinfo.FileType;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
@@ -58,7 +58,7 @@ public class Ext4FileSystem extends AbstractFileSystem<Ext4File> {
 		reader.setPointerIndex(Ext4Constants.SUPER_BLOCK_START);
 		this.superBlock = new Ext4SuperBlock(reader);
 		this.volumeName = superBlock.getVolumeName();
-		this.uuid = NumericUtilities.convertBytesToString(superBlock.getS_uuid());
+		this.uuid = HexFormat.of().formatHex(superBlock.getS_uuid());
 
 		this.blockSize = superBlock.getBlockSize();
 		long numGroups = superBlock.getNumGroups();

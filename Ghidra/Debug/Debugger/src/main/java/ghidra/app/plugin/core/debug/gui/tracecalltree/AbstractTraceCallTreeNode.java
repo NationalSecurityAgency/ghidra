@@ -15,11 +15,11 @@
  */
 package ghidra.app.plugin.core.debug.gui.tracecalltree;
 
+import java.util.HexFormat;
 import java.util.List;
 
 import docking.widgets.gtreetable.GTreeTableNode;
 import ghidra.trace.model.time.TraceSnapshot;
-import ghidra.util.NumericUtilities;
 import resources.Icons;
 
 public abstract class AbstractTraceCallTreeNode extends GTreeTableNode {
@@ -67,7 +67,7 @@ public abstract class AbstractTraceCallTreeNode extends GTreeTableNode {
 	public String getParameterString(int i) {
 		if ((parameters != null) && (i >= 0) && (i < parameters.size())) {
 			return "%s: %s".formatted(parameters.get(i).name,
-				NumericUtilities.convertBytesToString(parameters.get(i).bytes));
+				HexFormat.of().formatHex(parameters.get(i).bytes));
 		}
 		return "";
 	}
@@ -80,7 +80,7 @@ public abstract class AbstractTraceCallTreeNode extends GTreeTableNode {
 		if (returnVal == null) {
 			return "";
 		}
-		return "Return: %s".formatted(NumericUtilities.convertBytesToString(returnVal));
+		return "Return: %s".formatted(HexFormat.of().formatHex(returnVal));
 	}
 
 	public long getSnapshotKey() {

@@ -15,6 +15,8 @@
  */
 package ghidra.util;
 
+import java.util.HexFormat;
+
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -31,44 +33,44 @@ public class Conv {
 	 * {@return a byte converted into a padded hex string}
 	 * 
 	 * @param b the byte
-	 * @deprecated use {@link NumericUtilities#toPaddedHexString(byte)} instead
+	 * @deprecated use {@link HexFormat#toHexDigits(byte)} instead
 	 */
 	@Deprecated(since = "12.2", forRemoval = true)
 	public static String toHexString(byte b) {
-		return NumericUtilities.toPaddedHexString(b);
+		return HexFormat.of().toHexDigits(b);
     }
 
     /**
 	 * {@return a short converted into a padded hex string}
 	 * 
 	 * @param s the short
-	 * @deprecated use {@link NumericUtilities#toPaddedHexString(short)} instead
+	 * @deprecated use {@link HexFormat#toHexDigits(short)} instead
 	 */
 	@Deprecated(since = "12.2", forRemoval = true)
 	public static String toHexString(short s) {
-		return NumericUtilities.toPaddedHexString(s);
+		return HexFormat.of().toHexDigits(s);
     }
     
 	/**
 	 * {@return an int converted into a padded hex string}
 	 * 
 	 * @param i the int
-	 * @deprecated use {@link NumericUtilities#toPaddedHexString(int)} instead
+	 * @deprecated use {@link HexFormat#toHexDigits(int)} instead
 	 */
 	@Deprecated(since = "12.2", forRemoval = true)
 	public static String toHexString(int i) {
-		return NumericUtilities.toPaddedHexString(i);
+		return HexFormat.of().toHexDigits(i);
     }
 
     /**
 	 * {@return a long converted into a padded hex string}
 	 * 
 	 * @param l the long
-	 * @deprecated use {@link NumericUtilities#toPaddedHexString(long)} instead
+	 * @deprecated use {@link HexFormat#toHexDigits(long)} instead
 	 */
 	@Deprecated(since = "12.2", forRemoval = true)
 	public static String toHexString(long l) {
-		return NumericUtilities.toPaddedHexString(l);
+		return HexFormat.of().toHexDigits(l);
     }
 
     /**

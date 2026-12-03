@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -16,13 +16,13 @@
 package ghidra.app.plugin.core.debug.service.tracermi;
 
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 
 import org.apache.commons.lang3.ArrayUtils;
 
 import ghidra.program.model.address.*;
 import ghidra.rmi.trace.TraceRmi.*;
-import ghidra.util.NumericUtilities;
 
 public interface ValueDecoder {
 	ValueDecoder DEFAULT = new ValueDecoder() {};
@@ -68,7 +68,7 @@ public interface ValueDecoder {
 		public Object toValue(Value value) {
 			Object obj = ValueDecoder.super.toValue(value);
 			if (obj instanceof byte[] va) {
-				return NumericUtilities.convertBytesToString(va, ":");
+				return HexFormat.ofDelimiter(":").formatHex(va);
 			}
 			return obj;
 		}

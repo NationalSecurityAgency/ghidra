@@ -17,6 +17,7 @@ package ghidra.app.util.bin.format.pdb;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 
 import org.apache.commons.io.FilenameUtils;
 
@@ -25,7 +26,6 @@ import ghidra.app.util.bin.StructConverter;
 import ghidra.app.util.bin.format.pe.debug.DebugCodeViewConstants;
 import ghidra.framework.options.Options;
 import ghidra.program.model.data.*;
-import ghidra.util.NumericUtilities;
 
 /**
  * Older style pdb information, using a simple 32bit hash to link the pdb to its binary.
@@ -92,7 +92,7 @@ public class PdbInfoCodeView implements StructConverter, PdbInfo {
 		options.setString(PdbParserConstants.PDB_VERSION,
 			new String(magic, StandardCharsets.US_ASCII));
 		options.setString(PdbParserConstants.PDB_SIGNATURE,
-			NumericUtilities.toPaddedHexString(sig));
+			HexFormat.of().toHexDigits(sig));
 		options.setString(PdbParserConstants.PDB_AGE, Integer.toHexString(age));
 		options.setString(PdbParserConstants.PDB_FILE, pdbName);
 	}

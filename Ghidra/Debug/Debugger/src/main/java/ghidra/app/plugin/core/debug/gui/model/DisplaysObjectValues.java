@@ -15,6 +15,7 @@
  */
 package ghidra.app.plugin.core.debug.gui.model;
 
+import java.util.HexFormat;
 import java.util.stream.*;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -23,7 +24,6 @@ import ghidra.trace.model.target.TraceObject;
 import ghidra.trace.model.target.TraceObjectValue;
 import ghidra.trace.model.target.iface.TraceObjectInterface;
 import ghidra.util.HTMLUtilities;
-import ghidra.util.NumericUtilities;
 
 public interface DisplaysObjectValues {
 	long getSnap();
@@ -39,7 +39,7 @@ public interface DisplaysObjectValues {
 	}
 
 	default String getBytesDisplay(byte[] bytes) {
-		return NumericUtilities.convertBytesToString(bytes, ":");
+		return HexFormat.ofDelimiter(":").formatHex(bytes);
 	}
 
 	default String getCharsDisplay(char[] chars) {

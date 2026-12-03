@@ -18,6 +18,7 @@ package ghidra.program.model.data;
 import static org.junit.Assert.*;
 
 import java.io.*;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.LongStream;
 
@@ -27,7 +28,6 @@ import org.junit.Test;
 import generic.test.AbstractGTest;
 import ghidra.program.model.mem.ByteMemBufferImpl;
 import ghidra.program.model.mem.MemBuffer;
-import ghidra.util.NumericUtilities;
 
 public class LEB128Test extends AbstractGTest {
 	static record TestEntry(long expectedValue, byte[] bytes) {
@@ -135,7 +135,7 @@ public class LEB128Test extends AbstractGTest {
 			int remainder = is.available();
 			assertEquals(
 				String.format("%s[%d] failed: leb128(%s) != %d. Expected=%d / %x, actual=%d / %x",
-					name, i, NumericUtilities.convertBytesToString(te.bytes), te.expectedValue,
+					name, i, HexFormat.of().formatHex(te.bytes), te.expectedValue,
 					te.expectedValue, te.expectedValue, actualValue, actualValue),
 				te.expectedValue, actualValue);
 			assertEquals(String.format("%s[%d] failed: left-over bytes: %d", name, i, remainder), 0,
@@ -215,7 +215,7 @@ public class LEB128Test extends AbstractGTest {
 			long decodeResult = LEB128.decode(bytes, 0, isSigned);
 			assertEquals(
 				"%d (0x%x) encoded to %s returned %d (0x%x)".formatted(l, l,
-					NumericUtilities.convertBytesToString(bytes), decodeResult, decodeResult),
+					HexFormat.of().formatHex(bytes), decodeResult, decodeResult),
 				l, decodeResult);
 		}
 		catch (IOException e) {

@@ -17,12 +17,12 @@ package ghidra.app.util.bin.format.macho.dyld;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 
 import ghidra.app.util.bin.BinaryReader;
 import ghidra.app.util.bin.StructConverter;
 import ghidra.app.util.bin.format.macho.MachConstants;
 import ghidra.program.model.data.*;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.DuplicateNameException;
 
 /**
@@ -59,7 +59,7 @@ public class DyldSubcacheEntry implements StructConverter {
 	 * @return The UUID of the subCache file
 	 */
 	public String getUuid() {
-		return NumericUtilities.convertBytesToString(uuid);
+		return HexFormat.of().formatHex(uuid);
 	}
 
 	/**
