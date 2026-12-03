@@ -2206,6 +2206,35 @@ mod node_codec {
     }
 
     #[test]
+    fn aborted_journaled_mutations_restore_page_bytes_exactly() {
+        let fixture = Fixture::new();
+        let original = fixed_leaf_golden(2);
+        let id = fixture.install(&original);
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
+        {
+            let node = cache.get(id).unwrap();
+            let mut leaf = node.as_fixed_leaf(2).unwrap();
+            leaf.update(0, &[0xaa, 0xbb]);
+            leaf.insert(1, 1234, &[0xcc, 0xdd]);
+            leaf.remove(0);
+            leaf.set_links(7, 8);
+            node.write(&mut cache, true).unwrap();
+        }
+        cache.abort().unwrap();
+
+        let mut probe = OpJournal::new(Arc::clone(&fixture.bm));
+        let node = probe.get(id).unwrap();
+        assert_eq!(&node.buffer()[..original.len()], &original[..]);
+        assert!(
+            !node.has_original_snapshot(),
+            "journaled writes must not fall back to a whole-page snapshot"
+        );
+        drop(node);
+        probe.release_all().unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
     fn node_cache_releases_invalid_nodes_and_created_nodes() {
         let fixture = Fixture::new();
         let id = fixture.install(&[9; 64]);
@@ -2234,15 +2263,15 @@ mod node_codec {
         assert!(!node.has_original_snapshot(), "get eagerly cloned the node");
         node.bytes_mut()[100] = 0x11;
         assert!(node.has_original_snapshot());
-        let snapshot = node.original_snapshot().unwrap();
+        let snapshot = node.original_snapshot();
         assert_eq!(&snapshot[..original.len()], &original[..]);
         assert_eq!(snapshot.len(), 1019);
         let snapshot_ptr = snapshot.as_ptr();
         drop(snapshot);
         node.bytes_mut()[101] = 0x22;
-        assert_eq!(node.original_snapshot().unwrap().as_ptr(), snapshot_ptr);
+        assert_eq!(node.original_snapshot().as_ptr(), snapshot_ptr);
         assert_eq!(
-            &node.original_snapshot().unwrap()[..original.len()],
+            &node.original_snapshot()[..original.len()],
             &original[..]
         );
         drop(node);
@@ -2284,7 +2313,7 @@ mod node_codec {
         let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let first = cache.get(id).unwrap();
         let second = cache.get(id).unwrap();
-        assert!(Rc::ptr_eq(&first.bytes, &second.bytes));
+        assert!(first.shares_cell(&second));
         let interior = second.as_interior().unwrap();
         assert_eq!(
             (0..3)
@@ -4379,7 +4408,7 @@ mod p1_image_store {
     }
 
     #[test]
-    fn a_store_hit_borrows_the_image_and_copies_once_on_first_write() {
+    fn a_store_hit_borrows_the_image_for_reads_but_never_for_writes() {
         let fixture = Fixture::new();
         let original = var_leaf(&[(7, b"ab")]);
         let root = fixture.install(&original);
@@ -4398,14 +4427,16 @@ mod p1_image_store {
         cache.release_all().unwrap();
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
 
-        // Write path: still borrowed on entry, promoted exactly once, and every
-        // later mutation in the same operation reuses that working buffer.
+        // Write path: a shared image is never handed to a writer (that would
+        // force a 16 KiB copy-on-write promotion). The BufferMgr plane is used
+        // instead, and the snapshot taken by an arbitrary mutable borrow is a
+        // copy of that plane.
         let mut cache = OpJournal::with_store(Arc::clone(&fixture.bm), Arc::clone(&store), false);
         let node = cache.get(root).unwrap();
-        assert!(node.borrows_image(&image), "a write-operation hit copied the page");
+        assert!(node.owns_bytes(), "a write operation borrowed the shared image");
         assert!(!node.has_original_snapshot());
+        assert_eq!(&node.buffer()[..original.len()], &original[..]);
         node.bytes_mut()[100] = 0x11;
-        assert!(node.owns_bytes());
         assert!(node.has_original_snapshot());
         let working_ptr = node.buffer().as_ptr();
         assert_ne!(working_ptr, image.as_ptr());
@@ -4417,8 +4448,7 @@ mod p1_image_store {
             mutated[101] = 0x22;
             mutated
         }[..]);
-        // The pre-mutation snapshot borrows the image instead of copying it.
-        assert_eq!(node.original_snapshot().unwrap().as_ptr(), image.as_ptr());
+        assert_eq!(&node.original_snapshot()[..original.len()], &original[..]);
         node.write(&mut cache, true).unwrap();
         drop(node);
         cache.release_all().unwrap();

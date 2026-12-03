@@ -5,9 +5,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use crate::db::bmgr::{Bm, BmError};
-use crate::db::btree::node::{
-    read_i32, read_i64, write_i32, ChainJournal, Node, OpJournal, KEY_SIZE,
-};
+use crate::db::btree::node::{read_i32, read_i64, ChainJournal, Node, OpJournal, KEY_SIZE};
 use crate::db::chained::ChainedBuffer;
 use crate::{set_err, GN_E_INTERNAL};
 
@@ -73,41 +71,41 @@ impl<'a> VarLeaf<'a> {
 
     fn record_offset(&self, index: usize) -> usize {
         read_i32(
-            &self.node.bytes.borrow(),
+            &self.node.bytes(),
             self.entry_offset(index) + KEY_SIZE,
         ) as usize
     }
 
     fn indirect(&self, index: usize) -> bool {
-        self.node.bytes.borrow()[self.entry_offset(index) + KEY_SIZE + OFFSET_SIZE] != 0
+        self.node.bytes()[self.entry_offset(index) + KEY_SIZE + OFFSET_SIZE] != 0
     }
 
     fn set_indirect(&self, index: usize, indirect: bool) {
         let offset = self.entry_offset(index) + KEY_SIZE + OFFSET_SIZE;
-        self.node.bytes_mut()[offset] = u8::from(indirect);
+        self.node.write_bytes(offset, &[u8::from(indirect)]);
     }
 
     fn set_record_offset(&self, index: usize, offset: usize) {
         let entry_offset = self.entry_offset(index) + KEY_SIZE;
         let offset = i32::try_from(offset).expect("variable record offset exceeds i32");
-        write_i32(&mut self.node.bytes_mut(), entry_offset, offset);
+        self.node.write_bytes(entry_offset, &offset.to_be_bytes());
     }
 
     pub(crate) fn key(&self, index: usize) -> i64 {
-        read_i64(&self.node.bytes.borrow(), self.entry_offset(index))
+        read_i64(&self.node.bytes(), self.entry_offset(index))
     }
 
     fn record_length(&self, index: usize) -> usize {
         let offset = self.record_offset(index);
         if index == 0 {
-            self.node.bytes.borrow().len() - offset
+            self.node.bytes().len() - offset
         } else {
             self.record_offset(index - 1) - offset
         }
     }
 
     fn stored_length(&self, body_length: usize) -> usize {
-        if body_length > Self::max_record_length(self.node.bytes.borrow().len()) {
+        if body_length > Self::max_record_length(self.node.bytes().len()) {
             INDIRECT_SIZE
         } else {
             body_length
@@ -119,21 +117,20 @@ impl<'a> VarLeaf<'a> {
     }
 
     pub(crate) fn previous_leaf(&self) -> i32 {
-        read_i32(&self.node.bytes.borrow(), 5)
+        read_i32(&self.node.bytes(), 5)
     }
 
     pub(crate) fn next_leaf(&self) -> i32 {
-        read_i32(&self.node.bytes.borrow(), 9)
+        read_i32(&self.node.bytes(), 9)
     }
 
     pub(crate) fn set_links(&mut self, previous: i32, next: i32) {
-        let mut bytes = self.node.bytes_mut();
-        write_i32(&mut bytes, 5, previous);
-        write_i32(&mut bytes, 9, next);
+        self.node.write_bytes(5, &previous.to_be_bytes());
+        self.node.write_bytes(9, &next.to_be_bytes());
     }
 
     fn free_space(&self) -> usize {
-        let bytes = self.node.bytes.borrow();
+        let bytes = self.node.bytes();
         let data_start = if self.key_count() == 0 {
             bytes.len()
         } else {
@@ -176,11 +173,11 @@ impl<'a> VarLeaf<'a> {
         if !self.indirect(index) {
             let length = self.record_length(index);
             return Ok(RecordBody::Borrowed(Ref::map(
-                self.node.bytes.borrow(),
+                self.node.bytes(),
                 move |bytes| &bytes[offset..offset + length],
             )));
         }
-        let id = read_i32(&self.node.bytes.borrow(), offset);
+        let id = read_i32(&self.node.bytes(), offset);
         let mut bm = self.bm.lock().unwrap_or_else(|error| error.into_inner());
         let mut chain = ChainedBuffer::open(&mut bm, id).map_err(bm_error)?;
         chain
@@ -194,7 +191,7 @@ impl<'a> VarLeaf<'a> {
     fn move_records(&self, index: usize, delta: i32) -> usize {
         assert!(index <= self.key_count());
         let count = self.key_count();
-        let buffer_length = self.node.bytes.borrow().len();
+        let buffer_length = self.node.bytes().len();
         if index == count {
             let end = if count == 0 {
                 buffer_length
@@ -210,10 +207,19 @@ impl<'a> VarLeaf<'a> {
             self.record_offset(index - 1)
         };
         let target = (start as i32 + delta) as usize;
-        self.node.bytes_mut().copy_within(start..end, target);
+        self.node.shift_bytes(start, end, target);
+        if index < count {
+            // One undo record for the whole run of per-entry offset fixups;
+            // recording each four-byte field separately cost ~40 records a put.
+            let first = VAR_LEAF_HEADER_SIZE + index * VAR_LEAF_ENTRY_SIZE + KEY_SIZE;
+            let last = VAR_LEAF_HEADER_SIZE + count * VAR_LEAF_ENTRY_SIZE;
+            self.node.save_range(first, last - first);
+        }
         for entry in index..count {
             let offset = self.record_offset(entry) as i32 + delta;
-            self.set_record_offset(entry, offset as usize);
+            let entry_offset = self.entry_offset(entry) + KEY_SIZE;
+            self.node
+                .write_bytes_unlogged(entry_offset, &offset.to_be_bytes());
         }
         (end as i32 + delta) as usize
     }
@@ -257,27 +263,24 @@ impl<'a> VarLeaf<'a> {
         if index > self.key_count() || !self.insert_space(body.len()) {
             return Ok(false);
         }
-        let indirect = body.len() > Self::max_record_length(self.node.bytes.borrow().len());
+        let indirect = body.len() > Self::max_record_length(self.node.bytes().len());
         let length = if indirect { INDIRECT_SIZE } else { body.len() } as i32;
         let offset = self.move_records(index, -length);
         let count = self.key_count();
         let start = VAR_LEAF_HEADER_SIZE + index * VAR_LEAF_ENTRY_SIZE;
-        self.node.bytes_mut().copy_within(
-            start..VAR_LEAF_HEADER_SIZE + count * VAR_LEAF_ENTRY_SIZE,
+        self.node.shift_bytes(
+            start,
+            VAR_LEAF_HEADER_SIZE + count * VAR_LEAF_ENTRY_SIZE,
             start + VAR_LEAF_ENTRY_SIZE,
         );
-        {
-            let mut bytes = self.node.bytes_mut();
-            bytes[start..start + KEY_SIZE].copy_from_slice(&key.to_be_bytes());
-        }
+        self.node.write_bytes(start, &key.to_be_bytes());
         self.node.set_key_count(count + 1);
         self.set_record_offset(index, offset);
         if indirect {
             let id = self.create_chain(body)?;
-            self.node.bytes_mut()[offset..offset + INDIRECT_SIZE]
-                .copy_from_slice(&id.to_be_bytes());
+            self.node.write_bytes(offset, &id.to_be_bytes());
         } else {
-            self.node.bytes_mut()[offset..offset + body.len()].copy_from_slice(body);
+            self.node.write_bytes(offset, body);
         }
         self.set_indirect(index, indirect);
         Ok(true)
@@ -293,8 +296,8 @@ impl<'a> VarLeaf<'a> {
         let old_offset = self.record_offset(index);
         let old_length = self.record_length(index);
         let was_indirect = self.indirect(index);
-        let old_chain_id = was_indirect.then(|| read_i32(&self.node.bytes.borrow(), old_offset));
-        let use_indirect = body.len() > Self::max_record_length(self.node.bytes.borrow().len());
+        let old_chain_id = was_indirect.then(|| read_i32(&self.node.bytes(), old_offset));
+        let use_indirect = body.len() > Self::max_record_length(self.node.bytes().len());
         let length = if use_indirect {
             INDIRECT_SIZE
         } else {
@@ -317,13 +320,12 @@ impl<'a> VarLeaf<'a> {
             offset
         };
         if let Some(id) = replacement_id {
-            self.node.bytes_mut()[offset..offset + INDIRECT_SIZE]
-                .copy_from_slice(&id.to_be_bytes());
+            self.node.write_bytes(offset, &id.to_be_bytes());
             if let Some(id) = old_chain_id {
                 self.retire_chain(id);
             }
         } else {
-            self.node.bytes_mut()[offset..offset + length].copy_from_slice(body);
+            self.node.write_bytes(offset, body);
         }
         self.set_indirect(index, use_indirect);
         Ok(true)
@@ -333,7 +335,7 @@ impl<'a> VarLeaf<'a> {
         assert!(index < self.key_count());
         if self.indirect(index) {
             self.retire_chain(read_i32(
-                &self.node.bytes.borrow(),
+                &self.node.bytes(),
                 self.record_offset(index),
             ));
         }
@@ -341,8 +343,9 @@ impl<'a> VarLeaf<'a> {
         self.move_records(index + 1, length as i32);
         let count = self.key_count();
         let start = VAR_LEAF_HEADER_SIZE + (index + 1) * VAR_LEAF_ENTRY_SIZE;
-        self.node.bytes_mut().copy_within(
-            start..VAR_LEAF_HEADER_SIZE + count * VAR_LEAF_ENTRY_SIZE,
+        self.node.shift_bytes(
+            start,
+            VAR_LEAF_HEADER_SIZE + count * VAR_LEAF_ENTRY_SIZE,
             start - VAR_LEAF_ENTRY_SIZE,
         );
         self.node.set_key_count(count - 1);
@@ -353,7 +356,7 @@ impl<'a> VarLeaf<'a> {
         for index in 0..self.key_count() {
             if self.indirect(index) {
                 self.retire_chain(read_i32(
-                    &self.node.bytes.borrow(),
+                    &self.node.bytes(),
                     self.record_offset(index),
                 ));
             }
@@ -367,7 +370,7 @@ impl<'a> VarLeaf<'a> {
         assert_eq!(right.key_count(), 0);
         let count = self.key_count();
         assert!(count >= 2);
-        let buffer_length = self.node.bytes.borrow().len();
+        let buffer_length = self.node.bytes().len();
         let data_start = self.record_offset(count - 1);
         let halfway = (data_start + buffer_length) / 2;
         let mut min = 1;
@@ -390,15 +393,18 @@ impl<'a> VarLeaf<'a> {
         let end = self.record_offset(split - 1);
         let split_length = end - start;
         let right_offset = buffer_length - split_length;
-        assert_eq!(right.node.bytes.borrow().len(), buffer_length);
-        right.node.bytes_mut()[right_offset..buffer_length]
-            .copy_from_slice(&self.node.bytes.borrow()[start..end]);
-        right.node.bytes_mut()
-            [VAR_LEAF_HEADER_SIZE..VAR_LEAF_HEADER_SIZE + right_count * VAR_LEAF_ENTRY_SIZE]
-            .copy_from_slice(
-                &self.node.bytes.borrow()[VAR_LEAF_HEADER_SIZE + split * VAR_LEAF_ENTRY_SIZE
+        assert_eq!(right.node.bytes().len(), buffer_length);
+        {
+            let bytes = self.node.bytes();
+            right
+                .node
+                .write_bytes(right_offset, &bytes[start..end]);
+            right.node.write_bytes(
+                VAR_LEAF_HEADER_SIZE,
+                &bytes[VAR_LEAF_HEADER_SIZE + split * VAR_LEAF_ENTRY_SIZE
                     ..VAR_LEAF_HEADER_SIZE + count * VAR_LEAF_ENTRY_SIZE],
             );
+        }
         let correction = (buffer_length - end) as i32;
         self.node.set_key_count(split);
         right.node.set_key_count(right_count);

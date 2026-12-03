@@ -113,22 +113,47 @@ fn internal(message: &str) -> i32 {
 /// operation attributes to its own releases. A mismatch means a writer this
 /// table cannot see touched the file, so every image is dropped (and the
 /// generation is left where it was) instead of being served against new pages.
+thread_local! {
+    /// One journal per thread, re-armed with `reset` for each operation. The
+    /// node map, touched/evict lists and undo arena keep their capacity, which
+    /// removes several allocations from every put (and every read).
+    static POOLED_JOURNAL: std::cell::RefCell<Option<OpJournal>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn take_journal(bm: &Arc<std::sync::Mutex<crate::db::bmgr::Bm>>) -> OpJournal {
+    POOLED_JOURNAL
+        .with(|slot| slot.borrow_mut().take())
+        .unwrap_or_else(|| OpJournal::new(Arc::clone(bm)))
+}
+
+fn put_journal(journal: OpJournal) {
+    POOLED_JOURNAL.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(journal);
+        }
+    });
+}
+
 pub(super) fn with_node_cache<T>(
     engine: &mut Engine,
     read_only: bool,
     body: impl FnOnce(&mut OpJournal) -> Result<T, i32>,
 ) -> Result<T, i32> {
-    let (m0, pin_limit) = {
-        let bm = lock(&engine.bm);
-        (bm.mod_count(), bm.pin_limit())
+    let (m0, pin_limit, is_shared) = {
+        let mut bm = lock(&engine.bm);
+        let m0 = bm.mod_count();
+        let pin_limit = bm.pin_limit();
+        if !read_only && pin_limit > 0 {
+            // A write may hand a pinned plane back to the dirty path; release the
+            // transaction pins before the first page is taken.
+            bm.unpin_all();
+        }
+        (m0, pin_limit, bm.is_shared())
     };
-    if !read_only && pin_limit > 0 {
-        // A write may hand a pinned plane back to the dirty path; release the
-        // transaction pins before the first page is taken.
-        lock(&engine.bm).unpin_all();
-    }
     let scoped = engine.scoped_cache;
-    let store = if lock(&engine.bm).is_shared() {
+    let store = if is_shared {
         // Two native managers on one file do not share a modification count;
         // keep reading through this manager and never serve a shared image.
         let mut guard = lock(&engine.images);
@@ -149,28 +174,28 @@ pub(super) fn with_node_cache<T>(
     };
     let mut cache = match &store {
         Some(store) => {
-            let mut cache =
-                OpJournal::with_store(Arc::clone(&engine.bm), Arc::clone(store), read_only);
+            let mut cache = take_journal(&engine.bm);
+            cache.reset(Arc::clone(&engine.bm), Some(Arc::clone(store)), read_only);
             if scoped {
                 cache.enable_page_versions();
             }
             cache
         }
-        None => OpJournal::new(Arc::clone(&engine.bm)),
+        None => {
+            let mut cache = take_journal(&engine.bm);
+            cache.reset(Arc::clone(&engine.bm), None, read_only);
+            cache
+        }
     };
     let outcome = body(&mut cache);
-    let touched = cache.touched().to_vec();
-    match outcome {
+    let result = match outcome {
         Ok(value) => match cache.release_all() {
-            Ok(()) => {
+            Ok(evict) => {
                 // Clean internal pages are kept as images: a pinned one is
                 // re-inserted (its bytes were never copied into BufferMgr), one
-                // that was already image-backed keeps its valid entry.
+                // that was already image-backed keeps its valid entry. The
+                // journal already excluded them from `evict`.
                 let kept = cache.take_clean_internal_images();
-                let kept_ids = cache.take_clean_internal_ids();
-                let retained = |id: &i32| {
-                    kept_ids.contains(id) || kept.iter().any(|(kept_id, _)| kept_id == id)
-                };
                 if let Some(store) = &store {
                     if scoped {
                         // Per-page versions already invalidate every page this
@@ -181,13 +206,10 @@ pub(super) fn with_node_cache<T>(
                         // move, so the image stays coherent and the next put can
                         // descend without pinning them again.
                         if !read_only {
-                            let evict: Vec<i32> = touched
-                                .iter()
-                                .copied()
-                                .filter(|id| !retained(id))
-                                .collect();
                             let mut guard = lock(store);
-                            guard.evict(&evict);
+                            if !evict.is_empty() {
+                                guard.evict(&evict);
+                            }
                             if !kept.is_empty() {
                                 let bm = lock(&engine.bm);
                                 for (id, image) in kept {
@@ -203,7 +225,7 @@ pub(super) fn with_node_cache<T>(
                             // next boundary flush. Only already-cached pages:
                             // pinning must never become an I/O.
                             let mut bm = lock(&engine.bm);
-                            for id in &touched {
+                            for id in cache.touched() {
                                 bm.pin_buffer_cached(*id);
                             }
                         }
@@ -216,11 +238,6 @@ pub(super) fn with_node_cache<T>(
                         if read_only {
                             guard.finish_read(m0, m_end, own_delta);
                         } else {
-                            let evict: Vec<i32> = touched
-                                .iter()
-                                .copied()
-                                .filter(|id| !retained(id))
-                                .collect();
                             let cleared = guard.finish_write(m0, m_end, own_delta, &evict);
                             if !cleared {
                                 for (id, image) in kept {
@@ -262,7 +279,9 @@ pub(super) fn with_node_cache<T>(
             set_err(&message, kind);
             Err(error)
         }
-    }
+    };
+    put_journal(cache);
+    result
 }
 
 fn record_length(engine: &Engine) -> Result<usize, i32> {
@@ -818,12 +837,12 @@ fn put_body_observed_in(
             }
 
             // Descend without pins; retain only the route for separator changes
-            // and bottom-up split propagation.
+            // and bottom-up split propagation. `path` doubles as the cycle
+            // guard: a descent can only revisit an ancestor.
             let mut id = root;
-            let mut path = Vec::new();
-            let mut visited = HashSet::new();
+            let mut path = Vec::with_capacity(8);
             loop {
-                if !visited.insert(id) {
+                if path.iter().any(|(parent, _)| *parent == id) {
                     return Err(internal("cycle in node tree"));
                 }
                 let node = cache.get(id)?;
@@ -842,8 +861,13 @@ fn put_body_observed_in(
                     .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
                 let index = leaf.key_index(key);
                 if index >= 0 {
-                    let old = leaf.body(index as usize);
-                    observer(Some(&old))?;
+                    // Borrow the old body instead of copying it: the observer is
+                    // a no-op for a plain put, and the borrow ends before the
+                    // record is rewritten.
+                    {
+                        let old = leaf.body_slice(index as usize);
+                        observer(Some(&old))?;
+                    }
                     leaf.update(index as usize, body);
                     leaf.node.write(cache, true)?;
                     return Ok((root, false));
@@ -965,10 +989,9 @@ fn put_variable_body(
         }
 
         let mut id = root;
-        let mut path = Vec::new();
-        let mut visited = HashSet::new();
+        let mut path = Vec::with_capacity(8);
         loop {
-            if !visited.insert(id) {
+            if path.iter().any(|(parent, _)| *parent == id) {
                 return Err(internal("cycle in node tree"));
             }
             let node = cache.get(id)?;
