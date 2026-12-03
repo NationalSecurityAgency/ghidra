@@ -1077,7 +1077,7 @@ addr32: [Base]							is mod=2 & r_m=4; index=4 & Base; imm32=0    { export Base;
 
 Addr32_64: [pcRelSimm32_32]				is mod=0 & r_m=5; pcRelSimm32_32                { export *[const]:8 pcRelSimm32_32; }
 Addr32_64: [imm32]						is mod=0 & r_m=4; index=4 & base=5; imm32    { export *[const]:8 imm32; }
-Addr32_64: addr32						is addr32									 { tmp:8 = sext(addr32); export tmp; }
+Addr32_64: addr32						is addr32									 { tmp:8 = zext(addr32); export tmp; }
 
 
 @endif
