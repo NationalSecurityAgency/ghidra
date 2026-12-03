@@ -464,7 +464,7 @@ public class SavePluginDataDialog extends DialogComponentProvider {
 			// The user will be prompted if there are active transactions. We assume that there are
 			// no tasks running at this time.
 			List<DomainObject> dobjs = getLockableDomainObjects();
-			if (canLockDomainObjects(dobjs)) {
+			if (!canLockDomainObjects(dobjs)) {
 				return;
 			}
 
