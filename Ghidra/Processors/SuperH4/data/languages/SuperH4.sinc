@@ -359,6 +359,19 @@ define token instr(16)
 	U_0   = ( 0, 7) # immediate
 	U_1   = ( 0,11) # immediate
 	U_2   = ( 0, 3) # immediate
+
+	# Attach individual vector components directly to avoid endian-dependent
+	# register offsets and indirect register-space accesses in p-code.
+
+	FVN_C0 = (10,11)
+	FVN_C1 = (10,11)
+	FVN_C2 = (10,11)
+	FVN_C3 = (10,11)
+
+	FVM_C0 = (8,9)
+	FVM_C1 = (8,9)
+	FVM_C2 = (8,9)
+	FVM_C3 = (8,9)
 ;
 
 # Context variables ====================================================
@@ -404,6 +417,11 @@ attach variables [ XDRN XDRM ] [
 attach variables [ FVN_2 FVM_2 ] [
   fv0 fv4 fv8 fv12
 ];
+
+attach variables [ FVN_C0 FVM_C0 ] [ fr0 fr4 fr8  fr12 ];
+attach variables [ FVN_C1 FVM_C1 ] [ fr1 fr5 fr9  fr13 ];
+attach variables [ FVN_C2 FVM_C2 ] [ fr2 fr6 fr10 fr14 ];
+attach variables [ FVN_C3 FVM_C3 ] [ fr3 fr7 fr11 fr15 ];
 
 attach variables [ BANK ] [
    R0_BANK  R1_BANK  R2_BANK  R3_BANK  R4_BANK  R5_BANK  R6_BANK  R7_BANK
@@ -1230,19 +1248,22 @@ N_0txx: r0",@"^N_0  is r0 & N_0 { tmp:4 = N_0; export tmp; }
 #   even though reserved to DblPrec, should decode, may not know at the time.
 #   if this instruction shows up, it is most likely in DblPrec mode but not set
 # arch    arch_sh4_up
-:fipr FVM_2t,FVN_2t         is OP_0=0xf & FVN_2t & FVM_2t & OP_4=0xed {
+:fipr FVM_2t,FVN_2t is OP_0=0xf & FVN_2t & FVM_2t & OP_4=0xed &
+    FVN_C0 & FVN_C1 & FVN_C2 & FVN_C3 &
+    FVM_C0 & FVM_C1 & FVM_C2 & FVM_C3 {
 
-	# note: this instruction is undefined if not running in SinglePrec mode.
-	if (!( $(FPSCR_PR) == 0 )) goto <skip>;
-	# FVn dot FVm
-	temp1:4 =          ( *[register]:4 (&:4 FVN_2t +  0) f* *[register]:4 (&:4 FVM_2t +  0) );
-	temp1   = temp1 f+ ( *[register]:4 (&:4 FVN_2t +  4) f* *[register]:4 (&:4 FVM_2t +  4) );
-	temp1   = temp1 f+ ( *[register]:4 (&:4 FVN_2t +  8) f* *[register]:4 (&:4 FVM_2t +  8) );
-	temp1   = temp1 f+ ( *[register]:4 (&:4 FVN_2t + 12) f* *[register]:4 (&:4 FVM_2t + 12) );
+    # note: this instruction is undefined if not running in SinglePrec mode.
+    if (!( $(FPSCR_PR) == 0 )) goto <skip>;
 
-	# summation goes to FR[n + 3]
-	*[register]:4 (&:4 FVN_2t + 12) = temp1;
-	<skip>
+    # FVn dot FVm
+    temp1:4 =          ( FVN_C0 f* FVM_C0 );
+    temp1   = temp1 f+ ( FVN_C1 f* FVM_C1 );
+    temp1   = temp1 f+ ( FVN_C2 f* FVM_C2 );
+    temp1   = temp1 f+ ( FVN_C3 f* FVM_C3 );
+
+    # summation goes to FR[n + 3]
+    FVN_C3 = temp1;
+    <skip>
 }
 
 # 0.0 Load
@@ -1583,35 +1604,37 @@ define pcodeop cos;
 # pattern 1111nn0111111101
 # text    ftrv XMTRX_M4,<V_REG_n>
 # arch    # arch_sh4_up
-:ftrv XMTRX_t,FVN_2t        is OP_0=0xf &  FVN_2t &  OP_8=0x1fd & XMTRX_t {
+:ftrv XMTRX_t,FVN_2t is OP_0=0xf & FVN_2t & OP_8=0x1fd & XMTRX_t &
+    FVN_C0 & FVN_C1 & FVN_C2 & FVN_C3 {
 
-	if (!( $(FPSCR_PR) == 0 )) goto <skip>;
-	temp1:4 =          ( xf0  f* *[register]:4 (&:4 FVN_2t +  0) );
-	temp1   = temp1 f+ ( xf4  f* *[register]:4 (&:4 FVN_2t +  4) );
-	temp1   = temp1 f+ ( xf8  f* *[register]:4 (&:4 FVN_2t +  8) );
-	temp1   = temp1 f+ ( xf12 f* *[register]:4 (&:4 FVN_2t + 12) );
+    if (!( $(FPSCR_PR) == 0 )) goto <skip>;
 
-	temp2:4 =          ( xf1  f* *[register]:4 (&:4 FVN_2t +  0) );
-	temp2   = temp2 f+ ( xf5  f* *[register]:4 (&:4 FVN_2t +  4) );
-	temp2   = temp2 f+ ( xf9  f* *[register]:4 (&:4 FVN_2t +  8) );
-	temp2   = temp2 f+ ( xf13 f* *[register]:4 (&:4 FVN_2t + 12) );
+    temp1:4 =          ( xf0  f* FVN_C0 );
+    temp1   = temp1 f+ ( xf4  f* FVN_C1 );
+    temp1   = temp1 f+ ( xf8  f* FVN_C2 );
+    temp1   = temp1 f+ ( xf12 f* FVN_C3 );
 
-	temp3:4 =          ( xf2  f* *[register]:4 (&:4 FVN_2t +  0) );
-	temp3   = temp3 f+ ( xf6  f* *[register]:4 (&:4 FVN_2t +  4) );
-	temp3   = temp3 f+ ( xf10 f* *[register]:4 (&:4 FVN_2t +  8) );
-	temp3   = temp3 f+ ( xf14 f* *[register]:4 (&:4 FVN_2t + 12) );
+    temp2:4 =          ( xf1  f* FVN_C0 );
+    temp2   = temp2 f+ ( xf5  f* FVN_C1 );
+    temp2   = temp2 f+ ( xf9  f* FVN_C2 );
+    temp2   = temp2 f+ ( xf13 f* FVN_C3 );
 
-	temp4:4 =          ( xf3  f* *[register]:4 (&:4 FVN_2t +  0) );
-	temp4   = temp4 f+ ( xf7  f* *[register]:4 (&:4 FVN_2t +  4) );
-	temp4   = temp4 f+ ( xf11 f* *[register]:4 (&:4 FVN_2t +  8) );
-	temp4   = temp4 f+ ( xf15 f* *[register]:4 (&:4 FVN_2t + 12) );
+    temp3:4 =          ( xf2  f* FVN_C0 );
+    temp3   = temp3 f+ ( xf6  f* FVN_C1 );
+    temp3   = temp3 f+ ( xf10 f* FVN_C2 );
+    temp3   = temp3 f+ ( xf14 f* FVN_C3 );
 
-	# summation goes to FR[n + 0] through FR[n + 3]
-	*[register]:4 (&:4 FVN_2t +  0) = temp1;
-	*[register]:4 (&:4 FVN_2t +  4) = temp2;
-	*[register]:4 (&:4 FVN_2t +  8) = temp3;
-	*[register]:4 (&:4 FVN_2t + 12) = temp4;
-	<skip>
+    temp4:4 =          ( xf3  f* FVN_C0 );
+    temp4   = temp4 f+ ( xf7  f* FVN_C1 );
+    temp4   = temp4 f+ ( xf11 f* FVN_C2 );
+    temp4   = temp4 f+ ( xf15 f* FVN_C3 );
+
+    # summation goes to FR[n + 0] through FR[n + 3]
+    FVN_C0 = temp1;
+    FVN_C1 = temp2;
+    FVN_C2 = temp3;
+    FVN_C3 = temp4;
+    <skip>
 }
 
 # Invalidate Instruction Cache block
