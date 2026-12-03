@@ -767,8 +767,15 @@ public class NativeTablePersistenceTest {
 		}
 		private static void checkpoint(DBHandle db, int generation) throws Exception {
 			assertTrue(db.getBufferMgr().atCheckpoint());
-			assertEquals("checkpoint must have zero native pins", 0, db.getBufferMgr().getLockCount());
+			assertEquals("checkpoint must have zero native pins", 0,
+				db.getBufferMgr().getLockCount());
 			verify(db, generation);
+		}
+
+		/** Call immediately after a transaction terminal, before any new read. */
+		private static void assertTerminalPins(DBHandle db) {
+			assertEquals("terminal must have zero native pins", 0,
+				db.getBufferMgr().getLockCount());
 		}
 
 		private static void verify(DBHandle db, int generation) throws Exception {
@@ -819,6 +826,7 @@ public class NativeTablePersistenceTest {
 			}
 			assertEquals(0, db.getBufferMgr().getLockCount());
 		}
+
 
 		private static void assertInvalid(RecordIterator iterator) {
 			try {
@@ -922,26 +930,31 @@ public class NativeTablePersistenceTest {
 				}
 				finally { db.endTransaction(tx, true); }
 				mutate(db, 1);
+				assertTerminalPins(db);
 				checkpoint(db, 1);
 				verify(db, 1);
 				State before = State.capture(db);
 				stale = db.getTable(FIXED).iterator();
 				assertTrue(stale.hasNext());
 				mutate(db, 2);
+				assertTerminalPins(db);
 				checkpoint(db, 2);
 				verify(db, 2);
 				State after = State.capture(db);
 				assertTrue(db.undo());
+				assertTerminalPins(db);
 				checkpoint(db, 1);
 				verify(db, 1);
 				before.compare(db);
 				assertInvalid(stale);
 				assertTrue(db.redo());
+				assertTerminalPins(db);
 				checkpoint(db, 2);
 				verify(db, 2);
 				after.compare(db);
 				assertInvalid(stale);
 				db.save("Task 11 lifecycle", null, null);
+				assertTerminalPins(db);
 				checkpoint(db, 2);
 			}
 			assertInvalid(stale);

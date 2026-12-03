@@ -119,6 +119,24 @@ abstract class DataDBAdapter {
 	abstract DBRecord getRecordAtOrAfter(Address start) throws IOException;
 
 	/**
+	 * Get the first record whose key is at or after {@code key} using a single
+	 * positioned table read. No record iterator (native cursor) is created.
+	 * @param key encoded address key
+	 * @return the first matching record or null
+	 * @throws IOException if there was a problem accessing the database
+	 */
+	abstract DBRecord getRecordAtOrAfter(long key) throws IOException;
+
+	/**
+	 * Get the last record whose key is strictly before {@code key} using a single
+	 * positioned table read. No record iterator is created.
+	 * @param key encoded address key
+	 * @return the last matching record or null
+	 * @throws IOException if there was a problem accessing the database
+	 */
+	abstract DBRecord getRecordBefore(long key) throws IOException;
+
+	/**
 	 * Get the Record afer the given start address.
 	 * @throws IOException if there was a problem accessing the database
 	 */

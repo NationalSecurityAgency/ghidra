@@ -9,7 +9,7 @@ use crate::db::table::Stats;
 use crate::{set_err, GN_E_INTERNAL};
 
 use super::engine::{with_node_cache, Engine};
-use super::node::{read_i32, Node, NodeCache, KEY_SIZE, VAR_LEAF_ENTRY_SIZE, VAR_LEAF_HEADER_SIZE};
+use super::node::{read_i32, Node, OpJournal, KEY_SIZE, VAR_LEAF_ENTRY_SIZE, VAR_LEAF_HEADER_SIZE};
 
 fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
     cell.lock().unwrap_or_else(|error| error.into_inner())
@@ -63,7 +63,7 @@ pub(super) fn statistics(engine: &mut Engine) -> Result<Stats, i32> {
     let bm = Arc::clone(&engine.bm);
     let root = engine.root;
     let buffer_size = lock(&bm).buffer_size();
-    with_node_cache(engine, |cache| {
+    with_node_cache(engine, true, |cache| {
         let mut stats = Stats::default();
         let mut seen = HashSet::new();
         let mut pending = vec![root];
@@ -145,7 +145,7 @@ struct Frame {
     kind: FrameKind,
 }
 
-fn leaf_info(node: &Node, cache: &NodeCache, length: Option<usize>) -> Result<LeafInfo, i32> {
+fn leaf_info(node: &Node, cache: &OpJournal, length: Option<usize>) -> Result<LeafInfo, i32> {
     let range = match node.buffer()[0] {
         1 => {
             let leaf = node
@@ -241,7 +241,7 @@ fn validate_chain(
 
 fn new_frame(
     bm: &Arc<Mutex<crate::db::bmgr::Bm>>,
-    cache: &mut NodeCache,
+    cache: &mut OpJournal,
     id: i32,
     length: Option<usize>,
     nodes: &mut HashSet<i32>,
@@ -302,7 +302,7 @@ fn check_tree(
     bm: &Arc<Mutex<crate::db::bmgr::Bm>>,
     root: i32,
     fixed_length: Option<i32>,
-    cache: &mut NodeCache,
+    cache: &mut OpJournal,
     cancel: &dyn Fn() -> bool,
 ) -> Result<bool, i32> {
     check_cancel(cancel)?;
@@ -414,7 +414,7 @@ pub(super) fn is_consistent_with_cancel(
     let bm = Arc::clone(&engine.bm);
     let root = engine.root;
     let fixed_length = engine.fixed_length;
-    let result = with_node_cache(engine, |cache| {
+    let result = with_node_cache(engine, true, |cache| {
         check_tree(&bm, root, fixed_length, cache, cancel)
     });
     match result {

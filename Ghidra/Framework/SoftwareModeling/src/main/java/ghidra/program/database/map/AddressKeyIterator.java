@@ -37,10 +37,26 @@ public class AddressKeyIterator implements DBLongIterator {
 	private DBLongIterator it;
 	private int keyRangeIndex = -1;
 
+	/** True when the table answers boundary questions without a cursor (task 14d-2). */
+	private final boolean probe;
+
+	/** Set when the constructor deferred the native open to the first query. */
+	private boolean pending;
+	private long pendingMin;
+	private long pendingMax;
+	private long pendingAnchor;
+	/** Pending positioning: 0 none, 1 previous(), 2 next() after opening. */
+	private int pendingOp;
+
+	private static final int OP_NONE = 0;
+	private static final int OP_PREVIOUS = 1;
+	private static final int OP_NEXT = 2;
+
 	/**
 	 * Constructs an empty iterator.
 	 */
 	private AddressKeyIterator() {
+		this.probe = false;
 	}
 
 	/**
@@ -127,6 +143,7 @@ public class AddressKeyIterator implements DBLongIterator {
 			Address startAddr, boolean before) throws IOException {
 
 		this.table = table;
+		this.probe = table.supportsKeyRangeProbe();
 
 		keyRangeList = addrMap.getKeyRanges(set, absolute, false);
 		if (keyRangeList.size() == 0) {
@@ -146,8 +163,8 @@ public class AddressKeyIterator implements DBLongIterator {
 			long key =
 				absolute ? addrMap.getAbsoluteEncoding(startAddr, false) : addrMap.getKey(
 					startAddr, false);
-			it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, key);
 			if (table.hasRecord(key)) {
+				it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, key);
 				if (before) {
 					it.previous();
 				}
@@ -155,26 +172,83 @@ public class AddressKeyIterator implements DBLongIterator {
 					it.next();
 				}
 			}
+			else if (probe) {
+				defer(keyRange, key, OP_NONE);
+			}
+			else {
+				it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, key);
+			}
 		}
 		else {
 			// start address NOT contained within keyRangeList
 			keyRangeIndex = -keyRangeIndex - 1;	//keyRange index is the index of the range the startAddr is BEFORE.
 			if (keyRangeIndex < keyRangeList.size()) {
 				KeyRange keyRange = keyRangeList.get(keyRangeIndex);
-				it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
-				if (hasPrevious()) {
-					it.previous();
+				if (probe) {
+					defer(keyRange, keyRange.minKey, OP_PREVIOUS);
+				}
+				else {
+					it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
+					if (hasPrevious()) {
+						it.previous();
+					}
 				}
 			}
 			else {
 				--keyRangeIndex;
 				KeyRange keyRange = keyRangeList.get(keyRangeIndex);
-				it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
-				if (hasNext()) {
-					it.next();
+				if (probe) {
+					defer(keyRange, keyRange.maxKey, OP_NEXT);
+				}
+				else {
+					it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
+					if (hasNext()) {
+						it.next();
+					}
 				}
 			}
 		}
+	}
+
+	private void defer(KeyRange keyRange, long anchor, int op) {
+		pending = true;
+		pendingMin = keyRange.minKey;
+		pendingMax = keyRange.maxKey;
+		pendingAnchor = anchor;
+		pendingOp = op;
+	}
+
+	private void resolvePending() throws IOException {
+		pending = false;
+		it = table.longKeyIterator(pendingMin, pendingMax, pendingAnchor);
+		if (pendingOp == OP_PREVIOUS) {
+			it.previous();
+		}
+		else if (pendingOp == OP_NEXT) {
+			it.next();
+		}
+	}
+
+	private Long forwardCandidate() throws IOException {
+		if (pendingOp == OP_NEXT) {
+			return null;
+		}
+		long from = pendingOp == OP_PREVIOUS ? pendingMin : pendingAnchor;
+		return table.firstKeyInRange(from, pendingMax);
+	}
+
+	private Long reverseCandidate() throws IOException {
+		if (pendingOp == OP_PREVIOUS) {
+			return null;
+		}
+		if (pendingOp == OP_NEXT) {
+			return table.lastKeyInRange(pendingMin, pendingMax);
+		}
+		if (pendingAnchor == Long.MIN_VALUE) {
+			return null;
+		}
+		long to = pendingAnchor - 1;
+		return to < pendingMin ? null : table.lastKeyInRange(pendingMin, to);
 	}
 
 	/**
@@ -183,22 +257,28 @@ public class AddressKeyIterator implements DBLongIterator {
 	@Override
 	public boolean hasNext() throws IOException {
 		if (it == null) {
-			return false;
-		}
-		else if (!it.hasNext()) {
-			while (keyRangeIndex < (keyRangeList.size() - 1)) {
-				KeyRange keyRange = keyRangeList.get(++keyRangeIndex);
-				it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
-				if (it.hasPrevious()) {
-					it.previous();
-				}
-				if (it.hasNext()) {
-					return true;
-				}
+			if (!pending || forwardCandidate() == null) {
+				return false;
 			}
-			return false;
+			resolvePending();
 		}
-		return true;
+		if (it.hasNext()) {
+			return true;
+		}
+		while (keyRangeIndex < (keyRangeList.size() - 1)) {
+			KeyRange keyRange = keyRangeList.get(++keyRangeIndex);
+			if (probe && table.firstKeyInRange(keyRange.minKey, keyRange.maxKey) == null) {
+				continue;
+			}
+			it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
+			if (it.hasPrevious()) {
+				it.previous();
+			}
+			if (it.hasNext()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -207,22 +287,28 @@ public class AddressKeyIterator implements DBLongIterator {
 	@Override
 	public boolean hasPrevious() throws IOException {
 		if (it == null) {
-			return false;
-		}
-		else if (!it.hasPrevious()) {
-			while (keyRangeIndex > 0) {
-				KeyRange keyRange = keyRangeList.get(--keyRangeIndex);
-				it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
-				if (it.hasNext()) {
-					it.next();
-				}
-				if (it.hasPrevious()) {
-					return true;
-				}
+			if (!pending || reverseCandidate() == null) {
+				return false;
 			}
-			return false;
+			resolvePending();
 		}
-		return true;
+		if (it.hasPrevious()) {
+			return true;
+		}
+		while (keyRangeIndex > 0) {
+			KeyRange keyRange = keyRangeList.get(--keyRangeIndex);
+			if (probe && table.lastKeyInRange(keyRange.minKey, keyRange.maxKey) == null) {
+				continue;
+			}
+			it = table.longKeyIterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
+			if (it.hasNext()) {
+				it.next();
+			}
+			if (it.hasPrevious()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

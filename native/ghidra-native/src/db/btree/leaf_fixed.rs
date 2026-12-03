@@ -32,6 +32,11 @@ impl FixedLeaf<'_> {
         })
     }
 
+    /// Location of the body inside the node image: `(offset, length)`.
+    pub(super) fn body_span(&self, index: usize) -> (usize, usize) {
+        (self.offset(index) + KEY_SIZE, self.entry_size - KEY_SIZE)
+    }
+
     pub(super) fn previous_leaf(&self) -> i32 {
         read_i32(&self.node.bytes.borrow(), 5)
     }

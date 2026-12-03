@@ -56,6 +56,8 @@ public class VersionFileNativeTest extends AbstractGenericTest {
 	private static final String L0_PROP = "ghidra.db.nativeBufferMgr.enabled";
 	private static final String B1_PROP = "ghidra.db.nativeManaged.enabled";
 	private static final String DLL_PROP = "ghidra.db.nativeBufferMgr.dll";
+	/** Fallback path the backend also honours; a real run sets this to the tested DLL. */
+	private static final String DLL_PROP_LEGACY = "ghidra.db.native.buffers.dll";
 
 	/** Buffer size: 63 map and 127 free-list entries fit in one version-file block. */
 	private static final int SIZE = 512;
@@ -376,6 +378,7 @@ public class VersionFileNativeTest extends AbstractGenericTest {
 		String oldL0 = System.getProperty(L0_PROP);
 		String oldB1 = System.getProperty(B1_PROP);
 		String oldDll = System.getProperty(DLL_PROP);
+		String oldLegacyDll = System.getProperty(DLL_PROP_LEGACY);
 		Field currentField = NativeVersionBackend.class.getDeclaredField("current");
 		currentField.setAccessible(true);
 		Object cachedBackend = currentField.get(null);
@@ -393,6 +396,9 @@ public class VersionFileNativeTest extends AbstractGenericTest {
 			System.setProperty(L0_PROP, "true");
 			System.setProperty(B1_PROP, "true");
 			System.setProperty(DLL_PROP, missingDll.getAbsolutePath());
+			// The backend falls back to this property, which a real run sets to the
+			// tested DLL; clear it so "missing DLL" means every lookup path is empty.
+			System.clearProperty(DLL_PROP_LEGACY);
 			assertNull("missing DLL and an empty cache must leave the backend unavailable",
 				NativeVersionBackend.tryLoad());
 
@@ -424,6 +430,7 @@ public class VersionFileNativeTest extends AbstractGenericTest {
 			restoreProperty(L0_PROP, oldL0);
 			restoreProperty(B1_PROP, oldB1);
 			restoreProperty(DLL_PROP, oldDll);
+			restoreProperty(DLL_PROP_LEGACY, oldLegacyDll);
 		}
 	}
 

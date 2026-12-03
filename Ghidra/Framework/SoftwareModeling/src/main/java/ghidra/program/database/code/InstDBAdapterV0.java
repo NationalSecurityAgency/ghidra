@@ -82,6 +82,16 @@ class InstDBAdapterV0 extends InstDBAdapter {
 		return adaptRecord(it.next());
 	}
 
+	@Override
+	DBRecord getRecordAtOrAfter(long key) throws IOException {
+		return adaptRecord(instTable.getRecordAtOrAfter(key));
+	}
+
+	@Override
+	DBRecord getRecordBefore(long key) throws IOException {
+		return adaptRecord(instTable.getRecordBefore(key));
+	}
+
 	/**
 	 * @see ghidra.program.database.code.InstDBAdapter#getRecordAtOrBefore(long)
 	 */

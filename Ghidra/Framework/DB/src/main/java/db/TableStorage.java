@@ -55,6 +55,18 @@ interface TableStorage extends AutoCloseable {
 	long nativeCalls();
 
 	/**
+	 * True when this storage keeps its own root and page cache, so a root change
+	 * written into the master record underneath a live storage makes it stale and
+	 * it must be reopened. Storages that read the root from the master record on
+	 * every operation report false and survive such a notification.
+	 * @return true when {@link Table#tableRecordChanged()} must reset this storage
+	 *         after the master record moved the root
+	 */
+	default boolean tracksOwnRoot() {
+		return false;
+	}
+
+	/**
 	 * Read a record.
 	 * @param key primary key
 	 * @return decoded record, or null when the key is not present
@@ -79,12 +91,121 @@ interface TableStorage extends AutoCloseable {
 	PutResult put(DBRecord record) throws IOException;
 
 	/**
+	 * Store a record while observing the replaced body.
+	 * <p>
+	 * The observer runs before the record is replaced or inserted, so the caller
+	 * can maintain secondary indexes without paying a separate descent to fetch
+	 * the old record. A {@code null} argument means the key is being inserted.
+	 * The default implementation reads the old record first and then puts.
+	 * @param record record to store
+	 * @param observer observer of the replaced record, or null for none
+	 * @return new root buffer id and whether the key was inserted
+	 * @throws IOException database IO error
+	 */
+	default PutResult put(DBRecord record, OldRecordConsumer observer) throws IOException {
+		if (observer != null) {
+			observer.accept(get(record.getKey()));
+		}
+		return put(record);
+	}
+
+	/**
+	 * Observer of the record a {@link TableStorage#put(DBRecord, OldRecordConsumer)}
+	 * replaces.
+	 */
+	@FunctionalInterface
+	interface OldRecordConsumer {
+		/**
+		 * Handle the replaced record.
+		 * @param oldRecord replaced record, or null when the key is new
+		 * @throws IOException database IO error
+		 */
+		void accept(DBRecord oldRecord) throws IOException;
+	}
+
+	/**
 	 * Delete a record.
 	 * @param key primary key
 	 * @return new root buffer id and whether a record was deleted
 	 * @throws IOException database IO error
 	 */
 	DeleteResult delete(long key) throws IOException;
+
+	/**
+	 * True when this storage can answer a boundary question with a key-only
+	 * probe (task 14d-2) instead of materializing a cursor. Callers which only
+	 * need "is there a record at or after / at or before this key" should ask
+	 * this first; when false they keep using {@link #iterator}.
+	 * @return true when {@link #firstKeyInRange}/{@link #lastKeyInRange} avoid a cursor
+	 */
+	default boolean supportsKeyRangeProbe() {
+		return false;
+	}
+
+	/**
+	 * Smallest key of the inclusive range, or null when the range is empty.
+	 * The default implementation derives the answer from an iterator, which is
+	 * correct but costs a cursor; a native storage overrides it with one descent.
+	 * @param minKey minimum key (inclusive)
+	 * @param maxKey maximum key (inclusive)
+	 * @return smallest key in range, or null
+	 * @throws IOException database IO error
+	 */
+	default Long firstKeyInRange(long minKey, long maxKey) throws IOException {
+		RecordIterator iterator = iterator(minKey, maxKey, minKey, true, true);
+		try {
+			return iterator.hasNext() ? iterator.next().getKey() : null;
+		}
+		finally {
+			closeIterator(iterator);
+		}
+	}
+
+	/**
+	 * Largest key of the inclusive range, or null when the range is empty.
+	 * @param minKey minimum key (inclusive)
+	 * @param maxKey maximum key (inclusive)
+	 * @return largest key in range, or null
+	 * @throws IOException database IO error
+	 */
+	default Long lastKeyInRange(long minKey, long maxKey) throws IOException {
+		RecordIterator iterator = iterator(minKey, maxKey, maxKey, true, false);
+		try {
+			return iterator.hasPrevious() ? iterator.previous().getKey() : null;
+		}
+		finally {
+			closeIterator(iterator);
+		}
+	}
+
+	/**
+	 * Read one record at a position, without creating a cursor.
+	 * <p>
+	 * This is the primitive behind {@link Table#getRecordBefore(long)},
+	 * {@link Table#getRecordAfter(long)}, {@link Table#getRecordAtOrBefore(long)} and
+	 * {@link Table#getRecordAtOrAfter(long)}: at most one record is consumed and no
+	 * iterator is left behind. The default implementation uses an iterator; a
+	 * native storage overrides it with one positioned descent.
+	 * @param startKey initial position
+	 * @param inclusive false to start strictly beyond <code>startKey</code>
+	 * @param forward true for at-or-after/after, false for at-or-before/before
+	 * @return the record, or null when the range is empty
+	 * @throws IOException database IO error
+	 */
+	default DBRecord getRecordAt(long startKey, boolean inclusive, boolean forward)
+			throws IOException {
+		RecordIterator iterator =
+			iterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey, inclusive, forward);
+		try {
+			if (forward) {
+				return iterator.hasNext() ? iterator.next() : null;
+			}
+			return iterator.hasPrevious() ? iterator.previous() : null;
+		}
+		finally {
+			closeIterator(iterator);
+		}
+	}
 
 	/**
 	 * Create a bidirectional iterator over an inclusive key range.
@@ -99,6 +220,18 @@ interface TableStorage extends AutoCloseable {
 	 */
 	RecordIterator iterator(long minKey, long maxKey, long startKey, boolean startInclusive,
 			boolean forward) throws IOException;
+
+	/**
+	 * Discard every outstanding zero-copy record view of this storage.
+	 * <p>
+	 * A native storage hands out views only inside a single positioned read, and
+	 * its own writes invalidate them through the native epoch. This hook covers
+	 * the two cases the engine cannot see: an undo/redo which moves the tree
+	 * without a write through this storage, and close. The default does nothing.
+	 */
+	default void invalidateViews() {
+		// nothing to invalidate
+	}
 
 	/**
 	 * Release an iterator returned by {@link #iterator(long, long, long, boolean, boolean)}

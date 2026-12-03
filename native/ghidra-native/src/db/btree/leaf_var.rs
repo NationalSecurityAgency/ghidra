@@ -1,14 +1,12 @@
 //! Java-compatible long-key variable-record leaves and indirect records.
 
-#[cfg(test)]
-use std::cell::Cell;
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use crate::db::bmgr::{Bm, BmError};
 use crate::db::btree::node::{
-    read_i32, read_i64, write_i32, ChainJournal, Node, NodeCache, KEY_SIZE,
+    read_i32, read_i64, write_i32, ChainJournal, Node, OpJournal, KEY_SIZE,
 };
 use crate::db::chained::ChainedBuffer;
 use crate::{set_err, GN_E_INTERNAL};
@@ -45,16 +43,20 @@ pub(crate) struct VarLeaf<'a> {
     pub(crate) node: &'a Node,
     bm: Arc<Mutex<Bm>>,
     chains: Rc<RefCell<ChainJournal>>,
+    /// Shared with the owning operation so chain buffer writes count as its own
+    /// `mod_count` growth (see `OpJournal::mod_delta`).
+    mod_delta: Rc<Cell<i64>>,
     #[cfg(test)]
     fail_chain_put: Rc<Cell<bool>>,
 }
 
 impl<'a> VarLeaf<'a> {
-    pub(crate) fn new(node: &'a Node, cache: &NodeCache) -> Self {
+    pub(crate) fn new(node: &'a Node, cache: &OpJournal) -> Self {
         Self {
             node,
             bm: Arc::clone(&cache.bm),
             chains: cache.chain_journal(),
+            mod_delta: cache.mod_delta_cell(),
             #[cfg(test)]
             fail_chain_put: cache.chain_put_failure(),
         }
@@ -150,10 +152,21 @@ impl<'a> VarLeaf<'a> {
     }
 
     pub(crate) fn body(&self, index: usize) -> Result<Vec<u8>, i32> {
-        Ok(match self.cursor_body(index)? {
+        let body = match self.cursor_body(index)? {
             RecordBody::Borrowed(bytes) => bytes.to_vec(),
             RecordBody::Owned(bytes) => bytes,
-        })
+        };
+        Ok(body)
+    }
+
+    /// Location of an inline body inside the node image, or `None` for an
+    /// indirect record whose bytes live in a ChainedBuffer and therefore are not
+    /// part of this page image.
+    pub(crate) fn inline_span(&self, index: usize) -> Option<(usize, usize)> {
+        if self.indirect(index) {
+            return None;
+        }
+        Some((self.record_offset(index), self.record_length(index)))
     }
 
     /// Inline bodies retain a read guard over the cached node. Only indirect
@@ -208,21 +221,29 @@ impl<'a> VarLeaf<'a> {
     fn create_chain(&self, body: &[u8]) -> Result<i32, i32> {
         let length = i32::try_from(body.len()).map_err(|_| internal("record body is too large"))?;
         let mut bm = self.bm.lock().unwrap_or_else(|error| error.into_inner());
-        let mut chain = ChainedBuffer::new(length, &mut bm).map_err(bm_error)?;
-        let id = chain.get_id();
-        // Register before the first data-node write: put may allocate and flush
-        // some buffers before failing. Abort will reclaim this partial chain.
-        self.chains.borrow_mut().created.push(id);
-        #[cfg(test)]
-        if self.fail_chain_put.replace(false) {
-            // Arm the existing I/O hook only after ChainedBuffer::new has
-            // finished, so the failure exercises partial chain population.
-            bm.fail_next_dirty_release_after_io();
-        }
-        chain
-            .put(&mut bm, 0, body)
-            .map_err(|error| internal(&error.message().to_owned()))?;
-        Ok(id)
+        let before = bm.mod_count();
+        let result = (|| {
+            let mut chain = ChainedBuffer::new(length, &mut bm).map_err(bm_error)?;
+            let id = chain.get_id();
+            // Register before the first data-node write: put may allocate and flush
+            // some buffers before failing. Abort will reclaim this partial chain.
+            self.chains.borrow_mut().created.push(id);
+            #[cfg(test)]
+            if self.fail_chain_put.replace(false) {
+                // Arm the existing I/O hook only after ChainedBuffer::new has
+                // finished, so the failure exercises partial chain population.
+                bm.fail_next_dirty_release_after_io();
+            }
+            chain
+                .put(&mut bm, 0, body)
+                .map_err(|error| internal(&error.message().to_owned()))?;
+            Ok(id)
+        })();
+        // Chain buffers are dirty-released here, outside the node release loop;
+        // without this the owning operation would read the growth as foreign.
+        self.mod_delta
+            .set(self.mod_delta.get() + bm.mod_count() - before);
+        result
     }
 
     fn retire_chain(&self, id: i32) {

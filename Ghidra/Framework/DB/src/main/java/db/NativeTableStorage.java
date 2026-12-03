@@ -112,7 +112,10 @@ final class NativeTableStorage implements TableStorage {
 	private static final String BUILD_ID_KEY = "ghidra.native.kernel.sha256";
 	private static final int EXPECTED_MAJOR = 1;
 	private static final String IMPL_NAME = "NATIVE";
-
+	/** Native buffer-manager handles already reported as shared, so each file
+	 * warns once instead of once per table open. */
+	private static final java.util.Set<Long> WARNED_SHARED =
+		java.util.concurrent.ConcurrentHashMap.newKeySet();
 	/* Status codes of the ABI (ghidra_native_db.h §2); GN_OK is the only success. */
 	private static final int GN_OK = 0;
 	private static final int GN_E_IO = -1;
@@ -129,10 +132,203 @@ final class NativeTableStorage implements TableStorage {
 	private static final byte DIRECTION_FORWARD = 0;
 	private static final byte DIRECTION_REVERSE = 1;
 
+	/**
+	 * Task 14d (F1) rollback switch: when true, a direction flip inside a decoded
+	 * page steps back through that page instead of re-opening the native cursor,
+	 * and an exhausted iterator keeps its decoded page (the native slot is still
+	 * released) so reversing past an end stays a Java-side operation. Default
+	 * false keeps the HEAD behaviour; a code revert is never required.
+	 */
+	static final String IN_PLACE_REVERSE_PROPERTY = "ghidra.db.nativeCursor.inplaceReverse";
+
+	/** Current value of the rollback switch; read per iterator so tests can toggle it. */
+	static boolean isInPlaceReverseEnabled() {
+		return Boolean.parseBoolean(System.getProperty(IN_PLACE_REVERSE_PROPERTY, "false"));
+	}
+
+	/**
+	 * Task 14d-2 single-record probe switch. When true, {@link #firstKeyInRange}
+	 * and {@link #lastKeyInRange} answer a boundary question with one key-only
+	 * descent instead of opening a cursor. Default false keeps the HEAD path.
+	 */
+	static final String RANGE_PROBE_PROPERTY = "ghidra.db.nativeCursor.rangeProbe";
+
+	/** Current value of the probe switch; read per call so tests can toggle it. */
+	static boolean isRangeProbeEnabled() {
+		return Boolean.parseBoolean(System.getProperty(RANGE_PROBE_PROPERTY, "false"));
+	}
+
+	/**
+	 * DA61 direction-agnostic anchored open switch. When true, a cursor opens on
+	 * the leaf holding the anchor in ascending order (with the anchor index and
+	 * both boundary flags) instead of a direction-trimmed page. Default false
+	 * keeps the HEAD path, and the old {@code gn_table_iter_open} stays available.
+	 */
+	static final String ANCHORED_OPEN_PROPERTY = "ghidra.db.nativeCursor.anchoredOpen";
+
+	/** Current value of the anchored-open switch; read once per iterator. */
+	static boolean isAnchoredOpenEnabled() {
+		return Boolean.parseBoolean(System.getProperty(ANCHORED_OPEN_PROPERTY, "false"));
+	}
+
+	/**
+	 * P5 window-read switch. When true, the positioned single-record reads use
+	 * {@code gn_table_read_at} (one descent, no cursor) and
+	 * {@link NativeRecordIterator} pulls records in windows of
+	 * {@link #WINDOW_RECORDS} from {@code gn_table_read_window} instead of one
+	 * 4 KiB page per downcall. Enabled by default: an iterator opened for a
+	 * single lookup must not assemble a whole leaf page. Set the property to
+	 * {@code false} to keep the historical full-page open.
+	 */
+	static final String WINDOW_READ_PROPERTY = "ghidra.db.nativeCursor.windowRead";
+
+	/** Current value of the window-read switch; read per call. */
+	static boolean isWindowReadEnabled() {
+		return Boolean.parseBoolean(System.getProperty(WINDOW_READ_PROPERTY, "true"));
+	}
+
+	/**
+	 * L1′ prototype session switch. When true, {@link #open} binds a native
+	 * session to the table handle and the hot-path calls (get/has/put/delete,
+	 * positioned reads and cursor open) go through {@code gn_session_*} instead
+	 * of the table handle. The session skips the Rust handle-registry lookup and
+	 * its mutex; the engine lock and buffer-manager validation are unchanged.
+	 * Default false keeps the table-handle path. Read once per open.
+	 */
+	static final String SESSION_PROPERTY = "ghidra.db.nativeSession.enabled";
+
+	/** Current value of the session switch; read once per table open. */
+	static boolean isSessionEnabled() {
+		return Boolean.parseBoolean(System.getProperty(SESSION_PROPERTY, "false"));
+	}
+
+	/**
+	 * L1′ step-2 record-view switch. When true (and a session is open), a
+	 * positioned single-record read locates the record with one descent and
+	 * decodes its body directly from the borrowed page image, without opening a
+	 * cursor, assembling a page or copying the body into a Java array. Falls
+	 * back to the window read for records which are not represented in a page
+	 * image. Default false keeps the copying path.
+	 */
+	static final String RECORD_VIEW_PROPERTY = "ghidra.db.nativeRecordView.enabled";
+
+	/** Current value of the record-view switch; read per call. */
+	static boolean isRecordViewEnabled() {
+		return Boolean.parseBoolean(System.getProperty(RECORD_VIEW_PROPERTY, "false"));
+	}
+
+	/**
+	 * L1′ step-3 transaction-pin switch. When true, a page first touched by a
+	 * read stays pinned in the native buffer manager until the next transaction
+	 * boundary, so its image is served without a page-version lookup. Pins are
+	 * flushed by the BufferMgr at checkpoint/undo/redo/save and by the DBHandle
+	 * boundary hook; `lock_count` must be zero there. Default false.
+	 */
+	static final String TXN_PIN_PROPERTY = "ghidra.db.nativeTxnPin.enabled";
+
+	/** Page cap for transaction pinning; beyond it the per-operation path runs. */
+	static final String TXN_PIN_PAGES_PROPERTY = "ghidra.db.nativeTxnPin.maxPages";
+
+	/** @return the pin limit for a new storage, or 0 when the switch is off */
+	static int transactionPinLimit() {
+		if (!Boolean.parseBoolean(System.getProperty(TXN_PIN_PROPERTY, "false"))) {
+			return 0;
+		}
+		try {
+			// The default must fit the 4 MiB native buffer-manager cache
+			// (256 pages of 16 KiB); a larger set would lock more planes than
+			// the cache holds and starve every unpinned page.
+			return Math.max(0,
+				Integer.parseInt(System.getProperty(TXN_PIN_PAGES_PROPERTY, "128")));
+		}
+		catch (NumberFormatException e) {
+			return 128;
+		}
+	}
+
+	/**
+	 * Records per native window read. A window stops at this count or when the
+	 * byte plane is full, whichever comes first. Kept small so an iterator that
+	 * stops after its first record only pays for a few bodies; a consumer that
+	 * really walks the window fetches the next one on demand.
+	 */
+	private static final int WINDOW_RECORDS = 8;
+	/**
+	 * Initial byte plane for one window read. It grows only when a single record
+	 * does not fit, exactly like the HEAD page retry.
+	 */
+	private static final int MAX_WINDOW_BUFFER = 64 * 1024;
+
 	/** First read buffer; a larger record triggers the buffer-too-small retry. */
 	private static final int INITIAL_RECORD_BUFFER = 256;
 	/** First iterator page buffer; a larger entry triggers the page retry. */
 	private static final int INITIAL_PAGE_BUFFER = 4096;
+	/**
+	 * Reusable iterator page buffers. Iterator opens are one-shot and about half a
+	 * million per import, so a fresh page buffer for each one dominated
+	 * allocation. Buffers are leased to an iterator and returned on close,
+	 * exhaustion, growth, or (for iterators abandoned without close) by the
+	 * cleaner once the iterator becomes unreachable.
+	 */
+	private static final java.util.concurrent.ConcurrentLinkedQueue<byte[]> PAGE_BUFFERS =
+		new java.util.concurrent.ConcurrentLinkedQueue<>();
+	private static final java.util.concurrent.atomic.AtomicInteger PAGE_BUFFER_COUNT =
+		new java.util.concurrent.atomic.AtomicInteger();
+	/** Upper bound on buffers kept in the pool (64 x 4 KiB). */
+	private static final int PAGE_BUFFER_POOL_LIMIT = 64;
+	private static final java.lang.ref.Cleaner PAGE_BUFFER_CLEANER =
+		java.lang.ref.Cleaner.create();
+
+	private static byte[] acquirePageBuffer() {
+		byte[] buffer = PAGE_BUFFERS.poll();
+		if (buffer != null) {
+			PAGE_BUFFER_COUNT.decrementAndGet();
+			return buffer;
+		}
+		return new byte[INITIAL_PAGE_BUFFER];
+	}
+
+	/** Return a page buffer; only untouched initial-size buffers are pooled. */
+	private static void releasePageBuffer(byte[] buffer) {
+		if (buffer == null || buffer.length != INITIAL_PAGE_BUFFER) {
+			return;
+		}
+		if (PAGE_BUFFER_COUNT.incrementAndGet() <= PAGE_BUFFER_POOL_LIMIT) {
+			PAGE_BUFFERS.offer(buffer);
+		}
+		else {
+			PAGE_BUFFER_COUNT.decrementAndGet();
+		}
+	}
+
+	/**
+	 * Ownership token for one pooled page buffer. {@link #take()} transfers the
+	 * buffer back to the caller exactly once, so a late cleaner run cannot return
+	 * a buffer that is already in use elsewhere.
+	 */
+	private static final class PageLease implements Runnable {
+		private byte[] buffer;
+
+		PageLease(byte[] buffer) {
+			this.buffer = buffer;
+		}
+
+		synchronized byte[] take() {
+			byte[] taken = buffer;
+			buffer = null;
+			return taken;
+		}
+
+		@Override
+		public void run() {
+			byte[] released;
+			synchronized (this) {
+				released = buffer;
+				buffer = null;
+			}
+			releasePageBuffer(released);
+		}
+	}
 	/**
 	 * Hard ceiling for one record body or one iterator page. A required size
 	 * beyond this is reported as an {@link IOException} instead of an unbounded
@@ -140,6 +336,15 @@ final class NativeTableStorage implements TableStorage {
 	 * bound either).
 	 */
 	private static final int MAX_BUFFER = 1 << 26;
+
+	/**
+	 * Largest anchored window (DA61) the Java side will hold. Any leaf window
+	 * above the default page budget falls back to the HEAD directional page, so
+	 * an anchored iterator never pins more memory than a HEAD iterator. Measured
+	 * cost: a whole-leaf window is ~4× slower per open and, at 16 KB, exhausted
+	 * a 2 GB heap with the wave4 workload, so this stays at the HEAD budget.
+	 */
+	private static final int MAX_ANCHORED_WINDOW = INITIAL_PAGE_BUFFER;
 
 	/** {@code struct gn_table_statistics} (design §7.2): five int32 fields. */
 	private static final MemoryLayout GN_TABLE_STATISTICS = MemoryLayout.structLayout(
@@ -183,6 +388,7 @@ final class NativeTableStorage implements TableStorage {
 		FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS);
 	private static final MethodHandle CANCEL_STUB = findCancelStub();
 
+
 	/*
 	 * Per-thread native scratch. The ABI moves record bodies and iterator pages as
 	 * caller-allocated byte planes, and FFM rejects a heap segment
@@ -203,6 +409,12 @@ final class NativeTableStorage implements TableStorage {
 	private final Table owner;
 	/** Native table handle; 0 once closed. */
 	private long tableHandle;
+	/**
+	 * Native session token of the L1′ prototype, or 0 when the switch is off or
+	 * the storage is closed. Owned exclusively here: closed exactly once, before
+	 * the table handle.
+	 */
+	private long sessionHandle;
 	/** Data-path downcalls issued by this instance. */
 	private long calls;
 	private boolean closed;
@@ -211,11 +423,21 @@ final class NativeTableStorage implements TableStorage {
 	/** Iterators owning a native cursor of this table. */
 	private final List<NativeRecordIterator> iterators = new ArrayList<>();
 
-	private NativeTableStorage(Loader lib, Table owner, Schema schema, long tableHandle) {
+	/** Window-read switch snapshotted when the storage is opened. */
+	private final boolean windowReadEnabled;
+	/** Record-view switch snapshotted when the storage is opened. */
+	private final boolean recordViewEnabled;
+
+
+	private NativeTableStorage(Loader lib, Table owner, Schema schema, long tableHandle,
+			long sessionHandle) {
 		this.lib = lib;
 		this.owner = owner;
 		this.schema = schema;
 		this.tableHandle = tableHandle;
+		this.sessionHandle = sessionHandle;
+		this.windowReadEnabled = isWindowReadEnabled();
+		this.recordViewEnabled = isRecordViewEnabled();
 	}
 
 	/* ==================== selection (design §5.2, §8) ==================== */
@@ -270,7 +492,43 @@ final class NativeTableStorage implements TableStorage {
 		if (bmgrHandle == 0) {
 			return null;
 		}
+		if (isSharedSourceFile(lib, bmgrHandle)) {
+			// A native table keeps a cross-operation page cache that is only
+			// coherent while one native handle owns the file (design §16.1).
+			// Another handle on the same source file means neither side can see
+			// the other's writes, so this table stays on the Java path.
+			if (WARNED_SHARED.add(bmgrHandle)) {
+				Msg.warn(NativeTableStorage.class, "L1 native tables fall back to Java: another " +
+					"native buffer manager has the same source file open" +
+					(table == null ? "" : " (" + table.getName() + ")"));
+			}
+			return null;
+		}
 		return open(lib, table, bmgrHandle, rootBufferId, schema);
+	}
+
+	/**
+	 * True when more than one native buffer manager is registered on the
+	 * buffer file behind {@code bmgrHandle}.
+	 * @param lib loaded DLL
+	 * @param bmgrHandle native buffer manager handle
+	 * @return true if another native handle owns the same source file
+	 */
+	private static boolean isSharedSourceFile(Loader lib, long bmgrHandle) {
+		try {
+			Scratch scratch = SCRATCH.get();
+			int rc = (int) lib.sharedHandlesH.invokeExact(bmgrHandle, scratch.handle);
+			if (rc != GN_OK) {
+				return false;
+			}
+			return scratch.handle.get(ValueLayout.JAVA_INT, 0) > 1;
+		}
+		catch (Throwable t) {
+			// An unusable probe must not silently enable the cache; treating the
+			// file as shared only costs the Java fallback.
+			Msg.debug(NativeTableStorage.class, "L1 native shared-file probe failed: " + t);
+			return true;
+		}
 	}
 
 	/**
@@ -344,7 +602,66 @@ final class NativeTableStorage implements TableStorage {
 		if (handle == 0) {
 			throw new IOException("gn_table_open returned an empty table handle");
 		}
-		return new NativeTableStorage(lib, table, schema, handle);
+		long session = 0;
+		if (isSessionEnabled()) {
+			try {
+				rc = (int) lib.sessionOpenH.invokeExact(handle, scratch.handle);
+			}
+			catch (Throwable t) {
+				releaseHandle(lib, handle);
+				throw abiFailure("gn_session_open", t);
+			}
+			if (rc != GN_OK) {
+				String text = message(lib, "gn_session_open", rc);
+				releaseHandle(lib, handle);
+				throw new IOException(text);
+			}
+			session = scratch.handle.get(ValueLayout.JAVA_LONG, 0);
+			if (session == 0) {
+				releaseHandle(lib, handle);
+				throw new IOException("gn_session_open returned an empty session token");
+			}
+			int pinLimit = transactionPinLimit();
+			if (pinLimit > 0) {
+				try {
+					rc = (int) lib.setPinLimitH.invokeExact(bmgrHandle, pinLimit);
+					if (rc != GN_OK) {
+						Msg.debug(NativeTableStorage.class, "gn_bmgr_set_pin_limit failed: " +
+							message(lib, "gn_bmgr_set_pin_limit", rc));
+					}
+				}
+				catch (Throwable t) {
+					Msg.debug(NativeTableStorage.class,
+						"gn_bmgr_set_pin_limit failed: " + t);
+				}
+			}
+		}
+		return new NativeTableStorage(lib, table, schema, handle, session);
+	}
+
+	/** Release a table handle whose open failed after the native slot existed. */
+	private static void releaseHandle(Loader lib, long handle) {
+		try {
+			int closed = (int) lib.closeH.invokeExact(handle);
+			if (closed != GN_OK) {
+				Msg.debug(NativeTableStorage.class, "gn_table_close failed during open cleanup: " +
+					closed);
+			}
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeTableStorage.class, "gn_table_close failed during open cleanup: " + t);
+		}
+		try {
+			int disposed = (int) lib.disposeH.invokeExact(handle);
+			if (disposed != GN_OK) {
+				Msg.debug(NativeTableStorage.class,
+					"gn_table_dispose failed during open cleanup: " + disposed);
+			}
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeTableStorage.class,
+				"gn_table_dispose failed during open cleanup: " + t);
+		}
 	}
 
 	/* ==================== loader ==================== */
@@ -511,11 +828,20 @@ final class NativeTableStorage implements TableStorage {
 		return (monitor != null && monitor.isCancelled()) ? 1 : 0;
 	}
 
+
 	/* ==================== data path ==================== */
 
 	@Override
 	public String impl() {
 		return IMPL_NAME;
+	}
+
+	@Override
+	public boolean tracksOwnRoot() {
+		// The native engine keeps its root and its page images; a root written into
+		// the master record by an undo/redo of an operation it did not perform must
+		// reopen it instead of letting it traverse the old tree.
+		return true;
 	}
 
 	@Override
@@ -525,54 +851,291 @@ final class NativeTableStorage implements TableStorage {
 
 	@Override
 	public DBRecord get(long key) throws IOException {
+			ensureOpen();
+			int capacity = INITIAL_RECORD_BUFFER;
+			for (;;) {
+				Scratch scratch = SCRATCH.get();
+				MemorySegment out = scratch.dataAtLeast(capacity);
+				int rc;
+				try {
+					++calls;
+					if (sessionHandle != 0) {
+						rc = (int) lib.sessionGetH.invokeExact(sessionHandle, key, out, capacity,
+							scratch.length, scratch.found);
+					}
+					else {
+						rc = (int) lib.getH.invokeExact(tableHandle, key, out, capacity,
+							scratch.length, scratch.found);
+					}
+				}
+				catch (Throwable t) {
+					throw abiFailure(sessionHandle != 0 ? "gn_session_get" : "gn_table_get", t);
+				}
+				if (rc == GN_E_BUFFER_TOO_SMALL) {
+					capacity = nextCapacity(capacity, scratch.length.get(ValueLayout.JAVA_INT, 0),
+						"gn_table_get");
+					continue;
+				}
+				check(lib, rc, "gn_table_get");
+				if (scratch.found.get(ValueLayout.JAVA_BYTE, 0) == 0) {
+					return null;
+				}
+				int length = scratch.length.get(ValueLayout.JAVA_INT, 0);
+				if (length < 0 || length > capacity) {
+					throw new IOException("gn_table_get reported " + length +
+						" bytes into a " + capacity + " byte buffer");
+				}
+				return DBRecordCodec.decode(schema, key, out, 0, length);
+			}
+	}
+
+	@Override
+	public DBRecord getRecordAt(long startKey, boolean inclusive, boolean forward)
+			throws IOException {
 		ensureOpen();
+		if (!windowReadEnabled) {
+			return TableStorage.super.getRecordAt(startKey, inclusive, forward);
+		}
+		if (sessionHandle != 0 && recordViewEnabled) {
+			long view = lookupView(startKey, inclusive, forward);
+			if (view == 0) {
+				return null;
+			}
+			if (view > 0) {
+				try {
+					DBRecord record = readView(view);
+					if (record != null) {
+						return record;
+					}
+					// A stale token has already been dropped by the native side.
+				}
+				finally {
+					releaseView(view);
+				}
+			}
+			// -1 (not representable) or stale: use the copying page read.
+		}
+		return getRecordAtPage(startKey, inclusive, forward);
+	}
+
+	/**
+	 * Register a native view of the record at this position.
+	 * @return a positive view token, 0 when the range is empty, or -1 when the
+	 * record is not represented in a page image (the caller must re-read)
+	 */
+	private long lookupView(long startKey, boolean inclusive, boolean forward)
+			throws IOException {
+		Scratch scratch = SCRATCH.get();
+		byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
+		int rc;
+		try {
+			++calls;
+			rc = (int) lib.sessionLookupViewH.invokeExact(sessionHandle, startKey,
+				(byte) (inclusive ? 1 : 0), direction, scratch.view, scratch.offset,
+				scratch.viewLength, scratch.viewKey, scratch.found);
+		}
+		catch (Throwable t) {
+			throw abiFailure("gn_session_lookup_view", t);
+		}
+		if (rc == GN_E_ILLEGAL_STATE) {
+			return -1;
+		}
+		check(lib, rc, "gn_session_lookup_view");
+		if (scratch.found.get(ValueLayout.JAVA_BYTE, 0) == 0) {
+			return 0;
+		}
+		return scratch.view.get(ValueLayout.JAVA_LONG, 0);
+	}
+
+	/**
+	 * Decode one view's body without copying it into a Java array.
+	 * @return the decoded record, or null when the token is stale
+	 */
+	private DBRecord readView(long view) throws IOException {
+		Scratch scratch = SCRATCH.get();
+		int rc;
+		try {
+			++calls;
+			rc = (int) lib.sessionViewH.invokeExact(sessionHandle, view, scratch.address,
+				scratch.viewLength, scratch.viewKey);
+		}
+		catch (Throwable t) {
+			throw abiFailure("gn_session_view", t);
+		}
+		if (rc == GN_E_ILLEGAL_STATE) {
+			return null;
+		}
+		check(lib, rc, "gn_session_view");
+		long address = scratch.address.get(ValueLayout.JAVA_LONG, 0);
+		long length = scratch.viewLength.get(ValueLayout.JAVA_LONG, 0);
+		long key = scratch.viewKey.get(ValueLayout.JAVA_LONG, 0);
+		if (length < 0 || length > MAX_BUFFER) {
+			throw new IOException("invalid record view length " + length);
+		}
+		if (address == 0 && length != 0) {
+			throw new IOException("record view has a null address");
+		}
+		MemorySegment body = MemorySegment.ofAddress(address).reinterpret(length);
+		return DBRecordCodec.decode(schema, key, body, 0, (int) length);
+	}
+
+	/** Release a view; a stale or already released token is harmless. */
+	private void releaseView(long view) {
+		try {
+			++calls;
+			int rc = (int) lib.sessionViewReleaseH.invokeExact(sessionHandle, view);
+			if (rc != GN_OK) {
+				Msg.debug(NativeTableStorage.class,
+					"gn_session_view_release failed: " + message(lib, "gn_session_view_release", rc));
+			}
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeTableStorage.class, "gn_session_view_release failed: " + t);
+		}
+	}
+
+	/**
+	 * Discard every outstanding record view of this storage. Called after an
+	 * undo/redo notification, which can move the tree without a write through
+	 * this engine. A write through the engine invalidates views by itself.
+	 */
+	@Override
+	public void invalidateViews() {
+		long session = sessionHandle;
+		if (session == 0) {
+			return;
+		}
+		try {
+			++calls;
+			int rc = (int) lib.sessionInvalidateViewsH.invokeExact(session);
+			if (rc != GN_OK) {
+				Msg.debug(NativeTableStorage.class, "gn_session_invalidate_views failed: " +
+					message(lib, "gn_session_invalidate_views", rc));
+			}
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeTableStorage.class, "gn_session_invalidate_views failed: " + t);
+		}
+	}
+
+	private DBRecord getRecordAtPage(long startKey, boolean inclusive, boolean forward)
+			throws IOException {
+		byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
 		int capacity = INITIAL_RECORD_BUFFER;
 		for (;;) {
 			Scratch scratch = SCRATCH.get();
-			MemorySegment out = scratch.dataAtLeast(capacity);
+			MemorySegment page = scratch.dataAtLeast(capacity);
 			int rc;
 			try {
 				++calls;
-				rc = (int) lib.getH.invokeExact(tableHandle, key, out, capacity, scratch.length,
-					scratch.found);
+				if (sessionHandle != 0) {
+					rc = (int) lib.sessionReadAtH.invokeExact(sessionHandle, Long.MIN_VALUE,
+						Long.MAX_VALUE, startKey, (byte) (inclusive ? 1 : 0), direction, 1, page,
+						capacity, scratch.length, scratch.intOut, scratch.found, scratch.handle);
+				}
+				else {
+					rc = (int) lib.readAtH.invokeExact(tableHandle, Long.MIN_VALUE, Long.MAX_VALUE,
+						startKey, (byte) (inclusive ? 1 : 0), direction, 1, page, capacity,
+						scratch.length, scratch.intOut, scratch.found, scratch.handle);
+				}
 			}
 			catch (Throwable t) {
-				throw abiFailure("gn_table_get", t);
+				throw abiFailure(
+					sessionHandle != 0 ? "gn_session_read_at" : "gn_table_read_at", t);
 			}
 			if (rc == GN_E_BUFFER_TOO_SMALL) {
 				capacity = nextCapacity(capacity, scratch.length.get(ValueLayout.JAVA_INT, 0),
-					"gn_table_get");
+					"gn_table_read_at");
 				continue;
 			}
-			check(lib, rc, "gn_table_get");
-			if (scratch.found.get(ValueLayout.JAVA_BYTE, 0) == 0) {
+			check(lib, rc, "gn_table_read_at");
+			long handle = scratch.handle.get(ValueLayout.JAVA_LONG, 0);
+			if (handle != 0) {
+				// A one-record read must not create a cursor; close it rather than leak.
+				closeCursor(handle);
+				throw new IOException("gn_table_read_at returned a cursor for max_records=1");
+			}
+			int count = scratch.intOut.get(ValueLayout.JAVA_INT, 0);
+			if (count == 0) {
 				return null;
 			}
-			int length = scratch.length.get(ValueLayout.JAVA_INT, 0);
-			if (length < 0 || length > capacity) {
-				throw new IOException("gn_table_get reported " + length +
-					" bytes into a " + capacity + " byte buffer");
+			int bytes = scratch.length.get(ValueLayout.JAVA_INT, 0);
+			if (count != 1 || bytes < 12 || bytes > capacity) {
+				throw new IOException("invalid gn_table_read_at page: count " + count + ", bytes " +
+					bytes + ", capacity " + capacity);
 			}
-			byte[] body = scratch.bytesAtLeast(length);
-			MemorySegment.copy(out, 0, scratch.bytesSegment, 0, length);
-			return DBRecordCodec.decode(schema, key, body, 0, length);
+			long key = page.get(PAGE_KEY, 0);
+			int bodyLength = page.get(PAGE_BODY_LENGTH, 8);
+			if (bodyLength < 0 || bodyLength != bytes - 12) {
+				throw new IOException("invalid gn_table_read_at body length " + bodyLength +
+					" for " + bytes + " bytes");
+			}
+			return DBRecordCodec.decode(schema, key, page, 12, bodyLength);
 		}
 	}
 
 	@Override
-	public boolean has(long key) throws IOException {
+	public boolean supportsKeyRangeProbe() {
+		return isRangeProbeEnabled();
+	}
+
+	@Override
+	public Long firstKeyInRange(long minKey, long maxKey) throws IOException {
 		ensureOpen();
 		Scratch scratch = SCRATCH.get();
 		int rc;
 		try {
 			++calls;
-			rc = (int) lib.hasH.invokeExact(tableHandle, key, scratch.found);
+			rc = (int) lib.firstKeyInRangeH.invokeExact(tableHandle, minKey, maxKey,
+				scratch.handle, scratch.found);
 		}
 		catch (Throwable t) {
-			throw abiFailure("gn_table_has", t);
+			throw abiFailure("gn_table_first_key_in_range", t);
 		}
-		check(lib, rc, "gn_table_has");
-		return scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0;
+		check(lib, rc, "gn_table_first_key_in_range");
+		return scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0
+				? scratch.handle.get(ValueLayout.JAVA_LONG, 0)
+				: null;
+	}
+
+	@Override
+	public Long lastKeyInRange(long minKey, long maxKey) throws IOException {
+		ensureOpen();
+		Scratch scratch = SCRATCH.get();
+		int rc;
+		try {
+			++calls;
+			rc = (int) lib.lastKeyInRangeH.invokeExact(tableHandle, minKey, maxKey,
+				scratch.handle, scratch.found);
+		}
+		catch (Throwable t) {
+			throw abiFailure("gn_table_last_key_in_range", t);
+		}
+		check(lib, rc, "gn_table_last_key_in_range");
+		return scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0
+				? scratch.handle.get(ValueLayout.JAVA_LONG, 0)
+				: null;
+	}
+
+	@Override
+	public boolean has(long key) throws IOException {
+			ensureOpen();
+			Scratch scratch = SCRATCH.get();
+			int rc;
+			try {
+				++calls;
+				if (sessionHandle != 0) {
+					rc = (int) lib.sessionHasH.invokeExact(sessionHandle, key, scratch.found);
+				}
+				else {
+					rc = (int) lib.hasH.invokeExact(tableHandle, key, scratch.found);
+				}
+			}
+			catch (Throwable t) {
+				throw abiFailure(sessionHandle != 0 ? "gn_session_has" : "gn_table_has", t);
+			}
+			check(lib, rc, "gn_table_has");
+			return scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0;
 	}
 
 	@Override
@@ -582,21 +1145,26 @@ final class NativeTableStorage implements TableStorage {
 			throw new IOException("DBRecord schema mismatch");
 		}
 		Scratch scratch = SCRATCH.get();
-		byte[] body = scratch.bytesAtLeast(record.length());
-		int bodyLength = DBRecordCodec.encode(schema, record, body);
+		int bodyLength = record.length();
 		MemorySegment in = MemorySegment.NULL;
 		if (bodyLength > 0) {
 			in = scratch.dataAtLeast(bodyLength);
-			MemorySegment.copy(scratch.bytesSegment, 0, in, 0, bodyLength);
+			DBRecordCodec.encode(schema, record, in, bodyLength);
 		}
 		int rc;
 		try {
 			++calls;
-			rc = (int) lib.putH.invokeExact(tableHandle, record.getKey(), in, bodyLength,
-				scratch.intOut, scratch.found);
+			if (sessionHandle != 0) {
+				rc = (int) lib.sessionPutH.invokeExact(sessionHandle, record.getKey(), in,
+					bodyLength, scratch.intOut, scratch.found);
+			}
+			else {
+				rc = (int) lib.putH.invokeExact(tableHandle, record.getKey(), in, bodyLength,
+					scratch.intOut, scratch.found);
+			}
 		}
 		catch (Throwable t) {
-			throw abiFailure("gn_table_put", t);
+			throw abiFailure(sessionHandle != 0 ? "gn_session_put" : "gn_table_put", t);
 		}
 		check(lib, rc, "gn_table_put");
 		return new PutResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
@@ -605,19 +1173,26 @@ final class NativeTableStorage implements TableStorage {
 
 	@Override
 	public DeleteResult delete(long key) throws IOException {
-		ensureOpen();
-		Scratch scratch = SCRATCH.get();
-		int rc;
-		try {
-			++calls;
-			rc = (int) lib.deleteH.invokeExact(tableHandle, key, scratch.intOut, scratch.found);
-		}
-		catch (Throwable t) {
-			throw abiFailure("gn_table_delete", t);
-		}
-		check(lib, rc, "gn_table_delete");
-		return new DeleteResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
-			scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0);
+			ensureOpen();
+			Scratch scratch = SCRATCH.get();
+			int rc;
+			try {
+				++calls;
+				if (sessionHandle != 0) {
+					rc = (int) lib.sessionDeleteH.invokeExact(sessionHandle, key, scratch.intOut,
+						scratch.found);
+				}
+				else {
+					rc = (int) lib.deleteH.invokeExact(tableHandle, key, scratch.intOut,
+						scratch.found);
+				}
+			}
+			catch (Throwable t) {
+				throw abiFailure(sessionHandle != 0 ? "gn_session_delete" : "gn_table_delete", t);
+			}
+			check(lib, rc, "gn_table_delete");
+			return new DeleteResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
+				scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0);
 	}
 
 	@Override
@@ -782,6 +1357,23 @@ final class NativeTableStorage implements TableStorage {
 		for (NativeRecordIterator it : snapshot) {
 			it.close();
 		}
+		// The session is owned here and released exactly once, before the table
+		// handle it points at. Its token is never used after this block.
+		long session = sessionHandle;
+		sessionHandle = 0;
+		if (session != 0) {
+			try {
+				++calls;
+				int rc = (int) lib.sessionCloseH.invokeExact(session);
+				if (rc != GN_OK) {
+					Msg.debug(NativeTableStorage.class, "gn_session_close failed: " +
+						message(lib, "gn_session_close", rc));
+				}
+			}
+			catch (Throwable t) {
+				Msg.debug(NativeTableStorage.class, "gn_session_close failed: " + t);
+			}
+		}
 		long handle = tableHandle;
 		tableHandle = 0;
 		if (handle == 0) {
@@ -919,8 +1511,17 @@ final class NativeTableStorage implements TableStorage {
 		final Arena arena = Arena.ofConfined();
 		final MemorySegment length = arena.allocate(ValueLayout.JAVA_INT);
 		final MemorySegment intOut = arena.allocate(ValueLayout.JAVA_INT);
+		final MemorySegment intOut2 = arena.allocate(ValueLayout.JAVA_INT);
 		final MemorySegment found = arena.allocate(ValueLayout.JAVA_BYTE);
+		final MemorySegment flag2 = arena.allocate(ValueLayout.JAVA_BYTE);
 		final MemorySegment handle = arena.allocate(ValueLayout.JAVA_LONG);
+		/* Record-view out-parameters (step 2); separate slots so a caller can
+		 * keep a token and an address alive across the lookup/view pair. */
+		final MemorySegment view = arena.allocate(ValueLayout.JAVA_LONG);
+		final MemorySegment offset = arena.allocate(ValueLayout.JAVA_LONG);
+		final MemorySegment viewLength = arena.allocate(ValueLayout.JAVA_LONG);
+		final MemorySegment viewKey = arena.allocate(ValueLayout.JAVA_LONG);
+		final MemorySegment address = arena.allocate(ValueLayout.JAVA_LONG);
 		final MemorySegment statistics = arena.allocate(GN_TABLE_STATISTICS);
 
 		private MemorySegment data;
@@ -965,10 +1566,32 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle hasH;
 		final MethodHandle deleteH;
 		final MethodHandle iterOpenH;
+		final MethodHandle iterOpenAnchoredH;
 		final MethodHandle iterNextPageH;
 		final MethodHandle iterCloseH;
+		final MethodHandle readAtH;
+		final MethodHandle readWindowH;
+		final MethodHandle firstKeyInRangeH;
+		final MethodHandle lastKeyInRangeH;
 		final MethodHandle statisticsH;
 		final MethodHandle isConsistentH;
+		final MethodHandle sharedHandlesH;
+		/* L1′ prototype sessions; same descriptors as their gn_table_* twins. */
+		final MethodHandle sessionOpenH;
+		final MethodHandle sessionCloseH;
+		final MethodHandle sessionGetH;
+		final MethodHandle sessionPutH;
+		final MethodHandle sessionHasH;
+		final MethodHandle sessionDeleteH;
+		final MethodHandle sessionIterOpenH;
+		final MethodHandle sessionReadAtH;
+		/* L1′ step-3 transaction pins, called with the buffer-manager handle. */
+		final MethodHandle setPinLimitH;
+		/* L1′ step-2 zero-copy record views. */
+		final MethodHandle sessionLookupViewH;
+		final MethodHandle sessionViewH;
+		final MethodHandle sessionViewReleaseH;
+		final MethodHandle sessionInvalidateViewsH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -992,14 +1615,56 @@ final class NativeTableStorage implements TableStorage {
 			this.iterOpenH = bind(lib, "gn_table_iter_open",
 				FunctionDescriptor.of(i32, i64, i64, i64, i64, u8, u8, ptr, i32, ptr, ptr, ptr,
 					ptr));
+			this.iterOpenAnchoredH = bind(lib, "gn_table_iter_open_anchored",
+				FunctionDescriptor.of(i32, i64, i64, i64, i64, u8, ptr, i32, ptr, ptr, ptr, ptr,
+					ptr, ptr));
 			this.iterNextPageH = bind(lib, "gn_table_iter_next_page",
 				FunctionDescriptor.of(i32, i64, u8, ptr, i32, ptr, ptr, ptr));
 			this.iterCloseH = bind(lib, "gn_table_iter_close", FunctionDescriptor.of(i32, i64));
+			this.readAtH = bind(lib, "gn_table_read_at",
+				FunctionDescriptor.of(i32, i64, i64, i64, i64, u8, u8, i32, ptr, i32, ptr, ptr,
+					ptr, ptr));
+			this.readWindowH = bind(lib, "gn_table_read_window",
+				FunctionDescriptor.of(i32, i64, u8, i32, ptr, i32, ptr, ptr, ptr));
+			this.firstKeyInRangeH = bind(lib, "gn_table_first_key_in_range",
+				FunctionDescriptor.of(i32, i64, i64, i64, ptr, ptr));
+			this.lastKeyInRangeH = bind(lib, "gn_table_last_key_in_range",
+				FunctionDescriptor.of(i32, i64, i64, i64, ptr, ptr));
 			this.statisticsH = bind(lib, "gn_table_get_statistics",
 				FunctionDescriptor.of(i32, i64, ptr));
 			this.isConsistentH = bind(lib, "gn_table_is_consistent",
 				FunctionDescriptor.of(i32, i64, ptr, ptr));
+			this.sharedHandlesH = bind(lib, "gn_bmgr_get_shared_handles",
+				FunctionDescriptor.of(i32, i64, ptr));
+			this.sessionOpenH = bind(lib, "gn_session_open", FunctionDescriptor.of(i32, i64, ptr));
+			this.sessionCloseH = bind(lib, "gn_session_close", FunctionDescriptor.of(i32, i64));
+			this.sessionGetH = bind(lib, "gn_session_get",
+				FunctionDescriptor.of(i32, i64, i64, ptr, i32, ptr, ptr));
+			this.sessionPutH = bind(lib, "gn_session_put",
+				FunctionDescriptor.of(i32, i64, i64, ptr, i32, ptr, ptr));
+			this.sessionHasH = bind(lib, "gn_session_has",
+				FunctionDescriptor.of(i32, i64, i64, ptr));
+			this.sessionDeleteH = bind(lib, "gn_session_delete",
+				FunctionDescriptor.of(i32, i64, i64, ptr, ptr));
+			this.sessionIterOpenH = bind(lib, "gn_session_iter_open",
+				FunctionDescriptor.of(i32, i64, i64, i64, i64, u8, u8, ptr, i32, ptr, ptr, ptr,
+					ptr));
+			this.setPinLimitH = bind(lib, "gn_bmgr_set_pin_limit",
+				FunctionDescriptor.of(i32, i64, i32));
+			this.sessionLookupViewH = bind(lib, "gn_session_lookup_view",
+				FunctionDescriptor.of(i32, i64, i64, u8, u8, ptr, ptr, ptr, ptr, ptr));
+			this.sessionViewH = bind(lib, "gn_session_view",
+				FunctionDescriptor.of(i32, i64, i64, ptr, ptr, ptr));
+			this.sessionViewReleaseH = bind(lib, "gn_session_view_release",
+				FunctionDescriptor.of(i32, i64, i64));
+			this.sessionInvalidateViewsH = bind(lib, "gn_session_invalidate_views",
+				FunctionDescriptor.of(i32, i64));
+			this.sessionReadAtH = bind(lib, "gn_session_read_at",
+				FunctionDescriptor.of(i32, i64, i64, i64, i64, u8, u8, i32, ptr, i32, ptr, ptr,
+					ptr, ptr));
 		}
+
+
 
 		String lastError() {
 			try {
@@ -1061,6 +1726,11 @@ final class NativeTableStorage implements TableStorage {
 	 * nested class is invisible outside the {@code db} package because the enclosing
 	 * storage is package-private.
 	 */
+	/** Thrown when one anchored leaf window exceeds {@link #MAX_ANCHORED_WINDOW}. */
+	private static final class OversizedAnchoredWindow extends IOException {
+		private static final long serialVersionUID = 1L;
+	}
+
 	static final class NativeRecordIterator implements RecordIterator {
 
 		private final NativeTableStorage storage;
@@ -1071,8 +1741,11 @@ final class NativeTableStorage implements TableStorage {
 
 		/** Page size target; grows when one entry does not fit (design §7.4). */
 		private int pageCapacity = INITIAL_PAGE_BUFFER;
-		private byte[] pageBytes = new byte[INITIAL_PAGE_BUFFER];
-		private MemorySegment pageBytesSegment = MemorySegment.ofArray(pageBytes);
+		private byte[] pageBytes;
+		private MemorySegment pageBytesSegment;
+		/** Lease and cleaner registration for {@link #pageBytes}; null once released. */
+		private PageLease pageLease;
+		private java.lang.ref.Cleaner.Cleanable pageCleanable;
 		private long[] pageKeys = new long[16];
 		private int[] pageBodyOffsets = new int[16];
 		private int[] pageBodyLengths = new int[16];
@@ -1089,10 +1762,37 @@ final class NativeTableStorage implements TableStorage {
 		 */
 		private int expectedModCount;
 
+		/**
+		 * Task 14d (F1): step back inside the page already decoded instead of
+		 * re-opening the cursor from the root, and keep that page across exhaustion.
+		 * Read once per iterator so a default-false property keeps HEAD behaviour and
+		 * the change can be rolled back without a code revert.
+		 */
+		private final boolean inPlaceReverse = isInPlaceReverseEnabled();
+
+		/** DA61: open on the anchor leaf in ascending order and step inside it. */
+		private boolean anchoredOpen;
+
+		/** P5: pull {@link #WINDOW_RECORDS} records per downcall. */
+		private final boolean windowRead;
+
+		/** True while the decoded page is a fresh anchored window not yet stepped. */
+		private boolean atAnchor;
+		/** Window index of the anchor predicate; valid while {@link #atAnchor}. */
+		private int anchoredIndex;
+		/** Whether the anchored window reports entries before it. */
+		private boolean anchoredHasPrev;
+		/** True while the current page came from an anchored open (not next_page). */
+		private boolean anchoredPage;
+		/** Anchor value and inclusivity of the anchored window, for reverse starts. */
+		private long anchoredAnchor;
+		private boolean anchoredInclusive;
+
 		/** True while the storage holds this iterator in its cursor registry. */
 		boolean tracked;
 		/** Set by close(); a closed iterator never touches the native side again. */
 		private boolean closed;
+
 		/** No further entry can be produced in that direction from the current position. */
 		private boolean forwardDone;
 		private boolean reverseDone;
@@ -1109,6 +1809,15 @@ final class NativeTableStorage implements TableStorage {
 			this.maxKey = maxKey;
 			this.startKey = startKey;
 			this.startInclusive = startInclusive;
+			this.windowRead = storage.windowReadEnabled;
+			this.anchoredOpen = isAnchoredOpenEnabled() && !windowRead;
+			if (windowRead) {
+				pageCapacity = MAX_WINDOW_BUFFER;
+			}
+			pageBytes = acquirePageBuffer();
+			pageBytesSegment = MemorySegment.ofArray(pageBytes);
+			pageLease = new PageLease(pageBytes);
+			pageCleanable = PAGE_BUFFER_CLEANER.register(this, pageLease);
 			openAt(startKey, startInclusive, forward ? DIRECTION_FORWARD : DIRECTION_REVERSE);
 		}
 
@@ -1200,6 +1909,15 @@ final class NativeTableStorage implements TableStorage {
 		/** Drop the decoded bodies of the current page and release its storage. */
 		private void clearPage() {
 			resetPage();
+			java.lang.ref.Cleaner.Cleanable cleanable = pageCleanable;
+			pageCleanable = null;
+			pageLease = null;
+			if (cleanable != null) {
+				cleanable.clean();
+			}
+			else {
+				releasePageBuffer(pageBytes);
+			}
 			pageBytes = null;
 			pageBytesSegment = null;
 			pageKeys = null;
@@ -1212,6 +1930,19 @@ final class NativeTableStorage implements TableStorage {
 			position = -1;
 			pageHasMore = false;
 			pageDirection = -1;
+		}
+
+		/** Index of {@code key} in the decoded window, or -1. */
+		private int indexOfPageKey(long key) {
+			if (pageKeys == null) {
+				return -1;
+			}
+			for (int i = 0; i < entryCount; ++i) {
+				if (pageKeys[i] == key) {
+					return i;
+				}
+			}
+			return -1;
 		}
 
 		/**
@@ -1228,9 +1959,31 @@ final class NativeTableStorage implements TableStorage {
 			else {
 				reverseDone = true;
 			}
+			// The native slot is not needed to walk a decoded page, so it is always
+			// released: keeping it would pin one registry entry per drained iterator
+			// for the life of the table (openIteratorCountForTest grows with every
+			// helper iterator the import abandons). F1 keeps the page itself, which is
+			// what makes "reverse after the end" a Java-side step; a real page
+			// crossing still opens one cursor at the current key.
 			releaseCursor();
-			clearPage();
 			storage.forget(this);
+			if (!inPlaceReverse && !anchoredOpen) {
+				clearPage();
+			}
+		}
+
+		/**
+		 * True when the decoded page already holds the neighbour in
+		 * <code>direction</code>, so no native call is needed. A page lists its
+		 * entries in the order it was produced; stepping in that order is
+		 * <code>+1</code>, stepping the other way is <code>-1</code>.
+		 */
+		private boolean pageHasNeighbour(byte direction) {
+			if (entryCount == 0) {
+				return false;
+			}
+			int next = position + (pageDirection == direction ? 1 : -1);
+			return next >= 0 && next < entryCount;
 		}
 
 		/**
@@ -1269,7 +2022,22 @@ final class NativeTableStorage implements TableStorage {
 			boolean inclusive = current == null && startInclusive;
 			forwardDone = false;
 			reverseDone = false;
-			openAt(anchor, inclusive, direction);
+			if (anchoredOpen && current != null && direction == DIRECTION_REVERSE) {
+				// The anchored window of `anchor` already contains the current entry,
+				// so a reverse step must start strictly before it.
+				if (anchor == Long.MIN_VALUE) {
+					openAt(anchor, inclusive, direction);
+				}
+				else {
+					openAt(anchor - 1, false, direction);
+				}
+			}
+			else if (anchoredOpen && current != null) {
+				openAt(anchor, false, direction);
+			}
+			else {
+				openAt(anchor, inclusive, direction);
+			}
 		}
 
 		/** True when the native cursor's last returned key is the current entry. */
@@ -1285,11 +2053,22 @@ final class NativeTableStorage implements TableStorage {
 		 */
 		private boolean advance(boolean forward) throws IOException {
 			byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
+			// Nothing has been consumed yet: the decoded window still holds the
+			// starting position. A record primed there before a same-table write
+			// must remain visible (matches the Java iterator contract), so keep
+			// the window when it contains the requested start key. When it does
+			// not, the anchor was only an insertion point and a write may have
+			// removed the first matching record: relocate by key instead.
 			if (tableChanged()) {
-				if (cursorAtCurrentEntry()) {
-					refreshPage(direction);
+				if (current != null) {
+					if (cursorAtCurrentEntry()) {
+						refreshPage(direction);
+					}
+					else {
+						reopen(direction);
+					}
 				}
-				else {
+				else if (!startInclusive || indexOfPageKey(startKey) < 0) {
 					reopen(direction);
 				}
 			}
@@ -1297,8 +2076,28 @@ final class NativeTableStorage implements TableStorage {
 				// Already known to be empty in this direction: no cursor is opened again.
 				return false;
 			}
+			if (anchoredOpen) {
+				return advanceAnchored(forward);
+			}
 			if (cursor == 0 || pageDirection != direction) {
-				if (cursorAtCurrentEntry()) {
+				// A direction flip before the first record is consumed: if the
+				// decoded starting window holds the requested key, step from that
+				// copy instead of re-opening by key (re-opening would skip a
+				// record deleted after the iterator was primed).
+				if (current == null && startInclusive && pageDirection != direction) {
+					int at = indexOfPageKey(startKey);
+					if (at >= 0) {
+						position = at;
+						forwardDone = false;
+						reverseDone = false;
+						return true;
+					}
+				}
+				if (inPlaceReverse && pageHasNeighbour(direction)) {
+					// F1: the decoded page already holds the neighbour, so a flip costs
+					// no downcall and no root descent (task 14d).
+				}
+				else if (cursorAtCurrentEntry()) {
 					refreshPage(direction);
 				}
 				else {
@@ -1308,22 +2107,33 @@ final class NativeTableStorage implements TableStorage {
 				}
 			}
 			for (;;) {
-				// A page always lists its entries in the order the ABI produced them:
-				// ascending for a forward page, descending for a reverse page. Steps
-				// inside a page therefore always move to the next index.
-				int next = position + 1;
-				if (next < entryCount) {
+				// A page lists its entries in the order the ABI produced it: ascending
+				// for a forward page, descending for a reverse page. A step in that
+				// order is +1; a step against it is -1 and only exists after a flip.
+				int step = pageDirection == direction ? 1 : -1;
+				int next = position + step;
+				if (next >= 0 && next < entryCount) {
 					position = next;
 					// The position moved, so neither direction is provably at its end.
 					forwardDone = false;
 					reverseDone = false;
 					return true;
 				}
-				if (!pageHasMore) {
-					exhausted(direction);
-					return false;
+				if (step > 0) {
+					if (!pageHasMore) {
+						exhausted(direction);
+						return false;
+					}
+					fetchPage(direction);
 				}
-				fetchPage(direction);
+				else {
+					// Ran off the opposite end of the decoded window: the neighbour is
+					// in another page, so re-anchor exclusively at the current key. This
+					// is the only flip that still costs an open.
+					long anchor = current == null ? startKey : current.getKey();
+					boolean inclusive = current == null && startInclusive;
+					openAt(anchor, inclusive, direction);
+				}
 			}
 		}
 
@@ -1335,37 +2145,200 @@ final class NativeTableStorage implements TableStorage {
 			fetchPage(direction);
 		}
 
+		/**
+		 * DA61 stepping: the anchored window is ascending, so a forward step is
+		 * {@code +1} and a reverse step is {@code -1} inside the same page. Only a
+		 * window end costs a call (forward: next page; reverse: re-open before the
+		 * window head).
+		 */
+		private boolean advanceAnchored(boolean forward) throws IOException {
+			try {
+				return advanceAnchoredInner(forward);
+			}
+			catch (OversizedAnchoredWindow oversized) {
+				// A leaf with chained bodies cannot fit one window without pinning a
+				// huge array per iterator; this iterator continues on the HEAD path.
+				anchoredOpen = false;
+				atAnchor = false;
+				clearPage();
+				releaseCursor();
+				return advance(forward);
+			}
+		}
+
+		private boolean advanceAnchoredInner(boolean forward) throws IOException {
+			byte direction = forward ? DIRECTION_FORWARD : DIRECTION_REVERSE;
+			for (;;) {
+				if (atAnchor) {
+					atAnchor = false;
+					if (forward) {
+						if (anchoredIndex < entryCount) {
+							position = anchoredIndex;
+							forwardDone = false;
+							reverseDone = false;
+							return true;
+						}
+						if (!pageHasMore) {
+							exhausted(direction);
+							return false;
+						}
+						position = entryCount - 1;
+						fetchPage(DIRECTION_FORWARD);
+						anchoredPage = false;
+						if (entryCount == 0) {
+							exhausted(direction);
+							return false;
+						}
+						position = 0;
+						forwardDone = false;
+						reverseDone = false;
+						return true;
+					}
+					int reverseStart = reverseStart();
+					if (reverseStart >= 0) {
+						position = reverseStart;
+						forwardDone = false;
+						reverseDone = false;
+						return true;
+					}
+					if (entryCount == 0 || !anchoredHasPrev) {
+						exhausted(direction);
+						return false;
+					}
+					long key = pageKeys[0];
+					if (key == Long.MIN_VALUE || !reanchorBefore(key)) {
+						exhausted(direction);
+						return false;
+					}
+					continue;
+				}
+				if (forward) {
+					int next = position + 1;
+					if (next < entryCount) {
+						position = next;
+						forwardDone = false;
+						reverseDone = false;
+						return true;
+					}
+					if (!pageHasMore) {
+						exhausted(direction);
+						return false;
+					}
+					fetchPage(DIRECTION_FORWARD);
+					anchoredPage = false;
+					if (entryCount == 0) {
+						exhausted(direction);
+						return false;
+					}
+					position = 0;
+					forwardDone = false;
+					reverseDone = false;
+					return true;
+				}
+				int previous = position - 1;
+				if (previous >= 0) {
+					position = previous;
+					forwardDone = false;
+					reverseDone = false;
+					return true;
+				}
+				boolean mayHavePrevious = anchoredPage ? anchoredHasPrev : true;
+				if (!mayHavePrevious) {
+					exhausted(direction);
+					return false;
+				}
+				long key = position >= 0 ? pageKeys[position]
+						: (entryCount > 0 ? pageKeys[0] : currentKey());
+				if (key == Long.MIN_VALUE || !reanchorBefore(key)) {
+					exhausted(direction);
+					return false;
+				}
+				continue;
+			}
+		}
+
+		/** Re-open the window holding the predecessor of {@code key}. */
+		private boolean reanchorBefore(long key) throws IOException {
+			openAnchored(key - 1, false);
+			return reverseStart() >= 0;
+		}
+
+		/**
+		 * Index of the entry a reverse step starts from: the last key that satisfies
+		 * the window's anchor predicate ({@code <= anchor} when inclusive, strictly
+		 * less otherwise), or -1 when this window has none.
+		 */
+		private int reverseStart() {
+			for (int index = Math.min(anchoredIndex, entryCount - 1); index >= 0; index--) {
+				long key = pageKeys[index];
+				if (anchoredInclusive ? key <= anchoredAnchor : key < anchoredAnchor) {
+					return index;
+				}
+			}
+			return -1;
+		}
+
+		private long currentKey() {
+			return current == null ? startKey : current.getKey();
+		}
+
 		/** Open (or re-anchor) the native cursor and take its first page. */
 		private void openAt(long anchor, boolean inclusive, byte direction) throws IOException {
+			if (anchoredOpen) {
+				try {
+					openAnchored(anchor, inclusive);
+					return;
+				}
+				catch (OversizedAnchoredWindow oversized) {
+					anchoredOpen = false;
+					atAnchor = false;
+					clearPage();
+				}
+			}
+			if (windowRead) {
+				openWindowAt(anchor, inclusive, direction);
+				return;
+			}
 			releaseCursor();
 			int rc;
 			Scratch scratch = SCRATCH.get();
 			MemorySegment page = scratch.dataAtLeast(pageCapacity);
 			try {
 				++storage.calls;
-				rc = (int) storage.lib.iterOpenH.invokeExact(storage.tableHandle, minKey,
-					maxKey, anchor, (byte) (inclusive ? 1 : 0), direction, page, pageCapacity,
-					scratch.length, scratch.intOut, scratch.found, scratch.handle);
+				if (storage.sessionHandle != 0) {
+					rc = (int) storage.lib.sessionIterOpenH.invokeExact(storage.sessionHandle,
+						minKey, maxKey, anchor, (byte) (inclusive ? 1 : 0), direction, page,
+						pageCapacity, scratch.length, scratch.intOut, scratch.found,
+						scratch.handle);
+				}
+				else {
+					rc = (int) storage.lib.iterOpenH.invokeExact(storage.tableHandle, minKey,
+						maxKey, anchor, (byte) (inclusive ? 1 : 0), direction, page, pageCapacity,
+						scratch.length, scratch.intOut, scratch.found, scratch.handle);
+				}
 			}
 			catch (Throwable t) {
-				throw abiFailure("gn_table_iter_open", t);
+				throw abiFailure(
+					storage.sessionHandle != 0 ? "gn_session_iter_open" : "gn_table_iter_open", t);
 			}
+			String openExport =
+				storage.sessionHandle != 0 ? "gn_session_iter_open" : "gn_table_iter_open";
 			long handle = scratch.handle.get(ValueLayout.JAVA_LONG, 0);
 			if (rc == GN_E_BUFFER_TOO_SMALL) {
 				if (handle == 0) {
-					throw new IOException("gn_table_iter_open: buffer-too-small without cursor");
+					throw new IOException(openExport + ": buffer-too-small without cursor");
 				}
 				cursor = handle;
 				storage.track(this);
 				pageCapacity = nextCapacity(pageCapacity,
-					scratch.length.get(ValueLayout.JAVA_INT, 0), "gn_table_iter_open");
+					scratch.length.get(ValueLayout.JAVA_INT, 0), openExport);
 				fetchPage(direction);
 				expectedModCount = modCount();
 				return;
 			}
-			check(storage.lib, rc, "gn_table_iter_open");
+			check(storage.lib, rc, openExport);
 			if (handle == 0) {
-				throw new IOException("gn_table_iter_open returned an empty cursor");
+				throw new IOException(openExport + " returned an empty cursor");
 			}
 			cursor = handle;
 			storage.track(this);
@@ -1375,6 +2348,119 @@ final class NativeTableStorage implements TableStorage {
 			// Snapshot the generation this page belongs to, so the next advance can
 			// tell a live page from one a same-table write invalidated (design §5.6).
 			expectedModCount = modCount();
+		}
+
+		/**
+		 * P5 open: one descent returns the first window of up to
+		 * {@link #WINDOW_RECORDS} records plus the cursor which continues it. The
+		 * page is a directional page, exactly like {@code gn_table_iter_open}, so
+		 * every advance rule above stays in force.
+		 */
+		private void openWindowAt(long anchor, boolean inclusive, byte direction) throws IOException {
+			releaseCursor();
+			Scratch scratch = SCRATCH.get();
+			for (;;) {
+				MemorySegment page = scratch.dataAtLeast(pageCapacity);
+				int rc;
+				try {
+					++storage.calls;
+					if (storage.sessionHandle != 0) {
+						rc = (int) storage.lib.sessionReadAtH.invokeExact(storage.sessionHandle,
+							minKey, maxKey, anchor, (byte) (inclusive ? 1 : 0), direction,
+							WINDOW_RECORDS, page, pageCapacity, scratch.length, scratch.intOut,
+							scratch.found, scratch.handle);
+					}
+					else {
+						rc = (int) storage.lib.readAtH.invokeExact(storage.tableHandle, minKey,
+							maxKey, anchor, (byte) (inclusive ? 1 : 0), direction, WINDOW_RECORDS,
+							page, pageCapacity, scratch.length, scratch.intOut, scratch.found,
+							scratch.handle);
+					}
+				}
+				catch (Throwable t) {
+					throw abiFailure(
+						storage.sessionHandle != 0 ? "gn_session_read_at" : "gn_table_read_at", t);
+				}
+				String openExport =
+					storage.sessionHandle != 0 ? "gn_session_read_at" : "gn_table_read_at";
+				long handle = scratch.handle.get(ValueLayout.JAVA_LONG, 0);
+				if (rc == GN_E_BUFFER_TOO_SMALL) {
+					// No cursor was created, so the whole open is retried.
+					pageCapacity = nextCapacity(pageCapacity,
+						scratch.length.get(ValueLayout.JAVA_INT, 0), openExport);
+					continue;
+				}
+				check(storage.lib, rc, openExport);
+				if (handle == 0) {
+					throw new IOException(openExport + " returned an empty cursor");
+				}
+				cursor = handle;
+				storage.track(this);
+				decodePage(page, scratch.length.get(ValueLayout.JAVA_INT, 0),
+					scratch.intOut.get(ValueLayout.JAVA_INT, 0),
+					scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, direction);
+				expectedModCount = modCount();
+				return;
+			}
+		}
+
+		/**
+		 * DA61 open: fetch the leaf holding {@code anchor} in ascending order and
+		 * remember where the anchor predicate lands. The window is a cache; stepping
+		 * is pure Java and only window ends cost a call.
+		 */
+		private void openAnchored(long anchor, boolean inclusive) throws IOException {
+			releaseCursor();
+			Scratch scratch = SCRATCH.get();
+			for (;;) {
+				MemorySegment page = scratch.dataAtLeast(pageCapacity);
+				int rc;
+				try {
+					++storage.calls;
+					rc = (int) storage.lib.iterOpenAnchoredH.invokeExact(storage.tableHandle,
+						minKey, maxKey, anchor, (byte) (inclusive ? 1 : 0), page, pageCapacity,
+						scratch.length, scratch.intOut, scratch.found, scratch.flag2,
+						scratch.intOut2, scratch.handle);
+				}
+				catch (Throwable t) {
+					throw abiFailure("gn_table_iter_open_anchored", t);
+				}
+				long handle = scratch.handle.get(ValueLayout.JAVA_LONG, 0);
+				if (rc == GN_E_BUFFER_TOO_SMALL) {
+					// The whole window must fit: retry the open with a larger buffer.
+					if (handle != 0) {
+						storage.closeCursor(handle);
+					}
+					int required = scratch.length.get(ValueLayout.JAVA_INT, 0);
+					if (required > MAX_ANCHORED_WINDOW || required <= pageCapacity) {
+						// Chained bodies can make one leaf arbitrarily large; the HEAD
+						// directional page bounds the cost per iterator instead.
+						throw new OversizedAnchoredWindow();
+					}
+					pageCapacity = nextCapacity(pageCapacity, required,
+						"gn_table_iter_open_anchored");
+					continue;
+				}
+				check(storage.lib, rc, "gn_table_iter_open_anchored");
+				if (handle == 0) {
+					throw new IOException("gn_table_iter_open_anchored returned an empty cursor");
+				}
+				cursor = handle;
+				storage.track(this);
+				decodePage(page, scratch.length.get(ValueLayout.JAVA_INT, 0),
+					scratch.intOut.get(ValueLayout.JAVA_INT, 0),
+					scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, DIRECTION_FORWARD);
+				atAnchor = true;
+				anchoredIndex = scratch.intOut2.get(ValueLayout.JAVA_INT, 0);
+				anchoredHasPrev = scratch.flag2.get(ValueLayout.JAVA_BYTE, 0) != 0;
+				anchoredPage = true;
+				anchoredAnchor = anchor;
+				anchoredInclusive = inclusive;
+				forwardDone = false;
+				reverseDone = false;
+				expectedModCount = modCount();
+				return;
+			}
 		}
 
 		/** {@link Table#modCount} of the owning table; 0 without an owner. */
@@ -1390,24 +2476,35 @@ final class NativeTableStorage implements TableStorage {
 				int rc;
 				try {
 					++storage.calls;
-					rc = (int) storage.lib.iterNextPageH.invokeExact(cursor, direction, page,
-						pageCapacity, scratch.length, scratch.intOut, scratch.found);
+					if (windowRead) {
+						rc = (int) storage.lib.readWindowH.invokeExact(cursor, direction,
+							WINDOW_RECORDS, page, pageCapacity, scratch.length, scratch.intOut,
+							scratch.found);
+					}
+					else {
+						rc = (int) storage.lib.iterNextPageH.invokeExact(cursor, direction, page,
+							pageCapacity, scratch.length, scratch.intOut, scratch.found);
+					}
 				}
 				catch (Throwable t) {
-					throw abiFailure("gn_table_iter_next_page", t);
+					throw abiFailure(windowRead ? "gn_table_read_window" : "gn_table_iter_next_page",
+						t);
 				}
 				if (rc == GN_E_BUFFER_TOO_SMALL) {
 					pageCapacity = nextCapacity(pageCapacity,
-						scratch.length.get(ValueLayout.JAVA_INT, 0), "gn_table_iter_next_page");
+						scratch.length.get(ValueLayout.JAVA_INT, 0),
+						windowRead ? "gn_table_read_window" : "gn_table_iter_next_page");
 					continue;
 				}
-				check(storage.lib, rc, "gn_table_iter_next_page");
+				check(storage.lib, rc,
+					windowRead ? "gn_table_read_window" : "gn_table_iter_next_page");
 				decodePage(page, scratch.length.get(ValueLayout.JAVA_INT, 0),
 					scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 					scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, direction);
 				// Every anchored page belongs to the generation observed here, so a
 				// same-table write after this point forces a relocation on the next
 				// advance (design §5.6).
+				anchoredPage = false;
 				expectedModCount = modCount();
 				return;
 			}
@@ -1431,7 +2528,9 @@ final class NativeTableStorage implements TableStorage {
 				throw new IOException("invalid iterator page entry count " + count +
 					" for " + bytes + " bytes");
 			}
-			ensurePageCapacity(pageCapacity);
+			// Size the iterator-owned copy by the bytes actually received, not by the
+			// requested capacity: a window plane can be much larger than one page.
+			ensurePageCapacity(bytes);
 			MemorySegment.copy(page, 0, pageBytesSegment, 0, bytes);
 			ensureEntryCapacity(count);
 
@@ -1459,7 +2558,23 @@ final class NativeTableStorage implements TableStorage {
 		}
 
 		private void ensurePageCapacity(int capacity) {
-			if (pageBytes == null || pageBytes.length < capacity) {
+			if (pageBytes == null) {
+				pageBytes = capacity <= INITIAL_PAGE_BUFFER ? acquirePageBuffer() : new byte[capacity];
+				pageBytesSegment = MemorySegment.ofArray(pageBytes);
+				if (pageBytes.length == INITIAL_PAGE_BUFFER) {
+					pageLease = new PageLease(pageBytes);
+					pageCleanable = PAGE_BUFFER_CLEANER.register(this, pageLease);
+				}
+			}
+			if (pageBytes.length < capacity) {
+				PageLease lease = pageLease;
+				pageLease = null;
+				if (lease != null) {
+					releasePageBuffer(lease.take());
+				}
+				else {
+					releasePageBuffer(pageBytes);
+				}
 				pageBytes = new byte[capacity];
 				pageBytesSegment = MemorySegment.ofArray(pageBytes);
 			}

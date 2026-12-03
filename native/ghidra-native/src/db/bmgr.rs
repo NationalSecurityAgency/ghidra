@@ -24,10 +24,12 @@
 //!   deliberately omits.  They fail with an explicit `IllegalState`, never with
 //!   `todo!()`.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::bfile::{BufInfo, BufferFile};
@@ -316,6 +318,11 @@ pub struct Node {
     pub modified: bool,
     pub is_dirty: bool,
     pub snapshot_taken: [bool; 2],
+    /// Monotonic stamp of the bytes this version holds. A page image cached
+    /// outside BufferMgr is valid only while the current version's stamp is
+    /// unchanged; every dirty release re-stamps, and undo/redo make a different
+    /// (already stamped) version current.
+    pub stamp: u64,
 }
 
 impl Node {
@@ -337,6 +344,7 @@ impl Node {
             modified: false,
             is_dirty: false,
             snapshot_taken: [false, false],
+            stamp: 0,
         }
     }
 
@@ -358,6 +366,67 @@ pub struct CacheStats {
 /* ------------------------------------------------------------------ *
  * The buffer manager
  * ------------------------------------------------------------------ */
+
+/// Live native buffer managers grouped by canonical source path.
+///
+/// A native table engine keeps a cross-operation page-image cache that is only
+/// coherent while it is the single writer of the file (`l1-bplus-tree-design.md`
+/// §15.1). Two managers over one file each hold their own memory cache, so a
+/// write through one is invisible to the other's `mod_count`; the image cache
+/// must therefore be off whenever the count exceeds one.
+static SHARED_PATHS: LazyLock<Mutex<HashMap<PathBuf, Arc<AtomicUsize>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn lock<T>(cell: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    cell.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+/// One manager's registration in [`SHARED_PATHS`]; dropped with its `Bm`.
+struct PathShare {
+    key: PathBuf,
+    count: Arc<AtomicUsize>,
+}
+
+impl PathShare {
+    /// Register `path` for a manager that is opening. Canonicalisation failures
+    /// (e.g. a path that does not exist yet) fall back to the literal path so a
+    /// later manager naming the same file still matches.
+    fn register(path: &Path) -> PathShare {
+        let key = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let count = {
+            let mut paths = lock(&SHARED_PATHS);
+            Arc::clone(
+                paths
+                    .entry(key.clone())
+                    .or_insert_with(|| Arc::new(AtomicUsize::new(0))),
+            )
+        };
+        count.fetch_add(1, Ordering::AcqRel);
+        PathShare { key, count }
+    }
+
+    fn handles(&self) -> usize {
+        self.count.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for PathShare {
+    fn drop(&mut self) {
+        // Decrement and prune under the registry lock so a manager opening the
+        // same file can never install a fresh counter between the two steps.
+        let mut paths = lock(&SHARED_PATHS);
+        match paths.get(&self.key) {
+            Some(current) if Arc::ptr_eq(current, &self.count) => {
+                if current.fetch_sub(1, Ordering::AcqRel) <= 1 {
+                    paths.remove(&self.key);
+                }
+            }
+            _ => {
+                self.count.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+    }
+}
 
 /// Native `BufferMgr` state (recon §2.3).
 pub struct Bm {
@@ -382,7 +451,18 @@ pub struct Bm {
     current_checkpoint: i32,
 
     lock_count: i32,
+    /// Transaction-scoped page pins (L1′ step 3). A pinned page stays locked in
+    /// the cache and reports no page version, so an imaged page is served
+    /// without a version lookup. `pin_limit == 0` disables the mode.
+    pinned: HashMap<i32, u64>,
+    pin_limit: usize,
+    /// Bumped on every flush so engine-local pin mirrors can reset without a
+    /// second shared structure.
+    pin_epoch: u64,
     mod_count: i64,
+    /// Monotonic source of [`Node::stamp`] values. A cached page image is valid
+    /// only while the page's current stamp still matches the one it recorded.
+    page_clock: u64,
     cache_size: i32,
     buffers_on_hand: i32,
     free_buffers: Vec<Vec<u8>>,
@@ -390,6 +470,10 @@ pub struct Bm {
     /// [`Bm::copy_buffer_into`], waiting to be filled by the next
     /// [`Bm::release_buffer`] instead of allocating a fresh `Vec` per call.
     pooled_planes: Vec<Vec<u8>>,
+    /// A page plane handed over by [`Bm::release_buffer_owned`] and consumed by
+    /// the `plane_from` of that same release, so a whole-page dirty return does
+    /// not copy the node's bytes into a pooled plane.
+    pending_owned_plane: Option<Vec<u8>>,
     cache_hits: i64,
     cache_misses: i64,
     low_water_mark: i32,
@@ -400,6 +484,9 @@ pub struct Bm {
 
     source: Option<BufferFile>,
     source_path: Option<PathBuf>,
+    /// Registration of `source_path` in [`SHARED_PATHS`]; `None` for an
+    /// in-memory cache manager with no source file.
+    share: Option<PathShare>,
     disposed: bool,
     #[cfg(test)]
     cache_write_fail_at: Option<usize>,
@@ -478,6 +565,9 @@ impl Bm {
             0
         };
 
+        // Registered for the whole lifetime of this manager; the drop of the
+        // registration removes it from the per-path count.
+        let share = source_path.map(PathShare::register);
         let mut bm = Bm {
             buffer_size,
             max_checkpoints,
@@ -501,11 +591,16 @@ impl Bm {
             // reports false on a fresh manager.
             current_checkpoint: -1,
             lock_count: 0,
+            pinned: HashMap::new(),
+            pin_limit: 0,
+            pin_epoch: 0,
             mod_count: 0,
+            page_clock: 0,
             cache_size: 0,
             buffers_on_hand: 0,
             free_buffers: Vec::new(),
             pooled_planes: Vec::new(),
+            pending_owned_plane: None,
             cache_hits: 0,
             cache_misses: 0,
             low_water_mark: 0,
@@ -514,6 +609,7 @@ impl Bm {
             has_non_undoable_changes: false,
             source,
             source_path: source_path.map(|p| p.to_path_buf()),
+            share,
             disposed: false,
             #[cfg(test)]
             cache_write_fail_at: None,
@@ -596,6 +692,8 @@ impl Bm {
         }
         self.disposed = true;
         self.has_non_undoable_changes = false;
+        self.pinned.clear();
+        self.pin_epoch = self.pin_epoch.wrapping_add(1);
         self.delete_cache_file();
         if let Some(mut src) = self.source.take() {
             if !src.is_read_only() {
@@ -632,6 +730,12 @@ impl Bm {
         self.buffer_size
     }
 
+    /// Number of buffer planes the cache can ever grow to. Read-lease pin
+    /// budgets are derived from this so a lease can never exhaust the manager.
+    pub fn max_cache_pages(&self) -> usize {
+        self.max_cache_size.max(1) as usize
+    }
+
     #[cfg(test)]
     pub fn fail_next_dirty_release_after_io(&mut self) {
         self.fail_next_dirty_release_after_io = true;
@@ -661,6 +765,20 @@ impl Bm {
 
     pub fn source_path(&self) -> Option<&Path> {
         self.source_path.as_deref()
+    }
+
+    /// Number of live native managers registered on this manager's source file
+    /// (0 for an in-memory cache manager with no source file).
+    pub fn shared_handle_count(&self) -> usize {
+        self.share.as_ref().map_or(0, PathShare::handles)
+    }
+
+    /// True when another native manager is open on the same source file. A
+    /// native table engine must not use its cross-operation image cache then:
+    /// the two managers do not share a `mod_count`, so neither can observe the
+    /// other's writes.
+    pub fn is_shared(&self) -> bool {
+        self.shared_handle_count() > 1
     }
 
     pub fn cache_file_path(&self) -> &Path {
@@ -724,6 +842,110 @@ impl Bm {
 
     pub fn mod_count(&self) -> i64 {
         self.mod_count
+    }
+
+    /// Stamp of the current version of `id`, or `None` when the manager has no
+    /// readable version for it. A page image cached outside BufferMgr is valid
+    /// only while this value is unchanged. Unlike `mod_count`, the stamp is per
+    /// page, so a write to another table's page does not invalidate this one.
+    pub fn page_version(&self, id: i32) -> Option<u64> {
+        // A pinned page cannot be replaced or dirty-released until the pin set
+        // is flushed, so the version recorded at pin time stays valid and costs
+        // one hash lookup instead of the two below.
+        if let Some(version) = self.pinned.get(&id) {
+            return Some(*version);
+        }
+        let head = self.table_get(id)?;
+        let current = self.nodes[head].next_version?;
+        Some(self.nodes[current].stamp)
+    }
+
+    /* ---- L1′ step 3: transaction-scoped page pins ---- */
+
+    /// Enable transaction pinning with at most `limit` pages; `0` disables and
+    /// flushes. The caller (a table session) sets this from its own switch.
+    pub fn set_pin_limit(&mut self, limit: usize) -> BmResult<()> {
+        self.pin_limit = limit;
+        if limit == 0 {
+            self.unpin_all();
+        }
+        Ok(())
+    }
+
+    pub fn pin_limit(&self) -> usize {
+        self.pin_limit
+    }
+
+    pub fn pinned_count(&self) -> usize {
+        self.pinned.len()
+    }
+
+    pub fn pin_epoch(&self) -> u64 {
+        self.pin_epoch
+    }
+
+    /// Pin an already-cached page until the next flush. Never loads from the
+    /// source file: pinning must not turn a cache hit into I/O. Returns true
+    /// when the page is now pinned; false when pinning is disabled, the page is
+    /// not cached, or the pin set is full.
+    pub fn pin_buffer_cached(&mut self, id: i32) -> bool {
+        if self.pin_limit == 0 {
+            return false;
+        }
+        if self.pinned.contains_key(&id) {
+            return true;
+        }
+        if self.pinned.len() >= self.pin_limit {
+            return false;
+        }
+        let Ok(Some(node)) = self.get_cached_buffer_node(id) else {
+            return false;
+        };
+        let nodes = &self.nodes[node];
+        if nodes.locked || nodes.empty || nodes.buf_empty || nodes.buffer.is_none() {
+            return false;
+        }
+        // Record the version this pin freezes. Only a readable version can be
+        // pinned; an unversioned page keeps the per-operation path.
+        let Some(current) = self.nodes[node].next_version else {
+            return false;
+        };
+        let version = self.nodes[current].stamp;
+        self.nodes[node].locked = true;
+        self.lock_count += 1;
+        self.pinned.insert(id, version);
+        true
+    }
+
+    /// Release every transaction pin. Idempotent and safe at any boundary
+    /// (checkpoint, undo, redo, save, close), so `lock_count` can return to zero.
+    pub fn unpin_all(&mut self) {
+        let ids: Vec<i32> = self.pinned.drain().map(|(id, _)| id).collect();
+        for id in ids {
+            // The pin was taken on the current version node, not the chain head.
+            let node = self.get_cached_buffer_node(id).ok().flatten();
+            if let Some(node) = node {
+                if self.nodes[node].locked {
+                    self.nodes[node].locked = false;
+                    self.lock_count -= 1;
+                }
+            }
+        }
+        self.pin_epoch = self.pin_epoch.wrapping_add(1);
+    }
+
+    /// Drop one pin, used before handing its plane back to a write path.
+    fn unpin_buffer(&mut self, id: i32) {
+        if self.pinned.remove(&id).is_some() {
+            let node = self.get_cached_buffer_node(id).ok().flatten();
+            if let Some(node) = node {
+                if self.nodes[node].locked {
+                    self.nodes[node].locked = false;
+                    self.lock_count -= 1;
+                }
+            }
+            self.pin_epoch = self.pin_epoch.wrapping_add(1);
+        }
     }
 
     /// JavaBufferMgr.java:1237 — `currentCheckpoint != 0 || currentCheckpointHead
@@ -958,7 +1180,7 @@ impl Bm {
 
     /// Keep `buf` for reuse by the next [`Bm::release_buffer`] (see
     /// [`MAX_POOLED_PLANES`]).  Planes of any other size are simply dropped.
-    fn pool_plane(&mut self, buf: Vec<u8>) {
+    pub(crate) fn pool_plane(&mut self, buf: Vec<u8>) {
         if buf.len() == self.buffer_size.max(0) as usize
             && self.pooled_planes.len() < MAX_POOLED_PLANES
         {
@@ -970,6 +1192,9 @@ impl Bm {
     /// when one is available, a fresh allocation otherwise.  This is the single
     /// copy `release_buffer` makes; the FFI layer no longer copies on its side.
     fn plane_from(&mut self, data: &[u8]) -> Vec<u8> {
+        if let Some(buf) = self.pending_owned_plane.take() {
+            return buf;
+        }
         match self.pooled_planes.pop() {
             Some(mut buf) if buf.len() == data.len() => {
                 buf.copy_from_slice(data);
@@ -1152,6 +1377,9 @@ impl Bm {
         if self.index_provider.is_free(id) {
             return Err(BmError::io(format!("Invalid buffer: {}", id)));
         }
+        // A pinned page is released before its plane is handed to a write path;
+        // reads normally never reach here because the image store serves them.
+        self.unpin_buffer(id);
         let node = self.get_buffer_node(id, true)?;
         if self.nodes[node].empty || self.nodes[node].buf_empty || self.nodes[node].buffer.is_none() {
             return Err(BmError::io(format!("Invalid buffer: {}", id)));
@@ -1226,7 +1454,42 @@ impl Bm {
     /// `releaseBuffer(DataBuffer buf)` — `dirty` / `empty` are decided by the
     /// caller from its `DataBuffer` (recon R2); the native side never
     /// re-derives them.
+    /// Release a buffer whose page plane the caller already owns. The plane is
+    /// moved into the cache as-is; `plane_from` consumes it instead of copying.
+    pub(crate) fn release_buffer_owned(
+        &mut self,
+        id: i32,
+        data: Vec<u8>,
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        self.pending_owned_plane = Some(data);
+        let result = self.release_buffer(id, &[], dirty, empty);
+        self.pending_owned_plane = None;
+        result
+    }
+
     pub fn release_buffer(
+        &mut self,
+        id: i32,
+        data: &[u8],
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        self.release_buffer_impl(id, data, dirty, empty)
+    }
+
+    fn release_buffer_impl(
+        &mut self,
+        id: i32,
+        data: &[u8],
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        self.release_buffer_inner(id, data, dirty, empty)
+    }
+
+    fn release_buffer_inner(
         &mut self,
         id: i32,
         data: &[u8],
@@ -1263,7 +1526,12 @@ impl Bm {
         e
     }
 
-    fn release_clean_buffer(&mut self, id: i32, data: &[u8], empty: bool) -> BmResult<()> {
+    fn release_clean_buffer(
+        &mut self,
+        id: i32,
+        data: &[u8],
+        empty: bool,
+    ) -> BmResult<()> {
         let node = match self.get_cached_buffer_node(id)? {
             Some(n) if self.nodes[n].locked => n,
             _ => return Err(BmError::illegal_state("Invalid buffer state")),
@@ -1275,7 +1543,12 @@ impl Bm {
         self.return_to_cache(node, plane)
     }
 
-    fn release_dirty_buffer(&mut self, id: i32, data: &[u8], empty: bool) -> BmResult<()> {
+    fn release_dirty_buffer(
+        &mut self,
+        id: i32,
+        data: &[u8],
+        empty: bool,
+    ) -> BmResult<()> {
         let existing = self.get_cached_buffer_node(id)?;
         if let Some(n) = existing {
             if !self.nodes[n].locked {
@@ -1320,6 +1593,10 @@ impl Bm {
         self.nodes[node].empty = empty;
         self.nodes[node].buf_empty = empty;
         self.nodes[node].locked = false;
+        // New bytes (or an empty page) become current: any cached image taken
+        // from the previous version must miss on its next lookup.
+        self.page_clock += 1;
+        self.nodes[node].stamp = self.page_clock;
 
         // Deleted buffer ids go back on the free stack (I5).
         if empty {
@@ -1368,6 +1645,9 @@ impl Bm {
     /// `startCheckpoint` (BufferMgr.java:1230).  Copied verbatim.
     pub fn checkpoint(&mut self) -> BmResult<bool> {
         self.check_recovery_target()?;
+        // Transaction pins are flushed at the commit boundary. Doing it here,
+        // rather than trusting each caller, is what guarantees lock_count zero.
+        self.unpin_all();
         if self.current_checkpoint_head.is_none() {
             return Ok(false);
         }
@@ -1496,6 +1776,7 @@ impl Bm {
     /// unconditionally in Java (:1355-1358) because it has no failure mode.
     pub fn undo(&mut self, redoable: bool) -> BmResult<bool> {
         self.check_recovery_target()?;
+        self.unpin_all();
         if self.lock_count != 0 {
             return Err(BmError::illegal_state(format!(
                 "Can't undo with locked buffers ({} locks found)",
@@ -1597,6 +1878,7 @@ impl Bm {
     /// (:1433-1439) is unconditional in Java and has no guard here.
     pub fn redo(&mut self) -> BmResult<bool> {
         self.check_recovery_target()?;
+        self.unpin_all();
         if self.lock_count != 0 {
             return Err(BmError::illegal_state(format!(
                 "Can't redo with locked buffers ({} locks found)",
@@ -2015,6 +2297,7 @@ impl Bm {
         if self.disposed {
             return Err(BmError::closed("Buffer manager is closed"));
         }
+        self.unpin_all();
         if self.source.is_none() {
             return Err(BmError::io("Save not allowed"));
         }
@@ -2033,6 +2316,7 @@ impl Bm {
         if self.disposed {
             return Err(BmError::closed("Buffer manager is closed"));
         }
+        self.unpin_all();
         if self.corrupted_state {
             return Err(BmError::io("Corrupted BufferMgr state"));
         }

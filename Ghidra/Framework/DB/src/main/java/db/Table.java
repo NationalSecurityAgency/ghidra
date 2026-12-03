@@ -31,6 +31,8 @@ import ghidra.util.task.TaskMonitor;
  */
 public class Table {
 
+
+
 	private DBHandle db;
 
 	private TableRecord tableRecord;
@@ -239,14 +241,27 @@ public class Table {
 	 * changed by the masterTable.  This method is called via the MasterTable
 	 * following an undo or redo.
 	 * <p>
-	 * Only the metadata is refreshed. The native storage is deliberately kept:
-	 * a native put/delete updates the root through this same callback, so closing
-	 * the storage here would drop the handle after every write. A reload which
-	 * really invalidates the root goes through {@link DBHandle#reloadTables()},
-	 * which calls {@link #resetNativeStorage()}.
+	 * A root change under a live native storage drops that storage: the native
+	 * engine keeps its own root and its own page images, so silently adopting a
+	 * new master root would make it traverse and cache pages of the old tree.
+	 * The next operation re-selects and re-opens at the new root. A reload which
+	 * replaces the buffer manager generation still goes through
+	 * {@link DBHandle#reloadTables()}, which calls {@link #resetNativeStorage()}
+	 * for every table.
 	 */
 	void tableRecordChanged() {
-		rootBufferId = tableRecord.getRootBufferId();
+		int newRootBufferId = tableRecord.getRootBufferId();
+		if (nativeStorage != null) {
+			if (nativeStorage.tracksOwnRoot() && newRootBufferId != rootBufferId) {
+				resetNativeStorage();
+			}
+			else {
+				// An undo/redo can restore page bytes without a write through the
+				// native engine, so its record views must be dropped explicitly.
+				nativeStorage.invalidateViews();
+			}
+		}
+		rootBufferId = newRootBufferId;
 		recordCount = tableRecord.getRecordCount();
 		maximumKey = tableRecord.getMaxKey();
 		++modCount;
@@ -837,25 +852,83 @@ public class Table {
 	 * @return true if record exists with key, else false.
 	 * @throws IOException thrown if IO error occurs
 	 */
-	public boolean hasRecord(long key) throws IOException {
+	/**
+	 * True when a key-range boundary can be answered without materializing a
+	 * cursor (task 14d-2). Lets address-key helpers skip an empty iterator when
+	 * the native probe is switched on.
+	 * @return true when {@link #firstKeyInRange}/{@link #lastKeyInRange} are probe backed
+	 * @throws IOException throw if an IO Error occurs
+	 */
+	public boolean supportsKeyRangeProbe() throws IOException {
+		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			return storage != null && storage.supportsKeyRangeProbe();
+		}
+	}
+
+	/**
+	 * Smallest primary key in the inclusive range, or null when the range is
+	 * empty. This is a boundary probe, not an iteration: it never returns a
+	 * record body.
+	 * @param minKey minimum key (inclusive)
+	 * @param maxKey maximum key (inclusive)
+	 * @return smallest key in range, or null
+	 * @throws IOException throw if an IO Error occurs
+	 */
+	public Long firstKeyInRange(long minKey, long maxKey) throws IOException {
 		synchronized (db) {
 			TableStorage storage = getNativeStorage();
 			if (storage != null) {
-				return storage.has(key);
+				return storage.firstKeyInRange(minKey, maxKey);
 			}
-			if (rootBufferId < 0) {
-				return false;
-			}
-			boolean result = false;
-			try {
-				LongKeyRecordNode leaf = nodeMgr.getLongKeyNode(rootBufferId).getLeafNode(key);
-				result = leaf.getKeyIndex(key) >= 0;
-			}
-			finally {
-				nodeMgr.releaseNodes();
-			}
-			return result;
+			RecordIterator iterator = iterator(minKey, maxKey, minKey);
+			return iterator.hasNext() ? iterator.next().getKey() : null;
 		}
+	}
+
+	/**
+	 * Largest primary key in the inclusive range, or null when the range is
+	 * empty. Uses the reverse position of a storage iterator, or a forward scan
+	 * on the pure Java path.
+	 * @param minKey minimum key (inclusive)
+	 * @param maxKey maximum key (inclusive)
+	 * @return largest key in range, or null
+	 * @throws IOException throw if an IO Error occurs
+	 */
+	public Long lastKeyInRange(long minKey, long maxKey) throws IOException {
+		synchronized (db) {
+			TableStorage storage = getNativeStorage();
+			if (storage != null) {
+				return storage.lastKeyInRange(minKey, maxKey);
+			}
+			RecordIterator iterator = iterator(minKey, maxKey, minKey);
+			Long last = null;
+			while (iterator.hasNext()) {
+				last = iterator.next().getKey();
+			}
+			return last;
+		}
+	}
+
+	public boolean hasRecord(long key) throws IOException {
+			synchronized (db) {
+				TableStorage storage = getNativeStorage();
+				if (storage != null) {
+					return storage.has(key);
+				}
+				if (rootBufferId < 0) {
+					return false;
+				}
+				boolean result = false;
+				try {
+					LongKeyRecordNode leaf = nodeMgr.getLongKeyNode(rootBufferId).getLeafNode(key);
+					result = leaf.getKeyIndex(key) >= 0;
+				}
+				finally {
+					nodeMgr.releaseNodes();
+				}
+				return result;
+			}
 	}
 
 	/**
@@ -896,22 +969,22 @@ public class Table {
 	 * @throws IOException throw if an IO Error occurs
 	 */
 	public DBRecord getRecord(long key) throws IOException {
-		synchronized (db) {
-			TableStorage storage = getNativeStorage();
-			if (storage != null) {
-				return storage.get(key);
+			synchronized (db) {
+				TableStorage storage = getNativeStorage();
+				if (storage != null) {
+					return storage.get(key);
+				}
+				if (rootBufferId < 0) {
+					return null;
+				}
+				try {
+					LongKeyRecordNode leaf = nodeMgr.getLongKeyNode(rootBufferId).getLeafNode(key);
+					return leaf.getRecord(key, schema);
+				}
+				finally {
+					nodeMgr.releaseNodes();
+				}
 			}
-			if (rootBufferId < 0) {
-				return null;
-			}
-			try {
-				LongKeyRecordNode leaf = nodeMgr.getLongKeyNode(rootBufferId).getLeafNode(key);
-				return leaf.getRecord(key, schema);
-			}
-			finally {
-				nodeMgr.releaseNodes();
-			}
-		}
 	}
 
 	/**
@@ -1182,20 +1255,20 @@ public class Table {
 	 * @throws IOException throw if an IO Error occurs
 	 */
 	public void putRecord(DBRecord record) throws IOException {
-		synchronized (db) {
-			db.checkTransaction();
-			TableStorage storage = getNativeStorage();
-			if (storage != null) {
-				putNativeRecord(storage, record);
-			}
-			else if (schema.useLongKeyNodes()) {
-				putLongKeyRecord(record);
-			}
-			else {
-				putFieldKeyRecord(record);
-			}
+			synchronized (db) {
+				db.checkTransaction();
+				TableStorage storage = getNativeStorage();
+				if (storage != null) {
+					putNativeRecord(storage, record);
+				}
+				else if (schema.useLongKeyNodes()) {
+					putLongKeyRecord(record);
+				}
+				else {
+					putFieldKeyRecord(record);
+				}
 
-		}
+			}
 	}
 
 	/**
@@ -1212,17 +1285,23 @@ public class Table {
 		++modCount;
 		long recKey = record.getKey();
 
+		TableStorage.PutResult result;
 		if (isIndexed) {
-			DBRecord oldRecord = storage.get(recKey);
-			if (oldRecord != null) {
-				updatedRecord(oldRecord, record);
-			}
-			else {
-				insertedRecord(record);
-			}
+			// The storage reads the replaced record first and runs the observer
+			// before the primary write; both happen under the DBHandle lock held by
+			// putRecord, so a concurrent writer can not slip between the two.
+			result = storage.put(record, oldRecord -> {
+				if (oldRecord == null) {
+					insertedRecord(record);
+				}
+				else {
+					updatedRecord(oldRecord, record);
+				}
+			});
 		}
-
-		TableStorage.PutResult result = storage.put(record);
+		else {
+			result = storage.put(record);
+		}
 
 		if (rootBufferId != result.rootBufferId) {
 			rootBufferId = result.rootBufferId;
@@ -1341,50 +1420,50 @@ public class Table {
 	 * @throws IOException throw if an IO Error occurs
 	 */
 	public boolean deleteRecord(long key) throws IOException {
-		synchronized (db) {
-			db.checkTransaction();
-			boolean result = false;
+			synchronized (db) {
+				db.checkTransaction();
+				boolean result = false;
 
-			if (rootBufferId < 0) {
-				return false;
-			}
-			if (!schema.useLongKeyNodes()) {
-				throw new IllegalArgumentException("Field key required");
-			}
-			TableStorage storage = getNativeStorage();
-			if (storage != null) {
-				return deleteNativeRecord(storage, key);
-			}
-			try {
-				++modCount;
-				LongKeyNode rootNode = nodeMgr.getLongKeyNode(rootBufferId);
-				LongKeyRecordNode leaf = rootNode.getLeafNode(key);
-				rootNode = leaf.deleteRecord(key, isIndexed ? this : null);
+				if (rootBufferId < 0) {
+					return false;
+				}
+				if (!schema.useLongKeyNodes()) {
+					throw new IllegalArgumentException("Field key required");
+				}
+				TableStorage storage = getNativeStorage();
+				if (storage != null) {
+					return deleteNativeRecord(storage, key);
+				}
+				try {
+					++modCount;
+					LongKeyNode rootNode = nodeMgr.getLongKeyNode(rootBufferId);
+					LongKeyRecordNode leaf = rootNode.getLeafNode(key);
+					rootNode = leaf.deleteRecord(key, isIndexed ? this : null);
 
-				if (rootNode != null) {
-					int id = rootNode.getBufferId();
-					if (rootBufferId != id) {
-						rootBufferId = id;
+					if (rootNode != null) {
+						int id = rootNode.getBufferId();
+						if (rootBufferId != id) {
+							rootBufferId = id;
+							tableRecord.setRootBufferId(rootBufferId);
+						}
+					}
+					else {
+						rootBufferId = -1;
 						tableRecord.setRootBufferId(rootBufferId);
 					}
-				}
-				else {
-					rootBufferId = -1;
-					tableRecord.setRootBufferId(rootBufferId);
-				}
 
-			}
-			finally {
-				// Release node buffers and update record count
-				int delta = nodeMgr.releaseNodes();
-				if (delta != 0) {
-					result = true;
-					recordCount += delta;
-					tableRecord.setRecordCount(recordCount);
 				}
+				finally {
+					// Release node buffers and update record count
+					int delta = nodeMgr.releaseNodes();
+					if (delta != 0) {
+						result = true;
+						recordCount += delta;
+						tableRecord.setRecordCount(recordCount);
+					}
+				}
+				return result;
 			}
-			return result;
-		}
 	}
 
 	/**
@@ -1475,6 +1554,17 @@ public class Table {
 		return keys;
 	}
 
+	/** True when the native table holds any key at or before {@code endKey}. */
+	private boolean nativeAnyKeyAtOrBefore(TableStorage storage, long endKey) throws IOException {
+		RecordIterator iterator = storage.iterator(Long.MIN_VALUE, endKey, Long.MIN_VALUE, true, true);
+		try {
+			return iterator.hasNext();
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+	}
+
 	/**
 	 * Read one record through a one-shot native iterator (requires DBHandle lock).
 	 * <p>
@@ -1490,17 +1580,7 @@ public class Table {
 	 */
 	private DBRecord getNativeRecordAt(TableStorage storage, long startKey, boolean inclusive,
 			boolean forward) throws IOException {
-		RecordIterator iterator = storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey,
-			inclusive, forward);
-		try {
-			if (forward) {
-				return iterator.hasNext() ? iterator.next() : null;
-			}
-			return iterator.hasPrevious() ? iterator.previous() : null;
-		}
-		finally {
-			storage.closeIterator(iterator);
-		}
+		return storage.getRecordAt(startKey, inclusive, forward);
 	}
 
 	/**
@@ -1595,6 +1675,13 @@ public class Table {
 						break; // the storage reported an empty tree
 					}
 					result |= deleteNativeRecord(storage, key);
+				}
+				if (!result) {
+					// Match the Java node path: a range at or beyond the first
+					// key counts as processed even when it holds no record (the
+					// Java iterator sets result=true as soon as the start key is
+					// past the first key).
+					result = nativeAnyKeyAtOrBefore(storage, endKey);
 				}
 				return result;
 			}
@@ -2260,8 +2347,8 @@ public class Table {
 		synchronized (db) {
 			TableStorage storage = getNativeStorage();
 			if (storage != null) {
-				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, Long.MIN_VALUE, true,
-					true);
+				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE,
+					Long.MIN_VALUE, true, true);
 			}
 			if (schema.useLongKeyNodes()) {
 				return new LongKeyRecordIterator();
@@ -2284,7 +2371,8 @@ public class Table {
 			}
 			TableStorage storage = getNativeStorage();
 			if (storage != null) {
-				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey, true, true);
+				return 
+					storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey, true, true);
 			}
 			return new LongKeyRecordIterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey);
 		}
@@ -2325,8 +2413,8 @@ public class Table {
 		synchronized (db) {
 			TableStorage storage = getNativeStorage();
 			if (storage != null) {
-				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE, longKey(startKey), true,
-					true);
+				return storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE,
+					longKey(startKey), true, true);
 			}
 			if (schema.useLongKeyNodes()) {
 				return new LongKeyRecordIterator(Long.MIN_VALUE, Long.MAX_VALUE,
@@ -2376,8 +2464,8 @@ public class Table {
 			}
 			TableStorage storage = getNativeStorage();
 			if (storage != null) {
-				return new NativeLongKeyIterator(storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE,
-					Long.MIN_VALUE, true, true));
+				return new NativeLongKeyIterator(storage, Long.MIN_VALUE, Long.MAX_VALUE,
+					Long.MIN_VALUE);
 			}
 			return new LongKeyIterator();
 		}
@@ -2397,8 +2485,7 @@ public class Table {
 			}
 			TableStorage storage = getNativeStorage();
 			if (storage != null) {
-				return new NativeLongKeyIterator(storage.iterator(Long.MIN_VALUE, Long.MAX_VALUE,
-					startKey, true, true));
+				return new NativeLongKeyIterator(storage, Long.MIN_VALUE, Long.MAX_VALUE, startKey);
 			}
 			return new LongKeyIterator(Long.MIN_VALUE, Long.MAX_VALUE, startKey);
 		}
@@ -2421,8 +2508,7 @@ public class Table {
 			}
 			TableStorage storage = getNativeStorage();
 			if (storage != null) {
-				return new NativeLongKeyIterator(storage.iterator(minKey, maxKey, startKey, true,
-					true));
+				return new NativeLongKeyIterator(storage, minKey, maxKey, startKey);
 			}
 			return new LongKeyIterator(minKey, maxKey, startKey);
 		}
@@ -3137,25 +3223,45 @@ public class Table {
 	 */
 	private static class NativeLongKeyIterator implements DBLongIterator {
 
-		private final RecordIterator iterator;
+		private final TableStorage storage;
+		private final long minKey;
+		private final long maxKey;
+		private final long startKey;
+		private RecordIterator iterator;
 
-		NativeLongKeyIterator(RecordIterator iterator) {
-			this.iterator = iterator;
+		NativeLongKeyIterator(TableStorage storage, long minKey, long maxKey, long startKey) {
+			this.storage = storage;
+			this.minKey = minKey;
+			this.maxKey = maxKey;
+			this.startKey = startKey;
+		}
+
+		/**
+		 * The Java {@code longKeyIterator} is lazy: its underlying record iterator
+		 * is created on first use, so a record deleted before the iterator is used
+		 * is not returned. Open the native cursor at that same moment instead of
+		 * at construction to keep the two backends behaviourally identical.
+		 */
+		private RecordIterator iterator() throws IOException {
+			if (iterator == null) {
+				iterator = storage.iterator(minKey, maxKey, startKey, true, true);
+			}
+			return iterator;
 		}
 
 		@Override
 		public boolean hasNext() throws IOException {
-			return iterator.hasNext();
+			return iterator().hasNext();
 		}
 
 		@Override
 		public boolean hasPrevious() throws IOException {
-			return iterator.hasPrevious();
+			return iterator().hasPrevious();
 		}
 
 		@Override
 		public long next() throws IOException {
-			DBRecord record = iterator.next();
+			DBRecord record = iterator().next();
 			if (record == null) {
 				throw new NoSuchElementException();
 			}
@@ -3164,7 +3270,7 @@ public class Table {
 
 		@Override
 		public long previous() throws IOException {
-			DBRecord record = iterator.previous();
+			DBRecord record = iterator().previous();
 			if (record == null) {
 				throw new NoSuchElementException();
 			}
@@ -3175,7 +3281,7 @@ public class Table {
 		public boolean delete() throws IOException {
 			// The iterator delegates back to the owning table, so the transaction
 			// check and the index callbacks are not bypassed (design §5.6).
-			return iterator.delete();
+			return iterator().delete();
 		}
 	}
 

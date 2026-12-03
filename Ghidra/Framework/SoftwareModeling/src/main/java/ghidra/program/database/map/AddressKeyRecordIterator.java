@@ -35,6 +35,98 @@ public class AddressKeyRecordIterator implements RecordIterator {
 	private RecordIterator it;
 	private int keyRangeIndex = -1;
 
+	/** True when the table answers boundary questions without a cursor (task 14d-2). */
+	private final boolean probe;
+
+	/** Set when the constructor deferred the native open to the first query. */
+	private boolean pending;
+	private long pendingMin;
+	private long pendingMax;
+	private long pendingAnchor;
+	/** Pending positioning: 0 none, 1 previous(), 2 next() after opening. */
+	private int pendingOp;
+
+	/** Marker for an unopened pending range. */
+	private static final int OP_NONE = 0;
+	private static final int OP_PREVIOUS = 1;
+	private static final int OP_NEXT = 2;
+
+	/**
+	 * Finds the last record strictly before the given address in address order without
+	 * opening an iterator. The lookup walks the same standard key ranges as this iterator,
+	 * so records in earlier address spaces keep the original ordering.
+	 * @param table table to search
+	 * @param addrMap address map
+	 * @param address position to search before (exclusive)
+	 * @return last record before address or null
+	 * @throws IOException if a database I/O error occurs
+	 */
+	public static DBRecord getRecordBefore(Table table, AddressMap addrMap, Address address)
+			throws IOException {
+		List<KeyRange> keyRanges = addrMap.getKeyRanges(null, false, false);
+		int index = addrMap.findKeyRange(keyRanges, address);
+		if (index >= 0) {
+			KeyRange keyRange = keyRanges.get(index);
+			long key = addrMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				DBRecord record = table.getRecordBefore(key);
+				if (record != null && record.getKey() >= keyRange.minKey) {
+					return record;
+				}
+			}
+			index--;
+		}
+		else {
+			index = -index - 2;
+		}
+		for (; index >= 0; index--) {
+			KeyRange keyRange = keyRanges.get(index);
+			DBRecord record = table.getRecordAtOrBefore(keyRange.maxKey);
+			if (record != null && record.getKey() >= keyRange.minKey) {
+				return record;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Finds the first record strictly after the given address in address order without
+	 * opening an iterator. The lookup walks the same standard key ranges as this iterator,
+	 * so records in later address spaces keep the original ordering.
+	 * @param table table to search
+	 * @param addrMap address map
+	 * @param address position to search after (exclusive)
+	 * @return first record after address or null
+	 * @throws IOException if a database I/O error occurs
+	 */
+	public static DBRecord getRecordAfter(Table table, AddressMap addrMap, Address address)
+			throws IOException {
+		List<KeyRange> keyRanges = addrMap.getKeyRanges(null, false, false);
+		int index = addrMap.findKeyRange(keyRanges, address);
+		if (index >= 0) {
+			KeyRange keyRange = keyRanges.get(index);
+			long key = addrMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				DBRecord record = table.getRecordAfter(key);
+				if (record != null && record.getKey() <= keyRange.maxKey) {
+					return record;
+				}
+			}
+			index++;
+		}
+		else {
+			index = -index - 1;
+		}
+		for (; index < keyRanges.size(); index++) {
+			KeyRange keyRange = keyRanges.get(index);
+			DBRecord record = table.getRecordAtOrAfter(keyRange.minKey);
+			if (record != null && record.getKey() <= keyRange.maxKey) {
+				return record;
+			}
+		}
+		return null;
+	}
+
 	/**
 	 * Construcs a new AddressKeyRecordIterator that iterates over all records in ascending order.
 	 * Memory addresses encoded as Absolute are not included.
@@ -130,6 +222,7 @@ public class AddressKeyRecordIterator implements RecordIterator {
 			Address startAddr, boolean before) throws IOException {
 
 		this.table = table;
+		this.probe = table.supportsKeyRangeProbe();
 
 		keyRangeList = addrMap.getKeyRanges(set, absolute, false);
 		keyRangeIndex = addrMap.findKeyRange(keyRangeList, startAddr);
@@ -143,8 +236,8 @@ public class AddressKeyRecordIterator implements RecordIterator {
 			long key =
 				absolute ? addrMap.getAbsoluteEncoding(startAddr, false) : addrMap.getKey(
 					startAddr, false);
-			it = table.iterator(keyRange.minKey, keyRange.maxKey, key);
 			if (table.hasRecord(key)) {
+				it = table.iterator(keyRange.minKey, keyRange.maxKey, key);
 				if (before) {
 					it.previous();
 				}
@@ -152,22 +245,85 @@ public class AddressKeyRecordIterator implements RecordIterator {
 					it.next();
 				}
 			}
+			else if (probe) {
+				// The record at the anchor is absent, so an empty answer needs no
+				// cursor. Defer the open until a direction actually has an entry.
+				defer(keyRange, key, OP_NONE);
+			}
+			else {
+				it = table.iterator(keyRange.minKey, keyRange.maxKey, key);
+			}
 		}
 		else {
 			// start address NOT contained within keyRangeList
 			keyRangeIndex = -keyRangeIndex - 1;	//keyRange index is the index of the range the startAddr is BEFORE.
 			if (keyRangeIndex < keyRangeList.size()) {
 				KeyRange keyRange = keyRangeList.get(keyRangeIndex);
-				it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
-				it.previous();
+				if (probe) {
+					defer(keyRange, keyRange.minKey, OP_PREVIOUS);
+				}
+				else {
+					it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
+					it.previous();
+				}
 			}
 			else {
 				--keyRangeIndex;
 				KeyRange keyRange = keyRangeList.get(keyRangeIndex);
-				it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
-				it.next();
+				if (probe) {
+					defer(keyRange, keyRange.maxKey, OP_NEXT);
+				}
+				else {
+					it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
+					it.next();
+				}
 			}
 		}
+	}
+
+	/** Record a deferred open: the range, its anchor and the HEAD positioning. */
+	private void defer(KeyRange keyRange, long anchor, int op) {
+		pending = true;
+		pendingMin = keyRange.minKey;
+		pendingMax = keyRange.maxKey;
+		pendingAnchor = anchor;
+		pendingOp = op;
+	}
+
+	/** Materialize the deferred iterator exactly as the eager constructor did. */
+	private void resolvePending() throws IOException {
+		pending = false;
+		it = table.iterator(pendingMin, pendingMax, pendingAnchor);
+		if (pendingOp == OP_PREVIOUS) {
+			it.previous();
+		}
+		else if (pendingOp == OP_NEXT) {
+			it.next();
+		}
+	}
+
+	/** True when a record exists in the pending iterator's forward direction. */
+	private Long forwardCandidate() throws IOException {
+		if (pendingOp == OP_NEXT) {
+			return null;	// positioned after the range: nothing follows
+		}
+		long from = pendingOp == OP_PREVIOUS ? pendingMin : pendingAnchor;
+		return table.firstKeyInRange(from, pendingMax);
+	}
+
+	/** True when a record exists in the pending iterator's reverse direction. */
+	private Long reverseCandidate() throws IOException {
+		if (pendingOp == OP_PREVIOUS) {
+			return null;	// positioned before the range: nothing precedes
+		}
+		if (pendingOp == OP_NEXT) {
+			return table.lastKeyInRange(pendingMin, pendingMax);
+		}
+		if (pendingAnchor == Long.MIN_VALUE) {
+			return null;
+		}
+		long to = pendingAnchor - 1;	// the anchor itself is absent
+		return to < pendingMin ? null : table.lastKeyInRange(pendingMin, to);
 	}
 
 	/**
@@ -176,22 +332,44 @@ public class AddressKeyRecordIterator implements RecordIterator {
 	@Override
 	public boolean hasNext() throws IOException {
 		if (it == null) {
-			return false;
-		}
-		else if (!it.hasNext()) {
-			while (keyRangeIndex < (keyRangeList.size() - 1)) {
-				KeyRange keyRange = keyRangeList.get(++keyRangeIndex);
-				it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
-				if (it.hasPrevious()) {
-					it.previous();
-				}
-				if (it.hasNext()) {
-					return true;
-				}
+			if (!pending || forwardCandidate() == null) {
+				return false;
 			}
-			return false;
+			resolvePending();
 		}
-		return true;
+		if (it.hasNext()) {
+			return true;
+		}
+		while (keyRangeIndex < (keyRangeList.size() - 1)) {
+			KeyRange keyRange = keyRangeList.get(++keyRangeIndex);
+			if (probe && table.firstKeyInRange(keyRange.minKey, keyRange.maxKey) == null) {
+				continue;
+			}
+			it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.minKey);
+			if (it.hasPrevious()) {
+				it.previous();
+			}
+			if (it.hasNext()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * True when the key range holds no record. Answered by one positioned read at
+	 * the range end (or a key-only probe when the table supports it), so an empty
+	 * range costs no cursor (route B, station 1).
+	 * @param keyRange inclusive key range
+	 * @return true when no record key lies within the range
+	 * @throws IOException database IO error
+	 */
+	private boolean isEmptyKeyRange(KeyRange keyRange) throws IOException {
+		if (probe) {
+			return table.lastKeyInRange(keyRange.minKey, keyRange.maxKey) == null;
+		}
+		DBRecord last = table.getRecordAtOrBefore(keyRange.maxKey);
+		return last == null || last.getKey() < keyRange.minKey;
 	}
 
 	/**
@@ -200,22 +378,28 @@ public class AddressKeyRecordIterator implements RecordIterator {
 	@Override
 	public boolean hasPrevious() throws IOException {
 		if (it == null) {
-			return false;
-		}
-		else if (!it.hasPrevious()) {
-			while (keyRangeIndex > 0) {
-				KeyRange keyRange = keyRangeList.get(--keyRangeIndex);
-				it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
-				if (it.hasNext()) {
-					it.next();
-				}
-				if (it.hasPrevious()) {
-					return true;
-				}
+			if (!pending || reverseCandidate() == null) {
+				return false;
 			}
-			return false;
+			resolvePending();
 		}
-		return true;
+		if (it.hasPrevious()) {
+			return true;
+		}
+		while (keyRangeIndex > 0) {
+			KeyRange keyRange = keyRangeList.get(--keyRangeIndex);
+			if (isEmptyKeyRange(keyRange)) {
+				continue;
+			}
+			it = table.iterator(keyRange.minKey, keyRange.maxKey, keyRange.maxKey);
+			if (it.hasNext()) {
+				it.next();
+			}
+			if (it.hasPrevious()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

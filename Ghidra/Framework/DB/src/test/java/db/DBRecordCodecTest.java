@@ -185,6 +185,39 @@ public class DBRecordCodecTest {
 		assertArrayEquals(testBuf.toByteArray(), body);
 	}
 
+	/**
+	 * The zero-copy decode reads the exact same bytes from a native segment as
+	 * from a byte array, including every field encoding.
+	 */
+	@Test
+	public void testDecodeFromNativeSegmentMatchesArrayDecode() throws IOException {
+		DBRecord rec = ALL_FIELDS.createRecord(91);
+		rec.setByteValue(0, (byte) 0x81);
+		rec.setShortValue(1, (short) 0x1234);
+		rec.setIntValue(2, 0x12345678);
+		rec.setLongValue(3, 0x0102030405060708L);
+		rec.setString(4, "segment-\u6f22\u5b57");
+		rec.setBinaryData(5, new byte[] { 0, 1, 2, (byte) 0xff });
+		rec.setBooleanValue(6, true);
+		rec.setBinaryData(7, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 });
+		byte[] body = DBRecordCodec.encode(ALL_FIELDS, rec);
+
+		DBRecord expected = DBRecordCodec.decode(ALL_FIELDS, 91, body);
+		try (java.lang.foreign.Arena arena = java.lang.foreign.Arena.ofConfined()) {
+			java.lang.foreign.MemorySegment segment = arena.allocate(body.length);
+			java.lang.foreign.MemorySegment.copy(java.lang.foreign.MemorySegment.ofArray(body),
+				0, segment, 0, body.length);
+
+			DBRecord actual = DBRecordCodec.decode(ALL_FIELDS, 91, segment, 0, body.length);
+			assertEquals(91, actual.getKey());
+			for (int i = 0; i < ALL_FIELDS.getFieldCount(); i++) {
+				assertEquals("column " + i, expected.getFieldValue(i), actual.getFieldValue(i));
+			}
+			assertThrows(IOException.class,
+				() -> DBRecordCodec.decode(ALL_FIELDS, 91, segment, 1, body.length));
+		}
+	}
+
 	@Test
 	public void testDecodeSliceHonorsOffsetAndLength() throws IOException {
 		DBRecord rec = ALL_FIELDS.createRecord(81);
@@ -217,7 +250,7 @@ public class DBRecordCodecTest {
 		byte[] body = DBRecordCodec.encode(ALL_FIELDS, rec);
 
 		assertThrows(IOException.class,
-			() -> DBRecordCodec.decode(ALL_FIELDS, 82, null, 0, 0));
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, (byte[]) null, 0, 0));
 		assertThrows(IOException.class,
 			() -> DBRecordCodec.decode(ALL_FIELDS, 82, body, -1, body.length));
 		assertThrows(IOException.class,

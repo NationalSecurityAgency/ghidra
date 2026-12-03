@@ -19,6 +19,7 @@ import static org.junit.Assert.*;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.After;
@@ -52,6 +53,16 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 	private static final String BUFFERMGR_SWITCH = "ghidra.db.nativeBufferMgr.enabled";
 	private static final String MANAGED_SWITCH = "ghidra.db.nativeManaged.enabled";
 	private static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
+	/** Task 14d (F1) rollback switch; read once per iterator. */
+	private static final String INPLACE_REVERSE_SWITCH = "ghidra.db.nativeCursor.inplaceReverse";
+	/** Task 14d-2 key-range probe switch; read per call. */
+	private static final String RANGE_PROBE_SWITCH = "ghidra.db.nativeCursor.rangeProbe";
+	/** DA61 anchored-open switch; read once per iterator. */
+	private static final String ANCHORED_OPEN_SWITCH = "ghidra.db.nativeCursor.anchoredOpen";
+	/** L1′ session switch; read once per table open. */
+	private static final String SESSION_SWITCH = "ghidra.db.nativeSession.enabled";
+	/** L1′ step-2 record-view switch; read per positioned read. */
+	private static final String RECORD_VIEW_SWITCH = "ghidra.db.nativeRecordView.enabled";
 
 	private static final Schema SCHEMA = new Schema(0, LongField.INSTANCE, "Key",
 		new Field[] { IntField.INSTANCE, StringField.INSTANCE, BinaryField.INSTANCE },
@@ -60,12 +71,22 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 	private String oldBufferMgrSwitch;
 	private String oldManagedSwitch;
 	private String oldTableSwitch;
+	private String oldInPlaceReverse;
+	private String oldRangeProbe;
+	private String oldAnchoredOpen;
+	private String oldSession;
+	private String oldRecordView;
 
 	@Before
 	public void setUp() {
 		oldBufferMgrSwitch = System.getProperty(BUFFERMGR_SWITCH);
 		oldManagedSwitch = System.getProperty(MANAGED_SWITCH);
 		oldTableSwitch = System.getProperty(TABLE_SWITCH);
+		oldInPlaceReverse = System.getProperty(INPLACE_REVERSE_SWITCH);
+		oldRangeProbe = System.getProperty(RANGE_PROBE_SWITCH);
+		oldAnchoredOpen = System.getProperty(ANCHORED_OPEN_SWITCH);
+		oldSession = System.getProperty(SESSION_SWITCH);
+		oldRecordView = System.getProperty(RECORD_VIEW_SWITCH);
 	}
 
 	@After
@@ -73,6 +94,11 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		restore(BUFFERMGR_SWITCH, oldBufferMgrSwitch);
 		restore(MANAGED_SWITCH, oldManagedSwitch);
 		restore(TABLE_SWITCH, oldTableSwitch);
+		restore(INPLACE_REVERSE_SWITCH, oldInPlaceReverse);
+		restore(RANGE_PROBE_SWITCH, oldRangeProbe);
+		restore(ANCHORED_OPEN_SWITCH, oldAnchoredOpen);
+		restore(SESSION_SWITCH, oldSession);
+		restore(RECORD_VIEW_SWITCH, oldRecordView);
 	}
 
 	/* ==================== CRUD through the FFM facade ==================== */
@@ -124,6 +150,214 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		finally {
 			bmgr.dispose();
 		}
+	}
+
+	/**
+	 * L1′ step 2: with the session and record-view switches on, a positioned
+	 * read takes the view path first. The flat test engine has no page images, so
+	 * the native side answers {@code GN_E_ILLEGAL_STATE} and every query must
+	 * still produce exactly the window-read result. This proves the dispatch and
+	 * the fallback; the zero-copy itself is covered by the Rust engine tests
+	 * against a real page store.
+	 */
+	@Test
+	public void testRecordViewFallsBackToWindowReadWithoutPageImages() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		System.setProperty(SESSION_SWITCH, "true");
+		long[][] queries = { { 0, 1, 1 }, { 10, 1, 1 }, { 11, 1, 1 }, { 30, 0, 1 },
+			{ 31, 1, 1 }, { 999, 1, 1 }, { 1000, 1, 1 }, { 1001, 1, 1 }, { 1000, 1, 0 },
+			{ 30, 0, 0 }, { 29, 1, 0 }, { 10, 1, 0 }, { 9, 1, 0 }, { 0, 1, 0 } };
+		DBRecord[] baseline = new DBRecord[queries.length];
+		int root = -1;
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+			long[] keys = { 10, 20, 30, 50, 90, 1000 };
+			for (long key : keys) {
+				root = storage.put(record(key)).rootBufferId;
+			}
+			for (int i = 0; i < queries.length; i++) {
+				baseline[i] = storage.getRecordAt(queries[i][0], queries[i][1] != 0,
+					queries[i][2] != 0);
+			}
+		}
+		System.setProperty(RECORD_VIEW_SWITCH, "true");
+		try (NativeTableStorage view =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), root, SCHEMA)) {
+			for (int i = 0; i < queries.length; i++) {
+				DBRecord actual = view.getRecordAt(queries[i][0], queries[i][1] != 0,
+					queries[i][2] != 0);
+				assertEquals("query " + Arrays.toString(queries[i]),
+					baseline[i] == null ? -1 : baseline[i].getKey(),
+					actual == null ? -1 : actual.getKey());
+			}
+		}
+		finally {
+			System.clearProperty(RECORD_VIEW_SWITCH);
+			bmgr.dispose();
+		}
+	}
+	/**
+	 * Task 14d-2: the key-range probe must agree with a full iterator scan for
+	 * every boundary query, both when the range is empty and when it holds
+	 * records. This is the record-by-record parity check for the primitive that
+	 * replaces "open a cursor just to discover the range is empty".
+	 */
+	@Test
+	public void testKeyRangeProbeMatchesIteratorScan() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+			long[] keys = { 10, 20, 30, 50, 90, 1000 };
+			for (long key : keys) {
+				storage.put(SCHEMA.createRecord(key));
+			}
+
+			System.setProperty(RANGE_PROBE_SWITCH, "true");
+			try {
+				assertTrue("probe switch reports support", storage.supportsKeyRangeProbe());
+				long[][] ranges = { { 0, 9 }, { 0, 10 }, { 10, 10 }, { 11, 29 }, { 21, 50 },
+					{ 51, 89 }, { 90, 90 }, { 91, 999 }, { 1000, 2000 }, { 1001, 2000 },
+					{ 1000, 0 } };
+				for (long[] range : ranges) {
+					assertEquals("first in " + range[0] + ".." + range[1],
+						firstByScan(storage, range[0], range[1]),
+						storage.firstKeyInRange(range[0], range[1]));
+					assertEquals("last in " + range[0] + ".." + range[1],
+						lastByScan(storage, range[0], range[1]),
+						storage.lastKeyInRange(range[0], range[1]));
+				}
+			}
+			finally {
+				System.setProperty(RANGE_PROBE_SWITCH, "false");
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	private static Long firstByScan(NativeTableStorage storage, long minKey, long maxKey)
+			throws IOException {
+		if (minKey > maxKey) {
+			return null;
+		}
+		RecordIterator iterator = storage.iterator(minKey, maxKey, minKey, true, true);
+		try {
+			return iterator.hasNext() ? iterator.next().getKey() : null;
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+	}
+
+	private static Long lastByScan(NativeTableStorage storage, long minKey, long maxKey)
+			throws IOException {
+		if (minKey > maxKey) {
+			return null;
+		}
+		RecordIterator iterator = storage.iterator(minKey, maxKey, maxKey, true, false);
+		try {
+			return iterator.hasPrevious() ? iterator.previous().getKey() : null;
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+	}
+
+	/**
+	 * DA61: with the anchored open switched on, every forward, reverse, mixed and
+	 * exclusive-anchor sequence must produce exactly the same key sequence as the
+	 * HEAD direction-trimmed open.
+	 */
+	@Test
+	public void testAnchoredOpenMatchesDirectionalIteration() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+			long[] keys = { 10, 20, 30, 50, 90, 1000 };
+			for (long key : keys) {
+				storage.put(SCHEMA.createRecord(key));
+			}
+
+			List<List<Long>> baseline = new ArrayList<>();
+			baseline.add(forwardKeys(storage, 0, 2000, 0, true));
+			baseline.add(forwardKeys(storage, 0, 2000, 50, true));
+			baseline.add(forwardKeys(storage, 0, 2000, 50, false));
+			baseline.add(forwardKeys(storage, 25, 95, 25, true));
+			baseline.add(reverseKeys(storage, 0, 2000, 2000, true));
+			baseline.add(reverseKeys(storage, 0, 2000, 50, true));
+			baseline.add(reverseKeys(storage, 0, 2000, 50, false));
+			baseline.add(reverseKeys(storage, 25, 95, 95, true));
+			baseline.add(mixedKeys(storage, 0, 2000, 30, true));
+
+			System.setProperty(ANCHORED_OPEN_SWITCH, "true");
+			try {
+				assertEquals(baseline.get(0), forwardKeys(storage, 0, 2000, 0, true));
+				assertEquals(baseline.get(1), forwardKeys(storage, 0, 2000, 50, true));
+				assertEquals(baseline.get(2), forwardKeys(storage, 0, 2000, 50, false));
+				assertEquals(baseline.get(3), forwardKeys(storage, 25, 95, 25, true));
+				assertEquals(baseline.get(4), reverseKeys(storage, 0, 2000, 2000, true));
+				assertEquals(baseline.get(5), reverseKeys(storage, 0, 2000, 50, true));
+				assertEquals(baseline.get(6), reverseKeys(storage, 0, 2000, 50, false));
+				assertEquals(baseline.get(7), reverseKeys(storage, 25, 95, 95, true));
+				assertEquals(baseline.get(8), mixedKeys(storage, 0, 2000, 30, true));
+			}
+			finally {
+				System.setProperty(ANCHORED_OPEN_SWITCH, "false");
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	private static List<Long> forwardKeys(NativeTableStorage storage, long minKey, long maxKey,
+			long startKey, boolean inclusive) throws IOException {
+		RecordIterator iterator = storage.iterator(minKey, maxKey, startKey, inclusive, true);
+		List<Long> keys = new ArrayList<>();
+		try {
+			while (iterator.hasNext()) {
+				keys.add(iterator.next().getKey());
+			}
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+		return keys;
+	}
+
+	private static List<Long> reverseKeys(NativeTableStorage storage, long minKey, long maxKey,
+			long startKey, boolean inclusive) throws IOException {
+		RecordIterator iterator = storage.iterator(minKey, maxKey, startKey, inclusive, false);
+		List<Long> keys = new ArrayList<>();
+		try {
+			while (iterator.hasPrevious()) {
+				keys.add(iterator.previous().getKey());
+			}
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+		return keys;
+	}
+
+	/** next() to the end, then previous() back to the start. */
+	private static List<Long> mixedKeys(NativeTableStorage storage, long minKey, long maxKey,
+			long startKey, boolean inclusive) throws IOException {
+		RecordIterator iterator = storage.iterator(minKey, maxKey, startKey, inclusive, true);
+		List<Long> keys = new ArrayList<>();
+		try {
+			while (iterator.hasNext()) {
+				keys.add(iterator.next().getKey());
+			}
+			while (iterator.hasPrevious()) {
+				keys.add(iterator.previous().getKey());
+			}
+		}
+		finally {
+			storage.closeIterator(iterator);
+		}
+		return keys;
 	}
 
 	@Test
@@ -306,6 +540,238 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		}
 		finally {
 			bmgr.dispose();
+		}
+	}
+
+	/* ==================== task 14d: in-page reverse (F1) ==================== */
+
+	/**
+	 * Task 14d (F1): a direction flip inside the decoded page steps back through
+	 * that page instead of re-opening the cursor from the root. Enabled through the
+	 * per-iterator rollback switch; the values match HEAD, only the downcall count
+	 * differs.
+	 */
+	@Test
+	public void testInPageDirectionFlipCostsNoDowncall() throws IOException {
+		System.setProperty(INPLACE_REVERSE_SWITCH, "true");
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			for (long key = 10; key <= 50; key += 10) {
+				storage.put(record(key));
+			}
+			RecordIterator it = storage.iterator(10, 50, 10, true, true);
+			try {
+				assertEquals(10, it.next().getKey());
+				assertEquals(20, it.next().getKey());
+				long before = storage.nativeCalls();
+				assertEquals(20, it.previous().getKey());
+				assertEquals(10, it.previous().getKey());
+				assertEquals(10, it.next().getKey());
+				assertEquals(20, it.next().getKey());
+				assertEquals("in-page flips must not open the cursor", before,
+					storage.nativeCalls());
+			}
+			finally {
+				storage.closeIterator(it);
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/**
+	 * Task 14d (F1): alternating {@code next()}/{@code previous()} at every position
+	 * of a multi-page iterator. The check runs with the rollback switch off (HEAD)
+	 * and on, so both paths must yield the same records across every page boundary.
+	 */
+	@Test
+	public void testAlternatingDirectionAcrossPageBoundaries() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			for (long key = 0; key < 200; key++) {
+				DBRecord rec = SCHEMA.createRecord(key);
+				rec.setString(1, "y".repeat(100));
+				storage.put(rec);
+			}
+			for (boolean inPlace : new boolean[] { false, true }) {
+				setInPlaceReverse(inPlace);
+				RecordIterator it = storage.iterator(0, 199, 0, true, true);
+				try {
+					List<Long> seen = new ArrayList<>();
+					while (it.hasNext()) {
+						long key = it.next().getKey();
+						seen.add(key);
+						assertEquals("previous repeats the current record", key,
+							it.previous().getKey());
+						assertEquals("next repeats it again", key, it.next().getKey());
+					}
+					assertEquals(200, seen.size());
+					for (int i = 0; i < 200; i++) {
+						assertEquals(i, seen.get(i).longValue());
+					}
+				}
+				finally {
+					storage.closeIterator(it);
+				}
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/**
+	 * Task 14d (F1): walking off an end keeps the decoded page, so the first real
+	 * predecessor after exhaustion is a Java-side step. HEAD re-opens the cursor
+	 * there; the rollback switch restores that behaviour, and both must yield the
+	 * same records. The native slot itself is still released (never pinned per
+	 * drained iterator).
+	 */
+	@Test
+	public void testDirectionFlipAfterExhaustionStaysInPage() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			for (long key = 10; key <= 50; key += 10) {
+				storage.put(record(key));
+			}
+			for (boolean inPlace : new boolean[] { false, true }) {
+				setInPlaceReverse(inPlace);
+				RecordIterator it = storage.iterator(10, 50, 10, true, true);
+				try {
+					for (long key = 10; key <= 50; key += 10) {
+						assertEquals(key, it.next().getKey());
+					}
+					assertFalse(it.hasNext());
+					assertEquals("an exhausted iterator releases its native slot", 0,
+						storage.openIteratorCountForTest());
+
+					long before = storage.nativeCalls();
+					assertEquals(50, it.previous().getKey());
+					assertEquals(40, it.previous().getKey());
+					assertEquals(inPlace ? before : before + 1, storage.nativeCalls());
+					assertEquals(40, it.next().getKey());
+					assertEquals(50, it.next().getKey());
+					assertFalse(it.hasNext());
+				}
+				finally {
+					storage.closeIterator(it);
+				}
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/**
+	 * Task 14d (F1): a flip which runs off the page start re-anchors exclusively at
+	 * the current key (not at the start key and not inclusively), so the current
+	 * record is never repeated and the bound is honoured. Same values in both modes.
+	 */
+	@Test
+	public void testFlipAcrossPageStartUsesExclusiveAnchor() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			for (long key = 10; key <= 50; key += 10) {
+				storage.put(record(key));
+			}
+			for (boolean inPlace : new boolean[] { false, true }) {
+				setInPlaceReverse(inPlace);
+				RecordIterator it = storage.iterator(10, 50, 40, true, true);
+				try {
+					assertEquals(40, it.next().getKey());
+					assertEquals(40, it.previous().getKey());
+					assertEquals("the flip re-anchors exclusively at the current key", 30,
+						it.previous().getKey());
+					assertEquals(30, it.next().getKey());
+					assertEquals(40, it.next().getKey());
+				}
+				finally {
+					storage.closeIterator(it);
+				}
+
+				RecordIterator low = storage.iterator(40, 50, 40, true, true);
+				try {
+					assertEquals(40, low.next().getKey());
+					assertEquals(40, low.previous().getKey());
+					assertNull("nothing below the lower bound", low.previous());
+				}
+				finally {
+					storage.closeIterator(low);
+				}
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/**
+	 * Task 14d: a same-table write while positioned mid-page (not on the page's last
+	 * entry) must relocate through the key, not replay the stale page. This is the
+	 * <code>reopen</code> path, distinct from the cursor-at-current-entry refresh.
+	 */
+	@Test
+	public void testStalePageMidPageContinuesAtNeighbour() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		DBHandle dbh = new DBHandle();
+		long transaction = dbh.startTransaction();
+		NativeTableStorage storage = null;
+		try {
+			// An owning Table is required: the relocation is driven by Table.modCount,
+			// which the ownerless test storage of the other tests cannot observe.
+			Table table = dbh.createTable("MidPage", SCHEMA);
+			storage = NativeTableStorage.tryOpen(table, bmgr, -1, SCHEMA);
+			Assume.assumeTrue("native table backend unavailable", storage != null);
+			table.setStorageForTest(storage);
+			for (long key = 10; key <= 50; key += 10) {
+				table.putRecord(record(key));
+			}
+			RecordIterator it = table.iterator(10, 50, 10);
+			try {
+				assertEquals(10, it.next().getKey());
+				assertEquals(20, it.next().getKey());
+
+				table.putRecord(record(25));
+				assertEquals("a mid-page write re-anchors exclusively after the current key",
+					25, it.next().getKey());
+				assertEquals(30, it.next().getKey());
+
+				assertTrue(table.deleteRecord(30));
+				assertEquals("a deleted current record is never replayed", 40,
+					it.next().getKey());
+				assertEquals(50, it.next().getKey());
+				assertFalse(it.hasNext());
+			}
+			finally {
+				storage.closeIterator(it);
+			}
+		}
+		finally {
+			if (storage != null) {
+				storage.close();
+			}
+			dbh.endTransaction(transaction, false);
+			dbh.close();
+			bmgr.dispose();
+		}
+	}
+
+	private static void setInPlaceReverse(boolean enabled) {
+		if (enabled) {
+			System.setProperty(INPLACE_REVERSE_SWITCH, "true");
+		}
+		else {
+			System.clearProperty(INPLACE_REVERSE_SWITCH);
 		}
 	}
 
@@ -653,6 +1119,38 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * Indexed put must observe the replaced record. Native storage uses the
+	 * default {@link TableStorage#put(DBRecord, TableStorage.OldRecordConsumer)}
+	 * implementation: it reads the old record first and then writes, and both
+	 * steps run under the DBHandle lock in the Table path. A new key observes
+	 * null; an update observes the stored value.
+	 */
+	@Test
+	public void testIndexedPutObservesReplacedRecord() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			DBRecord first = SCHEMA.createRecord(7);
+			first.setIntValue(0, 1);
+			DBRecord[] seen = new DBRecord[1];
+			storage.put(first, old -> seen[0] = old);
+			assertNull("new key has no old record", seen[0]);
+
+			for (int value = 2; value <= 4; value++) {
+				DBRecord update = SCHEMA.createRecord(7);
+				update.setIntValue(0, value);
+				storage.put(update, old -> seen[0] = old);
+				assertNotNull("update must observe the replaced record", seen[0]);
+				assertEquals("observer must see the old value", value - 1,
+					seen[0].getIntValue(0));
+			}
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
 	/* ==================== fixtures ==================== */
 
 	private BufferMgr nativeBufferMgr() throws IOException {

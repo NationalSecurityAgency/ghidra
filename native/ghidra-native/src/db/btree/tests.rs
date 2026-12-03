@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use super::super::bmgr::Bm;
 use super::super::ffi_bmgr;
-use super::{engine, node::RecordBody, Node, NodeCache};
+use super::node::NodeImageStore;
+use super::{engine, node::RecordBody, Node, OpJournal};
 use crate::GN_E_INTERNAL;
 
 const TYPE_OFFSET: usize = 0;
@@ -174,6 +175,61 @@ fn body_for(key: i64) -> Vec<u8> {
     vec![key as u8, (key >> 8) as u8]
 }
 
+#[test]
+fn phase0_engine_and_image_store_are_send() {
+    fn assert_send<T: Send>() {}
+    assert_send::<engine::Engine>();
+    assert_send::<NodeImageStore>();
+
+    let store = NodeImageStore::new();
+    assert_eq!(store.len(), 0);
+    assert_eq!(store.generation(), 0);
+}
+
+#[test]
+fn phase0_lock_count_zero_after_each_engine_operation() {
+    fn lock_count(fixture: &Fixture) -> i32 {
+        fixture.bm.lock().unwrap().lock_count()
+    }
+
+    let fixture = Fixture::new();
+    let table = fixture.open_variable(-1);
+    assert_eq!(lock_count(&fixture), 0, "after open_table");
+
+    assert!(engine::put_body(table, 1, b"ab").expect("put").1);
+    assert_eq!(lock_count(&fixture), 0, "after put_body");
+    assert!(engine::put_body(table, 2, b"cd").expect("put").1);
+
+    assert_eq!(engine::get_body(table, 1).expect("get"), Some(b"ab".to_vec()));
+    assert_eq!(lock_count(&fixture), 0, "after get_body");
+
+    assert!(engine::has_key(table, 2).expect("has"));
+    assert_eq!(lock_count(&fixture), 0, "after has_key");
+
+    let bounds = crate::db::table::Bounds {
+        min_key: i64::MIN,
+        max_key: i64::MAX,
+        start_key: i64::MIN,
+        start_inclusive: true,
+    };
+    let cursor = engine::open_cursor(table, bounds).expect("open cursor");
+    assert_eq!(lock_count(&fixture), 0, "after open_cursor");
+
+    let page = engine::next_page(cursor, crate::db::table::Direction::Forward, 4096)
+        .expect("next page");
+    assert!(page.count > 0);
+    assert_eq!(lock_count(&fixture), 0, "after next_page");
+
+    engine::close_cursor(cursor).expect("close cursor");
+    assert_eq!(lock_count(&fixture), 0, "after close_cursor");
+
+    assert!(engine::delete_key(table, 1).expect("delete").1);
+    assert_eq!(lock_count(&fixture), 0, "after delete_key");
+
+    engine::dispose_table(table).expect("dispose table");
+    assert_eq!(lock_count(&fixture), 0, "after dispose_table");
+}
+
 mod fixed_put {
     use super::*;
 
@@ -202,7 +258,7 @@ mod fixed_put {
         }
 
         fn leaf(&self, id: i32) -> (Vec<i64>, i32, i32) {
-            let mut cache = NodeCache::new(Arc::clone(&self.fixture.bm));
+            let mut cache = OpJournal::new(Arc::clone(&self.fixture.bm));
             let node = cache.get(id).unwrap();
             let leaf = node.as_fixed_leaf(2).unwrap();
             let result = (
@@ -216,7 +272,7 @@ mod fixed_put {
         }
 
         fn children_of(&self, id: i32) -> Vec<(i64, i32)> {
-            let mut cache = NodeCache::new(Arc::clone(&self.fixture.bm));
+            let mut cache = OpJournal::new(Arc::clone(&self.fixture.bm));
             let node = cache.get(id).unwrap();
             let interior = node.as_interior().unwrap();
             let result = (0..interior.key_count())
@@ -515,7 +571,7 @@ mod fixed_delete {
         }
 
         fn leaf(&self, id: i32) -> (Vec<i64>, i32, i32) {
-            let mut cache = NodeCache::new(Arc::clone(&self.fixture.bm));
+            let mut cache = OpJournal::new(Arc::clone(&self.fixture.bm));
             let node = cache.get(id).unwrap();
             let leaf = node.as_fixed_leaf(2).unwrap();
             let result = (
@@ -532,7 +588,7 @@ mod fixed_delete {
         }
 
         fn children_of(&self, id: i32) -> Vec<(i64, i32)> {
-            let mut cache = NodeCache::new(Arc::clone(&self.fixture.bm));
+            let mut cache = OpJournal::new(Arc::clone(&self.fixture.bm));
             let node = cache.get(id).unwrap();
             let interior = node.as_interior().unwrap();
             let result = (0..interior.key_count())
@@ -587,7 +643,7 @@ mod fixed_delete {
             seen: &mut std::collections::HashSet<i32>,
         ) {
             assert!(seen.insert(id), "cycle or duplicate child {id}");
-            let mut cache = NodeCache::new(Arc::clone(&self.fixture.bm));
+            let mut cache = OpJournal::new(Arc::clone(&self.fixture.bm));
             let node = cache.get(id).unwrap();
             if let Some(interior) = node.as_interior() {
                 assert!(interior.key_count() >= 2);
@@ -1191,12 +1247,16 @@ mod variable_leaf {
         fn cache_engine(&self) -> engine::Engine {
             engine::Engine {
                 bm: Arc::clone(&self.fixture.bm),
+                images: Arc::new(Mutex::new(NodeImageStore::new())),
+                scoped_cache: false,
                 bmgr: self.fixture.handle,
                 root: self.root,
                 commit_failed: false,
                 fixed_length: None,
                 schema_version: 7,
                 field_types: vec![4],
+                view_epoch: 0,
+                root_image: None,
             }
         }
 
@@ -1309,9 +1369,13 @@ mod variable_leaf {
     }
 
     #[test]
-    fn empty_variable_delete_preserves_the_existing_error_contract() {
+    fn empty_variable_delete_reports_not_found() {
+        // A rootless variable tree is not corrupt: deleting from it is an
+        // ordinary "not found", matching the fixed-length path, `has_key` and
+        // the Java storage contract. The old `record_length` probe raised an
+        // internal error for a legal operation.
         let tree = Tree::new();
-        assert_eq!(engine::delete_key(tree.table, 1), Err(GN_E_INTERNAL));
+        assert_eq!(engine::delete_key(tree.table, 1), Ok((-1, false)));
         tree.check_no_pins();
     }
 
@@ -1321,7 +1385,7 @@ mod variable_leaf {
         let fixture = Fixture::new();
         let root = fixture.install(&golden);
         let table = fixture.open_variable(root);
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let node = cache.get(root).unwrap();
         let leaf = node.as_var_leaf(&cache).unwrap();
         assert_eq!(leaf.key_count(), 2);
@@ -1461,7 +1525,7 @@ mod variable_leaf {
             .collect();
         let fixture = Fixture::new();
         let left_id = fixture.install(&variable_leaf(&records, -1, -1));
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let left = cache.get(left_id).unwrap();
         let right = cache.create(1, left_id, -1).unwrap();
         let mut left_leaf = left.as_var_leaf(&cache).unwrap();
@@ -1542,7 +1606,7 @@ mod variable_leaf {
         let mut tree = Tree::from_fixture(fixture, root);
         let replacement = patterned(238, 55);
         {
-            let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+            let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
             let node = cache.get(root).unwrap();
             let leaf = node.as_var_leaf(&cache).unwrap();
             assert!(!leaf.can_update(5, replacement.len()));
@@ -1590,7 +1654,7 @@ mod variable_leaf {
         let mut tree = Tree::from_fixture(fixture, root);
         let replacement = patterned(238, 55);
         {
-            let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+            let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
             let node = cache.get(root).unwrap();
             let leaf = node.as_var_leaf(&cache).unwrap();
             assert!(!leaf.can_update(1, replacement.len()));
@@ -1626,7 +1690,7 @@ mod variable_leaf {
         let root_before = tree.raw(tree.root);
         let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
         let mut cache_engine = tree.cache_engine();
-        let error = engine::with_node_cache(&mut cache_engine, |cache| {
+        let error = engine::with_node_cache(&mut cache_engine, false, |cache| {
             cache.fail_next_chain_put();
             let node = cache.get(tree.root)?;
             let mut leaf = node.as_var_leaf(cache).unwrap();
@@ -1664,7 +1728,7 @@ mod variable_leaf {
         let chain_before = tree.raw(old_chain);
         let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
         let mut cache_engine = tree.cache_engine();
-        let error = engine::with_node_cache(&mut cache_engine, |cache| {
+        let error = engine::with_node_cache(&mut cache_engine, false, |cache| {
             cache.fail_next_chain_put();
             let node = cache.get(tree.root)?;
             let mut leaf = node.as_var_leaf(cache).unwrap();
@@ -1690,7 +1754,7 @@ mod variable_leaf {
         tree.put(1, &original, true);
         let root_before = tree.raw(tree.root);
         let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
-        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
         let node = cache.get(tree.root).unwrap();
         let mut leaf = node.as_var_leaf(&cache).unwrap();
         assert!(leaf.insert(1, 2, &patterned(239, 25)).unwrap());
@@ -1725,7 +1789,7 @@ mod variable_leaf {
                 .try_into()
                 .unwrap(),
         );
-        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
         let node = cache.get(tree.root).unwrap();
         let mut leaf = node.as_var_leaf(&cache).unwrap();
         leaf.remove(0).unwrap();
@@ -1750,7 +1814,7 @@ mod variable_leaf {
                 .try_into()
                 .unwrap(),
         );
-        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
         let node = cache.get(tree.root).unwrap();
         let mut leaf = node.as_var_leaf(&cache).unwrap();
         assert!(leaf.update(0, b"direct").unwrap());
@@ -1782,7 +1846,7 @@ mod variable_leaf {
             })
             .collect();
         let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
-        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
         let node = cache.get(tree.root).unwrap();
         let leaf = node.as_var_leaf(&cache).unwrap();
         leaf.delete_chains().unwrap();
@@ -1822,7 +1886,7 @@ mod variable_leaf {
         let error = engine::put_body(tree.table, 1, b"direct").expect_err("publication failure");
         assert_eq!(error, GN_E_INTERNAL);
         assert!(tree.fixture.bm.lock().unwrap().is_allocated(old_chain));
-        let mut cache = NodeCache::new(Arc::clone(&tree.fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
         let node = cache.get(tree.root).unwrap();
         let leaf = node.as_var_leaf(&cache).unwrap();
         assert_eq!(leaf.body(0).unwrap(), b"direct");
@@ -1868,7 +1932,7 @@ mod variable_leaf {
         let allocated_before = tree.fixture.bm.lock().unwrap().allocated_count();
         tree.fixture.bm.lock().unwrap().fail_next_delete_after_io();
         let mut cache_engine = tree.cache_engine();
-        let error = engine::with_node_cache(&mut cache_engine, |cache| {
+        let error = engine::with_node_cache(&mut cache_engine, false, |cache| {
             cache.fail_next_chain_put();
             let node = cache.get(tree.root)?;
             let mut leaf = node.as_var_leaf(cache).unwrap();
@@ -2075,7 +2139,7 @@ mod node_codec {
     fn node_cache_deduplicates_dirty_release_and_checkpoint_has_zero_locks() {
         let fixture = Fixture::new();
         let root = install_tree(&fixture);
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let before = fixture.bm.lock().unwrap().mod_count();
         let mut node = cache.get(root).unwrap_or_else(|code| {
             let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
@@ -2108,7 +2172,7 @@ mod node_codec {
         let fixture = Fixture::new();
         let id = fixture.install(&fixed_leaf_golden(2));
         fixture.bm.lock().unwrap().reset_cache_stats();
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let mut node = cache.get(id).unwrap();
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 1);
         node.buffer_mut()[100] = 0x33;
@@ -2127,7 +2191,7 @@ mod node_codec {
         let fixture = Fixture::new();
         let id = fixture.install(&fixed_leaf_golden(2));
         fixture.bm.lock().unwrap().reset_cache_stats();
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let mut node = cache.get(id).unwrap();
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 1);
         node.buffer_mut()[100] = 0x33;
@@ -2145,7 +2209,7 @@ mod node_codec {
     fn node_cache_releases_invalid_nodes_and_created_nodes() {
         let fixture = Fixture::new();
         let id = fixture.install(&[9; 64]);
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         assert!(cache.get(id).is_err());
         cache.release_all().unwrap();
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
@@ -2165,7 +2229,7 @@ mod node_codec {
         let fixture = Fixture::new();
         let original = fixed_leaf_golden(2);
         let id = fixture.install(&original);
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let node = cache.get(id).unwrap();
         assert!(!node.has_original_snapshot(), "get eagerly cloned the node");
         node.bytes_mut()[100] = 0x11;
@@ -2184,7 +2248,7 @@ mod node_codec {
         drop(node);
         cache.abort().unwrap();
 
-        let mut probe = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut probe = OpJournal::new(Arc::clone(&fixture.bm));
         assert_eq!(
             &probe.get(id).unwrap().buffer()[..original.len()],
             &original[..]
@@ -2199,13 +2263,13 @@ mod node_codec {
         let fixture = Fixture::new();
         let original = fixed_leaf_golden(2);
         let id = fixture.install(&original);
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let node = cache.get(id).unwrap();
         assert!(!node.has_original_snapshot());
         drop(node);
         cache.release_all().unwrap();
         assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
-        let mut probe = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut probe = OpJournal::new(Arc::clone(&fixture.bm));
         assert_eq!(
             &probe.get(id).unwrap().buffer()[..original.len()],
             &original[..]
@@ -2217,7 +2281,7 @@ mod node_codec {
     fn repeated_interior_get_shares_bytes() {
         let fixture = Fixture::new();
         let id = fixture.install(&interior_golden());
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let first = cache.get(id).unwrap();
         let second = cache.get(id).unwrap();
         assert!(Rc::ptr_eq(&first.bytes, &second.bytes));
@@ -2247,7 +2311,7 @@ mod node_codec {
         variable[42..45].copy_from_slice(b"abc");
         variable[39..41].copy_from_slice(b"de");
         let variable_id = fixture.install(&variable);
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let fixed_node = cache.get(fixed_id).unwrap();
         let fixed = fixed_node.as_fixed_leaf(2).unwrap();
         let body = fixed.body_slice(0);
@@ -2365,7 +2429,7 @@ mod node_codec {
     fn node_cache_repeated_release_is_idempotent() {
         let fixture = Fixture::new();
         let id = fixture.install(&fixed_leaf_golden(2));
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         let node = cache.get(id).unwrap();
         node.write(&mut cache, true).unwrap();
         drop(node);
@@ -2384,7 +2448,7 @@ mod read_path {
     fn get_has_miss_and_pin_release() {
         let fixture = Fixture::new();
         let root = install_tree(&fixture);
-        let mut probe = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut probe = OpJournal::new(Arc::clone(&fixture.bm));
         let root_node = probe.get(root).unwrap();
         let interior = root_node.as_interior().unwrap();
         assert_eq!(interior.key(1), -4);
@@ -2850,7 +2914,7 @@ mod cursor {
             assert!(inserted);
             expected.push((key, body));
         }
-        let mut cache = NodeCache::new(Arc::clone(&fixture.bm));
+        let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
         assert!(cache.get(root).unwrap().as_interior().is_some(), "fixture must have interior descent");
         cache.release_all().unwrap();
         assert_no_pins(&fixture);
@@ -4011,5 +4075,621 @@ mod root_split_new_minimum {
         assert_eq!(engine::is_consistent(tree.table), Ok(true));
         assert_eq!(tree.root_separator(0), 0);
         tree.check_no_pins();
+    }
+}
+
+mod p1_image_store {
+    use super::*;
+    use std::ffi::CString;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const P1_BUFFER_SIZE: usize = 1019;
+
+    /// Hand-encoded Java VarRecNode with sorted records.
+    fn var_leaf(records: &[(i64, &[u8])]) -> Vec<u8> {
+        let mut bytes = vec![0u8; P1_BUFFER_SIZE];
+        bytes[0] = 1;
+        put_i32(&mut bytes, 1, records.len() as i32);
+        put_i32(&mut bytes, 5, -1);
+        put_i32(&mut bytes, 9, -1);
+        let mut offset = P1_BUFFER_SIZE;
+        for (index, (key, body)) in records.iter().enumerate() {
+            offset -= body.len();
+            let entry = LEAF_HEADER + index * 13;
+            put_i64(&mut bytes, entry, *key);
+            put_i32(&mut bytes, entry + KEY_SIZE, offset as i32);
+            bytes[25 + index * 13] = 0;
+            bytes[offset..offset + body.len()].copy_from_slice(body);
+        }
+        bytes
+    }
+
+    /// An engine over the fixture's buffer manager with its own image store, so
+    /// the test can inspect the store without going through the handle registry.
+    fn standalone_engine(fixture: &Fixture, root: i32) -> engine::Engine {
+        engine::Engine {
+            bm: Arc::clone(&fixture.bm),
+            images: Arc::new(Mutex::new(NodeImageStore::new())),
+            scoped_cache: false,
+            bmgr: fixture.handle,
+            root,
+            commit_failed: false,
+            fixed_length: None,
+            schema_version: 7,
+            field_types: vec![4],
+            view_epoch: 0,
+            root_image: None,
+        }
+    }
+
+    /// Read `key` through a read-only operation; the value proves which page
+    /// the descent actually used.
+    fn read_value(engine: &mut engine::Engine, key: i64) -> Vec<u8> {
+        let root = engine.root;
+        engine::with_node_cache(engine, true, |cache| {
+            let node = cache.get(root)?;
+            let leaf = node.as_var_leaf(cache).expect("variable leaf");
+            let index = leaf.key_index(key);
+            if index < 0 {
+                return Ok(Vec::new());
+            }
+            leaf.body(index as usize)
+        })
+        .expect("read")
+    }
+
+    fn store_len(engine: &engine::Engine) -> usize {
+        engine.images.lock().unwrap().len()
+    }
+
+    /// P6: the same engine with per-page version coherence instead of the
+    /// store-wide `mod_count` generation.
+    fn scoped_engine(fixture: &Fixture, root: i32) -> engine::Engine {
+        let mut engine = standalone_engine(fixture, root);
+        engine.scoped_cache = true;
+        engine
+    }
+
+    fn temp_source(tag: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!(
+            "gn_p1_store_{}_{}_{}.gbf",
+            tag,
+            std::process::id(),
+            nanos
+        ));
+        drop(crate::db::bfile::BufferFile::create(&path, P1_BUFFER_SIZE as i32).expect("create"));
+        path
+    }
+
+    #[test]
+    fn a_store_hit_skips_buffer_manager_and_parse() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let mut engine = standalone_engine(&fixture, root);
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        assert_eq!(store_len(&engine), 1, "the read imaged the leaf");
+
+        // Replace the image with a page BufferMgr does not hold. A read that
+        // still touches BufferMgr would return "ab"; only a store hit can see
+        // the sentinel.
+        engine
+            .images
+            .lock()
+            .unwrap()
+            .insert(root, Arc::new(var_leaf(&[(7, b"zz")])));
+        assert_eq!(read_value(&mut engine, 7), b"zz".to_vec());
+        assert_eq!(read_value(&mut engine, 7), b"zz".to_vec());
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_direct_write_between_operations_is_not_served_from_the_store() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let mut engine = standalone_engine(&fixture, root);
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        engine
+            .images
+            .lock()
+            .unwrap()
+            .insert(root, Arc::new(var_leaf(&[(7, b"zz")])));
+
+        // A BufferMgr write that bypasses the engine entirely: it bumps
+        // mod_count but not the root, so only the entry generation check can
+        // see it.
+        fixture.replace(root, &var_leaf(&[(7, b"cd")]));
+
+        assert_eq!(read_value(&mut engine, 7), b"cd".to_vec());
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn an_unattributed_mod_count_inside_an_operation_clears_every_image() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let mut engine = standalone_engine(&fixture, root);
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        engine
+            .images
+            .lock()
+            .unwrap()
+            .insert(root, Arc::new(var_leaf(&[(7, b"zz")])));
+
+        // A write this operation cannot attribute to its own releases: a direct
+        // BufferMgr mutation, i.e. a writer it cannot see.
+        engine::with_node_cache(&mut engine, true, |_cache| {
+            let mut bm = fixture.bm.lock().unwrap();
+            let (id, plane) = bm.create_buffer().unwrap_or_else(|e| panic!("{}", e.message()));
+            bm.release_buffer(id, &plane, true, false)
+                .unwrap_or_else(|e| panic!("{}", e.message()));
+            Ok(())
+        })
+        .expect("operation");
+
+        assert_eq!(
+            store_len(&engine),
+            0,
+            "M_end - M0 != k drops the whole store"
+        );
+        assert_eq!(
+            read_value(&mut engine, 7),
+            b"ab".to_vec(),
+            "the stale image is not served"
+        );
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_committed_write_evicts_every_id_it_touched() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let mut engine = standalone_engine(&fixture, root);
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        assert_eq!(store_len(&engine), 1);
+
+        engine::with_node_cache(&mut engine, false, |cache| {
+            let node = cache.get(root)?;
+            let mut leaf = node.as_var_leaf(cache).expect("variable leaf");
+            assert!(leaf.update(0, b"cd")?);
+            node.write(cache, true)?;
+            Ok(())
+        })
+        .expect("write");
+
+        assert_eq!(store_len(&engine), 0, "commit drops every touched image");
+        assert_eq!(read_value(&mut engine, 7), b"cd".to_vec());
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_page_stamp_moves_only_for_the_page_that_was_written() {
+        let fixture = Fixture::new();
+        let first = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let second = fixture.install(&var_leaf(&[(9, b"cd")]));
+
+        let before_first = fixture.bm.lock().unwrap().page_version(first);
+        let before_second = fixture.bm.lock().unwrap().page_version(second);
+        assert!(before_first.is_some());
+        assert_ne!(before_first, before_second);
+
+        fixture.replace(first, &var_leaf(&[(7, b"zz")]));
+
+        let after_first = fixture.bm.lock().unwrap().page_version(first);
+        let after_second = fixture.bm.lock().unwrap().page_version(second);
+        assert_ne!(after_first, before_first, "the written page is re-stamped");
+        assert_eq!(after_second, before_second, "an unrelated page keeps its stamp");
+    }
+
+    #[test]
+    fn a_scoped_store_keeps_its_images_across_an_unrelated_write() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let mut engine = scoped_engine(&fixture, root);
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        assert_eq!(store_len(&engine), 1);
+
+        // A write to a different buffer id (another table, or a direct
+        // BufferMgr writer) must not drop this tree's images.
+        engine::with_node_cache(&mut engine, true, |_cache| {
+            let mut bm = fixture.bm.lock().unwrap();
+            let (id, plane) = bm.create_buffer().unwrap_or_else(|e| panic!("{}", e.message()));
+            bm.release_buffer(id, &plane, true, false)
+                .unwrap_or_else(|e| panic!("{}", e.message()));
+            Ok(())
+        })
+        .expect("operation");
+
+        assert_eq!(store_len(&engine), 1, "an unrelated write keeps the image");
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_scoped_store_drops_an_image_whose_page_stamp_moved() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let mut engine = scoped_engine(&fixture, root);
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+
+        // A direct BufferMgr write to this very page re-stamps it; the image
+        // taken at the old stamp must be dropped, not served.
+        fixture.replace(root, &var_leaf(&[(7, b"cd")]));
+
+        assert_eq!(read_value(&mut engine, 7), b"cd".to_vec());
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_scoped_commit_evicts_only_the_ids_it_touched() {
+        let fixture = Fixture::new();
+        let first = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let second = fixture.install(&var_leaf(&[(9, b"cd")]));
+        let mut engine = scoped_engine(&fixture, first);
+        engine.root = first;
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        engine::with_node_cache(&mut engine, true, |cache| {
+            cache.get(second)?;
+            Ok(())
+        })
+        .expect("read second");
+        assert_eq!(store_len(&engine), 2);
+
+        engine::with_node_cache(&mut engine, false, |cache| {
+            let node = cache.get(second)?;
+            node.write(cache, true)?;
+            Ok(())
+        })
+        .expect("write second");
+
+        let mut store = engine.images.lock().unwrap();
+        assert!(store.get(first).is_some(), "an untouched image survives the commit");
+        assert!(store.get(second).is_none(), "a touched image is evicted");
+    }
+
+    #[test]
+    fn image_store_evicts_by_budget_and_by_id() {
+        let mut store = NodeImageStore::with_budget(300);
+        for id in 0..3 {
+            store.insert(id, Arc::new(vec![0u8; 100]));
+        }
+        assert_eq!(store.len(), 3);
+        assert_eq!(store.used_bytes(), 300);
+
+        assert!(store.get(0).is_some());
+        store.insert(3, Arc::new(vec![0u8; 100]));
+        assert_eq!(store.len(), 3, "the byte budget keeps three images");
+        assert!(store.get(1).is_none(), "the least recently used id is evicted");
+
+        assert!(store.remove(0));
+        assert_eq!(store.used_bytes(), 200);
+        assert!(store.get(2).is_some());
+        assert!(store.get(3).is_some());
+        assert!(!store.remove(99));
+    }
+
+    #[test]
+    fn a_store_hit_borrows_the_image_and_copies_once_on_first_write() {
+        let fixture = Fixture::new();
+        let original = var_leaf(&[(7, b"ab")]);
+        let root = fixture.install(&original);
+        let store = Arc::new(Mutex::new(NodeImageStore::new()));
+        let image = Arc::new(var_leaf(&[(7, b"ab")]));
+        store.lock().unwrap().insert(root, Arc::clone(&image));
+
+        // Read path: the node reads the image in place, so its bytes are the
+        // very allocation the store hands out.
+        let mut cache = OpJournal::with_store(Arc::clone(&fixture.bm), Arc::clone(&store), true);
+        let node = cache.get(root).unwrap();
+        assert!(node.borrows_image(&image), "a store hit copied the page");
+        assert_eq!(node.buffer().as_ptr(), image.as_ptr());
+        assert_eq!(&node.buffer()[..original.len()], &original[..]);
+        drop(node);
+        cache.release_all().unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+
+        // Write path: still borrowed on entry, promoted exactly once, and every
+        // later mutation in the same operation reuses that working buffer.
+        let mut cache = OpJournal::with_store(Arc::clone(&fixture.bm), Arc::clone(&store), false);
+        let node = cache.get(root).unwrap();
+        assert!(node.borrows_image(&image), "a write-operation hit copied the page");
+        assert!(!node.has_original_snapshot());
+        node.bytes_mut()[100] = 0x11;
+        assert!(node.owns_bytes());
+        assert!(node.has_original_snapshot());
+        let working_ptr = node.buffer().as_ptr();
+        assert_ne!(working_ptr, image.as_ptr());
+        node.bytes_mut()[101] = 0x22;
+        assert_eq!(node.buffer().as_ptr(), working_ptr, "second write copied again");
+        assert_eq!(&node.buffer()[..original.len()], &{
+            let mut mutated = original.clone();
+            mutated[100] = 0x11;
+            mutated[101] = 0x22;
+            mutated
+        }[..]);
+        // The pre-mutation snapshot borrows the image instead of copying it.
+        assert_eq!(node.original_snapshot().unwrap().as_ptr(), image.as_ptr());
+        node.write(&mut cache, true).unwrap();
+        drop(node);
+        cache.release_all().unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_write_operation_never_images_a_page_it_reads() {
+        let fixture = Fixture::new();
+        let root = fixture.install(&var_leaf(&[(7, b"ab")]));
+        let store = Arc::new(Mutex::new(NodeImageStore::new()));
+
+        let mut cache = OpJournal::with_store(Arc::clone(&fixture.bm), Arc::clone(&store), false);
+        let node = cache.get(root).unwrap();
+        assert!(node.owns_bytes(), "a miss should keep the BufferMgr plane");
+        assert_eq!(store.lock().unwrap().len(), 0, "a write op imaged a page");
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 1);
+        node.write(&mut cache, true).unwrap();
+        drop(node);
+        cache.release_all().unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_read_only_miss_images_through_the_same_allocation_it_reads() {
+        let fixture = Fixture::new();
+        let original = var_leaf(&[(7, b"ab")]);
+        let root = fixture.install(&original);
+        let store = Arc::new(Mutex::new(NodeImageStore::new()));
+
+        let mut cache = OpJournal::with_store(Arc::clone(&fixture.bm), Arc::clone(&store), true);
+        let node = cache.get(root).unwrap();
+        let image = store.lock().unwrap().get(root).expect("the miss imaged the leaf");
+        assert!(node.borrows_image(&image), "the read copied the fresh image");
+        assert_eq!(node.buffer().as_ptr(), image.as_ptr());
+        drop(node);
+        cache.release_all().unwrap();
+        assert_eq!(fixture.bm.lock().unwrap().lock_count(), 0);
+    }
+
+    #[test]
+    fn a_second_manager_on_the_same_file_disables_the_store() {
+        let path = temp_source("shared");
+        let c_path = CString::new(path.to_str().expect("path")).expect("cstring");
+        let mut h1 = 0u64;
+        let mut h2 = 0u64;
+        assert_eq!(
+            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h1),
+            crate::GN_OK
+        );
+        let bm1 = ffi_bmgr::lookup_cell(h1).expect("manager 1");
+        assert!(!bm1.lock().unwrap().is_shared());
+
+        assert_eq!(
+            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h2),
+            crate::GN_OK
+        );
+        let bm2 = ffi_bmgr::lookup_cell(h2).expect("manager 2");
+        assert!(bm1.lock().unwrap().is_shared());
+        assert!(bm2.lock().unwrap().is_shared());
+
+        let root = {
+            let mut bm = bm1.lock().unwrap();
+            let (id, mut plane) = bm.create_buffer().expect("buffer");
+            let page = var_leaf(&[(7, b"ab")]);
+            plane.copy_from_slice(&page);
+            bm.release_buffer(id, &plane, true, false).expect("release");
+            id
+        };
+        let mut engine = engine::Engine {
+            bm: Arc::clone(&bm1),
+            images: Arc::new(Mutex::new(NodeImageStore::new())),
+            scoped_cache: false,
+            bmgr: h1,
+            root,
+            commit_failed: false,
+            fixed_length: None,
+            schema_version: 7,
+            field_types: vec![4],
+            view_epoch: 0,
+            root_image: None,
+        };
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        assert_eq!(store_len(&engine), 0, "a shared manager never images a page");
+        assert_eq!(bm1.lock().unwrap().lock_count(), 0);
+
+        drop(bm2);
+        assert_eq!(ffi_bmgr::gn_bmgr_dispose(h2), crate::GN_OK);
+        assert!(!bm1.lock().unwrap().is_shared(), "the last drop clears the count");
+
+        assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
+        assert_eq!(store_len(&engine), 1, "a single manager images again");
+
+        drop(engine);
+        drop(bm1);
+        assert_eq!(ffi_bmgr::gn_bmgr_dispose(h1), crate::GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// P5: a window read fetches pages per leaf, never per record.
+mod p5_window_read {
+    use super::*;
+
+    fn standalone_engine(fixture: &Fixture, root: i32) -> engine::Engine {
+        engine::Engine {
+            bm: Arc::clone(&fixture.bm),
+            images: Arc::new(Mutex::new(NodeImageStore::new())),
+            scoped_cache: false,
+            bmgr: fixture.handle,
+            root,
+            commit_failed: false,
+            fixed_length: Some(2),
+            schema_version: 7,
+            field_types: vec![3, 0],
+            view_epoch: 0,
+            root_image: None,
+        }
+    }
+
+    fn bounds() -> crate::db::table::Bounds {
+        crate::db::table::Bounds {
+            min_key: i64::MIN,
+            max_key: i64::MAX,
+            start_key: i64::MIN,
+            start_inclusive: true,
+        }
+    }
+
+    /// One fixed leaf holding `keys`, no interior node: `root` is the leaf.
+    fn single_leaf(fixture: &Fixture, keys: &[i64]) -> i32 {
+        fixture.install(&fixed_leaf_keys(keys, -1, -1))
+    }
+
+    /// Two linked leaves below one interior root; returns the root id.
+    fn two_leaves(fixture: &Fixture) -> i32 {
+        let left_keys: Vec<i64> = (0..40).collect();
+        let right_keys: Vec<i64> = (40..80).collect();
+        let right = fixture.install(&fixed_leaf_keys(&right_keys, -1, -1));
+        let left = fixture.install(&fixed_leaf_keys(&left_keys, -1, right));
+        fixture.replace(right, &fixed_leaf_keys(&right_keys, left, -1));
+        fixture.install(&interior_children(&[(0, left), (40, right)]))
+    }
+
+    fn read_window(
+        engine: &mut engine::Engine,
+        root: i32,
+        start: i64,
+        direction: crate::db::table::Direction,
+        max_records: usize,
+    ) -> (i32, usize) {
+        engine::with_node_cache(engine, true, |cache| {
+            let page = super::super::cursor::read_page(
+                cache,
+                root,
+                Some(2),
+                bounds(),
+                start,
+                direction,
+                4096,
+                None,
+                max_records,
+            )?;
+            Ok((page.page.count, cache.touched().len()))
+        })
+        .expect("window read")
+    }
+
+    #[test]
+    fn one_leaf_window_touches_one_page_regardless_of_record_count() {
+        let fixture = Fixture::new();
+        let keys: Vec<i64> = (0..80).collect();
+        let root = single_leaf(&fixture, &keys);
+        let mut engine = standalone_engine(&fixture, root);
+
+        let (count_one, touched_one) =
+            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 1);
+        let (count_64, touched_64) =
+            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 64);
+        assert_eq!(count_one, 1);
+        assert_eq!(count_64, 64);
+        assert_eq!(touched_one, 1, "one leaf, one get");
+        assert_eq!(
+            touched_64, touched_one,
+            "the page cache covers the whole window: 64 records cost the same one get"
+        );
+    }
+
+    #[test]
+    fn cross_leaf_window_touches_pages_per_leaf_not_per_record() {
+        let fixture = Fixture::new();
+        let root = two_leaves(&fixture);
+        let mut engine = standalone_engine(&fixture, root);
+
+        let (count_small, touched_small) =
+            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 8);
+        let (count_large, touched_large) =
+            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 64);
+        assert_eq!(count_small, 8);
+        assert_eq!(count_large, 64);
+        assert_eq!(touched_small, 2, "root + first leaf");
+        assert_eq!(
+            touched_large, 3,
+            "root + both leaves: one more page, not 56 more gets"
+        );
+        assert!((touched_large as i32) < count_large);
+    }
+
+    #[test]
+    fn reverse_window_walks_leaves_backwards() {
+        let fixture = Fixture::new();
+        let root = two_leaves(&fixture);
+        let mut engine = standalone_engine(&fixture, root);
+
+        let (count, touched) =
+            read_window(&mut engine, root, 79, crate::db::table::Direction::Reverse, 64);
+        assert_eq!(count, 64);
+        assert_eq!(touched, 3, "root + last leaf + previous leaf");
+    }
+
+    fn page_keys(page: &crate::db::table::Page) -> Vec<i64> {
+        let mut keys = Vec::new();
+        let mut at = 0usize;
+        while at + 12 <= page.bytes.len() {
+            let key = i64::from_be_bytes(page.bytes[at..at + 8].try_into().unwrap());
+            let length = i32::from_be_bytes(page.bytes[at + 8..at + 12].try_into().unwrap());
+            keys.push(key);
+            at += 12 + length as usize;
+        }
+        assert_eq!(keys.len(), page.count as usize);
+        keys
+    }
+
+    #[test]
+    fn one_shot_read_and_window_continuation_return_each_record_once() {
+        let fixture = Fixture::new();
+        let table = fixture.open(-1);
+        for key in 0..200i64 {
+            assert!(engine::put_body(table, key, &body_for(key)).expect("put").1);
+        }
+
+        let one = engine::read_at(table, bounds(), crate::db::table::Direction::Forward, 4096, 1)
+            .expect("one-shot read");
+        assert_eq!(one.count, 1);
+        assert_eq!(page_keys(&one), vec![0]);
+
+        let cursor = engine::open_cursor(table, bounds()).expect("cursor");
+        let first = engine::next_page_limited(
+            cursor,
+            crate::db::table::Direction::Forward,
+            4096,
+            64,
+        )
+        .expect("first window");
+        let second = engine::next_page_limited(
+            cursor,
+            crate::db::table::Direction::Forward,
+            4096,
+            64,
+        )
+        .expect("second window");
+        engine::close_cursor(cursor).expect("close");
+
+        let first_keys = page_keys(&first);
+        let second_keys = page_keys(&second);
+        assert_eq!(first_keys.len(), 64);
+        assert_eq!(second_keys.len(), 64);
+        assert_eq!(first_keys.last().copied().unwrap() + 1, second_keys[0]);
+        assert!(second.has_more);
+
+        engine::dispose_table(table).expect("dispose");
     }
 }

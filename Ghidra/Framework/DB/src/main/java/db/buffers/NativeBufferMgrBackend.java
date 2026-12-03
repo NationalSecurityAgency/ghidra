@@ -170,6 +170,8 @@ public final class NativeBufferMgrBackend {
     private final MethodHandle abiH, lastErrorH;
     private final MethodHandle openH, closeH, disposeH;
     private final MethodHandle bufferSizeH, lockCountH, isCorruptedH, setCorruptedStateH;
+    /* L1′ step 3 transaction pins. */
+    private final MethodHandle setPinLimitH, unpinAllH;
     private final MethodHandle getBufferH, createBufferH, releaseBufferH, deleteBufferH;
     private final MethodHandle allocatedCountH, freeCountH, indexCountH;
     private final MethodHandle atCheckpointH, checkpointH, undoH, redoH, clearCheckpointsH;
@@ -228,6 +230,10 @@ public final class NativeBufferMgrBackend {
         this.isCorruptedH = bind(linker, lib, "gn_bmgr_is_corrupted",
             FunctionDescriptor.of(i32, i64, ptr));
         this.setCorruptedStateH = bind(linker, lib, "gn_bmgr_set_corrupted_state",
+            FunctionDescriptor.of(i32, i64));
+        this.setPinLimitH = bind(linker, lib, "gn_bmgr_set_pin_limit",
+            FunctionDescriptor.of(i32, i64, i32));
+        this.unpinAllH = bind(linker, lib, "gn_bmgr_unpin_all",
             FunctionDescriptor.of(i32, i64));
 
         /* Buffers (gn_buf in/out plus explicit flags for release). */
@@ -709,12 +715,25 @@ public final class NativeBufferMgrBackend {
         return intOut(lockCountH, "gn_bmgr_get_lock_count", bm);
     }
 
-    public boolean isCorrupted(long bm) throws IOException {
+        public boolean isCorrupted(long bm) throws IOException {
         return flagOut(isCorruptedH, "gn_bmgr_is_corrupted", bm);
     }
 
     public void setCorruptedState(long bm) throws IOException {
         call1(setCorruptedStateH, "gn_bmgr_set_corrupted_state", bm);
+    }
+
+    /**
+     * L1′ step 3: enable transaction page pinning with at most {@code limit}
+     * pages; {@code 0} disables and releases every pin.
+     */
+    public void setPinLimit(long bm, int limit) throws IOException {
+        call2(setPinLimitH, "gn_bmgr_set_pin_limit", bm, limit);
+    }
+
+    /** Release every transaction pin now. */
+    public void unpinAll(long bm) throws IOException {
+        call1(unpinAllH, "gn_bmgr_unpin_all", bm);
     }
 
     /* ================= buffers ================= */

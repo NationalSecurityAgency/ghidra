@@ -10,14 +10,24 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use super::super::bmgr::Bm;
 use super::super::ffi_bmgr::{lock_bm, lookup_cell};
-use super::super::table::{Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED};
+use super::super::table::{
+    AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED,
+    GN_E_ILLEGAL_STATE,
+};
 use super::cursor::{self, CursorState};
-use super::node::NodeCache;
+use super::node::{NodeImageStore, OpJournal};
 use crate::{set_err, GN_E_INTERNAL};
 
 /// Owned persistent table state.
 pub(crate) struct Engine {
     pub bm: Arc<Mutex<Bm>>,
+    /// Cross-operation, read-only page images. Coherence is maintained by
+    /// [`with_node_cache`]; disabled whenever the buffer manager is shared with
+    /// another native handle on the same file.
+    pub images: Arc<Mutex<NodeImageStore>>,
+    /// P6: validate images by per-page version (snapshot of
+    /// `GN_TREE_SCOPED_CACHE` at open time).
+    pub scoped_cache: bool,
     /// Opaque manager handle used to detect disposal/replacement on every call.
     pub bmgr: u64,
     pub root: i32,
@@ -29,6 +39,18 @@ pub(crate) struct Engine {
     pub schema_version: u8,
     #[allow(dead_code)] // Retained schema metadata for Tasks 2–10.
     pub field_types: Vec<u8>,
+    /// Monotonic token for zero-copy record views. Every write, table close and
+    /// explicit invalidation bumps it; a view records the epoch it was created
+    /// at, so a view handed out before a mutation can never be read afterwards.
+    /// This is the invalidation rule, not a convention: `session_view` rejects a
+    /// mismatched epoch on every access.
+    pub view_epoch: u64,
+    /// Last root page image used by the direct view path: id, the page version
+    /// it was read at, and the bytes. The root is visited by every lookup, so
+    /// re-resolving it through the image store each time is pure overhead. A
+    /// version match is the same validity proof the store relies on, so a write
+    /// to (or deletion of) the root page can never be served from here.
+    pub root_image: Option<(i32, u64, Arc<Vec<u8>>)>,
 }
 
 struct TableState {
@@ -84,19 +106,140 @@ fn internal(message: &str) -> i32 {
 /// successful results. The caller publishes mutation results only after this
 /// returns `Ok`; a release failure leaves the old root published and any physical
 /// cleanup/recovery to BufferMgr.
+///
+/// When the table's image store is enabled, the operation brackets `Bm::mod_count`:
+/// entry clears the store if another writer moved the count since the last
+/// validation, and exit compares the observed growth with the growth this
+/// operation attributes to its own releases. A mismatch means a writer this
+/// table cannot see touched the file, so every image is dropped (and the
+/// generation is left where it was) instead of being served against new pages.
 pub(super) fn with_node_cache<T>(
     engine: &mut Engine,
-    body: impl FnOnce(&mut NodeCache) -> Result<T, i32>,
+    read_only: bool,
+    body: impl FnOnce(&mut OpJournal) -> Result<T, i32>,
 ) -> Result<T, i32> {
-    let mut cache = NodeCache::new(Arc::clone(&engine.bm));
-    match body(&mut cache) {
+    let (m0, pin_limit) = {
+        let bm = lock(&engine.bm);
+        (bm.mod_count(), bm.pin_limit())
+    };
+    if !read_only && pin_limit > 0 {
+        // A write may hand a pinned plane back to the dirty path; release the
+        // transaction pins before the first page is taken.
+        lock(&engine.bm).unpin_all();
+    }
+    let scoped = engine.scoped_cache;
+    let store = if lock(&engine.bm).is_shared() {
+        // Two native managers on one file do not share a modification count;
+        // keep reading through this manager and never serve a shared image.
+        let mut guard = lock(&engine.images);
+        if !guard.is_empty() {
+            guard.clear();
+        }
+        None
+    } else {
+        let store = Arc::clone(&engine.images);
+        // Scoped mode validates each hit against its own page version, so an
+        // entry survives another table's write while a direct write to its
+        // page is caught on lookup. The fallback keeps the historical
+        // whole-store invalidation keyed on `Bm::mod_count`.
+        if !scoped {
+            lock(&store).begin(m0 as u64);
+        }
+        Some(store)
+    };
+    let mut cache = match &store {
+        Some(store) => {
+            let mut cache =
+                OpJournal::with_store(Arc::clone(&engine.bm), Arc::clone(store), read_only);
+            if scoped {
+                cache.enable_page_versions();
+            }
+            cache
+        }
+        None => OpJournal::new(Arc::clone(&engine.bm)),
+    };
+    let outcome = body(&mut cache);
+    let touched = cache.touched().to_vec();
+    match outcome {
         Ok(value) => match cache.release_all() {
-            Ok(()) => Ok(value),
+            Ok(()) => {
+                // Clean internal pages are kept as images: a pinned one is
+                // re-inserted (its bytes were never copied into BufferMgr), one
+                // that was already image-backed keeps its valid entry.
+                let kept = cache.take_clean_internal_images();
+                let kept_ids = cache.take_clean_internal_ids();
+                let retained = |id: &i32| {
+                    kept_ids.contains(id) || kept.iter().any(|(kept_id, _)| kept_id == id)
+                };
+                if let Some(store) = &store {
+                    if scoped {
+                        // Per-page versions already invalidate every page this
+                        // commit dirty-released; evict precisely the ids this
+                        // operation touched and leave the rest of the tree's
+                        // images alone. A read never changes a page. Clean
+                        // internal pages are kept instead: their version did not
+                        // move, so the image stays coherent and the next put can
+                        // descend without pinning them again.
+                        if !read_only {
+                            let evict: Vec<i32> = touched
+                                .iter()
+                                .copied()
+                                .filter(|id| !retained(id))
+                                .collect();
+                            let mut guard = lock(store);
+                            guard.evict(&evict);
+                            if !kept.is_empty() {
+                                let bm = lock(&engine.bm);
+                                for (id, image) in kept {
+                                    if let Some(version) = bm.page_version(id) {
+                                        guard.insert_versioned(id, image, version);
+                                    }
+                                }
+                            }
+                        }
+                        else if pin_limit > 0 {
+                            // Transaction pin (L1′ step 3): keep the pages this
+                            // read touched resident and version-free until the
+                            // next boundary flush. Only already-cached pages:
+                            // pinning must never become an I/O.
+                            let mut bm = lock(&engine.bm);
+                            for id in &touched {
+                                bm.pin_buffer_cached(*id);
+                            }
+                        }
+                    } else {
+                        // Read `mod_count` growth only after the commit's own
+                        // releases ran; `own_delta` covers exactly those.
+                        let own_delta = cache.mod_delta();
+                        let m_end = lock(&engine.bm).mod_count();
+                        let mut guard = lock(store);
+                        if read_only {
+                            guard.finish_read(m0, m_end, own_delta);
+                        } else {
+                            let evict: Vec<i32> = touched
+                                .iter()
+                                .copied()
+                                .filter(|id| !retained(id))
+                                .collect();
+                            let cleared = guard.finish_write(m0, m_end, own_delta, &evict);
+                            if !cleared {
+                                for (id, image) in kept {
+                                    guard.insert(id, image);
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(value)
+            }
             Err(error) => {
                 // Bm cannot roll back a partially completed release. Retain the
                 // old root for diagnostics but make this handle unusable until
                 // BufferMgr recovery and table reopen.
                 engine.commit_failed = true;
+                if let Some(store) = &store {
+                    lock(store).clear();
+                }
                 Err(error)
             }
         },
@@ -109,6 +252,13 @@ pub(super) fn with_node_cache<T>(
                 .to_string_lossy()
                 .into_owned();
             let _ = cache.abort();
+            if let Some(store) = &store {
+                if !scoped {
+                    let own_delta = cache.mod_delta();
+                    let m_end = lock(&engine.bm).mod_count();
+                    lock(store).finish_read(m0, m_end, own_delta);
+                }
+            }
             set_err(&message, kind);
             Err(error)
         }
@@ -195,6 +345,85 @@ fn ensure_usable(engine: &Engine) -> Result<(), i32> {
     Ok(())
 }
 
+/// L1′ prototype (`ghidra.db.nativeSession.enabled`): one per-table session
+/// which holds the engine cell directly. A `session_*` call skips the global
+/// handle registry lookup and its mutex; the per-table engine lock and the
+/// buffer-manager identity check stay, so a session fails in exactly the same
+/// situations as a table handle.
+///
+/// Ownership: `session_open` boxes the session and returns the pointer as the
+/// token; `session_close` frees it. The token is valid exactly once, like a
+/// file descriptor: the Java wrapper keeps it in one field, zeroes the field
+/// before closing and never closes twice. A zero token reports
+/// `GN_E_BAD_HANDLE`; the magic catches a corrupted token.
+pub(crate) struct Session {
+    magic: u64,
+    table: u64,
+    cell: Arc<Mutex<Engine>>,
+    /// Outstanding zero-copy record views handed out by this session. Dropping
+    /// the session drops every image reference, which is what makes a view
+    /// unusable after close.
+    views: Mutex<ViewTable>,
+}
+
+/// Views are addressed by opaque tokens; 0 is never handed out so the Java side
+/// can keep using it as "no view".
+struct ViewTable {
+    next: u64,
+    entries: HashMap<u64, ViewEntry>,
+}
+
+impl ViewTable {
+    fn new() -> Self {
+        Self {
+            next: 1,
+            entries: HashMap::new(),
+        }
+    }
+}
+
+struct ViewEntry {
+    /// Keeps the page image alive independently of the image store and of the
+    /// operation that produced it.
+    image: Arc<Vec<u8>>,
+    offset: usize,
+    length: usize,
+    key: i64,
+    /// `Engine::view_epoch` at registration; a later epoch means the tree moved.
+    epoch: u64,
+}
+
+const SESSION_MAGIC: u64 = 0x4c31_5052_4f54_4f31; // "L1PROTO1"
+
+fn with_session<T>(
+    session: u64,
+    body: impl FnOnce(&Session) -> Result<T, i32>,
+) -> Result<T, i32> {
+    if session == 0 {
+        return Err(bad_handle());
+    }
+    // Safety: a session token is only produced by `session_open`; it is freed
+    // exactly once by `session_close`, and the owner never uses it afterwards
+    // (see the ownership note above).
+    let session = unsafe { &*(session as *const Session) };
+    if session.magic != SESSION_MAGIC {
+        return Err(bad_handle());
+    }
+    body(session)
+}
+
+fn with_session_mut<T>(
+    session: u64,
+    body: impl FnOnce(&mut Engine) -> Result<T, i32>,
+) -> Result<T, i32> {
+    with_session(session, |session| {
+        let mut engine = lock(&session.cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+        body(&mut engine)
+    })
+}
+
 pub(crate) fn ensure_linked() -> Result<(), i32> {
     Ok(())
 }
@@ -223,7 +452,7 @@ pub(crate) fn open_table(
                 })
             })
             .transpose()?;
-        let mut cache = NodeCache::new(Arc::clone(&bm));
+        let mut cache = OpJournal::new(Arc::clone(&bm));
         let result = (|| {
             let node = cache.get(root_buffer_id)?;
             validate_root(&node, length)
@@ -233,6 +462,10 @@ pub(crate) fn open_table(
         release?;
     }
     let _ = fixed_length;
+    let images = {
+        let bm_size = lock(&bm).buffer_size();
+        Arc::new(Mutex::new(NodeImageStore::for_manager(bm_size)))
+    };
     let mut handles = lock(&HANDLES);
     let handle = new_handle(&mut handles);
     handles.tables.insert(
@@ -240,12 +473,16 @@ pub(crate) fn open_table(
         TableState {
             engine: Arc::new(Mutex::new(Engine {
                 bm,
+                images,
+                scoped_cache: super::node::tree_scoped_cache_enabled(),
                 bmgr,
                 root: root_buffer_id,
                 commit_failed: false,
                 fixed_length,
                 schema_version,
                 field_types: field_types.to_vec(),
+                view_epoch: 0,
+                root_image: None,
             })),
             closed: false,
         },
@@ -255,7 +492,16 @@ pub(crate) fn open_table(
 
 pub(crate) fn close_table(table: u64) -> Result<(), i32> {
     let (cell, _) = known_table_cell(table)?;
-    validate_bm(&lock(&cell))?;
+    {
+        let mut engine = lock(&cell);
+        validate_bm(&engine)?;
+        // A closed table can never serve a view, even if a session outlives it
+        // by one call.
+        engine.view_epoch = engine.view_epoch.wrapping_add(1);
+        // Transaction pins are per-manager; release them rather than leave a
+        // lock behind for a checkpoint that follows the close.
+        lock(&engine.bm).unpin_all();
+    }
     let cursor_cells = {
         let mut handles = lock(&HANDLES);
         let slot = handles
@@ -280,6 +526,14 @@ pub(crate) fn close_table(table: u64) -> Result<(), i32> {
 }
 
 pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
+    if let Ok((cell, _)) = known_table_cell(table) {
+        // Invalidate views before the engine cell can be dropped. The lock is
+        // released before the registry lock, keeping the cell -> HANDLES order
+        // used by cursor registration.
+        let mut engine = lock(&cell);
+        engine.view_epoch = engine.view_epoch.wrapping_add(1);
+        lock(&engine.bm).unpin_all();
+    }
     let mut handles = lock(&HANDLES);
     handles.tables.remove(&table);
     handles
@@ -288,8 +542,43 @@ pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
     Ok(())
 }
 
+/// Create a session bound to `table` (L1′ prototype). Validates the handle and
+/// the buffer manager once; every `session_*` call then goes straight to the
+/// engine cell.
+pub(crate) fn session_open(table: u64) -> Result<u64, i32> {
+    let cell = table_cell(table)?;
+    {
+        let engine = lock(&cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+    }
+    let session = Box::new(Session {
+        magic: SESSION_MAGIC,
+        table,
+        cell,
+        views: Mutex::new(ViewTable::new()),
+    });
+    Ok(Box::into_raw(session) as u64)
+}
+
+/// Release a session token. `session_open` ownership is transferred here once.
+pub(crate) fn session_close(session: u64) -> Result<(), i32> {
+    if session == 0 {
+        return Err(bad_handle());
+    }
+    // Safety: the token came from `session_open`; see its ownership note.
+    unsafe {
+        let pointer = session as *mut Session;
+        if (*pointer).magic != SESSION_MAGIC {
+            return Err(bad_handle());
+        }
+        drop(Box::from_raw(pointer));
+    }
+    Ok(())
+}
+
 /// Propagate a changed minimum up only the left spine (Java keyChanged).
-fn change_minimum(cache: &mut NodeCache, path: &[(i32, usize)], new_key: i64) -> Result<(), i32> {
+fn change_minimum(cache: &mut OpJournal, path: &[(i32, usize)], new_key: i64) -> Result<(), i32> {
     for depth in (0..path.len()).rev() {
         let (parent_id, child_index) = path[depth];
         let parent = cache.get(parent_id)?;
@@ -308,7 +597,7 @@ fn change_minimum(cache: &mut NodeCache, path: &[(i32, usize)], new_key: i64) ->
 /// Repair the separator chain for `key` starting at the tree's current root.
 /// A leaf split can raise a new root after the descent path was captured, so
 /// the cached path may top out at the old root and leave the new one stale.
-fn change_minimum_from_root(cache: &mut NodeCache, root: i32, key: i64) -> Result<(), i32> {
+fn change_minimum_from_root(cache: &mut OpJournal, root: i32, key: i64) -> Result<(), i32> {
     let mut path = Vec::new();
     let mut id = root;
     let mut visited = HashSet::new();
@@ -331,7 +620,7 @@ fn change_minimum_from_root(cache: &mut NodeCache, root: i32, key: i64) -> Resul
 }
 
 fn new_root(
-    cache: &mut NodeCache,
+    cache: &mut OpJournal,
     left_key: i64,
     left: i32,
     right_key: i64,
@@ -349,7 +638,7 @@ fn new_root(
 /// Insert a right sibling at its parent, splitting interior nodes bottom-up.
 /// `path` excludes the leaf and runs from root to the leaf's direct parent.
 fn append_child(
-    cache: &mut NodeCache,
+    cache: &mut OpJournal,
     path: &mut Vec<(i32, usize)>,
     current_root: i32,
     key: i64,
@@ -407,12 +696,25 @@ fn lookup_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
     if engine.root < 0 {
         return Ok(None);
     }
+    // One-shot point read: locate the record on the page images and copy its
+    // body straight out. A shared manager or transaction pinning keeps the
+    // journalled descent below.
+    match cursor::lookup_record(engine, key, true, Direction::Forward, false)? {
+        cursor::FastLookup::Unavailable => {}
+        cursor::FastLookup::Missing => return Ok(None),
+        cursor::FastLookup::Found(record) => {
+            if record.key != key {
+                return Ok(None);
+            }
+            return cursor::read_record_body(&engine.bm, &record).map(Some);
+        }
+    }
     if engine.fixed_length.is_none() {
         return lookup_variable_body(engine, key);
     }
     let length = record_length(engine)?;
     let root = engine.root;
-    with_node_cache(engine, |cache| {
+    with_node_cache(engine, true, |cache| {
         let mut id = root;
         let mut visited = HashSet::new();
         loop {
@@ -438,7 +740,7 @@ fn lookup_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
 
 fn lookup_variable_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
     let root = engine.root;
-    with_node_cache(engine, |cache| {
+    with_node_cache(engine, true, |cache| {
         let mut id = root;
         let mut visited = HashSet::new();
         loop {
@@ -469,17 +771,46 @@ pub(crate) fn get_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
 }
 
 pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+    put_body_observed(table, key, body, &mut |_| Ok(()))
+}
+
+/// Put with an observer invoked inside the located leaf, before the record is
+/// replaced or inserted. `Some(body)` is the record being replaced; `None` is an
+/// insert. This replaces a second Java-initiated descent that fetched the old
+/// body for secondary-index maintenance.
+pub(crate) fn put_body_observed(
+    table: u64,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| {
+        put_body_observed_in(engine, key, body, observer)
+    })
+}
+
+fn put_body_observed_in(
+    engine: &mut Engine,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
+    // Any write invalidates every outstanding zero-copy view, including views
+    // created through a session. Bumping on entry is conservative: a failed put
+    // leaves the tree unchanged but may still have touched a page.
+    engine.view_epoch = engine.view_epoch.wrapping_add(1);
+    {
         if engine.fixed_length.is_none() {
-            return put_variable_body(engine, key, body);
+            return put_variable_body(engine, key, body, observer);
         }
         let length = record_length(engine)?;
         if body.len() != length {
             return Err(internal("record body does not match fixed record length"));
         }
         let root = engine.root;
-        let result = with_node_cache(engine, |cache| {
+        let result = with_node_cache(engine, false, |cache| {
             if root < 0 {
+                observer(None)?;
                 let leaf = cache.create(2, -1, -1)?;
                 leaf.as_fixed_leaf(length).unwrap().insert(0, key, body);
                 leaf.write(cache, true)?;
@@ -511,11 +842,14 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
                     .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
                 let index = leaf.key_index(key);
                 if index >= 0 {
+                    let old = leaf.body(index as usize);
+                    observer(Some(&old))?;
                     leaf.update(index as usize, body);
                     leaf.node.write(cache, true)?;
                     return Ok((root, false));
                 }
                 let index = -(index + 1) as usize;
+                observer(None)?;
                 if leaf.insert_space(index).is_some() {
                     leaf.insert(index, key, body);
                     leaf.node.write(cache, true)?;
@@ -608,13 +942,19 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
         let (root, inserted) = result?;
         engine.root = root;
         Ok((root, inserted))
-    })
+    }
 }
 
-fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+fn put_variable_body(
+    engine: &mut Engine,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
     let root = engine.root;
-    let result = with_node_cache(engine, |cache| {
+    let result = with_node_cache(engine, false, |cache| {
         if root < 0 {
+            observer(None)?;
             let leaf = cache.create(1, -1, -1)?;
             let mut leaf = leaf.as_var_leaf(cache).unwrap();
             if !leaf.insert(0, key, body)? {
@@ -647,6 +987,8 @@ fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32,
             let mut inserted = true;
             let mut index = leaf.key_index(key);
             if index >= 0 {
+                let old = leaf.body(index as usize)?;
+                observer(Some(&old))?;
                 if leaf.update(index as usize, body)? {
                     leaf.node.write(cache, true)?;
                     return Ok((root, false));
@@ -658,6 +1000,7 @@ fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32,
                 index = leaf.key_index(key);
             }
             let mut index = -(index + 1) as usize;
+            observer(None)?;
             if leaf.insert(index, key, body)? {
                 leaf.node.write(cache, true)?;
                 if index == 0 {
@@ -757,9 +1100,19 @@ fn put_variable_body(engine: &mut Engine, key: i64, body: &[u8]) -> Result<(i32,
 /// Java `Table.hasRecord` parity: presence only. Descend once and check the
 /// leaf's key index; never read a body or open an indirect record's chain.
 pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
-    with_engine_mut(table, |engine| {
+    with_engine_mut(table, |engine| has_key_in(engine, key))
+}
+
+fn has_key_in(engine: &mut Engine, key: i64) -> Result<bool, i32> {
+    {
         if engine.root < 0 {
             return Ok(false);
+        }
+        // Presence needs no body: the image locate stops at the entry header.
+        match cursor::lookup_record(engine, key, true, Direction::Forward, false)? {
+            cursor::FastLookup::Unavailable => {}
+            cursor::FastLookup::Missing => return Ok(false),
+            cursor::FastLookup::Found(record) => return Ok(record.key == key),
         }
         let root = engine.root;
         let length = engine
@@ -767,7 +1120,7 @@ pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
             .is_some()
             .then(|| record_length(engine))
             .transpose()?;
-        with_node_cache(engine, |cache| {
+        with_node_cache(engine, true, |cache| {
             let node = cursor::find_leaf(cache, root, key)?;
             let found = match length {
                 Some(length) => {
@@ -785,6 +1138,29 @@ pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
             };
             Ok(found)
         })
+    }
+}
+
+/// Smallest key of the inclusive range, or `None`. A key-only probe: no cursor
+/// slot, no page encoding and no body decode (task 14d-2 single-record probe).
+pub(crate) fn first_key_in_range(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+) -> Result<Option<i64>, i32> {
+    with_engine_mut(table, |engine| {
+        cursor::first_key_in_range(engine, min_key, max_key)
+    })
+}
+
+/// Largest key of the inclusive range, or `None`.
+pub(crate) fn last_key_in_range(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+) -> Result<Option<i64>, i32> {
+    with_engine_mut(table, |engine| {
+        cursor::last_key_in_range(engine, min_key, max_key)
     })
 }
 
@@ -798,7 +1174,7 @@ fn interior_max_keys(node: &super::Node) -> Result<usize, i32> {
 /// LongKeyInteriorNode.deleteChild, including two-child root collapse.
 /// `path` contains the parent's own route and is consumed bottom-up.
 fn delete_child(
-    cache: &mut NodeCache,
+    cache: &mut OpJournal,
     path: &mut Vec<(i32, usize)>,
     current_root: i32,
     key: i64,
@@ -843,7 +1219,7 @@ fn delete_child(
 /// LongKeyInteriorNode.balanceChild: right sibling first, merge first,
 /// otherwise redistribute around the integer midpoint.
 fn balance_child(
-    cache: &mut NodeCache,
+    cache: &mut OpJournal,
     path: &[(i32, usize)],
     current_root: i32,
     parent_id: i32,
@@ -906,13 +1282,20 @@ fn balance_child(
 }
 
 pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
-    with_engine_mut(table, |engine| {
+    with_engine_mut(table, |engine| delete_key_in(engine, key))
+}
+
+fn delete_key_in(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
+    // Same invalidation rule as `put_body_observed_in`: a delete may republish
+    // or free a page, so no view created before it may be read afterwards.
+    engine.view_epoch = engine.view_epoch.wrapping_add(1);
+    {
         if engine.fixed_length.is_none() {
             return delete_variable_key(engine, key);
         }
         let length = record_length(engine)?;
         let root = engine.root;
-        let result = with_node_cache(engine, |cache| {
+        let result = with_node_cache(engine, false, |cache| {
             if root < 0 {
                 return Ok((root, false));
             }
@@ -981,17 +1364,18 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
         let (root, deleted) = result?;
         engine.root = root;
         Ok((root, deleted))
-    })
+    }
 }
 
 fn delete_variable_key(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
     let root = engine.root;
     if root < 0 {
-        // Preserve the pre-variable-leaf ABI contract for rootless variable
-        // tables (the existing FFI contract asserts this error).
-        return record_length(engine).map(|_| (root, false));
+        // Deleting from an empty variable tree is simply "not found"; only the
+        // fixed path validates the record length (delete_key does that before
+        // dispatching here).
+        return Ok((root, false));
     }
-    let result = with_node_cache(engine, |cache| {
+    let result = with_node_cache(engine, false, |cache| {
         let mut id = root;
         let mut path = Vec::new();
         let mut visited = HashSet::new();
@@ -1060,7 +1444,15 @@ fn delete_variable_key(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32
 
 pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
     let cell = table_cell(table)?;
-    let engine = lock(&cell);
+    open_cursor_in(&cell, table, bounds)
+}
+
+fn open_cursor_in(
+    cell: &Arc<Mutex<Engine>>,
+    table: u64,
+    bounds: Bounds,
+) -> Result<u64, i32> {
+    let engine = lock(cell);
     validate_bm(&engine)?;
     ensure_usable(&engine)?;
 
@@ -1091,8 +1483,62 @@ pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
     Ok(handle)
 }
 
+/// Open a cursor with a direction-agnostic anchored first window. The cursor is
+/// registered exactly like [`open_cursor`]; its `last_key` is the window's last
+/// key so a later forward `next_page` continues beyond the window.
+pub(crate) fn open_cursor_anchored(
+    table: u64,
+    bounds: Bounds,
+    anchor: i64,
+    anchor_inclusive: bool,
+    cap: usize,
+) -> Result<(u64, AnchoredPage), i32> {
+    let handle = open_cursor(table, bounds)?;
+    match with_engine_mut(table, |engine| {
+        cursor::open_anchored(engine, bounds, anchor, anchor_inclusive, cap)
+    }) {
+        Ok(page) => {
+            if let Ok(cell) = known_cursor_cell(handle) {
+                let mut state = lock(&cell);
+                state.last_key = page.last_key;
+            }
+            Ok((handle, page))
+        }
+        Err(code) => {
+            // Never leak the cursor of a failed open.
+            let _ = close_cursor(handle);
+            Err(code)
+        }
+    }
+}
+
 pub(crate) fn next_page(cursor: u64, direction: Direction, cap: usize) -> Result<Page, i32> {
-    Ok(next_page_result(cursor, direction, cap)?.page)
+    Ok(next_page_result(cursor, direction, cap, usize::MAX)?.page)
+}
+
+/// Continue a cursor with a per-page record limit (P5 window read).
+pub(crate) fn next_page_limited(
+    cursor: u64,
+    direction: Direction,
+    cap: usize,
+    max_records: usize,
+) -> Result<Page, i32> {
+    Ok(next_page_result(cursor, direction, cap, max_records)?.page)
+}
+
+/// Positioned read without a cursor slot (P5 one-shot read). A single operation
+/// spans the whole window: pages are fetched once per leaf, never per record.
+pub(crate) fn read_at(
+    table: u64,
+    bounds: Bounds,
+    direction: Direction,
+    cap: usize,
+    max_records: usize,
+) -> Result<Page, i32> {
+    with_engine_mut(table, |engine| {
+        cursor::read_at(engine, bounds, direction, cap, max_records)
+    })
+    .map(|page| page.page)
 }
 
 /// Advance the cursor and retain the advisory leaf hint only on success. The
@@ -1101,6 +1547,7 @@ fn next_page_result(
     cursor: u64,
     direction: Direction,
     cap: usize,
+    max_records: usize,
 ) -> Result<cursor::CursorPage, i32> {
     let cell = known_cursor_cell(cursor)?;
     let mut state = lock(&cell);
@@ -1113,7 +1560,7 @@ fn next_page_result(
     let last_key = state.last_key;
     let hint = state.leaf_hint;
     match with_engine_mut(table, |engine| {
-        cursor::next_page(engine, bounds, last_key, direction, cap, hint)
+        cursor::next_page_limited(engine, bounds, last_key, direction, cap, hint, max_records)
     }) {
         Ok(result) => {
             if let Some(key) = result.last_key {
@@ -1136,7 +1583,7 @@ pub(crate) fn next_page_observed(
     direction: Direction,
     cap: usize,
 ) -> Result<(Page, bool), i32> {
-    let result = next_page_result(cursor, direction, cap)?;
+    let result = next_page_result(cursor, direction, cap, usize::MAX)?;
     Ok((result.page, result.used_hint))
 }
 
@@ -1183,5 +1630,170 @@ pub(crate) fn is_consistent_with_cancel(
 ) -> Result<bool, i32> {
     with_engine_mut(table, |engine| {
         super::stats::is_consistent_with_cancel(engine, &cancel)
+    })
+}
+
+/* ==================== L1′ prototype sessions ==================== */
+// Same operations as the `*_key`/`*_body` functions above, resolved through a
+// session token instead of the table handle registry. Behaviour, error codes
+// and buffer-manager validation are identical; only the registry lookup (and
+// its mutex) is skipped.
+
+pub(crate) fn session_get_body(session: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+    with_session_mut(session, |engine| lookup_body(engine, key))
+}
+
+pub(crate) fn session_put_body(
+    session: u64,
+    key: i64,
+    body: &[u8],
+) -> Result<(i32, bool), i32> {
+    session_put_body_observed(session, key, body, &mut |_| Ok(()))
+}
+
+pub(crate) fn session_put_body_observed(
+    session: u64,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
+    with_session_mut(session, |engine| {
+        put_body_observed_in(engine, key, body, observer)
+    })
+}
+
+pub(crate) fn session_has_key(session: u64, key: i64) -> Result<bool, i32> {
+    with_session_mut(session, |engine| has_key_in(engine, key))
+}
+
+pub(crate) fn session_delete_key(session: u64, key: i64) -> Result<(i32, bool), i32> {
+    with_session_mut(session, |engine| delete_key_in(engine, key))
+}
+
+/// Register a cursor on the session's table. Cursor handles stay in the shared
+/// registry: later pages are addressed by cursor, not by table.
+pub(crate) fn session_open_cursor(session: u64, bounds: Bounds) -> Result<u64, i32> {
+    with_session(session, |session| {
+        open_cursor_in(&session.cell, session.table, bounds)
+    })
+}
+
+pub(crate) fn session_read_at(
+    session: u64,
+    bounds: Bounds,
+    direction: Direction,
+    cap: usize,
+    max_records: usize,
+) -> Result<Page, i32> {
+    with_session_mut(session, |engine| {
+        cursor::read_at(engine, bounds, direction, cap, max_records)
+    })
+    .map(|page| page.page)
+}
+
+fn not_representable() -> i32 {
+    set_err(
+        "record body is not inside a shared page image",
+        GN_E_ILLEGAL_STATE,
+    );
+    GN_E_ILLEGAL_STATE
+}
+
+/// Locate one record and register a zero-copy view of its body. Returns
+/// `(token, offset, length, key)`; `None` means the key range is empty.
+///
+/// `GN_E_ILLEGAL_STATE` means the record exists but its bytes cannot be viewed
+/// in place (an indirect variable record, or a tree read without the image
+/// store); the caller falls back to the copying read. The view is validated
+/// against `Engine::view_epoch` on every later access, so a write, undo/redo
+/// invalidation or close makes it unusable by construction.
+pub(crate) fn session_lookup_view(
+    session: u64,
+    key: i64,
+    inclusive: bool,
+    direction: Direction,
+) -> Result<Option<(u64, u64, u64, i64)>, i32> {
+    with_session(session, |session| {
+        let mut engine = lock(&session.cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+        let (key, image, offset, length) =
+            match cursor::lookup_view(&mut engine, key, inclusive, direction)? {
+                cursor::ViewLookup::Missing => return Ok(None),
+                cursor::ViewLookup::NotRepresentable => return Err(not_representable()),
+                cursor::ViewLookup::View {
+                    key,
+                    image,
+                    offset,
+                    length,
+                } => (key, image, offset, length),
+            };
+        let epoch = engine.view_epoch;
+        let mut views = lock(&session.views);
+        let token = views.next;
+        views.next = views.next.wrapping_add(1);
+        if views.next == 0 {
+            views.next = 1;
+        }
+        views.entries.insert(
+            token,
+            ViewEntry {
+                image,
+                offset,
+                length,
+                key,
+                epoch,
+            },
+        );
+        Ok(Some((token, offset as u64, length as u64, key)))
+    })
+}
+
+/// Resolve a view to `(address, length, key)` in the page image. `None` means
+/// the token is unknown or stale; the Java side treats both as "re-read".
+pub(crate) fn session_view(
+    session: u64,
+    view: u64,
+) -> Result<Option<(u64, u64, i64)>, i32> {
+    with_session(session, |session| {
+        let engine = lock(&session.cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+        let epoch = engine.view_epoch;
+        let mut views = lock(&session.views);
+        let (address, length, key) = match views.entries.get(&view) {
+            Some(entry) if entry.epoch == epoch => (
+                entry.image.as_ptr() as usize + entry.offset,
+                entry.length,
+                entry.key,
+            ),
+            Some(_) => {
+                // Stale: drop the image now instead of waiting for release.
+                views.entries.remove(&view);
+                return Ok(None);
+            }
+            None => return Ok(None),
+        };
+        Ok(Some((address as u64, length as u64, key)))
+    })
+}
+
+/// Drop one view. Unknown tokens (already stale or released) are ignored.
+pub(crate) fn session_view_release(session: u64, view: u64) -> Result<(), i32> {
+    with_session(session, |session| {
+        lock(&session.views).entries.remove(&view);
+        Ok(())
+    })
+}
+
+/// Invalidate every outstanding view of this session. Used for undo/redo, which
+/// move the tree without a write through this engine, and as a belt-and-braces
+/// close hook.
+pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
+    with_session(session, |session| {
+        let mut engine = lock(&session.cell);
+        engine.view_epoch = engine.view_epoch.wrapping_add(1);
+        lock(&session.views).entries.clear();
+        Ok(())
     })
 }

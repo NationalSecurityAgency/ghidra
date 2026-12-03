@@ -18,7 +18,7 @@ mod stats;
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) use node::Node;
 #[cfg(test)]
-pub(crate) use node::NodeCache;
+pub(crate) use node::OpJournal;
 
 #[cfg(test)]
 mod tests;

@@ -279,6 +279,16 @@ GN_API int32_t gn_bmgr_get_lock_count(gn_handle bm, int32_t *out);
 GN_API int32_t gn_bmgr_is_corrupted(gn_handle bm, uint8_t *out);
 GN_API int32_t gn_bmgr_set_corrupted_state(gn_handle bm);
 
+/* L1' step 3: transaction page pins. A pinned page stays locked in the cache
+ * and reports the version frozen at pin time, so an imaged page is served
+ * without the two-lookup version path. limit == 0 disables and flushes.
+ * The manager flushes pins itself at checkpoint/undo/redo/save boundaries, so
+ * lock_count is zero there; gn_bmgr_unpin_all is the explicit DBHandle hook. */
+GN_API int32_t gn_bmgr_set_pin_limit(gn_handle bm, int32_t limit);
+GN_API int32_t gn_bmgr_unpin_all(gn_handle bm);
+GN_API int32_t gn_bmgr_get_pin_stats(gn_handle bm, int32_t *out_pinned,
+                                     uint64_t *out_epoch);
+
 /* Byte plane.  The caller allocates *inout.data with data_len ==
  * gn_bmgr_get_buffer_size() and the manager fills it (same rule as
  * gn_bfile_get/put); NULL data means "no bytes exchanged", which is only
@@ -637,6 +647,76 @@ GN_API int32_t gn_table_open(gn_handle bmgr, int32_t root_buffer_id,
 GN_API int32_t gn_table_close(gn_handle table);
 GN_API int32_t gn_table_dispose(gn_handle table);
 
+/* ---- L1' prototype sessions (ghidra.db.nativeSession.enabled) ------------
+ * A session caches the table-to-engine binding so hot-path calls skip the
+ * handle-registry lookup. Open it over a live table handle and close it
+ * exactly once, before gn_table_close/gn_table_dispose. Every gn_session_*
+ * export has the same arguments, results and errors as its gn_table_*
+ * counterpart. Cursors are ordinary handles continued by the
+ * gn_table_iter_next_page / gn_table_read_window exports. */
+GN_API int32_t gn_session_open(gn_handle table, gn_handle *out_session);
+GN_API int32_t gn_session_close(gn_handle session);
+GN_API int32_t gn_session_get(gn_handle session, int64_t key,
+                              uint8_t *out_body, int32_t out_cap,
+                              int32_t *out_len, uint8_t *out_found);
+GN_API int32_t gn_session_put(gn_handle session, int64_t key,
+                              const uint8_t *body, int32_t body_len,
+                              int32_t *out_root_buffer_id, uint8_t *out_inserted);
+GN_API int32_t gn_session_put_observed(gn_handle session, int64_t key,
+                                       const uint8_t *body, int32_t body_len,
+                                       gn_old_record_fn observer, void *ctx,
+                                       int32_t *out_root_buffer_id,
+                                       uint8_t *out_inserted);
+GN_API int32_t gn_session_has(gn_handle session, int64_t key, uint8_t *out_found);
+GN_API int32_t gn_session_delete(gn_handle session, int64_t key,
+                                 int32_t *out_root_buffer_id, uint8_t *out_deleted);
+GN_API int32_t gn_session_iter_open(gn_handle session,
+                                    int64_t min_key, int64_t max_key,
+                                    int64_t start_key, uint8_t start_inclusive,
+                                    uint8_t direction,
+                                    uint8_t *out_page, int32_t out_page_cap,
+                                    int32_t *out_bytes, int32_t *out_count,
+                                    uint8_t *out_has_more, gn_handle *out_cursor);
+GN_API int32_t gn_session_read_at(gn_handle session,
+                                  int64_t min_key, int64_t max_key,
+                                  int64_t start_key, uint8_t start_inclusive,
+                                  uint8_t direction, int32_t max_records,
+                                  uint8_t *out_page, int32_t out_page_cap,
+                                  int32_t *out_bytes, int32_t *out_count,
+                                  uint8_t *out_has_more, gn_handle *out_cursor);
+
+/* ---- L1' prototype record views (ghidra.db.nativeRecordView.enabled) ------
+ * One descent locates the record and returns its location inside the already
+ * loaded page image; no body is copied and no page is assembled.
+ *
+ * gn_session_lookup_view: direction 0 = forward (first key >= start, or > start
+ * when start_inclusive = 0), 1 = reverse (last key <= start, or < start). On
+ * success *out_found = 1 and *out_view is a non-zero token, *out_offset and
+ * *out_length locate the body inside the image, *out_key is the record key.
+ * *out_found = 0 means the range is empty. GN_E_ILLEGAL_STATE means the record
+ * exists but its bytes are not in a page image (an indirect variable record, or
+ * a read without the image store); the caller keeps the copying read.
+ *
+ * gn_session_view: returns the borrowed address of the body. The address is
+ * valid only until gn_session_view_release, or until any write, undo/redo
+ * invalidation or close on the session; the caller must not read it afterwards.
+ * A stale or unknown token reports GN_E_ILLEGAL_STATE.
+ *
+ * Invalidation is enforced, not conventional: every view records the engine
+ * epoch it was created at and gn_session_view compares it on each access, so a
+ * write, gn_session_invalidate_views or close makes the token unusable.
+ * gn_session_view_release is idempotent; releasing a stale token succeeds. */
+GN_API int32_t gn_session_lookup_view(gn_handle session, int64_t start_key,
+                                      uint8_t start_inclusive, uint8_t direction,
+                                      gn_handle *out_view, uint64_t *out_offset,
+                                      uint64_t *out_length, int64_t *out_key,
+                                      uint8_t *out_found);
+GN_API int32_t gn_session_view(gn_handle session, gn_handle view,
+                               uint64_t *out_address, uint64_t *out_length,
+                               int64_t *out_key);
+GN_API int32_t gn_session_view_release(gn_handle session, gn_handle view);
+GN_API int32_t gn_session_invalidate_views(gn_handle session);
+
 /* Missing key: GN_OK, *out_found = 0, *out_len = 0. Found but out_cap is too
  * small: GN_E_BUFFER_TOO_SMALL with the exact *out_len and no partial write.
  * A NULL out_body probes the length (behaves as out_cap == 0). */
@@ -647,6 +727,19 @@ GN_API int32_t gn_table_get(gn_handle table, int64_t key,
 GN_API int32_t gn_table_put(gn_handle table, int64_t key,
                             const uint8_t *body, int32_t body_len,
                             int32_t *out_root_buffer_id, uint8_t *out_inserted);
+
+/* Called from inside gn_table_put_observed while the target leaf is located,
+ * before the record is replaced or inserted. `body` is NULL for an insert;
+ * otherwise it points at the replaced body for `body_len` bytes. A non-zero
+ * return aborts the put with that status and leaves the tree unchanged. */
+typedef int32_t (*gn_old_record_fn)(void *ctx, int64_t key,
+                                    const uint8_t *body, int32_t body_len);
+
+GN_API int32_t gn_table_put_observed(gn_handle table, int64_t key,
+                                     const uint8_t *body, int32_t body_len,
+                                     gn_old_record_fn observer, void *ctx,
+                                     int32_t *out_root_buffer_id,
+                                     uint8_t *out_inserted);
 
 GN_API int32_t gn_table_has(gn_handle table, int64_t key, uint8_t *out_found);
 
@@ -686,6 +779,28 @@ GN_API int32_t gn_table_iter_next_page(gn_handle cursor, uint8_t direction,
                                        uint8_t *out_has_more);
 
 GN_API int32_t gn_table_iter_close(gn_handle cursor);
+
+/* P5 positioned read. Same page envelope and direction rules as
+ * gn_table_iter_open. max_records >= 1 bounds the page by record count as well
+ * as by the byte capacity. max_records == 1 is a one-shot read: no cursor is
+ * created and *out_cursor stays 0. A larger max_records returns a cursor which
+ * gn_table_read_window continues; that call resumes strictly beyond the last
+ * returned key. GN_E_BUFFER_TOO_SMALL (nothing written, no position change)
+ * reports the required bytes; for max_records > 1 the cursor is closed, so the
+ * caller retries the whole open. */
+GN_API int32_t gn_table_read_at(gn_handle table,
+                                int64_t min_key, int64_t max_key,
+                                int64_t start_key, uint8_t start_inclusive,
+                                uint8_t direction, int32_t max_records,
+                                uint8_t *out_page, int32_t out_page_cap,
+                                int32_t *out_bytes, int32_t *out_count,
+                                uint8_t *out_has_more, gn_handle *out_cursor);
+
+GN_API int32_t gn_table_read_window(gn_handle cursor, uint8_t direction,
+                                    int32_t max_records,
+                                    uint8_t *out_page, int32_t out_page_cap,
+                                    int32_t *out_bytes, int32_t *out_count,
+                                    uint8_t *out_has_more);
 
 /* Five-field statistics of this table (db.TableStatistics). */
 GN_API int32_t gn_table_get_statistics(gn_handle table,

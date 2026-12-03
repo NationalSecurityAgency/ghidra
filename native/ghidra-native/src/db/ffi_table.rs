@@ -268,6 +268,202 @@ pub extern "C" fn gn_table_dispose(table: u64) -> i32 {
     })
 }
 
+/// Bind a session to a live table handle (L1′ prototype). The session is
+/// closed exactly once, before the table; `*out_session` is 0 on failure.
+#[no_mangle]
+pub extern "C" fn gn_session_open(table: u64, out_session: *mut u64) -> i32 {
+    ffi_body!({
+        let out_session = match require_out(out_session) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        unsafe { *out_session = 0 };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::session_open(table) {
+            Ok(session) => {
+                unsafe { *out_session = session };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Release a session token (L1′ prototype). The token must not be reused.
+#[no_mangle]
+pub extern "C" fn gn_session_close(session: u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::session_close(session) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Register a zero-copy view of one record (L1′ prototype, step 2).
+///
+/// Given a start key, an inclusivity flag and a direction, descend once and
+/// return the record's location inside the already-loaded page image: token in
+/// `*out_view`, byte offset and length inside that image, and the record key.
+/// No body is copied and no page is assembled. `*out_found = 0` means the range
+/// is empty. `GN_E_ILLEGAL_STATE` means the record exists but its bytes are not
+/// inside a page image (an indirect variable record, or a tree read without the
+/// image store); the caller must keep the copying read.
+#[no_mangle]
+pub extern "C" fn gn_session_lookup_view(
+    session: u64,
+    start_key: i64,
+    start_inclusive: u8,
+    direction: u8,
+    out_view: *mut u64,
+    out_offset: *mut u64,
+    out_length: *mut u64,
+    out_key: *mut i64,
+    out_found: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_view = match require_out(out_view) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_offset = match require_out(out_offset) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_length = match require_out(out_length) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_key = match require_out(out_key) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_found = match require_out(out_found) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out_view = 0;
+            *out_offset = 0;
+            *out_length = 0;
+            *out_key = 0;
+            *out_found = 0;
+        }
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        let direction = match parse_direction(direction) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let start_inclusive = match start_inclusive {
+            0 => false,
+            1 => true,
+            _ => return illegal("start_inclusive must be 0 or 1"),
+        };
+        match table::session_lookup_view(session, start_key, start_inclusive, direction) {
+            Ok(Some((view, offset, length, key))) => {
+                unsafe {
+                    *out_view = view;
+                    *out_offset = offset;
+                    *out_length = length;
+                    *out_key = key;
+                    *out_found = 1;
+                }
+                GN_OK
+            }
+            Ok(None) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Resolve a view token to `(address, length, key)` in its page image.
+///
+/// The address is borrowed: it stays valid only until `gn_session_view_release`
+/// or any write/close/invalidate on the session, and the caller must not keep it
+/// across another table call. `GN_E_ILLEGAL_STATE` means the token is stale or
+/// unknown; the caller falls back to the copying read.
+#[no_mangle]
+pub extern "C" fn gn_session_view(
+    session: u64,
+    view: u64,
+    out_address: *mut u64,
+    out_length: *mut u64,
+    out_key: *mut i64,
+) -> i32 {
+    ffi_body!({
+        let out_address = match require_out(out_address) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_length = match require_out(out_length) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_key = match require_out(out_key) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out_address = 0;
+            *out_length = 0;
+            *out_key = 0;
+        }
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::session_view(session, view) {
+            Ok(Some((address, length, key))) => {
+                unsafe {
+                    *out_address = address;
+                    *out_length = length;
+                    *out_key = key;
+                }
+                GN_OK
+            }
+            Ok(None) => {
+                set_err("view is stale or unknown", table::GN_E_ILLEGAL_STATE);
+                table::GN_E_ILLEGAL_STATE
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Drop one view. Releasing an unknown or already stale token succeeds.
+#[no_mangle]
+pub extern "C" fn gn_session_view_release(session: u64, view: u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::session_view_release(session, view) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Invalidate every view of the session (undo/redo and close hook).
+#[no_mangle]
+pub extern "C" fn gn_session_invalidate_views(session: u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::session_invalidate_views(session) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
 /// Read one record body (§7.3).
 ///
 /// Missing key: `GN_OK`, `*out_found = 0`, `*out_len = 0`. Found but
@@ -284,6 +480,36 @@ pub extern "C" fn gn_table_get(
     out_found: *mut u8,
 ) -> i32 {
     ffi_body!({
+        get_impl(table, false, key, out_body, out_cap, out_len, out_found)
+    })
+}
+
+/// Session counterpart of [`gn_table_get`] (L1′ prototype). Same result and
+/// error codes; the session token skips the table-handle registry lookup.
+#[no_mangle]
+pub extern "C" fn gn_session_get(
+    session: u64,
+    key: i64,
+    out_body: *mut u8,
+    out_cap: i32,
+    out_len: *mut i32,
+    out_found: *mut u8,
+) -> i32 {
+    ffi_body!({
+        get_impl(session, true, key, out_body, out_cap, out_len, out_found)
+    })
+}
+
+fn get_impl(
+    handle: u64,
+    session: bool,
+    key: i64,
+    out_body: *mut u8,
+    out_cap: i32,
+    out_len: *mut i32,
+    out_found: *mut u8,
+) -> i32 {
+    {
         let out_len = match require_out(out_len) {
             Ok(pointer) => pointer,
             Err(code) => return code,
@@ -302,7 +528,12 @@ pub extern "C" fn gn_table_get(
         if out_cap < 0 {
             return illegal("negative output capacity");
         }
-        let body = match table::get_body(table, key) {
+        let body = if session {
+            table::session_get_body(handle, key)
+        } else {
+            table::get_body(handle, key)
+        };
+        let body = match body {
             Ok(value) => value,
             Err(code) => return code,
         };
@@ -324,7 +555,7 @@ pub extern "C" fn gn_table_get(
         // Safety: `out_body` holds at least `out_cap >= body.len()` bytes.
         unsafe { std::ptr::copy_nonoverlapping(body.as_ptr(), out_body, body.len()) };
         GN_OK
-    })
+    }
 }
 
 /// Store a record body and report the new root plus the insert flag (§7.3).
@@ -338,6 +569,51 @@ pub extern "C" fn gn_table_put(
     out_inserted: *mut u8,
 ) -> i32 {
     ffi_body!({
+        put_impl(
+            table,
+            false,
+            key,
+            body,
+            body_len,
+            out_root_buffer_id,
+            out_inserted,
+        )
+    })
+}
+
+/// Session counterpart of [`gn_table_put`] (L1′ prototype).
+#[no_mangle]
+pub extern "C" fn gn_session_put(
+    session: u64,
+    key: i64,
+    body: *const u8,
+    body_len: i32,
+    out_root_buffer_id: *mut i32,
+    out_inserted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        put_impl(
+            session,
+            true,
+            key,
+            body,
+            body_len,
+            out_root_buffer_id,
+            out_inserted,
+        )
+    })
+}
+
+fn put_impl(
+    handle: u64,
+    session: bool,
+    key: i64,
+    body: *const u8,
+    body_len: i32,
+    out_root_buffer_id: *mut i32,
+    out_inserted: *mut u8,
+) -> i32 {
+    {
         let out_root = match require_out(out_root_buffer_id) {
             Ok(pointer) => pointer,
             Err(code) => return code,
@@ -365,7 +641,12 @@ pub extern "C" fn gn_table_put(
             // Safety: the caller passes `body_len` readable bytes.
             unsafe { std::slice::from_raw_parts(body, body_len as usize) }
         };
-        match table::put_body(table, key, body) {
+        let result = if session {
+            table::session_put_body(handle, key, body)
+        } else {
+            table::put_body(handle, key, body)
+        };
+        match result {
             Ok((root, inserted)) => {
                 unsafe {
                     *out_root = root;
@@ -375,13 +656,158 @@ pub extern "C" fn gn_table_put(
             }
             Err(code) => code,
         }
+    }
+}
+
+/// Put a record and invoke `observer` inside the located leaf, before the record
+/// is replaced or inserted, so a caller maintaining a secondary index does not
+/// pay a second descent to fetch the replaced body. `observer(ctx, key, NULL, 0)`
+/// means the key is being inserted; a non-NULL body is the record being replaced.
+#[no_mangle]
+pub extern "C" fn gn_table_put_observed(
+    table: u64,
+    key: i64,
+    body: *const u8,
+    body_len: i32,
+    observer: Option<unsafe extern "C" fn(*mut std::ffi::c_void, i64, *const u8, i32) -> i32>,
+    observer_ctx: *mut std::ffi::c_void,
+    out_root_buffer_id: *mut i32,
+    out_inserted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        put_observed_impl(
+            table,
+            false,
+            key,
+            body,
+            body_len,
+            observer,
+            observer_ctx,
+            out_root_buffer_id,
+            out_inserted,
+        )
     })
+}
+
+/// Session counterpart of [`gn_table_put_observed`] (L1′ prototype).
+#[no_mangle]
+pub extern "C" fn gn_session_put_observed(
+    session: u64,
+    key: i64,
+    body: *const u8,
+    body_len: i32,
+    observer: Option<unsafe extern "C" fn(*mut std::ffi::c_void, i64, *const u8, i32) -> i32>,
+    observer_ctx: *mut std::ffi::c_void,
+    out_root_buffer_id: *mut i32,
+    out_inserted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        put_observed_impl(
+            session,
+            true,
+            key,
+            body,
+            body_len,
+            observer,
+            observer_ctx,
+            out_root_buffer_id,
+            out_inserted,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn put_observed_impl(
+    handle: u64,
+    session: bool,
+    key: i64,
+    body: *const u8,
+    body_len: i32,
+    observer: Option<unsafe extern "C" fn(*mut std::ffi::c_void, i64, *const u8, i32) -> i32>,
+    observer_ctx: *mut std::ffi::c_void,
+    out_root_buffer_id: *mut i32,
+    out_inserted: *mut u8,
+) -> i32 {
+    {
+        let observer = match observer {
+            Some(callback) => callback,
+            None => return illegal("null old-record observer"),
+        };
+        let out_root = match require_out(out_root_buffer_id) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_inserted = match require_out(out_inserted) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_root = -1;
+            *out_inserted = 0;
+        }
+        if body_len < 0 {
+            return illegal("negative body length");
+        }
+        if body_len > 0 && body.is_null() {
+            return illegal("null body pointer");
+        }
+        let body: &[u8] = if body_len == 0 {
+            &[]
+        } else {
+            // Safety: the caller passes `body_len` readable bytes.
+            unsafe { std::slice::from_raw_parts(body, body_len as usize) }
+        };
+        // The observer may re-enter this ABI on another table (index maintenance)
+        // and reuse the caller's scratch plane, so keep our own copy for the
+        // duration of the put.
+        let body = body.to_vec();
+        let mut call = |old: Option<&[u8]>| -> Result<(), i32> {
+            let (pointer, length) = match old {
+                Some(bytes) => (bytes.as_ptr(), bytes.len() as i32),
+                None => (std::ptr::null(), 0),
+            };
+            let rc = unsafe { observer(observer_ctx, key, pointer, length) };
+            if rc == GN_OK {
+                Ok(())
+            } else {
+                Err(rc)
+            }
+        };
+        let result = if session {
+            table::session_put_body_observed(handle, key, &body, &mut call)
+        } else {
+            table::put_body_observed(handle, key, &body, &mut call)
+        };
+        match result {
+            Ok((root, inserted)) => {
+                unsafe {
+                    *out_root = root;
+                    *out_inserted = u8::from(inserted);
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    }
 }
 
 /// Report whether a key is present.
 #[no_mangle]
 pub extern "C" fn gn_table_has(table: u64, key: i64, out_found: *mut u8) -> i32 {
-    ffi_body!({
+    ffi_body!({ has_impl(table, false, key, out_found) })
+}
+
+/// Session counterpart of [`gn_table_has`] (L1′ prototype).
+#[no_mangle]
+pub extern "C" fn gn_session_has(session: u64, key: i64, out_found: *mut u8) -> i32 {
+    ffi_body!({ has_impl(session, true, key, out_found) })
+}
+
+fn has_impl(handle: u64, session: bool, key: i64, out_found: *mut u8) -> i32 {
+    {
         let out_found = match require_out(out_found) {
             Ok(pointer) => pointer,
             Err(code) => return code,
@@ -390,14 +816,19 @@ pub extern "C" fn gn_table_has(table: u64, key: i64, out_found: *mut u8) -> i32 
             return code;
         }
         unsafe { *out_found = 0 };
-        match table::has_key(table, key) {
+        let result = if session {
+            table::session_has_key(handle, key)
+        } else {
+            table::has_key(handle, key)
+        };
+        match result {
             Ok(found) => {
                 unsafe { *out_found = u8::from(found) };
                 GN_OK
             }
             Err(code) => code,
         }
-    })
+    }
 }
 
 /// Delete a record and report the new root plus the delete flag (§7.3).
@@ -409,6 +840,31 @@ pub extern "C" fn gn_table_delete(
     out_deleted: *mut u8,
 ) -> i32 {
     ffi_body!({
+        delete_impl(table, false, key, out_root_buffer_id, out_deleted)
+    })
+}
+
+/// Session counterpart of [`gn_table_delete`] (L1′ prototype).
+#[no_mangle]
+pub extern "C" fn gn_session_delete(
+    session: u64,
+    key: i64,
+    out_root_buffer_id: *mut i32,
+    out_deleted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        delete_impl(session, true, key, out_root_buffer_id, out_deleted)
+    })
+}
+
+fn delete_impl(
+    handle: u64,
+    session: bool,
+    key: i64,
+    out_root_buffer_id: *mut i32,
+    out_deleted: *mut u8,
+) -> i32 {
+    {
         let out_root = match require_out(out_root_buffer_id) {
             Ok(pointer) => pointer,
             Err(code) => return code,
@@ -424,7 +880,12 @@ pub extern "C" fn gn_table_delete(
             *out_root = -1;
             *out_deleted = 0;
         }
-        match table::delete_key(table, key) {
+        let result = if session {
+            table::session_delete_key(handle, key)
+        } else {
+            table::delete_key(handle, key)
+        };
+        match result {
             Ok((root, deleted)) => {
                 unsafe {
                     *out_root = root;
@@ -434,7 +895,7 @@ pub extern "C" fn gn_table_delete(
             }
             Err(code) => code,
         }
-    })
+    }
 }
 
 /// Open a cursor and return its first page (§7.4).
@@ -462,6 +923,78 @@ pub extern "C" fn gn_table_iter_open(
     out_cursor: *mut u64,
 ) -> i32 {
     ffi_body!({
+        iter_open_impl(
+            table,
+            false,
+            min_key,
+            max_key,
+            start_key,
+            start_inclusive,
+            direction,
+            out_page,
+            out_page_cap,
+            out_bytes,
+            out_count,
+            out_has_more,
+            out_cursor,
+        )
+    })
+}
+
+/// Session counterpart of [`gn_table_iter_open`] (L1′ prototype). The cursor it
+/// returns is an ordinary cursor handle; later pages go through
+/// [`gn_table_iter_next_page`].
+#[no_mangle]
+pub extern "C" fn gn_session_iter_open(
+    session: u64,
+    min_key: i64,
+    max_key: i64,
+    start_key: i64,
+    start_inclusive: u8,
+    direction: u8,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_cursor: *mut u64,
+) -> i32 {
+    ffi_body!({
+        iter_open_impl(
+            session,
+            true,
+            min_key,
+            max_key,
+            start_key,
+            start_inclusive,
+            direction,
+            out_page,
+            out_page_cap,
+            out_bytes,
+            out_count,
+            out_has_more,
+            out_cursor,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn iter_open_impl(
+    handle: u64,
+    session: bool,
+    min_key: i64,
+    max_key: i64,
+    start_key: i64,
+    start_inclusive: u8,
+    direction: u8,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_cursor: *mut u64,
+) -> i32 {
+    {
         let out_bytes = match require_out(out_bytes) {
             Ok(pointer) => pointer,
             Err(code) => return code,
@@ -508,8 +1041,13 @@ pub extern "C" fn gn_table_iter_open(
             start_key,
             start_inclusive,
         };
-        let cursor = match table::open_cursor(table, bounds) {
-            Ok(handle) => handle,
+        let opened = if session {
+            table::session_open_cursor(handle, bounds)
+        } else {
+            table::open_cursor(handle, bounds)
+        };
+        let cursor = match opened {
+            Ok(value) => value,
             Err(code) => return code,
         };
         match table::next_page(cursor, direction, out_page_cap as usize) {
@@ -523,7 +1061,7 @@ pub extern "C" fn gn_table_iter_open(
                 code
             }
         }
-    })
+    }
 }
 
 /// Continue a cursor in `direction` (§7.4).
@@ -585,6 +1123,436 @@ pub extern "C" fn gn_table_iter_next_page(
     })
 }
 
+/// Positioned read with an optional cursor (P5 window read).
+///
+/// `max_records == 1` is a one-shot read: no cursor slot is created, the first
+/// matching record is returned, and `*out_cursor` stays 0. A larger
+/// `max_records` returns up to that many records and a cursor for
+/// [`gn_table_read_window`], so a caller can continue without another descent.
+/// The page envelope is the same `[key][bodyLen][body]` layout used by
+/// `gn_table_iter_open`. A page which does not fit even one record reports
+/// `GN_E_BUFFER_TOO_SMALL`, writes nothing, closes the cursor and lets the
+/// caller retry with the reported size.
+#[no_mangle]
+pub extern "C" fn gn_table_read_at(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+    start_key: i64,
+    start_inclusive: u8,
+    direction: u8,
+    max_records: i32,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_cursor: *mut u64,
+) -> i32 {
+    ffi_body!({
+        read_at_impl(
+            table,
+            false,
+            min_key,
+            max_key,
+            start_key,
+            start_inclusive,
+            direction,
+            max_records,
+            out_page,
+            out_page_cap,
+            out_bytes,
+            out_count,
+            out_has_more,
+            out_cursor,
+        )
+    })
+}
+
+/// Session counterpart of [`gn_table_read_at`] (L1′ prototype).
+#[no_mangle]
+pub extern "C" fn gn_session_read_at(
+    session: u64,
+    min_key: i64,
+    max_key: i64,
+    start_key: i64,
+    start_inclusive: u8,
+    direction: u8,
+    max_records: i32,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_cursor: *mut u64,
+) -> i32 {
+    ffi_body!({
+        read_at_impl(
+            session,
+            true,
+            min_key,
+            max_key,
+            start_key,
+            start_inclusive,
+            direction,
+            max_records,
+            out_page,
+            out_page_cap,
+            out_bytes,
+            out_count,
+            out_has_more,
+            out_cursor,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn read_at_impl(
+    handle: u64,
+    session: bool,
+    min_key: i64,
+    max_key: i64,
+    start_key: i64,
+    start_inclusive: u8,
+    direction: u8,
+    max_records: i32,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_cursor: *mut u64,
+) -> i32 {
+    {
+        let out_bytes = match require_out(out_bytes) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_has_more = match require_out(out_has_more) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_cursor = match require_out(out_cursor) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_bytes = 0;
+            *out_count = 0;
+            *out_has_more = 0;
+            *out_cursor = 0;
+        }
+        if out_page_cap < 0 {
+            return illegal("negative page capacity");
+        }
+        if out_page.is_null() && out_page_cap > 0 {
+            return illegal("null page pointer");
+        }
+        if max_records < 1 {
+            return illegal("max_records must be at least 1");
+        }
+        let direction = match parse_direction(direction) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let start_inclusive = match start_inclusive {
+            0 => false,
+            1 => true,
+            _ => return illegal("start_inclusive must be 0 or 1"),
+        };
+        let bounds = Bounds {
+            min_key,
+            max_key,
+            start_key,
+            start_inclusive,
+        };
+        let max_records = max_records as usize;
+        if max_records == 1 {
+            let read = if session {
+                table::session_read_at(handle, bounds, direction, out_page_cap as usize, 1)
+            } else {
+                table::read_at(handle, bounds, direction, out_page_cap as usize, 1)
+            };
+            return match read {
+                Ok(page) => write_page(out_page, out_bytes, out_count, out_has_more, &page),
+                Err(code) => code,
+            };
+        }
+        let opened = if session {
+            table::session_open_cursor(handle, bounds)
+        } else {
+            table::open_cursor(handle, bounds)
+        };
+        let cursor = match opened {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        match table::next_page_limited(cursor, direction, out_page_cap as usize, max_records) {
+            Ok(page) => {
+                let rc = write_page(out_page, out_bytes, out_count, out_has_more, &page);
+                if rc == crate::GN_OK {
+                    unsafe { *out_cursor = cursor };
+                } else {
+                    // Nothing was written and the caller retries the open.
+                    let _ = table::close_cursor(cursor);
+                }
+                rc
+            }
+            Err(code) => {
+                let _ = table::close_cursor(cursor);
+                code
+            }
+        }
+    }
+}
+
+/// Continue a window read (§P5). Resumes strictly beyond the last key returned
+/// by the previous window; a page with no remaining record reports count 0 and
+/// `*out_has_more = 0`.
+#[no_mangle]
+pub extern "C" fn gn_table_read_window(
+    cursor: u64,
+    direction: u8,
+    max_records: i32,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_bytes = match require_out(out_bytes) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_has_more = match require_out(out_has_more) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_bytes = 0;
+            *out_count = 0;
+            *out_has_more = 0;
+        }
+        if out_page_cap < 0 {
+            return illegal("negative page capacity");
+        }
+        if out_page.is_null() && out_page_cap > 0 {
+            return illegal("null page pointer");
+        }
+        if max_records < 1 {
+            return illegal("max_records must be at least 1");
+        }
+        let direction = match parse_direction(direction) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        match table::next_page_limited(
+            cursor,
+            direction,
+            out_page_cap as usize,
+            max_records as usize,
+        ) {
+            Ok(page) => write_page(out_page, out_bytes, out_count, out_has_more, &page),
+            Err(code) => code,
+        }
+    })
+}
+
+/// Smallest key in an inclusive range without creating a cursor (task 14d-2).
+///
+/// A single descent (plus a short sibling walk at a leaf boundary). `*out_found`
+/// is 0 when the range holds no record; the table is never modified.
+#[no_mangle]
+pub extern "C" fn gn_table_first_key_in_range(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+    out_key: *mut i64,
+    out_found: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_key = match require_out(out_key) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_found = match require_out(out_found) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_key = 0;
+            *out_found = 0;
+        }
+        match table::first_key_in_range(table, min_key, max_key) {
+            Ok(Some(key)) => {
+                unsafe {
+                    *out_key = key;
+                    *out_found = 1;
+                }
+                GN_OK
+            }
+            Ok(None) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Largest key in an inclusive range without creating a cursor (task 14d-2).
+#[no_mangle]
+pub extern "C" fn gn_table_last_key_in_range(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+    out_key: *mut i64,
+    out_found: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_key = match require_out(out_key) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_found = match require_out(out_found) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_key = 0;
+            *out_found = 0;
+        }
+        match table::last_key_in_range(table, min_key, max_key) {
+            Ok(Some(key)) => {
+                unsafe {
+                    *out_key = key;
+                    *out_found = 1;
+                }
+                GN_OK
+            }
+            Ok(None) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Open a cursor with a direction-agnostic first window (DA61).
+///
+/// The window is the leaf holding `anchor`, in ascending key order, starting at
+/// its first in-range entry. `*out_anchor_index` is the position in the returned
+/// window of the first entry satisfying the anchor predicate (`>= anchor` when
+/// `anchor_inclusive` is 1, `> anchor` otherwise), or the window length when no
+/// entry matches. `*out_has_prev` reports that entries before the window may
+/// still be in range. Capacity follows [`gn_table_iter_open`]: when the whole
+/// window does not fit, `GN_E_BUFFER_TOO_SMALL` reports the required bytes and
+/// the caller retries; the returned cursor is closed by the caller.
+#[no_mangle]
+pub extern "C" fn gn_table_iter_open_anchored(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+    anchor: i64,
+    anchor_inclusive: u8,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_has_prev: *mut u8,
+    out_anchor_index: *mut i32,
+    out_cursor: *mut u64,
+) -> i32 {
+    ffi_body!({
+        let out_bytes = match require_out(out_bytes) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_has_more = match require_out(out_has_more) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_has_prev = match require_out(out_has_prev) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_anchor_index = match require_out(out_anchor_index) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_cursor = match require_out(out_cursor) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_bytes = 0;
+            *out_count = 0;
+            *out_has_more = 0;
+            *out_has_prev = 0;
+            *out_anchor_index = 0;
+            *out_cursor = 0;
+        }
+        if out_page_cap < 0 {
+            return illegal("negative page capacity");
+        }
+        if out_page.is_null() && out_page_cap > 0 {
+            return illegal("null page pointer");
+        }
+        let anchor_inclusive = match anchor_inclusive {
+            0 => false,
+            1 => true,
+            _ => return illegal("anchor_inclusive must be 0 or 1"),
+        };
+        let bounds = Bounds {
+            min_key,
+            max_key,
+            start_key: anchor,
+            start_inclusive: anchor_inclusive,
+        };
+        match table::open_cursor_anchored(
+            table,
+            bounds,
+            anchor,
+            anchor_inclusive,
+            out_page_cap as usize,
+        ) {
+            Ok((cursor, page)) => {
+                unsafe {
+                    *out_cursor = cursor;
+                    *out_has_prev = u8::from(page.has_prev);
+                    *out_anchor_index = page.anchor_index;
+                }
+                write_page(out_page, out_bytes, out_count, out_has_more, &page.page)
+            }
+            Err(code) => code,
+        }
+    })
+}
+
 /// Release a cursor. Unknown handles report `GN_E_BAD_HANDLE`.
 #[no_mangle]
 pub extern "C" fn gn_table_iter_close(cursor: u64) -> i32 {
@@ -592,10 +1560,11 @@ pub extern "C" fn gn_table_iter_close(cursor: u64) -> i32 {
         if let Err(code) = table::ensure_linked() {
             return code;
         }
-        match table::close_cursor(cursor) {
+        let rc = match table::close_cursor(cursor) {
             Ok(()) => GN_OK,
             Err(code) => code,
-        }
+        };
+        rc
     })
 }
 
@@ -1458,7 +2427,9 @@ mod tests {
         assert_ne!(table, 0);
         assert_eq!(persistent::get_body(table, 1), Ok(None));
         assert_eq!(persistent::has_key(table, 1), Ok(false));
-        assert_eq!(persistent::delete_key(table, 1), Err(GN_E_INTERNAL));
+        // Rootless delete is "not found", not an internal error (see
+        // `empty_variable_delete_reports_not_found`).
+        assert_eq!(persistent::delete_key(table, 1), Ok((-1, false)));
         let cursor = persistent::open_cursor(
             table,
             Bounds {

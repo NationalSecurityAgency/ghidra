@@ -152,6 +152,25 @@ abstract class InstDBAdapter {
 	abstract DBRecord getRecordAtOrAfter(Address addr) throws IOException;
 
 	/**
+	 * Returns the first record whose key is at or after {@code key} using a single
+	 * positioned table read. Unlike {@link #getRecordAtOrAfter(Address)} no record
+	 * iterator (and therefore no native cursor) is created.
+	 * @param key encoded address key
+	 * @return the first matching record or null
+	 * @throws IOException if there was a problem accessing the database
+	 */
+	abstract DBRecord getRecordAtOrAfter(long key) throws IOException;
+
+	/**
+	 * Returns the last record whose key is strictly before {@code key} using a single
+	 * positioned table read. No record iterator is created.
+	 * @param key encoded address key
+	 * @return the last matching record or null
+	 * @throws IOException if there was a problem accessing the database
+	 */
+	abstract DBRecord getRecordBefore(long key) throws IOException;
+
+	/**
 	 * Returns the next record after the given address key
 	 * @param addr the address to begin the search.
 	 * @return the next record or null.

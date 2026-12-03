@@ -1768,38 +1768,38 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				"Insufficent memory at address " + startAddr + " (length: " + length + " bytes)");
 		}
 
-		RecordIterator recIt = instAdapter.getRecords(startAddr, true);
-		if (recIt.hasNext()) {
-			DBRecord rec = recIt.next();
+		// The two questions are "first record at or after startKey" and "last record
+		// strictly before startKey". They are answered with positioned table reads so
+		// no iterator (and no native cursor) is opened for a pure boundary check.
+		long startKey = addrMap.getKey(startAddr, false);
+		DBRecord rec = instAdapter.getRecordAtOrAfter(startKey);
+		if (rec != null) {
 			Instruction inst = cache.getInstruction(rec);
 			if (inst.getMinAddress().compareTo(endAddr) <= 0) {
 				throw new CodeUnitInsertionException("Conflicting instruction exists at address " +
 					inst.getMinAddress() + " to " + inst.getMaxAddress());
 			}
-			recIt.previous();
 		}
-		if (recIt.hasPrevious()) {
-			DBRecord rec = recIt.previous();
-			Instruction inst = cache.getInstruction(rec);
+		DBRecord prevRec = instAdapter.getRecordBefore(startKey);
+		if (prevRec != null) {
+			Instruction inst = cache.getInstruction(prevRec);
 			if (inst.getMaxAddress().compareTo(startAddr) >= 0) {
 				throw new CodeUnitInsertionException("Conflicting instruction exists at address " +
 					inst.getMinAddress() + " to " + inst.getMaxAddress());
 			}
 		}
 
-		recIt = dataAdapter.getRecords(startAddr, true);
-		if (recIt.hasNext()) {
-			DBRecord rec = recIt.next();
+		rec = dataAdapter.getRecordAtOrAfter(startKey);
+		if (rec != null) {
 			Data data = cache.getData(rec);
 			if (data.getMinAddress().compareTo(endAddr) <= 0) {
 				throw new CodeUnitInsertionException("Conflicting data exists at address " +
 					data.getMinAddress() + " to " + data.getMaxAddress());
 			}
-			recIt.previous();
 		}
-		if (recIt.hasPrevious()) {
-			DBRecord rec = recIt.previous();
-			Data data = cache.getData(rec);
+		prevRec = dataAdapter.getRecordBefore(startKey);
+		if (prevRec != null) {
+			Data data = cache.getData(prevRec);
 			if (data.getMaxAddress().compareTo(startAddr) >= 0) {
 				throw new CodeUnitInsertionException("Conflicting data exists at address " +
 					data.getMinAddress() + " to " + data.getMaxAddress());

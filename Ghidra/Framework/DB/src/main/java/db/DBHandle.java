@@ -515,6 +515,11 @@ public class DBHandle {
 			throw new IllegalStateException("Transaction id is not active");
 		}
 		try {
+			if (bufferMgr != null) {
+				// L1′ step 3: transaction pins end at commit/abort; the following
+				// checkpoint or undo must never see a locked buffer.
+				bufferMgr.flushNativePins();
+			}
 			if (bufferMgr != null && !bufferMgr.atCheckpoint()) {
 				if (commit) {
 					masterTable.flush();
@@ -731,27 +736,26 @@ public class DBHandle {
 	 * any recovery data
 	 */
 	public synchronized void close(boolean keepRecoveryData) {
+			closeScratchPad();
 
-		closeScratchPad();
-
-		synchronized (this) {
-			if (bufferMgr == null) {
-				return;
-			}
-			// Release every native table handle and cursor before the native buffer
-			// manager goes away (design §5.3). Idempotent, so a table which was
-			// already invalidated or reset is not closed twice.
-			if (tables != null) {
-				for (Table table : tables.values()) {
-					table.closeStorage();
+			synchronized (this) {
+				if (bufferMgr == null) {
+					return;
 				}
+				// Release every native table handle and cursor before the native buffer
+				// manager goes away (design §5.3). Idempotent, so a table which was
+				// already invalidated or reset is not closed twice.
+				if (tables != null) {
+					for (Table table : tables.values()) {
+						table.closeStorage();
+					}
+				}
+				bufferMgr.dispose(keepRecoveryData);
+				bufferMgr = null;
+				cachedChangedState = false;
 			}
-			bufferMgr.dispose(keepRecoveryData);
-			bufferMgr = null;
-			cachedChangedState = false;
-		}
 
-		notifyDbClosed();
+			notifyDbClosed();
 	}
 
 	/**
@@ -824,30 +828,30 @@ public class DBHandle {
 
 //TODO: Does not throw ReadOnlyException - should it?
 
-		checkIsClosed();
+			checkIsClosed();
 
-		if (txStarted) {
-			throw new AssertException("Can't save during transaction");
-		}
+			if (txStarted) {
+				throw new AssertException("Can't save during transaction");
+			}
 
-		// A save which switches the source file installs a new native buffer manager
-		// handle; tables bound to the old one must re-select afterwards.
-		long nativeHandle = bufferMgr.getNativeHandle();
-		try {
-			long txId = startTransaction();
+			// A save which switches the source file installs a new native buffer manager
+			// handle; tables bound to the old one must re-select afterwards.
+			long nativeHandle = bufferMgr.getNativeHandle();
 			try {
-				masterTable.flush();
+				long txId = startTransaction();
+				try {
+					masterTable.flush();
+				}
+				finally {
+					endTransaction(txId, true); // saved file may be corrupt on IOException
+				}
+
+				bufferMgr.save(comment, changeSet, monitor);
 			}
 			finally {
-				endTransaction(txId, true); // saved file may be corrupt on IOException
+				resetNativeStoragesIfHandleChanged(nativeHandle);
+				cacheChangedState();
 			}
-
-			bufferMgr.save(comment, changeSet, monitor);
-		}
-		finally {
-			resetNativeStoragesIfHandleChanged(nativeHandle);
-			cacheChangedState();
-		}
 	}
 
 	/**

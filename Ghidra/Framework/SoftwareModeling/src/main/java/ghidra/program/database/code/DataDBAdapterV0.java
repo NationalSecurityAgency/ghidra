@@ -66,6 +66,16 @@ class DataDBAdapterV0 extends DataDBAdapter {
 		return it.next();
 	}
 
+	@Override
+	DBRecord getRecordAtOrAfter(long key) throws IOException {
+		return dataTable.getRecordAtOrAfter(key);
+	}
+
+	@Override
+	DBRecord getRecordBefore(long key) throws IOException {
+		return dataTable.getRecordBefore(key);
+	}
+
 	/**
 	 * @see ghidra.program.database.code.DataDBAdapter#getRecordAtOrBefore(long)
 	 */
@@ -80,8 +90,7 @@ class DataDBAdapterV0 extends DataDBAdapter {
 	 */
 	@Override
 	DBRecord getRecordAfter(Address addr) throws IOException {
-		AddressKeyRecordIterator it = new AddressKeyRecordIterator(dataTable, addrMap, addr, false);
-		return it.next();
+		return AddressKeyRecordIterator.getRecordAfter(dataTable, addrMap, addr);
 	}
 
 	/**
@@ -105,8 +114,7 @@ class DataDBAdapterV0 extends DataDBAdapter {
 	 */
 	@Override
 	DBRecord getRecordBefore(Address addr) throws IOException {
-		AddressKeyRecordIterator it = new AddressKeyRecordIterator(dataTable, addrMap, addr, true);
-		return it.previous();
+		return AddressKeyRecordIterator.getRecordBefore(dataTable, addrMap, addr);
 	}
 
 	/**
