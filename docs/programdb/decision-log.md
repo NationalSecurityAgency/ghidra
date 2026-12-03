@@ -4,6 +4,131 @@
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
 > 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA60 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
 
+## DA63 — G6 目标口径：不惜代价达标，允许改 L0 buffer ABI 与重写存储引擎；设计先行（2026-12-02）
+
+依据：用户 2026-12-02 决策；设计稿 `design/g6-target-engine-budget.md`；量级证据
+`evidence/l1-btree/g6/task16-on-vs-off-work/report.md`。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **目标** | 不惜代价达成 G6 门禁。允许反汇编级优化、架构重构、完整重写。 |
+| **可推翻** | DA45 的架构结论（已由 DA62 撤销）；可改 **L0 buffer ABI**；可**重写存储引擎**。 |
+| **门禁** | **不放宽**。5% ⇒ ≤1.745 s（DA46 的 ≤+2.1 s 同时满足），导入 + 打开双周期。 |
+| **L2** | 默认不动；除非有过硬证据证明 L2 能大幅提升性能。 |
+| **顺序** | **先设计，后代码**。设计评审通过后才分阶段实现。 |
+
+### 设计与硬停
+
+设计稿给出目标引擎形态（Rust 独占 buffer/页缓存/解析视图/游标/事务，Java 退兼容门面）
+与每次操作预算表：
+
+- 存储层 Rust 化（L1′）净增：下界 ≈0.87 s、中位 ≈1.46 s、**上限 ≈2.33 s**；
+  中位过 1.745 s 门禁，**上限不过**，故本形态不能宣称达标。
+- 把热消费者循环搬进 Rust（L2）的推算：中位 ≈0.68 s、上限 ≈1.20 s；按用户规则，
+  这只是“证据缺口”，需 Phase 0 实测后才可作为 L2 授权依据。
+- **硬停**：Phase 0 实测后，最短可行路径的理论上限若仍 >1.745 s，立即停下报数，
+  不进入实现，不用结构指标替代墙钟结论。
+
+### Phase 0 必测（三项，隔离微基准 + 计数，热路径不内联计时）
+
+1. API 级 downcall 真实单价（空 downcall + 真实调用计数）；
+2. 写入“节点变更”相对 OFF 原地写的净差；
+3. 索引/非 native 表并入 Rust Bm 后，task16 的 1.95 s Java BufferMgr 差是否消失。
+
+### 边界
+
+Java 公开 API、`DBRecord`/`Field` 值对象、页格式、双向交叉打开、undo/redo、
+checkpoint/save、root 搬迁语义全部保持；细则见设计稿 §5。
+
+### 状态
+
+- 已批准（2026-12-02）。**未授权实现**；当前只交设计稿，等待设计评审。
+- 前置：三项存储层优化（限定窗口、整页接管、索引旧记录就地回调）已落地并通过
+  ON 四项指纹与项目字节回归，作为本设计的底座。
+- **Phase 0 已完成（2026-12-02，只测不改产品代码）**：空 export 跳板 14.70 ns/次
+  （纯 FFM），真实 crossing 下限仍 0.25–0.34 µs；节点变更净差收窄为 0–0.5 µs/put；
+  索引表 1.95 s 单换 Rust Bm 约省 1.06 s、余 0.89 s（需事务 pin 才消掉）。
+  收窄后 L1′：下界 0.90 s / 中位 1.38 s / **上限 2.11 s > 1.745 s** ⇒
+  **按硬停规则停止，未进入实现**。证据 `evidence/l1-btree/g6/phase0-narrowing/report.md`。
+- **L1′ 完整形态重算（2026-12-02，只建模）**：会话句柄复用（按实测 161–200 ns/次扣减）、
+  事务级 pin（含 undo/redo/checkpoint/save 共存约束）、会话游标（点查仍需 1 次 crossing）：
+  下界 0.92 s / 中位 1.26 s / **上限 1.77 s > 1.745 s** ⇒ 仍不认证，停在建模。
+  两个未实测假设（视图打开残余、索引 Bm 回收比例）决定上限是否进 1.72 s 内。
+  证据 `evidence/l1-btree/g6/phase0-narrowing/l1-complete-recompute.md`。
+
+---
+
+## DA62 — 撤销 DA45 的 ABI 形状结论（2026-12-01）
+
+依据：用户 2026-12-01 批准按最终目标口径撤销；方向方案
+`design/endgame-storage-record-access-plan.md`；量级证据
+`evidence/l1-btree/g6/task14e-route1-matrix/report.md` §5（表 ABI 槽位 **4.910 s**，
+另约 **10.15 s** 未插桩）。
+
+### 撤销范围（只撤销架构结论，不撤销实测事实）
+
+1. **不再把“逐条记录级 ABI”作为架构定案。** 逐条调用可以继续作为兼容门面的实现，
+   但不得作为 Rust 主形态的边界；热路径按“会话 / 游标 / 窗口”组织。
+2. **不再坚持“不做批量 ABI”。** 批量/窗口是 Phase 1 的必要形状；每批 64 条不是约束。
+3. **不再坚持“不上移 manager/adapter”。** 按业务域纵切时，manager/消费者可随存储进入 Rust。
+
+保留：DA45 的实测事实（Data 表 111,507 / 553,755 = 20.1%；记录级含编解码
+124–135 ns/call；原型隔离在 `l1/proto`）。撤销的是由这些事实推出的架构结论：
+原型测的是**单次调用成本**，不是**循环级成本**；在 Java 驱动循环的形态下，
+单次成本达标不等于总成本达标。
+
+### 替代方向
+
+见 `design/endgame-storage-record-access-plan.md`：Phase 0 给 ~10.15 s 残差定价；
+Phase 1 会话+窗口；Phase 2 热循环进 Rust；Phase 3 buffer 源全 Rust；
+Phase 4 删 Java 存储双实现。**本 DA 不授权任何优化实现**；Phase 0 取数前不做收益承诺。
+
+### 受影响的引用（需按本 DA 重读）
+
+- decision-log：DA61“DA45 其余结论不变”、DA48 权威口径表“L1 ABI”、
+  DA57“ABI 形状沿用 DA45”、文末全局状态快照的 DA45 条目。
+- design：`l1-design.md` §4（ABI）、§9 第 3 条（回到批量作为备选）；
+  `l1-scope-audit.md` §4 第 1 项；`db-api-surface.md` §5；
+  `l1-cost-estimate.md` §7.5；`l1-table-dbrecord-design.md` 的相关前置。
+- 验收/性能：`MVP-ACCEPTANCE.md`（DA45 依据处）、`PERF-ATTRIBUTION.md`、
+  `PERF-OPT-RESULT.md`、`PERF-ATTRIBUTION-STATUS.md`、`FLOOR-DOWNCALL-RESULT.md`、
+  `archive/L0-PERF-ARCHIVE.md`。
+- 计划：`docs/superpowers/plans/2026-11-29-l1-table-dbrecord.md`（依据行）。
+
+以上文档的实测数字保留；其中“逐条定案 / 不做批量 / 不上移 manager”的规范性表述以本 DA 为准。
+
+### 状态
+
+- 已批准（2026-12-01）。未授权实现；第一步是 Phase 0 插桩取数。
+
+---
+
+## DA61 — DA45 增量修订批准：新增锚点窗口打开入口（2026-12-01）
+
+依据：`design/pending-da45-amendment-anchored-open.md`（DA-PENDING-01）、`design/l1-direction-agnostic-open-design.md`、task14d / task14d-2 实测；用户 2026-12-01 选定“路线 1：三项都实现，逐项测量”，即对本修订的批准。
+
+### 决定
+
+- **批准范围（仅此）**：在 `gn_table_iter_open` 之外**新增** `gn_table_iter_open_anchored`；迭代器创建时带回“锚点所在叶的升序窗口 + `anchor_index` + `has_prev`/`has_more`”，页的选择与请求方向无关。旧导出签名与语义不变，保留为回退路径。
+- **DA45 其余结论不变**：逐条记录级；创建即带回一页；不做批量 ABI；不上移 manager/adapter。
+  > **后续标注（2026-12-01）**：本条已被 DA62 撤销；DA61 的入口本身保留，但其“其余结论不变”不再有效。
+- **不涉及**：L0 `gn_bmgr_*`；记录级 `gn_table_get/put/delete/has` 的既有签名；`DBRecord` 的 Java 值对象形态；DA46 的门禁配方与阈值。
+- **上线约束**：新入口默认关闭（`ghidra.db.nativeCursor.anchoredOpen=false`），与 F1 `ghidra.db.nativeCursor.inplaceReverse` 独立；四组合可回退；DLL 与 JAR 成对发布，启动时探测符号并回退。
+- **验收口径**：以消除 371,606 次方向双下降（`flipLive 115,860 + flipAfterExhaust 255,746`）、总 open 从 910k 降到约 538k 为目标；不以单独达 1.745 s 门禁为验收。语义对拍与既有回归照旧。
+
+### 状态
+
+- 已批准。实现与逐项测量在本 DA 之后进行；三个新开关（探针接入、锚点打开、零拷贝释放）均默认关闭，生产行为保持 HEAD。
+- **后续标注（2026-12-01，用户批准）**：本 DA 的治理批准与范围不变；其验收口径中的
+  “总 open 从 910k 降到约 538k” 与所依据的 1.98 s / 53.0–54.5 s 估算**已撤回**。
+  实测：open 288,535 次、锚点 32.7 µs/次、相对探针点槽位净 **+5.84 s**；三项全开比基线慢 4.55 s。
+  依据：`evidence/l1-btree/g6/task14f-methodology-audit/report.md` §2.9；
+  实测：`evidence/l1-btree/g6/task14e-route1-matrix/report.md` §3.2。
+
+---
+
 ## DA60 — L1 原生 B+ 树持久化引擎详细设计批准（2026-11-29）
 
 依据：`design/l1-bplus-tree-design.md`、DA58/DA59、用户 2026-11-29 批准。
@@ -654,6 +779,9 @@ DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做�
 - 未闭合：G3 盘点结果；G3 第 2–4 批；原型分支 `l1/proto` 去留；L1 实施（正式 B+树、全表迁移、迭代器路由）未开始。
 ## DA45 — 实验2（L1 竖切原型）：记录级含编解码 124–135 ns/call ≤ 0.78 µs，L1 走逐条 + 迭代器首页带回
 
+> **已被撤销（2026-12-01）：见 DA62。** 本条的实测数据保留；
+> 其“逐条定案 / 不做批量 / 不上移 manager”的架构结论不再有效。
+
 日期：2026-11-27
 执行：`s-exp2`（task-6），协调者核验隔离证据与原始数据。
 原始数据：`%TEMP%\l1proto\RESULT.md`；原型 worktree `D:\prog\github\ghidra-l1proto`，branch `l1/proto`（off `c2dfde768e`），ABI 草案在该 worktree 根 `L1PROTO-PLAN.md`。
@@ -1192,11 +1320,12 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 - DA49：已落地（G3 第2步验收 4/4 PASS：e2e-proj3 导入+打开、cp-ab-a1 打开、CPProj 大库 OneDriveSetup.exe 打开，均位相同；表数实测 58/64/58+64；仍缺跨架构与旧版本）。
 - DA47：已落地（G3 第1批盘点：本地有 15 个 ≥10 MB .gbf、276 个 .gpr，最佳 CPProj 528 MB/4 GBF 与 e2e-proj3 Candidate/Golden 配对；跨架构/旧版本仍是缺口；原始 `%TEMP%\g3-inventory\INVENTORY.md`）。
 - DA46：已落地（L0 收口：G6 FAIL 已知不再修、buffer 级过边界注定负收益 +38.5%、native 默认关闭、功能达标收口；L1 的 G6 硬门禁 ≤+2.1 s 导入+打开双周期原样迁移；G3 盘点 task-7 已派）。
-- DA45：已落地（实验2：Data 表竖切原型记录级含编解码 124–135 ns/call ≤ 0.78 µs；L1 定案逐条 + 迭代器首页带回，不做批量 ABI/不上移 manager；DA42 的 1.26 µs 非硬下限；原型在 worktree l1/proto 隔离、未合并）。
+- DA45：已落地（实验2：Data 表竖切原型记录级含编解码 124–135 ns/call ≤ 0.78 µs；L1 定案逐条 + 迭代器首页带回，不做批量 ABI/不上移 manager；DA42 的 1.26 µs 非硬下限；原型在 worktree l1/proto 隔离、未合并）。**已撤销（2026-12-01，DA62）**：架构结论不再有效，实测数据保留。
 - DA44：已落地（实验1：分配/GC 放大属实，胶水 993→286 ns、FFI 213→203 ns，46 GB 分配全消；固定成本 0.65 µs < 0.78 µs 硬预算，编解码余量仅 0.36 s；G2-sem 8/8、回退干净；1.47 s 非硬预算，已纠正口径）。
 - DA43：已落地（用户 m12043 预算倒推 0.78 µs/call；两个待验推论：环境放大 1.26 µs、胶水可压到 200 ns；先做实验1 去 4 KB 拷贝与实验2 L1 竖切原型，再定 ABI；DA42 的「逐条不可行」降为上限结论）。
 - DA42：已落地（归因完成：2.5 µs 随每次调用走、98.9% 归因、残差 0.21 s；最大单项是 4 KB 冷拷贝 1805 ns；~~L1 逐条记录级不可行，改批量 ABI + 边界上移~~ **该结论已被 DA43 降为上限结论、被 DA45 实测否决**：L1 定案逐条 + 迭代器首页带回，不做批量、不上移 manager）。
 - DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
 - DA40：已落地（用户 m11955 三点修正：余量比错对象、L1 漏 change-map 前提、页批量收益算高；§7.5 重写为「前提 0 + 创建带回第一页 + 2.6M/0.8 µs + 有条件可行」；归因实验 task-3 与 iterNext 复测 task-4 已派发）。
 - DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
+- DA61：已批准（DA45 增量修订：新增 `gn_table_iter_open_anchored`，锚点叶升序窗口 + `anchor_index`/`has_prev`；旧导出保留、默认关闭；逐条/创建带回首页/不做批量/不上移 manager 不变）。**后续标注（2026-12-01）**：其收益估算（1.98 s / open 降至 538k）已撤回，实测净 +5.84 s，见 task14f 审计 §2.9。
 - 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移）；B1 已由 DA53 实现并验收通过，B2 已由 DA54 实现并验收通过（G5 10/10、语义 8/8），B3 已由 DA55 设计批准并由 DA56 实现验收通过（方案 A 超出摸底范围记为已知缺口，G3 用本地 VersionedDatabase）；A4/A5/A6/C1/C2 待决**。

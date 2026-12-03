@@ -1,0 +1,385 @@
+﻿jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 4.92%
+  system = 1.02%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 3.81%
+  system = 0.10%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 0.01%
+  system = 0.00%
+  eventThread = "JFR Recorder Thread" (javaThreadId = 20)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 0.07%
+  system = 0.04%
+  eventThread = "XMLParser-pool-3-thread-1" (javaThreadId = 36)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 0.07%
+  system = 0.00%
+  eventThread = "GhidraSwinglessTimer" (javaThreadId = 48)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 0.06%
+  system = 0.27%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 1.66%
+  system = 0.02%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 0.01%
+  system = 0.00%
+  eventThread = "AWT-Windows" (javaThreadId = 27)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:08.281 (2026-12-02)
+  user = 0.00%
+  system = 0.01%
+  eventThread = "Swing-Shell" (javaThreadId = 30)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 0.00%
+  system = 0.01%
+  eventThread = "JFR Recorder Thread" (javaThreadId = 20)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 0.03%
+  system = 0.03%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 0.00%
+  system = 0.01%
+  eventThread = "XMLParser-pool-3-thread-1" (javaThreadId = 36)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 5.58%
+  system = 0.30%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 0.01%
+  system = 0.02%
+  eventThread = "Reference Handler" (javaThreadId = 11)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 0.00%
+  system = 0.01%
+  eventThread = "Finalizer" (javaThreadId = 12)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 0.00%
+  system = 0.01%
+  eventThread = "Service Thread" (javaThreadId = 15)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 5.81%
+  system = 0.05%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:18.395 (2026-12-02)
+  user = 0.86%
+  system = 0.02%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:28.510 (2026-12-02)
+  user = 5.88%
+  system = 0.17%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:28.510 (2026-12-02)
+  user = 0.04%
+  system = 0.00%
+  eventThread = "Reference Handler" (javaThreadId = 11)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:28.510 (2026-12-02)
+  user = 4.22%
+  system = 0.03%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:28.510 (2026-12-02)
+  user = 0.28%
+  system = 0.00%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:28.510 (2026-12-02)
+  user = 0.02%
+  system = 0.04%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.03%
+  system = 0.03%
+  eventThread = "GSwing Worker-pool-7-thread-1" (javaThreadId = 58)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.03%
+  system = 0.03%
+  eventThread = "Analysis-pool-4-thread-3" (javaThreadId = 59)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.16%
+  system = 0.10%
+  eventThread = "Parallel Decompiler-pool-5-thread-2" (javaThreadId = 55)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.14%
+  system = 0.14%
+  eventThread = "Parallel Decompiler-pool-5-thread-3" (javaThreadId = 60)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 3.58%
+  system = 0.36%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 4.43%
+  system = 0.15%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.99%
+  system = 0.01%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.04%
+  system = 0.02%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.20%
+  system = 0.02%
+  eventThread = "Analysis-pool-4-thread-1" (javaThreadId = 52)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.18%
+  system = 0.06%
+  eventThread = "Analysis-pool-4-thread-2" (javaThreadId = 53)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:38.620 (2026-12-02)
+  user = 0.12%
+  system = 0.08%
+  eventThread = "Parallel Decompiler-pool-5-thread-1" (javaThreadId = 54)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.18%
+  system = 0.05%
+  eventThread = "Analysis-pool-4-thread-1" (javaThreadId = 52)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.07%
+  system = 0.05%
+  eventThread = "Parallel Decompiler-pool-5-thread-2" (javaThreadId = 55)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.19%
+  system = 0.13%
+  eventThread = "Analysis-pool-4-thread-9" (javaThreadId = 78)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.20%
+  system = 0.12%
+  eventThread = "Analysis-pool-4-thread-4" (javaThreadId = 73)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 3.68%
+  system = 0.29%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.25%
+  system = 0.16%
+  eventThread = "Analysis-pool-4-thread-8" (javaThreadId = 77)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.02%
+  system = 0.00%
+  eventThread = "Parallel Decompiler-pool-5-thread-1" (javaThreadId = 54)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.18%
+  system = 0.03%
+  eventThread = "Analysis-pool-4-thread-2" (javaThreadId = 53)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.14%
+  system = 0.09%
+  eventThread = "Analysis-pool-4-thread-5" (javaThreadId = 74)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.16%
+  system = 0.12%
+  eventThread = "Analysis-pool-4-thread-6" (javaThreadId = 75)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.00%
+  system = 0.05%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.19%
+  system = 0.05%
+  eventThread = "Analysis-pool-4-thread-3" (javaThreadId = 59)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.01%
+  system = 0.00%
+  eventThread = "JFR Recorder Thread" (javaThreadId = 20)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.38%
+  system = 0.06%
+  eventThread = "Analysis-pool-4-thread-10" (javaThreadId = 79)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.02%
+  system = 0.02%
+  eventThread = "Parallel Decompiler-pool-5-thread-3" (javaThreadId = 60)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.04%
+  system = 0.16%
+  eventThread = "Analysis-pool-4-thread-7" (javaThreadId = 76)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.01%
+  system = 0.01%
+  eventThread = "GhidraSwinglessTimer" (javaThreadId = 48)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 1.59%
+  system = 0.44%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:48.724 (2026-12-02)
+  user = 0.76%
+  system = 0.08%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:50.127 (2026-12-02)
+  user = 2.44%
+  system = 3.27%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:11:50.153 (2026-12-02)
+  user = 2.44%
+  system = 3.81%
+  eventThread = "ghidra-ffi-shutdown" (javaThreadId = 37)
+}
+

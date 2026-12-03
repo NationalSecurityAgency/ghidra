@@ -283,3 +283,88 @@
 - Rust BufferMgr：`native/ghidra-native/src/db/bmgr.rs:1119-1652,1812-2085`
 - 既有 ABI：`native/ghidra-native/include/ghidra_native_db.h:594-698`
 - 交叉后端与 G6 要求：`docs/programdb/design/l1-table-dbrecord-design.md:486-516`、`docs/programdb/MVP-ACCEPTANCE.md:191-204`
+
+## 15. 修订（2026-12-01）：pin 的边界口径
+
+第 4 节和 §12/§13 里“cursor 不跨 ABI 调用持 pin”是**当前实现的保守选择**，
+不是 checkpoint 的硬性要求。对照 Java 兼容实现：OFF 的零拷贝迭代
+（`LongKeyRecordNode`/`VarRecNode` 迭代器）在迭代器存活期间本身就持 pin。
+
+因此真实约束是 **checkpoint/undo/redo/save 等边界时刻 `lock_count == 0`**，
+而不是“任何时刻都不能持 pin”。后续节点缓存（P1）与游标窗口（P3）按此口径设计：
+允许跨调用持 pin 或租约，但必须在上述边界前释放/冲刷；若采用跨调用 pin，
+Bm 的边界入口需要能触发缓存/游标租约的冲刷。
+
+## 16. P1：跨操作节点镜像缓存与单 handle 约束
+
+### 16.1 单 handle 使用约束（新增硬约束）
+
+**native 表模式下，同一个数据库文件（.gbf 源文件）只允许一个 native `Bm` 打开并写。**
+原因是镜像缓存的一致性只能通过 `Bm::mod_count` 观察：两个 `Bm` 各有独立内存缓存，
+一个写不会改变另一个的 `mod_count`，缓存值会静默过期。
+
+检测与降级（三道）：
+
+| 层 | 机制 | 行为 |
+|---|---|---|
+| Rust `Bm` | 按 `canonicalize(source_path)` 维护进程级引用计数（`SHARED_PATHS`，`PathShare` 在 `Bm` drop 时注销） | `Bm::shared_handle_count()` / `is_shared()` |
+| Rust 引擎 | `with_node_cache` 每次操作检查 `is_shared()` | 共享时**不使用**镜像缓存（清空并只走 `Bm::get_buffer`），绝不跨 handle 共享镜像 |
+| Java | `NativeTableStorage.tryOpen` 调 `gn_bmgr_get_shared_handles`，>1 时记 `Msg.warn` 并返回 null | 该表**回退 Java 路径** |
+
+口径：一个 `Bm` 下多张表只计 1 个 handle；只有第二个 `Bm`/第二个 `DBHandle` 才触发。
+后打开第二 handle 时，已选 native 的表无法迁移回 Java，但 Rust 侧在下一次操作即停用缓存
+（正确性不受影响，只损失缓存命中）。
+
+### 16.2 NodeImageStore
+
+`Engine` 持有一个 `NodeImageStore`（`Arc<Mutex<..>>`，无 pin、无 `Rc`，满足 `Engine: Send`）：
+
+- **读未命中**：`Bm::get_buffer` → `Node::parse` → 页字节直接移入 `Arc<Vec<u8>>` 入缓存 →
+  只读操作**立即 clean release**（pin 归还）并继续读这份镜像，不做二次复制；写操作保留
+  pin 到提交，且**不**把该页插入镜像（提交时 `touched` 必被驱逐，插入只会白拷一页）；
+- **命中**：不调 `get_buffer`、不 parse，节点直接借用镜像（`NodeBytes::Shared`），零复制；
+- **写时复制（COW）**：镜像节点第一次 `bytes_mut` 时才提升为自有工作副本（一次整页复制，
+  `image_copy_bytes` 只在这里计数），同一操作内后续写复用该副本；变更前的快照对镜像节点
+  只克隆 `Arc`，abort/clean release 因此也不需要额外复制；
+- **LRU**：预算 = 1024 页 × buffer_size（`GN_NODE_IMAGE_PAGES` 可覆盖），
+  按字节驱逐最久未用；已发出去的 `Arc` 由引用计数保活；
+- **精确驱逐**：`OpJournal::delete_buffer` 立即按 id 移除；写提交后移除本操作触及的全部 id
+  （`touched`），避免把旧页当新页返回；
+- **测量开关**：`GN_NODE_IMAGE_CACHE=0|off|false` 整体摘除镜像（等价 P0 行为，同一份
+  二进制内做 ON/OFF 对照）；`GN_NODE_IMAGE_PAGES` 覆盖页数预算。
+
+### 16.3 失效键（代数）
+
+`generation` = 镜像被验证时对应的 `Bm::mod_count`。
+
+1. 操作入口取 `M0`；`generation != M0` → **清空镜像**（见下方实测依据）。
+   操作内所有会自增 `mod_count` 的调用（dirty release、`Bm::delete_buffer`、
+   chain 分配与物理删除）都经 `OpJournal::with_bm` 或共享的 `mod_delta` 计数器
+   计量，累计成 `k`。
+2. 操作结束读 `M_end`：
+   - `M_end − M0 == k` → 写操作驱逐 `touched`，`generation = M_end`；
+   - `M_end − M0 ≠ k` → **整表清空，且不推进 `generation`**。
+3. 提交失败（`commit_failed`）→ 清空。
+
+入口清空的实测依据：G6 语料 307 万次 engine 调用里，操作内部 `M_end − M0 == k`
+**恒成立**（`clears_read=0`、`clears_write=0`），全部 32.6 万次清空都来自入口代数比对
+（`clears_begin=325510`）。入口检查捕捉的是“两次操作之间，有绕开本引擎的 BufferMgr
+直接写”这类变更——`bmr.replace(...)` 式测试（`a_direct_write_between_operations_is_not
+_served_from_the_store`、`cursor::corrupt_unvisited_leaf_after_first_page_...`）证明它
+真实存在：不清空就会把旧页当成新页返回。代价是命中率上限，但正确性优先（§16.1 口径）。
+同一 `Bm` 下其它表写自己的 buffer 也会触发清空，这是可接受的保守代价。
+
+`mod_count` 之外还有两条不经过它的变更路径，用别的守卫：
+
+- **undo/redo/abort**：`DBHandle.reloadTables()` → `Table.resetNativeStorage()`（既有路径）；
+- **master 记录里的 root 变化**：`Table.tableRecordChanged()` 新增守卫——storage 存在、
+  `tracksOwnRoot()` 为真（只有 `NativeTableStorage` 为真）且新 root 与已知 root 不同，
+  就直接 `resetNativeStorage()`，下次操作按新 root 重开。
+  残留假设：任何“改页但不改 root”的路径必须经过 `reloadTables`，本守卫不覆盖它。
+
+### 16.4 pin 口径
+
+读操作结束 `lock_count == 0`，且只读操作在 cache 命中时完全不碰 BufferMgr；
+写操作对“命中但实际被修改”的节点在 `release_all` 时补一次 `get_buffer` 取 pin，
+保证仍是 get/dirty-release 成对（BufferMgr 要求 dirty release 时 buffer 不在内存缓存中）。
+边界时刻（checkpoint/undo/save）仍要求 `lock_count == 0`，见 §15。

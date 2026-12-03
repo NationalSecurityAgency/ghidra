@@ -1,0 +1,280 @@
+﻿jdk.GCPhasePause {
+  startTime = 18:10:14.236 (2026-12-02)
+  duration = 11.9 ms
+  gcId = 0
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:14.649 (2026-12-02)
+  duration = 7.57 ms
+  gcId = 1
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:14.663 (2026-12-02)
+  duration = 3.17 ms
+  gcId = 2
+  name = "Pause Remark"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:14.669 (2026-12-02)
+  duration = 0.0186 ms
+  gcId = 2
+  name = "Pause Cleanup"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:16.875 (2026-12-02)
+  duration = 12.8 ms
+  gcId = 3
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:17.920 (2026-12-02)
+  duration = 11.1 ms
+  gcId = 4
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:18.260 (2026-12-02)
+  duration = 12.5 ms
+  gcId = 5
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:19.025 (2026-12-02)
+  duration = 6.72 ms
+  gcId = 6
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:19.065 (2026-12-02)
+  duration = 7.08 ms
+  gcId = 7
+  name = "Pause Remark"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:19.086 (2026-12-02)
+  duration = 0.0362 ms
+  gcId = 7
+  name = "Pause Cleanup"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:19.859 (2026-12-02)
+  duration = 3.66 ms
+  gcId = 8
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:20.375 (2026-12-02)
+  duration = 5.74 ms
+  gcId = 9
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:20.449 (2026-12-02)
+  duration = 3.61 ms
+  gcId = 10
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:20.488 (2026-12-02)
+  duration = 6.40 ms
+  gcId = 11
+  name = "Pause Remark"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:20.509 (2026-12-02)
+  duration = 0.0327 ms
+  gcId = 11
+  name = "Pause Cleanup"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:20.540 (2026-12-02)
+  duration = 3.84 ms
+  gcId = 12
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:20.609 (2026-12-02)
+  duration = 7.23 ms
+  gcId = 13
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:24.108 (2026-12-02)
+  duration = 75.4 ms
+  gcId = 14
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:24.253 (2026-12-02)
+  duration = 10.1 ms
+  gcId = 15
+  name = "Pause Remark"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:24.280 (2026-12-02)
+  duration = 0.0282 ms
+  gcId = 15
+  name = "Pause Cleanup"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:25.133 (2026-12-02)
+  duration = 58.8 ms
+  gcId = 16
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:26.038 (2026-12-02)
+  duration = 13.0 ms
+  gcId = 17
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:26.702 (2026-12-02)
+  duration = 14.4 ms
+  gcId = 18
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:26.872 (2026-12-02)
+  duration = 19.0 ms
+  gcId = 19
+  name = "Pause Remark"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:26.943 (2026-12-02)
+  duration = 0.0379 ms
+  gcId = 19
+  name = "Pause Cleanup"
+  eventThread = "G1 Main Marker" (osThreadId = 11212)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:27.137 (2026-12-02)
+  duration = 17.9 ms
+  gcId = 20
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:27.580 (2026-12-02)
+  duration = 22.4 ms
+  gcId = 21
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:28.905 (2026-12-02)
+  duration = 16.6 ms
+  gcId = 22
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:29.727 (2026-12-02)
+  duration = 25.7 ms
+  gcId = 23
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:31.249 (2026-12-02)
+  duration = 42.5 ms
+  gcId = 24
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:31.902 (2026-12-02)
+  duration = 183 ms
+  gcId = 25
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:32.711 (2026-12-02)
+  duration = 116 ms
+  gcId = 26
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:33.295 (2026-12-02)
+  duration = 27.5 ms
+  gcId = 27
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:36.227 (2026-12-02)
+  duration = 36.0 ms
+  gcId = 28
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+
+jdk.GCPhasePause {
+  startTime = 18:10:48.418 (2026-12-02)
+  duration = 45.7 ms
+  gcId = 29
+  name = "GC Pause"
+  eventThread = "VM Thread" (osThreadId = 14796)
+}
+

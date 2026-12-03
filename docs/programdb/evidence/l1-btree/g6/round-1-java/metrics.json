@@ -2,8 +2,8 @@
     "round":  1,
     "mode":  "java",
     "result":  "PASS",
-    "importWallSeconds":  33.174,
-    "openWallSeconds":  17.113,
+    "importWallSeconds":  34.319,
+    "openWallSeconds":  18.189,
     "import":  {
                    "handleCalls":  0,
                    "sourceClass":  "null",

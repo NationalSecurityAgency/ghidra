@@ -2,14 +2,14 @@
     "round":  2,
     "mode":  "native",
     "result":  "PASS",
-    "importWallSeconds":  54.383,
-    "openWallSeconds":  18.13,
+    "importWallSeconds":  57.543,
+    "openWallSeconds":  23.25,
     "import":  {
-                   "handleCalls":  230099,
+                   "handleCalls":  221505,
                    "sourceClass":  "null",
                    "eligibleTables":  51,
                    "nativeTables":  51,
-                   "tableCalls":  203818,
+                   "tableCalls":  187723,
                    "tables":  [
 
                               ]

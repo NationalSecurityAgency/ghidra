@@ -34,6 +34,10 @@ allprojects { p ->
         t.systemProperty 'ghidra.db.nativeTable.enabled', 'true'
         t.systemProperty 'ghidra.db.nativeBufferMgr.dll', testDll.absolutePath
         t.systemProperty 'ghidra.db.nativeTable.dll', testDll.absolutePath
+        // The buffer-file backend resolves through Application.getOSFile first; when the
+        // published module DLL is moved aside (the gate's precedence path) it must still
+        // find the same tested DLL the build-id resource describes.
+        t.systemProperty 'ghidra.db.native.buffers.dll', testDll.absolutePath
         t.systemProperty 'l1.btree.driver', driver.absolutePath
         t.systemProperty 'l1.btree.lifecycleDriver', lifecycleDriver.absolutePath
 
