@@ -196,6 +196,12 @@ public class GhidraObjectInputFilter implements ObjectInputFilter {
 		Class<?> clazz = info.serialClass();
 		if (clazz != null) {
 
+			// Allow all primitive types (e.g., int.class).  The pattern filter always returns
+			// UNDECIDED for these, so they must be allowed here.
+			if (clazz.isPrimitive()) {
+				return Status.ALLOWED;
+			}
+
 			// Allow all primitive arrays
 			if (clazz.isArray()) {
 
