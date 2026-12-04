@@ -176,6 +176,30 @@ fn body_for(key: i64) -> Vec<u8> {
 }
 
 #[test]
+fn close_table_tolerates_a_disposed_manager_handle() {
+    let fixture = Fixture::new();
+    let table = fixture.open_variable(-1);
+    assert!(engine::put_body(table, 1, b"ab").unwrap().1);
+    let cursor = engine::open_cursor(
+        table,
+        crate::db::table::Bounds {
+            min_key: i64::MIN,
+            max_key: i64::MAX,
+            start_key: i64::MIN,
+            start_inclusive: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(ffi_bmgr::gn_bmgr_dispose(fixture.handle), crate::GN_OK);
+    assert_eq!(engine::close_table(table), Ok(()));
+    assert!(
+        matches!(engine::next_page(cursor, crate::db::table::Direction::Forward, 4096),
+                Err(code) if code == crate::db::table::GN_E_CLOSED)
+    );
+    assert_eq!(engine::dispose_table(table), Ok(()));
+}
+
+#[test]
 fn phase0_engine_and_image_store_are_send() {
     fn assert_send<T: Send>() {}
     assert_send::<engine::Engine>();
@@ -4546,6 +4570,54 @@ mod p1_image_store {
         drop(engine);
         drop(bm1);
         assert_eq!(ffi_bmgr::gn_bmgr_dispose(h1), crate::GN_OK);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Regression: a disposed manager must stop counting as an open manager
+    /// on its source path. A surviving `Arc<Mutex<Bm>>` (the thread-local
+    /// OpJournal pool keeps the last manager's Arc) must not keep the
+    /// `PathShare` alive, or reopening the same file after a dispose reports
+    /// count 2 and NativeTableStorage falls back to the Java table.
+    #[test]
+    fn a_disposed_manager_no_longer_counts_as_open() {
+        let path = temp_source("disposed_share");
+        let c_path = CString::new(path.to_str().expect("path")).expect("cstring");
+        let mut h1 = 0u64;
+        assert_eq!(
+            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h1),
+            crate::GN_OK
+        );
+        let bm1 = ffi_bmgr::lookup_cell(h1).expect("manager 1");
+        assert_eq!(bm1.lock().unwrap().shared_handle_count(), 1);
+        assert!(!bm1.lock().unwrap().is_shared());
+
+        // Simulate the thread-local OpJournal pool: a strong Arc to the
+        // manager that outlives the FFI handle and the dispose call.
+        let survivor = Arc::clone(&bm1);
+
+        assert_eq!(ffi_bmgr::gn_bmgr_dispose(h1), crate::GN_OK);
+        assert!(survivor.lock().unwrap().is_disposed());
+        assert_eq!(
+            survivor.lock().unwrap().shared_handle_count(),
+            0,
+            "a disposed manager must release its path registration"
+        );
+
+        let mut h2 = 0u64;
+        assert_eq!(
+            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h2),
+            crate::GN_OK
+        );
+        let bm2 = ffi_bmgr::lookup_cell(h2).expect("manager 2");
+        assert_eq!(
+            bm2.lock().unwrap().shared_handle_count(),
+            1,
+            "the disposed manager must not keep the path shared"
+        );
+        assert!(!bm2.lock().unwrap().is_shared());
+
+        assert_eq!(ffi_bmgr::gn_bmgr_dispose(h2), crate::GN_OK);
+        drop(survivor);
         let _ = std::fs::remove_file(&path);
     }
 }

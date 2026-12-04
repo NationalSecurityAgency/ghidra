@@ -1965,6 +1965,31 @@ mod tests {
     }
 
     #[test]
+    fn reopen_same_root_restores_rows_on_same_manager() {
+        let bm = open_bmgr();
+        let first = open_table(bm, -1, &[4]);
+        assert_eq!(put(first, 10, b"ten").0, GN_OK);
+        assert_eq!(put(first, 20, b"twenty").0, GN_OK);
+        assert_eq!(put(first, 30, b"thirty").0, GN_OK);
+        let (_, root, _) = put(first, 50, b"fifty");
+        assert_eq!(root, 7);
+        assert_eq!(gn_table_close(first), GN_OK);
+        assert_eq!(gn_table_dispose(first), GN_OK);
+
+        let second = open_table(bm, root, &[4]);
+        assert_eq!(has(second, 10), (GN_OK, 1));
+        assert_eq!(has(second, 20), (GN_OK, 1));
+        assert_eq!(has(second, 30), (GN_OK, 1));
+        assert_eq!(has(second, 50), (GN_OK, 1));
+        let (_, len, found, body) = get(second, 10, 32);
+        assert_eq!((len, found), (3, 1));
+        assert_eq!(&body[..3], b"ten");
+
+        assert_eq!(gn_table_dispose(second), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    #[test]
     fn buffer_too_small_reports_required_bytes() {
         let bm = open_bmgr();
         let table = open_table(bm, -1, &[4]);
@@ -2475,10 +2500,10 @@ mod tests {
             persistent::put_body(table, 1, b"x"),
             Err(code) if code == GN_E_BAD_HANDLE || code == GN_E_CLOSED
         ));
-        assert!(matches!(
-            persistent::close_table(table),
-            Err(code) if code == GN_E_BAD_HANDLE || code == GN_E_CLOSED
-        ));
+        // Closing a table is tolerant of a manager that was closed or disposed
+        // first (DBHandle resets table storage after BufferMgr replaces the
+        // source file); the handle remains usable for dispose_table.
+        assert_eq!(persistent::close_table(table), Ok(()));
         assert_eq!(persistent::dispose_table(table), Ok(()));
     }
 }

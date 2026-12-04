@@ -513,13 +513,18 @@ pub(crate) fn close_table(table: u64) -> Result<(), i32> {
     let (cell, _) = known_table_cell(table)?;
     {
         let mut engine = lock(&cell);
-        validate_bm(&engine)?;
-        // A closed table can never serve a view, even if a session outlives it
-        // by one call.
+        // The manager may already be disposed when Java resets this table's
+        // storage: BufferMgr.doSetSourceFile replaces the manager handle before
+        // DBHandle.resetNativeStorages closes the tables still bound to the old
+        // one. Closing such a table is still correct - Bm::dispose already
+        // released its pins and dispose_table still removes the handle - so a
+        // tombstoned manager must not turn close() into "bad handle".
         engine.view_epoch = engine.view_epoch.wrapping_add(1);
-        // Transaction pins are per-manager; release them rather than leave a
-        // lock behind for a checkpoint that follows the close.
-        lock(&engine.bm).unpin_all();
+        if validate_bm(&engine).is_ok() {
+            // Transaction pins are per-manager; release them rather than leave a
+            // lock behind for a checkpoint that follows the close.
+            lock(&engine.bm).unpin_all();
+        }
     }
     let cursor_cells = {
         let mut handles = lock(&HANDLES);

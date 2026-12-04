@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.BufferMgrPlaneReuseTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:46:52.223Z" hostname="WZQ" time="0.079">
+  <properties/>
+  <testcase name="getReusesReleasedPlaneWithoutAliasingAnotherLiveBuffer" classname="db.buffers.BufferMgrPlaneReuseTest" time="0.073"/>
+  <testcase name="createReusesPlaneReleasedByGet" classname="db.buffers.BufferMgrPlaneReuseTest" time="0.002"/>
+  <system-out><![CDATA[L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000
+L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)
+L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=6
+L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=6
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

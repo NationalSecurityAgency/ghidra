@@ -1,0 +1,85 @@
+{
+  "dll": {
+    "path": "native/ghidra-native/target-l1table/release/ghidra_native.dll",
+    "sha256": "349e02c33242a806b7cf11b7fc2861a3288f2d19a601cf6a66ad84ceaca630a3",
+    "note": "Original pre-fix DLL from the initial recorded run. This is a historical field; see fix.finalDllSha256 for the current production DLL."
+  },
+  "lastGreenDllSha256": "db185a848475550098a7e0678d0d9866cc812dbd30401a4839123c9048e82e12",
+  "lastGreenRecord": "docs/programdb/evidence/l1-btree/g6/task15-phase1-image-store/report.md",
+  "lastGreenCounts": {
+    "tests": 434,
+    "failed": 0,
+    "skipped": 26
+  },
+  "runs": {
+    "native": {
+      "suites": 28,
+      "tests": 437,
+      "failures": 2,
+      "errors": 0,
+      "skipped": 3,
+      "failed": [
+        "db.NativeTablePersistenceTest#nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors",
+        "db.NativeTablePersistenceTest#nativeReloadReopensStorageWithoutPins"
+      ]
+    },
+    "javaBaseline": {
+      "suites": 28,
+      "tests": 437,
+      "failures": 2,
+      "errors": 0,
+      "skipped": 21,
+      "failed": [
+        "db.NativeTablePersistenceTest#nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors",
+        "db.NativeTablePersistenceTest#nativeReloadReopensStorageWithoutPins"
+      ]
+    }
+  },
+  "isolatedRepro": {
+    "command": "gradlew -I docs/programdb/tools/native-table-real.init.gradle :DB:cleanTest :DB:test --tests db.NativeTablePersistenceTest",
+    "tests": 5,
+    "failures": 2,
+    "skipped": 0,
+    "log": "repro-native.log"
+  },
+  "fix": {
+    "rootCause": "Bm::dispose left its SHARED_PATHS PathShare registration alive; a surviving Arc<Mutex<Bm>> (thread-local OpJournal pool) kept Bm undropped, so reopening the same source file reported count 2 and NativeTableStorage fell back to the Java table",
+    "code": [
+      "native/ghidra-native/src/db/bmgr.rs: Bm::dispose clears self.share",
+      "native/ghidra-native/src/db/btree/tests.rs: a_disposed_manager_no_longer_counts_as_open",
+      "native/ghidra-native/src/db/btree/engine.rs: close_table tolerates a disposed manager handle (validate_bm only gates unpin_all)",
+      "native/ghidra-native/src/db/table.rs: test-only engine snapshots rows by (buffer manager, root buffer id) so reopening a root restores rows",
+      "native/ghidra-native/src/db/ffi_table.rs: regressions for root reopen and tolerant close"
+    ],
+    "fixedDllSha256": "5674a2be7af3aa524fb29309e6fb4d6ebe007e29692e66102c49277d370ab9e2",
+    "finalDllSha256": "6e04447e59b78e31d72f918e8b6a6e1d228876e115ef637978326801a64c50ea",
+    "finalContractDllSha256": "d10a5d053299415da240032ae2ef342509029cce6998ac111d9c131db36baeea",
+    "cargoTestLib": "381 passed; 0 failed",
+    "isolatedReproAfterFix": {
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "repro-native-fixed.log"
+    },
+    "fullGateAfterFix": {
+      "javaDefault": "GREEN: 166 tests / 0 failures / 20 skipped",
+      "javaReal": "GREEN: 5 tests / 0 failures / 0 skipped",
+      "javaContract": "GREEN: 20 tests / 0 failures / 0 skipped",
+      "badHandleWarnings": 0,
+      "publishedDllBuildIdAligned": true,
+      "log": "build/l1-btree-gate"
+    }
+  },
+  "suspectCommits": [
+    {
+      "sha": "538abc2ae1ed0671df2edf735835531ef59f9fc5",
+      "subject": "perf(btree): undo journal replaces page snapshots; put 3,794 -> 2,782 ns"
+    },
+    {
+      "sha": "c43ee16e7d60a9733a01ef966430b4a3bde198bf",
+      "subject": "perf(db): cut native table import delta from 12.08s to ~4.0s"
+    }
+  ],
+  "gateIntegrityIssue": "gradle/root/test.gradle:302 and gradle/javaTestProject.gradle:160 set task.ignoreFailures true, so bare gradle exit code is an empty gate; run-l1-btree-gate.ps1 checks JUnit XML and correctly threw when java-contract had failures=1."
+}

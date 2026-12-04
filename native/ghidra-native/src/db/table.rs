@@ -92,6 +92,11 @@ mod memory {
         /// `Some(n)` for a fixed-length schema: every body must be exactly `n`
         /// bytes. `None` (variable length or sparse) accepts any length.
         fixed_length: Option<i32>,
+        /// Manager handle this table is bound to; part of the root snapshot key.
+        bmgr: u64,
+        /// Root id this table currently reports, so mutations can move the
+        /// stored snapshot when the table becomes empty.
+        root: i32,
     }
 
     struct TableSlot {
@@ -122,6 +127,35 @@ mod memory {
     static CURSORS: LazyLock<Mutex<HashMap<u64, CursorSlot>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
 
+    /// Last rows written for a `(buffer manager, root buffer id)` pair.
+    ///
+    /// Unlike the production B+ tree, the flat engine stores rows only in the
+    /// handle's `TableData`.  The Java record-view contract closes the first
+    /// table and reopens the same `root_buffer_id` on the same manager; without
+    /// this snapshot the second table starts empty and every lookup returns
+    /// null.  Keying by the manager handle keeps independent managers separate.
+    static ROOT_ROWS: LazyLock<Mutex<HashMap<(u64, i32), BTreeMap<i64, Vec<u8>>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    fn remember_root_rows(bmgr: u64, root: i32, rows: &BTreeMap<i64, Vec<u8>>) {
+        let mut roots = lock(&ROOT_ROWS);
+        let key = (bmgr, root);
+        if root < 0 {
+            roots.remove(&key);
+        } else {
+            roots.insert(key, rows.clone());
+        }
+    }
+
+    fn refresh_root_snapshot(data: &mut TableData) {
+        let next = root_of(data);
+        if next != data.root {
+            remember_root_rows(data.bmgr, data.root, &BTreeMap::new());
+            data.root = next;
+        }
+        remember_root_rows(data.bmgr, data.root, &data.rows);
+    }
+
     fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
         cell.lock().unwrap_or_else(|error| error.into_inner())
     }
@@ -150,12 +184,16 @@ mod memory {
         GN_E_ILLEGAL_ARG
     }
 
-    fn root_of(data: &TableData) -> i32 {
-        if data.rows.is_empty() {
+    fn root_of_rows(rows: &BTreeMap<i64, Vec<u8>>) -> i32 {
+        if rows.is_empty() {
             -1
         } else {
             TEST_ROOT_BUFFER_ID
         }
+    }
+
+    fn root_of(data: &TableData) -> i32 {
+        root_of_rows(&data.rows)
     }
 
     fn table_cell(table: u64) -> Result<Arc<Mutex<TableData>>, i32> {
@@ -204,13 +242,20 @@ mod memory {
         if let Err(code) = crate::db::ffi_bmgr::lookup_cell(bmgr) {
             return Err(code);
         }
-        // The flat engine cannot reload rows, so `root_buffer_id >= 0` only
-        // records that the caller expects an existing tree; it starts empty.
-        let _ = root_buffer_id;
+        // Restore rows for an existing root so the Java record-view contract can
+        // close and reopen the same `root_buffer_id` on this manager. A missing
+        // root (including `root_buffer_id < 0`) still opens an empty table.
+        let rows = lock(&ROOT_ROWS)
+            .get(&(bmgr, root_buffer_id))
+            .cloned()
+            .unwrap_or_default();
         let handle = new_handle();
+        let root = root_of_rows(&rows);
         let data = Arc::new(Mutex::new(TableData {
-            rows: BTreeMap::new(),
+            rows,
             fixed_length,
+            bmgr,
+            root,
         }));
         lock(&TABLES).insert(
             handle,
@@ -278,6 +323,7 @@ mod memory {
             let old = data.rows.get(&key).cloned();
             observer(old.as_deref())?;
             let inserted = data.rows.insert(key, body.to_vec()).is_none();
+            refresh_root_snapshot(data);
             Ok((root_of(data), inserted))
         })
     }
@@ -289,6 +335,7 @@ mod memory {
     pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
         with_table(table, |data| {
             let deleted = data.rows.remove(&key).is_some();
+            refresh_root_snapshot(data);
             Ok((root_of(data), deleted))
         })
     }

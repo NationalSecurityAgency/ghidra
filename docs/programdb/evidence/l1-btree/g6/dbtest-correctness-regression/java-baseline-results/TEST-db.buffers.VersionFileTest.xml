@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.VersionFileTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:57:18.971Z" hostname="WZQ" time="0.408">
+  <properties/>
+  <testcase name="testVersionFile" classname="db.buffers.VersionFileTest" time="0.405"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_63f1d737-a6af-4b43-ba49-b33c915cbb36\temp.data
+14:57:19 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:57:19 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_63f1d737-a6af-4b43-ba49-b33c915cbb36\temp.data\application.log   (LoggingInitialization.java:56) 
+14:57:19 DEBUG Fri Dec 04 14:57:19 JST 2026
+***** STARTING Test: VersionFileTest - testVersionFile *****   (AbstractGenericTest.java:121) 
+14:57:19 DEBUG 	✓ PASSED Test: VersionFileTest - testVersionFile ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

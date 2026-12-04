@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.NativeTableStorageTest" tests="20" skipped="19" failures="0" errors="0" timestamp="2026-12-04T05:56:48.417Z" hostname="WZQ" time="2.576">
+  <properties/>
+  <testcase name="testAnchoredOpenMatchesDirectionalIteration" classname="db.NativeTableStorageTest" time="0.408">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testAnchoredOpenMatchesDirectionalIteration(NativeTableStorageTest.java:274)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testBufferTooSmallRetries" classname="db.NativeTableStorageTest" time="0.126">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testBufferTooSmallRetries(NativeTableStorageTest.java:961)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testTryOpenRequiresThreeSwitches" classname="db.NativeTableStorageTest" time="0.115"/>
+  <testcase name="testKeyRangeProbeMatchesIteratorScan" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testKeyRangeProbeMatchesIteratorScan(NativeTableStorageTest.java:207)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testWhitelistExcludesMasterAndIndexSchemas" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testWhitelistExcludesMasterAndIndexSchemas(NativeTableStorageTest.java:1092)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testStringAndBinaryFieldsRoundtrip" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testStringAndBinaryFieldsRoundtrip(NativeTableStorageTest.java:365)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testIndexedPutObservesReplacedRecord" classname="db.NativeTableStorageTest" time="0.116">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testIndexedPutObservesReplacedRecord(NativeTableStorageTest.java:1131)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testAlternatingDirectionAcrossPageBoundaries" classname="db.NativeTableStorageTest" time="0.119">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testAlternatingDirectionAcrossPageBoundaries(NativeTableStorageTest.java:592)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testRecordViewFallsBackToWindowReadWithoutPageImages" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testRecordViewFallsBackToWindowReadWithoutPageImages(NativeTableStorageTest.java:165)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testInPageDirectionFlipCostsNoDowncall" classname="db.NativeTableStorageTest" time="0.112">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testInPageDirectionFlipCostsNoDowncall(NativeTableStorageTest.java:557)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testVariableGetPutDoesNotOverwriteIteratorPage" classname="db.NativeTableStorageTest" time="0.112">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testVariableGetPutDoesNotOverwriteIteratorPage(NativeTableStorageTest.java:414)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testCloseDisposesHandle" classname="db.NativeTableStorageTest" time="0.111">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testCloseDisposesHandle(NativeTableStorageTest.java:997)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testIteratorRefreshesStalePageOnDirectionSwitch" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testIteratorRefreshesStalePageOnDirectionSwitch(NativeTableStorageTest.java:883)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testCrudRoundtripThroughFfm" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testCrudRoundtripThroughFfm(NativeTableStorageTest.java:108)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testFlipAcrossPageStartUsesExclusiveAnchor" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testFlipAcrossPageStartUsesExclusiveAnchor(NativeTableStorageTest.java:680)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testDirectionFlipAfterExhaustionStaysInPage" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testDirectionFlipAfterExhaustionStaysInPage(NativeTableStorageTest.java:637)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testIteratorDeleteLastReturnedRecord" classname="db.NativeTableStorageTest" time="0.111">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testIteratorDeleteLastReturnedRecord(NativeTableStorageTest.java:922)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testIteratorCursorRelease" classname="db.NativeTableStorageTest" time="0.114">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testIteratorCursorRelease(NativeTableStorageTest.java:788)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testIteratorForwardReverse" classname="db.NativeTableStorageTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testIteratorForwardReverse(NativeTableStorageTest.java:476)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testStalePageMidPageContinuesAtNeighbour" classname="db.NativeTableStorageTest" time="0.111">
+    <skipped message="org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native BufferMgr unavailable (switch off, DLL or build-id missing)
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.NativeTableStorageTest.nativeBufferMgr(NativeTableStorageTest.java:1160)
+	at db.NativeTableStorageTest.testStalePageMidPageContinuesAtNeighbour(NativeTableStorageTest.java:725)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_6e871944-b481-4ca6-9221-4ede4828b86d\temp.data
+14:56:48 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:56:48 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_6e871944-b481-4ca6-9221-4ede4828b86d\temp.data\application.log   (LoggingInitialization.java:56) 
+14:56:48 DEBUG Fri Dec 04 14:56:48 JST 2026
+***** STARTING Test: NativeTableStorageTest - testAnchoredOpenMatchesDirectionalIteration *****   (AbstractGenericTest.java:121) 
+14:56:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:48 DEBUG Fri Dec 04 14:56:48 JST 2026
+***** STARTING Test: NativeTableStorageTest - testBufferTooSmallRetries *****   (AbstractGenericTest.java:121) 
+14:56:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:48 DEBUG Fri Dec 04 14:56:48 JST 2026
+***** STARTING Test: NativeTableStorageTest - testTryOpenRequiresThreeSwitches *****   (AbstractGenericTest.java:121) 
+14:56:49 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000   (NativeTableStorage.java:703) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG 	✓ PASSED Test: NativeTableStorageTest - testTryOpenRequiresThreeSwitches ✓	   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testKeyRangeProbeMatchesIteratorScan *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testWhitelistExcludesMasterAndIndexSchemas *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testStringAndBinaryFieldsRoundtrip *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testIndexedPutObservesReplacedRecord *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testAlternatingDirectionAcrossPageBoundaries *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testRecordViewFallsBackToWindowReadWithoutPageImages *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testInPageDirectionFlipCostsNoDowncall *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testVariableGetPutDoesNotOverwriteIteratorPage *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:49 DEBUG Fri Dec 04 14:56:49 JST 2026
+***** STARTING Test: NativeTableStorageTest - testCloseDisposesHandle *****   (AbstractGenericTest.java:121) 
+14:56:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testIteratorRefreshesStalePageOnDirectionSwitch *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testCrudRoundtripThroughFfm *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testFlipAcrossPageStartUsesExclusiveAnchor *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testDirectionFlipAfterExhaustionStaysInPage *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testIteratorDeleteLastReturnedRecord *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testIteratorCursorRelease *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testIteratorForwardReverse *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:50 DEBUG Fri Dec 04 14:56:50 JST 2026
+***** STARTING Test: NativeTableStorageTest - testStalePageMidPageContinuesAtNeighbour *****   (AbstractGenericTest.java:121) 
+14:56:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

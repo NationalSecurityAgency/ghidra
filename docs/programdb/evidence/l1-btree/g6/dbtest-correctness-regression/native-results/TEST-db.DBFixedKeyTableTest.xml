@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBFixedKeyTableTest" tests="48" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:45:29.529Z" hostname="WZQ" time="16.767">
+  <properties/>
+  <testcase name="testInsertMultChainedBuffersFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.514"/>
+  <testcase name="testDeleteFixedKeyRangeAllRecords" classname="db.DBFixedKeyTableTest" time="0.318"/>
+  <testcase name="testUpdateUndoFixedKeyRecords" classname="db.DBFixedKeyTableTest" time="0.317"/>
+  <testcase name="testGetMissingFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.113"/>
+  <testcase name="testBackwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="0.414"/>
+  <testcase name="testInsertVeryLargeChainedBuffersFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.114"/>
+  <testcase name="testBigForwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="0.917"/>
+  <testcase name="testDeleteAllFixedKeyRecords" classname="db.DBFixedKeyTableTest" time="0.415"/>
+  <testcase name="testInsertSmallFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.114"/>
+  <testcase name="testReverseDeleteIterator" classname="db.DBFixedKeyTableTest" time="0.313"/>
+  <testcase name="testBigStoredForwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="1.016"/>
+  <testcase name="testRandomFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="0.314"/>
+  <testcase name="testStoredForwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="0.414"/>
+  <testcase name="testStoredBackwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="0.415"/>
+  <testcase name="testInsertSingleChainedBufferFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testReverseDeleteFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.314"/>
+  <testcase name="testGetFixedKeyRecordAtOrAfter" classname="db.DBFixedKeyTableTest" time="0.214"/>
+  <testcase name="testGetStoredVeryLargeChainedBuffersFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testUpdateFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.212"/>
+  <testcase name="testInsertFixedKeyRecordWithEmptyField" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testGetMultChainedBuffersFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testGetSingleChainedBufferFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.113"/>
+  <testcase name="testBigStoredRandomFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="1.118"/>
+  <testcase name="testBigRandomFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="1.017"/>
+  <testcase name="testGetStoredMultChainedBuffersFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testBigBackwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="1.017"/>
+  <testcase name="testDeleteFixedKeyRangeRecords" classname="db.DBFixedKeyTableTest" time="0.213"/>
+  <testcase name="testStoredFixedKeyRandomRecordIterator" classname="db.DBFixedKeyTableTest" time="0.414"/>
+  <testcase name="testRandomFixedKeyIterator" classname="db.DBFixedKeyTableTest" time="0.314"/>
+  <testcase name="testUpdateBigFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.615"/>
+  <testcase name="testForwardFixedKeyIterator" classname="db.DBFixedKeyTableTest" time="0.213"/>
+  <testcase name="testDeleteFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.213"/>
+  <testcase name="testGetFixedKeyRecordAtOrBefore" classname="db.DBFixedKeyTableTest" time="0.212"/>
+  <testcase name="testGetVeryLargeChainedBuffersFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testForwardDeleteIterator" classname="db.DBFixedKeyTableTest" time="0.314"/>
+  <testcase name="testGetStoredSmallFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testInsertFixedKeyRecordWithNullField" classname="db.DBFixedKeyTableTest" time="0.111"/>
+  <testcase name="testForwardDeleteFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.312"/>
+  <testcase name="testFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="0.312"/>
+  <testcase name="testForwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="0.313"/>
+  <testcase name="testStoredGetMissingFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testDeleteFixedKeyRangeRecords2" classname="db.DBFixedKeyTableTest" time="0.213"/>
+  <testcase name="testForwardSkippingFixedKeyIterator" classname="db.DBFixedKeyTableTest" time="0.212"/>
+  <testcase name="testBigStoredBackwardFixedKeyRecordIterator" classname="db.DBFixedKeyTableTest" time="1.219"/>
+  <testcase name="testGetFixedKeyRecordAfter" classname="db.DBFixedKeyTableTest" time="0.213"/>
+  <testcase name="testGetSmallFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.111"/>
+  <testcase name="testGetStoredSingleChainedBufferFixedKeyRecord" classname="db.DBFixedKeyTableTest" time="0.112"/>
+  <testcase name="testUpdateUndoRedoFixedKeyRecords" classname="db.DBFixedKeyTableTest" time="0.514"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_73bfed36-6096-4d7f-9aff-fd64abf20763\temp.data
+14:45:29 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:45:29 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_73bfed36-6096-4d7f-9aff-fd64abf20763\temp.data\application.log   (LoggingInitialization.java:56) 
+14:45:29 DEBUG Fri Dec 04 14:45:29 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testInsertMultChainedBuffersFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:29 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:360) 
+14:45:29 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:316) 
+14:45:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=60   (BufferMgr.java:656) 
+14:45:30 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testInsertMultChainedBuffersFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:30 DEBUG Fri Dec 04 14:45:30 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testDeleteFixedKeyRangeAllRecords *****   (AbstractGenericTest.java:121) 
+14:45:30 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:30 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=254952   (BufferMgr.java:656) 
+14:45:30 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testDeleteFixedKeyRangeAllRecords ✓	   (AbstractGenericTest.java:121) 
+14:45:30 DEBUG Fri Dec 04 14:45:30 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testUpdateUndoFixedKeyRecords *****   (AbstractGenericTest.java:121) 
+14:45:30 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=373305   (BufferMgr.java:656) 
+14:45:30 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testUpdateUndoFixedKeyRecords ✓	   (AbstractGenericTest.java:121) 
+14:45:30 DEBUG Fri Dec 04 14:45:30 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetMissingFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:30 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22   (BufferMgr.java:656) 
+14:45:30 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetMissingFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:30 DEBUG Fri Dec 04 14:45:30 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testBackwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=466581   (BufferMgr.java:656) 
+14:45:31 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testBackwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:31 DEBUG Fri Dec 04 14:45:31 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testInsertVeryLargeChainedBuffersFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1064   (BufferMgr.java:656) 
+14:45:31 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testInsertVeryLargeChainedBuffersFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:31 DEBUG Fri Dec 04 14:45:31 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testBigForwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1377076   (BufferMgr.java:656) 
+14:45:32 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testBigForwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:32 DEBUG Fri Dec 04 14:45:32 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testDeleteAllFixedKeyRecords *****   (AbstractGenericTest.java:121) 
+14:45:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=540846   (BufferMgr.java:656) 
+14:45:32 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testDeleteAllFixedKeyRecords ✓	   (AbstractGenericTest.java:121) 
+14:45:32 DEBUG Fri Dec 04 14:45:32 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testInsertSmallFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:45:32 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testInsertSmallFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:32 DEBUG Fri Dec 04 14:45:32 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testReverseDeleteIterator *****   (AbstractGenericTest.java:121) 
+14:45:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=472231   (BufferMgr.java:656) 
+14:45:33 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testReverseDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:33 DEBUG Fri Dec 04 14:45:33 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testBigStoredForwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=754709   (BufferMgr.java:656) 
+14:45:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=754709   (BufferMgr.java:656) 
+14:45:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=622374   (BufferMgr.java:656) 
+14:45:34 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testBigStoredForwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:34 DEBUG Fri Dec 04 14:45:34 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testRandomFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=453051   (BufferMgr.java:656) 
+14:45:34 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testRandomFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:34 DEBUG Fri Dec 04 14:45:34 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testStoredForwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=235179   (BufferMgr.java:656) 
+14:45:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=207503   (BufferMgr.java:656) 
+14:45:34 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testStoredForwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:34 DEBUG Fri Dec 04 14:45:34 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testStoredBackwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=251387   (BufferMgr.java:656) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=215201   (BufferMgr.java:656) 
+14:45:35 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testStoredBackwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG Fri Dec 04 14:45:35 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testInsertSingleChainedBufferFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=42   (BufferMgr.java:656) 
+14:45:35 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testInsertSingleChainedBufferFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG Fri Dec 04 14:45:35 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testReverseDeleteFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=375085   (BufferMgr.java:656) 
+14:45:35 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testReverseDeleteFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG Fri Dec 04 14:45:35 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetFixedKeyRecordAtOrAfter *****   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=249466   (BufferMgr.java:656) 
+14:45:35 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetFixedKeyRecordAtOrAfter ✓	   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG Fri Dec 04 14:45:35 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetStoredVeryLargeChainedBuffersFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1065   (BufferMgr.java:656) 
+14:45:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=544   (BufferMgr.java:656) 
+14:45:35 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetStoredVeryLargeChainedBuffersFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG Fri Dec 04 14:45:36 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testUpdateFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=294511   (BufferMgr.java:656) 
+14:45:36 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testUpdateFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1065   (BufferMgr.java:656) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:36 DEBUG Fri Dec 04 14:45:36 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testInsertFixedKeyRecordWithEmptyField *****   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:45:36 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testInsertFixedKeyRecordWithEmptyField ✓	   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG Fri Dec 04 14:45:36 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetMultChainedBuffersFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=94   (BufferMgr.java:656) 
+14:45:36 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetMultChainedBuffersFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG Fri Dec 04 14:45:36 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetSingleChainedBufferFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=68   (BufferMgr.java:656) 
+14:45:36 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetSingleChainedBufferFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG Fri Dec 04 14:45:36 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testBigStoredRandomFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:37 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=781511   (BufferMgr.java:656) 
+14:45:37 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=616452   (BufferMgr.java:656) 
+14:45:37 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testBigStoredRandomFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:37 DEBUG Fri Dec 04 14:45:37 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testBigRandomFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:38 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1398370   (BufferMgr.java:656) 
+14:45:38 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testBigRandomFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:38 DEBUG Fri Dec 04 14:45:38 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetStoredMultChainedBuffersFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:38 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=61   (BufferMgr.java:656) 
+14:45:38 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=40   (BufferMgr.java:656) 
+14:45:38 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetStoredMultChainedBuffersFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:38 DEBUG Fri Dec 04 14:45:38 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testBigBackwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=61   (BufferMgr.java:656) 
+14:45:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1430446   (BufferMgr.java:656) 
+14:45:39 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testBigBackwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:39 DEBUG Fri Dec 04 14:45:39 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testDeleteFixedKeyRangeRecords *****   (AbstractGenericTest.java:121) 
+14:45:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=276483   (BufferMgr.java:656) 
+14:45:40 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testDeleteFixedKeyRangeRecords ✓	   (AbstractGenericTest.java:121) 
+14:45:40 DEBUG Fri Dec 04 14:45:40 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testStoredFixedKeyRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=246265   (BufferMgr.java:656) 
+14:45:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=205660   (BufferMgr.java:656) 
+14:45:40 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testStoredFixedKeyRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:40 DEBUG Fri Dec 04 14:45:40 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testRandomFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+14:45:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=246265   (BufferMgr.java:656) 
+14:45:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=360321   (BufferMgr.java:656) 
+14:45:40 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testRandomFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:40 DEBUG Fri Dec 04 14:45:40 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testUpdateBigFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=406082   (BufferMgr.java:656) 
+14:45:41 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testUpdateBigFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:41 DEBUG Fri Dec 04 14:45:41 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testForwardFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+14:45:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=326923   (BufferMgr.java:656) 
+14:45:41 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testForwardFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:41 DEBUG Fri Dec 04 14:45:41 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testDeleteFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=284648   (BufferMgr.java:656) 
+14:45:41 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testDeleteFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:41 DEBUG Fri Dec 04 14:45:41 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetFixedKeyRecordAtOrBefore *****   (AbstractGenericTest.java:121) 
+14:45:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=247954   (BufferMgr.java:656) 
+14:45:42 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetFixedKeyRecordAtOrBefore ✓	   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG Fri Dec 04 14:45:42 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetVeryLargeChainedBuffersFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1602   (BufferMgr.java:656) 
+14:45:42 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetVeryLargeChainedBuffersFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG Fri Dec 04 14:45:42 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testForwardDeleteIterator *****   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=471767   (BufferMgr.java:656) 
+14:45:42 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testForwardDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG Fri Dec 04 14:45:42 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetStoredSmallFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=21   (BufferMgr.java:656) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8   (BufferMgr.java:656) 
+14:45:42 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetStoredSmallFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG Fri Dec 04 14:45:42 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testInsertFixedKeyRecordWithNullField *****   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:45:42 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testInsertFixedKeyRecordWithNullField ✓	   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG Fri Dec 04 14:45:42 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testForwardDeleteFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=374307   (BufferMgr.java:656) 
+14:45:42 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testForwardDeleteFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:42 DEBUG Fri Dec 04 14:45:42 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21   (BufferMgr.java:656) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=431947   (BufferMgr.java:656) 
+14:45:43 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG Fri Dec 04 14:45:43 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testForwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=442675   (BufferMgr.java:656) 
+14:45:43 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testForwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG Fri Dec 04 14:45:43 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testStoredGetMissingFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=21   (BufferMgr.java:656) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8   (BufferMgr.java:656) 
+14:45:43 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testStoredGetMissingFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG Fri Dec 04 14:45:43 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testDeleteFixedKeyRangeRecords2 *****   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=277144   (BufferMgr.java:656) 
+14:45:43 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testDeleteFixedKeyRangeRecords2 ✓	   (AbstractGenericTest.java:121) 
+14:45:43 DEBUG Fri Dec 04 14:45:43 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testForwardSkippingFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+14:45:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21   (BufferMgr.java:656) 
+14:45:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=329191   (BufferMgr.java:656) 
+14:45:44 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testForwardSkippingFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:44 DEBUG Fri Dec 04 14:45:44 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testBigStoredBackwardFixedKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:45:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=785383   (BufferMgr.java:656) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=645070   (BufferMgr.java:656) 
+14:45:45 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testBigStoredBackwardFixedKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG Fri Dec 04 14:45:45 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetFixedKeyRecordAfter *****   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=247872   (BufferMgr.java:656) 
+14:45:45 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetFixedKeyRecordAfter ✓	   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG Fri Dec 04 14:45:45 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetSmallFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22   (BufferMgr.java:656) 
+14:45:45 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetSmallFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG Fri Dec 04 14:45:45 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testGetStoredSingleChainedBufferFixedKeyRecord *****   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=43   (BufferMgr.java:656) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=32   (BufferMgr.java:656) 
+14:45:45 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testGetStoredSingleChainedBufferFixedKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG Fri Dec 04 14:45:45 JST 2026
+***** STARTING Test: DBFixedKeyTableTest - testUpdateUndoRedoFixedKeyRecords *****   (AbstractGenericTest.java:121) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:45:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=43   (BufferMgr.java:656) 
+14:45:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=423416   (BufferMgr.java:656) 
+14:45:46 DEBUG 	✓ PASSED Test: DBFixedKeyTableTest - testUpdateUndoRedoFixedKeyRecords ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBFixedKeySparseIndexedTableTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:55:57.208Z" hostname="WZQ" time="0.865">
+  <properties/>
+  <testcase name="testEmptyFixedKeyIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="0.406"/>
+  <testcase name="testFixedKeySparseIndexFieldIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="0.116"/>
+  <testcase name="testFixedKeyIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="0.113"/>
+  <testcase name="testFixedKeySparseIndexIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="0.111"/>
+  <testcase name="testFixedKeySparseIndex" classname="db.DBFixedKeySparseIndexedTableTest" time="0.112"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_1efdb4a2-0947-4269-864e-e432740bb723\temp.data
+14:55:57 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:55:57 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_1efdb4a2-0947-4269-864e-e432740bb723\temp.data\application.log   (LoggingInitialization.java:56) 
+14:55:57 DEBUG Fri Dec 04 14:55:57 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testEmptyFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testEmptyFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG Fri Dec 04 14:55:57 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexFieldIterator *****   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexFieldIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG Fri Dec 04 14:55:57 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG Fri Dec 04 14:55:57 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexIterator *****   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG Fri Dec 04 14:55:57 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndex *****   (AbstractGenericTest.java:121) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:57 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:58 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndex ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

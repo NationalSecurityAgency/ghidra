@@ -381,7 +381,8 @@ fn lock<T>(cell: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     cell.lock().unwrap_or_else(|error| error.into_inner())
 }
 
-/// One manager's registration in [`SHARED_PATHS`]; dropped with its `Bm`.
+/// One manager's registration in [`SHARED_PATHS`]; released by `Bm::dispose`
+/// (or, if a manager is dropped without disposal, by `Drop`).
 struct PathShare {
     key: PathBuf,
     count: Arc<AtomicUsize>,
@@ -485,7 +486,8 @@ pub struct Bm {
     source: Option<BufferFile>,
     source_path: Option<PathBuf>,
     /// Registration of `source_path` in [`SHARED_PATHS`]; `None` for an
-    /// in-memory cache manager with no source file.
+    /// in-memory cache manager with no source file, and cleared by
+    /// `Bm::dispose` so a disposed manager stops counting as open.
     share: Option<PathShare>,
     disposed: bool,
     #[cfg(test)]
@@ -565,8 +567,8 @@ impl Bm {
             0
         };
 
-        // Registered for the whole lifetime of this manager; the drop of the
-        // registration removes it from the per-path count.
+        // Registered for `Bm::open`; `Bm::dispose` releases it (and `Drop`
+        // releases it if the manager is never disposed).
         let share = source_path.map(PathShare::register);
         let mut bm = Bm {
             buffer_size,
@@ -691,6 +693,14 @@ impl Bm {
             return;
         }
         self.disposed = true;
+        // A disposed manager is no longer open on its source file, so release
+        // the SHARED_PATHS registration now instead of waiting for the `Bm` to
+        // drop. Other owners keep a strong `Arc<Mutex<Bm>>` alive (the
+        // thread-local OpJournal pool keeps the last manager used), and a
+        // registration that outlives disposal makes the next manager opening
+        // the same file see `shared_handle_count() > 1` — which makes
+        // NativeTableStorage fall back to the Java table.
+        self.share = None;
         self.has_non_undoable_changes = false;
         self.pinned.clear();
         self.pin_epoch = self.pin_epoch.wrapping_add(1);

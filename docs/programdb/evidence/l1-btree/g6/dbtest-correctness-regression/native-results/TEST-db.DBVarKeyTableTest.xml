@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBVarKeyTableTest" tests="44" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:46:11.599Z" hostname="WZQ" time="13.481">
+  <properties/>
+  <testcase name="testInsertVeryLargeChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.497"/>
+  <testcase name="testDeleteVarKeyRangeAllRecords" classname="db.DBVarKeyTableTest" time="0.216"/>
+  <testcase name="testForwardVarKeyIterator" classname="db.DBVarKeyTableTest" time="0.215"/>
+  <testcase name="testGetMultChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.113"/>
+  <testcase name="testReverseDeleteIterator" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testStoredForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.212"/>
+  <testcase name="testInsertVarKeyRecordWithEmptyField" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testRandomVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testGetMissingVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.113"/>
+  <testcase name="testBigForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.915"/>
+  <testcase name="testRandomVarKeyIterator" classname="db.DBVarKeyTableTest" time="0.212"/>
+  <testcase name="testInsertMultChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.111"/>
+  <testcase name="testDeleteVarKeyRangeRecords" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testInsertSmallVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.113"/>
+  <testcase name="testDeleteAllVarKeyRecords" classname="db.DBVarKeyTableTest" time="0.212"/>
+  <testcase name="testBigStoredRandomVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="1.32"/>
+  <testcase name="testForwardSkippingVarKeyIterator" classname="db.DBVarKeyTableTest" time="0.212"/>
+  <testcase name="testBigRandomVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="1.118"/>
+  <testcase name="testGetSmallVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.114"/>
+  <testcase name="testReverseDeleteVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.212"/>
+  <testcase name="testStoredGetMissingVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testUpdateBigVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testDeleteVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testGetStoredMultChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.111"/>
+  <testcase name="testGetStoredSmallVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testGetVeryLargeChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testUpdateVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testForwardDeleteIterator" classname="db.DBVarKeyTableTest" time="0.212"/>
+  <testcase name="testGetStoredVeryLargeChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testBigStoredForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="1.017"/>
+  <testcase name="testBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.212"/>
+  <testcase name="testGetVarKeyRecordAtOrAfter" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testGetVarKeyRecordAfter" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testInsertVarKeyRecordWithNullField" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testStoredVarKeyRandomRecordIterator" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testGetSingleChainedBufferVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testGetVarKeyRecordAtOrBefore" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <testcase name="testBigStoredBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="1.318"/>
+  <testcase name="testGetStoredSingleChainedBufferVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.113"/>
+  <testcase name="testForwardDeleteVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.214"/>
+  <testcase name="testInsertSingleChainedBufferVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.112"/>
+  <testcase name="testBigBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="1.119"/>
+  <testcase name="testStoredBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.213"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_06ece8c1-9e64-4c63-8bc7-957c568dbedc\temp.data
+14:46:11 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:46:11 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_06ece8c1-9e64-4c63-8bc7-957c568dbedc\temp.data\application.log   (LoggingInitialization.java:56) 
+14:46:11 DEBUG Fri Dec 04 14:46:11 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertVeryLargeChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:11 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:360) 
+14:46:11 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:316) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1064   (BufferMgr.java:656) 
+14:46:12 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertVeryLargeChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG Fri Dec 04 14:46:12 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteVarKeyRangeAllRecords *****   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=133450   (BufferMgr.java:656) 
+14:46:12 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteVarKeyRangeAllRecords ✓	   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG Fri Dec 04 14:46:12 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardVarKeyIterator *****   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=166808   (BufferMgr.java:656) 
+14:46:12 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardVarKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG Fri Dec 04 14:46:12 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetMultChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=94   (BufferMgr.java:656) 
+14:46:12 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetMultChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG Fri Dec 04 14:46:12 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testReverseDeleteIterator *****   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=239732   (BufferMgr.java:656) 
+14:46:12 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testReverseDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG Fri Dec 04 14:46:12 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=119171   (BufferMgr.java:656) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=119171   (BufferMgr.java:656) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=99344   (BufferMgr.java:656) 
+14:46:13 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG Fri Dec 04 14:46:13 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertVarKeyRecordWithEmptyField *****   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:46:13 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertVarKeyRecordWithEmptyField ✓	   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG Fri Dec 04 14:46:13 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testRandomVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=232159   (BufferMgr.java:656) 
+14:46:13 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testRandomVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG Fri Dec 04 14:46:13 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetMissingVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22   (BufferMgr.java:656) 
+14:46:13 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetMissingVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG Fri Dec 04 14:46:13 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:14 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1492192   (BufferMgr.java:656) 
+14:46:14 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG Fri Dec 04 14:46:14 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testRandomVarKeyIterator *****   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:14 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=186748   (BufferMgr.java:656) 
+14:46:14 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testRandomVarKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG Fri Dec 04 14:46:14 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertMultChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=60   (BufferMgr.java:656) 
+14:46:14 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertMultChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG Fri Dec 04 14:46:14 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteVarKeyRangeRecords *****   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=144720   (BufferMgr.java:656) 
+14:46:14 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteVarKeyRangeRecords ✓	   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG Fri Dec 04 14:46:14 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertSmallVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:46:14 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertSmallVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:14 DEBUG Fri Dec 04 14:46:14 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteAllVarKeyRecords *****   (AbstractGenericTest.java:121) 
+14:46:15 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=281557   (BufferMgr.java:656) 
+14:46:15 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteAllVarKeyRecords ✓	   (AbstractGenericTest.java:121) 
+14:46:15 DEBUG Fri Dec 04 14:46:15 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigStoredRandomVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:15 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:15 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:15 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:15 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:15 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:15 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=916237   (BufferMgr.java:656) 
+14:46:16 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=916237   (BufferMgr.java:656) 
+14:46:16 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=678037   (BufferMgr.java:656) 
+14:46:16 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigStoredRandomVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:16 DEBUG Fri Dec 04 14:46:16 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardSkippingVarKeyIterator *****   (AbstractGenericTest.java:121) 
+14:46:16 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:16 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=168098   (BufferMgr.java:656) 
+14:46:16 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardSkippingVarKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:16 DEBUG Fri Dec 04 14:46:16 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigRandomVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:17 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:17 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1606243   (BufferMgr.java:656) 
+14:46:17 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigRandomVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:17 DEBUG Fri Dec 04 14:46:17 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetSmallVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:17 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22   (BufferMgr.java:656) 
+14:46:17 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetSmallVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:17 DEBUG Fri Dec 04 14:46:17 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testReverseDeleteVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=194362   (BufferMgr.java:656) 
+14:46:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testReverseDeleteVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG Fri Dec 04 14:46:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredGetMissingVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=21   (BufferMgr.java:656) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8   (BufferMgr.java:656) 
+14:46:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredGetMissingVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG Fri Dec 04 14:46:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testUpdateBigVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21   (BufferMgr.java:656) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=207826   (BufferMgr.java:656) 
+14:46:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testUpdateBigVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG Fri Dec 04 14:46:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=147425   (BufferMgr.java:656) 
+14:46:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG Fri Dec 04 14:46:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredMultChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=59   (BufferMgr.java:656) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=38   (BufferMgr.java:656) 
+14:46:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredMultChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG Fri Dec 04 14:46:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredSmallVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=21   (BufferMgr.java:656) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8   (BufferMgr.java:656) 
+14:46:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredSmallVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG Fri Dec 04 14:46:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVeryLargeChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1602   (BufferMgr.java:656) 
+14:46:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVeryLargeChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:18 DEBUG Fri Dec 04 14:46:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testUpdateVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=153505   (BufferMgr.java:656) 
+14:46:19 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testUpdateVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:19 DEBUG Fri Dec 04 14:46:19 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardDeleteIterator *****   (AbstractGenericTest.java:121) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=59   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=239381   (BufferMgr.java:656) 
+14:46:19 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:19 DEBUG Fri Dec 04 14:46:19 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredVeryLargeChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1065   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=544   (BufferMgr.java:656) 
+14:46:19 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredVeryLargeChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:19 DEBUG Fri Dec 04 14:46:19 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigStoredForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1065   (BufferMgr.java:656) 
+14:46:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=839657   (BufferMgr.java:656) 
+14:46:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=652746   (BufferMgr.java:656) 
+14:46:20 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigStoredForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:20 DEBUG Fri Dec 04 14:46:20 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=232270   (BufferMgr.java:656) 
+14:46:20 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:20 DEBUG Fri Dec 04 14:46:20 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=218312   (BufferMgr.java:656) 
+14:46:20 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:20 DEBUG Fri Dec 04 14:46:20 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrAfter *****   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=267040   (BufferMgr.java:656) 
+14:46:21 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrAfter ✓	   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG Fri Dec 04 14:46:21 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVarKeyRecordAfter *****   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=266540   (BufferMgr.java:656) 
+14:46:21 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVarKeyRecordAfter ✓	   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG Fri Dec 04 14:46:21 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertVarKeyRecordWithNullField *****   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:46:21 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertVarKeyRecordWithNullField ✓	   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:21 DEBUG Fri Dec 04 14:46:21 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredVarKeyRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127939   (BufferMgr.java:656) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=103320   (BufferMgr.java:656) 
+14:46:21 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredVarKeyRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG Fri Dec 04 14:46:21 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetSingleChainedBufferVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=68   (BufferMgr.java:656) 
+14:46:21 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetSingleChainedBufferVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG Fri Dec 04 14:46:21 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrBefore *****   (AbstractGenericTest.java:121) 
+14:46:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=267436   (BufferMgr.java:656) 
+14:46:21 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrBefore ✓	   (AbstractGenericTest.java:121) 
+14:46:22 DEBUG Fri Dec 04 14:46:22 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigStoredBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=127939   (BufferMgr.java:656) 
+14:46:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=907765   (BufferMgr.java:656) 
+14:46:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=683968   (BufferMgr.java:656) 
+14:46:23 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigStoredBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:23 DEBUG Fri Dec 04 14:46:23 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredSingleChainedBufferVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=43   (BufferMgr.java:656) 
+14:46:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=32   (BufferMgr.java:656) 
+14:46:23 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredSingleChainedBufferVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:23 DEBUG Fri Dec 04 14:46:23 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardDeleteVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=194810   (BufferMgr.java:656) 
+14:46:23 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardDeleteVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:23 DEBUG Fri Dec 04 14:46:23 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertSingleChainedBufferVarKeyRecord *****   (AbstractGenericTest.java:121) 
+14:46:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=42   (BufferMgr.java:656) 
+14:46:23 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertSingleChainedBufferVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:46:23 DEBUG Fri Dec 04 14:46:23 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=43   (BufferMgr.java:656) 
+14:46:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1592010   (BufferMgr.java:656) 
+14:46:24 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:24 DEBUG Fri Dec 04 14:46:24 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:46:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127601   (BufferMgr.java:656) 
+14:46:25 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=127601   (BufferMgr.java:656) 
+14:46:25 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=104545   (BufferMgr.java:656) 
+14:46:25 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
