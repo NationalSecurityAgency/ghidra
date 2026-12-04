@@ -30,6 +30,7 @@ import ghidra.pcode.emu.jit.analysis.JitType.LongJitType;
 import ghidra.pcode.emu.jit.gen.JitCodeGenerator;
 import ghidra.pcode.exec.*;
 import ghidra.pcode.exec.PcodeUseropLibrary.PcodeUseropDefinition;
+import ghidra.pcode.floatformat.FloatFormat;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressFactory;
 import ghidra.program.model.lang.*;
@@ -203,6 +204,19 @@ public interface JitCompiledPassage {
 	 * @return a chained entry point, or {@code null}
 	 */
 	EntryPoint run(int blockId);
+
+	/**
+	 * Round exactly to the nearest integer, ties toward positive infinity
+	 * <p>
+	 * This is invoked by dynamically generated code for {@code FLOAT_ROUND}.
+	 * 
+	 * @param x the value (a float is first widened to double, which is exact)
+	 * @return the rounded value
+	 * @see FloatFormat#roundHalfUp(double)
+	 */
+	static double floatRound(double x) {
+		return FloatFormat.roundHalfUp(x);
+	}
 
 	/**
 	 * Read an {@link IntJitType#I1 int1} from the given array at the given offset

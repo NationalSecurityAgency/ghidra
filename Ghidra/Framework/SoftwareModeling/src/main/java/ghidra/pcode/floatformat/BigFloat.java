@@ -1024,13 +1024,35 @@ public class BigFloat implements Comparable<BigFloat> {
 	}
 
 	/**
-	 * Round this value to the nearest whole number
+	 * Round this value to the nearest whole number, ties toward positive infinity
+	 * <p>
+	 * The fraction {@code x - trunc(x)} is exact, so the result is exact. A zero result keeps the
+	 * sign of this value.
 	 */
 	public void round() {
+		if (kind != FloatKind.FINITE) {
+			floor();
+			return;
+		}
+		int xsign = sign;
+		BigFloat frac = copy();
+		trunc();
+		frac.sub(this); // exact
 		BigFloat half = new BigFloat(fracbits, expbits, FloatKind.FINITE, +1,
 			BigInteger.ONE.shiftLeft(fracbits - 1), -1);
-		add(half);
-		floor();
+		BigFloat one = new BigFloat(fracbits, expbits, FloatKind.FINITE, +1,
+			BigInteger.ONE.shiftLeft(fracbits - 1), 0);
+		if (xsign >= 0) {
+			if (frac.compareTo(half) >= 0) {
+				add(one);
+			}
+		}
+		else {
+			half.negate();
+			if (frac.compareTo(half) < 0) {
+				sub(one);
+			}
+		}
 	}
 
 	@Override
