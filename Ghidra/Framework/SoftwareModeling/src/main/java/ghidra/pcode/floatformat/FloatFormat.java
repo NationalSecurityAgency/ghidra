@@ -1165,15 +1165,23 @@ public class FloatFormat {
 	 * Round exactly to the nearest integer, ties toward positive infinity
 	 * <p>
 	 * {@code floor(x + 0.5)} is not exact: the sum is rounded before the floor, so e.g.
-	 * 0.49999999999999994 gives 1 and 2^52+1 gives 2^52+2. {@code x - floor(x)} can round only when
-	 * -0.5 &lt; x &lt; 0, where it is above 0.5 anyway, so comparing it with 0.5 is exact.
+	 * 0.49999999999999994 gives 1 and 2^52+1 gives 2^52+2. Instead, the fraction
+	 * {@code x - trunc(x)} is computed, which is exact for every finite input, and compared with
+	 * &plusmn;0.5. Only that comparison depends on the tie rule.
+	 * <p>
+	 * The sign of a zero result is the sign of the input: -0.5 &lt;= x &lt; 0 gives -0.0, as
+	 * {@link Math#rint(double)} does.
 	 * 
 	 * @param x the value
 	 * @return the nearest integer to x (ties toward positive infinity); NaN and infinities unchanged
 	 */
 	public static double roundHalfUp(double x) {
-		double f = Math.floor(x);
-		return x - f >= 0.5 ? f + 1.0 : f;
+		double t = x < 0 ? Math.ceil(x) : Math.floor(x); // trunc(x)
+		double d = x - t; // exact
+		if (x >= 0) {
+			return d >= 0.5 ? t + 1.0 : t;
+		}
+		return d < -0.5 ? t - 1.0 : t;
 	}
 
 	public BigInteger opRound(BigInteger a) { // nearest integer to a

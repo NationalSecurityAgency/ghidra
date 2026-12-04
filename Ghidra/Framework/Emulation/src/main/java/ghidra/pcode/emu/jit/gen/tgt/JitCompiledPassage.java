@@ -206,7 +206,7 @@ public interface JitCompiledPassage {
 	EntryPoint run(int blockId);
 
 	/**
-	 * Round to the nearest integer, ties toward positive infinity
+	 * Round exactly to the nearest integer, ties toward positive infinity
 	 * <p>
 	 * This is invoked by dynamically generated code for {@code FLOAT_ROUND}.
 	 * 
