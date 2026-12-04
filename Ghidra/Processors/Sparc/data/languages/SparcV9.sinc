@@ -1352,7 +1352,7 @@ fcc: "o"    is cond=0xf & fcc0_or_fccn { tmp:1=(fcc0_or_fccn == 0 || fcc0_or_fcc
 :fb^fcc  reloff                      is op=0x0 & op2=0x6 & a=0x0 & fcc & reloff { delayslot(1); if (fcc) goto reloff; }
 :fb^fcc^",a" reloff                  is op=0x0 & op2=0x6 & a=0x1 & fcc & reloff { if (!fcc) goto inst_next; delayslot(1); goto reloff; }
 
-:fb^fcc^predict "%"fccn,reloff64     is op=0x0 & op2=0x5 & a=0x0 & fcc & reloff64 & predict & fccn { delayslot(1); if (fcc) goto reloff64; }
+:fb^fcc^predict "%"^fccn,reloff64     is op=0x0 & op2=0x5 & a=0x0 & fcc & reloff64 & predict & fccn { delayslot(1); if (fcc) goto reloff64; }
 :fb^fcc^",a"^predict "%"^fccn,reloff64  is op=0x0 & op2=0x5 & a=0x1 & fcc & reloff64 & predict & fccn { if (!fcc) goto inst_next; delayslot(1); goto reloff64; }
 
 macro fcmp(f1, f2, fccn) {
@@ -1435,7 +1435,7 @@ fcc_icc_xcc: "%xcc"      is bit13=1 & opf_cc=6 { }
                                                         { if !(fmfcc_or_fmicc) goto <end>; fqrd = fqrs2; <end> }
 
 #conditional integer moves with integer conditions defined in constructor :mov^m_cc 
-:mov^fmfcc  " %"^fccn_4,regorimm11,RD  is op=2 & RD & op3=0x2c & bit18=0 & fmfcc & fccn_4 & regorimm11
+:mov^fmfcc  "%"^fccn_4,regorimm11,RD  is op=2 & RD & op3=0x2c & bit18=0 & fmfcc & fccn_4 & regorimm11
 {   
 	if !(fmfcc) goto <end>; 
 	RD = regorimm11; 
