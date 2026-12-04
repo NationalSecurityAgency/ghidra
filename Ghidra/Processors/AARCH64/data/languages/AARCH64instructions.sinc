@@ -3273,6 +3273,8 @@ define pcodeop NEON_aesd;
 define pcodeop NEON_aese;
 define pcodeop NEON_aesimc;
 define pcodeop NEON_aesmc;
+define pcodeop NEON_bfcvt;
+define pcodeop NEON_bfcvtn;
 define pcodeop NEON_bfdot;
 define pcodeop NEON_bfmlalb;
 define pcodeop NEON_bfmlalt;
