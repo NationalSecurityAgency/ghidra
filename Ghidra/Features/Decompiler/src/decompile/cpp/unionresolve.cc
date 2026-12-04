@@ -38,6 +38,7 @@ ResolvedUnion::ResolvedUnion(Datatype *unresType)
 /// \param unresType is the data-type that needs resolution
 /// \param fldNum is the index of the particular field to resolve to (or -1 to resolve to \b unresType)
 /// \param typegrp is a TypeFactory used to construct the resolved data-type of the field
+/// An out of range \b fldNum resolves to the parent data-type itself.
 ResolvedUnion::ResolvedUnion(Datatype *unresType,int4 fldNum,TypeFactory &typegrp)
 
 {
@@ -47,7 +48,7 @@ ResolvedUnion::ResolvedUnion(Datatype *unresType,int4 fldNum,TypeFactory &typegr
   if (unresType->getMetatype() == TYPE_PARTIALUNION) {
     TypePartialUnion *partial = (TypePartialUnion *)unresType;
     baseType = partial->getParentUnion();
-    if (fldNum < 0)
+    if (fldNum < 0 || fldNum >= partial->getParentUnion()->numDepend())
       resolve = unresType->getStripped();
     else {
       const TypeField *field = partial->getParentUnion()->getField(fldNum);
@@ -59,7 +60,7 @@ ResolvedUnion::ResolvedUnion(Datatype *unresType,int4 fldNum,TypeFactory &typegr
   else if (unresType->getMetatype() == TYPE_PTR) {
     TypePointer *pointer = (TypePointer *)unresType;
     baseType = pointer->getPtrTo();
-    if (fldNum < 0)
+    if (fldNum < 0 || fldNum >= pointer->getPtrTo()->numDepend())
       resolve = unresType;
     else {
       Datatype *field = pointer->getPtrTo()->getDepend(fldNum);
@@ -67,11 +68,13 @@ ResolvedUnion::ResolvedUnion(Datatype *unresType,int4 fldNum,TypeFactory &typegr
     }
   }
   else {
-    if (fldNum < 0)
+    if (fldNum < 0 || fldNum >= unresType->numDepend())
       resolve = unresType;
     else
       resolve = unresType->getDepend(fldNum);
   }
+  if (resolve == (Datatype *)0)
+    resolve = unresType;
 }
 
 ResolvedUnion::ResolvedUnion(const ResolvedUnion &op,Datatype *res)
