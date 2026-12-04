@@ -1495,6 +1495,7 @@ N_0txx: r0",@"^N_0  is r0 & N_0 { tmp:4 = N_0; export tmp; }
     OP_3=0xf3fd {
 
 	if (!( $(FPSCR_PR) == 0 )) goto <skip>;
+	$(FPSCR_SZ) = !$(FPSCR_SZ);
 	FPSCR = FPSCR ^ 0x00100000;
 	<skip>
 }
