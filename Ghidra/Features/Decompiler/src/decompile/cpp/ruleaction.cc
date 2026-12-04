@@ -6393,7 +6393,8 @@ void AddTreeState::buildTree(void)
   if (multNode != (Varnode *)0) {
     newop = data.newOpBefore(baseOp,CPUI_PTRADD,ptr,multNode,data.newConstant(ptrsize,size));
     if (ptr->getType()->needsResolution()) {
-      if (((TypePointer *)ptr->getType())->getPtrTo()->getSize() == baseType->getSize())
+      if (ptr->getType()->getMetatype() == TYPE_PTR &&
+	  ((TypePointer *)ptr->getType())->getPtrTo()->getSize() == baseType->getSize())
 	data.forceFacingType(ptr->getType(),-1,newop, 0);		// Force type not to resolve before the index is applied
       else
 	data.inheritUnionField(ptr->getType(), newop, 0, baseOp, baseSlot);
