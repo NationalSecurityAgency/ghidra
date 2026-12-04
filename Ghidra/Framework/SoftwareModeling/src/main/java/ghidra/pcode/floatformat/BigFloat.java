@@ -1027,10 +1027,21 @@ public class BigFloat implements Comparable<BigFloat> {
 	 * Round this value to the nearest whole number
 	 */
 	public void round() {
+		if (kind != FloatKind.FINITE) {
+			floor();
+			return;
+		}
+		// x - floor(x) can round only when -0.5 < x < 0, where it is above 0.5 anyway;
+		// x + 0.5 is not exact (it rounds before the floor)
+		BigFloat frac = copy();
+		floor();
+		frac.sub(this);
 		BigFloat half = new BigFloat(fracbits, expbits, FloatKind.FINITE, +1,
 			BigInteger.ONE.shiftLeft(fracbits - 1), -1);
-		add(half);
-		floor();
+		if (frac.compareTo(half) >= 0) {
+			add(new BigFloat(fracbits, expbits, FloatKind.FINITE, +1,
+				BigInteger.ONE.shiftLeft(fracbits - 1), 0));
+		}
 	}
 
 	@Override

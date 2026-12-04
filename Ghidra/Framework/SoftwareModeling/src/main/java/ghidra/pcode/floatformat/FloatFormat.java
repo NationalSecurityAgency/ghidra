@@ -1158,7 +1158,22 @@ public class FloatFormat {
 
 	public long opRound(long a) { // nearest integer to a
 		double val = decodeHostFloat(a);
-		return getEncoding(Math.floor(val + 0.5));
+		return getEncoding(roundHalfUp(val));
+	}
+
+	/**
+	 * Round exactly to the nearest integer, ties toward positive infinity
+	 * <p>
+	 * {@code floor(x + 0.5)} is not exact: the sum is rounded before the floor, so e.g.
+	 * 0.49999999999999994 gives 1 and 2^52+1 gives 2^52+2. {@code x - floor(x)} can round only when
+	 * -0.5 &lt; x &lt; 0, where it is above 0.5 anyway, so comparing it with 0.5 is exact.
+	 * 
+	 * @param x the value
+	 * @return the nearest integer to x (ties toward positive infinity); NaN and infinities unchanged
+	 */
+	public static double roundHalfUp(double x) {
+		double f = Math.floor(x);
+		return x - f >= 0.5 ? f + 1.0 : f;
 	}
 
 	public BigInteger opRound(BigInteger a) { // nearest integer to a
