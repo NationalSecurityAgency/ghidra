@@ -33,8 +33,7 @@ import generic.jar.ResourceFile;
 import generic.test.AbstractGenericTest;
 import ghidra.framework.Application;
 import ghidra.framework.OperatingSystem;
-import ghidra.program.model.lang.Language;
-import ghidra.program.model.lang.LanguageID;
+import ghidra.program.model.lang.*;
 import ghidra.util.Msg;
 import ghidra.util.SystemUtilities;
 import ghidra.util.task.TaskMonitor;
@@ -192,6 +191,39 @@ public class SleighLanguageProviderTest extends AbstractGenericTest {
 		SleighLanguageFile slf2 =
 			SleighLanguageFile.fromSlaFilename(new ResourceFile(tmpDir), "mylang.sla");
 		assertFalse(slf2.canLock());
+	}
+
+	@Test
+	public void testArmCharSignedness() throws Exception {
+		assertCharSignedness("ARM", "ARM:LE:32:v8", "ARM.cspec", false);
+		assertCharSignedness("ARM", "ARM:LE:32:v8", "ARM_win.cspec", true);
+	}
+
+	@Test
+	public void testAarch64CharSignedness() throws Exception {
+		assertCharSignedness("AARCH64", "AARCH64:LE:64:v8A", "AARCH64.cspec", false);
+		assertCharSignedness("AARCH64", "AARCH64:LE:64:v8A", "AARCH64_win.cspec", true);
+	}
+
+	@Test
+	public void testRiscvCharSignedness() throws Exception {
+		assertCharSignedness("riscv", "RISCV:LE:32:default", "riscv32.cspec", false);
+		assertCharSignedness("riscv", "RISCV:LE:32:default", "riscv32-fp.cspec", false);
+		assertCharSignedness("riscv", "RISCV:LE:64:default", "riscv64.cspec", false);
+		assertCharSignedness("riscv", "RISCV:LE:64:default", "riscv64-fp.cspec", false);
+	}
+
+	private void assertCharSignedness(String languageName, String languageID,
+			String compilerSpecFile, boolean signed) throws Exception {
+		ResourceFile ldefs =
+			Application.findDataFileInAnyModule("languages/" + languageName + ".ldefs");
+		SleighLanguageProvider provider = new SleighLanguageProvider(ldefs);
+		SleighLanguage language = provider.getLanguage(new LanguageID(languageID), TaskMonitor.DUMMY);
+		BasicCompilerSpecDescription description =
+			new BasicCompilerSpecDescription(new CompilerSpecID("test"), "test");
+		BasicCompilerSpec spec = new BasicCompilerSpec(description, language,
+			new ResourceFile(ldefs.getParentFile(), compilerSpecFile));
+		assertEquals(compilerSpecFile, signed, spec.getDataOrganization().isSignedChar());
 	}
 
 	public void testSlaLanguage_FromOtherProcess() throws Throwable {
