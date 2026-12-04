@@ -93,7 +93,12 @@ public class SecureZipExtractor {
 	 */
 	public static void extractSecurely(ZipFile archive, ZipArchiveEntry entry, File outputFile)
 			throws IOException {
-		extractSecurely(archive, entry, outputFile.toPath(), 0);
+		extractSecurely(archive, entry, outputFile, 0);
+	}
+
+	public static long extractSecurely(ZipFile archive, ZipArchiveEntry entry, File outputFile,
+			long totalBytesExtracted) throws IOException {
+		return extractSecurely(archive, entry, outputFile.toPath(), totalBytesExtracted);
 	}
 
 	/**
