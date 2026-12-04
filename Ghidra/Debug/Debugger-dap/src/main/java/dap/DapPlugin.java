@@ -52,6 +52,7 @@ import ghidra.trace.model.thread.TraceThread;
 import ghidra.trace.model.time.TraceSnapshot;
 import ghidra.trace.util.TraceEvents;
 import ghidra.util.HelpLocation;
+import ghidra.util.Msg;
 
 //@formatter:off
 @PluginInfo(
@@ -71,6 +72,7 @@ public class DapPlugin extends ProgramPlugin {
 
 	public final static String HELP_LOCATION = "dap";
 	private static final String OPTIONS_TITLE = "DAP Server";
+	private static final String OPTION_ALLOW_NON_LOOPBACK = "Allow non-loopback address";
 
 	private DapServer server;
 	private final Map<Trace, ListenerForChanges> listeners = new HashMap<>();
@@ -85,6 +87,9 @@ public class DapPlugin extends ProgramPlugin {
 		opt.registerOption("IP address", OptionType.STRING_TYPE,
 			InetAddress.getLoopbackAddress().getHostAddress(), null,
 			"IP address to connect to");
+		opt.registerOption(OPTION_ALLOW_NON_LOOPBACK, OptionType.BOOLEAN_TYPE, false, null,
+			"Permit the server to bind a non-loopback IP address. The DAP channel is " +
+				"unauthenticated: any client that can reach the port can drive the debugger.");
 	}
 
 	private void createActions() {
@@ -106,8 +111,12 @@ public class DapPlugin extends ProgramPlugin {
 	}
 
 	private void doStartServer() {
+		InetAddress address = getInetAddress();
+		if (!checkBindAddress(address)) {
+			return;
+		}
 		DapDebugAdapter adapter = new DapDebugAdapter(DapPlugin.this, tool);
-		server = new DapServer(DapPlugin.this, adapter);
+		server = new DapServer(DapPlugin.this, adapter, address);
 		server.startServer();
 	}
 
@@ -376,6 +385,25 @@ public class DapPlugin extends ProgramPlugin {
 		catch (UnknownHostException e) {
 			return InetAddress.getLoopbackAddress();
 		}
+	}
+
+	private boolean checkBindAddress(InetAddress address) {
+		if (address.isLoopbackAddress()) {
+			return true;
+		}
+		String host = address.getHostAddress();
+		ToolOptions opt = tool.getOptions(OPTIONS_TITLE);
+		if (!opt.getBoolean(OPTION_ALLOW_NON_LOOPBACK, false)) {
+			Msg.showError(this, null, "Start DAP Server",
+				"Refusing to start the DAP server on non-loopback address " + host + ".\n" +
+					"The DAP channel is unauthenticated, so any client that can reach it can " +
+					"drive the debugger.\nTo override, enable '" + OPTION_ALLOW_NON_LOOPBACK +
+					"' in the " + OPTIONS_TITLE + " options and restrict access to the port.");
+			return false;
+		}
+		Msg.warn(this, "Starting DAP server on non-loopback address " + host +
+			"; the channel is unauthenticated, so restrict access to the port.");
+		return true;
 	}
 
 }
