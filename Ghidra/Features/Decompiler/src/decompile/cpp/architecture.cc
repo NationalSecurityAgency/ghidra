@@ -956,6 +956,8 @@ void Architecture::decodeRegisterData(Decoder &decoder)
 	LanedRegister lanedRegister;
 	lanedRegister.parseSizes(storage.size,laneSizes);
 	int4 sizeIndex = lanedRegister.getWholeSize();
+	if ((sizeIndex < 0) || (sizeIndex > 0x10000))
+	  throw LowlevelError("Register whole-size out of range");
 	while (maskList.size() <= sizeIndex)
 	  maskList.push_back(0);
 	maskList[sizeIndex] |= lanedRegister.getSizeBitMask();

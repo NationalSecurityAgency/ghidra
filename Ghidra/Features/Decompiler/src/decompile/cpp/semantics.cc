@@ -1009,7 +1009,10 @@ int4 ConstructTpl::decode(Decoder &decoder)
       delayslot = decoder.readSignedInteger();
     }
     else if (attrib == sla::ATTRIB_LABELS) {
-      numlabels = decoder.readSignedInteger();
+      intb rawlabels = decoder.readSignedInteger();
+      if ((rawlabels < 0) || (rawlabels > 0x10000))
+        throw LowlevelError("ConstructTpl label count out of range");
+      numlabels = (uint4)rawlabels;
     }
     else if (attrib == sla::ATTRIB_SECTION) {
       sectionid = decoder.readSignedInteger();

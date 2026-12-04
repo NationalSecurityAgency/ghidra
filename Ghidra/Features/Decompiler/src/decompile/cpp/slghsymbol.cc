@@ -21,6 +21,9 @@ namespace ghidra {
 
 using std::log;
 
+static const int4 MAX_CONSTRUCTORS = 0x100000;
+static const int4 MAX_SECTIONS = 0x10000;
+
 SleighSymbol *SymbolScope::addSymbol(SleighSymbol *a)
 
 {
@@ -418,7 +421,10 @@ void UserOpSymbol::encodeHeader(Encoder &encoder) const
 void UserOpSymbol::decode(Decoder &decoder,SleighBase *trans)
 
 {
-  index = decoder.readSignedInteger(sla::ATTRIB_INDEX);
+  intb rawindex = decoder.readSignedInteger(sla::ATTRIB_INDEX);
+  if ((rawindex < 0) || (rawindex > 0x10000))
+    throw LowlevelError("Userop index out of range");
+  index = (int4)rawindex;
   decoder.closeElement(sla::ELEM_USEROP.getId());
 }
 
@@ -1710,6 +1716,8 @@ void Constructor::decode(Decoder &decoder,SleighBase *trans)
 	templ = cur.release();
       }
       else {
+	if ((sectionid < 0) || (sectionid > MAX_SECTIONS))
+	  throw LowlevelError("Named section id out of range");
 	while(namedtempl.size() <= sectionid)
 	  namedtempl.push_back((ConstructTpl *)0);
 	if (namedtempl[sectionid] != (ConstructTpl *)0)
@@ -1951,6 +1959,8 @@ void SubtableSymbol::decode(Decoder &decoder,SleighBase *trans)
 
 {
   int4 numct = decoder.readSignedInteger(sla::ATTRIB_NUMCT);
+  if ((numct < 0) || (numct > MAX_CONSTRUCTORS))
+    throw LowlevelError("Subtable constructor count out of range");
   construct.reserve(numct);
   uint4 subel = decoder.peekElement();
   while(subel != 0) {
