@@ -202,6 +202,7 @@ public record AttributeId(String name, int id) {
 	public static final AttributeId ATTRIB_MODELLOCK = new AttributeId("modellock", 122);
 	public static final AttributeId ATTRIB_NORETURN = new AttributeId("noreturn", 123);
 	public static final AttributeId ATTRIB_POINTERMAX = new AttributeId("pointermax", 124);
+	public static final AttributeId ATTRIB_REVERSEARGS = new AttributeId("reverseargs", 200);
 	public static final AttributeId ATTRIB_SEPARATEFLOAT = new AttributeId("separatefloat", 125);
 	public static final AttributeId ATTRIB_STACKSHIFT = new AttributeId("stackshift", 126);
 	public static final AttributeId ATTRIB_STRATEGY = new AttributeId("strategy", 127);
