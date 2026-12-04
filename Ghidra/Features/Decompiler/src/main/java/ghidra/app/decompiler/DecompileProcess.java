@@ -48,6 +48,9 @@ import ghidra.util.timer.GTimerMonitor;
 
 public class DecompileProcess {
 	
+	// Keep in sync with DECOMPILER_PROTOCOL_VERSION in ghidra_process.cc.
+	private static final String DECOMPILER_PROTOCOL_VERSION = "1";
+
 	private static boolean errorDisplayed = false; // launch failure previously displayed
 
 	//	public static DecompileProcess decompProcess = null;
@@ -490,6 +493,7 @@ public class DecompileProcess {
 
 		setup();
 		try {
+			verifyProtocolVersion();
 			write(command_start);
 			writeString("registerProgram");
 			writeString(pspecxml);
@@ -499,11 +503,26 @@ public class DecompileProcess {
 			write(command_end);
 			readResponse(response);
 		}
-		catch (IOException e) {
+		catch (IOException | DecompileException e) {
 			statusGood = false;
 			throw e;
 		}
 		archId = Integer.parseInt(response.toString());
+	}
+
+	private void verifyProtocolVersion() throws IOException, DecompileException {
+		StringIngest response = new StringIngest();
+		write(command_start);
+		writeString("getProtocolVersion");
+		write(command_end);
+		readResponse(response);
+		String version = response.toString();
+		if (!DECOMPILER_PROTOCOL_VERSION.equals(version)) {
+			String reported = response.isEmpty() ? "unreported" : version;
+			throw new DecompileException("protocol",
+				"Native decompiler protocol " + reported + ", expected " +
+					DECOMPILER_PROTOCOL_VERSION + ". Use the decompiler from this Ghidra build.");
+		}
 	}
 
 	/**
