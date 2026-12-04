@@ -31,7 +31,8 @@ void CastStrategy::setTypeFactory(TypeFactory *t)
 /// the decompiler is deciding on \e cast operations, this is one of the checks
 /// it performs.  This method checks if the indicated input is an
 /// integer constant that needs to be coerced (as a source token) into being unsigned.
-/// If this is \b true, the input Varnode is marked for printing as explicitly \e unsigned.
+/// If this is \b true, the input Varnode is marked for printing as explicitly \e unsigned,
+/// and as \e long too if the constant is larger than the base integer.
 /// \param op is the PcodeOp taking the value as input
 /// \param slot is the input slot of the value
 /// \return \b true if the Varnode gets marked for printing
@@ -67,6 +68,10 @@ bool CastStrategy::markExplicitUnsigned(PcodeOp *op,int4 slot) const
   }
 
   vn->setUnsignedPrint();
+  // A value that fits in an int would print as an unsigned int, which converts to a larger
+  // signed type, so a constant larger than an int must also be marked as a long
+  if (vn->getSize() > promoteSize && mostsigbit_set(vn->getOffset()) < promoteSize * 8)
+    vn->setLongPrint();
   return true;
 }
 
