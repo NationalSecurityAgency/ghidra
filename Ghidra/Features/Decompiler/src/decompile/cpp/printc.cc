@@ -942,6 +942,8 @@ static bool isValueFlexible(const Varnode *vn)
 /// struct  &( ).name      &( )->name     ( ).name       ( )->name
 /// spcbase n/a            &name          n/a            name
 /// array   ( )            *( )           ( )[0]         *( )[0]
+/// code    ( )            ( )            ( )            *( )
+/// code+n  ( ) + n        ( ) + n        *(( ) + n)     *(( ) + n)
 /// \endcode
 /// The '&' is dropped if the output type is an array
 /// \param op is the PTRSUB PcodeOp
@@ -1154,6 +1156,34 @@ void PrintC::opPtrsub(const PcodeOp *op)
 	push_integer(0,4,false,syntax,(Varnode *)0,op,0);
       }
     }
+  }
+  else if (ct->getMetatype() == TYPE_CODE) {
+    int8 suboff = (int8)in1const;	// How far into the code
+    if (ptrel != (TypePointerRel *)0) {
+      suboff += ptrel->getAddressOffset();
+      suboff &= calc_mask(ptype->getSize());
+    }
+    if (suboff != 0) {
+      // There is no field to name inside code, so print the offset as pointer arithmetic
+      suboff = AddrSpace::addressToByteInt(suboff,ptype->getWordSize());
+      if (valueon)		// EMIT  *(( ) + n)
+	pushOp(&dereference,op);
+      pushOp(&binary_plus,op);	// EMIT  ( ) + n
+      if (ptrel != (TypePointerRel *)0)
+	pushTypePointerRel(op);
+      pushVn(in0,op,m);
+      push_integer(suboff,op->getIn(1)->getSize(),false,syntax,(Varnode *)0,op,0);
+      return;
+    }
+    // PTRSUB(*,0) into code does not change the pointer, so print the pointer itself
+    if (valueon && !flex)	// EMIT  *( )
+      pushOp(&dereference,op);
+    if (ptrel != (TypePointerRel *)0)
+      pushTypePointerRel(op);
+    if (valueon && flex)	// EMIT  ( )
+      pushVn(in0,op,m | print_load_value);
+    else			// EMIT  ( )  or  *( )
+      pushVn(in0,op,m);
   }
   else {
     clear();
