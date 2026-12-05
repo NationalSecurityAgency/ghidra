@@ -319,6 +319,7 @@ public:
   int4 getMaxPass(void) const { return maxpass; }		///< What is the maximum number of passes
   void setMaxPass(int4 val) { maxpass = val; }			///< Set the maximum number of passes
   void finishPass(void) { numpasses += 1; }			///< Mark that an analysis pass has completed
+  void reverseTrials(void) { reverse(trial.begin(),trial.end()); }  ///< Used for left-to-right (Pascal style) parameter stacking
   void sortTrials(void) { sort(trial.begin(),trial.end()); }	///< Sort the trials in formal parameter order
   void sortFixedPosition(void) {sort(trial.begin(),trial.end(),ParamTrial::fixedPositionCompare);}  ///< sort the trials by fixed position then <
   void deleteUnusedTrials(void);				///< Remove trials that were found not to be parameters
@@ -740,14 +741,16 @@ public:
 /// in reverse.  It also allocates storage for any \e hidden return pointer and ensures the correct
 /// order when using \e this pointers that may come before or after the \e hidden return pinter.
 class ParamListPascal : public ParamListStandard {
+  bool hasThis;
 public:
-  ParamListPascal(void) : ParamListStandard() {}	///< Constructor for use with decode()
-  ParamListPascal(const ParamListPascal &op2) : ParamListStandard(op2) {}	///< Copy constructor
+  explicit ParamListPascal(bool hasThisPointer) : ParamListStandard(), hasThis(hasThisPointer) {}
+  ParamListPascal(const ParamListPascal &op2) : ParamListStandard(op2), hasThis(op2.hasThis) {}
+  virtual void fillinMap(ParamActive *active) const;
   virtual uint4 getType(void) const { return p_pascal; }
   virtual void assignMap(const PrototypePieces &proto,TypeFactory &typefactory,vector<int4> &status,
 			 vector<ParameterPieces> &res) const;
-  bool allocateHiddenReturn(const PrototypePieces &proto, TypeFactory& typefactory, vector<int> &status,
-			    bool hiddenParam, ParameterPieces& hiddenPtr) const;
+  void allocateHiddenReturn(const PrototypePieces &proto,TypeFactory &typefactory,vector<int4> &status,
+                            ParameterPieces &hiddenPtr) const;
   virtual ParamList* clone(void) const;
 };
 

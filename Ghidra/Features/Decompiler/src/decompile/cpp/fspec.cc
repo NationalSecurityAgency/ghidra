@@ -1790,13 +1790,22 @@ ParamList* ParamListPascalOut::clone(void) const
   return res;
 }
 
+void ParamListPascal::fillinMap(ParamActive *active) const
+
+{
+  ParamListStandard::fillinMap(active);
+  // Recovered parameters occupy one stack range, in reverse declaration order.
+  if (!hasThis && entry.size() == 1 && !entry.front().isExclusion() &&
+      entry.front().getSpace()->getType() == IPTR_SPACEBASE)
+    active->reverseTrials();
+}
+
 void ParamListPascal::assignMap(const PrototypePieces& proto, TypeFactory& typefactory, vector<int4>& status,
 				vector<ParameterPieces>& res) const
 
 {
   bool hiddenParam = (res.size() == 2);
   int paramStart = res.size();
-  ParameterPieces &hiddenPtr = res.back();
 
   for (int4 i=proto.intypes.size()-1;i>0;--i) { // Don't do i==0, could be a 'this' and may need allocating after 'hiddenPtr'
     vector<ParameterPieces>::iterator iter = res.emplace(res.begin()+paramStart);
@@ -1807,43 +1816,40 @@ void ParamListPascal::assignMap(const PrototypePieces& proto, TypeFactory& typef
   }
 
   if (proto.intypes.size() == 0) { // no 'this'
-    allocateHiddenReturn(proto, typefactory, status, hiddenParam, hiddenPtr);
+    if (hiddenParam)
+      allocateHiddenReturn(proto, typefactory, status, res[1]);
     return;
   }
 
   int thisOrFirstParamPos = paramStart;
-  ParameterPieces *store = new ParameterPieces();
-  if (proto.model->hasThisPointer()) {
-    store->flags |= ParameterPieces::isthis; // here, proto.intypes.get(0) is a 'this'
+  ParameterPieces store{};
+  bool thisBeforeRetPointer = proto.model->getInputResource()->isThisBeforeRetPointer();
+  if (hiddenParam && thisBeforeRetPointer) {
+    allocateHiddenReturn(proto, typefactory, status, res[1]);
+    --thisOrFirstParamPos;
   }
-  if (proto.model->getInputResource()->isThisBeforeRetPointer()) { // implies 'hasThis'
-    if (allocateHiddenReturn(proto, typefactory, status, hiddenParam, hiddenPtr))
-      --thisOrFirstParamPos;
-    assignAddress(proto.intypes[0], proto, 0, typefactory, status, *store);
-  }
-  else {
-    assignAddress(proto.intypes[0], proto, 0, typefactory, status, *store);
-    allocateHiddenReturn(proto, typefactory, status, hiddenParam, hiddenPtr);
-  }
-  res.emplace(res.begin()+thisOrFirstParamPos, *store);
+  Datatype *dt = proto.intypes[0];
+  uint4 responseCode = assignAddress(dt, proto, 0, typefactory, status, store);
+  if (responseCode == AssignAction::fail || responseCode == AssignAction::no_assignment)
+    throw ParamUnassignedError("Cannot assign parameter address for " + dt->getName());
+  if (hiddenParam && !thisBeforeRetPointer)
+    allocateHiddenReturn(proto, typefactory, status, res[1]);
+  if (proto.model->hasThisPointer())
+    store.flags |= ParameterPieces::isthis;
+  res.emplace(res.begin()+thisOrFirstParamPos, store);
 }
 
-bool ParamListPascal::allocateHiddenReturn(const PrototypePieces& proto, TypeFactory& typefactory, vector<int>& status,
-					   bool hiddenParam, ParameterPieces& hiddenPtr) const
+void ParamListPascal::allocateHiddenReturn(const PrototypePieces &proto,TypeFactory &typefactory,vector<int4> &status,
+                                       ParameterPieces &hiddenPtr) const
 
 {
-  if (hiddenParam) {	// Check for hidden parameters defined by the output list
-    if (hiddenPtr.flags & ParameterPieces::hiddenretparm) {
-      // Need to pull from registers marked as hiddenret
-      assignAddressFallback(TYPECLASS_HIDDENRET, hiddenPtr.type, false, status, hiddenPtr);
-    }
-    else {
-      // Assign as a regular first input pointer parameter
-      assignAddress(hiddenPtr.type, proto, 0, typefactory, status, hiddenPtr);
-    }
-    hiddenPtr.flags |= ParameterPieces::hiddenretparm;
+  if (hiddenPtr.flags & ParameterPieces::hiddenretparm) {
+    assignAddressFallback(TYPECLASS_HIDDENRET, hiddenPtr.type, false, status, hiddenPtr);
   }
-  return hiddenParam;
+  else {
+    assignAddress(hiddenPtr.type, proto, 0, typefactory, status, hiddenPtr);
+  }
+  hiddenPtr.flags |= ParameterPieces::hiddenretparm;
 }
 
 ParamList* ParamListPascal::clone(void) const
@@ -2388,7 +2394,7 @@ void ProtoModel::buildParamList(const string &strategy)
     output = new ParamListRegisterOut();
   }
   else if (strategy == "pascal") {
-    input = new ParamListPascal();
+    input = new ParamListPascal(hasThisPointer());
     output = new ParamListPascalOut();
   }
   else
