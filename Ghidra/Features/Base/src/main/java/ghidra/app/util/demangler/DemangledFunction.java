@@ -504,8 +504,8 @@ public class DemangledFunction extends DemangledObject {
 			signature.setVarArgs(true);
 		}
 
-		FunctionSignature currentSignature = function.getSignature();
-		if (signature.equals(currentSignature)) {
+		FunctionSignature currentSignature = function.getSignature(true);
+		if (existingSignatureSource != SourceType.DEFAULT && signature.equals(currentSignature)) {
 			return true; // nothing to apply or warn about
 		}
 
