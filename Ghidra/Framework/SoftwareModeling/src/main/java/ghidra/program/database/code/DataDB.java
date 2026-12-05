@@ -215,7 +215,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 		// This is potentially expensive! So only do if necessary
 		// see if the datatype length is restricted by a following codeunit
-		Address nextAddr = codeMgr.getDefinedAddressAfter(address);
+		Address nextAddr = codeMgr.getDefinedAddressAfter(address, endAddress);
 		if ((nextAddr != null) && nextAddr.compareTo(endAddress) <= 0) {
 			length = (int) nextAddr.subtract(address);
 		}

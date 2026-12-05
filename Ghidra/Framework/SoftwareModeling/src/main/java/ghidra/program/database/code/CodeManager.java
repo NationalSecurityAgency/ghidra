@@ -2519,13 +2519,34 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		return instAdapter;
 	}
 
-	Address getDefinedAddressAfter(Address address) {
+	/**
+	 * Returns the address of the first instruction or defined data that starts after the given
+	 * address and at or before the given end address.  The search is limited to that range
+	 * because an unbounded search visits every address-map key range after the address, which
+	 * is slow in programs with many key ranges (for example, references to many addresses
+	 * outside of memory).
+	 * <p>
+	 * Callers must still compare the result with {@code endAddr}: an old (V0) instruction
+	 * adapter may return an address beyond it.
+	 *
+	 * @param address the address after which to search
+	 * @param endAddr the last address to search, in the same address space as {@code address};
+	 * may be null, in which case null is returned
+	 * @return the address of the first code unit found, or null if none was found
+	 */
+	Address getDefinedAddressAfter(Address address, Address endAddr) {
+		if (endAddr == null || address.compareTo(endAddr) >= 0) {
+			return null;
+		}
+		Address start = address.next();
 		try (Closeable c = lock.read()) {
 			DBRecord dataRec = null;
 			DBRecord instRec = null;
 			try {
-				dataRec = dataAdapter.getRecordAfter(address);
-				instRec = instAdapter.getRecordAfter(address);
+				RecordIterator dataIter = dataAdapter.getRecords(start, endAddr, true);
+				dataRec = dataIter.hasNext() ? dataIter.next() : null;
+				RecordIterator instIter = instAdapter.getRecords(start, endAddr, true);
+				instRec = instIter.hasNext() ? instIter.next() : null;
 			}
 			catch (IOException e) {
 				program.dbError(e);
