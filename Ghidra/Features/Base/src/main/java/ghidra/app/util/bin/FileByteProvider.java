@@ -228,6 +228,13 @@ public class FileByteProvider implements MutableByteProvider {
 		writeBytes(index, values, 0, values.length);
 	}
 
+	// doReadBytes is serialized by the provider's buffer lock.
+	private static final boolean TRACE_READS = Boolean.getBoolean("ghidra.analysis.traceReads");
+	private static final boolean TRACE_ACTIVITY = Boolean.getBoolean("ghidra.analysis.trace");
+	private long nextReadReport;
+	private long bytesFetched;
+	private long buffersFetched;
+
 	//------------------------------------------------------------------------------------
 	/**
 	 * Reads bytes from the file.
@@ -241,7 +248,18 @@ public class FileByteProvider implements MutableByteProvider {
 	 */
 	protected int doReadBytes(long index, byte[] buffer) throws IOException {
 		raf.seek(index);
-		return raf.read(buffer, 0, buffer.length);
+		int count = raf.read(buffer, 0, buffer.length);
+		if (TRACE_READS || TRACE_ACTIVITY) {
+			long now = System.nanoTime();
+			bytesFetched += Math.max(count, 0);
+			if (++buffersFetched == 1 || TRACE_READS || now - nextReadReport >= 0) {
+				ghidra.util.Msg.info(this,
+					"Read %s offset=0x%x bytes=%d fileSize=%d fills=%d fetchedBytes=%d"
+							.formatted(file, index, count, currentLength, buffersFetched, bytesFetched));
+				nextReadReport = now + 5_000_000_000L;
+			}
+		}
+		return count;
 	}
 
 	/**

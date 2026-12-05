@@ -179,6 +179,11 @@ public class AnalysisScheduler {
 			scheduled = false;
 		}
 
+		if (Boolean.getBoolean("ghidra.analysis.trace")) {
+			ghidra.util.Msg.info(this, "%s scheduled: added=%d addresses (%d ranges), removed=%d addresses"
+					.formatted(analyzer.getName(), saveAddSet.getNumAddresses(),
+						saveAddSet.getNumAddressRanges(), saveRemoveSet.getNumAddresses()));
+		}
 		monitor.setMessage(analyzer.getName());
 		monitor.setProgress(0);
 		boolean result = false;
