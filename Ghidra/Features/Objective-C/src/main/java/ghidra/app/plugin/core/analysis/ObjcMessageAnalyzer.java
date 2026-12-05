@@ -331,7 +331,8 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 
 			int stretParamShift = isStructReturnCall(program, inputs[0], monitor) ? 1 : 0;
 			boolean isStub = isObjcMsgSendStub(program, callTarget);
-			if (inputs.length <= (isStub ? 1 : 2) + stretParamShift) {
+			int fixedInputCount = (isStub ? 2 : 3) + stretParamShift;
+			if (inputs.length < fixedInputCount) {
 				// The decompiler found fewer parameters than the message send needs
 				continue;
 			}
@@ -344,7 +345,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 						monitor);
 			if (ObjectUtils.allNotNull(receiver, selector)) {
 				messages.add(new Message(ObjcUtils.stripClassPrefix(receiver), selector, function,
-					op, 3 + stretParamShift, callTarget));
+					op, fixedInputCount, callTarget));
 			}
 		}
 		return messages;
