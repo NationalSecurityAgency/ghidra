@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -15,6 +15,8 @@
  */
 //Search for instructions with a given PCode operation.
 //@category Languages
+
+import java.util.HexFormat;
 
 import ghidra.app.plugin.languages.sleigh.PcodeOpEntryVisitor;
 import ghidra.app.plugin.languages.sleigh.SleighLanguages;
@@ -25,7 +27,6 @@ import ghidra.app.plugin.processors.sleigh.symbol.SubtableSymbol;
 import ghidra.app.plugin.processors.sleigh.template.OpTpl;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.pcode.PcodeOp;
-import ghidra.util.NumericUtilities;
 
 /**
  * This is a demonstration script to show how to query SLEIGH-based languages for various features.
@@ -67,7 +68,7 @@ public class LanguagesAPIDemoScript extends GhidraScript {
 			// Check any opcode is a return, and do something interesting if it does.
 			if (op != null && op.getOpcode() == PcodeOp.RETURN) {
 				byte[] whole = pattern.getWholeInstructionBytes();
-				String pat = NumericUtilities.convertBytesToString(whole);
+				String pat = HexFormat.of().formatHex(whole);
 				println(subtable.getName() + " (" + pat + "," + cons + "): " + op);
 			}
 			return CONTINUE;

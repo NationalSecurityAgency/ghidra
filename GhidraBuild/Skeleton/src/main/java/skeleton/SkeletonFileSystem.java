@@ -59,7 +59,7 @@ public class SkeletonFileSystem implements GFileSystem {
 	 * Mounts (opens) the file system.
 	 * 
 	 * @param monitor A cancellable task monitor.
-	 * @throws IOException 
+	 * @throws IOException if an IO-related error occurred
 	 */
 	public void mount(TaskMonitor monitor) throws IOException {
 		monitor.setMessage("Opening " + SkeletonFileSystem.class.getSimpleName() + "...");

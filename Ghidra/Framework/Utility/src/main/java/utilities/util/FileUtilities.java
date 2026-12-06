@@ -99,10 +99,13 @@ public final class FileUtilities {
 
 	/**
 	 * Return an array of bytes read from the given file.
+	 * 
 	 * @param sourceFile the source file
 	 * @return the bytes
 	 * @throws IOException if the file could not be accessed
+	 * @deprecated Use {@link Files#readAllBytes(Path)} instead
 	 */
+	@Deprecated(forRemoval = true, since = "12.3")
 	public final static byte[] getBytesFromFile(File sourceFile) throws IOException {
 		return getBytesFromFile(new ResourceFile(sourceFile));
 	}
@@ -127,7 +130,10 @@ public final class FileUtilities {
 	 * @param sourceFile the source file
 	 * @return the bytes
 	 * @throws IOException if the file could not be accessed
+	 * @deprecated Use {@link Files#readAllBytes(Path)} instead if a normal File, or 
+	 * {@link InputStream#readAllBytes()} if a ResourceFile.
 	 */
+	@Deprecated(forRemoval = true, since = "12.3")
 	public final static byte[] getBytesFromFile(ResourceFile sourceFile) throws IOException {
 		long fileLen = sourceFile.length();
 		return getBytesFromFile(sourceFile, 0, fileLen);
@@ -139,7 +145,9 @@ public final class FileUtilities {
 	 * @param bytes the array of bytes to write
 	 * @throws FileNotFoundException thrown if the file path is invalid
 	 * @throws IOException thrown if the file can't be written to.
+	 * @deprecated use {@link Files#write(Path, byte[], OpenOption...)} instead
 	 */
+	@Deprecated(since = "12.3", forRemoval = true)
 	public static void writeBytes(File file, byte[] bytes)
 			throws FileNotFoundException, IOException {
 		try (OutputStream os = new FileOutputStream(file)) {
@@ -167,16 +175,13 @@ public final class FileUtilities {
 			throw new IllegalArgumentException(
 				"offset[" + offset + "] and length[" + length + "] must be greater than 0");
 		}
-		byte[] data = new byte[(int) length];
 
 		try (InputStream fis = sourceFile.getInputStream()) {
-			if (fis.skip(offset) != offset) {
-				throw new IOException("Did not skip to the specified offset!");
-			}
-			int n = fis.read(data);
-			if (n != length) {
+			fis.skipNBytes(offset);
+			byte[] data = fis.readNBytes((int) length);
+			if (data.length != length) {
 				throw new IOException("Did not read expected number of bytes! Expected " + length +
-					", but read " + n);
+					", but read " + data.length);
 			}
 			return data;
 		}
@@ -187,7 +192,9 @@ public final class FileUtilities {
 	 * @param is the input stream to read
 	 * @return a byte[] containing the bytes from the stream.
 	 * @throws IOException if an I/O error occurs reading
+	 * @deprecated Use {@link InputStream#readAllBytes()} instead
 	 */
+	@Deprecated(forRemoval = true, since = "12.3")
 	public static byte[] getBytesFromStream(InputStream is) throws IOException {
 		ByteArrayOutputStream baos = new ByteArrayOutputStream();
 		byte[] bytes = new byte[4096];
@@ -205,7 +212,9 @@ public final class FileUtilities {
 	 * @param expectedLength the number of bytes to be read
 	 * @return an array of bytes, that is the expectedLength, that was read from the stream.
 	 * @throws IOException if the "expectedLength" number of bytes can't be read from the input stream.
+	 * @deprecated Use {@link InputStream#readAllBytes()} instead
 	 */
+	@Deprecated(forRemoval = true, since = "12.3")
 	public static byte[] getBytesFromStream(InputStream inputStream, int expectedLength)
 			throws IOException {
 		byte[] buf = new byte[expectedLength];
@@ -229,6 +238,9 @@ public final class FileUtilities {
 
 	/**
 	 * Copy the fromFile contents to the toFile.  The toFile will be overwritten or created.
+	 * <p>
+	 * Consider using {@link Files#copy(Path, Path, CopyOption...)} instead if you do not need a
+	 * TaskMonitor to control the copy operation.
 	 *
 	 * @param fromFile source file
 	 * @param toFile destination file
@@ -1298,6 +1310,23 @@ public final class FileUtilities {
 	 * @param f The file (or directory) to set the permissions of.
 	 */
 	public static void setOwnerOnlyPermissions(File f) {
+		// Where the file system has POSIX permissions, change them in one step: in the steps
+		// below even the owner briefly cannot read or write, and another process using the same
+		// directory (such as the user temp directory) fails to create files in it.
+		try {
+			Path path = f.toPath();
+			Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(path);
+			permissions.removeAll(EnumSet.of(PosixFilePermission.GROUP_READ,
+				PosixFilePermission.GROUP_WRITE, PosixFilePermission.OTHERS_READ,
+				PosixFilePermission.OTHERS_WRITE));
+			permissions.add(PosixFilePermission.OWNER_READ);
+			permissions.add(PosixFilePermission.OWNER_WRITE);
+			Files.setPosixFilePermissions(path, permissions);
+			return;
+		}
+		catch (UnsupportedOperationException | IOException e) {
+			// fall back to the File methods
+		}
 		// It's not clear from the below methods' documentation if you have to first
 		// clear permissions for everyone before setting them for just the owner.
 		// We'll do the (possibly) extra step though to ensure we get the behavior

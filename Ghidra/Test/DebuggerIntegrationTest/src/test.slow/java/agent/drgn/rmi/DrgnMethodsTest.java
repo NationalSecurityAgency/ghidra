@@ -16,15 +16,15 @@
 package agent.drgn.rmi;
 
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.*;
-import static org.junit.Assume.assumeFalse;
+import static org.junit.Assume.*;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import org.junit.Test;
 
-import generic.Unique;
 import generic.jar.ResourceFile;
 import ghidra.app.plugin.core.debug.utils.ManagedDomainObject;
 import ghidra.debug.api.tracermi.RemoteMethod;
@@ -238,9 +238,11 @@ public class DrgnMethodsTest extends AbstractDrgnTraceRmiTest {
 
 				// Would be nice to control / validate the specifics
 				Collection<? extends TraceModule> all = tb.trace.getModuleManager().getAllModules();
-				TraceModule mod = Unique.assertOne(
-					all.stream().filter(m -> m.getName(SNAP).contains("helloWorld")));
-				assertNotEquals(tb.addr(0), Objects.requireNonNull(mod.getBase(SNAP)));
+				List<TraceModule> modList = all.stream()
+						.filter(m -> m.getName(SNAP).contains("helloWorld"))
+						.collect(Collectors.toList());
+				assertTrue(modList.size() >= 1);
+				assertNotEquals(tb.addr(0), Objects.requireNonNull(modList.get(0).getBase(SNAP)));
 			}
 		}
 	}

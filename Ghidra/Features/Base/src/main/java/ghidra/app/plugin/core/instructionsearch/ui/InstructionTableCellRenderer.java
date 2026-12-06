@@ -91,7 +91,6 @@ public class InstructionTableCellRenderer extends GhidraTableCellRenderer {
 
 	private void setTextAttributes() {
 		setHorizontalAlignment(SwingConstants.LEFT);
-		setFont(getDefaultFont());
 		setOpaque(true);
 	}
 }

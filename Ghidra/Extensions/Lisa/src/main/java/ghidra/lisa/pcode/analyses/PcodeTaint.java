@@ -14,9 +14,10 @@ import it.unive.lisa.util.representation.StringRepresentation;
 import it.unive.lisa.util.representation.StructuredRepresentation;
 
 /**
- * A {@link BaseTaint} implementation with only two level of taintedness: clean
- * and tainted. As such, this class distinguishes values that are always clean
- * from values that are tainted in at least one execution path.
+ * A may-taint domain with the chain {@code BOTTOM < CLEAN < TAINTED}. Bottom
+ * represents no reachable values, clean represents values that are always clean,
+ * and tainted is top: values that may be tainted, but are not necessarily always
+ * tainted. Joining clean and tainted values therefore yields tainted.
  * 
  * <p>
  * Modified to handle pcode from original source written by:
@@ -34,12 +35,19 @@ public class PcodeTaint extends BaseTaint<PcodeTaint> {
 	private final Boolean taint;
 
 	/**
-	 * Builds a new instance of taint.
+	 * Builds a possibly tainted (top) value.
 	 */
 	public PcodeTaint() {
 		this(true);
 	}
 
+	/**
+	 * Builds a value in the may-taint chain. Fresh instances have the same lattice
+	 * semantics as the corresponding canonical values.
+	 *
+	 * @param taint {@code null} for bottom, {@code false} for clean, or {@code true}
+	 *            for possibly tainted (top)
+	 */
 	public PcodeTaint(
 			Boolean taint) {
 		this.taint = taint;
@@ -57,7 +65,7 @@ public class PcodeTaint extends BaseTaint<PcodeTaint> {
 
 	@Override
 	public boolean isPossiblyTainted() {
-		return this == TAINTED;
+		return Boolean.TRUE.equals(taint);
 	}
 
 	@Override
@@ -67,20 +75,30 @@ public class PcodeTaint extends BaseTaint<PcodeTaint> {
 
 	@Override
 	public StructuredRepresentation representation() {
-		if (this == BOTTOM) {
+		if (isBottom()) {
 			return Lattice.bottomRepresentation();
 		}
-		return this == TAINTED ? new StringRepresentation("#") : new StringRepresentation("_");
+		return isPossiblyTainted() ? new StringRepresentation("#") : new StringRepresentation("_");
 	}
 
 	@Override
 	public PcodeTaint top() {
-		return CLEAN;
+		return TAINTED;
 	}
 
 	@Override
 	public PcodeTaint bottom() {
 		return BOTTOM;
+	}
+
+	@Override
+	public boolean isTop() {
+		return Boolean.TRUE.equals(taint);
+	}
+
+	@Override
+	public boolean isBottom() {
+		return taint == null;
 	}
 
 	@Override
@@ -112,18 +130,15 @@ public class PcodeTaint extends BaseTaint<PcodeTaint> {
 		return bottom();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 * <p>
+	 * Delegates to the standard lattice join while retaining the concrete method
+	 * signature for binary compatibility with previously compiled clients.
+	 */
 	@Override
 	public PcodeTaint lub(PcodeTaint other) throws SemanticException {
-		if (other == null || other.isBottom() || this.isTop() || this == other ||
-			this.equals(other)) {
-			return this;
-		}
-
-		if (this.isBottom()) { // || other.isTop()) 
-			return other;
-		}
-
-		return lubAux(other);
+		return super.lub(other);
 	}
 
 	@Override
@@ -138,6 +153,17 @@ public class PcodeTaint extends BaseTaint<PcodeTaint> {
 			PcodeTaint other)
 			throws SemanticException {
 		return TAINTED; // should never happen
+	}
+
+	/**
+	 * {@inheritDoc}
+	 * <p>
+	 * Narrowing is exact meet on this finite chain. LiSA 0.1 can pass a top right
+	 * operand here, so use the full meet rather than {@code glbAux}.
+	 */
+	@Override
+	public PcodeTaint narrowingAux(PcodeTaint other) throws SemanticException {
+		return glb(other);
 	}
 
 	@Override

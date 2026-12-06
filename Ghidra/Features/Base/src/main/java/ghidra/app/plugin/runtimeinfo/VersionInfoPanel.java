@@ -80,9 +80,22 @@ class VersionInfoPanel extends JPanel {
 		lines.add("Ghidra Version: " + props.getApplicationVersion());
 		lines.add("Ghidra Release: " + props.getApplicationReleaseName());
 		lines.add("Ghidra Build Date: " + props.getApplicationBuildDate());
-		lines.add("Ghidra Revision: " +
-			props.getProperty(ApplicationProperties.REVISION_PROPERTY_PREFIX + "ghidra", def));
 		lines.add("Ghidra Development Mode: " + SystemUtilities.isInDevelopmentMode());
+		String revPrefix = ApplicationProperties.REVISION_PROPERTY_PREFIX;
+		List<String> revKeys =
+			props.stringPropertyNames().stream().filter(e -> e.startsWith(revPrefix)).toList();
+		if (revKeys.size() > 1) {
+			for (String k : revKeys) {
+				lines.add("Ghidra Revision [%s]: %s".formatted(k.substring(revPrefix.length()),
+					props.get(k)));
+			}
+		}
+		else if (revKeys.size() == 1) {
+			lines.add("Ghidra Revision: %s".formatted(props.get(revKeys.getFirst())));
+		}
+		else {
+			lines.add("Ghidra Revision: " + def);
+		}
 	}
 
 	/**

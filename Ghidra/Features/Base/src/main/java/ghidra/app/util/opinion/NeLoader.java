@@ -41,7 +41,6 @@ import ghidra.program.model.reloc.RelocationTable;
 import ghidra.program.model.symbol.*;
 import ghidra.program.model.util.CodeUnitInsertionException;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.*;
 import ghidra.util.task.TaskMonitor;
 
@@ -205,33 +204,33 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 
 		buffer.append("Title:  " + nrnt.getTitle() + "\n");
 		buffer.append("Format: " + "New Executable (NE) Windows" + "\n");
-		buffer.append("CRC:    " + NumericUtilities.toPaddedHexString(ib.getChecksum()) + "\n");
+		buffer.append("CRC:    " + HexFormat.of().toHexDigits(ib.getChecksum()) + "\n");
 		buffer.append("\n");
 		buffer.append(
-			"Program Entry Point (CS:IP):   " + NumericUtilities.toPaddedHexString(ib.getEntryPointSegment()) + ":" +
-				NumericUtilities.toPaddedHexString(ib.getEntryPointOffset()) + "\n");
+			"Program Entry Point (CS:IP):   " + HexFormat.of().toHexDigits(ib.getEntryPointSegment()) + ":" +
+				HexFormat.of().toHexDigits(ib.getEntryPointOffset()) + "\n");
 		buffer.append(
-			"Initial Stack Pointer (SS:SP): " + NumericUtilities.toPaddedHexString(ib.getStackPointerSegment()) +
-				":" + NumericUtilities.toPaddedHexString(ib.getStackPointerOffset()) + "\n");
+			"Initial Stack Pointer (SS:SP): " + HexFormat.of().toHexDigits(ib.getStackPointerSegment()) +
+				":" + HexFormat.of().toHexDigits(ib.getStackPointerOffset()) + "\n");
 		buffer.append("Auto Data Segment Index:       " +
-			NumericUtilities.toPaddedHexString(ib.getAutomaticDataSegment()) + "\n");
+			HexFormat.of().toHexDigits(ib.getAutomaticDataSegment()) + "\n");
 		buffer.append(
-			"Initial Heap Size:             " + NumericUtilities.toPaddedHexString(ib.getInitialHeapSize()) + "\n");
+			"Initial Heap Size:             " + HexFormat.of().toHexDigits(ib.getInitialHeapSize()) + "\n");
 		buffer.append(
-			"Initial Stack Size:            " + NumericUtilities.toPaddedHexString(ib.getInitialStackSize()) + "\n");
+			"Initial Stack Size:            " + HexFormat.of().toHexDigits(ib.getInitialStackSize()) + "\n");
 		buffer.append(
-			"Minimum Code Swap Size:        " + NumericUtilities.toPaddedHexString(ib.getMinCodeSwapSize()) + "\n");
+			"Minimum Code Swap Size:        " + HexFormat.of().toHexDigits(ib.getMinCodeSwapSize()) + "\n");
 		buffer.append("\n");
 		buffer.append("Linker Version:  " + ib.getVersion() + "." + ib.getRevision() + "\n");
 		buffer.append("Target OS:       " + ib.getTargetOpSysAsString() + "\n");
 		buffer.append("Windows Version: " + (ib.getExpectedWindowsVersion() >> 8) + "." +
 			(ib.getExpectedWindowsVersion() & 0xff) + "\n");
 		buffer.append("\n");
-		buffer.append("Program Flags:     " + NumericUtilities.toPaddedHexString(ib.getProgramFlags()) + "\n");
+		buffer.append("Program Flags:     " + HexFormat.of().toHexDigits(ib.getProgramFlags()) + "\n");
 		buffer.append(ib.getProgramFlagsAsString());
-		buffer.append("Application Flags: " + NumericUtilities.toPaddedHexString(ib.getApplicationFlags()) + "\n");
+		buffer.append("Application Flags: " + HexFormat.of().toHexDigits(ib.getApplicationFlags()) + "\n");
 		buffer.append(ib.getApplicationFlagsAsString());
-		buffer.append("Other Flags:       " + NumericUtilities.toPaddedHexString(ib.getOtherFlags()) + "\n");
+		buffer.append("Other Flags:       " + HexFormat.of().toHexDigits(ib.getOtherFlags()) + "\n");
 		buffer.append(ib.getOtherFlagsAsString());
 
 		firstCU.setComment(CommentType.PLATE, buffer.toString());
@@ -251,6 +250,9 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 
 				int offset = segments[i].getOffsetShiftAligned();
 				int length = Short.toUnsignedInt(segments[i].getLength());
+				if (length == 0 && offset != 0) {
+					length = 0x10000;
+				}
 				int minalloc = Short.toUnsignedInt(segments[i].getMinAllocSize());
 				if (minalloc == 0) {
 					minalloc = 0x10000;
@@ -297,11 +299,11 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 				StringBuffer buff = new StringBuffer();
 				buff.append("Segment:    " + (i + 1) + "\n");
 				buff.append(
-					"Offset:     " + NumericUtilities.toPaddedHexString(segments[i].getOffsetShiftAligned()) + "\n");
-				buff.append("Length:     " + NumericUtilities.toPaddedHexString(segments[i].getLength()) + "\n");
+					"Offset:     " + HexFormat.of().toHexDigits(segments[i].getOffsetShiftAligned()) + "\n");
+				buff.append("Length:     " + HexFormat.of().toHexDigits(segments[i].getLength()) + "\n");
 				buff.append(
-					"Min Alloc:  " + NumericUtilities.toPaddedHexString(segments[i].getMinAllocSize()) + "\n");
-				buff.append("Flags:      " + NumericUtilities.toPaddedHexString(segments[i].getFlagword()) + "\n");
+					"Min Alloc:  " + HexFormat.of().toHexDigits(segments[i].getMinAllocSize()) + "\n");
+				buff.append("Flags:      " + HexFormat.of().toHexDigits(segments[i].getFlagword()) + "\n");
 				buff.append(TAB + (segments[i].isCode() ? "Code" : "Data") + "\n");
 				buff.append((segments[i].isDiscardable() ? TAB + "Discardable" + "\n" : ""));
 				buff.append((segments[i].isExecuteOnly() ? TAB + "Execute Only" + "\n" : ""));
@@ -371,13 +373,13 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 
 				//create a comment to describe this resource...
 				StringBuilder buf = new StringBuilder();
-				buf.append("Resource Type:  " + NumericUtilities.toPaddedHexString(type.getTypeID()) + " (" + type +
+				buf.append("Resource Type:  " + HexFormat.of().toHexDigits(type.getTypeID()) + " (" + type +
 					")" + "\n");
 				buf.append(
-					"File Length:    " + NumericUtilities.toPaddedHexString(resource.getFileLengthShifted()) + "\n");
+					"File Length:    " + HexFormat.of().toHexDigits(resource.getFileLengthShifted()) + "\n");
 				buf.append(
-					"File Offset:    " + NumericUtilities.toPaddedHexString(resource.getFileOffsetShifted()) + "\n");
-				buf.append("Attributes:     " + NumericUtilities.toPaddedHexString(resource.getFlagword()) + " (");
+					"File Offset:    " + HexFormat.of().toHexDigits(resource.getFileOffsetShifted()) + "\n");
+				buf.append("Attributes:     " + HexFormat.of().toHexDigits(resource.getFlagword()) + " (");
 				if (resource.isMoveable()) {
 					buf.append("Moveable");
 				}
@@ -389,8 +391,8 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 				}
 				buf.append(")" + "\n");
 				buf.append("Resource ID:    " + resource + "\n");
-				buf.append("Handle:         " + NumericUtilities.toPaddedHexString(resource.getHandle()) + "\n");
-				buf.append("Usage:          " + NumericUtilities.toPaddedHexString(resource.getUsage()) + "\n");
+				buf.append("Handle:         " + HexFormat.of().toHexDigits(resource.getHandle()) + "\n");
+				buf.append("Usage:          " + HexFormat.of().toHexDigits(resource.getUsage()) + "\n");
 				CodeUnit cu = listing.getCodeUnitAt(addr);
 				if (cu != null) {
 					cu.setComment(CommentType.PRE, buf.toString());
@@ -580,7 +582,7 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 					log.appendMsg("NE - constant entry point...");
 				}
 				else {
-					seg = st.getSegments()[bundle.getType() - 1].getSegmentID();
+					seg = st.getSegments()[Byte.toUnsignedInt(bundle.getType()) - 1].getSegmentID();
 				}
 				int off = Short.toUnsignedInt(pt.getOffset());
 				Address addr = space.getAddress(seg, off);
@@ -669,7 +671,8 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 				int relocType = reloc.getType();
 				int byteLength = SegmentRelocation.TYPE_LENGTHS[relocType];
 
-				do {
+				Set<Integer> processedOffsets = new HashSet<>();
+				while (processedOffsets.add(offset)) {
 					// TODO: it appears that offset may be a far-offset and not always a segment-offset
 					SegmentedAddress address = space.getAddress(segment, offset);
 					try {
@@ -684,14 +687,13 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 					if (reloc.isAdditive()) {
 						break;
 					}
-					if (offset <= 0 || offset >= 0xffff) {
+					if (offset < 0 || offset >= 0xffff) {
 						break;
 					}
 					if (monitor.isCancelled()) {
 						break;
 					}
 				}
-				while (true);
 			}
 		}
 	}
@@ -699,10 +701,13 @@ public class NeLoader extends AbstractOrdinalSupportLoader {
 	private int relocate(Memory memory, SegmentRelocation reloc, SegmentedAddress address,
 			SegmentedAddress relocAddr) throws MemoryAccessException {
 
-		int value = 0;
+		int value = -1;
 		switch (reloc.getType()) {
 			case SegmentRelocation.TYPE_LO_BYTE: {
-				value = memory.getByte(address) & 0xff;
+				byte[] link = new byte[2];
+				if (memory.getBytes(address, link) == link.length) {
+					value = Byte.toUnsignedInt(link[0]) | Byte.toUnsignedInt(link[1]) << 8;
+				}
 
 				memory.setByte(address, (byte) relocAddr.getSegmentOffset());
 				break;

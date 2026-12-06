@@ -143,6 +143,11 @@ public class InstructionTableDataObject {
 			case PREVIEW:
 				backgroundColor =
 					isInstruction ? BG_COLOR_MASKED_INSTRUCTION : BG_COLOR_MASKED_NON_INSTRUCTION;
+
+				// add a border to make each row easier to scan
+				GColor base = Colors.FOREGROUND;
+				GColor borderColor = base.withAlpha(70);
+				border = BorderFactory.createLineBorder(borderColor);
 				break;
 		}
 

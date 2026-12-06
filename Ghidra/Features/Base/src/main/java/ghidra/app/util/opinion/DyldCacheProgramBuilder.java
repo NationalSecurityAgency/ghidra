@@ -17,6 +17,7 @@ package ghidra.app.util.opinion;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -36,7 +37,6 @@ import ghidra.program.model.mem.MemoryAccessException;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.SymbolUtilities;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.DuplicateNameException;
 import ghidra.util.task.TaskMonitor;
@@ -190,10 +190,10 @@ public class DyldCacheProgramBuilder extends MachoProgramBuilder {
 			}
 
 			if (!bookmarkSet) {
+				byte[] uuid = dyldCacheHeader.getUUID();
 				program.getBookmarkManager()
 						.setBookmark(block.getStart(), BookmarkType.INFO, "Dyld Cache Header",
-							name + " - " +
-								NumericUtilities.convertBytesToString(dyldCacheHeader.getUUID()));
+							name + " - " + (uuid != null ? HexFormat.of().formatHex(uuid) : null));
 				bookmarkSet = true;
 			}
 

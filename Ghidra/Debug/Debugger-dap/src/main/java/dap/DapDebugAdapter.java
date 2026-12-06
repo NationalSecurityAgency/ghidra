@@ -62,7 +62,6 @@ import ghidra.trace.model.target.TraceObject;
 import ghidra.trace.model.target.iface.TraceObjectInterface;
 import ghidra.trace.model.thread.*;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 public class DapDebugAdapter implements IDebugProtocolServer {
 
@@ -655,7 +654,7 @@ public class DapDebugAdapter implements IDebugProtocolServer {
 			ri.setAddress(i.getAddress().toString());
 			ri.setInstruction(i.toString());
 			try {
-				String rep = NumericUtilities.convertBytesToString(i.getBytes(), ":");
+				String rep = HexFormat.ofDelimiter(":").formatHex(i.getBytes());
 				ri.setInstructionBytes(rep);
 			}
 			catch (MemoryAccessException e) {

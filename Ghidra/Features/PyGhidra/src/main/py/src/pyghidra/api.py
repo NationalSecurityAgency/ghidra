@@ -15,6 +15,7 @@
 ##
 import sys
 import contextlib
+from jpype import JProxy
 from typing import Union, TYPE_CHECKING, Tuple, List, Callable, Generator, Any, Optional
 
 from pyghidra.converters import *  # pylint: disable=wildcard-import, unused-wildcard-import
@@ -186,12 +187,19 @@ def analyze(
             def get_log(manager, _is_cancelled):
                 nonlocal mgr_log
                 mgr_log += manager.getMessageLog().toString()
-            mgr.addListener(get_log)
-            mgr.startAnalysis(monitor, True); # yields to analysis
-            if not monitor.isCancelled():
-                monitor.cancel()
-            GhidraProgramUtilities.markProgramAnalyzed(program)
-            return mgr_log
+            listener = JProxy(
+                "ghidra.app.plugin.core.analysis.AutoAnalysisManagerListener",
+                dict={"analysisEnded": get_log}
+            )
+            mgr.addListener(listener)
+            try:
+                mgr.startAnalysis(monitor, True); # yields to analysis
+                if not monitor.isCancelled():
+                    GhidraProgramUtilities.markProgramAnalyzed(program)
+                    monitor.cancel()
+                return mgr_log
+            finally:
+                mgr.removeListener(listener)
         finally:
             GhidraScriptUtil.releaseBundleHostReference()
     
@@ -352,7 +360,8 @@ def walk_programs(
     ):
     """
     Walks the the given Ghidra project, calling the provided function when each program is 
-    encountered. Non-programs in the project are skipped.
+    encountered. Non-programs in the project are skipped. Exceptions raised by the callback or
+    program filter are propagated.
 
     :param project: The Ghidra project to walk.
     :param callback: The callback to process each program.
@@ -361,13 +370,14 @@ def walk_programs(
     :raises FileNotFoundError: If the starting folder is not found in the project.
     """
     def process(file: "DomainFile"):
-        try:
-            with program_context(project, file.getPathname()) as program:
-                if program_filter(file, program):
-                    callback(file, program)
-        except ProgramTypeError:
-            pass # skip over non-programs 
-    
+        with contextlib.ExitStack() as stack:
+            try:
+                program = stack.enter_context(program_context(project, file.getPathname()))
+            except ProgramTypeError:
+                return # skip over non-programs
+            if program_filter(file, program):
+                callback(file, program)
+
     walk_project(project, process, start=start)
     
 class ProgramTypeError(TypeError):

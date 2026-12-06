@@ -17,6 +17,7 @@ package ghidra.app.util.datatype.microsoft;
 
 import java.io.*;
 import java.util.Hashtable;
+import java.util.HexFormat;
 
 import generic.jar.ResourceFile;
 import ghidra.docking.settings.SettingsImpl;
@@ -226,17 +227,17 @@ public class GuidUtil {
 		}
 
 		String guidString;
-		guidString = NumericUtilities.toPaddedHexString((int) data[0]) + delim;
-		guidString += NumericUtilities.toPaddedHexString((short) (data[1])) + delim;
-		guidString += NumericUtilities.toPaddedHexString((short) (data[1] >> 16)) + delim;
+		guidString = HexFormat.of().toHexDigits((int) data[0]) + delim;
+		guidString += HexFormat.of().toHexDigits((short) (data[1])) + delim;
+		guidString += HexFormat.of().toHexDigits((short) (data[1] >> 16)) + delim;
 		for (int i = 0; i < 4; i++) {
-			guidString += NumericUtilities.toPaddedHexString((byte) (data[2] >> i * 8));
+			guidString += HexFormat.of().toHexDigits((byte) (data[2] >> i * 8));
 			if (i == 1) {
 				guidString += delim;
 			}
 		}
 		for (int i = 0; i < 4; i++) {
-			guidString += NumericUtilities.toPaddedHexString((byte) (data[3] >> i * 8));
+			guidString += HexFormat.of().toHexDigits((byte) (data[3] >> i * 8));
 		}
 		// retVal = retVal.toUpperCase();
 		if (validate && !NewGuid.isOKForGUID(bytes, 0)) {
@@ -268,17 +269,17 @@ public class GuidUtil {
 		}
 
 		String guidString;
-		guidString = NumericUtilities.toPaddedHexString((int) data[0]) + delim;
-		guidString += NumericUtilities.toPaddedHexString((short) (data[1])) + delim;
-		guidString += NumericUtilities.toPaddedHexString((short) (data[1] >> 16)) + delim;
+		guidString = HexFormat.of().toHexDigits((int) data[0]) + delim;
+		guidString += HexFormat.of().toHexDigits((short) (data[1])) + delim;
+		guidString += HexFormat.of().toHexDigits((short) (data[1] >> 16)) + delim;
 		for (int i = 0; i < 4; i++) {
-			guidString += NumericUtilities.toPaddedHexString((byte) (data[2] >> i * 8));
+			guidString += HexFormat.of().toHexDigits((byte) (data[2] >> i * 8));
 			if (i == 1) {
 				guidString += delim;
 			}
 		}
 		for (int i = 0; i < 4; i++) {
-			guidString += NumericUtilities.toPaddedHexString((byte) (data[3] >> i * 8));
+			guidString += HexFormat.of().toHexDigits((byte) (data[3] >> i * 8));
 		}
 		// retVal = retVal.toUpperCase();
 

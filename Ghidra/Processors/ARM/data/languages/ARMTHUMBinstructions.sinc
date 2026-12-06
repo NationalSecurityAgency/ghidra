@@ -264,6 +264,11 @@ macro resflags(result) {
   tmpZR = result == 0;
 }
 
+macro resflags_with_shift_carry(result) {
+  resflags(result);
+  tmpCY = shift_carry;
+}
+
 macro th_logicflags() {
   tmpCY = shift_carry;
   tmpOV = OV;
@@ -1269,22 +1274,22 @@ with : ARMcondCk=1 {
 
 @if defined(VERSION_6T2) || defined(VERSION_7)
 
-:and^thSBIT_ZN^ItCond	Rd0811,Rn0003,ThumbExpandImm12 		is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=0 & thSBIT_ZN & Rn0003; thc1515=0 & Rd0811) & ThumbExpandImm12
+:and^thSBIT_CZN^ItCond	Rd0811,Rn0003,ThumbExpandImm12 		is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=0 & thSBIT_CZN & Rn0003; thc1515=0 & Rd0811) & ThumbExpandImm12
 {
   build ItCond;
   build ThumbExpandImm12;
   Rd0811 = Rn0003 & ThumbExpandImm12;
-  resflags(Rd0811);
-  build thSBIT_ZN;
+  resflags_with_shift_carry(Rd0811);
+  build thSBIT_CZN;
 }
 
-:and^thSBIT_ZN^ItCond^".w"	Rd0811,Rn0003,thshift2 		is TMode=1 & ItCond & op11=0x1d & thc0910=1 & sop0508=0 & thSBIT_ZN & Rn0003; thc1515=0 & Rd0811 & thshift2
+:and^thSBIT_CZN^ItCond^".w"	Rd0811,Rn0003,thshift2 		is TMode=1 & ItCond & op11=0x1d & thc0910=1 & sop0508=0 & thSBIT_CZN & Rn0003; thc1515=0 & Rd0811 & thshift2
 {
   build ItCond;
   build thshift2;
   Rd0811 = Rn0003 & thshift2;
-  resflags(Rd0811);
-  build thSBIT_ZN;
+  resflags_with_shift_carry(Rd0811);
+  build thSBIT_CZN;
 }
 @endif # VERSION_6T2 || VERSION_7
 
@@ -1412,13 +1417,13 @@ macro th_set_carry_for_asr(op1,shift_count) {
 
 @if defined(VERSION_6T2) || defined(VERSION_7)
 
-:bic^thSBIT_ZN^ItCond   Rd0811,Rn0003,ThumbExpandImm12 		is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=1 & thSBIT_ZN & Rn0003; thc1515=0 & Rd0811) & ThumbExpandImm12
+:bic^thSBIT_CZN^ItCond   Rd0811,Rn0003,ThumbExpandImm12 		is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=1 & thSBIT_CZN & Rn0003; thc1515=0 & Rd0811) & ThumbExpandImm12
 {
   build ItCond;
   build ThumbExpandImm12;
   Rd0811 = Rn0003&(~ThumbExpandImm12);
-  resflags(Rd0811);
-  build thSBIT_ZN;
+  resflags_with_shift_carry(Rd0811);
+  build thSBIT_CZN;
 }
 
 :bic^thSBIT_CZNO^ItCond^".w"	Rd0811,Rn0003,thshift2 		is TMode=1 & ItCond & op11=0x1d & thc0910=1 & sop0508=1 & thSBIT_CZNO & Rn0003; thc1515=0 & Rd0811 & thshift2
@@ -2021,7 +2026,7 @@ XYZ:  X^Y^Z             is TMode=1 & X & Y & Z  { }
    goto [pc];
 }
 
-:ldm^ItCond^".w"    Rn0003,thldrlist_inc           is TMode=1 & ItCond & op11=0x1d & thc0910=0 & sop0608=2 & thwbit=1 & thc0404=1 & Rn0003; thc1515=1 & thc1313=0 & thldrlist_inc
+:ldm^ItCond^".w"    Rn0003!,thldrlist_inc           is TMode=1 & ItCond & op11=0x1d & thc0910=0 & sop0608=2 & thwbit=1 & thc0404=1 & Rn0003; thc1515=1 & thc1313=0 & thldrlist_inc
 {
    build ItCond;
    mult_addr = Rn0003;
@@ -2056,7 +2061,7 @@ XYZ:  X^Y^Z             is TMode=1 & X & Y & Z  { }
    goto [pc];
 }
 
-:ldmdb^ItCond    Rn0003,thldrlist_dec           is TMode=1 & ItCond & op4=0xe93 & Rn0003; thc1515=1 & thc1313=0 & thldrlist_dec
+:ldmdb^ItCond    Rn0003!,thldrlist_dec           is TMode=1 & ItCond & op4=0xe93 & Rn0003; thc1515=1 & thc1313=0 & thldrlist_dec
 {
    build ItCond;
    mult_addr = Rn0003-4;
@@ -2680,12 +2685,13 @@ macro th_set_carry_for_lsr(op1,shift_count) {
 
 @if defined(VERSION_6T2) || defined(VERSION_7)
 
-:mov^thSBIT_ZN^ItCond^".w"  Rd0811,ThumbExpandImm12  is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=2 & thSBIT_ZN & sop0003=15; thc1515=0 & Rd0811) & ThumbExpandImm12 {
+:mov^thSBIT_CZN^ItCond^".w"  Rd0811,ThumbExpandImm12  is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=2 & thSBIT_CZN & sop0003=15; thc1515=0 & Rd0811) & ThumbExpandImm12
+{
   build ItCond;
   build ThumbExpandImm12;
   Rd0811 = ThumbExpandImm12;
-  resflags(Rd0811);
-  build thSBIT_ZN;
+  resflags_with_shift_carry(Rd0811);
+  build thSBIT_CZN;
 }
 
 :movw^ItCond	Rd0811,Immed16 		is TMode=1 & ItCond & (op11=0x1e & thc0909=1 & sop0508=2 & thc0404=0; thc1515=0 & Rd0811) & Immed16
@@ -3065,21 +3071,23 @@ thspsrmask: spsr^thpsrmask	is thpsrmask & spsr { export thpsrmask; }
   spsr = (spsr& ~thspsrmask) | (Rn0003 & thspsrmask);
 }
 
-:mvn^thSBIT_ZN^ItCond  Rd0811,ThumbExpandImm12  is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=3 & thSBIT_ZN & thc0003=15; thc1515=0 & Rd0811) & ThumbExpandImm12 {
-	build ItCond;
-	build ThumbExpandImm12;
-	Rd0811 = ~ThumbExpandImm12;
-	resflags(Rd0811);
-	build thSBIT_ZN;
+:mvn^thSBIT_CZN^ItCond  Rd0811,ThumbExpandImm12  is TMode=1 & ItCond & (op11=0x1e & thc0909=0 & sop0508=3 & thSBIT_CZN & thc0003=15; thc1515=0 & Rd0811) & ThumbExpandImm12
+{
+  build ItCond;
+  build ThumbExpandImm12;
+  Rd0811 = ~ThumbExpandImm12;
+  resflags_with_shift_carry(Rd0811);
+  resflags(Rd0811);
+  build thSBIT_CZN;
 }
 
-:mvn^thSBIT_ZN^ItCond^".w"  Rd0811,thshift2 		is TMode=1 & ItCond & op11=0x1d & thc0910=1 & sop0508=3 & thSBIT_ZN & thc0003=15; thc1515=0 & Rd0811 & thshift2
+:mvn^thSBIT_CZN^ItCond^".w"  Rd0811,thshift2 		is TMode=1 & ItCond & op11=0x1d & thc0910=1 & sop0508=3 & thSBIT_CZN & thc0003=15; thc1515=0 & Rd0811 & thshift2
 {
   build ItCond;
   build thshift2;
   Rd0811 = ~thshift2;
-  resflags(Rd0811);
-  build thSBIT_ZN;
+  resflags_with_shift_carry(Rd0811);
+  build thSBIT_CZN;
 }
 
 @endif # VERSION_6T2 || VERSION_7
@@ -3319,14 +3327,6 @@ thspsrmask: spsr^thpsrmask	is thpsrmask & spsr { export thpsrmask; }
    return [pc];
 }
 
-:push^ItCond^".w"    thstrlist_dec           is TMode=1 & ItCond & op0=0xe8ad; thc1515=0 & thc1313=0 & thstrlist_dec
-{
-   build ItCond;
-   mult_addr = sp-4;
-   build thstrlist_dec;
-   sp = mult_addr + 4;
-}
-
 :push^ItCond^".w"    Rt1215           is TMode=1 & ItCond & op0=0xf84d; Rt1215 & offset12=0xd04
 {
    build ItCond;
@@ -3418,15 +3418,11 @@ thspsrmask: spsr^thpsrmask	is thpsrmask & spsr { export thpsrmask; }
 :qasx^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfaa & Rn0003; op12=0xf & Rd0811 & thc0407=0x1 & Rm0003
 {
   build ItCond;
-  local lRn = Rn0003 & 0xffff;
-  local lRm = Rm0003 & 0xffff;
-  local uRn = (Rn0003 >> 16) & 0xffff;
-  local uRm = (Rm0003 >> 16) & 0xffff;
-  sum1:2 = lRn:2 - lRm:2;
-  sum1 = SignedSaturate(sum1,16:2);
-  sum2:2 = uRn:2 + uRm:2;
-  sum2 = SignedSaturate(sum2,16:2);
-  Rd0811 = (zext(sum2) << 16) | zext(sum1);
+  local lo:4 = sext(Rn0003[ 0,16]) - sext(Rm0003[16,16]);
+  local hi:4 = sext(Rn0003[16,16]) + sext(Rm0003[ 0,16]);
+  local satlo:2 = SignedSaturate(lo, 16:2);
+  local sathi:2 = SignedSaturate(hi, 16:2);
+  Rd0811 = (zext(sathi) << 16) | zext(satlo);
 }
 
 @endif # VERSION_6
@@ -3465,15 +3461,11 @@ thspsrmask: spsr^thpsrmask	is thpsrmask & spsr { export thpsrmask; }
 :qsax^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfae & Rn0003; op12=0xf & Rd0811 & thc0407=0x1 & Rm0003
 {
   build ItCond;
-  local lRn = Rn0003 & 0xffff;
-  local lRm = Rm0003 & 0xffff;
-  local uRn = (Rn0003 >> 16) & 0xffff;
-  local uRm = (Rm0003 >> 16) & 0xffff;
-  sum1:2 = lRn:2 + lRm:2;
-  sum1 = SignedSaturate(sum1,16:2);
-  sum2:2 = uRn:2 - uRm:2;
-  sum2 = SignedSaturate(sum2,16:2);
-  Rd0811 = (zext(sum2) << 16) | zext(sum1);
+  local lo:4 = sext(Rn0003[ 0,16]) + sext(Rm0003[16,16]);
+  local hi:4 = sext(Rn0003[16,16]) - sext(Rm0003[ 0,16]);
+  local satlo:2 = SignedSaturate(lo, 16:2);
+  local sathi:2 = SignedSaturate(hi, 16:2);
+  Rd0811 = (zext(sathi) << 16) | zext(satlo);
 }
 
 @endif # VERSION_6
@@ -4196,20 +4188,20 @@ thdXtop: "X" is thc0404=1 & Rm0003       { local tmpRm0003 = Rm0003; tmp:2 = tmp
 {
   build ItCond;
   # register list is always: r14, spsr
-  ptr:4 = sp - 4;
+  ptr:4 = sp - 8;
   *ptr = lr;
-  ptr = ptr - 4;
+  ptr = ptr + 4;
   *ptr = spsr;
-  sp = ptr;
+  sp = ptr - 4;
 }
 
 :srsdb^ItCond sp,thSRSMode 		is TMode=1 & ItCond & op6=0x3a0 & sp & thc0505=0 & thc0004=0xd; op8=0xc0 & sop0507=0 & thSRSMode
 {
   build ItCond;
   # register list is always: r14, spsr
-  ptr:4 = sp - 4;
+  ptr:4 = sp - 8;
   *ptr = lr;
-  ptr = ptr - 4;
+  ptr = ptr + 4;
   *ptr = spsr;
 }
 
@@ -5284,13 +5276,9 @@ Pcrel: [pc,Rm0003]  is Rm0003 & thc0404=1 & pc
 
 :ubfx^ItCond Rd0811,Rn0003,thLsbImm,thWidthMinus1	is TMode=1 & ItCond & op4=0xf3c & Rn0003; thc1515=0 & Rd0811 & thLsbImm & thc0505=0 & thWidthMinus1
 {
-   build ItCond;
-	build thLsbImm;
-	build thWidthMinus1;
-	shift:4 = 31 - (thLsbImm + thWidthMinus1); # thMsbImm represents widthMinus1
-	Rd0811 = Rn0003 << shift;
-	shift = 31 - thWidthMinus1; # msbImm represents widthMinus1
-	Rd0811 = Rd0811 >> shift;
+  build ItCond;
+  local tmpmask:4 = ((1:4 << (1 + thWidthMinus1)) - 1);
+  Rd0811 = (Rn0003 >> thLsbImm) & tmpmask;
 }
 
 :udiv^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfbb & Rn0003; op12=0xf & Rd0811 & thc0407=0xf & Rm0003

@@ -446,7 +446,7 @@ public class AbstractLisaTest extends AbstractGhidraHeadedIntegrationTest {
 		createProgram("x86:LE:64:default", "gcc");
 		intoProject(program);
 
-		try (Transaction tx = program.openTransaction("Assemble")) {
+		try (Transaction _ = program.openTransaction("Assemble")) {
 			ProgramBasedDataTypeManager dtm = program.getDataTypeManager();
 			Structure structure = new StructureDataType("MyStruct", 0, dtm);
 			structure.add(DWordDataType.dataType, "f1", "");
@@ -486,7 +486,7 @@ public class AbstractLisaTest extends AbstractGhidraHeadedIntegrationTest {
 				// HACK to avoid 16-bit CALL.... TODO: Why does this happen?
 				if (ins.length >= 2 && ins[0] == (byte) 0x66 && ins[1] == (byte) 0xe8) {
 					Msg.error(this,
-						"Filtered 16-bit call " + NumericUtilities.convertBytesToString(ins));
+						"Filtered 16-bit call " + HexFormat.of().formatHex(ins));
 					continue;
 				}
 				return new Selection(res.getInstruction().fillMask(), res.getContext());

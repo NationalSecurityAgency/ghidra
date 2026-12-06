@@ -23,6 +23,7 @@ data/GolangFunctionsThatDoNotReturn||GHIDRA||||END|
 data/MachOFunctionsThatDoNotReturn||GHIDRA||||END|
 data/PEFunctionsThatDoNotReturn||GHIDRA||||END|
 data/RustFunctionsThatDoNotReturn||GHIDRA||||END|
+data/SomFunctionsThatDoNotReturn||GHIDRA||||END|
 data/base.file.extensions.icons.theme.properties||GHIDRA||||END|
 data/base.icons.theme.properties||GHIDRA||||END|
 data/base.listing.theme.properties||GHIDRA||||END|
@@ -455,7 +456,6 @@ src/main/help/help/topics/FrontEndPlugin/images/ProjectWindow.png||GHIDRA||||END
 src/main/help/help/topics/FrontEndPlugin/images/ReopenProject.png||GHIDRA||||END|
 src/main/help/help/topics/FrontEndPlugin/images/RepositoryNamePanel.png||GHIDRA||||END|
 src/main/help/help/topics/FrontEndPlugin/images/RestoreProjectFilledIn.png||GHIDRA||||END|
-src/main/help/help/topics/FrontEndPlugin/images/SaveFiles.png||GHIDRA||||END|
 src/main/help/help/topics/FrontEndPlugin/images/SaveReadOnly.png||GHIDRA||||END|
 src/main/help/help/topics/FrontEndPlugin/images/SelectProjectLocation.png||GHIDRA||||END|
 src/main/help/help/topics/FrontEndPlugin/images/SelectProjectType.png||GHIDRA||||END|
@@ -735,6 +735,7 @@ src/main/help/help/topics/SymbolTreePlugin/SymbolTree.htm||GHIDRA||||END|
 src/main/help/help/topics/SymbolTreePlugin/images/CreateExternalLocation.png||GHIDRA||||END|
 src/main/help/help/topics/SymbolTreePlugin/images/EditExternalLocation.png||GHIDRA||||END|
 src/main/help/help/topics/SymbolTreePlugin/images/SymbolTree.png||GHIDRA||||END|
+src/main/help/help/topics/SymbolTreePlugin/images/SymbolTreeSettings.png||GHIDRA||||END|
 src/main/help/help/topics/Tool/Configure_Tool.htm||GHIDRA||||END|
 src/main/help/help/topics/Tool/Ghidra_Tool_Administration.htm||GHIDRA||||END|
 src/main/help/help/topics/Tool/ShowLog.htm||GHIDRA|||References wcbiema in screen snapshot|END|
@@ -749,6 +750,7 @@ src/main/help/help/topics/Tool/images/ModalTaskDialog.png||GHIDRA||||END|
 src/main/help/help/topics/Tool/images/PickTool.png||GHIDRA||||END|
 src/main/help/help/topics/Tool/images/Progress.png||GHIDRA||||END|
 src/main/help/help/topics/Tool/images/RestoreDefaults.png||GHIDRA||||END|
+src/main/help/help/topics/Tool/images/SaveAllDialog.png||GHIDRA||||END|
 src/main/help/help/topics/Tool/images/SaveChangesDialog.png||GHIDRA||||END|
 src/main/help/help/topics/Tool/images/SaveTool.png||GHIDRA||||END|
 src/main/help/help/topics/Tool/images/SetKeyBindings.png||GHIDRA||||END|
@@ -1076,7 +1078,6 @@ src/main/resources/images/typedef.png||GHIDRA||||END|
 src/main/resources/images/unknown.gif||GHIDRA||||END|
 src/main/resources/images/unlock.gif||GHIDRA||||END|
 src/main/resources/images/verticalSplit.png||GHIDRA||||END|
-src/main/resources/images/view-process-users.32.png||Oxygen Icons - LGPL 3.0|||Oxygen icon theme (dual license; LGPL or CC-SA-3.0)|END|
 src/main/resources/images/view-sort-ascending.png||Oxygen Icons - LGPL 3.0|||Oxygen icon theme (dual license; LGPL or CC-SA-3.0)|END|
 src/main/resources/images/view-sort-descending.png||Oxygen Icons - LGPL 3.0|||Oxygen icon theme (dual license; LGPL or CC-SA-3.0)|END|
 src/main/resources/images/view_bottom.png||Nuvola Icons - LGPL 2.1|||Nuvola icon set|END|

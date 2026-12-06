@@ -18,6 +18,7 @@ package ghidra.app.plugin.core.assembler;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.swing.*;
@@ -41,7 +42,6 @@ import ghidra.framework.ApplicationConfiguration;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.model.listing.Instruction;
-import ghidra.util.NumericUtilities;
 
 /**
  * A pair of text fields suitable for guided assembly
@@ -483,7 +483,7 @@ public class AssemblyDualTextField {
 				if (e.getSelection() instanceof InstructionAssemblyCompletion) {
 					InstructionAssemblyCompletion ins =
 						(InstructionAssemblyCompletion) e.getSelection();
-					String data = NumericUtilities.convertBytesToString(ins.getData());
+					String data = HexFormat.of().formatHex(ins.getData());
 					asm.setText(asm.getText() + data);
 					input.clear();
 					curAddr = curAddr.addWrap(ins.getData().length);

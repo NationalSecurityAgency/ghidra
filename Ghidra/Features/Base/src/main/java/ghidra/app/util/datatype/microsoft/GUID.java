@@ -17,6 +17,7 @@ package ghidra.app.util.datatype.microsoft;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HexFormat;
 
 import ghidra.app.util.bin.BinaryReader;
 import ghidra.program.model.mem.MemBuffer;
@@ -167,21 +168,21 @@ public class GUID {
 	@Override
 	public String toString() {
 		StringBuilder sb = new StringBuilder();
-		sb.append(NumericUtilities.toPaddedHexString(data1));
+		sb.append(HexFormat.of().toHexDigits(data1));
 		sb.append("-");
-		sb.append(NumericUtilities.toPaddedHexString(data2));
+		sb.append(HexFormat.of().toHexDigits(data2));
 		sb.append("-");
-		sb.append(NumericUtilities.toPaddedHexString(data3));
+		sb.append(HexFormat.of().toHexDigits(data3));
 		sb.append("-");
-		sb.append(NumericUtilities.toPaddedHexString(data4[0]));
-		sb.append(NumericUtilities.toPaddedHexString(data4[1]));
+		sb.append(HexFormat.of().toHexDigits(data4[0]));
+		sb.append(HexFormat.of().toHexDigits(data4[1]));
 		sb.append("-");
-		sb.append(NumericUtilities.toPaddedHexString(data4[2]));
-		sb.append(NumericUtilities.toPaddedHexString(data4[3]));
-		sb.append(NumericUtilities.toPaddedHexString(data4[4]));
-		sb.append(NumericUtilities.toPaddedHexString(data4[5]));
-		sb.append(NumericUtilities.toPaddedHexString(data4[6]));
-		sb.append(NumericUtilities.toPaddedHexString(data4[7]));
+		sb.append(HexFormat.of().toHexDigits(data4[2]));
+		sb.append(HexFormat.of().toHexDigits(data4[3]));
+		sb.append(HexFormat.of().toHexDigits(data4[4]));
+		sb.append(HexFormat.of().toHexDigits(data4[5]));
+		sb.append(HexFormat.of().toHexDigits(data4[6]));
+		sb.append(HexFormat.of().toHexDigits(data4[7]));
 		return sb.toString();
 	}
 

@@ -15,8 +15,9 @@
  */
 package ghidra.app.util.bin.format.dwarf.attribs;
 
+import java.util.HexFormat;
+
 import ghidra.app.util.bin.format.dwarf.DWARFCompilationUnit;
-import ghidra.util.NumericUtilities;
 
 /**
  * DWARF attribute with binary bytes.
@@ -38,11 +39,11 @@ public class DWARFBlobAttribute implements DWARFAttributeValue {
 
 	@Override
 	public String getValueString(DWARFCompilationUnit cu, DWARFAttributeDef<?> def) {
-		return "[%d]%s".formatted(bytes.length, NumericUtilities.convertBytesToString(bytes, " "));
+		return "[%d]%s".formatted(bytes.length, HexFormat.ofDelimiter(" ").formatHex(bytes));
 	}
 
 	@Override
 	public String toString() {
-		return "[%d]%s".formatted(bytes.length, NumericUtilities.convertBytesToString(bytes, " "));
+		return "[%d]%s".formatted(bytes.length, HexFormat.ofDelimiter(" ").formatHex(bytes));
 	}
 }

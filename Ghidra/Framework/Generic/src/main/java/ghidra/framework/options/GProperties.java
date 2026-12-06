@@ -20,6 +20,7 @@ import java.awt.Font;
 import java.io.*;
 import java.lang.reflect.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.*;
 import java.util.*;
 
@@ -36,7 +37,6 @@ import ghidra.util.NumericUtilities;
 import ghidra.util.classfinder.ClassSearcher;
 import ghidra.util.exception.AssertException;
 import ghidra.util.xml.XmlUtilities;
-import utilities.util.FileUtilities;
 
 /**
  * Class for saving name/value pairs as XML or Json.  Classes that want to be
@@ -509,7 +509,7 @@ public class GProperties {
 	public void saveToXmlFile(File file) throws IOException {
 		Element saveToXml = saveToXml();
 		byte[] bytes = XmlUtilities.xmlToByteArray(saveToXml);
-		FileUtilities.writeBytes(file, bytes);
+		Files.write(file.toPath(), bytes);
 	}
 
 	/**
@@ -563,8 +563,8 @@ public class GProperties {
 			elem = createElement(STATE, propertyName);
 			elem.setAttribute(ATTRIBUTE_TYPE, "string");
 			if (XmlUtilities.hasInvalidXMLCharacters((String) value)) {
-				elem.setAttribute("ENCODED_VALUE", NumericUtilities
-						.convertBytesToString(((String) value).getBytes(StandardCharsets.UTF_8)));
+				elem.setAttribute("ENCODED_VALUE",
+					HexFormat.of().formatHex(((String) value).getBytes(StandardCharsets.UTF_8)));
 			}
 			else {
 				elem.setAttribute(ATTRIBUTE_VALUE, (String) value);
@@ -588,7 +588,7 @@ public class GProperties {
 		else if (value instanceof byte[]) {
 			elem = createElement("BYTES", propertyName);
 			elem.setAttribute(ATTRIBUTE_VALUE,
-				NumericUtilities.convertBytesToString((byte[]) value));
+				HexFormat.of().formatHex((byte[]) value));
 		}
 		else if (value instanceof short[]) {
 			elem = setArrayAttributes(propertyName, "short", value);

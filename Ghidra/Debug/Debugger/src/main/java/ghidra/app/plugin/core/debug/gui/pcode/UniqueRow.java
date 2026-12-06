@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -16,6 +16,7 @@
 package ghidra.app.plugin.core.debug.gui.pcode;
 
 import java.math.BigInteger;
+import java.util.HexFormat;
 import java.util.stream.Stream;
 
 import ghidra.docking.settings.SettingsImpl;
@@ -30,7 +31,6 @@ import ghidra.program.model.mem.ByteMemBufferImpl;
 import ghidra.program.model.mem.MemBuffer;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
-import ghidra.util.NumericUtilities;
 
 public class UniqueRow {
 	public enum RefType {
@@ -152,9 +152,9 @@ public class UniqueRow {
 			return "??";
 		}
 		if (bytes.length > 20) {
-			return NumericUtilities.convertBytesToString(bytes, 0, 20, " ") + " ...";
+			return HexFormat.ofDelimiter(" ").formatHex(bytes, 0, 20) + " ...";
 		}
-		return NumericUtilities.convertBytesToString(bytes, " ");
+		return HexFormat.ofDelimiter(" ").formatHex(bytes);
 	}
 
 	/**

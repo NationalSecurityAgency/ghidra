@@ -44,7 +44,6 @@ import ghidra.program.model.lang.LanguageService;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.symbol.*;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.CryptoException;
 import ghidra.util.task.TaskMonitor;
@@ -415,7 +414,7 @@ public class MachoPrelinkFileSystem extends GFileSystemBase implements GFileSyst
 				break;
 			}
 			String kextName =
-				"Kext_0x" + NumericUtilities.toPaddedHexString(machoHeaderOffset) + ".kext";
+				"Kext_0x" + HexFormat.of().toHexDigits(machoHeaderOffset) + ".kext";
 			try {
 				MachHeader header = new MachHeader(provider, machoHeaderOffset);
 				header.parse();

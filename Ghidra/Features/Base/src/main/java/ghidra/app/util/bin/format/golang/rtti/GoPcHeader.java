@@ -19,6 +19,7 @@ import java.io.IOException;
 
 import ghidra.app.util.bin.*;
 import ghidra.app.util.bin.format.golang.GoVer;
+import ghidra.app.util.bin.format.golang.GoVerRange;
 import ghidra.app.util.bin.format.golang.structmapping.*;
 import ghidra.program.model.address.*;
 import ghidra.program.model.data.*;
@@ -34,18 +35,27 @@ import ghidra.util.task.TaskMonitor;
 /**
  * A low-level structure embedded in Go binaries that contains useful bootstrapping information.
  * <p>
- * Introduced in Go 1.16
- * 
+ * Introduced in Go 1.16.
+ * <p>
+ * The magic value in this struct has occasionally changed as different versions of Go have been
+ * released, allowing a source of low-resolution information about the possible version of a Go
+ * binary.
  */
 @StructureMapping(structureName = GoPcHeader.GO_STRUCTURE_NAME)
 public class GoPcHeader {
 	public static final String GO_STRUCTURE_NAME = "runtime.pcHeader";
 	private static final String RUNTIME_PCLNTAB_SYMBOLNAME = "runtime.pclntab";
-	public static final String GOPCLNTAB_SECTION_NAME = "gopclntab";
-	public static final int GO_1_2_MAGIC = 0xfffffffb;
-	public static final int GO_1_16_MAGIC = 0xfffffffa;
-	public static final int GO_1_18_MAGIC = 0xfffffff0;
-	public static final int GO_1_20_MAGIC = 0xfffffff1;
+	private static final String GOPCLNTAB_SECTION_NAME = "gopclntab";
+
+	private static final int GO_1_2_MAGIC = 0xfffffffb;
+	private static final int GO_1_16_MAGIC = 0xfffffffa;
+	private static final int GO_1_18_MAGIC = 0xfffffff0;
+	private static final int GO_1_20_MAGIC = 0xfffffff1;
+	private static final GoVerRange GO_1_2_MAGIC_RANGE = GoVerRange.parse("1.2.0-1.15");
+	private static final GoVerRange GO_1_16_MAGIC_RANGE = GoVerRange.parse("1.16.0-1.17");
+	private static final GoVerRange GO_1_18_MAGIC_RANGE = GoVerRange.parse("1.18.0-1.19");
+	private static final GoVerRange GO_1_20_MAGIC_RANGE =
+		GoVerRange.parse("1.20.0-" + GoRttiMapper.SUPPORTED_VERSIONS.end());
 
 	/**
 	 * Returns the {@link Address} (if present) of the Go pclntab section or symbol.
@@ -64,35 +74,35 @@ public class GoPcHeader {
 	}
 
 	/**
-	 * Returns true if the specified program has an easily found pclntab w/pcHeader
-	 * 
+	 * {@return the version range that this header instance could be found in, or EMPTY if not found}
 	 * @param program {@link Program}
-	 * @return boolean true if program has a pclntab, false otherwise
+	 * @param addr {@link Address} of the struct
 	 */
-	public static boolean hasPcHeader(Program program) {
-		Address addr = getPcHeaderAddress(program);
+	public static GoVerRange getPcHeaderVersionRange(Program program, Address addr) {
 		if (addr != null) {
 			try (ByteProvider provider = new MemoryByteProvider(program.getMemory(), addr)) {
-				return isPcHeader(provider);
+				if (isPcHeader(provider)) {
+					return readMagic(provider).range;
+				}
 			}
 			catch (IOException e) {
 				// fall thru
 			}
 		}
-		return false;
+		return GoVerRange.EMPTY;
 	}
 
 	/**
 	 * Searches (possibly slowly) for a pclntab/pcHeader structure in the specified memory range,
 	 * which is typically necessary in stripped PE binaries.
 	 * 
-	 * @param programContext {@link GoRttiMapper} 
+	 * @param program {@link Program} 
 	 * @param range memory range to search (typically .rdata or .noptrdata sections)
 	 * @param monitor {@link TaskMonitor} that will let the user cancel
 	 * @return {@link Address} of the found pcHeader structure, or null if not found
 	 * @throws IOException if error reading
 	 */
-	public static Address findPcHeaderAddress(GoRttiMapper programContext, AddressRange range,
+	public static Address findPcHeaderAddress(Program program, AddressRange range,
 			TaskMonitor monitor) throws IOException {
 		if (range == null) {
 			return null;
@@ -102,7 +112,7 @@ public class GoPcHeader {
 			(byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, // magic signature
 			0, 0,	// padding
 			0,	// unknown minLc, masked
-			(byte) programContext.getPtrSize()	// ptrSize
+			(byte) program.getDefaultPointerSize()	// ptrSize
 		};
 		byte[] searchMask = new byte[] { // also 4 + 2 + 1 + 1
 			(byte) 0xf0, (byte) 0xff, (byte) 0xff, (byte) 0xf0, // magic, first byte nibble and last byte nibble is wildcard to handle either endian matching
@@ -110,7 +120,7 @@ public class GoPcHeader {
 			0,	// unknown minLc - wildcarded
 			(byte) 0xff // ptrSize 
 		};
-		Memory memory = programContext.getProgram().getMemory();
+		Memory memory = program.getMemory();
 		Address pcHeaderAddr;
 		while ((pcHeaderAddr = memory.findBytes(range.getMinAddress(), range.getMaxAddress(),
 			searchBytes, searchMask, true, monitor)) != null) {
@@ -202,7 +212,11 @@ public class GoPcHeader {
 	private long pclnOffset;
 
 	public GoVer getGoVersion() {
-		return magicToVer(magic);
+		return magicToVerRange(magic).start();
+	}
+
+	public GoVerRange getGoVersionRange() {
+		return magicToVerRange(magic);
 	}
 
 	/**
@@ -287,9 +301,9 @@ public class GoPcHeader {
 	}
 
 	//--------------------------------------------------------------------------------------------
-	record GoVerEndian(GoVer goVer, Endian endian) {
-		GoVerEndian(GoVer goVer, boolean isLittleEndian) {
-			this(goVer, isLittleEndian ? Endian.LITTLE : Endian.BIG);
+	record GoVerEndian(GoVerRange range, Endian endian) {
+		GoVerEndian(GoVerRange range, boolean isLittleEndian) {
+			this(range, isLittleEndian ? Endian.LITTLE : Endian.BIG);
 		}
 	}
 
@@ -297,46 +311,27 @@ public class GoPcHeader {
 		BinaryReader reader = new BinaryReader(provider, true);
 		
 		int magicInt = reader.readInt(LittleEndianDataConverter.INSTANCE, 0);
-		GoVer ver = magicToVer(magicInt);
-		if ( ver != GoVer.INVALID ) {
-			return new GoVerEndian(ver, Endian.LITTLE);
+		GoVerRange rng = magicToVerRange(magicInt);
+		if (!rng.isEmpty()) {
+			return new GoVerEndian(rng, Endian.LITTLE);
 		}
 		magicInt = reader.readInt(BigEndianDataConverter.INSTANCE, 0);
-		ver = magicToVer(magicInt);
-		if ( ver != GoVer.INVALID ) {
-			return new GoVerEndian(ver, Endian.BIG);
+		rng = magicToVerRange(magicInt);
+		if (!rng.isEmpty()) {
+			return new GoVerEndian(rng, Endian.BIG);
 		}
 		return null;
 	}
 	
-	private static GoVer magicToVer(int magicInt) {
+	private static GoVerRange magicToVerRange(int magicInt) {
 		return switch ( magicInt ) {
-			case GO_1_2_MAGIC -> new GoVer(1, 2, 0);
-			case GO_1_16_MAGIC -> new GoVer(1, 16, 0);
-			case GO_1_18_MAGIC -> new GoVer(1, 18, 0);
-			case GO_1_20_MAGIC -> new GoVer(1, 20, 0);
-			default -> GoVer.INVALID;
+			case GO_1_2_MAGIC -> GO_1_2_MAGIC_RANGE;
+			case GO_1_16_MAGIC -> GO_1_16_MAGIC_RANGE;
+			case GO_1_18_MAGIC -> GO_1_18_MAGIC_RANGE;
+			case GO_1_20_MAGIC -> GO_1_20_MAGIC_RANGE;
+			default -> GoVerRange.EMPTY;
 		};
 		
 	}
 
 }
-/*
-struct runtime.pcHeader  
-Length: 40  Alignment: 4
-{ 
-  uint32    magic                   
-  uint8      pad1                     
-  uint8      pad2                     
-  uint8      minLC                   
-  uint8      ptrSize                  
-  int          nfunc                    
-  uint        nfiles                     
-  uintptr  textStart               
-  uintptr  funcnameOffset   
-  uintptr  cuOffset                
-  uintptr  filetabOffset          
-  uintptr  pctabOffset          
-  uintptr  pclnOffset             
-} pack()
-*/

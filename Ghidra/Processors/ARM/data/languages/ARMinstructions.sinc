@@ -735,6 +735,9 @@ rm: Rm is Rm				{ export Rm; }
 rs: pc is pc & Rs=15        { tmp:4 = inst_start+8; export tmp; }
 rs: Rs is Rs				{ export Rs; }
 
+rd: pc is pc & Rd=15        { tmp:4 = inst_start+8; export tmp; }
+rd: Rd is Rd				{ export Rd; }
+
 cc: "eq" is cond=0          { export ZR; }
 cc: "ne" is cond=1          { tmp:1 = !ZR; export tmp; }
 cc: "cs" is cond=2          { export CY; }
@@ -1912,19 +1915,18 @@ SetMode: "#"^31  is c0004=0x1f  { setSystemMode(); }
 :srsda SRSMode 		is $(AMODE) & ARMcond=0 & cond=15 & c2527=4 & P24=0 & U23=0 & W21=0 & S22=1 & L20=0 & c1215=0 & c0811=5 & c0507=0 & SRSMode
 {
   # register list is always: r14, spsr
-  ptr:4 = sp;
+  ptr:4 = sp - 4;
   *ptr = lr;
-  ptr = ptr - 4;
+  ptr = ptr + 4;
   *ptr = spsr;
-  ptr = ptr - 4;
 }
 
 :srsdb SRSMode 		is $(AMODE) & ARMcond=0 & cond=15 & c2527=4 & P24=1 & U23=0 & W21=0 & S22=1 & L20=0 & c1215=0 & c0811=5 & c0507=0 & SRSMode
 {
   # register list is always: r14, spsr
-  ptr:4 = sp - 4;
+  ptr:4 = sp - 8;
   *ptr = lr;
-  ptr = ptr - 4;
+  ptr = ptr + 4;
   *ptr = spsr;
 }
 
@@ -1952,23 +1954,21 @@ SetMode: "#"^31  is c0004=0x1f  { setSystemMode(); }
 :srsda SRSMode! 		is $(AMODE) & ARMcond=0 & cond=15 & c2527=4 & P24=0 & U23=0 & W21=1 & S22=1 & L20=0 & c1215=0 & c0811=5 & c0507=0 & SRSMode
 {
   # register list is always: r14, spsr
-  ptr:4 = sp;
+  ptr:4 = sp - 4;
   *ptr = lr;
-  ptr = ptr - 4;
+  ptr = ptr + 4;
   *ptr = spsr;
-  ptr = ptr - 4;
-  sp = ptr;
+  sp = ptr - 8;
 }
 
 :srsdb SRSMode! 		is $(AMODE) & ARMcond=0 & cond=15 & c2527=4 & P24=1 & U23=0 & W21=1 & S22=1 & L20=0 & c1215=0 & c0811=5 & c0507=0 & SRSMode
 {
   # register list is always: r14, spsr
-  ptr:4 = sp;
-  ptr = ptr - 4;
+  ptr:4 = sp - 8;
   *ptr = lr;
-  ptr = ptr - 4;
+  ptr = ptr + 4;
   *ptr = spsr;
-  sp = ptr;
+  sp = ptr - 4;
 }
 
 @endif # VERSION_6
@@ -4525,15 +4525,11 @@ ArmPCRelImmed12: reloff		is U23=0 & immed & rotate
 :qasx^COND  Rd, Rn, Rm    is $(AMODE) & ARMcond=1 & COND & c2027=0x62 & c0811=15 & c0407=3 & Rn & Rd & Rm
 {
   build COND;
-  local lRn = Rn & 0xffff;
-  local lRm = Rm & 0xffff;
-  local uRn = (Rn >> 16) & 0xffff;
-  local uRm = (Rm >> 16) & 0xffff;
-  sum1:2 = lRn:2 - lRm:2;
-  sum1 = SignedSaturate(sum1,16:2);
-  sum2:2 = uRn:2 + uRm:2;
-  sum2 = SignedSaturate(sum2,16:2);
-  Rd = (zext(sum2) << 16) | zext(sum1);
+  local lo:4 = sext(Rn[ 0,16]) - sext(Rm[16,16]);
+  local hi:4 = sext(Rn[16,16]) + sext(Rm[ 0,16]);
+  local satlo:2 = SignedSaturate(lo, 16:2);
+  local sathi:2 = SignedSaturate(hi, 16:2);
+  Rd = (zext(sathi) << 16) | zext(satlo);
 }
 
 @endif # VERSION_6
@@ -4572,15 +4568,11 @@ ArmPCRelImmed12: reloff		is U23=0 & immed & rotate
 :qsax^COND  Rd, Rn, Rm    is $(AMODE) & ARMcond=1 & COND & c2027=0x62 & c0811=15 & c0407=5 & Rn & Rd & Rm
 {
   build COND;
-  local lRn = Rn & 0xffff;
-  local lRm = Rm & 0xffff;
-  local uRn = (Rn >> 16) & 0xffff;
-  local uRm = (Rm >> 16) & 0xffff;
-  sum1:2 = lRn:2 + lRm:2;
-  sum1 = SignedSaturate(sum1,16:2);
-  sum2:2 = uRn:2 - uRm:2;
-  sum2 = SignedSaturate(sum2,16:2);
-  Rd = (zext(sum2) << 16) | zext(sum1);
+  local lo:4 = sext(Rn[ 0,16]) + sext(Rm[16,16]);
+  local hi:4 = sext(Rn[16,16]) - sext(Rm[ 0,16]);
+  local satlo:2 = SignedSaturate(lo, 16:2);
+  local sathi:2 = SignedSaturate(hi, 16:2);
+  Rd = (zext(sathi) << 16) | zext(satlo);
 }
 
 @endif # VERSION_6
@@ -5563,11 +5555,11 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
 #}
 
 # The following form of str assumes alignment checking is on
-:str^COND Rd,addrmode2 		is $(AMODE) & ARMcond=1 & COND & c2627=1 & B22=0 & L20=0 & Rd & (I25=0 | (I25=1 & c0404=0)) & addrmode2
+:str^COND rd,addrmode2 		is $(AMODE) & ARMcond=1 & COND & c2627=1 & B22=0 & L20=0 & rd & (I25=0 | (I25=1 & c0404=0)) & addrmode2
 {
   build COND;
   build addrmode2;
-  *addrmode2 = Rd;
+  *addrmode2 = rd;
 }
 
 :strb^COND Rd,addrmode2 	is $(AMODE) & ARMcond=1 & COND & c2627=1 & B22=1 & L20=0 & Rd & (I25=0 | (I25=1 & c0404=0)) & addrmode2
@@ -5681,11 +5673,11 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
 #}
 
 # The following form of str assumes alignment checking is on
-:strt^COND Rd,addrmode2 	is $(AMODE) & ARMcond=1 & COND & c2627=1 & B22=0 & L20=0 & P24=0 & W21=1 & Rd & (I25=0 | (I25=1 & c0404=0)) & addrmode2
+:strt^COND rd,addrmode2 	is $(AMODE) & ARMcond=1 & COND & c2627=1 & B22=0 & L20=0 & P24=0 & W21=1 & rd & (I25=0 | (I25=1 & c0404=0)) & addrmode2
 {
   build COND;
   build addrmode2;
-  *addrmode2 = Rd;
+  *addrmode2 = rd;
 }
 
 :sub^COND^SBIT_CZNO Rd,rn,shift1	is $(AMODE) & ARMcond=1 & COND & c2124=2 & SBIT_CZNO & rn & Rd & c2627=0 & shift1
@@ -6049,13 +6041,9 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
 
 :ubfx^COND Rd,Rm,lsbImm,widthMinus1	is $(AMODE) & ARMcond=1 & COND & c2127=0x3f & widthMinus1 & Rd & lsbImm & c0406=5 & Rm
 {
-	build COND;
-	build lsbImm;
-	build widthMinus1;
-	shift:4 = 31 - (lsbImm + widthMinus1);
-	Rd = Rm << shift;
-	shift = 31 - widthMinus1;
-	Rd = Rd >> shift;
+  build COND;
+  local tmpmask:4 = ((1:4 << (1 + widthMinus1)) - 1);
+  Rd = (Rm >> lsbImm) & tmpmask;
 }
 
 @endif # VERSION_6T2

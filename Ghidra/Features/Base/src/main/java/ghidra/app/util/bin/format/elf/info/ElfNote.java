@@ -18,6 +18,7 @@ package ghidra.app.util.bin.format.elf.info;
 import static ghidra.app.util.bin.StructConverter.*;
 
 import java.io.IOException;
+import java.util.HexFormat;
 
 import ghidra.app.util.bin.*;
 import ghidra.framework.options.Options;
@@ -27,7 +28,6 @@ import ghidra.program.model.data.DataUtilities.ClearDataMode;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.util.CodeUnitInsertionException;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 /**
  * ELF note sections have a well-defined format that combines identity information along with a 
@@ -160,7 +160,7 @@ public class ElfNote implements ElfInfoItem {
 	 * @return hex string
 	 */
 	public String getDescriptionAsHexString() {
-		return NumericUtilities.convertBytesToString(description);
+		return HexFormat.of().formatHex(description);
 	}
 
 	/**

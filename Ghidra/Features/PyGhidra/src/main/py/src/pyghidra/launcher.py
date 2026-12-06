@@ -94,7 +94,7 @@ def _load_entry_points(group: str, *args):
 class _PyGhidraImportLoader:
     """ (internal) Finder hook for importlib to handle Python mod conflicts. """
 
-    def find_spec(self, name, path, target=None):
+    def find_spec(self, name, _path, _target=None):
 
         # If jvm is not started then there is nothing to find.
         if not _jpype.isStarted():
@@ -111,20 +111,41 @@ class _PyGhidraImportLoader:
 
 class _GhidraBundleFinder(importlib.machinery.PathFinder):
     """ (internal) Used to find modules in Ghidra bundle locations """
-    
-    def find_spec(self, fullname, path=None, target=None):
-        from ghidra.framework import Application
-        from ghidra.app.script import GhidraScriptUtil
-        if Application.isInitialized():
+
+    def __init__(self):
+        # Per-thread reentrancy guard. The imports performed inside find_spec go back
+        # through sys.meta_path (and therefore back into this finder), which would
+        # otherwise recurse indefinitely.
+        self._state = threading.local()
+
+    def find_spec(self, fullname, _path=None, target=None):
+
+        # If jvm is not started then there is nothing to find.
+        if not _jpype.isStarted():
+            return None
+
+        # Don't reenter while we are already servicing a lookup on this thread
+        if getattr(self._state, 'active', False):
+            return None
+
+        self._state.active = True
+        try:
+            from ghidra.framework import Application
+            from ghidra.app.script import GhidraScriptUtil
+            if not Application.isInitialized():
+                return None
             GhidraScriptUtil.acquireBundleHostReference()
             try:
                 for directory in GhidraScriptUtil.getEnabledScriptSourceDirectories():
                     spec = super().find_spec(fullname, [directory.absolutePath], target)
                     if spec is not None:
+                        print(str(spec))
                         return spec
             finally:
                 GhidraScriptUtil.releaseBundleHostReference()
-        return None
+            return None
+        finally:
+            self._state.active = False
 
 @contextlib.contextmanager
 def _plugin_lock():
@@ -291,6 +312,8 @@ class PyGhidraLauncher:
         launch_properties = root / "support" / "launch.properties"
 
         for line in Path(launch_properties).read_text().splitlines():
+            if line.lstrip().startswith(("#", "//")):
+                continue
             _, _, override = line.partition("JAVA_HOME_OVERRIDE=")
             if override:
                 if override.startswith('"') and override.endswith('"'):
@@ -599,23 +622,24 @@ class PyGhidraLauncher:
         jar_path = path / "lib" / (plugin_name + ".jar")
 
         if not jar_path.exists():
+            created_path = not path.exists()
             path.mkdir(parents=True, exist_ok=True)
 
             try:
                 java_compile(root, jar_path)
+                ext.write_text(str(details))
+
+                # required empty file
+                manifest.touch()
+
+                # Copy over ghidra_scripts if included.
+                ghidra_scripts = root / "ghidra_scripts"
+                if ghidra_scripts.exists():
+                    shutil.copytree(ghidra_scripts, path / "ghidra_scripts")
             except:
-                shutil.rmtree(path, ignore_errors=True)
+                if created_path:
+                    shutil.rmtree(path, ignore_errors=True)
                 raise
-
-            ext.write_text(str(details))
-
-            # required empty file
-            manifest.touch()
-
-            # Copy over ghidra_scripts if included.
-            ghidra_scripts = root / "ghidra_scripts"
-            if ghidra_scripts.exists():
-                shutil.copytree(ghidra_scripts, path / "ghidra_scripts")
 
             logger.info(f"Installed plugin: {plugin_name} {details.plugin_version}")
             return True
@@ -798,7 +822,7 @@ def _run_mac_app():
     CFRunLoopRunInMode = get_function("CFRunLoopRunInMode", c_int32, c_void_p, c_double, c_bool)
 
     @CFRunLoopTimerCallback
-    def dummy_timer(timer, info):
+    def dummy_timer(_timer, _info):
         # this doesn't need to do anything
         # CFRunLoopTimerCreate just needs a valid callback
         return

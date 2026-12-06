@@ -610,20 +610,16 @@ public abstract class LocalFileSystem implements FileSystem {
 		testValidName(parentPath, true);
 		testValidName(name, false);
 
-		ItemDeserializer itemDeserializer = new ItemDeserializer(packedFile);
 		String contentType;
-		try {
+		try (ItemDeserializer itemDeserializer = new ItemDeserializer(packedFile)) {
 			int fileType = itemDeserializer.getFileType();
-			if (fileType != FolderItem.DATABASE_FILE_TYPE) {
+			contentType = itemDeserializer.getContentType();
+			if (fileType != FolderItem.DATABASE_FILE_TYPE || contentType == null) {
 				throw new UnsupportedOperationException("Only packed database files are supported");
 			}
 			if (name == null) {
 				name = itemDeserializer.getItemName();
 			}
-			contentType = itemDeserializer.getContentType();
-		}
-		finally {
-			itemDeserializer.dispose();
 		}
 
 		ItemStorage itemStorage = allocateItemStorage(parentPath, name);
@@ -773,6 +769,10 @@ public abstract class LocalFileSystem implements FileSystem {
 		if (name.startsWith(HIDDEN_ITEM_PREFIX)) {
 			throw new InvalidNameException(
 				name + " starts with a reserved prefix '" + HIDDEN_ITEM_PREFIX + "'");
+		}
+
+		if (".".equals(name) || "..".equals(name)) {
+			throw new InvalidNameException("'" + name + "' is a disallowed path element name");
 		}
 
 		for (int i = 0; i < name.length(); i++) {

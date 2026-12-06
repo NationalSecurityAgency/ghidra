@@ -17,6 +17,7 @@ package ghidra.file.formats.android.dex.analyzer;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
@@ -35,7 +36,6 @@ import ghidra.program.model.listing.Function.FunctionUpdateType;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.symbol.*;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.*;
 import ghidra.util.task.TaskMonitor;
 
@@ -447,7 +447,7 @@ public class DexHeaderFormatMarkup {
 				DexUtil.convertTypeIndexToString(header, item.getClassIndex()) + "\n\n");
 			builder.append("Static Values:" + "\n");
 			builder.append(
-				NumericUtilities.convertBytesToString(staticValues.getArray().getValues(), " "));
+				HexFormat.ofDelimiter(" ").formatHex(staticValues.getArray().getValues()));
 			api.setPlateComment(staticAddress, builder.toString());
 		}
 	}

@@ -17,6 +17,7 @@ package ghidra.app.plugin.core.analysis;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -74,6 +75,8 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 	private DataTypes dataTypes;
 	private Map<String, List<Objc2Class>> classMap;
 	private Map<String, Integer> classExternalSymbolOffset = new HashMap<>();
+	private Map<Address, String> stubSelectors = new ConcurrentHashMap<>();
+	private Map<Address, Object> stubLocks = new ConcurrentHashMap<>();
 
 	private record DataTypes(DataType ptr, DataType id, DataType sel, DataType classT,
 			DataType messageRef, DataType messageRefPtr, DataType objcSuper,
@@ -124,10 +127,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 		}
 
 		if (dataTypes == null) {
-			dataTypes = getDataTypes(program, log);
-			if (dataTypes == null) {
-				return false;
-			}
+			dataTypes = getDataTypes(program);
 		}
 
 		// Fix __objc_msgSend() function signatures
@@ -188,9 +188,11 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 			typeMetadata.close();
 			typeMetadata = null;
 		}
+		stubSelectors.clear();
+		stubLocks.clear();
 	}
 
-	private DataTypes getDataTypes(Program program, MessageLog log) {
+	private DataTypes getDataTypes(Program program) {
 		// Get the data types that we'll need to use
 		ProgramBasedDataTypeManager dtm = program.getDataTypeManager();
 		CategoryPath cat = Objc2Constants.CATEGORY_PATH;
@@ -200,13 +202,19 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 		DataType sel = dtm.getDataType(cat, "SEL");
 		DataType classT = dtm.getDataType(cat, "class_t");
 		DataType messageRef = dtm.getDataType(cat, "message_ref");
+
+		// A program that sends messages but defines no classes or methods has no metadata to
+		// create ID and SEL from, so create them the same way Objc1TypeEncodings does.
+		// Without class_t, objc_super.super_class is a plain pointer.
+		if (id == null) {
+			id = new TypedefDataType(cat, "ID",
+				ptrSize == 8 ? new QWordDataType() : new DWordDataType());
+		}
+		if (sel == null) {
+			sel = new TypedefDataType(cat, "SEL", new PointerDataType(new CharDataType(), ptrSize));
+		}
 		if (messageRef == null) {
 			messageRef = id;
-		}
-		if (ObjectUtils.anyNull(id, sel, messageRef, classT)) {
-			log.appendMsg("ERROR: Required Objective-C data type not found in data type manager");
-			log.appendMsg("Try adding libobjc.dylib");
-			return null;
 		}
 		DataType messageRefPtr = new PointerDataType(messageRef, ptrSize);
 		StructureDataType objcSuper = new StructureDataType(cat, "objc_super", 0);
@@ -261,7 +269,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 						params.add(
 							new ParameterImpl("message_ref", dataTypes.messageRefPtr, program));
 						break;
-					case String s when isStub:
+					case String _ when isStub:
 						params.add(new ParameterImpl("self", dataTypes.id, program));
 						break;
 					default:
@@ -323,6 +331,10 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 
 			int stretParamShift = isStructReturnCall(program, inputs[0], monitor) ? 1 : 0;
 			boolean isStub = isObjcMsgSendStub(program, callTarget);
+			if (inputs.length <= (isStub ? 1 : 2) + stretParamShift) {
+				// The decompiler found fewer parameters than the message send needs
+				continue;
+			}
 			Varnode receiverParam = inputs[1 + stretParamShift];
 			Varnode selectorParam = !isStub ? inputs[2 + stretParamShift] : null;
 			String receiver =
@@ -340,6 +352,27 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 
 	private String processStub(Program program, Address stubAddr, DecompInterface decompiler,
 			TaskMonitor monitor) throws CancelledException {
+		String selector = stubSelectors.get(stubAddr);
+		if (selector != null) {
+			return selector;
+		}
+		// Decompile each stub once. Concurrent decompiles of a stub that another thread is
+		// renaming fail with a function name mismatch. Failures are not cached, so they are
+		// retried at the next call site like before.
+		synchronized (stubLocks.computeIfAbsent(stubAddr, k -> new Object())) {
+			selector = stubSelectors.get(stubAddr);
+			if (selector == null) {
+				selector = decompileStubSelector(program, stubAddr, decompiler, monitor);
+				if (selector != null) {
+					stubSelectors.put(stubAddr, selector);
+				}
+			}
+			return selector;
+		}
+	}
+
+	private String decompileStubSelector(Program program, Address stubAddr,
+			DecompInterface decompiler, TaskMonitor monitor) throws CancelledException {
 		Function func = program.getFunctionManager().getFunctionAt(stubAddr);
 		DecompileResults results = decompiler.decompileFunction(func, 5, monitor);
 		HighFunction highFunction = results.getHighFunction();
@@ -384,7 +417,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 			setCommentAndReference(program, msg, parameters, log);
 		}
 	}
-	
+
 	private synchronized void updateExternalBlock(Program program, Message msg, MessageLog log) {
 		Memory mem = program.getMemory();
 		FunctionManager funcMgr = program.getFunctionManager();
@@ -432,8 +465,10 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 				new AddressSet(funcAddr), SourceType.ANALYSIS);
 			Symbol externalSymbol = symbolTable.getExternalSymbol(objcClassName);
 			if (externalSymbol != null) {
-				ExternalLocation loc = extMgr.addExtLocation(externalSymbol.getParentNamespace(),
-					currentMethodName, null, SourceType.IMPORTED);
+				Library library = externalSymbol.getLibrary();
+				ExternalLocation loc =
+					extMgr.addExtLocation(library, externalSymbol.getParentNamespace(),
+						currentMethodName, null, SourceType.IMPORTED);
 				func.setThunkedFunction(loc.createFunction());
 			}
 			List<Parameter> params = List.of(new ParameterImpl("self", dataTypes.id, program),
@@ -964,8 +999,9 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 		List<Symbol> functionSymbols = symbolTable.getSymbols(currentMethodName, namespace);
 		if (functionSymbols.isEmpty()) {
 			// Walk up the superclass chain to see if the method is inherited
+			// null for class namespaces without Objective-C metadata (e.g. external classes)
 			List<Objc2Class> classList = classMap.get(namespace.getName());
-			if (classList.size() == 1) {
+			if (classList != null && classList.size() == 1) {
 				Objc2Class superClass = classList.getFirst().getSuperClass();
 				if (superClass != null) {
 					Objc2ClassRW data = superClass.getData();
@@ -1080,7 +1116,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 			if (block != null && block.getName().equals(SectionNames.TEXT)) {
 				ret.add(function);
 			}
-			
+
 		}
 		return ret;
 	}

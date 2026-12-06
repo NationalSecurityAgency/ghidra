@@ -256,8 +256,8 @@ public class GoModuledata implements StructureMarkup<GoModuledata> {
 		}
 
 		// all these static slices should be allocated with len == cap.  If not true, fail.
-		if (!typeLinks.isFull() || !filetab.isFull() || (pctab != null && !pctab.isFull()) ||
-			!pclntable.isFull() || !ftab.isFull()) {
+		if (!typeLinks.isValid() || !typeLinks.isFull() || !filetab.isFull() ||
+			(pctab != null && !pctab.isFull()) || !pclntable.isFull() || !ftab.isFull()) {
 			return false;
 		}
 
