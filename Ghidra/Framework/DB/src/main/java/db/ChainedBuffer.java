@@ -17,6 +17,7 @@ package db;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.Cleaner;
 import java.util.Arrays;
 
 import db.buffers.BufferMgr;
@@ -112,6 +113,40 @@ public class ChainedBuffer implements Buffer {
 	private int dataSpace;
 
 	/**
+	 * Kernel-side handle state. Non-null only when this chain is delegated to the native
+	 * kernel, which happens exactly when the owning {@link BufferMgr} itself runs on the
+	 * kernel ({@code getNativeHandle() != 0}); the Java implementation below then stays
+	 * untouched and is what every non-native manager still runs.
+	 * <p>
+	 * The kernel keeps the node-id tables of a chain inside the handle, so a handle may be
+	 * out of date after anything which frees or reassigns buffer ids (undo, redo, recovery
+	 * import, a delete of one of the chain's nodes). The kernel reports that as
+	 * {@code GN_E_ILLEGAL_STATE}; {@link NativeChainedBackend} then re-opens the chain once
+	 * and retries once, which re-reads the tables from the pages.
+	 * <p>
+	 * Structural operations ({@link #setSize(int, boolean)}, {@link #split(int)},
+	 * {@link #append(ChainedBuffer)}, {@link #fill(InputStream)}) still write the node
+	 * chain from Java, so they close the kernel handle first and leave it closed: the next
+	 * read or write re-opens it lazily and therefore sees the tables Java just wrote.
+	 * Re-opening costs no page read once the handle is open, but closing is not free: the
+	 * id tables are then re-read from the pages, which walks the index chain and acquires
+	 * and releases one page per node while dropping the ids the kernel has already
+	 * released. The overhead of a structural operation therefore grows linearly with the
+	 * number of data nodes, O(nodes), rather than by a single extra call. This is a
+	 * temporary measure: once setSize/split/append/fill are pushed into the kernel, the
+	 * tables are written natively and no reload is needed.
+	 */
+	private NativeChainedBackend nativeBackend;
+	private NativeHandle nativeHandle;
+	private Cleaner.Cleanable nativeCleanable;
+
+	/** Big-endian scratch for the typed kernel transfers (guarded by this). */
+	private final byte[] typedScratch = new byte[8];
+
+	/** Released when a {@code ChainedBuffer} is collected without {@link #delete()}. */
+	private static final Cleaner NATIVE_CLEANER = Cleaner.create();
+
+	/**
 	 * Construct a new chained buffer with optional obfuscation and uninitialized data source.
 	 * This method may only be invoked while a database transaction 
 	 * is in progress. 
@@ -141,6 +176,20 @@ public class ChainedBuffer implements Buffer {
 
 		if (uninitializedDataSource != null) {
 			setUnintializedDataSource(uninitializedDataSource, unintializedDataSourceOffset);
+		}
+
+		// Kernel path: gn_chained_create writes every node of the chain (node types, length
+		// field, index slots) and the id tables are then read back from those pages, so the
+		// kernel and this object can never hold divergent tables. Chains which cannot be
+		// created natively fall through to the Java implementation: obfuscated chains (the
+		// chained ABI has no obfuscation flag) and chains over an uninitialized data source
+		// (those page bytes are Java-owned and must not be re-derived by the kernel).
+		if (!enableObfuscation && uninitializedDataSource == null) {
+			NativeChainedBackend backend = nativeBackendFor(bufferMgr);
+			if (backend != null) {
+				createNative(backend);
+				return;
+			}
 		}
 
 		DataBuffer firstBuffer = bufferMgr.createBuffer();
@@ -231,6 +280,13 @@ public class ChainedBuffer implements Buffer {
 
 		if (uninitializedDataSource != null) {
 			setUnintializedDataSource(uninitializedDataSource, unintializedDataSourceOffset);
+		}
+		else if (firstBufferId >= 0) {
+			// Lazy: the kernel handle is opened by the first read or write, so simply
+			// constructing (or discarding) a ChainedBuffer costs no kernel call and cannot
+			// make an id table go stale. Obfuscated chains open natively as well: the kernel
+			// reads the mask flag from the page, exactly like this constructor just did.
+			attachNative(nativeBackendFor(bufferMgr));
 		}
 	}
 
@@ -350,6 +406,10 @@ public class ChainedBuffer implements Buffer {
 		if (dataBufferIdTable == null) {
 			throw new AssertException("Invalid Buffer");
 		}
+		// Structural in this milestone: grow/shrink writes node types, the length field and
+		// index slots from Java, so the kernel's cached id tables must not outlive it. The
+		// next read or write re-opens the chain and re-reads the tables from the pages.
+		prepareStructuralChange();
 		if (size > this.size) {
 			grow(size, preserveData);
 		}
@@ -608,6 +668,11 @@ public class ChainedBuffer implements Buffer {
 			throw new IndexOutOfBoundsException();
 		}
 
+		// Structural in this milestone: the node ids change from Java (copied nodes are
+		// deleted here), so this chain's kernel table must not survive the operation. The
+		// new chain below manages its own handle; this one re-opens lazily.
+		prepareStructuralChange();
+
 		// Create new DBBuffer
 		int cnt = size - offset;
 		ChainedBuffer newDBBuf = new ChainedBuffer(cnt, useXORMask, uninitializedDataSource,
@@ -679,6 +744,13 @@ public class ChainedBuffer implements Buffer {
 		if (dbBuf.firstBufferId < 0 || firstBufferId == dbBuf.firstBufferId) {
 			throw new IllegalArgumentException("Illegal DBBuffer argument");
 		}
+
+		// Structural in this milestone: both chains change node ids from Java (this one
+		// grows, dbBuf is emptied and deleted), so neither kernel table may survive. Both
+		// re-open lazily on their next read or write; dbBuf keeps no reference because its
+		// pages are about to be deleted.
+		prepareStructuralChange();
+		dbBuf.prepareStructuralChange();
 
 		// Grow this buffer - preserve data	
 		int offset = size;
@@ -868,6 +940,16 @@ public class ChainedBuffer implements Buffer {
 			throw new AssertException("Invalid Buffer");
 		}
 
+		// Native mode: one kernel call frees the whole chain (index nodes included) and
+		// drops the handle regardless of who else holds it, exactly like gn_chained_delete.
+		if (nativeDeleteChain()) {
+			dataBufferIdTable = null;
+			indexBufferIdTable = null;
+			size = 0;
+			firstBufferId = -1;
+			return;
+		}
+
 		// Remove all data buffers
 		for (int element : dataBufferIdTable) {
 			if (element >= 0) {
@@ -944,6 +1026,10 @@ public class ChainedBuffer implements Buffer {
 		if (data.length < dataOffset + length) {
 			throw new IndexOutOfBoundsException();
 		}
+		if (nativeBackend != null) {
+			nativeGet(offset, data, dataOffset, length);
+			return;
+		}
 		int index = offset / dataSpace;
 		int bufferDataOffset = offset % dataSpace;
 		int len = length;
@@ -985,6 +1071,9 @@ public class ChainedBuffer implements Buffer {
 		if (offset < 0 || offset >= size) {
 			throw new IndexOutOfBoundsException();
 		}
+		if (nativeBackend != null) {
+			return nativeGetByte(offset);
+		}
 		int index = offset / dataSpace;
 		int bufferDataOffset = offset % dataSpace;
 		int id = dataBufferIdTable[index];
@@ -1008,6 +1097,16 @@ public class ChainedBuffer implements Buffer {
 	 */
 	@Override
 	public synchronized int getInt(int offset) throws IndexOutOfBoundsException, IOException {
+		if (nativeBackend != null) {
+			// Same order as the fast path below: table check, bounds check, then the read.
+			if (dataBufferIdTable == null) {
+				throw new AssertException("Invalid Buffer");
+			}
+			if (offset < 0 || (offset + 3) >= size) {
+				throw new IndexOutOfBoundsException();
+			}
+			return nativeGetInt(offset);
+		}
 		int bufferOffset = dataBaseOffset + (offset % dataSpace);
 		if (bufferOffset + 3 <= dataSpace) {
 			if (dataBufferIdTable == null) {
@@ -1042,6 +1141,15 @@ public class ChainedBuffer implements Buffer {
 	 */
 	@Override
 	public synchronized long getLong(int offset) throws IndexOutOfBoundsException, IOException {
+		if (nativeBackend != null) {
+			if (dataBufferIdTable == null) {
+				throw new AssertException("Invalid Buffer");
+			}
+			if (offset < 0 || (offset + 7) >= size) {
+				throw new IndexOutOfBoundsException();
+			}
+			return nativeGetLong(offset);
+		}
 		int bufferOffset = dataBaseOffset + (offset % dataSpace);
 		if (bufferOffset + 7 <= dataSpace) {
 			if (dataBufferIdTable == null) {
@@ -1078,6 +1186,15 @@ public class ChainedBuffer implements Buffer {
 	 */
 	@Override
 	public synchronized short getShort(int offset) throws IndexOutOfBoundsException, IOException {
+		if (nativeBackend != null) {
+			if (dataBufferIdTable == null) {
+				throw new AssertException("Invalid Buffer");
+			}
+			if (offset < 0 || (offset + 1) >= size) {
+				throw new IndexOutOfBoundsException();
+			}
+			return nativeGetShort(offset);
+		}
 		int bufferOffset = dataBaseOffset + (offset % dataSpace);
 		if (bufferOffset + 1 <= dataSpace) {
 			if (dataBufferIdTable == null) {
@@ -1133,6 +1250,11 @@ public class ChainedBuffer implements Buffer {
 		}
 		if (startOffset < 0 || endOffset >= size) {
 			throw new IndexOutOfBoundsException();
+		}
+		if (nativeBackend != null) {
+			// Same bytes per node as the putBytes loop below, one kernel write per node.
+			nativeFill(startOffset, endOffset, fillByte);
+			return;
 		}
 		byte[] fillData = new byte[dataSpace];
 		Arrays.fill(fillData, fillByte);
@@ -1199,6 +1321,10 @@ public class ChainedBuffer implements Buffer {
 		if (readOnly) {
 			throw new UnsupportedOperationException("Read-only buffer");
 		}
+		// Structural in this milestone: the node ids this loop allocates are written from
+		// Java, so the kernel tables must not survive the loop. The next read or write
+		// re-opens the chain and reads them back.
+		prepareStructuralChange();
 		byte[] data = new byte[dataSpace];
 		int index = 0;
 		int offset = 0;
@@ -1252,6 +1378,10 @@ public class ChainedBuffer implements Buffer {
 		if (offset < 0 || (offset + length - 1) >= size) {
 			throw new IndexOutOfBoundsException();
 		}
+		if (nativeBackend != null) {
+			nativePut(offset, data, dataOffset, length);
+			return offset + length;
+		}
 		int index = offset / dataSpace;
 		int bufferDataOffset = offset % dataSpace;
 		int len = length;
@@ -1295,6 +1425,10 @@ public class ChainedBuffer implements Buffer {
 		if (offset < 0 || offset >= size) {
 			throw new IndexOutOfBoundsException();
 		}
+		if (nativeBackend != null) {
+			nativePutByte(offset, b);
+			return offset + 1;
+		}
 		DataBuffer buffer = getBuffer(offset / dataSpace);
 		int bufferDataOffset = offset % dataSpace;
 		if (useXORMask) {
@@ -1312,6 +1446,16 @@ public class ChainedBuffer implements Buffer {
 	public synchronized int putInt(int offset, int v) throws IndexOutOfBoundsException, IOException {
 		if (readOnly) {
 			throw new UnsupportedOperationException("Read-only buffer");
+		}
+		if (nativeBackend != null) {
+			if (dataBufferIdTable == null) {
+				throw new AssertException("Invalid Buffer");
+			}
+			if (offset < 0 || (offset + 3) >= size) {
+				throw new IndexOutOfBoundsException();
+			}
+			nativePutInt(offset, v);
+			return offset + 4;
 		}
 		int bufferOffset = dataBaseOffset + (offset % dataSpace);
 		if (bufferOffset + 3 <= dataSpace) {
@@ -1347,6 +1491,16 @@ public class ChainedBuffer implements Buffer {
 		if (readOnly) {
 			throw new UnsupportedOperationException("Read-only buffer");
 		}
+		if (nativeBackend != null) {
+			if (dataBufferIdTable == null) {
+				throw new AssertException("Invalid Buffer");
+			}
+			if (offset < 0 || (offset + 7) >= size) {
+				throw new IndexOutOfBoundsException();
+			}
+			nativePutLong(offset, v);
+			return offset + 8;
+		}
 		int bufferOffset = dataBaseOffset + (offset % dataSpace);
 		if (bufferOffset + 7 <= dataSpace) {
 			if (dataBufferIdTable == null) {
@@ -1381,6 +1535,16 @@ public class ChainedBuffer implements Buffer {
 	public synchronized int putShort(int offset, short v) throws IndexOutOfBoundsException, IOException {
 		if (readOnly) {
 			throw new UnsupportedOperationException("Read-only buffer");
+		}
+		if (nativeBackend != null) {
+			if (dataBufferIdTable == null) {
+				throw new AssertException("Invalid Buffer");
+			}
+			if (offset < 0 || (offset + 1) >= size) {
+				throw new IndexOutOfBoundsException();
+			}
+			nativePutShort(offset, v);
+			return offset + 2;
 		}
 		int bufferOffset = dataBaseOffset + (offset % dataSpace);
 		if (bufferOffset + 1 <= dataSpace) {
@@ -1478,6 +1642,374 @@ public class ChainedBuffer implements Buffer {
 			}
 		}
 
+	}
+
+	/* ==================== native kernel delegation ==================== */
+
+	/**
+	 * @param bufferMgr manager to bind to
+	 * @return the kernel client, or null when the manager runs the Java implementation
+	 */
+	private static NativeChainedBackend nativeBackendFor(BufferMgr bufferMgr) {
+		if (bufferMgr.getNativeHandle() == 0) {
+			// Java buffer manager: not one kernel call is made, so every byte this class
+			// writes stays exactly what the Java implementation writes.
+			return null;
+		}
+		return NativeChainedBackend.getInstance();
+	}
+
+	/**
+	 * Create the chain in the kernel and read the id tables back from the pages it wrote.
+	 * @param backend kernel client
+	 * @throws IOException if the kernel rejects the request
+	 */
+	private void createNative(NativeChainedBackend backend) throws IOException {
+		long manager = bufferMgr.getNativeHandle();
+		firstBufferId = backend.create(manager, size);
+		DataBuffer firstBuffer = bufferMgr.getBuffer(firstBufferId);
+		if (firstBuffer.getByte(NODE_TYPE_OFFSET) == NodeMgr.CHAINED_BUFFER_INDEX_NODE) {
+			buildIndex(firstBuffer); // releases firstBuffer
+		}
+		else {
+			try {
+				dataBaseOffset = DATA_BASE_OFFSET_NONINDEXED;
+				dataSpace = firstBuffer.length() - dataBaseOffset;
+				dataBufferIdTable = new int[] { firstBufferId };
+			}
+			finally {
+				bufferMgr.releaseBuffer(firstBuffer);
+			}
+		}
+		attachNative(backend, true);
+	}
+
+	/**
+	 * Bind this object to a kernel client; no kernel call is made here.
+	 * @param backend kernel client, or null to stay on the Java implementation
+	 */
+	private void attachNative(NativeChainedBackend backend) {
+		attachNative(backend, false);
+	}
+
+	/**
+	 * Bind this object to a kernel client.
+	 * @param backend kernel client, or null to stay on the Java implementation
+	 * @param kernelReference true when the kernel already registered a reference for this
+	 * object (the {@code create} call does), false when the reference must be taken by the
+	 * next access
+	 */
+	private void attachNative(NativeChainedBackend backend, boolean kernelReference) {
+		if (backend == null) {
+			return;
+		}
+		// The kernel counts one owner per reference and reports the counts to nobody, so
+		// this flag has to mirror it exactly: {@code create} already registered one owner
+		// for this object, an id that is only opened into takes its owner on first access.
+		// Getting it wrong leaves a registered handle that nobody closes - with the id
+		// tables of the create call, which a later structural change makes stale.
+		NativeHandle handle =
+			new NativeHandle(bufferMgr.getNativeHandle(), firstBufferId, kernelReference);
+		this.nativeBackend = backend;
+		this.nativeHandle = handle;
+		this.nativeCleanable =
+			NATIVE_CLEANER.register(this, new NativeRelease(backend, bufferMgr, handle));
+	}
+
+	/**
+	 * Open the kernel handle if this object does not currently hold one. Must be called
+	 * while holding the manager monitor.
+	 * @throws IOException if the chain cannot be opened
+	 */
+	private void ensureNativeOpen() throws IOException {
+		long manager = bufferMgr.getNativeHandle();
+		if (manager == 0) {
+			throw new IOException("Buffer manager is closed");
+		}
+		NativeHandle handle = nativeHandle;
+		if (handle.open) {
+			if (handle.manager == manager) {
+				return;
+			}
+			// The manager replaced its kernel handle (save-as): the old handle is gone with
+			// it, so this reference no longer exists and the chain must be re-opened.
+			handle.open = false;
+		}
+		nativeBackend.open(manager, handle.chainId);
+		handle.manager = manager;
+		handle.open = true;
+	}
+
+	/**
+	 * Prepare a structural change (one that writes node types, the length field, index
+	 * slots or whole nodes from Java). The kernel handle is dropped first, because the
+	 * node ids are about to change behind its back, and the in-memory id tables are
+	 * re-read from the pages afterwards: the kernel allocates data nodes lazily, so its
+	 * id tables - not this object's - are the ones that describe the current chain.
+	 * <p>
+	 * Does nothing when this object has no kernel handle, which is the whole Java
+	 * implementation's behaviour.
+	 * @throws IOException if the pages cannot be read
+	 */
+	private void prepareStructuralChange() throws IOException {
+		if (nativeBackend == null) {
+			return;
+		}
+		nativeClose();
+		reloadNativeIdTables();
+	}
+
+	/**
+	 * Re-read the data and index node id tables from the pages. The kernel keeps the
+	 * authoritative tables and may have allocated data nodes this object never saw.
+	 * @throws IOException if the pages cannot be read
+	 */
+	private void reloadNativeIdTables() throws IOException {
+		if (firstBufferId < 0) {
+			return;
+		}
+		DataBuffer firstBuffer = bufferMgr.getBuffer(firstBufferId);
+		if (firstBuffer.getByte(NODE_TYPE_OFFSET) == NodeMgr.CHAINED_BUFFER_INDEX_NODE) {
+			buildIndex(firstBuffer); // walks the index chain and releases the buffer
+			dropUnaddressableNodes();
+			return;
+		}
+		bufferMgr.releaseBuffer(firstBuffer);
+		dataBaseOffset = DATA_BASE_OFFSET_NONINDEXED;
+		dataSpace = bufferMgr.getBufferSize() - dataBaseOffset;
+		dataBufferIdTable = new int[] { firstBufferId };
+		indexBufferIdTable = null;
+	}
+
+	/**
+	 * Replace the slots which name a released node with -1. The Java engine leaves such an id
+	 * behind when it shrinks a chain (only an allocation rewrites a slot) and reads zeros from
+	 * that slot, while the native buffer manager refuses to address a released id - so the slot
+	 * has to be treated as unallocated on this side too.
+	 */
+	private void dropUnaddressableNodes() {
+		for (int i = 0; i < dataBufferIdTable.length; i++) {
+			int id = dataBufferIdTable[i];
+			if (id < 0) {
+				continue;
+			}
+			try {
+				DataBuffer buffer = bufferMgr.getBuffer(id);
+				bufferMgr.releaseBuffer(buffer);
+			}
+			catch (IOException e) {
+				dataBufferIdTable[i] = -1;
+			}
+		}
+	}
+
+	/**
+	 * Drop this object's kernel reference. The chain itself is untouched, so other objects
+	 * over the same chain keep working; only the last reference closes the kernel handle.
+	 */
+	private void nativeClose() {
+		NativeHandle handle = nativeHandle;
+		if (handle == null) {
+			return;
+		}
+		synchronized (bufferMgr) {
+			if (!handle.open) {
+				return;
+			}
+			handle.open = false;
+			nativeBackend.close(handle.manager, handle.chainId);
+		}
+	}
+
+	/**
+	 * Delete the whole chain through the kernel, then forget the handle.
+	 * @return false when this object never held a kernel handle and the Java path must run
+	 * @throws IOException if the kernel cannot delete the chain
+	 */
+	private boolean nativeDeleteChain() throws IOException {
+		NativeHandle handle = nativeHandle;
+		if (handle == null) {
+			return false;
+		}
+		long manager = bufferMgr.getNativeHandle();
+		if (manager == 0) {
+			// The manager already dropped every chained handle with its own; the pages are
+			// gone too, so let the Java loop report whatever the manager reports.
+			forgetNative();
+			return false;
+		}
+		synchronized (bufferMgr) {
+			// No close first: delete drops every owner anyway, and a close would turn a
+			// handle the kernel already forgot into a hard error. The client re-opens and
+			// retries once when the handle is stale, so this frees the nodes either way.
+			handle.open = false;
+			nativeBackend.delete(manager, handle.chainId);
+		}
+		forgetNative();
+		return true;
+	}
+
+	/** Unregister the cleaner and drop the client; the handle is already released. */
+	private void forgetNative() {
+		Cleaner.Cleanable cleanable = nativeCleanable;
+		nativeCleanable = null;
+		nativeHandle = null;
+		nativeBackend = null;
+		if (cleanable != null) {
+			cleanable.clean(); // the action sees an unreferenced handle and does nothing
+		}
+	}
+
+	private void nativeGet(int offset, byte[] data, int dataOffset, int length) throws IOException {
+		synchronized (bufferMgr) {
+			ensureNativeOpen();
+			nativeBackend.get(nativeHandle.manager, nativeHandle.chainId, offset, data,
+				dataOffset, length);
+		}
+	}
+
+	private void nativePut(int offset, byte[] data, int dataOffset, int length) throws IOException {
+		synchronized (bufferMgr) {
+			ensureNativeOpen();
+			nativeBackend.put(nativeHandle.manager, nativeHandle.chainId, offset, data,
+				dataOffset, length);
+		}
+	}
+
+	private byte nativeGetByte(int offset) throws IOException {
+		synchronized (bufferMgr) {
+			ensureNativeOpen();
+			return nativeBackend.getByte(nativeHandle.manager, nativeHandle.chainId, offset);
+		}
+	}
+
+	private void nativePutByte(int offset, byte b) throws IOException {
+		synchronized (bufferMgr) {
+			ensureNativeOpen();
+			nativeBackend.putByte(nativeHandle.manager, nativeHandle.chainId, offset, b);
+		}
+	}
+
+	/**
+	 * Typed reads and writes are performed as big-endian byte transfers on the kernel, which
+	 * is what the Java implementation ends up storing; the fast path only avoids the extra
+	 * array, never a page access.
+	 */
+	private int nativeGetInt(int offset) throws IOException {
+		byte[] data = typedScratch;
+		nativeGet(offset, data, 0, 4);
+		return ((data[0] & 0xff) << 24) | ((data[1] & 0xff) << 16) | ((data[2] & 0xff) << 8) |
+			(data[3] & 0xff);
+	}
+
+	private long nativeGetLong(int offset) throws IOException {
+		byte[] data = typedScratch;
+		nativeGet(offset, data, 0, 8);
+		return (((long) data[0] & 0xff) << 56) | (((long) data[1] & 0xff) << 48) |
+			(((long) data[2] & 0xff) << 40) | (((long) data[3] & 0xff) << 32) |
+			(((long) data[4] & 0xff) << 24) | (((long) data[5] & 0xff) << 16) |
+			(((long) data[6] & 0xff) << 8) | ((long) data[7] & 0xff);
+	}
+
+	private short nativeGetShort(int offset) throws IOException {
+		byte[] data = typedScratch;
+		nativeGet(offset, data, 0, 2);
+		return (short) (((data[0] & 0xff) << 8) | (data[1] & 0xff));
+	}
+
+	private void nativePutInt(int offset, int v) throws IOException {
+		byte[] data = typedScratch;
+		data[0] = (byte) (v >> 24);
+		data[1] = (byte) (v >> 16);
+		data[2] = (byte) (v >> 8);
+		data[3] = (byte) v;
+		nativePut(offset, data, 0, 4);
+	}
+
+	private void nativePutLong(int offset, long v) throws IOException {
+		byte[] data = typedScratch;
+		data[0] = (byte) (v >> 56);
+		data[1] = (byte) (v >> 48);
+		data[2] = (byte) (v >> 40);
+		data[3] = (byte) (v >> 32);
+		data[4] = (byte) (v >> 24);
+		data[5] = (byte) (v >> 16);
+		data[6] = (byte) (v >> 8);
+		data[7] = (byte) v;
+		nativePut(offset, data, 0, 8);
+	}
+
+	private void nativePutShort(int offset, short v) throws IOException {
+		byte[] data = typedScratch;
+		data[0] = (byte) (v >> 8);
+		data[1] = (byte) v;
+		nativePut(offset, data, 0, 2);
+	}
+
+	/**
+	 * Fill a range through the kernel, split on node boundaries so that the bytes written
+	 * per node are exactly the bytes {@link #putBytes} would write.
+	 * @param startOffset first offset (inclusive)
+	 * @param endOffset last offset (inclusive)
+	 * @param fillByte fill value
+	 * @throws IOException if the kernel rejects a write
+	 */
+	private void nativeFill(int startOffset, int endOffset, byte fillByte) throws IOException {
+		byte[] fillData = new byte[dataSpace];
+		Arrays.fill(fillData, fillByte);
+		int offset = startOffset;
+		int len = endOffset - startOffset + 1;
+		while (len > 0) {
+			int n = Math.min(len, dataSpace - (offset % dataSpace));
+			nativePut(offset, fillData, 0, n);
+			offset += n;
+			len -= n;
+		}
+	}
+
+	/**
+	 * Kernel handle of one {@code ChainedBuffer}. The kernel reference is per object, so a
+	 * chain used by two objects holds two references and is only closed by the second one.
+	 * Every field is guarded by the manager monitor.
+	 */
+	private static final class NativeHandle {
+		private long manager;
+		private final int chainId;
+		private boolean open;
+
+		NativeHandle(long manager, int chainId, boolean open) {
+			this.manager = manager;
+			this.chainId = chainId;
+			this.open = open;
+		}
+	}
+
+	/**
+	 * Returns the kernel reference of a collected {@code ChainedBuffer}. It only decrements
+	 * the reference count - page content is never touched, so a collection can never change
+	 * what is stored.
+	 */
+	private static final class NativeRelease implements Runnable {
+		private final NativeChainedBackend backend;
+		private final Object managerLock;
+		private final NativeHandle handle;
+
+		NativeRelease(NativeChainedBackend backend, Object managerLock, NativeHandle handle) {
+			this.backend = backend;
+			this.managerLock = managerLock;
+			this.handle = handle;
+		}
+
+		@Override
+		public void run() {
+			synchronized (managerLock) {
+				if (!handle.open) {
+					return;
+				}
+				handle.open = false;
+				backend.close(handle.manager, handle.chainId);
+			}
+		}
 	}
 
 }

@@ -380,6 +380,21 @@ impl ChainedBuffer {
                     (indexes_per_buffer as usize).min(data_buffer_id_table.len() - data_index);
                 for slot in 0..count {
                     let id = read_i32(bytes, INDEX_BASE_OFFSET + slot * 4)?;
+                    // A slot inside the used range may still name a node the owning chain has
+                    // already released: the Java engine only rewrites a slot when it allocates
+                    // the node (ChainedBuffer.addBuffer) and leaves the stale id behind when it
+                    // shrinks, because it never reads the slot again once its in-memory table
+                    // says -1. Such a slot is unallocated for everyone - the node is gone and
+                    // the Java engine reads zeros from it - so a released id inside the range
+                    // is treated as -1 here instead of being reported as corruption. An id
+                    // outside the range is still corruption, because the Java engine would
+                    // address it and fail.
+                    let id = if id >= 0 && id < mgr.index_count() && !mgr.is_allocated(id) {
+                        -1
+                    }
+                    else {
+                        id
+                    };
                     if id < -1 || (id >= 0 && !data_ids.insert(id)) {
                         return Err(invalid_buffer());
                     }
@@ -570,6 +585,14 @@ impl ChainedBuffer {
                         *byte ^= XOR_MASK_BYTES[(node_offset + index) % XOR_MASK_BYTES.len()];
                     }
                 }
+            }
+            else {
+                // Unallocated node: Java reads zeros here (`ChainedBuffer.getBytes` fills the
+                // destination when the table entry is -1), so the caller's bytes must be
+                // overwritten rather than left as they were. `get` pre-zeroes its vector and
+                // never noticed; `get_into` writes into the caller's memory, where the
+                // leftovers of an earlier call would otherwise be read back as data.
+                dst[done..done + count].fill(0);
             }
             done += count;
             position += count as i32;
@@ -1423,7 +1446,7 @@ fn open_rejects_out_of_range_data_ids() {
 }
 
 #[test]
-fn open_rejects_freed_data_ids() {
+fn open_treats_freed_data_id_as_unallocated() {
     let mut bm = open();
     let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
     let buffer_size = bm.buffer_size() as usize;
@@ -1436,9 +1459,35 @@ fn open_rejects_freed_data_ids() {
     bm.delete_buffer(data_id)
         .expect("free referenced data node");
 
-    let error = ChainedBuffer::open(&mut bm, index_id).expect_err("freed data id");
-    assert_eq!(error.message(), "Invalid Buffer");
+    // The Java engine keeps a released id in a slot it no longer uses (ChainedBuffer.grow only
+    // writes the slots it allocates) and reads zeros from it, so the chain must open with that
+    // slot unallocated instead of being reported as corrupt.
+    let mut chained =
+        ChainedBuffer::open(&mut bm, index_id).expect("freed slot is unallocated, not corrupt");
+    assert_eq!(chained.data_buffer_id_table, vec![-1, -1]);
+    assert_eq!(chained.size, data_space + 1);
+    assert_eq!(chained.get(&mut bm, 0, 8).expect("read"), vec![0; 8]);
+    // `get_into` writes into the caller's memory, so an unallocated node has to be overwritten
+    // with zeros instead of being skipped: whatever the caller had there is not the chain.
+    let mut into = vec![0xAAu8; 8];
+    chained.get_into(&mut bm, 0, &mut into).expect("read into");
+    assert_eq!(into, vec![0; 8]);
     assert_eq!(bm.lock_count(), 0);
+
+    // The first write to that slot allocates a node and records it in the index node.
+    chained
+        .put(&mut bm, 2, &[0x10, 0x20, 0x30])
+        .expect("write allocates the node");
+    let allocated = chained.data_buffer_id_table[0];
+    assert!(allocated >= 0, "slot 0 holds an allocated node");
+    assert_eq!(chained.get_byte(&mut bm, 3).expect("read back"), 0x20);
+    let raw = bm.get_buffer(index_id).expect("index node");
+    assert_eq!(
+        read_i32(&raw, INDEX_BASE_OFFSET as usize).expect("slot 0"),
+        allocated
+    );
+    bm.release_buffer(index_id, &raw, false, false)
+        .expect("release index node");
     assert!(!bm.is_corrupted());
     bm.dispose();
 }

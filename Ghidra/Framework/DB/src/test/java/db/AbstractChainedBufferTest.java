@@ -63,6 +63,16 @@ public abstract class AbstractChainedBufferTest extends AbstractGenericTest {
 		mgr.dispose();
 	}
 
+	/**
+	 * Return the buffer manager created by {@link #setUp()}.  A subclass which selects a
+	 * specific implementation can use this to prove that the implementation was in fact
+	 * selected instead of silently falling back.
+	 * @return the buffer manager used by this test instance
+	 */
+	protected BufferMgr getBufferMgr() {
+		return mgr;
+	}
+
 	@Test
 	public void testCreateChainedBuffer() throws IOException {
 		ChainedBuffer cb =
