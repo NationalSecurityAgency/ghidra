@@ -742,7 +742,7 @@ void AliasChecker::gatherInternal(void) const
 
   gatherAdditiveBase(spacebase,addBase);
   for(vector<AddBase>::iterator iter=addBase.begin();iter!=addBase.end();++iter) {
-    uintb offset = gatherOffset((*iter).base);
+    uintb offset = gatherOffset((*iter).base) & calc_mask(space->getAddrSize());	// Sum may be wider than the space
     offset = AddrSpace::addressToByte(offset,space->getWordSize()); // Convert to byte offset
     alias.push_back(offset);
     if (direction == 1) {
@@ -865,6 +865,7 @@ void AliasChecker::gatherAdditiveBase(Varnode *startvn,vector<AddBase> &addbase)
 	// fallthru
       case CPUI_PTRSUB:
       case CPUI_SEGMENTOP:
+      case CPUI_INT_ZEXT:	// Truncated stack pointer extended to the full register
 	subvn = op->getOut();
 	if (!subvn->isMark()) {
 	  subvn->setMark();
@@ -925,6 +926,9 @@ uintb AliasChecker::gatherOffset(Varnode *vn)
     break;
   case CPUI_SEGMENTOP:
     retval = gatherOffset(def->getIn(2));
+    break;
+  case CPUI_INT_ZEXT:
+    retval = gatherOffset(def->getIn(0));
     break;
   default:
     retval = 0;
