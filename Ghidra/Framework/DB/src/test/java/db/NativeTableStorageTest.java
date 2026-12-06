@@ -1089,6 +1089,12 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testWhitelistExcludesMasterAndIndexSchemas() throws IOException {
+		// tryOpen() returns null for a closed switch chain and for a non-whitelisted
+		// schema alike, so supply the switches here and assert the gate is open
+		// first: a missing switch must fail as itself, not as a whitelist verdict.
+		setSwitches(true, true, true);
+		assertTrue("the three-switch native gate is open",
+			NativeTableStorage.isRequested());
 		BufferMgr bmgr = nativeBufferMgr();
 		NativeTableStorage supported = null;
 		try {
