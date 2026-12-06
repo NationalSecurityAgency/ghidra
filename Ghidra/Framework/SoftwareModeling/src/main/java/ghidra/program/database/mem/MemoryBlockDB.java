@@ -22,6 +22,7 @@ import java.util.*;
 
 import db.DBBuffer;
 import db.DBRecord;
+import db.NativeMemoryView;
 import ghidra.framework.store.LockException;
 import ghidra.program.database.map.AddressMap;
 import ghidra.program.database.map.AddressMapDB;
@@ -42,6 +43,13 @@ public class MemoryBlockDB implements MemoryBlock {
 	private volatile boolean invalid;
 	private long id;
 	private SubMemoryBlock lastSubBlock;
+
+	// native read state: the sub-block image the kernel holds for this block, when one has been
+	// pushed, and whether it still describes the current sub-block list
+	private volatile boolean nativeImageStale = true;
+	private volatile boolean nativeImageAttached;
+	private static volatile NativeMemoryView nativeView;
+	private static volatile boolean nativeViewResolved;
 
 	private List<MemoryBlockDB> mappedBlocks; // list of mapped blocks which map onto this block
 
@@ -81,6 +89,7 @@ public class MemoryBlockDB implements MemoryBlock {
 		Collections.sort(list);
 		subBlocks = list;
 		mappedBlocks = null;
+		nativeImageStale = true;
 	}
 
 	/**
@@ -433,6 +442,12 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	public byte getByte(long offset) throws MemoryAccessException {
+		if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+			byte[] one = new byte[1];
+			if (readNative(offset, one, 0, 1) == 1) {
+				return one[0];
+			}
+		}
 		SubMemoryBlock subBlock = getSubBlock(offset);
 		try {
 			return subBlock.getByte(offset);
@@ -455,6 +470,12 @@ public class MemoryBlockDB implements MemoryBlock {
 
 		len = (int) Math.min(len, length - offset);
 
+		if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+			if (readNative(offset, b, off, len) == len) {
+				return len;
+			}
+		}
+
 		int totalCopied = 0;
 
 		try {
@@ -470,6 +491,180 @@ public class MemoryBlockDB implements MemoryBlock {
 		}
 
 		return totalCopied;
+	}
+
+	/**
+	 * Returns whether the native resolver may serve reads of this block: the switch is on, the
+	 * kernel is loaded, a native buffer manager exists, and the block is a plain initialized
+	 * block.  A block whose first sub-block is uninitialized or mapped never qualifies, because
+	 * the Java path owns those semantics.
+	 * 
+	 * @return true if reads of this block may be attempted through the native resolver
+	 */
+	private boolean isNativeReadAvailable() {
+		if (!MemoryMapDB.isNativeMemSwitchOn()) {
+			return false;
+		}
+		if (memMap.getNativeBufferMgrHandle() == 0) {
+			return false;
+		}
+		if (!isInitialized() || isMapped()) {
+			return false;
+		}
+		return getNativeView() != null;
+	}
+
+	/**
+	 * Returns whether a range may be served by the kernel.  A span that is uninitialized or
+	 * mapped forces the Java path: the kernel answers an uninitialized span with zeros, which is
+	 * not what the Java path reports, and a mapped span reads through this memory map instead of
+	 * through a buffer.  A file-bytes span is allowed to go to the kernel, because the kernel
+	 * counts those bytes as a gap and refuses the read, which is the expected answer.
+	 * 
+	 * @param offset offset of the read within this block
+	 * @param len length of the read
+	 * @return true if the range touches no span that the kernel must not serve
+	 */
+	private boolean canRouteToNative(long offset, int len) {
+		long end = offset + len;
+		int index = indexOfSubBlockAt(offset);
+		if (index < 0) {
+			return false;
+		}
+		for (; index < subBlocks.size(); index++) {
+			SubMemoryBlock subBlock = subBlocks.get(index);
+			if (subBlock.getStartingOffset() >= end) {
+				break;
+			}
+			if (subBlock.isMapped() || !subBlock.isInitialized()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Returns the index of the sub-block that contains the given offset, or -1 if no sub-block
+	 * does.
+	 * 
+	 * @param offset offset within this block
+	 * @return the index of the containing sub-block, or -1
+	 */
+	private int indexOfSubBlockAt(long offset) {
+		int min = 0;
+		int max = subBlocks.size() - 1;
+		while (min <= max) {
+			int index = (min + max) / 2;
+			SubMemoryBlock subBlock = subBlocks.get(index);
+			if (subBlock.contains(offset)) {
+				return index;
+			}
+			if (offset < subBlock.getStartingOffset()) {
+				max = index - 1;
+			}
+			else {
+				min = index + 1;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * Reads a range through the kernel.  The caller falls back to the Java path for any result
+	 * other than the full requested length.
+	 * 
+	 * @param offset offset of the read within this block
+	 * @param b destination array
+	 * @param off destination offset
+	 * @param len requested length
+	 * @return the number of bytes the kernel wrote, or -1 if the caller must read from Java
+	 */
+	private int readNative(long offset, byte[] b, int off, int len) {
+		long mgr = memMap.getNativeBufferMgrHandle();
+		int blockId = (int) id;
+		NativeMemoryView view = getNativeView();
+		if (!pushNativeImage(view, mgr, blockId)) {
+			MemoryMapDB.countMemFallbackWarning();
+			return -1;
+		}
+		int count = view.getInto(mgr, blockId, offset, b, off, len);
+		if (count == len) {
+			return count;
+		}
+		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
+			// expected gap: the range covers bytes that no buffer holds, so the kernel refuses it
+			// before writing anything and the Java path answers from the file-bytes source
+			return -1;
+		}
+		MemoryMapDB.countMemFallbackWarning();
+		// the kernel no longer holds a usable image of this block (-2 for a detached block, -13
+		// for a chain that went away), so the next attempt starts from attach again
+		nativeImageAttached = false;
+		nativeImageStale = true;
+		return -1;
+	}
+
+	/**
+	 * Pushes the current sub-block image to the kernel, attaching it the first time and reloading
+	 * it after a structural change.
+	 * 
+	 * @param view the native resolver
+	 * @param mgr native buffer manager handle
+	 * @param blockId native block id
+	 * @return true if the kernel holds an image of the current sub-block list
+	 */
+	private boolean pushNativeImage(NativeMemoryView view, long mgr, int blockId) {
+		if (nativeImageAttached && !nativeImageStale) {
+			return true;
+		}
+		NativeMemoryView.SubSpec[] subs = buildNativeImage();
+		boolean pushed = nativeImageAttached ? view.reload(mgr, blockId, subs)
+				: view.attach(mgr, blockId, subs);
+		nativeImageStale = !pushed;
+		if (pushed) {
+			nativeImageAttached = true;
+		}
+		return pushed;
+	}
+
+	/**
+	 * Builds the sub-block image the kernel needs: for every sub-block, its persisted type, the
+	 * native chain that holds its bytes, its length and its offset within this block.
+	 * 
+	 * @return the sub-block specs in offset order
+	 */
+	private NativeMemoryView.SubSpec[] buildNativeImage() {
+		NativeMemoryView.SubSpec[] subs = new NativeMemoryView.SubSpec[subBlocks.size()];
+		for (int i = 0; i < subs.length; i++) {
+			SubMemoryBlock subBlock = subBlocks.get(i);
+			subs[i] = new NativeMemoryView.SubSpec(subBlock.getPersistedSubType(),
+				subBlock.getNativeChainId(), subBlock.getLength(), subBlock.getStartingOffset());
+		}
+		return subs;
+	}
+
+	/**
+	 * Drops the kernel's image of this block, so a later read pushes a fresh one.
+	 */
+	private void detachNativeImage() {
+		if (!nativeImageAttached) {
+			return;
+		}
+		NativeMemoryView view = getNativeView();
+		long mgr = memMap.getNativeBufferMgrHandle();
+		if (view != null && mgr != 0) {
+			view.detach(mgr, (int) id);
+		}
+		nativeImageAttached = false;
+		nativeImageStale = true;
+	}
+
+	private static NativeMemoryView getNativeView() {
+		if (!nativeViewResolved) {
+			nativeView = NativeMemoryView.tryLoad();
+			nativeViewResolved = true;
+		}
+		return nativeView;
 	}
 
 	protected long getBlockOffset(Address addr) throws MemoryAccessException {
@@ -550,9 +745,11 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	public void invalidate() {
 		invalid = true;
+		detachNativeImage(); // this block is gone, so the kernel should not keep its image
 	}
 
 	void delete() throws IOException {
+		detachNativeImage();
 		for (SubMemoryBlock subBlock : subBlocks) {
 			subBlock.delete();
 		}
@@ -580,6 +777,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	MemoryBlockDB split(Address addr) throws IOException {
 		lastSubBlock = null;
+		nativeImageStale = true;
 		long offset = addr.subtract(startAddress);
 		long newLength = length - offset;
 
@@ -619,6 +817,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	void initializeBlock(byte initialValue) throws IOException {
 		lastSubBlock = null;
+		nativeImageStale = true;
 		for (SubMemoryBlock subBlock : subBlocks) {
 			subBlock.delete();
 		}
@@ -648,12 +847,14 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	void join(MemoryBlockDB memBlock2) throws IOException {
 		lastSubBlock = null;
+		nativeImageStale = true;
 		length += memBlock2.length;
 		record.setLongValue(MemoryMapDBAdapter.LENGTH_COL, length);
 		int n = subBlocks.size();
 		subBlocks.addAll(memBlock2.subBlocks);
 		possiblyMergeSubBlocks(n - 1, n);
 		sequenceSubBlocks();
+		memBlock2.detachNativeImage();
 		adapter.deleteMemoryBlock(memBlock2);
 		adapter.updateBlockRecord(record);
 
@@ -677,6 +878,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	void uninitializeBlock() throws IOException {
 		lastSubBlock = null;
+		nativeImageStale = true;
 		for (SubMemoryBlock subBlock : subBlocks) {
 			subBlock.delete();
 		}

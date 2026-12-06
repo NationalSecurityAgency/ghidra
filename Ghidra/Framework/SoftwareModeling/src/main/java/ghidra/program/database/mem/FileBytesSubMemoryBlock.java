@@ -40,6 +40,11 @@ class FileBytesSubMemoryBlock extends SubMemoryBlock {
 	}
 
 	@Override
+	protected int getPersistedSubType() {
+		return MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES;
+	}
+
+	@Override
 	public byte getByte(long offsetInMemBlock) throws IOException {
 		long offsetInSubBlock = offsetInMemBlock - subBlockOffset;
 		return fileBytes.getModifiedByte(fileBytesOffset + offsetInSubBlock);

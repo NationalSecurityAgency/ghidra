@@ -195,6 +195,30 @@ abstract class SubMemoryBlock implements Comparable<SubMemoryBlock> {
 	}
 
 	/**
+	 * Returns the sub-block type as it is written to the sub-block record, one of
+	 * {@link MemoryMapDBAdapter#SUB_TYPE_BIT_MAPPED}, {@link MemoryMapDBAdapter#SUB_TYPE_BYTE_MAPPED},
+	 * {@link MemoryMapDBAdapter#SUB_TYPE_BUFFER}, {@link MemoryMapDBAdapter#SUB_TYPE_UNINITIALIZED}
+	 * or {@link MemoryMapDBAdapter#SUB_TYPE_FILE_BYTES}.
+	 * <p>
+	 * Each subclass answers for its own record type.  Reading the type from the subclass, rather
+	 * than from a lookup table keyed by some other property, keeps the native sub-block image in
+	 * agreement with the record that was written for the same sub-block.
+	 * 
+	 * @return the persisted sub-block type for this sub-block
+	 */
+	protected abstract int getPersistedSubType();
+
+	/**
+	 * Returns the id of the native storage chain that holds the bytes of this sub-block, or
+	 * {@code -1} when the bytes do not live in a database buffer.
+	 * 
+	 * @return the native chain id, or -1 if this sub-block has no buffer chain
+	 */
+	protected int getNativeChainId() {
+		return -1;
+	}
+
+	/**
 	 * Returns the {@link MemoryBlockSourceInfo} object for this SubMemoryBlock
 	 * @param block the {@link MemoryBlock} that this block belongs to.
 	 * @return the {@link MemoryBlockSourceInfo} object for this SubMemoryBlock

@@ -18,6 +18,7 @@ package ghidra.program.database.mem;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 import db.DBHandle;
 import ghidra.framework.data.OpenMode;
@@ -47,6 +48,18 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private AddressMapDB addrMap;
 	private MemoryMapDBAdapter adapter;
 	private FileBytesAdapter fileBytesAdapter;
+
+	/**
+	 * The switch that lets memory block reads go through the native resolver instead of the Java
+	 * sub-block classes.  Off by default: the Java path stays the reference implementation.
+	 */
+	static final String NATIVE_MEM_PROPERTY = "ghidra.db.nativeMem.enabled";
+
+	private static volatile String nativeMemSwitchText;
+	private static volatile boolean nativeMemSwitchOn;
+	private static final AtomicLong memFallbackWarnings = new AtomicLong();
+
+	private long nativeBufferMgrHandle;
 
 	private static final DataConverter BIG_ENDIAN = BigEndianDataConverter.INSTANCE;
 	private static final DataConverter LITTLE_ENDIAN = LittleEndianDataConverter.INSTANCE;
@@ -89,6 +102,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+		nativeBufferMgrHandle = handle.getNativeBufferMgrHandle();
 		adapter = MemoryMapDBAdapter.getAdapter(handle, openMode, this, monitor);
 		fileBytesAdapter = FileBytesAdapter.getAdapter(handle, openMode, monitor);
 		initializeBlocks();
@@ -100,12 +114,64 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+		nativeBufferMgrHandle = handle.getNativeBufferMgrHandle();
 	}
 
 	// for testing
 	void init(MemoryMapDBAdapter memoryAdapter, FileBytesAdapter bytesAdapter) {
 		this.adapter = memoryAdapter;
 		this.fileBytesAdapter = bytesAdapter;
+	}
+
+	/**
+	 * Returns the native buffer manager handle captured when this memory map was created, or 0
+	 * when there is no native buffer manager.  The value is taken once, at construction, so a
+	 * reader never sees a handle from a buffer manager that has been replaced.
+	 * 
+	 * @return the native buffer manager handle, or 0 if there is none
+	 */
+	public long getNativeBufferMgrHandle() {
+		return nativeBufferMgrHandle;
+	}
+
+	/**
+	 * Returns whether the native memory resolver switch is on.  The property is parsed once per
+	 * distinct value, so a long running process does not pay for a property lookup on every read
+	 * while a test can still flip it.
+	 * 
+	 * @return true if {@value #NATIVE_MEM_PROPERTY} is set to {@code true}
+	 */
+	static boolean isNativeMemSwitchOn() {
+		String text = System.getProperty(NATIVE_MEM_PROPERTY, "false");
+		boolean on = nativeMemSwitchOn;
+		if (!text.equals(nativeMemSwitchText)) {
+			nativeMemSwitchText = text;
+			on = Boolean.parseBoolean(text);
+			nativeMemSwitchOn = on;
+		}
+		return on;
+	}
+
+	/**
+	 * Returns how many memory block reads fell back to the Java sub-block path because the native
+	 * resolver could not serve them.  An expected gap (bytes that live in a file-bytes source or
+	 * in a mapping, and therefore never in a database buffer) is not counted.
+	 * 
+	 * @return the number of unintended fallbacks since the last reset
+	 */
+	public static long getMemFallbackWarnings() {
+		return memFallbackWarnings.get();
+	}
+
+	/**
+	 * Resets the fallback counter.  For tests only.
+	 */
+	public static void resetMemFallbackWarnings() {
+		memFallbackWarnings.set(0);
+	}
+
+	static void countMemFallbackWarning() {
+		memFallbackWarnings.incrementAndGet();
 	}
 
 	@Override

@@ -45,6 +45,11 @@ class BitMappedSubMemoryBlock extends SubMemoryBlock {
 	}
 
 	@Override
+	protected int getPersistedSubType() {
+		return MemoryMapDBAdapter.SUB_TYPE_BIT_MAPPED;
+	}
+
+	@Override
 	public byte getByte(long offsetInMemBlock) throws MemoryAccessException, IOException {
 		long offsetInSubBlock = offsetInMemBlock - subBlockOffset;
 		if (ioPending) {

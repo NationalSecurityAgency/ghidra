@@ -382,6 +382,19 @@ public class DBHandle {
 	}
 
 	/**
+	 * Returns the handle of the native buffer manager that backs the database buffers, or 0 when
+	 * the native buffer manager is not active in this process.
+	 * <p>
+	 * Layers above the database use this handle to read buffer contents through the native
+	 * resolver without taking a dependency on any internal class of the database package.
+	 * 
+	 * @return the native buffer manager handle, or 0 if there is no native buffer manager
+	 */
+	public long getNativeBufferMgrHandle() {
+		return bufferMgr.getNativeHandle();
+	}
+
+	/**
 	 * Enable and start source file pre-cache if appropriate.
 	 * WARNING! EXPERIMENTAL !!!
 	 */
