@@ -30,13 +30,29 @@
 //! the `FileBytes` hit counter Task 3 publishes. The images live here rather than
 //! in [`super::bmgr::Bm`] because the manager kernel is frozen for this milestone
 //! (and must not learn about `MemoryBlockDB`'s layout), so the store is anchored
-//! to the manager only through the handle it arrived on. The registry is keyed by
-//! the whole `u64` handle, so two managers can never share a store even when a
-//! slot is reused: a reopened program database gets a new generation, hence a new
-//! key, and the old images stay unreachable. Disposing a manager therefore leaves
-//! its images in the registry for the life of the process — M1 accepts that
-//! bounded, non-cross-talk leak rather than reaching into `Bm`'s lifetime rules
-//! from here.
+//! to the manager only through the handle it arrived on.
+//!
+//! The registry is keyed by the whole `u64` handle, and keys are never reused
+//! because slots are not: `insert_bm` hands out `table.next_index` and increments
+//! it monotonically (`ffi_bmgr.rs:180-199`), so a closed or disposed manager's
+//! slot is never given to another manager. The generation half is the constant
+//! `1` today (`ffi_bmgr.rs:184`), so key uniqueness rests on the slot alone;
+//! **if slot reuse is ever introduced, the generation must start incrementing in
+//! the same change**, otherwise two managers would share one store. Because
+//! nothing is reclaimed, a store outlives its manager: the registry grows for the
+//! life of the process, linearly in the number of `gn_bmgr_open` calls and, per
+//! open, in the number of sub-blocks of the whole database
+//! (`O(opens × sub-blocks)`). M1 accepts that growth because it is not a
+//! cross-talk hazard — no key is ever reused, so a dead entry can only be garbage
+//! that no later call can reach.
+//!
+//! There is a deliberate window between the two locks: [`check_handle`] releases
+//! the manager (`with_bm`'s per-handle mutex) before [`stores`] is taken, so a
+//! concurrent `gn_bmgr_close` can land in between and the image is then stored
+//! under a handle that is already dead. That is harmless by construction — the
+//! entry becomes unreachable garbage (see above) and can never serve a read for a
+//! different manager — and it is why the "validate first, then store" order is
+//! kept instead of holding both locks at once.
 //!
 //! # Error codes
 //!
@@ -46,14 +62,24 @@
 //! `GN_E_INTERNAL` (-101) through `ffi_body!`; that is the only other code these
 //! three entry points can return.
 //!
-//! An empty image (`count == 0`, `subs == NULL`) is legal and describes a
-//! zero-length block, which is what `MemoryBlockDB` creates for a block whose
-//! sub-block list is empty. A `count > 0` with a NULL array, an unparseable
-//! `kind`, or a layout [`BlockImage::new`] rejects (hole, overlap, non-positive
-//! `byte_len`, first offset not 0) is `-2`. Two arguments the brief does not list
-//! are rejected as `-2` as well, because neither is a count/pointer pair this
-//! ABI can read safely: a negative `count` (only `0` is the legal empty image)
-//! and an array address that is not a multiple of [`GnMemSub`]'s alignment.
+//! These three codes are a namespace of their own and they collide by value with
+//! the crate-wide table: `-1` is also `GN_E_IO` and `-2` is also `GN_E_EOF`
+//! (`ffi_bmgr.rs:27-31`). The Java shell therefore has to translate per entry
+//! point (`gn_mem_*` → "bad handle" / "bad argument") and must **not** run
+//! `gn_last_error` through the generic `GN_E_IO` / `GN_E_EOF` description
+//! mapping, which would report a stale manager as an I/O failure.
+//!
+//! An empty image (`count == 0`) is legal and describes a zero-length block,
+//! which is what `MemoryBlockDB` creates for a block whose sub-block list is
+//! empty; `subs` is ignored entirely in that case, so a non-NULL array with
+//! `count == 0` is accepted and nothing is read. A `count > 0` with a NULL array,
+//! an unparseable `kind`, or a layout [`BlockImage::new`] rejects (hole, overlap,
+//! non-positive `byte_len`, first offset not 0) is `-2`. Three further arguments
+//! are rejected as `-2` because this ABI cannot read them safely: a negative
+//! `count` (only `0` is the legal empty image), a `count` above [`MAX_SUBS`]
+//! (checked before the array is touched, so a corrupt count can never make this
+//! module read past the caller's buffer), and an array address that is not a
+//! multiple of [`GnMemSub`]'s alignment.
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -66,12 +92,16 @@ use super::mem::{BlockImage, SubBlock, SubKind};
 // `GN_E_INTERNAL` at the *call* site, so this module names them itself.
 use crate::{set_err, GN_E_INTERNAL, GN_OK};
 
-/// Success.
-const GN_MEM_OK: i32 = 0;
 /// The handle does not resolve to a live buffer manager.
 const GN_MEM_BAD_HANDLE: i32 = -1;
 /// An argument is illegal: bad count/pointer pair, unknown `kind`, bad layout.
 const GN_MEM_ILLEGAL_ARG: i32 = -2;
+
+/// Upper bound on the sub-block count one block may push down (1 Mi entries, far
+/// above any real block: the largest Java block is a few GB, i.e. at most a
+/// handful of 4 GiB-sized spans). Checked before the array is read, so a corrupt
+/// or hostile `count` cannot walk past the caller's buffer.
+const MAX_SUBS: usize = 1 << 20;
 
 /// One sub-block as it crosses the ABI, laid out for a Java `Arena`-allocated
 /// array of structs (`#[repr(C)]`: `kind`+`pad` = 4 bytes, then `chain_id`,
@@ -175,9 +205,18 @@ fn decode_image(subs: *const GnMemSub, count: i32) -> Result<BlockImage, i32> {
     if count < 0 {
         return Err(illegal_arg("negative sub-block count"));
     }
+    let count = count as usize;
+    if count > MAX_SUBS {
+        // Bounded *before* the slice exists, so an absurd count is a refusal
+        // rather than a walk past the caller's array.
+        return Err(illegal_arg(&format!(
+            "sub-block count {} exceeds the limit of {}",
+            count, MAX_SUBS
+        )));
+    }
     if count == 0 {
         // Zero-length block: no entries to tile, which `BlockImage::new`
-        // accepts as the empty image.
+        // accepts as the empty image. `subs` is ignored here.
         return BlockImage::new(Vec::new()).map_err(|message| illegal_arg(&message));
     }
     if subs.is_null() {
@@ -186,9 +225,10 @@ fn decode_image(subs: *const GnMemSub, count: i32) -> Result<BlockImage, i32> {
     if subs as usize % std::mem::align_of::<GnMemSub>() != 0 {
         return Err(illegal_arg("misaligned sub-block array"));
     }
-    // Safety: `subs` was checked non-NULL and aligned, and `count > 0`, so the
-    // caller's contract is `count` initialised `GnMemSub` values.
-    let raw = unsafe { slice::from_raw_parts(subs, count as usize) };
+    // Safety: `subs` was checked non-NULL and aligned, and `count` is in
+    // `1..=MAX_SUBS`, so the caller's contract is `count` initialised
+    // `GnMemSub` values.
+    let raw = unsafe { slice::from_raw_parts(subs, count) };
     let mut entries = Vec::with_capacity(raw.len());
     for (index, sub) in raw.iter().enumerate() {
         let kind = match SubKind::from_u8(sub.kind) {
@@ -229,7 +269,7 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
         .or_default()
         .images
         .insert(block_id, image);
-    GN_MEM_OK
+    GN_OK
 }
 
 /* ------------------------------------------------------------------ *
@@ -292,6 +332,36 @@ mod tests {
     use super::*;
     use crate::db::ffi_bmgr::gn_bmgr_open;
 
+    /// One ABI sub-block, spelled out (the `pad` field is explicit so `chain_id`
+    /// lands where Java's `Arena` layout puts it).
+    const fn sub(kind: u8, chain_id: i32, byte_len: i64, block_offset: i64) -> GnMemSub {
+        GnMemSub {
+            kind,
+            pad: [0; 3],
+            chain_id,
+            byte_len,
+            block_offset,
+        }
+    }
+
+    /// `byte_len` and `(chain_id, kind)` of the image stored for `block_id`, or
+    /// `None` when the manager has no such image.
+    ///
+    /// Takes and releases the registry lock in one go, so a caller can never hold
+    /// it across a downcall (which locks the same mutex).
+    fn stored_image(bm: u64, block_id: i32) -> Option<(i64, Vec<(i32, u8)>)> {
+        let registry = stores();
+        let image = registry.get(&bm)?.images.get(&block_id)?;
+        Some((
+            image.byte_len(),
+            image
+                .sub_blocks()
+                .iter()
+                .map(|sub| (sub.chain_id, sub.kind as u8))
+                .collect(),
+        ))
+    }
+
     /// Open a buffer manager the way the `ffi_chained` tests do and hand back its
     /// handle unchanged: the mem ABI takes the full `u64` handle, `bm`.
     ///
@@ -308,14 +378,109 @@ mod tests {
         bm
     }
 
+    /// `ID1`/`ID2` are block ids; `ID3` stays unattached.
+    const ID1: i32 = 1;
+    const ID2: i32 = 2;
+
     #[test]
     fn attach_reload_detach_roundtrip() {
         let h = fresh_handle();
-        let subs = [GnMemSub { kind: 2, pad: [0; 3]  /* 2 = Buffer */, chain_id: 7, byte_len: 64, block_offset: 0 }];
-        assert_eq!(unsafe { gn_mem_attach(h, 1, subs.as_ptr(), 1) }, 0);
-        assert_eq!(unsafe { gn_mem_reload(h, 1, subs.as_ptr(), 1) }, 0);
-        assert_eq!(unsafe { gn_mem_detach(h, 1) }, 0);
-        assert_eq!(unsafe { gn_mem_detach(h, 1) }, 0); // idempotent
+        let subs = [
+            GnMemSub { kind: 2, pad: [0; 3]  /* 2 = Buffer */, chain_id: 7, byte_len: 64, block_offset: 0 },
+            GnMemSub { kind: 3, pad: [0; 3]  /* 3 = Uninitialized */, chain_id: -1, byte_len: 16, block_offset: 64 },
+        ];
+        assert_eq!(unsafe { gn_mem_attach(h, ID1, subs.as_ptr(), 2) }, 0);
+        // The image is really there, decoded from the pushed array: 64 + 16 bytes,
+        // two spans, and each span keeps its own kind and chain id.
+        assert_eq!(
+            stored_image(h, ID1),
+            Some((80, vec![(7, 2), (-1, 3)])),
+            "attach must store the decoded image for its block id"
+        );
+        assert_eq!(unsafe { gn_mem_reload(h, ID1, subs.as_ptr(), 2) }, 0);
+        assert_eq!(
+            stored_image(h, ID1),
+            Some((80, vec![(7, 2), (-1, 3)])),
+            "reload of the same layout must leave the same image"
+        );
+        assert_eq!(unsafe { gn_mem_detach(h, ID1) }, 0);
+        assert_eq!(stored_image(h, ID1), None, "detach must drop the image");
+        assert_eq!(unsafe { gn_mem_detach(h, ID1) }, 0); // idempotent
+    }
+
+    /// Images are keyed by the Java block id and live per manager handle: a
+    /// second block id does not overwrite the first, and a second manager does
+    /// not see either.
+    #[test]
+    fn attach_keys_images_by_block_id_and_manager() {
+        let h = fresh_handle();
+        let one = [sub(2, 7, 64, 0)];
+        let two = [sub(0, 9, 32, 0), sub(4, 11, 32, 32)];
+        assert_eq!(unsafe { gn_mem_attach(h, ID1, one.as_ptr(), 1) }, 0);
+        assert_eq!(unsafe { gn_mem_attach(h, ID2, two.as_ptr(), 2) }, 0);
+        assert_eq!(stored_image(h, ID1), Some((64, vec![(7, 2)])));
+        assert_eq!(stored_image(h, ID2), Some((64, vec![(9, 0), (11, 4)])));
+
+        let other = fresh_handle();
+        assert_eq!(
+            stored_image(other, ID1),
+            None,
+            "a different manager handle must not see this store"
+        );
+        assert_eq!(stored_image(h, 3), None, "no image for an unattached id");
+    }
+
+    /// A successful reload replaces the whole image, and a refused reload keeps
+    /// the previous one (Java calls reload after every structural change, so a
+    /// partial failure must not lose a block's layout).
+    #[test]
+    fn reload_replaces_the_image_and_keeps_it_on_refusal() {
+        let h = fresh_handle();
+        let before = [sub(2, 7, 64, 0), sub(3, -1, 16, 64)];
+        let after = [sub(1, 11, 32, 0)];
+        assert_eq!(unsafe { gn_mem_attach(h, ID1, before.as_ptr(), 2) }, 0);
+        assert_eq!(stored_image(h, ID1), Some((80, vec![(7, 2), (-1, 3)])));
+
+        assert_eq!(unsafe { gn_mem_reload(h, ID1, after.as_ptr(), 1) }, 0);
+        assert_eq!(
+            stored_image(h, ID1),
+            Some((32, vec![(11, 1)])),
+            "reload must replace the image, not merge or keep the old one"
+        );
+
+        // Refused reload (`count > 0` with a NULL array) changes nothing.
+        assert_eq!(unsafe { gn_mem_reload(h, ID1, std::ptr::null(), 3) }, -2);
+        assert_eq!(
+            stored_image(h, ID1),
+            Some((32, vec![(11, 1)])),
+            "a refused reload must leave the previous image in place"
+        );
+    }
+
+    /// An empty image is legal and its pointer is ignored; the block stays
+    /// attached with zero length.
+    #[test]
+    fn empty_image_is_legal_and_ignores_the_pointer() {
+        let h = fresh_handle();
+        let ignored = [sub(2, 7, 64, 0)];
+        assert_eq!(unsafe { gn_mem_attach(h, ID1, ignored.as_ptr(), 0) }, 0);
+        assert_eq!(stored_image(h, ID1), Some((0, vec![])));
+    }
+
+    /// The handle is checked before the arguments, so a dead handle never shows
+    /// up as a bad argument (and `detach` really does check it).
+    #[test]
+    fn handle_is_checked_before_arguments() {
+        assert_eq!(
+            unsafe { gn_mem_attach(u64::MAX, ID1, std::ptr::null(), 3) },
+            -1
+        );
+        // Legal arguments, impossible handle: still `-1`.
+        assert_eq!(
+            unsafe { gn_mem_reload(u64::MAX, ID1, std::ptr::null(), 0) },
+            -1
+        );
+        assert_eq!(unsafe { gn_mem_detach(u64::MAX, ID1) }, -1);
     }
 
     #[test]
@@ -323,7 +488,43 @@ mod tests {
         // `-1` is not a representable `u64` handle, so the brief's "impossible
         // handle" is spelled `u64::MAX`: slot `u32::MAX` was never allocated, so
         // `lookup_cell` refuses it exactly like a closed or disposed manager.
-        assert_eq!(unsafe { gn_mem_attach(u64::MAX, 1, std::ptr::null(), 0) }, -1);
-        assert_eq!(unsafe { gn_mem_attach(fresh_handle(), 1, std::ptr::null(), 3) }, -2);
+        assert_eq!(
+            unsafe { gn_mem_attach(u64::MAX, ID1, std::ptr::null(), 0) },
+            -1
+        );
+        assert_eq!(
+            unsafe { gn_mem_attach(fresh_handle(), ID1, std::ptr::null(), 3) },
+            -2
+        );
+    }
+
+    /// Everything `decode_image` refuses is `-2`: a hole, an unknown kind, a
+    /// negative count and an absurd count. The last one must be refused before
+    /// the array is read (the array here holds a single element).
+    #[test]
+    fn attach_rejects_bad_layouts_and_counts() {
+        let h = fresh_handle();
+        let holed = [sub(2, 7, 64, 0), sub(2, 8, 16, 80)];
+        assert_eq!(unsafe { gn_mem_attach(h, ID1, holed.as_ptr(), 2) }, -2);
+        assert_eq!(
+            stored_image(h, ID1),
+            None,
+            "a refused layout stores nothing"
+        );
+
+        let unknown_kind = [sub(5, 7, 64, 0)];
+        assert_eq!(
+            unsafe { gn_mem_attach(h, ID1, unknown_kind.as_ptr(), 1) },
+            -2
+        );
+
+        let one = [sub(2, 7, 64, 0)];
+        assert_eq!(unsafe { gn_mem_attach(h, ID1, one.as_ptr(), -1) }, -2);
+        assert_eq!(
+            unsafe { gn_mem_attach(h, ID1, one.as_ptr(), MAX_SUBS as i32 + 1) },
+            -2,
+            "a count above MAX_SUBS must be refused before the array is read"
+        );
+        assert_eq!(stored_image(h, ID1), None);
     }
 }
