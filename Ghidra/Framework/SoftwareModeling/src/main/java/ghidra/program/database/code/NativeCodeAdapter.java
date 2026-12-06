@@ -16,6 +16,7 @@
 package ghidra.program.database.code;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -309,6 +310,169 @@ final class NativeCodeAdapter {
 		DataDB data = factory.instantiateData(key, row.datatypeId());
 		cache.add(data);
 		return data;
+	}
+
+	/* ==================== comments ==================== */
+
+	/**
+	 * Read one comment column. A missing record and a null column both yield
+	 * {@code null}; an empty column yields {@code ""}, matching
+	 * {@code DBRecord.getString(int)}.
+	 * @param key encoded address key
+	 * @param type comment type (its ordinal is the table column)
+	 * @return the comment text or {@code null}
+	 * @throws IOException on a projection failure
+	 */
+	String getComment(long key, CommentType type) throws IOException {
+		NativeCodeView.Comment row = comment(key);
+		if (!row.found()) {
+			return null;
+		}
+		byte[] column = switch (type) {
+			case EOL -> row.eol();
+			case PRE -> row.pre();
+			case POST -> row.post();
+			case PLATE -> row.plate();
+			case REPEATABLE -> row.repeatable();
+		};
+		return column == null ? null : new String(column, StandardCharsets.UTF_8);
+	}
+
+	private NativeCodeView.Comment comment(long key) throws IOException {
+		NativeCodeView.Comment row = view.commentGet(key);
+		++nativePointReads;
+		return row;
+	}
+
+	/* ==================== prototypes ==================== */
+
+	/** One projected {@code Prototypes} row, independent of the FFI record type. */
+	record ProtoRow(long protoId, long addressKey, byte[] bytes, boolean inDelaySlot) {
+	}
+
+	/** One projected {@code ContextTable} row; {@code found=false} means no record. */
+	record ContextRow(long protoId, String value, boolean found) {
+	}
+
+	/**
+	 * Stream every prototype row into a {@link PrototypeManager}. The manager
+	 * decides whether the language may parse it; this method only projects rows.
+	 * @param pm manager that owns the prototype arrays
+	 * @throws IOException on a projection failure
+	 */
+	void loadPrototypes(PrototypeManager pm) throws IOException {
+		streamPrototypes(row -> pm.addNativePrototype(row.protoId(), row.bytes(), row.addressKey(),
+			row.inDelaySlot()));
+	}
+
+	/**
+	 * @return every prototype row in ascending prototype-ID order
+	 * @throws IOException on a projection failure
+	 */
+	List<ProtoRow> prototypeRows() throws IOException {
+		List<ProtoRow> rows = new ArrayList<>();
+		streamPrototypes(rows::add);
+		return rows;
+	}
+
+	private void streamPrototypes(ProtoSink sink) throws IOException {
+		try (NativeCodeView.ProtoCursor it = view.protoIter(fullRanges())) {
+			while (true) {
+				NativeCodeView.Proto[] batch = it.next(BATCH);
+				++nativeIterationBatches;
+				if (batch.length == 0) {
+					break;
+				}
+				nativeIterationRows += batch.length;
+				for (NativeCodeView.Proto row : batch) {
+					if (row.found()) {
+						sink.accept(new ProtoRow(row.protoId(), row.address(), row.bytes(),
+							row.inDelaySlot()));
+					}
+				}
+				if (!it.hasMore()) {
+					break;
+				}
+			}
+		}
+	}
+
+	/** @return the stored byte length for a prototype, or 0 when absent */
+	int getPrototypeLength(long protoId) throws IOException {
+		NativeCodeView.Proto row = view.protoGet(protoId);
+		++nativePointReads;
+		return (row.found() && row.bytes() != null) ? row.bytes().length : 0;
+	}
+
+	/* ==================== context ==================== */
+
+	/**
+	 * Stream the register context strings into the manager before prototypes are
+	 * parsed, so parsing never falls back to the Java context table.
+	 * @param pm manager that owns the prototype arrays
+	 * @throws IOException on a projection failure
+	 */
+	void loadContextTable(PrototypeManager pm) throws IOException {
+		try (NativeCodeView.ContextCursor it = view.contextIter(fullRanges())) {
+			while (true) {
+				NativeCodeView.Context[] batch = it.next(BATCH);
+				++nativeIterationBatches;
+				if (batch.length == 0) {
+					break;
+				}
+				nativeIterationRows += batch.length;
+				for (NativeCodeView.Context row : batch) {
+					if (row.found()) {
+						String value = row.context() == null ? null
+								: new String(row.context(), StandardCharsets.UTF_8);
+						pm.addNativeContext(row.key(), value);
+					}
+				}
+				if (!it.hasMore()) {
+					break;
+				}
+			}
+		}
+	}
+
+	/**
+	 * @return every context row in ascending prototype-ID order
+	 * @throws IOException on a projection failure
+	 */
+	List<ContextRow> contextRows() throws IOException {
+		List<ContextRow> rows = new ArrayList<>();
+		try (NativeCodeView.ContextCursor it = view.contextIter(fullRanges())) {
+			while (true) {
+				NativeCodeView.Context[] batch = it.next(BATCH);
+				++nativeIterationBatches;
+				if (batch.length == 0) {
+					break;
+				}
+				nativeIterationRows += batch.length;
+				for (NativeCodeView.Context row : batch) {
+					String value = row.context() == null ? null
+							: new String(row.context(), StandardCharsets.UTF_8);
+					rows.add(new ContextRow(row.key(), value, row.found()));
+				}
+				if (!it.hasMore()) {
+					break;
+				}
+			}
+		}
+		return rows;
+	}
+
+	/**
+	 * Prototype and context tables are keyed by prototype ID, not by address, so
+	 * their cursor covers the entire key domain.
+	 * @return a single full-range pair
+	 */
+	private static long[] fullRanges() {
+		return new long[] { Long.MIN_VALUE, Long.MAX_VALUE };
+	}
+
+	private interface ProtoSink {
+		void accept(ProtoRow row);
 	}
 
 	/* ==================== key-range plans ==================== */

@@ -17,23 +17,27 @@ package ghidra.program.database.code;
 
 import static org.junit.Assert.*;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.*;
 
+import db.DBRecord;
 import db.NativeCodeView;
+import db.RecordIterator;
+import db.Table;
 import generic.test.AbstractGenericTest;
+import ghidra.framework.data.OpenMode;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.*;
 import ghidra.program.model.data.WordDataType;
-import ghidra.program.model.lang.InstructionPrototype;
-import ghidra.program.model.lang.ProcessorContext;
-import ghidra.program.model.lang.ProgramProcessorContext;
+import ghidra.program.model.lang.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.DumbMemBufferImpl;
 import ghidra.program.model.mem.MemBuffer;
 import ghidra.test.ToyProgramBuilder;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * LS-2 code-M1 Task 8 differential test: instruction and data point reads,
@@ -77,6 +81,10 @@ public class CodeProjectionRowEquivalenceTest extends AbstractGenericTest {
 		listing.createData(addr(0x1020), new WordDataType());
 		listing.createData(addr(0x1030), new WordDataType());
 		listing.setComment(addr(0x1000), CommentType.EOL, "eol comment");
+		listing.setComment(addr(0x1000), CommentType.PRE, "");
+		listing.setComment(addr(0x1000), CommentType.POST, "中文");
+		listing.setComment(addr(0x1000), CommentType.PLATE, "plate");
+		listing.setComment(addr(0x1002), CommentType.REPEATABLE, "rep");
 
 		codeMgr = program.getCodeManager();
 		adapter = codeMgr.createNativeCodeAdapterForTest();
@@ -176,6 +184,144 @@ public class CodeProjectionRowEquivalenceTest extends AbstractGenericTest {
 		AddressSetView set = new AddressSet(addr(0x1000), addr(0x1040));
 		compareData(codeMgr.getDefinedData(set, true), adapter.iterateData(set, true));
 		compareData(codeMgr.getDefinedData(set, false), adapter.iterateData(set, false));
+	}
+
+	@Test
+	public void commentColumnsMatchJavaRows() throws Exception {
+		Table comments = program.getDBHandle().getTable(CommentsDBAdapter.COMMENTS_TABLE_NAME);
+		RecordIterator it = comments.iterator();
+		int rows = 0;
+		while (it.hasNext()) {
+			DBRecord rec = it.next();
+			long key = rec.getKey();
+			for (CommentType type : CommentType.values()) {
+				assertEquals("comment " + key + " " + type, rec.getString(type.ordinal()),
+					adapter.getComment(key, type));
+			}
+			++rows;
+		}
+		assertTrue("fixture must contain comments", rows > 0);
+	}
+
+	@Test
+	public void prototypeColumnsMatchJavaRows() throws Exception {
+		Table protos = program.getDBHandle().getTable(PrototypeManager.PROTO_TABLE_NAME);
+		List<NativeCodeAdapter.ProtoRow> projected = adapter.prototypeRows();
+		RecordIterator it = protos.iterator();
+		int rows = 0;
+		while (it.hasNext()) {
+			DBRecord rec = it.next();
+			NativeCodeAdapter.ProtoRow row = projected.get(rows);
+			assertEquals("prototype key order", rec.getKey(), row.protoId());
+			assertArrayEquals("prototype bytes " + rec.getKey(),
+				rec.getBinaryData(PrototypeManager.BYTES_COL), row.bytes());
+			assertEquals("prototype address " + rec.getKey(),
+				rec.getLongValue(PrototypeManager.ADDR_COL), row.addressKey());
+			assertEquals("prototype delay " + rec.getKey(),
+				rec.getBooleanValue(PrototypeManager.DELAY_COL), row.inDelaySlot());
+			++rows;
+		}
+		assertEquals("prototype count", rows, projected.size());
+		assertTrue("fixture must contain prototypes", rows > 0);
+	}
+
+	@Test
+	public void contextRowsMatchJavaRows() throws Exception {
+		Table contexts = program.getDBHandle().getTable(PrototypeManager.CONTEXT_TABLE_NAME);
+		// Keys above every real prototype ID exercise null, empty and non-numeric
+		// strings without changing how any prototype parses.
+		long synthetic = maxPrototypeId() + 1000;
+		putContext(contexts, synthetic, "");
+		putContext(contexts, synthetic + 1, null);
+		putContext(contexts, synthetic + 2, "12345");
+
+		List<NativeCodeAdapter.ContextRow> projected = adapter.contextRows();
+		RecordIterator it = contexts.iterator();
+		int rows = 0;
+		while (it.hasNext()) {
+			DBRecord rec = it.next();
+			NativeCodeAdapter.ContextRow row = projected.get(rows);
+			assertEquals("context key order", rec.getKey(), row.protoId());
+			assertTrue("context row found " + rec.getKey(), row.found());
+			assertEquals("context value " + rec.getKey(), rec.getString(0), row.value());
+			++rows;
+		}
+		assertEquals("context count", rows, projected.size());
+		assertTrue("fixture must contain context rows", rows > 0);
+	}
+
+	@Test
+	public void nativePrototypeManagerMatchesJavaPrototypes() throws Exception {
+		PrototypeManager nativePm = new PrototypeManager(program.getDBHandle(),
+			codeMgr.getAddressMap(), OpenMode.UPDATE, TaskMonitor.DUMMY);
+		nativePm.setNativeAdapter(adapter);
+		nativePm.setProgram(program);
+		assertTrue("native prototype stream must be used", adapter.nativeIterationRows() > 0);
+
+		Table protos = program.getDBHandle().getTable(PrototypeManager.PROTO_TABLE_NAME);
+		Table contexts = program.getDBHandle().getTable(PrototypeManager.CONTEXT_TABLE_NAME);
+		RecordIterator it = protos.iterator();
+		int rows = 0;
+		while (it.hasNext()) {
+			DBRecord rec = it.next();
+			int protoId = (int) rec.getKey();
+			InstructionPrototype expected = codeMgr.getInstructionPrototype(protoId);
+			InstructionPrototype actual = nativePm.getPrototype(protoId);
+			assertNotNull("java prototype " + protoId, expected);
+			assertNotNull("native prototype " + protoId, actual);
+			assertFalse("native prototype must parse " + protoId,
+				actual instanceof InvalidPrototype);
+			assertEquals("prototype length " + protoId, expected.getLength(), actual.getLength());
+			assertEquals("prototype delay " + protoId, expected.isInDelaySlot(),
+				actual.isInDelaySlot());
+			assertEquals("prototype length row " + protoId,
+				rec.getBinaryData(PrototypeManager.BYTES_COL).length,
+				nativePm.getOriginalPrototypeLength(protoId));
+			++rows;
+		}
+		assertTrue("fixture must contain prototypes", rows > 0);
+
+		Register base = program.getProgramContext().getBaseContextRegister();
+		if (base == null) {
+			return;
+		}
+		it = protos.iterator();
+		while (it.hasNext()) {
+			int protoId = (int) it.next().getKey();
+			InstructionPrototype actual = nativePm.getPrototype(protoId);
+			DBRecord ctx = contexts.getRecord(protoId);
+			RegisterValue expected = null;
+			if (ctx != null) {
+				String s = ctx.getString(0);
+				BigInteger value = s != null ? new BigInteger(s) : BigInteger.ZERO;
+				expected = new RegisterValue(base, value);
+			}
+			RegisterValue got = nativePm.getOriginalPrototypeContext(actual, base);
+			if (expected == null) {
+				assertNull("context absent " + protoId, got);
+			}
+			else {
+				assertNotNull("context present " + protoId, got);
+				assertEquals("context value " + protoId,
+					expected.getUnsignedValueIgnoreMask(), got.getUnsignedValueIgnoreMask());
+			}
+		}
+	}
+
+	private long maxPrototypeId() throws Exception {
+		Table protos = program.getDBHandle().getTable(PrototypeManager.PROTO_TABLE_NAME);
+		RecordIterator it = protos.iterator();
+		long max = 0;
+		while (it.hasNext()) {
+			max = Math.max(max, it.next().getKey());
+		}
+		return max;
+	}
+
+	private static void putContext(Table table, long key, String value) throws Exception {
+		DBRecord rec = PrototypeManager.REGISTER_SCHEMA.createRecord(key);
+		rec.setString(0, value);
+		table.putRecord(rec);
 	}
 
 	private static void compareInstructions(InstructionIterator expected,
