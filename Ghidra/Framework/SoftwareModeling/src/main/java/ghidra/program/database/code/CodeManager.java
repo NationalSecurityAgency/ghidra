@@ -59,6 +59,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	private ProgramDB program;
 	private PrototypeManager protoMgr;
 	private CodeUnitCache cache;
+	private CodeUnitFactory codeUnitFactory;
 	private ProgramDataTypeManager dataManager;
 	private EquateTable equateTable;
 	private SymbolManager symbolTable;
@@ -95,7 +96,8 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		this.lock = lock;
 		initializeAdapters(openMode, monitor);
 
-		cache = new CodeUnitCache(new CodeUnitFactory(), lock, 1000);
+		codeUnitFactory = new CodeUnitFactory();
+		cache = new CodeUnitCache(codeUnitFactory, lock, 1000);
 		protoMgr = new PrototypeManager(handle, addrMap, openMode, monitor);
 		lengthMgr =
 			new IntPropertyMapDB(dbHandle, openMode, this, null, addrMap, "Lengths", monitor);
@@ -3377,6 +3379,20 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			return new InstructionDB(CodeManager.this, address, addr, proto, flags);
 		}
 
+		/**
+		 * Construct a projected instruction without a {@link DBRecord}. Used only
+		 * by {@link NativeCodeAdapter}.
+		 * @param addr encoded address key
+		 * @param protoID prototype ID from the projected row
+		 * @param flags instruction flags from the projected row
+		 * @return the new instruction object
+		 */
+		InstructionDB instantiateInstruction(long addr, int protoID, byte flags) {
+			Address address = addrMap.decodeAddress(addr);
+			InstructionPrototype proto = protoMgr.getPrototype(protoID);
+			return new InstructionDB(CodeManager.this, address, addr, proto, flags);
+		}
+
 		private DataDB instantiateData(DBRecord rec) {
 			long addr = rec.getKey();
 			Address address = addrMap.decodeAddress(addr);
@@ -3384,10 +3400,44 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			DataType dt = dataManager.getDataType(datatypeID);
 			return new DataDB(CodeManager.this, addr, address, addr, dt);
 		}
+
+		/**
+		 * Construct projected data without a {@link DBRecord}. Used only by
+		 * {@link NativeCodeAdapter}.
+		 * @param addr encoded address key
+		 * @param datatypeID data type ID from the projected row
+		 * @return the new data object
+		 */
+		DataDB instantiateData(long addr, long datatypeID) {
+			Address address = addrMap.decodeAddress(addr);
+			DataType dt = dataManager.getDataType(datatypeID);
+			return new DataDB(CodeManager.this, addr, address, addr, dt);
+		}
 	}
 
 	Lock getLock() {
 		return lock;
+	}
+
+	/**
+	 * Build a projection adapter that shares this manager's object cache.
+	 * @return the adapter, or {@code null} when the feature is off or a code
+	 *         table is not native
+	 */
+	NativeCodeAdapter createNativeCodeAdapter() {
+		return NativeCodeAdapter.bind(dbHandle, addrMap, this, codeUnitFactory, cache);
+	}
+
+	/**
+	 * Build a differential adapter with its own object cache so a test can
+	 * compare projected rows against the Java path without sharing instances.
+	 * @return the adapter, or {@code null} when the feature is off or a code
+	 *         table is not native
+	 */
+	NativeCodeAdapter createNativeCodeAdapterForTest() {
+		CodeUnitFactory factory = new CodeUnitFactory();
+		CodeUnitCache testCache = new CodeUnitCache(factory, lock, 1000);
+		return NativeCodeAdapter.bind(dbHandle, addrMap, this, factory, testCache);
 	}
 
 }

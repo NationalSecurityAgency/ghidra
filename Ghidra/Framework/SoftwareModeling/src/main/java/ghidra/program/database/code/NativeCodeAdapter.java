@@ -1,0 +1,568 @@
+/* ###
+ * IP: GHIDRA
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package ghidra.program.database.code;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+import db.NativeCodeView;
+import db.Table;
+import ghidra.program.database.map.AddressMap;
+import ghidra.program.model.address.*;
+import ghidra.program.model.listing.*;
+import ghidra.util.Msg;
+
+/**
+ * The single projection adapter for the ProgramDB code tables (LS-2 code-M1).
+ * <p>
+ * This class is the only place in {@code ghidra.program.database.code} that talks
+ * to {@link db.NativeCodeView}. It translates an address key into a projected row
+ * and lets {@link CodeManager.CodeUnitFactory} construct the public object. It
+ * deliberately holds no storage semantics of its own: no record decoding, no
+ * page cache and no address-key arithmetic beyond the plan produced by
+ * {@link AddressMap#getKeyRanges(AddressSetView, boolean, boolean)}.
+ * <p>
+ * Iteration uses the native multi-range cursors. Forward iteration streams a
+ * bounded batch; reverse iteration materialises the ascending rows and replays
+ * them in reverse because the M1 cursor only scans forward. The equivalence
+ * contract is row content and order, not speed.
+ */
+final class NativeCodeAdapter {
+
+	/** Rows requested per cursor downcall. */
+	private static final int BATCH = 256;
+
+	private static final String[] TABLE_NAMES = {
+		"Instructions", "Data", "Comments", "Prototypes", "ContextTable"
+	};
+
+	private final NativeCodeView view;
+	private final AddressMap addrMap;
+	private final CodeManager codeMgr;
+	private final CodeManager.CodeUnitFactory factory;
+	private final CodeUnitCache cache;
+
+	private long nativePointReads;
+	private long nativeIterationBatches;
+	private long nativeIterationRows;
+
+	private NativeCodeAdapter(NativeCodeView view, AddressMap addrMap, CodeManager codeMgr,
+			CodeManager.CodeUnitFactory factory, CodeUnitCache cache) {
+		this.view = view;
+		this.addrMap = addrMap;
+		this.codeMgr = codeMgr;
+		this.factory = factory;
+		this.cache = cache;
+	}
+
+	/**
+	 * Bind the five code tables and return an adapter, or {@code null} when the
+	 * feature is off, the DLL is unavailable or any of the five tables is not
+	 * backed by native storage. A {@code null} result is a whole-feature
+	 * fallback; there is no per-record fallback after this point.
+	 * @param handle database handle holding the five tables
+	 * @param addrMap address map for key-range plans
+	 * @param codeMgr owning code manager
+	 * @param factory object factory for projected rows
+	 * @param cache code unit cache used to preserve object identity
+	 * @return the adapter or {@code null}
+	 */
+	static NativeCodeAdapter bind(db.DBHandle handle, AddressMap addrMap,
+			CodeManager codeMgr, CodeManager.CodeUnitFactory factory, CodeUnitCache cache) {
+		if (!NativeCodeView.isRequested()) {
+			return null;
+		}
+		NativeCodeView view = NativeCodeView.get();
+		if (view == null) {
+			return null;
+		}
+		try {
+			Table[] tables = new Table[TABLE_NAMES.length];
+			for (int i = 0; i < TABLE_NAMES.length; i++) {
+				tables[i] = handle.getTable(TABLE_NAMES[i]);
+				if (tables[i] == null) {
+					Msg.debug(NativeCodeAdapter.class,
+						"native code adapter: table not present: " + TABLE_NAMES[i]);
+					return null;
+				}
+			}
+			view.bind(tables[0], tables[1], tables[2], tables[3], tables[4]);
+			return new NativeCodeAdapter(view, addrMap, codeMgr, factory, cache);
+		}
+		catch (IOException | RuntimeException e) {
+			Msg.debug(NativeCodeAdapter.class,
+				"native code adapter: bind failed, keeping the Java path: " + e);
+			return null;
+		}
+	}
+
+	/* ==================== counters ==================== */
+
+	long nativePointReads() {
+		return nativePointReads;
+	}
+
+	long nativeIterationBatches() {
+		return nativeIterationBatches;
+	}
+
+	long nativeIterationRows() {
+		return nativeIterationRows;
+	}
+
+	/* ==================== instructions ==================== */
+
+	InstructionDB getInstructionAt(long key) throws IOException {
+		NativeCodeView.Inst row = view.instGet(key);
+		++nativePointReads;
+		return row.found() ? instruction(row) : null;
+	}
+
+	InstructionDB getInstructionBefore(Address address) throws IOException {
+		List<KeyRange> ranges = addrMap.getKeyRanges(null, false, false);
+		int index = addrMap.findKeyRange(ranges, address);
+		if (index >= 0) {
+			long key = addrMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				KeyRange range = ranges.get(index);
+				NativeCodeView.Inst row =
+					boundaryInst(range.minKey, range.maxKey, key, false, false);
+				if (row.found()) {
+					return instruction(row);
+				}
+			}
+			--index;
+		}
+		else {
+			index = -index - 2;
+		}
+		for (; index >= 0; --index) {
+			KeyRange range = ranges.get(index);
+			NativeCodeView.Inst row =
+				boundaryInst(range.minKey, range.maxKey, range.maxKey, true, false);
+			if (row.found()) {
+				return instruction(row);
+			}
+		}
+		return null;
+	}
+
+	InstructionDB getInstructionAfter(Address address) throws IOException {
+		List<KeyRange> ranges = addrMap.getKeyRanges(null, false, false);
+		int index = addrMap.findKeyRange(ranges, address);
+		if (index >= 0) {
+			long key = addrMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				KeyRange range = ranges.get(index);
+				NativeCodeView.Inst row =
+					boundaryInst(range.minKey, range.maxKey, key, false, true);
+				if (row.found()) {
+					return instruction(row);
+				}
+			}
+			++index;
+		}
+		else {
+			index = -index - 1;
+		}
+		for (; index < ranges.size(); ++index) {
+			KeyRange range = ranges.get(index);
+			NativeCodeView.Inst row =
+				boundaryInst(range.minKey, range.maxKey, range.minKey, true, true);
+			if (row.found()) {
+				return instruction(row);
+			}
+		}
+		return null;
+	}
+
+	InstructionIterator iterateInstructions(Address start, boolean forward) throws IOException {
+		return new ProjectedInstructionIterator(startRanges(start, forward), forward);
+	}
+
+	InstructionIterator iterateInstructions(AddressSetView set, boolean forward)
+			throws IOException {
+		return new ProjectedInstructionIterator(setRanges(set), forward);
+	}
+
+	private NativeCodeView.Inst boundaryInst(long min, long max, long start, boolean inclusive,
+			boolean forward) throws IOException {
+		NativeCodeView.Inst row = view.instBoundary(min, max, start, inclusive, forward);
+		++nativePointReads;
+		return row;
+	}
+
+	private InstructionDB instruction(NativeCodeView.Inst row) {
+		long key = row.key();
+		CodeUnitDB cached = cache.getRaw(key);
+		if (cached instanceof InstructionDB instruction && instruction.isValid()) {
+			return instruction;
+		}
+		InstructionDB instruction = factory.instantiateInstruction(key, row.protoId(), row.flags());
+		cache.add(instruction);
+		return instruction;
+	}
+
+	/* ==================== data ==================== */
+
+	DataDB getDataAt(long key) throws IOException {
+		NativeCodeView.DataRow row = view.dataGet(key);
+		++nativePointReads;
+		return row.found() ? data(row) : null;
+	}
+
+	DataDB getDataBefore(Address address) throws IOException {
+		List<KeyRange> ranges = addrMap.getKeyRanges(null, false, false);
+		int index = addrMap.findKeyRange(ranges, address);
+		if (index >= 0) {
+			long key = addrMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				KeyRange range = ranges.get(index);
+				NativeCodeView.DataRow row =
+					boundaryData(range.minKey, range.maxKey, key, false, false);
+				if (row.found()) {
+					return data(row);
+				}
+			}
+			--index;
+		}
+		else {
+			index = -index - 2;
+		}
+		for (; index >= 0; --index) {
+			KeyRange range = ranges.get(index);
+			NativeCodeView.DataRow row =
+				boundaryData(range.minKey, range.maxKey, range.maxKey, true, false);
+			if (row.found()) {
+				return data(row);
+			}
+		}
+		return null;
+	}
+
+	DataDB getDataAfter(Address address) throws IOException {
+		List<KeyRange> ranges = addrMap.getKeyRanges(null, false, false);
+		int index = addrMap.findKeyRange(ranges, address);
+		if (index >= 0) {
+			long key = addrMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				KeyRange range = ranges.get(index);
+				NativeCodeView.DataRow row =
+					boundaryData(range.minKey, range.maxKey, key, false, true);
+				if (row.found()) {
+					return data(row);
+				}
+			}
+			++index;
+		}
+		else {
+			index = -index - 1;
+		}
+		for (; index < ranges.size(); ++index) {
+			KeyRange range = ranges.get(index);
+			NativeCodeView.DataRow row =
+				boundaryData(range.minKey, range.maxKey, range.minKey, true, true);
+			if (row.found()) {
+				return data(row);
+			}
+		}
+		return null;
+	}
+
+	DataIterator iterateData(Address start, boolean forward) throws IOException {
+		return new ProjectedDataIterator(startRanges(start, forward), forward);
+	}
+
+	DataIterator iterateData(AddressSetView set, boolean forward) throws IOException {
+		return new ProjectedDataIterator(setRanges(set), forward);
+	}
+
+	private NativeCodeView.DataRow boundaryData(long min, long max, long start, boolean inclusive,
+			boolean forward) throws IOException {
+		NativeCodeView.DataRow row = view.dataBoundary(min, max, start, inclusive, forward);
+		++nativePointReads;
+		return row;
+	}
+
+	private DataDB data(NativeCodeView.DataRow row) {
+		long key = row.key();
+		CodeUnitDB cached = cache.getRaw(key);
+		if (cached instanceof DataDB data && data.isValid()) {
+			return data;
+		}
+		DataDB data = factory.instantiateData(key, row.datatypeId());
+		cache.add(data);
+		return data;
+	}
+
+	/* ==================== key-range plans ==================== */
+
+	/**
+	 * Range plan for {@code getRecords(Address, forward)}. The first (forward) or
+	 * last (reverse) range is clamped by the anchor key exactly like
+	 * {@code AddressKeyRecordIterator}.
+	 */
+	private long[] startRanges(Address start, boolean forward) {
+		List<KeyRange> ranges = addrMap.getKeyRanges(null, false, false);
+		if (ranges.isEmpty()) {
+			return new long[0];
+		}
+		int index = addrMap.findKeyRange(ranges, start);
+		if (forward) {
+			int first = index >= 0 ? index : -index - 1;
+			if (first >= ranges.size()) {
+				return new long[0];
+			}
+			long low = ranges.get(first).minKey;
+			if (index >= 0) {
+				long key = addrMap.getKey(start, false);
+				if (key != AddressMap.INVALID_ADDRESS_KEY) {
+					low = Math.max(low, key);
+				}
+			}
+			return pairs(ranges, first, ranges.size() - 1, low, ranges.get(ranges.size() - 1).maxKey);
+		}
+		int last = index >= 0 ? index : -index - 2;
+		if (last < 0) {
+			return new long[0];
+		}
+		long high = ranges.get(last).maxKey;
+		if (index >= 0) {
+			long key = addrMap.getKey(start, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				high = Math.min(high, key);
+			}
+		}
+		return pairs(ranges, 0, last, ranges.get(0).minKey, high);
+	}
+
+	private long[] setRanges(AddressSetView set) {
+		if (set == null) {
+			return pairs(addrMap.getKeyRanges(null, false, false), 0,
+				Integer.MAX_VALUE, Long.MIN_VALUE, Long.MAX_VALUE);
+		}
+		return pairs(addrMap.getKeyRanges(set, false, false), 0, Integer.MAX_VALUE, Long.MIN_VALUE,
+			Long.MAX_VALUE);
+	}
+
+	private static long[] pairs(List<KeyRange> ranges, int first, int last, long low, long high) {
+		int lastIndex = Math.min(last, ranges.size() - 1);
+		if (first > lastIndex) {
+			return new long[0];
+		}
+		int count = lastIndex - first + 1;
+		long[] out = new long[count * 2];
+		for (int i = 0; i < count; i++) {
+			KeyRange range = ranges.get(first + i);
+			out[2 * i] = (i == 0) ? Math.max(range.minKey, low) : range.minKey;
+			out[2 * i + 1] = (first + i == lastIndex) ? Math.min(range.maxKey, high) : range.maxKey;
+		}
+		return out;
+	}
+
+	/* ==================== iterators ==================== */
+
+	private final class ProjectedInstructionIterator implements InstructionIterator {
+		private final boolean forward;
+		private final ArrayDeque<InstructionDB> buffer = new ArrayDeque<>();
+		private NativeCodeView.InstCursor cursor;
+		private boolean finished;
+
+		ProjectedInstructionIterator(long[] ranges, boolean forward) throws IOException {
+			this.forward = forward;
+			if (ranges.length == 0) {
+				finished = true;
+				return;
+			}
+			if (forward) {
+				cursor = view.instIter(ranges);
+			}
+			else {
+				fillReverse(ranges);
+			}
+		}
+
+		private void fillReverse(long[] ranges) throws IOException {
+			List<InstructionDB> rows = new ArrayList<>();
+			try (NativeCodeView.InstCursor it = view.instIter(ranges)) {
+				while (true) {
+					NativeCodeView.Inst[] batch = it.next(BATCH);
+					++nativeIterationBatches;
+					if (batch.length == 0) {
+						break;
+					}
+					nativeIterationRows += batch.length;
+					for (NativeCodeView.Inst row : batch) {
+						rows.add(instruction(row));
+					}
+				}
+			}
+			for (int i = rows.size() - 1; i >= 0; --i) {
+				buffer.add(rows.get(i));
+			}
+			finished = true;
+		}
+
+		private void fill() {
+			if (finished || !buffer.isEmpty()) {
+				return;
+			}
+			try {
+				while (buffer.isEmpty() && cursor != null) {
+					NativeCodeView.Inst[] batch = cursor.next(BATCH);
+					++nativeIterationBatches;
+					if (batch.length == 0) {
+						cursor.close();
+						cursor = null;
+						finished = true;
+						break;
+					}
+					nativeIterationRows += batch.length;
+					for (NativeCodeView.Inst row : batch) {
+						buffer.add(instruction(row));
+					}
+					if (!cursor.hasMore()) {
+						cursor.close();
+						cursor = null;
+						finished = true;
+					}
+				}
+			}
+			catch (IOException e) {
+				codeMgr.dbError(e);
+				finished = true;
+			}
+		}
+
+		@Override
+		public boolean hasNext() {
+			fill();
+			return !buffer.isEmpty();
+		}
+
+		@Override
+		public Instruction next() {
+			fill();
+			return buffer.poll();
+		}
+
+		@Override
+		public void remove() {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public Iterator<Instruction> iterator() {
+			return this;
+		}
+	}
+
+	private final class ProjectedDataIterator implements DataIterator {
+		private final ArrayDeque<DataDB> buffer = new ArrayDeque<>();
+		private NativeCodeView.DataCursor cursor;
+		private boolean finished;
+
+		ProjectedDataIterator(long[] ranges, boolean forward) throws IOException {
+			if (ranges.length == 0) {
+				finished = true;
+				return;
+			}
+			if (forward) {
+				cursor = view.dataIter(ranges);
+			}
+			else {
+				fillReverse(ranges);
+			}
+		}
+
+		private void fillReverse(long[] ranges) throws IOException {
+			List<DataDB> rows = new ArrayList<>();
+			try (NativeCodeView.DataCursor it = view.dataIter(ranges)) {
+				while (true) {
+					NativeCodeView.DataRow[] batch = it.next(BATCH);
+					++nativeIterationBatches;
+					if (batch.length == 0) {
+						break;
+					}
+					nativeIterationRows += batch.length;
+					for (NativeCodeView.DataRow row : batch) {
+						rows.add(data(row));
+					}
+				}
+			}
+			for (int i = rows.size() - 1; i >= 0; --i) {
+				buffer.add(rows.get(i));
+			}
+			finished = true;
+		}
+
+		private void fill() {
+			if (finished || !buffer.isEmpty()) {
+				return;
+			}
+			try {
+				while (buffer.isEmpty() && cursor != null) {
+					NativeCodeView.DataRow[] batch = cursor.next(BATCH);
+					++nativeIterationBatches;
+					if (batch.length == 0) {
+						cursor.close();
+						cursor = null;
+						finished = true;
+						break;
+					}
+					nativeIterationRows += batch.length;
+					for (NativeCodeView.DataRow row : batch) {
+						buffer.add(data(row));
+					}
+					if (!cursor.hasMore()) {
+						cursor.close();
+						cursor = null;
+						finished = true;
+					}
+				}
+			}
+			catch (IOException e) {
+				codeMgr.dbError(e);
+				finished = true;
+			}
+		}
+
+		@Override
+		public boolean hasNext() {
+			fill();
+			return !buffer.isEmpty();
+		}
+
+		@Override
+		public Data next() {
+			fill();
+			return buffer.poll();
+		}
+
+		@Override
+		public void remove() {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public Iterator<Data> iterator() {
+			return this;
+		}
+	}
+}
