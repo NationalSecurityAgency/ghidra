@@ -12,18 +12,8 @@ Thumbs.db
 .DS_Store
 .svn
 
-/*/*/*/*/*/bin/
-/*/*/*/*/*/build/
-/*/*/*/*/bin/
-/*/*/*/*/build/
-/*/*/*/bin/
-/*/*/*/build/
-/*/*/bin/
-/*/*/build/
-/*/bin/
-/*/build/
-/build/
-/bin/
+build/
+bin/
 
 **/dist
 
