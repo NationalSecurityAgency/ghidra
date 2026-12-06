@@ -45,9 +45,12 @@ public class MemoryBlockDB implements MemoryBlock {
 	private SubMemoryBlock lastSubBlock;
 
 	// native read state: the sub-block image the kernel holds for this block, when one has been
-	// pushed, and whether it still describes the current sub-block list
+	// pushed, whether it still describes the current sub-block list, the manager handle the image
+	// was pushed under, and whether this block has been given up on until it changes shape
 	private volatile boolean nativeImageStale = true;
 	private volatile boolean nativeImageAttached;
+	private volatile long nativeImageHandle;
+	private volatile boolean nativeUnusable;
 	private static volatile NativeMemoryView nativeView;
 	private static volatile boolean nativeViewResolved;
 
@@ -89,7 +92,7 @@ public class MemoryBlockDB implements MemoryBlock {
 		Collections.sort(list);
 		subBlocks = list;
 		mappedBlocks = null;
-		nativeImageStale = true;
+		markNativeImageDirty();
 	}
 
 	/**
@@ -495,14 +498,14 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	/**
 	 * Returns whether the native resolver may serve reads of this block: the switch is on, the
-	 * kernel is loaded, a native buffer manager exists, and the block is a plain initialized
-	 * block.  A block whose first sub-block is uninitialized or mapped never qualifies, because
-	 * the Java path owns those semantics.
+	 * kernel is loaded, a native buffer manager exists, the block is a plain initialized block,
+	 * and this block has not already been given up on.  A block whose first sub-block is
+	 * uninitialized or mapped never qualifies, because the Java path owns those semantics.
 	 * 
 	 * @return true if reads of this block may be attempted through the native resolver
 	 */
 	private boolean isNativeReadAvailable() {
-		if (!MemoryMapDB.isNativeMemSwitchOn()) {
+		if (nativeUnusable || !memMap.isNativeMemSwitchOn()) {
 			return false;
 		}
 		if (memMap.getNativeBufferMgrHandle() == 0) {
@@ -584,7 +587,7 @@ public class MemoryBlockDB implements MemoryBlock {
 		int blockId = (int) id;
 		NativeMemoryView view = getNativeView();
 		if (!pushNativeImage(view, mgr, blockId)) {
-			MemoryMapDB.countMemFallbackWarning();
+			latchNativeUnusable();
 			return -1;
 		}
 		int count = view.getInto(mgr, blockId, offset, b, off, len);
@@ -592,16 +595,35 @@ public class MemoryBlockDB implements MemoryBlock {
 			return count;
 		}
 		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
-			// expected gap: the range covers bytes that no buffer holds, so the kernel refuses it
-			// before writing anything and the Java path answers from the file-bytes source
+			// expected gap, not a fault: the kernel adds the file-bytes span lengths to its hit
+			// counter first and then refuses the read, writing nothing; the Java path answers
+			// from the file-bytes source and this read is not counted as a fallback
 			return -1;
 		}
-		MemoryMapDB.countMemFallbackWarning();
-		// the kernel no longer holds a usable image of this block (-2 for a detached block, -13
-		// for a chain that went away), so the next attempt starts from attach again
-		nativeImageAttached = false;
-		nativeImageStale = true;
+		latchNativeUnusable();
 		return -1;
+	}
+
+	/**
+	 * Records that the kernel cannot serve this block, and counts that once.  A fault is not
+	 * retried on every read: the kernel answers a permanently unavailable chain with {@code -13}
+	 * and an out-of-range chain offset with {@code -2} for every read of the block, so retrying
+	 * per read would turn one broken image into one doomed attach, one failed read and one warning
+	 * per read, forever.  The latch holds until a structural change gives the block a new image.
+	 */
+	private void latchNativeUnusable() {
+		synchronized (this) {
+			// the image cannot be trusted any more: whatever the kernel reported, the next attempt
+			// has to start from attach
+			nativeImageAttached = false;
+			nativeImageHandle = 0;
+			nativeImageStale = true;
+			if (nativeUnusable) {
+				return;
+			}
+			nativeUnusable = true;
+		}
+		MemoryMapDB.countMemFallbackWarning();
 	}
 
 	/**
@@ -614,17 +636,28 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * @return true if the kernel holds an image of the current sub-block list
 	 */
 	private boolean pushNativeImage(NativeMemoryView view, long mgr, int blockId) {
-		if (nativeImageAttached && !nativeImageStale) {
-			return true;
+		synchronized (this) {
+			boolean sameManager = nativeImageAttached && nativeImageHandle == mgr;
+			if (sameManager && !nativeImageStale) {
+				return true;
+			}
+			NativeMemoryView.SubSpec[] subs = buildNativeImage();
+			// an image pushed under a handle that has since been replaced belongs to a buffer
+			// manager that is gone, so it can only be attached again, never reloaded
+			boolean pushed = sameManager ? view.reload(mgr, blockId, subs)
+					: view.attach(mgr, blockId, subs);
+			if (pushed) {
+				nativeImageAttached = true;
+				nativeImageHandle = mgr;
+				nativeImageStale = false;
+			}
+			else {
+				nativeImageAttached = false;
+				nativeImageHandle = 0;
+				nativeImageStale = true;
+			}
+			return pushed;
 		}
-		NativeMemoryView.SubSpec[] subs = buildNativeImage();
-		boolean pushed = nativeImageAttached ? view.reload(mgr, blockId, subs)
-				: view.attach(mgr, blockId, subs);
-		nativeImageStale = !pushed;
-		if (pushed) {
-			nativeImageAttached = true;
-		}
-		return pushed;
 	}
 
 	/**
@@ -644,19 +677,29 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Drops the kernel's image of this block, so a later read pushes a fresh one.
+	 * Drops the kernel's image of this block, so a later read pushes a fresh one.  The image is
+	 * dropped from the handle it was attached under, which may not be the current handle: after a
+	 * source file switch the old manager is already disposed and the new one never saw this block.
 	 */
 	private void detachNativeImage() {
 		if (!nativeImageAttached) {
 			return;
 		}
 		NativeMemoryView view = getNativeView();
-		long mgr = memMap.getNativeBufferMgrHandle();
+		long mgr = nativeImageHandle;
 		if (view != null && mgr != 0) {
 			view.detach(mgr, (int) id);
 		}
 		nativeImageAttached = false;
+		nativeImageHandle = 0;
 		nativeImageStale = true;
+	}
+
+	private void markNativeImageDirty() {
+		nativeImageStale = true;
+		// a structural change gives the block a new shape, so a fault latched against the old
+		// shape is worth exactly one more attempt
+		nativeUnusable = false;
 	}
 
 	private static NativeMemoryView getNativeView() {
@@ -777,7 +820,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	MemoryBlockDB split(Address addr) throws IOException {
 		lastSubBlock = null;
-		nativeImageStale = true;
+		markNativeImageDirty();
 		long offset = addr.subtract(startAddress);
 		long newLength = length - offset;
 
@@ -817,7 +860,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	void initializeBlock(byte initialValue) throws IOException {
 		lastSubBlock = null;
-		nativeImageStale = true;
+		markNativeImageDirty();
 		for (SubMemoryBlock subBlock : subBlocks) {
 			subBlock.delete();
 		}
@@ -847,7 +890,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	void join(MemoryBlockDB memBlock2) throws IOException {
 		lastSubBlock = null;
-		nativeImageStale = true;
+		markNativeImageDirty();
 		length += memBlock2.length;
 		record.setLongValue(MemoryMapDBAdapter.LENGTH_COL, length);
 		int n = subBlocks.size();
@@ -878,7 +921,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	void uninitializeBlock() throws IOException {
 		lastSubBlock = null;
-		nativeImageStale = true;
+		markNativeImageDirty();
 		for (SubMemoryBlock subBlock : subBlocks) {
 			subBlock.delete();
 		}

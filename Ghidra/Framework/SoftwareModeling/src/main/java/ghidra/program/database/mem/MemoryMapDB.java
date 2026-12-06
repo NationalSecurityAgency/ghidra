@@ -59,7 +59,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private static volatile boolean nativeMemSwitchOn;
 	private static final AtomicLong memFallbackWarnings = new AtomicLong();
 
-	private long nativeBufferMgrHandle;
+	private final DBHandle dbHandle;
+	private final boolean nativeMemEnabled;
 
 	private static final DataConverter BIG_ENDIAN = BigEndianDataConverter.INSTANCE;
 	private static final DataConverter LITTLE_ENDIAN = LittleEndianDataConverter.INSTANCE;
@@ -102,7 +103,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
-		nativeBufferMgrHandle = handle.getNativeBufferMgrHandle();
+		dbHandle = handle;
+		nativeMemEnabled = sampleNativeMemSwitch();
 		adapter = MemoryMapDBAdapter.getAdapter(handle, openMode, this, monitor);
 		fileBytesAdapter = FileBytesAdapter.getAdapter(handle, openMode, monitor);
 		initializeBlocks();
@@ -114,7 +116,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
-		nativeBufferMgrHandle = handle.getNativeBufferMgrHandle();
+		dbHandle = handle;
+		nativeMemEnabled = sampleNativeMemSwitch();
 	}
 
 	// for testing
@@ -124,32 +127,43 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
-	 * Returns the native buffer manager handle captured when this memory map was created, or 0
-	 * when there is no native buffer manager.  The value is taken once, at construction, so a
-	 * reader never sees a handle from a buffer manager that has been replaced.
+	 * Returns the handle of the native buffer manager that backs the database buffers of this
+	 * program, or 0 when there is no native buffer manager.
+	 * <p>
+	 * The handle is asked for on every call rather than remembered, because a save-as replaces
+	 * the native buffer manager behind the same {@link DBHandle}.
 	 * 
-	 * @return the native buffer manager handle, or 0 if there is none
+	 * @return the current native buffer manager handle, or 0 if there is none
 	 */
 	public long getNativeBufferMgrHandle() {
-		return nativeBufferMgrHandle;
+		return dbHandle.getNativeBufferMgrHandle();
 	}
 
 	/**
-	 * Returns whether the native memory resolver switch is on.  The property is parsed once per
-	 * distinct value, so a long running process does not pay for a property lookup on every read
-	 * while a test can still flip it.
+	 * Returns whether the native memory resolver switch was on when this memory map was created.
+	 * <p>
+	 * The property is sampled once per memory map, so the read path does not pay for a property
+	 * lookup.  A test must therefore set the property before opening the program.
 	 * 
-	 * @return true if {@value #NATIVE_MEM_PROPERTY} is set to {@code true}
+	 * @return true if {@value #NATIVE_MEM_PROPERTY} was set to {@code true}
 	 */
-	static boolean isNativeMemSwitchOn() {
+	boolean isNativeMemSwitchOn() {
+		return nativeMemEnabled;
+	}
+
+	/**
+	 * Samples the native memory switch once, remembering the parsed value for the next memory
+	 * map so that memory maps created in the same process agree.
+	 * 
+	 * @return true if the switch is on
+	 */
+	private static boolean sampleNativeMemSwitch() {
 		String text = System.getProperty(NATIVE_MEM_PROPERTY, "false");
-		boolean on = nativeMemSwitchOn;
 		if (!text.equals(nativeMemSwitchText)) {
 			nativeMemSwitchText = text;
-			on = Boolean.parseBoolean(text);
-			nativeMemSwitchOn = on;
+			nativeMemSwitchOn = Boolean.parseBoolean(text);
 		}
-		return on;
+		return nativeMemSwitchOn;
 	}
 
 	/**

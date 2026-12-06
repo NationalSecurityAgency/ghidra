@@ -19,6 +19,7 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -55,20 +56,25 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	private static final long MAX_SUB_BLOCK_SIZE = 16;
 
 	private static NativeMemoryView view;
+	private static String ambientSwitch;
 
 	private MemoryMapDB mem;
 	private MemoryMapDBAdapter adapter;
+	private AddressMapDB addrMap;
+	private Lock lock;
 	private long mgr;
 	private long txID;
 	private DBHandle handle;
 	private AddressFactory addressFactory;
 	private ProgramDB program;
 	private int ptxID;
+	private File savedFile;
 
 	@BeforeClass
 	public static void loadNativeView() {
 		view = NativeMemoryView.tryLoad();
 		assumeTrue("native memory kernel is not available", view != null);
+		ambientSwitch = System.getProperty(SWITCH);
 	}
 
 	@Before
@@ -82,14 +88,8 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		txID = handle.startTransaction();
 
 		addressFactory = language.getAddressFactory();
-		AddressMapDB addrMap = program.getAddressMap();
-		Lock lock = new Lock("Test");
-		mem = new MemoryMapDB(handle, addrMap, true, lock);
-		adapter = new MemoryMapDBAdapterV3(handle, mem, MAX_SUB_BLOCK_SIZE, true);
-		FileBytesAdapter fileBytesAdapter = new FileBytesAdapterV0(handle, true);
-
-		mem.init(adapter, fileBytesAdapter);
-		mem.setDomainObject(program);
+		addrMap = program.getAddressMap();
+		lock = new Lock("Test");
 
 		mgr = handle.getNativeBufferMgrHandle();
 		assumeTrue("native buffer manager is not active in this JVM", mgr != 0);
@@ -100,10 +100,18 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 
 	@After
 	public void tearDown() throws Exception {
-		System.clearProperty(SWITCH);
+		if (ambientSwitch == null) {
+			System.clearProperty(SWITCH);
+		}
+		else {
+			System.setProperty(SWITCH, ambientSwitch);
+		}
 		program.endTransaction(ptxID, true);
 		handle.endTransaction(txID, true);
 		handle.close();
+		if (savedFile != null) {
+			savedFile.delete();
+		}
 		program.release(this);
 	}
 
@@ -113,6 +121,7 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testSwitchOffKeepsReadsOnTheJavaPath() throws Exception {
+		mem = openMemory(false);
 		MemoryBlockDB block = createBufferBlock("off", addr(0x1000), 16, (byte) 0x11);
 
 		byte[] actual = new byte[16];
@@ -132,8 +141,8 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testBufferSpanIsServedNatively() throws Exception {
+		mem = openMemory(true);
 		MemoryBlockDB block = createBufferBlock("buffered", addr(0x1000), 16, (byte) 0x11);
-		System.setProperty(SWITCH, "true");
 
 		byte[] actual = new byte[16];
 		assertEquals(16, block.getBytes(0, actual, 0, actual.length));
@@ -154,6 +163,7 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testFileBytesSpanIsCountedAndFallsBackQuietly() throws Exception {
+		mem = openMemory(true);
 		FileBytes fileBytes = mem.createFileBytes("joined.bytes", 0, 16,
 			new ByteArrayInputStream(sequence(0x40, 16)), TaskMonitor.DUMMY);
 		MemoryBlockDB fileBytesBlock = (MemoryBlockDB) mem.createInitializedBlock("joined.fileBytes",
@@ -162,14 +172,14 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		MemoryBlockDB joined = (MemoryBlockDB) mem.join(fileBytesBlock, bufferBlock);
 		assertEquals(32, joined.getSize());
 
-		byte[] baseline = new byte[32];
-		assertEquals(32, joined.getBytes(0, baseline, 0, baseline.length)); // switch off: Java
+		byte[] expected = new byte[32];
+		System.arraycopy(sequence(0x40, 16), 0, expected, 0, 16);
+		System.arraycopy(filled(16, (byte) 0x5a), 0, expected, 16, 16);
 
-		System.setProperty(SWITCH, "true");
 		long hitsBefore = view.fileBytesHits(mgr);
 		byte[] actual = new byte[32];
 		assertEquals(32, joined.getBytes(0, actual, 0, actual.length));
-		assertArrayEquals(baseline, actual);
+		assertArrayEquals(expected, actual);
 		assertTrue("a FileBytes span must be counted, not hidden",
 			view.fileBytesHits(mgr) > hitsBefore);
 		assertEquals("an expected gap is not a fallback fault", 0L,
@@ -179,7 +189,7 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		long hitsAfter = view.fileBytesHits(mgr);
 		byte[] tail = new byte[16];
 		assertEquals(16, joined.getBytes(16, tail, 0, tail.length));
-		assertArrayEquals(Arrays.copyOfRange(baseline, 16, 32), tail);
+		assertArrayEquals(filled(16, (byte) 0x5a), tail);
 		assertEquals(hitsAfter, view.fileBytesHits(mgr));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
@@ -192,8 +202,8 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testUninitializedSpanNeverReachesTheKernel() throws Exception {
+		mem = openMemory(true);
 		MemoryBlockDB mixed = createThreeKindBlock("threeKind", addr(0x3000));
-		System.setProperty(SWITCH, "true");
 
 		// buffer segment: served, and the FileBytes span is not touched
 		long hitsBefore = view.fileBytesHits(mgr);
@@ -231,8 +241,12 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 
 	/**
 	 * A read whose block image was dropped underneath the Java layer is a fault: the kernel's
-	 * refusal is counted, and Java re-reads the whole range, so no partial or zeroed bytes from
-	 * the kernel can leak into the result.
+	 * refusal is counted once and Java re-reads the whole range, so no partial or zeroed bytes
+	 * from the kernel can leak into the result.
+	 * <p>
+	 * The fault is also latched: a block that cannot be served must not cost one doomed attach
+	 * plus one warning on every read for the rest of its life. Only a structural change gives
+	 * the block another chance.
 	 * <p>
 	 * A detached image reports {@code -2} ("block not attached") rather than
 	 * {@code -13} ("chain unavailable"), which is the documented contract of
@@ -240,9 +254,9 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 * slice, so the test witnesses the fault branch through {@code -2}.
 	 */
 	@Test
-	public void testDetachedImageFallsBackAndWarns() throws Exception {
+	public void testDetachedImageLatchesAfterOneWarning() throws Exception {
+		mem = openMemory(true);
 		MemoryBlockDB block = createBufferBlock("dropped", addr(0x4000), 16, (byte) 0x33);
-		System.setProperty(SWITCH, "true");
 
 		byte[] baseline = new byte[16];
 		assertEquals(16, block.getBytes(0, baseline, 0, baseline.length));
@@ -254,7 +268,69 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertEquals(16, block.getBytes(0, actual, 0, actual.length));
 		assertArrayEquals("the whole range must come back from Java", baseline, actual);
 		assertEquals(NativeMemoryView.GN_MEM_ILLEGAL_ARG, view.lastErrorCode());
-		assertEquals(1L, MemoryMapDB.getMemFallbackWarnings());
+		assertEquals("the first fault is counted", 1L, MemoryMapDB.getMemFallbackWarnings());
+
+		for (int i = 0; i < 3; i++) {
+			Arrays.fill(actual, (byte) 0xCC);
+			assertEquals(16, block.getBytes(0, actual, 0, actual.length));
+			assertArrayEquals(baseline, actual);
+			assertEquals("a latched block must not be counted again", 1L,
+				MemoryMapDB.getMemFallbackWarnings());
+		}
+		byte[] probe = new byte[16];
+		assertTrue("a latched block must never push a new image",
+			view.getInto(mgr, blockId(block), 0, probe, 0, 16) < 0);
+
+		// a structural change clears the latch and allows exactly one more attempt
+		block.initializeBlock((byte) 0x66);
+		byte[] refreshed = new byte[16];
+		assertEquals(16, block.getBytes(0, refreshed, 0, refreshed.length));
+		assertArrayEquals("the retry after the structural change must be served",
+			filled(16, (byte) 0x66), refreshed);
+		byte[] kernel = new byte[16];
+		assertEquals("the latch must be clear again", 16,
+			view.getInto(mgr, blockId(block), 0, kernel, 0, 16));
+		assertArrayEquals(filled(16, (byte) 0x66), kernel);
+		assertEquals("a successful retry is not a fault", 1L, MemoryMapDB.getMemFallbackWarnings());
+	}
+
+	/**
+	 * A save-as replaces the native buffer manager behind the same {@link DBHandle}.  The
+	 * memory map must report the live handle instead of a remembered one, and the block image
+	 * must be pushed again under the new handle, so reads keep being served natively.
+	 */
+	@Test
+	public void testSaveAsReattachesUnderTheLiveManager() throws Exception {
+		mem = openMemory(true);
+		MemoryBlockDB block = createBufferBlock("swapped", addr(0x7000), 16, (byte) 0x2b);
+
+		byte[] baseline = new byte[16];
+		assertEquals(16, block.getBytes(0, baseline, 0, baseline.length));
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+
+		mgr = handle.getNativeBufferMgrHandle();
+		handle.endTransaction(txID, true);
+		savedFile = File.createTempFile("nativeMemRead", ".gbf");
+		assertTrue("save-as insists on a name that does not exist yet", savedFile.delete());
+		handle.saveAs(savedFile, true, TaskMonitor.DUMMY);
+		txID = handle.startTransaction();
+
+		long newMgr = handle.getNativeBufferMgrHandle();
+		assertTrue("a save-as must leave a working native buffer manager", newMgr != 0);
+		assertNotEquals("a save-as must replace the native buffer manager", mgr, newMgr);
+		assertEquals("the memory map must report the live handle, not the remembered one", newMgr,
+			mem.getNativeBufferMgrHandle());
+
+		byte[] actual = new byte[16];
+		Arrays.fill(actual, (byte) 0xCC);
+		assertEquals(16, block.getBytes(0, actual, 0, actual.length));
+		assertArrayEquals(baseline, actual);
+		byte[] kernel = new byte[16];
+		assertEquals("the image must be pushed again under the new handle", 16,
+			view.getInto(newMgr, blockId(block), 0, kernel, 0, 16));
+		assertArrayEquals(baseline, kernel);
+		assertEquals("a replaced buffer manager is not a fault", 0L,
+			MemoryMapDB.getMemFallbackWarnings());
 	}
 
 	/**
@@ -264,9 +340,9 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testJoinReloadsThePushedImage() throws Exception {
+		mem = openMemory(true);
 		MemoryBlockDB first = createBufferBlock("join.first", addr(0x5000), 16, (byte) 0x11);
 		MemoryBlockDB second = createBufferBlock("join.second", addr(0x5010), 16, (byte) 0x22);
-		System.setProperty(SWITCH, "true");
 
 		byte[] head = new byte[16];
 		assertEquals(16, first.getBytes(0, head, 0, head.length)); // pushes the one-span image
@@ -289,8 +365,8 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testArgumentChecksAreUnchanged() throws Exception {
+		mem = openMemory(true);
 		MemoryBlockDB block = createBufferBlock("guarded", addr(0x6000), 16, (byte) 0x11);
-		System.setProperty(SWITCH, "true");
 
 		byte[] dst = new byte[8];
 		try {
@@ -324,6 +400,29 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/* ==================== helpers ==================== */
+
+	/**
+	 * Opens a fresh memory map over the fixture handle with the native switch in the given
+	 * state.  The switch is sampled when the memory map is created, so it has to be set here
+	 * rather than after the map exists.
+	 * @param nativeOn true to enable native block reads for the new memory map
+	 * @return the new memory map
+	 * @throws Exception if the map cannot be opened
+	 */
+	private MemoryMapDB openMemory(boolean nativeOn) throws Exception {
+		if (nativeOn) {
+			System.setProperty(SWITCH, "true");
+		}
+		else {
+			System.clearProperty(SWITCH);
+		}
+		MemoryMapDB memory = new MemoryMapDB(handle, addrMap, true, lock);
+		adapter = new MemoryMapDBAdapterV3(handle, memory, MAX_SUB_BLOCK_SIZE, true);
+		FileBytesAdapter fileBytesAdapter = new FileBytesAdapterV0(handle, true);
+		memory.init(adapter, fileBytesAdapter);
+		memory.setDomainObject(program);
+		return memory;
+	}
 
 	private Address addr(long offset) {
 		return addressFactory.getDefaultAddressSpace().getAddress(offset);
