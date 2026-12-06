@@ -5,6 +5,8 @@
 定位：对 `design/g6-target-engine-budget.md` §4 门禁判定与 `run-l1-btree-g6.ps1` 判定逻辑的口径提案；数值目标不变，只改"怎么判"。  
 配套治理：`evidence/PERF-MEASUREMENT-GOVERNANCE-CHECKLIST.md`（C1–C9）。本提案不另立清单，所有报告字段直接复用该清单。
 
+> **更新（DA65）**：本提案的核心论证「1.745 s 不可达」已被 DA65 取代——2026-12-06 起门禁由 1.745 s / ≤+2.1 s / ≤5 % 放宽为 **cycle ≤6.0 s / ≤10 %**（权威：`docs/programdb/L1-G6-PERF-RECORD.md` 附录 D）；下文全部数字与论证按历史引述保留，不再作为现行口径依据。
+
 ---
 
 ## 0. 报告封面（C1 必填）

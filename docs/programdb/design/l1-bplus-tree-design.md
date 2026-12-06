@@ -246,6 +246,12 @@
 
 真实引擎落地后才运行 G6：同一 workload/configuration、无 JFR、OFF/ON 交替多轮；native ON 相对 Java OFF 的导入与打开周期墙钟增幅均 ≤5%（现行绝对口径 ≤+2.1 s）。ProgramDB 主 `LocalManagedBufferFile` 必须为 native、该实例 `handleCalls>0`、change-map fallback WARN=0。来源：`MVP-ACCEPTANCE.md:191-204`、`l1-design.md:37-49`。
 
+> **更新（DA65）**：本节（`:247`）「导入与打开周期墙钟增幅均 ≤5%（**现行绝对口径 ≤+2.1 s**）」中的
+> 门槛数值与「现行绝对口径」的断言是**旧门禁**，作历史引述保留。现行口径为 **cycle ≤6.0 s / ≤10 %**
+> （DA65；权威：`docs/programdb/L1-G6-PERF-RECORD.md` 附录 D）；旧 ≤+5 % / ≤+2.1 s / 1.745 s 由 DA65 作废。
+> 本节其余要求（真实引擎落地后才跑 G6、同一 workload/configuration、**无 JFR**、OFF/ON 交替多轮、
+> ProgramDB 主 `LocalManagedBufferFile` 必须为 native、`handleCalls>0`、change-map fallback WARN=0）继续有效。
+
 ## 11. 实施阶段（供后续计划拆分）
 
 1. **B+1 固定记录核心**：节点 codec、fixed leaf/interior、open/get/put/split/delete/rebalance、root 传播；Java fixed-schema 交叉打开。
