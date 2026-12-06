@@ -1571,6 +1571,20 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 | 头文件新增符号（24） | 点查/边界 7：`gn_code_inst_get`、`inst_boundary`、`data_get`、`data_boundary`、`comment_get`、`proto_get`、`context_get`；游标 17：`gn_code_cursor_page`、`gn_code_cursor_close`，以及 `inst`/`data`/`comment`/`proto`/`context` × `iter_open`/`iter_next`/`iter_close`（15） |
 | 备注 | 头文件声明与「导出/声明计数一致性」在 Task 5 追加；新增导出会改变整包 build-id SHA-256，Java 侧必须重建 DLL/刷新资源后才走 native |
 
+### 非 code 命名空间历史漂移待清偿登记（Q5，2026-12-07，只登记不修）
+
+来源：`design/l2-native-abi-inventory.md` §2.0「21 个实现存在、头文件无声明」与冲突 `C3`（头文件与实现漂移 21 个符号）。本轮 `code-M1` **只补齐 `gn_code_*`（24 个，见上节），下列 21 个历史漂移不修**，登记待清偿；数量以 `export-vs-header` 一致性测试为准，测试落地后若计数变化按测试修正本表。
+
+| 域 | 未声明数 | 符号清单 |
+|---|---:|---|
+| `gn_addr_map_*`（UC-C1，未提交） | 9 | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
+| `gn_bmgr_*` | 4 | `gn_bmgr_get_shared_handles`、`pin_buffer`、`unpin_buffer`、`create_buffer_view` |
+| `gn_chained_*` | 5 | `gn_chained_set_size`、`split`、`append`、`shape`、`tables` |
+| `gn_table_*` | 3 | `gn_table_first_key_in_range`、`last_key_in_range`、`iter_open_anchored` |
+| **合计** | **21** | 其中 `gn_addr_map_*` 9 个属并行会话未提交，合入时按其登记补齐；其余 12 个属已发布面缺口 |
+
+> 边界：本登记**不改变**「未登记的新符号不得进入 `ghidra_native_db.h` 或发布包」；也不把上述 21 个视为 `code-M1` 交付范围。清偿动作与 `db.h` 纳入 `cargoBuild.inputs`/`packageNativeRelease`、导出/声明一致性测试一并排期（C3）。
+
 ### 错误码遗留收编（Q4 的必然结果）
 
 - 既有 mem 的 `-12`（字节不在本块）与 `-13`（native 不可用）属私有邻接值，需在 mem 合入或下次改动时收编：建议 `-12 → -5 (NO_SUCH_ELEMENT)`、`-13 → -7 (ILLEGAL_STATE)`；容量不足按 Q9/Q10 用 `-9`。
