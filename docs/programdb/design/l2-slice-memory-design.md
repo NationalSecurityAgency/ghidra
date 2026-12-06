@@ -1,0 +1,98 @@
+# LS-1（`mem` 片）详细设计
+
+状态：设计稿，待用户批准后进入计划与实现
+日期：2026-12-07
+上游：`docs/programdb/design/l2-slice-memory.md`（摸底）、`l2-slice-memory-inventory.md`（字节路径清点，代码为准）
+全局约束：`docs/programdb/rust-core-boundary-contract.md`（D1–D4）
+
+---
+
+## 1. 为什么做这一片
+
+L2 的判据是「一片 = 表 + manager + 分析逻辑，整块搬，不搬一半」（DA64）。`mem` 是第一片，理由不是它最简单，而是：
+
+- 它是唯一**前置已就绪**的域——`C1`（`ChainedBuffer` 下沉）已交付，`FileBytes` 那条链已经跨过边界；
+- 地址空间是其余五域的地基，它不搬，后续迁移后的语义悬空；
+- 它的判据可以自己造，而且**精确**（逐字节等价，比四个指纹更硬）。
+
+## 2. 目标与非目标
+
+**目标（本片 = LS-1 M1 + M2 + M3 全片完成）**
+1. `MemoryBlockDB` 的字节读写（`getByte/getBytes/putByte/putBytes`，`Monitor` 变体）在 native 模式下完全不经 Java 侧逐子块循环。
+2. `subBlocks` 的解析（哪一段字节落在哪条链的哪个偏移）由 Rust 完成，且与 Java 逐字节一致。
+3. `M2` 起：写入、`split/join/convert/initialize` 结构操作、三张表所有权（M3）归内核。
+
+**非目标（明确不做，且必须写进验证清单）**
+- `Memory` 接口层的便利方法：标量 `getShort/getInt/getLong`、数组读写、`findBytes`、`setXxx`（`MemoryMapDB.java:1291-1608`、`:1039-1150`）。它们留在 Java，作为 Rust 原语的调用方。
+- **`FileBytes` 的 layered/original 两族链**：M1 不覆盖。理由见 §5。
+- 「这个地址属于哪一块」的解析与 `allAddrSet`（`MemoryMapDB.java:377-426`）：留 Java。
+- 锁、事件、`MemoryChange` 通知：留 Java。
+- `ByteMappingScheme` 的映射公式与 mapped 子块的地址重入：留 Java。
+
+**反目标（即使技术上跑通也算失败）**
+- 覆盖率看起来是 100%，实际有一类子块偷偷走 Java 而不计数——这正是 `l1-btree-next` 的 `OpJournal` 式假绿。
+- 「读对了」但写回时把 `layered` 视图与 `original` 视图混用，静默读到旧字节。
+- 为了对齐而放宽既有测试断言。
+
+## 3. 关键约束（来自代码，不是偏好）
+
+| 约束 | 出处 |
+|---|---|
+| `MemoryBlockDB` 的字节路径无存储旁路，全部落到 `DBBuffer` | `MemoryBlockDB.java:330/337/342/435/447` → `BufferSubMemoryBlock.java:45/:54` → `DBBuffer` → `ChainedBuffer` |
+| `FileBytesSubMemoryBlock` 读的是 `FileBytes`，其内部是**另一族** `layeredBuffers`，两族不共享页 | `FileBytesSubMemoryBlock.java:45`、`FileBytes.java:307-324` |
+| layered 链**永不接入 native**（`attachNative` 只在 `uninitializedDataSource == null` 分支） | `ChainedBuffer.java:280-289`、`DBHandle.java:1026-1030` |
+| `DBBuffer` 之下已经是 native FFM 门面，且缺省关闭 | `ChainedBuffer.java:138`、`BufferMgr.java:284-291` |
+| 映射是纯函数、`BitMapped` 不用它（位序硬编码 1:8） | `ByteMappingScheme.java:159-171`、`BitMappedSubMemoryBlock.java:140-145` |
+| 批量读的 `Math.min` 是**静默 clamp**（越界不抛） | `MemoryBlockDB.java:456` |
+| 21 处 `new byte[]` 无一处因「是数组」需下沉；6 处数组读是**验收条件** | `MemoryMapDB.java:1320/1336/1387/1403/1454/1470` |
+
+## 4. 三个候选方案与选择
+
+**方案 A：Java 侧算偏移，Rust 只做「给定链 id + 偏移 → 字节」（即不新增 Rust 解析）**
+- 优点：改动最小，复用已交付的 `gn_chained_*`。
+- 缺点：逐子块循环、二分查找、clamp 仍在 Java，M2 之后 `split/join` 的链形状变化也要 Java 跟；`MemoryBlockDB` 无法真正「整块搬」，违反 DA64 的片判据。
+
+**方案 B：在 `DBBuffer` 之上新增 Rust `mem` 模块，负责「块内地址 → (链, 链内偏移)」解析 + 直填调用方缓冲的批量原语（本设计选择）**
+- 优点：把「解析」与「搬运」一起搬走，`MemoryBlockDB` 的逐子块循环与二分被替换成一次跨界调用；批量原语用 `get_into` 形态（对照 `ffi_chained.rs:317`），总拷贝量不升反降；M2 的结构操作可以接在同一套 resolver 上做增量。
+- 缺点：多一层 Rust 状态（子块表镜像），必须解决「表变了如何重建」，且要与 Java 的 clamp 语义逐位对齐。
+
+**方案 C：把 `MemoryMapDB`/`MemoryBlockDB` 整体下沉（含 `Memory` 接口）**
+- 优点：一步到位。
+- 缺点：一次吞下 6,780 行 + `Memory` 接口的全部便利方法 + 锁与事件，回退面巨大；与本片「先证明字节平面能搬」的目的相反。
+
+**选择 B。** A 换不到存储收益（解析仍在 Java，M2 后会返工）；C 违背「一片可独立回退」。
+
+## 5. 决定（技术问题由实现方拍板，逐条记录）
+
+- **D1 边界位置**：Rust `mem` 模块位于 `ChainedBuffer` 之上、`MemoryBlockDB` 之下。它**不认识**「地址属于哪一块」，只接受 `(block_id, offset_in_block, len, out_ptr)`；块的查找仍在 Java（`allAddrSet` 留 Java）。
+- **D2 子块镜像**：启动时由 Java 把该块的 `subBlocks` 列表（类型、链 id、链内长度、块内偏移）一次性推给 Rust，Rust 存成紧凑数组并按块内偏移排序；查询用二分，与 Java 的 `findBlock` 语义一致（`MemoryBlockDB.java:534-549`）。
+- **D3 结构变化**：M1 期任何结构操作（`split/join/convert/initialize`）后调用 `gn_mem_reload(block_id)` 全量重建镜像。M2 才做增量更新（复用已交付的 `chained_split/append` 事件）。**M1 期宁可重建，不做增量**——增量是 bug 的主要来源。
+- **D4 `FileBytes` 排除，但必须有覆盖率断言**：M1 只覆盖 `BufferSubMemoryBlock`。凡读落到 `FileBytes` 子块，计 `memFileBytesHits` 并写入 metrics；放行条件是 `memFileBytesHits == 0`（notepad++ 语料）或已知且文档化（其他语料）。**没有这个计数器，「以为覆盖了」就是必然**。
+- **D5 mapped 子块**：只实现「分派存在性」——返回「这段字节不在本块」（与 Java 的地址重入区分）。映射公式与地址重入留 Java。若静态检索证明 mapped 块在本树无真实用例（逆映射 `getMappedAddress` 无调用方），M1 只保留断言与文档记录，不实现路径。
+- **D6 批量原语形态**：`gn_mem_get_into(handle, block_id, offset, out_ptr, len)` 直填调用方缓冲，返回实际字节数；越界按 Java 的 `Math.min` **静默 clamp**（`MemoryBlockDB.java:456`），不得改为抛异常——这是既有行为，改了就破坏等价。
+- **D7 开关与回退**：`ghidra.db.nativeMem.enabled`，默认 `false`；`fallbackWarnings == 0` 是放行条件；回退=关开关，且必须能在一分钟内完成。
+- **D8 M1 不依赖 C2/C3**：M1 只读，不需要 record number 分配，也不需要 checkpoint 记账。**M2 开始写之前必须先有 C2 设计文档**，这是计划里的硬前置，不是提醒。
+- **D9 判据**：三级字节等价——①按块导出 sha256（`MemoryBlock` 全覆盖）；②子块边界附近抽样（边界两侧各 64 字节）；③随机页抽样（固定种子）。M2 起增加**双向**：Java 写 → Rust 读、Rust 写 → Java 读，逐字节一致。
+- **D10 不做 `Memory` 便利方法**，即使下沉后能在同一调用里顺手带上——那会让本片的判据从「字节等价」变成「整个 Memory 接口等价」，范围失控。
+
+## 6. 分期与放行条件
+
+| 期 | 内容 | 放行条件 |
+|---|---|---|
+| **M1** | 只读：`getByte/getBytes`（含 `Monitor` 变体）+ 子块镜像 + reload | 字节等价三级全绿；`memFileBytesHits` 已计数并解释；`:DB:test`/`:SoftwareModeling:test` 全绿；`fallbackWarnings == 0` |
+| **M2** | 写：`putByte/putBytes` + 结构操作 + 增量镜像 | **C2/C3 设计已批准**；双向等价全绿；`split/append` 后链形状与 Java 一致 |
+| **M3** | 三张表所有权归内核（`Memory Blocks`/`Sub Memory Blocks`/`File Bytes`） | M2 全绿 + 旧工程打开/保存/重开一致 |
+
+## 7. 留给实现者的判断
+
+- 子块镜像的数据结构（数组 vs 有序 map）与切片策略——只要满足「二分 + 与 Java 同序」。
+- `gn_mem_*` 的具体参数表与错误码（沿用现有 `gn_chained_*` 风格）。
+- M1 期 reload 的触发点集合（先求全，不求省）。
+- 抽样页的选取方式（固定种子即可）。
+
+## 8. 已知风险
+
+1. **`FileBytes` 排除会让「mem 片完成」名不副实**——缓解：D4 计数器 + 文档写死，并在 M3 里作为独立条目追。
+2. **clamp 语义**：Java 静默截断，Rust 若抛错就会改变行为——D6 已写死。
+3. **mapped 块可能是死码**：若真有用例，D5 的「只做分派」会在 M1 验证期暴露（读到的字节数不符）。
+4. **镜像与 Java 表不一致**：D3 的「全量重建」是有意的保守选择，代价是结构操作后的一次性重建成本。
