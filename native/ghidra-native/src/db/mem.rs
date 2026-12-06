@@ -159,6 +159,12 @@ impl BlockImage {
         if len == 0 || offset >= self.byte_len {
             return Ok(Vec::new());
         }
+        // The block-end clamp lives here so the walk below is bounded by one
+        // number. Layouts built by `new` tile the block exactly, so the loop
+        // would already stop at the last sub-block and this `min` cannot be
+        // observed from outside; it is kept because it is the one place that
+        // states the clamp, and it keeps `resolve` total if the tiling
+        // invariant is ever relaxed.
         let remaining_at_start = min(len, self.byte_len - offset);
 
         // Locate the sub-block containing `offset`; entries are sorted and
