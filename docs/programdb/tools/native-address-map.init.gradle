@@ -1,0 +1,30 @@
+// UC-C1 test wiring: build a fresh DLL first, then point the test JVM at it.
+// Usage:
+//   .\gradlew.bat --offline --configure-on-demand -I docs/programdb/tools/native-address-map.init.gradle \
+//       :DB:test --tests db.NativeAddressMapTest
+allprojects {
+    tasks.withType(Test).configureEach {
+        doFirst {
+            def dll = project.rootProject.file(
+                'Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll')
+            if (dll.isFile()) {
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                digest.update(dll.bytes)
+                def hex = digest.digest().collect { String.format('%02x', it) }.join()
+                def properties = project.rootProject.file(
+                    'Ghidra/Framework/DB/build/resources/main/ghidra_native_build.properties')
+                properties.parentFile.mkdirs()
+                properties.text = "ghidra.native.kernel.sha256=${hex}\n"
+                // Also bypass resource-classpath ordering in multi-project tests.
+                systemProperty 'ghidra.db.nativeAddressMap.expectedSha256', hex
+            }
+        }
+        systemProperty 'ghidra.db.nativeAddressMap.enabled', 'true'
+        systemProperty 'ghidra.db.nativeAddressMap.dll',
+            project.rootProject.file(
+                'Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll').absolutePath
+        testLogging {
+            showStandardStreams = true
+        }
+    }
+}

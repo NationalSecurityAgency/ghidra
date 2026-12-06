@@ -16,9 +16,12 @@
 package ghidra.program.database.map;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.*;
 
 import db.DBHandle;
+import db.NativeAddressMap;
 import ghidra.framework.data.OpenMode;
 import ghidra.program.database.ProgramAddressFactory;
 import ghidra.program.database.map.AddressMapDBAdapter.AddressMapEntry;
@@ -102,6 +105,12 @@ public class AddressMapDB implements AddressMap {
 	private HashMap<Address, Integer> addrToIndexMap = new HashMap<Address, Integer>();
 	private Address lastBaseAddress;
 	private int lastIndex;
+
+	/** UC-C1 native mirror; null when the switch is off or the DLL is unavailable. */
+	private NativeAddressMap.Handle nativeHandle;
+	private Map<AddressSpace, Integer> nativeRanks;
+	private int nativeDefaultRank = -1;
+	private static final int NATIVE_BLOB_MAGIC = 0x5041_4d41; // "AMAP"
 
 	private long baseImageOffset; // pertains to default address space only
 	private List<AddressRange> segmentedRanges; // when using segmented memory, this list contains	
@@ -192,6 +201,277 @@ public class AddressMapDB implements AddressMap {
 		useOldAddrMap = (openMode == OpenMode.IMMUTABLE && oldAddrMap != this);
 		baseAddrs = adapter.getBaseAddresses(false);
 		init(true);
+		initNative();
+	}
+
+	private void initNative() {
+		if (useOldAddrMap || !NativeAddressMap.isRequested()) {
+			return;
+		}
+		NativeAddressMap view = NativeAddressMap.get();
+		if (view == null) {
+			Msg.warn(this, "native address map requested but unavailable; using Java");
+			return;
+		}
+		try {
+			nativeHandle = view.open(buildNativeSnapshot());
+		}
+		catch (Throwable t) {
+			nativeHandle = null;
+			Msg.warn(this, "native address map disabled: " + t);
+		}
+	}
+
+	private boolean nativeActive() {
+		return nativeHandle != null && !useOldAddrMap;
+	}
+
+	private void reloadNativeSnapshot() {
+		if (nativeHandle != null) {
+			nativeHandle.reload(buildNativeSnapshot());
+		}
+	}
+
+	/**
+	 * Build the explicit little-endian snapshot consumed by
+	 * {@code db.address_map::Store::from_blob}. Ranks are positions in Java's
+	 * {@link AddressSpace#compareTo} order so the Rust base search reproduces
+	 * {@link Address#compareTo}.
+	 */
+	private byte[] buildNativeSnapshot() {
+		LinkedHashMap<AddressSpace, Boolean> unique = new LinkedHashMap<>();
+		unique.put(defaultAddrSpace, Boolean.TRUE);
+		// The constant spaces are not part of every AddressFactory but still
+		// appear in getKey/decodeAddress (hash, variable, external, NO_ADDRESS).
+		unique.putIfAbsent(AddressSpace.EXTERNAL_SPACE, Boolean.TRUE);
+		unique.putIfAbsent(AddressSpace.VARIABLE_SPACE, Boolean.TRUE);
+		unique.putIfAbsent(AddressSpace.HASH_SPACE, Boolean.TRUE);
+		unique.putIfAbsent(Address.NO_ADDRESS.getAddressSpace(), Boolean.TRUE);
+		unique.putIfAbsent(Address.EXT_FROM_ADDRESS.getAddressSpace(), Boolean.TRUE);
+		for (AddressSpace space : addrFactory.getAllAddressSpaces()) {
+			unique.putIfAbsent(space, Boolean.TRUE);
+		}
+		for (Address base : baseAddrs) {
+			if (base == null) {
+				throw new IllegalStateException("native address map: null base address");
+			}
+			unique.putIfAbsent(base.getAddressSpace(), Boolean.TRUE);
+		}
+		List<AddressSpace> order = new ArrayList<>(unique.keySet());
+		order.sort(AddressSpace::compareTo);
+		Map<AddressSpace, Integer> ranks = new HashMap<>();
+		for (int i = 0; i < order.size(); i++) {
+			ranks.put(order.get(i), i);
+		}
+		nativeRanks = ranks;
+		nativeDefaultRank = rankOrFail(ranks, defaultAddrSpace);
+
+		AddressSpace stack = addrFactory.getStackSpace();
+		int stackRank = stack == null ? -1 : rankOrFail(ranks, stack);
+		long stackMin = stack == null ? 0 : stack.getMinAddress().getOffset();
+		long stackMax = stack == null ? 0 : stack.getMaxAddress().getOffset();
+
+		int size = 48 + 32 * order.size() + 16 * baseAddrs.length;
+		ByteBuffer buffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
+		buffer.putInt(NATIVE_BLOB_MAGIC);
+		buffer.putInt(1);
+		buffer.putLong(baseImageOffset);
+		buffer.putInt(nativeDefaultRank);
+		buffer.putInt(stackRank);
+		buffer.putLong(stackMin);
+		buffer.putLong(stackMax);
+		buffer.putInt(order.size());
+		buffer.putInt(baseAddrs.length);
+		for (AddressSpace space : order) {
+			buffer.putInt(ranks.get(space));
+			buffer.putInt(space.getType());
+			buffer.putInt(space.hasSignedOffset() ? 1 : 0);
+			buffer.putInt(space.getSize());
+			buffer.putLong(space.getMaxAddress().getOffset());
+			buffer.putLong(space.getMinAddress().getOffset());
+		}
+		for (Address base : baseAddrs) {
+			AddressSpace space = base.getAddressSpace();
+			buffer.putInt(rankOrFail(ranks, space));
+			buffer.putInt(space.hasSignedOffset() ? 1 : 0);
+			buffer.putLong(base.getOffset());
+		}
+		return buffer.array();
+	}
+
+	private static int rankOrFail(Map<AddressSpace, Integer> ranks, AddressSpace space) {
+		Integer rank = ranks.get(space);
+		if (rank == null) {
+			throw new IllegalStateException(
+				"native address map: unregistered address space " + space.getName());
+		}
+		return rank;
+	}
+
+	private int rankOf(AddressSpace space) {
+		Integer rank = nativeRanks == null ? null : nativeRanks.get(space);
+		if (rank == null) {
+			reloadNativeSnapshot();
+			rank = nativeRanks == null ? null : nativeRanks.get(space);
+		}
+		if (rank == null) {
+			throw new IllegalStateException(
+				"native address map: unregistered address space " + space.getName());
+		}
+		return rank;
+	}
+
+	NativeAddressMap.Desc describe(Address addr) {
+		AddressSpace space = addr.getAddressSpace();
+		NativeAddressMap.Desc desc = new NativeAddressMap.Desc();
+		desc.rank = rankOf(space);
+		desc.type = space.getType();
+		desc.offset = addr.getOffset();
+		int flags = 0;
+		if (addr.isHashAddress()) {
+			flags |= NativeAddressMap.DESC_FLAG_HASH;
+		}
+		if (addr instanceof OldGenericNamespaceAddress oldNamespace) {
+			flags |= NativeAddressMap.DESC_FLAG_OLD_NAMESPACE;
+			desc.namespace = oldNamespace.getNamespaceID();
+		}
+		if (addr == Address.EXT_FROM_ADDRESS) {
+			flags |= NativeAddressMap.DESC_FLAG_EXT_FROM;
+		}
+		if (addr.isMemoryAddress()) {
+			flags |= NativeAddressMap.DESC_FLAG_MEMORY;
+		}
+		desc.flags = flags;
+		return desc;
+	}
+
+	private long nativeGetKey(Address addr, boolean create) {
+		Address checked = checkAddressSpace(addr);
+		boolean normalize = isInDefaultAddressSpace(checked);
+		NativeAddressMap.KeyResult result = nativeHandle.encode(describe(checked),
+			create ? NativeAddressMap.OP_CREATE : NativeAddressMap.OP_MATCH);
+		if (result.status == NativeAddressMap.STATUS_NEED_CREATE) {
+			getBaseAddressIndex(checked, normalize, INDEX_CREATE);
+			reloadNativeSnapshot();
+			result = nativeHandle.encode(describe(checked), NativeAddressMap.OP_MATCH);
+		}
+		return nativeKey(result);
+	}
+
+	private long nativeGetAbsolute(Address addr, boolean create) {
+		Address checked = checkAddressSpace(addr);
+		NativeAddressMap.KeyResult result = nativeHandle.encodeAbsolute(describe(checked),
+			create ? NativeAddressMap.OP_CREATE : NativeAddressMap.OP_MATCH);
+		if (result.status == NativeAddressMap.STATUS_NEED_CREATE) {
+			getBaseAddressIndex(checked, false, INDEX_CREATE);
+			reloadNativeSnapshot();
+			result = nativeHandle.encodeAbsolute(describe(checked),
+				NativeAddressMap.OP_MATCH);
+		}
+		return nativeKey(result);
+	}
+
+	private static long nativeKey(NativeAddressMap.KeyResult result) {
+		switch (result.status) {
+			case NativeAddressMap.STATUS_OK:
+				return result.key;
+			case NativeAddressMap.STATUS_INVALID:
+				return INVALID_ADDRESS_KEY;
+			case NativeAddressMap.STATUS_ILLEGAL_CLASS:
+				throw new IllegalArgumentException("Address type can not be encoded");
+			default:
+				throw new IllegalStateException(
+					"native address map: unexpected status " + result.status);
+		}
+	}
+
+	private Address nativeDecode(long value, boolean useMemorySegmentation) {
+		NativeAddressMap.Decoded decoded = nativeHandle.decode(value);
+		Address addr;
+		switch (decoded.kind) {
+			case NativeAddressMap.KIND_OLD:
+				addr = addrFactory.oldGetAddressFromLong(value);
+				break;
+			case NativeAddressMap.KIND_ABSOLUTE:
+				try {
+					addr = baseAddrs[decoded.baseIndex].add(decoded.offset);
+				}
+				catch (ArrayIndexOutOfBoundsException e) {
+					Msg.error(this, "Unexpected Exception: " + e.getMessage(), e);
+					throw e;
+				}
+				break;
+			case NativeAddressMap.KIND_RELOCATABLE:
+				if (decoded.baseIndex >= baseAddrs.length) {
+					addr = Address.NO_ADDRESS;
+				}
+				else {
+					addr = baseAddrs[decoded.baseIndex].addWrapSpace(decoded.offset);
+				}
+				break;
+			case NativeAddressMap.KIND_VARIABLE:
+				addr = AddressSpace.VARIABLE_SPACE.getAddress(decoded.offset);
+				break;
+			case NativeAddressMap.KIND_REGISTER:
+				if (decoded.namespace != Namespace.GLOBAL_NAMESPACE_ID) {
+					addr = new OldGenericNamespaceAddress(addrFactory.getRegisterSpace(),
+						decoded.offset, (int) decoded.namespace);
+				}
+				else {
+					addr = addrFactory.getRegisterSpace().getAddress(decoded.offset);
+				}
+				break;
+			case NativeAddressMap.KIND_STACK:
+				addr = decodeStack(decoded);
+				break;
+			case NativeAddressMap.KIND_EXTERNAL:
+				if (decoded.namespace != Namespace.GLOBAL_NAMESPACE_ID) {
+					addr = new OldGenericNamespaceAddress(AddressSpace.EXTERNAL_SPACE,
+						decoded.offset, (int) decoded.namespace);
+				}
+				else {
+					addr = AddressSpace.EXTERNAL_SPACE.getAddress(decoded.offset);
+				}
+				break;
+			case NativeAddressMap.KIND_HASH:
+				addr = AddressSpace.HASH_SPACE.getAddress(decoded.offset);
+				break;
+			case NativeAddressMap.KIND_NO_ADDRESS:
+				addr = (decoded.flags & NativeAddressMap.DECODE_FLAG_EXT_FROM) != 0
+						? Address.EXT_FROM_ADDRESS
+						: Address.NO_ADDRESS;
+				break;
+			default:
+				throw new RuntimeException("Unsupported address type: " + decoded.kind);
+		}
+		if (useMemorySegmentation) {
+			addr = normalize(addr);
+		}
+		return addr;
+	}
+
+	private Address decodeStack(NativeAddressMap.Decoded decoded) {
+		AddressSpace stackSpace = addrFactory.getStackSpace();
+		try {
+			if (decoded.namespace != Namespace.GLOBAL_NAMESPACE_ID) {
+				return new OldGenericNamespaceAddress(stackSpace, decoded.offset,
+					(int) decoded.namespace);
+			}
+			return stackSpace.getAddress(decoded.offset);
+		}
+		catch (AddressOutOfBoundsException e) {
+			long truncated = truncateStackOffset(decoded.offset, stackSpace);
+			if (decoded.namespace != Namespace.GLOBAL_NAMESPACE_ID) {
+				return new OldGenericNamespaceAddress(stackSpace, truncated,
+					(int) decoded.namespace);
+			}
+			return stackSpace.getAddress(truncated);
+		}
+	}
+
+	private long[][] nativeKeyRanges(Address start, Address end, boolean absolute) {
+		return nativeHandle.keyRanges(describe(checkAddressSpace(start)),
+			describe(checkAddressSpace(end)), absolute);
 	}
 
 	/**
@@ -242,6 +522,9 @@ public class AddressMapDB implements AddressMap {
 			baseAddrs = adapter.getBaseAddresses(true);
 			init(true);
 		}
+		if (nativeActive()) {
+			reloadNativeSnapshot();
+		}
 	}
 
 	/**
@@ -265,6 +548,9 @@ public class AddressMapDB implements AddressMap {
 			return oldAddrMap.getKey(addr, create);
 		}
 		try {
+			if (nativeActive()) {
+				return nativeGetKey(addr, create);
+			}
 			return encodeRelative(addr, false, create ? INDEX_CREATE : INDEX_MATCH);
 		}
 		catch (IllegalArgumentException e) {
@@ -291,6 +577,9 @@ public class AddressMapDB implements AddressMap {
 	public synchronized long getAbsoluteEncoding(Address addr, boolean create) {
 		if (useOldAddrMap) {
 			return oldAddrMap.getAbsoluteEncoding(addr, create);
+		}
+		if (nativeActive()) {
+			return nativeGetAbsolute(addr, create);
 		}
 		return encodeAbsolute(addr, create ? INDEX_CREATE : INDEX_MATCH);
 	}
@@ -507,6 +796,14 @@ public class AddressMapDB implements AddressMap {
 	 * @return decoded address
 	 */
 	public synchronized Address decodeAddress(long value, boolean useMemorySegmentation) {
+		if (nativeActive()) {
+			try {
+				return nativeDecode(value, useMemorySegmentation);
+			}
+			catch (AddressOutOfBoundsException e) {
+				return Address.NO_ADDRESS;
+			}
+		}
 		Address addr;
 		try {
 			addr = decode(value);
@@ -724,6 +1021,9 @@ public class AddressMapDB implements AddressMap {
 			}
 		}
 		baseImageOffset = base.getOffset();
+		if (nativeActive()) {
+			reloadNativeSnapshot();
+		}
 	}
 
 	@Override
@@ -756,6 +1056,9 @@ public class AddressMapDB implements AddressMap {
 		}
 		ArrayList<KeyRange> keyRangeList = new ArrayList<KeyRange>();
 		addKeyRanges(keyRangeList, start, end, absolute, create);
+		if (nativeActive() && create) {
+			reloadNativeSnapshot();
+		}
 		return keyRangeList;
 	}
 
@@ -793,6 +1096,9 @@ public class AddressMapDB implements AddressMap {
 			set = getAllMemoryAndExternalAddresses();
 		}
 		getKeyRangesForAddressSet(set, absolute, create, keyRangeList);
+		if (nativeActive() && create) {
+			reloadNativeSnapshot();
+		}
 		return keyRangeList;
 	}
 
@@ -861,6 +1167,12 @@ public class AddressMapDB implements AddressMap {
 	 */
 	private void addKeyRanges(List<KeyRange> keyRangeList, Address start, Address end,
 			boolean absolute, boolean create) {
+		if (nativeActive() && !create) {
+			for (long[] pair : nativeKeyRanges(start, end, absolute)) {
+				keyRangeList.add(new KeyRange(pair[0], pair[1]));
+			}
+			return;
+		}
 		if (start.isMemoryAddress()) {
 			if (create) {
 				createBaseSegments(start, end, absolute);
@@ -995,6 +1307,9 @@ public class AddressMapDB implements AddressMap {
 		defaultAddrSpace = addrFactory.getDefaultAddressSpace();
 		baseAddrs = adapter.getBaseAddresses(true);
 		init(true);
+		if (nativeActive()) {
+			reloadNativeSnapshot();
+		}
 	}
 
 	/**

@@ -858,6 +858,59 @@ GN_API int32_t gn_table_get_statistics(gn_handle table,
 GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor,
                                       uint8_t *out_consistent);
 
+/* --- UC-C1 address map. DA68: family 0x01, handles are
+ * (0x01<<56)|(slot<<32)|gen; any other family, stale generation or closed slot
+ * is GN_E_BAD_HANDLE (-100). Generic error codes only: GN_E_ILLEGAL_ARG (-4),
+ * GN_E_ILLEGAL_STATE (-7), GN_E_BUFFER_TOO_SMALL (-9), GN_E_BAD_HANDLE (-100),
+ * GN_E_INTERNAL (-101). No upcalls. --- */
+GN_API int32_t gn_addr_map_open(const uint8_t *snapshot, uint32_t snapshot_len,
+                                gn_handle *out_handle);
+
+GN_API int32_t gn_addr_map_reload(gn_handle handle,
+                                  const uint8_t *snapshot, uint32_t snapshot_len);
+
+/* Relative encoding (AddressMapDB.getKey). INDEX_OP is 0 create, 1 match,
+ * 2 match-or-next, 3 match-or-previous; *out_status is 0 ok, 1 need-create,
+ * 2 invalid address, 3 illegal address class. */
+GN_API int32_t gn_addr_map_encode(gn_handle handle,
+                                  int32_t space_rank, int32_t space_type,
+                                  int64_t offset, uint32_t desc_flags,
+                                  int64_t namespace_id, int32_t index_op,
+                                  int64_t *out_key, int32_t *out_status);
+
+/* Absolute encoding (AddressMapDB.getAbsoluteEncoding). */
+GN_API int32_t gn_addr_map_encode_absolute(gn_handle handle,
+                                           int32_t space_rank, int32_t space_type,
+                                           int64_t offset, uint32_t desc_flags,
+                                           int64_t namespace_id, int32_t index_op,
+                                           int64_t *out_key, int32_t *out_status);
+
+/* Decode one key. KIND is the address type tag; KIND 0 (old encoding) must be
+ * finished by AddressFactory.oldGetAddressFromLong. FLAGS: bit 0 truncated
+ * (stack), bit 1 ext-from. */
+GN_API int32_t gn_addr_map_decode(gn_handle handle, int64_t key,
+                                  int64_t *out_offset, int32_t *out_kind,
+                                  int32_t *out_base_index, int64_t *out_namespace,
+                                  uint32_t *out_flags);
+
+/* Key ranges of one address range. out_pairs is [min0,max0,...]; pair_cap is the
+ * number of int64 slots. A NULL out_pairs is a probe (GN_OK, only *out_count);
+ * a non-NULL buffer smaller than needed is GN_E_BUFFER_TOO_SMALL (-9) and still
+ * writes the required count. No partial writes on success. */
+GN_API int32_t gn_addr_map_key_range(gn_handle handle,
+                                     int32_t start_rank, int32_t start_type,
+                                     int64_t start_offset, uint32_t start_flags,
+                                     int64_t start_namespace,
+                                     int32_t end_rank, int32_t end_type,
+                                     int64_t end_offset, uint32_t end_flags,
+                                     int64_t end_namespace, uint8_t absolute,
+                                     int64_t *out_pairs, uint32_t pair_cap,
+                                     uint32_t *out_count);
+
+GN_API int32_t gn_addr_map_close(gn_handle handle);
+GN_API int32_t gn_addr_map_dispose(gn_handle handle);
+GN_API int32_t gn_addr_map_live_count(uint32_t *out_count);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif
