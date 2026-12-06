@@ -264,6 +264,13 @@ public class DataBuffer implements Buffer, Externalizable {
 	 * is dropped and the buffer continues as an ordinary array-backed buffer.  This is the
 	 * single degradation point of the zero-copy path - any consumer which insists on an
 	 * array gets a correct one.
+	 * <p>
+	 * The array is this buffer's own plane: a plane released by an earlier buffer is reused
+	 * when the manager has one of the same length, which is what keeps a page's array alive
+	 * across a release/re-get cycle instead of allocating a fresh array per accessor call
+	 * (BufferMgrPlaneReuseTest).  The plane is still exclusively this buffer's: a pooled plane
+	 * is taken out of the pool by the manager before it is returned here, and it is only put
+	 * back once this buffer has been released.
 	 * @return byte storage array.
 	 */
 	protected byte[] getData() {
@@ -272,9 +279,13 @@ public class DataBuffer implements Buffer, Externalizable {
 			return data;
 		}
 		int len = (int) view.byteSize();
-		byte[] copy = new byte[len];
-		MemorySegment.copy(view, 0, MemorySegment.ofArray(copy), 0, len);
-		data = copy;
+		// A view is exactly one cache page, so a pooled plane of this length is ours to fill.
+		byte[] target = (viewOwner != null) ? viewOwner.materialisationPlane(len) : null;
+		if (target == null) {
+			target = new byte[len];
+		}
+		MemorySegment.copy(view, 0, MemorySegment.ofArray(target), 0, len);
+		data = target;
 		view = null;
 		viewMaterialised = true;
 		return data;

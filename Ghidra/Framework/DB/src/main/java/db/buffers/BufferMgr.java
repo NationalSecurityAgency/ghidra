@@ -132,7 +132,18 @@ public class BufferMgr {
 	/** Native mode: full-size plane required by the frozen get/create/release ABI. */
 	private byte[] ioPlane;
 
-	/** Native mode: detached full-size planes, accessed only while holding this manager's lock. */
+	/**
+	 * Native mode: detached planes which a page view is materialised into.  A plane is
+	 * recycled only after its buffer was successfully released, and it is handed to exactly
+	 * one materialisation at a time, so a live buffer never shares a plane with another.
+	 * <p>
+	 * Guarded by {@link #planeLock} rather than by this manager's monitor: getData() may be
+	 * called on a buffer of another manager, from any thread.  planeLock is a leaf - no other
+	 * lock is acquired while it is held - so it cannot deadlock against the manager lock.
+	 */
+	private final Object planeLock = new Object();
+
+	/** Native mode: pooled planes; every access happens while holding {@link #planeLock}. */
 	private final ArrayDeque<byte[]> planePool = new ArrayDeque<>();
 
 	private final Object snapshotLock = new Object();
@@ -437,19 +448,56 @@ public class BufferMgr {
 		return ioPlane;
 	}
 
-	/** Must be called with this manager's lock held, as must all planePool accesses. */
-	private byte[] acquireBufferPlane() {
-		byte[] plane = planePool.pollFirst();
-		return plane != null ? plane : new byte[bufferSize];
+	/**
+	 * A detached plane for {@link DataBuffer#getData()} to materialise a page view into, or
+	 * null when the pool holds no plane of that exact length (the caller then allocates one).
+	 * <p>
+	 * Exact length matters: a pooled plane is one whole cache page and a view is exactly one
+	 * page long, so a longer plane would leave bytes of a previous buffer visible past the end
+	 * of the view, and a shorter one would overflow.  Taking the plane out of the pool is what
+	 * makes the array the single owner of those bytes for the lifetime of the buffer, exactly
+	 * as recycleBufferPlane() does for the copying release path and as JavaBufferMgr's
+	 * recycled DataBuffers do in Java mode.
+	 * @param len required plane length in bytes
+	 * @return detached plane of exactly {@code len} bytes, or null
+	 */
+	byte[] materialisationPlane(int len) {
+		synchronized (planeLock) {
+			// The pool normally holds only full pages, so this finds a plane immediately;
+			// the rotation keeps a mismatched plane available for a later materialisation.
+			for (int i = planePool.size(); i > 0; i--) {
+				byte[] plane = planePool.pollFirst();
+				if (plane.length == len) {
+					return plane;
+				}
+				planePool.offerLast(plane);
+			}
+		}
+		return null;
 	}
 
-	/** Must be called only after a successful native release, with this manager's lock held. */
+	/**
+	 * Return a detached plane to the pool.  The caller must hold no further reference to it:
+	 * once pooled, the next materialisation of a page view overwrites its bytes and gives it
+	 * to another buffer.
+	 * @param plane detached plane, may be null
+	 */
+	private void recyclePlane(byte[] plane) {
+		if (plane == null || plane.length != bufferSize) {
+			return;
+		}
+		synchronized (planeLock) {
+			if (planePool.size() < MAX_POOLED_PLANES) {
+				planePool.offerLast(plane);
+			}
+		}
+	}
+
+	/** Must be called only after a successful native release. */
 	private void recycleBufferPlane(DataBuffer buf) {
 		byte[] plane = buf.getData();
 		buf.setData(EMPTY_DATA);
-		if (plane.length == bufferSize && planePool.size() < MAX_POOLED_PLANES) {
-			planePool.offerLast(plane);
-		}
+		recyclePlane(plane);
 	}
 
 	private byte[] planeOf(DataBuffer buf) {
@@ -729,7 +777,9 @@ public class BufferMgr {
 				}
 				parameters.clear();
 				ioPlane = null;
-				planePool.clear();
+				synchronized (planeLock) {
+					planePool.clear();
+				}
 				corruptedState = false;
 			}
 		}
@@ -1044,6 +1094,16 @@ public class BufferMgr {
 			if (dirty) {
 				buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
 			}
+			/*
+			 * The array a consumer forced out of the page is the plane of this buffer: it has
+			 * just travelled back to the page, and detachView() below drops the buffer's own
+			 * reference to it, so it is detached in exactly the sense recycleBufferPlane()
+			 * requires - nothing but the caller's copy names it, and the next materialisation
+			 * refills it from a page.  Only a released plane may be pooled, which is why this
+			 * runs after a successful unpin: on a rejected unpin the page still belongs to this
+			 * buffer and its bytes must not be handed to another one.
+			 */
+			recyclePlane(copied);
 		}
 		finally {
 			/*
