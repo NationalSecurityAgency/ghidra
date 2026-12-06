@@ -12,11 +12,13 @@
 //! * [`btree`] — persistent long-key B+ tree engine; [`table`] selects it by
 //!   default and retains the memory engine only for ABI/FFM contract tests.
 
+pub mod address_map;
 pub mod bfile;
 pub mod btree;
 pub mod bmgr;
 pub mod chained;
 pub mod changemap;
+pub mod ffi_address_map;
 pub mod ffi_bfile;
 pub mod ffi_bmgr;
 pub mod ffi_chained;
@@ -29,3 +31,5 @@ pub mod intint;
 pub mod recovery;
 pub mod table;
 pub mod version_file;
+pub mod code;
+pub mod ffi_code;
