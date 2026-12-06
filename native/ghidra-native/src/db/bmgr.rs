@@ -457,6 +457,13 @@ pub struct Bm {
     /// without a version lookup. `pin_limit == 0` disables the mode.
     pinned: HashMap<i32, u64>,
     pin_limit: usize,
+    /// Pages handed to a caller as a zero-copy view (L1 zero-copy, branch
+    /// l1/zerocopy). The plane is moved out of its node into this map while the
+    /// caller reads and writes it in place: the `Vec`'s heap block does not move
+    /// when the `Vec` itself is moved, so the pointer the caller was given stays
+    /// valid until the page is released. The node is `locked` for the whole
+    /// window and its `buffer` is `None`, exactly like `get_buffer`.
+    views: HashMap<i32, Vec<u8>>,
     /// Bumped on every flush so engine-local pin mirrors can reset without a
     /// second shared structure.
     pin_epoch: u64,
@@ -595,6 +602,7 @@ impl Bm {
             lock_count: 0,
             pinned: HashMap::new(),
             pin_limit: 0,
+            views: HashMap::new(),
             pin_epoch: 0,
             mod_count: 0,
             page_clock: 0,
@@ -1138,20 +1146,28 @@ impl Bm {
             return Ok(buf);
         }
 
-        let old = match self.nodes[self.cache_tail].prev_cached {
-            Some(o) => o,
-            None => return Err(BmError::io("Out of cache buffer space")),
-        };
-        if self.nodes[old].id == HEAD {
-            return Err(BmError::io("Out of cache buffer space"));
+        // Walk back from the tail for a page that can be evicted. A page handed
+        // out as a zero-copy view is `locked` and its plane lives in `views`, so
+        // it must never be chosen here: the caller is reading and writing it.
+        let mut cursor = self.cache_tail;
+        while let Some(old) = self.nodes[cursor].prev_cached {
+            if self.nodes[old].id == HEAD {
+                break;
+            }
+            cursor = old;
+            if self.nodes[old].locked || self.nodes[old].buffer.is_none() {
+                continue;
+            }
+            // BufferMgr.java:631-636: unload the oldest buffer, then return its
+            // bytes to the caller and unlink it from the memory cache.
+            self.unload_cached_node(old)?;
+            if let Some(buf) = self.take_from_cache(old) {
+                return Ok(buf);
+            }
         }
-        // BufferMgr.java:631-636: unload the oldest buffer, then return its
-        // bytes to the caller and unlink it from the memory cache.
-        self.unload_cached_node(old)?;
-        match self.take_from_cache(old) {
-            Some(buf) => Ok(buf),
-            None => Err(BmError::io("Out of cache buffer space")),
-        }
+        // Every cached page is live: locked by a caller, or pinned as a zero-copy
+        // view. Same answer as the copy path gave when no plane could be found.
+        Err(BmError::io("Out of cache buffer space"))
     }
 
     /// `removeFromCache(node)` (BufferMgr.java:644-654) — unlinks and drops the
@@ -1446,6 +1462,185 @@ impl Bm {
         };
         self.lock_count += 1;
         Ok((id, buf))
+    }
+
+    /// `createBuffer()` handed out as a zero-copy view: the new buffer id and a
+    /// pointer to its page in the cache. The page stays `locked` and its plane
+    /// lives in `views` until [`Bm::unpin_buffer_view`] releases it. Reused
+    /// buffers keep their previous content, exactly like Java.
+    pub fn create_buffer_view(&mut self) -> BmResult<(i32, *mut u8, usize)> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        let id = self.index_provider.allocate_index();
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state(format!("Buffer in use: {}", id)));
+        }
+        let mut plane: Option<Vec<u8>> = None;
+        if let Some(node) = self.get_cached_buffer_node(id)? {
+            if self.nodes[node].locked || self.nodes[node].buffer.is_none() {
+                return Err(BmError::illegal_state("Invalid buffer state"));
+            }
+            plane = self.take_from_cache(node);
+            self.nodes[node].locked = true;
+        }
+        let mut plane = match plane {
+            Some(b) => b,
+            None => self.get_cache_buffer()?,
+        };
+        self.lock_count += 1;
+        let ptr = plane.as_mut_ptr();
+        let len = plane.len();
+        self.views.insert(id, plane);
+        Ok((id, ptr, len))
+    }
+
+    /// `getBuffer(id)` handed out as a zero-copy view: pin the page and give the
+    /// caller its bytes in place, shaped exactly like [`Bm::get_buffer`]
+    /// (transaction pin dropped, checkpoint loaded, node locked). The page stays
+    /// `locked` and out of the eviction scan until [`Bm::unpin_buffer_view`].
+    pub fn pin_buffer_view(&mut self, id: i32) -> BmResult<(*mut u8, usize, bool)> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        if id < 0 || id >= self.index_provider.index_count() {
+            return Err(BmError::illegal_arg("Buffer index out of range"));
+        }
+        if self.index_provider.is_free(id) {
+            return Err(BmError::io(format!("Invalid buffer: {}", id)));
+        }
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state(format!("Buffer in use: {}", id)));
+        }
+        self.unpin_buffer(id);
+        let node = self.get_buffer_node(id, true)?;
+        if self.nodes[node].empty || self.nodes[node].buf_empty {
+            return Err(BmError::io(format!("Invalid buffer: {}", id)));
+        }
+        // Invariant I3: a buffer from an older checkpoint must be flushed to the
+        // disk cache before its bytes leave the manager.
+        if self.nodes[node].checkpoint != self.current_checkpoint
+            || self.current_checkpoint_head.is_none()
+        {
+            self.unload_cached_node(node)?;
+        }
+        let mut plane = match self.take_from_cache(node) {
+            Some(b) => b,
+            None => return Err(BmError::io(format!("Invalid buffer: {}", id))),
+        };
+        let empty = self.nodes[node].buf_empty;
+        self.nodes[node].locked = true;
+        self.lock_count += 1;
+        let ptr = plane.as_mut_ptr();
+        let len = plane.len();
+        self.views.insert(id, plane);
+        Ok((ptr, len, empty))
+    }
+
+    /// Release a page handed out by [`Bm::pin_buffer_view`] or
+    /// [`Bm::create_buffer_view`]. `data` is set only when the caller had to
+    /// materialise the page into an array (Java `DataBuffer.getData()`); those
+    /// bytes are copied back once before the page is released. With `data` unset
+    /// the page already holds the caller's writes, so no copy happens at all.
+    pub fn unpin_buffer_view(
+        &mut self,
+        id: i32,
+        data: Option<&[u8]>,
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        match self.unpin_buffer_view_inner(id, data, dirty, empty) {
+            Ok(()) => Ok(()),
+            Err(e) => Err(self.handle_corruption_exception(e)),
+        }
+    }
+
+    fn unpin_buffer_view_inner(
+        &mut self,
+        id: i32,
+        data: Option<&[u8]>,
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        self.check_recovery_target()?;
+        let mut plane = match self.views.remove(&id) {
+            Some(p) => p,
+            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", id))),
+        };
+        if let Some(src) = data {
+            if src.len() != plane.len() {
+                self.pool_plane(plane);
+                return Err(BmError::illegal_arg("Bad buffer size"));
+            }
+            plane.copy_from_slice(src);
+        }
+        let existing = self.get_cached_buffer_node(id)?;
+        if !dirty {
+            // Clean release: the page must still be locked with its plane out.
+            let node = match existing {
+                Some(n) if self.nodes[n].locked && self.nodes[n].buffer.is_none() => n,
+                _ => {
+                    self.pool_plane(plane);
+                    return Err(BmError::illegal_state("Invalid buffer state"));
+                }
+            };
+            self.nodes[node].locked = false;
+            self.lock_count -= 1;
+            self.nodes[node].buf_empty = empty;
+            return self.return_to_cache(node, plane);
+        }
+        if let Some(n) = existing {
+            if !self.nodes[n].locked || self.nodes[n].buffer.is_some() {
+                self.pool_plane(plane);
+                return Err(BmError::illegal_state("Invalid buffer state"));
+            }
+        }
+
+        // Dirty release: the same bookkeeping as `release_dirty_buffer`, with the
+        // plane already at hand instead of coming in as a copy. A freshly created
+        // buffer has no node yet, exactly like the copy path.
+        self.mod_count += 1;
+        self.modified_since_snapshot = true;
+        if self.current_checkpoint_head.is_none() {
+            self.start_checkpoint();
+        }
+        let current_head = match self.current_checkpoint_head {
+            Some(h) => h,
+            None => {
+                self.pool_plane(plane);
+                return Err(BmError::illegal_state("Invalid buffer state"));
+            }
+        };
+        let node = match existing {
+            None => self.create_new_buffer_node(id, current_head, None),
+            Some(n) => {
+                if self.current_checkpoint != self.nodes[n].checkpoint {
+                    let head = self.nodes[n].prev_version;
+                    if head.map(|h| self.nodes[h].id) != Some(HEAD) {
+                        self.pool_plane(plane);
+                        return Err(BmError::illegal_state("Head expected"));
+                    }
+                    self.nodes[n].locked = false;
+                    self.create_new_buffer_node(id, current_head, head)
+                } else {
+                    n
+                }
+            }
+        };
+        self.nodes[node].is_dirty = true;
+        self.nodes[node].modified = true;
+        self.nodes[node].empty = empty;
+        self.nodes[node].buf_empty = empty;
+        self.nodes[node].locked = false;
+        // New bytes become current: any cached image of the previous version
+        // must miss on its next lookup.
+        self.page_clock += 1;
+        self.nodes[node].stamp = self.page_clock;
+        if empty {
+            self.index_provider.free_index(id);
+        }
+        self.lock_count -= 1;
+        self.return_to_cache(node, plane)
     }
 
     /// [`Bm::create_buffer`], with the bytes copied into the caller's plane (the
@@ -3824,5 +4019,111 @@ mod tests {
         assert!(overlap.is_corrupted());
         overlap.dispose();
         bm.dispose();
+    }
+
+    // ---- zero-copy page views -------------------------------------------
+
+    #[test]
+    fn buffer_view_writes_straight_into_the_cache_plane() {
+        let mut bm = open(10);
+        let (id, ptr, len) = bm.create_buffer_view().expect("create view");
+        assert_eq!(len, bm.buffer_size() as usize);
+        assert_eq!(bm.lock_count(), 1);
+        // No copy anywhere between the caller and the cache plane: the bytes the
+        // slice writes are the bytes the manager will later hand back.
+        unsafe {
+            let page = std::slice::from_raw_parts_mut(ptr, len);
+            page[0] = 0x5a;
+            page[len - 1] = 0xa5;
+            page[len / 2] = 0x11;
+        }
+        bm.unpin_buffer_view(id, None, true, false)
+            .expect("unpin dirty");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(bm.allocated_count() >= 1);
+        bm.checkpoint().expect("checkpoint");
+
+        let got = bm.get_buffer(id).expect("get");
+        assert_eq!(got[0], 0x5a);
+        assert_eq!(got[got.len() / 2], 0x11);
+        assert_eq!(got[got.len() - 1], 0xa5);
+        bm.release_buffer(id, &got, false, false)
+            .expect("clean release");
+    }
+
+    #[test]
+    fn materialised_view_copies_back_exactly_once() {
+        let mut bm = open(10);
+        let (id, ptr, len) = bm.create_buffer_view().expect("create view");
+        let mut copy = vec![0u8; len];
+        copy.copy_from_slice(unsafe { std::slice::from_raw_parts(ptr, len) });
+        copy[0] = 0x77;
+        copy[len - 1] = 0x88;
+        bm.unpin_buffer_view(id, Some(&copy), true, false)
+            .expect("unpin dirty");
+        assert_eq!(bm.lock_count(), 0);
+        bm.checkpoint().expect("checkpoint");
+
+        let got = bm.get_buffer(id).expect("get");
+        assert_eq!(got, copy);
+        bm.release_buffer(id, &got, false, false)
+            .expect("clean release");
+    }
+
+    #[test]
+    fn pinned_view_keeps_its_plane_out_of_the_writable_cache() {
+        let mut bm = open(10);
+        let (id, ptr, len) = bm.create_buffer_view().expect("create view");
+        // A second allocation must not hand the pinned plane out again while the
+        // caller still holds the view: the bytes at `ptr` stay ours.
+        let (other, other_ptr, other_len) = bm.create_buffer_view().expect("second view");
+        assert_ne!(ptr, other_ptr, "two live views must not share a plane");
+        unsafe {
+            let page = std::slice::from_raw_parts_mut(ptr, len);
+            page[0] = 0x42;
+            let other_page = std::slice::from_raw_parts_mut(other_ptr, other_len);
+            other_page[0] = 0x24;
+        }
+        assert_eq!(bm.lock_count(), 2);
+        bm.unpin_buffer_view(other, None, true, false)
+            .expect("unpin other");
+        bm.unpin_buffer_view(id, None, true, false).expect("unpin");
+        assert_eq!(bm.lock_count(), 0);
+        bm.checkpoint().expect("checkpoint");
+        assert_eq!(bm.get_buffer(id).expect("get id")[0], 0x42);
+        assert_eq!(bm.get_buffer(other).expect("get other")[0], 0x24);
+        assert!(bm.checkpoint().is_err() || bm.lock_count() == 2);
+        bm.unpin_all();
+    }
+
+    #[test]
+    fn view_of_existing_buffer_matches_the_copied_read() {
+        let mut bm = open(10);
+        let (id, mut buf) = bm.create_buffer().expect("create");
+        buf[0] = 0x01;
+        buf[5] = 0x06;
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.checkpoint().expect("checkpoint");
+
+        let copied = bm.get_buffer(id).expect("get copy");
+        bm.release_buffer(id, &copied, false, false)
+            .expect("clean release");
+
+        let (ptr, len, empty) = bm.pin_buffer_view(id).expect("pin view");
+        assert!(!empty);
+        let seen = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
+        bm.unpin_buffer_view(id, None, false, false)
+            .expect("unpin clean");
+        assert_eq!(seen, copied);
+        assert_eq!(bm.lock_count(), 0);
+    }
+
+    #[test]
+    fn view_of_missing_buffer_is_rejected() {
+        let mut bm = open(10);
+        let error = bm.pin_buffer_view(7).unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalArg);
+        assert_eq!(error.message(), "Buffer index out of range");
+        assert_eq!(bm.lock_count(), 0);
     }
 }

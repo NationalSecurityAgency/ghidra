@@ -95,6 +95,10 @@ public class BufferMgr {
 	private long nativeHandle;
 	/** Data calls retired with earlier handles, retained for instance-level observability. */
 	private long retiredNativeHandleCalls;
+	/** Page views released without a copy back (bytes written in place by the caller). */
+	private long viewReleases;
+	/** Page views released after a consumer forced a Java array (one copy back). */
+	private long materialisedReleases;
 
 	/** Buffer size reported by the chosen implementation. */
 	private final int bufferSize;
@@ -655,7 +659,8 @@ public class BufferMgr {
 					(nativeHandle == 0 ? 0 : nativeMgr.handleCalls(nativeHandle));
 				Msg.debug(BufferMgr.class, "L1-B1 BufferMgr dispose impl=" + impl +
 					" sourceClass=" + (sourceFile == null ? "null" : sourceFile.getClass().getName()) +
-					" handleCalls=" + instanceCalls);
+					" handleCalls=" + instanceCalls + " viewReleases=" + viewReleases +
+					" materialisedReleases=" + materialisedReleases);
 				removeNativeInstance(this);
 				if (recoveryMgr != null) {
 					if (!keepRecoveryData) {
@@ -710,15 +715,24 @@ public class BufferMgr {
 				if (corruptedState) {
 					throw new IOException("Corrupted BufferMgr state");
 				}
-				byte[] plane = plane();
 				try {
-					NativeBufferMgrBackend.BufferResult result = nativeMgr.getBuffer(handle(), id, plane);
-					if (result.empty()) {
+					// Zero copy: the page stays pinned and the buffer reads and writes its memory
+					// in place. Nothing is copied on this path.
+					NativeBufferMgrBackend.PinnedPage page = nativeMgr.pinBuffer(handle(), id);
+					if (page.empty()) {
+						// An empty buffer has no bytes to view. It is pinned all the same, so it is
+						// unpinned here (best effort - the id is reported invalid either way) to
+						// keep the pin count balanced.
+						try {
+							nativeMgr.unpinBuffer(handle(), id, null, false, true);
+						}
+						catch (IOException ignored) {
+							// the id is invalid; the exception below is the reportable outcome
+						}
 						throw new IOException("Invalid buffer: " + id);
 					}
-					byte[] bufferPlane = acquireBufferPlane();
-					System.arraycopy(plane, 0, bufferPlane, 0, bufferPlane.length);
-					DataBuffer buf = new DataBuffer(bufferPlane);
+					DataBuffer buf = new DataBuffer();
+					buf.attachView(page.segment());
 					buf.setId(id);
 					return buf;
 				}
@@ -745,21 +759,20 @@ public class BufferMgr {
 					if (corruptedState) {
 						throw new IOException("Corrupted BufferMgr state");
 					}
-					int id;
 					try {
-						id = nativeMgr.createBuffer(handle(), null);
+						// Zero copy: the new page is allocated and pinned, and the returned buffer
+						// writes its bytes in place.
+						NativeBufferMgrBackend.PinnedPage page = nativeMgr.createBufferView(handle());
+						DataBuffer buf = new DataBuffer();
+						buf.attachView(page.segment());
+						buf.setId(page.id());
+						buf.setDirty(true);
+						buf.setEmpty(false);
+						return buf;
 					}
 					catch (IOException e) {
 						throw nativeIo(e);
 					}
-					byte[] ioPlane = plane();
-					byte[] bufferPlane = acquireBufferPlane();
-					System.arraycopy(ioPlane, 0, bufferPlane, 0, bufferPlane.length);
-					DataBuffer buf = new DataBuffer(bufferPlane);
-					buf.setId(id);
-					buf.setDirty(true);
-					buf.setEmpty(false);
-					return buf;
 				}
 			}
 		}
@@ -785,13 +798,23 @@ public class BufferMgr {
 					if (buf.isDirty()) {
 						synchronized (snapshotLock) {
 							synchronized (this) {
-								releaseNativeBuffer(buf, true);
+								if (buf.hasView()) {
+									releaseNativeView(buf, true);
+								}
+								else {
+									releaseNativeBuffer(buf, true);
+								}
 							}
 						}
 					}
 					else {
 						synchronized (this) {
-							releaseNativeBuffer(buf, false);
+							if (buf.hasView()) {
+								releaseNativeView(buf, false);
+							}
+							else {
+								releaseNativeBuffer(buf, false);
+							}
 						}
 					}
 				}
@@ -832,6 +855,48 @@ public class BufferMgr {
 			buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
 		}
 		recycleBufferPlane(buf);
+	}
+
+	/**
+	 * Native body of releaseBuffer() for a page view. The bytes never left native memory, so
+	 * there is no plane to copy: the page is unpinned and stays exactly as the caller left it.
+	 * Only a buffer whose array was forced out by a consumer ({@link DataBuffer#getData()})
+	 * hands a copy back, and that copy is the array the consumer worked on.
+	 * <p>
+	 * Must run under the same lock nesting as {@link #releaseNativeBuffer(DataBuffer, boolean)}:
+	 * snapshotLock then this for a dirty buffer, this only for a clean one.
+	 * @param buf data buffer holding the page view
+	 * @param dirty buf.isDirty() as read by the caller (releaseBuffer() commits to one path)
+	 * @throws IOException if IO error occurs
+	 */
+	private void releaseNativeView(DataBuffer buf, boolean dirty) throws IOException {
+		int id = buf.getId();
+		// null means "edited in place, nothing to copy back"; a non-null array is a buffer
+		// whose bytes were materialised for a consumer and must travel to the page.
+		byte[] copied = buf.materialisedData();
+		if (copied == null) {
+			viewReleases++;
+		}
+		else {
+			materialisedReleases++;
+		}
+		try {
+			nativeMgr.unpinBuffer(handle(), id, copied, dirty, buf.isEmpty());
+		}
+		catch (IOException e) {
+			String text = nativeText(e);
+			if ("Invalid buffer state".equals(text)) {
+				// Same contract as the copied path: releaseClean/DirtyBuffer() report an
+				// unlocked or unknown buffer with AssertException().
+				throw new AssertException();
+			}
+			throw nativeIo(e);
+		}
+		if (dirty) {
+			buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
+		}
+		// The page is the manager's again: the buffer must not be read or written after this.
+		buf.detachView();
 	}
 
 	/**

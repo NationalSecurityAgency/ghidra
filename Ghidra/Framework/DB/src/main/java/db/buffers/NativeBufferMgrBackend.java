@@ -173,6 +173,8 @@ public final class NativeBufferMgrBackend {
     /* L1′ step 3 transaction pins. */
     private final MethodHandle setPinLimitH, unpinAllH;
     private final MethodHandle getBufferH, createBufferH, releaseBufferH, deleteBufferH;
+    /* Zero-copy page views (see PinnedPage). */
+    private final MethodHandle pinBufferH, unpinBufferH, createBufferViewH;
     private final MethodHandle allocatedCountH, freeCountH, indexCountH;
     private final MethodHandle atCheckpointH, checkpointH, undoH, redoH, clearCheckpointsH;
     private final MethodHandle setMaxUndosH, getMaxUndosH, hasUndoH, hasRedoH;
@@ -245,6 +247,13 @@ public final class NativeBufferMgrBackend {
             FunctionDescriptor.of(i32, i64, i32, ptr, u8, u8));
         this.deleteBufferH = bind(linker, lib, "gn_bmgr_delete_buffer",
             FunctionDescriptor.of(i32, i64, i32));
+        /* Zero-copy page views: pin a page, edit it in place, unpin (optionally copying back). */
+        this.pinBufferH = bind(linker, lib, "gn_bmgr_pin_buffer",
+            FunctionDescriptor.of(i32, i64, i32, ptr, ptr, ptr));
+        this.unpinBufferH = bind(linker, lib, "gn_bmgr_unpin_buffer",
+            FunctionDescriptor.of(i32, i64, i32, u8, ptr, u8, u8));
+        this.createBufferViewH = bind(linker, lib, "gn_bmgr_create_buffer_view",
+            FunctionDescriptor.of(i32, i64, ptr, ptr, ptr));
         this.indexCountH = bind(linker, lib, "gn_bmgr_get_index_count",
             FunctionDescriptor.of(i32, i64, ptr));
         this.allocatedCountH = bind(linker, lib, "gn_bmgr_get_allocated_count",
@@ -852,6 +861,116 @@ public final class NativeBufferMgrBackend {
         check(callReleaseBuffer(bm, id, buf, dirty, empty), "gn_bmgr_release_buffer");
     }
 
+    /**
+     * A page pinned for in-place access. {@code segment} is the page's own memory inside the
+     * native cache: Java reads and writes it directly, with no copy, until the matching
+     * {@link #unpinBuffer}. The segment is a reinterpreted view of the native pointer and must
+     * not outlive that unpin - the page can be evicted, and the pointer reused, as soon as it
+     * is released.
+     *
+     * @param id the buffer id (the page's id, or the id assigned by a create)
+     * @param segment the page bytes, {@code len} long, in native memory
+     * @param empty true if the page is an empty buffer ({@code out_empty} set)
+     */
+    public record PinnedPage(int id, MemorySegment segment, boolean empty) {
+    }
+
+    /**
+     * Pins page {@code id} and hands back its memory for zero-copy access. The page stays
+     * locked in the native cache until {@link #unpinBuffer}; nothing is copied on this call.
+     * <p>
+     * A null pointer or a non-positive length is the ABI's way of saying the id is not a valid
+     * buffer (the old {@code gn_bmgr_get_buffer} reported the same condition through
+     * {@code out_empty}), so it becomes {@code IOException("Invalid buffer: " + id)} exactly as
+     * the copied path did.
+     *
+     * @param bm open manager handle
+     * @param id buffer id to pin
+     * @return the pinned page
+     * @throws IOException if the native call fails or the id is not a valid buffer
+     */
+    public PinnedPage pinBuffer(long bm, int id) throws IOException {
+        ensureOpen();
+        Scratch s = scratch();
+        s.outPtr.set(ValueLayout.ADDRESS, 0, MemorySegment.NULL);
+        s.outLen.set(ValueLayout.JAVA_INT, 0, 0);
+        s.outEmpty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
+        check(callPinBuffer(bm, id, s.outPtr, s.outLen, s.outEmpty), "gn_bmgr_pin_buffer");
+        MemorySegment addr = s.outPtr.get(ValueLayout.ADDRESS, 0);
+        int len = s.outLen.get(ValueLayout.JAVA_INT, 0);
+        if (addr == null || addr.address() == 0 || len <= 0) {
+            throw new IOException("Invalid buffer: " + id);
+        }
+        boolean empty = s.outEmpty.get(ValueLayout.JAVA_BYTE, 0) != 0;
+        return new PinnedPage(id, addr.reinterpret(len), empty);
+    }
+
+    /**
+     * Allocates a buffer and pins it, so its initial bytes can be written in place with no
+     * copy. The returned page is dirty by definition and stays locked until
+     * {@link #unpinBuffer}.
+     *
+     * @param bm open manager handle
+     * @return the new, pinned page
+     * @throws IOException if the native call fails or the create reports no buffer
+     */
+    public PinnedPage createBufferView(long bm) throws IOException {
+        ensureOpen();
+        Scratch s = scratch();
+        s.outId.set(ValueLayout.JAVA_INT, 0, -1);
+        s.outPtr.set(ValueLayout.ADDRESS, 0, MemorySegment.NULL);
+        s.outLen.set(ValueLayout.JAVA_INT, 0, 0);
+        check(callCreateBufferView(bm, s.outId, s.outPtr, s.outLen),
+            "gn_bmgr_create_buffer_view");
+        int id = s.outId.get(ValueLayout.JAVA_INT, 0);
+        MemorySegment addr = s.outPtr.get(ValueLayout.ADDRESS, 0);
+        int len = s.outLen.get(ValueLayout.JAVA_INT, 0);
+        if (addr == null || addr.address() == 0 || len <= 0) {
+            throw new IOException("Invalid buffer: " + id);
+        }
+        return new PinnedPage(id, addr.reinterpret(len), false);
+    }
+
+    /**
+     * Releases a pinned page. {@code copied} is null when the caller edited the page in place
+     * ({@code copied == 0}: the page already holds the bytes, nothing travels); otherwise the
+     * bytes are copied back into the page before it is released ({@code copied == 1}), which is
+     * the case of a buffer that was materialised into a Java array.
+     *
+     * @param bm open manager handle
+     * @param id buffer id
+     * @param copied bytes to copy back into the page, or null to keep the page as it stands
+     * @param dirty true if the buffer was modified
+     * @param empty true if the buffer is empty
+     * @throws IOException if the native call fails
+     */
+    public void unpinBuffer(long bm, int id, byte[] copied, boolean dirty, boolean empty)
+            throws IOException {
+        ensureOpen();
+        Scratch s = scratch();
+        /* A null data pointer is the ABI's "no copy back": the page keeps the bytes the caller
+         * wrote in place. A non-null one is the caller's materialised array, which must be
+         * copied into the thread-local native plane first - the linker rejects a heap segment
+         * as a pointer argument, so the array cannot travel in the struct as it stands. The
+         * extra copy happens only on the materialisation path, which has already paid one. */
+        MemorySegment block = MemorySegment.NULL;
+        int len = 0;
+        if (copied != null) {
+            len = copied.length;
+            block = s.dataAtLeast(len);
+            if (len > 0) {
+                MemorySegment.copy(copied, 0, block, ValueLayout.JAVA_BYTE, 0, len);
+            }
+        }
+        MemorySegment buf = s.buf;
+        buf.set(ValueLayout.JAVA_INT, O_ID, id);
+        buf.set(ValueLayout.JAVA_BYTE, O_EMPTY, (byte) (empty ? 1 : 0));
+        buf.set(ValueLayout.JAVA_BYTE, O_DIRTY, (byte) (dirty ? 1 : 0));
+        buf.set(ValueLayout.ADDRESS, O_DATA, block);
+        buf.set(ValueLayout.JAVA_INT, O_LEN, len);
+        check(callUnpinBuffer(bm, id, copied != null, buf, dirty, empty), "gn_bmgr_unpin_buffer");
+    }
+
     public void deleteBuffer(long bm, int id) throws IOException {
         call2(deleteBufferH, "gn_bmgr_delete_buffer", bm, id);
     }
@@ -1248,6 +1367,46 @@ public final class NativeBufferMgrBackend {
         }
     }
 
+    /** {@code gn_bmgr_pin_buffer}: (int64, int32, u8**, int32*, u8*) -> int32. */
+    private int callPinBuffer(long bm, int id, MemorySegment outPtr, MemorySegment outLen,
+            MemorySegment outEmpty) {
+        DOWNCALLS.incrementAndGet();
+        countHandleCall(bm);
+        try {
+            return (int) pinBufferH.invokeExact(bm, id, outPtr, outLen, outEmpty);
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
+    /** {@code gn_bmgr_create_buffer_view}: (int64, int32*, u8**, int32*) -> int32. */
+    private int callCreateBufferView(long bm, MemorySegment outId, MemorySegment outPtr,
+            MemorySegment outLen) {
+        DOWNCALLS.incrementAndGet();
+        countHandleCall(bm);
+        try {
+            return (int) createBufferViewH.invokeExact(bm, outId, outPtr, outLen);
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
+    /** {@code gn_bmgr_unpin_buffer}: (int64, int32, u8, gn_buf*, u8, u8) -> int32. */
+    private int callUnpinBuffer(long bm, int id, boolean copied, MemorySegment buf,
+            boolean dirty, boolean empty) {
+        DOWNCALLS.incrementAndGet();
+        countHandleCall(bm);
+        try {
+            return (int) unpinBufferH.invokeExact(bm, id, (byte) (copied ? 1 : 0), buf,
+                (byte) (dirty ? 1 : 0), (byte) (empty ? 1 : 0));
+        }
+        catch (Throwable t) {
+            throw new IllegalStateException("native call failed: " + t, t);
+        }
+    }
+
     /** Every {@code (int64, ptr) -> int32} export: the int/long/flag out-parameter queries. */
     private int callOut(MethodHandle h, long bm, MemorySegment out) {
         DOWNCALLS.incrementAndGet();
@@ -1351,6 +1510,9 @@ public final class NativeBufferMgrBackend {
         final MemorySegment outDirty = arena.allocate(ValueLayout.JAVA_BYTE);
         final MemorySegment outInt = arena.allocate(ValueLayout.JAVA_INT);
         final MemorySegment outLong = arena.allocate(ValueLayout.JAVA_LONG);
+        /* Zero-copy page views: the pinned page pointer and its length. */
+        final MemorySegment outPtr = arena.allocate(ValueLayout.ADDRESS);
+        final MemorySegment outLen = arena.allocate(ValueLayout.JAVA_INT);
         private MemorySegment data;
         private long dataSize;
 

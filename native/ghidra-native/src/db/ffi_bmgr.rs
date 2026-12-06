@@ -1,4 +1,4 @@
-﻿//! `gn_bmgr_*` C ABI — L0 step 4, stage S1.
+//! `gn_bmgr_*` C ABI — L0 step 4, stage S1.
 //!
 //! Thin shims over the native kernel in [`super::bmgr`].  The handle discipline,
 //! the `ffi_body!` guard and the out-pointer checks are copied verbatim from
@@ -646,6 +646,115 @@ pub extern "C" fn gn_bmgr_release_buffer(
                 .map_err(map_bm)
         }) {
             Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Pin buffer `id` as a zero-copy view.  On success `out_ptr` / `out_len`
+/// describe the page bytes in the manager's own cache memory and `out_empty` the
+/// page's empty flag.  The page stays locked — and out of the eviction scan —
+/// until `gn_bmgr_unpin_buffer`.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_pin_buffer(
+    bm: u64,
+    id: i32,
+    out_ptr: *mut *mut u8,
+    out_len: *mut i32,
+    out_empty: *mut u8,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_ptr) {
+            return c;
+        }
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        if let Err(c) = require_out(out_empty) {
+            return c;
+        }
+        match with_bm(bm, |m| m.pin_buffer_view(id).map_err(map_bm)) {
+            Ok((ptr, len, empty)) => {
+                unsafe {
+                    *out_ptr = ptr;
+                    *out_len = len as i32;
+                    *out_empty = empty as u8;
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Release a page pinned by `gn_bmgr_pin_buffer` / `gn_bmgr_create_buffer_view`.
+/// `copied != 0` copies `input`'s bytes back into the page first (the caller had
+/// to materialise the page as a Java array); `copied == 0` means the caller wrote
+/// the page in place, so nothing is copied.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_unpin_buffer(
+    bm: u64,
+    id: i32,
+    copied: u8,
+    input: *const GnBuf,
+    dirty: u8,
+    empty: u8,
+) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| {
+            let bs = m.buffer_size().max(0) as usize;
+            let data = if copied != 0 {
+                if input.is_null() {
+                    return Err(illegal("null out pointer"));
+                }
+                let b = unsafe { &*input };
+                if b.data.is_null() {
+                    return Err(illegal("null out pointer"));
+                }
+                if b.data_len as usize != bs {
+                    return Err(illegal("Bad buffer size"));
+                }
+                Some(unsafe { std::slice::from_raw_parts(b.data, bs) })
+            } else {
+                None
+            };
+            m.unpin_buffer_view(id, data, dirty != 0, empty != 0)
+                .map_err(map_bm)
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Allocate a new (or recycled) buffer and pin it as a zero-copy view.  The
+/// buffer is dirty until released (BufferMgr.java:1013-1016).
+#[no_mangle]
+pub extern "C" fn gn_bmgr_create_buffer_view(
+    bm: u64,
+    out_id: *mut i32,
+    out_ptr: *mut *mut u8,
+    out_len: *mut i32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_id) {
+            return c;
+        }
+        if let Err(c) = require_out(out_ptr) {
+            return c;
+        }
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        match with_bm(bm, |m| m.create_buffer_view().map_err(map_bm)) {
+            Ok((id, ptr, len)) => {
+                unsafe {
+                    *out_id = id;
+                    *out_ptr = ptr;
+                    *out_len = len as i32;
+                }
+                GN_OK
+            }
             Err(c) => c,
         }
     })
