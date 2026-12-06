@@ -1508,3 +1508,89 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 
 > **更新（DA67 追记）**：上列第 2、3 条原为「代码零改动。`LS-1` 的 M1 骨架来自实施者既有改动，**未提交**，且 `L2_NATIVE_BYTES = false` 使其无可达路径——本 DA 不以它作为「L2 已开工」的证据（`STAGE-INDEX.md` §1 L2 行仍记「未开工」）。」与「未裁定：`STAGE-INDEX.md` §4 第 1 行（索引表 + `FileBytes` / `MemoryBlockDB` 字节读路径）与 `LS-1` 在 `MemoryBlockDB` 上的范围重叠，见 §4.1 的「待裁定」注。」
 > 现按用户 2026-12-06 改口径与范围重叠裁定改写；原句保留于此以便取证。
+
+---
+
+## DA68 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
+
+依据：用户 2026-12-07 对 `design/l2-native-abi-inventory.md` §12「需裁决」的逐项裁定；
+清点文档（同日只读调查，`docs/programdb/design/l2-native-abi-inventory.md`）；DA64（L2 = 业务域纵向迁移）；
+DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原始版本/构建号策略）。
+本 DA 只写文档，不改产品代码、不跑门禁。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **Q4 错误码** | 走 **A 方案**：新域只用通用码 `0/-1/-3/-4/-5/-6/-7/-8/-9/-100/-101`，禁止再引入 `-12/-13` 这类与通用表相邻的私有值。抽出唯一 `native/ghidra-native/src/db/error.rs` 作为常量源，各 `ffi_*.rs` 改为引用它（现状是 8 份复制）；Java 侧恢复统一 `describe(code)`，mem 的按入口翻译保留并在注释说明原因。 |
+| **Q3 句柄** | 仅**新域**使用 `(family<<56)\|(slot<<32)\|gen`；**已发布域（bfile/bmgr/chained/changemap/recovery/version/table/cursor/session）编码一律不动**。family 分配见下表；`family=0` 保留给未打标编码（数值等于现有 `(slot<<32)\|gen`）。 |
+| **Q2 build-id** | 短期**不改**现有整包 SHA-256 校验语义；新增「导出符号清单哈希」作为 `ghidra_native_build.properties` 的**辅助字段**（建议键 `ghidra.native.exports.sha256`），只供诊断/审计，**不据此宣称兼容**，也不替代现有 build-id 拒绝逻辑。 |
+| **Q1 次版本** | 次版本字段保留但**恒为 0**；**不拿次版本宣称兼容**。兼容性仍由 build-id 精确锁定；Q2 的辅助字段只作审计。`gn_abi_version` 主版本必须为 1。 |
+| **Q5 头文件/符号清单** | 当前 21 个「实现存在、`ghidra_native_db.h` 未声明」的符号**补齐**到公共头；新增**导出/声明一致性测试**；把 `include/ghidra_native_db.h` 纳入 `cargoBuild.inputs` 与 `packageNativeRelease`。清单见清点文档 §2.0；数量随 UC-C1 落地会变化，**以一致性测试为准**。 |
+| **Q6 session UAF** | 用 **generation 检查**修复，**公开签名不变**（仍是 `gn_handle`/`u64` token）。session 增加 live-set（token → generation）：所有 session 操作先校验 live-set 中的 token + generation 再解引用；`session_close` 先从 live-set 移除再释放；**重复 close 返回 `GN_E_BAD_HANDLE (-100)`，不得崩溃**。禁止再对未经验证的 token 执行 `Box::from_raw`。 |
+| **Q8 observer 重入** | observer 对**同一张表**的重入（upcall 内再调用该表）必须返回 `GN_E_ILLEGAL_STATE (-7)`，**不阻塞、不死锁**；其它表/其它域句柄可重入不变。实现须在进入 observer 前置 per-thread「正在观察该表」标记，重入时在取 engine 锁之前失败。 |
+| **Q7 NativeDll** | `NativeDll` 提升为**公共基座**，各后端统一迁移；迁移顺序与首个落地方见下节。 |
+| **Q9/Q10 容量** | `gn_mem_get_into` 与 `gn_chained_tables` 的**容量不足**统一返回 `GN_E_BUFFER_TOO_SMALL (-9)`（不再分别用 `-1/-2` 或 `-4`）。`gn_mem_get_into` 维持 `int64` 字节数成功返回；返回类型子问题不在本 DA 改，如需改另立 DA。 |
+
+### family 编号分配（Q3）
+
+| family（bits 56–63） | 域 | 状态 |
+|---:|---|---|
+| `0x00` | 已发布域：bfile / bmgr / chained / changemap / recovery / version / table / cursor / session | 编码不变；数值同现有 `(slot<<32)\|gen` |
+| `0x01` | `addr_map`（UC-C1） | 未发布；合入/发布前改用本 family（现实现的 `index+1` 不符合本行） |
+| `0x02` | 下一个立项的 L2 切片 | 立项时登记 |
+| `0x03`–`0x7F` | 后续 L2 切片 | 逐片登记，不得复用 |
+| `0x80`–`0xEF` | 保留 | 不得使用 |
+| `0xF0`–`0xFF` | 临时/实验 | 不得进入发布包 |
+
+> 说明：`session` 是公开的指针 token（Q6 单独修），不参与 family 分派；`mem` 以整个 `bmgr` 句柄为键，自身不产生句柄，不需要 family。
+
+### UC-C1 `addr_map` 符号登记（Q5/Q3，2026-12-07）
+
+| 项 | 登记值 |
+|---|---|
+| 域 / 前缀 | `addr_map` / `gn_addr_map_` |
+| family | `0x01`；句柄 `(0x01<<56)\|(slot<<32)\|gen`。跨 family、陈旧 gen、已关闭 slot 一律 `-100`，不得静默命中 |
+| 错误码范围（A 方案） | `0`、`-4`、`-7`、`-9`、`-100`、`-101`；无 `-12/-13` 等私有邻接值 |
+| 句柄域 | 独立 slot 表（Rust 进程内）；`open` 分配/复用 slot 并自增 gen；`close` 置空并自增 gen |
+| 容量 / 部分写 | `gn_addr_map_key_range`：`out_pairs==NULL` 为探测（`0`，只写 `*out_count`）；非空但 `pair_cap` 不足 → `-9`，仍写所需 count；成功无部分写 |
+| upcall | 无（Java→Rust 单向） |
+| 头文件新增符号（9） | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
+| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA68 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
+
+### 错误码遗留收编（Q4 的必然结果）
+
+- 既有 mem 的 `-12`（字节不在本块）与 `-13`（native 不可用）属私有邻接值，需在 mem 合入或下次改动时收编：建议 `-12 → -5 (NO_SUCH_ELEMENT)`、`-13 → -7 (ILLEGAL_STATE)`；容量不足按 Q9/Q10 用 `-9`。
+- 若 mem 实现方认为该映射丢失必要区分度，**另立 DA**，不得自行恢复 `-12/-13`。
+
+### NativeDll 迁移顺序与首个落地方（Q7）
+
+| 步骤 | 范围 | 首个落地方 | 前置 |
+|---:|---|---|---|
+| 1 | 公共 `NativeDll`：DLL 定位、build-id 资源校验、ABI 主版本检查、`SymbolLookup`/bind；**不含 Arena、不含业务符号** | `l1/mem`（`b9d54795f2` 已有 `db/NativeDll.java`，作为 canonical）；`l2/code` 合入时原样提升 | 无 |
+| 2 | `db.buffers.NativeBufferMgrBackend` 迁移（同时覆盖复用其门控的 `NativeChangeMapBackend` / `NativeRecoveryBackend` / `NativeVersionBackend`） | `l2/code` 公共底座负责人 | 步骤 1 |
+| 3 | `NativeBufferBackend` | 同上 | 步骤 1 |
+| 4 | `NativeKernelLoader` 改为委托（保留 `gn_native_ping` 与诊断职责） | 同上 | 步骤 1 |
+| 5 | `NativeTableStorage` | 同上 | 步骤 1 |
+| 6 | `NativeAddressMap`（UC-C1） | UC-C1 实现方（其私有 Loader 折叠为 `NativeDll` 调用） | UC-C1 落地 + 步骤 1 |
+| 7 | `NativeMemoryView` / `NativeChainedBackend`（mem） | `l1/mem` 合并时保持 | 步骤 1 |
+
+- **谁先落地**：步骤 1 由协调者先派发，**不依赖任何切片**；步骤 2–5 由 `l2/code` 公共底座负责人按序落地；步骤 6 由 UC-C1 实现方在其合入后迁移，**不阻塞 UC-C1 交付**。
+- 每步的完成判据：该后端删除自有的「定位/build-id/主版本」副本，只保留业务符号绑定与自己的 Arena/生命周期。
+
+### 执行顺序（硬顺序）
+
+1. **「符号清单 + 一致性测试」先于 `code-M1`。** 原因：整包 build-id 使每一次新增导出都改变 DLL 哈希、令旧 Java 资源失效；若先开代码后补清单，每片都会重复经历「加导出 → 重建资源 → 旧资源失效」的震荡，且无法用清单证明「只新增」。完成判据：① 21 个符号（含 UC-C1 落地后新增的 9 个，以测试为准）进入 `ghidra_native_db.h`；② 一致性测试可本地/CI 运行（导出表 vs 头文件声明）；③ `db.h` 进入构建输入与 release 包。**完成前，`code-M1` 不得新增任何导出。**
+2. **新域追加符号先在本日志登记，再落地实现。** 登记至少包含：域/前缀、family 编号（Q3 表）、错误码使用范围（Q4）、句柄域、容量/部分写约定、是否有 upcall、头文件新增符号清单。**未登记的新符号不得进入 `ghidra_native_db.h` 或发布包。**
+
+### 对清点文档的更新
+
+- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA68 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
+- 清点文档 §12 的 Q5 原表述（「并入头文件还是保持实验性」）按本 DA 收窄为：**21 个已实现符号全部补齐**，addr_map 不保持实验性。
+
+### 状态
+
+- 已落地：本 DA + `design/l2-native-abi-inventory.md` §12 标注。
+- 未做（按本 DA 后续落地）：产品代码零改动；未跑门禁；未改 `ghidra_native_db.h`、`build.gradle`、`error.rs`、session、observer、`NativeDll`。
+- 已知例外：UC-C1 当前未提交的 `handle = index+1` 不符合 Q3；按其合入时改为 `family=0x01`，若合入时未改则登记为待清偿，不得作为发布面。
+- `-12/-13` 的收编属 mem 实现方动作，本 DA 只给映射方向，不改分支代码。
