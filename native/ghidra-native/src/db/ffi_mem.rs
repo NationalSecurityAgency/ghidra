@@ -12,24 +12,31 @@
 //! chain id is a plain number (a chain that does not exist is discovered when it
 //! is read, not here).
 //!
+//! # Handles
+//!
+//! The handle is the **full** `gn_bmgr` handle, `bm: u64` — the same argument
+//! [`gn_chained_open`] takes, not a projection of it. Nothing here decomposes it:
+//! validity is decided by the existing buffer-manager handle table through
+//! `with_bm`, which refuses an unknown slot or a stale generation with
+//! `GN_E_BAD_HANDLE`, a closed manager with `GN_E_CLOSED`, and a disposed one
+//! (the tombstone left by `gn_bmgr_close`) with `GN_E_BAD_HANDLE` again
+//! (`ffi_bmgr::lookup_cell`, `with_bm`). Every one of those refusals is this
+//! module's `-1`, so the mem ABI never has to know how a handle is encoded and a
+//! future change to the encoding cannot silently address the wrong manager.
+//!
 //! # Storage
 //!
 //! One [`MemStore`] per manager handle: the block images keyed by block id, plus
 //! the `FileBytes` hit counter Task 3 publishes. The images live here rather than
 //! in [`super::bmgr::Bm`] because the manager kernel is frozen for this milestone
 //! (and must not learn about `MemoryBlockDB`'s layout), so the store is anchored
-//! to the manager only through the handle it arrived on.
-//!
-//! # Handles
-//!
-//! The mem ABI takes the handle as `i32`, the way the Java side holds it: it is
-//! the **slot** half of a `gn_bmgr` handle, `(slot << 32) | generation`, so
-//! `handle == (bm >> 32) as i32`. There is no second handle table: validity is
-//! decided by the existing buffer-manager table ([`with_bm`]), so a handle whose
-//! manager was closed or disposed — or one that was never a manager — is `-1`,
-//! exactly where a `gn_bmgr_*` call would refuse it. The generation the manager
-//! table currently uses is [`HANDLE_GENERATION`]; the tests pin it so a change
-//! there fails loudly instead of silently addressing the wrong slot.
+//! to the manager only through the handle it arrived on. The registry is keyed by
+//! the whole `u64` handle, so two managers can never share a store even when a
+//! slot is reused: a reopened program database gets a new generation, hence a new
+//! key, and the old images stay unreachable. Disposing a manager therefore leaves
+//! its images in the registry for the life of the process — M1 accepts that
+//! bounded, non-cross-talk leak rather than reaching into `Bm`'s lifetime rules
+//! from here.
 //!
 //! # Error codes
 //!
@@ -43,7 +50,10 @@
 //! zero-length block, which is what `MemoryBlockDB` creates for a block whose
 //! sub-block list is empty. A `count > 0` with a NULL array, an unparseable
 //! `kind`, or a layout [`BlockImage::new`] rejects (hole, overlap, non-positive
-//! `byte_len`, first offset not 0) is `-2`.
+//! `byte_len`, first offset not 0) is `-2`. Two arguments the brief does not list
+//! are rejected as `-2` as well, because neither is a count/pointer pair this
+//! ABI can read safely: a negative `count` (only `0` is the legal empty image)
+//! and an array address that is not a multiple of [`GnMemSub`]'s alignment.
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -62,11 +72,6 @@ const GN_MEM_OK: i32 = 0;
 const GN_MEM_BAD_HANDLE: i32 = -1;
 /// An argument is illegal: bad count/pointer pair, unknown `kind`, bad layout.
 const GN_MEM_ILLEGAL_ARG: i32 = -2;
-
-/// The generation field the buffer-manager handle table stamps on every handle
-/// (`ffi_bmgr::insert_bm`). The mem ABI keeps only the slot, so this is what it
-/// restores to ask the manager table whether the handle is live.
-const HANDLE_GENERATION: u32 = 1;
 
 /// One sub-block as it crosses the ABI, laid out for a Java `Arena`-allocated
 /// array of structs (`#[repr(C)]`: `kind`+`pad` = 4 bytes, then `chain_id`,
@@ -101,17 +106,17 @@ pub struct MemStore {
     pub file_bytes_hits: u64,
 }
 
-/// The stores, one per live manager handle (keyed by the `i32` handle).
+/// The stores, one per live manager handle (keyed by the whole `u64` handle).
 ///
 /// Process-wide, like the buffer-manager handle table: the Java side holds one
 /// manager for the life of a program database and its block images must outlive
 /// every individual call.
-static STORES: LazyLock<Mutex<HashMap<i32, MemStore>>> =
+static STORES: LazyLock<Mutex<HashMap<u64, MemStore>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Take the store registry, recovering from a poisoned mutex (a panic in one
 /// call must not brick the images of every other block).
-fn stores() -> MutexGuard<'static, HashMap<i32, MemStore>> {
+fn stores() -> MutexGuard<'static, HashMap<u64, MemStore>> {
     STORES.lock().unwrap_or_else(|error| error.into_inner())
 }
 
@@ -126,35 +131,29 @@ fn illegal_arg(msg: &str) -> i32 {
 }
 
 /// `GN_MEM_BAD_HANDLE` with the reason published through `gn_last_error`.
-fn bad_handle(handle: i32) -> i32 {
+fn bad_handle(bm: u64) -> i32 {
     set_err(
-        &format!("invalid memory handle: {}", handle),
+        &format!("invalid memory handle: {:#x}", bm),
         GN_MEM_BAD_HANDLE,
     );
     GN_MEM_BAD_HANDLE
 }
 
-/// Widen the `i32` mem handle back to the buffer-manager handle it projects.
-fn bmgr_handle(handle: i32) -> u64 {
-    ((handle as u32 as u64) << 32) | HANDLE_GENERATION as u64
-}
-
-/// Check that `handle` still names a live buffer manager.
+/// Check that `bm` still names a live buffer manager.
 ///
 /// This is the `-1` gate and it runs before anything else in every entry point,
-/// so the argument codes never mask a dead handle. Anchoring validity in the
-/// manager table (rather than in [`STORES`]) means the mem images follow the
-/// manager's lifetime rules for free: closing or disposing the manager is
-/// enough, and the images go with it. A manager that is already gone also drops
-/// its images here, so a long-lived process that reopens program databases does
-/// not accumulate dead block tables.
-fn check_handle(handle: i32) -> Result<(), i32> {
-    match with_bm(bmgr_handle(handle), |_| Ok(())) {
+/// so the argument codes never mask a dead handle. The lookup is the one every
+/// `gn_chained_*` entry point performs — `with_bm` → `lookup_cell`, which checks
+/// the slot, the generation, the closed flag and the disposed tombstone — and its
+/// refusal codes are collapsed into this ABI's single `-1`.
+///
+/// The store is deliberately not evicted here: it is keyed by the whole handle,
+/// so a dead one can never be confused with a live one, and the only cost of
+/// leaving it is the bounded per-open entry the module docs describe.
+fn check_handle(bm: u64) -> Result<(), i32> {
+    match with_bm(bm, |_| Ok(())) {
         Ok(()) => Ok(()),
-        Err(_) => {
-            stores().remove(&handle);
-            Err(bad_handle(handle))
-        }
+        Err(_) => Err(bad_handle(bm)),
     }
 }
 
@@ -217,8 +216,8 @@ fn decode_image(subs: *const GnMemSub, count: i32) -> Result<BlockImage, i32> {
 /// The image is built and validated **before** the registry is touched, so a
 /// refused layout leaves the previous image — if any — in place; that is what
 /// makes `reload` safe to call after every structural change.
-fn put_image(handle: i32, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
-    if let Err(code) = check_handle(handle) {
+fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
+    if let Err(code) = check_handle(bm) {
         return code;
     }
     let image = match decode_image(subs, count) {
@@ -226,7 +225,7 @@ fn put_image(handle: i32, block_id: i32, subs: *const GnMemSub, count: i32) -> i
         Err(code) => return code,
     };
     stores()
-        .entry(handle)
+        .entry(bm)
         .or_default()
         .images
         .insert(block_id, image);
@@ -245,13 +244,8 @@ fn put_image(handle: i32, block_id: i32, subs: *const GnMemSub, count: i32) -> i
 /// nothing. Re-attaching a block id that is already attached replaces its image,
 /// so the Java side does not have to distinguish "first attach" from "reload".
 #[no_mangle]
-pub extern "C" fn gn_mem_attach(
-    handle: i32,
-    block_id: i32,
-    subs: *const GnMemSub,
-    count: i32,
-) -> i32 {
-    ffi_body!({ put_image(handle, block_id, subs, count) })
+pub extern "C" fn gn_mem_attach(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
+    ffi_body!({ put_image(bm, block_id, subs, count) })
 }
 
 /// Rebuild the image of `block_id` after a structural change (`split`, `join`,
@@ -261,13 +255,8 @@ pub extern "C" fn gn_mem_attach(
 /// M1 deliberately rebuilds instead of patching the existing image (plan §D3):
 /// the pushed layout is the authority, and a full rebuild cannot drift.
 #[no_mangle]
-pub extern "C" fn gn_mem_reload(
-    handle: i32,
-    block_id: i32,
-    subs: *const GnMemSub,
-    count: i32,
-) -> i32 {
-    ffi_body!({ put_image(handle, block_id, subs, count) })
+pub extern "C" fn gn_mem_reload(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
+    ffi_body!({ put_image(bm, block_id, subs, count) })
 }
 
 /// Drop the image of `block_id` (Java `MemoryBlockDB` disposal).
@@ -277,12 +266,12 @@ pub extern "C" fn gn_mem_reload(
 /// and a missing image already means "reads fall back". Only an invalid handle
 /// is `-1`.
 #[no_mangle]
-pub extern "C" fn gn_mem_detach(handle: i32, block_id: i32) -> i32 {
+pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
     ffi_body!({
-        if let Err(code) = check_handle(handle) {
+        if let Err(code) = check_handle(bm) {
             return code;
         }
-        if let Some(store) = stores().get_mut(&handle) {
+        if let Some(store) = stores().get_mut(&bm) {
             store.images.remove(&block_id);
         }
         GN_OK
@@ -303,23 +292,20 @@ mod tests {
     use super::*;
     use crate::db::ffi_bmgr::gn_bmgr_open;
 
-    /// Open a buffer manager the way the `ffi_chained` tests do, and project its
-    /// handle into the mem ABI's `i32` handle: the slot, i.e. `(bm >> 32) as i32`.
+    /// Open a buffer manager the way the `ffi_chained` tests do and hand back its
+    /// handle unchanged: the mem ABI takes the full `u64` handle, `bm`.
     ///
     /// The manager is left open for the lifetime of the test process (the same
     /// way the other FFI test suites leave their managers to the test binary):
     /// the mem ABI validates against it, so disposing it would invalidate the
     /// handle under test.
-    fn fresh_handle() -> i32 {
+    fn fresh_handle() -> u64 {
         let mut bm: u64 = 0;
         assert_eq!(
             gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm),
             GN_OK
         );
-        // Pin the encoding the `i32` projection depends on: the slot is the high
-        // half and the generation is the low half.
-        assert_eq!(bm as u32, HANDLE_GENERATION, "manager handle generation");
-        (bm >> 32) as i32
+        bm
     }
 
     #[test]
@@ -334,7 +320,10 @@ mod tests {
 
     #[test]
     fn attach_rejects_bad_arguments() {
-        assert_eq!(unsafe { gn_mem_attach(-1, 1, std::ptr::null(), 0) }, -1);
+        // `-1` is not a representable `u64` handle, so the brief's "impossible
+        // handle" is spelled `u64::MAX`: slot `u32::MAX` was never allocated, so
+        // `lookup_cell` refuses it exactly like a closed or disposed manager.
+        assert_eq!(unsafe { gn_mem_attach(u64::MAX, 1, std::ptr::null(), 0) }, -1);
         assert_eq!(unsafe { gn_mem_attach(fresh_handle(), 1, std::ptr::null(), 3) }, -2);
     }
 }
