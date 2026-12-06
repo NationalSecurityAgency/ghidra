@@ -77,6 +77,10 @@ public class DataBuffer implements Buffer, Externalizable {
 
 	/** Non-null while the bytes live in a native page pinned by the buffer manager. */
 	private MemorySegment view;
+	/** Manager which pinned {@link #view}, or null when this buffer holds no page. */
+	private BufferMgr viewOwner;
+	/** Generation of {@link #viewOwner} which handed out {@link #view}. */
+	private long viewGeneration;
 	/** True once {@link #getData()} copied a page view into {@link #data}. */
 	private boolean viewMaterialised;
 	/** True once the buffer was released (detached from its page) by the buffer manager. */
@@ -139,15 +143,34 @@ public class DataBuffer implements Buffer, Externalizable {
 	}
 
 	/**
-	 * Fail loudly if this buffer has already been released to the buffer manager.
+	 * @return true if this buffer has already been released to the buffer manager, so the
+	 *         manager owns its page again
+	 */
+	boolean isReleased() {
+		return released;
+	}
+
+	/**
+	 * Fail loudly if this buffer has already been released to the buffer manager, or if the
+	 * page it views was reclaimed with an earlier native handle.
 	 * A released page belongs to the native cache again, so access through this buffer
-	 * would race with the manager.
-	 * @throws IllegalStateException if the buffer was released
+	 * would race with the manager; a page whose manager generation moved on was freed with
+	 * the handle it came from, so its memory segment dangles.
+	 * @throws IllegalStateException if the buffer was released or its page view expired
 	 */
 	private void checkReleased() {
 		if (released) {
 			throw new IllegalStateException(
 				"Buffer " + id + " was released to the buffer manager");
+		}
+		if (viewOwner != null) {
+			long current = viewOwner.getManagerGeneration();
+			if (current != viewGeneration) {
+				throw new IllegalStateException("Buffer " + id + " page view belongs to" +
+					" buffer-manager generation " + viewGeneration + " but the manager is now at" +
+					" generation " + current + "; its native page was released with the" +
+					" previous handle");
+			}
 		}
 	}
 
@@ -157,20 +180,29 @@ public class DataBuffer implements Buffer, Externalizable {
 	 * <p>
 	 * Package-private: only {@code BufferMgr} attaches a view, and only for a page it has
 	 * pinned.  The page stays pinned until {@link #detachView()} runs after the matching
-	 * release, so the segment must not outlive that release.
+	 * release, so the segment must not outlive that release.  The owner and its generation
+	 * let every accessor reject the view once the manager released or replaced the native
+	 * handle the page came from.
 	 * @param page native page memory (non-null, at most {@link Integer#MAX_VALUE} bytes)
+	 * @param owner buffer manager which pinned the page
+	 * @param generation generation of {@code owner} which handed out the page
 	 * @throws IllegalArgumentException if the segment is null or too large to index
 	 */
-	void attachView(MemorySegment page) {
+	void attachView(MemorySegment page, BufferMgr owner, long generation) {
 		// Checked unconditionally rather than with assert, so the contract holds without -ea.
 		if (page == null) {
 			throw new IllegalArgumentException("page view is null");
+		}
+		if (owner == null) {
+			throw new IllegalArgumentException("page view owner is null");
 		}
 		long size = page.byteSize();
 		if (size > Integer.MAX_VALUE) {
 			throw new IllegalArgumentException("page view too large: " + size + " bytes");
 		}
 		view = page;
+		viewOwner = owner;
+		viewGeneration = generation;
 		data = null;
 		viewMaterialised = false;
 		released = false;
@@ -199,6 +231,7 @@ public class DataBuffer implements Buffer, Externalizable {
 	 */
 	void detachView() {
 		view = null;
+		viewOwner = null;
 		data = null;
 		viewMaterialised = false;
 		released = true;
@@ -211,6 +244,17 @@ public class DataBuffer implements Buffer, Externalizable {
 	 */
 	byte[] materialisedData() {
 		return viewMaterialised ? data : null;
+	}
+
+	/**
+	 * Generation of the buffer manager which handed out this buffer's page view, or 0 when the
+	 * buffer holds no view.  The manager compares it with its current generation before it
+	 * unpins: a view of an earlier generation was pinned by a native handle which is gone, so
+	 * its id must never be presented to the current handle.
+	 * @return page-view generation
+	 */
+	long getViewGeneration() {
+		return viewGeneration;
 	}
 
 	/**
@@ -509,9 +553,13 @@ public class DataBuffer implements Buffer, Externalizable {
 	 * @param length amount of data to copy.
 	 * @throws IndexOutOfBoundsException is thrown if parameters result in
 	 * data access beyond the buffer size.
+	 * @throws IllegalStateException if this buffer or the source buffer was released
 	 */
 	public void copy(int offset, DataBuffer buf, int bufOffset, int length) {
 		checkReleased();
+		// Checked before the source segment or array is touched: a released source has
+		// neither, so reading it would otherwise surface as a bare NullPointerException.
+		buf.checkReleased();
 		dirty = true;
 		if (view != null) {
 			MemorySegment src = buf.view;
@@ -607,6 +655,17 @@ public class DataBuffer implements Buffer, Externalizable {
 	@Override
 	public void readExternal(ObjectInput in) throws IOException, ClassNotFoundException {
 
+		/*
+		 * A deserialised buffer holds its own array again, but a buffer which still views a
+		 * pinned page cannot be overwritten in place: dropping the view here would abandon
+		 * the pin (the page would stay pinned until the manager is disposed) and leave the
+		 * manager's unreleased-view count wrong.  Refuse instead, before consuming the stream.
+		 */
+		if (hasView()) {
+			throw new IllegalStateException("Buffer " + id + " is attached to a native page" +
+				" and cannot be deserialised in place; release it to the buffer manager first");
+		}
+
 		int formatVersion = in.readInt();
 		if (formatVersion != FORMAT_VERSION) {
 			throw new IOException("Unsupported DataBuffer serialization");
@@ -619,9 +678,6 @@ public class DataBuffer implements Buffer, Externalizable {
 		empty = in.readBoolean();
 		int len = in.readInt();
 		data = null;
-		// A deserialised buffer never owns a page: whatever it held before is dropped.
-		view = null;
-		viewMaterialised = false;
 		released = false;
 
 		if (len >= 0) {

@@ -100,6 +100,22 @@ public class BufferMgr {
 	/** Page views released after a consumer forced a Java array (one copy back). */
 	private long materialisedReleases;
 
+	/**
+	 * Page views this manager handed out and has not taken back, in hand-out order.  Kept
+	 * per instance (never static): a page belongs to exactly one manager's native cache.
+	 * The views must be empty before the native handle may be dropped or replaced, because
+	 * dropping the handle frees every page still pinned underneath a live Java
+	 * {@link java.lang.foreign.MemorySegment} - a dangling view no Java exception can catch.
+	 */
+	private final Set<DataBuffer> outstandingViews = new LinkedHashSet<>();
+
+	/**
+	 * Monotonic generation of this manager's page views.  Advanced when the native handle is
+	 * released or replaced; {@link DataBuffer#attachView} records the value into each view so
+	 * an accessor can reject a view whose page went with an earlier handle.
+	 */
+	private volatile long managerGeneration = 1;
+
 	/** Buffer size reported by the chosen implementation. */
 	private final int bufferSize;
 
@@ -643,6 +659,20 @@ public class BufferMgr {
 	 * @param keepRecoveryData true if existing snapshot recovery files should not be deleted
 	 */
 	public void dispose(boolean keepRecoveryData) {
+		dispose(keepRecoveryData, false);
+	}
+
+	/**
+	 * Dispose of all buffer manager resources, optionally releasing the native handle even
+	 * though page views are still counted.
+	 * @param keepRecoveryData true if existing snapshot recovery files should not be deleted
+	 * @param releasingLeakedViews true only from {@link #finalize()}: skip the
+	 *            unreleased-view guard and release the handle anyway.  The outstanding views
+	 *            are deliberately left counted, so the diagnostic line below still names the
+	 *            leak; the kernel reports the views it had to reclaim
+	 *            ({@code bmgr.rs try_dispose}).
+	 */
+	private void dispose(boolean keepRecoveryData, boolean releasingLeakedViews) {
 
 		synchronized (snapshotLock) {
 
@@ -655,6 +685,12 @@ public class BufferMgr {
 			}
 
 			synchronized (this) {
+				// Dropping the handle frees every page pinned by it (gn_bmgr_dispose drops the
+				// Bm).  Refuse while a page view is still out, so the mistake is reported here
+				// instead of surfacing later as a segfault or silent heap corruption.
+				if (!releasingLeakedViews) {
+					requireNoOutstandingViews("dispose the BufferMgr");
+				}
 				long instanceCalls = retiredNativeHandleCalls +
 					(nativeHandle == 0 ? 0 : nativeMgr.handleCalls(nativeHandle));
 				Msg.debug(BufferMgr.class, "L1-B1 BufferMgr dispose impl=" + impl +
@@ -685,6 +721,8 @@ public class BufferMgr {
 					}
 					nativeHandle = 0;
 				}
+				// Every page pinned by that handle is gone: retire the views which named it.
+				nextGeneration();
 				if (sourceFile != null) {
 					sourceFile.dispose();
 					sourceFile = null;
@@ -699,7 +737,21 @@ public class BufferMgr {
 
 	@Override
 	protected void finalize() throws Throwable {
-		dispose(true);
+		try {
+			dispose(true);
+		}
+		catch (AssertException e) {
+			/*
+			 * A page view holds a reference to the manager that pinned it, so reaching the
+			 * finalizer with views still counted means those views were dropped by a caller
+			 * without a release and nothing can read their pages any more.  Report the leak and
+			 * give the handle up; the set is left alone so the count still tells which buffers
+			 * were leaked (the kernel reports the views it reclaims in try_dispose).
+			 */
+			Msg.warn(this, "BufferMgr finalized with unreleased page views; releasing the" +
+				" native handle anyway", e);
+			dispose(true, true);
+		}
 		super.finalize();
 	}
 
@@ -735,8 +787,9 @@ public class BufferMgr {
 						throw new IOException("Invalid buffer: " + id);
 					}
 					DataBuffer buf = new DataBuffer();
-					buf.attachView(page.segment());
+					buf.attachView(page.segment(), this, managerGeneration);
 					buf.setId(id);
+					outstandingViews.add(buf);
 					return buf;
 				}
 				catch (IOException e) {
@@ -767,10 +820,11 @@ public class BufferMgr {
 						// writes its bytes in place.
 						NativeBufferMgrBackend.PinnedPage page = nativeMgr.createBufferView(handle());
 						DataBuffer buf = new DataBuffer();
-						buf.attachView(page.segment());
+						buf.attachView(page.segment(), this, managerGeneration);
 						buf.setId(page.id());
 						buf.setDirty(true);
 						buf.setEmpty(false);
+						outstandingViews.add(buf);
 						return buf;
 					}
 					catch (IOException e) {
@@ -788,6 +842,17 @@ public class BufferMgr {
 	 * @throws IOException if IO error occurs
 	 */
 	public void releaseBuffer(DataBuffer buf) throws IOException {
+			/*
+			 * A second release of the same buffer is a caller bug, and it used to be reported by
+			 * the kernel instead: the buffer has no page any more, so releaseNativeBuffer()
+			 * handed down a wrongly sized plane and the "Bad buffer size" replay marked this
+			 * manager corrupted for the rest of its life.  Catch it before any page is touched,
+			 * so the mistake costs the caller an exception and nothing else.
+			 */
+			if (buf.isReleased()) {
+				throw new AssertException(
+					"Buffer " + buf.getId() + " was already released to the buffer manager");
+			}
 			if (isNative()) {
 				if (corruptedState) {
 					throw new IOException("Corrupted BufferMgr state");
@@ -861,6 +926,68 @@ public class BufferMgr {
 	}
 
 	/**
+	 * @return number of page views this manager handed out and has not taken back
+	 */
+	synchronized int getOutstandingViewCount() {
+		return outstandingViews.size();
+	}
+
+	/**
+	 * @return current generation of this manager's page views
+	 */
+	long getManagerGeneration() {
+		return managerGeneration;
+	}
+
+	/**
+	 * Advance the page-view generation.  Called only once the native handle behind the
+	 * current views has been released or replaced, so every view of the previous generation
+	 * is stale.  Views are required to be empty at that point; the counter is bumped anyway
+	 * so a view which outlived the handle (a bug, or a handle released outside these
+	 * methods) fails with an IllegalStateException instead of touching freed memory.
+	 */
+	private void nextGeneration() {
+		managerGeneration++;
+	}
+
+	/**
+	 * Refuse to drop or replace the native handle while this manager still owns page views.
+	 * Dropping the handle frees every page still pinned underneath a live Java
+	 * {@link java.lang.foreign.MemorySegment}: the view would dangle, the JVM would read or
+	 * write freed memory, and no Java exception could be raised for it afterwards.  Failing
+	 * here keeps that mistake visible and catchable.
+	 * @param operation operation about to run, for the message
+	 * @throws AssertException if any page view this manager handed out is unreleased
+	 */
+	private void requireNoOutstandingViews(String operation) {
+		if (outstandingViews.isEmpty()) {
+			return;
+		}
+		DataBuffer first = outstandingViews.iterator().next();
+		throw new AssertException("Cannot " + operation + " while " + outstandingViews.size() +
+			" buffer page view(s) are unreleased (first unreleased buffer id=" + first.getId() +
+			"); release every buffer first");
+	}
+
+	/**
+	 * Detach every page view this manager still counts, because the pages behind them are
+	 * being freed.  Used only where the manager cannot keep its handle (a failed recovery
+	 * leaves a ledger nobody can trust), so the views have to die: detaching makes every later
+	 * access fail with {@code IllegalStateException} - the pages are gone either way - and
+	 * empties the outstanding-view set so the handle can be disposed without tripping
+	 * {@link #requireNoOutstandingViews(String)}.  Callers must report the count.
+	 * @return number of views which were detached
+	 */
+	private int detachOutstandingViews() {
+		int count = outstandingViews.size();
+		for (DataBuffer view : outstandingViews) {
+			view.detachView();
+		}
+		outstandingViews.clear();
+		return count;
+	}
+
+	/**
 	 * Native body of releaseBuffer() for a page view. The bytes never left native memory, so
 	 * there is no plane to copy: the page is unpinned and stays exactly as the caller left it.
 	 * Only a buffer whose array was forced out by a consumer ({@link DataBuffer#getData()})
@@ -874,6 +1001,24 @@ public class BufferMgr {
 	 */
 	private void releaseNativeView(DataBuffer buf, boolean dirty) throws IOException {
 		int id = buf.getId();
+		/*
+		 * A view pinned by an earlier handle must never reach the current kernel: its id was
+		 * allocated by a Bm which is gone, so unpinning it here would hand a stranger's id to
+		 * the new handle - the new kernel either rejects it (sticky corruption) or, worse,
+		 * frees the page of a buffer this manager still owns.  The handles are replaced only
+		 * once the outstanding views are empty, so this is the backstop for a handle released
+		 * outside dispose()/doSetSourceFile(); the page is gone either way and the buffer is
+		 * detached so later access fails loudly.
+		 */
+		if (buf.hasView() && buf.getViewGeneration() != managerGeneration) {
+			long staleGeneration = buf.getViewGeneration();
+			buf.detachView();
+			outstandingViews.remove(buf);
+			throw new AssertException("Cannot release buffer " + id + ": its page view belongs" +
+				" to buffer-manager generation " + staleGeneration + " but the manager is now at" +
+				" generation " + managerGeneration + "; the page was released with the previous" +
+				" native handle, so the buffer was detached instead of unpinned");
+		}
 		// null means "edited in place, nothing to copy back"; a non-null array is a buffer
 		// whose bytes were materialised for a consumer and must travel to the page.
 		byte[] copied = buf.materialisedData();
@@ -884,22 +1029,37 @@ public class BufferMgr {
 			materialisedReleases++;
 		}
 		try {
-			nativeMgr.unpinBuffer(handle(), id, copied, dirty, buf.isEmpty());
-		}
-		catch (IOException e) {
-			String text = nativeText(e);
-			if ("Invalid buffer state".equals(text)) {
-				// Same contract as the copied path: releaseClean/DirtyBuffer() report an
-				// unlocked or unknown buffer with AssertException().
-				throw new AssertException();
+			try {
+				nativeMgr.unpinBuffer(handle(), id, copied, dirty, buf.isEmpty());
 			}
-			throw nativeIo(e);
+			catch (IOException e) {
+				String text = nativeText(e);
+				if ("Invalid buffer state".equals(text)) {
+					// Same contract as the copied path: releaseClean/DirtyBuffer() report an
+					// unlocked or unknown buffer with AssertException().
+					throw new AssertException();
+				}
+				throw nativeIo(e);
+			}
+			if (dirty) {
+				buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
+			}
 		}
-		if (dirty) {
-			buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
+		finally {
+			/*
+			 * The buffer is released from the Java side whatever the kernel said, so a failed
+			 * unpin cannot leave a DataBuffer which still reads a page the manager may pool or
+			 * free next.  The kernel validates before it touches its pin table
+			 * (bmgr.rs unpin_buffer_view_inner: "every check runs before the view is touched"),
+			 * so a rejected unpin leaves the plane pinned and the caller could in principle
+			 * retry - but this DataBuffer is the caller's only handle on it, so retrying is not
+			 * possible and the pin would leak instead.  Detaching keeps the Java state honest
+			 * and leaves that leak where dispose() reports it: gn_bmgr_dispose names the views
+			 * it has to reclaim.
+			 */
+			buf.detachView();
+			outstandingViews.remove(buf);
 		}
-		// The page is the manager's again: the buffer must not be read or written after this.
-		buf.detachView();
 	}
 
 	/**
@@ -1481,8 +1641,34 @@ public class BufferMgr {
 	 */
 	private void doSetSourceFile(BufferFile newFile) throws IOException {
 
+		/*
+		 * The check and the exchange run under `this`: the lock getBuffer()/createBuffer()
+		 * hold while they hand a page view out, and that releaseBuffer() holds while it takes
+		 * one back.  The guard alone would leave a window - a thread could pin a page from the
+		 * old handle between the check and the swap, be recorded with the old generation, and
+		 * then have to unpin that id against the new handle (see releaseNativeView) - so the
+		 * whole exchange is serialised with the hand-out sites.  The native calls below do not
+		 * re-enter Java, and every caller locks snapshotLock before this, which is the same
+		 * order releaseBuffer() uses.
+		 * <p>
+		 * Both ends of the exchange free native pages: the previous handle is disposed below,
+		 * and a failed re-open leaves the manager unusable.  With a page view still out, that
+		 * frees memory under a live Java view, so it is refused first.
+		 */
+		synchronized (this) {
+			requireNoOutstandingViews("change the source file of the BufferMgr");
+			swapSourceFile(newFile);
+		}
+	}
+
+	/**
+	 * Body of {@link #doSetSourceFile(BufferFile)}; must run holding {@code this}.
+	 * @param newFile new source file
+	 * @throws IOException if the native manager cannot be re-opened on the new file
+	 */
+	private void swapSourceFile(BufferFile newFile) throws IOException {
+
 		BufferFile oldFile = sourceFile;
-		boolean keepRecovery = true;
 		if (oldFile != null) {
 			oldFile.dispose();
 		}
@@ -1538,11 +1724,18 @@ public class BufferMgr {
 		}
 		nativeHandle = newHandle;
 		sourceFile = newFile;
-		keepRecovery = false;
-		if (!keepRecovery && newFile != null) {
-			// parameters are already in the new file (written by doSave) and retained here
-			// for subsequent saveAs calls, exactly like the Java cache-file parameter store
-			corruptedState = corruptedState && false;
+		// The pages of the previous handle went with it: retire the views which named it.
+		nextGeneration();
+		if (newFile != null) {
+			/*
+			 * The manager now runs on a kernel opened on the new file: a freshly opened Bm is
+			 * clean, so whatever the previous handle reported does not carry over.  (The code
+			 * this replaces read `corruptedState = corruptedState && false`, i.e. it cleared
+			 * the flag on every successful source-file change while looking like a no-op.)
+			 * Parameters are already in the new file (written by doSave) and retained here for
+			 * subsequent saveAs calls, exactly like the Java cache-file parameter store.
+			 */
+			corruptedState = false;
 		}
 	}
 
@@ -1736,6 +1929,32 @@ public class BufferMgr {
 				corruptedState = true;
 				long failedHandle = nativeHandle;
 				nativeHandle = 0;
+				/*
+				 * This path has to release the handle unconditionally: the recovery file left the
+				 * kernel ledger in a state nobody can trust (that is what corruptedState says),
+				 * and a corrupted manager refuses releaseBuffer() as well as getBuffer(), so a
+				 * page view kept alive here could never be returned - the handle would leak for
+				 * the life of the JVM.  Releasing it costs the caller those pages either way, so
+				 * every outstanding view is detached first: access then fails with
+				 * IllegalStateException instead of reading memory dispose() is about to free.
+				 * The count travels with the failure, so the drop is reported and not silent.
+				 */
+				DataBuffer firstView = outstandingViews.isEmpty() ? null
+						: outstandingViews.iterator().next();
+				int leakedViews = detachOutstandingViews();
+				// Retire the generation before the dispose below: a view which escaped
+				// detachOutstandingViews() must fail on access rather than read freed memory.
+				nextGeneration();
+				if (leakedViews != 0) {
+					String leaked = leakedViews + " buffer page view(s) were unreleased" +
+						" (first unreleased buffer id=" + firstView.getId() + ")";
+					Msg.warn(this, "Native BufferMgr released after a failed recovery while " +
+						leaked + "; the views were detached and access to them now fails", e);
+					e.addSuppressed(new AssertException("Released the native buffer manager" +
+						" after a failed recovery while " + leaked +
+						"; the views were detached instead of unpinned, so any access to them" +
+						" now fails"));
+				}
 				if (failedHandle != 0) {
 					try {
 						nativeMgr.dispose(failedHandle);

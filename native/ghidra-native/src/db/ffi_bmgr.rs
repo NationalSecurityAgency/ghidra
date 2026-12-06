@@ -300,8 +300,13 @@ pub extern "C" fn gn_bmgr_close(bm: u64) -> i32 {
         };
         match cell {
             Some(cell) => {
-                lock_bm(&cell).dispose();
-                GN_OK
+                // The teardown always completes; a page the caller still holds
+                // as a zero-copy view is reported as GN_E_ILLEGAL_STATE instead
+                // of leaving a dangling `MemorySegment` behind.
+                match lock_bm(&cell).try_dispose() {
+                    Ok(()) => GN_OK,
+                    Err(e) => map_bm(e),
+                }
             }
             None => closed(),
         }
@@ -327,9 +332,16 @@ pub extern "C" fn gn_bmgr_dispose(bm: u64) -> i32 {
         if let Some(cell) = cell {
             // Wait for the last in-flight call, dispose, then drop the manager
             // exactly once when this `Arc` (the slot's last reference) goes away.
-            lock_bm(&cell).dispose();
+            // A view the caller never returned is reported like in
+            // `gn_bmgr_close`: the slot is already gone, so the handle cannot be
+            // reused, and the code tells the caller its `MemorySegment` died.
+            match lock_bm(&cell).try_dispose() {
+                Ok(()) => GN_OK,
+                Err(e) => map_bm(e),
+            }
+        } else {
+            GN_OK
         }
-        GN_OK
     })
 }
 
@@ -627,14 +639,16 @@ pub extern "C" fn gn_bmgr_release_buffer(
     empty: u8,
 ) -> i32 {
     ffi_body!({
+        // `input` is a caller-owned *input* buffer, not an out parameter, so the
+        // rejection names it as such instead of reusing the out-parameter text.
         if input.is_null() {
-            return illegal("null out pointer");
+            return illegal("null input buffer");
         }
         let b = unsafe { &*input };
         match with_bm(bm, |m| {
             let bs = m.buffer_size().max(0) as usize;
             if b.data.is_null() {
-                return Err(illegal("null out pointer"));
+                return Err(illegal("null input data"));
             }
             if b.data_len as usize != bs {
                 return Err(illegal("Bad buffer size"));
@@ -701,15 +715,19 @@ pub extern "C" fn gn_bmgr_unpin_buffer(
     empty: u8,
 ) -> i32 {
     ffi_body!({
+        // Same top-level witness check as `gn_bmgr_release_buffer`: the input
+        // buffer is only required when the caller materialised the page.
+        // `input` is an *input* buffer here too: only the page bytes cross back,
+        // so a null one is reported as a missing input, not as an out pointer.
+        if copied != 0 && input.is_null() {
+            return illegal("null input buffer");
+        }
         match with_bm(bm, |m| {
             let bs = m.buffer_size().max(0) as usize;
             let data = if copied != 0 {
-                if input.is_null() {
-                    return Err(illegal("null out pointer"));
-                }
                 let b = unsafe { &*input };
                 if b.data.is_null() {
-                    return Err(illegal("null out pointer"));
+                    return Err(illegal("null input data"));
                 }
                 if b.data_len as usize != bs {
                     return Err(illegal("Bad buffer size"));
@@ -1369,6 +1387,27 @@ mod tests {
         assert_eq!(gn_bmgr_close(h), GN_OK);
         assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_CLOSED);
         assert_eq!(last_error(), "buffer manager is closed");
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    #[test]
+    fn ffi_dispose_with_a_live_view_reports_illegal_state() {
+        let h = open_bm(1024, 10);
+        let mut id: i32 = -1;
+        let mut ptr: *mut u8 = std::ptr::null_mut();
+        let mut len: i32 = 0;
+        assert_eq!(
+            gn_bmgr_create_buffer_view(h, &mut id, &mut ptr, &mut len),
+            GN_OK
+        );
+        assert!(!ptr.is_null());
+        assert_eq!(len as usize, buffer_size_of(h));
+
+        // The view the caller never returned is reported, rather than leaving a
+        // `MemorySegment` pointing into a freed cache page.
+        assert_eq!(gn_bmgr_dispose(h), GN_E_ILLEGAL_STATE);
+        assert_eq!(last_error(), format!("Buffer in use: {}", id));
+        // The slot is gone either way, so a repeated dispose finds nothing.
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
     }
 
