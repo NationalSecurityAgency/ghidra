@@ -82,7 +82,11 @@ public class CodeProjectionEquivalenceTest extends AbstractGenericTest {
 			listing.setComment(addr(space, 0x1000), CommentType.EOL, "eol");
 			listing.setComment(addr(space, 0x1000), CommentType.PRE, "");
 			listing.setComment(addr(space, 0x1000), CommentType.POST, "中文");
-			listing.setComment(addr(space, 0x1002), CommentType.REPEATABLE, "rep");
+			listing.setComment(addr(space, 0x1002), CommentType.REPEATABLE, "rep\n多字节😀");
+			listing.setComment(addr(space, 0x1008), CommentType.PLATE, "plate\n第二行");
+			listing.setComment(addr(space, 0x1020), CommentType.EOL, "data-comment");
+			listing.setComment(addr(space, 0x1010), CommentType.PLATE, "temp");
+			listing.setComment(addr(space, 0x1010), CommentType.PLATE, null);
 
 			CodeManager codeMgr = program.getCodeManager();
 			boolean active = codeMgr.nativeCodeAdapter() != null;
@@ -191,6 +195,9 @@ public class CodeProjectionEquivalenceTest extends AbstractGenericTest {
 		else if (cu instanceof Data data) {
 			text.append('/').append(data.getDataType().getName());
 			text.append('/').append(data.isDefined());
+		}
+		for (CommentType type : CommentType.values()) {
+			text.append('/').append(String.valueOf(cu.getComment(type)));
 		}
 		return text.toString();
 	}

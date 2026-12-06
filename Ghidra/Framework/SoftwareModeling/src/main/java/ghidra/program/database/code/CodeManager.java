@@ -3037,19 +3037,40 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	public String getComment(CommentType commentType, Address address) {
 		try {
 			long addr = addrMap.getKey(address, false);
-			if (nativeCodeAdapter != null) {
-				return nativeCodeAdapter.getComment(addr, commentType);
-			}
-			++javaPointReads;
-			DBRecord commentRec = getCommentAdapter().getRecord(addr);
-			if (commentRec != null) {
-				return commentRec.getString(commentType.ordinal());
+			String[] comments = getComments(addr);
+			if (comments != null) {
+				return comments[commentType.ordinal()];
 			}
 		}
 		catch (IOException e) {
 			dbError(e);
 		}
 		return null;
+	}
+
+	/**
+	 * Read the five comment columns for a key. The native projection is the only
+	 * read source when it is active; otherwise this is the single Java table read
+	 * used by both the listing API and the code-unit comment cache.
+	 * @param addr address key
+	 * @return five columns with null entries preserved, or {@code null} when no
+	 * comment row exists
+	 * @throws IOException if the underlying table read fails
+	 */
+	String[] getComments(long addr) throws IOException {
+		if (nativeCodeAdapter != null) {
+			return nativeCodeAdapter.getComments(addr);
+		}
+		++javaPointReads;
+		DBRecord commentRec = getCommentAdapter().getRecord(addr);
+		if (commentRec == null) {
+			return null;
+		}
+		String[] comments = new String[CommentsDBAdapter.COMMENT_COL_COUNT];
+		for (int i = 0; i < comments.length; i++) {
+			comments[i] = commentRec.getString(i);
+		}
+		return comments;
 	}
 
 	/**
@@ -3060,23 +3081,8 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	public CodeUnitComments getAllComments(Address address) {
 		try {
 			long addr = addrMap.getKey(address, false);
-			if (nativeCodeAdapter != null) {
-				String[] comments = nativeCodeAdapter.getComments(addr);
-				return comments == null ? null : new CodeUnitComments(comments);
-			}
-			++javaPointReads;
-			DBRecord commentRec = getCommentAdapter().getRecord(addr);
-			if (commentRec == null) {
-				return null;
-			}
-			CommentType[] types = CommentType.values();
-			String[] comments = new String[types.length];
-
-			for (CommentType type : types) {
-				int index = type.ordinal();
-				comments[index] = commentRec.getString(index);
-			}
-			return new CodeUnitComments(comments);
+			String[] comments = getComments(addr);
+			return comments == null ? null : new CodeUnitComments(comments);
 		}
 		catch (IOException e) {
 			dbError(e);
