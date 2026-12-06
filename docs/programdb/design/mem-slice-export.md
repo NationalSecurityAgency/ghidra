@@ -79,22 +79,44 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\run-l1-
 
 ```
 MEMSLICE_NATIVE off|on served=<reads> nativeBytes=<bytes>
+MEMSLICE_FALLBACK <n>
 MEMSLICE_UNREADABLE <blocks>
 MEMSLICE_DONE <json 绝对路径> <块数> <读到的字节数>
 ```
 
+`MEMSLICE_FALLBACK` 是 `MemoryMapDB.getMemFallbackWarnings()` 在本档导出期间的增量：内核
+拒绝某块的镜像时累加，所以它是「这档有没有从 native 路径退回」的直接答案。
+
 ## 8. 判据与证据
 
-- PASS = 两份归一 JSON 文本相等（0 差异）**且**开档 `served>0`；否则 FAIL，脚本非零退出。
+- PASS = 两份归一 JSON 文本相等（0 差异）**且**开档 `served>0` **且**开档
+  `MEMSLICE_FALLBACK 0`；否则 FAIL，脚本非零退出。关档不要求 fallback 为 0——它从没走过
+  native 路径，也就无从退回。
 - 若出现差异，是真缺陷：先解码复现，按 D9 三层（整块 digest / 边界采样 / 分页采样）
   定位到具体层，再单独 commit 修并附证据链。
-- 入库只放 ≤200 KB 的摘要：归一产物、`normalized-diff.txt`、`block-sha256.txt`、
-  完整两次日志（含两条 `MEMSLICE_DONE`）、`run-summary.json`、`source-hashes.json`。
+- 入库只放 ≤200 KB 的摘要：两档导出 `mem-slice-{off,on}.json`、归一产物
+  `normalized-{off,on}.json`、`normalized-diff.txt`、`block-sha256.txt`、两次完整转录
+  `off-run.txt`/`on-run.txt`（含 `MEMSLICE_DONE` 与 `MEMSLICE_FALLBACK` 各一行）、
+  `run-summary.json`（判据汇总与两条 `MEMSLICE_DONE`）、`source-hashes.json`、
+  `gate-command.txt`（实际跑的两条 `analyzeHeadless` 命令及语料/HEAD 出处）。转录写成
+  `.txt` 是因为仓里 `.gitignore` 忽略 `*.log`，证据必须可提交。
 
 ## 9. 已知边界
 
 - 语料是 Notepad++ 的 PE 导入结果，只覆盖该导入实际产生的子块组合；其余形态（合成
   FileBytes/Buffer/Uninitialized 三段、BitMapped/ByteMapped）由
   `MemSliceOracleTest` 的夹具覆盖，不靠语料。
+- **本语料的 native 覆盖很薄，不足以单独证明内核字节正确性**：8,566,392 B 里只有 280 B
+  由内核服务（开档 `served=21`），而且这 280 B 全为 `0x00`——每块尾段是
+  `subType=2` 的 Buffer 子块（PE 折叠/VirtualSize 对齐的补零），其首末 4 字节的 sha256
+  都是四字节零的 `df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119`。
+  所以本闸门真正的产出是「同一个程序在两档下逐块字节一致」，对内核「读到的字节对不对」
+  近乎空转；那条强证据在差分测试（T6）。本闸门只作回归哨兵，不当作达标证书。
+- 采样落进 Buffer 子块的那部分字节全为 `0x00`（见上），语料里也没有 BitMapped/ByteMapped
+  块，所以本闸门只证明「两档逐块一致」，不证明「内核读到的非零字节正确」。非零字节的
+  native 正确性归 T6 差分测试；单测里的合成夹具只有在内核 DLL 可用时才真的走内核，
+  因此 `MemSliceOracleTest` 的路由断言需要
+  `-I docs/programdb/tools/native-managed.init.gradle`，没有 DLL 时按仓内惯例跳过
+  （与 `db.NativeMemoryViewTest` 一致），而不是假绿。
 - `Memory` 层便利读写（`getInt/findBytes/setXxx`）不在口径内，M1 不搬它们。
 - 导出是只读的：工具不写内存、不改库，只在被观察程序的只读路径上读字节。

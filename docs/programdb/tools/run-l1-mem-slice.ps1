@@ -73,7 +73,7 @@ foreach ($file in @($wtJar, $wtModelingJar, $wtDll)) {
         sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
     }
 }
-Write-Text (Join-Path $Evidence 'gate-command.txt') ($MyInvocation.Line + "`n")
+Write-Text (Join-Path $Evidence 'gate-command.txt') ''
 [pscustomobject]@{
     schemaVersion = 1
     generatedAtUtc = [DateTime]::UtcNow.ToString('o')
@@ -129,6 +129,7 @@ try {
     Copy-Item -LiteralPath $wtDll -Destination $mainDll -Force
 
     $runs = @()
+    $commands = @()
     foreach ($mode in @('off', 'on')) {
         $runDir = Join-Path $Evidence $mode
         if ($mode -eq 'off') {
@@ -142,7 +143,9 @@ try {
         $project = Join-Path $runDir 'project'
         New-Item -ItemType Directory -Force -Path $project | Out-Null
         $json = Join-Path $Evidence "mem-slice-$mode.json"
-        $log = Join-Path $Evidence "$mode.log"
+        # The repository ignores *.log (.gitignore:83), so the transcripts are written as
+        # .txt: they are evidence and have to be committable, not ephemeral.
+        $log = Join-Path $Evidence "$mode-run.txt"
         $arguments = @(
             '"' + $project + '"', 'proj1',
             '-import', '"' + $corpusItem.FullName + '"',
@@ -154,22 +157,29 @@ try {
         $cmdFile = Join-Path $runDir 'run.cmd'
         Write-Text $cmdFile ("@echo off`r`ncall `"$headless`" " + ($arguments -join ' ') +
             "`r`nexit /b %errorlevel%`r`n")
+        $commandLine = "`"$headless`" " + ($arguments -join ' ')
+        $commands += "[$mode] `$env:GHIDRA_JAVA_OPTIONS = '$($env:GHIDRA_JAVA_OPTIONS)'" + "`n"
+        $commands += "[$mode] $commandLine" + "`n"
         $text = Invoke-Logged $log 'cmd.exe' @('/d', '/c', "`"$cmdFile`"") $repo
 
         $done = [regex]::Match($text, 'MEMSLICE_DONE (.+?) (\d+) (\d+)')
         if (-not $done.Success) { throw "missing MEMSLICE_DONE marker in $log" }
         $native = [regex]::Match($text, 'MEMSLICE_NATIVE (\w+) served=(\d+) nativeBytes=(\d+)')
         if (-not $native.Success) { throw "missing MEMSLICE_NATIVE marker in $log" }
+        $fallback = [regex]::Match($text, 'MEMSLICE_FALLBACK (\d+)')
+        if (-not $fallback.Success) { throw "missing MEMSLICE_FALLBACK marker in $log" }
         if ($text -match 'REPORT SCRIPT ERROR') { throw "script error in $log" }
         $runs += [pscustomobject]@{
             mode = $mode
             switchState = $native.Groups[1].Value
             servedReads = [long]$native.Groups[2].Value
             nativeBytes = [long]$native.Groups[3].Value
+            fallbackWarnings = [long]$fallback.Groups[1].Value
             blocks = [int]$done.Groups[2].Value
             bytes = [long]$done.Groups[3].Value
             json = $json
             done = $done.Value
+            fallbackLine = $fallback.Value
         }
     }
 
@@ -180,6 +190,11 @@ try {
     if ($off.servedReads -ne 0) { throw "switch-off run read $($off.servedReads) times through the kernel" }
     if ($on.servedReads -le 0) { throw 'switch-on run never reached the kernel: no proof' }
     if ($on.nativeBytes -le 0) { throw 'switch-on run served no native bytes: no proof' }
+    # D7: a release run reports zero memory fallbacks.  The switch-off run never asks the
+    # kernel, so it cannot fall back and the requirement applies to the switch-on run only.
+    if ($on.fallbackWarnings -ne 0) {
+        throw "switch-on run raised $($on.fallbackWarnings) memory fallback warning(s): D7 violated"
+    }
 
     # ------------------------------------------------------------ normalized diff
 
@@ -257,7 +272,8 @@ try {
 
     # ------------------------------------------------------------ gate result
 
-    $gate = if ($identical -and $on.servedReads -gt 0) { 'PASS' } else { 'FAIL' }
+    $gate = if ($identical -and $on.servedReads -gt 0 -and $on.fallbackWarnings -eq 0) { 'PASS' }
+        else { 'FAIL' }
     $summary = [ordered]@{
         schemaVersion = 1
         gate = $gate
@@ -269,19 +285,38 @@ try {
             bytesRead = $off.bytes
             servedReads = $off.servedReads
             nativeBytes = $off.nativeBytes
+            fallbackWarnings = $off.fallbackWarnings
         }
         on = [pscustomobject]@{
             blocks = $on.blocks
             bytesRead = $on.bytes
             servedReads = $on.servedReads
             nativeBytes = $on.nativeBytes
+            fallbackWarnings = $on.fallbackWarnings
         }
         normalizedIdentical = $identical
         diffLines = $diffLines.Count
         offDone = $off.done
         onDone = $on.done
+        offFallback = $off.fallbackLine
+        onFallback = $on.fallbackLine
     }
     Write-Text (Join-Path $Evidence 'run-summary.json') (($summary | ConvertTo-Json -Depth 5) + "`n")
+    # gate-command.txt records the two commands that actually produced the evidence, plus the
+    # provenance needed to re-run them.  It is written last on purpose: the commands only exist
+    # once both runs have been assembled.
+    $gateCommand = @(
+        '# mem slice oracle gate: one corpus imported twice, differing only in the memory switch',
+        "# worktree : $repo",
+        "# branch   : $branch",
+        "# head     : $head",
+        "# corpus   : $($corpusItem.FullName) len=$($corpusItem.Length) sha256=$corpusHash",
+        "# runtime  : DB.jar, SoftwareModeling.jar and ghidra_native.dll copied from the worktree",
+        "#            into $main (see source-hashes.json for lengths and hashes)",
+        '# shell    : powershell -NoProfile -File docs\programdb\tools\run-l1-mem-slice.ps1',
+        ''
+    ) + $commands -join "`n"
+    Write-Text (Join-Path $Evidence 'gate-command.txt') ($gateCommand + "`n")
     if ($gate -ne 'PASS') { throw "MEM SLICE GATE FAILED: identical=$identical servedReads=$($on.servedReads)" }
     Write-Host "MEM SLICE GATE PASS blocks=$($on.blocks) bytes=$($on.bytes)"
     Write-Host $off.done

@@ -1,1 +1,17 @@
+# mem slice oracle gate: one corpus imported twice, differing only in the memory switch
+# worktree : D:\prog\github\ghidra-l1mem
+# branch   : l1/mem
+# head     : 007d39691bdafc0351ed4c10fe277157c491ea54
+# corpus   : C:\Program Files\Notepad++\notepad++.exe len=8546288 sha256=C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF
+# runtime  : DB.jar, SoftwareModeling.jar and ghidra_native.dll copied from the worktree
+#            into D:\prog\github\ghidra (see source-hashes.json for lengths and hashes)
+# shell    : powershell -NoProfile -File docs\programdb\tools\run-l1-mem-slice.ps1
+
+[off] $env:GHIDRA_JAVA_OPTIONS = '-Xmx2g -Dghidra.db.nativeBufferMgr.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.native.kernel.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=false'
+
+[off] "D:\prog\github\ghidra\Ghidra\RuntimeScripts\support\analyzeHeadless.bat" "D:\prog\github\ghidra-l1mem\build\l1-mem-slice\off\project" proj1 -import "C:\Program Files\Notepad++\notepad++.exe" -noanalysis -scriptPath "D:\prog\github\ghidra-l1mem\Ghidra\Framework\DB\ghidra_scripts" -postScript MemSliceExport.java -out "D:\prog\github\ghidra-l1mem\docs\programdb\evidence\l1-mem\20261207-mem-slice-oracle\mem-slice-off.json" -deleteProject
+
+[on] $env:GHIDRA_JAVA_OPTIONS = '-Xmx2g -Dghidra.db.nativeBufferMgr.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.native.kernel.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=true'
+
+[on] "D:\prog\github\ghidra\Ghidra\RuntimeScripts\support\analyzeHeadless.bat" "D:\prog\github\ghidra-l1mem\build\l1-mem-slice\on\project" proj1 -import "C:\Program Files\Notepad++\notepad++.exe" -noanalysis -scriptPath "D:\prog\github\ghidra-l1mem\Ghidra\Framework\DB\ghidra_scripts" -postScript MemSliceExport.java -out "D:\prog\github\ghidra-l1mem\docs\programdb\evidence\l1-mem\20261207-mem-slice-oracle\mem-slice-on.json" -deleteProject
 

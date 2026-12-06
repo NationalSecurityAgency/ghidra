@@ -48,9 +48,16 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 	/** The switch the production code reads, kept here so one place changes if it moves. */
 	static final String SWITCH = "ghidra.db.nativeMem.enabled";
 
+	/**
+	 * The buffer manager switch: without it the handle is 0 and no memory read can route to the
+	 * kernel, however the switch above is set.
+	 */
+	static final String BUFFER_MGR_SWITCH = "ghidra.db.nativeBufferMgr.enabled";
+
 	private static final long MAX_SUB_BLOCK_SIZE = 16;
 
 	private static String ambientSwitch;
+	private static String ambientBufferMgrSwitch;
 
 	private MemoryMapDB mem;
 	private MemoryMapDBAdapter adapter;
@@ -69,6 +76,11 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 		program = new ProgramDB("Test", language, compilerSpec, this);
 		ptxID = program.startTransaction("test");
 
+		// A memory read can only route to the kernel when the handle is not 0, and the handle
+		// comes from the buffer manager: set the switch before the handle exists, so the test
+		// does not depend on which init script the build was started with.
+		ambientBufferMgrSwitch = System.getProperty(BUFFER_MGR_SWITCH);
+		System.setProperty(BUFFER_MGR_SWITCH, "true");
 		handle = new DBHandle();
 		txID = handle.startTransaction();
 
@@ -88,6 +100,12 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 		}
 		else {
 			System.setProperty(SWITCH, ambientSwitch);
+		}
+		if (ambientBufferMgrSwitch == null) {
+			System.clearProperty(BUFFER_MGR_SWITCH);
+		}
+		else {
+			System.setProperty(BUFFER_MGR_SWITCH, ambientBufferMgrSwitch);
 		}
 		program.endTransaction(ptxID, true);
 		handle.endTransaction(txID, true);
@@ -188,6 +206,13 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testExportIsStableAndIgnoresTheNativeSwitch() throws Exception {
+		// Routing can only be checked when the kernel is there at all.  This is the one
+		// environment condition the test cannot create for itself: a JVM without the DLL
+		// (no -I docs/programdb/tools/native-managed.init.gradle) skips, like
+		// db.NativeMemoryViewTest does, instead of pretending that nothing was served.
+		Assume.assumeTrue("the kernel DLL is not available in this JVM, so the native read "
+			+ "path cannot be checked; run with -I docs/programdb/tools/"
+			+ "native-managed.init.gradle", db.NativeMemoryView.tryLoad() != null);
 		mem = openMemory(true);
 		createBufferBlock("on", addr(0x4000), 40, (byte) 0x22);
 
@@ -200,13 +225,36 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 		assertFalse("the switch is not part of the exported bytes",
 			first.getJson().contains("nativeMem"));
 		assertEquals("buffer reads are served natively, so nothing may fall back", 0L,
-			MemoryMapDB.getMemFallbackWarnings());
-		assertEquals("no native read may be counted while the switch is off", 0L,
-			first.getNativeServedReads());
-		assertEquals("no native byte may be counted while the switch is off", 0L,
-			first.getNativeServedBytes());
+			first.getFallbackWarnings());
+		assertTrue("a switch-on export that serves no native read proves nothing, served=" +
+			first.getNativeServedReads(), first.getNativeServedReads() > 0);
+		assertTrue("native reads must have delivered bytes, nativeBytes=" +
+			first.getNativeServedBytes(), first.getNativeServedBytes() > 0);
 		assertTrue(first.getJson().contains("\"sha256\":\"" +
 			sha256(filled(40, (byte) 0x22)) + "\""));
+	}
+
+	/**
+	 * With the switch off the kernel must never be asked, and the export must still carry the
+	 * same digests: the bytes come from the Java path and are identical, which is exactly what
+	 * makes a switch-off/switch-on diff meaningful.
+	 */
+	@Test
+	public void testSwitchOffExportServesNothingThroughTheKernel() throws Exception {
+		mem = openMemory(false);
+		createBufferBlock("off", addr(0x5000), 40, (byte) 0x33);
+
+		MemSliceOracle.Result result = MemSliceOracle.export(mem);
+
+		assertFalse(result.isNativeSwitchOn());
+		assertEquals("no native read may be counted while the switch is off", 0L,
+			result.getNativeServedReads());
+		assertEquals("no native byte may be counted while the switch is off", 0L,
+			result.getNativeServedBytes());
+		assertEquals("a switched-off run cannot fall back from a path it never took", 0L,
+			result.getFallbackWarnings());
+		assertTrue("the Java path still produces the digest of the same bytes",
+			result.getJson().contains("\"sha256\":\"" + sha256(filled(40, (byte) 0x33)) + "\""));
 	}
 
 	/* ==================== helpers ==================== */

@@ -64,6 +64,7 @@ public class MemSliceExport extends GhidraScript {
 
         println("MEMSLICE_NATIVE " + (result.isNativeSwitchOn() ? "on" : "off") + " served="
             + result.getNativeServedReads() + " nativeBytes=" + result.getNativeServedBytes());
+        println("MEMSLICE_FALLBACK " + result.getFallbackWarnings());
         println("MEMSLICE_UNREADABLE " + result.getUnreadableBlocks());
         println("MEMSLICE_DONE " + file.getAbsolutePath() + " " + result.getBlockCount() + " "
             + result.getBytesRead());

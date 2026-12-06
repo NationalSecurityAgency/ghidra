@@ -98,10 +98,11 @@ public final class MemSliceOracle {
 		private final boolean nativeSwitchOn;
 		private final long nativeServedReads;
 		private final long nativeServedBytes;
+		private final long fallbackWarnings;
 
 		private Result(String json, int blockCount, long totalBytes, long bytesRead,
 				int unreadableBlocks, boolean nativeSwitchOn, long nativeServedReads,
-				long nativeServedBytes) {
+				long nativeServedBytes, long fallbackWarnings) {
 			this.json = json;
 			this.blockCount = blockCount;
 			this.totalBytes = totalBytes;
@@ -110,6 +111,7 @@ public final class MemSliceOracle {
 			this.nativeSwitchOn = nativeSwitchOn;
 			this.nativeServedReads = nativeServedReads;
 			this.nativeServedBytes = nativeServedBytes;
+			this.fallbackWarnings = fallbackWarnings;
 		}
 
 		/**
@@ -186,6 +188,19 @@ public final class MemSliceOracle {
 		public long getNativeServedBytes() {
 			return nativeServedBytes;
 		}
+
+		/**
+		 * Returns how many memory fallback warnings this export produced.
+		 * <p>
+		 * A block whose image the kernel refuses increments this count once, so the count is the
+		 * process-wide answer to "did the native path give up on anything during this export?".
+		 * A release run with the switch on has to report 0; the value is routing evidence, so it
+		 * is kept out of the JSON like the served counts.
+		 * @return the number of fallback warnings raised during this export
+		 */
+		public long getFallbackWarnings() {
+			return fallbackWarnings;
+		}
 	}
 
 	/**
@@ -196,6 +211,7 @@ public final class MemSliceOracle {
 	public static Result export(Memory memory) {
 		long nativeReadsBefore = MemoryBlockDB.getNativeServedReads();
 		long nativeBytesBefore = MemoryBlockDB.getNativeServedBytes();
+		long fallbackBefore = MemoryMapDB.getMemFallbackWarnings();
 		StringBuilder json = new StringBuilder(4096);
 		json.append("{\"schema\":");
 		appendString(json, SCHEMA);
@@ -225,7 +241,8 @@ public final class MemSliceOracle {
 		return new Result(json.toString(), blocks.length, counter.totalBytes, counter.bytesRead,
 			unreadable, isNativeSwitchOn(memory),
 			MemoryBlockDB.getNativeServedReads() - nativeReadsBefore,
-			MemoryBlockDB.getNativeServedBytes() - nativeBytesBefore);
+			MemoryBlockDB.getNativeServedBytes() - nativeBytesBefore,
+			MemoryMapDB.getMemFallbackWarnings() - fallbackBefore);
 	}
 
 	/**
