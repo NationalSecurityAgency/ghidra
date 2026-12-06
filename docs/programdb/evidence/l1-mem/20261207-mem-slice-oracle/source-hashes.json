@@ -1,0 +1,29 @@
+﻿{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-06T18:38:00.8627779Z",
+    "worktree":  "D:\\prog\\github\\ghidra-l1mem",
+    "branch":  "l1/mem",
+    "head":  "4e792696ff1b9c554f7002e16a28c1f317daacdc",
+    "corpus":  {
+                   "path":  "C:\\Program Files\\Notepad++\\notepad++.exe",
+                   "length":  8546288,
+                   "sha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF"
+               },
+    "runtime":  [
+                    {
+                        "path":  "D:\\prog\\github\\ghidra-l1mem\\Ghidra\\Framework\\DB\\build\\libs\\DB.jar",
+                        "length":  495741,
+                        "sha256":  "F685F5F0E10DECF83994E05EC4C426EC22EDA12392371AFB74AE4A4A373F2D1C"
+                    },
+                    {
+                        "path":  "D:\\prog\\github\\ghidra-l1mem\\Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar",
+                        "length":  4964598,
+                        "sha256":  "6E092BDEB794021AC3F44D77AAE20A4B81DA4B78FE615B3EA9C96CC878A639E0"
+                    },
+                    {
+                        "path":  "D:\\prog\\github\\ghidra-l1mem\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll",
+                        "length":  1262080,
+                        "sha256":  "BAAAABACF517CD481458B7250AB09D92DF865325DF1971B26ED096E0020C9806"
+                    }
+                ]
+}

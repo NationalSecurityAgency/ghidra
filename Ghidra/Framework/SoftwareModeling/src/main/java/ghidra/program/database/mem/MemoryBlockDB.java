@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 import db.DBBuffer;
 import db.DBRecord;
@@ -54,6 +55,12 @@ public class MemoryBlockDB implements MemoryBlock {
 	private static volatile NativeMemoryView nativeView;
 	private static volatile boolean nativeViewResolved;
 
+	// native read traffic: process-wide counts of reads the kernel served in full.  The slice
+	// oracle reads these to prove that the native path was actually taken, instead of trusting
+	// a switch value or a log line.
+	private static final AtomicLong NATIVE_SERVED_READS = new AtomicLong();
+	private static final AtomicLong NATIVE_SERVED_BYTES = new AtomicLong();
+
 	private List<MemoryBlockDB> mappedBlocks; // list of mapped blocks which map onto this block
 
 	MemoryBlockDB(MemoryMapDBAdapter adapter, DBRecord record, List<SubMemoryBlock> subBlocks) {
@@ -71,6 +78,28 @@ public class MemoryBlockDB implements MemoryBlock {
 	 */
 	long getID() {
 		return id;
+	}
+
+	/**
+	 * Returns how many reads the native kernel has served in full since this process started.
+	 * <p>
+	 * The count is process wide and is not reset by anything: a caller that wants the traffic of
+	 * one operation samples it before and after and subtracts.
+	 * 
+	 * @return the number of fully served native reads
+	 */
+	static long getNativeServedReads() {
+		return NATIVE_SERVED_READS.get();
+	}
+
+	/**
+	 * Returns how many bytes the native kernel has served since this process started, on the same
+	 * process-wide, never-reset basis as {@link #getNativeServedReads()}.
+	 * 
+	 * @return the number of bytes served by the native read path
+	 */
+	static long getNativeServedBytes() {
+		return NATIVE_SERVED_BYTES.get();
 	}
 
 	void refresh(DBRecord lRecord, List<SubMemoryBlock> list) {
@@ -592,6 +621,8 @@ public class MemoryBlockDB implements MemoryBlock {
 		}
 		int count = view.getInto(mgr, blockId, offset, b, off, len);
 		if (count == len) {
+			NATIVE_SERVED_READS.incrementAndGet();
+			NATIVE_SERVED_BYTES.addAndGet(len);
 			return count;
 		}
 		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {

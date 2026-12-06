@@ -1,0 +1,23 @@
+{
+    "schemaVersion":  1,
+    "gate":  "PASS",
+    "head":  "4e792696ff1b9c554f7002e16a28c1f317daacdc",
+    "corpusSha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF",
+    "corpusLength":  8546288,
+    "off":  {
+                "blocks":  8,
+                "bytesRead":  8566392,
+                "servedReads":  0,
+                "nativeBytes":  0
+            },
+    "on":  {
+               "blocks":  8,
+               "bytesRead":  8566392,
+               "servedReads":  21,
+               "nativeBytes":  280
+           },
+    "normalizedIdentical":  true,
+    "diffLines":  0,
+    "offDone":  "MEMSLICE_DONE D:\\prog\\github\\ghidra-l1mem\\docs\\programdb\\evidence\\l1-mem\\20261207-mem-slice-oracle\\mem-slice-off.json 8 8566392",
+    "onDone":  "MEMSLICE_DONE D:\\prog\\github\\ghidra-l1mem\\docs\\programdb\\evidence\\l1-mem\\20261207-mem-slice-oracle\\mem-slice-on.json 8 8566392"
+}

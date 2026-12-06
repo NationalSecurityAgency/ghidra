@@ -55,6 +55,18 @@ class MemoryBlockSourceInfoDB implements MemoryBlockSourceInfo {
 		return subBlock.getDescription();
 	}
 
+	/**
+	 * Returns the persisted sub-block type code of this source, one of the
+	 * {@code MemoryMapDBAdapter.SUB_TYPE_*} values.  This is the value the sub-block record
+	 * holds, and the value the native sub-block image is built from, so a reader that reports
+	 * it reports the stored kind rather than a derived one.
+	 * 
+	 * @return the persisted sub-block type code
+	 */
+	int getPersistedSubType() {
+		return subBlock.getPersistedSubType();
+	}
+
 	@Override
 	public String toString() {
 		return getClass().getSimpleName() + ": StartAddress = " + getMinAddress() + ", length = " +
