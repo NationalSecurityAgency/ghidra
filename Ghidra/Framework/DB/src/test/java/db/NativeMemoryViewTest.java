@@ -309,9 +309,10 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 			view.getInto(manager(), BLOCK_BUFFER, 0, after, 0, 8));
 		assertArrayEquals(new byte[] { 100, 101, 102, 103, 104, 105, 106, 107 },
 			Arrays.copyOfRange(after, 0, 8));
+		byte[] past = untouched(8);
 		assertEquals("the image is now 64 bytes long, not 128", 0,
-			view.getInto(manager(), BLOCK_BUFFER, 64, after, 0, 8));
-		assertArrayEquals("past the new end nothing is written", untouched(16), after);
+			view.getInto(manager(), BLOCK_BUFFER, 64, past, 0, 8));
+		assertArrayEquals("past the new end nothing is written", untouched(8), past);
 		assertEquals("", view.lastError());
 	}
 
