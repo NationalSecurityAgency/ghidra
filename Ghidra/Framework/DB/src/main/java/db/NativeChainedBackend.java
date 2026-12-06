@@ -67,6 +67,22 @@ final class NativeChainedBackend {
 
 	private static final int GN_OK = 0;
 
+	/** Fields of {@code gn_chained_shape}: size, dataSpace, dataBaseOffset and three counts. */
+	static final int SHAPE_FIELDS = 6;
+
+	/**
+	 * Successful kernel opens per chain, see {@link #openCalls(long, int)}. Diagnostics only:
+	 * no production code reads it. Keyed per chain because the tests of one process may run
+	 * concurrently.
+	 */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicInteger> OPEN_CALLS =
+		new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** Key of {@link #OPEN_CALLS} for one chain. */
+	private static long openKey(long manager, int id) {
+		return (manager << 32) ^ (id & 0xffffffffL);
+	}
+
 	/** Kernel text prefix of an expired (undo/redo/recovery/external delete) handle. */
 	private static final String EXPIRED_PREFIX = "Chained buffer handle expired";
 	/**
@@ -89,6 +105,11 @@ final class NativeChainedBackend {
 	private final MethodHandle chainedPut;
 	private final MethodHandle chainedGetByte;
 	private final MethodHandle chainedPutByte;
+	private final MethodHandle chainedSetSize;
+	private final MethodHandle chainedSplit;
+	private final MethodHandle chainedAppend;
+	private final MethodHandle chainedShape;
+	private final MethodHandle chainedTables;
 	private final MethodHandle lastErrorH;
 	private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
 
@@ -105,6 +126,22 @@ final class NativeChainedBackend {
 			ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
 		this.chainedDelete = bind(symbols, "gn_chained_delete", FunctionDescriptor.of(
 			ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
+		this.chainedSetSize = bind(symbols, "gn_chained_set_size",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+		this.chainedSplit = bind(symbols, "gn_chained_split",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.chainedAppend = bind(symbols, "gn_chained_append",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+		this.chainedShape = bind(symbols, "gn_chained_shape",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.chainedTables = bind(symbols, "gn_chained_tables",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS));
 		this.chainedGet = bind(symbols, "gn_chained_get",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
@@ -324,6 +361,23 @@ final class NativeChainedBackend {
 	 */
 	void open(long manager, int id) throws IOException {
 		check(callOpen(manager, id), "gn_chained_open");
+		OPEN_CALLS.computeIfAbsent(openKey(manager, id),
+			key -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
+	}
+
+	/**
+	 * Number of successful kernel opens of one chain in this process.
+	 * <p>
+	 * Diagnostics only, never read by production code: it exists so a test can prove that an
+	 * operation did not re-open the chain, which is what the removed
+	 * {@code prepareStructuralChange()} used to do.
+	 * @param manager native manager handle
+	 * @param id first node buffer id
+	 * @return the open count of that chain
+	 */
+	static int openCalls(long manager, int id) {
+		java.util.concurrent.atomic.AtomicInteger count = OPEN_CALLS.get(openKey(manager, id));
+		return count == null ? 0 : count.get();
 	}
 
 	/**
@@ -453,6 +507,86 @@ final class NativeChainedBackend {
 		check(status, "gn_chained_put_byte");
 	}
 
+	/* ==================== structural operations ==================== */
+
+	/**
+	 * Change the size of a chain in the kernel, exactly like
+	 * {@link ChainedBuffer#setSize(int, boolean)} does in Java: grow copies the bytes below
+	 * the old size, zero fills the rest of the first node and converts it into an index
+	 * node when the new size no longer fits; shrink frees the tail nodes and writes the
+	 * length field. The kernel keeps the id tables, so the caller adopts them afterwards.
+	 * @param manager native manager handle
+	 * @param id first node buffer id
+	 * @param newSize new chain length in bytes
+	 * @param preserveData true to keep the bytes below the new size at their offsets
+	 * @throws IOException if the kernel rejects the request
+	 */
+	void setSize(long manager, int id, int newSize, boolean preserveData) throws IOException {
+		check(callSetSize(manager, id, newSize, preserveData ? 1 : 0), "gn_chained_set_size");
+	}
+
+	/**
+	 * Split a chain in the kernel. The bytes from {@code offset} are copied into a new
+	 * chain, the nodes the source no longer needs are freed and the source is shrunk; the
+	 * kernel then registers one reference for the new chain, which the caller owns.
+	 * @param manager native manager handle
+	 * @param id first node buffer id of the source chain
+	 * @param offset first offset of the new chain
+	 * @return first node buffer id of the new chain
+	 * @throws IOException if the kernel rejects the request
+	 */
+	int split(long manager, int id, int offset) throws IOException {
+		Scratch s = scratch();
+		check(callSplit(manager, id, offset, s.outInt), "gn_chained_split");
+		return s.outInt.get(ValueLayout.JAVA_INT, 0);
+	}
+
+	/**
+	 * Append one chain to another in the kernel. The source chain is emptied: its index and
+	 * data nodes are freed and the bytes moved, so the source handle is gone afterwards.
+	 * @param manager native manager handle
+	 * @param id first node buffer id of the destination chain
+	 * @param sourceId first node buffer id of the source chain
+	 * @throws IOException if the kernel rejects the request
+	 */
+	void append(long manager, int id, int sourceId) throws IOException {
+		check(callAppend(manager, id, sourceId), "gn_chained_append");
+	}
+
+	/**
+	 * Read the shape of a chain into {@code out[0..SHAPE_FIELDS)}: size, data space, data
+	 * base offset, data node count, index node count and index slots per node.
+	 * @param manager native manager handle
+	 * @param id first node buffer id
+	 * @param out destination array, at least {@link #SHAPE_FIELDS} long
+	 * @throws IOException if the kernel rejects the request
+	 */
+	void shape(long manager, int id, int[] out) throws IOException {
+		MemorySegment segment = scratch().intsAtLeast(SHAPE_FIELDS);
+		check(callShape(manager, id, segment), "gn_chained_shape");
+		MemorySegment.copy(segment, ValueLayout.JAVA_INT, 0, out, 0, SHAPE_FIELDS);
+	}
+
+	/**
+	 * Read the id tables of a chain into {@code out}: the data node ids first, then the
+	 * index node ids.
+	 * @param manager native manager handle
+	 * @param id first node buffer id
+	 * @param out destination array, sized by the caller from {@link #shape}
+	 * @throws IOException if the kernel rejects the request or reports more ids than fit
+	 */
+	void tables(long manager, int id, int[] out) throws IOException {
+		Scratch s = scratch();
+		MemorySegment segment = s.intsAtLeast(out.length);
+		check(callTables(manager, id, segment, out.length, s.outInt), "gn_chained_tables");
+		int len = s.outInt.get(ValueLayout.JAVA_INT, 0);
+		if (len < 0 || len > out.length) {
+			throw new IOException("gn_chained_tables: kernel reported " + len +
+				" ids for an array of " + out.length);
+		}
+		MemorySegment.copy(segment, ValueLayout.JAVA_INT, 0, out, 0, len);
+	}
+
 	/* ==================== internals ==================== */
 
 	/**
@@ -565,18 +699,73 @@ final class NativeChainedBackend {
 		}
 	}
 
-	/** Per-thread confined arena for the out-parameters and the byte plane. */
+	private int callSetSize(long manager, int id, int newSize, int preserveData) {
+		try {
+			return (int) chainedSetSize.invokeExact(manager, id, newSize, preserveData);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("native chained call failed: " + t, t);
+		}
+	}
+
+	private int callSplit(long manager, int id, int offset, MemorySegment outId) {
+		try {
+			return (int) chainedSplit.invokeExact(manager, id, offset, outId);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("native chained call failed: " + t, t);
+		}
+	}
+
+	private int callAppend(long manager, int id, int sourceId) {
+		try {
+			return (int) chainedAppend.invokeExact(manager, id, sourceId);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("native chained call failed: " + t, t);
+		}
+	}
+
+	private int callShape(long manager, int id, MemorySegment out) {
+		try {
+			return (int) chainedShape.invokeExact(manager, id, out);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("native chained call failed: " + t, t);
+		}
+	}
+
+	private int callTables(long manager, int id, MemorySegment dst, int cap,
+			MemorySegment outLen) {
+		try {
+			return (int) chainedTables.invokeExact(manager, id, dst, cap, outLen);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("native chained call failed: " + t, t);
+		}
+	}
+
+	/** Per-thread confined arena for the out-parameters, the byte plane and the int planes. */
 	private static final class Scratch {
 		private final Arena arena = Arena.ofConfined();
 		private final MemorySegment outInt = arena.allocate(ValueLayout.JAVA_INT);
 		private final MemorySegment outByte = arena.allocate(ValueLayout.JAVA_BYTE);
 		private MemorySegment data;
+		private MemorySegment ints;
 
 		MemorySegment dataAtLeast(int len) {
 			if (data == null || data.byteSize() < len) {
 				data = arena.allocate(Math.max(len, 256));
 			}
 			return data;
+		}
+
+		MemorySegment intsAtLeast(int count) {
+			long size = Math.max((long) count * Integer.BYTES, 64L);
+			if (ints == null || ints.byteSize() < size) {
+				ints = arena.allocate(size);
+			}
+			return ints;
 		}
 	}
 }

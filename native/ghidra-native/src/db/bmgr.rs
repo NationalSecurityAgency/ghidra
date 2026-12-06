@@ -963,6 +963,19 @@ impl Bm {
         result
     }
 
+    /// Mark an open handle as no longer describing a chain.
+    ///
+    /// `append` frees the source chain's nodes and leaves its head id pointing at
+    /// nothing, so the kernel must not keep serving reads from the tables it
+    /// still holds. Marking it expired makes every later call fail like an
+    /// external delete does — the shell then drops its object, which is exactly
+    /// the Java state (`firstBufferId == -1`, both tables null).
+    pub fn chained_absorb(&mut self, id: i32) {
+        if let Some(handle) = self.chained_handles.get_mut(&id) {
+            handle.expired = true;
+        }
+    }
+
     /// Drop one owner of the handle; the last one removes it (Java `ChainedBuffer`
     /// has no close, but the shell's `dispose` needs one).
     ///

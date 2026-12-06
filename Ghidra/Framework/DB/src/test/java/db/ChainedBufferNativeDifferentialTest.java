@@ -224,7 +224,314 @@ public class ChainedBufferNativeDifferentialTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * Append the whole content of a chain to the trace, with its length first.
+	 * Number of random operations of one random run.
+	 */
+	private static final int RANDOM_STEPS = 200;
+
+	/**
+	 * Seeds of the random runs.  Every seed drives one independent comparison.
+	 */
+	private static final long[] RANDOM_SEEDS = { 0x5eed0001L, 0x5eed0002L, 0x5eed0003L };
+
+	/**
+	 * Run one random operation sequence per seed on both implementations and compare the
+	 * read-back trace, the reported buffer counts and the stored buffer file.
+	 * <p>
+	 * The sequence is a pure function of the seed, so both runs issue exactly the same
+	 * operations in the same order. It mixes the four structural operations (set size,
+	 * split, append, fill), obfuscated and plain chains, read-only chains, and deletions
+	 * that cross a checkpoint.
+	 * @throws Exception if a run or a comparison fails
+	 */
+	@Test
+	public void testRandomOperationSequencesMatchTheJavaEngine() throws Exception {
+		for (long seed : RANDOM_SEEDS) {
+			File javaFile = File.createTempFile("chained-random-java", ".gbf");
+			File nativeFile = File.createTempFile("chained-random-native", ".gbf");
+			assertTrue(javaFile.delete());
+			assertTrue(nativeFile.delete());
+			javaFile.deleteOnExit();
+			nativeFile.deleteOnExit();
+			try {
+				Run javaRun = runRandom(seed, false, javaFile);
+				Run nativeRun = runRandom(seed, true, nativeFile);
+
+				assertEquals("buffer size of the two runs, seed " + seed, javaRun.bufferSize,
+					nativeRun.bufferSize);
+				assertBytes("read-back trace, seed " + seed, javaRun, nativeRun);
+				assertBytes("saved buffer file, seed " + seed, javaRun.file, nativeRun.file,
+					FILE_ID_OFFSET, FILE_ID_OFFSET + FILE_ID_LENGTH);
+			}
+			finally {
+				javaFile.delete();
+				nativeFile.delete();
+			}
+		}
+	}
+
+	/**
+	 * One random run against a fresh manager of the requested implementation.
+	 * @param seed seed of the operation sequence
+	 * @param nativeImpl true to select the kernel buffer manager
+	 * @param outFile file which receives the saved buffer file
+	 * @return the read-back trace and the saved file content
+	 * @throws Exception if a run fails
+	 */
+	private Run runRandom(long seed, boolean nativeImpl, File outFile) throws Exception {
+		if (nativeImpl) {
+			System.setProperty(NATIVE_SWITCH, "true");
+		}
+		else {
+			System.clearProperty(NATIVE_SWITCH);
+		}
+
+		BufferMgr bufferMgr =
+			new BufferMgr(BUFFER_SIZE, CACHE_SIZE, BufferMgr.DEFAULT_CHECKPOINT_COUNT);
+		try {
+			assertEquals("buffer manager implementation", nativeImpl,
+				bufferMgr.getNativeHandle() != 0);
+
+			ByteArrayOutputStream trace = new ByteArrayOutputStream();
+			List<Snapshot> snapshots = new ArrayList<>();
+			applyRandomScript(bufferMgr, trace, snapshots, new Random(seed));
+
+			int bufferSize = bufferMgr.getBufferSize();
+			bufferMgr.saveAs(new LocalBufferFile(outFile, bufferSize), false,
+				TaskMonitor.DUMMY);
+			byte[] file = Files.readAllBytes(outFile.toPath());
+			return new Run(trace.toByteArray(), file, bufferSize, snapshots);
+		}
+		finally {
+			bufferMgr.dispose();
+		}
+	}
+
+	/**
+	 * The random operation sequence of one seed.
+	 * @param mgr manager under test
+	 * @param trace receives the content of the chains and the outcome of every operation
+	 * @param snapshots receives the position of every snapshot in the trace
+	 * @param rnd source of the operation sequence
+	 * @throws IOException if an operation fails
+	 */
+	private void applyRandomScript(BufferMgr mgr, ByteArrayOutputStream trace,
+			List<Snapshot> snapshots, Random rnd) throws IOException {
+		List<Holder> holders = new ArrayList<>();
+
+		for (int step = 0; step < RANDOM_STEPS; step++) {
+			int op = rnd.nextInt(12);
+			Holder holder = holders.isEmpty() ? null : holders.get(rnd.nextInt(holders.size()));
+
+			switch (op) {
+				case 0: {
+					int size = 1 + rnd.nextInt(3 * BUFFER_SIZE);
+					Holder created = new Holder("c" + holders.size(), new ChainedBuffer(size,
+						rnd.nextBoolean(), null, 0, mgr));
+					if (rnd.nextInt(6) == 0) {
+						created.readOnly = true;
+						created.cb.setReadOnly();
+					}
+					holders.add(created);
+					snapshot("create " + created.name, created.cb, trace, snapshots);
+					break;
+				}
+				case 1: {
+					if (holder == null) {
+						break;
+					}
+					int offset = rnd.nextInt(holder.cb.length());
+					int len = 1 + rnd.nextInt(Math.min(200, holder.cb.length() - offset));
+					byte[] data = pattern(len, rnd.nextLong());
+					writeOutcome(trace,
+						() -> holder.cb.put(offset, data, 0, data.length));
+					snapshot("write " + holder.name, holder.cb, trace, snapshots);
+					break;
+				}
+				case 2: {
+					if (holder == null) {
+						break;
+					}
+					int offset = rnd.nextInt(holder.cb.length());
+					int len = 1 + rnd.nextInt(holder.cb.length() - offset);
+					int at = offset;
+					byte[] read = outcomeOf(trace, () -> holder.cb.get(at, len));
+					if (read != null) {
+						writeBytes(trace, read);
+					}
+					break;
+				}
+				case 3: {
+					if (holder == null) {
+						break;
+					}
+					int from = rnd.nextInt(holder.cb.length());
+					int to = from + rnd.nextInt(holder.cb.length() - from);
+					byte fill = (byte) rnd.nextInt(256);
+					writeOutcome(trace, () -> holder.cb.fill(from, to, fill));
+					snapshot("fill range " + holder.name, holder.cb, trace, snapshots);
+					break;
+				}
+				case 4: {
+					if (holder == null) {
+						break;
+					}
+					int len = 1 + rnd.nextInt(holder.cb.length());
+					byte[] data = pattern(len, rnd.nextLong());
+					writeOutcome(trace,
+						() -> holder.cb.fill(new ByteArrayInputStream(data)));
+					snapshot("fill stream " + holder.name, holder.cb, trace, snapshots);
+					break;
+				}
+				case 5: {
+					if (holder == null) {
+						break;
+					}
+					int newSize = randomSize(rnd);
+					boolean preserve = rnd.nextBoolean();
+					writeOutcome(trace, () -> holder.cb.setSize(newSize, preserve));
+					snapshot("setSize " + holder.name + " to " + newSize, holder.cb, trace,
+						snapshots);
+					break;
+				}
+				case 6: {
+					if (holder == null || holder.cb.length() < 2) {
+						break;
+					}
+					int offset = randomOffset(rnd, holder.cb.length());
+					Holder source = holder;
+					Holder tail = new Holder(source.name + "tail", null);
+					ChainedBuffer split = outcomeOf(trace, () -> source.cb.split(offset));
+					if (split != null) {
+						tail.cb = split;
+						holders.add(tail);
+						snapshot("split " + source.name + " at " + offset, source.cb, trace,
+							snapshots);
+						snapshot("tail of " + source.name, tail.cb, trace, snapshots);
+					}
+					break;
+				}
+				case 7: {
+					if (holder == null) {
+						break;
+					}
+					Holder other = pickOther(rnd, holders, holder);
+					if (other == null || other.readOnly || holder.readOnly) {
+						break;
+					}
+					writeOutcome(trace, () -> holder.cb.append(other.cb));
+					holders.remove(other);
+					snapshot("append " + other.name + " onto " + holder.name, holder.cb, trace,
+						snapshots);
+					break;
+				}
+				case 8: {
+					if (holder == null) {
+						break;
+					}
+					writeOutcome(trace, () -> holder.cb.delete());
+					holders.remove(holder);
+					break;
+				}
+				case 9: {
+					// A checkpoint between two runs of the script: a chain allocated under
+					// one checkpoint must be deletable while another one is open.
+					boolean created = mgr.checkpoint();
+					writeInt(trace, created ? 1 : 0);
+					if (holder == null) {
+						break;
+					}
+					writeOutcome(trace, () -> holder.cb.delete());
+					holders.remove(holder);
+					break;
+				}
+				case 10: {
+					if (holder == null) {
+						break;
+					}
+					snapshot("inspect " + holder.name, holder.cb, trace, snapshots);
+					break;
+				}
+				default: {
+					// Reopen the chain from its id: the tables read back from the pages must
+					// describe the same chain as the mirror of the live object.
+					if (holder == null) {
+						break;
+					}
+					int id = holder.cb.getId();
+					ChainedBuffer reopened = outcomeOf(trace, () -> new ChainedBuffer(mgr, id));
+					if (reopened != null) {
+						snapshot("reopened " + holder.name, reopened, trace, snapshots);
+						// Deleting through the reopened object frees the pages of the chain, so
+						// the original object must not be used again: from here on it is the
+						// same situation as an external delete, which both engines report as
+						// "Invalid buffer" or as an expired handle.
+						writeOutcome(trace, () -> reopened.delete());
+						holders.remove(holder);
+					}
+					break;
+				}
+			}
+		}
+
+		for (Holder holder : holders) {
+			snapshot("final " + holder.name, holder.cb, trace, snapshots);
+		}
+	}
+
+	/**
+	 * A size which stresses the single node and the index chain boundaries.
+	 * @param rnd source of the size
+	 * @return a positive size
+	 */
+	private static int randomSize(Random rnd) {
+		switch (rnd.nextInt(6)) {
+			case 0:
+				return 1 + rnd.nextInt(16);
+			case 1:
+				return (BUFFER_SIZE - 5) + rnd.nextInt(4); // single node capacity +-2
+			case 2:
+				return (BUFFER_SIZE - 1) + rnd.nextInt(4); // first data node capacity +-2
+			case 3:
+				return ((BUFFER_SIZE - 1) * (1 + rnd.nextInt(5))) + rnd.nextInt(3);
+			default:
+				return 1 + rnd.nextInt(3 * BUFFER_SIZE);
+		}
+	}
+
+	/**
+	 * An offset which stresses the node boundaries of a chain.
+	 * @param rnd source of the offset
+	 * @param length length of the chain
+	 * @return an offset inside the chain
+	 */
+	private static int randomOffset(Random rnd, int length) {
+		int dataSpace = BUFFER_SIZE - 1;
+		switch (rnd.nextInt(3)) {
+			case 0: {
+				int boundary = dataSpace * (1 + rnd.nextInt(Math.max(1, length / dataSpace)));
+				return Math.min(length - 1, Math.max(0, boundary + rnd.nextInt(3) - 1));
+			}
+			default:
+				return rnd.nextInt(length);
+		}
+	}
+
+	/**
+	 * Pick a holder other than the given one.
+	 * @param rnd source of the choice
+	 * @param holders candidates
+	 * @param excluded holder to skip
+	 * @return the other holder, or null when there is none
+	 */
+	private static Holder pickOther(Random rnd, List<Holder> holders, Holder excluded) {
+		List<Holder> others = new ArrayList<>(holders);
+		others.remove(excluded);
+		return others.isEmpty() ? null : others.get(rnd.nextInt(others.size()));
+	}
+
+	/**
+	 * Append the whole content of a chain to the trace, with its length and buffer count
+	 * first.
 	 * @param label name of the snapshot, used when a difference is reported
 	 * @param cb chain to read
 	 * @param trace destination
@@ -234,9 +541,83 @@ public class ChainedBufferNativeDifferentialTest extends AbstractGenericTest {
 	private static void snapshot(String label, ChainedBuffer cb, ByteArrayOutputStream trace,
 			List<Snapshot> snapshots) throws IOException {
 		byte[] content = cb.get(0, cb.length());
-		snapshots.add(new Snapshot(label, trace.size() + 4, content.length));
+		snapshots.add(new Snapshot(label, trace.size() + 8, content.length));
 		writeInt(trace, content.length);
+		writeInt(trace, cb.getBufferCount());
 		trace.write(content, 0, content.length);
+	}
+
+	/**
+	 * Append a byte array to the trace, with its length first.
+	 * @param trace destination
+	 * @param bytes content
+	 */
+	private static void writeBytes(ByteArrayOutputStream trace, byte[] bytes) {
+		writeInt(trace, bytes.length);
+		trace.write(bytes, 0, bytes.length);
+	}
+
+	/**
+	 * An operation of the random script, which may fail the way the implementation fails.
+	 */
+	private interface Operation {
+		void run() throws Exception;
+	}
+
+	/**
+	 * Run an operation and append its outcome to the trace, so both runs must agree on
+	 * whether it succeeded and, when it failed, on the exception type.
+	 * @param trace destination
+	 * @param operation operation to run
+	 */
+	private static void writeOutcome(ByteArrayOutputStream trace, Operation operation) {
+		String outcome;
+		try {
+			operation.run();
+			outcome = "ok";
+		}
+		catch (Exception e) {
+			outcome = e.getClass().getName();
+		}
+		byte[] text = outcome.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+		trace.write(text, 0, text.length);
+		trace.write(0);
+	}
+
+	/**
+	 * Run an operation which produces a value, recording its outcome in the trace.
+	 * @param <T> type of the value
+	 * @param trace destination
+	 * @param operation operation to run
+	 * @return the value, or null when the operation failed
+	 */
+	private static <T> T outcomeOf(ByteArrayOutputStream trace, java.util.concurrent.Callable<T> operation) {
+		try {
+			T value = operation.call();
+			trace.write('o');
+			trace.write('k');
+			trace.write(0);
+			return value;
+		}
+		catch (Exception e) {
+			String name = e.getClass().getName();
+			byte[] text = name.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+			trace.write(text, 0, text.length);
+			trace.write(0);
+			return null;
+		}
+	}
+
+	/** One chain of a random run, with the name used in the trace. */
+	private static final class Holder {
+		private final String name;
+		private ChainedBuffer cb;
+		private boolean readOnly;
+
+		Holder(String name, ChainedBuffer cb) {
+			this.name = name;
+			this.cb = cb;
+		}
 	}
 
 	private static void writeInt(ByteArrayOutputStream out, int value) {

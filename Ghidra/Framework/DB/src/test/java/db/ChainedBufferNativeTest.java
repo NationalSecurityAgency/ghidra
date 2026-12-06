@@ -31,8 +31,8 @@ import ghidra.util.exception.AssertException;
 /**
  * Runs the shared {@link AbstractChainedBufferTest} case set against the kernel chained
  * buffer, then covers the paths which only exist in native mode: two objects over one
- * chain, handle expiry after undo, delete of a chain that still has owners, and the lazy
- * re-open that follows every structural operation.
+ * chain, handle expiry after undo, delete of a chain that still has owners, and the handle
+ * that has to survive every structural operation.
  * <p>
  * The test selects the native buffer manager with the pre-existing
  * {@code ghidra.db.nativeBufferMgr.enabled} switch; it never introduces a switch of its
@@ -395,6 +395,57 @@ public class ChainedBufferNativeTest extends AbstractChainedBufferTest {
 			assertEquals((byte) 0x5a, cb.getByte(699));
 		}
 		finally {
+			cb.delete();
+		}
+	}
+
+	/**
+	 * Structural operations must not close and re-open the chain.
+	 * <p>
+	 * The removed {@code prepareStructuralChange()} closed the kernel handle and rebuilt the
+	 * id tables from the pages, so the next native access re-opened the chain. A structural
+	 * operation now returns the new shape and the id tables through the handle, so the kernel
+	 * open count must not move.
+	 * @throws IOException if the operation itself fails
+	 */
+	@Test
+	public void testStructuralOperationsDoNotReopenTheChain() throws IOException {
+		BufferMgr bufferMgr = getBufferMgr();
+		ChainedBuffer cb = new ChainedBuffer(600, false, null, 0, bufferMgr);
+		ChainedBuffer tail = null;
+		try {
+			byte[] data = new byte[600];
+			new Random(23).nextBytes(data);
+			cb.put(0, data);
+
+			// Use the kernel once so the measurement starts with an open handle
+			assertEquals(data[0], cb.getByte(0));
+			long manager = bufferMgr.getNativeHandle();
+			int id = cb.getId();
+			int before = NativeChainedBackend.openCalls(manager, id);
+
+			cb.setSize(900, true);
+			cb.setSize(300, true);
+			tail = cb.split(120);
+			assertEquals(120, cb.length());
+			assertEquals(180, tail.length());
+			cb.append(tail);
+			tail = null;
+			assertEquals(300, cb.length());
+			assertArrayEquals(Arrays.copyOf(data, 300), cb.get(0, 300));
+			cb.fill(new ByteArrayInputStream(new byte[cb.length()]));
+			assertArrayEquals(new byte[300], cb.get(0, 300));
+
+			assertEquals("a structural operation must not re-open the kernel chain", before,
+				NativeChainedBackend.openCalls(manager, id));
+
+			assertEquals("a structural operation must not re-open the kernel chain", before,
+				NativeChainedBackend.openCalls(manager, id));
+		}
+		finally {
+			if (tail != null) {
+				tail.delete();
+			}
 			cb.delete();
 		}
 	}

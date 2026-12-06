@@ -36,6 +36,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 
+use super::bmgr::BmError;
 use super::chained::ChainedBuffer;
 use super::ffi_bmgr::{ffi_body, illegal, map_bm, require_out, with_bm};
 // `ffi_body!` expands to `catch_unwind` / `AssertUnwindSafe` / `set_err` /
@@ -328,6 +329,172 @@ pub extern "C" fn gn_chained_get_into(
         match with_bm(bm, |m| {
             m.chained_get_into(buffer_id, offset, dst_plane_id, dst_offset, len)
                 .map_err(map_bm)
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * Structural operations (C1 M2)
+ * ------------------------------------------------------------------ */
+
+/// `ChainedBuffer.setSize` — grow or shrink the chain in place.
+///
+/// The kernel owns the id tables, so the handle stays open across the change and
+/// no page is re-read: the shell only refreshes its mirror afterwards. Argument
+/// errors (`Zero length buffer not permitted`, out-of-range size) are
+/// `GN_E_ILLEGAL_ARG`; a missing or expired handle stays `GN_E_ILLEGAL_STATE`;
+/// a damaged layout is `GN_E_IO` with `Invalid Buffer`.
+#[no_mangle]
+pub extern "C" fn gn_chained_set_size(
+    bm: u64,
+    buffer_id: i32,
+    new_size: i32,
+    preserve_data: i32,
+) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| {
+            m.with_chained(buffer_id, |m, chained| {
+                chained.set_size(m, new_size, preserve_data != 0)
+            })
+            .map_err(map_bm)
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// `ChainedBuffer.split` — the tail becomes a new chain, registered for the
+/// caller with one reference (the shell attaches its new object to it).
+#[no_mangle]
+pub extern "C" fn gn_chained_split(
+    bm: u64,
+    buffer_id: i32,
+    offset: i32,
+    out_id: *mut i32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_id) {
+            return c;
+        }
+        match with_bm(bm, |m| {
+            let tail = m
+                .with_chained(buffer_id, |m, chained| chained.split(m, offset))
+                .map_err(map_bm)?;
+            m.chained_register(tail).map_err(map_bm)
+        }) {
+            Ok(id) => {
+                unsafe { *out_id = id };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// `ChainedBuffer.append` — move the source chain's bytes into `buffer_id`.
+///
+/// The source is opened by its first buffer id, which is what the shell keeps
+/// when the source object runs the Java implementation; afterwards its nodes are
+/// freed and its handle is marked expired, matching the Java object that ends up
+/// with `firstBufferId == -1` and null tables.
+#[no_mangle]
+pub extern "C" fn gn_chained_append(bm: u64, buffer_id: i32, src_id: i32) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| {
+            let mut other = ChainedBuffer::open(m, src_id).map_err(map_bm)?;
+            m.with_chained(buffer_id, |m, chained| chained.append(m, &mut other))
+                .map_err(map_bm)?;
+            m.chained_absorb(src_id);
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Report the chain layout: `size, data_space, data_base_offset, data_count,
+/// index_count, indexes_per_buffer` as six `i32` fields.
+///
+/// This is how the shell keeps its id-table mirror truthful without re-reading
+/// the pages (the `reloadNativeIdTables` path this milestone removes).
+#[no_mangle]
+pub extern "C" fn gn_chained_shape(bm: u64, buffer_id: i32, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| {
+            m.with_chained(buffer_id, |_, chained| Ok(chained.shape()))
+                .map_err(map_bm)
+        }) {
+            Ok(shape) => {
+                let fields = [
+                    shape.size,
+                    shape.data_space,
+                    shape.data_base_offset,
+                    shape.data_count,
+                    shape.index_count,
+                    shape.indexes_per_buffer,
+                ];
+                unsafe {
+                    for (index, value) in fields.iter().enumerate() {
+                        *out.add(index) = *value;
+                    }
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Copy the data-node ids followed by the index-node ids into `dst`
+/// (`cap` slots), reporting the total in `out_len`.
+///
+/// The total is always reported, so a caller with a short buffer learns the
+/// required capacity instead of truncating a table.
+#[no_mangle]
+pub extern "C" fn gn_chained_tables(
+    bm: u64,
+    buffer_id: i32,
+    dst: *mut i32,
+    cap: i32,
+    out_len: *mut i32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        if cap < 0 {
+            return illegal("ChainedBuffer table capacity is invalid");
+        }
+        match with_bm(bm, |m| {
+            m.with_chained(buffer_id, |_, chained| {
+                let data = chained.data_table();
+                let indexes = chained.index_table();
+                let total = data.len() + indexes.len();
+                unsafe { *out_len = total as i32 };
+                if (cap as usize) < total {
+                    return Err(BmError::illegal_arg(
+                        "ChainedBuffer table capacity is too small",
+                    ));
+                }
+                if total > 0 && dst.is_null() {
+                    return Err(BmError::illegal_arg("null out pointer"));
+                }
+                unsafe {
+                    for (index, id) in data.iter().chain(indexes.iter()).enumerate() {
+                        *dst.add(index) = *id;
+                    }
+                }
+                Ok(())
+            })
+            .map_err(map_bm)
         }) {
             Ok(()) => GN_OK,
             Err(c) => c,

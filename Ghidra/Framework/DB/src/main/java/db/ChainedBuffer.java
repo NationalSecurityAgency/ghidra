@@ -125,16 +125,15 @@ public class ChainedBuffer implements Buffer {
 	 * and retries once, which re-reads the tables from the pages.
 	 * <p>
 	 * Structural operations ({@link #setSize(int, boolean)}, {@link #split(int)},
-	 * {@link #append(ChainedBuffer)}, {@link #fill(InputStream)}) still write the node
-	 * chain from Java, so they close the kernel handle first and leave it closed: the next
-	 * read or write re-opens it lazily and therefore sees the tables Java just wrote.
-	 * Re-opening costs no page read once the handle is open, but closing is not free: the
-	 * id tables are then re-read from the pages, which walks the index chain and acquires
-	 * and releases one page per node while dropping the ids the kernel has already
-	 * released. The overhead of a structural operation therefore grows linearly with the
-	 * number of data nodes, O(nodes), rather than by a single extra call. This is a
-	 * temporary measure: once setSize/split/append/fill are pushed into the kernel, the
-	 * tables are written natively and no reload is needed.
+	 * {@link #append(ChainedBuffer)}, {@link #fill(InputStream)}) run in the kernel as well,
+	 * so the node ids, the length field and the index slots are never written from Java on
+	 * this path. The kernel reports the shape and the id tables it ended up with through
+	 * {@code gn_chained_shape} and {@code gn_chained_tables}, and this object adopts them:
+	 * that costs one copy of the id tables and no page access at all, so a structural
+	 * operation no longer walks the node chain and no longer grows with the node count.
+	 * The tables below are therefore a mirror of the kernel's tables - kept only because
+	 * {@link #getBufferCount()} and the Java implementation of this class read them - and
+	 * never a second source of truth.
 	 */
 	private NativeChainedBackend nativeBackend;
 	private NativeHandle nativeHandle;
@@ -406,10 +405,15 @@ public class ChainedBuffer implements Buffer {
 		if (dataBufferIdTable == null) {
 			throw new AssertException("Invalid Buffer");
 		}
-		// Structural in this milestone: grow/shrink writes node types, the length field and
-		// index slots from Java, so the kernel's cached id tables must not outlive it. The
-		// next read or write re-opens the chain and re-reads the tables from the pages.
-		prepareStructuralChange();
+		if (nativeBackend != null) {
+			try {
+				nativeSetSize(size, preserveData);
+			}
+			catch (IOException e) {
+				throw new AssertException(e.getMessage(), e);
+			}
+			return;
+		}
 		if (size > this.size) {
 			grow(size, preserveData);
 		}
@@ -668,10 +672,14 @@ public class ChainedBuffer implements Buffer {
 			throw new IndexOutOfBoundsException();
 		}
 
-		// Structural in this milestone: the node ids change from Java (copied nodes are
-		// deleted here), so this chain's kernel table must not survive the operation. The
-		// new chain below manages its own handle; this one re-opens lazily.
-		prepareStructuralChange();
+		if (nativeBackend != null) {
+			try {
+				return nativeSplit(offset);
+			}
+			catch (IOException e) {
+				throw new AssertException(e.getMessage(), e);
+			}
+		}
 
 		// Create new DBBuffer
 		int cnt = size - offset;
@@ -745,12 +753,15 @@ public class ChainedBuffer implements Buffer {
 			throw new IllegalArgumentException("Illegal DBBuffer argument");
 		}
 
-		// Structural in this milestone: both chains change node ids from Java (this one
-		// grows, dbBuf is emptied and deleted), so neither kernel table may survive. Both
-		// re-open lazily on their next read or write; dbBuf keeps no reference because its
-		// pages are about to be deleted.
-		prepareStructuralChange();
-		dbBuf.prepareStructuralChange();
+		if (nativeBackend != null) {
+			try {
+				nativeAppend(dbBuf);
+			}
+			catch (IOException e) {
+				throw new AssertException(e.getMessage(), e);
+			}
+			return;
+		}
 
 		// Grow this buffer - preserve data	
 		int offset = size;
@@ -1321,10 +1332,6 @@ public class ChainedBuffer implements Buffer {
 		if (readOnly) {
 			throw new UnsupportedOperationException("Read-only buffer");
 		}
-		// Structural in this milestone: the node ids this loop allocates are written from
-		// Java, so the kernel tables must not survive the loop. The next read or write
-		// re-opens the chain and reads them back.
-		prepareStructuralChange();
 		byte[] data = new byte[dataSpace];
 		int index = 0;
 		int offset = 0;
@@ -1342,7 +1349,14 @@ public class ChainedBuffer implements Buffer {
 					break;
 				}
 
-				putBytes(index, offset, data, 0, readLen);
+				if (nativeBackend != null) {
+					// The kernel allocates and links the node and applies the mask flag
+					// itself, so the node ids never leave it and the id tables stay valid.
+					nativePut((index * dataSpace) + offset, data, 0, readLen);
+				}
+				else {
+					putBytes(index, offset, data, 0, readLen);
+				}
 
 				readSpace -= cnt;
 				offset += cnt;
@@ -1685,6 +1699,31 @@ public class ChainedBuffer implements Buffer {
 	}
 
 	/**
+	 * Adopt a chain the kernel created for {@link #split(int)}. The kernel has already
+	 * registered one reference for this object and its tables describe the new chain, so
+	 * not a single page is read here.
+	 * @param owner chain the new one was split off (manager, mask flag and data source)
+	 * @param bufferId first node of the new chain
+	 */
+	private ChainedBuffer(ChainedBuffer owner, int bufferId) {
+		this.bufferMgr = owner.bufferMgr;
+		this.firstBufferId = bufferId;
+		this.useXORMask = owner.useXORMask;
+		this.nativeBackend = owner.nativeBackend;
+		this.nativeHandle = new NativeHandle(bufferMgr.getNativeHandle(), bufferId, true);
+		this.nativeCleanable =
+			NATIVE_CLEANER.register(this, new NativeRelease(nativeBackend, bufferMgr, nativeHandle));
+		try {
+			synchronized (bufferMgr) {
+				adoptNativeStructure(nativeHandle.manager, bufferId);
+			}
+		}
+		catch (IOException e) {
+			throw new AssertException(e.getMessage(), e);
+		}
+	}
+
+	/**
 	 * Bind this object to a kernel client; no kernel call is made here.
 	 * @param backend kernel client, or null to stay on the Java implementation
 	 */
@@ -1741,66 +1780,104 @@ public class ChainedBuffer implements Buffer {
 	}
 
 	/**
-	 * Prepare a structural change (one that writes node types, the length field, index
-	 * slots or whole nodes from Java). The kernel handle is dropped first, because the
-	 * node ids are about to change behind its back, and the in-memory id tables are
-	 * re-read from the pages afterwards: the kernel allocates data nodes lazily, so its
-	 * id tables - not this object's - are the ones that describe the current chain.
-	 * <p>
-	 * Does nothing when this object has no kernel handle, which is the whole Java
-	 * implementation's behaviour.
-	 * @throws IOException if the pages cannot be read
+	 * Apply a size change in the kernel and adopt the tables it wrote back.
+	 * @param newSize new size
+	 * @param preserveData true to keep the bytes below the new size at their offsets
+	 * @throws IOException if the kernel rejects the request
 	 */
-	private void prepareStructuralChange() throws IOException {
-		if (nativeBackend == null) {
-			return;
+	private void nativeSetSize(int newSize, boolean preserveData) throws IOException {
+		synchronized (bufferMgr) {
+			ensureNativeOpen();
+			long manager = nativeHandle.manager;
+			nativeBackend.setSize(manager, nativeHandle.chainId, newSize, preserveData);
+			adoptNativeStructure(manager, nativeHandle.chainId);
 		}
-		nativeClose();
-		reloadNativeIdTables();
 	}
 
 	/**
-	 * Re-read the data and index node id tables from the pages. The kernel keeps the
-	 * authoritative tables and may have allocated data nodes this object never saw.
-	 * @throws IOException if the pages cannot be read
+	 * Split this chain in the kernel. The kernel copies the tail into a new chain and
+	 * registers one reference for it, which the returned object owns from here on.
+	 * @param offset first offset of the new chain
+	 * @return the new chain
+	 * @throws IOException if the kernel rejects the request
 	 */
-	private void reloadNativeIdTables() throws IOException {
-		if (firstBufferId < 0) {
-			return;
+	private ChainedBuffer nativeSplit(int offset) throws IOException {
+		int newId;
+		synchronized (bufferMgr) {
+			ensureNativeOpen();
+			long manager = nativeHandle.manager;
+			newId = nativeBackend.split(manager, nativeHandle.chainId, offset);
+			adoptNativeStructure(manager, nativeHandle.chainId);
 		}
-		DataBuffer firstBuffer = bufferMgr.getBuffer(firstBufferId);
-		if (firstBuffer.getByte(NODE_TYPE_OFFSET) == NodeMgr.CHAINED_BUFFER_INDEX_NODE) {
-			buildIndex(firstBuffer); // walks the index chain and releases the buffer
-			dropUnaddressableNodes();
-			return;
-		}
-		bufferMgr.releaseBuffer(firstBuffer);
-		dataBaseOffset = DATA_BASE_OFFSET_NONINDEXED;
-		dataSpace = bufferMgr.getBufferSize() - dataBaseOffset;
-		dataBufferIdTable = new int[] { firstBufferId };
-		indexBufferIdTable = null;
+		return new ChainedBuffer(this, newId);
 	}
 
 	/**
-	 * Replace the slots which name a released node with -1. The Java engine leaves such an id
-	 * behind when it shrinks a chain (only an allocation rewrites a slot) and reads zeros from
-	 * that slot, while the native buffer manager refuses to address a released id - so the slot
-	 * has to be treated as unallocated on this side too.
+	 * Append another chain in the kernel, leaving the source empty and invalid exactly like
+	 * the Java implementation does.
+	 * @param dbBuf chain to append
+	 * @throws IOException if the kernel rejects the request
 	 */
-	private void dropUnaddressableNodes() {
-		for (int i = 0; i < dataBufferIdTable.length; i++) {
-			int id = dataBufferIdTable[i];
-			if (id < 0) {
-				continue;
+	private void nativeAppend(ChainedBuffer dbBuf) throws IOException {
+		if (dbBuf.bufferMgr != bufferMgr) {
+			// The kernel holds the id tables per manager, and a chain lives in exactly one
+			// manager, so both chains must share it.
+			throw new AssertException("Append requires a shared buffer manager");
+		}
+		synchronized (bufferMgr) {
+			ensureNativeOpen();
+			if (dbBuf.nativeBackend != null) {
+				dbBuf.ensureNativeOpen();
 			}
-			try {
-				DataBuffer buffer = bufferMgr.getBuffer(id);
-				bufferMgr.releaseBuffer(buffer);
-			}
-			catch (IOException e) {
-				dataBufferIdTable[i] = -1;
+			long manager = nativeHandle.manager;
+			// The kernel opens the source from its first node id, so a source which itself
+			// runs the Java implementation (obfuscated, uninitialized data source) works too.
+			nativeBackend.append(manager, nativeHandle.chainId, dbBuf.firstBufferId);
+			adoptNativeStructure(manager, nativeHandle.chainId);
+		}
+		dbBuf.nativeDiscard();
+		dbBuf.indexBufferIdTable = null;
+		dbBuf.firstBufferId = -1;
+		dbBuf.dataBufferIdTable = null;
+		dbBuf.size = 0;
+	}
+
+	/**
+	 * Adopt the shape and the id tables the kernel reports for a chain. This is one copy of
+	 * the ids and no page access, which is what makes a structural operation independent of
+	 * the number of nodes.
+	 * @param manager native manager handle
+	 * @param chainId first node buffer id of the chain
+	 * @throws IOException if the kernel rejects the request
+	 */
+	private void adoptNativeStructure(long manager, int chainId) throws IOException {
+		int[] shape = new int[NativeChainedBackend.SHAPE_FIELDS];
+		nativeBackend.shape(manager, chainId, shape);
+		int dataCount = shape[3];
+		int indexCount = shape[4];
+		int[] ids = new int[dataCount + indexCount];
+		nativeBackend.tables(manager, chainId, ids);
+
+		size = shape[0];
+		dataSpace = shape[1];
+		dataBaseOffset = shape[2];
+		dataBufferIdTable = Arrays.copyOfRange(ids, 0, dataCount);
+		indexBufferIdTable =
+			indexCount == 0 ? null : Arrays.copyOfRange(ids, dataCount, ids.length);
+	}
+
+	/**
+	 * The kernel swallowed this chain during an append: drop the reference without asking
+	 * the kernel to close it, because the handle went away with the chain.
+	 */
+	private void nativeDiscard() {
+		NativeHandle handle = nativeHandle;
+		if (handle != null) {
+			synchronized (bufferMgr) {
+				handle.open = false;
 			}
 		}
+		forgetNative();
 	}
 
 	/**
