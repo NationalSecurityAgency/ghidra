@@ -42,6 +42,29 @@
 //! cross-talk hazard — no key is ever reused, so a dead entry can only be garbage
 //! that no later call can reach.
 //!
+//! # Chain ownership
+//!
+//! `Bm::with_chained` does **not** open a chain: it removes an entry from the
+//! manager's handle table and fails with `IllegalState("Chained buffer not
+//! open")` when there is none (`bmgr.rs:946-964`). A read therefore cannot rely
+//! on the Java `ChainedBuffer` having opened its own handle first, so this store
+//! owns what it is given (R14). On `attach`/`reload` it takes exactly one owner
+//! reference per distinct `Buffer` chain id of the image — `Bm::chained_ref`
+//! (`bmgr.rs:863`) when a live handle already exists, otherwise
+//! `ChainedBuffer::open` plus `Bm::chained_register` (`bmgr.rs:829`, which starts
+//! the handle at `refs = 1`) — and records those ids in [`MemStore::owned`], so
+//! `detach` and `reload` can drop exactly the references they took through
+//! `Bm::chained_close` (`bmgr.rs:986`, idempotent). A chain it cannot open is
+//! recorded in [`MemStore::unavailable`] instead: the image stays attached (Java
+//! can still serve those bytes on its own path) but a read that would need that
+//! chain is refused with `-13` before it writes, which makes the failure
+//! deterministic instead of a mid-copy surprise (R15).
+//!
+//! Disposing the manager needs no hook here: the handle table lives in the `Bm`
+//! and every chain registered in it dies with the manager, so the references
+//! this store took go away with the rest. The only thing left behind is the
+//! [`MemStore`] itself, which is unreachable garbage for the reason above.
+//!
 //! # Reads
 //!
 //! [`gn_mem_get_into`] is one call for a whole block-relative range: resolve it
@@ -63,21 +86,30 @@
 //!   counter is the only way "we think we covered it" stops being an assumption);
 //!   mapped spans are refused without being counted, since they are not
 //!   `FileBytes` and the mapped path stays in Java (design D5).
-//! * The whole span set is validated before the first byte moves, so no failure
-//!   path can leave a half-written destination — with one deliberate exception: a
-//!   `Buffer` chain that the image names but that can no longer serve its range
-//!   (closed, deleted or too short) is discovered only when that span is read.
-//!   That is a stale image, i.e. a bug on the pushing side; the call then returns
-//!   `-12` and Java falls back and re-reads the range, discarding whatever prefix
-//!   had been copied. Pre-validating instead would mean opening every chain
-//!   twice, so the cheaper order is kept and the window is documented rather than
-//!   hidden.
+//! * A read that needs a `Buffer` chain this store could not open when the image
+//!   arrived ([`MemStore::unavailable`], R15) is `-13` and writes nothing: the
+//!   bytes are this block's, native just cannot reach them right now, and a
+//!   deterministic refusal is worth more than a mid-copy surprise.
+//! * `-1`, `-2` and `-12` are all decided before the first byte moves, so none of
+//!   those codes can come back with a half-written destination. `-13` is the one
+//!   code that can: a chain that was openable when the image arrived may die
+//!   before the copy reaches its span, and that is discovered span by span. The
+//!   Java side treats `out` as undefined for `-13` and re-reads the range; the
+//!   alternative (opening every chain before every call) would cost a second open
+//!   per span and still not close the window, because the chain can die right
+//!   after the check as well.
+//! * Argument errors are decided before the clamp, so the `0` that
+//!   `offset >= block_len` returns only happens once the arguments are legal — an
+//!   unattached block id is `-2` even when the offset is past the block end.
 //!
 //! `out` must be 8-byte aligned (`align_of::<u64>()`) when `len > 0`: the count is
 //! an `i64` and the destination the Java side passes is an `Arena` segment, so the
 //! alignment is already there, and checking it turns a silently slow or UB-adjacent
 //! copy into `-2`. Chain offsets are `i32` in both layers (R10): a span whose
-//! `chain_offset` does not fit is `-2`, not a truncated read.
+//! `chain_offset` does not fit is `-2`, not a truncated read. That check runs
+//! after the `FileBytes` accounting on purpose: otherwise a `FileBytes` read of a
+//! block above 2 GiB would lose its coverage count and be reported as a bad
+//! argument instead of `-12`.
 //!
 //! There is a deliberate window between the two locks: [`check_handle`] releases
 //! the manager (`with_bm`'s per-handle mutex) before [`stores`] is taken, so a
@@ -90,8 +122,13 @@
 //! # Error codes
 //!
 //! `0` success, `-1` invalid handle, `-2` illegal argument, `-12` the requested
-//! bytes are not served by this block (a `FileBytes` or mapped sub-block). The
-//! handle is checked **first**, so a bad handle is never reported as a bad
+//! bytes are not served by this block (a `FileBytes` or mapped sub-block), `-13`
+//! this manager cannot serve them right now (it is closed, or the `Buffer` chain
+//! is not openable or died after the image arrived). Postcondition: `-1`, `-2`
+//! and `-12` never touch the destination; `-13` may leave a written prefix, so
+//! the Java side must treat `dst` as undefined for it (R13).
+//!
+//! The handle is checked **first**, so a bad handle is never reported as a bad
 //! argument. A Rust panic (which must not cross the boundary) still maps to the
 //! crate-wide `GN_E_INTERNAL` (-101) through `ffi_body!`; that is the only other
 //! code the lifecycle entry points can return. [`gn_mem_get_into`] returns a byte
@@ -101,11 +138,14 @@
 //! crate-wide table: `-1` is also `GN_E_IO`, `-2` is also `GN_E_EOF` and `-12` is
 //! also `GN_E_NO_SUCH_ELEMENT` (`ffi_bmgr.rs:27-31`). The Java shell therefore
 //! has to translate per entry point (`gn_mem_*` → "bad handle" / "bad argument" /
-//! "not in this block") and must **not** run `gn_last_error` through the generic
-//! `GN_E_IO` / `GN_E_EOF` description mapping, which would report a stale manager
-//! as an I/O failure. That is also why no crate error code may leak out of this
-//! module: a chain that cannot serve its span is reported as `-12`, never as the
-//! kernel's `GN_E_ILLEGAL_STATE`.
+//! "not in this block" / "native cannot serve it right now") and must **not** run
+//! `gn_last_error` through the generic `GN_E_IO` / `GN_E_EOF` description
+//! mapping, which would report a stale manager as an I/O failure. `-13` happens
+//! to be unused by the crate-wide table today, which is a convenience, not a
+//! contract: the shell still translates by entry point. That is also why no crate
+//! error code may leak out of this module: a chain that cannot serve its span is
+//! reported as `-13`, never as the kernel's `GN_E_ILLEGAL_STATE`.
+
 //!
 //! An empty image (`count == 0`) is legal and describes a zero-length block,
 //! which is what `MemoryBlockDB` creates for a block whose sub-block list is
@@ -119,11 +159,12 @@
 //! module read past the caller's buffer), and an array address that is not a
 //! multiple of [`GnMemSub`]'s alignment.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use super::chained::ChainedBuffer;
 use super::ffi_bmgr::{ffi_body, with_bm};
 use super::mem::{BlockImage, Span, SubBlock, SubKind};
 // `ffi_body!` expands to `catch_unwind` / `AssertUnwindSafe` / `set_err` /
@@ -135,13 +176,27 @@ const GN_MEM_BAD_HANDLE: i32 = -1;
 /// An argument is illegal: bad count/pointer pair, unknown `kind`, bad layout.
 const GN_MEM_ILLEGAL_ARG: i32 = -2;
 /// The bytes are not served by this block: they live in a `FileBytes` or mapped
-/// sub-block (R9).
+/// sub-block (R9). Never written, and never counted as a coverage hit for mapped
+/// spans.
 ///
 /// Deliberately not `-3..-8`: those values are `GN_E_CLOSED`,
 /// `GN_E_ILLEGAL_ARG`, `GN_E_NO_SUCH_ELEMENT`, `GN_E_CANCELLED`,
 /// `GN_E_ILLEGAL_STATE` and `GN_E_FILE_NOT_FOUND` in the crate-wide table, and
 /// the mem ABI's Java shell must not have to tell two meanings of `-5` apart.
 const GN_MEM_NOT_IN_BLOCK: i32 = -12;
+/// This manager cannot serve the request right now: it is closed, or the
+/// `Buffer` chain the image names is not openable or has died since the image
+/// arrived (R13).
+///
+/// Distinct from `-12` on purpose. `-12` means "those bytes are not this block's
+/// bytes", which is a statement about the block and never writes; `-13` means
+/// "they are this block's bytes but native cannot reach them at the moment",
+/// which can only be discovered span by span and therefore may leave a written
+/// prefix. Java re-reads the range on its own path for both, but it must not
+/// report the second one as a FileBytes/mapped coverage hole — that would hide a
+/// real "native is not serving what it should" failure inside the metric that is
+/// supposed to prove the opposite.
+const GN_MEM_UNAVAILABLE: i32 = -13;
 
 /// Alignment the destination buffer must have for [`gn_mem_get_into`].
 ///
@@ -184,10 +239,19 @@ pub struct GnMemSub {
 /// `file_bytes_hits` counts the bytes that fell on a `FileBytes` sub-block; only
 /// the read path (Task 3) touches it, and it is per handle because the Java
 /// counter `memFileBytesHits` is per program database.
+///
+/// `owned` and `unavailable` are the chain bookkeeping from R14/R15, also keyed
+/// by block id so a `detach`/`reload` can give back exactly what that block's
+/// image took: `owned` is the set of `Buffer` chain ids this store holds one
+/// owner reference for, `unavailable` the set it could not open. Both are empty
+/// for most blocks — only `Buffer` images acquire anything, and a store whose
+/// chains are all openable carries no `unavailable` entry at all.
 #[derive(Debug, Default)]
 pub struct MemStore {
     pub images: HashMap<i32, BlockImage>,
     pub file_bytes_hits: u64,
+    pub owned: HashMap<i32, BTreeSet<i32>>,
+    pub unavailable: HashMap<i32, BTreeSet<i32>>,
 }
 
 /// The stores, one per live manager handle (keyed by the whole `u64` handle).
@@ -227,6 +291,25 @@ fn bad_handle(bm: u64) -> i32 {
 fn not_in_block(msg: &str) -> i32 {
     set_err(msg, GN_MEM_NOT_IN_BLOCK);
     GN_MEM_NOT_IN_BLOCK
+}
+
+/// `GN_MEM_UNAVAILABLE` with the reason published through `gn_last_error`.
+fn unavailable(msg: &str) -> i32 {
+    set_err(msg, GN_MEM_UNAVAILABLE);
+    GN_MEM_UNAVAILABLE
+}
+
+/// `GN_MEM_UNAVAILABLE` for the case where the manager itself refused the call
+/// (`with_bm` found it closed, disposed or busy).
+///
+/// The message says what happened to the manager, not what happened to a chain:
+/// `with_bm` failing means no chain was even reached, and claiming otherwise
+/// would send the Java side looking for a chain bug that does not exist.
+fn manager_unavailable(bm: u64) -> i32 {
+    unavailable(&format!(
+        "buffer manager {:#x} is closed or unavailable to this call",
+        bm
+    ))
 }
 
 /// Check that `bm` still names a live buffer manager.
@@ -310,12 +393,93 @@ fn decode_image(subs: *const GnMemSub, count: i32) -> Result<BlockImage, i32> {
     BlockImage::new(entries).map_err(|message| illegal_arg(&message))
 }
 
-/// Shared body of [`gn_mem_attach`] and [`gn_mem_reload`]: validate, then
-/// replace the image for `block_id`.
+/// The distinct `Buffer` chain ids of `image`: the chains a read of that block
+/// may need to open.
 ///
-/// The image is built and validated **before** the registry is touched, so a
+/// A set, because two sub-blocks may name the same chain and one owner reference
+/// must cover both (`chained_ref` is per handle, not per use).
+fn buffer_chain_ids(image: &BlockImage) -> BTreeSet<i32> {
+    image
+        .sub_blocks()
+        .iter()
+        .filter(|sub| sub.kind == SubKind::Buffer)
+        .map(|sub| sub.chain_id)
+        .collect()
+}
+
+/// Take one owner reference for every id in `ids`, opening the chain when the
+/// manager has no live handle for it (R14).
+///
+/// Returns the ids this call now holds a reference for, and the ids it could not
+/// open at all (R15). `Bm::chained_ref` is tried first: a live handle is shared
+/// by adding one owner, which is exactly what a second Java `ChainedBuffer` over
+/// one id does; otherwise the chain is rebuilt from its pages
+/// (`ChainedBuffer::open`) and registered with `refs = 1`
+/// (`Bm::chained_register`). A chain that cannot even be rebuilt is recorded as
+/// unavailable rather than failing the attach: Java keeps serving that range on
+/// its own path, and the read path reports `-13` if it is ever asked for it.
+///
+/// Runs inside `with_bm`, i.e. never while the store registry lock is held, so
+/// the two locks are always taken in the same order (manager, then registry) and
+/// cannot deadlock against the read path.
+fn open_chains(bm: u64, ids: &BTreeSet<i32>) -> Result<(BTreeSet<i32>, BTreeSet<i32>), i32> {
+    let mut owned = BTreeSet::new();
+    let mut unavailable_ids = BTreeSet::new();
+    let outcome = with_bm(bm, |m| {
+        for id in ids {
+            let acquired = if m.chained_ref(*id) {
+                Ok(())
+            } else {
+                match ChainedBuffer::open(m, *id) {
+                    Ok(chained) => m.chained_register(chained).map(|_| ()),
+                    Err(error) => Err(error),
+                }
+            };
+            match acquired {
+                Ok(()) => {
+                    owned.insert(*id);
+                }
+                Err(_) => {
+                    unavailable_ids.insert(*id);
+                }
+            }
+        }
+        Ok(())
+    });
+    match outcome {
+        Ok(()) => Ok((owned, unavailable_ids)),
+        // `with_bm` refused: the manager is closed, disposed or gone. Nothing was
+        // opened, so there is nothing to roll back.
+        Err(_) => Err(manager_unavailable(bm)),
+    }
+}
+
+/// Give back one owner reference for every id in `ids`
+/// (`Bm::chained_close`, idempotent and a no-op for an already-dropped handle).
+///
+/// A manager that is itself unavailable needs no release: the handle table lives
+/// in the `Bm`, so the chains and every reference to them die with it.
+fn release_chains(bm: u64, ids: &BTreeSet<i32>) {
+    if ids.is_empty() {
+        return;
+    }
+    let _ = with_bm(bm, |m| {
+        for id in ids {
+            m.chained_close(*id);
+        }
+        Ok(())
+    });
+}
+
+/// Shared body of [`gn_mem_attach`] and [`gn_mem_reload`]: validate, take the
+/// chains the image needs, then replace the image for `block_id`.
+///
+/// The image and its chains are prepared **before** the registry is touched, so a
 /// refused layout leaves the previous image — if any — in place; that is what
-/// makes `reload` safe to call after every structural change.
+/// makes `reload` safe to call after every structural change. The references for
+/// the new image are taken *before* the old ones are released, so a reload that
+/// keeps a chain cannot drop it to zero owners in between (the two sets may
+/// overlap; each acquire is +1 and each release -1).
 fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
     if let Err(code) = check_handle(bm) {
         return code;
@@ -324,11 +488,26 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
         Ok(image) => image,
         Err(code) => return code,
     };
-    stores()
-        .entry(bm)
-        .or_default()
-        .images
-        .insert(block_id, image);
+    let (owned, unavailable_ids) = match open_chains(bm, &buffer_chain_ids(&image)) {
+        Ok(sets) => sets,
+        Err(code) => return code,
+    };
+    let previous = {
+        let mut registry = stores();
+        let store = registry.entry(bm).or_default();
+        let previous = store.owned.remove(&block_id).unwrap_or_default();
+        store.unavailable.remove(&block_id);
+        if !unavailable_ids.is_empty() {
+            store.unavailable.insert(block_id, unavailable_ids);
+        }
+        if !owned.is_empty() {
+            store.owned.insert(block_id, owned);
+        }
+        store.images.insert(block_id, image);
+        previous
+    };
+    // Outside the registry lock: `release_chains` takes the manager.
+    release_chains(bm, &previous);
     GN_OK
 }
 
@@ -343,6 +522,11 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
 /// non-positive length or a first offset other than 0 is `-2` and changes
 /// nothing. Re-attaching a block id that is already attached replaces its image,
 /// so the Java side does not have to distinguish "first attach" from "reload".
+///
+/// It also takes the `Buffer` chains the image names (R14): one owner reference
+/// per distinct chain id, opening the chain if the manager has no live handle for
+/// it. A chain that cannot be opened does not fail the attach; it is recorded as
+/// unavailable and a later read that needs it is `-13` (R15).
 #[no_mangle]
 pub extern "C" fn gn_mem_attach(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
     ffi_body!({ put_image(bm, block_id, subs, count) })
@@ -365,15 +549,30 @@ pub extern "C" fn gn_mem_reload(bm: u64, block_id: i32, subs: *const GnMemSub, c
 /// twice, is a success — the Java object tree is torn down in arbitrary order
 /// and a missing image already means "reads fall back". Only an invalid handle
 /// is `-1`.
+///
+/// Also gives back the owner references this block's image took on its `Buffer`
+/// chains (R14): a chain the Java side still owns stays open at its own count,
+/// and one mem opened itself is closed here, so a detached block leaves no handle
+/// behind.
 #[no_mangle]
 pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
     ffi_body!({
         if let Err(code) = check_handle(bm) {
             return code;
         }
-        if let Some(store) = stores().get_mut(&bm) {
-            store.images.remove(&block_id);
-        }
+        let released = {
+            let mut registry = stores();
+            match registry.get_mut(&bm) {
+                Some(store) => {
+                    store.images.remove(&block_id);
+                    store.unavailable.remove(&block_id);
+                    store.owned.remove(&block_id).unwrap_or_default()
+                }
+                None => BTreeSet::new(),
+            }
+        };
+        // Outside the registry lock: `release_chains` takes the manager.
+        release_chains(bm, &released);
         GN_OK
     })
 }
@@ -383,7 +582,7 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
  * ------------------------------------------------------------------ */
 
 /// Resolve a block-relative read and decide, before a byte moves, whether it can
-/// be served at all (R9).
+/// be served at all (R9, R15).
 ///
 /// The returned span vector is owned, so the registry lock is gone by the time
 /// the copy runs; a read therefore never holds two locks, and the span set and
@@ -393,9 +592,6 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
 ///   illegal argument, not "these bytes are elsewhere". `offset >= block_len`
 ///   never reaches here as an error — [`BlockImage::resolve`] clamps it to an
 ///   empty span set, which the caller turns into a count of `0` (R3).
-/// * A span whose chain offset does not fit `i32` is `-2` (R10: Java's
-///   `ChainedBuffer` addresses with `int`, so 2 GiB is an existing invariant of
-///   both layers, not a limit this ABI invents).
 /// * Any `FileBytes` span: its length is added to the handle's
 ///   `file_bytes_hits` and then the read is refused with `-12` — the counter is
 ///   the M1 coverage assertion (design D4), and the write must not start, because
@@ -403,6 +599,14 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
 /// * Any mapped span: `-12` without counting (R9). `FileBytes` is checked first,
 ///   so a request that touches both is counted and refused, never silently
 ///   half-served.
+/// * A `Buffer` span naming a chain this store recorded as unopenable when the
+///   image arrived: `-13` before the write (R15), after the `-12` checks, because
+///   "not this block's bytes" describes the block itself and must keep counting.
+/// * A span whose chain offset does not fit `i32` is `-2` (R10: Java's
+///   `ChainedBuffer` addresses with `int`, so 2 GiB is an existing invariant of
+///   both layers, not a limit this ABI invents). Checked last, after the
+///   `FileBytes` accounting, so a >2 GiB block's coverage count is never lost to
+///   an argument error.
 fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
     let mut registry = stores();
     let store = match registry.get_mut(&bm) {
@@ -415,14 +619,6 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
             .map_err(|message| illegal_arg(&message))?,
         None => return Err(illegal_arg(&format!("block {} is not attached", block_id))),
     };
-    for span in &spans {
-        if i32::try_from(span.chain_offset).is_err() {
-            return Err(illegal_arg(&format!(
-                "chain offset {} does not fit the 32-bit ChainedBuffer offsets",
-                span.chain_offset
-            )));
-        }
-    }
     let file_bytes: i64 = spans
         .iter()
         .filter(|span| span.kind == SubKind::FileBytes)
@@ -446,6 +642,25 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
             block_id, offset, span.kind
         )));
     }
+    if let Some(closed) = store.unavailable.get(&block_id).and_then(|ids| {
+        spans
+            .iter()
+            .find(|span| span.kind == SubKind::Buffer && ids.contains(&span.chain_id))
+    }) {
+        return Err(unavailable(&format!(
+            "block {} offset {} needs chain {}, which could not be opened when the block \
+             was attached",
+            block_id, offset, closed.chain_id
+        )));
+    }
+    for span in &spans {
+        if i32::try_from(span.chain_offset).is_err() {
+            return Err(illegal_arg(&format!(
+                "chain offset {} does not fit the 32-bit ChainedBuffer offsets",
+                span.chain_offset
+            )));
+        }
+    }
     Ok(spans)
 }
 
@@ -460,10 +675,13 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
 /// a placeholder for something missing. `FileBytes` and the mapped kinds never
 /// reach here: [`plan_read`] refuses them.
 ///
-/// A chain failure is reported as `-12` with the underlying message, never as the
-/// kernel's own error code: the mem namespace is closed over `{0, -1, -2, -12}`
-/// (R8) and a Java caller that got `-5` here would read it as `GN_E_ILLEGAL_STATE`
-/// from a different table.
+/// A chain that cannot be read — gone, expired, or the manager itself refused the
+/// call — is `-13`, never `-12`: the bytes belong to this block, native just
+/// cannot reach them at the moment (R13). It is also the one refusal that can
+/// arrive after earlier spans were copied, which is why the Java side must treat
+/// `dst` as undefined for `-13`. No crate error code may leak out here either:
+/// the mem namespace is closed over `{0, -1, -2, -12, -13}` (R8, R13) and a Java
+/// caller that got `-5` would read it as `GN_E_ILLEGAL_STATE` from another table.
 fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
     let mut position = 0usize;
     for span in spans {
@@ -479,21 +697,23 @@ fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
                     })
                     .map_err(|error| {
                         reason = error.message().to_string();
-                        GN_MEM_NOT_IN_BLOCK
+                        GN_MEM_UNAVAILABLE
                     })
                 });
                 if outcome.is_err() {
-                    // Either the chain cannot serve the range (the image and the
-                    // bytes disagree) or the manager went away between the handle
-                    // check and this span; both mean "the bytes are not coming
-                    // from this block", which is what `-12` says.
-                    return Err(not_in_block(&format!(
-                        "chain {} could not serve {} byte(s) at chain offset {}: {}",
+                    // The chain was openable when the image arrived and is not
+                    // any more, or the manager went away between the handle
+                    // check and this span: the bytes are this block's, but
+                    // native cannot produce them right now. `-13`, and the
+                    // prefix of the earlier spans may already be in `dst`.
+                    return Err(unavailable(&format!(
+                        "chain {} could not serve {} byte(s) at chain offset {}: this manager \
+                         cannot read it right now ({})",
                         span.chain_id,
                         span.len,
                         span.chain_offset,
                         if reason.is_empty() {
-                            "the chain handle is not open"
+                            "manager closed or unavailable"
                         } else {
                             &reason
                         }
@@ -516,8 +736,10 @@ fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
 /// This is the batch primitive the slice exists for (design D6): one call
 /// resolves the sub-block spans and copies each one from its own chain into
 /// `out`. The clamp is Java's silent `Math.min` (see the module docs), a read
-/// past the block end returns `0`, and every refusal (`-1`, `-2`, `-12`) is
-/// decided before the destination is touched.
+/// past the block end returns `0`, and the codes `-1`, `-2` and `-12` are all
+/// decided before the destination is touched. `-13` is the exception the module
+/// docs describe: the bytes are this block's but cannot be reached right now, so
+/// `out` is undefined and Java re-reads the range.
 ///
 /// # Safety
 ///
@@ -581,6 +803,15 @@ fn get_into_checked(bm: u64, block_id: i32, offset: i64, out: *mut u8, len: i64)
         // `out` is not even dereferenced (it may be NULL here).
         return 0;
     }
+    // The clamp is `BlockImage::resolve`'s, i.e. `total <= len`; asserted here so
+    // a future resolver change cannot hand this function a slice longer than the
+    // caller's buffer.
+    debug_assert!(
+        total <= len,
+        "resolved {} byte(s) for a {}-byte read",
+        total,
+        len
+    );
     // Safety: `total > 0` means `len > 0` (the spans clamp to it), so `out` was
     // checked non-NULL and aligned above, and the caller promised `len >= total`
     // writable bytes. The slice is exactly the resolved length, so the span
@@ -633,7 +864,8 @@ mod tests {
 
     use super::*;
     use crate::db::ffi_bmgr::gn_bmgr_open;
-    use crate::db::ffi_chained::{gn_chained_create, gn_chained_put};
+    use crate::db::ffi_chained::{gn_chained_close, gn_chained_create, gn_chained_put};
+    use std::ffi::CStr;
 
     /// One ABI sub-block, spelled out (the `pad` field is explicit so `chain_id`
     /// lands where Java's `Arena` layout puts it).
@@ -892,6 +1124,36 @@ mod tests {
         );
     }
 
+    /// The text of the last refusal, the way the Java shell explains a failure.
+    ///
+    /// Two mem codes are close enough in meaning (`-12` vs `-13`) that the
+    /// message is the only place a test can see which story the native side told.
+    fn last_error() -> String {
+        unsafe { CStr::from_ptr(crate::gn_last_error()) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// `Bm::chained_ref_count` for `id`: `0` when the manager holds no handle, so
+    /// it also answers "is this chain open at all".
+    fn ref_count(bm: u64, id: i32) -> u32 {
+        with_bm(bm, |m| Ok(m.chained_ref_count(id))).expect("the manager must be live")
+    }
+
+    /// Assert the destination meets the alignment the ABI requires (M5).
+    ///
+    /// The success cases are the ones that must not pass by luck of the stack
+    /// layout: `Dst` asks for 8-byte alignment, and this proves the compiler
+    /// honoured it before the pointer is handed to the downcall.
+    fn assert_aligned<const N: usize>(dst: &Dst<N>) {
+        assert_eq!(
+            dst as *const Dst<N> as usize % OUT_ALIGN,
+            0,
+            "the test destination must meet the ABI's {}-byte alignment",
+            OUT_ALIGN
+        );
+    }
+
     /// Two 64-byte `Buffer` chains — `0..=63` then `100..=163` — tiled into one
     /// 128-byte block: a read straddling the seam must take each half from its own
     /// chain, and the block end must clamp silently instead of erroring.
@@ -903,6 +1165,7 @@ mod tests {
         attach_image(h, ID1, &[sub(2, first, 64, 0), sub(2, second, 64, 64)]);
 
         let mut out = Dst([0xAAu8; 128]);
+        assert_aligned(&out);
         let n = unsafe { gn_mem_get_into(h, ID1, 60, out.0.as_mut_ptr(), 8) };
         assert_eq!(n, 8, "a read inside the block returns the bytes asked for");
         assert_eq!(
@@ -930,6 +1193,7 @@ mod tests {
         );
 
         let mut untouched = Dst([0xAAu8; 4]);
+        assert_aligned(&untouched);
         let past_end = unsafe { gn_mem_get_into(h, ID1, 128, untouched.0.as_mut_ptr(), 4) };
         assert_eq!(
             past_end, 0,
@@ -956,6 +1220,7 @@ mod tests {
         attach_image(h, ID1, &[sub(2, chain, 16, 0), sub(3, -1, 21, 16)]);
 
         let mut out = Dst([0xAAu8; 37]);
+        assert_aligned(&out);
         let n = unsafe { gn_mem_get_into(h, ID1, 8, out.0.as_mut_ptr(), 64) };
         assert_eq!(
             n, 29,
@@ -988,6 +1253,7 @@ mod tests {
         attach_image(h, ID1, &[sub(2, chain, 8, 0), sub(4, -1, 16, 8)]);
 
         let mut out = Dst([0xAAu8; 24]);
+        assert_aligned(&out);
         let refused = unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 24) };
         assert_eq!(
             refused, -12,
@@ -1027,10 +1293,17 @@ mod tests {
 
         attach_image(h, ID1, &[sub(0 /* BitMapped */, readable, 8, 0)]);
         let mut bit = Dst([0xAAu8; 8]);
+        assert_aligned(&bit);
         assert_eq!(
             unsafe { gn_mem_get_into(h, ID1, 0, bit.0.as_mut_ptr(), 8) },
             -12,
             "a BitMapped span is refused: the mapped bytes are not this block's bytes"
+        );
+        assert!(
+            last_error().contains("sub-block"),
+            "the refusal must say the bytes live in a sub-block this path does not \
+             serve, so the Java side can explain it and fall back: {}",
+            last_error()
         );
         assert_eq!(
             bit.0, [0xAA; 8],
@@ -1044,6 +1317,7 @@ mod tests {
 
         attach_image(h, ID2, &[sub(1 /* ByteMapped */, readable, 8, 0)]);
         let mut byte_mapped = Dst([0xAAu8; 8]);
+        assert_aligned(&byte_mapped);
         assert_eq!(
             unsafe { gn_mem_get_into(h, ID2, 0, byte_mapped.0.as_mut_ptr(), 8) },
             -12,
@@ -1062,6 +1336,7 @@ mod tests {
         attach_image(h, ID1, &[sub(2, chain, 8, 0)]);
 
         let mut out = Dst([0xAAu8; 16]);
+        assert_aligned(&out);
         let dst = out.0.as_mut_ptr();
         assert_eq!(
             unsafe { gn_mem_get_into(h, ID1, -1, dst, 8) },
@@ -1100,5 +1375,229 @@ mod tests {
         // Non-vacuous: the same block, handle and buffer do serve a legal read.
         assert_eq!(unsafe { gn_mem_get_into(h, ID1, 0, dst, 8) }, 8);
         assert_eq!(&out.0[..8], &[0x11; 8]);
+    }
+
+    /* -------------------------------------------------------------- *
+     * Chain ownership and code separation (fix round 1)
+     * -------------------------------------------------------------- */
+
+    /// mem takes its own owner reference on every chain an image names (R14):
+    /// the read works even though nobody opened the chain for it, and the
+    /// reference is given back on detach.
+    ///
+    /// `gn_chained_create` registers one owner; closing that one leaves the chain
+    /// on disk with no open handle — exactly the state a Java `ChainedBuffer`
+    /// object is in as far as native knows, since Java never calls
+    /// `gn_chained_open` for a read.
+    #[test]
+    fn get_into_opens_the_chain_it_was_given() {
+        let h = fresh_handle();
+        let head = (40u8..48).collect::<Vec<u8>>();
+        let id = chain_with(h, &head);
+        assert_eq!(
+            gn_chained_close(h, id),
+            GN_OK,
+            "closing the creator's reference failed"
+        );
+        assert_eq!(
+            ref_count(h, id),
+            0,
+            "precondition: no handle is open for the chain"
+        );
+
+        attach_image(h, ID1, &[sub(2, id, 8, 0)]);
+        assert_eq!(
+            ref_count(h, id),
+            1,
+            "attach must own one reference to the chain it will read later"
+        );
+
+        let mut out = Dst([0xAAu8; 8]);
+        assert_aligned(&out);
+        let n = unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 8) };
+        assert_eq!(n, 8, "a chain mem opened itself must be readable");
+        assert_eq!(
+            &out.0[..],
+            &head[..],
+            "the bytes are the chain's, read at its own offset"
+        );
+
+        assert_eq!(unsafe { gn_mem_detach(h, ID1) }, GN_OK);
+        assert_eq!(
+            ref_count(h, id),
+            0,
+            "detach must give back exactly the one reference attach took"
+        );
+    }
+
+    /// A chain that dies after attach is `-13`, not `-12`: the bytes are still
+    /// this block's, native just cannot reach them, and the Java side must not
+    /// book that as a FileBytes/mapped coverage hole (R13, R15).
+    #[test]
+    fn expired_chain_is_unavailable_not_missing() {
+        let h = fresh_handle();
+        let id = chain_with(h, &[0x77u8; 8]);
+        attach_image(h, ID1, &[sub(2, id, 8, 0)]);
+        assert_eq!(
+            ref_count(h, id),
+            2,
+            "the creator's reference plus the one attach took"
+        );
+
+        // attach holds a reference of its own, so the creator's close leaves the
+        // handle open; the second close is what actually takes the chain away.
+        assert_eq!(gn_chained_close(h, id), GN_OK);
+        assert_eq!(
+            ref_count(h, id),
+            1,
+            "attach's reference must still hold the chain open"
+        );
+        assert_eq!(gn_chained_close(h, id), GN_OK);
+        assert_eq!(ref_count(h, id), 0, "now no handle is open for the chain");
+
+        let mut out = Dst([0xAAu8; 8]);
+        assert_aligned(&out);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 8) },
+            -13,
+            "an unreachable chain means 'native cannot serve this now', not 'not in block'"
+        );
+        assert!(
+            !last_error().contains("not in block"),
+            "the two codes must stay distinguishable in the message too: {}",
+            last_error()
+        );
+        assert_eq!(
+            out.0, [0xAA; 8],
+            "-13 may leave a prefix, but a failure on the first span writes nothing"
+        );
+
+        // A chain the manager could not open at attach time is the same verdict,
+        // decided in the prescan (R15): the good span before it must not be
+        // copied, so the failure is deterministic rather than "however far the
+        // loop got".
+        let other = chain_with(h, &[0xFFu8; 8]);
+        attach_image(h, ID2, &[sub(2, other, 8, 0), sub(2, 4242, 8, 8)]);
+        let mut two = Dst([0xAAu8; 16]);
+        assert_aligned(&two);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID2, 0, two.0.as_mut_ptr(), 16) },
+            -13,
+            "a chain that was never openable is 'unavailable' for this block"
+        );
+        assert_eq!(
+            two.0, [0xAA; 16],
+            "the prescan must refuse before the earlier Buffer span is copied"
+        );
+    }
+
+    /// Only the part of the `FileBytes` span the read actually overlaps is
+    /// counted: a request covering 4 of its 16 bytes adds 4, and still writes
+    /// nothing (R9).
+    #[test]
+    fn file_bytes_partial_overlap_counts_the_span_only() {
+        let h = fresh_handle();
+        let head = (0u8..8).collect::<Vec<u8>>();
+        let chain = chain_with(h, &head);
+        attach_image(h, ID1, &[sub(2, chain, 8, 0), sub(4, -1, 16, 8)]);
+
+        let mut out = Dst([0xAAu8; 4]);
+        assert_aligned(&out);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 8, out.0.as_mut_ptr(), 4) },
+            -12,
+            "a read starting inside the FileBytes span is refused"
+        );
+        assert_eq!(
+            unsafe { gn_mem_file_bytes_hits(h) },
+            4,
+            "the overlap is 4 bytes — not the span's whole length, not the request"
+        );
+        assert_eq!(out.0, [0xAA; 4], "the refusal writes nothing");
+    }
+
+    /// A zero-length read is legal and dereferences nothing — the destination is
+    /// NULL — and returns 0; a legal read starting past the end is also 0. The
+    /// clamp is only ever reached with legal arguments, because `-2` is decided
+    /// first (M4).
+    #[test]
+    fn zero_length_read_is_legal_with_a_null_destination() {
+        let h = fresh_handle();
+        let chain = chain_with(h, &[0x33u8; 8]);
+        attach_image(h, ID1, &[sub(2, chain, 8, 0)]);
+
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 0, std::ptr::null_mut(), 0) },
+            0,
+            "an empty read with a NULL destination is legal and returns 0"
+        );
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 9, std::ptr::null_mut(), 0) },
+            0,
+            "an empty read past the end is still 0, not an error"
+        );
+
+        let mut out = Dst([0xAAu8; 4]);
+        assert_aligned(&out);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 9, out.0.as_mut_ptr(), 4) },
+            0,
+            "a read starting past the block end reads nothing"
+        );
+        assert_eq!(out.0, [0xAA; 4], "past-the-end reads write nothing");
+    }
+
+    /// The prescan runs before any span is served, so zeros are not written for
+    /// the `Uninitialized` part of a request that is refused for the `FileBytes`
+    /// part after it (R9).
+    #[test]
+    fn uninitialized_then_file_bytes_writes_nothing() {
+        let h = fresh_handle();
+        attach_image(h, ID1, &[sub(3, -1, 8, 0), sub(4, -1, 8, 8)]);
+
+        let mut out = Dst([0xAAu8; 16]);
+        assert_aligned(&out);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 16) },
+            -12,
+            "the FileBytes span decides the whole request"
+        );
+        assert_eq!(
+            out.0, [0xAA; 16],
+            "the Uninitialized span must not be filled with zeros before the refusal"
+        );
+        assert_eq!(
+            unsafe { gn_mem_file_bytes_hits(h) },
+            8,
+            "the FileBytes span is still counted"
+        );
+    }
+
+    /// The `FileBytes` accounting runs before the 32-bit chain-offset check (M2):
+    /// a block whose `Buffer` span sits deeper than `i32::MAX` reports the
+    /// coverage hole — and counts it — instead of surfacing as a bad argument.
+    ///
+    /// The huge lengths are declared only; attach stores the layout and nothing
+    /// is allocated for it, so the test costs nothing.
+    #[test]
+    fn file_bytes_accounting_survives_a_beyond_32bit_chain_offset() {
+        const HUGE: i64 = i32::MAX as i64 + 4096;
+        let h = fresh_handle();
+        let chain = chain_with(h, &[0x01u8; 8]);
+        attach_image(h, ID1, &[sub(2, chain, HUGE, 0), sub(4, -1, 16, HUGE)]);
+
+        let mut out = Dst([0xAAu8; 20]);
+        assert_aligned(&out);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, HUGE - 4, out.0.as_mut_ptr(), 20) },
+            -12,
+            "the FileBytes span must be reported as 'not in block', not as an illegal argument"
+        );
+        assert_eq!(
+            unsafe { gn_mem_file_bytes_hits(h) },
+            16,
+            "the coverage count must not be lost to the chain-offset argument error"
+        );
+        assert_eq!(out.0, [0xAA; 20], "the refusal writes nothing");
     }
 }
