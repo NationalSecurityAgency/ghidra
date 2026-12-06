@@ -132,3 +132,21 @@ Caveats, in order of importance:
 4. The open leg moved to +4.4 % here versus −2.9 % on the pre-merge pair; the open leg is
    dominated by decompilation (8,811 functions, ~14 min) and its single-pair spread swamps that
    difference, so no claim is made about it.
+
+## Harness provenance (added after the run)
+
+master's tracked `docs/programdb/tools/run-l1-btree-g6.ps1` is the 488-line WinHelloCPP harness: it
+takes `-Rounds` from `2,4,6,8,10`, has no `-Modes`/`-SessionId`/`-RecordOnly`, hard-codes
+`WinHelloCPP.exe` and has no dispersion stage. It cannot take the 8,546,288-byte notepad++ corpus,
+so this run used a temporary copy (the same precedent as `../../20261206-notepadpp-oldengine-b`).
+That copy is now stored verbatim next to this record so the number is reproducible:
+
+`harness/run-l1-btree-g6-single.ps1` — 861 lines, 56,710 B, sha256
+`2D802602D249E600CCB6DC7326523903028A012F32D3ADA98EC507BE1DAFF4AB`, differing from the temp original
+only by `if ($false -and $Modes.Count -eq 2) {  # G6_MASTER_SINGLE_PAIR: dispersion skipped for this run`
+(the dispersion stage, ~50 min, is skipped; the `else` branch still writes `predispersion.json` with
+`skipped: true`).
+
+Consequence for comparison: the pre-merge pair `20261206-notepadpp-oldengine-b` ran through the same
+harness copy, so the 1.63× → 1.20× gap is measured with one instrument. It is the *absolute* seconds
+that are not comparable (caveat 2).
