@@ -139,7 +139,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | C2 | record number 分配/回收 | 复用顺序、回收后可见性 | 差分 trace + 文件字节 |
 | C3 | checkpoint / undo | 提交边界、undo 可见效果、锁计数交互 | 字节 golden（含中间态） |
 | C4 | 恢复 / 崩溃一致性 | 恢复产出、粘性 corruption 的触发与解除 | 杀进程注入 + 字节比较 |
-| LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：已立项、摸底中（代码零改动）**（2026-12-06）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
+| LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：LS-1-M1 已交付**（2026-12-07，分支 `l1/mem`）：`getByte`/`getBytes` 读路径下沉 + `ghidra.db.nativeMem` 开关 + 回退计数；附带修复上游既有缺陷 `BitMappedSubMemoryBlock.getBytes` 的偏移错误一行；M2/M3 未开工（2026-12-06 立项）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
 
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
 > 用例见 §6）；末行 `LS-1` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
