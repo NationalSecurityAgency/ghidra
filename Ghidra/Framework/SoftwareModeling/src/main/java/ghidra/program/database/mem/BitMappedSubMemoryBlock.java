@@ -84,7 +84,7 @@ class BitMappedSubMemoryBlock extends SubMemoryBlock {
 		try {
 			ioPending = true;
 			for (int i = 0; i < len; i++) {
-				b[i + off] = getBitOverlayByte(offsetInMemBlock++);
+				b[i + off] = getBitOverlayByte(offsetInSubBlock++);
 			}
 			return len;
 		}
