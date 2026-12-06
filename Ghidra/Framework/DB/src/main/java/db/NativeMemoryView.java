@@ -122,7 +122,7 @@ public final class NativeMemoryView {
 	private static final int SCRATCH_BYTES = 256;
 
 	private static volatile NativeMemoryView instance;
-	private static boolean loadAttempted;
+	private static volatile boolean loadAttempted;
 
 	private final String dllPath;
 	private final int abi;

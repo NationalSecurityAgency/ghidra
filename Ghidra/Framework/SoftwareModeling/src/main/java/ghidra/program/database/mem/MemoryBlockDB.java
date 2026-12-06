@@ -52,6 +52,7 @@ public class MemoryBlockDB implements MemoryBlock {
 	private volatile boolean nativeImageAttached;
 	private volatile long nativeImageHandle;
 	private volatile boolean nativeUnusable;
+	private volatile int nativeFaultCode;
 	private static volatile NativeMemoryView nativeView;
 	private static volatile boolean nativeViewResolved;
 
@@ -60,6 +61,13 @@ public class MemoryBlockDB implements MemoryBlock {
 	// a switch value or a log line.
 	private static final AtomicLong NATIVE_SERVED_READS = new AtomicLong();
 	private static final AtomicLong NATIVE_SERVED_BYTES = new AtomicLong();
+
+	/** The kernel served the whole request. */
+	static final int NATIVE_OUTCOME_SERVED = 0;
+	/** The request touched bytes that no buffer can hold; read from Java and do not count it. */
+	static final int NATIVE_OUTCOME_GAP = 1;
+	/** The kernel could not serve the request; read from Java and latch the block. */
+	static final int NATIVE_OUTCOME_FAULT = 2;
 
 	private List<MemoryBlockDB> mappedBlocks; // list of mapped blocks which map onto this block
 
@@ -616,23 +624,63 @@ public class MemoryBlockDB implements MemoryBlock {
 		int blockId = (int) id;
 		NativeMemoryView view = getNativeView();
 		if (!pushNativeImage(view, mgr, blockId)) {
+			nativeFaultCode = view.lastErrorCode();
 			latchNativeUnusable();
 			return -1;
 		}
 		int count = view.getInto(mgr, blockId, offset, b, off, len);
+		switch (nativeOutcome(count, len)) {
+			case NATIVE_OUTCOME_SERVED:
+				NATIVE_SERVED_READS.incrementAndGet();
+				NATIVE_SERVED_BYTES.addAndGet(len);
+				return count;
+			case NATIVE_OUTCOME_GAP:
+				// expected gap, not a fault: the kernel adds the file-bytes span lengths to its hit
+				// counter first and then refuses the read, writing nothing; the Java path answers
+				// from the file-bytes source and this read is not counted as a fallback
+				return -1;
+			default:
+				nativeFaultCode = count;
+				latchNativeUnusable();
+				return -1;
+		}
+	}
+
+	/**
+	 * Returns the {@code gn_mem_*} code the kernel reported when it could not serve a read of this
+	 * block, or 0 when no fault is latched.  The code is remembered here because it cannot be read
+	 * back later: latching drops the image, and dropping the image overwrites the kernel's
+	 * last-error slot.
+	 * 
+	 * @return the latched fault code, or 0
+	 */
+	int getNativeFaultCode() {
+		return nativeFaultCode;
+	}
+
+	/**
+	 * Decides what a kernel read result means.  Kept as a pure function so the rule can be
+	 * tested without a kernel that is willing to return a short read.
+	 * 
+	 * @param count bytes the kernel reported, or a negative {@code gn_mem_*} code
+	 * @param len requested length, always positive
+	 * @return {@link #NATIVE_OUTCOME_SERVED}, {@link #NATIVE_OUTCOME_GAP} or
+	 *         {@link #NATIVE_OUTCOME_FAULT}
+	 */
+	static int nativeOutcome(int count, int len) {
 		if (count == len) {
-			NATIVE_SERVED_READS.incrementAndGet();
-			NATIVE_SERVED_BYTES.addAndGet(len);
-			return count;
+			return NATIVE_OUTCOME_SERVED;
+		}
+		if (count >= 0) {
+			// a short read: the kernel wrote fewer bytes than were asked for.  Accepting it would
+			// hand the caller less than the Java path guarantees and would leave the rest of the
+			// destination array untouched, so it is a fault and Java re-reads the whole range.
+			return NATIVE_OUTCOME_FAULT;
 		}
 		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
-			// expected gap, not a fault: the kernel adds the file-bytes span lengths to its hit
-			// counter first and then refuses the read, writing nothing; the Java path answers
-			// from the file-bytes source and this read is not counted as a fallback
-			return -1;
+			return NATIVE_OUTCOME_GAP;
 		}
-		latchNativeUnusable();
-		return -1;
+		return NATIVE_OUTCOME_FAULT;
 	}
 
 	/**
@@ -644,8 +692,11 @@ public class MemoryBlockDB implements MemoryBlock {
 	 */
 	private void latchNativeUnusable() {
 		synchronized (this) {
-			// the image cannot be trusted any more: whatever the kernel reported, the next attempt
-			// has to start from attach
+			// an image that did attach is dropped here, before the fields forget it: the kernel
+			// would otherwise keep that image and the chain references it owns alive with no Java
+			// side left that could ever release them, because detachNativeImage() only acts on an
+			// image it still believes in
+			releaseNativeImage();
 			nativeImageAttached = false;
 			nativeImageHandle = 0;
 			nativeImageStale = true;
@@ -655,6 +706,25 @@ public class MemoryBlockDB implements MemoryBlock {
 			nativeUnusable = true;
 		}
 		MemoryMapDB.countMemFallbackWarning();
+	}
+
+	/**
+	 * Drops the kernel image this block currently holds, if any, from the handle it was attached
+	 * under.  The image's own handle is used rather than the current one, because after a source
+	 * file switch the remembered manager is gone while the new one never saw this block; a dead or
+	 * replaced handle simply answers {@code -1} or {@code -2}, which is harmless here.  The fields
+	 * are left alone, so a caller decides what the block believes afterwards.
+	 * <p>
+	 * Must be called while holding the lock of this block.
+	 */
+	private void releaseNativeImage() {
+		if (!nativeImageAttached || nativeImageHandle == 0) {
+			return;
+		}
+		NativeMemoryView view = getNativeView();
+		if (view != null) {
+			view.detach(nativeImageHandle, (int) id);
+		}
 	}
 
 	/**
@@ -711,16 +781,12 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * Drops the kernel's image of this block, so a later read pushes a fresh one.  The image is
 	 * dropped from the handle it was attached under, which may not be the current handle: after a
 	 * source file switch the old manager is already disposed and the new one never saw this block.
+	 * <p>
+	 * Synchronized on the same lock as {@link #pushNativeImage}, so a delete or an invalidate that
+	 * races an attach in another thread cannot leave an image behind that no Java side owns.
 	 */
-	private void detachNativeImage() {
-		if (!nativeImageAttached) {
-			return;
-		}
-		NativeMemoryView view = getNativeView();
-		long mgr = nativeImageHandle;
-		if (view != null && mgr != 0) {
-			view.detach(mgr, (int) id);
-		}
+	private synchronized void detachNativeImage() {
+		releaseNativeImage();
 		nativeImageAttached = false;
 		nativeImageHandle = 0;
 		nativeImageStale = true;

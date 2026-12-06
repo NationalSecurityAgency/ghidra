@@ -267,7 +267,10 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		Arrays.fill(actual, (byte) 0xCC);
 		assertEquals(16, block.getBytes(0, actual, 0, actual.length));
 		assertArrayEquals("the whole range must come back from Java", baseline, actual);
-		assertEquals(NativeMemoryView.GN_MEM_ILLEGAL_ARG, view.lastErrorCode());
+		// the kernel's own last-error slot cannot witness this: latching drops the image, and a
+		// detach of a block the kernel no longer holds counts as a success, so the slot reads 0
+		assertEquals("the fault code must be the kernel's refusal, not a short read",
+			NativeMemoryView.GN_MEM_ILLEGAL_ARG, block.getNativeFaultCode());
 		assertEquals("the first fault is counted", 1L, MemoryMapDB.getMemFallbackWarnings());
 
 		for (int i = 0; i < 3; i++) {
