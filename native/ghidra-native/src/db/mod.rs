@@ -21,6 +21,7 @@ pub mod ffi_bfile;
 pub mod ffi_bmgr;
 pub mod ffi_chained;
 pub mod ffi_changemap;
+pub mod ffi_mem;
 pub mod ffi_recovery;
 pub mod ffi_table;
 pub mod ffi_version;
