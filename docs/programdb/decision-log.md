@@ -1458,3 +1458,53 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 - 已落地：29 条全部在原文处加注（`作废（DA66）` / `收编（DA66 → DA64）` / `收编（DA66 → DA65）` / `保持（DA66）`），
   可用 `grep 'DA66'` 全量定位。
 - 契约登记落在 DA64 的「契约登记」行；契约文件头另加一行指向 DA64 与本清单。
+
+---
+
+## DA67 — L2 切片编号体系 `LS-n` 与 LS-1 立项：D2 例外、片完成=到 M3、错误分类债务（2026-12-06）
+
+依据：用户 2026-12-06 裁定（本轮治理口径）；DA64（L2 = 业务域纵向迁移）；`STAGE-INDEX.md` §2/§3/§4.1；
+`rust-core-boundary-contract.md` §3.2/§5；片设计 `design/l2-slice-memory.md`（§2 范围、§6.1 阶段、§9 待裁定项、
+§10 已落地骨架，**〔已回退，见下方追记〕**）；已落地骨架 `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/NativeMemoryBackend.java`（新，**未跟踪**，**〔已删除，见下方追记〕**）、
+`…/mem/MemoryBlockDB.java`（改，M1 骨架，`L2_NATIVE_BYTES = false`，**〔已回退，见下方追记〕**）。
+
+> **更新（DA67 追记）**：本段「已落地骨架」的表述已作废——用户改口径「L2 先摸底，不着急动手」，
+> 实施者已回退：`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除。
+> `LS-1` 现状为「已立项；摸底中；代码零改动」。原句保留于此以便取证。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **LS 编号体系** | 新增一套**不与既有撞名**的编号 **`LS-n`**（L2 Slice），与 `UC-C1…UC-C4`（内核单元）、`GR-C1…GR-C9`（证据治理）、`CC-C0…CC-C4`（消费侧）、裸 `C1`/`C2`（待决项）**不互替**。登记：`LS-1`、`LS-2`、`LS-3`（后两者「候选，未立项」）。编号表落在 `STAGE-INDEX.md` §4.1，消歧行落在 §2。 |
+| **`LS-1`** | `MemoryManager`（本树无 `MemoryManager` 类，实现是 `MemoryMapDB implements Memory, ProgramDBModule`）/ `ghidra.program.database.mem`：`MemoryBlockDB` 的块字节平面 + `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks`）。当前状态：**已立项；摸底中（代码零改动，骨架已回退）**。 |
+| **`LS-2` / `LS-3`** | `Listing` / `program.database.CodeManager`、`SymbolTable` / `program.database.SymbolManager`：**只占编号，候选未立项**；立项须补「范围 + 前置 + 验收口径来源」并记 DA。 |
+| **片完成判据** | **片不算完成直到 `M3`（表所有权）落地**。阶段划分 `M1` 只读 → `M2` 写 → `M3` 表所有权，逐阶段的判据写在**片设计文档**里（`design/l2-slice-memory.md:103-128`），`STAGE-INDEX.md` 只引用不复述。`M1`/`M2` 是片内进度，不得记为该片完成。 |
+| **「同片」的解释**（答片设计 §9-1） | `STAGE-INDEX.md` §3 准入第 4 条要求「表 + manager + 分析逻辑同片迁移」，该「同片」= **同一片交付内的 `M1`→`M3` 三个阶段**，不要求在同一个 PR 内把表行也下沉。但代价是：**该片在 `M3` 落地前不算完成**，不得拿 `M1`/`M2` 的合入记完成度，也不得据此通过 §3 判据。 |
+| **D2 例外确认**（答片设计 §9-2） | **确认**：C1 已交付的「页/链在 native、块行在 Java」属于 `rust-core-boundary-contract.md` §4-D2（`:112-115`）允许的例外——D2 禁止的是「部分结构 native、部分 Java 但**共享文件写入**」，而本情形中**页与链的所有权已整体归内核**（`UC-C1` 已交付并过契约测试），不存在「同一结构一半一半」。块行（`Memory Blocks` / `Sub Memory Blocks`）整行由 Java 读写，与内核不共享写入面；`M1`/`M2` 期间 native 路径**不得写任何表行**（`design/l2-slice-memory.md:128`）。`M3` 落地后该例外自然消失（表行也归内核）。 |
+| **契约 §5 登记**（答片设计 §9-3） | `rust-core-boundary-contract.md` §5 增行：级别 `LS`、单元 `LS-1` `program/database`（内存块字节与地址映射）、状态「已立项、摸底中（代码零改动）」。**该行只登记编号与状态，不构成契约对 L2 的条款覆盖**；L2 条款是否写入契约仍按 `STAGE-INDEX.md` §5① 判定。同时在 §5 表下注明「`UC-*` 是内核单元、`LS-*` 是业务切片，两者不互替」与「任何 LS 片的 O1–O5 解释写在片设计文档里，不在契约里逐片复制」。 |
+| **与 DA64 的关系** | **DA64 定义 L2 是什么**（业务域纵向迁移、不可拆的片）；**DA67 定义 L2 怎么切片、怎么记编号**（`LS-n` 体系 + `M1`→`M3` 片内阶段 + 完成判据）。DA67 **不改 DA64 的任何结论**（L2 的定义、A6 关闭、L1′ 不再是前置、收益数字不得引用均不变），也不改 DA65 的门禁口径。 |
+
+### 债务登记（本轮只登记，不改代码）
+
+| # | 位置 | 现状 | 权威口径 | 清偿时机 |
+|---|---|---|---|---|
+| 1 | `Ghidra/Framework/DB/src/main/java/db/NativeTableStorage.java:1437-1461` —— `private static void check(Loader lib, int rc, String export) throws IOException` | `GN_E_ILLEGAL_STATE` / `GN_E_INTERNAL` 落入 `default` → `throw new IllegalStateException(text)`（`:1456-1459`）；`GN_E_BAD_HANDLE` → `IllegalStateException("Invalid native table handle")`（`:1449-1450`）；`GN_E_BUFFER_TOO_SMALL` → `IOException`（`:1454-1455`） | 契约 §3.2（`rust-core-boundary-contract.md:69-79`）：`invalid_state` → `AssertException`（可重试）；只有 `io` 允许置粘性 `corruptedState` | **不改代码**。`LS-1` 的 `M3` 打开 `gn_table_*` 之前必须按 §3.2 重写该映射，并补契约 §6.4 的错误码对照用例（先红后绿）。在此之前，新代码一律以 §3.2 为唯一权威（片内 `NativeMemoryBackend.check` 已按 §3.2 写）。 |
+
+### 对片设计文档 §9「需裁定项」的答复范围
+
+- **已答**：§9-1（「同片」= `M1`→`M3`，片完成=到 `M3`）、§9-2（D2 例外确认）、§9-3（契约 §5 增行，只登记不写 O1–O5）、
+  §9-4（错误分类：§3.2 是权威，`NativeTableStorage.check` 是待清偿债务）、§9-6（编号：`LS-n` 由治理侧给，落在 `STAGE-INDEX.md` §4.1）。
+- **未涉及**：§9-5（`NativeAvailability` 不存在）——本 DA 不裁决，D1 的状态查询面仍按 D1 原文待实现。
+
+### 状态
+
+- 已落地：本 DA + `STAGE-INDEX.md`（§2 消歧行、§3 末段完成判据、§4.1 LS 编号表）+ `rust-core-boundary-contract.md` §5（1 行 + 2 条注）。
+- 代码零改动。`LS-1` 现为「已立项；摸底中」：实施者的骨架改动已回退（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），
+  故不存在任何已落地骨架或接线点，亦不得以骨架作为「L2 已开工」的证据（`STAGE-INDEX.md` §1 L2 行仍记「未开工」）。
+- 追记：范围重叠已裁定（见 §4.1 注与 §4 第 1 行指针）——`MemoryBlockDB` 整体归 `LS-1`，`FileBytes` 与索引表留 §4 第 1 行。
+- 追记（债务表附注）：债务表第 1 行末的括注「片内 `NativeMemoryBackend.check` 已按 §3.2 写」随骨架回退失效（该文件已删除）；
+  债务本身与「§3.2 是唯一权威」不变。
+
+> **更新（DA67 追记）**：上列第 2、3 条原为「代码零改动。`LS-1` 的 M1 骨架来自实施者既有改动，**未提交**，且 `L2_NATIVE_BYTES = false` 使其无可达路径——本 DA 不以它作为「L2 已开工」的证据（`STAGE-INDEX.md` §1 L2 行仍记「未开工」）。」与「未裁定：`STAGE-INDEX.md` §4 第 1 行（索引表 + `FileBytes` / `MemoryBlockDB` 字节读路径）与 `LS-1` 在 `MemoryBlockDB` 上的范围重叠，见 §4.1 的「待裁定」注。」
+> 现按用户 2026-12-06 改口径与范围重叠裁定改写；原句保留于此以便取证。
