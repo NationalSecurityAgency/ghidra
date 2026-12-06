@@ -617,6 +617,935 @@ pub extern "C" fn gn_code_context_get(
     })
 }
 
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+const GN_E_BAD_HANDLE: i32 = -100;
+const CODE_FAMILY: u64 = 0x02;
+
+struct ProjCursor {
+    table: u64,
+    ranges: Vec<(i64, i64)>,
+    next_range: usize,
+    engine: Option<u64>,
+    pending: VecDeque<(i64, Vec<u8>)>,
+    done: bool,
+}
+
+static CURSORS: LazyLock<Mutex<HashMap<u64, ProjCursor>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static NEXT_CURSOR: AtomicU64 = AtomicU64::new(1);
+
+fn cursor_lock() -> MutexGuard<'static, HashMap<u64, ProjCursor>> {
+    CURSORS.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+fn is_code_cursor(handle: u64) -> bool {
+    handle != 0 && (handle >> 56) == CODE_FAMILY
+}
+
+fn cursor_id() -> u64 {
+    let slot = NEXT_CURSOR.fetch_add(1, Ordering::Relaxed) & 0x00FF_FFFF;
+    (CODE_FAMILY << 56) | (slot << 32) | 1
+}
+
+fn bad_handle() -> i32 {
+    set_err("bad code cursor handle", GN_E_BAD_HANDLE);
+    GN_E_BAD_HANDLE
+}
+
+fn open_code_cursor(
+    table: u64,
+    ranges: *const i64,
+    range_count: i32,
+    out_cursor: *mut u64,
+) -> i32 {
+    let out_cursor = match require_out(out_cursor) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    if range_count < 0 {
+        return illegal("negative range count");
+    }
+    if ranges.is_null() && range_count > 0 {
+        return illegal("null ranges");
+    }
+    if let Err(code) = table::ensure_linked() {
+        return code;
+    }
+    // Validate the table handle without creating an engine cursor.
+    if let Err(code) = table::get_body(table, 0) {
+        return code;
+    }
+    let mut pairs = Vec::with_capacity(range_count as usize);
+    for i in 0..range_count as usize {
+        let min = unsafe { *ranges.add(2 * i) };
+        let max = unsafe { *ranges.add(2 * i + 1) };
+        if min <= max {
+            pairs.push((min, max));
+        }
+    }
+    let done = pairs.is_empty();
+    let handle = cursor_id();
+    cursor_lock().insert(
+        handle,
+        ProjCursor {
+            table,
+            ranges: pairs,
+            next_range: 0,
+            engine: None,
+            pending: VecDeque::new(),
+            done,
+        },
+    );
+    unsafe { *out_cursor = handle };
+    GN_OK
+}
+
+/// Shared page fill: `out_count` is the maximum record count on entry and the
+/// actual count on success. `-9` reports the required entry bytes and does not
+/// advance the cursor.
+fn cursor_page(
+    cursor: u64,
+    out: *mut u8,
+    out_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    if !is_code_cursor(cursor) {
+        return bad_handle();
+    }
+    let out_bytes = match require_out(out_bytes) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_count = match require_out(out_count) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_has_more = match require_out(out_has_more) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let dst = match out_slice(out, out_cap) {
+        Ok(slice) => slice,
+        Err(code) => return code,
+    };
+    let max_records = unsafe { *out_count };
+    if max_records <= 0 {
+        return illegal("out_count must be positive");
+    }
+    unsafe {
+        *out_bytes = 0;
+        *out_count = 0;
+        *out_has_more = 0;
+    }
+
+    let mut cursors = cursor_lock();
+    let c = match cursors.get_mut(&cursor) {
+        Some(cursor) => cursor,
+        None => return bad_handle(),
+    };
+
+    while c.pending.is_empty() && !c.done {
+        if c.engine.is_none() {
+            if c.next_range >= c.ranges.len() {
+                c.done = true;
+                break;
+            }
+            let (min, max) = c.ranges[c.next_range];
+            let bounds = Bounds {
+                min_key: min,
+                max_key: max,
+                start_key: min,
+                start_inclusive: true,
+            };
+            match table::open_cursor(c.table, bounds) {
+                Ok(engine) => c.engine = Some(engine),
+                Err(code) => {
+                    c.done = true;
+                    return code;
+                }
+            }
+        }
+        let engine = c.engine.unwrap();
+        let want = max_records as usize;
+        let mut raw_cap = 64 * 1024usize;
+        let page = loop {
+            match table::next_page_limited(engine, Direction::Forward, raw_cap, want) {
+                Ok(page) => match page.required {
+                    Some(required) => {
+                        let next_cap = (required.max(1) as usize)
+                            .max(raw_cap.saturating_mul(2));
+                        if next_cap <= raw_cap {
+                            break Err(GN_E_BUFFER_TOO_SMALL);
+                        }
+                        raw_cap = next_cap;
+                    }
+                    None => break Ok(page),
+                },
+                Err(code) => break Err(code),
+            }
+        };
+        let page = match page {
+            Ok(page) => page,
+            Err(code) => {
+                let _ = table::close_cursor(engine);
+                c.engine = None;
+                return code;
+            }
+        };
+        let entries = match code::decode_page_entries(&page.bytes, page.count) {
+            Ok(entries) => entries,
+            Err(error) => {
+                let _ = table::close_cursor(engine);
+                c.engine = None;
+                return malformed_at("projection", 0, error);
+            }
+        };
+        for entry in entries {
+            c.pending.push_back((entry.key, entry.body.to_vec()));
+        }
+        if !page.has_more {
+            let _ = table::close_cursor(engine);
+            c.engine = None;
+            c.next_range += 1;
+            if c.next_range >= c.ranges.len() {
+                c.done = true;
+            }
+        }
+    }
+
+    let mut written = 0usize;
+    let mut count = 0i32;
+    while count < max_records {
+        let (key, body) = match c.pending.front() {
+            Some((key, body)) => (*key, body.clone()),
+            None => break,
+        };
+        let entry_len = 12 + body.len();
+        if written + entry_len > dst.len() {
+            if count == 0 {
+                unsafe {
+                    *out_bytes = entry_len as i32;
+                    *out_count = 0;
+                    *out_has_more = 1;
+                }
+                set_err(
+                    "code cursor: output page is too small",
+                    GN_E_BUFFER_TOO_SMALL,
+                );
+                return GN_E_BUFFER_TOO_SMALL;
+            }
+            break;
+        }
+        dst[written..written + 8].copy_from_slice(&key.to_be_bytes());
+        dst[written + 8..written + 12].copy_from_slice(&(body.len() as i32).to_be_bytes());
+        dst[written + 12..written + entry_len].copy_from_slice(&body);
+        written += entry_len;
+        count += 1;
+        c.pending.pop_front();
+    }
+    unsafe {
+        *out_bytes = written as i32;
+        *out_count = count;
+        *out_has_more = u8::from(!c.pending.is_empty() || !c.done);
+    }
+    GN_OK
+}
+
+fn push_front(cursor: u64, key: i64, body: Vec<u8>) -> i32 {
+    let mut cursors = cursor_lock();
+    match cursors.get_mut(&cursor) {
+        Some(cursor) => {
+            cursor.pending.push_front((key, body));
+            GN_OK
+        }
+        None => bad_handle(),
+    }
+}
+
+fn close_cursor(cursor: u64) -> i32 {
+    if !is_code_cursor(cursor) {
+        return bad_handle();
+    }
+    let mut cursors = cursor_lock();
+    match cursors.remove(&cursor) {
+        Some(mut cursor) => {
+            if let Some(engine) = cursor.engine.take() {
+                let _ = table::close_cursor(engine);
+            }
+            GN_OK
+        }
+        None => GN_OK,
+    }
+}
+
+/// Fetch at most one raw entry. On a too-small scratch buffer the engine cursor
+/// is not advanced, so growing and retrying is lossless.
+fn next_one(cursor: u64) -> Result<(Option<(i64, Vec<u8>)>, bool), i32> {
+    if !is_code_cursor(cursor) {
+        return Err(bad_handle());
+    }
+    let mut scratch = vec![0u8; 64 * 1024];
+    for _ in 0..2 {
+        let mut used = 0i32;
+        let mut count = 1i32;
+        let mut more = 0u8;
+        let rc = cursor_page(
+            cursor,
+            scratch.as_mut_ptr(),
+            scratch.len() as i32,
+            &mut used,
+            &mut count,
+            &mut more,
+        );
+        if rc == GN_E_BUFFER_TOO_SMALL {
+            let need = (used as usize).max(1);
+            if need <= scratch.len() {
+                return Err(GN_E_BUFFER_TOO_SMALL);
+            }
+            scratch.resize(need, 0);
+            continue;
+        }
+        if rc != 0 {
+            return Err(rc);
+        }
+        if count == 0 {
+            return Ok((None, more != 0));
+        }
+        let entries = code::decode_page_entries(&scratch[..used as usize], count)
+            .map_err(|error| malformed_at("projection", 0, error))?;
+        let entry = &entries[0];
+        return Ok((Some((entry.key, entry.body.to_vec())), more != 0));
+    }
+    Err(GN_E_BUFFER_TOO_SMALL)
+}
+
+fn inst_next(
+    cursor: u64,
+    out: *mut GnCodeInst,
+    out_cap: i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    if !is_code_cursor(cursor) {
+        return bad_handle();
+    }
+    let out = match require_out(out) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_count = match require_out(out_count) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_has_more = match require_out(out_has_more) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    if out_cap <= 0 {
+        return illegal("out_cap must be positive");
+    }
+    let max_records = unsafe { *out_count };
+    if max_records <= 0 {
+        return illegal("out_count must be positive");
+    }
+    let want = max_records.min(out_cap) as usize;
+    let mut scratch = vec![0u8; 64 * 1024 + want * 32];
+    let mut used = 0i32;
+    let mut count = want as i32;
+    let mut more = 0u8;
+    let rc = cursor_page(
+        cursor,
+        scratch.as_mut_ptr(),
+        scratch.len() as i32,
+        &mut used,
+        &mut count,
+        &mut more,
+    );
+    if rc != 0 {
+        unsafe {
+            *out_count = 0;
+            *out_has_more = u8::from(rc == GN_E_BUFFER_TOO_SMALL);
+        }
+        return rc;
+    }
+    let entries = match code::decode_page_entries(&scratch[..used as usize], count) {
+        Ok(entries) => entries,
+        Err(error) => return malformed_at("projection", 0, error),
+    };
+    let n = entries.len().min(out_cap as usize);
+    for (i, entry) in entries.iter().take(n).enumerate() {
+        match code::decode_instruction(entry.body) {
+            Ok((proto_id, flags)) => unsafe {
+                *out.add(i) = GnCodeInst {
+                    key: entry.key,
+                    proto_id,
+                    flags,
+                    found: 1,
+                    pad: [0; 2],
+                };
+            },
+            Err(error) => return malformed_at("Instructions", entry.key, error),
+        }
+    }
+    unsafe {
+        *out_count = n as i32;
+        *out_has_more = more;
+    }
+    GN_OK
+}
+
+fn data_next(
+    cursor: u64,
+    out: *mut GnCodeData,
+    out_cap: i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    if !is_code_cursor(cursor) {
+        return bad_handle();
+    }
+    let out = match require_out(out) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_count = match require_out(out_count) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_has_more = match require_out(out_has_more) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    if out_cap <= 0 {
+        return illegal("out_cap must be positive");
+    }
+    let max_records = unsafe { *out_count };
+    if max_records <= 0 {
+        return illegal("out_count must be positive");
+    }
+    let want = max_records.min(out_cap) as usize;
+    let mut scratch = vec![0u8; 64 * 1024 + want * 32];
+    let mut used = 0i32;
+    let mut count = want as i32;
+    let mut more = 0u8;
+    let rc = cursor_page(
+        cursor,
+        scratch.as_mut_ptr(),
+        scratch.len() as i32,
+        &mut used,
+        &mut count,
+        &mut more,
+    );
+    if rc != 0 {
+        unsafe {
+            *out_count = 0;
+            *out_has_more = u8::from(rc == GN_E_BUFFER_TOO_SMALL);
+        }
+        return rc;
+    }
+    let entries = match code::decode_page_entries(&scratch[..used as usize], count) {
+        Ok(entries) => entries,
+        Err(error) => return malformed_at("projection", 0, error),
+    };
+    let n = entries.len().min(out_cap as usize);
+    for (i, entry) in entries.iter().take(n).enumerate() {
+        match code::decode_data(entry.body) {
+            Ok(datatype_id) => unsafe {
+                *out.add(i) = GnCodeData {
+                    key: entry.key,
+                    datatype_id,
+                    found: 1,
+                    pad: [0; 7],
+                };
+            },
+            Err(error) => return malformed_at("Data", entry.key, error),
+        }
+    }
+    unsafe {
+        *out_count = n as i32;
+        *out_has_more = more;
+    }
+    GN_OK
+}
+
+fn comment_next(
+    cursor: u64,
+    out: *mut GnCodeComment,
+    out_cap: i32,
+    out_bytes: *mut u8,
+    out_bytes_cap: i32,
+    out_count: *mut i32,
+    out_used: *mut i32,
+    out_required: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    if !is_code_cursor(cursor) {
+        return bad_handle();
+    }
+    let out = match require_out(out) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_count = match require_out(out_count) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_used = match require_out(out_used) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_required = match require_out(out_required) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_has_more = match require_out(out_has_more) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    if out_cap <= 0 {
+        return illegal("out_cap must be positive");
+    }
+    if unsafe { *out_count } <= 0 {
+        return illegal("out_count must be positive");
+    }
+    let dst = match out_slice(out_bytes, out_bytes_cap) {
+        Ok(slice) => slice,
+        Err(code) => return code,
+    };
+    unsafe {
+        *out_count = 0;
+        *out_used = 0;
+        *out_required = 0;
+        *out_has_more = 0;
+    }
+    let (entry, more) = match next_one(cursor) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let (key, body) = match entry {
+        Some(entry) => entry,
+        None => return GN_OK,
+    };
+    let fields = match code::decode_comment(&body) {
+        Ok(fields) => fields,
+        Err(error) => return malformed_at("Comments", key, error),
+    };
+    let total = blob_total(&[
+        fields.eol,
+        fields.pre,
+        fields.post,
+        fields.plate,
+        fields.repeatable,
+    ]);
+    unsafe { *out_required = total as i32 };
+    if total > dst.len() {
+        let code = push_front(cursor, key, body);
+        if code != GN_OK {
+            return code;
+        }
+        unsafe { *out_has_more = 1 };
+        set_err(
+            "code Comments: output byte buffer is too small",
+            GN_E_BUFFER_TOO_SMALL,
+        );
+        return GN_E_BUFFER_TOO_SMALL;
+    }
+    let mut at = 0usize;
+    let (eol_off, eol_len) = match put_blob(dst, &mut at, fields.eol) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let (pre_off, pre_len) = match put_blob(dst, &mut at, fields.pre) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let (post_off, post_len) = match put_blob(dst, &mut at, fields.post) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let (plate_off, plate_len) = match put_blob(dst, &mut at, fields.plate) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let (repeat_off, repeat_len) = match put_blob(dst, &mut at, fields.repeatable) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    unsafe {
+        *out = GnCodeComment {
+            key,
+            found: 1,
+            eol_off,
+            eol_len,
+            pre_off,
+            pre_len,
+            post_off,
+            post_len,
+            plate_off,
+            plate_len,
+            repeat_off,
+            repeat_len,
+        };
+        *out_count = 1;
+        *out_used = at as i32;
+        *out_has_more = u8::from(more);
+    }
+    GN_OK
+}
+
+fn proto_next(
+    cursor: u64,
+    out: *mut GnCodeProto,
+    out_cap: i32,
+    out_bytes: *mut u8,
+    out_bytes_cap: i32,
+    out_count: *mut i32,
+    out_used: *mut i32,
+    out_required: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    if !is_code_cursor(cursor) {
+        return bad_handle();
+    }
+    let out = match require_out(out) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_count = match require_out(out_count) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_used = match require_out(out_used) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_required = match require_out(out_required) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_has_more = match require_out(out_has_more) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    if out_cap <= 0 {
+        return illegal("out_cap must be positive");
+    }
+    if unsafe { *out_count } <= 0 {
+        return illegal("out_count must be positive");
+    }
+    let dst = match out_slice(out_bytes, out_bytes_cap) {
+        Ok(slice) => slice,
+        Err(code) => return code,
+    };
+    unsafe {
+        *out_count = 0;
+        *out_used = 0;
+        *out_required = 0;
+        *out_has_more = 0;
+    }
+    let (entry, more) = match next_one(cursor) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let (key, body) = match entry {
+        Some(entry) => entry,
+        None => return GN_OK,
+    };
+    let (bytes, address, in_delay_slot) = match code::decode_prototype(&body) {
+        Ok(value) => value,
+        Err(error) => return malformed_at("Prototypes", key, error),
+    };
+    let total = blob_total(&[bytes]);
+    unsafe { *out_required = total as i32 };
+    if total > dst.len() {
+        let code = push_front(cursor, key, body);
+        if code != GN_OK {
+            return code;
+        }
+        unsafe { *out_has_more = 1 };
+        set_err(
+            "code Prototypes: output byte buffer is too small",
+            GN_E_BUFFER_TOO_SMALL,
+        );
+        return GN_E_BUFFER_TOO_SMALL;
+    }
+    let mut at = 0usize;
+    let (bytes_off, bytes_len) = match put_blob(dst, &mut at, bytes) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    unsafe {
+        *out = GnCodeProto {
+            proto_id: key,
+            address,
+            bytes_off,
+            bytes_len,
+            in_delay_slot: u8::from(in_delay_slot),
+            found: 1,
+            pad: [0; 4],
+        };
+        *out_count = 1;
+        *out_used = at as i32;
+        *out_has_more = u8::from(more);
+    }
+    GN_OK
+}
+
+fn context_next(
+    cursor: u64,
+    out: *mut GnCodeContext,
+    out_cap: i32,
+    out_bytes: *mut u8,
+    out_bytes_cap: i32,
+    out_count: *mut i32,
+    out_used: *mut i32,
+    out_required: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    if !is_code_cursor(cursor) {
+        return bad_handle();
+    }
+    let out = match require_out(out) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_count = match require_out(out_count) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_used = match require_out(out_used) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_required = match require_out(out_required) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    let out_has_more = match require_out(out_has_more) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    if out_cap <= 0 {
+        return illegal("out_cap must be positive");
+    }
+    if unsafe { *out_count } <= 0 {
+        return illegal("out_count must be positive");
+    }
+    let dst = match out_slice(out_bytes, out_bytes_cap) {
+        Ok(slice) => slice,
+        Err(code) => return code,
+    };
+    unsafe {
+        *out_count = 0;
+        *out_used = 0;
+        *out_required = 0;
+        *out_has_more = 0;
+    }
+    let (entry, more) = match next_one(cursor) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let (key, body) = match entry {
+        Some(entry) => entry,
+        None => return GN_OK,
+    };
+    let text = match code::decode_context(&body) {
+        Ok(text) => text,
+        Err(error) => return malformed_at("ContextTable", key, error),
+    };
+    let total = blob_total(&[text]);
+    unsafe { *out_required = total as i32 };
+    if total > dst.len() {
+        let code = push_front(cursor, key, body);
+        if code != GN_OK {
+            return code;
+        }
+        unsafe { *out_has_more = 1 };
+        set_err(
+            "code ContextTable: output byte buffer is too small",
+            GN_E_BUFFER_TOO_SMALL,
+        );
+        return GN_E_BUFFER_TOO_SMALL;
+    }
+    let mut at = 0usize;
+    let (off, len) = match put_blob(dst, &mut at, text) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    unsafe {
+        *out = GnCodeContext {
+            key,
+            off,
+            len,
+            found: 1,
+        };
+        *out_count = 1;
+        *out_used = at as i32;
+        *out_has_more = u8::from(more);
+    }
+    GN_OK
+}
+
+macro_rules! code_iter_open {
+    ($name:ident) => {
+        #[no_mangle]
+        pub extern "C" fn $name(
+            table: u64,
+            ranges: *const i64,
+            range_count: i32,
+            out_cursor: *mut u64,
+        ) -> i32 {
+            ffi_body!({ open_code_cursor(table, ranges, range_count, out_cursor) })
+        }
+    };
+}
+
+macro_rules! code_iter_close {
+    ($name:ident) => {
+        #[no_mangle]
+        pub extern "C" fn $name(cursor: u64) -> i32 {
+            ffi_body!({ close_cursor(cursor) })
+        }
+    };
+}
+
+code_iter_open!(gn_code_inst_iter_open);
+code_iter_open!(gn_code_data_iter_open);
+code_iter_open!(gn_code_comment_iter_open);
+code_iter_open!(gn_code_proto_iter_open);
+code_iter_open!(gn_code_context_iter_open);
+
+code_iter_close!(gn_code_inst_iter_close);
+code_iter_close!(gn_code_data_iter_close);
+code_iter_close!(gn_code_comment_iter_close);
+code_iter_close!(gn_code_proto_iter_close);
+code_iter_close!(gn_code_context_iter_close);
+
+#[no_mangle]
+pub extern "C" fn gn_code_cursor_page(
+    cursor: u64,
+    out: *mut u8,
+    out_cap: i32,
+    out_bytes: *mut i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({ cursor_page(cursor, out, out_cap, out_bytes, out_count, out_has_more) })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_cursor_close(cursor: u64) -> i32 {
+    ffi_body!({ close_cursor(cursor) })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_inst_iter_next(
+    cursor: u64,
+    out: *mut GnCodeInst,
+    out_cap: i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({ inst_next(cursor, out, out_cap, out_count, out_has_more) })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_data_iter_next(
+    cursor: u64,
+    out: *mut GnCodeData,
+    out_cap: i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({ data_next(cursor, out, out_cap, out_count, out_has_more) })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_comment_iter_next(
+    cursor: u64,
+    out: *mut GnCodeComment,
+    out_cap: i32,
+    out_bytes: *mut u8,
+    out_bytes_cap: i32,
+    out_count: *mut i32,
+    out_used: *mut i32,
+    out_required: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({
+        comment_next(
+            cursor,
+            out,
+            out_cap,
+            out_bytes,
+            out_bytes_cap,
+            out_count,
+            out_used,
+            out_required,
+            out_has_more,
+        )
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_proto_iter_next(
+    cursor: u64,
+    out: *mut GnCodeProto,
+    out_cap: i32,
+    out_bytes: *mut u8,
+    out_bytes_cap: i32,
+    out_count: *mut i32,
+    out_used: *mut i32,
+    out_required: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({
+        proto_next(
+            cursor,
+            out,
+            out_cap,
+            out_bytes,
+            out_bytes_cap,
+            out_count,
+            out_used,
+            out_required,
+            out_has_more,
+        )
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_context_iter_next(
+    cursor: u64,
+    out: *mut GnCodeContext,
+    out_cap: i32,
+    out_bytes: *mut u8,
+    out_bytes_cap: i32,
+    out_count: *mut i32,
+    out_used: *mut i32,
+    out_required: *mut i32,
+    out_has_more: *mut u8,
+) -> i32 {
+    ffi_body!({
+        context_next(
+            cursor,
+            out,
+            out_cap,
+            out_bytes,
+            out_bytes_cap,
+            out_count,
+            out_used,
+            out_required,
+            out_has_more,
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -832,5 +1761,390 @@ mod tests {
             unsafe { gn_code_inst_get(1, 1, std::ptr::null_mut()) },
             -4
         );
+    }
+
+    fn empty_proto(key: i64) -> GnCodeProto {
+        GnCodeProto {
+            proto_id: key,
+            address: 0,
+            bytes_off: 0,
+            bytes_len: 0,
+            in_delay_slot: 0,
+            found: 0,
+            pad: [0; 4],
+        }
+    }
+
+    fn empty_context(key: i64) -> GnCodeContext {
+        GnCodeContext {
+            key,
+            off: 0,
+            len: 0,
+            found: 0,
+        }
+    }
+
+    fn put_inst_range(t: u64, keys: std::ops::RangeInclusive<i64>) {
+        for k in keys {
+            let mut b = (k as i32).to_be_bytes().to_vec();
+            b.push(0);
+            put(t, k, &b);
+        }
+    }
+
+    fn drain_inst(cur: u64, page: i32) -> Vec<i64> {
+        let mut seen = Vec::new();
+        loop {
+            let mut arr = [empty_inst(0); 8];
+            let (mut n, mut more) = (page, 0u8);
+            assert_eq!(
+                unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), page, &mut n, &mut more) },
+                0
+            );
+            for entry in arr.iter().take(n as usize) {
+                seen.push(entry.key);
+            }
+            if more == 0 {
+                break;
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn inst_iter_multi_range_no_dup_miss() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[2, 0]);
+        put_inst_range(t, 10..=40);
+        let ranges = [10i64, 20, 21, 30, 31, 40];
+        let mut cur = 0u64;
+        let rc = unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 3, &mut cur) };
+        assert_eq!(rc, 0, "open failed: {}", last_error());
+        assert_eq!(drain_inst(cur, 4), (10..=40).collect::<Vec<_>>());
+        assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+    }
+
+    #[test]
+    fn inst_iter_disjoint_ranges() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[2, 0]);
+        put_inst_range(t, 10..=30);
+        let ranges = [10i64, 12, 20, 22];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 2, &mut cur) },
+            0
+        );
+        assert_eq!(drain_inst(cur, 2), vec![10, 11, 12, 20, 21, 22]);
+        assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+    }
+
+    #[test]
+    fn inst_iter_close_is_idempotent_and_bad_family_rejected() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[2, 0]);
+        put_inst_range(t, 10..=10);
+        let ranges = [10i64, 10];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
+        assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+        assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+
+        let mut arr = [empty_inst(0); 1];
+        let (mut n, mut more) = (1i32, 0u8);
+        assert_eq!(
+            unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), 1, &mut n, &mut more) },
+            -100
+        );
+        assert_eq!(unsafe { gn_code_cursor_close((0x01u64 << 56) | 1) }, -100);
+    }
+
+    #[test]
+    fn generic_cursor_page_returns_raw_envelope() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[2, 0]);
+        put_inst_range(t, 10..=10);
+        let ranges = [10i64, 10];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
+        let mut raw = [0u8; 64];
+        let mut used = 0i32;
+        let mut count = 4i32;
+        let mut more = 0u8;
+        assert_eq!(
+            unsafe {
+                gn_code_cursor_page(cur, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more)
+            },
+            0
+        );
+        assert_eq!((count, more), (1, 0));
+        assert_eq!(i64::from_be_bytes(raw[0..8].try_into().unwrap()), 10);
+        assert_eq!(i32::from_be_bytes(raw[8..12].try_into().unwrap()), 5);
+        assert_eq!(used, 17);
+        assert_eq!(unsafe { gn_code_cursor_close(cur) }, 0);
+    }
+
+    #[test]
+    fn comment_iter_carries_bytes_and_null() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[4, 4, 4, 4, 4]);
+        let body = [
+            0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xe4, 0xb8,
+            0xad, 0x00, 0x00, 0x00, 0x01, 0x61, 0xff, 0xff, 0xff, 0xff,
+        ];
+        put(t, 1, &body);
+
+        let ranges = [1i64, 1];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
+        let mut meta = [empty_comment(0); 4];
+        let mut bytes = [0u8; 64];
+        let (mut n, mut used, mut required, mut more) = (4i32, 0i32, 0i32, 0u8);
+        assert_eq!(
+            unsafe {
+                gn_code_comment_iter_next(
+                    cur,
+                    meta.as_mut_ptr(),
+                    4,
+                    bytes.as_mut_ptr(),
+                    64,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            0
+        );
+        assert_eq!(n, 1);
+        assert_eq!((meta[0].eol_len, meta[0].pre_len, meta[0].post_len), (-1, 0, 3));
+        assert_eq!((meta[0].plate_len, meta[0].repeat_len), (1, -1));
+        assert_eq!(
+            &bytes[meta[0].post_off as usize..(meta[0].post_off + 3) as usize],
+            "中".as_bytes()
+        );
+        assert_eq!(used, 4);
+
+        n = 1;
+        let (mut d_used, mut d_required, mut d_more) = (0i32, 0i32, 0u8);
+        assert_eq!(
+            unsafe {
+                gn_code_comment_iter_next(
+                    cur,
+                    meta.as_mut_ptr(),
+                    4,
+                    bytes.as_mut_ptr(),
+                    64,
+                    &mut n,
+                    &mut d_used,
+                    &mut d_required,
+                    &mut d_more,
+                )
+            },
+            0
+        );
+        assert_eq!((n, d_more), (0, 0));
+        assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+    }
+
+    #[test]
+    fn comment_iter_buffer_too_small_does_not_advance() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[4, 4, 4, 4, 4]);
+        let body = [
+            0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xe4, 0xb8,
+            0xad, 0x00, 0x00, 0x00, 0x01, 0x61, 0xff, 0xff, 0xff, 0xff,
+        ];
+        put(t, 1, &body);
+
+        let ranges = [1i64, 1];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
+        let mut meta = [empty_comment(0); 1];
+        let mut small = [0u8; 1];
+        let (mut n, mut used, mut required, mut more) = (1i32, 0i32, 0i32, 0u8);
+        assert_eq!(
+            unsafe {
+                gn_code_comment_iter_next(
+                    cur,
+                    meta.as_mut_ptr(),
+                    1,
+                    small.as_mut_ptr(),
+                    1,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            -9
+        );
+        assert_eq!((n, used, required, more), (0, 0, 4, 1));
+
+        n = 1;
+        let mut big = [0u8; 4];
+        assert_eq!(
+            unsafe {
+                gn_code_comment_iter_next(
+                    cur,
+                    meta.as_mut_ptr(),
+                    1,
+                    big.as_mut_ptr(),
+                    4,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            0
+        );
+        assert_eq!((n, used), (1, 4));
+
+        n = 1;
+        assert_eq!(
+            unsafe {
+                gn_code_comment_iter_next(
+                    cur,
+                    meta.as_mut_ptr(),
+                    1,
+                    big.as_mut_ptr(),
+                    4,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            0
+        );
+        assert_eq!((n, more), (0, 0));
+        assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+    }
+
+    #[test]
+    fn proto_iter_decodes_real_java_bytes() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[5, 3, 6]); // BINARY, LONG, BOOLEAN
+        // Captured from db.DBRecord.write: {DE,AD}, 0x1000, true.
+        put(t, 7, &[0, 0, 0, 2, 0xde, 0xad, 0, 0, 0, 0, 0, 0, 0x10, 0, 1]);
+
+        let ranges = [7i64, 7];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_proto_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
+        let mut meta = empty_proto(0);
+        let mut bytes = [0u8; 64];
+        let (mut n, mut used, mut required, mut more) = (1i32, 0i32, 0i32, 0u8);
+        assert_eq!(
+            unsafe {
+                gn_code_proto_iter_next(
+                    cur,
+                    &mut meta,
+                    1,
+                    bytes.as_mut_ptr(),
+                    64,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            0
+        );
+        assert_eq!(n, 1);
+        assert_eq!((meta.proto_id, meta.address, meta.found), (7, 0x1000, 1));
+        assert_eq!(meta.in_delay_slot, 1);
+        assert_eq!(&bytes[..2], &[0xde, 0xad]);
+
+        n = 1;
+        assert_eq!(
+            unsafe {
+                gn_code_proto_iter_next(
+                    cur,
+                    &mut meta,
+                    1,
+                    bytes.as_mut_ptr(),
+                    64,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            0
+        );
+        assert_eq!((n, more), (0, 0));
+        assert_eq!(unsafe { gn_code_proto_iter_close(cur) }, 0);
+    }
+
+    #[test]
+    fn context_iter_decodes_real_java_bytes() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[4]);
+        put(t, 3, &[0, 0, 0, 3, b'a', b'b', b'c']);
+
+        let ranges = [3i64, 3];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_context_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
+        let mut meta = empty_context(0);
+        let mut bytes = [0u8; 64];
+        let (mut n, mut used, mut required, mut more) = (1i32, 0i32, 0i32, 0u8);
+        assert_eq!(
+            unsafe {
+                gn_code_context_iter_next(
+                    cur,
+                    &mut meta,
+                    1,
+                    bytes.as_mut_ptr(),
+                    64,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            0
+        );
+        assert_eq!(n, 1);
+        assert_eq!((meta.key, meta.len, meta.found), (3, 3, 1));
+        assert_eq!(&bytes[meta.off as usize..(meta.off + 3) as usize], b"abc");
+
+        n = 1;
+        assert_eq!(
+            unsafe {
+                gn_code_context_iter_next(
+                    cur,
+                    &mut meta,
+                    1,
+                    bytes.as_mut_ptr(),
+                    64,
+                    &mut n,
+                    &mut used,
+                    &mut required,
+                    &mut more,
+                )
+            },
+            0
+        );
+        assert_eq!((n, more), (0, 0));
+        assert_eq!(unsafe { gn_code_context_iter_close(cur) }, 0);
     }
 }
