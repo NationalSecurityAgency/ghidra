@@ -55,12 +55,11 @@ import ghidra.util.task.TaskMonitor;
  * {@code blockLen - offset}, and a read that reaches an uninitialized span throws
  * {@link MemoryAccessException}. The differential assertion is layered on top of that.
  * <p>
- * Two cases are held to the differential half only, because the Java path is not a valid oracle
- * there. A read that reaches a bit-mapped span which does not start at offset 0: the Java path
- * itself misreads it ({@code BitMappedSubMemoryBlock.getBytes} hands the bit reader the
- * block-relative offset), so only "both paths agree" is asserted and the rounds are counted.
- * And the deliberate fault round at the end, which drops a block image from the kernel to confirm
- * that a refused kernel read still answers what the Java path answers, warns once and latches.
+ * One case is held to the differential half only: the deliberate fault round at the end, which
+ * drops a block image from the kernel to confirm that a refused kernel read still answers what the
+ * Java path answers, warns once and latches. Every other round, including the ones that read a
+ * bit-mapped span that does not start at offset 0, is asserted against the layout as well as
+ * against the other path.
  * <p>
  * The whole class needs the native kernel: without {@link NativeMemoryView#tryLoad()} and without
  * a native buffer manager every test is skipped rather than failed.
@@ -177,7 +176,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		int uninitializedRefused = 0;
 		int fileBytesFallback = 0;
 		int servedNatively = 0;
-		int bitMappedJavaDefect = 0;
+		int bitMappedPastZero = 0;
 
 		long expectedFileBytesHits = 0;
 		long javaHitsBefore = view.fileBytesHits(javaSide.mgr);
@@ -243,21 +242,6 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 					}
 					assertSameOutcome(message, javaOut, nativeOut);
 				}
-				else if (spec.bitMappedBeyondZero(offset, windowEnd)) {
-					/*
-					 * A pre-existing defect in the Java path, not a difference between the two
-					 * paths, so only the differential half of the oracle applies here.
-					 * BitMappedSubMemoryBlock.getBytes computes offsetInSubBlock but then hands
-					 * the block-relative offset to the bit reader (offsetInMemBlock++ instead of
-					 * offsetInSubBlock++), which is the same value only while the span starts at
-					 * 0. A bit-mapped span anywhere else therefore reads source bytes past its
-					 * own mapped window: a MemoryAccessException when they fall outside the
-					 * source block, wrong bytes when they do not. Both maps run that same code
-					 * and must still agree; the report counts and names these rounds.
-					 */
-					bitMappedJavaDefect++;
-					assertSameOutcome(message, javaOut, nativeOut);
-				}
 				else {
 					int expected = (int) Math.min(len, blockLen - offset);
 					assertNull(message + ": the java path must not fail: " + javaOut.error,
@@ -274,6 +258,9 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 					}
 					else {
 						servedNatively++;
+					}
+					if (spec.touchesBeyondZero(KIND_BIT_MAPPED, offset, windowEnd)) {
+						bitMappedPastZero++;
 					}
 				}
 			}
@@ -453,7 +440,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			" pastEnd=" + pastEnd + " destinationTooSmall=" + destinationTooSmall + " zeroLength=" +
 			zeroLength + " clamped=" + clamped + " uninitializedRefused=" + uninitializedRefused +
 			" fileBytesFallback=" + fileBytesFallback + " servedNatively=" + servedNatively +
-			" bitMappedJavaDefect=" + bitMappedJavaDefect +
+			" bitMappedPastZero=" + bitMappedPastZero +
 			" widenedZeroLengthUninitialized=" + widenedUninitializedSpans + " faults=" +
 			faultsRecorded +
 			" fileBytesHits=" + expectedFileBytesHits;
@@ -472,12 +459,80 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		assertTrue("the corpus must exercise a file-bytes fallback: " + stats,
 			fileBytesFallback >= 20);
 		assertTrue("the corpus must reach a bit-mapped span that does not start at offset 0: " +
-			stats, bitMappedJavaDefect >= 5);
+			stats, bitMappedPastZero >= 5);
 		assertEquals("every round must run the past-the-end probe", ROUNDS, pastEnd);
 		assertEquals("every round must run the too-small destination probe", ROUNDS,
 			destinationTooSmall);
 		assertEquals("every round must run the zero-length probe", ROUNDS, zeroLength);
 		assertEquals("every round must run the clamped-tail probe", ROUNDS, clamped);
+	}
+
+	/**
+	 * The one shape the round corpus can only reach by chance: a bit-mapped span that does not
+	 * start at offset 0. {@code BitMappedSubMemoryBlock.getBytes} used to hand the bit reader the
+	 * block-relative offset instead of the sub-block offset, so a read of this window answered
+	 * with the bits of a source byte further along - silently while the source lasted, and with a
+	 * {@link MemoryAccessException} once it did not, while {@code getByte} on the very same offsets
+	 * read the right bits. Both maps are checked here, and the batch answer is pinned against the
+	 * single-byte reads and against the bits of the source byte the window actually names, so
+	 * neither map can hide the mistake behind the other.
+	 */
+	@Test
+	public void testBitMappedSpanPastZeroReadsItsOwnWindow() throws Exception {
+		byte[] source = randomBytes(new Random(4242L), SOURCE_LEN);
+		// bits 1..4 of these two bytes differ in every position the witness reads below
+		source[0] = (byte) 0x2d;
+		source[1] = (byte) 0x96;
+
+		long subBlockOffset = 8;
+		int len = 4;
+		long offset = subBlockOffset + 1;
+		List<Span> spans = Arrays.asList(
+			new Span(KIND_BUFFER, (int) subBlockOffset, filled((int) subBlockOffset), -1),
+			new Span(KIND_BIT_MAPPED, 16, null, 0));
+		Spec spec = new Spec(spans, source);
+		long slot = BASE + (ROUNDS + 1) * STRIDE;
+		MemoryBlockDB javaBlock = materialize(javaSide, spec, address(slot),
+			address(slot + SOURCE_OFFSET), "bitmap-j");
+		MemoryBlockDB nativeBlock = materialize(nativeSide, spec, address(slot),
+			address(slot + SOURCE_OFFSET), "bitmap-n");
+
+		String message = "a bit-mapped span at block offset " + subBlockOffset +
+			" must read its own window: offset=" + offset + " len=" + len;
+
+		byte[] expected = new byte[len];
+		byte[] misread = new byte[len];
+		for (int i = 0; i < len; i++) {
+			expected[i] = (byte) ((source[0] >> (1 + i)) & 1);
+			misread[i] = (byte) ((source[1] >> (1 + i)) & 1);
+		}
+		assertFalse(message + ": the witness must be able to tell the two source bytes apart",
+			Arrays.equals(expected, misread));
+
+		byte[] javaDst = sentinel(len);
+		byte[] nativeDst = sentinel(len);
+		Outcome javaOut = read(d -> javaBlock.getBytes(offset, d, 0, len), javaDst);
+		Outcome nativeOut = read(d -> nativeBlock.getBytes(offset, d, 0, len), nativeDst);
+		assertNull(message + ": the java path must not fail: " + javaOut.error, javaOut.error);
+		assertEquals(message + ": the java path must copy the whole window", len, javaOut.count);
+		assertSameOutcome(message, javaOut, nativeOut);
+		assertArrayEquals(message + ": the batch read must copy the bits of its own source byte",
+			expected, javaDst);
+		assertArrayEquals(message + ": the native path must copy the same bits", expected,
+			nativeDst);
+
+		byte[] javaOneByOne = new byte[len];
+		byte[] nativeOneByOne = new byte[len];
+		for (int i = 0; i < len; i++) {
+			javaOneByOne[i] = javaBlock.getByte(offset + i);
+			nativeOneByOne[i] = nativeBlock.getByte(offset + i);
+		}
+		assertArrayEquals(message + ": one-by-one reads must name the same source byte", expected,
+			javaOneByOne);
+		assertArrayEquals(message + ": the batch read must equal the one-by-one reads", javaOneByOne,
+			javaDst);
+		assertArrayEquals(message + ": the native batch read must equal the native one-by-one reads",
+			nativeOneByOne, nativeDst);
 	}
 
 	/* ==================== assertions ==================== */
@@ -701,17 +756,18 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		}
 
 		/**
-		 * True if a bit-mapped span that does not start at offset 0 overlaps {@code [from, to)}.
-		 * Such a read cannot be held to the layout oracle: the Java path itself misreads it (see
-		 * {@code BitMappedSubMemoryBlock.getBytes}).
+		 * True if a span of the given kind that does not start at offset 0 overlaps
+		 * {@code [from, to)}. A bit-mapped span read that way is the case the sub-block offset fix
+		 * changed, so the corpus counts those rounds.
+		 * @param kind the sub-block kind to look for
 		 * @param from first block offset of the read window
 		 * @param to end of the read window
-		 * @return true if the window reaches a bit-mapped span past offset 0
+		 * @return true if the window reaches such a span
 		 */
-		boolean bitMappedBeyondZero(long from, long to) {
+		boolean touchesBeyondZero(int kind, long from, long to) {
 			for (int i = 0; i < spans.size(); i++) {
 				Span span = spans.get(i);
-				if (span.kind == KIND_BIT_MAPPED && offsets[i] > 0 && offsets[i] < to &&
+				if (span.kind == kind && offsets[i] > 0 && offsets[i] < to &&
 					offsets[i] + span.len > from) {
 					return true;
 				}
@@ -778,22 +834,18 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		/**
 		 * True if the last span cannot answer the clamped-tail probe, which reads at an offset
 		 * inside that span with a length that runs off the end of the block: an uninitialized span
-		 * throws instead of copying, and a bit-mapped span past offset 0 misreads its source (see
-		 * {@link #bitMappedBeyondZero(long, long)}), so neither can carry a strict length check.
+		 * throws instead of copying, so it cannot carry a strict length check.
 		 * @return true if a readable tail guard has to be appended
 		 */
 		boolean needsTailGuard() {
-			int last = spans.size() - 1;
-			Span span = spans.get(last);
-			return span.kind == KIND_UNINITIALIZED ||
-				(span.kind == KIND_BIT_MAPPED && offsets[last] > 0);
+			return spans.get(spans.size() - 1).kind == KIND_UNINITIALIZED;
 		}
 
 		/**
 		 * Draws one block: one to four spans of mixed kind, then one file of source bytes that the
 		 * mapped spans point into. The block never ends in a span the clamped-tail probe cannot
-		 * read: when the draw leaves an uninitialized span, or a bit-mapped span that does not
-		 * start at 0, in the last place, a short buffer span is appended as a tail guard.
+		 * read: when the draw leaves an uninitialized span in the last place, a short buffer span
+		 * is appended as a tail guard.
 		 * @param random the corpus randomiser
 		 * @return the drawn block
 		 */
