@@ -227,6 +227,16 @@ mod tests {
     }
 
     #[test]
+    fn resolve_clamp_yields_exactly_the_tail_span() {
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        let spans = img.resolve(95, 100).unwrap();
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].chain_offset, 95);
+        assert_eq!(spans[0].len, 5);
+        assert_eq!(spans[0].kind, SubKind::Buffer);
+    }
+
+    #[test]
     fn resolve_rejects_gap_and_overlap() {
         assert!(BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 5 }]).is_err());
         assert!(BlockImage::new(vec![
@@ -239,5 +249,43 @@ mod tests {
     fn resolve_zero_length_writes_nothing() {
         let img = BlockImage::new(vec![SubBlock { kind: SubKind::Uninitialized, chain_id: 0, byte_len: 10, block_offset: 0 }]).unwrap();
         assert!(img.resolve(5, 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn sub_kind_from_u8_matches_persisted_java_values() {
+        assert_eq!(SubKind::from_u8(0), Some(SubKind::BitMapped));
+        assert_eq!(SubKind::from_u8(1), Some(SubKind::ByteMapped));
+        assert_eq!(SubKind::from_u8(2), Some(SubKind::Buffer));
+        assert_eq!(SubKind::from_u8(3), Some(SubKind::Uninitialized));
+        assert_eq!(SubKind::from_u8(4), Some(SubKind::FileBytes));
+        assert_eq!(SubKind::from_u8(5), None);
+        assert_eq!(SubKind::from_u8(u8::MAX), None);
+    }
+
+    #[test]
+    fn resolve_rejects_interior_gap() {
+        assert!(BlockImage::new(vec![
+            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 20 },
+        ]).is_err());
+    }
+
+    #[test]
+    fn resolve_rejects_negative_offset_and_length() {
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        assert!(img.resolve(-1, 5).is_err());
+        assert!(img.resolve(0, -1).is_err());
+    }
+
+    #[test]
+    fn resolve_preserves_span_kind_across_sub_blocks() {
+        let img = BlockImage::new(vec![
+            SubBlock { kind: SubKind::BitMapped, chain_id: 3, byte_len: 8, block_offset: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 4, byte_len: 8, block_offset: 8 },
+        ]).unwrap();
+        let spans = img.resolve(7, 2).unwrap();
+        assert_eq!(spans.len(), 2);
+        assert_eq!((spans[0].kind, spans[0].chain_id, spans[0].chain_offset, spans[0].len), (SubKind::BitMapped, 3, 7, 1));
+        assert_eq!((spans[1].kind, spans[1].chain_id, spans[1].chain_offset, spans[1].len), (SubKind::Buffer, 4, 0, 1));
     }
 }
