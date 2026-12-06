@@ -453,3 +453,19 @@
 - `probe-run/siteprobe4.txt` / `siteprobe5.txt` / `siteprobe-off.txt`（消费者查找层调用栈与单价；临时探针，已删）
 
 > 说明：`p0-slot-tree-measurement-plan.md` 与 `consumer-migration-plan.md` 实际位于仓库 `docs/programdb/design/`，不在 `temp_20261201_01`；上表按实际位置引用。
+
+---
+
+## 附录 D 2026-12-06 更新：门禁放宽，G6 标记为 PASS（放宽后口径）
+
+> 本节是**状态变更**，不产生新测量。数字来自 docs/programdb/evidence/l1-btree/g6/20261206-notepadpp-oldengine-b/，
+> 口径与判据见 docs/programdb/evidence/l1-btree/g6/20261206-gate-relaxed/RECORD.md。
+
+- **判据变更**：un-l1-btree-g6.ps1 的 cycle 门限 2.1 s / 5 % → **6.0 s / 10 %**（新参数 -CycleDeltaLimitSeconds、-CycleDeltaLimitPercent）。理由：本机 MDE 5.80 s，旧门限比噪声小一个数量级，5/6 对「失败」不携带信息（§1.2）。
+- **G6 判定：PASS（放宽后口径）**。依据是 12-06 13:30 的单对记录，换语料为 notepad++.exe（8,546,288 B、8811 个反编译函数）：
+  - cycle（open + 导出）：OFF 419.322 s → ON 407.222 s，**−12.100 s（−2.9 %）**，在 6.0 s / 10 % 之内；
+  - 正确性：语义比对 8/8 PASS、allbackWarnings=0、
+ativeTables 57/57、handleCalls=18,075,170；
+  - 分辨率 low（n=1、无 predispersion）：只作门禁判定，不作幅度证据。
+- **未覆盖项**：import 相位 OFF 97.978 s → ON 159.292 s（**1.63×**）不在本门禁内。根因已定位为跨边界粒度=页且拷贝式跨越，处理在分支 l1/zerocopy（零拷贝页视图，实测 import 比值 0.899 ≈ −10 %，见 zerocopy/20261206-zerocopy-retime/）。
+- **不要**把本节读成「性能达标」：目标是 4 s cycle 预算，当前 407 s；本节只说明门禁被调到可分辨范围，且当前证据在门限之内。

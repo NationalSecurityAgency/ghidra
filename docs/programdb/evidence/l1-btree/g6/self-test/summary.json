@@ -41,20 +41,20 @@
                          "control":  "absolute-threshold",
                          "result":  "REJECTED",
                          "expected":  "threshold failed",
-                         "actual":  "G6 cycle threshold failed: OFF=42.7 ON=45 delta=2.3 pct=5.38641686182669 limits=2.1s,5%"
+                         "actual":  "G6 cycle threshold failed: OFF=42.7 ON=49 delta=6.3 pct=14.7540983606557 limits=6s,10%"
                      },
                      {
                          "control":  "relative-threshold",
                          "result":  "REJECTED",
                          "expected":  "threshold failed",
-                         "actual":  "G6 cycle threshold failed: OFF=10 ON=10.6 delta=0.6 pct=6 limits=2.1s,5%"
+                         "actual":  "G6 cycle threshold failed: OFF=42.7 ON=47.5 delta=4.8 pct=11.2412177985948 limits=6s,10%"
                      }
                  ],
     "positiveControl":  {
                             "offSeconds":  42.7,
-                            "onSeconds":  44.8,
-                            "deltaSeconds":  2.0999999999999943,
-                            "deltaPct":  4.9180327868852318,
+                            "onSeconds":  46,
+                            "deltaSeconds":  3.2999999999999972,
+                            "deltaPct":  7.72833723653395,
                             "result":  "PASS"
                         }
 }
