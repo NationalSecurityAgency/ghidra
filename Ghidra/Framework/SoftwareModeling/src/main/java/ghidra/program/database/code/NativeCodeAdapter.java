@@ -113,6 +113,14 @@ final class NativeCodeAdapter {
 		}
 	}
 
+	/**
+	 * @return true when the feature switch is on, regardless of whether the
+	 *         tables are native
+	 */
+	static boolean isRequested() {
+		return NativeCodeView.isRequested();
+	}
+
 	/* ==================== counters ==================== */
 
 	long nativePointReads() {
@@ -324,17 +332,28 @@ final class NativeCodeAdapter {
 	 * @throws IOException on a projection failure
 	 */
 	String getComment(long key, CommentType type) throws IOException {
+		String[] row = getComments(key);
+		return row == null ? null : row[type.ordinal()];
+	}
+
+	/**
+	 * Read every comment column for one address.
+	 * @param key encoded address key
+	 * @return the five column values, or {@code null} when no record exists
+	 * @throws IOException on a projection failure
+	 */
+	String[] getComments(long key) throws IOException {
 		NativeCodeView.Comment row = comment(key);
 		if (!row.found()) {
 			return null;
 		}
-		byte[] column = switch (type) {
-			case EOL -> row.eol();
-			case PRE -> row.pre();
-			case POST -> row.post();
-			case PLATE -> row.plate();
-			case REPEATABLE -> row.repeatable();
+		return new String[] {
+			string(row.eol()), string(row.pre()), string(row.post()), string(row.plate()),
+			string(row.repeatable())
 		};
+	}
+
+	private static String string(byte[] column) {
 		return column == null ? null : new String(column, StandardCharsets.UTF_8);
 	}
 

@@ -72,6 +72,21 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	private boolean creatingInstruction = false;
 	private volatile boolean redisassemblyMode = false;
 
+	/** Projection adapter; {@code null} keeps every read on the Java path. */
+	private NativeCodeAdapter nativeCodeAdapter;
+	/** Whole-feature fallbacks: the switch was on but a code table was not native. */
+	private int fallbackWarnings;
+	/** Point reads served by a Java code table. */
+	private long javaPointReads;
+	/** Rows served by a Java code table iterator. */
+	private long javaIterationReads;
+	/** Reads that still touch the Java {@code Lengths} map. */
+	private long unmigratedLengthsHits;
+	/** Direct instruction/data table merges that bypass the single adapter. */
+	private long unmigratedMergeHits;
+	/** Reads that still touch the Java comment history table. */
+	private long unmigratedHistoryHits;
+
 	private Lock lock;
 
 	final static int DATA_OP_INDEX = 0; // operand index for data, will always be zero
@@ -99,6 +114,18 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		codeUnitFactory = new CodeUnitFactory();
 		cache = new CodeUnitCache(codeUnitFactory, lock, 1000);
 		protoMgr = new PrototypeManager(handle, addrMap, openMode, monitor);
+
+		// Bind after the prototype tables exist but before setDomainObject loads
+		// them, so populated prototypes can come from the projection.
+		nativeCodeAdapter = createNativeCodeAdapter();
+		if (nativeCodeAdapter == null && NativeCodeAdapter.isRequested()) {
+			++fallbackWarnings;
+			Msg.debug(this, "native code projection unavailable; keeping the Java path");
+		}
+		if (nativeCodeAdapter != null) {
+			protoMgr.setNativeAdapter(nativeCodeAdapter);
+		}
+
 		lengthMgr =
 			new IntPropertyMapDB(dbHandle, openMode, this, null, addrMap, "Lengths", monitor);
 
@@ -894,6 +921,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	}
 
 	private CodeUnit getDefinedBefore(Address address) throws IOException {
+		++unmigratedMergeHits;
 		DBRecord dataRec = dataAdapter.getRecordBefore(address);
 		DBRecord instRec = instAdapter.getRecordBefore(address);
 
@@ -966,6 +994,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			return cu;
 		}
 		try (Closeable c = lock.read()) {
+			++unmigratedMergeHits;
 			DBRecord dataRec = dataAdapter.getRecordBefore(address);
 			DBRecord instRec = instAdapter.getRecordBefore(address);
 
@@ -1237,6 +1266,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		}
 
 		try (Closeable c = lock.read()) {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.getInstructionAt(addr);
+			}
+			++javaPointReads;
 			DBRecord rec = instAdapter.getRecord(addr);
 			return cache.getInstruction(rec);
 		}
@@ -1267,6 +1300,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		}
 
 		try (Closeable c = lock.read()) {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.getDataAt(addr);
+			}
+			++javaPointReads;
 			DBRecord rec = dataAdapter.getRecord(addr);
 			return cache.getData(rec);
 		}
@@ -1286,6 +1323,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public Instruction getInstructionBefore(Address addr) {
 		try (Closeable c = lock.read()) {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.getInstructionBefore(addr);
+			}
+			++javaPointReads;
 			DBRecord rec = instAdapter.getRecordBefore(addr);
 			return cache.getInstruction(rec);
 		}
@@ -1304,6 +1345,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public Instruction getInstructionAfter(Address addr) {
 		try (Closeable c = lock.read()) {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.getInstructionAfter(addr);
+			}
+			++javaPointReads;
 			DBRecord rec = instAdapter.getRecordAfter(addr);
 			return cache.getInstruction(rec);
 		}
@@ -1448,6 +1493,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public Data getDefinedDataAfter(Address addr) {
 		try (Closeable c = lock.read()) {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.getDataAfter(addr);
+			}
+			++javaPointReads;
 			DBRecord rec = dataAdapter.getRecordAfter(addr);
 			return cache.getData(rec);
 		}
@@ -1467,6 +1516,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public Data getDefinedDataBefore(Address addr) {
 		try (Closeable c = lock.read()) {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.getDataBefore(addr);
+			}
+			++javaPointReads;
 			DBRecord rec = dataAdapter.getRecordBefore(addr);
 			return cache.getData(rec);
 		}
@@ -2275,6 +2328,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public InstructionIterator getInstructions(Address address, boolean forward) {
 		try {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.iterateInstructions(address, forward);
+			}
+			++javaIterationReads;
 			RecordIterator recIt = instAdapter.getRecords(address, forward);
 			return new InstructionRecordIterator(cache, recIt, forward);
 		}
@@ -2295,6 +2352,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public DataIterator getDefinedData(Address address, boolean forward) {
 		try {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.iterateData(address, forward);
+			}
+			++javaIterationReads;
 			RecordIterator recIt = dataAdapter.getRecords(address, forward);
 			return new DataRecordIterator(cache, recIt, forward);
 		}
@@ -2315,6 +2376,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public InstructionIterator getInstructions(AddressSetView set, boolean forward) {
 		try {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.iterateInstructions(set, forward);
+			}
+			++javaIterationReads;
 			RecordIterator recIt = instAdapter.getRecords(set, forward);
 			return new InstructionRecordIterator(cache, recIt, forward);
 		}
@@ -2362,6 +2427,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public DataIterator getDefinedData(AddressSetView set, boolean forward) {
 		try {
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.iterateData(set, forward);
+			}
+			++javaIterationReads;
 			return new DataRecordIterator(cache, dataAdapter.getRecords(set, forward), forward);
 		}
 		catch (IOException e) {
@@ -2802,8 +2871,53 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		return addrMap;
 	}
 
+	/** @return the projection adapter, or {@code null} when every read stays Java */
+	NativeCodeAdapter nativeCodeAdapter() {
+		return nativeCodeAdapter;
+	}
+
+	/** @return whole-feature fallbacks when the switch was on but a table was not native */
+	int getFallbackWarnings() {
+		return fallbackWarnings;
+	}
+
+	/** @return point reads served by a Java code table */
+	long getJavaPointReads() {
+		return javaPointReads;
+	}
+
+	/** @return iterators created against a Java code table */
+	long getJavaIterationReads() {
+		return javaIterationReads;
+	}
+
+	long getUnmigratedLengthsHits() {
+		return unmigratedLengthsHits;
+	}
+
+	long getUnmigratedMergeHits() {
+		return unmigratedMergeHits;
+	}
+
+	long getUnmigratedHistoryHits() {
+		return unmigratedHistoryHits;
+	}
+
+	long getNativePointReads() {
+		return nativeCodeAdapter == null ? 0 : nativeCodeAdapter.nativePointReads();
+	}
+
+	long getNativeIterationBatches() {
+		return nativeCodeAdapter == null ? 0 : nativeCodeAdapter.nativeIterationBatches();
+	}
+
+	long getNativeIterationRows() {
+		return nativeCodeAdapter == null ? 0 : nativeCodeAdapter.nativeIterationRows();
+	}
+
 	int getLength(Address addr) {
 		try (Closeable c = lock.read()) {
+			++unmigratedLengthsHits;
 			return lengthMgr.getInt(addr);
 		}
 		catch (NoValueException e) {
@@ -2813,6 +2927,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 
 	protected DBRecord getInstructionRecord(long addr) {
 		try {
+			++unmigratedMergeHits;
 			return instAdapter.getRecord(addr);
 		}
 		catch (IOException e) {
@@ -2922,6 +3037,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	public String getComment(CommentType commentType, Address address) {
 		try {
 			long addr = addrMap.getKey(address, false);
+			if (nativeCodeAdapter != null) {
+				return nativeCodeAdapter.getComment(addr, commentType);
+			}
+			++javaPointReads;
 			DBRecord commentRec = getCommentAdapter().getRecord(addr);
 			if (commentRec != null) {
 				return commentRec.getString(commentType.ordinal());
@@ -2941,6 +3060,11 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	public CodeUnitComments getAllComments(Address address) {
 		try {
 			long addr = addrMap.getKey(address, false);
+			if (nativeCodeAdapter != null) {
+				String[] comments = nativeCodeAdapter.getComments(addr);
+				return comments == null ? null : new CodeUnitComments(comments);
+			}
+			++javaPointReads;
 			DBRecord commentRec = getCommentAdapter().getRecord(addr);
 			if (commentRec == null) {
 				return null;
@@ -3084,6 +3208,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	// note: you must have the lock when calling this method
 	private List<DBRecord> getHistoryRecords(Address addr, CommentType commentType)
 			throws IOException {
+		if (nativeCodeAdapter != null) {
+			++unmigratedHistoryHits;
+		}
 		RecordIterator it = historyAdapter.getRecordsByAddress(addr);
 		List<DBRecord> list = new ArrayList<>();
 		while (it.hasNext()) {
@@ -3346,13 +3473,27 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				if (key == AddressMap.INVALID_ADDRESS_KEY) {
 					return null;
 				}
-				DBRecord record = instAdapter.getRecord(key);
-				if (record != null) {
-					return instantiateInstruction(record);
+				if (nativeCodeAdapter != null) {
+					InstructionDB instruction = nativeCodeAdapter.getInstructionAt(key);
+					if (instruction != null) {
+						return instruction;
+					}
+					DataDB data = nativeCodeAdapter.getDataAt(key);
+					if (data != null) {
+						return data;
+					}
 				}
-				record = dataAdapter.getRecord(key);
-				if (record != null) {
-					return instantiateData(record);
+				else {
+					++javaPointReads;
+					DBRecord record = instAdapter.getRecord(key);
+					if (record != null) {
+						return instantiateInstruction(record);
+					}
+					++javaPointReads;
+					record = dataAdapter.getRecord(key);
+					if (record != null) {
+						return instantiateData(record);
+					}
 				}
 				return instantiateUndefinedOrExternalData(addrMap.decodeAddress(key), key);
 			}

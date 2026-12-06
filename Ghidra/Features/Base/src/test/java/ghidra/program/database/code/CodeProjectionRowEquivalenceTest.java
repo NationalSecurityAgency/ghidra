@@ -99,7 +99,7 @@ public class CodeProjectionRowEquivalenceTest extends AbstractGenericTest {
 	@After
 	public void tearDown() {
 		if (program != null) {
-			program.endTransaction(tx, false);
+			program.endTransaction(tx, true);
 		}
 		if (builder != null) {
 			builder.dispose();
