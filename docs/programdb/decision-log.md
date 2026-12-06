@@ -1558,6 +1558,19 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 | 头文件新增符号（9） | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
 | 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA68 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
 
+### code-M1 `code` 符号登记（Q5/Q3，2026-12-07）
+
+| 项 | 登记值 |
+|---|---|
+| 域 / 前缀 | `code` / `gn_code_` |
+| family | `0x02`（`0x01` 已给 `addr_map`）。游标句柄 `(0x02<<56)\|(slot<<32)\|gen`；表句柄沿用既有 `gn_table_*`（family `0x00`），不重编码 |
+| 错误码范围（A 方案） | `0`、`-1`、`-3`、`-4`、`-9`、`-100`、`-101`；无 `-12/-13` 等私有邻接值。行体 `Malformed` 统一映射 `-1`，`last_error` 写清表名/key/失败点 |
+| 句柄域 | 游标：进程内 slot 注册表；`open` 分配 slot，`close` 移除并释放已开的 engine 游标；重复 close 幂等返回 `0`；跨 family 返回 `-100` |
+| 容量 / 部分写 | 游标：`-9` 时 `*out_bytes=required`、`*out_count=0`、`*out_has_more=1`，不前进、不丢条目；变长点查 `-9` 写 `*out_required`、`*out_used=0`。成功路径无部分写 |
+| upcall | 无（Java→Rust 单向） |
+| 头文件新增符号（24） | 点查/边界 7：`gn_code_inst_get`、`inst_boundary`、`data_get`、`data_boundary`、`comment_get`、`proto_get`、`context_get`；游标 17：`gn_code_cursor_page`、`gn_code_cursor_close`，以及 `inst`/`data`/`comment`/`proto`/`context` × `iter_open`/`iter_next`/`iter_close`（15） |
+| 备注 | 头文件声明与「导出/声明计数一致性」在 Task 5 追加；新增导出会改变整包 build-id SHA-256，Java 侧必须重建 DLL/刷新资源后才走 native |
+
 ### 错误码遗留收编（Q4 的必然结果）
 
 - 既有 mem 的 `-12`（字节不在本块）与 `-13`（native 不可用）属私有邻接值，需在 mem 合入或下次改动时收编：建议 `-12 → -5 (NO_SUCH_ELEMENT)`、`-13 → -7 (ILLEGAL_STATE)`；容量不足按 Q9/Q10 用 `-9`。
