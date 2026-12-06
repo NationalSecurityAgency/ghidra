@@ -33,6 +33,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::bfile::{BufInfo, BufferFile};
+use super::chained::ChainedBuffer;
 use super::gbf::{GbfError, MINIMUM_BLOCK_SIZE};
 
 /// BufferMgr.java:43.
@@ -474,6 +475,20 @@ pub struct Bm {
     /// valid until the page is released. The node is `locked` for the whole
     /// window and its `buffer` is `None`, exactly like `get_buffer`.
     views: HashMap<i32, Vec<u8>>,
+    /// Open `ChainedBuffer` handles (C1, M1), keyed by the id of the chain's
+    /// first node — the same id the Java shell holds in
+    /// `ChainedBuffer.firstBufferId`.
+    ///
+    /// The handle lives here rather than in the FFI handle table so it cannot
+    /// outlive the manager it walks: it caches the index/data id tables it read
+    /// at open time, and those ids are only meaningful while this `Bm` is alive.
+    /// [`Bm::try_dispose`] clears the map with the rest of the state.
+    chained_handles: HashMap<i32, ChainedHandle>,
+    /// Bumped whenever an operation may free or reuse buffer ids behind the
+    /// handles' backs (`undo`, `redo`, recovery import, index-extent changes).
+    /// A handle whose `epoch` no longer matches is refused instead of walking a
+    /// stale id table; see [`Bm::with_chained`].
+    chained_epoch: u64,
     /// Bumped on every flush so engine-local pin mirrors can reset without a
     /// second shared structure.
     pin_epoch: u64,
@@ -532,6 +547,26 @@ fn new_cache_path() -> PathBuf {
         nanos,
         CACHE_FILE_EXT
     ))
+}
+
+/// One open chained-buffer handle (C1, M1).
+///
+/// `refs` counts the owners of the handle. Java has no exclusive open: several
+/// `ChainedBuffer` objects may be built over one `firstBufferId` (an editor and
+/// a tree walker, say) and they must keep working, so `gn_chained_open` on an
+/// already-open id bumps `refs` instead of failing, and the id tables are
+/// shared — every owner walks the same chain, which is also what makes the
+/// object model safe (no owner can diverge from another). The last
+/// `gn_chained_close` drops the handle.
+struct ChainedHandle {
+    chained: ChainedBuffer,
+    /// Live owners; `>= 1` for a registered handle.
+    refs: u32,
+    /// `Bm::chained_epoch` when the id tables were read.
+    epoch: u64,
+    /// The chain's first node was freed under the handle (`delete_buffer`, or a
+    /// recovery import that recycled the id), so the tables cannot be trusted.
+    expired: bool,
 }
 
 impl Bm {
@@ -613,6 +648,8 @@ impl Bm {
             pinned: HashMap::new(),
             pin_limit: 0,
             views: HashMap::new(),
+            chained_handles: HashMap::new(),
+            chained_epoch: 0,
             pin_epoch: 0,
             mod_count: 0,
             page_clock: 0,
@@ -747,6 +784,13 @@ impl Bm {
         self.redo_checkpoint_heads.clear();
         self.current_checkpoint_head = None;
         self.baseline_checkpoint_head = 0;
+        // Open chained-buffer handles go with the nodes they point at. Unlike a
+        // view there is nothing to report: a `ChainedBuffer` holds no raw
+        // pointer, has no `Drop`, and every write it made already went through
+        // `release_buffer`, so dropping the handles only frees their id tables.
+        // A later `gn_chained_*` call on the same manager fails in `with_bm`
+        // with `GN_E_CLOSED` before it can reach a stale id.
+        self.chained_handles.clear();
         self.nodes.clear();
         self.pooled_planes.clear();
         // Views last: their planes are the only memory a caller was given a raw
@@ -767,6 +811,262 @@ impl Bm {
     /// here; use `try_dispose` when the verdict matters.
     pub fn dispose(&mut self) {
         let _ = self.try_dispose();
+    }
+
+    /* -------------------------------------------------------------- *
+     * Open `ChainedBuffer` handles (C1, M1)
+     * -------------------------------------------------------------- */
+
+    /// Register a freshly created chain under the id of its first node
+    /// (`gn_chained_create`).
+    ///
+    /// The creator is the first owner (`refs = 1`). Java creates the object and
+    /// hands it to exactly one caller, so a live entry under a freshly allocated
+    /// id would mean the index provider handed out an id that is still open —
+    /// refused rather than silently shared. An expired entry (its chain was
+    /// freed under it) is replaced: the ids it describes are gone, this chain is
+    /// a new one.
+    pub fn chained_register(&mut self, chained: ChainedBuffer) -> BmResult<i32> {
+        let id = chained.get_id();
+        if id < 0 {
+            return Err(BmError::illegal_state("Invalid Buffer"));
+        }
+        if let Some(existing) = self.chained_handles.get(&id) {
+            if !existing.expired && existing.epoch == self.chained_epoch {
+                return Err(BmError::illegal_state(format!(
+                    "Chained buffer in use: {}",
+                    id
+                )));
+            }
+        }
+        let epoch = self.chained_epoch;
+        self.chained_handles.insert(
+            id,
+            ChainedHandle {
+                chained,
+                refs: 1,
+                epoch,
+                expired: false,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Add one owner to an already open chain (`gn_chained_open` on an id that
+    /// is open). Returns `false` when there is no live handle, so the caller
+    /// builds a fresh one from the pages.
+    ///
+    /// Java never closes a `ChainedBuffer`, and nothing stops two objects from
+    /// being built over one id; native must follow that model or `gn_chained_open`
+    /// would fail on the second one. Both owners share the handle's id tables,
+    /// which is safe precisely because neither can diverge from the other.
+    pub fn chained_ref(&mut self, id: i32) -> bool {
+        let stale = match self.chained_handles.get(&id) {
+            Some(handle) => handle.expired || handle.epoch != self.chained_epoch,
+            None => return false,
+        };
+        if stale {
+            // Dropped here, not returned as an error: this is an `open`, and a
+            // stale entry must not stop the caller from reading the pages.
+            self.chained_handles.remove(&id);
+            return false;
+        }
+        if let Some(handle) = self.chained_handles.get_mut(&id) {
+            handle.refs += 1;
+        }
+        true
+    }
+
+    /// Number of open chained-buffer handles (diagnostics / tests).
+    pub fn chained_handle_count(&self) -> usize {
+        self.chained_handles.len()
+    }
+
+    /// Number of owners of handle `id` (0 when it is not open).
+    pub fn chained_ref_count(&self, id: i32) -> u32 {
+        self.chained_handles
+            .get(&id)
+            .map(|handle| handle.refs)
+            .unwrap_or(0)
+    }
+
+    /// `Bm`-level epoch the handles are compared against.
+    pub fn chained_epoch(&self) -> u64 {
+        self.chained_epoch
+    }
+
+    /// Every open handle's id tables may now be stale: some operation freed or
+    /// reassigned buffer ids behind their backs.
+    fn bump_chained_epoch(&mut self) {
+        self.chained_epoch = self.chained_epoch.wrapping_add(1);
+        // Nobody holds a handle today, so nothing to check; the bump is the
+        // whole record. `u64` wraps only after 2^64 invalidating operations, at
+        // which point a handle opened at epoch 0 would be accepted again — that
+        // is 5.8e11 years of undos per second, so the wrap is not defended.
+    }
+
+    /// Buffer id `id` was freed from the outside: expire every open chain that
+    /// addresses it.
+    ///
+    /// One id at a time, not a global epoch bump: `delete_buffer` is called once
+    /// per node by a chain delete, and invalidating every handle each time would
+    /// make an unrelated `close`/`length` fail for no reason. The lookup is the
+    /// chain's own id tables (`ChainedBuffer::owns_id`), which is why the root
+    /// *and* a freed data/index node count — a freed id can be reallocated to a
+    /// foreign page, and the cached table would then read or write somebody
+    /// else's bytes instead of failing.
+    ///
+    /// Called from the one place where a single id becomes free
+    /// (`release_buffer_inner` with `empty`, which is the tail of
+    /// `delete_buffer`); bulk invalidations bump [`Bm::chained_epoch`] instead.
+    fn chained_expire_point(&mut self, id: i32) {
+        for handle in self.chained_handles.values_mut() {
+            if handle.chained.owns_id(id) {
+                handle.expired = true;
+            }
+        }
+    }
+
+    /// Run `f` with the open handle `id`, which is taken out of the registry for
+    /// the duration so `f` can hold `&mut Bm` **and** `&mut ChainedBuffer` at the
+    /// same time — the chain's read/write paths need both.
+    ///
+    /// The handle goes back on every path, so a call that fails (bad range,
+    /// corrupt node) leaves the chain exactly as usable as before. An id that is
+    /// not open is `IllegalState`, which is what a closed or never-opened handle
+    /// reports.
+    ///
+    /// A handle whose id tables may no longer describe this chain is **not**
+    /// repaired: it is dropped from the registry and the call fails with
+    /// `Chained buffer handle expired: <id>`. That is the only honest answer —
+    /// `length` would otherwise keep returning the old size and `get`/`put`
+    /// would address freed or reused nodes, i.e. silently read or write the wrong
+    /// pages. Dropping it makes the failure recoverable: the caller reopens the
+    /// id and gets a handle built from the current pages.
+    pub fn with_chained<T>(
+        &mut self,
+        id: i32,
+        f: impl FnOnce(&mut Bm, &mut ChainedBuffer) -> BmResult<T>,
+    ) -> BmResult<T> {
+        let mut handle = match self.chained_handles.remove(&id) {
+            Some(handle) => handle,
+            None => return Err(BmError::illegal_state(format!("Chained buffer not open: {}", id))),
+        };
+        if handle.expired || handle.epoch != self.chained_epoch {
+            return Err(BmError::illegal_state(format!(
+                "Chained buffer handle expired: {}",
+                id
+            )));
+        }
+        let result = f(self, &mut handle.chained);
+        self.chained_handles.insert(id, handle);
+        result
+    }
+
+    /// Drop one owner of the handle; the last one removes it (Java `ChainedBuffer`
+    /// has no close, but the shell's `dispose` needs one).
+    ///
+    /// Only the registry entry goes away — every write already went through
+    /// `release_buffer`, so the chain on disk is complete and the id can be
+    /// reopened. Idempotent: an id that is not open is not an error. A stale
+    /// handle is dropped outright (there is nothing left to release).
+    pub fn chained_close(&mut self, id: i32) {
+        let stale = match self.chained_handles.get(&id) {
+            Some(handle) => handle.expired || handle.epoch != self.chained_epoch,
+            None => return,
+        };
+        if stale {
+            self.chained_handles.remove(&id);
+            return;
+        }
+        let mut last = false;
+        if let Some(handle) = self.chained_handles.get_mut(&id) {
+            handle.refs = handle.refs.saturating_sub(1);
+            last = handle.refs == 0;
+        }
+        if last {
+            self.chained_handles.remove(&id);
+        }
+    }
+
+    /// Delete the whole chain (Java `ChainedBuffer.delete()`) and drop its
+    /// handle.
+    ///
+    /// Each node goes through `delete_buffer`, so the deletion is checkpointed
+    /// like the Java `deleteBuffer` loop and an `undo` brings the chain back.
+    /// On failure the handle goes back with its owner count intact: the chain is
+    /// only partly deleted (`delete` frees data nodes first, index nodes last),
+    /// so the caller must be able to retry or leak the remainder deliberately.
+    ///
+    /// **Delete wins over owners.** Java's `delete()` destroys the chain for
+    /// everybody — the other `ChainedBuffer` objects built over the id keep their
+    /// now-meaningless ids and fail on their next read. Leaving the handle
+    /// registered with `refs - 1` would instead keep a chain that no longer
+    /// exists addressable, which is the silent-wrong-pages mode this whole epoch
+    /// machinery exists to prevent. The observable consequence is that the other
+    /// owners get `Chained buffer not open: <id>` (state error, retryable by
+    /// reopening — which fails on the freed first node) rather than a partial
+    /// chain.
+    pub fn chained_delete(&mut self, id: i32) -> BmResult<()> {
+        let mut handle = match self.chained_handles.remove(&id) {
+            Some(handle) => handle,
+            None => return Err(BmError::illegal_state(format!("Chained buffer not open: {}", id))),
+        };
+        if handle.expired || handle.epoch != self.chained_epoch {
+            return Err(BmError::illegal_state(format!(
+                "Chained buffer handle expired: {}",
+                id
+            )));
+        }
+        match handle.chained.delete(self) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.chained_handles.insert(id, handle);
+                Err(e)
+            }
+        }
+    }
+
+    /// Read `len` bytes of chain `id` into the zero-copy plane of the page
+    /// `plane_id` (`gn_chained_get_into`, C1 M1).
+    ///
+    /// `plane_id` must be a page the caller already holds as a view
+    /// ([`Bm::create_buffer_view`] / [`Bm::pin_buffer_view`]). The plane is moved
+    /// out of `views` for the duration and put back on every path, so the pointer
+    /// the caller was given stays valid, the node stays locked and the page stays
+    /// as dirty as it was. Nothing here releases the page: `unpin_buffer_view`
+    /// still owns the dirty/unpin accounting, so a write that lands through this
+    /// entry is checkpointed exactly like one that went through `put`.
+    pub fn chained_get_into(
+        &mut self,
+        id: i32,
+        offset: i32,
+        plane_id: i32,
+        dst_offset: i32,
+        len: i32,
+    ) -> BmResult<()> {
+        let plane_len = match self.views.get(&plane_id) {
+            Some(plane) => plane.len(),
+            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", plane_id))),
+        };
+        // The destination range is checked before anything leaves `self`, and the
+        // chain range is checked by `get_into` before it writes a byte, so a bad
+        // request leaves the view, the handle and the lock count exactly as they
+        // were (the plane goes back into `views` on that error path).
+        let start = dst_offset as i64;
+        let end = start + len as i64;
+        if dst_offset < 0 || len < 0 || end > plane_len as i64 {
+            return Err(BmError::illegal_arg("Bad buffer size"));
+        }
+        let (start, end) = (start as usize, end as usize);
+        let mut plane = match self.views.remove(&plane_id) {
+            Some(plane) => plane,
+            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", plane_id))),
+        };
+        let result =
+            self.with_chained(id, |m, chained| chained.get_into(m, offset, &mut plane[start..end]));
+        self.views.insert(plane_id, plane);
+        result
     }
 
     fn delete_cache_file(&mut self) {
@@ -1840,6 +2140,12 @@ impl Bm {
                     // buffer: no transactional rollback is available.
                     return Err(BmError::closed("injected dirty release failure after I/O"));
                 }
+                // The one place a single id becomes free (`delete_buffer` ends
+                // here). If a chain is rooted at it, that handle's cached id
+                // tables now address a node that no longer exists.
+                if empty {
+                    self.chained_expire_point(id);
+                }
                 Ok(())
             }
             Err(e) => Err(self.handle_corruption_exception(e)),
@@ -2216,6 +2522,9 @@ impl Bm {
         let prev = self.checkpoint_heads[(ix - 1) as usize];
         self.current_checkpoint = self.nodes[prev].checkpoint;
         self.current_checkpoint_head = None;
+        // Undo frees and re-allocates ids and truncates the index extent, so
+        // every open chain's cached id tables are suspect from here on.
+        self.bump_chained_epoch();
         Ok(true)
     }
 
@@ -2289,6 +2598,8 @@ impl Bm {
         self.checkpoint_heads.push(cp_head);
         self.current_checkpoint = self.nodes[cp_head].checkpoint;
         self.current_checkpoint_head = None;
+        // Redo re-allocates and frees ids exactly like undo.
+        self.bump_chained_epoch();
         Ok(true)
     }
 
@@ -2367,6 +2678,9 @@ impl Bm {
         } else if count < old_count {
             self.buffer_table.truncate(wanted);
         }
+        // The extent changed: ids at or above the new count are gone, and any
+        // open chain may reference one of them.
+        self.bump_chained_epoch();
         Ok(())
     }
 
@@ -2386,6 +2700,8 @@ impl Bm {
             .map_err(|_| BmError::io("Unable to allocate free index list"))?;
         restored.extend_from_slice(indexes);
         self.index_provider.free_indexes = restored;
+        // Ids the recovery file calls free may be ids an open chain is using.
+        self.bump_chained_epoch();
         Ok(())
     }
 
@@ -2496,6 +2812,10 @@ impl Bm {
         let result = self.apply_recovery_inner(index_count, free_indexes, &mut buffers, cancel);
         if result.is_err() {
             self.corrupted_state = true;
+        } else {
+            // Recovery replaces the whole id space; no pre-recovery handle can
+            // describe what came out of the file.
+            self.bump_chained_epoch();
         }
         result
     }

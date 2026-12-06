@@ -24,16 +24,16 @@ use super::ffi_bfile::{monitor_cancelled, GnBuf, GnMonitor};
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 /// Underlying I/O failure.
-const GN_E_IO: i32 = -1;
+pub(crate) const GN_E_IO: i32 = -1;
 /// Cancelled through the `gn_monitor` callback (S3).
 const GN_E_CANCELLED: i32 = -6;
 /// Handle was closed but not disposed.
-const GN_E_CLOSED: i32 = -3;
+pub(crate) const GN_E_CLOSED: i32 = -3;
 /// Handle is currently owned by another in-flight call, or the manager is in a
 /// state the ABI forbids.
-const GN_E_ILLEGAL_STATE: i32 = -7;
+pub(crate) const GN_E_ILLEGAL_STATE: i32 = -7;
 /// Unknown or already-disposed handle.
-const GN_E_BAD_HANDLE: i32 = -100;
+pub(crate) const GN_E_BAD_HANDLE: i32 = -100;
 
 /// Run `$body` (an `i32`-returning block) under `catch_unwind`.
 macro_rules! ffi_body {
@@ -48,8 +48,12 @@ macro_rules! ffi_body {
     };
 }
 
+// Shared with `ffi_chained` so the `gn_chained_*` family runs under the same
+// panic guard instead of a second copy of it.
+pub(crate) use ffi_body;
+
 /// Record an illegal-argument error with `msg` and return `GN_E_ILLEGAL_ARG`.
-fn illegal(msg: &str) -> i32 {
+pub(crate) fn illegal(msg: &str) -> i32 {
     set_err(msg, GN_E_ILLEGAL_ARG);
     GN_E_ILLEGAL_ARG
 }
@@ -72,7 +76,7 @@ pub(crate) fn map_bm(e: BmError) -> i32 {
 }
 
 /// Read a required out-pointer witness; NULL -> `GN_E_ILLEGAL_ARG`.
-fn require_out<T>(p: *mut T) -> Result<*mut T, i32> {
+pub(crate) fn require_out<T>(p: *mut T) -> Result<*mut T, i32> {
     if p.is_null() {
         Err(illegal("null out pointer"))
     } else {
@@ -226,7 +230,7 @@ pub(crate) fn lookup_cell(h: u64) -> Result<Arc<Mutex<Bm>>, i32> {
 /// handles do not serialize against each other and the two locks cannot be taken
 /// in opposite orders.  Concurrent calls on the *same* handle still queue on its
 /// mutex, as `l0-abi-draft.md:227` requires (gate G8).
-fn with_bm<T>(h: u64, f: impl FnOnce(&mut Bm) -> Result<T, i32>) -> Result<T, i32> {
+pub(crate) fn with_bm<T>(h: u64, f: impl FnOnce(&mut Bm) -> Result<T, i32>) -> Result<T, i32> {
     let cell = lookup_cell(h)?;
     let mut bm = lock_bm(&cell);
     if bm.is_disposed() {

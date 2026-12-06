@@ -310,6 +310,52 @@ GN_API int32_t gn_bmgr_get_index_count(gn_handle bm, int32_t *out);
 GN_API int32_t gn_bmgr_get_allocated_count(gn_handle bm, int32_t *out);
 GN_API int32_t gn_bmgr_get_free_count(gn_handle bm, int32_t *out);
 
+/* Chained buffers (C1 kernel half, plan §4).  A chained buffer is addressed by
+ * buffer_id, the id of its first node — the value Java keeps in
+ * ChainedBuffer.firstBufferId — and the open handles are held by the manager,
+ * so a handle can never outlive the Bm it walks.  gn_chained_create registers
+ * the new chain (one owner) and returns its id.  gn_chained_open is
+ * re-entrant: opening an id that already has a live handle adds an owner
+ * (+1 refcount) and returns 0 without re-reading the pages, because Java lets
+ * several ChainedBuffer objects be built over one firstBufferId; the handle is
+ * removed by the last gn_chained_close (closing more often than opening is not
+ * an error).  gn_chained_delete frees every node through delete_buffer and
+ * drops the handle regardless of owners, like Java delete(): the other owners
+ * then fail with "Chained buffer not open: <id>".  Reads and writes run through
+ * get_buffer/release_buffer, so they land on the checkpoint ledger exactly like
+ * the Java ChainedBuffer loops (contract §9).
+ * A handle caches the chain's index/data node-id tables, so any operation that
+ * may free or reassign ids invalidates it: undo, redo, recovery import
+ * (set_index_count / set_free_index_list / apply_recovery), and an external
+ * gn_bmgr_delete_buffer of any node the chain addresses (its first node, a data
+ * node or an index node — a freed id can be reallocated to a foreign page).
+ * The next call on such a handle fails with GN_E_ILLEGAL_STATE ("Chained buffer
+ * handle expired: <id>") and drops the handle, so the caller reopens and
+ * re-reads the pages instead of addressing freed nodes.  Deleting an id the
+ * chain does not address leaves its handle alone.
+ * A zero-length get/put is a no-op and accepts a NULL pointer; the range is
+ * validated before the pointer is touched, so a refused call locks nothing.
+ * gn_chained_get_into writes into the plane of a page the caller already holds
+ * as a view (gn_bmgr_create_buffer_view / gn_bmgr_pin_buffer) at dst_offset;
+ * the page stays locked and dirty and must still be released by the caller.
+ * setSize/split/append are not part of M1. */
+GN_API int32_t gn_chained_create(gn_handle bm, int32_t size, int32_t *out_id);
+GN_API int32_t gn_chained_open(gn_handle bm, int32_t buffer_id);
+GN_API int32_t gn_chained_close(gn_handle bm, int32_t buffer_id);
+GN_API int32_t gn_chained_delete(gn_handle bm, int32_t buffer_id);
+GN_API int32_t gn_chained_length(gn_handle bm, int32_t buffer_id, int32_t *out_len);
+GN_API int32_t gn_chained_get(gn_handle bm, int32_t buffer_id, int32_t offset,
+                              uint8_t *dst, int32_t len);
+GN_API int32_t gn_chained_put(gn_handle bm, int32_t buffer_id, int32_t offset,
+                              const uint8_t *src, int32_t len);
+GN_API int32_t gn_chained_get_byte(gn_handle bm, int32_t buffer_id, int32_t offset,
+                                   uint8_t *out_byte);
+GN_API int32_t gn_chained_put_byte(gn_handle bm, int32_t buffer_id, int32_t offset,
+                                   uint8_t value);
+GN_API int32_t gn_chained_get_into(gn_handle bm, int32_t buffer_id, int32_t offset,
+                                   int32_t dst_plane_id, int32_t dst_offset,
+                                   int32_t len);
+
 /* Checkpoints / undo / redo.  at_checkpoint is the Java
  * currentCheckpointHead == null test that every other decision uses.
  * undo(redoable = 0) discards the undone checkpoint and clears the whole

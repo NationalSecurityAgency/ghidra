@@ -85,7 +85,15 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 4. 管理器换代（dispose/换 source file/恢复失败）前必须无未归还视图；换代后旧视图任何访问抛 `IllegalStateException`。
 5. 视图与事务 pin 互斥：pin 被拒绝而非被吞；复用已回收 id 时必须先让位 pin。
 
-### 3.4 数据契约
+### 3.4 链式缓冲句柄契约（C1 M1 内核半侧已实现）
+
+1. `open` **可重入**：同一 `firstBufferId` 上的多个 Java `ChainedBuffer` 共享一个内核句柄，引用计数归零才摘表。排他会破坏 Java 现有的「编辑器 + 遍历器各持一个」用法。
+2. 句柄缓存链的节点 id 表。任何使 buffer id 失效的操作（`undo`、`redo`、恢复导入的 `set_index_count`/`set_free_index_list`、`apply_recovery`）自增 `chained_epoch`，旧句柄下一次调用返回 `invalid_state`（`Chained buffer handle expired: <id>`）并**被移出表**，强制重开——绝不允许静默按旧表寻址。
+3. 外部 `delete_buffer(id)` 定点失效：仅当被释放的 id 属于某打开句柄的链（首节点/数据节点/索引节点）时，该句柄过期；删除无关 id 不影响任何句柄。
+4. `delete` 覆盖引用计数：链一旦删除对全体 owner 都不存在，其余 owner 下一次调用得到 `not open`。
+5. Java 代理必须成对 `close`（`Cleaner` 或显式释放路径），漏关只会把句柄留到管理器 dispose，多关会让其他 owner 变成 `not open`。
+
+### 3.5 数据契约
 
 - 跨边界结构带显式 schema 与长度；禁止依赖结构体布局、禁止裸指针（视图指针例外）。
 - 字节序：文件大端，边界按 schema 显式编码；L1 访问器语义与 Java 现行为逐位等价。
