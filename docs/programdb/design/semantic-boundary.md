@@ -64,6 +64,12 @@
 2. **事件 / undo 语义**（§3）：`DomainObjectAdapter.java:320-343` + `ProgramDB.java:2054-2162` 的批量禁事件、`ProgramChangeSet` + 各 `*AdapterV0..V3` 的语义级反向操作，消费者是 UI/分析器。undo 记录的是"删了一个函数/改了类型"这类语义动作，存储层无法代劳。
 3. **Address / DataType 编码在 db 记录里**（§2、§4）：`db.Record`/`Field`/`Schema` 的字段布局把 `Address`（`AddressMapDB`/`map/*`）、`DataType`（`data/CompositeDBAdapter*`、`ArrayDB`/`EnumDB`/`CategoryDB`）直接编码进记录；`ProgramContentHandler.java:22-24`（`db.DBHandle`+`db.Field`+`db.buffers.*`）是这种耦合的最集中处。Rust 若改记录编码，就必须同时改 Java 侧全部 `*Adapter` 的读写，等于重写语义层。
 
+> **收编（DA66 → DA64）**：本节的判定（「Rust 重写语义层不可行」）**不是** L2 的否决依据，而是
+> **L2 的范围收窄依据**——L2 由「语义层整体重写」收窄为「业务域纵向切片：表 + manager + 频繁调用它的
+> 分析逻辑同片迁移」，三条障碍正是每片必须列出的清单（`STAGE-INDEX.md` §3-4）。
+> 另 `:70` 的「`program/database` 与 `program/model` 原样保留 Java」是 **L1 阶段的立场**（换引擎不换语义），
+> 与 L2 的纵向切片不矛盾：L1 不改它们，L2 按业务域逐片改。L2 定义见 `STAGE-INDEX.md` 与 DA64。原文保留以便取证。
+
 **工作量量级估计（粗估，未做代码行级核算）**：
 - 存储层（`Ghidra/Framework/DB`，`DBHandle`/`Table`/`Record`/`buffers`）Rust 重写：**中—大**（内核集中、无语义依赖，是 3 个障碍里唯一"干净"的一块）。
 - 语义层（`program/model` + `program/database` 的 387 处 `db.` 依赖点）：**不可行/极大**（10 万行量级 + 版本化适配器矩阵 + 事件/undo 契约）。

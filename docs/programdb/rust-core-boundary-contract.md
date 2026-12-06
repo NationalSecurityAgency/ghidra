@@ -1,6 +1,7 @@
 # ProgramDB Rust 内核边界契约（D 方案前置规范）
 
 状态：生效（技术负责人拍板，2026-12-06）
+> 本契约由 DA64 登记；单元编号统一写作 UC-C1…UC-C4（见 STAGE-INDEX.md）。
 适用范围：把 ProgramDB 存储语义从 Java 迁入 `native/ghidra-native`（下称 L0）的全过程，以及与之配套的 Java 兼容壳（下称 L1）。
 关系文档：`docs/programdb/g6-gate-redefinition-proposal.md`（度量口径）、`docs/programdb/evidence/l1-btree/zerocopy/20261206-zerocopy-probe/RESULT.md`（零拷贝实测）。
 
