@@ -1,0 +1,335 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (826 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:360) 
+DEBUG Initialize Language 289ms (118ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  Headless startup complete (3006 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\docs\programdb\tools
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating project: D:\prog\github\ghidra-l1btree\build\l1-btree-g6\round-1-native\project\proj1   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra-l1btree\build\l1-btree-g6\round-1-native\project\proj1   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1563) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:316) 
+INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeTableStorage.java:703) 
+INFO  TLS callbacks at 140452658   (TLSDirectory.java:87) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2a000, Size: 0x5a38). Could be a file-only data directory.   (DataDirectory.java:71) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Invalid or missing function at 180098100   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1800c4580   (TLSDirectory.java:87) 
+INFO  TLS callbacks at 1801479e0   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18015e3a0   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1801bd870   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2b000, Size: 0x2c40). Could be a file-only data directory.   (DataDirectory.java:71) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x31000, Size: 0x5be8). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 1800e48a8   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+INFO  TLS callbacks at 1800af9d8   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800c3808   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180647f08   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18073165c   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180040e80   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800d5a7c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0xb000, Size: 0x2798). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 18022f248   (TLSDirectory.java:87) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=250972   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=24150   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=124007   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=263576   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=303221   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=446301   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37426   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=247885   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=44865   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=401916   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=5512   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=501548   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=261921   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=7116   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2347701   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=246894   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=362235   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=148593   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=10957   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=450736   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=121356   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  ANALYZING all memory and code: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1058) 
+WARN  Ignoring leading '_' chars on no-return name '___raise_securityfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+WARN  Ignoring leading '_' chars on no-return name '___report_rangecheckfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+INFO  Unable to find DWARF information, skipping DWARF analysis   (DWARFAnalyzer.java:89) 
+INFO  Skipping PDB processing: missing PDB information in program metadata   (PdbAnalyzerCommon.java:128) 
+INFO  Packed database cache: C:\Users\qiang\AppData\Local\ghidra\packed-db-cache   (PackedDatabaseCache.java:64) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+WARN  Decompiling 1401dcee0, pcode error at 1401dd3bf: Unable to resolve constructor at 1401dd3bf   (DecompileCallback.java:235) 
+WARN  Decompiling 140081c10: Unable to read bytes at ram:20ccccccc   (DecompileCallback.java:176) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: void (__cdecl *)(void * __ptr64)   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: void (__cdecl *)(void * __ptr64)   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+WARN  Decompiling 1401dcb2d: Unable to read bytes at ram:142020000   (DecompileCallback.java:176) 
+WARN  Decompiling 1401dcb2d, pcode error at 14000000c: Unable to resolve constructor at 14000000c   (DecompileCallback.java:235) 
+WARN  Decompiling 1401dcb2d, pcode error at 140020201: Unable to resolve constructor at 140020201   (DecompileCallback.java:235) 
+INFO  Applied data type archive: windows_vs12_64   (ApplyDataArchiveAnalyzer.java:112) 
+DEBUG Failed to create variable (instruction at 1400afd84, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042bfc7, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402bf2d6, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042edd7, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ed97, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ee64, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ee04, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042eeac, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14005e0ad, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400020cb, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402522b4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140252394, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14024a3a3, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402524e8, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14024a592, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14025189f, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251959, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251a19, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251eb4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140415e64, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14005de5d, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140415ed4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402311a0, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400016fe, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400b8875, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140264134, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+INFO  -----------------------------------------------------
+    ASCII Strings                              0.982 secs
+    Apply Data Archives                        0.780 secs
+    Call Convention ID                         0.167 secs
+    Call-Fixup Installer                       0.061 secs
+    Create Address Tables                      2.553 secs
+    Create Address Tables - One Time           3.135 secs
+    Create Function                            0.025 secs
+    DWARF                                      0.003 secs
+    Data Reference                             3.610 secs
+    Decompiler Switch Analysis                41.468 secs
+    Demangler Microsoft                        0.254 secs
+    Disassemble                                0.108 secs
+    Disassemble Entry Points                  42.741 secs
+    Embedded Media                             0.125 secs
+    External Entry References                  0.000 secs
+    Function ID                                0.028 secs
+    Function Start Search                      0.210 secs
+    Non-Returning Functions - Discovered       0.584 secs
+    Non-Returning Functions - Known            0.034 secs
+    PDB Universal                              0.002 secs
+    Reference                                  1.374 secs
+    Scalar Operand References                  7.065 secs
+    Shared Return Calls                        0.756 secs
+    Source Language Support                    0.006 secs
+    Stack                                      4.629 secs
+    Subroutine References                      1.234 secs
+    Subroutine References - One Time           0.054 secs
+    Variadic Function Signature Override       0.937 secs
+    Windows x86 PE Exception Handling          1.665 secs
+    Windows x86 PE RTTI Analyzer               9.278 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.023 secs
+    WindowsResourceReference                   0.389 secs
+    x86 Constant Reference Analyzer            5.552 secs
+-----------------------------------------------------
+     Total Time   129 secs
+-----------------------------------------------------
+   (AutoAnalysisManager.java:1271) 
+INFO  REPORT: Analysis succeeded for file: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1068) 
+INFO  REPORT: Execute script: B1OpenCycleScript.java '-expectNative' 'true' '-expectNativeTable' 'true' '-importPhase' 'true'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra-l1btree\docs\programdb\tools\B1OpenCycleScript.java   (HeadlessAnalyzer.java:594) 
+INFO  B1OpenCycleScript.java> B1_OPEN impl=NATIVE sourceClass=null handleCalls=18075170   (B1OpenCycleScript.java:83) 
+INFO  B1OpenCycleScript.java> B1_SWITCHES L0=true B1=true T1=true   (B1OpenCycleScript.java:84) 
+INFO  B1OpenCycleScript.java> B1_DB_CODE_SOURCE=file:/D:/prog/github/ghidra/Ghidra/Framework/DB/build/libs/DB.jar   (B1OpenCycleScript.java:86) 
+INFO  B1OpenCycleScript.java> B1_KERNEL available=true abi=0x10000   (B1OpenCycleScript.java:90) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=ADDRESS MAP supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Arrays supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=BigRefList_20000000003fb22c supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=BigRefList_20000000003fcfa0 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=BigRefList_20000000004520d8 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=BigRefList_20000000005682c0 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=BigRefList_200000000057c0b8 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=BigRefList_50000000000001c8 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Bookmark Types supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Bookmarks0 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Bookmarks1 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Bookmarks2 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Built-in datatypes supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Calling Conventions supported=false storage=JAVA   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Categories supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Comment History supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Comments supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Component Data Types supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Composite Data Types supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=ContextTable supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=DT_PARENT_CHILD supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Data supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Data Type Archive IDs supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=DataTypeManager supported=false storage=JAVA   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Default Settings supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Default Settings Names supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Enumeration Data Types supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Enumeration Values supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Equate References supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Equates supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=FROM REFS supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=File Bytes supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Fragment Table0 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Function Data supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Function Definitions supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Function Parameters supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Instance Settings supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Instance Settings Names supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Instructions supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Label History supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Memory Blocks supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Module Table0 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Parent/Child Relationships0 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Pointers supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Program supported=false storage=JAVA   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Properties supported=false storage=JAVA   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Property Map - CallFixup supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Property Map - Lengths supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Property Table supported=false storage=JAVA   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Prototypes supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - AddressSet - CodeMap supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - Fragment Addresses0 supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - Register_GS_OFFSET supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Range Map - SCOPE ADDRESSES supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Relocations supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Sub Memory Blocks supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Symbols supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=TO REFS supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Thunk Functions supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Trees supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Typedefs supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_TABLE name=Variable Storage supported=true storage=db.NativeTableStorage   (B1OpenCycleScript.java:256) 
+INFO  B1OpenCycleScript.java> B1_NATIVE_TABLES eligible=57 native=57 tableCalls=12591479   (B1OpenCycleScript.java:263) 
+INFO  B1OpenCycleScript.java> B1_TIMING phase=identity elapsedMs=59   (B1OpenCycleScript.java:107) 
+INFO  B1OpenCycleScript.java> B1_FUNCTIONAL readWrite=true undo=true redo=true   (B1OpenCycleScript.java:139) 
+INFO  B1OpenCycleScript.java> B1_TIMING phase=functional elapsedMs=92   (B1OpenCycleScript.java:140) 
+INFO  B1OpenCycleScript.java> B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true   (B1OpenCycleScript.java:142) 
+INFO  ANALYZING changes made by post scripts: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1137) 
+INFO  REPORT: Post-analysis succeeded for file: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1145) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=335119   (BufferMgr.java:656) 
+INFO  /notepad++.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /notepad++.exe (proj1:/notepad++.exe)   (HeadlessAnalyzer.java:1636) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18081977   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:656) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=474   (BufferMgr.java:656) 
+[L0] nativeBufferMgr downcalls=25027898
+[L0] nativeBufferMgr downcalls=25027898
