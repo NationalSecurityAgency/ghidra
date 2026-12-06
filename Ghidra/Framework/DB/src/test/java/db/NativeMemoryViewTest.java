@@ -199,6 +199,36 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	}
 
 	/**
+	 * A zero-length read is legal with a null destination: the kernel accepts a NULL
+	 * {@code out} exactly when {@code len == 0}, never forms a slice from it and never
+	 * writes, so the client must not require an array and must not insist on a plane.
+	 * The kernel's handle gate runs before the length, so {@code -1} must still come
+	 * back rather than being masked by a local short-circuit.
+	 */
+	@Test
+	public void testZeroLengthReadAcceptsANullDestination() {
+		attachBufferImage();
+		assertEquals("a null destination is legal for a zero-length read", 0,
+			view.getInto(manager(), BLOCK_BUFFER, 0, null, 0, 0));
+		assertEquals("", view.lastError());
+
+		assertEquals("the handle gate still answers -1 for a null zero-length read", -1,
+			view.getInto(0L, BLOCK_BUFFER, 0, null, 0, 0));
+		assertEquals(-1, view.lastErrorCode());
+	}
+
+	/** A zero-length read at the block end writes nothing into a real array either. */
+	@Test
+	public void testZeroLengthReadPastTheBlockKeepsTheDestination() {
+		attachBufferImage();
+		byte[] dst = untouched(4);
+		assertEquals("a zero-length read at the block end reads nothing", 0,
+			view.getInto(manager(), BLOCK_BUFFER, 128, dst, 0, 0));
+		assertArrayEquals("a zero-length read writes nothing", untouched(4), dst);
+		assertEquals("", view.lastError());
+	}
+
+	/**
 	 * The mem codes are a namespace of their own (design R8): an impossible handle is
 	 * {@code -1} on all four entry points, and {@code describe} translates exactly the
 	 * three codes this ABI can return - not the buffer manager's table, where {@code
@@ -230,6 +260,12 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 		assertEquals("ok", NativeMemoryView.describe(0));
 		assertEquals("illegal argument", NativeMemoryView.describe(-2));
 		assertEquals("bytes are not in this block", NativeMemoryView.describe(-12));
+		// -13 is the kernel's "cannot serve it right now"; it must not fall through to
+		// "unknown mem error".
+		String unavailable = NativeMemoryView.describe(-13);
+		assertTrue("the unavailable code is translated, not unknown",
+			unavailable.startsWith("mem: the kernel could not serve this read") &&
+				unavailable.contains("chain expired"));
 		assertNotEquals(NativeMemoryView.describe(-1), NativeMemoryView.describe(-2));
 		assertNotEquals(NativeMemoryView.describe(-1), NativeMemoryView.describe(-12));
 		assertNotEquals(NativeMemoryView.describe(-2), NativeMemoryView.describe(-12));

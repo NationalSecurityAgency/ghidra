@@ -94,6 +94,12 @@ public final class NativeMemoryView {
 	public static final int GN_MEM_ILLEGAL_ARG = -2;
 	/** The bytes are not served by this block ({@code FileBytes} or mapped). */
 	public static final int GN_MEM_NOT_IN_BLOCK = -12;
+	/**
+	 * The kernel could not serve the read right now: the manager is closed, a chain
+	 * the image names is expired or would not open, or a chain read failed after a
+	 * prefix had been written. Same name as the kernel's {@code GN_MEM_UNAVAILABLE}.
+	 */
+	public static final int GN_MEM_UNAVAILABLE = -13;
 	/** The kernel panicked, or the downcall did not reach it. */
 	public static final int GN_MEM_INTERNAL = -101;
 
@@ -335,8 +341,20 @@ public final class NativeMemoryView {
 	 * @return the number of bytes written, or a negative mem code
 	 */
 	public int getInto(long manager, int blockId, long offset, byte[] dst, int dstOff, int len) {
-		if (dst == null || dstOff < 0 || len < 0 || dstOff > dst.length ||
-			len > dst.length - dstOff) {
+		if (dstOff < 0 || len < 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		if (len == 0) {
+			// A zero-length read is legal with a null destination: the kernel accepts a
+			// NULL out exactly when len == 0, never forms a slice from it and never
+			// writes, so no plane is allocated here and dst is never touched. The
+			// downcall still runs, because the kernel gates the handle and the block
+			// before the length, so a dead handle (-1) or an unattached block (-2) keeps
+			// its own answer instead of being masked by a local short-circuit.
+			return zeroLength(manager, blockId, offset);
+		}
+		if (dst == null || dstOff > dst.length || len > dst.length - dstOff) {
 			failLocally(GN_MEM_ILLEGAL_ARG);
 			return GN_MEM_ILLEGAL_ARG;
 		}
@@ -362,6 +380,32 @@ public final class NativeMemoryView {
 			}
 			succeed();
 			return (int) count;
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_get_into failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * The {@code len == 0} arm of {@link #getInto}: no plane is allocated and the
+	 * destination is never dereferenced, but the call is still made so the kernel's
+	 * handle and block gates decide the answer.
+	 * @param manager native manager handle
+	 * @param blockId Java block id
+	 * @param offset block-relative offset of the (empty) range
+	 * @return {@code 0}, or the kernel's code when the handle or the block is refused
+	 */
+	private int zeroLength(long manager, int blockId, long offset) {
+		try {
+			long count = callGetInto(manager, blockId, offset, MemorySegment.NULL, 0L);
+			if (count < 0) {
+				failFromKernel((int) count);
+				return (int) count;
+			}
+			succeed();
+			return 0;
 		}
 		catch (IllegalStateException e) {
 			Msg.debug(NativeMemoryView.class, "gn_mem_get_into failed: " + e);
@@ -428,6 +472,9 @@ public final class NativeMemoryView {
 				return "illegal argument";
 			case GN_MEM_NOT_IN_BLOCK:
 				return "bytes are not in this block";
+			case GN_MEM_UNAVAILABLE:
+				return "mem: the kernel could not serve this read " +
+					"(manager closed, chain expired, or a chain read failed)";
 			case GN_MEM_INTERNAL:
 				return "native memory call failed";
 			default:
