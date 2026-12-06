@@ -1361,7 +1361,7 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 | **L1 / L2 记账线** | 采纳 `design/endgame-storage-record-access-plan.md:165`「**取消这条内部记账线**」与 `:166`「**允许并行/纵切**」：**L1′ 不再是 L2 的前置阶段**，L2 不再等 L1′ 完成。 |
 | **Lead 裁决：契约 §1.3 与终局不矛盾** | `rust-core-boundary-contract.md:29-37`「删除 Java 引擎不在任何阶段的计划内」（`:37`）禁止的是**删掉 Java 引擎代码**——它仍是差分 oracle、兼容模式与 G6 OFF 基线；终局「Java 退成兼容壳、删存储双实现」删的是**双实现并行路径**。两者可并存，不构成矛盾。 |
 | **契约登记（此前 decision-log 无条目）** | 被登记文件：`docs/programdb/rust-core-boundary-contract.md`。版本：该文件无独立版本号字段，按其文件头 `:3`「状态：生效（技术负责人拍板，2026-12-06）」记为**生效版（2026-12-06）**（是否另有版本号约定：**未确认**）。生效范围：`UC-C1`…`UC-C4` 四个内核单元（`:132-137`），分层只覆盖 **L0/L1**（`:4`）。编号写法统一为 `UC-C1…UC-C4`，见 `STAGE-INDEX.md` §2 引用规则。 |
-| **两处归属空白** | ① `program/database` 与 `program/model` 在契约分层表里无归属 → 判为 **L2 迁移对象**，契约目前只覆盖 L0/L1、L2 对应条款**待 M0 写**；② `MemoryBlockDB`/`FileBytes` 字节读路径（18.50 s）无归属 → 判为 **L2 首个切片候选组件之一**。两处只写进 `STAGE-INDEX.md` §5，不改原文档正文。 |
+| **两处归属空白** | ① `program/database` 与 `program/model` 在契约分层表里无归属 → 判为 **L2 迁移对象**，契约目前只覆盖 L0/L1、**L2 的对应条款尚未写入本契约**（补写时机由本 DA 的切片评审决定）；② `MemoryBlockDB`/`FileBytes` 字节读路径（18.50 s）无归属 → 判为 **L2 首个切片候选组件之一**。两处只写进 `STAGE-INDEX.md` §5，不改原文档正文。 |
 
 ### 状态
 
@@ -1394,10 +1394,11 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 3. **不覆盖 import**：import 仍 **1.63×**（OFF 97.978 s → ON 159.292 s，+61.314 s）；根因是「边界粒度=页且拷贝式跨越」，
    在 `l1/zerocopy` 上用零拷贝页视图处理（该证据目录内实测 import 比值 0.899，即 −10 %）。
 4. **放宽 ≠ 性能达标**：只是把门限调到机器可分辨范围之内。若要调回 2.1 s，必须先把 MDE（现为 **5.80 s**）降到 2.1 s 以下。
-5. **证据位置（未确认）**：`evidence/l1-btree/g6/20261206-gate-relaxed/RECORD.md` 与
-   `evidence/l1-btree/g6/20261206-notepadpp-oldengine-b/` 目前落在 worktree `D:\prog\github\ghidra-l1btree`（分支 `l1/btree`）；
-   本 worktree（`l1/zerocopy`）的 `docs/programdb/evidence/l1-btree/g6/` 下**没有**这两个目录，合并时随证据目录带入。
-   本 DA 按仓库相对路径引用。
+5. **证据位置（2026-12-06 核实）**：两个目录都在 worktree `D:\prog\github\ghidra-l1btree`（分支 `l1/btree`），本 worktree（`l1/zerocopy`）均不存在；本 DA 按仓库相对路径引用。
+   - `evidence/l1-btree/g6/20261206-gate-relaxed/RECORD.md`：**已提交**在 `l1/btree`（`git log --oneline -- …/20261206-gate-relaxed` → `da56a35093 test(g6): widen the cycle gate to what this machine can resolve, mark G6 pass`；
+     `git ls-files` 列出该文件）→ **合并 `l1/btree` 时随历史带入，无需手工搬**。
+   - `evidence/l1-btree/g6/20261206-notepadpp-oldengine-b/`：**仅在 `l1/btree` 工作树、未被跟踪**（`git log --oneline -- …/20261206-notepadpp-oldengine-b` 输出为空；`git status --short` → `?? docs/programdb/evidence/l1-btree/g6/20261206-notepadpp-oldengine-b/`）
+     → **合并前必须先把该目录提交到 `l1/btree`，否则证据链断**（本 DA 的 PASS 依据单对就落在该目录的 `RESULT.md` 里）。
 
 ### 状态
 

@@ -4,6 +4,8 @@
 状态：**生效**。本文件是 ProgramDB 路线（反汇编切片③）里 **L0 / L1 / L2 分层与编号的唯一权威索引**；
 配套决策条目 DA64（L2 定义）、DA65（G6 口径与 PASS）、DA66（记账作废清单），见 `decision-log.md`。
 
+> **本文档是阶段与编号的唯一权威**；与本文件冲突的表述以本文件 + DA66 标注为准。
+
 本文件不引入任何新的性能数字或收益估算：所有判据只引用既有文档里的硬依赖，出处写到 `路径:行号`。
 与旧文冲突时，以本文件 + DA64 为准；旧文按 DA66 加了「作废 / 收编 / 保持」标注，原文保留以便取证。
 
@@ -39,8 +41,11 @@
 | `CC-C0`…`CC-C4` | 消费侧实施阶段（消费迁移方案 §6） | C0 = 窗口方案 P0 定价与键迭代占比 / C1 = P1 只读游标 + 64 KiB 租约窗口 / C2 = P2 批量写 + 叶内合并 / C3 = P3 第一个消费者接入（键模式）/ C4 = 第二个消费者（R3/R4/R5） | `docs/programdb/design/consumer-migration-plan.md:351-357`（表头 `:351`，C0 `:353`、C1 `:354`、C2 `:355`、C3 `:356`、C4 `:357`） |
 | 裸 `C1` / `C2` | **decision-log 待决项**（保留原样，不重编号） | C1 = `.gbf` fsck 工具的验收标准与交付归属；C2 = 仓库外扩展依赖面（改为迁移指南 + 门面兼容，不承诺穷举） | `docs/programdb/design/l1-design.md:174`、`:175`；`docs/programdb/decision-log.md:1296`（DA50 §尚未拍板） |
 | `L0` / `L1` / `L2` | **programdb 分层**（本文件 §1） | L0 = Rust 内核存储；L1 = Java 兼容壳 + 存储层 Java 实现退场；L2 = 业务域纵向迁移 | `docs/programdb/design/l1-design.md:6` + 本文件 §1 + DA64 |
-| `L0` / `L1` | **契约分层**（契约适用范围） | 契约只覆盖 L0/L1；L2 的对应条款待 M0 写 | `docs/programdb/rust-core-boundary-contract.md:4`（适用范围）、`:132-137`（§5 单元表） |
+| `L0` / `L1` | **契约分层**（契约适用范围） | 契约只覆盖 L0/L1；L2 的对应条款尚未写入本契约（补写时机见 §5①） | `docs/programdb/rust-core-boundary-contract.md:4`（适用范围）、`:132-137`（§5 单元表） |
 | `L1` / `L2` / `L3` | **stage2 Java API 兼容分层** | L1 = 必须二进制兼容的 public SDK；L2 = 仅源码兼容、可自由演进的内部实现；L3 = 随协议冻结的回调契约 | `docs/stage2/design/java-api-surface.md:143`、`:144`、`:145`（取舍 `:149-152`）；D7 决策 `docs/stage2/decision-log.md:24`；冻结表 `docs/stage2/interface-freeze.md:68-70` |
+
+> `GR-C1…C9` 的定义源文件是 `docs/programdb/evidence/PERF-MEASUREMENT-GOVERNANCE-CHECKLIST.md`，该文件未改名；
+> 正文出现裸 `C1` 时按上下文判定并补前缀（`GR-`）。
 
 ### 引用规则（今后正文必须遵守）
 
@@ -87,9 +92,9 @@
 
 | # | 候选片（业务域） | 范围（表 + manager + 分析逻辑） | 为什么排在这个位置（硬依赖理由） | 前置（缺一不可） | 验收口径来源 |
 |---|---|---|---|---|---|
-| 1 | **索引表 + `FileBytes` / `MemoryBlockDB` 字节读路径** | 索引表的读路径（`buffer.get/release` 载体）+ `FileBytes` / `MemoryBlockDB` 的字节读取 + 其 manager 层 | 现有文档里**唯一**给出「秒级载体」且**根因落在存储侧**的候选：载体槽 1.947 s（`L1-G6-PERF-RECORD.md:370`）；大语料分桶里 `FileBytes`/`MemoryBlockDB` 字节读 18.50 s、索引迭代器初始化 13.51 s、索引写 5.82 s、索引扫描 4.94 s（`l2-planning-assessment.md:235`） | ① `L2-b` 的语义裁决必须先做（原文「不能裁决则不再有路径」`L1-G6-PERF-RECORD.md:390-391`，已由 DA64 给出方向，但每片的语义清单要按 §3-4 现写）；② `UC-C1`（`AddressMapDB`/索引页）已在 Rust；③ 契约里该片的 L2 条款（**待 M0 写**，见 §5①） | G6 回归护栏（DA65 口径：cycle ON−OFF ≤6.0 s 且 ≤10 %，且不得退化）+ G2-sem 8/8（`L1-B2-ACCEPTANCE.md`）+ G5 10/10 + 本片停车条件（按 `consumer-migration-plan.md:336` 形态重述） |
-| 2 | **`program/database` 域纵向片**（ProgramDB 表 + 其 manager） | 从 `program/database` 里选一个 manager 闭环：其表/记录 + manager/adapter + 该域内频繁调用存储的分析逻辑 | 该域是 `db.*` 的重度用户且契约面最集中（`semantic-boundary.md:55-56`：6 个核心管理器全部「重」或「中」）；但它**不属 L0/L1 契约范围**（见 §5①），必须先把 L2 条款写出来才能开工 | ① `UC-C3`（checkpoint/undo）与 `UC-C4`（恢复）已在 Rust；② 事件/undo 语义面清单（`semantic-boundary.md:64`）；③ 记录编码面清单（`semantic-boundary.md:65`）；④ 契约 L2 条款（待 M0 写） | G4 恢复（`docs/programdb/G4-STATUS.md`、`MVP-ACCEPTANCE.md`）+ G1（`MVP-ACCEPTANCE.md`，历史 320/0）+ G2-sem 8/8 + G6 回归护栏 |
-| 3 | **指令流水线**（C++ SLEIGH 解码 → `CodeManager`/`InstructionDB` → Rust 表） | 解码 + 指令表 + `CodeManager`/`InstructionDB` 的 Java 中间层 | 它是 `design/l1-design.md:156` 的原始首选，但 `l2-planning-assessment.md:242-252` 判为**下策**：`Listing`/`CodeManager` 是重依赖、Java 中间层代码量与依赖面「尚未盘点」，且该流水线正是 `DecompilerSwitchAnalyzer` 竞态的作用面——在最不可靠的判据上做最重的契约迁移。故排 1、2 之后 | ① 补 `l2-planning-assessment.md:252` 的两个 `[未知]`（CodeManager 代码量/依赖面；竞态是否稳定触发）；② §3-4 三类清单；③ 契约 L2 条款（待 M0 写） | G3 语料双周期（`docs/programdb/MVP-ACCEPTANCE.md`、DA47/DA49）+ 指纹判据（`l2-planning-assessment.md:273-275`，n≥8 容忍口径）+ G6 回归护栏 |
+| 1 | **索引表 + `FileBytes` / `MemoryBlockDB` 字节读路径** | 索引表的读路径（`buffer.get/release` 载体）+ `FileBytes` / `MemoryBlockDB` 的字节读取 + 其 manager 层 | 现有文档里**唯一**给出「秒级载体」且**根因落在存储侧**的候选：载体槽 1.947 s（`L1-G6-PERF-RECORD.md:370`）；大语料分桶里 `FileBytes`/`MemoryBlockDB` 字节读 18.50 s、索引迭代器初始化 13.51 s、索引写 5.82 s、索引扫描 4.94 s（`l2-planning-assessment.md:235`） | ① `L2-b` 的语义裁决必须先做（原文「不能裁决则不再有路径」`L1-G6-PERF-RECORD.md:390-391`，已由 DA64 给出方向，但每片的语义清单要按 §3-4 现写）；② `UC-C1`（`AddressMapDB`/索引页）已在 Rust；③ 契约里该片的 L2 条款（**尚未写入**，见 §5①） | G6 回归护栏（DA65 口径：cycle ON−OFF ≤6.0 s 且 ≤10 %，且不得退化）+ G2-sem 8/8（`L1-B2-ACCEPTANCE.md`）+ G5 10/10 + 本片停车条件（按 `consumer-migration-plan.md:336` 形态重述） |
+| 2 | **`program/database` 域纵向片**（ProgramDB 表 + 其 manager） | 从 `program/database` 里选一个 manager 闭环：其表/记录 + manager/adapter + 该域内频繁调用存储的分析逻辑 | 该域是 `db.*` 的重度用户且契约面最集中（`semantic-boundary.md:55-56`：6 个核心管理器全部「重」或「中」）；但它**不属 L0/L1 契约范围**（见 §5①），必须先把 L2 条款写出来才能开工 | ① `UC-C3`（checkpoint/undo）与 `UC-C4`（恢复）已在 Rust；② 事件/undo 语义面清单（`semantic-boundary.md:64`）；③ 记录编码面清单（`semantic-boundary.md:65`）；④ 契约 L2 条款（尚未写入） | G4 恢复（`docs/programdb/G4-STATUS.md`、`MVP-ACCEPTANCE.md`）+ G1（`MVP-ACCEPTANCE.md`，历史 320/0）+ G2-sem 8/8 + G6 回归护栏 |
+| 3 | **指令流水线**（C++ SLEIGH 解码 → `CodeManager`/`InstructionDB` → Rust 表） | 解码 + 指令表 + `CodeManager`/`InstructionDB` 的 Java 中间层 | 它是 `design/l1-design.md:156` 的原始首选，但 `l2-planning-assessment.md:242-252` 判为**下策**：`Listing`/`CodeManager` 是重依赖、Java 中间层代码量与依赖面「尚未盘点」，且该流水线正是 `DecompilerSwitchAnalyzer` 竞态的作用面——在最不可靠的判据上做最重的契约迁移。故排 1、2 之后 | ① 补 `l2-planning-assessment.md:252` 的两个 `[未知]`（CodeManager 代码量/依赖面；竞态是否稳定触发）；② §3-4 三类清单；③ 契约 L2 条款（尚未写入） | G3 语料双周期（`docs/programdb/MVP-ACCEPTANCE.md`、DA47/DA49）+ 指纹判据（`l2-planning-assessment.md:273-275`，n≥8 容忍口径）+ G6 回归护栏 |
 
 > 本表**不给每片的收益预测**：DA64 只定「L2 是什么」，切片顺序由硬依赖 + 可回滚性决定；
 > 任何收益数字必须先过 `GR-C1`/`GR-C3`/`GR-C7` 才有资格进门禁讨论。
@@ -104,8 +109,8 @@
   适用范围也写明只覆盖 L0/L1（`:4`）；`program/database`（382 文件 / 108,301 行）与
   `program/model`（695 文件 / 124,229 行）在这张表里**没有归属**（规模数字出处 `semantic-boundary.md:63`、`:69`）。
 - 裁决：二者判为 **L2 的迁移对象**（按业务域切片迁，不整包迁）。
-- 边界：**契约目前只覆盖 L0/L1，L2 的对应契约条款待 M0 写**。
-  （本仓库现有文档中未见「M0」这一里程碑编号的定义，此处沿用 lead 指定的叫法，标**未确认**；M0 落地时须按 §2 引用规则 3 先登记。）
+- 边界：**L2 的对应条款尚未写入本契约**；契约目前只覆盖 L0/L1，补写时机由 DA64 的切片评审决定
+  （即某片进入 §3 判据评审时补写该片的条款，并按 §2 引用规则 3 先在 §2 登记任何新编号）。
 - 与旧文的关系：`semantic-boundary.md:70` 的「`program/database` 与 `program/model` 原样保留 Java」是 **L1 阶段的立场**
   （L1 只换引擎、不换语义），与 L2 的纵向切片不矛盾：L1 不改它们，L2 按业务域逐片改。见 DA64。
 
