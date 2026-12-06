@@ -26,6 +26,7 @@ pub mod ffi_table;
 pub mod ffi_version;
 pub mod gbf;
 pub mod intint;
+pub mod mem;
 pub mod recovery;
 pub mod table;
 pub mod version_file;

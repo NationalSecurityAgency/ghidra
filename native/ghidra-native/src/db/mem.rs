@@ -1,0 +1,237 @@
+//! Sub-block mirror and span resolution for `MemoryBlockDB`.
+//!
+//! A `MemoryBlockDB` splits one memory block into an ordered run of sub-blocks,
+//! each of which lives inside a chain buffer at its own within-block offset
+//! (mirrors `ghidra.program.database.mem.MemoryBlockDB` and its
+//! `SubBlock` / `FileBytesSubBlock` / `BitMappedSubBlock` family).
+//!
+//! This module is pure arithmetic: it turns a block-relative `(offset, len)`
+//! request into the `(chain_id, chain_offset, len)` segments the byte layer
+//! must visit. It performs no I/O and owns no buffer handles — the caller reads
+//! each [`Span`] through the chain identified by [`Span::chain_id`], choosing
+//! the read path from [`Span::kind`].
+
+use std::cmp::{min, Ordering};
+
+/// Kind of storage backing one sub-block.
+///
+/// The numeric encoding is fixed at the ABI boundary and is shared with the
+/// Java side: `0 = Buffer`, `1 = Uninitialized`, `2 = FileBytes`,
+/// `3 = ByteMapped`, `4 = BitMapped`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SubKind {
+    /// Bytes live in the block's own integer-address-space buffer chain.
+    Buffer,
+    /// Reads return zero bytes; nothing is stored.
+    Uninitialized,
+    /// Bytes live in a `FileBytes` overlay chain.
+    FileBytes,
+    /// Bytes live in the buffer chain of a byte-mapped overlay block.
+    ByteMapped,
+    /// Bytes are addressed through a bit-mapped overlay (one source byte per
+    /// exported bit field, so the mapping is not byte-identical).
+    BitMapped,
+}
+
+impl SubKind {
+    /// Decode the ABI encoding (`0..=4`); any other byte is rejected.
+    pub fn from_u8(value: u8) -> Option<SubKind> {
+        match value {
+            0 => Some(SubKind::Buffer),
+            1 => Some(SubKind::Uninitialized),
+            2 => Some(SubKind::FileBytes),
+            3 => Some(SubKind::ByteMapped),
+            4 => Some(SubKind::BitMapped),
+            _ => None,
+        }
+    }
+}
+
+/// One sub-block of a block image: `byte_len` bytes at `block_offset` inside
+/// the block, stored at offset 0 of chain `chain_id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SubBlock {
+    pub kind: SubKind,
+    pub chain_id: i32,
+    pub byte_len: i64,
+    pub block_offset: i64,
+}
+
+/// One contiguous run of a resolved request, within a single sub-block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    pub kind: SubKind,
+    pub chain_id: i32,
+    pub chain_offset: i64,
+    pub len: i64,
+}
+
+/// Validated, gap-free layout of one block's sub-blocks.
+///
+/// Construction requires the sub-blocks to start at block offset 0 and to
+/// tile the block exactly: any gap, overlap, non-positive length or interior
+/// offset is rejected, so [`BlockImage::resolve`] never has to guess.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockImage {
+    entries: Vec<SubBlock>,
+    byte_len: i64,
+}
+
+impl BlockImage {
+    /// Build a block image from its sub-blocks, in any order.
+    ///
+    /// Entries are sorted by `block_offset`. The layout must start at offset 0
+    /// and be contiguous: for each entry `byte_len > 0`, and each entry begins
+    /// exactly where the previous one ends. A first offset other than 0, an
+    /// overlap, a gap, a non-positive length or an overflowing end are all
+    /// reported as `Err`.
+    pub fn new(mut entries: Vec<SubBlock>) -> Result<BlockImage, String> {
+        entries.sort_by_key(|entry| entry.block_offset);
+        let mut end: i64 = 0;
+        for (index, entry) in entries.iter().enumerate() {
+            if entry.byte_len <= 0 {
+                return Err(format!(
+                    "sub-block {} has non-positive byte_len {}",
+                    index, entry.byte_len
+                ));
+            }
+            if index == 0 && entry.block_offset != 0 {
+                return Err(format!(
+                    "first sub-block starts at block offset {}, expected 0",
+                    entry.block_offset
+                ));
+            }
+            if entry.block_offset != end {
+                return Err(format!(
+                    "sub-block {} starts at block offset {} but the previous sub-block ends at {}",
+                    index, entry.block_offset, end
+                ));
+            }
+            end = end.checked_add(entry.byte_len).ok_or_else(|| {
+                format!(
+                    "block offset overflow after sub-block {} at {}",
+                    index, entry.block_offset
+                )
+            })?;
+        }
+        Ok(BlockImage {
+            entries,
+            byte_len: end,
+        })
+    }
+
+    /// Total block length, i.e. the sum of every `byte_len`.
+    pub fn byte_len(&self) -> i64 {
+        self.byte_len
+    }
+
+    /// The sub-blocks, ordered by `block_offset`.
+    pub fn sub_blocks(&self) -> &[SubBlock] {
+        &self.entries
+    }
+
+    /// Map a block-relative `(offset, len)` request onto chain segments.
+    ///
+    /// The request is clamped to the block end (`min`, the semantics of
+    /// `MemoryBlockDB.java`'s `Math.min`): bytes past the end are silently
+    /// dropped rather than panicking or failing. A zero-length request, or one
+    /// that starts at or past the block end, yields no spans at all — the two
+    /// cases are indistinguishable to the caller and both mean "read nothing".
+    ///
+    /// `offset < 0` and `len < 0` are programming errors and return `Err`.
+    ///
+    /// Spans are returned in ascending block order and never span a sub-block
+    /// boundary; `Uninitialized`, `FileBytes` and the mapped kinds are resolved
+    /// exactly like `Buffer`, and the caller dispatches on [`Span::kind`].
+    pub fn resolve(&self, offset: i64, len: i64) -> Result<Vec<Span>, String> {
+        if offset < 0 {
+            return Err(format!("negative read offset {}", offset));
+        }
+        if len < 0 {
+            return Err(format!("negative read length {}", len));
+        }
+        if len == 0 || offset >= self.byte_len {
+            return Ok(Vec::new());
+        }
+        let remaining_at_start = min(len, self.byte_len - offset);
+
+        // Locate the sub-block containing `offset`; entries are sorted and
+        // contiguous, so a miss means `offset` lies past the block end.
+        let mut index = match self.entries.binary_search_by(|entry| {
+            if entry.block_offset + entry.byte_len <= offset {
+                Ordering::Less
+            } else if entry.block_offset > offset {
+                Ordering::Greater
+            } else {
+                Ordering::Equal
+            }
+        }) {
+            Ok(index) => index,
+            Err(_) => return Ok(Vec::new()),
+        };
+
+        let mut spans = Vec::new();
+        let mut consumed: i64 = 0;
+        while consumed < remaining_at_start && index < self.entries.len() {
+            let entry = &self.entries[index];
+            let chain_offset = offset + consumed - entry.block_offset;
+            let take = min(entry.byte_len - chain_offset, remaining_at_start - consumed);
+            spans.push(Span {
+                kind: entry.kind,
+                chain_id: entry.chain_id,
+                chain_offset,
+                len: take,
+            });
+            consumed += take;
+            index += 1;
+        }
+        Ok(spans)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_single_span() {
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        let spans = img.resolve(10, 20).unwrap();
+        assert_eq!(spans.len(), 1);
+        assert_eq!((spans[0].chain_id, spans[0].chain_offset, spans[0].len), (7, 10, 20));
+    }
+
+    #[test]
+    fn resolve_crosses_boundary() {
+        let img = BlockImage::new(vec![
+            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 50, block_offset: 100 },
+        ]).unwrap();
+        let spans = img.resolve(90, 20).unwrap();
+        assert_eq!(spans.len(), 2);
+        assert_eq!((spans[0].chain_id, spans[0].chain_offset, spans[0].len), (7, 90, 10));
+        assert_eq!((spans[1].chain_id, spans[1].chain_offset, spans[1].len), (8, 0, 10));
+    }
+
+    #[test]
+    fn resolve_clamps_at_block_end() {
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        let spans = img.resolve(95, 100).unwrap();
+        assert_eq!(spans.iter().map(|s| s.len).sum::<i64>(), 5);
+    }
+
+    #[test]
+    fn resolve_rejects_gap_and_overlap() {
+        assert!(BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 5 }]).is_err());
+        assert!(BlockImage::new(vec![
+            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 5 },
+        ]).is_err());
+    }
+
+    #[test]
+    fn resolve_zero_length_writes_nothing() {
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Uninitialized, chain_id: 0, byte_len: 10, block_offset: 0 }]).unwrap();
+        assert!(img.resolve(5, 0).unwrap().is_empty());
+    }
+}
