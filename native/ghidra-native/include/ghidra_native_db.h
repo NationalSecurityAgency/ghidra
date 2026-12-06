@@ -1020,9 +1020,10 @@ GN_API int32_t gn_code_context_get(gn_handle table, int64_t key,
 
 /* ---- multi-range cursors (family 0x02) ----------------------------------
  * ranges is range_count pairs [min0,max0, min1,max1, ...] of inclusive keys,
- * consumed in ascending order; an empty pair (min > max) is skipped. Each
- * cursor visits every record of every range exactly once, in ascending key
- * order, never repeating a key across adjacent ranges. Cursor handles are
+ * consumed in ascending order; an empty pair (min > max) is skipped. Ranges
+ * must be ascending and non-overlapping (the key-range plans produced by
+ * AddressMap are disjoint); an overlapping range visits its keys again. Each
+ * cursor visits every key of every range in ascending order. Cursor handles are
  * (0x02<<56)|(slot<<32)|gen; a table handle passed where a cursor is expected
  * is GN_E_BAD_HANDLE. */
 GN_API int32_t gn_code_inst_iter_open(gn_handle table, const int64_t *ranges,
