@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBLongKeyTableTest" tests="50" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:56:15.785Z" hostname="WZQ" time="9.569">
+  <properties/>
+  <testcase name="testUpdateUndoLongKeyRecords" classname="db.DBLongKeyTableTest" time="0.613"/>
+  <testcase name="testBackwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.223"/>
+  <testcase name="testInsertLongKeyRecordWithNullField" classname="db.DBLongKeyTableTest" time="0.115"/>
+  <testcase name="testDeleteAllLongKeyRecords" classname="db.DBLongKeyTableTest" time="0.213"/>
+  <testcase name="testStoredGetMissingLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testUpdateBigLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.414"/>
+  <testcase name="testGetMissingLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testReverseDeleteIterator" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testInsertLongKeyRecordWithEmptyField" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testGetLongKeyRecordAfter" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testForwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.222"/>
+  <testcase name="testGetLongKeyRecordAtOrAfter" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testShortToLongKeyIteratorTransitionForward" classname="db.DBLongKeyTableTest" time="0.114"/>
+  <testcase name="testDeleteLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testBigBackwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.413"/>
+  <testcase name="testForwardDeleteLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testBigStoredBackwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.514"/>
+  <testcase name="testInsertSingleChainedBufferLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testUpdateLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.111"/>
+  <testcase name="testStoredBackwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.213"/>
+  <testcase name="testStoredLongKeyRandomRecordIterator" classname="db.DBLongKeyTableTest" time="0.212"/>
+  <testcase name="testGetSmallLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testBigStoredRandomLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.514"/>
+  <testcase name="testGetLongKeyRecordAtOrBefore" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testRandomLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.213"/>
+  <testcase name="testForwardLongKeyIterator" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testDeleteLongKeyRangeRecords2" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testBigStoredForwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.416"/>
+  <testcase name="testBigForwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.414"/>
+  <testcase name="testStoredForwardLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.212"/>
+  <testcase name="testGetStoredSmallLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testInsertSmallLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.111"/>
+  <testcase name="testForwardDeleteIterator" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testRandomLongKeyIterator" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testShortToLongKeyIteratorTransitionReverse" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testGetSingleChainedBufferLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testGetStoredSingleChainedBufferLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testGetVeryLargeChainedBuffersLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.114"/>
+  <testcase name="testGetMultChainedBuffersLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testGetStoredVeryLargeChainedBuffersLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testReverseDeleteLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.111"/>
+  <testcase name="testDeleteLongKeyRangeRecords" classname="db.DBLongKeyTableTest" time="0.111"/>
+  <testcase name="testForwardSkippingLongKeyIterator" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testGetStoredMultChainedBuffersLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testUpdateUndoRedoLongKeyRecords" classname="db.DBLongKeyTableTest" time="0.517"/>
+  <testcase name="testInsertMultChainedBuffersLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.113"/>
+  <testcase name="testDeleteLongKeyRangeAllRecords" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testInsertVeryLargeChainedBuffersLongKeyRecord" classname="db.DBLongKeyTableTest" time="0.112"/>
+  <testcase name="testBigRandomLongKeyRecordIterator" classname="db.DBLongKeyTableTest" time="0.414"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_d357ca3e-76fa-4a02-9359-e52b0c729b8a\temp.data
+14:56:16 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:56:16 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_d357ca3e-76fa-4a02-9359-e52b0c729b8a\temp.data\application.log   (LoggingInitialization.java:56) 
+14:56:16 DEBUG Fri Dec 04 14:56:16 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testUpdateUndoLongKeyRecords *****   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:16 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateUndoLongKeyRecords ✓	   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG Fri Dec 04 14:56:16 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:16 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG Fri Dec 04 14:56:16 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testInsertLongKeyRecordWithNullField *****   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:16 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertLongKeyRecordWithNullField ✓	   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG Fri Dec 04 14:56:16 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testDeleteAllLongKeyRecords *****   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:16 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteAllLongKeyRecords ✓	   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG Fri Dec 04 14:56:16 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testStoredGetMissingLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:16 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:16 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredGetMissingLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG Fri Dec 04 14:56:17 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testUpdateBigLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateBigLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG Fri Dec 04 14:56:17 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetMissingLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetMissingLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG Fri Dec 04 14:56:17 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testReverseDeleteIterator *****   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testReverseDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG Fri Dec 04 14:56:17 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testInsertLongKeyRecordWithEmptyField *****   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertLongKeyRecordWithEmptyField ✓	   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG Fri Dec 04 14:56:17 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetLongKeyRecordAfter *****   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetLongKeyRecordAfter ✓	   (AbstractGenericTest.java:121) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:17 DEBUG Fri Dec 04 14:56:17 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG Fri Dec 04 14:56:18 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrAfter *****   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrAfter ✓	   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG Fri Dec 04 14:56:18 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionForward *****   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionForward ✓	   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG Fri Dec 04 14:56:18 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG Fri Dec 04 14:56:18 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testBigBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:18 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:18 DEBUG Fri Dec 04 14:56:18 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testForwardDeleteLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardDeleteLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG Fri Dec 04 14:56:19 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testBigStoredBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigStoredBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG Fri Dec 04 14:56:19 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testInsertSingleChainedBufferLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertSingleChainedBufferLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG Fri Dec 04 14:56:19 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testUpdateLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG Fri Dec 04 14:56:19 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testStoredBackwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:19 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredBackwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:19 DEBUG Fri Dec 04 14:56:19 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testStoredLongKeyRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredLongKeyRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG Fri Dec 04 14:56:20 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetSmallLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetSmallLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG Fri Dec 04 14:56:20 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testBigStoredRandomLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigStoredRandomLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG Fri Dec 04 14:56:20 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrBefore *****   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:20 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetLongKeyRecordAtOrBefore ✓	   (AbstractGenericTest.java:121) 
+14:56:20 DEBUG Fri Dec 04 14:56:20 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testRandomLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testRandomLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG Fri Dec 04 14:56:21 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testForwardLongKeyIterator *****   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardLongKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG Fri Dec 04 14:56:21 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords2 *****   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords2 ✓	   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG Fri Dec 04 14:56:21 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testBigStoredForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:21 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigStoredForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:21 DEBUG Fri Dec 04 14:56:21 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testBigForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG Fri Dec 04 14:56:22 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testStoredForwardLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testStoredForwardLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG Fri Dec 04 14:56:22 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetStoredSmallLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredSmallLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG Fri Dec 04 14:56:22 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testInsertSmallLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertSmallLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG Fri Dec 04 14:56:22 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testForwardDeleteIterator *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG Fri Dec 04 14:56:22 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testRandomLongKeyIterator *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testRandomLongKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG Fri Dec 04 14:56:22 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionReverse *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:22 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testShortToLongKeyIteratorTransitionReverse ✓	   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG Fri Dec 04 14:56:22 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetSingleChainedBufferLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:22 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetSingleChainedBufferLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetStoredSingleChainedBufferLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredSingleChainedBufferLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetVeryLargeChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetVeryLargeChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetMultChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetMultChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetStoredVeryLargeChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredVeryLargeChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testReverseDeleteLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testReverseDeleteLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRangeRecords ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testForwardSkippingLongKeyIterator *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testForwardSkippingLongKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG Fri Dec 04 14:56:23 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testGetStoredMultChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:23 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testGetStoredMultChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG Fri Dec 04 14:56:24 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testUpdateUndoRedoLongKeyRecords *****   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testUpdateUndoRedoLongKeyRecords ✓	   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG Fri Dec 04 14:56:24 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testInsertMultChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertMultChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG Fri Dec 04 14:56:24 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testDeleteLongKeyRangeAllRecords *****   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testDeleteLongKeyRangeAllRecords ✓	   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG Fri Dec 04 14:56:24 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testInsertVeryLargeChainedBuffersLongKeyRecord *****   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:24 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testInsertVeryLargeChainedBuffersLongKeyRecord ✓	   (AbstractGenericTest.java:121) 
+14:56:24 DEBUG Fri Dec 04 14:56:24 JST 2026
+***** STARTING Test: DBLongKeyTableTest - testBigRandomLongKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+14:56:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:25 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:25 DEBUG 	✓ PASSED Test: DBLongKeyTableTest - testBigRandomLongKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

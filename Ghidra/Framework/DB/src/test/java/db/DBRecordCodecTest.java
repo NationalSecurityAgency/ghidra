@@ -185,6 +185,127 @@ public class DBRecordCodecTest {
 		assertArrayEquals(testBuf.toByteArray(), body);
 	}
 
+	/**
+	 * The zero-copy decode reads the exact same bytes from a native segment as
+	 * from a byte array, including every field encoding.
+	 */
+	@Test
+	public void testDecodeFromNativeSegmentMatchesArrayDecode() throws IOException {
+		DBRecord rec = ALL_FIELDS.createRecord(91);
+		rec.setByteValue(0, (byte) 0x81);
+		rec.setShortValue(1, (short) 0x1234);
+		rec.setIntValue(2, 0x12345678);
+		rec.setLongValue(3, 0x0102030405060708L);
+		rec.setString(4, "segment-\u6f22\u5b57");
+		rec.setBinaryData(5, new byte[] { 0, 1, 2, (byte) 0xff });
+		rec.setBooleanValue(6, true);
+		rec.setBinaryData(7, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 });
+		byte[] body = DBRecordCodec.encode(ALL_FIELDS, rec);
+
+		DBRecord expected = DBRecordCodec.decode(ALL_FIELDS, 91, body);
+		try (java.lang.foreign.Arena arena = java.lang.foreign.Arena.ofConfined()) {
+			java.lang.foreign.MemorySegment segment = arena.allocate(body.length);
+			java.lang.foreign.MemorySegment.copy(java.lang.foreign.MemorySegment.ofArray(body),
+				0, segment, 0, body.length);
+
+			DBRecord actual = DBRecordCodec.decode(ALL_FIELDS, 91, segment, 0, body.length);
+			assertEquals(91, actual.getKey());
+			for (int i = 0; i < ALL_FIELDS.getFieldCount(); i++) {
+				assertEquals("column " + i, expected.getFieldValue(i), actual.getFieldValue(i));
+			}
+			assertThrows(IOException.class,
+				() -> DBRecordCodec.decode(ALL_FIELDS, 91, segment, 1, body.length));
+		}
+	}
+
+	@Test
+	public void testDecodeSliceHonorsOffsetAndLength() throws IOException {
+		DBRecord rec = ALL_FIELDS.createRecord(81);
+		rec.setByteValue(0, (byte) 0x91);
+		rec.setShortValue(1, (short) -1234);
+		rec.setIntValue(2, 0x10203040);
+		rec.setLongValue(3, -0x0102030405060708L);
+		rec.setString(4, "slice-\u6f22\u5b57");
+		rec.setBinaryData(5, new byte[] { 0, -1, 42 });
+		rec.setBooleanValue(6, true);
+		rec.setBinaryData(7, new byte[] { 9, 8, 7, 6, 5, 4, 3, 2, 1, 0 });
+		byte[] body = DBRecordCodec.encode(ALL_FIELDS, rec);
+
+		byte[] wrapped = new byte[body.length + 13];
+		Arrays.fill(wrapped, (byte) 0x5a);
+		System.arraycopy(body, 0, wrapped, 5, body.length);
+
+		DBRecord dec = DBRecordCodec.decode(ALL_FIELDS, 81, wrapped, 5, body.length);
+
+		assertEquals(81, dec.getKey());
+		for (int i = 0; i < ALL_FIELDS.getFieldCount(); i++) {
+			assertEquals("column " + i, rec.getFieldValue(i), dec.getFieldValue(i));
+		}
+	}
+
+	@Test
+	public void testDecodeSliceRejectsNullAndInvalidRanges() throws IOException {
+		DBRecord rec = ALL_FIELDS.createRecord(82);
+		rec.setIntValue(2, 17);
+		byte[] body = DBRecordCodec.encode(ALL_FIELDS, rec);
+
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, (byte[]) null, 0, 0));
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, body, -1, body.length));
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, body, 0, -1));
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, body, body.length + 1, 0));
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, body, body.length, 1));
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, body, Integer.MAX_VALUE, 1));
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, body, 0, body.length - 1));
+
+		byte[] withTrailingByte = Arrays.copyOf(body, body.length + 1);
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.decode(ALL_FIELDS, 82, withTrailingByte, 0, withTrailingByte.length));
+	}
+
+	@Test
+	public void testEncodeIntoCallerBufferReturnsExactLength() throws IOException {
+		DBRecord rec = ALL_FIELDS.createRecord(83);
+		rec.setIntValue(2, -70000);
+		rec.setString(4, "caller-buffer");
+		rec.setBinaryData(5, new byte[] { 4, 5, 6 });
+		TestBuffer expectedBuffer = new TestBuffer(rec.length());
+		rec.write(expectedBuffer, 0);
+		byte[] expected = expectedBuffer.toByteArray();
+
+		byte[] out = new byte[rec.length() + 17];
+		Arrays.fill(out, (byte) 0x33);
+		int written = DBRecordCodec.encode(ALL_FIELDS, rec, out);
+
+		assertEquals(expected.length, written);
+		assertArrayEquals(expected, Arrays.copyOfRange(out, 0, written));
+		for (int i = written; i < out.length; i++) {
+			assertEquals("bytes after the record must be untouched", (byte) 0x33, out[i]);
+		}
+	}
+
+	@Test
+	public void testEncodeRejectsNullAndShortCallerBuffer() throws IOException {
+		DBRecord rec = ALL_FIELDS.createRecord(84);
+		rec.setString(4, "not-partially-written");
+
+		assertThrows(IOException.class, () -> DBRecordCodec.encode(ALL_FIELDS, rec, null));
+
+		byte[] shortBuffer = new byte[rec.length() - 1];
+		Arrays.fill(shortBuffer, (byte) 0x44);
+		byte[] before = shortBuffer.clone();
+		assertThrows(IOException.class,
+			() -> DBRecordCodec.encode(ALL_FIELDS, rec, shortBuffer));
+		assertArrayEquals("capacity failure must not partially overwrite the caller buffer",
+			before, shortBuffer);
+	}
+
 	@Test
 	public void testDirtyCleared() throws IOException {
 		DBRecord rec = ALL_FIELDS.createRecord(4);

@@ -1,0 +1,130 @@
+{
+  "source": "throwaway JFR profiling run, not G6 evidence",
+  "topAllocationSites": [
+    {
+      "site": "db.buffers.BufferMgr.getBuffer",
+      "sampledMiB": 10838.828,
+      "samples": 13152
+    },
+    {
+      "site": "db.NativeTableStorage$NativeRecordIterator.decodePage",
+      "sampledMiB": 2429.024,
+      "samples": 4691
+    },
+    {
+      "site": "java.util.Arrays.copyOf",
+      "sampledMiB": 653.586,
+      "samples": 1320
+    },
+    {
+      "site": "java.util.regex.Matcher.<init>",
+      "sampledMiB": 180.474,
+      "samples": 269
+    },
+    {
+      "site": "java.util.regex.Pattern.matcher",
+      "sampledMiB": 152.668,
+      "samples": 230
+    },
+    {
+      "site": "java.lang.Long.valueOf",
+      "sampledMiB": 146.091,
+      "samples": 237
+    },
+    {
+      "site": "java.util.Arrays.copyOfRange",
+      "sampledMiB": 109.676,
+      "samples": 245
+    },
+    {
+      "site": "ghidra.program.model.address.GenericAddressSpace.getUncheckedAddress",
+      "sampledMiB": 97.095,
+      "samples": 196
+    },
+    {
+      "site": "db.DBRecordCodec.encode",
+      "sampledMiB": 96.39,
+      "samples": 130
+    },
+    {
+      "site": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend.readDecodedInstruction",
+      "sampledMiB": 82.941,
+      "samples": 193
+    },
+    {
+      "site": "java.util.regex.IntHashSet.<init>",
+      "sampledMiB": 82.4,
+      "samples": 112
+    },
+    {
+      "site": "jdk.internal.foreign.SegmentFactories.makeNativeSegmentUnchecked",
+      "sampledMiB": 81.989,
+      "samples": 192
+    },
+    {
+      "site": "db.NodeMgr.getFixedKeyNode",
+      "sampledMiB": 75.823,
+      "samples": 38
+    },
+    {
+      "site": "java.util.ArrayList.grow",
+      "sampledMiB": 69.451,
+      "samples": 149
+    },
+    {
+      "site": "db.LongField.newField",
+      "sampledMiB": 67.562,
+      "samples": 100
+    },
+    {
+      "site": "ghidra.program.model.pcode.LinkedByteBuffer.<init>",
+      "sampledMiB": 63.776,
+      "samples": 173
+    },
+    {
+      "site": "db.NativeTableStorage.iterator",
+      "sampledMiB": 55.814,
+      "samples": 113
+    },
+    {
+      "site": "jdk.internal.foreign.NativeMemorySegmentImpl.dup",
+      "sampledMiB": 54.071,
+      "samples": 137
+    },
+    {
+      "site": "db.FixedKeyRecordNode.getKey",
+      "sampledMiB": 53.088,
+      "samples": 67
+    },
+    {
+      "site": "java.lang.StringLatin1.newString",
+      "sampledMiB": 51.338,
+      "samples": 93
+    },
+    {
+      "site": "ghidra.program.model.address.GenericAddressSpace.getAddressInThisSpaceOnly",
+      "sampledMiB": 49.139,
+      "samples": 104
+    },
+    {
+      "site": "java.util.regex.Pattern.compile",
+      "sampledMiB": 48.107,
+      "samples": 112
+    },
+    {
+      "site": "ghidra.app.util.bin.FileByteProvider.readBytes",
+      "sampledMiB": 47.522,
+      "samples": 72
+    },
+    {
+      "site": "db.Schema.createRecord",
+      "sampledMiB": 47.25,
+      "samples": 91
+    },
+    {
+      "site": "java.util.regex.Matcher.toMatchResult",
+      "sampledMiB": 45.948,
+      "samples": 65
+    }
+  ]
+}

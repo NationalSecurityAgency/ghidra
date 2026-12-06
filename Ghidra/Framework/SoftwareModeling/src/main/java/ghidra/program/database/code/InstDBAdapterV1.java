@@ -87,6 +87,16 @@ class InstDBAdapterV1 extends InstDBAdapter {
 		return it.next();
 	}
 
+	@Override
+	DBRecord getRecordAtOrAfter(long key) throws IOException {
+		return instTable.getRecordAtOrAfter(key);
+	}
+
+	@Override
+	DBRecord getRecordBefore(long key) throws IOException {
+		return instTable.getRecordBefore(key);
+	}
+
 	/**
 	 * @see ghidra.program.database.code.InstDBAdapter#getRecord(long)
 	 */
@@ -108,8 +118,7 @@ class InstDBAdapterV1 extends InstDBAdapter {
 	 */
 	@Override
 	DBRecord getRecordAfter(Address addr) throws IOException {
-		AddressKeyRecordIterator it = new AddressKeyRecordIterator(instTable, addrMap, addr, false);
-		return it.next();
+		return AddressKeyRecordIterator.getRecordAfter(instTable, addrMap, addr);
 	}
 
 	/**
@@ -117,8 +126,7 @@ class InstDBAdapterV1 extends InstDBAdapter {
 	 */
 	@Override
 	DBRecord getRecordBefore(Address addr) throws IOException {
-		AddressKeyRecordIterator it = new AddressKeyRecordIterator(instTable, addrMap, addr, true);
-		return it.previous();
+		return AddressKeyRecordIterator.getRecordBefore(instTable, addrMap, addr);
 	}
 
 	/**

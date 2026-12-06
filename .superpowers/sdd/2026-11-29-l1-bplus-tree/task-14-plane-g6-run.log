@@ -1,0 +1,112 @@
+warning: unused import: `Cell`
+ --> src\db\btree\leaf_var.rs:3:17
+  |
+3 | use std::cell::{Cell, RefCell};
+  |                 ^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `is_consistent` is never used
+    --> src\db\btree\engine.rs:1063:15
+     |
+1063 | pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `is_consistent` is never used
+   --> src\db\btree\stats.rs:402:15
+    |
+402 | pub(super) fn is_consistent(engine: &mut Engine) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `open` is never used
+   --> src\db\chained.rs:648:4
+    |
+648 | fn open() -> Bm {
+    |    ^^^^
+
+warning: function `create_raw` is never used
+   --> src\db\chained.rs:652:4
+    |
+652 | fn create_raw(bm: &mut Bm, bytes: &[u8]) -> i32 {
+    |    ^^^^^^^^^^
+
+warning: function `data_node` is never used
+   --> src\db\chained.rs:660:4
+    |
+660 | fn data_node(size: i32, xor: bool, payload: &[u8]) -> Vec<u8> {
+    |    ^^^^^^^^^
+
+warning: function `index_node` is never used
+   --> src\db\chained.rs:673:4
+    |
+673 | fn index_node(buffer_size: usize, size: i32, xor: bool, next_id: i32, data_ids: &[i32]) -> Vec<u8> {
+    |    ^^^^^^^^^^
+
+warning: `ghidra_native` (lib) generated 7 warnings (run `cargo fix --lib -p ghidra_native` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 0.02s
+
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :DB:compileJava UP-TO-DATE
+> Task :DB:processResources NO-SOURCE
+> Task :DB:classes UP-TO-DATE
+> Task :DB:jar
+> Task :Gui:compileJava UP-TO-DATE
+> Task :Help:compileJava UP-TO-DATE
+> Task :Docking:compileJava UP-TO-DATE
+> Task :FileSystem:compileJava UP-TO-DATE
+> Task :Graph:compileJava UP-TO-DATE
+> Task :Project:compileJava UP-TO-DATE
+> Task :SoftwareModeling:generateGrammarSource UP-TO-DATE
+> Task :SoftwareModeling:compileJava UP-TO-DATE
+> Task :SoftwareModeling:processResources UP-TO-DATE
+> Task :SoftwareModeling:classes UP-TO-DATE
+> Task :SoftwareModeling:jar UP-TO-DATE
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1btree/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 7s
+14 actionable tasks: 1 executed, 13 up-to-date
+
+
+G6_ROUND round=1 mode=java import=32.255 open=17.169
+G6_ROUND round=1 mode=native import=52.423 open=18.173
+G6_ROUND round=2 mode=java import=33.229 open=17.171
+G6_ROUND round=2 mode=native import=54.433 open=18.176
+G6 cycle threshold failed: OFF=32.255 ON=52.423 delta=20.168 pct=62.5267400403038 limits=2.1s,5%
+At D:\prog\github\ghidra-l1btree\docs\programdb\tools\run-l1-btree-g6.ps1:162 char:9
++         throw "G6 cycle threshold failed: OFF=$Off ON=$On delta=$delt ...
++         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (G6 cycle thresh... limits=2.1s,5%:String) [], RuntimeException
+    + FullyQualifiedErrorId : G6 cycle threshold failed: OFF=32.255 ON=52.423 delta=20.168 pct=62.5267400403038 limits 
+   =2.1s,5%
+ 

@@ -1,0 +1,19 @@
+   Compiling ghidra_native v0.1.0 (D:\prog\github\ghidra-l1btree\native\ghidra-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.77s
+     Running unittests src\lib.rs (target\debug\build\ghidra_native/17d106901267c665\out\ghidra_native-17d106901267c665.exe)
+
+running 1 test
+
+thread 'db::btree::tests::variable_leaf::oversized_update_in_left_half_reinserts_without_losing_neighbors' (1704) panicked at src\db\btree\tests.rs:1172:74:
+variable put: -101
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test db::btree::tests::variable_leaf::oversized_update_in_left_half_reinserts_without_losing_neighbors ... FAILED
+
+failures:
+
+failures:
+    db::btree::tests::variable_leaf::oversized_update_in_left_half_reinserts_without_losing_neighbors
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 333 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

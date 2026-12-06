@@ -1,0 +1,1 @@
+C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/run-l1-btree-recovery.ps1 -Evidence D:/prog/github/ghidra-l1btree/docs/programdb/evidence/l1-btree/recovery

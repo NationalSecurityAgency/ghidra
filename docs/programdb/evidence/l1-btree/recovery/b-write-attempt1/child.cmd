@@ -1,0 +1,3 @@
+@echo off
+call "D:\prog\github\ghidra\Ghidra\RuntimeScripts\support\analyzeHeadless.bat" "D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\b-write-attempt1\project" "proj1" "-noanalysis" "-scriptPath" "D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\ghidra_scripts;D:\prog\github\ghidra-l1btree\docs\programdb\tools" "-process" "WinHelloCPP.exe" "-postScript" "B2CrashRecoveryDriver.java" "-runDir" "D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\b-write-attempt1" "-mode" "ab-write" "-comment" "B2-E1" "-expectNative" "true" "-slot" "B"
+exit /b %errorlevel%

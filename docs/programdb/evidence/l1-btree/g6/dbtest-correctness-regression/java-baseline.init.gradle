@@ -1,0 +1,51 @@
+/*
+ * Java-baseline variant of native-table-real.init.gradle.
+ *
+ * Same DLL path and build-id resource as the native gate, so nativeAvailable()
+ * is true and no test is skipped for a missing DLL. The three switches stay
+ * false, so every product path runs the Java implementation.
+ */
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int n
+        while ((n = input.read(buffer)) > 0) {
+            md.update(buffer, 0, n)
+        }
+    }
+    md.digest().collect { String.format('%02x', it) }.join('')
+}
+
+allprojects { p ->
+    def testDll = p.rootProject.file(p.findProperty('l1.btree.dll') ?:
+        'native/ghidra-native/target-l1table/release/ghidra_native.dll')
+    def driver = p.rootProject.file('docs/programdb/tools/BTreeCrossOpenDriver.java')
+    def lifecycleDriver = p.rootProject.file(
+        'Ghidra/Framework/DB/src/test/java/db/NativeTablePersistenceTest.java')
+    p.tasks.withType(Test).configureEach { t ->
+        t.systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'false'
+        t.systemProperty 'ghidra.db.nativeManaged.enabled', 'false'
+        t.systemProperty 'ghidra.db.nativeTable.enabled', 'false'
+        t.systemProperty 'ghidra.db.nativeBufferMgr.dll', testDll.absolutePath
+        t.systemProperty 'ghidra.db.nativeTable.dll', testDll.absolutePath
+        t.systemProperty 'ghidra.db.native.buffers.dll', testDll.absolutePath
+        t.systemProperty 'l1.btree.driver', driver.absolutePath
+        t.systemProperty 'l1.btree.lifecycleDriver', lifecycleDriver.absolutePath
+
+        t.doFirst {
+            t.systemProperty 'l1.btree.driverClasspath', p.sourceSets.test.runtimeClasspath.asPath
+            if (!testDll.isFile()) {
+                throw new GradleException('release DLL missing: ' + testDll)
+            }
+            def resourceDir = new File(p.projectDir, 'build/resources/main')
+            resourceDir.mkdirs()
+            new File(resourceDir, 'ghidra_native_build.properties').text =
+                'ghidra.native.kernel.sha256=' + sha256(testDll) + '\n'
+        }
+        t.testLogging {
+            showStandardStreams = true
+            events 'passed', 'failed', 'skipped'
+        }
+    }
+}

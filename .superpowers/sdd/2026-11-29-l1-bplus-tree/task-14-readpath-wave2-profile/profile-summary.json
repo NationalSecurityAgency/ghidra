@@ -1,0 +1,146 @@
+{
+  "beforeHead": "f69a9fde06933bfa7684bf9d3e512c732ce983de",
+  "head": "90533d383a036520315544b96606b86d3fe4f158",
+  "diagnosticOnly": true,
+  "jfrUsedForAcceptance": false,
+  "jfrInG6Evidence": false,
+  "corpus": "WinHelloCPP.exe",
+  "corpusSha256": "7A98A934DE5F578C3A547AF873221B221D037BAFA87CEEE71DD4F089DD228202",
+  "harness": {
+    "path": "build/task14-readpath-wave2-profile.ps1",
+    "sha256": "D6BA67961C6104B4E89C15711DFBED887EA854CD7D756CA097870042DE836987",
+    "note": "Scratch, gitignored copy of build/task14-readpath-wave1-profile.ps1 with only the work/evidence labels changed; verification and restore semantics are unchanged. Not committed."
+  },
+  "runtimeBefore": [
+    {
+      "path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\DB\\build\\libs\\DB.jar",
+      "sha256": "EB505F9462D7A33726C8EE551B5AC379E7426A480AF9205FD2D6CDABDAC19FE7",
+      "length": 447560
+    },
+    {
+      "path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar",
+      "sha256": "0FD43F18512305411D6A8DAC434DC5FE46E4A572E2EFBF67530D20A23EC02E0B",
+      "length": 4951247
+    },
+    {
+      "path": "D:\\prog\\github\\ghidra-l1btree\\native\\ghidra-native\\target-l1table\\release\\ghidra_native.dll",
+      "sha256": "060A14CC9AE265DCE368AB159B949C522A0C09A196F69EA8AF3815925CC584B0",
+      "length": 843264
+    }
+  ],
+  "runtimeAfter": [
+    {
+      "path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\DB\\build\\libs\\DB.jar",
+      "sha256": "36905272BFAFE960C0CBAA1C7A2EDC2FED6CB49981C4511C5468421F2D3816BB",
+      "length": 447560
+    },
+    {
+      "path": "D:\\prog\\github\\ghidra-l1btree\\Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar",
+      "sha256": "0FD43F18512305411D6A8DAC434DC5FE46E4A572E2EFBF67530D20A23EC02E0B",
+      "length": 4951247
+    },
+    {
+      "path": "D:\\prog\\github\\ghidra-l1btree\\native\\ghidra-native\\target-l1table\\release\\ghidra_native.dll",
+      "sha256": "96B31C6707476B7CDD34CAAFA31864968378531F233A5F4C52E34DAE442DC89D",
+      "length": 844800
+    }
+  ],
+  "runs": {
+    "before": {
+      "off": {
+        "wallSeconds": 34.318,
+        "gcPauseSeconds": 0.687167,
+        "gcOperationSeconds": 1.936913,
+        "gcCount": 39,
+        "sampledAllocationGiB": 2.992148,
+        "mainCpuSamples": 1128,
+        "mainNativeCpuPercent": 14.273
+      },
+      "on": {
+        "wallSeconds": 51.533,
+        "gcPauseSeconds": 1.0876,
+        "gcOperationSeconds": 4.62272,
+        "gcCount": 59,
+        "sampledAllocationGiB": 6.384104,
+        "mainCpuSamples": 1112,
+        "mainNativeCpuPercent": 29.047,
+        "nativeTableInclusiveCpuSamples": 262,
+        "nativeTableInclusiveCpuPercent": 23.561,
+        "openAtNativeSamples": 89,
+        "openAtNativePercent": 8.004
+      }
+    },
+    "after": {
+      "off": {
+        "wallSeconds": 32.301,
+        "gcPauseSeconds": 0.659085,
+        "gcOperationSeconds": 1.434858,
+        "gcCount": 43,
+        "sampledAllocationGiB": 2.981788,
+        "mainCpuSamples": 1114,
+        "mainNativeCpuPercent": 14.542
+      },
+      "on": {
+        "wallSeconds": 47.376,
+        "gcPauseSeconds": 0.970506,
+        "gcOperationSeconds": 3.676694,
+        "gcCount": 55,
+        "sampledAllocationGiB": 6.422599,
+        "mainCpuSamples": 1401,
+        "mainNativeCpuPercent": 33.048,
+        "nativeTableInclusiveCpuSamples": 336,
+        "nativeTableInclusiveCpuPercent": 23.983,
+        "openAtNativeSamples": 136,
+        "openAtNativePercent": 9.707
+      }
+    }
+  },
+  "inclusiveCpuMethod": "Counted main-thread jdk.ExecutionSample/jdk.NativeMethodSample events whose stack contains a db/NativeTableStorage frame (inclusive CPU) or a *.openAt frame, divided by the run's main-thread sample count. Raw cpu.json recordings are under {before,after}/{off,on}-analysis/.",
+  "allocationOn": {
+    "before": {
+      "nativeTableByteArraySamples": 5564,
+      "nativeTableByteArraySampledGiB": 2.776766,
+      "nativeTableLongArraySamples": 974,
+      "nativeTableLongArraySampledGiB": 0.520433,
+      "nativeTableIntArraySamples": 466,
+      "nativeTableIntArraySampledGiB": 0.344976,
+      "nativeRecordIteratorSamples": 64,
+      "nativeRecordIteratorSampledGiB": 0.07269
+    },
+    "after": {
+      "nativeTableByteArraySamples": 6094,
+      "nativeTableByteArraySampledGiB": 3.027177,
+      "nativeTableLongArraySamples": 705,
+      "nativeTableLongArraySampledGiB": 0.345889,
+      "nativeTableIntArraySamples": 623,
+      "nativeTableIntArraySampledGiB": 0.306154,
+      "nativeRecordIteratorSamples": 116,
+      "nativeRecordIteratorSampledGiB": 0.055748
+    }
+  },
+  "comparison": {
+    "offWallDeltaSeconds": -2.017,
+    "offWallDeltaPercent": -5.877,
+    "onWallDeltaSeconds": -4.157,
+    "onWallDeltaPercent": -8.067,
+    "onGcPauseDeltaSeconds": -0.117094,
+    "onGcOperationDeltaSeconds": -0.946026,
+    "onSampledAllocationDeltaGiB": 0.038495,
+    "nativeTableInclusiveCpuPercentDelta": 0.422,
+    "openAtNativePercentDelta": 1.703,
+    "interpretation": "Single before/after diagnostic pair. ON wall time and GC pause were lower after wave 2, but the OFF control also moved (-5.877%), main-thread CPU sample counts differ (1112 vs 1401), and total sampled allocation was flat to slightly higher. JFR sampling is not G6 evidence; only the unchanged G6 gate can decide the import cycle."
+  },
+  "cleanliness": {
+    "beforePerformanceWorktreeTrackedDiffEmpty": true,
+    "afterPerformanceWorktreeTrackedDiffEmpty": true,
+    "mainTrackedDiffEmpty": true,
+    "temporarySourceInstrumentationRemoved": true,
+    "buildJfrDllAndTargetArtifactsCommitted": false
+  },
+  "concerns": [
+    "Run-to-run noise dominates a single pair: the OFF control moved by -2.017 s (-5.877%) even though the OFF path does not execute the changed cursor code.",
+    "ON main-thread CPU sample counts differ between the runs (1112 before, 1401 after), so inclusive CPU percentages are not comparable as rates.",
+    "Java sampled allocation does not observe the removed Rust traversal allocations directly; total ON sampled allocation stayed at about 6.39 GiB.",
+    "These JFR numbers are diagnostic only and are excluded from G6 evidence."
+  ]
+}

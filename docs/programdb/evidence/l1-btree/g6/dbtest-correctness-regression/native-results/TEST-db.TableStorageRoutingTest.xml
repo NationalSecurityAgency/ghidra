@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.TableStorageRoutingTest" tests="22" skipped="3" failures="0" errors="0" timestamp="2026-12-04T05:46:47.056Z" hostname="WZQ" time="2.88">
+  <properties/>
+  <testcase name="testRebuildIteratesNativeStorage" classname="db.TableStorageRoutingTest" time="0.503"/>
+  <testcase name="testRangeDeleteAndDeleteAll" classname="db.TableStorageRoutingTest" time="0.115"/>
+  <testcase name="testStatisticsAndConsistencyRouteToStorage" classname="db.TableStorageRoutingTest" time="0.114"/>
+  <testcase name="testNativeFailureDoesNotFallBack" classname="db.TableStorageRoutingTest" time="0.114"/>
+  <testcase name="testAddIndexKeepsNativeStorage" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <testcase name="testRebuildKeepsCountForRoutedWrites" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <testcase name="testTableRecordChangedKeepsNativeStorage" classname="db.TableStorageRoutingTest" time="0.112"/>
+  <testcase name="testDeleteUpdatesCountAndRoot" classname="db.TableStorageRoutingTest" time="0.111"/>
+  <testcase name="testCloseReleasesNativeStorage" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <testcase name="testRebuildKeepsMaxKeyForRoutedWrites" classname="db.TableStorageRoutingTest" time="0.112"/>
+  <testcase name="testGetAndHasRouteToStorage" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <testcase name="testResetNativeStoragesOnlyWhenHandleChanges" classname="db.TableStorageRoutingTest" time="0.115">
+    <skipped message="org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.TableStorageRoutingTest.testResetNativeStoragesOnlyWhenHandleChanges(TableStorageRoutingTest.java:728)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testPutUpdatesCountMaxAndRoot" classname="db.TableStorageRoutingTest" time="0.114"/>
+  <testcase name="testUnsupportedSchemaFallsBack" classname="db.TableStorageRoutingTest" time="0.112">
+    <skipped message="org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.TableStorageRoutingTest.testUnsupportedSchemaFallsBack(TableStorageRoutingTest.java:772)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testPositionedReadsUseIterator" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <testcase name="testFailedSelectionDoesNotFallBack" classname="db.TableStorageRoutingTest" time="0.112"/>
+  <testcase name="testInvalidateClosesStorageAndBlocksReselection" classname="db.TableStorageRoutingTest" time="0.111"/>
+  <testcase name="testDeleteAllClearsRootEvenWhenStorageKeepsOne" classname="db.TableStorageRoutingTest" time="0.112"/>
+  <testcase name="testSaveAsKeepsStorageWhenNativeHandleIsUnchanged" classname="db.TableStorageRoutingTest" time="0.113">
+    <skipped message="org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.TableStorageRoutingTest.testSaveAsKeepsStorageWhenNativeHandleIsUnchanged(TableStorageRoutingTest.java:750)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testIndexHooksBeforeStorageMutation" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <testcase name="testReloadResetsStorage" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <testcase name="testNativeIteratorRelocatesAfterSameTableWrite" classname="db.TableStorageRoutingTest" time="0.113"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_87d5fc53-10ad-4d85-acc8-1c1c5c483602\temp.data
+14:46:47 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:46:47 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_87d5fc53-10ad-4d85-acc8-1c1c5c483602\temp.data\application.log   (LoggingInitialization.java:56) 
+14:46:47 DEBUG Fri Dec 04 14:46:47 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testRebuildIteratesNativeStorage *****   (AbstractGenericTest.java:121) 
+14:46:47 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:360) 
+14:46:47 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:316) 
+14:46:47 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000   (NativeTableStorage.java:703) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:47 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testRebuildIteratesNativeStorage ✓	   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG Fri Dec 04 14:46:47 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testRangeDeleteAndDeleteAll *****   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:47 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testRangeDeleteAndDeleteAll ✓	   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG Fri Dec 04 14:46:47 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testStatisticsAndConsistencyRouteToStorage *****   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:47 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testStatisticsAndConsistencyRouteToStorage ✓	   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG Fri Dec 04 14:46:47 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testNativeFailureDoesNotFallBack *****   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:47 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testNativeFailureDoesNotFallBack ✓	   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG Fri Dec 04 14:46:47 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testAddIndexKeepsNativeStorage *****   (AbstractGenericTest.java:121) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=33   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testAddIndexKeepsNativeStorage ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testRebuildKeepsCountForRoutedWrites *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testRebuildKeepsCountForRoutedWrites ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testTableRecordChangedKeepsNativeStorage *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testTableRecordChangedKeepsNativeStorage ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testDeleteUpdatesCountAndRoot *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testDeleteUpdatesCountAndRoot ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testCloseReleasesNativeStorage *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testCloseReleasesNativeStorage ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testRebuildKeepsMaxKeyForRoutedWrites *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testRebuildKeepsMaxKeyForRoutedWrites ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testGetAndHasRouteToStorage *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testGetAndHasRouteToStorage ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testResetNativeStoragesOnlyWhenHandleChanges *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=27   (BufferMgr.java:656) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testPutUpdatesCountMaxAndRoot *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:48 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testPutUpdatesCountMaxAndRoot ✓	   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG Fri Dec 04 14:46:48 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testUnsupportedSchemaFallsBack *****   (AbstractGenericTest.java:121) 
+14:46:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testPositionedReadsUseIterator *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:49 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testPositionedReadsUseIterator ✓	   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testFailedSelectionDoesNotFallBack *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=27   (BufferMgr.java:656) 
+14:46:49 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testFailedSelectionDoesNotFallBack ✓	   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testInvalidateClosesStorageAndBlocksReselection *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:49 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testInvalidateClosesStorageAndBlocksReselection ✓	   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testDeleteAllClearsRootEvenWhenStorageKeepsOne *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:49 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testDeleteAllClearsRootEvenWhenStorageKeepsOne ✓	   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testSaveAsKeepsStorageWhenNativeHandleIsUnchanged *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testIndexHooksBeforeStorageMutation *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=41   (BufferMgr.java:656) 
+14:46:49 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testIndexHooksBeforeStorageMutation ✓	   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testReloadResetsStorage *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=34   (BufferMgr.java:656) 
+14:46:49 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testReloadResetsStorage ✓	   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG Fri Dec 04 14:46:49 JST 2026
+***** STARTING Test: TableStorageRoutingTest - testNativeIteratorRelocatesAfterSameTableWrite *****   (AbstractGenericTest.java:121) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:49 DEBUG 	✓ PASSED Test: TableStorageRoutingTest - testNativeIteratorRelocatesAfterSameTableWrite ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

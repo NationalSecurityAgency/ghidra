@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBLongKeyChainedBufferUseTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:56:14.288Z" hostname="WZQ" time="0.973">
+  <properties/>
+  <testcase name="testNodeUpdateBigToSmall" classname="db.DBLongKeyChainedBufferUseTest" time="0.4"/>
+  <testcase name="testNodeUpdateSmallToBig" classname="db.DBLongKeyChainedBufferUseTest" time="0.115"/>
+  <testcase name="testNodeFillBig" classname="db.DBLongKeyChainedBufferUseTest" time="0.114"/>
+  <testcase name="testNodeFillSmall" classname="db.DBLongKeyChainedBufferUseTest" time="0.114"/>
+  <testcase name="testNodeUpdateBigToReallyBig" classname="db.DBLongKeyChainedBufferUseTest" time="0.112"/>
+  <testcase name="testNodeUpdateReallyBigToReallyBig" classname="db.DBLongKeyChainedBufferUseTest" time="0.114"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_145a39b8-ef45-42c5-a020-b2624aef1e99\temp.data
+14:56:14 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:56:14 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_145a39b8-ef45-42c5-a020-b2624aef1e99\temp.data\application.log   (LoggingInitialization.java:56) 
+14:56:14 DEBUG Fri Dec 04 14:56:14 JST 2026
+***** STARTING Test: DBLongKeyChainedBufferUseTest - testNodeUpdateBigToSmall *****   (AbstractGenericTest.java:121) 
+14:56:14 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:14 DEBUG 	✓ PASSED Test: DBLongKeyChainedBufferUseTest - testNodeUpdateBigToSmall ✓	   (AbstractGenericTest.java:121) 
+14:56:14 DEBUG Fri Dec 04 14:56:14 JST 2026
+***** STARTING Test: DBLongKeyChainedBufferUseTest - testNodeUpdateSmallToBig *****   (AbstractGenericTest.java:121) 
+14:56:14 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:14 DEBUG 	✓ PASSED Test: DBLongKeyChainedBufferUseTest - testNodeUpdateSmallToBig ✓	   (AbstractGenericTest.java:121) 
+14:56:14 DEBUG Fri Dec 04 14:56:14 JST 2026
+***** STARTING Test: DBLongKeyChainedBufferUseTest - testNodeFillBig *****   (AbstractGenericTest.java:121) 
+14:56:14 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:14 DEBUG 	✓ PASSED Test: DBLongKeyChainedBufferUseTest - testNodeFillBig ✓	   (AbstractGenericTest.java:121) 
+14:56:14 DEBUG Fri Dec 04 14:56:14 JST 2026
+***** STARTING Test: DBLongKeyChainedBufferUseTest - testNodeFillSmall *****   (AbstractGenericTest.java:121) 
+14:56:14 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG 	✓ PASSED Test: DBLongKeyChainedBufferUseTest - testNodeFillSmall ✓	   (AbstractGenericTest.java:121) 
+14:56:15 DEBUG Fri Dec 04 14:56:15 JST 2026
+***** STARTING Test: DBLongKeyChainedBufferUseTest - testNodeUpdateBigToReallyBig *****   (AbstractGenericTest.java:121) 
+14:56:15 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG 	✓ PASSED Test: DBLongKeyChainedBufferUseTest - testNodeUpdateBigToReallyBig ✓	   (AbstractGenericTest.java:121) 
+14:56:15 DEBUG Fri Dec 04 14:56:15 JST 2026
+***** STARTING Test: DBLongKeyChainedBufferUseTest - testNodeUpdateReallyBigToReallyBig *****   (AbstractGenericTest.java:121) 
+14:56:15 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:56:15 DEBUG 	✓ PASSED Test: DBLongKeyChainedBufferUseTest - testNodeUpdateReallyBigToReallyBig ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

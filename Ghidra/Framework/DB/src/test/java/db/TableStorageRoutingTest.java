@@ -723,7 +723,9 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 		assertTrue(second.hasNativeStorageForTest());
 
 		long nativeHandle = dbh.getBufferMgr().getNativeHandle();
-		assertEquals("fixture is a Java buffer manager", 0, nativeHandle);
+		// The handle sentinel 0 denotes the Java manager; a forced-native run has no
+		// such fixture (the same class runs it in the default-mode gate).
+		Assume.assumeTrue("requires a Java BufferMgr fixture", nativeHandle == 0);
 
 		// A save which keeps the native handle must not disturb the tables.
 		dbh.resetNativeStoragesIfHandleChanged(nativeHandle);
@@ -745,8 +747,8 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 	@Test
 	public void testSaveAsKeepsStorageWhenNativeHandleIsUnchanged() throws Exception {
 		table.putRecord(newRecord(1, 10, "one"));
-		assertEquals("fixture is a Java buffer manager", 0,
-			dbh.getBufferMgr().getNativeHandle());
+		Assume.assumeTrue("requires a Java BufferMgr fixture",
+			dbh.getBufferMgr().getNativeHandle() == 0);
 
 		File out = File.createTempFile("l1table", ".db");
 		assertTrue(out.delete());
@@ -765,6 +767,10 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 
 	@Test
 	public void testUnsupportedSchemaFallsBack() throws Exception {
+		// This case asserts the Java fallback while the buffer manager is Java too;
+		// a forced-native run has no Java manager fixture.
+		Assume.assumeTrue("requires a Java BufferMgr fixture",
+			dbh.getBufferMgr().getNativeHandle() == 0);
 		enableNativeSwitches();
 		try {
 			Schema fixedKeySchema = new Schema(0, IntField.INSTANCE, "Key",

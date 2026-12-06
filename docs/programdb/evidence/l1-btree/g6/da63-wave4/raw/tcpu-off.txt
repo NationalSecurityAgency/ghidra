@@ -1,0 +1,238 @@
+﻿jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 4.87%
+  system = 1.10%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 0.01%
+  system = 0.00%
+  eventThread = "Service Thread" (javaThreadId = 15)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 1.47%
+  system = 0.08%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 0.05%
+  system = 0.00%
+  eventThread = "FelixResolver-2" (javaThreadId = 40)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 0.06%
+  system = 0.00%
+  eventThread = "Image Fetcher 0" (javaThreadId = 46)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 0.01%
+  system = 0.00%
+  eventThread = "JFR Recorder Thread" (javaThreadId = 20)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 3.86%
+  system = 0.10%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 0.06%
+  system = 0.27%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:24.415 (2026-12-02)
+  user = 0.03%
+  system = 0.07%
+  eventThread = "XMLParser-pool-3-thread-1" (javaThreadId = 35)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 0.01%
+  system = 0.03%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 0.02%
+  system = 0.00%
+  eventThread = "XMLParser-pool-3-thread-1" (javaThreadId = 35)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 5.26%
+  system = 0.57%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 0.01%
+  system = 0.01%
+  eventThread = "Reference Handler" (javaThreadId = 11)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 0.01%
+  system = 0.00%
+  eventThread = "Service Thread" (javaThreadId = 15)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 5.58%
+  system = 0.04%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 1.40%
+  system = 0.03%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:34.534 (2026-12-02)
+  user = 0.03%
+  system = 0.00%
+  eventThread = "JFR Recorder Thread" (javaThreadId = 20)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.16%
+  system = 0.01%
+  eventThread = "Analysis-pool-4-thread-1" (javaThreadId = 51)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.26%
+  system = 0.06%
+  eventThread = "Parallel Decompiler-pool-5-thread-2" (javaThreadId = 54)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.10%
+  system = 0.00%
+  eventThread = "FelixResolver-6" (javaThreadId = 61)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.01%
+  system = 0.00%
+  eventThread = "JFR Recorder Thread" (javaThreadId = 20)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.07%
+  system = 0.07%
+  eventThread = "Analysis-pool-4-thread-3" (javaThreadId = 59)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.00%
+  system = 0.02%
+  eventThread = "GSwing Worker-pool-7-thread-1" (javaThreadId = 58)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.15%
+  system = 0.11%
+  eventThread = "Parallel Decompiler-pool-5-thread-3" (javaThreadId = 60)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.20%
+  system = 0.06%
+  eventThread = "Parallel Decompiler-pool-5-thread-1" (javaThreadId = 53)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.10%
+  system = 0.00%
+  eventThread = "FelixResolver-12" (javaThreadId = 67)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 2.02%
+  system = 0.09%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.18%
+  system = 0.02%
+  eventThread = "Analysis-pool-4-thread-2" (javaThreadId = 52)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.90%
+  system = 0.01%
+  eventThread = "C1 CompilerThread0" (javaThreadId = 18)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 0.02%
+  system = 0.04%
+  eventThread = "JFR Periodic Tasks" (javaThreadId = 21)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:44.658 (2026-12-02)
+  user = 5.21%
+  system = 0.10%
+  eventThread = "C2 CompilerThread0" (javaThreadId = 17)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:53.542 (2026-12-02)
+  user = 6.25%
+  system = 0.00%
+  eventThread = "FelixShutdown" (javaThreadId = 87)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:53.543 (2026-12-02)
+  user = 2.13%
+  system = 1.33%
+  eventThread = "main" (javaThreadId = 3)
+}
+
+jdk.ThreadCPULoad {
+  startTime = 18:10:53.582 (2026-12-02)
+  user = 2.48%
+  system = 2.48%
+  eventThread = "ghidra-ffi-shutdown" (javaThreadId = 36)
+}
+

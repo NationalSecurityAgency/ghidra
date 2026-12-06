@@ -90,3 +90,14 @@ core.*
 __pycache__
 
 gradle.lockfile
+
+# programdb evidence: regenerable captures (see docs/programdb/evidence/README.md)
+# Ignore rules never untrack: captures already in history stay committed.
+docs/programdb/evidence/**/state.json
+docs/programdb/evidence/**/golden-*.json
+docs/programdb/evidence/**/candidate-*.json
+# a golden self-compare is a verdict, not a capture:
+!docs/programdb/evidence/**/golden-self-compare.json
+docs/programdb/evidence/**/*.jfr
+docs/programdb/evidence/**/*.gbf
+docs/programdb/evidence/**/target-*/

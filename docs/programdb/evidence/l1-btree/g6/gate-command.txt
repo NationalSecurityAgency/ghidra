@@ -1,0 +1,1 @@
+"C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File D:\prog\github\ghidra-l1btree\docs\programdb\tools\run-l1-btree-g6.ps1 -SkipBuild -Rounds 2 

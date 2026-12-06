@@ -1,0 +1,22 @@
+{
+  "cargoTestLib": { "passed": 336, "failed": 0, "ignored": 0 },
+  "nativeTableStorageTest": {
+    "redAgainst": "b75fa0642a",
+    "red": { "tests": 10, "failed": 1, "skipped": 0 },
+    "green": { "tests": 10, "passed": 10, "failed": 0, "skipped": 0, "errors": 0 }
+  },
+  "nativeTablePersistenceTest": {
+    "mode": "real production DLL",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "errors": 0,
+    "directions": "2/2",
+    "physicalDumps": "16/16",
+    "semanticViews": "8/8",
+    "productionFfmCursor": "1/1",
+    "indexedVariableChains": "4/4"
+  },
+  "g6SelfTest": { "controls": "8/8", "positiveControl": "PASS" }
+}

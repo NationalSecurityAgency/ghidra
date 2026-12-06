@@ -1,0 +1,138 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1965 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:354) 
+INFO  Headless startup complete (4048 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\docs\programdb\tools
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating project: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\prepared\project\proj1   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\prepared\project\proj1   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 571ms (224ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:304) 
+WARN  Invalid or missing function at 100e31dc   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1033493   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1848922   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1965444   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  ANALYZING all memory and code: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1058) 
+WARN  Ignoring leading '_' chars on no-return name '___raise_securityfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+WARN  Ignoring leading '_' chars on no-return name '___report_rangecheckfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+INFO  Unable to find DWARF information, skipping DWARF analysis   (DWARFAnalyzer.java:89) 
+DEBUG SymbolServerService: querying Program's Import Location - D:\prog\github\ghidra\GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP for WinHello.pdb, ab6c6da2-ce51-4bfa-9e5e-5def7e7e7dd4, 1, 0, ???   (SymbolServerService.java:143) 
+DEBUG SymbolServerService: got 0 results from Program's Import Location - D:\prog\github\ghidra\GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP   (SymbolServerService.java:149) 
+DEBUG SymbolServerService: found 0 matches   (SymbolServerService.java:164) 
+INFO  Skipping PDB processing: failed to locate PDB file in configured locations   (PdbAnalyzerCommon.java:150) 
+INFO  Use a script to set the PDB file location. I.e.,
+    PdbAnalyzer.setPdbFileOption(currentProgram, new File("/path/to/pdb/file.pdb")); or
+    PdbUniversalAnalyzer.setPdbFileOption(currentProgram, new File("/path/to/pdb/file.pdb"));
+Or set the symbol server search configuration using:    PdbPlugin.saveSymbolServerServiceConfig(...);
+ This must be done using a pre-script (prior to analysis).   (PdbAnalyzerCommon.java:153) 
+INFO  Packed database cache: C:\Users\qiang\AppData\Local\ghidra\packed-db-cache   (PackedDatabaseCache.java:64) 
+INFO  Applied data type archive: windows_vs12_32   (ApplyDataArchiveAnalyzer.java:112) 
+INFO  -----------------------------------------------------
+    ASCII Strings                              0.465 secs
+    Apply Data Archives                        0.223 secs
+    Call Convention ID                         0.007 secs
+    Call-Fixup Installer                       0.012 secs
+    Create Address Tables                      0.120 secs
+    Create Address Tables - One Time           0.622 secs
+    Create Function                            0.223 secs
+    DWARF                                      0.000 secs
+    Data Reference                             0.499 secs
+    Decompiler Parameter ID                    4.257 secs
+    Decompiler Switch Analysis                 5.374 secs
+    Demangler Microsoft                        0.015 secs
+    Disassemble                                1.196 secs
+    Disassemble Entry Points                   0.016 secs
+    Embedded Media                             0.000 secs
+    External Entry References                  0.000 secs
+    Function ID                                0.036 secs
+    Function Start Pre Search                  0.016 secs
+    Function Start Search                      0.049 secs
+    Function Start Search After Code           0.033 secs
+    Function Start Search After Data           0.049 secs
+    Function Start Search delayed - One Time   0.009 secs
+    Non-Returning Functions - Discovered       0.052 secs
+    Non-Returning Functions - Known            0.016 secs
+    PDB Universal                              0.032 secs
+    Reference                                  0.431 secs
+    Scalar Operand References                  0.115 secs
+    Shared Return Calls                        0.036 secs
+    Source Language Support                    0.000 secs
+    Stack                                      0.151 secs
+    Subroutine References                      0.273 secs
+    Variadic Function Signature Override       0.071 secs
+    Windows x86 PE Exception Handling          5.670 secs
+    Windows x86 PE RTTI Analyzer               0.285 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.031 secs
+    WindowsResourceReference                   0.528 secs
+    X86 Function Callee Purge                  0.072 secs
+    x86 Constant Reference Analyzer            0.329 secs
+-----------------------------------------------------
+     Total Time   21 secs
+-----------------------------------------------------
+   (AutoAnalysisManager.java:1271) 
+INFO  REPORT: Analysis succeeded for file: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1068) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1073673   (BufferMgr.java:629) 
+INFO  /WinHelloCPP.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /WinHelloCPP.exe (proj1:/WinHelloCPP.exe)   (HeadlessAnalyzer.java:1636) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=684860   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37   (BufferMgr.java:629) 
+INFO  /WinHelloCPP.exe: checkout (1) granted (qiang)   (CheckoutManager.java:105) 
+INFO  /WinHelloCPP.exe: version 1 created (qiang)   (HistoryManager.java:127) 
+INFO  /WinHelloCPP.exe: checkout (1) ended (qiang)   (CheckoutManager.java:145) 
+INFO  /WinHelloCPP.exe: file deleted (qiang)   (LocalFolderItem.java:390) 
+INFO  REPORT: Added file to repository: /WinHelloCPP.exe   (HeadlessAnalyzer.java:1514) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=984   (BufferMgr.java:629) 
+[L0] nativeBufferMgr downcalls=6607638
+[L0] nativeBufferMgr downcalls=6607638

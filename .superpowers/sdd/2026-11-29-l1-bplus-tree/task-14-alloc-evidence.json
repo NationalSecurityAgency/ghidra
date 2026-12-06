@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "task": "Task 14 phase A allocation elimination",
+  "sourceCommit": "f94f8c4958fc544fc5b63d2abb68161bf7090dfc",
+  "branch": "l1/btree",
+  "tdd": {
+    "red": {
+      "command": "gradle -p . :DB:test --tests db.DBRecordCodecTest --configure-on-demand --console=plain",
+      "result": "EXPECTED_RED",
+      "reason": "DBRecordCodec slice decode and caller-buffer encode APIs did not exist; compileTestJava failed with 12 missing-signature errors."
+    },
+    "green": {
+      "command": "gradle -p . -I docs/programdb/tools/native-table.init.gradle :DB:test --tests db.NativeTableStorageTest --tests db.DBRecordCodecTest --tests db.TableStorageRoutingTest.testNativeIteratorRelocatesAfterSameTableWrite --configure-on-demand --console=plain",
+      "result": "PASS",
+      "junit": {
+        "db.DBRecordCodecTest": { "tests": 14, "failures": 0, "errors": 0, "skipped": 0 },
+        "db.NativeTableStorageTest": { "tests": 11, "failures": 0, "errors": 0, "skipped": 0 },
+        "db.TableStorageRoutingTest": { "tests": 1, "failures": 0, "errors": 0, "skipped": 0 },
+        "total": { "tests": 26, "failures": 0, "errors": 0, "skipped": 0 }
+      }
+    }
+  },
+  "verification": {
+    "nativeTablePersistenceRealMode": { "tests": 5, "failures": 0, "errors": 0, "skipped": 0, "result": "PASS" },
+    "crossOpen": {
+      "result": "PASS",
+      "directions": "2/2",
+      "physicalDumps": "16/16",
+      "semanticViews": "8/8",
+      "productionFfmCursor": "1/1",
+      "nativeFallbacks": 0,
+      "indexedVariableChains": "4/4"
+    },
+    "cargoTestLib": { "passed": 336, "failed": 0, "ignored": 0, "result": "PASS" }
+  },
+  "g6": {
+    "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/run-l1-btree-g6.ps1 -Worktree D:/prog/github/ghidra-l1btree -Evidence D:/prog/github/ghidra-l1btree/.superpowers/sdd/2026-11-29-l1-bplus-tree/task-14-alloc-g6 -Rounds 2",
+    "runnerSha256": "25CAA8B8B72F4C21ADBC34A47271335C75B4AC63E531E34F17F5B2B1620999FB",
+    "head": "f94f8c4958fc544fc5b63d2abb68161bf7090dfc",
+    "result": "RED",
+    "selfTestRun": false,
+    "limits": { "absoluteSeconds": 2.1, "relativePct": 5.0 },
+    "rounds": [
+      { "round": 1, "offImportSeconds": 31.222, "onImportSeconds": 49.359, "offOpenSeconds": 17.163, "onOpenSeconds": 18.143 },
+      { "round": 2, "offImportSeconds": 32.247, "onImportSeconds": 54.416, "offOpenSeconds": 17.153, "onOpenSeconds": 18.173 }
+    ],
+    "means": {
+      "offImportSeconds": 31.7345,
+      "onImportSeconds": 51.8875,
+      "importDeltaSeconds": 20.153,
+      "importDeltaPct": 63.50501819786038,
+      "offOpenSeconds": 17.158,
+      "onOpenSeconds": 18.158,
+      "openDeltaSeconds": 1.0,
+      "openDeltaPct": 5.828185103158876
+    },
+    "functionalRunMetrics": "PASS",
+    "semanticSections": "8/8",
+    "knownNd": 0,
+    "fallbackWarnings": 0,
+    "truncatedSections": 0,
+    "jfr": false
+  }
+}

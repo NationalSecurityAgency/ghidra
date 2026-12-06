@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBFixedKeyIndexedTableTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:55:52.113Z" hostname="WZQ" time="4.609">
+  <properties/>
+  <testcase name="testStoredUpdateRandomRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.506"/>
+  <testcase name="testForwardRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.216"/>
+  <testcase name="testStoredBackwardRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.215"/>
+  <testcase name="testRandomRecordIteratorUndoRedo" classname="db.DBFixedKeyIndexedTableTest" time="0.213"/>
+  <testcase name="testFindStoredRecordsSmallVLR" classname="db.DBFixedKeyIndexedTableTest" time="0.114"/>
+  <testcase name="testFindRecordsSmallVLR" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testEmptyFixedKeyIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testStoredRandomRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.212"/>
+  <testcase name="testBackwardUpdateRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.121"/>
+  <testcase name="testForwardUpdateRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testFindRecordsBigVLR" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testRandomRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.214"/>
+  <testcase name="testIndexFieldIteratorDelete" classname="db.DBFixedKeyIndexedTableTest" time="0.413"/>
+  <testcase name="testFindStoredRecordsEmptyVLR" classname="db.DBFixedKeyIndexedTableTest" time="0.213"/>
+  <testcase name="testStoredUpdateBackwardRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testRecordIteratorExtents" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testRecordIteratorDelete" classname="db.DBFixedKeyIndexedTableTest" time="0.615"/>
+  <testcase name="testStoredForwardRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.212"/>
+  <testcase name="testFindStoredRecordsBigVLR" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testRandomUpdateRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.112"/>
+  <testcase name="testBackwardRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.214"/>
+  <testcase name="testFindStoredRecordsNullVLR" classname="db.DBFixedKeyIndexedTableTest" time="0.113"/>
+  <testcase name="testStoredUpdateForwardRecordIterator" classname="db.DBFixedKeyIndexedTableTest" time="0.112"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_11df46ea-6c54-49c9-a505-0871ec5123b7\temp.data
+14:55:52 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:55:52 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_11df46ea-6c54-49c9-a505-0871ec5123b7\temp.data\application.log   (LoggingInitialization.java:56) 
+14:55:52 DEBUG Fri Dec 04 14:55:52 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testStoredUpdateRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:52 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testStoredUpdateRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:52 DEBUG Fri Dec 04 14:55:52 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testForwardRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:52 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testForwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:52 DEBUG Fri Dec 04 14:55:52 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testStoredBackwardRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:52 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testStoredBackwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG Fri Dec 04 14:55:53 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testRandomRecordIteratorUndoRedo *****   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testRandomRecordIteratorUndoRedo ✓	   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG Fri Dec 04 14:55:53 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsSmallVLR *****   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsSmallVLR ✓	   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG Fri Dec 04 14:55:53 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testFindRecordsSmallVLR *****   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testFindRecordsSmallVLR ✓	   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG Fri Dec 04 14:55:53 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testEmptyFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testEmptyFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG Fri Dec 04 14:55:53 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testStoredRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testStoredRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG Fri Dec 04 14:55:53 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testBackwardUpdateRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testBackwardUpdateRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:53 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:53 DEBUG Fri Dec 04 14:55:53 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testForwardUpdateRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testForwardUpdateRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG Fri Dec 04 14:55:54 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testFindRecordsBigVLR *****   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testFindRecordsBigVLR ✓	   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG Fri Dec 04 14:55:54 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG Fri Dec 04 14:55:54 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testIndexFieldIteratorDelete *****   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testIndexFieldIteratorDelete ✓	   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG Fri Dec 04 14:55:54 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsEmptyVLR *****   (AbstractGenericTest.java:121) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:54 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsEmptyVLR ✓	   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG Fri Dec 04 14:55:55 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testStoredUpdateBackwardRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testStoredUpdateBackwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG Fri Dec 04 14:55:55 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testRecordIteratorExtents *****   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testRecordIteratorExtents ✓	   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG Fri Dec 04 14:55:55 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testRecordIteratorDelete *****   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testRecordIteratorDelete ✓	   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG Fri Dec 04 14:55:55 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testStoredForwardRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:55 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testStoredForwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG Fri Dec 04 14:55:56 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsBigVLR *****   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsBigVLR ✓	   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG Fri Dec 04 14:55:56 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testRandomUpdateRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testRandomUpdateRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG Fri Dec 04 14:55:56 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testBackwardRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testBackwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG Fri Dec 04 14:55:56 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsNullVLR *****   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testFindStoredRecordsNullVLR ✓	   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG Fri Dec 04 14:55:56 JST 2026
+***** STARTING Test: DBFixedKeyIndexedTableTest - testStoredUpdateForwardRecordIterator *****   (AbstractGenericTest.java:121) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+14:55:56 DEBUG 	✓ PASSED Test: DBFixedKeyIndexedTableTest - testStoredUpdateForwardRecordIterator ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

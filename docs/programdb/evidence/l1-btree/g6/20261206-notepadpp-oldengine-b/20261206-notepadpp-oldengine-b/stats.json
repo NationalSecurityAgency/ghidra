@@ -1,0 +1,59 @@
+{
+    "schemaVersion":  1,
+    "sessionId":  "20261206-notepadpp-oldengine-b",
+    "commit":  "8d5541be86123be7eb6b08cb78a8a80b051eb6e5",
+    "corpusSha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF",
+    "rounds":  1,
+    "resolution":  "low",
+    "offOff":  {
+                   "rangeImport":  3,
+                   "rangeOpen":  3,
+                   "source":  "predispersion"
+               },
+    "pairs":  [
+                  {
+                      "pair":  1,
+                      "order":  "OFF-ON",
+                      "offImport":  97.978,
+                      "onImport":  159.292,
+                      "offOpen":  419.322,
+                      "onOpen":  407.222,
+                      "dImport":  61.314000000000007,
+                      "dOpen":  -12.100000000000023
+                  }
+              ],
+    "cycles":  {
+                   "import":  {
+                                  "n":  1,
+                                  "offMedian":  97.978,
+                                  "onMedian":  159.292,
+                                  "margin":  9.7978,
+                                  "mean":  61.314000000000007,
+                                  "median":  61.314000000000007,
+                                  "p90":  61.314000000000007,
+                                  "sd":  0,
+                                  "u95":  61.314000000000007,
+                                  "lower95":  61.314000000000007,
+                                  "mde":  0,
+                                  "verdict":  "UNDECIDED",
+                                  "reason":  "n\u003c3"
+                              },
+                   "open":  {
+                                "n":  1,
+                                "offMedian":  419.322,
+                                "onMedian":  407.222,
+                                "margin":  41.9322,
+                                "mean":  -12.100000000000023,
+                                "median":  -12.100000000000023,
+                                "p90":  -12.100000000000023,
+                                "sd":  0,
+                                "u95":  -12.100000000000023,
+                                "lower95":  -12.100000000000023,
+                                "mde":  0,
+                                "verdict":  "UNDECIDED",
+                                "reason":  "n\u003c3"
+                            }
+               },
+    "overall":  "UNDECIDED",
+    "summaryLine":  "G6_DUAL_CYCLE UNDECIDED import=UNDECIDED open=UNDECIDED n=1 marginImport=9.7978 marginOpen=41.9322 resolution=low sections=8/8 knownNd=0 fallbackWarnings=0 truncation=0"
+}

@@ -1,0 +1,1 @@
+C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/run-l1-btree-g6.ps1 -Worktree D:/prog/github/ghidra-l1btree -Evidence D:/prog/github/ghidra-l1btree/.superpowers/sdd/2026-11-29-l1-bplus-tree/task-14-readpath-wave2-g6 -Rounds 2

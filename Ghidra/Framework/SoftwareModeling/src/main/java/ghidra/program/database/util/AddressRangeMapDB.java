@@ -835,35 +835,143 @@ public class AddressRangeMapDB implements DBListener {
 		return false;
 	}
 
+	/**
+	 * Finds the first record whose key lies within the inclusive key range.
+	 * Uses one positioned read; no record iterator is created.
+	 * @param keyRange inclusive key range
+	 * @return first record in the range or null
+	 * @throws IOException if a database I/O error occurs
+	 */
+	private DBRecord firstRecordInKeyRange(KeyRange keyRange) throws IOException {
+		DBRecord record = rangeMapTable.getRecordAtOrAfter(keyRange.minKey);
+		if (record != null && record.getKey() <= keyRange.maxKey) {
+			return record;
+		}
+		return null;
+	}
+
+	/**
+	 * Finds the last record whose key lies within the inclusive key range.
+	 * Uses one positioned read; no record iterator is created.
+	 * @param keyRange inclusive key range
+	 * @return last record in the range or null
+	 * @throws IOException if a database I/O error occurs
+	 */
+	private DBRecord lastRecordInKeyRange(KeyRange keyRange) throws IOException {
+		DBRecord record = rangeMapTable.getRecordAtOrBefore(keyRange.maxKey);
+		if (record != null && record.getKey() >= keyRange.minKey) {
+			return record;
+		}
+		return null;
+	}
+
+	/**
+	 * Finds the first record at or after the given address in address order. Records are
+	 * looked up by key within the standard key ranges, matching the ordering the address key
+	 * iterator used, but without opening a cursor.
+	 * @param address position to search from (inclusive)
+	 * @return first record at or after address or null
+	 * @throws IOException if a database I/O error occurs
+	 */
 	private DBRecord getRecordAfter(Address address) throws IOException {
 		if (rangeMapTable == null) {
 			return null;
 		}
-		RecordIterator it = new AddressKeyRecordIterator(rangeMapTable, addressMap, address, true);
-		if (it.hasNext()) {
-			return it.next();
+		List<KeyRange> keyRanges = addressMap.getKeyRanges(null, false, false);
+		int index = addressMap.findKeyRange(keyRanges, address);
+		if (index >= 0) {
+			KeyRange keyRange = keyRanges.get(index);
+			long key = addressMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				DBRecord record = rangeMapTable.getRecordAtOrAfter(key);
+				if (record != null && record.getKey() <= keyRange.maxKey) {
+					return record;
+				}
+			}
+			index++;
+		}
+		else {
+			index = -index - 1;
+		}
+		for (; index < keyRanges.size(); index++) {
+			DBRecord record = firstRecordInKeyRange(keyRanges.get(index));
+			if (record != null) {
+				return record;
+			}
 		}
 		return null;
 	}
 
+	/**
+	 * Finds the last record at or before the given address in address order. Records are
+	 * looked up by key within the standard key ranges, matching the ordering the address key
+	 * iterator used, but without opening a cursor.
+	 * @param address position to search from (inclusive)
+	 * @return last record at or before address or null
+	 * @throws IOException if a database I/O error occurs
+	 */
 	private DBRecord getRecordAtOrBefore(Address address) throws IOException {
 		if (rangeMapTable == null) {
 			return null;
 		}
-		RecordIterator it = new AddressKeyRecordIterator(rangeMapTable, addressMap, address, false);
-		if (it.hasPrevious()) {
-			return it.previous();
+		List<KeyRange> keyRanges = addressMap.getKeyRanges(null, false, false);
+		int index = addressMap.findKeyRange(keyRanges, address);
+		if (index >= 0) {
+			KeyRange keyRange = keyRanges.get(index);
+			long key = addressMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				DBRecord record = rangeMapTable.getRecordAtOrBefore(key);
+				if (record != null && record.getKey() >= keyRange.minKey) {
+					return record;
+				}
+			}
+			index--;
+		}
+		else {
+			index = -index - 2;
+		}
+		for (; index >= 0; index--) {
+			DBRecord record = lastRecordInKeyRange(keyRanges.get(index));
+			if (record != null) {
+				return record;
+			}
 		}
 		return null;
 	}
 
+	/**
+	 * Finds the last record strictly before the given address in address order. Records are
+	 * looked up by key within the standard key ranges, matching the ordering the address key
+	 * iterator used, but without opening a cursor.
+	 * @param address position to search from (exclusive)
+	 * @return last record before address or null
+	 * @throws IOException if a database I/O error occurs
+	 */
 	private DBRecord getRecordBefore(Address address) throws IOException {
 		if (rangeMapTable == null) {
 			return null;
 		}
-		RecordIterator it = new AddressKeyRecordIterator(rangeMapTable, addressMap, address, true);
-		if (it.hasPrevious()) {
-			return it.previous();
+		List<KeyRange> keyRanges = addressMap.getKeyRanges(null, false, false);
+		int index = addressMap.findKeyRange(keyRanges, address);
+		if (index >= 0) {
+			KeyRange keyRange = keyRanges.get(index);
+			long key = addressMap.getKey(address, false);
+			if (key != AddressMap.INVALID_ADDRESS_KEY) {
+				DBRecord record = rangeMapTable.getRecordBefore(key);
+				if (record != null && record.getKey() >= keyRange.minKey) {
+					return record;
+				}
+			}
+			index--;
+		}
+		else {
+			index = -index - 2;
+		}
+		for (; index >= 0; index--) {
+			DBRecord record = lastRecordInKeyRange(keyRanges.get(index));
+			if (record != null) {
+				return record;
+			}
 		}
 		return null;
 	}

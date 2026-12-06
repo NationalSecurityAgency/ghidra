@@ -1,0 +1,60 @@
+{
+    "result":  "PASS",
+    "controls":  [
+                     {
+                         "control":  "missing-native-marker",
+                         "result":  "REJECTED",
+                         "expected":  "missing exact native driver marker",
+                         "actual":  "missing exact native driver marker \u0027B1_SWITCHES L0=true B1=true T1=true\u0027: fixture"
+                     },
+                     {
+                         "control":  "missing-native-traffic",
+                         "result":  "REJECTED",
+                         "expected":  "identity/traffic failed",
+                         "actual":  "native managed identity/traffic failed: fixture"
+                     },
+                     {
+                         "control":  "native-fallback-warn",
+                         "result":  "REJECTED",
+                         "expected":  "fallback/warning pattern",
+                         "actual":  "fallback/warning pattern \u0027WARN native-db:\u0027 present in fixture"
+                     },
+                     {
+                         "control":  "java-native-traffic",
+                         "result":  "REJECTED",
+                         "expected":  "zero native traffic",
+                         "actual":  "OFF is not Java/zero native traffic: fixture"
+                     },
+                     {
+                         "control":  "exporter-truncation",
+                         "result":  "REJECTED",
+                         "expected":  "truncated sections",
+                         "actual":  "truncated sections in D:\\prog\\github\\ghidra-l1btree\\docs\\programdb\\evidence\\l1-btree\\g6\\self-test\\truncated.json"
+                     },
+                     {
+                         "control":  "exporter-section-truncation",
+                         "result":  "REJECTED",
+                         "expected":  "is truncated",
+                         "actual":  "section functions is truncated in D:\\prog\\github\\ghidra-l1btree\\docs\\programdb\\evidence\\l1-btree\\g6\\self-test\\truncated.json"
+                     },
+                     {
+                         "control":  "absolute-threshold",
+                         "result":  "REJECTED",
+                         "expected":  "threshold failed",
+                         "actual":  "G6 cycle threshold failed: OFF=42.7 ON=49 delta=6.3 pct=14.7540983606557 limits=6s,10%"
+                     },
+                     {
+                         "control":  "relative-threshold",
+                         "result":  "REJECTED",
+                         "expected":  "threshold failed",
+                         "actual":  "G6 cycle threshold failed: OFF=42.7 ON=47.5 delta=4.8 pct=11.2412177985948 limits=6s,10%"
+                     }
+                 ],
+    "positiveControl":  {
+                            "offSeconds":  42.7,
+                            "onSeconds":  46,
+                            "deltaSeconds":  3.2999999999999972,
+                            "deltaPct":  7.72833723653395,
+                            "result":  "PASS"
+                        }
+}

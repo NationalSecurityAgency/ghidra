@@ -1,0 +1,79 @@
+﻿{
+    "result":  "PASS",
+    "base":  "6448caeec49ca1bde2450b303ada465bde8651ea",
+    "corpusSha256":  "7A98A934DE5F578C3A547AF873221B221D037BAFA87CEEE71DD4F089DD228202",
+    "corpusLength":  110592,
+    "exactDecompiled":  86,
+    "defaults":  "L0=false B1=false T1=false",
+    "independentNativeRuns":  3,
+    "runs":  [
+                 {
+                     "run":  1,
+                     "result":  "PASS",
+                     "import":  {
+                                    "handleCalls":  229727,
+                                    "eligibleTables":  51,
+                                    "nativeTables":  51,
+                                    "tableCalls":  201434
+                                },
+                     "open":  {
+                                  "handleCalls":  1044,
+                                  "eligibleTables":  52,
+                                  "nativeTables":  52,
+                                  "tableCalls":  1017
+                              },
+                     "decompiled":  86,
+                     "truncatedSections":  0,
+                     "compare":  "PASS",
+                     "sections":  "8/8",
+                     "knownNd":  0,
+                     "fallbackWarnings":  0
+                 },
+                 {
+                     "run":  2,
+                     "result":  "PASS",
+                     "import":  {
+                                    "handleCalls":  227153,
+                                    "eligibleTables":  51,
+                                    "nativeTables":  51,
+                                    "tableCalls":  203621
+                                },
+                     "open":  {
+                                  "handleCalls":  1044,
+                                  "eligibleTables":  52,
+                                  "nativeTables":  52,
+                                  "tableCalls":  1017
+                              },
+                     "decompiled":  86,
+                     "truncatedSections":  0,
+                     "compare":  "PASS",
+                     "sections":  "8/8",
+                     "knownNd":  0,
+                     "fallbackWarnings":  0
+                 },
+                 {
+                     "run":  3,
+                     "result":  "PASS",
+                     "import":  {
+                                    "handleCalls":  231371,
+                                    "eligibleTables":  51,
+                                    "nativeTables":  51,
+                                    "tableCalls":  203815
+                                },
+                     "open":  {
+                                  "handleCalls":  1044,
+                                  "eligibleTables":  52,
+                                  "nativeTables":  52,
+                                  "tableCalls":  1017
+                              },
+                     "decompiled":  86,
+                     "truncatedSections":  0,
+                     "compare":  "PASS",
+                     "sections":  "8/8",
+                     "knownNd":  0,
+                     "fallbackWarnings":  0
+                 }
+             ],
+    "comparatorSha256":  "F75B8612609CFD8D560B8AD2E7C9630299BEEFFE35F28DF3E0FADF3F2B947E07",
+    "fallbackWarnings":  0
+}

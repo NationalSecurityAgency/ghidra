@@ -1,0 +1,1827 @@
+//! Persistent table engine shell and handle lifecycle (DA60 §5.3).
+//!
+//! Every table owns a strong `Arc` to its buffer manager, but keeps its opaque
+//! handle as well: persistence must not turn a disposed/replaced manager into a
+//! usable table. Every operation resolves that handle again and checks the cell
+//! identity and disposed state before touching engine state.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+
+use super::super::bmgr::Bm;
+use super::super::ffi_bmgr::{lock_bm, lookup_cell};
+use super::super::table::{
+    AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED,
+    GN_E_ILLEGAL_STATE,
+};
+use super::cursor::{self, CursorState};
+use super::node::{NodeImageStore, OpJournal};
+use crate::{set_err, GN_E_INTERNAL};
+
+/// Owned persistent table state.
+pub(crate) struct Engine {
+    pub bm: Arc<Mutex<Bm>>,
+    /// Cross-operation, read-only page images. Coherence is maintained by
+    /// [`with_node_cache`]; disabled whenever the buffer manager is shared with
+    /// another native handle on the same file.
+    pub images: Arc<Mutex<NodeImageStore>>,
+    /// P6: validate images by per-page version (snapshot of
+    /// `GN_TREE_SCOPED_CACHE` at open time).
+    pub scoped_cache: bool,
+    /// Opaque manager handle used to detect disposal/replacement on every call.
+    pub bmgr: u64,
+    pub root: i32,
+    /// A failed commit may have flushed bytes or freed buffers. Bm owns physical
+    /// recovery; this handle must never traverse its retained root afterwards.
+    pub commit_failed: bool,
+    pub fixed_length: Option<i32>,
+    #[allow(dead_code)] // Retained schema metadata for Tasks 2–10.
+    pub schema_version: u8,
+    #[allow(dead_code)] // Retained schema metadata for Tasks 2–10.
+    pub field_types: Vec<u8>,
+    /// Monotonic token for zero-copy record views. Every write, table close and
+    /// explicit invalidation bumps it; a view records the epoch it was created
+    /// at, so a view handed out before a mutation can never be read afterwards.
+    /// This is the invalidation rule, not a convention: `session_view` rejects a
+    /// mismatched epoch on every access.
+    pub view_epoch: u64,
+    /// Last root page image used by the direct view path: id, the page version
+    /// it was read at, and the bytes. The root is visited by every lookup, so
+    /// re-resolving it through the image store each time is pure overhead. A
+    /// version match is the same validity proof the store relies on, so a write
+    /// to (or deletion of) the root page can never be served from here.
+    pub root_image: Option<(i32, u64, Arc<Vec<u8>>)>,
+}
+
+struct TableState {
+    engine: Arc<Mutex<Engine>>,
+    closed: bool,
+}
+
+struct CursorSlot {
+    table: u64,
+    generation: u32,
+    state: Arc<Mutex<CursorState>>,
+}
+
+#[derive(Default)]
+struct Handles {
+    next: u64,
+    tables: HashMap<u64, TableState>,
+    cursors: HashMap<u64, CursorSlot>,
+}
+
+static HANDLES: LazyLock<Mutex<Handles>> = LazyLock::new(|| Mutex::new(Handles::default()));
+
+fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
+    cell.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+fn generation(handle: u64) -> u32 {
+    handle as u32
+}
+
+fn new_handle(handles: &mut Handles) -> u64 {
+    let slot = handles.next;
+    handles.next = handles.next.wrapping_add(1);
+    (slot << 32) | 1
+}
+
+fn bad_handle() -> i32 {
+    set_err("bad handle", GN_E_BAD_HANDLE);
+    GN_E_BAD_HANDLE
+}
+
+fn closed() -> i32 {
+    set_err("table is closed", GN_E_CLOSED);
+    GN_E_CLOSED
+}
+
+fn internal(message: &str) -> i32 {
+    set_err(message, GN_E_INTERNAL);
+    GN_E_INTERNAL
+}
+
+/// Run a node operation, discarding staged bytes on error and flushing only
+/// successful results. The caller publishes mutation results only after this
+/// returns `Ok`; a release failure leaves the old root published and any physical
+/// cleanup/recovery to BufferMgr.
+///
+/// When the table's image store is enabled, the operation brackets `Bm::mod_count`:
+/// entry clears the store if another writer moved the count since the last
+/// validation, and exit compares the observed growth with the growth this
+/// operation attributes to its own releases. A mismatch means a writer this
+/// table cannot see touched the file, so every image is dropped (and the
+/// generation is left where it was) instead of being served against new pages.
+thread_local! {
+    /// One journal per thread, re-armed with `reset` for each operation. The
+    /// node map, touched/evict lists and undo arena keep their capacity, which
+    /// removes several allocations from every put (and every read).
+    static POOLED_JOURNAL: std::cell::RefCell<Option<OpJournal>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn take_journal(bm: &Arc<std::sync::Mutex<crate::db::bmgr::Bm>>) -> OpJournal {
+    POOLED_JOURNAL
+        .with(|slot| slot.borrow_mut().take())
+        .unwrap_or_else(|| OpJournal::new(Arc::clone(bm)))
+}
+
+fn put_journal(journal: OpJournal) {
+    POOLED_JOURNAL.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(journal);
+        }
+    });
+}
+
+pub(super) fn with_node_cache<T>(
+    engine: &mut Engine,
+    read_only: bool,
+    body: impl FnOnce(&mut OpJournal) -> Result<T, i32>,
+) -> Result<T, i32> {
+    let (m0, pin_limit, is_shared) = {
+        let mut bm = lock(&engine.bm);
+        let m0 = bm.mod_count();
+        let pin_limit = bm.pin_limit();
+        if !read_only && pin_limit > 0 {
+            // A write may hand a pinned plane back to the dirty path; release the
+            // transaction pins before the first page is taken.
+            bm.unpin_all();
+        }
+        (m0, pin_limit, bm.is_shared())
+    };
+    let scoped = engine.scoped_cache;
+    let store = if is_shared {
+        // Two native managers on one file do not share a modification count;
+        // keep reading through this manager and never serve a shared image.
+        let mut guard = lock(&engine.images);
+        if !guard.is_empty() {
+            guard.clear();
+        }
+        None
+    } else {
+        let store = Arc::clone(&engine.images);
+        // Scoped mode validates each hit against its own page version, so an
+        // entry survives another table's write while a direct write to its
+        // page is caught on lookup. The fallback keeps the historical
+        // whole-store invalidation keyed on `Bm::mod_count`.
+        if !scoped {
+            lock(&store).begin(m0 as u64);
+        }
+        Some(store)
+    };
+    let mut cache = match &store {
+        Some(store) => {
+            let mut cache = take_journal(&engine.bm);
+            cache.reset(Arc::clone(&engine.bm), Some(Arc::clone(store)), read_only);
+            if scoped {
+                cache.enable_page_versions();
+            }
+            cache
+        }
+        None => {
+            let mut cache = take_journal(&engine.bm);
+            cache.reset(Arc::clone(&engine.bm), None, read_only);
+            cache
+        }
+    };
+    let outcome = body(&mut cache);
+    let result = match outcome {
+        Ok(value) => match cache.release_all() {
+            Ok(evict) => {
+                // Clean internal pages are kept as images: a pinned one is
+                // re-inserted (its bytes were never copied into BufferMgr), one
+                // that was already image-backed keeps its valid entry. The
+                // journal already excluded them from `evict`.
+                let kept = cache.take_clean_internal_images();
+                if let Some(store) = &store {
+                    if scoped {
+                        // Per-page versions already invalidate every page this
+                        // commit dirty-released; evict precisely the ids this
+                        // operation touched and leave the rest of the tree's
+                        // images alone. A read never changes a page. Clean
+                        // internal pages are kept instead: their version did not
+                        // move, so the image stays coherent and the next put can
+                        // descend without pinning them again.
+                        if !read_only {
+                            let mut guard = lock(store);
+                            if !evict.is_empty() {
+                                guard.evict(&evict);
+                            }
+                            if !kept.is_empty() {
+                                let bm = lock(&engine.bm);
+                                for (id, image) in kept {
+                                    if let Some(version) = bm.page_version(id) {
+                                        guard.insert_versioned(id, image, version);
+                                    }
+                                }
+                            }
+                        }
+                        else if pin_limit > 0 {
+                            // Transaction pin (L1′ step 3): keep the pages this
+                            // read touched resident and version-free until the
+                            // next boundary flush. Only already-cached pages:
+                            // pinning must never become an I/O.
+                            let mut bm = lock(&engine.bm);
+                            for id in cache.touched() {
+                                bm.pin_buffer_cached(*id);
+                            }
+                        }
+                    } else {
+                        // Read `mod_count` growth only after the commit's own
+                        // releases ran; `own_delta` covers exactly those.
+                        let own_delta = cache.mod_delta();
+                        let m_end = lock(&engine.bm).mod_count();
+                        let mut guard = lock(store);
+                        if read_only {
+                            guard.finish_read(m0, m_end, own_delta);
+                        } else {
+                            let cleared = guard.finish_write(m0, m_end, own_delta, &evict);
+                            if !cleared {
+                                for (id, image) in kept {
+                                    guard.insert(id, image);
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(value)
+            }
+            Err(error) => {
+                // Bm cannot roll back a partially completed release. Retain the
+                // old root for diagnostics but make this handle unusable until
+                // BufferMgr recovery and table reopen.
+                engine.commit_failed = true;
+                if let Some(store) = &store {
+                    lock(store).clear();
+                }
+                Err(error)
+            }
+        },
+        Err(error) => {
+            // Preserve both the operation code and its diagnostic. Abort/cleanup
+            // may set its own error, and must not replace the original failure or
+            // cause a dirty reflush during cache drop.
+            let kind = crate::gn_last_error_kind();
+            let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) }
+                .to_string_lossy()
+                .into_owned();
+            let _ = cache.abort();
+            if let Some(store) = &store {
+                if !scoped {
+                    let own_delta = cache.mod_delta();
+                    let m_end = lock(&engine.bm).mod_count();
+                    lock(store).finish_read(m0, m_end, own_delta);
+                }
+            }
+            set_err(&message, kind);
+            Err(error)
+        }
+    };
+    put_journal(cache);
+    result
+}
+
+fn record_length(engine: &Engine) -> Result<usize, i32> {
+    engine
+        .fixed_length
+        .and_then(|length| usize::try_from(length).ok())
+        .ok_or_else(|| internal("fixed-length records required for node reads"))
+}
+
+fn validate_root(node: &super::Node, record_length: Option<usize>) -> Result<(), i32> {
+    if let Some(interior) = node.as_interior() {
+        if interior.key_count() < 2 {
+            return Err(internal("interior root has fewer than two children"));
+        }
+        Ok(())
+    } else if record_length.is_some_and(|length| node.as_fixed_leaf(length).is_some())
+        || (record_length.is_none() && node.buffer()[0] == 1)
+    {
+        Ok(())
+    } else {
+        Err(internal("invalid leaf root or record length"))
+    }
+}
+
+/// Clone the table cell, rejecting unknown handles regardless of closed state.
+fn known_table_cell(table: u64) -> Result<(Arc<Mutex<Engine>>, bool), i32> {
+    let handles = lock(&HANDLES);
+    match handles.tables.get(&table) {
+        Some(slot) => Ok((Arc::clone(&slot.engine), slot.closed)),
+        None => Err(bad_handle()),
+    }
+}
+
+fn known_cursor_cell(cursor: u64) -> Result<Arc<Mutex<CursorState>>, i32> {
+    let handles = lock(&HANDLES);
+    match handles.cursors.get(&cursor) {
+        Some(slot) if slot.generation == generation(cursor) => Ok(Arc::clone(&slot.state)),
+        _ => Err(bad_handle()),
+    }
+}
+
+/// Clone the table cell, rejecting stale generations and closed tables.
+fn table_cell(table: u64) -> Result<Arc<Mutex<Engine>>, i32> {
+    let (cell, is_closed) = known_table_cell(table)?;
+    if is_closed {
+        return Err(closed());
+    }
+    Ok(cell)
+}
+
+/// Validate that the original manager handle still names this exact live cell.
+fn validate_bm(engine: &Engine) -> Result<(), i32> {
+    let current = lookup_cell(engine.bmgr)?;
+    if !Arc::ptr_eq(&current, &engine.bm) {
+        return Err(bad_handle());
+    }
+    if lock_bm(&engine.bm).is_disposed() {
+        return Err(closed());
+    }
+    Ok(())
+}
+
+fn with_engine_mut<T>(
+    table: u64,
+    body: impl FnOnce(&mut Engine) -> Result<T, i32>,
+) -> Result<T, i32> {
+    let cell = table_cell(table)?;
+    let mut engine = lock(&cell);
+    validate_bm(&engine)?;
+    ensure_usable(&engine)?;
+    body(&mut engine)
+}
+
+fn ensure_usable(engine: &Engine) -> Result<(), i32> {
+    if engine.commit_failed {
+        return Err(internal(
+            "table commit failed; recover BufferMgr and reopen the table",
+        ));
+    }
+    Ok(())
+}
+
+/// L1′ prototype (`ghidra.db.nativeSession.enabled`): one per-table session
+/// which holds the engine cell directly. A `session_*` call skips the global
+/// handle registry lookup and its mutex; the per-table engine lock and the
+/// buffer-manager identity check stay, so a session fails in exactly the same
+/// situations as a table handle.
+///
+/// Ownership: `session_open` boxes the session and returns the pointer as the
+/// token; `session_close` frees it. The token is valid exactly once, like a
+/// file descriptor: the Java wrapper keeps it in one field, zeroes the field
+/// before closing and never closes twice. A zero token reports
+/// `GN_E_BAD_HANDLE`; the magic catches a corrupted token.
+pub(crate) struct Session {
+    magic: u64,
+    table: u64,
+    cell: Arc<Mutex<Engine>>,
+    /// Outstanding zero-copy record views handed out by this session. Dropping
+    /// the session drops every image reference, which is what makes a view
+    /// unusable after close.
+    views: Mutex<ViewTable>,
+}
+
+/// Views are addressed by opaque tokens; 0 is never handed out so the Java side
+/// can keep using it as "no view".
+struct ViewTable {
+    next: u64,
+    entries: HashMap<u64, ViewEntry>,
+}
+
+impl ViewTable {
+    fn new() -> Self {
+        Self {
+            next: 1,
+            entries: HashMap::new(),
+        }
+    }
+}
+
+struct ViewEntry {
+    /// Keeps the page image alive independently of the image store and of the
+    /// operation that produced it.
+    image: Arc<Vec<u8>>,
+    offset: usize,
+    length: usize,
+    key: i64,
+    /// `Engine::view_epoch` at registration; a later epoch means the tree moved.
+    epoch: u64,
+}
+
+const SESSION_MAGIC: u64 = 0x4c31_5052_4f54_4f31; // "L1PROTO1"
+
+fn with_session<T>(
+    session: u64,
+    body: impl FnOnce(&Session) -> Result<T, i32>,
+) -> Result<T, i32> {
+    if session == 0 {
+        return Err(bad_handle());
+    }
+    // Safety: a session token is only produced by `session_open`; it is freed
+    // exactly once by `session_close`, and the owner never uses it afterwards
+    // (see the ownership note above).
+    let session = unsafe { &*(session as *const Session) };
+    if session.magic != SESSION_MAGIC {
+        return Err(bad_handle());
+    }
+    body(session)
+}
+
+fn with_session_mut<T>(
+    session: u64,
+    body: impl FnOnce(&mut Engine) -> Result<T, i32>,
+) -> Result<T, i32> {
+    with_session(session, |session| {
+        let mut engine = lock(&session.cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+        body(&mut engine)
+    })
+}
+
+pub(crate) fn ensure_linked() -> Result<(), i32> {
+    Ok(())
+}
+
+pub(crate) fn open_table(
+    bmgr: u64,
+    root_buffer_id: i32,
+    schema_version: u8,
+    field_types: &[u8],
+    fixed_length: Option<i32>,
+) -> Result<u64, i32> {
+    let bm = lookup_cell(bmgr)?;
+    if lock_bm(&bm).is_disposed() {
+        set_err("buffer manager is closed", GN_E_CLOSED);
+        return Err(GN_E_CLOSED);
+    }
+    if root_buffer_id >= 0 {
+        // The node codec stores record lengths, not field descriptors. A fixed
+        // schema selects type 2; a variable schema selects type 1. Field types
+        // remain handle metadata for schema identity/validation.
+        let length = fixed_length
+            .map(|length| {
+                usize::try_from(length).map_err(|_| {
+                    set_err("invalid fixed record length", GN_E_INTERNAL);
+                    GN_E_INTERNAL
+                })
+            })
+            .transpose()?;
+        let mut cache = OpJournal::new(Arc::clone(&bm));
+        let result = (|| {
+            let node = cache.get(root_buffer_id)?;
+            validate_root(&node, length)
+        })();
+        let release = cache.release_all();
+        result?;
+        release?;
+    }
+    let _ = fixed_length;
+    let images = {
+        let bm_size = lock(&bm).buffer_size();
+        Arc::new(Mutex::new(NodeImageStore::for_manager(bm_size)))
+    };
+    let mut handles = lock(&HANDLES);
+    let handle = new_handle(&mut handles);
+    handles.tables.insert(
+        handle,
+        TableState {
+            engine: Arc::new(Mutex::new(Engine {
+                bm,
+                images,
+                scoped_cache: super::node::tree_scoped_cache_enabled(),
+                bmgr,
+                root: root_buffer_id,
+                commit_failed: false,
+                fixed_length,
+                schema_version,
+                field_types: field_types.to_vec(),
+                view_epoch: 0,
+                root_image: None,
+            })),
+            closed: false,
+        },
+    );
+    Ok(handle)
+}
+
+pub(crate) fn close_table(table: u64) -> Result<(), i32> {
+    let (cell, _) = known_table_cell(table)?;
+    {
+        let mut engine = lock(&cell);
+        // The manager may already be disposed when Java resets this table's
+        // storage: BufferMgr.doSetSourceFile replaces the manager handle before
+        // DBHandle.resetNativeStorages closes the tables still bound to the old
+        // one. Closing such a table is still correct - Bm::dispose already
+        // released its pins and dispose_table still removes the handle - so a
+        // tombstoned manager must not turn close() into "bad handle".
+        engine.view_epoch = engine.view_epoch.wrapping_add(1);
+        if validate_bm(&engine).is_ok() {
+            // Transaction pins are per-manager; release them rather than leave a
+            // lock behind for a checkpoint that follows the close.
+            lock(&engine.bm).unpin_all();
+        }
+    }
+    let cursor_cells = {
+        let mut handles = lock(&HANDLES);
+        let slot = handles
+            .tables
+            .get_mut(&table)
+            .ok_or_else(bad_handle)?;
+        slot.closed = true;
+        handles
+            .cursors
+            .values()
+            .filter(|cursor| cursor.table == table)
+            .map(|cursor| Arc::clone(&cursor.state))
+            .collect::<Vec<_>>()
+    };
+    // Do not hold the registry while locking cursor state: next_page locks the
+    // state before resolving its table. Registration and table close are
+    // serialized above, so no cursor can miss this close notification.
+    for cell in cursor_cells {
+        lock(&cell).closed = true;
+    }
+    Ok(())
+}
+
+pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
+    if let Ok((cell, _)) = known_table_cell(table) {
+        // Invalidate views before the engine cell can be dropped. The lock is
+        // released before the registry lock, keeping the cell -> HANDLES order
+        // used by cursor registration.
+        let mut engine = lock(&cell);
+        engine.view_epoch = engine.view_epoch.wrapping_add(1);
+        lock(&engine.bm).unpin_all();
+    }
+    let mut handles = lock(&HANDLES);
+    handles.tables.remove(&table);
+    handles
+        .cursors
+        .retain(|_, cursor| cursor.table != table);
+    Ok(())
+}
+
+/// Create a session bound to `table` (L1′ prototype). Validates the handle and
+/// the buffer manager once; every `session_*` call then goes straight to the
+/// engine cell.
+pub(crate) fn session_open(table: u64) -> Result<u64, i32> {
+    let cell = table_cell(table)?;
+    {
+        let engine = lock(&cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+    }
+    let session = Box::new(Session {
+        magic: SESSION_MAGIC,
+        table,
+        cell,
+        views: Mutex::new(ViewTable::new()),
+    });
+    Ok(Box::into_raw(session) as u64)
+}
+
+/// Release a session token. `session_open` ownership is transferred here once.
+pub(crate) fn session_close(session: u64) -> Result<(), i32> {
+    if session == 0 {
+        return Err(bad_handle());
+    }
+    // Safety: the token came from `session_open`; see its ownership note.
+    unsafe {
+        let pointer = session as *mut Session;
+        if (*pointer).magic != SESSION_MAGIC {
+            return Err(bad_handle());
+        }
+        drop(Box::from_raw(pointer));
+    }
+    Ok(())
+}
+
+/// Propagate a changed minimum up only the left spine (Java keyChanged).
+fn change_minimum(cache: &mut OpJournal, path: &[(i32, usize)], new_key: i64) -> Result<(), i32> {
+    for depth in (0..path.len()).rev() {
+        let (parent_id, child_index) = path[depth];
+        let parent = cache.get(parent_id)?;
+        parent
+            .as_interior()
+            .ok_or_else(|| internal("invalid parent during minimum-key change"))?
+            .set_key(child_index, new_key);
+        parent.write(cache, true)?;
+        if child_index != 0 {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Repair the separator chain for `key` starting at the tree's current root.
+/// A leaf split can raise a new root after the descent path was captured, so
+/// the cached path may top out at the old root and leave the new one stale.
+fn change_minimum_from_root(cache: &mut OpJournal, root: i32, key: i64) -> Result<(), i32> {
+    let mut path = Vec::new();
+    let mut id = root;
+    let mut visited = HashSet::new();
+    loop {
+        if !visited.insert(id) {
+            return Err(internal("cycle in node tree"));
+        }
+        let node = cache.get(id)?;
+        let Some(interior) = node.as_interior() else {
+            break;
+        };
+        if interior.key_count() < 2 {
+            return Err(internal("interior node has fewer than two children"));
+        }
+        let index = interior.find_child(key);
+        path.push((id, index));
+        id = interior.child(index);
+    }
+    change_minimum(cache, &path, key)
+}
+
+fn new_root(
+    cache: &mut OpJournal,
+    left_key: i64,
+    left: i32,
+    right_key: i64,
+    right: i32,
+) -> Result<i32, i32> {
+    let root = cache.create(0, -1, -1)?;
+    root.as_interior().unwrap().insert_entry(0, left_key, left);
+    root.as_interior()
+        .unwrap()
+        .insert_entry(1, right_key, right);
+    root.write(cache, true)?;
+    Ok(root.buffer_id())
+}
+
+/// Insert a right sibling at its parent, splitting interior nodes bottom-up.
+/// `path` excludes the leaf and runs from root to the leaf's direct parent.
+fn append_child(
+    cache: &mut OpJournal,
+    path: &mut Vec<(i32, usize)>,
+    current_root: i32,
+    key: i64,
+    right: i32,
+) -> Result<i32, i32> {
+    let Some((parent_id, _)) = path.pop() else {
+        return Err(internal("child insert reached above the root"));
+    };
+    let parent = cache.get(parent_id)?;
+    let mut interior = parent
+        .as_interior()
+        .ok_or_else(|| internal("invalid parent during child insert"))?;
+    if interior.insert_space().is_some() {
+        let index = -(interior.key_index(key) + 1) as usize;
+        interior.insert_entry(index, key, right);
+        parent.write(cache, true)?;
+        return Ok(current_root);
+    }
+
+    let right_parent = cache.create(0, -1, -1)?;
+    let right_key = parent
+        .as_interior()
+        .unwrap()
+        .split_data(&mut right_parent.as_interior().unwrap());
+    let left_parent_id = parent.buffer_id();
+    let right_parent_id = right_parent.buffer_id();
+    // LongKeyInteriorNode.split: compare the new child against the promoted
+    // right minimum, then insert into the appropriate half.
+    if key < right_key {
+        let index = -(parent.as_interior().unwrap().key_index(key) + 1) as usize;
+        parent
+            .as_interior()
+            .unwrap()
+            .insert_entry(index, key, right);
+    } else {
+        let index = -(right_parent.as_interior().unwrap().key_index(key) + 1) as usize;
+        right_parent
+            .as_interior()
+            .unwrap()
+            .insert_entry(index, key, right);
+    }
+    parent.write(cache, true)?;
+    right_parent.write(cache, true)?;
+    drop(parent);
+    drop(right_parent);
+    if path.is_empty() {
+        let left_key = cache.get(left_parent_id)?.as_interior().unwrap().key(0);
+        new_root(cache, left_key, left_parent_id, right_key, right_parent_id)
+    } else {
+        append_child(cache, path, current_root, right_key, right_parent_id)
+    }
+}
+
+fn lookup_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
+    if engine.root < 0 {
+        return Ok(None);
+    }
+    // One-shot point read: locate the record on the page images and copy its
+    // body straight out. A shared manager or transaction pinning keeps the
+    // journalled descent below.
+    match cursor::lookup_record(engine, key, true, Direction::Forward, false)? {
+        cursor::FastLookup::Unavailable => {}
+        cursor::FastLookup::Missing => return Ok(None),
+        cursor::FastLookup::Found(record) => {
+            if record.key != key {
+                return Ok(None);
+            }
+            return cursor::read_record_body(&engine.bm, &record).map(Some);
+        }
+    }
+    if engine.fixed_length.is_none() {
+        return lookup_variable_body(engine, key);
+    }
+    let length = record_length(engine)?;
+    let root = engine.root;
+    with_node_cache(engine, true, |cache| {
+        let mut id = root;
+        let mut visited = HashSet::new();
+        loop {
+            if !visited.insert(id) {
+                return Err(internal("cycle in node tree"));
+            }
+            let node = cache.get(id)?;
+            if let Some(interior) = node.as_interior() {
+                if interior.key_count() < 2 {
+                    return Err(internal("interior node has fewer than two children"));
+                }
+                id = interior.child(interior.find_child(key));
+                continue;
+            }
+            let leaf = node
+                .as_fixed_leaf(length)
+                .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
+            let index = leaf.key_index(key);
+            return Ok((index >= 0).then(|| leaf.body(index as usize)));
+        }
+    })
+}
+
+fn lookup_variable_body(engine: &mut Engine, key: i64) -> Result<Option<Vec<u8>>, i32> {
+    let root = engine.root;
+    with_node_cache(engine, true, |cache| {
+        let mut id = root;
+        let mut visited = HashSet::new();
+        loop {
+            if !visited.insert(id) {
+                return Err(internal("cycle in node tree"));
+            }
+            let node = cache.get(id)?;
+            if let Some(interior) = node.as_interior() {
+                if interior.key_count() < 2 {
+                    return Err(internal("interior node has fewer than two children"));
+                }
+                id = interior.child(interior.find_child(key));
+                continue;
+            }
+            let leaf = node
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid variable leaf"))?;
+            let index = leaf.key_index(key);
+            return Ok((index >= 0)
+                .then(|| leaf.body(index as usize))
+                .transpose()?);
+        }
+    })
+}
+
+pub(crate) fn get_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+    with_engine_mut(table, |engine| lookup_body(engine, key))
+}
+
+pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+    put_body_observed(table, key, body, &mut |_| Ok(()))
+}
+
+/// Put with an observer invoked inside the located leaf, before the record is
+/// replaced or inserted. `Some(body)` is the record being replaced; `None` is an
+/// insert. This replaces a second Java-initiated descent that fetched the old
+/// body for secondary-index maintenance.
+pub(crate) fn put_body_observed(
+    table: u64,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
+    with_engine_mut(table, |engine| {
+        put_body_observed_in(engine, key, body, observer)
+    })
+}
+
+fn put_body_observed_in(
+    engine: &mut Engine,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
+    // Any write invalidates every outstanding zero-copy view, including views
+    // created through a session. Bumping on entry is conservative: a failed put
+    // leaves the tree unchanged but may still have touched a page.
+    engine.view_epoch = engine.view_epoch.wrapping_add(1);
+    {
+        if engine.fixed_length.is_none() {
+            return put_variable_body(engine, key, body, observer);
+        }
+        let length = record_length(engine)?;
+        if body.len() != length {
+            return Err(internal("record body does not match fixed record length"));
+        }
+        let root = engine.root;
+        let result = with_node_cache(engine, false, |cache| {
+            if root < 0 {
+                observer(None)?;
+                let leaf = cache.create(2, -1, -1)?;
+                leaf.as_fixed_leaf(length).unwrap().insert(0, key, body);
+                leaf.write(cache, true)?;
+                return Ok((leaf.buffer_id(), true));
+            }
+
+            // Descend without pins; retain only the route for separator changes
+            // and bottom-up split propagation. `path` doubles as the cycle
+            // guard: a descent can only revisit an ancestor.
+            let mut id = root;
+            let mut path = Vec::with_capacity(8);
+            loop {
+                if path.iter().any(|(parent, _)| *parent == id) {
+                    return Err(internal("cycle in node tree"));
+                }
+                let node = cache.get(id)?;
+                if let Some(interior) = node.as_interior() {
+                    if interior.key_count() < 2 {
+                        return Err(internal("interior node has fewer than two children"));
+                    }
+                    let index = interior.find_child(key);
+                    path.push((id, index));
+                    id = interior.child(index);
+                    continue;
+                }
+                let leaf = node;
+                let mut leaf = leaf
+                    .as_fixed_leaf(length)
+                    .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
+                let index = leaf.key_index(key);
+                if index >= 0 {
+                    // Borrow the old body instead of copying it: the observer is
+                    // a no-op for a plain put, and the borrow ends before the
+                    // record is rewritten.
+                    {
+                        let old = leaf.body_slice(index as usize);
+                        observer(Some(&old))?;
+                    }
+                    leaf.update(index as usize, body);
+                    leaf.node.write(cache, true)?;
+                    return Ok((root, false));
+                }
+                let index = -(index + 1) as usize;
+                observer(None)?;
+                if leaf.insert_space(index).is_some() {
+                    leaf.insert(index, key, body);
+                    leaf.node.write(cache, true)?;
+                    if index == 0 {
+                        change_minimum(cache, &path, key)?;
+                    }
+                    return Ok((root, true));
+                }
+
+                let leaf_id = leaf.node.buffer_id();
+                if index == leaf.key_count() {
+                    // Java's special case: append a one-record right leaf.
+                    let old_next = leaf.next_leaf();
+                    let right = cache.create(2, leaf_id, old_next)?;
+                    right.as_fixed_leaf(length).unwrap().insert(0, key, body);
+                    leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+                    leaf.node.write(cache, true)?;
+                    if old_next >= 0 {
+                        let sibling = cache.get(old_next)?;
+                        let mut sibling_leaf = sibling.as_fixed_leaf(length).ok_or_else(|| {
+                            internal("invalid next leaf during leaf split or append")
+                        })?;
+                        let next = sibling_leaf.next_leaf();
+                        sibling_leaf.set_links(right.buffer_id(), next);
+                        sibling.write(cache, true)?;
+                    }
+                    let root = if path.is_empty() {
+                        new_root(cache, leaf.key(0), leaf_id, key, right.buffer_id())?
+                    } else {
+                        append_child(cache, &mut path.clone(), root, key, right.buffer_id())?
+                    };
+                    right.write(cache, true)?;
+                    return Ok((root, true));
+                }
+
+                // Java LongKeyRecordNode.split, then FixedRecNode.splitData.
+                let old_next = leaf.next_leaf();
+                let right = cache.create(2, leaf_id, old_next)?;
+                leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+                leaf.node.write(cache, true)?;
+                if old_next >= 0 {
+                    let sibling = cache.get(old_next)?;
+                    let mut sibling_leaf = sibling
+                        .as_fixed_leaf(length)
+                        .ok_or_else(|| internal("invalid next leaf during leaf split or append"))?;
+                    let next = sibling_leaf.next_leaf();
+                    sibling_leaf.set_links(right.buffer_id(), next);
+                    sibling.write(cache, true)?;
+                }
+                let mut right_leaf = right.as_fixed_leaf(length).unwrap();
+                leaf.split_data(&mut right_leaf);
+                right.write(cache, true)?;
+                let right_key = right_leaf.key(0);
+                let root = if path.is_empty() {
+                    new_root(cache, leaf.key(0), leaf_id, right_key, right.buffer_id())?
+                } else {
+                    append_child(cache, &mut path.clone(), root, right_key, right.buffer_id())?
+                };
+                // Complete insertion in the leaf selected by the new separator.
+                let leaf_id = if key < right_key {
+                    leaf_id
+                } else {
+                    right.buffer_id()
+                };
+                let target = cache.get(leaf_id)?;
+                let mut target = target
+                    .as_fixed_leaf(length)
+                    .ok_or_else(|| internal("invalid split leaf"))?;
+                let index = -(target.key_index(key) + 1) as usize;
+                target.insert(index, key, body);
+                target.node.write(cache, true)?;
+                if index == 0 {
+                    if path.is_empty() {
+                        let root_node = cache.get(root)?;
+                        let mut root_interior = root_node.as_interior().unwrap();
+                        root_interior.set_key(0, key);
+                        root_node.write(cache, true)?;
+                    } else if root != path[0].0 {
+                        // The split raised a new root, so the captured path
+                        // still tops out at the old root.
+                        change_minimum_from_root(cache, root, key)?;
+                    } else {
+                        change_minimum(cache, &path, key)?;
+                    }
+                }
+                return Ok((root, true));
+            }
+        });
+        // `with_node_cache` has flushed successfully; only now publish the root.
+        let (root, inserted) = result?;
+        engine.root = root;
+        Ok((root, inserted))
+    }
+}
+
+fn put_variable_body(
+    engine: &mut Engine,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
+    let root = engine.root;
+    let result = with_node_cache(engine, false, |cache| {
+        if root < 0 {
+            observer(None)?;
+            let leaf = cache.create(1, -1, -1)?;
+            let mut leaf = leaf.as_var_leaf(cache).unwrap();
+            if !leaf.insert(0, key, body)? {
+                return Err(internal("record does not fit in an empty variable leaf"));
+            }
+            leaf.node.write(cache, true)?;
+            return Ok((leaf.node.buffer_id(), true));
+        }
+
+        let mut id = root;
+        let mut path = Vec::with_capacity(8);
+        loop {
+            if path.iter().any(|(parent, _)| *parent == id) {
+                return Err(internal("cycle in node tree"));
+            }
+            let node = cache.get(id)?;
+            if let Some(interior) = node.as_interior() {
+                if interior.key_count() < 2 {
+                    return Err(internal("interior node has fewer than two children"));
+                }
+                let index = interior.find_child(key);
+                path.push((id, index));
+                id = interior.child(index);
+                continue;
+            }
+            let mut leaf = node
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid variable leaf"))?;
+            let mut inserted = true;
+            let mut index = leaf.key_index(key);
+            if index >= 0 {
+                let old = leaf.body(index as usize)?;
+                observer(Some(&old))?;
+                if leaf.update(index as usize, body)? {
+                    leaf.node.write(cache, true)?;
+                    return Ok((root, false));
+                }
+                // Java updateRecord removes and re-adds a record which cannot
+                // grow in place. Reuse its entry space before considering split.
+                leaf.remove(index as usize)?;
+                inserted = false;
+                index = leaf.key_index(key);
+            }
+            let mut index = -(index + 1) as usize;
+            observer(None)?;
+            if leaf.insert(index, key, body)? {
+                leaf.node.write(cache, true)?;
+                if index == 0 {
+                    change_minimum(cache, &path, key)?;
+                }
+                return Ok((root, inserted));
+            }
+
+            let leaf_id = leaf.node.buffer_id();
+            if index == leaf.key_count() {
+                let old_next = leaf.next_leaf();
+                let right = cache.create(1, leaf_id, old_next)?;
+                let mut right_leaf = right.as_var_leaf(cache).unwrap();
+                if !right_leaf.insert(0, key, body)? {
+                    return Err(internal("record does not fit in an empty variable leaf"));
+                }
+                leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+                leaf.node.write(cache, true)?;
+                if old_next >= 0 {
+                    let sibling = cache.get(old_next)?;
+                    let mut sibling = sibling
+                        .as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid next variable leaf"))?;
+                    sibling.set_links(right.buffer_id(), sibling.next_leaf());
+                    sibling.node.write(cache, true)?;
+                }
+                let root = if path.is_empty() {
+                    new_root(cache, leaf.key(0), leaf_id, key, right.buffer_id())?
+                } else {
+                    append_child(cache, &mut path.clone(), root, key, right.buffer_id())?
+                };
+                right.write(cache, true)?;
+                return Ok((root, inserted));
+            }
+
+            let old_next = leaf.next_leaf();
+            let right = cache.create(1, leaf_id, old_next)?;
+            leaf.set_links(leaf.previous_leaf(), right.buffer_id());
+            leaf.node.write(cache, true)?;
+            if old_next >= 0 {
+                let sibling = cache.get(old_next)?;
+                let mut sibling = sibling
+                    .as_var_leaf(cache)
+                    .ok_or_else(|| internal("invalid next variable leaf"))?;
+                sibling.set_links(right.buffer_id(), sibling.next_leaf());
+                sibling.node.write(cache, true)?;
+            }
+            let mut right_leaf = right.as_var_leaf(cache).unwrap();
+            leaf.split(&mut right_leaf)?;
+            right.write(cache, true)?;
+            let right_key = right_leaf.key(0);
+            let root = if path.is_empty() {
+                new_root(cache, leaf.key(0), leaf_id, right_key, right.buffer_id())?
+            } else {
+                append_child(cache, &mut path.clone(), root, right_key, right.buffer_id())?
+            };
+            let target_id = if key < right_key {
+                leaf_id
+            } else {
+                right.buffer_id()
+            };
+            index = if key < right_key {
+                index
+            } else {
+                -(right_leaf.key_index(key) + 1) as usize
+            };
+            let target = cache.get(target_id)?;
+            let mut target = target
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid split variable leaf"))?;
+            if !target.insert(index, key, body)? {
+                return Err(internal("record does not fit after variable leaf split"));
+            }
+            target.node.write(cache, true)?;
+            if index == 0 {
+                if path.is_empty() {
+                    let root_node = cache.get(root)?;
+                    let mut root_interior = root_node.as_interior().unwrap();
+                    root_interior.set_key(0, key);
+                    root_node.write(cache, true)?;
+                } else if root != path[0].0 {
+                    // The split raised a new root, so the captured path still
+                    // tops out at the old root.
+                    change_minimum_from_root(cache, root, key)?;
+                } else {
+                    change_minimum(cache, &path, key)?;
+                }
+            }
+            return Ok((root, inserted));
+        }
+    });
+    let (root, inserted) = result?;
+    engine.root = root;
+    Ok((root, inserted))
+}
+
+/// Java `Table.hasRecord` parity: presence only. Descend once and check the
+/// leaf's key index; never read a body or open an indirect record's chain.
+pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
+    with_engine_mut(table, |engine| has_key_in(engine, key))
+}
+
+fn has_key_in(engine: &mut Engine, key: i64) -> Result<bool, i32> {
+    {
+        if engine.root < 0 {
+            return Ok(false);
+        }
+        // Presence needs no body: the image locate stops at the entry header.
+        match cursor::lookup_record(engine, key, true, Direction::Forward, false)? {
+            cursor::FastLookup::Unavailable => {}
+            cursor::FastLookup::Missing => return Ok(false),
+            cursor::FastLookup::Found(record) => return Ok(record.key == key),
+        }
+        let root = engine.root;
+        let length = engine
+            .fixed_length
+            .is_some()
+            .then(|| record_length(engine))
+            .transpose()?;
+        with_node_cache(engine, true, |cache| {
+            let node = cursor::find_leaf(cache, root, key)?;
+            let found = match length {
+                Some(length) => {
+                    node.as_fixed_leaf(length)
+                        .ok_or_else(|| internal("invalid fixed leaf or record length"))?
+                        .key_index(key)
+                        >= 0
+                }
+                None => {
+                    node.as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid variable leaf"))?
+                        .key_index(key)
+                        >= 0
+                }
+            };
+            Ok(found)
+        })
+    }
+}
+
+/// Smallest key of the inclusive range, or `None`. A key-only probe: no cursor
+/// slot, no page encoding and no body decode (task 14d-2 single-record probe).
+pub(crate) fn first_key_in_range(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+) -> Result<Option<i64>, i32> {
+    with_engine_mut(table, |engine| {
+        cursor::first_key_in_range(engine, min_key, max_key)
+    })
+}
+
+/// Largest key of the inclusive range, or `None`.
+pub(crate) fn last_key_in_range(
+    table: u64,
+    min_key: i64,
+    max_key: i64,
+) -> Result<Option<i64>, i32> {
+    with_engine_mut(table, |engine| {
+        cursor::last_key_in_range(engine, min_key, max_key)
+    })
+}
+
+fn interior_max_keys(node: &super::Node) -> Result<usize, i32> {
+    if node.as_interior().is_none() {
+        return Err(internal("invalid interior node during delete"));
+    }
+    Ok((node.buffer().len() - super::node::NODE_HEADER_SIZE) / super::node::INTERIOR_ENTRY_SIZE)
+}
+
+/// LongKeyInteriorNode.deleteChild, including two-child root collapse.
+/// `path` contains the parent's own route and is consumed bottom-up.
+fn delete_child(
+    cache: &mut OpJournal,
+    path: &mut Vec<(i32, usize)>,
+    current_root: i32,
+    key: i64,
+) -> Result<i32, i32> {
+    let is_root = path.len() == 1;
+    let (parent_id, _) = path
+        .pop()
+        .ok_or_else(|| internal("child delete reached above the root"))?;
+    let parent = cache.get(parent_id)?;
+    let key_index = parent
+        .as_interior()
+        .ok_or_else(|| internal("invalid parent during child delete"))?
+        .key_index(key);
+    if key_index < 0 {
+        return Err(internal("missing child separator during delete"));
+    }
+    let index = key_index as usize;
+    if parent.as_interior().unwrap().key_count() == 2 && is_root {
+        let survivor = parent.as_interior().unwrap().child(1 - index);
+        cache.delete_buffer(parent_id)?;
+        return Ok(survivor);
+    }
+    parent.as_interior().unwrap().delete_entry(index);
+    let new_minimum = parent.as_interior().unwrap().key(0);
+    parent.write(cache, true)?;
+    if index == 0 {
+        change_minimum(cache, path, new_minimum)?;
+    }
+    // The root has no sibling to rebalance with; only a two-child root
+    // collapses, handled above.
+    if is_root {
+        return Ok(current_root);
+    }
+    let balance_parent_id = path
+        .last()
+        .copied()
+        .ok_or_else(|| internal("missing parent during interior balancing"))?
+        .0;
+    balance_child(cache, path, current_root, balance_parent_id, parent_id)
+}
+
+/// LongKeyInteriorNode.balanceChild: right sibling first, merge first,
+/// otherwise redistribute around the integer midpoint.
+fn balance_child(
+    cache: &mut OpJournal,
+    path: &[(i32, usize)],
+    current_root: i32,
+    parent_id: i32,
+    node_id: i32,
+) -> Result<i32, i32> {
+    let parent = cache.get(parent_id)?;
+    let max_keys = interior_max_keys(&parent)?;
+    let node = cache.get(node_id)?;
+    let node_count = node.as_interior().unwrap().key_count();
+    if node_count > max_keys / 2 {
+        return Ok(current_root);
+    }
+    let node_minimum = node.as_interior().unwrap().key(0);
+    drop(node);
+    let index = parent.as_interior().unwrap().find_child(node_minimum);
+    let node_is_rightmost = index + 1 == parent.as_interior().unwrap().key_count();
+    let (left_id, right_id) = if node_is_rightmost {
+        (parent.as_interior().unwrap().child(index - 1), node_id)
+    } else {
+        (node_id, parent.as_interior().unwrap().child(index + 1))
+    };
+    let left = cache.get(left_id)?;
+    let right = cache.get(right_id)?;
+    let left_count = left.as_interior().unwrap().key_count();
+    let right_count = right.as_interior().unwrap().key_count();
+    let old_right_key = right.as_interior().unwrap().key(0);
+    if left_count + right_count <= max_keys {
+        left.as_interior()
+            .unwrap()
+            .move_keys_left(&mut right.as_interior().unwrap(), right_count);
+        left.write(cache, true)?;
+        cache.delete_buffer(right_id)?;
+        return delete_child(cache, &mut path.to_vec(), current_root, old_right_key);
+    }
+
+    let new_left_count = (left_count + right_count) / 2;
+    if new_left_count < left_count {
+        left.as_interior().unwrap().move_keys_right(
+            &mut right.as_interior().unwrap(),
+            left_count - new_left_count,
+        );
+    } else if new_left_count > left_count {
+        left.as_interior().unwrap().move_keys_left(
+            &mut right.as_interior().unwrap(),
+            new_left_count - left_count,
+        );
+    }
+    left.write(cache, true)?;
+    right.write(cache, true)?;
+    let new_right_key = right.as_interior().unwrap().key(0);
+    // keyChanged(rightKey, newRightKey) addresses the right child's separator,
+    // not the left child's index used to choose the sibling pair.
+    let right_index = if node_is_rightmost { index } else { index + 1 };
+    parent
+        .as_interior()
+        .unwrap()
+        .set_key(right_index, new_right_key);
+    parent.write(cache, true)?;
+    Ok(current_root)
+}
+
+pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
+    with_engine_mut(table, |engine| delete_key_in(engine, key))
+}
+
+fn delete_key_in(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
+    // Same invalidation rule as `put_body_observed_in`: a delete may republish
+    // or free a page, so no view created before it may be read afterwards.
+    engine.view_epoch = engine.view_epoch.wrapping_add(1);
+    {
+        if engine.fixed_length.is_none() {
+            return delete_variable_key(engine, key);
+        }
+        let length = record_length(engine)?;
+        let root = engine.root;
+        let result = with_node_cache(engine, false, |cache| {
+            if root < 0 {
+                return Ok((root, false));
+            }
+            let mut id = root;
+            let mut path = Vec::new();
+            let mut visited = HashSet::new();
+            loop {
+                if !visited.insert(id) {
+                    return Err(internal("cycle in node tree"));
+                }
+                let node = cache.get(id)?;
+                if let Some(interior) = node.as_interior() {
+                    if interior.key_count() < 2 {
+                        return Err(internal("interior node has fewer than two children"));
+                    }
+                    let index = interior.find_child(key);
+                    path.push((id, index));
+                    id = interior.child(index);
+                    continue;
+                }
+                let mut leaf = node
+                    .as_fixed_leaf(length)
+                    .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
+                let index = leaf.key_index(key);
+                if index < 0 {
+                    return Ok((root, false));
+                }
+                let index = index as usize;
+                let old_minimum = leaf.key(0);
+                if leaf.key_count() == 1 {
+                    // LongKeyRecordNode.removeLeaf: unlink siblings before the
+                    // parent removes this child; deletion itself is deferred.
+                    let previous = leaf.previous_leaf();
+                    let next = leaf.next_leaf();
+                    if previous >= 0 {
+                        let sibling = cache.get(previous)?;
+                        let mut sibling = sibling
+                            .as_fixed_leaf(length)
+                            .ok_or_else(|| internal("invalid previous leaf during leaf removal"))?;
+                        sibling.set_links(sibling.previous_leaf(), next);
+                        sibling.node.write(cache, true)?;
+                    }
+                    if next >= 0 {
+                        let sibling = cache.get(next)?;
+                        let mut sibling = sibling
+                            .as_fixed_leaf(length)
+                            .ok_or_else(|| internal("invalid next leaf during leaf removal"))?;
+                        sibling.set_links(previous, sibling.next_leaf());
+                        sibling.node.write(cache, true)?;
+                    }
+                    cache.delete_buffer(id)?;
+                    if path.is_empty() {
+                        return Ok((-1, true));
+                    }
+                    let root = delete_child(cache, &mut path, root, old_minimum)?;
+                    return Ok((root, true));
+                }
+                leaf.remove(index);
+                leaf.node.write(cache, true)?;
+                if index == 0 {
+                    change_minimum(cache, &path, leaf.key(0))?;
+                }
+                return Ok((root, true));
+            }
+        });
+        let (root, deleted) = result?;
+        engine.root = root;
+        Ok((root, deleted))
+    }
+}
+
+fn delete_variable_key(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
+    let root = engine.root;
+    if root < 0 {
+        // Deleting from an empty variable tree is simply "not found"; only the
+        // fixed path validates the record length (delete_key does that before
+        // dispatching here).
+        return Ok((root, false));
+    }
+    let result = with_node_cache(engine, false, |cache| {
+        let mut id = root;
+        let mut path = Vec::new();
+        let mut visited = HashSet::new();
+        loop {
+            if !visited.insert(id) {
+                return Err(internal("cycle in node tree"));
+            }
+            let node = cache.get(id)?;
+            if let Some(interior) = node.as_interior() {
+                if interior.key_count() < 2 {
+                    return Err(internal("interior node has fewer than two children"));
+                }
+                let index = interior.find_child(key);
+                path.push((id, index));
+                id = interior.child(index);
+                continue;
+            }
+            let mut leaf = node
+                .as_var_leaf(cache)
+                .ok_or_else(|| internal("invalid variable leaf"))?;
+            let index = leaf.key_index(key);
+            if index < 0 {
+                return Ok((root, false));
+            }
+            let index = index as usize;
+            let old_minimum = leaf.key(0);
+            if leaf.key_count() == 1 {
+                leaf.delete_chains()?;
+                let previous = leaf.previous_leaf();
+                let next = leaf.next_leaf();
+                if previous >= 0 {
+                    let sibling = cache.get(previous)?;
+                    let mut sibling = sibling
+                        .as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid previous variable leaf"))?;
+                    sibling.set_links(sibling.previous_leaf(), next);
+                    sibling.node.write(cache, true)?;
+                }
+                if next >= 0 {
+                    let sibling = cache.get(next)?;
+                    let mut sibling = sibling
+                        .as_var_leaf(cache)
+                        .ok_or_else(|| internal("invalid next variable leaf"))?;
+                    sibling.set_links(previous, sibling.next_leaf());
+                    sibling.node.write(cache, true)?;
+                }
+                cache.delete_buffer(id)?;
+                if path.is_empty() {
+                    return Ok((-1, true));
+                }
+                let root = delete_child(cache, &mut path, root, old_minimum)?;
+                return Ok((root, true));
+            }
+            leaf.remove(index)?;
+            leaf.node.write(cache, true)?;
+            if index == 0 {
+                change_minimum(cache, &path, leaf.key(0))?;
+            }
+            return Ok((root, true));
+        }
+    });
+    let (root, deleted) = result?;
+    engine.root = root;
+    Ok((root, deleted))
+}
+
+pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
+    let cell = table_cell(table)?;
+    open_cursor_in(&cell, table, bounds)
+}
+
+fn open_cursor_in(
+    cell: &Arc<Mutex<Engine>>,
+    table: u64,
+    bounds: Bounds,
+) -> Result<u64, i32> {
+    let engine = lock(cell);
+    validate_bm(&engine)?;
+    ensure_usable(&engine)?;
+
+    // Registration and table close share the registry lock. Holding the table
+    // cell here also prevents a concurrent mutation from publishing a new root
+    // between validation and cursor creation.
+    let mut handles = lock(&HANDLES);
+    match handles.tables.get(&table) {
+        Some(slot) if slot.closed => return Err(closed()),
+        Some(_) => {}
+        None => return Err(bad_handle()),
+    }
+    let handle = new_handle(&mut handles);
+    handles.cursors.insert(
+        handle,
+        CursorSlot {
+            table,
+            generation: generation(handle),
+            state: Arc::new(Mutex::new(CursorState {
+                table,
+                closed: false,
+                bounds,
+                last_key: None,
+                leaf_hint: None,
+            })),
+        },
+    );
+    Ok(handle)
+}
+
+/// Open a cursor with a direction-agnostic anchored first window. The cursor is
+/// registered exactly like [`open_cursor`]; its `last_key` is the window's last
+/// key so a later forward `next_page` continues beyond the window.
+pub(crate) fn open_cursor_anchored(
+    table: u64,
+    bounds: Bounds,
+    anchor: i64,
+    anchor_inclusive: bool,
+    cap: usize,
+) -> Result<(u64, AnchoredPage), i32> {
+    let handle = open_cursor(table, bounds)?;
+    match with_engine_mut(table, |engine| {
+        cursor::open_anchored(engine, bounds, anchor, anchor_inclusive, cap)
+    }) {
+        Ok(page) => {
+            if let Ok(cell) = known_cursor_cell(handle) {
+                let mut state = lock(&cell);
+                state.last_key = page.last_key;
+            }
+            Ok((handle, page))
+        }
+        Err(code) => {
+            // Never leak the cursor of a failed open.
+            let _ = close_cursor(handle);
+            Err(code)
+        }
+    }
+}
+
+pub(crate) fn next_page(cursor: u64, direction: Direction, cap: usize) -> Result<Page, i32> {
+    Ok(next_page_result(cursor, direction, cap, usize::MAX)?.page)
+}
+
+/// Continue a cursor with a per-page record limit (P5 window read).
+pub(crate) fn next_page_limited(
+    cursor: u64,
+    direction: Direction,
+    cap: usize,
+    max_records: usize,
+) -> Result<Page, i32> {
+    Ok(next_page_result(cursor, direction, cap, max_records)?.page)
+}
+
+/// Positioned read without a cursor slot (P5 one-shot read). A single operation
+/// spans the whole window: pages are fetched once per leaf, never per record.
+pub(crate) fn read_at(
+    table: u64,
+    bounds: Bounds,
+    direction: Direction,
+    cap: usize,
+    max_records: usize,
+) -> Result<Page, i32> {
+    with_engine_mut(table, |engine| {
+        cursor::read_at(engine, bounds, direction, cap, max_records)
+    })
+    .map(|page| page.page)
+}
+
+/// Advance the cursor and retain the advisory leaf hint only on success. The
+/// hint holds ids and a direction; the root descent stays authoritative.
+fn next_page_result(
+    cursor: u64,
+    direction: Direction,
+    cap: usize,
+    max_records: usize,
+) -> Result<cursor::CursorPage, i32> {
+    let cell = known_cursor_cell(cursor)?;
+    let mut state = lock(&cell);
+    if state.closed {
+        state.leaf_hint = None;
+        return Err(closed());
+    }
+    let table = state.table;
+    let bounds = state.bounds;
+    let last_key = state.last_key;
+    let hint = state.leaf_hint;
+    match with_engine_mut(table, |engine| {
+        cursor::next_page_limited(engine, bounds, last_key, direction, cap, hint, max_records)
+    }) {
+        Ok(result) => {
+            if let Some(key) = result.last_key {
+                state.last_key = Some(key);
+            }
+            state.leaf_hint = result.hint;
+            Ok(result)
+        }
+        Err(error) => {
+            state.leaf_hint = None;
+            Err(error)
+        }
+    }
+}
+
+/// cfg(test)-only observation of whether the last page used the sibling hint.
+#[cfg(test)]
+pub(crate) fn next_page_observed(
+    cursor: u64,
+    direction: Direction,
+    cap: usize,
+) -> Result<(Page, bool), i32> {
+    let result = next_page_result(cursor, direction, cap, usize::MAX)?;
+    Ok((result.page, result.used_hint))
+}
+
+#[cfg(test)]
+pub(crate) fn cursor_hint(cursor: u64) -> Option<cursor::LeafHint> {
+    known_cursor_cell(cursor)
+        .ok()
+        .and_then(|cell| lock(&cell).leaf_hint)
+}
+
+#[cfg(test)]
+pub(crate) fn set_cursor_hint(cursor: u64, hint: Option<cursor::LeafHint>) -> bool {
+    match known_cursor_cell(cursor) {
+        Ok(cell) => {
+            lock(&cell).leaf_hint = hint;
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+pub(crate) fn close_cursor(cursor: u64) -> Result<(), i32> {
+    let mut handles = lock(&HANDLES);
+    match handles.cursors.get(&cursor) {
+        Some(slot) if slot.generation == generation(cursor) => {
+            handles.cursors.remove(&cursor);
+            Ok(())
+        }
+        _ => Err(bad_handle()),
+    }
+}
+
+pub(crate) fn statistics(table: u64) -> Result<Stats, i32> {
+    with_engine_mut(table, super::stats::statistics)
+}
+
+pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
+    with_engine_mut(table, super::stats::is_consistent)
+}
+
+pub(crate) fn is_consistent_with_cancel(
+    table: u64,
+    cancel: impl Fn() -> bool,
+) -> Result<bool, i32> {
+    with_engine_mut(table, |engine| {
+        super::stats::is_consistent_with_cancel(engine, &cancel)
+    })
+}
+
+/* ==================== L1′ prototype sessions ==================== */
+// Same operations as the `*_key`/`*_body` functions above, resolved through a
+// session token instead of the table handle registry. Behaviour, error codes
+// and buffer-manager validation are identical; only the registry lookup (and
+// its mutex) is skipped.
+
+pub(crate) fn session_get_body(session: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+    with_session_mut(session, |engine| lookup_body(engine, key))
+}
+
+pub(crate) fn session_put_body(
+    session: u64,
+    key: i64,
+    body: &[u8],
+) -> Result<(i32, bool), i32> {
+    session_put_body_observed(session, key, body, &mut |_| Ok(()))
+}
+
+pub(crate) fn session_put_body_observed(
+    session: u64,
+    key: i64,
+    body: &[u8],
+    observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+) -> Result<(i32, bool), i32> {
+    with_session_mut(session, |engine| {
+        put_body_observed_in(engine, key, body, observer)
+    })
+}
+
+pub(crate) fn session_has_key(session: u64, key: i64) -> Result<bool, i32> {
+    with_session_mut(session, |engine| has_key_in(engine, key))
+}
+
+pub(crate) fn session_delete_key(session: u64, key: i64) -> Result<(i32, bool), i32> {
+    with_session_mut(session, |engine| delete_key_in(engine, key))
+}
+
+/// Register a cursor on the session's table. Cursor handles stay in the shared
+/// registry: later pages are addressed by cursor, not by table.
+pub(crate) fn session_open_cursor(session: u64, bounds: Bounds) -> Result<u64, i32> {
+    with_session(session, |session| {
+        open_cursor_in(&session.cell, session.table, bounds)
+    })
+}
+
+pub(crate) fn session_read_at(
+    session: u64,
+    bounds: Bounds,
+    direction: Direction,
+    cap: usize,
+    max_records: usize,
+) -> Result<Page, i32> {
+    with_session_mut(session, |engine| {
+        cursor::read_at(engine, bounds, direction, cap, max_records)
+    })
+    .map(|page| page.page)
+}
+
+fn not_representable() -> i32 {
+    set_err(
+        "record body is not inside a shared page image",
+        GN_E_ILLEGAL_STATE,
+    );
+    GN_E_ILLEGAL_STATE
+}
+
+/// Locate one record and register a zero-copy view of its body. Returns
+/// `(token, offset, length, key)`; `None` means the key range is empty.
+///
+/// `GN_E_ILLEGAL_STATE` means the record exists but its bytes cannot be viewed
+/// in place (an indirect variable record, or a tree read without the image
+/// store); the caller falls back to the copying read. The view is validated
+/// against `Engine::view_epoch` on every later access, so a write, undo/redo
+/// invalidation or close makes it unusable by construction.
+pub(crate) fn session_lookup_view(
+    session: u64,
+    key: i64,
+    inclusive: bool,
+    direction: Direction,
+) -> Result<Option<(u64, u64, u64, i64)>, i32> {
+    with_session(session, |session| {
+        let mut engine = lock(&session.cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+        let (key, image, offset, length) =
+            match cursor::lookup_view(&mut engine, key, inclusive, direction)? {
+                cursor::ViewLookup::Missing => return Ok(None),
+                cursor::ViewLookup::NotRepresentable => return Err(not_representable()),
+                cursor::ViewLookup::View {
+                    key,
+                    image,
+                    offset,
+                    length,
+                } => (key, image, offset, length),
+            };
+        let epoch = engine.view_epoch;
+        let mut views = lock(&session.views);
+        let token = views.next;
+        views.next = views.next.wrapping_add(1);
+        if views.next == 0 {
+            views.next = 1;
+        }
+        views.entries.insert(
+            token,
+            ViewEntry {
+                image,
+                offset,
+                length,
+                key,
+                epoch,
+            },
+        );
+        Ok(Some((token, offset as u64, length as u64, key)))
+    })
+}
+
+/// Resolve a view to `(address, length, key)` in the page image. `None` means
+/// the token is unknown or stale; the Java side treats both as "re-read".
+pub(crate) fn session_view(
+    session: u64,
+    view: u64,
+) -> Result<Option<(u64, u64, i64)>, i32> {
+    with_session(session, |session| {
+        let engine = lock(&session.cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+        let epoch = engine.view_epoch;
+        let mut views = lock(&session.views);
+        let (address, length, key) = match views.entries.get(&view) {
+            Some(entry) if entry.epoch == epoch => (
+                entry.image.as_ptr() as usize + entry.offset,
+                entry.length,
+                entry.key,
+            ),
+            Some(_) => {
+                // Stale: drop the image now instead of waiting for release.
+                views.entries.remove(&view);
+                return Ok(None);
+            }
+            None => return Ok(None),
+        };
+        Ok(Some((address as u64, length as u64, key)))
+    })
+}
+
+/// Drop one view. Unknown tokens (already stale or released) are ignored.
+pub(crate) fn session_view_release(session: u64, view: u64) -> Result<(), i32> {
+    with_session(session, |session| {
+        lock(&session.views).entries.remove(&view);
+        Ok(())
+    })
+}
+
+/// Invalidate every outstanding view of this session. Used for undo/redo, which
+/// move the tree without a write through this engine, and as a belt-and-braces
+/// close hook.
+pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
+    with_session(session, |session| {
+        let mut engine = lock(&session.cell);
+        engine.view_epoch = engine.view_epoch.wrapping_add(1);
+        lock(&session.views).entries.clear();
+        Ok(())
+    })
+}

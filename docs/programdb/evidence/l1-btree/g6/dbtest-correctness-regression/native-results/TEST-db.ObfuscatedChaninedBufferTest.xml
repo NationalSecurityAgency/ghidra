@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.ObfuscatedChaninedBufferTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:46:38.796Z" hostname="WZQ" time="2.561">
+  <properties/>
+  <testcase name="testGetShort" classname="db.ObfuscatedChaninedBufferTest" time="0.41"/>
+  <testcase name="testGetId" classname="db.ObfuscatedChaninedBufferTest" time="0.116"/>
+  <testcase name="testSplit" classname="db.ObfuscatedChaninedBufferTest" time="0.114"/>
+  <testcase name="testCreateChainedBuffer" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testBigChainedBuffer" classname="db.ObfuscatedChaninedBufferTest" time="0.114"/>
+  <testcase name="testGetByte" classname="db.ObfuscatedChaninedBufferTest" time="0.112"/>
+  <testcase name="testGetLong" classname="db.ObfuscatedChaninedBufferTest" time="0.112"/>
+  <testcase name="testPutAndGet" classname="db.ObfuscatedChaninedBufferTest" time="0.112"/>
+  <testcase name="testSmallFillChainedBuffer" classname="db.ObfuscatedChaninedBufferTest" time="0.112"/>
+  <testcase name="testReadOnlyChainedBuffer" classname="db.ObfuscatedChaninedBufferTest" time="0.112"/>
+  <testcase name="testAppend" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testDelete" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testFillChainedBuffer" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testGetInt" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testSetByte" classname="db.ObfuscatedChaninedBufferTest" time="0.112"/>
+  <testcase name="testSetLong" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testSetSize" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testSetInt" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <testcase name="testChainedBufferOverflow" classname="db.ObfuscatedChaninedBufferTest" time="0.112"/>
+  <testcase name="testSetShort" classname="db.ObfuscatedChaninedBufferTest" time="0.113"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_8e9fc07c-a618-41e8-a092-9f4fb9eb2903\temp.data
+14:46:39 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:46:39 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_8e9fc07c-a618-41e8-a092-9f4fb9eb2903\temp.data\application.log   (LoggingInitialization.java:56) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testGetShort *****   (AbstractGenericTest.java:121) 
+14:46:39 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l1btree\native\ghidra-native\target-l1table\release\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:360) 
+14:46:39 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:316) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:46:39 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testGetShort ✓	   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testGetId *****   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=10   (BufferMgr.java:656) 
+14:46:39 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testGetId ✓	   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testSplit *****   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=83   (BufferMgr.java:656) 
+14:46:39 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testSplit ✓	   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testCreateChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=10   (BufferMgr.java:656) 
+14:46:39 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testCreateChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testBigChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:656) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=98962   (BufferMgr.java:656) 
+14:46:39 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testBigChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testGetByte *****   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:46:39 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testGetByte ✓	   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testGetLong *****   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=26   (BufferMgr.java:656) 
+14:46:39 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testGetLong ✓	   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG Fri Dec 04 14:46:39 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testPutAndGet *****   (AbstractGenericTest.java:121) 
+14:46:39 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1044   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testPutAndGet ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testSmallFillChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=10   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testSmallFillChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testReadOnlyChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1046   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testReadOnlyChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testAppend *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=240   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testAppend ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testDelete *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=4   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testDelete ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testFillChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1048   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testFillChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testGetInt *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testGetInt ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testSetByte *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=12   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testSetByte ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testSetLong *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=328   (BufferMgr.java:656) 
+14:46:40 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testSetLong ✓	   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG Fri Dec 04 14:46:40 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testSetSize *****   (AbstractGenericTest.java:121) 
+14:46:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=207   (BufferMgr.java:656) 
+14:46:41 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testSetSize ✓	   (AbstractGenericTest.java:121) 
+14:46:41 DEBUG Fri Dec 04 14:46:41 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testSetInt *****   (AbstractGenericTest.java:121) 
+14:46:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:41 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testSetInt ✓	   (AbstractGenericTest.java:121) 
+14:46:41 DEBUG Fri Dec 04 14:46:41 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testChainedBufferOverflow *****   (AbstractGenericTest.java:121) 
+14:46:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2   (BufferMgr.java:656) 
+14:46:41 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testChainedBufferOverflow ✓	   (AbstractGenericTest.java:121) 
+14:46:41 DEBUG Fri Dec 04 14:46:41 JST 2026
+***** STARTING Test: ObfuscatedChaninedBufferTest - testSetShort *****   (AbstractGenericTest.java:121) 
+14:46:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16   (BufferMgr.java:656) 
+14:46:41 DEBUG 	✓ PASSED Test: ObfuscatedChaninedBufferTest - testSetShort ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -59,6 +59,15 @@ public class BufferMgr {
 
 	private static final String L0 = "L0 ";
 
+	/** Shared detached storage exposed by DataBuffers whose native release succeeded. */
+	private static final byte[] EMPTY_DATA = new byte[0];
+
+	/**
+	 * Native-mode plane cache bound. At the 64 KiB maximum buffer size this retains
+	 * at most 16 MiB per BufferMgr instance; excess releases are left for GC.
+	 */
+	private static final int MAX_POOLED_PLANES = 256;
+
 	/** One-time log gates so that a headless log stays greppable without spam. */
 	private static boolean nativeActiveLogged = false;
 	private static boolean fallbackUnavailableLogged = false;
@@ -102,6 +111,9 @@ public class BufferMgr {
 
 	/** Native mode: full-size plane required by the frozen get/create/release ABI. */
 	private byte[] ioPlane;
+
+	/** Native mode: detached full-size planes, accessed only while holding this manager's lock. */
+	private final ArrayDeque<byte[]> planePool = new ArrayDeque<>();
 
 	private final Object snapshotLock = new Object();
 
@@ -405,6 +417,21 @@ public class BufferMgr {
 		return ioPlane;
 	}
 
+	/** Must be called with this manager's lock held, as must all planePool accesses. */
+	private byte[] acquireBufferPlane() {
+		byte[] plane = planePool.pollFirst();
+		return plane != null ? plane : new byte[bufferSize];
+	}
+
+	/** Must be called only after a successful native release, with this manager's lock held. */
+	private void recycleBufferPlane(DataBuffer buf) {
+		byte[] plane = buf.getData();
+		buf.setData(EMPTY_DATA);
+		if (plane.length == bufferSize && planePool.size() < MAX_POOLED_PLANES) {
+			planePool.offerLast(plane);
+		}
+	}
+
 	private byte[] planeOf(DataBuffer buf) {
 		byte[] plane = plane();
 		int n = Math.min(buf.length(), plane.length);
@@ -553,7 +580,7 @@ public class BufferMgr {
 	 * @return buffer size
 	 */
 	public int getBufferSize() {
-		return bufferSize;
+			return bufferSize;
 	}
 
 	/**
@@ -656,6 +683,7 @@ public class BufferMgr {
 				}
 				parameters.clear();
 				ioPlane = null;
+				planePool.clear();
 				corruptedState = false;
 			}
 		}
@@ -678,29 +706,31 @@ public class BufferMgr {
 	 * @throws IOException if an IO error occurs
 	 */
 	public synchronized DataBuffer getBuffer(int id) throws IOException {
-		if (isNative()) {
-			if (corruptedState) {
-				throw new IOException("Corrupted BufferMgr state");
-			}
-			byte[] plane = plane();
-			try {
-				NativeBufferMgrBackend.BufferResult result = nativeMgr.getBuffer(handle(), id, plane);
-				if (result.empty()) {
-					throw new IOException("Invalid buffer: " + id);
+			if (isNative()) {
+				if (corruptedState) {
+					throw new IOException("Corrupted BufferMgr state");
 				}
-				DataBuffer buf = new DataBuffer(plane.clone());
-				buf.setId(id);
-				return buf;
-			}
-			catch (IOException e) {
-				String text = nativeText(e);
-				if (isFreeIndexText(text) || text.startsWith("Corrupted BufferMgr")) {
-					throw new IOException(text, e);
+				byte[] plane = plane();
+				try {
+					NativeBufferMgrBackend.BufferResult result = nativeMgr.getBuffer(handle(), id, plane);
+					if (result.empty()) {
+						throw new IOException("Invalid buffer: " + id);
+					}
+					byte[] bufferPlane = acquireBufferPlane();
+					System.arraycopy(plane, 0, bufferPlane, 0, bufferPlane.length);
+					DataBuffer buf = new DataBuffer(bufferPlane);
+					buf.setId(id);
+					return buf;
 				}
-				throw nativeIo(e);
+				catch (IOException e) {
+					String text = nativeText(e);
+					if (isFreeIndexText(text) || text.startsWith("Corrupted BufferMgr")) {
+						throw new IOException(text, e);
+					}
+					throw nativeIo(e);
+				}
 			}
-		}
-		return javaMgr.getBuffer(id);
+			return javaMgr.getBuffer(id);
 	}
 
 	/**
@@ -722,7 +752,10 @@ public class BufferMgr {
 					catch (IOException e) {
 						throw nativeIo(e);
 					}
-					DataBuffer buf = new DataBuffer(plane().clone());
+					byte[] ioPlane = plane();
+					byte[] bufferPlane = acquireBufferPlane();
+					System.arraycopy(ioPlane, 0, bufferPlane, 0, bufferPlane.length);
+					DataBuffer buf = new DataBuffer(bufferPlane);
 					buf.setId(id);
 					buf.setDirty(true);
 					buf.setEmpty(false);
@@ -739,35 +772,35 @@ public class BufferMgr {
 	 * @throws IOException if IO error occurs
 	 */
 	public void releaseBuffer(DataBuffer buf) throws IOException {
-		if (isNative()) {
-			if (corruptedState) {
-				throw new IOException("Corrupted BufferMgr state");
-			}
-			try {
-				// JavaBufferMgr.releaseBuffer() splits by dirtiness first: a dirty buffer goes
-				// through releaseDirtyBuffer(), which locks snapshotLock and then this; a clean
-				// buffer goes through releaseCleanBuffer(), which locks this only.  The whole
-				// native body, including the shared ioPlane write in planeOf(), must run inside
-				// those same locks (Java locks outside the Rust lock, l0-abi-draft.md:227).
-				if (buf.isDirty()) {
-					synchronized (snapshotLock) {
+			if (isNative()) {
+				if (corruptedState) {
+					throw new IOException("Corrupted BufferMgr state");
+				}
+				try {
+					// JavaBufferMgr.releaseBuffer() splits by dirtiness first: a dirty buffer goes
+					// through releaseDirtyBuffer(), which locks snapshotLock and then this; a clean
+					// buffer goes through releaseCleanBuffer(), which locks this only.  The whole
+					// native body, including the shared ioPlane write in planeOf(), must run inside
+					// those same locks (Java locks outside the Rust lock, l0-abi-draft.md:227).
+					if (buf.isDirty()) {
+						synchronized (snapshotLock) {
+							synchronized (this) {
+								releaseNativeBuffer(buf, true);
+							}
+						}
+					}
+					else {
 						synchronized (this) {
-							releaseNativeBuffer(buf, true);
+							releaseNativeBuffer(buf, false);
 						}
 					}
 				}
-				else {
-					synchronized (this) {
-						releaseNativeBuffer(buf, false);
-					}
+				catch (Exception e) {
+					handleNativeCorruption(e, "BufferMgr buffer release failed");
 				}
+				return;
 			}
-			catch (Exception e) {
-				handleNativeCorruption(e, "BufferMgr buffer release failed");
-			}
-			return;
-		}
-		javaMgr.releaseBuffer(buf);
+			javaMgr.releaseBuffer(buf);
 	}
 
 	/**
@@ -798,6 +831,7 @@ public class BufferMgr {
 		if (dirty) {
 			buf.setDirty(false); // releaseDirtyBuffer() clears the caller's dirty flag
 		}
+		recycleBufferPlane(buf);
 	}
 
 	/**
@@ -900,6 +934,26 @@ public class BufferMgr {
 			}
 		}
 		return javaMgr.getMaxUndos();
+	}
+
+	/**
+	 * Flush every native transaction pin (L1′ step 3). Called at DBHandle
+	 * transaction boundaries before checkpoint/undo/redo/save so no boundary
+	 * ever observes a locked buffer. The native manager also flushes internally;
+	 * this hook is the explicit boundary and keeps the Java/native contract
+	 * visible at the transaction layer.
+	 */
+	public void flushNativePins() {
+		if (isNative()) {
+			synchronized (this) {
+				try {
+					nativeMgr.unpinAll(handle());
+				}
+				catch (IOException e) {
+					throw new RuntimeException(nativeText(e), e);
+				}
+			}
+		}
 	}
 
 	/**

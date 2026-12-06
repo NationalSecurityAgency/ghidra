@@ -1,0 +1,10 @@
+Interrupted pre-cleanup G6PROF run, native round-1 import:
+BufferMgr downcalls=479763
+BufferMgr downcall calls=479672 totalMs=461 avgNs=961
+BufferMgr whole-wrapper calls=479672 totalMs=970 avgNs=2022
+Native table downcall calls=240000 totalMs=1807 avgNs=7530
+Native table whole-wrapper calls=240000 totalMs=2052 avgNs=8552
+Iterator downcall calls>=40000 totalMs=478 avgNs=11959
+Iterator open calls>=20000 totalMs=173 avgNs=8675
+Iterator next-page calls>=10000 totalMs=157 avgNs=15771
+Source: interrupted profiling log; instrumentation removed before committed G6 RED run.

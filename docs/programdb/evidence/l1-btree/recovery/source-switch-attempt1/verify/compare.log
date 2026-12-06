@@ -1,0 +1,13 @@
+SECTION_LIST: program, functions, symbols, instructions, references, dataTypes, definedData, decompiled
+WHITELIST (decompiled KNOWN-ND): none
+[1/8] program       PASS  counts and entries match
+[2/8] functions     PASS  counts and entries match
+[3/8] symbols       PASS  counts and entries match
+[4/8] instructions  PASS  counts and entries match
+[5/8] references    PASS  counts and entries match
+[6/8] dataTypes     PASS  counts and entries match
+[7/8] definedData   PASS  counts and entries match
+[8/8] decompiled    PASS  functions golden=86 candidate=86 exact=86 KNOWN-ND=0 FAIL=0
+RESULT: PASS
+SECTIONS: 8/8
+FIRST_DIFFS: none

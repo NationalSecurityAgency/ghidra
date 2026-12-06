@@ -1,0 +1,81 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1972 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeBufferMgrBackend.java:354) 
+INFO  Headless startup complete (3984 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l1btree\docs\programdb\tools
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\delete-fail-attempt1\project\proj1   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\delete-fail-attempt1\project\proj1   (DefaultProject.java:118) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:304) 
+INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10000   (NativeTableStorage.java:385) 
+DEBUG Initialize Language 554ms (218ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=11   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=2   (BufferMgr.java:629) 
+INFO  REPORT: Processing project file: /WinHelloCPP.exe   (HeadlessAnalyzer.java:1202) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:629) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0   (BufferMgr.java:629) 
+INFO  REPORT: Execute script: B2CrashRecoveryDriver.java '-runDir' 'D:\prog\github\ghidra-l1btree\docs\programdb\evidence\l1-btree\recovery\delete-fail-attempt1' '-mode' 'delete-fail' '-comment' 'B2-E1' '-expectNative' 'true'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra-l1btree\docs\programdb\tools\B2CrashRecoveryDriver.java   (HeadlessAnalyzer.java:594) 
+INFO  B2CrashRecoveryDriver.java> B2_IMPL NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1052   (B2CrashRecoveryDriver.java:322) 
+INFO  B2CrashRecoveryDriver.java> B2_SWITCHES L0=true B1=true   (B2CrashRecoveryDriver.java:323) 
+INFO  L1-B2 native recovery backend ACTIVE   (NativeRecoveryBackend.java:178) 
+DEBUG gn_table_close failed: gn_table_close: bad handle   (NativeTableStorage.java:792) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=19   (BufferMgr.java:629) 
+INFO  Mon Nov 30 18:01:06 JST 2026 Recovery snapshot created: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\delete-fail-attempt1\project\proj1.rep\idata\00\~00000002.db\snapshotA.grf   (RecoveryMgr.java:451) 
+INFO  B2CrashRecoveryDriver.java> B2_COMMENT B2-E1   (B2CrashRecoveryDriver.java:84) 
+INFO  B2CrashRecoveryDriver.java> B2_VERSION 3   (B2CrashRecoveryDriver.java:86) 
+INFO  B2CrashRecoveryDriver.java> B2_SNAPSHOT_DONE D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\delete-fail-attempt1\project\proj1.rep\idata\00\~00000002.db\snapshotA.grf   (B2CrashRecoveryDriver.java:89) 
+INFO  B2CrashRecoveryDriver.java> B2_RECOVERY_FILE D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\delete-fail-attempt1\project\proj1.rep\idata\00\~00000002.db\snapshotA.grf   (B2CrashRecoveryDriver.java:90) 
+INFO  B2CrashRecoveryDriver.java> B2_SNAPSHOT_PROGRESS {"snapshot":"snapshotA.grf","length":2424832,"mtime":1796029266048}   (B2CrashRecoveryDriver.java:91) 
+INFO  B2CrashRecoveryDriver.java> B2_STAGE delete-fail-ready   (B2CrashRecoveryDriver.java:223) 
+INFO  L1-B1 native change-map backend ACTIVE   (NativeChangeMapBackend.java:117) 
+DEBUG gn_table_close failed: gn_table_close: bad handle   (NativeTableStorage.java:792) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=19   (BufferMgr.java:629) 
+INFO  B2CrashRecoveryDriver.java> B2_INJECTION_FAILURE delete-fail java.io.IOException: Unable to delete recovery file: D:\prog\github\ghidra-l1btree\build\l1-btree-recovery\matrix-work\delete-fail-attempt1\project\proj1.rep\idata\00\~00000002.db\snapshotA.grf   (B2CrashRecoveryDriver.java:246) 
+INFO  B2CrashRecoveryDriver.java> B2_SNAPSHOT_AFTER_FAILURE valid=false   (B2CrashRecoveryDriver.java:255) 
+INFO  B2CrashRecoveryDriver.java> B2_INJECTION_DONE delete-fail   (B2CrashRecoveryDriver.java:257) 
+INFO  B2CrashRecoveryDriver.java> B2_STAGE delete-fail-postunlock   (B2CrashRecoveryDriver.java:260) 

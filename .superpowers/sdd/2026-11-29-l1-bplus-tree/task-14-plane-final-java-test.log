@@ -1,0 +1,134 @@
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :DB:compileJava UP-TO-DATE
+> Task :DB:processResources NO-SOURCE
+> Task :DB:classes UP-TO-DATE
+> Task :DB:compileTestJava UP-TO-DATE
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses UP-TO-DATE
+> Task :Generic:processResources UP-TO-DATE
+> Task :Generic:classes UP-TO-DATE
+> Task :Generic:jar UP-TO-DATE
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes UP-TO-DATE
+> Task :Utility:jar UP-TO-DATE
+
+> Task :DB:test
+:DB:test started: Mon Nov 30 22:01:35 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l1btree\build/output
+Test Temp Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build
+Test Report Dir: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\JUnit\reports
+Java Debug Port: 18312
+
+BufferMgrTest > testRedo STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_81f83cb2-dcc6-4dc3-bb32-75f847a4ecb1\temp.data
+    22:01:36 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    22:01:36 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_81f83cb2-dcc6-4dc3-bb32-75f847a4ecb1\temp.data\application.log   (LoggingInitialization.java:56) 
+    22:01:37 DEBUG Mon Nov 30 22:01:37 JST 2026
+    ***** STARTING Test: BufferMgrTest - testRedo *****   (AbstractGenericTest.java:121) 
+    22:01:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:37 DEBUG 	✓ PASSED Test: BufferMgrTest - testRedo ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testSave STANDARD_OUT
+    22:01:37 DEBUG Mon Nov 30 22:01:37 JST 2026
+    ***** STARTING Test: BufferMgrTest - testSave *****   (AbstractGenericTest.java:121) 
+    22:01:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:646) 
+    22:01:37 DEBUG 	✓ PASSED Test: BufferMgrTest - testSave ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testUndo STANDARD_OUT
+    22:01:37 DEBUG Mon Nov 30 22:01:37 JST 2026
+    ***** STARTING Test: BufferMgrTest - testUndo *****   (AbstractGenericTest.java:121) 
+    22:01:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:37 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndo ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testUndoAll STANDARD_OUT
+    22:01:37 DEBUG Mon Nov 30 22:01:37 JST 2026
+    ***** STARTING Test: BufferMgrTest - testUndoAll *****   (AbstractGenericTest.java:121) 
+    22:01:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:37 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndoAll ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testUpdateBuffer STANDARD_OUT
+    22:01:37 DEBUG Mon Nov 30 22:01:37 JST 2026
+    ***** STARTING Test: BufferMgrTest - testUpdateBuffer *****   (AbstractGenericTest.java:121) 
+    22:01:37 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:38 DEBUG 	✓ PASSED Test: BufferMgrTest - testUpdateBuffer ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testDeleteBuffer STANDARD_OUT
+    22:01:38 DEBUG Mon Nov 30 22:01:38 JST 2026
+    ***** STARTING Test: BufferMgrTest - testDeleteBuffer *****   (AbstractGenericTest.java:121) 
+    22:01:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:38 DEBUG 	✓ PASSED Test: BufferMgrTest - testDeleteBuffer ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testRollback STANDARD_OUT
+    22:01:38 DEBUG Mon Nov 30 22:01:38 JST 2026
+    ***** STARTING Test: BufferMgrTest - testRollback *****   (AbstractGenericTest.java:121) 
+    22:01:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:38 DEBUG 	✓ PASSED Test: BufferMgrTest - testRollback ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testSaveAs STANDARD_OUT
+    22:01:38 DEBUG Mon Nov 30 22:01:38 JST 2026
+    ***** STARTING Test: BufferMgrTest - testSaveAs *****   (AbstractGenericTest.java:121) 
+    22:01:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:646) 
+    22:01:38 DEBUG 	✓ PASSED Test: BufferMgrTest - testSaveAs ✓	   (AbstractGenericTest.java:121) 
+
+BufferMgrTest > testCreateBuffer STANDARD_OUT
+    22:01:38 DEBUG Mon Nov 30 22:01:38 JST 2026
+    ***** STARTING Test: BufferMgrTest - testCreateBuffer *****   (AbstractGenericTest.java:121) 
+    22:01:38 ERROR >>>>>>>>>>>>>>>> Expected Exception   (BufferMgrTest.java:142) 
+    22:01:38 ERROR <<<<<<<<<<<<<<<< End Expected Exception   (BufferMgrTest.java:150) 
+    22:01:38 ERROR BufferMgr buffer release failed ghidra.util.exception.AssertException: Unexpected Error
+    	at db.buffers.JavaBufferMgr.releaseCleanBuffer(JavaBufferMgr.java:1094)
+    	at db.buffers.JavaBufferMgr.releaseBuffer(JavaBufferMgr.java:1055)
+    	at db.buffers.BufferMgr.releaseBuffer(BufferMgr.java:803)
+    	at db.buffers.BufferMgrTest.testCreateBuffer(BufferMgrTest.java:160)
+    	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+    	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+    	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+    	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+    	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+    	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+    	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+    	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+    	at generic.test.TestThread.run(TestThread.java:106)
+      (JavaBufferMgr.java:1077) 
+    22:01:38 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+    22:01:38 DEBUG 	✓ PASSED Test: BufferMgrTest - testCreateBuffer ✓	   (AbstractGenericTest.java:121) 
+:DB:test ended: Mon Nov 30 22:01:38 JST 2026
+:DB:test elapsed time: 0:00:03
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l1btree/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 10s
+8 actionable tasks: 1 executed, 7 up-to-date

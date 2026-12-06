@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.VersionFileNativeTest" tests="10" skipped="1" failures="0" errors="0" timestamp="2026-12-04T05:57:16.977Z" hostname="WZQ" time="1.527">
+  <properties/>
+  <testcase name="testCorruptMessagesMatchJava" classname="db.buffers.VersionFileNativeTest" time="0.501"/>
+  <testcase name="testParameterOrderMatchesJava" classname="db.buffers.VersionFileNativeTest" time="0.116"/>
+  <testcase name="testNativeOpenFailureDoesNotFallBack" classname="db.buffers.VersionFileNativeTest" time="0.116">
+    <skipped message="org.junit.AssumptionViolatedException: native mode and DLL/build-id required" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native mode and DLL/build-id required
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at db.buffers.VersionFileNativeTest.testNativeOpenFailureDoesNotFallBack(VersionFileNativeTest.java:338)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <testcase name="testMissingVersionFile" classname="db.buffers.VersionFileNativeTest" time="0.114"/>
+  <testcase name="testOldBuffersMatchJava" classname="db.buffers.VersionFileNativeTest" time="0.114"/>
+  <testcase name="testForwardModMapMatchesJava" classname="db.buffers.VersionFileNativeTest" time="0.113"/>
+  <testcase name="testImplMatchesSwitches" classname="db.buffers.VersionFileNativeTest" time="0.112"/>
+  <testcase name="testCloseIsIdempotent" classname="db.buffers.VersionFileNativeTest" time="0.113"/>
+  <testcase name="testMetadataMatchesJava" classname="db.buffers.VersionFileNativeTest" time="0.113"/>
+  <testcase name="testBackendUnavailableFallsBackToJava" classname="db.buffers.VersionFileNativeTest" time="0.112"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_d84229ba-037a-45da-a915-848803ad5bed\temp.data
+14:57:17 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:57:17 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_d84229ba-037a-45da-a915-848803ad5bed\temp.data\application.log   (LoggingInitialization.java:56) 
+14:57:17 DEBUG Fri Dec 04 14:57:17 JST 2026
+***** STARTING Test: VersionFileNativeTest - testCorruptMessagesMatchJava *****   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testCorruptMessagesMatchJava ✓	   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG Fri Dec 04 14:57:17 JST 2026
+***** STARTING Test: VersionFileNativeTest - testParameterOrderMatchesJava *****   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testParameterOrderMatchesJava ✓	   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG Fri Dec 04 14:57:17 JST 2026
+***** STARTING Test: VersionFileNativeTest - testNativeOpenFailureDoesNotFallBack *****   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG Fri Dec 04 14:57:17 JST 2026
+***** STARTING Test: VersionFileNativeTest - testMissingVersionFile *****   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testMissingVersionFile ✓	   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG Fri Dec 04 14:57:17 JST 2026
+***** STARTING Test: VersionFileNativeTest - testOldBuffersMatchJava *****   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testOldBuffersMatchJava ✓	   (AbstractGenericTest.java:121) 
+14:57:17 DEBUG Fri Dec 04 14:57:17 JST 2026
+***** STARTING Test: VersionFileNativeTest - testForwardModMapMatchesJava *****   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testForwardModMapMatchesJava ✓	   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG Fri Dec 04 14:57:18 JST 2026
+***** STARTING Test: VersionFileNativeTest - testImplMatchesSwitches *****   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testImplMatchesSwitches ✓	   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG Fri Dec 04 14:57:18 JST 2026
+***** STARTING Test: VersionFileNativeTest - testCloseIsIdempotent *****   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testCloseIsIdempotent ✓	   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG Fri Dec 04 14:57:18 JST 2026
+***** STARTING Test: VersionFileNativeTest - testMetadataMatchesJava *****   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testMetadataMatchesJava ✓	   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG Fri Dec 04 14:57:18 JST 2026
+***** STARTING Test: VersionFileNativeTest - testBackendUnavailableFallsBackToJava *****   (AbstractGenericTest.java:121) 
+14:57:18 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testBackendUnavailableFallsBackToJava ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[WARN native-db: native version backend disabled: java.io.IOException: native DLL/build-id unavailable
+]]></system-err>
+</testsuite>

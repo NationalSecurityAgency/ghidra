@@ -1,0 +1,1 @@
+G6_SELF_TEST PASS controls=8/8 positiveControl=PASS

@@ -1,0 +1,357 @@
+﻿jdk.CPULoad {
+  startTime = 18:10:59.205 (2026-12-02)
+  jvmUser = 6.89%
+  jvmSystem = 6.89%
+  machineTotal = 72.22%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:00.214 (2026-12-02)
+  jvmUser = 7.07%
+  jvmSystem = 0.19%
+  machineTotal = 25.47%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:01.220 (2026-12-02)
+  jvmUser = 6.11%
+  jvmSystem = 0.19%
+  machineTotal = 24.39%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:02.228 (2026-12-02)
+  jvmUser = 10.18%
+  jvmSystem = 0.68%
+  machineTotal = 26.68%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:03.236 (2026-12-02)
+  jvmUser = 9.39%
+  jvmSystem = 3.00%
+  machineTotal = 32.78%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:04.247 (2026-12-02)
+  jvmUser = 8.89%
+  jvmSystem = 4.16%
+  machineTotal = 29.87%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:05.255 (2026-12-02)
+  jvmUser = 12.41%
+  jvmSystem = 1.16%
+  machineTotal = 30.57%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:06.263 (2026-12-02)
+  jvmUser = 11.53%
+  jvmSystem = 0.58%
+  machineTotal = 28.96%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:07.271 (2026-12-02)
+  jvmUser = 13.75%
+  jvmSystem = 0.68%
+  machineTotal = 34.49%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:08.278 (2026-12-02)
+  jvmUser = 14.34%
+  jvmSystem = 0.39%
+  machineTotal = 31.96%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:09.319 (2026-12-02)
+  jvmUser = 13.91%
+  jvmSystem = 1.50%
+  machineTotal = 31.37%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:10.329 (2026-12-02)
+  jvmUser = 13.27%
+  jvmSystem = 0.48%
+  machineTotal = 40.44%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:11.338 (2026-12-02)
+  jvmUser = 12.96%
+  jvmSystem = 0.39%
+  machineTotal = 37.32%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:12.344 (2026-12-02)
+  jvmUser = 14.92%
+  jvmSystem = 0.29%
+  machineTotal = 35.85%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:13.353 (2026-12-02)
+  jvmUser = 12.59%
+  jvmSystem = 0.48%
+  machineTotal = 30.48%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:14.363 (2026-12-02)
+  jvmUser = 12.48%
+  jvmSystem = 0.10%
+  machineTotal = 30.88%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:15.370 (2026-12-02)
+  jvmUser = 15.30%
+  jvmSystem = 0.29%
+  machineTotal = 37.27%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:16.378 (2026-12-02)
+  jvmUser = 12.12%
+  jvmSystem = 0.87%
+  machineTotal = 31.35%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:17.386 (2026-12-02)
+  jvmUser = 13.96%
+  jvmSystem = 0.39%
+  machineTotal = 29.77%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:18.392 (2026-12-02)
+  jvmUser = 12.90%
+  jvmSystem = 0.29%
+  machineTotal = 34.63%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:19.440 (2026-12-02)
+  jvmUser = 13.52%
+  jvmSystem = 0.47%
+  machineTotal = 28.29%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:20.447 (2026-12-02)
+  jvmUser = 12.70%
+  jvmSystem = 0.10%
+  machineTotal = 30.86%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:21.455 (2026-12-02)
+  jvmUser = 11.04%
+  jvmSystem = 0.10%
+  machineTotal = 27.47%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:22.462 (2026-12-02)
+  jvmUser = 12.81%
+  jvmSystem = 0.87%
+  machineTotal = 33.54%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:23.470 (2026-12-02)
+  jvmUser = 11.34%
+  jvmSystem = 0.29%
+  machineTotal = 37.13%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:24.480 (2026-12-02)
+  jvmUser = 15.27%
+  jvmSystem = 0.19%
+  machineTotal = 45.28%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:25.488 (2026-12-02)
+  jvmUser = 6.87%
+  jvmSystem = 0.00%
+  machineTotal = 35.01%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:26.495 (2026-12-02)
+  jvmUser = 10.38%
+  jvmSystem = 0.19%
+  machineTotal = 38.50%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:27.501 (2026-12-02)
+  jvmUser = 10.96%
+  jvmSystem = 0.29%
+  machineTotal = 30.34%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:28.508 (2026-12-02)
+  jvmUser = 8.34%
+  jvmSystem = 0.10%
+  machineTotal = 28.32%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:29.544 (2026-12-02)
+  jvmUser = 12.64%
+  jvmSystem = 1.32%
+  machineTotal = 34.68%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:30.556 (2026-12-02)
+  jvmUser = 11.58%
+  jvmSystem = 0.77%
+  machineTotal = 32.26%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:31.565 (2026-12-02)
+  jvmUser = 7.74%
+  jvmSystem = 0.87%
+  machineTotal = 42.05%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:32.573 (2026-12-02)
+  jvmUser = 10.26%
+  jvmSystem = 0.00%
+  machineTotal = 31.28%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:33.581 (2026-12-02)
+  jvmUser = 14.82%
+  jvmSystem = 1.07%
+  machineTotal = 35.37%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:34.589 (2026-12-02)
+  jvmUser = 10.56%
+  jvmSystem = 1.36%
+  machineTotal = 31.03%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:35.596 (2026-12-02)
+  jvmUser = 14.06%
+  jvmSystem = 0.87%
+  machineTotal = 34.40%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:36.605 (2026-12-02)
+  jvmUser = 8.72%
+  jvmSystem = 0.78%
+  machineTotal = 31.40%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:37.611 (2026-12-02)
+  jvmUser = 6.50%
+  jvmSystem = 0.49%
+  machineTotal = 29.13%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:38.618 (2026-12-02)
+  jvmUser = 6.79%
+  jvmSystem = 0.39%
+  machineTotal = 36.52%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:39.651 (2026-12-02)
+  jvmUser = 4.25%
+  jvmSystem = 0.66%
+  machineTotal = 23.26%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:40.658 (2026-12-02)
+  jvmUser = 5.05%
+  jvmSystem = 0.49%
+  machineTotal = 22.03%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:41.664 (2026-12-02)
+  jvmUser = 8.63%
+  jvmSystem = 0.97%
+  machineTotal = 24.38%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:42.670 (2026-12-02)
+  jvmUser = 1.75%
+  jvmSystem = 0.39%
+  machineTotal = 18.09%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:43.681 (2026-12-02)
+  jvmUser = 2.81%
+  jvmSystem = 0.78%
+  machineTotal = 21.18%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:44.690 (2026-12-02)
+  jvmUser = 3.96%
+  jvmSystem = 0.96%
+  machineTotal = 33.99%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:45.697 (2026-12-02)
+  jvmUser = 16.21%
+  jvmSystem = 4.56%
+  machineTotal = 55.71%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:46.706 (2026-12-02)
+  jvmUser = 11.98%
+  jvmSystem = 2.13%
+  machineTotal = 54.12%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:47.714 (2026-12-02)
+  jvmUser = 14.05%
+  jvmSystem = 2.52%
+  machineTotal = 29.87%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:48.722 (2026-12-02)
+  jvmUser = 11.82%
+  jvmSystem = 3.58%
+  machineTotal = 30.28%
+}
+
+jdk.CPULoad {
+  startTime = 18:11:49.761 (2026-12-02)
+  jvmUser = 8.74%
+  jvmSystem = 3.76%
+  machineTotal = 25.78%
+}
+

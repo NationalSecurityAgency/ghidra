@@ -1,4 +1,4 @@
-//! `gn_bmgr_*` C ABI — L0 step 4, stage S1.
+﻿//! `gn_bmgr_*` C ABI — L0 step 4, stage S1.
 //!
 //! Thin shims over the native kernel in [`super::bmgr`].  The handle discipline,
 //! the `ffi_body!` guard and the out-pointer checks are copied verbatim from
@@ -360,6 +360,80 @@ pub extern "C" fn gn_bmgr_get_lock_count(bm: u64, out: *mut i32) -> i32 {
             return c;
         }
         match with_bm(bm, |m| Ok(m.lock_count())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// L1′ step 3: enable transaction pinning with at most `limit` pages.
+///
+/// A pinned page stays locked in the cache and reports no page version, so an
+/// already-imaged page is served without a version lookup. `limit == 0`
+/// disables the mode and releases every pin. Pins are flushed automatically at
+/// checkpoint/undo/redo/save boundaries, so `lock_count` returns to zero.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_set_pin_limit(bm: u64, limit: i32) -> i32 {
+    ffi_body!({
+        let limit = usize::try_from(limit.max(0)).unwrap_or(0);
+        match with_bm(bm, |m| m.set_pin_limit(limit).map_err(map_bm)) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Release every transaction pin now (explicit DBHandle boundary hook).
+#[no_mangle]
+pub extern "C" fn gn_bmgr_unpin_all(bm: u64) -> i32 {
+    ffi_body!({
+        match with_bm(bm, |m| {
+            m.unpin_all();
+            Ok(())
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Report the number of pinned pages and the pin-flush epoch.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_pin_stats(
+    bm: u64,
+    out_pinned: *mut i32,
+    out_epoch: *mut u64,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_pinned) {
+            return c;
+        }
+        if let Err(c) = require_out(out_epoch) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok((m.pinned_count(), m.pin_epoch()))) {
+            Ok((pinned, epoch)) => {
+                unsafe {
+                    *out_pinned = pinned as i32;
+                    *out_epoch = epoch;
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_bmgr_get_shared_handles(bm: u64, out: *mut i32) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.shared_handle_count() as i32)) {
             Ok(v) => {
                 unsafe { *out = v };
                 GN_OK
@@ -1107,6 +1181,31 @@ mod tests {
 
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
         assert_eq!(gn_bmgr_dispose(h), GN_OK, "dispose must be idempotent");
+    }
+
+    /// Create one buffer and release it dirty, leaving a change to checkpoint.
+    fn seed_dirty(h: u64) {
+        let bs = buffer_size_of(h);
+        let mut data = vec![0u8; bs];
+        let mut buf = GnBuf {
+            id: 0,
+            empty: 0,
+            dirty: 1,
+            _pad: [0; 2],
+            data: data.as_mut_ptr(),
+            data_len: bs as u32,
+        };
+        let mut id: i32 = -1;
+        assert_eq!(gn_bmgr_create_buffer(h, &mut buf, &mut id), GN_OK);
+        assert_eq!(gn_bmgr_release_buffer(h, id, &buf, 1, 0), GN_OK);
+    }
+
+    /// Seed one dirty buffer then checkpoint, so `undo`/`redo` have a transaction.
+    fn seed_and_checkpoint(h: u64) {
+        seed_dirty(h);
+        let mut ok: u8 = 0;
+        assert_eq!(gn_bmgr_checkpoint(h, &mut ok), GN_OK);
+        assert_eq!(ok, 1);
     }
 
     #[test]

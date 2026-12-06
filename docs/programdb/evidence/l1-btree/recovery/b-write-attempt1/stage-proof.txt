@@ -1,0 +1,1 @@
+B-write external proof: A valid=1, B valid=0, B length=16384

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.BTreePhysicalDumpTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:55:47.295Z" hostname="WZQ" time="0.272">
+  <properties/>
+  <testcase name="indexedChainEvidenceContainsIndexAndDataBufferIds" classname="db.BTreePhysicalDumpTest" time="0.11"/>
+  <testcase name="duplicateRequiredZeroFilledDataIdIsRejected" classname="db.BTreePhysicalDumpTest" time="0.03"/>
+  <testcase name="cyclicRequiredIndexChainIsRejected" classname="db.BTreePhysicalDumpTest" time="0.052"/>
+  <testcase name="missingRequiredZeroFilledDataSlotIsRejected" classname="db.BTreePhysicalDumpTest" time="0.023"/>
+  <testcase name="unusedDataSlotsAreIgnoredLikeJavaEvenWhenTheyContainExcessData" classname="db.BTreePhysicalDumpTest" time="0.052"/>
+  <system-out><![CDATA[L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+BTREE_PHYSICAL PASS table=IndexedVariable impl=JAVA nodes=1 chains=1 root=2 count=1 max=1 output=D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\junit5884376664532345666\dump-1.json
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+BTREE_PHYSICAL PASS table=IndexedVariable impl=JAVA nodes=1 chains=1 root=2 count=1 max=1 output=D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\junit6685368826560534842\dump-1.json
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+BTREE_PHYSICAL PASS table=IndexedVariable impl=JAVA nodes=1 chains=1 root=2 count=1 max=1 output=D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\junit8672172986624144216\dump-1.json
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+BTREE_PHYSICAL PASS table=IndexedVariable impl=JAVA nodes=1 chains=1 root=2 count=1 max=1 output=D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\junit2002934823802950248\dump-1.json
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0
+BTREE_PHYSICAL PASS table=IndexedVariable impl=JAVA nodes=1 chains=1 root=2 count=1 max=1 output=D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\junit17596697483417724617\dump-1.json
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+BTREE_PHYSICAL PASS table=IndexedVariable impl=JAVA nodes=1 chains=1 root=2 count=1 max=1 output=D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\junit17596697483417724617\dump-2.json
+L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

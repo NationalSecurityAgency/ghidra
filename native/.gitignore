@@ -1,2 +1,4 @@
 ﻿target/
+target-l1table/
+target-l1table-test/
 Cargo.lock

@@ -1,0 +1,26 @@
+{
+  "result": "RED",
+  "base": "f52e6caaa8",
+  "rounds": 2,
+  "absoluteLimitSeconds": 2.1,
+  "relativeLimitPct": 5.0,
+  "gateUnchanged": true,
+  "runs": [
+    { "round": 1, "mode": "java", "importSeconds": 33.174, "openSeconds": 17.113 },
+    { "round": 1, "mode": "native", "importSeconds": 54.424, "openSeconds": 18.124 },
+    { "round": 2, "mode": "java", "importSeconds": 33.23, "openSeconds": 17.153 },
+    { "round": 2, "mode": "native", "importSeconds": 54.383, "openSeconds": 18.13 }
+  ],
+  "cycles": [
+    { "round": 1, "cycle": "import", "offSeconds": 33.174, "onSeconds": 54.424, "deltaSeconds": 21.25, "deltaPct": 64.05618858141918, "result": "FAIL" },
+    { "round": 1, "cycle": "open", "offSeconds": 17.113, "onSeconds": 18.124, "deltaSeconds": 1.011, "deltaPct": 5.907789399871438, "result": "FAIL" },
+    { "round": 2, "cycle": "import", "offSeconds": 33.23, "onSeconds": 54.383, "deltaSeconds": 21.153, "deltaPct": 63.65633463737589, "result": "FAIL" },
+    { "round": 2, "cycle": "open", "offSeconds": 17.153, "onSeconds": 18.13, "deltaSeconds": 0.977, "deltaPct": 5.695796653646594, "result": "FAIL" }
+  ],
+  "means": [
+    { "cycle": "import", "offSeconds": 33.202, "onSeconds": 54.4035, "deltaSeconds": 21.2015, "deltaPct": 63.8560930064454, "result": "FAIL" },
+    { "cycle": "open", "offSeconds": 17.133, "onSeconds": 18.127, "deltaSeconds": 0.994, "deltaPct": 5.801669293176909, "result": "FAIL" }
+  ],
+  "failure": "G6 cycle threshold failed on round-1 import: OFF=33.174 ON=54.424 delta=21.25 pct=64.0561885814192 limits=2.1s,5%",
+  "semanticChecksCompleted": "All four measured runs passed native/Java identity, functional, export, and 8/8 semantic comparison checks before the threshold exception; no summary.json was produced by the unchanged gate."
+}

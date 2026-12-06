@@ -1,28 +1,14 @@
 //! Table engine behind the `gn_table_*` C ABI.
 //!
-//! The real B+ tree engine is not written yet. To exercise the ABI contract
-//! before it exists, this module carries a **test-only** process-local engine:
-//! one `BTreeMap<i64, Vec<u8>>` of record bodies per table, with no buffer
-//! manager traffic at all. It is compiled only under
-//! `#[cfg(any(test, feature = "test-table-engine"))]`.
-//!
-//! A production build (`test-table-engine` off) exports only the [`disabled`]
-//! stub: [`ensure_linked`] fails and every `gn_table_*` export reports
-//! `GN_E_ILLEGAL_STATE` with [`ENGINE_NOT_LINKED`], so no table — and no
-//! in-memory table — can ever be created there. That is what keeps the flat
-//! `BTreeMap` from masquerading as L1 persistence (design §9.4). The stub is
-//! kept compiled in test builds too (nothing is re-exported from it there) so a
-//! unit test can call it and pin that gate.
+//! Production builds use the persistent [`crate::db::btree::engine`], which owns
+//! its buffer manager and revalidates the manager handle on every operation.
+//! The process-local `BTreeMap` engine is retained only for ABI/FFM contract
+//! tests under `cfg(test)` / the `test-table-engine` feature.
 //!
 //! The ABI-shaped types below ([`Direction`], [`Bounds`], [`Page`], [`Stats`])
 //! are shared by both builds so `ffi_table.rs` needs no `cfg` of its own.
 
-// A build without an engine only names the error codes and the ABI-shaped types
-// in its stubs, so they look unused there.
 #![allow(dead_code)]
-
-/// `gn_last_error()` text of a build without any table engine.
-pub(crate) const ENGINE_NOT_LINKED: &str = "native table engine not linked";
 
 // Codes repeated here, as every `gn_*` module does, so the engine does not
 // depend on the ABI layer. `GN_E_ILLEGAL_ARG` comes from the crate root.
@@ -61,6 +47,21 @@ pub(crate) struct Page {
     pub required: Option<i32>,
 }
 
+/// One anchored window (DA61): a leaf in ascending key order plus the position
+/// of the anchor predicate inside it. `has_prev`/`has_more` describe the window
+/// boundaries; `last_key` is where a forward page continues.
+#[derive(Debug)]
+pub(crate) struct AnchoredPage {
+    pub(crate) page: Page,
+    /// Index in `page` of the first entry matching the anchor predicate;
+    /// equal to the window length when no entry matches.
+    pub(crate) anchor_index: i32,
+    /// True when entries before the window may still be inside the range.
+    pub(crate) has_prev: bool,
+    /// Last key written into the window, if any.
+    pub(crate) last_key: Option<i64>,
+}
+
 /// Value of `gn_table_statistics` (§7.2), mirroring `TableStatistics`.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Stats {
@@ -77,7 +78,7 @@ mod memory {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
-    use super::{Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED};
+    use super::{AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED};
     use crate::{set_err, GN_E_ILLEGAL_ARG};
 
     /// Root buffer id the flat engine reports while a table is non-empty
@@ -91,6 +92,11 @@ mod memory {
         /// `Some(n)` for a fixed-length schema: every body must be exactly `n`
         /// bytes. `None` (variable length or sparse) accepts any length.
         fixed_length: Option<i32>,
+        /// Manager handle this table is bound to; part of the root snapshot key.
+        bmgr: u64,
+        /// Root id this table currently reports, so mutations can move the
+        /// stored snapshot when the table becomes empty.
+        root: i32,
     }
 
     struct TableSlot {
@@ -121,6 +127,35 @@ mod memory {
     static CURSORS: LazyLock<Mutex<HashMap<u64, CursorSlot>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
 
+    /// Last rows written for a `(buffer manager, root buffer id)` pair.
+    ///
+    /// Unlike the production B+ tree, the flat engine stores rows only in the
+    /// handle's `TableData`.  The Java record-view contract closes the first
+    /// table and reopens the same `root_buffer_id` on the same manager; without
+    /// this snapshot the second table starts empty and every lookup returns
+    /// null.  Keying by the manager handle keeps independent managers separate.
+    static ROOT_ROWS: LazyLock<Mutex<HashMap<(u64, i32), BTreeMap<i64, Vec<u8>>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    fn remember_root_rows(bmgr: u64, root: i32, rows: &BTreeMap<i64, Vec<u8>>) {
+        let mut roots = lock(&ROOT_ROWS);
+        let key = (bmgr, root);
+        if root < 0 {
+            roots.remove(&key);
+        } else {
+            roots.insert(key, rows.clone());
+        }
+    }
+
+    fn refresh_root_snapshot(data: &mut TableData) {
+        let next = root_of(data);
+        if next != data.root {
+            remember_root_rows(data.bmgr, data.root, &BTreeMap::new());
+            data.root = next;
+        }
+        remember_root_rows(data.bmgr, data.root, &data.rows);
+    }
+
     fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
         cell.lock().unwrap_or_else(|error| error.into_inner())
     }
@@ -149,12 +184,16 @@ mod memory {
         GN_E_ILLEGAL_ARG
     }
 
-    fn root_of(data: &TableData) -> i32 {
-        if data.rows.is_empty() {
+    fn root_of_rows(rows: &BTreeMap<i64, Vec<u8>>) -> i32 {
+        if rows.is_empty() {
             -1
         } else {
             TEST_ROOT_BUFFER_ID
         }
+    }
+
+    fn root_of(data: &TableData) -> i32 {
+        root_of_rows(&data.rows)
     }
 
     fn table_cell(table: u64) -> Result<Arc<Mutex<TableData>>, i32> {
@@ -195,19 +234,28 @@ mod memory {
     pub(crate) fn open_table(
         bmgr: u64,
         root_buffer_id: i32,
+        _schema_version: u8,
+        _field_types: &[u8],
         fixed_length: Option<i32>,
     ) -> Result<u64, i32> {
         // The table binds the live native buffer manager and never closes it.
         if let Err(code) = crate::db::ffi_bmgr::lookup_cell(bmgr) {
             return Err(code);
         }
-        // The flat engine cannot reload rows, so `root_buffer_id >= 0` only
-        // records that the caller expects an existing tree; it starts empty.
-        let _ = root_buffer_id;
+        // Restore rows for an existing root so the Java record-view contract can
+        // close and reopen the same `root_buffer_id` on this manager. A missing
+        // root (including `root_buffer_id < 0`) still opens an empty table.
+        let rows = lock(&ROOT_ROWS)
+            .get(&(bmgr, root_buffer_id))
+            .cloned()
+            .unwrap_or_default();
         let handle = new_handle();
+        let root = root_of_rows(&rows);
         let data = Arc::new(Mutex::new(TableData {
-            rows: BTreeMap::new(),
+            rows,
             fixed_length,
+            bmgr,
+            root,
         }));
         lock(&TABLES).insert(
             handle,
@@ -255,6 +303,15 @@ mod memory {
     }
 
     pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+        put_body_observed(table, key, body, &mut |_| Ok(()))
+    }
+
+    pub(crate) fn put_body_observed(
+        table: u64,
+        key: i64,
+        body: &[u8],
+        observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+    ) -> Result<(i32, bool), i32> {
         with_table(table, |data| {
             if let Some(fixed) = data.fixed_length {
                 if body.len() != fixed as usize {
@@ -263,7 +320,10 @@ mod memory {
                     ));
                 }
             }
+            let old = data.rows.get(&key).cloned();
+            observer(old.as_deref())?;
             let inserted = data.rows.insert(key, body.to_vec()).is_none();
+            refresh_root_snapshot(data);
             Ok((root_of(data), inserted))
         })
     }
@@ -275,6 +335,7 @@ mod memory {
     pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
         with_table(table, |data| {
             let deleted = data.rows.remove(&key).is_some();
+            refresh_root_snapshot(data);
             Ok((root_of(data), deleted))
         })
     }
@@ -299,6 +360,15 @@ mod memory {
     }
 
     pub(crate) fn next_page(cursor: u64, direction: Direction, cap: usize) -> Result<Page, i32> {
+        next_page_limited(cursor, direction, cap, usize::MAX)
+    }
+
+    pub(crate) fn next_page_limited(
+        cursor: u64,
+        direction: Direction,
+        cap: usize,
+        max_records: usize,
+    ) -> Result<Page, i32> {
         let state_cell = cursor_cell(cursor)?;
         let mut state = lock(&state_cell);
         if state.closed {
@@ -307,11 +377,43 @@ mod memory {
         let bounds = state.bounds;
         let data_cell = table_cell(state.table)?;
         let data = lock(&data_cell);
+        let page = build_page(&data, bounds, direction, state.last_key, cap, max_records);
+        if let Some(key) = page.last_key {
+            state.last_key = Some(key);
+        }
+        Ok(page.page)
+    }
 
+    /// Positioned read without a cursor slot (P5 one-shot read).
+    pub(crate) fn read_at(
+        table: u64,
+        bounds: Bounds,
+        direction: Direction,
+        cap: usize,
+        max_records: usize,
+    ) -> Result<Page, i32> {
+        with_table(table, |data| {
+            Ok(build_page(data, bounds, direction, None, cap, max_records).page)
+        })
+    }
+
+    struct BuiltPage {
+        page: Page,
+        last_key: Option<i64>,
+    }
+
+    fn build_page(
+        data: &TableData,
+        bounds: Bounds,
+        direction: Direction,
+        last_key: Option<i64>,
+        cap: usize,
+        max_records: usize,
+    ) -> BuiltPage {
         // Resume strictly beyond the last returned key; the first page starts
         // at `start_key`, honouring `start_inclusive`. A `None` here means the
         // resume point fell off the i64 range, i.e. no entry is left.
-        let start = match state.last_key {
+        let start = match last_key {
             Some(key) => match direction {
                 Direction::Forward => key.checked_add(1),
                 Direction::Reverse => key.checked_sub(1),
@@ -365,16 +467,137 @@ mod memory {
             bytes.extend_from_slice(body);
             count += 1;
             last = Some(*key);
+            if count as usize >= max_records {
+                has_more = true;
+                break;
+            }
         }
-        if let Some(key) = last {
-            state.last_key = Some(key);
+        BuiltPage {
+            page: Page {
+                bytes,
+                count,
+                has_more,
+                required,
+            },
+            last_key: last,
         }
-        Ok(Page {
-            bytes,
-            count,
-            has_more,
-            required,
+    }
+
+    /// Smallest key in the inclusive range (test engine: a `BTreeMap` range).
+    pub(crate) fn first_key_in_range(
+        table: u64,
+        min_key: i64,
+        max_key: i64,
+    ) -> Result<Option<i64>, i32> {
+        if min_key > max_key {
+            return Ok(None);
+        }
+        with_table(table, |data| {
+            Ok(data.rows.range(min_key..=max_key).next().map(|(key, _)| *key))
         })
+    }
+
+    /// Largest key in the inclusive range (test engine: a `BTreeMap` range).
+    pub(crate) fn last_key_in_range(
+        table: u64,
+        min_key: i64,
+        max_key: i64,
+    ) -> Result<Option<i64>, i32> {
+        if min_key > max_key {
+            return Ok(None);
+        }
+        with_table(table, |data| {
+            Ok(data
+                .rows
+                .range(min_key..=max_key)
+                .next_back()
+                .map(|(key, _)| *key))
+        })
+    }
+
+    /// Anchored window for the flat test engine: the whole in-range key set is
+    /// one conceptual leaf, so the window is `[min,max]` in ascending order.
+    pub(crate) fn open_cursor_anchored(
+        table: u64,
+        bounds: Bounds,
+        anchor: i64,
+        anchor_inclusive: bool,
+        cap: usize,
+    ) -> Result<(u64, AnchoredPage), i32> {
+        let handle = open_cursor(table, bounds)?;
+        let data_cell = table_cell(table)?;
+        let data = lock(&data_cell);
+        let rows: Vec<(i64, Vec<u8>)> = if bounds.min_key > bounds.max_key {
+            Vec::new()
+        } else {
+            data.rows
+                .range(bounds.min_key..=bounds.max_key)
+                .map(|(key, body)| (*key, body.clone()))
+                .collect()
+        };
+        drop(data);
+
+        let anchor_at = rows
+            .iter()
+            .position(|(key, _)| {
+                if anchor_inclusive {
+                    *key >= anchor
+                } else {
+                    *key > anchor
+                }
+            })
+            .unwrap_or(rows.len());
+
+        let mut bytes = Vec::new();
+        let mut last_key = None;
+        let mut overflow = false;
+        for (key, body) in &rows {
+            let entry = 12 + body.len();
+            if bytes.len() + entry > cap {
+                overflow = true;
+                break;
+            }
+            bytes.extend_from_slice(&key.to_be_bytes());
+            bytes.extend_from_slice(&(body.len() as i32).to_be_bytes());
+            bytes.extend_from_slice(body);
+            last_key = Some(*key);
+        }
+        let page = if overflow {
+            let total: usize = rows.iter().map(|(_, body)| 12 + body.len()).sum();
+            Page {
+                bytes: Vec::new(),
+                count: 0,
+                has_more: false,
+                required: Some(total.min(i32::MAX as usize) as i32),
+            }
+        } else {
+            Page {
+                bytes,
+                count: rows.len() as i32,
+                has_more: false,
+                required: None,
+            }
+        };
+        let anchor_index = if overflow {
+            0
+        } else {
+            anchor_at as i32
+        };
+        if !overflow {
+            if let Ok(state_cell) = cursor_cell(handle) {
+                let mut state = lock(&state_cell);
+                state.last_key = last_key;
+            }
+        }
+        Ok((
+            handle,
+            AnchoredPage {
+                page,
+                anchor_index,
+                has_prev: false,
+                last_key: if overflow { None } else { last_key },
+            },
+        ))
     }
 
     pub(crate) fn close_cursor(cursor: u64) -> Result<(), i32> {
@@ -414,78 +637,126 @@ mod memory {
         // A `BTreeMap` cannot be inconsistent; the real engine will walk nodes.
         with_table(table, |_| Ok(true))
     }
-}
 
-/// Production stub: no engine is linked, so every entry point fails.
-///
-/// Compiled in **every** configuration — including test builds, where the
-/// `memory` engine is the one actually exported — so `cargo test` can call these
-/// directly and pin the feature-off gate. The re-export at the bottom of this
-/// module still decides which implementation the ABI sees: `memory` under
-/// `cfg(test)`/`test-table-engine`, `disabled` in a feature-off build.
-pub(crate) mod disabled {
-    use super::{Bounds, Direction, Page, Stats, ENGINE_NOT_LINKED, GN_E_ILLEGAL_STATE};
-    use crate::set_err;
+    /* ==================== L1′ prototype sessions ==================== */
 
-    fn not_linked<T>() -> Result<T, i32> {
-        set_err(ENGINE_NOT_LINKED, GN_E_ILLEGAL_STATE);
-        Err(GN_E_ILLEGAL_STATE)
+    /// Flat-engine session: keeps the table handle and forwards to the same
+    /// map, so the ABI surface is exercised without the persistent tree.
+    pub(crate) struct Session {
+        magic: u64,
+        table: u64,
     }
 
-    pub(crate) fn ensure_linked() -> Result<(), i32> {
-        not_linked()
+    const SESSION_MAGIC: u64 = 0x4c31_5052_4f54_4f31;
+
+    fn session_table(session: u64) -> Result<u64, i32> {
+        if session == 0 {
+            return Err(bad_handle());
+        }
+        // Safety: the token comes from `session_open` and is freed once by
+        // `session_close`; the caller owns it exclusively.
+        let session_ref = unsafe { &*(session as *const Session) };
+        if session_ref.magic != SESSION_MAGIC {
+            return Err(bad_handle());
+        }
+        Ok(session_ref.table)
     }
 
-    pub(crate) fn open_table(
-        _bmgr: u64,
-        _root_buffer_id: i32,
-        _fixed_length: Option<i32>,
-    ) -> Result<u64, i32> {
-        not_linked()
+    pub(crate) fn session_open(table: u64) -> Result<u64, i32> {
+        table_cell(table)?;
+        let session = Box::new(Session {
+            magic: SESSION_MAGIC,
+            table,
+        });
+        Ok(Box::into_raw(session) as u64)
     }
 
-    pub(crate) fn close_table(_table: u64) -> Result<(), i32> {
-        not_linked()
+    pub(crate) fn session_close(session: u64) -> Result<(), i32> {
+        if session == 0 {
+            return Err(bad_handle());
+        }
+        // Safety: same ownership contract as `session_open`.
+        unsafe {
+            let pointer = session as *mut Session;
+            if (*pointer).magic != SESSION_MAGIC {
+                return Err(bad_handle());
+            }
+            drop(Box::from_raw(pointer));
+        }
+        Ok(())
     }
 
-    pub(crate) fn dispose_table(_table: u64) -> Result<(), i32> {
-        not_linked()
+    pub(crate) fn session_get_body(session: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+        get_body(session_table(session)?, key)
     }
 
-    pub(crate) fn get_body(_table: u64, _key: i64) -> Result<Option<Vec<u8>>, i32> {
-        not_linked()
+    pub(crate) fn session_put_body(
+        session: u64,
+        key: i64,
+        body: &[u8],
+    ) -> Result<(i32, bool), i32> {
+        put_body(session_table(session)?, key, body)
     }
 
-    pub(crate) fn put_body(_table: u64, _key: i64, _body: &[u8]) -> Result<(i32, bool), i32> {
-        not_linked()
+    pub(crate) fn session_put_body_observed(
+        session: u64,
+        key: i64,
+        body: &[u8],
+        observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
+    ) -> Result<(i32, bool), i32> {
+        put_body_observed(session_table(session)?, key, body, observer)
     }
 
-    pub(crate) fn has_key(_table: u64, _key: i64) -> Result<bool, i32> {
-        not_linked()
+    pub(crate) fn session_has_key(session: u64, key: i64) -> Result<bool, i32> {
+        has_key(session_table(session)?, key)
     }
 
-    pub(crate) fn delete_key(_table: u64, _key: i64) -> Result<(i32, bool), i32> {
-        not_linked()
+    pub(crate) fn session_delete_key(session: u64, key: i64) -> Result<(i32, bool), i32> {
+        delete_key(session_table(session)?, key)
     }
 
-    pub(crate) fn open_cursor(_table: u64, _bounds: Bounds) -> Result<u64, i32> {
-        not_linked()
+    pub(crate) fn session_open_cursor(session: u64, bounds: Bounds) -> Result<u64, i32> {
+        open_cursor(session_table(session)?, bounds)
     }
 
-    pub(crate) fn next_page(_cursor: u64, _direction: Direction, _cap: usize) -> Result<Page, i32> {
-        not_linked()
+    pub(crate) fn session_read_at(
+        session: u64,
+        bounds: Bounds,
+        direction: Direction,
+        cap: usize,
+        max_records: usize,
+    ) -> Result<Page, i32> {
+        read_at(session_table(session)?, bounds, direction, cap, max_records)
     }
 
-    pub(crate) fn close_cursor(_cursor: u64) -> Result<(), i32> {
-        not_linked()
+    /// The flat map has no page images to lend, so the record-view prototype
+    /// reports "not representable" and the caller keeps the copying read.
+    pub(crate) fn session_lookup_view(
+        session: u64,
+        _key: i64,
+        _inclusive: bool,
+        _direction: Direction,
+    ) -> Result<Option<(u64, u64, u64, i64)>, i32> {
+        session_table(session)?;
+        Err(super::GN_E_ILLEGAL_STATE)
     }
 
-    pub(crate) fn statistics(_table: u64) -> Result<Stats, i32> {
-        not_linked()
+    pub(crate) fn session_view(
+        session: u64,
+        _view: u64,
+    ) -> Result<Option<(u64, u64, i64)>, i32> {
+        session_table(session)?;
+        Err(super::GN_E_ILLEGAL_STATE)
     }
 
-    pub(crate) fn is_consistent(_table: u64) -> Result<bool, i32> {
-        not_linked()
+    pub(crate) fn session_view_release(session: u64, _view: u64) -> Result<(), i32> {
+        session_table(session)?;
+        Ok(())
+    }
+
+    pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
+        session_table(session)?;
+        Ok(())
     }
 }
 
@@ -493,4 +764,4 @@ pub(crate) mod disabled {
 pub(crate) use memory::*;
 
 #[cfg(not(any(test, feature = "test-table-engine")))]
-pub(crate) use disabled::*;
+pub(crate) use crate::db::btree::engine::*;

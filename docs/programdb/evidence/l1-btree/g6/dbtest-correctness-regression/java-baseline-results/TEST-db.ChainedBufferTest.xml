@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.ChainedBufferTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-04T05:55:48.051Z" hostname="WZQ" time="2.584">
+  <properties/>
+  <testcase name="testGetShort" classname="db.ChainedBufferTest" time="0.417"/>
+  <testcase name="testGetId" classname="db.ChainedBufferTest" time="0.116"/>
+  <testcase name="testSplit" classname="db.ChainedBufferTest" time="0.116"/>
+  <testcase name="testCreateChainedBuffer" classname="db.ChainedBufferTest" time="0.113"/>
+  <testcase name="testBigChainedBuffer" classname="db.ChainedBufferTest" time="0.114"/>
+  <testcase name="testGetByte" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testGetLong" classname="db.ChainedBufferTest" time="0.114"/>
+  <testcase name="testPutAndGet" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testSmallFillChainedBuffer" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testReadOnlyChainedBuffer" classname="db.ChainedBufferTest" time="0.113"/>
+  <testcase name="testAppend" classname="db.ChainedBufferTest" time="0.113"/>
+  <testcase name="testDelete" classname="db.ChainedBufferTest" time="0.129"/>
+  <testcase name="testFillChainedBuffer" classname="db.ChainedBufferTest" time="0.113"/>
+  <testcase name="testGetInt" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testSetByte" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testSetLong" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testSetSize" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testSetInt" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testChainedBufferOverflow" classname="db.ChainedBufferTest" time="0.112"/>
+  <testcase name="testSetShort" classname="db.ChainedBufferTest" time="0.113"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_ae8d15bf-c903-493d-abcc-d74e3e63327f\temp.data
+14:55:48 INFO  Using log config file: file:/D:/prog/github/ghidra-l1btree/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+14:55:48 INFO  Using log file: D:\prog\github\ghidra-l1btree\Ghidra\Framework\DB\build\qiang-ghidra\test_ae8d15bf-c903-493d-abcc-d74e3e63327f\temp.data\application.log   (LoggingInitialization.java:56) 
+14:55:48 DEBUG Fri Dec 04 14:55:48 JST 2026
+***** STARTING Test: ChainedBufferTest - testGetShort *****   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:48 DEBUG 	✓ PASSED Test: ChainedBufferTest - testGetShort ✓	   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG Fri Dec 04 14:55:48 JST 2026
+***** STARTING Test: ChainedBufferTest - testGetId *****   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:48 DEBUG 	✓ PASSED Test: ChainedBufferTest - testGetId ✓	   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG Fri Dec 04 14:55:48 JST 2026
+***** STARTING Test: ChainedBufferTest - testSplit *****   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:48 DEBUG 	✓ PASSED Test: ChainedBufferTest - testSplit ✓	   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG Fri Dec 04 14:55:48 JST 2026
+***** STARTING Test: ChainedBufferTest - testCreateChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:48 DEBUG 	✓ PASSED Test: ChainedBufferTest - testCreateChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG Fri Dec 04 14:55:48 JST 2026
+***** STARTING Test: ChainedBufferTest - testBigChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:48 DEBUG 	✓ PASSED Test: ChainedBufferTest - testBigChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG Fri Dec 04 14:55:48 JST 2026
+***** STARTING Test: ChainedBufferTest - testGetByte *****   (AbstractGenericTest.java:121) 
+14:55:48 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testGetByte ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testGetLong *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testGetLong ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testPutAndGet *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testPutAndGet ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testSmallFillChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testSmallFillChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testReadOnlyChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testReadOnlyChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testAppend *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testAppend ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testDelete *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testDelete ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testFillChainedBuffer *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testFillChainedBuffer ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testGetInt *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:49 DEBUG 	✓ PASSED Test: ChainedBufferTest - testGetInt ✓	   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG Fri Dec 04 14:55:49 JST 2026
+***** STARTING Test: ChainedBufferTest - testSetByte *****   (AbstractGenericTest.java:121) 
+14:55:49 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:50 DEBUG 	✓ PASSED Test: ChainedBufferTest - testSetByte ✓	   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG Fri Dec 04 14:55:50 JST 2026
+***** STARTING Test: ChainedBufferTest - testSetLong *****   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:50 DEBUG 	✓ PASSED Test: ChainedBufferTest - testSetLong ✓	   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG Fri Dec 04 14:55:50 JST 2026
+***** STARTING Test: ChainedBufferTest - testSetSize *****   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:50 DEBUG 	✓ PASSED Test: ChainedBufferTest - testSetSize ✓	   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG Fri Dec 04 14:55:50 JST 2026
+***** STARTING Test: ChainedBufferTest - testSetInt *****   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:50 DEBUG 	✓ PASSED Test: ChainedBufferTest - testSetInt ✓	   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG Fri Dec 04 14:55:50 JST 2026
+***** STARTING Test: ChainedBufferTest - testChainedBufferOverflow *****   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:50 DEBUG 	✓ PASSED Test: ChainedBufferTest - testChainedBufferOverflow ✓	   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG Fri Dec 04 14:55:50 JST 2026
+***** STARTING Test: ChainedBufferTest - testSetShort *****   (AbstractGenericTest.java:121) 
+14:55:50 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:646) 
+14:55:50 DEBUG 	✓ PASSED Test: ChainedBufferTest - testSetShort ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

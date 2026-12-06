@@ -102,8 +102,10 @@ class RefListV0 extends RefList {
 		this.refData = EMPTY_DATA;
 		numRefs = 0;
 		if (adapter != null) {
-			record = ToAdapter.TO_REFS_SCHEMA.createRecord(key);
-			record.setByteValue(ToAdapter.REF_LEVEL_COL, (byte) -1);
+			record = (isFrom ? FromAdapter.FROM_REFS_SCHEMA : ToAdapter.TO_REFS_SCHEMA).createRecord(key);
+			if (!isFrom) {
+				record.setByteValue(ToAdapter.REF_LEVEL_COL, (byte) -1);
+			}
 		}
 	}
 

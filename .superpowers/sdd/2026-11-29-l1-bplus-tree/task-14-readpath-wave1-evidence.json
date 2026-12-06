@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "task": "Task 14 read-path wave 1",
+  "sourceCommit": "ae192a221132f1e4df3d520546f7c109b66daa8e",
+  "branch": "l1/btree",
+  "tdd": {
+    "red": {
+      "command": "cargo test --lib",
+      "result": "EXPECTED_RED",
+      "reason": "Focused tests referenced not-yet-present lazy-snapshot, shared-child-ID, fixed-body-slice, and variable cursor-body APIs; compilation failed with 24 errors."
+    },
+    "green": {
+      "command": "cargo test --lib",
+      "result": "PASS",
+      "tests": 341,
+      "failures": 0,
+      "ignored": 0
+    }
+  },
+  "verification": {
+    "nativeTablePersistenceRealMode": { "tests": 5, "failures": 0, "errors": 0, "skipped": 0, "result": "PASS" },
+    "crossOpen": {
+      "result": "PASS",
+      "directions": "2/2",
+      "physicalDumps": "16/16",
+      "semanticViews": "8/8",
+      "productionFfmCursor": "1/1",
+      "nativeFallbacks": 0,
+      "indexedVariableChains": "4/4"
+    },
+    "cargoTestLib": { "passed": 341, "failed": 0, "ignored": 0, "result": "PASS" }
+  },
+  "g6": {
+    "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/run-l1-btree-g6.ps1 -Worktree D:/prog/github/ghidra-l1btree -Evidence D:/prog/github/ghidra-l1btree/.superpowers/sdd/2026-11-29-l1-bplus-tree/task-14-readpath-wave1-g6 -Rounds 2",
+    "runnerSha256": "25CAA8B8B72F4C21ADBC34A47271335C75B4AC63E531E34F17F5B2B1620999FB",
+    "head": "ae192a221132f1e4df3d520546f7c109b66daa8e",
+    "result": "RED",
+    "selfTestRun": false,
+    "limits": { "absoluteSeconds": 2.1, "relativePct": 5.0 },
+    "rounds": [
+      { "round": 1, "offImportSeconds": 33.245, "onImportSeconds": 48.382, "offOpenSeconds": 18.146, "onOpenSeconds": 18.151 },
+      { "round": 2, "offImportSeconds": 33.271, "onImportSeconds": 47.373, "offOpenSeconds": 17.168, "onOpenSeconds": 17.179 }
+    ],
+    "means": {
+      "offImportSeconds": 33.258,
+      "onImportSeconds": 47.8775,
+      "importDeltaSeconds": 14.6195,
+      "importDeltaPct": 43.957844729087746,
+      "offOpenSeconds": 17.657,
+      "onOpenSeconds": 17.665,
+      "openDeltaSeconds": 0.008,
+      "openDeltaPct": 0.04530780993372563
+    },
+    "cycleResults": { "import": "RED", "open": "PASS" },
+    "functionalRunMetrics": "PASS",
+    "semanticSections": "8/8",
+    "knownNd": 0,
+    "fallbackWarnings": 0,
+    "truncatedSections": 0,
+    "jfr": false
+  }
+}
