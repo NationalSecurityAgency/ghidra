@@ -95,3 +95,10 @@ FFI 层：**未单独写 C 层单测**（未测），五个导出由 Java 差分
 差分（`ChainedBufferNativeDifferentialTest`）：随机序列（create/set/setSize/split/append/fill(区间)/fill(流)/delete/checkpoint+delete/重开再删），混淆开与关、只读、跨 checkpoint 删除，**200 步 × 3 种子**（`0x5eed0001..0003`），比较返回值、异常类型、`getBufferCount()`、读回内容与 `.gbf` 逐字节（跳过 8 字节 file id）。
 
 验收：「结构操作不再 close 重载」的证据 = `NativeChainedBackend.openCalls(manager, id)` 计数在 setSize/split/append/fill 前后不变（`ChainedBufferNativeTest.testStructuralOperationsDoNotReopenTheChain`）+ `prepareStructuralChange()`/`reloadNativeIdTables()`/`dropUnaddressableNodes()` 已整体删除（全树 grep 只剩注释）。
+
+## 6. 未测与已知分歧（事实记录，不是待办）
+
+1. **`setSize(0)` 是以 Java 为基准唯一不成立的行为差**。Java `setSize(0, true)` 走 `shrink(0, ...)` 并正常返回，留下长度字段为 0 的链（该对象之后无法再被 `open` 复现）；内核按构造函数同一规则拒绝，返回 `GN_E_ILLEGAL_ARG` + `Zero length buffer not permitted`，壳侧包成 `AssertException`。**保留内核拒绝**：零长链在该格式里无意义，且产品代码无调用者。证据：`grep -rn "setSize(0\b" Ghidra/ --include=*.java` 命中 6 处，全部是无关类型（`JSONToken`、`Rectangle2D.setSize`、antlr 生成的 `SleighCompiler`），**没有一处是 `db.ChainedBuffer`**。随机差分生成器 `randomSize(Random)` 不产生 0，因此该分歧在随机序列里无覆盖，改由显式用例 `ChainedBufferNativeDifferentialTest.testKnownDivergenceOnZeroLengthSetSize` 钉住（断言 Java 允许且长度变 0、native 抛 `AssertException`）。
+2. **`append` 仍会从页面重开源链一次**：`ffi_chained.rs:405-418` 的 `gn_chained_append` 先 `ChainedBuffer::open(m, src_id)`（走完源链的索引页）再合并；壳侧 `nativeAppend` 不把已打开的源表交给内核。所以「结构操作零页访问」对 `setSize`/`split`/`fill(InputStream)` 成立，对 `append` **不成立**（`append` 的代价是 O(src 节点数) 的一次页读，而非重载整条目标链）。
+3. **真实库中结构操作的频次未测**，因此移除 O(nodes) 重载的收益没有基线数字。
+4. `setSize` 之外的尺寸边界（`newSize < 0`、`newSize` 溢出 `i32`）只有内核单测覆盖，随机差分不生成负尺寸。

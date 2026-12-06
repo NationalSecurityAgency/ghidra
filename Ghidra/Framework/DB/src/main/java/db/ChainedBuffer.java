@@ -1702,6 +1702,16 @@ public class ChainedBuffer implements Buffer {
 	 * Adopt a chain the kernel created for {@link #split(int)}. The kernel has already
 	 * registered one reference for this object and its tables describe the new chain, so
 	 * not a single page is read here.
+	 * <p>
+	 * {@code uninitializedDataSource} is deliberately not copied: a chain fed by an
+	 * uninitialized data source never takes a kernel handle, so a native owner always has a
+	 * null source and the new chain does not need one. That invariant is enforced in two
+	 * places - the constructor only creates a native chain when
+	 * {@code uninitializedDataSource == null} (see
+	 * {@link #ChainedBuffer(int, boolean, Buffer, int, BufferMgr)}), and
+	 * {@link #attachNative(NativeChainedBackend)} is only reached on that same path plus by
+	 * the page-reading constructor, which leaves the source null because a stored chain
+	 * cannot have one.
 	 * @param owner chain the new one was split off (manager, mask flag and data source)
 	 * @param bufferId first node of the new chain
 	 */
@@ -1878,24 +1888,6 @@ public class ChainedBuffer implements Buffer {
 			}
 		}
 		forgetNative();
-	}
-
-	/**
-	 * Drop this object's kernel reference. The chain itself is untouched, so other objects
-	 * over the same chain keep working; only the last reference closes the kernel handle.
-	 */
-	private void nativeClose() {
-		NativeHandle handle = nativeHandle;
-		if (handle == null) {
-			return;
-		}
-		synchronized (bufferMgr) {
-			if (!handle.open) {
-				return;
-			}
-			handle.open = false;
-			nativeBackend.close(handle.manager, handle.chainId);
-		}
 	}
 
 	/**

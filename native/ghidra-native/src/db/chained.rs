@@ -800,6 +800,13 @@ impl ChainedBuffer {
         new_size: i32,
         preserve_data: bool,
     ) -> Result<(), BmError> {
+        // Deliberate divergence from the Java implementation: Java's `setSize(0)` reaches
+        // `shrink(0, ...)` and succeeds, leaving a zero length chain that the same object
+        // can no longer be opened from (the constructor and `create` reject a zero length
+        // chain). The kernel keeps the constructor's rule here, because a zero length chain
+        // has no meaning in this format and no product code asks for one (the shared test
+        // case set does not either); the divergence is pinned by
+        // `ChainedBufferNativeDifferentialTest.testKnownDivergenceOnZeroLengthSetSize`.
         if new_size == 0 {
             return Err(BmError::illegal_arg("Zero length buffer not permitted"));
         }

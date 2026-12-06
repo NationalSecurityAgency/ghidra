@@ -438,9 +438,6 @@ public class ChainedBufferNativeTest extends AbstractChainedBufferTest {
 
 			assertEquals("a structural operation must not re-open the kernel chain", before,
 				NativeChainedBackend.openCalls(manager, id));
-
-			assertEquals("a structural operation must not re-open the kernel chain", before,
-				NativeChainedBackend.openCalls(manager, id));
 		}
 		finally {
 			if (tail != null) {

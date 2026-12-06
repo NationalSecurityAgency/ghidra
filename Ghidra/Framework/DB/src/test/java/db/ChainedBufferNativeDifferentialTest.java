@@ -31,6 +31,7 @@ import org.junit.*;
 import db.buffers.BufferMgr;
 import db.buffers.LocalBufferFile;
 import generic.test.AbstractGenericTest;
+import ghidra.util.exception.AssertException;
 import ghidra.util.task.TaskMonitor;
 
 /**
@@ -120,6 +121,69 @@ public class ChainedBufferNativeDifferentialTest extends AbstractGenericTest {
 		finally {
 			javaFile.delete();
 			nativeFile.delete();
+		}
+	}
+
+	/**
+	 * Pin the one operation where the kernel answers differently from the Java
+	 * implementation: {@code setSize(0, true)}.
+	 * <p>
+	 * Java reaches {@code shrink(0, ...)} and returns normally, leaving a chain whose
+	 * length field is zero and which the same object can no longer be re-opened from (the
+	 * constructor and the kernel {@code create} both reject a zero length chain). The kernel
+	 * rejects the request with {@code Zero length buffer not permitted} and the shell wraps
+	 * that in {@link AssertException}. The divergence is kept on purpose - a zero length
+	 * chain is meaningless in this format and no product code asks for one - and pinned
+	 * here so a future change has to make the decision again instead of drifting.
+	 * <p>
+	 * The random sequence generator never produces zero (see
+	 * {@code randomSize(Random)}), so without this case the divergence would be uncovered.
+	 * @throws Exception if the managers cannot be created
+	 */
+	@Test
+	public void testKnownDivergenceOnZeroLengthSetSize() throws Exception {
+		assertEquals("the Java implementation accepts a zero length buffer", "ok",
+			zeroLengthOutcome(false));
+		assertEquals("the kernel rejects a zero length buffer (known divergence)",
+			AssertException.class.getName(), zeroLengthOutcome(true));
+	}
+
+	/**
+	 * Shrink a 200 byte chain to zero on one implementation and report what happened.
+	 * @param nativeImpl true to select the kernel buffer manager
+	 * @return {@code "ok"}, or the class name of the exception that was thrown
+	 * @throws Exception if the manager itself cannot be created
+	 */
+	private String zeroLengthOutcome(boolean nativeImpl) throws Exception {
+		if (nativeImpl) {
+			System.setProperty(NATIVE_SWITCH, "true");
+		}
+		else {
+			System.clearProperty(NATIVE_SWITCH);
+		}
+
+		BufferMgr bufferMgr =
+			new BufferMgr(BUFFER_SIZE, CACHE_SIZE, BufferMgr.DEFAULT_CHECKPOINT_COUNT);
+		try {
+			assertEquals("buffer manager implementation", nativeImpl,
+				bufferMgr.getNativeHandle() != 0);
+
+			ChainedBuffer cb = new ChainedBuffer(200, false, null, 0, bufferMgr);
+			try {
+				cb.put(0, pattern(200, 0x21));
+				cb.setSize(0, true);
+				assertEquals("length of the zero length chain", 0, cb.length());
+				return "ok";
+			}
+			catch (RuntimeException e) {
+				return e.getClass().getName();
+			}
+			finally {
+				cb.delete();
+			}
+		}
+		finally {
+			bufferMgr.dispose();
 		}
 	}
 
