@@ -15,33 +15,39 @@ use std::cmp::{min, Ordering};
 
 /// Kind of storage backing one sub-block.
 ///
-/// The numeric encoding is fixed at the ABI boundary and is shared with the
-/// Java side: `0 = Buffer`, `1 = Uninitialized`, `2 = FileBytes`,
-/// `3 = ByteMapped`, `4 = BitMapped`.
+/// The numeric encoding is the one Java persists: it must stay in the same
+/// order as `MemoryMapDBAdapterV3.V3_SUB_TYPE_*`
+/// (`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3.java:54-58`),
+/// where the byte is written by `setByteValue(V3_SUB_TYPE_COL, type)`
+/// (`:368`) and dispatched on read (`:413-424`):
+/// `0 = BitMapped`, `1 = ByteMapped`, `2 = Buffer`, `3 = Uninitialized`,
+/// `4 = FileBytes`. Changing one side requires changing the other.
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SubKind {
-    /// Bytes live in the block's own integer-address-space buffer chain.
-    Buffer,
-    /// Reads return zero bytes; nothing is stored.
-    Uninitialized,
-    /// Bytes live in a `FileBytes` overlay chain.
-    FileBytes,
-    /// Bytes live in the buffer chain of a byte-mapped overlay block.
-    ByteMapped,
     /// Bytes are addressed through a bit-mapped overlay (one source byte per
     /// exported bit field, so the mapping is not byte-identical).
-    BitMapped,
+    BitMapped = 0,
+    /// Bytes live in the buffer chain of a byte-mapped overlay block.
+    ByteMapped = 1,
+    /// Bytes live in the block's own integer-address-space buffer chain.
+    Buffer = 2,
+    /// Reads return zero bytes; nothing is stored.
+    Uninitialized = 3,
+    /// Bytes live in a `FileBytes` overlay chain.
+    FileBytes = 4,
 }
 
 impl SubKind {
-    /// Decode the ABI encoding (`0..=4`); any other byte is rejected.
+    /// Decode the persisted `V3_SUB_TYPE_COL` value (`0..=4`), in the order of
+    /// `MemoryMapDBAdapterV3.V3_SUB_TYPE_*`; any other byte is rejected.
     pub fn from_u8(value: u8) -> Option<SubKind> {
         match value {
-            0 => Some(SubKind::Buffer),
-            1 => Some(SubKind::Uninitialized),
-            2 => Some(SubKind::FileBytes),
-            3 => Some(SubKind::ByteMapped),
-            4 => Some(SubKind::BitMapped),
+            0 => Some(SubKind::BitMapped),
+            1 => Some(SubKind::ByteMapped),
+            2 => Some(SubKind::Buffer),
+            3 => Some(SubKind::Uninitialized),
+            4 => Some(SubKind::FileBytes),
             _ => None,
         }
     }
