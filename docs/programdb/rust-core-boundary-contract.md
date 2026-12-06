@@ -1,0 +1,194 @@
+# ProgramDB Rust 内核边界契约（D 方案前置规范）
+
+状态：生效（技术负责人拍板，2026-12-06）
+> 本契约由 DA64 登记；单元编号统一写作 UC-C1…UC-C4（见 STAGE-INDEX.md）。
+适用范围：把 ProgramDB 存储语义从 Java 迁入 `native/ghidra-native`（下称 L0）的全过程，以及与之配套的 Java 兼容壳（下称 L1）。
+关系文档：`docs/programdb/g6-gate-redefinition-proposal.md`（度量口径）、`docs/programdb/evidence/l1-btree/zerocopy/20261206-zerocopy-probe/RESULT.md`（零拷贝实测）。
+
+---
+
+## 1. 硬性要求：与 Java 引擎兼容
+
+### 1.1 兼容性的定义
+
+**Java 引擎是规范。** L0 的每一次迁移都必须与 Java 引擎在「可观察集」上逐项等价：
+
+| # | 可观察项 | 判定方式 |
+|---|---|---|
+| O1 | 文件字节 | 同输入、同操作序列（含中间 checkpoint 与 undo）产出的 `.prp`/`.gbf` **逐字节**相同 |
+| O2 | API 返回内容与顺序 | 记录/键/行的返回值与**迭代顺序**逐条相同 |
+| O3 | 异常类型与时机 | 同一非法输入在**同一步**抛出同类异常 |
+| O4 | 版本与 undo 的可见效果 | checkpoint 边界、undo/redo 可见结果、`isChanged`/`hasUndo` 等状态相同 |
+| O5 | 惰性 I/O 时机 | 何时触发磁盘读/写相同（影响失败注入与恢复行为） |
+
+性能**不在**可观察集内，但受性能护栏约束（§6.5）。
+
+### 1.2 判定与门槛
+
+一个迁移单元只有在 O1–O5 全部通过、且契约用例**先红后绿**的情况下才算完成。任何一项不通过，该单元不得合入，也不得开下一个单元。
+
+### 1.3 Java 引擎永久保留
+
+Java 引擎不得删除、不得降级为「遗留代码」：
+
+1. 它是差分 oracle（§6）；
+2. 它是产品运行时的「兼容模式」（§4-D2）；
+3. G6 的 OFF 基线依赖它。
+
+「删除 Java 引擎」不在任何阶段的计划内；若将来考虑，前提是先把它的 oracle 角色用 §6 的契约测试替代，并单独提案。
+
+---
+
+## 2. 分层与所有权
+
+| 层 | 拥有 | 不拥有 |
+|---|---|---|
+| **L0 Rust 内核** | ProgramDB 文件格式（`.prp`/`.gbf` 字节布局）、buffer manager、table storage、字段键表、索引页与 `AddressMapDB`、`ChainedBuffer`、undo journal、checkpoint、恢复 | Ghidra API 形状、Java 异常类型、Java 对象身份 |
+| **L1 Java 壳** | `db.*` 公开类与接口、异常类型的对外表现、参数校验与适配、Ghidra 其余子系统的调用契约 | 存储语义、页字节推断、缓存策略 |
+
+**判定规则**：答案取决于「文件里长什么样」或「顺序/版本/错误分类」→ L0；取决于「Java 调用方看到什么形状」→ L1。
+
+### 2.1 单向边界规则
+
+1. 语义只允许在 L0 增加。改 L1 语义须先提 RFC 并证明「这不是存储语义」。
+2. L1 不得直读 `DataBuffer.data` 之类内部表示推断布局。现存 7 处直读 `.data` 记为待清偿债务，迁移对应结构时一并改为显式 API。
+3. L1 不得把页指针/`MemorySegment` 存入长生命周期对象。唯一例外是零拷贝视图，规则见 §3.3。
+4. L0 不得假设 Java 侧行为；只看 C ABI 入参出参，不回调 Java（无重入）。
+5. 禁止用系统属性/开关切换**语义**；只允许切换**实现选择**，且切换后语义必须完全一致。
+
+---
+
+## 3. ABI 契约
+
+### 3.1 句柄与版本
+
+- 句柄一律 `u64` 不透明值，0 表示无效。
+- `abi` 号（当前 `0x10000`）与 `ghidra.native.kernel.sha256`（build-id）双向校验；不匹配即拒绝启用该后端。
+- 句柄单写者：跨线程共享由 L1 加锁，L0 内部用 per-handle 守卫。
+
+### 3.2 错误分类（稳定，且与 Java 异常一一对应）
+
+| L0 类别 | 语义 | L1 表现 |
+|---|---|---|
+| `invalid_argument` | 参数错（尺寸、越界、空指针） | `IllegalArgumentException` |
+| `invalid_state` | 调用顺序错（视图未归还就 release/delete/dispose、id 正在视图中、pin 冲突） | `AssertException`（可重试） |
+| `io` | 真实 I/O 失败或损坏 | `IOException`；仅损坏允许置粘性 `corruptedState` |
+| `closed` | 句柄已 dispose | `ClosedException` |
+| `unsupported` | 版本/abi 不匹配 | `IOException`，且后端不被启用 |
+
+规则：只有 `io` 允许把管理器置为不可恢复；参数错与顺序错必须保持管理器可用。
+
+> **§3.3 第 4 条与本表的对应关系**：§3.3 第 4 条是壳层契约（客户端在换代后误用视图，属程序设计错误），
+> 不是内核错误码映射路径；内核返回 `invalid_state` 时仍按本表映射为 `AssertException`（可重试）。
+
+### 3.3 页视图契约（已实现，作为 D 的前置能力固化）
+
+1. 视图由 `pin` 获得、由 `unpin(copied?, dirty, empty)` 归还；release/delete/dispose 路径对视图 id 一律拒绝（`invalid_state`，不置 corruption）。
+2. 视图存续期间该页锁定：不可淘汰、不可移出、不可重分配；指针在 unpin 前稳定。
+3. `getData()` 是唯一降级点：物化后视图仍「活着」（`hasView()==true`），归还时带字节回写一次。
+4. 管理器换代（dispose/换 source file/恢复失败）前必须无未归还视图；换代后旧视图任何访问抛 `IllegalStateException`。
+5. 视图与事务 pin 互斥：pin 被拒绝而非被吞；复用已回收 id 时必须先让位 pin。
+
+### 3.4 链式缓冲句柄契约（C1 M1 内核半侧已实现）
+
+1. `open` **可重入**：同一 `firstBufferId` 上的多个 Java `ChainedBuffer` 共享一个内核句柄，引用计数归零才摘表。排他会破坏 Java 现有的「编辑器 + 遍历器各持一个」用法。
+2. 句柄缓存链的节点 id 表。任何使 buffer id 失效的操作（`undo`、`redo`、恢复导入的 `set_index_count`/`set_free_index_list`、`apply_recovery`）自增 `chained_epoch`，旧句柄下一次调用返回 `invalid_state`（`Chained buffer handle expired: <id>`）并**被移出表**，强制重开——绝不允许静默按旧表寻址。
+3. 外部 `delete_buffer(id)` 定点失效：仅当被释放的 id 属于某打开句柄的链（首节点/数据节点/索引节点）时，该句柄过期；删除无关 id 不影响任何句柄。
+4. `delete` 覆盖引用计数：链一旦删除对全体 owner 都不存在，其余 owner 下一次调用得到 `not open`。
+5. Java 代理必须成对 `close`（`Cleaner` 或显式释放路径），漏关只会把句柄留到管理器 dispose，多关会让其他 owner 变成 `not open`。
+
+### 3.5 数据契约
+
+- 跨边界结构带显式 schema 与长度；禁止依赖结构体布局、禁止裸指针（视图指针例外）。
+- 字节序：文件大端，边界按 schema 显式编码；L1 访问器语义与 Java 现行为逐位等价。
+
+---
+
+## 4. 已拍板的决定
+
+### D1 后端不可用时：默认降级 + 显式报告，门禁内硬失败
+
+- 产品默认：DLL 缺失或 build-id 不匹配 → 按 Java 引擎运行，等同 OFF，并**显式可见**：`WARN` 日志 + 状态查询（`NativeAvailability`：`enabled/active/impl/reason`）。
+- 门禁与 CI：加 `-Dghidra.db.native.required=true` 时硬失败，避免「测的是 Java 却报绿」。
+- 理由：Ghida 面向最终用户，缺 DLL 直接崩会让安装问题变成产品不可用；但测试环境必须能区分「真跑 native」与「回退」。这也修正了 12-04 记录里 `l0OnWithB1OffStillUsesJavaRecovery` 一类「环境缺陷伪装成代码缺陷」的误判空间。
+
+### D2 Java 引擎的定位：产品内「兼容模式」+ 永久测试 oracle
+
+- 三个 `-Dghidra.db.native*.enabled` 保留，用于选择实现，不改变语义。
+- 不得新增「混合模式」（部分结构 native、部分 Java 但共享文件写入），除非该结构已在 C1–C4 中完成迁移且契约测试通过。
+
+### D3 错误码外露范围：不外露到插件层
+
+- L0 错误码只在 L1 内翻译为 Java 异常；插件层看到的是既有 Java 异常类型。
+- 诊断信息通过 `last_error()` 文本与 `NativeAvailability` 状态提供，不新增公共 API 面。
+
+### D4 C1 的首个单元：`ChainedBuffer` 先行，随后 `AddressMapDB` 与索引页
+
+- 理由：①页链语义面最小，逐字节比对最直接；②它是 C2 的前置（字段键表用 `ChainedBuffer` 存放溢出字段）；③它的失败模式是「读到错字节」，最容易用 golden 抓到。
+- `AddressMapDB` 收益更大，但牵动地址空间语义，放在 C1 第二阶段。
+
+---
+
+## 5. 可观察行为清单（按单元）
+
+| 级别 | 单元 | 必须钉死的不变量 | 契约用例形态 |
+|---|---|---|---|
+| C1 | `ChainedBuffer` | 页链拆分规则、`length()`、跨页拼接、跨页 `put/get` 边界、空缓冲 | 字节 golden + 边界用例表 |
+| C1 | `AddressMapDB` / 索引页 | 地址→键映射结果、页内偏移、`getKey` 顺序 | 差分 trace（键序列逐条比较） |
+| C2 | 字段键表 | 排序规则、迭代顺序、删除/复用、未定义键位置 | 差分 trace |
+| C2 | record number 分配/回收 | 复用顺序、回收后可见性 | 差分 trace + 文件字节 |
+| C3 | checkpoint / undo | 提交边界、undo 可见效果、锁计数交互 | 字节 golden（含中间态） |
+| C4 | 恢复 / 崩溃一致性 | 恢复产出、粘性 corruption 的触发与解除 | 杀进程注入 + 字节比较 |
+| LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：已立项、摸底中（代码零改动）**（2026-12-06）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
+
+> **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
+> 用例见 §6）；末行 `LS-1` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
+> 一个 LS 片内部再分 `M1`→`M2`→`M3`，并会同时用到多个 UC 单元。引用时不得互相代替。
+
+> **任何 LS 片的 O1–O5 解释写在片设计文档里，不在本契约里逐片复制。** 上表对 `LS-*` 只登记编号与当前状态，
+> 不构成本契约对 L2 的条款覆盖（L2 条款是否写入本契约，仍按 `STAGE-INDEX.md` §5① 判定）；
+> 片内对 §1.1 的逐条解释与验收以片设计文档为准（`LS-1` 见 `docs/programdb/design/l2-slice-memory.md` §4）。
+
+> **更新（DA67 追记）**：本表末行状态原为「**状态：M1 骨架已落、未接线**（2026-12-06）」。
+> 用户改口径「L2 先摸底，不着急动手」、实施者已回退骨架（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），
+> 故改为「状态：已立项、摸底中（代码零改动）」。原句保留于此以便取证。
+
+---
+
+## 6. 差分测试矩阵（合入门槛）
+
+1. **逐字节 golden**：同输入 + 同操作序列（含中间 checkpoint、undo），两引擎产出的 `.prp`/`.gbf` 完全相同。
+2. **差分 trace**：同一操作脚本在两引擎上执行，逐条比较返回值、异常类型、迭代顺序、键序列；任一差异即失败。
+3. **恢复一致性**：「写到一半杀进程」，两引擎恢复结果逐字节比较。
+4. **异常分类对照表**：L0 每个错误码 ↔ L1 异常 ↔ 触发条件，作为**可执行用例**，不是文档。
+5. **性能护栏**：每次迁移后 ON/OFF import 比值不得回退超过阈值。当前探针口径（notepad++ 全分析）ON/OFF ≈ 1.05–1.09×；单元迁移后该比值不得高于基线 +0.02，或该单元不算完成。
+
+---
+
+## 7. 单元完成定义（DoD）
+
+1. §6 的 1–4 全绿，且用例先红后绿；
+2. diff 中无 L1 语义新增；
+3. 错误分类未变（§3.2 对照表用例通过）；
+4. 性能护栏通过（§6.5）；
+5. 独立 PR + `docs/programdb/evidence/rust-core/<unit>/CONTRACT.md`：记录搬运了什么、钉住了哪些不变量、哪些未覆盖。
+
+---
+
+## 8. 禁止清单
+
+- 在 L1 补语义、双写、把缓存回迁到壳（E 方案）；
+- 用开关切换语义；
+- 以「兼容」为名在壳里复制一份 Rust 已实现的行为；
+- 没有差分 oracle 就搬 C2 以上单元；
+- 把未归还视图交给 dispose 并静默清场；
+- 新增「部分 native、部分 Java 但共享文件写入」的混合模式。
+
+---
+
+## 9. 已知风险（迁移期间需持续评估）
+
+1. **一个语义两个真相**：迁移单元在 native 落地后，Java 侧仍保留旧实现作为 oracle，必须保证「产物开关」只影响被测实现，不影响落盘内容。
+2. **壳的并发过渡态**：`doSetSourceFile` 一类换源操作在守卫后仍可能与并发 `BufferMgr` 调用交错（TOCTOU），需引入 opened→new 过渡态或把守卫移入 `nativeMgr` 锁内。
+3. **脏页遇顶层 checkpoint 静默新建节点**：语义上等价，但会让 undo 链更长；迁移 C3 时必须与原实现逐字节比对。
+4. **pin 上限缩小时无淘汰推进**：若 C2 依赖 pin 收缩即时释放，需要单独修正并加用例。

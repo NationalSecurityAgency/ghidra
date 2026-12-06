@@ -33,6 +33,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::bfile::{BufInfo, BufferFile};
+use super::chained::ChainedBuffer;
 use super::gbf::{GbfError, MINIMUM_BLOCK_SIZE};
 
 /// BufferMgr.java:43.
@@ -226,6 +227,16 @@ impl IndexProvider {
                 self.next_index += 1;
                 i
             }
+        }
+    }
+
+    /// The index [`IndexProvider::allocate_index`] would hand out next, without
+    /// consuming it. Used to reject a still-live buffer view *before* an index
+    /// is taken, so a rejected allocation cannot leak an index.
+    fn peek_index(&self) -> i32 {
+        match self.free_indexes.last() {
+            Some(&i) => i,
+            None => self.next_index,
         }
     }
 
@@ -457,6 +468,27 @@ pub struct Bm {
     /// without a version lookup. `pin_limit == 0` disables the mode.
     pinned: HashMap<i32, u64>,
     pin_limit: usize,
+    /// Pages handed to a caller as a zero-copy view (L1 zero-copy, branch
+    /// l1/zerocopy). The plane is moved out of its node into this map while the
+    /// caller reads and writes it in place: the `Vec`'s heap block does not move
+    /// when the `Vec` itself is moved, so the pointer the caller was given stays
+    /// valid until the page is released. The node is `locked` for the whole
+    /// window and its `buffer` is `None`, exactly like `get_buffer`.
+    views: HashMap<i32, Vec<u8>>,
+    /// Open `ChainedBuffer` handles (C1, M1), keyed by the id of the chain's
+    /// first node — the same id the Java shell holds in
+    /// `ChainedBuffer.firstBufferId`.
+    ///
+    /// The handle lives here rather than in the FFI handle table so it cannot
+    /// outlive the manager it walks: it caches the index/data id tables it read
+    /// at open time, and those ids are only meaningful while this `Bm` is alive.
+    /// [`Bm::try_dispose`] clears the map with the rest of the state.
+    chained_handles: HashMap<i32, ChainedHandle>,
+    /// Bumped whenever an operation may free or reuse buffer ids behind the
+    /// handles' backs (`undo`, `redo`, recovery import, index-extent changes).
+    /// A handle whose `epoch` no longer matches is refused instead of walking a
+    /// stale id table; see [`Bm::with_chained`].
+    chained_epoch: u64,
     /// Bumped on every flush so engine-local pin mirrors can reset without a
     /// second shared structure.
     pin_epoch: u64,
@@ -515,6 +547,26 @@ fn new_cache_path() -> PathBuf {
         nanos,
         CACHE_FILE_EXT
     ))
+}
+
+/// One open chained-buffer handle (C1, M1).
+///
+/// `refs` counts the owners of the handle. Java has no exclusive open: several
+/// `ChainedBuffer` objects may be built over one `firstBufferId` (an editor and
+/// a tree walker, say) and they must keep working, so `gn_chained_open` on an
+/// already-open id bumps `refs` instead of failing, and the id tables are
+/// shared — every owner walks the same chain, which is also what makes the
+/// object model safe (no owner can diverge from another). The last
+/// `gn_chained_close` drops the handle.
+struct ChainedHandle {
+    chained: ChainedBuffer,
+    /// Live owners; `>= 1` for a registered handle.
+    refs: u32,
+    /// `Bm::chained_epoch` when the id tables were read.
+    epoch: u64,
+    /// The chain's first node was freed under the handle (`delete_buffer`, or a
+    /// recovery import that recycled the id), so the tables cannot be trusted.
+    expired: bool,
 }
 
 impl Bm {
@@ -595,6 +647,9 @@ impl Bm {
             lock_count: 0,
             pinned: HashMap::new(),
             pin_limit: 0,
+            views: HashMap::new(),
+            chained_handles: HashMap::new(),
+            chained_epoch: 0,
             pin_epoch: 0,
             mod_count: 0,
             page_clock: 0,
@@ -688,10 +743,24 @@ impl Bm {
 
     /// `BufferMgr.dispose()` / `dispose(false)` — full teardown, idempotent.
     /// The cache file is always deleted (BufferMgr.java:414-430).
-    pub fn dispose(&mut self) {
+    ///
+    /// A page still handed out as a zero-copy view is a caller bug: the plane
+    /// lives in `views`, so tearing the manager down frees the memory the caller
+    /// was given a pointer into. The teardown still runs — the cache file, the
+    /// source handle and the `SHARED_PATHS` registration must be released even
+    /// when the caller is faulty, and a `Drop` cannot report — but the misuse is
+    /// *reported* instead of being swallowed, so an FFI caller sees
+    /// `GN_E_ILLEGAL_STATE` rather than silently keeping a dangling
+    /// `MemorySegment`. `corrupted_state` is left untouched and `lock_count`
+    /// ends at zero, exactly like the ordinary teardown.
+    pub fn try_dispose(&mut self) -> BmResult<()> {
         if self.disposed {
-            return;
+            return Ok(());
         }
+        // `min()` keeps the reported id deterministic across runs; `HashMap`
+        // iteration order would make the message (and any test asserting on it)
+        // depend on the hasher seed.
+        let unreleased_view = self.views.keys().copied().min();
         self.disposed = true;
         // A disposed manager is no longer open on its source file, so release
         // the SHARED_PATHS registration now instead of waiting for the `Bm` to
@@ -715,11 +784,302 @@ impl Bm {
         self.redo_checkpoint_heads.clear();
         self.current_checkpoint_head = None;
         self.baseline_checkpoint_head = 0;
+        // Open chained-buffer handles go with the nodes they point at. Unlike a
+        // view there is nothing to report: a `ChainedBuffer` holds no raw
+        // pointer, has no `Drop`, and every write it made already went through
+        // `release_buffer`, so dropping the handles only frees their id tables.
+        // A later `gn_chained_*` call on the same manager fails in `with_bm`
+        // with `GN_E_CLOSED` before it can reach a stale id.
+        self.chained_handles.clear();
         self.nodes.clear();
         self.pooled_planes.clear();
+        // Views last: their planes are the only memory a caller was given a raw
+        // pointer into, so they are released only after everything else is torn
+        // down, and a live one is reported (see `unreleased_view`).
+        self.views.clear();
         self.cache_head = 0;
         self.cache_tail = 0;
         self.lock_count = 0;
+        match unreleased_view {
+            Some(id) => Err(BmError::illegal_state(format!("Buffer in use: {}", id))),
+            None => Ok(()),
+        }
+    }
+
+    /// Infallible form of [`Bm::try_dispose`], used by `Drop` and by callers
+    /// that cannot report. Misuse (a live zero-copy view) is not observable
+    /// here; use `try_dispose` when the verdict matters.
+    pub fn dispose(&mut self) {
+        let _ = self.try_dispose();
+    }
+
+    /* -------------------------------------------------------------- *
+     * Open `ChainedBuffer` handles (C1, M1)
+     * -------------------------------------------------------------- */
+
+    /// Register a freshly created chain under the id of its first node
+    /// (`gn_chained_create`).
+    ///
+    /// The creator is the first owner (`refs = 1`). Java creates the object and
+    /// hands it to exactly one caller, so a live entry under a freshly allocated
+    /// id would mean the index provider handed out an id that is still open —
+    /// refused rather than silently shared. An expired entry (its chain was
+    /// freed under it) is replaced: the ids it describes are gone, this chain is
+    /// a new one.
+    pub fn chained_register(&mut self, chained: ChainedBuffer) -> BmResult<i32> {
+        let id = chained.get_id();
+        if id < 0 {
+            return Err(BmError::illegal_state("Invalid Buffer"));
+        }
+        if let Some(existing) = self.chained_handles.get(&id) {
+            if !existing.expired && existing.epoch == self.chained_epoch {
+                return Err(BmError::illegal_state(format!(
+                    "Chained buffer in use: {}",
+                    id
+                )));
+            }
+        }
+        let epoch = self.chained_epoch;
+        self.chained_handles.insert(
+            id,
+            ChainedHandle {
+                chained,
+                refs: 1,
+                epoch,
+                expired: false,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Add one owner to an already open chain (`gn_chained_open` on an id that
+    /// is open). Returns `false` when there is no live handle, so the caller
+    /// builds a fresh one from the pages.
+    ///
+    /// Java never closes a `ChainedBuffer`, and nothing stops two objects from
+    /// being built over one id; native must follow that model or `gn_chained_open`
+    /// would fail on the second one. Both owners share the handle's id tables,
+    /// which is safe precisely because neither can diverge from the other.
+    pub fn chained_ref(&mut self, id: i32) -> bool {
+        let stale = match self.chained_handles.get(&id) {
+            Some(handle) => handle.expired || handle.epoch != self.chained_epoch,
+            None => return false,
+        };
+        if stale {
+            // Dropped here, not returned as an error: this is an `open`, and a
+            // stale entry must not stop the caller from reading the pages.
+            self.chained_handles.remove(&id);
+            return false;
+        }
+        if let Some(handle) = self.chained_handles.get_mut(&id) {
+            handle.refs += 1;
+        }
+        true
+    }
+
+    /// Number of open chained-buffer handles (diagnostics / tests).
+    pub fn chained_handle_count(&self) -> usize {
+        self.chained_handles.len()
+    }
+
+    /// Number of owners of handle `id` (0 when it is not open).
+    pub fn chained_ref_count(&self, id: i32) -> u32 {
+        self.chained_handles
+            .get(&id)
+            .map(|handle| handle.refs)
+            .unwrap_or(0)
+    }
+
+    /// `Bm`-level epoch the handles are compared against.
+    pub fn chained_epoch(&self) -> u64 {
+        self.chained_epoch
+    }
+
+    /// Every open handle's id tables may now be stale: some operation freed or
+    /// reassigned buffer ids behind their backs.
+    fn bump_chained_epoch(&mut self) {
+        self.chained_epoch = self.chained_epoch.wrapping_add(1);
+        // Nobody holds a handle today, so nothing to check; the bump is the
+        // whole record. `u64` wraps only after 2^64 invalidating operations, at
+        // which point a handle opened at epoch 0 would be accepted again — that
+        // is 5.8e11 years of undos per second, so the wrap is not defended.
+    }
+
+    /// Buffer id `id` was freed from the outside: expire every open chain that
+    /// addresses it.
+    ///
+    /// One id at a time, not a global epoch bump: `delete_buffer` is called once
+    /// per node by a chain delete, and invalidating every handle each time would
+    /// make an unrelated `close`/`length` fail for no reason. The lookup is the
+    /// chain's own id tables (`ChainedBuffer::owns_id`), which is why the root
+    /// *and* a freed data/index node count — a freed id can be reallocated to a
+    /// foreign page, and the cached table would then read or write somebody
+    /// else's bytes instead of failing.
+    ///
+    /// Called from the one place where a single id becomes free
+    /// (`release_buffer_inner` with `empty`, which is the tail of
+    /// `delete_buffer`); bulk invalidations bump [`Bm::chained_epoch`] instead.
+    fn chained_expire_point(&mut self, id: i32) {
+        for handle in self.chained_handles.values_mut() {
+            if handle.chained.owns_id(id) {
+                handle.expired = true;
+            }
+        }
+    }
+
+    /// Run `f` with the open handle `id`, which is taken out of the registry for
+    /// the duration so `f` can hold `&mut Bm` **and** `&mut ChainedBuffer` at the
+    /// same time — the chain's read/write paths need both.
+    ///
+    /// The handle goes back on every path, so a call that fails (bad range,
+    /// corrupt node) leaves the chain exactly as usable as before. An id that is
+    /// not open is `IllegalState`, which is what a closed or never-opened handle
+    /// reports.
+    ///
+    /// A handle whose id tables may no longer describe this chain is **not**
+    /// repaired: it is dropped from the registry and the call fails with
+    /// `Chained buffer handle expired: <id>`. That is the only honest answer —
+    /// `length` would otherwise keep returning the old size and `get`/`put`
+    /// would address freed or reused nodes, i.e. silently read or write the wrong
+    /// pages. Dropping it makes the failure recoverable: the caller reopens the
+    /// id and gets a handle built from the current pages.
+    pub fn with_chained<T>(
+        &mut self,
+        id: i32,
+        f: impl FnOnce(&mut Bm, &mut ChainedBuffer) -> BmResult<T>,
+    ) -> BmResult<T> {
+        let mut handle = match self.chained_handles.remove(&id) {
+            Some(handle) => handle,
+            None => return Err(BmError::illegal_state(format!("Chained buffer not open: {}", id))),
+        };
+        if handle.expired || handle.epoch != self.chained_epoch {
+            return Err(BmError::illegal_state(format!(
+                "Chained buffer handle expired: {}",
+                id
+            )));
+        }
+        let result = f(self, &mut handle.chained);
+        self.chained_handles.insert(id, handle);
+        result
+    }
+
+    /// Mark an open handle as no longer describing a chain.
+    ///
+    /// `append` frees the source chain's nodes and leaves its head id pointing at
+    /// nothing, so the kernel must not keep serving reads from the tables it
+    /// still holds. Marking it expired makes every later call fail like an
+    /// external delete does — the shell then drops its object, which is exactly
+    /// the Java state (`firstBufferId == -1`, both tables null).
+    pub fn chained_absorb(&mut self, id: i32) {
+        if let Some(handle) = self.chained_handles.get_mut(&id) {
+            handle.expired = true;
+        }
+    }
+
+    /// Drop one owner of the handle; the last one removes it (Java `ChainedBuffer`
+    /// has no close, but the shell's `dispose` needs one).
+    ///
+    /// Only the registry entry goes away — every write already went through
+    /// `release_buffer`, so the chain on disk is complete and the id can be
+    /// reopened. Idempotent: an id that is not open is not an error. A stale
+    /// handle is dropped outright (there is nothing left to release).
+    pub fn chained_close(&mut self, id: i32) {
+        let stale = match self.chained_handles.get(&id) {
+            Some(handle) => handle.expired || handle.epoch != self.chained_epoch,
+            None => return,
+        };
+        if stale {
+            self.chained_handles.remove(&id);
+            return;
+        }
+        let mut last = false;
+        if let Some(handle) = self.chained_handles.get_mut(&id) {
+            handle.refs = handle.refs.saturating_sub(1);
+            last = handle.refs == 0;
+        }
+        if last {
+            self.chained_handles.remove(&id);
+        }
+    }
+
+    /// Delete the whole chain (Java `ChainedBuffer.delete()`) and drop its
+    /// handle.
+    ///
+    /// Each node goes through `delete_buffer`, so the deletion is checkpointed
+    /// like the Java `deleteBuffer` loop and an `undo` brings the chain back.
+    /// On failure the handle goes back with its owner count intact: the chain is
+    /// only partly deleted (`delete` frees data nodes first, index nodes last),
+    /// so the caller must be able to retry or leak the remainder deliberately.
+    ///
+    /// **Delete wins over owners.** Java's `delete()` destroys the chain for
+    /// everybody — the other `ChainedBuffer` objects built over the id keep their
+    /// now-meaningless ids and fail on their next read. Leaving the handle
+    /// registered with `refs - 1` would instead keep a chain that no longer
+    /// exists addressable, which is the silent-wrong-pages mode this whole epoch
+    /// machinery exists to prevent. The observable consequence is that the other
+    /// owners get `Chained buffer not open: <id>` (state error, retryable by
+    /// reopening — which fails on the freed first node) rather than a partial
+    /// chain.
+    pub fn chained_delete(&mut self, id: i32) -> BmResult<()> {
+        let mut handle = match self.chained_handles.remove(&id) {
+            Some(handle) => handle,
+            None => return Err(BmError::illegal_state(format!("Chained buffer not open: {}", id))),
+        };
+        if handle.expired || handle.epoch != self.chained_epoch {
+            return Err(BmError::illegal_state(format!(
+                "Chained buffer handle expired: {}",
+                id
+            )));
+        }
+        match handle.chained.delete(self) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.chained_handles.insert(id, handle);
+                Err(e)
+            }
+        }
+    }
+
+    /// Read `len` bytes of chain `id` into the zero-copy plane of the page
+    /// `plane_id` (`gn_chained_get_into`, C1 M1).
+    ///
+    /// `plane_id` must be a page the caller already holds as a view
+    /// ([`Bm::create_buffer_view`] / [`Bm::pin_buffer_view`]). The plane is moved
+    /// out of `views` for the duration and put back on every path, so the pointer
+    /// the caller was given stays valid, the node stays locked and the page stays
+    /// as dirty as it was. Nothing here releases the page: `unpin_buffer_view`
+    /// still owns the dirty/unpin accounting, so a write that lands through this
+    /// entry is checkpointed exactly like one that went through `put`.
+    pub fn chained_get_into(
+        &mut self,
+        id: i32,
+        offset: i32,
+        plane_id: i32,
+        dst_offset: i32,
+        len: i32,
+    ) -> BmResult<()> {
+        let plane_len = match self.views.get(&plane_id) {
+            Some(plane) => plane.len(),
+            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", plane_id))),
+        };
+        // The destination range is checked before anything leaves `self`, and the
+        // chain range is checked by `get_into` before it writes a byte, so a bad
+        // request leaves the view, the handle and the lock count exactly as they
+        // were (the plane goes back into `views` on that error path).
+        let start = dst_offset as i64;
+        let end = start + len as i64;
+        if dst_offset < 0 || len < 0 || end > plane_len as i64 {
+            return Err(BmError::illegal_arg("Bad buffer size"));
+        }
+        let (start, end) = (start as usize, end as usize);
+        let mut plane = match self.views.remove(&plane_id) {
+            Some(plane) => plane,
+            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", plane_id))),
+        };
+        let result =
+            self.with_chained(id, |m, chained| chained.get_into(m, offset, &mut plane[start..end]));
+        self.views.insert(plane_id, plane);
+        result
     }
 
     fn delete_cache_file(&mut self) {
@@ -1138,20 +1498,28 @@ impl Bm {
             return Ok(buf);
         }
 
-        let old = match self.nodes[self.cache_tail].prev_cached {
-            Some(o) => o,
-            None => return Err(BmError::io("Out of cache buffer space")),
-        };
-        if self.nodes[old].id == HEAD {
-            return Err(BmError::io("Out of cache buffer space"));
+        // Walk back from the tail for a page that can be evicted. A page handed
+        // out as a zero-copy view is `locked` and its plane lives in `views`, so
+        // it must never be chosen here: the caller is reading and writing it.
+        let mut cursor = self.cache_tail;
+        while let Some(old) = self.nodes[cursor].prev_cached {
+            if self.nodes[old].id == HEAD {
+                break;
+            }
+            cursor = old;
+            if self.nodes[old].locked || self.nodes[old].buffer.is_none() {
+                continue;
+            }
+            // BufferMgr.java:631-636: unload the oldest buffer, then return its
+            // bytes to the caller and unlink it from the memory cache.
+            self.unload_cached_node(old)?;
+            if let Some(buf) = self.take_from_cache(old) {
+                return Ok(buf);
+            }
         }
-        // BufferMgr.java:631-636: unload the oldest buffer, then return its
-        // bytes to the caller and unlink it from the memory cache.
-        self.unload_cached_node(old)?;
-        match self.take_from_cache(old) {
-            Some(buf) => Ok(buf),
-            None => Err(BmError::io("Out of cache buffer space")),
-        }
+        // Every cached page is live: locked by a caller, or pinned as a zero-copy
+        // view. Same answer as the copy path gave when no plane could be found.
+        Err(BmError::io("Out of cache buffer space"))
     }
 
     /// `removeFromCache(node)` (BufferMgr.java:644-654) — unlinks and drops the
@@ -1448,6 +1816,261 @@ impl Bm {
         Ok((id, buf))
     }
 
+    /// `createBuffer()` handed out as a zero-copy view: the new buffer id and a
+    /// pointer to its page in the cache. The page stays `locked` and its plane
+    /// lives in `views` until [`Bm::unpin_buffer_view`] releases it. Reused
+    /// buffers keep their previous content, exactly like Java.
+    pub fn create_buffer_view(&mut self) -> BmResult<(i32, *mut u8, usize)> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        // Everything up to `allocate_index` is checked on the index the allocator
+        // *would* hand out (`peek_index`), so a rejected call cannot drop an id
+        // out of the free list (`set_free_index_list` can recycle a viewed id).
+        let id = self.index_provider.peek_index();
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state(format!("Buffer in use: {}", id)));
+        }
+        let reused = self.get_cached_buffer_node(id)?;
+        if let Some(node) = reused {
+            // `views` and `pinned` are the two legitimate owners of a page whose
+            // plane is out, and a page with *no* plane is the ordinary state of a
+            // clean page the memory cache evicted: `get_cache_buffer` unloads the
+            // page into the disk cache before it takes the bytes
+            // (BufferMgr.java:631-636), which leaves `buffer == None`,
+            // `locked == false` and `diskCacheIndex >= 0`. Neither is a reason to
+            // refuse the recycle — `createBuffer` reuses an allocated id
+            // unconditionally and only asks `getCacheBuffer()` for a plane when
+            // the node has none (JavaBufferMgr.java:1021-1036), which is exactly
+            // what the fallback below does.
+            //
+            // A page that is `locked` with no pin and no view, by contrast, is a
+            // page whose plane went out and never came back (or whose id was
+            // freed twice): handing that same node to a view would leave two
+            // owners of one page, and the first owner's release would then trip
+            // the `views` guard in `release_clean_buffer` /
+            // `release_dirty_buffer` and poison the manager with a sticky
+            // corruption. Refused here, before any state changes.
+            //
+            // A *pinned* page is not refused: `createBuffer` reuses a recycled id
+            // unconditionally, and `Bm::get_buffer` already drops the pin of the
+            // page it hands to a write path. Refusing here surfaced as
+            // `IOException: Invalid buffer state` out of `Table.putRecord` while
+            // the analysis pinned btree pages (`engine.rs` `pin_buffer_cached`) —
+            // a spurious failure, not a real inconsistency.
+            if !self.pinned.contains_key(&id) && self.nodes[node].locked {
+                return Err(BmError::illegal_state("Invalid buffer state"));
+            }
+        }
+        // The recycled id takes the page over, so a transaction pin on it gives
+        // way — same semantics as `get_buffer` for a write path.
+        self.unpin_buffer(id);
+        let mut plane: Option<Vec<u8>> = None;
+        if let Some(node) = reused {
+            plane = self.take_from_cache(node);
+            self.nodes[node].locked = true;
+        }
+        let mut plane = match plane {
+            Some(b) => b,
+            None => self.get_cache_buffer()?,
+        };
+        // Last step that can still be reached with a valid state: the id is only
+        // consumed once its page is in hand.
+        let id = self.index_provider.allocate_index();
+        self.lock_count += 1;
+        let ptr = plane.as_mut_ptr();
+        let len = plane.len();
+        self.views.insert(id, plane);
+        Ok((id, ptr, len))
+    }
+
+    /// `getBuffer(id)` handed out as a zero-copy view: give the caller the page
+    /// bytes in place, shaped like [`Bm::get_buffer`] (checkpoint loaded, node
+    /// locked) except that a transaction pin is refused instead of dropped. The
+    /// page stays `locked` and out of the eviction scan until
+    /// [`Bm::unpin_buffer_view`].
+    pub fn pin_buffer_view(&mut self, id: i32) -> BmResult<(*mut u8, usize, bool)> {
+        if self.corrupted_state {
+            return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        if id < 0 || id >= self.index_provider.index_count() {
+            return Err(BmError::illegal_arg("Buffer index out of range"));
+        }
+        if self.index_provider.is_free(id) {
+            return Err(BmError::io(format!("Invalid buffer: {}", id)));
+        }
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state(format!("Buffer in use: {}", id)));
+        }
+        // `getBuffer` drops the transaction pin of the page it hands to a write
+        // path (`Bm::get_buffer`). A *view* must not: the pin belongs to the
+        // transaction reader that took it (see `Bm::pin_buffer_cached`), and
+        // unlocking the node behind its back would let the plane be evicted or
+        // rewritten under it. The caller is asking for two owners of one plane,
+        // so the request is refused before any state changes and the pin stays.
+        // The message names the id and the owner class, so it is distinguishable
+        // from the generic `Invalid buffer state` the ledger checks report.
+        if self.pinned.contains_key(&id) {
+            return Err(BmError::illegal_state(format!("Buffer pinned: {}", id)));
+        }
+        let node = self.get_buffer_node(id, true)?;
+        if self.nodes[node].empty || self.nodes[node].buf_empty {
+            return Err(BmError::io(format!("Invalid buffer: {}", id)));
+        }
+        // Invariant I3: a buffer from an older checkpoint must be flushed to the
+        // disk cache before its bytes leave the manager.
+        if self.nodes[node].checkpoint != self.current_checkpoint
+            || self.current_checkpoint_head.is_none()
+        {
+            self.unload_cached_node(node)?;
+        }
+        let mut plane = match self.take_from_cache(node) {
+            Some(b) => b,
+            None => return Err(BmError::io(format!("Invalid buffer: {}", id))),
+        };
+        let empty = self.nodes[node].buf_empty;
+        self.nodes[node].locked = true;
+        self.lock_count += 1;
+        let ptr = plane.as_mut_ptr();
+        let len = plane.len();
+        self.views.insert(id, plane);
+        Ok((ptr, len, empty))
+    }
+
+    /// Release a page handed out by [`Bm::pin_buffer_view`] or
+    /// [`Bm::create_buffer_view`]. `data` is set only when the caller had to
+    /// materialise the page into an array (Java `DataBuffer.getData()`); those
+    /// bytes are copied back once before the page is released. With `data` unset
+    /// the page already holds the caller's writes, so no copy happens at all.
+    pub fn unpin_buffer_view(
+        &mut self,
+        id: i32,
+        data: Option<&[u8]>,
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        // Shape before state: a caller that materialised the page into a wrongly
+        // sized array must be able to retry with the right one, so nothing is
+        // pooled, the view stays in `views` and no counter moves. This check has
+        // to stay *outside* the corruption wrapper below — a wrong argument is
+        // not a damaged ledger.
+        if let (Some(src), Some(plane)) = (data, self.views.get(&id)) {
+            if plane.len() != src.len() {
+                return Err(BmError::illegal_arg("Bad buffer size"));
+            }
+        }
+        match self.unpin_buffer_view_inner(id, data, dirty, empty) {
+            Ok(()) => Ok(()),
+            Err(e) => Err(self.handle_corruption_exception(e)),
+        }
+    }
+
+    fn unpin_buffer_view_inner(
+        &mut self,
+        id: i32,
+        data: Option<&[u8]>,
+        dirty: bool,
+        empty: bool,
+    ) -> BmResult<()> {
+        self.check_recovery_target()?;
+        // Every check runs before the view is touched, so a refused call leaves
+        // the page exactly as it was — plane in `views`, node locked, `lock_count`
+        // matching — and the caller can retry. (Removing the view first and
+        // failing afterwards pooled the plane while the lock stayed: the page was
+        // locked forever with no way back.)
+        let existing = self.get_cached_buffer_node(id)?;
+        let view_len = match self.views.get(&id) {
+            Some(plane) => plane.len(),
+            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", id))),
+        };
+        if let Some(src) = data {
+            // The length was validated at entry, before the view left `views`,
+            // so this copy cannot be short.
+            debug_assert_eq!(src.len(), view_len, "view shape rechecked at entry");
+        }
+        // Clean release: the page must still be locked with its plane out.
+        let clean_node = if dirty {
+            None
+        } else {
+            match existing {
+                Some(n) if self.nodes[n].locked && self.nodes[n].buffer.is_none() => Some(n),
+                _ => return Err(BmError::illegal_state("Invalid buffer state")),
+            }
+        };
+        if dirty {
+            if let Some(n) = existing {
+                if !self.nodes[n].locked || self.nodes[n].buffer.is_some() {
+                    return Err(BmError::illegal_state("Invalid buffer state"));
+                }
+            }
+            // Dirty release: the same bookkeeping as `release_dirty_buffer`, with
+            // the plane already at hand instead of coming in as a copy. A freshly
+            // created buffer has no node yet, exactly like the copy path.
+            if self.current_checkpoint_head.is_none() {
+                self.start_checkpoint();
+            }
+            if let Some(n) = existing {
+                if self.current_checkpoint != self.nodes[n].checkpoint
+                    && self.nodes[n].prev_version.map(|h| self.nodes[h].id) != Some(HEAD)
+                {
+                    return Err(BmError::illegal_state("Head expected"));
+                }
+            }
+        }
+        let current_head = self.current_checkpoint_head;
+
+        // Point of no return: from here the view is gone and the bookkeeping is
+        // committed on the same path the copy-based release uses.
+        let mut plane = match self.views.remove(&id) {
+            Some(p) => p,
+            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", id))),
+        };
+        if let Some(src) = data {
+            plane.copy_from_slice(src);
+        }
+        if let Some(node) = clean_node {
+            self.nodes[node].locked = false;
+            self.lock_count -= 1;
+            self.nodes[node].buf_empty = empty;
+            return self.return_to_cache(node, plane);
+        }
+        self.mod_count += 1;
+        self.modified_since_snapshot = true;
+        let current_head = match current_head {
+            Some(h) => h,
+            None => {
+                self.pool_plane(plane);
+                return Err(BmError::illegal_state("Invalid buffer state"));
+            }
+        };
+        let node = match existing {
+            None => self.create_new_buffer_node(id, current_head, None),
+            Some(n) => {
+                if self.current_checkpoint != self.nodes[n].checkpoint {
+                    let head = self.nodes[n].prev_version;
+                    self.nodes[n].locked = false;
+                    self.create_new_buffer_node(id, current_head, head)
+                } else {
+                    n
+                }
+            }
+        };
+        self.nodes[node].is_dirty = true;
+        self.nodes[node].modified = true;
+        self.nodes[node].empty = empty;
+        self.nodes[node].buf_empty = empty;
+        self.nodes[node].locked = false;
+        // New bytes become current: any cached image of the previous version
+        // must miss on its next lookup.
+        self.page_clock += 1;
+        self.nodes[node].stamp = self.page_clock;
+        if empty {
+            self.index_provider.free_index(id);
+        }
+        self.lock_count -= 1;
+        self.return_to_cache(node, plane)
+    }
+
     /// [`Bm::create_buffer`], with the bytes copied into the caller's plane (the
     /// plane is pooled exactly like in [`Bm::copy_buffer_into`]).
     pub fn create_buffer_into(&mut self, dst: &mut [u8]) -> BmResult<i32> {
@@ -1506,6 +2129,15 @@ impl Bm {
         dirty: bool,
         empty: bool,
     ) -> BmResult<()> {
+        // A page handed out as a zero-copy view has exactly one owner and one
+        // exit: `unpin_buffer_view`. Releasing it here would manufacture a new
+        // plane from the caller's array, drop the lock count and leave the real
+        // plane orphaned in `views`, so the later unpin sees a page it no longer
+        // recognises (`Invalid buffer state`, sticky corruption) or silently
+        // double-writes. Refuse before any state changes.
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state("Invalid buffer state"));
+        }
         self.check_recovery_target()?;
         let result = if dirty {
             self.release_dirty_buffer(id, data, empty)
@@ -1520,6 +2152,12 @@ impl Bm {
                     // corruption) reported after the flush has unlocked the
                     // buffer: no transactional rollback is available.
                     return Err(BmError::closed("injected dirty release failure after I/O"));
+                }
+                // The one place a single id becomes free (`delete_buffer` ends
+                // here). If a chain is rooted at it, that handle's cached id
+                // tables now address a node that no longer exists.
+                if empty {
+                    self.chained_expire_point(id);
                 }
                 Ok(())
             }
@@ -1542,6 +2180,9 @@ impl Bm {
         data: &[u8],
         empty: bool,
     ) -> BmResult<()> {
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state("Invalid buffer state"));
+        }
         let node = match self.get_cached_buffer_node(id)? {
             Some(n) if self.nodes[n].locked => n,
             _ => return Err(BmError::illegal_state("Invalid buffer state")),
@@ -1559,6 +2200,9 @@ impl Bm {
         data: &[u8],
         empty: bool,
     ) -> BmResult<()> {
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state("Invalid buffer state"));
+        }
         let existing = self.get_cached_buffer_node(id)?;
         if let Some(n) = existing {
             if !self.nodes[n].locked {
@@ -1618,9 +2262,22 @@ impl Bm {
     }
 
     /// `deleteBuffer(int id)`.
+    ///
+    /// A page still handed out as a zero-copy view must go back through
+    /// [`Bm::unpin_buffer_view`] first: the view owns the plane, and the delete
+    /// path would find the node locked (`Io("Locked buffer: {}")`) and, being
+    /// inside the corruption wrapper below, turn a caller mistake into a sticky
+    /// corruption. Checked before [`Bm::get_buffer`] and outside the wrapper, so
+    /// the rejection leaves `lock_count`, `views`, the node state and
+    /// `corrupted_state` untouched and the view stays usable. The corrupted
+    /// gate keeps its usual place ahead of this check, so a manager that is
+    /// already corrupt still reports `Corrupted BufferMgr state`.
     pub fn delete_buffer(&mut self, id: i32) -> BmResult<()> {
         if self.corrupted_state {
             return Err(BmError::io("Corrupted BufferMgr state"));
+        }
+        if self.views.contains_key(&id) {
+            return Err(BmError::illegal_state("Invalid buffer state"));
         }
         let result = (|| -> BmResult<()> {
             let buf = self.get_buffer(id)?;
@@ -1878,6 +2535,9 @@ impl Bm {
         let prev = self.checkpoint_heads[(ix - 1) as usize];
         self.current_checkpoint = self.nodes[prev].checkpoint;
         self.current_checkpoint_head = None;
+        // Undo frees and re-allocates ids and truncates the index extent, so
+        // every open chain's cached id tables are suspect from here on.
+        self.bump_chained_epoch();
         Ok(true)
     }
 
@@ -1951,6 +2611,8 @@ impl Bm {
         self.checkpoint_heads.push(cp_head);
         self.current_checkpoint = self.nodes[cp_head].checkpoint;
         self.current_checkpoint_head = None;
+        // Redo re-allocates and frees ids exactly like undo.
+        self.bump_chained_epoch();
         Ok(true)
     }
 
@@ -2029,6 +2691,9 @@ impl Bm {
         } else if count < old_count {
             self.buffer_table.truncate(wanted);
         }
+        // The extent changed: ids at or above the new count are gone, and any
+        // open chain may reference one of them.
+        self.bump_chained_epoch();
         Ok(())
     }
 
@@ -2048,6 +2713,8 @@ impl Bm {
             .map_err(|_| BmError::io("Unable to allocate free index list"))?;
         restored.extend_from_slice(indexes);
         self.index_provider.free_indexes = restored;
+        // Ids the recovery file calls free may be ids an open chain is using.
+        self.bump_chained_epoch();
         Ok(())
     }
 
@@ -2158,6 +2825,10 @@ impl Bm {
         let result = self.apply_recovery_inner(index_count, free_indexes, &mut buffers, cancel);
         if result.is_err() {
             self.corrupted_state = true;
+        } else {
+            // Recovery replaces the whole id space; no pre-recovery handle can
+            // describe what came out of the file.
+            self.bump_chained_epoch();
         }
         result
     }
@@ -3823,6 +4494,492 @@ mod tests {
         assert_eq!(overlap.index_provider.index_count(), 0);
         assert!(overlap.is_corrupted());
         overlap.dispose();
+        bm.dispose();
+    }
+
+    // ---- zero-copy page views -------------------------------------------
+
+    #[test]
+    fn buffer_view_writes_straight_into_the_cache_plane() {
+        let mut bm = open(10);
+        let (id, ptr, len) = bm.create_buffer_view().expect("create view");
+        assert_eq!(len, bm.buffer_size() as usize);
+        assert_eq!(bm.lock_count(), 1);
+        // No copy anywhere between the caller and the cache plane: the bytes the
+        // slice writes are the bytes the manager will later hand back.
+        unsafe {
+            let page = std::slice::from_raw_parts_mut(ptr, len);
+            page[0] = 0x5a;
+            page[len - 1] = 0xa5;
+            page[len / 2] = 0x11;
+        }
+        bm.unpin_buffer_view(id, None, true, false)
+            .expect("unpin dirty");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(bm.allocated_count() >= 1);
+        bm.checkpoint().expect("checkpoint");
+
+        let got = bm.get_buffer(id).expect("get");
+        assert_eq!(got[0], 0x5a);
+        assert_eq!(got[got.len() / 2], 0x11);
+        assert_eq!(got[got.len() - 1], 0xa5);
+        bm.release_buffer(id, &got, false, false)
+            .expect("clean release");
+    }
+
+    #[test]
+    fn materialised_view_copies_back_exactly_once() {
+        let mut bm = open(10);
+        let (id, ptr, len) = bm.create_buffer_view().expect("create view");
+        let mut copy = vec![0u8; len];
+        copy.copy_from_slice(unsafe { std::slice::from_raw_parts(ptr, len) });
+        copy[0] = 0x77;
+        copy[len - 1] = 0x88;
+        bm.unpin_buffer_view(id, Some(&copy), true, false)
+            .expect("unpin dirty");
+        assert_eq!(bm.lock_count(), 0);
+        bm.checkpoint().expect("checkpoint");
+
+        let got = bm.get_buffer(id).expect("get");
+        assert_eq!(got, copy);
+        bm.release_buffer(id, &got, false, false)
+            .expect("clean release");
+    }
+
+    #[test]
+    fn pinned_view_keeps_its_plane_out_of_the_writable_cache() {
+        let mut bm = open(10);
+        let (id, ptr, len) = bm.create_buffer_view().expect("create view");
+        // A second allocation must not hand the pinned plane out again while the
+        // caller still holds the view: the bytes at `ptr` stay ours.
+        let (other, other_ptr, other_len) = bm.create_buffer_view().expect("second view");
+        assert_ne!(ptr, other_ptr, "two live views must not share a plane");
+        unsafe {
+            let page = std::slice::from_raw_parts_mut(ptr, len);
+            page[0] = 0x42;
+            let other_page = std::slice::from_raw_parts_mut(other_ptr, other_len);
+            other_page[0] = 0x24;
+        }
+        assert_eq!(bm.lock_count(), 2);
+        bm.unpin_buffer_view(other, None, true, false)
+            .expect("unpin other");
+        bm.unpin_buffer_view(id, None, true, false).expect("unpin");
+        assert_eq!(bm.lock_count(), 0);
+        bm.checkpoint().expect("checkpoint");
+        assert_eq!(bm.get_buffer(id).expect("get id")[0], 0x42);
+        assert_eq!(bm.get_buffer(other).expect("get other")[0], 0x24);
+        assert!(bm.checkpoint().is_err() || bm.lock_count() == 2);
+        bm.unpin_all();
+    }
+
+    #[test]
+    fn view_of_existing_buffer_matches_the_copied_read() {
+        let mut bm = open(10);
+        let (id, mut buf) = bm.create_buffer().expect("create");
+        buf[0] = 0x01;
+        buf[5] = 0x06;
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.checkpoint().expect("checkpoint");
+
+        let copied = bm.get_buffer(id).expect("get copy");
+        bm.release_buffer(id, &copied, false, false)
+            .expect("clean release");
+
+        let (ptr, len, empty) = bm.pin_buffer_view(id).expect("pin view");
+        assert!(!empty);
+        let seen = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
+        bm.unpin_buffer_view(id, None, false, false)
+            .expect("unpin clean");
+        assert_eq!(seen, copied);
+        assert_eq!(bm.lock_count(), 0);
+    }
+
+    #[test]
+    fn view_of_missing_buffer_is_rejected() {
+        let mut bm = open(10);
+        let error = bm.pin_buffer_view(7).unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalArg);
+        assert_eq!(error.message(), "Buffer index out of range");
+        assert_eq!(bm.lock_count(), 0);
+    }
+
+    #[test]
+    fn released_view_is_rejected_before_any_state_change() {
+        let mut bm = open(10);
+        let (existing, mut buf) = bm.create_buffer().expect("create");
+        buf[0] = 0x11;
+        bm.release_buffer(existing, &buf, true, false)
+            .expect("release");
+        bm.checkpoint().expect("checkpoint");
+
+        let (_, view_len, empty) = bm.pin_buffer_view(existing).expect("pin view");
+        assert_eq!(view_len, bm.buffer_size() as usize);
+        assert!(!empty);
+        let (fresh, _, _) = bm.create_buffer_view().expect("create view");
+        assert_eq!(bm.lock_count(), 2);
+        let node = bm
+            .table_get(existing)
+            .and_then(|head| bm.nodes[head].next_version)
+            .expect("live node of the pinned page");
+        assert!(bm.nodes[node].locked);
+
+        let page = vec![0xaa; bm.buffer_size() as usize];
+        for dirty in [true, false] {
+            for id in [existing, fresh] {
+                // The three release paths a `DataBuffer` can reach: `releaseBuffer`
+                // (both dirty flags), `releaseCleanBuffer` and `releaseDirtyBuffer`.
+                let error = bm.release_buffer(id, &page, dirty, false).unwrap_err();
+                assert_eq!(error.kind(), BmErrorKind::IllegalState);
+                assert_eq!(error.message(), "Invalid buffer state");
+                let error = bm.release_clean_buffer(id, &page, false).unwrap_err();
+                assert_eq!(error.kind(), BmErrorKind::IllegalState);
+                assert_eq!(error.message(), "Invalid buffer state");
+                let error = bm.release_dirty_buffer(id, &page, false).unwrap_err();
+                assert_eq!(error.kind(), BmErrorKind::IllegalState);
+                assert_eq!(error.message(), "Invalid buffer state");
+                // Refused before any state change: the lock count, the view entry
+                // and the node's lock all survive, and the manager stays usable.
+                assert_eq!(bm.lock_count(), 2, "id {} dirty {}", id, dirty);
+                assert!(bm.views.contains_key(&id), "view {} must survive", id);
+                assert!(bm.nodes[node].locked, "node {} must stay locked", node);
+                assert!(!bm.is_corrupted(), "a wrong caller is not a damaged ledger");
+            }
+        }
+
+        assert_eq!(bm.views.len(), 2);
+        bm.unpin_buffer_view(fresh, None, true, false)
+            .expect("unpin fresh");
+        bm.unpin_buffer_view(existing, None, false, false)
+            .expect("unpin existing");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(bm.views.is_empty());
+        bm.dispose();
+    }
+
+    #[test]
+    fn dispose_with_a_live_view_is_reported_and_cleared() {
+        let mut bm = open(10);
+        let (id, _, _) = bm.create_buffer_view().expect("create view");
+        let cache_path = bm.cache_file_path().to_path_buf();
+        assert!(!cache_path.as_os_str().is_empty());
+
+        let error = bm.try_dispose().unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalState);
+        assert_eq!(error.message(), format!("Buffer in use: {}", id));
+        // The teardown still ran — the cache file is gone and no view can point
+        // into a released page afterwards — and the manager is torn down once.
+        assert!(bm.views.is_empty());
+        assert_eq!(bm.lock_count(), 0);
+        assert!(bm.is_disposed());
+        assert!(!cache_path.exists(), "the cache file is released");
+        assert!(
+            !bm.is_corrupted(),
+            "an unreturned view is a caller bug, not a damaged ledger"
+        );
+        assert!(bm.try_dispose().is_ok(), "dispose stays idempotent");
+        assert_eq!(bm.lock_count(), 0);
+    }
+
+    #[test]
+    fn wrong_sized_view_unpin_keeps_the_view_retryable() {
+        let mut bm = open(10);
+        let (id, ptr, len) = bm.create_buffer_view().expect("create view");
+        unsafe {
+            std::slice::from_raw_parts_mut(ptr, len)[0] = 0x9c;
+        }
+
+        let short = vec![0u8; len - 1];
+        let pooled_before = bm.pooled_planes.len();
+        let error = bm
+            .unpin_buffer_view(id, Some(&short), true, false)
+            .unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalArg);
+        assert_eq!(error.message(), "Bad buffer size");
+        // The refused call moved nothing: the page is still the caller's view, the
+        // lock count is untouched and the manager is not poisoned, so the caller
+        // can simply retry — on the same id, in the same view shape.
+        assert!(!bm.is_corrupted());
+        assert_eq!(bm.lock_count(), 1);
+        assert!(bm.views.contains_key(&id));
+        assert_eq!(bm.pooled_planes.len(), pooled_before, "no plane to the pool");
+
+        let full = vec![0x9c; len];
+        bm.unpin_buffer_view(id, Some(&full), true, false)
+            .expect("retry with the right shape");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(bm.views.is_empty());
+        bm.checkpoint().expect("checkpoint");
+        assert_eq!(bm.get_buffer(id).expect("get")[0], 0x9c);
+    }
+
+    #[test]
+    fn deleting_a_viewed_buffer_is_rejected_before_any_state_change() {
+        let mut bm = open(10);
+        let (id, mut buf) = bm.create_buffer().expect("create");
+        buf[0] = 0x5a;
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.checkpoint().expect("checkpoint");
+
+        let (_, view_len, empty) = bm.pin_buffer_view(id).expect("pin view");
+        assert_eq!(view_len, bm.buffer_size() as usize);
+        assert!(!empty);
+        let node = bm
+            .table_get(id)
+            .and_then(|head| bm.nodes[head].next_version)
+            .expect("live node of the viewed page");
+
+        let error = bm.delete_buffer(id).unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalState);
+        assert_eq!(error.message(), "Invalid buffer state");
+        // `deleteBuffer` runs inside the corruption wrapper; the guard sits ahead
+        // of `get_buffer` and outside that wrapper, so a viewed page is refused
+        // here instead of failing as `Io("Locked buffer")` and poisoning the
+        // manager. Nothing moved: lock, view entry and node stay as they were.
+        assert_eq!(bm.lock_count(), 1);
+        assert!(bm.views.contains_key(&id));
+        assert!(bm.nodes[node].locked);
+        assert!(!bm.is_corrupted());
+
+        let page = vec![0x5a; bm.buffer_size() as usize];
+        bm.unpin_buffer_view(id, Some(&page), true, false)
+            .expect("unpin view");
+        assert_eq!(bm.lock_count(), 0);
+        // With the view returned the ordinary delete path is unchanged: the page
+        // is fetched, dropped and its id handed back to the free stack.
+        bm.delete_buffer(id).expect("delete the returned page");
+        assert_eq!(bm.lock_count(), 0);
+        assert_eq!(bm.index_provider.free_indexes(), vec![id]);
+
+        // A page locked by a *pin* is not a view, so the guard does not catch it
+        // and the ordinary path is unchanged: `getBuffer` drops the pin first and
+        // the delete goes through, without corruption.
+        let (pinned, buf) = bm.create_buffer().expect("create pinned");
+        bm.release_buffer(pinned, &buf, true, false).expect("release");
+        bm.checkpoint().expect("checkpoint");
+        bm.set_pin_limit(4).expect("pin limit");
+        assert!(bm.pin_buffer_cached(pinned));
+        assert_eq!(bm.lock_count(), 1);
+        bm.delete_buffer(pinned).expect("delete a pinned page");
+        assert_eq!(bm.lock_count(), 0);
+        assert_eq!(bm.pinned_count(), 0);
+        assert!(!bm.is_corrupted());
+        bm.dispose();
+    }
+
+    #[test]
+    fn rejected_buffer_view_allocation_does_not_eat_its_index() {
+        let mut bm = open(10);
+        let (id, _, _) = bm.create_buffer_view().expect("create view");
+        // The free list can hand back an id that is still viewed — a recovery map
+        // may list it (`set_free_index_list`) — and reusing that id is refused, so
+        // the rejection must not consume the index it looked at.
+        bm.index_provider.free_index(id);
+        let count = bm.index_provider.index_count();
+        let error = bm.create_buffer_view().unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalState);
+        assert_eq!(error.message(), format!("Buffer in use: {}", id));
+        assert_eq!(bm.index_provider.index_count(), count);
+        assert_eq!(bm.index_provider.free_indexes(), vec![id]);
+
+        bm.unpin_buffer_view(id, None, true, false)
+            .expect("unpin view");
+        let (reused, _, _) = bm.create_buffer_view().expect("reuse the freed id");
+        assert_eq!(reused, id);
+        bm.unpin_buffer_view(reused, None, true, false)
+            .expect("unpin reused");
+        bm.dispose();
+    }
+
+    #[test]
+    fn view_pin_never_swallows_a_transaction_pin() {
+        let mut bm = open(10);
+        bm.set_pin_limit(4).expect("pin limit");
+        let (id, buf) = bm.create_buffer().expect("create");
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.checkpoint().expect("checkpoint");
+
+        assert!(bm.pin_buffer_cached(id), "the read path pins the page");
+        assert_eq!(bm.pinned_count(), 1);
+        let error = bm.pin_buffer_view(id).unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalState);
+        assert_eq!(error.message(), format!("Buffer pinned: {}", id));
+        // The transaction pin is still there — a view must not take the page over
+        // by dropping somebody else's pin — and no view was handed out.
+        assert_eq!(bm.pinned_count(), 1);
+        assert_eq!(bm.lock_count(), 1);
+        assert!(bm.views.is_empty());
+        assert!(!bm.is_corrupted());
+        bm.unpin_all();
+        assert_eq!(bm.lock_count(), 0);
+        assert_eq!(bm.pinned_count(), 0);
+    }
+
+    #[test]
+    fn recycled_pinned_buffer_id_is_reusable_as_a_view() {
+        let mut bm = open(10);
+        bm.set_pin_limit(4).expect("pin limit");
+        let (id, mut buf) = bm.create_buffer().expect("create");
+        buf[0] = 0x42;
+        bm.release_buffer(id, &buf, true, false).expect("release");
+        bm.checkpoint().expect("checkpoint");
+        assert!(bm.pin_buffer_cached(id), "the read path pins the page");
+        assert_eq!(bm.pinned_count(), 1);
+        assert_eq!(bm.lock_count(), 1);
+
+        // Replay of the analysis failure: the table engine pinned a btree page
+        // (`engine.rs` `pin_buffer_cached`), its id went back on the free stack,
+        // and the next `createBuffer` — what `Table.putRecord` asks for — reused
+        // it. Refusing that reuse is what Java turned into
+        // `IOException: Invalid buffer state` inside `ApplyDataArchiveAnalyzer`.
+        bm.index_provider.free_index(id);
+        let (reused, ptr, len) = bm.create_buffer_view().expect("reuse a pinned id");
+        assert_eq!(reused, id);
+        assert_eq!(len, bm.buffer_size() as usize);
+        assert_eq!(bm.pinned_count(), 0, "the pin gives way to the reuse");
+        assert_eq!(bm.lock_count(), 1, "only the new view holds the page");
+        assert!(bm.views.contains_key(&reused));
+        assert!(!bm.is_corrupted());
+        unsafe {
+            std::slice::from_raw_parts_mut(ptr, len)[0] = 0x7e;
+        }
+        assert_eq!(unsafe { *ptr }, 0x7e, "the view pointer is writable");
+
+        bm.unpin_buffer_view(reused, None, true, false)
+            .expect("unpin the recycled view");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(bm.views.is_empty());
+        bm.dispose();
+    }
+
+    #[test]
+    fn recycled_view_id_is_still_refused_while_the_view_is_open() {
+        let mut bm = open(10);
+        let (id, _, _) = bm.create_buffer_view().expect("create view");
+        // The free stack can offer an id that is open as a view (a recovery map
+        // lists it). Reuse must still be refused — handing out a second owner of
+        // one plane is the case the check is for — and refusing must not consume
+        // the index.
+        bm.index_provider.free_index(id);
+        let error = bm.create_buffer_view().unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalState);
+        assert_eq!(error.message(), format!("Buffer in use: {}", id));
+        assert_eq!(bm.index_provider.free_indexes(), vec![id]);
+        assert_eq!(bm.views.len(), 1);
+        assert!(bm.views.contains_key(&id));
+        assert_eq!(bm.lock_count(), 1);
+        assert!(!bm.is_corrupted());
+
+        bm.unpin_buffer_view(id, None, true, false).expect("unpin");
+        assert_eq!(bm.lock_count(), 0);
+        bm.dispose();
+    }
+
+    /// The state behind `IOException: Invalid buffer state` out of
+    /// `gn_bmgr_create_buffer_view` (`ApplyDataArchiveAnalyzer` ->
+    /// `CallingConventionDBAdapterV0.getCallingConventionId` ->
+    /// `FixedKeyNode.<init>`).
+    ///
+    /// A deleted page puts its id back on the free stack while its node keeps the
+    /// last plane in the memory cache. Reads of other pages then push that plane
+    /// out (`getCacheBuffer` unloads it into the disk cache and takes the bytes:
+    /// BufferMgr.java:631-636), which leaves the node in the *normal* state of a
+    /// clean page — `buffer == None`, `locked == false`, `diskCacheIndex >= 0`.
+    /// The next `createBuffer` recycles that id and the view path refused the
+    /// reuse, although `createBuffer` (JavaBufferMgr.java:1021-1036) and
+    /// `Bm::create_buffer` both take a plain `getCacheBuffer()` plane in exactly
+    /// that case.
+    #[test]
+    fn recycled_id_whose_plane_was_evicted_is_still_allocatable_as_a_view() {
+        let mut bm = open(10);
+        let size = bm.buffer_size() as usize;
+        let (id, mut plane) = bm.create_buffer().expect("create");
+        plane[0] = 0x11;
+        bm.release_buffer(id, &plane, true, true)
+            .expect("delete the page");
+        assert_eq!(bm.index_provider.free_indexes(), vec![id]);
+        let node = bm
+            .table_get(id)
+            .and_then(|head| bm.nodes[head].next_version)
+            .expect("the deleted page keeps its node");
+
+        // Exactly the two steps of the eviction walk in `get_cache_buffer`.
+        bm.unload_cached_node(node).expect("flush to the disk cache");
+        let evicted = bm.take_from_cache(node).expect("plane leaves the cache");
+        bm.return_free_buffer(evicted);
+        assert!(bm.nodes[node].buffer.is_none());
+        assert!(!bm.nodes[node].locked);
+        assert!(bm.nodes[node].disk_cache_index >= 0, "bytes are on disk");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(!bm.is_corrupted());
+
+        let (reused, ptr, len) = bm
+            .create_buffer_view()
+            .expect("a plane-less clean node is recyclable, not corrupt");
+        assert_eq!(reused, id, "the peeked id is the one handed out");
+        assert_eq!(len, size);
+        assert_eq!(bm.lock_count(), 1);
+        assert!(bm.views.contains_key(&reused));
+        assert_eq!(bm.index_provider.free_indexes(), Vec::<i32>::new());
+        assert!(!bm.is_corrupted());
+        unsafe {
+            std::slice::from_raw_parts_mut(ptr, len)[0] = 0x3c;
+        }
+
+        // The recycled page becomes an ordinary dirty page: the new plane is the
+        // page, and the stale image of the deleted page (`disk_cache_index` is
+        // not cleared by the recycle — Java `removeFromCache` does not clear
+        // `diskCacheIndex` either) must not come back through `loadCachedNode`.
+        bm.unpin_buffer_view(reused, None, true, false)
+            .expect("unpin the recycled view");
+        assert_eq!(bm.lock_count(), 0);
+        assert!(bm.views.is_empty());
+        let stale = bm.nodes[node].disk_cache_index;
+        assert!(stale >= 0, "the deleted page image is still on disk");
+        bm.unload_cached_node(node)
+            .expect("the dirty recycle overwrites that image");
+        let pushed_out = bm.take_from_cache(node).expect("evict again");
+        bm.return_free_buffer(pushed_out);
+        assert!(bm.nodes[node].buffer.is_none());
+        let reloaded = bm.get_buffer(reused).expect("reload from the disk cache");
+        assert_eq!(reloaded[0], 0x3c, "the recycled bytes, not the deleted page");
+        assert_eq!(reloaded.len(), size);
+        bm.release_buffer(reused, &reloaded, false, false)
+            .expect("clean release");
+        assert_eq!(bm.lock_count(), 0);
+        bm.dispose();
+    }
+
+    /// The other half of the guard in `create_buffer_view` is real and stays: a
+    /// page whose plane is still handed out (locked) must not get a second owner.
+    /// Here the id was freed twice — the page is out with a caller while its id
+    /// sits on the free stack — and handing it to a view would give one node two
+    /// owners, whose release would then trip `views.contains_key` in
+    /// `release_clean_buffer`/`release_dirty_buffer` and poison the manager.
+    #[test]
+    fn recycled_id_whose_page_is_still_locked_is_refused_as_a_view() {
+        let mut bm = open(10);
+        let (id, plane) = bm.create_buffer().expect("create");
+        bm.release_buffer(id, &plane, true, false)
+            .expect("release the page dirty");
+        // A second write path takes the page out (which locks the node) and the
+        // id goes back on the free stack underneath it — the state a leaked or
+        // double-freed index leaves behind.
+        let held = bm.get_buffer(id).expect("take the page out");
+        bm.index_provider.free_index(id);
+
+        let error = bm.create_buffer_view().unwrap_err();
+        assert_eq!(error.kind(), BmErrorKind::IllegalState);
+        assert_eq!(error.message(), "Invalid buffer state");
+        // Refused before any state change: the index is not consumed, the page
+        // is still locked and no view exists.
+        assert_eq!(bm.index_provider.free_indexes(), vec![id]);
+        assert_eq!(bm.lock_count(), 1);
+        assert!(bm.views.is_empty());
+        assert!(!bm.is_corrupted());
+
+        bm.release_buffer(id, &held, false, false)
+            .expect("release the page");
+        assert_eq!(bm.lock_count(), 0);
         bm.dispose();
     }
 }

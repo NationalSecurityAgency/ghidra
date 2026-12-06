@@ -48,6 +48,11 @@ B1 的任务（DA51）：**把 ChangeMap + ChangeMapFile 迁到 Rust，并放开
    magic `0x73D9A3BC`（`ChangeMapFile.java:34`）。
 4. **ChainedBuffer 全格式**：`chained.rs` 实现 node 类型 8/9 + XOR 混淆的**完整**磁盘格式
    （DA51 采纳建议 1，因 L2 要迁 NodeMgr，不能只做 ChangeMapFile 用到的子集）。
+
+> **收编（DA66 → DA64）**：`chained.rs` 必须实现 `ChainedBuffer` **完整**磁盘格式这一技术结论**不变**；
+> 但归属改写为**契约单元 `UC-C1`**（`rust-core-boundary-contract.md:132`）——`NodeMgr` / 节点格式属
+> **L0 存储内核**，不属于 L2。L2 的定义见 `docs/programdb/STAGE-INDEX.md` 与 DA64。原文保留以便取证。
+
 5. **FFI + Java 门面**：新增 `gn_changemap_*` 导出（§4），Java `ChangeMapFile`（及 ChangeMap
    的处置，见 §8-Q1）做成门面接线（§5）。
 6. **永久按实例可观测性**：为程序库主实例补 `impl/sourceClass/handleCalls` 观测点

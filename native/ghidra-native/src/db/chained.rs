@@ -205,7 +205,7 @@ impl ChainedBuffer {
             });
         }
 
-        Self::create_index(mgr, id, size, buffer)
+        Self::create_index(mgr, id, size, buffer, false)
     }
 
     fn create_index(
@@ -213,17 +213,21 @@ impl ChainedBuffer {
         first_id: i32,
         size: i32,
         mut buffer: Vec<u8>,
+        use_xor_mask: bool,
     ) -> Result<Self, BmError> {
         let (data_space, indexes_per_buffer, index_count, index_buffer_count) =
             index_layout(buffer.len(), size)?;
         let mut index_buffer_id_table = Vec::with_capacity(index_buffer_count);
         let mut current_id = first_id;
-        buffer.fill(0);
+        // Java `createIndex` writes only the node type, the length field, the
+        // next-id and the index slots of a page: a buffer recycled from the
+        // free list keeps whatever the bytes past the last slot still hold, so
+        // clearing the page here would change the saved file.
         buffer[NODE_TYPE_OFFSET] = NODE_TYPE_INDEX;
         write_i32(
             &mut buffer,
             DATA_LENGTH_OFFSET,
-            encode_data_length(size, false),
+            encode_data_length(size, use_xor_mask),
         )?;
         write_i32(&mut buffer, NEXT_INDEX_ID_OFFSET, -1)?;
 
@@ -249,7 +253,10 @@ impl ChainedBuffer {
                     return Err(error);
                 }
             };
-            next.fill(0);
+            // Java `appendIndexBuffer` writes only the type, the length field
+            // and the next-id of the fresh page; its slots are written by the
+            // caller. The page keeps the bytes Java would keep, so it is not
+            // cleared here either.
             next[NODE_TYPE_OFFSET] = NODE_TYPE_INDEX;
             let init_result = (|| {
                 write_i32(&mut next, DATA_LENGTH_OFFSET, -1)?;
@@ -273,7 +280,7 @@ impl ChainedBuffer {
         Ok(Self {
             size,
             first_buffer_id: first_id,
-            use_xor_mask: false,
+            use_xor_mask,
             index_buffer_id_table,
             data_buffer_id_table: vec![-1; index_count],
             indexes_per_buffer,
@@ -380,6 +387,21 @@ impl ChainedBuffer {
                     (indexes_per_buffer as usize).min(data_buffer_id_table.len() - data_index);
                 for slot in 0..count {
                     let id = read_i32(bytes, INDEX_BASE_OFFSET + slot * 4)?;
+                    // A slot inside the used range may still name a node the owning chain has
+                    // already released: the Java engine only rewrites a slot when it allocates
+                    // the node (ChainedBuffer.addBuffer) and leaves the stale id behind when it
+                    // shrinks, because it never reads the slot again once its in-memory table
+                    // says -1. Such a slot is unallocated for everyone - the node is gone and
+                    // the Java engine reads zeros from it - so a released id inside the range
+                    // is treated as -1 here instead of being reported as corruption. An id
+                    // outside the range is still corruption, because the Java engine would
+                    // address it and fail.
+                    let id = if id >= 0 && id < mgr.index_count() && !mgr.is_allocated(id) {
+                        -1
+                    }
+                    else {
+                        id
+                    };
                     if id < -1 || (id >= 0 && !data_ids.insert(id)) {
                         return Err(invalid_buffer());
                     }
@@ -493,6 +515,23 @@ impl ChainedBuffer {
         self.first_buffer_id
     }
 
+    /// Does this chain address buffer id `id` (its first node, a data node or an
+    /// index node)?
+    ///
+    /// The handle registry uses this to notice that one of its nodes was freed
+    /// from the outside: the id can then be reallocated to a foreign page, and a
+    /// `get`/`put` through the cached table would read or write somebody else's
+    /// bytes instead of failing. Entry `-1` in the tables means "not allocated
+    /// yet" and never matches.
+    pub(crate) fn owns_id(&self, id: i32) -> bool {
+        if id < 0 {
+            return false;
+        }
+        self.first_buffer_id == id
+            || self.data_buffer_id_table.contains(&id)
+            || self.index_buffer_id_table.contains(&id)
+    }
+
     /// Logical byte length.
     pub const fn length(&self) -> i32 {
         self.size
@@ -512,11 +551,25 @@ impl ChainedBuffer {
     pub fn get(&mut self, mgr: &mut Bm, offset: i32, len: i32) -> Result<Vec<u8>, BmError> {
         self.check_range(offset, len)?;
         let mut output = vec![0u8; len as usize];
+        self.get_into(mgr, offset, &mut output)?;
+        Ok(output)
+    }
+
+    /// [`ChainedBuffer::get`] written straight into `dst` — the read path behind
+    /// `gn_chained_get` / `gn_chained_get_into` (C1, M1).
+    ///
+    /// Same validation and the same bytes as [`ChainedBuffer::get`]: the range
+    /// check runs before a page is touched, so an out-of-range request fails
+    /// without locking a buffer, and every page is released clean on every path
+    /// (including the corrupt-node ones).
+    pub fn get_into(&mut self, mgr: &mut Bm, offset: i32, dst: &mut [u8]) -> Result<(), BmError> {
+        let len = i32::try_from(dst.len()).map_err(|_| BmError::illegal_arg("Bad buffer size"))?;
+        self.check_range(offset, len)?;
         let mut done = 0usize;
         let mut position = offset;
-        while done < output.len() {
+        while done < dst.len() {
             let node_offset = (position % self.data_space) as usize;
-            let count = (self.data_space as usize - node_offset).min(output.len() - done);
+            let count = (self.data_space as usize - node_offset).min(dst.len() - done);
             let id = self.data_id(position)?;
             if id >= 0 {
                 let buffer = mgr.get_buffer(id)?;
@@ -532,18 +585,26 @@ impl ChainedBuffer {
                     mgr.release_buffer(id, &buffer, false, false)?;
                     return Err(error);
                 }
-                output[done..done + count].copy_from_slice(&buffer[start..end]);
+                dst[done..done + count].copy_from_slice(&buffer[start..end]);
                 mgr.release_buffer(id, &buffer, false, false)?;
                 if self.use_xor_mask {
-                    for (index, byte) in output[done..done + count].iter_mut().enumerate() {
+                    for (index, byte) in dst[done..done + count].iter_mut().enumerate() {
                         *byte ^= XOR_MASK_BYTES[(node_offset + index) % XOR_MASK_BYTES.len()];
                     }
                 }
             }
+            else {
+                // Unallocated node: Java reads zeros here (`ChainedBuffer.getBytes` fills the
+                // destination when the table entry is -1), so the caller's bytes must be
+                // overwritten rather than left as they were. `get` pre-zeroes its vector and
+                // never noticed; `get_into` writes into the caller's memory, where the
+                // leftovers of an earlier call would otherwise be read back as data.
+                dst[done..done + count].fill(0);
+            }
             done += count;
             position += count as i32;
         }
-        Ok(output)
+        Ok(())
     }
 
     /// Write bytes, allocating and zero-filling each new indexed data node.
@@ -627,7 +688,10 @@ impl ChainedBuffer {
         Ok(id)
     }
 
-    fn check_range(&self, offset: i32, len: i32) -> Result<(), BmError> {
+    /// Range check shared by every read/write path, including the FFI layer
+    /// (`gn_chained_get` / `gn_chained_put` validate *before* they turn a caller
+    /// pointer into a slice, so a bad request never touches caller memory).
+    pub(crate) fn check_range(&self, offset: i32, len: i32) -> Result<(), BmError> {
         if self.first_buffer_id < 0 {
             return Err(BmError::illegal_state("Invalid Buffer"));
         }
@@ -643,6 +707,582 @@ impl ChainedBuffer {
             .copied()
             .ok_or_else(|| BmError::illegal_arg("ChainedBuffer offset out of bounds"))
     }
+
+    /* -------------------- C1 M2 structural operations -------------------- */
+
+    /// Layout and table sizes, for the shell's id-table mirror.
+    pub const fn shape(&self) -> ChainedShape {
+        ChainedShape {
+            size: self.size,
+            data_space: self.data_space,
+            data_base_offset: self.data_base_offset as i32,
+            data_count: self.data_buffer_id_table.len() as i32,
+            index_count: self.index_buffer_id_table.len() as i32,
+            indexes_per_buffer: self.indexes_per_buffer,
+        }
+    }
+
+    /// Data-node ids in chain order (`-1` is a lazily unallocated node).
+    pub fn data_table(&self) -> &[i32] {
+        &self.data_buffer_id_table
+    }
+
+    /// Index-node ids in chain order (empty for the single-node layout).
+    pub fn index_table(&self) -> &[i32] {
+        &self.index_buffer_id_table
+    }
+
+    /// Create a chain using Java's single-node or indexed layout, carrying the
+    /// XOR bit into the length field and into the mask fill of a single node.
+    pub fn create_with_xor(
+        size: i32,
+        mgr: &mut Bm,
+        use_xor_mask: bool,
+    ) -> Result<Self, BmError> {
+        if !use_xor_mask {
+            return Self::create(size, mgr);
+        }
+        if size == 0 {
+            return Err(BmError::illegal_arg("Zero length buffer not permitted"));
+        }
+        if size < 0 {
+            return Err(BmError::illegal_arg(format!(
+                "Maximum bufer size is {}; given size of {}",
+                i32::MAX,
+                size
+            )));
+        }
+
+        let (id, mut buffer) = mgr.create_buffer()?;
+        let data_space = mgr.buffer_size() - DATA_BASE_OFFSET_NONINDEXED as i32;
+        if data_space <= 0 {
+            let error = invalid_buffer();
+            mgr.release_buffer(id, &buffer, true, true)?;
+            return Err(error);
+        }
+        if size <= data_space {
+            buffer.fill(0);
+            buffer[NODE_TYPE_OFFSET] = NODE_TYPE_DATA;
+            write_i32(
+                &mut buffer,
+                DATA_LENGTH_OFFSET,
+                encode_data_length(size, true),
+            )?;
+            // Java `initializeAllocatedBuffer` masks `min(size, dataSpace)` bytes.
+            let mask_len = size.min(data_space) as usize;
+            let start = DATA_BASE_OFFSET_NONINDEXED;
+            for (offset, byte) in buffer[start..start + mask_len].iter_mut().enumerate() {
+                *byte = XOR_MASK_BYTES[offset % XOR_MASK_BYTES.len()];
+            }
+            mgr.release_buffer(id, &buffer, true, false)?;
+            return Ok(Self {
+                size,
+                first_buffer_id: id,
+                use_xor_mask: true,
+                index_buffer_id_table: Vec::new(),
+                data_buffer_id_table: vec![id],
+                indexes_per_buffer: 0,
+                data_base_offset: DATA_BASE_OFFSET_NONINDEXED,
+                data_space,
+            });
+        }
+
+        Self::create_index(mgr, id, size, buffer, true)
+    }
+
+    /// Java `ChainedBuffer.setSize`: grow or shrink in place.
+    ///
+    /// The kernel owns the id tables, so no handle is closed and no page is
+    /// re-read: every structural step below is applied to the nodes directly.
+    pub fn set_size(
+        &mut self,
+        mgr: &mut Bm,
+        new_size: i32,
+        preserve_data: bool,
+    ) -> Result<(), BmError> {
+        // Deliberate divergence from the Java implementation: Java's `setSize(0)` reaches
+        // `shrink(0, ...)` and succeeds, leaving a zero length chain that the same object
+        // can no longer be opened from (the constructor and `create` reject a zero length
+        // chain). The kernel keeps the constructor's rule here, because a zero length chain
+        // has no meaning in this format and no product code asks for one (the shared test
+        // case set does not either); the divergence is pinned by
+        // `ChainedBufferNativeDifferentialTest.testKnownDivergenceOnZeroLengthSetSize`.
+        if new_size == 0 {
+            return Err(BmError::illegal_arg("Zero length buffer not permitted"));
+        }
+        if new_size < 0 {
+            return Err(BmError::illegal_arg(format!(
+                "Maximum bufer size is {}; given size of {}",
+                i32::MAX,
+                new_size
+            )));
+        }
+        if new_size > self.size {
+            self.grow(mgr, new_size, preserve_data)
+        } else {
+            self.shrink(mgr, new_size, preserve_data)
+        }
+    }
+
+    /// Java `ChainedBuffer.grow`.
+    fn grow(&mut self, mgr: &mut Bm, new_size: i32, preserve_data: bool) -> Result<(), BmError> {
+        let old_size = self.size;
+        self.size = new_size;
+        let buffer_size = mgr.buffer_size() as usize;
+        let single_space = buffer_size as i32 - DATA_BASE_OFFSET_NONINDEXED as i32;
+        if self.index_buffer_id_table.is_empty() {
+            if new_size > single_space {
+                return self.promote_to_index(mgr, old_size, preserve_data);
+            }
+            // Still a single data node: only the length field changes.
+            let value = encode_data_length(new_size, self.use_xor_mask);
+            return self.write_length_field(mgr, value);
+        }
+
+        // Already indexed: widen the data table, then extend the index chain.
+        let (data_space, indexes_per_buffer, index_count, index_buffer_count) =
+            index_layout(buffer_size, new_size)?;
+        let old_index_count = self.index_buffer_id_table.len();
+        self.indexes_per_buffer = indexes_per_buffer;
+        self.data_base_offset = DATA_BASE_OFFSET_INDEXED;
+        self.data_space = data_space;
+        if index_count > self.data_buffer_id_table.len() {
+            self.data_buffer_id_table.resize(index_count, -1);
+        }
+        if index_buffer_count > old_index_count {
+            self.append_index_pages(mgr, index_buffer_count)?;
+        }
+        let value = encode_data_length(new_size, self.use_xor_mask);
+        self.write_length_field(mgr, value)
+    }
+
+    /// Java `ChainedBuffer.grow` single-node branch: the first page is turned
+    /// into the first index node *in place*, keeping its trailing bytes.
+    fn promote_to_index(
+        &mut self,
+        mgr: &mut Bm,
+        old_size: i32,
+        preserve_data: bool,
+    ) -> Result<(), BmError> {
+        let buffer_size = mgr.buffer_size() as usize;
+        let (data_space, indexes_per_buffer, index_count, index_buffer_count) =
+            index_layout(buffer_size, self.size)?;
+        let first_id = self.first_buffer_id;
+        let mut first = mgr.get_buffer(first_id)?;
+        if first.first() != Some(&NODE_TYPE_DATA) {
+            let error = invalid_buffer();
+            mgr.release_buffer(first_id, &first, false, false)?;
+            return Err(error);
+        }
+
+        // 1. New data node holding the old payload (Java allocates it first).
+        let mut new_data_id = -1;
+        if preserve_data {
+            let (id, mut data) = match mgr.create_buffer() {
+                Ok(next) => next,
+                Err(error) => {
+                    mgr.release_buffer(first_id, &first, false, false)?;
+                    return Err(error);
+                }
+            };
+            data.fill(0);
+            data[NODE_TYPE_OFFSET] = NODE_TYPE_DATA;
+            let copied = (|| -> Result<(), BmError> {
+                let len = old_size as usize;
+                let old_start = DATA_BASE_OFFSET_NONINDEXED;
+                let new_start = DATA_BASE_OFFSET_INDEXED;
+                if old_start + len > first.len() || new_start + len > data.len() {
+                    return Err(invalid_buffer());
+                }
+                data[new_start..new_start + len]
+                    .copy_from_slice(&first[old_start..old_start + len]);
+                for offset in len..data_space as usize {
+                    data[DATA_BASE_OFFSET_INDEXED + offset] = if self.use_xor_mask {
+                        XOR_MASK_BYTES[offset % XOR_MASK_BYTES.len()]
+                    } else {
+                        0
+                    };
+                }
+                Ok(())
+            })();
+            if let Err(error) = copied {
+                let _ = mgr.release_buffer(id, &data, true, true);
+                let _ = mgr.release_buffer(first_id, &first, false, false);
+                return Err(error);
+            }
+            if let Err(error) = mgr.release_buffer(id, &data, true, false) {
+                let _ = mgr.release_buffer(first_id, &first, false, false);
+                return Err(error);
+            }
+            new_data_id = id;
+        }
+
+        // 2. Convert the first page in place: Java `createIndex` never clears
+        //    it, so bytes past the last index slot stay as they were.
+        let value = encode_data_length(self.size, self.use_xor_mask);
+        first[NODE_TYPE_OFFSET] = NODE_TYPE_INDEX;
+        write_i32(&mut first, DATA_LENGTH_OFFSET, value)?;
+        write_i32(&mut first, NEXT_INDEX_ID_OFFSET, -1)?;
+        for slot in 0..indexes_per_buffer as usize {
+            write_i32(&mut first, INDEX_BASE_OFFSET + slot * 4, -1)?;
+        }
+        mgr.release_buffer(first_id, &first, true, false)?;
+
+        self.index_buffer_id_table = vec![first_id];
+        self.indexes_per_buffer = indexes_per_buffer;
+        self.data_base_offset = DATA_BASE_OFFSET_INDEXED;
+        self.data_space = data_space;
+        self.data_buffer_id_table = vec![-1; index_count];
+
+        // 3. Further index pages, then the data node in slot 0.
+        self.append_index_pages(mgr, index_buffer_count)?;
+        if new_data_id >= 0 {
+            self.write_index_slot(mgr, 0, new_data_id)?;
+            self.data_buffer_id_table[0] = new_data_id;
+        }
+        Ok(())
+    }
+
+    /// Java `appendIndexBuffer`: link fresh index pages after the last one.
+    fn append_index_pages(&mut self, mgr: &mut Bm, target_count: usize) -> Result<(), BmError> {
+        let last = self.index_buffer_id_table.len() - 1;
+        let mut current_id = self.index_buffer_id_table[last];
+        let mut current = mgr.get_buffer(current_id)?;
+        if current.first() != Some(&NODE_TYPE_INDEX) {
+            let error = invalid_buffer();
+            mgr.release_buffer(current_id, &current, false, false)?;
+            return Err(error);
+        }
+        let indexes_per_buffer = self.indexes_per_buffer as usize;
+        while self.index_buffer_id_table.len() < target_count {
+            let (next_id, mut next) = match mgr.create_buffer() {
+                Ok(next) => next,
+                Err(error) => {
+                    let _ = mgr.release_buffer(current_id, &current, true, true);
+                    return Err(error);
+                }
+            };
+            // Java `appendIndexBuffer` touches only type, length field and
+            // next-id of the fresh page and lets the caller write its slots,
+            // so bytes past the last slot keep the content of the recycled
+            // page and are not cleared here.
+            next[NODE_TYPE_OFFSET] = NODE_TYPE_INDEX;
+            let initialised = (|| -> Result<(), BmError> {
+                write_i32(&mut next, DATA_LENGTH_OFFSET, -1)?;
+                write_i32(&mut next, NEXT_INDEX_ID_OFFSET, -1)?;
+                for slot in 0..indexes_per_buffer {
+                    write_i32(&mut next, INDEX_BASE_OFFSET + slot * 4, -1)?;
+                }
+                write_i32(&mut current, NEXT_INDEX_ID_OFFSET, next_id)
+            })();
+            if let Err(error) = initialised {
+                let _ = mgr.release_buffer(next_id, &next, true, true);
+                let _ = mgr.release_buffer(current_id, &current, false, false);
+                return Err(error);
+            }
+            if let Err(error) = mgr.release_buffer(current_id, &current, true, false) {
+                let _ = mgr.release_buffer(next_id, &next, true, true);
+                return Err(error);
+            }
+            self.index_buffer_id_table.push(next_id);
+            current_id = next_id;
+            current = next;
+        }
+        mgr.release_buffer(current_id, &current, true, false)
+    }
+
+    /// Write one data-node id into the index page that holds `index`.
+    fn write_index_slot(&mut self, mgr: &mut Bm, index: usize, id: i32) -> Result<(), BmError> {
+        let index_buffer_index = index / self.indexes_per_buffer as usize;
+        let index_id = *self
+            .index_buffer_id_table
+            .get(index_buffer_index)
+            .ok_or_else(invalid_buffer)?;
+        let slot = INDEX_BASE_OFFSET + (index % self.indexes_per_buffer as usize) * 4;
+        let mut buffer = mgr.get_buffer(index_id)?;
+        if buffer.first() != Some(&NODE_TYPE_INDEX) {
+            let error = invalid_buffer();
+            mgr.release_buffer(index_id, &buffer, false, false)?;
+            return Err(error);
+        }
+        match write_i32(&mut buffer, slot, id) {
+            Ok(()) => mgr.release_buffer(index_id, &buffer, true, false),
+            Err(error) => {
+                mgr.release_buffer(index_id, &buffer, false, false)?;
+                Err(error)
+            }
+        }
+    }
+
+    /// Rewrite the length field of the first node.
+    fn write_length_field(&mut self, mgr: &mut Bm, value: i32) -> Result<(), BmError> {
+        let first_id = self.first_buffer_id;
+        let mut first = mgr.get_buffer(first_id)?;
+        match first.first().copied() {
+            Some(NODE_TYPE_INDEX) | Some(NODE_TYPE_DATA) => {}
+            _ => {
+                let error = invalid_buffer();
+                mgr.release_buffer(first_id, &first, false, false)?;
+                return Err(error);
+            }
+        }
+        match write_i32(&mut first, DATA_LENGTH_OFFSET, value) {
+            Ok(()) => mgr.release_buffer(first_id, &first, true, false),
+            Err(error) => {
+                mgr.release_buffer(first_id, &first, false, false)?;
+                Err(error)
+            }
+        }
+    }
+
+    /// Java `ChainedBuffer.shrink`.
+    fn shrink(&mut self, mgr: &mut Bm, new_size: i32, preserve_data: bool) -> Result<(), BmError> {
+        self.size = new_size;
+        if self.index_buffer_id_table.is_empty() {
+            // A single data node keeps its content; only the length changes.
+            let value = encode_data_length(new_size, self.use_xor_mask);
+            return self.write_length_field(mgr, value);
+        }
+        if self.shrink_to_single(mgr, preserve_data)? {
+            return Ok(());
+        }
+
+        let buffer_size = mgr.buffer_size() as usize;
+        let (data_space, indexes_per_buffer, new_index_count, new_index_buffer_count) =
+            index_layout(buffer_size, new_size)?;
+        // Java deletes the tail data nodes first, then truncates, then the tail
+        // index nodes; the freed index slots keep their stale ids.
+        for index in new_index_count..self.data_buffer_id_table.len() {
+            let id = self.data_buffer_id_table[index];
+            if id >= 0 {
+                mgr.delete_buffer(id)?;
+            }
+        }
+        self.data_buffer_id_table.truncate(new_index_count);
+        self.data_space = data_space;
+        self.indexes_per_buffer = indexes_per_buffer;
+        if new_index_buffer_count < self.index_buffer_id_table.len() {
+            for index in new_index_buffer_count..self.index_buffer_id_table.len() {
+                mgr.delete_buffer(self.index_buffer_id_table[index])?;
+            }
+            self.index_buffer_id_table.truncate(new_index_buffer_count);
+        }
+        let value = encode_data_length(new_size, self.use_xor_mask);
+        self.write_length_field(mgr, value)
+    }
+
+    /// Java `ChainedBuffer.shrinkToSingleBuffer`; `Ok(false)` when the chain
+    /// stays indexed.
+    fn shrink_to_single(&mut self, mgr: &mut Bm, preserve_data: bool) -> Result<bool, BmError> {
+        let buffer_size = mgr.buffer_size() as usize;
+        let single_space = buffer_size as i32 - DATA_BASE_OFFSET_NONINDEXED as i32;
+        if self.size > single_space {
+            return Ok(false);
+        }
+        let first_id = self.first_buffer_id;
+        let mut first = mgr.get_buffer(first_id)?;
+        if first.first() != Some(&NODE_TYPE_INDEX) {
+            let error = invalid_buffer();
+            mgr.release_buffer(first_id, &first, false, false)?;
+            return Err(error);
+        }
+        first[NODE_TYPE_OFFSET] = NODE_TYPE_DATA;
+        let value = encode_data_length(self.size, self.use_xor_mask);
+        let copied = (|| -> Result<(), BmError> {
+            write_i32(&mut first, DATA_LENGTH_OFFSET, value)?;
+            if !preserve_data {
+                return Ok(());
+            }
+            let source_id = match self.data_buffer_id_table.first() {
+                Some(id) if *id >= 0 => *id,
+                _ => return Ok(()),
+            };
+            // Java copies exactly `size` bytes: the rest of the page keeps the
+            // bytes the index node left there.
+            let source = mgr.get_buffer(source_id)?;
+            if source.first() != Some(&NODE_TYPE_DATA) {
+                let error = invalid_buffer();
+                mgr.release_buffer(source_id, &source, false, false)?;
+                return Err(error);
+            }
+            let len = self.size as usize;
+            let target = DATA_BASE_OFFSET_NONINDEXED;
+            let origin = DATA_BASE_OFFSET_INDEXED;
+            if target + len > first.len() || origin + len > source.len() {
+                let error = invalid_buffer();
+                mgr.release_buffer(source_id, &source, false, false)?;
+                return Err(error);
+            }
+            first[target..target + len].copy_from_slice(&source[origin..origin + len]);
+            mgr.release_buffer(source_id, &source, false, false)
+        })();
+        if let Err(error) = copied {
+            let _ = mgr.release_buffer(first_id, &first, false, false);
+            return Err(error);
+        }
+        mgr.release_buffer(first_id, &first, true, false)?;
+
+        // Java deletes every data node (its content was just copied) and every
+        // index node but the first, which became the data node.
+        for index in 0..self.data_buffer_id_table.len() {
+            let id = self.data_buffer_id_table[index];
+            if id >= 0 {
+                mgr.delete_buffer(id)?;
+            }
+        }
+        for index in 1..self.index_buffer_id_table.len() {
+            mgr.delete_buffer(self.index_buffer_id_table[index])?;
+        }
+        self.data_base_offset = DATA_BASE_OFFSET_NONINDEXED;
+        self.data_space = single_space;
+        self.data_buffer_id_table = vec![first_id];
+        self.index_buffer_id_table.clear();
+        self.indexes_per_buffer = 0;
+        Ok(true)
+    }
+
+    /// Java `ChainedBuffer.split`: copy the tail into a brand new chain, free
+    /// the source nodes that lie entirely behind the split point, then shrink
+    /// the source to the split point.
+    pub fn split(&mut self, mgr: &mut Bm, offset: i32) -> Result<Self, BmError> {
+        if self.first_buffer_id < 0 {
+            return Err(BmError::illegal_state("Invalid Buffer"));
+        }
+        if offset < 0 || offset >= self.size {
+            return Err(BmError::illegal_arg("ChainedBuffer offset out of bounds"));
+        }
+        let mut tail = Self::create_with_xor(self.size - offset, mgr, self.use_xor_mask)?;
+
+        let mut remaining = self.size - offset;
+        let mut new_offset = 0;
+        let mut buffer_data_offset = (offset % self.data_space) as usize;
+        let mut data_size = self.data_space - buffer_data_offset as i32;
+        let mut index = (offset / self.data_space) as usize;
+        let mut data = vec![0u8; self.data_space as usize];
+        while index < self.data_buffer_id_table.len() {
+            if remaining < data_size {
+                data_size = remaining;
+            }
+            let id = self.data_buffer_id_table[index];
+            if id >= 0 {
+                let source = mgr.get_buffer(id)?;
+                if source.first() != Some(&NODE_TYPE_DATA) {
+                    let error = invalid_buffer();
+                    mgr.release_buffer(id, &source, false, false)?;
+                    return Err(error);
+                }
+                let start = self.data_base_offset + buffer_data_offset;
+                let end = start + data_size as usize;
+                if end > source.len() {
+                    let error = invalid_buffer();
+                    mgr.release_buffer(id, &source, false, false)?;
+                    return Err(error);
+                }
+                data[..data_size as usize].copy_from_slice(&source[start..end]);
+                if self.use_xor_mask {
+                    for (i, byte) in data[..data_size as usize].iter_mut().enumerate() {
+                        *byte ^= XOR_MASK_BYTES[(buffer_data_offset + i) % XOR_MASK_BYTES.len()];
+                    }
+                }
+                mgr.release_buffer(id, &source, false, false)?;
+                tail.put(mgr, new_offset, &data[..data_size as usize])?;
+                if buffer_data_offset == 0 {
+                    mgr.delete_buffer(id)?;
+                    self.data_buffer_id_table[index] = -1;
+                }
+            }
+            remaining -= data_size;
+            new_offset += data_size;
+            buffer_data_offset = 0;
+            data_size = self.data_space;
+            index += 1;
+        }
+
+        self.shrink(mgr, offset, true)?;
+        Ok(tail)
+    }
+
+    /// Java `ChainedBuffer.append`: grow, free the source chain's nodes and move
+    /// its bytes in, leaving the source empty and invalid.
+    pub fn append(&mut self, mgr: &mut Bm, other: &mut ChainedBuffer) -> Result<(), BmError> {
+        if self.first_buffer_id < 0 {
+            return Err(BmError::illegal_state("Invalid Buffer"));
+        }
+        if other.first_buffer_id < 0 || self.first_buffer_id == other.first_buffer_id {
+            return Err(BmError::illegal_arg("Illegal DBBuffer argument"));
+        }
+        let new_size = self
+            .size
+            .checked_add(other.size)
+            .ok_or_else(|| BmError::illegal_arg("Maximum bufer size is exceeded"))?;
+        let mut offset = self.size;
+        self.grow(mgr, new_size, true)?;
+
+        // Java frees the source's index nodes first and invalidates its head.
+        for id in other.index_buffer_id_table.iter() {
+            mgr.delete_buffer(*id)?;
+        }
+        other.index_buffer_id_table.clear();
+        other.first_buffer_id = -1;
+
+        let mut data = vec![0u8; other.data_space as usize];
+        for index in 0..other.data_buffer_id_table.len() {
+            let data_size =
+                other.data_space.min(other.size - index as i32 * other.data_space);
+            if data_size <= 0 {
+                continue;
+            }
+            let id = other.data_buffer_id_table[index];
+            if id < 0 {
+                offset += data_size;
+                continue;
+            }
+            let source = mgr.get_buffer(id)?;
+            if source.first() != Some(&NODE_TYPE_DATA) {
+                let error = invalid_buffer();
+                mgr.release_buffer(id, &source, false, false)?;
+                return Err(error);
+            }
+            let start = other.data_base_offset;
+            let end = start + data_size as usize;
+            if end > source.len() {
+                let error = invalid_buffer();
+                mgr.release_buffer(id, &source, false, false)?;
+                return Err(error);
+            }
+            data[..data_size as usize].copy_from_slice(&source[start..end]);
+            if other.use_xor_mask {
+                for (i, byte) in data[..data_size as usize].iter_mut().enumerate() {
+                    *byte ^= XOR_MASK_BYTES[i % XOR_MASK_BYTES.len()];
+                }
+            }
+            mgr.release_buffer(id, &source, false, false)?;
+            self.put(mgr, offset, &data[..data_size as usize])?;
+            mgr.delete_buffer(id)?;
+            offset += data_size;
+        }
+
+        other.data_buffer_id_table.clear();
+        other.size = 0;
+        Ok(())
+    }
+}
+
+/// Read-only view of a chain's layout, mirrored by the Java shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChainedShape {
+    /// Total chain length.
+    pub size: i32,
+    /// Payload bytes per data node.
+    pub data_space: i32,
+    /// Payload offset inside a data node.
+    pub data_base_offset: i32,
+    /// Number of entries in the data-node table.
+    pub data_count: i32,
+    /// Number of entries in the index-node table (zero when non-indexed).
+    pub index_count: i32,
+    /// Index slots per index node.
+    pub indexes_per_buffer: i32,
 }
 
 fn open() -> Bm {
@@ -1389,7 +2029,7 @@ fn open_rejects_out_of_range_data_ids() {
 }
 
 #[test]
-fn open_rejects_freed_data_ids() {
+fn open_treats_freed_data_id_as_unallocated() {
     let mut bm = open();
     let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
     let buffer_size = bm.buffer_size() as usize;
@@ -1402,9 +2042,35 @@ fn open_rejects_freed_data_ids() {
     bm.delete_buffer(data_id)
         .expect("free referenced data node");
 
-    let error = ChainedBuffer::open(&mut bm, index_id).expect_err("freed data id");
-    assert_eq!(error.message(), "Invalid Buffer");
+    // The Java engine keeps a released id in a slot it no longer uses (ChainedBuffer.grow only
+    // writes the slots it allocates) and reads zeros from it, so the chain must open with that
+    // slot unallocated instead of being reported as corrupt.
+    let mut chained =
+        ChainedBuffer::open(&mut bm, index_id).expect("freed slot is unallocated, not corrupt");
+    assert_eq!(chained.data_buffer_id_table, vec![-1, -1]);
+    assert_eq!(chained.size, data_space + 1);
+    assert_eq!(chained.get(&mut bm, 0, 8).expect("read"), vec![0; 8]);
+    // `get_into` writes into the caller's memory, so an unallocated node has to be overwritten
+    // with zeros instead of being skipped: whatever the caller had there is not the chain.
+    let mut into = vec![0xAAu8; 8];
+    chained.get_into(&mut bm, 0, &mut into).expect("read into");
+    assert_eq!(into, vec![0; 8]);
     assert_eq!(bm.lock_count(), 0);
+
+    // The first write to that slot allocates a node and records it in the index node.
+    chained
+        .put(&mut bm, 2, &[0x10, 0x20, 0x30])
+        .expect("write allocates the node");
+    let allocated = chained.data_buffer_id_table[0];
+    assert!(allocated >= 0, "slot 0 holds an allocated node");
+    assert_eq!(chained.get_byte(&mut bm, 3).expect("read back"), 0x20);
+    let raw = bm.get_buffer(index_id).expect("index node");
+    assert_eq!(
+        read_i32(&raw, INDEX_BASE_OFFSET as usize).expect("slot 0"),
+        allocated
+    );
+    bm.release_buffer(index_id, &raw, false, false)
+        .expect("release index node");
     assert!(!bm.is_corrupted());
     bm.dispose();
 }
@@ -1430,5 +2096,299 @@ fn new_rejects_zero_and_negative_sizes_without_allocating_buffers() {
     let err = ChainedBuffer::new(-1, &mut bm).expect_err("negative size");
     assert_eq!(err.kind(), BmErrorKind::IllegalArg);
     assert_eq!(bm.allocated_count(), 0);
+    bm.dispose();
+}
+
+/* -------------------- C1 M2 structural operations -------------------- */
+
+fn pattern_bytes(len: usize, modulo: u32) -> Vec<u8> {
+    (0..len as u32).map(|i| (i % modulo) as u8).collect()
+}
+
+#[test]
+fn set_size_grows_a_single_node_into_an_indexed_chain() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let payload = pattern_bytes(200, 251);
+    let mut chained = ChainedBuffer::new(200, &mut bm).expect("new single node");
+    chained.put(&mut bm, 0, &payload).expect("fill");
+
+    let new_size = data_space * 2 + 7;
+    chained.set_size(&mut bm, new_size, true).expect("grow");
+
+    assert_eq!(chained.length(), new_size);
+    let shape = chained.shape();
+    assert_eq!(shape.size, new_size);
+    assert_eq!(shape.data_space, data_space);
+    assert_eq!(shape.data_base_offset, DATA_BASE_OFFSET_INDEXED as i32);
+    assert_eq!(shape.data_count, 3);
+    assert_eq!(shape.index_count, 1);
+    assert_eq!(
+        chained.get(&mut bm, 0, 200).expect("preserved bytes"),
+        payload
+    );
+    let tail = chained
+        .get(&mut bm, 200, new_size - 200)
+        .expect("zero filled tail");
+    assert!(tail.iter().all(|byte| *byte == 0), "grown area reads zero");
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn set_size_shrinks_an_indexed_chain_back_to_a_single_node() {
+    let mut bm = open();
+    let single_space = bm.buffer_size() - DATA_BASE_OFFSET_NONINDEXED as i32;
+    let size = single_space * 2 + 3;
+    let payload = pattern_bytes(size as usize, 253);
+    let mut chained = ChainedBuffer::new(size, &mut bm).expect("new indexed chain");
+    chained.put(&mut bm, 0, &payload).expect("fill");
+    let first_id = chained.get_id();
+    let data_ids = chained.data_table().to_vec();
+
+    chained.set_size(&mut bm, 300, true).expect("shrink");
+
+    assert_eq!(chained.length(), 300);
+    assert_eq!(chained.buffer_count(), 1, "back to a single node");
+    assert_eq!(chained.shape().index_count, 0);
+    assert_eq!(chained.get_id(), first_id);
+    assert_eq!(
+        chained.get(&mut bm, 0, 300).expect("preserved prefix"),
+        &payload[..300]
+    );
+    let err = chained.get(&mut bm, 300, 1).expect_err("past the new end");
+    assert_eq!(err.message(), "ChainedBuffer offset out of bounds");
+    for id in data_ids {
+        assert!(!bm.is_allocated(id), "tail node {} must be freed", id);
+    }
+    assert_eq!(bm.allocated_count(), 1);
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn set_size_shrinks_an_indexed_chain_by_freeing_whole_tail_nodes() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let size = data_space * 3 + 5;
+    let payload = pattern_bytes(size as usize, 241);
+    let mut chained = ChainedBuffer::new(size, &mut bm).expect("new indexed chain");
+    chained.put(&mut bm, 0, &payload).expect("fill");
+    let data_ids = chained.data_table().to_vec();
+    assert_eq!(data_ids.len(), 4);
+
+    let new_size = data_space * 2 + 1;
+    chained.set_size(&mut bm, new_size, true).expect("shrink");
+
+    assert_eq!(chained.length(), new_size);
+    assert_eq!(chained.shape().data_count, 3);
+    assert_eq!(chained.shape().index_count, 1);
+    assert_eq!(
+        chained.get(&mut bm, 0, new_size).expect("preserved prefix"),
+        &payload[..new_size as usize]
+    );
+    assert!(!bm.is_allocated(data_ids[3]), "the tail node is freed");
+    assert!(bm.is_allocated(data_ids[0]));
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn split_copies_the_tail_into_a_new_chain_and_shrinks_the_source() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let size = data_space * 3 + 11;
+    let payload = pattern_bytes(size as usize, 239);
+    let mut chained = ChainedBuffer::new(size, &mut bm).expect("new indexed chain");
+    chained.put(&mut bm, 0, &payload).expect("fill");
+
+    let offset = data_space + 17; // inside the second node
+    let mut tail = chained.split(&mut bm, offset).expect("split");
+
+    assert_eq!(chained.length(), offset);
+    assert_eq!(tail.length(), size - offset);
+    assert_eq!(
+        chained.get(&mut bm, 0, offset).expect("source prefix"),
+        &payload[..offset as usize]
+    );
+    assert_eq!(
+        tail.get(&mut bm, 0, size - offset).expect("tail content"),
+        &payload[offset as usize..]
+    );
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn split_at_a_node_boundary_frees_the_node_it_leaves_behind() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let size = data_space * 3 + 11;
+    let payload = pattern_bytes(size as usize, 233);
+    let mut chained = ChainedBuffer::new(size, &mut bm).expect("new indexed chain");
+    chained.put(&mut bm, 0, &payload).expect("fill");
+    let data_ids = chained.data_table().to_vec();
+
+    let offset = data_space * 2; // node 2 lies entirely behind the split point
+    let mut tail = chained.split(&mut bm, offset).expect("split");
+
+    assert_eq!(chained.length(), offset);
+    assert_eq!(
+        chained.get(&mut bm, 0, offset).expect("source content"),
+        &payload[..offset as usize]
+    );
+    assert_eq!(
+        tail.get(&mut bm, 0, size - offset).expect("tail content"),
+        &payload[offset as usize..]
+    );
+    // The node is freed and the slot is cleared; the buffer id itself may be
+    // reused by the tail chain, because a freed id goes back on the free index
+    // list (this is exactly why Java leaves stale ids in the index slots).
+    assert_eq!(chained.shape().data_count, 2);
+    assert_eq!(chained.data_table().len(), 2);
+    assert!(!chained.data_table().contains(&data_ids[2]));
+    assert!(!chained.data_table().contains(&data_ids[3]));
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn split_an_obfuscated_chain_keeps_the_mask() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let size = data_space * 2 + 3;
+    let payload = pattern_bytes(size as usize, 229);
+    let mut chained =
+        ChainedBuffer::create_with_xor(size, &mut bm, true).expect("new xor chain");
+    chained.put(&mut bm, 0, &payload).expect("fill");
+
+    let offset = data_space + 5;
+    let mut tail = chained.split(&mut bm, offset).expect("split");
+
+    assert_eq!(
+        tail.get(&mut bm, 0, size - offset).expect("tail content"),
+        &payload[offset as usize..]
+    );
+    assert_eq!(
+        chained.get(&mut bm, 0, offset).expect("source content"),
+        &payload[..offset as usize]
+    );
+    assert!(chained.shape().index_count >= 1);
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn append_moves_a_second_chain_onto_the_first_and_invalidates_it() {
+    let mut bm = open();
+    let head_payload = pattern_bytes(120, 211);
+    let tail_payload = pattern_bytes(300, 197);
+    let mut head = ChainedBuffer::new(120, &mut bm).expect("head chain");
+    let mut tail = ChainedBuffer::new(300, &mut bm).expect("tail chain");
+    head.put(&mut bm, 0, &head_payload).expect("fill head");
+    tail.put(&mut bm, 0, &tail_payload).expect("fill tail");
+    let tail_ids = tail.data_table().to_vec();
+    let tail_first = tail.get_id();
+
+    head.append(&mut bm, &mut tail).expect("append");
+
+    assert_eq!(head.length(), 420);
+    let combined = head.get(&mut bm, 0, 420).expect("combined content");
+    assert_eq!(&combined[..120], &head_payload[..]);
+    assert_eq!(&combined[120..], &tail_payload[..]);
+
+    assert_eq!(tail.length(), 0);
+    assert_eq!(tail.get_id(), -1);
+    assert!(tail.data_table().is_empty());
+    assert!(tail.index_table().is_empty());
+    for id in tail_ids.into_iter().filter(|id| *id >= 0) {
+        assert!(!bm.is_allocated(id), "source node {} must be freed", id);
+    }
+    assert!(!bm.is_allocated(tail_first));
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn append_into_an_indexed_chain_extends_both_tables() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let head_size = data_space * 2 + 4;
+    let head_payload = pattern_bytes(head_size as usize, 191);
+    let tail_payload = pattern_bytes(data_space as usize, 181);
+    let mut head = ChainedBuffer::new(head_size, &mut bm).expect("head chain");
+    let mut tail = ChainedBuffer::new(data_space, &mut bm).expect("tail chain");
+    head.put(&mut bm, 0, &head_payload).expect("fill head");
+    tail.put(&mut bm, 0, &tail_payload).expect("fill tail");
+
+    head.append(&mut bm, &mut tail).expect("append");
+
+    let total = head_size + data_space;
+    assert_eq!(head.length(), total);
+    assert_eq!(head.shape().data_count, 4);
+    let combined = head.get(&mut bm, 0, total).expect("combined content");
+    assert_eq!(&combined[..head_size as usize], &head_payload[..]);
+    assert_eq!(&combined[head_size as usize..], &tail_payload[..]);
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn a_write_across_an_unallocated_region_allocates_only_what_it_covers() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let size = data_space * 3;
+    let mut chained = ChainedBuffer::new(size, &mut bm).expect("new indexed chain");
+    assert_eq!(bm.allocated_count(), 1, "only the index node exists");
+
+    // The far write leaves node 1 untouched, so the read of the gap must show
+    // zeros and the node must stay unallocated.
+    chained
+        .put(&mut bm, data_space * 2 + 5, &[9, 8, 7])
+        .expect("far write");
+    assert_eq!(bm.allocated_count(), 2);
+    let got = chained.get(&mut bm, 0, size).expect("read over the gap");
+    assert_eq!(
+        &got[data_space as usize * 2 + 5..data_space as usize * 2 + 8],
+        &[9, 8, 7]
+    );
+    assert!(got[data_space as usize..data_space as usize * 2]
+        .iter()
+        .all(|byte| *byte == 0));
+
+    // A run that starts inside node 0 and crosses node 1 allocates it.
+    let fill = vec![0x5au8; data_space as usize + 3];
+    chained
+        .put(&mut bm, data_space - 2, &fill)
+        .expect("write across the gap");
+    // Nodes 1 (new) and 2 (already there) now exist next to the index page.
+    assert_eq!(bm.allocated_count(), 4);
+    let got = chained.get(&mut bm, data_space - 2, fill.len() as i32).expect("read back");
+    assert_eq!(got, fill);
+    assert_eq!(bm.lock_count(), 0);
+    bm.dispose();
+}
+
+#[test]
+fn a_run_that_starts_on_a_node_boundary_allocates_only_the_nodes_it_covers() {
+    let mut bm = open();
+    let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
+    let mut chained = ChainedBuffer::new(data_space * 3, &mut bm).expect("new indexed chain");
+    let fill = vec![0x5au8; 5];
+
+    chained
+        .put(&mut bm, data_space * 2, &fill)
+        .expect("write from a node boundary");
+
+    // The index page plus the single data node for slot 2.
+    assert_eq!(bm.allocated_count(), 2);
+    assert_eq!(chained.data_table()[2] >= 0, true);
+    assert_eq!(chained.data_table()[0], -1);
+    assert_eq!(chained.data_table()[1], -1);
+    assert_eq!(
+        chained.get(&mut bm, data_space * 2, 5).expect("read back"),
+        fill
+    );
+    assert_eq!(bm.lock_count(), 0);
     bm.dispose();
 }

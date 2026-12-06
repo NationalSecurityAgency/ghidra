@@ -19,6 +19,11 @@
 | **L2** | 默认不动；除非有过硬证据证明 L2 能大幅提升性能。 |
 | **顺序** | **先设计，后代码**。设计评审通过后才分阶段实现。 |
 
+> **作废（DA66）**：前提失效——G6 已于 2026-12-06 按 6.0 s / 10 % 口径记 PASS；L2 定义见 `STAGE-INDEX.md` 与 DA64。原文保留以便取证。
+> 具体到本表两行：`:19`「**L2** ｜ 默认不动；除非有过硬证据证明 L2 能大幅提升性能」由 DA64 取代
+> （用户 2026-12-06 裁定 L2 = 业务域纵向迁移，不再等「过硬证据」放行）；`:18`「**门禁** ｜ 不放宽」
+> 由 DA65 取代（cycle 口径改为 ≤6.0 s / ≤10 %）。其余各行保持。
+
 ### 设计与硬停
 
 设计稿给出目标引擎形态（Rust 独占 buffer/页缓存/解析视图/游标/事务，Java 退兼容门面）
@@ -1295,6 +1300,10 @@ DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓�
 
 A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5 灰度 N 周、A6 L2 方向、C1 `.gbf` fsck 标准与归属、C2 仓库外扩展（改为迁移指南+门面兼容，不承诺穷举）、B3 调试回读校验不进生产。
 
+> **收编（DA66 → DA64）**：本行的 **A6（L2 方向）**已由用户 2026-12-06 裁定并记入 **DA64**（业务域纵向迁移）；
+> 裸编号 C1/C2 是 decision-log 的待决项（fsck 标准 / 仓库外扩展），与契约单元 `UC-C1…UC-C4` 无别名关系，
+> 引用时必须带前缀，见 `STAGE-INDEX.md` §2。**A4、A5、C1、C2、B3 仍待决**（未变）。原文保留以便取证。
+
 ### 状态
 
 - DA50：已落地（`l1-design.md` 状态改"已评审"、§1/§3-2/§3.1/§5-4/§6/§9 回写；A1 成本摸底为 §2 第 1 步排期前置；产品代码零改动）。DA32 决定部分作废、事实部分保留。
@@ -1329,3 +1338,173 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 - DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
 - DA61：已批准（DA45 增量修订：新增 `gn_table_iter_open_anchored`，锚点叶升序窗口 + `anchor_index`/`has_prev`；旧导出保留、默认关闭；逐条/创建带回首页/不做批量/不上移 manager 不变）。**后续标注（2026-12-01）**：其收益估算（1.98 s / open 降至 538k）已撤回，实测净 +5.84 s，见 task14f 审计 §2.9。
 - 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移）；B1 已由 DA53 实现并验收通过，B2 已由 DA54 实现并验收通过（G5 10/10、语义 8/8），B3 已由 DA55 设计批准并由 DA56 实现验收通过（方案 A 超出摸底范围记为已知缺口，G3 用本地 VersionedDatabase）；A4/A5/A6/C1/C2 待决**。
+
+> **收编（DA66 → DA64）**：本行末的「A4/A5/A6/C1/C2 待决」中 **A6 已关闭**（DA64，用户 2026-12-06 裁定）；
+> A4/A5/C1/C2 仍待决。原文保留以便取证。
+
+---
+
+## DA64 — L2 的定义：业务域纵向迁移（用户裁定，A6 正式答案）（2026-12-06）
+
+依据：用户 2026-12-06 裁定；`design/l1-design.md:156`（§8 早已写同一方向）；`design/semantic-boundary.md:59-70`（§5 判定与三条障碍）；
+`design/endgame-storage-record-access-plan.md:165-166`（取消 L1/L2 记账线、允许纵切）；本文件 DA63（`:18-19`，被本 DA/DA65 取代）；
+阶段索引 `STAGE-INDEX.md`。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **L2 是什么** | **业务域纵向迁移**：按业务域把「表 + manager + 频繁调用它的分析逻辑」作为**一个不可拆的片**一起迁。判据与顺序见 `docs/programdb/STAGE-INDEX.md` §3/§4。 |
+| **L2 不是什么** | 不是「语义层整体重写」；不是「只搬消费循环」（L2-a 形态）；不是「按层横切 / manager 上移」。 |
+| **A6** | **关闭**。原文 `design/l1-design.md:173`「§8：L2 方向『按业务域纵向迁移 / 第一个切片是指令流水线』是否认可（A6）」→ 认可，L2 方向 = 业务域纵向迁移；「第一个切片 = 指令流水线」降级为**候选之一**，排序见 `STAGE-INDEX.md` §4 第 3 行。 |
+| **与 `semantic-boundary.md` §5 的关系** | **范围收窄，不是推翻**。§5 判「Rust 重写语义层不可行」（`:61`）仍然成立；本 DA 只是把 L2 从「语义层整体重写」收窄为「业务域纵向切片」，§5 的三条障碍（`:63`/`:64`/`:65`）改为每片必须列出并消化的清单（`STAGE-INDEX.md` §3-4）。§5 因此是**收窄依据**而非否决依据。 |
+| **L1 / L2 记账线** | 采纳 `design/endgame-storage-record-access-plan.md:165`「**取消这条内部记账线**」与 `:166`「**允许并行/纵切**」：**L1′ 不再是 L2 的前置阶段**，L2 不再等 L1′ 完成。 |
+| **Lead 裁决：契约 §1.3 与终局不矛盾** | `rust-core-boundary-contract.md:29-37`「删除 Java 引擎不在任何阶段的计划内」（`:37`）禁止的是**删掉 Java 引擎代码**——它仍是差分 oracle、兼容模式与 G6 OFF 基线；终局「Java 退成兼容壳、删存储双实现」删的是**双实现并行路径**。两者可并存，不构成矛盾。 |
+| **契约登记（此前 decision-log 无条目）** | 被登记文件：`docs/programdb/rust-core-boundary-contract.md`。版本：该文件无独立版本号字段，按其文件头 `:3`「状态：生效（技术负责人拍板，2026-12-06）」记为**生效版（2026-12-06）**（是否另有版本号约定：**未确认**）。生效范围：`UC-C1`…`UC-C4` 四个内核单元（`:132-137`），分层只覆盖 **L0/L1**（`:4`）。编号写法统一为 `UC-C1…UC-C4`，见 `STAGE-INDEX.md` §2 引用规则。 |
+| **两处归属空白** | ① `program/database` 与 `program/model` 在契约分层表里无归属 → 判为 **L2 迁移对象**，契约目前只覆盖 L0/L1、**L2 的对应条款尚未写入本契约**（补写时机由本 DA 的切片评审决定）；② `MemoryBlockDB`/`FileBytes` 字节读路径（18.50 s）无归属 → 判为 **L2 首个切片候选组件之一**。两处只写进 `STAGE-INDEX.md` §5，不改原文档正文。 |
+
+### 状态
+
+- 已落地：本 DA + `docs/programdb/STAGE-INDEX.md`（阶段表 / 命名消歧表 / 引用规则 / L2 判据 / 切片候选）；
+  旧文里「L2 默认不动」「L2 押后」「先 L1′ 后 L2」等表述按 DA66 加注，原文一字未删。
+- 未做：L2 任何切片未开工；L2 的收益数字仍不许引用（`design/l2-planning-assessment.md:229-230`、`:24-29`）。
+
+---
+
+## DA65 — G6 门禁口径变更：2.1 s / 5 % → 6.0 s / 10 %，G6 记 PASS（2026-12-06）
+
+依据：用户 2026-12-06 决策；`evidence/l1-btree/g6/20261206-gate-relaxed/RECORD.md`（放宽记录：参数、理由、未放宽项）；
+单对证据 `evidence/l1-btree/g6/20261206-notepadpp-oldengine-b/20261206-notepadpp-oldengine-b/RESULT.md`；
+提案 `design/g6-gate-redefinition-proposal.md`；本文件 DA46、DA63（`:18`）。
+
+### 决定
+
+| 项 | 原口径 | 新口径（2026-12-06 起） |
+|---|---|---|
+| cycle（打开 + 导出）判定 | ON−OFF ≤ **2.1 s** 且 ≤ **5 %**（DA46 / DA63） | ON−OFF ≤ **6.0 s** 且 ≤ **10 %**（脚本参数 `- CycleDeltaLimitSeconds` 默认 6.0、`- CycleDeltaLimitPercent` 默认 10.0） |
+| G6 判定 | FAIL（`L1-G6-PERF-RECORD.md:38-46`「本轮 G6 认证：未通过」） | **PASS（放宽后口径）** |
+| 依据单对 | — | cycle OFF **419.322 s** → ON **407.222 s**，**−12.100 s / −2.9 %**（负值，native 更快） |
+| 未放宽（全部仍强制） | 语义 `RESULT: PASS`、`SECTIONS: 8/8`、`KNOWN-ND=0`、无 whitelist 命中；`truncatedSections` 为空、8 个 section 齐全、`decompiled.count == 8811`；`B1_OPEN impl=NATIVE`、`handleCalls > 0`、`native=57/57`、无 build-id mismatch / backend disabled / fallback 警告；`-SelfTest` 8 负控 + 1 正控全绿 | 不变 |
+| import 相位 | 不在门禁内 | **仍不在门禁内**（保持） |
+
+### PASS 的含义边界（必须与 PASS 同时引用，不得单独引用「G6 PASS」）
+
+1. **n=1、无 predispersion，分辨率 = low**：该对记录自标「单对 + 低分辨率」，**只作门禁判定，不作幅度证据**。
+2. **cycle 仍是 407.222 s**，目标是 **4 s** cycle 预算：差距是数量级级的工程问题，不是门限问题。
+3. **不覆盖 import**：import 仍 **1.63×**（OFF 97.978 s → ON 159.292 s，+61.314 s）；根因是「边界粒度=页且拷贝式跨越」，
+   在 `l1/zerocopy` 上用零拷贝页视图处理（该证据目录内实测 import 比值 0.899，即 −10 %）。
+4. **放宽 ≠ 性能达标**：只是把门限调到机器可分辨范围之内。若要调回 2.1 s，必须先把 MDE（现为 **5.80 s**）降到 2.1 s 以下。
+5. **证据位置（2026-12-06 核实）**：两个目录都在 worktree `D:\prog\github\ghidra-l1btree`（分支 `l1/btree`），本 worktree（`l1/zerocopy`）均不存在；本 DA 按仓库相对路径引用。
+   - `evidence/l1-btree/g6/20261206-gate-relaxed/RECORD.md`：**已提交**在 `l1/btree`（`git log --oneline -- …/20261206-gate-relaxed` → `da56a35093 test(g6): widen the cycle gate to what this machine can resolve, mark G6 pass`；
+     `git ls-files` 列出该文件）→ **合并 `l1/btree` 时随历史带入，无需手工搬**。
+   - `evidence/l1-btree/g6/20261206-notepadpp-oldengine-b/`：**仅在 `l1/btree` 工作树、未被跟踪**（`git log --oneline -- …/20261206-notepadpp-oldengine-b` 输出为空；`git status --short` → `?? docs/programdb/evidence/l1-btree/g6/20261206-notepadpp-oldengine-b/`）
+     → **合并前必须先把该目录提交到 `l1/btree`，否则证据链断**（本 DA 的 PASS 依据单对就落在该目录的 `RESULT.md` 里）。
+
+### 状态
+
+- 已落地：`run-l1-btree-g6.ps1` 的两个门限参数默认值改 6.0 / 10.0，G6 记 PASS（证据见上）。
+- 旧文里凡写「G6 未通过 / 门禁 1.745 s / ≤+2.1 s / ≤5 %」的**判定结论**按 DA66 加注；**历史数字不改**。
+
+---
+
+## DA66 — 记账作废清单：因「G6 未达预期 ⇒ L2 押后」而写下的全部表述（2026-12-06）
+
+依据：DA64（L2 定义）、DA65（G6 口径与 PASS）；`STAGE-INDEX.md`。
+处置术语：**作废** = 该表述的前提已失效，不得再被引用为依据；**收编** = 结论/主张被 DA64 或 DA65 吸收，表述本身改指新 DA；
+**保持** = 不受本次裁决影响，仍然有效。**所有原文一字未删，只在原文处追加一行引用式标注。**
+
+| # | 位置（路径:行号） | 原文（一句） | 处置 | 理由 |
+|---:|---|---|---|---|
+| 1 | `design/l1-design.md:4` | 「…A4/A5/A6/C1/C2 待决」 | **收编 → DA64** | A6 已由用户 2026-12-06 裁定；A4/A5/C1/C2 仍待决 |
+| 2 | `design/l1-design.md:125` | 「**G6 端到端 ≤+5%**，导入和打开两个周期都实测通过（基线 42.7 s，即 ≤ +2.1 s）」 | **收编 → DA65** | 门禁数值口径已变为 cycle ≤6.0 s / ≤10 %；该条作为「删除前必须有门禁结论」的结构要求保留 |
+| 3 | `design/l1-design.md:156` | 「第一个切片候选是指令流水线…其 Java 中间层的代码量和依赖面尚未盘点」 | **收编 → DA64**（保留为候选，不再排第一） | 顺序由硬依赖判：`design/l2-planning-assessment.md:242-252` 判其为下策（重依赖 + 竞态作用面 + 未盘点） |
+| 4 | `design/l1-design.md:173` | 「§8：L2 方向…是否认可（**A6**）」 | **收编 → DA64** | A6 已裁定 = 业务域纵向迁移 |
+| 5 | `design/l2-planning-assessment.md:15-18`（§0 结论 1） | 「**不建议现在并行启动 L2 的接口与迁移设计。**」 | **作废** | 前提是「L1 形状未冻结 + 门禁未达 + A6 未裁」；A6 已裁（DA64）、门禁已有结论（DA65） |
+| 6 | `design/l2-planning-assessment.md:31-35`（§0 结论 4） | 「**治理冲突尚未裁决**…DA63 说『L2 默认不动』，`l1-design` §9 的 **A6 至今未勾**」 | **作废** | 治理冲突已由 DA64 裁决，A6 已勾 |
+| 7 | `design/l2-planning-assessment.md:24-29`（§0 结论 3） | 「L2 的三个前提已经被现有证据打穿」（收益模型不可用） | **保持** | 与「L2 是否开始」是两个问题：L2 已由 DA64 定义，但**收益数字仍不得作为授权依据** |
+| 8 | `design/l2-planning-assessment.md:40-42`（§0 结论 6） | 「**启动 L2 的判据**：…门禁有明确结论…A6 与治理冲突已裁决」 | **收编 → DA64/DA65** | 判据本身有效，已逐条落成 `STAGE-INDEX.md` §3 |
+| 9 | `design/l2-planning-assessment.md:187-188`（§2.6 顺序主张） | 「正确顺序是 **先完成 L1′ 删存储层 Java，再做 L2**」 | **作废** | 被 `design/endgame-storage-record-access-plan.md:166`「允许并行/纵切」与 DA64 取代；「先增 Java」保留为单片成本提示 |
+| 10 | `design/l2-planning-assessment.md:271-272`（§3 启动判据 2） | 「**门禁有结论**：PASS，或用户**显式**重定义门禁/授权 L2（DA63 目前是『L2 默认不动』，需要新 DA 才能放开）」 | **收编 → DA64/DA65** | 两条都已满足：门禁结论 = DA65 PASS；新 DA = DA64 |
+| 11 | `design/l2-planning-assessment.md:285-286`（§3 判据 6 附注） | 「**L2 不会让 G6 达标，只能让架构更接近终局。**」 | **保持** | DA65 的 PASS 是口径放宽后的结论，与 L2 收益无关；此句仍是有效的反例约束 |
+| 12 | `design/endgame-storage-record-access-plan.md:165` | 「**取消这条内部记账线**。按业务域纵切，存储与消费者同片迁移」 | **收编 → DA64**（本表主张即现口径） | DA64 正式采纳该处置 |
+| 13 | `design/endgame-storage-record-access-plan.md:166` | 「**允许并行/纵切**。L1′ 的定义改为…不再是前置阶段」 | **收编 → DA64** | 同上 |
+| 14 | `decision-log.md:19`（DA63 表 L2 行） | 「**L2** ｜ 默认不动；除非有过硬证据证明 L2 能大幅提升性能」 | **作废** | 与用户 2026-12-06 裁定冲突；L2 已由 DA64 定义，不再等「过硬证据」放行 |
+| 15 | `decision-log.md:18`（DA63 表 门禁 行） | 「**门禁** ｜ **不放宽**。5% ⇒ ≤1.745 s…」 | **收编 → DA65** | DA65 已放宽 cycle 口径；该行其余限定（双周期）保持 |
+| 16 | `decision-log.md:1296`（DA50 §尚未拍板） | 「…A6 L2 方向、C1…C2…」 | **收编 → DA64** | A6 关闭；C1/C2 是 decision-log 待决项，仍待决，且必须带前缀引用（`STAGE-INDEX.md` §2） |
+| 17 | `decision-log.md:1331`（DA50 §全局状态「剩余」行） | 「…**A4/A5/A6/C1/C2 待决**」 | **收编 → DA64** | A6 关闭，其余仍待决 |
+| 18 | `L1-G6-PERF-RECORD.md:38-46`（§1.2） | 「本轮 G6 认证：未通过」+ 门禁 1.745 s / 差值 3.47 s | **收编 → DA65** | 判定状态由 DA65 的 PASS 取代；历史数字不改（属 `GR-C7` 的 n=1 点估计，已自标） |
+| 19 | `L1-G6-PERF-RECORD.md:58`（§1.3 表 L2-a 行） | 「热消费者循环进 Rust（L2-a…）｜**0（结构不可达）**…已停；原型已回退」 | **作废（作为 L2 判据）** | 该行判的是 **L2-a 形态**（只搬消费循环），其「已停」结论有效；但 L2 现为纵向切片（DA64），此行不再能推出「L2 不可行」 |
+| 20 | `L1-G6-PERF-RECORD.md:69-70`（§1.3 尾） | 「唯一剩下的候选是**索引表 + FileBytes 的 bmgr 路径原生**（与 `semantic-boundary.md` §5 冲突，需单独裁决，未做）」 | **收编 → DA64** | 语义裁决方向已给（允许纵向切片）；该片的前置见 `STAGE-INDEX.md` §4 第 1 行 |
+| 21 | `L1-G6-PERF-RECORD.md:370`（§6.1 表第 4 行） | 「**L2-b：索引表 + FileBytes 的 bmgr 路径原生**…**需单独裁决**；未做」 | **收编 → DA64** | 同上；「净收益未实测」的限定保留，不得据此宣称收益 |
+| 22 | `L1-G6-PERF-RECORD.md:390-391`（§6.3 第 1 条） | 「**L2-b 语义裁决**…不能裁决则不再有路径」 | **收编 → DA64** | 裁决已做：`semantic-boundary.md` §5 是范围收窄依据，不是否决依据 |
+| 23 | `design/semantic-boundary.md:61`（§5 判定） | 「**Rust 只承担存储、Java 保留语义**——方向可行；但『Rust 重写语义层』不可行」 | **收编（作为 L2 的**范围收窄依据**，不是否决依据）** | L2 已收窄为业务域纵向切片（DA64），§5 三条障碍变成每片必列清单 |
+| 24 | `design/window-abi-plan.md:3` | 「口径：门禁不放宽（ON−OFF ≤ 1.745 s），L2 默认不动」 | **作废** | 两个前提均已变更：门禁按 DA65 放宽；L2 按 DA64 定义。该文档的 ABI 设计与 §2.5 约束不受影响 |
+| 25 | `design/window-abi-plan.md:120` | 「…L2 undo 记录粒度不变」 | **保持** | 纵向切片只改迁移切法，不改 undo 粒度 |
+| 26 | `design/window-abi-plan.md:122` | 「L2 看到的是逐条 old-value…不看到页」 | **保持** | 同上，边界约束不变 |
+| 27 | `design/window-abi-plan.md:192` | 「L2 文件格式与 API 不变」 | **保持** | 同上 |
+| 28 | `design/l1-b1-design.md:49-50` | 「`chained.rs` 实现…**完整**磁盘格式（DA51 采纳建议 1，**因 L2 要迁 NodeMgr**…）」 | **收编 → UC-C1** | 技术结论（必须做全格式）不变；但 `NodeMgr`/节点格式属 **L0 存储内核**，归属契约单元 `UC-C1`（`rust-core-boundary-contract.md:132`），不属 L2 |
+| 29 | `evidence/l1-btree/g6/da63-wave4/raw/window-abi-plan.md:3` | 与 #24 同文的**取证副本** | **不改（取证原文）** | 该文件是 da63-wave4 轮次落盘的逐字副本，属证据产物，不得回写；引用时以 `design/window-abi-plan.md:3` 的标注为准 |
+
+### 未覆盖 / 说明
+
+- 上述 29 条覆盖 lead 指定的全部位置（`l1-design.md` §8 与 A6、`l2-planning-assessment.md` §0/§3/§2.6、`endgame` `:165-166`、
+  `decision-log.md` DA63 与 A6/A4/A5/C1/C2 待决项、`L1-G6-PERF-RECORD.md` §1.2/§1.3/`:58`/`:370-394`、`semantic-boundary.md` §5、
+  `window-abi-plan.md` `:120,122,192`、`l1-b1-design.md` `:49-50`），另加两处 lead 清单外的自查发现：#1（`l1-design.md:4` 状态行）、
+  #2（`l1-design.md:125` 门禁数值）、#15（`decision-log.md:18` DA63 门禁行）、#29（证据副本不改的登记）。
+- 行号以 2026-12-06 加注**前**的原文为准；加注只在原文段落之后插入引用块，不移动、不改写原文行。
+
+### 状态
+
+- 已落地：29 条全部在原文处加注（`作废（DA66）` / `收编（DA66 → DA64）` / `收编（DA66 → DA65）` / `保持（DA66）`），
+  可用 `grep 'DA66'` 全量定位。
+- 契约登记落在 DA64 的「契约登记」行；契约文件头另加一行指向 DA64 与本清单。
+
+---
+
+## DA67 — L2 切片编号体系 `LS-n` 与 LS-1 立项：D2 例外、片完成=到 M3、错误分类债务（2026-12-06）
+
+依据：用户 2026-12-06 裁定（本轮治理口径）；DA64（L2 = 业务域纵向迁移）；`STAGE-INDEX.md` §2/§3/§4.1；
+`rust-core-boundary-contract.md` §3.2/§5；片设计 `design/l2-slice-memory.md`（§2 范围、§6.1 阶段、§9 待裁定项、
+§10 已落地骨架，**〔已回退，见下方追记〕**）；已落地骨架 `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/NativeMemoryBackend.java`（新，**未跟踪**，**〔已删除，见下方追记〕**）、
+`…/mem/MemoryBlockDB.java`（改，M1 骨架，`L2_NATIVE_BYTES = false`，**〔已回退，见下方追记〕**）。
+
+> **更新（DA67 追记）**：本段「已落地骨架」的表述已作废——用户改口径「L2 先摸底，不着急动手」，
+> 实施者已回退：`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除。
+> `LS-1` 现状为「已立项；摸底中；代码零改动」。原句保留于此以便取证。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **LS 编号体系** | 新增一套**不与既有撞名**的编号 **`LS-n`**（L2 Slice），与 `UC-C1…UC-C4`（内核单元）、`GR-C1…GR-C9`（证据治理）、`CC-C0…CC-C4`（消费侧）、裸 `C1`/`C2`（待决项）**不互替**。登记：`LS-1`、`LS-2`、`LS-3`（后两者「候选，未立项」）。编号表落在 `STAGE-INDEX.md` §4.1，消歧行落在 §2。 |
+| **`LS-1`** | `MemoryManager`（本树无 `MemoryManager` 类，实现是 `MemoryMapDB implements Memory, ProgramDBModule`）/ `ghidra.program.database.mem`：`MemoryBlockDB` 的块字节平面 + `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks`）。当前状态：**已立项；摸底中（代码零改动，骨架已回退）**。 |
+| **`LS-2` / `LS-3`** | `Listing` / `program.database.CodeManager`、`SymbolTable` / `program.database.SymbolManager`：**只占编号，候选未立项**；立项须补「范围 + 前置 + 验收口径来源」并记 DA。 |
+| **片完成判据** | **片不算完成直到 `M3`（表所有权）落地**。阶段划分 `M1` 只读 → `M2` 写 → `M3` 表所有权，逐阶段的判据写在**片设计文档**里（`design/l2-slice-memory.md:103-128`），`STAGE-INDEX.md` 只引用不复述。`M1`/`M2` 是片内进度，不得记为该片完成。 |
+| **「同片」的解释**（答片设计 §9-1） | `STAGE-INDEX.md` §3 准入第 4 条要求「表 + manager + 分析逻辑同片迁移」，该「同片」= **同一片交付内的 `M1`→`M3` 三个阶段**，不要求在同一个 PR 内把表行也下沉。但代价是：**该片在 `M3` 落地前不算完成**，不得拿 `M1`/`M2` 的合入记完成度，也不得据此通过 §3 判据。 |
+| **D2 例外确认**（答片设计 §9-2） | **确认**：C1 已交付的「页/链在 native、块行在 Java」属于 `rust-core-boundary-contract.md` §4-D2（`:112-115`）允许的例外——D2 禁止的是「部分结构 native、部分 Java 但**共享文件写入**」，而本情形中**页与链的所有权已整体归内核**（`UC-C1` 已交付并过契约测试），不存在「同一结构一半一半」。块行（`Memory Blocks` / `Sub Memory Blocks`）整行由 Java 读写，与内核不共享写入面；`M1`/`M2` 期间 native 路径**不得写任何表行**（`design/l2-slice-memory.md:128`）。`M3` 落地后该例外自然消失（表行也归内核）。 |
+| **契约 §5 登记**（答片设计 §9-3） | `rust-core-boundary-contract.md` §5 增行：级别 `LS`、单元 `LS-1` `program/database`（内存块字节与地址映射）、状态「已立项、摸底中（代码零改动）」。**该行只登记编号与状态，不构成契约对 L2 的条款覆盖**；L2 条款是否写入契约仍按 `STAGE-INDEX.md` §5① 判定。同时在 §5 表下注明「`UC-*` 是内核单元、`LS-*` 是业务切片，两者不互替」与「任何 LS 片的 O1–O5 解释写在片设计文档里，不在契约里逐片复制」。 |
+| **与 DA64 的关系** | **DA64 定义 L2 是什么**（业务域纵向迁移、不可拆的片）；**DA67 定义 L2 怎么切片、怎么记编号**（`LS-n` 体系 + `M1`→`M3` 片内阶段 + 完成判据）。DA67 **不改 DA64 的任何结论**（L2 的定义、A6 关闭、L1′ 不再是前置、收益数字不得引用均不变），也不改 DA65 的门禁口径。 |
+
+### 债务登记（本轮只登记，不改代码）
+
+| # | 位置 | 现状 | 权威口径 | 清偿时机 |
+|---|---|---|---|---|
+| 1 | `Ghidra/Framework/DB/src/main/java/db/NativeTableStorage.java:1437-1461` —— `private static void check(Loader lib, int rc, String export) throws IOException` | `GN_E_ILLEGAL_STATE` / `GN_E_INTERNAL` 落入 `default` → `throw new IllegalStateException(text)`（`:1456-1459`）；`GN_E_BAD_HANDLE` → `IllegalStateException("Invalid native table handle")`（`:1449-1450`）；`GN_E_BUFFER_TOO_SMALL` → `IOException`（`:1454-1455`） | 契约 §3.2（`rust-core-boundary-contract.md:69-79`）：`invalid_state` → `AssertException`（可重试）；只有 `io` 允许置粘性 `corruptedState` | **不改代码**。`LS-1` 的 `M3` 打开 `gn_table_*` 之前必须按 §3.2 重写该映射，并补契约 §6.4 的错误码对照用例（先红后绿）。在此之前，新代码一律以 §3.2 为唯一权威（片内 `NativeMemoryBackend.check` 已按 §3.2 写）。 |
+
+### 对片设计文档 §9「需裁定项」的答复范围
+
+- **已答**：§9-1（「同片」= `M1`→`M3`，片完成=到 `M3`）、§9-2（D2 例外确认）、§9-3（契约 §5 增行，只登记不写 O1–O5）、
+  §9-4（错误分类：§3.2 是权威，`NativeTableStorage.check` 是待清偿债务）、§9-6（编号：`LS-n` 由治理侧给，落在 `STAGE-INDEX.md` §4.1）。
+- **未涉及**：§9-5（`NativeAvailability` 不存在）——本 DA 不裁决，D1 的状态查询面仍按 D1 原文待实现。
+
+### 状态
+
+- 已落地：本 DA + `STAGE-INDEX.md`（§2 消歧行、§3 末段完成判据、§4.1 LS 编号表）+ `rust-core-boundary-contract.md` §5（1 行 + 2 条注）。
+- 代码零改动。`LS-1` 现为「已立项；摸底中」：实施者的骨架改动已回退（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），
+  故不存在任何已落地骨架或接线点，亦不得以骨架作为「L2 已开工」的证据（`STAGE-INDEX.md` §1 L2 行仍记「未开工」）。
+- 追记：范围重叠已裁定（见 §4.1 注与 §4 第 1 行指针）——`MemoryBlockDB` 整体归 `LS-1`，`FileBytes` 与索引表留 §4 第 1 行。
+- 追记（债务表附注）：债务表第 1 行末的括注「片内 `NativeMemoryBackend.check` 已按 §3.2 写」随骨架回退失效（该文件已删除）；
+  债务本身与「§3.2 是唯一权威」不变。
+
+> **更新（DA67 追记）**：上列第 2、3 条原为「代码零改动。`LS-1` 的 M1 骨架来自实施者既有改动，**未提交**，且 `L2_NATIVE_BYTES = false` 使其无可达路径——本 DA 不以它作为「L2 已开工」的证据（`STAGE-INDEX.md` §1 L2 行仍记「未开工」）。」与「未裁定：`STAGE-INDEX.md` §4 第 1 行（索引表 + `FileBytes` / `MemoryBlockDB` 字节读路径）与 `LS-1` 在 `MemoryBlockDB` 上的范围重叠，见 §4.1 的「待裁定」注。」
+> 现按用户 2026-12-06 改口径与范围重叠裁定改写；原句保留于此以便取证。

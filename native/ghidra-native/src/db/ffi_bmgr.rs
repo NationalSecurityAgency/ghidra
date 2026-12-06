@@ -1,4 +1,4 @@
-﻿//! `gn_bmgr_*` C ABI — L0 step 4, stage S1.
+//! `gn_bmgr_*` C ABI — L0 step 4, stage S1.
 //!
 //! Thin shims over the native kernel in [`super::bmgr`].  The handle discipline,
 //! the `ffi_body!` guard and the out-pointer checks are copied verbatim from
@@ -24,16 +24,16 @@ use super::ffi_bfile::{monitor_cancelled, GnBuf, GnMonitor};
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 /// Underlying I/O failure.
-const GN_E_IO: i32 = -1;
+pub(crate) const GN_E_IO: i32 = -1;
 /// Cancelled through the `gn_monitor` callback (S3).
 const GN_E_CANCELLED: i32 = -6;
 /// Handle was closed but not disposed.
-const GN_E_CLOSED: i32 = -3;
+pub(crate) const GN_E_CLOSED: i32 = -3;
 /// Handle is currently owned by another in-flight call, or the manager is in a
 /// state the ABI forbids.
-const GN_E_ILLEGAL_STATE: i32 = -7;
+pub(crate) const GN_E_ILLEGAL_STATE: i32 = -7;
 /// Unknown or already-disposed handle.
-const GN_E_BAD_HANDLE: i32 = -100;
+pub(crate) const GN_E_BAD_HANDLE: i32 = -100;
 
 /// Run `$body` (an `i32`-returning block) under `catch_unwind`.
 macro_rules! ffi_body {
@@ -48,8 +48,12 @@ macro_rules! ffi_body {
     };
 }
 
+// Shared with `ffi_chained` so the `gn_chained_*` family runs under the same
+// panic guard instead of a second copy of it.
+pub(crate) use ffi_body;
+
 /// Record an illegal-argument error with `msg` and return `GN_E_ILLEGAL_ARG`.
-fn illegal(msg: &str) -> i32 {
+pub(crate) fn illegal(msg: &str) -> i32 {
     set_err(msg, GN_E_ILLEGAL_ARG);
     GN_E_ILLEGAL_ARG
 }
@@ -72,7 +76,7 @@ pub(crate) fn map_bm(e: BmError) -> i32 {
 }
 
 /// Read a required out-pointer witness; NULL -> `GN_E_ILLEGAL_ARG`.
-fn require_out<T>(p: *mut T) -> Result<*mut T, i32> {
+pub(crate) fn require_out<T>(p: *mut T) -> Result<*mut T, i32> {
     if p.is_null() {
         Err(illegal("null out pointer"))
     } else {
@@ -226,7 +230,7 @@ pub(crate) fn lookup_cell(h: u64) -> Result<Arc<Mutex<Bm>>, i32> {
 /// handles do not serialize against each other and the two locks cannot be taken
 /// in opposite orders.  Concurrent calls on the *same* handle still queue on its
 /// mutex, as `l0-abi-draft.md:227` requires (gate G8).
-fn with_bm<T>(h: u64, f: impl FnOnce(&mut Bm) -> Result<T, i32>) -> Result<T, i32> {
+pub(crate) fn with_bm<T>(h: u64, f: impl FnOnce(&mut Bm) -> Result<T, i32>) -> Result<T, i32> {
     let cell = lookup_cell(h)?;
     let mut bm = lock_bm(&cell);
     if bm.is_disposed() {
@@ -300,8 +304,13 @@ pub extern "C" fn gn_bmgr_close(bm: u64) -> i32 {
         };
         match cell {
             Some(cell) => {
-                lock_bm(&cell).dispose();
-                GN_OK
+                // The teardown always completes; a page the caller still holds
+                // as a zero-copy view is reported as GN_E_ILLEGAL_STATE instead
+                // of leaving a dangling `MemorySegment` behind.
+                match lock_bm(&cell).try_dispose() {
+                    Ok(()) => GN_OK,
+                    Err(e) => map_bm(e),
+                }
             }
             None => closed(),
         }
@@ -327,9 +336,16 @@ pub extern "C" fn gn_bmgr_dispose(bm: u64) -> i32 {
         if let Some(cell) = cell {
             // Wait for the last in-flight call, dispose, then drop the manager
             // exactly once when this `Arc` (the slot's last reference) goes away.
-            lock_bm(&cell).dispose();
+            // A view the caller never returned is reported like in
+            // `gn_bmgr_close`: the slot is already gone, so the handle cannot be
+            // reused, and the code tells the caller its `MemorySegment` died.
+            match lock_bm(&cell).try_dispose() {
+                Ok(()) => GN_OK,
+                Err(e) => map_bm(e),
+            }
+        } else {
+            GN_OK
         }
-        GN_OK
     })
 }
 
@@ -627,14 +643,16 @@ pub extern "C" fn gn_bmgr_release_buffer(
     empty: u8,
 ) -> i32 {
     ffi_body!({
+        // `input` is a caller-owned *input* buffer, not an out parameter, so the
+        // rejection names it as such instead of reusing the out-parameter text.
         if input.is_null() {
-            return illegal("null out pointer");
+            return illegal("null input buffer");
         }
         let b = unsafe { &*input };
         match with_bm(bm, |m| {
             let bs = m.buffer_size().max(0) as usize;
             if b.data.is_null() {
-                return Err(illegal("null out pointer"));
+                return Err(illegal("null input data"));
             }
             if b.data_len as usize != bs {
                 return Err(illegal("Bad buffer size"));
@@ -646,6 +664,119 @@ pub extern "C" fn gn_bmgr_release_buffer(
                 .map_err(map_bm)
         }) {
             Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Pin buffer `id` as a zero-copy view.  On success `out_ptr` / `out_len`
+/// describe the page bytes in the manager's own cache memory and `out_empty` the
+/// page's empty flag.  The page stays locked — and out of the eviction scan —
+/// until `gn_bmgr_unpin_buffer`.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_pin_buffer(
+    bm: u64,
+    id: i32,
+    out_ptr: *mut *mut u8,
+    out_len: *mut i32,
+    out_empty: *mut u8,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_ptr) {
+            return c;
+        }
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        if let Err(c) = require_out(out_empty) {
+            return c;
+        }
+        match with_bm(bm, |m| m.pin_buffer_view(id).map_err(map_bm)) {
+            Ok((ptr, len, empty)) => {
+                unsafe {
+                    *out_ptr = ptr;
+                    *out_len = len as i32;
+                    *out_empty = empty as u8;
+                }
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Release a page pinned by `gn_bmgr_pin_buffer` / `gn_bmgr_create_buffer_view`.
+/// `copied != 0` copies `input`'s bytes back into the page first (the caller had
+/// to materialise the page as a Java array); `copied == 0` means the caller wrote
+/// the page in place, so nothing is copied.
+#[no_mangle]
+pub extern "C" fn gn_bmgr_unpin_buffer(
+    bm: u64,
+    id: i32,
+    copied: u8,
+    input: *const GnBuf,
+    dirty: u8,
+    empty: u8,
+) -> i32 {
+    ffi_body!({
+        // Same top-level witness check as `gn_bmgr_release_buffer`: the input
+        // buffer is only required when the caller materialised the page.
+        // `input` is an *input* buffer here too: only the page bytes cross back,
+        // so a null one is reported as a missing input, not as an out pointer.
+        if copied != 0 && input.is_null() {
+            return illegal("null input buffer");
+        }
+        match with_bm(bm, |m| {
+            let bs = m.buffer_size().max(0) as usize;
+            let data = if copied != 0 {
+                let b = unsafe { &*input };
+                if b.data.is_null() {
+                    return Err(illegal("null input data"));
+                }
+                if b.data_len as usize != bs {
+                    return Err(illegal("Bad buffer size"));
+                }
+                Some(unsafe { std::slice::from_raw_parts(b.data, bs) })
+            } else {
+                None
+            };
+            m.unpin_buffer_view(id, data, dirty != 0, empty != 0)
+                .map_err(map_bm)
+        }) {
+            Ok(()) => GN_OK,
+            Err(c) => c,
+        }
+    })
+}
+
+/// Allocate a new (or recycled) buffer and pin it as a zero-copy view.  The
+/// buffer is dirty until released (BufferMgr.java:1013-1016).
+#[no_mangle]
+pub extern "C" fn gn_bmgr_create_buffer_view(
+    bm: u64,
+    out_id: *mut i32,
+    out_ptr: *mut *mut u8,
+    out_len: *mut i32,
+) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_id) {
+            return c;
+        }
+        if let Err(c) = require_out(out_ptr) {
+            return c;
+        }
+        if let Err(c) = require_out(out_len) {
+            return c;
+        }
+        match with_bm(bm, |m| m.create_buffer_view().map_err(map_bm)) {
+            Ok((id, ptr, len)) => {
+                unsafe {
+                    *out_id = id;
+                    *out_ptr = ptr;
+                    *out_len = len as i32;
+                }
+                GN_OK
+            }
             Err(c) => c,
         }
     })
@@ -1260,6 +1391,27 @@ mod tests {
         assert_eq!(gn_bmgr_close(h), GN_OK);
         assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_CLOSED);
         assert_eq!(last_error(), "buffer manager is closed");
+        assert_eq!(gn_bmgr_dispose(h), GN_OK);
+    }
+
+    #[test]
+    fn ffi_dispose_with_a_live_view_reports_illegal_state() {
+        let h = open_bm(1024, 10);
+        let mut id: i32 = -1;
+        let mut ptr: *mut u8 = std::ptr::null_mut();
+        let mut len: i32 = 0;
+        assert_eq!(
+            gn_bmgr_create_buffer_view(h, &mut id, &mut ptr, &mut len),
+            GN_OK
+        );
+        assert!(!ptr.is_null());
+        assert_eq!(len as usize, buffer_size_of(h));
+
+        // The view the caller never returned is reported, rather than leaving a
+        // `MemorySegment` pointing into a freed cache page.
+        assert_eq!(gn_bmgr_dispose(h), GN_E_ILLEGAL_STATE);
+        assert_eq!(last_error(), format!("Buffer in use: {}", id));
+        // The slot is gone either way, so a repeated dispose finds nothing.
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
     }
 

@@ -5,6 +5,8 @@
 //! * [`bfile`] — native buffer-file handle over [`gbf`] (`LocalBufferFile`).
 //! * [`bmgr`] — native buffer-manager kernel (`BufferMgr`), L0 step 4 / S1.
 //! * [`ffi_bfile`] / [`ffi_bmgr`] — the `gn_bfile_*` / `gn_bmgr_*` C ABI.
+//! * [`ffi_chained`] — the `gn_chained_*` C ABI (C1, M1: `ChainedBuffer` proxy
+//!   surface over [`chained`]).
 //! * [`ffi_version`] — the `gn_version_handler_*` C ABI (read-only `.ver.N.gbf`).
 //! * [`ffi_table`] — the `gn_table_*` C ABI (long-key tables, design §7).
 //! * [`btree`] — persistent long-key B+ tree engine; [`table`] selects it by
@@ -17,6 +19,7 @@ pub mod chained;
 pub mod changemap;
 pub mod ffi_bfile;
 pub mod ffi_bmgr;
+pub mod ffi_chained;
 pub mod ffi_changemap;
 pub mod ffi_recovery;
 pub mod ffi_table;

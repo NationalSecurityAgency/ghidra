@@ -1,0 +1,70 @@
+﻿# l1/zerocopy retime -- 2026-12-06 18:12-18:33 JST, workstation D:\prog\github\ghidra runtime (JDK 25.0.5.8), one fresh project dir per round
+# T2 = l1/zerocopy HEAD 1585f5ff17 (zero-copy + guard), T0 = l1/btree HEAD 8d5541be86 (copy path)
+# order: r1 T2, r2 T0, r3 T2, r4 T0 (interleaved pairs)
+
+=== r1 T2 install ===
+variant=T2
+src_dll=D:\prog\github\ghidra-l1zc\native\ghidra-native\target-l1table\release\ghidra_native.dll
+src_jar=D:\prog\github\ghidra-l1zc\Ghidra\Framework\DB\build\libs\DB.jar
+dll_sha256=A9C91DA8F50FD1CBECD37CF3543DBD3E20D384132D240F657B6CFE7522C3D971
+dll_len=1116160
+jar_sha256=341732D2B443095EB8E5CE63B64F30706B205FAA0F00A21CDAC04064043A24FD
+jar_len=473102
+sm_sha256=0EA0EB74C9B699672924A71FC6E7D9BE221D49B1FE526AF5FAD278322B8EF1CC
+installed_dll_sha256=A9C91DA8F50FD1CBECD37CF3543DBD3E20D384132D240F657B6CFE7522C3D971
+installed_jar_sha256=341732D2B443095EB8E5CE63B64F30706B205FAA0F00A21CDAC04064043A24FD
+install_ok=true
+=== r1 T2 run ===
+r1 variant=T2 exit=0 wall=236.778 java_cpu=345 clock_mean=2017 clock_min=2017 clock_max=2017 handleCalls=18087043 viewReleases=9043515 materialisedReleases=0 B1_OPEN_handleCalls=18080236 tableCalls=12440613 eligible=57 nativeTables=57 active=yes build_id_mismatch=no invalid_state_lines=0 b1=[INFO B1OpenCycleScript.java> B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true (B1OpenCycleScript.java:142)] dispose=[DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18087043 viewReleases=9043515 materialisedReleases=0 viewToArrayBytes=285513106 arrayToViewBytes=70370397 viewScalarReads=77264519 (BufferMgr.java:696) ]
+
+=== r2 T0 install ===
+variant=T0
+src_dll=C:\Users\qiang\AppData\Local\Temp\l1zc\baseline-l1btree\ghidra_native.dll
+src_jar=C:\Users\qiang\AppData\Local\Temp\l1zc\baseline-l1btree\DB.jar
+dll_sha256=D3A46A4AF334B9CADD1E75014C353B675C19F2076D8FCF283017C1DA995CE1B5
+dll_len=1095680
+jar_sha256=712F58B91415F42FA40C837CA37B0C2B185521D869ED98DE851FF11D608A344C
+jar_len=466144
+sm_sha256=0EA0EB74C9B699672924A71FC6E7D9BE221D49B1FE526AF5FAD278322B8EF1CC
+installed_dll_sha256=D3A46A4AF334B9CADD1E75014C353B675C19F2076D8FCF283017C1DA995CE1B5
+installed_jar_sha256=712F58B91415F42FA40C837CA37B0C2B185521D869ED98DE851FF11D608A344C
+install_ok=true
+=== r2 T0 run ===
+r2 variant=T0 exit=0 wall=273.267 java_cpu=412 clock_mean=2017 clock_min=2017 clock_max=2017 handleCalls=18103247 viewReleases=ABSENT materialisedReleases=ABSENT B1_OPEN_handleCalls=18096440 tableCalls=12817247 eligible=57 nativeTables=57 active=yes build_id_mismatch=no invalid_state_lines=0 b1=[INFO B1OpenCycleScript.java> B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true (B1OpenCycleScript.java:142)] dispose=[DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18103247 (BufferMgr.java:656) ]
+
+=== r3 T2 install ===
+variant=T2
+src_dll=D:\prog\github\ghidra-l1zc\native\ghidra-native\target-l1table\release\ghidra_native.dll
+src_jar=D:\prog\github\ghidra-l1zc\Ghidra\Framework\DB\build\libs\DB.jar
+dll_sha256=A9C91DA8F50FD1CBECD37CF3543DBD3E20D384132D240F657B6CFE7522C3D971
+dll_len=1116160
+jar_sha256=F49295D7B182EE40B5A3AE4083D32EE00510945738646002EB0456119D739CDD
+jar_len=473102
+sm_sha256=0EA0EB74C9B699672924A71FC6E7D9BE221D49B1FE526AF5FAD278322B8EF1CC
+installed_dll_sha256=A9C91DA8F50FD1CBECD37CF3543DBD3E20D384132D240F657B6CFE7522C3D971
+installed_jar_sha256=F49295D7B182EE40B5A3AE4083D32EE00510945738646002EB0456119D739CDD
+install_ok=true
+=== r3 T2 run ===
+r3 variant=T2 exit=0 wall=256.604 java_cpu=397 clock_mean=2017 clock_min=2017 clock_max=2017 handleCalls=18093741 viewReleases=9046864 materialisedReleases=0 B1_OPEN_handleCalls=18086934 tableCalls=12710853 eligible=57 nativeTables=57 active=yes build_id_mismatch=no invalid_state_lines=0 b1=[INFO B1OpenCycleScript.java> B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true (B1OpenCycleScript.java:142)] dispose=[DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18093741 viewReleases=9046864 materialisedReleases=0 viewToArrayBytes=285833433 arrayToViewBytes=70370420 viewScalarReads=77283666 (BufferMgr.java:696) ]
+
+=== r4 T0 install ===
+variant=T0
+src_dll=C:\Users\qiang\AppData\Local\Temp\l1zc\baseline-l1btree\ghidra_native.dll
+src_jar=C:\Users\qiang\AppData\Local\Temp\l1zc\baseline-l1btree\DB.jar
+dll_sha256=D3A46A4AF334B9CADD1E75014C353B675C19F2076D8FCF283017C1DA995CE1B5
+dll_len=1095680
+jar_sha256=712F58B91415F42FA40C837CA37B0C2B185521D869ED98DE851FF11D608A344C
+jar_len=466144
+sm_sha256=0EA0EB74C9B699672924A71FC6E7D9BE221D49B1FE526AF5FAD278322B8EF1CC
+installed_dll_sha256=D3A46A4AF334B9CADD1E75014C353B675C19F2076D8FCF283017C1DA995CE1B5
+installed_jar_sha256=712F58B91415F42FA40C837CA37B0C2B185521D869ED98DE851FF11D608A344C
+install_ok=true
+=== r4 T0 run ===
+r4 variant=T0 exit=0 wall=275.509 java_cpu=406 clock_mean=2041 clock_min=2017 clock_max=3601 handleCalls=18098207 viewReleases=ABSENT materialisedReleases=ABSENT B1_OPEN_handleCalls=18091400 tableCalls=12637908 eligible=57 nativeTables=57 active=yes build_id_mismatch=no invalid_state_lines=0 b1=[INFO B1OpenCycleScript.java> B1_RESULT PASS expectNative=true expectNativeTable=true importPhase=true (B1OpenCycleScript.java:142)] dispose=[DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18098207 (BufferMgr.java:656) ]
+
+=== restore ==
+restored: db=373919 dll=439808 sm=4951107
+DB.jar                len=373919  sha256=C345E8A10CA71EF6A9EC95533ECCEFECF8EAAAC25F85C0FB28B04D51505E8489  (original-hashes.json match)
+ghidra_native.dll     len=439808  sha256=4FC2B2802C456D9744C566957794D8FA744E6CDF116C6C6A1E435A90AC6A0C3D  (original-hashes.json match)
+SoftwareModeling.jar  len=4951107 sha256=2E1C75B40F29496E8CEBBB042805F673F53DA2145EBC640CD00913A67ABA9DFC  (original-hashes.json match)
+git -C D:\prog\github\ghidra status --porcelain -> 5 untracked (.agents/ .trae/ bg_1.pid native/ghidra-native/target-l1table/ skills-lock.json)
