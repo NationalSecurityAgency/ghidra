@@ -660,7 +660,10 @@ public class BufferMgr {
 				Msg.debug(BufferMgr.class, "L1-B1 BufferMgr dispose impl=" + impl +
 					" sourceClass=" + (sourceFile == null ? "null" : sourceFile.getClass().getName()) +
 					" handleCalls=" + instanceCalls + " viewReleases=" + viewReleases +
-					" materialisedReleases=" + materialisedReleases);
+					" materialisedReleases=" + materialisedReleases +
+					" viewToArrayBytes=" + DataBuffer.viewToArrayBytes() +
+					" arrayToViewBytes=" + DataBuffer.arrayToViewBytes() +
+					" viewScalarReads=" + DataBuffer.viewScalarReads());
 				removeNativeInstance(this);
 				if (recoveryMgr != null) {
 					if (!keepRecoveryData) {

@@ -20,6 +20,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.zip.*;
 
 import db.Buffer;
@@ -80,6 +81,28 @@ public class DataBuffer implements Buffer, Externalizable {
 	private boolean viewMaterialised;
 	/** True once the buffer was released (detached from its page) by the buffer manager. */
 	private boolean released;
+
+	/*
+	 * Diagnostic: page bytes that still cross into or out of a Java byte array, i.e. the
+	 * copies a view does not avoid.  Reported by BufferMgr on dispose.
+	 */
+	private static final boolean TRACK_CROSSINGS =
+		Boolean.getBoolean("ghidra.db.nativeViewStats");
+	private static final LongAdder VIEW_TO_ARRAY = new LongAdder();
+	private static final LongAdder ARRAY_TO_VIEW = new LongAdder();
+	private static final LongAdder VIEW_SCALAR = new LongAdder();
+
+	public static long viewToArrayBytes() {
+		return VIEW_TO_ARRAY.sum();
+	}
+
+	public static long arrayToViewBytes() {
+		return ARRAY_TO_VIEW.sum();
+	}
+
+	public static long viewScalarReads() {
+		return VIEW_SCALAR.sum();
+	}
 
 	/*
 	 * Big-endian layouts for page views.  A page is a byte string with no alignment
@@ -288,6 +311,7 @@ public class DataBuffer implements Buffer, Externalizable {
 			throws IndexOutOfBoundsException {
 		checkReleased();
 		if (view != null) {
+			if (TRACK_CROSSINGS) { VIEW_TO_ARRAY.add(length); }
 			MemorySegment.copy(view, offset, MemorySegment.ofArray(bytes), dataOffset, length);
 			return;
 		}
@@ -298,6 +322,7 @@ public class DataBuffer implements Buffer, Externalizable {
 	public void get(int offset, byte[] bytes) {
 		checkReleased();
 		if (view != null) {
+			if (TRACK_CROSSINGS) { VIEW_TO_ARRAY.add(bytes.length); }
 			MemorySegment.copy(view, offset, MemorySegment.ofArray(bytes), 0, bytes.length);
 			return;
 		}
@@ -309,6 +334,7 @@ public class DataBuffer implements Buffer, Externalizable {
 		checkReleased();
 		byte[] bytes = new byte[length];
 		if (view != null) {
+			if (TRACK_CROSSINGS) { VIEW_TO_ARRAY.add(length); }
 			MemorySegment.copy(view, offset, MemorySegment.ofArray(bytes), 0, length);
 			return bytes;
 		}
@@ -320,6 +346,7 @@ public class DataBuffer implements Buffer, Externalizable {
 	public byte getByte(int offset) {
 		checkReleased();
 		if (view != null) {
+			if (TRACK_CROSSINGS) { VIEW_SCALAR.increment(); }
 			return view.get(ValueLayout.JAVA_BYTE, offset);
 		}
 		return data[offset];
@@ -329,6 +356,7 @@ public class DataBuffer implements Buffer, Externalizable {
 	public int getInt(int offset) {
 		checkReleased();
 		if (view != null) {
+			if (TRACK_CROSSINGS) { VIEW_SCALAR.increment(); }
 			return view.get(BE_INT, offset);
 		}
 		return ((data[offset] & 0xff) << 24) | ((data[++offset] & 0xff) << 16) |
@@ -339,6 +367,7 @@ public class DataBuffer implements Buffer, Externalizable {
 	public short getShort(int offset) {
 		checkReleased();
 		if (view != null) {
+			if (TRACK_CROSSINGS) { VIEW_SCALAR.increment(); }
 			return view.get(BE_SHORT, offset);
 		}
 		return (short) (((data[offset] & 0xff) << 8) | (data[++offset] & 0xff));
@@ -348,6 +377,7 @@ public class DataBuffer implements Buffer, Externalizable {
 	public long getLong(int offset) {
 		checkReleased();
 		if (view != null) {
+			if (TRACK_CROSSINGS) { VIEW_SCALAR.increment(); }
 			return view.get(BE_LONG, offset);
 		}
 		return (((long) data[offset] & 0xff) << 56) | (((long) data[++offset] & 0xff) << 48) |
@@ -361,6 +391,7 @@ public class DataBuffer implements Buffer, Externalizable {
 		checkReleased();
 		dirty = true;
 		if (view != null) {
+			if (TRACK_CROSSINGS) { ARRAY_TO_VIEW.add(length); }
 			MemorySegment.copy(MemorySegment.ofArray(bytes), dataOffset, view, offset, length);
 			return offset + length;
 		}
@@ -373,6 +404,7 @@ public class DataBuffer implements Buffer, Externalizable {
 		checkReleased();
 		dirty = true;
 		if (view != null) {
+			if (TRACK_CROSSINGS) { ARRAY_TO_VIEW.add(bytes.length); }
 			MemorySegment.copy(MemorySegment.ofArray(bytes), 0, view, offset, bytes.length);
 			return offset + bytes.length;
 		}
