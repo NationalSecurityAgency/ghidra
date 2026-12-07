@@ -234,6 +234,13 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 			side.commit();
 			side.handle.saveAs(file, false, TaskMonitor.DUMMY);
 			assertTrue("the saved database must exist: " + file, file.isFile());
+			// the no-JVM reader (§11.4 item 4) needs a stable fixture; only written when asked
+			String fixture = System.getProperty("ghidra.memrows.fixture");
+			if (fixture != null) {
+				File copy = new File(fixture + "-" + tag + ".bin");
+				java.nio.file.Files.copy(file.toPath(), copy.toPath(),
+					java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
 		}
 		return file;
 	}

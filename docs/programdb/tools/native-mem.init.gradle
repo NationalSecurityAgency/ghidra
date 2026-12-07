@@ -34,6 +34,10 @@ allprojects { p ->
         systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
         systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
         systemProperty 'ghidra.db.nativeMem.enabled', 'true'
+        // optional: let a test write a database fixture for the no-JVM reader
+        if (p.hasProperty('memrowsFixture')) {
+            systemProperty 'ghidra.memrows.fixture', p.memrowsFixture
+        }
 
         t.doFirst {
             def moduleDll = rootProject.file(
