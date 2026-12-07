@@ -19,6 +19,7 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,7 +36,7 @@ import ghidra.app.util.PseudoInstruction;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.lang.*;
-import ghidra.program.model.listing.Program;
+import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.MemoryAccessException;
 import ghidra.util.Msg;
 import ghidra.util.SystemUtilities;
@@ -46,6 +47,8 @@ import ghidra.util.SystemUtilities;
  *
  */
 public class InsertBytesWidget extends ReusableDialogComponentProvider implements KeyListener {
+
+	private static final String LOW_BIT_CODE_MODE_REGISTER_NAME = "LowBitCodeMode";
 
 	// The input text area.  This is a generic JTextArea but displays a textual 'hint' to inform
 	// the user of what type of input is required.
@@ -64,6 +67,12 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 	private InstructionSearchDialog dialog = null;
 
 	private Program program;
+
+	private boolean isLowBitCodeModeProgram;
+	Register lbcmReg;
+	RegisterValue lowBitCodeMode;
+	RegisterValue notLowBitCodeMode;
+	boolean useLowBitCodeMode = false;  // TODO: use false as default in checkbox 
 
 	// Error text to show when the user has entered invalid input.
 	private String errorMsg = "";
@@ -92,6 +101,13 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		this.program = program;
 
 		disassembler = new PseudoDisassembler(program);
+
+		isLowBitCodeModeProgram = PseudoDisassembler.hasLowBitCodeModeInAddrValues(program);
+		if (isLowBitCodeModeProgram) {
+			lbcmReg = program.getProgramContext().getRegister(LOW_BIT_CODE_MODE_REGISTER_NAME);
+			lowBitCodeMode = new RegisterValue(lbcmReg, BigInteger.ONE);
+			notLowBitCodeMode = new RegisterValue(lbcmReg, BigInteger.ZERO);
+		}
 
 		addWorkPanel(createWorkPanel());
 		addApplyButton();
@@ -158,6 +174,9 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		selectionModeWidget = new SelectionModeWidget("Input Mode", this);
 		endianFlipWidget = new EndianFlipWidget("Endianness", this);
 		msgPanel = new MessagePanel();
+
+		//TODO: create setLowBitCodeMode checkbox
+		// use hasLowBitCodeMode global variable to determine whether checkbox is enabled
 
 		JPanel southPanel = new JPanel();
 		southPanel.setLayout(new BorderLayout());
@@ -272,11 +291,26 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 
 		AddressSetView executeSet = program.getMemory().getExecuteSet();
 		AddressSetView initializedAddressSet = program.getMemory().getAllInitializedAddressSet();
-		Address minExecInitAddress = executeSet.findFirstAddressInCommon(initializedAddressSet);
+		Address pseudoDisAddress = executeSet.findFirstAddressInCommon(initializedAddressSet);
 
-		if (minExecInitAddress == null) {
-			msgPanel.setMessageText("No initialized executable memory to pseudo disassemble the " +
-				"pattern.", Messages.ERROR);
+		// get the value of the lowBitCodeMode checkbox to see what mode user wants the bytes to be 
+		// disassembled as
+		if (isLowBitCodeModeProgram) {
+
+			// get the lowBitCodeMode if applicable
+			// TODO: use checkbox setting to set variable using setUseLowBitCodeMode() method 
+			useLowBitCodeMode = getUseLowBitCodeMode();
+
+			if (!isAddressDesiredContext(pseudoDisAddress)) {
+				pseudoDisAddress =
+					findAddressWithDesiredContext(pseudoDisAddress.add(1));
+			}
+		}
+
+		if (pseudoDisAddress == null) {
+			msgPanel.setMessageText("No suitable address to pseudo disassemble the pattern. " +
+				"Either no initialized executable memory or no address with chosed context.",
+				Messages.ERROR);
 			return;
 		}
 
@@ -289,7 +323,7 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 				Byte[] bytearray = new Byte[allBytes.size()];
 				bytearray = allBytes.toArray(bytearray);
 
-				PseudoInstruction instruction = disassembler.disassemble(minExecInitAddress,
+				PseudoInstruction instruction = disassembler.disassemble(pseudoDisAddress,
 					InstructionSearchUtils.toPrimitive(bytearray));
 
 				if (instruction == null) {
@@ -331,6 +365,57 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 
 		// Now add the instructions to the instruction table and display them.
 		dialog.getSearchData().setInstructions(instructions);
+	}
+
+	// if given address either doesn't have tmodeReg set at all or if it is not the same value
+	// as the what the user wants then return false so that another address with
+	/**
+	 * Get the value of the LOW_BIT_CODE_MODE_REGISTER_NAME register at the given address and check 
+	 * against the user's choice of that register setting
+	 * @param address the address to check the register value for
+	 * @return true if the user choice matches the current value, false if register is not set at 
+	 *         all or has different value
+	 */
+	private Boolean isAddressDesiredContext(Address address) {
+
+		BigInteger regValue = program.getProgramContext().getValue(lbcmReg, address, false);
+		if (regValue == null) {
+			return false;
+		}
+
+		// user chose to use low bit code mode (ie treg = 1) and the context for address matched
+		if (useLowBitCodeMode) {
+			// and the context for address matched
+			if (regValue.equals(lowBitCodeMode.getUnsignedValue())) {
+				return true;
+			}
+			// and the context or the address didn't match
+			return false;
+		}
+
+		// user chose not to use low bit code mode (ie treg = 0) and context for  address matched 
+		if (regValue.equals(notLowBitCodeMode.getUnsignedValue())) {
+			return true;
+		}
+		// and the context or the address didn't match
+		return false;
+
+	}
+
+	private Address findAddressWithDesiredContext(Address start) {
+
+		FunctionIterator functions = program.getFunctionManager().getFunctions(start, true);
+		while (functions.hasNext()) {
+			Function function = functions.next();
+			if (function.isExternal()) {
+				continue;
+			}
+			Address address = function.getEntryPoint();
+			if (isAddressDesiredContext(address)) {
+				return address;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -510,6 +595,19 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		else {
 			errorMsg = ERROR_MSG_HEX_INPUT;
 		}
+	}
+
+	public void setUseLowBitCodeMode(boolean setting) {
+		useLowBitCodeMode = setting;
+	}
+
+	/**
+	 * Get the user input lowBitCodeMode setting 
+	 * @return true if lowBitCodeMode checked, false if not, null if disabled due to program
+	 *         not using this mode at all 
+	 */
+	public Boolean getUseLowBitCodeMode() {
+		return useLowBitCodeMode;
 	}
 
 	@Override
