@@ -487,6 +487,9 @@ public class DBHandle {
 		waitingForNewTransaction = false;
 		txStarted = true;
 		txStartingModCount = getModCount();
+		if (TraceSink.isEnabled()) {
+			TraceSink.beginTransaction();
+		}
 		return ++lastTransactionID;
 	}
 
@@ -503,7 +506,11 @@ public class DBHandle {
 	 */
 	public boolean endTransaction(long id, boolean commit) throws IOException {
 		try {
-			return doEndTransaction(id, commit);
+			boolean ended = doEndTransaction(id, commit);
+			if (TraceSink.isEnabled()) {
+				TraceSink.endTransaction(commit);
+			}
+			return ended;
 		}
 		catch (DBRollbackException e) {
 			notifyDbRestored();

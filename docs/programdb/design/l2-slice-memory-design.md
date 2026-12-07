@@ -240,3 +240,15 @@ D8 原文「M2 开始写之前必须先有 C2 设计文档」。裁定为**只�
 5. `:DB:test`、`:SoftwareModeling:test` 不退化（后者基线 1072 tests / 3 已知 Sleigh 失败）。
 
 1–2 是 M3 的主体完成；3–5 是片的完成判据。
+### 11.5 仪器与首测（2026-12-07）
+
+D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一事件的 JSONL，`-Dghidra.db.trace=<path>` 打开，未打开时热路径只读一个静态布尔），抓点全部落在**两引擎共用的那一层**——`Table.getKey()`、`Table.putRecord(DBRecord)`、`Table.deleteRecord(long)`、`Table.rebuild(TaskMonitor)`、`DBHandle.startTransaction()`、`DBHandle.endTransaction(long,boolean)`。单元测试 `db/TraceSinkTest`（关闭不写文件 / 格式与转义 / 目标不可写不抛异常）。
+
+§11.4 第 1 条按「先测仪器」执行，结果分两层：
+
+- **import 级（未通过，但给出了噪声基线）**：四次运行（off/on 各两次）各 2,969,339 事件。同一引擎两遍差 6,988 行（0.24%），跨引擎差 6,791 行（0.23%）——跨引擎差异**不比同引擎噪声大**，说明没有引擎特有的行级偏差；但 import 工作负载本身行级不确定（loader 交错），因此 import 级 trace 不能当判据。
+- **驱动级（通过）**：`MemTableTraceDriver.java` 的固定序列（建块/写字节/改名/改注释/`split`/删块/回滚事务）在两引擎下产出**逐字节相同**的 trace：116 行，sha256 前 16 位同为 `5BEE42627EE20A18`，含 `txnBegin`/`txnEnd`/`rollback` 配平。
+
+证据 `docs/programdb/evidence/l1-mem/20261207-m3-trace-pair/`（`analysis.md` + 两份 116 行 trace + 四次运行日志）。
+
+尚未做：§11.4 第 2 项的 JUnit 化记录级差分、第 3 项（两引擎产出的库互相读回）、第 4 项（Rust 侧无 JVM 读库吐出内存行）。

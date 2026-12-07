@@ -1722,3 +1722,15 @@ DA70 把最终目标定为三种部署形态后，留下两个未决：T3 是否
 
 ### 不动
 `LS-1` 仍在 `M3` 阶段；§10 的 M2-lite 结论不变；C2 的 D1–D8 不改。
+### DA76 行级 trace 的位置、形状与第一份结果（2026-12-07）
+
+### 决定
+1. 仪器落在 `db/TraceSink.java`，抓点在 `Table`/`DBHandle`（两引擎共用层），由 `-Dghidra.db.trace=<path>` 打开，默认完全关闭。
+2. **import 级 trace 不作判据**：同引擎两遍已差 0.24%（6,988/2,969,339 行），跨引擎 0.23%，两者同量级——工作负载本身行级不确定，无法用它证明等价。
+3. M3 的等价判据改为**确定性驱动**（`MemTableTraceDriver.java`）：两引擎 trace 逐字节相同（116 行）。
+
+### 证据
+`docs/programdb/evidence/l1-mem/20261207-m3-trace-pair/`；`:DB:test` 483 tests / 0 failed / 28 skipped。
+
+### 不动
+§11.4 第 2–4 项（JUnit 化记录级差分、两引擎库互读、无 JVM 读库）仍未做；M3 判定不变。
