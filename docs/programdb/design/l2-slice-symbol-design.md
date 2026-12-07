@@ -83,7 +83,7 @@
 1. **`DbCache` 的对象同一性**：Java 侧到处按 `Symbol` 对象引用比较（`getSymbol(id)` 返回**同一个实例**）。
    若行由内核读、实例由 Java 缓存造，身份仍归 Java——与 `MemoryMapDB.nameBlockMap`（`LS-1` §11.7 审计结论）同类。
    本片必须在 M1 写清「谁依赖同一性」（`SymbolDB.equals/hashCode`、`SymbolTable` 的索引、`Listing` 的 label 查询），再决定 M3 的收口方式。
-2. **`Range Map - SCOPE ADDRESSES` 不是普通表**：它是 `db.RangeMap`（`RangeMapDB`/`RangeMapAdapter`）的节点表 + 内存树，自带缓存与 `invalidate` 路径；不能按「一张普通长键表」处理。
+2. ~~**`Range Map - SCOPE ADDRESSES` 不是普通表**~~ **已纠正（§9.5）**：它是一张普通长键表（`Range Map - <name>`，`[To, Value]` 两个 `LongField`）+ **Java 侧 Value 索引**；风险不在行格式，在画区间算法与那条索引。
 3. **符号与引用/代码交界**：符号地址存在 `AddressMap`（`AddressMapDB`），改名会写信 `Label History`，删符号会牵动引用。
    本片**不扩到引用域**（那是 `LS-2` 的邻居），交界处只钉「符号侧该写什么」。
 4. **`Equates` / `Equate References` 在语料里是 0 行**：差分必须靠合成负载，不能靠语料——0 行对 0 行的比较是假通过（`LS-1` 第 4 项踩过这个坑）。
@@ -99,11 +99,11 @@
 0. **（2026-12-08 由第 6 项前置，理由见 DA82）稀疏列「空值」的线上形状**：`Symbols` 的 10 个稀疏列（5–14）在行体里只写有值的项（`db/DBRecordCodec.java:88-110`），而 Java 侧 `getBinaryData(i)` 对空稀疏列返回零值/null 形态；两边摘要因此不同。先对照 `db/DBRecordCodec.java` 与 `db/SparseRecord` 钉死编码，否则符号域的行差分永远差一口气。
 1. ~~谁调用 `SymbolManager` 的哪些方法、各多少次~~ **已答（§9.7，2026-12-08 实测）**：合计 1,201,477 次，
    热路径是 `getSymbol(long)` 42.8 万、`getPrimarySymbol(Address)` 39.4 万、`getSymbols(Namespace)` 19.8 万。
-2. `Symbols` 表的 15 个字段清单与稀疏列分布；`RBTree`/`RangeMap` 节点编码。
-3. `DbCache` 的失效路径全清单（`symbolAdded`/`symbolChanged`/`symbolRemoved` 事件、`invalidateCaches`、`removeSymbolSpecial` 里的 `cache.delete`）。
-4. `LabelHistoryAdapter` 在哪些操作里被写入、写什么。
-5. `NamespaceDB` 的 RangeMap 表结构与缓存。
-6. 测试面：symbol 包现有测试只有 `LibraryUpdaterTest` 一个文件（`Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/symbol/`），M1 必须同时补符号域的差分测试骨架。
+2. ~~`Symbols` 表的 15 个字段清单与稀疏列分布；`RBTree`/`RangeMap` 节点编码~~ **已答（§9.1 + §9.5）**：字段/稀疏分布见 §9.1；符号包不使用 RBTree（grep 0 命中），RangeMap 是普通长键表（§9.5）。
+3. ~~`DbCache` 的失效路径全清单~~ **已答（§9.3）**：29 处 `cache.*` 站点、失效触发与事件扇出顺序已列表。
+4. ~~`LabelHistoryAdapter` 在哪些操作里被写入、写什么~~ **已答（§9.4）**：唯一写入点 `createLabelHistoryRecord`，改名时写「old to new」。
+5. ~~`NamespaceDB` 的 RangeMap 表结构与缓存~~ **已答（§9.5）**：普通长键表 `[To, Value]` + Java Value 索引。
+6. ~~测试面：symbol 包现有测试只有 `LibraryUpdaterTest` 一个文件，M1 必须同时补符号域的差分测试骨架~~ **已答（§9.9）**：headless 驱动 + 两引擎摘要比对已跑通；`M3` 再补「互相读回」与热查询。
 ## 9 侦察结果（2026-12-08，只读；M1 开工前的静态部分）
 
 ### 9.1 `Symbols` 表的真实编码
@@ -140,20 +140,69 @@
 - 索引表本体是 `db.IndexTable` / `db.FieldIndexTable`，键列是 `db.IndexField` → 变长键类，`DBRecordCodec` 的 `useLongKeyNodes()` 为假 → **不在白名单**；`db/NativeTableStorage.java:543-546` 的注释明写这一点（索引背衬表被同一谓词排除）。
 - 推论：**按名字 / 地址 / 父命名空间查符号走的是 Java 索引表，不是 `Symbols` 主表的有序扫描**。所以「`Symbols` 行归内核」**不等于**「符号查询可以脱离 JVM」。终态（T2）必须重新设计索引（Rust 侧 B 树或受控扫描），那是阶段 B 的硬债；本片只负责写清边界并留下判据，**不得**在退出判据里宣称「符号域已脱离 JVM」。
 
-### 9.3 对象同一性是文档化不变量
+### 9.3 对象同一性与缓存失效（`M1` 第 3 项）
 
-- `db/DbObject.java:27-31`：「there should only ever be one instance for a specific database object at any given time」；有效性由 `lastValidModificationCount` 与 `DbCache.getModificationCount()` 比较决定（`DbObject.java:40`；`DbCache.java:201-208` 每次 `invalidate()` 递增 `modificationCount`）。
-- `SymbolManager` 共 **23 处 `cache.*`** 调用（`:679 cache.delete(id)`、`:720`/`:848`/`:946`/`:1022`/`:1199`/`:1516`/`:1777`/`:1835`/`:1940`/`:2002`/`:2129`/`:2291` `getCachedInstance`、`:730`/`:748`/`:2651`/`:2801`/`:2971`/`:3005`/`:3126`/`:3200`/`:3256`/`:3319` `cache.add`、`:3408 cache.delete`、`:1433 cache.invalidate`）。
-- 失效扇出：`SymbolManager.invalidateCache(boolean all)`（`:1429`）由 `ProgramDB` 在事务/undo 边界统一调用（`ProgramDB.java:885-887`、`:1872 managers[i].invalidateCache(all)`）。
-- **判据**：T1 现状下写仍经 `db.Table`，事务边界的失效链是完整的；若将来内核直写页面（绕过 `db.Table`），必须显式驱动这条链，否则 `getCachedInstance` 会交出陈旧对象。
+**同一性其实由 `equals` 兜底，不是引用同一性**：`SymbolDB.equals`（`SymbolDB.java:440-467`）先比 `hasSameId`
+（同 id 且同 `getProgram()`，`:469-474`），否则退回「名字＋地址＋类型＋父符号」的值比较；
+`hashCode` 就是 `(int) key`（`:477-479`）。所以「两个实例代表同一个符号」在语义上是成立的。
 
-### 9.4 `Label History` 编码
+真正依赖**引用**同一性的地方只有两处，都是「这个符号是不是那个命名空间自己的符号」：
+`GhidraClassDB.java:122` `return symbol == gc.symbol;`、`LibraryDB.java:69` `return symbol == lib.symbol;`。
+`M1` 的判据：只要 `getCachedInstance` 的语义不变（同一个 key 交出同一个实例），这两处不受影响；
+若将来由内核直读行、每次新造实例，这两处必须先改成 id 比较。
 
-`LabelHistoryAdapter.java:36-39` 的 `LABEL_HISTORY_SCHEMA`：version **0**、5 字段 `[Address Long, Action Byte, Labels String, User String, Date Long]`，**无稀疏列、无二级索引**；写入入口 `createRecord(long addr, byte actionID, String labelStr)`（`:90`）。
+**缓存与失效的完整清单**（`DbCache<T>` 在 `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/DbCache.java`：
+`add` `:75`、`getCachedInstance(Long)` `:93`、`getIfValid` `:117`、`getRaw` `:133`、`getCachedInstance(DBRecord)` `:151`、
+`delete(long)` `:216`、`delete(List<KeyRange>)` `:185`、`keyChanged` `:228`、`invalidate()` `:201`、
+`getModificationCount()` `:243`；有效性 = `lastValidModificationCount` vs `getModificationCount()`，`DbObject.java:40`）：
 
-### 9.5 命名空间映射不是普通表
+| 触发 | 代码位置 | 对缓存做什么 |
+|---|---|---|
+| 事务/undo 边界统一失效 | `ProgramDB.java:885-887`、`:1872` → `SymbolManager.invalidateCache`（`SymbolManager.java:1429`，内部 `:1433 cache.invalidate()`） | 全部清空（`all=true`）；`all=false` 只转给 `variableStorageMgr` |
+| 移动符号 | `:1450 invalidateCache(true)`（`moveSymbolsAt`） | 全部清空 |
+| 换语言 | `:2216`（`setLanguage`） | 全部清空 |
+| 搬地址区间 / 删地址区间 | `:2313`、`:2483` | 全部清空 |
+| 替换数据类型 | `:2294 cache.invalidate()`（`replaceDataTypes`，`:2291` 先 `symbolDataChanged`） | 全部清空 |
+| 找非主符号时清掉 | `:679 cache.delete(id)`（`findFirstNonPrimarySymbol`） | 删单条 |
+| 删动态符号 | `:3408 cache.delete(key)`（`deleteDynamicSymbol`） | 删单条 |
+| 新建（11 处） | `:730`/`:748`/`:2651`/`:2801`/`:2971`/`:3005`/`:3126`/`:3200`/`:3256`/`:3319` 等 `cache.add` | 插入 |
 
-`NamespaceManager.java:43` `NAMESPACE_MAP_NAME = "SCOPE ADDRESSES"`、`:44 namespaceMap`、`:73 new AddressRangeMapDB(handle, addrMap, lock, NAMESPACE_MAP_NAME, errHandler, …)` → 底层是 **`db.AddressRangeMapDB`**（区间树表，自带节点编码与缓存），清单里显示 9,037 行 / 2 字段。按普通长键表处理会做错。
+**事件扇出**（写操作对外可见的顺序，`M2` 的确定性驱动要按这个顺序断言）：
+新建走 `symbolAdded(Symbol)`（`:1590`）→ `refManager.symbolAdded`（`:1597`）→ `program.symbolAdded(…SYMBOL_ADDED…)`（`:1600`）；
+删除走 `symbolRemoved(…)`（`:1603`）→ `program.symbolChanged(…SYMBOL_REMOVED…)`（`:1613`），
+同时在 `:618`/`:676` 先调 `refManager.symbolRemoved`；改名/换域/主符号状态/源/锚点/数据各自走
+`program.symbolChanged(…SYMBOL_RENAMED / SYMBOL_SCOPE_CHANGED / SYMBOL_PRIMARY_STATE_CHANGED / SYMBOL_SOURCE_CHANGED / SYMBOL_ANCHOR_FLAG_CHANGED / SYMBOL_DATA_CHANGED…)`（`:1535`、`:1539`、`:1545`、`:1550`、`:1555`、`:1560`）。
+
+**判据**：T1 现状下写仍经 `db.Table`，事务边界的失效链是完整的；若将来内核直写页面（绕过 `db.Table`），
+必须显式驱动这条链，否则 `getCachedInstance` 会交出陈旧对象（与 `LS-1` 的 D12 同类）。
+
+### 9.4 `Label History` 编码与写入时机（`M1` 第 4 项）
+
+编码：`LabelHistoryAdapter.java:36-39` 的 `LABEL_HISTORY_SCHEMA`：version **0**、长键、5 字段
+`[Address Long, Action Byte, Labels String, User String, Date Long]`，**无稀疏列、无二级索引**；
+写入入口 `createRecord(long addr, byte actionID, String labelStr)`（`:90`，实现 `LabelHistoryAdapterV0.java:116-124`）。
+
+写入只有一条路上的一个调用点：`SymbolManager.createLabelHistoryRecord(Address address, String oldName, String name, byte actionID)`
+（`SymbolManager.java:1620-1636`）→ `historyAdapter.createRecord(addr, actionID, labelStr)`（`:1630`）。
+要点：地址用 `addrMap.getKey(address, true)` 编成 long 键；`actionID == LabelHistory.RENAME` 时
+`labelStr` 写成 `oldName + " to " + name`（`:1624-1626`）；`User` 列在 `LabelHistoryAdapter` 内部取当前用户名，
+不是在 `SymbolManager` 里拼。结构性动作另有三个入口：`moveSymbolsAt` 的 `historyAdapter.moveAddress`（`:1452`）、
+`deleteAddressRange` 的 `historyAdapter.deleteAddressRange`（`:2485`）、`moveAddressRange` 的
+`historyAdapter.moveAddressRange`（`:2605`）。`M2` 的确定性驱动必须覆盖「改名 → 历史行内容与 Java 逐字节相同」。
+
+### 9.5 `Range Map - SCOPE ADDRESSES` 是普通表 + Java 索引（`M1` 第 5 项，**纠正 §6.2 的猜测**）
+
+`NamespaceManager.java:43` `NAMESPACE_MAP_NAME = "SCOPE ADDRESSES"`、`:44 namespaceMap`、
+`:73 new AddressRangeMapDB(handle, addrMap, lock, NAMESPACE_MAP_NAME, errHandler, …)`。
+底层并不是「区间树节点表」，而是 `AddressRangeMapDB`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/util/AddressRangeMapDB.java`）
+里的**一张普通长键表**：`Range Map - <name>`（`RANGE_MAP_TABLE_PREFIX`，`:74`），
+schema = `new Schema(0, "From", [LongField, valueField], ["To", "Value"])`（`:183-190` 附近），
+且默认**在 Value 列建二级索引**（`INDEXED_COLUMNS = { VALUE_COL }`，`:78`；`getAddressSet(field)` 走
+`rangeMapTable.indexIterator(VALUE_COL, value, value, true)`，`:344`）。
+行语义：键 = 区间起址的编码，`To` = 区间止址的编码，`Value` = 命名空间 id（`NamespaceManager` 传的是 `LongField`）。
+
+结论：行格式不复杂（两个长键列），复杂度全在**画区间算法**（paint/clear/合并）与 Value 索引；
+索引仍留 Java（同 §9.2），所以 `M1` 只下沉「按区间扫描行」这一层，`getAddressSet(namespaceID)` 仍走 Java 索引。
 
 ### 9.6 测试面
 
@@ -209,3 +258,23 @@
 - 同时把本片 `M3` 的出口证据口径升级为「**同一工程、两边摘要相同**」（`dbdump --digest` +
   `TableDigest.java`），比导出几十万行文本更可靠，也更容易复跑。
 - 证据：`docs/programdb/evidence/l1-tables/20261208-0224-table-report-scale/`。
+### 9.9 两引擎符号行等价（`M1` 第 6 项的骨架，2026-12-08）
+
+`Ghidra/Framework/DB/ghidra_scripts/SymbolTraceDriver.java` 在导入后的程序上跑固定序列
+（建 `SYMTRACE_A` → 改名两次 → 建 `SYMTRACE_B` 并删 → 建 `SYMTRACE_C` → 回滚一个建符号事务），
+然后对 `Symbols` 与 `Label History` 全表按 key 升序做 FNV-1a 64 摘要：
+
+| 表 | 行数 | OFF `fnv` | ON `fnv` |
+|---|---|---|---|
+| `Symbols` | 11,487 | `655ed9c8e4bb3fe9` | `655ed9c8e4bb3fe9` |
+| `Label History`（`Address`/`Action`/`Labels` 三列） | 11,502 | `361edc942f37ea37` | `361edc942f37ea37` |
+
+ON 腿四个后端均原生（`L0`/`L1 table`/`L1 chained`/`L1 memory view`，`abi=0x10001`）。
+
+**口径（必须写进 `M3` 判据）**：`Label History` 的 `User` 与 `Date` 两列是当前用户与墙钟时间，
+任何跨运行比较都要把它们排除；第一次用全 5 列比较时两引擎 `fnv` 不同，纯粹是这两列造成的。
+
+**这个骨架还不是 `M3` 判据**：它没有「两引擎各自存盘后互相读回」，也没有覆盖
+`getPrimarySymbol` / `getSymbols(namespace)` 这两条热查询（§9.7）。`M3` 补上这两条即可复用 `LS-1` 的
+`testEitherEngineReadsTheOthersFile` 形状。
+证据：`docs/programdb/evidence/l1-mem/20261208-symbol-trace/`。
