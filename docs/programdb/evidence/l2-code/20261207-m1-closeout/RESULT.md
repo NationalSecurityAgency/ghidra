@@ -28,8 +28,9 @@ cargo test --lib
   :Base:test --tests ghidra.program.database.code.CodeProjectionEquivalenceTest `
              --tests ghidra.program.database.code.CodeProjectionRowEquivalenceTest
 
-# DB 全量
-.\gradlew.bat --offline --console=plain :DB:test
+# DB 全量（native 开关全开 + requireNative=true）
+.\gradlew.bat --offline --console=plain `
+  -I docs/programdb/tools/native-code.init.gradle :DB:test
 
 # 静态检查
 powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/verify-code-m1.ps1
@@ -112,7 +113,8 @@ exit 1
 
 | 套件 | tests | failures | errors | skipped | 证据 |
 |---|---:|---:|---:|---:|---|
-| `:DB:test` 全量 | 506 | 0 | 0 | 47 | `junit-db.txt` |
+| `:DB:test` 全量（native 开关全开） | 516 | 0 | 0 | 19 | `junit-db.txt` |
+| `:DB:test` 全量（默认/Java 基线） | 506 | 0 | 0 | 47 | 本次会话记录 |
 | code 投影 2 类 | 9 | 0 | 0 | 0 | `junit-code.txt` |
 | `cargo test --lib` | 490 | 0 | 0 | 0 | `cargo-test.txt` |
 | `verify-code-m1.ps1` | 6 项 | 0 | — | — | `verify-code-m1.txt` |
