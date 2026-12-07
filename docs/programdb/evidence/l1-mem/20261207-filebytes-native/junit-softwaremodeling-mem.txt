@@ -1,0 +1,16 @@
+:SoftwareModeling:test --tests 'ghidra.program.database.mem.*'
+source: JUnit XML in Ghidra\Framework\SoftwareModeling\build\test-results\test (aggregated 2026-12-07 13:20:38)
+
+class                                                                tests failures errors skipped
+----                                                                 ----- -------- ------ -------
+ghidra.program.database.mem.FileBytesTest                               10        0      0       0
+ghidra.program.database.mem.MemBlockDBTest                              37        0      0       0
+ghidra.program.database.mem.MemoryBlockNativeDifferentialTest            3        0      0       0
+ghidra.program.database.mem.MemoryBlockNativeOutcomeTest                 5        0      0       0
+ghidra.program.database.mem.MemoryBlockNativeReadTest                   10        0      0       0
+ghidra.program.database.mem.MemSliceOracleTest                           5        0      0       0
+
+TOTAL 6 classes: 70 tests, 0 failures, 0 errors, 0 skipped
+
+(console output says BUILD SUCCESSFUL even when tests fail: the test tasks run with
+ ignoreFailures=true, so only these aggregates are evidence.)

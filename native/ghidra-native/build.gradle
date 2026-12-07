@@ -89,8 +89,8 @@ tasks.register('packageNativeRelease') {
         def aggregated = out.listFiles().findAll { it.isFile() && it.name != 'ABI-MANIFEST.txt' && it.name != 'SHA256SUMS.txt' }.sort { it.name }
         def sums = aggregated.collect { sha(it) + '  ' + it.name }
         new File(out, 'SHA256SUMS.txt').text = sums.join('\n') + '\n'
-        def ml = ['Ghidra Native Release - ABI v1 (0x00010000) - A-mode host (Java loads via FFM)',
-                  'abi_version=0x00010000 (major=1 minor=0)',
+        def ml = ['Ghidra Native Release - ABI v1.1 (0x00010001) - A-mode host (Java loads via FFM)',
+                  'abi_version=0x00010001 (major=1 minor=1)',
                   'generated_utc=' + new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC')),
                   'mode=A  host=Java process (headless/GUI); Rust is a loaded library, Java->Rust via FFM downcall; ABI major mismatch or load failure -> WARN + fall back to Java backend (docs/programdb/design/step0-unified-native-kernel.md section 2)',
                   'files:']

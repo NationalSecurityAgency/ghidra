@@ -1,0 +1,14 @@
+# console extract of the switch-on run (full transcript: on-run.txt)
+# runtime lines prove the dll inside D:\prog\github\ghidra is the worktree copy (see source-hashes.json) and that it is ABI 0x10001
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369)
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194)
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeMemoryView.java:225)
+
+# gate markers from the same transcript
+INFO  MemSliceExport.java> MEMSLICE_NATIVE on served=61 nativeBytes=8566392   (MemSliceExport.java:65)
+INFO  MemSliceExport.java> MEMSLICE_FALLBACK 0   (MemSliceExport.java:67)
+INFO  MemSliceExport.java> MEMSLICE_UNREADABLE 0   (MemSliceExport.java:68)
+INFO  MemSliceExport.java> MEMSLICE_DONE D:\prog\github\ghidra-m1b\docs\programdb\evidence\l1-mem\20261207-filebytes-native-gate\mem-slice-on.json 8 8566392   (MemSliceExport.java:69)
+
+# gate verdict printed by run-l1-mem-slice.ps1
+MEM SLICE GATE PASS blocks=8 bytes=8566392

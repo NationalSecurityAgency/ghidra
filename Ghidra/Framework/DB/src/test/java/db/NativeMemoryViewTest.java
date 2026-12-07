@@ -28,10 +28,11 @@ import db.buffers.BufferMgr;
 import generic.test.AbstractGenericTest;
 
 /**
- * Pins the FFM downcall side of the memory sub-block resolver: the 24-byte {@code
- * GnMemSub} encoding, a read that crosses a span seam, the {@code dstOff} argument, the
- * silent clamp at the block end, the mem error namespace and the {@code FileBytes}
- * refusal.
+ * Pins the FFM downcall side of the memory sub-block resolver: the 32-byte {@code
+ * GnMemSub} encoding (including the {@code chain_base} window a {@code FileBytes}
+ * segment carries), a read that crosses a span seam, the {@code dstOff} argument, the
+ * silent clamp at the block end, the mem error namespace, and a {@code FileBytes} read
+ * served from its own chain.
  * <p>
  * Two 64-byte {@code Buffer} chains - {@code 0..63} then {@code 100..163} - are tiled
  * into one 128-byte block, exactly like the Rust test of the same case
@@ -100,39 +101,50 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * The Java side of the ABI layout, asserted as a derivation rather than as three
-	 * unrelated numbers: {@code kind} is one byte, {@code pad} pads it to four,
-	 * {@code chain_id} is an {@code i32} at 4, {@code byte_len} an {@code i64} at 8 and
-	 * {@code block_offset} an {@code i64} at 16, so the struct is 24 bytes and its
-	 * alignment is that of an {@code i64}. The Rust side is
-	 * {@code #[repr(C)] GnMemSub} in {@code native/ghidra-native/src/db/ffi_mem.rs}.
+	 * The Java side of the ABI layout, asserted as a derivation rather than as a list of
+	 * unrelated numbers: {@code kind} is a {@code u32} at 0, {@code chain_id} an {@code
+	 * i32} at 4, {@code byte_len} an {@code i64} at 8, {@code block_offset} a {@code
+	 * u64} at 16 and {@code chain_base} a {@code u64} at 24, so the struct is 32 bytes
+	 * and its alignment is that of a {@code u64}. ABI {@code 0x00010001} widened it from
+	 * the 24-byte v1.0 entry, whose {@code u8} kind plus 3 pad bytes became one {@code
+	 * u32}. The Rust side is {@code #[repr(C)] GnMemSub} in {@code
+	 * native/ghidra-native/src/db/ffi_mem.rs}.
 	 */
 	@Test
 	public void testSubSpecLayoutMatchesTheKernelStruct() {
-		assertEquals("GnMemSub is 24 bytes", 24, NativeMemoryView.SUB_BYTES);
-		assertEquals("an i64 is the widest member", 8, NativeMemoryView.SUB_ALIGN);
+		assertEquals("GnMemSub is 32 bytes", 32, NativeMemoryView.SUB_BYTES);
+		assertEquals("a u64 is the widest member", 8, NativeMemoryView.SUB_ALIGN);
 
-		assertEquals(0, NativeMemoryView.SUB_KIND_OFFSET);
-		assertEquals(3, NativeMemoryView.SUB_PAD_BYTES);
-		assertEquals("kind + pad fill the first word", 4, NativeMemoryView.SUB_CHAIN_ID_OFFSET);
-		assertEquals(NativeMemoryView.SUB_CHAIN_ID_OFFSET + 4, NativeMemoryView.SUB_BYTE_LEN_OFFSET);
+		assertEquals("kind is a u32, not a u8 plus pad", 0, NativeMemoryView.SUB_KIND_OFFSET);
+		assertEquals("kind fills the first word", 4, NativeMemoryView.SUB_CHAIN_ID_OFFSET);
+		assertEquals(NativeMemoryView.SUB_CHAIN_ID_OFFSET + 4,
+			NativeMemoryView.SUB_BYTE_LEN_OFFSET);
 		assertEquals(8, NativeMemoryView.SUB_BYTE_LEN_OFFSET);
 		assertEquals(NativeMemoryView.SUB_BYTE_LEN_OFFSET + 8,
 			NativeMemoryView.SUB_BLOCK_OFFSET);
 		assertEquals(16, NativeMemoryView.SUB_BLOCK_OFFSET);
+		assertEquals(NativeMemoryView.SUB_BLOCK_OFFSET + 8,
+			NativeMemoryView.SUB_CHAIN_BASE_OFFSET);
+		assertEquals(24, NativeMemoryView.SUB_CHAIN_BASE_OFFSET);
 
-		// 1 (kind) + 3 (pad) + 4 (chain_id) + 8 (byte_len) + 8 (block_offset), and the
-		// size is a multiple of the alignment so an array of them keeps the stride.
-		assertEquals(NativeMemoryView.SUB_BYTES, 1 + 3 + 4 + 8 + 8);
+		// 4 (kind) + 4 (chain_id) + 8 (byte_len) + 8 (block_offset) + 8 (chain_base), and
+		// the size is a multiple of the alignment so an array of them keeps the stride.
+		assertEquals(NativeMemoryView.SUB_BYTES, 4 + 4 + 8 + 8 + 8);
 		assertEquals(0, NativeMemoryView.SUB_BYTES % NativeMemoryView.SUB_ALIGN);
 
 		// The record's own fields carry those values in that order, so the encoder
 		// cannot swap two of them without being seen here.
-		SubSpec sub = new SubSpec(KIND_BUFFER, 7, 64, 8);
-		assertEquals(KIND_BUFFER, sub.kind());
+		SubSpec sub = new SubSpec(KIND_FILE_BYTES, 7, 64, 8, 41);
+		assertEquals(KIND_FILE_BYTES, sub.kind());
 		assertEquals(7, sub.chainId());
 		assertEquals(64L, sub.byteLen());
 		assertEquals(8L, sub.blockOffset());
+		assertEquals(41L, sub.chainBase());
+
+		// The convenience overload is the v1.0 shape: a span whose window starts at the
+		// chain's first byte.
+		assertEquals("the 4-argument overload means chainBase 0", 0L,
+			new SubSpec(KIND_BUFFER, 7, 64, 8).chainBase());
 	}
 
 	/**
@@ -259,7 +271,8 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 
 		assertEquals("ok", NativeMemoryView.describe(0));
 		assertEquals("illegal argument", NativeMemoryView.describe(-2));
-		assertEquals("bytes are not in this block", NativeMemoryView.describe(-12));
+		assertEquals("bytes are not served by this image",
+			NativeMemoryView.describe(-12));
 		// -13 is the kernel's "cannot serve it right now"; it must not fall through to
 		// "unknown mem error".
 		String unavailable = NativeMemoryView.describe(-13);
@@ -295,27 +308,31 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A read that touches a {@code FileBytes} span is refused whole with {@code -12}
-	 * after counting the {@code FileBytes} bytes it would have needed (design D4), and
-	 * a read that stays on the {@code Buffer} block is unaffected and leaves the
-	 * counter alone.
+	 * A read that touches a {@code FileBytes} span is served from that span's chain,
+	 * starting at the span's {@code chain_base}, and every byte so taken is counted
+	 * (design D4). A read that stays on the {@code Buffer} block is unaffected and
+	 * leaves the counter alone.
 	 */
 	@Test
-	public void testFileBytesSpansAreCountedThenRefused() {
+	public void testFileBytesSpansAreServedFromTheirChain() throws Exception {
 		attachBufferImage();
+		ChainedBuffer layer = chainOf(200, 0);
 		assertTrue("the FileBytes image must be accepted", view.attach(manager(),
-			BLOCK_FILE_BYTES,
-			new SubSpec[] { new SubSpec(KIND_FILE_BYTES, -1, 16, 0) }));
+			BLOCK_FILE_BYTES, new SubSpec[] {
+				new SubSpec(KIND_FILE_BYTES, layer.getId(), 16, 0, 100) }));
 
 		long before = view.fileBytesHits(manager());
 		byte[] dst = untouched(24);
-		assertEquals("FileBytes bytes are not served by this path", -12,
+		assertEquals("the FileBytes span is served, whole", 16,
 			view.getInto(manager(), BLOCK_FILE_BYTES, 0, dst, 0, 16));
-		assertEquals(-12, view.lastErrorCode());
-		assertEquals("bytes are not in this block",
-			NativeMemoryView.describe(view.lastErrorCode()));
-		assertArrayEquals("the refusal writes nothing", untouched(24), dst);
-		assertEquals("the FileBytes span's own length is counted", before + 16,
+		assertArrayEquals("the bytes come from the chain at chain_base 100",
+			new byte[] { 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112,
+				113, 114, 115 },
+			Arrays.copyOfRange(dst, 0, 16));
+		assertEquals("the bytes past the requested range are untouched", UNTOUCHED,
+			dst[16] & 0xff);
+		assertEquals("", view.lastError());
+		assertEquals("the served FileBytes bytes are counted", before + 16,
 			view.fileBytesHits(manager()));
 
 		byte[] buffers = untouched(8);
@@ -325,6 +342,37 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 		assertArrayEquals(new byte[] { 100, 101, 102, 103 },
 			Arrays.copyOfRange(buffers, 4, 8));
 		assertEquals("a Buffer-only read leaves the counter alone", before + 16,
+			view.fileBytesHits(manager()));
+	}
+
+	/**
+	 * The encode/decode roundtrip of {@code chain_base}: it crosses the ABI as the
+	 * segment's window inside its chain and comes back out as the chain offset the
+	 * kernel seeks to, so a segment at block offset {@code b} reads chain byte {@code
+	 * chainBase + b}. The last read points at chain offset 100 from a block offset of
+	 * 59, which would be 59 in the v1.0 layout that had no {@code chain_base}. The
+	 * segment is 72 bytes long so that the 7-byte read at block offset 59 lands
+	 * inside the block instead of being clamped at 64.
+	 */
+	@Test
+	public void testChainBaseRoundTripsThroughTheImage() throws Exception {
+		ChainedBuffer layer = chainOf(200, 0);
+		assertTrue("the FileBytes image must be accepted", view.attach(manager(),
+			BLOCK_FILE_BYTES, new SubSpec[] {
+				new SubSpec(KIND_FILE_BYTES, layer.getId(), 72, 0, 41) }));
+
+		byte[] head = untouched(8);
+		assertEquals(7, view.getInto(manager(), BLOCK_FILE_BYTES, 0, head, 0, 7));
+		assertArrayEquals("block offset 0 seeks to chain_base", new byte[] { 41, 42, 43, 44,
+				45, 46, 47 }, Arrays.copyOfRange(head, 0, 7));
+		assertEquals(UNTOUCHED, head[7] & 0xff);
+
+		byte[] tail = untouched(8);
+		assertEquals(7, view.getInto(manager(), BLOCK_FILE_BYTES, 59, tail, 0, 7));
+		assertArrayEquals("block offset 59 seeks to chain_base + 59",
+			new byte[] { 100, 101, 102, 103, 104, 105, 106 },
+			Arrays.copyOfRange(tail, 0, 7));
+		assertEquals("a FileBytes read is counted, twice over", 14L,
 			view.fileBytesHits(manager()));
 	}
 
@@ -376,12 +424,23 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	 * @throws IOException if the chain cannot be created
 	 */
 	private ChainedBuffer chain(int first) throws IOException {
-		ChainedBuffer cb = new ChainedBuffer(SPAN_BYTES, false, null, 0, mgr);
-		byte[] data = new byte[SPAN_BYTES];
+		return chainOf(SPAN_BYTES, first);
+	}
+
+	/**
+	 * Create one chain of {@code length} bytes filled with {@code first, first+1, ...}.
+	 * @param length size of the chain in bytes
+	 * @param first content of the chain's byte 0
+	 * @return the chain, kept alive by the caller for the length of the test
+	 * @throws IOException if the chain cannot be created
+	 */
+	private ChainedBuffer chainOf(int length, int first) throws IOException {
+		ChainedBuffer cb = new ChainedBuffer(length, false, null, 0, mgr);
+		byte[] data = new byte[length];
 		for (int i = 0; i < data.length; i++) {
 			data[i] = (byte) (first + i);
 		}
-		assertEquals(SPAN_BYTES, cb.put(0, data));
+		assertEquals(length, cb.put(0, data));
 		return cb;
 	}
 

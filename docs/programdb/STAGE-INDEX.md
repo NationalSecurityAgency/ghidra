@@ -124,7 +124,7 @@
 
 | 编号 | 片（业务域） | 范围 | 当前状态 | 出处 / 片设计 |
 |---|---|---|---|---|
-| `LS-1` | **`MemoryManager`**（实为 `MemoryMapDB`）/ `ghidra.program.database.mem` | ① `MemoryBlockDB` 的块字节平面（`getBytes` / `putBytes` / `getByte` / `putByte`）；② `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks` 两张表，含 `MemoryMapDBAdapter` 的块行编解码与地址→字节映射）；③ 子块载体（`Buffer` / `FileBytes` / `Uninitialized` 等）的读写原语 | **已立项；M1 已交付（2026-12-07，`l1/mem`）**：只读路径 + 开关 + 回退计数；M2/M3 未开工 | `docs/programdb/design/l2-slice-memory.md`（范围 `:25-43`、阶段 `:103-128`、骨架草图 `:177-186`，**骨架未落地**）；内核半侧依赖 `UC-C1`（`rust-core-boundary-contract.md:132-133`） |
+| `LS-1` | **`MemoryManager`**（实为 `MemoryMapDB`）/ `ghidra.program.database.mem` | ① `MemoryBlockDB` 的块字节平面（`getBytes` / `putBytes` / `getByte` / `putByte`）；② `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks` 两张表，含 `MemoryMapDBAdapter` 的块行编解码与地址→字节映射）；③ 子块载体（`Buffer` / `FileBytes` / `Uninitialized` 等）的读写原语 | **已立项；M1 + M1b 已交付（2026-12-07，`l1/mem`）**：M1 = 只读路径 + 开关 + 回退计数；M1b = `FileBytes` 子块读走 original 链（写过的层不路由）。语料闸门实测 **served=61 / nativeBytes=8,566,392 B / 受测读路径覆盖率 100.00 %（nativeBytes ÷ bytesRead）/ fallbackWarnings=0 / 两档 8 块 sha256 零差异**（`docs/programdb/evidence/l1-mem/20261207-filebytes-native-gate/`）；M2/M3 未开工 | `docs/programdb/design/l2-slice-memory.md`（范围 `:25-43`、阶段 `:103-128`、骨架草图 `:177-186`，**骨架未落地**）；M1b 小节 `l2-slice-memory-design.md:100-133`（含实测 §9.1，`:120-133`）；内核半侧依赖 `UC-C1`（`rust-core-boundary-contract.md:132-133`） |
 | `LS-2` | `Listing` / `program.database.CodeManager` | 未勘定 | **候选，未立项** | 排序理由见 §4 第 3 行（`l2-planning-assessment.md:242-252`） |
 | `LS-3` | `SymbolTable` / `program.database.SymbolManager` | 未勘定 | **候选，未立项** | 与 §4 第 2 行「`program/database` 域纵向片」同类，尚未列入 §4 |
 

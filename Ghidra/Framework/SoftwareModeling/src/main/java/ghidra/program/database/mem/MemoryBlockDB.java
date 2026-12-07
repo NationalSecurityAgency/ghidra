@@ -62,6 +62,11 @@ public class MemoryBlockDB implements MemoryBlock {
 	private static final AtomicLong NATIVE_SERVED_READS = new AtomicLong();
 	private static final AtomicLong NATIVE_SERVED_BYTES = new AtomicLong();
 
+	// reads the kernel was not asked to serve because they touch a file-bytes span whose layers
+	// have been written to.  That is an expected gap, not a fault: the bytes still exist, but in
+	// Java.  It is counted apart from the fallback warnings so a test can tell the two apart.
+	private static final AtomicLong FILE_BYTES_SKIPPED = new AtomicLong();
+
 	/** The kernel served the whole request. */
 	static final int NATIVE_OUTCOME_SERVED = 0;
 	/** The request touched bytes that no buffer can hold; read from Java and do not count it. */
@@ -108,6 +113,30 @@ public class MemoryBlockDB implements MemoryBlock {
 	 */
 	static long getNativeServedBytes() {
 		return NATIVE_SERVED_BYTES.get();
+	}
+
+	/**
+	 * Returns how many reads stayed in Java because they touch a file-bytes span that can no longer
+	 * be served from the original chain, on the same process-wide, never-reset basis as
+	 * {@link #getNativeServedReads()}.
+	 * <p>
+	 * A file-bytes span is served from its unmodified chain only while every one of its storage
+	 * layers is untouched.  The moment any byte of any layer is written, the layered chain holds
+	 * the truth and the kernel's view of the original chain is stale, so the read goes to Java.
+	 * That is the expected outcome and it is therefore not a fallback warning.
+	 * 
+	 * @return the number of reads kept in Java because a file-bytes span was written to
+	 */
+	static long getFileBytesSkipped() {
+		return FILE_BYTES_SKIPPED.get();
+	}
+
+	/**
+	 * Counts one read that stayed in Java because a file-bytes span can no longer be served from
+	 * the original chain.
+	 */
+	private static void countFileBytesSkipped() {
+		FILE_BYTES_SKIPPED.incrementAndGet();
 	}
 
 	void refresh(DBRecord lRecord, List<SubMemoryBlock> list) {
@@ -558,8 +587,15 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * Returns whether a range may be served by the kernel.  A span that is uninitialized or
 	 * mapped forces the Java path: the kernel answers an uninitialized span with zeros, which is
 	 * not what the Java path reports, and a mapped span reads through this memory map instead of
-	 * through a buffer.  A file-bytes span also forces the Java path: the kernel holds no bytes
-	 * for it, so routing the read would only pay a downcall and a refusal before the Java read.
+	 * through a buffer.
+	 * <p>
+	 * A file-bytes span is served from the unmodified chain of the file it was cut from, which
+	 * only answers for the bytes that were never overwritten: as soon as any byte of any storage
+	 * layer of that file is written, the layered chain holds the truth and the original chain no
+	 * longer does.  A span that can name no window in the original chains says so by returning
+	 * null from {@link SubMemoryBlock#getNativeSegments()}, and that read stays in Java.  It is
+	 * counted by {@link #getFileBytesSkipped()} rather than as a fallback, because the bytes are
+	 * there and the read is expected to succeed, just not through the kernel.
 	 * 
 	 * @param offset offset of the read within this block
 	 * @param len length of the read
@@ -576,8 +612,12 @@ public class MemoryBlockDB implements MemoryBlock {
 			if (subBlock.getStartingOffset() >= end) {
 				break;
 			}
-			if (subBlock.isMapped() || !subBlock.isInitialized() ||
-				subBlock instanceof FileBytesSubMemoryBlock) {
+			if (subBlock.isMapped() || !subBlock.isInitialized()) {
+				return false;
+			}
+			if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
+				fileBytesSubBlock.getNativeSegments() == null) {
+				countFileBytesSkipped();
 				return false;
 			}
 		}
@@ -636,9 +676,9 @@ public class MemoryBlockDB implements MemoryBlock {
 				NATIVE_SERVED_BYTES.addAndGet(len);
 				return count;
 			case NATIVE_OUTCOME_GAP:
-				// expected gap, not a fault: the kernel adds the file-bytes span lengths to its hit
-				// counter first and then refuses the read, writing nothing; the Java path answers
-				// from the file-bytes source and this read is not counted as a fallback
+				// expected gap, not a fault: the kernel answered that the request lies outside what
+				// the image can serve, writing nothing; the Java path answers it and this read is
+				// not counted as a fallback
 				return -1;
 			default:
 				nativeFaultCode = count;
@@ -763,19 +803,35 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Builds the sub-block image the kernel needs: for every sub-block, its persisted type, the
-	 * native chain that holds its bytes, its length and its offset within this block.
+	 * Builds the sub-block image the kernel needs: for every sub-block, one entry per native
+	 * segment it occupies — its persisted type, the native chain holding its bytes, its length,
+	 * its offset within this block and where its window starts inside that chain.
+	 * <p>
+	 * A file-bytes sub-block can contribute several entries, because the bytes of one sub-block
+	 * may run over more than one storage layer of the file it was cut from and each layer is a
+	 * chain of its own.  A sub-block that can name no window (see
+	 * {@link #canRouteToNative(long, int)}) still contributes exactly one entry, with the chain it
+	 * would use if it had one: the entries must tile this block without a gap, so the layout stays
+	 * decodable, and no read ever reaches that entry because the gate keeps reads of it in Java.
 	 * 
 	 * @return the sub-block specs in offset order
 	 */
 	private NativeMemoryView.SubSpec[] buildNativeImage() {
-		NativeMemoryView.SubSpec[] subs = new NativeMemoryView.SubSpec[subBlocks.size()];
-		for (int i = 0; i < subs.length; i++) {
-			SubMemoryBlock subBlock = subBlocks.get(i);
-			subs[i] = new NativeMemoryView.SubSpec(subBlock.getPersistedSubType(),
-				subBlock.getNativeChainId(), subBlock.getLength(), subBlock.getStartingOffset());
+		List<NativeMemoryView.SubSpec> subs = new ArrayList<>();
+		for (SubMemoryBlock subBlock : subBlocks) {
+			SubMemoryBlock.SubNativeSegment[] segments = subBlock.getNativeSegments();
+			if (segments == null) {
+				segments = new SubMemoryBlock.SubNativeSegment[] {
+					new SubMemoryBlock.SubNativeSegment(subBlock.getPersistedSubType(),
+						subBlock.getNativeChainId(), subBlock.getLength(),
+						subBlock.getStartingOffset(), 0L) };
+			}
+			for (SubMemoryBlock.SubNativeSegment segment : segments) {
+				subs.add(new NativeMemoryView.SubSpec(segment.kind(), segment.chainId(),
+					segment.byteLen(), segment.blockOffset(), segment.chainBase()));
+			}
 		}
-		return subs;
+		return subs.toArray(new NativeMemoryView.SubSpec[0]);
 	}
 
 	/**

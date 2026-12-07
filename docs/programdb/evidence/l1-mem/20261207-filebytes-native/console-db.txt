@@ -1,0 +1,8 @@
+13:08:48 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369)
+13:08:48 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194)
+13:08:51 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369)
+13:08:51 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194)
+13:08:57 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369)
+13:08:57 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194)
+13:09:01 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369)
+13:09:02 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194)
