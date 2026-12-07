@@ -296,3 +296,9 @@ ON 腿四个后端均原生（`L0`/`L1 table`/`L1 chained`/`L1 memory view`，`a
 **「索引代价测量」**——在真实工程上量 `indexIterator` 的调用次数与耗时占比，
 数据出来后再决定是「在本片内保留 Java 索引」还是「在阶段 B 前先做一个原生索引原型」。
 理由：行已经等价了，本片后续所有风险都集中在索引与缓存上，先量它比再补一层差分更有信息量。
+**补记（2026-12-08 03:50，静态阅读）**：`SymbolManager.invalidateCache(boolean all)`（`SymbolManager.java:1429-1436`）
+**不看 `all`**——无论传 `true` 还是 `false` 都执行 `cache.invalidate()`，把整个 `DbCache` 清空。调用方只有
+`ProgramDB.java:885-887`（事务结束时对 SYMBOL/FUNCTION/CODE 三个 manager 强制 `true`）与 `ProgramDB.java:1872`
+（`managers[i].invalidateCache(all)`）。对所有权的影响：**「外部写了符号表」这件事在 Java 侧没有任何增量失效手段，
+只能全清**——这也是 §9.10 说本片值不值得做的一个反证材料：只要 Rust 侧能直写 `Symbols`，Java 每事务结束都会
+丢光整个符号缓存，代价与 `all` 无关。
