@@ -1,0 +1,27 @@
+RED CHECK: the two new FileBytes tests with the feature switched off
+
+The feature was disabled for one run only, by making FileBytesSubMemoryBlock.getNativeSegments()
+return null unconditionally (one-line edit, reverted before the green run):
+    if (layerCount >= 0) {   // was: if (layerCount <= 0 || layerSize <= 0 || fileBytesOffset < 0)
+        return null;
+    }
+
+Command (identical to the green run):
+    .\gradlew.bat --offline --console=plain :SoftwareModeling:test \
+        --tests 'ghidra.program.database.mem.MemoryBlockNativeReadTest' \
+        --tests 'ghidra.program.database.mem.MemoryBlockNativeDifferentialTest' \
+        --init-script docs/programdb/tools/native-managed.init.gradle
+
+Gradle exit code: 0 (BUILD SUCCESSFUL) even though two tests failed - the test tasks run with
+ignoreFailures=true. The failures only show in the JUnit XML:
+
+ghidra.program.database.mem.MemoryBlockNativeDifferentialTest tests=3 failures=1 errors=0 skipped=0
+  X testRandomReadsAgreeWithTheJavaPath: java.lang.AssertionError: the kernel must serve the file-bytes bytes the model expects expected:<7350> but was:<0>
+ghidra.program.database.mem.MemoryBlockNativeReadTest tests=10 failures=1 errors=0 skipped=0
+  X testFileBytesSpanIsServedFromTheOriginalChain: java.lang.AssertionError: every byte of a FileBytes span must come from the kernel expected:<20000> but was:<0>
+
+Both failures are the ones the change exists to remove: with no native window the kernel
+serves zero FileBytes bytes. The other new test (testFileBytesSpanIsNotServedOnceItHasBeenWritten)
+passes in both states by design: it asserts that a written file is NOT served.
+
+Full console log of the red run: red-check.log (kept next to this file).

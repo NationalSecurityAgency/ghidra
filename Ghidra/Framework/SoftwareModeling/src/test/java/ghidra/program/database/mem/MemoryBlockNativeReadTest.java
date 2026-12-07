@@ -157,14 +157,108 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A read that reaches a {@code FileBytes} span never goes to the kernel: the kernel holds no
-	 * bytes for such a span, so the gate keeps the read on the Java path instead of paying a
-	 * downcall and a {@code -12} refusal before the read that answers anyway. The bytes must be
-	 * the ones the Java path answers, the kernel's file-bytes counter must not move, and no image
-	 * may be pushed for the block.
+	 * A {@code FileBytes} span is served from the unmodified chain of the file it was cut from:
+	 * the block window starts at {@code fileBytesOffset} inside the file, and the kernel reads
+	 * that window out of the original chain. Every byte of such a read must come from the kernel,
+	 * the bytes must be the file's bytes, and the read must be neither a gap nor a fault.
+	 * <p>
+	 * The file is deliberately larger than one database buffer, because that is what makes its
+	 * storage layer an indexed chain whose data nodes are allocated one at a time: such a layer
+	 * starts out with none allocated, and only then is the original chain still the truth. A
+	 * window that does not start at the beginning of the file also proves that the block offset
+	 * and the offset inside the chain are not the same number.
 	 */
 	@Test
-	public void testFileBytesSpanIsNotRoutedToTheKernel() throws Exception {
+	public void testFileBytesSpanIsServedFromTheOriginalChain() throws Exception {
+		mem = openMemory(true);
+		byte[] content = sequence(0x11, 0x10000);
+		FileBytes fileBytes = mem.createFileBytes("served.bytes", 0, content.length,
+			new ByteArrayInputStream(content), TaskMonitor.DUMMY);
+		long fileOffset = 40000;
+		int size = 20000;
+		MemoryBlockDB block = (MemoryBlockDB) mem.createInitializedBlock("served.fileBytes",
+			addr(0x2000), fileBytes, fileOffset, size, false);
+		assertEquals(size, block.getSize());
+
+		// the answer the java path would give, read straight out of the file bytes
+		byte[] expected = new byte[size];
+		assertEquals(size, fileBytes.getModifiedBytes(fileOffset, expected, 0, size));
+
+		long hitsBefore = view.fileBytesHits(mgr);
+		long skippedBefore = MemoryBlockDB.getFileBytesSkipped();
+		byte[] actual = new byte[size];
+		assertEquals(size, block.getBytes(0, actual, 0, size));
+		assertArrayEquals("a served FileBytes read must answer the file's own bytes", expected,
+			actual);
+		assertEquals("every byte of a FileBytes span must come from the kernel", (long) size,
+			view.fileBytesHits(mgr) - hitsBefore);
+		assertEquals("a served FileBytes read is not a gap", 0L,
+			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
+		assertEquals("a served FileBytes read is not a fault", 0, block.getNativeFaultCode());
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+
+		// the image the kernel was handed has to be the faithful one
+		byte[] kernel = new byte[size];
+		assertEquals(size, view.getInto(mgr, blockId(block), 0, kernel, 0, size));
+		assertArrayEquals(expected, kernel);
+
+		// one byte out of the same window is served too, and counts as one byte
+		hitsBefore = view.fileBytesHits(mgr);
+		assertEquals("the last byte of the window must be served", expected[size - 1],
+			block.getByte(size - 1));
+		assertEquals(1L, view.fileBytesHits(mgr) - hitsBefore);
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+	}
+
+	/**
+	 * The first write to a file's bytes ends native reads of that whole file: from then on the
+	 * layered chain holds the truth and the kernel, which only has the original chain, would
+	 * answer stale bytes. The read must stay in Java, answer the modified bytes, and be counted
+	 * as an expected gap instead of a fallback fault.
+	 */
+	@Test
+	public void testFileBytesSpanIsNotServedOnceItHasBeenWritten() throws Exception {
+		mem = openMemory(true);
+		byte[] content = sequence(0x21, 0x10000);
+		FileBytes fileBytes = mem.createFileBytes("written.bytes", 0, content.length,
+			new ByteArrayInputStream(content), TaskMonitor.DUMMY);
+		long fileOffset = 40000;
+		int size = 20000;
+		MemoryBlockDB block = (MemoryBlockDB) mem.createInitializedBlock("written.fileBytes",
+			addr(0x4000), fileBytes, fileOffset, size, false);
+
+		byte[] expected = new byte[size];
+		assertEquals(size, fileBytes.getModifiedBytes(fileOffset, expected, 0, size));
+		byte[] before = new byte[size];
+		assertEquals("an untouched file must be served", size, block.getBytes(0, before, 0, size));
+		assertArrayEquals(expected, before);
+
+		fileBytes.putByte(fileOffset + 123, (byte) 0x77);
+		expected[123] = (byte) 0x77;
+
+		long hitsBefore = view.fileBytesHits(mgr);
+		long skippedBefore = MemoryBlockDB.getFileBytesSkipped();
+		byte[] after = new byte[size];
+		assertEquals(size, block.getBytes(0, after, 0, size));
+		assertArrayEquals("a written FileBytes span must answer the modified bytes", expected,
+			after);
+		assertEquals("a written FileBytes span must not reach the kernel", hitsBefore,
+			view.fileBytesHits(mgr));
+		assertEquals("a written FileBytes span is an expected gap, counted once", 1L,
+			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
+		assertEquals("an expected gap is not a fallback fault", 0L,
+			MemoryMapDB.getMemFallbackWarnings());
+		assertEquals("an expected gap is not a fault", 0, block.getNativeFaultCode());
+	}
+
+	/**
+	 * A file whose whole content fits in one database buffer keeps that buffer allocated from the
+	 * moment it is created, so its layered chain is never sparse and the file can never be served
+	 * from the original chain: its reads stay in Java and are counted as expected gaps. The buffer
+	 * span joined to it is still served, and it is that read that pushes the block's image.
+	 */
+	@Test
+	public void testSmallFileBytesAreNeverServed() throws Exception {
 		mem = openMemory(true);
 		FileBytes fileBytes = mem.createFileBytes("joined.bytes", 0, 16,
 			new ByteArrayInputStream(sequence(0x40, 16)), TaskMonitor.DUMMY);
@@ -179,28 +273,26 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		System.arraycopy(filled(16, (byte) 0x5a), 0, expected, 16, 16);
 
 		long hitsBefore = view.fileBytesHits(mgr);
+		long skippedBefore = MemoryBlockDB.getFileBytesSkipped();
 		byte[] actual = new byte[32];
 		assertEquals(32, joined.getBytes(0, actual, 0, actual.length));
 		assertArrayEquals("a FileBytes read must answer what the java path answers", expected,
 			actual);
-		assertEquals("a FileBytes read must not reach the kernel: its counter must not move",
+		assertEquals("a file that fits one buffer can never be served from its original chain",
 			hitsBefore, view.fileBytesHits(mgr));
-		assertEquals("a gated read is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
-		// that read was the one that would have pushed the image: the kernel was never asked, so
-		// it does not know this block
-		assertTrue("a FileBytes read must not push a sub-block image",
-			view.getInto(mgr, blockId(joined), 0, new byte[32], 0, 32) < 0);
+		assertEquals("that read is an expected gap, not a fault", 1L,
+			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 
-		// the same span one byte at a time
-		assertEquals((byte) 0x40, joined.getByte(0));
-		assertEquals((byte) 0x4f, joined.getByte(15));
-		assertEquals("no FileBytes byte may reach the kernel", hitsBefore, view.fileBytesHits(mgr));
-
-		// a read entirely inside the buffer span is still served, and is not counted
+		// the buffer half is still served, and the FileBytes half is still not
+		long hitsAfterGap = view.fileBytesHits(mgr);
 		byte[] tail = new byte[16];
 		assertEquals(16, joined.getBytes(16, tail, 0, tail.length));
 		assertArrayEquals(filled(16, (byte) 0x5a), tail);
-		assertEquals("a served buffer read must not be counted", hitsBefore,
+		assertEquals("a served buffer read must not be counted", hitsAfterGap,
+			view.fileBytesHits(mgr));
+		assertEquals((byte) 0x40, joined.getByte(0));
+		assertEquals("no FileBytes byte may reach the kernel", hitsAfterGap,
 			view.fileBytesHits(mgr));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
