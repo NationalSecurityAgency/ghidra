@@ -48,7 +48,7 @@
 | 2 | `UC-C3`（checkpoint/undo）/`UC-C4`（恢复）已在 Rust | ✔ 已批准并实现 |
 | 3 | D7 事件 trace 可用，且抓点在两引擎共用层（`db/Table`） | ✔ DA76（`3f59f73d11`） |
 | 4 | 「无 JVM 读库」工具可复用 | ✔ DA81（`native_reader` + `dbdump`） |
-| 5 | **消费者契约面清单**（谁调用 `SymbolManager` 的哪些方法、各多少次） | ✘ M1 第一件事 |
+| 5 | **消费者契约面清单**（谁调用 `SymbolManager` 的哪些方法、各多少次） | ✔ 2026-12-08 实测（§9.7） |
 | 6 | 契约里的 L2 条款（本文 §7 提出一行 LS-3 登记） | ✘ 立项时写入 |
 | 7 | **记录编码面清单**（`Symbols` 15 个字段里哪些是稀疏列、`RBTree`/`RangeMap` 节点的编码） | ✘ M1 第一件事 |
 
@@ -97,7 +97,8 @@
 ## 8 待勘定（M1 开工前必须回答，按此顺序）
 
 0. **（2026-12-08 由第 6 项前置，理由见 DA82）稀疏列「空值」的线上形状**：`Symbols` 的 10 个稀疏列（5–14）在行体里只写有值的项（`db/DBRecordCodec.java:88-110`），而 Java 侧 `getBinaryData(i)` 对空稀疏列返回零值/null 形态；两边摘要因此不同。先对照 `db/DBRecordCodec.java` 与 `db/SparseRecord` 钉死编码，否则符号域的行差分永远差一口气。
-1. 谁调用 `SymbolManager` 的哪些方法、各多少次（在 notepad++ 全分析语料上用计数器量）。
+1. ~~谁调用 `SymbolManager` 的哪些方法、各多少次~~ **已答（§9.7，2026-12-08 实测）**：合计 1,201,477 次，
+   热路径是 `getSymbol(long)` 42.8 万、`getPrimarySymbol(Address)` 39.4 万、`getSymbols(Namespace)` 19.8 万。
 2. `Symbols` 表的 15 个字段清单与稀疏列分布；`RBTree`/`RangeMap` 节点编码。
 3. `DbCache` 的失效路径全清单（`symbolAdded`/`symbolChanged`/`symbolRemoved` 事件、`invalidateCaches`、`removeSymbolSpecial` 里的 `cache.delete`）。
 4. `LabelHistoryAdapter` 在哪些操作里被写入、写什么。
@@ -158,9 +159,34 @@
 
 符号包测试只有 `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/symbol/LibraryUpdaterTest.java` 一个文件。`M1` 必须同时补符号域的差分骨架，否则 `M3` 没有可复跑的判据。
 
-### 9.7 仍未回答（`M1` 第一件事）
+### 9.7 消费者清单（已量：只打开 vs 全分析）
 
-消费者清单：谁调用 `SymbolManager` 的哪些方法、各多少次。需要计数探针（`TableReport.java` 同款只读探针改造）。
+用临时计数器（插在 `SymbolManager` 13 个入口的第一行，跑完即回退，代码见证据 README）在
+`notepad++.exe` 上量了两种工作负载：
+
+| 方法 | 只打开 | 全分析 |
+|---|---|---|
+| `getSymbol(long)` | 0 | **428,276** |
+| `getPrimarySymbol(Address)` | 0 | **394,027** |
+| `getSymbols(Namespace)` | 0 | **197,585** |
+| `createMemoryFunctionSymbol` | 0 | 87,049 |
+| `getSymbols(Address)` | 0 | 46,357 |
+| `createLabel(Address, String, Namespace, SourceType)` | 0 | 28,809 |
+| `getSymbols(String)` | 1 | 14,980 |
+| `getSymbolsAsIterator(Address)` | 0 | 4,394 |
+| `getSymbolIterator()` / `getNumSymbols` / `removeSymbolSpecial` / `getUserSymbols` / `getDefinedSymbols` | 0 | 0 |
+| **合计** | **1** | **1,201,477** |
+
+三条判读：
+
+1. **打开路径几乎不碰符号查询**（1 次）⇒ 符号域的收益面只在**分析**，别指望「打开更快」。
+2. 热路径三条（按 id 42.8 万、按地址取主符号 39.4 万、按命名空间列举 19.8 万）合计占 **84%**，
+   且三条都要过 §9.2 说的 Java 私有二级索引 ⇒ `M1` 的「取数路径下沉」必须明确它只消除
+   **取行**这一次跨界，索引仍在 Java；退出判据不得宣称「符号域已脱离 JVM」。
+3. 写路径可观（`createMemoryFunctionSymbol` 8.7 万 + `createLabel` 2.9 万 ≈ 11.6 万次分配/写入），
+   每次都要 `getKey()` 分配记录号（`UC-C2` 的 `D1`），所以 `M2` 的确定性驱动负载要按这个量级设计。
+
+证据：`docs/programdb/evidence/l1-mem/20261208-symbol-consumers/`（`open.txt`、`analysis.txt`、`README.md`）。
 ### 9.8 无 JVM 读取器在真实程序库上的放大验证（2026-12-08，只读）
 
 把 `LS-1` 的「无 JVM 可读」证据从合成库（324 行）放大到一个**全分析真实工程**

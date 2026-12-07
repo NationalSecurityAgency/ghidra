@@ -1,0 +1,265 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (2060 ms)   (ClassSearcher.java:135) 
+INFO  Headless startup complete (4227 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating temporary project: D:\prog\github\ghidra\build\l1-symbol-probe\symprobe   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra\build\l1-symbol-probe\symprobe   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 643ms (247ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  TLS callbacks at 140452658   (TLSDirectory.java:87) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2a000, Size: 0x5a38). Could be a file-only data directory.   (DataDirectory.java:71) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Invalid or missing function at 180098100   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1800c4580   (TLSDirectory.java:87) 
+INFO  TLS callbacks at 1801479e0   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18015e3a0   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1801bd870   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2b000, Size: 0x2c40). Could be a file-only data directory.   (DataDirectory.java:71) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x31000, Size: 0x5be8). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 1800e48a8   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+INFO  TLS callbacks at 1800af9d8   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800c3808   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180647f08   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18073165c   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180040e80   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800d5a7c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0xb000, Size: 0x2798). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 18022f248   (TLSDirectory.java:87) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  ANALYZING all memory and code: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1058) 
+WARN  Ignoring leading '_' chars on no-return name '___raise_securityfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+WARN  Ignoring leading '_' chars on no-return name '___report_rangecheckfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+INFO  Unable to find DWARF information, skipping DWARF analysis   (DWARFAnalyzer.java:89) 
+INFO  Skipping PDB processing: missing PDB information in program metadata   (PdbAnalyzerCommon.java:128) 
+INFO  Packed database cache: C:\Users\qiang\AppData\Local\ghidra\packed-db-cache   (PackedDatabaseCache.java:64) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+WARN  Decompiling 140081c10: Unable to read bytes at ram:20ccccccc   (DecompileCallback.java:176) 
+WARN  Decompiling 1401dcee0, pcode error at 1401dd3bf: Unable to resolve constructor at 1401dd3bf   (DecompileCallback.java:235) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: void (__cdecl *)(void * __ptr64)   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: void (__cdecl *)(void * __ptr64)   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+WARN  Decompiling 1401dcb2d: Unable to read bytes at ram:142020000   (DecompileCallback.java:176) 
+WARN  Decompiling 1401dcb2d, pcode error at 14000000c: Unable to resolve constructor at 14000000c   (DecompileCallback.java:235) 
+WARN  Decompiling 1401dcb2d, pcode error at 140020201: Unable to resolve constructor at 140020201   (DecompileCallback.java:235) 
+INFO  Applied data type archive: windows_vs12_64   (ApplyDataArchiveAnalyzer.java:112) 
+DEBUG Failed to create variable (instruction at 1400afd84, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042bfc7, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402bf2d6, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042edd7, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ed97, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ee64, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ee04, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042eeac, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14005e0ad, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400020cb, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402522b4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140252394, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14024a3a3, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402524e8, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14024a592, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14025189f, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251959, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251a19, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251eb4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140415e64, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14005de5d, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140415ed4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402311a0, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400016fe, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400b8875, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140264134, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+INFO  -----------------------------------------------------
+    ASCII Strings                              1.486 secs
+    Apply Data Archives                        0.809 secs
+    Call Convention ID                         0.190 secs
+    Call-Fixup Installer                       0.070 secs
+    Create Address Tables                      1.568 secs
+    Create Address Tables - One Time           4.221 secs
+    Create Function                            0.023 secs
+    DWARF                                      0.004 secs
+    Data Reference                             5.260 secs
+    Decompiler Switch Analysis                59.861 secs
+    Demangler Microsoft                        0.326 secs
+    Disassemble                                0.181 secs
+    Disassemble Entry Points                  66.683 secs
+    Embedded Media                             0.181 secs
+    External Entry References                  0.000 secs
+    Function ID                                0.045 secs
+    Function Start Search                      0.520 secs
+    Non-Returning Functions - Discovered       0.568 secs
+    Non-Returning Functions - Known            0.060 secs
+    PDB Universal                              0.002 secs
+    Reference                                  1.546 secs
+    Scalar Operand References                  4.711 secs
+    Shared Return Calls                        0.877 secs
+    Source Language Support                    0.011 secs
+    Stack                                      6.277 secs
+    Subroutine References                      1.774 secs
+    Subroutine References - One Time           0.043 secs
+    Variadic Function Signature Override       1.250 secs
+    Windows x86 PE Exception Handling          2.168 secs
+    Windows x86 PE RTTI Analyzer              12.529 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.025 secs
+    WindowsResourceReference                   0.532 secs
+    x86 Constant Reference Analyzer            8.608 secs
+-----------------------------------------------------
+     Total Time   182 secs
+-----------------------------------------------------
+   (AutoAnalysisManager.java:1271) 
+INFO  REPORT: Analysis succeeded for file: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1068) 
+INFO  REPORT: Execute script: SymbolProbe.java    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\SymbolProbe.java   (HeadlessAnalyzer.java:594) 
+INFO  SymbolProbe.java> PROBE getSymbol(id) 428276   (SymbolProbe.java:16) 
+INFO  SymbolProbe.java> PROBE getPrimarySymbol(addr) 394027   (SymbolProbe.java:16) 
+INFO  SymbolProbe.java> PROBE getSymbols(namespace) 197585   (SymbolProbe.java:16) 
+INFO  SymbolProbe.java> PROBE createMemoryFunctionSymbol 87049   (SymbolProbe.java:16) 
+INFO  SymbolProbe.java> PROBE getSymbols(addr) 46357   (SymbolProbe.java:16) 
+INFO  SymbolProbe.java> PROBE createLabel(ns) 28809   (SymbolProbe.java:16) 
+INFO  SymbolProbe.java> PROBE getSymbols(name) 14980   (SymbolProbe.java:16) 
+INFO  SymbolProbe.java> PROBE getSymbolsAsIterator(addr) 4394   (SymbolProbe.java:16) 
+INFO  ANALYZING changes made by post scripts: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1137) 
+INFO  REPORT: Post-analysis succeeded for file: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1145) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:728) 
+INFO  /notepad++.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /notepad++.exe (symprobe:/notepad++.exe)   (HeadlessAnalyzer.java:1636) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
