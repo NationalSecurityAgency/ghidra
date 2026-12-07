@@ -15,7 +15,7 @@
  */
 package ghidra.file.formats.apple.apfs;
 
-import ghidra.file.formats.apple.apfs.APFSDecmpfs.Header;
+import ghidra.file.formats.apple.decmpfs.Decmpfs.Header;
 
 /// Metadata about a file or directory stored in the [APFSFileSystem] index.
 ///

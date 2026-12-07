@@ -23,6 +23,8 @@ import ghidra.app.util.bin.*;
 import ghidra.file.formats.apple.dmg.UDIFImage;
 import ghidra.file.formats.apple.dmg.UDIFPartitionByteProvider;
 import ghidra.file.formats.apple.dmg.UDIFImage.Partition;
+import ghidra.file.formats.apple.partition.DiskPartitions;
+import ghidra.file.formats.apple.partition.DiskPartitions.DiskPartition;
 import ghidra.formats.gfilesystem.*;
 import ghidra.formats.gfilesystem.factory.GFileSystemFactoryByteProvider;
 import ghidra.formats.gfilesystem.factory.GFileSystemProbeByteProvider;
@@ -34,7 +36,7 @@ import ghidra.util.task.TaskMonitor;
 /// Handles:
 ///
 /// - raw APFS containers (eg. the .dmg files found in iOS ipsw files)
-/// - raw disk images with a GPT partition table that contains an APFS partition
+/// - raw disk images with a GPT or APM partition table that contains an APFS partition
 /// - UDIF disk images (compressed or uncompressed .dmg files created by hdiutil) that
 ///   contain an APFS partition
 public class APFSFileSystemFactory
@@ -50,17 +52,6 @@ public class APFSFileSystemFactory
 	private static final Map<ByteProvider, Optional<Partition>> UDIF_APFS_PARTITIONS =
 		Collections.synchronizedMap(new WeakHashMap<>());
 
-	private static final byte[] GPT_SIGNATURE = "EFI PART".getBytes();
-	private static final int[] GPT_SECTOR_SIZES = { 512, 4096 };
-	private static final int GPT_MAX_ENTRIES = 256;
-	private static final int GPT_MIN_ENTRY_SIZE = 128;
-
-	/// Location of a GPT partition.
-	///
-	/// @param offset offset of the partition in the disk image
-	/// @param length length of the partition
-	record GPTPartition(long offset, long length) {}
-
 	@Override
 	public boolean probe(ByteProvider byteProvider, FileSystemService fsService,
 			TaskMonitor monitor) throws IOException, CancelledException {
@@ -70,7 +61,7 @@ public class APFSFileSystemFactory
 		if (isUDIFWithAPFS(byteProvider)) {
 			return true;
 		}
-		return findGPTAPFSPartition(byteProvider) != null;
+		return findPartitionedAPFSContainer(byteProvider) != null;
 	}
 
 	/// {@return true if the specified provider is a UDIF (.dmg) image that has an APFS partition}
@@ -105,7 +96,7 @@ public class APFSFileSystemFactory
 	public APFSFileSystem create(FSRLRoot targetFSRL, ByteProvider byteProvider,
 			FileSystemService fsService, TaskMonitor monitor)
 			throws IOException, CancelledException {
-		// Unwrap the UDIF image and/or GPT partition table to reach the APFS container.  The
+		// Unwrap the UDIF image and/or partition table to reach the APFS container.  The
 		// outer providers are handed to the file system to be closed along with the container.
 		ByteProvider containerProvider = byteProvider;
 		List<ByteProvider> outerProviders = new ArrayList<>();
@@ -116,7 +107,7 @@ public class APFSFileSystemFactory
 				containerProvider = getUDIFPartition(containerProvider);
 			}
 			if (!APFSContainer.isContainer(containerProvider)) {
-				GPTPartition partition = findGPTAPFSPartition(containerProvider);
+				DiskPartition partition = findPartitionedAPFSContainer(containerProvider);
 				if (partition == null) {
 					throw new IOException("Unable to find APFS container");
 				}
@@ -179,79 +170,17 @@ public class APFSFileSystemFactory
 		return null;
 	}
 
-	/// {@return the GPT partition that contains an APFS container, or null if not found}
+	/// {@return the partition (found in a GPT or APM partition table) that contains an APFS
+	/// container, or null if not found}
+	///
+	/// The partition type isn't checked, instead each partition is probed for an APFS
+	/// container superblock.
 	///
 	/// @param provider [ByteProvider] containing a disk image
-	static GPTPartition findGPTAPFSPartition(ByteProvider provider) {
-		for (int sectorSize : GPT_SECTOR_SIZES) {
-			try {
-				GPTPartition result = findGPTAPFSPartition(provider, sectorSize);
-				if (result != null) {
-					return result;
-				}
-			}
-			catch (IOException e) {
-				// ignore, try next
-			}
-		}
-		return null;
-	}
-
-	/// Searches the GPT partition entries for an APFS container.  The GPT header is in LBA 1:
-	/// ```
-	/// gpt_header {
-	///    0  char    signature[8];           // "EFI PART"
-	///       ...
-	///   72  uint64  partition_entry_lba;    // first sector of the partition entry array
-	///   80  uint32  num_partition_entries;
-	///   84  uint32  partition_entry_size;
-	///       ...
-	/// }
-	///
-	/// gpt_partition_entry {
-	///    0  guid_t  partition_type_guid;
-	///   16  guid_t  unique_partition_guid;
-	///   32  uint64  starting_lba;
-	///   40  uint64  ending_lba;             // inclusive
-	///   48  uint64  attributes;
-	///   56  char16  partition_name[36];
-	/// }
-	/// ```
-	/// The partition type guid isn't checked, instead each partition is probed for an APFS
-	/// container superblock.
-	private static GPTPartition findGPTAPFSPartition(ByteProvider provider, int sectorSize)
-			throws IOException {
-		if (provider.length() < sectorSize * 2L) {
-			return null;
-		}
-		BinaryReader br = new BinaryReader(provider, true);
-		if (!Arrays.equals(br.readByteArray(sectorSize, GPT_SIGNATURE.length), GPT_SIGNATURE)) {
-			return null;
-		}
-		long entriesLBA = br.readLong(sectorSize + 72); // partition_entry_lba
-		int entryCount = br.readInt(sectorSize + 80); // num_partition_entries
-		entryCount = Math.min(entryCount, GPT_MAX_ENTRIES);
-		int entrySize = br.readInt(sectorSize + 84); // partition_entry_size
-		if (entrySize < GPT_MIN_ENTRY_SIZE || entriesLBA <= 0) {
-			return null;
-		}
-		for (int i = 0; i < entryCount; i++) {
-			long entryOfs = entriesLBA * sectorSize + (long) i * entrySize;
-			if (entryOfs + entrySize > provider.length()) {
-				break;
-			}
-			long firstLBA = br.readLong(entryOfs + 32); // starting_lba
-			long lastLBA = br.readLong(entryOfs + 40); // ending_lba
-			if (firstLBA <= 0 || lastLBA < firstLBA) {
-				continue;
-			}
-			long offset = firstLBA * sectorSize;
-			long length = (lastLBA - firstLBA + 1) * sectorSize;
-			if (offset + length > provider.length()) {
-				length = provider.length() - offset;
-			}
-			if (length > 0 && APFSContainer.isContainer(provider, offset)) {
-				return new GPTPartition(offset, length);
+	static DiskPartition findPartitionedAPFSContainer(ByteProvider provider) {
+		for (DiskPartition partition : DiskPartitions.read(provider)) {
+			if (APFSContainer.isContainer(provider, partition.offset())) {
+				return partition;
 			}
 		}
 		return null;

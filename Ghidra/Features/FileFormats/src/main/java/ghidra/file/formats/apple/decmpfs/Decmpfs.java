@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package ghidra.file.formats.apple.apfs;
+package ghidra.file.formats.apple.decmpfs;
 
 import static ghidra.file.formats.lzfse.LzfseFileSystemFactory.*;
 
@@ -21,9 +21,6 @@ import java.io.*;
 import java.util.Arrays;
 
 import ghidra.app.util.bin.*;
-import ghidra.file.formats.apple.apfs.APFSVolume.Xattr;
-import ghidra.file.formats.apple.decmpfs.DecmpfsConstants;
-import ghidra.file.formats.apple.xattr.XattrConstants;
 import ghidra.file.formats.lzfse.LzfseCliToolWrapper;
 import ghidra.file.formats.zlib.ZLIB;
 import ghidra.util.LittleEndianDataConverter;
@@ -33,8 +30,8 @@ import ghidra.util.task.TaskMonitor;
 /// Decompresses files that use HFS+/APFS transparent compression ("decmpfs").
 ///
 /// The compressed data is either stored in the "com.apple.decmpfs" extended attribute (after
-/// a 16 byte header), or in the "com.apple.ResourceFork" extended attribute, split into 64KiB
-/// chunks.
+/// a 16 byte header), or in the file's resource fork (the "com.apple.ResourceFork" extended
+/// attribute in APFS), split into 64KiB chunks.
 /// ```
 /// decmpfs_disk_header {                     // little endian
 ///    0  uint32  compression_magic;          // 'fpmc'
@@ -45,7 +42,7 @@ import ghidra.util.task.TaskMonitor;
 /// ```
 /// See `decompressZlibRsrc()` and `decompressLzRsrc()` for the layout of the
 /// resource fork.
-public class APFSDecmpfs {
+public class Decmpfs {
 	private static final int DECMPFS_HEADER_SIZE = 16;
 	private static final int CHUNK_SIZE = 64 * 1024;
 
@@ -65,47 +62,53 @@ public class APFSDecmpfs {
 	/// @param attrData bytes of the decmpfs attribute (including the header)
 	public record Header(int compressionType, long uncompressedSize, byte[] attrData) {}
 
-	/// {@return the decmpfs [Header] of an inode, or null if the inode isn't compressed or
-	/// has a bad header}
+	/// Supplies the resource fork of a compressed file.
+	@FunctionalInterface
+	public interface ResourceForkSupplier {
+		/// {@return a [ByteProvider] containing the resource fork, owned by the caller}
+		///
+		/// @throws IOException if the file has no resource fork or error reading
+		ByteProvider get() throws IOException;
+	}
+
+	/// {@return the decmpfs [Header] parsed from the bytes of a "com.apple.decmpfs" extended
+	/// attribute, or null if the bytes aren't a valid header}
 	///
-	/// @param volume [APFSVolume]
-	/// @param inode [APFSInode]
-	/// @throws IOException if error reading
-	public static Header getHeader(APFSVolume volume, APFSInode inode) throws IOException {
-		if (!inode.isCompressed()) {
-			return null;
-		}
-		Xattr xattr = volume.getXattr(inode.getId(), XattrConstants.DECMPFS_XATTR_NAME);
-		if (xattr == null) {
-			return null;
-		}
-		byte[] data = volume.getXattrBytes(xattr);
-		if (data.length < DECMPFS_HEADER_SIZE) {
+	/// @param attrData bytes of the extended attribute
+	public static Header parseHeader(byte[] attrData) {
+		if (attrData == null || attrData.length < DECMPFS_HEADER_SIZE) {
 			return null;
 		}
 		byte[] magic = DecmpfsConstants.DECMPFS_MAGIC_BYTES;
-		if (!Arrays.equals(data, 0, magic.length, magic, 0, magic.length)) {
+		if (!Arrays.equals(attrData, 0, magic.length, magic, 0, magic.length)) {
 			return null;
 		}
-		BinaryReader reader = new BinaryReader(new ByteArrayProvider(data), true);
-		// compression_type, uncompressed_size
-		return new Header(reader.readInt(4), reader.readLong(8), data);
+		BinaryReader reader = new BinaryReader(new ByteArrayProvider(attrData), true);
+		try {
+			// compression_type, uncompressed_size
+			return new Header(reader.readInt(4), reader.readLong(8), attrData);
+		}
+		catch (IOException e) {
+			return null; // can't happen, length was checked
+		}
 	}
 
-	private final APFSVolume volume;
-	private final APFSInode inode;
 	private final Header header;
+	private final ResourceForkSupplier resourceForkSupplier;
+	private final String description;
 	private final boolean isLzvn;
 
-	/// Creates a decompressor for the specified inode.
+	/// Creates a decompressor for a compressed file.
 	///
-	/// @param volume [APFSVolume]
-	/// @param inode [APFSInode]
-	/// @param header [Header] of the inode
-	public APFSDecmpfs(APFSVolume volume, APFSInode inode, Header header) {
-		this.volume = volume;
-		this.inode = inode;
+	/// @param header [Header] of the file
+	/// @param resourceForkSupplier [ResourceForkSupplier] of the file's resource fork, only
+	/// used for the compression types that store data in the resource fork
+	/// @param description description of the file, used in error messages
+	public Decmpfs(Header header, ResourceForkSupplier resourceForkSupplier,
+			String description) {
 		this.header = header;
+		this.resourceForkSupplier = resourceForkSupplier;
+		this.description = description;
 		this.isLzvn = header.compressionType() == CMP_LZVN_ATTR ||
 			header.compressionType() == CMP_LZVN_RSRC;
 	}
@@ -145,20 +148,17 @@ public class APFSDecmpfs {
 				decompressLzRsrc(os, monitor);
 				break;
 			default:
-				throw new IOException("Unsupported decmpfs compression type %d for inode %d"
-						.formatted(header.compressionType(), inode.getId()));
+				throw new IOException("Unsupported decmpfs compression type %d for %s"
+						.formatted(header.compressionType(), description));
 		}
 	}
 
 	private ByteProvider getResourceFork() throws IOException {
-		Xattr xattr = volume.getXattr(inode.getId(), XattrConstants.RESOURCE_XATTR_NAME);
-		if (xattr == null) {
-			throw new IOException("Missing resource fork for compressed inode " + inode.getId());
+		ByteProvider result = resourceForkSupplier.get();
+		if (result == null) {
+			throw new IOException("Missing resource fork for compressed file " + description);
 		}
-		if (xattr.embeddedData() != null) {
-			return new ByteArrayProvider(xattr.embeddedData());
-		}
-		return volume.getDataStreamProvider(xattr.dstreamId(), xattr.dstreamSize(), null);
+		return result;
 	}
 
 	/// Decompresses zlib chunks stored in a classic Mac resource fork.  The resource fork header
