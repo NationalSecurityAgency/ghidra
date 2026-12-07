@@ -195,9 +195,14 @@ exit 1
 
 1. **表语义契约**：新表实现必须自己保证 `getKey()` 的键分配、`rebuild()` 的全表扫描与
    maxKey/`recordCount` 写回、记录计数持久化；不得依赖 Java `Table` 门面的现有实现。
-   同时复核 `Table.rebuild()` 中 maxKey 比较方向（当前保存较小键，见上节第 1 条）。
+   `Table.rebuild()` 的 maxKey 比较方向已按 **DA79 只登记不修**：现状是保存较小键，依赖
+   rebuild 修复 maxKey 的场景可能分配出已占用的键；`isConsistent()` 不校验 maxKey。
+   新栈动该路径前必须先写失败用例（`maxKey` 偏低 → rebuild → 断言真实最大值），红后再改。
 2. **引擎侧判据**：若 M3 需要证明引擎内部等价，必须由引擎侧 trace 或引擎内部 JUnit 提供；
    `Table` 级 `TraceSink` 与本次行快照都只到适配器/可观察结果层。
 3. **唯一白名单裁决点**：新栈的 schema/键类型资格判断应收敛到
    `NativeTableStorage.isWhitelisted`，code 层不得再生一套。
-4. **`TableFactory` 三文件**：本仓与全部本地分支均不存在，归属判定待提供路径/分支。
+4. **`TableFactory` 三文件**：已按 **DA78** 做只读全机/全分支搜索（13 个 worktree、17 个本地
+   分支，文件名与引用都查了），**本机与本仓全部分支均无，待提供路径**；不按命名猜归属。
+
+> 上述两条（DA78/DA79）写入 `docs/programdb/decision-log.md`，均为收尾裁定，不改产品代码。

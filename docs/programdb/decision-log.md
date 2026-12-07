@@ -1854,3 +1854,63 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 - 合并后：ABI 采用 master 的 `0x00010001`；code 游标族由 `0x02` 改为 `0x03`，`addr_map` 保持 `0x01`。
 - 已知例外：UC-C1 当前未提交的 `handle = index+1` 不符合 Q3；按其合入时改为 `family=0x01`，若合入时未改则登记为待清偿，不得作为发布面。
 - `-12/-13` 的收编属 mem 实现方动作，本 DA 只给映射方向，不改分支代码。
+
+---
+
+## DA78 — 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07）
+
+依据：用户 2026-12-07 收尾要求「先找再判，不要按命名猜」；本次只读搜索。
+
+### 搜索范围与结果
+
+| 范围 | 方法 | 结果 |
+|---|---|---|
+| `d:\prog\github` 下全部 worktree（13 个：`ghidra`、`ghidra-e2e`、`ghidra-e2e-b1`、`ghidra-l1b1`、`ghidra-l1b2`、`ghidra-l1b3`、`ghidra-l1btree`、`ghidra-l1mem`、`ghidra-l1proto`、`ghidra-l1table`、`ghidra-l1zc`、`ghidra-l2code`、`ghidra-m1b`） | 文件名递归检索 `*TableFactory.java` | 只有 `TypeLookupTableFactory.java`（Android OAT，路径 `Ghidra/Features/FileFormats/.../oat/tlt/`），与三个目标文件无关 |
+| 本仓 17 个本地分支（`master`、`l2/code`、`l1/*`、`e2e/*`、`b1/multi-arch`） | 逐分支 `git ls-tree -r` 查精确文件名 | 无 `TableFactory.java` / `SqlTableFactory.java` / `InternalClassTableFactory.java` |
+| 同上 | `git grep -E "SqlTableFactory|InternalClassTableFactory"` | 无任何引用 |
+| 同上 | `git grep -w "TableFactory"` | 无任何引用 |
+
+历史检索（`git log --all -- '*TableFactory.java'`）命中的也只是 `TypeLookupTableFactory` 的改名记录。
+
+### 裁定
+
+- **本机与本仓全部分支均无，待提供路径。** 不按命名推断它们属于生产还是测试桩，也不推测所属新栈。
+- 在拿到实际路径/分支前，本项不作为 M1 收口的一部分，也不据此改任何产品代码。
+
+---
+
+## DA79 — `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07）
+
+依据：用户 2026-12-07 裁定「只登记不修」；现状核对 `db/Table.java`、`db/LongField.java`。
+
+### 现状（上游既有逻辑）
+
+`Table.rebuild()` 扫描全表求 `maxKey`：
+
+- `Table.java` L545–L555：`maxKey == null || maxKey.compareTo(rec.getKeyField()) > 0` 时把当前键赋给 `maxKey`。
+- `LongField.compareTo`（L131–L143）是自然序（`this < other` 返回 `-1`）。
+- 因此该条件实际保存的是**最小键**；随后 L563 只在 `maxKey > tableRecord.getMaxKey()` 时写回，
+  正常情况下不会写回，`maximumKey` 仍取 `tableRecord.getMaxKey()`（L571）。
+- `recordCount` 不受影响，L569–L570 写入的是真实条数。
+
+### 影响面（谁会读到错误 maxKey）
+
+- `Table.getKey()`（L838–L845）用 `getMaxKey()+1` 分配新键；若 `tableRecord.maxKey` 因恢复/导入/旧数据而偏低，`rebuild()` 本应借扫描把它抬到真实最大值，实际却只取到最小值，随后可能分配出**已被占用的键**。
+- `Table.getMaxKey()`、`maximumKey` 字段及原生写入路径（L566–L571 注释所指的比较/持久化点）都会读到这个未修复的低值。
+- `isConsistent()` 只校验 `recordCount`（L675–L680），**不校验 maxKey**，所以该缺陷不会在重建后的自检中暴露。
+- 正常插入路径在 L1348–L1351 会维护 maxKey；本缺陷的触发面是「依赖 rebuild 修复元数据」的场景，不是每次 rebuild 都必然出错。
+
+### 裁定与理由
+
+- **只登记，不修。** 理由：① 属上游既有逻辑；② M1 是只读投影，不调用 `rebuild()`；③ 现在改它会污染合并基线与 `:DB:test` 的既有预期；④ 真正必须保证的是新引擎自己算对 maxKey，而不是继承该行为。
+- 本裁定**不改变** M1 的只读等价结论：快照只读已有行，不触发 rebuild。
+
+### 新栈动到该路径时的硬前置
+
+1. 先写**失败用例**：构造/打开一张 `tableRecord.maxKey` 低于实际最大键的表（例如恢复后 maxKey 未抬升），调用 `rebuild()`，断言 `getMaxKey() == 实际最大键` 且 `getKey() > 实际最大键`；再加删除后再插入、混合键类型的用例。
+2. 用例先红，再改实现；不得在未验证红绿前顺手改 Java 门面。
+3. 新引擎自己负责 maxKey 的计算、持久化与 `getKey()` 分配，不依赖 `Table.rebuild()` 的现有行为。
+
+### 状态
+
+- 已登记（2026-12-07）。产品代码零改动；M1 证据不受影响。
