@@ -265,7 +265,7 @@ D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一
 
 **门禁缺陷（必须记住）**：`native-table.init.gradle` 用 `-Dghidra.db.native.buffers.dll` 指向 `target-l1table` 的测试 DLL，但加载器先走 `Application.getOSFile()` 拿到模块副本 `Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll`，于是 build-id 守卫拿「模块副本」与「测试 DLL 的哈希」比对 → 不匹配 → 后端**静默降级为 Java**。凡是用该脚本跑 `:SoftwareModeling` 用例，都会变成 Java 对 Java 的空测量（`assumeTrue` 用例表现为 SKIPPED，不表现为失败）。新脚本 `docs/programdb/tools/native-mem.init.gradle` 的做法是：打开三个开关（不含 table 引擎），并把**模块副本**的哈希写进 `build/resources/main`，保证「被比对的 DLL 就是被加载的 DLL」。
 
-尚未做：第 4 项（Rust 侧无 JVM 读库吐内存行）、第 5 项的全量非退化复跑（`:DB:test` 与 `:SoftwareModeling:test`）。第 3 项与 §11.2 第 3 项已由 §11.7 闭环。
+尚未做：只剩第 4 项（Rust 侧无 JVM 读库吐内存行）。第 3 项、第 5 项与 §11.2 第 3 项已由 §11.7 闭环，结果见 §11.8。
 ### 11.7 第 3 项闭环与所有权审计（2026-12-08 00:15）
 
 **第 3 项闭环**（`dae1e289aa`）：`MemoryBlockRecordDiffTest.testEitherEngineReadsTheOthersFile` 让两个引擎各自存盘，再用 Java 与 native 两种读法各读一遍，四份 dump 必须逐行一致。踩到的两个事实值得记：`DBHandle.saveAs` 只能在事务外调用；新建（transient）`DBHandle` 的 `close()` 会把测试临时区清掉，所以存盘文件放在 `java.io.tmpdir` 下（`memrows-<tag>-<uuid>.bin`）才留得住供二次打开。`ghidra.program.database.mem.*` 共 81 tests / 0 failures / 0 errors / 0 skipped。
@@ -273,3 +273,15 @@ D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一
 **所有权审计**（§11.2 第 3 项）：`MemoryMapDB` 只缓存 `blocks` 与 `nameBlockMap`（`MemoryMapDB.java:77`、`:264-266`），唯一失效入口是 `invalidateCache(boolean all)`（`:197`）；所有写都经过 `db.Table`（C1 之后内核实现藏在 `Table` 后面），因此 `modCount` 与 `invalidateCache` 仍由 Java 侧驱动，**当前不存在绕过 Java 的第二写者**，M3 范围内无缺陷。真正的约束在未来：T2/P 形态若由 Rust 直接写表，行变化必须回灌 Java 的 `modCount`，否则 `nameBlockMap` 会交出陈旧对象。这条登记在 `docs/programdb/design/api-bridge-notes.md` 的对象身份/生命周期一节，属于对象模型层（阶段 B）的前置，不在 M3。
 
 **第 4 项（无 JVM 读库）范围勘察**：Rust 侧 `native/ghidra-native/src/db/` 已有 `bfile.rs`（LocalBufferFile 格式）、`bmgr.rs`（`open`/`create_buffer`/缓冲树）、`btree/engine.rs`（`open_table`/`get_body`/`open_cursor`）、`table.rs`（ABI 形状），但**没有任何 `MasterTable`/`DBParms`/`Schema` 解码**：全仓 `schema` 只出现在 `ffi_table.rs`（13 处）与 `table.rs`（3 处），都是 ABI 入参。Java 侧的目录发现链是：parms 缓冲是 **buffer 0**（`DBParms.java:143`、`:182` 读用 `getBuffer(0)`，创建时 `createBuffer()` 在 `:70`）→ master record 在 `MasterTable.java:50-52` → `MASTER_TABLE_ROOT_BUFFER_ID_PARM = 0`（`DBParms.java:36`）。所以第 4 项的最小路径是：Rust 打开 `.gbf` → 读 buffer 0 → 按 parms 里的 master root 打开表 → 读 `TableRecord` 行拿到目标表 root 与 schema 字节 → 解 schema。**当前卡点是 schema 字节解码（`Schema.write/read` 格式）**，这是第 4 项的主要工作量，也是「Rust 独立打开原生库」(T2) 的第一块砖。
+### 11.8 第 5 项复跑与第 4 项的输入（2026-12-08 01:05）
+
+**第 5 项（全量非退化）**：`:DB:test` 494 tests / 0 failures / 0 errors / 10 skipped；`:SoftwareModeling:test` 1077 tests / 3 failures / 0 errors / 3 skipped。三条失败是既有的 Sleigh 三连——`ParserTest#testLALRWithEpsilon37`、`ParserTest#testEndsOptionalWhitespaceEpsilon`、`SleighPreprocessorTest#testExternal`——它们在未改动的 master 上同样复现，与本片无关。
+
+**第 4 项的输入已备好**：`MemoryBlockRecordDiffTest` 在 `-PmemrowsFixture=<dir>\db` 时把两个引擎各存一份库（`docs/programdb/evidence/l1-mem/20261208-nojvm-fixture/db-xread-{java,native}.bin`，各 5,324,800 B，可再生、不入库）。
+
+**第 4 项的实现路径已确认可行**：
+- 内核侧 ABI 齐全：`gn_bmgr_open`、`gn_bmgr_get_buffer`、`gn_table_open`、`gn_table_iter_open`（`native/ghidra-native/src/db/ffi_bmgr.rs`、`ffi_table.rs`），也就是说「打开别人的库并读表」不需要新增 ABI。
+- 目录发现不需要完整的 `Schema` 反序列化：`TableRecord` 的 9 个字段已经带齐 name / SchemaVersion / RootBufferId / KeyType / FieldTypes / FieldNames / IndexColumn / MaxKey / RecordCount（`Ghidra/Framework/DB/src/main/java/db/TableRecord.java:39-55`）。先解出 `TableRecord` 的行体，就同时拿到了任意表的 root 与字段类型；`Schema.write/read` 只在需要「用 Java 的 Schema 对象语义校验」时才用得上。
+- 剩下的一步是 `DBRecord` 行体的字段布局（定长字段内联、变长字段在尾部），Rust 侧目前只在 `leaf_var` 里当作不透明 body 处理，需要在读库里自己解。
+
+**第 4 项的完成判据**（沿用 §11.4）：同一个库，Java 读出 `Memory Blocks` 的行与 Rust 读出的一致；Rust 这一侧全程不加载 JVM。
