@@ -1,0 +1,9 @@
+﻿# Negative control: FileBytes gate removed from canRouteToNative, only the FileBytes tests run
+# command: .\gradlew.bat -I docs\programdb\tools\native-managed.init.gradle :SoftwareModeling:test --tests ghidra.program.database.mem.MemoryBlockNativeReadTest --tests ghidra.program.database.mem.MemoryBlockNativeDifferentialTest
+# observed: gradle exit code 0 despite the failures (ignoreFailures=true), so the JUnit XML is the only truthful signal
+
+09:33:07 DEBUG 	✖ FAILED Test: MemoryBlockNativeDifferentialTest - testFileBytesSpanIsNotRoutedToTheKernel ✖	   (AbstractGenericTest.java:121)
+09:33:08 DEBUG 	✖ FAILED Test: MemoryBlockNativeDifferentialTest - testRandomReadsAgreeWithTheJavaPath ✖	   (AbstractGenericTest.java:121)
+09:33:13 DEBUG 	✖ FAILED Test: MemoryBlockNativeReadTest - testUninitializedSpanNeverReachesTheKernel ✖	   (AbstractGenericTest.java:121)
+09:33:13 DEBUG 	✖ FAILED Test: MemoryBlockNativeReadTest - testFileBytesSpanIsNotRoutedToTheKernel ✖	   (AbstractGenericTest.java:121)
+11 tests completed, 4 failed

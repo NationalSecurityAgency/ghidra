@@ -1,0 +1,36 @@
+﻿# DB :test (full suite) JUnit XML aggregate
+# source: D:\prog\github\ghidra-l1mfb\Ghidra\Framework\DB\build\test-results\test
+# class tests failures errors skipped
+db.BTreePhysicalDumpTest 5 0 0 0
+db.buffers.BufferMgrNativeViewLifecycleTest 11 0 0 0
+db.buffers.BufferMgrPlaneReuseTest 2 0 0 0
+db.buffers.BufferMgrTest 9 0 0 0
+db.buffers.ChangeMapFileNativeTest 20 0 0 0
+db.buffers.DataBufferTest 2 0 0 0
+db.buffers.LocalBufferFileTest 3 0 0 0
+db.buffers.RecoveryFileNativeTest 17 0 0 0
+db.buffers.VersionedLocalBufferFileTest 9 0 0 0
+db.buffers.VersionFileNativeTest 10 0 0 0
+db.buffers.VersionFileTest 1 0 0 0
+db.ChainedBufferNativeDifferentialTest 3 0 0 0
+db.ChainedBufferNativeTest 28 0 0 0
+db.ChainedBufferTest 20 0 0 0
+db.DBBufferTest 2 0 0 0
+db.DBFixedKeyIndexedTableTest 23 0 0 0
+db.DBFixedKeySparseIndexedTableTest 5 0 0 0
+db.DBFixedKeyTableTest 48 0 0 0
+db.DBIndexedTableTest 24 0 0 0
+db.DBLongKeyChainedBufferUseTest 6 0 0 0
+db.DBLongKeyTableTest 50 0 0 0
+db.DBRecordCodecTest 15 0 0 0
+db.DBTest 22 0 0 0
+db.DBVarKeyTableTest 44 0 0 0
+db.NativeMemoryViewTest 10 0 0 0
+db.NativeTablePersistenceTest 5 0 0 5
+db.NativeTableStorageTest 20 0 0 0
+db.ObfuscatedChaninedBufferTest 20 0 0 0
+db.ObfuscatedSourcedChaninedBufferTest 20 0 0 0
+db.TableConcurrencyTest 11 0 0 0
+db.TableStorageRoutingTest 22 0 0 3
+db.TableTest 2 0 0 0
+# TOTAL tests=489 failures=0 errors=0 skipped=8
