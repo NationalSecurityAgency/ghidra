@@ -92,6 +92,19 @@ public class DBBuffer {
 	}
 
 	/**
+	 * Returns how many of this buffer's chain data nodes have been allocated, i.e. how many of
+	 * them hold data that was written.  A chain that has never been written to reports 0 when its
+	 * size needs more than its first node, and 1 when its single node was allocated up front.
+	 * See {@link ChainedBuffer#countAllocatedDataNodes()}.
+	 * @return the number of allocated data nodes
+	 */
+	public int countAllocatedDataNodes() {
+		synchronized (dbh) {
+			return buf.countAllocatedDataNodes();
+		}
+	}
+
+	/**
 	 * Fill the buffer over the specified range with a byte value.
 	 * @param startOffset starting offset, inclusive
 	 * @param endOffset ending offset, exclusive

@@ -1,4 +1,4 @@
-# ProgramDB 决策日志
+﻿# ProgramDB 决策日志
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
@@ -1511,7 +1511,238 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 
 ---
 
-## DA68 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
+## DA68 — LS-1 M2 开工：D8 前置只对 M3 生效、M2 范围按实测收窄（2026-12-07）
+
+依据：用户 2026-12-07 批准「先 B（把 D8 解释为只对 M3 生效）再跑写流量探针」；片设计新增 §10
+（`design/l2-slice-memory-design.md:137-176`）；M1c 实测（`FileBytesWritePathTest`，提交 `03bd2f6232`，合并 `4922c4136b`）。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **D8 的解释** | 「M2 开始写之前必须先有 C2 设计文档」**只对 M3 生效**。M2 写的是字节，不分配 record number、不碰三张表的行编码；C2（字段键表 + record number 分配/回收）是 M3 表所有权的前置，不是字节写入的前置。D8 原文不改，解释记在本 DA。 |
+| **M2 范围（修正 §6）** | `putByte/putBytes` 的 mem 层批写原语（`gn_mem_put_into`，语义 = Java 的续写 + 块尾静默截断）+ 写后镜像失效（D12）+ 双向等价判据。**「增量镜像」从 M2 移出**（D13）：结构操作仍走全量 `reload`，增量单独立项——理由与 §5-D3「增量是 bug 的主要来源」相同，且结构操作在语料 import 中的频次尚未测。 |
+| **第一步** | 写流量探针：notepad++ 语料 import + 打开，统计 `MemoryBlockDB.putByte/putBytes` 的调用次数与字节数并按载体分类。数据决定 M2 是「性能项」还是「正确性项」。 |
+| **与 §6 放行条件的关系** | §6 M2 行的「C2/C3 设计已批准」改为「C2 设计批准只作 M3 的门」；其余三项（双向等价、`split/append` 链形状、测试同绿）不变，写在 §10.5。 |
+
+### 状态
+
+- 设计已改：`design/l2-slice-memory-design.md` §10（新，含 §10.4 探针实测与 §10.6 交付记录）。
+- 探针已跑（2026-12-07，`l1/mem-m2`，证据 `evidence/l1-mem/20261207-mem-write-probe/`）：语料 import 与打开对 `MemoryBlockDB.putByte/putBytes` 的调用为 **0 次**，写量全部落在链级（169 MB / 267 MB），链级写入已由 C1 在内核完成。据此用户裁定走 **M2-lite**。
+- 代码：`gn_mem_put_into` **未实现**（无性能收益，不做）；「写后镜像失效」由 Java 侧的既有 gating 语义覆盖（写后该层非稀疏 ⇒ 不再路由内核），由新测试钉住。M1c 的测试在 `master`（`4922c4136b`），M2-lite 的测试在 `l1/mem-m2`。
+---
+
+## DA69 — UC-C2 设计草案提交：记录号与字段键（2026-12-07）
+
+依据：用户 2026-12-07 选择「先量测现状、再写 C2 设计」；契约把 C2 登记为「记录号分配/回收 + 字段键表」，判据「差分 trace + 文件字节」（`rust-core-boundary-contract.md:134-141`）；M3 被 D8 挡着（`design/l2-slice-memory-design.md:154`，DA68）。设计正文：`docs/programdb/design/uc-c2-record-keys.md`。
+
+### 读代码得到的事实（写进设计，不靠推测）
+
+| 事实 | 引用 |
+|---|---|
+| 记录号由**调用方**算：`getKey() = getMaxKey() + 1`，约 29 处分配点 | `db/Table.java:815-821`；`FileBytesAdapterV0.java:82`、`BookmarkDBAdapterV3.java:209` 等 |
+| 高水位持久化在 master record，随事务走 | `db/TableRecord.java:236`；`db/Table.java:1310-1313`、`:266` |
+| 删除不回收，内核删除也无墓碑 | `db/Table.java:1422-1467`；`native/db/table.rs:335-341` |
+| 内核无计数器、无自由表，只做 `rows.insert(key, body)` | `native/db/table.rs:90-100`、`:309-329` |
+| 内核只认 `key_type == 3`（long） | `native/db/ffi_table.rs:94-96` |
+| `schema_version` 收到即丢 | `native/db/table.rs:234-239`；`ffi_table.rs:219-222` |
+| 行体不含 key（故文件字节看不见 key 行为） | `db/DBRecordCodec.java:36-39` |
+| 白名单是 schema 谓词，不是表名清单 | `db/NativeTableStorage.java:548-553`；`DBRecordCodec.java:242-265` |
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **D1 记录号归谁** | 仍由 Java 独占分配；内核不加计数器、不加自由表。把计数器搬进内核会造出第二个真相，违反契约 D1。 |
+| **D2 回收** | 「删除不回收」写成硬不变量并加测试（删后插入必须严格单调）。将来若要回收（自由表 + 回收顺序 oracle），单独立项。 |
+| **D3 字段键表** | 留在 Java，写入契约「不迁移清单」；`key_type != 3` 的拒绝升格为契约行为。 |
+| **D4 schema_version** | 现状是死参数；本轮只记账不改行为（改动会引入错误码与旧库兼容问题）。 |
+| **D5 游标失效** | 由 Java 的 `modCount` 负全责；内核游标无失效概念，加测试钉住。 |
+| **D6 回滚复用** | 回滚后允许复用已发出的 key（现状语义），且必须可观察——文件字节看不见，故判据是事件序列。 |
+| **D7 差分 trace** | 记 `(table, event, key, bytesLen, txnId)` 事件流，按事件序排序；文件字节降为二级判据（并排除每次运行都变的 id 字段）。 |
+| **D8 rebuild** | 留在 Java；`Table.rebuild` 的 maxKey 扫描方向性偏离（`:529-531`）登记为已知偏离，防止内核照抄。 |
+
+### 状态
+
+- 设计**草案**已落库（`docs/programdb/design/uc-c2-record-keys.md`），代码未动、测试未动。
+- **M3 放行条件**：本文被裁决 + D1/D2/D5/D6/D7 各有可执行的测试设计；M3 第一步是让 trace 跑起来，不是换引擎。
+- 未决四项（schema_version 校验、记录号回收、rebuild 下沉、`IndexField` 比较下沉）列在设计 §5。
+---
+
+## DA70 — 最终目标定稿：Rust 版 Ghidra 引擎的三种部署形态（2026-12-07）
+
+### 背景
+
+此前记录的目标是「存储层换成 Rust，同时保留 Java 兼容壳」，据此 UC-C2 的 D1 把记录号分配留给壳，并在 §7 写明「服务 T1、不服务脱壳运行」。用户本轮明确了目标的完整形状，故这条口径需要改写。
+
+### 原话（用户 2026-12-07）
+
+> 我解释一下最终目标，记下来：我要实现一个rust版的ghidra引擎。这个引擎可以与java兼容壳配合，以java进程为主，兼容原版ghidrascript；也可以实现一个rust进程，嵌入jvm来兼容ghidrascript；也可以单纯作为一个逆向库，使用任意其他语言来调用
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **目标重述** | 最终交付物是**一个 Rust 版 Ghidra 引擎**，具三种部署形态：**T1** 引擎 + Java 兼容壳（Java 进程为主、兼容原版 `GhidraScript`）；**T2** Rust 进程内嵌 JVM（只为跑 `GhidraScript`/兼容层）；**T3** 纯库（无进程无 JVM，任意语言经 FFI 调用）。 |
+| **引擎自足（硬约束）** | 契约新增 §1.4。任何正确性/持久化语义不得以「Java 侧在场」为前提。今天由壳拥有的四件事——记录号分配、游标失效、`schema_version` 校验、复合键比较——在终态都必须能在无 JVM 进程里正确工作。 |
+| **壳的定位改写** | Java 层从「兼容宿主的拥有者」改为「适配器 + 永久 oracle」。§1.3「Java 引擎永久保留」不变，但其理由收窄为 oracle 与 T1 兼容模式，**不再是「语义的唯一实现」**。 |
+| **UC-C2 的定位** | 降级为**过渡契约**（服务 M3 / T1）。新增 §8 终态差距表，逐条登记 D1–D7 的终态要求与阻塞点；§7 的结论改为「服务 T1，不服务 T2/T3，缺口已登记」。 |
+| **新增待立项单元** | **C2-b：master 表 + 记录号计数器迁移**（D1 的终态解，阻塞点是计数器住在 `db/TableRecord.java:236` 而行被白名单排除）。**C5（候选）：内核复合键比较**（D3 的终态解）。**C6（候选）：引擎侧游标失效语义**（D5 的终态解）。三者都只登记编号与触发条件，不排期、不改代码。 |
+| **`M3` 是否等它们** | **不等**。`put(key, bytes)` 的 key 是参数，将来加 `next_key` 是增量 API；M3 不返工。顺序仍按 `UC-C2` → `M3`。 |
+| **格式分支禁令** | 三种形态读写同一份库文件，不得按形态分叉格式（否则 O1 失效）。写进契约 §1.4 第 4 条。 |
+
+### 与既有裁决的关系
+
+- **不改 DA67**：`LS-n` 编号、`M1`→`M3` 阶段、片完成判据均不变。
+- **不改 DA68/DA69** 的 M2 范围与 C2 事实表；只把 C2 的性质从「契约」改为「过渡契约」。
+- **DA64「L2 是业务域纵向迁移」** 不变，但新增一层含义：域迁移的终点要满足 §1.4 的引擎自足，不能停在「壳代算」。
+
+### 未决
+
+1. T3 的库形态是否必须能打开 **Ghidra 原生工程库**（决定「格式兼容」是否是引擎级硬要求，还是库自带格式）；
+2. T2 内嵌 JVM 的 `GhidraScript` 兼容边界（原版 API 全量，还是脚本常用子集）；
+3. T1/T2 是否需要并存于同一二进制（形态裁剪方式：feature flag / 动态库 / 子进程）。
+
+---
+
+## DA71 — T3 必须打开原生库；分阶段推进，当前阶段只做存储（2026-12-07）
+
+### 背景
+
+DA70 把最终目标定为三种部署形态后，留下两个未决：T3 是否要打开 Ghidra 原生工程库；T2 的 `GhidraScript` 兼容边界。用户本轮回答了第一个并给出节奏。
+
+### 原话（用户 2026-12-07）
+
+> 要能打开原生库，分阶段开发，当前阶段的目标是存储。API级桥有什么难点？
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **T3 的格式要求** | **必须能打开 Ghidra 原生工程库**。即格式兼容从「库自带格式也可以」变成**引擎级硬要求**：master 表、`TableRecord`、索引表（`IndexField`）、各域 schema、`.gbf`/`.prp` 容器、`schema_version` 语义，终态都要引擎自己解析。 |
+| **节奏** | **分阶段**；当前阶段目标 = **存储**。T2/T3 的 API 面不进入本阶段范围。 |
+| **C2-b / C5 的定位** | 由「候选」改为**终态必须、当前阶段不做**：C2-b（master 表 + 记录号计数器）、C5（内核复合键比较）。C6（引擎侧游标失效）仍是候选，取决于将来 API 面是否外露游标。 |
+| **API 桥盘点** | 落在 `docs/programdb/design/api-bridge-notes.md`：区分 **T2-a 镜像**（Java 保留对象模型，桥 = 现有 FFI，工程量 ≈ 0）与 **T2-b 真桥**（Rust 重写对象模型，8 个难点）。当前阶段只需 T2-a。 |
+| **对本阶段的反向约束** | 存储阶段虽不做桥，但 **ABI 不得引入 JVM / 全局单例 / `Application` 依赖**（契约 §1.4 第 3 条），否则 T3 会被这层依赖拖住。 |
+
+### 关键事实（本次实测，供将来引用）
+
+- `ghidra.program.model` 695 文件 ≈ 7,200 条 `public` 方法声明；`ghidra.program.database` 383 文件 ≈ 3,600（粗计，正则数声明行）。
+- `Ghidra\RuntimeScripts\support\launch.properties:8`：`VMARGS=-Djava.system.class.loader=ghidra.GhidraClassLoader`。嵌入 JVM 必须在 `JNI_CreateJavaVM` 时带此属性，且一进程一 JVM。
+- `Ghidra\Features\Base\src\main\java\ghidra\app\script\GhidraScript.java:143` `protected GhidraState state;`、`:147` `protected Address currentAddress;`。脚本依赖**字段注入**，proxy 必须是真类。
+
+### 未决
+
+1. T2 的 `GhidraScript` 兼容边界（原版 API 全量 / 脚本常用子集），等存储阶段结束后再定；
+2. T1/T2 是否需要并存于同一二进制（feature flag / 动态库 / 子进程）。
+
+---
+
+## DA72 — 修正形态的阶段定位：T1 过渡、T2 终态、T3 暂缓（2026-12-07）
+
+### 原话（用户 2026-12-07）
+
+> 修正一下：以java进程为主是过渡阶段，以rust进程为主是最终目标，作为一个通用逆向库暂缓
+
+### 修正内容
+
+| 项 | DA70 的表述（作废） | 修正后 |
+|---|---|---|
+| T1（Java 进程为主） | 三种并列形态之一 | **过渡阶段（当前所在的这一段）** |
+| T2（Rust 进程为主 + 内嵌 JVM） | 并列形态之一 | **最终目标** |
+| T3（纯库） | 并列形态之一 | **暂缓**；其唯一硬要求「能打开 Ghidra 原生工程库」已并入 T2（DA71） |
+
+### 推论
+
+1. **「引擎自足」从远期要求变成终态要求**：T2 的核心进程是 Rust，JVM 只为 `GhidraScript` 兼容而存在。若 JVM 不是**始终在场**，则打开库、读表、分析都必须在无 JVM 时正确工作 ⇒ 契约 §1.4 第 1 条不能打折。
+2. **C2-b（记录号）、C5（复合键）仍是终态必须**，不再是「等 T3 才做」；但都排在当前存储阶段之后，M3 不依赖它们。
+3. **API 级桥的权重上升**：T2 是终态 ⇒ `api-bridge-notes.md` 的 T2-a/T2-b 之分变成关键路径的判断题，而不是「将来再说」。判据是那一句：**JVM 是否只在跑脚本时存在**。
+4. **T3 暂缓不等于格式要求放松**：原生库兼容是 T2 的前提（T2 也要打开原版工程的库）。
+
+### 未决（新增）
+
+1. **JVM 是否可选**（只在跑脚本时加载？还是常驻？）——决定 C2-b/C5/游标失效是否进入关键路径；
+2. **反编译器归属**：沿用现有 C++ `decompile.dll`（Rust 经 FFI 调）还是重写——这是 T2 里唯一比存储更大的工程块；
+3. T2 的 `GhidraScript` 兼容边界（原版 API 全量 / 脚本常用子集）。
+
+---
+
+## DA73 — 反编译器保持 C++/FFI；JVM 摆放按「对象模型归属」判定（2026-12-07）
+
+### 原话（用户 2026-12-07）
+
+> jvm按需和常驻有什么区别。反编译器保持c++
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **反编译器** | **保持现有 C++（`decompile.dll`），Rust 经 FFI 调用，不纳入 Rust 迁移范围**。这是终态里唯一明确不重写的大件；若将来要动，须单独立项并写 ADR。 |
+| **JVM 摆放的判据** | 四种摆放（R 常驻 / L 延迟 / S 子进程 / P 代理）见 `design/api-bridge-notes.md` §5。**判据是「对象模型归谁」，不是「JVM 在不在」**。一个进程只能建一次 JVM（`JNI_DestroyJavaVM` 实际不可靠），故「按需」只能表现为 L 或 S。 |
+| **当前阶段** | 仍是存储（T1 路线）。JVM 摆放的选择不改变当前工作，只影响 ABI 是否为「引擎自足」留口。 |
+
+### 未决（保持不变）
+
+1. 终态是否承诺「无 JVM 依赖」（= 走 P，或 S 隔离）——决定 C2-b/C5/游标失效是否进关键路径；
+2. T2 的 `GhidraScript` 兼容边界（原版 API 全量 / 常用子集）。
+
+---
+
+## DA74 — 路线确认：R/L 为中间态、P 为终态形状；承诺无 JVM 依赖（2026-12-07）
+
+### 原话（用户 2026-12-07）
+
+> 没错，R/L 是必经的中间态，P 是这条路走到底的形状
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **终态承诺** | **承诺「无 JVM 依赖」**：引擎语义（存储、程序模型、分析）最终不依赖 JVM；JVM 只在执行 `GhidraScript`/插件时作为兼容宿主（`api-bridge-notes.md` §5 的 L → 按需）。 |
+| **路线** | `docs/programdb/design/rust-engine-roadmap.md`：**A 存储 → B 程序模型 → C 分析 → D 脚本宿主**，逐块下沉，Java 侧缩成 shim；无「重写日」节点。 |
+| **阶段 A 的附加约束** | ① ABI 不得写死「壳拥有语义」的形状（记录号将来要能由引擎自持）；② ABI 自足（无 JVM/`Application`/单例依赖）；③ 每个 `M3` 必须留下「无 JVM 可读」的证据；④ oracle 仍是 Java 引擎（§1.3 不变）。 |
+| **契约冲突登记** | 走到 P 后，契约 §1.3「Java 引擎不得删除」需改为「测试树内的 oracle，可不出现在发行物」；§6 差分矩阵需补「自证用例」。两者**在 B/C 边界前解决**，本轮不改。 |
+
+### 不动的东西
+
+阶段 A 的当前工作（C2 裁决 → `M3`）不受影响；`LS-n` 编号、`M1`→`M3` 阶段、片完成判据（DA67）不变。
+
+### DA75 M3 的基线：内存表早就在内核里（2026-12-07）
+
+### 证据
+`docs/programdb/evidence/l1-mem/20261207-m3-table-baseline/`（`on.txt`、`off.txt`、`analysis.md`），探针 `Ghidra/Framework/DB/ghidra_scripts/TableReport.java`。
+
+### 事实
+`Memory Blocks` / `Sub Memory Blocks` / `File Bytes` 在 `nativeTable=true` 下已由内核服务（53 表中 48 张内核，剩下 5 张恰好是非长键 schema）。判定谓词 `NativeTableStorage.isWhitelisted`（`:548-553`）只排除 `TableRecord` 自身，不排除内存表，因此这与 `M1` 的开关无关。
+
+### 决定
+1. `M3` 从「把行搬进内核」改为「证明行等价 + 收口所有权边角」（`l2-slice-memory-design.md` §11）。
+2. M3 的第一件工程物是 **D7 trace**，不是引擎改动。
+3. 退出判据以 §11.4 为准，其中「Rust 侧无 JVM 读库」是 DA74 ③ 的落地。
+
+### 不动
+`LS-1` 仍在 `M3` 阶段；§10 的 M2-lite 结论不变；C2 的 D1–D8 不改。
+### DA76 行级 trace 的位置、形状与第一份结果（2026-12-07）
+
+### 决定
+1. 仪器落在 `db/TraceSink.java`，抓点在 `Table`/`DBHandle`（两引擎共用层），由 `-Dghidra.db.trace=<path>` 打开，默认完全关闭。
+2. **import 级 trace 不作判据**：同引擎两遍已差 0.24%（6,988/2,969,339 行），跨引擎 0.23%，两者同量级——工作负载本身行级不确定，无法用它证明等价。
+3. M3 的等价判据改为**确定性驱动**（`MemTableTraceDriver.java`）：两引擎 trace 逐字节相同（116 行）。
+
+### 证据
+`docs/programdb/evidence/l1-mem/20261207-m3-trace-pair/`；`:DB:test` 483 tests / 0 failed / 28 skipped。
+
+### 不动
+§11.4 第 2–4 项（JUnit 化记录级差分、两引擎库互读、无 JVM 读库）仍未做；M3 判定不变。
+
+---
+
+## DA77 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
+
+> **编号与合并裁定（本次 `l2/code` 合并 master）**：本决策原登记为 `DA68`；master 已占用 DA68–DA76（DA68 = LS-1 M2 开工，DA75/DA76 以 `###` 小节记于文末），故改号为 **DA77**，正文、设计稿、计划、清点文档与代码注释同步更新。本次合并另有三条裁定：
+> 1. **ABI 版本**：采用 master 的 `0x00010001`（major=1 minor=1；mem 结构从 24 加宽到 32 字节），`gn_abi_version`、公共头与构建清单同步；code 自身不新增次版本语义。
+> 2. **句柄族**：以 master 合入后的现状为准——已发布域与 `mem` 合计只占 family `0x00`（`mem` 复用 `gn_bmgr` 句柄、不新建 family）。`addr_map` 保持 `0x01`；原 `0x02` 在本表登记为「下一个立项的 L2 切片」，master 的 `LS-1`（mem）即该片，故 **code 游标族改为 `0x03`**。改号后 code 句柄测试与跨族拒绝测试必须继续成立。
+> 3. **DA 编号**：原 `DA68` 改为 `DA77`，设计稿、计划、清点文档与代码注释中的引用同步。
 
 依据：用户 2026-12-07 对 `design/l2-native-abi-inventory.md` §12「需裁决」的逐项裁定；
 清点文档（同日只读调查，`docs/programdb/design/l2-native-abi-inventory.md`）；DA64（L2 = 业务域纵向迁移）；
@@ -1525,21 +1756,22 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 | **Q4 错误码** | 走 **A 方案**：新域只用通用码 `0/-1/-3/-4/-5/-6/-7/-8/-9/-100/-101`，禁止再引入 `-12/-13` 这类与通用表相邻的私有值。抽出唯一 `native/ghidra-native/src/db/error.rs` 作为常量源，各 `ffi_*.rs` 改为引用它（现状是 8 份复制）；Java 侧恢复统一 `describe(code)`，mem 的按入口翻译保留并在注释说明原因。 |
 | **Q3 句柄** | 仅**新域**使用 `(family<<56)\|(slot<<32)\|gen`；**已发布域（bfile/bmgr/chained/changemap/recovery/version/table/cursor/session）编码一律不动**。family 分配见下表；`family=0` 保留给未打标编码（数值等于现有 `(slot<<32)\|gen`）。 |
 | **Q2 build-id** | 短期**不改**现有整包 SHA-256 校验语义；新增「导出符号清单哈希」作为 `ghidra_native_build.properties` 的**辅助字段**（建议键 `ghidra.native.exports.sha256`），只供诊断/审计，**不据此宣称兼容**，也不替代现有 build-id 拒绝逻辑。 |
-| **Q1 次版本** | 次版本字段保留但**恒为 0**；**不拿次版本宣称兼容**。兼容性仍由 build-id 精确锁定；Q2 的辅助字段只作审计。`gn_abi_version` 主版本必须为 1。 |
+| **Q1 次版本** | 合并后 ABI 采用 master 已发布的 **1.1（`0x00010001`）**；**不拿次版本宣称兼容**，兼容性仍由 build-id 精确锁定，Q2 的辅助字段只作审计。`gn_abi_version` 主版本必须为 1。 |
 | **Q5 头文件/符号清单** | 当前 21 个「实现存在、`ghidra_native_db.h` 未声明」的符号**补齐**到公共头；新增**导出/声明一致性测试**；把 `include/ghidra_native_db.h` 纳入 `cargoBuild.inputs` 与 `packageNativeRelease`。清单见清点文档 §2.0；数量随 UC-C1 落地会变化，**以一致性测试为准**。 |
 | **Q6 session UAF** | 用 **generation 检查**修复，**公开签名不变**（仍是 `gn_handle`/`u64` token）。session 增加 live-set（token → generation）：所有 session 操作先校验 live-set 中的 token + generation 再解引用；`session_close` 先从 live-set 移除再释放；**重复 close 返回 `GN_E_BAD_HANDLE (-100)`，不得崩溃**。禁止再对未经验证的 token 执行 `Box::from_raw`。 |
 | **Q8 observer 重入** | observer 对**同一张表**的重入（upcall 内再调用该表）必须返回 `GN_E_ILLEGAL_STATE (-7)`，**不阻塞、不死锁**；其它表/其它域句柄可重入不变。实现须在进入 observer 前置 per-thread「正在观察该表」标记，重入时在取 engine 锁之前失败。 |
 | **Q7 NativeDll** | `NativeDll` 提升为**公共基座**，各后端统一迁移；迁移顺序与首个落地方见下节。 |
 | **Q9/Q10 容量** | `gn_mem_get_into` 与 `gn_chained_tables` 的**容量不足**统一返回 `GN_E_BUFFER_TOO_SMALL (-9)`（不再分别用 `-1/-2` 或 `-4`）。`gn_mem_get_into` 维持 `int64` 字节数成功返回；返回类型子问题不在本 DA 改，如需改另立 DA。 |
 
-### family 编号分配（Q3）
+### family 编号分配（Q3，按 master 合入后现状）
 
 | family（bits 56–63） | 域 | 状态 |
 |---:|---|---|
-| `0x00` | 已发布域：bfile / bmgr / chained / changemap / recovery / version / table / cursor / session | 编码不变；数值同现有 `(slot<<32)\|gen` |
-| `0x01` | `addr_map`（UC-C1） | 未发布；合入/发布前改用本 family（现实现的 `index+1` 不符合本行） |
-| `0x02` | 下一个立项的 L2 切片 | 立项时登记 |
-| `0x03`–`0x7F` | 后续 L2 切片 | 逐片登记，不得复用 |
+| `0x00` | 已发布域：bfile / bmgr / chained / changemap / recovery / version / table / cursor / session；`mem` 复用 `gn_bmgr` 句柄 | 编码不变；数值同现有 `(slot<<32)\|gen` |
+| `0x01` | `addr_map`（UC-C1） | 已按本 family 落地；不得复用 |
+| `0x02` | 下一个立项的 L2 切片（master `LS-1`/mem；mem 自身不新建 family） | 已由 master 合入 |
+| `0x03` | `code` 游标（code-M1） | 本次合并由 `0x02` 改号 |
+| `0x04`–`0x7F` | 后续 L2 切片 | 逐片登记，不得复用 |
 | `0x80`–`0xEF` | 保留 | 不得使用 |
 | `0xF0`–`0xFF` | 临时/实验 | 不得进入发布包 |
 
@@ -1556,14 +1788,14 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 | 容量 / 部分写 | `gn_addr_map_key_range`：`out_pairs==NULL` 为探测（`0`，只写 `*out_count`）；非空但 `pair_cap` 不足 → `-9`，仍写所需 count；成功无部分写 |
 | upcall | 无（Java→Rust 单向） |
 | 头文件新增符号（9） | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
-| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA68 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
+| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA77 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
 
 ### code-M1 `code` 符号登记（Q5/Q3，2026-12-07）
 
 | 项 | 登记值 |
 |---|---|
 | 域 / 前缀 | `code` / `gn_code_` |
-| family | `0x02`（`0x01` 已给 `addr_map`）。游标句柄 `(0x02<<56)\|(slot<<32)\|gen`；表句柄沿用既有 `gn_table_*`（family `0x00`），不重编码 |
+| family | `0x03`（`0x01` = `addr_map`，`0x02` 留给 master 已合入的下一个 L2 切片）。游标句柄 `(0x03<<56)\|(slot<<32)\|gen`；表句柄沿用既有 `gn_table_*`（family `0x00`），不重编码 |
 | 错误码范围（A 方案） | `0`、`-1`、`-3`、`-4`、`-9`、`-100`、`-101`；无 `-12/-13` 等私有邻接值。行体 `Malformed` 统一映射 `-1`，`last_error` 写清表名/key/失败点 |
 | 句柄域 | 游标：进程内 slot 注册表；`open` 分配 slot，`close` 移除并释放已开的 engine 游标；重复 close 幂等返回 `0`；跨 family 返回 `-100` |
 | 容量 / 部分写 | 游标：`-9` 时 `*out_bytes=required`、`*out_count=0`、`*out_has_more=1`，不前进、不丢条目；变长点查 `-9` 写 `*out_required`、`*out_used=0`。成功路径无部分写 |
@@ -1612,12 +1844,13 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ### 对清点文档的更新
 
-- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA68 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
+- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA77 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
 - 清点文档 §12 的 Q5 原表述（「并入头文件还是保持实验性」）按本 DA 收窄为：**21 个已实现符号全部补齐**，addr_map 不保持实验性。
 
 ### 状态
 
 - 已落地：本 DA + `design/l2-native-abi-inventory.md` §12 标注。
 - 未做（按本 DA 后续落地）：产品代码零改动；未跑门禁；未改 `ghidra_native_db.h`、`build.gradle`、`error.rs`、session、observer、`NativeDll`。
+- 合并后：ABI 采用 master 的 `0x00010001`；code 游标族由 `0x02` 改为 `0x03`，`addr_map` 保持 `0x01`。
 - 已知例外：UC-C1 当前未提交的 `handle = index+1` 不符合 Q3；按其合入时改为 `family=0x01`，若合入时未改则登记为待清偿，不得作为发布面。
 - `-12/-13` 的收编属 mem 实现方动作，本 DA 只给映射方向，不改分支代码。

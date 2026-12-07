@@ -40,6 +40,16 @@ class BufferSubMemoryBlock extends SubMemoryBlock {
 	}
 
 	@Override
+	protected int getPersistedSubType() {
+		return MemoryMapDBAdapter.SUB_TYPE_BUFFER;
+	}
+
+	@Override
+	protected int getNativeChainId() {
+		return buf.getId();
+	}
+
+	@Override
 	public byte getByte(long offsetInMemBlock) throws IndexOutOfBoundsException, IOException {
 		long offsetInSubBlock = offsetInMemBlock - subBlockOffset;
 		return buf.getByte((int) offsetInSubBlock);

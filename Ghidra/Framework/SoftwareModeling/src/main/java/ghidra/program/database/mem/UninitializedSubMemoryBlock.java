@@ -35,6 +35,11 @@ class UninitializedSubMemoryBlock extends SubMemoryBlock {
 	}
 
 	@Override
+	protected int getPersistedSubType() {
+		return MemoryMapDBAdapter.SUB_TYPE_UNINITIALIZED;
+	}
+
+	@Override
 	public byte getByte(long offset) throws MemoryAccessException {
 		if (offset < subBlockOffset || offset >= subBlockOffset + subBlockLength) {
 			throw new IllegalArgumentException(

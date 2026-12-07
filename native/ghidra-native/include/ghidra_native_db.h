@@ -115,7 +115,7 @@ typedef uint64_t gn_handle; /* 0 = invalid handle */
  * (§3.4). Any negative return leaves a non-empty message, so callers may
  * always build an exception message from it.
  * ------------------------------------------------------------------ */
-GN_API uint32_t gn_abi_version(void);     /* major<<16 | minor; L0 = 0x00010000 */
+GN_API uint32_t gn_abi_version(void);     /* major<<16 | minor; L0 = 0x00010001 */
 GN_API const char *gn_last_error(void);   /* thread_local, UTF-8 */
 GN_API int32_t gn_last_error_kind(void);  /* last error code on this thread, 0 = none */
 
@@ -648,6 +648,112 @@ GN_API int32_t gn_version_handler_close(uint64_t handle);   /* idempotent */
 GN_API int32_t gn_version_handler_dispose(uint64_t handle); /* idempotent */
 
 /* =====================================================================
+ * L2 M1: memory-block image (mem)
+ *
+ * Native mirror of the sub-block image of one MemoryBlockDB block.  Java
+ * pushes the ordered run of sub-blocks down when the block opens and after
+ * every structural change, and gn_mem_get_into resolves (block, offset, len)
+ * into (chain, chain_offset, len) segments straight out of it, so the Java
+ * read path never walks the sub-block table again.
+ *
+ * ABI v1.1 (gn_abi_version() == 0x00010001) widened this entry from 24 to 32
+ * bytes: `chain_base` was appended, and the old uint8_t `kind` plus its three
+ * hand-written pad bytes became a uint32_t `kind` — the same offset 0, but
+ * now without a padding field, so `chain_id` still starts at 4.  Every field
+ * below sits at its natural offset (0/4/8/16/24); the struct is 32 bytes with
+ * an 8-byte alignment, and an array whose address is not 8-byte aligned is
+ * GN_E_ILLEGAL_ARG rather than a shifted read.  `byte_len` stays int64_t: a
+ * single sub-block may exceed 4 GiB, and narrowing it here would truncate the
+ * span.  Callers built against 1.0 must refuse 1.1 (and the reverse) instead
+ * of reading a 24-byte entry as a 32-byte one.
+ *
+ * `kind` is the persisted MemoryMapDBAdapterV3.V3_SUB_TYPE_COL value, not an
+ * ABI-local enum: 0 = BitMapped, 1 = ByteMapped, 2 = Buffer,
+ * 3 = Uninitialized, 4 = FileBytes.  Any other value is GN_E_ILLEGAL_ARG.
+ *
+ * `chain_base` is where the sub-block's window starts inside the chain it
+ * names: 0 for Buffer and Uninitialized, the fileBytesOffset for a FileBytes
+ * segment (a range that spans layers arrives as one segment per layer and
+ * each segment restarts at its own offset), and the mapped block's own offset
+ * for the mapped kinds.  A read is resolved as
+ * chain_offset = chain_base + (offset - block_offset), so Java slices a layer
+ * boundary at push time and the kernel never needs to know layers exist.
+ *
+ * Error codes are a namespace of their own (they collide by value with the
+ * generic table above and must be translated per entry point):
+ *   -1 invalid manager handle, -2 illegal argument (bad count/pointer pair,
+ *   unknown kind, layout the image rejects, or an unattached block id),
+ *   -12 the request is not served by this path (a mapped sub-block, or a
+ *   segment deeper than a 32-bit ChainedBuffer offset can reach), -13 this
+ *   manager cannot serve it right now (closed, or a chain the image names is
+ *   not openable).  -1, -2 and -12 never touch the destination; -13 may leave
+ *   a written prefix, so a caller must treat the buffer as undefined for it.
+ * ===================================================================== */
+
+/* Sub-block kinds: the persisted Java values (V3_SUB_TYPE_*), not a new
+ * numbering — the image crosses the boundary exactly as the database stores
+ * it. */
+#ifndef GN_MEM_KIND_BIT_MAPPED
+#define GN_MEM_KIND_BIT_MAPPED    0   /* mapped bytes; never served by mem */
+#endif
+#ifndef GN_MEM_KIND_BYTE_MAPPED
+#define GN_MEM_KIND_BYTE_MAPPED   1   /* mapped bytes; never served by mem */
+#endif
+#ifndef GN_MEM_KIND_BUFFER
+#define GN_MEM_KIND_BUFFER        2   /* bytes live in chain `chain_id` */
+#endif
+#ifndef GN_MEM_KIND_UNINITIALIZED
+#define GN_MEM_KIND_UNINITIALIZED 3   /* reads as zero; names no chain */
+#endif
+#ifndef GN_MEM_KIND_FILE_BYTES
+#define GN_MEM_KIND_FILE_BYTES    4   /* bytes live in the layer chain at
+                                       * `chain_base` (originalBuffers[layer]) */
+#endif
+
+/* One sub-block.  Size 32, alignment 8, fields at 0/4/8/16/24 — mirrored by
+ * Rust's #[repr(C)] GnMemSub and by db.NativeMemoryView.SubSpec. */
+typedef struct gn_mem_sub {
+  uint32_t kind;         /* GN_MEM_KIND_*; out of range = GN_E_ILLEGAL_ARG */
+  int32_t  chain_id;     /* chain holding the bytes; unused by kinds 0/1/3 */
+  int64_t  byte_len;     /* extent inside the block; must be > 0 */
+  uint64_t block_offset; /* start inside the block; 0-based, gap-free, in order */
+  uint64_t chain_base;   /* window start inside the chain; see above */
+} gn_mem_sub;
+
+/* Attach the image of one block.  `subs` points at `count` entries; count == 0
+ * is a legal zero-length block and ignores `subs`, count < 0 or above the
+ * implementation's limit is -2.  The image is copied: the array may be freed
+ * as soon as the call returns.  Re-attaching an id replaces its image; the
+ * block's own chain references are taken here (one per distinct chain id) and
+ * given back by gn_mem_detach. */
+GN_API int32_t gn_mem_attach(gn_handle bm, int32_t block_id,
+                             const gn_mem_sub *subs, int32_t count);
+
+/* Rebuild the image after a structural change (split, join, convert,
+ * initialize): same contract as gn_mem_attach, whose whole image it replaces. */
+GN_API int32_t gn_mem_reload(gn_handle bm, int32_t block_id,
+                             const gn_mem_sub *subs, int32_t count);
+
+/* Drop the image of one block.  Idempotent: detaching an id that was never
+ * attached succeeds. */
+GN_API int32_t gn_mem_detach(gn_handle bm, int32_t block_id);
+
+/* Read `len` bytes at `offset` of the block into `out`.
+ *
+ * Returns the number of bytes served, which is the block's tail when the
+ * request overruns the end (same clamp as MemoryBlockDB), 0 when the offset is
+ * at or past the end, and a negative code otherwise.  `out` must be 8-byte
+ * aligned when len > 0.  Since ABI v1.1 FileBytes segments are served from
+ * their layer's chain at `chain_base`; mapped segments are refused with -12. */
+GN_API int64_t gn_mem_get_into(gn_handle bm, int32_t block_id, int64_t offset,
+                               uint8_t *out, int64_t len);
+
+/* Bytes this manager handle has served out of FileBytes segments: the
+ * Java-side coverage assertion compares it with its own path.  Cumulative; an
+ * unknown handle reads as 0. */
+GN_API uint64_t gn_mem_file_bytes_hits(gn_handle bm);
+
+/* =====================================================================
  * L1 table: long-key primary table over a native buffer manager
  *
  * Frozen ABI of docs/programdb/design/l1-table-dbrecord-design.md §7. A table
@@ -858,7 +964,7 @@ GN_API int32_t gn_table_get_statistics(gn_handle table,
 GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor,
                                       uint8_t *out_consistent);
 
-/* --- UC-C1 address map. DA68: family 0x01, handles are
+/* --- UC-C1 address map. DA77: family 0x01, handles are
  * (0x01<<56)|(slot<<32)|gen; any other family, stale generation or closed slot
  * is GN_E_BAD_HANDLE (-100). Generic error codes only: GN_E_ILLEGAL_ARG (-4),
  * GN_E_ILLEGAL_STATE (-7), GN_E_BUFFER_TOO_SMALL (-9), GN_E_BAD_HANDLE (-100),
@@ -1018,7 +1124,7 @@ GN_API int32_t gn_code_context_get(gn_handle table, int64_t key,
                                    int32_t out_bytes_cap, int32_t *out_used,
                                    int32_t *out_required);
 
-/* ---- multi-range cursors (family 0x02) ----------------------------------
+/* ---- multi-range cursors (family 0x03) ----------------------------------
  * ranges is range_count pairs [min0,max0, min1,max1, ...] of inclusive keys,
  * consumed in ascending order; an empty pair (min > max) is skipped. Ranges
  * must be ascending and non-overlapping (the key-range plans produced by

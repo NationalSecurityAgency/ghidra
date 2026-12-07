@@ -16,6 +16,8 @@
 package ghidra.program.database.mem;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import db.DBRecord;
 import ghidra.program.model.mem.MemoryAccessException;
@@ -37,6 +39,61 @@ class FileBytesSubMemoryBlock extends SubMemoryBlock {
 	@Override
 	public boolean isInitialized() {
 		return true;
+	}
+
+	@Override
+	protected int getPersistedSubType() {
+		return MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES;
+	}
+
+	/**
+	 * Describes this sub-block as windows of the file's unmodified chains, or returns null when
+	 * that cannot be done.
+	 * <p>
+	 * The bytes of a file are stored layer by layer, each layer a chain of its own, and a sub-block
+	 * may start anywhere in the file and run over a layer boundary, so one sub-block can need more
+	 * than one window. The bytes a window names are the ones the layered chain has not replaced:
+	 * as long as every layer of the file is untouched, the original chains answer for all of them.
+	 * The first write to any layer of the file ends that, for every window and every sub-block cut
+	 * from that file, because the layered chain only holds what was written and reads everything
+	 * else from the original.
+	 * 
+	 * @return the windows of the file's original chains, or null if this sub-block has none
+	 */
+	@Override
+	public SubNativeSegment[] getNativeSegments() {
+		int layerCount = fileBytes.getLayerCount();
+		long layerSize = fileBytes.getLayerSize();
+		if (layerCount <= 0 || layerSize <= 0 || fileBytesOffset < 0) {
+			return null;
+		}
+		if (fileBytesOffset + subBlockLength > fileBytes.getSize()) {
+			// a record that claims bytes the file does not hold cannot be described by its chains
+			return null;
+		}
+		for (int layer = 0; layer < layerCount; layer++) {
+			if (!fileBytes.isShadowSparse(layer)) {
+				return null;
+			}
+		}
+		List<SubNativeSegment> segments = new ArrayList<>();
+		long remaining = subBlockLength;
+		long offsetInFile = fileBytesOffset;
+		long blockOffset = subBlockOffset;
+		while (remaining > 0) {
+			int layer = (int) (offsetInFile / layerSize);
+			if (layer < 0 || layer >= layerCount) {
+				return null;
+			}
+			long withinLayer = offsetInFile % layerSize;
+			long take = Math.min(remaining, layerSize - withinLayer);
+			segments.add(new SubNativeSegment(MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES,
+				fileBytes.getOriginalChainId(layer), take, blockOffset, withinLayer));
+			remaining -= take;
+			offsetInFile += take;
+			blockOffset += take;
+		}
+		return segments.toArray(new SubNativeSegment[0]);
 	}
 
 	@Override

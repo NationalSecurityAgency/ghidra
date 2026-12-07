@@ -1,0 +1,32 @@
+{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-07T10:26:27.6186587Z",
+    "worktree":  "D:\\prog\\github\\ghidra-m2",
+    "branch":  "l1/mem-m2",
+    "head":  "4922c4136bd1cd751f2376deaeb956b0bc544383",
+    "corpus":  {
+                   "path":  "C:\\Program Files\\Notepad++\\notepad++.exe",
+                   "length":  8546288,
+                   "sha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF"
+               },
+    "mode":  "nativeMem on, -noanalysis",
+    "blockWrites":  {
+                        "putByteCalls":  0,
+                        "putBytesCalls":  0,
+                        "putBytesBytes":  0,
+                        "subBlockHops":  0
+                    },
+    "fileBytesWrites":  {
+                            "putByteCalls":  0,
+                            "putBytesCalls":  0,
+                            "putBytesBytes":  0,
+                            "upperLayerBytes":  0
+                        },
+    "chainWrites":  {
+                        "putCalls":  18083,
+                        "putBytes":  169692584,
+                        "putByteCalls":  13698
+                    },
+    "blocks":  8,
+    "blockBytes":  8565760
+}

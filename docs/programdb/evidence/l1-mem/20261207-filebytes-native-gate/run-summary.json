@@ -1,0 +1,27 @@
+{
+    "schemaVersion":  1,
+    "gate":  "PASS",
+    "head":  "40eda558292610d708e359935b42d1a066550e07",
+    "corpusSha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF",
+    "corpusLength":  8546288,
+    "off":  {
+                "blocks":  8,
+                "bytesRead":  8566392,
+                "servedReads":  0,
+                "nativeBytes":  0,
+                "fallbackWarnings":  0
+            },
+    "on":  {
+               "blocks":  8,
+               "bytesRead":  8566392,
+               "servedReads":  61,
+               "nativeBytes":  8566392,
+               "fallbackWarnings":  0
+           },
+    "normalizedIdentical":  true,
+    "diffLines":  0,
+    "offDone":  "MEMSLICE_DONE D:\\prog\\github\\ghidra-m1b\\docs\\programdb\\evidence\\l1-mem\\20261207-filebytes-native-gate\\mem-slice-off.json 8 8566392",
+    "onDone":  "MEMSLICE_DONE D:\\prog\\github\\ghidra-m1b\\docs\\programdb\\evidence\\l1-mem\\20261207-filebytes-native-gate\\mem-slice-on.json 8 8566392",
+    "offFallback":  "MEMSLICE_FALLBACK 0",
+    "onFallback":  "MEMSLICE_FALLBACK 0"
+}

@@ -491,6 +491,10 @@ public class Table {
 
 			db.checkTransaction();
 
+			if (TraceSink.isEnabled()) {
+				TraceSink.event("rebuild", getName(), TraceSink.NO_KEY, 0);
+			}
+
 			if (rootBufferId < 0) {
 				return;
 			}
@@ -832,11 +836,23 @@ public class Table {
 	 * @return next available key.
 	 */
 	public long getKey() {
-		long key = getMaxKey();
-		if (key == Long.MIN_VALUE) {
-			return 0;
+		long maximum = getMaxKey();
+		long key = maximum == Long.MIN_VALUE ? 0 : maximum + 1;
+		if (TraceSink.isEnabled()) {
+			TraceSink.event("getKey", getName(), key, 0);
 		}
-		return key + 1;
+		return key;
+	}
+
+	private void trace(String type, DBRecord record) {
+		long key = TraceSink.NO_KEY;
+		try {
+			key = record.getKey();
+		}
+		catch (RuntimeException e) {
+			// a field-keyed record has no long key to report
+		}
+		TraceSink.event(type, getName(), key, record.length());
 	}
 
 //	/**
@@ -1276,6 +1292,9 @@ public class Table {
 	public void putRecord(DBRecord record) throws IOException {
 			synchronized (db) {
 				db.checkTransaction();
+				if (TraceSink.isEnabled()) {
+					trace("put", record);
+				}
 				TableStorage storage = getNativeStorage();
 				if (storage != null) {
 					putNativeRecord(storage, record);
@@ -1441,6 +1460,9 @@ public class Table {
 	public boolean deleteRecord(long key) throws IOException {
 			synchronized (db) {
 				db.checkTransaction();
+				if (TraceSink.isEnabled()) {
+					TraceSink.event("delete", getName(), key, 0);
+				}
 				boolean result = false;
 
 				if (rootBufferId < 0) {

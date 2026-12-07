@@ -18,6 +18,7 @@ package ghidra.program.database.mem;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 import db.DBHandle;
 import ghidra.framework.data.OpenMode;
@@ -47,6 +48,19 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private AddressMapDB addrMap;
 	private MemoryMapDBAdapter adapter;
 	private FileBytesAdapter fileBytesAdapter;
+
+	/**
+	 * The switch that lets memory block reads go through the native resolver instead of the Java
+	 * sub-block classes.  Off by default: the Java path stays the reference implementation.
+	 */
+	static final String NATIVE_MEM_PROPERTY = "ghidra.db.nativeMem.enabled";
+
+	private static volatile String nativeMemSwitchText;
+	private static volatile boolean nativeMemSwitchOn;
+	private static final AtomicLong memFallbackWarnings = new AtomicLong();
+
+	private final DBHandle dbHandle;
+	private final boolean nativeMemEnabled;
 
 	private static final DataConverter BIG_ENDIAN = BigEndianDataConverter.INSTANCE;
 	private static final DataConverter LITTLE_ENDIAN = LittleEndianDataConverter.INSTANCE;
@@ -89,6 +103,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+		dbHandle = handle;
+		nativeMemEnabled = sampleNativeMemSwitch();
 		adapter = MemoryMapDBAdapter.getAdapter(handle, openMode, this, monitor);
 		fileBytesAdapter = FileBytesAdapter.getAdapter(handle, openMode, monitor);
 		initializeBlocks();
@@ -100,12 +116,76 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+		dbHandle = handle;
+		nativeMemEnabled = sampleNativeMemSwitch();
 	}
 
 	// for testing
 	void init(MemoryMapDBAdapter memoryAdapter, FileBytesAdapter bytesAdapter) {
 		this.adapter = memoryAdapter;
 		this.fileBytesAdapter = bytesAdapter;
+	}
+
+	/**
+	 * Returns the handle of the native buffer manager that backs the database buffers of this
+	 * program, or 0 when there is no native buffer manager.
+	 * <p>
+	 * The handle is asked for on every call rather than remembered, because a save-as replaces
+	 * the native buffer manager behind the same {@link DBHandle}.
+	 * 
+	 * @return the current native buffer manager handle, or 0 if there is none
+	 */
+	public long getNativeBufferMgrHandle() {
+		return dbHandle.getNativeBufferMgrHandle();
+	}
+
+	/**
+	 * Returns whether the native memory resolver switch was on when this memory map was created.
+	 * <p>
+	 * The property is sampled once per memory map, so the read path does not pay for a property
+	 * lookup.  A test must therefore set the property before opening the program.
+	 * 
+	 * @return true if {@value #NATIVE_MEM_PROPERTY} was set to {@code true}
+	 */
+	boolean isNativeMemSwitchOn() {
+		return nativeMemEnabled;
+	}
+
+	/**
+	 * Samples the native memory switch once, remembering the parsed value for the next memory
+	 * map so that memory maps created in the same process agree.
+	 * 
+	 * @return true if the switch is on
+	 */
+	private static boolean sampleNativeMemSwitch() {
+		String text = System.getProperty(NATIVE_MEM_PROPERTY, "false");
+		if (!text.equals(nativeMemSwitchText)) {
+			nativeMemSwitchText = text;
+			nativeMemSwitchOn = Boolean.parseBoolean(text);
+		}
+		return nativeMemSwitchOn;
+	}
+
+	/**
+	 * Returns how many memory block reads fell back to the Java sub-block path because the native
+	 * resolver could not serve them.  An expected gap (bytes that live in a file-bytes source or
+	 * in a mapping, and therefore never in a database buffer) is not counted.
+	 * 
+	 * @return the number of unintended fallbacks since the last reset
+	 */
+	public static long getMemFallbackWarnings() {
+		return memFallbackWarnings.get();
+	}
+
+	/**
+	 * Resets the fallback counter.  For tests only.
+	 */
+	public static void resetMemFallbackWarnings() {
+		memFallbackWarnings.set(0);
+	}
+
+	static void countMemFallbackWarning() {
+		memFallbackWarnings.incrementAndGet();
 	}
 
 	@Override

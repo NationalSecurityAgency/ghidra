@@ -1,0 +1,6 @@
+L1 native memory view ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001
+MemoryBlockNativeDifferentialTest: rounds=300 kinds={bitmap=109, buf=174, bytemap=123, fb=119, uninit=126} outOfRange=13 pastEnd=300 destinationTooSmall=300 zeroLength=300 clamped=300 uninitializedRefused=93 fileBytesJavaReads=42 fileBytesServedReads=24 servedNatively=128 bitMappedPastZero=34 widenedZeroLengthUninitialized=0 faults=1 fileBytesHits=7350 fileBytesGaps=54
+L1 native memory view ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001
+13:20:24 INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra-m1b\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeMemoryView.java:225)
+:SoftwareModeling:test elapsed time: 0:00:36
+BUILD SUCCESSFUL in 3m 16s

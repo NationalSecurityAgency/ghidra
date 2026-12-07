@@ -96,3 +96,159 @@ L2 的判据是「一片 = 表 + manager + 分析逻辑，整块搬，不搬一�
 2. **clamp 语义**：Java 静默截断，Rust 若抛错就会改变行为——D6 已写死。
 3. **mapped 块可能是死码**：若真有用例，D5 的「只做分派」会在 M1 验证期暴露（读到的字节数不符）。
 4. **镜像与 Java 表不一致**：D3 的「全量重建」是有意的保守选择，代价是结构操作后的一次性重建成本。
+
+## 9. M1b：`FileBytes` 子块读（2026-12-07 追加，实测驱动）
+
+M1 交付后实测：notepad++ 语料 initialized 字节的 **99.63%**（8,534,016/8,566,392 B）在 `FileBytes` 子块里，内核只服务了 280 B。D4 的「排除」因此不成立为终态，追加 M1b。
+
+现场探针（`docs/programdb/evidence/l1-mem/20261207-filebytes-sparseness/probe.txt`，脚本同目录）在 notepad++ 工程上给出三条事实：
+
+| 事实 | 数值 |
+|---|---|
+| `FileBytes` 对象数 / 层数 | 1 / 1（8,546,288 B < `MAX_BUF_SIZE` 1 GB） |
+| 8 个子块中有几个 `fileBytesOffset != 0` | **7**（Headers 为 0，其余按 `alignedRawPtr` 排布） |
+| layered 链已分配数据槽 / 总槽 | **0 / 522**（`layeredId=533`） |
+| original 链已分配数据槽 / 总槽 | **522 / 522**（`originalId=10`） |
+
+结论：layered 是**稀疏影子链**，语料上从未被写过 ⇒ `layered ≡ original` 逐字节成立。因此 M1b 采用：
+
+- **读 original 链**（`chain_base = fileBytesOffset`），不读 layered；Rust 不需要影子语义。
+- **护栏**：`FileBytes` 增加 `layeredBuffers[i].countAllocatedDataNodes() == 0` 的判据；任一非稀疏层 ⇒ 该子块**不路由**（走 Java），并从 `-12` 计数改为 `memFileBytesSkipped`（显式、可观测）。
+- **ABI v2**：`GnMemSub` 24 → 32 B，新增 `chain_base: u64`；`SubBlock` 的 `block_offset` 连续性约束不变，跨层由 Java 按 `layerSize` 切段（每层一个 SubSpec，各自 `chain_base` 起算）。
+- 风险：`FileBytes.putBytes` 在某次运行中写入 ⇒ 下一次读前 `countAllocatedDataNodes()` 已非 0 ⇒ 自动不路由；代价是每层一次 `dataBufferIdTable` 扫描（522 个 int），可忽略。
+
+### 9.1 实测（2026-12-07，语料闸门复跑，`40eda55829`）
+
+M1b 代码落地后复跑 `docs/programdb/tools/run-l1-mem-slice.ps1`（证据 `docs/programdb/evidence/l1-mem/20261207-filebytes-native-gate/`）：**闸门 PASS**。
+
+| 档 | served 读 | nativeBytes | fallbackWarnings | blocks |
+|---|---|---|---|---|
+| off | 0 | 0 | 0 | 8（8,566,392 B） |
+| on | **61** | **8,566,392** | **0** | 8（8,566,392 B） |
+
+- **受测读路径覆盖率 100.00 %**：on 档 61 次读共 8,566,392 B 由内核完整服务（`nativeBytes == bytesRead`），与 off 档字节等价、`fallbackWarnings=0`；相对 M1 的 280 B 是 ×30,594。这证明的是**受测读路径**（`l1/mem-m1b` + notepad++ + `-noanalysis` + MemSliceOracle 导出读）100 % native，不证明写路径、mapped/`Uninitialized` 子块、≤16,379 B 小层、或进程内所有 Java 读取为零。
+- 口径（两处易误读）：① `bytesRead` 8,566,392 **不是** 8 块 distinct 字节总和（`sumLength = summaryBytes = 8,565,760`），多出的 **632 B = 64×8** 是 `MemSliceOracle.appendBlock` 对每块额外做 head/tail 各 32 B 采样并计入 `bytesRead`（`MemSliceOracle.java:277-281` → `:340`），所以 `nativeBytes == bytesRead` 说明 export 内**所有实际读取（含重复采样）**都被完整服务，而非「每块恰好读一次」；覆盖率一律写 `nativeBytes / bytesRead`，不写 `nativeBytes / 块总长`。② `nativeBytes` 取 `MemoryBlockDB.getNativeServedBytes()` 的差（`MemSliceOracle.java:212-215`、`:243-245`），而未完全命中的块读会回退 Java 子块读却不计 warning（`MemoryBlockDB.java:542-554`、`:678-682`）；本证据未采样 `FILE_BYTES_SKIPPED`/`fileBytesHits`，护栏「写过即不路由」由 `evidence/l1-mem/20261207-filebytes-native/` 的单测证明（54 gated reads、0 fallback warnings）。
+- native 的启用方式：`GHIDRA_JAVA_OPTIONS` 环境变量（`-Dghidra.db.nativeMem.enabled` 是两档唯一变量）+ 把工作树 `DB.jar`/`SoftwareModeling.jar`/`ghidra_native.dll` 拷入 headless 运行时（`run-l1-mem-slice.ps1:120-129`），**不是** init script；DLL 真加载的凭据是 `console-on.txt:3-5` 三条 `ACTIVE … abi=0x10001`。
+- off/on 两档 8 块 sha256 归一后零差异（`MEMSLICE_DIFF identical=yes`，`diffLines=0`）。
+- 语料 8 个块的 `subType` 全为 4（`SUB_TYPE_FILE_BYTES`），因此这 8,566,392 B 全落在 M1b 改动的路径上。
+- 语料未写入 ⇒ layered 稀疏判据在整次导入中恒成立；「写过即不路由」这条护栏只能由 `MemoryBlockNativeReadTest` 与差分测试证明，语料闸门不覆盖它。
+- 一处与设计预期不同的事实（已写入代码注释）：层大小 ≤ 一个数据库缓冲（16,384 − 5 = 16,379 B）时链是**非索引**链、唯一数据节点在构造时即分配，`countAllocatedDataNodes()` 恒为 1 ⇒ 这类文件永不服务。语料是 8,546,288 B 单层（522 槽索引链，`0/522` 已分配），不受影响。
+
+## 10. M2：字节平面写路径（2026-12-07 追加，用户批准「先 B 再探针」）
+
+### 10.1 M2 真正剩什么（改自实测，不是改自计划）
+
+M1c 查清：链级写入**本来就在内核**——`FileBytes.putByte/putBytes` → `layeredBuffers[i].put*` → `ChainedBuffer`（C1 已把 `put/putByte` 下沉）；`MemoryBlockDB.putByte(long,byte)` / `putBytes(long,byte[],int,int)`（`MemoryBlockDB.java:878-905`）仍只剩 Java 的逐子块分发与续写循环。所以 M2 不新增加任何「链级写 FFI」，要加的是**mem 层的批写原语**，把那段循环换掉：
+
+- `gn_mem_put_into(handle, block_id, offset, src_ptr, len)` → 返回实际写入字节数；语义与 Java 一致：跨子块续写、写到块尾**静默截断**（`MemoryBlockDB.java:888-905` 的 `Math.min` 口径），不新增错误类别。
+- 载体不是 `Buffer`/`FileBytes` 的子块（`Uninitialized`、mapped）不归内核：原语返回「不在本块」，由 Java 逐字节兜底——与读侧 `GN_MEM_NOT_IN_BLOCK` 同一套分派。
+
+### 10.2 三条决定
+
+- **D11 写原语的判据是「与 Java 逐字节等价」，不是「更快」**：先钉语义（clamp、跨子块、写到块尾），再谈收益。
+- **D12 写后镜像必须立刻失效**（M2 的第一风险点）：M1b 的护栏是「layer 非稀疏 ⇒ 该子块不路由」，而 `countAllocatedDataNodes()` 在写完成之后才变；镜像若留着旧窗口，读会继续走 original 链读到写前的字节。M2 必须在 `putBytes` 成功后把该块镜像 `detach`（或 `reload`），并加用例钉住「写 → 读 → 看到新字节」。M1c 的 `FileBytesWritePathTest` 已钉住 Java 侧这一行为，M2 要钉住**镜像侧**。
+- **D13 结构操作仍走全量 `reload`，不在这期做增量**：设计原文（§6）把「增量镜像」放在 M2，但增量是 bug 的主要来源（§5-D3 的同一理由），而结构操作在目标语料 import 中的次数还没测。M2 保留 reload，增量单独立项；这是对 §6 M2 行的一处修正，理由记在此处。
+
+### 10.3 前置的解释（对 §5-D8）
+
+D8 原文「M2 开始写之前必须先有 C2 设计文档」。裁定为**只对 M3 生效**：M2 写的是**字节**，不分配 record number、不碰 `Memory Blocks`/`Sub Memory Blocks`/`File Bytes` 的表行编码；C2（字段键表 + record number）是 M3 表所有权的前置，不是字节写入的前置。裁定记 `decision-log.md` DA68。
+
+### 10.4 第一步：写流量探针（先量，再决定 M2 做多大）
+
+在 notepad++ 语料上走一次 `analyzeHeadless`（`-noanalysis`）import + 打开，统计 `MemoryBlockDB.putByte/putBytes` 的调用次数与字节数，并按载体分类（`Buffer` / `FileBytes` / 其他）。若写量极小（相对 8.5 MB 的读量可忽略），M2 的收益价值就要让位给 C2/M3，这一期只做「正确性 + 双向判据」；若写量可观，M2 的批写原语才有性能上的意义。
+
+**实测结果（2026-12-07，`l1/mem-m2` @ `4922c4136b` + 临时计数器，证据 `docs/programdb/evidence/l1-mem/20261207-mem-write-probe/`）**
+
+| 运行 | 块数 / 字节 | `MemoryBlockDB.putByte/putBytes` | `FileBytes.put*` | 链级 `ChainedBuffer.put/putByte` |
+|---|---|---|---|---|
+| `-noanalysis` | 8 / 8,565,760 | **0 次 / 0 B** | 0 次 / 0 B | 18,083 次 / 169,692,584 B，13,698 次 `putByte` |
+| 全分析 | 9 / 8,571,984 | **0 次 / 0 B** | 0 次 / 0 B | 28,140 次 / 267,491,098 B，23,755 次 `putByte` |
+
+结论：**目标语料的 import（含全分析）与打开，从不经过 mem 的块级写入 API**——8.5 MB 语料是被链级写入上传的（在 169 MB 里），分析再多写约 98 MB 也全部落在链级（表节点/缓冲区），`MemoryBlockDB` 的分发循环执行 0 次。因此：
+- M2 的批写原语**对门禁工作负载没有性能收益**，M2 的价值是「语义完整 + 双向判据」；
+- 写量的真实大头（169–267 MB）在链级，而链级写入已由 C1 在内核完成，没有新的性能欠账；
+- 若目标是缩短 import，杠杆不在写路径，而在 M1b 已交付的读路径之外的部分（C2/M3 的表所有权，或分析期本身的 Java 侧开销）。
+
+口径提醒：计数器是进程内静态累加，脚本在 import 之后同进程执行，所以「import 期间的全部写入」都在计数内；`FileBytes.put*` 为 0 说明上传走的是 `originalChain.put(...)` 而不是 `FileBytes.putBytes`，这不算缺陷，只说明 M2 的 `putBytes` 目标点是**用户/插件写内存**这一类流量，而语料里没有。
+
+
+### 10.5 放行条件（替换 §6 的 M2 行）
+
+1. 双向等价全绿：Java 写 → 内核读、内核写 → Java 读，逐字节一致（§5-D9 的 M2 追加项）。
+2. `split/append` 后链形状与 Java 一致（`ChainedBuffer` 的结构操作已由 C1-M2 下沉，这里验的是 mem 镜像与链形状同步）。
+3. `:DB:test` / `:SoftwareModeling:test` 与基线同绿（基线已知 3 条 Sleigh 失败，不计入）。
+4. 探针数据已落证据，并说明 M2 的收益边界。
+
+### 10.6 M2-lite 的交付（2026-12-07）
+
+探针数据（§10.4）证明 mem 块级写入在目标语料上**执行 0 次**，因此用户裁定 M2 只做 §10.5 的四条，不实现 `gn_mem_put_into`、不做增量镜像（D13），四条的落地方式如下：
+
+| 放行条件 | 落地 |
+|---|---|
+| 1 双向等价 | 新测试 `MemoryBlockWriteEquivalenceTest`（`:SoftwareModeling:test`）三条用例：Java 写 → 存盘 → 以 native 开关重开读回、native 写 → 存盘 → 关开关重开读回、以及 `split` 之后两半各自被另一模式读回。 |
+| 2 split 后一致 | 第三条用例在 save 之前调用 `MemoryMapDB.split(block, seam)`，块在层边界一分为二，两半的字节都要在另一种模式下读回正确。 |
+| 3 测试同绿 | `:SoftwareModeling:test` 全量 1072 tests（基线 1069 + 新 3）/ 3 failed（已知 Sleigh 三条）/ 3 skipped；`ghidra.program.database.mem.*` 76 tests 全绿（M1c 时 73）。 |
+| 4 探针数据 | §10.4 的表 + `evidence/l1-mem/20261207-mem-write-probe/`。 |
+
+写作过程中确认的一件事实，影响判据的做法：**同一种模式跑两遍，存盘文件也不是逐字节相同**——两次 java 运行在保存文件的固定位置（本次为第 2 个 16 KiB 块的 `+18..+22`，即文件偏移 16,402–16,406）上就有 5 字节不同，那是每次运行都会变的 id 字段。因此「比较两个模式的存盘文件是否逐字节相同」这个判据要么误报、要么需要不断追加豁免偏移；改成**读回比较**（把一方写出的库交给另一方读）既避开了随机字段，也正好是判据 1 想说的话。
+
+未做且明确记在这里的：`gn_mem_put_into`（无性能收益）、增量镜像（D13）、`MemoryBlockDB` 分发循环的 Java → 内核迁移（属 M2 原范围，因探针数据而取消）。
+
+
+## §11 M3（表所有权）：基线实测与收敛后的范围
+
+### 11.1 基线（2026-12-07）
+
+方法：探针 `Ghidra/Framework/DB/ghidra_scripts/TableReport.java`（只读；`DBHandle.tables`、`Table.schema`、`Table.nativeStorage`、`Schema.keyType` 都是私有字段，故走反射而不给产品加 API）+ `notepad++.exe`（8,546,288 B）`-import … -noanalysis`，两档只差运行时开关。证据 `evidence/l1-mem/20261207-m3-table-baseline/`。
+
+| 档位 | 表数 | 内核 | Java |
+|---|---|---|---|
+| `nativeTable=false` | 53 | 0 | 53 |
+| `nativeTable=true`（+`nativeManaged`+`nativeBufferMgr`） | 53 | **48** | 5 |
+
+内存的三张表**已经在内核**：`Memory Blocks`（v3 / 7 字段 / 8 行）、`Sub Memory Blocks`（v3 / 6 字段 / 15 行）、`File Bytes`（v0 / 5 字段 / 1 行）。仍留在 Java 的 5 张恰好是非长键 schema：`Calling Conventions`（`ByteField`）、`DataTypeManager` / `Program` / `Properties` / `Property Table`（`StringField`）。
+
+原因在判定谓词本身：`NativeTableStorage.java:548-553` 的 `isWhitelisted` 只排除 `TableRecord` 自己的 schema，其余交给 `DBRecordCodec.isSupported`（长键 + 字段类型 0–7 + 稀疏列 <128）；`MemoryMapDBAdapterV3.java:60-71` 的两个 schema 以 `LongField` 作键、字段是 String/Byte/Long/Int，**从白名单落地那天起就是 native**。
+
+### 11.2 结论：M3 不是「把行搬进内核」
+
+`:83` 把 M3 写成「行所有权下行」，隐含前提是内存表还在 Java。基线证明该前提不成立。M3 的真实剩余是**证明**与**收口**：
+
+| # | 剩余工作 | 为什么必须做 |
+|---|---|---|
+| 1 | **事件 trace（D7）** | 行已在内核，但没有仪器能证明「同一脚本在两种引擎下产生同一串行级事件」。这是 M3 唯一可执行的等价判据。 |
+| 2 | 内存表的**记录级**差分 | M1/M1b/M1c/M2 测的全是字节平面；行级（`putRecord`/`deleteRecord`/`getRecord`/`getRecordCount`/`maximumKey`）从未被测过。 |
+| 3 | **Java 侧所有权假设审计** | `MemoryMapDBAdapterV3.java:79` 自缓存 `memoryBlocks`（`:140` 重建），`MemoryMapDB` 另有内存地址图；这些缓存假定「行是我写的」，内核接管后必须证明不会与内核行漂移。 |
+| 4 | D1/D2/D5/D6 的可执行测试 | C2 的五条决定里，D2（删除不回收）、D5（游标失效）、D6（回滚后可复用 key）目前只存在于文档。 |
+| 5 | 「无 JVM 可读」证据 | DA74 ③ 要求存储片留下证据：Rust 侧直接读库吐出内存行，不经 JVM。 |
+
+### 11.3 trace 的形状（D7 的落地）
+
+事件行写 JSONL，一行一事件，字段固定：`{"t":"<事件>","table":"<表名>","key":<long|null>,"len":<int>,"txn":<int>}`。
+
+- 事件集：`getKey`（分配）、`put`、`delete`、`get`、`iteratorOpen`、`iteratorInvalidate`、`rebuild`、`txnBegin`、`txnEnd`、`rollback`。
+- 开关：`-Dghidra.db.trace=<path>`；未设置时只读一个 `static final boolean`，热路径不分配。
+- 抓点必须在 `Table` / `DBHandle` 层（两种引擎共用这段代码），不能在 `NativeTableStorage` 或 `ChainedBuffer`（那样只看得到一侧）。
+- 判据：同一脚本在 `nativeTable=false` 与 `=true` 下跑出的 trace **逐行相同**（`txn` 允许重编号，但顺序与配平必须一致）。
+
+### 11.4 退出判据（M3）
+
+1. trace 逐行等价（11.2 第 1 项）；
+2. 内存表记录级差分全绿（第 2 项），含 `delete` 后 `getKey` 不复用旧号（D2）、迭代器在写后失效（D5）、事务回滚后 `getKey` 可复用（D6）；
+3. `MemoryMapDBAdapterV3` 的三条写路径（建块/改块/删块）与 `MemoryMapDB.split` 在两种引擎下产出的库可互相读回；
+4. Rust 侧无 JVM 读库吐出 `Memory Blocks` 行，与 Java 侧导出一致（第 5 项）；
+5. `:DB:test`、`:SoftwareModeling:test` 不退化（后者基线 1072 tests / 3 已知 Sleigh 失败）。
+
+1–2 是 M3 的主体完成；3–5 是片的完成判据。
+### 11.5 仪器与首测（2026-12-07）
+
+D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一事件的 JSONL，`-Dghidra.db.trace=<path>` 打开，未打开时热路径只读一个静态布尔），抓点全部落在**两引擎共用的那一层**——`Table.getKey()`、`Table.putRecord(DBRecord)`、`Table.deleteRecord(long)`、`Table.rebuild(TaskMonitor)`、`DBHandle.startTransaction()`、`DBHandle.endTransaction(long,boolean)`。单元测试 `db/TraceSinkTest`（关闭不写文件 / 格式与转义 / 目标不可写不抛异常）。
+
+§11.4 第 1 条按「先测仪器」执行，结果分两层：
+
+- **import 级（未通过，但给出了噪声基线）**：四次运行（off/on 各两次）各 2,969,339 事件。同一引擎两遍差 6,988 行（0.24%），跨引擎差 6,791 行（0.23%）——跨引擎差异**不比同引擎噪声大**，说明没有引擎特有的行级偏差；但 import 工作负载本身行级不确定（loader 交错），因此 import 级 trace 不能当判据。
+- **驱动级（通过）**：`MemTableTraceDriver.java` 的固定序列（建块/写字节/改名/改注释/`split`/删块/回滚事务）在两引擎下产出**逐字节相同**的 trace：116 行，sha256 前 16 位同为 `5BEE42627EE20A18`，含 `txnBegin`/`txnEnd`/`rollback` 配平。
+
+证据 `docs/programdb/evidence/l1-mem/20261207-m3-trace-pair/`（`analysis.md` + 两份 116 行 trace + 四次运行日志）。
+
+尚未做：§11.4 第 2 项的 JUnit 化记录级差分、第 3 项（两引擎产出的库互相读回）、第 4 项（Rust 侧无 JVM 读库吐出内存行）。

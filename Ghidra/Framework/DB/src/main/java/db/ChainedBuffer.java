@@ -386,6 +386,36 @@ public class ChainedBuffer implements Buffer {
 	}
 
 	/**
+	 * Return how many of this buffer's data nodes have actually been allocated, i.e. how many
+	 * slots of the data buffer id table hold a real buffer.
+	 * <p>
+	 * A chain whose size does not exceed the capacity of its first data buffer keeps its single
+	 * node allocated from the start; a larger one is built with an index and starts with every
+	 * data slot marked unallocated ({@code -1}), and a node is allocated only when a write first
+	 * reaches it.  That makes this count the one honest answer to "has anything ever been written
+	 * into this chain": it is 0 exactly for a chain that has never been written to, which is what
+	 * a shadow chain of a file's bytes is until the first modification of that file.
+	 * <p>
+	 * This method only reads the table; it allocates nothing and starts no native read.
+	 * @return the number of allocated data nodes
+	 */
+	public int countAllocatedDataNodes() {
+		int[] table = dataBufferIdTable;
+		if (table == null) {
+			// an invalidated buffer has no table left; the implicit first node is all it ever had,
+			// which is the node a non-indexed chain keeps allocated from construction
+			return firstBufferId >= 0 ? 1 : 0;
+		}
+		int count = 0;
+		for (int bufferId : table) {
+			if (bufferId >= 0) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/**
 	 * Set the new size for this DBBuffer object.
 	 * @param size new size
 	 * @param preserveData if true, existing data is preserved at the original offsets.  If false,

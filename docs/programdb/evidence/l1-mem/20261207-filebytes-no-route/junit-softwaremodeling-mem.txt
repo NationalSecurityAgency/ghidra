@@ -1,0 +1,10 @@
+﻿# SoftwareModeling :test --tests ghidra.program.database.mem.* JUnit XML aggregate
+# source: D:\prog\github\ghidra-l1mfb\Ghidra\Framework\SoftwareModeling\build\test-results\test
+# class tests failures errors skipped
+ghidra.program.database.mem.FileBytesTest 10 0 0 0
+ghidra.program.database.mem.MemBlockDBTest 37 0 0 0
+ghidra.program.database.mem.MemoryBlockNativeDifferentialTest 3 0 0 0
+ghidra.program.database.mem.MemoryBlockNativeOutcomeTest 5 0 0 0
+ghidra.program.database.mem.MemoryBlockNativeReadTest 8 0 0 0
+ghidra.program.database.mem.MemSliceOracleTest 5 0 0 0
+# TOTAL tests=68 failures=0 errors=0 skipped=0

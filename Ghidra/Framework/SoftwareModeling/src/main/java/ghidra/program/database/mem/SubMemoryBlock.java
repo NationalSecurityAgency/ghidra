@@ -195,6 +195,72 @@ abstract class SubMemoryBlock implements Comparable<SubMemoryBlock> {
 	}
 
 	/**
+	 * Returns the sub-block type as it is written to the sub-block record, one of
+	 * {@link MemoryMapDBAdapter#SUB_TYPE_BIT_MAPPED}, {@link MemoryMapDBAdapter#SUB_TYPE_BYTE_MAPPED},
+	 * {@link MemoryMapDBAdapter#SUB_TYPE_BUFFER}, {@link MemoryMapDBAdapter#SUB_TYPE_UNINITIALIZED}
+	 * or {@link MemoryMapDBAdapter#SUB_TYPE_FILE_BYTES}.
+	 * <p>
+	 * Each subclass answers for its own record type.  Reading the type from the subclass, rather
+	 * than from a lookup table keyed by some other property, keeps the native sub-block image in
+	 * agreement with the record that was written for the same sub-block.
+	 * 
+	 * @return the persisted sub-block type for this sub-block
+	 */
+	protected abstract int getPersistedSubType();
+
+	/**
+	 * Returns the id of the native storage chain that holds the bytes of this sub-block, or
+	 * {@code -1} when the bytes do not live in a database buffer.
+	 * 
+	 * @return the native chain id, or -1 if this sub-block has no buffer chain
+	 */
+	protected int getNativeChainId() {
+		return -1;
+	}
+
+	/**
+	 * Returns the windows of native chains that hold the bytes of this sub-block, in block order,
+	 * or {@code null} when this sub-block can name no such window at all.
+	 * <p>
+	 * A sub-block whose bytes live in a single chain of its own occupies exactly one window that
+	 * starts at the beginning of that chain, which is the default below.  A sub-block whose bytes
+	 * are a slice of a larger chain, or that spans more than one chain, overrides this and cuts
+	 * itself into segments; the windows must tile the sub-block: each starts where the previous one
+	 * ended, the first starts at {@link #getStartingOffset()}, and the lengths add up to
+	 * {@link #getLength()}.
+	 * <p>
+	 * {@code null} means "this sub-block has no native image".  The image still needs an entry for
+	 * every byte of the block, so a caller that meets {@code null} writes a single entry from
+	 * {@link #getPersistedSubType()} and {@link #getNativeChainId()} as a placeholder, and must not
+	 * route any read that touches the sub-block into the kernel.
+	 * 
+	 * @return the native segments of this sub-block, or null if it has no native window
+	 */
+	public SubNativeSegment[] getNativeSegments() {
+		return new SubNativeSegment[] {
+			new SubNativeSegment(getPersistedSubType(), getNativeChainId(), getLength(),
+				getStartingOffset(), 0L) };
+	}
+
+	/**
+	 * One contiguous window of one chain that holds part of a sub-block's bytes.
+	 * <p>
+	 * The window starts {@code chainBase} bytes into the chain named by {@code chainId} and covers
+	 * {@code byteLen} bytes, which are the bytes at {@code blockOffset} and following within the
+	 * owning memory block.  The kind is the persisted sub-block type, so the reader can pick its
+	 * read path without a second lookup.
+	 * 
+	 * @param kind the persisted sub-block type, one of the {@code SUB_TYPE_*} values
+	 * @param chainId the native chain the window lives in, or -1 when there is none
+	 * @param byteLen how many bytes the window covers, always positive
+	 * @param blockOffset offset of the window's first byte within the owning memory block
+	 * @param chainBase offset of the window's first byte within the chain
+	 */
+	public record SubNativeSegment(int kind, int chainId, long byteLen, long blockOffset,
+			long chainBase) {
+	}
+
+	/**
 	 * Returns the {@link MemoryBlockSourceInfo} object for this SubMemoryBlock
 	 * @param block the {@link MemoryBlock} that this block belongs to.
 	 * @return the {@link MemoryBlockSourceInfo} object for this SubMemoryBlock

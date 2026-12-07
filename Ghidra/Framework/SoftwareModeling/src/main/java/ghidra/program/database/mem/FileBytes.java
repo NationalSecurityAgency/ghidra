@@ -106,6 +106,49 @@ public class FileBytes {
 	}
 
 	/**
+	 * Returns how many storage layers the bytes of this file are split across. A layer is one
+	 * database buffer, so a file whose size fits the maximum buffer size has one layer.
+	 * 
+	 * @return the number of storage layers
+	 */
+	int getLayerCount() {
+		return originalBuffers.length;
+	}
+
+	/**
+	 * Returns how many bytes one storage layer holds, i.e. the size of the first layer. The
+	 * original chains and their layered shadows are cut at the same boundaries.
+	 * 
+	 * @return the size of a storage layer, in bytes
+	 */
+	long getLayerSize() {
+		return originalBuffers[0].length();
+	}
+
+	/**
+	 * Returns the id of the unmodified chain of the given storage layer, which is the chain the
+	 * native kernel reads.
+	 * 
+	 * @param layer the layer index, from 0 to {@link #getLayerCount()} - 1
+	 * @return the buffer id of that layer's original chain
+	 */
+	int getOriginalChainId(int layer) {
+		return originalBuffers[layer].getId();
+	}
+
+	/**
+	 * Returns whether the given storage layer has never been written to, so that the layer's
+	 * shadow chain holds no data of its own and the original chain still answers for every byte
+	 * of that layer.
+	 * 
+	 * @param layer the layer index, from 0 to {@link #getLayerCount()} - 1
+	 * @return true if nothing has ever been written into that layer
+	 */
+	boolean isShadowSparse(int layer) {
+		return layeredBuffers[layer].countAllocatedDataNodes() == 0;
+	}
+
+	/**
 	 * Returns the (possibly modified) byte at the given offset for this file bytes object.
 	 * @param offset the offset into the file bytes for the byte to retrieve.
 	 * @return the (possibly modified) byte at the given offset for this file bytes object.

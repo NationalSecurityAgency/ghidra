@@ -3,7 +3,7 @@
 //! The five code tables are read through the existing `gn_table_*` handles.
 //! Bodies are decoded in Rust from the same flat `DBRecord.write` byte string,
 //! so Java never builds a `DBRecord` for a projection read. Cursor handles are
-//! family `0x02` (DA68); table handles remain the existing `gn_table_*` values.
+//! family `0x03` (DA77); table handles remain the existing `gn_table_*` values.
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -622,7 +622,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 const GN_E_BAD_HANDLE: i32 = -100;
-const CODE_FAMILY: u64 = 0x02;
+const CODE_FAMILY: u64 = 0x03;
 
 struct ProjCursor {
     table: u64,

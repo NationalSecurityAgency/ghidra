@@ -1,0 +1,7 @@
+﻿ghidra.program.database.mem.FileBytesTest tests=10 failures=0 errors=0 skipped=0 time=6.032
+ghidra.program.database.mem.MemBlockDBTest tests=37 failures=0 errors=0 skipped=0 time=9.244
+ghidra.program.database.mem.MemoryBlockNativeDifferentialTest tests=3 failures=0 errors=0 skipped=0 time=5.271
+ghidra.program.database.mem.MemoryBlockNativeOutcomeTest tests=5 failures=0 errors=0 skipped=0 time=0.027
+ghidra.program.database.mem.MemoryBlockNativeReadTest tests=8 failures=0 errors=0 skipped=0 time=4.86
+ghidra.program.database.mem.MemSliceOracleTest tests=5 failures=0 errors=0 skipped=0 time=4.641
+TOTAL tests=68 failures=0 errors=0 skipped=0
