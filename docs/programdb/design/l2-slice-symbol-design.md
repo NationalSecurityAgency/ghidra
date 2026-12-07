@@ -278,3 +278,21 @@ ON 腿四个后端均原生（`L0`/`L1 table`/`L1 chained`/`L1 memory view`，`a
 `getPrimarySymbol` / `getSymbols(namespace)` 这两条热查询（§9.7）。`M3` 补上这两条即可复用 `LS-1` 的
 `testEitherEngineReadsTheOthersFile` 形状。
 证据：`docs/programdb/evidence/l1-mem/20261208-symbol-trace/`。
+### 9.10 本片范围的修正（2026-12-08，需要一次裁决）
+
+§4 把 `M1` 写成「`SymbolManager` 的取数路径下沉到内核行」。但实测已经说明：
+`Symbols` / `Label History` 这两张表在 ON 腿上**本来就是内核在服务**（`engine=native`），
+所以「取行」这一步早在 `LS-1` 的表引擎里兑现了，`M1` 再下沉一次没有新增的跨界可消除。
+
+真正剩下的三件事是：
+
+1. **索引**（§9.2）：`getPrimarySymbol(Address)`（39.4 万次）、`getSymbols(Namespace)`（19.8 万次）、
+   `getSymbols(String)`（1.5 万次）全走 Java 私有二级索引表（`db.IndexTable`，变长键，不在白名单）。
+   这是「符号查询能不能离开 JVM」的唯一实质障碍，也是阶段 B 的硬债。
+2. **缓存与同一性**（§9.3）：29 处 `cache.*`、6 类失效触发、两处引用同一性比较。
+3. **证据**：行等价已证（§9.9）；还差「两引擎互相读回」与热查询覆盖。
+
+**建议（未采纳前不改 §4 的计划表）**：把 `M3` 的第一件事从「记录级差分」改成
+**「索引代价测量」**——在真实工程上量 `indexIterator` 的调用次数与耗时占比，
+数据出来后再决定是「在本片内保留 Java 索引」还是「在阶段 B 前先做一个原生索引原型」。
+理由：行已经等价了，本片后续所有风险都集中在索引与缓存上，先量它比再补一层差分更有信息量。
