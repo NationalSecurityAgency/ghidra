@@ -1,4 +1,4 @@
-# ProgramDB 决策日志
+﻿# ProgramDB 决策日志
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
@@ -1530,4 +1530,40 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 - 设计已改：`design/l2-slice-memory-design.md` §10（新，含 §10.4 探针实测与 §10.6 交付记录）。
 - 探针已跑（2026-12-07，`l1/mem-m2`，证据 `evidence/l1-mem/20261207-mem-write-probe/`）：语料 import 与打开对 `MemoryBlockDB.putByte/putBytes` 的调用为 **0 次**，写量全部落在链级（169 MB / 267 MB），链级写入已由 C1 在内核完成。据此用户裁定走 **M2-lite**。
 - 代码：`gn_mem_put_into` **未实现**（无性能收益，不做）；「写后镜像失效」由 Java 侧的既有 gating 语义覆盖（写后该层非稀疏 ⇒ 不再路由内核），由新测试钉住。M1c 的测试在 `master`（`4922c4136b`），M2-lite 的测试在 `l1/mem-m2`。
+---
 
+## DA69 — UC-C2 设计草案提交：记录号与字段键（2026-12-07）
+
+依据：用户 2026-12-07 选择「先量测现状、再写 C2 设计」；契约把 C2 登记为「记录号分配/回收 + 字段键表」，判据「差分 trace + 文件字节」（`rust-core-boundary-contract.md:134-141`）；M3 被 D8 挡着（`design/l2-slice-memory-design.md:154`，DA68）。设计正文：`docs/programdb/design/uc-c2-record-keys.md`。
+
+### 读代码得到的事实（写进设计，不靠推测）
+
+| 事实 | 引用 |
+|---|---|
+| 记录号由**调用方**算：`getKey() = getMaxKey() + 1`，约 29 处分配点 | `db/Table.java:815-821`；`FileBytesAdapterV0.java:82`、`BookmarkDBAdapterV3.java:209` 等 |
+| 高水位持久化在 master record，随事务走 | `db/TableRecord.java:236`；`db/Table.java:1310-1313`、`:266` |
+| 删除不回收，内核删除也无墓碑 | `db/Table.java:1422-1467`；`native/db/table.rs:335-341` |
+| 内核无计数器、无自由表，只做 `rows.insert(key, body)` | `native/db/table.rs:90-100`、`:309-329` |
+| 内核只认 `key_type == 3`（long） | `native/db/ffi_table.rs:94-96` |
+| `schema_version` 收到即丢 | `native/db/table.rs:234-239`；`ffi_table.rs:219-222` |
+| 行体不含 key（故文件字节看不见 key 行为） | `db/DBRecordCodec.java:36-39` |
+| 白名单是 schema 谓词，不是表名清单 | `db/NativeTableStorage.java:548-553`；`DBRecordCodec.java:242-265` |
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **D1 记录号归谁** | 仍由 Java 独占分配；内核不加计数器、不加自由表。把计数器搬进内核会造出第二个真相，违反契约 D1。 |
+| **D2 回收** | 「删除不回收」写成硬不变量并加测试（删后插入必须严格单调）。将来若要回收（自由表 + 回收顺序 oracle），单独立项。 |
+| **D3 字段键表** | 留在 Java，写入契约「不迁移清单」；`key_type != 3` 的拒绝升格为契约行为。 |
+| **D4 schema_version** | 现状是死参数；本轮只记账不改行为（改动会引入错误码与旧库兼容问题）。 |
+| **D5 游标失效** | 由 Java 的 `modCount` 负全责；内核游标无失效概念，加测试钉住。 |
+| **D6 回滚复用** | 回滚后允许复用已发出的 key（现状语义），且必须可观察——文件字节看不见，故判据是事件序列。 |
+| **D7 差分 trace** | 记 `(table, event, key, bytesLen, txnId)` 事件流，按事件序排序；文件字节降为二级判据（并排除每次运行都变的 id 字段）。 |
+| **D8 rebuild** | 留在 Java；`Table.rebuild` 的 maxKey 扫描方向性偏离（`:529-531`）登记为已知偏离，防止内核照抄。 |
+
+### 状态
+
+- 设计**草案**已落库（`docs/programdb/design/uc-c2-record-keys.md`），代码未动、测试未动。
+- **M3 放行条件**：本文被裁决 + D1/D2/D5/D6/D7 各有可执行的测试设计；M3 第一步是让 trace 跑起来，不是换引擎。
+- 未决四项（schema_version 校验、记录号回收、rebuild 下沉、`IndexField` 比较下沉）列在设计 §5。

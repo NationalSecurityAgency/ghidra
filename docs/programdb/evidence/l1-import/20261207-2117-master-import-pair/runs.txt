@@ -1,0 +1,17 @@
+﻿import leg, interleaved, corpus C:\Program Files\Notepad++\notepad++.exe (8546288 B)
+
+pair mode     seconds
+1    off        47.83
+1    on         53.03
+2    on         62.03
+2    off        47.70
+3    off        47.72
+3    on         51.11
+4    on         52.00
+4    off        47.08
+5    off        46.94
+5    on         50.49
+6    on         51.44
+6    off        48.62
+
+median off 47.71 s / on 51.72 s / on-off 4.01 s / ratio 1.0840

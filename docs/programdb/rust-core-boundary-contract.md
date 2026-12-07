@@ -1,4 +1,4 @@
-# ProgramDB Rust 内核边界契约（D 方案前置规范）
+﻿# ProgramDB Rust 内核边界契约（D 方案前置规范）
 
 状态：生效（技术负责人拍板，2026-12-06）
 > 本契约由 DA64 登记；单元编号统一写作 UC-C1…UC-C4（见 STAGE-INDEX.md）。
@@ -139,11 +139,13 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | C2 | record number 分配/回收 | 复用顺序、回收后可见性 | 差分 trace + 文件字节 |
 | C3 | checkpoint / undo | 提交边界、undo 可见效果、锁计数交互 | 字节 golden（含中间态） |
 | C4 | 恢复 / 崩溃一致性 | 恢复产出、粘性 corruption 的触发与解除 | 杀进程注入 + 字节比较 |
-| LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：LS-1-M1 已交付**（2026-12-07，分支 `l1/mem`）：`getByte`/`getBytes` 读路径下沉 + `ghidra.db.nativeMem` 开关 + 回退计数；附带修复上游既有缺陷 `BitMappedSubMemoryBlock.getBytes` 的偏移错误一行；M2/M3 未开工（2026-12-06 立项）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
+| LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：LS-1-M1 已交付**（2026-12-07，分支 `l1/mem`）：`getByte`/`getBytes` 读路径下沉 + `ghidra.db.nativeMem` 开关 + 回退计数；附带修复上游既有缺陷 `BitMappedSubMemoryBlock.getBytes` 的偏移错误一行；`M1c` 写路径差分与 `M2-lite` 双向读回已合入 master（`c135ceed55`）；**M3 未开工**（等 `UC-C2` 设计裁决，见 `design/uc-c2-record-keys.md`）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
 
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
 > 用例见 §6）；末行 `LS-1` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
 > 一个 LS 片内部再分 `M1`→`M2`→`M3`，并会同时用到多个 UC 单元。引用时不得互相代替。
+
+> **UC-C2 的设计正文**：docs/programdb/design/uc-c2-record-keys.md（DA69）：记录号仍归 Java、删除不回收、字段键表不迁移、schema_version 暂不校验、差分 trace 记事件而非字节。UC-C2 是 LS-1-M3 的硬前置。
 
 > **任何 LS 片的 O1–O5 解释写在片设计文档里，不在本契约里逐片复制。** 上表对 `LS-*` 只登记编号与当前状态，
 > 不构成本契约对 L2 的条款覆盖（L2 条款是否写入本契约，仍按 `STAGE-INDEX.md` §5① 判定）；

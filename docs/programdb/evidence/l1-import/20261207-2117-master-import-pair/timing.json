@@ -1,0 +1,72 @@
+﻿{
+    "corpus":  {
+                   "path":  "C:\\Program Files\\Notepad++\\notepad++.exe",
+                   "length":  8546288
+               },
+    "pairs":  6,
+    "runs":  [
+                 {
+                     "Pair":  1,
+                     "Mode":  "off",
+                     "Seconds":  47.83
+                 },
+                 {
+                     "Pair":  1,
+                     "Mode":  "on",
+                     "Seconds":  53.03
+                 },
+                 {
+                     "Pair":  2,
+                     "Mode":  "on",
+                     "Seconds":  62.03
+                 },
+                 {
+                     "Pair":  2,
+                     "Mode":  "off",
+                     "Seconds":  47.7
+                 },
+                 {
+                     "Pair":  3,
+                     "Mode":  "off",
+                     "Seconds":  47.72
+                 },
+                 {
+                     "Pair":  3,
+                     "Mode":  "on",
+                     "Seconds":  51.11
+                 },
+                 {
+                     "Pair":  4,
+                     "Mode":  "on",
+                     "Seconds":  52
+                 },
+                 {
+                     "Pair":  4,
+                     "Mode":  "off",
+                     "Seconds":  47.08
+                 },
+                 {
+                     "Pair":  5,
+                     "Mode":  "off",
+                     "Seconds":  46.94
+                 },
+                 {
+                     "Pair":  5,
+                     "Mode":  "on",
+                     "Seconds":  50.49
+                 },
+                 {
+                     "Pair":  6,
+                     "Mode":  "on",
+                     "Seconds":  51.44
+                 },
+                 {
+                     "Pair":  6,
+                     "Mode":  "off",
+                     "Seconds":  48.62
+                 }
+             ],
+    "medianOff":  47.71,
+    "medianOn":  51.72,
+    "ratio":  1.084049465520855
+}

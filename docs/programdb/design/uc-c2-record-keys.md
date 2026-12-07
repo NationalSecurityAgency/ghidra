@@ -1,0 +1,99 @@
+# UC-C2 设计：记录号与字段键
+
+状态：**设计草案（待裁决；代码未动）**。本文是 `M3`（`LS-1` 的表所有权阶段）的硬前置——契约的 D8 要求「M2 开始写之前必须先有 C2 设计文档」，`M3` 同理（`docs/programdb/design/l2-slice-memory-design.md:154`、`docs/programdb/decision-log.md` DA68）。
+
+写作口径：`db/X.java` = `Ghidra/Framework/DB/src/main/java/db/X.java`；`program/X.java` = `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/X.java`；`native/…` = `native/ghidra-native/src/…`。
+
+## 1 这份文档要定什么，不要定什么
+
+契约把 C2 登记为「记录号分配/回收 + 字段键表」，判据是「差分 trace + 文件字节」（`docs/programdb/rust-core-boundary-contract.md:134-141`）。本文只定两件事：
+
+1. **记录号**（行的主键）在内核接管行存储之后归谁管、复不复用、回滚后怎么算；
+2. **字段键**（`IndexField` 那种复合键）是否进入内核。
+
+不定的：增量镜像（D13）、checkpoint/undo 记账（C3）、字段编码本身（它在 Java，且本轮没有搬的理由，见 §2.3）。
+
+## 2 事实（都是读代码得到的，不是推测）
+
+### 2.1 记录号是调用方算出来的，`Table` 只提供算术
+
+- 唯一的计数器是 `db/Table.java:46` 的 `private long maximumKey;`；对外只有两件事：
+  - `db/Table.java:815-821` `public long getKey()` —— `getMaxKey() + 1`，`Long.MIN_VALUE` 时返回 `0`；
+  - `db/Table.java:802-808` `public long getMaxKey()` —— 取自 `tableRecord.getMaxKey()`，javadoc 明说「may not reflect records which have been removed」。
+- 分配点是调用方，全仓 **约 29 处**（`table.getKey()` 24 处、`getMaxKey() + 1` 5 处），例：`program/mem/FileBytesAdapterV0.java:82`、`program/bookmark/BookmarkDBAdapterV3.java:209`、`program/symbol/VariableStorageDBAdapterV2.java:60`、`program/util/SharedRangeMapDB.java:224`。
+- 高水位持久化在 **master record**：`db/TableRecord.java:236`；每次路由写入时抬高 `db/Table.java:1310-1313`（`if (maximumKey < recKey) { maximumKey = recKey; tableRecord.setMaxKey(maximumKey); }`）、`:1353-1356`；重载时恢复 `:266`。
+- **字段键表不维护高水位**：`db/Table.java:1402` 注释「NOTE: Maximum key is not tracked」。
+- **删除不回收**：`db/Table.java:1422-1467` 只改 `recordCount`/`rootBufferId`；内核侧删除也没有墓碑（`native/db/table.rs:335-341`）。
+
+### 2.2 内核只认 long key，且行体里没有 key
+
+- `native/db/ffi_table.rs:94-96`：`if key_type != 3 { return Err(illegal("only long keys are supported")) }`，`const LONG_TYPE: u8 = 3`。`gn_table_open` 的签名是 `(i32, i64 bmgr, i32 root, u8 key_type, i32 schema_version, ptr field_types, i32 len, ptr out)`（`:188-241`）。
+- 行体 = `DBRecord.length()` 个字节的字段值，**不含 key、不含长度、不含类型**（`db/DBRecordCodec.java:36-39`）；key 作为独立 `i64` 走 ABI（`gn_table_put(table, key, body, body_len, …)`，`native/db/ffi_table.rs:563-582`）。
+- 页信封是 `[key][bodyLen][body]`（`native/db/ffi_table.rs:1132`）。
+- 定长叶 = 13 字节头 + `(key:i64be, body[R])*`（`native/db/btree/leaf_fixed.rs:1`、`:53-61`）；变长叶的溢出体经 `ChainedBuffer` 存（`native/db/btree/leaf_var.rs:9-15`）。
+- 内核**没有**计数器、没有自由表：`native/db/table.rs:90-100` 只有 `BTreeMap<i64, Vec<u8>>` + `fixed_length: Option<i32>`；`put_body_observed` 就是 `data.rows.insert(key, body.to_vec())`（`:309-329`）。
+- `schema_version` 收到就丢：`native/db/table.rs:234-239`（形参 `_schema_version`），`ffi_table.rs:219-222` 还把 `i32` 收窄成 `u8`。
+
+### 2.3 字段编码全在 Java，内核只看粗粒度尺寸
+
+- 类型常量 `db/Field.java:63-133`；编码契约 `db/Field.java:353`（`write`）、`:364`（`read`）、`:378`（`readLength`）、`:387`（`length`）。
+- 9 个具体子类（`StringField`、`BinaryField`、`FixedField10`、`Byte/Short/Int/Long/BooleanField`、`IndexField`），布局例如：`StringField` = 4 字节 BE 长度 + UTF-8，null 为 `-1`（`db/StringField.java:103-114`）；`IndexField` = 复合（索引字段 + 主键），类型字节打包两者（`db/IndexField.java:106-120`、`:277-278`）。
+- 内核 `/native/db/ffi_table.rs:70-80` 的 `field_length` 只把类型映射成 1/2/4/8/10 字节或「变长」，用来算定长行体长度与做长度校验；**它不解析任何字段**。
+- 白名单是 **schema 谓词，不是表名清单**：`db/NativeTableStorage.java:548-553` → `DBRecordCodec.isSupported(schema)`（long key 节点 + 编码类型 0–7 + 稀疏列 < 128，`db/DBRecordCodec.java:50/56/64/242-265`）。因此「能进内核」的集合是动的，随 schema 而变。
+
+### 2.4 事务的边界在页，不在行
+
+- `startTransaction()` 只是翻开关并返回编号（`db/DBHandle.java:480-491`）；提交/回滚走 `doEndTransaction`：提交 `masterTable.flush(); bufferMgr.checkpoint()`，回滚 `bufferMgr.undo(false); reloadTables()`（`db/DBHandle.java:530-551`）。
+- 表层事后反应：root 移位就丢 native 存储，否则 `nativeStorage.invalidateViews()`，并把 `maximumKey` 从 master record 重读（`db/Table.java:240-268`）。
+- 内核参与：页持久化、页版本链、checkpoint/undo/redo、pin 记账、链 id 的 epoch 失效（`native/db/bmgr.rs:2444-2483`、`:489-494`、`:894-911`）。**不参与**：记录号、行身份、master record 的 `maxKey`、以及任何「事务感知的 key 分配」——它只看到孤立的 `put(key)/delete(key)`，从不被告知事务何时开始。
+
+## 3 决定
+
+**D1 记录号仍由 Java 独占分配；内核不加计数器、不加自由表。**
+理由：分配点在调用方（约 29 处），高水位在 master record 里随事务一起走，回滚/重载/`rebuild` 都已围绕它写。把计数器搬进内核会立刻产生「谁是权威」的第二真相，正是契约 D1（单一真相）禁止的形状。代价可以接受：内核本来就必须接受外部给定的 key（现状签名如此），它不需要知道「下一个是多少」。
+
+**D2 「删除不回收」写成硬不变量，并加一条测试钉住。**
+Java 现状不回收（`:1422-1467`），内核现状无墓碑（`table.rs:335-341`）。C2 把它写进契约并用测试固定：删除若干行后再插入，`getKey()` 必须严格单调、且不等于任何已删除的 key。将来若要回收（自由表 + 可见性契约 + 回收顺序的 oracle），那是新决定，不能顺手做进来。
+
+**D3 字段键表（`IndexField` / `key_type != 3`）留在 Java，写入契约的「不迁移清单」。**
+理由：`IndexField` 的键是复合值、比较语义打包在类型字节里（`db/IndexField.java:277-278`），而内核只认 `key_type == 3`（`ffi_table.rs:94-96`）。把复合键比较搬进内核是一次独立且更险的搬家；而 `M3` 要动的 `Memory Blocks` / `Sub Memory Blocks` 都是 long key，用不到它。
+
+**D4 `schema_version` 目前是死参数：本轮只登记，不改行为。**
+现状收到即丢（`table.rs:234-239`）。一旦内核成为行的权威，「用旧 schema 打开新表」就会静默读错——这是 C2 之后必须补的一环（校验 + 错误码 + 差分用例）。本轮不改，是为了不让行为变更混进设计提交；它记在 §5 的未决项里。
+
+**D5 游标失效仍由 Java 的 `modCount` 负全责，内核游标不追踪失效。**
+`db/Table.java:76` 的 `modCount` 在每次写入时递增（`:1285`、`:1481`），迭代器断言它（`:2720` 等）；内核游标只按 `last_key` 续读（`native/db/table.rs:108-115`）。C2 用一条测试把责任固定下来：native 游标打开期间 Java 层写入新行 → 迭代器按 `modCount` 抛错，而不是静默返回旧窗口。
+
+**D6 回滚后允许复用已发出的 key，且这一点必须可观察。**
+`DBHandle.java:547-551` 回滚即重载表，`Table.java:266` 重读高水位，所以事务内发出去的 key 回滚后可以再发一次。这不是缺陷，是现状语义；但**文件字节比较看不见它**（key 不在行体里，`DBRecordCodec.java:36-39`），所以 C2 的判据必须是事件序列（D7）。
+
+**D7 差分 trace 记事件，不靠时间戳；文件字节降为二级判据。**
+一条记录至少含 `(table, event, key, bytesLen, txnId)`，`event ∈ {getKey, put, delete, txnBegin, txnEnd, rollback, rebuild, iteratorInvalidate}`，按事件序而非墙钟排序。文件字节只在「同一事务序列、两个引擎各跑一遍」时比较，并按 `l2-slice-memory-design.md` §10.6 的口径排除每次运行都变的 id 字段（12-06 实测：**同一引擎跑两遍，存盘文件也不逐字节相同**，差异在固定偏移的 5 个字节）。
+
+**D8 `rebuild` 留在 Java，其既有的方向性偏离如实登记。**
+`db/Table.java:505-554` 的 `rebuild` 自己遍历重建；`:529-531` 的比较方向让它实际取到**最小** key，靠 `:540-542`（仅在更高时才写回）没造成后果。C2 不改它，但在契约的「已知偏离」里登记，防止将来有人照着这段写内核侧 rebuild。
+
+## 4 要写进契约的条款（`rust-core-boundary-contract.md` 的 C1/C2/C3 登记处）
+
+- **记录号**：Java 独占分配；内核只接受外部给定的 `i64` key，不分配、不回收、不维护高水位。
+- **字段键表**：不在迁移范围；`key_type != 3` 由内核拒绝（已是现状，登记为契约行为）。
+- **`schema_version`**：当前不校验（记账项，见 §5）。
+- **游标失效**：Java 侧 `modCount` 负全责；内核游标无失效概念。
+- **不可见的 key**：key 不在行体里，任何「只比文件字节」的等价判据都不足以覆盖记录号相关行为。
+
+## 5 未决与不做
+
+未决（需要在 C2 之后单独决定或单独立项）：
+
+1. `schema_version` 校验（D4）——涉及错误码与旧库兼容策略；
+2. 记录号回收（D2 的对立面）——需要自由表与回收顺序的 oracle；
+3. `rebuild` 是否下沉（D8）——现在留在 Java；
+4. `IndexField` 比较语义下沉（D3）——不与 M3 绑定。
+
+不做：增量镜像（D13）、checkpoint 记账（C3）、字段编码迁移（无收益，见 §2.3）。
+
+## 6 放行 `M3` 的条件
+
+1. 本文被裁决（记一条 DA）；
+2. §3 的 D1/D2/D5/D6/D7 各自有可执行的测试设计（`M3` 的实现只要能对着这四条写测试，就不再需要更多设计）；
+3. `M3` 的第一件事不是写代码，而是把 `Memory Blocks` / `Sub Memory Blocks` 的 schema 与 `MemoryMapDBAdapter` 的行编解码接进 D7 的 trace 格式——先让 trace 能跑，再换引擎。
