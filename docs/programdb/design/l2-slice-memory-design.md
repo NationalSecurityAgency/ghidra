@@ -133,3 +133,64 @@ M1b 代码落地后复跑 `docs/programdb/tools/run-l1-mem-slice.ps1`（证据 `
 - 语料 8 个块的 `subType` 全为 4（`SUB_TYPE_FILE_BYTES`），因此这 8,566,392 B 全落在 M1b 改动的路径上。
 - 语料未写入 ⇒ layered 稀疏判据在整次导入中恒成立；「写过即不路由」这条护栏只能由 `MemoryBlockNativeReadTest` 与差分测试证明，语料闸门不覆盖它。
 - 一处与设计预期不同的事实（已写入代码注释）：层大小 ≤ 一个数据库缓冲（16,384 − 5 = 16,379 B）时链是**非索引**链、唯一数据节点在构造时即分配，`countAllocatedDataNodes()` 恒为 1 ⇒ 这类文件永不服务。语料是 8,546,288 B 单层（522 槽索引链，`0/522` 已分配），不受影响。
+
+## 10. M2：字节平面写路径（2026-12-07 追加，用户批准「先 B 再探针」）
+
+### 10.1 M2 真正剩什么（改自实测，不是改自计划）
+
+M1c 查清：链级写入**本来就在内核**——`FileBytes.putByte/putBytes` → `layeredBuffers[i].put*` → `ChainedBuffer`（C1 已把 `put/putByte` 下沉）；`MemoryBlockDB.putByte(long,byte)` / `putBytes(long,byte[],int,int)`（`MemoryBlockDB.java:878-905`）仍只剩 Java 的逐子块分发与续写循环。所以 M2 不新增加任何「链级写 FFI」，要加的是**mem 层的批写原语**，把那段循环换掉：
+
+- `gn_mem_put_into(handle, block_id, offset, src_ptr, len)` → 返回实际写入字节数；语义与 Java 一致：跨子块续写、写到块尾**静默截断**（`MemoryBlockDB.java:888-905` 的 `Math.min` 口径），不新增错误类别。
+- 载体不是 `Buffer`/`FileBytes` 的子块（`Uninitialized`、mapped）不归内核：原语返回「不在本块」，由 Java 逐字节兜底——与读侧 `GN_MEM_NOT_IN_BLOCK` 同一套分派。
+
+### 10.2 三条决定
+
+- **D11 写原语的判据是「与 Java 逐字节等价」，不是「更快」**：先钉语义（clamp、跨子块、写到块尾），再谈收益。
+- **D12 写后镜像必须立刻失效**（M2 的第一风险点）：M1b 的护栏是「layer 非稀疏 ⇒ 该子块不路由」，而 `countAllocatedDataNodes()` 在写完成之后才变；镜像若留着旧窗口，读会继续走 original 链读到写前的字节。M2 必须在 `putBytes` 成功后把该块镜像 `detach`（或 `reload`），并加用例钉住「写 → 读 → 看到新字节」。M1c 的 `FileBytesWritePathTest` 已钉住 Java 侧这一行为，M2 要钉住**镜像侧**。
+- **D13 结构操作仍走全量 `reload`，不在这期做增量**：设计原文（§6）把「增量镜像」放在 M2，但增量是 bug 的主要来源（§5-D3 的同一理由），而结构操作在目标语料 import 中的次数还没测。M2 保留 reload，增量单独立项；这是对 §6 M2 行的一处修正，理由记在此处。
+
+### 10.3 前置的解释（对 §5-D8）
+
+D8 原文「M2 开始写之前必须先有 C2 设计文档」。裁定为**只对 M3 生效**：M2 写的是**字节**，不分配 record number、不碰 `Memory Blocks`/`Sub Memory Blocks`/`File Bytes` 的表行编码；C2（字段键表 + record number）是 M3 表所有权的前置，不是字节写入的前置。裁定记 `decision-log.md` DA68。
+
+### 10.4 第一步：写流量探针（先量，再决定 M2 做多大）
+
+在 notepad++ 语料上走一次 `analyzeHeadless`（`-noanalysis`）import + 打开，统计 `MemoryBlockDB.putByte/putBytes` 的调用次数与字节数，并按载体分类（`Buffer` / `FileBytes` / 其他）。若写量极小（相对 8.5 MB 的读量可忽略），M2 的收益价值就要让位给 C2/M3，这一期只做「正确性 + 双向判据」；若写量可观，M2 的批写原语才有性能上的意义。
+
+**实测结果（2026-12-07，`l1/mem-m2` @ `4922c4136b` + 临时计数器，证据 `docs/programdb/evidence/l1-mem/20261207-mem-write-probe/`）**
+
+| 运行 | 块数 / 字节 | `MemoryBlockDB.putByte/putBytes` | `FileBytes.put*` | 链级 `ChainedBuffer.put/putByte` |
+|---|---|---|---|---|
+| `-noanalysis` | 8 / 8,565,760 | **0 次 / 0 B** | 0 次 / 0 B | 18,083 次 / 169,692,584 B，13,698 次 `putByte` |
+| 全分析 | 9 / 8,571,984 | **0 次 / 0 B** | 0 次 / 0 B | 28,140 次 / 267,491,098 B，23,755 次 `putByte` |
+
+结论：**目标语料的 import（含全分析）与打开，从不经过 mem 的块级写入 API**——8.5 MB 语料是被链级写入上传的（在 169 MB 里），分析再多写约 98 MB 也全部落在链级（表节点/缓冲区），`MemoryBlockDB` 的分发循环执行 0 次。因此：
+- M2 的批写原语**对门禁工作负载没有性能收益**，M2 的价值是「语义完整 + 双向判据」；
+- 写量的真实大头（169–267 MB）在链级，而链级写入已由 C1 在内核完成，没有新的性能欠账；
+- 若目标是缩短 import，杠杆不在写路径，而在 M1b 已交付的读路径之外的部分（C2/M3 的表所有权，或分析期本身的 Java 侧开销）。
+
+口径提醒：计数器是进程内静态累加，脚本在 import 之后同进程执行，所以「import 期间的全部写入」都在计数内；`FileBytes.put*` 为 0 说明上传走的是 `originalChain.put(...)` 而不是 `FileBytes.putBytes`，这不算缺陷，只说明 M2 的 `putBytes` 目标点是**用户/插件写内存**这一类流量，而语料里没有。
+
+
+### 10.5 放行条件（替换 §6 的 M2 行）
+
+1. 双向等价全绿：Java 写 → 内核读、内核写 → Java 读，逐字节一致（§5-D9 的 M2 追加项）。
+2. `split/append` 后链形状与 Java 一致（`ChainedBuffer` 的结构操作已由 C1-M2 下沉，这里验的是 mem 镜像与链形状同步）。
+3. `:DB:test` / `:SoftwareModeling:test` 与基线同绿（基线已知 3 条 Sleigh 失败，不计入）。
+4. 探针数据已落证据，并说明 M2 的收益边界。
+
+### 10.6 M2-lite 的交付（2026-12-07）
+
+探针数据（§10.4）证明 mem 块级写入在目标语料上**执行 0 次**，因此用户裁定 M2 只做 §10.5 的四条，不实现 `gn_mem_put_into`、不做增量镜像（D13），四条的落地方式如下：
+
+| 放行条件 | 落地 |
+|---|---|
+| 1 双向等价 | 新测试 `MemoryBlockWriteEquivalenceTest`（`:SoftwareModeling:test`）三条用例：Java 写 → 存盘 → 以 native 开关重开读回、native 写 → 存盘 → 关开关重开读回、以及 `split` 之后两半各自被另一模式读回。 |
+| 2 split 后一致 | 第三条用例在 save 之前调用 `MemoryMapDB.split(block, seam)`，块在层边界一分为二，两半的字节都要在另一种模式下读回正确。 |
+| 3 测试同绿 | `:SoftwareModeling:test` 全量 1072 tests（基线 1069 + 新 3）/ 3 failed（已知 Sleigh 三条）/ 3 skipped；`ghidra.program.database.mem.*` 76 tests 全绿（M1c 时 73）。 |
+| 4 探针数据 | §10.4 的表 + `evidence/l1-mem/20261207-mem-write-probe/`。 |
+
+写作过程中确认的一件事实，影响判据的做法：**同一种模式跑两遍，存盘文件也不是逐字节相同**——两次 java 运行在保存文件的固定位置（本次为第 2 个 16 KiB 块的 `+18..+22`，即文件偏移 16,402–16,406）上就有 5 字节不同，那是每次运行都会变的 id 字段。因此「比较两个模式的存盘文件是否逐字节相同」这个判据要么误报、要么需要不断追加豁免偏移；改成**读回比较**（把一方写出的库交给另一方读）既避开了随机字段，也正好是判据 1 想说的话。
+
+未做且明确记在这里的：`gn_mem_put_into`（无性能收益）、增量镜像（D13）、`MemoryBlockDB` 分发循环的 Java → 内核迁移（属 M2 原范围，因探针数据而取消）。
+
