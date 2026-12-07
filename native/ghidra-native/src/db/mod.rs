@@ -9,6 +9,7 @@
 //!   surface over [`chained`]).
 //! * [`ffi_version`] — the `gn_version_handler_*` C ABI (read-only `.ver.N.gbf`).
 //! * [`ffi_table`] — the `gn_table_*` C ABI (long-key tables, design §7).
+//! * [`native_reader`] — JVM-free table reading for slice evidence (`dbdump`).
 //! * [`btree`] — persistent long-key B+ tree engine; [`table`] selects it by
 //!   default and retains the memory engine only for ABI/FFM contract tests.
 
@@ -28,6 +29,7 @@ pub mod ffi_version;
 pub mod gbf;
 pub mod intint;
 pub mod mem;
+pub mod native_reader;
 pub mod recovery;
 pub mod table;
 pub mod version_file;

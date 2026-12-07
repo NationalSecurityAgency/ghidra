@@ -22,3 +22,9 @@ panic = "unwind"
 
 [dependencies]
 # Intentionally empty — std only (design doc step0-unified-native-kernel.md §3/§4).
+
+[[bin]]
+# The no-JVM database reader used as evidence tooling (DA81). It sits in
+# src/dbdump.rs rather than src/bin/ because .gitignore:19 ignores /*/*/*/bin/.
+name = "dbdump"
+path = "src/dbdump.rs"

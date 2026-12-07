@@ -1,0 +1,1 @@
+analyzeHeadless.bat D:\prog\github\ghidra\build\l1-table-report\proj-57f5f96c l1tables -import "C:\Program Files\Notepad++\notepad++.exe" -scriptPath D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts -postScript TableReport.java -deleteProject

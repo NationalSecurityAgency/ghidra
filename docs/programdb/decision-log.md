@@ -1809,3 +1809,49 @@ M3 完成；`close` 对已释放管理器是否必须被拒，等表引擎负责
 
 ### 状态
 已裁定并落库；M3 的全部退出判据不受影响（§11.4 第 5 项的全量非退化现在也干净了）。
+
+## DA81 `LS-1` 状态写实、全领域表清单实测与 `LS-3`（符号域）立案
+
+**日期**：2026-12-08　**裁决人**：用户授权自主执行（m05724「好的，开工，按这3步。我睡下了」）　**状态**：已落库
+
+### 一、为什么先做状态写实（步 1）
+
+`LS-1` 的 `M3` 已在 2026-12-08 完成（DA79），但 `STAGE-INDEX.md`、契约 §5 与 roadmap 仍有「M3 未开工 / 代码零改动 / L2 未开工」的旧表述。
+治理文档口径不一，会让下一个片的前置判断建立在假状态上，所以先统一，并把已知债务一次性列清。
+
+- 五处状态统一为「`M3` 已完成（DA79）」+ 债务指针：`STAGE-INDEX.md` §1 L2 行、§4.1 `LS-1` 行、§4.1 注解、契约 §5 `LS-1` 行、`design/rust-engine-roadmap.md` 阶段 A 行。
+- 债务清单落 `design/l2-slice-memory-design.md` **§11.10**（六行表格）：`gn_mem_put_into` 未实现（探针实测块级写 API 0 次、链级 169–267 MB，对本门禁无收益）；增量镜像未做（D13）；`rebuild` 留 Java（D8，且 `db/Table.java:529-531` 的 maxKey 扫描方向写反、靠 `:540-542` 守卫未出事）；字段键表留 Java（D3，5 张非长键表）；「无 JVM 可读」证据目前是一次性测试；直写表需回灌 Java 的 `modCount`。
+
+### 二、全领域表清单：表中数据早已在内核（步 2）
+
+全分析语料（notepad++.exe）用只读探针 `TableReport.java` 量了一遍，证据目录 `evidence/l1-tables/20261208-0148-table-report-analysis/`（`tables.json` 机器可读、`tables.txt` 可读、`analysis.md` 判读、`source-hashes.json` + `command.txt` + `headless.log` 取证）：
+
+- **62 张表，57 张 `engine=native`，5 张 `engine=java`，内核服务表总行数 768,624。**
+- 仍在 Java 的 5 张全是**非长键**（`DBRecordCodec.isSupported` 要求 `useLongKeyNodes()`）：`Calling Conventions`（ByteField，2 行）、`DataTypeManager`（StringField，10）、`Program`（StringField，7）、`Properties`（StringField，1）、`Property Table`（StringField，24）。
+- 大表全部在内核：`Instructions` 363,996；`FROM REFS` 128,286；`Data` 66,895；`TO REFS` 55,199；`Label History` 29,313；`Symbols` 27,044；`Function Data` 9,423；`Range Map - SCOPE ADDRESSES` 9,037；`Relocations` 13,234。
+
+**判读三条**（写进 `analysis.md`）：
+
+1. 业务域的「把行搬进内核」这件事**已经完成了**（不是「每个域都要搬一遍」）。`LS-1` 最后把表所有权从 Java 手里拿走的活，在别的域里对应的是「证明行等价 + 收口该域的 manager 边角」，不是新搬数据。
+2. 因此选片判据从「谁的表还在 Java」换成「**谁的 manager 与 Java 侧缓存最危险**」——剩下 5 张表的障碍是 `LongField` 编码与内核复合键（`UC-C5`），与业务域无关。
+3. 每个后续片的 `M3` 与 `LS-1` 同形：D7 驱动 trace + 记录级差分 + 双向读回 + 无 JVM 读行 + 所有权审计。
+
+### 三、`LS-3` 立案：符号域（步 3）
+
+**为什么不是 `LS-2`（`Listing`/`CodeManager`）**：`STAGE-INDEX.md` §4 第 3 行已把该片判为**下策**（重依赖、`CodeManager`/`InstructionDB` 代码量与依赖面未盘点、且是 `DecompilerSwitchAnalyzer` 竞态的作用面——在最不可靠的判据上做最重的迁移）。顺序规则见 §3 = 硬依赖 + 可回滚性，不看收益。
+
+**为什么不是 data 域**：datatype 图与四指纹（instructions / functions / symbols / references）耦合最深，改动同时踩多个域的指纹判据，回滚成本最高。
+
+**为什么是符号域**：按 §4 第 2 行「`program/database` 域纵向片 = 表 + manager + 频繁调用它的分析逻辑」来看，符号域边界相对可界定（一张主表 + 一张历史表 + 一个名字空间 RangeMap），且 `LS-1` 留下的两件证据工具（D7 trace、无 JVM reader）可以直接复用。
+
+**已落**：`design/l2-slice-symbol-design.md`（提案，含范围/前置/三阶段/退出判据/风险/待勘定六项），并登记三处——`STAGE-INDEX.md` §4.1 `LS-3` 行列改为「立项（提案）」、契约 §5 新增 `LS-3` 行、roadmap 阶段 A 行改为「下一片 `LS-3`」。
+
+**明确不做**：在 `§8` 六项待勘定回答之前不写 `LS-3` 代码；不动 `C2-b`／`UC-C5`（它们是「剩下 5 张非长键表」的债，排在业务域片之后）。
+
+### 四、`dbdump`：无 JVM 读库从一次性测试变成工具
+
+`LS-1` 的无 JVM 证据原本只活在一个测试里（`tests/mem_rows_no_jvm.rs`）。本轮把它提炼成可复用工具：`native/ghidra-native/src/db/native_reader.rs`（`Database::open` / `master()` / `rows()` / `dump()`，打开时缓存 `master_root` 以避开内核的 `locked buffer 0`）+ `src/bin/dbdump.rs`（`--list` / `--tables` / `--all`，输出与 Java oracle 同格式）。测试改为薄壳，复验：对既有 fixture 读 `Memory Blocks`/`Sub Memory Blocks`/`File Bytes` 三表 **324 行与 Java 导出逐字节相同**。
+
+### 五、状态
+
+已落库并提交；`cargo test --release` 453/0。阶段 A 的下一片为 `LS-3`（`M1` 未开工）。

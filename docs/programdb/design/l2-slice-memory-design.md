@@ -348,3 +348,17 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 `close`/`dispose` 在句柄仍可解析时一律 `GN_OK`，`get/put/…` 在死表上报 `GN_E_CLOSED`（管理器被释放）
 或 `GN_E_BAD_HANDLE`（已被 dispose 移除）。该用例已改为逐状态钉死精确返回码，内核未改；
 完整状态表见 `l1-table-dbrecord-design.md` §7.3。
+
+### 11.10 债务清单（不阻塞阶段 A 出口，但必须在阶段 B 之前复核）
+
+`LS-1` 的五个片内阶段都已完成（DA79），下面是这期间**明确决定不做**或**做了但没做全**的事。
+每一条都记了当时为什么不做的证据；它们不阻塞「阶段 A 出口」，但都是阶段 B 会踩到的东西。
+
+| 债务 | 现状 | 当时的依据 | 谁会踩到 |
+|---|---|---|---|
+| `gn_mem_put_into` 未实现 | 没有按块批量写字节的 ABI；写入只走 `ChainedBuffer` 的链级原语 | 探针实测：`MemoryBlockDB.putByte/putBytes` 在 import 与打开中 **0 次 / 0 B**，8.5 MB 语料与全分析多写的 98 MB 全在链级（169–267 MB），故批写原语对门禁与常见负载无收益（DA68 §10.1、§10.4） | 任何**非 Java** 调用方想按块写字节时（T2/T3）；届时补一条 ABI 即可，语义已在 `MemoryBlockDB` 里被钉住 |
+| 增量镜像未做（D13） | 结构操作后仍走 `gn_mem_reload` 全量重建 | 结构操作在 import 里不出现，成本未测量；先做增量会在没有基线的位置上引入新复杂度 | 带大量 `split`/`setLength` 的工程（阶段 B 的对象模型会频繁改块结构） |
+| `rebuild` 留 Java（D8） | 表重建仍由 Java 做 | 重建涉及全表扫描与索引重建，属于「表所有权」深处；M3 只做等价证据 | 迁移字段键表（D3）时；已同时发现其 maxKey 扫描方向写反（`db/Table.java:529-531` 取到最小 key，靠 `:540-542` 的守卫没出事），登记为已知偏离 |
+| 字段键表留 Java（D3） | 非长键表仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`） | 内核 `gn_table_open` 只认 `key_type == 3`（`src/db/ffi_table.rs:94-96`），复合键要 UC-C5，当前阶段不做 | 终态要「全库归 Rust」时必须扩 ABI；表本身不会因此丢语义 |
+| 「无 JVM 可读」证据是一次性的 | `native/ghidra-native/tests/mem_rows_no_jvm.rs` 写死三张内存表与它们的字段类型表 | 第 4 项判据只要求「至少一个不经 Java 的读取用例」 | **每一片**的 M3 都要同类证据；每片重写一遍解析器是纯浪费 → 已列为下一步先提炼成工具 |
+| 直写表需回灌 `modCount` | 当前只有 Java 写表，故无第二写者 | §11.7 审计：`MemoryMapDB` 只缓存 `blocks`/`nameBlockMap`，所有写都经 `db.Table` | 阶段 B/P 若由 Rust 直接写表，必须先解决；否则 `nameBlockMap` 会交出陈旧对象 |
