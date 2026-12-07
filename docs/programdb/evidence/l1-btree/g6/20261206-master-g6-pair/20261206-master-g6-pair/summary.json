@@ -1,0 +1,184 @@
+{
+    "result":  "UNDECIDED",
+    "overall":  "UNDECIDED",
+    "base":  "5cd83342be33377b6aeabc4990187d14e2c532f2",
+    "rounds":  1,
+    "corpusSha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF",
+    "corpusLength":  8546288,
+    "exactDecompiled":  8811,
+    "resolution":  "low",
+    "cycles":  {
+                   "import":  {
+                                  "n":  1,
+                                  "offMedian":  214.545,
+                                  "onMedian":  257.874,
+                                  "margin":  21.4545,
+                                  "mean":  43.329000000000036,
+                                  "median":  43.329000000000036,
+                                  "p90":  43.329000000000036,
+                                  "sd":  0,
+                                  "u95":  43.329000000000036,
+                                  "lower95":  43.329000000000036,
+                                  "mde":  0,
+                                  "verdict":  "UNDECIDED",
+                                  "reason":  "n\u003c3"
+                              },
+                   "open":  {
+                                "n":  1,
+                                "offMedian":  886.581,
+                                "onMedian":  925.438,
+                                "margin":  88.6581,
+                                "mean":  38.856999999999971,
+                                "median":  38.856999999999971,
+                                "p90":  38.856999999999971,
+                                "sd":  0,
+                                "u95":  38.856999999999971,
+                                "lower95":  38.856999999999971,
+                                "mde":  0,
+                                "verdict":  "UNDECIDED",
+                                "reason":  "n\u003c3"
+                            }
+               },
+    "stats":  {
+                  "schemaVersion":  1,
+                  "sessionId":  "20261206-master-g6-pair",
+                  "commit":  "5cd83342be33377b6aeabc4990187d14e2c532f2",
+                  "corpusSha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF",
+                  "rounds":  1,
+                  "resolution":  "low",
+                  "offOff":  {
+                                 "rangeImport":  3,
+                                 "rangeOpen":  3,
+                                 "source":  "predispersion"
+                             },
+                  "pairs":  [
+                                {
+                                    "pair":  1,
+                                    "order":  "OFF-ON",
+                                    "offImport":  214.545,
+                                    "onImport":  257.874,
+                                    "offOpen":  886.581,
+                                    "onOpen":  925.438,
+                                    "dImport":  43.329000000000036,
+                                    "dOpen":  38.856999999999971
+                                }
+                            ],
+                  "cycles":  {
+                                 "import":  {
+                                                "n":  1,
+                                                "offMedian":  214.545,
+                                                "onMedian":  257.874,
+                                                "margin":  21.4545,
+                                                "mean":  43.329000000000036,
+                                                "median":  43.329000000000036,
+                                                "p90":  43.329000000000036,
+                                                "sd":  0,
+                                                "u95":  43.329000000000036,
+                                                "lower95":  43.329000000000036,
+                                                "mde":  0,
+                                                "verdict":  "UNDECIDED",
+                                                "reason":  "n\u003c3"
+                                            },
+                                 "open":  {
+                                              "n":  1,
+                                              "offMedian":  886.581,
+                                              "onMedian":  925.438,
+                                              "margin":  88.6581,
+                                              "mean":  38.856999999999971,
+                                              "median":  38.856999999999971,
+                                              "p90":  38.856999999999971,
+                                              "sd":  0,
+                                              "u95":  38.856999999999971,
+                                              "lower95":  38.856999999999971,
+                                              "mde":  0,
+                                              "verdict":  "UNDECIDED",
+                                              "reason":  "n\u003c3"
+                                          }
+                             },
+                  "overall":  "UNDECIDED",
+                  "summaryLine":  "G6_DUAL_CYCLE UNDECIDED import=UNDECIDED open=UNDECIDED n=1 marginImport=21.4545 marginOpen=88.6581 resolution=low sections=8/8 knownNd=0 fallbackWarnings=0 truncation=0"
+              },
+    "runs":  [
+                 {
+                     "round":  1,
+                     "pair":  1,
+                     "order":  "OFF-ON",
+                     "mode":  "java",
+                     "result":  "PASS",
+                     "importWallSeconds":  214.545,
+                     "openWallSeconds":  886.581,
+                     "import":  {
+                                    "handleCalls":  0,
+                                    "sourceClass":  "null",
+                                    "eligibleTables":  57,
+                                    "nativeTables":  0,
+                                    "tableCalls":  0,
+                                    "tables":  [
+
+                                               ]
+                                },
+                     "open":  {
+                                  "handleCalls":  0,
+                                  "sourceClass":  "db.buffers.LocalManagedBufferFile",
+                                  "eligibleTables":  58,
+                                  "nativeTables":  0,
+                                  "tableCalls":  0,
+                                  "tables":  [
+
+                                             ]
+                              },
+                     "decompiled":  8811,
+                     "truncatedSections":  0,
+                     "compare":  "PASS",
+                     "sections":  "8/8",
+                     "knownNd":  0,
+                     "fallbackWarnings":  0,
+                     "jvmOptions":  "-Xmx2g -Dghidra.db.nativeBufferMgr.dll=D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll -Dghidra.db.nativeTable.dll=D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=false -Dghidra.db.nativeManaged.enabled=false -Dghidra.db.nativeTable.enabled=false",
+                     "jfr":  false,
+                     "freshProject":  "D:\\prog\\github\\ghidra\\build\\l1-btree-g6\\round-1-java\\project"
+                 },
+                 {
+                     "round":  1,
+                     "pair":  1,
+                     "order":  "OFF-ON",
+                     "mode":  "native",
+                     "result":  "PASS",
+                     "importWallSeconds":  257.874,
+                     "openWallSeconds":  925.438,
+                     "import":  {
+                                    "handleCalls":  8539648,
+                                    "sourceClass":  "null",
+                                    "eligibleTables":  57,
+                                    "nativeTables":  57,
+                                    "tableCalls":  12533425,
+                                    "tables":  [
+
+                                               ]
+                                },
+                     "open":  {
+                                  "handleCalls":  990,
+                                  "sourceClass":  "db.buffers.LocalManagedBufferFile",
+                                  "eligibleTables":  58,
+                                  "nativeTables":  58,
+                                  "tableCalls":  9533,
+                                  "tables":  [
+
+                                             ]
+                              },
+                     "decompiled":  8811,
+                     "truncatedSections":  0,
+                     "compare":  "PASS",
+                     "sections":  "8/8",
+                     "knownNd":  0,
+                     "fallbackWarnings":  0,
+                     "jvmOptions":  "-Xmx2g -Dghidra.db.nativeBufferMgr.dll=D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll -Dghidra.db.nativeTable.dll=D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeTable.enabled=true",
+                     "jfr":  false,
+                     "freshProject":  "D:\\prog\\github\\ghidra\\build\\l1-btree-g6\\round-1-native\\project"
+                 }
+             ],
+    "comparatorSha256":  "D08D2985015D09BEEC00851624C40FB74B979C82B5A6FD73D590516BC4963516",
+    "driverSha256":  "BEF8F3FBBB9DE9C16604245A4ADB92A30D747289EA4CF8143B0F1FEA91FD45BA",
+    "fallbackWarnings":  0,
+    "truncatedSections":  0,
+    "jfr":  false
+}

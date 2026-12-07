@@ -1,0 +1,59 @@
+{
+    "schemaVersion":  1,
+    "sessionId":  "20261206-master-g6-pair",
+    "commit":  "5cd83342be33377b6aeabc4990187d14e2c532f2",
+    "corpusSha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF",
+    "rounds":  1,
+    "resolution":  "low",
+    "offOff":  {
+                   "rangeImport":  3,
+                   "rangeOpen":  3,
+                   "source":  "predispersion"
+               },
+    "pairs":  [
+                  {
+                      "pair":  1,
+                      "order":  "OFF-ON",
+                      "offImport":  214.545,
+                      "onImport":  257.874,
+                      "offOpen":  886.581,
+                      "onOpen":  925.438,
+                      "dImport":  43.329000000000036,
+                      "dOpen":  38.856999999999971
+                  }
+              ],
+    "cycles":  {
+                   "import":  {
+                                  "n":  1,
+                                  "offMedian":  214.545,
+                                  "onMedian":  257.874,
+                                  "margin":  21.4545,
+                                  "mean":  43.329000000000036,
+                                  "median":  43.329000000000036,
+                                  "p90":  43.329000000000036,
+                                  "sd":  0,
+                                  "u95":  43.329000000000036,
+                                  "lower95":  43.329000000000036,
+                                  "mde":  0,
+                                  "verdict":  "UNDECIDED",
+                                  "reason":  "n\u003c3"
+                              },
+                   "open":  {
+                                "n":  1,
+                                "offMedian":  886.581,
+                                "onMedian":  925.438,
+                                "margin":  88.6581,
+                                "mean":  38.856999999999971,
+                                "median":  38.856999999999971,
+                                "p90":  38.856999999999971,
+                                "sd":  0,
+                                "u95":  38.856999999999971,
+                                "lower95":  38.856999999999971,
+                                "mde":  0,
+                                "verdict":  "UNDECIDED",
+                                "reason":  "n\u003c3"
+                            }
+               },
+    "overall":  "UNDECIDED",
+    "summaryLine":  "G6_DUAL_CYCLE UNDECIDED import=UNDECIDED open=UNDECIDED n=1 marginImport=21.4545 marginOpen=88.6581 resolution=low sections=8/8 knownNd=0 fallbackWarnings=0 truncation=0"
+}

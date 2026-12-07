@@ -265,4 +265,11 @@ D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一
 
 **门禁缺陷（必须记住）**：`native-table.init.gradle` 用 `-Dghidra.db.native.buffers.dll` 指向 `target-l1table` 的测试 DLL，但加载器先走 `Application.getOSFile()` 拿到模块副本 `Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll`，于是 build-id 守卫拿「模块副本」与「测试 DLL 的哈希」比对 → 不匹配 → 后端**静默降级为 Java**。凡是用该脚本跑 `:SoftwareModeling` 用例，都会变成 Java 对 Java 的空测量（`assumeTrue` 用例表现为 SKIPPED，不表现为失败）。新脚本 `docs/programdb/tools/native-mem.init.gradle` 的做法是：打开三个开关（不含 table 引擎），并把**模块副本**的哈希写进 `build/resources/main`，保证「被比对的 DLL 就是被加载的 DLL」。
 
-尚未做：§11.4 第 3 项的后半（native 存盘后由 native 侧读回；现由 Java 读回已覆盖一半）、第 4 项（Rust 侧无 JVM 读库吐内存行）、第 5 项（`:DB:test` 与 `:SoftwareModeling:test` 全量非退化），以及 §11.2 第 3 项（`MemoryMapDBAdapterV3` 缓存审计）。
+尚未做：第 4 项（Rust 侧无 JVM 读库吐内存行）、第 5 项的全量非退化复跑（`:DB:test` 与 `:SoftwareModeling:test`）。第 3 项与 §11.2 第 3 项已由 §11.7 闭环。
+### 11.7 第 3 项闭环与所有权审计（2026-12-08 00:15）
+
+**第 3 项闭环**（`dae1e289aa`）：`MemoryBlockRecordDiffTest.testEitherEngineReadsTheOthersFile` 让两个引擎各自存盘，再用 Java 与 native 两种读法各读一遍，四份 dump 必须逐行一致。踩到的两个事实值得记：`DBHandle.saveAs` 只能在事务外调用；新建（transient）`DBHandle` 的 `close()` 会把测试临时区清掉，所以存盘文件放在 `java.io.tmpdir` 下（`memrows-<tag>-<uuid>.bin`）才留得住供二次打开。`ghidra.program.database.mem.*` 共 81 tests / 0 failures / 0 errors / 0 skipped。
+
+**所有权审计**（§11.2 第 3 项）：`MemoryMapDB` 只缓存 `blocks` 与 `nameBlockMap`（`MemoryMapDB.java:77`、`:264-266`），唯一失效入口是 `invalidateCache(boolean all)`（`:197`）；所有写都经过 `db.Table`（C1 之后内核实现藏在 `Table` 后面），因此 `modCount` 与 `invalidateCache` 仍由 Java 侧驱动，**当前不存在绕过 Java 的第二写者**，M3 范围内无缺陷。真正的约束在未来：T2/P 形态若由 Rust 直接写表，行变化必须回灌 Java 的 `modCount`，否则 `nameBlockMap` 会交出陈旧对象。这条登记在 `docs/programdb/design/api-bridge-notes.md` 的对象身份/生命周期一节，属于对象模型层（阶段 B）的前置，不在 M3。
+
+**第 4 项（无 JVM 读库）范围勘察**：Rust 侧 `native/ghidra-native/src/db/` 已有 `bfile.rs`（LocalBufferFile 格式）、`bmgr.rs`（`open`/`create_buffer`/缓冲树）、`btree/engine.rs`（`open_table`/`get_body`/`open_cursor`）、`table.rs`（ABI 形状），但**没有任何 `MasterTable`/`DBParms`/`Schema` 解码**：全仓 `schema` 只出现在 `ffi_table.rs`（13 处）与 `table.rs`（3 处），都是 ABI 入参。Java 侧的目录发现链是：parms 缓冲是 **buffer 0**（`DBParms.java:143`、`:182` 读用 `getBuffer(0)`，创建时 `createBuffer()` 在 `:70`）→ master record 在 `MasterTable.java:50-52` → `MASTER_TABLE_ROOT_BUFFER_ID_PARM = 0`（`DBParms.java:36`）。所以第 4 项的最小路径是：Rust 打开 `.gbf` → 读 buffer 0 → 按 parms 里的 master root 打开表 → 读 `TableRecord` 行拿到目标表 root 与 schema 字节 → 解 schema。**当前卡点是 schema 字节解码（`Schema.write/read` 格式）**，这是第 4 项的主要工作量，也是「Rust 独立打开原生库」(T2) 的第一块砖。

@@ -1,4 +1,4 @@
-﻿# ProgramDB 决策日志
+# ProgramDB 决策日志
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
@@ -1746,3 +1746,17 @@ ative-table.init.gradle 的 -Dghidra.db.native.buffers.dll 从未生效（加载
 
 ### 不动
 §11.4 第 3 项后半（native 存盘后由 native 侧读回）、第 4 项（Rust 侧无 JVM 读库吐内存行）、第 5 项两条全量非退化仍待做；M3 判定不变。
+
+## DA78 M3 第 3 项闭环、所有权审计、第 4 项范围（2026-12-08）
+
+### 事实
+1. `MemoryBlockRecordDiffTest.testEitherEngineReadsTheOthersFile` 通过（`dae1e289aa`）：两引擎各存一份库，再用两种引擎各读一遍，四份 dump 逐行一致；`ghidra.program.database.mem.*` 81/0/0/0。
+2. 所有权审计：`MemoryMapDB` 仅缓存 `blocks`/`nameBlockMap`（`MemoryMapDB.java:77`、`:264-266`），失效入口 `invalidateCache(boolean all)`（`:197`），所有写经 `db.Table` ⇒ 当前无绕过 Java 的第二写者。
+3. Rust 侧无 `MasterTable`/`DBParms`/`Schema` 解码；Java 侧 parms 缓冲是 buffer 0（`DBParms.java:143`、`:182`、创建 `:70`），master root 存在 parm 0（`DBParms.java:36`）。
+
+### 决定
+- M3 的 §11.4 第 3 项与 §11.2 第 3 项判定完成，结论写入设计 §11.7。
+- 第 4 项（Rust 无 JVM 读库）按「打开 .gbf → 读 buffer 0 → master 表 → 表 root/schema → 解 schema → 吐内存行」推进；schema 字节解码（`Schema.write/read`）是其主体工作量，也是 T2「Rust 独立打开原生库」的第一块砖。
+
+### 状态
+M3 剩余：第 4 项、第 5 项全量非退化复跑。daemon 越界、宽表缺失、`MemoryMapDBAdapterV3` 审计均已闭环或有结论。

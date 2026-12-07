@@ -1,0 +1,98 @@
+warning: unused doc comment
+   --> src\db\btree\engine.rs:105:1
+    |
+105 | / /// Run a node operation, discarding staged bytes on error and flushing only
+106 | | /// successful results. The caller publishes mutation results only after this
+107 | | /// returns `Ok`; a release failure leaves the old root published and any physical
+108 | | /// cleanup/recovery to BufferMgr.
+...   |
+114 | | /// table cannot see touched the file, so every image is dropped (and the
+115 | | /// generation is left where it was) instead of being served against new pages.
+    | |_------------------------------------------------------------------------------^
+    |   |
+    |   rustdoc does not generate documentation for macro invocations
+    |
+    = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `is_consistent` is never used
+    --> src\db\btree\engine.rs:1651:15
+     |
+1651 | pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `mark_dirty` is never used
+   --> src\db\btree\node.rs:263:8
+    |
+219 | impl Node {
+    | --------- method in this implementation
+...
+263 |     fn mark_dirty(&self) {
+    |        ^^^^^^^^^^
+
+warning: associated items `new`, `len`, `generation`, and `used_bytes` are never used
+   --> src\db\btree\node.rs:584:19
+    |
+583 | impl NodeImageStore {
+    | ------------------- associated items in this implementation
+584 |     pub(crate) fn new() -> Self {
+    |                   ^^^
+...
+613 |     pub(crate) fn len(&self) -> usize {
+    |                   ^^^
+...
+618 |     pub(crate) fn generation(&self) -> u64 {
+    |                   ^^^^^^^^^^
+...
+622 |     pub(crate) fn used_bytes(&self) -> usize {
+    |                   ^^^^^^^^^^
+
+warning: associated function `with_store` is never used
+   --> src\db\btree\node.rs:844:19
+    |
+839 | impl OpJournal {
+    | -------------- associated function in this implementation
+...
+844 |     pub(super) fn with_store(
+    |                   ^^^^^^^^^^
+
+warning: function `is_consistent` is never used
+   --> src\db\btree\stats.rs:402:15
+    |
+402 | pub(super) fn is_consistent(engine: &mut Engine) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `open` is never used
+    --> src\db\chained.rs:1288:4
+     |
+1288 | fn open() -> Bm {
+     |    ^^^^
+
+warning: function `create_raw` is never used
+    --> src\db\chained.rs:1292:4
+     |
+1292 | fn create_raw(bm: &mut Bm, bytes: &[u8]) -> i32 {
+     |    ^^^^^^^^^^
+
+warning: function `data_node` is never used
+    --> src\db\chained.rs:1300:4
+     |
+1300 | fn data_node(size: i32, xor: bool, payload: &[u8]) -> Vec<u8> {
+     |    ^^^^^^^^^
+
+warning: function `index_node` is never used
+    --> src\db\chained.rs:1313:4
+     |
+1313 | fn index_node(buffer_size: usize, size: i32, xor: bool, next_id: i32, data_ids: &[i32]) -> Vec<u8> {
+     |    ^^^^^^^^^^
+
+warning: function `pattern_bytes` is never used
+    --> src\db\chained.rs:2104:4
+     |
+2104 | fn pattern_bytes(len: usize, modulo: u32) -> Vec<u8> {
+     |    ^^^^^^^^^^^^^
+
+warning: `ghidra_native` (lib) generated 11 warnings
+    Finished `release` profile [optimized] target(s) in 0.03s
