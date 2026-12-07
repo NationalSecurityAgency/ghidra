@@ -324,7 +324,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 				continue;
 			}
 			Varnode[] inputs = op.getInputs();
-			Address callTarget = getAddressFromVarnode(program, inputs[0], 0, monitor);
+			Address callTarget = getAddressFromVarnode(program, inputs[0], monitor);
 			if (!isObjcMsgSendCall(program, inputs[0], callTarget, monitor)) {
 				continue;
 			}
@@ -579,38 +579,53 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 		return name.startsWith("_objc_alloc");
 	}
 
-	private Address getAddressFromVarnode(Program program, Varnode input, int depth,
+	private Address getAddressFromVarnode(Program program, Varnode input,
 			TaskMonitor monitor) throws CancelledException {
-		if (input == null) {
+		return resolveAddress(program, input, 0, new ArrayList<>(), monitor);
+	}
+
+	private Address resolveAddress(Program program, Varnode input, int depth,
+			List<IdentityHashMap<Varnode, Address>> byDepth, TaskMonitor monitor)
+			throws CancelledException {
+		if (input == null || depth >= MAX_RECURSION_DEPTH) {
 			return null;
 		}
-		if (depth >= MAX_RECURSION_DEPTH) {
+		if (input.isAddress() || input.isConstant()) {
+			return input.getAddress();
+		}
+		// SSA inputs may share a definition. Results depend on the remaining depth
+		// and varnode identity (two SSA versions may have identical storage).
+		while (byDepth.size() <= depth) {
+			byDepth.add(new IdentityHashMap<>());
+		}
+		var cached = byDepth.get(depth);
+		if (cached.containsKey(input)) {
+			return cached.get(input);
+		}
+		PcodeOp def = input.getDef();
+		if (def == null) {
+			cached.put(input, null);
 			return null;
 		}
-		if (!input.isAddress() && !input.isConstant()) {
-			PcodeOp def = input.getDef();
-			if (def == null) {
-				return null;
-			}
-			Varnode[] inputs = def.getInputs();
-			for (Varnode subInput : inputs) {
-				monitor.checkCancelled();
-				Address address = getAddressFromVarnode(program, subInput, depth + 1, monitor);
-				if (address == null) {
-					continue;
-				}
+		Address result = input.getAddress();
+		for (Varnode child : def.getInputs()) {
+			monitor.checkCancelled();
+			Address address = resolveAddress(program, child, depth + 1, byDepth, monitor);
+			if (address != null) {
 				address = getAddressInProgram(program, address.getOffset());
 				if (address != null && program.getMemory().contains(address)) {
-					return address;
+					result = address;
+					break;
 				}
 			}
 		}
-		return input.getAddress();
+		cached.put(input, result);
+		return result;
 	}
 
 	private Symbol getSymbolFromVarnode(Program program, Varnode input, TaskMonitor monitor)
 			throws CancelledException {
-		Address address = getAddressFromVarnode(program, input, 0, monitor);
+		Address address = getAddressFromVarnode(program, input, monitor);
 		if (address == null) {
 			return null;
 		}
@@ -619,7 +634,8 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 	}
 
 	private String getNameForVarnode(Program program, Function function, Varnode input,
-			boolean isClass, boolean isMethod, int depth, int numInputs, TaskMonitor monitor) {
+			boolean isClass, boolean isMethod, int depth, int numInputs, TaskMonitor monitor)
+			throws CancelledException {
 		try {
 			if (depth >= MAX_RECURSION_DEPTH) {
 				return "<<unknown>>";
@@ -644,7 +660,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 				return name;
 			}
 			Varnode[] inputs = def.getInputs();
-			Address addr = getAddressFromVarnode(program, inputs[0], 0, monitor);
+			Address addr = getAddressFromVarnode(program, inputs[0], monitor);
 			if (isObjcMsgSendCall(program, inputs[0], addr, monitor)) {
 				Symbol objcSymbol = getSymbolFromVarnode(program, inputs[0], monitor);
 				int classIndex = 1;
@@ -676,14 +692,17 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 					return name;
 				}
 			}
-			for (Varnode subInput : inputs) {
-				// If a name was found, just unwind the recursion. If it is just
-				// a constant (ex. when determining parameters) keep looking
-				// to see if we can find an actual name.
-				name = getNameForVarnode(program, function, subInput, isClass, isMethod, depth + 1,
-					inputs.length, monitor);
+			// The name lookup is read-only. Each operand used to replace the
+			// preceding result, including when the final operand returned null.
+			if (inputs.length != 0) {
+				monitor.checkCancelled();
+				return getNameForVarnode(program, function, inputs[inputs.length - 1], isClass,
+					isMethod, depth + 1, inputs.length, monitor);
 			}
 			return name;
+		}
+		catch (CancelledException e) {
+			throw e;
 		}
 		catch (Exception e) {
 			return null;
@@ -1123,7 +1142,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 
 	private boolean isStructReturnCall(Program program, Varnode input, TaskMonitor monitor)
 			throws CancelledException {
-		Address address = getAddressFromVarnode(program, input, 0, monitor);
+		Address address = getAddressFromVarnode(program, input, monitor);
 		if (address == null) {
 			return false;
 		}
