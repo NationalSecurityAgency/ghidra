@@ -148,3 +148,7 @@ source project.
 [security]: https://github.com/NationalSecurityAgency/ghidra/security/advisories
 [ghidradev]: GhidraBuild/EclipsePlugins/GhidraDev/GhidraDevPlugin/README.md
 [pyghidra]: Ghidra/Features/PyGhidra/README.md
+
+## Related MCP resources
+
+- [CISA KEV and NVD CVE Vulnerability MCP](https://mcpstamp.com/free-servers/cisa-kev-nvd-cve-vulnerability-mcp/) provides zero-key access to known exploited vulnerabilities and NVD advisory records for reverse engineering workflows.
