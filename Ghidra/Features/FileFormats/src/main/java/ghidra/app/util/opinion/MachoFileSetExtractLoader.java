@@ -21,7 +21,7 @@ import java.util.*;
 import ghidra.app.util.MemoryBlockUtils;
 import ghidra.app.util.Option;
 import ghidra.app.util.bin.ByteProvider;
-import ghidra.file.formats.ios.fileset.MachoFileSetExtractor;
+import ghidra.file.formats.apple.fileset.MachoFileSetExtractor;
 import ghidra.formats.gfilesystem.FSRL;
 import ghidra.framework.model.DomainObject;
 import ghidra.program.database.mem.FileBytes;

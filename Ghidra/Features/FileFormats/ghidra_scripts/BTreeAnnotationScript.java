@@ -19,9 +19,9 @@
 import ghidra.app.script.GhidraScript;
 import ghidra.app.util.bin.*;
 import ghidra.docking.settings.SettingsDefinition;
-import ghidra.file.formats.ios.btree.*;
-import ghidra.file.formats.ios.decmpfs.DecmpfsHeader;
-import ghidra.file.formats.ios.xattr.XattrConstants;
+import ghidra.file.formats.apple.btree.*;
+import ghidra.file.formats.apple.decmpfs.DecmpfsHeader;
+import ghidra.file.formats.apple.xattr.XattrConstants;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.EndianSettingsDefinition;
