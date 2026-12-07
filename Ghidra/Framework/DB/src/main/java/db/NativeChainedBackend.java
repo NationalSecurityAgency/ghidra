@@ -16,21 +16,15 @@
 package db;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.Properties;
 
-import ghidra.framework.Application;
 import ghidra.util.Msg;
 
 /**
@@ -57,11 +51,7 @@ import ghidra.util.Msg;
 final class NativeChainedBackend {
 
 	private static final String DLL_NAME = "ghidra_native.dll";
-	/** Shared with the buffer-manager and table features; never a new switch. */
-	private static final String DLL_PROP_SHARED = "ghidra.db.nativeBufferMgr.dll";
-	private static final String DLL_PROP_LEGACY = "ghidra.db.native.buffers.dll";
 	private static final String BUILD_ID_RESOURCE = "/ghidra_native_build.properties";
-	private static final String BUILD_ID_KEY = "ghidra.native.kernel.sha256";
 	private static final int EXPECTED_MAJOR = 1;
 	private static final int MAX_TEXT_BYTES = 4096;
 
@@ -117,46 +107,46 @@ final class NativeChainedBackend {
 			throws IllegalStateException {
 		this.dllPath = dllPath;
 		this.abi = abi;
-		this.chainedCreate = bind(symbols, "gn_chained_create", FunctionDescriptor.of(
+		this.chainedCreate = NativeDll.bind(symbols, "gn_chained_create", FunctionDescriptor.of(
 			ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
 			ValueLayout.ADDRESS));
-		this.chainedOpen = bind(symbols, "gn_chained_open", FunctionDescriptor.of(
+		this.chainedOpen = NativeDll.bind(symbols, "gn_chained_open", FunctionDescriptor.of(
 			ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
-		this.chainedClose = bind(symbols, "gn_chained_close", FunctionDescriptor.of(
+		this.chainedClose = NativeDll.bind(symbols, "gn_chained_close", FunctionDescriptor.of(
 			ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
-		this.chainedDelete = bind(symbols, "gn_chained_delete", FunctionDescriptor.of(
+		this.chainedDelete = NativeDll.bind(symbols, "gn_chained_delete", FunctionDescriptor.of(
 			ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
-		this.chainedSetSize = bind(symbols, "gn_chained_set_size",
+		this.chainedSetSize = NativeDll.bind(symbols, "gn_chained_set_size",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
-		this.chainedSplit = bind(symbols, "gn_chained_split",
+		this.chainedSplit = NativeDll.bind(symbols, "gn_chained_split",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-		this.chainedAppend = bind(symbols, "gn_chained_append",
+		this.chainedAppend = NativeDll.bind(symbols, "gn_chained_append",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
-		this.chainedShape = bind(symbols, "gn_chained_shape",
+		this.chainedShape = NativeDll.bind(symbols, "gn_chained_shape",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-		this.chainedTables = bind(symbols, "gn_chained_tables",
+		this.chainedTables = NativeDll.bind(symbols, "gn_chained_tables",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
 				ValueLayout.ADDRESS));
-		this.chainedGet = bind(symbols, "gn_chained_get",
+		this.chainedGet = NativeDll.bind(symbols, "gn_chained_get",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
 				ValueLayout.JAVA_INT));
-		this.chainedPut = bind(symbols, "gn_chained_put",
+		this.chainedPut = NativeDll.bind(symbols, "gn_chained_put",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
 				ValueLayout.JAVA_INT));
-		this.chainedGetByte = bind(symbols, "gn_chained_get_byte",
+		this.chainedGetByte = NativeDll.bind(symbols, "gn_chained_get_byte",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-		this.chainedPutByte = bind(symbols, "gn_chained_put_byte",
+		this.chainedPutByte = NativeDll.bind(symbols, "gn_chained_put_byte",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_BYTE));
-		this.lastErrorH = bind(symbols, "gn_last_error",
+		this.lastErrorH = NativeDll.bind(symbols, "gn_last_error",
 			FunctionDescriptor.of(ValueLayout.ADDRESS));
 	}
 
@@ -182,15 +172,15 @@ final class NativeChainedBackend {
 	private static NativeChainedBackend load() {
 		Arena arena = null;
 		try {
-			File dll = locateDll();
-			if (dll == null || !verifyBuildId(dll)) {
+			File dll = NativeDll.locate(DLL_NAME);
+			if (dll == null || !NativeDll.verifyBuildId(dll, BUILD_ID_RESOURCE)) {
 				Msg.debug(NativeChainedBackend.class,
 					"L1 native chained buffer: no usable DLL, staying on the Java path");
 				return null;
 			}
 			arena = Arena.ofShared();
 			SymbolLookup symbols = SymbolLookup.libraryLookup(dll.toPath(), arena);
-			MethodHandle abiH = bind(symbols, "gn_abi_version",
+			MethodHandle abiH = NativeDll.bind(symbols, "gn_abi_version",
 				FunctionDescriptor.of(ValueLayout.JAVA_INT));
 			int abi = (int) abiH.invokeExact();
 			if ((abi >>> 16) != EXPECTED_MAJOR) {
@@ -217,93 +207,6 @@ final class NativeChainedBackend {
 			}
 			return null;
 		}
-	}
-
-	/**
-	 * DLL resolution, same chain as {@link db.buffers.NativeBufferMgrBackend} and
-	 * {@link NativeTableStorage}: {@link Application#getOSFile} then the shared,
-	 * pre-existing property overrides then a copy already mapped into the process.
-	 */
-	private static File locateDll() {
-		try {
-			File f = Application.getOSFile(DLL_NAME);
-			if (f != null && f.isFile()) {
-				return f;
-			}
-		}
-		catch (Throwable t) {
-			// module registry unavailable (e.g. app not initialized) - fall through
-		}
-		for (String prop : new String[] { DLL_PROP_SHARED, DLL_PROP_LEGACY }) {
-			try {
-				String path = System.getProperty(prop);
-				if (path != null && !path.isBlank() && new File(path).isFile()) {
-					return new File(path);
-				}
-			}
-			catch (Throwable t) {
-				// ignore malformed override
-			}
-		}
-		try {
-			File local = new File(DLL_NAME).getAbsoluteFile();
-			if (local.isFile() && SymbolLookup.loaderLookup().find("gn_abi_version").isPresent()) {
-				return local;
-			}
-		}
-		catch (Throwable t) {
-			// loader lookup unavailable - fall through
-		}
-		return null;
-	}
-
-	private static boolean verifyBuildId(File dll) {
-		String expected = readExpectedBuildId();
-		String actual = expected == null ? null : sha256(dll);
-		return actual != null && expected.equalsIgnoreCase(actual);
-	}
-
-	private static String readExpectedBuildId() {
-		try (InputStream in = NativeChainedBackend.class.getResourceAsStream(BUILD_ID_RESOURCE)) {
-			if (in == null) {
-				return null;
-			}
-			Properties props = new Properties();
-			props.load(in);
-			String value = props.getProperty(BUILD_ID_KEY);
-			return (value == null || value.isBlank()) ? null : value.trim();
-		}
-		catch (Throwable t) {
-			return null;
-		}
-	}
-
-	private static String sha256(File file) {
-		try {
-			MessageDigest md = MessageDigest.getInstance("SHA-256");
-			byte[] buffer = new byte[65536];
-			try (InputStream in = new FileInputStream(file)) {
-				int n;
-				while ((n = in.read(buffer)) > 0) {
-					md.update(buffer, 0, n);
-				}
-			}
-			StringBuilder sb = new StringBuilder(64);
-			for (byte b : md.digest()) {
-				sb.append(String.format("%02x", b & 0xff));
-			}
-			return sb.toString();
-		}
-		catch (Throwable t) {
-			return null;
-		}
-	}
-
-	private static MethodHandle bind(SymbolLookup symbols, String name, FunctionDescriptor desc) {
-		return Linker.nativeLinker()
-				.downcallHandle(symbols.find(name)
-						.orElseThrow(() -> new IllegalStateException("missing symbol: " + name)),
-					desc);
 	}
 
 	/* ==================== diagnostics ==================== */
