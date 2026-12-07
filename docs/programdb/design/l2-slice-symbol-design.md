@@ -302,3 +302,27 @@ ON 腿四个后端均原生（`L0`/`L1 table`/`L1 chained`/`L1 memory view`，`a
 （`managers[i].invalidateCache(all)`）。对所有权的影响：**「外部写了符号表」这件事在 Java 侧没有任何增量失效手段，
 只能全清**——这也是 §9.10 说本片值不值得做的一个反证材料：只要 Rust 侧能直写 `Symbols`，Java 每事务结束都会
 丢光整个符号缓存，代价与 `all` 无关。
+### 9.11 索引代价实测（2026-12-08，JFR 采样）
+
+按 §9.10 的建议，做了一次 JFR 采样（`settings=profile`，10 ms，全分析导入语义语料，native 四档全开，墙钟 249.6 s：
+
+| 指标 | 样本 | 占全部样本 |
+|---|---|---|
+| 全部 | 5,484 | 100% |
+| 栈含 `SymbolManager.*` | 443 | **8.1%** |
+| 其中含索引帧（`IndexTable`/`IndexField`/`FixedKeyRecordNode`/`IndexRecordIterator`） | 227 | 4.1% |
+| 其中含 `DbCache`/`DbObject.isValid`/`needsRefreshing` | 55 | 1.0% |
+| 其中含 `jdk.internal.foreign` | 57 | 1.0% |
+| 其中含 Listing/Instruction 写入 | 69 | 1.3% |
+
+符号样本内的热点：`createMemoryFunctionSymbol` 144、`createLabel` 129、`getPrimarySymbol` 99、`getSymbols` 53、
+`getSymbol` 48；栈顶以 `MemorySessionImpl.checkValidStateRaw`、`HashMap.put`、`SegmentBulkOperations.copy`、
+`IndexField.<init>`、`FixedKeyRecordNode.getKeyIndex` 为主。全局栈顶热点是 `HashMap.getNode` 223、
+`String.charAt` 150、`RedBlackTree.fixAfterInsertion` 80——都不是符号域特有。
+
+**结论**：符号路径只占已采样 CPU 的 8.1%，索引约 4.1% ⇒ **原生索引不是性能项**，
+它是终态 `T2` 的语义债（「符号查询能不能离开 JVM」）。而符号**写入**（≈273 个样本）比查询更重，
+与消费者计数（写 ≈11.6 万次）一致 ⇒ 本片主要工作量在 `M2` 的写语义。
+
+**局限**：采样只覆盖 RUNNABLE 的 Java 线程（合计约 54.8 s），不能把 8.1% 换算成秒；单语料单次；
+索引表两引擎都是 Java B 树，故未做 OFF 对照。证据 `docs/programdb/evidence/l1-mem/20261208-symbol-index-jfr/`。
