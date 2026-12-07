@@ -71,10 +71,15 @@
   （`Ghidra/Framework/Project/src/main/java/ghidra/framework/model/DomainObject.java:155`），
   所以跨引擎读回只能用「导入本身就落盘」的库。
 
-**`M2` 写语义与口径（薄）**
+**`M2` 写语义与口径（薄，已完成 2026-12-08）**
 - 符号写入本就落在 `db.Table.putRecord`/`deleteRecord`（内核），不新增写 FFI。
-- 只钉两件事：写后 `DbCache` 失效的时机（`invalidateCache(boolean all)` 现状是全清，§9.3 补记）；
-  `Label History` 的 `User`/`Date` 两列必须在跨运行比较里排除（§9.9 口径）。
+- 写后读回已钉住（证据 `evidence/l1-mem/20261208-symbol-raw/README.md`）：`SymbolTraceDriver` 加了四条读回断言
+  （改名后新名命中 1、旧名命中 0、被删符号的地址上 0 个符号、主符号名是改后的），
+  两引擎输出逐字相同，`Symbols` 摘要同为 11487 / `655ed9c8e4bb3fe9`。
+- `Label History` 的 `User`/`Date` 两列已在摘要里排除（只取前 3 列），跨运行比较可用。
+- 顺带查清一条 harness 事实：headless 脚本里 `program.endTransaction(id, false)` **不回滚任何写入**
+  （符号与内存块一样留在库里，`RollbackProbe` 实测 11484 → 11485 且块名保持改后值）。
+  JUnit 里的回滚是正常的（M3 D6 用例），所以本片证据不依赖脚本回滚；待查项记在证据 README §2。
 
 **`M3` 债务收口（不再做原生索引）**
 - 原生索引**不作为性能项**，登记为 `T2` 前置（§9.10、§9.11）；本片只记账、不实现。

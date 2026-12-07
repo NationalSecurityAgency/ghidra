@@ -1961,3 +1961,15 @@ JFR 采样（全分析、native 四档、249.6 s、5,484 样本）：栈含 `Sym
 脚本内 `currentProgram.save(...)` 抛 `ReadOnlyException`，出处 `DomainObject.java:155`）。
 
 **结论**：`LS-3` `M1` 的全部证据条目完成；本片剩余唯有 `M2` 的写语义口径与 `M3` 的债务记账。
+
+### 十三、写后读回两条腿一致；headless 回滚不回滚（2026-12-08 04:10）
+
+`SymbolTraceDriver` 增加四条写后读回断言（改名后新名命中 1、旧名 0，被删符号地址 0，主符号名为新名），
+OFF（纯 Java 引擎）与 ON（native 四档）逐字相同，`Symbols` 摘要同为 11487 / `655ed9c8e4bb3fe9`，
+`Label History`（前三列）同为 11502 / `361edc942f37ea37`。证据
+`docs/programdb/evidence/l1-mem/20261208-symbol-raw/`。
+
+同一次探针（`RollbackProbe`，一次性）还证明：**这个 harness 里 `program.endTransaction(id, false)` 不回滚任何写入**——
+符号行数 11484 → 11485 后不回落，首个内存块的名字 `Headers` → `RENAMED_BY_ROLLBACK` 也保持。
+JUnit 内回滚正常（M3 的 D6 用例通过），故这是 harness 层行为，不是符号域与内核的分歧；
+本片所有脚本证据都不依赖回滚。待查：`db.Table.recordCount` 是否在回滚后持有旧值，或 headless 未保存 undo 数据。

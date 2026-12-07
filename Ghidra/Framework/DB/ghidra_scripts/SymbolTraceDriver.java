@@ -52,7 +52,17 @@ public class SymbolTraceDriver extends GhidraScript {
 			program.endTransaction(txn2, false);
 		}
 
-		Object handle = program.getClass().getMethod("getDBHandle").invoke(program);
+				// Read after write: the API must already see the committed writes and must not see the
+		// rolled back one. A stale cache entry or a lagging index shows up here as a wrong count.
+		Address reA = base.add(0x100);
+		Address reB = base.add(0x200);
+		Symbol primaryA = symbols.getPrimarySymbol(reA);
+		println("READBACK A2=" + symbols.getGlobalSymbols("SYMTRACE_A2").size()
+			+ " A1=" + symbols.getGlobalSymbols("SYMTRACE_A1").size()
+			+ " atRemovedAddress=" + symbols.getSymbols(reB).length
+			+ " rolledBack=" + symbols.getGlobalSymbols("SYMTRACE_ROLLED_BACK").size()
+			+ " primaryName=" + (primaryA == null ? "null" : primaryA.getName()));
+Object handle = program.getClass().getMethod("getDBHandle").invoke(program);
 		for (String name : new String[] { "Symbols", "Label History" }) {
 			dump((DBHandle) handle, name);
 		}
