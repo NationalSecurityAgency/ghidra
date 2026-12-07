@@ -22,9 +22,13 @@ import java.util.*;
 
 import org.apache.commons.io.FilenameUtils;
 
+import ghidra.app.util.bin.ByteArrayProvider;
 import ghidra.app.util.bin.ByteProvider;
-import ghidra.file.formats.apple.apfs.APFSDecmpfs.Header;
 import ghidra.file.formats.apple.apfs.APFSVolume.DirRecord;
+import ghidra.file.formats.apple.apfs.APFSVolume.Xattr;
+import ghidra.file.formats.apple.decmpfs.Decmpfs;
+import ghidra.file.formats.apple.decmpfs.Decmpfs.Header;
+import ghidra.file.formats.apple.xattr.XattrConstants;
 import ghidra.formats.gfilesystem.*;
 import ghidra.formats.gfilesystem.annotations.FileSystemInfo;
 import ghidra.formats.gfilesystem.fileinfo.FileAttributes;
@@ -166,8 +170,12 @@ public class APFSFileSystem extends AbstractFileSystem<APFSEntry> {
 	}
 
 	private Header getDecmpfsHeader(APFSVolume volume, APFSInode inode) {
+		if (!inode.isCompressed()) {
+			return null;
+		}
 		try {
-			return APFSDecmpfs.getHeader(volume, inode);
+			Xattr xattr = volume.getXattr(inode.getId(), XattrConstants.DECMPFS_XATTR_NAME);
+			return xattr != null ? Decmpfs.parseHeader(volume.getXattrBytes(xattr)) : null;
 		}
 		catch (IOException e) {
 			Msg.warn(this, "Unable to read decmpfs header for inode " + inode.getId(), e);
@@ -192,7 +200,8 @@ public class APFSFileSystem extends AbstractFileSystem<APFSEntry> {
 			throw new IOException("Unable to resolve symlink " + file.getPath());
 		}
 		if (entry.isCompressed()) {
-			APFSDecmpfs decmpfs = new APFSDecmpfs(volume, inode, entry.decmpfsHeader());
+			Decmpfs decmpfs = new Decmpfs(entry.decmpfsHeader(),
+				() -> getResourceFork(volume, inode), "inode " + inode.getId());
 			String derivedName = "apfs_decmpfs_vol%d_ino%d".formatted(volume.getVolumeIndex(),
 				inode.getId());
 			return fsService.getDerivedByteProviderPush(fsFSRL.getContainer(),
@@ -201,6 +210,18 @@ public class APFSFileSystem extends AbstractFileSystem<APFSEntry> {
 		}
 		return volume.getDataStreamProvider(inode.getPrivateId(), inode.getDataStreamSize(),
 			resolvedFile.getFSRL());
+	}
+
+	private static ByteProvider getResourceFork(APFSVolume volume, APFSInode inode)
+			throws IOException {
+		Xattr xattr = volume.getXattr(inode.getId(), XattrConstants.RESOURCE_XATTR_NAME);
+		if (xattr == null) {
+			return null;
+		}
+		if (xattr.embeddedData() != null) {
+			return new ByteArrayProvider(xattr.embeddedData());
+		}
+		return volume.getDataStreamProvider(xattr.dstreamId(), xattr.dstreamSize(), null);
 	}
 
 	@Override
