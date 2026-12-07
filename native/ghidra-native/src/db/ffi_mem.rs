@@ -6,7 +6,7 @@
 //! so the read path can resolve `(block, offset, len)` to `(chain, chain_offset,
 //! len)` segments without Java ever walking the sub-block table again. This
 //! module carries the image in, serves reads out of it ([`gn_mem_get_into`]), and
-//! reports the `FileBytes` coverage gap ([`gn_mem_file_bytes_hits`]).
+//! reports the `FileBytes` bytes it served ([`gn_mem_file_bytes_hits`]).
 //!
 //! # Handles
 //!
@@ -49,7 +49,8 @@
 //! open")` when there is none (`bmgr.rs:946-964`). A read therefore cannot rely
 //! on the Java `ChainedBuffer` having opened its own handle first, so this store
 //! owns what it is given (R14). On `attach`/`reload` it takes exactly one owner
-//! reference per distinct `Buffer` chain id of the image — `Bm::chained_ref`
+//! reference per distinct chain id of the image — `Buffer` and `FileBytes` both
+//! read through a chain the image names, so both are collected — `Bm::chained_ref`
 //! (`bmgr.rs:863`) when a live handle already exists, otherwise
 //! `ChainedBuffer::open` plus `Bm::chained_register` (`bmgr.rs:829`, which starts
 //! the handle at `refs = 1`) — and records those ids in [`MemStore::owned`], so
@@ -78,15 +79,20 @@
 //!   overruns the end returns the tail length. Nothing here throws
 //!   `IndexOutOfBoundsException`; Java synthesizes it from the short count when
 //!   its own API promises one (R3).
-//! * A read whose span set touches a `FileBytes` or mapped sub-block writes
-//!   **nothing** and returns `-12` (R9). Plan T3 said "fill zeros" for
-//!   `FileBytes`; that was overridden — zeros are silently wrong bytes, and Java
-//!   re-reads those ranges on its own path. The `FileBytes` bytes it would have
-//!   needed are added to [`MemStore::file_bytes_hits`] first (design D4: the
-//!   counter is the only way "we think we covered it" stops being an assumption);
-//!   mapped spans are refused without being counted, since they are not
-//!   `FileBytes` and the mapped path stays in Java (design D5).
-//! * A read that needs a `Buffer` chain this store could not open when the image
+//! * A `FileBytes` sub-block is served (ABI v1.1): its segment is copied from
+//!   the layer's `originalBuffers[layer]` chain at `chain_base + within-block
+//!   offset`, and the bytes produced that way are added to
+//!   [`MemStore::file_bytes_hits`] (design D4: the counter is the only way "we
+//!   think we covered it" stops being an assumption). A range that runs over two
+//!   layers arrives as two segments with their own `chain_base`, so the read
+//!   crosses them without knowing that layers exist.
+//! * A read whose span set touches a mapped sub-block writes **nothing** and
+//!   returns `-12` (R9), without being counted, since mapped spans are not
+//!   `FileBytes` and the mapped path stays in Java (design D5). The mapped
+//!   refusal is decided after the `FileBytes` accounting, so a request that
+//!   touches both is counted for what it would have served and then refused
+//!   whole.
+//! * A read that needs a chain this store could not open when the image
 //!   arrived ([`MemStore::unavailable`], R15) is `-13` and writes nothing: the
 //!   bytes are this block's, native just cannot reach them right now, and a
 //!   deterministic refusal is worth more than a mid-copy surprise.
@@ -106,10 +112,11 @@
 //! an `i64` and the destination the Java side passes is an `Arena` segment, so the
 //! alignment is already there, and checking it turns a silently slow or UB-adjacent
 //! copy into `-2`. Chain offsets are `i32` in both layers (R10): a span whose
-//! `chain_offset` does not fit is `-2`, not a truncated read. That check runs
-//! after the `FileBytes` accounting on purpose: otherwise a `FileBytes` read of a
-//! block above 2 GiB would lose its coverage count and be reported as a bad
-//! argument instead of `-12`.
+//! `chain_offset` does not fit cannot be served by any `ChainedBuffer`, so it is
+//! `-12` — the bytes are this block's, this path just cannot reach them — not a
+//! truncated read and not a bad argument. That check runs after the `FileBytes`
+//! accounting on purpose: otherwise a read of a block above 2 GiB would lose its
+//! coverage count.
 //!
 //! There is a deliberate window between the two locks: [`check_handle`] releases
 //! the manager (`with_bm`'s per-handle mutex) before [`stores`] is taken, so a
@@ -122,11 +129,12 @@
 //! # Error codes
 //!
 //! `0` success, `-1` invalid handle, `-2` illegal argument, `-12` the requested
-//! bytes are not served by this block (a `FileBytes` or mapped sub-block), `-13`
-//! this manager cannot serve them right now (it is closed, or the `Buffer` chain
-//! is not openable or died after the image arrived). Postcondition: `-1`, `-2`
-//! and `-12` never touch the destination; `-13` may leave a written prefix, so
-//! the Java side must treat `dst` as undefined for it (R13).
+//! bytes are not served by this path (a mapped sub-block, or a segment deeper
+//! than `i32` can address), `-13` this manager cannot serve them right now (it is
+//! closed, or the chain is not openable or died after the image arrived).
+//! Postcondition: `-1`, `-2` and `-12` never touch the destination; `-13` may
+//! leave a written prefix, so the Java side must treat `dst` as undefined for it
+//! (R13).
 //!
 //! The handle is checked **first**, so a bad handle is never reported as a bad
 //! argument. A Rust panic (which must not cross the boundary) still maps to the
@@ -175,8 +183,9 @@ use crate::{set_err, GN_E_INTERNAL, GN_OK};
 const GN_MEM_BAD_HANDLE: i32 = -1;
 /// An argument is illegal: bad count/pointer pair, unknown `kind`, bad layout.
 const GN_MEM_ILLEGAL_ARG: i32 = -2;
-/// The bytes are not served by this block: they live in a `FileBytes` or mapped
-/// sub-block (R9). Never written, and never counted as a coverage hit for mapped
+/// The bytes are not served by this path: they live in a mapped sub-block, or in
+/// a segment whose position is deeper than a `ChainedBuffer` offset can address
+/// (R9, R10). Never written, and never counted as a coverage hit for mapped
 /// spans.
 ///
 /// Deliberately not `-3..-8`: those values are `GN_E_CLOSED`,
@@ -184,17 +193,17 @@ const GN_MEM_ILLEGAL_ARG: i32 = -2;
 /// `GN_E_ILLEGAL_STATE` and `GN_E_FILE_NOT_FOUND` in the crate-wide table, and
 /// the mem ABI's Java shell must not have to tell two meanings of `-5` apart.
 const GN_MEM_NOT_IN_BLOCK: i32 = -12;
-/// This manager cannot serve the request right now: it is closed, or the
-/// `Buffer` chain the image names is not openable or has died since the image
-/// arrived (R13).
+/// This manager cannot serve the request right now: it is closed, or a chain the
+/// image names (`Buffer` or `FileBytes`) is not openable or has died since the
+/// image arrived (R13).
 ///
-/// Distinct from `-12` on purpose. `-12` means "those bytes are not this block's
+/// Distinct from `-12` on purpose. `-12` means "this path does not serve those
 /// bytes", which is a statement about the block and never writes; `-13` means
 /// "they are this block's bytes but native cannot reach them at the moment",
 /// which can only be discovered span by span and therefore may leave a written
 /// prefix. Java re-reads the range on its own path for both, but it must not
-/// report the second one as a FileBytes/mapped coverage hole — that would hide a
-/// real "native is not serving what it should" failure inside the metric that is
+/// report the second one as a mapped coverage hole — that would hide a real
+/// "native is not serving what it should" failure inside the metric that is
 /// supposed to prove the opposite.
 const GN_MEM_UNAVAILABLE: i32 = -13;
 
@@ -213,23 +222,38 @@ const OUT_ALIGN: usize = std::mem::align_of::<u64>();
 const MAX_SUBS: usize = 1 << 20;
 
 /// One sub-block as it crosses the ABI, laid out for a Java `Arena`-allocated
-/// array of structs (`#[repr(C)]`: `kind`+`pad` = 4 bytes, then `chain_id`,
-/// `byte_len`, `block_offset` at their natural offsets, size 24, align 8).
+/// array of structs (`#[repr(C)]`: size 32, align 8, `kind` at 0, `chain_id` at
+/// 4, `byte_len` at 8, `block_offset` at 16 and `chain_base` at 24).
 ///
-/// `pad` keeps the C layout free of implicit padding so the Java side and the
-/// Rust side cannot disagree about where `chain_id` starts. `kind` is the
-/// persisted `V3_SUB_TYPE_COL` value — `0 = BitMapped`, `1 = ByteMapped`,
-/// `2 = Buffer`, `3 = Uninitialized`, `4 = FileBytes`
-/// (`MemoryMapDBAdapterV3.java:54-58`), the same order as
-/// [`SubKind`]'s discriminants.
+/// Every member sits at its natural offset, so the struct has no implicit
+/// padding for the Java side to guess at — the ABI v1.1 (`0x00010001`) bump
+/// widened `kind` from a `u8` plus three hand-written `pad` bytes to a `u32`,
+/// which keeps `chain_id` at 4 without a pad field, and appended `chain_base`.
+/// `byte_len` stays an `i64`: narrowing it to the `u32` the widening sketch
+/// listed would cap one sub-block at 4 GiB and either truncate or refuse a
+/// larger block's span, a semantic change this bump does not need.
+///
+/// `kind` is the persisted `V3_SUB_TYPE_COL` value — `0 = BitMapped`,
+/// `1 = ByteMapped`, `2 = Buffer`, `3 = Uninitialized`, `4 = FileBytes`
+/// (`MemoryMapDBAdapterV3.java:54-58`), the same order as [`SubKind`]'s
+/// discriminants. A value outside `0..=4` is refused by the decoder instead of
+/// being truncated to a byte first.
+///
+/// `chain_base` is where this sub-block's window starts inside the chain it
+/// names: `0` for a `Buffer` or `Uninitialized` sub-block, the `fileBytesOffset`
+/// for a `FileBytes` segment (Java cuts a range that spans layers into one
+/// segment per layer, and each segment restarts at its own offset), and the
+/// mapped block's own offset for the mapped kinds. [`BlockImage::resolve`]
+/// re-bases every span onto it, so a reader only ever sees
+/// `chain_offset = chain_base + (block offset - block_offset)`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GnMemSub {
-    pub kind: u8,
-    pub pad: [u8; 3],
+    pub kind: u32,
     pub chain_id: i32,
     pub byte_len: i64,
-    pub block_offset: i64,
+    pub block_offset: u64,
+    pub chain_base: u64,
 }
 
 /// The block images one manager handle carries.
@@ -242,10 +266,11 @@ pub struct GnMemSub {
 ///
 /// `owned` and `unavailable` are the chain bookkeeping from R14/R15, also keyed
 /// by block id so a `detach`/`reload` can give back exactly what that block's
-/// image took: `owned` is the set of `Buffer` chain ids this store holds one
-/// owner reference for, `unavailable` the set it could not open. Both are empty
-/// for most blocks — only `Buffer` images acquire anything, and a store whose
-/// chains are all openable carries no `unavailable` entry at all.
+/// image took: `owned` is the set of chain ids (`Buffer` and `FileBytes` alike)
+/// this store holds one owner reference for, `unavailable` the set it could not
+/// open. Both are empty for most blocks — only images that name a chain acquire
+/// anything, and a store whose chains are all openable carries no `unavailable`
+/// entry at all.
 #[derive(Debug, Default)]
 pub struct MemStore {
     pub images: HashMap<i32, BlockImage>,
@@ -374,7 +399,9 @@ fn decode_image(subs: *const GnMemSub, count: i32) -> Result<BlockImage, i32> {
     let raw = unsafe { slice::from_raw_parts(subs, count) };
     let mut entries = Vec::with_capacity(raw.len());
     for (index, sub) in raw.iter().enumerate() {
-        let kind = match SubKind::from_u8(sub.kind) {
+        // The ABI carries `kind` as a `u32`; a value the persisted encoding does
+        // not define is refused rather than narrowed to a byte and guessed at.
+        let kind = match u8::try_from(sub.kind).ok().and_then(SubKind::from_u8) {
             Some(kind) => kind,
             None => {
                 return Err(illegal_arg(&format!(
@@ -383,26 +410,54 @@ fn decode_image(subs: *const GnMemSub, count: i32) -> Result<BlockImage, i32> {
                 )))
             }
         };
+        // `block_offset` and `chain_base` are `u64` on the wire and `i64` here;
+        // a value past `i64::MAX` is an illegal argument, not a wrapped offset.
+        let block_offset = match i64::try_from(sub.block_offset) {
+            Ok(value) => value,
+            Err(_) => {
+                return Err(illegal_arg(&format!(
+                    "sub-block {} has block offset {} beyond the i64 range",
+                    index, sub.block_offset
+                )))
+            }
+        };
+        let chain_base = match i64::try_from(sub.chain_base) {
+            Ok(value) => value,
+            Err(_) => {
+                return Err(illegal_arg(&format!(
+                    "sub-block {} has chain base {} beyond the i64 range",
+                    index, sub.chain_base
+                )))
+            }
+        };
         entries.push(SubBlock {
             kind,
             chain_id: sub.chain_id,
             byte_len: sub.byte_len,
-            block_offset: sub.block_offset,
+            block_offset,
+            chain_base,
         });
     }
     BlockImage::new(entries).map_err(|message| illegal_arg(&message))
 }
 
-/// The distinct `Buffer` chain ids of `image`: the chains a read of that block
-/// may need to open.
+/// The distinct chain ids of `image`: the chains a read of that block may need
+/// to open.
+///
+/// `Buffer` and `FileBytes` both read through a chain the image names, so both
+/// kinds are collected: a `FileBytes` segment's bytes live in the layer's
+/// `originalBuffers[layer]` chain, and an image whose only spans are
+/// `FileBytes` must still take its owner reference or the read would be `-13`.
+/// `Uninitialized` names no chain, and the mapped kinds are never served by
+/// this ABI, so neither contributes.
 ///
 /// A set, because two sub-blocks may name the same chain and one owner reference
 /// must cover both (`chained_ref` is per handle, not per use).
-fn buffer_chain_ids(image: &BlockImage) -> BTreeSet<i32> {
+fn image_chain_ids(image: &BlockImage) -> BTreeSet<i32> {
     image
         .sub_blocks()
         .iter()
-        .filter(|sub| sub.kind == SubKind::Buffer)
+        .filter(|sub| matches!(sub.kind, SubKind::Buffer | SubKind::FileBytes))
         .map(|sub| sub.chain_id)
         .collect()
 }
@@ -488,7 +543,7 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
         Ok(image) => image,
         Err(code) => return code,
     };
-    let (owned, unavailable_ids) = match open_chains(bm, &buffer_chain_ids(&image)) {
+    let (owned, unavailable_ids) = match open_chains(bm, &image_chain_ids(&image)) {
         Ok(sets) => sets,
         Err(code) => return code,
     };
@@ -523,10 +578,11 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
 /// nothing. Re-attaching a block id that is already attached replaces its image,
 /// so the Java side does not have to distinguish "first attach" from "reload".
 ///
-/// It also takes the `Buffer` chains the image names (R14): one owner reference
-/// per distinct chain id, opening the chain if the manager has no live handle for
-/// it. A chain that cannot be opened does not fail the attach; it is recorded as
-/// unavailable and a later read that needs it is `-13` (R15).
+/// It also takes the chains the image names (R14): one owner reference per
+/// distinct chain id, `Buffer` and `FileBytes` alike, opening the chain if the
+/// manager has no live handle for it. A chain that cannot be opened does not fail
+/// the attach; it is recorded as unavailable and a later read that needs it is
+/// `-13` (R15).
 #[no_mangle]
 pub extern "C" fn gn_mem_attach(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
     ffi_body!({ put_image(bm, block_id, subs, count) })
@@ -550,10 +606,9 @@ pub extern "C" fn gn_mem_reload(bm: u64, block_id: i32, subs: *const GnMemSub, c
 /// and a missing image already means "reads fall back". Only an invalid handle
 /// is `-1`.
 ///
-/// Also gives back the owner references this block's image took on its `Buffer`
-/// chains (R14): a chain the Java side still owns stays open at its own count,
-/// and one mem opened itself is closed here, so a detached block leaves no handle
-/// behind.
+/// Also gives back the owner references this block's image took on its chains
+/// (R14): a chain the Java side still owns stays open at its own count, and one
+/// mem opened itself is closed here, so a detached block leaves no handle behind.
 #[no_mangle]
 pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
     ffi_body!({
@@ -592,21 +647,26 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
 ///   illegal argument, not "these bytes are elsewhere". `offset >= block_len`
 ///   never reaches here as an error — [`BlockImage::resolve`] clamps it to an
 ///   empty span set, which the caller turns into a count of `0` (R3).
-/// * Any `FileBytes` span: its length is added to the handle's
-///   `file_bytes_hits` and then the read is refused with `-12` — the counter is
-///   the M1 coverage assertion (design D4), and the write must not start, because
-///   zeros in place of `FileBytes` bytes would be silently wrong (R9).
-/// * Any mapped span: `-12` without counting (R9). `FileBytes` is checked first,
-///   so a request that touches both is counted and refused, never silently
-///   half-served.
-/// * A `Buffer` span naming a chain this store recorded as unopenable when the
-///   image arrived: `-13` before the write (R15), after the `-12` checks, because
+/// * Every `FileBytes` span is **served** (ABI v1.1): its length is added to the
+///   handle's `file_bytes_hits` and the span is copied from its layer's chain at
+///   `chain_base + local`, exactly like a `Buffer` span. The counter no longer
+///   measures a hole — it measures how much of the read the kernel produced from
+///   `FileBytes` bytes, which is what the Java-side coverage assertion compares
+///   against its own path.
+/// * Any mapped span: `-12` without counting (R9). Checked after the
+///   `FileBytes` accounting, so a request that touches both is counted for the
+///   `FileBytes` part and then refused whole — never silently half-served.
+/// * A span naming a chain this store recorded as unopenable when the image
+///   arrived: `-13` before the write (R15), after the `-12` checks, because
 ///   "not this block's bytes" describes the block itself and must keep counting.
-/// * A span whose chain offset does not fit `i32` is `-2` (R10: Java's
+///   `Buffer` and `FileBytes` spans both have a chain and both are checked.
+/// * A span whose chain offset does not fit `i32` is `-12` (R10: Java's
 ///   `ChainedBuffer` addresses with `int`, so 2 GiB is an existing invariant of
-///   both layers, not a limit this ABI invents). Checked last, after the
-///   `FileBytes` accounting, so a >2 GiB block's coverage count is never lost to
-///   an argument error.
+///   both layers, not a limit this ABI invents). It is a `-12` and not a `-2`
+///   because the bytes really are this block's: no chain in either layer can
+///   reach them, which is precisely "this path cannot serve them, Java must".
+///   Checked last, after the `FileBytes` accounting, so a >2 GiB block's
+///   coverage count is never lost to the refusal.
 fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
     let mut registry = stores();
     let store = match registry.get_mut(&bm) {
@@ -628,10 +688,6 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
         // Saturating: the counter is a diagnostic, so wrapping it around in a
         // long-lived program would be the one way it could lie.
         store.file_bytes_hits = store.file_bytes_hits.saturating_add(file_bytes as u64);
-        return Err(not_in_block(&format!(
-            "{} FileBytes byte(s) at block offset {} are not served by this block",
-            file_bytes, offset
-        )));
     }
     if let Some(span) = spans
         .iter()
@@ -643,9 +699,10 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
         )));
     }
     if let Some(closed) = store.unavailable.get(&block_id).and_then(|ids| {
-        spans
-            .iter()
-            .find(|span| span.kind == SubKind::Buffer && ids.contains(&span.chain_id))
+        spans.iter().find(|span| {
+            matches!(span.kind, SubKind::Buffer | SubKind::FileBytes)
+                && ids.contains(&span.chain_id)
+        })
     }) {
         return Err(unavailable(&format!(
             "block {} offset {} needs chain {}, which could not be opened when the block \
@@ -655,9 +712,10 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
     }
     for span in &spans {
         if i32::try_from(span.chain_offset).is_err() {
-            return Err(illegal_arg(&format!(
-                "chain offset {} does not fit the 32-bit ChainedBuffer offsets",
-                span.chain_offset
+            return Err(not_in_block(&format!(
+                "block {} offset {} needs chain {} at offset {}, which does not fit the \
+                 32-bit ChainedBuffer offsets",
+                block_id, offset, span.chain_id, span.chain_offset
             )));
         }
     }
@@ -670,10 +728,13 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
 /// boundary. A `Buffer` span is read through its own chain handle —
 /// `Bm::with_chained` takes the handle out of the registry and puts it back on
 /// every path, so a failed read cannot leave a chain open or a page locked, and
-/// this function never owns a handle it has to remember to release.
+/// this function never owns a handle it has to remember to release. A
+/// `FileBytes` span is the same read: its `chain_offset` already includes the
+/// segment's `chain_base`, so the only difference between the two kinds is which
+/// chain they name and where inside it the window starts.
 /// `Uninitialized` is filled with zeros, which is its actual content rather than
-/// a placeholder for something missing. `FileBytes` and the mapped kinds never
-/// reach here: [`plan_read`] refuses them.
+/// a placeholder for something missing. The mapped kinds never reach here:
+/// [`plan_read`] refuses them.
 ///
 /// A chain that cannot be read — gone, expired, or the manager itself refused the
 /// call — is `-13`, never `-12`: the bytes belong to this block, native just
@@ -687,7 +748,7 @@ fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
     for span in spans {
         let end = position + span.len as usize;
         match span.kind {
-            SubKind::Buffer => {
+            SubKind::Buffer | SubKind::FileBytes => {
                 let offset = span.chain_offset as i32;
                 let piece = &mut dst[position..end];
                 let mut reason = String::new();
@@ -721,8 +782,8 @@ fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
                 }
             }
             SubKind::Uninitialized => dst[position..end].fill(0),
-            SubKind::FileBytes | SubKind::BitMapped | SubKind::ByteMapped => {
-                unreachable!("plan_read refuses FileBytes and mapped spans")
+            SubKind::BitMapped | SubKind::ByteMapped => {
+                unreachable!("plan_read refuses mapped spans")
             }
         }
         position = end;
@@ -823,14 +884,14 @@ fn get_into_checked(bm: u64, block_id: i32, offset: i64, out: *mut u8, len: i64)
     }
 }
 
-/// Bytes that reads of this handle have asked for and found in `FileBytes`
-/// sub-blocks (Java `memFileBytesHits`, design D4).
+/// Bytes that reads of this handle took from `FileBytes` sub-blocks (Java
+/// `memFileBytesHits`, design D4).
 ///
 /// Cumulative for the life of the store, and per manager handle because the Java
-/// counter is per program database. A read that touches `FileBytes` is refused
-/// (R9) but still counts the `FileBytes` bytes it would have needed, so the
-/// number answers "how much of the byte path would this path miss", which is the
-/// question the M1 release gate asks.
+/// counter is per program database. Since ABI v1.1 the kernel serves `FileBytes`
+/// bytes, so this counts the bytes a read actually produced from them: the number
+/// the Java side compares with its own path to prove the kernel is not silently
+/// returning something else, not a count of a hole.
 ///
 /// An unknown handle reads as `0` rather than an error: this is a query, not an
 /// operation, and one counter is not worth a second return type that the Java
@@ -867,15 +928,30 @@ mod tests {
     use crate::db::ffi_chained::{gn_chained_close, gn_chained_create, gn_chained_put};
     use std::ffi::CStr;
 
-    /// One ABI sub-block, spelled out (the `pad` field is explicit so `chain_id`
-    /// lands where Java's `Arena` layout puts it).
+    /// One ABI sub-block, spelled out, with `chain_base == 0` — the value a
+    /// `Buffer`, an `Uninitialized` or a mapped sub-block carries, and the one an
+    /// image that reads a whole chain from its first byte uses.
     const fn sub(kind: u8, chain_id: i32, byte_len: i64, block_offset: i64) -> GnMemSub {
+        sub_at(kind, chain_id, byte_len, block_offset, 0)
+    }
+
+    /// One ABI sub-block with an explicit `chain_base`: the window a `FileBytes`
+    /// segment occupies inside its layer's `originalBuffers[layer]` chain, i.e.
+    /// the segment's `fileBytesOffset`. `kind` stays a plain byte here (the
+    /// persisted `V3_SUB_TYPE_COL` value) and is widened once, in the literal.
+    const fn sub_at(
+        kind: u8,
+        chain_id: i32,
+        byte_len: i64,
+        block_offset: i64,
+        chain_base: i64,
+    ) -> GnMemSub {
         GnMemSub {
-            kind,
-            pad: [0; 3],
+            kind: kind as u32,
             chain_id,
             byte_len,
-            block_offset,
+            block_offset: block_offset as u64,
+            chain_base: chain_base as u64,
         }
     }
 
@@ -917,25 +993,29 @@ mod tests {
     const ID1: i32 = 1;
     const ID2: i32 = 2;
 
+    /// The struct is the wire format: 32 bytes, 8-byte aligned, with the offsets
+    /// the Java client (`NativeMemoryView`) and the C header
+    /// (`include/ghidra_native_db.h`) both spell out. ABI `0x00010001` widened it
+    /// from the 24-byte v1.0 entry, and nothing but this test would notice a
+    /// field reordered behind `#[repr(C)]`.
+    #[test]
+    fn gn_mem_sub_layout_is_the_32_byte_wire_format() {
+        use core::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnMemSub>(), 32, "GnMemSub is 32 bytes");
+        assert_eq!(align_of::<GnMemSub>(), 8, "GnMemSub is 8-byte aligned");
+        assert_eq!(offset_of!(GnMemSub, kind), 0);
+        assert_eq!(offset_of!(GnMemSub, chain_id), 4);
+        assert_eq!(offset_of!(GnMemSub, byte_len), 8);
+        assert_eq!(offset_of!(GnMemSub, block_offset), 16);
+        assert_eq!(offset_of!(GnMemSub, chain_base), 24);
+    }
+
     #[test]
     fn attach_reload_detach_roundtrip() {
         let h = fresh_handle();
-        let subs = [
-            GnMemSub {
-                kind: 2,
-                pad: [0; 3], /* 2 = Buffer */
-                chain_id: 7,
-                byte_len: 64,
-                block_offset: 0,
-            },
-            GnMemSub {
-                kind: 3,
-                pad: [0; 3], /* 3 = Uninitialized */
-                chain_id: -1,
-                byte_len: 16,
-                block_offset: 64,
-            },
-        ];
+        // 2 = Buffer, 3 = Uninitialized; both name no window inside a chain, so
+        // `chain_base` is 0.
+        let subs = [sub(2, 7, 64, 0), sub(3, -1, 16, 64)];
         assert_eq!(unsafe { gn_mem_attach(h, ID1, subs.as_ptr(), 2) }, 0);
         // The image is really there, decoded from the pushed array: 64 + 16 bytes,
         // two spans, and each span keeps its own kind and chain id.
@@ -1242,22 +1322,31 @@ mod tests {
         );
     }
 
-    /// A read that touches a `FileBytes` span is refused whole, counts the
-    /// `FileBytes` bytes it would have needed, and writes nothing; a read that
-    /// stays on the `Buffer` span is unaffected and does not move the counter.
+    /// A `FileBytes` sub-block is served from its own chain: a read that crosses
+    /// the seam from the block's `Buffer` chain into the file-bytes chain returns
+    /// both halves, and the counter moves by exactly the `FileBytes` bytes the
+    /// read produced — not by the whole request.
     #[test]
-    fn file_bytes_spans_are_counted_and_refused() {
+    fn file_bytes_spans_are_served_and_counted() {
         let h = fresh_handle();
         let head = (0u8..8).collect::<Vec<u8>>();
-        let chain = chain_with(h, &head);
-        attach_image(h, ID1, &[sub(2, chain, 8, 0), sub(4, -1, 16, 8)]);
+        let buffer = chain_with(h, &head);
+        let file = chain_with(h, &(100u8..116).collect::<Vec<u8>>());
+        attach_image(h, ID1, &[sub(2, buffer, 8, 0), sub(4, file, 16, 8)]);
 
         let mut out = Dst([0xAAu8; 24]);
         assert_aligned(&out);
-        let refused = unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 24) };
+        let n = unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 24) };
+        assert_eq!(n, 24, "a FileBytes span is served, not refused");
         assert_eq!(
-            refused, -12,
-            "bytes in a FileBytes sub-block are not served by this path"
+            &out.0[..8],
+            &head[..],
+            "the Buffer span still comes from its own chain"
+        );
+        assert_eq!(
+            &out.0[8..],
+            &(100u8..116).collect::<Vec<u8>>()[..],
+            "the FileBytes span comes from the file-bytes chain at its window"
         );
         assert_eq!(
             unsafe { gn_mem_file_bytes_hits(h) },
@@ -1265,21 +1354,60 @@ mod tests {
             "only the FileBytes span's own length is counted (16), not the whole \
              24-byte request"
         );
-        assert_eq!(
-            out.0, [0xAA; 24],
-            "a refused read must not write even the Buffer span it could have served"
-        );
 
-        let served = unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 8) };
+        let mut buffer_only = Dst([0xAAu8; 8]);
+        assert_aligned(&buffer_only);
+        let served = unsafe { gn_mem_get_into(h, ID1, 0, buffer_only.0.as_mut_ptr(), 8) };
         assert_eq!(
             served, 8,
             "a request that stays on the Buffer span is served normally"
         );
-        assert_eq!(&out.0[..8], &head[..]);
+        assert_eq!(&buffer_only.0[..], &head[..]);
         assert_eq!(
             unsafe { gn_mem_file_bytes_hits(h) },
             16,
             "the counter is per handle and cumulative; a Buffer-only read leaves it alone"
+        );
+    }
+
+    /// The window a `FileBytes` segment occupies inside its layer's chain is its
+    /// `chain_base`: a segment that starts 41 bytes into the layer must return
+    /// bytes 41.. for a read at block offset 0, and the block offset must keep
+    /// shifting the read from there. This is the `fileBytesOffset` half of the
+    /// segment — the field the ABI v1.1 bump added — and it is the whole reason
+    /// the entry grew from 24 to 32 bytes.
+    #[test]
+    fn file_bytes_segment_reads_from_its_chain_base() {
+        let h = fresh_handle();
+        let layer = chain_with(h, &(0u8..200).collect::<Vec<u8>>());
+        attach_image(h, ID1, &[sub_at(4, layer, 7, 0, 41)]);
+
+        let mut out = Dst([0xAAu8; 7]);
+        assert_aligned(&out);
+        let n = unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 7) };
+        assert_eq!(n, 7, "the segment's window is served");
+        assert_eq!(
+            &out.0[..],
+            &(41u8..48).collect::<Vec<u8>>()[..],
+            "the read starts at chain_base 41, not at the chain's first byte"
+        );
+        assert_eq!(
+            unsafe { gn_mem_file_bytes_hits(h) },
+            7,
+            "served file-bytes bytes are counted"
+        );
+
+        let mut shifted = Dst([0xAAu8; 4]);
+        assert_aligned(&shifted);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 3, shifted.0.as_mut_ptr(), 4) },
+            4,
+            "a read further into the block keeps the window and adds the local offset"
+        );
+        assert_eq!(
+            &shifted.0[..],
+            &(44u8..48).collect::<Vec<u8>>()[..],
+            "block offset 3 inside a segment at chain_base 41 reads chain bytes 44..48"
         );
     }
 
@@ -1491,29 +1619,112 @@ mod tests {
         );
     }
 
-    /// Only the part of the `FileBytes` span the read actually overlaps is
-    /// counted: a request covering 4 of its 16 bytes adds 4, and still writes
-    /// nothing (R9).
+    /// A `FileBytes` image owns its layer chain exactly like a `Buffer` image:
+    /// `attach` takes one reference to a chain the Java side has already closed,
+    /// the read works, and `detach` gives the reference back. Without this the
+    /// serving path would be `-13` for every file-bytes read.
     #[test]
-    fn file_bytes_partial_overlap_counts_the_span_only() {
+    fn file_bytes_chain_is_opened_by_attach_and_released_by_detach() {
+        let h = fresh_handle();
+        let layer = chain_with(h, &(0u8..64).collect::<Vec<u8>>());
+        assert_eq!(
+            gn_chained_close(h, layer),
+            GN_OK,
+            "closing the creator's reference failed"
+        );
+        assert_eq!(
+            ref_count(h, layer),
+            0,
+            "precondition: no handle is open for the layer chain"
+        );
+
+        attach_image(h, ID1, &[sub_at(4, layer, 8, 0, 40)]);
+        assert_eq!(
+            ref_count(h, layer),
+            1,
+            "attach must own one reference to a FileBytes chain"
+        );
+
+        let mut out = Dst([0xAAu8; 8]);
+        assert_aligned(&out);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 8) },
+            8,
+            "a file-bytes chain mem opened itself must be readable"
+        );
+        assert_eq!(
+            &out.0[..],
+            &(40u8..48).collect::<Vec<u8>>()[..],
+            "the bytes are the layer's, read at the segment's chain_base"
+        );
+
+        assert_eq!(unsafe { gn_mem_detach(h, ID1) }, GN_OK);
+        assert_eq!(
+            ref_count(h, layer),
+            0,
+            "detach must give back exactly the one reference attach took"
+        );
+    }
+
+    /// A file-bytes chain that could not be opened when the image arrived is
+    /// `-13` on read, the same verdict a `Buffer` chain gets — never `-12`, which
+    /// would tell Java the bytes belong to another block. The `FileBytes`
+    /// accounting still runs first, so the bytes are not lost from the counter.
+    #[test]
+    fn unopenable_file_bytes_chain_is_unavailable_not_missing() {
+        let h = fresh_handle();
+        attach_image(h, ID1, &[sub(4, 4242, 8, 0)]);
+
+        let mut out = Dst([0xAAu8; 8]);
+        assert_aligned(&out);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 8) },
+            -13,
+            "a FileBytes chain that never opened is 'unavailable', not 'not in block'"
+        );
+        assert!(
+            !last_error().contains("not in block"),
+            "the two codes must stay distinguishable in the message too: {}",
+            last_error()
+        );
+        assert_eq!(out.0, [0xAA; 8], "-13 on the first span writes nothing");
+        assert_eq!(
+            unsafe { gn_mem_file_bytes_hits(h) },
+            8,
+            "the FileBytes bytes are counted before the chain is known to be missing"
+        );
+    }
+
+
+    /// Only the part of the `FileBytes` span the read actually overlaps is
+    /// served and counted: a request covering 4 of its 16 bytes returns those 4
+    /// bytes from the layer's chain at `chain_base` and adds 4 to the counter.
+    #[test]
+    fn file_bytes_partial_overlap_serves_the_span_only() {
         let h = fresh_handle();
         let head = (0u8..8).collect::<Vec<u8>>();
-        let chain = chain_with(h, &head);
-        attach_image(h, ID1, &[sub(2, chain, 8, 0), sub(4, -1, 16, 8)]);
+        let buffer = chain_with(h, &head);
+        let file = chain_with(h, &(100u8..116).collect::<Vec<u8>>());
+        attach_image(h, ID1, &[sub(2, buffer, 8, 0), sub(4, file, 16, 8)]);
 
         let mut out = Dst([0xAAu8; 4]);
         assert_aligned(&out);
         assert_eq!(
             unsafe { gn_mem_get_into(h, ID1, 8, out.0.as_mut_ptr(), 4) },
-            -12,
-            "a read starting inside the FileBytes span is refused"
+            4,
+            "a read starting inside the FileBytes span is served from that span"
+        );
+        assert_eq!(
+            &out.0[..],
+            &[100u8, 101, 102, 103],
+            "the segment starts at its own chain_base (0 here), not at the block's \
+             first byte"
         );
         assert_eq!(
             unsafe { gn_mem_file_bytes_hits(h) },
             4,
             "the overlap is 4 bytes — not the span's whole length, not the request"
         );
-        assert_eq!(out.0, [0xAA; 4], "the refusal writes nothing");
     }
 
     /// A zero-length read is legal and dereferences nothing — the destination is
@@ -1547,35 +1758,43 @@ mod tests {
         assert_eq!(out.0, [0xAA; 4], "past-the-end reads write nothing");
     }
 
-    /// The prescan runs before any span is served, so zeros are not written for
-    /// the `Uninitialized` part of a request that is refused for the `FileBytes`
-    /// part after it (R9).
+    /// An `Uninitialized` span and a `FileBytes` span in one request are both
+    /// served: zeros for the first, the layer's own bytes for the second, and the
+    /// counter moves by the `FileBytes` part only.
     #[test]
-    fn uninitialized_then_file_bytes_writes_nothing() {
+    fn uninitialized_then_file_bytes_serves_zeros_then_bytes() {
         let h = fresh_handle();
-        attach_image(h, ID1, &[sub(3, -1, 8, 0), sub(4, -1, 8, 8)]);
+        let file = chain_with(h, &(200u8..208).collect::<Vec<u8>>());
+        attach_image(h, ID1, &[sub(3, -1, 8, 0), sub(4, file, 8, 8)]);
 
         let mut out = Dst([0xAAu8; 16]);
         assert_aligned(&out);
         assert_eq!(
             unsafe { gn_mem_get_into(h, ID1, 0, out.0.as_mut_ptr(), 16) },
-            -12,
-            "the FileBytes span decides the whole request"
+            16,
+            "both spans are served, so the whole request is served"
+        );
+        assert!(
+            out.0[..8].iter().all(|&byte| byte == 0),
+            "the Uninitialized span reads as zero, not as the destination's old \
+             content (the buffer was pre-filled with 0xAA)"
         );
         assert_eq!(
-            out.0, [0xAA; 16],
-            "the Uninitialized span must not be filled with zeros before the refusal"
+            &out.0[8..],
+            &(200u8..208).collect::<Vec<u8>>()[..],
+            "the FileBytes span reads from the layer's chain"
         );
         assert_eq!(
             unsafe { gn_mem_file_bytes_hits(h) },
             8,
-            "the FileBytes span is still counted"
+            "only the FileBytes span is counted"
         );
     }
 
-    /// The `FileBytes` accounting runs before the 32-bit chain-offset check (M2):
-    /// a block whose `Buffer` span sits deeper than `i32::MAX` reports the
-    /// coverage hole — and counts it — instead of surfacing as a bad argument.
+    /// The `FileBytes` accounting runs before the 32-bit chain-offset refusal
+    /// (M2): a block whose `Buffer` span sits deeper than `i32::MAX` is refused as
+    /// `-12` (this path cannot reach those bytes) and still counts the
+    /// `FileBytes` bytes the same request would have served.
     ///
     /// The huge lengths are declared only; attach stores the layout and nothing
     /// is allocated for it, so the test costs nothing.
@@ -1584,19 +1803,26 @@ mod tests {
         const HUGE: i64 = i32::MAX as i64 + 4096;
         let h = fresh_handle();
         let chain = chain_with(h, &[0x01u8; 8]);
-        attach_image(h, ID1, &[sub(2, chain, HUGE, 0), sub(4, -1, 16, HUGE)]);
+        let file = chain_with(h, &(100u8..116).collect::<Vec<u8>>());
+        attach_image(h, ID1, &[sub(2, chain, HUGE, 0), sub(4, file, 16, HUGE)]);
 
         let mut out = Dst([0xAAu8; 20]);
         assert_aligned(&out);
         assert_eq!(
             unsafe { gn_mem_get_into(h, ID1, HUGE - 4, out.0.as_mut_ptr(), 20) },
             -12,
-            "the FileBytes span must be reported as 'not in block', not as an illegal argument"
+            "a span deeper than 2 GiB is 'not served by this path', not an illegal argument"
+        );
+        assert!(
+            last_error().contains("32-bit"),
+            "the refusal must name the offset limit rather than claim the bytes belong \
+             to another block: {}",
+            last_error()
         );
         assert_eq!(
             unsafe { gn_mem_file_bytes_hits(h) },
             16,
-            "the coverage count must not be lost to the chain-offset argument error"
+            "the coverage count must not be lost to the chain-offset refusal"
         );
         assert_eq!(out.0, [0xAA; 20], "the refusal writes nothing");
     }

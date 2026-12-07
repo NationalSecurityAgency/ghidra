@@ -4,7 +4,7 @@
 //! `docs/programdb/design/step0-unified-native-kernel.md` §4:
 //!
 //! ```c
-//! GN_API uint32_t    gn_abi_version(void);     // 0x00010000 (major<<16|minor)
+//! GN_API uint32_t    gn_abi_version(void);     // 0x00010001 (major<<16|minor)
 //! GN_API const char *gn_last_error(void);      // thread_local UTF-8, never NULL
 //! GN_API int32_t     gn_last_error_kind(void); // thread_local, 0 = no error
 //! GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);
@@ -21,8 +21,15 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-/// ABI version: major 1, minor 0.
-pub const GN_ABI_VERSION: u32 = 0x0001_0000;
+/// ABI version: major 1, minor 1.
+///
+/// Minor 1 widened the memory-block image entry (`GnMemSub`) from 24 to 32 bytes
+/// by adding `chain_base` and folding the `kind` padding into a `u32` — a
+/// same-major, incompatible-with-1.0 layout change, which is exactly what a minor
+/// bump of a single-crate ABI can say. Every consumer checks the version it was
+/// built against and refuses to run on a mismatch, so a stale DLL is a startup
+/// failure rather than a shifted struct read.
+pub const GN_ABI_VERSION: u32 = 0x0001_0001;
 
 // Error kinds — mirror the enum in include/ghidra_native.h.
 pub(crate) const GN_OK: i32 = 0;
@@ -100,8 +107,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abi_version_is_v1() {
-        assert_eq!(gn_abi_version(), 0x0001_0000);
+    fn abi_version_is_v1_1() {
+        assert_eq!(gn_abi_version(), 0x0001_0001);
     }
 
     #[test]

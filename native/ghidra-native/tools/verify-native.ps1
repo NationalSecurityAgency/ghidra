@@ -49,8 +49,8 @@ public static class GnNative {
 }
 '@
   $abi = [GnNative]::abi()
-  if ($abi -eq 0x10000) { Write-Output ("PASS abi 0x{0:X8}" -f $abi) }
-  else { Write-Output ("FAIL abi 0x{0:X8} expected 0x00010000" -f $abi); $fail++ }
+  if ($abi -eq 0x10001) { Write-Output ("PASS abi 0x{0:X8}" -f $abi) }
+  else { Write-Output ("FAIL abi 0x{0:X8} expected 0x00010001" -f $abi); $fail++ }
   $echo = 0
   $rc = [GnNative]::ping(0x1234, [ref]$echo)
   if ($rc -eq 0 -and $echo -eq 0x486E) { Write-Output ("PASS ping rc=0 echo=0x{0:X4}" -f $echo) }

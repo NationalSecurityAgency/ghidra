@@ -46,17 +46,22 @@ import ghidra.util.Msg;
  * nothing per block and owns no chain.
  * <p>
  * <b>Layout.</b> A sub-block crosses the ABI as one {@code GnMemSub}, {@code #[repr(C)]
- * { kind: u8, pad: [u8;3], chain_id: i32, byte_len: i64, block_offset: i64 }} in
- * {@code native/ghidra-native/src/db/ffi_mem.rs}: 24 bytes, 8-byte aligned, with {@code
- * chain_id} at 4, {@code byte_len} at 8 and {@code block_offset} at 16. The fields are
+ * { kind: u32, chain_id: i32, byte_len: i64, block_offset: u64, chain_base: u64 }} in
+ * {@code native/ghidra-native/src/db/ffi_mem.rs}: 32 bytes, 8-byte aligned, with {@code
+ * chain_id} at 4, {@code byte_len} at 8, {@code block_offset} at 16 and {@code
+ * chain_base} at 24. ABI {@code 0x00010001} widened that entry from 24 bytes: {@code
+ * chain_base} is the window a segment occupies inside its chain, which is what lets a
+ * {@code FileBytes} segment say "my bytes start 41 bytes into this layer". The fields are
  * written here one at a time at those offsets rather than through a mapped struct
  * layout, so the two sides cannot silently disagree about a stride; {@code
  * NativeMemoryViewTest} asserts the arithmetic.
  * <p>
  * <b>Error codes.</b> The {@code gn_mem_*} entry points return {@code 0}, {@code -1}
- * (invalid handle), {@code -2} (illegal argument) or {@code -12} (the bytes are not
- * served by this block: they live in a {@code FileBytes} or mapped sub-block), plus the
- * crate-wide {@code -101} when the kernel panicked or the call did not happen at all.
+ * (invalid handle), {@code -2} (illegal argument), {@code -12} (the request is not
+ * served by this path: it touches a mapped sub-block, or a segment deeper than a
+ * {@code ChainedBuffer} offset can reach) or {@code -13} (the kernel could not reach the
+ * chain right now), plus the crate-wide {@code -101} when the kernel panicked or the
+ * call did not happen at all.
  * That is a namespace of its own: the same values mean different things in the
  * buffer-manager table ({@code -1} is also {@code GN_E_IO}, {@code -2} is also
  * {@code GN_E_EOF}), so this class translates them itself ({@link #describe}) and never
@@ -83,7 +88,14 @@ public final class NativeMemoryView {
 
 	private static final String DLL_NAME = "ghidra_native.dll";
 	private static final String BUILD_ID_RESOURCE = "/ghidra_native_build.properties";
+	/** ABI major this tree was compiled against. */
 	private static final int EXPECTED_MAJOR = 1;
+	/**
+	 * ABI minor this tree was compiled against. Minor 1 widened {@code GnMemSub} from 24
+	 * to 32 bytes, which is not compatible with a 1.0 kernel: the version is compared
+	 * exactly, so a stale DLL is refused at load instead of decoding a shifted entry.
+	 */
+	private static final int EXPECTED_MINOR = 1;
 	private static final int MAX_TEXT_BYTES = 4096;
 
 	/** Success. */
@@ -92,7 +104,11 @@ public final class NativeMemoryView {
 	public static final int GN_MEM_BAD_HANDLE = -1;
 	/** An argument is illegal: null array, refused layout, unattached block. */
 	public static final int GN_MEM_ILLEGAL_ARG = -2;
-	/** The bytes are not served by this block ({@code FileBytes} or mapped). */
+	/**
+	 * The request is not served by this path: it touches a mapped sub-block, or a
+	 * segment deeper than a {@code ChainedBuffer} offset can address (2 GiB). Java reads
+	 * those ranges on its own path.
+	 */
 	public static final int GN_MEM_NOT_IN_BLOCK = -12;
 	/**
 	 * The kernel could not serve the read right now: the manager is closed, a chain
@@ -104,19 +120,19 @@ public final class NativeMemoryView {
 	public static final int GN_MEM_INTERNAL = -101;
 
 	/** Size of one {@code GnMemSub} as it crosses the ABI. */
-	static final int SUB_BYTES = 24;
+	static final int SUB_BYTES = 32;
 	/** Alignment of one {@code GnMemSub}: that of its widest member, an {@code i64}. */
 	static final int SUB_ALIGN = 8;
-	/** Offset of {@code kind}. */
+	/** Offset of {@code kind} (a {@code u32}; the pad the 24-byte layout had is gone). */
 	static final int SUB_KIND_OFFSET = 0;
-	/** Number of {@code pad} bytes between {@code kind} and {@code chain_id}. */
-	static final int SUB_PAD_BYTES = 3;
 	/** Offset of {@code chain_id}. */
 	static final int SUB_CHAIN_ID_OFFSET = 4;
 	/** Offset of {@code byte_len}. */
 	static final int SUB_BYTE_LEN_OFFSET = 8;
 	/** Offset of {@code block_offset}. */
 	static final int SUB_BLOCK_OFFSET = 16;
+	/** Offset of {@code chain_base}: where the span's window starts inside its chain. */
+	static final int SUB_CHAIN_BASE_OFFSET = 24;
 
 	/** First allocation of a scratch destination plane, in bytes. */
 	private static final int SCRATCH_BYTES = 256;
@@ -163,7 +179,7 @@ public final class NativeMemoryView {
 	/**
 	 * Returns the process-wide client, or null when the kernel DLL with the {@code
 	 * gn_mem_*} symbols is unavailable, is not the build this tree was compiled against,
-	 * or speaks another ABI major version.
+	 * or speaks another ABI version (major or minor).
 	 * <p>
 	 * A null result is not an error: it means "stay on the Java path". The attempt is
 	 * made once and its outcome remembered, so a missing DLL costs one failed load per
@@ -196,9 +212,12 @@ public final class NativeMemoryView {
 			MethodHandle abiH = NativeDll.bind(symbols, "gn_abi_version",
 				FunctionDescriptor.of(ValueLayout.JAVA_INT));
 			int abi = (int) abiH.invokeExact();
-			if ((abi >>> 16) != EXPECTED_MAJOR) {
+			int major = abi >>> 16;
+			int minor = abi & 0xffff;
+			if (major != EXPECTED_MAJOR || minor != EXPECTED_MINOR) {
 				Msg.debug(NativeMemoryView.class, "L1 native memory view: ABI 0x" +
-					Integer.toHexString(abi) + " has the wrong major version in " + dll);
+					Integer.toHexString(abi) + " is not 0x" + Integer.toHexString(
+						(EXPECTED_MAJOR << 16) | EXPECTED_MINOR) + " in " + dll);
 				arena.close();
 				return null;
 			}
@@ -232,13 +251,30 @@ public final class NativeMemoryView {
 	 * One sub-block as it crosses the ABI, i.e. one {@code GnMemSub}.
 	 * @param kind persisted sub-block type: {@code 0} BitMapped, {@code 1} ByteMapped,
 	 *   {@code 2} Buffer, {@code 3} Uninitialized, {@code 4} FileBytes
-	 * @param chainId first node id of the {@code ChainedBuffer} that serves a Buffer
-	 *   span, {@code -1} for a span that has no chain
+	 * @param chainId first node id of the {@code ChainedBuffer} that serves the span, or
+	 *   {@code -1} for a span that has no chain
 	 * @param byteLen span length in bytes, positive
 	 * @param blockOffset block-relative offset of the span's first byte; the spans of
 	 *   one image must start at 0, be contiguous and not overlap
+	 * @param chainBase offset inside {@code chainId} of the span's first byte: {@code 0}
+	 *   for a Buffer or Uninitialized span, the {@code fileBytesOffset} for a FileBytes
+	 *   segment (each layer's segment restarts at its own offset), the mapped block's
+	 *   offset for a mapped span
 	 */
-	public record SubSpec(int kind, int chainId, long byteLen, long blockOffset) {
+	public record SubSpec(int kind, int chainId, long byteLen, long blockOffset,
+			long chainBase) {
+
+		/**
+		 * A span whose window starts at the chain's first byte, which is every Buffer,
+		 * Uninitialized and mapped span: {@code chainBase} is {@code 0}.
+		 * @param kind persisted sub-block type
+		 * @param chainId chain holding the bytes, or {@code -1}
+		 * @param byteLen span length in bytes
+		 * @param blockOffset block-relative offset of the span
+		 */
+		public SubSpec(int kind, int chainId, long byteLen, long blockOffset) {
+			this(kind, chainId, byteLen, blockOffset, 0L);
+		}
 	}
 
 	/**
@@ -329,9 +365,10 @@ public final class NativeMemoryView {
 	 * <p>
 	 * The block end clamps silently, like the Java path's own {@code Math.min}: a
 	 * request that overruns returns the tail length, a request that starts at or past
-	 * the end returns {@code 0}, and neither is an error. An image that cannot serve the
-	 * bytes at all (a {@code FileBytes} or mapped span anywhere in the range, an
-	 * unattached block, a stale chain) returns a negative code and writes nothing.
+	 * the end returns {@code 0}, and neither is an error. A {@code Buffer} or {@code
+	 * FileBytes} span is served from its own chain; an image that cannot serve the
+	 * range at all (a mapped span anywhere in it, a segment past 2 GiB, an unattached
+	 * block, a stale chain) returns a negative code instead.
 	 * @param manager native manager handle
 	 * @param blockId Java memory-block id
 	 * @param offset block-relative offset of the first byte
@@ -415,11 +452,14 @@ public final class NativeMemoryView {
 	}
 
 	/**
-	 * Bytes that reads of this handle have asked for and found in {@code FileBytes}
-	 * sub-blocks: the M1 coverage counter. Cumulative for the life of the manager, and
-	 * {@code 0} for a handle that is gone, because this is a query and not an operation.
+	 * Bytes that reads of this handle took from {@code FileBytes} sub-blocks: the M1
+	 * coverage counter. Since ABI {@code 0x00010001} the kernel serves those bytes, so
+	 * this is what the Java side compares with its own path to prove the kernel returns
+	 * the same content, not a count of a hole. Cumulative for the life of the manager,
+	 * and {@code 0} for a handle that is gone, because this is a query and not an
+	 * operation.
 	 * @param manager native manager handle
-	 * @return the number of bytes a read would have needed from {@code FileBytes}
+	 * @return the number of bytes a read took from {@code FileBytes} spans
 	 */
 	public long fileBytesHits(long manager) {
 		try {
@@ -471,7 +511,7 @@ public final class NativeMemoryView {
 			case GN_MEM_ILLEGAL_ARG:
 				return "illegal argument";
 			case GN_MEM_NOT_IN_BLOCK:
-				return "bytes are not in this block";
+				return "bytes are not served by this image";
 			case GN_MEM_UNAVAILABLE:
 				return "mem: the kernel could not serve this read " +
 					"(manager closed, chain expired, or a chain read failed)";
@@ -547,13 +587,15 @@ public final class NativeMemoryView {
 		for (int i = 0; i < count; i++) {
 			SubSpec sub = subs[i];
 			long at = (long) i * SUB_BYTES;
-			array.set(ValueLayout.JAVA_BYTE, at + SUB_KIND_OFFSET, (byte) sub.kind());
-			for (int pad = 0; pad < SUB_PAD_BYTES; pad++) {
-				array.set(ValueLayout.JAVA_BYTE, at + SUB_KIND_OFFSET + 1 + pad, (byte) 0);
-			}
+			// `kind` is a u32 on the kernel side and sits where the 24-byte layout kept
+			// its u8 plus pad, so nothing between it and `chain_id` needs writing: the
+			// arena hands out zeroed memory, and chain_id lands on 4 without a pad field.
+			array.set(ValueLayout.JAVA_INT_UNALIGNED, at + SUB_KIND_OFFSET, sub.kind());
 			array.set(ValueLayout.JAVA_INT_UNALIGNED, at + SUB_CHAIN_ID_OFFSET, sub.chainId());
 			array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + SUB_BYTE_LEN_OFFSET, sub.byteLen());
 			array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + SUB_BLOCK_OFFSET, sub.blockOffset());
+			array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + SUB_CHAIN_BASE_OFFSET,
+				sub.chainBase());
 		}
 		return array;
 	}

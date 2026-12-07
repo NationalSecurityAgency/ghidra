@@ -54,16 +54,39 @@ impl SubKind {
 }
 
 /// One sub-block of a block image: `byte_len` bytes at `block_offset` inside
-/// the block, stored at offset 0 of chain `chain_id`.
+/// the block, stored at offset `chain_base` of chain `chain_id`.
+///
+/// `chain_base` is the byte offset of the sub-block's first byte inside the
+/// chain it names, i.e. the answer to "where does this block's window start":
+///
+/// * `Buffer` and `Uninitialized` never share a chain with anything else, so
+///   their window is the whole chain and `chain_base` is `0`.
+/// * `FileBytes` bytes live in the `originalBuffers[layer]` chain together with
+///   every other file-bytes range of that layer, so a segment starts at its
+///   `fileBytesOffset`. A range that runs over two layers is cut into one
+///   sub-block per layer by Java, and each of those sub-blocks restarts its
+///   `chain_base` at the offset inside its own layer's chain.
+/// * The mapped kinds share a chain with the block they map over; the M1 ABI
+///   refuses to serve them, and their `chain_base` follows the same rule.
+///
+/// The ABI carries it as a `u64` (`GnMemSub::chain_base`) and this struct keeps
+/// it as the `i64` the rest of the resolver uses; a value that does not fit is
+/// refused when the image is decoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SubBlock {
     pub kind: SubKind,
     pub chain_id: i32,
     pub byte_len: i64,
     pub block_offset: i64,
+    pub chain_base: i64,
 }
 
 /// One contiguous run of a resolved request, within a single sub-block.
+///
+/// `chain_offset` is relative to the chain `chain_id` names and already
+/// includes the sub-block's [`SubBlock::chain_base`], so the reader never has
+/// to know where a window starts: it reads `len` bytes at `chain_offset` and
+/// that is the whole rule for `Buffer` and `FileBytes` alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
     pub kind: SubKind,
@@ -91,6 +114,17 @@ impl BlockImage {
     /// exactly where the previous one ends. A first offset other than 0, an
     /// overlap, a gap, a non-positive length or an overflowing end are all
     /// reported as `Err`.
+    ///
+    /// `chain_base` is validated as far as this module can: it must not be
+    /// negative and `chain_base + byte_len` must not overflow, because
+    /// [`BlockImage::resolve`] relies on that to stay total. What it cannot
+    /// check is the one invariant that actually matters for a `FileBytes`
+    /// window — that `chain_base + byte_len` stays inside the chain — because
+    /// the chain's length is not part of an image. Java owns that side: a
+    /// `FileBytes` segment is cut out of a layer whose size it knows
+    /// (`FileBytesSubMemoryBlock`), so `fileBytesOffset + length <= layerSize`
+    /// holds before the sub-block is ever pushed down, and a window that
+    /// overran its chain would be a Java-side bug that this image cannot see.
     pub fn new(mut entries: Vec<SubBlock>) -> Result<BlockImage, String> {
         entries.sort_by_key(|entry| entry.block_offset);
         let mut end: i64 = 0;
@@ -99,6 +133,18 @@ impl BlockImage {
                 return Err(format!(
                     "sub-block {} has non-positive byte_len {}",
                     index, entry.byte_len
+                ));
+            }
+            if entry.chain_base < 0 {
+                return Err(format!(
+                    "sub-block {} has negative chain_base {}",
+                    index, entry.chain_base
+                ));
+            }
+            if entry.chain_base.checked_add(entry.byte_len).is_none() {
+                return Err(format!(
+                    "chain_base {} plus byte_len {} overflows for sub-block {}",
+                    entry.chain_base, entry.byte_len, index
                 ));
             }
             if index == 0 && entry.block_offset != 0 {
@@ -149,6 +195,12 @@ impl BlockImage {
     /// Spans are returned in ascending block order and never span a sub-block
     /// boundary; `Uninitialized`, `FileBytes` and the mapped kinds are resolved
     /// exactly like `Buffer`, and the caller dispatches on [`Span::kind`].
+    ///
+    /// The chain offset of a span is `chain_base + (block offset - the entry's
+    /// block_offset)`, i.e. the request is re-based onto the chain the span
+    /// names. For a `Buffer` span (`chain_base == 0`) that is the plain
+    /// within-block offset it always was; for a `FileBytes` span it shifts the
+    /// read into the window the segment occupies inside its layer's chain.
     pub fn resolve(&self, offset: i64, len: i64) -> Result<Vec<Span>, String> {
         if offset < 0 {
             return Err(format!("negative read offset {}", offset));
@@ -186,8 +238,12 @@ impl BlockImage {
         let mut consumed: i64 = 0;
         while consumed < remaining_at_start && index < self.entries.len() {
             let entry = &self.entries[index];
-            let chain_offset = offset + consumed - entry.block_offset;
-            let take = min(entry.byte_len - chain_offset, remaining_at_start - consumed);
+            // Offset inside this sub-block, then re-based onto its chain by
+            // `chain_base`. `local < byte_len` and `new` proved
+            // `chain_base + byte_len` fits, so this addition cannot overflow.
+            let local = offset + consumed - entry.block_offset;
+            let chain_offset = entry.chain_base + local;
+            let take = min(entry.byte_len - local, remaining_at_start - consumed);
             spans.push(Span {
                 kind: entry.kind,
                 chain_id: entry.chain_id,
@@ -207,7 +263,7 @@ mod tests {
 
     #[test]
     fn resolve_single_span() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
         let spans = img.resolve(10, 20).unwrap();
         assert_eq!(spans.len(), 1);
         assert_eq!((spans[0].chain_id, spans[0].chain_offset, spans[0].len), (7, 10, 20));
@@ -216,8 +272,8 @@ mod tests {
     #[test]
     fn resolve_crosses_boundary() {
         let img = BlockImage::new(vec![
-            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 50, block_offset: 100 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 50, block_offset: 100, chain_base: 0 },
         ]).unwrap();
         let spans = img.resolve(90, 20).unwrap();
         assert_eq!(spans.len(), 2);
@@ -227,14 +283,14 @@ mod tests {
 
     #[test]
     fn resolve_clamps_at_block_end() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
         let spans = img.resolve(95, 100).unwrap();
         assert_eq!(spans.iter().map(|s| s.len).sum::<i64>(), 5);
     }
 
     #[test]
     fn resolve_clamp_yields_exactly_the_tail_span() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
         let spans = img.resolve(95, 100).unwrap();
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].chain_offset, 95);
@@ -244,16 +300,16 @@ mod tests {
 
     #[test]
     fn resolve_rejects_gap_and_overlap() {
-        assert!(BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 5 }]).is_err());
+        assert!(BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 5, chain_base: 0 }]).is_err());
         assert!(BlockImage::new(vec![
-            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 5 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0, chain_base: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 5, chain_base: 0 },
         ]).is_err());
     }
 
     #[test]
     fn resolve_zero_length_writes_nothing() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Uninitialized, chain_id: 0, byte_len: 10, block_offset: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Uninitialized, chain_id: 0, byte_len: 10, block_offset: 0, chain_base: 0 }]).unwrap();
         assert!(img.resolve(5, 0).unwrap().is_empty());
     }
 
@@ -271,14 +327,14 @@ mod tests {
     #[test]
     fn resolve_rejects_interior_gap() {
         assert!(BlockImage::new(vec![
-            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 20 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0, chain_base: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 20, chain_base: 0 },
         ]).is_err());
     }
 
     #[test]
     fn resolve_rejects_negative_offset_and_length() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
         assert!(img.resolve(-1, 5).is_err());
         assert!(img.resolve(0, -1).is_err());
     }
@@ -286,12 +342,65 @@ mod tests {
     #[test]
     fn resolve_preserves_span_kind_across_sub_blocks() {
         let img = BlockImage::new(vec![
-            SubBlock { kind: SubKind::BitMapped, chain_id: 3, byte_len: 8, block_offset: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 4, byte_len: 8, block_offset: 8 },
+            SubBlock { kind: SubKind::BitMapped, chain_id: 3, byte_len: 8, block_offset: 0, chain_base: 0 },
+            SubBlock { kind: SubKind::Buffer, chain_id: 4, byte_len: 8, block_offset: 8, chain_base: 0 },
         ]).unwrap();
         let spans = img.resolve(7, 2).unwrap();
         assert_eq!(spans.len(), 2);
         assert_eq!((spans[0].kind, spans[0].chain_id, spans[0].chain_offset, spans[0].len), (SubKind::BitMapped, 3, 7, 1));
         assert_eq!((spans[1].kind, spans[1].chain_id, spans[1].chain_offset, spans[1].len), (SubKind::Buffer, 4, 0, 1));
+    }
+
+    /// A `FileBytes` segment is served from the window its `chain_base` selects:
+    /// the read is re-based onto the layer's chain, and a request that crosses
+    /// from the `Buffer` span into the `FileBytes` span keeps both windows right.
+    #[test]
+    fn resolve_rebases_a_file_bytes_segment_onto_its_chain_base() {
+        let img = BlockImage::new(vec![
+            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 8, block_offset: 0, chain_base: 0 },
+            SubBlock { kind: SubKind::FileBytes, chain_id: 9, byte_len: 10, block_offset: 8, chain_base: 41 },
+        ]).unwrap();
+        let spans = img.resolve(10, 4).unwrap();
+        assert_eq!(spans.len(), 1);
+        assert_eq!((spans[0].kind, spans[0].chain_id, spans[0].chain_offset, spans[0].len), (SubKind::FileBytes, 9, 43, 4));
+
+        // The seam: 2 bytes of the Buffer, then the FileBytes window from 41.
+        let seam = img.resolve(6, 6).unwrap();
+        assert_eq!(seam.len(), 2);
+        assert_eq!((seam[0].kind, seam[0].chain_id, seam[0].chain_offset, seam[0].len), (SubKind::Buffer, 7, 6, 2));
+        assert_eq!((seam[1].kind, seam[1].chain_id, seam[1].chain_offset, seam[1].len), (SubKind::FileBytes, 9, 41, 4));
+    }
+
+    /// Two `FileBytes` segments of one block may restart their base at each
+    /// layer, so the second one must not inherit the first one's offset.
+    #[test]
+    fn resolve_restarts_the_chain_base_at_each_file_bytes_segment() {
+        let img = BlockImage::new(vec![
+            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: 12 },
+            SubBlock { kind: SubKind::FileBytes, chain_id: 6, byte_len: 4, block_offset: 4, chain_base: 30 },
+        ]).unwrap();
+        let spans = img.resolve(3, 3).unwrap();
+        assert_eq!(spans.len(), 2);
+        assert_eq!((spans[0].chain_id, spans[0].chain_offset, spans[0].len), (5, 15, 1));
+        assert_eq!((spans[1].chain_id, spans[1].chain_offset, spans[1].len), (6, 30, 2));
+    }
+
+    /// The image rejects what it can prove about `chain_base`: a negative base
+    /// and a window whose end overflows. Whether the window fits the chain needs
+    /// the chain's length, which an image does not carry — Java's
+    /// `FileBytesSubMemoryBlock` guarantees that half, see [`BlockImage::new`].
+    #[test]
+    fn resolve_rejects_an_impossible_chain_base() {
+        assert!(BlockImage::new(vec![
+            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: -1 },
+        ]).is_err());
+        assert!(BlockImage::new(vec![
+            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: i64::MAX },
+        ]).is_err());
+        // Non-vacuous: the same layout with a base whose window ends at the last
+        // representable byte is accepted.
+        assert!(BlockImage::new(vec![
+            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: i64::MAX - 4 },
+        ]).is_ok());
     }
 }
