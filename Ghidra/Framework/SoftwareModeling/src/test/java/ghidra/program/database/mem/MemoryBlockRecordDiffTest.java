@@ -240,6 +240,9 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 				File copy = new File(fixture + "-" + tag + ".bin");
 				java.nio.file.Files.copy(file.toPath(), copy.toPath(),
 					java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				// the oracle the no-JVM reader diffs against: what Java reads out of that file
+				java.nio.file.Files.writeString(new File(fixture + "-" + tag + ".dump.txt").toPath(),
+					String.join("\n", dump(file)) + "\n");
 			}
 		}
 		return file;
@@ -268,6 +271,11 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 
 		memory.createInitializedBlock("TRACE_C", address(BASE + 2 * STRIDE),
 			new ByteArrayInputStream(fill(0x44, 0x200)), 0x200, TaskMonitor.DUMMY, false);
+
+		// A FileBytes-backed block, so the File Bytes table carries a row of its own
+		// (otherwise every File Bytes comparison is empty on both sides).
+		memory.createFileBytes("TRACE_FB", BASE + 3 * STRIDE, 0x280,
+			new ByteArrayInputStream(fill(0x77, 0x280)), TaskMonitor.DUMMY);
 	}
 
 	/* ==================== dumping and fixtures ==================== */

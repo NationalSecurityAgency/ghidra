@@ -236,10 +236,10 @@ D8 原文「M2 开始写之前必须先有 C2 设计文档」。裁定为**只�
 1. trace 逐行等价（11.2 第 1 项）；
 2. 内存表记录级差分全绿（第 2 项），含 `delete` 后 `getKey` 不复用旧号（D2）、迭代器在写后失效（D5）、事务回滚后 `getKey` 可复用（D6）；
 3. `MemoryMapDBAdapterV3` 的三条写路径（建块/改块/删块）与 `MemoryMapDB.split` 在两种引擎下产出的库可互相读回；
-4. Rust 侧无 JVM 读库吐出 `Memory Blocks` 行，与 Java 侧导出一致（第 5 项）；
+4. Rust 侧无 JVM 读库吐出 `Memory Blocks` 行，与 Java 侧导出一致（第 5 项）——**已满足，见 11.9**；
 5. `:DB:test`、`:SoftwareModeling:test` 不退化（后者基线 1072 tests / 3 已知 Sleigh 失败）。
 
-1–2 是 M3 的主体完成；3–5 是片的完成判据。
+1–2 是 M3 的主体完成；3–5 是片的完成判据。**五条现已全部满足**（1、3、4 见 11.5/11.7/11.9，2 见 11.6，5 见 11.8）。
 ### 11.5 仪器与首测（2026-12-07）
 
 D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一事件的 JSONL，`-Dghidra.db.trace=<path>` 打开，未打开时热路径只读一个静态布尔），抓点全部落在**两引擎共用的那一层**——`Table.getKey()`、`Table.putRecord(DBRecord)`、`Table.deleteRecord(long)`、`Table.rebuild(TaskMonitor)`、`DBHandle.startTransaction()`、`DBHandle.endTransaction(long,boolean)`。单元测试 `db/TraceSinkTest`（关闭不写文件 / 格式与转义 / 目标不可写不抛异常）。
@@ -285,3 +285,68 @@ D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一
 - 剩下的一步是 `DBRecord` 行体的字段布局（定长字段内联、变长字段在尾部），Rust 侧目前只在 `leaf_var` 里当作不透明 body 处理，需要在读库里自己解。
 
 **第 4 项的完成判据**（沿用 §11.4）：同一个库，Java 读出 `Memory Blocks` 的行与 Rust 读出的一致；Rust 这一侧全程不加载 JVM。
+
+### 11.9 第 4 项闭环：无 JVM 读库（2026-12-08 01:20）
+
+判据原文是「Rust 侧在没有 JVM 的情况下读同一个库，并把 `Memory Blocks` 的行吐出来」。现在它是
+一条可重跑的测试：`native/ghidra-native/tests/mem_rows_no_jvm.rs`。
+
+做法（全部走生产 ABI，没有为测试加任何入口）：
+
+1. `gn_bmgr_open` 打开 Java 存出的 `.gbf`；`gn_bmgr_get_buffer(0)` 取 parms 记录，
+   `DBParms` 布局是 `[type:1][dataLength:4][version:1][parm 0..:int]`，parm 0 就是 master 表的根 id；
+2. `gn_table_open` 打开 master 表（`TableRecord` 的九种字段 `[4,2,2,0,5,4,2,3,2]`），逐行走
+   `gn_table_iter_open` / `gn_table_iter_next_page`，从每行里取出表名、schema 版本、根 id、键类型、
+   字段类型；`DBRecord.write` 是把字段按声明顺序首尾相接写的，所以这个行体可以顺序解析；
+3. 用取到的元数据打开 `Memory Blocks`、`Sub Memory Blocks`、`File Bytes`，把行按 Java 侧的列格式
+   （裸字节小写十六进制，空值打印 `StringField: null` / `BinaryField: null`）打印出来；
+4. 与 Java 侧同一库读出的 oracle 文本 `<fixture>-xread-java.dump.txt` **逐行比对**。
+
+结果（2026-12-08 01:16，语料即 §11.8 的 fixture）：
+
+| 表 | 库内根 id | 字段类型 | 行数 |
+|---|---|---|---|
+| `Memory Blocks` | 259 | `[4,4,4,0,3,3,2]` | 3 |
+| `Sub Memory Blocks` | 3 | `[3,0,3,3,2,3]` | 320 |
+| `File Bytes` | 326 | `[4,3,3,5,5]` | 1 |
+
+**324 行逐字节相同**，用时 0.02 s，进程里没有任何 JVM（没有 classpath、没有 `libjvm`、没有
+Ghidra 目录布局，只有一个 `.bin` 文件）。
+
+两个刻意的加固，都是为了防止「空对空」也算通过：
+
+- 该 fixture 原来**没有 `File Bytes` 行**（表在建但从未写入，根 id 是 -1），所以 File Bytes 的比较
+  一直是空对空。现已在工作负载里加了一个 FileBytes 块
+  （`memory.createFileBytes("TRACE_FB", BASE + 3 * STRIDE, 0x280, …)`），File Bytes 因此有了真根
+  （326）和一行数据；
+- 读取器**要求三张表各至少一行**，任何一张为空就报错，而不是安静地比出「相等」。
+
+反证：把 oracle 的第一行改掉一个字节，测试立刻在 `assert_eq!` 处失败
+（`the no-JVM reader disagrees with Java on the memory rows`），说明比较是活的。
+
+重跑：
+
+```
+# 1) 让 Java 写出 fixture 和 oracle（只在 -PmemrowsFixture 存在时写）
+./gradlew :SoftwareModeling:test --tests 'ghidra.program.database.mem.MemoryBlockRecordDiffTest.testEitherEngineReadsTheOthersFile' \
+    -I docs/programdb/tools/native-mem.init.gradle -PmemrowsFixture='<dir>\db'
+
+# 2) 用纯 Rust 读同一个文件并比对
+cd native/ghidra-native
+MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm -- --nocapture
+```
+
+`MEMROWS_FIXTURE` 未设置时该测试直接跳过，所以它不会影响普通 `cargo test`。
+
+**这一项证明的与不证明的**：证明「内核能凭文件字节找回三张内存表并读出与 Java 相同的行」；
+不证明「没有 Java 也能写这些表」（写入仍由 C1 的链实现承担，M2-lite 只钉了语义），也不证明
+「引擎能独立打开任意 Ghidra 工程」（那是 T2 的门槛，见 `rust-engine-roadmap.md` 阶段 B）。
+
+顺带发现（与本片无关，登记在案）：`cargo test --release` 里
+`tests/table_persistent_engine.rs::default_build_opens_real_empty_table_and_rejects_disposed_bmgr`
+失败于 `assertion failed: matches!(gn_table_close(table), GN_E_BAD_HANDLE | GN_E_CLOSED)`
+（该文件 :128-131）。把本片的测试文件移走再跑，仍失败，所以不是本片引入；原因是
+`table::close_table` 对「已关闭的槽」直接返回 `Ok(())`（`src/db/table.rs`，
+`Some(slot) if slot.generation == generation(table) => { if slot.closed { return Ok(()); } … }`），
+而该用例期望「管理器释放后 close 必须被拒」。两种语义只能选一个，属于表引擎的 ABI 口径问题，
+交回该引擎的负责方决定。

@@ -1760,3 +1760,20 @@ ative-table.init.gradle 的 -Dghidra.db.native.buffers.dll 从未生效（加载
 
 ### 状态
 M3 剩余：只剩第 4 项（Rust 无 JVM 读库）。第 5 项已复跑：:DB:test 494/0/0/10、:SoftwareModeling:test 1077/3/0/3（三条为既有 Sleigh 三连）。第 3 项、第 5 项与 `MemoryMapDBAdapterV3` 审计均已闭环，结果见设计 §11.7-§11.8。
+
+## DA79 M3 第 4 项闭环：无 JVM 读库（2026-12-08）
+
+### 事实
+1. 新测试 `native/ghidra-native/tests/mem_rows_no_jvm.rs`：只用生产 ABI（`gn_bmgr_open` → `gn_bmgr_get_buffer(0)` → master 表 → `gn_table_iter_*`）打开 Java 存出的 `.gbf`，解析 `DBParms`（`[type:1][dataLength:4][version:1][parm..:int]`，parm 0 = master 根）与 `TableRecord` 行体（字段按声明顺序首尾相接），再打开 `Memory Blocks`/`Sub Memory Blocks`/`File Bytes` 三张表并逐行打印。
+2. 与 Java 侧同一文件读出的 oracle 文本逐行比对：**324 行（3 + 320 + 1）逐字节相同**，0.02 s，进程内无 JVM、无 classpath、无 Ghidra 目录布局。
+3. 该 fixture 原先 `File Bytes` 根为 -1、零行，File Bytes 的比较一直是空对空；已在工作负载加 FileBytes 块（`memory.createFileBytes("TRACE_FB", BASE + 3 * STRIDE, 0x280, …)`），File Bytes 现在有真根（326）与一行数据。
+4. 读取器要求三张表各至少一行，空表直接失败；把 oracle 首行改一字节后测试立刻失败（比较是活的）。
+5. 顺带发现：`cargo test --release` 中 `tests/table_persistent_engine.rs::default_build_opens_real_empty_table_and_rejects_disposed_bmgr` 在 `:128-131` 失败（`gn_table_close` 未被拒），把本片测试文件移走后仍失败 ⇒ 非本片引入；`table::close_table` 对已关闭槽返回 `Ok(())`，与该用例期望冲突。
+
+### 决定
+- M3 的 §11.4 五条退出判据**全部满足**，结论写入设计 §11.9；M3 主体收口。
+- 无 JVM 读库的能力边界写明：证明「凭文件字节找回三张内存表且行与 Java 相同」，不证明「无 Java 也能写这些表」，也不等于「引擎能独立打开任意 Ghidra 工程」（那是阶段 B 的门槛）。
+- `docs/programdb/evidence/**/*.bin` 属于可再生捕获，从索引中摘除并加入忽略；只在 README 留再生命令。
+
+### 状态
+M3 完成；`close` 对已释放管理器是否必须被拒，等表引擎负责方给口径（本片不改）。下一步：阶段 A 收尾评审 + 回写 `STAGE-INDEX`/契约中的 LS-1 状态。
