@@ -126,7 +126,9 @@ M1b 代码落地后复跑 `docs/programdb/tools/run-l1-mem-slice.ps1`（证据 `
 | off | 0 | 0 | 0 | 8（8,566,392 B） |
 | on | **61** | **8,566,392** | **0** | 8（8,566,392 B） |
 
-- **实测覆盖率 100.00 %**（nativeBytes / 8,566,392，`nativeBytes == bytesRead` ⇒ 无一字节走 Java）；相对 M1 的 280 B 是 ×30,594。
+- **受测读路径覆盖率 100.00 %**：on 档 61 次读共 8,566,392 B 由内核完整服务（`nativeBytes == bytesRead`），与 off 档字节等价、`fallbackWarnings=0`；相对 M1 的 280 B 是 ×30,594。这证明的是**受测读路径**（`l1/mem-m1b` + notepad++ + `-noanalysis` + MemSliceOracle 导出读）100 % native，不证明写路径、mapped/`Uninitialized` 子块、≤16,379 B 小层、或进程内所有 Java 读取为零。
+- 口径（两处易误读）：① `bytesRead` 8,566,392 **不是** 8 块 distinct 字节总和（`sumLength = summaryBytes = 8,565,760`），多出的 **632 B = 64×8** 是 `MemSliceOracle.appendBlock` 对每块额外做 head/tail 各 32 B 采样并计入 `bytesRead`（`MemSliceOracle.java:277-281` → `:340`），所以 `nativeBytes == bytesRead` 说明 export 内**所有实际读取（含重复采样）**都被完整服务，而非「每块恰好读一次」；覆盖率一律写 `nativeBytes / bytesRead`，不写 `nativeBytes / 块总长`。② `nativeBytes` 取 `MemoryBlockDB.getNativeServedBytes()` 的差（`MemSliceOracle.java:212-215`、`:243-245`），而未完全命中的块读会回退 Java 子块读却不计 warning（`MemoryBlockDB.java:542-554`、`:678-682`）；本证据未采样 `FILE_BYTES_SKIPPED`/`fileBytesHits`，护栏「写过即不路由」由 `evidence/l1-mem/20261207-filebytes-native/` 的单测证明（54 gated reads、0 fallback warnings）。
+- native 的启用方式：`GHIDRA_JAVA_OPTIONS` 环境变量（`-Dghidra.db.nativeMem.enabled` 是两档唯一变量）+ 把工作树 `DB.jar`/`SoftwareModeling.jar`/`ghidra_native.dll` 拷入 headless 运行时（`run-l1-mem-slice.ps1:120-129`），**不是** init script；DLL 真加载的凭据是 `console-on.txt:3-5` 三条 `ACTIVE … abi=0x10001`。
 - off/on 两档 8 块 sha256 归一后零差异（`MEMSLICE_DIFF identical=yes`，`diffLines=0`）。
 - 语料 8 个块的 `subType` 全为 4（`SUB_TYPE_FILE_BYTES`），因此这 8,566,392 B 全落在 M1b 改动的路径上。
 - 语料未写入 ⇒ layered 稀疏判据在整次导入中恒成立；「写过即不路由」这条护栏只能由 `MemoryBlockNativeReadTest` 与差分测试证明，语料闸门不覆盖它。
