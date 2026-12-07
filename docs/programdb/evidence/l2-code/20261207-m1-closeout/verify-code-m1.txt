@@ -1,0 +1,7 @@
+﻿PASS native-adapter-no-record-api
+PASS native-view-single-adapter
+PASS header-export-count: 24 declarations = 24 exports
+PASS abi-append-only
+PASS design-criteria-present
+PASS plan-task-index: 12 tasks
+RESULT PASS

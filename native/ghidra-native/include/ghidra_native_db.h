@@ -1130,7 +1130,7 @@ GN_API int32_t gn_code_context_get(gn_handle table, int64_t key,
  * must be ascending and non-overlapping (the key-range plans produced by
  * AddressMap are disjoint); an overlapping range visits its keys again. Each
  * cursor visits every key of every range in ascending order. Cursor handles are
- * (0x02<<56)|(slot<<32)|gen; a table handle passed where a cursor is expected
+ * (0x03<<56)|(slot<<32)|gen; a table handle passed where a cursor is expected
  * is GN_E_BAD_HANDLE. */
 GN_API int32_t gn_code_inst_iter_open(gn_handle table, const int64_t *ranges,
                                       int32_t range_count,

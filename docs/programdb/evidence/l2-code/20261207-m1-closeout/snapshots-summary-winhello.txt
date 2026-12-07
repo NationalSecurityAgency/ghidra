@@ -1,0 +1,258 @@
+date=2026-12-08T00:15:33
+repo=D:\prog\github\ghidra-l2code
+main=D:\prog\github\ghidra
+dll_sha256=b38e128ac35e3adda6a03fcc9d87206d89157c12bfbe59eb6ca21fb1085ef92b
+abi=0x00010001
+FILE winhello
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=395564 nativeIterationBatches=35 nativeIterationRows=8278 unmigratedLengthsHits=459 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Native
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.javaIterationReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello
+PAIR winhello rows=WinHelloCPP.exe.rows.txt GATE PASS
+FILE winhello-combo-000
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=1 javaPointReads=388775 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Fallback
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-000
+COMBO winhello bmgr=False managed=False table=False code=True expect=Fallback GATE PASS
+FILE winhello-combo-001
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=1 javaPointReads=388282 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Fallback
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-001
+COMBO winhello bmgr=False managed=False table=True code=True expect=Fallback GATE PASS
+FILE winhello-combo-010
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=1 javaPointReads=389363 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Fallback
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-010
+COMBO winhello bmgr=False managed=True table=False code=True expect=Fallback GATE PASS
+FILE winhello-combo-011
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=1 javaPointReads=389181 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Fallback
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-011
+COMBO winhello bmgr=False managed=True table=True code=True expect=Fallback GATE PASS
+FILE winhello-combo-100
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=1 javaPointReads=389363 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Fallback
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-100
+COMBO winhello bmgr=True managed=False table=False code=True expect=Fallback GATE PASS
+FILE winhello-combo-101
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=1 javaPointReads=388372 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=290 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Fallback
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-101
+COMBO winhello bmgr=True managed=False table=True code=True expect=Fallback GATE PASS
+FILE winhello-combo-110
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=1 javaPointReads=388363 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Fallback
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-110
+COMBO winhello bmgr=True managed=True table=False code=True expect=Fallback GATE PASS
+FILE winhello-combo-111
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=395783 nativeIterationBatches=35 nativeIterationRows=8278 unmigratedLengthsHits=459 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Native
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.javaIterationReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-111
+COMBO winhello bmgr=True managed=True table=True code=True expect=Native GATE PASS
+FILE winhello-combo-111-code-off
+EQUAL=true
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=387911 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=0 javaPointReads=386097 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=485 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+EXPECT Java
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS winhello-combo-111-code-off
+COMBO winhello bmgr=True managed=True table=True code=False expect=Java GATE PASS
+RESULT PASS

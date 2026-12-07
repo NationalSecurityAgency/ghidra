@@ -1,0 +1,10 @@
+command: gradlew --offline --console=plain -I docs/programdb/tools/native-code.init.gradle :Base:test --tests ...CodeProjection*Test
+commit: 1be7bcc00c (l2/code)
+date: 2026-12-07
+ignoreFailures: not set; verdict read from JUnit XML
+
+:Base:test code projection
+tests=9 failures=0 errors=0 skipped=0
+
+ghidra.program.database.code.CodeProjectionEquivalenceTest tests=1 failures=0 errors=0 skipped=0
+ghidra.program.database.code.CodeProjectionRowEquivalenceTest tests=8 failures=0 errors=0 skipped=0

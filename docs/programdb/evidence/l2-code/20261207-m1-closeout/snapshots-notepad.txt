@@ -1,0 +1,32 @@
+date=2026-12-08T00:08:35
+repo=D:\prog\github\ghidra-l2code
+main=D:\prog\github\ghidra
+dll_sha256=b38e128ac35e3adda6a03fcc9d87206d89157c12bfbe59eb6ca21fb1085ef92b
+abi=0x00010001
+FILE notepad
+EQUAL=true
+OFF_LINES=5066251 ON_LINES=5066251
+OFF_ROW_LINES=443715 ON_ROW_LINES=443715
+SECTION TABLE Instructions off=363999 on=363999
+SECTION TABLE Data off=66898 on=66898
+SECTION TABLE Comments off=8351 on=8351
+SECTION TABLE Prototypes off=2241 on=2241
+SECTION TABLE ContextTable off=2241 on=2241
+SECTION LISTING off=4622518 on=4622518
+ROWS Instructions off=363996 on=363996
+ROWS Data off=66895 on=66895
+ROWS Comments off=8348 on=8348
+ROWS Prototypes off=2238 on=2238
+ROWS ContextTable off=2238 on=2238
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=27186919 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=33390 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=363996 listingData=66895 listingCodeUnits=4191625
+COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=27195655 nativeIterationBatches=3372 nativeIterationRows=861782 unmigratedLengthsHits=33317 unmigratedMergeHits=0 unmigratedHistoryHits=0 listingInstructions=363996 listingData=66895 listingCodeUnits=4191625
+EXPECT Native
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active PASS
+CHECK ON.javaPointReads PASS
+CHECK ON.javaIterationReads PASS
+CHECK ON.fallbackWarnings PASS
+GATE PASS notepad
+PAIR notepad rows=notepad__.exe.rows.txt GATE PASS
+RESULT PASS

@@ -1,0 +1,32 @@
+﻿# Red proof for compare-code-rows.ps1: ON snapshot copied from OFF and one
+# Data row changed to Data Type ID=999999. The gate must locate the row and
+# column and exit 1.
+FILE winhello-red
+EQUAL=false
+OFF_LINES=67618 ON_LINES=67618
+OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+SECTION TABLE Instructions off=3048 on=3048
+SECTION TABLE Data off=1097 on=1097
+SECTION TABLE Comments off=360 on=360
+SECTION TABLE Prototypes off=194 on=194
+SECTION TABLE ContextTable off=194 on=194
+SECTION LISTING off=62722 on=62722
+ROWS Instructions off=3045 on=3045
+ROWS Data off=1094 on=1094
+ROWS Comments off=357 on=357
+ROWS Prototypes off=191 on=191
+ROWS ContextTable off=191 on=191
+COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=385337 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=309 unmigratedMergeHits=226 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+COUNTERS_ON COUNTERS active=false fallbackWarnings=0 javaPointReads=385935 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=302 unmigratedMergeHits=226 unmigratedHistoryHits=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+FIRST_DIFF line=3053 section=TABLE Data
+FAIL table=Data key=2305843009213693952 column=Data Type ID charOffset=42
+OFF_LINE ROW Data 2305843009213693952 Data Type ID=72057594037927936
+ON_LINE ROW Data 2305843009213693952 Data Type ID=999999
+EXPECT Native
+CHECK OFF.active PASS
+CHECK OFF.javaPointReads PASS
+CHECK ON.active FAIL active=false
+CHECK ON.javaPointReads FAIL javaPointReads=385935
+CHECK ON.javaIterationReads FAIL javaIterationReads=4
+CHECK ON.fallbackWarnings PASS
+GATE FAIL winhello-red
