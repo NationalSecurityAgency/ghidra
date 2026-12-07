@@ -21,6 +21,7 @@ import java.util.Arrays;
 
 import generic.jar.ResourceFile;
 import ghidra.app.util.bin.ByteProvider;
+import ghidra.file.formats.apfs.APFSFileSystemFactory;
 import ghidra.file.formats.xar.XARUtil;
 import ghidra.formats.gfilesystem.*;
 import ghidra.formats.gfilesystem.factory.GFileSystemFactoryByteProvider;
@@ -53,7 +54,13 @@ public class DmgClientFileSystemFactory implements
 			return false;
 		}
 
-		return hasUDIF(byteProvider) || isEncrypted(byteProvider);
+		if (isEncrypted(byteProvider)) {
+			return true;
+		}
+
+		// the DMG server can't read APFS partitions, defer to the APFS file system
+		return UDIFImage.isUDIF(byteProvider) &&
+			!APFSFileSystemFactory.isUDIFWithAPFS(byteProvider);
 	}
 
 	private static boolean isEncrypted(byte[] startBytes) {
@@ -70,17 +77,6 @@ public class DmgClientFileSystemFactory implements
 		}
 		catch (IOException ioe) {
 			// ignore, fall thru to return false
-		}
-		return false;
-	}
-
-	private static boolean hasUDIF(ByteProvider bp) {
-		try {
-			UDIFHeader udif = UDIFHeader.read(bp);
-			return udif.isValid() && udif.hasGoodOffsets(bp);
-		}
-		catch (IOException e) {
-			// ignore, fall thru
 		}
 		return false;
 	}

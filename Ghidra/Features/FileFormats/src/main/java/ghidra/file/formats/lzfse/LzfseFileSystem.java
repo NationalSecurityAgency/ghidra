@@ -24,7 +24,7 @@ import ghidra.formats.gfilesystem.fileinfo.FileAttributes;
  * A {@link GFileSystem} implementation LZFSE compressed files
  * <p>
  * This implementation depends on a cmd line native binary lzfse (see 
- * {@link LzfseFileSystemFactory#ensureTool})
+ * {@link LzfseCliToolWrapper#getTool})
  * 
  * @see <a href="https://github.com/lzfse/lzfse">lzfse reference implementation</a> 
  */
