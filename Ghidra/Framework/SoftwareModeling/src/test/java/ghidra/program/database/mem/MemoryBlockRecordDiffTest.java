@@ -188,20 +188,58 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * §11.4 item 3: a database written by either engine must be readable by either engine. This is
+	 * the read-back half the file comparison cannot give (a save rewrites every record number, so
+	 * two files are never byte-identical even for one engine).
+	 */
+	@Test
+	public void testEitherEngineReadsTheOthersFile() throws Exception {
+		File javaFile = saveWith(false, "xread-java");
+		File nativeFile = saveWith(true, "xread-native");
+
+		List<String> javaReadByJava = dumpWith(javaFile, false);
+		List<String> javaReadByNative = dumpWith(javaFile, true);
+		List<String> nativeReadByJava = dumpWith(nativeFile, false);
+		List<String> nativeReadByNative = dumpWith(nativeFile, true);
+
+		assertEquals("the Java engine must read its own file the same way the native engine does",
+			String.join("\n", javaReadByJava), String.join("\n", javaReadByNative));
+		assertEquals("the native file must read back the same through the Java engine",
+			String.join("\n", javaReadByJava), String.join("\n", nativeReadByJava));
+		assertEquals("the native file must read back the same through the native engine",
+			String.join("\n", javaReadByJava), String.join("\n", nativeReadByNative));
+	}
 	/* ==================== workload ==================== */
 
-	private List<String> rowsAfterWorkload(boolean nativeOn, String tag) throws Exception {
-		File file = AbstractGenericTest.createTempDirectory(tag);
-		file.delete();
+	private List<String> dumpWith(File file, boolean nativeEngine) throws Exception {
+		System.setProperty(SWITCH, Boolean.toString(nativeEngine));
+		try {
+			return dump(file);
+		}
+		finally {
+			System.clearProperty(SWITCH);
+		}
+	}
+
+	private File saveWith(boolean nativeOn, String tag) throws Exception {
+		// the transient handle's close() removes the test temp area, so save outside it
+		File file = new File(System.getProperty("java.io.tmpdir"),
+			"memrows-" + tag + "-" + UUID.randomUUID() + ".bin");
+		file.deleteOnExit();
 		try (Opened side = open(nativeOn)) {
 			assumeTrue("the native engine must be active for the native run",
 				!nativeOn || side.mgr != 0);
 			workload(side.mem);
-			// a save is only allowed between transactions
 			side.commit();
 			side.handle.saveAs(file, false, TaskMonitor.DUMMY);
+			assertTrue("the saved database must exist: " + file, file.isFile());
 		}
-		return dump(file);
+		return file;
+	}
+
+	private List<String> rowsAfterWorkload(boolean nativeOn, String tag) throws Exception {
+		return dump(saveWith(nativeOn, tag));
 	}
 
 	private void workload(MemoryMapDB memory) throws Exception {
