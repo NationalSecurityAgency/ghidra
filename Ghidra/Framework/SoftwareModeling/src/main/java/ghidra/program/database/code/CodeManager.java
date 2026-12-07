@@ -2877,17 +2877,17 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	}
 
 	/** @return whole-feature fallbacks when the switch was on but a table was not native */
-	int getFallbackWarnings() {
+	public int getFallbackWarnings() {
 		return fallbackWarnings;
 	}
 
 	/** @return point reads served by a Java code table */
-	long getJavaPointReads() {
+	public long getJavaPointReads() {
 		return javaPointReads;
 	}
 
 	/** @return iterators created against a Java code table */
-	long getJavaIterationReads() {
+	public long getJavaIterationReads() {
 		return javaIterationReads;
 	}
 
@@ -2903,15 +2903,18 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		return unmigratedHistoryHits;
 	}
 
-	long getNativePointReads() {
+	/** @return point reads served by the native projection */
+	public long getNativePointReads() {
 		return nativeCodeAdapter == null ? 0 : nativeCodeAdapter.nativePointReads();
 	}
 
-	long getNativeIterationBatches() {
+	/** @return native cursor batches consumed by iteration */
+	public long getNativeIterationBatches() {
 		return nativeCodeAdapter == null ? 0 : nativeCodeAdapter.nativeIterationBatches();
 	}
 
-	long getNativeIterationRows() {
+	/** @return rows served by the native projection iterators */
+	public long getNativeIterationRows() {
 		return nativeCodeAdapter == null ? 0 : nativeCodeAdapter.nativeIterationRows();
 	}
 
