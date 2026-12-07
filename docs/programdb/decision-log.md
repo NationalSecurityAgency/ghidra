@@ -1734,3 +1734,15 @@ DA70 把最终目标定为三种部署形态后，留下两个未决：T3 是否
 
 ### 不动
 §11.4 第 2–4 项（JUnit 化记录级差分、两引擎库互读、无 JVM 读库）仍未做；M3 判定不变。
+### DA77 记录级差分通过 + 门禁脚本的假绿来源（2026-12-07）
+
+### 决定
+1. M3 的记录级等价判据落在 ghidra.program.database.mem.MemoryBlockRecordDiffTest（4 条用例）：两引擎同一工作负载各自存盘、重开、按 key 顺序 dump Memory Blocks / Sub Memory Blocks / File Bytes 三张表 —— 逐行相同；并把 D2（删除不回收号）、D5（写后旧迭代器必须拒绝或收敛）、D6（回滚后复用被回滚的号）从文档变成可执行测试。
+2. 门禁改用 docs/programdb/tools/native-mem.init.gradle：
+ative-table.init.gradle 的 -Dghidra.db.native.buffers.dll 从未生效（加载器优先 Application.getOSFile() 的模块副本），build-id 守卫因此拿模块副本比对测试 DLL 的哈希而静默降级 Java —— 用该脚本跑 :SoftwareModeling 用例等于 Java 对 Java。新脚本把模块副本的哈希写进 `build/resources/main`，保证「被比对的 DLL 就是被加载的 DLL」。
+
+### 证据
+`ghidra.program.database.mem.*` 80 tests / 0 failed / 0 errors / 0 skipped（native 真的在场）；`:DB:test` 494 tests / 0 failed / 10 skipped。
+
+### 不动
+§11.4 第 3 项后半（native 存盘后由 native 侧读回）、第 4 项（Rust 侧无 JVM 读库吐内存行）、第 5 项两条全量非退化仍待做；M3 判定不变。

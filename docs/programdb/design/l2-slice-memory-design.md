@@ -251,4 +251,18 @@ D7 的落地：`Ghidra/Framework/DB/src/main/java/db/TraceSink.java`（一行一
 
 证据 `docs/programdb/evidence/l1-mem/20261207-m3-trace-pair/`（`analysis.md` + 两份 116 行 trace + 四次运行日志）。
 
-尚未做：§11.4 第 2 项的 JUnit 化记录级差分、第 3 项（两引擎产出的库互相读回）、第 4 项（Rust 侧无 JVM 读库吐出内存行）。
+尚未做：§11.4 第 3 项（两引擎产出的库互相读回）、第 4 项（Rust 侧无 JVM 读库吐出内存行）。
+
+### 11.6 记录级差分与门禁（2026-12-07 晚）
+
+`ghidra.program.database.mem.MemoryBlockRecordDiffTest`（新增 4 条用例）把 §11.4 第 2 项与 §11.2 第 4 项一起钉住：
+
+- **两引擎同一工作负载**（建块 / 写字节 / 改名 / 改注释 / `split` / 删块 / 回滚事务）各自存盘、各自重开、按 key 顺序 dump `Memory Blocks`、`Sub Memory Blocks`、`File Bytes` 三张表的行 —— **逐行相同**（含行号）。
+- **D2**：`split` 出的那一半被删除后，新建块的行号必须大于被删除的行号（删除不回收号）。
+- **D5**：写之后旧迭代器要么抛 `ConcurrentModificationException`，要么继续可用但不得骗人（改名结果必须通过新块名可见）。
+- **D6**：事务回滚后 `getKey()` 复用被回滚的号，高水位回到回滚前 +1。
+- 结果：`ghidra.program.database.mem.*` **80 tests / 0 failures / 0 errors / 0 skipped**（M2-lite 时 76）。
+
+**门禁缺陷（必须记住）**：`native-table.init.gradle` 用 `-Dghidra.db.native.buffers.dll` 指向 `target-l1table` 的测试 DLL，但加载器先走 `Application.getOSFile()` 拿到模块副本 `Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll`，于是 build-id 守卫拿「模块副本」与「测试 DLL 的哈希」比对 → 不匹配 → 后端**静默降级为 Java**。凡是用该脚本跑 `:SoftwareModeling` 用例，都会变成 Java 对 Java 的空测量（`assumeTrue` 用例表现为 SKIPPED，不表现为失败）。新脚本 `docs/programdb/tools/native-mem.init.gradle` 的做法是：打开三个开关（不含 table 引擎），并把**模块副本**的哈希写进 `build/resources/main`，保证「被比对的 DLL 就是被加载的 DLL」。
+
+尚未做：§11.4 第 3 项的后半（native 存盘后由 native 侧读回；现由 Java 读回已覆盖一半）、第 4 项（Rust 侧无 JVM 读库吐内存行）、第 5 项（`:DB:test` 与 `:SoftwareModeling:test` 全量非退化），以及 §11.2 第 3 项（`MemoryMapDBAdapterV3` 缓存审计）。
