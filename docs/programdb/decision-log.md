@@ -1759,4 +1759,4 @@ ative-table.init.gradle 的 -Dghidra.db.native.buffers.dll 从未生效（加载
 - 第 4 项（Rust 无 JVM 读库）按「打开 .gbf → 读 buffer 0 → master 表 → 表 root/schema → 解 schema → 吐内存行」推进；schema 字节解码（`Schema.write/read`）是其主体工作量，也是 T2「Rust 独立打开原生库」的第一块砖。
 
 ### 状态
-M3 剩余：第 4 项、第 5 项全量非退化复跑。daemon 越界、宽表缺失、`MemoryMapDBAdapterV3` 审计均已闭环或有结论。
+M3 剩余：只剩第 4 项（Rust 无 JVM 读库）。第 5 项已复跑：:DB:test 494/0/0/10、:SoftwareModeling:test 1077/3/0/3（三条为既有 Sleigh 三连）。daemon 越界、宽表缺失、`MemoryMapDBAdapterV3` 审计均已闭环或有结论。
