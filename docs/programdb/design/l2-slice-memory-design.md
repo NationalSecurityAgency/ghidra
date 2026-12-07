@@ -1,4 +1,4 @@
-﻿# LS-1（`mem` 片）详细设计
+# LS-1（`mem` 片）详细设计
 
 状态：设计稿，待用户批准后进入计划与实现
 日期：2026-12-07
@@ -116,3 +116,18 @@ M1 交付后实测：notepad++ 语料 initialized 字节的 **99.63%**（8,534,0
 - **护栏**：`FileBytes` 增加 `layeredBuffers[i].countAllocatedDataNodes() == 0` 的判据；任一非稀疏层 ⇒ 该子块**不路由**（走 Java），并从 `-12` 计数改为 `memFileBytesSkipped`（显式、可观测）。
 - **ABI v2**：`GnMemSub` 24 → 32 B，新增 `chain_base: u64`；`SubBlock` 的 `block_offset` 连续性约束不变，跨层由 Java 按 `layerSize` 切段（每层一个 SubSpec，各自 `chain_base` 起算）。
 - 风险：`FileBytes.putBytes` 在某次运行中写入 ⇒ 下一次读前 `countAllocatedDataNodes()` 已非 0 ⇒ 自动不路由；代价是每层一次 `dataBufferIdTable` 扫描（522 个 int），可忽略。
+
+### 9.1 实测（2026-12-07，语料闸门复跑，`40eda55829`）
+
+M1b 代码落地后复跑 `docs/programdb/tools/run-l1-mem-slice.ps1`（证据 `docs/programdb/evidence/l1-mem/20261207-filebytes-native-gate/`）：**闸门 PASS**。
+
+| 档 | served 读 | nativeBytes | fallbackWarnings | blocks |
+|---|---|---|---|---|
+| off | 0 | 0 | 0 | 8（8,566,392 B） |
+| on | **61** | **8,566,392** | **0** | 8（8,566,392 B） |
+
+- **实测覆盖率 100.00 %**（nativeBytes / 8,566,392，`nativeBytes == bytesRead` ⇒ 无一字节走 Java）；相对 M1 的 280 B 是 ×30,594。
+- off/on 两档 8 块 sha256 归一后零差异（`MEMSLICE_DIFF identical=yes`，`diffLines=0`）。
+- 语料 8 个块的 `subType` 全为 4（`SUB_TYPE_FILE_BYTES`），因此这 8,566,392 B 全落在 M1b 改动的路径上。
+- 语料未写入 ⇒ layered 稀疏判据在整次导入中恒成立；「写过即不路由」这条护栏只能由 `MemoryBlockNativeReadTest` 与差分测试证明，语料闸门不覆盖它。
+- 一处与设计预期不同的事实（已写入代码注释）：层大小 ≤ 一个数据库缓冲（16,384 − 5 = 16,379 B）时链是**非索引**链、唯一数据节点在构造时即分配，`countAllocatedDataNodes()` 恒为 1 ⇒ 这类文件永不服务。语料是 8,546,288 B 单层（522 槽索引链，`0/522` 已分配），不受影响。
