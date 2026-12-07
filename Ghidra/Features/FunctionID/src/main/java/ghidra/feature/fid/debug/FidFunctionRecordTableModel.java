@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -39,6 +39,7 @@ public class FidFunctionRecordTableModel extends AbstractSortedTableModel<Functi
 
 	/**
 	 * Create the table model.
+	 * 
 	 * @param service the FID database service
 	 * @param functionRecords the function records to display
 	 */
@@ -83,7 +84,8 @@ public class FidFunctionRecordTableModel extends AbstractSortedTableModel<Functi
 	}
 
 	/**
-	 * Returns the column class, which is a string (unless we're on the hash sizes which is integer).
+	 * Returns the column class, which is a string (unless we're on the hash sizes which is 
+	 * integer).
 	 */
 	@Override
 	public Class<?> getColumnClass(int columnIndex) {

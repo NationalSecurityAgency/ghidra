@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -37,6 +37,7 @@ public class FidFunctionDebugPanel extends JPanel {
 
 	/**
 	 * Creates the panel.
+	 * 
 	 * @param service the FID database service
 	 * @param fidQueryService the query service
 	 * @param functionRecord the function record to debug
@@ -51,6 +52,7 @@ public class FidFunctionDebugPanel extends JPanel {
 
 	/**
 	 * Convenience method to add a button.
+	 * 
 	 * @param text the text of the button
 	 * @param listener the action listener for when the button is pressed
 	 */
@@ -64,6 +66,7 @@ public class FidFunctionDebugPanel extends JPanel {
 
 	/**
 	 * Convenience method to add a label.
+	 * 
 	 * @param text the text of the label
 	 */
 	private void addLabel(String text) {
@@ -86,13 +89,13 @@ public class FidFunctionDebugPanel extends JPanel {
 			libraryRecord.getLibraryVersion(), libraryRecord.getLibraryVariant(),
 			languageID.getIdAsString()));
 
-		addButton(String.format("0x%016x", functionRecord.getID()), e -> FidDebugUtils
+		addButton(String.format("0x%016x", functionRecord.getID()), _ -> FidDebugUtils
 				.searchByFunctionID(functionRecord.getID(), service, fidQueryService));
 
 		addButton(functionRecord.getName(),
-			e -> FidDebugUtils.searchByName(functionRecord.getName(), service, fidQueryService));
+			_ -> FidDebugUtils.searchByName(functionRecord.getName(), service, fidQueryService));
 
-		addButton(shorten(functionRecord.getDomainPath()), e -> FidDebugUtils
+		addButton(shorten(functionRecord.getDomainPath()), _ -> FidDebugUtils
 				.searchByDomainPath(functionRecord.getDomainPath(), service, fidQueryService));
 
 		addLabel(String.format("Entry Point: 0x%x", functionRecord.getEntryPoint()));
@@ -100,7 +103,7 @@ public class FidFunctionDebugPanel extends JPanel {
 		addButton(
 			String.format("FH: 0x%016x (%d)", functionRecord.getFullHash(),
 				functionRecord.getCodeUnitSize()),
-			e -> FidDebugUtils.searchByFullHash(functionRecord.getFullHash(), service,
+			_ -> FidDebugUtils.searchByFullHash(functionRecord.getFullHash(), service,
 				fidQueryService)
 
 		);
@@ -108,7 +111,7 @@ public class FidFunctionDebugPanel extends JPanel {
 		addButton(
 			String.format("XH: 0x%016x (+%d)", functionRecord.getSpecificHash(),
 				functionRecord.getSpecificHashAdditionalSize()),
-			e -> FidDebugUtils.searchBySpecificHash(functionRecord.getSpecificHash(), service,
+			_ -> FidDebugUtils.searchBySpecificHash(functionRecord.getSpecificHash(), service,
 				fidQueryService));
 
 		addLabel(String.format("%s %s %s %s %s",
@@ -123,6 +126,7 @@ public class FidFunctionDebugPanel extends JPanel {
 
 	/**
 	 * Shortens a domain path to make it as readable as possible without flying off the screen.
+	 * 
 	 * @param domainPath the string to shorten
 	 * @return a shortened string
 	 */

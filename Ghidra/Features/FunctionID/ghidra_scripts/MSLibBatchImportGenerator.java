@@ -140,17 +140,18 @@ public class MSLibBatchImportGenerator extends GhidraScript {
 	}
 
 	/**
-	 * Recursively scans a directory for ".lib" files and adds them to either the
-	 * non_debug_files list or the debug_files list.
+	 * Recursively scans a directory for {@code .lib} files and adds them to either the
+	 * {@code standardLibs} list or the {@code debugLibs} list.
 	 * <p>
 	 * Libraries are segregated into standard or debug versions by looking at the last character
-	 * of the filename.  If it ends in 'd', and a base library with the same name minus the
-	 * 'd' is in the directory, the library is determined to be a debug library.  All others
-	 * are standard libraries.
+	 * of the base filename (before the extension). If it ends in {@code 'd'} (case-insensitive),
+	 * and a corresponding base library with the same name minus the {@code 'd'} exists in the
+	 * same directory, the library is classified as a debug library. All others are classified
+	 * as standard libraries.
 	 * 
-	 * @param standardLibs
-	 * @param debugLibs
-	 * @param directory
+	 * @param standardLibs the list to populate with discovered standard library files
+	 * @param debugLibs the list to populate with discovered debug library files
+	 * @param directory the root directory to scan recursively
 	 */
 	private void processDirectory(List<File> standardLibs, List<File> debugLibs, File directory) {
 
@@ -194,7 +195,6 @@ public class MSLibBatchImportGenerator extends GhidraScript {
 		standardLibs.addAll(localStdLibs);
 		debugLibs.addAll(localDebugLibs);
 
-
 		for (File subdir : subdirs) {
 			processDirectory(standardLibs, debugLibs, subdir);
 		}
@@ -203,8 +203,8 @@ public class MSLibBatchImportGenerator extends GhidraScript {
 	/**
 	 * Converts a file's path into forward-slash form.
 	 * 
-	 * @param f
-	 * @return
+	 * @param f the file whose path is to be normalized
+	 * @return the normalized file path using forward slashes
 	 */
 	public static String getNormalizedFilePath(File f) {
 		return f.getPath().replace('\\', '/');
@@ -215,13 +215,15 @@ public class MSLibBatchImportGenerator extends GhidraScript {
 	}
 
 	/**
-	 * Returns the 'extension' of a 'filename.extension', or an empty string "" if not
-	 * present.
-	 * <p> 
-	 * <li>"file.ext" returns "ext"
-	 * <li>"file" returns ""
-	 * @param f
-	 * @return
+	 * Returns the extension of a file's name (e.g., {@code "filename.extension"}), or an empty
+	 * string ({@code ""}) if not present.
+	 * <ul>
+	 *   <li>{@code "file.ext"} returns {@code "ext"}</li>
+	 *   <li>{@code "file"} returns {@code ""}</li>
+	 * </ul>
+	 * 
+	 * @param f the file whose extension is to be retrieved
+	 * @return the file extension without the leading dot, or {@code ""} if none exists
 	 */
 	public static String getFileExt(File f) {
 		String s = f.getName();
@@ -237,18 +239,21 @@ public class MSLibBatchImportGenerator extends GhidraScript {
 
 	/**
 	 * Returns a string that represents the relative path (normalized to forward slashes)
-	 * from the {@code base} path to the {@code sub} path.  
-	 * 
-	 * If {@code sub} is not really a subpath of {@code base}, the full path to {@code sub} will be returned.
+	 * from the {@code base} path to the {@code sub} path.
 	 * <p>
-	 * <li>"/dir1", "/dir1/sub1/sub2" returns "sub1/sub2".
-	 * <li>"/", "/sub1/sub2" returns "sub1/sub2".
-	 * <li>"/dir1", "/dir2/sub1" returns "/dir2/sub1".
-	 * <li>"c:\\dir1", "c:\\dir1\\sub1\\sub2" returns "sub1/sub2". 
+	 * If {@code sub} is not a subpath of {@code base}, the full normalized path to {@code sub}
+	 * is returned.
+	 * <ul>
+	 *   <li>{@code "/dir1"}, {@code "/dir1/sub1/sub2"} returns {@code "sub1/sub2"}.</li>
+	 *   <li>{@code "/"}, {@code "/sub1/sub2"} returns {@code "sub1/sub2"}.</li>
+	 *   <li>{@code "/dir1"}, {@code "/dir2/sub1"} returns {@code "/dir2/sub1"}.</li>
+	 *   <li>{@code "c:\\dir1"}, {@code "c:\\dir1\\sub1\\sub2"} returns {@code "sub1/sub2"}.</li>
+	 * </ul>
 	 * 
-	 * @param base
-	 * @param sub
-	 * @return
+	 * @param base the base directory path
+	 * @param sub the target subpath
+	 * @return the normalized relative path from {@code base} to {@code sub}, or the full normalized
+	 *         path of {@code sub} if it is not under {@code base}
 	 */
 	public static String getRelativePath(File base, File sub) {
 		String baseStr = getNormalizedFilePath(base);

@@ -29,6 +29,7 @@ public class StringRecord extends DbObject {
 
 	/**
 	 * Constructor with the primary key and the string value.
+	 * 
 	 * @param key primary key
 	 * @param value the string value
 	 */
@@ -39,6 +40,7 @@ public class StringRecord extends DbObject {
 
 	/**
 	 * Returns the value of the string.
+	 * 
 	 * @return the value of the string
 	 */
 	public String getValue() {

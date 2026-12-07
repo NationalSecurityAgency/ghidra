@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -26,7 +26,6 @@ import ghidra.util.task.TaskMonitor;
 /**
  * Analyze all the FID matches for a single function to determine what results are returned.
  * Consider matches with the same name from different libraries, and matches with the same base name.
- *
  */
 public class MatchNameAnalysis {
 	private Set<String> finalNameList = null;
@@ -36,7 +35,7 @@ public class MatchNameAnalysis {
 	private TreeSet<String> demangledNameNoTemplate = null;
 	private TreeSet<String> exactDemangledBaseNames = null;
 	private TreeSet<String> libraries = null;
-	
+
 	private float overallScore = 0.0f;
 
 	/**
@@ -55,6 +54,7 @@ public class MatchNameAnalysis {
 
 	/**
 	 * Check if the given name is contained in the list of matches
+	 * 
 	 * @param name is the given name
 	 * @return true if the name is in the list
 	 */
@@ -85,6 +85,7 @@ public class MatchNameAnalysis {
 
 	/**
 	 * Get an object with all the given versions of the given raw name
+	 * 
 	 * @param raw is the raw name
 	 * @return the corresponding NameVersions object
 	 */
@@ -95,6 +96,7 @@ public class MatchNameAnalysis {
 	/**
 	 * Run through all deduping strategies and return the number of unique symbols given
 	 * by the best strategy.
+	 * 
 	 * @return number of unique symbols given by the optimal deduping strategy
 	 */
 	public int getMostOptimisticCount() {
@@ -114,6 +116,7 @@ public class MatchNameAnalysis {
 	/**
 	 * Run through ALL deduping strategies and if one results in a single label, return that label.
 	 * Otherwise return null.
+	 * 
 	 * @return a unique name describing all matches or null
 	 */
 	public String getMostOptimisticName() {
@@ -142,13 +145,14 @@ public class MatchNameAnalysis {
 	 * The final list is in finalNameList.
 	 * Demangling and template stripping can produce an even shorter list than finalNameList.
 	 * This is optionally available through getMostOptimisticName().
+	 * 
 	 * @param matches is the set of FID matches to analyze
 	 * @param program is the Program
 	 * @param monitor is the monitor
 	 * @throws CancelledException if the user cancels the task
 	 */
 	public void analyzeNames(List<FidMatch> matches, Program program, TaskMonitor monitor)
-				throws CancelledException {
+			throws CancelledException {
 
 		versionMap = new TreeMap<String, NameVersions>();
 		rawNames = new TreeSet<String>();
@@ -165,19 +169,23 @@ public class MatchNameAnalysis {
 			// Put exact base names in a HashSet
 			if (nameVersions.rawName != null) {
 				versionMap.put(nameVersions.rawName, nameVersions);
-				rawNames.add(nameVersions.rawName);				// Dedup the raw names
-				similarBaseNames.add(nameVersions.similarName);	// Dedup names with underscores removed
+				rawNames.add(nameVersions.rawName);		// Dedup the raw names
+				// Dedup names with underscores removed
+				similarBaseNames.add(nameVersions.similarName);
 				if (nameVersions.demangledNoTemplate != null && demangledNameNoTemplate != null) {
 					demangledNameNoTemplate.add(nameVersions.demangledNoTemplate);
 				}
 				else {
-					demangledNameNoTemplate = null;		// Get rid of container if we can't strip everything
+					// Get rid of container if we can't strip everything
+					demangledNameNoTemplate = null;
 				}
 				if (nameVersions.demangledBaseName != null && exactDemangledBaseNames != null) {
-					exactDemangledBaseNames.add(nameVersions.demangledBaseName);		// Dedup demangled base name
+					// Dedup demangled base name
+					exactDemangledBaseNames.add(nameVersions.demangledBaseName);
 				}
 				else {
-					exactDemangledBaseNames = null;		// Get rid of container if we can't demangle everything
+					// Get rid of container if we can't demangle everything
+					exactDemangledBaseNames = null;
 				}
 			}
 		}
@@ -197,17 +205,19 @@ public class MatchNameAnalysis {
 			overallScore = matches.get(0).getOverallScore();
 		}
 	}
-	
+
 	/**
 	 * Collect strings describing the library descriptor of a set of FID matches.
 	 * Dedup the list trying to get the size down below a specified limit, stripping
 	 * version and family information from the library string if necessary.
+	 * 
 	 * @param matches is the set of FID matches
 	 * @param libraryLimit is the specified size limit
 	 * @param monitor is a task monitor
 	 * @throws CancelledException if the user cancels the task
 	 */
-	public void analyzeLibraries(Collection<FidMatch> matches,int libraryLimit,TaskMonitor monitor)
+	public void analyzeLibraries(Collection<FidMatch> matches, int libraryLimit,
+			TaskMonitor monitor)
 			throws CancelledException {
 		libraries = new TreeSet<String>();
 
@@ -252,6 +262,7 @@ public class MatchNameAnalysis {
 	/**
 	 * Make a final decision based on the deduping strategies if there is a single
 	 * matching name that describes all matches.
+	 * 
 	 * @return the single matching name or null
 	 */
 	private String findCommonBaseName() {

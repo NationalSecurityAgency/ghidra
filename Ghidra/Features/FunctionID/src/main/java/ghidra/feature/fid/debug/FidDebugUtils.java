@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -30,8 +30,12 @@ import ghidra.util.NumericUtilities;
 public class FidDebugUtils {
 
 	/**
-	 * Search the FID system for function records by name substring.
+	 * Searches the FID system for function records by name substring.
+	 * 
 	 * @param name the name substring to search
+	 * @param service the FID database service
+	 * @param fidQueryService the FID query service used to search for functions
+	 * @return a new {@link FidSearchResultFrame} displaying the matching function records
 	 */
 	public static FidSearchResultFrame searchByName(String name, FidService service,
 			FidQueryService fidQueryService) {
@@ -40,8 +44,12 @@ public class FidDebugUtils {
 	}
 
 	/**
-	 * Search the FID system for function records by domain path substring.
+	 * Searches the FID system for function records by domain path substring.
+	 * 
 	 * @param domainPath the domain path substring to search
+	 * @param service the FID database service
+	 * @param fidQueryService the FID query service used to search for functions
+	 * @return a new {@link FidSearchResultFrame} displaying the matching function records
 	 */
 	public static FidSearchResultFrame searchByDomainPath(String domainPath, FidService service,
 			FidQueryService fidQueryService) {
@@ -52,8 +60,12 @@ public class FidDebugUtils {
 	}
 
 	/**
-	 * Search the FID system for function records by exact full hash.
+	 * Searches the FID system for function records by exact full hash.
+	 * 
 	 * @param fullHash the full hash to search
+	 * @param service the FID database service
+	 * @param fidQueryService the FID query service used to search for functions
+	 * @return a new {@link FidSearchResultFrame} displaying the matching function records
 	 */
 	public static FidSearchResultFrame searchByFullHash(long fullHash, FidService service,
 			FidQueryService fidQueryService) {
@@ -63,8 +75,12 @@ public class FidDebugUtils {
 	}
 
 	/**
-	 * Search the FID system for function records by exact specific hash.
+	 * Searches the FID system for function records by exact specific hash.
+	 * 
 	 * @param specificHash the specific hash to search
+	 * @param service the FID database service
+	 * @param fidQueryService the FID query service used to search for functions
+	 * @return a new {@link FidSearchResultFrame} displaying the matching function records
 	 */
 	public static FidSearchResultFrame searchBySpecificHash(long specificHash, FidService service,
 			FidQueryService fidQueryService) {
@@ -76,7 +92,10 @@ public class FidDebugUtils {
 
 	/**
 	 * Opens a function record debug panel in a new window.
+	 * 
 	 * @param functionRecord the function record to debug
+	 * @param service the FID database service
+	 * @param fidQueryService the FID query service used for database interactions
 	 */
 	public static void openFunctionWindow(FunctionRecord functionRecord, FidService service,
 			FidQueryService fidQueryService) {
@@ -90,12 +109,17 @@ public class FidDebugUtils {
 		frame.setContentPane(scrollPane);
 		frame.pack();
 		frame.setVisible(true);
-		fidQueryService.addCloseListener(listener -> frame.dispose());
+		fidQueryService.addCloseListener(_ -> frame.dispose());
 	}
 
 	/**
 	 * Searches for a function by primary key, then pops up a table with the result (or empty).
-	 * @param text the string representing the function record primary key
+	 * 
+	 * @param id the function record primary key ID to search for
+	 * @param service the FID database service
+	 * @param fidQueryService the FID query service used to search for functions
+	 * @return a new {@link FidSearchResultFrame} displaying the matching function record or an 
+	 *         empty table
 	 */
 	public static FidSearchResultFrame searchByFunctionID(long id, FidService service,
 			FidQueryService fidQueryService) {
@@ -108,6 +132,7 @@ public class FidDebugUtils {
 
 	/**
 	 * Pops up an error dialog.
+	 * 
 	 * @param name the name of the parameter
 	 * @param text the text that does not parse as a number
 	 */
@@ -117,8 +142,10 @@ public class FidDebugUtils {
 
 	/**
 	 * Tries to parse the text as a long numeric value.
+	 * 
 	 * @param text the text to parse
-	 * @return the value, or null in case of parse error
+	 * @param errorMessage the error message to display if parsing fails
+	 * @return the parsed value, or {@code null} in case of a parse error
 	 */
 	public static Long validateHashText(String text, String errorMessage) {
 		try {

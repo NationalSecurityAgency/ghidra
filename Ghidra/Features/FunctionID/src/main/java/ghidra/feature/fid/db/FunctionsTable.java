@@ -22,8 +22,8 @@ import java.util.regex.Pattern;
 
 import db.*;
 import ghidra.feature.fid.hash.FidHashQuad;
-import ghidra.program.database.DbFactory;
 import ghidra.program.database.DbCache;
+import ghidra.program.database.DbFactory;
 import ghidra.util.Lock;
 import ghidra.util.UniversalIdGenerator;
 
@@ -68,6 +68,7 @@ public class FunctionsTable {
 
 	/**
 	 * Creates or attaches a functions table.
+	 * 
 	 * @param fid the fid database
 	 * @param handle database handle
 	 * @throws IOException if create fails
@@ -87,8 +88,10 @@ public class FunctionsTable {
 	 * Returns the first full hash value in the table that is greater than or
 	 * equal to the provided argument.  Useful for iterating over all the function
 	 * records in (arbitrarily, but deterministically) sorted full hash order.
+	 * 
 	 * @param value the minimum hash value to seek
-	 * @return the lowest hash in the database greater than or equal to value, or null if no such hash
+	 * @return the lowest hash in the database greater than or equal to value, or null if no such 
+	 *         hash
 	 * @throws IOException if database iteration encounters an error
 	 */
 	public Long getFullHashValueAtOrAfter(long value) throws IOException {
@@ -105,6 +108,7 @@ public class FunctionsTable {
 	/**
 	 * Returns all the function records that have the provided specific hash.
 	 * This is implemented without an index, so it is inefficient.
+	 * 
 	 * @param hash the hash value
 	 * @return a list of function records that match the hash value
 	 * @throws IOException if database iteration encounters an error
@@ -124,6 +128,7 @@ public class FunctionsTable {
 
 	/**
 	 * Returns all the function records that have the provided full hash.
+	 * 
 	 * @param hash the hash value
 	 * @return a list of function records that match the hash value
 	 * @throws IOException if database iteration encounters an error
@@ -148,12 +153,14 @@ public class FunctionsTable {
 
 	/**
 	 * Creates a function record with the given parameters.
+	 * 
 	 * @param libraryID the library record primary key
 	 * @param hashQuad the quad containing the hash values
 	 * @param name the name of the function
 	 * @param entryPoint the entry point (address) of the function as found in the library
 	 * @param domainPath the domain path of the domain object of the function in the library
-	 * @param hasTerminator whether the function contained a terminator in the flow of its function body
+	 * @param hasTerminator whether the function contained a terminator in the flow of its function 
+	 *        body
 	 * @return the newly created function record
 	 * @throws IOException if the database create record operation fails
 	 */
@@ -181,6 +188,7 @@ public class FunctionsTable {
 
 	/**
 	 * Modify a flag on a function record.  Should be accompanied by clearCache().
+	 * 
 	 * @param functionID is the id of the function record to modify
 	 * @param flagMask is the bit to modify
 	 * @param value is true to set, false to clear
@@ -207,6 +215,7 @@ public class FunctionsTable {
 	 * Performs a SLOW search of all function records, looking for functions whose name contain
 	 * the substring provided as an argument.  Note that empty string will return ALL function
 	 * records in the database!
+	 * 
 	 * @param nameSearch the name substring to seek
 	 * @return a list of the matching function records
 	 * @throws IOException if database iteration encounters an error
@@ -228,6 +237,7 @@ public class FunctionsTable {
 	/**
 	 * Performs a SLOW search of all function records, looking for functions whose name matches
 	 * the regular expression provided as an argument.
+	 * 
 	 * @param regex the regular expression to match
 	 * @return a list of the matching function records
 	 * @throws IOException if database iteration encounters an error
@@ -250,6 +260,7 @@ public class FunctionsTable {
 
 	/**
 	 * Returns a single function record given its id, or null if no such record exists.
+	 * 
 	 * @param functionID the function record primary key id
 	 * @return the function record or null if non-existent
 	 * @throws IOException if database seek encounters an error
@@ -259,9 +270,10 @@ public class FunctionsTable {
 	}
 
 	/**
-	 * Performs a SLOW search of all function records, looking for functions whose domain path contain
-	 * the substring provided as an argument.  Note that empty string will return ALL function
-	 * records in the database!
+	 * Performs a SLOW search of all function records, looking for functions whose domain path 
+	 * contain the substring provided as an argument.  Note that empty string will return ALL 
+	 * function records in the database!
+	 * 
 	 * @param domainPathSearch the domain name substring to seek
 	 * @return a list of the matching function records
 	 * @throws IOException if database iteration encounters an error
@@ -284,6 +296,7 @@ public class FunctionsTable {
 
 	/**
 	 * Performs a library-restricted search for functions by name.
+	 * 
 	 * @param library the library to restrict the search to
 	 * @param name the name of the function to seek
 	 * @return a list of all functions in that library having that name

@@ -126,7 +126,8 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 		nameAnalysis.analyzeLibraries(result.matches, MAGIC_MULTIPLE_LIBRARY_LIMIT, monitor);
 
 		String newFunctionName = null;
-		if (nameAnalysis.numNames() == 1) { // If all names are the same, up to a difference in '_' prefix
+		// If all names are the same, up to a difference in '_' prefix
+		if (nameAnalysis.numNames() == 1) {
 			bookmarkContents = "Library Function - Single Match, ";
 			plateCommentContents = "Library Function - Single Match";
 			newFunctionName = nameAnalysis.getNameIterator().next();
@@ -144,7 +145,8 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 				bookmarkContents = bookmarkContents + "Different ";
 			}
 		}
-		// multiple matches - TODO: change to show classes vs libraries - libraries with same name don't put "base" name only for class ones
+		// multiple matches - TODO: change to show classes vs libraries - libraries with same name 
+		// don't put "base" name only for class ones
 
 		plateCommentContents = generateComment(plateCommentContents, monitor);
 		bookmarkContents = generateBookmark(bookmarkContents);
@@ -155,6 +157,7 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 
 	/**
 	 * Construct list of names as they should appear in the comment for the function.
+	 * 
 	 * @param monitor is the task monitor
 	 * @return the list of names as a formatted String
 	 * @throws CancelledException if the user cancels the task
@@ -243,7 +246,8 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 	private void applyMarkup(Function function, String newFunctionName, String plateCommentContents,
 			String bookmarkContents, TaskMonitor monitor) throws CancelledException {
 
-		// don't need to apply fid unless there are no "good" symbols or the option is set to always do it.
+		// don't need to apply fid unless there are no "good" symbols or the option is set to always
+		// do it.
 		if (!alwaysApplyFidLabels && hasUserOrImportedSymbols(function)) {
 			return;
 		}
@@ -270,6 +274,7 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 	/**
 	 * Returns true if there are symbol names at the function entry point that were either
 	 * created by a user or an importer. (i.e trusted)
+	 * 
 	 * @param function the function to test for trusted symbols
 	 * @return true if there are symbol names at the function entry point that were either
 	 */
@@ -289,7 +294,8 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 
 		removeConflictSymbols(function, newFunctionName, monitor);
 
-		//now add the unique symbol name to the matched function - could have done this before deduping but would have to check for it and ignore it - easier to do later
+		//now add the unique symbol name to the matched function - could have done this before 
+		//deduping but would have to check for it and ignore it - easier to do later
 		addSymbolToFunction(function, newFunctionName);
 	}
 
@@ -318,10 +324,12 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 		return numSymbols;
 	}
 
-	// This is called when a single library match is made. It checks to see if the label of the single match is contained in
+	// This is called when a single library match is made. It checks to see if the label of the 
+	// single match is contained in
 	// the set of "FID conflict" functions with multiple matches.
 	// If it is, that label is removed from the other function(s) since it is no longer a possibility.
-	// Also checks those locations to see if there is only one label left and if so, removes the "FID conflict" bookmark.
+	// Also checks those locations to see if there is only one label left and if so, removes the 
+	// "FID conflict" bookmark.
 	private void removeConflictSymbols(Function function, String matchName, TaskMonitor monitor) {
 
 		List<Address> list = multiMatchNames.get(matchName);
@@ -380,6 +388,7 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 
 	/**
 	 * Apply special FID_CONFLICT to the primary symbol on functions where we had multiple matches
+	 * 
 	 * @param program is the Program
 	 */
 	private void applyConflictLabels(Program program) {
@@ -422,8 +431,8 @@ public class ApplyFidEntriesCommand extends BackgroundCommand<Program> {
 	}
 
 	/**
-	 * Takes a set of FID matching names and returns a subset that includes only names that don't exist
-	 * somewhere else in the program.
+	 * Takes a set of FID matching names and returns a subset that includes only names that don't 
+	 * exist somewhere else in the program.
 	 */
 	private Set<String> getFIDNamesThatDontExistSomewhereElse(Program program,
 			Iterator<String> iter) {

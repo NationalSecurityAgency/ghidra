@@ -18,8 +18,8 @@ package ghidra.feature.fid.db;
 import java.io.IOException;
 
 import db.*;
-import ghidra.program.database.DbFactory;
 import ghidra.program.database.DbCache;
+import ghidra.program.database.DbFactory;
 import ghidra.util.Lock;
 import ghidra.util.UniversalIdGenerator;
 
@@ -49,6 +49,7 @@ public class StringsTable {
 
 	/**
 	 * Creates or attaches the string table.
+	 * 
 	 * @param handle the database handle
 	 * @throws IOException if the database has a problem
 	 */
@@ -63,6 +64,7 @@ public class StringsTable {
 
 	/**
 	 * Lookup existing ID or create new ID (if not present) for String value.
+	 * 
 	 * @param value the string value
 	 * @return the interned string primary key
 	 * @throws IOException if the database has a problem
@@ -82,6 +84,7 @@ public class StringsTable {
 
 	/**
 	 * Lookup existing ID or return null for String value.
+	 * 
 	 * @param value the string value
 	 * @return the existing interned string primary key as LongField, or null if nonexistent
 	 * @throws IOException if the database has a problem
@@ -96,6 +99,7 @@ public class StringsTable {
 
 	/**
 	 * Return existing String or null for long key stringID.
+	 * 
 	 * @param stringID the interned string primary key
 	 * @return the string record, or null if no such key
 	 */

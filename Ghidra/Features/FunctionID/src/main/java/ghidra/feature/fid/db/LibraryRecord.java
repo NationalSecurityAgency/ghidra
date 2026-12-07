@@ -31,6 +31,7 @@ public class LibraryRecord {
 
 	/**
 	 * Creates a new library record.
+	 * 
 	 * @param record the database record on which to base this library
 	 */
 	public LibraryRecord(DBRecord record) {
@@ -42,6 +43,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the library primary key.
+	 * 
 	 * @return the library primary key
 	 */
 	public long getLibraryID() {
@@ -50,6 +52,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the library family name.
+	 * 
 	 * @return the library family name
 	 */
 	public String getLibraryFamilyName() {
@@ -58,6 +61,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the library version string.
+	 * 
 	 * @return the library version string
 	 */
 	public String getLibraryVersion() {
@@ -66,6 +70,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the library variant string.
+	 * 
 	 * @return the library variant string
 	 */
 	public String getLibraryVariant() {
@@ -74,6 +79,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the Ghidra version string (used to create the library).
+	 * 
 	 * @return the Ghidra version string
 	 */
 	public String getGhidraVersion() {
@@ -82,6 +88,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the Ghidra LanguageID (used to create the library).
+	 * 
 	 * @return the Ghidra LanguageID
 	 */
 	public LanguageID getGhidraLanguageID() {
@@ -90,6 +97,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the Ghidra language version (used to create the library).
+	 * 
 	 * @return the Ghidra language version
 	 */
 	public int getGhidraLanguageVersion() {
@@ -98,6 +106,7 @@ public class LibraryRecord {
 
 	/**
 	 * Returns the Ghidra language minor version (used to create the library).
+	 * 
 	 * @return the Ghidra language minor version
 	 */
 	public int getGhidraLanguageMinorVersion() {
@@ -108,6 +117,7 @@ public class LibraryRecord {
 	 * Returns a list of CompilerSpecIDs (used to create the library)
 	 * as a string of comma separated names.
 	 * A null value indicates that all CompilerSpecIDs are allowed.
+	 * 
 	 * @return a list of CompilerSpecIDs or null
 	 */
 	public String getGhidraCompilerSpecID() {
@@ -129,6 +139,7 @@ public class LibraryRecord {
 	 * Returns a list of SourceLanguageIDs (used to create the library)
 	 * as a string of comma separated names.
 	 * A null value means that all SourceLanguageIDs are allowed.
+	 * 
 	 * @return a list of SourceLanguageIDs or null
 	 */
 	public String getGhidraSourceLanguageID() {
