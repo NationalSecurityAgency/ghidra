@@ -1,4 +1,4 @@
-# LS-1（`mem` 片）详细设计
+﻿# LS-1（`mem` 片）详细设计
 
 状态：设计稿，待用户批准后进入计划与实现
 日期：2026-12-07
@@ -96,3 +96,23 @@ L2 的判据是「一片 = 表 + manager + 分析逻辑，整块搬，不搬一�
 2. **clamp 语义**：Java 静默截断，Rust 若抛错就会改变行为——D6 已写死。
 3. **mapped 块可能是死码**：若真有用例，D5 的「只做分派」会在 M1 验证期暴露（读到的字节数不符）。
 4. **镜像与 Java 表不一致**：D3 的「全量重建」是有意的保守选择，代价是结构操作后的一次性重建成本。
+
+## 9. M1b：`FileBytes` 子块读（2026-12-07 追加，实测驱动）
+
+M1 交付后实测：notepad++ 语料 initialized 字节的 **99.63%**（8,534,016/8,566,392 B）在 `FileBytes` 子块里，内核只服务了 280 B。D4 的「排除」因此不成立为终态，追加 M1b。
+
+现场探针（`docs/programdb/evidence/l1-mem/20261207-filebytes-sparseness/probe.txt`，脚本同目录）在 notepad++ 工程上给出三条事实：
+
+| 事实 | 数值 |
+|---|---|
+| `FileBytes` 对象数 / 层数 | 1 / 1（8,546,288 B < `MAX_BUF_SIZE` 1 GB） |
+| 8 个子块中有几个 `fileBytesOffset != 0` | **7**（Headers 为 0，其余按 `alignedRawPtr` 排布） |
+| layered 链已分配数据槽 / 总槽 | **0 / 522**（`layeredId=533`） |
+| original 链已分配数据槽 / 总槽 | **522 / 522**（`originalId=10`） |
+
+结论：layered 是**稀疏影子链**，语料上从未被写过 ⇒ `layered ≡ original` 逐字节成立。因此 M1b 采用：
+
+- **读 original 链**（`chain_base = fileBytesOffset`），不读 layered；Rust 不需要影子语义。
+- **护栏**：`FileBytes` 增加 `layeredBuffers[i].countAllocatedDataNodes() == 0` 的判据；任一非稀疏层 ⇒ 该子块**不路由**（走 Java），并从 `-12` 计数改为 `memFileBytesSkipped`（显式、可观测）。
+- **ABI v2**：`GnMemSub` 24 → 32 B，新增 `chain_base: u64`；`SubBlock` 的 `block_offset` 连续性约束不变，跨层由 Java 按 `layerSize` 切段（每层一个 SubSpec，各自 `chain_base` 起算）。
+- 风险：`FileBytes.putBytes` 在某次运行中写入 ⇒ 下一次读前 `countAllocatedDataNodes()` 已非 0 ⇒ 自动不路由；代价是每层一次 `dataBufferIdTable` 扫描（522 个 int），可忽略。
