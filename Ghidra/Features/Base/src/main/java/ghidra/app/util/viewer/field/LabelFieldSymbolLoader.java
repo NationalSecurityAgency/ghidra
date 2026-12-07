@@ -178,6 +178,10 @@ public class LabelFieldSymbolLoader {
 		private List<Symbol> realSymbols = new ArrayList<>();
 		private List<Symbol> offcutSymbols = new ArrayList<>();
 
+		boolean isOffcut(Symbol s) {
+			return offcutSymbols.contains(s);
+		}
+
 		void addOffcut(Symbol s) {
 			offcutSymbols.add(s);
 		}
