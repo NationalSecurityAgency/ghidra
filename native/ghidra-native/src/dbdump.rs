@@ -1,7 +1,7 @@
 //! `dbdump` — read a Ghidra database with no JVM.
 //!
 //! Usage:
-//!   dbdump <database.gbf> [--list] [--tables a,b,c] [--all]
+//!   dbdump <database.gbf> [--list] [--tables a,b,c] [--all] [--raw name [--limit n]]
 //!
 //! `--list`      one line per table the master table registers: name, schema version,
 //!               root buffer id, key type, field type codes, row count (or `-` when the
@@ -18,11 +18,11 @@
 //! has to show that its rows can be read without Java, and the reader itself lives in
 //! `ghidra_native::db::native_reader` so slices do not each grow their own parser.
 
-use ghidra_native::db::native_reader::Database;
+use ghidra_native::db::native_reader::{lower_hex, Database};
 use std::path::PathBuf;
 
 fn usage() -> ! {
-    eprintln!("usage: dbdump <database.gbf> [--list] [--tables a,b,c] [--all]");
+    eprintln!("usage: dbdump <database.gbf> [--list] [--tables a,b,c] [--all] [--raw name [--limit n]]");
     std::process::exit(2);
 }
 
@@ -36,11 +36,29 @@ fn main() {
     let mut all = false;
     let mut tables: Vec<String> = Vec::new();
     let mut digests: Vec<String> = Vec::new();
+    let mut raw: Option<String> = None;
+    let mut limit: usize = 5;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--list" => list = true,
             "--all" => all = true,
+            "--raw" => {
+                i += 1;
+                let value = match args.get(i) {
+                    Some(v) => v,
+                    None => usage(),
+                };
+                raw = Some(value.clone());
+            }
+            "--limit" => {
+                i += 1;
+                let value = match args.get(i) {
+                    Some(v) => v,
+                    None => usage(),
+                };
+                limit = value.parse::<usize>().unwrap_or(5);
+            }
             "--digest" => {
                 i += 1;
                 let value = match args.get(i) {
@@ -64,11 +82,11 @@ fn main() {
         }
         i += 1;
     }
-    if !list && !all && tables.is_empty() && digests.is_empty() {
+    if !list && !all && tables.is_empty() && digests.is_empty() && raw.is_none() {
         usage();
     }
 
-    if let Err(message) = run(&path, list, all, &tables, &digests) {
+    if let Err(message) = run(&path, list, all, &tables, &digests, raw.as_deref(), limit) {
         eprintln!("dbdump: {message}");
         std::process::exit(1);
     }
@@ -80,6 +98,8 @@ fn run(
     all: bool,
     tables: &[String],
     digests: &[String],
+    raw: Option<&str>,
+    limit: usize,
 ) -> Result<(), String> {
     let database = Database::open(path)?;
     let metas = database.master()?;
@@ -135,6 +155,16 @@ fn run(
             eprintln!("dbdump: {name}: {count} rows");
         }
         eprintln!("dbdump: {} rows total", lines.len());
+    }
+
+    if let Some(name) = raw {
+        let meta = metas
+            .iter()
+            .find(|m| m.name == name && m.reader_can_open())
+            .ok_or_else(|| format!("the master table has no readable {name} table"))?;
+        for (key, body) in database.rows(meta)?.into_iter().take(limit) {
+            println!("RAW {name} key={key} body={}", lower_hex(&body));
+        }
     }
 
     if !digests.is_empty() {

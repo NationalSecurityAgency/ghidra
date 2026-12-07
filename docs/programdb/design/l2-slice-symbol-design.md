@@ -170,12 +170,16 @@
   `Symbolic References` 等）在无 JVM 进程里读出的行数与 Java 侧 `tables.json` **全部一致**。
 - **内容**：`--digest`（Rust，无 JVM）与 `TableDigest.java`（同一工程）对 10 张表比对，
   **9 张的 key/body 摘要逐位相同**——含 `Instructions` 363,996 行、`FROM REFS` 128,286 行。
-- **唯一缺口**：`Symbols` 的 `bodyfnv` 不同（Java `e0d744d178eaeea8` vs Rust `388c49e307c03133`），
-  行数与 `keyfnv` 相同。原因是稀疏列（列 5–14）在行体里**只写有值的项**，而 Java 侧
-  `getBinaryData(i)` 对空稀疏列返回零值/null 形态；两边「空」的语义不同。
-- 由此把 `§8` 的待勘定第 6 项（记录编码清单）**提前为 `M1` 的第一件事**：先钉死稀疏列
-  「空值」的线上形状（可对照 `db/DBRecordCodec.java:88-110` 与 `db/SparseRecord`），
-  否则符号域的行差分永远差一口气。
+- **缺口（已解决）**：初版 `Symbols` 的 `bodyfnv` 与 Java 不同，追查后是**读取器自己的两个缺陷**：
+  ① `sparse_columns()` 把扩展段里的**扩展类型字节 `1`**（`Schema.SPARSE_FIELD_LIST_EXTENSION`）
+  当成了第一个稀疏列号，于是列 1 被误判为稀疏、整行错位；② 行里没写的**固定宽度**稀疏列，
+  Java 的 `getBinaryData` 报的是该字段的零值（1/2/4/8/10 字节），只有变长类型保持 null，
+  而读取器原来报「无值」。两处修在 `native/ghidra-native/src/db/native_reader.rs` 后，
+  `Symbols` 的 `keyfnv`/`bodyfnv` 与 Java 逐位相同（`4286ccb8672be8e6` / `e0d744d178eaeea8`）。
+- **`M1` 第 0 项的结论（可直接写进实现）**：稀疏列的线上规则是
+  「`[全部列类型][255][扩展类型 1][稀疏列号…]`；行体先写非稀疏列、再写 1 字节有值个数、
+  再按列号升序写 (列号, 值)；行里没写的固定宽度列 == 该字段零值，变长列 == null」。
+  因此符号域的记录级差分可以直接用「摘要相同」这一条判据，不再需要逐列对照工具。
 - 同时把本片 `M3` 的出口证据口径升级为「**同一工程、两边摘要相同**」（`dbdump --digest` +
   `TableDigest.java`），比导出几十万行文本更可靠，也更容易复跑。
 - 证据：`docs/programdb/evidence/l1-tables/20261208-0224-table-report-scale/`。

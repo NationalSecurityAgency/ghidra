@@ -41,8 +41,14 @@ const PAGE_CAP: usize = 256 * 1024;
 const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
 
 /// `Schema.FIELD_EXTENSION_INDICATOR`: in a table's encoded field types it separates the
-/// flat column types from the sparse column indexes that follow.
+/// flat column types from the extension bytes that follow.
 const FIELD_EXTENSION_INDICATOR: u8 = 255;
+
+/// `Schema.SPARSE_FIELD_LIST_EXTENSION`: the extension type whose data is the sparse column
+/// list. The byte right after `FIELD_EXTENSION_INDICATOR` is the extension type, so the
+/// sparse column numbers start one byte later (reading them from the indicator itself made
+/// the first sparse index appear to be the extension type — see DA82).
+const SPARSE_FIELD_LIST_EXTENSION: u8 = 1;
 
 fn last_error() -> String {
     let ptr = gn_last_error();
@@ -77,12 +83,30 @@ impl TableMeta {
         }
     }
 
+    /// The bytes after the field extension indicator, starting with the extension type.
+    pub fn extension_data(&self) -> Option<&[u8]> {
+        self.field_types
+            .iter()
+            .position(|t| *t == FIELD_EXTENSION_INDICATOR)
+            .map(|at| &self.field_types[at + 1..])
+    }
+
     /// The column indexes that are sparse, ascending — a sparse column's value is written
-    /// only when it holds one.
+    /// only when it holds one. `Schema.initializeFields` reads these as
+    /// `[FIELD_EXTENSION_INDICATOR][SPARSE_FIELD_LIST_EXTENSION][column indexes...]`
+    /// (`db/Schema.java:236-260`), so the type byte has to be skipped.
     pub fn sparse_columns(&self) -> &[u8] {
-        match self.field_types.iter().position(|t| *t == FIELD_EXTENSION_INDICATOR) {
-            Some(at) => &self.field_types[at + 1..],
-            None => &[],
+        let ext = match self.extension_data() {
+            Some(bytes) => bytes,
+            None => return &[],
+        };
+        if ext.first() != Some(&SPARSE_FIELD_LIST_EXTENSION) {
+            return &[];
+        }
+        let data = &ext[1..];
+        match data.iter().position(|b| *b == FIELD_EXTENSION_INDICATOR) {
+            Some(end) => &data[..end],
+            None => data,
         }
     }
 
@@ -451,9 +475,25 @@ fn column_value<'a>(cursor: &mut Body<'a>, t: u8) -> Result<Option<&'a [u8]>, St
     }))
 }
 
-/// One record body decoded into per-column values, in schema order. `None` is a column
-/// that holds no value: a null variable-length field, or a sparse column the row did not
-/// write.
+/// Zero bytes for the fixed-width field types, used to fill in a sparse column a row did not
+/// write: Java's `DBRecord.getBinaryData` reports that column as the field's zero value
+/// (only the variable-length types stay `null`), so the digest has to reproduce it.
+const ZEROS: [u8; 10] = [0; 10];
+
+fn zero_fill(t: u8) -> Option<&'static [u8]> {
+    match t {
+        0 | 6 => Some(&ZEROS[..1]),
+        1 => Some(&ZEROS[..2]),
+        2 => Some(&ZEROS[..4]),
+        3 => Some(&ZEROS[..8]),
+        7 => Some(&ZEROS[..10]),
+        _ => None,
+    }
+}
+
+/// One record body decoded into per-column values, in schema order. `None` is a column that
+/// holds no value: a null variable-length field. A sparse column the row did not write is
+/// returned as its field's zero value, which is what Java sees.
 pub fn decode_columns<'a>(
     body: &'a [u8],
     meta: &TableMeta,
@@ -482,6 +522,14 @@ pub fn decode_columns<'a>(
                 )
             })?;
             values[column] = column_value(&mut cursor, t)?;
+        }
+    }
+    // A sparse column the row did not write still reads as the field's zero value, not as
+    // "no value" — Java fills it in when it decodes the row (`db/SparseRecord`), and the
+    // digest has to agree with what Java reports.
+    for column in 0..types.len() {
+        if meta.is_sparse(column) && values[column].is_none() {
+            values[column] = zero_fill(types[column]);
         }
     }
     Ok(values)

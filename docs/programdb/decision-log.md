@@ -1868,7 +1868,7 @@ M3 完成；`close` 对已释放管理器是否必须被拒，等表引擎负责
 - 素材：`notepad++.exe` 全分析，118 张 master 表、768,624 行、45,072,384 B 程序库。
 - 行数：57 张 long-key 表读出行的数量与 Java `tables.json` **全部一致**（含 `Instructions` 363,996、`FROM REFS` 128,286、`Symbols` 27,044）。
 - 内容：新增一对摘要工具（Rust `dbdump --digest`、Java `TableDigest.java`，同为 FNV-1a 64：每行 key 的 8 字节 + 每列「4 字节长度 / -1 表示无值 + 列值」），同一工程两边比对 10 张表，**9 张 key/body 摘要逐位相同**。
-- 唯一缺口：`Symbols` 的行数与 `keyfnv` 相同、`bodyfnv` 不同（Java `e0d744d178eaeea8` vs Rust `388c49e307c03133`）。原因是稀疏列（列 5–14）在行体里**只写有值的项**，而 Java `getBinaryData(i)` 对空稀疏列返回零值/null 形态——两边「空」的语义不同。
+- 唯一缺口：`Symbols` 的行数与 `keyfnv` 相同、`bodyfnv` 不同（Java `e0d744d178eaeea8` vs Rust `388c49e307c03133`）。初判原因是稀疏列（列 5–14）在行体里**只写有值的项**，而 Java `getBinaryData(i)` 对空稀疏列返回零值/null 形态——两边「空」的语义不同。（**§六 查明：实际一半是读取器把扩展类型字节当成了稀疏列号，一半是没有给空稀疏列补零值；修复后摘要与 Java 完全一致。**）
 
 ### 三、顺带确认的三件事
 
@@ -1885,3 +1885,13 @@ M3 完成；`close` 对已释放管理器是否必须被拒，等表引擎负责
 ### 五、状态
 
 已落库并提交；`docs/programdb/evidence/l1-tables/20261208-0224-table-report-scale/` 留有清单、摘要、Java 侧输出与判读。
+### 六、补充（2026-12-08 03:10）：缺口是读取器自己的错，已修复
+
+`Symbols` 的 body 摘要差异查清了，原因不是「Java 与 Rust 对空稀疏列的语义不同」，而是 `db/native_reader.rs` 的两个缺陷：
+
+1. **扩展段解析错位**：`Schema` 的编码是 `[全部列类型][255][扩展类型][扩展数据]`，扩展类型 `1` 是 `SPARSE_FIELD_LIST_EXTENSION`；读取器把 `1` 当成了第一个稀疏列号，导致列 1 被误判为稀疏、整行错位（`c1` 读成 null、`c2` 顶到 `c1` 的位置）。
+2. **空稀疏列没有补零**：行体里没写的**固定宽度**稀疏列，Java 的 `DBRecord.getBinaryData` 返回该字段的零值（1/2/4/8/10 字节），只有变长类型（String/Binary）保持 null；读取器原来一律报「无值」。
+
+修复后 `Symbols`（27,044 行）的 `keyfnv`/`bodyfnv` 与 Java 逐位相同（`4286ccb8672be8e6` / `e0d744d178eaeea8`），抽样 10 张表全部一致。
+
+**结论**：`LS-3` `M1` 的第 0 项（稀疏列空值形状）已有确定答案，规则写进 `design/l2-slice-symbol-design.md` §9.8；符号域的记录级差分可以直接以「摘要相同」为判据，不需要逐列对照工具。
