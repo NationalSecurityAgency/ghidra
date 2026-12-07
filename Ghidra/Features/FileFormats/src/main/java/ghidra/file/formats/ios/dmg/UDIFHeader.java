@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -135,6 +135,27 @@ public class UDIFHeader {
 			0 <= xmlOffset && xmlOffset < bp.length() &&
 			xmlLength > 0 &&
 			xmlOffset + xmlLength < bp.length();
+	}
+
+	/**
+	 * {@return the offset of the data fork}
+	 */
+	public long getDataForkOffset() {
+		return dataForkOffset;
+	}
+
+	/**
+	 * {@return the offset of the xml property list}
+	 */
+	public long getXmlOffset() {
+		return xmlOffset;
+	}
+
+	/**
+	 * {@return the length of the xml property list}
+	 */
+	public long getXmlLength() {
+		return xmlLength;
 	}
 
 }
