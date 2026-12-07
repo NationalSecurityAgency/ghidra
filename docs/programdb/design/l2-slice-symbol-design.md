@@ -96,9 +96,86 @@
 
 ## 8 待勘定（M1 开工前必须回答，按此顺序）
 
+0. **（2026-12-08 由第 6 项前置，理由见 DA82）稀疏列「空值」的线上形状**：`Symbols` 的 10 个稀疏列（5–14）在行体里只写有值的项（`db/DBRecordCodec.java:88-110`），而 Java 侧 `getBinaryData(i)` 对空稀疏列返回零值/null 形态；两边摘要因此不同。先对照 `db/DBRecordCodec.java` 与 `db/SparseRecord` 钉死编码，否则符号域的行差分永远差一口气。
 1. 谁调用 `SymbolManager` 的哪些方法、各多少次（在 notepad++ 全分析语料上用计数器量）。
 2. `Symbols` 表的 15 个字段清单与稀疏列分布；`RBTree`/`RangeMap` 节点编码。
 3. `DbCache` 的失效路径全清单（`symbolAdded`/`symbolChanged`/`symbolRemoved` 事件、`invalidateCaches`、`removeSymbolSpecial` 里的 `cache.delete`）。
 4. `LabelHistoryAdapter` 在哪些操作里被写入、写什么。
 5. `NamespaceDB` 的 RangeMap 表结构与缓存。
 6. 测试面：symbol 包现有测试只有 `LibraryUpdaterTest` 一个文件（`Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/symbol/`），M1 必须同时补符号域的差分测试骨架。
+## 9 侦察结果（2026-12-08，只读；M1 开工前的静态部分）
+
+### 9.1 `Symbols` 表的真实编码
+
+`SymbolDatabaseAdapterV6.java:69-77` 的 `V6_SYMBOL_SCHEMA`：version **6**、键列 `"Key"`（`LongField`）、**15 个字段**：
+
+| 列 | 名字 | 字段类 | 稀疏 |
+|---|---|---|---|
+| 0 | Name | `StringField` | |
+| 1 | Address | `LongField` | |
+| 2 | Namespace | `LongField` | |
+| 3 | Symbol Type | `ByteField` | |
+| 4 | Flags | `ByteField` | |
+| 5 | Locator Hash | `LongField` | ✔ |
+| 6 | Primary | `LongField` | ✔ |
+| 7 | Datatype | `LongField` | ✔ |
+| 8 | Variable Offset | `IntField` | ✔ |
+| 9 | ExtOrigImportName | `StringField` | ✔ |
+| 10 | ExtProgAddr | `StringField` | ✔ |
+| 11 | Comment | `StringField` | ✔ |
+| 12 | LibPath | `StringField` | ✔ |
+| 13 | LibOrdinal | `IntField` | ✔ |
+| 14 | LIBRARY_ID | `LongField` | ✔ |
+
+**10 个稀疏列**（5–14）：`DBRecordCodec` 的稀疏上限（<128）满足，但内核必须正确解码稀疏位图的行体——这是本片最早的验证点。
+
+创建时同时建 **8 个二级索引**：`{1 Address, 0 Name, 2 Namespace, 5 Hash, 6 Primary, 9 ExtOrigImportName, 10 ExtProgAddr, 13 LIBRARY_ID}`（`SymbolDatabaseAdapterV6.java:94-97` 的 `createTable(..., new int[]{...})`）。
+
+记录号规则：`symbolTable.getKey()`，且**0 号键保留给全局命名空间**——`SymbolDatabaseAdapterV6.java:104-110`：`long nextID = symbolTable.getKey(); if (nextID == 0) { nextID++; }`。这是 `UC-C2` 的 D1/D2 之外的**域内**规则，`D1`（Java 独占分配）本轮仍然成立，但若将来内核自持分配，必须知道这条。
+
+### 9.2 二级索引是 Java 私有实现，天然不在内核白名单（本片最重要的发现）
+
+- `db/Table.java:48` `private IntObjectHashtable<IndexTable> secondaryIndexes;`、`:49 indexedColumns`；写入/删除时**在 Java 侧维护**（`:422-424 indexTable.addEntry(record)`、`:438-444 delete+add`、`:458-460 delete`）。
+- 索引表本体是 `db.IndexTable` / `db.FieldIndexTable`，键列是 `db.IndexField` → 变长键类，`DBRecordCodec` 的 `useLongKeyNodes()` 为假 → **不在白名单**；`db/NativeTableStorage.java:543-546` 的注释明写这一点（索引背衬表被同一谓词排除）。
+- 推论：**按名字 / 地址 / 父命名空间查符号走的是 Java 索引表，不是 `Symbols` 主表的有序扫描**。所以「`Symbols` 行归内核」**不等于**「符号查询可以脱离 JVM」。终态（T2）必须重新设计索引（Rust 侧 B 树或受控扫描），那是阶段 B 的硬债；本片只负责写清边界并留下判据，**不得**在退出判据里宣称「符号域已脱离 JVM」。
+
+### 9.3 对象同一性是文档化不变量
+
+- `db/DbObject.java:27-31`：「there should only ever be one instance for a specific database object at any given time」；有效性由 `lastValidModificationCount` 与 `DbCache.getModificationCount()` 比较决定（`DbObject.java:40`；`DbCache.java:201-208` 每次 `invalidate()` 递增 `modificationCount`）。
+- `SymbolManager` 共 **23 处 `cache.*`** 调用（`:679 cache.delete(id)`、`:720`/`:848`/`:946`/`:1022`/`:1199`/`:1516`/`:1777`/`:1835`/`:1940`/`:2002`/`:2129`/`:2291` `getCachedInstance`、`:730`/`:748`/`:2651`/`:2801`/`:2971`/`:3005`/`:3126`/`:3200`/`:3256`/`:3319` `cache.add`、`:3408 cache.delete`、`:1433 cache.invalidate`）。
+- 失效扇出：`SymbolManager.invalidateCache(boolean all)`（`:1429`）由 `ProgramDB` 在事务/undo 边界统一调用（`ProgramDB.java:885-887`、`:1872 managers[i].invalidateCache(all)`）。
+- **判据**：T1 现状下写仍经 `db.Table`，事务边界的失效链是完整的；若将来内核直写页面（绕过 `db.Table`），必须显式驱动这条链，否则 `getCachedInstance` 会交出陈旧对象。
+
+### 9.4 `Label History` 编码
+
+`LabelHistoryAdapter.java:36-39` 的 `LABEL_HISTORY_SCHEMA`：version **0**、5 字段 `[Address Long, Action Byte, Labels String, User String, Date Long]`，**无稀疏列、无二级索引**；写入入口 `createRecord(long addr, byte actionID, String labelStr)`（`:90`）。
+
+### 9.5 命名空间映射不是普通表
+
+`NamespaceManager.java:43` `NAMESPACE_MAP_NAME = "SCOPE ADDRESSES"`、`:44 namespaceMap`、`:73 new AddressRangeMapDB(handle, addrMap, lock, NAMESPACE_MAP_NAME, errHandler, …)` → 底层是 **`db.AddressRangeMapDB`**（区间树表，自带节点编码与缓存），清单里显示 9,037 行 / 2 字段。按普通长键表处理会做错。
+
+### 9.6 测试面
+
+符号包测试只有 `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/symbol/LibraryUpdaterTest.java` 一个文件。`M1` 必须同时补符号域的差分骨架，否则 `M3` 没有可复跑的判据。
+
+### 9.7 仍未回答（`M1` 第一件事）
+
+消费者清单：谁调用 `SymbolManager` 的哪些方法、各多少次。需要计数探针（`TableReport.java` 同款只读探针改造）。
+### 9.8 无 JVM 读取器在真实程序库上的放大验证（2026-12-08，只读）
+
+把 `LS-1` 的「无 JVM 可读」证据从合成库（324 行）放大到一个**全分析真实工程**
+（`notepad++.exe`，118 张 master 表、768,624 行、45,072,384 B 库），并用一对摘要工具做内容级比对：
+
+- **行数**：57 张 long-key 表（覆盖本片要迁移的 `Symbols` 27,044 行、`Label History` 29,313 行、
+  `Symbolic References` 等）在无 JVM 进程里读出的行数与 Java 侧 `tables.json` **全部一致**。
+- **内容**：`--digest`（Rust，无 JVM）与 `TableDigest.java`（同一工程）对 10 张表比对，
+  **9 张的 key/body 摘要逐位相同**——含 `Instructions` 363,996 行、`FROM REFS` 128,286 行。
+- **唯一缺口**：`Symbols` 的 `bodyfnv` 不同（Java `e0d744d178eaeea8` vs Rust `388c49e307c03133`），
+  行数与 `keyfnv` 相同。原因是稀疏列（列 5–14）在行体里**只写有值的项**，而 Java 侧
+  `getBinaryData(i)` 对空稀疏列返回零值/null 形态；两边「空」的语义不同。
+- 由此把 `§8` 的待勘定第 6 项（记录编码清单）**提前为 `M1` 的第一件事**：先钉死稀疏列
+  「空值」的线上形状（可对照 `db/DBRecordCodec.java:88-110` 与 `db/SparseRecord`），
+  否则符号域的行差分永远差一口气。
+- 同时把本片 `M3` 的出口证据口径升级为「**同一工程、两边摘要相同**」（`dbdump --digest` +
+  `TableDigest.java`），比导出几十万行文本更可靠，也更容易复跑。
+- 证据：`docs/programdb/evidence/l1-tables/20261208-0224-table-report-scale/`。

@@ -40,6 +40,10 @@ const PAGE_CAP: usize = 256 * 1024;
 /// The master table's own schema (`db/TableRecord.java`, nine fields).
 const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
 
+/// `Schema.FIELD_EXTENSION_INDICATOR`: in a table's encoded field types it separates the
+/// flat column types from the sparse column indexes that follow.
+const FIELD_EXTENSION_INDICATOR: u8 = 255;
+
 fn last_error() -> String {
     let ptr = gn_last_error();
     if ptr.is_null() {
@@ -63,10 +67,41 @@ pub struct TableMeta {
 }
 
 impl TableMeta {
-    /// Whether this reader can open the table at all: long keys and every field type
-    /// inside the wire format we decode.
+    /// The encoded type of every schema column, in column order. `Schema.getEncodedFieldTypes`
+    /// writes these first and then the sparse column indexes after `FIELD_EXTENSION_INDICATOR`,
+    /// so the types of sparse columns are here too.
+    pub fn column_types(&self) -> &[u8] {
+        match self.field_types.iter().position(|t| *t == FIELD_EXTENSION_INDICATOR) {
+            Some(at) => &self.field_types[..at],
+            None => self.field_types.as_slice(),
+        }
+    }
+
+    /// The column indexes that are sparse, ascending — a sparse column's value is written
+    /// only when it holds one.
+    pub fn sparse_columns(&self) -> &[u8] {
+        match self.field_types.iter().position(|t| *t == FIELD_EXTENSION_INDICATOR) {
+            Some(at) => &self.field_types[at + 1..],
+            None => &[],
+        }
+    }
+
+    pub fn is_sparse(&self, column: usize) -> bool {
+        self.sparse_columns().iter().any(|c| *c as usize == column)
+    }
+
+    /// Schema column count.
+    pub fn column_count(&self) -> usize {
+        self.column_types().len()
+    }
+
+    /// Whether this reader can open the table at all: long keys, every field type inside
+    /// the wire format we decode, and fewer sparse columns than the 128 the Java codec
+    /// refuses to roundtrip (`db/DBRecordCodec.java:64`).
     pub fn reader_can_open(&self) -> bool {
-        self.key_type == LONG_TYPE && self.field_types.iter().all(|t| *t <= 7)
+        self.key_type == LONG_TYPE
+            && self.column_types().iter().all(|t| *t <= 7)
+            && self.sparse_columns().len() < 128
     }
 }
 
@@ -261,7 +296,7 @@ impl Database {
                 return Err(format!("the {name} table has no rows to compare"));
             }
             for (key, body) in &rows {
-                lines.push(dump_row(name, *key, body, &meta.field_types)?);
+                lines.push(dump_row(name, *key, body, meta)?);
             }
             counts.push((name.clone(), rows.len()));
         }
@@ -270,6 +305,30 @@ impl Database {
 
     pub fn dispose(self) {
         let _ = gn_bmgr_dispose(self.bmgr);
+    }
+
+    /// Row digest of one table: count plus key/body FNV hashes, comparable with what
+    /// `TableDigest.java` computes over the same table on the Java side.
+    pub fn digest(&self, meta: &TableMeta) -> Result<TableDigest, String> {
+        if !meta.reader_can_open() {
+            return Err(format!("{} is not a long-key table this reader decodes", meta.name));
+        }
+        let rows = self.rows(meta)?;
+        let mut key_fnv = FNV_OFFSET;
+        let mut body_fnv = FNV_OFFSET;
+        for (key, body) in &rows {
+            key_fnv = fnv1a(key_fnv, &key.to_be_bytes());
+            for value in decode_columns(body, meta)?.iter() {
+                match value {
+                    Some(bytes) => {
+                        body_fnv = fnv1a(body_fnv, &(bytes.len() as i32).to_be_bytes());
+                        body_fnv = fnv1a(body_fnv, bytes);
+                    }
+                    None => body_fnv = fnv1a(body_fnv, &(-1i32).to_be_bytes()),
+                }
+            }
+        }
+        Ok(TableDigest { count: rows.len(), key_fnv, body_fnv })
     }
 }
 
@@ -324,6 +383,29 @@ pub fn lower_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// One table's row digest: a count plus two FNV-1a 64 hashes, so a JVM-free reader can
+/// claim more than "the row count matches".
+#[derive(Debug, Clone, Copy)]
+pub struct TableDigest {
+    pub count: usize,
+    /// FNV-1a over every key as 8 big-endian bytes.
+    pub key_fnv: u64,
+    /// FNV-1a over every column value, each prefixed by its 4-byte length (`-1` for "no
+    /// value"), in schema order — the shape `TableDigest.java` hashes on the Java side.
+    pub body_fnv: u64,
+}
+
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+fn fnv1a(mut state: u64, bytes: &[u8]) -> u64 {
+    for b in bytes {
+        state ^= *b as u64;
+        state = state.wrapping_mul(FNV_PRIME);
+    }
+    state
+}
+
 /// One decoded page: `[key:i64be][bodyLen:i32be][body]` per entry.
 fn entries(page: &[u8], bytes_out: i32) -> Result<Vec<(i64, &[u8])>, String> {
     let mut out = Vec::new();
@@ -355,28 +437,70 @@ fn entries(page: &[u8], bytes_out: i32) -> Result<Vec<(i64, &[u8])>, String> {
     Ok(out)
 }
 
+/// One column's value: `None` for the "no value" sentinel of the variable-length types.
+fn column_value<'a>(cursor: &mut Body<'a>, t: u8) -> Result<Option<&'a [u8]>, String> {
+    Ok(Some(match t {
+        0 => cursor.take(1)?,
+        1 => cursor.take(2)?,
+        2 => cursor.take(4)?,
+        3 => cursor.take(8)?,
+        4 | 5 => return cursor.beer_var(),
+        6 => cursor.take(1)?,
+        7 => cursor.take(10)?,
+        other => return Err(format!("field type {other} is not part of the wire format")),
+    }))
+}
+
+/// One record body decoded into per-column values, in schema order. `None` is a column
+/// that holds no value: a null variable-length field, or a sparse column the row did not
+/// write.
+pub fn decode_columns<'a>(
+    body: &'a [u8],
+    meta: &TableMeta,
+) -> Result<Vec<Option<&'a [u8]>>, String> {
+    let types = meta.column_types();
+    let mut cursor = Body { bytes: body, at: 0 };
+    let mut values: Vec<Option<&'a [u8]>> = vec![None; types.len()];
+    // Non-sparse columns come first, in column order (`db/DBRecordCodec.java:29-31`).
+    for column in 0..types.len() {
+        if !meta.is_sparse(column) {
+            values[column] = column_value(&mut cursor, types[column])?;
+        }
+    }
+    // Then the count of present sparse columns and, ascending, each column with its value.
+    if !meta.sparse_columns().is_empty() {
+        let present = cursor.byte()? as i8;
+        if present < 0 {
+            return Err(format!("a sparse row reports {present} present columns"));
+        }
+        for _ in 0..present {
+            let column = cursor.byte()? as usize;
+            let t = *types.get(column).ok_or_else(|| {
+                format!(
+                    "a sparse row names column {column} but the schema has {} columns",
+                    types.len()
+                )
+            })?;
+            values[column] = column_value(&mut cursor, t)?;
+        }
+    }
+    Ok(values)
+}
+
 /// The oracle's column format: raw bytes as lower-case hex, and the field's `toString()`
 /// when it holds nothing.
-pub fn dump_row(name: &str, key: i64, body: &[u8], field_types: &[u8]) -> Result<String, String> {
-    let mut cursor = Body { bytes: body, at: 0 };
+pub fn dump_row(name: &str, key: i64, body: &[u8], meta: &TableMeta) -> Result<String, String> {
+    let values = decode_columns(body, meta)?;
+    let types = meta.column_types();
     let mut line = format!("{name}\t{key}\t");
-    for &t in field_types {
-        match t {
-            0 => line.push_str(&lower_hex(cursor.take(1)?)),
-            1 => line.push_str(&lower_hex(cursor.take(2)?)),
-            2 => line.push_str(&lower_hex(cursor.take(4)?)),
-            3 => line.push_str(&lower_hex(cursor.take(8)?)),
-            4 => match cursor.beer_var()? {
-                Some(b) => line.push_str(&lower_hex(b)),
-                None => line.push_str("StringField: null"),
-            },
-            5 => match cursor.beer_var()? {
-                Some(b) => line.push_str(&lower_hex(b)),
-                None => line.push_str("BinaryField: null"),
-            },
-            6 => line.push_str(&lower_hex(cursor.take(1)?)),
-            7 => line.push_str(&lower_hex(cursor.take(10)?)),
-            other => return Err(format!("field type {other} is not part of the wire format")),
+    for (column, value) in values.iter().enumerate() {
+        match value {
+            Some(bytes) => line.push_str(&lower_hex(bytes)),
+            None => line.push_str(match types[column] {
+                4 => "StringField: null",
+                5 => "BinaryField: null",
+                _ => "null",
+            }),
         }
         line.push('|');
     }

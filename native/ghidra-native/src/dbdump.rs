@@ -10,6 +10,9 @@
 //!               format (`name<TAB>key<TAB>col1|col2|…`) so they can be diffed against
 //!               what Java reads out of the same file.
 //! `--all`       the same output for every long-key table the reader can open.
+//! `--digest`    `DIGEST <name> count=<n> keyfnv=<hex16> bodyfnv=<hex16>` per named table,
+//!               the shape `TableDigest.java` prints, so row contents can be compared
+//!               without shipping every row through the terminal.
 //!
 //! This is stage A's evidence tool (`l2-slice-memory-design.md` §11.10): every L2 slice
 //! has to show that its rows can be read without Java, and the reader itself lives in
@@ -32,11 +35,20 @@ fn main() {
     let mut list = false;
     let mut all = false;
     let mut tables: Vec<String> = Vec::new();
+    let mut digests: Vec<String> = Vec::new();
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--list" => list = true,
             "--all" => all = true,
+            "--digest" => {
+                i += 1;
+                let value = match args.get(i) {
+                    Some(v) => v,
+                    None => usage(),
+                };
+                digests.extend(value.split(',').filter(|s| !s.is_empty()).map(String::from));
+            }
             "--tables" => {
                 i += 1;
                 let value = match args.get(i) {
@@ -52,17 +64,23 @@ fn main() {
         }
         i += 1;
     }
-    if !list && !all && tables.is_empty() {
+    if !list && !all && tables.is_empty() && digests.is_empty() {
         usage();
     }
 
-    if let Err(message) = run(&path, list, all, &tables) {
+    if let Err(message) = run(&path, list, all, &tables, &digests) {
         eprintln!("dbdump: {message}");
         std::process::exit(1);
     }
 }
 
-fn run(path: &PathBuf, list: bool, all: bool, tables: &[String]) -> Result<(), String> {
+fn run(
+    path: &PathBuf,
+    list: bool,
+    all: bool,
+    tables: &[String],
+    digests: &[String],
+) -> Result<(), String> {
     let database = Database::open(path)?;
     let metas = database.master()?;
     eprintln!(
@@ -117,6 +135,22 @@ fn run(path: &PathBuf, list: bool, all: bool, tables: &[String]) -> Result<(), S
             eprintln!("dbdump: {name}: {count} rows");
         }
         eprintln!("dbdump: {} rows total", lines.len());
+    }
+
+    if !digests.is_empty() {
+        for name in digests {
+            let meta = metas
+                .iter()
+                .find(|m| m.name == *name && m.reader_can_open())
+                .ok_or_else(|| format!("the master table has no readable {name} table"))?;
+            match database.digest(meta) {
+                Ok(d) => println!(
+                    "DIGEST {name} count={} keyfnv={:016x} bodyfnv={:016x}",
+                    d.count, d.key_fnv, d.body_fnv
+                ),
+                Err(e) => println!("DIGEST {name} error=\"{e}\""),
+            }
+        }
     }
 
     database.dispose();

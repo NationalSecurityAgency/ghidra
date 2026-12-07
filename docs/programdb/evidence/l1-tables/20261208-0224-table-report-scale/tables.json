@@ -1,0 +1,569 @@
+﻿{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-07T17:28:48.8531159Z",
+    "analysis":  true,
+    "total":  62,
+    "native":  57,
+    "java":  5,
+    "nativeRows":  768624,
+    "tables":  [
+                   {
+                       "name":  "ADDRESS MAP",
+                       "version":  1,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  17,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Arrays",
+                       "version":  1,
+                       "fields":  4,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  105,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "BigRefList_20000000003fb22c",
+                       "version":  1,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2122,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "BigRefList_20000000003fcfa0",
+                       "version":  1,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1708,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "BigRefList_20000000004520d8",
+                       "version":  1,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  3470,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "BigRefList_20000000005682c0",
+                       "version":  1,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2383,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "BigRefList_200000000057c0b8",
+                       "version":  1,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  4055,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "BigRefList_50000000000001c8",
+                       "version":  1,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  3471,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Bookmark Types",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  3,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Bookmarks0",
+                       "version":  3,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  8,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Bookmarks1",
+                       "version":  3,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  7,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Bookmarks2",
+                       "version":  3,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1497,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Built-in datatypes",
+                       "version":  0,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  35,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Calling Conventions",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "ByteField",
+                       "variableKey":  "false",
+                       "rows":  2,
+                       "engine":  "java"
+                   },
+                   {
+                       "name":  "Categories",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  41,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Comment History",
+                       "version":  0,
+                       "fields":  7,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  8348,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Comments",
+                       "version":  1,
+                       "fields":  5,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  8348,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Component Data Types",
+                       "version":  0,
+                       "fields":  7,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1071,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Composite Data Types",
+                       "version":  6,
+                       "fields":  13,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  200,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "ContextTable",
+                       "version":  1,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2238,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "DT_PARENT_CHILD",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2258,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Data",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  66895,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Data Type Archive IDs",
+                       "version":  0,
+                       "fields":  5,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "DataTypeManager",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "StringField",
+                       "variableKey":  "false",
+                       "rows":  10,
+                       "engine":  "java"
+                   },
+                   {
+                       "name":  "Default Settings",
+                       "version":  1,
+                       "fields":  4,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Default Settings Names",
+                       "version":  1,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Enumeration Data Types",
+                       "version":  1,
+                       "fields":  8,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  14,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Enumeration Values",
+                       "version":  1,
+                       "fields":  4,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  146,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Equate References",
+                       "version":  1,
+                       "fields":  4,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  0,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Equates",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  0,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "FROM REFS",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  128286,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "File Bytes",
+                       "version":  0,
+                       "fields":  5,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Fragment Table0",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  10,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Function Data",
+                       "version":  3,
+                       "fields":  7,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  9423,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Function Definitions",
+                       "version":  2,
+                       "fields":  10,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  172,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Function Parameters",
+                       "version":  1,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  455,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Instance Settings",
+                       "version":  1,
+                       "fields":  4,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  4193,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Instance Settings Names",
+                       "version":  1,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Instructions",
+                       "version":  1,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  363996,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Label History",
+                       "version":  0,
+                       "fields":  5,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  29313,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Memory Blocks",
+                       "version":  3,
+                       "fields":  7,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  9,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Module Table0",
+                       "version":  1,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Parent/Child Relationships0",
+                       "version":  0,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  10,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Pointers",
+                       "version":  2,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  375,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Program",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "StringField",
+                       "variableKey":  "false",
+                       "rows":  7,
+                       "engine":  "java"
+                   },
+                   {
+                       "name":  "Properties",
+                       "version":  0,
+                       "fields":  3,
+                       "keyType":  "StringField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "java"
+                   },
+                   {
+                       "name":  "Property Map - CallFixup",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Property Map - Lengths",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  16695,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Property Table",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "StringField",
+                       "variableKey":  "false",
+                       "rows":  24,
+                       "engine":  "java"
+                   },
+                   {
+                       "name":  "Prototypes",
+                       "version":  1,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2238,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Range Map - AddressSet - CodeMap",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Range Map - Fragment Addresses0",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  11,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Range Map - Register_GS_OFFSET",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Range Map - SCOPE ADDRESSES",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  9037,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Relocations",
+                       "version":  6,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  13234,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Sub Memory Blocks",
+                       "version":  3,
+                       "fields":  6,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  16,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Symbols",
+                       "version":  6,
+                       "fields":  15,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  27044,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "TO REFS",
+                       "version":  1,
+                       "fields":  3,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  55199,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Thunk Functions",
+                       "version":  0,
+                       "fields":  1,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  2,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Trees",
+                       "version":  0,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  1,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Typedefs",
+                       "version":  2,
+                       "fields":  8,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  291,
+                       "engine":  "native"
+                   },
+                   {
+                       "name":  "Variable Storage",
+                       "version":  2,
+                       "fields":  2,
+                       "keyType":  "LongField",
+                       "variableKey":  "false",
+                       "rows":  162,
+                       "engine":  "native"
+                   }
+               ]
+}

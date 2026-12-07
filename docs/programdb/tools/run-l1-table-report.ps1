@@ -3,7 +3,10 @@ param(
     [string]$MainRepo = 'D:\prog\github\ghidra',
     [string]$Corpus = 'C:\Program Files\Notepad++\notepad++.exe',
     [string]$Evidence = '',
-    [switch]$NoAnalysis
+    [switch]$NoAnalysis,
+    # Keep the temporary project so the program's own database file can be handed to tools
+    # that read it without a JVM (dbdump).  Without this the .gbf is deleted with the project.
+    [switch]$KeepProject
 )
 
 # Stage-A table inventory: import one program with the native table and memory engines
@@ -120,9 +123,9 @@ try {
     }
     $arguments = @(
         (& $quote $project), 'l1tables', '-import', (& $quote $Corpus),
-        '-scriptPath', (& $quote $scripts), '-postScript', 'TableReport.java',
-        '-deleteProject'
+        '-scriptPath', (& $quote $scripts), '-postScript', 'TableReport.java'
     )
+    if (-not $KeepProject) { $arguments += '-deleteProject' }
     if ($NoAnalysis) { $arguments += '-noanalysis' }
     Write-Text (Join-Path $Evidence 'command.txt') ("analyzeHeadless.bat " + ($arguments -join ' '))
     $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -190,6 +193,16 @@ $report += ''
 $report += ($tables | Sort-Object engine, name | ForEach-Object {
         "{0,-8} {1,8} rows  {2,-10} {3,2} fields  {4}" -f $_.engine, $_.rows, $_.keyType, $_.fields, $_.name })
 Write-Text (Join-Path $Evidence 'tables.txt') ($report -join "`r`n")
-Remove-Item -Recurse -Force $project -ErrorAction SilentlyContinue
+if ($KeepProject) {
+    $gbf = Get-ChildItem -LiteralPath $project -Recurse -Filter *.gbf -File -ErrorAction SilentlyContinue |
+        Sort-Object Length -Descending
+    Write-Text (Join-Path $Evidence 'project.txt') (
+        ("project: " + $project + "`r`n" + (($gbf | ForEach-Object { "gbf: " + $_.FullName + "  " + $_.Length + " B" }) -join "`r`n")))
+    Write-Host ("project kept: " + $project)
+    foreach ($f in $gbf) { Write-Host ("gbf: " + $f.FullName + "  " + $f.Length + " B") }
+}
+else {
+    Remove-Item -Recurse -Force $project -ErrorAction SilentlyContinue
+}
 Write-Host "evidence: $Evidence"
 Get-Content (Join-Path $Evidence 'tables.txt') | Select-Object -First 60
