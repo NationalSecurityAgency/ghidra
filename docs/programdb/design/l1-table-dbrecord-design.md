@@ -408,7 +408,21 @@ GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor
 - `gn_table_get`：未找到 -> `GN_OK + out_found=0 + out_len=0`；找到但 cap 不足 -> `GN_E_BUFFER_TOO_SMALL + out_len=required`，不写部分 body；成功 -> `out_len=actual`。
 - `gn_table_put`：固定长度 schema 校验 `body_len == fixedLength`；变长 schema 由 B+ 树引擎按 schema 解析。返回可能变化的新 root 与 inserted。
 - `gn_table_delete`：返回可能变化的新 root 与 deleted；未找到不改变 root。
-- `gn_table_close`：幂等关闭 table 与全部 cursor；之后 table 调用 `GN_E_CLOSED`；`dispose` 后 `GN_E_BAD_HANDLE`。
+- `gn_table_close`：幂等关闭 table 与全部 cursor。**拆卸（close/dispose）无条件成功**，不看 buffer manager 是否还活着：
+  调用方必须能在 `finally`/`Drop` 里无条件拆卸，否则任何一门语言都得自己记管理器的生死才能安全退栈。
+  而**使用**（get/put/delete/iterate/statistics/is_consistent）在死表上必须报错，且两种死法必须可区分
+  （DA80）：
+
+  | 表状态 | 使用类调用 | `gn_table_close` | `gn_table_dispose` |
+  |---|---|---|---|
+  | 打开 | 正常 | `GN_OK` | `GN_OK` |
+  | 已 close | `GN_E_CLOSED` | `GN_OK`（幂等） | `GN_OK` |
+  | 管理器已 close | `GN_E_CLOSED` | `GN_OK` | `GN_OK` |
+  | 管理器已 dispose（表被隐式关闭） | `GN_E_CLOSED` | `GN_OK` | `GN_OK` |
+  | 已 dispose（句柄已被移除） | `GN_E_BAD_HANDLE` | `GN_E_BAD_HANDLE` | `GN_OK`（幂等） |
+
+  `GN_E_CLOSED` 与 `GN_E_BAD_HANDLE` 的区别是「不可用」与「不存在」：能解析到的句柄报前者，
+  已从槽表移除的报后者。管理器被释放时表被隐式关闭而不是被删除，所以仍报 `GN_E_CLOSED`。
 - `gn_table_is_consistent`：monitor 取消 -> `GN_E_CANCELLED`；检查失败 -> `GN_OK + out_consistent=0`，与 Java `isConsistent` 返回 false 一致。
 
 ### 7.4 迭代页

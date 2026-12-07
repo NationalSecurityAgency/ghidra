@@ -342,11 +342,9 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 不证明「没有 Java 也能写这些表」（写入仍由 C1 的链实现承担，M2-lite 只钉了语义），也不证明
 「引擎能独立打开任意 Ghidra 工程」（那是 T2 的门槛，见 `rust-engine-roadmap.md` 阶段 B）。
 
-顺带发现（与本片无关，登记在案）：`cargo test --release` 里
+顺带发现（已裁定，见 DA80）：`cargo test --release` 里
 `tests/table_persistent_engine.rs::default_build_opens_real_empty_table_and_rejects_disposed_bmgr`
-失败于 `assertion failed: matches!(gn_table_close(table), GN_E_BAD_HANDLE | GN_E_CLOSED)`
-（该文件 :128-131）。把本片的测试文件移走再跑，仍失败，所以不是本片引入；原因是
-`table::close_table` 对「已关闭的槽」直接返回 `Ok(())`（`src/db/table.rs`，
-`Some(slot) if slot.generation == generation(table) => { if slot.closed { return Ok(()); } … }`），
-而该用例期望「管理器释放后 close 必须被拒」。两种语义只能选一个，属于表引擎的 ABI 口径问题，
-交回该引擎的负责方决定。
+原本期望「管理器释放后 `gn_table_close` 必须被拒」。裁定结果是**拆卸无条件成功、使用必须报错**：
+`close`/`dispose` 在句柄仍可解析时一律 `GN_OK`，`get/put/…` 在死表上报 `GN_E_CLOSED`（管理器被释放）
+或 `GN_E_BAD_HANDLE`（已被 dispose 移除）。该用例已改为逐状态钉死精确返回码，内核未改；
+完整状态表见 `l1-table-dbrecord-design.md` §7.3。

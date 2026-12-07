@@ -1777,3 +1777,35 @@ M3 剩余：只剩第 4 项（Rust 无 JVM 读库）。第 5 项已复跑：:DB:
 
 ### 状态
 M3 完成；`close` 对已释放管理器是否必须被拒，等表引擎负责方给口径（本片不改）。下一步：阶段 A 收尾评审 + 回写 `STAGE-INDEX`/契约中的 LS-1 状态。
+
+## DA80 「管理器释放后 close 该不该被拒」的裁定（2026-12-08）
+
+### 问题
+`tests/table_persistent_engine.rs::default_build_opens_real_empty_table_and_rejects_disposed_bmgr` 在 master 上失败：它期望「buffer manager 被 dispose 之后 `gn_table_close` 必须返回 `GN_E_BAD_HANDLE`/`GN_E_CLOSED`」，实测返回 `GN_OK`。两种语义只能选一个，本片只能先报上来；用户 m05658「调查一下哪个能对齐到最终目标？技术问题你来定」。
+
+### 事实（实测，临时探针跑完即删）
+| 表状态 | get/put | close | dispose |
+|---|---|---|---|
+| 打开 | `GN_OK` | `GN_OK` | `GN_OK` |
+| 已 close | `GN_E_CLOSED` | `GN_OK` | `GN_OK` |
+| 管理器已 close | `GN_E_CLOSED`（"buffer manager is closed"） | `GN_OK` | `GN_OK` |
+| 管理器已 dispose | `GN_E_CLOSED`（"table is closed"，表被隐式关闭） | `GN_OK` | `GN_OK` |
+| 已 dispose | `GN_E_BAD_HANDLE` | `GN_E_BAD_HANDLE` | `GN_OK` |
+
+即：`close`/`dispose` 只在一种情况下失败——句柄已经从槽表移除（`dispose` 之后）；其余状态一律幂等成功。
+
+### 裁定
+**选「拆卸无条件成功」这一侧，实现不改，测试与文档改。** 理由（按最终目标排序）：
+
+1. **对齐终态的三形态**（DA70–DA74）：引擎将来要被 Java 壳、Rust 进程、以及任意第三方语言调用。拆卸是每个调用方都必须写的收尾动作；若 `close` 在「管理器先死」时失败，任何语言的调用方都得额外记录管理器的生死才能安全退栈——这正是「ABI 不得要求调用方持有引擎内部状态的影子」的反面。
+2. **诚实性并未丢失**：真正的使用错误已经由 `get/put/delete/iterate` 报错（`GN_E_CLOSED`），而且区分「不可用」(`-3`) 与「不存在」(`-100`)。`close` 的返回码不承载正确性信息，它只是收尾确认。
+3. **与既有口径一致**：`dispose` 早就被写成幂等（`l0-abi-draft.md:207`，理由是 Java 的 `dispose()` 允许重复调用）。`close` 与 `dispose` 同为拆卸，不该一个幂等一个不幂等。
+4. 反过来做（close 必须被拒）的代价是：所有 `finally`-风格拆卸都要按状态分支，等于把引擎生命周期泄漏到每个调用点。
+
+### 落地
+- `tests/table_persistent_engine.rs`：该用例改为**逐状态钉死精确返回码**（表见上），顺带删掉了原来 `GN_E_BAD_HANDLE | GN_E_CLOSED` 这种「要么都行」的宽松断言——那正是让这条语义分歧藏了两天的原因。`cargo test --release --offline --test table_persistent_engine` 9/0。
+- `docs/programdb/design/l1-table-dbrecord-design.md` §7.3 把 `gn_table_close` 一条换成上面的状态表。
+- 内核 `src/` **未改**（实现本来就符合这条语义），所以没有牵动其他测试。
+
+### 状态
+已裁定并落库；M3 的全部退出判据不受影响（§11.4 第 5 项的全量非退化现在也干净了）。
