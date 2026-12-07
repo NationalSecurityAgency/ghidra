@@ -48,6 +48,23 @@ class FGImageSaver {
 		this.view = view;
 	}
 
+	boolean saveImage(boolean fullGraph) throws IOException {
+
+		File saveFile = getSaveFile();
+		if (saveFile == null) {
+			return false; // cancelled
+		}
+
+		if (fullGraph) {
+			saveFullGraphToImage(saveFile);
+		}
+		else {
+			saveGraphViewToImage(saveFile);
+		}
+
+		return true;
+	}
+
 	private File getSaveFile() {
 
 		GhidraFileChooser chooser = new GhidraFileChooser(view.getViewComponent());
@@ -64,70 +81,85 @@ class FGImageSaver {
 		return validateImageFile(file);
 	}
 
-	boolean saveGraphViewToImage() throws IOException {
+	private boolean saveGraphViewToImage(File saveFile) throws IOException {
 
-		File saveFile = getSaveFile();
-		if (saveFile == null) {
-			return false; // cancelled
+		GraphComponent<FGVertex, FGEdge, FunctionGraph> gc = view.getGraphComponent();
+		boolean wasShowing = gc.isSatelliteShowing();
+
+		try {
+			// No need to show the satellite in the picture of the graph
+			gc.setSatelliteVisible(false);
+
+			JComponent component = view.getViewComponent();
+			Image graphImage = ImageUtils.createImage(component);
+			ImageUtils.writeFile(graphImage, saveFile);
+		}
+		finally {
+			gc.setSatelliteVisible(wasShowing);
 		}
 
-		JComponent component = view.getViewComponent();
-		Image graphImage = ImageUtils.createImage(component);
-		ImageUtils.writeFile(graphImage, saveFile);
 		return true;
 	}
 
-	boolean saveFullGraphToImage() throws IOException {
-
-		File saveFile = getSaveFile();
-		if (saveFile == null) {
-			return false; // cancelled
-		}
+	private boolean saveFullGraphToImage(File saveFile) throws IOException {
 
 		GraphComponent<FGVertex, FGEdge, FunctionGraph> graphComponent =
 			view.getGraphComponent();
 		GraphViewer<FGVertex, FGEdge> viewer = graphComponent.getPrimaryViewer();
 		Rectangle layoutBounds = GraphViewerUtils.getTotalGraphSizeInLayoutSpace(viewer);
-		Rectangle fullBounds = new Rectangle(0, 0, layoutBounds.width, layoutBounds.height);
+		Dimension fullSize = layoutBounds.getSize();
 
 		// add some padding
-		int padding = 40;
-		fullBounds.x -= padding;
-		fullBounds.y -= padding;
-		fullBounds.width += (2 * padding);
-		fullBounds.height += (2 * padding);
+		int padding = 20;
+		fullSize.width += (2 * padding);
+		fullSize.height += (2 * padding);
 
 		BufferedImage bi =
-			new BufferedImage(fullBounds.width, fullBounds.height, BufferedImage.TYPE_INT_ARGB);
+			new BufferedImage(fullSize.width, fullSize.height, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g2d = bi.createGraphics();
 
 		GraphPerspectiveInfo<FGVertex, FGEdge> oldPerspective = view.generateGraphPerspective();
 		Renderer<FGVertex, FGEdge> graphRenderer = viewer.getRenderer();
-		Vertex<FGVertex, FGEdge> oldVertexRenderer = graphRenderer.getVertexRenderer();
-		Edge<FGVertex, FGEdge> oldEdgeRenderer = graphRenderer.getEdgeRenderer();
 
 		RenderContext<FGVertex, FGEdge> rc = viewer.getRenderContext();
 		MultiLayerTransformer mxform = rc.getMultiLayerTransformer();
 		MutableTransformer lxform = mxform.getTransformer(Layer.LAYOUT);
 		MutableTransformer vxform = mxform.getTransformer(Layer.VIEW);
 
-		FullVertexRenderer fullVertexRenderer = new FullVertexRenderer();
-		FullEdgeRenderer fullEdgeRenderer = new FullEdgeRenderer();
-		graphRenderer.setVertexRenderer(fullVertexRenderer);
-		graphRenderer.setEdgeRenderer(fullEdgeRenderer);
+		// save the current values to restore when we are done
+		Vertex<FGVertex, FGEdge> oldVertexRenderer = graphRenderer.getVertexRenderer();
+		Edge<FGVertex, FGEdge> oldEdgeRenderer = graphRenderer.getEdgeRenderer();
+		double oldltx = lxform.getTranslateX();
+		double oldlty = lxform.getTranslateY();
 
 		try {
-			lxform.setTranslate(0, 0);
-			vxform.setTranslate(0, 0);
+
+			FullVertexRenderer fullVertexRenderer = new FullVertexRenderer();
+			FullEdgeRenderer fullEdgeRenderer = new FullEdgeRenderer();
+			graphRenderer.setVertexRenderer(fullVertexRenderer);
+			graphRenderer.setEdgeRenderer(fullEdgeRenderer);
+
+			// move the layout layer to (0,0) and add some padding
+			double lx = layoutBounds.x;
+			double ly = layoutBounds.y;
+			double tx = -(lx) + padding;
+			double ty = -(ly) + padding;
+			lxform.setTranslate(tx, ty);
+
+			// I don't think the view transform matters if we clear the scaling
+			// vxform.setTranslate(tx, ty);
 			vxform.setScale(1.0, 1.0, new Point(0, 0));
 
 			g2d.setColor(viewer.getBackground());
-			g2d.fillRect(0, 0, fullBounds.width, fullBounds.height);
+			g2d.fillRect(0, 0, fullSize.width, fullSize.height);
 
 			viewer.renderGraph(g2d);
+
 			g2d.dispose();
 		}
 		finally {
+
+			lxform.setTranslate(oldltx, oldlty);
 
 			graphRenderer.setVertexRenderer(oldVertexRenderer);
 			graphRenderer.setEdgeRenderer(oldEdgeRenderer);

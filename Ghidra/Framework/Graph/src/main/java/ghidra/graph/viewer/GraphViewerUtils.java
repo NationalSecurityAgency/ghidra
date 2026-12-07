@@ -35,7 +35,6 @@ import ghidra.graph.GraphAlgorithms;
 import ghidra.graph.viewer.event.mouse.VertexMouseInfo;
 import ghidra.graph.viewer.layout.VisualGraphLayout;
 import ghidra.graph.viewer.shape.GraphLoopShape;
-import ghidra.graph.viewer.vertex.VisualGraphVertexShapeTransformer;
 
 /**
  * This class houses various methods for translating location and size data from the various
@@ -666,48 +665,45 @@ public class GraphViewerUtils {
 		Layout<V, E> layout = viewer.getGraphLayout();
 		Pair<V> pair = layout.getGraph().getEndpoints(e);
 		V startVertex = pair.getFirst();
-		V endVertex = pair.getSecond();
 
 		Point2D startVertexCenter = getVertexCenterPointInGraphSpace(viewer, startVertex);
 		if (startVertexCenter == null) {
 			return null;
 		}
 
-		Point2D endVertexCenter = getVertexCenterPointInGraphSpace(viewer, endVertex);
-		if (endVertexCenter == null) {
-			return null;
-		}
-
-		boolean isLoop = startVertex.equals(endVertex);
 		double startX = (float) startVertexCenter.getX();
 		double startY = (float) startVertexCenter.getY();
-		double endX = (float) endVertexCenter.getX();
-		double endY = (float) endVertexCenter.getY();
-
-		RenderContext<V, E> renderContext = viewer.getRenderContext();
 
 		// translate the edge from 0,0 to the starting vertex point
 		AffineTransform xform = AffineTransform.getTranslateInstance(startX, startY);
-		Shape edgeShape = renderContext.getEdgeShapeTransformer().apply(e);
+		RenderContext<V, E> rc = viewer.getRenderContext();
+		Shape edgeShape = rc.getEdgeShapeTransformer().apply(e);
 
 		// apply the transformations; converting the given shape from model space into graph space
 		return xform.createTransformedShape(edgeShape);
 	}
 
-	@SuppressWarnings({ "rawtypes", "unchecked" })
-	private static <V> Shape getVertexShapeForEdge(V v, Function<? super V, Shape> vertexShaper) {
-		if (vertexShaper instanceof VisualGraphVertexShapeTransformer) {
-			if (v instanceof VisualVertex) {
-				VisualVertex vv = (VisualVertex) v;
+	public static <V, E> Shape getEdgeShapeInLayoutSpace(VisualizationServer<V, E> viewer, E e) {
 
-				// Note: it is a bit odd that we 'know' to use the compact shape here for 
-				// 		 hit detection, but this is how the edge is painted, so we want the 
-				//       view to match the mouse.
-				return ((VisualGraphVertexShapeTransformer) vertexShaper).transformToCompactShape(
-					vv);
-			}
+		Layout<V, E> layout = viewer.getGraphLayout();
+		Pair<V> pair = layout.getGraph().getEndpoints(e);
+		V startVertex = pair.getFirst();
+
+		Point2D startVertexCenter = getVertexCenterPointInLayoutSpace(viewer, startVertex);
+		if (startVertexCenter == null) {
+			return null;
 		}
-		return vertexShaper.apply(v);
+
+		double startX = (float) startVertexCenter.getX();
+		double startY = (float) startVertexCenter.getY();
+
+		// translate the edge from 0,0 to the starting vertex point
+		AffineTransform xform = AffineTransform.getTranslateInstance(startX, startY);
+		RenderContext<V, E> rc = viewer.getRenderContext();
+		Shape edgeShape = rc.getEdgeShapeTransformer().apply(e);
+
+		// apply the transformations; converting the given shape from model space into graph space
+		return xform.createTransformedShape(edgeShape);
 	}
 
 	private static <V, E> Point2D getVertexCenterPointInGraphSpace(VisualizationServer<V, E> viewer,
@@ -819,14 +815,7 @@ public class GraphViewerUtils {
 		Collection<E> edges = theGraph.getEdges();
 
 		Function<V, Rectangle> vertexToBounds = createVertexToBoundsTransformer(viewer);
-
-		if (!layoutUsesEdgeArticulations(layout)) {
-			Rectangle bounds = getBoundsForVerticesInLayoutSpace(vertices, vertexToBounds);
-			return bounds;
-		}
-
-		Function<E, List<Point2D>> edgeToArticulations = e -> e.getArticulationPoints();
-		return getTotalGraphSizeInLayoutSpace(vertices, edges, vertexToBounds, edgeToArticulations);
+		return getTotalGraphSizeInLayoutSpace(viewer, vertices, edges, vertexToBounds);
 	}
 
 	//@formatter:off
@@ -851,12 +840,12 @@ public class GraphViewerUtils {
 	}
 
 	//@formatter:off
-	public static <V extends VisualVertex, E extends VisualEdge<V>> 
+	private static <V extends VisualVertex, E extends VisualEdge<V>> 
 			Rectangle getTotalGraphSizeInLayoutSpace(
+												VisualizationServer<V, E> viewer,
 												Collection<V> vertices,
 												Collection<E> edges,
-												Function<V, Rectangle> vertexToBounds,
-											    Function<E, List<Point2D>> edgeToArticulations) {
+												Function<V, Rectangle> vertexToBounds) {
 	//@formatter:on
 
 		Rectangle vertexBounds = getBoundsForVerticesInLayoutSpace(vertices, vertexToBounds);
@@ -868,21 +857,36 @@ public class GraphViewerUtils {
 
 		for (E e : edges) {
 
-			List<Point2D> articulationPoints = edgeToArticulations.apply(e);
+			Shape edgeShape = getEdgeShapeInLayoutSpace(viewer, e);
+
+			int fudge = 2; // a couple pixels for boundary edges
+			Rectangle bounds = edgeShape.getBounds();
+			int loopMinX = bounds.x - fudge;
+			int loopMinY = bounds.y - fudge;
+			int loopMaxX = bounds.x + bounds.width + fudge;
+			int loopMaxY = bounds.y + bounds.height + fudge;
+			smallestX = Math.min(loopMinX, smallestX);
+			smallestY = Math.min(loopMinY, smallestY);
+			largestX = Math.max(loopMaxX, largestX);
+			largestY = Math.max(loopMaxY, largestY);
+
+			// The old way of checking bounds. Should not need to do this if we have the edge shape.
+			/*
 			for (Point2D point : articulationPoints) {
 				double vertexX = point.getX();
 				double vertexY = point.getY();
-
+			
 				double componentMinX = vertexX - EXTRA_LAYOUT_COLUMN_SPACING / 2;
 				double componentMinY = vertexY - EXTRA_LAYOUT_ROW_SPACING / 2;
 				double componentMaxX = vertexX + EXTRA_LAYOUT_COLUMN_SPACING / 2;
 				double componentMaxY = vertexY + EXTRA_LAYOUT_ROW_SPACING / 2;
-
+			
 				smallestX = Math.min(componentMinX, smallestX);
 				smallestY = Math.min(componentMinY, smallestY);
 				largestX = Math.max(componentMaxX, largestX);
 				largestY = Math.max(componentMaxY, largestY);
 			}
+			*/
 		}
 
 		int width = (int) (largestX - smallestX);

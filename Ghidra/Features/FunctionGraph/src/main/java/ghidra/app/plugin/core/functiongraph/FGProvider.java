@@ -60,7 +60,6 @@ import ghidra.util.datastruct.WeakDataStructureFactory;
 import ghidra.util.datastruct.WeakSet;
 import ghidra.util.exception.AssertException;
 import ghidra.util.task.SwingUpdateManager;
-import ghidra.util.task.TaskLauncher;
 
 public class FGProvider extends VisualGraphComponentProvider<FGVertex, FGEdge, FunctionGraph>
 		implements Navigatable, DomainObjectListener {
@@ -220,26 +219,16 @@ public class FGProvider extends VisualGraphComponentProvider<FGVertex, FGEdge, F
 	}
 
 	private void saveImage(boolean fullGraph) {
-
-		TaskLauncher.launchModal("Preparing to Save Graph Image", tm -> {
-
-			try {
-				FGImageSaver saver = new FGImageSaver(controller.getView());
-				if (fullGraph) {
-					saver.saveFullGraphToImage();
-				}
-				else {
-					saver.saveGraphViewToImage();
-				}
+		try {
+			FGImageSaver saver = new FGImageSaver(controller.getView());
+			if (saver.saveImage(fullGraph)) {
 				setStatusInfo("Saved image file");
 			}
-			catch (IOException e) {
-				Msg.error(this, "Error saving graph image", e);
-				tool.setStatusInfo("Error saving image. See log.", true);
-			}
-
-		});
-
+		}
+		catch (IOException e) {
+			Msg.error(this, "Error saving graph image", e);
+			tool.setStatusInfo("Error saving image. See log.", true);
+		}
 	}
 
 	@Override
