@@ -17,7 +17,7 @@
 |---|---|---|---|---|
 | **L0** | Rust 内核：把存储的字节与页管起来 | 文件格式（`.gbf` / change-map / 版本文件 / 恢复快照）、buffer manager、table storage（B+ 树/页）、字段键表、索引页、`ChainedBuffer`、undo journal、checkpoint、崩溃恢复 | 进行中。表存储/索引页/`ChainedBuffer` 正在按契约单元 UC-C1…UC-C4 下沉；L0 的 G6 已记 FAIL、已知不再修、生产默认关闭 | G0–G8 定义见 `design/l0-buffer-layer-design.md` §5（索引见 `mvp-plan.md:107`），逐门判定见 `MVP-ACCEPTANCE.md`；L0 G6 处置见 `decision-log.md` DA46 与 `design/l1-design.md:146` |
 | **L1** | Java 兼容壳：`db.*` 的公开外观 | `db.*` 公开类与接口、异常外观、参数校验与适配（门面转发到 Rust 内核）；**Java 引擎代码本身保留**，作为差分 oracle、兼容模式与 G6 OFF 基线 | 进行中（B1/B2/B3 已验收；Table/DBRecord 与原生 B+ 树详细设计已批准） | G1–G5、G7、G8 见 `MVP-ACCEPTANCE.md`；G2-sem 8/8 与 G5 10/10 见 `L1-B2-ACCEPTANCE.md`、`L1-B1-ACCEPTANCE.md`；G6 按 DA65 的 6.0 s / 10 % 口径记 PASS |
-| **L2** | **业务域纵向迁移**：按业务域把「表 + manager + 频繁调用它的分析逻辑」作为**一个不可拆的片**一起迁 | 一个切片 = 一个业务域（表结构 + 其 manager/adapter + 该域内频繁调用存储的分析逻辑）。不是「语义层整体重写」，不是「只搬消费循环」，不是「manager 上移」 | **进行中（LS-1 的 M1 / M1b / M1c / M2-lite 已交付：mem 块字节读路径 + `FileBytes` 子块读 + 写路径差分与双向读回；M3 未开工）**（定义已定，判据与顺序见 §3/§4/§4.1） | 每片的验收口径来源见 §4「验收口径来源」列；门禁一律含 G6 回归护栏（DA65 口径，不得退化） |
+| **L2** | **业务域纵向迁移**：按业务域把「表 + manager + 频繁调用它的分析逻辑」作为**一个不可拆的片**一起迁 | 一个切片 = 一个业务域（表结构 + 其 manager/adapter + 该域内频繁调用存储的分析逻辑）。不是「语义层整体重写」，不是「只搬消费循环」，不是「manager 上移」 | **进行中（LS-1 的 M1 / M1b / M1c / M2-lite 已交付：mem 块字节读路径 + `FileBytes` 子块读 + 写路径差分与双向读回；M3 基线已测——内存三张表行已由内核服务，M3 收敛为等价证据与所有权收口，见片设计 §11；M3 主体未开工）**（定义已定，判据与顺序见 §3/§4/§4.1） | 每片的验收口径来源见 §4「验收口径来源」列；门禁一律含 G6 回归护栏（DA65 口径，不得退化） |
 | **未来（反编译切片）** | `docs/stage2/` 的 Java API 兼容壳与 Rust 进程壳 | 反编译器 API 面（`DecompInterface` / `DecompileCallback` / 返回类型）与 `decompile.exe` 的 Rust 进程壳 | 独立路线，进行中 | `docs/stage2/interface-freeze.md`、`docs/stage2/acceptance-report.md` |
 
 > **更新（DA67 追记）**：§1 L2 行状态原为「**未开工**（定义已定，判据与顺序见 §3/§4）」；

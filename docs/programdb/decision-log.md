@@ -1706,3 +1706,19 @@ DA70 把最终目标定为三种部署形态后，留下两个未决：T3 是否
 ### 不动的东西
 
 阶段 A 的当前工作（C2 裁决 → `M3`）不受影响；`LS-n` 编号、`M1`→`M3` 阶段、片完成判据（DA67）不变。
+
+### DA75 M3 的基线：内存表早就在内核里（2026-12-07）
+
+### 证据
+`docs/programdb/evidence/l1-mem/20261207-m3-table-baseline/`（`on.txt`、`off.txt`、`analysis.md`），探针 `Ghidra/Framework/DB/ghidra_scripts/TableReport.java`。
+
+### 事实
+`Memory Blocks` / `Sub Memory Blocks` / `File Bytes` 在 `nativeTable=true` 下已由内核服务（53 表中 48 张内核，剩下 5 张恰好是非长键 schema）。判定谓词 `NativeTableStorage.isWhitelisted`（`:548-553`）只排除 `TableRecord` 自身，不排除内存表，因此这与 `M1` 的开关无关。
+
+### 决定
+1. `M3` 从「把行搬进内核」改为「证明行等价 + 收口所有权边角」（`l2-slice-memory-design.md` §11）。
+2. M3 的第一件工程物是 **D7 trace**，不是引擎改动。
+3. 退出判据以 §11.4 为准，其中「Rust 侧无 JVM 读库」是 DA74 ③ 的落地。
+
+### 不动
+`LS-1` 仍在 `M3` 阶段；§10 的 M2-lite 结论不变；C2 的 D1–D8 不改。

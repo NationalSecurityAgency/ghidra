@@ -1,6 +1,6 @@
 # LS-1 摸底报告：`ghidra.program.database.mem` 字节平面
 
-状态：**已立项；M1 / M1b / M1c / M2-lite 已交付，M3 未开工**（阶段判据与实测见 `l2-slice-memory-design.md` §8–§10）。阶段口径只写 `M1`/`M2`/`M3`；`LS-1` 是编号，只出现在 `docs/programdb/STAGE-INDEX.md` §4 的编号表里。
+状态：**已立项；M1 / M1b / M1c / M2-lite 已交付；M3 基线已测（内存表行已在内核，M3 收敛为等价证据 + 收口，见 `l2-slice-memory-design.md` §11），M3 主体未开工**（阶段判据与实测见 `l2-slice-memory-design.md` §8–§10）。阶段口径只写 `M1`/`M2`/`M3`；`LS-1` 是编号，只出现在 `docs/programdb/STAGE-INDEX.md` §4 的编号表里。
 
 路径前缀约定：`mem/X.java` = `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/X.java`；`t/X.java` = `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/mem/X.java`。
 

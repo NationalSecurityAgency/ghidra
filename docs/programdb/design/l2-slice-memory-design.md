@@ -194,3 +194,49 @@ D8 原文「M2 开始写之前必须先有 C2 设计文档」。裁定为**只�
 
 未做且明确记在这里的：`gn_mem_put_into`（无性能收益）、增量镜像（D13）、`MemoryBlockDB` 分发循环的 Java → 内核迁移（属 M2 原范围，因探针数据而取消）。
 
+
+## §11 M3（表所有权）：基线实测与收敛后的范围
+
+### 11.1 基线（2026-12-07）
+
+方法：探针 `Ghidra/Framework/DB/ghidra_scripts/TableReport.java`（只读；`DBHandle.tables`、`Table.schema`、`Table.nativeStorage`、`Schema.keyType` 都是私有字段，故走反射而不给产品加 API）+ `notepad++.exe`（8,546,288 B）`-import … -noanalysis`，两档只差运行时开关。证据 `evidence/l1-mem/20261207-m3-table-baseline/`。
+
+| 档位 | 表数 | 内核 | Java |
+|---|---|---|---|
+| `nativeTable=false` | 53 | 0 | 53 |
+| `nativeTable=true`（+`nativeManaged`+`nativeBufferMgr`） | 53 | **48** | 5 |
+
+内存的三张表**已经在内核**：`Memory Blocks`（v3 / 7 字段 / 8 行）、`Sub Memory Blocks`（v3 / 6 字段 / 15 行）、`File Bytes`（v0 / 5 字段 / 1 行）。仍留在 Java 的 5 张恰好是非长键 schema：`Calling Conventions`（`ByteField`）、`DataTypeManager` / `Program` / `Properties` / `Property Table`（`StringField`）。
+
+原因在判定谓词本身：`NativeTableStorage.java:548-553` 的 `isWhitelisted` 只排除 `TableRecord` 自己的 schema，其余交给 `DBRecordCodec.isSupported`（长键 + 字段类型 0–7 + 稀疏列 <128）；`MemoryMapDBAdapterV3.java:60-71` 的两个 schema 以 `LongField` 作键、字段是 String/Byte/Long/Int，**从白名单落地那天起就是 native**。
+
+### 11.2 结论：M3 不是「把行搬进内核」
+
+`:83` 把 M3 写成「行所有权下行」，隐含前提是内存表还在 Java。基线证明该前提不成立。M3 的真实剩余是**证明**与**收口**：
+
+| # | 剩余工作 | 为什么必须做 |
+|---|---|---|
+| 1 | **事件 trace（D7）** | 行已在内核，但没有仪器能证明「同一脚本在两种引擎下产生同一串行级事件」。这是 M3 唯一可执行的等价判据。 |
+| 2 | 内存表的**记录级**差分 | M1/M1b/M1c/M2 测的全是字节平面；行级（`putRecord`/`deleteRecord`/`getRecord`/`getRecordCount`/`maximumKey`）从未被测过。 |
+| 3 | **Java 侧所有权假设审计** | `MemoryMapDBAdapterV3.java:79` 自缓存 `memoryBlocks`（`:140` 重建），`MemoryMapDB` 另有内存地址图；这些缓存假定「行是我写的」，内核接管后必须证明不会与内核行漂移。 |
+| 4 | D1/D2/D5/D6 的可执行测试 | C2 的五条决定里，D2（删除不回收）、D5（游标失效）、D6（回滚后可复用 key）目前只存在于文档。 |
+| 5 | 「无 JVM 可读」证据 | DA74 ③ 要求存储片留下证据：Rust 侧直接读库吐出内存行，不经 JVM。 |
+
+### 11.3 trace 的形状（D7 的落地）
+
+事件行写 JSONL，一行一事件，字段固定：`{"t":"<事件>","table":"<表名>","key":<long|null>,"len":<int>,"txn":<int>}`。
+
+- 事件集：`getKey`（分配）、`put`、`delete`、`get`、`iteratorOpen`、`iteratorInvalidate`、`rebuild`、`txnBegin`、`txnEnd`、`rollback`。
+- 开关：`-Dghidra.db.trace=<path>`；未设置时只读一个 `static final boolean`，热路径不分配。
+- 抓点必须在 `Table` / `DBHandle` 层（两种引擎共用这段代码），不能在 `NativeTableStorage` 或 `ChainedBuffer`（那样只看得到一侧）。
+- 判据：同一脚本在 `nativeTable=false` 与 `=true` 下跑出的 trace **逐行相同**（`txn` 允许重编号，但顺序与配平必须一致）。
+
+### 11.4 退出判据（M3）
+
+1. trace 逐行等价（11.2 第 1 项）；
+2. 内存表记录级差分全绿（第 2 项），含 `delete` 后 `getKey` 不复用旧号（D2）、迭代器在写后失效（D5）、事务回滚后 `getKey` 可复用（D6）；
+3. `MemoryMapDBAdapterV3` 的三条写路径（建块/改块/删块）与 `MemoryMapDB.split` 在两种引擎下产出的库可互相读回；
+4. Rust 侧无 JVM 读库吐出 `Memory Blocks` 行，与 Java 侧导出一致（第 5 项）；
+5. `:DB:test`、`:SoftwareModeling:test` 不退化（后者基线 1072 tests / 3 已知 Sleigh 失败）。
+
+1–2 是 M3 的主体完成；3–5 是片的完成判据。
