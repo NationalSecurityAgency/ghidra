@@ -47,6 +47,11 @@ import ghidra.util.task.TaskMonitor;
  * and the exception. The switch is sampled when a memory map is constructed, so the two paths
  * cannot share one map and the test opens two.
  * <p>
+ * A {@code FileBytes} span is never routed to the kernel: its bytes do not belong to the block's
+ * chain, so the gate in {@code MemoryBlockDB.canRouteToNative} refuses every read that reaches
+ * such a span. The kernel therefore never counts a file-bytes byte here, and the file-bytes reads
+ * are held to the Java path by the differential assertion rather than by the counter.
+ * <p>
  * The corpus is fixed ({@code new Random(20261207L)}, 300 rounds) so a failure names one round
  * that can be rebuilt exactly. Everything the Java path decides on its own is asserted against
  * the sub-block layout rather than against the other path: a read past the block end and a
@@ -174,7 +179,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		int zeroLength = 0;
 		int clamped = 0;
 		int uninitializedRefused = 0;
-		int fileBytesFallback = 0;
+		int fileBytesJavaReads = 0;
 		int servedNatively = 0;
 		int bitMappedPastZero = 0;
 
@@ -254,7 +259,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 					assertUntouchedTail(message, javaDst, dstOff + expected);
 					assertUntouchedTail(message, nativeDst, dstOff + expected);
 					if (spec.touches(KIND_FILE_BYTES, offset, windowEnd)) {
-						fileBytesFallback++;
+						fileBytesJavaReads++;
 					}
 					else {
 						servedNatively++;
@@ -382,10 +387,14 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		}
 
 		/*
-		 * The kernel counts the file-bytes bytes it refuses, and nothing else. The expected count
-		 * is accumulated here from the block layouts, not read back from the kernel.
-		 */		assertEquals("the kernel must have counted exactly the file-bytes bytes the candidate reads covered",
-			nativeHitsBefore + expectedFileBytesHits, view.fileBytesHits(nativeSide.mgr));
+		 * The kernel counts nothing at all. A read that reaches a file-bytes span is refused by
+		 * the Java gate before any downcall, so not one file-bytes byte can reach the counter.
+		 * The expected count is accumulated here from the block layouts, not read back from the
+		 * kernel; with the gate in place that model is zero for every read above.
+		 */
+		assertEquals("the model must expect no file-bytes hit at all", 0L, expectedFileBytesHits);
+		assertEquals("no file-bytes byte may reach the kernel, so its counter must not move",
+			nativeHitsBefore, view.fileBytesHits(nativeSide.mgr));
 		if (javaSide.mgr != nativeSide.mgr) {
 			assertEquals("the java map must never reach the kernel", javaHitsBefore,
 				view.fileBytesHits(javaSide.mgr));
@@ -398,11 +407,13 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		 * so the next read the gate routes to the kernel is refused there. That is a fault, not an
 		 * expected gap, so the block latches itself unusable and answers from the Java path. What
 		 * the caller sees must be exactly what the Java map answers, and the process-wide counter
-		 * must move once - a latched block must not warn on every later read.
+		 * must move once - a latched block must not warn on every later read. The fixture holds
+		 * buffer spans only: a file-bytes span anywhere in the read window would keep the read in
+		 * Java, and the drop would then have nothing to be observed on.
 		 */
 		List<Span> faultSpans = Arrays.asList(
 			new Span(KIND_BUFFER, 32, filled(32), -1),
-			new Span(KIND_FILE_BYTES, 32, filled(32), -1),
+			new Span(KIND_BUFFER, 32, filled(32), -1),
 			new Span(KIND_BUFFER, 32, filled(32), -1));
 		Spec faultSpec = new Spec(faultSpans, new byte[SOURCE_LEN]);
 		MemoryBlockDB faultJava = materialize(javaSide, faultSpec,
@@ -439,7 +450,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		String stats = "rounds=" + ROUNDS + " kinds=" + kindRounds + " outOfRange=" + outOfRange +
 			" pastEnd=" + pastEnd + " destinationTooSmall=" + destinationTooSmall + " zeroLength=" +
 			zeroLength + " clamped=" + clamped + " uninitializedRefused=" + uninitializedRefused +
-			" fileBytesFallback=" + fileBytesFallback + " servedNatively=" + servedNatively +
+			" fileBytesJavaReads=" + fileBytesJavaReads + " servedNatively=" + servedNatively +
 			" bitMappedPastZero=" + bitMappedPastZero +
 			" widenedZeroLengthUninitialized=" + widenedUninitializedSpans + " faults=" +
 			faultsRecorded +
@@ -456,8 +467,8 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			outOfRange >= 10);
 		assertTrue("the corpus must exercise an uninitialized span: " + stats,
 			uninitializedRefused >= 20);
-		assertTrue("the corpus must exercise a file-bytes fallback: " + stats,
-			fileBytesFallback >= 20);
+		assertTrue("the corpus must exercise a file-bytes read that stays in Java: " + stats,
+			fileBytesJavaReads >= 20);
 		assertTrue("the corpus must reach a bit-mapped span that does not start at offset 0: " +
 			stats, bitMappedPastZero >= 5);
 		assertEquals("every round must run the past-the-end probe", ROUNDS, pastEnd);
@@ -533,6 +544,74 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			javaDst);
 		assertArrayEquals(message + ": the native batch read must equal the native one-by-one reads",
 			nativeOneByOne, nativeDst);
+	}
+
+	/**
+	 * A block that carries a {@code FileBytes} span is never handed to the kernel for a read that
+	 * reaches that span: the kernel holds no bytes for it, so routing such a read would pay one
+	 * downcall and one {@code -12} refusal before the Java read that answers anyway. This pins
+	 * the three consequences of the gate on one fixed block: the bytes a {@code FileBytes} span
+	 * answers are the ones the Java map answers and the ones the file was created from, the
+	 * kernel's file-bytes counter never moves, and no image is pushed for the block.
+	 */
+	@Test
+	public void testFileBytesSpanIsNotRoutedToTheKernel() throws Exception {
+		byte[] fileBytesData = new byte[64];
+		for (int i = 0; i < fileBytesData.length; i++) {
+			fileBytesData[i] = (byte) (0x40 + i);
+		}
+		byte[] head = filled(16, (byte) 0x11);
+		List<Span> spans = Arrays.asList(
+			new Span(KIND_BUFFER, 16, head, -1),
+			new Span(KIND_FILE_BYTES, 64, fileBytesData, -1),
+			new Span(KIND_BUFFER, 16, filled(16, (byte) 0x22), -1));
+		Spec spec = new Spec(spans, randomBytes(new Random(7331L), SOURCE_LEN));
+		long slot = BASE + (ROUNDS + 2) * STRIDE;
+		MemoryBlockDB javaBlock = materialize(javaSide, spec, address(slot),
+			address(slot + SOURCE_OFFSET), "fb-j");
+		MemoryBlockDB nativeBlock = materialize(nativeSide, spec, address(slot),
+			address(slot + SOURCE_OFFSET), "fb-n");
+
+		long hitsBefore = view.fileBytesHits(nativeSide.mgr);
+
+		// a window entirely inside the FileBytes span, at 19..39 of the block
+		byte[] insideJava = sentinel(20);
+		byte[] insideNative = sentinel(20);
+		assertEquals("a read inside the FileBytes span (java path)", 20,
+			javaBlock.getBytes(19, insideJava, 0, 20));
+		assertEquals("a read inside the FileBytes span (native path)", 20,
+			nativeBlock.getBytes(19, insideNative, 0, 20));
+		assertArrayEquals("a FileBytes read must answer what the java path answers", insideJava,
+			insideNative);
+		assertArrayEquals("a FileBytes read must answer the bytes the file was created from",
+			Arrays.copyOfRange(fileBytesData, 3, 23), insideNative);
+
+		// a window that starts in the buffer span and crosses into the FileBytes span
+		byte[] crossingJava = sentinel(16);
+		byte[] crossingNative = sentinel(16);
+		assertEquals("a read crossing into the FileBytes span (java path)", 16,
+			javaBlock.getBytes(8, crossingJava, 0, 16));
+		assertEquals("a read crossing into the FileBytes span (native path)", 16,
+			nativeBlock.getBytes(8, crossingNative, 0, 16));
+		assertArrayEquals("a crossing read must answer what the java path answers", crossingJava,
+			crossingNative);
+		byte[] crossingExpected = new byte[16];
+		System.arraycopy(head, 8, crossingExpected, 0, 8);
+		System.arraycopy(fileBytesData, 0, crossingExpected, 8, 8);
+		assertArrayEquals("a crossing read must answer head bytes then file bytes",
+			crossingExpected, crossingNative);
+
+		// the single-byte probe getByte makes on its own
+		assertEquals("a single FileBytes byte must come from the java path", fileBytesData[40],
+			nativeBlock.getByte(16 + 40));
+
+		assertEquals("a FileBytes read must not be counted by the kernel", hitsBefore,
+			view.fileBytesHits(nativeSide.mgr));
+		assertEquals("a gated read is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
+		assertTrue("no image may be pushed for a block every read of which is gated",
+			view.getInto(nativeSide.mgr, (int) nativeBlock.getID(), 0, new byte[1], 0, 1) < 0);
+		assertEquals("a gated read must not latch a fault code", 0,
+			nativeBlock.getNativeFaultCode());
 	}
 
 	/* ==================== assertions ==================== */
@@ -777,14 +856,15 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 
 		/**
 		 * The number of file-bytes bytes the kernel counts for a candidate read of {@code len}
-		 * bytes at {@code offset}, modelled from the block layout: no count when the switch is off
-		 * or the read cannot reach the kernel, the overlapping file-bytes bytes when it can and
-		 * does (the kernel counts them and then refuses the read), and nothing when the read
-		 * touches a span the gate already refuses.
+		 * bytes at {@code offset}, modelled from the block layout: none, ever. A file-bytes span
+		 * is not served by the kernel and the gate refuses a read that reaches one before any
+		 * downcall, so neither the bytes nor a refusal can be counted. The signatures of the
+		 * switched-off map and of the reads the gate refuses are kept explicit, because they are
+		 * the two ways a zero here could otherwise be the wrong zero.
 		 * @param offset requested offset within the block
 		 * @param len requested length
 		 * @param nativeOn whether the map was opened with the switch on
-		 * @return the expected increment of the kernel's file-bytes counter
+		 * @return the expected increment of the kernel's file-bytes counter, which is always zero
 		 */
 		long fileBytesHits(long offset, int len, boolean nativeOn) {
 			if (!nativeOn || len <= 0 || offset < 0 || offset >= blockLen) {
@@ -795,22 +875,8 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 				// the block itself never qualifies: the gate looks at the first span only
 				return 0;
 			}
-			long end = offset + Math.min(len, blockLen - offset);
-			long hits = 0;
-			for (int i = 0; i < spans.size(); i++) {
-				Span span = spans.get(i);
-				long spanEnd = offsets[i] + span.len;
-				if (offsets[i] >= end || spanEnd <= offset) {
-					continue;
-				}
-				if (!isInitializedKernelSpan(span)) {
-					return 0; // the range gate refuses the whole read before the kernel sees it
-				}
-				if (span.kind == KIND_FILE_BYTES) {
-					hits += Math.min(spanEnd, end) - Math.max(offsets[i], offset);
-				}
-			}
-			return hits;
+			// a read that reaches a file-bytes span is refused by the gate, never by the kernel
+			return 0;
 		}
 
 		private static boolean isInitializedKernelSpan(Span span) {
@@ -936,8 +1002,12 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 	}
 
 	private static byte[] filled(int size) {
+		return filled(size, (byte) 0x7e);
+	}
+
+	private static byte[] filled(int size, byte value) {
 		byte[] bytes = new byte[size];
-		Arrays.fill(bytes, (byte) 0x7e);
+		Arrays.fill(bytes, value);
 		return bytes;
 	}
 

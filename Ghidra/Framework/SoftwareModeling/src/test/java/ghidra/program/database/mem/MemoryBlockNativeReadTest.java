@@ -157,12 +157,14 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A read that touches a {@code FileBytes} span is refused by the kernel with
-	 * {@code -12} after counting the bytes it would have needed. That code is the expected
-	 * gap, not a fault: the bytes come back from Java and no fallback warning is counted.
+	 * A read that reaches a {@code FileBytes} span never goes to the kernel: the kernel holds no
+	 * bytes for such a span, so the gate keeps the read on the Java path instead of paying a
+	 * downcall and a {@code -12} refusal before the read that answers anyway. The bytes must be
+	 * the ones the Java path answers, the kernel's file-bytes counter must not move, and no image
+	 * may be pushed for the block.
 	 */
 	@Test
-	public void testFileBytesSpanIsCountedAndFallsBackQuietly() throws Exception {
+	public void testFileBytesSpanIsNotRoutedToTheKernel() throws Exception {
 		mem = openMemory(true);
 		FileBytes fileBytes = mem.createFileBytes("joined.bytes", 0, 16,
 			new ByteArrayInputStream(sequence(0x40, 16)), TaskMonitor.DUMMY);
@@ -179,18 +181,27 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		long hitsBefore = view.fileBytesHits(mgr);
 		byte[] actual = new byte[32];
 		assertEquals(32, joined.getBytes(0, actual, 0, actual.length));
-		assertArrayEquals(expected, actual);
-		assertTrue("a FileBytes span must be counted, not hidden",
-			view.fileBytesHits(mgr) > hitsBefore);
-		assertEquals("an expected gap is not a fallback fault", 0L,
-			MemoryMapDB.getMemFallbackWarnings());
+		assertArrayEquals("a FileBytes read must answer what the java path answers", expected,
+			actual);
+		assertEquals("a FileBytes read must not reach the kernel: its counter must not move",
+			hitsBefore, view.fileBytesHits(mgr));
+		assertEquals("a gated read is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
+		// that read was the one that would have pushed the image: the kernel was never asked, so
+		// it does not know this block
+		assertTrue("a FileBytes read must not push a sub-block image",
+			view.getInto(mgr, blockId(joined), 0, new byte[32], 0, 32) < 0);
 
-		// a read entirely inside the buffer span must not be counted as a gap
-		long hitsAfter = view.fileBytesHits(mgr);
+		// the same span one byte at a time
+		assertEquals((byte) 0x40, joined.getByte(0));
+		assertEquals((byte) 0x4f, joined.getByte(15));
+		assertEquals("no FileBytes byte may reach the kernel", hitsBefore, view.fileBytesHits(mgr));
+
+		// a read entirely inside the buffer span is still served, and is not counted
 		byte[] tail = new byte[16];
 		assertEquals(16, joined.getBytes(16, tail, 0, tail.length));
 		assertArrayEquals(filled(16, (byte) 0x5a), tail);
-		assertEquals(hitsAfter, view.fileBytesHits(mgr));
+		assertEquals("a served buffer read must not be counted", hitsBefore,
+			view.fileBytesHits(mgr));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
@@ -210,9 +221,10 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertEquals((byte) 0x77, mixed.getByte(8));
 		assertEquals(hitsBefore, view.fileBytesHits(mgr));
 
-		// FileBytes segment: the kernel counts the gap and Java answers
+		// FileBytes segment: the gate keeps the read in Java, so nothing reaches the kernel
 		assertEquals((byte) 0x40, mixed.getByte(0));
-		assertTrue(view.fileBytesHits(mgr) > hitsBefore);
+		assertEquals("a FileBytes read must not reach the kernel", hitsBefore,
+			view.fileBytesHits(mgr));
 
 		// uninitialized segment: Java's exception, and the kernel is never asked
 		long hitsAfterFileBytes = view.fileBytesHits(mgr);

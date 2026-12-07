@@ -558,8 +558,8 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * Returns whether a range may be served by the kernel.  A span that is uninitialized or
 	 * mapped forces the Java path: the kernel answers an uninitialized span with zeros, which is
 	 * not what the Java path reports, and a mapped span reads through this memory map instead of
-	 * through a buffer.  A file-bytes span is allowed to go to the kernel, because the kernel
-	 * counts those bytes as a gap and refuses the read, which is the expected answer.
+	 * through a buffer.  A file-bytes span also forces the Java path: the kernel holds no bytes
+	 * for it, so routing the read would only pay a downcall and a refusal before the Java read.
 	 * 
 	 * @param offset offset of the read within this block
 	 * @param len length of the read
@@ -576,7 +576,8 @@ public class MemoryBlockDB implements MemoryBlock {
 			if (subBlock.getStartingOffset() >= end) {
 				break;
 			}
-			if (subBlock.isMapped() || !subBlock.isInitialized()) {
+			if (subBlock.isMapped() || !subBlock.isInitialized() ||
+				subBlock instanceof FileBytesSubMemoryBlock) {
 				return false;
 			}
 		}
