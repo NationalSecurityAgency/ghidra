@@ -190,3 +190,14 @@ exit 1
 - 运行环境为 **2026-11-26 发行版布局 + 合并后的 DB/SoftwareModeling/DLL**，不是主仓
   dev 布局；主仓当时有并发 Gradle 任务，隔离运行避免互相覆盖。**同一 DLL 的多个路径
   副本会被 Windows 视为不同模块，句柄不互通**；harness 固定为单一路径。
+
+## 新栈前置（登记，不在 M1 硬做）
+
+1. **表语义契约**：新表实现必须自己保证 `getKey()` 的键分配、`rebuild()` 的全表扫描与
+   maxKey/`recordCount` 写回、记录计数持久化；不得依赖 Java `Table` 门面的现有实现。
+   同时复核 `Table.rebuild()` 中 maxKey 比较方向（当前保存较小键，见上节第 1 条）。
+2. **引擎侧判据**：若 M3 需要证明引擎内部等价，必须由引擎侧 trace 或引擎内部 JUnit 提供；
+   `Table` 级 `TraceSink` 与本次行快照都只到适配器/可观察结果层。
+3. **唯一白名单裁决点**：新栈的 schema/键类型资格判断应收敛到
+   `NativeTableStorage.isWhitelisted`，code 层不得再生一套。
+4. **`TableFactory` 三文件**：本仓与全部本地分支均不存在，归属判定待提供路径/分支。
