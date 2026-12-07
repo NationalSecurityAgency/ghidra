@@ -407,7 +407,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public AddressSetView addInstructions(InstructionSet instructionSet, boolean overwrite) {
 		AddressSet set = new AddressSet();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			creatingInstruction = true;
 
 			HashSet<Address> skipDelaySlots = new HashSet<>();
@@ -616,7 +616,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			MemBuffer memBuf, ProcessorContextView context, int length)
 			throws CodeUnitInsertionException {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			creatingInstruction = true;
 			int forcedLengthOverride = InstructionDB.checkLengthOverride(length, prototype);
 			if (length == 0) {
@@ -754,7 +754,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	private void deleteAddressRange(Address start, Address end, boolean keepComments,
 			TaskMonitor monitor) throws CancelledException {
 		boolean success = false;
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			monitor.checkCancelled();
 			instAdapter.deleteRecords(start, end);
 			monitor.checkCancelled();
@@ -797,7 +797,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	@Override
 	public void moveAddressRange(Address fromAddr, Address toAddr, long length, TaskMonitor monitor)
 			throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Address start = fromAddr;
 			Address newStart = toAddr;
 			Address newEnd = newStart.add(length - 1);
@@ -844,7 +844,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * exist
 	 */
 	public CodeUnit getCodeUnitAfter(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			CodeUnit cu = getCodeUnitContaining(addr);
 			if (cu != null) {
 				addr = cu.getMaxAddress();
@@ -921,7 +921,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * exist
 	 */
 	public CodeUnit getCodeUnitBefore(Address address) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			AddressIterator it = program.getMemory().getAddresses(address, false);
 			Address addr = null;
 			if (it.hasNext()) {
@@ -963,7 +963,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		if (cu != null) {
 			return cu;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord dataRec = dataAdapter.getRecordBefore(address);
 			DBRecord instRec = instAdapter.getRecordBefore(address);
 
@@ -1234,7 +1234,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			return (cu instanceof InstructionDB instruction) ? instruction : null;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = instAdapter.getRecord(addr);
 			return cache.getInstruction(rec);
 		}
@@ -1264,7 +1264,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			return null;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = dataAdapter.getRecord(addr);
 			return cache.getData(rec);
 		}
@@ -1283,7 +1283,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * does not exist
 	 */
 	public Instruction getInstructionBefore(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = instAdapter.getRecordBefore(addr);
 			return cache.getInstruction(rec);
 		}
@@ -1301,7 +1301,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * does not exist
 	 */
 	public Instruction getInstructionAfter(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = instAdapter.getRecordAfter(addr);
 			return cache.getInstruction(rec);
 		}
@@ -1335,7 +1335,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * instruction does not exist
 	 */
 	public Instruction getInstructionContaining(Address address, boolean usePrototypeLength) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Instruction instr = getInstructionAt(address);
 			if (instr != null) {
 				return instr;
@@ -1445,7 +1445,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * @return the defined data after the specified address, null if a defined data does not exist
 	 */
 	public Data getDefinedDataAfter(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = dataAdapter.getRecordAfter(addr);
 			return cache.getData(rec);
 		}
@@ -1464,7 +1464,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * @return the defined data before the specified address, null if a defined data does not exist
 	 */
 	public Data getDefinedDataBefore(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = dataAdapter.getRecordBefore(addr);
 			return cache.getData(rec);
 		}
@@ -1485,7 +1485,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * @return the defined data containing the address, null if a defined data does not exist
 	 */
 	public Data getDefinedDataContaining(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Data data = getDefinedDataAt(addr);
 			if (data != null) {
 				return data;
@@ -1503,7 +1503,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 
 	public AddressSetView getUndefinedRanges(AddressSetView set, boolean initializedMemoryOnly,
 			TaskMonitor monitor) throws CancelledException {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 
 			monitor = TaskMonitor.dummyIfNull(monitor);
 			Memory mem = program.getMemory();
@@ -1820,7 +1820,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			throws CodeUnitInsertionException {
 
 		DataDB data = null;
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 
 			if (dataType instanceof BitFieldDataType) {
 				throw new CodeUnitInsertionException("Bitfields not supported for Data");
@@ -1914,7 +1914,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * @param data the data object to be updated
 	 */
 	public void updateDataReferences(Data data) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			refManager.removeAllReferencesFrom(data.getMinAddress(), data.getMinAddress());
 			addDataReferences(data, new ArrayList<Address>());
 		}
@@ -2036,7 +2036,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public void clearComments(Address start, Address end) {
 		AddressRange.checkValidRange(start, end);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			try {
 				addCommentHistoryRecords(start, end);
 			}
@@ -2136,7 +2136,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	public void clearCodeUnits(Address start, Address end, boolean clearContext,
 			TaskMonitor monitor) throws CancelledException {
 		AddressRange.checkValidRange(start, end);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			// Expand range to include any overlapping or delay-slotted instructions
 			CodeUnit cu = getCodeUnitContaining(start);
 			if (cu != null) {
@@ -2379,7 +2379,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 */
 	public void checkContextWrite(Address start, Address end) throws ContextChangeException {
 		AddressRange.checkValidRange(start, end);
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (!contextLockingEnabled || creatingInstruction ||
 				!program.getMemory().contains(start, end)) {
 				return;
@@ -2473,7 +2473,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * @throws CancelledException if cancelled
 	 */
 	public void clearData(Set<Long> dataTypeIDs, TaskMonitor monitor) throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			List<Address> toClear = new ArrayList<>();
 			RecordIterator it = dataAdapter.getRecords();
 			while (it.hasNext()) {
@@ -2539,7 +2539,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			return null;
 		}
 		Address start = address.next();
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord dataRec = null;
 			DBRecord instRec = null;
 			try {
@@ -2552,15 +2552,19 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				program.dbError(e);
 				return null;
 			}
-			if (dataRec == null && instRec == null) {
-				return null;
-			}
+
 			if (dataRec == null) {
+				if (instRec == null) {
+					return null;
+				}
+
 				return addrMap.decodeAddress(instRec.getKey());
 			}
+
 			if (instRec == null) {
 				return addrMap.decodeAddress(dataRec.getKey());
 			}
+
 			Address dataAddr = addrMap.decodeAddress(dataRec.getKey());
 			Address instAddr = addrMap.decodeAddress(instRec.getKey());
 			if (dataAddr.compareTo(instAddr) < 0) {
@@ -2576,7 +2580,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	private void moveDefinedCodeUnits(Address startAddr, Address newStartAddr, long length,
 			TaskMonitor monitor) throws IOException, CancelledException {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Address endAddr = startAddr.add(length - 1);
 
 			monitor.checkCancelled();
@@ -2822,7 +2826,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	}
 
 	int getLength(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return lengthMgr.getInt(addr);
 		}
 		catch (NoValueException e) {
@@ -2874,7 +2878,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 
 	@Override
 	public void invalidateCache(boolean all) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			cache.invalidate();
 			lengthMgr.invalidate();
 			protoMgr.clearCache();
@@ -2907,7 +2911,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			newFallThroughRef.getReferenceType() != RefType.FALL_THROUGH) {
 			throw new IllegalArgumentException("invalid reftype");
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			InstructionDB instr = getInstructionAt(addrMap.getKey(fromAddr, false));
 			if (instr == null) {
 				// Do not allow fallthrough ref without instruction
@@ -2989,7 +2993,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * @throws IllegalArgumentException if type is not one of the types of comments supported
 	 */
 	public void setComment(Address address, CommentType commentType, String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			CodeUnit cu = getCodeUnitAt(address);
 			if (cu != null) {
 				cu.setComment(commentType, comment);
@@ -3062,7 +3066,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	 * @return zero length array if no history exists
 	 */
 	public CommentHistory[] getCommentHistory(Address addr, CommentType commentType) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			// records are sorted by date ascending						
 			List<DBRecord> allRecords = getHistoryRecords(addr, commentType);
 
@@ -3137,7 +3141,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	}
 
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			RecordIterator it = dataAdapter.getRecords();
 			while (it.hasNext()) {
 				DBRecord rec = it.next();

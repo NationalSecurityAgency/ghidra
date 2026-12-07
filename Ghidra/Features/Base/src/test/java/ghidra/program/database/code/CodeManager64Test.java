@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -32,8 +32,6 @@ import ghidra.util.task.TaskMonitor;
 
 /**
  * Test the code manager portion of listing.
- *
- *
  */
 public class CodeManager64Test extends AbstractGenericTest {
 
@@ -42,14 +40,6 @@ public class CodeManager64Test extends AbstractGenericTest {
 	private Program program;
 	private Memory mem;
 	private int transactionID;
-
-	/**
-	 * Constructor for CodeManagerTest.
-	 * @param arg0
-	 */
-	public CodeManager64Test() {
-		super();
-	}
 
 	@Before
 	public void setUp() throws Exception {
@@ -268,71 +258,4 @@ public class CodeManager64Test extends AbstractGenericTest {
 	private Address addr(long l) {
 		return space.getAddress(l);
 	}
-
-//	private void addBlocks() throws Exception {
-//		File ramblockoneFile = findTestDataFile("ramblockone");
-//		File ramblocktwoFile = findTestDataFile("ramblocktwo");
-//		File ramblockthreeFile = findTestDataFile("ramblockthree");
-//
-//		FileInputStream fis1 = new FileInputStream(ramblockoneFile);
-//		FileInputStream fis2 = new FileInputStream(ramblocktwoFile);
-//		FileInputStream fis3 = new FileInputStream(ramblockthreeFile);
-//
-//		byte[] bytesOne = new byte[(int) ramblockoneFile.length()];
-//		byte[] bytesTwo = new byte[(int) ramblocktwoFile.length()];
-//		byte[] bytesThree = new byte[(int) ramblockthreeFile.length()];
-//
-//		DataInputStream dis = new DataInputStream(fis1);
-//		boolean done = false;
-//		int i = 0;
-//
-//		while (!done) {
-//			try {
-//				bytesOne[i] = dis.readByte();
-//				i++;
-//			}
-//			catch (EOFException e) {
-//				done = true;
-//			}
-//		}
-//		fis1.close();
-//
-//		done = false;
-//		dis = new DataInputStream(fis2);
-//		i = 0;
-//
-//		while (!done) {
-//			try {
-//				bytesTwo[i] = dis.readByte();
-//				i++;
-//			}
-//			catch (EOFException e) {
-//				done = true;
-//			}
-//		}
-//		fis2.close();
-//
-//		done = false;
-//		dis = new DataInputStream(fis3);
-//		i = 0;
-//
-//		while (!done) {
-//			try {
-//				bytesThree[i] = dis.readByte();
-//				i++;
-//			}
-//			catch (EOFException e) {
-//				done = true;
-//			}
-//		}
-//		fis3.close();
-//		TaskMonitor m = TaskMonitor.DUMMY;
-//		mem.createInitializedBlock("B1", addr(1000), new ByteArrayInputStream(bytesOne),
-//			bytesOne.length, m, false);
-//		mem.createInitializedBlock("B2", addr(10000), new ByteArrayInputStream(bytesTwo),
-//			bytesTwo.length, m, false);
-//		mem.createInitializedBlock("B3", addr(0x21000), new ByteArrayInputStream(bytesThree),
-//			bytesThree.length, m, false);
-//	}
-
 }
