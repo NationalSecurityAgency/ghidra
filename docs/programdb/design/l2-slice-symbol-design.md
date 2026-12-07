@@ -52,23 +52,34 @@
 | 6 | 契约里的 L2 条款（本文 §7 提出一行 LS-3 登记） | ✘ 立项时写入 |
 | 7 | **记录编码面清单**（`Symbols` 15 个字段里哪些是稀疏列、`RBTree`/`RangeMap` 节点的编码） | ✘ M1 第一件事 |
 
-## 4 三个阶段（与 `LS-1` 同构）
+## 4 三个阶段（2026-12-08 收缩后）
 
-**M1 只读路径 + 证据**
-- `SymbolManager` 的取数路径下沉到内核行：按 id（`getSymbol(id)`）、按地址（`getSymbols(Address)`）、按名字（`getSymbols(String)`）。
-- 开关 `ghidra.db.nativeSymbol.enabled`（与 `nativeBufferMgr`/`nativeManaged`/`nativeTable`/`nativeMem` 同一命名与默认关闭约定），带回退计数。
-- 语料闸门：全分析程序上把 `Symbols` 全量遍历一遍，与 Java 逐行相同（用 D7 trace 的 `[TBL]` + 行事件双口径）。
+原计划把本片写成「`M1` 取数下沉 → `M2` 写路径 → `M3` 所有权」。实测推翻了这个前提：
+`Symbols` / `Label History` 的行**本来已由内核表引擎服务**（ON 腿 `engine=native`，两引擎行摘要逐字节相同，§9.9），
+而符号路径只占已采样 CPU 的 **8.1%**、其中索引 **4.1%**（§9.11）。所以本片收缩成「证据收口 + 债务记账」。
 
-**M2 写路径**
-- 符号的创建 / 改名 / 删除 / 移动都落在 `db.Table.putRecord`/`deleteRecord`，**已经在内核**，故 M2 与 `LS-1` 的 `M2-lite` 同形：
-  不新增写 FFI，只钉「写后语义」——`DbCache` 必须在写完成后失效（对应 `LS-1` 的 D12：`countAllocatedDataNodes()` 写完才变，镜像留旧窗口会读到写前字节）。
-- 用 D7 驱动风格（`MemTableTraceDriver` 同款）建确定性序列：建符号 → 改名 → 移址 → 删符号 → 回滚，两引擎 trace 逐字节相同。
+**`M1` 证据（完成，2026-12-08）**
+- 消费者清单（§9.7）、表结构/稀疏编码（§9.1、§9.8）、缓存失效面（§9.3）、历史写入点（§9.4）、区间表（§9.5）。
+- 两引擎行等价骨架（§9.9，`SymbolTraceDriver` + 摘要）。
+- 跨引擎读回**已完成**（证据 `evidence/l1-mem/20261208-symbol-xread/analysis.md`）：
+  Java 引擎写出的库与 Native 引擎写出的库，分别被 Java 引擎、Native 引擎、无 JVM 的 `dbdump` 读回，
+  `Symbols` 五次观测的行数与 `keyfnv`/`bodyfnv` 全部相同（11484 / `cf857e6e0f3ff0ed` / `ad6b9c7ab1379089`，双向）；
+  `Label History` 只在两个库之间因 `Date`/`User` 列不同而不同（§9.9 已登记的口径）。
+- 热查询覆盖：由消费者清单（§9.7）与 JFR 采样（§9.11）共同给出——前三条入口合计占符号调用的 84%，没有未被计数的热路径。
+- 方法学限制（本片的高级证据都受它约束）：headless 跑脚本**不会**把改动落盘，
+  脚本里调用 `currentProgram.save(...)` 抛 `ghidra.util.ReadOnlyException: File is read-only`
+  （`Ghidra/Framework/Project/src/main/java/ghidra/framework/model/DomainObject.java:155`），
+  所以跨引擎读回只能用「导入本身就落盘」的库。
 
-**M3 表所有权 + 证据**
-- 记录级差分（JUnit）：两引擎同一确定性负载各自存盘重开，按 key 比对 `Symbols` / `Label History` 行。
-- `DbCache` 身份语义审计：谁依赖「同一个 `SymbolDB` 实例」——这是本片的核心风险（见 §6）。
-- `Label History` 写入差分：改名/删除必须产生与 Java 相同的历史行（含 `LabelHistoryAdapter` 的时间戳与 `UserID` 列）。
-- 无 JVM 证据：`dbdump --tables Symbols` 的输出版与 Java oracle 逐字节相同（工具已就绪，只需一句比对）。
+**`M2` 写语义与口径（薄）**
+- 符号写入本就落在 `db.Table.putRecord`/`deleteRecord`（内核），不新增写 FFI。
+- 只钉两件事：写后 `DbCache` 失效的时机（`invalidateCache(boolean all)` 现状是全清，§9.3 补记）；
+  `Label History` 的 `User`/`Date` 两列必须在跨运行比较里排除（§9.9 口径）。
+
+**`M3` 债务收口（不再做原生索引）**
+- 原生索引**不作为性能项**，登记为 `T2` 前置（§9.10、§9.11）；本片只记账、不实现。
+- 同样登记为 `T2` 前置：`C2-b` 记录号计数器（`master` 表迁移 + 计数器下沉）、`UC-C5` 复合键。
+- 本片出口不再要求「无 JVM 读库」之外的引擎改动——那条证据已由 `dbdump` 给出（§9.8）。
 
 ## 5 退出判据（沿用 `LS-1` 的五条，主语换成本片）
 

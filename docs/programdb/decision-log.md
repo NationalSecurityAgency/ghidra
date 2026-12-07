@@ -1946,3 +1946,18 @@ JFR 采样（全分析、native 四档、249.6 s、5,484 样本）：栈含 `Sym
 `M2` 应排在「索引原型」之前；③`M1` 的「取数下沉」已由表引擎兑现（§9.10），不要再重复做。
 **据此的下一步建议（等用户拍板）**：直接进 `M2`（写路径语义 + `Label History` 的墙钟/用户列口径），
 索引原型与 `C2-b` 一起排到阶段 B 前。
+### 十二、跨引擎读回完成，`M1` 证据齐（2026-12-08 04:05）
+
+两次 `analyzeHeadless -import … -noanalysis` 分别在 Java 引擎与 Native 引擎下写出两份库，
+再用三种读者（Java 引擎、Native 引擎、无 JVM 的 `dbdump`）各取一次 `keyfnv`/`bodyfnv`：
+
+- `Symbols`：**五次观测全部 11484 行、`keyfnv=cf857e6e0f3ff0ed`、`bodyfnv=ad6b9c7ab1379089`**，
+  两个库、三个读者、两个方向都相同；
+- `Label History`：同一库内所有读者一致，两个库之间只因 `Date`/`User` 列不同（§9.9 已登记的口径）。
+
+顺带证实：无 JVM 读者能解析**Native 引擎写出**的库（100 张表全部列出），
+说明内核产出的页/表头/行体与 Java 产出的同构。证据见
+`docs/programdb/evidence/l1-mem/20261208-symbol-xread/analysis.md`（含方法学限制：headless 不保存脚本改动，
+脚本内 `currentProgram.save(...)` 抛 `ReadOnlyException`，出处 `DomainObject.java:155`）。
+
+**结论**：`LS-3` `M1` 的全部证据条目完成；本片剩余唯有 `M2` 的写语义口径与 `M3` 的债务记账。
