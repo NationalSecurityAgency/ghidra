@@ -1602,3 +1602,36 @@ A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5
 1. T3 的库形态是否必须能打开 **Ghidra 原生工程库**（决定「格式兼容」是否是引擎级硬要求，还是库自带格式）；
 2. T2 内嵌 JVM 的 `GhidraScript` 兼容边界（原版 API 全量，还是脚本常用子集）；
 3. T1/T2 是否需要并存于同一二进制（形态裁剪方式：feature flag / 动态库 / 子进程）。
+
+---
+
+## DA71 — T3 必须打开原生库；分阶段推进，当前阶段只做存储（2026-12-07）
+
+### 背景
+
+DA70 把最终目标定为三种部署形态后，留下两个未决：T3 是否要打开 Ghidra 原生工程库；T2 的 `GhidraScript` 兼容边界。用户本轮回答了第一个并给出节奏。
+
+### 原话（用户 2026-12-07）
+
+> 要能打开原生库，分阶段开发，当前阶段的目标是存储。API级桥有什么难点？
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **T3 的格式要求** | **必须能打开 Ghidra 原生工程库**。即格式兼容从「库自带格式也可以」变成**引擎级硬要求**：master 表、`TableRecord`、索引表（`IndexField`）、各域 schema、`.gbf`/`.prp` 容器、`schema_version` 语义，终态都要引擎自己解析。 |
+| **节奏** | **分阶段**；当前阶段目标 = **存储**。T2/T3 的 API 面不进入本阶段范围。 |
+| **C2-b / C5 的定位** | 由「候选」改为**终态必须、当前阶段不做**：C2-b（master 表 + 记录号计数器）、C5（内核复合键比较）。C6（引擎侧游标失效）仍是候选，取决于将来 API 面是否外露游标。 |
+| **API 桥盘点** | 落在 `docs/programdb/design/api-bridge-notes.md`：区分 **T2-a 镜像**（Java 保留对象模型，桥 = 现有 FFI，工程量 ≈ 0）与 **T2-b 真桥**（Rust 重写对象模型，8 个难点）。当前阶段只需 T2-a。 |
+| **对本阶段的反向约束** | 存储阶段虽不做桥，但 **ABI 不得引入 JVM / 全局单例 / `Application` 依赖**（契约 §1.4 第 3 条），否则 T3 会被这层依赖拖住。 |
+
+### 关键事实（本次实测，供将来引用）
+
+- `ghidra.program.model` 695 文件 ≈ 7,200 条 `public` 方法声明；`ghidra.program.database` 383 文件 ≈ 3,600（粗计，正则数声明行）。
+- `Ghidra\RuntimeScripts\support\launch.properties:8`：`VMARGS=-Djava.system.class.loader=ghidra.GhidraClassLoader`。嵌入 JVM 必须在 `JNI_CreateJavaVM` 时带此属性，且一进程一 JVM。
+- `Ghidra\Features\Base\src\main\java\ghidra\app\script\GhidraScript.java:143` `protected GhidraState state;`、`:147` `protected Address currentAddress;`。脚本依赖**字段注入**，proxy 必须是真类。
+
+### 未决
+
+1. T2 的 `GhidraScript` 兼容边界（原版 API 全量 / 脚本常用子集），等存储阶段结束后再定；
+2. T1/T2 是否需要并存于同一二进制（feature flag / 动态库 / 子进程）。
