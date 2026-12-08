@@ -964,7 +964,7 @@ GN_API int32_t gn_table_get_statistics(gn_handle table,
 GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor,
                                       uint8_t *out_consistent);
 
-/* --- UC-C1 address map. DA77: family 0x01, handles are
+/* --- UC-C1 address map. DA89: family 0x01, handles are
  * (0x01<<56)|(slot<<32)|gen; any other family, stale generation or closed slot
  * is GN_E_BAD_HANDLE (-100). Generic error codes only: GN_E_ILLEGAL_ARG (-4),
  * GN_E_ILLEGAL_STATE (-7), GN_E_BUFFER_TOO_SMALL (-9), GN_E_BAD_HANDLE (-100),

@@ -1737,12 +1737,18 @@ DA70 把最终目标定为三种部署形态后，留下两个未决：T3 是否
 
 ---
 
-## DA77 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
+## DA89 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
 
-> **编号与合并裁定（本次 `l2/code` 合并 master）**：本决策原登记为 `DA68`；master 已占用 DA68–DA76（DA68 = LS-1 M2 开工，DA75/DA76 以 `###` 小节记于文末），故改号为 **DA77**，正文、设计稿、计划、清点文档与代码注释同步更新。本次合并另有三条裁定：
+> **编号沿革**：本决策原登记为 `DA68`；第一次合并时 master 已占用 DA68–DA76，故改为 `DA77`。
+> 第二次合并（2026-12-09，`l2/code` 合 master）时发现 master 的 `DA77`/`DA78`/`DA79` 是**另外三条**
+> 不同决策（记录级差分 / M3 第 3 项 / M3 第 4 项），按「DA 编号只在 master 上分配」的规则，
+> 本分支三条改号为 **`DA89`/`DA90`/`DA91`**（master 当时最大号 DA88）。
+> 正文、设计稿、计划、清点文档与代码注释已同步。
+>
+> **编号与合并裁定（本次 `l2/code` 合并 master）**：本次合并另有三条裁定：
 > 1. **ABI 版本**：采用 master 的 `0x00010001`（major=1 minor=1；mem 结构从 24 加宽到 32 字节），`gn_abi_version`、公共头与构建清单同步；code 自身不新增次版本语义。
 > 2. **句柄族**：以 master 合入后的现状为准——已发布域与 `mem` 合计只占 family `0x00`（`mem` 复用 `gn_bmgr` 句柄、不新建 family）。`addr_map` 保持 `0x01`；原 `0x02` 在本表登记为「下一个立项的 L2 切片」，master 的 `LS-1`（mem）即该片，故 **code 游标族改为 `0x03`**。改号后 code 句柄测试与跨族拒绝测试必须继续成立。
-> 3. **DA 编号**：原 `DA68` 改为 `DA77`，设计稿、计划、清点文档与代码注释中的引用同步。
+> 3. **DA 编号**：本分支三条为 `DA89`/`DA90`/`DA91`，master 的 `DA77`–`DA88` 保持不变。
 
 依据：用户 2026-12-07 对 `design/l2-native-abi-inventory.md` §12「需裁决」的逐项裁定；
 清点文档（同日只读调查，`docs/programdb/design/l2-native-abi-inventory.md`）；DA64（L2 = 业务域纵向迁移）；
@@ -1788,7 +1794,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 | 容量 / 部分写 | `gn_addr_map_key_range`：`out_pairs==NULL` 为探测（`0`，只写 `*out_count`）；非空但 `pair_cap` 不足 → `-9`，仍写所需 count；成功无部分写 |
 | upcall | 无（Java→Rust 单向） |
 | 头文件新增符号（9） | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
-| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA77 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
+| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA89 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
 
 ### code-M1 `code` 符号登记（Q5/Q3，2026-12-07）
 
@@ -1844,7 +1850,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ### 对清点文档的更新
 
-- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA77 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
+- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA89 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
 - 清点文档 §12 的 Q5 原表述（「并入头文件还是保持实验性」）按本 DA 收窄为：**21 个已实现符号全部补齐**，addr_map 不保持实验性。
 
 ### 状态
@@ -1857,7 +1863,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ---
 
-## DA78 — 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07）
+## DA90 — 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07）
 
 依据：用户 2026-12-07 收尾要求「先找再判，不要按命名猜」；本次只读搜索。
 
@@ -1879,7 +1885,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ---
 
-## DA79 — `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07）
+## DA91 — `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07）
 
 依据：用户 2026-12-07 裁定「只登记不修」；现状核对 `db/Table.java`、`db/LongField.java`。
 

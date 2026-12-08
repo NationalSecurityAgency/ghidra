@@ -3,7 +3,7 @@
 //! The five code tables are read through the existing `gn_table_*` handles.
 //! Bodies are decoded in Rust from the same flat `DBRecord.write` byte string,
 //! so Java never builds a `DBRecord` for a projection read. Cursor handles are
-//! family `0x03` (DA77); table handles remain the existing `gn_table_*` values.
+//! family `0x03` (DA89); table handles remain the existing `gn_table_*` values.
 
 #[repr(C)]
 #[derive(Clone, Copy)]

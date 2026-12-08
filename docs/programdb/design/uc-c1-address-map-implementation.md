@@ -1,7 +1,7 @@
 # UC-C1 `AddressMapDB` 下沉实现记录
 
 状态：**已实现，开关默认关**。日期：2026-12-07。worktree `d:\prog\github\ghidra-l2code`，分支 `l2/code`，基线 `master@459cd0dfc5`。
-上游：`design/l2-slice-code-design.md`（UC-C1 切片）、`decision-log.md` DA77（ABI 对齐）、`rust-core-boundary-contract.md`（D1–D4/O1–O5）。
+上游：`design/l2-slice-code-design.md`（UC-C1 切片）、`decision-log.md` DA89（ABI 对齐）、`rust-core-boundary-contract.md`（D1–D4/O1–O5）。
 
 本文只记录 UC-C1 的行为对照、实现切分、ABI 对齐、测试证据、磁盘兼容与未覆盖项；不涉及 code-M1 投影。
 
@@ -95,7 +95,7 @@ Java 壳（`AddressMapDB`）拥有：
 
 ---
 
-## 5. ABI / DA77 对齐
+## 5. ABI / DA89 对齐
 
 | 项 | 落地 |
 |---|---|
@@ -109,7 +109,7 @@ Java 壳（`AddressMapDB`）拥有：
 9 个导出（头文件与 Rust 实现名 9/9 一致）：
 `gn_addr_map_open`、`gn_addr_map_reload`、`gn_addr_map_encode`、`gn_addr_map_encode_absolute`、`gn_addr_map_decode`、`gn_addr_map_key_range`、`gn_addr_map_close`、`gn_addr_map_dispose`、`gn_addr_map_live_count`。
 
-DA77 登记表已在 `decision-log.md`「UC-C1 `addr_map` 符号登记」登记：域/前缀、family、错误码范围、句柄域、容量/部分写、无 upcall、9 个符号、NativeDll 迁移与共享文件串行备注。
+DA89 登记表已在 `decision-log.md`「UC-C1 `addr_map` 符号登记」登记：域/前缀、family、错误码范围、句柄域、容量/部分写、无 upcall、9 个符号、NativeDll 迁移与共享文件串行备注。
 
 ---
 
@@ -129,7 +129,7 @@ DA77 登记表已在 `decision-log.md`「UC-C1 `addr_map` 符号登记」登记�
 - `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressMapDB.java`（+315，native 分支）
 - `native/ghidra-native/include/ghidra_native_db.h`（+53，9 个声明）
 - `native/ghidra-native/src/db/mod.rs`（`pub mod address_map;`、`pub mod ffi_address_map;`）
-- `docs/programdb/decision-log.md`（DA77 UC-C1 登记表）
+- `docs/programdb/decision-log.md`（DA89 UC-C1 登记表）
 
 > 共享文件说明：`db/mod.rs` 的两行注册已被同 worktree 的 code-M1 会话在提交 `5249115e43` 中一并带入 HEAD（当时 `address_map.rs`/`ffi_address_map.rs` 尚未提交，HEAD 一度不可编译）；UC-C1 代码提交会补入这两个文件恢复可编译。头文件只做追加，未与对方冲突。
 
@@ -152,7 +152,7 @@ DA77 登记表已在 `decision-log.md`「UC-C1 `addr_map` 符号登记」登记�
 
 1. **Java 壳**：先写 `NativeAddressMapTest`，此时 `NativeAddressMap` 不存在 → 编译失败 42 个错误（红）；实现后 11/11 通过（绿）。
 2. **差分测试**：先红出真实语义 bug——old namespace stack 期望 `0x4000_0005_FFFF_FFFF`，实际 `0x5000_0005_FFFF_FFFF`；根因是 `encode_old_namespace` 把 `AddressSpace` 类型当键 tag（`STACK=5`）而非 `KIND_STACK=4`。改为映射 register→3 / stack→4 / external→5，并补 Rust 单测 `old_namespace_uses_key_tags_not_space_types` 后绿。
-3. **句柄**：DA77 对齐前 `parse_handle` 用 `0xffff_ffff` 取 slot，把 family 位带入 → `-100`（红）；改 slot 掩码 `0x00ff_ffff` 后绿，并新增 `cross_domain_and_stale_handles_are_rejected`。
+3. **句柄**：DA89 对齐前 `parse_handle` 用 `0xffff_ffff` 取 slot，把 family 位带入 → `-100`（红）；改 slot 掩码 `0x00ff_ffff` 后绿，并新增 `cross_domain_and_stale_handles_are_rejected`。
 
 ---
 
@@ -169,8 +169,8 @@ DA77 登记表已在 `decision-log.md`「UC-C1 `addr_map` 符号登记」登记�
 
 | 项 | 说明 |
 |---|---|
-| DA77「导出表 vs 头文件声明一致性测试」 | **未在本轮实现**，登记为待清偿项（共享 ABI 负责人）。本轮用脚本核对 9/9，但不是可运行/CI 门禁。 |
-| `NativeAddressMap` 私有 Loader → `NativeDll` | DA77 Q7 步骤 6，UC-C1 合入后迁移，不阻塞交付。 |
+| DA89「导出表 vs 头文件声明一致性测试」 | **未在本轮实现**，登记为待清偿项（共享 ABI 负责人）。本轮用脚本核对 9/9，但不是可运行/CI 门禁。 |
+| `NativeAddressMap` 私有 Loader → `NativeDll` | DA89 Q7 步骤 6，UC-C1 合入后迁移，不阻塞交付。 |
 | old 编码（type 0） | 仍委托 Java `oldGetAddressFromLong`。 |
 | segmented 归一 | 仍由 Java 处理（`useMemorySegmentation`）。 |
 | range create=true | 仍走 Java 原路径，结束后 `reload`；差分未覆盖 create=true 的范围（只覆盖 create=false）。 |
@@ -180,4 +180,4 @@ DA77 登记表已在 `decision-log.md`「UC-C1 `addr_map` 符号登记」登记�
 
 ## 10. 结论
 
-UC-C1 的映射算术已下沉 Rust，Java 公开面不变、开关默认关、磁盘格式零变化；DA77 的 family/错误码/头文件/登记表四项已对齐；剩余待清偿项（一致性测试、NativeDll 折叠）已显式登记，不阻塞 code-M1 的前置条件。
+UC-C1 的映射算术已下沉 Rust，Java 公开面不变、开关默认关、磁盘格式零变化；DA89 的 family/错误码/头文件/登记表四项已对齐；剩余待清偿项（一致性测试、NativeDll 折叠）已显式登记，不阻塞 code-M1 的前置条件。

@@ -8,7 +8,7 @@
 - **合并**：`match master`，唯一冲突 `decision-log.md` 已按三条裁定解决。
   - ABI `0x00010001`（major=1 minor=1，来自 master）。
   - `addr_map` family `0x01`；code 游标由 `0x02` 改为 `0x03`（`0x02` 留给 master 已合入的下一个 L2 切片）。
-  - 本分支原 `DA68` 改号 **DA77**，设计稿、计划、清点文档与代码注释同步。
+  - 本分支原 `DA68` 改号 **DA89**，设计稿、计划、清点文档与代码注释同步。
 - **M1 只读投影**：在 WinHelloCPP 与 notepad++ 两个 64 位语料上，OFF/ON 行快照逐行相等；
   9 个开关组合全部 `GATE PASS`；`:DB:test`、code 投影测试与 Rust 库测试无失败。
 - **边界**：行快照是黑盒可观察结果等价，不是引擎内部等价；64 位 CPProj 未跑；错误码/多段区间/
@@ -195,14 +195,14 @@ exit 1
 
 1. **表语义契约**：新表实现必须自己保证 `getKey()` 的键分配、`rebuild()` 的全表扫描与
    maxKey/`recordCount` 写回、记录计数持久化；不得依赖 Java `Table` 门面的现有实现。
-   `Table.rebuild()` 的 maxKey 比较方向已按 **DA79 只登记不修**：现状是保存较小键，依赖
+   `Table.rebuild()` 的 maxKey 比较方向已按 **DA91 只登记不修**：现状是保存较小键，依赖
    rebuild 修复 maxKey 的场景可能分配出已占用的键；`isConsistent()` 不校验 maxKey。
    新栈动该路径前必须先写失败用例（`maxKey` 偏低 → rebuild → 断言真实最大值），红后再改。
 2. **引擎侧判据**：若 M3 需要证明引擎内部等价，必须由引擎侧 trace 或引擎内部 JUnit 提供；
    `Table` 级 `TraceSink` 与本次行快照都只到适配器/可观察结果层。
 3. **唯一白名单裁决点**：新栈的 schema/键类型资格判断应收敛到
    `NativeTableStorage.isWhitelisted`，code 层不得再生一套。
-4. **`TableFactory` 三文件**：已按 **DA78** 做只读全机/全分支搜索（13 个 worktree、17 个本地
+4. **`TableFactory` 三文件**：已按 **DA90** 做只读全机/全分支搜索（13 个 worktree、17 个本地
    分支，文件名与引用都查了），**本机与本仓全部分支均无，待提供路径**；不按命名猜归属。
 
-> 上述两条（DA78/DA79）写入 `docs/programdb/decision-log.md`，均为收尾裁定，不改产品代码。
+> 上述两条（DA90/DA91）写入 `docs/programdb/decision-log.md`，均为收尾裁定，不改产品代码。

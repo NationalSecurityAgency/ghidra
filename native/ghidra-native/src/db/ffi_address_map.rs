@@ -1,6 +1,6 @@
 //! `gn_addr_map_*` C ABI (UC-C1): the Rust half of `AddressMapDB`.
 //!
-//! Handles follow DA77: `(family<<56) | (slot<<32) | gen`, family `0x01`. A
+//! Handles follow DA89: `(family<<56) | (slot<<32) | gen`, family `0x01`. A
 //! handle owns one immutable [`Store`] snapshot; every state change (new base
 //! address, image base move, language change) is a `reload` from the Java
 //! shell, never a partial mutation. This mirrors the M1 shape of the other
@@ -26,7 +26,7 @@ use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 const GN_E_ILLEGAL_STATE: i32 = -7;
 const GN_E_BUFFER_TOO_SMALL: i32 = -9;
 const GN_E_BAD_HANDLE: i32 = -100;
-/// DA77 family tag for the address-map domain.
+/// DA89 family tag for the address-map domain.
 const FAMILY_ADDR_MAP: u64 = 0x01;
 
 /// Logical results of `gn_addr_map_encode`, written to `out_status`.
@@ -35,7 +35,7 @@ pub const STATUS_NEED_CREATE: i32 = 1;
 pub const STATUS_INVALID: i32 = 2;
 pub const STATUS_ILLEGAL_CLASS: i32 = 3;
 
-/// One generation-tagged slot. DA77: new domains use
+/// One generation-tagged slot. DA89: new domains use
 /// `(family<<56) | (slot<<32) | gen`; family 0x01 is this domain. A slot is
 /// reused only after `gen` advances, so a stale token can never hit a new store.
 struct Slot {
@@ -578,7 +578,7 @@ mod tests {
             GN_E_BAD_HANDLE
         );
         assert_eq!(gn_addr_map_close(handle), GN_OK);
-        // Closed slot, and a repeat close, are bad handles (DA77 Q6 style).
+        // Closed slot, and a repeat close, are bad handles (DA89 Q6 style).
         assert_eq!(gn_addr_map_close(handle), GN_E_BAD_HANDLE);
         assert_eq!(
             gn_addr_map_encode(handle, 1, TYPE_REGISTER, 0, 0, 0, 1, &mut key, &mut status),
