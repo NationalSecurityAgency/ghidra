@@ -1,0 +1,106 @@
+param(
+    # `-Db` is not usable: PowerShell already aliases `db` to `-Debug`.
+    [Parameter(Mandatory)] [string]$Database,
+    [Parameter(Mandatory)] [string]$Tables,
+    [string]$Oracle = '',
+    [string]$Evidence = '',
+    [string]$Dbdump = '',
+    [string]$Project = '',
+    [string]$Program = '',
+    [string]$Headless = ''
+)
+
+# One command for the slice-M3 "readable without a JVM" gate:
+#   1. if -Oracle is empty, generate it with analyzeHeadless + TableDigest.java;
+#   2. run `dbdump <Db> --verify <oracle>` and keep its exit code;
+#   3. write both inputs and the result under -Evidence.
+#
+# The comparison itself lives in Rust (dbdump --verify); this script only orchestrates and
+# never decides pass/fail by matching text. `ignoreFailures=true` in Gradle has taught us
+# not to trust an exit code that a wrapper swallowed, so the dbdump exit code is propagated
+# verbatim as this script's exit code.
+
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+$Database = [IO.Path]::GetFullPath($Database)
+if (-not (Test-Path -LiteralPath $Database)) { throw "database not found: $Database" }
+if (-not $Dbdump) { $Dbdump = Join-Path $repo 'native\ghidra-native\target\release\dbdump.exe' }
+if (-not (Test-Path -LiteralPath $Dbdump)) { throw "dbdump not found: $Dbdump (build it with cargo build --release)" }
+
+function Quote([string]$v) {
+    if ($v -match '\s' -and -not $v.StartsWith('"')) { return '"' + $v + '"' }
+    return $v
+}
+function Write-Text([string]$Path, [string]$Text) {
+    [IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+$headlessLog = ''
+if (-not $Oracle) {
+    if (-not $Project -or -not $Program) {
+        throw "either pass -Oracle <file>, or pass both -Project and -Program to generate one"
+    }
+    if (-not $Headless) { $Headless = Join-Path $repo 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat' }
+    if (-not (Test-Path -LiteralPath $Headless)) { throw "analyzeHeadless not found: $Headless" }
+    $scriptPath = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
+    $args = @(
+        (Quote $Project), 'verify-nojvm', '-process', (Quote $Program), '-noanalysis',
+        '-scriptPath', (Quote $scriptPath), '-postScript', 'TableDigest.java', (Quote $Tables)
+    )
+    $pinfo = New-Object System.Diagnostics.ProcessStartInfo
+    $pinfo.FileName = $Headless
+    $pinfo.Arguments = ($args -join ' ')
+    $pinfo.UseShellExecute = $false
+    $pinfo.RedirectStandardOutput = $true
+    $pinfo.RedirectStandardError = $true
+    $proc = [System.Diagnostics.Process]::Start($pinfo)
+    $so = $proc.StandardOutput.ReadToEndAsync()
+    $se = $proc.StandardError.ReadToEndAsync()
+    $proc.WaitForExit()
+    $headlessLog = $so.Result + $se.Result
+    $oracle = Join-Path ([IO.Path]::GetTempPath()) ("nojvm-oracle-" + [guid]::NewGuid().ToString('N') + '.txt')
+    $digestLines = @($headlessLog -split "`r?`n" | Where-Object { $_ -match '^DIGEST ' })
+    if (-not $digestLines) { throw "TableDigest.java produced no DIGEST line; see headless output`n$headlessLog" }
+    Write-Text $oracle (($digestLines -join "`r`n") + "`r`n")
+} else {
+    $oracle = [IO.Path]::GetFullPath($Oracle)
+    if (-not (Test-Path -LiteralPath $Oracle)) { throw "oracle not found: $Oracle" }
+}
+
+$pinfo = New-Object System.Diagnostics.ProcessStartInfo
+$pinfo.FileName = $Dbdump
+$pinfo.Arguments = ((Quote $Database) + ' --verify ' + (Quote $oracle))
+$pinfo.UseShellExecute = $false
+$pinfo.RedirectStandardOutput = $true
+$pinfo.RedirectStandardError = $true
+$proc = [System.Diagnostics.Process]::Start($pinfo)
+$so = $proc.StandardOutput.ReadToEndAsync()
+$se = $proc.StandardError.ReadToEndAsync()
+$proc.WaitForExit()
+$stdout = $so.Result
+$stderr = $se.Result
+$code = $proc.ExitCode
+
+if ($Evidence) {
+    $Evidence = [IO.Path]::GetFullPath($Evidence)
+    New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
+    Copy-Item -LiteralPath $oracle -Destination (Join-Path $Evidence 'oracle.txt') -Force
+    $report = @()
+    $report += "db: $Database"
+    $report += "tables: $Tables"
+    $report += "dbdump: $Dbdump"
+    $report += "command: $($pinfo.Arguments)"
+    $report += "exit: $code"
+    $report += ''
+    $report += '-- stdout --'
+    $report += $stdout.TrimEnd()
+    $report += '-- stderr --'
+    $report += $stderr.TrimEnd()
+    if ($headlessLog) { $report += '-- headless --'; $report += $headlessLog.TrimEnd() }
+    Write-Text (Join-Path $Evidence 'verify.txt') (($report -join "`r`n") + "`r`n")
+}
+
+Write-Host $stdout.TrimEnd()
+if ($stderr) { [Console]::Error.WriteLine($stderr.TrimEnd()) }
+if ($Evidence) { Write-Host "evidence: $Evidence" }
+exit $code
