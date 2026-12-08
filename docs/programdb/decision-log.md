@@ -2007,3 +2007,47 @@ OFF（纯 Java 引擎）与 ON（native 四档）逐字相同，`Symbols` 摘要
   第四项的 FAIL 是**正确行为**：`Label History` 带 `Date`/`User` 两列，跨库 `bodyfnv` 本就不同（§十二已登记口径），工具如实报出而非无脑 PASS。
 - **效果**：DA74 ③ / 六笔债务中「无 JVM 可读证据是一次性的」（`l2-slice-memory-design.md` §11.10）收口——
   后续每片 `M3` 只需一条命令 + 一份 oracle，不必重写解析器。
+
+## DA84 `UC-C3`/`UC-C4` 证据关账：从「已实现」到「DoD 关闭」（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：用户核实后授权（m12061「好，执行」）　**状态**：已落库
+
+### 一、问题：实质已落地，形式未关账
+
+用户问「UC-C3/C4 到哪一步了」。核实结论：**实现与验收实质完成，治理文档未正式关闭**——
+契约 §5 表（`:162-163`）两行无状态列；DoD §7 第 5 条要求的
+`docs/programdb/evidence/rust-core/<unit>/CONTRACT.md` 全仓库不存在；无 UC-C3/C4 专属 DA；
+契约 §9 风险 3（`:218`）仍写「迁移 C3 时必须逐字节比对」的未来时。
+`STAGE-INDEX.md:80` 与 `design/l2-slice-symbol-design.md:48` 只写「已在 Rust / 已实现」，
+不构成 DoD 关闭。
+
+### 二、证据（实测取证，非凭记忆）
+
+| 单元 | 实现落点 | 验收 |
+|---|---|---|
+| `UC-C3` checkpoint/undo | `native/ghidra-native/src/db/bmgr.rs`：`at_checkpoint`(`:2305`)、`checkpoint`(`:2313`)、`undo(redoable)`(`:2444`)、`redo`(`:2549`)、`clear_checkpoints`(`:2639`)；FFI `gn_bmgr_*` | B1（DA53，`L1-B1-ACCEPTANCE.md`）：`cargo test --lib` 124/0，打开/undo/redo/save/换源/checkpoint 压平与 Java 对拍；红绿自证 `evidence/l1-b1/final-fix/`（final-fix-1/2/3 的 red→green） |
+| `UC-C4` 恢复/崩溃一致性 | `native/ghidra-native/src/db/ffi_recovery.rs`：`gn_recovery_*` 共 25 个导出（`create_write`:210 … `apply`:814）；原生 `Bm` 恢复应用；Java `RecoveryMgr` A/B 编排留在门面 | B2（DA54，`L1-B2-ACCEPTANCE.md`）：`cargo test --lib` 192/0；G5 杀进程矩阵 **10/10 attempt 1**；语义对拍 **8/8**、decompiled **86 exact**、KNOWN-ND=0；25 个导出见 `evidence/l1-b2/green/dll-exports.txt` |
+| 两者/底座 | B3（DA56，`L1-B3-ACCEPTANCE.md`）：`cargo test --lib` 212/0，G3 真实版本库 8/8 exact 86，`-SelfTestOnly` RED→GREEN；DA57 记第 1 步 B1/B2/B3 全部完工 | G4（`G4-STATUS.md` / `MVP-ACCEPTANCE.md` §3）：native ON 1639 用例 / 9 失败，与 OFF 两侧相同、`NEW_FAILURES=0`；D7 无 JVM 读库工具化（DA83）补上 §7 第 5 条的证据链 |
+
+### 三、裁定
+
+**正式关闭 `UC-C3`/`UC-C4` 的功能/语义/一致性 DoD（契约 §7 第 1–3、5 项）。** 依据上表：
+逐字节 golden 含中间 checkpoint/undo、差分 trace、杀进程恢复一致性、异常分类对照四项均先红后绿；
+两单元均无 L1 语义新增（Java 公开 API 与错误串逐字不变）。
+
+**诚实记录一个缺口**：§7 第 4 项（性能护栏 §6.5，ON/OFF ≤ 基线 +0.02）**没有为 C3/C4 单独取证**——
+B1/B2/B3 验收书均明确「G6 不在范围 / 性能门禁非目标」。因此本次关闭不宣称 C3/C4 单独的性能达标；
+G6 的权威口径是 DA65（放宽为 cycle ≤6.0 s / ≤10 %，n=1、不覆盖 import）与
+`STAGE-INDEX.md:18` 的历史 FAIL 记录，两者并存、互不覆盖，且生产开关仍默认关闭。
+用户最初的 4s→5s 担忧属墙钟口径问题（见前文归因），与本单元关闭无关。
+
+### 四、落地
+
+1. 契约 §5 的 `UC-C3`/`UC-C4` 两行补状态注（指向 DA84 与两份 CONTRACT.md）。
+2. 新增 `docs/programdb/evidence/rust-core/uc-c3/CONTRACT.md` 与 `.../uc-c4/CONTRACT.md`，
+   按 §7 第 5 条记录「搬运了什么 / 钉住哪些不变量 / 未覆盖什么」。
+3. 契约 §9 风险 3 改为过去时（已完成逐字节比对），保留为将来任何 C3 再变更的约束。
+4. `design/l2-slice-symbol-design.md:48` 前置表与 `STAGE-INDEX.md:111` 候选清单改引 DA84。
+
+**状态**：已落库；`LS-3` 的前置 2 由「已实现」升级为「DoD 已关闭（DA84）」，
+不新增代码改动，不改变任何 L2 进入判据的数字。
