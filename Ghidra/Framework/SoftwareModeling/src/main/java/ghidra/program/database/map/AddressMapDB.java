@@ -776,34 +776,38 @@ public class AddressMapDB implements AddressMap {
 		if (useOldAddrMap) {
 			return oldAddrMap.getKeyRanges(set, absolute, create);
 		}
-		ArrayList<KeyRange> keyRangeList = new ArrayList<KeyRange>();
+
 		if (set == null) {
 			if (create) {
 				throw new IllegalArgumentException(
 					"Restricted address set must be specified when iterating over address keys with create enabled");
 			}
+
+			AddressSetView addrs = getAllMemoryAndExternalAddresses();
 			if (!absolute) {
 				if (allKeyRanges == null) {
-					getKeyRangesForAddressSet(getAllMemoryAndExternalAddresses(), false, false,
-						keyRangeList);
-					allKeyRanges = keyRangeList;
+					allKeyRanges = getKeyRangesForAddressSet(addrs, false, false);
 				}
-				return new ArrayList<KeyRange>(allKeyRanges);
+				return allKeyRanges;
 			}
-			set = getAllMemoryAndExternalAddresses();
+			set = addrs;
 		}
-		getKeyRangesForAddressSet(set, absolute, create, keyRangeList);
-		return keyRangeList;
+
+		return getKeyRangesForAddressSet(set, absolute, create);
 	}
 
-	private void getKeyRangesForAddressSet(AddressSetView set, boolean absolute, boolean create,
-			ArrayList<KeyRange> keyRangeList) {
+	private List<KeyRange> getKeyRangesForAddressSet(AddressSetView set, boolean absolute,
+			boolean create) {
+
+		List<KeyRange> list = new ArrayList<KeyRange>();
 		AddressRangeIterator it = set.getAddressRanges();
 		while (it.hasNext()) {
 			AddressRange range = it.next();
-			addKeyRanges(keyRangeList, range.getMinAddress(), range.getMaxAddress(), absolute,
-				create);
+			Address min = range.getMinAddress();
+			Address max = range.getMaxAddress();
+			addKeyRanges(list, min, max, absolute, create);
 		}
+		return list;
 	}
 
 	/**
