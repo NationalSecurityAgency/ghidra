@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -129,7 +129,7 @@ public class OSGiUtils {
 	 */
 	static List<BundleRequirement> parseImportPackage(String importPackageString)
 			throws BundleException {
-		Map<String, Object> headerMap = new HashMap<>();
+		Map<String, String> headerMap = new HashMap<>();
 		// assume version 2 for a more robust parse
 		headerMap.put(Constants.BUNDLE_MANIFESTVERSION, "2");
 		// symbolic name is required for version 2 bundle manifest
@@ -148,7 +148,7 @@ public class OSGiUtils {
 	 */
 	static List<BundleCapability> parseExportPackage(String exportPackageString)
 			throws BundleException {
-		Map<String, Object> headerMap = new HashMap<>();
+		Map<String, String> headerMap = new HashMap<>();
 		// assume version 2 for a more robust parse 
 		headerMap.put(Constants.BUNDLE_MANIFESTVERSION, "2");
 		// symbolic name is required for version 2 bundle manifest

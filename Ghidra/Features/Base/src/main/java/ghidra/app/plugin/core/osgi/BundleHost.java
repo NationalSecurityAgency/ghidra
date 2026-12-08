@@ -403,26 +403,26 @@ public class BundleHost {
 	}
 
 	private void createAndConfigureFramework() throws IOException {
-		Properties config = new Properties();
+		Map<String, String> config = new HashMap<>();
 
 		// allow multiple bundles w/ the same symbolic name -- location can distinguish
-		config.setProperty(Constants.FRAMEWORK_BSNVERSION, Constants.FRAMEWORK_BSNVERSION_MULTIPLE);
+		config.put(Constants.FRAMEWORK_BSNVERSION, Constants.FRAMEWORK_BSNVERSION_MULTIPLE);
 
 		// use the default, inferred from environment
-		// config.setProperty(Constants.FRAMEWORK_SYSTEMCAPABILITIES,
+		// config.put(Constants.FRAMEWORK_SYSTEMCAPABILITIES,
 		// 				      "osgi.ee; osgi.ee=\"JavaSE\";version:List=\"...\"");
 
 		// compute and add everything in the class path.  extra packages have lower precedence than 
 		// imports, so an Import-Package / @importpackage will override the "living off the land" 
 		// default
-		config.setProperty(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA, buildExtraSystemPackages());
+		config.put(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA, buildExtraSystemPackages());
 
 		// only clean on first startup, o/w keep our storage around
-		config.setProperty(Constants.FRAMEWORK_STORAGE_CLEAN,
+		config.put(Constants.FRAMEWORK_STORAGE_CLEAN,
 			Constants.FRAMEWORK_STORAGE_CLEAN_ONFIRSTINIT);
 
 		// setup the cache path
-		config.setProperty(Constants.FRAMEWORK_STORAGE, makeCacheDir());
+		config.put(Constants.FRAMEWORK_STORAGE, makeCacheDir());
 
 		config.put(FelixConstants.LOG_LEVEL_PROP, "1");
 		if (STDERR_DEBUGGING) {
