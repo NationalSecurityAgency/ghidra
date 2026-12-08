@@ -554,3 +554,209 @@ pub fn dump_row(name: &str, key: i64, body: &[u8], meta: &TableMeta) -> Result<S
     }
     Ok(line)
 }
+
+/// One `DIGEST` line from the Java oracle (`Ghidra/Framework/DB/ghidra_scripts/TableDigest.java`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OracleDigest {
+    pub name: String,
+    pub count: usize,
+    pub key_fnv: u64,
+    pub body_fnv: u64,
+}
+
+/// Parse the oracle text `DIGEST <name> count=<n> keyfnv=<hex> bodyfnv=<hex>`.
+///
+/// `Long.toHexString` does not zero-pad, so a hash starting with 0 arrives one to sixteen
+/// digits long; both sides are compared as `u64`, never as text.
+///
+/// Refuses anything the gate must not silently accept: empty input, `missing=1`,
+/// `error="..."`, a malformed line, or the same table named twice.
+pub fn parse_oracle_digest(text: &str) -> Result<Vec<OracleDigest>, String> {
+    let mut out: Vec<OracleDigest> = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let at = number + 1;
+        let rest = line.strip_prefix("DIGEST ").ok_or_else(|| {
+            format!("oracle line {at} does not start with 'DIGEST ': {line}")
+        })?;
+        if rest.contains("missing=") {
+            return Err(format!(
+                "oracle line {at} says the Java side has no such table: {line}"
+            ));
+        }
+        if rest.contains("error=") {
+            return Err(format!("oracle line {at} is an error line: {line}"));
+        }
+        // A table name may contain spaces (`Label History`), so the boundary is the
+        // first ` count=` field, not the first space.
+        let split_at = rest
+            .find(" count=")
+            .ok_or_else(|| format!("oracle line {at} has no digest fields: {line}"))?;
+        let name = rest[..split_at].to_string();
+        if name.is_empty() {
+            return Err(format!("oracle line {at} has no table name"));
+        }
+        let tail = &rest[split_at + 1..];
+        let mut count: Option<usize> = None;
+        let mut key_fnv: Option<u64> = None;
+        let mut body_fnv: Option<u64> = None;
+        for field in tail.split_whitespace() {
+            let (key, value) = field
+                .split_once('=')
+                .ok_or_else(|| format!("oracle line {at} has a field without '=': {field}"))?;
+            match key {
+                "count" => {
+                    count = Some(
+                        value
+                            .parse()
+                            .map_err(|_| format!("oracle line {at}: bad count {value}"))?,
+                    )
+                }
+                "keyfnv" => {
+                    key_fnv = Some(
+                        u64::from_str_radix(value, 16)
+                            .map_err(|_| format!("oracle line {at}: bad keyfnv {value}"))?,
+                    )
+                }
+                "bodyfnv" => {
+                    body_fnv = Some(
+                        u64::from_str_radix(value, 16)
+                            .map_err(|_| format!("oracle line {at}: bad bodyfnv {value}"))?,
+                    )
+                }
+                other => return Err(format!("oracle line {at}: unknown field {other}")),
+            }
+        }
+        let (count, key_fnv, body_fnv) = match (count, key_fnv, body_fnv) {
+            (Some(c), Some(k), Some(b)) => (c, k, b),
+            _ => {
+                return Err(format!(
+                    "oracle line {at} is missing count/keyfnv/bodyfnv: {line}"
+                ))
+            }
+        };
+        if out.iter().any(|d| d.name == name) {
+            return Err(format!("oracle names the table {name} twice"));
+        }
+        out.push(OracleDigest {
+            name,
+            count,
+            key_fnv,
+            body_fnv,
+        });
+    }
+    if out.is_empty() {
+        return Err(String::from(
+            "the oracle file has no DIGEST line; refusing to verify nothing",
+        ));
+    }
+    Ok(out)
+}
+
+/// One table's verdict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TableCheck {
+    Pass { name: String, count: usize },
+    Fail { name: String, detail: String },
+}
+
+/// Compare every oracle entry with what the JVM-free reader computed for that table.
+///
+/// `actual` carries one entry per oracle name; a name the caller could not compute is
+/// passed as `Err`. Extra entries are ignored: the oracle decides what is in scope.
+pub fn compare_digest(
+    oracle: &[OracleDigest],
+    actual: &[(String, Result<TableDigest, String>)],
+) -> Vec<TableCheck> {
+    oracle
+        .iter()
+        .map(|want| {
+            if want.count == 0 {
+                return TableCheck::Fail {
+                    name: want.name.clone(),
+                    detail: String::from(
+                        "the oracle says this table has no rows; an empty table cannot prove a reader works",
+                    ),
+                };
+            }
+            let got = match actual.iter().find(|(name, _)| *name == want.name) {
+                Some((_, Ok(digest))) => digest,
+                Some((_, Err(e))) => {
+                    return TableCheck::Fail {
+                        name: want.name.clone(),
+                        detail: e.clone(),
+                    }
+                }
+                None => {
+                    return TableCheck::Fail {
+                        name: want.name.clone(),
+                        detail: String::from(
+                            "the reader did not produce a digest for this table",
+                        ),
+                    }
+                }
+            };
+            if got.count != want.count {
+                return TableCheck::Fail {
+                    name: want.name.clone(),
+                    detail: format!("count oracle={} reader={}", want.count, got.count),
+                };
+            }
+            if got.key_fnv != want.key_fnv {
+                return TableCheck::Fail {
+                    name: want.name.clone(),
+                    detail: format!(
+                        "keyfnv oracle={:016x} reader={:016x}",
+                        want.key_fnv, got.key_fnv
+                    ),
+                };
+            }
+            if got.body_fnv != want.body_fnv {
+                return TableCheck::Fail {
+                    name: want.name.clone(),
+                    detail: format!(
+                        "bodyfnv oracle={:016x} reader={:016x}",
+                        want.body_fnv, got.body_fnv
+                    ),
+                };
+            }
+            TableCheck::Pass {
+                name: want.name.clone(),
+                count: got.count,
+            }
+        })
+        .collect()
+}
+
+/// A whole verification run.
+#[derive(Debug, Clone)]
+pub struct VerifyReport {
+    pub checks: Vec<TableCheck>,
+}
+
+impl VerifyReport {
+    pub fn passed(&self) -> bool {
+        !self.checks.is_empty()
+            && self
+                .checks
+                .iter()
+                .all(|c| matches!(c, TableCheck::Pass { .. }))
+    }
+
+    pub fn lines(&self) -> Vec<String> {
+        self.checks
+            .iter()
+            .map(|check| match check {
+                TableCheck::Pass { name, count } => {
+                    format!("VERIFY {name} PASS count={count}")
+                }
+                TableCheck::Fail { name, detail } => {
+                    format!("VERIFY {name} FAIL {detail}")
+                }
+            })
+            .collect()
+    }
+}
