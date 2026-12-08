@@ -90,6 +90,18 @@ fn compare_fails_when_oracle_table_is_unreadable_or_absent() {
 }
 
 #[test]
+fn skips_the_tools_own_progress_lines() {
+    // `dbdump` writes `dbdump: …` to stderr; a user who redirects `2>&1` into the oracle
+    // file gets them mixed in. That prefix is ours, so it is skipped, not rejected.
+    let text = "dbdump: 3 tables in db.bin\n\
+                DIGEST T count=1 keyfnv=aa bodyfnv=bb\n\
+                dbdump: T: 1 rows\n";
+    let got = parse_oracle_digest(text).expect("progress lines are skipped");
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].name, "T");
+}
+
+#[test]
 fn compare_fails_on_empty_table_even_when_both_sides_are_zero() {
     // The historical false green: an empty table matched an empty oracle.
     let oracle = parse_oracle_digest(
