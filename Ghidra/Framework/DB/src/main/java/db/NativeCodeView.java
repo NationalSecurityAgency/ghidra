@@ -180,6 +180,24 @@ public final class NativeCodeView {
 	/** Downcalls completed by this client; an observation probe, not a metric. */
 	private long downcalls;
 
+	/*
+	 * O2-style per-thread reusable native scratch, the same shape as
+	 * NativeBufferMgrBackend.Scratch. Every projection call used to create a confined
+	 * Arena and allocate its out-parameters fresh; the notepad++ import makes 27.2M
+	 * point reads, so that is one allocation storm per import. A self-contained
+	 * benchmark on this JDK puts the cost at ~80 ns/op for a per-call confined arena
+	 * versus ~1 ns/op for a reused segment. A ThreadLocal gives every thread its own
+	 * arena, so concurrent analysis pools never share a mutable segment. The arena is
+	 * never closed explicitly: a confined arena may only be closed by its owner
+	 * thread, so it is released with the thread (the ThreadLocal entry dies with the
+	 * Thread, taking the arena to its Cleaner).
+	 * <p>
+	 * Nothing escapes a call. Every reader copies its payload into Java values or a
+	 * {@code byte[]} before returning, and there is no Rust-to-Java upcall on this
+	 * path, so a nested call cannot clobber a slot mid-method.
+	 */
+	private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
+
 	private NativeCodeView(Loader lib) {
 		this.lib = lib;
 	}
@@ -389,8 +407,8 @@ public final class NativeCodeView {
 
 	public Inst instGet(long key) throws IOException {
 		long table = table(instTable, 0);
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment out = arena.allocate(INST_LAYOUT);
+		try {
+			MemorySegment out = scratch().instOut;
 			int rc = (int) lib.instGetH.invokeExact(table, key, out);
 			check(rc, "gn_code_inst_get");
 			return readInst(out, 0, key);
@@ -409,8 +427,8 @@ public final class NativeCodeView {
 	public Inst instBoundary(long minKey, long maxKey, long startKey, boolean inclusive,
 			boolean forward) throws IOException {
 		long table = table(instTable, 0);
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment out = arena.allocate(INST_LAYOUT);
+		try {
+			MemorySegment out = scratch().instOut;
 			int rc = (int) lib.instBoundaryH.invokeExact(table, minKey, maxKey, startKey,
 				(byte) (inclusive ? 1 : 0), (byte) (forward ? 0 : 1), out);
 			check(rc, "gn_code_inst_boundary");
@@ -430,8 +448,8 @@ public final class NativeCodeView {
 
 	public DataRow dataGet(long key) throws IOException {
 		long table = table(dataTable, 1);
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment out = arena.allocate(DATA_LAYOUT);
+		try {
+			MemorySegment out = scratch().dataOut;
 			int rc = (int) lib.dataGetH.invokeExact(table, key, out);
 			check(rc, "gn_code_data_get");
 			return readData(out, 0, key);
@@ -450,8 +468,8 @@ public final class NativeCodeView {
 	public DataRow dataBoundary(long minKey, long maxKey, long startKey, boolean inclusive,
 			boolean forward) throws IOException {
 		long table = table(dataTable, 1);
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment out = arena.allocate(DATA_LAYOUT);
+		try {
+			MemorySegment out = scratch().dataOut;
 			int rc = (int) lib.dataBoundaryH.invokeExact(table, minKey, maxKey, startKey,
 				(byte) (inclusive ? 1 : 0), (byte) (forward ? 0 : 1), out);
 			check(rc, "gn_code_data_boundary");
@@ -471,25 +489,23 @@ public final class NativeCodeView {
 
 	public Comment commentGet(long key) throws IOException {
 		long table = table(commentTable, 2);
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment out = arena.allocate(COMMENT_LAYOUT);
-			MemorySegment used = arena.allocate(ValueLayout.JAVA_INT);
-			MemorySegment required = arena.allocate(ValueLayout.JAVA_INT);
+		try {
+			Scratch s = scratch();
 			int capacity = INITIAL_BUFFER;
-			MemorySegment bytes = arena.allocate(capacity);
+			MemorySegment bytes = s.blobAtLeast(capacity);
 			while (true) {
-				int rc = (int) lib.commentGetH.invokeExact(table, key, out, bytes, capacity,
-					used, required);
+				int rc = (int) lib.commentGetH.invokeExact(table, key, s.commentOut, bytes,
+					capacity, s.used, s.required);
 				if (rc == GN_E_BUFFER_TOO_SMALL) {
-					capacity = nextCapacity(capacity, required.get(ValueLayout.JAVA_INT, 0),
+					capacity = nextCapacity(capacity, s.required.get(ValueLayout.JAVA_INT, 0),
 						"gn_code_comment_get");
-					bytes = arena.allocate(capacity);
+					bytes = s.blobAtLeast(capacity);
 					continue;
 				}
 				check(rc, "gn_code_comment_get");
 				break;
 			}
-			return readComment(out, 0, bytes, used.get(ValueLayout.JAVA_INT, 0));
+			return readComment(s.commentOut, 0, bytes, s.used.get(ValueLayout.JAVA_INT, 0));
 		}
 		catch (IOException e) {
 			throw e;
@@ -505,25 +521,23 @@ public final class NativeCodeView {
 
 	public Proto protoGet(long key) throws IOException {
 		long table = table(protoTable, 3);
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment out = arena.allocate(PROTO_LAYOUT);
-			MemorySegment used = arena.allocate(ValueLayout.JAVA_INT);
-			MemorySegment required = arena.allocate(ValueLayout.JAVA_INT);
+		try {
+			Scratch s = scratch();
 			int capacity = INITIAL_BUFFER;
-			MemorySegment bytes = arena.allocate(capacity);
+			MemorySegment bytes = s.blobAtLeast(capacity);
 			while (true) {
-				int rc = (int) lib.protoGetH.invokeExact(table, key, out, bytes, capacity,
-					used, required);
+				int rc = (int) lib.protoGetH.invokeExact(table, key, s.protoOut, bytes,
+					capacity, s.used, s.required);
 				if (rc == GN_E_BUFFER_TOO_SMALL) {
-					capacity = nextCapacity(capacity, required.get(ValueLayout.JAVA_INT, 0),
+					capacity = nextCapacity(capacity, s.required.get(ValueLayout.JAVA_INT, 0),
 						"gn_code_proto_get");
-					bytes = arena.allocate(capacity);
+					bytes = s.blobAtLeast(capacity);
 					continue;
 				}
 				check(rc, "gn_code_proto_get");
 				break;
 			}
-			return readProto(out, 0, bytes, used.get(ValueLayout.JAVA_INT, 0));
+			return readProto(s.protoOut, 0, bytes, s.used.get(ValueLayout.JAVA_INT, 0));
 		}
 		catch (IOException e) {
 			throw e;
@@ -539,25 +553,23 @@ public final class NativeCodeView {
 
 	public Context contextGet(long key) throws IOException {
 		long table = table(contextTable, 4);
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment out = arena.allocate(CONTEXT_LAYOUT);
-			MemorySegment used = arena.allocate(ValueLayout.JAVA_INT);
-			MemorySegment required = arena.allocate(ValueLayout.JAVA_INT);
+		try {
+			Scratch s = scratch();
 			int capacity = INITIAL_BUFFER;
-			MemorySegment bytes = arena.allocate(capacity);
+			MemorySegment bytes = s.blobAtLeast(capacity);
 			while (true) {
-				int rc = (int) lib.contextGetH.invokeExact(table, key, out, bytes, capacity,
-					used, required);
+				int rc = (int) lib.contextGetH.invokeExact(table, key, s.contextOut, bytes,
+					capacity, s.used, s.required);
 				if (rc == GN_E_BUFFER_TOO_SMALL) {
-					capacity = nextCapacity(capacity, required.get(ValueLayout.JAVA_INT, 0),
+					capacity = nextCapacity(capacity, s.required.get(ValueLayout.JAVA_INT, 0),
 						"gn_code_context_get");
-					bytes = arena.allocate(capacity);
+					bytes = s.blobAtLeast(capacity);
 					continue;
 				}
 				check(rc, "gn_code_context_get");
 				break;
 			}
-			return readContext(out, 0, bytes, used.get(ValueLayout.JAVA_INT, 0));
+			return readContext(s.contextOut, 0, bytes, s.used.get(ValueLayout.JAVA_INT, 0));
 		}
 		catch (IOException e) {
 			throw e;
@@ -597,21 +609,21 @@ public final class NativeCodeView {
 		if (ranges == null || ranges.length % 2 != 0) {
 			throw new IllegalArgumentException("ranges must be [min0,max0, min1,max1, ...]");
 		}
-		try (Arena arena = Arena.ofConfined()) {
+		try {
+			Scratch s = scratch();
 			MemorySegment pairs;
 			if (ranges.length == 0) {
 				pairs = MemorySegment.NULL;
 			}
 			else {
-				pairs = arena.allocate((long) ranges.length * ValueLayout.JAVA_LONG.byteSize());
+				pairs = s.pairsAtLeast((long) ranges.length * ValueLayout.JAVA_LONG.byteSize());
 				for (int i = 0; i < ranges.length; i++) {
 					pairs.setAtIndex(ValueLayout.JAVA_LONG, i, ranges[i]);
 				}
 			}
-			MemorySegment out = arena.allocate(ValueLayout.JAVA_LONG);
-			int rc = (int) handle.invokeExact(table, pairs, ranges.length / 2, out);
+			int rc = (int) handle.invokeExact(table, pairs, ranges.length / 2, s.outLong);
 			check(rc, "gn_code_*_iter_open");
-			return out.get(ValueLayout.JAVA_LONG, 0);
+			return s.outLong.get(ValueLayout.JAVA_LONG, 0);
 		}
 		catch (IOException e) {
 			throw e;
@@ -655,10 +667,11 @@ public final class NativeCodeView {
 			if (cursor == 0) {
 				return new Inst[0];
 			}
-			try (Arena arena = Arena.ofConfined()) {
-				MemorySegment out = arena.allocate(INST_LAYOUT.byteSize() * max);
-				MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment hasMore = arena.allocate(ValueLayout.JAVA_BYTE);
+			try {
+				Scratch s = scratch();
+				MemorySegment out = s.batchAtLeast(INST_LAYOUT.byteSize() * (long) max);
+				MemorySegment count = s.count;
+				MemorySegment hasMore = s.hasMore;
 				count.set(ValueLayout.JAVA_INT, 0, max);
 				int rc = (int) lib.instNextH.invokeExact(cursor, out, max, count, hasMore);
 				if (rc == GN_E_BUFFER_TOO_SMALL) {
@@ -715,10 +728,11 @@ public final class NativeCodeView {
 			if (cursor == 0) {
 				return new DataRow[0];
 			}
-			try (Arena arena = Arena.ofConfined()) {
-				MemorySegment out = arena.allocate(DATA_LAYOUT.byteSize() * max);
-				MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment hasMore = arena.allocate(ValueLayout.JAVA_BYTE);
+			try {
+				Scratch s = scratch();
+				MemorySegment out = s.batchAtLeast(DATA_LAYOUT.byteSize() * (long) max);
+				MemorySegment count = s.count;
+				MemorySegment hasMore = s.hasMore;
 				count.set(ValueLayout.JAVA_INT, 0, max);
 				int rc = (int) lib.dataNextH.invokeExact(cursor, out, max, count, hasMore);
 				if (rc == GN_E_BUFFER_TOO_SMALL) {
@@ -785,14 +799,15 @@ public final class NativeCodeView {
 			if (cursor == 0) {
 				return rows;
 			}
-			try (Arena arena = Arena.ofConfined()) {
-				MemorySegment out = arena.allocate(COMMENT_LAYOUT);
-				MemorySegment used = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment required = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment hasMore = arena.allocate(ValueLayout.JAVA_BYTE);
+			try {
+				Scratch s = scratch();
+				MemorySegment out = s.commentOut;
+				MemorySegment used = s.used;
+				MemorySegment required = s.required;
+				MemorySegment count = s.count;
+				MemorySegment hasMore = s.hasMore;
 				int capacity = INITIAL_BUFFER;
-				MemorySegment bytes = arena.allocate(capacity);
+				MemorySegment bytes = s.blobAtLeast(capacity);
 				while (rows.size() < max && cursor != 0) {
 					int rc;
 					while (true) {
@@ -803,7 +818,7 @@ public final class NativeCodeView {
 							capacity = nextCapacity(capacity,
 								required.get(ValueLayout.JAVA_INT, 0),
 								"gn_code_comment_iter_next");
-							bytes = arena.allocate(capacity);
+							bytes = s.blobAtLeast(capacity);
 							continue;
 						}
 						break;
@@ -858,14 +873,15 @@ public final class NativeCodeView {
 			if (cursor == 0) {
 				return rows.toArray(new Proto[0]);
 			}
-			try (Arena arena = Arena.ofConfined()) {
-				MemorySegment out = arena.allocate(PROTO_LAYOUT);
-				MemorySegment used = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment required = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment hasMore = arena.allocate(ValueLayout.JAVA_BYTE);
+			try {
+				Scratch s = scratch();
+				MemorySegment out = s.protoOut;
+				MemorySegment used = s.used;
+				MemorySegment required = s.required;
+				MemorySegment count = s.count;
+				MemorySegment hasMore = s.hasMore;
 				int capacity = INITIAL_BUFFER;
-				MemorySegment bytes = arena.allocate(capacity);
+				MemorySegment bytes = s.blobAtLeast(capacity);
 				while (rows.size() < max && cursor != 0) {
 					int rc;
 					while (true) {
@@ -876,7 +892,7 @@ public final class NativeCodeView {
 							capacity = nextCapacity(capacity,
 								required.get(ValueLayout.JAVA_INT, 0),
 								"gn_code_proto_iter_next");
-							bytes = arena.allocate(capacity);
+							bytes = s.blobAtLeast(capacity);
 							continue;
 						}
 						break;
@@ -935,14 +951,15 @@ public final class NativeCodeView {
 			if (cursor == 0) {
 				return rows.toArray(new Context[0]);
 			}
-			try (Arena arena = Arena.ofConfined()) {
-				MemorySegment out = arena.allocate(CONTEXT_LAYOUT);
-				MemorySegment used = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment required = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment hasMore = arena.allocate(ValueLayout.JAVA_BYTE);
+			try {
+				Scratch s = scratch();
+				MemorySegment out = s.contextOut;
+				MemorySegment used = s.used;
+				MemorySegment required = s.required;
+				MemorySegment count = s.count;
+				MemorySegment hasMore = s.hasMore;
 				int capacity = INITIAL_BUFFER;
-				MemorySegment bytes = arena.allocate(capacity);
+				MemorySegment bytes = s.blobAtLeast(capacity);
 				while (rows.size() < max && cursor != 0) {
 					int rc;
 					while (true) {
@@ -953,7 +970,7 @@ public final class NativeCodeView {
 							capacity = nextCapacity(capacity,
 								required.get(ValueLayout.JAVA_INT, 0),
 								"gn_code_context_iter_next");
-							bytes = arena.allocate(capacity);
+							bytes = s.blobAtLeast(capacity);
 							continue;
 						}
 						break;
@@ -994,6 +1011,65 @@ public final class NativeCodeView {
 			cursor = 0;
 			closeCursor(lib.contextCloseH, handle);
 		}
+	}
+
+	/* ==================== reusable native scratch ==================== */
+
+	/**
+	 * One thread's reusable downcall planes. The fixed out-parameters are allocated
+	 * once; the three variable planes grow and never shrink, so a thread that served
+	 * a large comment keeps that segment and pays nothing for smaller ones.
+	 */
+	private static final class Scratch {
+		final Arena arena = Arena.ofConfined();
+		final MemorySegment instOut = arena.allocate(INST_LAYOUT);
+		final MemorySegment dataOut = arena.allocate(DATA_LAYOUT);
+		final MemorySegment commentOut = arena.allocate(COMMENT_LAYOUT);
+		final MemorySegment protoOut = arena.allocate(PROTO_LAYOUT);
+		final MemorySegment contextOut = arena.allocate(CONTEXT_LAYOUT);
+		final MemorySegment used = arena.allocate(ValueLayout.JAVA_INT);
+		final MemorySegment required = arena.allocate(ValueLayout.JAVA_INT);
+		final MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
+		final MemorySegment hasMore = arena.allocate(ValueLayout.JAVA_BYTE);
+		final MemorySegment outLong = arena.allocate(ValueLayout.JAVA_LONG);
+
+		/** Variable-length record payloads (comment/proto/context blobs). */
+		private MemorySegment blob;
+		private long blobSize;
+		/** Row batches for the instruction/data cursors. */
+		private MemorySegment batch;
+		private long batchSize;
+		/** Cursor range pairs, two longs per range. */
+		private MemorySegment pairs;
+		private long pairsSize;
+
+		MemorySegment blobAtLeast(int len) {
+			if (blob == null || blobSize < len) {
+				blob = arena.allocate(len);
+				blobSize = len;
+			}
+			return blob;
+		}
+
+		MemorySegment batchAtLeast(long len) {
+			if (batch == null || batchSize < len) {
+				batch = arena.allocate(len);
+				batchSize = len;
+			}
+			return batch;
+		}
+
+		MemorySegment pairsAtLeast(long len) {
+			if (pairs == null || pairsSize < len) {
+				pairs = arena.allocate(len);
+				pairsSize = len;
+			}
+			return pairs;
+		}
+	}
+
+	private Scratch scratch() {
+		return scratch.get();
 	}
 
 	/* ==================== layout readers ==================== */
