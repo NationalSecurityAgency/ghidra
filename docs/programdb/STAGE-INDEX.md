@@ -1,4 +1,4 @@
-﻿# ProgramDB 阶段索引（STAGE-INDEX）
+# ProgramDB 阶段索引（STAGE-INDEX）
 
 日期：2026-12-06（Asia/Tokyo）
 状态：**生效**。本文件是 ProgramDB 路线（反汇编切片③）里 **L0 / L1 / L2 分层与编号的唯一权威索引**；
@@ -207,4 +207,27 @@
 - 本文件由 DA64 引入并登记；其中的消歧表与引用规则对**所有** `docs/programdb/**` 正文生效。
 - 每次新开一片 L2 切片，必须在 §4 增行（写清前置 + 验收口径来源），不得只写「开始做 X」。
 - 每次改动 §2 编号表，必须在 `decision-log.md` 留一条 DA 或注明归入既有的哪一条。
+
+### 6.1 并行开发的场域（worktree / 分支）
+
+L2 各片**并行开发时各占一个 worktree 与一条分支**，不共用工作树：
+
+| 片 | 分支 | worktree |
+|---|---|---|
+| `LS-2`（code：`Listing` / `CodeManager`） | `l2/code` | `D:\prog\github\ghidra-l2code` |
+| mem-row1（`LS-4`：索引表 + `FileBytes` 行） | `l2/mem` | `D:\prog\github\ghidra-l2mem` |
+
+理由：两片都会动 `native/ghidra-native/**`、`Ghidra/Framework/DB/**`、`docs/programdb/**`，
+共用工作树会互相覆盖未提交改动，`cargo`/Gradle 产物也会互相踩。
+
+**三条配套规则**（避免跨树撞车）：
+
+1. **DA 编号只在 master 上分配**。分支里的决策先写成 `DA-待定`（带标题），合入 master 时
+   由主 agent 统一发号。既有教训：`l2/code` 分支占用的 `DA77`/`DA78`/`DA79` 与 master 的
+   `DA77`/`DA78`/`DA79` 是不同三条，直接合并会出现两份同号条目。
+2. **本文件的状态列只在 master 上改**。分支里只写自己的证据目录路径，不改 §4.1 状态单元格。
+3. **`ghidra_native_db.h` 的 ABI 追加各自落在自己小节末尾**，不重排既有小节；合并时按
+   小节名而非行号解冲突。
+
+master（`D:\prog\github\ghidra`）只留跨片决策文档，不放任何一片的在制品。
 

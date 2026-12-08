@@ -1,10 +1,10 @@
-﻿# L2 并行开工就绪计划（code + mem）
+# L2 并行开工就绪计划（code + mem）
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 把 `LS-2`（code：`Listing`/`CodeManager`）与 §4 第 1 行（mem-row1：索引表 + `FileBytes` 行）从「前置不齐、无法开工」推到「按 `STAGE-INDEX.md` §3 六条逐条有结论」，并留下可复跑的取证。
 
-**Architecture:** 先裁一个口径问题（`§3-2` 里 A5/C1 管的是「全局删除里程碑」还是「每片入口」），再并行做两条互不依赖的勘定线（code 的静态规模 + 竞态复现），最后用勘定结果写两份 L2 条款与三类清单，末尾按 §3 复核立项。全程只读代码 + 写文档，不改任何产品代码。
+**Architecture:** 先把两片的开发场域分开——code 在 `l2/code`、mem-row1 在 `l2/mem`，各占一个 worktree（Task 0），互不共享工作树与构建产物；然后在 master 上裁一个口径问题（`§3-2` 里 A5/C1 管的是「全局删除里程碑」还是「每片入口」，Task 1），再在两棵树里并行做互不依赖的勘定线（code 的静态规模 + 竞态复现、mem-row1 的语义裁决），最后在 master 上用勘定结果写两份 L2 条款与三类清单，末尾按 §3 复核立项。分支内不改产品代码；勘定只读代码 + 写文档。
 
 **Tech Stack:** PowerShell（勘定脚本）、现有 JUnit/Gradle 门禁（竞态实验）、Rust `dbdump`（仅 mem-row1 后续需要，本次不用）、Markdown（条款与 DA）。
 
@@ -12,6 +12,12 @@
 
 ## Global Constraints
 
+- **两片两个 worktree、两条分支，不共用工作树**：`LS-2`（code）在 `l2/code` 分支、worktree
+  `D:\prog\github\ghidra-l2code`；mem-row1（`LS-4`）在 `l2/mem` 分支、worktree
+  `D:\prog\github\ghidra-l2mem`。两片都会动 `native/ghidra-native/**`、
+  `Ghidra/Framework/DB/**`、`docs/programdb/**`，共用工作树会互相覆盖未提交改动，
+  `cargo`/Gradle 产物也会互相踩。**master（`D:\prog\github\ghidra`）只留跨片决策文档**，
+  不放任何一片的在制品。建法与任务归属见 Task 0。
 - **关账 ≠ 达标**：本次所有产出是「允许开工」的判据证据，不得写成任何收益或性能结论（先例：DA84 明确「不宣称 C3/C4 性能达标」）。
 - **每个数字要有可复跑命令 + evidence 目录**：形如 `docs/programdb/evidence/<unit>/<日期>-<主题>/`，含 `analysis.md` 与原始输出。
 - **契约 §5 的 `LS-*` 行只登记编号与状态，不构成 L2 条款覆盖**（`rust-core-boundary-contract.md:174`、`STAGE-INDEX.md:157`）。
@@ -30,10 +36,74 @@
 
 ---
 
+### Task 0: 两个 worktree 与两条分支就位（并行开发的前置，先于一切）
+
+**Files:**
+- 无产品代码改动；只建分支/worktree。
+
+**Interfaces:**
+- Produces: `l2/code` → `D:\prog\github\ghidra-l2code`（已存在，tip `66ccd902c1`）、
+  `l2/mem` → `D:\prog\github\ghidra-l2mem`（待建）两条互不干扰的工作树。
+  Task 2/3/5/6 的 code 产物落 `ghidra-l2code`；Task 4/6 的 mem 产物落 `ghidra-l2mem`。
+
+**为什么单列一个 Task**：本计划原稿只写了「Task 2 与 Task 3 可并行、Task 4 与 Task 2/3 可并行」，
+但**没有指定并行发生在哪棵树里**。按原稿执行，两条并行线的产出会落在同一个工作树，
+`docs/programdb/decision-log.md`、`STAGE-INDEX.md`、`native/ghidra-native/**` 必然互相覆盖。
+
+- [x] **Step 1: 确认 `l2/code` 工作树**
+
+Run: `git worktree list | Select-String 'l2/code'`
+Expected: `D:/prog/github/ghidra-l2code  66ccd902c1 [l2/code]`（已存在，不重建）
+
+> **执行结果（2026-12-09 00:11）**：`D:/prog/github/ghidra-l2code 66ccd902c1 [l2/code]`，已存在，未重建。
+
+- [x] **Step 2: 建 `l2/mem` 分支与工作树**
+
+从 `master` 切出，命名与路径固定：
+
+```bash
+git worktree add D:/prog/github/ghidra-l2mem -b l2/mem master
+```
+
+注意：`git worktree add` 会按 `master` 当前 tip 建分支。若希望 `l2/mem` 与 `l2/code`
+从同一基线出发（便于比对两片的 ABI 追加与文档差异），改用
+`git worktree add D:/prog/github/ghidra-l2mem -b l2/mem <merge-base>`，
+其中 `<merge-base>` 取 `git merge-base master l2/code`。**选哪种必须在执行记录里写明**，
+因为两种基线会让两片的 `native/ghidra-native/**` 差异解释不同。
+
+> **执行记录（2026-12-09 00:11）**：选**从 `master` 当前 tip 切**（不是 merge-base）。
+> 理由：`l2/mem` 的 mem-row1 依赖 DA85–DA88 之后的 `STAGE-INDEX.md`/`decision-log.md`
+> 现状，从 merge-base 切会让它在旧文档上重复修 DA 编号撞车。代价是两片基线不同，
+> 故 Task 0 Step 4 必须逐树记录 tip。
+
+- [x] **Step 3: 确认两棵树互不共享产物**
+
+Run: `git -C D:/prog/github/ghidra-l2code status --porcelain` 与
+`git -C D:/prog/github/ghidra-l2mem status --porcelain`
+Expected: 各自只显示自己那片的未提交项；任一树里出现另一片的文件即为串树，停。
+
+> **执行结果**：两棵树均干净（`l2/code` 无未提交项、`l2/mem` 无未提交项）。不串树。
+
+- [x] **Step 4: 记录两棵树的基线**
+
+两棵树各自 `git rev-parse HEAD` 写进本计划的执行记录；后续所有证据目录标注
+「来自哪棵树 / 哪个 tip」，否则 DA 里的数字无法归属。
+
+> **基线（2026-12-09 00:11）**：
+> - `l2/code` @ `D:\prog\github\ghidra-l2code` = `66ccd902c1`（M1 已收口，见
+>   `docs/programdb/evidence/l2-code/20261207-m1-closeout/RESULT.md`）
+> - `l2/mem` @ `D:\prog\github\ghidra-l2mem` = `c8b7aed6fc`（= master tip，含 DA85–DA88）
+> - master @ `D:\prog\github\ghidra` = `c8b7aed6fc`
+>
+> 两片基线的差异：`l2/code` 相对 master **领先 22 / 落后 34**，merge-base `3f59f73d11`。
+> 该代差是已知的，不是串树。
+
+---
+
 ### Task 1: 裁定 `§3-2` 的适用范围（唯一需要用户拍板的任务）
 
 **Files:**
-- Modify: `docs/programdb/decision-log.md`（文末新增 `## DA85`）
+- Modify: `docs/programdb/decision-log.md`（文末新增 `## DA85`；**本 Task 在 master 上执行**，跨片口径两片都引用，故由 master 发号）
 - Modify: `docs/programdb/STAGE-INDEX.md:81`（§3 第 2 条加适用范围注）
 
 **Interfaces:**
@@ -66,6 +136,8 @@ git commit -m "docs(programdb): DA85 scope §3-2 (A5/C1 gate global deletion, no
 ---
 
 ### Task 2: `LS-2` 静态勘定（关闭 `[未知]`：CodeManager 代码量/依赖面）
+
+**Tree:** `D:\prog\github\ghidra-l2code`（`l2/code`）
 
 **Files:**
 - Create: `docs/programdb/tools/l2-code-scope.ps1`
@@ -125,6 +197,8 @@ git commit -m "docs(l2-code): scope survey closes the CodeManager size unknown"
 
 ### Task 3: `LS-2` 竞态复现实验（关闭 `[未知]`：指令流水线是否稳定触发指纹竞态）
 
+**Tree:** `D:\prog\github\ghidra-l2code`（`l2/code`）
+
 **Files:**
 - Create: `docs/programdb/evidence/l2-code/<YYYYMMDD>-switch-race/analysis.md`
 - Create: `docs/programdb/evidence/l2-code/<YYYYMMDD>-switch-race/raw/`（每轮输出）
@@ -158,10 +232,12 @@ git commit -m "docs(l2-code): n=8 switch-race reproduction result"
 
 ### Task 4: mem-row1 的语义裁决 + L2 条款草案
 
+**Tree:** `D:\prog\github\ghidra-l2mem`（`l2/mem`），DA 号留待 master 发号
+
 **Files:**
 - Create: `docs/programdb/design/l2-slice-index-filebytes-design.md`
 - Modify: `docs/programdb/rust-core-boundary-contract.md`（§5 表增 `LS-4` 行，含四要素条款）
-- Modify: `docs/programdb/decision-log.md`（`DA86`）
+- Modify: `docs/programdb/decision-log.md`（写 `DA-待定`：mem-row1 语义裁决；**DA 号只在 master 上发**，分支里不占号）
 
 **Interfaces:**
 - Consumes: `DA64`（L2 定义）、`DA67`（`LS-1`/§4 第 1 行边界裁定）、`L1-G6-PERF-RECORD.md:390-391`（`L2-b` 语义裁决要求）。
@@ -177,7 +253,7 @@ git commit -m "docs(l2-code): n=8 switch-race reproduction result"
 
 - [ ] **Step 4: 写 §5 回退**：关哪个开关回到纯 Java 语义，回退后 `.gbf` 是否仍可被 Java 引擎读（本片不改字节布局，故应为「是」，必须写明依据）。
 
-- [ ] **Step 5: 把四要素摘进契约 §5 的 `LS-4` 行**，并在片设计里引用 DA86。**新编号 `LS-4` 必须先在 `STAGE-INDEX.md` §2 编号表登记、再在 §4.1 增行**（引用规则见 `STAGE-INDEX.md:62`、`:123`），否则违反「提到编号必须先在 §2 登记」的既有约定。
+- [ ] **Step 5: 把四要素摘进契约 §5 的 `LS-4` 行**，并在片设计里引用本片的 `DA-待定` 条目（合入 master 后回填正式号）。**新编号 `LS-4` 必须先在 `STAGE-INDEX.md` §2 编号表登记、再在 §4.1 增行**（引用规则见 `STAGE-INDEX.md:62`、`:123`），否则违反「提到编号必须先在 §2 登记」的既有约定。
 
 - [ ] **Step 6: Commit**
 
@@ -190,11 +266,13 @@ git commit -m "docs(l2): LS-4 (index tables + FileBytes rows) clause and design"
 
 ### Task 5: `LS-2` 的 L2 条款草案（依赖 Task 2、Task 3）
 
+**Tree:** `D:\prog\github\ghidra-l2code`（`l2/code`）
+
 **Files:**
 - Create: `docs/programdb/design/l2-slice-code-design.md`
 - Modify: `docs/programdb/rust-core-boundary-contract.md`（§5 表 `LS-2` 行补条款）
 - Modify: `docs/programdb/STAGE-INDEX.md:130`（`LS-2` 状态由「未勘定」改为「已勘定，待立项」）
-- Modify: `docs/programdb/decision-log.md`（`DA87`）
+- Modify: `docs/programdb/decision-log.md`（写 `DA-待定`：`LS-2` 条款裁决；**DA 号只在 master 上发**）
 
 **Interfaces:**
 - Consumes: Task 2 的范围表、Task 3 的复现率、`DA85` 的适用范围结论。
@@ -208,7 +286,12 @@ git commit -m "docs(l2): LS-4 (index tables + FileBytes rows) clause and design"
 
 - [ ] **Step 4: 写回退栏**：本片若下沉 `CodeManager` 取数，关开关回 Java 后 `.gbf` 是否可读；写明「不改字节布局 ⇒ 可读」及其依据。
 
-- [ ] **Step 5: 更新 `STAGE-INDEX.md:130` 的状态列**，并在 `:112` 的前置①后面标注「已由 DA87 关闭」。
+- [ ] **Step 5: 更新 `STAGE-INDEX.md:130` 的状态列**，并在 `:112` 的前置①后面标注「已关闭（见立项 DA）」——**DA 号在 master 上发**，分支里写 `DA-待定`。
+
+> **与 §6.1 规则的冲突处理**：`STAGE-INDEX.md` 的状态列按 Global Constraints 第 1 条
+> 「状态列只在 master 上改」执行。故本 Step 在 `l2/code` 分支里**只改 `LS-2` 的证据路径
+> 与条款指针，不动状态单元格**；状态单元格由 Task 7 在 master 上回填。两处若同时改，
+> 合并时 `LS-2` 那一行必然冲突，且冲突解法没有客观依据。
 
 - [ ] **Step 6: Commit**
 
@@ -220,6 +303,8 @@ git commit -m "docs(l2): LS-2 clause, scope surveyed"
 ---
 
 ### Task 6: 两片的三类清单（`STAGE-INDEX.md` §3-4）
+
+**Tree:** code 半落 `D:\prog\github\ghidra-l2code`，mem 半落 `D:\prog\github\ghidra-l2mem`
 
 **Files:**
 - Modify: `docs/programdb/design/l2-slice-code-design.md`（增「三类清单」章）
@@ -248,6 +333,8 @@ git commit -m "docs(l2): three-class inventories for LS-2 and LS-4"
 
 ### Task 7: 按 §3 六条复核立项（产出可开工结论）
 
+**Tree:** `D:\prog\github\ghidra`（master，跨片决策只在这里发号与改状态）
+
 **Files:**
 - Modify: `docs/programdb/decision-log.md`（`DA87`：立项或「不立项 + 原因」；**编号变更**：原计划 DA88，因 DA86 被 datatype 键编号裁定占用而顺延）
 - Modify: `docs/programdb/STAGE-INDEX.md`（§4 第 1/3 行的前置列回填、§4.1 状态列回填）
@@ -260,7 +347,14 @@ git commit -m "docs(l2): three-class inventories for LS-2 and LS-4"
 
 §3 六条分别是：①存储侧先就位 ②L1′ 删除前提 ③门禁有结论 ④三类清单齐备 ⑤大语料判据可用 ⑥回滚与停车条件写明。
 
-- [x] **Step 2: 若六条全 ✔，写 DA87 立项**；任何一条 ✘，写 DA88「不立项」并指名缺哪条、由谁补。
+- [ ] **Step 2: 若六条全 ✔，写立项 DA**；任何一条 ✘，写「不立项」DA 并指名缺哪条、由谁补。
+
+> **本 Step 曾被错误勾选**：`cc5d077606` 已按「六条全 ✔」写入 `DA87` 立项，但该 DA 的
+> 「裁决人」栏写的是「本会话」——即 agent 自授权，无用户批准；且 `l2/code` 分支自己的
+> `STAGE-INDEX.md` 至今仍写 `LS-2`「候选，未立项」。**本 Step 视为未完成**，DA87 需在
+> master 上补一条作废记录（保留原文取证），立项与否由用户在 `l2/code` 分支上裁定。
+> 另：`LS-2` 的开发场域是 `l2/code` 分支，不是 master；本 Task 在 master 上只写
+> 跨片口径与发号，不代替分支内的开发决策。
 
 - [ ] **Step 3: 回填 `STAGE-INDEX.md`**：§4 第 1 行前置③、第 3 行前置①②③、§4.1 的 `LS-2`/`LS-4` 状态列。
 
@@ -281,18 +375,48 @@ git commit -m "docs(programdb): DA87 L2 entry review for LS-2 and LS-4"
 ## 顺序与并行度
 
 ```
-Task 1（拍板）
-   ├─→ Task 2（静态勘定）─┐
-   ├─→ Task 3（竞态实验）─┴─→ Task 5（code 条款）─→ Task 6（清单）─┐
-   └─→ Task 4（mem 条款）──────────────────→ Task 6（清单）─┴─→ Task 7（复核）
+Task 0（两棵树就位）
+   │
+Task 1（拍板，master 上写 DA85）
+   ├─→ Task 2（静态勘定）─┐        ┐
+   ├─→ Task 3（竞态实验）─┴─→ Task 5（code 条款）─→ Task 6（code 清单）─┐
+   └─→ Task 4（mem 条款）──────────────────────→ Task 6（mem 清单）─┴─→ Task 7（复核，master）
 ```
 
-Task 2 与 Task 3 可并行；Task 4 与 Task 2/3 可并行。Task 5 必须等 2、3 出数（否则条款范围栏填不出来）。Task 7 必须最后。
+Task 2、Task 3、Task 4 可并行；Task 5 必须等 2、3 出数（否则条款范围栏填不出来）。Task 7 必须最后。
+
+**并行发生在两棵树之间，不是一棵树内的两个分支**：
+
+| 任务 | 落在哪棵树 | 分支 | 提交者 |
+|---|---|---|---|
+| Task 0 Step 2（建树） | `ghidra`（master） | — | 主 agent |
+| Task 1（DA85） | `ghidra`（master） | — | 主 agent（跨片决策，两片都引用） |
+| Task 2、Task 3、Task 5、Task 6（code 半） | `ghidra-l2code` | `l2/code` | code 线 |
+| Task 4、Task 6（mem 半） | `ghidra-l2mem` | `l2/mem` | mem 线 |
+| Task 7（复核 + 回填 STAGE-INDEX） | `ghidra`（master） | — | 主 agent |
+
+**跨树冲突点（必须显式处理，不能靠 merge 撞运气）**：
+
+1. `docs/programdb/decision-log.md` 的 **DA 编号**。两片各自追加 DA 时都在同一文件末尾加，
+   编号必然撞车（既有先例：`l2/code` 分支已占用 `DA77`/`DA78`/`DA79`，与 master 的
+   `DA77`/`DA78`/`DA79` 是不同三条）。**规则：DA 编号只在 master 上分配**，两片分支里的
+   决策先写成 `DA-待定`（带标题），合入 master 时由主 agent 统一发号。
+2. `docs/programdb/STAGE-INDEX.md` 的状态列。两片都会改 §4.1 的状态单元格。**规则：
+   状态列只在 master 上改**；分支里只写自己的证据目录路径，不改状态。
+3. `native/ghidra-native/include/ghidra_native_db.h` 的 ABI 追加区。两片都追加
+   `gn_code_*` / `gn_mem_*` 小节，行号会撞。**规则：各自追加到自己小节的末尾**，
+   不重排既有小节；合并时按小节名而非行号解冲突。
+4. `Ghidra/Framework/DB/src/main/java/db/Table.java` 与 `NativeTableStorage.java`。
+   两片都可能要加投影句柄入口。**规则：先改的一方在片设计里登记「本片新增的
+   `Table` 面方法」清单**，另一方合并时按清单复核，不重复加。
+5. Gradle / `cargo target` 产物。两棵树各自构建，**不共享 `build/`、`target/`**；
+   任何证据脚本里不得出现绝对路径指向另一棵树。
 
 ## 工作量（粗估，含取证）
 
 | Task | 人日 | 说明 |
 |---|---|---|
+| 0 | 0.2 | 建 `l2/mem` 树 + 记录两树基线 |
 | 1 | 0.2 | 只等你一句话 + 写 DA |
 | 2 | 0.5 | 脚本 + 包外三个数 |
 | 3 | 1.0 | n=8 全分析，墙钟占大头 |
@@ -300,7 +424,7 @@ Task 2 与 Task 3 可并行；Task 4 与 Task 2/3 可并行。Task 5 必须等 2
 | 5 | 0.5 | 条款 |
 | 6 | 1.0 | code 片零起点，最重 |
 | 7 | 0.3 | 复核 + 一致性检查 |
-| **合计** | **≈4 人日** | 得出「允许开工」，不含开工本身 |
+| **合计** | **≈4.2 人日** | 得出「允许开工」，不含开工本身 |
 
 ## 本计划不承诺的事
 
