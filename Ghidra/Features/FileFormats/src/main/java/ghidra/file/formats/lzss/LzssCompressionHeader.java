@@ -41,8 +41,8 @@ public class LzssCompressionHeader implements StructConverter {
 
 			int signature = reader.readNextInt();
 			int compressionType = reader.readNextInt();
-			return signature == LzssConstants.SIGNATURE_LZSS &&
-				compressionType == LzssConstants.SIGNATURE_COMPRESSION;
+			return signature == LzssConstants.SIGNATURE_COMPRESSION &&
+				compressionType == LzssConstants.SIGNATURE_LZSS;
 		}
 		catch (IOException e) {
 			return false;
