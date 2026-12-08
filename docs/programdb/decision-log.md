@@ -2467,6 +2467,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 **日期**：2026-12-09　**裁决人**：本会话（按 `docs/superpowers/plans/2026-12-09-ls2-code-merge-master.md` 执行动作 1）
 **状态**：已落库。动作 1 = 「`l2/code` 先合 master，把 DA85–DA88 与 shell32 基线拿进来，然后在 `l2/code` 上复跑 shell32 基线，确认 M1 在第二语料仍等价」。
+本条的四个提交：`affd6ef25d`（改号）、`d4181e5c6b`（合并）、`d86745f285`（门禁修复）、`32cb14225e` + `57e927b6db`（本条记录 + 证据）。
 
 ### 一、改号
 
@@ -2501,7 +2502,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 `native/ghidra-native/src/db/mod.rs` 自动合并干净：相对 master 是纯 4 行新增（2 条 `//!` 文档行 + `pub mod native_reader;` + `pub mod code;` 的相邻行重排），相对分支父只是 2 行新增（`//! * [native_reader]` + `pub mod native_reader;`）。`pub mod` 共 24 条（分支 23 + master 的 `native_reader`），无重复。计划里写的「23 个 `pub mod`」是算术笔误，实测 24。
 
-**合并质量核对**（独立复核，不止看报告）：以 merge-base `3f59f73d11` 为基准，master 侧改了 193 个路径、分支侧改了 44 个，**重叠只有 2 个**（`decision-log.md`、`mod.rs`）——所以「其余 blob 与 master 相同」是结构性的，不是运气。合并结果 `git diff master HEAD` 对这 193 个路径**只有 2 处差异**：`decision-log.md`（手工解冲突）与 `mod.rs`（自动并集）。全量 `git diff --numstat master HEAD` 汇总为 **190 增 / 0 删**。`ghidra_native_db.h` 是 **232 增 / 0 删**，`git diff --unified=0 master HEAD -- ghidra_native_db.h` 无任何 `^-GN_API` 行，`abi-append-only` 未变红；该文件在 merge-base `3f59f73d11`、分支父 `affd6ef25d`、master `f8d496bb73`、合并结果 `d4181e5c6b` 四个版本里首字节都是 `0x2F`（`/`），**全程没有 BOM 增删**——合并里「有删除行」的说法不成立，实测删除数为 0。
+**合并质量核对**（独立复核，不止看报告；以下数字全部在合并提交 `d4181e5c6b` 上取，不是在当前 HEAD 上取）：以 merge-base `3f59f73d11` 为基准，master 侧改了 193 个路径、分支侧改了 44 个，**重叠只有 2 个**（`decision-log.md`、`mod.rs`）——所以「其余 blob 与 master 相同」是结构性的，不是运气。合并结果 `git diff f8d496bb73 d4181e5c6b -- <那 193 个路径>` **只有 2 个文件有差异**：`decision-log.md`（手工解冲突）与 `mod.rs`（自动并集），合计 **190 增 / 0 删**。`ghidra_native_db.h` 是 **232 增 / 0 删**，`git diff --unified=0 master HEAD -- ghidra_native_db.h` 无任何 `^-GN_API` 行，`abi-append-only` 未变红；该文件在 merge-base `3f59f73d11`、分支父 `affd6ef25d`、master `f8d496bb73`、合并结果 `d4181e5c6b` 四个版本里首字节都是 `0x2F`（`/`），**全程没有 BOM 增删**——合并里「有删除行」的说法不成立，实测删除数为 0。
 
 ### 三、复跑结果
 
@@ -2520,9 +2521,9 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 `Data` 的 `bodyfnv` 正是 DA88 修复后的期望值 `8e706a16b61e88db` ⇒ DA88 的排序修复确实随合并带进来并生效。
 
-排除假绿：native 腿日志有 `L0 native buffer manager ACTIVE` 与 `L1 native table ACTIVE`（`abi=0x10001`），`fallback` 匹配 **0** 条；java 腿 **0** 条 native-ACTIVE 行（OFF 腿确为纯 Java）；`digest-native.txt` 六条 `DIGEST` 行的 `native_keyfnv`/`native_bodyfnv` 均非空。
+排除假绿（controller 独立复核，不引用子 agent 的转述）：native 腿日志有 **5 条** `ACTIVE` 行——`L0 native buffer manager`、`L0 native BufferMgr`、`L1 native table`、`L1 native chained buffer`、`L1 native memory view`，后四条带 `abi=0x10001`；`fallback` 匹配 **0** 条；java 腿 `ACTIVE` 行 **0** 条（OFF 腿确为纯 Java）；`digest-native.txt` 六条 `DIGEST` 行的 `keyfnv`/`bodyfnv` 全非空且与 `summary.txt` 的 native 列逐字相同。
 
-证据目录：`docs/programdb/evidence/l2-baseline/20261209-l2code-shell32/`（`summary.txt`、`import-{java,native}.txt`、`digest-{java,native}.txt`，共 0.2 MB，位于 `l2/code` 树内）。
+证据目录：`docs/programdb/evidence/l2-baseline/20261209-l2code-shell32/`（`summary.txt`、`import-{java,native}.txt`、`digest-{java,native}.txt`，5 个文件共 179,764 B ≈ 175.6 KiB，位于 `l2/code` 树内，无 `.gbf`/`.bin` 等大件）。
 
 **本树首次跑 headless 的三个环境前置**（都不是合并缺陷，记录下来免得下次再踩）：① 需先 `gradlew.bat :LaunchSupport:jar`，否则 `launch.bat:120` 报 `ERROR: Cannot launch from repo because Ghidra has not been compiled with Eclipse or Gradle.`；② 需先 `gradlew.bat prepDev`，否则 `GhidraLauncher.addExternalJarPaths(GhidraLauncher.java:316)` 抛 `java.io.FileNotFoundException: build/libraryDependencies.txt file was not found!`；③ 需补齐模块 jar（本树原只有 58 个，master 有 148 个），否则报 `"ghidra.app.util.headless.AnalyzeHeadless" class was not found`。
 
