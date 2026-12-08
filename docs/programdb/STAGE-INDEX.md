@@ -231,3 +231,5 @@ L2 各片**并行开发时各占一个 worktree 与一条分支**，不共用工
 
 master（`D:\prog\github\ghidra`）只留跨片决策文档，不放任何一片的在制品。
 
+> **`l2/code` 合并记录（2026-12-09，DA92）**：`l2/code` 已合入 master 的 `DA85`–`DA88` 与 shell32 基线，分支自有决策改号为 `DA89`–`DA91`；`shell32.dll` 的 `-noanalysis` 基线已在本树复跑通过（六表 `SAME`、`verdict=PASS`），证据 `evidence/l2-baseline/20261209-l2code-shell32/`。§4.1 的状态单元格仍只在 master 上改。
+

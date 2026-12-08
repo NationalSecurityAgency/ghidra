@@ -2462,3 +2462,79 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 ### 状态
 
 - 已登记（2026-12-07）。产品代码零改动；M1 证据不受影响。
+
+## DA92 `l2/code` 合入 master、分支 DA 改号与 shell32 基线复跑（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：本会话（按 `docs/superpowers/plans/2026-12-09-ls2-code-merge-master.md` 执行动作 1）
+**状态**：已落库。动作 1 = 「`l2/code` 先合 master，把 DA85–DA88 与 shell32 基线拿进来，然后在 `l2/code` 上复跑 shell32 基线，确认 M1 在第二语料仍等价」。
+
+### 一、改号
+
+`DA77`/`DA78`/`DA79` → `DA89`/`DA90`/`DA91`（提交 `affd6ef25d`，8 个文件、41 增 / 35 删）。
+
+理由：master 上的 `DA77`/`DA78`/`DA79` 是**另外三条**（记录级差分、`LS-4` 条款、`LS-2` 条款），与本分支占用的三条同名不同物；而「DA 编号只在 master 上分配」（`STAGE-INDEX.md:225`，`docs/superpowers/plans/2026-12-08-l2-parallel-readiness.md:401-403`）。不改号直接合并会出现两份同号条目。
+
+| 旧 | 新 | 标题（文字未改） |
+|---|---|---|
+| `DA77` | `DA89` | L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07） |
+| `DA78` | `DA90` | 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07） |
+| `DA79` | `DA91` | `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07） |
+
+影响面 8 个文件：`docs/programdb/decision-log.md`、`docs/programdb/design/l2-native-abi-inventory.md`、`docs/programdb/design/uc-c1-address-map-implementation.md`、`docs/programdb/evidence/l2-code/20261207-m1-closeout/RESULT.md`、`docs/programdb/plans/2026-12-07-ls2-code-m1.md`、`native/ghidra-native/include/ghidra_native_db.h`、`native/ghidra-native/src/db/ffi_address_map.rs`、`native/ghidra-native/src/db/ffi_code.rs`。
+
+两个**假阳性文件未动**（`git show --numstat affd6ef25d -- <两文件>` 为空）：`Ghidra/Features/Base/data/typeinfo/win32/msvcrt/iids.txt`（`DA77` 是 GUID 片段，`DA7[789]` 共 10 处 / 10 行）、`docs/disassembly/impl/cpp-dll/out/disasm.txt`（`DA7x` 是反汇编地址，共 61 处 / 60 行）。两个数字在合并前后都不变。
+
+**检查口径是标题级**：`git grep -n -E '^#{1,6} DA7[789]'` 的结果必须只有 master 自己的三条（`decision-log.md:1737` 的 `### DA77 记录级差分通过…`、`:1750` 的 `## DA78 M3 第 3 项闭环…`、`:1764` 的 `## DA79 M3 第 4 项闭环…`）——它们随合并从 master 原样带入，**不是**本分支改号漏项。本分支那三条的标题现在分别是 `DA89`/`DA90`/`DA91`（`:2282`/`:2408`/`:2430`）。
+
+正文里保留 5 处 `DA77`（`decision-log.md:2284`、`:2285`×3、`:2293`），都在 `DA89` 的「编号沿革」引用块内，刻意不改成零命中：那段记的是「原登记 `DA68` → 第一次合并改 `DA77` → 第二次合并改 `DA89`」的三跳沿革，抹掉会让读者以为本分支从来就拥有 `DA89`。
+
+**编号占用登记**：`DA89`–`DA91` 由 `l2/code` 占用（合入 master 后生效）；`DA92` 为本条。
+`l2/mem` 与后续分支请从 **`DA93`** 起。
+
+### 二、合并
+
+合并提交 **`d4181e5c6b`**，父 `affd6ef25d` + `f8d496bb73`（真正的 `--no-ff` 合并），193 个路径（17 个非文档）。
+
+带入的 master 内容：DA85–DA88 四条决策、`docs/programdb/tools/run-l2-baseline-pair.ps1`、shell32 基线证据目录、`dbdump` 的 `[[bin]]` 与 `src/dbdump.rs`、DA88 的 `DelayImportDataDirectory` 排序修复。
+
+**冲突只有 `docs/programdb/decision-log.md` 一个文件**，解法：master 行 1..2278 原样保留，接上本分支的分隔行与 `DA89`–`DA91` 段（183 行逐字节搬入），不规范化 master 条目的标题层级（master 的 `### DA77` 保持三级，本分支的 `## DA89` 保持二级——规范化等于改 master 正文）。
+
+`native/ghidra-native/src/db/mod.rs` 自动合并干净：相对 master 是纯 4 行新增（2 条 `//!` 文档行 + `pub mod native_reader;` + `pub mod code;` 的相邻行重排），相对分支父只是 2 行新增（`//! * [native_reader]` + `pub mod native_reader;`）。`pub mod` 共 24 条（分支 23 + master 的 `native_reader`），无重复。计划里写的「23 个 `pub mod`」是算术笔误，实测 24。
+
+**合并质量核对**（独立复核，不止看报告）：以 merge-base `3f59f73d11` 为基准，master 侧改了 193 个路径、分支侧改了 44 个，**重叠只有 2 个**（`decision-log.md`、`mod.rs`）——所以「其余 blob 与 master 相同」是结构性的，不是运气。合并结果 `git diff master HEAD` 对这 193 个路径**只有 2 处差异**：`decision-log.md`（手工解冲突）与 `mod.rs`（自动并集）。全量 `git diff --numstat master HEAD` 汇总为 **190 增 / 0 删**。`ghidra_native_db.h` 是 **232 增 / 0 删**，`git diff --unified=0 master HEAD -- ghidra_native_db.h` 无任何 `^-GN_API` 行，`abi-append-only` 未变红；该文件在 merge-base `3f59f73d11`、分支父 `affd6ef25d`、master `f8d496bb73`、合并结果 `d4181e5c6b` 四个版本里首字节都是 `0x2F`（`/`），**全程没有 BOM 增删**——合并里「有删除行」的说法不成立，实测删除数为 0。
+
+### 三、复跑结果
+
+命令与计划一致（显式 `-Repo` 指向 `l2/code` 树，`-SkipBuild`），两腿 `-import` 均 exit 0：java 腿 `db.1.gbf` 34,586,624 B，native 腿 34,504,704 B。
+
+**`verdict=PASS`、`mismatches=0`、六表全 `SAME`**：
+
+| 表 | count | keyfnv（两腿相同） | bodyfnv（两腿相同） |
+|---|---|---|---|
+| `Instructions` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Data` | 79949 | `a5015025064a4c46` | **`8e706a16b61e88db`** |
+| `Comments` | 8517 | `dc73d31e0f01a4a4` | `f6047915296e6442` |
+| `Prototypes` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Symbols` | 35953 | `27508d50ccef2763` | `f52a4d506aa5c718` |
+| `Function Data` | 31594 | `6a2b4c538a80b1e5` | `99870d631fee5a19` |
+
+`Data` 的 `bodyfnv` 正是 DA88 修复后的期望值 `8e706a16b61e88db` ⇒ DA88 的排序修复确实随合并带进来并生效。
+
+排除假绿：native 腿日志有 `L0 native buffer manager ACTIVE` 与 `L1 native table ACTIVE`（`abi=0x10001`），`fallback` 匹配 **0** 条；java 腿 **0** 条 native-ACTIVE 行（OFF 腿确为纯 Java）；`digest-native.txt` 六条 `DIGEST` 行的 `native_keyfnv`/`native_bodyfnv` 均非空。
+
+证据目录：`docs/programdb/evidence/l2-baseline/20261209-l2code-shell32/`（`summary.txt`、`import-{java,native}.txt`、`digest-{java,native}.txt`，共 0.2 MB，位于 `l2/code` 树内）。
+
+**本树首次跑 headless 的三个环境前置**（都不是合并缺陷，记录下来免得下次再踩）：① 需先 `gradlew.bat :LaunchSupport:jar`，否则 `launch.bat:120` 报 `ERROR: Cannot launch from repo because Ghidra has not been compiled with Eclipse or Gradle.`；② 需先 `gradlew.bat prepDev`，否则 `GhidraLauncher.addExternalJarPaths(GhidraLauncher.java:316)` 抛 `java.io.FileNotFoundException: build/libraryDependencies.txt file was not found!`；③ 需补齐模块 jar（本树原只有 58 个，master 有 148 个），否则报 `"ghidra.app.util.headless.AnalyzeHeadless" class was not found`。
+
+### 四、对 DA87 的追认与修正
+
+DA87（`docs/programdb/decision-log.md:2168`）是 agent 自授权的 `LS-2` 立项复核（§3 六条逐条打勾）。**裁定：结论认可，两处证据须修正。**
+
+| 项 | DA87 原文 | 本裁定 |
+|---|---|---|
+| ⑤ 大语料判据可用 | 「✔（带 DA86 修正）」，证据是 master 上跑通 npp + shell32 | **保留 ✔，但证据来源改写**：DA88 已修根因，`Data` 两腿 `bodyfnv` 现已相同（本 DA §三）。判据仍按 DA86 的**名字级**比较（更稳），但「必须解释清才能开 L2」的前置已由 DA88 结清。证据补本节 §三的 `l2/code` 复跑 |
+| ① 存储侧先就位 | 引用 `LS-1`/`LS-3` 关账 | **保留 ✔，但证据要补一条时间边界**：`LS-1`/`LS-3` 的关账都在 master 上，确实成立；但 `UC-C1`（`addr_map`，本分支 M1 的 ABI 前置）在本次合并前**只存在于 `l2/code`**。实测：`l2/mem`（`D:\prog\github\ghidra-l2mem`）树里 `native/ghidra-native/src/db/address_map.rs` 与 `Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java` **都不存在**，且 `l2/mem` 的 tip `c8b7aed6fc` 是 master `f8d496bb73` 的**祖先**（落后 1 个提交、领先 0）⇒ 它没有、也不会通过合 master 自动获得 `addr_map`。故「前置①」对 `l2/code` 成立、对 `l2/mem` 只在 `LS-1`/`LS-3` 那部分成立；若将来有分支要用 `addr_map`，必须从 `l2/code`（或 `addr_map` 最终落地的分支）取，不能假定 master 已有 |
+
+DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然有效。
+
+`STAGE-INDEX.md` 的状态列**未改**（遵守 Global Constraint 2）：本文件与 master 逐字节相同，状态单元格留待 master 侧更新。本节即该状态行的依据。
