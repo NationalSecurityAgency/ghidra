@@ -1,0 +1,40 @@
+DA88 · datatype 记录键编号为何随引擎变化 — 根因与修复（证据索引）
+
+结论：差异的源头不在存储层，而在 PE 延迟导入的标注顺序 ——
+`DelayImportDataDirectory.markupImportByName` 用 `HashMap<ThunkData, ImportByName>` 的
+`keySet()` 迭代顺序决定「先给哪个 thunk 建 Data」，而 `ThunkData` 没有覆写
+`hashCode()/equals()`，所以顺序是身份哈希顺序：**同一次导入在两台引擎下不同，同一台引擎
+两次运行也不同**。复合类型是 `getResolvedID` 按需创建的，创建顺序一变，`Composite Data Types`
+的「键↔名」映射就跟着置换，`Data.Data Type ID` 随之不同。
+
+目录内容
+
+20261208-2252-hashorder/            （修复前）
+  dtm-creation-java.txt            4472 行，key=… name=… cat=…（创建顺序）
+  dtm-creation-native.txt          4472 行
+  java-runB-excerpt.txt            java 引擎第二次运行的 855–870 行，用于证明 run-to-run 不稳
+  读法：java vs native 首个分歧在 **index 35**；java 两次运行首个分歧在 **index 861**。
+        两者都在 `IMAGE_IMPORT_BY_NAME_NN` 这一段 —— 与 DA86 里 1,218 行 `Data` 差异同源。
+
+20261208-2300-dtm-trace-fixed/     （修复后，`DelayImportDataDirectory` 改为按
+                                    `getAddressOfData()` 升序、同地址再按名字排序）
+  dtm-creation-java.txt            4472 行
+  dtm-creation-native.txt          4472 行
+  读法：两腿**逐行相同**，首个分歧 = none。
+
+dtm-trace-hook.patch               打开/关闭追踪所需的 `DataTypeManagerDB` 改动（`-Dghidra.dtm.trace=<file>`）
+
+配套基线（同一次修复后重跑，两腿逐字节相同，PASS）
+  ../20261208-2233-shell32-fixcheck/   shell32.dll   Data 79,949 行 bodyfnv 8e706a16b61e88db（两腿同）
+  ../20261208-2239-npp-fixcheck/       notepad++.exe Data 45,905 行 bodyfnv db99417e7c317db9（两腿同）
+  ../20261208-2308-shell32-fixrep/     上面 shell32 的重复运行，摘要与 fixcheck 逐字相同
+
+复现
+  1. 应用 dtm-trace-hook.patch 到 `Ghidra/Framework/SoftwareModeling/.../DataTypeManagerDB.java`
+  2. `gradlew.bat :SoftwareModeling:jar :Base:jar`
+  3. `& .\docs\programdb\tools\run-dtm-creation-trace.ps1 -Evidence <dir>`
+  4. 去掉 patch 再跑一次，对比 `dtm-creation-{java,native}.txt`
+
+限制
+  - 只证明 shell32.dll 这一条路径；其它 PE 语料的 `markupImportByName` 走同一函数，故同修。
+  - `ImportDataDirectory`（普通导入表）不走这个 map，未受影响，也未改。

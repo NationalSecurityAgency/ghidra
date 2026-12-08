@@ -135,6 +135,11 @@ kernel 提供「变更通知」三件（added/removed/replaced），注释面另
    `(地址键, Proto ID/Data Type ID, Flags, 5 列注释)` 逐字段相等；其中 **`Proto ID` / `Data Type ID`
    比较的是解析后的目标名字**（`Composite Data Types` 等表的键→名），不是原始整数。
 
+> **DA88 备注（顺序依赖的查法）**：datatype 记录键编号随引擎变化的根因已查明并修复
+> （PE 延迟导入按 `HashMap<ThunkData,…>` 的身份哈希序标注 → 复合类型创建顺序不定）。
+> 一般化口径：凡「按需创建 + 记录键」的路径，若上游用 `HashMap<无 hashCode 的对象, …>`
+> 的迭代顺序驱动，身份哈希就会泄漏成持久化编号。判 L2 的顺序依赖时按这条查。
+
 **不可写**（会被判为假判据）：
 
 - ❌ 全分析四指纹相等 —— 已知 ON 2/8 偏离，会产生假失败，且无法区分「L2 实现错误」
@@ -170,12 +175,14 @@ kernel 提供「变更通知」三件（added/removed/replaced），注释面另
 | 竞态可判 | **已判：不可判，只能写失败形态 + 停车**（§4.1；n=8 全分析 + G6 复测 2/8） |
 | `-noanalysis` 基线判据 | **满足**（§4.2 第 1 条，`LS-3` 已用它做过三次观测） |
 | 三类清单 | **本文件 §3 为初版**：§3.1/§3.3 已核到文件与表级，**§3.2 事件枚举未逐条核** |
-| 第二个大语料 | **已做（DA86）**：`shell32.dll` 8,189,472 B。结果：`Comments`/`Symbols`/`Function Data`/`Instructions`/`Prototypes` 两腿逐字节相同；`Data` 行数与键相同、**bodyfnv 不同**，根因为 datatype 记录键编号被引擎置换（语义相同，判据已按 DA86 改写） |
+| 第二个大语料 | **已做（DA86 + DA88）**：`shell32.dll` 8,189,472 B。DA86 时 `Data` 的 bodyfnv 两腿不同（datatype 记录键编号被引擎置换，语义相同）；DA88 查明根因为 PE 延迟导入的哈希序并按 thunk 地址排序修复，**修复后 `shell32.dll` 与 `notepad++.exe` 两腿六表全 SAME**（`20261208-2233-shell32-fixcheck`、`20261208-2239-npp-fixcheck`）。DA86 的名字级判据保留为更稳口径 |
 
 ## 7. 未测 / 未查
 
 - `CodeManager` 触发的 `ProgramEvent` 精确枚举（§3.2）；
 - `Data` 的组件化行（`DataComponent`）是否在同表内以地址算术表达，还是另有行；
 - `ContextTable` 在其它语料下的出现条件；
-- **datatype 记录键编号为何随引擎变化**（DA86 §三：键集合相同、迭代均为升序，说明复合类型
-  的**插入序列**不同；未定位到具体插入点，债务未关）。
+- ~~**datatype 记录键编号为何随引擎变化**~~ —— **已结清（DA88）**：根因是
+  `DelayImportDataDirectory.markupImportByName` 按 `HashMap<ThunkData,…>` 的身份哈希序标注，
+  `ThunkData` 未覆写 `hashCode()`，故创建顺序逐次运行即变；已改为按 thunk 地址排序，
+  修复后 `shell32.dll`/`notepad++.exe` 两腿六表逐字节相同。

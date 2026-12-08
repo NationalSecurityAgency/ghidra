@@ -192,18 +192,26 @@ public class DelayImportDataDirectory extends DataDirectory {
 			throws DuplicateNameException {
 
 		Map<ThunkData, ImportByName> map = descriptor.getImportByNameMap();
-		Iterator<ThunkData> thunks = map.keySet().iterator();
-		while (thunks.hasNext()) {
+		// The map is keyed by ThunkData, which does not define hashCode()/equals(), so the
+		// HashMap iterates in identity-hash order: the entries are visited in an order that
+		// is arbitrary and varies between runs.  Data created in that order makes the order
+		// in which composite datatypes are first created vary with it, and with that the
+		// record keys the datatype manager hands out (see DA88).  Walk the thunks by address
+		// instead so the created types and their keys are stable.
+		List<Map.Entry<ThunkData, ImportByName>> entries = new ArrayList<>(map.entrySet());
+		entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
+			e -> e.getKey().getAddressOfData()).thenComparing(e -> e.getValue().getName()));
+		for (Map.Entry<ThunkData, ImportByName> entry : entries) {
 			if (monitor.isCancelled()) {
 				return;
 			}
-			ThunkData thunk = thunks.next();
+			ThunkData thunk = entry.getKey();
 			long thunkPtr = va(thunk.getAddressOfData(), isBinary);
 			if (!descriptor.isUsingRVA()) {
 				thunkPtr -= ntHeader.getOptionalHeader().getImageBase();
 			}
 			Address thunkAddress = space.getAddress(thunkPtr);
-			ImportByName ibn = map.get(thunk);
+			ImportByName ibn = entry.getValue();
 			PeUtils.createData(program, thunkAddress, ibn.toDataType(), log);
 		}
 	}

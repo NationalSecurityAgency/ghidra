@@ -2138,9 +2138,12 @@ G6 的权威口径是 DA65（放宽为 cycle ≤6.0 s / ≤10 %，n=1、不覆�
 
 - 键集合相同、两腿迭代都升序 ⇒ 记录本身没有多也没有少，是「哪个键发给哪个类型」被置换。
 - 键是记录创建时分配的（`Table.createRecord` → 记录节点键），所以**复合类型的插入序列在两腿不同**。
-- 未定位到具体插入点：可能的入口是 PE 数据类型归档（`DtArchiveDB`，`DataTypeManagerDB.java:78` 的 DB_VERSION 3 说明）
-  被灌进程序 `DataTypeManager` 时的遍历/去重顺序，或 `getDataTypesInCategory` 走的索引返回顺序。
-  这是**待办债务**，不是已证结论。
+- 当时未定位到具体插入点，曾猜是 PE 数据类型归档（`DtArchiveDB`）的遍历/去重顺序或
+  `getDataTypesInCategory` 的索引返回顺序 —— **两条猜测都被 DA88 否证**。
+- **已结清（DA88）**：真正的插入点是 `DelayImportDataDirectory.markupImportByName`
+  对 `HashMap<ThunkData, ImportByName>` 的 `keySet()` 迭代；`ThunkData` 没有覆写
+  `hashCode()/equals()`，迭代顺序是身份哈希顺序，**同一引擎两次运行也不同**。
+  已改为按 thunk 地址排序，修复后两引擎创建序列逐行相同、`Data` 表两腿逐字节相同。
 
 ### 四、裁定（三条）
 
@@ -2196,3 +2199,80 @@ DA86 已被「datatype 记录键编号」裁定占用（`decision-log.md:2101`�
 - 不动 `DecompilerSwitchAnalyzer` 的顺序敏感问题（§4.1 已判定不可判，只写失败形态）。
 - 不开 `Prototypes`/`ContextTable` 的迁移（前者 0 行于 `-noanalysis`，后者本语料不存在）。
 
+
+## DA88 `Data.Type ID` 随引擎变化：根因是 PE 延迟导入的哈希序，已修（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：本会话（证据裁定 + 代码修复）
+**状态**：已落库；DA86 §三的债务**结清**，DA86 §一/§二/§四的结论仍然有效
+
+### 一、根因（已证，不是猜测）
+
+用 `-Dghidra.dtm.trace=<file>` 在 `DataTypeManagerDB.createStructure` 打印每次复合类型
+创建的 `(记录键, 名字)`，同一语料 `shell32.dll` 跑两腿：
+
+| 观测 | 首个分歧位置 |
+|---|---|
+| java 引擎 vs native 引擎 | 创建序列 **index 35**（`IMAGE_IMPORT_BY_NAME_39` vs `_24`） |
+| java 引擎 vs java 引擎（两次运行） | 创建序列 **index 861**（`_26` vs `_20`） |
+
+两者都落在 `IMAGE_IMPORT_BY_NAME_NN` 这一段，且**同一引擎两次运行就不一致** ⇒ 与存储层无关。
+调用栈（追踪输出里带帧）指向：
+
+`PeLoader.load:140` → `DelayImportDataDirectory.markup:155` → `markupImportByName:207`
+→ `PeUtils.createData:58` → `ListingDB.createData:268` → `CodeManager.createCodeUnit:1881`
+→ `DataTypeManagerDB.getResolvedID:1993` → `resolve:1010` → `doResolve:1050`
+→ `resolveDataTypeNoSource:1413` → `resolveNoEquivalentFound:1485` → `createDataType:2735`
+
+关键代码（`Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/DelayImportDataDirectory.java` 原状）：
+
+```java
+Map<ThunkData, ImportByName> map = descriptor.getImportByNameMap();
+Iterator<ThunkData> thunks = map.keySet().iterator();
+while (thunks.hasNext()) { ... PeUtils.createData(program, thunkAddress, ibn.toDataType(), log); }
+```
+
+`DelayImportDescriptor.java:66` 声明的是 `HashMap<ThunkData, ImportByName>`，`ThunkData`
+（`ThunkData.java:57`）**没有覆写 `hashCode()/equals()`** ⇒ 键是身份哈希，
+`keySet()` 的迭代顺序由对象身份哈希决定，逐次运行不同。复合类型是 `getResolvedID`
+**按需创建**的，先被创建的类型先拿到记录键，于是 `Composite Data Types` 的「键↔名」映射
+被置换，`Data.Data Type ID` 随之不同。DA86 观测到的「键集合相同、名字集合相同、1,218 行
+解析后同名」由此得到完整解释。
+
+### 二、修复
+
+`markupImportByName` 改为**按 thunk 地址升序**（同地址再按导入名）遍历：
+
+```java
+List<Map.Entry<ThunkData, ImportByName>> entries = new ArrayList<>(map.entrySet());
+entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
+    e -> e.getKey().getAddressOfData()).thenComparing(e -> e.getValue().getName()));
+```
+
+只改遍历顺序，不改任何写库语义；`ImportDataDirectory`（普通导入表）不走这个 map，未改。
+
+### 三、验证（三项，全部通过）
+
+| 验证 | 结果 |
+|---|---|
+| 创建序列 java vs native | 修复前分歧 @35 → 修复后 **逐行相同（none）** |
+| `shell32.dll` `-noanalysis` 基线 | 修复前 `Data` bodyfnv java `860935816fb5ea64` / native `ee0b7987590255c9`（不同）→ 修复后**两腿同为 `8e706a16b61e88db`，六表全 SAME，PASS**；重复运行摘要逐字相同 |
+| `notepad++.exe` 基线（回归） | 修复后仍 PASS（六表全 SAME，`Data` bodyfnv 两腿同为 `db99417e7c317db9`） |
+
+### 四、裁定（三条）
+
+1. **DA86 §三的债务结清**：DA86 的判据改写（名字级等价）**保留**——它是更稳的判据，
+   不因根因修好就退回字节级；但「必须解释清才能开 L2」这条前置**已满足**。
+2. **`LS-2` 不受阻**：本修复只是让创建顺序确定，不改变任何业务语义，也不改 `.gbf` 布局。
+3. **新增一条通用约束（进片设计 §4.2 备注）**：凡「按需创建 + 记录键」的路径，
+   若上游用 `HashMap<无 hashCode 的对象, …>` 的迭代顺序驱动，就会把身份哈希泄漏成
+   持久化编号。L2 之后判断「顺序依赖」时按这条口径查。
+
+### 五、证据
+
+- `docs/programdb/evidence/l2-baseline/20261208-2252-hashorder/`（修复前：两腿分歧 @35、
+  java 两次运行分歧 @861、`summary.txt` 读法）
+- `docs/programdb/evidence/l2-baseline/20261208-2300-dtm-trace-fixed/`（修复后：两腿逐行相同）
+- `docs/programdb/evidence/l2-baseline/dtm-trace-hook.patch`（追踪钩子）
+- `docs/programdb/evidence/l2-baseline/20261208-2233-shell32-fixcheck/`、
+  `20261208-2239-npp-fixcheck/`、`20261208-2308-shell32-fixrep/`（基线复测）
+- 脚本 `docs/programdb/tools/run-dtm-creation-trace.ps1`
