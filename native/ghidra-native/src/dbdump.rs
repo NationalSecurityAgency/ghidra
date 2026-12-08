@@ -2,6 +2,7 @@
 //!
 //! Usage:
 //!   dbdump <database.gbf> [--list] [--tables a,b,c] [--all] [--raw name [--limit n]]
+//!          [--digest a,b,c] [--verify <oracle.txt>]
 //!
 //! `--list`      one line per table the master table registers: name, schema version,
 //!               root buffer id, key type, field type codes, row count (or `-` when the
@@ -13,16 +14,26 @@
 //! `--digest`    `DIGEST <name> count=<n> keyfnv=<hex16> bodyfnv=<hex16>` per named table,
 //!               the shape `TableDigest.java` prints, so row contents can be compared
 //!               without shipping every row through the terminal.
+//! `--verify`    read a `DIGEST` oracle file (as printed by `TableDigest.java` or by
+//!               `--digest`), compare it with this database, print one `VERIFY … PASS/FAIL`
+//!               line per table plus `RESULT: PASS/FAIL`, and exit 1 on any failure. Empty
+//!               or missing oracles, missing tables and empty tables all fail: the gate
+//!               must never pass on nothing.
 //!
 //! This is stage A's evidence tool (`l2-slice-memory-design.md` §11.10): every L2 slice
 //! has to show that its rows can be read without Java, and the reader itself lives in
 //! `ghidra_native::db::native_reader` so slices do not each grow their own parser.
 
-use ghidra_native::db::native_reader::{lower_hex, Database};
+use ghidra_native::db::native_reader::{
+    compare_digest, lower_hex, parse_oracle_digest, Database, TableDigest, VerifyReport,
+};
 use std::path::PathBuf;
 
 fn usage() -> ! {
-    eprintln!("usage: dbdump <database.gbf> [--list] [--tables a,b,c] [--all] [--raw name [--limit n]]");
+    eprintln!(
+        "usage: dbdump <database.gbf> [--list] [--tables a,b,c] [--all] [--raw name [--limit n]] \
+         [--digest a,b,c] [--verify <oracle.txt>]"
+    );
     std::process::exit(2);
 }
 
@@ -36,6 +47,7 @@ fn main() {
     let mut all = false;
     let mut tables: Vec<String> = Vec::new();
     let mut digests: Vec<String> = Vec::new();
+    let mut verify: Option<String> = None;
     let mut raw: Option<String> = None;
     let mut limit: usize = 5;
     let mut i = 1;
@@ -75,6 +87,14 @@ fn main() {
                 };
                 tables.extend(value.split(',').filter(|s| !s.is_empty()).map(String::from));
             }
+            "--verify" => {
+                i += 1;
+                let value = match args.get(i) {
+                    Some(v) => v,
+                    None => usage(),
+                };
+                verify = Some(value.clone());
+            }
             other => {
                 eprintln!("dbdump: unknown option {other}");
                 usage();
@@ -82,11 +102,21 @@ fn main() {
         }
         i += 1;
     }
-    if !list && !all && tables.is_empty() && digests.is_empty() && raw.is_none() {
+    if !list && !all && tables.is_empty() && digests.is_empty() && verify.is_none() && raw.is_none()
+    {
         usage();
     }
 
-    if let Err(message) = run(&path, list, all, &tables, &digests, raw.as_deref(), limit) {
+    if let Err(message) = run(
+        &path,
+        list,
+        all,
+        &tables,
+        &digests,
+        verify.as_deref(),
+        raw.as_deref(),
+        limit,
+    ) {
         eprintln!("dbdump: {message}");
         std::process::exit(1);
     }
@@ -98,6 +128,7 @@ fn run(
     all: bool,
     tables: &[String],
     digests: &[String],
+    verify: Option<&str>,
     raw: Option<&str>,
     limit: usize,
 ) -> Result<(), String> {
@@ -183,6 +214,53 @@ fn run(
         }
     }
 
-    database.dispose();
+    let verified = match verify {
+        Some(oracle_path) => {
+            let outcome = verify_oracle(&database, &metas, oracle_path);
+            database.dispose();
+            match outcome {
+                Ok(passed) => passed,
+                Err(message) => return Err(message),
+            }
+        }
+        None => {
+            database.dispose();
+            true
+        }
+    };
+    if !verified {
+        std::process::exit(1);
+    }
     Ok(())
+}
+
+/// Compare the database with a `DIGEST` oracle and print one line per table.
+///
+/// Returns whether every table passed; a missing or unparsable oracle is an `Err`, which
+/// the caller turns into exit code 1 rather than a silent skip.
+fn verify_oracle(
+    database: &Database,
+    metas: &[ghidra_native::db::native_reader::TableMeta],
+    oracle_path: &str,
+) -> Result<bool, String> {
+    let text = std::fs::read_to_string(oracle_path)
+        .map_err(|e| format!("cannot read oracle {oracle_path}: {e}"))?;
+    let oracle = parse_oracle_digest(&text)?;
+    let mut actual: Vec<(String, Result<TableDigest, String>)> = Vec::new();
+    for want in &oracle {
+        let computed = metas
+            .iter()
+            .find(|m| m.name == want.name && m.reader_can_open())
+            .ok_or_else(|| format!("the master table has no readable {} table", want.name))
+            .and_then(|meta| database.digest(meta));
+        actual.push((want.name.clone(), computed));
+    }
+    let report = VerifyReport {
+        checks: compare_digest(&oracle, &actual),
+    };
+    for line in report.lines() {
+        println!("{line}");
+    }
+    println!("RESULT: {}", if report.passed() { "PASS" } else { "FAIL" });
+    Ok(report.passed())
 }

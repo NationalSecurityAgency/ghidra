@@ -578,6 +578,12 @@ pub fn parse_oracle_digest(text: &str) -> Result<Vec<OracleDigest>, String> {
         if line.is_empty() {
             continue;
         }
+        // `dbdump` writes its own progress lines to stderr; a user who redirects `2>&1`
+        // into the oracle file gets them mixed in. That prefix is unambiguously ours, so
+        // it is skipped rather than treated as a malformed digest.
+        if line.starts_with("dbdump: ") {
+            continue;
+        }
         let at = number + 1;
         let rest = line.strip_prefix("DIGEST ").ok_or_else(|| {
             format!("oracle line {at} does not start with 'DIGEST ': {line}")
