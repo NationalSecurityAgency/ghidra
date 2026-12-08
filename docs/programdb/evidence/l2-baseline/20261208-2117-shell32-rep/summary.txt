@@ -1,0 +1,5 @@
+﻿重复性实验（DA86 §二.5）：与 20261208-2111 同语料同参数再跑一次。
+结果：java Data bodyfnv=860935816fb5ea64、native=ee0b7987590255c9，
+与首轮完全一致 ⇒ 每引擎各自确定；差异稳定、与引擎相关，不是运行级噪声。
+注：本轮 summary 汇总行因脚本 -Tables 'a,b,c' 逗号解析缺陷报 MISSING（已修），
+两份 digest 文件本身有效，即本目录的 digest-java.txt / digest-native.txt。

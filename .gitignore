@@ -101,3 +101,5 @@ docs/programdb/evidence/**/candidate-*.json
 docs/programdb/evidence/**/*.jfr
 docs/programdb/evidence/**/*.gbf
 docs/programdb/evidence/**/target-*/
+# regenerable database captures (see docs/programdb/evidence/README.md)
+docs/programdb/evidence/**/*.bin

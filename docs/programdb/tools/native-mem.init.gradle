@@ -1,0 +1,60 @@
+/*
+ * Native-mode gate for the LS-1 memory tests (M1/M1b/M1c/M2/M3).
+ *
+ * Why this exists next to native-table.init.gradle: the DLL loader resolves the file through
+ * Application.getOSFile() first, i.e. the module copy under
+ * Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll, and only then falls back to the
+ * -Dghidra.db.native.buffers.dll property. Pointing the property at the target-l1table build is
+ * therefore not enough - the guard compares that module copy against the build-id resource and
+ * disables the backend on a mismatch, which silently degrades every native-gated test to Java.
+ *
+ * This script therefore makes the build id describe the DLL that will actually be loaded: it
+ * hashes the module copy at test time and writes that hash into every project's
+ * build/resources/main. build/ is never committed, so nothing here can leak into a commit.
+ *
+ * cargo build --release            (the module copy, from native/ghidra-native)
+ * ./gradlew :SoftwareModeling:test -I docs/programdb/tools/native-mem.init.gradle
+ */
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        def buffer = new byte[65536]
+        int n
+        while ((n = input.read(buffer)) > 0) {
+            md.update(buffer, 0, n)
+        }
+    }
+    md.digest().collect { String.format('%02x', it) }.join('')
+}
+
+// Native table engine stays off here: the LS-1 slices own the memory/buffer path, and turning the
+// table engine on would route the same rows through a second native code path in one test run.
+allprojects { p ->
+    p.tasks.withType(Test).configureEach { t ->
+        systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
+        systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
+        systemProperty 'ghidra.db.nativeMem.enabled', 'true'
+        // optional: let a test write a database fixture for the no-JVM reader
+        if (p.hasProperty('memrowsFixture')) {
+            systemProperty 'ghidra.memrows.fixture', p.memrowsFixture
+        }
+
+        t.doFirst {
+            def moduleDll = rootProject.file(
+                'Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll')
+            if (!moduleDll.isFile()) {
+                throw new GradleException('native module DLL missing: ' + moduleDll +
+                    ' (run: cargo build --release in native/ghidra-native, then :DB:processResources)')
+            }
+            systemProperty 'ghidra.db.native.buffers.dll', moduleDll.absolutePath
+            systemProperty 'ghidra.db.native.kernel.dll', moduleDll.absolutePath
+            systemProperty 'ghidra.db.native.buffers.buildId', ''
+            def hash = sha256(moduleDll)
+            def resourceDir = new File(p.projectDir, 'build/resources/main')
+            resourceDir.mkdirs()
+            new File(resourceDir, 'ghidra_native_build.properties').text =
+                'ghidra.native.kernel.sha256=' + hash + '\n'
+            logger.lifecycle('native memory gate DLL ' + moduleDll + ' sha256=' + hash)
+        }
+    }
+}

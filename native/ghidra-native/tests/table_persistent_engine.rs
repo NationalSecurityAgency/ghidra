@@ -91,6 +91,7 @@ fn last_error() -> String {
 }
 
 #[test]
+#[test]
 fn default_build_opens_real_empty_table_and_rejects_disposed_bmgr() {
     let fixture = Fixture::open();
     let table = fixture.open_table(-1);
@@ -105,32 +106,50 @@ fn default_build_opens_real_empty_table_and_rejects_disposed_bmgr() {
     );
     assert_eq!((len, found), (0, 0));
 
+    // A closed manager is not a licence to keep using its tables.
     assert_eq!(gn_bmgr_close(fixture.bmgr), GN_OK);
-    assert!(matches!(
+    assert_eq!(
         gn_table_get(table, 42, std::ptr::null_mut(), 0, &mut len, &mut found),
-        GN_E_BAD_HANDLE | GN_E_CLOSED
-    ));
+        GN_E_CLOSED,
+        "a table on a closed manager must report CLOSED"
+    );
+
+    // Teardown is unconditional: closing a table whose manager is already
+    // closed (or disposed, below) succeeds. Anything else would force every
+    // caller to track the manager's lifetime just to leave a `finally` block.
+    assert_eq!(gn_table_close(table), GN_OK, "close after the manager closed");
 
     assert_eq!(gn_bmgr_dispose(fixture.bmgr), GN_OK);
-    assert!(matches!(
-        gn_table_get(table, 42, std::ptr::null_mut(), 0, &mut len, &mut found),
-        GN_E_BAD_HANDLE | GN_E_CLOSED
-    ));
 
-    // Every table operation revalidates the manager instead of retaining a raw
-    // pointer to disposed state. None may panic across the ABI boundary.
+    // The handle still resolves, so the table says CLOSED rather than the
+    // BAD_HANDLE a removed handle gets: "not usable" and "no longer exists"
+    // have to stay distinguishable (decision log DA80).
+    assert_eq!(
+        gn_table_get(table, 42, std::ptr::null_mut(), 0, &mut len, &mut found),
+        GN_E_CLOSED
+    );
     let mut root = 0;
     let mut changed = 0;
-    assert!(matches!(
+    assert_eq!(
         gn_table_put(table, 1, b"x".as_ptr(), 1, &mut root, &mut changed),
-        GN_E_BAD_HANDLE | GN_E_CLOSED
-    ));
-    assert!(matches!(
-        gn_table_close(table),
-        GN_E_BAD_HANDLE | GN_E_CLOSED
-    ));
+        GN_E_CLOSED
+    );
+
+    // Idempotent teardown, in any order, however often.
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_table_dispose(table), GN_OK);
+    assert_eq!(gn_table_dispose(table), GN_OK);
+
+    // Once disposed the handle is gone for good.
+    assert_eq!(
+        gn_table_get(table, 42, std::ptr::null_mut(), 0, &mut len, &mut found),
+        GN_E_BAD_HANDLE
+    );
+    assert_eq!(gn_table_close(table), GN_E_BAD_HANDLE);
     assert_eq!(gn_table_dispose(table), GN_OK);
 }
+
 
 #[test]
 fn persistent_open_and_mutations_support_variable_table() {

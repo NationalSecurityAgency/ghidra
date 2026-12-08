@@ -1,0 +1,10 @@
+﻿DIGEST Instructions count=363996 keyfnv=42d072d9402a86d4 bodyfnv=f2f3f9e67b10a462
+DIGEST Data count=66895 keyfnv=85aa053fbd02f199 bodyfnv=22a384dd03190cbc
+DIGEST Comments count=8348 keyfnv=903878bea0c8faaa bodyfnv=723d607a8a57d64d
+DIGEST Function Data count=9423 keyfnv=85e5d615f7c91aae bodyfnv=e4d32a3c767b325d
+DIGEST Memory Blocks count=9 keyfnv=1d9a151caa256d45 bodyfnv=abff020e3cfbe347
+DIGEST Prototypes count=2238 keyfnv=ea494373dc471932 bodyfnv=52f65a60c20ecbf8
+DIGEST Symbols count=27044 keyfnv=4286ccb8672be8e6 bodyfnv=388c49e307c03133
+DIGEST Label History count=29313 keyfnv=731124e2936e8927 bodyfnv=fd821e35c936993c
+DIGEST Relocations count=13234 keyfnv=d4a33e7b33752052 bodyfnv=88430f44443028d6
+DIGEST FROM REFS count=128286 keyfnv=6b35b2dad826c172 bodyfnv=be2ee3ab555a5dfb

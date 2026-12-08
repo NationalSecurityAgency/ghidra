@@ -1,0 +1,13 @@
+﻿{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-07T16:47:36.1469956Z",
+    "worktree":  "D:\\prog\\github\\ghidra",
+    "branch":  "master",
+    "head":  "043cfa982cf86427023bf904f70fe1c00c35d75a",
+    "analysis":  true,
+    "corpus":  {
+                   "path":  "C:\\Program Files\\Notepad++\\notepad++.exe",
+                   "length":  8546288,
+                   "sha256":  "C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF"
+               }
+}

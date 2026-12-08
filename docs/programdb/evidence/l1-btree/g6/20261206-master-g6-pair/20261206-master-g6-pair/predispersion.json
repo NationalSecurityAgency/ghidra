@@ -1,0 +1,9 @@
+{
+    "thresholdSeconds":  2,
+    "resolution":  "low",
+    "skipped":  true,
+    "values":  [
+
+               ],
+    "reason":  "off-off dispersion not collected: single-pair request; low resolution declared conservatively"
+}

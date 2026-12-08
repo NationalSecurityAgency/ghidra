@@ -1,0 +1,1 @@
+dbdump: 118 tables in D:\prog\github\ghidra\build\l1-table-report\proj-6cf99d0a\l1tables.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379

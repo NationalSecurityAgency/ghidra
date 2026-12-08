@@ -1,0 +1,12 @@
+db: D:\prog\github\ghidra\build\l1-symxread2\proj\xread2.rep\idata\00\~00000000.db\db.1.gbf
+tables: Symbols,Label History
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\l1-symxread2\proj\xread2.rep\idata\00\~00000000.db\db.1.gbf --verify D:\prog\github\ghidra\docs\programdb\evidence\l1-mem\20261208-nojvm-verify-tool\oracle-java-both.txt
+exit: 1
+
+-- stdout --
+VERIFY Symbols PASS count=11484
+VERIFY Label History FAIL bodyfnv oracle=df733041d09d7b04 reader=2cdb9c665e537f2b
+RESULT: FAIL
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra\build\l1-symxread2\proj\xread2.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379

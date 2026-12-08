@@ -1,0 +1,1 @@
+﻿G6_DUAL_CYCLE UNDECIDED import=UNDECIDED open=UNDECIDED n=1 marginImport=21.4545 marginOpen=88.6581 resolution=low sections=8/8 knownNd=0 fallbackWarnings=0 truncation=0

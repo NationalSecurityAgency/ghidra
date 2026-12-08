@@ -1,0 +1,74 @@
+L2 code 片范围勘定 —— 原始输出（扩展部分）
+日期：2026-12-08
+仓库：D:\prog\github\ghidra  （git master）
+
+[1] 包级规模 —— 由 docs/programdb/tools/l2-code-scope.ps1 产生，原始输出见 raw.txt
+    口径：行数 = 非空行（Measure-Object -Line 不计空行）
+package|files|lines|dbstar|dbexact|putRecord|getRecord
+program/database/code|32|9488|14|15|19|27
+program/database/symbol|45|10958|23|28|13|17
+program/database/mem|22|7039|6|16|11|0
+program/database/map|13|3663|6|7|4|1
+program/model/listing|71|12042|0|1|0|0
+
+[2] program/database 顶层包（ListingDB 所在）
+程序：$top = Get-ChildItem -Path Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database -Filter *.java -File
+      (Get-Content $top.FullName | Measure-Object -Line).Lines
+结果：program/database top-level files=23 lines=7488
+      ListingDB.java lines=453
+
+[3] Listing 接口面
+程序：Select-String -Path ...\program\model\listing\Listing.java -Pattern '^\s{1,8}[A-Za-z_][\w<>\[\], .]*\s+([a-zA-Z_]\w*)\s*\([^;]*\)\s*;'
+结果：Listing.java lines=945
+      声明行数（含重载）=75
+      去重方法名=57
+
+[4] 谁实现 Listing
+程序：Select-String -Path Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\**\*.java -Pattern 'implements[^\{]*\bListing\b'
+结果：ListingDB.java:39
+      路径：Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ListingDB.java
+      CodeManager 不实现 Listing：CodeManager.java:50 = "public class CodeManager implements ErrorHandler, ProgramDBModule {"
+      CodeManager @Override 出现次数=9
+
+[5] CodeManager 被谁引用
+程序：Select-String -Path (Get-ChildItem ...\program -Recurse -Filter *.java -File).FullName -Pattern '\bCodeManager\b' -List
+结果：files_referencing_CodeManager=18
+  BookmarkDBManager.java, CodeManager.java, CodeUnitCache.java, CodeUnitDB.java,
+  CodeUnitKeyIterator.java, CodeUnitRecordIterator.java, CommentHistoryAdapter.java,
+  DataComponent.java, DataDB.java, DataKeyIterator.java, FunctionManagerDB.java,
+  InstructionBlock.java, InstructionDB.java, ListingDB.java, MemoryMapDB.java,
+  ProgramDB.java, ProgramRegisterContextDB.java, SymbolManager.java
+ListingDB 内 codeMgr. 委托处数=63
+
+[6] Listing 被多少文件消费（getListing()）
+程序：$all=(Get-ChildItem -Path Ghidra -Recurse -Filter *.java -File).FullName
+      $hits=Select-String -Path $all -Pattern 'getListing\(\)' -List
+结果：total_java=15877
+      files_with_getListing=932
+      按模块前 15：
+        594|Ghidra/Features/Base
+         50|Ghidra/Framework/SoftwareModeling
+         46|Ghidra/Features/FileFormats
+         32|Ghidra/Features/Decompiler
+         31|Ghidra/Features/VersionTracking
+         19|Ghidra/Debug/Debugger
+         17|Ghidra/Test/IntegrationTest
+         14|Ghidra/Features/PDB
+         13|Ghidra/Features/Objective-C
+          9|Ghidra/Features/Sarif
+          8|Ghidra/Features/BytePatterns
+          8|Ghidra/Features/DecompilerDependent
+          7|Ghidra/Features/ByteViewer
+          6|Ghidra/Extensions/Lisa
+          6|Ghidra/Processors/PIC
+
+[7] CodeManager 作为构造参数被传出的位置（对象图中心性证据，节选）
+ProgramDB.java:1694  managers[CODE_MGR] = new CodeManager(dbh, addrMap, openMode, lock, monitor);
+ProgramDB.java:1815  addrMap, lock, openMode, (CodeManager) managers[CODE_MGR], monitor);   // → ListingDB
+ProgramDB.java:604-605  public CodeManager getCodeManager() { return (CodeManager) managers[CODE_MGR]; }
+CodeUnitDB.java:71   CodeUnitDB(CodeManager codeMgr, long cacheKey, Address address, long addr, int length)
+DataDB.java:73       protected DataDB(CodeManager codeManager, long cacheKey, ...)
+InstructionDB.java:71 InstructionDB(CodeManager codeMgr, Address address, long addr, InstructionPrototype proto, ...)
+DataComponent.java:52 DataComponent(CodeManager codeMgr, Address address, long addr, DataDB parent, ...)
+CodeUnitKeyIterator.java:42 / DataKeyIterator.java:41 / CodeUnitRecordIterator.java:47  均以 CodeManager 为构造参数
+FunctionManagerDB.java:68  private CodeManager codeMgr;

@@ -1,0 +1,327 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (2198 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+INFO  Headless startup complete (4604 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating temporary project: D:\prog\github\ghidra\build\l1-table-report\proj-57f5f96c\l1tables   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra\build\l1-table-report\proj-57f5f96c\l1tables   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 692ms (257ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+INFO  TLS callbacks at 140452658   (TLSDirectory.java:87) 
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeMemoryView.java:225) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2a000, Size: 0x5a38). Could be a file-only data directory.   (DataDirectory.java:71) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Invalid or missing function at 180098100   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1800c4580   (TLSDirectory.java:87) 
+INFO  TLS callbacks at 1801479e0   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18015e3a0   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1801bd870   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2b000, Size: 0x2c40). Could be a file-only data directory.   (DataDirectory.java:71) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x31000, Size: 0x5be8). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 1800e48a8   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+INFO  TLS callbacks at 1800af9d8   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800c3808   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180647f08   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18073165c   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180040e80   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800d5a7c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0xb000, Size: 0x2798). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 18022f248   (TLSDirectory.java:87) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=232622 viewReleases=116307 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21038 viewReleases=10516 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=113713 viewReleases=56853 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=245060 viewReleases=122527 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=282085 viewReleases=141039 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=407707 viewReleases=203850 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=33270 viewReleases=16632 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=235627 viewReleases=117810 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=40785 viewReleases=20389 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=373318 viewReleases=186655 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=4970 viewReleases=2482 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=472500 viewReleases=236246 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=247133 viewReleases=123563 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=6470 viewReleases=3232 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2250049 viewReleases=1125021 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=233524 viewReleases=116757 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=333939 viewReleases=166966 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=137129 viewReleases=68561 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=9811 viewReleases=4902 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=421494 viewReleases=210744 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=110610 viewReleases=55302 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  ANALYZING all memory and code: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1058) 
+WARN  Ignoring leading '_' chars on no-return name '___raise_securityfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+WARN  Ignoring leading '_' chars on no-return name '___report_rangecheckfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+INFO  Unable to find DWARF information, skipping DWARF analysis   (DWARFAnalyzer.java:89) 
+INFO  Skipping PDB processing: missing PDB information in program metadata   (PdbAnalyzerCommon.java:128) 
+INFO  Packed database cache: C:\Users\qiang\AppData\Local\ghidra\packed-db-cache   (PackedDatabaseCache.java:64) 
+WARN  Decompiling 140081c10: Unable to read bytes at ram:20ccccccc   (DecompileCallback.java:176) 
+WARN  Decompiling 1401dcee0, pcode error at 1401dd3bf: Unable to resolve constructor at 1401dd3bf   (DecompileCallback.java:235) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=55302 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=210744 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=4902 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=68561 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=166966 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=116757 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=1125021 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=3232 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=123563 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=236246 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=2482 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=186655 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=20389 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=117810 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=16632 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=203850 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=141039 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=122527 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=56853 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=10516 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=116307 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: void (__cdecl *)(void * __ptr64)   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: void (__cdecl *)(void * __ptr64)   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: int   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+INFO  Unprocessed TypeDescriptor: unsigned __int64   (TypeDescriptorModel.java:704) 
+WARN  Decompiling 1401dcb2d: Unable to read bytes at ram:142020000   (DecompileCallback.java:176) 
+WARN  Decompiling 1401dcb2d, pcode error at 14000000c: Unable to resolve constructor at 14000000c   (DecompileCallback.java:235) 
+WARN  Decompiling 1401dcb2d, pcode error at 140020201: Unable to resolve constructor at 140020201   (DecompileCallback.java:235) 
+INFO  Applied data type archive: windows_vs12_64   (ApplyDataArchiveAnalyzer.java:112) 
+DEBUG Failed to create variable (instruction at 1400afd84, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042bfc7, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402bf2d6, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042edd7, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ed97, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ee64, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042ee04, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14042eeac, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14005e0ad, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400020cb, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402522b4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140252394, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14024a3a3, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402524e8, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14024a592, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14025189f, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251959, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251a19, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140251eb4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140415e64, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 14005de5d, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140415ed4, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1402311a0, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400016fe, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 1400b8875, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+DEBUG Failed to create variable (instruction at 140264134, stack-offset=-8, size=16): Data type does not fit within stack frame constraints (stack offset=-8, size=16   (NewFunctionStackAnalysisCmd.java:673) 
+INFO  -----------------------------------------------------
+    ASCII Strings                              1.448 secs
+    Apply Data Archives                        1.014 secs
+    Call Convention ID                         0.145 secs
+    Call-Fixup Installer                       0.089 secs
+    Create Address Tables                      2.985 secs
+    Create Address Tables - One Time           5.421 secs
+    Create Function                            0.158 secs
+    DWARF                                      0.004 secs
+    Data Reference                             7.745 secs
+    Decompiler Switch Analysis                60.648 secs
+    Demangler Microsoft                        0.220 secs
+    Disassemble                                0.207 secs
+    Disassemble Entry Points                  74.381 secs
+    Embedded Media                             0.113 secs
+    External Entry References                  0.000 secs
+    Function ID                                0.036 secs
+    Function Start Search                      0.266 secs
+    Non-Returning Functions - Discovered       0.743 secs
+    Non-Returning Functions - Known            0.070 secs
+    PDB Universal                              0.003 secs
+    Reference                                  2.098 secs
+    Scalar Operand References                  7.105 secs
+    Shared Return Calls                        0.797 secs
+    Source Language Support                    0.010 secs
+    Stack                                      6.298 secs
+    Subroutine References                      1.981 secs
+    Subroutine References - One Time           0.165 secs
+    Variadic Function Signature Override       1.371 secs
+    Windows x86 PE Exception Handling          2.249 secs
+    Windows x86 PE RTTI Analyzer              15.103 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.028 secs
+    WindowsResourceReference                   0.526 secs
+    x86 Constant Reference Analyzer            9.344 secs
+-----------------------------------------------------
+     Total Time   202 secs
+-----------------------------------------------------
+   (AutoAnalysisManager.java:1271) 
+INFO  REPORT: Analysis succeeded for file: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1068) 
+INFO  REPORT: Execute script: TableReport.java    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\TableReport.java   (HeadlessAnalyzer.java:594) 
+INFO  TableReport.java> [TBL] name="ADDRESS MAP" ver=1 fields=3 key=LongField varLen=false rows=17 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Arrays" ver=1 fields=4 key=LongField varLen=false rows=105 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="BigRefList_20000000003fb22c" ver=1 fields=6 key=LongField varLen=false rows=2122 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="BigRefList_20000000003fcfa0" ver=1 fields=6 key=LongField varLen=false rows=1708 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="BigRefList_20000000004520d8" ver=1 fields=6 key=LongField varLen=false rows=3470 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="BigRefList_20000000005682c0" ver=1 fields=6 key=LongField varLen=false rows=2383 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="BigRefList_200000000057c0b8" ver=1 fields=6 key=LongField varLen=false rows=4055 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="BigRefList_50000000000001c8" ver=1 fields=6 key=LongField varLen=false rows=3471 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Bookmark Types" ver=0 fields=1 key=LongField varLen=false rows=3 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Bookmarks0" ver=3 fields=3 key=LongField varLen=false rows=8 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Bookmarks1" ver=3 fields=3 key=LongField varLen=false rows=7 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Bookmarks2" ver=3 fields=3 key=LongField varLen=false rows=1497 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Built-in datatypes" ver=0 fields=3 key=LongField varLen=false rows=35 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Calling Conventions" ver=0 fields=1 key=ByteField varLen=false rows=2 engine=java   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Categories" ver=0 fields=2 key=LongField varLen=false rows=41 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Comment History" ver=0 fields=7 key=LongField varLen=false rows=8348 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Comments" ver=1 fields=5 key=LongField varLen=false rows=8348 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Component Data Types" ver=0 fields=7 key=LongField varLen=false rows=1071 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Composite Data Types" ver=6 fields=13 key=LongField varLen=false rows=200 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="ContextTable" ver=1 fields=1 key=LongField varLen=false rows=2238 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="DT_PARENT_CHILD" ver=0 fields=2 key=LongField varLen=false rows=2258 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Data" ver=0 fields=1 key=LongField varLen=false rows=66895 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Data Type Archive IDs" ver=0 fields=5 key=LongField varLen=false rows=2 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="DataTypeManager" ver=0 fields=1 key=StringField varLen=false rows=10 engine=java   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Default Settings" ver=1 fields=4 key=LongField varLen=false rows=2 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Default Settings Names" ver=1 fields=1 key=LongField varLen=false rows=1 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Enumeration Data Types" ver=1 fields=8 key=LongField varLen=false rows=14 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Enumeration Values" ver=1 fields=4 key=LongField varLen=false rows=146 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Equate References" ver=1 fields=4 key=LongField varLen=false rows=0 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Equates" ver=0 fields=2 key=LongField varLen=false rows=0 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="FROM REFS" ver=0 fields=2 key=LongField varLen=false rows=128286 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="File Bytes" ver=0 fields=5 key=LongField varLen=false rows=1 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Fragment Table0" ver=0 fields=2 key=LongField varLen=false rows=10 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Function Data" ver=3 fields=7 key=LongField varLen=false rows=9423 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Function Definitions" ver=2 fields=10 key=LongField varLen=false rows=172 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Function Parameters" ver=1 fields=6 key=LongField varLen=false rows=455 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Instance Settings" ver=1 fields=4 key=LongField varLen=false rows=4193 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Instance Settings Names" ver=1 fields=1 key=LongField varLen=false rows=1 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Instructions" ver=1 fields=2 key=LongField varLen=false rows=363996 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Label History" ver=0 fields=5 key=LongField varLen=false rows=29313 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Memory Blocks" ver=3 fields=7 key=LongField varLen=false rows=9 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Module Table0" ver=1 fields=3 key=LongField varLen=false rows=1 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Parent/Child Relationships0" ver=0 fields=3 key=LongField varLen=false rows=10 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Pointers" ver=2 fields=3 key=LongField varLen=false rows=375 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Program" ver=0 fields=1 key=StringField varLen=false rows=7 engine=java   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Properties" ver=0 fields=3 key=StringField varLen=false rows=1 engine=java   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Property Map - CallFixup" ver=0 fields=1 key=LongField varLen=false rows=2 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Property Map - Lengths" ver=0 fields=1 key=LongField varLen=false rows=16695 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Property Table" ver=0 fields=2 key=StringField varLen=false rows=24 engine=java   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Prototypes" ver=1 fields=3 key=LongField varLen=false rows=2238 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Range Map - AddressSet - CodeMap" ver=0 fields=2 key=LongField varLen=false rows=1 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Range Map - Fragment Addresses0" ver=0 fields=2 key=LongField varLen=false rows=11 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Range Map - Register_GS_OFFSET" ver=0 fields=2 key=LongField varLen=false rows=1 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Range Map - SCOPE ADDRESSES" ver=0 fields=2 key=LongField varLen=false rows=9037 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Relocations" ver=6 fields=6 key=LongField varLen=false rows=13234 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Sub Memory Blocks" ver=3 fields=6 key=LongField varLen=false rows=16 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Symbols" ver=6 fields=15 key=LongField varLen=false rows=27044 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="TO REFS" ver=1 fields=3 key=LongField varLen=false rows=55199 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Thunk Functions" ver=0 fields=1 key=LongField varLen=false rows=2 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Trees" ver=0 fields=2 key=LongField varLen=false rows=1 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Typedefs" ver=2 fields=8 key=LongField varLen=false rows=291 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBL] name="Variable Storage" ver=2 fields=2 key=LongField varLen=false rows=162 engine=native   (TableReport.java:74) 
+INFO  TableReport.java> [TBLSUM] total=62 native=57 java=5   (TableReport.java:78) 
+INFO  ANALYZING changes made by post scripts: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1137) 
+INFO  REPORT: Post-analysis succeeded for file: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1145) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=335119 viewReleases=167559 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+INFO  /notepad++.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /notepad++.exe (l1tables:/notepad++.exe)   (HeadlessAnalyzer.java:1636) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8534622 viewReleases=4267306 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=15084503
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=474 viewReleases=235 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=15084503

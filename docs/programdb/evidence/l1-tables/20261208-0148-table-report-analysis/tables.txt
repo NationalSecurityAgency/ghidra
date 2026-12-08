@@ -1,0 +1,66 @@
+corpus: C:\Program Files\Notepad++\notepad++.exe (8546288 B) sha256=C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF
+analysis: True   head: 043cfa982cf86427023bf904f70fe1c00c35d75a (master)
+total=62 native=57 java=5
+
+java            2 rows  ByteField   1 fields  Calling Conventions
+java           10 rows  StringField  1 fields  DataTypeManager
+java            7 rows  StringField  1 fields  Program
+java            1 rows  StringField  3 fields  Properties
+java           24 rows  StringField  2 fields  Property Table
+native         17 rows  LongField   3 fields  ADDRESS MAP
+native        105 rows  LongField   4 fields  Arrays
+native       2122 rows  LongField   6 fields  BigRefList_20000000003fb22c
+native       1708 rows  LongField   6 fields  BigRefList_20000000003fcfa0
+native       3470 rows  LongField   6 fields  BigRefList_20000000004520d8
+native       2383 rows  LongField   6 fields  BigRefList_20000000005682c0
+native       4055 rows  LongField   6 fields  BigRefList_200000000057c0b8
+native       3471 rows  LongField   6 fields  BigRefList_50000000000001c8
+native          3 rows  LongField   1 fields  Bookmark Types
+native          8 rows  LongField   3 fields  Bookmarks0
+native          7 rows  LongField   3 fields  Bookmarks1
+native       1497 rows  LongField   3 fields  Bookmarks2
+native         35 rows  LongField   3 fields  Built-in datatypes
+native         41 rows  LongField   2 fields  Categories
+native       8348 rows  LongField   7 fields  Comment History
+native       8348 rows  LongField   5 fields  Comments
+native       1071 rows  LongField   7 fields  Component Data Types
+native        200 rows  LongField  13 fields  Composite Data Types
+native       2238 rows  LongField   1 fields  ContextTable
+native      66895 rows  LongField   1 fields  Data
+native          2 rows  LongField   5 fields  Data Type Archive IDs
+native          2 rows  LongField   4 fields  Default Settings
+native          1 rows  LongField   1 fields  Default Settings Names
+native       2258 rows  LongField   2 fields  DT_PARENT_CHILD
+native         14 rows  LongField   8 fields  Enumeration Data Types
+native        146 rows  LongField   4 fields  Enumeration Values
+native          0 rows  LongField   4 fields  Equate References
+native          0 rows  LongField   2 fields  Equates
+native          1 rows  LongField   5 fields  File Bytes
+native         10 rows  LongField   2 fields  Fragment Table0
+native     128286 rows  LongField   2 fields  FROM REFS
+native       9423 rows  LongField   7 fields  Function Data
+native        172 rows  LongField  10 fields  Function Definitions
+native        455 rows  LongField   6 fields  Function Parameters
+native       4193 rows  LongField   4 fields  Instance Settings
+native          1 rows  LongField   1 fields  Instance Settings Names
+native     363996 rows  LongField   2 fields  Instructions
+native      29313 rows  LongField   5 fields  Label History
+native          9 rows  LongField   7 fields  Memory Blocks
+native          1 rows  LongField   3 fields  Module Table0
+native         10 rows  LongField   3 fields  Parent/Child Relationships0
+native        375 rows  LongField   3 fields  Pointers
+native          2 rows  LongField   1 fields  Property Map - CallFixup
+native      16695 rows  LongField   1 fields  Property Map - Lengths
+native       2238 rows  LongField   3 fields  Prototypes
+native          1 rows  LongField   2 fields  Range Map - AddressSet - CodeMap
+native         11 rows  LongField   2 fields  Range Map - Fragment Addresses0
+native          1 rows  LongField   2 fields  Range Map - Register_GS_OFFSET
+native       9037 rows  LongField   2 fields  Range Map - SCOPE ADDRESSES
+native      13234 rows  LongField   6 fields  Relocations
+native         16 rows  LongField   6 fields  Sub Memory Blocks
+native      27044 rows  LongField  15 fields  Symbols
+native          2 rows  LongField   1 fields  Thunk Functions
+native      55199 rows  LongField   3 fields  TO REFS
+native          1 rows  LongField   2 fields  Trees
+native        291 rows  LongField   8 fields  Typedefs
+native        162 rows  LongField   2 fields  Variable Storage

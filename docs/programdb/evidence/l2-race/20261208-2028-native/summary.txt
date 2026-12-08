@@ -1,0 +1,16 @@
+﻿# L2 竞态触发实验 — engine=native corpus=notepad++.exe runs=8
+# generated 2026-12-08 21:03:33
+run|seconds|exit|raceEvents|analyzerSeen
+1|301.86|0|0|1
+2|266.15|0|0|1
+3|263.87|0|0|1
+4|272.97|0|0|1
+5|265.65|0|0|1
+6|266.14|0|0|1
+7|259.38|0|0|1
+8|240.64|0|0|1
+
+runs=8
+race_runs=0
+race_events_total=0
+runs_with_analyzer_log=8

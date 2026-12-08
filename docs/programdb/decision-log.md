@@ -1,4 +1,4 @@
-﻿# ProgramDB 决策日志
+# ProgramDB 决策日志
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
@@ -1734,6 +1734,548 @@ DA70 把最终目标定为三种部署形态后，留下两个未决：T3 是否
 
 ### 不动
 §11.4 第 2–4 项（JUnit 化记录级差分、两引擎库互读、无 JVM 读库）仍未做；M3 判定不变。
+### DA77 记录级差分通过 + 门禁脚本的假绿来源（2026-12-07）
+
+### 决定
+1. M3 的记录级等价判据落在 ghidra.program.database.mem.MemoryBlockRecordDiffTest（4 条用例）：两引擎同一工作负载各自存盘、重开、按 key 顺序 dump Memory Blocks / Sub Memory Blocks / File Bytes 三张表 —— 逐行相同；并把 D2（删除不回收号）、D5（写后旧迭代器必须拒绝或收敛）、D6（回滚后复用被回滚的号）从文档变成可执行测试。
+2. 门禁改用 docs/programdb/tools/native-mem.init.gradle：
+ative-table.init.gradle 的 -Dghidra.db.native.buffers.dll 从未生效（加载器优先 Application.getOSFile() 的模块副本），build-id 守卫因此拿模块副本比对测试 DLL 的哈希而静默降级 Java —— 用该脚本跑 :SoftwareModeling 用例等于 Java 对 Java。新脚本把模块副本的哈希写进 `build/resources/main`，保证「被比对的 DLL 就是被加载的 DLL」。
+
+### 证据
+`ghidra.program.database.mem.*` 80 tests / 0 failed / 0 errors / 0 skipped（native 真的在场）；`:DB:test` 494 tests / 0 failed / 10 skipped。
+
+### 不动
+§11.4 第 3 项后半（native 存盘后由 native 侧读回）、第 4 项（Rust 侧无 JVM 读库吐内存行）、第 5 项两条全量非退化仍待做；M3 判定不变。
+
+## DA78 M3 第 3 项闭环、所有权审计、第 4 项范围（2026-12-08）
+
+### 事实
+1. `MemoryBlockRecordDiffTest.testEitherEngineReadsTheOthersFile` 通过（`dae1e289aa`）：两引擎各存一份库，再用两种引擎各读一遍，四份 dump 逐行一致；`ghidra.program.database.mem.*` 81/0/0/0。
+2. 所有权审计：`MemoryMapDB` 仅缓存 `blocks`/`nameBlockMap`（`MemoryMapDB.java:77`、`:264-266`），失效入口 `invalidateCache(boolean all)`（`:197`），所有写经 `db.Table` ⇒ 当前无绕过 Java 的第二写者。
+3. Rust 侧无 `MasterTable`/`DBParms`/`Schema` 解码；Java 侧 parms 缓冲是 buffer 0（`DBParms.java:143`、`:182`、创建 `:70`），master root 存在 parm 0（`DBParms.java:36`）。
+
+### 决定
+- M3 的 §11.4 第 3 项与 §11.2 第 3 项判定完成，结论写入设计 §11.7。
+- 第 4 项（Rust 无 JVM 读库）按「打开 .gbf → 读 buffer 0 → master 表 → 表 root/schema → 解 schema → 吐内存行」推进；schema 字节解码（`Schema.write/read`）是其主体工作量，也是 T2「Rust 独立打开原生库」的第一块砖。
+
+### 状态
+M3 剩余：只剩第 4 项（Rust 无 JVM 读库）。第 5 项已复跑：:DB:test 494/0/0/10、:SoftwareModeling:test 1077/3/0/3（三条为既有 Sleigh 三连）。第 3 项、第 5 项与 `MemoryMapDBAdapterV3` 审计均已闭环，结果见设计 §11.7-§11.8。
+
+## DA79 M3 第 4 项闭环：无 JVM 读库（2026-12-08）
+
+### 事实
+1. 新测试 `native/ghidra-native/tests/mem_rows_no_jvm.rs`：只用生产 ABI（`gn_bmgr_open` → `gn_bmgr_get_buffer(0)` → master 表 → `gn_table_iter_*`）打开 Java 存出的 `.gbf`，解析 `DBParms`（`[type:1][dataLength:4][version:1][parm..:int]`，parm 0 = master 根）与 `TableRecord` 行体（字段按声明顺序首尾相接），再打开 `Memory Blocks`/`Sub Memory Blocks`/`File Bytes` 三张表并逐行打印。
+2. 与 Java 侧同一文件读出的 oracle 文本逐行比对：**324 行（3 + 320 + 1）逐字节相同**，0.02 s，进程内无 JVM、无 classpath、无 Ghidra 目录布局。
+3. 该 fixture 原先 `File Bytes` 根为 -1、零行，File Bytes 的比较一直是空对空；已在工作负载加 FileBytes 块（`memory.createFileBytes("TRACE_FB", BASE + 3 * STRIDE, 0x280, …)`），File Bytes 现在有真根（326）与一行数据。
+4. 读取器要求三张表各至少一行，空表直接失败；把 oracle 首行改一字节后测试立刻失败（比较是活的）。
+5. 顺带发现：`cargo test --release` 中 `tests/table_persistent_engine.rs::default_build_opens_real_empty_table_and_rejects_disposed_bmgr` 在 `:128-131` 失败（`gn_table_close` 未被拒），把本片测试文件移走后仍失败 ⇒ 非本片引入；`table::close_table` 对已关闭槽返回 `Ok(())`，与该用例期望冲突。
+
+### 决定
+- M3 的 §11.4 五条退出判据**全部满足**，结论写入设计 §11.9；M3 主体收口。
+- 无 JVM 读库的能力边界写明：证明「凭文件字节找回三张内存表且行与 Java 相同」，不证明「无 Java 也能写这些表」，也不等于「引擎能独立打开任意 Ghidra 工程」（那是阶段 B 的门槛）。
+- `docs/programdb/evidence/**/*.bin` 属于可再生捕获，从索引中摘除并加入忽略；只在 README 留再生命令。
+
+### 状态
+M3 完成；`close` 对已释放管理器是否必须被拒，等表引擎负责方给口径（本片不改）。下一步：阶段 A 收尾评审 + 回写 `STAGE-INDEX`/契约中的 LS-1 状态。
+
+## DA80 「管理器释放后 close 该不该被拒」的裁定（2026-12-08）
+
+### 问题
+`tests/table_persistent_engine.rs::default_build_opens_real_empty_table_and_rejects_disposed_bmgr` 在 master 上失败：它期望「buffer manager 被 dispose 之后 `gn_table_close` 必须返回 `GN_E_BAD_HANDLE`/`GN_E_CLOSED`」，实测返回 `GN_OK`。两种语义只能选一个，本片只能先报上来；用户 m05658「调查一下哪个能对齐到最终目标？技术问题你来定」。
+
+### 事实（实测，临时探针跑完即删）
+| 表状态 | get/put | close | dispose |
+|---|---|---|---|
+| 打开 | `GN_OK` | `GN_OK` | `GN_OK` |
+| 已 close | `GN_E_CLOSED` | `GN_OK` | `GN_OK` |
+| 管理器已 close | `GN_E_CLOSED`（"buffer manager is closed"） | `GN_OK` | `GN_OK` |
+| 管理器已 dispose | `GN_E_CLOSED`（"table is closed"，表被隐式关闭） | `GN_OK` | `GN_OK` |
+| 已 dispose | `GN_E_BAD_HANDLE` | `GN_E_BAD_HANDLE` | `GN_OK` |
+
+即：`close`/`dispose` 只在一种情况下失败——句柄已经从槽表移除（`dispose` 之后）；其余状态一律幂等成功。
+
+### 裁定
+**选「拆卸无条件成功」这一侧，实现不改，测试与文档改。** 理由（按最终目标排序）：
+
+1. **对齐终态的三形态**（DA70–DA74）：引擎将来要被 Java 壳、Rust 进程、以及任意第三方语言调用。拆卸是每个调用方都必须写的收尾动作；若 `close` 在「管理器先死」时失败，任何语言的调用方都得额外记录管理器的生死才能安全退栈——这正是「ABI 不得要求调用方持有引擎内部状态的影子」的反面。
+2. **诚实性并未丢失**：真正的使用错误已经由 `get/put/delete/iterate` 报错（`GN_E_CLOSED`），而且区分「不可用」(`-3`) 与「不存在」(`-100`)。`close` 的返回码不承载正确性信息，它只是收尾确认。
+3. **与既有口径一致**：`dispose` 早就被写成幂等（`l0-abi-draft.md:207`，理由是 Java 的 `dispose()` 允许重复调用）。`close` 与 `dispose` 同为拆卸，不该一个幂等一个不幂等。
+4. 反过来做（close 必须被拒）的代价是：所有 `finally`-风格拆卸都要按状态分支，等于把引擎生命周期泄漏到每个调用点。
+
+### 落地
+- `tests/table_persistent_engine.rs`：该用例改为**逐状态钉死精确返回码**（表见上），顺带删掉了原来 `GN_E_BAD_HANDLE | GN_E_CLOSED` 这种「要么都行」的宽松断言——那正是让这条语义分歧藏了两天的原因。`cargo test --release --offline --test table_persistent_engine` 9/0。
+- `docs/programdb/design/l1-table-dbrecord-design.md` §7.3 把 `gn_table_close` 一条换成上面的状态表。
+- 内核 `src/` **未改**（实现本来就符合这条语义），所以没有牵动其他测试。
+
+### 状态
+已裁定并落库；M3 的全部退出判据不受影响（§11.4 第 5 项的全量非退化现在也干净了）。
+
+## DA81 `LS-1` 状态写实、全领域表清单实测与 `LS-3`（符号域）立案
+
+**日期**：2026-12-08　**裁决人**：用户授权自主执行（m05724「好的，开工，按这3步。我睡下了」）　**状态**：已落库
+
+### 一、为什么先做状态写实（步 1）
+
+`LS-1` 的 `M3` 已在 2026-12-08 完成（DA79），但 `STAGE-INDEX.md`、契约 §5 与 roadmap 仍有「M3 未开工 / 代码零改动 / L2 未开工」的旧表述。
+治理文档口径不一，会让下一个片的前置判断建立在假状态上，所以先统一，并把已知债务一次性列清。
+
+- 五处状态统一为「`M3` 已完成（DA79）」+ 债务指针：`STAGE-INDEX.md` §1 L2 行、§4.1 `LS-1` 行、§4.1 注解、契约 §5 `LS-1` 行、`design/rust-engine-roadmap.md` 阶段 A 行。
+- 债务清单落 `design/l2-slice-memory-design.md` **§11.10**（六行表格）：`gn_mem_put_into` 未实现（探针实测块级写 API 0 次、链级 169–267 MB，对本门禁无收益）；增量镜像未做（D13）；`rebuild` 留 Java（D8，且 `db/Table.java:529-531` 的 maxKey 扫描方向写反、靠 `:540-542` 守卫未出事）；字段键表留 Java（D3，5 张非长键表）；「无 JVM 可读」证据目前是一次性测试；直写表需回灌 Java 的 `modCount`。
+
+### 二、全领域表清单：表中数据早已在内核（步 2）
+
+全分析语料（notepad++.exe）用只读探针 `TableReport.java` 量了一遍，证据目录 `evidence/l1-tables/20261208-0148-table-report-analysis/`（`tables.json` 机器可读、`tables.txt` 可读、`analysis.md` 判读、`source-hashes.json` + `command.txt` + `headless.log` 取证）：
+
+- **62 张表，57 张 `engine=native`，5 张 `engine=java`，内核服务表总行数 768,624。**
+- 仍在 Java 的 5 张全是**非长键**（`DBRecordCodec.isSupported` 要求 `useLongKeyNodes()`）：`Calling Conventions`（ByteField，2 行）、`DataTypeManager`（StringField，10）、`Program`（StringField，7）、`Properties`（StringField，1）、`Property Table`（StringField，24）。
+- 大表全部在内核：`Instructions` 363,996；`FROM REFS` 128,286；`Data` 66,895；`TO REFS` 55,199；`Label History` 29,313；`Symbols` 27,044；`Function Data` 9,423；`Range Map - SCOPE ADDRESSES` 9,037；`Relocations` 13,234。
+
+**判读三条**（写进 `analysis.md`）：
+
+1. 业务域的「把行搬进内核」这件事**已经完成了**（不是「每个域都要搬一遍」）。`LS-1` 最后把表所有权从 Java 手里拿走的活，在别的域里对应的是「证明行等价 + 收口该域的 manager 边角」，不是新搬数据。
+2. 因此选片判据从「谁的表还在 Java」换成「**谁的 manager 与 Java 侧缓存最危险**」——剩下 5 张表的障碍是 `LongField` 编码与内核复合键（`UC-C5`），与业务域无关。
+3. 每个后续片的 `M3` 与 `LS-1` 同形：D7 驱动 trace + 记录级差分 + 双向读回 + 无 JVM 读行 + 所有权审计。
+
+### 三、`LS-3` 立案：符号域（步 3）
+
+**为什么不是 `LS-2`（`Listing`/`CodeManager`）**：`STAGE-INDEX.md` §4 第 3 行已把该片判为**下策**（重依赖、`CodeManager`/`InstructionDB` 代码量与依赖面未盘点、且是 `DecompilerSwitchAnalyzer` 竞态的作用面——在最不可靠的判据上做最重的迁移）。顺序规则见 §3 = 硬依赖 + 可回滚性，不看收益。
+
+**为什么不是 data 域**：datatype 图与四指纹（instructions / functions / symbols / references）耦合最深，改动同时踩多个域的指纹判据，回滚成本最高。
+
+**为什么是符号域**：按 §4 第 2 行「`program/database` 域纵向片 = 表 + manager + 频繁调用它的分析逻辑」来看，符号域边界相对可界定（一张主表 + 一张历史表 + 一个名字空间 RangeMap），且 `LS-1` 留下的两件证据工具（D7 trace、无 JVM reader）可以直接复用。
+
+**已落**：`design/l2-slice-symbol-design.md`（提案，含范围/前置/三阶段/退出判据/风险/待勘定六项），并登记三处——`STAGE-INDEX.md` §4.1 `LS-3` 行列改为「立项（提案）」、契约 §5 新增 `LS-3` 行、roadmap 阶段 A 行改为「下一片 `LS-3`」。
+
+**明确不做**：在 `§8` 六项待勘定回答之前不写 `LS-3` 代码；不动 `C2-b`／`UC-C5`（它们是「剩下 5 张非长键表」的债，排在业务域片之后）。
+
+### 四、`dbdump`：无 JVM 读库从一次性测试变成工具
+
+`LS-1` 的无 JVM 证据原本只活在一个测试里（`tests/mem_rows_no_jvm.rs`）。本轮把它提炼成可复用工具：`native/ghidra-native/src/db/native_reader.rs`（`Database::open` / `master()` / `rows()` / `dump()`，打开时缓存 `master_root` 以避开内核的 `locked buffer 0`）+ `src/bin/dbdump.rs`（`--list` / `--tables` / `--all`，输出与 Java oracle 同格式）。测试改为薄壳，复验：对既有 fixture 读 `Memory Blocks`/`Sub Memory Blocks`/`File Bytes` 三表 **324 行与 Java 导出逐字节相同**。
+
+### 五、状态
+
+已落库并提交；`cargo test --release` 453/0。阶段 A 的下一片为 `LS-3`（`M1` 未开工）。
+## DA82 无 JVM 读取器放大到真实工程：57/57 行数一致、10 张表 9 张内容逐位相同
+
+**日期**：2026-12-08　**裁决人**：用户授权自主决定下一步（m05948「再查一下，综合考虑最终目标和现阶段目标，我睡了，下一步你来定」）　**状态**：已落库
+
+### 一、为什么先做这件事
+
+`LS-1` 的「无 JVM 可读」证据此前只在合成库（三张表 324 行）上成立。按「硬依赖优先」，`LS-3` 的 `M3` 同样要求这条证据，若读取器在真实工程上不工作，正确答案是**先修内核**而不是开新片。所以先用一个全分析真实工程把读取器放大验证。
+
+### 二、测量（只读，未改产品代码的行为）
+
+- 素材：`notepad++.exe` 全分析，118 张 master 表、768,624 行、45,072,384 B 程序库。
+- 行数：57 张 long-key 表读出行的数量与 Java `tables.json` **全部一致**（含 `Instructions` 363,996、`FROM REFS` 128,286、`Symbols` 27,044）。
+- 内容：新增一对摘要工具（Rust `dbdump --digest`、Java `TableDigest.java`，同为 FNV-1a 64：每行 key 的 8 字节 + 每列「4 字节长度 / -1 表示无值 + 列值」），同一工程两边比对 10 张表，**9 张 key/body 摘要逐位相同**。
+- 唯一缺口：`Symbols` 的行数与 `keyfnv` 相同、`bodyfnv` 不同（Java `e0d744d178eaeea8` vs Rust `388c49e307c03133`）。初判原因是稀疏列（列 5–14）在行体里**只写有值的项**，而 Java `getBinaryData(i)` 对空稀疏列返回零值/null 形态——两边「空」的语义不同。（**§六 查明：实际一半是读取器把扩展类型字节当成了稀疏列号，一半是没有给空稀疏列补零值；修复后摘要与 Java 完全一致。**）
+
+### 三、顺带确认的三件事
+
+1. 稀疏列的类型码是**齐全的**：`Schema.getEncodedFieldTypes` 先写全部列的类型，再用 `255`（`FIELD_EXTENSION_INDICATOR`）引出稀疏列号列表，所以「无 JVM 读稀疏表」在原理上可行，只是空值编码要对齐。
+2. master 表里同名条目会重复：`Symbols` 出现 9 次 = 1 张主表 + 8 个二级索引，索引表键类型是 `51`/`52`；118 行清单里 60 张 `unsupported` 绝大多数是这些索引表。
+3. 用 Java 打开再关闭会**滚动版本文件**（`db.1.gbf` → 只剩 `db.3.gbf`/`db.4.gbf`），内容不变；留证必须取目录里编号最大的那个。
+
+### 四、裁定
+
+1. **不开工新片前先补这一课**：`LS-3` `M1` 的第一件事从「消费者清单」改为「**钉死稀疏列空值的线上形状**」（对照 `db/DBRecordCodec.java:88-110` 与 `db/SparseRecord`），第二件才是消费者清单。`design/l2-slice-symbol-design.md` §8/§9.8 已按此改写。
+2. **`M3` 出口证据口径升级**：以后每片用「同一工程、两边摘要相同」表达「内容等价」，比导出几十万行文本更可靠、更容易复跑。
+3. `LS-3` 的排序结论不变（仍是符号域），因为缺口恰好落在符号表上——这正是「硬依赖优先」要暴露的东西。
+
+### 五、状态
+
+已落库并提交；`docs/programdb/evidence/l1-tables/20261208-0224-table-report-scale/` 留有清单、摘要、Java 侧输出与判读。
+### 六、补充（2026-12-08 03:10）：缺口是读取器自己的错，已修复
+
+`Symbols` 的 body 摘要差异查清了，原因不是「Java 与 Rust 对空稀疏列的语义不同」，而是 `db/native_reader.rs` 的两个缺陷：
+
+1. **扩展段解析错位**：`Schema` 的编码是 `[全部列类型][255][扩展类型][扩展数据]`，扩展类型 `1` 是 `SPARSE_FIELD_LIST_EXTENSION`；读取器把 `1` 当成了第一个稀疏列号，导致列 1 被误判为稀疏、整行错位（`c1` 读成 null、`c2` 顶到 `c1` 的位置）。
+2. **空稀疏列没有补零**：行体里没写的**固定宽度**稀疏列，Java 的 `DBRecord.getBinaryData` 返回该字段的零值（1/2/4/8/10 字节），只有变长类型（String/Binary）保持 null；读取器原来一律报「无值」。
+
+修复后 `Symbols`（27,044 行）的 `keyfnv`/`bodyfnv` 与 Java 逐位相同（`4286ccb8672be8e6` / `e0d744d178eaeea8`），抽样 10 张表全部一致。
+
+**结论**：`LS-3` `M1` 的第 0 项（稀疏列空值形状）已有确定答案，规则写进 `design/l2-slice-symbol-design.md` §9.8；符号域的记录级差分可以直接以「摘要相同」为判据，不需要逐列对照工具。
+### 七、`M1` 第 1 项：消费者清单实测（2026-12-08 03:05）
+
+在 `SymbolManager` 13 个入口插临时计数器（跑完回退），`notepad++.exe` 全分析一次导入共 **1,201,477 次**：
+
+| 方法 | 次数 | 占比 |
+|---|---|---|
+| `getSymbol(long)` | 428,276 | 35.6% |
+| `getPrimarySymbol(Address)` | 394,027 | 32.8% |
+| `getSymbols(Namespace)` | 197,585 | 16.4% |
+| `createMemoryFunctionSymbol` | 87,049 | 7.2% |
+| `getSymbols(Address)` | 46,357 | 3.9% |
+| `createLabel(…, Namespace, …)` | 28,809 | 2.4% |
+| `getSymbols(String)` | 14,980 | 1.2% |
+| `getSymbolsAsIterator(Address)` | 4,394 | 0.4% |
+| 其余五个入口 | 0 | 0 |
+
+同一语料**只打开**时总计 **1 次**调用。
+
+**结论**：（1）符号域收益面只在分析，不在打开；（2）三条热路径全部经过 Java 私有二级索引
+（§9.2），`M1` 的「取数下沉」只消除**取行**这一次跨界，索引仍留 Java，退出判据不得宣称
+「符号域已脱离 JVM」；（3）写路径约 11.6 万次，`M2` 确定性驱动要按这个量级设计。
+### 八、`M1` 第 2–6 项：表结构、缓存失效、历史写入、区间表、骨架（2026-12-08 03:35）
+
+| 项 | 结论 | 位置 |
+|---|---|---|
+| 2 记录编码 | `Symbols` 15 字段、稀疏列 5–14、8 个二级索引、0 号键保留给全局命名空间；符号包**不使用 RBTree**（grep 0 命中），`Range Map - SCOPE ADDRESSES` 是普通长键表 `[To, Value]` + Java Value 索引 | §9.1 / §9.5 |
+| 3 缓存失效 | 29 处 `cache.*`；失效触发 6 类（事务边界、移动符号、换语言、搬/删地址区间、替换数据类型、两条单条删除）；事件扇出顺序已列；`SymbolDB.equals` 是 id 优先的值比较，真正依赖引用同一性的只有 `GhidraClassDB.java:122`、`LibraryDB.java:69` 两处 | §9.3 |
+| 4 历史写入 | 唯一写入点 `createLabelHistoryRecord`（改名写「old to new」），另有 move/delete 三个结构性入口 | §9.4 |
+| 5 区间表 | 纠正 §6.2 的猜测：普通长键表 + Value 索引，复杂度在画区间算法 | §9.5 |
+| 6 测试骨架 | `SymbolTraceDriver` 固定序列 + 两引擎摘要：`Symbols` 11,487 行 / `fnv=655ed9c8e4bb3fe9`、`Label History`（三列）11,502 行 / `fnv=361edc942f37ea37`，两引擎逐字节相同 | §9.9 |
+
+**新增口径**：`Label History` 的 `User`/`Date` 是墙钟与当前用户，跨运行比较必须排除这两列，否则稳定的假红。
+**仍未做**：`M3` 的「互相读回」与热查询（`getPrimarySymbol`/`getSymbols(namespace)`）覆盖；`M1` 的取数下沉本身尚未开始。
+### 九、范围修正（2026-12-08 03:45，待裁决）
+
+`Symbols` / `Label History` 的行**本来就由内核服务**（ON 腿 `engine=native`），所以片设计 §4 说的
+「`M1` 把取数路径下沉到内核行」在 `LS-1` 的表引擎里已经兑现，没有新增跨界可消除。
+本片剩余实质内容只有三件：Java 私有二级索引（§9.2）、`DbCache` 与同一性（§9.3）、
+以及「互相读回 + 热查询」两项证据缺口（§9.9）。
+**建议**：`M3` 第一件事改为「索引代价测量」（真实工程上量 `indexIterator` 的调用次数与耗时占比），
+数据出来再决定本片内保留 Java 索引、还是先做原生索引原型。**未裁决前不改 §4 计划表。**
+### 十、索引代价实测与「先查再定」的结论（2026-12-08 03:55）
+
+JFR 采样（全分析、native 四档、249.6 s、5,484 样本）：栈含 `SymbolManager.*` 的样本 **8.1%**，
+其中含索引帧的 **4.1%**、含 `DbCache`/有效性判定的 1.0%。符号样本内热点是写路径
+（`createMemoryFunctionSymbol` 144、`createLabel` 129），查询是 `getPrimarySymbol` 99、`getSymbols` 53。
+
+**结论**：①原生索引不属于性能项，属于 `T2` 语义债（「符号查询离开 JVM」）；②本片主要工作量在写语义，
+`M2` 应排在「索引原型」之前；③`M1` 的「取数下沉」已由表引擎兑现（§9.10），不要再重复做。
+**据此的下一步建议（等用户拍板）**：直接进 `M2`（写路径语义 + `Label History` 的墙钟/用户列口径），
+索引原型与 `C2-b` 一起排到阶段 B 前。
+### 十二、跨引擎读回完成，`M1` 证据齐（2026-12-08 04:05）
+
+两次 `analyzeHeadless -import … -noanalysis` 分别在 Java 引擎与 Native 引擎下写出两份库，
+再用三种读者（Java 引擎、Native 引擎、无 JVM 的 `dbdump`）各取一次 `keyfnv`/`bodyfnv`：
+
+- `Symbols`：**五次观测全部 11484 行、`keyfnv=cf857e6e0f3ff0ed`、`bodyfnv=ad6b9c7ab1379089`**，
+  两个库、三个读者、两个方向都相同；
+- `Label History`：同一库内所有读者一致，两个库之间只因 `Date`/`User` 列不同（§9.9 已登记的口径）。
+
+顺带证实：无 JVM 读者能解析**Native 引擎写出**的库（100 张表全部列出），
+说明内核产出的页/表头/行体与 Java 产出的同构。证据见
+`docs/programdb/evidence/l1-mem/20261208-symbol-xread/analysis.md`（含方法学限制：headless 不保存脚本改动，
+脚本内 `currentProgram.save(...)` 抛 `ReadOnlyException`，出处 `DomainObject.java:155`）。
+
+**结论**：`LS-3` `M1` 的全部证据条目完成；本片剩余唯有 `M2` 的写语义口径与 `M3` 的债务记账。
+
+### 十三、写后读回两条腿一致；headless 回滚疑云（2026-12-08 04:10）
+
+> 更正于 2026-12-08 12:08（见 §十四）：当时判为「回滚不回滚」的现象，查明是回滚被延迟到
+> 脚本外层事务结束的契约内中间态，不是产品缺陷。标题保留历史措辞，结论以 §十四 为准。
+
+`SymbolTraceDriver` 增加四条写后读回断言（改名后新名命中 1、旧名 0，被删符号地址 0，主符号名为新名），
+OFF（纯 Java 引擎）与 ON（native 四档）逐字相同，`Symbols` 摘要同为 11487 / `655ed9c8e4bb3fe9`，
+`Label History`（前三列）同为 11502 / `361edc942f37ea37`。证据
+`docs/programdb/evidence/l1-mem/20261208-symbol-raw/`。
+
+同一次探针（`RollbackProbe`，一次性）一度显示：**这个 harness 里 `program.endTransaction(id, false)` 后写入仍在**——
+符号行数 11484 → 11485 不回落，首个内存块的名字 `Headers` → `RENAMED_BY_ROLLBACK` 也保持。
+
+### 十四、回滚异常查清：延迟回滚，不是产品缺陷（2026-12-08 12:08）
+
+用户要「验」之后，查明脚本内读回看到的是**契约内的中间态**：`GhidraScript.executeNormal()`
+（`Ghidra/Features/Base/src/main/java/ghidra/app/script/GhidraScript.java:457-466`）用
+`start()`/`finally end(true)` 包住整个脚本，`FlatProgramAPI.start()`（`:140-147`）开外层事务；
+脚本自己的 `endTransaction(false)` 是内层。按 `DomainObject.java:40-43/508-523` 与
+`DomainObjectDBTransaction.endEntry`（`Ghidra/Framework/Project/src/main/java/ghidra/framework/data/DomainObjectDBTransaction.java:139-158`），
+任一子事务 `false` 污染整个事务为 `ABORTED`，真正的回滚延迟到最外层事务结束。
+
+证据两份：①新 JUnit `Ghidra/Features/Base/src/test/java/ghidra/program/model/symbol/SymbolTransactionRollbackTest.java`
+两引擎各 2/0 PASS——单事务回滚后标签消失；嵌套事务里外层仍开时标签暂留、外层 `end(true)` 返回 false 后消失。
+②headless 两个连续脚本（证据 `evidence/l1-mem/20261208-symbol-raw/rollback-probe-two-scripts.txt` 与
+`rollback-probe-native-two-scripts.txt`，纯 Java 与 native 四档逐字相同）：
+脚本 A abort 后读到 `afterAbort=1 total=11485`（外层未结束），脚本 B 在外层结束后读到
+`byName=0 byAddress=0 total=11484`（确已回滚）。
+
+**结论**：不是产品缺陷，不是符号域与内核的分歧；headless 脚本内读回看到未回滚是契约内中间态。
+附录十三表中「回滚不回滚」的措辞由本节更正；本片所有脚本证据都不依赖脚本回滚。
+
+### 十五、DA83：无 JVM 可读证据工具化（`dbdump --verify`，2026-12-08）
+
+用户批准方案 A（m11630），把阶段 A 每片 `M3` 都要交的「无 JVM 可读」证据从手写比对变成一条命令。
+
+- **工具**：`native/ghidra-native/src/bin/dbdump.rs` 加 `--verify <oracle.txt>`；比对/解析纯函数放
+  `native_reader.rs`（`parse_oracle_digest` / `compare_digest` / `VerifyReport`），11 个单测；
+  `docs/programdb/tools/verify-nojvm-read.ps1` 是薄包装，可选先用 Java `TableDigest.java` 生成 oracle 再调 `dbdump`，透传 exit code。
+- **防假绿**：空 oracle / 文件缺失 / `missing=1` / `error=` / 表重复 / 表不存在或读不了 / **`count=0`** 一律 FAIL；hex 按 `u64` 比（Java `Long.toHexString` 不补零）。历史上有过「`File Bytes` 空对空」的假绿，故把非空表列为硬规则。
+- **真实符号域库四场景**（证据 `evidence/l1-mem/20261208-nojvm-verify-tool/`，oracle 来自 §十二的
+  `20261208-symbol-xread/run-e-java-tabledigest.txt`）：Java 库 + 两表 oracle → PASS(0)；Native 库 + 仅 `Symbols` → PASS(0)；篡改 bodyfnv 末位 → FAIL(1)；Native 库 + 两表 oracle → `Symbols` PASS / `Label History` FAIL(1)。
+  第四项的 FAIL 是**正确行为**：`Label History` 带 `Date`/`User` 两列，跨库 `bodyfnv` 本就不同（§十二已登记口径），工具如实报出而非无脑 PASS。
+- **效果**：DA74 ③ / 六笔债务中「无 JVM 可读证据是一次性的」（`l2-slice-memory-design.md` §11.10）收口——
+  后续每片 `M3` 只需一条命令 + 一份 oracle，不必重写解析器。
+
+## DA84 `UC-C3`/`UC-C4` 证据关账：从「已实现」到「DoD 关闭」（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：用户核实后授权（m12061「好，执行」）　**状态**：已落库
+
+### 一、问题：实质已落地，形式未关账
+
+用户问「UC-C3/C4 到哪一步了」。核实结论：**实现与验收实质完成，治理文档未正式关闭**——
+契约 §5 表（`:162-163`）两行无状态列；DoD §7 第 5 条要求的
+`docs/programdb/evidence/rust-core/<unit>/CONTRACT.md` 全仓库不存在；无 UC-C3/C4 专属 DA；
+契约 §9 风险 3（`:218`）仍写「迁移 C3 时必须逐字节比对」的未来时。
+`STAGE-INDEX.md:80` 与 `design/l2-slice-symbol-design.md:48` 只写「已在 Rust / 已实现」，
+不构成 DoD 关闭。
+
+### 二、证据（实测取证，非凭记忆）
+
+| 单元 | 实现落点 | 验收 |
+|---|---|---|
+| `UC-C3` checkpoint/undo | `native/ghidra-native/src/db/bmgr.rs`：`at_checkpoint`(`:2305`)、`checkpoint`(`:2313`)、`undo(redoable)`(`:2444`)、`redo`(`:2549`)、`clear_checkpoints`(`:2639`)；FFI `gn_bmgr_*` | B1（DA53，`L1-B1-ACCEPTANCE.md`）：`cargo test --lib` 124/0，打开/undo/redo/save/换源/checkpoint 压平与 Java 对拍；红绿自证 `evidence/l1-b1/final-fix/`（final-fix-1/2/3 的 red→green） |
+| `UC-C4` 恢复/崩溃一致性 | `native/ghidra-native/src/db/ffi_recovery.rs`：`gn_recovery_*` 共 25 个导出（`create_write`:210 … `apply`:814）；原生 `Bm` 恢复应用；Java `RecoveryMgr` A/B 编排留在门面 | B2（DA54，`L1-B2-ACCEPTANCE.md`）：`cargo test --lib` 192/0；G5 杀进程矩阵 **10/10 attempt 1**；语义对拍 **8/8**、decompiled **86 exact**、KNOWN-ND=0；25 个导出见 `evidence/l1-b2/green/dll-exports.txt` |
+| 两者/底座 | B3（DA56，`L1-B3-ACCEPTANCE.md`）：`cargo test --lib` 212/0，G3 真实版本库 8/8 exact 86，`-SelfTestOnly` RED→GREEN；DA57 记第 1 步 B1/B2/B3 全部完工 | G4（`G4-STATUS.md` / `MVP-ACCEPTANCE.md` §3）：native ON 1639 用例 / 9 失败，与 OFF 两侧相同、`NEW_FAILURES=0`；D7 无 JVM 读库工具化（DA83）补上 §7 第 5 条的证据链 |
+
+### 三、裁定
+
+**正式关闭 `UC-C3`/`UC-C4` 的功能/语义/一致性 DoD（契约 §7 第 1–3、5 项）。** 依据上表：
+逐字节 golden 含中间 checkpoint/undo、差分 trace、杀进程恢复一致性、异常分类对照四项均先红后绿；
+两单元均无 L1 语义新增（Java 公开 API 与错误串逐字不变）。
+
+**诚实记录一个缺口**：§7 第 4 项（性能护栏 §6.5，ON/OFF ≤ 基线 +0.02）**没有为 C3/C4 单独取证**——
+B1/B2/B3 验收书均明确「G6 不在范围 / 性能门禁非目标」。因此本次关闭不宣称 C3/C4 单独的性能达标；
+G6 的权威口径是 DA65（放宽为 cycle ≤6.0 s / ≤10 %，n=1、不覆盖 import）与
+`STAGE-INDEX.md:18` 的历史 FAIL 记录，两者并存、互不覆盖，且生产开关仍默认关闭。
+用户最初的 4s→5s 担忧属墙钟口径问题（见前文归因），与本单元关闭无关。
+
+### 四、落地
+
+1. 契约 §5 的 `UC-C3`/`UC-C4` 两行补状态注（指向 DA84 与两份 CONTRACT.md）。
+2. 新增 `docs/programdb/evidence/rust-core/uc-c3/CONTRACT.md` 与 `.../uc-c4/CONTRACT.md`，
+   按 §7 第 5 条记录「搬运了什么 / 钉住哪些不变量 / 未覆盖什么」。
+3. 契约 §9 风险 3 改为过去时（已完成逐字节比对），保留为将来任何 C3 再变更的约束。
+4. `design/l2-slice-symbol-design.md:48` 前置表与 `STAGE-INDEX.md:111` 候选清单改引 DA84。
+
+**状态**：已落库；`LS-3` 的前置 2 由「已实现」升级为「DoD 已关闭（DA84）」，
+不新增代码改动，不改变任何 L2 进入判据的数字。
+
+## DA85 `§3-2` 适用范围裁定：A5/C1 只约束「删 L1 存储层 Java 双实现」，不构成 L2 单片入口前置（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：用户（m13779「读法A是对的」）　**状态**：已落库
+
+### 一、问题：同一句话有两种读法
+
+`STAGE-INDEX.md:81`（§3 第 2 条「L1′ 删除前提」）把 `design/l1-design.md:121-128`（§5 六条）收进
+「每片 L2 开工判据」，并加了限定语「该片要删的 Java 存储实现必须已可删」。由此产生两种读法：
+
+- **读法 A（本裁定）**：A5/C1 约束的是「删除 L1 存储层 Java 双实现」这个**全局动作**
+  （§5 标题原文「删除存储层 Java 双实现的前提（全部满足才做第 4 步）」），L2 单片入口不受它们约束。
+- **读法 B（不采纳）**：A5/C1 是每片 L2 的入口前置 ⇒ 任何 L2 片都要先等 N 周灰度。
+
+编号原文（`design/l1-design.md:181`、`:183`）：**A5** = §5 第 6 条「默认开启后稳定运行 **N 周**，期间无数据损坏报告」；
+**C1** = §5 第 5 条「有 `.gbf` 一致性检查工具（fsck），能定位到具体哪一块出问题」。
+
+### 二、裁定：采纳读法 A
+
+依据三条：
+
+1. **约束对象不同**。§5 保护的是「删掉 `JavaBufferMgr` / `db.Table` 等 L1 存储层实现」——这一步不可逆，
+   删完生产就没有 Java 存储可退，只能靠灰度观察与 fsck 兜底，所以需要 N 周与一致性工具。
+   L2 切片删的是 `CodeManager` / `SymbolManager` 这一层**语义 manager**，回退手段是功能开关，
+   `.gbf` 字节布局不变，回退即时且可逆，与灰度的适用场景不同。
+2. **读法 B 会把 `LS-1` 判为违规**。`LS-1` 在 A5/C1 未决期间完成 `M3` 并关账（DA79），五条退出判据全满足。
+   两个读法只能取一个；既有事实与读法 A 一致。
+3. **读法 B 与 DA64 冲突**。DA64（`decision-log.md:1361`，采纳
+   `design/endgame-storage-record-access-plan.md:166`）明确允许并行/纵切、L1′ 不再是前置阶段；
+   而 N 周是墙钟时间，按每片入口解读事实上把全部 L2 冻结数周。
+
+### 三、本裁定不改变什么（三条不变）
+
+1. **A5 仍是 N 周墙钟**，一天不减；它只是不再挡 L2 开工。
+2. **C1 仍必须交付** fsck，且在「删除 L1 存储层」之前必须可用。
+3. **每片 L2 的回退条件更严而非更松**：片设计必须写明「关哪个开关回到纯 Java 语义」以及
+   「关掉后 `.gbf` 是否仍可被 Java 引擎读」及其依据。
+
+### 四、落地
+
+1. `STAGE-INDEX.md:81` 原文**逐字保留**，在 §3 表后新增 `> **更新（DA85）**` 适用范围注。
+2. 本裁定只重新界定适用面，**不关闭 A5/C1**：`design/l1-design.md:181`、`:183` 的两个复选框维持空白，
+   `decision-log.md:1305`/`:1343` 的「A4/A5/C1/C2 仍待决」表述不变。
+
+**状态**：已落库；`LS-2`（code）与 §4 第 1 行（mem-row1：索引表 + `FileBytes` 行）由此解除 A5/C1 的入口约束，
+可进入勘定与条款撰写；不新增代码改动，不改变 §3 其余五条判据。
+
+## DA86 引擎选择会改变 datatype 记录键编号：`Data.Type ID` 不同、语义相同（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：本会话（证据裁定）　**状态**：已落库；判据据此改写
+
+### 一、触发：第二语料把「字节相同」打穿了
+
+`Task 7` 用第二语料 `C:\Windows\System32\shell32.dll`（8,189,472 B）跑 `-noanalysis` 基线
+（`docs/programdb/tools/run-l2-baseline-pair.ps1`：同一语料两腿各 `-import -noanalysis` 存盘，
+再用无 JVM 的 `dbdump --digest` 逐表取摘要）：
+
+| 表 | 行数 | keyfnv | bodyfnv |
+| --- | --- | --- | --- |
+| `Data` | 79,949（两腿相同） | `a5015025064a4c46`（两腿相同） | java `860935816fb5ea64` / native `ee0b7987590255c9`（**不同**） |
+| `Comments` | 8,517 | 相同 | 相同 |
+| `Symbols` | 35,953 | 相同 | 相同 |
+| `Function Data` | 31,594 | 相同 | 相同 |
+| `Instructions` / `Prototypes` | 0 | 相同 | 相同 |
+
+`npp` 同一脚本 `PASS`（`Data` 45,905 行两腿逐字节相同），所以这不是脚本或环境的错，是语料相关。
+
+### 二、定位：差异全部落在「复合类型编号」上
+
+1. `--raw Data --limit 80000` 逐行比较：**1,218 行** body 不同（键/地址相同、`Data Type ID` 不同），
+   例：`key=2305843009221163056` java `0100000000000026`（0x26）vs native `0100000000000028`（0x28）。
+2. 解码：`Data` 表只有一个 `LongField`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/DataDBAdapter.java:37-40`，
+   `"Data Type ID"`）；该值是 `DataTypeManagerDB.createKey(tableID, tableKey)` 的产物
+   （`.../database/data/DataTypeManagerDB.java:3337`，`key = tableID << 56 | tableKey`），
+   `tableID` 常量见同文件 `:85-93`（`BUILT_IN=0 … COMPOSITE=1 … ENUM=8`）。
+   ⇒ 1,218 行全部是 `kind=1`（`COMPOSITE`）。
+3. `--raw 'Composite Data Types'`：两腿都是 **131 行**，键区间都是 `0x0100000000000000 … +130`，
+   两边导出顺序**都是升序**，连 `Built-in datatypes`（15 行）也逐字节相同。
+   但按「键 → 类型名」对齐后有 **73/131 个键指向不同名字**（名字集合本身完全相同）。
+4. 反向解析 1,218 行差异：用各自的「键 → 名」映射解析后，**1,218/1,218 解析出同一个类型名**。
+5. 重复性：同语料第二次跑（`20261208-2117-shell32-rep`）两腿 bodyfnv 与第一次**完全一致**
+   ⇒ 每个引擎各自确定，差异稳定、与引擎相关，**不是运行级噪声**。
+
+### 三、机制：创建顺序变了，不是迭代顺序变了
+
+- 键集合相同、两腿迭代都升序 ⇒ 记录本身没有多也没有少，是「哪个键发给哪个类型」被置换。
+- 键是记录创建时分配的（`Table.createRecord` → 记录节点键），所以**复合类型的插入序列在两腿不同**。
+- 当时未定位到具体插入点，曾猜是 PE 数据类型归档（`DtArchiveDB`）的遍历/去重顺序或
+  `getDataTypesInCategory` 的索引返回顺序 —— **两条猜测都被 DA88 否证**。
+- **已结清（DA88）**：真正的插入点是 `DelayImportDataDirectory.markupImportByName`
+  对 `HashMap<ThunkData, ImportByName>` 的 `keySet()` 迭代；`ThunkData` 没有覆写
+  `hashCode()/equals()`，迭代顺序是身份哈希顺序，**同一引擎两次运行也不同**。
+  已改为按 thunk 地址排序，修复后两引擎创建序列逐行相同、`Data` 表两腿逐字节相同。
+
+### 四、裁定（三条）
+
+1. **L2 判据改为「名字级等价 + 编号差异登记」**：凡引用 datatype id 的表（`Data`，可能还有
+   `Function Data`、复合成员表），等价判据是「解析后的类型名相同」，不是 `bodyfnv` 相同。
+   已写进 `design/l2-slice-code.md` §4.2。
+2. **L1 的「逐字节相同」要加限定**：它成立于 `Symbols` / `Memory Blocks` / `Built-in datatypes` 等
+   不引用 datatype 记录键的表；**不能**推广成「同一操作在两引擎下产出逐字节相同的库」。
+   DA82 的表格与 `STAGE-INDEX.md` 的相关表述按此限定读。
+3. **不停 L2**：本条差异在语义面无表现（1,218/1,218 名字相同），且 L2 片的回退是功能开关、
+   不改变 `.gbf` 布局；但「datatype 记录键编号依赖引擎」列入债务，作为 L2 之前必须先解释清的一条
+   ——因为它说明**至少还有一处 Java 侧的创建序列受存储层影响**，这与 L2 要判的「顺序依赖」是同一类风险。
+
+### 五、证据
+
+- `docs/programdb/evidence/l2-baseline/20261208-2111-shell32/`（digest-java/native、raw-data-java/native、
+  raw-composite-java/native、raw-builtin-java/native）
+- `docs/programdb/evidence/l2-baseline/20261208-2117-shell32-rep/`（重复性）
+- `docs/programdb/evidence/l2-baseline/20261208-2110-npp/`（同脚本 PASS 对照）
+
+
+## DA87 `LS-2` 立项复核：§3 六条逐条打勾（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：本会话（按 `superpowers/plans/2026-12-08-l2-parallel-readiness.md` Task 7 执行）
+**状态**：已落库。编号说明：原计划把 `LS-4` 条款写 DA86、`LS-2` 条款写 DA87、复核写 DA88；
+实际 `LS-4`/`LS-2` 条款落成片设计文档（`8c2fcc9275`、`9d8fa05aa9`）未占 DA 号，
+DA86 已被「datatype 记录键编号」裁定占用（`decision-log.md:2101`），故复核顺延为 DA87。
+
+### 一、六条逐条表（每条只写「✔/✘ + 证据」，不写「基本满足」）
+
+| # | 条目（`STAGE-INDEX.md:81` §3） | 判定 | 证据 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✔** | `LS-1` M1/M2 关账（DA79，五条判据全满足）；`LS-3` 的 M1/M2 关账（`87ad3e97ba`、`0d2efd6ee2`，DA82）；全分析表普查 **62 表 / 57 native / 5 java**（`12132f7147`），5 张 java 表全是非长键 |
+| ② | L1′ 删除前提（A5/C1） | **✔** | DA85：读法 A —— A5/C1 只约束「删 L1 存储层 Java 双实现」的全局动作，不构成单片入口前置；单片只需（a）可关开关回退（b）不改 `.gbf` 布局 |
+| ③ | 门禁有结论 | **✔** | 门禁完整性缺陷已修（`gradle/javaTestProject.gradle:160` 的 `ignoreFailures`，见 `l2-slice-memory-design.md` §11.10 债务 1）；口径漂移已裁定：G6 墙钟 MDE 5.80 s > 效应量，**墙钟不可判**，以单价级 A/B 为准（`tests/put_curve.rs`，D→A put −551.2 ns / get −1367.7 ns） |
+| ④ | 三类清单齐备 | **✔** | §3.1 manager 清单（`CodeManager` 3,065 行 / 18 文件引用 / `ListingDB` 63 处委托；`PrototypeManager` 469 行）；§3.2 事件面**已逐条核**（`CODE_ADDED`×3、`CODE_REMOVED`×2、`CODE_REPLACED`×1，注释走 `ProgramDB:1167` 的 `CODE_UNIT_PROPERTY_CHANGED`）；§3.3 记录编码面（`Proto ID`/`Data Type ID` 是跨管理器整数外键） |
+| ⑤ | 大语料判据可用 | **✔（带 DA86 修正）** | 判据 = `-noanalysis` 基线等价（§4.2）；脚本 `tools/run-l2-baseline-pair.ps1` 已在两个语料上跑通：`npp` **PASS**（六表全同）、`shell32.dll` 暴露 datatype 记录键编号差异（DA86），据此把 `Data Type ID`/`Proto ID` 的比较改为**名字级** |
+| ⑥ | 回滚与停车条件写明 | **✔** | §5 四条停车（基线条红即停、偏离落在本片表即停、`ContextTable` 出现即停、开关回退后须仍过基线）+ 开关 `-Dghidra.db.nativeTable.enabled=false` |
+
+### 二、裁定
+
+**六条全 ✔ ⇒ `LS-2` 具备立项条件。** 立项范围与三条硬限定（写进片设计，不得省略）：
+
+1. **不承诺「无 JVM 可解 listing」**：`Data Type ID` 指向的 `DataTypeManager` 仍在 Java（§3.3）。
+   验收只能写「记录级双向互读 + 地址键/标志位逐字段相等」，且类型比较按名字（DA86）。
+2. **判据只用 `-noanalysis` 基线**；全分析口径只作为失败形态清单（k/n 轮偏离 ±N）上报（§4）。
+3. **第一个里程碑刻意小**：把 `Instructions`/`Data`/`Comments` 三张表的**记录读写**下沉到 kernel，
+   并让 §4.2 的两条判据同时绿；不搬 `CodeManager` 的缓存与事件编排（仍留 Java）。
+
+### 三、本裁定不改变什么
+
+- 不改任何 `.gbf` 字节布局；不删 Java 实现（回退靠开关）。
+- 不动 `DecompilerSwitchAnalyzer` 的顺序敏感问题（§4.1 已判定不可判，只写失败形态）。
+- 不开 `Prototypes`/`ContextTable` 的迁移（前者 0 行于 `-noanalysis`，后者本语料不存在）。
+
+
+## DA88 `Data.Type ID` 随引擎变化：根因是 PE 延迟导入的哈希序，已修（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：本会话（证据裁定 + 代码修复）
+**状态**：已落库；DA86 §三的债务**结清**，DA86 §一/§二/§四的结论仍然有效
+
+### 一、根因（已证，不是猜测）
+
+用 `-Dghidra.dtm.trace=<file>` 在 `DataTypeManagerDB.createStructure` 打印每次复合类型
+创建的 `(记录键, 名字)`，同一语料 `shell32.dll` 跑两腿：
+
+| 观测 | 首个分歧位置 |
+|---|---|
+| java 引擎 vs native 引擎 | 创建序列 **index 35**（`IMAGE_IMPORT_BY_NAME_39` vs `_24`） |
+| java 引擎 vs java 引擎（两次运行） | 创建序列 **index 861**（`_26` vs `_20`） |
+
+两者都落在 `IMAGE_IMPORT_BY_NAME_NN` 这一段，且**同一引擎两次运行就不一致** ⇒ 与存储层无关。
+调用栈（追踪输出里带帧）指向：
+
+`PeLoader.load:140` → `DelayImportDataDirectory.markup:155` → `markupImportByName:207`
+→ `PeUtils.createData:58` → `ListingDB.createData:268` → `CodeManager.createCodeUnit:1881`
+→ `DataTypeManagerDB.getResolvedID:1993` → `resolve:1010` → `doResolve:1050`
+→ `resolveDataTypeNoSource:1413` → `resolveNoEquivalentFound:1485` → `createDataType:2735`
+
+关键代码（`Ghidra/Features/Base/src/main/java/ghidra/app/util/bin/format/pe/DelayImportDataDirectory.java` 原状）：
+
+```java
+Map<ThunkData, ImportByName> map = descriptor.getImportByNameMap();
+Iterator<ThunkData> thunks = map.keySet().iterator();
+while (thunks.hasNext()) { ... PeUtils.createData(program, thunkAddress, ibn.toDataType(), log); }
+```
+
+`DelayImportDescriptor.java:66` 声明的是 `HashMap<ThunkData, ImportByName>`，`ThunkData`
+（`ThunkData.java:57`）**没有覆写 `hashCode()/equals()`** ⇒ 键是身份哈希，
+`keySet()` 的迭代顺序由对象身份哈希决定，逐次运行不同。复合类型是 `getResolvedID`
+**按需创建**的，先被创建的类型先拿到记录键，于是 `Composite Data Types` 的「键↔名」映射
+被置换，`Data.Data Type ID` 随之不同。DA86 观测到的「键集合相同、名字集合相同、1,218 行
+解析后同名」由此得到完整解释。
+
+### 二、修复
+
+`markupImportByName` 改为**按 thunk 地址升序**（同地址再按导入名）遍历：
+
+```java
+List<Map.Entry<ThunkData, ImportByName>> entries = new ArrayList<>(map.entrySet());
+entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
+    e -> e.getKey().getAddressOfData()).thenComparing(e -> e.getValue().getName()));
+```
+
+只改遍历顺序，不改任何写库语义；`ImportDataDirectory`（普通导入表）不走这个 map，未改。
+
+### 三、验证（三项，全部通过）
+
+| 验证 | 结果 |
+|---|---|
+| 创建序列 java vs native | 修复前分歧 @35 → 修复后 **逐行相同（none）** |
+| `shell32.dll` `-noanalysis` 基线 | 修复前 `Data` bodyfnv java `860935816fb5ea64` / native `ee0b7987590255c9`（不同）→ 修复后**两腿同为 `8e706a16b61e88db`，六表全 SAME，PASS**；重复运行摘要逐字相同 |
+| `notepad++.exe` 基线（回归） | 修复后仍 PASS（六表全 SAME，`Data` bodyfnv 两腿同为 `db99417e7c317db9`） |
+
+### 四、裁定（三条）
+
+1. **DA86 §三的债务结清**：DA86 的判据改写（名字级等价）**保留**——它是更稳的判据，
+   不因根因修好就退回字节级；但「必须解释清才能开 L2」这条前置**已满足**。
+2. **`LS-2` 不受阻**：本修复只是让创建顺序确定，不改变任何业务语义，也不改 `.gbf` 布局。
+3. **新增一条通用约束（进片设计 §4.2 备注）**：凡「按需创建 + 记录键」的路径，
+   若上游用 `HashMap<无 hashCode 的对象, …>` 的迭代顺序驱动，就会把身份哈希泄漏成
+   持久化编号。L2 之后判断「顺序依赖」时按这条口径查。
+
+### 五、证据
+
+- `docs/programdb/evidence/l2-baseline/20261208-2252-hashorder/`（修复前：两腿分歧 @35、
+  java 两次运行分歧 @861、`summary.txt` 读法）
+- `docs/programdb/evidence/l2-baseline/20261208-2300-dtm-trace-fixed/`（修复后：两腿逐行相同）
+- `docs/programdb/evidence/l2-baseline/dtm-trace-hook.patch`（追踪钩子）
+- `docs/programdb/evidence/l2-baseline/20261208-2233-shell32-fixcheck/`、
+  `20261208-2239-npp-fixcheck/`、`20261208-2308-shell32-fixrep/`（基线复测）
+- 脚本 `docs/programdb/tools/run-dtm-creation-trace.ps1`
 
 ---
 

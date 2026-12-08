@@ -1,0 +1,32 @@
+L2 未分析基线 · 第二语料 shell32.dll · 结论（DA86）
+
+语料：C:\Windows\System32\shell32.dll  8,189,472 B
+做法：两次 `-import -noanalysis`（engine=java / engine=native），各自存盘，
+      再用无 JVM 的 `dbdump --digest` 对同一批表取摘要。
+
+摘要（20261208-2111）
+  Data            79,949 行  keyfnv 两腿相同 a5015025064a4c46  bodyfnv java 860935816fb5ea64 / native ee0b7987590255c9  ← 不同
+  Comments         8,517 行  两腿 keyfnv/bodyfnv 相同
+  Symbols         35,953 行  两腿相同
+  Function Data   31,594 行  两腿相同
+  Instructions         0 行  （-noanalysis 不做反汇编，故本基线不含指令行）
+  Prototypes           0 行
+
+定位
+  1. data-differing-rows.tsv：1,218 行 `Data Type ID` 不同（地址/键相同）。
+     值形如 java 0x0100000000000026 / native 0x0100000000000028。
+  2. 该值是 `DataTypeManagerDB.createKey(kind<<56 | key)`（`database/data/DataTypeManagerDB.java:3337`，
+     kind 常量 `:85-93`），1,218 行全部 kind=1 = COMPOSITE。
+  3. composite-keymap-{java,native}.tsv：两腿都是 131 个复合类型、键集合完全相同
+     （0x0100000000000000 … +130）、导出顺序都是升序；但 73/131 个键指向不同名字
+     （composite-key-permutation.tsv）。
+  4. 用各自的键→名映射解析 1,218 行：**1,218/1,218 解析出同一个类型名** ⇒ 语义相同、编号不同。
+  5. raw-builtin-{java,native}.txt：`Built-in datatypes`（15 行）两腿逐字节相同。
+
+重复性（20261208-2117-shell32-rep）
+  两腿 bodyfnv 与首轮完全一致 ⇒ 每引擎各自确定；差异稳定、与引擎相关，不是运行级噪声。
+
+结论（见 decision-log.md DA86）
+  - L2 判据改为「名字级等价 + 编号差异登记」，不按原始 id 比较；
+  - L1 的「逐字节相同」不能推广到引用 datatype 键的表；
+  - 根因（复合类型的插入序列为何随引擎变化）未定位，列为债务。
