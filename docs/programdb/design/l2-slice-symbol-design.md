@@ -77,9 +77,16 @@
   （改名后新名命中 1、旧名命中 0、被删符号的地址上 0 个符号、主符号名是改后的），
   两引擎输出逐字相同，`Symbols` 摘要同为 11487 / `655ed9c8e4bb3fe9`。
 - `Label History` 的 `User`/`Date` 两列已在摘要里排除（只取前 3 列），跨运行比较可用。
-- 顺带查清一条 harness 事实：headless 脚本里 `program.endTransaction(id, false)` **不回滚任何写入**
-  （符号与内存块一样留在库里，`RollbackProbe` 实测 11484 → 11485 且块名保持改后值）。
-  JUnit 里的回滚是正常的（M3 D6 用例），所以本片证据不依赖脚本回滚；待查项记在证据 README §2。
+- 顺带查清一条 harness 事实：headless 脚本里 `program.endTransaction(id, false)` 的写入**在脚本内仍可见**，
+  因为脚本自己的事务是内层，外层由 `GhidraScript.executeNormal()` 的 `start()`/`finally end(true)` 持有
+  （`Ghidra/Features/Base/src/main/java/ghidra/app/script/GhidraScript.java:457-466`），
+  真正的回滚按 `DomainObject` 契约延迟到最外层事务结束。已用两份证据钉死：
+  JUnit `Ghidra/Features/Base/src/test/java/ghidra/program/model/symbol/SymbolTransactionRollbackTest.java`
+  两引擎各 2/0（单事务回滚后标签消失；嵌套事务外层仍开时暂留、外层结束后消失），
+  以及 headless 两个连续脚本（`evidence/l1-mem/20261208-symbol-raw/rollback-probe-two-scripts.txt`，
+  native 复跑 `rollback-probe-native-two-scripts.txt`：
+  `afterAbort=1 total=11485` → `afterScriptEnd byName=0 total=11484`）。
+  所以本片证据不依赖脚本回滚，`SymbolTraceDriver` 里那个「回滚事务」两边同样留下 1 条。
 
 **`M3` 债务收口（不再做原生索引）**
 - 原生索引**不作为性能项**，登记为 `T2` 前置（§9.10、§9.11）；本片只记账、不实现。
