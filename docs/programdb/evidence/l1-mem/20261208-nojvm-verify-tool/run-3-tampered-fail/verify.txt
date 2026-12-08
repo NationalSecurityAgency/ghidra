@@ -1,0 +1,11 @@
+db: D:\prog\github\ghidra\build\l1-symxread\proj\xread.rep\idata\00\~00000001.db\db.2.gbf
+tables: Symbols,Label History
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\l1-symxread\proj\xread.rep\idata\00\~00000001.db\db.2.gbf --verify D:\prog\github\ghidra\docs\programdb\evidence\l1-mem\20261208-nojvm-verify-tool\oracle-tampered.txt
+exit: 1
+
+-- stdout --
+VERIFY Symbols FAIL bodyfnv oracle=ad6b9c7ab1379088 reader=ad6b9c7ab1379089
+RESULT: FAIL
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra\build\l1-symxread\proj\xread.rep\idata\00\~00000001.db\db.2.gbf, usable page bytes 16379
