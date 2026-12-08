@@ -94,8 +94,8 @@ public class FidPlugin extends ProgramPlugin implements ChangeListener {
 	 */
 	private void createStandardActions() {
 		new ActionBuilder("Choose Active FidDbs", getName())
-				.enabledWhen(ac -> enabledForAnyFidFiles())
-				.onAction(ac -> chooseActiveFidDbs())
+				.enabledWhen(_ -> enabledForAnyFidFiles())
+				.onAction(_ -> chooseActiveFidDbs())
 				.menuPath(ToolConstants.MENU_TOOLS, FUNCTION_ID_NAME, "Choose active FidDbs...")
 				.menuGroup(MENU_GROUP_1, "1")
 				.description("Select which FidDbs are used during Fid Search")
@@ -103,8 +103,8 @@ public class FidPlugin extends ProgramPlugin implements ChangeListener {
 				.buildAndInstall(tool);
 
 		new ActionBuilder("Create new empty FidDb", getName())
-				.enabledWhen(ac -> true)
-				.onAction(ac -> createFidDb())
+				.enabledWhen(_ -> true)
+				.onAction(_ -> createFidDb())
 				.menuPath(ToolConstants.MENU_TOOLS, FUNCTION_ID_NAME, "Create new empty FidDb...")
 				.menuGroup(MENU_GROUP_1, "2")
 				.description("Create a new, empty FidDb file in your file system")
@@ -112,8 +112,8 @@ public class FidPlugin extends ProgramPlugin implements ChangeListener {
 				.buildAndInstall(tool);
 
 		new ActionBuilder("Attach existing FidDb", getName())
-				.enabledWhen(ac -> true)
-				.onAction(ac -> attachFidDb())
+				.enabledWhen(_ -> true)
+				.onAction(_ -> attachFidDb())
 				.menuPath(ToolConstants.MENU_TOOLS, FUNCTION_ID_NAME, "Attach existing FidDb...")
 				.menuGroup(MENU_GROUP_1, "3")
 				.description("Attach an existing FidDb file from your file system")
@@ -121,8 +121,8 @@ public class FidPlugin extends ProgramPlugin implements ChangeListener {
 				.buildAndInstall(tool);
 
 		new ActionBuilder("Detach attached FidDb", getName())
-				.enabledWhen(ac -> fidFileManager.hasUserFidFiles())
-				.onAction(ac -> removeFidFile())
+				.enabledWhen(_ -> fidFileManager.hasUserFidFiles())
+				.onAction(_ -> removeFidFile())
 				.menuPath(ToolConstants.MENU_TOOLS, FUNCTION_ID_NAME, "Detach attached FidDb...")
 				.menuGroup(MENU_GROUP_1, "4")
 				.description("Detach an already attached FidDb")
@@ -130,7 +130,7 @@ public class FidPlugin extends ProgramPlugin implements ChangeListener {
 				.buildAndInstall(tool);
 
 		new ActionBuilder("Populate FidDb from programs", getName())
-				.onAction(ac -> {
+				.onAction(_ -> {
 					fidFileManager.load();
 					PopulateFidDialog populateFidDialog = new PopulateFidDialog(tool, service);
 					tool.showDialog(populateFidDialog);
@@ -219,6 +219,7 @@ public class FidPlugin extends ProgramPlugin implements ChangeListener {
 
 	/**
 	 * Method to ask for a file (copied from GhidraScript).
+	 * 
 	 * @param title popup window title
 	 * @param approveButtonText text for the "yes" button
 	 * @return the file chosen, or null
@@ -235,6 +236,7 @@ public class FidPlugin extends ProgramPlugin implements ChangeListener {
 
 	/**
 	 * Method to ask a user to select from an array of choices (copied from GhidraScript).
+	 * 
 	 * @param title popup window title
 	 * @param message message to display during choice
 	 * @param choices array of choices for the users

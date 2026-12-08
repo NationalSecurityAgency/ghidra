@@ -105,9 +105,9 @@ public class IngestTask extends Task {
 		}
 		catch (VersionException e) {
 			// Version upgrades are not supported
-			Msg.showError(this, null, "Failed to open FidDb",
-				"Failed to open incompatible FidDb (may need to regenerate with this version of Ghidra): " +
-					fidFile.getPath());
+			Msg.showError(this, null, "Failed to open FidDb", "Failed to open incompatible FidDb " +
+				"(may need to regenerate with this version of Ghidra): " +
+				fidFile.getPath());
 			return;
 		}
 		catch (IOException e) {
@@ -172,6 +172,7 @@ public class IngestTask extends Task {
 
 	/**
 	 * Recursively finds all domain objects that are program files under a domain folder.
+	 * 
 	 * @param programs the "return" value; found programs are placed in this collection
 	 * @param myFolder the domain folder to search
 	 * @param monitor a task monitor

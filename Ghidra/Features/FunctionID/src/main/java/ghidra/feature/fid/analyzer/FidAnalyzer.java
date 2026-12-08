@@ -31,7 +31,6 @@ import ghidra.util.task.TaskMonitor;
 
 /**
  * Apply the ApplyFidEntriesCommand to a program.
- *
  */
 public class FidAnalyzer extends AbstractAnalyzer {
 	private static final String NAME = "Function ID";

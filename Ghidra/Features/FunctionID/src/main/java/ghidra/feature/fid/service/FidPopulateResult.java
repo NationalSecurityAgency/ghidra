@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -103,6 +103,7 @@ public class FidPopulateResult {
 
 	/**
 	 * Returns a complete map of locations to dispositions.
+	 * 
 	 * @return a complete map of locations to dispositions
 	 */
 	public Map<Location, Disposition> getResults() {
@@ -111,6 +112,7 @@ public class FidPopulateResult {
 
 	/**
 	 * Returns how many functions in total were added to the library.
+	 * 
 	 * @return how many functions in total were added to the library
 	 */
 	public int getTotalAdded() {
@@ -119,6 +121,7 @@ public class FidPopulateResult {
 
 	/**
 	 * Returns how many functions in total were excluded from the library.
+	 * 
 	 * @return how many functions in total were excluded from the library
 	 */
 	public int getTotalExcluded() {
@@ -127,6 +130,7 @@ public class FidPopulateResult {
 
 	/**
 	 * Returns how many functions in total were considered for inclusion.
+	 * 
 	 * @return how many functions in total were considered for inclusion
 	 */
 	public int getTotalAttempted() {
@@ -135,6 +139,7 @@ public class FidPopulateResult {
 
 	/**
 	 * Returns a map of failed dispositions to their occurrence counts.
+	 * 
 	 * @return a map of failed dispositions to their occurrence counts
 	 */
 	public Map<Disposition, Integer> getFailures() {
@@ -153,6 +158,7 @@ public class FidPopulateResult {
 	/**
 	 * Returns a list of symbols that could not be resolved in the end.
 	 * Note that the domain file and function entry point will be null for all these.
+	 * 
 	 * @return a list of symbols that could not be resolved in the end
 	 */
 	public List<Location> getUnresolvedSymbols() {

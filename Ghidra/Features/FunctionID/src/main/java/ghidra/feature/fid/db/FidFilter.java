@@ -35,6 +35,7 @@ public class FidFilter {
 	 * Create a set of CompilerSpecID from a list of names.
 	 * A null or empty string means create a set that matches all compiler specs,
 	 * which is returned as an empty set.
+	 * 
 	 * @param rawString is a comma separated list of compiler spec names
 	 * @return the set of CompilerSpecID
 	 */
@@ -54,6 +55,7 @@ public class FidFilter {
 	 * Create a set of SourceLanguageID from a list of names.
 	 * A null or empty string means create a set that matches all source languages,
 	 * which is returned null.
+	 * 
 	 * @param rawString is a comma separated list of source language names
 	 * @return the set of SourceLanguageID
 	 */
@@ -74,6 +76,7 @@ public class FidFilter {
 
 	/**
 	 * Add the program properties used to create the given library to this filter.
+	 * 
 	 * @param record is the given library
 	 */
 	private void addLibrary(LibraryRecord record) {
@@ -119,6 +122,7 @@ public class FidFilter {
 
 	/**
 	 * Construct a filter that matches programs described by the given FID database
+	 * 
 	 * @param fidDB is the database
 	 */
 	public FidFilter(FidDB fidDB) {
@@ -134,6 +138,7 @@ public class FidFilter {
 	 * Construct a filter from ID strings.
 	 * A null compilerSpecs means that all compiler specs will pass.
 	 * A null sourceLanguages means that all source languages will pass.
+	 * 
 	 * @param langID is the language ID as a string
 	 * @param compilerSpecs is a comma separated list of compiler specs (or null)
 	 * @param sourceLanguages is a comma separated list of source languages (or null)
@@ -148,6 +153,7 @@ public class FidFilter {
 
 	/**
 	 * Test if a program with specific properties passes this filter
+	 * 
 	 * @param programID the program properties
 	 * @return true if the program passes this filter
 	 */
@@ -182,6 +188,7 @@ public class FidFilter {
 
 	/**
 	 * Test if a program passes this filter
+	 * 
 	 * @param program the program
 	 * @return true if the program passes this filter
 	 */
@@ -191,6 +198,7 @@ public class FidFilter {
 
 	/**
 	 * If this filters on a single LanguageID, return it. Return null otherwise.
+	 * 
 	 * @return the single LanguageID or null
 	 */
 	public LanguageID getLanguageID() {
@@ -202,6 +210,7 @@ public class FidFilter {
 
 	/**
 	 * Build a string of comma separated compiler spec names associated with the given language
+	 * 
 	 * @param lang is the given language
 	 * @return the string
 	 */
@@ -219,6 +228,7 @@ public class FidFilter {
 
 	/**
 	 * Get set of compiler specs that pass for the given language
+	 * 
 	 * @param lang is the given language
 	 * @return the set or null if the language doesn't pass this filter
 	 */

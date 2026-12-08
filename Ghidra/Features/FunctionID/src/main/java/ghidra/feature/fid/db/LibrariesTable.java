@@ -72,6 +72,7 @@ public class LibrariesTable {
 
 	/**
 	 * Creates or attaches a libraries table.
+	 * 
 	 * @param handle database handle
 	 * @throws IOException if create fails
 	 * @throws VersionException if the saved database version is incompatible with this software
@@ -87,6 +88,7 @@ public class LibrariesTable {
 
 	/**
 	 * Checks the saved database version versus our current software version.
+	 * 
 	 * @throws VersionException if the version is different
 	 * @throws IOException if the version can't be read from the database
 	 */
@@ -104,6 +106,7 @@ public class LibrariesTable {
 
 	/**
 	 * Creates a new library record using the parameters.
+	 * 
 	 * @param libraryFamilyName the family name of the library
 	 * @param libraryVersion the version string for the library
 	 * @param libraryVariant the variant name for the library
@@ -135,6 +138,7 @@ public class LibrariesTable {
 
 	/**
 	 * Returns all libraries in this database.
+	 * 
 	 * @return all libraries in this database
 	 * @throws IOException if database iteration encounters an error
 	 */
@@ -154,6 +158,7 @@ public class LibrariesTable {
 	 * Return libraries by name
 	 *   Restrict by version if -version- is non-null
 	 *   Restrict by variant if -variant- is non-null
+	 *   
 	 * @param name is the family name of the library (must not be null)
 	 * @param version is the optional version string
 	 * @param variant is the optional variant string
@@ -190,6 +195,7 @@ public class LibrariesTable {
 
 	/**
 	 * Returns a specific library by primary key id, or null if it doesn't exist.
+	 * 
 	 * @param id the library primary key
 	 * @return the library or null if not found
 	 * @throws IOException if database seek encounters an error

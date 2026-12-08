@@ -34,9 +34,6 @@ import ghidra.util.task.TaskMonitor;
 public class FidDB implements Closeable {
 	private static final String FID_CONTENT_TYPE = "Function ID Database";
 
-	private static final String[] OLD_V1_FID_TABLES =
-		new String[] { "Relations Table", "Functions Table", "Strings Table", "Libraries Table" };
-
 	private final FidFile fidFile;
 	private final DBHandle handle;
 	private LibrariesTable librariesTable;
@@ -49,10 +46,11 @@ public class FidDB implements Closeable {
 	private AtomicInteger openCount = new AtomicInteger(); // how many have this open?
 
 	/**
-	 * @param service the FID database service
-	 * @param installationFile the installation file, if this database is in the installation
-	 * @param dbFile the database file, if this database is not in the installation
-	 * @throws VersionException
+	 * @param fidFile the FID file representing the database to open
+	 * @param openForUpdate true if the database should be opened for modification, false for
+	 *        read-only
+	 * @throws IOException if there is a file access error while opening the database
+	 * @throws VersionException if the database version is incompatible
 	 */
 	FidDB(FidFile fidFile, boolean openForUpdate) throws IOException, VersionException {
 		this.fidFile = fidFile;
@@ -71,9 +69,11 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Creates a new empty Fid database and saves it to the give file.
-	 * @param file the file to create
-	 * @throws IOException
+	 * Creates a new empty Fid database and saves it to the given file.
+	 * 
+	 * @param file the file where the new database will be saved
+	 * @throws IOException if the file already exists, or if there is an error 
+	 *         creating or saving the database file
 	 */
 	static void createNewFidDatabase(File file) throws IOException {
 		if (file.exists()) {
@@ -101,6 +101,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Saves this FidDB to a raw database file
+	 * 
 	 * @param file the file to save to.
 	 * @param monitor the monitor for progress.
 	 * @throws CancelledException if the monitor is cancelled
@@ -113,8 +114,9 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Opens a FidDb using a raw read-only database file (included with Ghidra in the installation).
-	 * @return the database handle for the open database.
-	 * @throws IOException
+	 * 
+	 * @return the database handle for the open database
+	 * @throws IOException if an error occurs while attempting to open the database file
 	 */
 	private DBHandle openRawDatabaseFile() throws IOException {
 		openForUpdate = false; // can't open raw database files for update.
@@ -122,10 +124,11 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Opens a FidDB from a packed database files.  These are FidDb that are not in the installation
+	 * Opens a FidDB from a packed database file. These are FidDBs that are not in the installation
 	 * and can be modified.
-	 * @return the database handle for the open database.
-	 * @throws IOException
+	 * 
+	 * @return the database handle for the open database
+	 * @throws IOException if an error occurs while opening the packed database file
 	 */
 	private DBHandle openPackedDatabase() throws IOException {
 		try {
@@ -207,6 +210,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Returns the string specific table of the databaes
+	 * 
 	 * @return the StringsTable object
 	 */
 	StringsTable getStringsTable() {
@@ -215,6 +219,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Returns all libraries that exist in this FID database.
+	 * 
 	 * @return all libraries that exist in this FID database
 	 */
 	public List<LibraryRecord> getAllLibraries() {
@@ -236,6 +241,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Searches this database for functions given a specific library and exact name.
+	 * 
 	 * @param library the library to search
 	 * @param name the exact name of the function
 	 * @return the functions matching the search (or empty)
@@ -254,6 +260,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Searches this database for functions that match a name substring.
+	 * 
 	 * @param name the name substring
 	 * @return the functions matching the search (or empty)
 	 */
@@ -270,6 +277,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Searches this database for functions whose name matches the given regular expression
+	 * 
 	 * @param regex the regular expression to match
 	 * @return the functions matching the search (or empty)
 	 */
@@ -286,6 +294,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Searches this database for functions that match a domain path substring.
+	 * 
 	 * @param domainPath the domain path substring
 	 * @return the functions matching the search (or empty)
 	 */
@@ -305,8 +314,10 @@ public class FidDB implements Closeable {
 	 * Returns the first full hash value in the database that is greater than or
 	 * equal to the provided argument.  Useful for iterating over all the function
 	 * records in (arbitrarily, but deterministically) sorted full hash order.
+	 * 
 	 * @param value the minimum hash value to seek
-	 * @return the lowest hash in the database greater than or equal to value, or null if no such hash
+	 * @return the lowest hash in the database greater than or equal to value, or null if no such 
+	 *         hash
 	 */
 	public Long findFullHashValueAtOrAfter(long value) {
 		try {
@@ -321,8 +332,9 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Returns all the function records that have the provided specific hash.
-	 * @param hash the hash value
-	 * @return a list of function records that match the hash value
+	 * 
+	 * @param specificHash the specific hash value to search for
+	 * @return a list of function records that match the hash value, or null if an error occurs
 	 */
 	public List<FunctionRecord> findFunctionsBySpecificHash(long specificHash) {
 		try {
@@ -338,8 +350,9 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Returns all the function records that have the provided full hash.
-	 * @param hash the hash value
-	 * @return a list of function records that match the hash value
+	 * 
+	 * @param fullHash the full hash value to search for
+	 * @return a list of function records that match the hash value, or null if an error occurs
 	 */
 	public List<FunctionRecord> findFunctionsByFullHash(long fullHash) {
 		try {
@@ -356,6 +369,7 @@ public class FidDB implements Closeable {
 	 * Return libraries by name
 	 *   Restrict by version if -version- is non-null
 	 *   Restrict by variant if -variant- is non-null
+	 *   
 	 * @param family is the family name of the library (must not be null)
 	 * @param version is the optional version string
 	 * @param variant is the optional variant string
@@ -375,6 +389,7 @@ public class FidDB implements Closeable {
 	/**
 	 * Returns true if the relation exists, between a superior (caller) function and a
 	 * full hash representing the inferior (callee) function.
+	 * 
 	 * @param superiorFunction the caller function
 	 * @param inferiorFunction a hash representing the callee function
 	 * @return true if the relation exists
@@ -396,6 +411,7 @@ public class FidDB implements Closeable {
 	/**
 	 * Returns true if the relation exists, between an inferior (callee) function and a
 	 * full hash representing the superior (caller) function.
+	 * 
 	 * @param superiorFunction a hash representing the caller function
 	 * @param inferiorFunction the callee function
 	 * @return true if the relation exists
@@ -416,6 +432,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Returns a single function record given its id, or null if no such record exists.
+	 * 
 	 * @param functionID the function record primary key id
 	 * @return the function record or null if non-existent
 	 */
@@ -432,6 +449,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Returns the library record in which the provided function record resides.
+	 * 
 	 * @param functionRecord the function record
 	 * @return the library record for that function
 	 */
@@ -455,6 +473,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Creates a new library using the parameters supplied.
+	 * 
 	 * @param libraryFamilyName the library family name
 	 * @param libraryVersion the library version
 	 * @param libraryVariant the library variant
@@ -495,6 +514,7 @@ public class FidDB implements Closeable {
 
 	/**
 	 * Creates a new function record in a specific library in this FID database.
+	 * 
 	 * @param library the library in which to create the function
 	 * @param hashQuad the hash quad
 	 * @param name the name of the function
@@ -524,6 +544,7 @@ public class FidDB implements Closeable {
 	/**
 	 * Creates a new relation record between a superior (caller) and inferior (callee)
 	 * function.
+	 * 
 	 * @param superiorFunction the caller function
 	 * @param inferiorFunction the callee function
 	 * @param relationType the relation type
@@ -546,6 +567,7 @@ public class FidDB implements Closeable {
 	/**
 	 * Creates only an inferior relation, used for special distinguishing parent relationships with
 	 * common functions
+	 * 
 	 * @param superiorFunction is the parent function
 	 * @param inferiorFunction is the common function
 	 */
@@ -564,11 +586,12 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Modify a single flag to a specific value across a list of functions
-	 * @param funcList is the list of functions
-	 * @param flagMask is the flag to be modified
-	 * @param value is true to set, false to clear
-	 * @throws IOException
+	 * Modifies a specific flag across a list of functions.
+	 * 
+	 * @param funcList the list of function records to modify
+	 * @param flagMask the mask representing the flag to modify
+	 * @param value true to set the flag, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	private void modifyFlags(List<FunctionRecord> funcList, int flagMask, boolean value)
 			throws IOException {
@@ -579,12 +602,14 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Modify a flag of a FunctionRecord in the database, and return a modified record
-	 * @param funcRec the original record to be modified
-	 * @param flagMask mask indicating which flag to modify
-	 * @param value new value of the flag
+	 * Modifies a flag of a FunctionRecord in the database and returns the modified record.
+	 * 
+	 * @param funcRec the original function record to be modified
+	 * @param flagMask the mask indicating which flag to modify
+	 * @param value the new boolean value for the flag
 	 * @return a new FunctionRecord reflecting the change
-	 * @throws IOException
+	 * @throws IOException if the record does not belong to this database, or if an error 
+	 *         occurs while updating or recovering the record
 	 */
 	private FunctionRecord modifyFunctionFlag(FunctionRecord funcRec, int flagMask, boolean value)
 			throws IOException {
@@ -602,10 +627,11 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the auto-pass property for all functions with given full hash
-	 * @param hash is the full hash to match
-	 * @param value is true to set auto-pass, false to clear
-	 * @throws IOException
+	 * Changes the auto-pass property for all functions with the given full hash.
+	 * 
+	 * @param hash the full hash to match
+	 * @param value true to set auto-pass, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setAutoPassByFullHash(long hash, boolean value) throws IOException {
 
@@ -616,10 +642,11 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the auto-fail property for all functions with given full hash
-	 * @param hash is the full hash to match
-	 * @param value is true to set auto-fail, false to clear
-	 * @throws IOException
+	 * Changes the auto-fail property for all functions with the given full hash.
+	 * 
+	 * @param hash the full hash to match
+	 * @param value true to set auto-fail, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setAutoFailByFullHash(long hash, boolean value) throws IOException {
 
@@ -630,10 +657,11 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the force-specific property for all functions with given full hash
-	 * @param hash is the full hash to match
-	 * @param value is true to set force-specific, false to clear
-	 * @throws IOException
+	 * Changes the force-specific property for all functions with the given full hash.
+	 * 
+	 * @param hash the full hash to match
+	 * @param value true to set force-specific, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setForceSpecificByFullHash(long hash, boolean value) throws IOException {
 
@@ -644,10 +672,11 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the force-relation property for all function with given full hash
-	 * @param hash is the full hash to match
-	 * @param value is true to set force-relation, false to clear
-	 * @throws IOException
+	 * Changes the force-relation property for all functions with the given full hash.
+	 * 
+	 * @param hash the full hash to match
+	 * @param value true to set force-relation, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setForceRelationByFullHash(long hash, boolean value) throws IOException {
 		checkUpdateAllowed();
@@ -656,11 +685,13 @@ public class FidDB implements Closeable {
 		modifyFlags(funcList, FunctionRecord.FORCE_RELATION_FLAG, value);
 	}
 
-	/**Change the value of the auto-pass property on the given FunctionRecord
-	 * @param funcRec is the record to change
-	 * @param value is the new value to set
+	/**
+	 * Changes the value of the auto-pass property on the given FunctionRecord.
+	 * 
+	 * @param funcRec the record to change
+	 * @param value the new value to set
 	 * @return a new FunctionRecord reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating the function record in the database
 	 */
 	public FunctionRecord setAutoPassOnFunction(FunctionRecord funcRec, boolean value)
 			throws IOException {
@@ -670,11 +701,13 @@ public class FidDB implements Closeable {
 		return modifyFunctionFlag(funcRec, FunctionRecord.AUTO_PASS_FLAG, value);
 	}
 
-	/**Change the value of the auto-fail property on the given FunctionRecord
-	 * @param funcRec is the record to change
-	 * @param value is the new value to set
+	/**
+	 * Changes the value of the auto-fail property on the given FunctionRecord.
+	 * 
+	 * @param funcRec the record to change
+	 * @param value the new value to set
 	 * @return a new FunctionRecord reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating the function record in the database
 	 */
 	public FunctionRecord setAutoFailOnFunction(FunctionRecord funcRec, boolean value)
 			throws IOException {
@@ -684,11 +717,13 @@ public class FidDB implements Closeable {
 		return modifyFunctionFlag(funcRec, FunctionRecord.AUTO_FAIL_FLAG, value);
 	}
 
-	/**Change the value of the force-specific property on the given FunctionRecord
-	 * @param funcRec is the record to change
-	 * @param value is the new value to set
+	/**
+	 * Changes the value of the force-specific property on the given FunctionRecord.
+	 * 
+	 * @param funcRec the record to change
+	 * @param value the new value to set
 	 * @return a new FunctionRecord reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating the function record in the database
 	 */
 	public FunctionRecord setForceSpecificOnFunction(FunctionRecord funcRec, boolean value)
 			throws IOException {
@@ -698,11 +733,13 @@ public class FidDB implements Closeable {
 		return modifyFunctionFlag(funcRec, FunctionRecord.FORCE_SPECIFIC_FLAG, value);
 	}
 
-	/**Change the value of the force-relation property on the given FunctionRecord
-	 * @param funcRec is the record to change
-	 * @param value is the new value to set
+	/**
+	 * Changes the value of the force-relation property on the given FunctionRecord.
+	 * 
+	 * @param funcRec the record to change
+	 * @param value the new value to set
 	 * @return a new FunctionRecord reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating the function record in the database
 	 */
 	public FunctionRecord setForceRelationOnFunction(FunctionRecord funcRec, boolean value)
 			throws IOException {
@@ -713,13 +750,14 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the auto-pass property for all functions with given name
-	 * @param library is the name of the library containing the function
-	 * @param version is the (optional may be null) library version
-	 * @param variant is the (optional may be null) library variant
-	 * @param functionName is the name of the function
-	 * @param value is true to set auto-pass, false to clear
-	 * @throws IOException
+	 * Changes the auto-pass property for all functions with the given name.
+	 * 
+	 * @param library the name of the library containing the function
+	 * @param version the library version (optional, may be null)
+	 * @param variant the library variant (optional, may be null)
+	 * @param functionName the name of the function
+	 * @param value true to set auto-pass, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setAutoPassByName(String library, String version, String variant,
 			String functionName, boolean value) throws IOException {
@@ -734,13 +772,14 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the auto-fail property for all functions with given name
-	 * @param library is the name of the library containing the function
-	 * @param version is the (optional may be null) library version
-	 * @param variant is the (optional may be null) library variant
-	 * @param functionName is the name of the function
-	 * @param value is true to set auto-fail, false to clear
-	 * @throws IOException
+	 * Changes the auto-fail property for all functions with the given name.
+	 * 
+	 * @param library the name of the library containing the function
+	 * @param version the library version (optional, may be null)
+	 * @param variant the library variant (optional, may be null)
+	 * @param functionName the name of the function
+	 * @param value true to set auto-fail, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setAutoFailByName(String library, String version, String variant,
 			String functionName, boolean value) throws IOException {
@@ -755,13 +794,14 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the force-specific property for all functions with given name
-	 * @param library is the name of the library containing the function
-	 * @param version is the (optional may be null) library version
-	 * @param variant is the (optional may be null) library variant
-	 * @param functionName is the name of the function
-	 * @param value is true to set force-specific, false to clear
-	 * @throws IOException
+	 * Changes the force-specific property for all functions with the given name.
+	 * 
+	 * @param library the name of the library containing the function
+	 * @param version the library version (optional, may be null)
+	 * @param variant the library variant (optional, may be null)
+	 * @param functionName the name of the function
+	 * @param value true to set force-specific, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setForceSpecificByName(String library, String version, String variant,
 			String functionName, boolean value) throws IOException {
@@ -776,13 +816,14 @@ public class FidDB implements Closeable {
 	}
 
 	/**
-	 * Change the force-relation property for all functions with given name
-	 * @param library is the name of the library containing the function
-	 * @param version is the (optional may be null) library version
-	 * @param variant is the (optional may be null) library variant
-	 * @param functionName is the name of the function
-	 * @param value is true to set force-relation, false to clear
-	 * @throws IOException
+	 * Changes the force-relation property for all functions with the given name.
+	 * 
+	 * @param library the name of the library containing the function
+	 * @param version the library version (optional, may be null)
+	 * @param variant the library variant (optional, may be null)
+	 * @param functionName the name of the function
+	 * @param value true to set force-relation, false to clear it
+	 * @throws IOException if an error occurs while updating the functions in the database
 	 */
 	public void setForceRelationByName(String library, String version, String variant,
 			String functionName, boolean value) throws IOException {
@@ -799,6 +840,7 @@ public class FidDB implements Closeable {
 	/**
 	 * Saves the database.  This MUST be called after one or more transactions, and before
 	 * Ghidra exits...otherwise all changes in the database will be lost!
+	 * 
 	 * @param comment the save comment
 	 * @param monitor a task monitor
 	 * @throws IOException if a database error occurs

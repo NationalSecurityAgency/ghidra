@@ -43,6 +43,7 @@ public class FidProgramID {
 	 * Construct a program id for a specific program. The caller can optionally request
 	 * that compiler spec and source language be ignored when querying or ingesting into
 	 * a FID database. 
+	 * 
 	 * @param program is the specific program
 	 * @param ignoreCompilerSpec is true to ignore compiler spec and source language
 	 */
@@ -60,6 +61,7 @@ public class FidProgramID {
 
 	/**
 	 * Construct id that matches a specific LanguageID and compiler spec
+	 * 
 	 * @param lang is the LanguageID to match
 	 * @param comp is the compiler spec to match (may be null)
 	 * @param src is the set of source languages to match (may be null)
