@@ -225,7 +225,7 @@ public class YAFFS2FileSystem extends AbstractFileSystem<YAFFS2FileSystem.Metada
 	}
 
 	private long pageToOffset(int pageNum) {
-		return pageNum * stride;
+		return (long) pageNum * stride;
 	}
 
 	@Override
@@ -247,9 +247,9 @@ public class YAFFS2FileSystem extends AbstractFileSystem<YAFFS2FileSystem.Metada
 			new RangeMappedByteProvider(provider, resolvedFile.getFSRL());
 		long byteCount = page.hdr.calcFileSize();
 		pageNum++;
-		for (long offset = pageToOffset(pageNum); byteCount > 0; pageNum++) {
+		for (; byteCount > 0; pageNum++) {
 			int bytesInPage = (int) Math.min(byteCount, pageSize);
-			result.addRange(offset, bytesInPage);
+			result.addRange(pageToOffset(pageNum), bytesInPage);
 			byteCount -= bytesInPage;
 		}
 
