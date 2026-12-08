@@ -217,3 +217,42 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 2. **壳的并发过渡态**：`doSetSourceFile` 一类换源操作在守卫后仍可能与并发 `BufferMgr` 调用交错（TOCTOU），需引入 opened→new 过渡态或把守卫移入 `nativeMgr` 锁内。
 3. **脏页遇顶层 checkpoint 静默新建节点**：语义上等价，但会让 undo 链更长；迁移 `UC-C3` 时必须与原实现逐字节比对——**该项已在 B1（DA53）完成并关账（DA84，证据 `evidence/rust-core/uc-c3/CONTRACT.md`）；如将来再变更 C3，本约束继续有效**。
 4. **pin 上限缩小时无淘汰推进**：若 C2 依赖 pin 收缩即时释放，需要单独修正并加用例。
+
+---
+
+## 10. L2 条款（业务切片对内核的接口义务）
+
+本节起，L2 切片若要动内核侧，必须在此登记**该片对内核的接口义务**（`STAGE-INDEX.md` §3 第 4 条
+的「契约 L2 条款」即指本节）。条款只写义务与不变量，不写实现方案；实现方案在片设计文档里。
+
+共同的不变量（对每一片 L2 都成立，不必逐片重复）：
+
+1. **不改 `.gbf` 字节布局**；关掉该片开关后，产物必须能被纯 Java 引擎直接打开。
+2. **不改事件面**：`ProgramEvent` / `DomainObjectEvent` 的发出仍由 Java 侧负责；内核只回报「改了什么」。
+3. **不引入第二条写者**：任何「部分 native、部分 Java 共享文件写入」的混合模式仍然禁止（§8）。
+4. **降级必须可观察**：内核侧不可用时按 D1 降级并显式报告，门禁内硬失败。
+
+### 10.1 `LS-4`：索引表 + `File Bytes` 行
+
+片设计：`design/l2-slice-index-filebytes.md`。
+
+**内核必须提供**
+
+1. **地址键范围流**：给定地址区间与排序方向，返回 `(addressKey, recordKey)` 流，
+   分页/租约语义与 `CC-C1` 的只读游标一致；不得要求调用方持有全量键集合。
+2. **`Address Map` 行的读/写原语**：行 = `(Space Name, Segment, Deleted)`，
+   键编码 `(spaceId << ADDR_OFFSET_SIZE) | segment`；「已删除空间」的命名规则（`Deleted_<name>[_<segment>]`）
+   属**语义层**，内核只保证三个字段的原值往返。
+3. **`File Bytes` 行的读/写原语**：行 = `(Filename, Offset, Size, Chain Buffer IDs[], Layered Chain Buffer IDs[])`；
+   两个 id 数组必须保序往返（顺序即字节顺序）。
+4. **缓存失效信号**：`Address Map` 的表级 `recordCount` 变化必须可被 Java 侧观察到，
+   以维持 `getBaseAddresses(forceRead=false)` 的现有语义。
+
+**内核不得**
+
+1. 自行构造/解析 `Address` 对象（`AddressFactory` 归 Java）；
+2. 自行合并或拆分 `Chain Buffer IDs` 与 `Layered Chain Buffer IDs`（层化是语义决策，不是存储优化）；
+3. 对该片两表发事件。
+
+**验收口径**：片设计 §4 的 `M1`/`M2`/`M3` 判据；其中「双引擎 `dbdump --digest` 两表摘要一致」
+是 `M1` 的硬门槛（复用 DA82 工具链）。

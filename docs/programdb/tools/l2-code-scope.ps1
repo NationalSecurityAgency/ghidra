@@ -7,7 +7,8 @@
 #   dbexact  = `import db.<具体类>` 次数（依赖面可静态界定）
 #   put/get  = `.putRecord(` / `.getRecord(` 调用次数（DBRecord 直写/直读点）
 #
-# 口径说明：行数按物理行计；不含注释剥离，四包口径一致故可横向比较。
+# 口径说明：行数 = 非空行（Get-Content | Measure-Object -Line 不计空行），四包口径一致故可横向比较；
+# 需要物理行数时自己加空行计数，不要与本脚本的数混用。
 # 对照包（symbol/mem/map）用于把 code 片放到已完成片的尺度上比较。
 
 param(

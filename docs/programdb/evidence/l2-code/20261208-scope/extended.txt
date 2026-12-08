@@ -3,6 +3,7 @@ L2 code 片范围勘定 —— 原始输出（扩展部分）
 仓库：D:\prog\github\ghidra  （git master）
 
 [1] 包级规模 —— 由 docs/programdb/tools/l2-code-scope.ps1 产生，原始输出见 raw.txt
+    口径：行数 = 非空行（Measure-Object -Line 不计空行）
 package|files|lines|dbstar|dbexact|putRecord|getRecord
 program/database/code|32|9488|14|15|19|27
 program/database/symbol|45|10958|23|28|13|17
