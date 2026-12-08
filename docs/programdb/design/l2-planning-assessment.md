@@ -281,12 +281,22 @@
 - `l1-design.md` §8 的候选是指令流水线（C++ SLEIGH → Rust CodeManager/InstructionDB → Rust 表）。
 - 但 `semantic-boundary.md` §4 把 `Listing`/`CodeManager` 列为**重**依赖（`db.*` + `DBRecord` 直写），
   且它的 Java 中间层代码量/依赖面「尚未盘点」。
+  注（2026-12-08）：`db.*` 与 `DBRecord` 直写这部分已实测为**包级最轻之一**（`import db.*` 14 处、
+  `putRecord` 19 次，均少于 `symbol` 包）；本条「重」的实质是**对象图中心性**而非存储依赖，
+  见 `design/l2-code-scope-survey.md` §三。
 - 更关键：指令流水线正是 `DecompilerSwitchAnalyzer` 竞态的作用面，
   用它做第一片，等于在**最不可靠的判据**上做**最重的契约迁移**。
 - P5 的实测指向另一个方向：dominant 模式是一次性 `iterator(...)+next()`
   （[AddressKeyRecordIterator.java](file:///D:/prog/github/ghidra-l1btree/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressKeyRecordIterator.java#L240-L245)），
   但改它是**消费者语义决策**（改走定位读/范围扫描），不是存储迁移。
 - `[未知]` CodeManager 的实际代码量/依赖面；指令流水线是否会稳定触发指纹竞态（很可能，但未测）。
+  - **更新（2026-12-08，前项已勘定）**：`database/code` 32 文件/9,488 行、`import db.*` **14** 处、
+    `putRecord` 19 / `getRecord` 27 —— 包级依赖**比已完成的 `symbol` 包更轻**（45 文件/10,958 行、23 处）。
+    真正的未知在包外：`ListingDB` 63 处 `codeMgr.` 委托、`Listing` 接口 57 个方法名/75 个声明
+    （被 **932** 个文件经 `getListing()` 消费）、`CodeManager` 被 **18** 个文件引用且是
+    `CodeUnitDB`/`DataDB`/`InstructionDB`/`DataComponent`/三个 iterator 的构造入参。
+    详见 `design/l2-code-scope-survey.md`（证据 `evidence/l2-code/20261208-scope/`）。
+    **后项（竞态）仍未测**，不受本次勘定影响。
 
 ### 2.12 构建与运行时约束（`[已知]`）
 
