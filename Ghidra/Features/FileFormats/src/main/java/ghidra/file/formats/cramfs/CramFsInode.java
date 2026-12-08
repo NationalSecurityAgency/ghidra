@@ -58,7 +58,7 @@ public class CramFsInode implements StructConverter {
 		size = (sizeGID & 0x00ffffff);
 
 		offset =
-			((namelenOffset & 0xffffffc0) >> CramFsConstants.CRAMFS_NAMELEN_WIDTH) & 0x0cffffff;
+			((namelenOffset & 0xffffffc0) >> CramFsConstants.CRAMFS_NAMELEN_WIDTH) & 0x03ffffff;
 		namelen = (namelenOffset & 0x0000003f);
 
 		name = reader.readNextAsciiString(namelen * 4);
