@@ -2097,3 +2097,102 @@ G6 的权威口径是 DA65（放宽为 cycle ≤6.0 s / ≤10 %，n=1、不覆�
 
 **状态**：已落库；`LS-2`（code）与 §4 第 1 行（mem-row1：索引表 + `FileBytes` 行）由此解除 A5/C1 的入口约束，
 可进入勘定与条款撰写；不新增代码改动，不改变 §3 其余五条判据。
+
+## DA86 引擎选择会改变 datatype 记录键编号：`Data.Type ID` 不同、语义相同（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：本会话（证据裁定）　**状态**：已落库；判据据此改写
+
+### 一、触发：第二语料把「字节相同」打穿了
+
+`Task 7` 用第二语料 `C:\Windows\System32\shell32.dll`（8,189,472 B）跑 `-noanalysis` 基线
+（`docs/programdb/tools/run-l2-baseline-pair.ps1`：同一语料两腿各 `-import -noanalysis` 存盘，
+再用无 JVM 的 `dbdump --digest` 逐表取摘要）：
+
+| 表 | 行数 | keyfnv | bodyfnv |
+| --- | --- | --- | --- |
+| `Data` | 79,949（两腿相同） | `a5015025064a4c46`（两腿相同） | java `860935816fb5ea64` / native `ee0b7987590255c9`（**不同**） |
+| `Comments` | 8,517 | 相同 | 相同 |
+| `Symbols` | 35,953 | 相同 | 相同 |
+| `Function Data` | 31,594 | 相同 | 相同 |
+| `Instructions` / `Prototypes` | 0 | 相同 | 相同 |
+
+`npp` 同一脚本 `PASS`（`Data` 45,905 行两腿逐字节相同），所以这不是脚本或环境的错，是语料相关。
+
+### 二、定位：差异全部落在「复合类型编号」上
+
+1. `--raw Data --limit 80000` 逐行比较：**1,218 行** body 不同（键/地址相同、`Data Type ID` 不同），
+   例：`key=2305843009221163056` java `0100000000000026`（0x26）vs native `0100000000000028`（0x28）。
+2. 解码：`Data` 表只有一个 `LongField`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/DataDBAdapter.java:37-40`，
+   `"Data Type ID"`）；该值是 `DataTypeManagerDB.createKey(tableID, tableKey)` 的产物
+   （`.../database/data/DataTypeManagerDB.java:3337`，`key = tableID << 56 | tableKey`），
+   `tableID` 常量见同文件 `:85-93`（`BUILT_IN=0 … COMPOSITE=1 … ENUM=8`）。
+   ⇒ 1,218 行全部是 `kind=1`（`COMPOSITE`）。
+3. `--raw 'Composite Data Types'`：两腿都是 **131 行**，键区间都是 `0x0100000000000000 … +130`，
+   两边导出顺序**都是升序**，连 `Built-in datatypes`（15 行）也逐字节相同。
+   但按「键 → 类型名」对齐后有 **73/131 个键指向不同名字**（名字集合本身完全相同）。
+4. 反向解析 1,218 行差异：用各自的「键 → 名」映射解析后，**1,218/1,218 解析出同一个类型名**。
+5. 重复性：同语料第二次跑（`20261208-2117-shell32-rep`）两腿 bodyfnv 与第一次**完全一致**
+   ⇒ 每个引擎各自确定，差异稳定、与引擎相关，**不是运行级噪声**。
+
+### 三、机制：创建顺序变了，不是迭代顺序变了
+
+- 键集合相同、两腿迭代都升序 ⇒ 记录本身没有多也没有少，是「哪个键发给哪个类型」被置换。
+- 键是记录创建时分配的（`Table.createRecord` → 记录节点键），所以**复合类型的插入序列在两腿不同**。
+- 未定位到具体插入点：可能的入口是 PE 数据类型归档（`DtArchiveDB`，`DataTypeManagerDB.java:78` 的 DB_VERSION 3 说明）
+  被灌进程序 `DataTypeManager` 时的遍历/去重顺序，或 `getDataTypesInCategory` 走的索引返回顺序。
+  这是**待办债务**，不是已证结论。
+
+### 四、裁定（三条）
+
+1. **L2 判据改为「名字级等价 + 编号差异登记」**：凡引用 datatype id 的表（`Data`，可能还有
+   `Function Data`、复合成员表），等价判据是「解析后的类型名相同」，不是 `bodyfnv` 相同。
+   已写进 `design/l2-slice-code.md` §4.2。
+2. **L1 的「逐字节相同」要加限定**：它成立于 `Symbols` / `Memory Blocks` / `Built-in datatypes` 等
+   不引用 datatype 记录键的表；**不能**推广成「同一操作在两引擎下产出逐字节相同的库」。
+   DA82 的表格与 `STAGE-INDEX.md` 的相关表述按此限定读。
+3. **不停 L2**：本条差异在语义面无表现（1,218/1,218 名字相同），且 L2 片的回退是功能开关、
+   不改变 `.gbf` 布局；但「datatype 记录键编号依赖引擎」列入债务，作为 L2 之前必须先解释清的一条
+   ——因为它说明**至少还有一处 Java 侧的创建序列受存储层影响**，这与 L2 要判的「顺序依赖」是同一类风险。
+
+### 五、证据
+
+- `docs/programdb/evidence/l2-baseline/20261208-2111-shell32/`（digest-java/native、raw-data-java/native、
+  raw-composite-java/native、raw-builtin-java/native）
+- `docs/programdb/evidence/l2-baseline/20261208-2117-shell32-rep/`（重复性）
+- `docs/programdb/evidence/l2-baseline/20261208-2110-npp/`（同脚本 PASS 对照）
+
+
+## DA87 `LS-2` 立项复核：§3 六条逐条打勾（2026-12-08）
+
+**日期**：2026-12-08　**裁决人**：本会话（按 `superpowers/plans/2026-12-08-l2-parallel-readiness.md` Task 7 执行）
+**状态**：已落库。编号说明：原计划把 `LS-4` 条款写 DA86、`LS-2` 条款写 DA87、复核写 DA88；
+实际 `LS-4`/`LS-2` 条款落成片设计文档（`8c2fcc9275`、`9d8fa05aa9`）未占 DA 号，
+DA86 已被「datatype 记录键编号」裁定占用（`decision-log.md:2101`），故复核顺延为 DA87。
+
+### 一、六条逐条表（每条只写「✔/✘ + 证据」，不写「基本满足」）
+
+| # | 条目（`STAGE-INDEX.md:81` §3） | 判定 | 证据 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✔** | `LS-1` M1/M2 关账（DA79，五条判据全满足）；`LS-3` 的 M1/M2 关账（`87ad3e97ba`、`0d2efd6ee2`，DA82）；全分析表普查 **62 表 / 57 native / 5 java**（`12132f7147`），5 张 java 表全是非长键 |
+| ② | L1′ 删除前提（A5/C1） | **✔** | DA85：读法 A —— A5/C1 只约束「删 L1 存储层 Java 双实现」的全局动作，不构成单片入口前置；单片只需（a）可关开关回退（b）不改 `.gbf` 布局 |
+| ③ | 门禁有结论 | **✔** | 门禁完整性缺陷已修（`gradle/javaTestProject.gradle:160` 的 `ignoreFailures`，见 `l2-slice-memory-design.md` §11.10 债务 1）；口径漂移已裁定：G6 墙钟 MDE 5.80 s > 效应量，**墙钟不可判**，以单价级 A/B 为准（`tests/put_curve.rs`，D→A put −551.2 ns / get −1367.7 ns） |
+| ④ | 三类清单齐备 | **✔** | §3.1 manager 清单（`CodeManager` 3,065 行 / 18 文件引用 / `ListingDB` 63 处委托；`PrototypeManager` 469 行）；§3.2 事件面**已逐条核**（`CODE_ADDED`×3、`CODE_REMOVED`×2、`CODE_REPLACED`×1，注释走 `ProgramDB:1167` 的 `CODE_UNIT_PROPERTY_CHANGED`）；§3.3 记录编码面（`Proto ID`/`Data Type ID` 是跨管理器整数外键） |
+| ⑤ | 大语料判据可用 | **✔（带 DA86 修正）** | 判据 = `-noanalysis` 基线等价（§4.2）；脚本 `tools/run-l2-baseline-pair.ps1` 已在两个语料上跑通：`npp` **PASS**（六表全同）、`shell32.dll` 暴露 datatype 记录键编号差异（DA86），据此把 `Data Type ID`/`Proto ID` 的比较改为**名字级** |
+| ⑥ | 回滚与停车条件写明 | **✔** | §5 四条停车（基线条红即停、偏离落在本片表即停、`ContextTable` 出现即停、开关回退后须仍过基线）+ 开关 `-Dghidra.db.nativeTable.enabled=false` |
+
+### 二、裁定
+
+**六条全 ✔ ⇒ `LS-2` 具备立项条件。** 立项范围与三条硬限定（写进片设计，不得省略）：
+
+1. **不承诺「无 JVM 可解 listing」**：`Data Type ID` 指向的 `DataTypeManager` 仍在 Java（§3.3）。
+   验收只能写「记录级双向互读 + 地址键/标志位逐字段相等」，且类型比较按名字（DA86）。
+2. **判据只用 `-noanalysis` 基线**；全分析口径只作为失败形态清单（k/n 轮偏离 ±N）上报（§4）。
+3. **第一个里程碑刻意小**：把 `Instructions`/`Data`/`Comments` 三张表的**记录读写**下沉到 kernel，
+   并让 §4.2 的两条判据同时绿；不搬 `CodeManager` 的缓存与事件编排（仍留 Java）。
+
+### 三、本裁定不改变什么
+
+- 不改任何 `.gbf` 字节布局；不删 Java 实现（回退靠开关）。
+- 不动 `DecompilerSwitchAnalyzer` 的顺序敏感问题（§4.1 已判定不可判，只写失败形态）。
+- 不开 `Prototypes`/`ContextTable` 的迁移（前者 0 行于 `-noanalysis`，后者本语料不存在）。
+

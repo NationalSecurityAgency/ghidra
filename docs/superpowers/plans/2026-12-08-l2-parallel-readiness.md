@@ -1,4 +1,4 @@
-# L2 并行开工就绪计划（code + mem）
+﻿# L2 并行开工就绪计划（code + mem）
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -249,7 +249,7 @@ git commit -m "docs(l2): three-class inventories for LS-2 and LS-4"
 ### Task 7: 按 §3 六条复核立项（产出可开工结论）
 
 **Files:**
-- Modify: `docs/programdb/decision-log.md`（`DA88`：立项或「不立项 + 原因」）
+- Modify: `docs/programdb/decision-log.md`（`DA87`：立项或「不立项 + 原因」；**编号变更**：原计划 DA88，因 DA86 被 datatype 键编号裁定占用而顺延）
 - Modify: `docs/programdb/STAGE-INDEX.md`（§4 第 1/3 行的前置列回填、§4.1 状态列回填）
 
 **Interfaces:**
@@ -260,7 +260,7 @@ git commit -m "docs(l2): three-class inventories for LS-2 and LS-4"
 
 §3 六条分别是：①存储侧先就位 ②L1′ 删除前提 ③门禁有结论 ④三类清单齐备 ⑤大语料判据可用 ⑥回滚与停车条件写明。
 
-- [ ] **Step 2: 若六条全 ✔，写 DA88 立项**；任何一条 ✘，写 DA88「不立项」并指名缺哪条、由谁补。
+- [x] **Step 2: 若六条全 ✔，写 DA87 立项**；任何一条 ✘，写 DA88「不立项」并指名缺哪条、由谁补。
 
 - [ ] **Step 3: 回填 `STAGE-INDEX.md`**：§4 第 1 行前置③、第 3 行前置①②③、§4.1 的 `LS-2`/`LS-4` 状态列。
 
@@ -273,7 +273,7 @@ Expected: 命中的只剩确实仍未写的条目；本计划覆盖的四处（�
 
 ```bash
 git add docs/programdb
-git commit -m "docs(programdb): DA88 L2 entry review for LS-2 and LS-4"
+git commit -m "docs(programdb): DA87 L2 entry review for LS-2 and LS-4"
 ```
 
 ---
@@ -307,3 +307,4 @@ Task 2 与 Task 3 可并行；Task 4 与 Task 2/3 可并行。Task 5 必须等 2
 - 不承诺 L2 有收益：`l2-planning-assessment.md:258-277` 的账本仍作废/未定价，`window-abi-plan.md` §3.3 的 2.90 s 下界仍成立，L2 只让架构更接近终局。
 - 不承诺 G6 达标：DA65 的 PASS 与 L2 无关。
 - 不关闭 A5/C1：Task 1 只重新界定它们的适用面，两者对「全局删除里程碑」的约束不变。
+

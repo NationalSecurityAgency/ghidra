@@ -69,14 +69,20 @@
 推论：本片即便立项，**kernel 只能拿「记录读写 + 地址键编解码」**，不能拿 `CodeManager`
 本身；这与 `LS-3` 的结论同构（表行归内核，管理器留 Java）。
 
-### 3.2 事件面
+### 3.2 事件面（2026-12-08 逐条核完）
 
-- `CodeManager` 是 `ProgramEvent` 的主要发起者：`CodeAdded`/`CodeRemoved`/`CodeUnitPropertyChange`/
-  `InstructionAdded`/`InstructionRemoved`/`DataAdded`/`DataRemoved`/`CommentAdded`/`CommentRemoved`/
-  `CommentChanged`/`CodeUnitPropertyChange`（具体枚举需在实现前逐条核，本文**未逐条核**）。
-- 事件必须在**事务提交后**送出，且 `CodeManager` 的缓存失效与事件同时发生；记录下沉到
-  kernel 后，缓存失效信号变成 kernel→Java 的回调，事件仍由 Java 发。
-- 与 `LS-1` 已确定的 DA80 语义一致：kernel 侧「拆卸无条件成功、使用必须报错」。
+`CodeManager` 发出的 `ProgramEvent` **只有三类**（全文 `ProgramEvent.` 计数）：
+
+| 事件 | 处数 | 位置 |
+|---|---|---|
+| `CODE_ADDED` | 3 | `CodeManager.java:580`（块内批量）、`:634`（单条 instruction）、`:1896`（单条 data） |
+| `CODE_REMOVED` | 2 | `CodeManager.java:2052`、`:2164` |
+| `CODE_REPLACED` | 1 | `CodeManager.java:3129` |
+
+注释与代码单元属性**不经 `CodeManager`**：`ProgramDB.java:1167` 发 `CODE_UNIT_PROPERTY_CHANGED`，
+`DBPropertyMapManager.java:498` 发 `CODE_UNIT_PROPERTY_ALL_REMOVED`。⇒ 本片要下沉的记录变更只需
+kernel 提供「变更通知」三件（added/removed/replaced），注释面另按属性表口径处理，事件仍由 Java 发。
+与 `LS-1` 已确定的 DA80 语义一致：kernel 侧「拆卸无条件成功、使用必须报错」。
 
 ### 3.3 记录编码面（决定 Rust 侧能不能独立解码）
 
@@ -122,8 +128,12 @@
 1. **`-noanalysis` 基线等价**：同一语料，`-import -noanalysis` 之后，L2 前后 / ON-OFF
    两侧的逐表行数与逐行内容必须**完全相同**。这条把分析顺序排除在外，所以它能判 L2 自身
    有没有错 —— 已有的 `LS-3` 做法（三次观测、逐字节相同）可直接复用。
+   **例外（DA86）**：引用 datatype 记录键的表（`Data` 的 `Data Type ID`）不做字节级比较，
+   改按第 2 条的名字级比较；理由是引擎选择会改变 `Composite Data Types` 的键↔名映射
+   （shell32 上 73/131 键不同、1,218 行 `Data` 值不同，但解析出的类型名 1,218/1,218 相同）。
 2. 记录级双向互读（§3.3 允许的范围内）：`Instructions`/`Data`/`Comments` 的
-   `(地址键, Proto ID/Data Type ID, Flags, 5 列注释)` 逐字段相等。
+   `(地址键, Proto ID/Data Type ID, Flags, 5 列注释)` 逐字段相等；其中 **`Proto ID` / `Data Type ID`
+   比较的是解析后的目标名字**（`Composite Data Types` 等表的键→名），不是原始整数。
 
 **不可写**（会被判为假判据）：
 
@@ -160,11 +170,12 @@
 | 竞态可判 | **已判：不可判，只能写失败形态 + 停车**（§4.1；n=8 全分析 + G6 复测 2/8） |
 | `-noanalysis` 基线判据 | **满足**（§4.2 第 1 条，`LS-3` 已用它做过三次观测） |
 | 三类清单 | **本文件 §3 为初版**：§3.1/§3.3 已核到文件与表级，**§3.2 事件枚举未逐条核** |
-| 第二个大语料 | **未做**（计划 Task 7；候选 `C:\Windows\System32\shell32.dll`，8,189,472 B，与 npp 同量级） |
+| 第二个大语料 | **已做（DA86）**：`shell32.dll` 8,189,472 B。结果：`Comments`/`Symbols`/`Function Data`/`Instructions`/`Prototypes` 两腿逐字节相同；`Data` 行数与键相同、**bodyfnv 不同**，根因为 datatype 记录键编号被引擎置换（语义相同，判据已按 DA86 改写） |
 
 ## 7. 未测 / 未查
 
 - `CodeManager` 触发的 `ProgramEvent` 精确枚举（§3.2）；
 - `Data` 的组件化行（`DataComponent`）是否在同表内以地址算术表达，还是另有行；
 - `ContextTable` 在其它语料下的出现条件；
-- 第二个大语料上的 `-noanalysis` 基线（Task 7）。
+- **datatype 记录键编号为何随引擎变化**（DA86 §三：键集合相同、迭代均为升序，说明复合类型
+  的**插入序列**不同；未定位到具体插入点，债务未关）。
