@@ -15,9 +15,6 @@
  */
 package ghidra.app.util.viewer.util;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import javax.swing.event.ChangeListener;
 
 import ghidra.program.model.address.Address;
@@ -31,11 +28,16 @@ import ghidra.util.task.TaskMonitor;
  */
 public class ProgramOpenCloseManager {
 	private DataOpenCloseManager dataOpenCloseManager = new DataOpenCloseManager();
-	private List<ChangeListener> listeners = new ArrayList<>();
 	private OpenCloseManager variablesOpenCloseManager;
 	private OpenCloseManager functionsOpenCloseManager;
 
-	public ProgramOpenCloseManager(Program program) {
+	private ChangeListener listener;
+
+	protected ProgramOpenCloseManager() {
+		// for subclasses
+	}
+
+	public ProgramOpenCloseManager(Program program, ChangeListener listener) {
 
 		functionsOpenCloseManager = createFunctionsOpenCloseManager(program);
 
@@ -43,6 +45,8 @@ public class ProgramOpenCloseManager {
 		// choose whether to see them by default. They can be opened or closed
 		// for specific functions in specific program, but this is not persisted for the program.
 		variablesOpenCloseManager = new InMemoryOpenCloseManager();
+
+		this.listener = listener;
 	}
 
 	/**
@@ -57,7 +61,7 @@ public class ProgramOpenCloseManager {
 		else {
 			variablesOpenCloseManager.close(functionEntry);
 		}
-		notifyListeners();
+		notifyListener();
 	}
 
 	/**
@@ -81,7 +85,7 @@ public class ProgramOpenCloseManager {
 		else {
 			variablesOpenCloseManager.closeAll();
 		}
-		notifyListeners();
+		notifyListener();
 	}
 
 	/**
@@ -105,7 +109,7 @@ public class ProgramOpenCloseManager {
 		else {
 			functionsOpenCloseManager.close(functionEntry);
 		}
-		notifyListeners();
+		notifyListener();
 	}
 
 	/**
@@ -119,7 +123,7 @@ public class ProgramOpenCloseManager {
 		else {
 			functionsOpenCloseManager.closeAll();
 		}
-		notifyListeners();
+		notifyListener();
 	}
 
 	/**
@@ -128,7 +132,7 @@ public class ProgramOpenCloseManager {
 	 */
 	public void openData(Data data) {
 		dataOpenCloseManager.openData(data);
-		notifyListeners();
+		notifyListener();
 	}
 
 	/**
@@ -137,7 +141,7 @@ public class ProgramOpenCloseManager {
 	 */
 	public void closeData(Data data) {
 		dataOpenCloseManager.closeData(data);
-		notifyListeners();
+		notifyListener();
 	}
 
 	/**
@@ -164,48 +168,32 @@ public class ProgramOpenCloseManager {
 
 	public void toggleDataOpen(Data data) {
 		dataOpenCloseManager.toggleOpen(data);
-		notifyListeners();
+		notifyListener();
 	}
 
 	public void openAllData(Program program, AddressSetView addresses, TaskMonitor monitor) {
 		dataOpenCloseManager.openAllData(program, addresses, monitor);
-		notifyListeners();
+		notifyListener();
 	}
 
 	public void closeAllData(Program program, AddressSetView addresses, TaskMonitor monitor) {
 		dataOpenCloseManager.closeAllData(program, addresses, monitor);
-		notifyListeners();
+		notifyListener();
 	}
 
 	public void openDataRecursively(Data data, TaskMonitor monitor) {
 		dataOpenCloseManager.toggleDataRecursively(data, true, monitor);
-		notifyListeners();
+		notifyListener();
 	}
 
 	public void closeDataRecursively(Data data, TaskMonitor monitor) {
 		dataOpenCloseManager.toggleDataRecursively(data, false, monitor);
-		notifyListeners();
+		notifyListener();
 	}
 
-	/**
-	 * Adds a change listener to be notified when a location is open or closed.
-	 * @param l the listener to be notified.
-	 */
-	public void addChangeListener(ChangeListener l) {
-		listeners.add(l);
-	}
-
-	/**
-	 * Removes the listener.
-	 * @param l the listener to remove.
-	 */
-	public void removeChangeListener(ChangeListener l) {
-		listeners.remove(l);
-	}
-
-	private void notifyListeners() {
-		for (ChangeListener l : listeners) {
-			l.stateChanged(null);
+	private void notifyListener() {
+		if (listener != null) {
+			listener.stateChanged(null);
 		}
 	}
 
@@ -220,4 +208,5 @@ public class ProgramOpenCloseManager {
 		}
 		return new InMemoryOpenCloseManager();
 	}
+
 }

@@ -40,41 +40,66 @@ import ghidra.util.datastruct.LRUMap;
 import ghidra.util.task.TaskMonitor;
 import util.CollectionUtils;
 
-public class ProgramBigListingModel implements ListingModel, FormatModelListener,
+public class ProgramBigListingModel implements SearchableListingModel, FormatModelListener,
 		DomainObjectListener, ChangeListener, OptionsChangeListener {
 
-	protected final Program program;
-	private ProgramOpenCloseManager openCloseMgr;
+	protected Program program;
+	private Listing listing;
 	private FormatManager formatMgr;
 	private ToolOptions fieldOptions;
 	private boolean showExternalFunctionPointerFormat;
 	private boolean showNonExternalFunctionPointerFormat;
-	private final Listing listing;
+
+	private ProgramOpenCloseManager openCloser;
+
 	private DummyFieldFactory dummyFactory;
 	private List<ListingModelListener> listeners = new ArrayList<>();
 
 	// Use a cache so that simple arrowing to-and-fro with the keyboard will respond quickly
 	private LayoutCache layoutCache = new LayoutCache();
 
+	// copy constructor
+	private ProgramBigListingModel(ProgramBigListingModel other) {
+		this.program = other.program;
+		this.listing = other.listing;
+		this.formatMgr = other.formatMgr;
+		this.openCloser = other.openCloser;
+		this.dummyFactory = other.dummyFactory;
+		this.formatMgr.addFormatModelListener(this);
+		this.program.addListener(this);
+		initOptions();
+	}
+
 	public ProgramBigListingModel(Program program, FormatManager formatMgr) {
 		this.program = program;
 		this.listing = program.getListing();
 		this.formatMgr = formatMgr;
-		openCloseMgr = new ProgramOpenCloseManager(program);
+
+		openCloser = new ProgramOpenCloseManager(program, this);
+
 		dummyFactory = new DummyFieldFactory(formatMgr);
 		formatMgr.addFormatModelListener(this);
 		program.addListener(this);
-		openCloseMgr.addChangeListener(this);
-		fieldOptions = formatMgr.getFieldOptions();
-		fieldOptions.addOptionsChangeListener(this);
+
 		initOptions();
 	}
 
 	private void initOptions() {
+		fieldOptions = formatMgr.getFieldOptions();
+		fieldOptions.addOptionsChangeListener(this);
 		showExternalFunctionPointerFormat =
 			fieldOptions.getBoolean(DISPLAY_EXTERNAL_FUNCTION_POINTER_OPTION_NAME, true);
 		showNonExternalFunctionPointerFormat =
 			fieldOptions.getBoolean(DISPLAY_NONEXTERNAL_FUNCTION_POINTER_OPTION_NAME, false);
+	}
+
+	@Override
+	public ListingModel createSearchableModelCopy() {
+		// Create a version of this model that considers all models open, regardless of how the UI 
+		// is displaying the model. This allows us to search closed areas.
+		ProgramBigListingModel newModel = new ProgramBigListingModel(this);
+		newModel.openCloser = new AlwaysOpenManagerWrapper(newModel.openCloser);
+		return newModel;
 	}
 
 	@Override
@@ -120,109 +145,170 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 
 	@Override
 	public Layout getLayout(Address addr, boolean isGapAddress) {
-
 		Layout layout = layoutCache.get(addr, isGapAddress);
 		if (layout == null) {
-			layout = doGetLayout(addr, isGapAddress);
+			layout = createLayout(addr, isGapAddress);
 			layoutCache.put(addr, layout, isGapAddress);
 		}
 		return layout;
 	}
 
-	private Layout doGetLayout(Address addr, boolean isGapAddress) {
-		List<RowLayout> list = new ArrayList<>();
-		FieldFormatModel format;
-		CodeUnit cu = listing.getCodeUnitAt(addr);
-		List<Data> dataList = null;
-		Function function = null;
-		Data data = null;
-		int indexSize = 1;
+	private Layout createLayout(Address addr, boolean isGapAddress) {
 
+		Function function = getFunction(addr);
+		Data data = getData(addr);
+		List<Data> allData = getAllData(data, addr);
+
+		CodeUnit cu = listing.getCodeUnitAt(addr);
+		List<RowLayout> layouts = new ArrayList<>();
+		getDividerLayout(layouts, addr, isGapAddress);
+		getPlateLayout(layouts, cu);
+
+		getFunctionLayout(layouts, function, addr);
+		getCodeUnitLayout(layouts, cu, function);
+		getDataLayout(layouts, allData);
+		int indexSize = cu == null ? 1 : cu.getLength();
+		if (allData.size() > 1) {
+			// The data list size will only be greater than 1 when at the beginning of a nested data
+			// structure, where the first address represents the parent and the first element and
+			// so on. For that case, the outermost data size is the full data size; the innermost
+			// item will have only its size. We want the size of the innermost item.
+			Data d = allData.getLast();
+			indexSize = d.getLength();
+		}
+
+		if (layouts.isEmpty()) {
+			return getDefaultLayout(cu);
+		}
+
+		RowLayout[] array = layouts.toArray(RowLayout[]::new);
+		return new MultiRowLayout(array, indexSize);
+	}
+
+	private Layout getDefaultLayout(CodeUnit cu) {
+		if (cu == null) {
+			return null;
+		}
+
+		CodeUnitProxy proxy = new CodeUnitProxy(this, program, cu);
+		ListingField f = dummyFactory.getField(proxy, 0);
+		if (f != null) {
+			int indexSize = cu.getLength();
+			return new MultiRowLayout(new SingleRowLayout(f), indexSize);
+		}
+		return null;
+	}
+
+	private void getDataLayout(List<RowLayout> list, List<Data> subData) {
+		for (Data d : subData) {
+			FieldFormatModel format = formatMgr.getOpenDataFormat(d);
+			if (format != null) {
+				DataProxy dataProxy = new DataProxy(this, program, d);
+				format.addLayouts(list, 0, dataProxy);
+			}
+		}
+	}
+
+	private List<Data> getAllData(Data data, Address addr) {
+
+		if (data == null || data.getNumComponents() == 0) {
+			return List.of();
+		}
+
+		List<Data> subData = new ArrayList<>();
+		addAllData(subData, data, addr);
+		addUnionPostData(subData, data, addr);
+		return subData;
+	}
+
+	private void getCodeUnitLayout(List<RowLayout> list, CodeUnit cu, Function function) {
+		if (cu == null) {
+			return;
+		}
+
+		Address addr = cu.getAddress();
+		FieldFormatModel format;
+		if (isClosedFunctionAddress(function, addr)) {
+			format = formatMgr.getDividerModel();
+		}
+		else {
+			format = formatMgr.getCodeUnitFormat();
+		}
+
+		CodeUnitProxy proxy = new CodeUnitProxy(this, program, cu);
+		format.addLayouts(list, 0, proxy);
+	}
+
+	private void getFunctionLayout(List<RowLayout> list, Function function, Address addr) {
+		if (function == null) {
+			return;
+		}
+
+		FieldFormatModel format = formatMgr.getFunctionFormat();
+		format.addLayouts(list, 0, new FunctionProxy(this, program, addr, function));
+
+		if (isClosedFunctionAddress(function, addr)) {
+			return;
+		}
+
+		format = formatMgr.getFunctionVarFormat();
+		Address entry = function.getEntryPoint();
+		boolean variablesOpen = openCloser.isFunctionVariablesOpen(entry);
+		if (!variablesOpen) {
+			ClosedVariableProxy proxy = new ClosedVariableProxy(this, program, addr, function);
+			format.addLayouts(list, 0, proxy);
+			return;
+		}
+
+		addReturn(addr, list, format, function);
+		addParameters(addr, list, format, function);
+		addLocals(addr, list, format, function);
+	}
+
+	private void getPlateLayout(List<RowLayout> list, CodeUnit cu) {
 		if (cu != null) {
-			indexSize = cu.getLength();
-			function = listing.getFunctionAt(addr);
+			FieldFormatModel format = formatMgr.getPlateFormat();
+			format.addLayouts(list, 0, new CodeUnitProxy(this, program, cu));
 		}
-		else if (addr.isExternalAddress()) {
-			function = listing.getFunctionAt(addr);
+	}
+
+	private void getDividerLayout(List<RowLayout> list, Address addr, boolean isGapAddress) {
+		if (isGapAddress) {
+			FieldFormatModel format = formatMgr.getDividerModel();
+			format.addLayouts(list, 0, new AddressProxy(this, addr));
 		}
-		if (cu instanceof Data) {
-			data = (Data) cu;
+	}
+
+	private Function getFunction(Address addr) {
+
+		Function function = listing.getFunctionAt(addr);
+		CodeUnit cu = listing.getCodeUnitAt(addr);
+		if (cu == null) {
+			if (addr.isExternalAddress()) {
+				return function;
+			}
+		}
+
+		if (cu instanceof Data data) {
 			if (function == null && data.isPointer()) {
 				function = getPointerReferencedFunction(data);
 			}
 		}
-		else if (cu == null) {
-			data = listing.getDataContaining(addr);
+
+		return function;
+	}
+
+	private Data getData(Address addr) {
+
+		CodeUnit cu = listing.getCodeUnitAt(addr);
+		if (cu instanceof Data data) {
+			return data;
 		}
 
-		if (data != null && data.getNumComponents() > 0) {
-
-			dataList = new ArrayList<>();
-
-			addOpenData(dataList, data, addr);
-			addUnionPostOpenData(dataList, data, addr);
-		}
-		boolean isClosedFunctionAddress = isClosedFunctionAddress(function, addr);
-
-		if (isGapAddress) {
-			format = formatMgr.getDividerModel();
-			format.addLayouts(list, 0, new AddressProxy(this, addr));
-		}
-		if (cu != null) {
-			format = formatMgr.getPlateFormat();
-			format.addLayouts(list, 0, new CodeUnitProxy(this, program, cu));
-		}
-		if (function != null) {
-			format = formatMgr.getFunctionFormat();
-			format.addLayouts(list, 0, new FunctionProxy(this, program, addr, function));
-			if (!isClosedFunctionAddress) {
-				format = formatMgr.getFunctionVarFormat();
-				boolean variablesOpen =
-					openCloseMgr.isFunctionVariablesOpen(function.getEntryPoint());
-				if (variablesOpen) {
-					addReturn(addr, list, format, function);
-					addParameters(addr, list, format, function);
-					addLocals(addr, list, format, function);
-				}
-				else {
-					format.addLayouts(list, 0,
-						new ClosedVariableProxy(this, program, addr, function));
-				}
-			}
-		}
-		if (cu != null) {
-			if (isClosedFunctionAddress) {
-				format = formatMgr.getDividerModel();
-			}
-			else {
-				format = formatMgr.getCodeUnitFormat();
-			}
-			CodeUnitProxy proxy = new CodeUnitProxy(this, program, cu);
-			format.addLayouts(list, 0, proxy);
-		}
-
-		if (dataList != null) {
-			for (Data d : dataList) {
-				format = formatMgr.getOpenDataFormat(d);
-				if (format != null) {
-					format.addLayouts(list, 0, new DataProxy(this, program, d));
-				}
-				indexSize = d.getLength();
-			}
-			dataList = null;
-		}
-
-		if (list.size() > 0) {
-			return new MultiRowLayout(list.toArray(new RowLayout[list.size()]), indexSize);
-		}
-		else if (cu != null) {
-			ListingField f = dummyFactory.getField(new CodeUnitProxy(this, program, cu), 0);
-			if (f != null) {
-				return new MultiRowLayout(new SingleRowLayout(f), indexSize);
-			}
+		if (cu == null) {
+			return listing.getDataContaining(addr);
 		}
 		return null;
-
 	}
 
 	private boolean isClosedFunctionAddress(Function function, Address addr) {
@@ -232,7 +318,7 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		if (function == null) {
 			return false;
 		}
-		return !openCloseMgr.isFunctionOpen(function.getEntryPoint());
+		return !openCloser.isFunctionOpen(function.getEntryPoint());
 	}
 
 	private void addReturn(Address addr, List<RowLayout> list, FieldFormatModel format,
@@ -314,7 +400,7 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		if (cu instanceof Data) {
 			Data data = (Data) cu;
 			if (data.getNumComponents() > 0) {
-				if (openCloseMgr.isDataOpen(data.getMinAddress())) {
+				if (openCloser.isDataOpen(data.getMinAddress())) {
 					Address openAddr = findOpenDataAfter(address, data);
 					if (openAddr != null) {
 						return openAddr;
@@ -364,7 +450,7 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		if (rangeContaining.getMinAddress().equals(a)) {
 			return false;
 		}
-		if (openCloseMgr.isFunctionOpen(entryPoint)) {
+		if (openCloser.isFunctionOpen(entryPoint)) {
 			return false;
 		}
 		return true;
@@ -374,7 +460,7 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		Data data;
 		DataType dt = parent.getBaseDataType();
 		if (dt instanceof Union) {
-			int index = openCloseMgr.getOpenDataIndex(parent);
+			int index = openCloser.getOpenDataIndex(parent);
 			if (index < 0) {
 				return null;
 			}
@@ -406,7 +492,7 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 			return null;
 		}
 		if (data.getNumComponents() > 0) {
-			if (openCloseMgr.isDataOpen(data)) {
+			if (openCloser.isDataOpen(data)) {
 				Address openAddr = findOpenDataAfter(address, data);
 				if (openAddr != null) {
 					return openAddr;
@@ -443,7 +529,7 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		if (cu instanceof Data) {
 			Data data = (Data) cu;
 			if (data.getNumComponents() > 0) {
-				if (openCloseMgr.isDataOpen(data.getMinAddress())) {
+				if (openCloser.isDataOpen(data.getMinAddress())) {
 					return true;
 				}
 			}
@@ -461,7 +547,7 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		}
 
 		if (data.getNumComponents() > 0) {
-			if (openCloseMgr.isDataOpen(data)) {
+			if (openCloser.isDataOpen(data)) {
 				Address openAddr = findOpenDataBefore(addr, data);
 				if (openAddr != null) {
 					return openAddr;
@@ -481,10 +567,10 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		}
 		return null;
 	}
-	
+
 	private Data getOpenDataAtAddress(Data parent, Address address) {
 		if (parent.getBaseDataType() instanceof Union) {
-			int index = openCloseMgr.getOpenDataIndex(parent);
+			int index = openCloser.getOpenDataIndex(parent);
 			if (index < 0) {
 				return null;
 			}
@@ -498,136 +584,144 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		return components.get(components.size() - 1);
 	}
 
-	private void addOpenData(List<Data> list, Data data, Address addr) {
-		Address dataAddr = data.getMinAddress();
-		if (openCloseMgr.isDataOpen(data)) {
-			DataType dt = data.getBaseDataType();
-			if (dt instanceof Union) {
-				int openIndex =
-					openCloseMgr.getOpenDataIndex(data);
-				int numComps = ((Union) dt).getNumComponents();
-				if (openIndex < 0) {
-					openIndex = numComps;
+	private void addAllData(List<Data> list, Data data, Address addr) {
+		if (!openCloser.isDataOpen(data)) {
+			return;
+		}
+
+		DataType dt = data.getBaseDataType();
+		if (dt instanceof Union union) {
+			int openIndex = openCloser.getOpenDataIndex(data);
+			int numComps = union.getNumComponents();
+			if (openIndex < 0) {
+				openIndex = numComps;
+			}
+			for (int i = 0; i <= openIndex && i < numComps; i++) {
+				Data tmpData = data.getComponent(i);
+				if (tmpData.getMinAddress().equals(addr)) {
+					list.add(tmpData);
 				}
-				for (int i = 0; i <= openIndex && i < numComps; i++) {
-					Data tmpData = data.getComponent(i);
-					if (tmpData.getMinAddress().equals(addr)) {
-						list.add(tmpData);
-					}
-					if (tmpData.getNumComponents() > 0) {
-						addOpenData(list, tmpData, addr);
-					}
+				if (tmpData.getNumComponents() > 0) {
+					addAllData(list, tmpData, addr);
 				}
 			}
-			else { // Structure and DynamicDataType
-				List<Data> dataList = data.getComponentsContaining((int) addr.subtract(dataAddr));
-				if (dataList != null) {
-					for (Data subData : dataList) {
-						// The only case where more than one subData exists is for bit-fields and zero-length data.
-						// Depending upon the packing, bit-fields at different offsets may overlap
-						if (subData.getMinAddress().equals(addr)) {
-							list.add(subData);
-						}
-						if (subData.getNumComponents() > 0) {
-							addOpenData(list, subData, addr);
-						}
+		}
+		else { // Structure and DynamicDataType
+			Address dataAddr = data.getMinAddress();
+			int subAddr = (int) addr.subtract(dataAddr);
+			List<Data> components = data.getComponentsContaining(subAddr);
+			if (components != null) {
+				for (Data subData : components) {
+					// The only case where more than one subData exists is for bit-fields and 
+					// zero-length data. Depending upon the packing, bit-fields at different offsets
+					// may overlap
+					if (subData.getMinAddress().equals(addr)) {
+						list.add(subData);
+					}
+					if (subData.getNumComponents() > 0) {
+						addAllData(list, subData, addr);
 					}
 				}
 			}
 		}
 	}
 
-	private void addUnionPostOpenData(List<Data> list, Data data, Address addr) {
+	private void addUnionPostData(List<Data> list, Data data, Address addr) {
+
 		DataType dt = data.getBaseDataType();
-		if (dt instanceof Union) {
-			if (openCloseMgr.isDataOpen(data)) {
-				int openIndex = openCloseMgr.getOpenDataIndex(data);
-				int i = openIndex;
-				int numComps = ((Union) dt).getNumComponents();
-				if (i < 0) {
-					i = numComps;
-				}
-				for (; i < numComps; i++) {
-					Data tmpData = data.getComponent(i);
-					if (tmpData.getNumComponents() > 0) {
-						addUnionPostOpenData(list, tmpData, addr);
-					}
-					if ((i > openIndex) && data.getMaxAddress().equals(addr)) {
-						list.add(tmpData);
-					}
-				}
+		if (!(dt instanceof Union)) {
+			return;
+		}
+
+		if (!openCloser.isDataOpen(data)) {
+			return;
+		}
+
+		int openIndex = openCloser.getOpenDataIndex(data);
+		int i = openIndex;
+		int numComps = ((Union) dt).getNumComponents();
+		if (i < 0) {
+			i = numComps;
+		}
+		for (; i < numComps; i++) {
+			Data tmpData = data.getComponent(i);
+			if (tmpData.getNumComponents() > 0) {
+				addUnionPostData(list, tmpData, addr);
+			}
+			if ((i > openIndex) && data.getMaxAddress().equals(addr)) {
+				list.add(tmpData);
 			}
 		}
 	}
 
 	@Override
 	public boolean isOpen(Data data) {
-		return openCloseMgr.isDataOpen(data);
+		return openCloser.isDataOpen(data);
 	}
 
 	@Override
 	public void toggleOpen(Data data) {
-		openCloseMgr.toggleDataOpen(data);
+		openCloser.toggleDataOpen(data);
 	}
 
 	@Override
 	public void setFunctionVariablesOpen(Address functionEntry, boolean open) {
-		openCloseMgr.setFunctionVariablesOpen(functionEntry, open);
+		openCloser.setFunctionVariablesOpen(functionEntry, open);
 	}
 
 	@Override
 	public void setAllFunctionVariablesOpen(boolean open) {
-		openCloseMgr.setAllFunctionVariablesOpen(open);
+		openCloser.setAllFunctionVariablesOpen(open);
 	}
 
 	@Override
 	public boolean areFunctionVariablesOpen(Address functionEntry) {
-		return openCloseMgr.isFunctionVariablesOpen(functionEntry);
+		return openCloser.isFunctionVariablesOpen(functionEntry);
 	}
 
 	@Override
 	public boolean isFunctionOpen(Address functionEntry) {
-		return openCloseMgr.isFunctionOpen(functionEntry);
+		return openCloser.isFunctionOpen(functionEntry);
 	}
 
 	@Override
 	public void setFunctionOpen(Address functionEntry, boolean b) {
-		openCloseMgr.setFunctionOpen(functionEntry, b);
+		openCloser.setFunctionOpen(functionEntry, b);
 	}
 
 	@Override
 	public void setAllFunctionsOpen(boolean selected) {
-		openCloseMgr.setAllFunctionsOpen(selected);
+		openCloser.setAllFunctionsOpen(selected);
 	}
 
 	@Override
 	public void openAllData(Data data, TaskMonitor monitor) {
-		openCloseMgr.openDataRecursively(data, monitor);
+		openCloser.openDataRecursively(data, monitor);
 	}
 
 	@Override
 	public void closeAllData(Data data, TaskMonitor monitor) {
-		openCloseMgr.closeDataRecursively(data, monitor);
+		openCloser.closeDataRecursively(data, monitor);
 	}
 
 	@Override
 	public void openAllData(AddressSetView addresses, TaskMonitor monitor) {
-		openCloseMgr.openAllData(program, addresses, monitor);
+		openCloser.openAllData(program, addresses, monitor);
 	}
 
 	@Override
 	public void closeAllData(AddressSetView addresses, TaskMonitor monitor) {
-		openCloseMgr.closeAllData(program, addresses, monitor);
+		openCloser.closeAllData(program, addresses, monitor);
 	}
 
 	@Override
 	public void closeData(Data data) {
-		openCloseMgr.closeData(data);
+		openCloser.closeData(data);
 	}
 
 	@Override
 	public boolean openData(Data data) {
-		openCloseMgr.openData(data);
+		openCloser.openData(data);
 		return true;
 	}
 
@@ -736,11 +830,96 @@ public class ProgramBigListingModel implements ListingModel, FormatModelListener
 		}
 	}
 
-	@Override
-	public ListingModel copy() {
-		ProgramBigListingModel model = new ProgramBigListingModel(program, formatMgr);
-		model.openCloseMgr = openCloseMgr;
-		return model;
-	}
+	/**
+	 * A fake open code manager that allows us to signal that all code is open. This is useful by 
+	 * background threads that need to process the full visual listing.
+	 */
+	private class AlwaysOpenManagerWrapper extends ProgramOpenCloseManager {
 
+		private ProgramOpenCloseManager delegate;
+
+		public AlwaysOpenManagerWrapper(ProgramOpenCloseManager delegate) {
+			this.delegate = delegate;
+		}
+
+		@Override
+		public boolean isDataOpen(Address address) {
+			return true;
+		}
+
+		@Override
+		public boolean isDataOpen(Data data) {
+			return true;
+		}
+
+		@Override
+		public boolean isFunctionOpen(Address functionEntry) {
+			return true;
+		}
+
+		@Override
+		public boolean isFunctionVariablesOpen(Address functionEntry) {
+			return true;
+		}
+
+		@Override
+		public int getOpenDataIndex(Data data) {
+			return delegate.getOpenDataIndex(data);
+		}
+
+		@Override
+		public void setFunctionVariablesOpen(Address functionEntry, boolean open) {
+			// stub
+		}
+
+		@Override
+		public void setAllFunctionVariablesOpen(boolean open) {
+			// stub
+		}
+
+		@Override
+		public void setFunctionOpen(Address functionEntry, boolean open) {
+			// stub
+		}
+
+		@Override
+		public void setAllFunctionsOpen(boolean open) {
+			// stub
+		}
+
+		@Override
+		public void openData(Data data) {
+			// stub
+		}
+
+		@Override
+		public void closeData(Data data) {
+			// stub
+		}
+
+		@Override
+		public void toggleDataOpen(Data data) {
+			// stub
+		}
+
+		@Override
+		public void openAllData(Program p, AddressSetView addresses, TaskMonitor monitor) {
+			// stub
+		}
+
+		@Override
+		public void closeAllData(Program p, AddressSetView addresses, TaskMonitor monitor) {
+			// stub
+		}
+
+		@Override
+		public void openDataRecursively(Data data, TaskMonitor monitor) {
+			// stub
+		}
+
+		@Override
+		public void closeDataRecursively(Data data, TaskMonitor monitor) {
+			// stub
+		}
+	}
 }

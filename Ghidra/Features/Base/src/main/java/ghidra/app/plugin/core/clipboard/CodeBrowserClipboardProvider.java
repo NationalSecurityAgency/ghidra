@@ -523,7 +523,7 @@ public class CodeBrowserClipboardProvider extends ByteCopier
 					break;
 				}
 
-				Layout layout = listingModel.getLayout(address, false);
+				Layout layout = listingModel.getLayout(address);
 				if (layout != null) {
 					layout.paint(null, g, PAINT_CONTEXT, rect, colorMap, null);
 					g.flush();

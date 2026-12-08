@@ -15,6 +15,9 @@
  */
 package ghidra.app.util.viewer.multilisting;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import docking.widgets.fieldpanel.Layout;
 import ghidra.app.util.viewer.field.DummyFieldFactory;
 import ghidra.app.util.viewer.format.*;
@@ -110,35 +113,36 @@ public class MultiListingLayoutModel implements ListingModelListener, FormatMode
 		}
 	}
 
-	private MultiLayout getMultiLayout(Address primaryModelAddress, boolean isGap) {
+	private MultiLayout getMultiLayout(Address primaryAddr, boolean isGap) {
+
 		// Check that this wasn't handed a null primaryModelAddress.
 		// Some addresses (such as externals) can't have an equivalent primary address determined.
-		if (primaryModelAddress == null) {
+		if (primaryAddr == null) {
 			return null;
 		}
-		MultiLayout ml = cache.get(primaryModelAddress);
-		if (ml == null) {
-			Layout[] layouts = new Layout[models.length];
-			boolean hasLayout = false;
-			for (int i = 0; i < models.length; i++) {
-				layouts[i] = models[i].getLayout(primaryModelAddress, isGap);
-				hasLayout |= layouts[i] != null;
-			}
-			if (hasLayout) {
-				ml = new MultiLayout(layouts, emptyFactory);
-			}
-			else {
-				ml = new MultiLayout();
-			}
-			cache.put(primaryModelAddress, ml);
+
+		MultiLayout ml = cache.get(primaryAddr);
+		if (ml != null) {
+			return ml.isEmpty() ? null : ml;
 		}
-		if (ml.isEmpty()) {
-			return null;
+
+		List<Layout> layouts = new ArrayList<>();
+		boolean hasLayout = false;
+		for (int i = 0; i < models.length; i++) {
+			ListingModel model = models[i];
+			Layout layout = model.getLayout(primaryAddr, isGap);
+			layouts.add(layout);
+			hasLayout |= layout != null;
 		}
-		return ml;
+
+		Layout[] array = layouts.toArray(Layout[]::new);
+		ml = hasLayout ? new MultiLayout(array, emptyFactory) : new MultiLayout();
+		cache.put(primaryAddr, ml);
+
+		return ml.isEmpty() ? null : ml;
 	}
 
-	class AlignedModel implements ListingModel {
+	private class AlignedModel implements ListingModel {
 		private final int modelID;
 
 		AlignedModel(int modelID) {
@@ -224,26 +228,34 @@ public class MultiListingLayoutModel implements ListingModelListener, FormatMode
 		private Address lastAddress;
 		private Address lastCachedPrimaryModelAddress;
 
-		@Override
-		public Layout getLayout(Address thisModelAddress, boolean isGapAddress) {
+		private Address getPrimaryModelAddress(Address thisModelAddress) {
 
-			Address primaryModelAddress;
 			if (thisModelAddress.equals(lastAddress)) {
-				primaryModelAddress = lastCachedPrimaryModelAddress;
+				return lastCachedPrimaryModelAddress;
+			}
+
+			Address primaryAddr;
+			if (modelID == 0) {
+				primaryAddr = thisModelAddress;
 			}
 			else {
-				primaryModelAddress = (modelID == 0) ? thisModelAddress
-						: SimpleDiffUtility.getCompatibleAddress(getProgram(), thisModelAddress,
-							models[0].getProgram());
-				lastAddress = thisModelAddress;
-				lastCachedPrimaryModelAddress = primaryModelAddress;
+				Program destProgram = models[0].getProgram();
+				Program srcProgram = getProgram();
+				primaryAddr =
+					SimpleDiffUtility.getCompatibleAddress(srcProgram, thisModelAddress,
+						destProgram);
 			}
 
-			MultiLayout ml = getMultiLayout(primaryModelAddress, isGapAddress);
-			if (ml != null) {
-				return ml.getLayout(modelID);
-			}
-			return null;
+			lastAddress = thisModelAddress;
+			lastCachedPrimaryModelAddress = primaryAddr;
+			return primaryAddr;
+		}
+
+		@Override
+		public Layout getLayout(Address thisModelAddr, boolean isGap) {
+			Address primaryAddr = getPrimaryModelAddress(thisModelAddr);
+			MultiLayout ml = getMultiLayout(primaryAddr, isGap);
+			return ml == null ? null : ml.getLayout(modelID);
 		}
 
 		@Override
@@ -345,11 +357,6 @@ public class MultiListingLayoutModel implements ListingModelListener, FormatMode
 		@Override
 		public AddressSet adjustAddressSetToCodeUnitBoundaries(AddressSet addressSet) {
 			return models[modelID].adjustAddressSetToCodeUnitBoundaries(addressSet);
-		}
-
-		@Override
-		public ListingModel copy() {
-			return models[modelID].copy();
 		}
 
 		@Override

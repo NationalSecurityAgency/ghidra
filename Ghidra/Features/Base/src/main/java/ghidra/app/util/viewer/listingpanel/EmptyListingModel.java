@@ -139,11 +139,6 @@ public class EmptyListingModel implements ListingModel {
 	}
 
 	@Override
-	public ListingModel copy() {
-		return new EmptyListingModel();
-	}
-
-	@Override
 	public boolean isFunctionOpen(Address functionAddress) {
 		return false;
 	}

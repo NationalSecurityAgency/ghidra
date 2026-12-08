@@ -28,6 +28,7 @@ import ghidra.app.plugin.core.searchtext.iterators.*;
 import ghidra.app.services.CodeViewerService;
 import ghidra.app.util.viewer.field.*;
 import ghidra.app.util.viewer.listingpanel.ListingModel;
+import ghidra.app.util.viewer.listingpanel.SearchableListingModel;
 import ghidra.framework.model.DomainObjectException;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.address.*;
@@ -113,6 +114,10 @@ class ListingDisplaySearcher implements Searcher {
 
 		CodeViewerService service = tool.getService(CodeViewerService.class);
 		listingModel = service.getListingModel();
+
+		if (listingModel instanceof SearchableListingModel searchableModel) {
+			listingModel = searchableModel.createSearchableModelCopy();
+		}
 
 		monitor.initialize(searchAddresses.getNumAddresses());
 	}
@@ -286,7 +291,8 @@ class ListingDisplaySearcher implements Searcher {
 			if (!searchAddresses.contains(currentAddress)) {
 				continue;
 			}
-			currentLayout = listingModel.getLayout(currentAddress, false);
+
+			currentLayout = listingModel.getLayout(currentAddress);
 			if (currentLayout == null) {
 				continue;
 			}
@@ -558,9 +564,9 @@ class ListingDisplaySearcher implements Searcher {
 	}
 
 	private void findLocations(ListingField field) {
+
 		String text = field.getText();
 		boolean forward = options.isForward();
-
 		Matcher match = searchPattern.matcher(text);
 		while (match.find()) {
 			int index = match.start();
