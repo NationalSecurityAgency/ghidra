@@ -1993,3 +1993,17 @@ OFF（纯 Java 引擎）与 ON（native 四档）逐字相同，`Symbols` 摘要
 
 **结论**：不是产品缺陷，不是符号域与内核的分歧；headless 脚本内读回看到未回滚是契约内中间态。
 附录十三表中「回滚不回滚」的措辞由本节更正；本片所有脚本证据都不依赖脚本回滚。
+
+### 十五、DA83：无 JVM 可读证据工具化（`dbdump --verify`，2026-12-08）
+
+用户批准方案 A（m11630），把阶段 A 每片 `M3` 都要交的「无 JVM 可读」证据从手写比对变成一条命令。
+
+- **工具**：`native/ghidra-native/src/bin/dbdump.rs` 加 `--verify <oracle.txt>`；比对/解析纯函数放
+  `native_reader.rs`（`parse_oracle_digest` / `compare_digest` / `VerifyReport`），11 个单测；
+  `docs/programdb/tools/verify-nojvm-read.ps1` 是薄包装，可选先用 Java `TableDigest.java` 生成 oracle 再调 `dbdump`，透传 exit code。
+- **防假绿**：空 oracle / 文件缺失 / `missing=1` / `error=` / 表重复 / 表不存在或读不了 / **`count=0`** 一律 FAIL；hex 按 `u64` 比（Java `Long.toHexString` 不补零）。历史上有过「`File Bytes` 空对空」的假绿，故把非空表列为硬规则。
+- **真实符号域库四场景**（证据 `evidence/l1-mem/20261208-nojvm-verify-tool/`，oracle 来自 §十二的
+  `20261208-symbol-xread/run-e-java-tabledigest.txt`）：Java 库 + 两表 oracle → PASS(0)；Native 库 + 仅 `Symbols` → PASS(0)；篡改 bodyfnv 末位 → FAIL(1)；Native 库 + 两表 oracle → `Symbols` PASS / `Label History` FAIL(1)。
+  第四项的 FAIL 是**正确行为**：`Label History` 带 `Date`/`User` 两列，跨库 `bodyfnv` 本就不同（§十二已登记口径），工具如实报出而非无脑 PASS。
+- **效果**：DA74 ③ / 六笔债务中「无 JVM 可读证据是一次性的」（`l2-slice-memory-design.md` §11.10）收口——
+  后续每片 `M3` 只需一条命令 + 一份 oracle，不必重写解析器。

@@ -22,7 +22,7 @@
 
 1. **ABI 不写死「壳拥有语义」的形状**：例如记录号，`gn_table_*` 目前接受调用方给的 key；将来要加 `next_key`，所以新接口不应假设「key 一定由壳算好」。
 2. **ABI 自足**：不得引入 JVM、`Application`、全局单例依赖（契约 §1.4 第 3 条）。
-3. **每个 `M3` 都必须留下「无 JVM 可读」的证据**：至少一个不经 Java 的读取用例，否则 B 阶段会以「当初没留口」为由返工。
+3. **每个 `M3` 都必须留下「无 JVM 可读」的证据**：至少一个不经 Java 的读取用例，否则 B 阶段会以「当初没留口」为由返工。证据已工具化（2026-12-08 DA83）：`dbdump --verify <oracle>` + `verify-nojvm-read.ps1`，oracle 由 Java `TableDigest.java` 产出，PASS/FAIL + exit code，空表/缺表/篡改一律 FAIL；后续每片只需一条命令。
 4. **oracle 策略不变**：迁移期 Java 引擎始终是 oracle（契约 §1.3）。
 
 ## 3 与契约的冲突点（必须在 B/C 边界前解决，不在现在改）
