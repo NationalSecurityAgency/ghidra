@@ -99,6 +99,12 @@ fn malformed(table_name: &str, key: i64, what: &'static str) -> i32 {
 fn malformed_at(table_name: &str, key: i64, error: code::ProjectError) -> i32 {
     match error {
         code::ProjectError::Malformed(what) => malformed(table_name, key, what),
+        // Only the encoders can raise this: a field is longer than i32::MAX, so
+        // the row format cannot express it. It is a caller error (the value it
+        // handed us is unusable), not a damaged on-disk body.
+        code::ProjectError::FieldTooLong(what) => {
+            illegal(&format!("code {table_name} key {key}: field too long ({what})"))
+        }
     }
 }
 
