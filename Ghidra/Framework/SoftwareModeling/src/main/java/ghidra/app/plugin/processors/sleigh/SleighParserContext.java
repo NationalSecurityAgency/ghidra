@@ -63,7 +63,9 @@ public class SleighParserContext implements ParserContext {
 			// no next instruction, last instruction in memory.
 			nextInstrAddr = null;
 		}
-		prototype.getContextCache().getContext(processorContext, context);
+		SleighLanguage language = (SleighLanguage) prototype.getLanguage();
+		RegisterValue addressContext = language.getAddressContext(memBuf.getAddress());
+		prototype.getContextCache().getContext(processorContext, context, addressContext);
 	}
 
 	@Override

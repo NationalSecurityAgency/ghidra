@@ -41,10 +41,18 @@ public class ContextCache {
 	}
 
 	public void getContext(ProcessorContextView ctx, int[] buf) {
+		getContext(ctx, buf, null);
+	}
+
+	public void getContext(ProcessorContextView ctx, int[] buf, RegisterValue addressContext) {
 		if (contextBaseRegister == null) {
 			return;
 		}
 		RegisterValue contextRegValue = ctx.getRegisterValue(contextBaseRegister);
+		if (addressContext != null) {
+			contextRegValue = contextRegValue == null ? addressContext.getBaseRegisterValue()
+					: contextRegValue.combineValues(addressContext);
+		}
 		if (contextRegValue == null) {
 			Arrays.fill(buf, 0);
 			return;

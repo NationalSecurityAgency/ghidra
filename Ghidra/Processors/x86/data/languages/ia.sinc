@@ -399,13 +399,14 @@ define context contextreg
 @ifdef IA64
   # Stored context
   longMode=(0,0)      # 0 for 32-bit emulation, 1 for 64-bit mode
-  reserved=(1,3)
+  reserved=(1,2)
   addrsize=(4,5)        # =0  16-bit addressing  =1  32-bit addressing   =2 64-bit addressing
 @else
   # Stored context
-  reserved=(0,3)
+  reserved=(0,2)
   addrsize=(5,5)        # =0  16-bit addressing  =1  32-bit addressing
 @endif
+  segmentRelative=(3,3) noflow # Instruction address supplies the code segment
   bit64=(4,4)           # =0  16/32 bit          =1  64-bit
   opsize=(6,7)          # =0  16-bit operands    =1  32-bit operands     =2 64-bit operands
   segover=(8,10)         # 0=default 1=cs 2=ss 3=ds 4=es 5=fs 6=gs
@@ -468,7 +469,7 @@ define context contextreg
   evexBType=(47,47)     # Used for Disp8*N (see table 2-34 in 325462-sdm-vol-1-2abcd-3abcd-4.pdf)
   evexTType=(44,47)     # Used for Disp8*N (see table 2-35 in 325462-sdm-vol-1-2abcd-3abcd-4.pdf)
   evexDisp8=(44,46)
-  reservedHigh=(48,63)  # reserved for future use
+  codeSegment=(48,63) noflow # Architectural selector of the instruction address
 
 ;
 
@@ -1147,8 +1148,17 @@ Mem: segWide^addr32 is $(LONGMODE_OFF) & addrsize=1 & segWide; addr32       		{ 
 @endif
 Mem: segWide^addr32 is $(LONGMODE_OFF) & addrsize=1 & segWide & highseg=1; addr32 	{ tmp:$(SIZE) = segWide + zext(addr32); export tmp; }
 
-rel8: reloc is simm8        [ reloc=inst_next+simm8; ] { export *[ram]:$(SIZE) reloc; }
-rel16: reloc is simm16      [ reloc=((inst_next >> 16) << 16) | ((inst_next + simm16) & 0xFFFF); ] { export *[ram]:$(SIZE) reloc; }
+rel8: reloc is simm8 & segmentRelative=0 [ reloc=inst_next+simm8; ] { export *[ram]:$(SIZE) reloc; }
+rel8: reloc is simm8 & segmentRelative=1 & opsize=1 [ reloc=inst_next+simm8; ] { export *[ram]:$(SIZE) reloc; }
+rel8: reloc is simm8 & segmentRelative=1 & opsize=0 & protectedMode=0 & codeSegment
+    [ reloc=(codeSegment << 4) + ((inst_next - (codeSegment << 4) + simm8) & 0xffff); ] { export *[ram]:$(SIZE) reloc; }
+rel8: reloc is simm8 & segmentRelative=1 & opsize=0 & protectedMode=1 & codeSegment
+    [ reloc=(codeSegment << 16) | ((inst_next + simm8) & 0xffff); ] { export *[ram]:$(SIZE) reloc; }
+rel16: reloc is simm16 & segmentRelative=0 [ reloc=((inst_next >> 16) << 16) | ((inst_next + simm16) & 0xFFFF); ] { export *[ram]:$(SIZE) reloc; }
+rel16: reloc is simm16 & segmentRelative=1 & protectedMode=0 & codeSegment
+    [ reloc=(codeSegment << 4) + ((inst_next - (codeSegment << 4) + simm16) & 0xffff); ] { export *[ram]:$(SIZE) reloc; }
+rel16: reloc is simm16 & segmentRelative=1 & protectedMode=1 & codeSegment
+    [ reloc=(codeSegment << 16) | ((inst_next + simm16) & 0xffff); ] { export *[ram]:$(SIZE) reloc; }
 rel32: reloc is simm32      [ reloc=inst_next+simm32; ] { export *[ram]:$(SIZE) reloc; }
 
 
