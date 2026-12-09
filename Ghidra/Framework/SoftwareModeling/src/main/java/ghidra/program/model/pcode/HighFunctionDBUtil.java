@@ -648,7 +648,9 @@ public class HighFunctionDBUtil {
 				}
 			}
 			if (name == null) {
-				name = highSymbol.getName(); // must update name if not specified
+				// Must update name if not specified.  Keep the name of an existing variable:
+				// highSymbol may come from a decompile that predates a rename.
+				name = (conflictVar != null) ? varList[0].getName() : highSymbol.getName();
 			}
 			Variable renameVar = null;
 			try {
