@@ -174,12 +174,13 @@ kernel 提供「变更通知」三件（added/removed/replaced），注释面另
 | 记录级双向互读的先例 | 满足（`LS-3` 的 `MemoryBlockRecordDiffTest` 可作为模板） |
 | 竞态可判 | **已判：不可判，只能写失败形态 + 停车**（§4.1；n=8 全分析 + G6 复测 2/8） |
 | `-noanalysis` 基线判据 | **满足**（§4.2 第 1 条，`LS-3` 已用它做过三次观测） |
-| 三类清单 | **本文件 §3 为初版**：§3.1/§3.3 已核到文件与表级，**§3.2 事件枚举未逐条核** |
+| 三类清单 | **满足**（`STAGE-INDEX.md` §3-4 三张表 §3.1/§3.2/§3.3）：§3.2 的事件枚举也已逐条核完 —— `CodeManager.java` 全文 `ProgramEvent.CODE_*` 计 **6 处**（`CODE_ADDED` ×3、`CODE_REMOVED` ×2、`CODE_REPLACED` ×1），无第四类 |
+| 契约 L2 条款 | **已写入（2026-12-09）**：`rust-core-boundary-contract.md` §5 的 `LS-2` 行 + §10.2（范围 / 不变量 / 证据口径 / 停车条件 / 回退五栏）；DA 号按「只在 master 分配」留 `DA-待定` |
 | 第二个大语料 | **已做（DA86 + DA88）**：`shell32.dll` 8,189,472 B。DA86 时 `Data` 的 bodyfnv 两腿不同（datatype 记录键编号被引擎置换，语义相同）；DA88 查明根因为 PE 延迟导入的哈希序并按 thunk 地址排序修复，**修复后 `shell32.dll` 与 `notepad++.exe` 两腿六表全 SAME**（`20261208-2233-shell32-fixcheck`、`20261208-2239-npp-fixcheck`）。DA86 的名字级判据保留为更稳口径 |
 
 ## 7. 未测 / 未查
 
-- `CodeManager` 触发的 `ProgramEvent` 精确枚举（§3.2）；
+- ~~`CodeManager` 触发的 `ProgramEvent` 精确枚举（§3.2）~~ —— **已核（2026-12-09）**：6 处（3/2/1），见 §6；
 - `Data` 的组件化行（`DataComponent`）是否在同表内以地址算术表达，还是另有行；
 - `ContextTable` 在其它语料下的出现条件；
 - ~~**datatype 记录键编号为何随引擎变化**~~ —— **已结清（DA88）**：根因是

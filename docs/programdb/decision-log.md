@@ -2574,7 +2574,7 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 
 `Table.java` / `NativeTableStorage.java` / `ghidra_native_db.h` **未改**（`l2/mem` 共用与 ABI 约束）。
 
-**RED→GREEN 已证**：用 `get()` 时 `first` 读到 99（`red-test.log`，FAILED at test line 170）；改 `create()` 后 PASSED（`green-test.log`）。修后 `:DB:test` 全量 **518 tests / 0 failures / 0 errors / 8 skipped**（`NativeCodeViewIsolationTest` 1、`NativeCodeViewTest` 10 全绿）。
+**RED→GREEN 已证**：用 `get()` 时 `first` 读到 99（`docs/programdb/evidence/l2-code/20261209-isolation-test/red-test.log:77`，`AssertionError at NativeCodeViewIsolationTest.java:170`——该行号属于**红的那一版**，红版无 `assertNotSame`）；改 `create()` 后 PASSED（同目录 `green-test.log:71`）。两份日志与说明见该目录 `RESULT.md`。修后 `:DB:test` 全量 **518 tests / 0 failures / 0 errors / 8 skipped**（`NativeCodeViewIsolationTest` 1、`NativeCodeViewTest` 10 全绿）。
 
 ### 三、端到端验证
 
