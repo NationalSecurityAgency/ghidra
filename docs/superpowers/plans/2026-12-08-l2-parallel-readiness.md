@@ -359,7 +359,7 @@ git commit -m "docs(l2): three-class inventories for LS-2 and LS-4"
 > **已完成（2026-12-09，DA89）**：`DA87` 已作废（原文保留、状态行改写），新 `DA89` 逐条重核两片：
 > `LS-2` 判 **①✘（部分）** —— 首里程碑三表可读，但 `Comment History` 的索引 backing table
 > `reader=unsupported`；`LS-4` 判 **①✘** —— 索引 backing table 不可读；两片的 ⑤ 本轮达成
-> （npp 9 轮 / shell32 1 轮 `-noanalysis` 基线全 SAME）。**两片均不立项**，减范围选项列在 DA89 §四，
+> （npp 9 对 + shell32 8 对，17/17 PASS `-noanalysis` 基线全 SAME）。**两片均不立项**，减范围选项列在 DA89 §四，
 > 立项须用户在 `l2/code` 分支批准。Step 3 已回填（§4 第 1 行③、第 3 行①②③、§4.1 两状态列），
 > Step 4 一致性检查只剩「确实仍未写」的两处（`decision-log.md:1364` 历史 DA 原文、`STAGE-INDEX.md` §4 第 2 行④）。
 

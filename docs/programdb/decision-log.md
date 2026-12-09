@@ -1,4 +1,4 @@
-# ProgramDB 决策日志
+﻿# ProgramDB 决策日志
 
 > 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
@@ -2307,7 +2307,7 @@ DA87 判「六条全 ✔」时，①（存储侧先就位）的证据是「全�
 | ② | `L1′` 删除前提（A5/C1） | **✔** | DA85 读法 A：单片只需可回退开关 + 不改 `.gbf`；本片两者都写明 |
 | ③ | 门禁有结论 | **✔** | 契约 §10.1 已写入 `rust-core-boundary-contract.md`（`l2/code` 分支 `9d8fa05aa9` 前后） |
 | ④ | 三类清单齐备 | **✔** | 片设计 §3 字段级（表/列/编解码/迭代器四处引用） |
-| ⑤ | 大语料判据可用 | **✔（本轮新达成）** | 双语料 `-noanalysis` 基线各 1 轮全 SAME（npp 17/17、shell32 1/1 累计；DA88 修复后 shell32 首次绿）；脚本 `tools/run-l2-baseline-pair.ps1`；但 **n≥8 的容忍口径只在 npp 上达标**（npp 9 轮），shell32 需再攒轮次 |
+| ⑤ | 大语料判据可用 | **✔（本轮新达成）** | 双语料 `-noanalysis` 基线全 SAME：npp 9 对（`npp-n1..n9`）、shell32 8 对（`shell32-n1..n8`），**17/17 PASS、`mismatches=0`、同语料内零方差** ⇒ n≥8 容忍口径两语料均达标，该判据可直接当通过/失败门、不需额外容差；脚本 `tools/run-l2-baseline-pair.ps1`。覆盖规模须如实标注：`ADDRESS MAP` 3 行 / `File Bytes` 1 行，摘要 SAME 证明的是两表**行编码往返一致**，不证明索引扫描规模与索引表可读性 |
 | ⑥ | 回滚与停车条件 | **✔** | 片设计 §5 三条停车 + 开关 |
 
 **裁定：不立项。** 缺的是 ①，补的人是「索引页读路径」这一内核任务的承担者——它与 `LS-2` 的缺口是**同一个**。
@@ -2334,7 +2334,7 @@ DA87 判「六条全 ✔」时，①（存储侧先就位）的证据是「全�
 
 ### 五、证据（跨分支，路径前缀写明）
 
-- `l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/`：`npp-n9/tables.txt`（key=3:49 / key=51:37 / key=52:8 / key=54:1）、`shell32-n1/tables.txt`；`MANIFEST.md` 记录 npp 9 轮、shell32 1 轮、40 个差分。
+- `l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/`：`npp-n9/tables.txt`（key=3:49 / key=51:37 / key=52:8 / key=54:1）、`shell32-n1/tables.txt`；`SUMMARY.md` 记录 npp 9 对 + shell32 8 对 = **17/17 PASS**、40 个差分、语料内零方差。
 - `l2/code` 分支 `docs/programdb/design/l2-slice-code.md`（§3 三类清单、§4 判据、§6 前置表）、`rust-core-boundary-contract.md` §10.2。
 - 上一轮普查（被判不充分）：`docs/programdb/evidence/l2-baseline/` 各次 `pairs.tsv` 的 `n-tables` 列。
 
