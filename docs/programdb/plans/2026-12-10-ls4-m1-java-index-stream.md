@@ -1,0 +1,132 @@
+# `LS-4` `M1-Java`：地址索引迭代器下沉到内核（计划）
+
+状态：**执行中**（2026-12-10 用户裁定立项「开」，DA101）。分支 `master`。
+上游：`rust-core-boundary-contract.md` §10.1（含 §10.1 第 6 条证据同库）、`design/l2-slice-index-filebytes.md`
+§4.1/§5/§8、`decision-log.md` DA99/DA100/DA101、`plans/2026-12-09-ls4-m1-rawkey-read.md`（内核只读能力，
+已交付）。
+
+## 1. 目标与非目标
+
+**目标**：`AddressIndexKeyIterator` / `AddressIndexPrimaryKeyIterator` 的取值流从 Java `IndexTable`
+改为内核索引流，开关可回退；判据为片设计 §4.1 六条（判据 1 的 `servedRows>0` / `fallbackWarnings=0`、
+判据 5 的索引流逐条相同、判据 6 证据同库）。
+
+**非目标**：
+
+- 不下沉 `AddressKeyRecordIterator` / `AddressKeyIterator` 的记录读取（探针已原生，等本里程碑判据通过再动）。
+- 不下沉 `File Bytes`（V0 只有 1 行）与 `AddressMapDB` 整表装载；不碰 `getBaseAddresses` 的缓存语义
+  （判据 4 只要它不变）。
+- 不在 Rust 侧复刻 `encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/`getKeyRanges`（契约 §10.1）。
+- 不做索引表的**写**（仍只由 Java 写）。
+- 不支持 `0x34`（`IndexField(String,Long)`）——字符串序是 `StringField.compareTo` 的 UTF-16 序，
+  不是字节序；本里程碑只覆盖 `0x33`/`0x36`，`0x34` 一律走 Java 并计入 `unsupportedIterators`。
+
+## 2. 事实基线（实施时不得凭记忆改写）
+
+### 2.1 单一插入点
+
+`Table.indexFieldIterator(Field min, Field max, boolean before, int columnIndex)`
+（`Ghidra/Framework/DB/src/main/java/db/Table.java:2052-2061`）是 `AddressIndexKeyIterator` 两个范围
+构造器的唯一入口（`AddressIndexKeyIterator.java:113-122`、`:168-186`），内部转
+`IndexTable.indexIterator(min, max, before)`（`IndexTable.java:230`）。上游序语义由
+`IndexTable.indexIterator` 决定：索引键 = `索引列字节 || 主键字节`（`IndexField.java:193-201`）。
+
+### 2.2 方向与范围是硬缺口（本轮实测）
+
+`gn_table_raw_iter_next_page` 在 `direction != 0` 时直接 `illegal("raw-key iteration is forward only")`
+（`native/ghidra-native/src/db/ffi_table.rs:1775-1777`）；`field_iter` 只做全表升序
+（`plans/2026-12-09-ls4-m1-rawkey-read.md` §1 非目标）。而 `AddressIndexKeyIterator`：
+
+- `atStart=false` 的构造器要**降序**（`AddressIndexKeyIterator.java:117-123`）；
+- `hasPrevious()`/`previous()` 在 range 之间来回切（`:224-262`）；
+- 范围外的 `findKeyRange` 分支要「定位到相邻 range 的端点」（`:163-177`）。
+
+⇒ 内核缺两项能力：**原始键反向遍历**、**原始键范围/锚点定位**。本计划先补这两项，再谈 Java 下沉；
+否则 Java 侧只能全表扫描 + 客户端过滤，判据 5 能过但 `M1` 的性能意义为零。
+
+### 2.3 可比较性边界
+
+`0x33`（`Long||Long`）与 `0x36`（`Boolean||Long`）的键字节序 = `IndexField.compareTo` 的数值序
+（大端、无符号、定宽）。`0x34` 的键含字符串，字节序 ≠ `StringField.compareTo`（UTF-16 码元序），
+且索引值被截到 64 B（`IndexField.MAX_INDEX_FIELD_LENGTH`），前缀截断会破坏序。⇒ 范围定位只对
+`0x03`/`0x33`/`0x36` 开放；其余键型一律 `illegal`，由 Java 侧回退。
+
+### 2.4 现有绑定与开关的写法
+
+- 开关：`System.getProperty`，默认 `false`，形如 `ghidra.db.nativeTable.enabled`
+  （`NativeTableStorage.java:100`）、`ghidra.db.nativeAddressMap.enabled`（`NativeAddressMap.java:78`）。
+- 本里程碑新增：`ghidra.db.nativeL2IndexRow.enabled`（默认 `false`）。
+- `Table` 持有 `rootBufferId`（`Table.java:44`、`:92`）与 `nativeStorage`（`:130`）；
+  索引 backing table 的 `Table` 实例在 `IndexTable.indexTable` 字段里。
+- `gn_table_open(gn_handle bmgr, int32_t root_buffer_id, uint8_t key_type, int32_t schema_version,
+  const uint8_t *field_types, int32_t field_types_len, gn_handle *out_table)`
+  （`include/ghidra_native_db.h:794`）：`key_type = 0x30 | indexedType` 即原始键形态。
+
+## 3. 任务
+
+### Task 1：内核反向原始键遍历（`field_iter.rs` / `table` 游标层）
+
+- 在 `field_iter` 增加反向游标：从最右叶的最右项开始，逐项向左；跨叶时走 `Prev`（var-key 叶的
+  `Prev` 已在 `fieldnode` 解析过，见 `plans/2026-12-09-...md` §2 表）或父节点条目索引。
+- 边界：空表 → 立即 `has_prev=false`；单叶/多层/叶内多记录三种形态都要有测试；
+  反序遍历的键序列必须等于正序遍历的逆序（用同一份真实库 `db.1.gbf` 做性质测试）。
+- 只读，不新增写路径。
+
+### Task 2：原始键范围与锚点（`Bounds` 的字节键版本）
+
+- 新增原始键 `Bounds`：`[lo, hi]` 为字节串 + 闭/开；定位 = 从根下降做字节比较（定宽码元，见 §2.3）。
+- `gn_table_raw_iter_open` 扩展为带 `min/max` 的重载（append-only：新增导出，旧导出语义不变），
+  另加 `anchor` + `inclusive` 变体以支持 `AddressIndexKeyIterator.java:184-186` 的「从 startKey 开始」。
+- 键型校验：`0x03`/`0x33`/`0x36` 放行，其余 `illegal("raw-key bounds need a fixed-width key")`。
+- 测试：范围两端闭/开、空范围、越界锚点、`0x36`（9 字节）与 `0x03`（8 字节）。
+
+### Task 3：FFI 与 Rust 集成测试（`ffi_table.rs`、`include/ghidra_native_db.h`、`tests/raw_key_ffi.rs`）
+
+- 新导出：`gn_table_raw_iter_open_bounded(table, min, min_len, max, max_len, direction, *out_cursor)`、
+  `gn_table_raw_iter_open_at(table, anchor, anchor_len, inclusive, direction, *out_cursor)`。
+- 取消 `raw_iter_next_page` 的 forward-only 限制：`direction=1` 从游标反向取页（页内条目仍按
+  取出顺序排列，`[keyLen][key][bodyLen][body]` 格式不变）。
+- 头文件追加声明 + 注释写清方向语义与错误码；门禁 `check-header-exports.ps1` 必须 PASS。
+
+### Task 4：Java 绑定（`NativeTableStorage` 或新 `db.NativeRawKey`）
+
+- 绑定 `gn_table_raw_iter_open*` / `gn_table_raw_iter_next_page` / `gn_table_get_shape`；
+  错误码到 `DbError` 的映射沿用现有 `abiFailure` 路径。
+- 迭代器生命周期：`AutoCloseable`，`gn_table_iter_close` 恰好一次；bmgr 句柄由现有会话/单例提供。
+
+### Task 5：`Table.indexFieldIterator` 原生路径 + 开关 + 计数
+
+- 在 `Table.java:2052` 处：开关开 && 索引 backing table 可用 && 键型 ∈ {`0x33`,`0x36`} →
+  返回 `db.NativeIndexFieldIterator`（实现 `DBFieldIterator`：`hasNext/next/hasPrevious/previous/delete`）。
+- `delete()` 落 Java 路径（原生只读）：开关开时 `delete()` 抛 `UnsupportedOperationException`，
+  与「只读形态」一致并在 `fallbackWarnings` 之外单列 `deleteRefused`。
+- 计数：`servedRows`（原生给出的索引项）、`unsupportedIterators`（键型不支持）、`fallbackWarnings`
+  （开关开却回退到 Java，正常情况下必须为 0）。
+
+### Task 6：差分 trace 与证据
+
+- 工具：在 `verify-code-m1.ps1` 风格上加 `verify-index-stream.ps1`：同一 `AddressSetView` 下，
+  分别用开关关/开各跑一遍，落 `[indexValue][primaryKey]` 序列，逐条比对（与判据 5 一一对应）。
+- 语料：`notepad++.exe` + `shell32.dll`，`-noanalysis`，n≥1（规模证据见片设计 §7）。
+- 证据目录：`docs/programdb/evidence/ls4-m1/20261210-index-stream/`；oracle 必须带库指纹（判据 6）。
+
+### Task 7：文档与台账
+
+- 契约 §10.1 追加「原始键反向 + 范围定位」的义务与两条禁令的对应关系；
+- 片设计 §4.1 判据 1 的口径补注（`unsupportedIterators` / `deleteRefused` 与 `fallbackWarnings` 的分界）；
+- `STAGE-INDEX.md` `LS-4` 行进度的里程碑备注；新决策另起 DA 号（从 `DA102` 起）。
+
+## 4. 风险与停车条件
+
+- **语义对照风险**：`IndexTable.indexIterator` 的 `before/after` 精确站位（`IndexTable.java:239-247`）
+  若与内核 `anchor + inclusive` 不能一一对应 → 停车，先写「站位语义表」再动手。
+- **性能风险**：反向/范围若退化成整叶扫描，`M1` 无意义 → 判据 3（G6 护栏）兜底。
+- **停车**：片设计 §5 三条 + DA101 新增一条（顺序语义无法在不加第二写者的前提下保住）。
+
+## 5. 验收（本里程碑）
+
+1. 开关关 = 纯 Java（同一 jars 只差开关），`.gbf` 布局不变；
+2. 开关开：`servedRows > 0`、`fallbackWarnings = 0`、`unsupportedIterators` 只含 `0x34` 表；
+3. 索引流差分逐条相同（判据 5）；
+4. 证据同库（判据 6）；
+5. 内核侧新能力有 Rust 测试覆盖（正/反/范围/锚点/空表/越界），门禁 `check-header-exports.ps1` PASS。

@@ -2947,7 +2947,7 @@ master 的 DA 号连续占用至 **`DA97`**：`DA89`/`DA90` 为 master 原有条
 - 因此 `LS-4` 六条前置的 ①②③④⑤ **现已全部满足**，生效状态以本条之后的本分支
   `DA99` 与 `STAGE-INDEX` 的 `LS-4` 行为准；立项与否仍待用户裁定。
 - 发号：本分支此前「不占号」的这条落为 `DA100`；`DA99` 是 M1 那条，`DA98` 及以前
-  为 master/`l2/code` 已用。后续分支从 **`DA101`** 起。
+  为 master/`l2/code` 已用。后续分支从 **`DA102`** 起。
 
 ### 一、触发：复核本片六条前置时，第 1 条的引证是错的
 
@@ -3066,3 +3066,61 @@ master 的 DA 号连续占用至 **`DA97`**：`DA89`/`DA90` 为 master 原有条
    （`Program`/`DataTypeManager`/`Properties`/`Property Table`/`Calling Conventions`）虽已能读，
    但没有 oracle，属「能读≠读对」；`0x05`（`BinaryField` 键）仍拒绝；
    Java 侧 binding（`LS-4` `M2` 之后）。
+
+
+## DA101 `LS-4` 立项：内核前置已由 `M1` 证据补齐，进入 `M1-Java`（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra` / `master`
+**裁决人**：用户（2026-12-10 00:21「开」）　**DA 号**：`DA101`
+**状态**：已立项 —— 里程碑 `M1-Java` 开工；`M2`（写路径）/`M3`（表所有权）未开
+
+### 一、触发
+
+`design/l2-slice-index-filebytes.md` §6 六条前置里，第 1 条长期是 ✘（`§8-①` 索引 backing table
+reader 缺失）。2026-12-09 的 `LS-4` `M1`（DA99）与 2026-12-10 的证据卫生（Task 8）把这条补上了，
+按 §3「缺一条就停下报数」的反面，现在到了可以立项的时候。
+
+### 二、前置复核（逐条，证据指针）
+
+| # | 判据 | 2026-12-10 状态 | 证据 |
+|---|---|---|---|
+| 1 | 存储侧先就位 | **✔** | 46/46 索引 backing table `reader=ok`（`0x33`×37、`0x34`×8、`0x36`×1）；oracle 34 表 / 90,007 键逐字节一致（`evidence/ls4-m1/20261210-rawkey-oracle-provenance/`） |
+| 2 | L1′ 删除前提 | ✔ | 本片不删 L1 存储层，只需「可关开关回退 + `.gbf` 布局不变」 |
+| 3 | 门禁有结论 | ✔ | DA65 的 G6 PASS；注意其不覆盖 import |
+| 4 | 片内三类清单 | ✔ | 片设计 §3（字段级） |
+| 5 | 大语料判据可用 | ✔ | npp 9 对 + `shell32` 8 对，17/17 PASS、两表摘要全 SAME、零方差 |
+| 6 | 回滚与停车条件 | ✔ | 片设计 §5 三条（第 3 条已按证伪结果替换） |
+
+### 三、裁决
+
+- **立项**。范围与判据不重新发明，直接引片设计 §4（`M1`/`M2`/`M3`）与 §5（停车条件）。
+- **当前里程碑：`M1-Java`**。只做三件事：
+  1. Java 侧绑定 `gn_table_raw_iter_open` / `gn_table_raw_iter_next_page` / `gn_table_get_shape`
+     （导出自 2026-12-09 起已在 `ghidra_native_db.h`，门禁 206=206）；
+  2. `AddressIndexKeyIterator` / `AddressIndexPrimaryKeyIterator` 的取值流改内核索引流
+     （`IndexTable.indexIterator` 的等价物在 Rust 侧）；
+  3. 开关 `-Dghidra.db.nativeL2IndexRow.enabled`，默认 `false`；关掉 = 纯 Java 语义、
+     `.gbf` 布局不变。
+- **不在本里程碑内**：`AddressKeyRecordIterator` / `AddressKeyIterator` 的取记录下沉
+  （探针已原生，等判据 5 通过后再动）、`File Bytes` 行读（V0 只有 1 行，规模证据见片设计 §7）、
+  四个地址算术（`encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/`getKeyRanges`）——
+  那是 `UC-C1` 的活，**不在 Rust 侧复刻**。
+
+### 四、真门槛
+
+- 判据 1：开关关 = 纯 Java；开关开时 `servedRows > 0` 且 `fallbackWarnings = 0`。
+- 判据 5：同一 `AddressSetView` 下，索引字段序列与主键序列**逐条**相同（含 `before/after` 方向、
+  跨 range 切换）。
+- 判据 6：证据同库 —— oracle 首行记 `bytes`/`fnv`/`sha256`，跨库对拍 `dbdump` 直接拒绝
+  （`LS-4` `M1` Task 8，2026-12-10）。
+- 新增停车条件（本里程碑专有）：若 Java 侧切换后 `IndexTable` 的顺序语义无法在不开第二写者的
+  前提下保住 → 停，报数，不硬改语义。
+
+### 五、不改变什么
+
+- 索引 backing table **仍只由 Java 写**（只读形态，片设计 §8「内核不得②」）。
+- 不改 `.gbf` 布局；不改 `ghidra_native_db.h` 既有小节顺序（追加式，`abi-append-only` 项守）。
+- `LS-2b`（`Comment History`）的前置同为本节 ①，本轮不顺手立项。
+- 不改 `DA93`（`Table.rebuild()` maxKey 方向）与 `DA100` 的结论。
+
+---
