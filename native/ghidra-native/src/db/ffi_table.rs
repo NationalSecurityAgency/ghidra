@@ -104,12 +104,15 @@ fn field_length(field_type: u8) -> Option<i32> {
 /// `Ok(None)` means the schema is variable length (a string/binary field or a
 /// non-empty sparse list), so no body length can be checked up front.
 fn parse_schema(key_type: u8, field_types: &[u8]) -> Result<Option<i32>, i32> {
-    const LONG_TYPE: u8 = 3;
     const EXTENSION_INDICATOR: u8 = 0xff;
     const SPARSE_FIELD_LIST_EXTENSION: u8 = 1;
 
-    if key_type != LONG_TYPE {
-        return Err(illegal("only long keys are supported"));
+    // Field-key tables carry no record codec here: their bodies are reachable
+    // only through the raw-key iterator, so nothing about them can be
+    // length-checked at open time. An unknown key type still fails here, before
+    // a handle exists.
+    if !table::check_key_type(key_type)? {
+        return Ok(None);
     }
 
     let mut fixed_length: i32 = 0;
@@ -241,12 +244,13 @@ pub extern "C" fn gn_table_open(
             Ok(value) => value,
             Err(code) => return code,
         };
-        match table::open_table(
+        match table::open_table_typed(
             bmgr,
             root_buffer_id,
             schema_version,
             field_types,
             fixed_length,
+            key_type,
         ) {
             Ok(handle) => {
                 unsafe { *out_table = handle };
@@ -1709,6 +1713,108 @@ pub extern "C" fn gn_table_is_consistent(
             }
             Err(code) => code,
         }
+    })
+}
+
+/// Open a read-only ascending iterator over a raw-key table (§7.4 extension).
+///
+/// Long-key tables use [`gn_table_iter_open`]; this entry point exists for the
+/// index backing tables (`key_type` `0x33`, `0x34`, `0x36`), whose node families
+/// hold field bytes rather than `i64` keys. The returned handle is closed through
+/// the ordinary [`gn_table_iter_close`], so callers keep a single close path.
+#[no_mangle]
+pub extern "C" fn gn_table_raw_iter_open(table: u64, out_cursor: *mut u64) -> i32 {
+    ffi_body!({
+        let out_cursor = match require_out(out_cursor) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        unsafe { *out_cursor = 0 };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::raw_iter_open(table) {
+            Ok(handle) => {
+                unsafe { *out_cursor = handle };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Next page of a raw-key iterator: `[keyLen:u32be][key][bodyLen:i32be][body]`.
+///
+/// Keys are the node's own bytes (an index key is `value || primary key`; a
+/// primary-key table's key is the key field) and bodies the record bytes, so
+/// nothing is reinterpreted as a long key. `out_page_cap` is a byte budget and an
+/// entry is never split: a page that cannot hold even one entry writes nothing,
+/// reports the entry's size in `*out_bytes` and answers `GN_E_BUFFER_TOO_SMALL`,
+/// so a retry with a larger page sees the same entry.
+#[no_mangle]
+pub extern "C" fn gn_table_raw_iter_next_page(
+    cursor: u64,
+    direction: u8,
+    out_page: *mut u8,
+    out_page_cap: i32,
+    out_entries: *mut i32,
+    out_bytes: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let out_entries = match require_out(out_entries) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_bytes = match require_out(out_bytes) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out_entries = 0;
+            *out_bytes = 0;
+        }
+        let direction = match parse_direction(direction) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        if direction != Direction::Forward {
+            return illegal("raw-key iteration is forward only");
+        }
+        if out_page_cap < 0 {
+            return illegal("negative page capacity");
+        }
+        if out_page.is_null() {
+            return illegal("null page pointer");
+        }
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        let (rows, required) = match table::raw_iter_next_page(cursor, out_page_cap as usize) {
+            Ok(page) => page,
+            Err(code) => return code,
+        };
+        if let Some(required) = required {
+            // Nothing was written and the row stays pending: report the retry size.
+            unsafe {
+                *out_bytes = required;
+                *out_entries = 0;
+            }
+            set_err("page output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let mut page: Vec<u8> = Vec::with_capacity(out_page_cap as usize);
+        for (key, body) in &rows {
+            page.extend_from_slice(&(key.len() as u32).to_be_bytes());
+            page.extend_from_slice(key);
+            page.extend_from_slice(&(body.len() as i32).to_be_bytes());
+            page.extend_from_slice(body);
+        }
+        unsafe {
+            std::ptr::copy_nonoverlapping(page.as_ptr(), out_page, page.len());
+            *out_entries = rows.len() as i32;
+            *out_bytes = page.len() as i32;
+        }
+        GN_OK
     })
 }
 

@@ -142,6 +142,16 @@ pub(crate) fn is_var_key_family(node_type: u8) -> bool {
     node_type == 3 || node_type == 4
 }
 
+/// Classify a key type byte for the ABI layer.
+///
+/// `Ok(true)` is a long-key table, where the record codec applies; `Ok(false)`
+/// is a supported raw-key family, which is read-only here. An unknown type is
+/// rejected up front instead of at the first node access.
+pub(crate) fn check_key_type(key_type: u8) -> Result<bool, i32> {
+    let _ = key_shape(key_type)?;
+    Ok(key_type == LONG_KEY_TYPE)
+}
+
 /// `NodeMgr.NODE_HEADER_SIZE` + 4-byte key count (`db/FixedKeyNode.java:32-35`).
 pub(crate) const FIXED_HEADER_SIZE: usize = 5;
 /// node type + key type + 4-byte key count (`db/VarKeyNode.java:31-38`).

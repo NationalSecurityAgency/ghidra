@@ -35,6 +35,27 @@
 #  endif
 #endif
 
+/* LS-4 M1 (2026-12-09): reading an index backing table through the kernel.
+ *
+ * An index table's key is an `IndexField` - the indexed value followed by the
+ * primary key - so it is not an `int64_t`. Every long-key entry point above reads
+ * one 8-byte key per entry, so they reject those rows with GN_E_ILLEGAL_ARG;
+ * these two exports hand the node's own bytes back instead.
+ *
+ * `gn_table_raw_iter_open` takes a table opened with `gn_table_open(..., key_type
+ * = 0x30 | indexed type, ...)`, that is a foreign key type, and returns a cursor
+ * that closes through `gn_table_iter_close`. */
+GN_API int32_t gn_table_raw_iter_open(gn_handle table, gn_handle *out_cursor);
+
+/* Next page: repeated `[keyLen:uint32][key][bodyLen:int32][body]`, all big-endian,
+ * keys and bodies exactly as the node holds them. Forward only. `page_cap` is a
+ * byte budget and an entry is never split; when even one entry does not fit
+ * nothing is written, `*out_bytes` reports that entry's size and the call answers
+ * GN_E_BUFFER_TOO_SMALL, so a retry with a larger page sees the same entry. */
+GN_API int32_t gn_table_raw_iter_next_page(gn_handle cursor, uint8_t direction,
+                                          void *out_page, int32_t page_cap,
+                                          int32_t *out_entries, int32_t *out_bytes);
+
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -169,16 +169,18 @@ impl FieldIter {
 
 ### Task 4：FFI 追加原始键遍历（`engine.rs` / `ffi_table.rs` / 头文件）
 
+**状态：✔ 已实施（2026-12-09）**，偏差见本节末「实施记录」。
+
 **文件**：Modify `native/ghidra-native/src/db/btree/engine.rs`、`src/db/ffi_table.rs`、
 `include/ghidra_native_db.h`、`docs/programdb/tools/check-header-exports.ps1`（若需白名单）。
 
 **接口（追加，不改既有签名）**：
 
 ```c
-GN_API int32_t gn_table_raw_iter_open(uint64_t table, uint64_t *out_cursor);
-GN_API int32_t gn_table_raw_iter_next_page(uint64_t cursor, uint8_t direction,
-                                           struct GnBuf *out_page, int32_t *out_entries,
-                                           int32_t *out_bytes);
+GN_API int32_t gn_table_raw_iter_open(gn_handle table, gn_handle *out_cursor);
+GN_API int32_t gn_table_raw_iter_next_page(gn_handle cursor, uint8_t direction,
+                                          void *out_page, int32_t page_cap,
+                                          int32_t *out_entries, int32_t *out_bytes);
 /* direction: 0 = 升序（本片唯一支持）；页 = 逐条 [keyLen:u32be][key][bodyLen:i32be][body] */
 ```
 
@@ -202,6 +204,24 @@ GN_API int32_t gn_table_raw_iter_next_page(uint64_t cursor, uint8_t direction,
 - 步骤 4：`cargo test --offline` 全绿 + `powershell -File docs/programdb/tools/check-header-exports.ps1`
   输出 `declarations=173 exports=173 RESULT PASS`。
 - 步骤 5：commit `LS-4 M1: FFI 追加原始键全表遍历（ABI append-only）`。
+
+**实施记录（与上文字面不同之处，均为落地时验证过的选择）**：
+
+- 页是两阶段的：容量装不下**一条**时什么也不写，`*out_bytes` 报该条字节数并返回
+  `GN_E_BUFFER_TOO_SMALL`，条目留在 `pending` 里等重试。原先写的「超大条单独返回」会让调用方按
+  `page_cap` 分配的缓冲区被写越界（实测可复现堆损坏），故改成与 `gn_table_iter_next_page` 一致的两阶段。
+- 拒绝点是统一的 `ensure_long_keys(&engine)?`（`engine.key_type != 3` → `GN_E_ILLEGAL_ARG`），
+  挂在 `with_engine_mut` 上，因此 get/put/has/delete/statistics/shape/read_at/iter/边界键全部覆盖，
+  不需要逐个入口写判断。
+- 外来根的校验不走 `cache.get`：`Node::parse` 只认节点类型 0–2，field-key 根（3–7）会被报成
+  「unsupported or corrupt node type」。改为 `validate_foreign_root(&image)` 只看首字节是否属于
+  `fieldkey::node_family`。
+- 测试是**集成测试** `native/ghidra-native/tests/raw_key_ffi.rs`：`cfg(test)` 构建下 `table::` 解析到内存假引擎，
+  测不到外来键表；集成测试构建里 `table::` 才是 btree engine。节点镜像用
+  `gn_bmgr_create_buffer_view` → 直接写 → `gn_bmgr_unpin_buffer(..., dirty=1)` 灌入
+  （`gn_bmgr_create_buffer` + `release_buffer(dirty=1)` 实测读回全 0）。
+- 定宽叶的 `RecOff` 必须**降序**且以**缓冲区字节长度**为基准（记录从节点尾部长起），写成升序或按镜像长度算
+  都会触发 `record offsets are not descending` / 体长错位。
 
 ### Task 5：reader 放开索引表（`native_reader.rs` / `dbdump.rs`）
 
