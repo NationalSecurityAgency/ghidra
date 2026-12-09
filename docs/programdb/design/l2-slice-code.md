@@ -165,6 +165,17 @@ kernel 提供「变更通知」三件（added/removed/replaced），注释面另
    `(地址键, Proto ID/Data Type ID, Flags, 5 列注释)` 逐字段相等；其中 **`Proto ID` / `Data Type ID`
    比较的是解析后的目标名字**（`Composite Data Types` 等表的键→名），不是原始整数。
 
+> **前提（2026-12-09 补）：第 1、2 条只在「两腿活性成立」时才有意义。**
+> 摘要相同也可能是**两腿都在 java 上跑** —— native 后端在 build-id 校验失败时是静默关闭的
+> （NativeTableStorage.java:687 直接 
+eturn null，只留 WARN，退出码仍是 0）。
+> 2026-12-09 的 evidence/l2-baseline/20261209-master-merge-shell32/ 就是这样拿到
+> erdict=PASS 的：ACTIVE 命中 0、uild-id resource 警告 211 条（该目录已标 INVALID.md）。
+> 因此判据连带两条：native 腿日志必须有 L1 native table ACTIVE ... abi=0x10001 且
+> 无 build-id 警告、无 alling back；java 腿必须一条 ACTIVE 都没有。
+> 自检已固化在 	ools/run-l2-baseline-pair.ps1，通过样例见
+> evidence/l2-baseline/20261209-2354/（npp）与 20261209-master-buildid-fix/（shell32）。
+
 > **DA88 备注（顺序依赖的查法）**：datatype 记录键编号随引擎变化的根因已查明并修复
 > （PE 延迟导入按 `HashMap<ThunkData,…>` 的身份哈希序标注 → 复合类型创建顺序不定）。
 > 一般化口径：凡「按需创建 + 记录键」的路径，若上游用 `HashMap<无 hashCode 的对象, …>`
