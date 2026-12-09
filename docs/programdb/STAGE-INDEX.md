@@ -179,6 +179,14 @@
 > 裁定与证据指针见 `decision-log.md`「DA-待定 mem-row1…（2026-12-09）」。
 > 立项须按 §2 引用规则 3 补「范围 + 前置 + 验收口径来源」并记 DA。
 
+> **`LS-4` `M1` 内核前置已补（2026-12-09，分支 `l2/mem`；不改上表状态单元格）**：
+> 前述「① 判 ✘（46 张索引表 `reader=unsupported`）」已解除——`reader_can_open` 改为按 `key_type`
+> 判定后，46 张索引表全部可打开，`dbdump --verify` 与 Java `Table.indexIterator` 在 npp 基线库上
+> **34 张非空索引表 / 90,007 个键逐字节一致**（证据 `evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`，
+> 裁定见 `decision-log.md` DA99，契约见 `rust-core-boundary-contract.md` §10.1 第 5/6 条）。
+> 计划 `docs/programdb/plans/2026-12-09-ls4-m1-rawkey-read.md`（Task 1–7 全部实施，`LS-4` `M1` 共六笔提交，首笔 `076b0f1458`、末笔为台账提交）。
+> 仍缺：Java 侧接线、索引写路径、`0x04`/`0x00` 键族、`shell32` 语料对拍——`LS-4` 的立项与状态变更仍留 master。
+
 > **更新（DA67 追记）**：上注原句为「`LS-1` 的 M1 骨架没有可达代码路径，行为与提交前逐字节相同（片设计 `docs/programdb/design/l2-slice-memory.md:161`）」。
 > 用户改口径「L2 先摸底，不着急动手」、实施者已回退骨架（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），
 > 故改为「代码零改动（骨架已回退）」；结论不变（仍不得据此宣称 L2 已开工、已见效或可用于 G6）。

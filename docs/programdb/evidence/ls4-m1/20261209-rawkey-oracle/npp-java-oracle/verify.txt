@@ -1,0 +1,161 @@
+db: D:\prog\github\ghidra-l2mem\build\l2-baseline\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf
+tables: Arrays,BigRefList_20000000003fcfa0,Bookmarks0,Built-in datatypes,Categories,Comment History,Component Data Types,Composite Data Types,Default Settings,DT_PARENT_CHILD,Enumeration Data Types,Enumeration Values,Equate References,Equates,Fragment Table0,Function Definitions,Function Parameters,Instance Settings,Label History,Module Table0,Parent/Child Relationships0,Pointers,Range Map - AddressSet - CodeMap,Range Map - Fragment Addresses0,Range Map - SCOPE ADDRESSES,Relocations,Symbols,Thunk Functions,Trees,Typedefs,Variable Storage
+dbdump: D:\prog\github\ghidra-l2mem\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra-l2mem\build\l2-baseline\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify C:\Users\qiang\AppData\Local\Temp\rawkey-oracle-2b6f2b30569b4135bc55a6fd465f40bd.txt
+oracle digests: 34 kept, 12 dropped for count=0
+dropped: DIGEST Default Settings#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Equate References#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Equate References#1 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Equates#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Function Definitions#2 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Function Definitions#7 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Function Parameters#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Instance Settings#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Thunk Functions#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Typedefs#3 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Typedefs#5 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Variable Storage#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+exit: 0
+
+-- stdout --
+VERIFY Arrays#3 PASS count=13
+VERIFY BigRefList_20000000003fcfa0#0 PASS count=1707
+VERIFY Bookmarks0#0 PASS count=8
+VERIFY Bookmarks0#1 PASS count=8
+VERIFY Built-in datatypes#2 PASS count=17
+VERIFY Categories#1 PASS count=2
+VERIFY Comment History#0 PASS count=4399
+VERIFY Component Data Types#0 PASS count=197
+VERIFY Composite Data Types#3 PASS count=26
+VERIFY Composite Data Types#8 PASS count=26
+VERIFY DT_PARENT_CHILD#0 PASS count=59
+VERIFY DT_PARENT_CHILD#1 PASS count=59
+VERIFY Enumeration Data Types#2 PASS count=2
+VERIFY Enumeration Data Types#5 PASS count=2
+VERIFY Enumeration Values#2 PASS count=53
+VERIFY Fragment Table0#0 PASS count=9
+VERIFY Label History#0 PASS count=11495
+VERIFY Module Table0#0 PASS count=1
+VERIFY Parent/Child Relationships0#0 PASS count=9
+VERIFY Parent/Child Relationships0#1 PASS count=9
+VERIFY Pointers#1 PASS count=3
+VERIFY Range Map - AddressSet - CodeMap#1 PASS count=1
+VERIFY Range Map - Fragment Addresses0#1 PASS count=10
+VERIFY Range Map - SCOPE ADDRESSES#1 PASS count=8351
+VERIFY Relocations#0 PASS count=13234
+VERIFY Symbols#0 PASS count=11484
+VERIFY Symbols#1 PASS count=11484
+VERIFY Symbols#2 PASS count=11484
+VERIFY Symbols#5 PASS count=3136
+VERIFY Symbols#6 PASS count=11463
+VERIFY Symbols#9 PASS count=7
+VERIFY Symbols#10 PASS count=624
+VERIFY Symbols#14 PASS count=624
+VERIFY Trees#0 PASS count=1
+RESULT: PASS
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra-l2mem\build\l2-baseline\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379
+-- headless --
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra-l2mem/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2mem\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2mem\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2code\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (2061 ms)   (ClassSearcher.java:135) 
+INFO  Headless startup complete (4099 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\SystemEmulation\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra-l2mem\Ghidra\Features\FileFormats\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra-l2mem\build\l2-baseline\baseline-java\project\p   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra-l2mem\build\l2-baseline\baseline-java\project\p   (DefaultProject.java:118) 
+DEBUG Initialize Language 576ms (223ms in lock): D:\prog\github\ghidra-l2mem\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2mem\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  REPORT: Processing read-only project file: /notepad++.exe   (HeadlessAnalyzer.java:1202) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  REPORT: Execute script: TableRawDigest.java 'Arrays,BigRefList_20000000003fcfa0,Bookmarks0,Built-in datatypes,Categories,Comment History,Component Data Types,Composite Data Types,Default Settings,DT_PARENT_CHILD,Enumeration Data Types,Enumeration Values,Equate References,Equates,Fragment Table0,Function Definitions,Function Parameters,Instance Settings,Label History,Module Table0,Parent/Child Relationships0,Pointers,Range Map - AddressSet - CodeMap,Range Map - Fragment Addresses0,Range Map - SCOPE ADDRESSES,Relocations,Symbols,Thunk Functions,Trees,Typedefs,Variable Storage'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\ghidra_scripts\TableRawDigest.java   (HeadlessAnalyzer.java:594) 
+INFO  TableRawDigest.java> DIGEST Arrays#3 count=13 keyfnv=ef9149f909d9fd24 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST BigRefList_20000000003fcfa0#0 count=1707 keyfnv=6476220ee579ac80 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Bookmarks0#0 count=8 keyfnv=c788b1236380f1f bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Bookmarks0#1 count=8 keyfnv=4088ceb6ebd3ab85 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Built-in datatypes#2 count=17 keyfnv=5d8e71ff15cf2de9 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Categories#1 count=2 keyfnv=bdaaca7fe0b2bbcc bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Comment History#0 count=4399 keyfnv=fef9306c3bc31886 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Component Data Types#0 count=197 keyfnv=7365164963aea50b bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Composite Data Types#3 count=26 keyfnv=3a4d4b25507b0acf bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Composite Data Types#8 count=26 keyfnv=760024fe5a204b92 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Default Settings#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST DT_PARENT_CHILD#0 count=59 keyfnv=9159c858dc2fee7 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST DT_PARENT_CHILD#1 count=59 keyfnv=84bfd58de6dc241e bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Enumeration Data Types#2 count=2 keyfnv=d4a555077e04b662 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Enumeration Data Types#5 count=2 keyfnv=943461ac0264f8ca bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Enumeration Values#2 count=53 keyfnv=50251314a7448921 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Equate References#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Equate References#1 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Equates#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Fragment Table0#0 count=9 keyfnv=9d4fe87a79f529ed bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Function Definitions#2 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Function Definitions#7 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Function Parameters#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Instance Settings#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Label History#0 count=11495 keyfnv=9d8fb6bd98ce46a9 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Module Table0#0 count=1 keyfnv=7ec2224b74fe6f7e bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Parent/Child Relationships0#0 count=9 keyfnv=dc73158030e38ffd bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Parent/Child Relationships0#1 count=9 keyfnv=f93696209416d61d bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Pointers#1 count=3 keyfnv=eddfec4b061b0490 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Range Map - AddressSet - CodeMap#1 count=1 keyfnv=26e132bb073cf508 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Range Map - Fragment Addresses0#1 count=10 keyfnv=ad183db823075620 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Range Map - SCOPE ADDRESSES#1 count=8351 keyfnv=2c4e8af40f441ab bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Relocations#0 count=13234 keyfnv=28b61b734d36fe2d bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#0 count=11484 keyfnv=ce731588b80d34f9 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#1 count=11484 keyfnv=be5e3d9ba4d74612 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#2 count=11484 keyfnv=f39bea15ac90a30d bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#5 count=3136 keyfnv=5e2c3efeae034419 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#6 count=11463 keyfnv=29e2abb421e1898b bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#9 count=7 keyfnv=c9feab7264f3e9a5 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#10 count=624 keyfnv=d3fb595156fd05da bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Symbols#14 count=624 keyfnv=695b62b170c7a668 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Thunk Functions#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Trees#0 count=1 keyfnv=adbddaa227313949 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Typedefs#3 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Typedefs#5 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+INFO  TableRawDigest.java> DIGEST Variable Storage#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728)

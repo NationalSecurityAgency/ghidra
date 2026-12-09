@@ -275,6 +275,8 @@ impl Database {
 
 ### Task 6：Java oracle + 证据
 
+**状态：✔ 已实施（2026-12-09）**，偏差见本节末「实施记录」。
+
 **文件**：Create `Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java`、
 `docs/programdb/tools/verify-rawkey-read.ps1`；Modify `docs/programdb/tools/verify-nojvm-read.ps1`（可复用其参数风格）。
 
@@ -294,20 +296,60 @@ impl Database {
 - 步骤 4：证据目录补 `report.md`（表清单、每表行数、digest、失败项与原因）。
 - 步骤 5：commit `LS-4 M1: 索引表只读等价证据（npp 100 表）`。
 
+**实施记录（2026-12-09）**
+
+- 索引 backing table 实为 **46 张**（本节步骤 3 写的 51 张是早期误计：把 100 张表的
+  `#<col>` 行与主表数混算）。`dbdump --list` 对 100 张表全部 `reader=ok`。
+- Java 口径试了三种，只有最后一种对：
+  - `Table.indexKeyIterator()` → `IndexTable.keyIterator()`：返回**主键**（实测 8 字节），错；
+  - `IndexTable.indexIterator()`（反射）：返回**索引列值**，不是复合键，错；
+  - `Table.indexIterator(column)`：按索引序返回记录，用
+    `rec.getFieldValue(column).getBinaryData()` 接 `rec.getKeyField().getBinaryData()`
+    才得到 `db.IndexField` 的 16 字节键 —— 采用这个。
+- 此前一版把「变长键（`0x34`）页上键带长度前缀、自尾向头生长」当成内核 bug 的假设**不成立**：
+  换到正确 Java 口径后，7 张 `0x34` 表（Bookmarks0#0/#1、Categories#1、Enumeration Data Types#2/#5、
+  Symbols#9/#10 等）逐字节一致；内核 `FieldIter` 的页布局解析本来就是对的。
+- 证据：`docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`
+  （`verify.txt`、`rawkey-oracle.txt`、`report.md`）。release `dbdump` 复现：
+  34 张非空索引表全 PASS，**90,007 个索引键逐字节一致**。
+- 工具：`TableRawDigest.java` 放在 19.1 树的 `Ghidra/Framework/DB/ghidra_scripts/`，
+  经 `-scriptPath` 交给基线 12.0.4 的 `analyzeHeadless`（脚本只用两侧都有的 DB API）。
+  `verify-rawkey-read.ps1` 默认 `Root` 取脚本上一级、支持 `-Evidence`/`-KeepNative`/`-NoJava`，
+  并做库 SHA256 前后核对。
+- 库保护：Java 侧 `-readOnly`，脚本前后 SHA256 不一致即报错。此前一次 Java 保存把
+  `db.1.gbf` 顶替成 `db.2/db.3.gbf`，已从 `db.3.gbf` 复原，本片全部证据都在复原后的库上跑。
+- 未做：`shell32.dll` 语料对拍（本机尚无按 L2 pair 重生成的 shell32 基线库），已写进
+  `report.md` 的「未覆盖」，也在本轮结论里如实标注。
+
 ### Task 7：文档与台账
 
+**状态：✔ 已实施（2026-12-09）**，两处偏差见本节末「实施记录」。
+
 **文件**：Modify `docs/programdb/rust-core-boundary-contract.md`（§10.1 追加条目）、
-`docs/programdb/decision-log.md`（新增 DA91：LS-4 M1 只读字节键的范围裁定与契约登记）、
-`docs/programdb/design/l2-slice-mem-design.md`（新增「索引 backing table 只读」小节）、
+`docs/programdb/decision-log.md`（新增 DA：LS-4 M1 只读字节键的范围裁定与契约登记）、
+`docs/programdb/design/l2-slice-memory-design.md`（新增 §12「索引 backing table 只读」）、
 `docs/programdb/STAGE-INDEX.md`（本计划与本片状态行）、`docs/programdb/impl/`（如已有分片实现记录）。
 
 - 步骤 1：契约 §10.1 追加第 6 条：「内核新增只读字节键遍历 `gn_table_raw_iter_*`；键语义为不透明字节串；
   非 long 键的写路径仍不支持」。
-- 步骤 2：DA91 记录三件事：范围（只读遍历，不做 seek/写）、族判定以根节点字节为准的理由、
+- 步骤 2：DA 记录三件事：范围（只读遍历，不做 seek/写）、族判定以根节点字节为准的理由、
   表标签 `name#col` 的约定（否则证据无法对齐）。
 - 步骤 3：`STAGE-INDEX` 状态行 + 计划链接。
 - 步骤 4：`git status` 干净，`cargo test --offline` 全绿，门禁 PASS；commit
   `LS-4 M1: 契约与设计台账（只读字节键）`。
+
+**实施记录（2026-12-09）**
+
+- **DA 号从计划的 DA91 改成 DA99**：DA89–DA93 已被 `l2/code` 分支占用、DA95–DA98 已在 master，
+  本分支若按计划写 DA91 会撞号。记录见 `decision-log.md` 「DA99」。
+- **设计文件名纠正**：计划写的 `design/l2-slice-mem-design.md` 不存在，实际是
+  `design/l2-slice-memory-design.md`，新小节落在其 §12。
+- 契约：§10.1 第 5 条补「落地」段（46 张全开、34 张对拍 PASS），新增第 6 条（只读字节键遍历的
+  ABI 形状、两阶段分页、long-key 入口统一拒绝、写路径仍留 Java）。
+- `STAGE-INDEX`：只在 `LS-4` 状态备注块后追加分支注释（按本分支规矩不改状态单元格、不发号）。
+- 验收复核（2026-12-09 23:24–23:27）：`check-header-exports.ps1` → `declarations=173 exports=173
+  RESULT PASS`；`cargo test --offline` 全绿（Rust 代码自 `72068f4340` 起未再改动）；
+  npp 基线库 `dbdump --list` 100 表 `reader=ok`、`--verify` `RESULT: PASS`。
 
 ## 5. 风险与停车条件
 

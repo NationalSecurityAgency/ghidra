@@ -2375,3 +2375,27 @@ entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
    这是解除 `LS-4` 第 1 条缺口的唯一路径；本 DA 不代为立项。
 2. `LS-2` 的立项 DA87「裁决人=本会话」的自授权问题仍在 master 上待用户裁定（见 `f8d496bb73`）。
 3. `deleteFileBytes` 不释放两条 buffer 链是否为上游既有缺陷，需上游取证后再决定 `M2` 删除路径是否下沉。
+
+### DA99 `LS-4` `M1`：只读字节键的范围裁定与契约登记（2026-12-09，分支 `l2/mem`；编号跳过 DA89–DA98 以免与 `l2/code`/master 撞号）
+
+**裁定**：`LS-4` 的前置 ① 只做「索引 backing table 的**只读字节**遍历」，不做 seek、不做写。
+
+1. **范围**：新增 `gn_table_raw_iter_open` / `gn_table_raw_iter_next_page`，键是 `IndexField` 原始字节
+   （不透明字节串），体是记录字节。区间筛选、排序语义、`Address` 构造全部留在 Java。
+   写路径仍走 Java `BTree`——内核不新增索引写入，也不缓存索引。
+2. **族判定以节点字节为准**：`key_type` 的高低半字节只用来**选**节点族（`0x33`/`0x36` 定宽、`0x34` 变长），
+   打开外来根时一律按节点首字节核对（`Node::parse` 只认 long 键类型 0–2，外来根走原始镜像校验）。
+   理由：`key_type` 是 schema 声明，页上实际节点类型才是事实；两者不一致时以页为准并拒绝，不猜。
+3. **表标签约定 `name#col`**：证据行用「主表名 + 索引列号」，因为 backing table 名是内部编号
+   （如 `BigRefList_20000000003fcfa0`），只靠名字对不上 Java 的 `Table.getIndexedColumns()`。
+4. **空表不算证据**：`count=0` 的 oracle 行一律丢弃——空表只能证明「能打开」，不能证明「读得对」。
+   npp 的 46 张索引表里 12 张是空表，实际比对 34 张。
+5. **口径切换留痕**：Java 侧先试 `Table.indexKeyIterator()`（返回主键，8 字节）与
+   `IndexTable.indexIterator()`（返回索引列值），都错；只有 `Table.indexIterator(column)` +
+   `getFieldValue(col).getBinaryData() || getKeyField().getBinaryData()` 得到 16 字节复合键。
+   脚本因此写死这条路径，`SKIP` 时非零退出，不许静默降级。
+6. **证据**：34 张表 / 90,007 键逐字节一致（`evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`）；
+   库 SHA256 前后一致（`-readOnly` + 脚本核对）。此前一次 Java 保存顶替过 `db.1.gbf`，已从 `db.3.gbf` 复原。
+7. **未覆盖**：`shell32.dll` 语料未跑同一套对拍；索引写路径；`0x04`/`0x00` 键族；
+   Java 侧 binding（`LS-4` `M2` 之后）。
+

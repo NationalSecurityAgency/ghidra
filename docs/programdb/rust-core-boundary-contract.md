@@ -266,6 +266,19 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    现行 `reader_can_open` 要求 `key_type == 3`，npp `-noanalysis` 工程 100 张表里 51 张因此打不开，
    其中 46 张是索引表（`0x33`×37、`0x34`×8、`0x36`×1）。列序与 `db.IndexField`/`LegacyIndexField`
    编码必须逐字节一致。
+   **落地（2026-12-09，`LS-4` `M1`）**：`reader_can_open` 改由 `fieldkey::key_shape` 按 `key_type` 判定，
+   上述 46 张索引表全部可打开（`0x04` ×4、`0x00` ×1 仍不支持，49 张 `0x03` 行为不变）。
+   npp 基线库的非空索引表 34 张（`0x33`×26、`0x34`×7、`0x36`×1）与 Java 逐字节对拍 PASS，
+   90,007 个索引键的键摘要一致；证据 `docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`。
+
+6. **只读字节键遍历**（2026-12-09 追加，`LS-4` `M1` 已实现）：新增 `gn_table_raw_iter_open` 与
+   `gn_table_raw_iter_next_page`（游标仍由既有 `gn_table_iter_close` 关闭）。键是 backing table 页上的
+   **不透明字节串**（`IndexField` 编码原样，`uint32` 长度前缀 + 字节），体是记录字节，全部大端；
+   分页是两阶段的：一个条目装不下时什么都不写，`*out_bytes` 报该条尺寸并返回 `GN_E_BUFFER_TOO_SMALL`，
+   放大页后重试看到同一条。long-key 入口对非 long 键表一律 `GN_E_ILLEGAL_ARG`，判定只在统一入口做，
+   不允许各入口自行解释键宽。**非 long 键的写路径仍不支持**：写仍只走 Java `BTree`；本条只承诺
+   「读回来的字节与库里的字节相同」，不承诺内核理解索引语义（排序规则、`IndexField` 截断、
+   `LegacyIndexField` 变体都留在 Java）。
 
 **内核不得**
 
