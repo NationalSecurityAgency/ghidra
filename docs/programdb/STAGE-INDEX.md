@@ -1,4 +1,4 @@
-# ProgramDB 阶段索引（STAGE-INDEX）
+﻿# ProgramDB 阶段索引（STAGE-INDEX）
 
 日期：2026-12-06（Asia/Tokyo）
 状态：**生效**。本文件是 ProgramDB 路线（反汇编切片③）里 **L0 / L1 / L2 分层与编号的唯一权威索引**；
@@ -135,6 +135,15 @@
 > **仍缺前置 ⑤ 的一半**：本片要求两个大语料与 n≥8 容忍口径，目前只有 notepad++.exe 一个语料，
 > 故不开工 —— 这条缺口与 `LS-2` 的入口判据缺口是同一个（计划 Task 3/7）。
 >
+> **更新（2026-12-09，`LS-4` 复核——本节为分支注释，状态单元格未改，发号与状态变更留 master）**：
+> 前置 ⑤ **已满足**：`notepad++.exe`（8,546,288 B，n=9）与 `shell32.dll`（8,306,176 B，n=8）双引擎
+> `-noanalysis` 基线，两表摘要全部 SAME，证据 `evidence/l2-mem/20261209-n8/`。
+> 前置 ① **复核后判 ✘**：设计稿原引 `rust-core-boundary-contract.md:132-133` 为 ✔ 属**引证错位**
+> （那两行是 D1 降级与 build-id）；真正缺口是**索引 backing table 的 reader**——`reader_can_open`
+> 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开，其中 46 张是索引表（`0x33`×37、`0x34`×8、`0x36`×1）。
+> ⇒ `LS-4` **仍不开工**，但卡点已从「缺语料」换成「缺内核 reader」，详见
+> `decision-log.md`「DA-待定 mem-row1」与 `design/l2-slice-index-filebytes.md` §6/§8。
+>
 > **更新（2026-12-08，`LS-2` 范围勘定）**：§4 第 3 行的「重依赖 `db.*` + `DBRecord` 直写」
 > 在**包级不成立**——`database/code` 32 文件 / 9,488 行、`import db.*` 14 处，比已完成的 `symbol`
 > 包更轻；真正成本是对象图中心性（18 文件引用 `CodeManager`、`ListingDB` 63 处委托）。
@@ -162,6 +171,12 @@
 
 > 本表**只给编号与状态，不给任何达标结论**：`LS-1` 现已有落地代码（M1 只读 + M1b `FileBytes` 子块读 + M1c 写路径差分钉住 + M2-lite 双向读回），
 > 五条退出判据全满足（DA79）；四笔债务已登记（`gn_mem_put_into` 未实现、增量镜像未做、`rebuild` 留 Java、字段键表留 Java，见片设计 §11.10），不阻塞阶段 A 出口但必须在阶段 B 之前复核。`LS-2` 已于 2026-12-08 立项（DA87），判据脚本 `tools/run-l2-baseline-pair.ps1` 已在 npp/shell32 两语料跑通（后者曾暴露 datatype 记录键编号差异，根因已查明并修复，见 DA86/DA88；修复后两语料六表全 SAME）；`LS-3` 已于 2026-12-08 立为提案（DA81）且 `M1`/`M2` 已完成（DA82），`M3` 只剩债务记账；`LS-4` 于 2026-12-08 立为提案（范围/三类清单/判据/停车条件已写全，前置 ⑤ 未满足故未立项）；「无 JVM 可读」证据已工具化（`dbdump --verify`，DA83）
+
+> **`LS-4` 状态备注（2026-12-09 复核；本节不改上表状态单元格，状态变更与发号留 master）**：
+> 上表 `LS-4` 行的「前置第 5 条未满足」与引用列 `rust-core-boundary-contract.md:132-133` 已过时/错位。
+> 实测：**⑤ 已满足**（npp + `shell32` 各 n=8，两表摘要全 SAME，`evidence/l2-mem/20261209-n8/`），
+> **① 判 ✘**（46 张索引 backing table 内核 `reader=unsupported`）。按「契约与本步冲突处按本步裁定」，
+> 裁定与证据指针见 `decision-log.md`「DA-待定 mem-row1…（2026-12-09）」。
 > 立项须按 §2 引用规则 3 补「范围 + 前置 + 验收口径来源」并记 DA。
 
 > **更新（DA67 追记）**：上注原句为「`LS-1` 的 M1 骨架没有可达代码路径，行为与提交前逐字节相同（片设计 `docs/programdb/design/l2-slice-memory.md:161`）」。

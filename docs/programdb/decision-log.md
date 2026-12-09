@@ -2276,3 +2276,102 @@ entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
 - `docs/programdb/evidence/l2-baseline/20261208-2233-shell32-fixcheck/`、
   `20261208-2239-npp-fixcheck/`、`20261208-2308-shell32-fixrep/`（基线复测）
 - 脚本 `docs/programdb/tools/run-dtm-creation-trace.ps1`
+
+## DA-待定 mem-row1（`LS-4`）语义裁决与前置①改正：索引 backing table 是真正的存储缺口（2026-12-09）
+
+**日期**：2026-12-09　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem` @ `f8d496bb73`
+**裁决人**：片实施者（只做范围勘定与事实裁定）　**DA 号**：待 master 发号（分支不占号）
+**状态**：已落库（勘定结论 + 撤回错引证）；**不立项** —— 六条前置里第 1 条 ✘，立项与否由用户裁定
+
+### 一、触发：复核本片六条前置时，第 1 条的引证是错的
+
+`design/l2-slice-index-filebytes.md`（2026-12-08 版）§6 把第 1 条「存储侧先就位（`UC-C1`）」
+标为 ✔，引 `rust-core-boundary-contract.md:132-133`。逐行核对后**该引证错位**：
+
+- `:132-133` 是 **D1 降级与 build-id 不匹配**的文字，与 `UC-C1` 无关；
+- 契约里 `AddressMapDB` 只作为 **C1 第二阶段**的条目出现（`:147-150`），§5 表也把
+  `AddressMapDB`/索引页列为 C1 的**可观察行为**（`:156-159`），不是「已完成」；
+- `:167-169` 明确 `UC-*`（内核单元）与 `LS-*`（业务切片）**不互替**；
+- 事实面：`l2/mem` 与 master 树上没有 `native/ghidra-native/src/db/address_map.rs`；
+  `UC-C1` 的原生 `AddressMap` 只存在于 `l2/code` 分支的**未合并**提交 `b2dae21786`/`f2c5e714f3`。
+
+### 二、勘定出的关键事实：四个地址迭代器读的不是同一张表
+
+（逐行核对，证据为文件行号；只读，未改产品代码）
+
+1. `AddressIndexKeyIterator` 读**调用方表的二级索引 backing table**的索引字段流
+   （`table.indexFieldIterator(new LongField(min), new LongField(max), before, indexCol)` `:113-122`），
+   `AddressIndexPrimaryKeyIterator` 读同一 backing table 的**主键流**（`table.indexKeyIterator(...)` `:114-121`）。
+   **两者都不读 `ADDRESS MAP`，也不读主表记录。**
+2. `AddressKeyRecordIterator` / `AddressKeyIterator` 读**主表**长键范围（`table.iterator(min,max,key)` `:239-246`、
+   `table.longKeyIterator(...)` `:167`），空段判定走 `firstKeyInRange`/`lastKeyInRange`，而这两个探针
+   **已经是原生实现**（`Table.java:878-927`、`supportsKeyRangeProbe` 由 `TableStorage` 提供）。
+3. `AddressKeyAddressIterator` 不访问 DB（`:32-35`、`:78`）。
+4. `AddressMapDB` **不持有** `addresses[]`：数组在 adapter，`readAddresses()` 按
+   `new Address[table.getRecordCount()]`（`AddressMapDBAdapterV1.java:65`）后**全表枚举**（`:66-87`）；
+   `getBaseAddresses(forceRead)` 仅在 `forceRead || recordCount != addresses.length` 时重读（`:94-99`）。
+   ⇒ 缓存语义只需「全表行流 + 行数观测」，**不需要**把 `addrToIndexMap`/`allKeyRanges` 下沉。
+
+### 三、真正的存储缺口：46 张索引 backing table 内核打不开（实测）
+
+`dbdump --list` 于 npp `-noanalysis` 工程（100 张物理表）：
+
+| key 类型 | 含义（`db/Field.java:63-115`：低半字节=索引列类型，高半字节=主键类型） | 表数 | reader |
+|---|---|---|---|
+| `3`（`0x03`） | LONG 主键，普通表（含 `ADDRESS MAP` root=535、`File Bytes` root=534） | 49 | `ok` |
+| `51`（`0x33`） | LONG 索引列 + LONG 主键 | 37 | **`unsupported`** |
+| `52`（`0x34`） | STRING 索引列 + LONG 主键 | 8 | **`unsupported`** |
+| `54`（`0x36`） | BOOLEAN 索引列 + LONG 主键 | 1 | **`unsupported`** |
+| `4` / `0` | STRING 主键（`Program` 等）/ `Calling Conventions` | 4 / 1 | `unsupported` |
+
+判据是 `native/ghidra-native/src/db/native_reader.rs:125-129`：`reader_can_open` 要求
+`key_type == LONG_TYPE(3)` 且列类型全 ≤ 7。**51 张表打不开，其中 46 张正是本片 `M1` 要读的索引表**（`0x33`×37、`0x34`×8、`0x36`×1）；另 5 张是 STRING 主键表（`Program`/`DataTypeManager`/`Properties`/`Property Table`）与未实体化的 `Calling Conventions`（`key=0`，`root=-1`）。
+第二语料 `shell32.dll` 更强：**108 张表，`unsupported` 55 张，其中索引表 50 张**（`0x33`×41、`0x34`×8、`0x36`×1），
+`reader=ok` 53 张 = `key=3` 全部。两语料同向 ⇒ 这不是单工程巧合。
+
+### 四、裁定（四条）
+
+1. **前置①判 ✘**，`LS-4` 维持「提案，未立项」；片设计 §6 的 ✔ 与旧引证一并改正（保留原文取证）。
+2. **`M1` 的判据新增第 5 条「索引流差分」**：同一 `AddressSetView` 下索引字段序列与主键序列逐条相同。
+   理由：本片的真实成本在索引 backing table，而不在两表行读 —— 旧判据只盖住了行摘要。
+3. **地址键算术不下沉**（`encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/`getKeyRanges` 留 Java）。
+   已写进契约 §10.1「内核不得」第 4 条。理由是避免第二套地址语义，与 `UC-C1` 的键算术不重复劳动。
+4. **片设计 §3③ 的「层化副本字节 ×2」结论撤回**（事实错误）：`createLayeredBuffers` 调
+   `handle.createBuffer(DBBuffer)` 建的是**稀疏影子缓冲**（`db/DBHandle.java:1046-1050`），
+   `FileBytes.isShadowSparse` 以 `countAllocatedDataNodes()==0` 判定（`FileBytes.java:141-149`），
+   `LS-1` 实测语料上 layered 链已分配槽 **0/522**。成本口径改为「元数据与节点分配」。
+   连带：停车条件第 3 条（原以「层化双写」为前提）作废，替换为「索引 backing table reader 打不开」。
+
+### 五、前置⑤本轮已满足（两语料 × n≥8，17/17 PASS）
+
+`run-l2-baseline-pair.ps1` 跑 `notepad++.exe`（8,546,288 B，9 对）与 `shell32.dll`（8,306,176 B，8 对）
+双引擎 `-noanalysis` 导入（`-Tables 'ADDRESS MAP,File Bytes'`），逐次取 `dbdump --digest` 比对。
+结果见 `evidence/l2-mem/20261209-n8/SUMMARY.md`：**17/17 `verdict=PASS`**，
+两表 **count/keyfnv/bodyfnv 全部 SAME**，且语料内 n 次运行**零方差**（`ADDRESS MAP` 在两语料上
+摘要完全相同，因为基址条目同为 `ram` 的三个 segment 值）。
+⇒ `STAGE-INDEX.md` §3 第 5 条（两个大语料 + n≥8 容忍口径）对本片**不再是缺口**，
+剩余唯一缺口是第 1 条。
+
+**如实标注覆盖规模**：`-noanalysis` 工程里这两张表很小 —— `ADDRESS MAP` 3 行（`ram:0`、
+`ram:0xFFFFFFFE`、`ram:0x7FFFFFFE`）、`File Bytes` 1 行（整份文件一条记录，`size=0x8267f0`）。
+所以「SAME」证明的是**行编码与大字段往返**一致，不是索引扫描规模；后者要靠 `M1` 判据 5 的差分 trace。
+（另记：`Memory Blocks` 8 行、`ADDRESS MAP` 3 行不是 1:1 —— 已勘定 v1 表行是「基址条目（space+segment）」，
+不是一块一行，`AddressMapDBAdapterV1.java:84-114`；见片设计 §3③/§7。）
+
+### 六、证据与小节改动
+
+- `docs/programdb/design/l2-slice-index-filebytes.md`：§1.1（勘定）、§3③（层化改正 + `deleteFileBytes` 债务）、
+  §4（四要素 + `M1` 判据 5）、§5（停车条件 3 改写）、§6（前置表）、§8（内核缺口四条）。
+- `docs/programdb/rust-core-boundary-contract.md`：§5 增 `LS-4` 行；§10.1 第 1 条拆成「索引流/主表键流」、
+  新增第 5 条（索引 reader）、「内核不得」增第 4 条（键算术）。
+- `docs/programdb/evidence/l2-mem/20261209-n8/`：两语料 16 次双引擎基线与摘要。
+- 只读勘定源：`AddressMapDBAdapterV1.java`、`AddressIndexKeyIterator.java`、`AddressIndexPrimaryKeyIterator.java`、
+  `AddressKeyRecordIterator.java`、`AddressKeyIterator.java`、`AddressKeyAddressIterator.java`、
+  `FileBytesAdapterV0.java`、`db/Table.java`、`db/Field.java`、`db/native_reader.rs`、`db/ffi_table.rs`。
+
+### 七、未决（留给用户 / master）
+
+1. 是否先**单独立项**「索引 backing table reader」（§8-①，与本片业务语义无关，可独立验收）——
+   这是解除 `LS-4` 第 1 条缺口的唯一路径；本 DA 不代为立项。
+2. `LS-2` 的立项 DA87「裁决人=本会话」的自授权问题仍在 master 上待用户裁定（见 `f8d496bb73`）。
+3. `deleteFileBytes` 不释放两条 buffer 链是否为上游既有缺陷，需上游取证后再决定 `M2` 删除路径是否下沉。

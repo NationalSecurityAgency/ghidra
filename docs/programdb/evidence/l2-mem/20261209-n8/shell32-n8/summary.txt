@@ -1,0 +1,9 @@
+﻿# L2 未分析基线 ON/OFF 等价 — corpus=shell32.dll bytes=8306176
+# generated 2026-12-09 20:37:10
+table|verdict|java_count|java_keyfnv|java_bodyfnv|native_keyfnv|native_bodyfnv
+ADDRESS MAP|SAME|3|ee67e8796ba1298c|0901aa04e9ed22ad|ee67e8796ba1298c|0901aa04e9ed22ad
+File Bytes|SAME|1|a8c7f832281a39c5|90ed54bf0b4dd588|a8c7f832281a39c5|90ed54bf0b4dd588
+
+tables=2
+mismatches=0
+verdict=PASS

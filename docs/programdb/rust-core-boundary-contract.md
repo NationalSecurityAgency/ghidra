@@ -164,6 +164,8 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：LS-1-M1 已交付**（2026-12-07，分支 `l1/mem`）：`getByte`/`getBytes` 读路径下沉 + `ghidra.db.nativeMem` 开关 + 回退计数；附带修复上游既有缺陷 `BitMappedSubMemoryBlock.getBytes` 的偏移错误一行；`M1c` 写路径差分与 `M2-lite` 双向读回已合入 master（`c135ceed55`）；**M3 已完成**（2026-12-08，DA79；`UC-C2` 已裁决，见 `design/uc-c2-record-keys.md`：D7 trace `3f59f73d11`、记录级差分 `3e3247d064`、双向读回 `dae1e289aa`、无 JVM 读库 `4bd99a58df`）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
 | LS | `LS-3` `program/database.symbol.SymbolManager`（符号域） | **状态：`M1`/`M2` 已完成（2026-12-08，DA82）**：跨引擎读回与写后读回均逐字节一致（`Symbols` 五次观测同一摘要），`M3` 只剩债务记账（原生索引、`C2-b`、`UC-C5` → `T2` 前置）。范围 = `Symbols` / `Label History` / `Range Map - SCOPE ADDRESSES` / `Variable Storage` / `Equates` / `Equate References` 六张表（全分析语料实测均已由内核服务）+ `SymbolManager`/`NamespaceManager`/`VariableStorageManager`/`EquateManager` 与 `DbCache` 身份缓存。不变量：符号 id ↔ 行 key 的对应、`DbCache` 在写完成后的失效时机、改名/删除必须写 `Label History` | 差分 trace（D7 驱动）+ 记录级差分 + 无 JVM 读行；形态见 `docs/programdb/design/l2-slice-symbol-design.md` §5 |
 
+| LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：提案，未立项（2026-12-08，复核 2026-12-09）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
+
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
 > 用例见 §6）；末行 `LS-1` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
 > 一个 LS 片内部再分 `M1`→`M2`→`M3`，并会同时用到多个 UC 单元。引用时不得互相代替。
@@ -238,21 +240,36 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 **内核必须提供**
 
-1. **地址键范围流**：给定地址区间与排序方向，返回 `(addressKey, recordKey)` 流，
-   分页/租约语义与 `CC-C1` 的只读游标一致；不得要求调用方持有全量键集合。
+1. **地址键范围流（两种，不能合并成一种）**：
+   1. **索引流**：给定调用方表的索引列与 `[minKey, maxKey]` 区间、排序方向，返回
+      `(indexValue, primaryKey)` 有序二元组流。它读的是 **索引 backing table**（key 类型
+      `0x33`/`0x34`/`0x36`，即低半字节=索引列类型、高半字节=主键类型的复合编码），
+      **不是** `ADDRESS MAP`，**也不是**主表记录。
+   2. **主表键流**：给定主表 `[minKey, maxKey]` 与方向，返回主键流或记录流；空区间边界由
+      `firstKeyInRange`/`lastKeyInRange` **探针**回答，不得为判空而先开游标。
+   两种流都不得要求调用方持有全量键集合；分页/租约语义与 `CC-C1` 的只读游标一致。
 2. **`Address Map` 行的读/写原语**：行 = `(Space Name, Segment, Deleted)`，
    键编码 `(spaceId << ADDR_OFFSET_SIZE) | segment`；「已删除空间」的命名规则（`Deleted_<name>[_<segment>]`）
    属**语义层**，内核只保证三个字段的原值往返。
 3. **`File Bytes` 行的读/写原语**：行 = `(Filename, Offset, Size, Chain Buffer IDs[], Layered Chain Buffer IDs[])`；
    两个 id 数组必须保序往返（顺序即字节顺序）。
 4. **缓存失效信号**：`Address Map` 的表级 `recordCount` 变化必须可被 Java 侧观察到，
-   以维持 `getBaseAddresses(forceRead=false)` 的现有语义。
+   以维持 `getBaseAddresses(forceRead=false)` 的现有语义（现行 `gn_table_get_statistics` 只给
+   node/buffer 计数，没有行数）。
+5. **索引 backing table 的 reader**（2026-12-09 追加，`LS-4` 与 `LS-3` 共用前置）：
+   必须能打开 key 类型 `0x33`/`0x34`/`0x36` 的表并读其 `(indexValue, primaryKey)` 流；
+   现行 `reader_can_open` 要求 `key_type == 3`，npp `-noanalysis` 工程 100 张表里 51 张因此打不开，
+   其中 46 张是索引表（`0x33`×37、`0x34`×8、`0x36`×1）。列序与 `db.IndexField`/`LegacyIndexField`
+   编码必须逐字节一致。
 
 **内核不得**
 
 1. 自行构造/解析 `Address` 对象（`AddressFactory` 归 Java）；
 2. 自行合并或拆分 `Chain Buffer IDs` 与 `Layered Chain Buffer IDs`（层化是语义决策，不是存储优化）；
 3. 对该片两表发事件。
+4. 复制 `AddressMapDB` 的地址键算术（`encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/
+   `getKeyRanges` 的归一化与合成）——2026-12-09 裁定：这些留在 Java，内核只做行与流；
+   否则会出现第二套地址语义。
 
 **验收口径**：片设计 §4 的 `M1`/`M2`/`M3` 判据；其中「双引擎 `dbdump --digest` 两表摘要一致」
 是 `M1` 的硬门槛（复用 DA82 工具链）。
