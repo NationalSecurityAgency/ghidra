@@ -1,0 +1,15 @@
+dbdump.exe : dbdump: 108 tables in 
+D:\prog\github\ghidra-l2code\build\l2-baseline\baseline-native\project\p.rep\idata\00\~00000000.db\db.1.gbf, usable 
+page bytes 16379
+At D:\prog\github\ghidra-l2code\docs\programdb\tools\run-l2-baseline-pair.ps1:98 char:9
++         & $dbdump $gbf.FullName --digest ($Tables -join ',') *> $out
++         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (dbdump: 108 tab...age bytes 16379:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+DIGEST Instructions count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+DIGEST Data count=80826 keyfnv=112554ccc4c8ba59 bodyfnv=39ee9ba72a316d94
+DIGEST Comments count=8564 keyfnv=e38455094adbf8c0 bodyfnv=9faeb123723bfb48
+DIGEST Prototypes count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+DIGEST Symbols count=36509 keyfnv=4acc9b7d77267414 bodyfnv=e25f1ec11645d96c
+DIGEST Function Data count=32134 keyfnv=f6e7050610aa003f bodyfnv=6dd0f439669ac0d1

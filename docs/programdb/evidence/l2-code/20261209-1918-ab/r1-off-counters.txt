@@ -1,0 +1,1 @@
+COUNTERS program=shell32.dll requested=false active=false fallbackWarnings=0 javaPointReads=6964325 javaIterationReads=101185 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0

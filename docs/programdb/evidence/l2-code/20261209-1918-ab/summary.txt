@@ -1,0 +1,15 @@
+# LS-2 code 端到端 OFF/ON — corpus=shell32.dll bytes=8306176
+# generated 2026-12-09T19:46:08
+# perReadDeltaNs=480.6 (db.TmpL1VsL2Bench: L1 1168.5 / L2 688.0)
+round|mode|seconds|active|fallbackWarnings|javaPointReads|nativePointReads|nativeIterationBatches|nativeIterationRows
+1|off|421.72|false|0|6964325|0|0|0
+1|on|427.65|true|0|0|7267102|168792|4170772
+2|on|391.42|true|0|0|7240715|168792|4170772
+2|off|406.09|false|0|7087665|0|0|0
+
+off_median_seconds=413.905
+on_median_seconds=409.535
+wall_delta_ms=-4370
+native_point_reads=7267102
+projected_saving_ms=3492.6
+projected_over_wall=0.8

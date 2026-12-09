@@ -2539,3 +2539,86 @@ DA87（`docs/programdb/decision-log.md:2168`）是 agent 自授权的 `LS-2` 立
 DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然有效。
 
 `STAGE-INDEX.md` 的状态列**未改**（遵守 Global Constraint 2）：本文件与 master 逐字节相同，状态单元格留待 master 侧更新。本节即该状态行的依据。
+## DA-待定 `l2/code`：code 投影跨程序句柄污染 —— 修复与端到端 A/B（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：本会话（用户 m16603「继续 handoff」，并授权「技术问题你来定」）
+**状态**：已落库。DA 号按 `STAGE-INDEX.md:225`「DA 编号只在 master 上分配」先留 `DA-待定`，合 master 时统一发号（`l2/mem` 已约定占用 `DA93` 起，本条不得占用）。
+
+### 一、缺陷：`NativeCodeView` 是进程级单例，绑定状态被多程序共享
+
+`db.NativeCodeView` 原设计是 `get()` 返回 `loader.client`（进程内唯一实例），而 `bind()` 把**一个程序**的五张 code 表 native 句柄写进这个共享实例；`ghidra.program.database.code.NativeCodeAdapter` 每个程序一个，却都通过该单例读。两条后果：
+
+1. **静默串库**：JVM 里第二个程序 `bind` 之后，第一个程序的所有 code 投影读落在第二个程序的表上（`found=false` 或错误行），且**没有任何报错**。
+2. **句柄被关**（本次崩溃）：headless `-import` 里最后 `bind` 的是 loader 侧临时 `ProgramDB`；`Loaded.close()` → `ProgramDB.close()` → `DBHandle.close(DBHandle.java:772)` → 每表 `Table.closeStorage()` 关闭这些 native 句柄，而正在分析的程序继续通过它们读 ⇒ Rust 返回 `rc=-100 bad handle` ⇒ `ClosedException: native code table is closed`。
+
+**证据（插桩 `-Dghidra.db.nativeCode.trace=true`，shell32 全分析）**：
+
+| 事件 | 次数 |
+|---|---:|
+| `NativeCodeView.bind` | **105**（105 个程序各自绑定，句柄互不相同） |
+| `DBHandle.close` | 213 |
+| `Table.closeStorage` | 5813 |
+| `NativeCodeView.closed` | **525** |
+| `DBHandle.reloadTables` / `resetNativeStorages` / `Table.resetNativeStorage` | **0** |
+
+0 次 reload/reset **推翻了「undo/回滚导致句柄作废」这一初始假设**。首次 closed 的调用栈是 `Loaded.close → ProgramDB.close → DBHandle.close → Table.closeStorage`，报错来自 `NativeCodeView.instGet`（`PEExceptionAnalyzer` / `Disassembler`）。崩溃现场见 `docs/programdb/evidence/l2-code/20261209-0827-ab/RESULT.md`。
+
+### 二、修复
+
+| 文件 | 改动 |
+|---|---|
+| `Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java` | 新增 `public static NativeCodeView create()`：共享 loader、**独立绑定状态**（`new NativeCodeView(shared.lib)`）；`get()` / `bind()` / 类 javadoc 改为「绑定状态属于实例，每个程序必须 `create()` 一份」 |
+| `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/NativeCodeAdapter.java:92` | `NativeCodeView.get()` → `NativeCodeView.create()` |
+| `Ghidra/Framework/DB/src/test/java/db/NativeCodeViewIsolationTest.java` | 新增（184 行）：两个 `DBHandle` 各建五表（`Instructions` 同 key `0x1000`，proto id 分别 7 / 99），断言两 view 互不覆盖、且 `db2.close()` 后 `first` 仍读到 7 |
+| `Ghidra/Framework/SoftwareModeling/.../CodeManager.java` | 新增 `public boolean isNativeCodeActive()`（见 §五） |
+
+`Table.java` / `NativeTableStorage.java` / `ghidra_native_db.h` **未改**（`l2/mem` 共用与 ABI 约束）。
+
+**RED→GREEN 已证**：用 `get()` 时 `first` 读到 99（`red-test.log`，FAILED at test line 170）；改 `create()` 后 PASSED（`green-test.log`）。修后 `:DB:test` 全量 **518 tests / 0 failures / 0 errors / 8 skipped**（`NativeCodeViewIsolationTest` 1、`NativeCodeViewTest` 10 全绿）。
+
+### 三、端到端验证
+
+**单腿（修前同一命令）**：`REPORT: Import succeeded`、`ClosedException` **0**（修前 12 次并 `Import failed`）、`NativeCodeView.closed` **0**（修前 525）、`bind` 仍 105 ⇒ 105 个程序各自绑定、互不连带。`counters: fallbackWarnings=0 javaPointReads=0 nativePointReads=7,376,691`。证据 `docs/programdb/evidence/l2-code/20261209-postfix-on/`。
+
+顺带查清：修后出现的 `Table.resetNativeStorage` 72 次**全部**来自 `DBHandle.saveAs(DBHandle.java:928)` ← `Loaded.save` ← `HeadlessAnalyzer.processFileWithImport(:1635)`，与崩溃路径无关（修前这些计数为 0，因为程序在到达 save 前已中止）。
+
+**A/B（`-Rounds 2`，shell32 8,306,176 B / sha256 `896F4AEB…986CE3`）**：
+
+| 轮 | 腿 | 秒 | active | javaPointReads | nativePointReads |
+|---|---|---|---:|---:|---:|
+| 1 | off | 421.72 | false | 6,964,325 | 0 |
+| 1 | on | 427.65 | true | 0 | 7,267,102 |
+| 2 | on | 391.42 | true | 0 | 7,240,715 |
+| 2 | off | 406.09 | false | 7,087,665 | 0 |
+
+- OFF 中位 413.905 s / ON 中位 409.535 s ⇒ **墙钟差 −4.37 s（ON 更快）**。
+- 单次读差 −480.6 ns/read（`per-read-bench.txt`：L1 1168.5 / L2 688.0 ns，同 JVM 同后端 4096 行、5×200k 读的中位）。
+- 投影预计节省 `7,267,102 × 480.6 ns = 3,492.6 ms`；`projected_over_wall = 0.8`（脚本判据 ≤3× 且同向）⇒ **该层效应已被解释**。
+- 假绿排除：两 ON 腿 `active=true`、`fallbackWarnings=0`、`javaPointReads=0`、`ClosedException=0`；两 OFF 腿 `nativePointReads=0`。
+
+**口径边界（与数字同等重要）**：① 墙钟不是判据——门禁 MDE 5.80 s 与 −4.37 s 同量级，能主张的是「无灾难性回归 + 效应量级相符」，不是「稳定省 4.37 s」；② 两次 OFF 腿读量差 1.8%（6,964,325 vs 7,087,665），全分析本身有顺序敏感（`l2-slice-code.md` §4.1）；③ 本片的**等价判据仍是 `-noanalysis` 基线**，全分析 A/B 只回答「这条路径快不快」。
+
+**`-noanalysis` 基线（修后复跑）**：六表全 `SAME`、`mismatches=0`、`verdict=PASS`，证据 `docs/programdb/evidence/l2-baseline/20261209-postfix-shell32/`。
+
+> **M1 结论更正（重要）**：`20261207-m1-closeout` 的行等价与 9 个开关组合证据，全部是在「同一 JVM 里只有一个程序绑定」的场景下取得的（`:DB:test` 单测串行、headless 行快照只开一个程序）。它**没有覆盖**多程序场景，因此**不能**说「M1 早已证明该路径正确」——本次缺陷正是落在那个盲区里。M1 的等价结论本身仍成立（单程序场景），但覆盖面须按此更正。
+
+### 四、未修债务（登记，不顺手改）
+
+1. **`Table.resetNativeStorage()` 后句柄失效**：undo/redo/rollback/`reloadTables`/save 切换源文件都会作废已绑定句柄，而 `NativeCodeAdapter` 只在 `CodeManager` 构造时绑定一次。本次 shell32 全分析 **0 次**触发，但生产可达（事务回滚）。正解方向：在 `DBHandle` 的 `dbRestored` 类事件上让 `CodeManager` 重建 adapter（rebind），或在 adapter 内按 Table 重新取句柄。**需单独立项，不与本条捆绑。**
+2. **`db.NativeCodeView.get()` 仍是 public**：`CodeProjectionRowEquivalenceTest:64` 用它探测可用性；生产路径已改为 `create()`。
+3. **`gradle/javaTestProject.gradle:160` 的 `ignoreFailures = true`** 仍在：测试结论一律以 JUnit XML 聚合为准，不看 Gradle 退出码。
+
+### 五、工具与判据缺口（本次一并修掉）
+
+`run-l2-code-ab.ps1:126` 要求 ON 腿 counters 有 `active=true`，但 `CodeReadCounters.java` 从不输出该字段 ⇒ **脚本在成功时也会抛错**。修法：`CodeManager` 增 `isNativeCodeActive()`（`nativeCodeAdapter != null`），`CodeReadCounters` 输出加 `active=`。javadoc 写明理由：**开关打开 ≠ 投影生效**，静默回退的腿不是对比。
+
+新增两个工具：`docs/programdb/tools/CodeReadCounters.java`（postScript，一行 counters，可机械 diff）、`docs/programdb/tools/run-l2-code-ab.ps1`（OFF/ON 交替，判据 = 读量 × 单次读差，墙钟只作上界）。
+
+临时插桩已全部撤销：删除 `db/TmpLifecycleTrace.java`，`git checkout --` 还原 `DBHandle.java`/`Table.java`，手工删掉 `NativeCodeView.java` 的 `bind`/`check` 两处调用；`git grep TmpLifecycleTrace -- Ghidra` 返回空。测量基准源码 `db.TmpL1VsL2Bench` 按计划删除，其数字已归档为 `20261209-1918-ab/per-read-bench.txt`。
+
+### 六、不改变什么
+
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
+- 不改 `STAGE-INDEX.md` 状态单元格（Global Constraint 2）。
+- 不动 `l2/mem` 树，不定义「n≥8 容忍口径」（动作 3），不合 master（动作 2）。
+- 不修 `Table.rebuild()` 的 maxKey 方向（DA91 已裁定只登记不修）。

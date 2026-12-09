@@ -2876,6 +2876,20 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		return nativeCodeAdapter;
 	}
 
+	/**
+	 * Whether this program's code reads are served by the native projection.
+	 * <p>
+	 * A switch that is on is not the same thing as an active projection: the adapter
+	 * binds per program and falls back for the whole feature when a table is not
+	 * native. A measurement leg that silently fell back is not a comparison, so this
+	 * is reported next to the counters rather than inferred from them (a program with
+	 * no reads at all has no other evidence).
+	 * @return true when this program reads code rows through the native projection
+	 */
+	public boolean isNativeCodeActive() {
+		return nativeCodeAdapter != null;
+	}
+
 	/** @return whole-feature fallbacks when the switch was on but a table was not native */
 	public int getFallbackWarnings() {
 		return fallbackWarnings;

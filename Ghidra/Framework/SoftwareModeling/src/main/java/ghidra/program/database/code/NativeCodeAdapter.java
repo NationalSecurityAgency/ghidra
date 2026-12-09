@@ -89,7 +89,7 @@ final class NativeCodeAdapter {
 		if (!NativeCodeView.isRequested()) {
 			return null;
 		}
-		NativeCodeView view = NativeCodeView.get();
+		NativeCodeView view = NativeCodeView.create();
 		if (view == null) {
 			return null;
 		}

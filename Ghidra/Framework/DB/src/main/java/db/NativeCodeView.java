@@ -45,8 +45,9 @@ import ghidra.util.exception.ClosedException;
  * The five ProgramDB code tables are read through their existing
  * {@code gn_table_*} handles; the Rust side decodes the flat record body with
  * the same layout as Java {@code DBRecordCodec}, so no {@code DBRecord} is
- * allocated for a projection read. The class owns no table: it only stores the
- * five handles passed to {@link #bind}.
+ * allocated for a projection read. An instance owns no table: it only stores the
+ * five handles passed to {@link #bind}, which is why every program binds a client
+ * of its own from {@link #create()}.
  * <p>
  * The feature is gated by {@code ghidra.db.nativeCode.enabled} (default false).
  * When the switch is off, or the DLL/build-id/symbols are unavailable,
@@ -217,7 +218,7 @@ public final class NativeCodeView {
 	}
 
 	/**
-	 * @return the loaded client, or {@code null} when the switch is off, the DLL
+	 * @return the shared unbound client, or {@code null} when the switch is off, the DLL
 	 *         cannot be found, the build-id does not match or a symbol is missing
 	 */
 	public static NativeCodeView get() {
@@ -235,6 +236,21 @@ public final class NativeCodeView {
 			}
 			return loader == null ? null : loader.client;
 		}
+	}
+
+	/**
+	 * A client of its own, sharing the loaded library but not the bound handles.
+	 * <p>
+	 * {@link #bind} stores the five table handles of one database in the instance, so
+	 * a caller that binds must bind a client of its own: two programs in one JVM share
+	 * the library, never a binding. Binding the shared client of {@link #get()} makes
+	 * the last binder win, which serves one program's rows to another and fails every
+	 * reader with {@link ClosedException} once that database closes.
+	 * @return a new unbound client, or {@code null} when the library is unavailable
+	 */
+	public static NativeCodeView create() {
+		NativeCodeView shared = get();
+		return shared == null ? null : new NativeCodeView(shared.lib);
 	}
 
 	private static Loader load() {
@@ -363,8 +379,12 @@ public final class NativeCodeView {
 	}
 
 	/**
-	 * Bind the five code tables. The caller decides on a whole-feature fallback
-	 * before calling this method; once bound, a zero handle is an error.
+	 * Bind the five code tables of one database to this instance. The caller decides
+	 * on a whole-feature fallback before calling this method; once bound, a zero
+	 * handle is an error.
+	 * <p>
+	 * The handles live in this instance, so bind a client from {@link #create()}:
+	 * every program in the JVM needs a binding of its own.
 	 * @param inst Instructions table
 	 * @param data Data table
 	 * @param comments Comments table
