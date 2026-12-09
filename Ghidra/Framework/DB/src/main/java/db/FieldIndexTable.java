@@ -19,6 +19,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.NoSuchElementException;
 
+import ghidra.util.Msg;
+
 /**
  * <code>FieldIndexTable</code> provides a simplified index table whose key is
  * a fixed or variable length {@link IndexField} which consists of a concatenation of
@@ -131,19 +133,75 @@ public class FieldIndexTable extends IndexTable {
 
 	@Override
 	DBFieldIterator indexIterator() throws IOException {
-		return new IndexFieldIterator();
+		DBFieldIterator nativeIterator = nativeIndexIterator(null, null, null, true);
+		return nativeIterator != null ? nativeIterator : new IndexFieldIterator();
 	}
 
 	@Override
 	DBFieldIterator indexIterator(Field minField, Field maxField, boolean before)
 			throws IOException {
-		return new IndexFieldIterator(minField, maxField, before);
+		DBFieldIterator nativeIterator = nativeIndexIterator(minField, maxField, null, before);
+		return nativeIterator != null ? nativeIterator
+				: new IndexFieldIterator(minField, maxField, before);
 	}
 
 	@Override
 	DBFieldIterator indexIterator(Field minField, Field maxField, Field startField, boolean before)
 			throws IOException {
-		return new IndexFieldIterator(minField, maxField, startField, before);
+		DBFieldIterator nativeIterator = nativeIndexIterator(minField, maxField, startField, before);
+		return nativeIterator != null ? nativeIterator
+				: new IndexFieldIterator(minField, maxField, startField, before);
+	}
+
+	/**
+	 * Build the native index-row iterator for a scan, or null when the caller
+	 * should use the Java B-tree.
+	 * <p>
+	 * Only the unbounded forward scan reaches the kernel in M1. Bounded scans stay on
+	 * Java because the kernel seeks with byte bounds while Ghidra orders keys by
+	 * {@code Field.compareTo} and encodes signed values as plain two's-complement, so
+	 * a numeric bound is not a byte bound (for example the primary-key minimum of a
+	 * {@code LongField} encodes above every non-negative key). Every refused form is
+	 * counted, so the gap is visible in {@code unsupportedIterators()} instead of
+	 * hiding behind Java rows.
+	 *
+	 * @param minField minimum index value, or null for the absolute minimum
+	 * @param maxField maximum index value, or null for the absolute maximum
+	 * @param startField value the stream starts at, or null to start at minField
+	 * @param before true to start at startField inclusive, false to start after it
+	 * @return native iterator, or null to fall back to Java
+	 * @throws IOException if the kernel refuses the scan
+	 */
+	private DBFieldIterator nativeIndexIterator(Field minField, Field maxField, Field startField,
+			boolean before) throws IOException {
+		if (!NativeIndexFieldIterator.isEnabled()) {
+			return null;
+		}
+		// A variable-length indexed value (0x34) has no fixed-width key, so the kernel
+		// cannot place a bound on it yet: count it and leave the scan to Java.
+		if (indexKeyType.isVariableLength()) {
+			NativeIndexFieldIterator.recordUnsupported();
+			return null;
+		}
+		if (minField != null || maxField != null || startField != null || !before) {
+			NativeIndexFieldIterator.recordUnsupported();
+			return null;
+		}
+		try {
+			NativeRawKeyCursor cursor = NativeRawKeyCursor.open(db.getBufferMgr(),
+				indexTable.getRootBufferId(), indexKeyType.getFieldType(),
+				indexTable.getSchema().getVersion(), new byte[0], null, (byte) 0, null, (byte) 0,
+				false);
+			return new NativeIndexFieldIterator(indexKeyType, cursor);
+		}
+		catch (IOException | RuntimeException e) {
+			// The switch is on but the kernel cannot serve this table: count it and let
+			// the Java B-tree answer, exactly as with the switch off.
+			NativeIndexFieldIterator.recordFallback();
+			Msg.warn(this, "native index rows unavailable for " + indexTable.getName() + ": " +
+				e.getMessage());
+			return null;
+		}
 	}
 
 	/**

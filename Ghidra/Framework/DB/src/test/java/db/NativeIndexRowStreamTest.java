@@ -1,0 +1,266 @@
+/* ###
+ * IP: GHIDRA
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * 
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ * 
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package db;
+
+import static org.junit.Assert.*;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.*;
+
+import db.buffers.BufferMgr;
+import generic.test.AbstractGenericTest;
+
+/**
+ * Compares the kernel index row stream with the Java index iterator on the same database.
+ * <p>
+ * Every test builds one indexed table, then walks the same query twice: once with
+ * {@code ghidra.db.nativeL2IndexRow.enabled} off (rows come from the Java B-tree) and
+ * once with it on (rows come from the kernel page stream). The two row sequences must be
+ * identical, including the one-row-per-distinct-index-value rule of
+ * {@link FieldIndexTable.IndexFieldIterator}.
+ * <p>
+ * M1 serves forward scans of fixed-width index keys only. A variable-length index is
+ * counted and stays on Java, which keeps the Java behaviour exactly: the Java iterator
+ * refuses those columns too.
+ */
+public class NativeIndexRowStreamTest extends AbstractGenericTest {
+
+	private static final int BUFFER_SIZE = 256;
+	private static final int CACHE_SIZE = 4 * 1024 * 1024;
+
+	private static final String NATIVE_SWITCH = ChainedBufferNativeTest.NATIVE_SWITCH;
+	private static final String DLL_PROPERTY = ChainedBufferNativeTest.DLL_PROPERTY;
+
+	private static String savedSwitch;
+	private static String savedDll;
+
+	private DBHandle dbh;
+
+	/**
+	 * Turn the kernel on before the first buffer manager of this class is created, and
+	 * prove that the kernel and not a silent Java fallback answers the later queries.
+	 */
+	@BeforeClass
+	public static void enableNativeImplementation() {
+		savedSwitch = System.getProperty(NATIVE_SWITCH);
+		savedDll = System.getProperty(DLL_PROPERTY);
+
+		File dll = ChainedBufferNativeTest.findNativeDll();
+		Assume.assumeTrue("native kernel DLL not found - build and install it first", dll != null);
+
+		System.setProperty(NATIVE_SWITCH, "true");
+		System.setProperty(DLL_PROPERTY, dll.getAbsolutePath());
+	}
+
+	@AfterClass
+	public static void restoreProperties() {
+		restore(NATIVE_SWITCH, savedSwitch);
+		restore(DLL_PROPERTY, savedDll);
+	}
+
+	private static void restore(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		}
+		else {
+			System.setProperty(name, value);
+		}
+	}
+
+	@Before
+	public void setUp() throws IOException {
+		dbh = new DBHandle(BUFFER_SIZE, CACHE_SIZE);
+		BufferMgr bufferMgr = dbh.getBufferMgr();
+		assertTrue("native BufferMgr expected but handle is 0; check the DLL build id",
+			bufferMgr.getNativeHandle() != 0);
+		System.clearProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+	}
+
+	@After
+	public void tearDown() throws IOException {
+		System.clearProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+		if (dbh != null) {
+			dbh.close();
+		}
+	}
+
+	/* ==================== fixed-width index (0x33) ==================== */
+
+	/**
+	 * The kernel stream must return exactly the Java rows, in the same order, and count
+	 * only the rows it actually served - not the records it skipped while collapsing
+	 * duplicate index values.
+	 */
+	@Test
+	public void testIndexRowsMatchJavaIncludingDuplicates() throws IOException {
+		Table table = newIndexedLongTable("dup", 120, 40);
+
+		List<Long> javaRows = rows(table);
+		assertEquals("Java collapses equal index values", 40, javaRows.size());
+
+		long served = NativeIndexFieldIterator.servedRows();
+		List<Long> kernelRows = rowsWithKernel(table);
+
+		assertEquals(javaRows, kernelRows);
+		assertEquals("kernel must yield one row per distinct index value", 40,
+			NativeIndexFieldIterator.servedRows() - served);
+		assertEquals("no fallback for a fixed-width index", 0,
+			NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * Bounded scans stay on Java in M1 and are counted as unsupported. The kernel seeks
+	 * with byte bounds while Ghidra orders keys by {@code Field.compareTo} and encodes
+	 * signed values as plain two's-complement, so a numeric bound is not a byte bound.
+	 * The call must return exactly the Java rows and must not consume served rows.
+	 */
+	@Test
+	public void testRangeStaysOnJava() throws IOException {
+		Table table = newIndexedLongTable("range", 100, 100);
+
+		LongField min = new LongField(10);
+		LongField max = new LongField(19);
+
+		List<Long> javaRows = rangeRows(table, min, max);
+		assertEquals(10, javaRows.size());
+
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+
+		List<Long> kernelRows = rangeRowsWithKernel(table, min, max);
+		assertEquals(javaRows, kernelRows);
+		assertEquals(unsupportedBefore + 1, NativeIndexFieldIterator.unsupportedIterators());
+		assertEquals(servedBefore, NativeIndexFieldIterator.servedRows());
+		assertEquals(0, NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * Deletes must be visible to the kernel stream, because they only touch the Java
+	 * index table which the kernel reads.
+	 */
+	@Test
+	public void testIndexRowsFollowDeletes() throws IOException {
+		Table table = newIndexedLongTable("deletes", 60, 60);
+
+		long txId = dbh.startTransaction();
+		for (int value = 0; value < 60; value += 2) {
+			table.deleteRecord(1000L + value);
+		}
+		dbh.endTransaction(txId, true);
+
+		List<Long> javaRows = rows(table);
+		assertEquals(30, javaRows.size());
+		assertEquals(javaRows, rowsWithKernel(table));
+	}
+
+	/* ==================== variable-width index (0x34) ==================== */
+
+	/**
+	 * A variable-length indexed column is not a kernel scan in M1: the call must behave
+	 * exactly like Java (which refuses such columns) and be counted as unsupported.
+	 */
+	@Test
+	public void testVariableLengthIndexStaysOnJava() throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, "varlen", DBTestUtils.SINGLE_STRING, true,
+			false);
+		for (int i = 0; i < 5; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setString(0, "row-" + i);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+
+		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		try {
+			table.indexFieldIterator(0).hasNext();
+			fail("Java refuses variable-length index columns; the kernel path must not hide it");
+		}
+		catch (UnsupportedOperationException expected) {
+			// the same failure the Java iterator produces
+		}
+		assertEquals(1, NativeIndexFieldIterator.unsupportedIterators() - unsupported);
+		assertEquals("the kernel must not have served a variable-length row", 0,
+			NativeIndexFieldIterator.servedRows());
+	}
+
+	/* ==================== helpers ==================== */
+
+	/**
+	 * Create a long-key table whose one column is indexed, and insert records whose index
+	 * value repeats so that the duplicate collapsing is exercised.
+	 *
+	 * @param name table name
+	 * @param recordCount number of records to insert
+	 * @param distinctValues number of distinct index values to spread over the records
+	 * @return the table, committed
+	 * @throws IOException if the table cannot be created
+	 */
+	private Table newIndexedLongTable(String name, int recordCount, int distinctValues)
+			throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, name, DBTestUtils.SINGLE_LONG, true,
+			false);
+		for (int i = 0; i < recordCount; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setLongValue(0, i % distinctValues);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+		return table;
+	}
+
+	private List<Long> rows(Table table) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		return collect(table.indexFieldIterator(0));
+	}
+
+	private List<Long> rowsWithKernel(Table table) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		return collect(table.indexFieldIterator(0));
+	}
+
+	private List<Long> rangeRows(Table table, Field min, Field max) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		return collect(table.indexFieldIterator(min, max, true, 0));
+	}
+
+	private List<Long> rangeRowsWithKernel(Table table, Field min, Field max) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		return collect(table.indexFieldIterator(min, max, true, 0));
+	}
+
+	/**
+	 * The index iterator hands out the indexed value of each row, so the comparison is
+	 * on those values in visit order.
+	 *
+	 * @param iterator index field iterator
+	 * @return indexed values in visit order
+	 * @throws IOException if the iterator fails
+	 */
+	private static List<Long> collect(DBFieldIterator iterator) throws IOException {
+		List<Long> out = new ArrayList<>();
+		while (iterator.hasNext()) {
+			out.add(((LongField) iterator.next()).getLongValue());
+		}
+		return out;
+	}
+}
