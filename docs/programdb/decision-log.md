@@ -2826,8 +2826,108 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 
 ---
 
-### 编号占用登记（2026-12-09，本次合入 master）
+## DA97 `l2/code` 真正合入 master：合并提交、门禁复跑与 shell32 基线在 master 上复跑（2026-12-09）
 
-本次合入后 master 的 DA 号连续占用至 **`DA96`**：`DA89`/`DA90` 是 master 原有条目，`DA91`–`DA94` 由 `l2/code` 占用
-（三条决策 + 本条合并记录），`DA95`/`DA96` 为本分支两条原 `DA-待定` 的发号。跨分支引用一律用 master 号；引用分支历史条目时写明「分支本地号 → master 号」。
-后续分支请从 **`DA97`** 起。
+**日期**：2026-12-09　**裁决人**：本会话（按 `docs/superpowers/plans/2026-12-09-ls2-code-merge-master.md` 的「动作 1」之后续：把分支整体合回 master）
+**状态**：已落库。合并提交 **`5a8f15a87e`**，父 `24e4a748e8`（master）+ `a3e4f4d332`（`l2/code`），`--no-ff` 真合并。
+master 侧随后以 `--ff-only` 推进到该提交（master 无自有新提交，故未产生第二个合并点）。
+
+### 一、方向与规模
+
+83 个路径、**+21,151 / −65**，其中**非文档 25 个**（Java 16 / Rust 与头文件 9）：
+
+- Java：`NativeAddressMap`、`NativeCodeView`、`NativeCodeAdapter` 三个新类；`Table`（+19）、
+  `NativeTableStorage`（+14）、`CodeManager`（+258）、`CodeUnitDB`（+43）、`PrototypeManager`（+133）、
+  `AddressMapDB`（+315）。
+- 测试：`db.NativeAddressMapTest`、`db.NativeCodeViewTest`、`db.NativeCodeViewIsolationTest`、
+  `db.TableProjectionHandleTest`、`ghidra.program.database.code.CodeProjectionEquivalenceTest`、
+  `CodeProjectionRowEquivalenceTest`、`ghidra.program.database.map.AddressMapNativeDifferentialTest`。
+- Rust：`src/db/{address_map,code,ffi_address_map,ffi_code}.rs`、`mod.rs`（24 个 `pub mod`）、
+  `tests/{abi_declarations,code_row_codec}.rs`、`include/ghidra_native_db.h`（+232）、`build.gradle`（+2）。
+- 文档：DA91–DA96 六条决策、`l2-native-abi-inventory.md`、`l2-slice-code-{design,survey}.md`、
+  `uc-c1-address-map-implementation.md`、两份 `plans/`、8 个 `tools/` 脚本、5 组 `evidence/`。
+
+master 侧带进分支的内容（`git diff --name-only l2/code HEAD` 只有文档，**代码侧与 `l2/code` 完全相同**）：
+`STAGE-INDEX.md`、`decision-log.md`（DA89/DA90）、`design/l2-slice-code.md`（§0 收窄表）、
+`rust-core-boundary-contract.md`（§10.1 前置依赖段）、`plans/2026-12-08-l2-parallel-readiness.md`。
+
+### 二、四个冲突文件的解法
+
+计划预判「只有 `decision-log.md` 一个冲突」，实测是**四个**（`git merge-tree` 预检已独立复现，
+不是操作失误）。统一原则：**master 的裁定语义优先，分支的事实追加在后**。
+
+| 文件 | 冲突性质 | 解法 |
+|---|---|---|
+| `decision-log.md` | 两侧在同一锚点后各追加一段 | master 侧 `DA89`/`DA90` 在前，分支侧 `DA91`–`DA96` 在后；`DA94` 的改号表补第三跳 |
+| `STAGE-INDEX.md` | 分支主张「`LS-2` 按提案看待」 | 该主张已被 master 的 `DA89`（DA87 作废）+ `DA90`（收窄立项）取代，**取 master 侧**；追加「§10.2 已随本次合并进 master」 |
+| `design/l2-slice-code.md` | 两侧都写「已立项（DA90）」但口径不同 | 合为一句，指向 §0 收窄裁定表（随合并从 master 带入，已实测落盘） |
+| `rust-core-boundary-contract.md` | **不是真冲突**：master 给 §10.1 加尾段、分支新增整个 §10.2 | 两段都留（master 在前）；§10.2 状态由「**提案**」改为「已立项（DA90，范围收窄）」，条款裁定归 `DA96` |
+
+解冲突后自检：`git grep -n -E '^(<<<<<<< |>>>>>>> )'` 全仓 0 命中；`decision-log.md` 68 个
+DA 标题**无重号**（DA97 尚未加入）；`STAGE-INDEX.md` 257 行。
+
+### 三、门禁复跑（在 master 树上，合并提交之后）
+
+| 项 | 结果 |
+|---|---|
+| `gradlew :DB:jar :SoftwareModeling:jar --offline --no-daemon` | exit 0，79 s；`cargo exit=0` |
+| DLL | `ghidra_native.dll` 1,356,288 B，`sha256=0ce4870a4336d6de3d1e3712b58600df149f0efdc6d6a4afd700270839d4b45c` |
+| `cargo test --release` | exit 0，25 s；**523 passed / 0 failed / 0 ignored**（10 条 `test result:` 行） |
+| `:DB:test`（`native-code.init.gradle`） | exit 0；`NativeAddressMapTest` 11、`NativeCodeViewTest` 10、`TableProjectionHandleTest` 2、`NativeCodeViewIsolationTest` 1 |
+| `:Base:test` | exit 0；`CodeProjectionEquivalenceTest` 1、`CodeProjectionRowEquivalenceTest` 8、`AddressMapNativeDifferentialTest` 2 |
+| JUnit XML 聚合 | `files=7 tests=35 failures=0 errors=0 skipped=0` |
+| `verify-code-m1.ps1 -Repo D:\prog\github\ghidra` | 6 行 `PASS` + `RESULT PASS`（含 `header-export-count: 24 declarations = 24 exports`、`abi-append-only`） |
+
+**假绿排查**：`native address map ACTIVE`、`L0 native buffer manager ACTIVE`、`L1 native table ACTIVE`
+三条在日志里都出现且 `abi=0x10001`，DLL 路径指向本树 `Ghidra\Framework\DB\build\os\win_x86_64\`；
+`native-code.init.gradle:38` 的 `ghidra.db.nativeAddressMap.enabled=true` 在位，
+故 `db.NativeAddressMapTest` 的 11 例与 `AddressMapNativeDifferentialTest` 的 2 例**是执行过的**，
+不是 `Assume` 自跳过（这正是 `d86745f285` 修掉的那个假绿）。
+
+### 四、shell32 基线在 master 上复跑
+
+命令：`run-l2-baseline-pair.ps1 -Corpus C:\Windows\System32\shell32.dll -Repo D:\prog\github\ghidra -SkipBuild`，
+198 s，exit 0。证据目录 `docs/programdb/evidence/l2-baseline/20261209-master-merge-shell32/`。
+
+| 表 | 判定 | count | keyfnv | bodyfnv |
+|---|---|---:|---|---|
+| `Instructions` | `SAME` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Data` | `SAME` | 80826 | `112554ccc4c8ba59` | `39ee9ba72a316d94` |
+| `Comments` | `SAME` | 8564 | `e38455094adbf8c0` | `9faeb123723bfb48` |
+| `Prototypes` | `SAME` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Symbols` | `SAME` | 36509 | `4acc9b7d77267414` | `e25f1ec11645d96c` |
+| `Function Data` | `SAME` | 32134 | `f6e7050610aa003f` | `6dd0f439669ac0d1` |
+
+`tables=6 mismatches=0 verdict=PASS`。**六行与 `20261209-postfix-shell32/`（同语料 8,306,176 B）
+逐行完全相同**（`Compare-Object` 空集）——即合并没有改变任何一张表的摘要。
+
+两腿 ACTIVE 证据：native 腿有 `L0`/`L1` native ACTIVE 行且 `fallback` 匹配 0；java 腿 native-ACTIVE 行 0。
+
+### 五、对 `DA94` 标题的更正（不重写其正文）
+
+`DA94` 的标题写作「`l2/code` 合入 master」，但其正文记的合并提交 `d4181e5c6b` 的父是
+`affd6ef25d` + `f8d496bb73`，方向是 **master 合入 `l2/code`**（计划 §4 也明写「不把 `l2/code` 合回
+master（那是动作 2 之后的事）」）。故 `DA94` 的标题与事实方向相反，**本条才是 `l2/code` 合入 master**。
+
+处理：不改 `DA94` 正文（它记的改号、复跑与证据都是真的，只有标题的方向词错），
+在本条登记更正。跨分支引用 `DA94` 时按「master → `l2/code` 方向的那次合并」理解。
+
+### 六、不改变什么
+
+- 不改 `STAGE-INDEX.md` 的任何状态单元格（规则：状态列只在 master 改；本轮 master 是**接收方**，
+  状态列的更新属于 `DA89`/`DA90` 已做的工作，本条只追加证据指针）。
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h` 的既有小节顺序（`verify-code-m1.ps1`
+  的 `abi-append-only` 项已证明追加式）。
+- 不动 `l2/mem` 树；不定义「n≥8 容忍口径」；不做 `LS-2` 的 M2 实现（`plans/2026-12-09-ls2-code-m2-writes.md`
+  已随本次合并进入 master，是下一片的事）。
+- `Table.rebuild()` 的 maxKey 方向仍按 `DA93` 只登记不修。
+
+
+---
+
+### 编号占用登记（2026-12-09，`l2/code` 合入 master 之后）
+
+master 的 DA 号连续占用至 **`DA97`**：`DA89`/`DA90` 为 master 原有条目，`DA91`–`DA93` 是分支三条决策，
+`DA94` 记 master → `l2/code` 的那次合并，`DA95`/`DA96` 是分支两条原 `DA-待定`，`DA97` 为本条
+（`l2/code` → master）。跨分支引用一律用 master 号；引用分支历史条目时写明「分支本地号 → master 号」。
+后续分支请从 **`DA98`** 起。
