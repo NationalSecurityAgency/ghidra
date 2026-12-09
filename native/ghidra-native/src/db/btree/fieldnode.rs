@@ -213,6 +213,22 @@ impl<'a> FieldLeaf<'a> {
         })
     }
 
+    /// Bytes of an inline body; `None` when the record lives in a ChainedBuffer.
+    pub(crate) fn inline_body(&self, index: usize) -> Result<Option<&'a [u8]>, i32> {
+        match self.record(index)? {
+            RecordSlot::Indirect { .. } => Ok(None),
+            RecordSlot::Inline { offset, length } => {
+                let end = offset
+                    .checked_add(length)
+                    .ok_or_else(|| internal("record offset overflow"))?;
+                self.bytes
+                    .get(offset..end)
+                    .map(Some)
+                    .ok_or_else(|| internal("record exceeds node buffer"))
+            }
+        }
+    }
+
     /// Body length for an inline record: it ends where the previous record starts, or at
     /// the end of the buffer for index 0.
     fn inline_length(&self, index: usize) -> Result<usize, i32> {
