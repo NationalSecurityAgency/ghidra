@@ -712,6 +712,64 @@ pub struct OracleDigest {
     pub body_fnv: u64,
 }
 
+/// Where an oracle file came from: the database file it was produced from.
+///
+/// Digests are only comparable inside one database file. Two imports of the same corpus
+/// are different files -- any row whose key or body embeds a wall-clock value differs
+/// between them -- so an oracle checked against the wrong database reports failures that
+/// look like reader bugs. Recording the file identity in the oracle turns that mistake
+/// into a refusal instead of a red gate.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct OracleProvenance {
+    /// `basename=` of the database the oracle describes.
+    pub db: Option<String>,
+    /// `bytes=`: the file length. `dbdump --verify` checks it without hashing the file.
+    pub bytes: Option<u64>,
+    /// `sha256=`: echoed by `dbdump --verify`; the orchestrating script compares it.
+    pub sha256: Option<String>,
+    /// `fnv=`: FNV-1a 64 of the whole file. `dbdump --verify` recomputes it, so two
+    /// imports of the same corpus are told apart even when their lengths are equal.
+    pub fnv: Option<u64>,
+}
+
+/// Read the `# db …` provenance header of an oracle file.
+///
+/// The header is optional: an oracle written before 2026-12-10 has none, and
+/// `dbdump --verify` then warns instead of refusing.
+pub fn parse_oracle_provenance(text: &str) -> Result<OracleProvenance, String> {
+    let mut prov = OracleProvenance::default();
+    for (number, line) in text.lines().enumerate() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix("# db ") else {
+            continue;
+        };
+        for field in rest.split_whitespace() {
+            let Some((key, value)) = field.split_once('=') else {
+                return Err(format!(
+                    "oracle line {}: provenance field without '=': {field}",
+                    number + 1
+                ));
+            };
+            match key {
+                "basename" => prov.db = Some(value.to_string()),
+                "bytes" => {
+                    prov.bytes = Some(value.parse().map_err(|_| {
+                        format!("oracle line {}: bad provenance bytes {value}", number + 1)
+                    })?)
+                }
+                "sha256" => prov.sha256 = Some(value.to_string()),
+                "fnv" => {
+                    prov.fnv = Some(u64::from_str_radix(value, 16).map_err(|_| {
+                        format!("oracle line {}: bad provenance fnv {value}", number + 1)
+                    })?)
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(prov)
+}
+
 /// Parse the oracle text `DIGEST <name> count=<n> keyfnv=<hex> bodyfnv=<hex>`.
 ///
 /// `Long.toHexString` does not zero-pad, so a hash starting with 0 arrives one to sixteen
@@ -724,6 +782,13 @@ pub fn parse_oracle_digest(text: &str) -> Result<Vec<OracleDigest>, String> {
     for (number, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
+            continue;
+        }
+        // A provenance header (`# db basename=… bytes=… sha256=…`, written by
+        // `tools/verify-rawkey-read.ps1`) is not a digest; `parse_oracle_provenance`
+        // reads it. Any other `#` line is a comment, and a comment never makes the
+        // gate pass.
+        if line.starts_with('#') {
             continue;
         }
         // `dbdump` writes its own progress lines to stderr; a user who redirects `2>&1`
@@ -974,5 +1039,46 @@ mod tests {
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].name, "Symbols#0");
         assert_eq!(parsed[0].count, 3);
+    }
+}
+
+#[cfg(test)]
+mod provenance_tests {
+    use super::{parse_oracle_digest, parse_oracle_provenance};
+
+    const HEADER: &str = "# db basename=db.1.gbf bytes=19922944 fnv=f6c7a05c990238c5 sha256=A432278C produced=2026-12-10";
+    const DIGEST: &str =
+        "DIGEST Bookmarks0#0 count=8 keyfnv=c788b1236380f1f5 bodyfnv=cbf29ce484222325";
+
+    #[test]
+    fn provenance_header_is_not_read_as_a_digest() {
+        let text = format!("{HEADER}\r\n{DIGEST}\r\n");
+        let prov = parse_oracle_provenance(&text).expect("header parses");
+        assert_eq!(prov.db.as_deref(), Some("db.1.gbf"));
+        assert_eq!(prov.bytes, Some(19_922_944));
+        assert_eq!(prov.sha256.as_deref(), Some("A432278C"));
+        assert_eq!(prov.fnv, Some(0xf6c7_a05c_9902_38c5));
+        let digests = parse_oracle_digest(&text).expect("digest line still parses");
+        assert_eq!(digests.len(), 1);
+        assert_eq!(digests[0].name, "Bookmarks0#0");
+    }
+
+    #[test]
+    fn oracle_without_a_header_has_no_provenance() {
+        let text = format!("{DIGEST}\r\n");
+        assert_eq!(parse_oracle_provenance(&text).unwrap().bytes, None);
+        assert_eq!(parse_oracle_digest(&text).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_plain_comment_line_is_skipped_without_being_a_digest() {
+        let text = format!("# generated by tools/verify-rawkey-read.ps1\r\n{DIGEST}\r\n");
+        assert_eq!(parse_oracle_digest(&text).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_provenance_field_without_value_is_refused() {
+        let text = format!("# db basename db.1.gbf\r\n{DIGEST}\r\n");
+        assert!(parse_oracle_provenance(&text).is_err());
     }
 }

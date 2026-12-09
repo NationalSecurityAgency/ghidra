@@ -1,0 +1,31 @@
+# 负向验证：oracle 只能核它记录的那份库（2026-12-10）
+
+## 1) 同长度、改动一个字节的副本（长度一样 ⇒ 拒绝对的是 fnv，不是 bytes）
+command: dbdump.exe .scratch\tampered.gbf --verify docs\programdb\evidence\ls4-m1\20261210-rawkey-oracle-provenance\rawkey-oracle.txt
+stderr: dbdump: 100 tables in .scratch\tampered.gbf, usable page bytes 16379
+
+dbdump: oracle docs\programdb\evidence\ls4-m1\20261210-rawkey-oracle-provenance\rawkey-oracle.txt was produced from a 
+different database (19922944 bytes, sha256 A432278C8E74B93C146DC91F552324ED03AB2DB7CA90AEB3A6F31E8E09A8A4EF), but
+.scratch\tampered.gbf is 19922944 bytes. Digests from two different database files are not comparable -- some tables
+store wall-clock values in their keys -- so regenerate the oracle from this file.
+exit: 1
+
+## 2) 另一份库（native 引擎库，长度 19890176）
+command: dbdump.exe build\l2-baseline\baseline-native\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify docs\programdb\evidence\ls4-m1\20261210-rawkey-oracle-provenance\rawkey-oracle.txt
+stderr: dbdump: 100 tables in build\l2-baseline\baseline-native\project\p.rep\idata\00\~00000000.db\db.1.gbf,
+usable page bytes 16379
+
+dbdump: oracle docs\programdb\evidence\ls4-m1\20261210-rawkey-oracle-provenance\rawkey-oracle.txt was produced from a 
+different database (19922944 bytes, sha256 A432278C8E74B93C146DC91F552324ED03AB2DB7CA90AEB3A6F31E8E09A8A4EF), but
+build\l2-baseline\baseline-native\project\p.rep\idata\00\~00000000.db\db.1.gbf is 19890176 bytes. Digests from two
+different database files are not comparable -- some tables store wall-clock values in their keys -- so regenerate the
+oracle from this file.
+exit: 1
+
+## 3) 同一份库（对照，应被接受）
+command: dbdump.exe build\l2-baseline\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify docs\programdb\evidence\ls4-m1\20261210-rawkey-oracle-provenance\rawkey-oracle.txt
+（摘要行 34 条略）
+ORACLE db=db.1.gbf bytes=19922944 fnv=f6c7a05c990238c5
+sha256=A432278C8E74B93C146DC91F552324ED03AB2DB7CA90AEB3A6F31E8E09A8A4EF
+RESULT: PASS
+exit: 0

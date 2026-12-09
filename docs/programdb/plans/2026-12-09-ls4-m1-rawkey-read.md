@@ -351,6 +351,33 @@ impl Database {
   RESULT PASS`；`cargo test --offline` 全绿（Rust 代码自 `72068f4340` 起未再改动）；
   npp 基线库 `dbdump --list` 100 表 `reader=ok`、`--verify` `RESULT: PASS`。
 
+### Task 8：oracle 与数据库文件的绑定（证据卫生，2026-12-10）
+
+**状态：✔ 已实施（2026-12-10）**
+
+**问题**：摘要只在**同一个库文件**内可比。同一语料重导一次就是另一个文件；键里带墙钟值的表会跟着变
+（本项目实测 `Composite Data Types#8`、`Enumeration Data Types#5`）。把新库拿去核旧 oracle 会得到
+两行 `FAIL`，看上去像读者缺陷 —— 2026-12-09 那一轮真的踩了，还为此怀疑过「变长键页布局」多花一轮排查。
+人工记住「要用同一个库」不算工程手段，所以把它变成工具行为。
+
+**修法（三层，缺一层就会漏）**：
+
+1. `dbdump <db> --identity` 打印 `IDENTITY basename=<name> bytes=<n> fnv=<hex16>`。`fnv` 是全文件
+   FNV-1a 64（顺序读一遍）；只比长度不够 —— 同语料重导后长度不变，内容变了。
+2. `verify-rawkey-read.ps1` / `verify-nojvm-read.ps1` 把这一行改写成 oracle 首行
+   `# db basename=… bytes=… fnv=… sha256=… produced=… by=…`（`sha256` 由脚本自己算，同时写进 `verify.txt`）。
+3. `dbdump --verify` 先读这个头（`parse_oracle_provenance`），**在比对任何摘要之前**核对 `bytes` + `fnv`：
+   不符即报 `oracle … was produced from a different database …` 并以非零码退出，**不产出** `VERIFY … FAIL` 行，
+   从而不会把「拿错库」误读成「读错了行」。头部缺失（2026-12-10 之前的 oracle）只警告、不拒绝，保持向后兼容；
+   脚本另外断言 dbdump 回显了同一个 `sha256`，防止旧版 `dbdump` 静默跳过检查。
+
+**已知边界（写成文字，不靠记忆）**：`Composite Data Types#8`、`Enumeration Data Types#5` 的键含墙钟值，
+两次导入之间不可逐字节比较；同一个库里读两遍当然相同。这不是内核缺陷，也不该被当作偶发噪声。
+
+**证据**：`docs/programdb/evidence/ls4-m1/20261210-rawkey-oracle-provenance/`（`rawkey-oracle.txt`、
+`verify.txt`、`report.md`）。同一库：`RESULT: PASS`；把同一份 oracle 指向另一份库、或只改动一个字节的副本，
+`dbdump` 直接拒绝并说明原因。
+
 ## 5. 风险与停车条件
 
 - **体长靠偏移差**：定宽叶 6 与变长叶 4 都假设记录体在节点内连续存放。若某表 digest 只在体长上不符、
@@ -367,6 +394,8 @@ impl Database {
 ## 6. 验收（整片）
 
 1. `cargo test --offline` 全绿；`check-header-exports.ps1` → `declarations=173 exports=173 RESULT PASS`。
-2. npp 基线库：`dbdump --list` 100 表全 `reader=ok`；`dbdump --verify <oracle>` → `RESULT: PASS`。
+2. npp 基线库：`dbdump --list` 100 表全 `reader=ok`；`dbdump --verify <oracle>` → `RESULT: PASS`；
+   且 oracle 首行声明的 `bytes`/`fnv` 必须与被核的库文件一致（Task 8：跨库对拍是无效证据，
+   `dbdump` 会拒绝执行而不是给出 `FAIL`）。
 3. 既有 long-key 行为零回归（`tests/oracle_verify.rs`、`tests/mem_rows_no_jvm.rs` 原断言不动）。
 4. 契约 §10.1 与 DA91 落地；`STAGE-INDEX` 指向本计划与证据目录。

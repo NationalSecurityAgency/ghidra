@@ -202,6 +202,9 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
   4. `getBaseAddresses(forceRead=false)` 的缓存语义保持：`recordCount` 变化时必须重读；
   5. **索引流差分**：同一 `AddressSetView` 下，索引字段序列与主键序列逐条相同（新判据，
      因 §1.1 证明 `M1` 的真实成本在索引 backing table，不在两表行读）。
+  6. **证据同库**：`dbdump --verify` 的 oracle 首行须记 `bytes`/`fnv`/`sha256`，且与被核库一致；
+     跨库对拍一律无效 —— 键含墙钟值的表（`Composite Data Types#8`、`Enumeration Data Types#5`）
+     两次导入之间必然不同，`dbdump` 会拒绝而不是报 `FAIL`（`LS-4` M1 Task 8，2026-12-10）。
 
 ### 4.2 `M2` 写路径
 
@@ -288,3 +291,5 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 | 表构成（key 类型分布） | `dbdump --list` 原始输出：`20261209-n8/npp-n9/tables.txt`（100 张）、`20261209-n8/shell32-n1/tables.txt`（108 张）；分布见 §1.1③ |
 | 迭代器/`AddressMapDB` 只读勘定 | 本文件 §1.1（行号即证据；只读，未改产品代码） |
 | 片范围同源基数 | `docs/programdb/evidence/l2-code/20261208-scope/` |
+| `LS-4` M1 oracle（已绑定库指纹） | `docs/programdb/evidence/ls4-m1/20261210-rawkey-oracle-provenance/` |
+| `LS-4` M1 oracle（首轮，未绑指纹，仅对该库有效） | `docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/` |

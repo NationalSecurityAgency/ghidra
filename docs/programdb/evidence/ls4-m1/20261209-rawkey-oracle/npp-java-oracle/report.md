@@ -83,3 +83,11 @@
 - 未覆盖：`shell32.dll` 语料（本片只跑 npp；shell32 的基线库在本机尚未按同一套 pair 重生成）；
   索引写入路径（本片只读）；`getName()` 之外的 `Range Map` 变体只按现有 31 张主表取样。
 - 判定边界：本证据只说明「内核读出的键字节与 Java 一致」，不说明索引在写路径上的正确性。
+## 后注（2026-12-10）
+
+- 本文件的数字（34 表 / 90,007 键 / 全 PASS）在生成时成立：当时库 SHA256 为 `15B1C41A…`。
+- 2026-12-09 23:54 的 L2 基线重建把该库换成了 `A432278C…`（同语料、同长度、不同内容）。
+  用本目录的 oracle 去核新库会出现 2 行 `FAIL`（`Composite Data Types#8`、`Enumeration Data Types#5`，
+  键含墙钟值）——那是跨库对拍，不是读者缺陷。本目录的 oracle 只对 `15B1C41A…` 那份文件有效。
+- 自 2026-12-10 起，oracle 首行记录 `bytes`/`fnv`/`sha256`，`dbdump --verify` 先核对再比对，
+  拿错库直接拒绝。新证据：`docs/programdb/evidence/ls4-m1/20261210-rawkey-oracle-provenance/`。
