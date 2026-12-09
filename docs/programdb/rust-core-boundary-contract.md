@@ -256,6 +256,11 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 4. **缓存失效信号**：`Address Map` 的表级 `recordCount` 变化必须可被 Java 侧观察到，
    以维持 `getBaseAddresses(forceRead=false)` 的现有语义（现行 `gn_table_get_statistics` 只给
    node/buffer 计数，没有行数）。
+   **形态已定（2026-12-09 追加，用户选 b）**：新增结构 `gn_table_shape`（五个节点计数字段 + `int64_t record_count`）
+   与新增导出 `gn_table_get_shape`；`gn_table_statistics` 及其结构体**逐字节不变**（append-only ABI）。
+   义务：①`record_count` 是**行数**（Java `Table.getRecordCount()` 的口径），不是叶子数；②每次调用反映
+   调用时刻的已提交状态（树不存行计数器，实现是叶子全遍历，代价 O(行数)，与既有 `statistics` 一次遍历同时给出）；
+   ③行内增删（同叶子内）也必须让该数变化 —— 这是它区别于 `record_node_count` 的唯一理由。
 5. **索引 backing table 的 reader**（2026-12-09 追加，`LS-4` 与 `LS-3` 共用前置）：
    必须能打开 key 类型 `0x33`/`0x34`/`0x36` 的表并读其 `(indexValue, primaryKey)` 流；
    现行 `reader_can_open` 要求 `key_type == 3`，npp `-noanalysis` 工程 100 张表里 51 张因此打不开，

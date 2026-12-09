@@ -3570,6 +3570,56 @@ mod statistics {
         tree.assert_consistent(true);
     }
 
+    /// `gn_table_get_shape` answers "how many rows", which the node counters in
+    /// `assert_stats` cannot: three leaves of two keys each is six rows, not three
+    /// record nodes. One traversal produces both answers (`LS-4` 缺口②).
+    #[test]
+    fn shape_counts_rows_across_leaves_while_statistics_count_nodes() {
+        let tree = Tree::fixed(&[&[-8, -4], &[0, 10], &[20, 99]]);
+        let (stats, rows) = engine::shape(tree.table).expect("tree shape");
+        assert_eq!(rows, 6, "three leaves of two keys each");
+        assert_eq!(stats.record_node_count, 3, "three leaves, not six rows");
+        assert_eq!(
+            (
+                stats.buffer_count,
+                stats.size,
+                stats.interior_node_count,
+                stats.chained_buffer_count
+            ),
+            (4, 4076, 1, 0),
+            "shape reports the same node counters as statistics"
+        );
+        tree.assert_no_pins();
+    }
+
+    /// The signal Java compares is the row count itself, so it has to move with
+    /// every insert and delete, including inside a single leaf (where every node
+    /// counter stays put).
+    #[test]
+    fn shape_row_count_follows_insert_and_delete_inside_one_leaf() {
+        let mut tree = Tree::variable();
+        assert_eq!(
+            engine::shape(tree.table).expect("empty shape").1,
+            0,
+            "an empty tree has no rows"
+        );
+        for key in 1..=3 {
+            tree.put(key, &patterned(8, key as u8));
+        }
+        let (stats, rows) = engine::shape(tree.table).expect("after inserts");
+        assert_eq!(rows, 3);
+        assert_eq!(stats.record_node_count, 1, "still one leaf");
+
+        assert_eq!(engine::delete_key(tree.table, 2).expect("delete").1, true);
+        let (stats, rows) = engine::shape(tree.table).expect("after delete");
+        assert_eq!(rows, 2, "the deleted row is gone from the count");
+        assert_eq!(
+            stats.record_node_count, 1,
+            "the node counter is blind to a row disappearing inside a leaf"
+        );
+        tree.assert_no_pins();
+    }
+
     #[test]
     fn indirect_statistics_count_every_chained_buffer_slot() {
         let mut tree = Tree::variable();

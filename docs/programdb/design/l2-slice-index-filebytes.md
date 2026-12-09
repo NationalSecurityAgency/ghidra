@@ -271,7 +271,7 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 | # | 缺口 | 现状（实测） | 最小义务 |
 |---|---|---|---|
 | ① | **索引 backing table reader**（key 类型 `0x33`/`0x34`/`0x36`） | `native_reader.rs:125-129` 要求 `key_type == 3` ⇒ npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1） | 能打开并读这些表：`(indexValue, primaryKey)` 二元组的**双向**有序流；列序与 `db.IndexField`/`LegacyIndexField` 编码逐字节一致 |
-| ② | **`recordCount` 观测信号** | `gn_table_get_statistics`（`ghidra_native_db.h:958`）只给 node/buffer 计数，无行数 | `ADDRESS MAP` 的行数查询，且跨事务可见（`getBaseAddresses(false)` 依赖它） |
+| ② | **`recordCount` 观测信号** | `gn_table_get_statistics`（`ghidra_native_db.h:958`）只给 node/buffer 计数，无行数（`record_node_count` 数是叶子数：同一叶子内加/删一行，五个字段全不变）。**✔ 2026-12-09 已补**：新增结构 `gn_table_shape` + 导出 `gn_table_get_shape`（`gn_table_statistics` 逐字节不变，append-only）；行数由**一次叶子全遍历**与既有统计同时给出（`btree/stats.rs` 的 `walk`），每次调用反映已提交状态 | `ADDRESS MAP` 的行数查询，且跨事务可见（`getBaseAddresses(false)` 依赖它）—— 内核侧已满足；Java 侧绑定留到本片 `M1` 立项后（当前无人消费，故不在本提交里加 Java 面） |
 | ③ | **已实现但未声明的导出**（原记 3 条） | ~~`gn_table_first_key_in_range`（`ffi_table.rs:1381`）、`gn_table_last_key_in_range`（`:1420`）、`gn_table_iter_open_anchored`（`:1468`）~~ **✔ 2026-12-09 已补**：逐条对账发现共 **12 条**漏声明（上述 3 条 + `gn_bmgr_{get_shared_handles,create_buffer_view,pin_buffer,unpin_buffer}` + `gn_chained_{append,set_size,split,shape,tables}` + `gn_native_ping`），已声明进 `ghidra_native_db.h`（`c4f84e1935`，158→170 条），对账脚本 `docs/programdb/tools/check-header-exports.ps1` 实测 170=170 `RESULT PASS` | 声明进 `ghidra_native_db.h`（否则 Java 侧不能合法使用，`M1` 判据 5 的前置）—— 已满足 |
 | ④ | **`ADDRESS MAP` / `File Bytes` 的行原语** | 通用 `gn_table_*` 已够用（read_at/read_window/iter_*），两表 key 类型都是 `0x03` | 无需新增；本片只需按 §3③ 的列编码复用既有面 |
 

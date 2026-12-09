@@ -1011,6 +1011,29 @@ GN_API int32_t gn_chained_tables(gn_handle bm, int32_t buffer_id, int32_t *dst,
  * illegal argument. Declared late only because nothing but the smoke test calls it. */
 GN_API int32_t gn_native_ping(int32_t seed, int32_t *out_echo);
 
+/* LS-4 缺口② (2026-12-09): the row count as a cache-invalidation signal.
+ *
+ * `gn_table_statistics` cannot carry it: `record_node_count` counts leaves, so a
+ * row added inside an existing leaf changes no field. Java's
+ * `getBaseAddresses(forceRead = false)` compares `Table.getRecordCount()`, which
+ * counts rows. Append-only: the struct above and its export are untouched; this is
+ * a new type and a new symbol, so an old caller keeps its old layout.
+ *
+ * Layout: five `int32_t` counters, then `int64_t record_count` at offset 24 (the
+ * 8-byte alignment is part of the ABI). The count is a full traversal of the
+ * leaves - the tree stores no row counter - and reflects committed state at the
+ * moment of the call, which is what makes it usable as an invalidation signal. */
+typedef struct gn_table_shape {
+    int32_t buffer_count;
+    int32_t size;
+    int32_t interior_node_count;
+    int32_t record_node_count;
+    int32_t chained_buffer_count;
+    int64_t record_count; /* rows reachable from the root; 0 for an empty table */
+} gn_table_shape;
+
+GN_API int32_t gn_table_get_shape(gn_handle table, gn_table_shape *out_shape);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

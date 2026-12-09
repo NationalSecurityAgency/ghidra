@@ -55,6 +55,23 @@ pub struct GnTableStatistics {
     pub chained_buffer_count: i32,
 }
 
+/// Value of `gn_table_get_shape` (`LS-4` 缺口②): the same five node counters plus
+/// the row count Java needs as a cache-invalidation signal.
+///
+/// `record_count` is `i64` because `db.Table.getRecordCount()` is a `long`; the
+/// field sits after five `i32`s, so it lands at offset 24 with the 8-byte
+/// alignment the other side must reproduce.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GnTableShape {
+    pub buffer_count: i32,
+    pub size: i32,
+    pub interior_node_count: i32,
+    pub record_node_count: i32,
+    pub chained_buffer_count: i32,
+    pub record_count: i64,
+}
+
 fn parse_direction(direction: u8) -> Result<Direction, i32> {
     match direction {
         0 => Ok(Direction::Forward),
@@ -1604,6 +1621,56 @@ pub extern "C" fn gn_table_get_statistics(table: u64, out_stats: *mut GnTableSta
     })
 }
 
+/// Node statistics **plus the row count** (`LS-4` 缺口②, contract §10.1 item 4).
+///
+/// `gn_table_get_statistics` cannot serve as a cache-invalidation signal: its
+/// `record_node_count` counts leaves, so adding or deleting a row inside one leaf
+/// leaves every field unchanged. Java's `getBaseAddresses(forceRead = false)`
+/// compares `Table.getRecordCount()`, which is rows, so that number needs its own
+/// export. A new struct keeps the old one byte-identical (append-only ABI).
+///
+/// The answer is a full traversal of the leaves: the tree carries no row counter,
+/// and a row inserted by any writer is visible to the next call because nothing
+/// is cached between calls.
+#[no_mangle]
+pub extern "C" fn gn_table_get_shape(table: u64, out_shape: *mut GnTableShape) -> i32 {
+    ffi_body!({
+        let out_shape = match require_out(out_shape) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe { *out_shape = GnTableShape::default() };
+        match table::shape(table) {
+            Ok((
+                Stats {
+                    buffer_count,
+                    size,
+                    interior_node_count,
+                    record_node_count,
+                    chained_buffer_count,
+                },
+                record_count,
+            )) => {
+                unsafe {
+                    *out_shape = GnTableShape {
+                        buffer_count,
+                        size,
+                        interior_node_count,
+                        record_node_count,
+                        chained_buffer_count,
+                        record_count,
+                    };
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
 /// Structural self-check (§7.3).
 ///
 /// A cancelled monitor reports `GN_E_CANCELLED` and writes no verdict; a failed
@@ -2285,6 +2352,71 @@ mod tests {
         assert_eq!(
             gn_table_is_consistent(table, std::ptr::null(), std::ptr::null_mut()),
             GN_E_ILLEGAL_ARG
+        );
+
+        assert_eq!(gn_table_dispose(table), GN_OK);
+        assert_eq!(super::super::ffi_bmgr::gn_bmgr_dispose(bm), GN_OK);
+    }
+
+    /// `gn_table_get_shape` is the row-level invalidation signal: the five
+    /// counters agree with `gn_table_get_statistics`, and `record_count` moves
+    /// with inserts and deletes (`LS-4` 缺口②, contract §10.1 item 4).
+    #[test]
+    fn shape_reports_row_count_next_to_node_statistics() {
+        let bm = open_bmgr();
+        let table = open_table(bm, -1, &[4]);
+
+        let mut shape = GnTableShape {
+            buffer_count: -1,
+            size: -1,
+            interior_node_count: -1,
+            record_node_count: -1,
+            chained_buffer_count: -1,
+            record_count: -1,
+        };
+        assert_eq!(gn_table_get_shape(table, &mut shape), GN_OK);
+        assert_eq!(shape.record_count, 0, "an empty table has no rows");
+
+        assert_eq!(put(table, 1, b"abc").0, GN_OK);
+        assert_eq!(put(table, 2, b"def").0, GN_OK);
+        assert_eq!(gn_table_get_shape(table, &mut shape), GN_OK);
+        assert_eq!(shape.record_count, 2);
+
+        let mut stats = GnTableStatistics::default();
+        assert_eq!(gn_table_get_statistics(table, &mut stats), GN_OK);
+        assert_eq!(
+            (
+                shape.buffer_count,
+                shape.size,
+                shape.interior_node_count,
+                shape.record_node_count,
+                shape.chained_buffer_count
+            ),
+            (
+                stats.buffer_count,
+                stats.size,
+                stats.interior_node_count,
+                stats.record_node_count,
+                stats.chained_buffer_count
+            ),
+            "the counters are the same answer as gn_table_get_statistics"
+        );
+
+        let mut root = 0i32;
+        let mut deleted = 0u8;
+        assert_eq!(gn_table_delete(table, 1, &mut root, &mut deleted), GN_OK);
+        assert_eq!(deleted, 1);
+        assert_eq!(gn_table_get_shape(table, &mut shape), GN_OK);
+        assert_eq!(shape.record_count, 1, "a delete lowers the row count");
+
+        assert_eq!(
+            gn_table_get_shape(table, std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_table_get_shape(u64::MAX, &mut shape),
+            GN_E_BAD_HANDLE,
+            "an unknown handle is an ABI error, not a zero-row answer"
         );
 
         assert_eq!(gn_table_dispose(table), GN_OK);

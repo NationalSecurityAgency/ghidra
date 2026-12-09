@@ -638,6 +638,14 @@ mod memory {
         with_table(table, |_| Ok(true))
     }
 
+    /// Stats plus the row count. The flat engine has the rows in hand, so the
+    /// row count is `len()`; the persistent engine walks the leaves instead.
+    pub(crate) fn shape(table: u64) -> Result<(Stats, i64), i32> {
+        let stats = statistics(table)?;
+        let rows = with_table(table, |data| Ok(data.rows.len() as i64))?;
+        Ok((stats, rows))
+    }
+
     /* ==================== L1′ prototype sessions ==================== */
 
     /// Flat-engine session: keeps the table handle and forwards to the same

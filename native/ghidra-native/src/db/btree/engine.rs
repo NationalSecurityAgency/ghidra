@@ -1648,6 +1648,10 @@ pub(crate) fn statistics(table: u64) -> Result<Stats, i32> {
     with_engine_mut(table, super::stats::statistics)
 }
 
+pub(crate) fn shape(table: u64) -> Result<(Stats, i64), i32> {
+    with_engine_mut(table, super::stats::shape)
+}
+
 pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
     with_engine_mut(table, super::stats::is_consistent)
 }
