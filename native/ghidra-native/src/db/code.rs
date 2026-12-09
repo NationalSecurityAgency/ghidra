@@ -1,20 +1,12 @@
-//! Pure row-body codecs for the LS-2 `code` slice.
+//! Pure row-body decoders for the LS-2 `code` slice (M1, read-only).
 //!
 //! A body is exactly the `DBRecord.write` byte string for the table schema:
 //! big-endian integers, `STRING`/`BINARY` = `i32 len (-1 = null) | bytes`, and
 //! `BOOLEAN` = one byte (0/1).
-//!
-//! M1 added only the decoders (read-only projection). M2 adds the encoders so a
-//! write can be performed kernel-side; each `encode_*` is the exact inverse of
-//! its `decode_*`, and the tests pin that both ways (decode∘encode is identity on
-//! the struct, encode∘decode is identity on the bytes).
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ProjectError {
     Malformed(&'static str),
-    /// A field is longer than `i32::MAX`, so the row format cannot express it.
-    /// The format stores every STRING/BINARY length as a big-endian `i32`.
-    FieldTooLong(&'static str),
 }
 
 struct Reader<'a> {
@@ -78,24 +70,11 @@ pub(crate) fn decode_instruction(body: &[u8]) -> Result<(i32, u8), ProjectError>
     Ok((proto, flags))
 }
 
-/// Inverse of [`decode_instruction`]: `proto_id:i32be | flags:u8`.
-pub(crate) fn encode_instruction(proto_id: i32, flags: u8) -> Vec<u8> {
-    let mut out = Vec::with_capacity(5);
-    out.extend_from_slice(&proto_id.to_be_bytes());
-    out.push(flags);
-    out
-}
-
 pub(crate) fn decode_data(body: &[u8]) -> Result<i64, ProjectError> {
     let mut r = Reader::new(body);
     let datatype = r.i64("data.datatype_id")?;
     r.finish("data.trailing")?;
     Ok(datatype)
-}
-
-/// Inverse of [`decode_data`]: `datatype_id:i64be`.
-pub(crate) fn encode_data(datatype_id: i64) -> Vec<u8> {
-    datatype_id.to_be_bytes().to_vec()
 }
 
 pub(crate) struct CommentFields<'a> {
@@ -121,31 +100,6 @@ pub(crate) fn decode_comment(body: &[u8]) -> Result<CommentFields<'_>, ProjectEr
         plate,
         repeatable,
     })
-}
-
-/// Append one STRING/BINARY field: `-1` for `None`, else `len | bytes`.
-fn put_blob(out: &mut Vec<u8>, value: Option<&[u8]>, what: &'static str) -> Result<(), ProjectError> {
-    match value {
-        None => out.extend_from_slice(&(-1i32).to_be_bytes()),
-        Some(bytes) => {
-            let len = i32::try_from(bytes.len()).map_err(|_| ProjectError::FieldTooLong(what))?;
-            out.extend_from_slice(&len.to_be_bytes());
-            out.extend_from_slice(bytes);
-        }
-    }
-    Ok(())
-}
-
-/// Inverse of [`decode_comment`]: five `blob` fields in schema order.
-pub(crate) fn encode_comment(f: &CommentFields<'_>) -> Result<Vec<u8>, ProjectError> {
-    // 5 × 4 length bytes, plus whatever the payloads add.
-    let mut out = Vec::with_capacity(20);
-    put_blob(&mut out, f.eol, "comment.eol")?;
-    put_blob(&mut out, f.pre, "comment.pre")?;
-    put_blob(&mut out, f.post, "comment.post")?;
-    put_blob(&mut out, f.plate, "comment.plate")?;
-    put_blob(&mut out, f.repeatable, "comment.repeatable")?;
-    Ok(out)
 }
 
 pub(crate) fn decode_prototype(body: &[u8]) -> Result<(Option<&[u8]>, i64, bool), ProjectError> {
@@ -320,126 +274,5 @@ mod tests {
         assert_eq!((e[0].key, e[0].body), (10, &[1, 2, 3, 4, 5][..]));
         assert_eq!((e[1].key, e[1].body.len()), (20, 8));
         assert!(decode_page_entries(&page, 3).is_err());
-    }
-
-    // ---- M2 encoders: every encoder must be the exact inverse of its decoder ----
-
-    #[test]
-    fn instruction_encode_is_the_inverse_of_decode() {
-        // Edge values: 0, -1, i32::MIN/MAX for the id; 0x00/0xFF for the byte.
-        for proto in [0i32, -1, i32::MIN, i32::MAX, 0x0102_0304] {
-            for flags in [0u8, 1, 0xFF] {
-                let body = encode_instruction(proto, flags);
-                assert_eq!(body.len(), 5, "instruction body is fixed at 5 bytes");
-                assert_eq!(decode_instruction(&body), Ok((proto, flags)));
-            }
-        }
-    }
-
-    #[test]
-    fn data_encode_is_the_inverse_of_decode() {
-        for dt in [0i64, -1, i64::MIN, i64::MAX, 0x0102_0304_0506_0708] {
-            let body = encode_data(dt);
-            assert_eq!(body.len(), 8, "data body is fixed at 8 bytes");
-            assert_eq!(decode_data(&body), Ok(dt));
-        }
-    }
-
-    #[test]
-    fn comment_encode_is_the_inverse_of_decode() {
-        let empty: &[u8] = &[];
-        let a: &[u8] = b"a";
-        let zh: &[u8] = "\u{4e2d}".as_bytes();
-        let bin: &[u8] = &[0x00, 0xFF, 0x7F, 0x80];
-        // Every field independently null / empty / non-empty, so the five
-        // length prefixes cannot be silently permuted.
-        let cases: [(Option<&[u8]>, Option<&[u8]>, Option<&[u8]>, Option<&[u8]>, Option<&[u8]>); 5] = [
-            (None, None, None, None, None),
-            (Some(empty), Some(empty), Some(empty), Some(empty), Some(empty)),
-            (None, Some(empty), Some(zh), Some(a), None),
-            (Some(bin), None, Some(a), None, Some(zh)),
-            (Some(zh), Some(bin), None, Some(empty), Some(a)),
-        ];
-        for (eol, pre, post, plate, repeatable) in cases {
-            let f = CommentFields {
-                eol,
-                pre,
-                post,
-                plate,
-                repeatable,
-            };
-            let body = encode_comment(&f).expect("comment body encodes");
-            let back = decode_comment(&body).expect("encoded comment decodes");
-            assert_eq!(back.eol, eol);
-            assert_eq!(back.pre, pre);
-            assert_eq!(back.post, post);
-            assert_eq!(back.plate, plate);
-            assert_eq!(back.repeatable, repeatable);
-        }
-    }
-
-    /// The encoders must reproduce the exact bytes Java writes. These are the
-    /// same golden strings the decoders are pinned to, so a format drift breaks
-    /// both directions at once instead of silently agreeing with itself.
-    #[test]
-    fn comment_encode_reproduces_real_java_bytes() {
-        let f = CommentFields {
-            eol: None,
-            pre: Some(&[]),
-            post: Some("\u{4e2d}".as_bytes()),
-            plate: Some(b"a"),
-            repeatable: None,
-        };
-        assert_eq!(encode_comment(&f).unwrap(), hex(COMMENT_BODY));
-    }
-
-    #[test]
-    fn all_null_comment_matches_the_five_minus_one_prefixes() {
-        let f = CommentFields {
-            eol: None,
-            pre: None,
-            post: None,
-            plate: None,
-            repeatable: None,
-        };
-        let body = encode_comment(&f).unwrap();
-        assert_eq!(body, vec![0xFFu8; 20], "5 × i32 -1");
-        assert_eq!(decode_comment(&body).unwrap().eol, None);
-    }
-
-    /// Any negative length means null, not just `-1`. This is Java's rule
-    /// (`StringField.read` and `BinaryField.read` both test `len < 0`), and the
-    /// encoder's choice of `-1` is only one legal spelling of null. A decoder
-    /// that demanded exactly `-1` would reject rows Java happily reads.
-    #[test]
-    fn any_negative_length_is_null_like_java() {
-        for negative in [-1i32, -2, i32::MIN] {
-            let mut body = Vec::new();
-            body.extend_from_slice(&negative.to_be_bytes());
-            body.extend_from_slice(&(-1i32).to_be_bytes());
-            body.extend_from_slice(&0i32.to_be_bytes());
-            body.extend_from_slice(&(-1i32).to_be_bytes());
-            body.extend_from_slice(&(-1i32).to_be_bytes());
-            let f = decode_comment(&body).expect("any negative length is null");
-            assert_eq!(f.eol, None, "len={negative}");
-            assert_eq!(f.pre, None);
-            assert_eq!(f.post, Some(&[][..]));
-            assert_eq!(f.plate, None);
-            assert_eq!(f.repeatable, None);
-        }
-    }
-
-    /// The canonical null spelling the encoder emits is `-1`, matching Java's
-    /// `putInt(offset, -1)` in `StringField.write`/`BinaryField.write`.
-    #[test]
-    fn encoder_writes_minus_one_for_null() {
-        let f = CommentFields {
-            eol: None,
-            pre: None,
-            post: None,
-            plate: None,
-            repeatable: None,
-        };
-        assert_eq!(encode_comment(&f).unwrap(), vec![0xFFu8; 20]);
     }
 }

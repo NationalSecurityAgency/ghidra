@@ -1,7 +1,29 @@
 # `LS-2` code-M2：三主表写路径下沉（计划）
 
-状态：**待执行**。范围按 master `DA90`（2026-12-09）收窄。上游：`design/l2-slice-code.md`（§0 收窄裁定、§4 判据、§5 停车）、
+状态：**计划已作废一半（2026-12-10 回退）**。范围按 master `DA90`（2026-12-09）收窄。上游：`design/l2-slice-code.md`（§0 收窄裁定、§4 判据、§5 停车）、
 `design/l2-slice-code-design.md`（本片设计）、`plans/2026-12-07-ls2-code-m1.md`（M1 只读投影，已落地并复核）。
+
+> **2026-12-10 作废说明（先读这段，下面 Task 1/2/3 的原文保留作为教训）。**
+> 本计划的 Task 1（行编码器）、Task 2（六个写导出）、Task 3（Java 侧写方法 + 开关路由）建立在一个**未核实的前提**上：
+> 「三主表的写入目前仍由 Java 侧编码后直接落盘，需要把写路径下沉到 kernel」。该前提是错的。
+>
+> 核实结论（四条独立证据）：`db.Table.putRecord`（`Ghidra/Framework/DB/src/main/java/db/Table.java:1292-1310`）
+> 早在 `003895bcc9`（2026-11-29，master 祖先）就已把写路由到 `putNativeRecord` → `NativeTableStorage.put` →
+> `gn_table_put`，行体由 Java 侧 `DBRecordCodec.encode` 编好后传入；`deleteRecord`（`:1460`）同理走 `gn_table_delete`。
+> `Instructions`/`Data`/`Comments` 三表在 `docs/programdb/evidence/l1-tables/20261208-0224-table-report-scale/tables.txt`
+> 中已是 `native`。`db.NativeCodeViewTest`（10/10，`requireNative=true`）用普通 `table.putRecord(...)` 写入后
+> 由内核 `gn_code_inst_get` 读回，证明既有路由就是 kernel 写。**即：写路径早已下沉，本计划在规划一条并行的第二写路径。**
+>
+> 若照原计划接线，会造出设计 §4.3 明令禁止的「native 开启时壳里仍有第二份存储语义」，且 adapter 侧写完不更新
+> `Table` 的 `rootBufferId` / `recordCount` / `maximumKey`（由 `putNativeRecord` 在 `Table.java:1344-1355` 维护），
+> Java 账目会立即失真。
+>
+> 处置（用户 2026-12-10 特批，明确豁免「ABI 只追加」不变量）：`40d3a71fe0`（六个 `gn_code_*_put/delete` 导出）
+> 与 `aa077b36d6`（三个 `encode_*` 行编码器）**整笔回退**。回退后 `cargo test` 490 passed，`verify-code-m1.ps1`
+> RESULT PASS（24 声明 = 24 导出，`abi-append-only` 以 `merge-base a3e4f4d3` 为基线通过）。
+>
+> **M2 的真实缺口不在写，而在写之后的语义**：Task 4（字节差分）与 Task 5（`-noanalysis` 基线 + 变更语料）才有验收价值，
+> 它们仍然有效，且不依赖 Task 1–3。后续若重启 M2，从 Task 4 起做。
 
 ## 1. 目标与非目标
 
@@ -82,4 +104,7 @@
 ## 6. 当前状态
 
 - M1（只读投影）：**已落地并复核**（`:DB:test` 11/11、`:Base:test` 9/9、静态门禁 6/6，master DA90 §四）。
-- M2：**未开工**，本文件为其计划；Task 1 起执行。
+- M2：**Task 1–3 已作废并回退**（2026-12-10，见文件头「作废说明」）。`aa077b36d6` 与 `40d3a71fe0` 两笔已撤销，
+  原因不是实现有缺陷，而是计划前提与既有代码冲突——写路径早已经 `Table.putRecord` → `gn_table_put` 下沉。
+- M2 剩余有效部分：**Task 4**（字节差分钉住）与 **Task 5**（`-noanalysis` 基线 + 变更语料）**未开工**，
+  Task 6（门禁扩展与文档）随二者一起做。重启 M2 时从 Task 4 起。

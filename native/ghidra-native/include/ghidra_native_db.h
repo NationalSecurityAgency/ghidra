@@ -1196,49 +1196,6 @@ GN_API int32_t gn_code_context_iter_next(gn_handle cursor,
                                          int32_t *out_required,
                                          uint8_t *out_has_more);
 
-/* =====================================================================
- * Code write path (LS-2 code-M2)
- *
- * Each `*_put` encodes the caller's fields into the exact byte string
- * `DBRecord.write` would produce and then routes through the same table write
- * primitive as `gn_table_put`, so undo, the change map and the observed
- * callback contract are unchanged. `*_delete` is the plain table delete.
- *
- * `out_root_buffer_id` / `out_inserted` (`out_deleted`) follow `gn_table_put`:
- * the root is -1 and the flag 0 on any error.
- * ===================================================================== */
-
-GN_API int32_t gn_code_inst_put(gn_handle table, int64_t key, int32_t proto_id,
-                                uint8_t flags, int32_t *out_root_buffer_id,
-                                uint8_t *out_inserted);
-GN_API int32_t gn_code_inst_delete(gn_handle table, int64_t key,
-                                   int32_t *out_root_buffer_id,
-                                   uint8_t *out_deleted);
-
-GN_API int32_t gn_code_data_put(gn_handle table, int64_t key, int64_t datatype_id,
-                                int32_t *out_root_buffer_id,
-                                uint8_t *out_inserted);
-GN_API int32_t gn_code_data_delete(gn_handle table, int64_t key,
-                                   int32_t *out_root_buffer_id,
-                                   uint8_t *out_deleted);
-
-/* The five (off, len) pairs slice `bytes` in schema order: eol, pre, post,
- * plate, repeatable. len < 0 means null, so the struct gn_code_comment_get
- * fills can be passed straight back here. An out-of-range (off, len) is
- * GN_E_ILLEGAL_ARG, never a partial read. */
-GN_API int32_t gn_code_comment_put(gn_handle table, int64_t key,
-                                   int32_t eol_off, int32_t eol_len,
-                                   int32_t pre_off, int32_t pre_len,
-                                   int32_t post_off, int32_t post_len,
-                                   int32_t plate_off, int32_t plate_len,
-                                   int32_t repeat_off, int32_t repeat_len,
-                                   const uint8_t *bytes, int32_t bytes_len,
-                                   int32_t *out_root_buffer_id,
-                                   uint8_t *out_inserted);
-GN_API int32_t gn_code_comment_delete(gn_handle table, int64_t key,
-                                      int32_t *out_root_buffer_id,
-                                      uint8_t *out_deleted);
-
 #ifdef __cplusplus
 } /* extern "C" */
 #endif
