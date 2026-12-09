@@ -283,6 +283,25 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    「读回来的字节与库里的字节相同」，不承诺内核理解索引语义（排序规则、`IndexField` 截断、
    `LegacyIndexField` 变体都留在 Java）。
 
+7. **原始键反向迭代与范围定位**（2026-12-10 追加，`LS-4` `M1` 已实现）：在第 6 条之上补两个入口 ——
+   `gn_table_raw_iter_open_reverse(table, out_cursor)` 与
+   `gn_table_raw_iter_open_range(table, min, min_len, min_flags, max, max_len, max_flags, direction, out_cursor)`，
+   `flags` 取 `0=无该边界 / 1=含 / 2=不含`；`direction` 必须与该游标自身方向一致（对前向游标传 `1`
+   返回 `GN_E_ILLEGAL_ARG`），不允许方向错位静默走反；关闭口仍只有 `gn_table_iter_close`。
+   义务：①区间定位是**树的定位**（从根按分隔键二分下降，反向取最右子，进叶后再二分起点），
+   不是整叶扫描；②空区间或越界区间立即 `GN_E_EXHAUSTED`，不读叶；③同一游标多次 `next_page`
+   跨叶连续、不重不漏；④**只对定长键开放**：变长键（`0x04`/`0x34` 之类）带边界即 `GN_E_ILLEGAL_ARG`。
+   禁令对照：边界比较是**字节序**，内核仍不理解 `Field.compareTo` 的数值语义 —— 索引表里 `LongField`
+   的负值按朴素补码编码（`LongField.java:174-179`），字节序与数值序相反，因此需要数值序边界的地方
+   一律由 Java 侧换算或直接退回 Java（`LS-4` 行流只服务无界前向扫描的理由，见第 8 条）。
+8. **Java 侧行流开关**（2026-12-10 追加，`LS-4` `M1`）：属性 `ghidra.db.nativeL2IndexRow.enabled`
+   （默认关，进程内一次性读取）；开时 `db.FieldIndexTable` 的三个 `indexIterator` 重载先试内核，
+   **变长索引（`0x34`）与一切有界形式（min/max/start）**记 `unsupportedIterators` 后回 Java。
+   计数义务：`servedRows`（内核给出的索引项）、`unsupportedIterators`、`fallbackWarnings`（开关开却回退，
+   门禁要求为 0）、`deleteRefused`。原生行流**只读**：`delete()` 记 `deleteRefused` 后抛
+   `UnsupportedOperationException`；反向遍历（`hasPrevious`/`previous`）在 Java 侧不可用，抛
+   `UnsupportedOperationException`（内核能力已有，Java 绑定留 M2）。
+
 **内核不得**
 
 1. 自行构造/解析 `Address` 对象（`AddressFactory` 归 Java）；

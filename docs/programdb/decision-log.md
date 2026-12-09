@@ -3124,3 +3124,57 @@ reader 缺失）。2026-12-09 的 `LS-4` `M1`（DA99）与 2026-12-10 的证据�
 - 不改 `DA93`（`Table.rebuild()` maxKey 方向）与 `DA100` 的结论。
 
 ---
+
+## DA102 `LS-4` `M1-Java` 实施记录：内核反向/区间 + Java 行流开关 + 双语料差分 PASS（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10 00:41「你只能修 l2/mem 分支，禁止修改其他分支」）　**DA 号**：`DA102`
+**状态**：`M1-Java` 实施完成并过门禁；`M2`（写路径/有界扫描/反向 Java 绑定）未开
+
+### 一、交付
+
+| 层 | 交付 | 位置 |
+|---|---|---|
+| 内核 | 原始键**反向**与**区间**定位：`gn_table_raw_iter_open_reverse`、`gn_table_raw_iter_open_range(table, min, min_len, min_flags, max, max_len, max_flags, direction, out_cursor)`；区间是树的定位（根按分隔键二分下降、进叶二分起点），空/越界区间立即 `GN_E_EXHAUSTED` | `ffi_table.rs`、`engine.rs`、`field_iter.rs`、`fieldnode.rs` |
+| 契约 | §10.1 第 7/8 条：反向/区间的义务与「字节序 ≠ 数值序」禁令对照；Java 行流开关与四个计数的分界 | `rust-core-boundary-contract.md` |
+| Java 绑定 | `db/NativeRawKeyCursor.java`（FFM 直连，非 JNA；页 `[len][key][len][body]`，非对齐大端 i32） | `Ghidra/Framework/DB/src/main/java/db/` |
+| Java 接线 | `db/NativeIndexFieldIterator.java` + `FieldIndexTable` 三个 `indexIterator` 重载先试内核；开关 `ghidra.db.nativeL2IndexRow.enabled` 默认 `false` | 同上 |
+| 门禁 | `docs/programdb/tools/verify-index-stream.ps1` + `Ghidra/Framework/DB/ghidra_scripts/IndexRowDigest.java` | 同左 |
+| 证据 | npp 与 shell32 两语料逐列差分 | `docs/programdb/evidence/ls4-m1/20261210-index-stream/{npp,shell32}/` |
+
+### 二、验收结果（判据 1 与判据 5）
+
+| 语料 | 表/索引列 | 有行索引列 | 内核服务行数 | refused | fallback | mismatch | 判定 |
+|---|---|---|---|---|---|---|---|
+| `notepad++.exe` | 54 / 46 | 15 | 65,371 | 8（`0x34`，两侧同拒） | 0 | 0 | PASS |
+| `shell32.dll` | 72 / 64 | 30 | 327,515 | 8（`0x34`，两侧同拒） | 0 | 0 | PASS |
+
+差分口径：**同一打开的 program 内**，同一索引列跑两遍（开关关 = Java `indexFieldIterator`，
+开关开 = 内核游标），行摘要 = `Field.getBinaryData()` 的 FNV-1a 64，逐列逐序比对；两侧库文件
+sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWarnings = 0`）由表内数字直接满足。
+
+### 三、偏离（详 `plans/2026-12-10-ls4-m1-java-index-stream.md` §6）
+
+- **D1** 区间扫描只对定长键开放（变长键带边界 → `GN_E_ILLEGAL_ARG`）。
+- **D2** 导出面合并：计划里的 `open_bounded`/`open_at` 由单个 `gn_table_raw_iter_open_range` 承担。
+- **D3** **M1 只服务无界前向扫描**：`min/max/start` 任一存在即记 `unsupportedIterators` 回 Java。
+  理由：`LongField.getBinaryData()` 是朴素补码（`LongField.java:174-179`），负键字节序与数值序相反；
+  符号感知排序属 M2。
+- **D4** 测试进 `db` 包（需要 `new FieldIndexTable(...)` 与 `Table.getRootBufferId()`）。
+- **D5** `NativeIndexFieldIterator` 与四个计数改 `public`，供 `ghidra_scripts` 的 oracle 读取。
+
+### 四、本轮打出的两个真实缺陷
+
+1. **非对齐 i32**：页条目第二处长度在 `4 + keyLen`，一字节键表（`ByteField`）使其非 4 对齐；
+   集成测试全用 16 字节键所以未暴露，真实库一轮即 `Target offset 13 is incompatible with alignment
+   constraint 4`。修法：`ValueLayout.JAVA_INT.withOrder(BIG_ENDIAN).withByteAlignment(1)`。
+2. **行为错误而非格式错误**：区间测试失败起初像“摘要算法差异”，实为边界比较用字节序对比数值序
+   （见 D3）—— 这正是 DA101「真门槛」想逼出来的那类错误。
+
+### 五、不改变什么
+
+- 索引 backing table **仍只由 Java 写**；原生行流只读（`delete()` 记 `deleteRefused` 后抛）。
+- 不改 `.gbf` 布局；ABI 仍 append-only（门禁 `check-header-exports.ps1` 通过）。
+- `DA93`/`DA100`/`DA101` 的结论不变；`LS-2`/`LS-2b` 不因本轮顺手推进。
+
+---

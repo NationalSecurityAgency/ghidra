@@ -1,0 +1,6 @@
+RESULT: PASS
+program=notepad++.exe project=p
+TOTAL tables=54 columns=46 served=65371 unsupported=8 fallback=0 refused=8 mismatch=0
+columns_with_java_rows=15 columns_refused=6 kernel_rows=15
+fallback_total=0 unsupported_total=8 served_total=65371
+sha256=15B1C41AD0F7313FA3AD9CFADFD54632485D405A30BC6B825232BBDAE687CEB2

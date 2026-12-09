@@ -194,6 +194,10 @@
 > 立项须按 §2 引用规则 3 补「范围 + 前置 + 验收口径来源」并记 DA。
 > **2026-12-10**：`LS-4` 已立项（DA101），里程碑 `M1-Java` 开工；本轮只改上表状态单元格与本节，
 > 不改片设计与契约的既有结论。
+> **2026-12-10（第二轮）**：`M1-Java` 实施完成 —— 内核补了原始键反向与区间定位，Java 侧
+> `FieldIndexTable` 在 `ghidra.db.nativeL2IndexRow.enabled` 打开时由内核服务**无界前向索引行流**，
+> 双语料差分 PASS：`notepad++.exe` 65,371 行、`shell32.dll` 327,515 行，`fallback=0`、`mismatch=0`；
+> 判据 1 与判据 5 达成。有界/起点行流与 Java 侧反向遍历留 `M2`（契约 §10.1 第 7/8 条、DA102）。
 
 > **更新（DA67 追记）**：上注原句为「`LS-1` 的 M1 骨架没有可达代码路径，行为与提交前逐字节相同（片设计 `docs/programdb/design/l2-slice-memory.md:161`）」。
 > 用户改口径「L2 先摸底，不着急动手」、实施者已回退骨架（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），

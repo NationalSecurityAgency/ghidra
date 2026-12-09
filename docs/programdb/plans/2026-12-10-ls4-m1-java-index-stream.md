@@ -136,8 +136,16 @@
 | --- | --- | --- | --- |
 | T3 | 变长键的记录长度按 Java 规则算，不猜 | ✔ | `fieldnode.rs`：`inline_length` 对变长键改用 `full_record_length - key_length`（`fieldnode.rs` 内 `var_key_leaf` 分支），不再用“相邻 offset 相减”的定长近似；新测试 `var_key_leaf_reads_string_keys_and_inline_bodies` 钉住 `[key][record]` 紧凑排布 |
 | T2 | 反向与区间迭代 | ✔ | `field_iter.rs`：`open_bounded(bm, root, shape, record_length, lower, upper, reverse)`、`Verdict{Emit,Skip,Stop}`、`open`/`open_reverse` 改为薄封装；`engine.rs`：`raw_iter_open_range(table, lower, upper, reverse)` 与 `raw_iter_next_page` 的方向分支；`ffi_table.rs`：`gn_table_raw_iter_open_range`；门禁升到 208 条声明 |
+| T4 | Java 侧绑定原始键游标 | ✔ | 新 `db/NativeRawKeyCursor.java`（FFM `Linker.nativeLinker()` 直连，不经 JNA）：`gn_table_open`/`gn_table_raw_iter_open`/`gn_table_raw_iter_next_page`/`gn_table_get_shape`/`gn_table_iter_close` 九个 downcall 句柄；页按 `[len][key][len][body]` 解析（body 跳过，游标是键游标）；`recordCount()` 取 `gn_table_get_shape.record_count`；`GN_E_BUFFER_TOO_SMALL` 翻倍重试到 1 MiB |
+| T5 | `indexFieldIterator` 的原生路径 | ✔ | 新 `db/NativeIndexFieldIterator.java`（`public`，实现 `DBFieldIterator`）：`hasNext/next` 由内核给行，`previous()` 抛 `UnsupportedOperationException`，`delete()` 入 `deleteRefused` 后抛「native index rows are read only」；`FieldIndexTable` 三个 `indexIterator` 重载先试原生，变长索引（`0x34`）与**任何有界形式**都记 `unsupportedIterators` 后回 Java |
+| T6 | 真实程序差分门禁 | ✔ | `IndexRowDigest.java`（同一 open program 内开关关/开两遍）+ `verify-index-stream.ps1`（剥 `INFO *.java> ` 前缀、大小写敏感匹配 `TOTAL tables=`、导入模式 `-Import`）；npp 65,371 行、shell32 327,515 行，`fallback=0`/`mismatch=0`，8 个 `0x34` 列两侧同拒；证据 `evidence/ls4-m1/20261210-index-stream/{npp,shell32}/` |
+| T7 | 文档与台账 | ✔ | 契约 §10.1 第 7/8 条；片设计 §12.1；`STAGE-INDEX.md` 2026-12-10 第二轮备注；`decision-log.md` `DA102` |
 
 偏离记录：
 
 - **D1（区间扫描只对定长键开放）**：`engine.rs` 的 `raw_iter_open_*` 在 `bounds` 非空且键为变长形状时返回 `GN_E_ILLEGAL_ARG`（"raw-key bounds need a fixed-width key"）。理由：变长键的区间定位需要按 Java 的 key 比较语义做变长比较与游标回溯，而 M1 的验收目标是 npp/shell32 的索引表（0x33/0x36 都是定长），变长索引表（0x34）本来就要在 Java 侧跳过；先收窄语义，把变长键留到 M2。
 - **D2（导出面合并）**：计划里写的 `open_bounded`/`open_at` 两个导出没有各自拆出来，改由单个 `gn_table_raw_iter_open_range(table, min, min_len, min_flags, max, max_len, max_flags, direction, out_cursor)` 承担：`flags` 取 `0=无边界 / 1=含 / 2=不含`，方向字节必须与游标方向一致（否则 `GN_E_ILLEGAL_ARG`）。少一个导出、少一处方向错误面。
+
+- **D3（M1 只服务无界前向扫描）**：`FieldIndexTable.nativeIndexIterator` 在 `minField != null || maxField != null || startField != null || !before` 时记 `unsupportedIterators` 并回 Java。理由：`LongField.getBinaryData()` 是朴素二进制补码（`LongField.java:174-179`），负键编码后按字节序反而大于所有非负键，而 Ghidra 的树按 `Field.compareTo`（数值序）排 —— 数值边界 ≠ 字节边界，符号感知排序是 M2 的工作。M1 的目标是「无界全表前向扫描完全由内核服务」，收窄比静默给错行强。
+- **D4（测试放在 `db` 包而非 `api`）**：`NativeIndexRowStreamTest.java` 需要 `new FieldIndexTable(...)`（包内构造）和 `Table.getRootBufferId()`，`api` 包里没有公开入口；测试进 `db` 包不改变生产代码可见性。
+- **D5（原生实现类改为 `public`）**：`NativeIndexFieldIterator` 及 `ENABLED_PROPERTY`/`isEnabled`/`servedRows`/`unsupportedIterators`/`fallbackWarnings` 由包内改为 `public`，因为 `IndexRowDigest.java`（`ghidra_scripts`，未命名包）要读计数；`recordUnsupported`/`recordFallback`/`DELETE_REFUSED` 保持包内。

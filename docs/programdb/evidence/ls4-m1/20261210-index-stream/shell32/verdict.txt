@@ -1,0 +1,6 @@
+RESULT: PASS
+program=shell32.dll project=p mode=process
+TOTAL tables=72 columns=64 served=327515 unsupported=10 fallback=0 refused=10 mismatch=0
+columns_with_java_rows=30 columns_refused=8 kernel_rows=30
+fallback_total=0 unsupported_total=10 served_total=327515
+sha256=E09F2F7077BFF0DAEF4D15AA1C8392049639CFC6D51887875A40C78DC45CF9AD

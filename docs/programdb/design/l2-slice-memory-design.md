@@ -384,3 +384,33 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 - **为什么不再往下扩**：`AddressMapDB` 的地址键算术（`encodeRelative`/`encodeAbsolute`/
   `getKeyRanges` 归一化）留在 Java（契约 §10.1「内核不得」第 4 条），本片只交字节。
 
+
+### 12.1 Java 侧接线与索引行流差分（2026-12-10）
+
+`LS-4` `M1` 的第二轮把内核能力接到 Java 的行流上，并用真实程序验证「同一程序、同一开关前后，
+索引行流逐条相同」。上节「没做的」两条（Java 侧没有接线、`shell32` 未跑）由本节取代。
+
+- **绑定**：`db/NativeRawKeyCursor.java` 用 FFM（`Linker.nativeLinker()`，不经 JNA）直连
+  `gn_table_open`/`gn_table_raw_iter_open`/`gn_table_raw_iter_next_page`/`gn_table_get_shape`/
+  `gn_table_iter_close`；页按 `[len][key][len][body]` 解析，游标只交键，body 留给调用方按 schema 读。
+  长度字段是**非对齐**大端 `i32`（`4+keyLen` 处），一字节键表（`ByteField`，如 `Categories`）会踩到，
+  集成测试全用 16 字节键所以原实现没暴露 —— 真实库一轮才打出来。
+- **接线点**：`db/FieldIndexTable` 的三个 `indexIterator` 重载先试内核；开关
+  `ghidra.db.nativeL2IndexRow.enabled`（默认关）。**只服务无界前向扫描**：任何 `min/max/start`
+  与 `0x34` 变长索引列都记 `unsupportedIterators` 后回 Java（契约 §10.1 第 8 条）。
+  原生行流只读：`delete()` 记 `deleteRefused` 后抛 `UnsupportedOperationException`。
+- **为什么有界扫描留给 M2**：`LongField.getBinaryData()` 是朴素二进制补码（`LongField.java:174-179`），
+  负键编码后按字节序反而大于所有非负键，而树按 `Field.compareTo`（数值序）排序。内核只做字节序比较，
+  数值序边界要么在 Java 换算、要么改树的排序语义（M2）。收窄比静默给错行强。
+- **差分门禁**：`docs/programdb/tools/verify-index-stream.ps1` + `Ghidra/Framework/DB/ghidra_scripts/IndexRowDigest.java`。
+  同一打开的 program 内，对每张表的每个索引列各跑一遍（开关关 = Java，开关开 = 内核），行摘要为
+  `Field.getBinaryData()` 的 FNV-1a 64，逐列比对并校验库文件 sha256 前后不变。
+  - `notepad++.exe`：54 表 / 46 索引列 / 15 列有行 / **65,371 行**由内核服务，`fallback=0`、`mismatch=0`，
+    8 个 `0x34` 列两侧一致拒绝；库 sha256 `15B1C41A…`。
+  - `shell32.dll`（完整分析导入，71 表）：72 表 / 64 索引列 / 30 列有行 / **327,515 行**由内核服务，
+    `fallback=0`、`mismatch=0`，8 个 `0x34` 列两侧一致拒绝；库 sha256 `E09F2F70…`。
+  - 证据：`docs/programdb/evidence/ls4-m1/20261210-index-stream/{npp,shell32}/`
+    （`command.txt` 记 dll 与库指纹，`rows.txt` 记逐列摘要，`verdict.txt` 记判定）。
+- **仍未做**：Java 侧反向遍历（`hasPrevious`/`previous` 抛不支持，内核能力已在）；
+  有界/起点行流（M2）；`gn_table_raw_iter_*` 进 `NativeTableStorage` 的正式绑定（`LS-4` 后续里程碑）；
+  索引**写**路径。

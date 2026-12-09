@@ -31,13 +31,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@link #delete()} refuse loudly instead of silently falling back, because a
  * caller that mixes the two would see a stream the kernel never produced.
  */
-class NativeIndexFieldIterator implements DBFieldIterator {
+public class NativeIndexFieldIterator implements DBFieldIterator {
 
 	/**
 	 * Switch for the native index-row path. Off by default: with the switch off
 	 * every row comes from the Java B-tree and the database bytes never change.
 	 */
-	static final String ENABLED_PROPERTY = "ghidra.db.nativeL2IndexRow.enabled";
+	public static final String ENABLED_PROPERTY = "ghidra.db.nativeL2IndexRow.enabled";
 
 	private static final AtomicLong SERVED_ROWS = new AtomicLong();
 	private static final AtomicLong UNSUPPORTED_ITERATORS = new AtomicLong();
@@ -47,19 +47,19 @@ class NativeIndexFieldIterator implements DBFieldIterator {
 	/**
 	 * @return true when the native index-row path is switched on
 	 */
-	static boolean isEnabled() {
+	public static boolean isEnabled() {
 		return Boolean.getBoolean(ENABLED_PROPERTY);
 	}
 
-	static long servedRows() {
+	public static long servedRows() {
 		return SERVED_ROWS.get();
 	}
 
-	static long unsupportedIterators() {
+	public static long unsupportedIterators() {
 		return UNSUPPORTED_ITERATORS.get();
 	}
 
-	static long fallbackWarnings() {
+	public static long fallbackWarnings() {
 		return FALLBACK_WARNINGS.get();
 	}
 

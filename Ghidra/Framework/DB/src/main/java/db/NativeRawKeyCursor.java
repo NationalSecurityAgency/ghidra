@@ -71,7 +71,13 @@ final class NativeRawKeyCursor implements AutoCloseable {
 	private static final int PAGE_BYTES = 4096;
 	private static final int PAGE_BYTES_MAX = 1 << 20;
 
-	private static final ValueLayout.OfInt I32_BE = ValueLayout.JAVA_INT.withOrder(ByteOrder.BIG_ENDIAN);
+	/**
+	 * Big-endian i32 that does not assume alignment: a page entry is {@code [len][key][len][body]},
+	 * so the second length sits at 4 + key length, which is unaligned for any key whose width is
+	 * not a multiple of four (a one-byte {@code ByteField} key, for example).
+	 */
+	private static final ValueLayout.OfInt I32_BE = ValueLayout.JAVA_INT.withOrder(ByteOrder.BIG_ENDIAN)
+			.withByteAlignment(1);
 	private static final ValueLayout.OfLong I64_BE = ValueLayout.JAVA_LONG.withOrder(ByteOrder.BIG_ENDIAN);
 
 	/** struct gn_table_shape: five int32 counters, then the int64 row count at offset 24. */
