@@ -133,7 +133,7 @@ $rowLines = @($headlessLog -split "`r?`n" |
     ForEach-Object { $_.Trim() } |
     # -cmatch: PowerShell -match is case insensitive, and analyzeHeadless prints a
     # "Total Time   283 secs" summary line that would otherwise pass for a TOTAL row.
-    Where-Object { $_ -cmatch '^(JROWS |KROWS |REFUSED |MISSING |MISMATCH |TOTAL tables=)' })
+    Where-Object { $_ -cmatch '^(JROWS |KROWS |JADDR |KADDR |REFUSED |MISSING |MISMATCH |MISMATCHADDR |TOTAL tables=|TOTALADDR tables=)' })
 Write-Text (Join-Path $Evidence 'rows.txt') ($rowLines -join "`n")
 
 if ($dbBefore -and $dbAfter -ne $dbBefore) {
@@ -197,6 +197,57 @@ foreach ($id in $kernel.Keys) {
     if (-not $java.ContainsKey($id)) { $problems += "kernel row without Java row for $id" }
 }
 $problems += $mismatch
+
+# The address endpoint (AddressIndexKeyIterator) is what production code calls: it asks for a
+# bounded numeric range per key range. Its rows are held to the same rule as the raw column
+# stream, and the totals must show the kernel served them instead of falling back.
+$javaAddr = @{}
+$kernelAddr = @{}
+$addrMismatch = @($rowLines | Where-Object { $_ -cmatch '^MISMATCHADDR ' })
+foreach ($line in $rowLines) {
+    if ($line -match '^JADDR (\S+) count=(\d+) fnv=([0-9a-f]+)(?: reason=(\S+))?$') {
+        $javaAddr[$Matches[1]] = [pscustomobject]@{ Count = [int]$Matches[2]; Fnv = $Matches[3]
+            Refused = [bool]$Matches[4] }
+    }
+    elseif ($line -match '^KADDR (\S+) count=(\d+) fnv=([0-9a-f]+) served=(\d+) unsupported=(\d+) fallback=(\d+)( refused=1)?$') {
+        $kernelAddr[$Matches[1]] = [pscustomobject]@{ Count = [int]$Matches[2]; Fnv = $Matches[3]
+            Served = [int]$Matches[4]; Unsupported = [int]$Matches[5]; Fallback = [int]$Matches[6]
+            Refused = [bool]$Matches[7] }
+    }
+}
+foreach ($id in $javaAddr.Keys) {
+    if (-not $kernelAddr.ContainsKey($id)) { $problems += "no kernel address stream for $id"; continue }
+    $j = $javaAddr[$id]
+    $k = $kernelAddr[$id]
+    if ($k.Count -ne $j.Count -or $k.Fnv -ne $j.Fnv -or $k.Refused -ne $j.Refused) {
+        $problems += "address stream $id differs: java $($j.Count)/$($j.Fnv) refused=$($j.Refused) kernel $($k.Count)/$($k.Fnv) refused=$($k.Refused)"
+        continue
+    }
+    if ($j.Count -eq 0 -or $j.Refused) { continue }
+    if ($k.Fallback -ne 0) { $problems += "address stream $id fell back to Java"; }
+    if ($k.Served -eq 0) { $problems += "address stream $id served no row from the kernel"; }
+}
+foreach ($id in $kernelAddr.Keys) {
+    if (-not $javaAddr.ContainsKey($id)) { $problems += "kernel address stream without Java row for $id" }
+}
+$problems += $addrMismatch
+
+$addrTotal = @($rowLines | Where-Object { $_ -cmatch '^TOTALADDR tables=' })
+if ($addrTotal.Count -ne 1) {
+    $problems += 'no TOTALADDR line: the script did not finish its address pass; see headless.txt'
+}
+else {
+    if ($addrTotal[0] -cmatch 'rows=(\d+) served=(\d+) unsupported=(\d+) fallback=(\d+) mismatch=(\d+)') {
+        $addrRows = [int]$Matches[1]
+        $addrServed = [int]$Matches[2]
+        $addrFallback = [int]$Matches[4]
+        if ($Matches[5] -ne '0') { $problems += 'TOTALADDR reports mismatching address streams' }
+        if ($addrFallback -ne 0) { $problems += 'address streams fell back to Java' }
+        if ($addrRows -gt 0 -and $addrServed -eq 0) {
+            $problems += 'the address endpoint served no row from the kernel (bounded scans still fall back)'
+        }
+    }
+}
 
 $servedFromTotal = 0
 $unsupportedFromTotal = 0

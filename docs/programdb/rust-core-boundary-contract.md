@@ -291,12 +291,21 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    义务：①区间定位是**树的定位**（从根按分隔键二分下降，反向取最右子，进叶后再二分起点），
    不是整叶扫描；②空区间或越界区间立即 `GN_E_EXHAUSTED`，不读叶；③同一游标多次 `next_page`
    跨叶连续、不重不漏；④**只对定长键开放**：变长键（`0x04`/`0x34` 之类）带边界即 `GN_E_ILLEGAL_ARG`。
+
+
+**2026-12-10 第三轮追加**：数值边界改由内核换算，`LS-4` `M1` 因此不再收窄到无界扫描。
+`KeyOrder::Signed` 对 `0x03`/`0x33`（`LongField` 索引）家族翻转首字节符号位，其余字节无符号比较，
+即二补码数值序的单调变换；`min`/`max` 边界由 Java 的 `NativeIndexFieldIterator.bounds` 换算成一条
+字节边界（下界取最小主键、上界取最大主键的编码，主键极值必须用 `Field.setBinaryData` 造，不能用
+整数常量）。仍回 Java 的只有 `startField`（位置不是边界）与 `before=false`（反向起点）。
+残留口径（`M2`）：`compare_keys` 只翻转首个键字节，复合键里主键分量仍按无符号字节序 —— 主键为正时
+与 Java 一致，主键为负且并列时必须逐分量翻转符号位或改由 Java 传比较器。
    禁令对照：边界比较是**字节序**，内核仍不理解 `Field.compareTo` 的数值语义 —— 索引表里 `LongField`
    的负值按朴素补码编码（`LongField.java:174-179`），字节序与数值序相反，因此需要数值序边界的地方
    一律由 Java 侧换算或直接退回 Java（`LS-4` 行流只服务无界前向扫描的理由，见第 8 条）。
 8. **Java 侧行流开关**（2026-12-10 追加，`LS-4` `M1`）：属性 `ghidra.db.nativeL2IndexRow.enabled`
    （默认关，进程内一次性读取）；开时 `db.FieldIndexTable` 的三个 `indexIterator` 重载先试内核，
-   **变长索引（`0x34`）与一切有界形式（min/max/start）**记 `unsupportedIterators` 后回 Java。
+   **变长索引（`0x34`）、`start` 起点与 `before=false` 的反向起点**记 `unsupportedIterators` 后回 Java；`min`/`max` 边界自 2026-12-10 起由内核区间游标服务。
    计数义务：`servedRows`（内核给出的索引项）、`unsupportedIterators`、`fallbackWarnings`（开关开却回退，
    门禁要求为 0）、`deleteRefused`。原生行流**只读**：`delete()` 记 `deleteRefused` 后抛
    `UnsupportedOperationException`；反向遍历（`hasPrevious`/`previous`）在 Java 侧不可用，抛

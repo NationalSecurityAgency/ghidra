@@ -1978,7 +1978,7 @@ fn open_raw_iter(
     reverse: bool,
 ) -> Result<u64, i32> {
     let cell = table_cell(table)?;
-    let (bm, root, shape, record_length) = {
+    let (bm, root, shape, record_length, order) = {
         let engine = lock(&cell);
         validate_bm(&engine)?;
         ensure_usable(&engine)?;
@@ -1987,7 +1987,13 @@ fn open_raw_iter(
             .fixed_length
             .and_then(|length| usize::try_from(length).ok())
             .unwrap_or(0);
-        (Arc::clone(&engine.bm), engine.root, shape, record_length)
+        (
+            Arc::clone(&engine.bm),
+            engine.root,
+            shape,
+            record_length,
+            crate::db::table::KeyOrder::for_key_type(engine.key_type),
+        )
     };
     if (lower.is_some() || upper.is_some()) && !matches!(&shape, super::fieldkey::KeyShape::Fixed(_)) {
         // The kernel orders key bytes; Java orders StringField code units and
@@ -1999,7 +2005,8 @@ fn open_raw_iter(
         );
         return Err(crate::GN_E_ILLEGAL_ARG);
     }
-    let iter = FieldIter::open_bounded(bm, root, shape, record_length, lower, upper, reverse)?;
+    let iter =
+        FieldIter::open_bounded(bm, root, shape, record_length, order, lower, upper, reverse)?;
     let mut handles = lock(&HANDLES);
     let handle = new_handle(&mut handles);
     handles.raw_iters.insert(

@@ -100,16 +100,20 @@ final class NativeRawKeyCursor implements AutoCloseable {
 	private final List<byte[]> pageKeys = new ArrayList<>();
 	private final long recordCount;
 
+	private final byte direction;
+
 	private long cursor;
 	private MemorySegment page;
 	private int pageIndex;
 	private boolean closed;
 
-	private NativeRawKeyCursor(Arena arena, long table, long cursor, long recordCount) {
+	private NativeRawKeyCursor(Arena arena, long table, long cursor, long recordCount,
+			boolean descending) {
 		this.arena = arena;
 		this.table = table;
 		this.cursor = cursor;
 		this.recordCount = recordCount;
+		this.direction = descending ? DIRECTION_REVERSE : DIRECTION_FORWARD;
 	}
 
 	/**
@@ -190,7 +194,7 @@ final class NativeRawKeyCursor implements AutoCloseable {
 				throw new IOException("gn_table_raw_iter_open returned an empty cursor handle");
 			}
 			long rows = shape(loader, arena, table);
-			return new NativeRawKeyCursor(arena, table, cursor, rows);
+			return new NativeRawKeyCursor(arena, table, cursor, rows, descending);
 		}
 		catch (IOException | RuntimeException e) {
 			closeQuietly(loader, table, cursor);
@@ -253,7 +257,7 @@ final class NativeRawKeyCursor implements AutoCloseable {
 			MemorySegment bytes = arena.allocate(ValueLayout.JAVA_INT);
 			int rc;
 			try {
-				rc = (int) loader.rawIterNextH.invokeExact(cursor, DIRECTION_FORWARD, page,
+				rc = (int) loader.rawIterNextH.invokeExact(cursor, direction, page,
 					capacity, entries, bytes);
 			}
 			catch (Throwable t) {
@@ -313,7 +317,7 @@ final class NativeRawKeyCursor implements AutoCloseable {
 	 * @return {@code 0} when ascending
 	 */
 	byte direction() {
-		return DIRECTION_FORWARD;
+		return direction;
 	}
 
 	@Override

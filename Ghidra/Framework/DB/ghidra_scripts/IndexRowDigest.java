@@ -32,9 +32,14 @@ import java.util.Map;
 import db.DBFieldIterator;
 import db.DBHandle;
 import db.Field;
+import db.LongField;
 import db.NativeIndexFieldIterator;
 import db.Table;
 import ghidra.app.script.GhidraScript;
+import ghidra.program.database.ProgramDB;
+import ghidra.program.database.map.AddressIndexKeyIterator;
+import ghidra.program.database.map.AddressMap;
+import ghidra.program.model.address.AddressSetView;
 
 public class IndexRowDigest extends GhidraScript {
 
@@ -75,6 +80,41 @@ public class IndexRowDigest extends GhidraScript {
 		}
 		catch (IOException e) {
 			rows.refused = true;
+			rows.reason = e.toString();
+		}
+		return rows;
+	}
+
+	/**
+	 * Rows of one real-endpoint scan, the way production code asks for index rows.
+	 */
+	private static final class AddressRows {
+		long fnv = FNV_OFFSET;
+		int count;
+		String reason;
+	}
+
+	private static long fnvLong(long state, long value) {
+		byte[] bytes = new byte[8];
+		for (int i = 0; i < 8; i++) {
+			bytes[i] = (byte) (value >>> (56 - 8 * i));
+		}
+		return fnv(state, bytes);
+	}
+
+	private static AddressRows collectAddresses(AddressIndexKeyIterator iterator) {
+		AddressRows rows = new AddressRows();
+		try {
+			while (iterator.hasNext()) {
+				long key = iterator.next();
+				rows.fnv = fnvLong(rows.fnv, key);
+				rows.count++;
+			}
+		}
+		catch (UnsupportedOperationException e) {
+			rows.reason = e.getMessage() == null ? "unsupported" : e.getMessage();
+		}
+		catch (IOException e) {
 			rows.reason = e.toString();
 		}
 		return rows;
@@ -177,7 +217,100 @@ public class IndexRowDigest extends GhidraScript {
 					unsupported + " fallback=" + fallback);
 			}
 		}
+		// Real endpoint: AddressIndexKeyIterator asks for a bounded numeric range per key
+		// range - Table.indexFieldIterator(new LongField(minKey), new LongField(maxKey), true,
+		// column) - which is the scan production code performs. Measuring the endpoint keeps a
+		// gate on the unbounded overload from passing while the product path still falls back.
+		AddressMap addrMap = ((ProgramDB) currentProgram).getAddressMap();
+		AddressSetView addrSet = currentProgram.getMemory().getAllInitializedAddressSet();
+		long addrServed = 0;
+		long addrUnsupported = 0;
+		long addrFallback = 0;
+		long addrRowCount = 0;
+		int addrColumns = 0;
+		int addrMismatches = 0;
+		for (Table table : tables.values()) {
+			for (int column : table.getIndexedColumns()) {
+				addrColumns++;
+				String id = table.getName() + "#" + column;
+
+				// A variable-length indexed column is refused by the Java iterator itself
+				// (truncation), so this endpoint cannot be measured there: record the refusal
+				// instead of letting the constructor throw out of the loop.
+				if (table.getSchema().getFields()[column].isVariableLength()) {
+					println("REFUSEDADDR " + id + " reason=variable_length_indexed_column");
+					continue;
+				}
+				// AddressIndexKeyIterator bounds every scan with LongField(min/max), so the
+				// endpoint exists only for a column indexed over a long value; any other
+				// family cannot even build the Java bounds, let alone compare them.
+				if (!(table.getSchema().getFields()[column] instanceof LongField)) {
+					println("REFUSEDADDR " + id + " reason=address_endpoint_requires_long_index");
+					continue;
+				}
+
+				System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+				AddressRows javaRows;
+				try {
+					javaRows = collectAddresses(
+						new AddressIndexKeyIterator(table, column, addrMap, addrSet, true));
+				}
+				catch (IOException e) {
+					println("MISMATCHADDR " + id + " java=" + e);
+					addrMismatches++;
+					continue;
+				}
+				println("JADDR " + id + " count=" + javaRows.count + " fnv=" +
+					Long.toHexString(javaRows.fnv) + (javaRows.reason == null ? ""
+							: " reason=" + javaRows.reason.replace(' ', '_')));
+
+				long servedBefore = NativeIndexFieldIterator.servedRows();
+				long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+				long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+				System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+				AddressRows kernelRows;
+				try {
+					kernelRows = collectAddresses(
+						new AddressIndexKeyIterator(table, column, addrMap, addrSet, true));
+				}
+				catch (IOException e) {
+					println("MISMATCHADDR " + id + " kernel=" + e);
+					addrMismatches++;
+					continue;
+				}
+				long served = NativeIndexFieldIterator.servedRows() - servedBefore;
+				long unsupported = NativeIndexFieldIterator.unsupportedIterators() - unsupportedBefore;
+				long fallback = NativeIndexFieldIterator.fallbackWarnings() - fallbackBefore;
+				addrServed += served;
+				addrUnsupported += unsupported;
+				addrFallback += fallback;
+				addrRowCount += javaRows.count;
+
+				boolean javaRefused = javaRows.reason != null;
+				boolean kernelRefused = kernelRows.reason != null;
+				if (javaRefused != kernelRefused || kernelRows.count != javaRows.count ||
+					kernelRows.fnv != javaRows.fnv) {
+					addrMismatches++;
+					println("MISMATCHADDR " + id + " java count=" + javaRows.count + " fnv=" +
+						Long.toHexString(javaRows.fnv) + " refused=" + javaRefused + " kernel count=" +
+						kernelRows.count + " fnv=" + Long.toHexString(kernelRows.fnv) + " refused=" +
+						kernelRefused);
+					continue;
+				}
+				println("KADDR " + id + " count=" + kernelRows.count + " fnv=" +
+					Long.toHexString(kernelRows.fnv) + " served=" + served + " unsupported=" +
+					unsupported + " fallback=" + fallback +
+					(kernelRefused ? " refused=1" : ""));
+			}
+		}
 		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		println("TOTALADDR tables=" + tables.size() + " columns=" + addrColumns + " rows=" +
+			addrRowCount + " served=" + addrServed + " unsupported=" + addrUnsupported +
+			" fallback=" + addrFallback + " mismatch=" + addrMismatches);
+		if (addrMismatches != 0) {
+			throw new RuntimeException(
+				addrMismatches + " address index stream(s) disagree with Java");
+		}
 
 		println("TOTAL tables=" + tables.size() + " columns=" + columns + " served=" + servedTotal +
 			" unsupported=" + unsupportedTotal + " fallback=" + fallbackTotal + " refused=" + refused +

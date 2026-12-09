@@ -13,7 +13,7 @@ use super::super::bmgr::Bm;
 use super::super::chained::ChainedBuffer;
 use super::fieldkey::{node_family, KeyShape, NodeFamily};
 use super::fieldnode::{FieldInterior, FieldLeaf, RecordSlot};
-use crate::db::table::KeyBound;
+use crate::db::table::{KeyBound, KeyOrder};
 use crate::{set_err, GN_E_INTERNAL};
 
 /// Mirrors `cursor.rs`: interior nodes always hold at least two children, so an i32
@@ -56,6 +56,8 @@ pub(crate) struct FieldIter {
     /// Forward: index of the next entry to emit. Backward: index of the next entry
     /// to emit while counting down, `EXHAUSTED` once this leaf is used up.
     index: usize,
+    /// Order this table stores its keys in; bounds and node separators compare in it.
+    order: KeyOrder,
     /// Lower bound of the scan (inclusive or exclusive), `None` for unbounded.
     lower: Option<KeyBound>,
     /// Upper bound of the scan (inclusive or exclusive), `None` for unbounded.
@@ -83,7 +85,7 @@ impl FieldIter {
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
-        Self::open_bounded(bm, root, shape, record_length, None, None, false)
+        Self::open_bounded(bm, root, shape, record_length, KeyOrder::Unsigned, None, None, false)
     }
 
     /// Descend to the rightmost leaf of `root` for a backward scan, mirroring
@@ -95,20 +97,22 @@ impl FieldIter {
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
-        Self::open_bounded(bm, root, shape, record_length, None, None, true)
+        Self::open_bounded(bm, root, shape, record_length, KeyOrder::Unsigned, None, None, true)
     }
 
     /// Open a scan over the keys `lower`/`upper` admit, landing on the leaf that holds
     /// the first admissible key instead of walking the table from its end.
     ///
     /// `reverse` scans downwards through the leaf chain. An unbounded side is `None`.
-    /// Bounds compare the node's own key bytes as unsigned bytes, the order the Java
-    /// `BTree` search uses for `Field.getBinaryData()`.
+    /// `order` compares the node's keys the way the table's field type orders them, so a
+    /// signed column seeks by value rather than by raw byte comparison.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn open_bounded(
         bm: Arc<Mutex<Bm>>,
         root: i32,
         shape: KeyShape,
         record_length: usize,
+        order: KeyOrder,
         lower: Option<KeyBound>,
         upper: Option<KeyBound>,
         reverse: bool,
@@ -121,6 +125,7 @@ impl FieldIter {
                 record_length,
                 leaf: None,
                 index: 0,
+                order,
                 lower,
                 upper,
                 leaves_visited: 0,
@@ -138,7 +143,7 @@ impl FieldIter {
                 NodeFamily::Interior => {
                     let node = FieldInterior::new(&image, shape)?;
                     id = match seek {
-                        Some(bound) => node.child(node.find_child(&bound.key)?)?,
+                        Some(bound) => node.child(node.find_child_floor(&bound.key, order)?)?,
                         None if reverse => node.last_child()?,
                         None => node.first_child()?,
                     };
@@ -146,7 +151,7 @@ impl FieldIter {
                 NodeFamily::LeafVarRec | NodeFamily::LeafFixedRec => {
                     let leaf = FieldLeaf::new(&image, shape, record_length)?;
                     let index = match seek {
-                        Some(bound) => start_index(&leaf, bound, reverse)?,
+                        Some(bound) => start_index(&leaf, bound, order, reverse)?,
                         None if reverse => {
                             let count = leaf.key_count();
                             if count == 0 {
@@ -169,6 +174,7 @@ impl FieldIter {
             record_length,
             leaf: Some(leaf),
             index,
+            order,
             lower,
             upper,
             leaves_visited: 1,
@@ -278,12 +284,12 @@ impl FieldIter {
     /// or stop the scan (above the upper bound).
     fn forward_verdict(&self, key: &[u8]) -> Verdict {
         if let Some(lower) = self.lower.as_ref() {
-            if !lower.admits_lower(key) {
+            if !lower.admits_lower(key, self.order) {
                 return Verdict::Skip;
             }
         }
         if let Some(upper) = self.upper.as_ref() {
-            if !upper.admits_upper(key) {
+            if !upper.admits_upper(key, self.order) {
                 return Verdict::Stop;
             }
         }
@@ -293,12 +299,12 @@ impl FieldIter {
     /// Classify a backward-scanned key: the mirror of [`FieldIter::forward_verdict`].
     fn backward_verdict(&self, key: &[u8]) -> Verdict {
         if let Some(upper) = self.upper.as_ref() {
-            if !upper.admits_upper(key) {
+            if !upper.admits_upper(key, self.order) {
                 return Verdict::Skip;
             }
         }
         if let Some(lower) = self.lower.as_ref() {
-            if !lower.admits_lower(key) {
+            if !lower.admits_lower(key, self.order) {
                 return Verdict::Stop;
             }
         }
@@ -335,7 +341,12 @@ impl FieldIter {
 /// (`key_count` when the whole leaf sits below it, so the scan moves on to the next
 /// leaf). For a backward scan it is the highest admitting index, `EXHAUSTED` when the
 /// whole leaf sits above the bound.
-fn start_index(leaf: &FieldLeaf<'_>, bound: &KeyBound, reverse: bool) -> Result<usize, i32> {
+fn start_index(
+    leaf: &FieldLeaf<'_>,
+    bound: &KeyBound,
+    order: KeyOrder,
+    reverse: bool,
+) -> Result<usize, i32> {
     let count = leaf.key_count();
     let mut low = 0usize;
     let mut high = count;
@@ -345,9 +356,9 @@ fn start_index(leaf: &FieldLeaf<'_>, bound: &KeyBound, reverse: bool) -> Result<
         // A backward scan wants the last admitting index, so it searches for the
         // first key that is *above* the bound and steps back one.
         let admits = if reverse {
-            !bound.admits_upper(key)
+            !bound.admits_upper(key, order)
         } else {
-            bound.admits_lower(key)
+            bound.admits_lower(key, order)
         };
         if admits {
             high = middle;
@@ -741,6 +752,7 @@ mod tests {
             root,
             KeyShape::Fixed(9),
             0,
+            KeyOrder::Unsigned,
             Some(KeyBound {
                 key: vec![0x1f; 9],
                 inclusive: true,
@@ -770,6 +782,7 @@ mod tests {
             root,
             KeyShape::Fixed(9),
             0,
+            KeyOrder::Unsigned,
             None,
             Some(KeyBound {
                 key: vec![0x30; 9],
@@ -812,6 +825,7 @@ mod tests {
             root,
             KeyShape::Fixed(9),
             0,
+            KeyOrder::Unsigned,
             Some(KeyBound {
                 key: vec![0x0f; 9],
                 inclusive: true,
@@ -842,6 +856,7 @@ mod tests {
             root,
             KeyShape::Var { pk_len: None },
             0,
+            KeyOrder::Unsigned,
             Some(KeyBound {
                 key: b"m".to_vec(),
                 inclusive: true,

@@ -25,6 +25,7 @@ use super::fieldkey::{
     is_var_key_family, key_count_offset, leaf_header_size, node_family, var_key_len, KeyShape,
     NodeFamily, FIXED_HEADER_SIZE, LEAF_LINKS_SIZE, VARKEY_HEADER_SIZE,
 };
+use crate::db::table::{compare_keys, KeyOrder};
 use crate::{set_err, GN_E_INTERNAL};
 
 /// Where a record body lives.
@@ -443,6 +444,30 @@ impl<'a> FieldInterior<'a> {
             }
         }
         Ok(low.min(count - 1))
+    }
+
+    /// Child whose key range contains `key` when the node's separators are the first
+    /// key of each child (which is what Ghidra's index tables store): the last separator
+    /// at or below `key`, or the first child when `key` sorts before every separator.
+    ///
+    /// [`Self::find_child`] answers a different question - the first separator at or
+    /// above the key - which lands on the right child only when the key exists verbatim.
+    pub(crate) fn find_child_floor(&self, key: &[u8], order: KeyOrder) -> Result<usize, i32> {
+        let count = self.key_count();
+        if count == 0 {
+            return Err(internal("interior node has no children"));
+        }
+        let mut low = 0usize;
+        let mut high = count;
+        while low < high {
+            let middle = (low + high) / 2;
+            if compare_keys(&self.key(middle)?, key, order) != std::cmp::Ordering::Greater {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        Ok(low.saturating_sub(1))
     }
 
     /// Byte offset of entry `index` from the start of the node.

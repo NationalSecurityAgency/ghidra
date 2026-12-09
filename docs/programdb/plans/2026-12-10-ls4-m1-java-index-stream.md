@@ -149,3 +149,31 @@
 - **D3（M1 只服务无界前向扫描）**：`FieldIndexTable.nativeIndexIterator` 在 `minField != null || maxField != null || startField != null || !before` 时记 `unsupportedIterators` 并回 Java。理由：`LongField.getBinaryData()` 是朴素二进制补码（`LongField.java:174-179`），负键编码后按字节序反而大于所有非负键，而 Ghidra 的树按 `Field.compareTo`（数值序）排 —— 数值边界 ≠ 字节边界，符号感知排序是 M2 的工作。M1 的目标是「无界全表前向扫描完全由内核服务」，收窄比静默给错行强。
 - **D4（测试放在 `db` 包而非 `api`）**：`NativeIndexRowStreamTest.java` 需要 `new FieldIndexTable(...)`（包内构造）和 `Table.getRootBufferId()`，`api` 包里没有公开入口；测试进 `db` 包不改变生产代码可见性。
 - **D5（原生实现类改为 `public`）**：`NativeIndexFieldIterator` 及 `ENABLED_PROPERTY`/`isEnabled`/`servedRows`/`unsupportedIterators`/`fallbackWarnings` 由包内改为 `public`，因为 `IndexRowDigest.java`（`ghidra_scripts`，未命名包）要读计数；`recordUnsupported`/`recordFallback`/`DELETE_REFUSED` 保持包内。
+## 7. 实现记录（2026-12-10 第三轮，有界扫描落地，**取代 D3**）
+
+目标从「只服务无界前向扫描」推到「有界区间也由内核服务」，因为反向与区间两个内核入口已经就位，
+剩下的障碍只是**数值序 vs 字节序**。
+
+| 项 | 落地 | 位置 |
+| --- | --- | --- |
+| 键序 | 新增 `KeyOrder{Unsigned,Signed}` 与 `compare_keys`；`KeyOrder::for_key_type` 对 `0x03`/`0x33`（`LongField` 索引）返回 `Signed`。`Signed` 只翻转**首字节**的符号位，其余字节按无符号比较 —— 这正是二补码整数数值序的单调变换，`find_child_floor`、叶内二分起点、上下界判定三处统一用它 | `src/db/table.rs`、`src/db/btree/fieldnode.rs`、`src/db/btree/field_iter.rs` |
+| 引擎 | `open_raw_iter` 把 `KeyOrder::for_key_type(engine.key_type)` 交给 `FieldIter::open_bounded(..., order, lower, upper, reverse)`（8 参） | `src/db/btree/engine.rs` |
+| Java 区间 | `NativeIndexFieldIterator.bounds(keyType, min, max)` 把数值边界换算成一条字节边界：下界取「最小主键」、上界取「最大主键」的编码，再拼上索引值；符合 `IndexFieldIterator(min,max,before)` 的含界语义，**跨零区间不再拆段** | `db/NativeIndexFieldIterator.java` |
+| Java 接线 | `FieldIndexTable.nativeIndexIterator`：`min/max` 有值即开内核区间游标；仍回 Java 的只剩 `startField != null`（位置而非边界）与 `before=false`（反向起点），两者各自记 `unsupportedIterators` | 同上、`db/FieldIndexTable.java` |
+
+偏离与新增口径：
+
+- **D3 作废**：M1 不再收窄到无界扫描。替代口径是「定长键的数值边界由内核按符号感知比较」，变长键仍按 D1 拒绝。
+- **D6（主键极值用编码而非常量）**：区间边界的主键部分必须由 `Field.setBinaryData(0x00…/0xFF…)` 造出，不能写死 `LongField.MIN_VALUE`/`MAX_VALUE` 的整数常量 —— `0x80…` 在符号感知比较下仍是最小，但 `0xFF…` 不是最大（最大是 `0x7F…`）；实测用 `MIN_VALUE` 会丢掉每个区间第一行（`[10..19]` 只得 `11..19`）。
+- **D7（地址端点只测 `LongField` 索引列）**：`AddressIndexKeyIterator` 用 `LongField(min/max)` 造边界，索引列不是 `LongField`（`BooleanField` 的 `0x36` 等）时 Java 侧自己抛 `IllegalArgumentException: incorrect index value or key type`，变长列则抛 `UnsupportedOperationException`。差分脚本对这两类打印 `REFUSEDADDR` 并跳过，端点口径因此是「地址键 `LongField` 索引列」。
+- **D8（复合键的次键序仍是字节序）**：`compare_keys` 只翻转首个键字节，即「索引值按数值序、主键按无符号字节序」。主键为正（Ghidra 的记录 ID）时两者一致；主键为负且与同一索引值并列时，内核的次序与 Java `IndexField.compareTo`（数值序）会不同。两语料的索引行主键都是正的，门禁无法暴露该差异 —— **M2 必须为每个键分量各自翻转符号位**，或由 Java 传显式比较器。
+
+门禁复测（同一批库文件，`-readOnly`，sha256 前后一致）：
+
+| 语料 | 行流（无界） | 端点（有界） | refused | fallback | mismatch | 判定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `notepad++.exe` | 54 表 / 46 列 / 65,371 行 | 54 表 / 46 列 / 51,854 行 | 8（`0x34`，两侧同拒） | 0 | 0 | PASS |
+| `shell32.dll` | 72 表 / 64 列 / 327,515 行 | 72 表 / 64 列 / 251,284 行 | 10（`0x34`，两侧同拒） | 0 | 0 | PASS |
+
+内核与 Java 单测：`cargo test --release --offline` = 529 lib + 集成套件全绿（0/1/8/2/1/11/5/9/1）；
+`gradlew :DB:test --tests db.NativeIndexRowStreamTest` = 8/8 全绿（负数、跨零、开放区间、退格 Java、变长拒绝、删除可见性、重复值）。

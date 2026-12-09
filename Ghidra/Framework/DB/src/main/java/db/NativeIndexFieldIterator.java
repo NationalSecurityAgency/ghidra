@@ -27,6 +27,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * body is empty, so nothing is decoded that the kernel did not hand over
  * verbatim.
  * <p>
+ * A bounded scan translates its numeric bounds into one byte range: the kernel
+ * compares a signed key family by value, not by raw bytes, so
+ * {@code -7..3} stays a single contiguous range even though the encoded bytes
+ * of negative values sit above the non-negative ones.
+ * <p>
  * This is a read-only, forward-only view. {@link #previous()} and
  * {@link #delete()} refuse loudly instead of silently falling back, because a
  * caller that mixes the two would see a stream the kernel never produced.
@@ -67,7 +72,11 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		return DELETE_REFUSED.get();
 	}
 
-	static void recordUnsupported() {
+	/**
+	 * Count an iterator the native path cannot serve. This is a narrowing, not a
+	 * failure: the caller still gets its full stream from Java.
+	 */
+	public static void recordUnsupported() {
 		UNSUPPORTED_ITERATORS.incrementAndGet();
 	}
 
@@ -75,15 +84,74 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		FALLBACK_WARNINGS.incrementAndGet();
 	}
 
+	/** A bound is absent: the range is open on that side. */
+	static final byte BOUND_ABSENT = 0;
+	/** A bound includes the byte range end. */
+	static final byte BOUND_INCLUSIVE = 1;
+
+	/**
+	 * Opens the kernel cursor for this scan. Passed in by the caller that owns the
+	 * buffer manager and the table, so the cursor opens only when the first row is
+	 * asked for.
+	 */
+	interface CursorOpener {
+
+		NativeRawKeyCursor open(byte[] lower, byte lowerFlags, byte[] upper, byte upperFlags)
+				throws IOException;
+	}
+
 	private final IndexField keyType;
-	private final NativeRawKeyCursor cursor;
+	private final CursorOpener opener;
+	private final byte[] lower;
+	private final byte[] upper;
+
+	private NativeRawKeyCursor cursor;
+	private boolean opened;
 	private byte[] pending;
 	private boolean drained;
 	private IndexField lastKey;
 
-	NativeIndexFieldIterator(IndexField keyType, NativeRawKeyCursor cursor) {
+	/**
+	 * @param keyType index key type (indexed field plus primary key)
+	 * @param opener opens the kernel cursor on first use
+	 * @param lower inclusive lower bound bytes, or null for no minimum
+	 * @param upper inclusive upper bound bytes, or null for no maximum
+	 */
+	NativeIndexFieldIterator(IndexField keyType, CursorOpener opener, byte[] lower, byte[] upper) {
 		this.keyType = keyType;
-		this.cursor = cursor;
+		this.opener = opener;
+		this.lower = lower;
+		this.upper = upper;
+	}
+
+	/**
+	 * Translate numeric index bounds into the byte bounds the kernel scans.
+	 * <p>
+	 * Bounds are inclusive on both sides, matching
+	 * {@code IndexFieldIterator(minValue, maxValue, before)}: the lower bound uses
+	 * the smallest primary key and the upper bound the largest, so every row with
+	 * an indexed value inside the range is inside the single byte range.
+	 *
+	 * @param keyType index key type (indexed field plus primary key)
+	 * @param minField inclusive minimum indexed value, or null for no minimum
+	 * @param maxField inclusive maximum indexed value, or null for no maximum
+	 * @return {lower, upper}, each null when that side is unbounded
+	 */
+	static byte[][] bounds(IndexField keyType, Field minField, Field maxField) {
+		Field primaryKey = keyType.getPrimaryKey();
+		int primaryLength = primaryKey.length();
+		byte[] lowestKey = new byte[primaryLength];
+		byte[] highestKey = new byte[primaryLength];
+		java.util.Arrays.fill(highestKey, (byte) 0xff);
+		Field primaryMin = primaryKey.newField();
+		primaryMin.setBinaryData(lowestKey);
+		Field primaryMax = primaryKey.newField();
+		primaryMax.setBinaryData(highestKey);
+		byte[] lower = minField != null ? keyType.newIndexField(minField, primaryMin).getBinaryData()
+				: null;
+		byte[] upper = maxField != null ? keyType.newIndexField(maxField, primaryMax).getBinaryData()
+				: null;
+		return new byte[][] { lower, upper };
 	}
 
 	@Override
@@ -96,15 +164,17 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		}
 		// The Java iterator yields one row per distinct indexed value, not one row per
 		// record: skip the remaining records which share the value we just returned.
-		while ((pending = cursor.nextKey()) != null) {
-			if (!decode(pending).hasSameIndexValue(lastKey)) {
+		while (true) {
+			byte[] bytes = nextKeyBytes();
+			if (bytes == null) {
+				drained = true;
+				return false;
+			}
+			if (!decode(bytes).hasSameIndexValue(lastKey)) {
+				pending = bytes;
 				return true;
 			}
-			pending = null;
 		}
-		drained = true;
-		close();
-		return false;
 	}
 
 	@Override
@@ -139,6 +209,28 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	}
 
 	/**
+	 * Read the next key, opening the cursor on first use.
+	 *
+	 * @return raw index key bytes or null when the range is exhausted
+	 */
+	private byte[] nextKeyBytes() throws IOException {
+		if (!opened) {
+			opened = true;
+			cursor = opener.open(lower, lower == null ? BOUND_ABSENT : BOUND_INCLUSIVE, upper,
+				upper == null ? BOUND_ABSENT : BOUND_INCLUSIVE);
+		}
+		if (cursor == null) {
+			return null;
+		}
+		byte[] key = cursor.nextKey();
+		if (key == null) {
+			cursor.close();
+			cursor = null;
+		}
+		return key;
+	}
+
+	/**
 	 * @param bytes raw index key bytes from the kernel
 	 * @return the decoded index field
 	 */
@@ -152,6 +244,21 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	 * Release the kernel cursor. A stream read to the end closes itself.
 	 */
 	void close() {
-		cursor.close();
+		if (cursor != null) {
+			cursor.close();
+			cursor = null;
+		}
 	}
+
+	private static boolean isNegative(byte[] bytes) {
+		return bytes != null && (bytes[0] & 0x80) != 0;
+	}
+
+
+
+
+	/**
+	 * Compare two indexed values of the same width the way the field type orders
+	 * them: two's complement for a signed type, unsigned bytes otherwise.
+	 */
 }

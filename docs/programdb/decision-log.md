@@ -3177,4 +3177,25 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - 不改 `.gbf` 布局；ABI 仍 append-only（门禁 `check-header-exports.ps1` 通过）。
 - `DA93`/`DA100`/`DA101` 的结论不变；`LS-2`/`LS-2b` 不因本轮顺手推进。
 
+### 六、修正（2026-12-10 第三轮：有界区间由内核服务，`D3` 作废）
+
+`D3` 的原口径是「M1 只服务无界前向扫描」，理由为 `LongField` 的朴素补码编码与字节序相反。
+该理由成立，但应对办法不是收窄，而是让内核理解数值序：
+
+- **内核**：`db::table::KeyOrder{Unsigned,Signed}` + `compare_keys`；`KeyOrder::for_key_type` 对
+  `0x03`/`0x33` 返回 `Signed`。`Signed` 翻转**首字节**符号位、其余按无符号比较（二补码的单调变换）；
+  `FieldInterior::find_child_floor(key, order)`、叶内二分起点、`KeyBound::admits_lower/upper` 统一使用它。
+  `FieldIter::open_bounded` 增 `order` 参数（8 参），`engine::open_raw_iter` 按表键型传入。
+- **Java**：`NativeIndexFieldIterator.bounds` 把 `min/max` 译成单条字节边界（下界=最小主键编码、上界=最大主键编码），
+  跨零区间不再拆段；主键极值必须用 `Field.setBinaryData` 造（用 `LongField.MIN_VALUE` 会漏掉每个区间首行）。
+  仍回 Java 的只剩 `startField` 与 `before=false`。
+- **门禁复测**（`evidence/ls4-m1/20261210-index-stream/`）：npp 行流 65,371 行 PASS、地址端点 51,854 行 PASS；
+  shell32 行流 327,515 行 PASS、地址端点 251,284 行 PASS；`fallback=0`、`mismatch=0`，库文件 sha256 前后不变。
+- **端点口径收窄**：`AddressIndexKeyIterator` 只用 `LongField` 造边界，故差分脚本对变长列与非 `LongField` 索引列
+  打印 `REFUSEDADDR` 并跳过（Java 侧本来就会抛），端点证据只覆盖 `LongField` 索引列。
+- **残留（`M2`，`D8`）**：`compare_keys` 只翻转首个键字节，复合键的主键分量仍是无符号字节序；
+  主键为正时与 Java 一致，主键为负且并列时次序会不同 —— 两语料未暴露，`M2` 必须逐分量翻转或改传比较器。
+
+单测：`cargo test` 529 lib + 集成套件全绿；`db.NativeIndexRowStreamTest` 8/8（负数、跨零、开放区间、变长拒绝等）。
+
 ---

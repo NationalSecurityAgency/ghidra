@@ -198,6 +198,11 @@
 > `FieldIndexTable` 在 `ghidra.db.nativeL2IndexRow.enabled` 打开时由内核服务**无界前向索引行流**，
 > 双语料差分 PASS：`notepad++.exe` 65,371 行、`shell32.dll` 327,515 行，`fallback=0`、`mismatch=0`；
 > 判据 1 与判据 5 达成。有界/起点行流与 Java 侧反向遍历留 `M2`（契约 §10.1 第 7/8 条、DA102）。
+> **2026-12-10（第三轮）**：有界区间扫描也由内核服务 —— 内核加 `KeyOrder::Signed`（`0x03`/`0x33` 家族
+> 翻转首字节符号位 = 二补码数值序），Java 侧 `min`/`max` 由 `NativeIndexFieldIterator.bounds` 译成一条字节边界；
+> 门禁复测双语料仍 PASS（行流 65,371 / 327,515 行；地址端点 51,854 / 251,284 行，`fallback=0`、`mismatch=0`）。
+> `D3`（M1 只服务无界扫描）作废；仍留 `M2` 的只剩 Java 反向绑定、`startField` 起点、变长键边界，
+> 以及复合键里主键分量仍需逐分量符号翻转（`D8`）。
 
 > **更新（DA67 追记）**：上注原句为「`LS-1` 的 M1 骨架没有可达代码路径，行为与提交前逐字节相同（片设计 `docs/programdb/design/l2-slice-memory.md:161`）」。
 > 用户改口径「L2 先摸底，不着急动手」、实施者已回退骨架（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），

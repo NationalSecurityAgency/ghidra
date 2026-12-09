@@ -17,6 +17,7 @@ package db;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.NoSuchElementException;
 
 import ghidra.util.Msg;
@@ -157,13 +158,16 @@ public class FieldIndexTable extends IndexTable {
 	 * Build the native index-row iterator for a scan, or null when the caller
 	 * should use the Java B-tree.
 	 * <p>
-	 * Only the unbounded forward scan reaches the kernel in M1. Bounded scans stay on
-	 * Java because the kernel seeks with byte bounds while Ghidra orders keys by
-	 * {@code Field.compareTo} and encodes signed values as plain two's-complement, so
-	 * a numeric bound is not a byte bound (for example the primary-key minimum of a
-	 * {@code LongField} encodes above every non-negative key). Every refused form is
-	 * counted, so the gap is visible in {@code unsupportedIterators()} instead of
-	 * hiding behind Java rows.
+	 * The kernel compares a signed key family by value (its first byte is
+	 * sign-flipped before the byte comparison), so a numeric index range is one
+	 * contiguous byte range; a range that crosses zero needs no split. The
+	 * translation of the numeric bounds into that byte range lives in
+	 * {@link NativeIndexFieldIterator#bounds}.
+
+	 * <p>
+	 * Refused forms in M1: a variable-length indexed value (0x34), a start value, and a
+	 * backward start ({@code before=false}). Each is counted, so the gap is visible in
+	 * {@code unsupportedIterators()} instead of hiding behind Java rows.
 	 *
 	 * @param minField minimum index value, or null for the absolute minimum
 	 * @param maxField maximum index value, or null for the absolute maximum
@@ -183,18 +187,23 @@ public class FieldIndexTable extends IndexTable {
 			NativeIndexFieldIterator.recordUnsupported();
 			return null;
 		}
-		if (minField != null || maxField != null || startField != null || !before) {
+		// A start value is a position, not a bound, and a backward start needs a cursor
+		// that can step against its own direction: both stay on Java in M1.
+		if (startField != null || !before) {
 			NativeIndexFieldIterator.recordUnsupported();
 			return null;
 		}
 		try {
-			NativeRawKeyCursor cursor = NativeRawKeyCursor.open(db.getBufferMgr(),
-				indexTable.getRootBufferId(), indexKeyType.getFieldType(),
-				indexTable.getSchema().getVersion(), new byte[0], null, (byte) 0, null, (byte) 0,
-				false);
-			return new NativeIndexFieldIterator(indexKeyType, cursor);
+			byte[][] range = NativeIndexFieldIterator.bounds(indexKeyType, minField, maxField);
+			byte keyType = indexKeyType.getFieldType();
+			int schemaVersion = indexTable.getSchema().getVersion();
+			int rootBufferId = indexTable.getRootBufferId();
+			NativeIndexFieldIterator.CursorOpener opener = (lower, lowerFlags, upper, upperFlags) ->
+					NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType, schemaVersion,
+						new byte[0], lower, lowerFlags, upper, upperFlags, false);
+			return new NativeIndexFieldIterator(indexKeyType, opener, range[0], range[1]);
 		}
-		catch (IOException | RuntimeException e) {
+		catch (RuntimeException e) {
 			// The switch is on but the kernel cannot serve this table: count it and let
 			// the Java B-tree answer, exactly as with the switch off.
 			NativeIndexFieldIterator.recordFallback();

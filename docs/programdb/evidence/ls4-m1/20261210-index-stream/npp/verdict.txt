@@ -1,5 +1,5 @@
 RESULT: PASS
-program=notepad++.exe project=p
+program=notepad++.exe project=p mode=process
 TOTAL tables=54 columns=46 served=65371 unsupported=8 fallback=0 refused=8 mismatch=0
 columns_with_java_rows=15 columns_refused=6 kernel_rows=15
 fallback_total=0 unsupported_total=8 served_total=65371

@@ -36,9 +36,9 @@ import generic.test.AbstractGenericTest;
  * identical, including the one-row-per-distinct-index-value rule of
  * {@link FieldIndexTable.IndexFieldIterator}.
  * <p>
- * M1 serves forward scans of fixed-width index keys only. A variable-length index is
- * counted and stays on Java, which keeps the Java behaviour exactly: the Java iterator
- * refuses those columns too.
+ * M1 serves forward scans of fixed-width index keys, with or without numeric bounds. A
+ * variable-length index is counted and stays on Java, which keeps the Java behaviour
+ * exactly: the Java iterator refuses those columns too.
  */
 public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
@@ -126,14 +126,12 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * Bounded scans stay on Java in M1 and are counted as unsupported. The kernel seeks
-	 * with byte bounds while Ghidra orders keys by {@code Field.compareTo} and encodes
-	 * signed values as plain two's-complement, so a numeric bound is not a byte bound.
-	 * The call must return exactly the Java rows and must not consume served rows.
+	 * A bounded scan over non-negative index values must be served by the kernel, and the
+	 * rows must be the Java rows. This is the shape the address index actually uses.
 	 */
 	@Test
-	public void testRangeStaysOnJava() throws IOException {
-		Table table = newIndexedLongTable("range", 100, 100);
+	public void testBoundedScanMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("bounded", 100, 100);
 
 		LongField min = new LongField(10);
 		LongField max = new LongField(19);
@@ -146,9 +144,77 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
 		List<Long> kernelRows = rangeRowsWithKernel(table, min, max);
 		assertEquals(javaRows, kernelRows);
-		assertEquals(unsupportedBefore + 1, NativeIndexFieldIterator.unsupportedIterators());
-		assertEquals(servedBefore, NativeIndexFieldIterator.servedRows());
+		assertEquals("a bounded fixed-width scan is served", servedBefore + 10,
+			NativeIndexFieldIterator.servedRows());
+		assertEquals(unsupportedBefore, NativeIndexFieldIterator.unsupportedIterators());
 		assertEquals(0, NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * The interesting translation: two's-complement bytes of negative values sort the
+	 * opposite way of their numeric values, so a range that crosses zero has to be read
+	 * as a descending negative segment followed by an ascending non-negative one.
+	 */
+	@Test
+	public void testBoundedScanAcrossZeroMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("acrossZero", new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		LongField min = new LongField(-7);
+		LongField max = new LongField(3);
+
+		List<Long> javaRows = rangeRows(table, min, max);
+		assertEquals(List.of(-7L, -3L, -1L, 0L, 2L, 3L), javaRows);
+		assertEquals(javaRows, rangeRowsWithKernel(table, min, max));
+		assertEquals(0, NativeIndexFieldIterator.unsupportedIterators());
+	}
+
+	@Test
+	public void testNegativeOnlyRangeMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("negative", new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		LongField min = new LongField(-7);
+		LongField max = new LongField(-3);
+
+		List<Long> javaRows = rangeRows(table, min, max);
+		assertEquals(List.of(-7L, -3L), javaRows);
+		assertEquals(javaRows, rangeRowsWithKernel(table, min, max));
+	}
+
+	@Test
+	public void testOpenEndedRangeMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("openEnded", new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		assertEquals(rangeRows(table, new LongField(2), null),
+			rangeRowsWithKernel(table, new LongField(2), null));
+		assertEquals(rangeRows(table, new LongField(-7), null),
+			rangeRowsWithKernel(table, new LongField(-7), null));
+		assertEquals(rangeRows(table, null, new LongField(-1)),
+			rangeRowsWithKernel(table, null, new LongField(-1)));
+		assertEquals(rangeRows(table, null, new LongField(2)),
+			rangeRowsWithKernel(table, null, new LongField(2)));
+	}
+
+	/**
+	 * A backward start ({@code before=false}) needs a cursor that steps against its own
+	 * direction, so it stays on Java in M1 and is counted. The rows must still be the
+	 * Java rows.
+	 */
+	@Test
+	public void testBackwardStartStaysOnJava() throws IOException {
+		Table table = newIndexedLongTable("backward", 100, 100);
+
+		LongField min = new LongField(10);
+		LongField max = new LongField(19);
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		List<Long> javaRows = collect(table.indexFieldIterator(min, max, false, 0));
+
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		List<Long> javaPathRows = collect(table.indexFieldIterator(min, max, false, 0));
+
+		assertEquals(javaRows, javaPathRows);
+		assertEquals(unsupportedBefore + 1, NativeIndexFieldIterator.unsupportedIterators());
 	}
 
 	/**
@@ -189,6 +255,7 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		dbh.endTransaction(txId, true);
 
 		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
+		long servedBefore = NativeIndexFieldIterator.servedRows();
 		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
 		try {
 			table.indexFieldIterator(0).hasNext();
@@ -198,7 +265,7 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 			// the same failure the Java iterator produces
 		}
 		assertEquals(1, NativeIndexFieldIterator.unsupportedIterators() - unsupported);
-		assertEquals("the kernel must not have served a variable-length row", 0,
+		assertEquals("the kernel must not have served a variable-length row", servedBefore,
 			NativeIndexFieldIterator.servedRows());
 	}
 
@@ -222,6 +289,27 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		for (int i = 0; i < recordCount; i++) {
 			DBRecord rec = table.getSchema().createRecord(1000L + i);
 			rec.setLongValue(0, i % distinctValues);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+		return table;
+	}
+
+	/**
+	 * Create a long-key indexed table with exactly the given index values, one record each.
+	 *
+	 * @param name table name
+	 * @param values index values to insert
+	 * @return the table, committed
+	 * @throws IOException if the table cannot be created
+	 */
+	private Table newIndexedLongTable(String name, long[] values) throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, name, DBTestUtils.SINGLE_LONG, true,
+			false);
+		for (int i = 0; i < values.length; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setLongValue(0, values[i]);
 			table.putRecord(rec);
 		}
 		dbh.endTransaction(txId, true);

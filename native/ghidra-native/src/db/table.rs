@@ -34,9 +34,56 @@ pub(crate) struct Bounds {
     pub start_inclusive: bool,
 }
 
+/// Order a key family is stored and compared in.
+///
+/// The Java `BTree` orders entries with the indexed field's own comparator, so a
+/// signed integer column runs `-50, -7, 0, 40`. Plain unsigned byte order instead
+/// sorts every negative value above every non-negative one, so comparing signed
+/// keys bytewise would find the wrong leaf and the wrong first entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KeyOrder {
+    /// Unsigned byte order: strings, bytes, booleans, addresses.
+    Unsigned,
+    /// Signed two's-complement order for the leading integer value.
+    Signed,
+}
+
+impl KeyOrder {
+    /// The order of an encoded key type: the integer families sort numerically,
+    /// every other family sorts as unsigned bytes.
+    pub(crate) fn for_key_type(key_type: u8) -> Self {
+        match key_type {
+            0x03 | 0x33 => KeyOrder::Signed,
+            _ => KeyOrder::Unsigned,
+        }
+    }
+}
+
+/// Compare two encoded keys the way the b-tree orders them.
+///
+/// Only the first byte of the leading value is sign-flipped; the remaining bytes of
+/// that value and the primary-key suffix stay unsigned, which is exactly the order
+/// the index field's comparator produces.
+pub(crate) fn compare_keys(left: &[u8], right: &[u8], order: KeyOrder) -> std::cmp::Ordering {
+    if order == KeyOrder::Signed {
+        if let (Some(left_first), Some(right_first)) = (left.first(), right.first()) {
+            let flipped_left = left_first ^ 0x80;
+            let flipped_right = right_first ^ 0x80;
+            if flipped_left != flipped_right {
+                return flipped_left.cmp(&flipped_right);
+            }
+            let left_rest = left.get(1..).unwrap_or(&[]);
+            let right_rest = right.get(1..).unwrap_or(&[]);
+            return left_rest.cmp(right_rest);
+        }
+        return left.cmp(right);
+    }
+    left.cmp(right)
+}
+
 /// One side of a raw-key range: `inclusive` decides whether a key equal to `key`
-/// is inside. Keys compare as unsigned bytes, the order the Java `BTree` search
-/// uses for `Field.getBinaryData()`.
+/// is inside. `order` is the table's key order, so a signed column compares
+/// numerically rather than bytewise.
 #[derive(Clone, Debug)]
 pub(crate) struct KeyBound {
     pub(crate) key: Vec<u8>,
@@ -45,20 +92,22 @@ pub(crate) struct KeyBound {
 
 impl KeyBound {
     /// Whether `key` is at or above this lower bound.
-    pub(crate) fn admits_lower(&self, key: &[u8]) -> bool {
+    pub(crate) fn admits_lower(&self, key: &[u8], order: KeyOrder) -> bool {
+        let ordering = compare_keys(key, &self.key, order);
         if self.inclusive {
-            key >= self.key.as_slice()
+            ordering != std::cmp::Ordering::Less
         } else {
-            key > self.key.as_slice()
+            ordering == std::cmp::Ordering::Greater
         }
     }
 
     /// Whether `key` is at or below this upper bound.
-    pub(crate) fn admits_upper(&self, key: &[u8]) -> bool {
+    pub(crate) fn admits_upper(&self, key: &[u8], order: KeyOrder) -> bool {
+        let ordering = compare_keys(key, &self.key, order);
         if self.inclusive {
-            key <= self.key.as_slice()
+            ordering != std::cmp::Ordering::Greater
         } else {
-            key < self.key.as_slice()
+            ordering == std::cmp::Ordering::Less
         }
     }
 }
