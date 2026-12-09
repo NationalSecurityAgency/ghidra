@@ -1,0 +1,206 @@
+﻿analyzeHeadless.bat : Picked up JAVA_TOOL_OPTIONS: -Dghidra.db.nativeBufferMgr.enabled=true 
+-Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeTable.enabled=true -Dghidra.db.nativeMem.enabled=true 
+-Dghidra.db.nativeCode.enabled=true
+At line:4 char:8
++ $on2 = & '.\Ghidra\RuntimeScripts\support\analyzeHeadless.bat' build\ ...
++        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Picked up JAVA_...de.enabled=true:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Picked up JAVA_TOOL_OPTIONS: -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true 
+-Dghidra.db.nativeTable.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.nativeCode.enabled=true
+Picked up JAVA_TOOL_OPTIONS: -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true 
+-Dghidra.db.nativeTable.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.nativeCode.enabled=true
+Picked up JAVA_TOOL_OPTIONS: -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true 
+-Dghidra.db.nativeTable.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.nativeCode.enabled=true
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2code\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2code\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2mem\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1960 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+INFO  Headless startup complete (4209 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra-l2code\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\SystemEmulation\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l2code\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating temporary project: D:\prog\github\ghidra-l2code\build\l2-code-mut\on2\on2   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra-l2code\build\l2-code-mut\on2\on2   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 935ms (350ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+INFO  TLS callbacks at 140452658   (TLSDirectory.java:87) 
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeMemoryView.java:225) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2a000, Size: 0x5a48). Could be a file-only data directory.   (DataDirectory.java:71) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Invalid or missing function at 180098100   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1800c5580   (TLSDirectory.java:87) 
+INFO  TLS callbacks at 180147a30   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18015e500   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1801bd870   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2b000, Size: 0x2c40). Could be a file-only data directory.   (DataDirectory.java:71) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x31000, Size: 0x5be8). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 1800e48a8   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+INFO  TLS callbacks at 1800af9d8   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800c3808   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 18065f638   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18074c58c   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180040e80   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800d6b8c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0xb000, Size: 0x2798). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 18022f288   (TLSDirectory.java:87) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=232614 viewReleases=116303 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21038 viewReleases=10516 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=113713 viewReleases=56853 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=245592 viewReleases=122793 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=282641 viewReleases=141317 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=407707 viewReleases=203850 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=34118 viewReleases=17056 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=235627 viewReleases=117810 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=40785 viewReleases=20389 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=373475 viewReleases=186733 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=4970 viewReleases=2482 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=471928 viewReleases=235959 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=247133 viewReleases=123563 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=6470 viewReleases=3232 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2287931 viewReleases=1143962 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=234335 viewReleases=117163 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=335713 viewReleases=167853 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=136541 viewReleases=68267 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=9811 viewReleases=4902 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=421378 viewReleases=210686 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=109882 viewReleases=54938 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  REPORT: Execute script: CodeMutationDriver.java    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\ghidra_scripts\CodeMutationDriver.java   (HeadlessAnalyzer.java:594) 
+INFO  CodeMutationDriver.java> ASSERT instr1=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT instr2=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT instr3=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT instr-deleted-made=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT instr-deleted=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT data1=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT data2=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT data3-created-then-deleted=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> READBACK i1=140001100 i2=140001102 i3=140001105 instr1=true instr2=true instr3=true instrDeleted=true data1=true data2=true data3=false eol='CODEMUT eol-updated' pre='CODEMUT pre' post=<null> plate='CODEMUT plate' repeatable='CODEMUT repeatable' rolledBack='CODEMUT rolled back'   (CodeMutationDriver.java:141) 
+INFO  CodeMutationDriver.java> ASSERT commit-instr1=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-instr2=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-instr3=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-instr-deleted=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-data1=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-data2=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-data3-deleted=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-eol=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-post-cleared=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> ASSERT commit-plate=ok   (CodeMutationDriver.java:254) 
+INFO  CodeMutationDriver.java> DIGEST Instructions rows=28 fnv=56dc2b6ec7e1972f   (CodeMutationDriver.java:210) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=54938 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+INFO  CodeMutationDriver.java> DIGEST Data rows=45907 fnv=e2a810efe8a9d91f   (CodeMutationDriver.java:220) 
+INFO  CodeMutationDriver.java> DIGEST Comments rows=4401 fnv=037eac2ba3e858d6   (CodeMutationDriver.java:241) 
+INFO  CodeMutationDriver.java> COUNTERS javaPoints=0 javaIterations=0 nativePoints=136200 nativeBatches=191 nativeRows=45964   (CodeMutationDriver.java:185) 
+ERROR REPORT SCRIPT ERROR:  ghidra.framework.model.DomainObjectException caused by: ghidra.util.exception.ClosedException: native code table is closed
+	at ghidra.framework.data.DomainObjectAdapter.fatalErrorOccurred(DomainObjectAdapter.java:520)
+	at ghidra.framework.data.DomainObjectAdapterDB.dbError(DomainObjectAdapterDB.java:211)
+	at ghidra.program.database.code.PrototypeManager.populatePrototypesNative(PrototypeManager.java:362)
+	at ghidra.program.database.code.PrototypeManager.clearCache(PrototypeManager.java:406)
+	at ghidra.program.database.code.CodeManager.invalidateCache(CodeManager.java:2993)
+	at ghidra.program.database.ProgramDB.clearCache(ProgramDB.java:1872)
+	at ghidra.framework.data.DomainObjectAdapterDB.invalidate(DomainObjectAdapterDB.java:498)
+	at ghidra.framework.data.DomainObjectAdapterDB.domainObjectRestored(DomainObjectAdapterDB.java:511)
+	at ghidra.program.database.ProgramDB.domainObjectRestored(ProgramDB.java:2501)
+	at ghidra.framework.data.DomainObjectTransactionManager.endTransaction(DomainObjectTransactionManager.java:179)
+	at ghidra.framework.data.DomainObjectAdapterDB.endTransaction(DomainObjectAdapterDB.java:380)
+	at ghidra.program.flatapi.FlatProgramAPI.end(FlatProgramAPI.java:158)
+	at ghidra.app.script.GhidraScript.executeNormal(GhidraScript.java:464)
+	at ghidra.app.script.GhidraScript.doExecute(GhidraScript.java:314)
+	at ghidra.app.script.GhidraScript.execute(GhidraScript.java:290)
+	at ghidra.app.util.headless.HeadlessAnalyzer.runScript(HeadlessAnalyzer.java:598)
+	at ghidra.app.util.headless.HeadlessAnalyzer.runScriptsList(HeadlessAnalyzer.java:950)
+	at ghidra.app.util.headless.HeadlessAnalyzer.analyzeProgram(HeadlessAnalyzer.java:1108)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processFileWithImport(HeadlessAnalyzer.java:1607)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processWithLoader(HeadlessAnalyzer.java:1762)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processWithImport(HeadlessAnalyzer.java:1697)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processWithImport(HeadlessAnalyzer.java:1787)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processLocal(HeadlessAnalyzer.java:465)
+	at ghidra.app.util.headless.AnalyzeHeadless.launch(AnalyzeHeadless.java:212)
+	at ghidra.GhidraLauncher.launch(GhidraLauncher.java:78)
+	at ghidra.Ghidra.main(Ghidra.java:41)
+Caused by: ghidra.util.exception.ClosedException: native code table is closed
+	at db.NativeCodeView.check(NativeCodeView.java:1192)
+	at db.NativeCodeView.openCursor(NativeCodeView.java:645)
+	at db.NativeCodeView.contextIter(NativeCodeView.java:625)
+	at ghidra.program.database.code.NativeCodeAdapter.loadContextTable(NativeCodeAdapter.java:435)
+	at ghidra.program.database.code.PrototypeManager.populatePrototypesNative(PrototypeManager.java:358)
+	... 23 more
+  (HeadlessAnalyzer.java:602) 
+INFO  REPORT: Save failed for: /notepad++.exe   (HeadlessAnalyzer.java:1640) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=680480 viewReleases=340236 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=6935281
+[L0] nativeBufferMgr downcalls=6935281
