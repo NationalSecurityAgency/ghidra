@@ -5,6 +5,12 @@
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) mod engine;
 #[cfg(any(test, not(feature = "test-table-engine")))]
+pub(crate) mod fieldkey;
+#[cfg(any(test, not(feature = "test-table-engine")))]
+pub(crate) mod fieldnode;
+#[cfg(any(test, not(feature = "test-table-engine")))]
+pub(crate) mod field_iter;
+#[cfg(any(test, not(feature = "test-table-engine")))]
 mod cursor;
 #[cfg(any(test, not(feature = "test-table-engine")))]
 mod interior;

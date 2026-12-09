@@ -1,0 +1,267 @@
+//! LS-4 M1 T4: the raw-key C ABI over index backing tables (§7.4 extension).
+//!
+//! These run against the persistent B+ tree engine — an integration test is the
+//! only build where `table::` resolves to `btree::engine` (`cfg(test)` compiles
+//! the in-memory engine instead), and the shared buffer manager is the same one
+//! the Java side drives, so the node images below are laid out exactly as
+//! `db/FixedKeyRecordNode.java` writes them.
+
+use std::ffi::CStr;
+
+use ghidra_native::db::ffi_bmgr::{
+    gn_bmgr_close, gn_bmgr_create_buffer_view, gn_bmgr_open, gn_bmgr_unpin_buffer,
+};
+use ghidra_native::db::ffi_table::{
+    gn_table_close, gn_table_delete, gn_table_get, gn_table_get_statistics, gn_table_has,
+    gn_table_iter_close, gn_table_open, gn_table_put, gn_table_raw_iter_next_page,
+    gn_table_raw_iter_open,
+};
+
+/// `lib.rs` keeps the status codes crate-private; the ABI values are stable.
+const GN_OK: i32 = 0;
+const GN_E_ILLEGAL_ARG: i32 = -4;
+const GN_E_BUFFER_TOO_SMALL: i32 = -9;
+const GN_E_BAD_HANDLE: i32 = -100;
+
+fn last_error() -> String {
+    unsafe { CStr::from_ptr(ghidra_native::gn_last_error()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn open_bmgr() -> u64 {
+    let mut handle = 0u64;
+    let rc = gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut handle);
+    assert_eq!(rc, GN_OK, "bmgr open failed: {}", last_error());
+    assert_ne!(handle, 0);
+    handle
+}
+
+/// Store a node image in a fresh buffer and return its id.  A block holds the
+/// node image itself (byte 0 is the node type); the 5-byte `BufferMgr` header is
+/// not part of it.  The bytes go in through a pinned view — the same flow the
+/// Java node writer uses (`BufferMgr.createBuffer` -> pin -> write -> release).
+fn write_node(bm: u64, build: impl FnOnce(usize) -> Vec<u8>) -> i32 {
+    let mut id = 0i32;
+    let mut ptr: *mut u8 = std::ptr::null_mut();
+    let mut len = 0i32;
+    assert_eq!(
+        gn_bmgr_create_buffer_view(bm, &mut id, &mut ptr, &mut len),
+        GN_OK,
+        "buffer create failed: {}",
+        last_error()
+    );
+    let size = len as usize;
+    // The node lays its records out against the end of the *buffer*, so the image
+    // builder needs the buffer's byte length, not the size of its own header area.
+    let image = build(size);
+    assert!(image.len() <= size, "node image exceeds one buffer");
+    unsafe {
+        std::ptr::copy_nonoverlapping(image.as_ptr(), ptr, image.len());
+        std::ptr::write_bytes(ptr.add(image.len()), 0, size - image.len());
+    }
+    assert_eq!(
+        gn_bmgr_unpin_buffer(bm, id, 0, std::ptr::null(), 1, 0),
+        GN_OK,
+        "buffer unpin failed: {}",
+        last_error()
+    );
+    id
+}
+/// Fixed-key leaf (node type 6): `[key][RecOff][Ind]` entries from byte 13
+/// (`db/FixedKeyRecordNode.java`).  A zero record length — index backing tables
+/// have no body columns — makes every body empty, and records are packed from the
+/// end of the node so their offsets descend.
+fn fixed_key_leaf(size: usize, key_width: usize, keys: &[Vec<u8>]) -> Vec<u8> {
+    let mut image = vec![0u8; 13 + keys.len() * (key_width + 5)];
+    image[0] = 6;
+    image[1..5].copy_from_slice(&(keys.len() as u32).to_be_bytes());
+    image[5..9].copy_from_slice(&(-1i32).to_be_bytes());
+    image[9..13].copy_from_slice(&(-1i32).to_be_bytes());
+    let mut offset = 13;
+    // Records are packed from the end of the node and their offsets descend, so
+    // index 0 sits closest to the buffer end. With no body columns every record
+    // starts at the buffer end and every body is empty.
+    let end = size as u32;
+    for key in keys {
+        assert_eq!(key.len(), key_width);
+        image[offset..offset + key_width].copy_from_slice(key);
+        image[offset + key_width..offset + key_width + 4].copy_from_slice(&end.to_be_bytes());
+        image[offset + key_width + 4] = 0;
+        offset += key_width + 5;
+    }
+    image
+}
+
+fn raw_page(cursor: u64, direction: u8, cap: i32) -> (i32, i32, i32, Vec<u8>) {
+    let mut buffer = vec![0u8; cap.max(0) as usize];
+    let mut entries = -1i32;
+    let mut bytes = -1i32;
+    let rc = if cap < 0 {
+        gn_table_raw_iter_next_page(
+            cursor,
+            direction,
+            std::ptr::null_mut(),
+            cap,
+            &mut entries,
+            &mut bytes,
+        )
+    } else {
+        gn_table_raw_iter_next_page(
+            cursor,
+            direction,
+            buffer.as_mut_ptr(),
+            cap,
+            &mut entries,
+            &mut bytes,
+        )
+    };
+    (rc, entries, bytes, buffer)
+}
+
+/// `[keyLen:u32be][key][bodyLen:i32be][body]` page decoding.
+fn decode_page(bytes: &[u8], count: i32) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let mut decoded = Vec::new();
+    let mut offset = 0usize;
+    for _ in 0..count.max(0) {
+        let key_len = u32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+        offset += 4;
+        let key = bytes[offset..offset + key_len].to_vec();
+        offset += key_len;
+        let body_len = i32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap());
+        offset += 4;
+        let body_len = body_len.max(0) as usize;
+        let body = bytes[offset..offset + body_len].to_vec();
+        offset += body_len;
+        decoded.push((key, body));
+    }
+    decoded
+}
+
+fn index_field_long_long(primary: i64) -> Vec<u8> {
+    let mut key = vec![0u8; 8];
+    key.extend_from_slice(&primary.to_be_bytes());
+    key
+}
+
+/// The raw iterator hands an index table's field bytes back verbatim, and every
+/// long-key entry point rejects the same handle instead of reading those bytes as
+/// one `i64` key plus a short record.
+#[test]
+fn raw_key_table_yields_field_keys_and_rejects_long_entries() {
+    let bm = open_bmgr();
+    let keys: Vec<Vec<u8>> = [7i64, 8, 9]
+        .iter()
+        .map(|primary| index_field_long_long(*primary))
+        .collect();
+    let root = write_node(bm, |size| fixed_key_leaf(size, 16, &keys));
+    let mut table = 0u64;
+    // 0x33 = IndexField(Long, Long): indexed long (8) || primary long (8).
+    let rc = gn_table_open(bm, root, 0x33, 0, std::ptr::null(), 0, &mut table);
+    assert_eq!(rc, GN_OK, "raw table open failed: {}", last_error());
+
+    let mut body = vec![0u8; 8];
+    let mut len = 0i32;
+    let mut found = 0u8;
+    let mut out_root = 0i32;
+    assert_eq!(
+        gn_table_get(table, 7, body.as_mut_ptr(), 8, &mut len, &mut found),
+        GN_E_ILLEGAL_ARG
+    );
+    assert_eq!(
+        gn_table_put(table, 7, b"x".as_ptr(), 1, &mut out_root, &mut found),
+        GN_E_ILLEGAL_ARG
+    );
+    let mut present = 0u8;
+    assert_eq!(gn_table_has(table, 7, &mut present), GN_E_ILLEGAL_ARG);
+    let mut deleted = 0u8;
+    assert_eq!(
+        gn_table_delete(table, 7, &mut out_root, &mut deleted),
+        GN_E_ILLEGAL_ARG
+    );
+    let mut stats = unsafe { std::mem::zeroed::<ghidra_native::db::ffi_table::GnTableStatistics>() };
+    assert_eq!(
+        gn_table_get_statistics(table, &mut stats),
+        GN_E_ILLEGAL_ARG,
+        "statistics walked the foreign leaf with long-key entry sizes"
+    );
+
+    let mut cursor = 0u64;
+    assert_eq!(
+        gn_table_raw_iter_open(table, &mut cursor),
+        GN_OK,
+        "raw iterator open failed: {}",
+        last_error()
+    );
+    let (rc, entries, bytes, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "raw iterator page failed: {}", last_error());
+    assert_eq!(entries, 3);
+    assert!(bytes > 0);
+    let decoded = decode_page(&page, entries);
+    let expected: Vec<(Vec<u8>, Vec<u8>)> =
+        keys.iter().map(|key| (key.clone(), Vec::new())).collect();
+    assert_eq!(decoded, expected);
+    // Exhausted: a second page is empty, not an error.
+    let (rc, entries, _, _) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK);
+    assert_eq!(entries, 0);
+    // The raw iterator closes through the ordinary iterator handle.
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    assert_eq!(gn_table_iter_close(cursor), GN_E_BAD_HANDLE);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+}
+
+#[test]
+fn raw_key_iteration_rejects_unknown_types_and_bad_pages() {
+    let bm = open_bmgr();
+    let root = write_node(bm, |size| fixed_key_leaf(size, 9, &[vec![0x5a; 9]]));
+
+    // An unknown key type belongs to no node family.
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x99, 0, std::ptr::null(), 0, &mut table),
+        GN_E_ILLEGAL_ARG
+    );
+    assert_eq!(table, 0);
+
+    // 0x36 = IndexField(Boolean, Long): one byte flag || primary long.
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x36, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let mut cursor = 0u64;
+    assert_eq!(
+        gn_table_raw_iter_open(table, &mut cursor),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(
+        raw_page(cursor, 1, 64).0,
+        GN_E_ILLEGAL_ARG,
+        "reverse raw iteration must be refused"
+    );
+    assert_eq!(raw_page(cursor, 0, -1).0, GN_E_ILLEGAL_ARG);
+    // A page too small for the single entry reports the retry size, writes nothing
+    // and keeps the row pending for the retry.
+    let (rc, entries, bytes, _) = raw_page(cursor, 0, 1);
+    assert_eq!(rc, GN_E_BUFFER_TOO_SMALL, "{}", last_error());
+    assert_eq!(entries, 0);
+    assert_eq!(bytes as usize, 4 + 9 + 4);
+    let (rc, entries, bytes, page) = raw_page(cursor, 0, 64);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(entries, 1);
+    assert_eq!(bytes as usize, 4 + 9 + 4);
+    assert_eq!(
+        decode_page(&page, entries),
+        vec![(vec![0x5a; 9], Vec::new())]
+    );
+
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+}

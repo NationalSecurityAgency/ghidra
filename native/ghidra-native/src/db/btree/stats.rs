@@ -52,9 +52,17 @@ fn variable_chain_ids(node: &Node) -> Result<Vec<i32>, i32> {
     Ok(ids)
 }
 
-pub(super) fn statistics(engine: &mut Engine) -> Result<Stats, i32> {
+/// One traversal answers both questions the ABI asks: [`Stats`] (how many nodes)
+/// and the row count (how many records).
+///
+/// The row count exists because `gn_table_statistics` counts *nodes*:
+/// `record_node_count` is leaves, not rows, so Java had no observable
+/// invalidation signal for `AddressMapDB.getBaseAddresses(forceRead = false)`
+/// (`LS-4` 缺口②). Counting rows costs nothing extra here - the walk visits every
+/// leaf anyway, so `shape` reuses it instead of opening a second pass.
+fn walk(engine: &mut Engine) -> Result<(Stats, i64), i32> {
     if engine.root < 0 {
-        return Ok(Stats::default());
+        return Ok((Stats::default(), 0));
     }
     let length = engine
         .fixed_length
@@ -65,6 +73,7 @@ pub(super) fn statistics(engine: &mut Engine) -> Result<Stats, i32> {
     let buffer_size = lock(&bm).buffer_size();
     with_node_cache(engine, true, |cache| {
         let mut stats = Stats::default();
+        let mut rows: i64 = 0;
         let mut seen = HashSet::new();
         let mut pending = vec![root];
         while let Some(id) = pending.pop() {
@@ -87,8 +96,11 @@ pub(super) fn statistics(engine: &mut Engine) -> Result<Stats, i32> {
                     1 => {
                         // Node::from_bytes already validated entry capacity,
                         // strict keys, record offsets, and indirect ids.
-                        node.as_var_leaf(cache)
-                            .ok_or_else(|| internal("invalid variable leaf"))?;
+                        let keys = node
+                            .as_var_leaf(cache)
+                            .ok_or_else(|| internal("invalid variable leaf"))?
+                            .key_count();
+                        rows = add_rows(rows, keys)?;
                         for chain_id in variable_chain_ids(&node)? {
                             let mut bm = lock(&bm);
                             let chain = ChainedBuffer::open(&mut bm, chain_id)
@@ -99,10 +111,13 @@ pub(super) fn statistics(engine: &mut Engine) -> Result<Stats, i32> {
                         }
                     }
                     2 => {
-                        node.as_fixed_leaf(
-                            length.ok_or_else(|| internal("fixed-length records required"))?,
-                        )
-                        .ok_or_else(|| internal("invalid fixed leaf or record length"))?;
+                        let keys = node
+                            .as_fixed_leaf(
+                                length.ok_or_else(|| internal("fixed-length records required"))?,
+                            )
+                            .ok_or_else(|| internal("invalid fixed leaf or record length"))?
+                            .key_count();
+                        rows = add_rows(rows, keys)?;
                     }
                     _ => return Err(internal("unsupported or corrupt node type")),
                 }
@@ -112,8 +127,24 @@ pub(super) fn statistics(engine: &mut Engine) -> Result<Stats, i32> {
             .buffer_count
             .checked_mul(buffer_size)
             .ok_or_else(|| internal("tree statistics size overflow"))?;
-        Ok(stats)
+        Ok((stats, rows))
     })
+}
+
+fn add_rows(total: i64, keys: usize) -> Result<i64, i32> {
+    let keys = i64::try_from(keys).map_err(|_| internal("record count overflow"))?;
+    total
+        .checked_add(keys)
+        .ok_or_else(|| internal("record count overflow"))
+}
+
+pub(super) fn statistics(engine: &mut Engine) -> Result<Stats, i32> {
+    walk(engine).map(|(stats, _)| stats)
+}
+
+/// Stats plus the row count, from a single traversal (`gn_table_get_shape`).
+pub(super) fn shape(engine: &mut Engine) -> Result<(Stats, i64), i32> {
+    walk(engine)
 }
 
 #[derive(Clone, Copy)]

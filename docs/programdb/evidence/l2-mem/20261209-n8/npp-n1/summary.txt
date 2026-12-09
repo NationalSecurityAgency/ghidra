@@ -1,0 +1,9 @@
+﻿# L2 未分析基线 ON/OFF 等价 — corpus=notepad++.exe bytes=8546288
+# generated 2026-12-09 19:57:03
+table|verdict|java_count|java_keyfnv|java_bodyfnv|native_keyfnv|native_bodyfnv
+ADDRESS MAP|SAME|3|ee67e8796ba1298c|0901aa04e9ed22ad|ee67e8796ba1298c|0901aa04e9ed22ad
+File Bytes|SAME|1|a8c7f832281a39c5|e0203eb8eeb655fd|a8c7f832281a39c5|e0203eb8eeb655fd
+
+tables=2
+mismatches=0
+verdict=PASS
