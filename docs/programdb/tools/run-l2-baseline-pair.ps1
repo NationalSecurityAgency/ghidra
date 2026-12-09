@@ -50,7 +50,13 @@ if (-not $Evidence) {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
     $Evidence = Join-Path $repo "docs\programdb\evidence\l2-baseline\$stamp"
 }
-New-Item -ItemType Directory -Force -Path $Evidence, $work | Out-Null
+# 每个 run 用独立的临时目录。以前是固定的 `build\l2-baseline\baseline-<engine>`，
+# 两个 run 撞车时后一个的 `Remove-Item -Recurse` 会把前一个的 `.gbf` 删掉，
+# 前一个随后报 "no .gbf produced"（2026-12-09 23:54 就是这么坏的：
+# 另一个 run 在跑 notepad++，把本 run 的 shell32 产物清掉了）。
+# 用 run 级唯一目录，互不踩。
+$runRoot = Join-Path $work ("run-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID)
+New-Item -ItemType Directory -Force -Path $Evidence, $runRoot | Out-Null
 
 $corpusItem = Get-Item -LiteralPath $Corpus
 foreach ($required in @($headless, $dbdump)) {
@@ -116,7 +122,7 @@ $digests = @{}
 $exitCodes = @{}
 try {
     foreach ($engine in @('java', 'native')) {
-        $engineDir = Join-Path $work ("baseline-$engine")
+        $engineDir = Join-Path $runRoot ("baseline-$engine")
         Remove-Item -Recurse -Force $engineDir -ErrorAction SilentlyContinue
         $project = Join-Path $engineDir 'project'
         New-Item -ItemType Directory -Force -Path $project | Out-Null
@@ -134,8 +140,13 @@ try {
         Write-Host ("   exit={0}" -f $exitCodes[$engine])
         if ($exitCodes[$engine] -ne 0) { throw "import failed for $engine, see $log" }
 
-        $gbf = Get-ChildItem -Path $project -Recurse -Filter '*.gbf' |
-            Sort-Object Length -Descending | Select-Object -First 1
+        # headless 退出码返回时 `.gbf` 偶尔还没落盘（写盘在 JVM 收尾里），给一个有界的等待。
+        $gbf = $null
+        for ($attempt = 0; $attempt -lt 10 -and -not $gbf; $attempt++) {
+            if ($attempt -gt 0) { Start-Sleep -Milliseconds 500 }
+            $gbf = Get-ChildItem -Path $project -Recurse -Filter '*.gbf' -Force |
+                Sort-Object Length -Descending | Select-Object -First 1
+        }
         if (-not $gbf) { throw "no .gbf produced for $engine under $project" }
         Write-Host ("   db: {0} ({1:N0} B)" -f $gbf.Name, $gbf.Length)
 
