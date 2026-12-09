@@ -1,0 +1,94 @@
+Starting a Gradle Daemon, 1 busy Daemon could not be reused, use --status for details
+Configuration on demand is an incubating feature.
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Configure project :ghidra-native
+ghidra-native: hooked copyNativeToModule into :DB (processResources/jar/assembleGhidraModule); build-id resource dir=D:\prog\github\ghidra-l2code\native\ghidra-native\build\generated-resources
+
+> Task :allSleighCompile UP-TO-DATE
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :DB:compileJava UP-TO-DATE
+> Task :ghidra-native:cargoBuild UP-TO-DATE
+
+> Task :ghidra-native:copyNativeToModule
+copied ghidra_native.dll sha256=29c35db2398bdc9d68afe02c608b94332d6a5c5904fc6bba38ab46de3bc71a22 -> D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64
+
+> Task :ghidra-native:generateNativeBuildIdResource UP-TO-DATE
+> Task :DB:processResources UP-TO-DATE
+> Task :DB:classes UP-TO-DATE
+> Task :DB:compileTestJava
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses
+> Task :Generic:processResources UP-TO-DATE
+> Task :Generic:classes UP-TO-DATE
+> Task :Generic:jar UP-TO-DATE
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes UP-TO-DATE
+> Task :Utility:jar UP-TO-DATE
+
+> Task :DB:test
+:DB:test started: Wed Dec 09 18:23:27 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l2code\build/output
+Test Temp Dir: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build
+Test Report Dir: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\JUnit\reports
+Java Debug Port: 18330
+native code test DLL D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll sha256=29c35db2398bdc9d68afe02c608b94332d6a5c5904fc6bba38ab46de3bc71a22
+
+NativeCodeViewIsolationTest > aSecondBindingDoesNotTakeOverTheFirstView STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_55d25336-14ca-447e-bdeb-de4caec7dd07\temp.data
+    18:23:29 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    18:23:29 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_55d25336-14ca-447e-bdeb-de4caec7dd07\temp.data\application.log   (LoggingInitialization.java:56) 
+    18:23:29 DEBUG Wed Dec 09 18:23:29 JST 2026
+    ***** STARTING Test: NativeCodeViewIsolationTest - aSecondBindingDoesNotTakeOverTheFirstView *****   (AbstractGenericTest.java:121) 
+    18:23:29 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:264) 
+    18:23:29 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+    18:23:29 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+    18:23:29 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+    18:23:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=34 viewReleases=16 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    18:23:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=34 viewReleases=16 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    18:23:29 DEBUG 	✖ FAILED Test: NativeCodeViewIsolationTest - aSecondBindingDoesNotTakeOverTheFirstView ✖	   (AbstractGenericTest.java:121) 
+
+[L0] nativeBufferMgr downcalls=82
+[L0] nativeBufferMgr downcalls=82
+
+> Task :DB:test
+
+NativeCodeViewIsolationTest > aSecondBindingDoesNotTakeOverTheFirstView FAILED
+    java.lang.AssertionError at NativeCodeViewIsolationTest.java:170
+
+1 test completed, 1 failed
+There were failing tests. See the report at: file:///D:/prog/github/ghidra-l2code/Ghidra/Framework/DB/build/reports/tests/test/index.html
+:DB:test ended: Wed Dec 09 18:23:30 JST 2026
+:DB:test elapsed time: 0:00:02
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l2code/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 29s
+12 actionable tasks: 3 executed, 9 up-to-date
