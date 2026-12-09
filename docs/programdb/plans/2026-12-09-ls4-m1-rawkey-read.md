@@ -225,6 +225,8 @@ GN_API int32_t gn_table_raw_iter_next_page(gn_handle cursor, uint8_t direction,
 
 ### Task 5：reader 放开索引表（`native_reader.rs` / `dbdump.rs`）
 
+**状态：✔ 已实施（2026-12-09）**，偏差见本节末「实施记录」。
+
 **文件**：Modify `native/ghidra-native/src/db/native_reader.rs`、`src/dbdump.rs`、`tests/oracle_verify.rs`。
 
 **接口**：
@@ -254,6 +256,22 @@ impl Database {
 - 步骤 4：`cargo test --offline` 全绿；`cargo run --bin dbdump -- <db> --list` 中 `reader=unsupported` 计数
   从 51 降到 0（若某表仍 unsupported，记下原因，不允许悄悄跳过）。
 - 步骤 5：commit `LS-4 M1: reader 支持索引 backing table（原始键页）`。
+
+**实施记录（跑真库才发现的两处，均已修）**：
+
+- `reader_can_open()` 改为 `fieldkey::key_shape(key_type).is_ok() && 列类型<=7 && sparse<128`，
+  即「内核能摊开这个键族」。npp 基线库实测：100 表 **unsupported 0**（原 51），16 张索引表以
+  `name#col` 标签出现，长表与索引表行数对齐（`Symbols` 11484 = `Symbols#0/#1/#2` 11484）。
+- `FieldIter::read_node` 只 `get_buffer` 不 `release_buffer` → 几十个叶子后 bmgr 报
+  `-101 Out of cache buffer space`（`bmgr.rs:1775` 的 `locked`/`lock_count` 是 pin 计数）。改成读完立刻
+  `release_buffer(id, &image, false, false)`（只读，不脏）。
+- 空表根是 `-1` 而不是缓冲区 id：原样传给 `get_buffer(-1)` 会报 `Buffer index out of range`
+  （npp 里 14 张空索引表全中）。`FieldIter::open` 现在 `root < 0` 直接返回空迭代器，一个缓冲区都不碰。
+- `--list` 对原始键表也报行数；`--all` 仍只列 long 键表（行文本只对 long 键有定义）；`--raw` 对原始键表
+  把键打成十六进制。`--digest`/`--verify` 对两种键都工作，原始键表的 `bodyfnv` 等于 FNV 初值
+  （索引表零列、体为空）。
+- 空表不能作为证据：`compare_digest` 拒绝 `count=0` 的 oracle 行（既有规则），`Properties` 这类空表
+  只能证明「能打开」，不能证明「读得对」。
 
 ### Task 6：Java oracle + 证据
 

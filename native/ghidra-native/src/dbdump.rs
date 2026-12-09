@@ -26,6 +26,7 @@
 
 use ghidra_native::db::native_reader::{
     compare_digest, lower_hex, parse_oracle_digest, Database, TableDigest, VerifyReport,
+    LONG_TYPE,
 };
 use std::path::PathBuf;
 
@@ -144,10 +145,15 @@ fn run(
     if list {
         for meta in &metas {
             let rows = if meta.reader_can_open() {
-                match database.rows(meta) {
-                    Ok(r) => r.len().to_string(),
+                let counted = if meta.key_type == LONG_TYPE {
+                    database.rows(meta).map(|r| r.len())
+                } else {
+                    database.rows_raw(meta).map(|r| r.len())
+                };
+                match counted {
+                    Ok(count) => count.to_string(),
                     Err(e) => {
-                        eprintln!("dbdump: {} unreadable: {e}", meta.name);
+                        eprintln!("dbdump: {} unreadable: {e}", meta.label());
                         String::from("-")
                     }
                 }
@@ -156,8 +162,8 @@ fn run(
             };
             let fields: Vec<String> = meta.field_types.iter().map(|t| t.to_string()).collect();
             println!(
-                "{}\tver={}\troot={}\tkey={}\tfields={}\trows={}\treader={}",
-                meta.name,
+                "{}\tver={}\troot={}\tkey=0x{:02x}\tfields={}\trows={}\treader={}",
+                meta.label(),
                 meta.version,
                 meta.root_buffer_id,
                 meta.key_type,
@@ -171,8 +177,8 @@ fn run(
     let wanted: Vec<String> = if all {
         metas
             .iter()
-            .filter(|m| m.reader_can_open() && m.name != "Master Table")
-            .map(|m| m.name.clone())
+            .filter(|m| m.reader_can_open() && m.key_type == LONG_TYPE && m.label() != "Master Table")
+            .map(|m| m.label())
             .collect()
     } else {
         tables.to_vec()
@@ -191,10 +197,16 @@ fn run(
     if let Some(name) = raw {
         let meta = metas
             .iter()
-            .find(|m| m.name == name && m.reader_can_open())
+            .find(|m| m.label() == name && m.reader_can_open())
             .ok_or_else(|| format!("the master table has no readable {name} table"))?;
-        for (key, body) in database.rows(meta)?.into_iter().take(limit) {
-            println!("RAW {name} key={key} body={}", lower_hex(&body));
+        if meta.key_type == LONG_TYPE {
+            for (key, body) in database.rows(meta)?.into_iter().take(limit) {
+                println!("RAW {name} key={key} body={}", lower_hex(&body));
+            }
+        } else {
+            for (key, body) in database.rows_raw(meta)?.into_iter().take(limit) {
+                println!("RAW {name} key={} body={}", lower_hex(&key), lower_hex(&body));
+            }
         }
     }
 
@@ -202,7 +214,7 @@ fn run(
         for name in digests {
             let meta = metas
                 .iter()
-                .find(|m| m.name == *name && m.reader_can_open())
+                .find(|m| m.label() == *name && m.reader_can_open())
                 .ok_or_else(|| format!("the master table has no readable {name} table"))?;
             match database.digest(meta) {
                 Ok(d) => println!(
@@ -250,7 +262,7 @@ fn verify_oracle(
     for want in &oracle {
         let computed = metas
             .iter()
-            .find(|m| m.name == want.name && m.reader_can_open())
+            .find(|m| m.label() == want.name && m.reader_can_open())
             .ok_or_else(|| format!("the master table has no readable {} table", want.name))
             .and_then(|meta| database.digest(meta));
         actual.push((want.name.clone(), computed));

@@ -31,9 +31,16 @@ fn lock(bm: &Mutex<Bm>) -> MutexGuard<'_, Bm> {
 }
 
 fn read_node(bm: &Mutex<Bm>, id: i32) -> Result<Vec<u8>, i32> {
-    lock(bm)
+    let mut guard = lock(bm);
+    let image = guard
         .get_buffer(id)
-        .map_err(|error| internal(&error.message().to_owned()))
+        .map_err(|error| internal(&error.message().to_owned()))?;
+    // Read-only: hand the buffer straight back, or the cache runs out of pinned space
+    // after a few dozen leaves (`ffi_bmgr` reports that as -101).
+    guard
+        .release_buffer(id, &image, false, false)
+        .map_err(|error| internal(&error.message().to_owned()))?;
+    Ok(image)
 }
 
 pub(crate) struct FieldIter {
@@ -54,6 +61,10 @@ impl FieldIter {
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
+        // A negative root id is the engine's "empty table": nothing to descend into.
+        if root < 0 {
+            return Ok(FieldIter { bm, shape, record_length, leaf: None, index: 0, leaves_visited: 0 });
+        }
         let mut id = root;
         let mut leaf = None;
         for _ in 0..MAX_DESCENT {
@@ -389,6 +400,15 @@ mod tests {
         let root = test.install(&fixed_rec_leaf(&[], 16, test.node_size, -1));
 
         let mut iter = FieldIter::open(test.bm.clone(), root, KeyShape::Fixed(16), 0).unwrap();
+        assert_eq!(iter.next().unwrap(), None);
+    }
+
+    /// A negative root id means "empty table", not "buffer -1": opening it must not touch
+    /// the buffer manager at all.
+    #[test]
+    fn negative_root_opens_as_an_empty_table() {
+        let test = TestBm::open();
+        let mut iter = FieldIter::open(test.bm.clone(), -1, KeyShape::Fixed(16), 0).unwrap();
         assert_eq!(iter.next().unwrap(), None);
     }
 }
