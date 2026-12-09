@@ -5469,6 +5469,9 @@ int4 RuleBoolNegate::applyOp(PcodeOp *op,Funcdata &data)
   for(iter=vn->beginDescend();iter!=vn->endDescend();++iter)
     if ((*iter)->code() != CPUI_BOOL_NEGATE) return 0;
 
+  if (flip_op->getOpcode()->isFloatingPointOp() &&
+      !data.getArch()->nan_ignore_all && !data.getArch()->nan_ignore_compare)
+    return 0;
   opc = flip_op->getOpcode()->getBooleanFlip();
   if (opc == CPUI_MAX) return 0;
   bool flipyes = flip_op->getOpcode()->isBooleanFlipReorder();
