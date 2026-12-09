@@ -1209,10 +1209,33 @@ GN_API int32_t gn_code_context_iter_next(gn_handle cursor,
 GN_API int32_t gn_table_raw_iter_open(gn_handle table, gn_handle *out_cursor);
 
 /* Next page: repeated `[keyLen:uint32][key][bodyLen:int32][body]`, all big-endian,
- * keys and bodies exactly as the node holds them. Forward only. `page_cap` is a
- * byte budget and an entry is never split; when even one entry does not fit
- * nothing is written, `*out_bytes` reports that entry's size and the call answers
- * GN_E_BUFFER_TOO_SMALL, so a retry with a larger page sees the same entry. */
+ * keys and bodies exactly as the node holds them. `direction` must match the
+ * cursor's opening direction (0 after `gn_table_raw_iter_open`, 1 after
+ * `gn_table_raw_iter_open_reverse`, the `direction` argument of
+ * `gn_table_raw_iter_open_range`); a mismatch answers GN_E_ILLEGAL_ARG rather than
+ * silently serving rows the caller did not ask for. `page_cap` is a byte budget and
+ * an entry is never split; when even one entry does not fit nothing is written,
+ * `*out_bytes` reports that entry's size and the call answers GN_E_BUFFER_TOO_SMALL,
+ * so a retry with a larger page sees the same entry. */
+/*
+ * Open a descending raw-key iterator: the backward twin of
+ * `gn_table_raw_iter_open`. The scan starts at the last leaf and runs to the first,
+ * so a descending index stream needs no buffering. `gn_table_raw_iter_next_page`
+ * serves both directions and the handle closes through `gn_table_iter_close`.
+ */
+GN_API int32_t gn_table_raw_iter_open_reverse(gn_handle table, gn_handle *out_cursor);
+/*
+ * Open an iterator over a raw-key range. `min_flags`/`max_flags`: 0 = no bound on
+ * that side, 1 = inclusive, 2 = exclusive; `direction`: 0 = ascending, 1 = descending.
+ * Bounds compare the node's key bytes as unsigned bytes, the order the Java BTree
+ * search uses for `Field.getBinaryData()`. A range no key satisfies opens an iterator
+ * whose first page is empty. The handle closes through `gn_table_iter_close`.
+ */
+GN_API int32_t gn_table_raw_iter_open_range(gn_handle table, const uint8_t *min,
+                                            int32_t min_len, uint8_t min_flags,
+                                            const uint8_t *max, int32_t max_len,
+                                            uint8_t max_flags, uint8_t direction,
+                                            gn_handle *out_cursor);
 GN_API int32_t gn_table_raw_iter_next_page(gn_handle cursor, uint8_t direction,
                                           void *out_page, int32_t page_cap,
                                           int32_t *out_entries, int32_t *out_bytes);

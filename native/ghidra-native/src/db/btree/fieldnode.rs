@@ -279,6 +279,8 @@ pub(crate) struct FieldInterior<'a> {
     node_type: u8,
     var_key: bool,
     key_size: usize,
+    /// Primary-key width for an `IndexField` key, `None` for a plain string key.
+    pk_len: Option<usize>,
 }
 
 impl<'a> FieldInterior<'a> {
@@ -292,11 +294,16 @@ impl<'a> FieldInterior<'a> {
             KeyShape::Fixed(size) => size,
             KeyShape::Var { .. } => 0,
         };
+        let pk_len = match shape {
+            KeyShape::Var { pk_len } => pk_len,
+            KeyShape::Fixed(_) => None,
+        };
         let value = FieldInterior {
             bytes,
             node_type,
             var_key: is_var_key_family(node_type),
             key_size,
+            pk_len,
         };
         let header = if value.var_key {
             VARKEY_HEADER_SIZE
@@ -334,6 +341,16 @@ impl<'a> FieldInterior<'a> {
         self.child(0)
     }
 
+    /// Rightmost child pointer: keys at or above the last separator live in the
+    /// last child (`btree/interior.rs:25-26`, "keys below separator 0 use child 0").
+    pub(crate) fn last_child(&self) -> Result<i32, i32> {
+        let count = self.key_count();
+        if count == 0 {
+            return Err(internal("interior node has no children"));
+        }
+        self.child(count - 1)
+    }
+
     /// Child pointer at `index`. Interior entries are `(key, child)` pairs, so a node
     /// with `n` keys has `n` children and the leftmost child lives at index 0
     /// (`interior.rs:19-22` for the long-key sibling of this layout).
@@ -355,6 +372,63 @@ impl<'a> FieldInterior<'a> {
             entry + self.key_size
         };
         read_i32(self.bytes, offset)
+    }
+
+    /// Key bytes of entry `index`, decoded the same way [`FieldLeaf::key`] decodes
+    /// leaf keys (a var-key entry points at a length-prefixed `StringField`).
+    pub(crate) fn key(&self, index: usize) -> Result<&'a [u8], i32> {
+        if index >= self.key_count() {
+            return Err(internal("interior key index out of range"));
+        }
+        let entry = self.entry_offset(index)?;
+        if !self.var_key {
+            return self
+                .bytes
+                .get(entry..entry + self.key_size)
+                .ok_or_else(|| internal("key exceeds node buffer"));
+        }
+        let offset = read_u32(self.bytes, entry)?;
+        let encoded = var_key_len(self.pk_len, self.bytes, offset)?;
+        let end = offset
+            .checked_add(encoded)
+            .ok_or_else(|| internal("key length overflow"))?;
+        if encoded < 4 || end > self.bytes.len() {
+            return Err(internal("key exceeds node buffer"));
+        }
+        Ok(&self.bytes[offset + 4..end])
+    }
+
+    /// Child that owns `key`: the first entry whose separator is at or above it, else the
+    /// last child (Ghidra's interior keys are the maximum key of the child they point
+    /// at, so the rightmost child owns every key above the last separator).
+    pub(crate) fn find_child(&self, key: &[u8]) -> Result<usize, i32> {
+        let count = self.key_count();
+        if count == 0 {
+            return Err(internal("interior node has no children"));
+        }
+        let mut low = 0usize;
+        let mut high = count;
+        while low < high {
+            let middle = (low + high) / 2;
+            if self.key(middle)? >= key {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        Ok(low.min(count - 1))
+    }
+
+    /// Byte offset of entry `index` from the start of the node.
+    fn entry_offset(&self, index: usize) -> Result<usize, i32> {
+        let header = if self.var_key {
+            VARKEY_HEADER_SIZE
+        } else {
+            FIXED_HEADER_SIZE
+        };
+        header
+            .checked_add(index.saturating_mul(self.entry_size()))
+            .ok_or_else(|| internal("node offset overflow"))
     }
 }
 

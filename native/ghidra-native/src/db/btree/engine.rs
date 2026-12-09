@@ -17,6 +17,7 @@ use super::super::table::{
 use super::cursor::{self, CursorState};
 use super::field_iter::FieldIter;
 use super::fieldkey::{key_shape, LONG_KEY_TYPE};
+use crate::db::table::KeyBound;
 
 // Re-exported so db::table::* (and the ABI layer) can classify a key type
 // without reaching into the btree module directly. The glob re-export in
@@ -95,6 +96,8 @@ struct RawIterState {
     /// Row pulled while establishing that the previous page was the last one.
     pending: Option<(Vec<u8>, Vec<u8>)>,
     exhausted: bool,
+    /// Scan direction the cursor was opened with.
+    reverse: bool,
 }
 
 
@@ -1942,6 +1945,38 @@ pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
 /// `[key][body]` rows. Writes and the record APIs stay rejected on the same
 /// handle, so the two interpretations can never be mixed.
 pub(crate) fn raw_iter_open(table: u64) -> Result<u64, i32> {
+    open_raw_iter(table, None, None, false)
+}
+
+/// Open a read-only descending iterator over a raw-key table.
+///
+/// Mirrors [`raw_iter_open`] with the scan starting at the last leaf and running
+/// backwards along the leaf chain, which is what a descending index stream needs;
+/// the row bytes are the same either way.
+pub(crate) fn raw_iter_open_reverse(table: u64) -> Result<u64, i32> {
+    open_raw_iter(table, None, None, true)
+}
+
+/// Open a read-only iterator over a raw-key range.
+///
+/// `lower`/`upper` are byte-key bounds (`None` = unbounded), `reverse` scans down the
+/// leaf chain. The bounds seek straight to the leaf that holds the edge of the range, so
+/// a caller that wants a slice of a large index never walks the part it does not need.
+pub(crate) fn raw_iter_open_range(
+    table: u64,
+    lower: Option<KeyBound>,
+    upper: Option<KeyBound>,
+    reverse: bool,
+) -> Result<u64, i32> {
+    open_raw_iter(table, lower, upper, reverse)
+}
+
+fn open_raw_iter(
+    table: u64,
+    lower: Option<KeyBound>,
+    upper: Option<KeyBound>,
+    reverse: bool,
+) -> Result<u64, i32> {
     let cell = table_cell(table)?;
     let (bm, root, shape, record_length) = {
         let engine = lock(&cell);
@@ -1954,7 +1989,7 @@ pub(crate) fn raw_iter_open(table: u64) -> Result<u64, i32> {
             .unwrap_or(0);
         (Arc::clone(&engine.bm), engine.root, shape, record_length)
     };
-    let iter = FieldIter::open(bm, root, shape, record_length)?;
+    let iter = FieldIter::open_bounded(bm, root, shape, record_length, lower, upper, reverse)?;
     let mut handles = lock(&HANDLES);
     let handle = new_handle(&mut handles);
     handles.raw_iters.insert(
@@ -1966,6 +2001,7 @@ pub(crate) fn raw_iter_open(table: u64) -> Result<u64, i32> {
                 iter,
                 pending: None,
                 exhausted: false,
+                reverse,
             })),
         },
     );
@@ -1981,6 +2017,13 @@ fn raw_iter_cell(cursor: u64) -> Result<Arc<Mutex<RawIterState>>, i32> {
         },
         _ => Err(bad_handle()),
     }
+}
+
+/// Direction of an open raw-key cursor: `true` when the scan runs descending.
+pub(crate) fn raw_iter_direction(cursor: u64) -> Result<bool, i32> {
+    let cell = raw_iter_cell(cursor)?;
+    let state = lock(&cell);
+    Ok(state.reverse)
 }
 
 /// Next page of rows in ascending key order.
@@ -2004,7 +2047,12 @@ pub(crate) fn raw_iter_next_page(
                 if state.exhausted {
                     break;
                 }
-                match state.iter.next()? {
+                let next = if state.reverse {
+                    state.iter.previous()?
+                } else {
+                    state.iter.next()?
+                };
+                match next {
                     Some(row) => row,
                     None => {
                         state.exhausted = true;

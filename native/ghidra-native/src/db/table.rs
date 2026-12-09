@@ -34,6 +34,35 @@ pub(crate) struct Bounds {
     pub start_inclusive: bool,
 }
 
+/// One side of a raw-key range: `inclusive` decides whether a key equal to `key`
+/// is inside. Keys compare as unsigned bytes, the order the Java `BTree` search
+/// uses for `Field.getBinaryData()`.
+#[derive(Clone, Debug)]
+pub(crate) struct KeyBound {
+    pub(crate) key: Vec<u8>,
+    pub(crate) inclusive: bool,
+}
+
+impl KeyBound {
+    /// Whether `key` is at or above this lower bound.
+    pub(crate) fn admits_lower(&self, key: &[u8]) -> bool {
+        if self.inclusive {
+            key >= self.key.as_slice()
+        } else {
+            key > self.key.as_slice()
+        }
+    }
+
+    /// Whether `key` is at or below this upper bound.
+    pub(crate) fn admits_upper(&self, key: &[u8]) -> bool {
+        if self.inclusive {
+            key <= self.key.as_slice()
+        } else {
+            key < self.key.as_slice()
+        }
+    }
+}
+
 /// One encoded page: `[key:i64be][bodyLen:i32be][body]` per entry (§7.4).
 ///
 /// `required` is `Some(n)` when the page is empty only because the next entry
@@ -94,6 +123,23 @@ mod memory {
     /// Raw-key iteration is a persistent-engine feature: the flat engine has no
     /// node bytes to hand out.
     pub(crate) fn raw_iter_open(_table: u64) -> Result<u64, i32> {
+        Err(crate::GN_E_ILLEGAL_ARG)
+    }
+
+    pub(crate) fn raw_iter_open_reverse(_table: u64) -> Result<u64, i32> {
+        Err(crate::GN_E_ILLEGAL_ARG)
+    }
+
+    pub(crate) fn raw_iter_open_range(
+        _table: u64,
+        _lower: Option<super::KeyBound>,
+        _upper: Option<super::KeyBound>,
+        _reverse: bool,
+    ) -> Result<u64, i32> {
+        Err(crate::GN_E_ILLEGAL_ARG)
+    }
+
+    pub(crate) fn raw_iter_direction(_cursor: u64) -> Result<bool, i32> {
         Err(crate::GN_E_ILLEGAL_ARG)
     }
 
