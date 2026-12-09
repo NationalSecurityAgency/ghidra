@@ -185,7 +185,8 @@
 > **34 张非空索引表 / 90,007 个键逐字节一致**（证据 `evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`，
 > 裁定见 `decision-log.md` DA99，契约见 `rust-core-boundary-contract.md` §10.1 第 5/6 条）。
 > 计划 `docs/programdb/plans/2026-12-09-ls4-m1-rawkey-read.md`（Task 1–7 全部实施，`LS-4` `M1` 共六笔提交，首笔 `076b0f1458`、末笔为台账提交）。
-> 仍缺：Java 侧接线、索引写路径、`0x04`/`0x00` 键族、`shell32` 语料对拍——`LS-4` 的立项与状态变更仍留 master。
+> 仍缺：Java 侧接线、索引写路径、字段键表（`0x00`/`0x04`，5 张）的 Java 对拍、`shell32` 语料对拍——
+> `LS-4` 的立项与状态变更仍留 master。
 
 > **更新（DA67 追记）**：上注原句为「`LS-1` 的 M1 骨架没有可达代码路径，行为与提交前逐字节相同（片设计 `docs/programdb/design/l2-slice-memory.md:161`）」。
 > 用户改口径「L2 先摸底，不着急动手」、实施者已回退骨架（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），

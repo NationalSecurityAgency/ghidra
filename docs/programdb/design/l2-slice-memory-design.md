@@ -377,7 +377,9 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 - **证据**：npp 基线库 34 张非空索引表、90,007 键与 Java `Table.indexIterator` 逐字节一致
   （`docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/report.md`）。
 - **没做的**：Java 侧没有接线（`NativeTableStorage` 尚无 `gn_table_raw_iter_*` 的 binding，
-  迁移属 `LS-4` `M2` 之后）；索引**写**路径不做；`0x04`/`0x00` 两类键仍不支持；
+  迁移属 `LS-4` `M2` 之后）；索引**写**路径不做；`0x05`（`BinaryField` 键）一类仍拒绝；
+  `0x00`/`0x04`（字段键表 `Program`/`DataTypeManager`/`Properties`/`Property Table`/`Calling Conventions`）
+  能按原始字节读，但没有与 Java 对拍——`D3`「字段键表留 Java」的**读**侧其实已经松动，写侧仍不动；
   `shell32.dll` 语料未跑同一套对拍。
 - **为什么不再往下扩**：`AddressMapDB` 的地址键算术（`encodeRelative`/`encodeAbsolute`/
   `getKeyRanges` 归一化）留在 Java（契约 §10.1「内核不得」第 4 条），本片只交字节。

@@ -267,7 +267,9 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    其中 46 张是索引表（`0x33`×37、`0x34`×8、`0x36`×1）。列序与 `db.IndexField`/`LegacyIndexField`
    编码必须逐字节一致。
    **落地（2026-12-09，`LS-4` `M1`）**：`reader_can_open` 改由 `fieldkey::key_shape` 按 `key_type` 判定，
-   上述 46 张索引表全部可打开（`0x04` ×4、`0x00` ×1 仍不支持，49 张 `0x03` 行为不变）。
+   100 张表全部 `reader=ok`：46 张索引表之外，`0x00`（`ByteField` 键，1 张）与 `0x04`（`StringField` 键，4 张：
+   `Program`/`DataTypeManager`/`Properties`/`Property Table`）也已能按原始字节读——但这 5 张**没有**进对拍，
+   「能读」不等于「读对了」。`0x05`（`BinaryField` 键）之类的键仍按 `GN_E_ILLEGAL_ARG` 拒绝，不硬解。
    npp 基线库的非空索引表 34 张（`0x33`×26、`0x34`×7、`0x36`×1）与 Java 逐字节对拍 PASS，
    90,007 个索引键的键摘要一致；证据 `docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`。
 

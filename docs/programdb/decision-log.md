@@ -2396,6 +2396,8 @@ entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
    脚本因此写死这条路径，`SKIP` 时非零退出，不许静默降级。
 6. **证据**：34 张表 / 90,007 键逐字节一致（`evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`）；
    库 SHA256 前后一致（`-readOnly` + 脚本核对）。此前一次 Java 保存顶替过 `db.1.gbf`，已从 `db.3.gbf` 复原。
-7. **未覆盖**：`shell32.dll` 语料未跑同一套对拍；索引写路径；`0x04`/`0x00` 键族；
+7. **未覆盖**：`shell32.dll` 语料未跑同一套对拍；索引写路径；`0x00`/`0x04` 字段键表
+   （`Program`/`DataTypeManager`/`Properties`/`Property Table`/`Calling Conventions`）虽已能读，
+   但没有 oracle，属「能读≠读对」；`0x05`（`BinaryField` 键）仍拒绝；
    Java 侧 binding（`LS-4` `M2` 之后）。
 
