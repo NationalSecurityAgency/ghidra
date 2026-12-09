@@ -1,0 +1,626 @@
+//! Read-only accessors for Ghidra's non-long-key nodes (`FixedKey*` and `VarKey*`).
+//!
+//! Layouts (all big-endian, offsets relative to the node buffer start):
+//!
+//! ```text
+//! fixed-key interior (5): [type:1][keyCount:4]                 [Key(keySize)][Child:4]*
+//! fixed-key leaf,varrec (6): [type:1][keyCount:4][prev:4][next:4]
+//!                                                 [Key(keySize)][RecOff:4][Ind:1]*
+//! fixed-key leaf,fixedrec (7): [type:1][keyCount:4][prev:4][next:4]
+//!                                                 [Key(keySize)][Record(recLen)]*
+//! var-key interior (3): [type:1][keyType:1][keyCount:4]        [KeyOff:4][Child:4]*
+//! var-key leaf (4): [type:1][keyType:1][keyCount:4][prev:4][next:4]
+//!                                                 [KeyOff:4][Ind:1]*
+//! ```
+//!
+//! Variable-length keys grow downward from the end of the buffer; a fixed-record leaf
+//! stores its records inline in the entries, and records in the two varrec families are
+//! packed against the end of the buffer, so their lengths come from neighbouring offsets
+//! (`db/VarKeyRecordNode.java:466-477`, same rule as `leaf_var.rs:98-105`).
+//!
+//! Nothing here mutates the node: the write path for these families is deliberately not
+//! implemented (see the LS-4 M1 plan).
+
+use super::fieldkey::{
+    is_var_key_family, key_count_offset, leaf_header_size, node_family, var_key_len, KeyShape,
+    NodeFamily, FIXED_HEADER_SIZE, LEAF_LINKS_SIZE, VARKEY_HEADER_SIZE,
+};
+use crate::{set_err, GN_E_INTERNAL};
+
+/// Where a record body lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecordSlot {
+    /// Body bytes inside this node image.
+    Inline { offset: usize, length: usize },
+    /// 4-byte buffer id at `offset` names a ChainedBuffer holding the body.
+    Indirect { chain: i32 },
+}
+
+fn internal(message: &str) -> i32 {
+    set_err(message, GN_E_INTERNAL);
+    GN_E_INTERNAL
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> Result<usize, i32> {
+    let end = offset
+        .checked_add(4)
+        .ok_or_else(|| internal("node offset overflow"))?;
+    bytes
+        .get(offset..end)
+        .map(|slice| u32::from_be_bytes(slice.try_into().unwrap()) as usize)
+        .ok_or_else(|| internal("node access out of bounds"))
+}
+
+fn read_i32(bytes: &[u8], offset: usize) -> Result<i32, i32> {
+    read_u32(bytes, offset).map(|value| value as u32 as i32)
+}
+
+/// A leaf node of the fixed-key (6/7) or var-key (4) family.
+pub(crate) struct FieldLeaf<'a> {
+    bytes: &'a [u8],
+    node_type: u8,
+    var_key: bool,
+    key_size: usize,
+    pk_len: Option<usize>,
+    record_length: usize,
+}
+
+impl<'a> FieldLeaf<'a> {
+    /// `record_length` is the schema's fixed body width; it is only used by type-7
+    /// leaves, whose records are stored inline. Zero-column index backing tables use 0.
+    pub(crate) fn new(bytes: &'a [u8], shape: KeyShape, record_length: usize) -> Result<Self, i32> {
+        let node_type = *bytes.first().ok_or_else(|| internal("empty node buffer"))?;
+        match node_family(node_type)? {
+            NodeFamily::Interior => return Err(internal("expected a leaf node")),
+            NodeFamily::LeafVarRec | NodeFamily::LeafFixedRec => {}
+        }
+        let (key_size, pk_len) = match shape {
+            KeyShape::Fixed(size) => (size, None),
+            KeyShape::Var { pk_len } => (0, pk_len),
+        };
+        let leaf = FieldLeaf {
+            bytes,
+            node_type,
+            var_key: is_var_key_family(node_type),
+            key_size,
+            pk_len,
+            record_length,
+        };
+        leaf.validate_entry_area()?;
+        Ok(leaf)
+    }
+
+    pub(crate) fn node_type(&self) -> u8 {
+        self.node_type
+    }
+
+    pub(crate) fn is_var_key(&self) -> bool {
+        self.var_key
+    }
+
+    pub(crate) fn key_count(&self) -> usize {
+        read_u32(self.bytes, key_count_offset(self.var_key)).unwrap_or(0)
+    }
+
+    /// Entry stride: keys plus the per-entry trailer of each family.
+    fn entry_size(&self) -> usize {
+        if self.var_key {
+            // [KeyOff:4][Ind:1]
+            5
+        } else if self.node_type == 7 {
+            self.key_size + self.record_length
+        } else {
+            // [Key][RecOff:4][Ind:1]
+            self.key_size + 5
+        }
+    }
+
+    fn entry_offset(&self, index: usize) -> Result<usize, i32> {
+        if index >= self.key_count() {
+            return Err(internal("leaf entry index out of range"));
+        }
+        leaf_header_size(self.var_key)
+            .checked_add(index * self.entry_size())
+            .ok_or_else(|| internal("node offset overflow"))
+    }
+
+    fn validate_entry_area(&self) -> Result<(), i32> {
+        let header = leaf_header_size(self.var_key);
+        let count = self.key_count();
+        let end = header
+            .checked_add(count.saturating_mul(self.entry_size()))
+            .ok_or_else(|| internal("node offset overflow"))?;
+        if end > self.bytes.len() {
+            return Err(internal("leaf key count exceeds node buffer"));
+        }
+        Ok(())
+    }
+
+    fn key_offset(&self, index: usize) -> Result<usize, i32> {
+        let entry = self.entry_offset(index)?;
+        if self.var_key {
+            Ok(read_u32(self.bytes, entry)?)
+        } else {
+            Ok(entry)
+        }
+    }
+
+    fn key_length(&self, index: usize) -> Result<usize, i32> {
+        if self.var_key {
+            let offset = self.key_offset(index)?;
+            var_key_len(self.pk_len, self.bytes, offset)
+        } else {
+            Ok(self.key_size)
+        }
+    }
+
+    /// Key value bytes, with the `StringField` length prefix decoded away so callers see
+    /// the same bytes Java's `Field.getBinaryData()` returns (for an `IndexField` that is
+    /// the indexed value followed by the primary key).
+    pub(crate) fn key(&self, index: usize) -> Result<&'a [u8], i32> {
+        let offset = self.key_offset(index)?;
+        let encoded = self.key_length(index)?;
+        if !self.var_key {
+            return self
+                .bytes
+                .get(offset..offset + encoded)
+                .ok_or_else(|| internal("key exceeds node buffer"));
+        }
+        // Skip the 4-byte StringField length prefix.
+        let end = offset
+            .checked_add(encoded)
+            .ok_or_else(|| internal("key length overflow"))?;
+        if encoded < 4 || end > self.bytes.len() {
+            return Err(internal("key exceeds node buffer"));
+        }
+        Ok(&self.bytes[offset + 4..end])
+    }
+
+    /// Where the body for `index` lives.
+    pub(crate) fn record(&self, index: usize) -> Result<RecordSlot, i32> {
+        if self.node_type == 7 {
+            let entry = self.entry_offset(index)?;
+            return Ok(RecordSlot::Inline {
+                offset: entry + self.key_size,
+                length: self.record_length,
+            });
+        }
+        if !self.var_key {
+            let entry = self.entry_offset(index)?;
+            let offset = read_u32(self.bytes, entry + self.key_size)?;
+            let indirect = self.bytes[entry + self.key_size + 4] != 0;
+            if indirect {
+                return read_i32(self.bytes, offset).map(|chain| RecordSlot::Indirect { chain });
+            }
+            return Ok(RecordSlot::Inline {
+                offset,
+                length: self.inline_length(index)?,
+            });
+        }
+        let entry = self.entry_offset(index)?;
+        let offset = read_u32(self.bytes, entry)?;
+        let indirect = self.bytes[entry + 4] != 0;
+        if indirect {
+            return read_i32(self.bytes, offset).map(|chain| RecordSlot::Indirect { chain });
+        }
+        let key_length = self.key_length(index)?;
+        let start = offset
+            .checked_add(key_length)
+            .ok_or_else(|| internal("record offset overflow"))?;
+        Ok(RecordSlot::Inline {
+            offset: start,
+            length: self.inline_length(index)?,
+        })
+    }
+
+    /// Body length for an inline record: it ends where the previous record starts, or at
+    /// the end of the buffer for index 0.
+    fn inline_length(&self, index: usize) -> Result<usize, i32> {
+        let offset = self.record_start(index)?;
+        if index == 0 {
+            return Ok(self.bytes.len().saturating_sub(offset));
+        }
+        let previous = self.record_start(index - 1)?;
+        previous
+            .checked_sub(offset)
+            .ok_or_else(|| internal("record offsets are not descending"))
+    }
+
+    fn record_start(&self, index: usize) -> Result<usize, i32> {
+        let entry = self.entry_offset(index)?;
+        if !self.var_key {
+            return read_u32(self.bytes, entry + self.key_size);
+        }
+        let key_offset = read_u32(self.bytes, entry)?;
+        let key_length = self.key_length(index)?;
+        key_offset
+            .checked_add(key_length)
+            .ok_or_else(|| internal("record offset overflow"))
+    }
+
+    pub(crate) fn previous_leaf(&self) -> i32 {
+        let offset = if self.var_key {
+            VARKEY_HEADER_SIZE
+        } else {
+            FIXED_HEADER_SIZE
+        };
+        read_i32(self.bytes, offset).unwrap_or(-1)
+    }
+
+    pub(crate) fn next_leaf(&self) -> i32 {
+        let offset = if self.var_key {
+            VARKEY_HEADER_SIZE
+        } else {
+            FIXED_HEADER_SIZE
+        } + LEAF_LINKS_SIZE / 2;
+        read_i32(self.bytes, offset).unwrap_or(-1)
+    }
+}
+
+/// An interior node of the fixed-key (5) or var-key (3) family.
+pub(crate) struct FieldInterior<'a> {
+    bytes: &'a [u8],
+    node_type: u8,
+    var_key: bool,
+    key_size: usize,
+}
+
+impl<'a> FieldInterior<'a> {
+    pub(crate) fn new(bytes: &'a [u8], shape: KeyShape) -> Result<Self, i32> {
+        let node_type = *bytes.first().ok_or_else(|| internal("empty node buffer"))?;
+        match node_family(node_type)? {
+            NodeFamily::Interior => {}
+            _ => return Err(internal("expected an interior node")),
+        }
+        let key_size = match shape {
+            KeyShape::Fixed(size) => size,
+            KeyShape::Var { .. } => 0,
+        };
+        let value = FieldInterior {
+            bytes,
+            node_type,
+            var_key: is_var_key_family(node_type),
+            key_size,
+        };
+        let header = if value.var_key {
+            VARKEY_HEADER_SIZE
+        } else {
+            FIXED_HEADER_SIZE
+        };
+        let end = header
+            .checked_add(value.key_count().saturating_mul(value.entry_size()))
+            .ok_or_else(|| internal("node offset overflow"))?;
+        if end > bytes.len() {
+            return Err(internal("interior key count exceeds node buffer"));
+        }
+        Ok(value)
+    }
+
+    pub(crate) fn node_type(&self) -> u8 {
+        self.node_type
+    }
+
+    pub(crate) fn key_count(&self) -> usize {
+        read_u32(self.bytes, key_count_offset(self.var_key)).unwrap_or(0)
+    }
+
+    fn entry_size(&self) -> usize {
+        if self.var_key {
+            // [KeyOff:4][Child:4]
+            8
+        } else {
+            self.key_size + 4
+        }
+    }
+
+    /// Leftmost child pointer (entry 0 of an interior node).
+    pub(crate) fn first_child(&self) -> Result<i32, i32> {
+        self.child(0)
+    }
+
+    /// Child pointer at `index`. Interior entries are `(key, child)` pairs, so a node
+    /// with `n` keys has `n` children and the leftmost child lives at index 0
+    /// (`interior.rs:19-22` for the long-key sibling of this layout).
+    pub(crate) fn child(&self, index: usize) -> Result<i32, i32> {
+        if index >= self.key_count() {
+            return Err(internal("interior child index out of range"));
+        }
+        let header = if self.var_key {
+            VARKEY_HEADER_SIZE
+        } else {
+            FIXED_HEADER_SIZE
+        };
+        let entry = header
+            .checked_add(index.saturating_mul(self.entry_size()))
+            .ok_or_else(|| internal("node offset overflow"))?;
+        let offset = if self.var_key {
+            entry + 4
+        } else {
+            entry + self.key_size
+        };
+        read_i32(self.bytes, offset)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put_u32(bytes: &mut [u8], offset: usize, value: u32) {
+        bytes[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn put_i32(bytes: &mut [u8], offset: usize, value: i32) {
+        bytes[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    /// Fixed-key leaf whose entries are `[key][RecOff][Ind]` (node type 6).
+    fn fixed_varrec_leaf(key_size: usize, entries: &[(Vec<u8>, usize, u8)], total: usize) -> Vec<u8> {
+        let mut bytes = vec![0u8; total];
+        bytes[0] = 6;
+        put_u32(&mut bytes, 1, entries.len() as u32);
+        put_i32(&mut bytes, 5, -1);
+        put_i32(&mut bytes, 9, -1);
+        let mut offset = 13;
+        for (key, record_offset, indirect) in entries {
+            assert_eq!(key.len(), key_size);
+            bytes[offset..offset + key_size].copy_from_slice(key);
+            put_u32(&mut bytes, offset + key_size, *record_offset as u32);
+            bytes[offset + key_size + 4] = *indirect;
+            offset += key_size + 5;
+        }
+        bytes
+    }
+
+    /// Fixed-key leaf whose entries are `[key][Record]` (node type 7).
+    fn fixed_fixedrec_leaf(key_size: usize, record_length: usize, keys: &[Vec<u8>]) -> Vec<u8> {
+        let mut bytes = vec![0u8; 13 + keys.len() * (key_size + record_length)];
+        bytes[0] = 7;
+        put_u32(&mut bytes, 1, keys.len() as u32);
+        put_i32(&mut bytes, 5, -1);
+        put_i32(&mut bytes, 9, -1);
+        let mut offset = 13;
+        for (index, key) in keys.iter().enumerate() {
+            bytes[offset..offset + key_size].copy_from_slice(key);
+            for byte in &mut bytes[offset + key_size..offset + key_size + record_length] {
+                *byte = index as u8;
+            }
+            offset += key_size + record_length;
+        }
+        bytes
+    }
+
+    fn string_key(value: &[u8]) -> Vec<u8> {
+        let mut bytes = (value.len() as i32).to_be_bytes().to_vec();
+        bytes.extend_from_slice(value);
+        bytes
+    }
+
+    #[test]
+    fn fixed_rec_leaf_exposes_inline_records() {
+        let keys = vec![vec![0xa1; 16], vec![0xa2; 16], vec![0xa3; 16]];
+        let bytes = fixed_fixedrec_leaf(16, 4, &keys);
+        let leaf = FieldLeaf::new(&bytes, KeyShape::Fixed(16), 4).unwrap();
+
+        assert_eq!(leaf.key_count(), 3);
+        assert_eq!(leaf.node_type(), 7);
+        assert_eq!(leaf.key(1).unwrap(), &[0xa2; 16][..]);
+        assert_eq!(
+            leaf.record(0).unwrap(),
+            RecordSlot::Inline {
+                offset: 13 + 16,
+                length: 4
+            }
+        );
+        assert_eq!(
+            leaf.record(2).unwrap(),
+            RecordSlot::Inline {
+                offset: 13 + 2 * 20 + 16,
+                length: 4
+            }
+        );
+    }
+
+    #[test]
+    fn fixed_rec_leaf_supports_zero_column_index_tables() {
+        let keys = vec![vec![0x01; 9], vec![0x02; 9]];
+        let bytes = fixed_fixedrec_leaf(9, 0, &keys);
+        let leaf = FieldLeaf::new(&bytes, KeyShape::Fixed(9), 0).unwrap();
+
+        assert_eq!(leaf.key(0).unwrap(), &[0x01; 9][..]);
+        assert_eq!(
+            leaf.record(1).unwrap(),
+            RecordSlot::Inline {
+                offset: 13 + 9 + 9,
+                length: 0
+            }
+        );
+    }
+
+    #[test]
+    fn fixed_var_rec_leaf_derives_body_lengths_from_neighbouring_offsets() {
+        let entries = vec![
+            (vec![0x10; 16], 200usize, 0u8),
+            (vec![0x20; 16], 180, 0),
+            (vec![0x30; 16], 160, 0),
+        ];
+        let bytes = fixed_varrec_leaf(16, &entries, 256);
+        let leaf = FieldLeaf::new(&bytes, KeyShape::Fixed(16), 0).unwrap();
+
+        assert_eq!(leaf.key(2).unwrap(), &[0x30; 16][..]);
+        assert_eq!(
+            leaf.record(0).unwrap(),
+            RecordSlot::Inline {
+                offset: 200,
+                length: 56
+            }
+        );
+        assert_eq!(
+            leaf.record(1).unwrap(),
+            RecordSlot::Inline {
+                offset: 180,
+                length: 20
+            }
+        );
+        assert_eq!(
+            leaf.record(2).unwrap(),
+            RecordSlot::Inline {
+                offset: 160,
+                length: 20
+            }
+        );
+    }
+
+    #[test]
+    fn fixed_var_rec_leaf_reports_indirect_records() {
+        let entries = vec![(vec![0x44; 9], 240usize, 1u8)];
+        let mut bytes = fixed_varrec_leaf(9, &entries, 256);
+        put_i32(&mut bytes, 240, 77);
+        let leaf = FieldLeaf::new(&bytes, KeyShape::Fixed(9), 0).unwrap();
+
+        assert_eq!(leaf.record(0).unwrap(), RecordSlot::Indirect { chain: 77 });
+    }
+
+    #[test]
+    fn var_key_leaf_reads_string_keys_and_inline_bodies() {
+        let mut bytes = vec![0u8; 256];
+        bytes[0] = 4;
+        bytes[1] = 4; // StringField
+        put_u32(&mut bytes, 2, 2);
+        put_i32(&mut bytes, 6, -1);
+        put_i32(&mut bytes, 10, -1);
+
+        let key0 = string_key(b"ab"); // 6 bytes at 230
+        let key1 = string_key(b"c"); // 5 bytes at 220
+        bytes[230..236].copy_from_slice(&key0);
+        bytes[220..225].copy_from_slice(&key1);
+        // Entry 0 at 14, entry 1 at 19.
+        put_u32(&mut bytes, 14, 230);
+        bytes[18] = 0;
+        put_u32(&mut bytes, 19, 220);
+        bytes[23] = 0;
+
+        let leaf = FieldLeaf::new(&bytes, KeyShape::Var { pk_len: None }, 0).unwrap();
+        assert_eq!(leaf.key_count(), 2);
+        assert!(leaf.is_var_key());
+        assert_eq!(leaf.key(0).unwrap(), b"ab");
+        assert_eq!(leaf.key(1).unwrap(), b"c");
+        // Bodies follow their keys: 236..256 and 225..236.
+        assert_eq!(
+            leaf.record(0).unwrap(),
+            RecordSlot::Inline {
+                offset: 236,
+                length: 20
+            }
+        );
+        assert_eq!(
+            leaf.record(1).unwrap(),
+            RecordSlot::Inline {
+                offset: 225,
+                length: 11
+            }
+        );
+    }
+
+    #[test]
+    fn var_key_leaf_reads_index_keys_with_primary_key_tail() {
+        let mut bytes = vec![0u8; 128];
+        bytes[0] = 4;
+        bytes[1] = 0x34;
+        put_u32(&mut bytes, 2, 1);
+        put_i32(&mut bytes, 6, -1);
+        put_i32(&mut bytes, 10, -1);
+
+        let mut key = string_key(b"zz");
+        key.extend_from_slice(&7i64.to_be_bytes()); // 14 bytes at 100
+        bytes[100..114].copy_from_slice(&key);
+        put_u32(&mut bytes, 14, 100);
+
+        let leaf = FieldLeaf::new(
+            &bytes,
+            KeyShape::Var {
+                pk_len: Some(8),
+            },
+            0,
+        )
+        .unwrap();
+        // Value bytes only: the length prefix is not part of the key value.
+        assert_eq!(leaf.key(0).unwrap().len(), 10);
+        assert_eq!(&leaf.key(0).unwrap()[..2], b"zz");
+        assert_eq!(&leaf.key(0).unwrap()[2..], &7i64.to_be_bytes());
+        assert_eq!(leaf.record(0).unwrap(), RecordSlot::Inline { offset: 114, length: 14 });
+    }
+
+    #[test]
+    fn interior_nodes_expose_their_children() {
+        let mut fixed = vec![0u8; 64];
+        fixed[0] = 5;
+        put_u32(&mut fixed, 1, 2);
+        fixed[5..14].copy_from_slice(&[0x01; 9]);
+        put_i32(&mut fixed, 14, 100);
+        fixed[18..27].copy_from_slice(&[0x02; 9]);
+        put_i32(&mut fixed, 27, 200);
+
+        let interior = FieldInterior::new(&fixed, KeyShape::Fixed(9)).unwrap();
+        assert_eq!(interior.key_count(), 2);
+        assert_eq!(interior.child(0).unwrap(), 100);
+        assert_eq!(interior.child(1).unwrap(), 200);
+
+        let mut var = vec![0u8; 64];
+        var[0] = 3;
+        var[1] = 4;
+        put_u32(&mut var, 2, 1);
+        put_u32(&mut var, 6, 40);
+        put_i32(&mut var, 10, 300);
+
+        let interior = FieldInterior::new(&var, KeyShape::Var { pk_len: None }).unwrap();
+        assert_eq!(interior.child(0).unwrap(), 300);
+        assert_eq!(interior.child(1), Err(GN_E_INTERNAL));
+    }
+
+    #[test]
+    fn corrupt_nodes_are_rejected_instead_of_panicking() {
+        // Key count larger than the buffer can hold.
+        let mut bytes = vec![0u8; 32];
+        bytes[0] = 7;
+        put_u32(&mut bytes, 1, 64);
+        assert_eq!(
+            FieldLeaf::new(&bytes, KeyShape::Fixed(16), 0).map(|_| ()),
+            Err(GN_E_INTERNAL)
+        );
+
+        // A var-key leaf whose key offset points outside the buffer.
+        let mut bytes = vec![0u8; 64];
+        bytes[0] = 4;
+        put_u32(&mut bytes, 2, 1);
+        put_u32(&mut bytes, 14, 10_000);
+        let leaf = FieldLeaf::new(&bytes, KeyShape::Var { pk_len: None }, 0).unwrap();
+        assert_eq!(leaf.key(0), Err(GN_E_INTERNAL));
+
+        // Node type 8 is a chained buffer, not a BTree node.
+        let bytes = vec![8u8; 16];
+        assert_eq!(
+            FieldLeaf::new(&bytes, KeyShape::Fixed(8), 0).map(|_| ()),
+            Err(GN_E_INTERNAL)
+        );
+    }
+
+    #[test]
+    fn leaf_links_use_family_specific_offsets() {
+        let mut fixed = fixed_fixedrec_leaf(8, 0, &[vec![1u8; 8]]);
+        put_i32(&mut fixed, 5, 12);
+        put_i32(&mut fixed, 9, 34);
+        let leaf = FieldLeaf::new(&fixed, KeyShape::Fixed(8), 0).unwrap();
+        assert_eq!(leaf.previous_leaf(), 12);
+        assert_eq!(leaf.next_leaf(), 34);
+
+        let mut var = vec![0u8; 64];
+        var[0] = 4;
+        put_u32(&mut var, 2, 0);
+        put_i32(&mut var, 6, 56);
+        put_i32(&mut var, 10, 78);
+        let leaf = FieldLeaf::new(&var, KeyShape::Var { pk_len: None }, 0).unwrap();
+        assert_eq!(leaf.previous_leaf(), 56);
+        assert_eq!(leaf.next_leaf(), 78);
+    }
+}
