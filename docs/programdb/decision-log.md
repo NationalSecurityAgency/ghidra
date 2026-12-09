@@ -2622,3 +2622,68 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 - 不改 `STAGE-INDEX.md` 状态单元格（Global Constraint 2）。
 - 不动 `l2/mem` 树，不定义「n≥8 容忍口径」（动作 3），不合 master（动作 2）。
 - 不修 `Table.rebuild()` 的 maxKey 方向（DA91 已裁定只登记不修）。
+## DA-待定 `l2/code`：`LS-2` 的 L2 条款裁决（`-noanalysis` 基线是唯一门槛）+ 对 `DA87` 的自我更正（2026-12-09）
+
+**状态**：已落库。DA 号按 `STAGE-INDEX.md:225`「DA 编号只在 master 上分配」留 `DA-待定`，合 master 时统一发号。
+
+**裁决人**：本次会话（起草）；**立项与否由用户裁定**——本条只定条款内容，不代替立项。
+
+### 一、裁了什么
+
+1. **`LS-2` 的验收门槛只能是 `-noanalysis` 基线等价**：同语料 `-import -noanalysis` 后，`Instructions` /
+   `Data` / `Comments` / `Comment History` / `Prototypes` 五表（`ContextTable` 按需）逐表行数 + 逐行内容
+   两腿完全一致；`Data` 因引用 datatype 记录键，按 DA86 的**名字级**比较，不做字节级。
+   全分析口径**不可判**（8 轮里 2 轮结果层面偏离，`instructions` +10,515 / −403；日志级 CME 0 次
+   ⇒ 「日志无异常」是假绿），只能作为失败形态清单随片上报。
+2. **内核边界**：只拿六表的行读写原语 + 地址 → 记录键的编解码（**复用 §10.1 第 2 条同一原语，不另立**）
+   + 「哪一行变了」的回报；`CodeManager` / `CodeUnitCache` / `CodeUnit`·`Instruction`·`Data` 对象、
+   两个外键（`Proto ID`、`Data Type ID`）的解释、`StringDiff` 文本差分、`ContextTable` 的存在与否
+   全部留 Java。
+3. **回退**：开关 `-Dghidra.db.nativeTable.enabled=false`；不改 `.gbf` 字节布局（六表 schema 与列类型不动）
+   ⇒ 回退后产物仍可被纯 Java 引擎打开；回退自证 = 关开关重跑上述基线等价。
+4. 落点：`rust-core-boundary-contract.md` §10.2（五栏）+ §5 的 `LS-2` 行；片设计
+   `design/l2-slice-code.md` 的 §6 前置表增「契约 L2 条款已写入」与「三类清单满足」。
+
+### 二、为什么这条要写成裁决，而不是照抄片设计
+
+条款与片设计的差别在**义务方向**：片设计回答「本片做什么」，条款回答「内核必须提供什么、不许做什么」。
+三条边界在本次起草时才定死，此前两处文档都只写「记录读写下沉」这类模糊表述：
+
+- **地址键原语必须与 `LS-4` 共用一份**。两片各自实现会出现两套 `encode/decode`，一旦偏移常量漂移，
+  `LS-4` 的 `Address Map` 行与 `LS-2` 的 `Instructions` 键就会指向不同的空间编码 —— 而这两片的语料闸门
+  不会互相发现（各自只比自己的表）。故条款写「同一原语」而不是「等价原语」。
+- **迭代顺序改为「按记录键序」**。`CodeManager` 现在的顺序来自 `CodeUnitCache` 的加载顺序（地址序遍历的副作用），
+  若内核按自己的 B 树顺序返回，`getCodeUnits` 的合并归并（`CodeManager.java:2221-2263`）会出现
+  同地址不同序的静默差异，而差分 trace 只比最终列表就会漏掉中间态。故把顺序要求提到条款层。
+- **事件仍在 Java 发**。`CodeManager.java` 全文 `ProgramEvent.CODE_*` 计 6 处（`CODE_ADDED` ×3、
+  `CODE_REMOVED` ×2、`CODE_REPLACED` ×1），注释与代码单元属性**不经** `CodeManager`
+  （`ProgramDB.java:1167`、`DBPropertyMapManager.java:498`）。内核若自行发事件，会出现双发；
+  故条款只允许「回报改了哪一行」。
+
+### 三、自我更正：`DA87` 的立项不成立，`LS-2` 应按提案看待
+
+`STAGE-INDEX.md` §4.1 的 `LS-2` 行现写「已立项（2026-12-08，`DA87`）」，其中 §3 六条的第 ① 条
+「存储侧已就位」是**错的**，与本周 `LS-4` 复核的实测直接冲突：
+
+| 语料 | 表总数 | `reader` 可打开 | 打不开 | 其中索引 backing table |
+|---|---:|---:|---:|---:|
+| `notepad++.exe`（n=9） | 100 | 49 | 51 | 46（`0x33`×37 / `0x34`×8 / `0x36`×1） |
+| `shell32.dll`（n=8） | 108 | 53 | 55 | 50 |
+
+（证据在 `l2/mem` 分支：`design/l2-slice-index-filebytes.md` §1.1③、`evidence/l2-mem/20261209-n8/`；
+两条命令可复算：`dbdump <gbf> --list` 后按 `key_type` 分组。）
+
+另：`DA87` 的「裁决人」栏写的是「本会话」= **agent 自授权，无用户批准**；`LS-2` 的开发场域是
+`l2/code` 分支，立项与否本应由用户在该分支上裁定。故：
+
+- 本分支**不改** `STAGE-INDEX.md` 的状态单元格（规则：状态列只在 master 改），只在 §4 的更新注记里
+  留读前提示（该注记已写）；
+- `LS-2` 在契约与片设计里一律按**提案**表述，DA 号留 `DA-待定`；
+- `DA87` 的作废记录与状态列回填由 master 的复核任务执行（本分支不占号、不改状态）。
+
+### 四、不改变什么
+
+- 不改任何代码（本条纯文档）；`-noanalysis` 基线判据与停车条件沿用片设计 §4/§5，不重写判据本身。
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
+- 不定义「n≥8 容忍口径」（与 `LS-4` 共用的那一项仍在 master 裁定）。
+- 不动 `l2/mem` 树；不合 master。

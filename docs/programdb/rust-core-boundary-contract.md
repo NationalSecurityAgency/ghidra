@@ -166,7 +166,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | LS | `LS-2` `program/database/code`（Listing 记录） | **状态：提案未立项（2026-12-09；条款已写入 §10.2，立项待用户裁定，DA 号留 `DA-待定`）**：范围 = `Instructions` / `Data` / `Comments` / `Comment History` / `Prototypes` /（按需）`ContextTable` 六表 + 地址键编解码 + `CodeManager`/`CodeUnitDB`/`InstructionDB`/`DataDB` 的记录读写；`CodeManager` 本体与事件发出留 Java。不变量：地址 → 记录键映射、表内迭代按记录键序、注释/`Proto` 历史的写入点仍由 Java 决定。**验收门槛只能是 `-noanalysis` 基线等价，全分析口径不可判** | 差分 trace（`-noanalysis` 基线等价）+ 记录级双向互读；形态见 `docs/programdb/design/l2-slice-code.md` §4、§5 |
 
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
-> 用例见 §6）；末行 `LS-1` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
+> 用例见 §6）；末三行 `LS-1`/`LS-3`/`LS-2` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
 > 一个 LS 片内部再分 `M1`→`M2`→`M3`，并会同时用到多个 UC 单元。引用时不得互相代替。
 
 > **UC-C2 的设计正文**：docs/programdb/design/uc-c2-record-keys.md（DA69）：记录号仍归 Java、删除不回收、字段键表不迁移、schema_version 暂不校验、差分 trace 记事件而非字节。UC-C2 是 LS-1-M3 的硬前置。

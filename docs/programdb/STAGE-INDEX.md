@@ -146,6 +146,20 @@
 > **结果层面**偏离（instructions 多 10,515 / 少 403）⇒ 偏离不走异常路径。故唯一可判的验收是
 > **`-noanalysis` 基线等价**，全分析只作失败形态清单。证据
 > `docs/programdb/evidence/l2-race/20261208-2028-native/summary.txt`。
+>
+> **更新（2026-12-09，`LS-2` 条款草案落库 + 一处自我更正）**：`LS-2` 的 L2 条款已按四要素
+> （范围 / 不变量 / 证据口径 / 停车条件）加回退栏写进 `rust-core-boundary-contract.md` §10.2，
+> §5 增 `LS-2` 行；三类清单最后一项（`§3.2` 事件枚举）已核完 —— `CodeManager.java` 全文
+> `ProgramEvent.CODE_*` 计 6 处（3 added / 2 removed / 1 replaced）。DA 号按「只在 master 分配」
+> 留 `DA-待定`。
+>
+> **同一更新里必须记下的一处更正**：§4.1 的 `LS-2` 行现写「已立项（2026-12-08，`DA87`）」，
+> 但该 DA 的裁决人栏是「本会话」= **agent 自授权，无用户批准**，且其 §3 六条里第 ① 条
+> 「存储侧已就位」在本周 `LS-4` 复核中已被推翻（索引 backing table 打不开：npp 100 张表 51 张
+> `reader` 不支持、其中索引表 46 张；shell32 108 张表 55 张、索引表 50 张 —— 见 `l2/mem` 分支
+> 的 `design/l2-slice-index-filebytes.md` §1.1③ 与 `evidence/l2-mem/20261209-n8/`）。
+> 故 `DA87` 的立项**不成立**，`LS-2` 应按**提案**看待；本分支不改状态单元格（规则：状态列只在
+> master 改），由 master 的复核任务追加作废记录并按用户裁定回填。此段即为该单元格的读前提示。
 
 ### 4.1 LS 编号表（L2 Slice）
 
