@@ -42,15 +42,43 @@ else {
     Fail 'header-export-count' ("{0} declarations != {1} exports" -f $decls.Count, $exports.Count)
 }
 
-# 4. ABI is append-only: no pre-existing GN_API line may disappear. HEAD
-# already contains master, so the branch diff against master shows only the
-# code work; any '-' GN_API line is a removal of a published symbol.
+# 4. ABI is append-only: no pre-existing GN_API line may disappear.
+#
+# The baseline must be the fork point (merge-base), NOT `master`. When the
+# branch lags master, `git diff master HEAD` reports every symbol master gained
+# as a deletion, so the check failed on a branch that removed nothing. Compare
+# against merge-base instead: that is exactly "what this branch changed".
+#
+# The comparison is against the WORKING TREE (no second rev), because this gate
+# runs before a commit: `diff base HEAD` would ignore an uncommitted deletion,
+# which is precisely the mistake the gate exists to catch.
+#
+# If the branch is level with master the merge-base is master itself and this
+# degenerates to the old behaviour. If no merge-base exists (unrelated
+# histories) the check cannot be evaluated and is reported as skipped rather
+# than silently passing.
 Push-Location $Repo
 try {
-    $removed = @(git diff --unified=0 master HEAD -- native/ghidra-native/include/ghidra_native_db.h |
-        Select-String '^-GN_API')
-    if ($removed.Count -eq 0) { Pass 'abi-append-only' }
-    else { Fail 'abi-append-only' (($removed | ForEach-Object { $_.Line }) -join ' | ') }
+    $base = $null
+    git rev-parse --verify --quiet master *> $null
+    if ($LASTEXITCODE -eq 0) {
+        $base = (git merge-base master HEAD 2>$null)
+        if ($LASTEXITCODE -ne 0) { $base = $null }
+    }
+    if (-not $base) {
+        # No master, or unrelated histories: nothing to compare against.
+        Pass 'abi-append-only' 'skipped: no merge-base with master'
+    }
+    else {
+        $removed = @(git diff --unified=0 $base -- native/ghidra-native/include/ghidra_native_db.h |
+            Select-String '^-GN_API')
+        if ($removed.Count -eq 0) {
+            Pass 'abi-append-only' ("baseline merge-base {0}" -f $base.Substring(0, 8))
+        }
+        else {
+            Fail 'abi-append-only' (($removed | ForEach-Object { $_.Line }) -join ' | ')
+        }
+    }
 }
 finally {
     Pop-Location
