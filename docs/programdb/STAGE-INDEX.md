@@ -52,7 +52,7 @@
 | `CC-C0`…`CC-C4` | 消费侧实施阶段（消费迁移方案 §6） | C0 = 窗口方案 P0 定价与键迭代占比 / C1 = P1 只读游标 + 64 KiB 租约窗口 / C2 = P2 批量写 + 叶内合并 / C3 = P3 第一个消费者接入（键模式）/ C4 = 第二个消费者（R3/R4/R5） | `docs/programdb/design/consumer-migration-plan.md:351-357`（表头 `:351`，C0 `:353`、C1 `:354`、C2 `:355`、C3 `:356`、C4 `:357`） |
 | 裸 `C1` / `C2` | **decision-log 待决项**（保留原样，不重编号） | C1 = `.gbf` fsck 工具的验收标准与交付归属；C2 = 仓库外扩展依赖面（改为迁移指南 + 门面兼容，不承诺穷举） | `docs/programdb/design/l1-design.md:174`、`:175`；`docs/programdb/decision-log.md:1296`（DA50 §尚未拍板） |
 | `L0` / `L1` / `L2` | **programdb 分层**（本文件 §1） | L0 = Rust 内核存储；L1 = Java 兼容壳 + 存储层 Java 实现退场；L2 = 业务域纵向迁移 | `docs/programdb/design/l1-design.md:6` + 本文件 §1 + DA64 |
-| `L0` / `L1` | **契约分层**（契约适用范围） | 契约主体覆盖 L0/L1；L2 条款已部分写入（§10.1 `LS-4` 在 master、§10.2 `LS-2` 在 `l2/code` 分支），`LS-1`/`LS-3` 仍缺 | `docs/programdb/rust-core-boundary-contract.md:4`（适用范围）、`:132-137`（§5 单元表） |
+| `L0` / `L1` | **契约分层**（契约适用范围） | 契约主体覆盖 L0/L1；L2 条款已部分写入（§10.1 `LS-4`、§10.2 `LS-2`，均已在 master），`LS-1`/`LS-3` 仍缺 | `docs/programdb/rust-core-boundary-contract.md:4`（适用范围）、`:132-137`（§5 单元表） |
 | `L1` / `L2` / `L3` | **stage2 Java API 兼容分层** | L1 = 必须二进制兼容的 public SDK；L2 = 仅源码兼容、可自由演进的内部实现；L3 = 随协议冻结的回调契约 | `docs/stage2/design/java-api-surface.md:143`、`:144`、`:145`（取舍 `:149-152`）；D7 决策 `docs/stage2/decision-log.md:24`；冻结表 `docs/stage2/interface-freeze.md:68-70` |
 
 > `GR-C1…C9` 的定义源文件是 `docs/programdb/evidence/PERF-MEASUREMENT-GOVERNANCE-CHECKLIST.md`，该文件未改名；
@@ -151,7 +151,7 @@
 > - `LS-4`：③ 条款已写入（§10.1）；**⑤ 本轮达成**（两语料 17/17 PASS：npp 9 对、shell32 8 对，语料内零方差，
 >   n≥8 两语料均成立）；**① 本轮被推翻**——`Address Map` 的索引 backing table（`key=0x33`）`reader=unsupported`，
 >   四个地址迭代器全走索引页。缺 ①，补的人是「索引页读路径」内核任务的承担者。
-> - `LS-2`：②③④⑥ 已 ✔（§10.2 见 `l2/code` 分支 `d410ab20a2`；三类清单 12-09 复测）；⑤ 同 `LS-4`；
+> - `LS-2`：②③④⑥ 已 ✔（§10.2 已随 `l2/code` 合入 master；三类清单 12-09 复测）；⑤ 同 `LS-4`；
 >   **① 判 ✘（部分）**——首里程碑三表 `Instructions`/`Data`/`Comments` 主表 `reader=ok` 且无索引兄弟，
 >   但片范围含 `Comment History`，其同名索引 backing table 不可读。**DA87 的「六条全 ✔」已作废**。
 >   若用户愿把范围收窄为三表，① 即对该范围成立（减范围选项见 DA89 §四，未替用户选）。
@@ -165,6 +165,8 @@
 > - 判据后果：DA89 的 ① 在收窄范围下成立；DA87「六条全 ✔」仍作废，但理由改为「原范围含 `Comment History`」。
 > - 实现现状：只读投影（M1）已在 `l2/code` 落地（`NativeCodeView` / `NativeCodeAdapter` + 静态门禁 + 等价测试），本轮复核证据见 DA90。
 > - 片设计同步：`design/l2-slice-code.md` §0 新增收窄裁定表，§1 注明为原口径。
+>
+> **更新（2026-12-09，`l2/code` 合入 master）**：`LS-2` 的 L2 条款（四要素 + 回退栏）随本次合并从 `l2/code` 进入 master 的 `rust-core-boundary-contract.md` **§10.2**，§5 的 `LS-2` 行同时到位；三类清单最后一项（`§3.2` 事件枚举）已核完 —— `CodeManager.java` 全文 `ProgramEvent.CODE_*` 计 6 处（3 added / 2 removed / 1 replaced）。分支侧原写的「`LS-2` 应按提案看待」被 master 的 `DA89`（DA87 作废）与 `DA90`（收窄后立项）取代，此处不再重复登记。
 
 ### 4.1 LS 编号表（L2 Slice）
 
@@ -202,7 +204,7 @@
   适用范围也写明只覆盖 L0/L1（`:4`）；`program/database`（382 文件 / 108,301 行）与
   `program/model`（695 文件 / 124,229 行）在这张表里**没有归属**（规模数字出处 `semantic-boundary.md:63`、`:69`）。
 - 裁决：二者判为 **L2 的迁移对象**（按业务域切片迁，不整包迁）。
-- 边界：契约主体覆盖 L0/L1；**L2 条款截至 2026-12-09 只写了 `LS-4`（§10.1，master）与 `LS-2`（§10.2，`l2/code` 分支 `d410ab20a2`）**，`LS-1`/`LS-3` 仍缺，补写时机由 DA64 的切片评审决定
+- 边界：契约主体覆盖 L0/L1；**L2 条款截至 2026-12-09 只写了 `LS-4`（§10.1）与 `LS-2`（§10.2），两者均已在 master**，`LS-1`/`LS-3` 仍缺，补写时机由 DA64 的切片评审决定
   （即某片进入 §3 判据评审时补写该片的条款，并按 §2 引用规则 3 先在 §2 登记任何新编号）。
   契约 §5 中的 `LS-*` 行只登记编号与状态，不构成 L2 条款覆盖。
 - 与旧文的关系：`semantic-boundary.md:70` 的「`program/database` 与 `program/model` 原样保留 Java」是 **L1 阶段的立场**
@@ -250,4 +252,6 @@ L2 各片**并行开发时各占一个 worktree 与一条分支**，不共用工
    小节名而非行号解冲突。
 
 master（`D:\prog\github\ghidra`）只留跨片决策文档，不放任何一片的在制品。
+
+> **`l2/code` 合并记录（2026-12-09，DA94）**：`l2/code` 先合入 master 的 `DA85`–`DA88` 与 shell32 基线，分支自有决策经两次改号定为 `DA91`–`DA93`；`shell32.dll` 的 `-noanalysis` 基线已在分支树复跑通过（六表 `SAME`、`verdict=PASS`），证据 `evidence/l2-baseline/20261209-l2code-shell32/`。随后 `l2/code` 整体合入 master（本条），分支两条原 `DA-待定` 发号为 `DA95`/`DA96`。§4.1 的状态单元格仍只在 master 上改。
 

@@ -1,0 +1,85 @@
+/*
+ * LS-2 code-M1 test wiring: all four native switches plus a fresh DLL.
+ *
+ * The module DLL is produced by :DB:processResources -> ghidra-native:cargoBuild
+ * (native/ghidra-native/build.gradle), i.e. from the current Rust sources, and
+ * copied to Ghidra/Framework/DB/build/os/win_x86_64. This script only hashes that
+ * file and publishes the hash as the build-id resource, so an export change
+ * forces a rebuild before the tests run.
+ *
+ * Usage:
+ *   .\gradlew.bat --offline --configure-on-demand \
+ *       -I docs/programdb/tools/native-code.init.gradle \
+ *       :DB:test --tests db.NativeCodeViewTest --tests db.TableProjectionHandleTest
+ */
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int n
+        while ((n = input.read(buffer)) > 0) {
+            md.update(buffer, 0, n)
+        }
+    }
+    md.digest().collect { String.format('%02x', it) }.join('')
+}
+
+allprojects { p ->
+    p.tasks.withType(Test).configureEach { t ->
+        t.systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeTable.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeCode.enabled', 'true'
+        // The address-map suites (db.NativeAddressMapTest,
+        // ghidra.program.database.map.AddressMapNativeDifferentialTest) guard on
+        // this switch and self-skip otherwise. A skipped case still counts in
+        // JUnit's `tests`, so omitting it produced a green aggregation where 13
+        // of 34 cases never ran (found 2026-12-09 while gating the l2/code merge).
+        t.systemProperty 'ghidra.db.nativeAddressMap.enabled', 'true'
+        // Acceptance runs must fail when the native path is unavailable instead
+        // of skipping and passing on Java results.
+        t.systemProperty 'ghidra.db.nativeCode.requireNative', 'true'
+        // Build the DLL from the current Rust sources and publish it before the
+        // test hashes it; a fresh export set changes the whole-file build-id.
+        //
+        // Only :DB may depend on :ghidra-native directly. native/ghidra-native/
+        // build.gradle reads `:DB`'s sourceSets at its own configuration time, so
+        // a task outside :DB that pulls :ghidra-native in first fails under
+        // --configure-on-demand with "Could not get unknown property 'sourceSets'
+        // for project ':DB'". Depending on :DB:jar orders the configuration the
+        // other way round and still yields a fresh DLL, because ghidra-native
+        // wires :DB:jar -> copyNativeToModule.
+        if (t.project.path == ':DB') {
+            t.dependsOn ':ghidra-native:copyNativeToModule'
+        }
+        else {
+            t.dependsOn ':DB:jar'
+        }
+
+        t.doFirst {
+            def testDll = p.rootProject.file(
+                'Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll')
+            if (!testDll.isFile()) {
+                throw new GradleException('native DLL missing: ' + testDll +
+                    ' (run :DB:processResources or ghidra-native:cargoBuild first)')
+            }
+            t.systemProperty 'ghidra.db.nativeBufferMgr.dll', testDll.absolutePath
+            t.systemProperty 'ghidra.db.nativeTable.dll', testDll.absolutePath
+            t.systemProperty 'ghidra.db.nativeCode.dll', testDll.absolutePath
+            t.systemProperty 'ghidra.db.native.buffers.dll', testDll.absolutePath
+            def hash = sha256(testDll)
+            def resourceDir = new File(p.projectDir, 'build/resources/main')
+            resourceDir.mkdirs()
+            new File(resourceDir, 'ghidra_native_build.properties').text =
+                'ghidra.native.kernel.sha256=' + hash + '\n'
+            // The resource may be shadowed by another classpath entry in a
+            // multi-project test; the explicit hash removes that ambiguity.
+            t.systemProperty 'ghidra.db.nativeCode.expectedSha256', hash
+            t.logger.lifecycle('native code test DLL ' + testDll + ' sha256=' + hash)
+        }
+        t.testLogging {
+            showStandardStreams = true
+            events 'passed', 'failed', 'skipped'
+        }
+    }
+}

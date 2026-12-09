@@ -1,0 +1,7 @@
+command: cargo test --lib
+commit: 1be7bcc00c (l2/code)
+date: 2026-12-07
+
+test db::version_file::tests::corrupt_cases ... ok
+
+test result: ok. 490 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s

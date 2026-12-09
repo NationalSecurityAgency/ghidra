@@ -54,7 +54,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	protected ReferenceDBManager refMgr;
 	protected ProgramDB program;
 
-	private DBRecord commentRec;
+	private String[] comments;
 	private boolean checkedComments;
 	protected byte[] bytes;
 	private ProgramContext programContext;
@@ -84,7 +84,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	protected boolean refresh(DBRecord record) {
 		address = codeMgr.getAddressMap().decodeAddress(addr);
 		endAddr = null;
-		commentRec = null;
+		comments = null;
 		checkedComments = false;
 		bytes = null;
 		return !hasBeenDeleted(record);
@@ -194,10 +194,10 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 			if (!checkedComments) {
 				readComments();
 			}
-			if (commentRec == null) {
+			if (comments == null) {
 				return null;
 			}
-			return commentRec.getString(commentType.ordinal());
+			return comments[commentType.ordinal()];
 		}
 	}
 
@@ -420,28 +420,39 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 			if (!checkedComments) {
 				readComments();
 			}
+			String oldValue = comments == null ? null : comments[commentType.ordinal()];
+			DBRecord commentRec;
+			try {
+				commentRec = codeMgr.getCommentAdapter().getRecord(addr);
+			}
+			catch (IOException e) {
+				codeMgr.dbError(e);
+				return;
+			}
 			if (commentRec == null) {
 				if (comment == null) {
 					return;
 				}
 				try {
-					commentRec = codeMgr.getCommentAdapter()
+					codeMgr.getCommentAdapter()
 							.createRecord(addr, commentType.ordinal(), comment);
 				}
 				catch (IOException e) {
 					codeMgr.dbError(e);
+					return;
 				}
+				storeComment(commentType, comment);
 				codeMgr.sendNotification(address, commentType, null, comment);
 				return;
 			}
 
-			String oldValue = commentRec.getString(commentType.ordinal());
 			commentRec.setString(commentType.ordinal(), comment);
+			storeComment(commentType, comment);
 			codeMgr.sendNotification(address, commentType, oldValue, comment);
 
 			for (int i = 0; i < CommentsDBAdapter.COMMENT_COL_COUNT; i++) {
 				if (commentRec.getString(i) != null) {
-					updateCommentRecord();
+					updateCommentRecord(commentRec);
 					return;
 				}
 			}
@@ -453,6 +464,16 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 				codeMgr.dbError(e);
 			}
 		}
+	}
+
+	private void storeComment(CommentType commentType, String comment) {
+		if (comments == null) {
+			if (comment == null) {
+				return;
+			}
+			comments = new String[CommentsDBAdapter.COMMENT_COL_COUNT];
+		}
+		comments[commentType.ordinal()] = comment;
 	}
 
 	@Override
@@ -698,13 +719,9 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	@Override
 	public abstract String toString();
 
-	DBRecord getCommentRecord() {
-		return commentRec;
-	}
-
 	private void readComments() {
 		try {
-			commentRec = codeMgr.getCommentAdapter().getRecord(addr);
+			comments = codeMgr.getComments(addr);
 			checkedComments = true;
 		}
 		catch (IOException e) {
@@ -745,7 +762,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		}
 	}
 
-	private void updateCommentRecord() {
+	private void updateCommentRecord(DBRecord commentRec) {
 		try {
 			codeMgr.getCommentAdapter().updateRecord(commentRec);
 		}

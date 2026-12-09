@@ -1,0 +1,45 @@
+command: gradlew --offline --console=plain -I docs/programdb/tools/native-code.init.gradle :DB:test
+commit: c3d81e1832 (l2/code)
+date: 2026-12-07
+switches: nativeBufferMgr/nativeManaged/nativeTable/nativeCode = true, requireNative=true
+ignoreFailures: not set; verdict read from JUnit XML
+
+:DB:test (Ghidra/Framework/DB), native mode
+suite_files=36 tests=516 failures=0 errors=0 skipped=19
+
+db.BTreePhysicalDumpTest tests=5 failures=0 errors=0 skipped=0
+db.buffers.BufferMgrNativeViewLifecycleTest tests=11 failures=0 errors=0 skipped=0
+db.buffers.BufferMgrPlaneReuseTest tests=2 failures=0 errors=0 skipped=0
+db.buffers.BufferMgrTest tests=9 failures=0 errors=0 skipped=0
+db.buffers.ChangeMapFileNativeTest tests=20 failures=0 errors=0 skipped=0
+db.buffers.DataBufferTest tests=2 failures=0 errors=0 skipped=0
+db.buffers.LocalBufferFileTest tests=3 failures=0 errors=0 skipped=0
+db.buffers.RecoveryFileNativeTest tests=17 failures=0 errors=0 skipped=0
+db.buffers.VersionedLocalBufferFileTest tests=9 failures=0 errors=0 skipped=0
+db.buffers.VersionFileNativeTest tests=10 failures=0 errors=0 skipped=0
+db.buffers.VersionFileTest tests=1 failures=0 errors=0 skipped=0
+db.ChainedBufferNativeDifferentialTest tests=3 failures=0 errors=0 skipped=0
+db.ChainedBufferNativeTest tests=28 failures=0 errors=0 skipped=0
+db.ChainedBufferTest tests=20 failures=0 errors=0 skipped=0
+db.DBBufferTest tests=2 failures=0 errors=0 skipped=0
+db.DBFixedKeyIndexedTableTest tests=23 failures=0 errors=0 skipped=0
+db.DBFixedKeySparseIndexedTableTest tests=5 failures=0 errors=0 skipped=0
+db.DBFixedKeyTableTest tests=48 failures=0 errors=0 skipped=0
+db.DBIndexedTableTest tests=24 failures=0 errors=0 skipped=0
+db.DBLongKeyChainedBufferUseTest tests=6 failures=0 errors=0 skipped=0
+db.DBLongKeyTableTest tests=50 failures=0 errors=0 skipped=0
+db.DBRecordCodecTest tests=15 failures=0 errors=0 skipped=0
+db.DBTest tests=22 failures=0 errors=0 skipped=0
+db.DBVarKeyTableTest tests=44 failures=0 errors=0 skipped=0
+db.NativeAddressMapTest tests=11 failures=0 errors=0 skipped=11
+db.NativeCodeViewTest tests=10 failures=0 errors=0 skipped=0
+db.NativeMemoryViewTest tests=11 failures=0 errors=0 skipped=0
+db.NativeTablePersistenceTest tests=5 failures=0 errors=0 skipped=5
+db.NativeTableStorageTest tests=20 failures=0 errors=0 skipped=0
+db.ObfuscatedChaninedBufferTest tests=20 failures=0 errors=0 skipped=0
+db.ObfuscatedSourcedChaninedBufferTest tests=20 failures=0 errors=0 skipped=0
+db.TableConcurrencyTest tests=11 failures=0 errors=0 skipped=0
+db.TableProjectionHandleTest tests=2 failures=0 errors=0 skipped=0
+db.TableStorageRoutingTest tests=22 failures=0 errors=0 skipped=3
+db.TableTest tests=2 failures=0 errors=0 skipped=0
+db.TraceSinkTest tests=3 failures=0 errors=0 skipped=0

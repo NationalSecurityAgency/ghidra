@@ -16,6 +16,7 @@ def sha256 = { File f ->
 tasks.register('cargoBuild') {
     description 'Build ghidra_native cdylib via cargo (fail build on compile error; skip+warn only if cargo is absent)'
     inputs.dir file('src'); inputs.file file('Cargo.toml'); inputs.file file('include/ghidra_native.h')
+    inputs.file file('include/ghidra_native_db.h')
     outputs.file dllFile
     doLast {
         def cargoExe = new File(cargoBin)
@@ -83,6 +84,7 @@ tasks.register('packageNativeRelease') {
         if (disasm.exists()) copy { from disasm; into out }
         if (dec.exists()) copy { from dec; into out }
         copy { from file('include/ghidra_native.h'); into out }
+        copy { from file('include/ghidra_native_db.h'); into out }
         copy { from file('tools/verify-native.ps1'); into out }
         // --- ABI-MANIFEST.txt + SHA256SUMS.txt: computed LAST, after all aggregated files (incl. verify-native.ps1) exist ---
         def sha = { File f -> def md = java.security.MessageDigest.getInstance('SHA-256'); f.withInputStream { is -> def b = new byte[65536]; int n; while ((n = is.read(b)) > 0) md.update(b, 0, n) }; md.digest().collect { String.format('%02x', it) }.join('') }

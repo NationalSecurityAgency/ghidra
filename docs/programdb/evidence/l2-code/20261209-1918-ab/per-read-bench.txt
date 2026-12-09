@@ -1,0 +1,13 @@
+# db.TmpL1VsL2Bench — 单次读成本（同一 JVM、同一 native 后端、4096 行）
+# 来源：build/tmp-l1-vs-l2-bench.txt（2026-12-09 07:43:59），bench 源码已按计划删除
+
+07:43:57 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:264)
+07:43:57 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369)
+07:43:57 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703)
+
+    === L1 record path vs L2 code projection, 4096 rows, median of 5 reps of 200000 reads ===
+    L1 table.getRecord + field reads    1168.5 ns/op  raw=[1203.2405, 1119.8435, 1402.5805, 1168.507, 1126.129]
+    L2 NativeCodeView.instGet           688.0 ns/op  raw=[730.8175, 686.018, 1066.55, 685.9505, 687.9515]
+    L2 - L1                            -480.6 ns  (-41.1%)
+
+    07:43:59 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=18 viewReleases=8 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 

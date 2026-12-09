@@ -964,6 +964,238 @@ GN_API int32_t gn_table_get_statistics(gn_handle table,
 GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor,
                                       uint8_t *out_consistent);
 
+/* --- UC-C1 address map. DA89: family 0x01, handles are
+ * (0x01<<56)|(slot<<32)|gen; any other family, stale generation or closed slot
+ * is GN_E_BAD_HANDLE (-100). Generic error codes only: GN_E_ILLEGAL_ARG (-4),
+ * GN_E_ILLEGAL_STATE (-7), GN_E_BUFFER_TOO_SMALL (-9), GN_E_BAD_HANDLE (-100),
+ * GN_E_INTERNAL (-101). No upcalls. --- */
+GN_API int32_t gn_addr_map_open(const uint8_t *snapshot, uint32_t snapshot_len,
+                                gn_handle *out_handle);
+
+GN_API int32_t gn_addr_map_reload(gn_handle handle,
+                                  const uint8_t *snapshot, uint32_t snapshot_len);
+
+/* Relative encoding (AddressMapDB.getKey). INDEX_OP is 0 create, 1 match,
+ * 2 match-or-next, 3 match-or-previous; *out_status is 0 ok, 1 need-create,
+ * 2 invalid address, 3 illegal address class. */
+GN_API int32_t gn_addr_map_encode(gn_handle handle,
+                                  int32_t space_rank, int32_t space_type,
+                                  int64_t offset, uint32_t desc_flags,
+                                  int64_t namespace_id, int32_t index_op,
+                                  int64_t *out_key, int32_t *out_status);
+
+/* Absolute encoding (AddressMapDB.getAbsoluteEncoding). */
+GN_API int32_t gn_addr_map_encode_absolute(gn_handle handle,
+                                           int32_t space_rank, int32_t space_type,
+                                           int64_t offset, uint32_t desc_flags,
+                                           int64_t namespace_id, int32_t index_op,
+                                           int64_t *out_key, int32_t *out_status);
+
+/* Decode one key. KIND is the address type tag; KIND 0 (old encoding) must be
+ * finished by AddressFactory.oldGetAddressFromLong. FLAGS: bit 0 truncated
+ * (stack), bit 1 ext-from. */
+GN_API int32_t gn_addr_map_decode(gn_handle handle, int64_t key,
+                                  int64_t *out_offset, int32_t *out_kind,
+                                  int32_t *out_base_index, int64_t *out_namespace,
+                                  uint32_t *out_flags);
+
+/* Key ranges of one address range. out_pairs is [min0,max0,...]; pair_cap is the
+ * number of int64 slots. A NULL out_pairs is a probe (GN_OK, only *out_count);
+ * a non-NULL buffer smaller than needed is GN_E_BUFFER_TOO_SMALL (-9) and still
+ * writes the required count. No partial writes on success. */
+GN_API int32_t gn_addr_map_key_range(gn_handle handle,
+                                     int32_t start_rank, int32_t start_type,
+                                     int64_t start_offset, uint32_t start_flags,
+                                     int64_t start_namespace,
+                                     int32_t end_rank, int32_t end_type,
+                                     int64_t end_offset, uint32_t end_flags,
+                                     int64_t end_namespace, uint8_t absolute,
+                                     int64_t *out_pairs, uint32_t pair_cap,
+                                     uint32_t *out_count);
+
+GN_API int32_t gn_addr_map_close(gn_handle handle);
+GN_API int32_t gn_addr_map_dispose(gn_handle handle);
+GN_API int32_t gn_addr_map_live_count(uint32_t *out_count);
+
+/* =====================================================================
+ * LS-2 code-M1 read projections (ghidra.db.nativeCode.enabled)
+ *
+ * Appended only; no existing symbol changes. The five ProgramDB code tables
+ * are read through the ordinary gn_table_* handles; bodies are decoded in Rust
+ * from the same flat DBRecord.write byte string as DBRecordCodec, so Java never
+ * builds a DBRecord for a projection read. All integers in the record body are
+ * big-endian. Point/boundary calls copy one record; cursor calls stream it.
+ *
+ * Missing key: GN_OK with found = 0 (and every blob len = -1). A null
+ * STRING/BINARY blob reports off = 0 and len = -1. A malformed body is
+ * GN_E_IO (-1), gn_last_error() = "code <table> key <key>: malformed body
+ * (<field>)". Bad arguments are GN_E_ILLEGAL_ARG (-4); a bad table or cursor
+ * handle (including a stale generation or the wrong family) is
+ * GN_E_BAD_HANDLE (-100). An unlinked table engine answers GN_E_ILLEGAL_STATE
+ * (-7) with "native table engine not linked".
+ *
+ * Two-phase byte buffers: when the caller's buffer is too small the call
+ * writes only *out_required (never a partial record) and returns
+ * GN_E_BUFFER_TOO_SMALL (-9) with *out_used = 0. A cursor call then does not
+ * advance and reports *out_has_more = 1, so retrying with the required size
+ * returns the same record.
+ * ===================================================================== */
+
+typedef struct gn_code_inst {
+  int64_t key;      /* record key (address key) */
+  int32_t proto_id; /* Prototypes table key; 0 when flags indicate no proto */
+  uint8_t flags;
+  uint8_t found;    /* 1 = record present */
+  uint8_t pad[2];
+} gn_code_inst;
+
+typedef struct gn_code_data {
+  int64_t key;
+  int64_t datatype_id;
+  uint8_t found; /* 1 = record present */
+  uint8_t pad[7];
+} gn_code_data;
+
+/* Each comment string is a (off, len) slice of the caller's byte buffer, in
+ * this order: eol, pre, post, plate, repeatable. len = -1 means the string was
+ * null in the record. */
+typedef struct gn_code_comment {
+  int64_t key;
+  int32_t found;
+  int32_t eol_off;
+  int32_t eol_len;
+  int32_t pre_off;
+  int32_t pre_len;
+  int32_t post_off;
+  int32_t post_len;
+  int32_t plate_off;
+  int32_t plate_len;
+  int32_t repeat_off;
+  int32_t repeat_len;
+} gn_code_comment;
+
+typedef struct gn_code_proto {
+  int64_t proto_id;
+  int64_t address;
+  int32_t bytes_off; /* mask/bytes slice of the caller's byte buffer */
+  int32_t bytes_len; /* -1 = null */
+  uint8_t in_delay_slot;
+  uint8_t found;
+  uint8_t pad[4];
+} gn_code_proto;
+
+typedef struct gn_code_context {
+  int64_t key;
+  int32_t off;
+  int32_t len; /* -1 = null */
+  int32_t found;
+} gn_code_context;
+
+/* ---- point reads and positioned boundary reads -------------------------- */
+GN_API int32_t gn_code_inst_get(gn_handle table, int64_t key,
+                                gn_code_inst *out);
+/* direction: 0 = forward (first key >= start), 1 = reverse (last key <= start);
+ * start_inclusive = 0 starts strictly beyond start. min_key/max_key are
+ * inclusive. Nothing in range: GN_OK with out->found = 0. */
+GN_API int32_t gn_code_inst_boundary(gn_handle table, int64_t min_key,
+                                     int64_t max_key, int64_t start_key,
+                                     uint8_t start_inclusive, uint8_t direction,
+                                     gn_code_inst *out);
+
+GN_API int32_t gn_code_data_get(gn_handle table, int64_t key,
+                                gn_code_data *out);
+GN_API int32_t gn_code_data_boundary(gn_handle table, int64_t min_key,
+                                     int64_t max_key, int64_t start_key,
+                                     uint8_t start_inclusive, uint8_t direction,
+                                     gn_code_data *out);
+
+GN_API int32_t gn_code_comment_get(gn_handle table, int64_t key,
+                                   gn_code_comment *out, uint8_t *out_bytes,
+                                   int32_t out_bytes_cap, int32_t *out_used,
+                                   int32_t *out_required);
+
+GN_API int32_t gn_code_proto_get(gn_handle table, int64_t key,
+                                 gn_code_proto *out, uint8_t *out_bytes,
+                                 int32_t out_bytes_cap, int32_t *out_used,
+                                 int32_t *out_required);
+
+GN_API int32_t gn_code_context_get(gn_handle table, int64_t key,
+                                   gn_code_context *out, uint8_t *out_bytes,
+                                   int32_t out_bytes_cap, int32_t *out_used,
+                                   int32_t *out_required);
+
+/* ---- multi-range cursors (family 0x03) ----------------------------------
+ * ranges is range_count pairs [min0,max0, min1,max1, ...] of inclusive keys,
+ * consumed in ascending order; an empty pair (min > max) is skipped. Ranges
+ * must be ascending and non-overlapping (the key-range plans produced by
+ * AddressMap are disjoint); an overlapping range visits its keys again. Each
+ * cursor visits every key of every range in ascending order. Cursor handles are
+ * (0x03<<56)|(slot<<32)|gen; a table handle passed where a cursor is expected
+ * is GN_E_BAD_HANDLE. */
+GN_API int32_t gn_code_inst_iter_open(gn_handle table, const int64_t *ranges,
+                                      int32_t range_count,
+                                      gn_handle *out_cursor);
+GN_API int32_t gn_code_data_iter_open(gn_handle table, const int64_t *ranges,
+                                      int32_t range_count,
+                                      gn_handle *out_cursor);
+GN_API int32_t gn_code_comment_iter_open(gn_handle table,
+                                         const int64_t *ranges,
+                                         int32_t range_count,
+                                         gn_handle *out_cursor);
+GN_API int32_t gn_code_proto_iter_open(gn_handle table, const int64_t *ranges,
+                                       int32_t range_count,
+                                       gn_handle *out_cursor);
+GN_API int32_t gn_code_context_iter_open(gn_handle table,
+                                         const int64_t *ranges,
+                                         int32_t range_count,
+                                         gn_handle *out_cursor);
+
+GN_API int32_t gn_code_inst_iter_close(gn_handle cursor);
+GN_API int32_t gn_code_data_iter_close(gn_handle cursor);
+GN_API int32_t gn_code_comment_iter_close(gn_handle cursor);
+GN_API int32_t gn_code_proto_iter_close(gn_handle cursor);
+GN_API int32_t gn_code_context_iter_close(gn_handle cursor);
+
+/* Raw page for any code cursor: [key:i64be][bodyLen:i32be][body] repeated.
+ * On entry *out_count is the maximum record count and must be positive; on
+ * success it is the number of entries written. *out_bytes is the byte count.
+ * out == NULL with out_cap == 0 is still GN_E_ILLEGAL_ARG here (use the typed
+ * *_iter_next exports for a probe). */
+GN_API int32_t gn_code_cursor_page(gn_handle cursor, uint8_t *out,
+                                   int32_t out_cap, int32_t *out_bytes,
+                                   int32_t *out_count, uint8_t *out_has_more);
+GN_API int32_t gn_code_cursor_close(gn_handle cursor);
+
+/* Typed single-record steps. *out_count is the maximum record count on entry
+ * and the actual count (0 at end of stream) on success; *out_has_more reports
+ * whether another record remains. The *_iter_next exports with byte buffers
+ * are two-phase exactly like the point reads above. */
+GN_API int32_t gn_code_inst_iter_next(gn_handle cursor, gn_code_inst *out,
+                                      int32_t out_cap, int32_t *out_count,
+                                      uint8_t *out_has_more);
+GN_API int32_t gn_code_data_iter_next(gn_handle cursor, gn_code_data *out,
+                                      int32_t out_cap, int32_t *out_count,
+                                      uint8_t *out_has_more);
+GN_API int32_t gn_code_comment_iter_next(gn_handle cursor,
+                                         gn_code_comment *out, int32_t out_cap,
+                                         uint8_t *out_bytes,
+                                         int32_t out_bytes_cap,
+                                         int32_t *out_count, int32_t *out_used,
+                                         int32_t *out_required,
+                                         uint8_t *out_has_more);
+GN_API int32_t gn_code_proto_iter_next(gn_handle cursor, gn_code_proto *out,
+                                       int32_t out_cap, uint8_t *out_bytes,
+                                       int32_t out_bytes_cap, int32_t *out_count,
+                                       int32_t *out_used, int32_t *out_required,
+                                       uint8_t *out_has_more);
+GN_API int32_t gn_code_context_iter_next(gn_handle cursor,
+                                         gn_code_context *out, int32_t out_cap,
+                                         uint8_t *out_bytes,
+                                         int32_t out_bytes_cap,
+                                         int32_t *out_count, int32_t *out_used,
+                                         int32_t *out_required,
+                                         uint8_t *out_has_more);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

@@ -2411,3 +2411,423 @@ DA89 的存储侧复核里，`LS-2` 原范围**只有一个红点**：`Comment H
 1. **快照补测**：M1 出口前对新 HEAD 重跑 `run-code-m1-snapshots.ps1` + `compare-code-rows.ps1`（旧快照过期）。
 2. **`LS-2b` 立项前置**：索引页 reader 落地后按 §3 六条重新复核。
 3. **分支同步**：`l2/code` 上的 `design/l2-slice-code-design.md` 与新片设计 §0 口径需一致（同步方式：merge 或单独 commit）。
+---
+
+## DA91 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
+
+> **编号沿革**：本决策原登记为 `DA68`；第一次合并时 master 已占用 DA68–DA76，故改为 `DA77`。
+> 第二次合并（2026-12-09，`l2/code` 合 master）时发现 master 的 `DA77`/`DA78`/`DA79` 是**另外三条**
+> 不同决策（记录级差分 / M3 第 3 项 / M3 第 4 项），按「DA 编号只在 master 上分配」的规则，
+> 本分支三条改为 **`DA89`/`DA90`/`DA91`**（master 当时最大号 DA88）。
+> 第三次（2026-12-09 21:34 合入 master）时 master 已占用 `DA89`（`LS-2`/`LS-4` 入口复核第二轮）
+> 与 `DA90`（`LS-2` 收窄立项），故最终定为 **`DA91`/`DA92`/`DA93`**（master 当时最大号 `DA90`）。
+> 正文、设计稿、计划、清点文档与代码注释已同步。
+>
+> **编号与合并裁定（本次 `l2/code` 合并 master）**：本次合并另有三条裁定：
+> 1. **ABI 版本**：采用 master 的 `0x00010001`（major=1 minor=1；mem 结构从 24 加宽到 32 字节），`gn_abi_version`、公共头与构建清单同步；code 自身不新增次版本语义。
+> 2. **句柄族**：以 master 合入后的现状为准——已发布域与 `mem` 合计只占 family `0x00`（`mem` 复用 `gn_bmgr` 句柄、不新建 family）。`addr_map` 保持 `0x01`；原 `0x02` 在本表登记为「下一个立项的 L2 切片」，master 的 `LS-1`（mem）即该片，故 **code 游标族改为 `0x03`**。改号后 code 句柄测试与跨族拒绝测试必须继续成立。
+> 3. **DA 编号**：本分支三条最终为 `DA91`/`DA92`/`DA93`；master 的 `DA77`–`DA90` 保持不变。
+
+依据：用户 2026-12-07 对 `design/l2-native-abi-inventory.md` §12「需裁决」的逐项裁定；
+清点文档（同日只读调查，`docs/programdb/design/l2-native-abi-inventory.md`）；DA64（L2 = 业务域纵向迁移）；
+DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原始版本/构建号策略）。
+本 DA 只写文档，不改产品代码、不跑门禁。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **Q4 错误码** | 走 **A 方案**：新域只用通用码 `0/-1/-3/-4/-5/-6/-7/-8/-9/-100/-101`，禁止再引入 `-12/-13` 这类与通用表相邻的私有值。抽出唯一 `native/ghidra-native/src/db/error.rs` 作为常量源，各 `ffi_*.rs` 改为引用它（现状是 8 份复制）；Java 侧恢复统一 `describe(code)`，mem 的按入口翻译保留并在注释说明原因。 |
+| **Q3 句柄** | 仅**新域**使用 `(family<<56)\|(slot<<32)\|gen`；**已发布域（bfile/bmgr/chained/changemap/recovery/version/table/cursor/session）编码一律不动**。family 分配见下表；`family=0` 保留给未打标编码（数值等于现有 `(slot<<32)\|gen`）。 |
+| **Q2 build-id** | 短期**不改**现有整包 SHA-256 校验语义；新增「导出符号清单哈希」作为 `ghidra_native_build.properties` 的**辅助字段**（建议键 `ghidra.native.exports.sha256`），只供诊断/审计，**不据此宣称兼容**，也不替代现有 build-id 拒绝逻辑。 |
+| **Q1 次版本** | 合并后 ABI 采用 master 已发布的 **1.1（`0x00010001`）**；**不拿次版本宣称兼容**，兼容性仍由 build-id 精确锁定，Q2 的辅助字段只作审计。`gn_abi_version` 主版本必须为 1。 |
+| **Q5 头文件/符号清单** | 当前 21 个「实现存在、`ghidra_native_db.h` 未声明」的符号**补齐**到公共头；新增**导出/声明一致性测试**；把 `include/ghidra_native_db.h` 纳入 `cargoBuild.inputs` 与 `packageNativeRelease`。清单见清点文档 §2.0；数量随 UC-C1 落地会变化，**以一致性测试为准**。 |
+| **Q6 session UAF** | 用 **generation 检查**修复，**公开签名不变**（仍是 `gn_handle`/`u64` token）。session 增加 live-set（token → generation）：所有 session 操作先校验 live-set 中的 token + generation 再解引用；`session_close` 先从 live-set 移除再释放；**重复 close 返回 `GN_E_BAD_HANDLE (-100)`，不得崩溃**。禁止再对未经验证的 token 执行 `Box::from_raw`。 |
+| **Q8 observer 重入** | observer 对**同一张表**的重入（upcall 内再调用该表）必须返回 `GN_E_ILLEGAL_STATE (-7)`，**不阻塞、不死锁**；其它表/其它域句柄可重入不变。实现须在进入 observer 前置 per-thread「正在观察该表」标记，重入时在取 engine 锁之前失败。 |
+| **Q7 NativeDll** | `NativeDll` 提升为**公共基座**，各后端统一迁移；迁移顺序与首个落地方见下节。 |
+| **Q9/Q10 容量** | `gn_mem_get_into` 与 `gn_chained_tables` 的**容量不足**统一返回 `GN_E_BUFFER_TOO_SMALL (-9)`（不再分别用 `-1/-2` 或 `-4`）。`gn_mem_get_into` 维持 `int64` 字节数成功返回；返回类型子问题不在本 DA 改，如需改另立 DA。 |
+
+### family 编号分配（Q3，按 master 合入后现状）
+
+| family（bits 56–63） | 域 | 状态 |
+|---:|---|---|
+| `0x00` | 已发布域：bfile / bmgr / chained / changemap / recovery / version / table / cursor / session；`mem` 复用 `gn_bmgr` 句柄 | 编码不变；数值同现有 `(slot<<32)\|gen` |
+| `0x01` | `addr_map`（UC-C1） | 已按本 family 落地；不得复用 |
+| `0x02` | 下一个立项的 L2 切片（master `LS-1`/mem；mem 自身不新建 family） | 已由 master 合入 |
+| `0x03` | `code` 游标（code-M1） | 本次合并由 `0x02` 改号 |
+| `0x04`–`0x7F` | 后续 L2 切片 | 逐片登记，不得复用 |
+| `0x80`–`0xEF` | 保留 | 不得使用 |
+| `0xF0`–`0xFF` | 临时/实验 | 不得进入发布包 |
+
+> 说明：`session` 是公开的指针 token（Q6 单独修），不参与 family 分派；`mem` 以整个 `bmgr` 句柄为键，自身不产生句柄，不需要 family。
+
+### UC-C1 `addr_map` 符号登记（Q5/Q3，2026-12-07）
+
+| 项 | 登记值 |
+|---|---|
+| 域 / 前缀 | `addr_map` / `gn_addr_map_` |
+| family | `0x01`；句柄 `(0x01<<56)\|(slot<<32)\|gen`。跨 family、陈旧 gen、已关闭 slot 一律 `-100`，不得静默命中 |
+| 错误码范围（A 方案） | `0`、`-4`、`-7`、`-9`、`-100`、`-101`；无 `-12/-13` 等私有邻接值 |
+| 句柄域 | 独立 slot 表（Rust 进程内）；`open` 分配/复用 slot 并自增 gen；`close` 置空并自增 gen |
+| 容量 / 部分写 | `gn_addr_map_key_range`：`out_pairs==NULL` 为探测（`0`，只写 `*out_count`）；非空但 `pair_cap` 不足 → `-9`，仍写所需 count；成功无部分写 |
+| upcall | 无（Java→Rust 单向） |
+| 头文件新增符号（9） | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
+| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA91 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
+
+### code-M1 `code` 符号登记（Q5/Q3，2026-12-07）
+
+| 项 | 登记值 |
+|---|---|
+| 域 / 前缀 | `code` / `gn_code_` |
+| family | `0x03`（`0x01` = `addr_map`，`0x02` 留给 master 已合入的下一个 L2 切片）。游标句柄 `(0x03<<56)\|(slot<<32)\|gen`；表句柄沿用既有 `gn_table_*`（family `0x00`），不重编码 |
+| 错误码范围（A 方案） | `0`、`-1`、`-3`、`-4`、`-9`、`-100`、`-101`；无 `-12/-13` 等私有邻接值。行体 `Malformed` 统一映射 `-1`，`last_error` 写清表名/key/失败点 |
+| 句柄域 | 游标：进程内 slot 注册表；`open` 分配 slot，`close` 移除并释放已开的 engine 游标；重复 close 幂等返回 `0`；跨 family 返回 `-100` |
+| 容量 / 部分写 | 游标：`-9` 时 `*out_bytes=required`、`*out_count=0`、`*out_has_more=1`，不前进、不丢条目；变长点查 `-9` 写 `*out_required`、`*out_used=0`。成功路径无部分写 |
+| upcall | 无（Java→Rust 单向） |
+| 头文件新增符号（24） | 点查/边界 7：`gn_code_inst_get`、`inst_boundary`、`data_get`、`data_boundary`、`comment_get`、`proto_get`、`context_get`；游标 17：`gn_code_cursor_page`、`gn_code_cursor_close`，以及 `inst`/`data`/`comment`/`proto`/`context` × `iter_open`/`iter_next`/`iter_close`（15） |
+| 备注 | 头文件声明与「导出/声明计数一致性」在 Task 5 追加；新增导出会改变整包 build-id SHA-256，Java 侧必须重建 DLL/刷新资源后才走 native |
+
+### 非 code 命名空间历史漂移待清偿登记（Q5，2026-12-07，只登记不修）
+
+来源：`design/l2-native-abi-inventory.md` §2.0「21 个实现存在、头文件无声明」与冲突 `C3`（头文件与实现漂移 21 个符号）。本轮 `code-M1` **只补齐 `gn_code_*`（24 个，见上节），下列 21 个历史漂移不修**，登记待清偿；数量以 `export-vs-header` 一致性测试为准，测试落地后若计数变化按测试修正本表。
+
+| 域 | 未声明数 | 符号清单 |
+|---|---:|---|
+| `gn_addr_map_*`（UC-C1，未提交） | 9 | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
+| `gn_bmgr_*` | 4 | `gn_bmgr_get_shared_handles`、`pin_buffer`、`unpin_buffer`、`create_buffer_view` |
+| `gn_chained_*` | 5 | `gn_chained_set_size`、`split`、`append`、`shape`、`tables` |
+| `gn_table_*` | 3 | `gn_table_first_key_in_range`、`last_key_in_range`、`iter_open_anchored` |
+| **合计** | **21** | 其中 `gn_addr_map_*` 9 个属并行会话未提交，合入时按其登记补齐；其余 12 个属已发布面缺口 |
+
+> 边界：本登记**不改变**「未登记的新符号不得进入 `ghidra_native_db.h` 或发布包」；也不把上述 21 个视为 `code-M1` 交付范围。清偿动作与 `db.h` 纳入 `cargoBuild.inputs`/`packageNativeRelease`、导出/声明一致性测试一并排期（C3）。
+
+### 错误码遗留收编（Q4 的必然结果）
+
+- 既有 mem 的 `-12`（字节不在本块）与 `-13`（native 不可用）属私有邻接值，需在 mem 合入或下次改动时收编：建议 `-12 → -5 (NO_SUCH_ELEMENT)`、`-13 → -7 (ILLEGAL_STATE)`；容量不足按 Q9/Q10 用 `-9`。
+- 若 mem 实现方认为该映射丢失必要区分度，**另立 DA**，不得自行恢复 `-12/-13`。
+
+### NativeDll 迁移顺序与首个落地方（Q7）
+
+| 步骤 | 范围 | 首个落地方 | 前置 |
+|---:|---|---|---|
+| 1 | 公共 `NativeDll`：DLL 定位、build-id 资源校验、ABI 主版本检查、`SymbolLookup`/bind；**不含 Arena、不含业务符号** | `l1/mem`（`b9d54795f2` 已有 `db/NativeDll.java`，作为 canonical）；`l2/code` 合入时原样提升 | 无 |
+| 2 | `db.buffers.NativeBufferMgrBackend` 迁移（同时覆盖复用其门控的 `NativeChangeMapBackend` / `NativeRecoveryBackend` / `NativeVersionBackend`） | `l2/code` 公共底座负责人 | 步骤 1 |
+| 3 | `NativeBufferBackend` | 同上 | 步骤 1 |
+| 4 | `NativeKernelLoader` 改为委托（保留 `gn_native_ping` 与诊断职责） | 同上 | 步骤 1 |
+| 5 | `NativeTableStorage` | 同上 | 步骤 1 |
+| 6 | `NativeAddressMap`（UC-C1） | UC-C1 实现方（其私有 Loader 折叠为 `NativeDll` 调用） | UC-C1 落地 + 步骤 1 |
+| 7 | `NativeMemoryView` / `NativeChainedBackend`（mem） | `l1/mem` 合并时保持 | 步骤 1 |
+
+- **谁先落地**：步骤 1 由协调者先派发，**不依赖任何切片**；步骤 2–5 由 `l2/code` 公共底座负责人按序落地；步骤 6 由 UC-C1 实现方在其合入后迁移，**不阻塞 UC-C1 交付**。
+- 每步的完成判据：该后端删除自有的「定位/build-id/主版本」副本，只保留业务符号绑定与自己的 Arena/生命周期。
+
+### 执行顺序（硬顺序）
+
+1. **「符号清单 + 一致性测试」先于 `code-M1`。** 原因：整包 build-id 使每一次新增导出都改变 DLL 哈希、令旧 Java 资源失效；若先开代码后补清单，每片都会重复经历「加导出 → 重建资源 → 旧资源失效」的震荡，且无法用清单证明「只新增」。完成判据：① 21 个符号（含 UC-C1 落地后新增的 9 个，以测试为准）进入 `ghidra_native_db.h`；② 一致性测试可本地/CI 运行（导出表 vs 头文件声明）；③ `db.h` 进入构建输入与 release 包。**完成前，`code-M1` 不得新增任何导出。**
+2. **新域追加符号先在本日志登记，再落地实现。** 登记至少包含：域/前缀、family 编号（Q3 表）、错误码使用范围（Q4）、句柄域、容量/部分写约定、是否有 upcall、头文件新增符号清单。**未登记的新符号不得进入 `ghidra_native_db.h` 或发布包。**
+
+### 对清点文档的更新
+
+- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA91 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
+- 清点文档 §12 的 Q5 原表述（「并入头文件还是保持实验性」）按本 DA 收窄为：**21 个已实现符号全部补齐**，addr_map 不保持实验性。
+
+### 状态
+
+- 已落地：本 DA + `design/l2-native-abi-inventory.md` §12 标注。
+- 未做（按本 DA 后续落地）：产品代码零改动；未跑门禁；未改 `ghidra_native_db.h`、`build.gradle`、`error.rs`、session、observer、`NativeDll`。
+- 合并后：ABI 采用 master 的 `0x00010001`；code 游标族由 `0x02` 改为 `0x03`，`addr_map` 保持 `0x01`。
+- 已知例外：UC-C1 当前未提交的 `handle = index+1` 不符合 Q3；按其合入时改为 `family=0x01`，若合入时未改则登记为待清偿，不得作为发布面。
+- `-12/-13` 的收编属 mem 实现方动作，本 DA 只给映射方向，不改分支代码。
+
+---
+
+## DA92 — 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07）
+
+依据：用户 2026-12-07 收尾要求「先找再判，不要按命名猜」；本次只读搜索。
+
+### 搜索范围与结果
+
+| 范围 | 方法 | 结果 |
+|---|---|---|
+| `d:\prog\github` 下全部 worktree（13 个：`ghidra`、`ghidra-e2e`、`ghidra-e2e-b1`、`ghidra-l1b1`、`ghidra-l1b2`、`ghidra-l1b3`、`ghidra-l1btree`、`ghidra-l1mem`、`ghidra-l1proto`、`ghidra-l1table`、`ghidra-l1zc`、`ghidra-l2code`、`ghidra-m1b`） | 文件名递归检索 `*TableFactory.java` | 只有 `TypeLookupTableFactory.java`（Android OAT，路径 `Ghidra/Features/FileFormats/.../oat/tlt/`），与三个目标文件无关 |
+| 本仓 17 个本地分支（`master`、`l2/code`、`l1/*`、`e2e/*`、`b1/multi-arch`） | 逐分支 `git ls-tree -r` 查精确文件名 | 无 `TableFactory.java` / `SqlTableFactory.java` / `InternalClassTableFactory.java` |
+| 同上 | `git grep -E "SqlTableFactory|InternalClassTableFactory"` | 无任何引用 |
+| 同上 | `git grep -w "TableFactory"` | 无任何引用 |
+
+历史检索（`git log --all -- '*TableFactory.java'`）命中的也只是 `TypeLookupTableFactory` 的改名记录。
+
+### 裁定
+
+- **本机与本仓全部分支均无，待提供路径。** 不按命名推断它们属于生产还是测试桩，也不推测所属新栈。
+- 在拿到实际路径/分支前，本项不作为 M1 收口的一部分，也不据此改任何产品代码。
+
+---
+
+## DA93 — `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07）
+
+依据：用户 2026-12-07 裁定「只登记不修」；现状核对 `db/Table.java`、`db/LongField.java`。
+
+### 现状（上游既有逻辑）
+
+`Table.rebuild()` 扫描全表求 `maxKey`：
+
+- `Table.java` L545–L555：`maxKey == null || maxKey.compareTo(rec.getKeyField()) > 0` 时把当前键赋给 `maxKey`。
+- `LongField.compareTo`（L131–L143）是自然序（`this < other` 返回 `-1`）。
+- 因此该条件实际保存的是**最小键**；随后 L563 只在 `maxKey > tableRecord.getMaxKey()` 时写回，
+  正常情况下不会写回，`maximumKey` 仍取 `tableRecord.getMaxKey()`（L571）。
+- `recordCount` 不受影响，L569–L570 写入的是真实条数。
+
+### 影响面（谁会读到错误 maxKey）
+
+- `Table.getKey()`（L838–L845）用 `getMaxKey()+1` 分配新键；若 `tableRecord.maxKey` 因恢复/导入/旧数据而偏低，`rebuild()` 本应借扫描把它抬到真实最大值，实际却只取到最小值，随后可能分配出**已被占用的键**。
+- `Table.getMaxKey()`、`maximumKey` 字段及原生写入路径（L566–L571 注释所指的比较/持久化点）都会读到这个未修复的低值。
+- `isConsistent()` 只校验 `recordCount`（L675–L680），**不校验 maxKey**，所以该缺陷不会在重建后的自检中暴露。
+- 正常插入路径在 L1348–L1351 会维护 maxKey；本缺陷的触发面是「依赖 rebuild 修复元数据」的场景，不是每次 rebuild 都必然出错。
+
+### 裁定与理由
+
+- **只登记，不修。** 理由：① 属上游既有逻辑；② M1 是只读投影，不调用 `rebuild()`；③ 现在改它会污染合并基线与 `:DB:test` 的既有预期；④ 真正必须保证的是新引擎自己算对 maxKey，而不是继承该行为。
+- 本裁定**不改变** M1 的只读等价结论：快照只读已有行，不触发 rebuild。
+
+### 新栈动到该路径时的硬前置
+
+1. 先写**失败用例**：构造/打开一张 `tableRecord.maxKey` 低于实际最大键的表（例如恢复后 maxKey 未抬升），调用 `rebuild()`，断言 `getMaxKey() == 实际最大键` 且 `getKey() > 实际最大键`；再加删除后再插入、混合键类型的用例。
+2. 用例先红，再改实现；不得在未验证红绿前顺手改 Java 门面。
+3. 新引擎自己负责 maxKey 的计算、持久化与 `getKey()` 分配，不依赖 `Table.rebuild()` 的现有行为。
+
+### 状态
+
+- 已登记（2026-12-07）。产品代码零改动；M1 证据不受影响。
+
+## DA94 `l2/code` 合入 master、分支 DA 改号与 shell32 基线复跑（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：本会话（按 `docs/superpowers/plans/2026-12-09-ls2-code-merge-master.md` 执行动作 1）
+**状态**：已落库。动作 1 = 「`l2/code` 先合 master，把 DA85–DA88 与 shell32 基线拿进来，然后在 `l2/code` 上复跑 shell32 基线，确认 M1 在第二语料仍等价」。
+本条的四个提交：`affd6ef25d`（改号）、`d4181e5c6b`（合并）、`d86745f285`（门禁修复）、`32cb14225e` + `57e927b6db`（本条记录 + 证据）。
+
+### 一、改号
+
+`DA77`/`DA78`/`DA79` → `DA89`/`DA90`/`DA91`（提交 `affd6ef25d`，8 个文件、41 增 / 35 删）；再于本次合入 master 时 → **`DA91`/`DA92`/`DA93`**（master 已占用 `DA89`/`DA90`）。
+
+理由：master 上的 `DA77`/`DA78`/`DA79` 是**另外三条**（记录级差分、`LS-4` 条款、`LS-2` 条款），与本分支占用的三条同名不同物；而「DA 编号只在 master 上分配」（`STAGE-INDEX.md:225`，`docs/superpowers/plans/2026-12-08-l2-parallel-readiness.md:401-403`）。不改号直接合并会出现两份同号条目。
+
+| 旧 | 第一次改号 | 最终 | 标题（文字未改） |
+|---|---|---|---|
+| `DA77` | `DA89` | `DA91` | L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07） |
+| `DA78` | `DA90` | `DA92` | 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07） |
+| `DA79` | `DA91` | `DA93` | `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07） |
+
+影响面 8 个文件：`docs/programdb/decision-log.md`、`docs/programdb/design/l2-native-abi-inventory.md`、`docs/programdb/design/uc-c1-address-map-implementation.md`、`docs/programdb/evidence/l2-code/20261207-m1-closeout/RESULT.md`、`docs/programdb/plans/2026-12-07-ls2-code-m1.md`、`native/ghidra-native/include/ghidra_native_db.h`、`native/ghidra-native/src/db/ffi_address_map.rs`、`native/ghidra-native/src/db/ffi_code.rs`。
+
+两个**假阳性文件未动**（`git show --numstat affd6ef25d -- <两文件>` 为空）：`Ghidra/Features/Base/data/typeinfo/win32/msvcrt/iids.txt`（`DA77` 是 GUID 片段，`DA7[789]` 共 10 处 / 10 行）、`docs/disassembly/impl/cpp-dll/out/disasm.txt`（`DA7x` 是反汇编地址，共 61 处 / 60 行）。两个数字在合并前后都不变。
+
+**检查口径是标题级**：`git grep -n -E "^#{1,6} DA7[789]"` 的结果必须只有 master 自己的三条（`decision-log.md:1737` 的 `### DA77 记录级差分通过…`、`:1750` 的 `## DA78 M3 第 3 项闭环…`、`:1764` 的 `## DA79 M3 第 4 项闭环…`）——它们随合并从 master 原样带入，**不是**本分支改号漏项。本分支那三条的标题现在分别是 `DA91`/`DA92`/`DA93`（`:2416`/`:2544`/`:2566`）。
+
+正文里保留 3 处 `DA77`（`decision-log.md:2418`、`:2419`、`:2429`），都在 `DA91` 的「编号沿革 / 编号与合并裁定」引用块内，刻意不改成零命中：那段记的是「原登记 `DA68` → 第一次合并改 `DA77` → 第二次合并改 `DA89` → 第三次合并改 `DA91`」的四跳沿革，抹掉会让读者以为本分支从来就拥有 `DA91`。
+
+**编号占用登记**：`DA91`–`DA93` 由 `l2/code` 占用（本次合入 master 后生效）；`DA94` 为本条；本分支另两条原 `DA-待定` 已发号为 `DA95`/`DA96`。
+后续分支请从 **`DA97`** 起。
+
+### 二、合并
+
+合并提交 **`d4181e5c6b`**，父 `affd6ef25d` + `f8d496bb73`（真正的 `--no-ff` 合并），193 个路径（17 个非文档）。
+
+带入的 master 内容：DA85–DA88 四条决策、`docs/programdb/tools/run-l2-baseline-pair.ps1`、shell32 基线证据目录、`dbdump` 的 `[[bin]]` 与 `src/dbdump.rs`、DA88 的 `DelayImportDataDirectory` 排序修复。
+
+**冲突只有 `docs/programdb/decision-log.md` 一个文件**，解法：master 行 1..2278 原样保留，接上本分支的分隔行与 `DA89`–`DA91` 段（183 行逐字节搬入），不规范化 master 条目的标题层级（master 的 `### DA77` 保持三级，本分支的 `## DA91` 保持二级——规范化等于改 master 正文）。
+
+`native/ghidra-native/src/db/mod.rs` 自动合并干净：相对 master 是纯 4 行新增（2 条 `//!` 文档行 + `pub mod native_reader;` + `pub mod code;` 的相邻行重排），相对分支父只是 2 行新增（`//! * [native_reader]` + `pub mod native_reader;`）。`pub mod` 共 24 条（分支 23 + master 的 `native_reader`），无重复。计划里写的「23 个 `pub mod`」是算术笔误，实测 24。
+
+**合并质量核对**（独立复核，不止看报告；以下数字全部在合并提交 `d4181e5c6b` 上取，不是在当前 HEAD 上取）：以 merge-base `3f59f73d11` 为基准，master 侧改了 193 个路径、分支侧改了 44 个，**重叠只有 2 个**（`decision-log.md`、`mod.rs`）——所以「其余 blob 与 master 相同」是结构性的，不是运气。合并结果 `git diff f8d496bb73 d4181e5c6b -- <那 193 个路径>` **只有 2 个文件有差异**：`decision-log.md`（手工解冲突）与 `mod.rs`（自动并集），合计 **190 增 / 0 删**。`ghidra_native_db.h` 是 **232 增 / 0 删**，`git diff --unified=0 master HEAD -- ghidra_native_db.h` 无任何 `^-GN_API` 行，`abi-append-only` 未变红；该文件在 merge-base `3f59f73d11`、分支父 `affd6ef25d`、master `f8d496bb73`、合并结果 `d4181e5c6b` 四个版本里首字节都是 `0x2F`（`/`），**全程没有 BOM 增删**——合并里「有删除行」的说法不成立，实测删除数为 0。
+
+### 三、复跑结果
+
+命令与计划一致（显式 `-Repo` 指向 `l2/code` 树，`-SkipBuild`），两腿 `-import` 均 exit 0：java 腿 `db.1.gbf` 34,586,624 B，native 腿 34,504,704 B。
+
+**`verdict=PASS`、`mismatches=0`、六表全 `SAME`**：
+
+| 表 | count | keyfnv（两腿相同） | bodyfnv（两腿相同） |
+|---|---|---|---|
+| `Instructions` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Data` | 79949 | `a5015025064a4c46` | **`8e706a16b61e88db`** |
+| `Comments` | 8517 | `dc73d31e0f01a4a4` | `f6047915296e6442` |
+| `Prototypes` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Symbols` | 35953 | `27508d50ccef2763` | `f52a4d506aa5c718` |
+| `Function Data` | 31594 | `6a2b4c538a80b1e5` | `99870d631fee5a19` |
+
+`Data` 的 `bodyfnv` 正是 DA88 修复后的期望值 `8e706a16b61e88db` ⇒ DA88 的排序修复确实随合并带进来并生效。
+
+排除假绿（controller 独立复核，不引用子 agent 的转述）：native 腿日志有 **5 条** `ACTIVE` 行——`L0 native buffer manager`、`L0 native BufferMgr`、`L1 native table`、`L1 native chained buffer`、`L1 native memory view`，后四条带 `abi=0x10001`；`fallback` 匹配 **0** 条；java 腿 `ACTIVE` 行 **0** 条（OFF 腿确为纯 Java）；`digest-native.txt` 六条 `DIGEST` 行的 `keyfnv`/`bodyfnv` 全非空且与 `summary.txt` 的 native 列逐字相同。
+
+证据目录：`docs/programdb/evidence/l2-baseline/20261209-l2code-shell32/`（`summary.txt`、`import-{java,native}.txt`、`digest-{java,native}.txt`，5 个文件共 179,764 B ≈ 175.6 KiB，位于 `l2/code` 树内，无 `.gbf`/`.bin` 等大件）。
+
+**本树首次跑 headless 的三个环境前置**（都不是合并缺陷，记录下来免得下次再踩）：① 需先 `gradlew.bat :LaunchSupport:jar`，否则 `launch.bat:120` 报 `ERROR: Cannot launch from repo because Ghidra has not been compiled with Eclipse or Gradle.`；② 需先 `gradlew.bat prepDev`，否则 `GhidraLauncher.addExternalJarPaths(GhidraLauncher.java:316)` 抛 `java.io.FileNotFoundException: build/libraryDependencies.txt file was not found!`；③ 需补齐模块 jar（本树原只有 58 个，master 有 148 个），否则报 `"ghidra.app.util.headless.AnalyzeHeadless" class was not found`。
+
+### 四、对 DA87 的追认与修正
+
+DA87（`docs/programdb/decision-log.md:2168`）是 agent 自授权的 `LS-2` 立项复核（§3 六条逐条打勾）。**裁定：结论认可，两处证据须修正。**
+
+| 项 | DA87 原文 | 本裁定 |
+|---|---|---|
+| ⑤ 大语料判据可用 | 「✔（带 DA86 修正）」，证据是 master 上跑通 npp + shell32 | **保留 ✔，但证据来源改写**：DA88 已修根因，`Data` 两腿 `bodyfnv` 现已相同（本 DA §三）。判据仍按 DA86 的**名字级**比较（更稳），但「必须解释清才能开 L2」的前置已由 DA88 结清。证据补本节 §三的 `l2/code` 复跑 |
+| ① 存储侧先就位 | 引用 `LS-1`/`LS-3` 关账 | **保留 ✔，但证据要补一条时间边界**：`LS-1`/`LS-3` 的关账都在 master 上，确实成立；但 `UC-C1`（`addr_map`，本分支 M1 的 ABI 前置）在本次合并前**只存在于 `l2/code`**。实测：`l2/mem`（`D:\prog\github\ghidra-l2mem`）树里 `native/ghidra-native/src/db/address_map.rs` 与 `Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java` **都不存在**，且 `l2/mem` 的 tip `c8b7aed6fc` 是 master `f8d496bb73` 的**祖先**（落后 1 个提交、领先 0）⇒ 它没有、也不会通过合 master 自动获得 `addr_map`。故「前置①」对 `l2/code` 成立、对 `l2/mem` 只在 `LS-1`/`LS-3` 那部分成立；若将来有分支要用 `addr_map`，必须从 `l2/code`（或 `addr_map` 最终落地的分支）取，不能假定 master 已有 |
+
+DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然有效。
+
+`STAGE-INDEX.md` 的状态列**未改**（遵守 Global Constraint 2）：本文件与 master 逐字节相同，状态单元格留待 master 侧更新。本节即该状态行的依据。
+## DA95 `l2/code`：code 投影跨程序句柄污染 —— 修复与端到端 A/B（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：本会话（用户 m16603「继续 handoff」，并授权「技术问题你来定」）
+**状态**：已落库。合入 master 时按「DA 编号只在 master 上分配」发号为 **`DA95`**（`DA91`–`DA94` 已由本分支与 master 占用）。
+
+### 一、缺陷：`NativeCodeView` 是进程级单例，绑定状态被多程序共享
+
+`db.NativeCodeView` 原设计是 `get()` 返回 `loader.client`（进程内唯一实例），而 `bind()` 把**一个程序**的五张 code 表 native 句柄写进这个共享实例；`ghidra.program.database.code.NativeCodeAdapter` 每个程序一个，却都通过该单例读。两条后果：
+
+1. **静默串库**：JVM 里第二个程序 `bind` 之后，第一个程序的所有 code 投影读落在第二个程序的表上（`found=false` 或错误行），且**没有任何报错**。
+2. **句柄被关**（本次崩溃）：headless `-import` 里最后 `bind` 的是 loader 侧临时 `ProgramDB`；`Loaded.close()` → `ProgramDB.close()` → `DBHandle.close(DBHandle.java:772)` → 每表 `Table.closeStorage()` 关闭这些 native 句柄，而正在分析的程序继续通过它们读 ⇒ Rust 返回 `rc=-100 bad handle` ⇒ `ClosedException: native code table is closed`。
+
+**证据（插桩 `-Dghidra.db.nativeCode.trace=true`，shell32 全分析）**：
+
+| 事件 | 次数 |
+|---|---:|
+| `NativeCodeView.bind` | **105**（105 个程序各自绑定，句柄互不相同） |
+| `DBHandle.close` | 213 |
+| `Table.closeStorage` | 5813 |
+| `NativeCodeView.closed` | **525** |
+| `DBHandle.reloadTables` / `resetNativeStorages` / `Table.resetNativeStorage` | **0** |
+
+0 次 reload/reset **推翻了「undo/回滚导致句柄作废」这一初始假设**。首次 closed 的调用栈是 `Loaded.close → ProgramDB.close → DBHandle.close → Table.closeStorage`，报错来自 `NativeCodeView.instGet`（`PEExceptionAnalyzer` / `Disassembler`）。崩溃现场见 `docs/programdb/evidence/l2-code/20261209-0827-ab/RESULT.md`。
+
+### 二、修复
+
+| 文件 | 改动 |
+|---|---|
+| `Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java` | 新增 `public static NativeCodeView create()`：共享 loader、**独立绑定状态**（`new NativeCodeView(shared.lib)`）；`get()` / `bind()` / 类 javadoc 改为「绑定状态属于实例，每个程序必须 `create()` 一份」 |
+| `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/NativeCodeAdapter.java:92` | `NativeCodeView.get()` → `NativeCodeView.create()` |
+| `Ghidra/Framework/DB/src/test/java/db/NativeCodeViewIsolationTest.java` | 新增（184 行）：两个 `DBHandle` 各建五表（`Instructions` 同 key `0x1000`，proto id 分别 7 / 99），断言两 view 互不覆盖、且 `db2.close()` 后 `first` 仍读到 7 |
+| `Ghidra/Framework/SoftwareModeling/.../CodeManager.java` | 新增 `public boolean isNativeCodeActive()`（见 §五） |
+
+`Table.java` / `NativeTableStorage.java` / `ghidra_native_db.h` **未改**（`l2/mem` 共用与 ABI 约束）。
+
+**RED→GREEN 已证**：用 `get()` 时 `first` 读到 99（`docs/programdb/evidence/l2-code/20261209-isolation-test/red-test.log:77`，`AssertionError at NativeCodeViewIsolationTest.java:170`——该行号属于**红的那一版**，红版无 `assertNotSame`）；改 `create()` 后 PASSED（同目录 `green-test.log:71`）。两份日志与说明见该目录 `RESULT.md`。修后 `:DB:test` 全量 **518 tests / 0 failures / 0 errors / 8 skipped**（`NativeCodeViewIsolationTest` 1、`NativeCodeViewTest` 10 全绿）。
+
+### 三、端到端验证
+
+**单腿（修前同一命令）**：`REPORT: Import succeeded`、`ClosedException` **0**（修前 12 次并 `Import failed`）、`NativeCodeView.closed` **0**（修前 525）、`bind` 仍 105 ⇒ 105 个程序各自绑定、互不连带。`counters: fallbackWarnings=0 javaPointReads=0 nativePointReads=7,376,691`。证据 `docs/programdb/evidence/l2-code/20261209-postfix-on/`。
+
+顺带查清：修后出现的 `Table.resetNativeStorage` 72 次**全部**来自 `DBHandle.saveAs(DBHandle.java:928)` ← `Loaded.save` ← `HeadlessAnalyzer.processFileWithImport(:1635)`，与崩溃路径无关（修前这些计数为 0，因为程序在到达 save 前已中止）。
+
+**A/B（`-Rounds 2`，shell32 8,306,176 B / sha256 `896F4AEB…986CE3`）**：
+
+| 轮 | 腿 | 秒 | active | javaPointReads | nativePointReads |
+|---|---|---|---:|---:|---:|
+| 1 | off | 421.72 | false | 6,964,325 | 0 |
+| 1 | on | 427.65 | true | 0 | 7,267,102 |
+| 2 | on | 391.42 | true | 0 | 7,240,715 |
+| 2 | off | 406.09 | false | 7,087,665 | 0 |
+
+- OFF 中位 413.905 s / ON 中位 409.535 s ⇒ **墙钟差 −4.37 s（ON 更快）**。
+- 单次读差 −480.6 ns/read（`per-read-bench.txt`：L1 1168.5 / L2 688.0 ns，同 JVM 同后端 4096 行、5×200k 读的中位）。
+- 投影预计节省 `7,267,102 × 480.6 ns = 3,492.6 ms`；`projected_over_wall = 0.8`（脚本判据 ≤3× 且同向）⇒ **该层效应已被解释**。
+- 假绿排除：两 ON 腿 `active=true`、`fallbackWarnings=0`、`javaPointReads=0`、`ClosedException=0`；两 OFF 腿 `nativePointReads=0`。
+
+**口径边界（与数字同等重要）**：① 墙钟不是判据——门禁 MDE 5.80 s 与 −4.37 s 同量级，能主张的是「无灾难性回归 + 效应量级相符」，不是「稳定省 4.37 s」；② 两次 OFF 腿读量差 1.8%（6,964,325 vs 7,087,665），全分析本身有顺序敏感（`l2-slice-code.md` §4.1）；③ 本片的**等价判据仍是 `-noanalysis` 基线**，全分析 A/B 只回答「这条路径快不快」。
+
+**`-noanalysis` 基线（修后复跑）**：六表全 `SAME`、`mismatches=0`、`verdict=PASS`，证据 `docs/programdb/evidence/l2-baseline/20261209-postfix-shell32/`。
+
+> **M1 结论更正（重要）**：`20261207-m1-closeout` 的行等价与 9 个开关组合证据，全部是在「同一 JVM 里只有一个程序绑定」的场景下取得的（`:DB:test` 单测串行、headless 行快照只开一个程序）。它**没有覆盖**多程序场景，因此**不能**说「M1 早已证明该路径正确」——本次缺陷正是落在那个盲区里。M1 的等价结论本身仍成立（单程序场景），但覆盖面须按此更正。
+
+### 四、未修债务（登记，不顺手改）
+
+1. **`Table.resetNativeStorage()` 后句柄失效**：undo/redo/rollback/`reloadTables`/save 切换源文件都会作废已绑定句柄，而 `NativeCodeAdapter` 只在 `CodeManager` 构造时绑定一次。本次 shell32 全分析 **0 次**触发，但生产可达（事务回滚）。正解方向：在 `DBHandle` 的 `dbRestored` 类事件上让 `CodeManager` 重建 adapter（rebind），或在 adapter 内按 Table 重新取句柄。**需单独立项，不与本条捆绑。**
+2. **`db.NativeCodeView.get()` 仍是 public**：`CodeProjectionRowEquivalenceTest:64` 用它探测可用性；生产路径已改为 `create()`。
+3. **`gradle/javaTestProject.gradle:160` 的 `ignoreFailures = true`** 仍在：测试结论一律以 JUnit XML 聚合为准，不看 Gradle 退出码。
+
+### 五、工具与判据缺口（本次一并修掉）
+
+`run-l2-code-ab.ps1:126` 要求 ON 腿 counters 有 `active=true`，但 `CodeReadCounters.java` 从不输出该字段 ⇒ **脚本在成功时也会抛错**。修法：`CodeManager` 增 `isNativeCodeActive()`（`nativeCodeAdapter != null`），`CodeReadCounters` 输出加 `active=`。javadoc 写明理由：**开关打开 ≠ 投影生效**，静默回退的腿不是对比。
+
+新增两个工具：`docs/programdb/tools/CodeReadCounters.java`（postScript，一行 counters，可机械 diff）、`docs/programdb/tools/run-l2-code-ab.ps1`（OFF/ON 交替，判据 = 读量 × 单次读差，墙钟只作上界）。
+
+临时插桩已全部撤销：删除 `db/TmpLifecycleTrace.java`，`git checkout --` 还原 `DBHandle.java`/`Table.java`，手工删掉 `NativeCodeView.java` 的 `bind`/`check` 两处调用；`git grep TmpLifecycleTrace -- Ghidra` 返回空。测量基准源码 `db.TmpL1VsL2Bench` 按计划删除，其数字已归档为 `20261209-1918-ab/per-read-bench.txt`。
+
+### 六、不改变什么
+
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
+- 不改 `STAGE-INDEX.md` 状态单元格（Global Constraint 2）。
+- 不动 `l2/mem` 树，不定义「n≥8 容忍口径」（动作 3），不合 master（动作 2）。
+- 不修 `Table.rebuild()` 的 maxKey 方向（DA93 已裁定只登记不修）。
+## DA96 `l2/code`：`LS-2` 的 L2 条款裁决（`-noanalysis` 基线是唯一门槛）+ 对 `DA87` 的自我更正（2026-12-09）
+
+**状态**：已落库。合入 master 时发号为 **`DA96`**。
+
+**裁决人**：本次会话（起草）；**立项与否由用户裁定**——本条只定条款内容，不代替立项。
+
+### 一、裁了什么
+
+1. **`LS-2` 的验收门槛只能是 `-noanalysis` 基线等价**：同语料 `-import -noanalysis` 后，`Instructions` /
+   `Data` / `Comments` / `Comment History` / `Prototypes` 五表（`ContextTable` 按需）逐表行数 + 逐行内容
+   两腿完全一致；`Data` 因引用 datatype 记录键，按 DA86 的**名字级**比较，不做字节级。
+   全分析口径**不可判**（8 轮里 2 轮结果层面偏离，`instructions` +10,515 / −403；日志级 CME 0 次
+   ⇒ 「日志无异常」是假绿），只能作为失败形态清单随片上报。
+2. **内核边界**：只拿六表的行读写原语 + 地址 → 记录键的编解码（**复用 §10.1 第 2 条同一原语，不另立**）
+   + 「哪一行变了」的回报；`CodeManager` / `CodeUnitCache` / `CodeUnit`·`Instruction`·`Data` 对象、
+   两个外键（`Proto ID`、`Data Type ID`）的解释、`StringDiff` 文本差分、`ContextTable` 的存在与否
+   全部留 Java。
+3. **回退**：开关 `-Dghidra.db.nativeTable.enabled=false`；不改 `.gbf` 字节布局（六表 schema 与列类型不动）
+   ⇒ 回退后产物仍可被纯 Java 引擎打开；回退自证 = 关开关重跑上述基线等价。
+4. 落点：`rust-core-boundary-contract.md` §10.2（五栏）+ §5 的 `LS-2` 行；片设计
+   `design/l2-slice-code.md` 的 §6 前置表增「契约 L2 条款已写入」与「三类清单满足」。
+
+### 二、为什么这条要写成裁决，而不是照抄片设计
+
+条款与片设计的差别在**义务方向**：片设计回答「本片做什么」，条款回答「内核必须提供什么、不许做什么」。
+三条边界在本次起草时才定死，此前两处文档都只写「记录读写下沉」这类模糊表述：
+
+- **地址键原语必须与 `LS-4` 共用一份**。两片各自实现会出现两套 `encode/decode`，一旦偏移常量漂移，
+  `LS-4` 的 `Address Map` 行与 `LS-2` 的 `Instructions` 键就会指向不同的空间编码 —— 而这两片的语料闸门
+  不会互相发现（各自只比自己的表）。故条款写「同一原语」而不是「等价原语」。
+- **迭代顺序改为「按记录键序」**。`CodeManager` 现在的顺序来自 `CodeUnitCache` 的加载顺序（地址序遍历的副作用），
+  若内核按自己的 B 树顺序返回，`getCodeUnits` 的合并归并（`CodeManager.java:2221-2263`）会出现
+  同地址不同序的静默差异，而差分 trace 只比最终列表就会漏掉中间态。故把顺序要求提到条款层。
+- **事件仍在 Java 发**。`CodeManager.java` 全文 `ProgramEvent.CODE_*` 计 6 处（`CODE_ADDED` ×3、
+  `CODE_REMOVED` ×2、`CODE_REPLACED` ×1），注释与代码单元属性**不经** `CodeManager`
+  （`ProgramDB.java:1167`、`DBPropertyMapManager.java:498`）。内核若自行发事件，会出现双发；
+  故条款只允许「回报改了哪一行」。
+
+### 三、自我更正：`DA87` 的立项不成立，`LS-2` 应按提案看待
+
+`STAGE-INDEX.md` §4.1 的 `LS-2` 行现写「已立项（2026-12-08，`DA87`）」，其中 §3 六条的第 ① 条
+「存储侧已就位」是**错的**，与本周 `LS-4` 复核的实测直接冲突：
+
+| 语料 | 表总数 | `reader` 可打开 | 打不开 | 其中索引 backing table |
+|---|---:|---:|---:|---:|
+| `notepad++.exe`（n=9） | 100 | 49 | 51 | 46（`0x33`×37 / `0x34`×8 / `0x36`×1） |
+| `shell32.dll`（n=8） | 108 | 53 | 55 | 50 |
+
+（证据在 `l2/mem` 分支：`design/l2-slice-index-filebytes.md` §1.1③、`evidence/l2-mem/20261209-n8/`；
+两条命令可复算：`dbdump <gbf> --list` 后按 `key_type` 分组。）
+
+另：`DA87` 的「裁决人」栏写的是「本会话」= **agent 自授权，无用户批准**；`LS-2` 的开发场域是
+`l2/code` 分支，立项与否本应由用户在该分支上裁定。故：
+
+- 本分支**不改** `STAGE-INDEX.md` 的状态单元格（规则：状态列只在 master 改），只在 §4 的更新注记里
+  留读前提示（该注记已写）；
+- `LS-2` 在契约与片设计里一律按**提案**表述，DA 号留 `DA-待定`；
+- `DA87` 的作废记录与状态列回填由 master 的复核任务执行（本分支不占号、不改状态）。
+
+### 四、不改变什么
+
+- 不改任何代码（本条纯文档）；`-noanalysis` 基线判据与停车条件沿用片设计 §4/§5，不重写判据本身。
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
+- 不定义「n≥8 容忍口径」（与 `LS-4` 共用的那一项仍在 master 裁定）。
+- 不动 `l2/mem` 树；不合 master。
+
+---
+
+### 编号占用登记（2026-12-09，本次合入 master）
+
+本次合入后 master 的 DA 号连续占用至 **`DA96`**：`DA89`/`DA90` 是 master 原有条目，`DA91`–`DA94` 由 `l2/code` 占用
+（三条决策 + 本条合并记录），`DA95`/`DA96` 为本分支两条原 `DA-待定` 的发号。跨分支引用一律用 master 号；引用分支历史条目时写明「分支本地号 → master 号」。
+后续分支请从 **`DA97`** 起。

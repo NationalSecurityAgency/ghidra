@@ -189,6 +189,25 @@ public class Table {
 	}
 
 	/**
+	 * Projection handle for the LS-2 code layer: the native table handle when this
+	 * table uses the native backend, or 0 when it uses the Java B+ tree (or the
+	 * backend has not been selected yet and selects Java).
+	 * <p>
+	 * The handle is only valid while this table keeps the selected native storage.
+	 * {@link #resetNativeStorage()} closes and disposes it, so a value captured
+	 * earlier fails with {@code GN_E_BAD_HANDLE}; callers must not treat 0 as a
+	 * silent fallback once they have bound their projections.
+	 * @return the native table handle, or 0 for the Java backend
+	 * @throws IOException if a native backend exists but cannot be opened
+	 */
+	long nativeProjectionHandle() throws IOException {
+		TableStorage storage = getNativeStorage();
+		return (storage instanceof NativeTableStorage nativeStorage)
+				? nativeStorage.projectionHandle()
+				: 0;
+	}
+
+	/**
 	 * Test hook: install a storage without going through backend selection.
 	 * @param storage storage to use, may be null
 	 */

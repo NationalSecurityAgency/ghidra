@@ -1412,8 +1412,7 @@ final class NativeTableStorage implements TableStorage {
 	}
 
 	/** Close one cursor, tolerating a table close which already flagged it. */
-	private void closeCursor(long cursor) {
-		try {
+	private void closeCursor(long cursor) {		try {
 			++calls;
 			int rc = (int) lib.iterCloseH.invokeExact(cursor);
 			if (rc != GN_OK && rc != GN_E_BAD_HANDLE && rc != GN_E_CLOSED) {
@@ -1424,6 +1423,17 @@ final class NativeTableStorage implements TableStorage {
 		catch (Throwable t) {
 			Msg.debug(NativeTableStorage.class, "gn_table_iter_close failed: " + t);
 		}
+	}
+
+	/**
+	 * Projection handle for the LS-2 code layer, or 0 once this storage is closed.
+	 * The value is the ordinary native table handle; it is never transferred, and
+	 * a caller that keeps it across {@link #close()} gets GN_E_BAD_HANDLE from the
+	 * native side instead of silently falling back to the Java B+ tree.
+	 * @return the native table handle, or 0 when closed
+	 */
+	long projectionHandle() {
+		return tableHandle;
 	}
 
 	private void ensureOpen() throws ClosedException {

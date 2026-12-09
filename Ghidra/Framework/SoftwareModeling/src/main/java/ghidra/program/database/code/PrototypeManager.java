@@ -17,7 +17,9 @@ package ghidra.program.database.code;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.StringTokenizer;
 
 import db.*;
@@ -58,6 +60,11 @@ class PrototypeManager {
 	private AddressMap addrMap;
 	private ProgramContext programContext;
 	private Register baseContextRegister;
+
+	/** Optional projection source; {@code null} keeps the Java table path. */
+	private NativeCodeAdapter nativeAdapter;
+	/** Projected context strings keyed by prototype ID; key presence means a record exists. */
+	private Map<Long, String> nativeContexts;
 
 	final static int BYTES_COL = 0;
 	final static int ADDR_COL = 1;
@@ -244,6 +251,15 @@ class PrototypeManager {
 	}
 
 	/**
+	 * Use the native projection for prototype and context rows. Must be called
+	 * before {@link #setProgram(ProgramDB)}, i.e. before prototypes are loaded.
+	 * @param adapter the bound projection adapter, or {@code null} for Java
+	 */
+	void setNativeAdapter(NativeCodeAdapter adapter) {
+		this.nativeAdapter = adapter;
+	}
+
+	/**
 	 * Get the unique ID for this prototype.  If a prototype matching
 	 * this one doesn't exist yet, then this one is stored and given a
 	 * new ID.  If a prototype already exists that matches this prototype,
@@ -307,6 +323,10 @@ class PrototypeManager {
 	///////////////////////////////////////////////////////
 
 	private void populatePrototypes() {
+		if (nativeAdapter != null) {
+			populatePrototypesNative();
+			return;
+		}
 		try {
 			// Prior to language upgrade force use of invalid prototypes
 			boolean forceInvalidPrototypes = program.isLanguageUpgradePending();
@@ -332,7 +352,60 @@ class PrototypeManager {
 		}
 	}
 
+	private void populatePrototypesNative() {
+		try {
+			nativeContexts = new HashMap<>();
+			nativeAdapter.loadContextTable(this);
+			nativeAdapter.loadPrototypes(this);
+		}
+		catch (IOException e) {
+			program.dbError(e);
+		}
+	}
+
+	/**
+	 * Add one projected prototype. Called by {@link NativeCodeAdapter} while it
+	 * streams the Prototypes table; it performs no table access itself.
+	 * @param protoID prototype ID (the table key)
+	 * @param bytes prototype bytes
+	 * @param addressKey encoded address key
+	 * @param inDelaySlot whether the prototype is in a delay slot
+	 */
+	void addNativePrototype(long protoID, byte[] bytes, long addressKey, boolean inDelaySlot) {
+		int id = (int) protoID;
+		if (protoArray.get(id) != null) {
+			return;
+		}
+		InstructionPrototype proto = program.isLanguageUpgradePending()
+				? new InvalidPrototype(language)
+				: createPrototype(protoID, bytes, addressKey, inDelaySlot);
+		protoArray.put(id, proto);
+		protoHt.put(proto, id);
+		if (id >= nextKey) {
+			nextKey = id + 1;
+		}
+	}
+
+	/**
+	 * Add one projected context string. Called by {@link NativeCodeAdapter}; the
+	 * key being present (even with a {@code null} value) means the record exists.
+	 * @param protoID prototype ID
+	 * @param value decoded context string or {@code null}
+	 */
+	void addNativeContext(long protoID, String value) {
+		if (nativeContexts != null) {
+			nativeContexts.put(protoID, value);
+		}
+	}
+
 	void clearCache() {
+
+		if (nativeAdapter != null) {
+			protoArray = new ObjectArray();
+			protoHt.removeAll();
+			populatePrototypesNative();
+			return;
+		}
 
 		try {
 			if (nextKey != (int) protoAdapter.getKey()) {
@@ -348,6 +421,15 @@ class PrototypeManager {
 	}
 
 	int getOriginalPrototypeLength(int protoId) {
+		if (nativeAdapter != null) {
+			try {
+				return nativeAdapter.getPrototypeLength(protoId);
+			}
+			catch (IOException e) {
+				program.dbError(e);
+				return 0;
+			}
+		}
 		try {
 			DBRecord record = protoAdapter.getRecord(protoId);
 			if (record != null) {
@@ -363,6 +445,15 @@ class PrototypeManager {
 
 	RegisterValue getOriginalPrototypeContext(InstructionPrototype prototype,
 			Register baseContextReg) throws NoValueException {
+		if (nativeAdapter != null) {
+			long protoID = protoHt.get(prototype);
+			if (nativeContexts != null && nativeContexts.containsKey(protoID)) {
+				String s = nativeContexts.get(protoID);
+				BigInteger value = s != null ? new BigInteger(s) : BigInteger.ZERO;
+				return new RegisterValue(baseContextReg, value);
+			}
+			return null;
+		}
 		try {
 			DBRecord record = contextTable.getRecord(protoHt.get(prototype));
 			if (record != null) {
@@ -378,12 +469,27 @@ class PrototypeManager {
 	}
 
 	private InstructionPrototype createPrototype(long protoID, DBRecord record) {
-		Address address = addrMap.decodeAddress(record.getLongValue(ADDR_COL));
-		byte[] bytes = record.getBinaryData(BYTES_COL);
+		return createPrototype(protoID, record.getBinaryData(BYTES_COL),
+			record.getLongValue(ADDR_COL), record.getBooleanValue(DELAY_COL));
+	}
+
+	/**
+	 * Build an instruction prototype from projected columns. Used by the native
+	 * path; {@link #createPrototype(long, DBRecord)} delegates here so both paths
+	 * share the parse and failure handling.
+	 * @param protoID prototype ID
+	 * @param bytes prototype bytes
+	 * @param addressKey encoded address key
+	 * @param inDelaySlot whether the prototype is in a delay slot
+	 * @return the parsed prototype or an {@link InvalidPrototype}
+	 */
+	private InstructionPrototype createPrototype(long protoID, byte[] bytes, long addressKey,
+			boolean inDelaySlot) {
+		Address address = addrMap.decodeAddress(addressKey);
 		MemBuffer memBuffer = new ByteMemBufferImpl(address, bytes, language.isBigEndian());
-		ProcessorContext context = new ProtoProcessorContext(record.getKey(), address);
+		ProcessorContext context = new ProtoProcessorContext(protoID, address);
 		try {
-			return language.parse(memBuffer, context, record.getBooleanValue(DELAY_COL));
+			return language.parse(memBuffer, context, inDelaySlot);
 		}
 		catch (Exception e) {
 			Msg.error(this, "Bad Instruction Prototype found! Address: " + address + ", Bytes: " +
@@ -469,6 +575,14 @@ class PrototypeManager {
 			if (register != baseContextRegister || baseContextRegister == null) {
 				return null;
 			}
+			if (nativeAdapter != null) {
+				if (nativeContexts != null && nativeContexts.containsKey(protoID)) {
+					String s = nativeContexts.get(protoID);
+					BigInteger value = s != null ? new BigInteger(s) : BigInteger.ZERO;
+					return new RegisterValue(register, value);
+				}
+				return programContext.getDefaultValue(baseContextRegister, address);
+			}
 			try {
 				DBRecord record = contextTable.getRecord(protoID);
 				if (record != null) {
@@ -486,6 +600,17 @@ class PrototypeManager {
 		@Override
 		public BigInteger getValue(Register register, boolean signed) {
 			if (register != baseContextRegister || baseContextRegister == null) {
+				return null;
+			}
+			if (nativeAdapter != null) {
+				if (nativeContexts != null && nativeContexts.containsKey(protoID)) {
+					return new BigInteger(nativeContexts.get(protoID));
+				}
+				RegisterValue value = programContext.getDefaultValue(baseContextRegister, address);
+				if (value != null) {
+					return signed ? value.getSignedValueIgnoreMask()
+							: value.getUnsignedValueIgnoreMask();
+				}
 				return null;
 			}
 			try {
