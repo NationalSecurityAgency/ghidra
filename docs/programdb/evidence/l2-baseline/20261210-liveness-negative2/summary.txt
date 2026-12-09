@@ -1,0 +1,12 @@
+﻿# L2 未分析基线 — 活性检查失败（摘要未参与判定）
+# corpus=shell32.dll bytes=8306176
+# generated 2026-12-10 00:17:17
+
+engine|active_lines|table_active|abi_ok|buildid_warnings|fallback_lines
+java|0|0|False|0|0
+native|0|0|False|0|0
+
+failures:
+- native leg: no 'L1 native table ACTIVE' line — the table engine never came up
+
+verdict=FAIL
