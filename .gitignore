@@ -103,3 +103,11 @@ docs/programdb/evidence/**/*.gbf
 docs/programdb/evidence/**/target-*/
 # regenerable database captures (see docs/programdb/evidence/README.md)
 docs/programdb/evidence/**/*.bin
+
+# Rust build output under docs/stage1 (regenerable; `cargo build` rewrites it)
+docs/stage1/**/target/
+# LS-4 corpora are captures, not verdicts: see docs/programdb/evidence/README.md
+docs/programdb/evidence/**/corpus/
+
+# agent scratch space (never committed)
+.scratch/

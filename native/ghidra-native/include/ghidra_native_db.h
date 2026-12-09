@@ -964,6 +964,53 @@ GN_API int32_t gn_table_get_statistics(gn_handle table,
 GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor,
                                       uint8_t *out_consistent);
 
+/* LS-4 前置缺口 ③ (2026-12-09): three exports shipped in `ffi_table.rs` but never
+ * declared here. Declarations only - no ABI, no behaviour change.
+ *
+ *   gn_table_first_key_in_range  ffi_table.rs:1381  smallest key in [min,max]
+ *   gn_table_last_key_in_range   ffi_table.rs:1420  largest key in [min,max]
+ *   gn_table_iter_open_anchored  ffi_table.rs:1468  iteration starting at an anchor
+ *
+ * `*out_found` is 0 when the range holds no record; the table is never modified. */
+GN_API int32_t gn_table_first_key_in_range(gn_handle table,
+                                           int64_t min_key, int64_t max_key,
+                                           int64_t *out_key, uint8_t *out_found);
+GN_API int32_t gn_table_last_key_in_range(gn_handle table,
+                                          int64_t min_key, int64_t max_key,
+                                          int64_t *out_key, uint8_t *out_found);
+GN_API int32_t gn_table_iter_open_anchored(gn_handle table,
+                                           int64_t min_key, int64_t max_key,
+                                           int64_t anchor, uint8_t anchor_inclusive,
+                                           uint8_t *out_page, int32_t out_page_cap,
+                                           int32_t *out_bytes, int32_t *out_count,
+                                           uint8_t *out_has_more, uint8_t *out_has_prev,
+                                           int32_t *out_anchor_index,
+                                           gn_handle *out_cursor);
+
+/* LS-4 前置缺口 ③ (2026-12-09): the same audit found nine more exports that live
+ * in `ffi_bmgr.rs` / `ffi_chained.rs` but were never declared. Declarations only
+ * - no ABI, no behaviour change. Signatures are copied from the Rust definitions
+ * (line numbers as of this commit); the shell reaches them through JBridge. */
+GN_API int32_t gn_bmgr_get_shared_handles(gn_handle bm, int32_t *out_count);
+GN_API int32_t gn_bmgr_create_buffer_view(gn_handle bm, int32_t *out_id,
+                                          uint8_t **out_ptr, int32_t *out_len);
+GN_API int32_t gn_bmgr_pin_buffer(gn_handle bm, int32_t id, uint8_t **out_ptr,
+                                  int32_t *out_len, uint8_t *out_empty);
+GN_API int32_t gn_bmgr_unpin_buffer(gn_handle bm, int32_t id, uint8_t copied,
+                                    const gn_buf *input, uint8_t dirty,
+                                    uint8_t empty);
+GN_API int32_t gn_chained_append(gn_handle bm, int32_t buffer_id, int32_t src_id);
+GN_API int32_t gn_chained_set_size(gn_handle bm, int32_t buffer_id,
+                                   int32_t new_size, int32_t preserve_data);
+GN_API int32_t gn_chained_split(gn_handle bm, int32_t buffer_id, int32_t offset,
+                                int32_t *out_id);
+GN_API int32_t gn_chained_shape(gn_handle bm, int32_t buffer_id, int32_t *out_six);
+GN_API int32_t gn_chained_tables(gn_handle bm, int32_t buffer_id, int32_t *dst,
+                                 int32_t cap, int32_t *out_len);
+/* Link canary (`lib.rs`): `*out_echo = seed ^ 0x5A5A`; NULL out_echo is an
+ * illegal argument. Declared late only because nothing but the smoke test calls it. */
+GN_API int32_t gn_native_ping(int32_t seed, int32_t *out_echo);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

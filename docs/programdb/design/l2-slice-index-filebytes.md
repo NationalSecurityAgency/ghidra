@@ -1,4 +1,4 @@
-﻿# `LS-4` 片设计：索引表 + `FileBytes` 行的迁移
+# `LS-4` 片设计：索引表 + `FileBytes` 行的迁移
 
 **状态**：提案（2026-12-08），**2026-12-09 复核更新**。**未立项** —— 卡在 `STAGE-INDEX.md` §3 六条的
 **第 1 条（存储侧先就位）**：本片要读的两类存储对象里，**索引 backing table（key 类型 `0x33`/`0x34`）
@@ -284,7 +284,7 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 | 用途 | 路径 |
 |---|---|
 | 两语料 × n≥8 双引擎基线（本轮） | `docs/programdb/evidence/l2-mem/20261209-n8/`（`{npp-n1..n9,shell32-n1..n8}/summary.txt`；汇总见同目录 `SUMMARY.md`） |
-| 语料实体（固定副本） | `docs/programdb/evidence/l2-mem/corpus/notepad++.exe`、`.../shell32.dll` |
+| 语料实体（本地固定副本，**不入库**） | `docs/programdb/evidence/l2-mem/corpus/notepad++.exe`（8,546,288 B，sha256 `c52c9ed2ec6d0b5b3f243b29f2124f98db56b6ba92bb42a9af2665709464b3cf`）、`docs/programdb/evidence/l2-mem/corpus/shell32.dll`（8,306,176 B，sha256 `896f4aeb5b662316c27d1cbbe11af16fd9d7cbb8b0c92047dd90e9f20e986ce3`）。按 `docs/programdb/evidence/README.md` 的政策，语料是可再生 capture，只提交判断产物；按上面两个 sha256 取回同版本文件即可复现本文件全部数字（实测 2026-12-09：两条 sha256 与 §6 实测一致）。 |
 | 表构成（key 类型分布） | `dbdump --list` 原始输出：`20261209-n8/npp-n9/tables.txt`（100 张）、`20261209-n8/shell32-n1/tables.txt`（108 张）；分布见 §1.1③ |
 | 迭代器/`AddressMapDB` 只读勘定 | 本文件 §1.1（行号即证据；只读，未改产品代码） |
 | 片范围同源基数 | `docs/programdb/evidence/l2-code/20261208-scope/` |
