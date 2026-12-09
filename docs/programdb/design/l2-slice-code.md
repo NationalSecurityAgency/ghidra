@@ -1,10 +1,34 @@
 # `LS-2` 切片提案：code（`CodeManager` / Listing 记录）
 
-状态：**提案未立项**。进入判据见 `STAGE-INDEX.md` §3。§4（等价判据）与 §5（停车条件）已于
+状态：**已立项（2026-12-09，DA90），范围已收窄**——`Comment History` 出片，余下三表见 §0。
+进入判据见 `STAGE-INDEX.md` §3。§4（等价判据）与 §5（停车条件）已于
 2026-12-08 定稿：结论是**不可判**，只能写失败形态 + 停车，判据落在 `-noanalysis` 基线等价上。
 
 本提案与 `l2-slice-index-filebytes.md`（`LS-4`）平级，同为 L2 的候选切片；两者互不包含，
 可以先后立项，也可以只做其一。
+
+## 0. 范围收窄（DA90，2026-12-09，owner 裁定）
+
+原文（§1）按业务域圈了六张表；**裁定收窄**为下表口径，理由只有一条：
+DA89 的 ② 复核证明**只有 `Comment History` 撞上未实现的索引页读路径**，其余三张主表都能读。
+
+| 表 | 片内角色 | 依据 |
+|---|---|---|
+| `Instructions` | **片内（行）** | `reader=ok`，无索引兄弟表 |
+| `Data` | **片内（行）** | 同上 |
+| `Comments` | **片内（行）** | 同上 |
+| `Prototypes` | 片内（**只读解码依赖**） | `instruction` 行带 `proto_id`，解码必须能读 protos；但 protos 的创建/写入仍归 Java `PrototypeManager`（§3.1 不变），故只读 |
+| `ContextTable` | 片内（**只读解码依赖**） | `instruction` 行带 `context`，解码必须能读 context；所有权仍归 Java |
+| `Comment History` | **出片 → 候选 `LS-2b`** | 其同名索引 backing table `reader=unsupported`（索引数据在索引页）；且该表唯一写入者是 `UserDB` 域，不在 `database/code` 包内（§2） |
+
+- **证据**：`l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/{npp-n9,shell32-n1}/tables.txt`
+  两语料一致：三主表 `reader=ok` 且无索引兄弟；`Comment History` 的索引 backing table 不可读。
+- **判据后果**：DA89 的 ① 在收窄范围下**成立**（三主表可读、无索引依赖），DA87 的「六条全 ✔」仍作废，
+  但作废的理由不再是「① 缺」，而是「原范围含 `Comment History`」。
+- **不动的部分**：§4 等价判据、§5 停车条件全部对收窄后的范围仍然适用；
+  §3 的三类清单（写出 / 不写出 / 字段化）只把 `Comment History` 行移到 `LS-2b`。
+- **`LS-2b` 的前置**：索引页 reader（`key=0x33` 索引 backing table 可读），那是内核任务，
+  不是本片能自补的；故本片不预告 `LS-2b` 日期。
 
 ---
 
@@ -35,6 +59,7 @@
 | `Prototypes` | 2,238 | `Keys`（int，外部键） | `Bytes`(binary)、`Address`(long)、`InDelaySlot`(bool) | `PrototypeManager.java:71-76` |
 | `ContextTable` | 未出现 | `Keys`（int，外部键） | 上下文 blob | `PrototypeManager.java:68-69`（按需 `createTable`，`:421-423`） |
 
+→ 本表是**原提案口径**（六张表）；收窄后的片内口径见 §0，差异只有 `Comment History` 一行（出片）。
 `ContextTable` 在本语料的 62 张表里**不存在**——说明这一段没有非默认上下文覆盖；这本身是
 一条判据输入（见 §4）。表结构版本会随 `InstDBAdapterV0/V1`、`CommentsDBAdapterV0/V1`、
 `DataDBAdapterV0`、`ProtoDBAdapterV0/V1`、`CommentHistoryAdapterV0/NoTable` 等按需升级，

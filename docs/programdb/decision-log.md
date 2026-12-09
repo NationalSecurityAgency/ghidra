@@ -2343,3 +2343,71 @@ DA87 判「六条全 ✔」时，①（存储侧先就位）的证据是「全�
 - 不改任何 `.gbf` 布局；不动 `nativeTable` 开关的默认值（仍 `false`）。
 - 不改 `LS-1`/`LS-3` 的状态（已完成/已立项，不受本轮影响）。
 - 不把「`reader=unsupported`」这条当成 `LS-2` 的技术判死：它是缺一层读路径，不是一个设计缺陷。
+
+
+## DA90 `LS-2` 收窄范围后立项：`Comment History` 出片为 `LS-2b`（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：**用户**（本会话原话：「收窄，开工ls-2」）
+**状态**：生效。承接 DA87（已作废）与 DA89（① 不成立）。本裁定把 DA89 的「减范围」选项之一落地。
+
+### 一、裁定
+
+1. **立项 `LS-2`**，范围收窄为：
+   - **片内行（读写）**：`Instructions`、`Data`、`Comments` 三张主表；
+   - **片内只读解码依赖**：`Prototypes`、`ContextTable`（instruction 行带 `proto_id` / `context`，解码必须能读；
+     二者创建与写入仍归 Java `PrototypeManager`，所有权不下沉）；
+   - **出片**：`Comment History` → 候选 **`LS-2b`**（未立项，见 §五）。
+2. 判据沿用片设计 §4（`-noanalysis` 基线等价 + 双向读回），**只对收窄后的范围生效**；
+   全分析口径继续只作失败形态清单。
+3. DA87 的三条硬限定**原文保留**：不承诺「无 JVM 可解 listing」、判据只用 `-noanalysis` 基线、
+   首个里程碑不搬 `CodeManager` 的缓存与事件编排。
+
+### 二、为什么收窄（只有一条理由）
+
+DA89 的存储侧复核里，`LS-2` 原范围**只有一个红点**：`Comment History` 的同名索引 backing table
+`reader=unsupported`（索引数据在索引页，读路径未实现）。其余三张主表 `reader=ok` 且**无索引兄弟表**。
+补充事实：`Comment History` 的唯一写入者在 `UserDB` 域（`StringDiff` 差分），本就不在 `database/code` 包内，
+把它留在片外不削弱本片的内聚性。
+
+### 三、收窄后六条重判
+
+| # | 条目 | 判定 | 说明 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✔（收窄范围下）** | 三主表 `reader=ok` 且无索引兄弟；`Comment History` 已出片 |
+| ② | L1′ 删除前提 | **✔** | 维持 DA85 读法 A |
+| ③ | 门禁有结论 | **✔** | 维持 DA89；本 DA 补上 `l2/code` 侧静态门禁 6/6 |
+| ④ | 三类清单齐备 | **✔** | 维持 DA89；三类清单按 §0 表口径把 `Comment History` 行移出 |
+| ⑤ | 大语料判据可用 | **✔** | 维持 DA89 的 17/17 PASS（npp 9 对 + shell32 8 对） |
+| ⑥ | 回滚与停车条件 | **✔** | 维持 DA89 四条停车 + 开关回退 |
+
+**DA87 的「六条全 ✔」仍然作废**，但作废理由改为「原范围含 `Comment History`」，不再是「① 缺」。
+
+### 四、实现现状与本轮复核（2026-12-09 21:16–21:19，`l2/code` @ `beb0abdc3c`）
+
+只读投影（M1）已在该分支**实现并接线**，本轮由独立复核代理在新 HEAD 上重跑，证据如下：
+
+| 项 | 结果 |
+|---|---|
+| 静态门禁 `tools/verify-code-m1.ps1` | **RESULT PASS**，6/6 项 PASS（`native-adapter-no-record-api`、`native-view-single-adapter`、`header-export-count` 24 声明=24 导出、`abi-append-only`、`design-criteria-present`、`plan-task-index` 12 tasks），2.0 s |
+| `:DB:test`（native 投影 + 隔离） | **11 tests, 0 failures, 0 errors, 0 skipped**（`db.NativeCodeViewIsolationTest` 1、`db.NativeCodeViewTest` 10），`BUILD SUCCESSFUL in 16s` |
+| `:Base:test`（Java 等价） | **9 tests, 0 failures, 0 errors, 0 skipped**（`CodeProjectionEquivalenceTest` 1、`CodeProjectionRowEquivalenceTest` 8），`BUILD SUCCESSFUL in 27s` |
+| native 库 | `ghidra_native.dll` sha256 `29c35db2398bdc9d68afe02c608b94332d6a5c5904fc6bba38ab46de3bc71a22`，ABI `0x10001`；两任务均加载成功，无缺库 |
+| 起始状态 | HEAD `beb0abdc3c`，dirty=0；复核前后 HEAD 未变、无文件被改动 |
+
+**未跑、且不算证据的一项**：`tools/run-code-m1-snapshots.ps1` 的快照比对。现有
+`build/ls2-code-m1/snapshots/` 是 **2026-12-08 00:19** 的，早于 `b389164eb1`（每程序独立 binding），
+不能代表当前 HEAD —— 列为 M1 出口前的待补项，不计入本轮结论。
+
+### 五、本裁定不改变什么
+
+- 不改任何 `.gbf` 字节布局；不动 `-Dghidra.db.nativeTable.enabled` 默认值（仍 `false`）；不删任何 Java 实现（回退靠开关）。
+- **不预告 `LS-2b` 的日期**：其唯一前置是索引页 reader（`key=0x33` 索引 backing table 可读），属内核任务，
+  不是本片能自补的。
+- 不做 M2（写路径）/ M3（表所有权）——它们是本片后续里程碑，按片设计 §3 三类清单执行，不在本裁定内开工。
+- 不动全分析顺序敏感问题（§4.1：不可判，只写失败形态 + 停车）。
+
+### 六、遗留（非阻塞）
+
+1. **快照补测**：M1 出口前对新 HEAD 重跑 `run-code-m1-snapshots.ps1` + `compare-code-rows.ps1`（旧快照过期）。
+2. **`LS-2b` 立项前置**：索引页 reader 落地后按 §3 六条重新复核。
+3. **分支同步**：`l2/code` 上的 `design/l2-slice-code-design.md` 与新片设计 §0 口径需一致（同步方式：merge 或单独 commit）。
