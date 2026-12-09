@@ -1,4 +1,4 @@
-# L2 并行开工就绪计划（code + mem）
+﻿# L2 并行开工就绪计划（code + mem）
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -126,7 +126,7 @@ Expected: 各自只显示自己那片的未提交项；任一树里出现另一�
 
 - [ ] **Step 3: 按选择写 DA85，并在 `STAGE-INDEX.md:81` 加一行适用范围注（不改原文）**
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/programdb/decision-log.md docs/programdb/STAGE-INDEX.md
@@ -316,13 +316,13 @@ git commit -m "docs(l2): LS-2 clause, scope surveyed"
 
 **mem-row1 可复用 `LS-1` 的成果**：`l2-slice-memory-design.md` §9 已有事件扇出（`program.getCodeManager().memoryChanged` + `setChanged(MEMORY_BYTES_CHANGED)`，见 `l2-slice-memory.md:55`）与记录编码面的实测。**code 片是零起点**，且 `CodeManager.memoryChanged` 正是它的入口——这条对 code 片是「事件面」而不是「消费面」，必须写清方向。
 
-- [ ] **Step 1: mem-row1 三类清单**：B 类 manager/adapter（`IndexTable`/`IndexField`/`FileBytes` adapter 族）、事件/undo 面（复用 `LS-1` §9 并标注复用）、记录编码面（`FileBytes` 行 5 字段的编码）。
+- [x] **Step 1: mem-row1 三类清单**：B 类 manager/adapter（`IndexTable`/`IndexField`/`FileBytes` adapter 族）、事件/undo 面（复用 `LS-1` §9 并标注复用）、记录编码面（`FileBytes` 行 5 字段的编码）。
 
-- [ ] **Step 2: code 三类清单**：B 类（`InstDBAdapter*`/`CommentsDBAdapter*`/`ProtoDBAdapter*`/`DataDBAdapter*` 共 9 个 V0/V1 版本的取舍）、事件/undo 面（`memoryChanged` 是入口，`CodeUnit` 写触发的 `ProgramChangeSet` 面）、记录编码面（`InstructionDB` 的 proto/template 编码、`Comment` 历史表）。
+- [x] **Step 2: code 三类清单**：B 类（`InstDBAdapter*`/`CommentsDBAdapter*`/`ProtoDBAdapter*`/`DataDBAdapter*` 共 9 个 V0/V1 版本的取舍）、事件/undo 面（`memoryChanged` 是入口，`CodeUnit` 写触发的 `ProgramChangeSet` 面）、记录编码面（`InstructionDB` 的 proto/template 编码、`Comment` 历史表）。
 
-- [ ] **Step 3: 自检**：两张清单里每行都要能指到一个具体文件或一个具体方法，不得出现「相关代码」这类词。
+- [x] **Step 3: 自检**：两张清单里每行都要能指到一个具体文件或一个具体方法，不得出现「相关代码」这类词。
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/programdb/design/l2-slice-code-design.md docs/programdb/design/l2-slice-index-filebytes-design.md
@@ -343,11 +343,11 @@ git commit -m "docs(l2): three-class inventories for LS-2 and LS-4"
 - Consumes: Task 1（DA85）、Task 2/3（勘定）、Task 4/5（条款）、Task 6（清单）。
 - Produces: 六条逐条打勾表 + 立项裁定。**这是本计划的唯一交付物判据。**
 
-- [ ] **Step 1: 做六条逐条表**，每行写「✔/✘ + 证据路径」，不得写「基本满足」。
+- [x] **Step 1: 做六条逐条表**，每行写「✔/✘ + 证据路径」，不得写「基本满足」。
 
 §3 六条分别是：①存储侧先就位 ②L1′ 删除前提 ③门禁有结论 ④三类清单齐备 ⑤大语料判据可用 ⑥回滚与停车条件写明。
 
-- [ ] **Step 2: 若六条全 ✔，写立项 DA**；任何一条 ✘，写「不立项」DA 并指名缺哪条、由谁补。
+- [x] **Step 2: 若六条全 ✔，写立项 DA**；任何一条 ✘，写「不立项」DA 并指名缺哪条、由谁补。
 
 > **本 Step 曾被错误勾选**：`cc5d077606` 已按「六条全 ✔」写入 `DA87` 立项，但该 DA 的
 > 「裁决人」栏写的是「本会话」——即 agent 自授权，无用户批准；且 `l2/code` 分支自己的
@@ -355,15 +355,22 @@ git commit -m "docs(l2): three-class inventories for LS-2 and LS-4"
 > master 上补一条作废记录（保留原文取证），立项与否由用户在 `l2/code` 分支上裁定。
 > 另：`LS-2` 的开发场域是 `l2/code` 分支，不是 master；本 Task 在 master 上只写
 > 跨片口径与发号，不代替分支内的开发决策。
+>
+> **已完成（2026-12-09，DA89）**：`DA87` 已作废（原文保留、状态行改写），新 `DA89` 逐条重核两片：
+> `LS-2` 判 **①✘（部分）** —— 首里程碑三表可读，但 `Comment History` 的索引 backing table
+> `reader=unsupported`；`LS-4` 判 **①✘** —— 索引 backing table 不可读；两片的 ⑤ 本轮达成
+> （npp 9 轮 / shell32 1 轮 `-noanalysis` 基线全 SAME）。**两片均不立项**，减范围选项列在 DA89 §四，
+> 立项须用户在 `l2/code` 分支批准。Step 3 已回填（§4 第 1 行③、第 3 行①②③、§4.1 两状态列），
+> Step 4 一致性检查只剩「确实仍未写」的两处（`decision-log.md:1364` 历史 DA 原文、`STAGE-INDEX.md` §4 第 2 行④）。
 
-- [ ] **Step 3: 回填 `STAGE-INDEX.md`**：§4 第 1 行前置③、第 3 行前置①②③、§4.1 的 `LS-2`/`LS-4` 状态列。
+- [x] **Step 3: 回填 `STAGE-INDEX.md`**：§4 第 1 行前置③、第 3 行前置①②③、§4.1 的 `LS-2`/`LS-4` 状态列。
 
-- [ ] **Step 4: 全库一致性检查**
+- [x] **Step 4: 全库一致性检查**
 
 Run: `pwsh -NoProfile -Command "Select-String -Path docs/programdb/*.md,docs/programdb/design/*.md -Pattern '尚未写入|未勘定' | Select-Object -ExpandProperty Line"`
 Expected: 命中的只剩确实仍未写的条目；本计划覆盖的四处（§4 第 1 行③、第 3 行①②③、`LS-2` 状态）不再命中。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/programdb

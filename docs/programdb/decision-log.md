@@ -2168,7 +2168,9 @@ G6 的权威口径是 DA65（放宽为 cycle ≤6.0 s / ≤10 %，n=1、不覆�
 ## DA87 `LS-2` 立项复核：§3 六条逐条打勾（2026-12-08）
 
 **日期**：2026-12-08　**裁决人**：本会话（按 `superpowers/plans/2026-12-08-l2-parallel-readiness.md` Task 7 执行）
-**状态**：已落库。编号说明：原计划把 `LS-4` 条款写 DA86、`LS-2` 条款写 DA87、复核写 DA88；
+**状态**：**已作废（2026-12-09，见 DA89）**。原判定「六条全 ✔ ⇒ `LS-2` 具备立项条件」不成立：
+①（存储侧先就位）被 12-09 的存储侧复核推翻，且裁决人栏为「本会话」= agent 自授权、无用户批准。
+以下原文保留取证，不得作为立项依据引用。编号说明：原计划把 `LS-4` 条款写 DA86、`LS-2` 条款写 DA87、复核写 DA88；
 实际 `LS-4`/`LS-2` 条款落成片设计文档（`8c2fcc9275`、`9d8fa05aa9`）未占 DA 号，
 DA86 已被「datatype 记录键编号」裁定占用（`decision-log.md:2101`），故复核顺延为 DA87。
 
@@ -2276,3 +2278,68 @@ entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
 - `docs/programdb/evidence/l2-baseline/20261208-2233-shell32-fixcheck/`、
   `20261208-2239-npp-fixcheck/`、`20261208-2308-shell32-fixrep/`（基线复测）
 - 脚本 `docs/programdb/tools/run-dtm-creation-trace.ps1`
+
+
+## DA89 `LS-2` / `LS-4` 入口复核的第二轮：① 被推翻，两片均不立项（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：本会话（按 `superpowers/plans/2026-12-08-l2-parallel-readiness.md` Task 7 执行）
+**状态**：已落库。**作废 DA87**（`decision-log.md:2168`，原文保留、状态行已改）；两片仍为提案。
+**本裁定的性质**：只做「入口六条逐条复核 + 证据固定」，**不由 agent 立项**——立项须用户在 `l2/code` 分支按
+`STAGE-INDEX.md` §2 引用规则 3 批准。DA87 的错不在结论措辞，在**裁决人栏填了「本会话」**。
+
+### 一、为什么有这一轮
+
+DA87 判「六条全 ✔」时，①（存储侧先就位）的证据是「全分析表普查」。12-09 在 `l2/mem` 分支按
+`dbdump --list` 对**存储层实际可开情况**逐表复核，发现那张普查把「表在文件里」当成了「行可读」：
+
+- npp（`-noanalysis` 基线库）：100 张表，**49 张 `reader=ok`、51 张 `reader=unsupported`**；
+  打不开的 51 张里有 **46 张是索引 backing table**（`key=0x33`×37、`0x34`×8、`0x36`×1），另有 `key=0`×1、`key=4`×4。
+- shell32：108 张表，53 ok / 55 unsupported，同样 50 张是索引 backing table。
+- 索引 backing table **与宿主表同名**（46/46 全部命中主表名），所以任何「按表名查存在性」的普查都看不见它们。
+
+一句话：**索引页读路径（`LS-4` 要下沉的那一层）在 Rust 侧还没实现，而所有带索引的表因此对内核对半不可读。**
+
+### 二、`LS-4` 六条逐条（`STAGE-INDEX.md` §3）
+
+| # | 条目 | 判定 | 证据 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✘** | `Address Map` 主表 `reader=ok`，但其索引 backing table（`key=0x33`）`reader=unsupported`；四个地址迭代器全部走索引页。`l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/{npp-n9,shell32-n1}/tables.txt` |
+| ② | `L1′` 删除前提（A5/C1） | **✔** | DA85 读法 A：单片只需可回退开关 + 不改 `.gbf`；本片两者都写明 |
+| ③ | 门禁有结论 | **✔** | 契约 §10.1 已写入 `rust-core-boundary-contract.md`（`l2/code` 分支 `9d8fa05aa9` 前后） |
+| ④ | 三类清单齐备 | **✔** | 片设计 §3 字段级（表/列/编解码/迭代器四处引用） |
+| ⑤ | 大语料判据可用 | **✔（本轮新达成）** | 双语料 `-noanalysis` 基线各 1 轮全 SAME（npp 17/17、shell32 1/1 累计；DA88 修复后 shell32 首次绿）；脚本 `tools/run-l2-baseline-pair.ps1`；但 **n≥8 的容忍口径只在 npp 上达标**（npp 9 轮），shell32 需再攒轮次 |
+| ⑥ | 回滚与停车条件 | **✔** | 片设计 §5 三条停车 + 开关 |
+
+**裁定：不立项。** 缺的是 ①，补的人是「索引页读路径」这一内核任务的承担者——它与 `LS-2` 的缺口是**同一个**。
+
+### 三、`LS-2` 六条逐条
+
+| # | 条目 | 判定 | 证据 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✘（部分）** | 首里程碑三表 `Instructions`/`Data`/`Comments` 主表 `reader=ok` 且**无索引兄弟**；但 `Comment History` 有同名索引 backing table `key=0x33` `reader=unsupported`，任何「地址 → 注释历史」查表都走它。片设计范围含该表，故严格判 ✘ |
+| ② | `L1′` 删除前提（A5/C1） | **✔** | DA85 读法 A，同上 |
+| ③ | 门禁有结论 | **✔** | 契约 §10.2 已写（`l2/code` 分支 `d410ab20a2`）；§4 判据「全分析口径不可判 → 只写失败形态」已由 12-08 竞态实验固定 |
+| ④ | 三类清单齐备 | **✔** | 片设计 §3.1/§3.2/§3.3 逐行指到文件与行号；12-09 复测过规模与耦合数（`beb0abdc3c`） |
+| ⑤ | 大语料判据可用 | **✔（同 `LS-4`）** | 同上，两语料均可跑判据、npp 达标 |
+| ⑥ | 回滚与停车条件 | **✔** | 契约 §10.2 第四条停车 + `-Dghidra.db.nativeTable.enabled=false` 回退 |
+
+**裁定：不立项。** 与 `LS-4` 同因：① 未满足。**首里程碑三表本身不缺**，但片范围含 `Comment History`，
+在未获用户裁定「把 `Comment History` 从首里程碑移出」之前，不能按「六条全 ✔」报立项。
+
+### 四、可选的减范围裁定（供用户选，不由本会话代做）
+
+若用户愿意把 `LS-2` 收窄为「`Instructions`/`Data`/`Comments` 三表」，则 ① 对该范围成立，
+`LS-2` 可在 ②③④⑤⑥ 已 ✔ 的情况下由用户立项，`Comment History` 拆成后续子片、随索引读路径一起做。
+这条**不写进片设计**、也不改 §4.1 状态，只列在这里等裁决。
+
+### 五、证据（跨分支，路径前缀写明）
+
+- `l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/`：`npp-n9/tables.txt`（key=3:49 / key=51:37 / key=52:8 / key=54:1）、`shell32-n1/tables.txt`；`MANIFEST.md` 记录 npp 9 轮、shell32 1 轮、40 个差分。
+- `l2/code` 分支 `docs/programdb/design/l2-slice-code.md`（§3 三类清单、§4 判据、§6 前置表）、`rust-core-boundary-contract.md` §10.2。
+- 上一轮普查（被判不充分）：`docs/programdb/evidence/l2-baseline/` 各次 `pairs.tsv` 的 `n-tables` 列。
+
+### 六、本裁定不改变什么
+
+- 不改任何 `.gbf` 布局；不动 `nativeTable` 开关的默认值（仍 `false`）。
+- 不改 `LS-1`/`LS-3` 的状态（已完成/已立项，不受本轮影响）。
+- 不把「`reader=unsupported`」这条当成 `LS-2` 的技术判死：它是缺一层读路径，不是一个设计缺陷。
