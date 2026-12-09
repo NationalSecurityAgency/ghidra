@@ -1,4 +1,4 @@
-# `LS-2` 切片提案：code（`CodeManager` / Listing 记录）
+﻿# `LS-2` 切片提案：code（`CodeManager` / Listing 记录）
 
 状态：**提案未立项**。进入判据见 `STAGE-INDEX.md` §3。§4（等价判据）与 §5（停车条件）已于
 2026-12-08 定稿：结论是**不可判**，只能写失败形态 + 停车，判据落在 `-noanalysis` 基线等价上。
@@ -10,19 +10,24 @@
 
 ## 1. 范围
 
-### 1.1 代码规模（2026-12-08 实测）
+### 1.1 代码规模（2026-12-09 复测；12-08 原值留在注里）
 
 | 包 | 文件数 | 行数（非空） | `import db.*` | `putRecord` | `getRecord` |
 |---|---:|---:|---:|---:|---:|
-| `program/database/code` | 32 | 9,488 | 14 | 19 | 27 |
-| `program/model/listing` | 71 | 12,042 | 0 | 0 | 0 |
+| `program/database/code` | 33 | 10,502 | 14 | 30 | 51 |
+| `program/model/listing` | 71 | 11,982 | 0 | 0 | 0 |
+| （参照）`program/database/symbol` | 45 | 10,958 | 23 | 13 | 31 |
 
-口径：`Get-Content \| Measure-Object -Line` 计**非空行**（`FileBytesAdapterV0.java` 计 192、含空行 219）。
+口径：`Get-Content | Where-Object { $_.Trim() -ne '' }` 计**非空行**；
+`putRecord`/`getRecord` 计全文本正则命中（含接口与测试内的实现）。
 明细与采样口径见 `docs/programdb/evidence/l2-code/20261208-scope/`，复现用
 `docs/programdb/tools/l2-code-scope.ps1`。
 
-结论与直觉相反：**`code` 包比已完成的 `symbol` 包更轻**（`symbol`：45 文件 / 10,958 行 /
-23 处 `import db.*`）。真正的成本不是 `db.*` 直写，而是**对象图中心性**（§3.1）。
+> **12-08 原值与差异（据实记）**：`code` 包当时是 32 文件 / 9,488 行 / `putRecord` 19 / `getRecord` 27，
+> `listing` 是 71 / 12,042。差额来自本分支 12-08→12-09 的 native code 投影工作
+> （新增 `NativeCodeAdapter.java`，`CodeManager.java` 由 3,065 增到 3,261 行，读写原语随之增）。
+> **12-08 的结论仍然成立但幅度变窄**：`code` 包仍比 `symbol` 包轻（10,502 vs 10,958，差 456 行），
+> 但已不是当时「轻 1,470 行」的量级；真正的成本依旧不在 `db.*` 直写（14 处），而在对象图中心性（§3.1）。
 
 ### 1.2 表与行数（notepad++.exe 全分析，`docs/programdb/evidence/l1-tables/20261208-0148-table-report-analysis/tables.txt`）
 
@@ -32,8 +37,8 @@
 | `Data` | 66,895 | `Address`（long） | `Data Type ID`(long) | `DataDBAdapter.java:37-40`（schema v0） |
 | `Comments` | 8,348 | `Address`（long） | 5 × `String`（EOL/PRE/POST/PLATE/REPEATABLE） | `CommentsDBAdapter.java:66`（schema v1） |
 | `Comment History` | 8,348 | `Address`（long） | 7 列 | `CommentHistoryAdapter.java` |
-| `Prototypes` | 2,238 | `Keys`（int，外部键） | `Bytes`(binary)、`Address`(long)、`InDelaySlot`(bool) | `PrototypeManager.java:71-76` |
-| `ContextTable` | 未出现 | `Keys`（int，外部键） | 上下文 blob | `PrototypeManager.java:68-69`（按需 `createTable`，`:421-423`） |
+| `Prototypes` | 2,238 | `Keys`（int，外部键） | `Bytes`(binary)、`Address`(long)、`InDelaySlot`(bool) | `PrototypeManager.java:73-75`（建表 `:505`） |
+| `ContextTable` | 未出现 | `Keys`（int，外部键） | 上下文 blob | `PrototypeManager.java:75`（按需 `createTable`，`:527-529`） |
 
 `ContextTable` 在本语料的 62 张表里**不存在**——说明这一段没有非默认上下文覆盖；这本身是
 一条判据输入（见 §4）。表结构版本会随 `InstDBAdapterV0/V1`、`CommentsDBAdapterV0/V1`、
@@ -60,10 +65,10 @@
 
 | 类型 | 规模 | 为什么必须留 |
 |---|---:|---|
-| `CodeManager` | 3,065 行 | 18 个文件把它当构造入参（`CodeUnitDB:71`、`DataDB:73`、`InstructionDB:71`、`DataComponent:52`、`InstructionRecordIterator`/`DataRecordIterator`/`CodeUnitKeyIterator` 等）；`ListingDB` 有 **63 处**委托到它。它是对象图的收口点，不是一层薄适配。 |
-| `CodeUnitDB` / `InstructionDB` / `DataDB` / `DataComponent` | 674 / 815 / 693 / 258 行 | 都持有 `CodeManager` 引用并共享其缓存（`CodeUnitCache`：54 行）；把记录所有权搬到 kernel 会让这四个类同时变成「壳」。 |
-| `PrototypeManager` | 469 行 | 自建 `Prototypes` + `ContextTable` 两张表，且持 `Register` 上下文；没有独立于 `Program` 的生命周期。 |
-| `CommentsDBAdapter` + 三版本 | 214 + 185 + 146 + 90 行 | 版本升级逻辑（v0→v1 列迁移）写在 adapter 内部，属于 Java 侧语义。 |
+| `CodeManager`（`database/code/CodeManager.java`） | 3,261 行 | **18 个文件引用它，其中 9 个把它作为构造入参**（`CodeUnitDB.java:71`、`DataDB.java:73`、`InstructionDB.java:71`、`DataComponent.java:52`、`CodeUnitKeyIterator`、`CodeUnitRecordIterator`、`DataKeyIterator`、`NativeCodeAdapter`、`ProgramRegisterContextDB`）；`ListingDB.java`（453 行）有 **63 处** `codeMgr.` 委托。它是对象图的收口点，不是一层薄适配。（口径：`CodeManager\s+\w+\s*[,)]` 命中 9 个文件；全文 `\bCodeManager\b` 命中 18 个） |
+| `CodeUnitDB` / `InstructionDB` / `DataDB` / `DataComponent` | 691 / 815 / 693 / 258 行 | 都持有 `CodeManager` 引用并共享其缓存（`CodeUnitCache.java`：54 行）；把记录所有权搬到 kernel 会让这四个类同时变成「壳」。 |
+| `PrototypeManager` | 587 行 | 自建 `Prototypes` + `ContextTable` 两张表，且持 `Register` 上下文；没有独立于 `Program` 的生命周期。 |
+| `CommentsDBAdapter` + `V0` + `V1`；`CommentHistoryAdapter` 族 | 214 + 185 + 146；156 / 90 / 52 行 | 版本升级逻辑（v0→v1 列迁移）写在 adapter 内部，属于 Java 侧语义。（旧稿把 `CommentHistoryAdapterV0` 的 90 行记在 `CommentsDBAdapter` 名下，已按实测拆开） |
 | `StringDiff` / `StringDiffUtils` | 116 + 295 行 | 注释历史的文本差分，纯 Java 算法。 |
 
 推论：本片即便立项，**kernel 只能拿「记录读写 + 地址键编解码」**，不能拿 `CodeManager`
@@ -88,12 +93,12 @@ kernel 提供「变更通知」三件（added/removed/replaced），注释面另
 
 | 依赖 | 编码 | 现状 |
 |---|---|---|
-| 地址键 | `AddressMapDB.encode(Address)` → long（含 spaceId/segment 位移） | `LS-4` 已要求 kernel 提供「地址键范围流 + 行原语」，本片复用同一原语 |
-| `Instructions.Proto ID` | int，指向 `Prototypes.Keys` | **跨表整数外键**，无外键约束；kernel 解码 instruction 需能按 id 取 prototype |
-| `Data.Data Type ID` | long，指向 `DataTypeManager` 的 id 空间 | **跨管理器整数外键**：DataType 本体在 Java 的 `DataTypeManager`，不在本片表内 |
-| `Prototypes.Bytes` | binary（原始 instruction 字节） | 自足 |
+| 地址键（`database/map/AddressMapDB.java` 的 `encode`/`decode`） | `AddressMapDB.encode(Address)` → long（含 spaceId/segment 位移） | `LS-4` 已要求 kernel 提供「地址键范围流 + 行原语」，本片复用同一原语 |
+| `Instructions.Proto ID`（读写在 `database/code/InstDBAdapter.java`，schema 见 `:37-39`） | int，指向 `Prototypes.Keys` | **跨表整数外键**，无外键约束；kernel 解码 instruction 需能按 id 取 prototype（`PrototypeManager.java:73-75`、建表 `:505`） |
+| `Data.Data Type ID`（`database/code/DataDBAdapter.java:37-40`） | long，指向 `DataTypeManager` 的 id 空间 | **跨管理器整数外键**：DataType 本体在 Java 的 `DataTypeManager`，不在本片表内 |
+| `Prototypes.Bytes`（`PrototypeManager.java:73-75`、建表 `:505`） | binary（原始 instruction 字节） | 自足 |
 | `Prototypes.Address` | long（经 `AddressMapDB`） | 复用地址键 |
-| `Comments.*` | String × 5 | 自足 |
+| `Comments.*`（`CommentsDBAdapter.java:65-67` 的 schema v1） | String × 5 | 自足 |
 
 结论：本片的「无 JVM 可读」证据**不可能只靠这些表达成**——`Data Type ID` 指向的类型管理器
 仍在 Java。这与 `LS-3` 的 `Symbols` 情形相同，故本片若立项，验收只能写「记录级双向互读 +
