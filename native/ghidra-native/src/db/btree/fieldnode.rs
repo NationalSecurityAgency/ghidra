@@ -90,10 +90,14 @@ impl<'a> FieldLeaf<'a> {
         Ok(leaf)
     }
 
+    /// Node type byte, kept for diagnostics.\r
+    #[allow(dead_code)]
     pub(crate) fn node_type(&self) -> u8 {
         self.node_type
     }
 
+    /// True for the var-key family; exercised by the layout tests.\r
+    #[allow(dead_code)]
     pub(crate) fn is_var_key(&self) -> bool {
         self.var_key
     }
@@ -232,6 +236,24 @@ impl<'a> FieldLeaf<'a> {
     /// Body length for an inline record: it ends where the previous record starts, or at
     /// the end of the buffer for index 0.
     fn inline_length(&self, index: usize) -> Result<usize, i32> {
+        if self.var_key {
+            // VarKeyRecordNode stores [key][record] per entry, records descending
+            // with the keys: entry i's record ends where entry i-1's key starts
+            // (getFullRecordLength minus this key's length), and entry 0's runs to the
+            // end of the buffer. So a zero-column index table comes out with empty
+            // bodies without a distance heuristic.
+            let key_offset = self.key_offset(index)?;
+            let key_length = self.key_length(index)?;
+            let end = if index == 0 {
+                self.bytes.len()
+            } else {
+                self.key_offset(index - 1)?
+            };
+            return end
+                .checked_sub(key_offset)
+                .and_then(|full| full.checked_sub(key_length))
+                .ok_or_else(|| internal("record offsets are not descending"));
+        }
         let offset = self.record_start(index)?;
         if index == 0 {
             return Ok(self.bytes.len().saturating_sub(offset));
@@ -276,6 +298,8 @@ impl<'a> FieldLeaf<'a> {
 /// An interior node of the fixed-key (5) or var-key (3) family.
 pub(crate) struct FieldInterior<'a> {
     bytes: &'a [u8],
+    /// Node type byte, kept for diagnostics.
+    #[allow(dead_code)]
     node_type: u8,
     var_key: bool,
     key_size: usize,
@@ -319,6 +343,8 @@ impl<'a> FieldInterior<'a> {
         Ok(value)
     }
 
+    /// Node type byte, kept for diagnostics.
+    #[allow(dead_code)]
     pub(crate) fn node_type(&self) -> u8 {
         self.node_type
     }
@@ -595,7 +621,9 @@ mod tests {
         assert!(leaf.is_var_key());
         assert_eq!(leaf.key(0).unwrap(), b"ab");
         assert_eq!(leaf.key(1).unwrap(), b"c");
-        // Bodies follow their keys: 236..256 and 225..236.
+        // Java's VarKeyRecordNode packs [key][record] per entry, so entry 1's
+        // record ends where entry 0's key starts: 225..230 is five bytes, not the
+        // eleven a distance heuristic between record starts would report.
         assert_eq!(
             leaf.record(0).unwrap(),
             RecordSlot::Inline {
@@ -607,7 +635,7 @@ mod tests {
             leaf.record(1).unwrap(),
             RecordSlot::Inline {
                 offset: 225,
-                length: 11
+                length: 5
             }
         );
     }

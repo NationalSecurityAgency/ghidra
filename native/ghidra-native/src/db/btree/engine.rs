@@ -1989,6 +1989,16 @@ fn open_raw_iter(
             .unwrap_or(0);
         (Arc::clone(&engine.bm), engine.root, shape, record_length)
     };
+    if (lower.is_some() || upper.is_some()) && !matches!(&shape, super::fieldkey::KeyShape::Fixed(_)) {
+        // The kernel orders key bytes; Java orders StringField code units and
+        // truncates index values at 64 bytes, so a byte range on a variable-width
+        // key would silently disagree with the caller's own comparison.
+        set_err(
+            "raw-key bounds need a fixed-width key",
+            crate::GN_E_ILLEGAL_ARG,
+        );
+        return Err(crate::GN_E_ILLEGAL_ARG);
+    }
     let iter = FieldIter::open_bounded(bm, root, shape, record_length, lower, upper, reverse)?;
     let mut handles = lock(&HANDLES);
     let handle = new_handle(&mut handles);

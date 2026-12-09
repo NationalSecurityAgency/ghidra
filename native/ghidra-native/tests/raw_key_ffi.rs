@@ -410,7 +410,7 @@ fn raw_range_iteration_honours_bounds_flags_and_direction() {
         assert_eq!(rc, GN_OK, "{}", last_error());
         let (rc, entries, _, _) = raw_page(cursor, 0, 4096);
         assert_eq!(rc, GN_OK);
-        assert_eq!(entries, 0, "no row may fall inside [{min:?}, {max:?}]");
+        assert_eq!(entries, 0, "no row may fall outside [{min:?}, {max:?}]");
         assert_eq!(gn_table_iter_close(cursor), GN_OK);
     }
 
@@ -424,6 +424,83 @@ fn raw_range_iteration_honours_bounds_flags_and_direction() {
     assert_eq!(cursor, 0);
     let (rc, cursor) = open_range(table, &[], 0, &[], 0, 2);
     assert_eq!(rc, GN_E_ILLEGAL_ARG);
+    assert_eq!(cursor, 0);
+
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+}
+
+/// Var-key leaf (type 4): `keys` are already `[valueLen:i32][value][primaryKey]`,
+/// packed from the tail, with `[KeyOff][Ind]` entries from byte 14
+/// (`db/VarKeyRecordNode.java`).
+fn var_key_leaf(size: usize, keys: &[Vec<u8>]) -> Vec<u8> {
+    let mut image = vec![0u8; size];
+    image[0] = 4;
+    image[1] = 4;
+    image[2..6].copy_from_slice(&(keys.len() as u32).to_be_bytes());
+    image[6..10].copy_from_slice(&(-1i32).to_be_bytes());
+    image[10..14].copy_from_slice(&(-1i32).to_be_bytes());
+    let mut cursor = size;
+    for (index, key) in keys.iter().enumerate() {
+        cursor -= key.len();
+        image[cursor..cursor + key.len()].copy_from_slice(key);
+        let entry = 14 + index * 5;
+        image[entry..entry + 4].copy_from_slice(&(cursor as u32).to_be_bytes());
+        image[entry + 4] = 0;
+    }
+    image
+}
+
+/// A variable-width key (0x34) iterates but refuses byte bounds: the kernel orders
+/// key bytes while Java orders `StringField` code units, so a range there would
+/// silently disagree with the caller.
+#[test]
+fn raw_range_refuses_a_variable_width_key() {
+    let bm = open_bmgr();
+    // IndexField(String, Long): the string field's value bytes followed by the
+    // primary key; the node stores `[valueLen][value][primaryKey]`.
+    let pairs: Vec<(&[u8], i64)> = vec![(b"alpha", 10), (b"beta", 20)];
+    let leaf_keys: Vec<Vec<u8>> = pairs
+        .iter()
+        .map(|(text, primary)| {
+            let mut key = (text.len() as i32).to_be_bytes().to_vec();
+            key.extend_from_slice(text);
+            key.extend_from_slice(&primary.to_be_bytes());
+            key
+        })
+        .collect();
+    let expected: Vec<(Vec<u8>, Vec<u8>)> = pairs
+        .iter()
+        .map(|(text, primary)| {
+            let mut value = text.to_vec();
+            value.extend_from_slice(&primary.to_be_bytes());
+            (value, Vec::new())
+        })
+        .collect();
+    let root = write_node(bm, |size| var_key_leaf(size, &leaf_keys));
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+
+    let mut cursor = 0u64;
+    assert_eq!(
+        gn_table_raw_iter_open(table, &mut cursor),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    let decoded = decode_page(&page, entries);
+    assert_eq!(decoded, expected);
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+    let (rc, cursor) = open_range(table, &leaf_keys[1], 1, &[], 0, 0);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "{}", last_error());
     assert_eq!(cursor, 0);
 
     assert_eq!(gn_table_close(table), GN_OK);

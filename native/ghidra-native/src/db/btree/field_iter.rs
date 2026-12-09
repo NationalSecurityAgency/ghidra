@@ -56,7 +56,6 @@ pub(crate) struct FieldIter {
     /// Forward: index of the next entry to emit. Backward: index of the next entry
     /// to emit while counting down, `EXHAUSTED` once this leaf is used up.
     index: usize,
-    reverse: bool,
     /// Lower bound of the scan (inclusive or exclusive), `None` for unbounded.
     lower: Option<KeyBound>,
     /// Upper bound of the scan (inclusive or exclusive), `None` for unbounded.
@@ -77,6 +76,7 @@ enum Verdict {
 impl FieldIter {
     /// Descend to the leftmost leaf of `root`. An empty table yields an iterator whose
     /// first `next()` is `None`.
+    #[allow(dead_code)] // Convenience wrapper; the engine opens bounded scans.
     pub(crate) fn open(
         bm: Arc<Mutex<Bm>>,
         root: i32,
@@ -88,6 +88,7 @@ impl FieldIter {
 
     /// Descend to the rightmost leaf of `root` for a backward scan, mirroring
     /// [`FieldIter::open`]. The leaf chain then runs on `previous_leaf`.
+    #[allow(dead_code)] // Convenience wrapper; the engine opens bounded scans.
     pub(crate) fn open_reverse(
         bm: Arc<Mutex<Bm>>,
         root: i32,
@@ -120,7 +121,6 @@ impl FieldIter {
                 record_length,
                 leaf: None,
                 index: 0,
-                reverse,
                 lower,
                 upper,
                 leaves_visited: 0,
@@ -169,7 +169,6 @@ impl FieldIter {
             record_length,
             leaf: Some(leaf),
             index,
-            reverse,
             lower,
             upper,
             leaves_visited: 1,
