@@ -1,4 +1,4 @@
-﻿# ProgramDB 阶段索引（STAGE-INDEX）
+# ProgramDB 阶段索引（STAGE-INDEX）
 
 日期：2026-12-06（Asia/Tokyo）
 状态：**生效**。本文件是 ProgramDB 路线（反汇编切片③）里 **L0 / L1 / L2 分层与编号的唯一权威索引**；
