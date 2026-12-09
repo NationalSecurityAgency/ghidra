@@ -130,3 +130,14 @@
 3. 索引流差分逐条相同（判据 5）；
 4. 证据同库（判据 6）；
 5. 内核侧新能力有 Rust 测试覆盖（正/反/范围/锚点/空表/越界），门禁 `check-header-exports.ps1` PASS。
+## 6. 实现记录（2026-12-10，T2/T3 完成）
+
+| 任务 | 主题 | 状态 | 内容 |
+| --- | --- | --- | --- |
+| T3 | 变长键的记录长度按 Java 规则算，不猜 | ✔ | `fieldnode.rs`：`inline_length` 对变长键改用 `full_record_length - key_length`（`fieldnode.rs` 内 `var_key_leaf` 分支），不再用“相邻 offset 相减”的定长近似；新测试 `var_key_leaf_reads_string_keys_and_inline_bodies` 钉住 `[key][record]` 紧凑排布 |
+| T2 | 反向与区间迭代 | ✔ | `field_iter.rs`：`open_bounded(bm, root, shape, record_length, lower, upper, reverse)`、`Verdict{Emit,Skip,Stop}`、`open`/`open_reverse` 改为薄封装；`engine.rs`：`raw_iter_open_range(table, lower, upper, reverse)` 与 `raw_iter_next_page` 的方向分支；`ffi_table.rs`：`gn_table_raw_iter_open_range`；门禁升到 208 条声明 |
+
+偏离记录：
+
+- **D1（区间扫描只对定长键开放）**：`engine.rs` 的 `raw_iter_open_*` 在 `bounds` 非空且键为变长形状时返回 `GN_E_ILLEGAL_ARG`（"raw-key bounds need a fixed-width key"）。理由：变长键的区间定位需要按 Java 的 key 比较语义做变长比较与游标回溯，而 M1 的验收目标是 npp/shell32 的索引表（0x33/0x36 都是定长），变长索引表（0x34）本来就要在 Java 侧跳过；先收窄语义，把变长键留到 M2。
+- **D2（导出面合并）**：计划里写的 `open_bounded`/`open_at` 两个导出没有各自拆出来，改由单个 `gn_table_raw_iter_open_range(table, min, min_len, min_flags, max, max_len, max_flags, direction, out_cursor)` 承担：`flags` 取 `0=无边界 / 1=含 / 2=不含`，方向字节必须与游标方向一致（否则 `GN_E_ILLEGAL_ARG`）。少一个导出、少一处方向错误面。
