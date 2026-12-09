@@ -2687,3 +2687,11 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 - 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
 - 不定义「n≥8 容忍口径」（与 `LS-4` 共用的那一项仍在 master 裁定）。
 - 不动 `l2/mem` 树；不合 master。
+
+---
+
+### 编号预留（2026-12-09，master 登记）
+
+master `decision-log.md` 的 **DA90 已被占用**：`LS-2` 收窄范围后立项（`master@24e4a748e8`，本分支尚未合入）。
+因此本分支登记册里的 DA90 / DA91 / DA92 在合入 master 时按本条与 `DA92` 的改号约定顺延为
+**DA91 / DA92 / DA93**；跨分支引用一律用 master 号，引用分支条目时写明「分支本地号 → master 号」。

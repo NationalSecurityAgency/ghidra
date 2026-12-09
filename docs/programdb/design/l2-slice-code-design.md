@@ -1,6 +1,8 @@
 # LS-code（`code` 片）切片设计
 
-状态：设计稿（不写实现，代码零改动）。日期：2026-12-07。worktree `d:\prog\github\ghidra-l2code`，分支 `l2/code`，基线 `master@459cd0dfc5`。
+状态：**设计稿 → M1 已落地**。范围按 master `DA90`（2026-12-09）**收窄**：片内 = `Instructions` / `Data` / `Comments`
+三主表（读写）+ `Prototypes` / `ContextTable`（**只读**解码依赖）；`Comment History` 出片为候选 `LS-2b`。
+设计 → 实现对照见 `docs/programdb/plans/2026-12-07-ls2-code-m1.md`。日期：2026-12-07（收窄更新 2026-12-09）。worktree `d:\prog\github\ghidra-l2code`，分支 `l2/code`，基线 `master@459cd0dfc5`。
 上游：`docs/programdb/design/l2-slice-code-survey.md`（摸底，代码为准；其中以「省多少秒」为目的的性能结论**不再作为立项依据**，只留作附录）、`l2-slice-memory.md` / `l2-slice-memory-design.md`（mem 模板）、`rust-core-boundary-contract.md`（D1–D4、O1–O5）、`STAGE-INDEX.md` §3–§4.1（LS 编号与 DA64/DA67）。
 
 标注约定：`[事实]` = 代码/文档可核对；`[推断]` = 由事实推出的设计判断；`[未定]` = 需要用户或实现方拍板。

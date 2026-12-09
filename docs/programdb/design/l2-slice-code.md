@@ -1,6 +1,8 @@
-﻿# `LS-2` 切片提案：code（`CodeManager` / Listing 记录）
+# `LS-2` 切片提案：code（`CodeManager` / Listing 记录）
 
-状态：**提案未立项**。进入判据见 `STAGE-INDEX.md` §3。§4（等价判据）与 §5（停车条件）已于
+状态：**已立项（master `DA90`，2026-12-09），范围收窄为三主表 + 两依赖表**——`Comment History` 出片为候选 `LS-2b`；
+收窄裁定表在 master 版 §0（本分支未合入，见 `decision-log.md` 末尾「编号预留」）。
+进入判据见 `STAGE-INDEX.md` §3。§4（等价判据）与 §5（停车条件）已于
 2026-12-08 定稿：结论是**不可判**，只能写失败形态 + 停车，判据落在 `-noanalysis` 基线等价上。
 
 本提案与 `l2-slice-index-filebytes.md`（`LS-4`）平级，同为 L2 的候选切片；两者互不包含，
