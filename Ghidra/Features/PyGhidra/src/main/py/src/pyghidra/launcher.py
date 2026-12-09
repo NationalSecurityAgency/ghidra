@@ -25,7 +25,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 from importlib.machinery import ModuleSpec
 from pathlib import Path
@@ -148,30 +147,23 @@ class _GhidraBundleFinder(importlib.machinery.PathFinder):
             self._state.active = False
 
 @contextlib.contextmanager
-def _plugin_lock():
+def _plugin_lock(settings_dir: Path):
     """
-    File lock for processing plugins
+    File lock for processing plugins in the given user settings directory
     """
     from java.io import RandomAccessFile # type:ignore @UnresolvedImport
-    path = Path(tempfile.gettempdir()) / "pyghidra_plugin_lock"
-    try:
-        # Python doesn't have a file lock except for unix systems
-        # so use the one available in Java instead of adding on
-        # a third party library
-        with RandomAccessFile(str(path), "rw") as fp:
-            lock = fp.getChannel().lock()
-            try:
-                yield
-            finally:
-                lock.release()
-    finally:
+    # The file is left in place when done. If it was deleted, a process still
+    # waiting on it and a process creating a new one could both hold the lock.
+    path = settings_dir / "pyghidra_plugin_lock"
+    # Python doesn't have a file lock except for unix systems
+    # so use the one available in Java instead of adding on
+    # a third party library
+    with RandomAccessFile(str(path), "rw") as fp:
+        lock = fp.getChannel().lock()
         try:
-            path.unlink()
-        except:
-            # if it fails it's ok
-            # another pyghidra process has the lock
-            # it will be removed by said process when done
-            pass
+            yield
+        finally:
+            lock.release()
 
 def _lastrun() -> Path:
 
@@ -495,13 +487,6 @@ class PyGhidraLauncher:
         Prepare registered plugins and initialize the Ghidra environment
         """
 
-        # import and create a temporary GhidraApplicationLayout this can be
-        # used without initializing Ghidra to obtain the correct Extension path
-        from ghidra import GhidraApplicationLayout
-        self._layout = GhidraApplicationLayout()
-
-
-
         # remove any old installed pyhidra extension
         # if left in place Ghidra will fail to start with a confusing
         # and unrelated error about the InterpreterConsole class not being found
@@ -563,7 +548,16 @@ class PyGhidraLauncher:
 
         try:
             self._setup_java(**jpype_kwargs)
-            with _plugin_lock():
+
+            # import and create a temporary GhidraApplicationLayout this can be
+            # used without initializing Ghidra to obtain the correct Extension path
+            from ghidra import GhidraApplicationLayout
+            self._layout = GhidraApplicationLayout()
+
+            # The plugins are installed in the user settings directory, so only
+            # processes using the same one need to wait for each other
+            settings_dir = Path(self._layout.getUserSettingsDir().getPath())
+            with _plugin_lock(settings_dir):
                 self._pre_launch_init()
             self._launch()
         except Exception as e:
