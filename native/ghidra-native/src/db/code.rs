@@ -118,6 +118,91 @@ pub(crate) fn decode_context(body: &[u8]) -> Result<Option<&[u8]>, ProjectError>
     Ok(text)
 }
 
+/// Write the `Instructions` body: `proto_id` (i32be) followed by `flags`.
+pub(crate) fn encode_instruction(
+    proto: i32,
+    flags: u8,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    if out.len() < 5 {
+        return Err(ProjectError::Malformed("instruction.out"));
+    }
+    out[..4].copy_from_slice(&proto.to_be_bytes());
+    out[4] = flags;
+    Ok(5)
+}
+
+/// Write the `Data` body: `datatype_id` (i64be).
+pub(crate) fn encode_data(datatype: i64, out: &mut [u8]) -> Result<usize, ProjectError> {
+    if out.len() < 8 {
+        return Err(ProjectError::Malformed("data.out"));
+    }
+    out[..8].copy_from_slice(&datatype.to_be_bytes());
+    Ok(8)
+}
+
+/// Field values for one `Comments` row; `None` is a null column, `Some(&[])`
+/// is an empty string. The wire format is the inverse of [`decode_comment`].
+pub(crate) struct CommentBody<'a> {
+    pub eol: Option<&'a [u8]>,
+    pub pre: Option<&'a [u8]>,
+    pub post: Option<&'a [u8]>,
+    pub plate: Option<&'a [u8]>,
+    pub repeatable: Option<&'a [u8]>,
+}
+
+/// Exact body length of a `Comments` row, validating the i32 length prefix.
+pub(crate) fn comment_body_len(fields: &CommentBody<'_>) -> Result<usize, ProjectError> {
+    let mut total = 0usize;
+    for blob in [
+        fields.eol,
+        fields.pre,
+        fields.post,
+        fields.plate,
+        fields.repeatable,
+    ] {
+        total += 4;
+        if let Some(bytes) = blob {
+            i32::try_from(bytes.len()).map_err(|_| ProjectError::Malformed("comment.len"))?;
+            total += bytes.len();
+        }
+    }
+    Ok(total)
+}
+
+/// Write the `Comments` body: five `STRING` fields, `-1` for null.
+pub(crate) fn encode_comment(
+    fields: &CommentBody<'_>,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = comment_body_len(fields)?;
+    if out.len() < need {
+        return Err(ProjectError::Malformed("comment.out"));
+    }
+    let mut at = 0usize;
+    for blob in [
+        fields.eol,
+        fields.pre,
+        fields.post,
+        fields.plate,
+        fields.repeatable,
+    ] {
+        match blob {
+            None => {
+                out[at..at + 4].copy_from_slice(&(-1i32).to_be_bytes());
+                at += 4;
+            }
+            Some(bytes) => {
+                out[at..at + 4].copy_from_slice(&(bytes.len() as i32).to_be_bytes());
+                at += 4;
+                out[at..at + bytes.len()].copy_from_slice(bytes);
+                at += bytes.len();
+            }
+        }
+    }
+    Ok(at)
+}
+
 pub(crate) struct PageEntry<'a> {
     pub key: i64,
     pub body: &'a [u8],
@@ -274,5 +359,63 @@ mod tests {
         assert_eq!((e[0].key, e[0].body), (10, &[1, 2, 3, 4, 5][..]));
         assert_eq!((e[1].key, e[1].body.len()), (20, 8));
         assert!(decode_page_entries(&page, 3).is_err());
+    }
+
+    // LS-2 code-M3: encoders. The expected bytes are what Java
+    // `db.DBRecord.write` produces for the same schema (big-endian ints,
+    // STRING = i32 len with -1 for null, BOOLEAN = one byte), captured via
+    // the `:DB` golden bodies already used by the decoders above.
+    const INST_BODY: &str = "0000002a40";
+    const INST_BODY_NEG: &str = "ffffffff80";
+    const DATA_BODY: &str = "0000000000001234";
+    const DATA_BODY_NEG: &str = "ffffffffffffffff";
+
+    #[test]
+    fn instruction_encodes_exact_java_bytes() {
+        let mut out = [0u8; 5];
+        assert_eq!(encode_instruction(42, 0x40, &mut out), Ok(5));
+        assert_eq!(out.to_vec(), hex(INST_BODY));
+        assert_eq!(encode_instruction(-1, 0x80, &mut out), Ok(5));
+        assert_eq!(out.to_vec(), hex(INST_BODY_NEG));
+        let mut small = [0u8; 4];
+        assert!(encode_instruction(1, 0, &mut small).is_err());
+    }
+
+    #[test]
+    fn data_encodes_exact_java_bytes() {
+        let mut out = [0u8; 8];
+        assert_eq!(encode_data(0x1234, &mut out), Ok(8));
+        assert_eq!(out.to_vec(), hex(DATA_BODY));
+        assert_eq!(encode_data(-1, &mut out), Ok(8));
+        assert_eq!(out.to_vec(), hex(DATA_BODY_NEG));
+        let mut small = [0u8; 7];
+        assert!(encode_data(1, &mut small).is_err());
+    }
+
+    #[test]
+    fn comment_encodes_the_decoded_golden_back() {
+        let src = CommentBody {
+            eol: None,
+            pre: Some(&[]),
+            post: Some("\u{4e2d}".as_bytes()),
+            plate: Some(&b"a"[..]),
+            repeatable: None,
+        };
+        let mut out = vec![0u8; comment_body_len(&src).unwrap()];
+        assert_eq!(encode_comment(&src, &mut out), Ok(out.len()));
+        assert_eq!(out, hex(COMMENT_BODY));
+    }
+
+    #[test]
+    fn comment_encoding_rejects_a_short_buffer() {
+        let src = CommentBody {
+            eol: Some(b"x"),
+            pre: None,
+            post: None,
+            plate: None,
+            repeatable: None,
+        };
+        let mut out = vec![0u8; comment_body_len(&src).unwrap() - 1];
+        assert!(encode_comment(&src, &mut out).is_err());
     }
 }
