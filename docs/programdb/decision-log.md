@@ -1,6 +1,6 @@
 # ProgramDB 决策日志
 
-> 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
+> 全局 DA 编号与反汇编切片共用：`DA0`–`DA10`、`DA18`–`DA21`、`DA23` 在 `docs/disassembly/decision-log.md`，`DA11`–`DA17`、`DA22`、`DA24` 散在 `docs/disassembly/review/HARDENING-REPORT.md`、`docs/disassembly/E2E-VALIDATION.md`、`docs/programdb/design/decision-input.md` 与 `docs/programdb/stage0-acceptance.md`（2026-12-11 出口评审核对；此前只写「见 docs/disassembly/decision-log.md」，与实际声明位置不符）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
 > 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA60 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
 

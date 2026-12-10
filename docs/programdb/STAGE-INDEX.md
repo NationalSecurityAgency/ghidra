@@ -174,6 +174,11 @@
 **不互替**：`UC-*` 是内核单元（按存储结构切），`LS-*` 是业务切片（按业务域切）。本表只登记编号、范围与当前状态；
 每片的前置与验收口径来源仍写在 §4 主表与该片的片设计文档里。
 
+> **阶段 A 出口评审（2026-12-11）**：`docs/programdb/L2-STAGE-A-EXIT-REVIEW.md`。
+> 结论（待用户追认）＝通过（有条件）：三片 `M3` 有记录且都有「无 JVM 可读」证据，债务已登记，
+> 门禁当场复跑全绿（头部 208=208、内核单测 533、无 JVM 比对 324/11,484+11,495/17+1 行）；
+> 五条未闭项进阶段 B 前复核；评审同时修掉 5 处失真文档（契约 §5 两行、roadmap 阶段 A 行、`decision-log` 编号指针、表注「末三行」）。
+
 | 编号 | 片（业务域） | 范围 | 当前状态 | 出处 / 片设计 |
 |---|---|---|---|---|
 | `LS-1` | **`MemoryManager`**（实为 `MemoryMapDB`）/ `ghidra.program.database.mem` | ① `MemoryBlockDB` 的块字节平面（`getBytes` / `putBytes` / `getByte` / `putByte`）；② `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks` 两张表，含 `MemoryMapDBAdapter` 的块行编解码与地址→字节映射）；③ 子块载体（`Buffer` / `FileBytes` / `Uninitialized` 等）的读写原语 | **已立项；M1 + M1b 已交付（2026-12-07，`l1/mem`）**：M1 = 只读路径 + 开关 + 回退计数；M1b = `FileBytes` 子块读走 original 链（写过的层不路由）。语料闸门实测 **served=61 / nativeBytes=8,566,392 B / 受测读路径覆盖率 100.00 %（nativeBytes ÷ bytesRead）/ fallbackWarnings=0 / 两档 8 块 sha256 零差异**（`docs/programdb/evidence/l1-mem/20261207-filebytes-native-gate/`）；M1c 写路径差分 3 例、M2-lite 双向读回 3 例已合入 master（`c135ceed55` / 合并 `b681987aa8`）；**M3 已完成（2026-12-08，DA79）**：D7 trace（`3f59f73d11`）、记录级差分（`3e3247d064`）、双向读回（`dae1e289aa`）、所有权审计（无第二写者；T2/P 若由 Rust 直写表必须回灌 Java 的 `modCount`）、D1/D2/D5/D6 测试、无 JVM 读库证据（`4bd99a58df`，三张表 324 行与 Java 逐字节相同） | `docs/programdb/design/l2-slice-memory.md`（范围 `:25-43`、阶段 `:103-128`、M2 与探针见 `l2-slice-memory-design.md` §10，**骨架未落地**）；M1b 小节 `l2-slice-memory-design.md:100-133`（含实测 §9.1，`:120-133`）；内核半侧依赖 `UC-C1`（`rust-core-boundary-contract.md:132-133`） |
