@@ -74,6 +74,20 @@
 **再比内核计数**（记下锚定时的内核值，二者任一变化即判过期）。这样不改 `Table.modCount` 的既有语义，
 也不引入新的写者可见状态，且只在内核真的开始写表之后才起作用（今天内核不写表，回灌是零风险铺垫）。
 
+**实现面勘察（2026-12-11，第三轮）：计数器不用新建**
+
+- 生产引擎里**已经有一枚每次写都自增的计数**：`Engine.view_epoch`（`db/btree/engine.rs:63`）。
+  `put_body_observed_in`（`engine.rs:923-927`）与 `delete_key_in`（`engine.rs:1419-1422`）在**入口**就
+  `engine.view_epoch = engine.view_epoch.wrapping_add(1)`，注释写明「一次失败的写也可能已经碰过页」。
+- 因此 T2 不需要新字段、也不需要在三个写入口各埋一次自增：`table_mod_count(table)` =
+  `known_table_cell(table)`（`engine.rs:359`）→ 锁住 `Engine` → 读 `view_epoch`。一次 `put` 无论内部
+  分裂几次都只进一次 `put_body_observed_in`，计数天然是「一次调用一次」，正是 `Table.modCount` 的口径。
+- **语义取舍（写进 DA）**：`view_epoch` 在失败写时也自增，所以回灌计数会**偏保守**——失败的写也会
+  让 Java 判页过期。方向是安全的（宁可多失效一次，不可漏失效），且与引擎自己的视图失效规则一致；
+  若将来要精确，再在 Ok 分支补一枚独立计数，接口不变。
+- 落地清单随之收缩为三处：`engine.rs` 加 `pub(crate) fn table_mod_count(table) -> Result<u64, i32>`；
+  `ffi_table.rs` 加 `gn_table_mod_count(table, out: *mut i64) -> i32`；`NativeTableStorage.compareModCount()`
+  双比。**测试构建里的扁平引擎没有页缓存**，其 `table_mod_count` 返回 `Ok(0)` 即可（集成测试走生产引擎）。
 **实现面勘察（2026-12-11，第二轮）**
 
 - `native/ghidra-native/src/db/table.rs` 有两套实现：`#[cfg(test)]` 的扁平引擎（`TableData { rows, fixed_length, bmgr, root }`，见 `:241-251`）与生产侧的 B+ 树引擎。**计数器不能加在扁平引擎的 `TableData` 上**——那只服务单测，生产读写走 `with_table`(`:364`) / `table_cell`(`:350`) 返回的 `Arc<Mutex<TableData>>`，而生产实现的 `TableData` 在 `db/btree/` 下。

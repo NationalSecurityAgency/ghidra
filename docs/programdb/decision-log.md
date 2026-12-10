@@ -3673,3 +3673,11 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - **验证**：`cargo test --offline` 537 + 9 套集成全绿（新增 4 组：跨 span 写、`FileBytes` 段按 `chain_base` 重定位、拒绝 `Uninitialized`、参数拒绝与零长合法）；`check-header-exports.ps1` 209=209 PASS。
 - **债务状态**：`gn_mem_put_into` 从「无 ABI」变成「有 ABI、无 Java 调用方」；§11.10 的 T1 行据此改写，
 - **量测（沿用既有探针）**：DA68 §10.1/§10.4 的探针已在 npp import + 打开上量过 `MemoryBlockDB.putByte/putBytes`：**0 次 / 0 B**（8.5 MB 语料与全分析的 98 MB 写入都在 `ChainedBuffer` 链级）。按计划 §0 的停车条件 1，T1 的「Java 接线」不立项，只保留 ABI；第二消费者（T5 增量镜像）出现时再接。债务本身不关闭。
+
+## DA114 `LS-1` 债务 T2：回灌复用引擎的 `view_epoch`，不新建计数（2026-12-11）
+
+- **决定**：T2 的「内核变更计数」直接读 `Engine.view_epoch`，不新增 `TableState.mod_count`。
+- **依据**：`put_body_observed_in`（`native/ghidra-native/src/db/btree/engine.rs:923-927`）与 `delete_key_in`（`:1419-1422`）在入口就自增 `view_epoch`，注释写明「失败的写也可能已碰过页」；一次 `put` 只进一次，天然是「一次调用一次」的口径，与 `Table.modCount` 对齐。
+- **取舍**：计数偏保守——失败的写也让 Java 判页过期。方向安全（漏失效才是 bug），与引擎自己的视图失效规则同源；要精确时再在 Ok 分支补独立计数，ABI 不变。
+- **落地面**：`engine::table_mod_count(table) -> Result<u64, i32>`（锁 `Engine` 读 `view_epoch`）→ `gn_table_mod_count(table, out *mut i64) -> i32` → `NativeTableStorage.compareModCount()` 在 Java 计数之外再比内核计数。测试构建的扁平引擎返回 `Ok(0)`（无页缓存，集成测试走生产引擎）。
+- **状态**：设计与落地点已定，代码未写。
