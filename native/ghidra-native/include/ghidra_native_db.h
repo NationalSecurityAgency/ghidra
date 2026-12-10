@@ -1225,6 +1225,31 @@ GN_API int32_t gn_code_data_decode(const uint8_t *body, int32_t body_len,
 GN_API int32_t gn_code_comment_decode(const uint8_t *body, int32_t body_len,
                                       gn_code_comment_fields *out);
 
+/* LS-2 code-M3-4: the same row-body contract for `Prototypes`
+ * (BINARY | LONG | BOOLEAN) and `ContextTable` (STRING). Offsets are relative
+ * to the body start; len == -1 means a null column. */
+typedef struct gn_code_proto_fields {
+    int32_t bytes_off, bytes_len;
+    int64_t address;
+    uint8_t in_delay_slot;
+    uint8_t pad[7];
+} gn_code_proto_fields;
+
+typedef struct gn_code_context_fields {
+    int32_t off, len;
+    int32_t pad;
+} gn_code_context_fields;
+
+GN_API int32_t gn_code_proto_encode(const uint8_t *bytes, int32_t bytes_len,
+                                    int64_t address, uint8_t in_delay_slot,
+                                    uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_proto_decode(const uint8_t *body, int32_t body_len,
+                                    gn_code_proto_fields *out);
+GN_API int32_t gn_code_context_encode(const uint8_t *text, int32_t text_len,
+                                      uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_context_decode(const uint8_t *body, int32_t body_len,
+                                      gn_code_context_fields *out);
+
 /* LS-4 M1 (2026-12-09): reading an index backing table through the kernel.
  *
  * An index table's key is an `IndexField` - the indexed value followed by the

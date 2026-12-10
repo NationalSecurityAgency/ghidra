@@ -81,6 +81,26 @@ pub struct GnCodeCommentFields {
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+/// LS-2 code-M3-4: decoded `Prototypes` body; `bytes_len == -1` is a null blob.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnCodeProtoFields {
+    pub bytes_off: i32,
+    pub bytes_len: i32,
+    pub address: i64,
+    pub in_delay_slot: u8,
+    pub pad: [u8; 7],
+}
+
+/// LS-2 code-M3-4: decoded `ContextTable` body; `len == -1` is null.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnCodeContextFields {
+    pub off: i32,
+    pub len: i32,
+    pub pad: i32,
+}
+
 use super::code;
 use super::table::{self, Bounds, Direction};
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
@@ -1831,6 +1851,150 @@ pub extern "C" fn gn_code_comment_decode(
                 repeat_off,
                 repeat_len,
             };
+        }
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_proto_encode(
+    bytes: *const u8,
+    bytes_len: i32,
+    address: i64,
+    in_delay_slot: u8,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let blob = match blob_arg(bytes, bytes_len, "null prototype bytes") {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let need = match code::prototype_body_len(blob) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Prototypes", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Prototypes: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_prototype(blob, address, in_delay_slot != 0, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Prototypes", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_proto_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnCodeProtoFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let (bytes, address, in_delay_slot) = match code::decode_prototype(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Prototypes", error),
+        };
+        let (bytes_off, bytes_len) = blob_slice(src, bytes);
+        unsafe {
+            *out = GnCodeProtoFields {
+                bytes_off,
+                bytes_len,
+                address,
+                in_delay_slot: u8::from(in_delay_slot),
+                pad: [0; 7],
+            };
+        }
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_context_encode(
+    text: *const u8,
+    text_len: i32,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let blob = match blob_arg(text, text_len, "null context bytes") {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let need = match code::context_body_len(blob) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("ContextTable", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code ContextTable: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_context(blob, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("ContextTable", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_context_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnCodeContextFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let text = match code::decode_context(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("ContextTable", error),
+        };
+        let (off, len) = blob_slice(src, text);
+        unsafe {
+            *out = GnCodeContextFields { off, len, pad: 0 };
         }
         GN_OK
     })
