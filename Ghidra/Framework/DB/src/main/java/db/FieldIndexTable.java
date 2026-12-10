@@ -191,11 +191,9 @@ public class FieldIndexTable extends IndexTable {
 			NativeIndexFieldIterator.recordUnsupported(columnId(), "variable_length");
 			return null;
 		}
-		// A start value is a position, not a bound, and a backward start needs a cursor
-		// that can step against its own direction: both stay on Java in M1.
-		if (startField != null || !before) {
-			NativeIndexFieldIterator.recordUnsupported(columnId(),
-				startField != null ? "start_field" : "backward_start");
+		// A start value is a position, not a bound: it stays on Java.
+		if (startField != null) {
+			NativeIndexFieldIterator.recordUnsupported(columnId(), "start_field");
 			return null;
 		}
 		try {
@@ -203,10 +201,11 @@ public class FieldIndexTable extends IndexTable {
 			byte keyType = indexKeyType.getFieldType();
 			int schemaVersion = indexTable.getSchema().getVersion();
 			int rootBufferId = indexTable.getRootBufferId();
-			NativeIndexFieldIterator.CursorOpener opener = (lower, lowerFlags, upper, upperFlags) ->
-					NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType, schemaVersion,
-						new byte[0], lower, lowerFlags, upper, upperFlags, false);
-			return new NativeIndexFieldIterator(indexKeyType, opener, range[0], range[1]);
+			NativeIndexFieldIterator.CursorOpener opener = (lower, lowerFlags, upper, upperFlags,
+					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
+						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
+						descending);
+			return new NativeIndexFieldIterator(indexKeyType, opener, range[0], range[1], before);
 		}
 		catch (RuntimeException e) {
 			// The switch is on but the kernel cannot serve this table: count it and let

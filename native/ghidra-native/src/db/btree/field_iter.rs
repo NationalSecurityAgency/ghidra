@@ -85,7 +85,7 @@ impl FieldIter {
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
-        Self::open_bounded(bm, root, shape, record_length, KeyOrder::Unsigned, None, None, false)
+        Self::open_bounded(bm, root, shape, record_length, KeyOrder::unsigned(), None, None, false)
     }
 
     /// Descend to the rightmost leaf of `root` for a backward scan, mirroring
@@ -97,7 +97,7 @@ impl FieldIter {
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
-        Self::open_bounded(bm, root, shape, record_length, KeyOrder::Unsigned, None, None, true)
+        Self::open_bounded(bm, root, shape, record_length, KeyOrder::unsigned(), None, None, true)
     }
 
     /// Open a scan over the keys `lower`/`upper` admit, landing on the leaf that holds
@@ -752,7 +752,7 @@ mod tests {
             root,
             KeyShape::Fixed(9),
             0,
-            KeyOrder::Unsigned,
+            KeyOrder::unsigned(),
             Some(KeyBound {
                 key: vec![0x1f; 9],
                 inclusive: true,
@@ -782,7 +782,7 @@ mod tests {
             root,
             KeyShape::Fixed(9),
             0,
-            KeyOrder::Unsigned,
+            KeyOrder::unsigned(),
             None,
             Some(KeyBound {
                 key: vec![0x30; 9],
@@ -825,7 +825,7 @@ mod tests {
             root,
             KeyShape::Fixed(9),
             0,
-            KeyOrder::Unsigned,
+            KeyOrder::unsigned(),
             Some(KeyBound {
                 key: vec![0x0f; 9],
                 inclusive: true,
@@ -856,7 +856,7 @@ mod tests {
             root,
             KeyShape::Var { pk_len: None },
             0,
-            KeyOrder::Unsigned,
+            KeyOrder::unsigned(),
             Some(KeyBound {
                 key: b"m".to_vec(),
                 inclusive: true,

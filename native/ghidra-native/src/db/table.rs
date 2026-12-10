@@ -40,45 +40,78 @@ pub(crate) struct Bounds {
 /// signed integer column runs `-50, -7, 0, 40`. Plain unsigned byte order instead
 /// sorts every negative value above every non-negative one, so comparing signed
 /// keys bytewise would find the wrong leaf and the wrong first entry.
+///
+/// An index key is `[indexed value][primary key]`, and each component keeps its
+/// own Java semantics: `IndexField(Long, Long)` sorts twice as a signed `long`
+/// while `IndexField(Boolean, Long)` sorts an unsigned flag byte followed by a
+/// signed `long`. Sign-flipping only the first byte therefore got every component
+/// after the first wrong (DA103 item D8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum KeyOrder {
-    /// Unsigned byte order: strings, bytes, booleans, addresses.
-    Unsigned,
-    /// Signed two's-complement order for the leading integer value.
-    Signed,
+pub(crate) struct KeyOrder {
+    /// `(width, signed)` of each leading component, in key order. Bytes past the
+    /// last component compare unsigned, which is how a variable-length string
+    /// component and any trailing byte behave.
+    components: &'static [(usize, bool)],
 }
 
 impl KeyOrder {
-    /// The order of an encoded key type: the integer families sort numerically,
-    /// every other family sorts as unsigned bytes.
-    pub(crate) fn for_key_type(key_type: u8) -> Self {
+    /// Plain byte order, for keys with no integer component.
+    pub(crate) const fn unsigned() -> Self {
+        Self { components: &[] }
+    }
+
+    /// The order of an encoded key type (§7.3).
+    pub(crate) const fn for_key_type(key_type: u8) -> Self {
         match key_type {
-            0x03 | 0x33 => KeyOrder::Signed,
-            _ => KeyOrder::Unsigned,
+            // ByteField: one unsigned byte.
+            0x00 => Self { components: &[(1, false)] },
+            // LongField: one signed long.
+            0x03 => Self { components: &[(8, true)] },
+            // IndexField(Long, Long): signed value, signed record id.
+            0x33 => Self { components: &[(8, true), (8, true)] },
+            // IndexField(Boolean, Long): unsigned flag, signed record id.
+            0x36 => Self { components: &[(1, false), (8, true)] },
+            _ => Self::unsigned(),
         }
     }
 }
 
 /// Compare two encoded keys the way the b-tree orders them.
 ///
-/// Only the first byte of the leading value is sign-flipped; the remaining bytes of
-/// that value and the primary-key suffix stay unsigned, which is exactly the order
-/// the index field's comparator produces.
+/// Each leading component compares with its own signedness; anything after the
+/// last declared component (a string tail, a terminator) compares unsigned.
 pub(crate) fn compare_keys(left: &[u8], right: &[u8], order: KeyOrder) -> std::cmp::Ordering {
-    if order == KeyOrder::Signed {
-        if let (Some(left_first), Some(right_first)) = (left.first(), right.first()) {
-            let flipped_left = left_first ^ 0x80;
-            let flipped_right = right_first ^ 0x80;
-            if flipped_left != flipped_right {
-                return flipped_left.cmp(&flipped_right);
-            }
-            let left_rest = left.get(1..).unwrap_or(&[]);
-            let right_rest = right.get(1..).unwrap_or(&[]);
-            return left_rest.cmp(right_rest);
+    let mut offset = 0;
+    for &(width, signed) in order.components {
+        let end = offset + width;
+        let (left_part, right_part) = match (left.get(offset..end), right.get(offset..end)) {
+            (Some(left_part), Some(right_part)) => (left_part, right_part),
+            // A key too short for the declared layout falls back to byte order.
+            _ => break,
+        };
+        let ordering = compare_component(left_part, right_part, signed);
+        if ordering != std::cmp::Ordering::Equal {
+            return ordering;
         }
+        offset = end;
+    }
+    left.get(offset..)
+        .unwrap_or(&[])
+        .cmp(right.get(offset..).unwrap_or(&[]))
+}
+
+/// Compare one key component: unsigned bytes, or two's-complement order by
+/// sign-flipping the component's first byte.
+fn compare_component(left: &[u8], right: &[u8], signed: bool) -> std::cmp::Ordering {
+    if !signed {
         return left.cmp(right);
     }
-    left.cmp(right)
+    match (left.first(), right.first()) {
+        (Some(left_first), Some(right_first)) => (left_first ^ 0x80)
+            .cmp(&(right_first ^ 0x80))
+            .then_with(|| left.get(1..).unwrap_or(&[]).cmp(right.get(1..).unwrap_or(&[]))),
+        _ => left.cmp(right),
+    }
 }
 
 /// One side of a raw-key range: `inclusive` decides whether a key equal to `key`
@@ -907,3 +940,72 @@ pub(crate) use memory::*;
 
 #[cfg(not(any(test, feature = "test-table-engine")))]
 pub(crate) use crate::db::btree::engine::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cmp::Ordering;
+
+    fn long(value: i64) -> Vec<u8> {
+        value.to_be_bytes().to_vec()
+    }
+
+    fn index_key(indexed: i64, primary: i64) -> Vec<u8> {
+        let mut key = long(indexed);
+        key.extend(long(primary));
+        key
+    }
+
+    /// DA103 D8: the primary-key suffix of an `IndexField(Long, Long)` key orders
+    /// numerically too, so a negative record id sorts below a positive one.
+    #[test]
+    fn index_key_orders_both_components_signed() {
+        let order = KeyOrder::for_key_type(0x33);
+        assert_eq!(
+            compare_keys(&index_key(5, -2), &index_key(5, 1), order),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_keys(&index_key(-9, 0), &index_key(5, 0), order),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_keys(&index_key(5, -2), &index_key(5, -2), order),
+            Ordering::Equal
+        );
+    }
+
+    /// `IndexField(Boolean, Long)` keys are one unsigned flag byte followed by a
+    /// signed record id: the flag must not be sign-flipped and the id must be.
+    #[test]
+    fn boolean_index_key_orders_flag_unsigned_and_id_signed() {
+        let order = KeyOrder::for_key_type(0x36);
+        let flag = |value: u8, primary: i64| {
+            let mut key = vec![value];
+            key.extend(long(primary));
+            key
+        };
+        assert_eq!(compare_keys(&flag(0, 7), &flag(1, -7), order), Ordering::Less);
+        assert_eq!(compare_keys(&flag(1, -3), &flag(0, 4), order), Ordering::Greater);
+        assert_eq!(
+            compare_keys(&flag(1, -7), &flag(1, 0), order),
+            Ordering::Less
+        );
+    }
+
+    /// A `LongField` key is a single signed component.
+    #[test]
+    fn long_key_orders_signed() {
+        let order = KeyOrder::for_key_type(0x03);
+        assert_eq!(compare_keys(&long(-1), &long(0), order), Ordering::Less);
+        assert_eq!(compare_keys(&long(i64::MIN), &long(i64::MAX), order), Ordering::Less);
+    }
+
+    /// Families without integer components keep plain byte order.
+    #[test]
+    fn string_key_orders_unsigned() {
+        let order = KeyOrder::for_key_type(0x04);
+        assert_eq!(compare_keys(b"abc", b"abd", order), Ordering::Less);
+        assert_eq!(compare_keys(b"ab", b"abc", order), Ordering::Less);
+    }
+}
