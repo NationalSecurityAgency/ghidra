@@ -208,10 +208,24 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
   5. **索引流差分**：同一 `AddressSetView` 下，索引字段序列与主键序列逐条相同（新判据，
      因 §1.1 证明 `M1` 的真实成本在索引 backing table，不在两表行读）。
   6. **证据同库**：`dbdump --verify` 的 oracle 首行须记 `bytes`/`fnv`/`sha256`，且与被核库一致；
-- 进度（2026-12-10，`LS-4` `M1`）：判据 1 与判据 5 已由内核行流满足 —— `notepad++.exe` 65,371 行、
-  `shell32.dll` 327,515 行，`fallbackWarnings = 0`；有界区间（`min`/`max`）经 `KeyOrder::Signed` 由内核服务，
-  地址端点 51,854 / 251,284 行逐列一致（`evidence/ls4-m1/20261210-index-stream/`）。
-  仍在 `M2`：反向 Java 绑定、`startField` 位置起点、变长键边界、复合键主键分量的符号翻转（契约 §10.1 第 7 条）。
+- 进度（2026-12-10 收口，`LS-4` `M1`）：
+  - **判据 1 / 5**：双语料行流差分门禁 `PASS` —— `notepad++.exe` 54 表 / 46 列 / 65,371 行、
+    `shell32.dll` 72 表 / 64 列 / 327,515 行，`fallback=0`、`mismatch=0`、`servedRows>0`
+    （`evidence/ls4-m1/20261210-index-stream/{npp-m2,shell32-m2}/`）。有界区间（`min`/`max`）与反向起点
+    已由内核服务，`D8`（复合键主键分量符号翻转）已兑现（`DA104`）。
+  - **判据 2**：双引擎 `dbdump --digest` 两表摘要 17/17 `SAME`（`evidence/l2-mem/20261209-n8/SUMMARY.md`）。
+  - **判据 3**：G6 护栏 `PASS` —— 端到端 −1.584 s / −0.68 %（限 6 s / 10 %）。
+  - **判据 4**：`getBaseAddresses(forceRead=false)` 的缓存语义**未测**（`ADDRESS MAP` 只有 3 行，`recordCount`
+    变化路径在 `-noanalysis` 工程里不出现）；记 debt，不记通过。
+  - **判据 6**：`dbdump --verify` oracle 首行 `bytes`/`fnv`/`sha256` 与被核库同库（`DA102` 第五节）。
+  - **不迁移（2026-12-10 定）**：
+    - `startField` 位置起点：带 `startField` 的 `Table.indexFieldIterator(min,max,startField,before,col)`
+      重载（`Table.java:2084`）**全仓无调用点**（`AddressIndexKeyIterator` 7 处全为 4 参；`Features` 用的是
+      `indexFieldIterator(min,max,before,col)` 与 `indexIterator(col,start,end,atStart)`）。保留 Java 回退即可。
+    - 变长索引键（`0x34`）：**两侧同拒** —— `FieldIndexTable.java:252-254` 与 `:301-303` 自身抛
+      `UnsupportedOperationException("Due to potential truncation issues…")`，`IndexField.java:206-207`
+      对变长 `setBinaryData` 也抛。内核若支持即超出 Java 语义，会破坏「两侧同拒」的等价，故不迁。
+      门禁里的 8 / 10 列就是这批（`refused=8/10`、`mismatch=0`）。
      跨库对拍一律无效 —— 键含墙钟值的表（`Composite Data Types#8`、`Enumeration Data Types#5`）
      两次导入之间必然不同，`dbdump` 会拒绝而不是报 `FAIL`（`LS-4` M1 Task 8，2026-12-10）。
 
@@ -239,6 +253,9 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
   3. **索引 backing table 的 reader 无法在不开第二写者的前提下打开（>0 张 `0x33`/`0x34` 表仍
      `unsupported`）→ 停**，先补内核 reader（§8-①）。这是 2026-12-09 替换上一版第 3 条的新条件：
      上一版第 3 条以「层化副本双写」为前提，而该前提已被证伪（§3③）。
+     **加注（2026-12-10）**：`0x33`/`0x36` 已是 0 张 `unsupported`（46/46、72/72 表 `reader=ok`）；
+     `0x34` 的 8 / 10 列是 **Java 自身拒绝**（`FieldIndexTable.java:252-254`），属「两侧同拒」，
+     **不触发**本条 —— 否则本条会把「与 Java 等价」误判成「内核缺口」。
 - **不带病推进**：`M1` 判据 2 不成立（摘要不一致）时不得进入 `M2`。
 
 ## 6. 前置状态（按 `STAGE-INDEX.md` §3 六条）

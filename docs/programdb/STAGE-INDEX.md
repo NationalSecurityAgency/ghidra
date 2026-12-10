@@ -46,7 +46,7 @@
 | `LS-1` | **L2 业务切片编号**（片表见 §4.1；DA67 立项） | `MemoryManager`（实为 `MemoryMapDB`）/ `ghidra.program.database.mem`：`MemoryBlockDB` 的块字节平面 + `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks`） | 片设计 `docs/programdb/design/l2-slice-memory.md:1`、`:103-128`；`decision-log.md` DA67 |
 | `LS-2` | L2 业务切片编号 | `Listing` / `program.database.CodeManager`（**提案 2026-12-08；DA87 立项已作废，2026-12-09 DA89**） | `decision-log.md` DA67；排序理由见 §4 第 3 行 |
 | `LS-3` | L2 业务切片编号 | `SymbolTable` / `program.database.SymbolManager`（**提案，2026-12-08，DA81**；范围与前置见片设计 §1/§3） | `decision-log.md` DA81；片设计 `docs/programdb/design/l2-slice-symbol-design.md` |
-| `LS-4` | L2 业务切片编号 | 索引表（`Address Map` + 地址迭代器）与 `FileBytes` 行的迁移（**提案，2026-12-08；未立项**，对应 §4 第 1 行；前置 ①②③④⑤ 于 2026-12-09 `l2/mem` 合并入 master 后均满足，立项与发号待 master 裁决） | 片设计 `docs/programdb/design/l2-slice-index-filebytes.md`；契约条款 `rust-core-boundary-contract.md` §10.1 |
+| `LS-4` | L2 业务切片编号 | 索引表（`Address Map` + 地址迭代器）与 `FileBytes` 行的迁移（**已立项：`DA101`，2026-12-09；`M1` 只读路径 2026-12-10 验收**。本单元格原写「提案，2026-12-08；未立项」且「立项与发号待 master 裁决」，与 §4.1 片表的「已立项（DA101）」自相矛盾，2026-12-10 收口时以 §4.1 为准改正；前置 ①②③④⑤ 均满足，剩余项与「不迁移」清单见片设计 §4.1） | 片设计 `docs/programdb/design/l2-slice-index-filebytes.md`；契约条款 `rust-core-boundary-contract.md` §10.1 |
 | `LS-1-M1` / `LS-1-M2` / `LS-1-M3` | **片内阶段**（只对 LS 片有效；片内文档简写 `M1/M2/M3`） | `M1` = 只读路径 / `M2` = 写路径 / `M3` = 表所有权（待 `UC-C2`）。**片不算完成直到 `M3` 落地**（见 §3 末段） | `docs/programdb/design/l2-slice-memory.md:8`、`:103-128`；`decision-log.md` DA67 |
 | `GR-C1`…`GR-C9` | 证据治理检查项（性能测量治理清单 §2） | C1 测量出处可追溯 / C2 插桩槽名与调用路径归属 / C3 跨配置跨轮不可相加 / C4 体积字节计数不是时间 / C5 分母与单位一致 / C6 热路径内联计时扰动 / C7 单次单对点估计 / C8 子槽闭环与残余不改名 / C9 百分比、上限与替代成本 | `docs/programdb/evidence/PERF-MEASUREMENT-GOVERNANCE-CHECKLIST.md:35`、`:44`、`:53`、`:62`、`:71`、`:80`、`:89`、`:98`、`:107`（原文只写 `C1`…`C9`，`GR-` 前缀由本表定义） |
 | `CC-C0`…`CC-C4` | 消费侧实施阶段（消费迁移方案 §6） | C0 = 窗口方案 P0 定价与键迭代占比 / C1 = P1 只读游标 + 64 KiB 租约窗口 / C2 = P2 批量写 + 叶内合并 / C3 = P3 第一个消费者接入（键模式）/ C4 = 第二个消费者（R3/R4/R5） | `docs/programdb/design/consumer-migration-plan.md:351-357`（表头 `:351`，C0 `:353`、C1 `:354`、C2 `:355`、C3 `:356`、C4 `:357`） |
@@ -128,7 +128,7 @@
 > 已裁定：`MemoryBlockDB` **整体归 §4.1 `LS-1`**（含字节读路径），本行只留「索引表 + `FileBytes` 行的迁移」；
 > 原文其余字句（排序理由、前置、验收口径来源各列）逐字保留。
 >
-> **更新（2026-12-08）**：§4 第 1 行已立为 **`LS-4`**（提案，**未立项**，见 §4.1）。
+> **更新（2026-12-08）**：§4 第 1 行已立为 **`LS-4`**（提案，**未立项**，见 §4.1）。（2026-12-10 追记：`LS-4` 已按 `DA101` 立项、`M1` 只读路径已验收；此句的「未立项」作废，以 §2/§4.1 为准。）
 > 前置 ①（`L2-b` 语义裁决）按 DA66/DA64 已收编为「范围收窄依据」，不再作否决依据；
 > 其要求的「每片语义清单」已按 §3 第 4 条在片设计 `design/l2-slice-index-filebytes.md` §3 现写（字段级）。
 > 前置 ③（契约 L2 条款）已写入 `rust-core-boundary-contract.md` §10.1。

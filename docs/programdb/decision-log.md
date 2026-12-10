@@ -3299,3 +3299,51 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 
 - 开关仍默认关；`.gbf` 布局、ABI 仍 append-only（本轮只改 Java 与既有导出语义）。
 - `DA103` 的收益结论不变：端到端 −0.68% 属噪声，产品载体仍是 `Symbols#1` 反向扫描。
+---
+
+## `DA-待定` `LS-4` `M1` 收口验收：只读行流达标，两项定「不迁移」（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10「按顺序开始」＝先收口、再归因测量）　**DA 号**：**待发号**（草稿按 `DA105` 预留）
+**状态**：`M1` 只读路径验收通过（判据 1/2/3/5/6），判据 4 记 debt；`startField` 与变长键（`0x34`）**不迁移**
+
+### 一、验收结论
+
+`LS-4` `M1` 的五条可测判据都有结论（判据 4 未测，如实记账）：
+
+| 判据 | 结论 | 证据 |
+| --- | --- | --- |
+| 1 开关关纯 Java / 开时 `servedRows>0` 且 `fallbackWarnings=0` | ✔ | 双语料门禁 `fallback=0` |
+| 2 双引擎两表摘要一致 | ✔ | `evidence/l2-mem/20261209-n8/SUMMARY.md` 17/17 `SAME` |
+| 3 G6 护栏不退化 | ✔ | 端到端 −1.584 s / −0.68 %（限 6 s / 10 %） |
+| 4 `getBaseAddresses(forceRead=false)` 缓存语义 | ✘ 未测 | `ADDRESS MAP` 3 行，`-noanalysis` 不触发重读 |
+| 5 索引流差分逐条相同 | ✔ | 65,371 / 327,515 行，`mismatch=0` |
+| 6 证据同库（`bytes`/`fnv`/`sha256`） | ✔ | `DA102` 第五节 |
+
+### 二、两项「不迁移」（本轮新定，均以调用点/Java 自身行为为据）
+
+1. **`startField` 位置起点**：`Table.indexFieldIterator(min,max,startField,before,col)`
+   （`Ghidra/Framework/DB/src/main/java/db/Table.java:2084`）全仓无调用点 —— `AddressIndexKeyIterator`
+   的 7 处调用全为 4 参（`min,max,before,col`），`Features` 侧用 `indexFieldIterator(min,max,before,col)`
+   （`FunctionsTable.java:97`）与 `indexIterator(col,start,end,atStart)`（VT 各 adapter）。
+   ⇒ 内核不实现，保留 Java 回退（无人触发）。
+2. **变长索引键（`0x34`）**：`FieldIndexTable.java:252-254` 与 `:301-303` 自身抛
+   `UnsupportedOperationException("Due to potential truncation issues, operation not permitted on variable length fields")`；
+   `IndexField.java:206-207` 对变长 `setBinaryData` 抛 `IllegalFieldAccessException`。
+   门禁里 8 / 10 列正是这批，两侧同拒。⇒ 内核不迁；迁了会从「同拒」变成「内核多给行」，制造 mismatch。
+
+### 三、台账修正（本次一并改）
+
+- `STAGE-INDEX.md` §2 `LS-4` 行原写「**提案，2026-12-08；未立项**……立项与发号待 master 裁决」，
+  与 §4.1 片表「**已立项（2026-12-10，`DA101`）**」自相矛盾 —— 以 §4.1 为准改正。
+- 片设计 §4.1 进度行原写「仍在 `M2`：反向 Java 绑定、`startField`、变长键边界、主键分量符号翻转」，
+  四项里三项已落地（`DA104`），改为逐判据状态 + 「不迁移」清单。
+- 片设计 §5 停车条件第 3 条按字面「`0x33`/`0x34` 仍 `unsupported` → 停」会因 `0x34` 误停，加注说明
+  「`0x34` 两侧同拒，不触发」。
+- 契约 §10.1 第 7 条尾句、第 8 条回退清单与反向遍历口径同步到 `M2` 实测。
+
+### 四、不改变什么
+
+- 开关仍默认关；`.gbf` 布局与 ABI 仍 append-only；索引 backing table 仍只由 Java 写。
+- `DA103`/`DA104` 的收益结论不变：索引读在端到端是噪声，产品收益不成立。
+- 本次不授权 `M2` 写路径开工；下一步是「导入时间归因测量」，再据数据选下一片。

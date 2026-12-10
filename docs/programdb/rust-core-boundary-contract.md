@@ -312,15 +312,15 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 把游标摆到区间首行之前；缺了这条语义，每个 keyRange 都会被吃掉最后一行并从此返回空流。
 换向的实现是「以最后发出的键为**排他锚点**重开游标」，因此**会重发中间行**（`servedRows` 可明显大于行数，
 并计 `turnarounds`）——本迭代器不是可随机游走的全序游标，调用方只应单向消费。
-`startField` 与变长索引（`0x34`）仍留 Java（`unsupportedIterators`）。
+`startField` 仍留 Java（带 `startField` 的 `indexFieldIterator` 重载全仓无调用点，见片设计 §4.1「不迁移」）；变长索引（`0x34`）**两侧同拒** —— `FieldIndexTable.java:252-254`/`:301-303` 自身抛 `UnsupportedOperationException`，内核不迁，迁了即超出 Java 语义。
 
 8. **Java 侧行流开关**（2026-12-10 追加，`LS-4` `M1`）：属性 `ghidra.db.nativeL2IndexRow.enabled`
    （默认关，进程内一次性读取）；开时 `db.FieldIndexTable` 的三个 `indexIterator` 重载先试内核，
-   **变长索引（`0x34`）、`start` 起点与 `before=false` 的反向起点**记 `unsupportedIterators` 后回 Java；`min`/`max` 边界自 2026-12-10 起由内核区间游标服务。
+   **变长索引（`0x34`）与 `start` 起点**记 `unsupportedIterators` 后回 Java（`0x34` 与 Java 同拒）；`min`/`max` 边界与 `before=false` 的反向起点自 2026-12-10 起由内核区间游标服务。
    计数义务：`servedRows`（内核给出的索引项）、`unsupportedIterators`、`fallbackWarnings`（开关开却回退，
    门禁要求为 0）、`deleteRefused`。原生行流**只读**：`delete()` 记 `deleteRefused` 后抛
-   `UnsupportedOperationException`；反向遍历（`hasPrevious`/`previous`）在 Java 侧不可用，抛
-   `UnsupportedOperationException`（内核能力已有；`M2` 起该绑定已落地，见下方 2026-12-10 第四轮追加）。
+   `UnsupportedOperationException`；反向遍历（`hasPrevious`/`previous`）自 `M2` 起由内核服务（换向实现见 2026-12-10 第四轮追加），
+   Java 侧不再抛 `UnsupportedOperationException`；`delete()` 仍只读并计 `deleteRefused`。
 
 **内核不得**
 
