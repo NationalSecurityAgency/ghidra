@@ -428,3 +428,7 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 
 四笔的共同判据沿用 DA104/DA105 的「先量真实路径，再决定做不做」；本轮不再新增
 未量测的迁移。
+
+> **更正（同日复核）**：上表 T1 行的证据列写成了 `docs/programdb/evidence/ls1-t1/`，该目录并不存在——
+> T1 的证据是 DA68 §10.4 的既有探针读数（`putByte/putBytes` 在目标语料上 0 次 / 0 B），
+> 不是一份新的证据目录。
