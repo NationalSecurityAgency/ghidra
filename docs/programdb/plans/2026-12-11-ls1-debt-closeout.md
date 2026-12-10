@@ -74,6 +74,11 @@
 **再比内核计数**（记下锚定时的内核值，二者任一变化即判过期）。这样不改 `Table.modCount` 的既有语义，
 也不引入新的写者可见状态，且只在内核真的开始写表之后才起作用（今天内核不写表，回灌是零风险铺垫）。
 
+**实现面勘察（2026-12-11，第二轮）**
+
+- `native/ghidra-native/src/db/table.rs` 有两套实现：`#[cfg(test)]` 的扁平引擎（`TableData { rows, fixed_length, bmgr, root }`，见 `:241-251`）与生产侧的 B+ 树引擎。**计数器不能加在扁平引擎的 `TableData` 上**——那只服务单测，生产读写走 `with_table`(`:364`) / `table_cell`(`:350`) 返回的 `Arc<Mutex<TableData>>`，而生产实现的 `TableData` 在 `db/btree/` 下。
+- 句柄布局是 `slot << 32 | generation`（`:275`），槽位号不复用；因此计数必须挂在**槽位**（`TableSlot`）而不是 `TableData`，否则表被关闭再打开（Java 侧 `IndexTable` 的 record-view 契约正是这么做的）计数会归零，`NativeTableStorage` 会把旧页当成新页。
+- 另一条路是「按 `(bmgr, root)` 记账」——`ROOT_ROWS`(`:288`) 已经这么做了，理由同样是关闭后重开。但 `Table.modCount` 的语义是「这张表的 Java 侧变更数」，跨重开保留更接近它，我选槽位，并在 `gn_table_close` 时不清理（`dispose` 才清）。
 **验证口径（待做）**：内核写一行 → `compareModCount()` 必须判过期；Java 写一行 → 仍然判过期（既有用例不回归）；
 两者都不写 → 不判过期（缓存仍然生效）。
 
