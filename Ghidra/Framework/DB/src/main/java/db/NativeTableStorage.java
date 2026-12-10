@@ -801,6 +801,32 @@ final class NativeTableStorage implements TableStorage {
 		}
 	}
 
+	/**
+	 * Mutations the kernel reports for this table (LS-1 T2).
+	 *
+	 * <p>
+	 * A kernel-side write never moves {@link Table#modCount}, so a decoded page could
+	 * be served from a counter that never saw it. The kernel counts a failed write too,
+	 * which over-invalidates a page rather than serving a stale one. Returns 0 without a
+	 * native table, so a test-only storage is inert.
+	 *
+	 * @return the kernel's mutation count, or 0 when there is nothing to ask
+	 */
+	long kernelModCount() {
+		if (tableHandle == 0 || lib == null) {
+			return 0;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment out = arena.allocate(ValueLayout.JAVA_LONG);
+			int rc = (int) lib.modCountH.invokeExact(tableHandle, out);
+			return rc == 0 ? out.get(ValueLayout.JAVA_LONG, 0) : 0;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeTableStorage.class, "gn_table_mod_count failed", t);
+			return 0;
+		}
+	}
+
 	private static MethodHandle bind(SymbolLookup symbols, String name, FunctionDescriptor desc) {
 		return Linker.nativeLinker()
 				.downcallHandle(symbols.find(name)
@@ -1571,6 +1597,7 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle openH;
 		final MethodHandle closeH;
 		final MethodHandle disposeH;
+		final MethodHandle modCountH;
 		final MethodHandle getH;
 		final MethodHandle putH;
 		final MethodHandle hasH;
@@ -1615,6 +1642,7 @@ final class NativeTableStorage implements TableStorage {
 				FunctionDescriptor.of(i32, i64, i32, u8, i32, ptr, i32, ptr));
 			this.closeH = bind(lib, "gn_table_close", FunctionDescriptor.of(i32, i64));
 			this.disposeH = bind(lib, "gn_table_dispose", FunctionDescriptor.of(i32, i64));
+			this.modCountH = bind(lib, "gn_table_mod_count", FunctionDescriptor.of(i32, i64, ptr));
 			this.getH = bind(lib, "gn_table_get",
 				FunctionDescriptor.of(i32, i64, i64, ptr, i32, ptr, ptr));
 			this.putH = bind(lib, "gn_table_put",
@@ -1771,6 +1799,13 @@ final class NativeTableStorage implements TableStorage {
 		 * page and the native cursor has to be re-anchored (design §5.6).
 		 */
 		private int expectedModCount;
+
+		/**
+		 * Kernel mutation count observed at the same moment. A kernel-side write moves
+		 * this and not {@link Table#modCount}, so a page anchored while the kernel was
+		 * quiet has to be re-decoded when the kernel has written since (LS-1 T2).
+		 */
+		private long expectedKernelModCount;
 
 		/**
 		 * Task 14d (F1): step back inside the page already decoded instead of
@@ -2023,7 +2058,9 @@ final class NativeTableStorage implements TableStorage {
 		 */
 		private boolean tableChanged() {
 			Table table = storage.owner;
-			return table != null && expectedModCount != table.modCount;
+			return table != null
+					&& (expectedModCount != table.modCount
+							|| expectedKernelModCount != storage.kernelModCount());
 		}
 
 		/** Re-anchor exclusively at the current Java entry after a stale page. */
@@ -2343,7 +2380,7 @@ final class NativeTableStorage implements TableStorage {
 				pageCapacity = nextCapacity(pageCapacity,
 					scratch.length.get(ValueLayout.JAVA_INT, 0), openExport);
 				fetchPage(direction);
-				expectedModCount = modCount();
+				anchorModCounts();
 				return;
 			}
 			check(storage.lib, rc, openExport);
@@ -2357,7 +2394,7 @@ final class NativeTableStorage implements TableStorage {
 				scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, direction);
 			// Snapshot the generation this page belongs to, so the next advance can
 			// tell a live page from one a same-table write invalidated (design §5.6).
-			expectedModCount = modCount();
+			anchorModCounts();
 		}
 
 		/**
@@ -2409,7 +2446,7 @@ final class NativeTableStorage implements TableStorage {
 				decodePage(page, scratch.length.get(ValueLayout.JAVA_INT, 0),
 					scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 					scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0, direction);
-				expectedModCount = modCount();
+				anchorModCounts();
 				return;
 			}
 		}
@@ -2468,9 +2505,15 @@ final class NativeTableStorage implements TableStorage {
 				anchoredInclusive = inclusive;
 				forwardDone = false;
 				reverseDone = false;
-				expectedModCount = modCount();
+				anchorModCounts();
 				return;
 			}
+		}
+
+		/** Record both counts for the page about to be anchored. */
+		private void anchorModCounts() {
+			expectedModCount = modCount();
+			expectedKernelModCount = storage.kernelModCount();
 		}
 
 		/** {@link Table#modCount} of the owning table; 0 without an owner. */
@@ -2515,7 +2558,7 @@ final class NativeTableStorage implements TableStorage {
 				// same-table write after this point forces a relocation on the next
 				// advance (design §5.6).
 				anchoredPage = false;
-				expectedModCount = modCount();
+				anchorModCounts();
 				return;
 			}
 		}
