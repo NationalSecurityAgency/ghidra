@@ -1,4 +1,4 @@
-//! Pure row-body decoders for the LS-2 `code` slice (M1, read-only).
+﻿//! Pure row-body decoders for the LS-2 `code` slice (M1, read-only).
 //!
 //! A body is exactly the `DBRecord.write` byte string for the table schema:
 //! big-endian integers, `STRING`/`BINARY` = `i32 len (-1 = null) | bytes`, and
@@ -201,6 +201,77 @@ pub(crate) fn encode_comment(
         }
     }
     Ok(at)
+}
+
+/// `Prototypes` body length: BINARY bytes, i64be address, one byte boolean.
+pub(crate) fn prototype_body_len(bytes: Option<&[u8]>) -> Result<usize, ProjectError> {
+    let mut total = 4 + 8 + 1;
+    if let Some(b) = bytes {
+        i32::try_from(b.len()).map_err(|_| ProjectError::Malformed("prototype.len"))?;
+        total += b.len();
+    }
+    Ok(total)
+}
+
+/// Write the `Prototypes` body; the inverse of [`decode_prototype`].
+pub(crate) fn encode_prototype(
+    bytes: Option<&[u8]>,
+    address: i64,
+    in_delay_slot: bool,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = prototype_body_len(bytes)?;
+    if out.len() < need {
+        return Err(ProjectError::Malformed("prototype.out"));
+    }
+    let mut at = 0usize;
+    match bytes {
+        None => {
+            out[..4].copy_from_slice(&(-1i32).to_be_bytes());
+            at = 4;
+        }
+        Some(b) => {
+            out[..4].copy_from_slice(&(b.len() as i32).to_be_bytes());
+            out[4..4 + b.len()].copy_from_slice(b);
+            at = 4 + b.len();
+        }
+    }
+    out[at..at + 8].copy_from_slice(&address.to_be_bytes());
+    at += 8;
+    out[at] = u8::from(in_delay_slot);
+    Ok(at + 1)
+}
+
+/// `ContextTable` body length: one STRING field.
+pub(crate) fn context_body_len(text: Option<&[u8]>) -> Result<usize, ProjectError> {
+    let mut total = 4;
+    if let Some(b) = text {
+        i32::try_from(b.len()).map_err(|_| ProjectError::Malformed("context.len"))?;
+        total += b.len();
+    }
+    Ok(total)
+}
+
+/// Write the `ContextTable` body; the inverse of [`decode_context`].
+pub(crate) fn encode_context(
+    text: Option<&[u8]>,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = context_body_len(text)?;
+    if out.len() < need {
+        return Err(ProjectError::Malformed("context.out"));
+    }
+    match text {
+        None => {
+            out[..4].copy_from_slice(&(-1i32).to_be_bytes());
+            Ok(4)
+        }
+        Some(b) => {
+            out[..4].copy_from_slice(&(b.len() as i32).to_be_bytes());
+            out[4..4 + b.len()].copy_from_slice(b);
+            Ok(4 + b.len())
+        }
+    }
 }
 
 pub(crate) struct PageEntry<'a> {
@@ -417,5 +488,36 @@ mod tests {
         };
         let mut out = vec![0u8; comment_body_len(&src).unwrap() - 1];
         assert!(encode_comment(&src, &mut out).is_err());
+    }
+
+    // LS-2 code-M3-4: `Prototypes` / `ContextTable` encoders, pinned to the
+    // same Java-captured bodies the decoders above use.
+    #[test]
+    fn prototype_encodes_real_java_bytes() {
+        let mut out = [0u8; 15];
+        assert_eq!(
+            encode_prototype(Some(&[0xDE, 0xAD]), 0x1000, true, &mut out),
+            Ok(15)
+        );
+        assert_eq!(out.to_vec(), hex(PROTO_BODY));
+        assert_eq!(encode_prototype(None, 0, false, &mut out), Ok(13));
+        assert_eq!(out[..13].to_vec(), hex(PROTO_NULL_BODY));
+        let mut small = [0u8; 14];
+        assert!(encode_prototype(Some(&[0xDE, 0xAD]), 0, false, &mut small).is_err());
+    }
+
+    #[test]
+    fn context_encodes_real_java_bytes() {
+        let mut out = [0u8; 7];
+        assert_eq!(encode_context(Some(b"abc"), &mut out), Ok(7));
+        assert_eq!(out.to_vec(), hex(CONTEXT_TEXT_BODY));
+        assert_eq!(encode_context(None, &mut out), Ok(4));
+        assert_eq!(out[..4].to_vec(), hex(CONTEXT_NULL_BODY));
+        assert_eq!(encode_context(Some(&[]), &mut out), Ok(4));
+        assert_eq!(out[..4].to_vec(), hex(CONTEXT_EMPTY_BODY));
+        assert_eq!(encode_context(Some("\u{4e2d}".as_bytes()), &mut out), Ok(7));
+        assert_eq!(out.to_vec(), hex(CONTEXT_UTF8_BODY));
+        let mut small = [0u8; 6];
+        assert!(encode_context(Some(b"abc"), &mut small).is_err());
     }
 }
