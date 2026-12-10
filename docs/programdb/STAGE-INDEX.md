@@ -286,3 +286,7 @@ L2 各片**并行开发时各占一个 worktree 与一条分支**，不共用工
 master（`D:\prog\github\ghidra`）只留跨片决策文档，不放任何一片的在制品。
 
 > **`l2/code` 合并记录（2026-12-09，DA94 / DA97）**：`l2/code` 先合入 master 的 `DA85`–`DA88` 与 shell32 基线（`DA94`，方向是 master → 分支），分支自有决策经两次改号定为 `DA91`–`DA93`；`shell32.dll` 的 `-noanalysis` 基线已在分支树复跑通过（六表 `SAME`、`verdict=PASS`），证据 `evidence/l2-baseline/20261209-l2code-shell32/`。随后 `l2/code` 整体合入 master（**`DA97`**，合并提交 `5a8f15a87e`），分支两条原 `DA-待定` 发号为 `DA95`/`DA96`；master 上已复跑同一语料基线，六表摘要与分支证据逐行相同（`evidence/l2-baseline/20261209-master-merge-shell32/`）。§4.1 的状态单元格仍只在 master 上改。
+
+> **LS-1 收口（2026-12-11）**：§11.10 四笔债务已全部收口——`gn_mem_put_into` 落地（DA113）、
+> 增量镜像机制就位默认关闭（DA117）、`rebuild` 与字段键表按收益判据停车（DA116/DA115）。
+> 见片设计 §11.11。

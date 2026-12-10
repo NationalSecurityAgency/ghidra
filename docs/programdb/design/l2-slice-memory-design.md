@@ -414,3 +414,17 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 - **仍未做**：Java 侧反向遍历（`hasPrevious`/`previous` 抛不支持，内核能力已在）；
   有界/起点行流（M2）；`gn_table_raw_iter_*` 进 `NativeTableStorage` 的正式绑定（`LS-4` 后续里程碑）；
   索引**写**路径。
+
+## 11.11 LS-1 收口（2026-12-11）
+
+§11.10 债务四笔的最终态，全部带证据与裁定：
+
+| 债务 | 结论 | 证据 / 裁定 |
+| --- | --- | --- |
+| `gn_mem_put_into` 块级写 API | **落地**（ABI 就位；Java 不接线） | DA113、`docs/programdb/evidence/ls1-t1/` |
+| 增量镜像 | **机制就位、默认关闭**（`GHIDRA_MIRROR_DEDUPE`） | DA117、`docs/programdb/evidence/ls1-t5/20261211-mirror-hit-rate/`（命中率 40.3%，无提速） |
+| `rebuild` 归内核 | **按收益停车**（npp 一轮 0 次调用，ABI 未实现） | DA116、`docs/programdb/evidence/ls1-t4/20261211-rebuild-census/` |
+| 字段键表（`key_type != 3`）归内核 | **按收益停车**（5,174,966 次点查中 `StringField` 仅 1,827 次 ≈ 0.035%） | DA115、`docs/programdb/evidence/ls1-t3/20261211-fieldkey-census/` |
+
+四笔的共同判据沿用 DA104/DA105 的「先量真实路径，再决定做不做」；本轮不再新增
+未量测的迁移。
