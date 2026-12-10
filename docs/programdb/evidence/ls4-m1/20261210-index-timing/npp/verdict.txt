@@ -1,0 +1,6 @@
+result=PASS
+exit=0
+wallSeconds=13.524
+TOTALS mode=OFF columns=37 initMedianMs=1.365 scanMedianMs=102.436 rows=51854   (IndexStreamTiming.java:194)
+TOTALS mode=ON columns=37 initMedianMs=0.955 scanMedianMs=45.570 rows=51854   (IndexStreamTiming.java:195)
+VERDICT rowsEqual=true columns=37 servedOn=311124 fallbackOn=0 unsupportedOn=0   (IndexStreamTiming.java:199)

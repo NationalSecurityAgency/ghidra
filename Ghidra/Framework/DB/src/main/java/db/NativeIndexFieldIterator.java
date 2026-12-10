@@ -49,6 +49,13 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	private static final AtomicLong FALLBACK_WARNINGS = new AtomicLong();
 	private static final AtomicLong DELETE_REFUSED = new AtomicLong();
 
+	// 拒绝明细：分析周期里到底哪些表/列、因为哪一条规则没被服务。只读诊断用，
+	// 不改变任何语义；`unsupportedBreakdown()` 返回按次数降序的前若干行。
+	private static final java.util.concurrent.ConcurrentHashMap<String, AtomicLong> UNSUPPORTED_REASONS =
+		new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.concurrent.ConcurrentHashMap<String, AtomicLong> UNSUPPORTED_COLUMNS =
+		new java.util.concurrent.ConcurrentHashMap<>();
+
 	/**
 	 * @return true when the native index-row path is switched on
 	 */
@@ -73,11 +80,40 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	}
 
 	/**
-	 * Count an iterator the native path cannot serve. This is a narrowing, not a
-	 * failure: the caller still gets its full stream from Java.
+	 * Counts an iterator the native path cannot serve, with the column and the rule
+	 * that declined it. This is a narrowing, not a failure: the caller still gets
+	 * its full stream from Java.
+	 * @param id table and column, for the breakdown
+	 * @param reason the rule that declined it
 	 */
-	public static void recordUnsupported() {
+	public static void recordUnsupported(String id, String reason) {
 		UNSUPPORTED_ITERATORS.incrementAndGet();
+		UNSUPPORTED_REASONS.computeIfAbsent(reason, k -> new AtomicLong()).incrementAndGet();
+		UNSUPPORTED_COLUMNS.computeIfAbsent(id + " reason=" + reason, k -> new AtomicLong())
+			.incrementAndGet();
+	}
+
+	/**
+	 * @return the refusal reasons and columns, highest count first, one per line
+	 */
+	public static String unsupportedBreakdown() {
+		StringBuilder out = new StringBuilder();
+		appendByCount(out, "REASON", UNSUPPORTED_REASONS);
+		appendByCount(out, "COLUMN", UNSUPPORTED_COLUMNS);
+		return out.toString();
+	}
+
+	private static void appendByCount(StringBuilder out, String kind,
+			java.util.concurrent.ConcurrentHashMap<String, AtomicLong> counts) {
+		counts.entrySet()
+				.stream()
+				.sorted((a, b) -> Long.compare(b.getValue().get(), a.getValue().get()))
+				.forEach(e -> out.append(kind)
+						.append(' ')
+						.append(e.getKey())
+						.append(" count=")
+						.append(e.getValue())
+						.append('\n'));
 	}
 
 	static void recordFallback() {

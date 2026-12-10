@@ -176,6 +176,10 @@ public class FieldIndexTable extends IndexTable {
 	 * @return native iterator, or null to fall back to Java
 	 * @throws IOException if the kernel refuses the scan
 	 */
+	private String columnId() {
+		return indexTable.getName() + "#" + indexColumn;
+	}
+
 	private DBFieldIterator nativeIndexIterator(Field minField, Field maxField, Field startField,
 			boolean before) throws IOException {
 		if (!NativeIndexFieldIterator.isEnabled()) {
@@ -184,13 +188,14 @@ public class FieldIndexTable extends IndexTable {
 		// A variable-length indexed value (0x34) has no fixed-width key, so the kernel
 		// cannot place a bound on it yet: count it and leave the scan to Java.
 		if (indexKeyType.isVariableLength()) {
-			NativeIndexFieldIterator.recordUnsupported();
+			NativeIndexFieldIterator.recordUnsupported(columnId(), "variable_length");
 			return null;
 		}
 		// A start value is a position, not a bound, and a backward start needs a cursor
 		// that can step against its own direction: both stay on Java in M1.
 		if (startField != null || !before) {
-			NativeIndexFieldIterator.recordUnsupported();
+			NativeIndexFieldIterator.recordUnsupported(columnId(),
+				startField != null ? "start_field" : "backward_start");
 			return null;
 		}
 		try {
