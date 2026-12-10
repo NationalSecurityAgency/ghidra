@@ -48,6 +48,12 @@ fn next_file_id() -> i64 {
 }
 
 /// Map a [`std::io::Error`] onto [`GbfError::Io`].
+/// Whether the incremental mirror may skip byte-identical rewrites: opt-in
+/// only, since it saved no import time on the reference corpus.
+fn mirror_dedupe_enabled() -> bool {
+    std::env::var_os("GHIDRA_MIRROR_DEDUPE").is_some()
+}
+
 /// FNV-1a signature of a payload: equal signatures mean "same bytes as the
 /// last write at this offset", which is what the incremental mirror skips on.
 fn payload_sig(bytes: &[u8]) -> (usize, u64) {
@@ -61,6 +67,8 @@ fn payload_sig(bytes: &[u8]) -> (usize, u64) {
 
 /// Payload rewrites the incremental mirror skipped (T5 evidence counter).
 static MIRROR_SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static MIRROR_WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static MIRROR_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Read the skip counter, for the cycle harness.
 #[no_mangle]
@@ -111,6 +119,11 @@ pub struct BufferFile {
     /// File length as this instance knows it, kept in step with writes and
     /// truncations.  A payload is only skippable while it lies inside it.
     file_len: u64,
+    /// True when the incremental mirror may skip rewrites (LS-1 T5).  Off by
+    /// default: the mechanism was measured at a 40.3% hit rate but bought no
+    /// import time, so it stays an opt-in tool for I/O-bound hosts
+    /// (`GHIDRA_MIRROR_DEDUPE=1`).
+    mirror_dedupe: bool,
     #[cfg(test)]
     sync_fail_at: Option<usize>,
     #[cfg(test)]
@@ -157,6 +170,7 @@ impl BufferFile {
             buffer_count: 0,
             mirrored: std::collections::HashMap::new(),
             file_len: 0,
+            mirror_dedupe: mirror_dedupe_enabled(),
             read_only: false,
             closed: false,
             temporary: true,
@@ -199,6 +213,7 @@ impl BufferFile {
             read_only,
             mirrored: std::collections::HashMap::new(),
             file_len,
+            mirror_dedupe: mirror_dedupe_enabled(),
             closed: false,
             temporary: false,
             param_order: None,
@@ -721,7 +736,7 @@ impl BufferFile {
             f.stream_position().map_err(io_err)?
         };
         let sig = payload_sig(bytes);
-        let inside = offset + bytes.len() as u64 <= self.file_len;
+        let inside = self.mirror_dedupe && offset + bytes.len() as u64 <= self.file_len;
         if inside && self.mirrored.get(&offset) == Some(&sig) {
             let skipped = MIRROR_SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             if skipped % 20000 == 0 {
@@ -742,6 +757,18 @@ impl BufferFile {
             f.write_all(bytes).map_err(io_err)?;
         }
         self.mirrored.insert(offset, sig);
+        // Tally every 20,000 real writes: writes, skips and the hit rate.
+        let writes = MIRROR_WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        MIRROR_BYTES.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        if writes % 20000 == 0 {
+            let skips = MIRROR_SKIPS.load(std::sync::atomic::Ordering::Relaxed);
+            let total = MIRROR_BYTES.load(std::sync::atomic::Ordering::Relaxed);
+            let rate = skips as f64 / (skips + writes) as f64 * 100.0;
+            eprintln!(
+                "[MIRROR] writes={} skips={} hit={:.1}pct bytes={}",
+                writes, skips, rate, total
+            );
+        }
         self.file_len = self.file_len.max(offset + bytes.len() as u64);
         Ok(())
     }
