@@ -3293,3 +3293,73 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
 - 不改 `STAGE-INDEX.md` 状态单元格。
 - 不动 `l2/mem` 树；不动 master 工作树（结束时复核分支仍为 `master`、`git status` 与开始时相同）。
+
+## DA107 `l2/code`：三主表行编解码归内核（code-M3 第一批）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`（HEAD `5b74dd1bb7` 起，未 push）
+**状态**：已落库。关闭 M3-1a/1b/2a/2b/3a/3b 的「三主表」部分；M3 整体**未完成**（清单见 §五）。
+
+### 一、口径（本批唯一解释，供 owner 复核）
+
+- **归内核**：`Instructions`/`Data`/`Comments` 行体的字节布局、字段顺序、null(-1)/空串(0)、UTF-8、
+  i32/i64 大端、变长前缀。编解码各只有一份实现（`native/ghidra-native/src/db/code.rs`）。
+- **留 Java**：`Schema`/`DBRecord` 公开对象与字段访问。理由是它们属 §4.1 要求保留的公开面；
+  壳只按 schema 列序把字段值搬进 ABI，不再知道字节布局。这是本批对「schema 所有权」的最小解释，
+  不含把 `Schema` 对象本身迁入 Rust；后者需另立设计。
+- **写路径不动**：仍只有 `Table.putRecord` → `putNativeRecord` → `NativeTableStorage.put` →
+  `gn_table_put`；`gn_code_*_put/delete` 仍为 0。
+- **开关**：`-Dghidra.db.nativeCodeRowCodec.enabled`（默认 false）。关闭时 `rowCodec == null`，
+  走 `DBRecordCodec`，字节与现行为相同。
+
+### 二、实现
+
+1. `code.rs`：新增 `encode_instruction`/`encode_data`/`encode_comment`/`comment_body_len`，
+   与既有 `decode_*` 互逆；4 个 golden 单测。
+2. ABI：只追加 6 个导出——`gn_code_inst_encode`/`gn_code_data_encode`/`gn_code_comment_encode`、
+   `gn_code_inst_decode`/`gn_code_data_decode`/`gn_code_comment_decode`，并新增
+   `gn_code_comment_fields` 结构（5 对 offset/len）。头 30 声明 = 30 导出。
+3. `db.NativeCodeRowCodec`：三张 schema 精确匹配（键名 + 列名 + 列类型 + 非稀疏），把
+   `DBRecord` 的字段值搬进 ABI 并回填；记录 `encodes/decodes` 路径计数。
+4. `NativeTableStorage`：`put` 先试 `rowCodec.encode`，否则 `DBRecordCodec.encode`；
+   四个解码点统一进 `decodeBody`（内核或 Java 唯一兜底）。窗口路径的堆段先拷入线程内本地段
+   （FFM 拒绝堆段跨界）。
+5. 事务/事件/undo 仍在 Java；`endTransaction(false)`/`undo()`/`redo()` 后由 DA106 的重绑定路径恢复可读。
+
+### 三、门禁与证据
+
+- **字节等价**（权威 = `DBRecord.write`）：Instructions 30 组、Data 5 组、Comments 25 组
+  （null/空串/UTF-8/4000 字符），内核输出与 Java 输出逐字节相同（`db.NativeCodeRowCodecTest`）。
+- **写后双路径可读**：同一提交内三表各写一行，`Table.getRecord`（内核解码）与 `NativeCodeView`
+  读回一致。
+- **回滚/undo/redo 可读**：`endTransaction(false)` 后已提交行仍在、未提交行消失；`undo()` 删除、
+  `redo()` 恢复，三个阶段视图重绑后均可读，`ClosedException` 0 次。
+- **静态门禁 10 → 13**：新增 `table-put-routes-code-rowcodec`、
+  `rowcodec-single-decode-dispatch`（Java 解码点必须恰好 1 个）、
+  `rowcodec-single-boundary`（code 包不得直连 codec/新导出）；三项均做真实形态变异体红测。
+- 证据目录：`docs/programdb/evidence/l2-code/20261211-code-m3-rowcodec/`。
+
+### 四、为什么不是第二写路径
+
+M2 回退的是「adapter 侧新建 `gn_code_*_put`」。本批编码器挂在 `NativeTableStorage.put` 的
+**唯一**写路径上，调用后仍由同一条 `gn_table_put` 落盘并维护 `rootBufferId`/`recordCount`/
+`maximumKey`；没有新的写原语，也没有绕开 `Table` 账目。M2 的 `code-no-write-exports` 仍为 0。
+
+### 五、M3 未完成清单
+
+| # | 状态 | 说明 |
+|---|---|---|
+| M3-1a/1b/2a/2b/3a/3b | 完成 | 三主表行编解码与事务边界用例 |
+| M3-4 | 未开始 | `Prototypes`/`ContextTable` 行所有权 + 键分配；C3/C4 已关账 |
+| M3-5 | 阻塞 | mem M3 未开工（地址空间视图） |
+| M3-6 | 阻塞 | mem M3 + 三路归并循环依赖 |
+| M3-7 | 阻塞 | mem 写事件时机未冻结 |
+| M3-8 | 待裁决 | `Property Map - Lengths` 共享属性表方案 |
+| M3-9 | 待裁决 | `CommentHistory` 建议留 Java，需 owner 确认 |
+| M3-10 | 未开始 | 交叉打开矩阵；C4 已关账 |
+| M3-11 | 未开始 | 契约 L2 条款与 ABI 补全 |
+
+### 六、不改变什么
+
+- 不动 `l2/mem` 树；不动 master 工作树（`D:\prog\github\ghidra`）。
+- 不改 `STAGE-INDEX.md` 状态单元格（状态列只在 master 改）。
+- 不 push。

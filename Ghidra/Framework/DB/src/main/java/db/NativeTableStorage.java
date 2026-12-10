@@ -441,6 +441,10 @@ final class NativeTableStorage implements TableStorage {
 		this.windowReadEnabled = isWindowReadEnabled();
 		this.recordViewEnabled = isRecordViewEnabled();
 		this.rowCodec = NativeCodeRowCodec.forSchema(schema);
+		if (rowCodec != null) {
+			Msg.debug(NativeTableStorage.class, "code-M3 native row codec ACTIVE table=" +
+				(owner == null ? "?" : owner.getName()) + " kind=" + rowCodec.kind());
+		}
 	}
 
 	/* ==================== selection (design §5.2, §8) ==================== */

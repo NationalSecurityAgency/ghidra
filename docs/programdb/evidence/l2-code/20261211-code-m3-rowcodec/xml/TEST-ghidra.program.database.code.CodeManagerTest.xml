@@ -1,0 +1,394 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.code.CodeManagerTest" tests="40" skipped="0" failures="0" errors="0" timestamp="2026-12-10T17:35:38.037Z" hostname="WZQ" time="11.147">
+  <properties/>
+  <testcase name="testCreateArrayPointersWithSomeNullsDoesntBail" classname="ghidra.program.database.code.CodeManagerTest" time="4.993"/>
+  <testcase name="testGetDataBefore" classname="ghidra.program.database.code.CodeManagerTest" time="0.152"/>
+  <testcase name="testClearProperties" classname="ghidra.program.database.code.CodeManagerTest" time="0.154"/>
+  <testcase name="testGetCommentHistory" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testCreatePointerDataType" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testBasicFlowOverrideRedisassembly" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testNoFlowRedisassembly" classname="ghidra.program.database.code.CodeManagerTest" time="0.164"/>
+  <testcase name="testCreateInstruction" classname="ghidra.program.database.code.CodeManagerTest" time="0.163"/>
+  <testcase name="testClear" classname="ghidra.program.database.code.CodeManagerTest" time="0.157"/>
+  <testcase name="testCompositeDataComments" classname="ghidra.program.database.code.CodeManagerTest" time="0.142"/>
+  <testcase name="testGetDataAfterAtEnd" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testGetInstructionsStartingAt" classname="ghidra.program.database.code.CodeManagerTest" time="0.157"/>
+  <testcase name="testGetInstructionBefore" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testRemoveBlock" classname="ghidra.program.database.code.CodeManagerTest" time="0.141"/>
+  <testcase name="testGetCodeUnitBefore" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testGetFirstUndefinedData" classname="ghidra.program.database.code.CodeManagerTest" time="0.172"/>
+  <testcase name="testGetUndefinedDataAfter" classname="ghidra.program.database.code.CodeManagerTest" time="0.172"/>
+  <testcase name="testGetPropertyMap" classname="ghidra.program.database.code.CodeManagerTest" time="0.142"/>
+  <testcase name="testIsUndefined" classname="ghidra.program.database.code.CodeManagerTest" time="0.157"/>
+  <testcase name="testGetInstructionContaining" classname="ghidra.program.database.code.CodeManagerTest" time="0.142"/>
+  <testcase name="testInstruction" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testGetInstructionsBackwards" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testGetCodeUnitAfter" classname="ghidra.program.database.code.CodeManagerTest" time="0.155"/>
+  <testcase name="testCodeUnitComments" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testGetUndefinedDataBefore" classname="ghidra.program.database.code.CodeManagerTest" time="0.158"/>
+  <testcase name="testClearComments" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <testcase name="testGetDataAfter" classname="ghidra.program.database.code.CodeManagerTest" time="0.167"/>
+  <testcase name="testCreateData" classname="ghidra.program.database.code.CodeManagerTest" time="0.169"/>
+  <testcase name="testGetDataBefore2" classname="ghidra.program.database.code.CodeManagerTest" time="0.171"/>
+  <testcase name="testGetUndefinedDataAt" classname="ghidra.program.database.code.CodeManagerTest" time="0.169"/>
+  <testcase name="testGetInstructionsForward" classname="ghidra.program.database.code.CodeManagerTest" time="0.173"/>
+  <testcase name="testGetDataAt" classname="ghidra.program.database.code.CodeManagerTest" time="0.158"/>
+  <testcase name="testGetUndefinedRanges" classname="ghidra.program.database.code.CodeManagerTest" time="0.155"/>
+  <testcase name="testGetCodeUnitContaining" classname="ghidra.program.database.code.CodeManagerTest" time="0.168"/>
+  <testcase name="testRemoveUserDefinedProperty" classname="ghidra.program.database.code.CodeManagerTest" time="0.17"/>
+  <testcase name="testGetUserDefinedProperties" classname="ghidra.program.database.code.CodeManagerTest" time="0.155"/>
+  <testcase name="testGetInstructionAfter" classname="ghidra.program.database.code.CodeManagerTest" time="0.142"/>
+  <testcase name="testClearAll" classname="ghidra.program.database.code.CodeManagerTest" time="0.14"/>
+  <testcase name="testMoveBlock" classname="ghidra.program.database.code.CodeManagerTest" time="0.154"/>
+  <testcase name="testGetDataContaining" classname="ghidra.program.database.code.CodeManagerTest" time="0.156"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d9562229-4f23-4892-a66a-8b0e3f741dfa\temp.data
+02:35:38 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+02:35:38 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d9562229-4f23-4892-a66a-8b0e3f741dfa\temp.data\application.log   (LoggingInitialization.java:56) 
+02:35:38 DEBUG Fri Dec 11 02:35:38 JST 2026
+***** STARTING Test: CodeManagerTest - testCreateArrayPointersWithSomeNullsDoesntBail *****   (AbstractGenericTest.java:121) 
+02:35:40 DEBUG Initialize Language 168ms (51ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+02:35:41 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+02:35:41 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+02:35:41 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:718) 
+02:35:42 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+02:35:42 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:42 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:42 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:42 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+02:35:42 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+02:35:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=570 viewReleases=282 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG 	✓ PASSED Test: CodeManagerTest - testCreateArrayPointersWithSomeNullsDoesntBail ✓	   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG Fri Dec 11 02:35:43 JST 2026
+***** STARTING Test: CodeManagerTest - testGetDataBefore *****   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=610 viewReleases=302 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetDataBefore ✓	   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG Fri Dec 11 02:35:43 JST 2026
+***** STARTING Test: CodeManagerTest - testClearProperties *****   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=604 viewReleases=299 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG 	✓ PASSED Test: CodeManagerTest - testClearProperties ✓	   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG Fri Dec 11 02:35:43 JST 2026
+***** STARTING Test: CodeManagerTest - testGetCommentHistory *****   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=558 viewReleases=276 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetCommentHistory ✓	   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG Fri Dec 11 02:35:43 JST 2026
+***** STARTING Test: CodeManagerTest - testCreatePointerDataType *****   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=550 viewReleases=272 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG 	✓ PASSED Test: CodeManagerTest - testCreatePointerDataType ✓	   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG Fri Dec 11 02:35:43 JST 2026
+***** STARTING Test: CodeManagerTest - testBasicFlowOverrideRedisassembly *****   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=554 viewReleases=274 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG 	✓ PASSED Test: CodeManagerTest - testBasicFlowOverrideRedisassembly ✓	   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG Fri Dec 11 02:35:43 JST 2026
+***** STARTING Test: CodeManagerTest - testNoFlowRedisassembly *****   (AbstractGenericTest.java:121) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:43 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=554 viewReleases=274 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:43 DEBUG 	✓ PASSED Test: CodeManagerTest - testNoFlowRedisassembly ✓	   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG Fri Dec 11 02:35:44 JST 2026
+***** STARTING Test: CodeManagerTest - testCreateInstruction *****   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=544 viewReleases=269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG 	✓ PASSED Test: CodeManagerTest - testCreateInstruction ✓	   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG Fri Dec 11 02:35:44 JST 2026
+***** STARTING Test: CodeManagerTest - testClear *****   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=574 viewReleases=284 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG 	✓ PASSED Test: CodeManagerTest - testClear ✓	   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG Fri Dec 11 02:35:44 JST 2026
+***** STARTING Test: CodeManagerTest - testCompositeDataComments *****   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=582 viewReleases=288 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG 	✓ PASSED Test: CodeManagerTest - testCompositeDataComments ✓	   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG Fri Dec 11 02:35:44 JST 2026
+***** STARTING Test: CodeManagerTest - testGetDataAfterAtEnd *****   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=546 viewReleases=270 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetDataAfterAtEnd ✓	   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG Fri Dec 11 02:35:44 JST 2026
+***** STARTING Test: CodeManagerTest - testGetInstructionsStartingAt *****   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=544 viewReleases=269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetInstructionsStartingAt ✓	   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG Fri Dec 11 02:35:44 JST 2026
+***** STARTING Test: CodeManagerTest - testGetInstructionBefore *****   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=556 viewReleases=275 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:44 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetInstructionBefore ✓	   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG Fri Dec 11 02:35:44 JST 2026
+***** STARTING Test: CodeManagerTest - testRemoveBlock *****   (AbstractGenericTest.java:121) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:44 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=608 viewReleases=299 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG 	✓ PASSED Test: CodeManagerTest - testRemoveBlock ✓	   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG Fri Dec 11 02:35:45 JST 2026
+***** STARTING Test: CodeManagerTest - testGetCodeUnitBefore *****   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=556 viewReleases=275 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetCodeUnitBefore ✓	   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG Fri Dec 11 02:35:45 JST 2026
+***** STARTING Test: CodeManagerTest - testGetFirstUndefinedData *****   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=592 viewReleases=293 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetFirstUndefinedData ✓	   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG Fri Dec 11 02:35:45 JST 2026
+***** STARTING Test: CodeManagerTest - testGetUndefinedDataAfter *****   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=592 viewReleases=293 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetUndefinedDataAfter ✓	   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG Fri Dec 11 02:35:45 JST 2026
+***** STARTING Test: CodeManagerTest - testGetPropertyMap *****   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=562 viewReleases=278 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetPropertyMap ✓	   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG Fri Dec 11 02:35:45 JST 2026
+***** STARTING Test: CodeManagerTest - testIsUndefined *****   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:45 DEBUG gn_chained_close(11) failed: bad handle   (NativeChainedBackend.java:302) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=600 viewReleases=297 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG 	✓ PASSED Test: CodeManagerTest - testIsUndefined ✓	   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG Fri Dec 11 02:35:45 JST 2026
+***** STARTING Test: CodeManagerTest - testGetInstructionContaining *****   (AbstractGenericTest.java:121) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:45 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=556 viewReleases=275 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:45 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetInstructionContaining ✓	   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG Fri Dec 11 02:35:46 JST 2026
+***** STARTING Test: CodeManagerTest - testInstruction *****   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=554 viewReleases=274 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG 	✓ PASSED Test: CodeManagerTest - testInstruction ✓	   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG Fri Dec 11 02:35:46 JST 2026
+***** STARTING Test: CodeManagerTest - testGetInstructionsBackwards *****   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=544 viewReleases=269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetInstructionsBackwards ✓	   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG Fri Dec 11 02:35:46 JST 2026
+***** STARTING Test: CodeManagerTest - testGetCodeUnitAfter *****   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=556 viewReleases=275 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetCodeUnitAfter ✓	   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG Fri Dec 11 02:35:46 JST 2026
+***** STARTING Test: CodeManagerTest - testCodeUnitComments *****   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=558 viewReleases=276 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG 	✓ PASSED Test: CodeManagerTest - testCodeUnitComments ✓	   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG Fri Dec 11 02:35:46 JST 2026
+***** STARTING Test: CodeManagerTest - testGetUndefinedDataBefore *****   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=544 viewReleases=269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetUndefinedDataBefore ✓	   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG Fri Dec 11 02:35:46 JST 2026
+***** STARTING Test: CodeManagerTest - testClearComments *****   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=586 viewReleases=290 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:46 DEBUG 	✓ PASSED Test: CodeManagerTest - testClearComments ✓	   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG Fri Dec 11 02:35:46 JST 2026
+***** STARTING Test: CodeManagerTest - testGetDataAfter *****   (AbstractGenericTest.java:121) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:46 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=550 viewReleases=272 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetDataAfter ✓	   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG Fri Dec 11 02:35:47 JST 2026
+***** STARTING Test: CodeManagerTest - testCreateData *****   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=550 viewReleases=272 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG 	✓ PASSED Test: CodeManagerTest - testCreateData ✓	   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG Fri Dec 11 02:35:47 JST 2026
+***** STARTING Test: CodeManagerTest - testGetDataBefore2 *****   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=606 viewReleases=300 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetDataBefore2 ✓	   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG Fri Dec 11 02:35:47 JST 2026
+***** STARTING Test: CodeManagerTest - testGetUndefinedDataAt *****   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=558 viewReleases=276 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetUndefinedDataAt ✓	   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG Fri Dec 11 02:35:47 JST 2026
+***** STARTING Test: CodeManagerTest - testGetInstructionsForward *****   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=544 viewReleases=269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetInstructionsForward ✓	   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG Fri Dec 11 02:35:47 JST 2026
+***** STARTING Test: CodeManagerTest - testGetDataAt *****   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=550 viewReleases=272 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:47 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetDataAt ✓	   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG Fri Dec 11 02:35:47 JST 2026
+***** STARTING Test: CodeManagerTest - testGetUndefinedRanges *****   (AbstractGenericTest.java:121) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:47 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=558 viewReleases=276 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetUndefinedRanges ✓	   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG Fri Dec 11 02:35:48 JST 2026
+***** STARTING Test: CodeManagerTest - testGetCodeUnitContaining *****   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=544 viewReleases=269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetCodeUnitContaining ✓	   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG Fri Dec 11 02:35:48 JST 2026
+***** STARTING Test: CodeManagerTest - testRemoveUserDefinedProperty *****   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=282 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG 	✓ PASSED Test: CodeManagerTest - testRemoveUserDefinedProperty ✓	   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG Fri Dec 11 02:35:48 JST 2026
+***** STARTING Test: CodeManagerTest - testGetUserDefinedProperties *****   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=562 viewReleases=278 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetUserDefinedProperties ✓	   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG Fri Dec 11 02:35:48 JST 2026
+***** STARTING Test: CodeManagerTest - testGetInstructionAfter *****   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=556 viewReleases=275 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetInstructionAfter ✓	   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG Fri Dec 11 02:35:48 JST 2026
+***** STARTING Test: CodeManagerTest - testClearAll *****   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=544 viewReleases=269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG 	✓ PASSED Test: CodeManagerTest - testClearAll ✓	   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG Fri Dec 11 02:35:48 JST 2026
+***** STARTING Test: CodeManagerTest - testMoveBlock *****   (AbstractGenericTest.java:121) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=15 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=15 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=tmp kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=15 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=tmp kind=DATA   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=15 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG code-M3 native row codec ACTIVE table=tmp kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=15 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=639 viewReleases=316 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG 	✓ PASSED Test: CodeManagerTest - testMoveBlock ✓	   (AbstractGenericTest.java:121) 
+02:35:49 DEBUG gn_chained_close(11) failed: bad handle   (NativeChainedBackend.java:302) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG gn_chained_close(11) failed: bad handle   (NativeChainedBackend.java:302) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG Fri Dec 11 02:35:49 JST 2026
+***** STARTING Test: CodeManagerTest - testGetDataContaining *****   (AbstractGenericTest.java:121) 
+02:35:49 DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:445) 
+02:35:49 DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:445) 
+02:35:49 DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:445) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=600 viewReleases=297 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+02:35:49 DEBUG 	✓ PASSED Test: CodeManagerTest - testGetDataContaining ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

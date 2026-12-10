@@ -1170,7 +1170,7 @@ git commit -m "code(M3): 门禁钉住唯一行编解码入口（Task 4）"
 ```powershell
 cargo test --offline 2>&1 | Tee-Object -FilePath docs\programdb\evidence\l2-code\20261211-code-m3-rowcodec\cargo-test.log
 .\gradlew --console=plain --offline :DB:test -I docs\programdb\tools\native-code.init.gradle
-.\gradlew --console=plain --offline :Base:test -I docs\programdb\tools\native-code.init.gradle --tests ghidra.program.database.code.CodeManagerTest --tests ghidra.program.database.code.CodeManager64Test --tests ghidra.program.database.listing.ListingTest
+.\gradlew --console=plain --offline :Base:test -I docs\programdb\tools\native-code.init.gradle --tests ghidra.program.database.code.CodeManagerTest --tests ghidra.program.database.code.CodeManager64Test --tests ghidra.program.database.code.ListingTest
 powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\verify-code-m1.ps1
 ```
 
@@ -1207,3 +1207,17 @@ git commit -m "docs(code): 记 code-M3 行编解码所有权与阻塞清单（Ta
 - **占位扫描**：无 TBD；每个代码步骤给出可直接落地的实现或精确调用点。
 - **类型一致性**：`comment_body_len` / `encode_comment` / `CommentBody` / `GnCodeCommentFields` / `NativeCodeRowCodec.Kind` 在各 Task 间一致；Rust 导出名与头声明、Java 绑定名一一对应。
 - **已知缺口**：`Prototypes`/`ContextTable` 的解码仍走 Java（M3-4）；地址键仍由 Java `AddressMap` 产出（M3-5，阻塞）。
+
+## 7. 执行偏差（2026-12-11，实现时发现，记录下来避免后来者重踩）
+
+1. **FFM 拒绝堆段参与 downcall**：`MemorySegment.ofArray(byte[])` 不能作为 `gn_code_comment_encode`
+   的入参，`pageBytesSegment`（窗口路径）也不能直接进 `gn_code_*_decode`。解决：
+   - comment 编码在 `Arena.ofConfined()` 内复制 5 个 blob 后调用；
+   - `decodeBody` 检测 `!body.isNative()` 时先拷入线程内本地段再解码。
+2. **`Scratch.dataAtLeast(n)` 返回的段可能大于 `n`**：编码 ABI 的容量不能传 `out.byteSize()`，
+   必须传精确 `bodyLength`（否则内核写 5 字节、校验按 256 比较）。`encode` 因此接收 `length` 参数。
+3. **Kernel 选择是 schema 驱动而非表名驱动**：测试中出现 `table=tmp kind=INSTRUCTION`，
+   属同 schema 的临时表，编码仍正确；门禁只钉「唯一入口」，不钉表名。
+4. **`ListingTest` 包名**：`ghidra.program.database.code.ListingTest`（不是 `.listing.`）；
+   首轮 `--tests` 写错包名但 Gradle 因其它 pattern 命中而仍 SUCCESS，属「过滤器假绿」，
+   已改正并用 XML 计数确认 44 条。

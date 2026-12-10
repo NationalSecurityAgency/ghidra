@@ -96,6 +96,10 @@ final class NativeCodeRowCodec {
 		return null;
 	}
 
+	Kind kind() {
+		return kind;
+	}
+
 	static long encodes() {
 		return encodes;
 	}
