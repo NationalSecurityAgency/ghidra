@@ -356,7 +356,7 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 
 | 债务 | 现状 | 当时的依据 | 谁会踩到 |
 |---|---|---|---|
-| `gn_mem_put_into` 未实现 | 没有按块批量写字节的 ABI；写入只走 `ChainedBuffer` 的链级原语 | 探针实测：`MemoryBlockDB.putByte/putBytes` 在 import 与打开中 **0 次 / 0 B**，8.5 MB 语料与全分析多写的 98 MB 全在链级（169–267 MB），故批写原语对门禁与常见负载无收益（DA68 §10.1、§10.4） | 任何**非 Java** 调用方想按块写字节时（T2/T3）；届时补一条 ABI 即可，语义已在 `MemoryBlockDB` 里被钉住 |
+| `gn_mem_put_into` 未实现 | 没有按块批量写字节的 ABI；写入只走 `ChainedBuffer` 的链级原语 | 探针实测：`MemoryBlockDB.putByte/putBytes` 在 import 与打开中 **0 次 / 0 B**，8.5 MB 语料与全分析多写的 98 MB 全在链级（169–267 MB），故批写原语对门禁与常见负载无收益（DA68 §10.1、§10.4）；2026-12-11 ABI 已落地（`gn_mem_put_into`，DA113），Java 侧仍无调用方 | 任何**非 Java** 调用方想按块写字节时（T2/T3）；届时补一条 ABI 即可，语义已在 `MemoryBlockDB` 里被钉住 |
 | 增量镜像未做（D13） | 结构操作后仍走 `gn_mem_reload` 全量重建 | 结构操作在 import 里不出现，成本未测量；先做增量会在没有基线的位置上引入新复杂度 | 带大量 `split`/`setLength` 的工程（阶段 B 的对象模型会频繁改块结构） |
 | `rebuild` 留 Java（D8） | 表重建仍由 Java 做 | 重建涉及全表扫描与索引重建，属于「表所有权」深处；M3 只做等价证据 | 迁移字段键表（D3）时；已同时发现其 maxKey 扫描方向写反（`db/Table.java:529-531` 取到最小 key，靠 `:540-542` 的守卫没出事），登记为已知偏离 |
 | 字段键表留 Java（D3） | 非长键表仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`） | 内核 `gn_table_open` 只认 `key_type == 3`（`src/db/ffi_table.rs:94-96`），复合键要 UC-C5，当前阶段不做 | 终态要「全库归 Rust」时必须扩 ABI；表本身不会因此丢语义 |

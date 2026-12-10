@@ -39,6 +39,14 @@
 
 **判据**：写后 `gn_mem_get_into` 读回逐字节一致；Java 侧对照读回一致；差分 dump 与 Java 写入路径同字节。
 
+**落地（2026-12-11，DA113）**：`gn_mem_put_into` 已在 `native/ghidra-native/src/db/ffi_mem.rs` 实现并在
+`include/ghidra_native_db.h` 声明。`plan_read` 拆出共用核心 `plan_spans(…, count_file_bytes: bool)`：读路径
+保留 `file_bytes_hits` 记账，写路径不记；`plan_write` 额外拒绝 `Uninitialized` span（给块建链是结构性改动）。
+写入逐 span 交给 `chained::put`，`FileBytes` 段写到 `chain_base + 偏移`；越界静默截断（Java `Math.min` 口径）。
+4 组单测覆盖跨 span 写、`FileBytes` 重定位、拒绝未初始化、参数拒绝与零长合法；门禁 209=209。
+**未做**：Java 侧接线（`MemoryBlockDB` 仍是 pin → 写字节 → unpin），因为块级 ABI 今天在任何 Java 路径上
+都没有调用点，真正的消费者是 T5 的批量对账——接线与 T5 一起做，见 DA113。
+
 ## 2. T2 `modCount` 回灌
 
 **现状**：Java 写表时 `db.Table` 自己维护 `modCount`；内核直写表不会碰它，`MemoryMapDB` 的 `blocks`/`nameBlockMap` 缓存会读到旧值。
@@ -89,7 +97,7 @@
 
 | 任务 | 状态 |
 |---|---|
-| T1 `gn_mem_put_into` | 未开始（先量测） |
+| T1 `gn_mem_put_into` | 内核 ABI 已落地（2026-12-11，DA113）：209 导出 / 537+4 单测 / 门禁 PASS；运行时消费者未量测，Java 接线随 T5 |
 | T2 `modCount` 回灌 | 未开始 |
 | T3 字段键表 | 未开始 |
 | T4 `rebuild` | 未开始 |

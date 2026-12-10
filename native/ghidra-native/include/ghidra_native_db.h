@@ -747,6 +747,20 @@ GN_API int32_t gn_mem_detach(gn_handle bm, int32_t block_id);
  * their layer's chain at `chain_base`; mapped segments are refused with -12. */
 GN_API int64_t gn_mem_get_into(gn_handle bm, int32_t block_id, int64_t offset,
                                uint8_t *out, int64_t len);
+/* Write a block-relative range from `src`, returning the number of bytes
+ * stored (>= 0) or a negative code. The mirror of gn_mem_get_into: one call
+ * resolves the sub-block spans and writes each one into its own chain, so a
+ * FileBytes segment is written at its chain_base + offset.
+ *
+ * A range that runs past the block end stores the tail that fits and returns
+ * that count. Uninitialized and mapped spans are refused (-12) for the reasons
+ * the read path gives: giving a block storage is a structural change the shell
+ * owns. -13 means the chain could not be opened or written right now.
+ *
+ * `src` must be NULL with len == 0, or point at len readable bytes; no
+ * alignment is required. */
+GN_API int64_t gn_mem_put_into(gn_handle bm, int32_t block_id, int64_t offset,
+                                const uint8_t *src, int64_t len);
 
 /* Bytes this manager handle has served out of FileBytes segments: the
  * Java-side coverage assertion compares it with its own path.  Cumulative; an

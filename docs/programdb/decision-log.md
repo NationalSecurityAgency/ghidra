@@ -3664,3 +3664,11 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 **口径**：`M1` 判据 4 记为 ✔；`LS-4` 未闭项只剩运行期写路径（`DA109`/`DA110`）。范围声明：夹具是单 64 位空间 + `DBHandle` 表，未跑导入/分析，证明的是表层计数与迭代语义，不是整会话地址图生命周期。
 
 **落地**：`design/l2-slice-index-filebytes.md` §4.1 判据 4 与 §4.3 进度、`L2-STAGE-A-EXIT-REVIEW.md` 债务行与 `LS-4` 行、`STAGE-INDEX.md` 的 `LS-4` 单元格同步改写。
+
+## DA113 `LS-1` 债务 T1：块级写 ABI 落地、Java 侧不接线（2026-12-11）
+
+- **落地的**：`gn_mem_put_into(gn_handle, int32_t block_id, int64_t offset, const uint8_t *src, int64_t len)`，`int64_t` 返回实际写入字节数（≥ 0）或负错误码。语义与 `gn_mem_get_into` 对偶：一次 `resolve` 出子块 span，逐 span 交给 `chained::put`，`FileBytes` 段写到 `chain_base + 偏移`；越界按 Java 的 `Math.min` 口径静默截断。
+- **错误面**：`Uninitialized` 与位映射 span 一律 `GN_E_NOT_IN_BLOCK`(-12)——写它们等于让块拥有存储，那是壳的结构性改动；链打不开或写失败 `GN_E_UNAVAILABLE`(-13)；`-2` 非法参数、`-1` 死句柄，且句柄先于参数判定。
+- **为什么不做 Java 接线**：计划里 T1 的第一步是量测消费者。`MemoryBlockDB` 的写路径是「`gn_bmgr_pin_buffer` 取指针 → 写字节 → `gn_bmgr_unpin_buffer(dirty=1)`」，块级 ABI 今天没有调用点；接上它只会给每次 `putByte` 加一次解析。真正的消费者是 T5（结构操作后的增量对账），因此 ABI 先就位、接线随 T5 落地。
+- **验证**：`cargo test --offline` 537 + 9 套集成全绿（新增 4 组：跨 span 写、`FileBytes` 段按 `chain_base` 重定位、拒绝 `Uninitialized`、参数拒绝与零长合法）；`check-header-exports.ps1` 209=209 PASS。
+- **债务状态**：`gn_mem_put_into` 从「无 ABI」变成「有 ABI、无 Java 调用方」；§11.10 的 T1 行据此改写，债务本身不关闭。
