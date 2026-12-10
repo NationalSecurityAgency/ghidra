@@ -3424,3 +3424,54 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
   `startField`（全仓无调用点）与变长索引 `0x34` 部族维持"两侧同拒"。
 - **工具增量**：`db/NativeWriteCounters`（7 个计数器）+ `db/NativeWriteCountersTest`（2 例），
   计数随 `BufferMgr.dispose` 的 `L1-B1` 行打印；无行为改动。
+
+## DA108 `M3` 判据口径：读归内核 + 写留 Java 仅初始化期（2026-12-11）
+
+**裁决人**：用户（m07390「同意，开工」，就 m07389 提出的口径给出同意）　**状态**：已落库；`LS-4` `M3` 据此收口
+
+### 问题
+`design/l2-slice-index-filebytes.md` §4.3 的 `M3` 写的是「两表行归内核，Java 只留语义 manager」，判据含
+「所有权审计证明无第二写者」。写路径已按 `DA107` 停车（导入期一次、删除零流量）。按字面读，
+「还有 Java 写者」就永远过不了 `M3`，等于让片永远收不了口。
+
+### 事实
+1. `LS-1` 的 `M3` 五条判据（`design/l2-slice-memory-design.md:234-242`）**没有一条要求内核写**：第 3 条是
+   「两种引擎产出的库互相读回」，第 4 条是「Rust 侧无 JVM 吐出 `Memory Blocks` 行与 Java 一致」。
+   `DA79` 明写这组证据「不证明无 Java 也能写这些表」——**先例就是读写分开记**。
+2. `LS-4` 的 `M3` 证据已成立：`ADDRESS MAP` 17 行、`File Bytes` 1 行，无 JVM 读出与 Java oracle 逐位相同
+   （`evidence/ls4-m1/20261211-m3-nojvm/`，`VERIFY … PASS` + `RESULT: PASS`，oracle 首行记 `bytes`/`fnv`/`sha256`）。
+3. 写者盘点（同证据 `report.md` §四）：两表全部写者在**初始化期**（`AddressMapDBAdapterV1.setEntries:121-133`/
+   `addBaseAddress:142-151`、`FileBytesAdapterV0.createFileBytes:76-89`）；`deleteFileBytes` **无生产调用点**
+   （与 `DA107` 的 `delete=0` 相符）；运行期只有 `refresh` 的只读对账（66 次 / 0 次失效）。
+
+### 勘误（`DA107`）
+`DA107` 的「导入期 22 行」应读作「**22 次调用、1 行落盘**」：本库 `File Bytes` 实测 1 行（8,546,288 B 整文件，
+2 平铺 + 2 层化 buffer id），累计 34 MB 来自导入管线的多次尝试/临时库。结论方向不变（写一次性、删除零流量）。
+
+### 裁定
+1. **`M3` 达标 = 读归内核**：两表行能被无 JVM 读出并与 Java 逐位相同，且写者盘点证明**运行期无第二写者**。
+2. **写留 Java 且仅限初始化期**，不属 `M3` 判据；运行期写路径单列为债务，等真实流量出现时用 `DA107` 的探针复测。
+3. 本口径适用于后续各片（`LS-1`/`LS-3` 已是这个形态），不另记例外。
+
+### 落地
+- `design/l2-slice-index-filebytes.md` §4.3 进度（`M3` 读侧收口；未闭项：`M1` 判据 4）。
+- `STAGE-INDEX.md` `LS-4` 行状态追记；证据 `docs/programdb/evidence/ls4-m1/20261211-m3-nojvm/`。
+
+## DA109 两片收口：`LS-3` `M3` 债务记账、`LS-2` `M2` 停放（2026-12-11）
+
+**状态**：已落库
+
+### `LS-3` `M3`
+按 `design/l2-slice-symbol-design.md` §4「`M3` 债务收口」执行：本片只记账、不做引擎改动。
+- 登记 `T2` 前置三笔：原生索引、`C2-b` 记录号计数器（master 表迁移 + 计数器下沉）、`UC-C5` 复合键。
+- 出口按 `DA108` 口径（读归内核）已由 §5 判据 1–5 的既有证据覆盖；本轮**未重测**，状态以 §5 与 `DA82` 为准。
+- 结论：`LS-3` 的 `M1`/`M2`/`M3` 均有记录，剩余是 `T2` 前债务，不再有片内工作。
+
+### `LS-2` `M2`
+- 依据：`design/l2-slice-code-design.md` §3.3 的 `code-M2` 依赖 `UC-C2`/`UC-C3`/`UC-C4`（写路径要 undo 语义），
+  且写路径无流量证据（`DA107` 同款探针口径）。
+- 裁定：`code-M2` **停放**，不建内核导出；三个 `UC` 单元未就绪即不启动。
+- `M1` 只读路径的结论不受影响（`DA90` 范围）。
+
+### 复查时点
+阶段 B 门槛清单撰写时统一复核：`LS-3` 的三笔 `T2` 前置 + `LS-2` 的 `UC-C2/C3/C4` + `LS-4` 的 `M1` 判据 4。

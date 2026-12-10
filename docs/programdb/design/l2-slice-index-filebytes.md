@@ -243,6 +243,17 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 - 判据：无 JVM 读库（`dbdump --verify`，DA83 工具）能列出 `ADDRESS MAP`/`File Bytes` 且行数与 Java 一致；
   所有权审计证明无第二写者（沿用 `LS-1` `M3` 口径）。
 
+### 4.3 进度（2026-12-11：`M3` 读侧收口）
+
+- **证据**：`ADDRESS MAP` 17 行、`File Bytes` 1 行，`dbdump --verify` 对 Java oracle `RESULT: PASS`
+  （`evidence/ls4-m1/20261211-m3-nojvm/`，oracle 首行记 `bytes`/`fnv`/`sha256`，判据 6 同库）。
+- **写者盘点**：两表的写者全部在初始化期（`AddressMapDBAdapterV1.setEntries/addBaseAddress`、
+  `FileBytesAdapterV0.createFileBytes/refresh`），`deleteFileBytes` 无生产调用点；运行期只有 `refresh`
+  的只读对账（66 次、0 次失效）。表见 `evidence/ls4-m1/20261211-m3-nojvm/report.md` §四。
+- **口径裁定**：读归内核 + 写留 Java 且仅初始化期 = `M3` 达标；运行期写路径单列债务（`DA108`）。
+- **未闭项**：`M1` 判据 4（`getBaseAddresses(forceRead=false)` 的 `recordCount` 变化重读语义）
+  仍记债 —— 需要一次「段增删后重开」的负载，`-noanalysis` 工程里不出现。
+
 ## 5. 停车条件与回滚开关
 
 - **开关**：`-Dghidra.db.nativeL2IndexRow.enabled`（默认 `false`）。关掉即回纯 Java 语义 + Rust 存储，
