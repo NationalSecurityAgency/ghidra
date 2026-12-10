@@ -3414,7 +3414,14 @@ undo/redo 随行移动；静态门禁 `rowcodec-key-allocation-single` 禁止 `g
 - 回归：Rust 528/0（另有 5 个测试目标共 41 条）；`:DB:test` 526/0/0/8；Base 三用例 44/0/0/0。
 - 证据目录：`docs/programdb/evidence/l2-code/20261211-code-m3-4/`。
 
-### 四、未完成（不宣称 M3 完成）
+### 四、M3-11：契约 L2 条款与 ABI 补全（同批完成）
 
-M3-5（地址键）/M3-6（三路归并）/M3-7（`memoryChanged` 契约）仍阻塞于 mem M3；M3-10（交叉打开矩阵）、
-M3-11（契约 L2 条款与 ABI 补全）未开始；M3-8 已移出本片；M3-9 本片不做。
+- `docs/programdb/rust-core-boundary-contract.md` 新增 §10.2.1「落地状态」：五表行体所有权、唯一接入点、
+  开关、ABI 34 导出、`gn_code_*_put/delete` 恒 0、键分配不属内核义务；仍待内核交付的 M3-5/6/7 单列。
+- §10.2 范围第 1 条按 owner 裁决修订：`Comment History` 本片不做。
+- ABI 全集交叉核对：`check-header-exports.ps1` → `declarations=216 exports=216` PASS。
+
+### 五、未完成（不宣称 M3 完成）
+
+M3-5（地址键）/M3-6（三路归并）/M3-7（`memoryChanged` 契约）仍阻塞于 mem M3；M3-10（交叉打开矩阵）
+未开始；M3-8 已移出本片；M3-9 本片不做。
