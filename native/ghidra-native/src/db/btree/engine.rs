@@ -365,6 +365,20 @@ fn known_table_cell(table: u64) -> Result<(Arc<Mutex<Engine>>, bool), i32> {
     }
 }
 
+/// Mutations this table has seen through the kernel.
+///
+/// `view_epoch` is bumped on entry to every write (`put_body_observed_in`,
+/// `delete_key_in`), so this is the count the tree's own view invalidation
+/// already runs on: one call is one count, however many nodes the tree
+/// touched inside. A *failed* write bumps it too — the epoch already means
+/// "something may have moved", and a Java page cache that invalidates once
+/// too often is safe where one that misses an invalidation is not.
+pub(crate) fn table_mod_count(table: u64) -> Result<u64, i32> {
+    let (cell, _closed) = known_table_cell(table)?;
+    let engine = lock(&cell);
+    Ok(engine.view_epoch)
+}
+
 fn known_cursor_cell(cursor: u64) -> Result<Arc<Mutex<CursorState>>, i32> {
     let handles = lock(&HANDLES);
     match handles.cursors.get(&cursor) {
@@ -592,7 +606,8 @@ pub(crate) fn open_table_typed(
             engine: Arc::new(Mutex::new(Engine {
                 bm,
                 images,
-                scoped_cache: super::node::tree_scoped_cache_enabled(),
+                scoped_cache: super::node::tree_scoped_cache_enabled(),
+
                 bmgr,
                 root: root_buffer_id,
                 commit_failed: false,

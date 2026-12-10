@@ -908,6 +908,12 @@ GN_API int32_t gn_table_put_observed(gn_handle table, int64_t key,
                                      uint8_t *out_inserted);
 
 GN_API int32_t gn_table_has(gn_handle table, int64_t key, uint8_t *out_found);
+/* Mutations this table has seen through the kernel (>= 0), or a negative code.
+ * The Java reader compares it with Table.modCount before serving a cached page:
+ * a kernel write the Java counter never saw must invalidate that page. Counts a
+ * failed write too, because the engine already treats one as "may have touched
+ * a page" - over-invalidating is safe, missing an invalidation is not. */
+GN_API int32_t gn_table_mod_count(gn_handle table, int64_t *out_count);
 
 GN_API int32_t gn_table_delete(gn_handle table, int64_t key,
                                int32_t *out_root_buffer_id, uint8_t *out_deleted);

@@ -1928,6 +1928,35 @@ pub extern "C" fn gn_table_raw_iter_next_page(
     })
 }
 
+/// Mutations this table has seen through the kernel (`>= 0`), or a negative
+/// code.
+///
+/// The Java side compares this with `Table.modCount` before serving a cached
+/// page: a kernel write that the Java counter never saw has to invalidate the
+/// page, and this is the only signal that can say so. Conservative by design
+/// — a failed write counts, because the engine's own `view_epoch` already
+/// treats a failed write as "may have touched a page".
+#[no_mangle]
+pub extern "C" fn gn_table_mod_count(table: u64, out: *mut i64) -> i32 {
+    ffi_body!({ mod_count_impl(table, out) })
+}
+
+fn mod_count_impl(table: u64, out: *mut i64) -> i32 {
+    let out = match require_out(out) {
+        Ok(pointer) => pointer,
+        Err(code) => return code,
+    };
+    match table::table_mod_count(table) {
+        Ok(count) => {
+            unsafe {
+                *out = count as i64;
+            }
+            GN_OK
+        }
+        Err(code) => code,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::ffi_bmgr::gn_bmgr_open;

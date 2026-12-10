@@ -495,6 +495,13 @@ mod memory {
         })
     }
 
+    /// The flat engine has no page cache, so there is nothing for a Java
+    /// reader to invalidate; report 0 rather than inventing a count. The
+    /// integration tests that exercise this call use the persistent engine.
+    pub(crate) fn table_mod_count(_table: u64) -> Result<u64, i32> {
+        Ok(0)
+    }
+
     pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
         with_table(table, |data| Ok(data.rows.contains_key(&key)))
     }
