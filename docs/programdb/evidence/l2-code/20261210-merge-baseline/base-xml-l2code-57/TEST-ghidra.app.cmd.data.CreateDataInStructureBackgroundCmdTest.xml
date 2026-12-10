@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.data.CreateDataInStructureBackgroundCmdTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:27:27.042Z" hostname="WZQ" time="5.076">
+  <properties/>
+  <testcase name="testCreateNoFitData" classname="ghidra.app.cmd.data.CreateDataInStructureBackgroundCmdTest" time="4.757"/>
+  <testcase name="testCreateDataInStructure" classname="ghidra.app.cmd.data.CreateDataInStructureBackgroundCmdTest" time="0.163"/>
+  <testcase name="testCreateDataInCompoundStructure" classname="ghidra.app.cmd.data.CreateDataInStructureBackgroundCmdTest" time="0.148"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_04c25811-0bdc-4312-a546-0036e789b5b8\temp.data
+20:27:27 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:27:27 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_04c25811-0bdc-4312-a546-0036e789b5b8\temp.data\application.log   (LoggingInitialization.java:56) 
+20:27:27 DEBUG Thu Dec 10 20:27:27 JST 2026
+***** STARTING Test: CreateDataInStructureBackgroundCmdTest - testCreateNoFitData *****   (AbstractGenericTest.java:121) 
+20:27:29 DEBUG Initialize Language 161ms (49ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+20:27:30 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:27:30 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:27:30 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:27:30 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:27:30 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:27:31 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:27:31 DEBUG 	✓ PASSED Test: CreateDataInStructureBackgroundCmdTest - testCreateNoFitData ✓	   (AbstractGenericTest.java:121) 
+20:27:31 DEBUG Thu Dec 10 20:27:31 JST 2026
+***** STARTING Test: CreateDataInStructureBackgroundCmdTest - testCreateDataInStructure *****   (AbstractGenericTest.java:121) 
+20:27:31 DEBUG 	✓ PASSED Test: CreateDataInStructureBackgroundCmdTest - testCreateDataInStructure ✓	   (AbstractGenericTest.java:121) 
+20:27:32 DEBUG Thu Dec 10 20:27:32 JST 2026
+***** STARTING Test: CreateDataInStructureBackgroundCmdTest - testCreateDataInCompoundStructure *****   (AbstractGenericTest.java:121) 
+20:27:32 DEBUG 	✓ PASSED Test: CreateDataInStructureBackgroundCmdTest - testCreateDataInCompoundStructure ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

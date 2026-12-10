@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:34:31.848Z" hostname="WZQ" time="0.189">
+  <properties/>
+  <testcase name="testNegativeDotSignOnly" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.018"/>
+  <testcase name="testConvertTextFromString" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.151"/>
+  <testcase name="testBadChars" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testECase" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.003"/>
+  <testcase name="testEndE" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testEndNegativeE" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testConvertTextFromHex" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.001"/>
+  <testcase name="testSimpleCaseBigEndian" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testSimpleCaseLittleEndian" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.001"/>
+  <testcase name="testConvertTextFromSignedInts" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testNegativeSignOnly" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testGetValueBigEndian" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testCompareValuesLittleEndian" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.001"/>
+  <testcase name="testGetValueLittleEndian" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testNegativeECase" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testDotOnly" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testConvertTextFromUnsignedInts" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testConvertTextFromBinary" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testConvertTextFromFloats" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.0"/>
+  <testcase name="testCompareValuesBigEndian" classname="ghidra.features.base.memsearch.format.DoubleSearchFormatTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

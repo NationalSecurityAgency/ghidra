@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:49:15.695Z" hostname="WZQ" time="5.306">
+  <properties/>
+  <testcase name="testExtraSourcePathTraversal" classname="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" time="1.403"/>
+  <testcase name="testNoConnect" classname="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" time="0.19"/>
+  <testcase name="testTimeout" classname="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" time="3.066"/>
+  <testcase name="testServerError" classname="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" time="0.16"/>
+  <testcase name="testGet" classname="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" time="0.166"/>
+  <testcase name="testGetNotFound" classname="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" time="0.153"/>
+  <testcase name="testGetWithRetry" classname="ghidra.app.util.bin.format.dwarf.external.HttpDebugInfoDProviderTest" time="0.158"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_3f004980-0398-46a3-9edd-46bff6863145\temp.data
+21:49:16 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:49:16 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_3f004980-0398-46a3-9edd-46bff6863145\temp.data\application.log   (LoggingInitialization.java:56) 
+21:49:16 DEBUG Thu Dec 10 21:49:16 JST 2026
+***** STARTING Test: HttpDebugInfoDProviderTest - testExtraSourcePathTraversal *****   (AbstractGenericTest.java:121) 
+21:49:16 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: http://127.0.0.1:13000/buildid/0000000000000000000000000000000000000000/source/path1 GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: Http response: 200   (HttpDebugInfoDProvider.java:131) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: Debug object info size: -1, archive path: , debug file:    (HttpDebugInfoDProvider.java:143) 
+21:49:17 INFO  Found DWARF external debug file: http://127.0.0.1:13000/buildid/0000000000000000000000000000000000000000/source/path1   (HttpDebugInfoDProvider.java:147) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: http://127.0.0.1:13000/buildid/0000000000000000000000000000000000000000/source/../../path2 GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: Http response: 200   (HttpDebugInfoDProvider.java:131) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: Debug object info size: -1, archive path: , debug file:    (HttpDebugInfoDProvider.java:143) 
+21:49:17 INFO  Found DWARF external debug file: http://127.0.0.1:13000/buildid/0000000000000000000000000000000000000000/source/../../path2   (HttpDebugInfoDProvider.java:147) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: http://127.0.0.1:13000/buildid/0000000000000000000000000000000000000000/source/path3///file.txt GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: Http response: 200   (HttpDebugInfoDProvider.java:131) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13000]: Debug object info size: -1, archive path: , debug file:    (HttpDebugInfoDProvider.java:143) 
+21:49:17 INFO  Found DWARF external debug file: http://127.0.0.1:13000/buildid/0000000000000000000000000000000000000000/source/path3///file.txt   (HttpDebugInfoDProvider.java:147) 
+21:49:17 DEBUG 	✓ PASSED Test: HttpDebugInfoDProviderTest - testExtraSourcePathTraversal ✓	   (AbstractGenericTest.java:121) 
+21:49:17 DEBUG Thu Dec 10 21:49:17 JST 2026
+***** STARTING Test: HttpDebugInfoDProviderTest - testNoConnect *****   (AbstractGenericTest.java:121) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: http://localhost:13001/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: retry count: 1   (HttpDebugInfoDProvider.java:122) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: http://localhost:13001/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: retry count: 2   (HttpDebugInfoDProvider.java:122) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: http://localhost:13001/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: retry count: 3   (HttpDebugInfoDProvider.java:122) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: http://localhost:13001/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: retry count: 4   (HttpDebugInfoDProvider.java:122) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: http://localhost:13001/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://localhost:13001]: failed to query for: BuildIdDebugInfo [buildId=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], objectType=DEBUGINFO, ]   (HttpDebugInfoDProvider.java:179) 
+21:49:17 DEBUG 	✓ PASSED Test: HttpDebugInfoDProviderTest - testNoConnect ✓	   (AbstractGenericTest.java:121) 
+21:49:17 DEBUG Thu Dec 10 21:49:17 JST 2026
+***** STARTING Test: HttpDebugInfoDProviderTest - testTimeout *****   (AbstractGenericTest.java:121) 
+21:49:17 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13002]: http://127.0.0.1:13002/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:18 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13002]: failed to query for: BuildIdDebugInfo [buildId=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], objectType=DEBUGINFO, ]   (HttpDebugInfoDProvider.java:179) 
+21:49:20 DEBUG 	✓ PASSED Test: HttpDebugInfoDProviderTest - testTimeout ✓	   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG Thu Dec 10 21:49:20 JST 2026
+***** STARTING Test: HttpDebugInfoDProviderTest - testServerError *****   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: http://127.0.0.1:13003/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: retry count: 1   (HttpDebugInfoDProvider.java:122) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: http://127.0.0.1:13003/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: retry count: 2   (HttpDebugInfoDProvider.java:122) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: http://127.0.0.1:13003/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: retry count: 3   (HttpDebugInfoDProvider.java:122) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: http://127.0.0.1:13003/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: retry count: 4   (HttpDebugInfoDProvider.java:122) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: http://127.0.0.1:13003/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13003]: failed to query for: BuildIdDebugInfo [buildId=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], objectType=DEBUGINFO, ]   (HttpDebugInfoDProvider.java:179) 
+21:49:20 DEBUG 	✓ PASSED Test: HttpDebugInfoDProviderTest - testServerError ✓	   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG Thu Dec 10 21:49:20 JST 2026
+***** STARTING Test: HttpDebugInfoDProviderTest - testGet *****   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: http://127.0.0.1:13004/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: Http response: 200   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: Debug object info size: -1, archive path: , debug file:    (HttpDebugInfoDProvider.java:143) 
+21:49:20 INFO  Found DWARF external debug file: http://127.0.0.1:13004/buildid/0000000000000000000000000000000000000000/debuginfo   (HttpDebugInfoDProvider.java:147) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: http://127.0.0.1:13004/buildid/0000000000000000000000000000000000000000/executable GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: Http response: 200   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: Debug object info size: -1, archive path: , debug file:    (HttpDebugInfoDProvider.java:143) 
+21:49:20 INFO  Found DWARF external debug file: http://127.0.0.1:13004/buildid/0000000000000000000000000000000000000000/executable   (HttpDebugInfoDProvider.java:147) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: http://127.0.0.1:13004/buildid/0000000000000000000000000000000000000000/source/usr/include/stdio.h GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: Http response: 200   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13004]: Debug object info size: -1, archive path: , debug file:    (HttpDebugInfoDProvider.java:143) 
+21:49:20 INFO  Found DWARF external debug file: http://127.0.0.1:13004/buildid/0000000000000000000000000000000000000000/source/usr/include/stdio.h   (HttpDebugInfoDProvider.java:147) 
+21:49:20 DEBUG 	✓ PASSED Test: HttpDebugInfoDProviderTest - testGet ✓	   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG Thu Dec 10 21:49:20 JST 2026
+***** STARTING Test: HttpDebugInfoDProviderTest - testGetNotFound *****   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13005]: http://127.0.0.1:13005/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13005]: Http response: 404   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG 	✓ PASSED Test: HttpDebugInfoDProviderTest - testGetNotFound ✓	   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG Thu Dec 10 21:49:20 JST 2026
+***** STARTING Test: HttpDebugInfoDProviderTest - testGetWithRetry *****   (AbstractGenericTest.java:121) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: http://127.0.0.1:13006/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: retry count: 1   (HttpDebugInfoDProvider.java:122) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: http://127.0.0.1:13006/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: retry count: 2   (HttpDebugInfoDProvider.java:122) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: http://127.0.0.1:13006/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: Http response: 500   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: retry count: 3   (HttpDebugInfoDProvider.java:122) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: http://127.0.0.1:13006/buildid/0000000000000000000000000000000000000000/debuginfo GET   (HttpDebugInfoDProvider.java:185) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: Http response: 200   (HttpDebugInfoDProvider.java:131) 
+21:49:20 DEBUG HttpDebugInfoDProvider[http://127.0.0.1:13006]: Debug object info size: -1, archive path: , debug file:    (HttpDebugInfoDProvider.java:143) 
+21:49:20 INFO  Found DWARF external debug file: http://127.0.0.1:13006/buildid/0000000000000000000000000000000000000000/debuginfo   (HttpDebugInfoDProvider.java:147) 
+21:49:21 DEBUG 	✓ PASSED Test: HttpDebugInfoDProviderTest - testGetWithRetry ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

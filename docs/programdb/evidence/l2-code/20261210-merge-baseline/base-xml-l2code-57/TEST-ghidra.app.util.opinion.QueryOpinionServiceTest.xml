@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.opinion.QueryOpinionServiceTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:33:38.954Z" hostname="WZQ" time="0.034">
+  <properties/>
+  <testcase name="testHexConstraint" classname="ghidra.app.util.opinion.QueryOpinionServiceTest" time="0.015"/>
+  <testcase name="testNotBinaryOrHexConstraint" classname="ghidra.app.util.opinion.QueryOpinionServiceTest" time="0.01"/>
+  <testcase name="testNotIntegerKey" classname="ghidra.app.util.opinion.QueryOpinionServiceTest" time="0.0"/>
+  <testcase name="testSecondaryAttributeMatches" classname="ghidra.app.util.opinion.QueryOpinionServiceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -15,6 +15,15 @@ use super::super::table::{
     GN_E_ILLEGAL_STATE,
 };
 use super::cursor::{self, CursorState};
+use super::field_iter::FieldIter;
+use super::fieldkey::{key_shape, LONG_KEY_TYPE};
+
+// Re-exported so db::table::* (and the ABI layer) can classify a key type
+// without reaching into the btree module directly. The glob re-export in
+// db::table is the only caller, which the lint cannot see.
+#[allow(unused_imports)]
+pub(crate) use super::fieldkey::check_key_type;
+
 use super::node::{NodeImageStore, OpJournal};
 use crate::{set_err, GN_E_INTERNAL};
 
@@ -34,6 +43,12 @@ pub(crate) struct Engine {
     /// A failed commit may have flushed bytes or freed buffers. Bm owns physical
     /// recovery; this handle must never traverse its retained root afterwards.
     pub commit_failed: bool,
+
+    /// Raw key type byte the table was opened with. Only `3` (long keys) has a
+    /// record codec in this engine; the field-key node families are read-only
+    /// through `field_iter`, so every record API must reject them instead of
+    /// decoding their bytes with the long-key layout.
+    pub key_type: u8,
     pub fixed_length: Option<i32>,
     #[allow(dead_code)] // Retained schema metadata for Tasks 2–10.
     pub schema_version: u8,
@@ -64,10 +79,31 @@ struct CursorSlot {
     state: Arc<Mutex<CursorState>>,
 }
 
+/// Read-only raw-key iterator handle.
+///
+/// It lives in its own map so the record cursor space (which owns bounds and
+/// comparison order) never sees it, while `close_cursor` still accepts either
+/// handle so callers keep a single close path.
+struct RawIterSlot {
+    table: u64,
+    generation: u32,
+    state: Arc<Mutex<RawIterState>>,
+}
+
+struct RawIterState {
+    iter: FieldIter,
+    /// Row pulled while establishing that the previous page was the last one.
+    pending: Option<(Vec<u8>, Vec<u8>)>,
+    exhausted: bool,
+}
+
+
 #[derive(Default)]
 struct Handles {
     next: u64,
     tables: HashMap<u64, TableState>,
+
+    raw_iters: HashMap<u64, RawIterSlot>,
     cursors: HashMap<u64, CursorSlot>,
 }
 
@@ -102,17 +138,17 @@ fn internal(message: &str) -> i32 {
     GN_E_INTERNAL
 }
 
-/// Run a node operation, discarding staged bytes on error and flushing only
-/// successful results. The caller publishes mutation results only after this
-/// returns `Ok`; a release failure leaves the old root published and any physical
-/// cleanup/recovery to BufferMgr.
-///
-/// When the table's image store is enabled, the operation brackets `Bm::mod_count`:
-/// entry clears the store if another writer moved the count since the last
-/// validation, and exit compares the observed growth with the growth this
-/// operation attributes to its own releases. A mismatch means a writer this
-/// table cannot see touched the file, so every image is dropped (and the
-/// generation is left where it was) instead of being served against new pages.
+// Run a node operation, discarding staged bytes on error and flushing only
+// successful results. The caller publishes mutation results only after this
+// returns `Ok`; a release failure leaves the old root published and any physical
+// cleanup/recovery to BufferMgr.
+// 
+// When the table's image store is enabled, the operation brackets `Bm::mod_count`:
+// entry clears the store if another writer moved the count since the last
+// validation, and exit compares the observed growth with the growth this
+// operation attributes to its own releases. A mismatch means a writer this
+// table cannot see touched the file, so every image is dropped (and the
+// generation is left where it was) instead of being served against new pages.
 thread_local! {
     /// One journal per thread, re-armed with `reset` for each operation. The
     /// node map, touched/evict lists and undo arena keep their capacity, which
@@ -291,6 +327,17 @@ fn record_length(engine: &Engine) -> Result<usize, i32> {
         .ok_or_else(|| internal("fixed-length records required for node reads"))
 }
 
+/// A raw-key table cannot be checked with the long-key codec: the field-key
+/// leaves carry their own headers, so `validate_root` would reject every one of
+/// them as an "invalid leaf root". Only the node type byte is checked here;
+/// the layout is decoded lazily by `fieldnode` when a node is actually read.
+fn validate_foreign_root(image: &[u8]) -> Result<(), i32> {
+    match image.first() {
+        Some(&node_type) if super::fieldkey::node_family(node_type).is_ok() => Ok(()),
+        _ => Err(internal("invalid root node type for a raw-key table")),
+    }
+}
+
 fn validate_root(node: &super::Node, record_length: Option<usize>) -> Result<(), i32> {
     if let Some(interior) = node.as_interior() {
         if interior.key_count() < 2 {
@@ -332,6 +379,18 @@ fn table_cell(table: u64) -> Result<Arc<Mutex<Engine>>, i32> {
     Ok(cell)
 }
 
+/// Record APIs are defined only for long-key tables (key type `3`). Every other
+/// node family is addressed by raw byte keys and is read-only through
+/// `raw_iter_open`, so a record call must fail rather than reinterpret bytes.
+fn ensure_long_keys(engine: &Engine) -> Result<(), i32> {
+    if engine.key_type == LONG_KEY_TYPE {
+        Ok(())
+    } else {
+        set_err("only long keys are supported", crate::GN_E_ILLEGAL_ARG);
+        Err(crate::GN_E_ILLEGAL_ARG)
+    }
+}
+
 /// Validate that the original manager handle still names this exact live cell.
 fn validate_bm(engine: &Engine) -> Result<(), i32> {
     let current = lookup_cell(engine.bmgr)?;
@@ -352,6 +411,7 @@ fn with_engine_mut<T>(
     let mut engine = lock(&cell);
     validate_bm(&engine)?;
     ensure_usable(&engine)?;
+    ensure_long_keys(&engine)?;
     body(&mut engine)
 }
 
@@ -454,6 +514,29 @@ pub(crate) fn open_table(
     field_types: &[u8],
     fixed_length: Option<i32>,
 ) -> Result<u64, i32> {
+    open_table_typed(
+        bmgr,
+        root_buffer_id,
+        schema_version,
+        field_types,
+        fixed_length,
+        LONG_KEY_TYPE,
+    )
+}
+
+/// Open a table whose key type may belong to any node family.
+///
+/// `key_type` selects the record codec. Only long keys (`3`) are record
+/// oriented; every other family is raw-key and read-only, so `fixed_length`
+/// stays a schema hint there and root validation only checks the node type.
+pub(crate) fn open_table_typed(
+    bmgr: u64,
+    root_buffer_id: i32,
+    schema_version: u8,
+    field_types: &[u8],
+    fixed_length: Option<i32>,
+    key_type: u8,
+) -> Result<u64, i32> {
     let bm = lookup_cell(bmgr)?;
     if lock_bm(&bm).is_disposed() {
         set_err("buffer manager is closed", GN_E_CLOSED);
@@ -473,8 +556,21 @@ pub(crate) fn open_table(
             .transpose()?;
         let mut cache = OpJournal::new(Arc::clone(&bm));
         let result = (|| {
-            let node = cache.get(root_buffer_id)?;
-            validate_root(&node, length)
+            if key_type == LONG_KEY_TYPE {
+                let node = cache.get(root_buffer_id)?;
+                validate_root(&node, length)
+            } else {
+                // The long-key codec parses node types 0-2 only, so a foreign
+                // root is judged from its raw image: the family must be known.
+                let image = lock_bm(&bm)
+                    .get_buffer(root_buffer_id)
+                    .map_err(|error| internal(&error.message().to_owned()))?;
+                let verdict = validate_foreign_root(&image);
+                lock_bm(&bm)
+                    .release_buffer(root_buffer_id, &image, false, false)
+                    .map_err(|error| internal(&error.message().to_owned()))?;
+                verdict
+            }
         })();
         let release = cache.release_all();
         result?;
@@ -497,6 +593,8 @@ pub(crate) fn open_table(
                 bmgr,
                 root: root_buffer_id,
                 commit_failed: false,
+
+                key_type,
                 fixed_length,
                 schema_version,
                 field_types: field_types.to_vec(),
@@ -528,11 +626,12 @@ pub(crate) fn close_table(table: u64) -> Result<(), i32> {
     }
     let cursor_cells = {
         let mut handles = lock(&HANDLES);
-        let slot = handles
-            .tables
-            .get_mut(&table)
-            .ok_or_else(bad_handle)?;
-        slot.closed = true;
+        {
+            let slot = handles.tables.get_mut(&table).ok_or_else(bad_handle)?;
+            slot.closed = true;
+        }
+        // A raw iterator borrows the same table; drop it with the handle.
+        handles.raw_iters.retain(|_, iter| iter.table != table);
         handles
             .cursors
             .values()
@@ -1640,12 +1739,22 @@ pub(crate) fn close_cursor(cursor: u64) -> Result<(), i32> {
             handles.cursors.remove(&cursor);
             Ok(())
         }
-        _ => Err(bad_handle()),
+        _ => match handles.raw_iters.get(&cursor) {
+            Some(slot) if slot.generation == generation(cursor) => {
+                handles.raw_iters.remove(&cursor);
+                Ok(())
+            }
+            _ => Err(bad_handle()),
+        },
     }
 }
 
 pub(crate) fn statistics(table: u64) -> Result<Stats, i32> {
     with_engine_mut(table, super::stats::statistics)
+}
+
+pub(crate) fn shape(table: u64) -> Result<(Stats, i64), i32> {
+    with_engine_mut(table, super::stats::shape)
 }
 
 pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
@@ -1824,4 +1933,97 @@ pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
         lock(&session.views).entries.clear();
         Ok(())
     })
+}
+
+/// Open a read-only ascending iterator over a raw-key table.
+///
+/// This is the only entry point that accepts a non-long key type: it validates
+/// the key against `fieldkey`, resolves the leaf layout once, and then streams
+/// `[key][body]` rows. Writes and the record APIs stay rejected on the same
+/// handle, so the two interpretations can never be mixed.
+pub(crate) fn raw_iter_open(table: u64) -> Result<u64, i32> {
+    let cell = table_cell(table)?;
+    let (bm, root, shape, record_length) = {
+        let engine = lock(&cell);
+        validate_bm(&engine)?;
+        ensure_usable(&engine)?;
+        let shape = key_shape(engine.key_type)?;
+        let record_length = engine
+            .fixed_length
+            .and_then(|length| usize::try_from(length).ok())
+            .unwrap_or(0);
+        (Arc::clone(&engine.bm), engine.root, shape, record_length)
+    };
+    let iter = FieldIter::open(bm, root, shape, record_length)?;
+    let mut handles = lock(&HANDLES);
+    let handle = new_handle(&mut handles);
+    handles.raw_iters.insert(
+        handle,
+        RawIterSlot {
+            table,
+            generation: generation(handle),
+            state: Arc::new(Mutex::new(RawIterState {
+                iter,
+                pending: None,
+                exhausted: false,
+            })),
+        },
+    );
+    Ok(handle)
+}
+
+fn raw_iter_cell(cursor: u64) -> Result<Arc<Mutex<RawIterState>>, i32> {
+    let handles = lock(&HANDLES);
+    match handles.raw_iters.get(&cursor) {
+        Some(slot) if slot.generation == generation(cursor) => match handles.tables.get(&slot.table) {
+            Some(table) if !table.closed => Ok(Arc::clone(&slot.state)),
+            _ => Err(closed()),
+        },
+        _ => Err(bad_handle()),
+    }
+}
+
+/// Next page of rows in ascending key order.
+///
+/// `cap` is a byte budget and a row is never split: a page that cannot hold even
+/// one row reports its size with `Some(required)` and keeps the row pending for
+/// the retry; the scan ends when a page comes back empty. Rows are `(raw key
+/// bytes, body bytes)`, exactly as the nodes hold them, no long-key reading.
+pub(crate) fn raw_iter_next_page(
+    cursor: u64,
+    cap: usize,
+) -> Result<(Vec<(Vec<u8>, Vec<u8>)>, Option<i32>), i32> {
+    let cell = raw_iter_cell(cursor)?;
+    let mut state = lock(&cell);
+    let mut rows = Vec::new();
+    let mut bytes = 0usize;
+    loop {
+        let row = match state.pending.take() {
+            Some(row) => row,
+            None => {
+                if state.exhausted {
+                    break;
+                }
+                match state.iter.next()? {
+                    Some(row) => row,
+                    None => {
+                        state.exhausted = true;
+                        break;
+                    }
+                }
+            }
+        };
+        let entry = 8 + row.0.len() + row.1.len();
+        if bytes + entry > cap {
+            state.pending = Some(row);
+            if rows.is_empty() {
+                let required = i32::try_from(entry).unwrap_or(i32::MAX);
+                return Ok((rows, Some(required)));
+            }
+            break;
+        }
+        bytes += entry;
+        rows.push(row);
+    }
+    Ok((rows, None))
 }

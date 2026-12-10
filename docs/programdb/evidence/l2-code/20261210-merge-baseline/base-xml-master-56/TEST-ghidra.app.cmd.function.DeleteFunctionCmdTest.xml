@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.function.DeleteFunctionCmdTest" tests="2" skipped="0" failures="2" errors="0" timestamp="2026-12-10T12:43:58.134Z" hostname="WZQ" time="6.891">
+  <properties/>
+  <testcase name="testDeleteFunction" classname="ghidra.app.cmd.function.DeleteFunctionCmdTest" time="6.696">
+    <failure message="ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed" type="ghidra.framework.model.DomainObjectException">ghidra.util.exception.ClosedException: native code table is closed
+	at db.NativeCodeView.check(NativeCodeView.java:1192)
+	at db.NativeCodeView.openCursor(NativeCodeView.java:645)
+	at db.NativeCodeView.contextIter(NativeCodeView.java:625)
+	at ghidra.program.database.code.NativeCodeAdapter.loadContextTable(NativeCodeAdapter.java:435)
+	at ghidra.program.database.code.PrototypeManager.populatePrototypesNative(PrototypeManager.java:358)
+	at ghidra.program.database.code.PrototypeManager.clearCache(PrototypeManager.java:406)
+	at ghidra.program.database.code.CodeManager.invalidateCache(CodeManager.java:2993)
+	at ghidra.program.database.ProgramDB.clearCache(ProgramDB.java:1872)
+	at ghidra.framework.data.DomainObjectAdapterDB.invalidate(DomainObjectAdapterDB.java:498)
+	at ghidra.framework.data.DomainObjectAdapterDB.domainObjectRestored(DomainObjectAdapterDB.java:511)
+	at ghidra.program.database.ProgramDB.domainObjectRestored(ProgramDB.java:2501)
+	at ghidra.framework.data.DomainObjectTransactionManager.endTransaction(DomainObjectTransactionManager.java:179)
+	at ghidra.framework.data.DomainObjectAdapterDB.endTransaction(DomainObjectAdapterDB.java:380)
+	at ghidra.app.cmd.function.DeleteFunctionCmdTest.testDeleteFunction(DeleteFunctionCmdTest.java:114)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <testcase name="testDeleteFunctionWithMultipleTags" classname="ghidra.app.cmd.function.DeleteFunctionCmdTest" time="0.184">
+    <failure message="ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed" type="ghidra.framework.model.DomainObjectException">ghidra.util.exception.ClosedException: native code table is closed
+	at db.NativeCodeView.check(NativeCodeView.java:1192)
+	at db.NativeCodeView.openCursor(NativeCodeView.java:645)
+	at db.NativeCodeView.contextIter(NativeCodeView.java:625)
+	at ghidra.program.database.code.NativeCodeAdapter.loadContextTable(NativeCodeAdapter.java:435)
+	at ghidra.program.database.code.PrototypeManager.populatePrototypesNative(PrototypeManager.java:358)
+	at ghidra.program.database.code.PrototypeManager.clearCache(PrototypeManager.java:406)
+	at ghidra.program.database.code.CodeManager.invalidateCache(CodeManager.java:2993)
+	at ghidra.program.database.ProgramDB.clearCache(ProgramDB.java:1872)
+	at ghidra.framework.data.DomainObjectAdapterDB.invalidate(DomainObjectAdapterDB.java:498)
+	at ghidra.framework.data.DomainObjectAdapterDB.domainObjectRestored(DomainObjectAdapterDB.java:511)
+	at ghidra.program.database.ProgramDB.domainObjectRestored(ProgramDB.java:2501)
+	at ghidra.framework.data.DomainObjectTransactionManager.endTransaction(DomainObjectTransactionManager.java:179)
+	at ghidra.framework.data.DomainObjectAdapterDB.endTransaction(DomainObjectAdapterDB.java:380)
+	at ghidra.app.cmd.function.DeleteFunctionCmdTest.testDeleteFunctionWithMultipleTags(DeleteFunctionCmdTest.java:142)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_cfd21c80-5040-4f8a-b561-b4f7d801018c\temp.data
+21:43:59 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:43:59 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_cfd21c80-5040-4f8a-b561-b4f7d801018c\temp.data\application.log   (LoggingInitialization.java:56) 
+21:43:59 DEBUG Thu Dec 10 21:43:59 JST 2026
+***** STARTING Test: DeleteFunctionCmdTest - testDeleteFunction *****   (AbstractGenericTest.java:121) 
+21:44:01 DEBUG Initialize Language 230ms (70ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+21:44:03 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:44:03 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:44:03 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:44:03 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:44:03 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:44:04 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:44:04 DEBUG 	✖ FAILED Test: DeleteFunctionCmdTest - testDeleteFunction ✖	   (AbstractGenericTest.java:121) 
+21:44:04 DEBUG Thu Dec 10 21:44:04 JST 2026
+***** STARTING Test: DeleteFunctionCmdTest - testDeleteFunctionWithMultipleTags *****   (AbstractGenericTest.java:121) 
+21:44:05 DEBUG 	✖ FAILED Test: DeleteFunctionCmdTest - testDeleteFunctionWithMultipleTags ✖	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

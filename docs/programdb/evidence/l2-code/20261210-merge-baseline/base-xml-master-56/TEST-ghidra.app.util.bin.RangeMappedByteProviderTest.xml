@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.RangeMappedByteProviderTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:48:06.813Z" hostname="WZQ" time="0.029">
+  <properties/>
+  <testcase name="testSmallRangeMapppedBP" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.011"/>
+  <testcase name="testRangeMapppedBP_MultiByteRead" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.001"/>
+  <testcase name="testDontMergeAlmostAdjacentRanges2" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.0"/>
+  <testcase name="testEmptyRangeMappedBP" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.003"/>
+  <testcase name="testRangeMapppedBP_SparseMultiByteRead" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.0"/>
+  <testcase name="testMergeAdjacentSparseRanges" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.0"/>
+  <testcase name="testRangeMapppedBP_SingleByteRead" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.001"/>
+  <testcase name="testMergeAdjacentRanges" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.0"/>
+  <testcase name="testDontMergeAlmostAdjacentRanges" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.001"/>
+  <testcase name="testRangeMapppedBP_MisalignedMultiByteRead" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.0"/>
+  <testcase name="testRangeMapppedBP_SparseSingleByteRead" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.0"/>
+  <testcase name="testRangeMapppedBP_MixedSparseMultiByteRead" classname="ghidra.app.util.bin.RangeMappedByteProviderTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

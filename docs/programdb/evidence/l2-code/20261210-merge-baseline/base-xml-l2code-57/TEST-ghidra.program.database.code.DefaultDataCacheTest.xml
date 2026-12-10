@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.code.DefaultDataCacheTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:37:51.052Z" hostname="WZQ" time="4.556">
+  <properties/>
+  <testcase name="testDefaultCodeUnitsGetInvalidated" classname="ghidra.program.database.code.DefaultDataCacheTest" time="4.549"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_647df450-68f5-44da-926c-52233ef913df\temp.data
+20:37:51 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:37:51 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_647df450-68f5-44da-926c-52233ef913df\temp.data\application.log   (LoggingInitialization.java:56) 
+20:37:51 DEBUG Thu Dec 10 20:37:51 JST 2026
+***** STARTING Test: DefaultDataCacheTest - testDefaultCodeUnitsGetInvalidated *****   (AbstractGenericTest.java:121) 
+20:37:53 DEBUG Initialize Language 165ms (50ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+20:37:54 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:37:54 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:37:54 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:37:54 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:37:54 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:37:55 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:37:55 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=551 viewReleases=272 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:37:55 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:37:55 DEBUG 	✓ PASSED Test: DefaultDataCacheTest - testDefaultCodeUnitsGetInvalidated ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

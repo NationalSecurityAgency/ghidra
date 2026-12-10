@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.util.MultiAddressRangeIteratorTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:40:34.720Z" hostname="WZQ" time="1.263">
+  <properties/>
+  <testcase name="testBackwardTriIterator" classname="ghidra.program.util.MultiAddressRangeIteratorTest" time="0.833"/>
+  <testcase name="testForwardTriIterator" classname="ghidra.program.util.MultiAddressRangeIteratorTest" time="0.145"/>
+  <testcase name="testForwardDualIterator" classname="ghidra.program.util.MultiAddressRangeIteratorTest" time="0.14"/>
+  <testcase name="testBackwardDualIterator" classname="ghidra.program.util.MultiAddressRangeIteratorTest" time="0.137"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_43284d83-abab-4d5e-9c21-73d31ec08a4b\temp.data
+20:40:35 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:40:35 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_43284d83-abab-4d5e-9c21-73d31ec08a4b\temp.data\application.log   (LoggingInitialization.java:56) 
+20:40:35 DEBUG Thu Dec 10 20:40:35 JST 2026
+***** STARTING Test: MultiAddressRangeIteratorTest - testBackwardTriIterator *****   (AbstractGenericTest.java:121) 
+20:40:35 DEBUG 	✓ PASSED Test: MultiAddressRangeIteratorTest - testBackwardTriIterator ✓	   (AbstractGenericTest.java:121) 
+20:40:35 DEBUG Thu Dec 10 20:40:35 JST 2026
+***** STARTING Test: MultiAddressRangeIteratorTest - testForwardTriIterator *****   (AbstractGenericTest.java:121) 
+20:40:35 DEBUG 	✓ PASSED Test: MultiAddressRangeIteratorTest - testForwardTriIterator ✓	   (AbstractGenericTest.java:121) 
+20:40:35 DEBUG Thu Dec 10 20:40:35 JST 2026
+***** STARTING Test: MultiAddressRangeIteratorTest - testForwardDualIterator *****   (AbstractGenericTest.java:121) 
+20:40:35 DEBUG 	✓ PASSED Test: MultiAddressRangeIteratorTest - testForwardDualIterator ✓	   (AbstractGenericTest.java:121) 
+20:40:35 DEBUG Thu Dec 10 20:40:35 JST 2026
+***** STARTING Test: MultiAddressRangeIteratorTest - testBackwardDualIterator *****   (AbstractGenericTest.java:121) 
+20:40:35 DEBUG 	✓ PASSED Test: MultiAddressRangeIteratorTest - testBackwardDualIterator ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

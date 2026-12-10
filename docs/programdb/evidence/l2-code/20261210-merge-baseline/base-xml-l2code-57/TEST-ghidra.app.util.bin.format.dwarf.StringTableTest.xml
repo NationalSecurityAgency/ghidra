@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.dwarf.StringTableTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:31:37.266Z" hostname="WZQ" time="1.555">
+  <properties/>
+  <testcase name="testOffcutStr" classname="ghidra.app.util.bin.format.dwarf.StringTableTest" time="0.841"/>
+  <testcase name="testStr" classname="ghidra.app.util.bin.format.dwarf.StringTableTest" time="0.154"/>
+  <testcase name="testNegOffset" classname="ghidra.app.util.bin.format.dwarf.StringTableTest" time="0.14"/>
+  <testcase name="testUtf8" classname="ghidra.app.util.bin.format.dwarf.StringTableTest" time="0.136"/>
+  <testcase name="testTrailingOffcutStr" classname="ghidra.app.util.bin.format.dwarf.StringTableTest" time="0.137"/>
+  <testcase name="testEmptyStrTable" classname="ghidra.app.util.bin.format.dwarf.StringTableTest" time="0.137"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8c395883-f064-4820-8f6f-b056fd287d39\temp.data
+20:31:37 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:31:37 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8c395883-f064-4820-8f6f-b056fd287d39\temp.data\application.log   (LoggingInitialization.java:56) 
+20:31:38 DEBUG Thu Dec 10 20:31:38 JST 2026
+***** STARTING Test: StringTableTest - testOffcutStr *****   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG 	✓ PASSED Test: StringTableTest - testOffcutStr ✓	   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG Thu Dec 10 20:31:38 JST 2026
+***** STARTING Test: StringTableTest - testStr *****   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG 	✓ PASSED Test: StringTableTest - testStr ✓	   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG Thu Dec 10 20:31:38 JST 2026
+***** STARTING Test: StringTableTest - testNegOffset *****   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG 	✓ PASSED Test: StringTableTest - testNegOffset ✓	   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG Thu Dec 10 20:31:38 JST 2026
+***** STARTING Test: StringTableTest - testUtf8 *****   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG 	✓ PASSED Test: StringTableTest - testUtf8 ✓	   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG Thu Dec 10 20:31:38 JST 2026
+***** STARTING Test: StringTableTest - testTrailingOffcutStr *****   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG 	✓ PASSED Test: StringTableTest - testTrailingOffcutStr ✓	   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG Thu Dec 10 20:31:38 JST 2026
+***** STARTING Test: StringTableTest - testEmptyStrTable *****   (AbstractGenericTest.java:121) 
+20:31:38 DEBUG 	✓ PASSED Test: StringTableTest - testEmptyStrTable ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

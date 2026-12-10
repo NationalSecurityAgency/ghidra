@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:45:38.388Z" hostname="WZQ" time="4.308">
+  <properties/>
+  <testcase name="testGetIndexAtOrAfterWithAddressBeforeAny" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="1.063"/>
+  <testcase name="testGetFieldSelection" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.183"/>
+  <testcase name="testGetIndexAtOrAfterWithAddressBiggerThanAnyReturnsLargestAddress" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.162"/>
+  <testcase name="testGetIndex" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.166"/>
+  <testcase name="testGetAddressAfterCacheHit" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.165"/>
+  <testcase name="testGetAddress" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.161"/>
+  <testcase name="testGetMinIndex" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.162"/>
+  <testcase name="testIsGapIndexWithNull" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.161"/>
+  <testcase name="testGetIndexAtOrAfterWithAddressAtBeginningOfRange" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.162"/>
+  <testcase name="testGetFieldSelectionWithAddressOutsideView" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.161"/>
+  <testcase name="testGetFullAddressSet" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.225"/>
+  <testcase name="testIsGapIndex" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.183"/>
+  <testcase name="testNegativeIndex" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.196"/>
+  <testcase name="testNullIndex" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.169"/>
+  <testcase name="testGetMaxIndex" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.16"/>
+  <testcase name="testGetAddresSet" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.165"/>
+  <testcase name="testEmptyMap" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.163"/>
+  <testcase name="testIsGapIndexAfterAccessingValue" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.163"/>
+  <testcase name="testIsGapAddressOnMinAddress" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.159"/>
+  <testcase name="testGetIndexAtOrAfterWithHitAtAddress" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapTest" time="0.164"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_1862cad7-5e88-42a2-965c-4dafcdd80248\temp.data
+21:45:39 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:45:39 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_1862cad7-5e88-42a2-965c-4dafcdd80248\temp.data\application.log   (LoggingInitialization.java:56) 
+21:45:39 DEBUG Thu Dec 10 21:45:39 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetIndexAtOrAfterWithAddressBeforeAny *****   (AbstractGenericTest.java:121) 
+21:45:39 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetIndexAtOrAfterWithAddressBeforeAny ✓	   (AbstractGenericTest.java:121) 
+21:45:39 DEBUG Thu Dec 10 21:45:39 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetFieldSelection *****   (AbstractGenericTest.java:121) 
+21:45:39 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetFieldSelection ✓	   (AbstractGenericTest.java:121) 
+21:45:39 DEBUG Thu Dec 10 21:45:39 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetIndexAtOrAfterWithAddressBiggerThanAnyReturnsLargestAddress *****   (AbstractGenericTest.java:121) 
+21:45:39 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetIndexAtOrAfterWithAddressBiggerThanAnyReturnsLargestAddress ✓	   (AbstractGenericTest.java:121) 
+21:45:39 DEBUG Thu Dec 10 21:45:39 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetIndex *****   (AbstractGenericTest.java:121) 
+21:45:39 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetIndex ✓	   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG Thu Dec 10 21:45:40 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetAddressAfterCacheHit *****   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetAddressAfterCacheHit ✓	   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG Thu Dec 10 21:45:40 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetAddress *****   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetAddress ✓	   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG Thu Dec 10 21:45:40 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetMinIndex *****   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetMinIndex ✓	   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG Thu Dec 10 21:45:40 JST 2026
+***** STARTING Test: AddressIndexMapTest - testIsGapIndexWithNull *****   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testIsGapIndexWithNull ✓	   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG Thu Dec 10 21:45:40 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetIndexAtOrAfterWithAddressAtBeginningOfRange *****   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetIndexAtOrAfterWithAddressAtBeginningOfRange ✓	   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG Thu Dec 10 21:45:40 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetFieldSelectionWithAddressOutsideView *****   (AbstractGenericTest.java:121) 
+21:45:40 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetFieldSelectionWithAddressOutsideView ✓	   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG Thu Dec 10 21:45:41 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetFullAddressSet *****   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetFullAddressSet ✓	   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG Thu Dec 10 21:45:41 JST 2026
+***** STARTING Test: AddressIndexMapTest - testIsGapIndex *****   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testIsGapIndex ✓	   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG Thu Dec 10 21:45:41 JST 2026
+***** STARTING Test: AddressIndexMapTest - testNegativeIndex *****   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testNegativeIndex ✓	   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG Thu Dec 10 21:45:41 JST 2026
+***** STARTING Test: AddressIndexMapTest - testNullIndex *****   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testNullIndex ✓	   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG Thu Dec 10 21:45:41 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetMaxIndex *****   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetMaxIndex ✓	   (AbstractGenericTest.java:121) 
+21:45:41 DEBUG Thu Dec 10 21:45:41 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetAddresSet *****   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetAddresSet ✓	   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG Thu Dec 10 21:45:42 JST 2026
+***** STARTING Test: AddressIndexMapTest - testEmptyMap *****   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testEmptyMap ✓	   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG Thu Dec 10 21:45:42 JST 2026
+***** STARTING Test: AddressIndexMapTest - testIsGapIndexAfterAccessingValue *****   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testIsGapIndexAfterAccessingValue ✓	   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG Thu Dec 10 21:45:42 JST 2026
+***** STARTING Test: AddressIndexMapTest - testIsGapAddressOnMinAddress *****   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testIsGapAddressOnMinAddress ✓	   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG Thu Dec 10 21:45:42 JST 2026
+***** STARTING Test: AddressIndexMapTest - testGetIndexAtOrAfterWithHitAtAddress *****   (AbstractGenericTest.java:121) 
+21:45:42 DEBUG 	✓ PASSED Test: AddressIndexMapTest - testGetIndexAtOrAfterWithHitAtAddress ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

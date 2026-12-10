@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.format.HexSearchFormatTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:52:22.171Z" hostname="WZQ" time="0.214">
+  <properties/>
+  <testcase name="testSimpleWildCardOneDigit" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.028"/>
+  <testcase name="testConvertTextFromString" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.002"/>
+  <testcase name="testSimpleUpperCase" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testGroupBigEndian" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.0"/>
+  <testcase name="testOddGroupSizeLittleEndian" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testOddGroupSizeBigEndian" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.0"/>
+  <testcase name="testGroupTooBig" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testConvertTextFromSignedInts" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.163"/>
+  <testcase name="testGroupsWithWildsBigEndian" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testGroupLittleEndian" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testInvalidChars" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.0"/>
+  <testcase name="testConvertTextFromUnsignedInts" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testSimpleLowerCase" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testConvertTextFromBinary" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testConvertTextFromFloats" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <testcase name="testGroupsWithWildsLittleEndian" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.0"/>
+  <testcase name="testSimpleWildCardTwoDigit" classname="ghidra.features.base.memsearch.format.HexSearchFormatTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

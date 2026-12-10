@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.datamgr.util.DataTypeUtilsTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:29:45.408Z" hostname="WZQ" time="0.288">
+  <properties/>
+  <testcase name="testDataSearch" classname="ghidra.app.plugin.core.datamgr.util.DataTypeUtilsTest" time="0.28"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

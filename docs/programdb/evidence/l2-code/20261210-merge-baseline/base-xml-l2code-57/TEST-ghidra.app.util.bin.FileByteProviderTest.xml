@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.FileByteProviderTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:31:06.756Z" hostname="WZQ" time="1.281">
+  <properties/>
+  <testcase name="testSmallRead" classname="ghidra.app.util.bin.FileByteProviderTest" time="0.85"/>
+  <testcase name="testReadAtBuffersBoundaries" classname="ghidra.app.util.bin.FileByteProviderTest" time="0.146"/>
+  <testcase name="testReadMultiStraddleBuffersBoundaries" classname="ghidra.app.util.bin.FileByteProviderTest" time="0.139"/>
+  <testcase name="testReadStraddleBuffersBoundaries" classname="ghidra.app.util.bin.FileByteProviderTest" time="0.137"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_6bec37d5-40e8-410d-baac-23eca3e2e7e9\temp.data
+20:31:07 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:31:07 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_6bec37d5-40e8-410d-baac-23eca3e2e7e9\temp.data\application.log   (LoggingInitialization.java:56) 
+20:31:07 DEBUG Thu Dec 10 20:31:07 JST 2026
+***** STARTING Test: FileByteProviderTest - testSmallRead *****   (AbstractGenericTest.java:121) 
+20:31:07 DEBUG 	✓ PASSED Test: FileByteProviderTest - testSmallRead ✓	   (AbstractGenericTest.java:121) 
+20:31:07 DEBUG Thu Dec 10 20:31:07 JST 2026
+***** STARTING Test: FileByteProviderTest - testReadAtBuffersBoundaries *****   (AbstractGenericTest.java:121) 
+20:31:07 DEBUG 	✓ PASSED Test: FileByteProviderTest - testReadAtBuffersBoundaries ✓	   (AbstractGenericTest.java:121) 
+20:31:07 DEBUG Thu Dec 10 20:31:07 JST 2026
+***** STARTING Test: FileByteProviderTest - testReadMultiStraddleBuffersBoundaries *****   (AbstractGenericTest.java:121) 
+20:31:07 DEBUG 	✓ PASSED Test: FileByteProviderTest - testReadMultiStraddleBuffersBoundaries ✓	   (AbstractGenericTest.java:121) 
+20:31:07 DEBUG Thu Dec 10 20:31:07 JST 2026
+***** STARTING Test: FileByteProviderTest - testReadStraddleBuffersBoundaries *****   (AbstractGenericTest.java:121) 
+20:31:08 DEBUG 	✓ PASSED Test: FileByteProviderTest - testReadStraddleBuffersBoundaries ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

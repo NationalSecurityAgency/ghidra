@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.ascii.MultiByteCharMatcherTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:59:58.602Z" hostname="WZQ" time="3.045">
+  <properties/>
+  <testcase name="testBasicUnicode16BigEndian0" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.993"/>
+  <testcase name="testBasicUnicode16BigEndian1" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.156"/>
+  <testcase name="testAlignmentUTF16" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.157"/>
+  <testcase name="testAlignmentUTF32" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.14"/>
+  <testcase name="testAlignmentUTF8" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.139"/>
+  <testcase name="testBasicUnicode16LittleEndian0" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.139"/>
+  <testcase name="testBasicUnicode16LittleEndian1" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.15"/>
+  <testcase name="testBasicUnicode32BigEndian0" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.153"/>
+  <testcase name="testBasicUnicode32BigEndian1" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.146"/>
+  <testcase name="testBasicUnicode32BigEndian2" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.141"/>
+  <testcase name="testBasicUnicode32BigEndian3" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.143"/>
+  <testcase name="testBasicUnicode32LittleEndian0" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.144"/>
+  <testcase name="testBasicUnicode32LittleEndian1" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.143"/>
+  <testcase name="testBasicUnicode32LittleEndian2" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.143"/>
+  <testcase name="testBasicUnicode32LittleEndian3" classname="ghidra.util.ascii.MultiByteCharMatcherTest" time="0.145"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_c0495098-2ea3-4354-8e4b-019a0628b676\temp.data
+21:59:59 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:59:59 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_c0495098-2ea3-4354-8e4b-019a0628b676\temp.data\application.log   (LoggingInitialization.java:56) 
+21:59:59 DEBUG Thu Dec 10 21:59:59 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode16BigEndian0 *****   (AbstractGenericTest.java:121) 
+21:59:59 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode16BigEndian0 ✓	   (AbstractGenericTest.java:121) 
+21:59:59 DEBUG Thu Dec 10 21:59:59 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode16BigEndian1 *****   (AbstractGenericTest.java:121) 
+21:59:59 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode16BigEndian1 ✓	   (AbstractGenericTest.java:121) 
+21:59:59 DEBUG Thu Dec 10 21:59:59 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testAlignmentUTF16 *****   (AbstractGenericTest.java:121) 
+21:59:59 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testAlignmentUTF16 ✓	   (AbstractGenericTest.java:121) 
+21:59:59 DEBUG Thu Dec 10 21:59:59 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testAlignmentUTF32 *****   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testAlignmentUTF32 ✓	   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG Thu Dec 10 22:00:00 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testAlignmentUTF8 *****   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testAlignmentUTF8 ✓	   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG Thu Dec 10 22:00:00 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode16LittleEndian0 *****   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode16LittleEndian0 ✓	   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG Thu Dec 10 22:00:00 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode16LittleEndian1 *****   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode16LittleEndian1 ✓	   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG Thu Dec 10 22:00:00 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian0 *****   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian0 ✓	   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG Thu Dec 10 22:00:00 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian1 *****   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian1 ✓	   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG Thu Dec 10 22:00:00 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian2 *****   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian2 ✓	   (AbstractGenericTest.java:121) 
+22:00:00 DEBUG Thu Dec 10 22:00:00 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian3 *****   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32BigEndian3 ✓	   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG Thu Dec 10 22:00:01 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian0 *****   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian0 ✓	   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG Thu Dec 10 22:00:01 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian1 *****   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian1 ✓	   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG Thu Dec 10 22:00:01 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian2 *****   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian2 ✓	   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG Thu Dec 10 22:00:01 JST 2026
+***** STARTING Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian3 *****   (AbstractGenericTest.java:121) 
+22:00:01 DEBUG 	✓ PASSED Test: MultiByteCharMatcherTest - testBasicUnicode32LittleEndian3 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

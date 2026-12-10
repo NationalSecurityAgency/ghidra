@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.merge.structures.CoordinatedStructureModelTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:44:58.734Z" hostname="WZQ" time="7.468">
+  <properties/>
+  <testcase name="testBitFieldConflictWithNonBitField" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="4.821"/>
+  <testcase name="testZeroSizedArrays" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.169"/>
+  <testcase name="testClear" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.166"/>
+  <testcase name="testBitFieldConflicts" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.176"/>
+  <testcase name="testComponentOffcut" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.185"/>
+  <testcase name="testComponentSameOffsetDifferentNameRightAddsComment" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.167"/>
+  <testcase name="testComponentSameOffsetDatatypesDiffer" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.182"/>
+  <testcase name="testStructDescription" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.192"/>
+  <testcase name="testStructName" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.166"/>
+  <testcase name="testComponentSameOffsetOnlyCommentDiffers" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.193"/>
+  <testcase name="testBitFieldInteractsWithZeroLengthArrays" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.201"/>
+  <testcase name="testComponentSameOffsetOnlyNameDiffers" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.178"/>
+  <testcase name="testBitFieldNoConflicts" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.171"/>
+  <testcase name="testStructDescriptionOneSideBlank" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.162"/>
+  <testcase name="testOtherTypeApplieNoName" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.163"/>
+  <testcase name="testBitFieldCommentDiffs" classname="ghidra.app.merge.structures.CoordinatedStructureModelTest" time="0.165"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e45c8c9e-39ef-4da9-9a4c-ca25e8debc5d\temp.data
+21:44:59 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:44:59 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e45c8c9e-39ef-4da9-9a4c-ca25e8debc5d\temp.data\application.log   (LoggingInitialization.java:56) 
+21:44:59 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e45c8c9e-39ef-4da9-9a4c-ca25e8debc5d\temp.data\preferences   (Preferences.java:122) 
+21:45:00 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:45:00 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:45:02 INFO  Class search complete (1742 ms)   (ClassSearcher.java:135) 
+21:45:02 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:45:03 DEBUG Thu Dec 10 21:45:03 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testBitFieldConflictWithNonBitField *****   (AbstractGenericTest.java:121) 
+21:45:03 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testBitFieldConflictWithNonBitField ✓	   (AbstractGenericTest.java:121) 
+21:45:03 DEBUG Thu Dec 10 21:45:03 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testZeroSizedArrays *****   (AbstractGenericTest.java:121) 
+21:45:03 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testZeroSizedArrays ✓	   (AbstractGenericTest.java:121) 
+21:45:03 DEBUG Thu Dec 10 21:45:03 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testClear *****   (AbstractGenericTest.java:121) 
+21:45:03 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testClear ✓	   (AbstractGenericTest.java:121) 
+21:45:03 DEBUG Thu Dec 10 21:45:03 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testBitFieldConflicts *****   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testBitFieldConflicts ✓	   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG Thu Dec 10 21:45:04 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testComponentOffcut *****   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testComponentOffcut ✓	   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG Thu Dec 10 21:45:04 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testComponentSameOffsetDifferentNameRightAddsComment *****   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testComponentSameOffsetDifferentNameRightAddsComment ✓	   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG Thu Dec 10 21:45:04 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testComponentSameOffsetDatatypesDiffer *****   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testComponentSameOffsetDatatypesDiffer ✓	   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG Thu Dec 10 21:45:04 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testStructDescription *****   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testStructDescription ✓	   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG Thu Dec 10 21:45:04 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testStructName *****   (AbstractGenericTest.java:121) 
+21:45:04 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testStructName ✓	   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG Thu Dec 10 21:45:05 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testComponentSameOffsetOnlyCommentDiffers *****   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testComponentSameOffsetOnlyCommentDiffers ✓	   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG Thu Dec 10 21:45:05 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testBitFieldInteractsWithZeroLengthArrays *****   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testBitFieldInteractsWithZeroLengthArrays ✓	   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG Thu Dec 10 21:45:05 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testComponentSameOffsetOnlyNameDiffers *****   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testComponentSameOffsetOnlyNameDiffers ✓	   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG Thu Dec 10 21:45:05 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testBitFieldNoConflicts *****   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testBitFieldNoConflicts ✓	   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG Thu Dec 10 21:45:05 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testStructDescriptionOneSideBlank *****   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testStructDescriptionOneSideBlank ✓	   (AbstractGenericTest.java:121) 
+21:45:05 DEBUG Thu Dec 10 21:45:05 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testOtherTypeApplieNoName *****   (AbstractGenericTest.java:121) 
+21:45:06 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testOtherTypeApplieNoName ✓	   (AbstractGenericTest.java:121) 
+21:45:06 DEBUG Thu Dec 10 21:45:06 JST 2026
+***** STARTING Test: CoordinatedStructureModelTest - testBitFieldCommentDiffs *****   (AbstractGenericTest.java:121) 
+21:45:06 DEBUG 	✓ PASSED Test: CoordinatedStructureModelTest - testBitFieldCommentDiffs ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

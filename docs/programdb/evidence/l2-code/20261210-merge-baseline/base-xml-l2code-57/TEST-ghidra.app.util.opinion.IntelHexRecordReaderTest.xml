@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.opinion.IntelHexRecordReaderTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:33:35.644Z" hostname="WZQ" time="0.024">
+  <properties/>
+  <testcase name="testBasic" classname="ghidra.app.util.opinion.IntelHexRecordReaderTest" time="0.017"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

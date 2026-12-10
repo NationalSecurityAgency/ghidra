@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.ascii.MinLengthCharSequenceMatcherTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:40:47.703Z" hostname="WZQ" time="1.503">
+  <properties/>
+  <testcase name="testAlignment" classname="ghidra.util.ascii.MinLengthCharSequenceMatcherTest" time="0.933"/>
+  <testcase name="testBasic" classname="ghidra.util.ascii.MinLengthCharSequenceMatcherTest" time="0.146"/>
+  <testcase name="testStringAtEndNoZeroTermination" classname="ghidra.util.ascii.MinLengthCharSequenceMatcherTest" time="0.141"/>
+  <testcase name="testStringAtStart" classname="ghidra.util.ascii.MinLengthCharSequenceMatcherTest" time="0.138"/>
+  <testcase name="testMultiple" classname="ghidra.util.ascii.MinLengthCharSequenceMatcherTest" time="0.136"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_a1a752e9-c514-4500-b068-d4e44c9b354b\temp.data
+20:40:48 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:40:48 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_a1a752e9-c514-4500-b068-d4e44c9b354b\temp.data\application.log   (LoggingInitialization.java:56) 
+20:40:48 DEBUG Thu Dec 10 20:40:48 JST 2026
+***** STARTING Test: MinLengthCharSequenceMatcherTest - testAlignment *****   (AbstractGenericTest.java:121) 
+20:40:48 DEBUG 	✓ PASSED Test: MinLengthCharSequenceMatcherTest - testAlignment ✓	   (AbstractGenericTest.java:121) 
+20:40:48 DEBUG Thu Dec 10 20:40:48 JST 2026
+***** STARTING Test: MinLengthCharSequenceMatcherTest - testBasic *****   (AbstractGenericTest.java:121) 
+20:40:48 DEBUG 	✓ PASSED Test: MinLengthCharSequenceMatcherTest - testBasic ✓	   (AbstractGenericTest.java:121) 
+20:40:48 DEBUG Thu Dec 10 20:40:48 JST 2026
+***** STARTING Test: MinLengthCharSequenceMatcherTest - testStringAtEndNoZeroTermination *****   (AbstractGenericTest.java:121) 
+20:40:48 DEBUG 	✓ PASSED Test: MinLengthCharSequenceMatcherTest - testStringAtEndNoZeroTermination ✓	   (AbstractGenericTest.java:121) 
+20:40:48 DEBUG Thu Dec 10 20:40:48 JST 2026
+***** STARTING Test: MinLengthCharSequenceMatcherTest - testStringAtStart *****   (AbstractGenericTest.java:121) 
+20:40:49 DEBUG 	✓ PASSED Test: MinLengthCharSequenceMatcherTest - testStringAtStart ✓	   (AbstractGenericTest.java:121) 
+20:40:49 DEBUG Thu Dec 10 20:40:49 JST 2026
+***** STARTING Test: MinLengthCharSequenceMatcherTest - testMultiple *****   (AbstractGenericTest.java:121) 
+20:40:49 DEBUG 	✓ PASSED Test: MinLengthCharSequenceMatcherTest - testMultiple ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,11 @@
+PASS native-adapter-no-record-api
+PASS native-view-single-adapter
+PASS header-export-count: 24 declarations = 24 exports
+PASS abi-append-only: baseline merge-base a3e4f4d3
+PASS design-criteria-present
+PASS plan-task-index: 12 tasks
+PASS table-put-routes-to-native
+PASS table-delete-routes-to-native
+PASS code-no-write-exports: record writes go through gn_table_put/gn_table_delete
+PASS native-adapter-no-write-api
+RESULT PASS

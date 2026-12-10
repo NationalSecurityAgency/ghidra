@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.plugins.importer.tasks.ImportBatchTaskTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:37:01.430Z" hostname="WZQ" time="0.028">
+  <properties/>
+  <testcase name="testNestedSingleLvl" classname="ghidra.plugins.importer.tasks.ImportBatchTaskTest" time="0.018"/>
+  <testcase name="testNoNested_StripLeading" classname="ghidra.plugins.importer.tasks.ImportBatchTaskTest" time="0.0"/>
+  <testcase name="testNoNested" classname="ghidra.plugins.importer.tasks.ImportBatchTaskTest" time="0.0"/>
+  <testcase name="testNestedDeeper" classname="ghidra.plugins.importer.tasks.ImportBatchTaskTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

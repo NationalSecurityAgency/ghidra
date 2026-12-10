@@ -81,6 +81,29 @@ mod memory {
     use super::{AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED};
     use crate::{set_err, GN_E_ILLEGAL_ARG};
 
+    /// The flat engine has no node families: only long keys exist, so the ABI
+    /// layer's raw-key path is never reached here.
+    pub(crate) fn check_key_type(key_type: u8) -> Result<bool, i32> {
+        if key_type == 3 {
+            Ok(true)
+        } else {
+            Err(crate::GN_E_ILLEGAL_ARG)
+        }
+    }
+
+    /// Raw-key iteration is a persistent-engine feature: the flat engine has no
+    /// node bytes to hand out.
+    pub(crate) fn raw_iter_open(_table: u64) -> Result<u64, i32> {
+        Err(crate::GN_E_ILLEGAL_ARG)
+    }
+
+    pub(crate) fn raw_iter_next_page(
+        _cursor: u64,
+        _cap: usize,
+    ) -> Result<(Vec<(Vec<u8>, Vec<u8>)>, Option<i32>), i32> {
+        Err(crate::GN_E_ILLEGAL_ARG)
+    }
+
     /// Root buffer id the flat engine reports while a table is non-empty
     /// (`-1` for an empty table, like the real engine).
     const TEST_ROOT_BUFFER_ID: i32 = 7;
@@ -266,6 +289,22 @@ mod memory {
             },
         );
         Ok(handle)
+    }
+
+    /// The memory engine holds `i64` keys, so only a long-key table can be
+    /// opened through it; a foreign key type has no node families here.
+    pub(crate) fn open_table_typed(
+        bmgr: u64,
+        root_buffer_id: i32,
+        schema_version: u8,
+        field_types: &[u8],
+        fixed_length: Option<i32>,
+        key_type: u8,
+    ) -> Result<u64, i32> {
+        if !check_key_type(key_type)? {
+            return Err(crate::GN_E_ILLEGAL_ARG);
+        }
+        open_table(bmgr, root_buffer_id, schema_version, field_types, fixed_length)
     }
 
     pub(crate) fn close_table(table: u64) -> Result<(), i32> {
@@ -636,6 +675,14 @@ mod memory {
     pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
         // A `BTreeMap` cannot be inconsistent; the real engine will walk nodes.
         with_table(table, |_| Ok(true))
+    }
+
+    /// Stats plus the row count. The flat engine has the rows in hand, so the
+    /// row count is `len()`; the persistent engine walks the leaves instead.
+    pub(crate) fn shape(table: u64) -> Result<(Stats, i64), i32> {
+        let stats = statistics(table)?;
+        let rows = with_table(table, |data| Ok(data.rows.len() as i64))?;
+        Ok((stats, rows))
     }
 
     /* ==================== L1′ prototype sessions ==================== */

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.template.TemplateSimplifierTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:51:06.766Z" hostname="WZQ" time="1.622">
+  <properties/>
+  <testcase name="testReadsOptions" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.734"/>
+  <testcase name="testSimplifyTemplatesDepth1" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.132"/>
+  <testcase name="testSimplifyTemplatesDepth2" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.128"/>
+  <testcase name="testOptionsGetRegistered" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.124"/>
+  <testcase name="testSimplifyTemplates" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.123"/>
+  <testcase name="testStripTemplatesWithMaxSizeAndNestedTemplates" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.124"/>
+  <testcase name="testMinSizeToSimplify" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.125"/>
+  <testcase name="testStripTemplatesWithMaxSize" classname="ghidra.app.util.template.TemplateSimplifierTest" time="0.124"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_14ec9426-d3a7-45e7-a662-1adbffd33f8c\temp.data
+21:51:07 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:51:07 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_14ec9426-d3a7-45e7-a662-1adbffd33f8c\temp.data\application.log   (LoggingInitialization.java:56) 
+21:51:07 DEBUG Thu Dec 10 21:51:07 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testReadsOptions *****   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testReadsOptions ✓	   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG Thu Dec 10 21:51:07 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testSimplifyTemplatesDepth1 *****   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testSimplifyTemplatesDepth1 ✓	   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG Thu Dec 10 21:51:07 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testSimplifyTemplatesDepth2 *****   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testSimplifyTemplatesDepth2 ✓	   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG Thu Dec 10 21:51:07 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testOptionsGetRegistered *****   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testOptionsGetRegistered ✓	   (AbstractGenericTest.java:121) 
+21:51:07 DEBUG Thu Dec 10 21:51:07 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testSimplifyTemplates *****   (AbstractGenericTest.java:121) 
+21:51:08 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testSimplifyTemplates ✓	   (AbstractGenericTest.java:121) 
+21:51:08 DEBUG Thu Dec 10 21:51:08 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testStripTemplatesWithMaxSizeAndNestedTemplates *****   (AbstractGenericTest.java:121) 
+21:51:08 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testStripTemplatesWithMaxSizeAndNestedTemplates ✓	   (AbstractGenericTest.java:121) 
+21:51:08 DEBUG Thu Dec 10 21:51:08 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testMinSizeToSimplify *****   (AbstractGenericTest.java:121) 
+21:51:08 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testMinSizeToSimplify ✓	   (AbstractGenericTest.java:121) 
+21:51:08 DEBUG Thu Dec 10 21:51:08 JST 2026
+***** STARTING Test: TemplateSimplifierTest - testStripTemplatesWithMaxSize *****   (AbstractGenericTest.java:121) 
+21:51:08 DEBUG 	✓ PASSED Test: TemplateSimplifierTest - testStripTemplatesWithMaxSize ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

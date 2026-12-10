@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.formats.gfilesystem.FileCacheTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:36:07.679Z" hostname="WZQ" time="1.945">
+  <properties/>
+  <testcase name="testCacheFileBadFilename" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.833"/>
+  <testcase name="testAddFile" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.145"/>
+  <testcase name="testPurge" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.141"/>
+  <testcase name="testAddSmallFile" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.137"/>
+  <testcase name="testFileObfuscated" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.135"/>
+  <testcase name="testBoundaryCondition_Grow" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.136"/>
+  <testcase name="testAgeOff" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.136"/>
+  <testcase name="testLargeFile" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.137"/>
+  <testcase name="testBoundaryCondition" classname="ghidra.formats.gfilesystem.FileCacheTest" time="0.136"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data
+20:36:08 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:36:08 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\application.log   (LoggingInitialization.java:56) 
+20:36:08 DEBUG Thu Dec 10 20:36:08 JST 2026
+***** STARTING Test: FileCacheTest - testCacheFileBadFilename *****   (AbstractGenericTest.java:121) 
+20:36:08 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir18181765277575106168\FileCacheTest   (FileCache.java:321) 
+20:36:08 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:08 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir18181765277575106168\FileCacheTest   (FileCache.java:321) 
+20:36:08 DEBUG Expired cache file D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir18181765277575106168\FileCacheTest\09\098f6bcd4621d373cade4e832627b4f6   (FileCache.java:356) 
+20:36:08 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:08 DEBUG 	✓ PASSED Test: FileCacheTest - testCacheFileBadFilename ✓	   (AbstractGenericTest.java:121) 
+20:36:08 DEBUG Thu Dec 10 20:36:08 JST 2026
+***** STARTING Test: FileCacheTest - testAddFile *****   (AbstractGenericTest.java:121) 
+20:36:08 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir15167959492900750328\FileCacheTest   (FileCache.java:321) 
+20:36:08 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:08 DEBUG 	✓ PASSED Test: FileCacheTest - testAddFile ✓	   (AbstractGenericTest.java:121) 
+20:36:08 DEBUG Thu Dec 10 20:36:08 JST 2026
+***** STARTING Test: FileCacheTest - testPurge *****   (AbstractGenericTest.java:121) 
+20:36:08 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir8078623848696220517\FileCacheTest   (FileCache.java:321) 
+20:36:08 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:08 DEBUG 	✓ PASSED Test: FileCacheTest - testPurge ✓	   (AbstractGenericTest.java:121) 
+20:36:08 DEBUG Thu Dec 10 20:36:08 JST 2026
+***** STARTING Test: FileCacheTest - testAddSmallFile *****   (AbstractGenericTest.java:121) 
+20:36:08 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir6967151933717200063\FileCacheTest   (FileCache.java:321) 
+20:36:08 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:08 DEBUG 	✓ PASSED Test: FileCacheTest - testAddSmallFile ✓	   (AbstractGenericTest.java:121) 
+20:36:08 DEBUG Thu Dec 10 20:36:08 JST 2026
+***** STARTING Test: FileCacheTest - testFileObfuscated *****   (AbstractGenericTest.java:121) 
+20:36:08 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir323933215584070044\FileCacheTest   (FileCache.java:321) 
+20:36:08 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:09 DEBUG 	✓ PASSED Test: FileCacheTest - testFileObfuscated ✓	   (AbstractGenericTest.java:121) 
+20:36:09 DEBUG Thu Dec 10 20:36:09 JST 2026
+***** STARTING Test: FileCacheTest - testBoundaryCondition_Grow *****   (AbstractGenericTest.java:121) 
+20:36:09 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir13882855658538607297\FileCacheTest   (FileCache.java:321) 
+20:36:09 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:09 DEBUG 	✓ PASSED Test: FileCacheTest - testBoundaryCondition_Grow ✓	   (AbstractGenericTest.java:121) 
+20:36:09 DEBUG Thu Dec 10 20:36:09 JST 2026
+***** STARTING Test: FileCacheTest - testAgeOff *****   (AbstractGenericTest.java:121) 
+20:36:09 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir6959717729667801976\FileCacheTest   (FileCache.java:321) 
+20:36:09 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:09 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir6959717729667801976\FileCacheTest   (FileCache.java:321) 
+20:36:09 DEBUG Expired cache file D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir6959717729667801976\FileCacheTest\09\098f6bcd4621d373cade4e832627b4f6   (FileCache.java:356) 
+20:36:09 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:09 DEBUG 	✓ PASSED Test: FileCacheTest - testAgeOff ✓	   (AbstractGenericTest.java:121) 
+20:36:09 DEBUG Thu Dec 10 20:36:09 JST 2026
+***** STARTING Test: FileCacheTest - testLargeFile *****   (AbstractGenericTest.java:121) 
+20:36:09 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir17729099334264740579\FileCacheTest   (FileCache.java:321) 
+20:36:09 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:09 DEBUG 	✓ PASSED Test: FileCacheTest - testLargeFile ✓	   (AbstractGenericTest.java:121) 
+20:36:09 DEBUG Thu Dec 10 20:36:09 JST 2026
+***** STARTING Test: FileCacheTest - testBoundaryCondition *****   (AbstractGenericTest.java:121) 
+20:36:09 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d85c562a-e27e-45fe-9085-9d361fd2a90a\temp.data\generic.test.temp.dir4533871592670152252\FileCacheTest   (FileCache.java:321) 
+20:36:09 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+20:36:09 DEBUG 	✓ PASSED Test: FileCacheTest - testBoundaryCondition ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

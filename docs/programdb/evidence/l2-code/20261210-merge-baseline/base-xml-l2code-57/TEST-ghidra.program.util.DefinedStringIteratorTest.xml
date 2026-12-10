@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.util.DefinedStringIteratorTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:40:20.345Z" hostname="WZQ" time="7.038">
+  <properties/>
+  <testcase name="test_Strings" classname="ghidra.program.util.DefinedStringIteratorTest" time="6.312"/>
+  <testcase name="test_StructFirstField" classname="ghidra.program.util.DefinedStringIteratorTest" time="0.149"/>
+  <testcase name="test_UnionOfStrings" classname="ghidra.program.util.DefinedStringIteratorTest" time="0.145"/>
+  <testcase name="test_DontLookAtArrayElements" classname="ghidra.program.util.DefinedStringIteratorTest" time="0.141"/>
+  <testcase name="test_AllowIteratorNextWithoutHasNextIck" classname="ghidra.program.util.DefinedStringIteratorTest" time="0.14"/>
+  <testcase name="test_ArrayOfStructs" classname="ghidra.program.util.DefinedStringIteratorTest" time="0.141"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8e75e3b6-5062-4ce2-aa1c-45aff4973ac3\temp.data
+20:40:21 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:40:21 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8e75e3b6-5062-4ce2-aa1c-45aff4973ac3\temp.data\application.log   (LoggingInitialization.java:56) 
+20:40:21 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+20:40:21 INFO  Searching for classes...   (ClassSearcher.java:447) 
+20:40:21 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8e75e3b6-5062-4ce2-aa1c-45aff4973ac3\temp.data\preferences   (Preferences.java:122) 
+20:40:22 INFO  Class search complete (1033 ms)   (ClassSearcher.java:135) 
+20:40:22 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:40:22 DEBUG Thu Dec 10 20:40:22 JST 2026
+***** STARTING Test: DefinedStringIteratorTest - test_Strings *****   (AbstractGenericTest.java:121) 
+20:40:24 DEBUG Initialize Language 159ms (45ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+20:40:25 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:40:25 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:40:25 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:40:26 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:40:26 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:40:26 DEBUG 	✓ PASSED Test: DefinedStringIteratorTest - test_Strings ✓	   (AbstractGenericTest.java:121) 
+20:40:26 DEBUG Thu Dec 10 20:40:26 JST 2026
+***** STARTING Test: DefinedStringIteratorTest - test_StructFirstField *****   (AbstractGenericTest.java:121) 
+20:40:26 DEBUG 	✓ PASSED Test: DefinedStringIteratorTest - test_StructFirstField ✓	   (AbstractGenericTest.java:121) 
+20:40:26 DEBUG Thu Dec 10 20:40:26 JST 2026
+***** STARTING Test: DefinedStringIteratorTest - test_UnionOfStrings *****   (AbstractGenericTest.java:121) 
+20:40:26 DEBUG 	✓ PASSED Test: DefinedStringIteratorTest - test_UnionOfStrings ✓	   (AbstractGenericTest.java:121) 
+20:40:26 DEBUG Thu Dec 10 20:40:26 JST 2026
+***** STARTING Test: DefinedStringIteratorTest - test_DontLookAtArrayElements *****   (AbstractGenericTest.java:121) 
+20:40:27 DEBUG 	✓ PASSED Test: DefinedStringIteratorTest - test_DontLookAtArrayElements ✓	   (AbstractGenericTest.java:121) 
+20:40:27 DEBUG Thu Dec 10 20:40:27 JST 2026
+***** STARTING Test: DefinedStringIteratorTest - test_AllowIteratorNextWithoutHasNextIck *****   (AbstractGenericTest.java:121) 
+20:40:27 DEBUG 	✓ PASSED Test: DefinedStringIteratorTest - test_AllowIteratorNextWithoutHasNextIck ✓	   (AbstractGenericTest.java:121) 
+20:40:27 DEBUG Thu Dec 10 20:40:27 JST 2026
+***** STARTING Test: DefinedStringIteratorTest - test_ArrayOfStructs *****   (AbstractGenericTest.java:121) 
+20:40:27 DEBUG 	✓ PASSED Test: DefinedStringIteratorTest - test_ArrayOfStructs ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

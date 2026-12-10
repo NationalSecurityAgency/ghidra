@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:53:09.799Z" hostname="WZQ" time="11.183">
+  <properties/>
+  <testcase name="testChangingListingPlateComments" classname="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" time="10.236"/>
+  <testcase name="testChangingListingPostComments" classname="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" time="0.171"/>
+  <testcase name="testChangingListingEolComments" classname="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" time="0.154"/>
+  <testcase name="testSearchComments" classname="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" time="0.149"/>
+  <testcase name="testChangingListingRepeatableComments" classname="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" time="0.151"/>
+  <testcase name="testChangingListingPreComments" classname="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" time="0.149"/>
+  <testcase name="testChangingListingCommentsWholeWordOn" classname="ghidra.features.base.replace.ListingCommentsSearchAndReplaceTest" time="0.16"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_b7f987be-f2cc-47a0-9aa6-ea089faf0c84\temp.data
+21:53:10 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:53:10 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_b7f987be-f2cc-47a0-9aa6-ea089faf0c84\temp.data\application.log   (LoggingInitialization.java:56) 
+21:53:11 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_b7f987be-f2cc-47a0-9aa6-ea089faf0c84\temp.data\preferences   (Preferences.java:122) 
+21:53:11 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:53:11 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:53:13 INFO  Class search complete (1504 ms)   (ClassSearcher.java:135) 
+21:53:13 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:53:14 DEBUG Thu Dec 10 21:53:14 JST 2026
+***** STARTING Test: ListingCommentsSearchAndReplaceTest - testChangingListingPlateComments *****   (AbstractGenericTest.java:121) 
+21:53:17 DEBUG Initialize Language 863ms (286ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:53:18 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:53:18 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:53:19 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:53:19 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:53:19 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:53:20 DEBUG 	✓ PASSED Test: ListingCommentsSearchAndReplaceTest - testChangingListingPlateComments ✓	   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG Thu Dec 10 21:53:20 JST 2026
+***** STARTING Test: ListingCommentsSearchAndReplaceTest - testChangingListingPostComments *****   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG 	✓ PASSED Test: ListingCommentsSearchAndReplaceTest - testChangingListingPostComments ✓	   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG Thu Dec 10 21:53:20 JST 2026
+***** STARTING Test: ListingCommentsSearchAndReplaceTest - testChangingListingEolComments *****   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG 	✓ PASSED Test: ListingCommentsSearchAndReplaceTest - testChangingListingEolComments ✓	   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG Thu Dec 10 21:53:20 JST 2026
+***** STARTING Test: ListingCommentsSearchAndReplaceTest - testSearchComments *****   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG 	✓ PASSED Test: ListingCommentsSearchAndReplaceTest - testSearchComments ✓	   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG Thu Dec 10 21:53:20 JST 2026
+***** STARTING Test: ListingCommentsSearchAndReplaceTest - testChangingListingRepeatableComments *****   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG 	✓ PASSED Test: ListingCommentsSearchAndReplaceTest - testChangingListingRepeatableComments ✓	   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG Thu Dec 10 21:53:20 JST 2026
+***** STARTING Test: ListingCommentsSearchAndReplaceTest - testChangingListingPreComments *****   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG 	✓ PASSED Test: ListingCommentsSearchAndReplaceTest - testChangingListingPreComments ✓	   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG Thu Dec 10 21:53:20 JST 2026
+***** STARTING Test: ListingCommentsSearchAndReplaceTest - testChangingListingCommentsWholeWordOn *****   (AbstractGenericTest.java:121) 
+21:53:20 DEBUG 	✓ PASSED Test: ListingCommentsSearchAndReplaceTest - testChangingListingCommentsWholeWordOn ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

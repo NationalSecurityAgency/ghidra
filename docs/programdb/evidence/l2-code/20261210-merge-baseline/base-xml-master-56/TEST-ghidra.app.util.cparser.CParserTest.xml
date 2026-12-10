@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.cparser.CParserTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:50:15.183Z" hostname="WZQ" time="6.642">
+  <properties/>
+  <testcase name="testLongLong" classname="ghidra.app.util.cparser.CParserTest" time="4.787"/>
+  <testcase name="testParseDataType_NoSubArchive" classname="ghidra.app.util.cparser.CParserTest" time="0.168"/>
+  <testcase name="testTypedef" classname="ghidra.app.util.cparser.CParserTest" time="0.158"/>
+  <testcase name="testLongInt" classname="ghidra.app.util.cparser.CParserTest" time="0.16"/>
+  <testcase name="testHeaderParsing" classname="ghidra.app.util.cparser.CParserTest" time="0.557"/>
+  <testcase name="testParseDataType_WithSubArchive" classname="ghidra.app.util.cparser.CParserTest" time="0.161"/>
+  <testcase name="testReplacement1" classname="ghidra.app.util.cparser.CParserTest" time="0.158"/>
+  <testcase name="testReplacement2" classname="ghidra.app.util.cparser.CParserTest" time="0.158"/>
+  <testcase name="testSimple" classname="ghidra.app.util.cparser.CParserTest" time="0.162"/>
+  <testcase name="testWcharT" classname="ghidra.app.util.cparser.CParserTest" time="0.159"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_d74ee996-125d-40fc-87c6-f01df3de80e3\temp.data
+21:50:16 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:50:16 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_d74ee996-125d-40fc-87c6-f01df3de80e3\temp.data\application.log   (LoggingInitialization.java:56) 
+21:50:16 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:50:16 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:50:16 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_d74ee996-125d-40fc-87c6-f01df3de80e3\temp.data\preferences   (Preferences.java:122) 
+21:50:17 INFO  Class search complete (1505 ms)   (ClassSearcher.java:135) 
+21:50:17 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:50:18 DEBUG Thu Dec 10 21:50:18 JST 2026
+***** STARTING Test: CParserTest - testLongLong *****   (AbstractGenericTest.java:121) 
+21:50:18 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:50:19 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:50:19 DEBUG 	✓ PASSED Test: CParserTest - testLongLong ✓	   (AbstractGenericTest.java:121) 
+21:50:20 DEBUG Thu Dec 10 21:50:20 JST 2026
+***** STARTING Test: CParserTest - testParseDataType_NoSubArchive *****   (AbstractGenericTest.java:121) 
+21:50:20 DEBUG 	✓ PASSED Test: CParserTest - testParseDataType_NoSubArchive ✓	   (AbstractGenericTest.java:121) 
+21:50:20 DEBUG Thu Dec 10 21:50:20 JST 2026
+***** STARTING Test: CParserTest - testTypedef *****   (AbstractGenericTest.java:121) 
+/foo
+/foo.conflict *
+21:50:20 DEBUG 	✓ PASSED Test: CParserTest - testTypedef ✓	   (AbstractGenericTest.java:121) 
+21:50:20 DEBUG Thu Dec 10 21:50:20 JST 2026
+***** STARTING Test: CParserTest - testLongInt *****   (AbstractGenericTest.java:121) 
+21:50:20 DEBUG 	✓ PASSED Test: CParserTest - testLongInt ✓	   (AbstractGenericTest.java:121) 
+21:50:20 DEBUG Thu Dec 10 21:50:20 JST 2026
+***** STARTING Test: CParserTest - testHeaderParsing *****   (AbstractGenericTest.java:121) 
+duplicate enum value: options_enum : PLUS_SET : 16
+   In file null
+  Near datatype: precedence
+Warning: Enum '_C23_enum_DWORD' has underlying type 'DWORD' which is not a standard C integer or char type. Behavior may be unexpected.
+   In file null
+  Near datatype: _C23_enum_longlong
+Warning: Static_Assert possibly failed  ""With message""
+   In file static_assert.h
+  Near datatype: check_assert
+         in static_assert.h near line 5
+Warning: Static_Assert possibly failed  ""math fail!""
+   In file static_assert.h
+  Near datatype: check_assert
+         in static_assert.h near line 6
+Warning: Static_Assert possibly failed  ""
+   In file static_assert.h
+  Near datatype: check_assert
+         in static_assert.h near line 9
+Warning: Static_Assert possibly failed  ""
+   In file static_assert.h
+  Near datatype: check_assert
+         in static_assert.h near line 10
+Warning: Static_Assert possibly failed  ""1 + 1 == 3, fail!""
+   In file static_assert.h
+  Near datatype: int
+         in static_assert.h near line 22
+
+21:50:21 DEBUG 	✓ PASSED Test: CParserTest - testHeaderParsing ✓	   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG Thu Dec 10 21:50:21 JST 2026
+***** STARTING Test: CParserTest - testParseDataType_WithSubArchive *****   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG 	✓ PASSED Test: CParserTest - testParseDataType_WithSubArchive ✓	   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG Thu Dec 10 21:50:21 JST 2026
+***** STARTING Test: CParserTest - testReplacement1 *****   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG 	✓ PASSED Test: CParserTest - testReplacement1 ✓	   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG Thu Dec 10 21:50:21 JST 2026
+***** STARTING Test: CParserTest - testReplacement2 *****   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG 	✓ PASSED Test: CParserTest - testReplacement2 ✓	   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG Thu Dec 10 21:50:21 JST 2026
+***** STARTING Test: CParserTest - testSimple *****   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG 	✓ PASSED Test: CParserTest - testSimple ✓	   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG Thu Dec 10 21:50:21 JST 2026
+***** STARTING Test: CParserTest - testWcharT *****   (AbstractGenericTest.java:121) 
+21:50:21 DEBUG 	✓ PASSED Test: CParserTest - testWcharT ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.viewer.listingpanel.ProgramBigListingModelTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:33:49.981Z" hostname="WZQ" time="5.7">
+  <properties/>
+  <testcase name="testGetNextAddressWithFunctionClosed" classname="ghidra.app.util.viewer.listingpanel.ProgramBigListingModelTest" time="5.252"/>
+  <testcase name="testGetNextAddressWithFunctionOpen" classname="ghidra.app.util.viewer.listingpanel.ProgramBigListingModelTest" time="0.151"/>
+  <testcase name="testGetPreviousAddressWithFunctionOpen" classname="ghidra.app.util.viewer.listingpanel.ProgramBigListingModelTest" time="0.146"/>
+  <testcase name="testGetPreviousAddressWithFunctionClosed" classname="ghidra.app.util.viewer.listingpanel.ProgramBigListingModelTest" time="0.142"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_1c7c9112-cf8b-4f2b-a187-af184bfe914e\temp.data
+20:33:50 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:33:50 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_1c7c9112-cf8b-4f2b-a187-af184bfe914e\temp.data\application.log   (LoggingInitialization.java:56) 
+20:33:50 DEBUG Thu Dec 10 20:33:50 JST 2026
+***** STARTING Test: ProgramBigListingModelTest - testGetNextAddressWithFunctionClosed *****   (AbstractGenericTest.java:121) 
+20:33:52 DEBUG Initialize Language 608ms (230ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+20:33:53 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:33:53 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:33:54 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:33:54 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:33:54 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:33:54 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:33:55 DEBUG 	✓ PASSED Test: ProgramBigListingModelTest - testGetNextAddressWithFunctionClosed ✓	   (AbstractGenericTest.java:121) 
+20:33:55 DEBUG Thu Dec 10 20:33:55 JST 2026
+***** STARTING Test: ProgramBigListingModelTest - testGetNextAddressWithFunctionOpen *****   (AbstractGenericTest.java:121) 
+20:33:55 DEBUG 	✓ PASSED Test: ProgramBigListingModelTest - testGetNextAddressWithFunctionOpen ✓	   (AbstractGenericTest.java:121) 
+20:33:55 DEBUG Thu Dec 10 20:33:55 JST 2026
+***** STARTING Test: ProgramBigListingModelTest - testGetPreviousAddressWithFunctionOpen *****   (AbstractGenericTest.java:121) 
+20:33:55 DEBUG 	✓ PASSED Test: ProgramBigListingModelTest - testGetPreviousAddressWithFunctionOpen ✓	   (AbstractGenericTest.java:121) 
+20:33:55 DEBUG Thu Dec 10 20:33:55 JST 2026
+***** STARTING Test: ProgramBigListingModelTest - testGetPreviousAddressWithFunctionClosed *****   (AbstractGenericTest.java:121) 
+20:33:55 DEBUG 	✓ PASSED Test: ProgramBigListingModelTest - testGetPreviousAddressWithFunctionClosed ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

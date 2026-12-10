@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.framework.plugintool.mgr.BackgroundCommandTaskTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:55:17.386Z" hostname="WZQ" time="2.072">
+  <properties/>
+  <testcase name="testSuccessfulCommand" classname="ghidra.framework.plugintool.mgr.BackgroundCommandTaskTest" time="1.583"/>
+  <testcase name="testExceptionalCommand_NonRollbackException" classname="ghidra.framework.plugintool.mgr.BackgroundCommandTaskTest" time="0.155"/>
+  <testcase name="testExceptionalCommand_RollbackException" classname="ghidra.framework.plugintool.mgr.BackgroundCommandTaskTest" time="0.162"/>
+  <testcase name="testExceptionalCommand_DomainObjectLockedException" classname="ghidra.framework.plugintool.mgr.BackgroundCommandTaskTest" time="0.164"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e882ef36-a7ea-4866-ab56-80fddcd40da3\temp.data
+21:55:18 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:55:18 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e882ef36-a7ea-4866-ab56-80fddcd40da3\temp.data\application.log   (LoggingInitialization.java:56) 
+21:55:18 DEBUG Thu Dec 10 21:55:18 JST 2026
+***** STARTING Test: BackgroundCommandTaskTest - testSuccessfulCommand *****   (AbstractGenericTest.java:121) 
+21:55:18 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:55:18 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:55:18 DEBUG 	✓ PASSED Test: BackgroundCommandTaskTest - testSuccessfulCommand ✓	   (AbstractGenericTest.java:121) 
+21:55:19 DEBUG Thu Dec 10 21:55:19 JST 2026
+***** STARTING Test: BackgroundCommandTaskTest - testExceptionalCommand_NonRollbackException *****   (AbstractGenericTest.java:121) 
+21:55:19 ERROR >>>>>>>>>>>>>>>> Expected Errors   (AbstractGenericTest.java:607) 
+21:55:19 ERROR An unexpected error occurred while processing the command: Dummy java.lang.NullPointerException
+	at ghidra.framework.plugintool.mgr.BackgroundCommandTaskTest$NullPointerExceptionCommand.applyTo(BackgroundCommandTaskTest.java:158)
+	at ghidra.framework.plugintool.mgr.BackgroundCommandTask.run(BackgroundCommandTask.java:103)
+	at ghidra.framework.plugintool.mgr.ToolTaskManager.run(ToolTaskManager.java:349)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+  (BackgroundCommandTask.java:127) 
+21:55:19 ERROR Unspecified error occurred.   (ToolTaskManager.java:493) 
+21:55:19 ERROR <<<<<<<<<<<<<<<< End Expected Errors   (AbstractGenericTest.java:611) 
+21:55:19 DEBUG 	✓ PASSED Test: BackgroundCommandTaskTest - testExceptionalCommand_NonRollbackException ✓	   (AbstractGenericTest.java:121) 
+21:55:19 DEBUG Thu Dec 10 21:55:19 JST 2026
+***** STARTING Test: BackgroundCommandTaskTest - testExceptionalCommand_RollbackException *****   (AbstractGenericTest.java:121) 
+21:55:19 ERROR >>>>>>>>>>>>>>>> Expected Errors   (AbstractGenericTest.java:607) 
+21:55:19 ERROR Unspecified error occurred.   (ToolTaskManager.java:493) 
+21:55:19 ERROR <<<<<<<<<<<<<<<< End Expected Errors   (AbstractGenericTest.java:611) 
+21:55:19 DEBUG 	✓ PASSED Test: BackgroundCommandTaskTest - testExceptionalCommand_RollbackException ✓	   (AbstractGenericTest.java:121) 
+21:55:19 DEBUG Thu Dec 10 21:55:19 JST 2026
+***** STARTING Test: BackgroundCommandTaskTest - testExceptionalCommand_DomainObjectLockedException *****   (AbstractGenericTest.java:121) 
+21:55:19 ERROR >>>>>>>>>>>>>>>> Expected Errors   (AbstractGenericTest.java:607) 
+21:55:19 ERROR <<<<<<<<<<<<<<<< End Expected Errors   (AbstractGenericTest.java:611) 
+21:55:19 DEBUG 	✓ PASSED Test: BackgroundCommandTaskTest - testExceptionalCommand_DomainObjectLockedException ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.data.CreateDataCmdTest" tests="24" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:42:30.672Z" hostname="WZQ" time="10.649">
+  <properties/>
+  <testcase name="testCreatePointerOnMultipleUndefined1Data" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="6.977"/>
+  <testcase name="testCreateString" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.168"/>
+  <testcase name="testCreatePointerOnDefinedData" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.163"/>
+  <testcase name="testCreateUnicodeStringFailure" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.153"/>
+  <testcase name="testCreateDataOnComposite" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.163"/>
+  <testcase name="testCreateStringFailure" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.16"/>
+  <testcase name="testCreateCompoundDefinedPointer" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.155"/>
+  <testcase name="testCreatePointerOnDefaultData" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.158"/>
+  <testcase name="testCreatePointerOnComposite" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.16"/>
+  <testcase name="testCreateCompoundUndefinedPointer" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.16"/>
+  <testcase name="testCreateDataOnCompositePointer" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.16"/>
+  <testcase name="testCreateDataOnInstructionFailure" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.158"/>
+  <testcase name="testCreateDataOnArray" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.16"/>
+  <testcase name="testCreateDataOnOffcutData" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.16"/>
+  <testcase name="testCreateDataOnDefaultPointer" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.158"/>
+  <testcase name="testCreatePointerNoSpace" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.159"/>
+  <testcase name="testCreatePointerOnPointer" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.157"/>
+  <testcase name="testCreateUnicodeString" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.153"/>
+  <testcase name="testCreateDataOnArrayPointer" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.158"/>
+  <testcase name="testCreateDataNoSpaceFailure" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.159"/>
+  <testcase name="testCreateDataOnNonDefaultPointer" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.162"/>
+  <testcase name="testCreateDataOnBiggerData" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.157"/>
+  <testcase name="testCreateDataOnDefaultData" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.162"/>
+  <testcase name="testCreateDataOnSmallerData" classname="ghidra.app.cmd.data.CreateDataCmdTest" time="0.156"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_654a0daa-1699-4ad2-aea0-0546270a6215\temp.data
+21:42:31 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:42:31 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_654a0daa-1699-4ad2-aea0-0546270a6215\temp.data\application.log   (LoggingInitialization.java:56) 
+21:42:31 DEBUG Thu Dec 10 21:42:31 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreatePointerOnMultipleUndefined1Data *****   (AbstractGenericTest.java:121) 
+21:42:33 DEBUG Initialize Language 223ms (66ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+21:42:35 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:42:35 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:42:36 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:42:36 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:42:36 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:42:37 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:42:37 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreatePointerOnMultipleUndefined1Data ✓	   (AbstractGenericTest.java:121) 
+21:42:37 DEBUG Thu Dec 10 21:42:37 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateString *****   (AbstractGenericTest.java:121) 
+21:42:37 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateString ✓	   (AbstractGenericTest.java:121) 
+21:42:37 DEBUG Thu Dec 10 21:42:37 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreatePointerOnDefinedData *****   (AbstractGenericTest.java:121) 
+21:42:37 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreatePointerOnDefinedData ✓	   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG Thu Dec 10 21:42:38 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateUnicodeStringFailure *****   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateUnicodeStringFailure ✓	   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG Thu Dec 10 21:42:38 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnComposite *****   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnComposite ✓	   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG Thu Dec 10 21:42:38 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateStringFailure *****   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateStringFailure ✓	   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG Thu Dec 10 21:42:38 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateCompoundDefinedPointer *****   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateCompoundDefinedPointer ✓	   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG Thu Dec 10 21:42:38 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreatePointerOnDefaultData *****   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreatePointerOnDefaultData ✓	   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG Thu Dec 10 21:42:38 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreatePointerOnComposite *****   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreatePointerOnComposite ✓	   (AbstractGenericTest.java:121) 
+21:42:38 DEBUG Thu Dec 10 21:42:38 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateCompoundUndefinedPointer *****   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateCompoundUndefinedPointer ✓	   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG Thu Dec 10 21:42:39 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnCompositePointer *****   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnCompositePointer ✓	   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG Thu Dec 10 21:42:39 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnInstructionFailure *****   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnInstructionFailure ✓	   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG Thu Dec 10 21:42:39 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnArray *****   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnArray ✓	   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG Thu Dec 10 21:42:39 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnOffcutData *****   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnOffcutData ✓	   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG Thu Dec 10 21:42:39 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnDefaultPointer *****   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnDefaultPointer ✓	   (AbstractGenericTest.java:121) 
+21:42:39 DEBUG Thu Dec 10 21:42:39 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreatePointerNoSpace *****   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreatePointerNoSpace ✓	   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG Thu Dec 10 21:42:40 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreatePointerOnPointer *****   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreatePointerOnPointer ✓	   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG Thu Dec 10 21:42:40 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateUnicodeString *****   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateUnicodeString ✓	   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG Thu Dec 10 21:42:40 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnArrayPointer *****   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnArrayPointer ✓	   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG Thu Dec 10 21:42:40 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataNoSpaceFailure *****   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataNoSpaceFailure ✓	   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG Thu Dec 10 21:42:40 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnNonDefaultPointer *****   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnNonDefaultPointer ✓	   (AbstractGenericTest.java:121) 
+21:42:40 DEBUG Thu Dec 10 21:42:40 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnBiggerData *****   (AbstractGenericTest.java:121) 
+21:42:41 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnBiggerData ✓	   (AbstractGenericTest.java:121) 
+21:42:41 DEBUG Thu Dec 10 21:42:41 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnDefaultData *****   (AbstractGenericTest.java:121) 
+21:42:41 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnDefaultData ✓	   (AbstractGenericTest.java:121) 
+21:42:41 DEBUG Thu Dec 10 21:42:41 JST 2026
+***** STARTING Test: CreateDataCmdTest - testCreateDataOnSmallerData *****   (AbstractGenericTest.java:121) 
+21:42:41 DEBUG 	✓ PASSED Test: CreateDataCmdTest - testCreateDataOnSmallerData ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.bytesequence.MaskedBytesSequenceByteMatcherTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:52:12.152Z" hostname="WZQ" time="0.214">
+  <properties/>
+  <testcase name="testPatternStartButNotEnoughExtraBytes" classname="ghidra.features.base.memsearch.bytesequence.MaskedBytesSequenceByteMatcherTest" time="0.013"/>
+  <testcase name="testSimplePatterWithOneMatchCrossingBoundaryNoHasNextCalls" classname="ghidra.features.base.memsearch.bytesequence.MaskedBytesSequenceByteMatcherTest" time="0.186"/>
+  <testcase name="testSimplePatterWithOneMatchCrossingBoundary" classname="ghidra.features.base.memsearch.bytesequence.MaskedBytesSequenceByteMatcherTest" time="0.001"/>
+  <testcase name="testMaskPattern" classname="ghidra.features.base.memsearch.bytesequence.MaskedBytesSequenceByteMatcherTest" time="0.0"/>
+  <testcase name="testGetDescription" classname="ghidra.features.base.memsearch.bytesequence.MaskedBytesSequenceByteMatcherTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

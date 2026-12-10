@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.viewer.listingpanel.ProgramLocationTranslatorTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:51:29.067Z" hostname="WZQ" time="8.13">
+  <properties/>
+  <testcase name="testLableFieldLocation" classname="ghidra.app.util.viewer.listingpanel.ProgramLocationTranslatorTest" time="7.313"/>
+  <testcase name="testVariableLocation" classname="ghidra.app.util.viewer.listingpanel.ProgramLocationTranslatorTest" time="0.274"/>
+  <testcase name="testBytesLocation" classname="ghidra.app.util.viewer.listingpanel.ProgramLocationTranslatorTest" time="0.268"/>
+  <testcase name="testBasicProgramLocation" classname="ghidra.app.util.viewer.listingpanel.ProgramLocationTranslatorTest" time="0.265"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_966325c3-b1d9-4c9c-bb22-2eebec1506e1\temp.data
+21:51:30 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:51:30 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_966325c3-b1d9-4c9c-bb22-2eebec1506e1\temp.data\application.log   (LoggingInitialization.java:56) 
+21:51:30 DEBUG Thu Dec 10 21:51:30 JST 2026
+***** STARTING Test: ProgramLocationTranslatorTest - testLableFieldLocation *****   (AbstractGenericTest.java:121) 
+21:51:32 DEBUG Initialize Language 241ms (69ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+21:51:34 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:51:34 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:51:34 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:51:34 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:51:34 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:51:35 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=979 viewReleases=478 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=825 viewReleases=404 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG 	✓ PASSED Test: ProgramLocationTranslatorTest - testLableFieldLocation ✓	   (AbstractGenericTest.java:121) 
+21:51:36 DEBUG Thu Dec 10 21:51:36 JST 2026
+***** STARTING Test: ProgramLocationTranslatorTest - testVariableLocation *****   (AbstractGenericTest.java:121) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=967 viewReleases=472 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=817 viewReleases=400 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG 	✓ PASSED Test: ProgramLocationTranslatorTest - testVariableLocation ✓	   (AbstractGenericTest.java:121) 
+21:51:36 DEBUG Thu Dec 10 21:51:36 JST 2026
+***** STARTING Test: ProgramLocationTranslatorTest - testBytesLocation *****   (AbstractGenericTest.java:121) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=967 viewReleases=472 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=817 viewReleases=400 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:36 DEBUG 	✓ PASSED Test: ProgramLocationTranslatorTest - testBytesLocation ✓	   (AbstractGenericTest.java:121) 
+21:51:36 DEBUG Thu Dec 10 21:51:36 JST 2026
+***** STARTING Test: ProgramLocationTranslatorTest - testBasicProgramLocation *****   (AbstractGenericTest.java:121) 
+21:51:37 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=967 viewReleases=472 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:37 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:37 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=817 viewReleases=400 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:37 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:51:37 DEBUG 	✓ PASSED Test: ProgramLocationTranslatorTest - testBasicProgramLocation ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

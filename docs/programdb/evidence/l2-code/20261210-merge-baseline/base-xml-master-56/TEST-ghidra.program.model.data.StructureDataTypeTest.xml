@@ -1,0 +1,328 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.data.StructureDataTypeTest" tests="79" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:57:47.517Z" hostname="WZQ" time="13.322">
+  <properties/>
+  <testcase name="testDataTypeReplaced1" classname="ghidra.program.model.data.StructureDataTypeTest" time="1.147"/>
+  <testcase name="testDataTypeReplaced2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.163"/>
+  <testcase name="testDataTypeReplaced3" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.146"/>
+  <testcase name="testGetComponentContaining" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.143"/>
+  <testcase name="testNoCyclicDependencyProblemForStructurePointer" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.142"/>
+  <testcase name="testReplaceFailure" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.147"/>
+  <testcase name="testCyclingProblem" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.151"/>
+  <testcase name="testZeroBitFields" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.149"/>
+  <testcase name="testAdd" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testDefaultFieldNames" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.142"/>
+  <testcase name="testClearComponent1" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.153"/>
+  <testcase name="testGetDataTypeAt" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.16"/>
+  <testcase name="testEmpty" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.156"/>
+  <testcase name="testAdd2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.149"/>
+  <testcase name="testInsertZeroLengthBitfieldAtOffset" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.146"/>
+  <testcase name="testDataTypeSizeChanged" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.147"/>
+  <testcase name="testReplaceAtWithZeroLength1" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.151"/>
+  <testcase name="testInsert_beginning" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.149"/>
+  <testcase name="testReplaceAtWithZeroLength" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.152"/>
+  <testcase name="testInsertAtOffset1" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testInsertAtOffset2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testDeleteComponent" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.159"/>
+  <testcase name="testNoCyclicDependencyProblemForTypedefPointer" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testInsertWithZeroArrayAtOffset" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testInsertBitFieldAtBigEndian" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.749"/>
+  <testcase name="testInsertAtOffset" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.143"/>
+  <testcase name="testReplaceWith" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.142"/>
+  <testcase name="testGetDefinedComponents" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.155"/>
+  <testcase name="testReplaceAtPacked" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.154"/>
+  <testcase name="testInsertAtEndOffset" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.143"/>
+  <testcase name="testTypedefName" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testDeleteManyBF" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testInsertAtSameOffset1" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testInsertAtSameOffset2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testReplaceAt" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testClearComponent" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.146"/>
+  <testcase name="testInsert_end" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testReplace1" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.154"/>
+  <testcase name="testReplace2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.146"/>
+  <testcase name="testReplace3" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.163"/>
+  <testcase name="testDeleteAll" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.147"/>
+  <testcase name="testInsertWithEmptySpace" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.143"/>
+  <testcase name="testCyclicDependencyProblem1" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.152"/>
+  <testcase name="testCyclicDependencyProblem2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.154"/>
+  <testcase name="testCyclicDependencyProblem3" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.161"/>
+  <testcase name="testCyclicDependencyProblem4" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testCyclicDependencyProblem5" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testCyclicDependencyProblem6" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testCyclicDependencyProblem7" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.142"/>
+  <testcase name="testDeleteAtOffset" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.142"/>
+  <testcase name="testInsertBitFieldAtLittleEndianAppend" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testAddVarLengthDataTypes" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testClearAtOffset" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.158"/>
+  <testcase name="testDataTypeComponentReplaced" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.158"/>
+  <testcase name="testSetFlexArray" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.159"/>
+  <testcase name="testGetComponentByName" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.15"/>
+  <testcase name="testNoCyclicDependencyProblemForArrayPointer" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testSetLength" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testDeleteMany" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.143"/>
+  <testcase name="testGetComponents" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testReplaceAtVarLengthDataTypes" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.143"/>
+  <testcase name="testGetComponentsContaining" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.146"/>
+  <testcase name="testDelete" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.142"/>
+  <testcase name="testInsert_middle" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.145"/>
+  <testcase name="testGetComponentAt" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.152"/>
+  <testcase name="testInsertBitFieldLittleEndianAppend" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.149"/>
+  <testcase name="testReplaceWith2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.146"/>
+  <testcase name="testFieldNameWhitespaceConvertedToUnderscores" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.147"/>
+  <testcase name="testDeleteBF" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.141"/>
+  <testcase name="testInsertAtOffsetAfterBeforeBitField" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.144"/>
+  <testcase name="testSetName" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.148"/>
+  <testcase name="testReplaceAtVarLengthDataTypes2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.156"/>
+  <testcase name="testSizeOne" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.142"/>
+  <testcase name="testDeleteAtOffset2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.149"/>
+  <testcase name="testInsertWithZeroArrayAtOffset2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.141"/>
+  <testcase name="testInsertWithZeroArrayAtOffset3" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.156"/>
+  <testcase name="testAlignmentAndPacking" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.155"/>
+  <testcase name="testInsertAtOffsetPastEnd" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.147"/>
+  <testcase name="testInsertBitFieldAtLittleEndian2" classname="ghidra.program.model.data.StructureDataTypeTest" time="0.146"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_825f147f-69e4-46ca-9fe9-14c85970e4b4\temp.data
+21:57:48 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:57:48 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_825f147f-69e4-46ca-9fe9-14c85970e4b4\temp.data\application.log   (LoggingInitialization.java:56) 
+21:57:48 DEBUG Thu Dec 10 21:57:48 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDataTypeReplaced1 *****   (AbstractGenericTest.java:121) 
+21:57:48 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDataTypeReplaced1 ✓	   (AbstractGenericTest.java:121) 
+21:57:48 DEBUG Thu Dec 10 21:57:48 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDataTypeReplaced2 *****   (AbstractGenericTest.java:121) 
+21:57:48 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDataTypeReplaced2 ✓	   (AbstractGenericTest.java:121) 
+21:57:48 DEBUG Thu Dec 10 21:57:48 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDataTypeReplaced3 *****   (AbstractGenericTest.java:121) 
+21:57:48 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDataTypeReplaced3 ✓	   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG Thu Dec 10 21:57:49 JST 2026
+***** STARTING Test: StructureDataTypeTest - testGetComponentContaining *****   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testGetComponentContaining ✓	   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG Thu Dec 10 21:57:49 JST 2026
+***** STARTING Test: StructureDataTypeTest - testNoCyclicDependencyProblemForStructurePointer *****   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testNoCyclicDependencyProblemForStructurePointer ✓	   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG Thu Dec 10 21:57:49 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceFailure *****   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceFailure ✓	   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG Thu Dec 10 21:57:49 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclingProblem *****   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclingProblem ✓	   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG Thu Dec 10 21:57:49 JST 2026
+***** STARTING Test: StructureDataTypeTest - testZeroBitFields *****   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testZeroBitFields ✓	   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG Thu Dec 10 21:57:49 JST 2026
+***** STARTING Test: StructureDataTypeTest - testAdd *****   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testAdd ✓	   (AbstractGenericTest.java:121) 
+21:57:49 DEBUG Thu Dec 10 21:57:49 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDefaultFieldNames *****   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDefaultFieldNames ✓	   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG Thu Dec 10 21:57:50 JST 2026
+***** STARTING Test: StructureDataTypeTest - testClearComponent1 *****   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testClearComponent1 ✓	   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG Thu Dec 10 21:57:50 JST 2026
+***** STARTING Test: StructureDataTypeTest - testGetDataTypeAt *****   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testGetDataTypeAt ✓	   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG Thu Dec 10 21:57:50 JST 2026
+***** STARTING Test: StructureDataTypeTest - testEmpty *****   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testEmpty ✓	   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG Thu Dec 10 21:57:50 JST 2026
+***** STARTING Test: StructureDataTypeTest - testAdd2 *****   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testAdd2 ✓	   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG Thu Dec 10 21:57:50 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertZeroLengthBitfieldAtOffset *****   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertZeroLengthBitfieldAtOffset ✓	   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG Thu Dec 10 21:57:50 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDataTypeSizeChanged *****   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDataTypeSizeChanged ✓	   (AbstractGenericTest.java:121) 
+21:57:50 DEBUG Thu Dec 10 21:57:50 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceAtWithZeroLength1 *****   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceAtWithZeroLength1 ✓	   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG Thu Dec 10 21:57:51 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsert_beginning *****   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsert_beginning ✓	   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG Thu Dec 10 21:57:51 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceAtWithZeroLength *****   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceAtWithZeroLength ✓	   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG Thu Dec 10 21:57:51 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtOffset1 *****   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtOffset1 ✓	   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG Thu Dec 10 21:57:51 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtOffset2 *****   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtOffset2 ✓	   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG Thu Dec 10 21:57:51 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDeleteComponent *****   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDeleteComponent ✓	   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG Thu Dec 10 21:57:51 JST 2026
+***** STARTING Test: StructureDataTypeTest - testNoCyclicDependencyProblemForTypedefPointer *****   (AbstractGenericTest.java:121) 
+21:57:51 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testNoCyclicDependencyProblemForTypedefPointer ✓	   (AbstractGenericTest.java:121) 
+21:57:52 DEBUG Thu Dec 10 21:57:52 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertWithZeroArrayAtOffset *****   (AbstractGenericTest.java:121) 
+21:57:52 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertWithZeroArrayAtOffset ✓	   (AbstractGenericTest.java:121) 
+21:57:52 DEBUG Thu Dec 10 21:57:52 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertBitFieldAtBigEndian *****   (AbstractGenericTest.java:121) 
+21:57:52 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:57:52 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:57:52 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:57:52 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertBitFieldAtBigEndian ✓	   (AbstractGenericTest.java:121) 
+21:57:52 DEBUG Thu Dec 10 21:57:52 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtOffset *****   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtOffset ✓	   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG Thu Dec 10 21:57:53 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceWith *****   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceWith ✓	   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG Thu Dec 10 21:57:53 JST 2026
+***** STARTING Test: StructureDataTypeTest - testGetDefinedComponents *****   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testGetDefinedComponents ✓	   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG Thu Dec 10 21:57:53 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceAtPacked *****   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceAtPacked ✓	   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG Thu Dec 10 21:57:53 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtEndOffset *****   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtEndOffset ✓	   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG Thu Dec 10 21:57:53 JST 2026
+***** STARTING Test: StructureDataTypeTest - testTypedefName *****   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testTypedefName ✓	   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG Thu Dec 10 21:57:53 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDeleteManyBF *****   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDeleteManyBF ✓	   (AbstractGenericTest.java:121) 
+21:57:53 DEBUG Thu Dec 10 21:57:53 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtSameOffset1 *****   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtSameOffset1 ✓	   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG Thu Dec 10 21:57:54 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtSameOffset2 *****   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtSameOffset2 ✓	   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG Thu Dec 10 21:57:54 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceAt *****   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceAt ✓	   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG Thu Dec 10 21:57:54 JST 2026
+***** STARTING Test: StructureDataTypeTest - testClearComponent *****   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testClearComponent ✓	   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG Thu Dec 10 21:57:54 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsert_end *****   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsert_end ✓	   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG Thu Dec 10 21:57:54 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplace1 *****   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplace1 ✓	   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG Thu Dec 10 21:57:54 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplace2 *****   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplace2 ✓	   (AbstractGenericTest.java:121) 
+21:57:54 DEBUG Thu Dec 10 21:57:54 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplace3 *****   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplace3 ✓	   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG Thu Dec 10 21:57:55 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDeleteAll *****   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDeleteAll ✓	   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG Thu Dec 10 21:57:55 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertWithEmptySpace *****   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertWithEmptySpace ✓	   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG Thu Dec 10 21:57:55 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclicDependencyProblem1 *****   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclicDependencyProblem1 ✓	   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG Thu Dec 10 21:57:55 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclicDependencyProblem2 *****   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclicDependencyProblem2 ✓	   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG Thu Dec 10 21:57:55 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclicDependencyProblem3 *****   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclicDependencyProblem3 ✓	   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG Thu Dec 10 21:57:55 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclicDependencyProblem4 *****   (AbstractGenericTest.java:121) 
+21:57:55 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclicDependencyProblem4 ✓	   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG Thu Dec 10 21:57:56 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclicDependencyProblem5 *****   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclicDependencyProblem5 ✓	   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG Thu Dec 10 21:57:56 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclicDependencyProblem6 *****   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclicDependencyProblem6 ✓	   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG Thu Dec 10 21:57:56 JST 2026
+***** STARTING Test: StructureDataTypeTest - testCyclicDependencyProblem7 *****   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testCyclicDependencyProblem7 ✓	   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG Thu Dec 10 21:57:56 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDeleteAtOffset *****   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDeleteAtOffset ✓	   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG Thu Dec 10 21:57:56 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertBitFieldAtLittleEndianAppend *****   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertBitFieldAtLittleEndianAppend ✓	   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG Thu Dec 10 21:57:56 JST 2026
+***** STARTING Test: StructureDataTypeTest - testAddVarLengthDataTypes *****   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testAddVarLengthDataTypes ✓	   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG Thu Dec 10 21:57:56 JST 2026
+***** STARTING Test: StructureDataTypeTest - testClearAtOffset *****   (AbstractGenericTest.java:121) 
+21:57:56 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testClearAtOffset ✓	   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG Thu Dec 10 21:57:57 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDataTypeComponentReplaced *****   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDataTypeComponentReplaced ✓	   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG Thu Dec 10 21:57:57 JST 2026
+***** STARTING Test: StructureDataTypeTest - testSetFlexArray *****   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testSetFlexArray ✓	   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG Thu Dec 10 21:57:57 JST 2026
+***** STARTING Test: StructureDataTypeTest - testGetComponentByName *****   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testGetComponentByName ✓	   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG Thu Dec 10 21:57:57 JST 2026
+***** STARTING Test: StructureDataTypeTest - testNoCyclicDependencyProblemForArrayPointer *****   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testNoCyclicDependencyProblemForArrayPointer ✓	   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG Thu Dec 10 21:57:57 JST 2026
+***** STARTING Test: StructureDataTypeTest - testSetLength *****   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testSetLength ✓	   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG Thu Dec 10 21:57:57 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDeleteMany *****   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDeleteMany ✓	   (AbstractGenericTest.java:121) 
+21:57:57 DEBUG Thu Dec 10 21:57:57 JST 2026
+***** STARTING Test: StructureDataTypeTest - testGetComponents *****   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testGetComponents ✓	   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG Thu Dec 10 21:57:58 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceAtVarLengthDataTypes *****   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceAtVarLengthDataTypes ✓	   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG Thu Dec 10 21:57:58 JST 2026
+***** STARTING Test: StructureDataTypeTest - testGetComponentsContaining *****   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testGetComponentsContaining ✓	   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG Thu Dec 10 21:57:58 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDelete *****   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDelete ✓	   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG Thu Dec 10 21:57:58 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsert_middle *****   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsert_middle ✓	   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG Thu Dec 10 21:57:58 JST 2026
+***** STARTING Test: StructureDataTypeTest - testGetComponentAt *****   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testGetComponentAt ✓	   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG Thu Dec 10 21:57:58 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertBitFieldLittleEndianAppend *****   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertBitFieldLittleEndianAppend ✓	   (AbstractGenericTest.java:121) 
+21:57:58 DEBUG Thu Dec 10 21:57:58 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceWith2 *****   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceWith2 ✓	   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG Thu Dec 10 21:57:59 JST 2026
+***** STARTING Test: StructureDataTypeTest - testFieldNameWhitespaceConvertedToUnderscores *****   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testFieldNameWhitespaceConvertedToUnderscores ✓	   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG Thu Dec 10 21:57:59 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDeleteBF *****   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDeleteBF ✓	   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG Thu Dec 10 21:57:59 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtOffsetAfterBeforeBitField *****   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtOffsetAfterBeforeBitField ✓	   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG Thu Dec 10 21:57:59 JST 2026
+***** STARTING Test: StructureDataTypeTest - testSetName *****   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testSetName ✓	   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG Thu Dec 10 21:57:59 JST 2026
+***** STARTING Test: StructureDataTypeTest - testReplaceAtVarLengthDataTypes2 *****   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testReplaceAtVarLengthDataTypes2 ✓	   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG Thu Dec 10 21:57:59 JST 2026
+***** STARTING Test: StructureDataTypeTest - testSizeOne *****   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testSizeOne ✓	   (AbstractGenericTest.java:121) 
+21:57:59 DEBUG Thu Dec 10 21:57:59 JST 2026
+***** STARTING Test: StructureDataTypeTest - testDeleteAtOffset2 *****   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testDeleteAtOffset2 ✓	   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG Thu Dec 10 21:58:00 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertWithZeroArrayAtOffset2 *****   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertWithZeroArrayAtOffset2 ✓	   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG Thu Dec 10 21:58:00 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertWithZeroArrayAtOffset3 *****   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertWithZeroArrayAtOffset3 ✓	   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG Thu Dec 10 21:58:00 JST 2026
+***** STARTING Test: StructureDataTypeTest - testAlignmentAndPacking *****   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testAlignmentAndPacking ✓	   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG Thu Dec 10 21:58:00 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertAtOffsetPastEnd *****   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertAtOffsetPastEnd ✓	   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG Thu Dec 10 21:58:00 JST 2026
+***** STARTING Test: StructureDataTypeTest - testInsertBitFieldAtLittleEndian2 *****   (AbstractGenericTest.java:121) 
+21:58:00 DEBUG 	✓ PASSED Test: StructureDataTypeTest - testInsertBitFieldAtLittleEndian2 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

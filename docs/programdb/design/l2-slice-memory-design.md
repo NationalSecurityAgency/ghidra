@@ -362,3 +362,25 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 | 字段键表留 Java（D3） | 非长键表仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`） | 内核 `gn_table_open` 只认 `key_type == 3`（`src/db/ffi_table.rs:94-96`），复合键要 UC-C5，当前阶段不做 | 终态要「全库归 Rust」时必须扩 ABI；表本身不会因此丢语义 |
 | 「无 JVM 可读」证据是一次性的 | `native/ghidra-native/tests/mem_rows_no_jvm.rs` 写死三张内存表与它们的字段类型表 | 第 4 项判据只要求「至少一个不经 Java 的读取用例」 | **每一片**的 M3 都要同类证据；每片重写一遍解析器是纯浪费。**已工具化（2026-12-08，DA83）**：`dbdump --verify <oracle.txt>` + `docs/programdb/tools/verify-nojvm-read.ps1`，oracle 由 Java `TableDigest.java` 产出，比对为真值校验（PASS/FAIL + exit code），空表/缺表/篡改一律不漏；真实符号域库四场景证据见 `docs/programdb/evidence/l1-mem/20261208-nojvm-verify-tool/` |
 | 直写表需回灌 `modCount` | 当前只有 Java 写表，故无第二写者 | §11.7 审计：`MemoryMapDB` 只缓存 `blocks`/`nameBlockMap`，所有写都经 `db.Table` | 阶段 B/P 若由 Rust 直接写表，必须先解决；否则 `nameBlockMap` 会交出陈旧对象 |
+
+## §12 `LS-4` `M1`：索引 backing table 的只读落地（2026-12-09 追加）
+
+`LS-4` 的前置 ①（内核能读索引 backing table）在 `l2/mem` 上补完了，范围严格限「只读字节」。
+
+- **入口**：`gn_table_raw_iter_open` / `gn_table_raw_iter_next_page`（ABI append-only，契约 §10.1 第 6 条）。
+  键是页上原始 `IndexField` 字节，体是记录字节；分页两阶段，条目不切分。
+- **族判定**：`fieldkey::key_shape` 按 `key_type` 的高低半字节选节点族（`0x33`/`0x36` → 定宽键，
+  `0x34` → 变长键）；打开外来根（`gn_table_open` 传入 `root_buffer_id`）时按节点首字节校验，
+  因为 `Node::parse` 只认 long 键类型 0–2。
+- **reader**：`reader_can_open` 对非 long 键表放行，行数码/摘要按原始字节算；
+  `dbdump --list/--raw/--digest/--verify` 对两类键都工作。
+- **证据**：npp 基线库 34 张非空索引表、90,007 键与 Java `Table.indexIterator` 逐字节一致
+  （`docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/report.md`）。
+- **没做的**：Java 侧没有接线（`NativeTableStorage` 尚无 `gn_table_raw_iter_*` 的 binding，
+  迁移属 `LS-4` `M2` 之后）；索引**写**路径不做；`0x05`（`BinaryField` 键）一类仍拒绝；
+  `0x00`/`0x04`（字段键表 `Program`/`DataTypeManager`/`Properties`/`Property Table`/`Calling Conventions`）
+  能按原始字节读，但没有与 Java 对拍——`D3`「字段键表留 Java」的**读**侧其实已经松动，写侧仍不动；
+  `shell32.dll` 语料未跑同一套对拍。
+- **为什么不再往下扩**：`AddressMapDB` 的地址键算术（`encodeRelative`/`encodeAbsolute`/
+  `getKeyRanges` 归一化）留在 Java（契约 §10.1「内核不得」第 4 条），本片只交字节。
+

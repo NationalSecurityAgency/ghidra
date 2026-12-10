@@ -2168,7 +2168,9 @@ G6 的权威口径是 DA65（放宽为 cycle ≤6.0 s / ≤10 %，n=1、不覆�
 ## DA87 `LS-2` 立项复核：§3 六条逐条打勾（2026-12-08）
 
 **日期**：2026-12-08　**裁决人**：本会话（按 `superpowers/plans/2026-12-08-l2-parallel-readiness.md` Task 7 执行）
-**状态**：已落库。编号说明：原计划把 `LS-4` 条款写 DA86、`LS-2` 条款写 DA87、复核写 DA88；
+**状态**：**已作废（2026-12-09，见 DA89）**。原判定「六条全 ✔ ⇒ `LS-2` 具备立项条件」不成立：
+①（存储侧先就位）被 12-09 的存储侧复核推翻，且裁决人栏为「本会话」= agent 自授权、无用户批准。
+以下原文保留取证，不得作为立项依据引用。编号说明：原计划把 `LS-4` 条款写 DA86、`LS-2` 条款写 DA87、复核写 DA88；
 实际 `LS-4`/`LS-2` 条款落成片设计文档（`8c2fcc9275`、`9d8fa05aa9`）未占 DA 号，
 DA86 已被「datatype 记录键编号」裁定占用（`decision-log.md:2101`），故复核顺延为 DA87。
 
@@ -2277,20 +2279,154 @@ entries.sort(Comparator.<Map.Entry<ThunkData, ImportByName>>comparingLong(
   `20261208-2239-npp-fixcheck/`、`20261208-2308-shell32-fixrep/`（基线复测）
 - 脚本 `docs/programdb/tools/run-dtm-creation-trace.ps1`
 
+
+## DA89 `LS-2` / `LS-4` 入口复核的第二轮：① 被推翻，两片均不立项（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：本会话（按 `superpowers/plans/2026-12-08-l2-parallel-readiness.md` Task 7 执行）
+**状态**：已落库。**作废 DA87**（`decision-log.md:2168`，原文保留、状态行已改）；两片仍为提案。
+**本裁定的性质**：只做「入口六条逐条复核 + 证据固定」，**不由 agent 立项**——立项须用户在 `l2/code` 分支按
+`STAGE-INDEX.md` §2 引用规则 3 批准。DA87 的错不在结论措辞，在**裁决人栏填了「本会话」**。
+
+### 一、为什么有这一轮
+
+DA87 判「六条全 ✔」时，①（存储侧先就位）的证据是「全分析表普查」。12-09 在 `l2/mem` 分支按
+`dbdump --list` 对**存储层实际可开情况**逐表复核，发现那张普查把「表在文件里」当成了「行可读」：
+
+- npp（`-noanalysis` 基线库）：100 张表，**49 张 `reader=ok`、51 张 `reader=unsupported`**；
+  打不开的 51 张里有 **46 张是索引 backing table**（`key=0x33`×37、`0x34`×8、`0x36`×1），另有 `key=0`×1、`key=4`×4。
+- shell32：108 张表，53 ok / 55 unsupported，同样 50 张是索引 backing table。
+- 索引 backing table **与宿主表同名**（46/46 全部命中主表名），所以任何「按表名查存在性」的普查都看不见它们。
+
+一句话：**索引页读路径（`LS-4` 要下沉的那一层）在 Rust 侧还没实现，而所有带索引的表因此对内核对半不可读。**
+
+### 二、`LS-4` 六条逐条（`STAGE-INDEX.md` §3）
+
+| # | 条目 | 判定 | 证据 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✘** | `Address Map` 主表 `reader=ok`，但其索引 backing table（`key=0x33`）`reader=unsupported`；四个地址迭代器全部走索引页。`l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/{npp-n9,shell32-n1}/tables.txt` |
+| ② | `L1′` 删除前提（A5/C1） | **✔** | DA85 读法 A：单片只需可回退开关 + 不改 `.gbf`；本片两者都写明 |
+| ③ | 门禁有结论 | **✔** | 契约 §10.1 已写入 `rust-core-boundary-contract.md`（`l2/code` 分支 `9d8fa05aa9` 前后） |
+| ④ | 三类清单齐备 | **✔** | 片设计 §3 字段级（表/列/编解码/迭代器四处引用） |
+| ⑤ | 大语料判据可用 | **✔（本轮新达成）** | 双语料 `-noanalysis` 基线全 SAME：npp 9 对（`npp-n1..n9`）、shell32 8 对（`shell32-n1..n8`），**17/17 PASS、`mismatches=0`、同语料内零方差** ⇒ n≥8 容忍口径两语料均达标，该判据可直接当通过/失败门、不需额外容差；脚本 `tools/run-l2-baseline-pair.ps1`。覆盖规模须如实标注：`ADDRESS MAP` 3 行 / `File Bytes` 1 行，摘要 SAME 证明的是两表**行编码往返一致**，不证明索引扫描规模与索引表可读性 |
+| ⑥ | 回滚与停车条件 | **✔** | 片设计 §5 三条停车 + 开关 |
+
+**裁定：不立项。** 缺的是 ①，补的人是「索引页读路径」这一内核任务的承担者——它与 `LS-2` 的缺口是**同一个**。
+
+### 三、`LS-2` 六条逐条
+
+| # | 条目 | 判定 | 证据 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✘（部分）** | 首里程碑三表 `Instructions`/`Data`/`Comments` 主表 `reader=ok` 且**无索引兄弟**；但 `Comment History` 有同名索引 backing table `key=0x33` `reader=unsupported`，任何「地址 → 注释历史」查表都走它。片设计范围含该表，故严格判 ✘ |
+| ② | `L1′` 删除前提（A5/C1） | **✔** | DA85 读法 A，同上 |
+| ③ | 门禁有结论 | **✔** | 契约 §10.2 已写（`l2/code` 分支 `d410ab20a2`）；§4 判据「全分析口径不可判 → 只写失败形态」已由 12-08 竞态实验固定 |
+| ④ | 三类清单齐备 | **✔** | 片设计 §3.1/§3.2/§3.3 逐行指到文件与行号；12-09 复测过规模与耦合数（`beb0abdc3c`） |
+| ⑤ | 大语料判据可用 | **✔（同 `LS-4`）** | 同上，两语料均可跑判据、npp 达标 |
+| ⑥ | 回滚与停车条件 | **✔** | 契约 §10.2 第四条停车 + `-Dghidra.db.nativeTable.enabled=false` 回退 |
+
+**裁定：不立项。** 与 `LS-4` 同因：① 未满足。**首里程碑三表本身不缺**，但片范围含 `Comment History`，
+在未获用户裁定「把 `Comment History` 从首里程碑移出」之前，不能按「六条全 ✔」报立项。
+
+### 四、可选的减范围裁定（供用户选，不由本会话代做）
+
+若用户愿意把 `LS-2` 收窄为「`Instructions`/`Data`/`Comments` 三表」，则 ① 对该范围成立，
+`LS-2` 可在 ②③④⑤⑥ 已 ✔ 的情况下由用户立项，`Comment History` 拆成后续子片、随索引读路径一起做。
+这条**不写进片设计**、也不改 §4.1 状态，只列在这里等裁决。
+
+### 五、证据（跨分支，路径前缀写明）
+
+- `l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/`：`npp-n9/tables.txt`（key=3:49 / key=51:37 / key=52:8 / key=54:1）、`shell32-n1/tables.txt`；`SUMMARY.md` 记录 npp 9 对 + shell32 8 对 = **17/17 PASS**、40 个差分、语料内零方差。
+- `l2/code` 分支 `docs/programdb/design/l2-slice-code.md`（§3 三类清单、§4 判据、§6 前置表）、`rust-core-boundary-contract.md` §10.2。
+- 上一轮普查（被判不充分）：`docs/programdb/evidence/l2-baseline/` 各次 `pairs.tsv` 的 `n-tables` 列。
+
+### 六、本裁定不改变什么
+
+- 不改任何 `.gbf` 布局；不动 `nativeTable` 开关的默认值（仍 `false`）。
+- 不改 `LS-1`/`LS-3` 的状态（已完成/已立项，不受本轮影响）。
+- 不把「`reader=unsupported`」这条当成 `LS-2` 的技术判死：它是缺一层读路径，不是一个设计缺陷。
+
+
+## DA90 `LS-2` 收窄范围后立项：`Comment History` 出片为 `LS-2b`（2026-12-09）
+
+**日期**：2026-12-09　**裁决人**：**用户**（本会话原话：「收窄，开工ls-2」）
+**状态**：生效。承接 DA87（已作废）与 DA89（① 不成立）。本裁定把 DA89 的「减范围」选项之一落地。
+
+### 一、裁定
+
+1. **立项 `LS-2`**，范围收窄为：
+   - **片内行（读写）**：`Instructions`、`Data`、`Comments` 三张主表；
+   - **片内只读解码依赖**：`Prototypes`、`ContextTable`（instruction 行带 `proto_id` / `context`，解码必须能读；
+     二者创建与写入仍归 Java `PrototypeManager`，所有权不下沉）；
+   - **出片**：`Comment History` → 候选 **`LS-2b`**（未立项，见 §五）。
+2. 判据沿用片设计 §4（`-noanalysis` 基线等价 + 双向读回），**只对收窄后的范围生效**；
+   全分析口径继续只作失败形态清单。
+3. DA87 的三条硬限定**原文保留**：不承诺「无 JVM 可解 listing」、判据只用 `-noanalysis` 基线、
+   首个里程碑不搬 `CodeManager` 的缓存与事件编排。
+
+### 二、为什么收窄（只有一条理由）
+
+DA89 的存储侧复核里，`LS-2` 原范围**只有一个红点**：`Comment History` 的同名索引 backing table
+`reader=unsupported`（索引数据在索引页，读路径未实现）。其余三张主表 `reader=ok` 且**无索引兄弟表**。
+补充事实：`Comment History` 的唯一写入者在 `UserDB` 域（`StringDiff` 差分），本就不在 `database/code` 包内，
+把它留在片外不削弱本片的内聚性。
+
+### 三、收窄后六条重判
+
+| # | 条目 | 判定 | 说明 |
+|---|---|---|---|
+| ① | 存储侧先就位 | **✔（收窄范围下）** | 三主表 `reader=ok` 且无索引兄弟；`Comment History` 已出片 |
+| ② | L1′ 删除前提 | **✔** | 维持 DA85 读法 A |
+| ③ | 门禁有结论 | **✔** | 维持 DA89；本 DA 补上 `l2/code` 侧静态门禁 6/6 |
+| ④ | 三类清单齐备 | **✔** | 维持 DA89；三类清单按 §0 表口径把 `Comment History` 行移出 |
+| ⑤ | 大语料判据可用 | **✔** | 维持 DA89 的 17/17 PASS（npp 9 对 + shell32 8 对） |
+| ⑥ | 回滚与停车条件 | **✔** | 维持 DA89 四条停车 + 开关回退 |
+
+**DA87 的「六条全 ✔」仍然作废**，但作废理由改为「原范围含 `Comment History`」，不再是「① 缺」。
+
+### 四、实现现状与本轮复核（2026-12-09 21:16–21:19，`l2/code` @ `beb0abdc3c`）
+
+只读投影（M1）已在该分支**实现并接线**，本轮由独立复核代理在新 HEAD 上重跑，证据如下：
+
+| 项 | 结果 |
+|---|---|
+| 静态门禁 `tools/verify-code-m1.ps1` | **RESULT PASS**，6/6 项 PASS（`native-adapter-no-record-api`、`native-view-single-adapter`、`header-export-count` 24 声明=24 导出、`abi-append-only`、`design-criteria-present`、`plan-task-index` 12 tasks），2.0 s |
+| `:DB:test`（native 投影 + 隔离） | **11 tests, 0 failures, 0 errors, 0 skipped**（`db.NativeCodeViewIsolationTest` 1、`db.NativeCodeViewTest` 10），`BUILD SUCCESSFUL in 16s` |
+| `:Base:test`（Java 等价） | **9 tests, 0 failures, 0 errors, 0 skipped**（`CodeProjectionEquivalenceTest` 1、`CodeProjectionRowEquivalenceTest` 8），`BUILD SUCCESSFUL in 27s` |
+| native 库 | `ghidra_native.dll` sha256 `29c35db2398bdc9d68afe02c608b94332d6a5c5904fc6bba38ab46de3bc71a22`，ABI `0x10001`；两任务均加载成功，无缺库 |
+| 起始状态 | HEAD `beb0abdc3c`，dirty=0；复核前后 HEAD 未变、无文件被改动 |
+
+**未跑、且不算证据的一项**：`tools/run-code-m1-snapshots.ps1` 的快照比对。现有
+`build/ls2-code-m1/snapshots/` 是 **2026-12-08 00:19** 的，早于 `b389164eb1`（每程序独立 binding），
+不能代表当前 HEAD —— 列为 M1 出口前的待补项，不计入本轮结论。
+
+### 五、本裁定不改变什么
+
+- 不改任何 `.gbf` 字节布局；不动 `-Dghidra.db.nativeTable.enabled` 默认值（仍 `false`）；不删任何 Java 实现（回退靠开关）。
+- **不预告 `LS-2b` 的日期**：其唯一前置是索引页 reader（`key=0x33` 索引 backing table 可读），属内核任务，
+  不是本片能自补的。
+- 不做 M2（写路径）/ M3（表所有权）——它们是本片后续里程碑，按片设计 §3 三类清单执行，不在本裁定内开工。
+- 不动全分析顺序敏感问题（§4.1：不可判，只写失败形态 + 停车）。
+
+### 六、遗留（非阻塞）
+
+1. **快照补测**：M1 出口前对新 HEAD 重跑 `run-code-m1-snapshots.ps1` + `compare-code-rows.ps1`（旧快照过期）。
+2. **`LS-2b` 立项前置**：索引页 reader 落地后按 §3 六条重新复核。
+3. **分支同步**：`l2/code` 上的 `design/l2-slice-code-design.md` 与新片设计 §0 口径需一致（同步方式：merge 或单独 commit）。
 ---
 
-## DA89 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
+## DA91 — L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07）
 
 > **编号沿革**：本决策原登记为 `DA68`；第一次合并时 master 已占用 DA68–DA76，故改为 `DA77`。
 > 第二次合并（2026-12-09，`l2/code` 合 master）时发现 master 的 `DA77`/`DA78`/`DA79` 是**另外三条**
 > 不同决策（记录级差分 / M3 第 3 项 / M3 第 4 项），按「DA 编号只在 master 上分配」的规则，
-> 本分支三条改号为 **`DA89`/`DA90`/`DA91`**（master 当时最大号 DA88）。
+> 本分支三条改为 **`DA89`/`DA90`/`DA91`**（master 当时最大号 DA88）。
+> 第三次（2026-12-09 21:34 合入 master）时 master 已占用 `DA89`（`LS-2`/`LS-4` 入口复核第二轮）
+> 与 `DA90`（`LS-2` 收窄立项），故最终定为 **`DA91`/`DA92`/`DA93`**（master 当时最大号 `DA90`）。
 > 正文、设计稿、计划、清点文档与代码注释已同步。
 >
 > **编号与合并裁定（本次 `l2/code` 合并 master）**：本次合并另有三条裁定：
 > 1. **ABI 版本**：采用 master 的 `0x00010001`（major=1 minor=1；mem 结构从 24 加宽到 32 字节），`gn_abi_version`、公共头与构建清单同步；code 自身不新增次版本语义。
 > 2. **句柄族**：以 master 合入后的现状为准——已发布域与 `mem` 合计只占 family `0x00`（`mem` 复用 `gn_bmgr` 句柄、不新建 family）。`addr_map` 保持 `0x01`；原 `0x02` 在本表登记为「下一个立项的 L2 切片」，master 的 `LS-1`（mem）即该片，故 **code 游标族改为 `0x03`**。改号后 code 句柄测试与跨族拒绝测试必须继续成立。
-> 3. **DA 编号**：本分支三条为 `DA89`/`DA90`/`DA91`，master 的 `DA77`–`DA88` 保持不变。
+> 3. **DA 编号**：本分支三条最终为 `DA91`/`DA92`/`DA93`；master 的 `DA77`–`DA90` 保持不变。
 
 依据：用户 2026-12-07 对 `design/l2-native-abi-inventory.md` §12「需裁决」的逐项裁定；
 清点文档（同日只读调查，`docs/programdb/design/l2-native-abi-inventory.md`）；DA64（L2 = 业务域纵向迁移）；
@@ -2336,7 +2472,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 | 容量 / 部分写 | `gn_addr_map_key_range`：`out_pairs==NULL` 为探测（`0`，只写 `*out_count`）；非空但 `pair_cap` 不足 → `-9`，仍写所需 count；成功无部分写 |
 | upcall | 无（Java→Rust 单向） |
 | 头文件新增符号（9） | `gn_addr_map_open`、`reload`、`encode`、`encode_absolute`、`decode`、`key_range`、`close`、`dispose`、`live_count` |
-| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA89 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
+| 备注 | Java `NativeAddressMap` 的私有 Loader 待 DA91 Q7 步骤 6 折叠为 `NativeDll`，不阻塞 UC-C1；`db/mod.rs` 与头文件为追加式，需与同 worktree 的 code-M1 行解码会话串行合入 |
 
 ### code-M1 `code` 符号登记（Q5/Q3，2026-12-07）
 
@@ -2392,7 +2528,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ### 对清点文档的更新
 
-- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA89 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
+- `design/l2-native-abi-inventory.md` §12 由「不确定 / 需要裁决」改为「已由 DA91 裁决」，逐项填入本 DA 的结论；§0–§11 的事实与统计不改。
 - 清点文档 §12 的 Q5 原表述（「并入头文件还是保持实验性」）按本 DA 收窄为：**21 个已实现符号全部补齐**，addr_map 不保持实验性。
 
 ### 状态
@@ -2405,7 +2541,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ---
 
-## DA90 — 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07）
+## DA92 — 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07）
 
 依据：用户 2026-12-07 收尾要求「先找再判，不要按命名猜」；本次只读搜索。
 
@@ -2427,7 +2563,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ---
 
-## DA91 — `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07）
+## DA93 — `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07）
 
 依据：用户 2026-12-07 裁定「只登记不修」；现状核对 `db/Table.java`、`db/LongField.java`。
 
@@ -2463,7 +2599,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 - 已登记（2026-12-07）。产品代码零改动；M1 证据不受影响。
 
-## DA92 `l2/code` 合入 master、分支 DA 改号与 shell32 基线复跑（2026-12-09）
+## DA94 `l2/code` 合入 master、分支 DA 改号与 shell32 基线复跑（2026-12-09）
 
 **日期**：2026-12-09　**裁决人**：本会话（按 `docs/superpowers/plans/2026-12-09-ls2-code-merge-master.md` 执行动作 1）
 **状态**：已落库。动作 1 = 「`l2/code` 先合 master，把 DA85–DA88 与 shell32 基线拿进来，然后在 `l2/code` 上复跑 shell32 基线，确认 M1 在第二语料仍等价」。
@@ -2471,26 +2607,26 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 ### 一、改号
 
-`DA77`/`DA78`/`DA79` → `DA89`/`DA90`/`DA91`（提交 `affd6ef25d`，8 个文件、41 增 / 35 删）。
+`DA77`/`DA78`/`DA79` → `DA89`/`DA90`/`DA91`（提交 `affd6ef25d`，8 个文件、41 增 / 35 删）；再于本次合入 master 时 → **`DA91`/`DA92`/`DA93`**（master 已占用 `DA89`/`DA90`）。
 
 理由：master 上的 `DA77`/`DA78`/`DA79` 是**另外三条**（记录级差分、`LS-4` 条款、`LS-2` 条款），与本分支占用的三条同名不同物；而「DA 编号只在 master 上分配」（`STAGE-INDEX.md:225`，`docs/superpowers/plans/2026-12-08-l2-parallel-readiness.md:401-403`）。不改号直接合并会出现两份同号条目。
 
-| 旧 | 新 | 标题（文字未改） |
-|---|---|---|
-| `DA77` | `DA89` | L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07） |
-| `DA78` | `DA90` | 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07） |
-| `DA79` | `DA91` | `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07） |
+| 旧 | 第一次改号 | 最终 | 标题（文字未改） |
+|---|---|---|---|
+| `DA77` | `DA89` | `DA91` | L2 ABI 扩展裁决：错误码 A 方案、新域 family tag、符号清单前置与共享 FFM 基座（2026-12-07） |
+| `DA78` | `DA90` | `DA92` | 三个工厂文件：本机与本仓全部分支均无，待提供路径（2026-12-07） |
+| `DA79` | `DA91` | `DA93` | `Table.rebuild()` 的 maxKey 比较方向：只登记不修（2026-12-07） |
 
 影响面 8 个文件：`docs/programdb/decision-log.md`、`docs/programdb/design/l2-native-abi-inventory.md`、`docs/programdb/design/uc-c1-address-map-implementation.md`、`docs/programdb/evidence/l2-code/20261207-m1-closeout/RESULT.md`、`docs/programdb/plans/2026-12-07-ls2-code-m1.md`、`native/ghidra-native/include/ghidra_native_db.h`、`native/ghidra-native/src/db/ffi_address_map.rs`、`native/ghidra-native/src/db/ffi_code.rs`。
 
 两个**假阳性文件未动**（`git show --numstat affd6ef25d -- <两文件>` 为空）：`Ghidra/Features/Base/data/typeinfo/win32/msvcrt/iids.txt`（`DA77` 是 GUID 片段，`DA7[789]` 共 10 处 / 10 行）、`docs/disassembly/impl/cpp-dll/out/disasm.txt`（`DA7x` 是反汇编地址，共 61 处 / 60 行）。两个数字在合并前后都不变。
 
-**检查口径是标题级**：`git grep -n -E '^#{1,6} DA7[789]'` 的结果必须只有 master 自己的三条（`decision-log.md:1737` 的 `### DA77 记录级差分通过…`、`:1750` 的 `## DA78 M3 第 3 项闭环…`、`:1764` 的 `## DA79 M3 第 4 项闭环…`）——它们随合并从 master 原样带入，**不是**本分支改号漏项。本分支那三条的标题现在分别是 `DA89`/`DA90`/`DA91`（`:2282`/`:2408`/`:2430`）。
+**检查口径是标题级**：`git grep -n -E "^#{1,6} DA7[789]"` 的结果必须只有 master 自己的三条（`decision-log.md:1737` 的 `### DA77 记录级差分通过…`、`:1750` 的 `## DA78 M3 第 3 项闭环…`、`:1764` 的 `## DA79 M3 第 4 项闭环…`）——它们随合并从 master 原样带入，**不是**本分支改号漏项。本分支那三条的标题现在分别是 `DA91`/`DA92`/`DA93`（`:2416`/`:2544`/`:2566`）。
 
-正文里保留 5 处 `DA77`（`decision-log.md:2284`、`:2285`×3、`:2293`），都在 `DA89` 的「编号沿革」引用块内，刻意不改成零命中：那段记的是「原登记 `DA68` → 第一次合并改 `DA77` → 第二次合并改 `DA89`」的三跳沿革，抹掉会让读者以为本分支从来就拥有 `DA89`。
+正文里保留 3 处 `DA77`（`decision-log.md:2418`、`:2419`、`:2429`），都在 `DA91` 的「编号沿革 / 编号与合并裁定」引用块内，刻意不改成零命中：那段记的是「原登记 `DA68` → 第一次合并改 `DA77` → 第二次合并改 `DA89` → 第三次合并改 `DA91`」的四跳沿革，抹掉会让读者以为本分支从来就拥有 `DA91`。
 
-**编号占用登记**：`DA89`–`DA91` 由 `l2/code` 占用（合入 master 后生效）；`DA92` 为本条。
-`l2/mem` 与后续分支请从 **`DA93`** 起。
+**编号占用登记**：`DA91`–`DA93` 由 `l2/code` 占用（本次合入 master 后生效）；`DA94` 为本条；本分支另两条原 `DA-待定` 已发号为 `DA95`/`DA96`。
+后续分支请从 **`DA101`** 起（`DA98` 由 `l2/code` 合并占用、`DA99` 为 `LS-4` `M1`、`DA100` 为本条）。
 
 ### 二、合并
 
@@ -2498,7 +2634,7 @@ DA67（`LS-n` 编号与片完成判据）；`design/l0-abi-draft.md` §5（原�
 
 带入的 master 内容：DA85–DA88 四条决策、`docs/programdb/tools/run-l2-baseline-pair.ps1`、shell32 基线证据目录、`dbdump` 的 `[[bin]]` 与 `src/dbdump.rs`、DA88 的 `DelayImportDataDirectory` 排序修复。
 
-**冲突只有 `docs/programdb/decision-log.md` 一个文件**，解法：master 行 1..2278 原样保留，接上本分支的分隔行与 `DA89`–`DA91` 段（183 行逐字节搬入），不规范化 master 条目的标题层级（master 的 `### DA77` 保持三级，本分支的 `## DA89` 保持二级——规范化等于改 master 正文）。
+**冲突只有 `docs/programdb/decision-log.md` 一个文件**，解法：master 行 1..2278 原样保留，接上本分支的分隔行与 `DA89`–`DA91` 段（183 行逐字节搬入），不规范化 master 条目的标题层级（master 的 `### DA77` 保持三级，本分支的 `## DA91` 保持二级——规范化等于改 master 正文）。
 
 `native/ghidra-native/src/db/mod.rs` 自动合并干净：相对 master 是纯 4 行新增（2 条 `//!` 文档行 + `pub mod native_reader;` + `pub mod code;` 的相邻行重排），相对分支父只是 2 行新增（`//! * [native_reader]` + `pub mod native_reader;`）。`pub mod` 共 24 条（分支 23 + master 的 `native_reader`），无重复。计划里写的「23 个 `pub mod`」是算术笔误，实测 24。
 
@@ -2539,10 +2675,10 @@ DA87（`docs/programdb/decision-log.md:2168`）是 agent 自授权的 `LS-2` 立
 DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然有效。
 
 `STAGE-INDEX.md` 的状态列**未改**（遵守 Global Constraint 2）：本文件与 master 逐字节相同，状态单元格留待 master 侧更新。本节即该状态行的依据。
-## DA-待定 `l2/code`：code 投影跨程序句柄污染 —— 修复与端到端 A/B（2026-12-09）
+## DA95 `l2/code`：code 投影跨程序句柄污染 —— 修复与端到端 A/B（2026-12-09）
 
 **日期**：2026-12-09　**裁决人**：本会话（用户 m16603「继续 handoff」，并授权「技术问题你来定」）
-**状态**：已落库。DA 号按 `STAGE-INDEX.md:225`「DA 编号只在 master 上分配」先留 `DA-待定`，合 master 时统一发号（`l2/mem` 已约定占用 `DA93` 起，本条不得占用）。
+**状态**：已落库。合入 master 时按「DA 编号只在 master 上分配」发号为 **`DA95`**（`DA91`–`DA94` 已由本分支与 master 占用）。
 
 ### 一、缺陷：`NativeCodeView` 是进程级单例，绑定状态被多程序共享
 
@@ -2621,10 +2757,10 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 - 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
 - 不改 `STAGE-INDEX.md` 状态单元格（Global Constraint 2）。
 - 不动 `l2/mem` 树，不定义「n≥8 容忍口径」（动作 3），不合 master（动作 2）。
-- 不修 `Table.rebuild()` 的 maxKey 方向（DA91 已裁定只登记不修）。
-## DA-待定 `l2/code`：`LS-2` 的 L2 条款裁决（`-noanalysis` 基线是唯一门槛）+ 对 `DA87` 的自我更正（2026-12-09）
+- 不修 `Table.rebuild()` 的 maxKey 方向（DA93 已裁定只登记不修）。
+## DA96 `l2/code`：`LS-2` 的 L2 条款裁决（`-noanalysis` 基线是唯一门槛）+ 对 `DA87` 的自我更正（2026-12-09）
 
-**状态**：已落库。DA 号按 `STAGE-INDEX.md:225`「DA 编号只在 master 上分配」留 `DA-待定`，合 master 时统一发号。
+**状态**：已落库。合入 master 时发号为 **`DA96`**。
 
 **裁决人**：本次会话（起草）；**立项与否由用户裁定**——本条只定条款内容，不代替立项。
 
@@ -2690,17 +2826,309 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 
 ---
 
-### 编号预留（2026-12-09，master 登记）
+## DA97 `l2/code` 真正合入 master：合并提交、门禁复跑与 shell32 基线在 master 上复跑（2026-12-09）
 
-master `decision-log.md` 的 **DA90 已被占用**：`LS-2` 收窄范围后立项（`master@24e4a748e8`，本分支尚未合入）。
-因此本分支登记册里的 DA90 / DA91 / DA92 在合入 master 时按本条与 `DA92` 的改号约定顺延为
-**DA91 / DA92 / DA93**；跨分支引用一律用 master 号，引用分支条目时写明「分支本地号 → master 号」。
+**日期**：2026-12-09　**裁决人**：本会话（按 `docs/superpowers/plans/2026-12-09-ls2-code-merge-master.md` 的「动作 1」之后续：把分支整体合回 master）
+**状态**：已落库。合并提交 **`5a8f15a87e`**，父 `24e4a748e8`（master）+ `a3e4f4d332`（`l2/code`），`--no-ff` 真合并。
+master 侧随后以 `--ff-only` 推进到该提交（master 无自有新提交，故未产生第二个合并点）。
 
-## DA-待定 `l2/code`：code-M2 关账 —— 写路径早在 `Table`，本片只交证据与门禁（2026-12-10）
+### 一、方向与规模
+
+83 个路径、**+21,151 / −65**，其中**非文档 25 个**（Java 16 / Rust 与头文件 9）：
+
+- Java：`NativeAddressMap`、`NativeCodeView`、`NativeCodeAdapter` 三个新类；`Table`（+19）、
+  `NativeTableStorage`（+14）、`CodeManager`（+258）、`CodeUnitDB`（+43）、`PrototypeManager`（+133）、
+  `AddressMapDB`（+315）。
+- 测试：`db.NativeAddressMapTest`、`db.NativeCodeViewTest`、`db.NativeCodeViewIsolationTest`、
+  `db.TableProjectionHandleTest`、`ghidra.program.database.code.CodeProjectionEquivalenceTest`、
+  `CodeProjectionRowEquivalenceTest`、`ghidra.program.database.map.AddressMapNativeDifferentialTest`。
+- Rust：`src/db/{address_map,code,ffi_address_map,ffi_code}.rs`、`mod.rs`（24 个 `pub mod`）、
+  `tests/{abi_declarations,code_row_codec}.rs`、`include/ghidra_native_db.h`（+232）、`build.gradle`（+2）。
+- 文档：DA91–DA96 六条决策、`l2-native-abi-inventory.md`、`l2-slice-code-{design,survey}.md`、
+  `uc-c1-address-map-implementation.md`、两份 `plans/`、8 个 `tools/` 脚本、5 组 `evidence/`。
+
+master 侧带进分支的内容（`git diff --name-only l2/code HEAD` 只有文档，**代码侧与 `l2/code` 完全相同**）：
+`STAGE-INDEX.md`、`decision-log.md`（DA89/DA90）、`design/l2-slice-code.md`（§0 收窄表）、
+`rust-core-boundary-contract.md`（§10.1 前置依赖段）、`plans/2026-12-08-l2-parallel-readiness.md`。
+
+### 二、四个冲突文件的解法
+
+计划预判「只有 `decision-log.md` 一个冲突」，实测是**四个**（`git merge-tree` 预检已独立复现，
+不是操作失误）。统一原则：**master 的裁定语义优先，分支的事实追加在后**。
+
+| 文件 | 冲突性质 | 解法 |
+|---|---|---|
+| `decision-log.md` | 两侧在同一锚点后各追加一段 | master 侧 `DA89`/`DA90` 在前，分支侧 `DA91`–`DA96` 在后；`DA94` 的改号表补第三跳 |
+| `STAGE-INDEX.md` | 分支主张「`LS-2` 按提案看待」 | 该主张已被 master 的 `DA89`（DA87 作废）+ `DA90`（收窄立项）取代，**取 master 侧**；追加「§10.2 已随本次合并进 master」 |
+| `design/l2-slice-code.md` | 两侧都写「已立项（DA90）」但口径不同 | 合为一句，指向 §0 收窄裁定表（随合并从 master 带入，已实测落盘） |
+| `rust-core-boundary-contract.md` | **不是真冲突**：master 给 §10.1 加尾段、分支新增整个 §10.2 | 两段都留（master 在前）；§10.2 状态由「**提案**」改为「已立项（DA90，范围收窄）」，条款裁定归 `DA96` |
+
+解冲突后自检：`git grep -n -E '^(<<<<<<< |>>>>>>> )'` 全仓 0 命中；`decision-log.md` 68 个
+DA 标题**无重号**（DA97 尚未加入）；`STAGE-INDEX.md` 257 行。
+
+### 三、门禁复跑（在 master 树上，合并提交之后）
+
+| 项 | 结果 |
+|---|---|
+| `gradlew :DB:jar :SoftwareModeling:jar --offline --no-daemon` | exit 0，79 s；`cargo exit=0` |
+| DLL | `ghidra_native.dll` 1,356,288 B，`sha256=0ce4870a4336d6de3d1e3712b58600df149f0efdc6d6a4afd700270839d4b45c` |
+| `cargo test --release` | exit 0，25 s；**523 passed / 0 failed / 0 ignored**（10 条 `test result:` 行） |
+| `:DB:test`（`native-code.init.gradle`） | exit 0；`NativeAddressMapTest` 11、`NativeCodeViewTest` 10、`TableProjectionHandleTest` 2、`NativeCodeViewIsolationTest` 1 |
+| `:Base:test` | exit 0；`CodeProjectionEquivalenceTest` 1、`CodeProjectionRowEquivalenceTest` 8、`AddressMapNativeDifferentialTest` 2 |
+| JUnit XML 聚合 | `files=7 tests=35 failures=0 errors=0 skipped=0` |
+| `verify-code-m1.ps1 -Repo D:\prog\github\ghidra` | 6 行 `PASS` + `RESULT PASS`（含 `header-export-count: 24 declarations = 24 exports`、`abi-append-only`） |
+
+**假绿排查**：`native address map ACTIVE`、`L0 native buffer manager ACTIVE`、`L1 native table ACTIVE`
+三条在日志里都出现且 `abi=0x10001`，DLL 路径指向本树 `Ghidra\Framework\DB\build\os\win_x86_64\`；
+`native-code.init.gradle:38` 的 `ghidra.db.nativeAddressMap.enabled=true` 在位，
+故 `db.NativeAddressMapTest` 的 11 例与 `AddressMapNativeDifferentialTest` 的 2 例**是执行过的**，
+不是 `Assume` 自跳过（这正是 `d86745f285` 修掉的那个假绿）。
+
+### 四、shell32 基线在 master 上复跑
+
+命令：`run-l2-baseline-pair.ps1 -Corpus C:\Windows\System32\shell32.dll -Repo D:\prog\github\ghidra -SkipBuild`，
+198 s，exit 0。证据目录 `docs/programdb/evidence/l2-baseline/20261209-master-merge-shell32/`。
+
+| 表 | 判定 | count | keyfnv | bodyfnv |
+|---|---|---:|---|---|
+| `Instructions` | `SAME` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Data` | `SAME` | 80826 | `112554ccc4c8ba59` | `39ee9ba72a316d94` |
+| `Comments` | `SAME` | 8564 | `e38455094adbf8c0` | `9faeb123723bfb48` |
+| `Prototypes` | `SAME` | 0 | `cbf29ce484222325` | `cbf29ce484222325` |
+| `Symbols` | `SAME` | 36509 | `4acc9b7d77267414` | `e25f1ec11645d96c` |
+| `Function Data` | `SAME` | 32134 | `f6e7050610aa003f` | `6dd0f439669ac0d1` |
+
+`tables=6 mismatches=0 verdict=PASS`。**六行与 `20261209-postfix-shell32/`（同语料 8,306,176 B）
+逐行完全相同**（`Compare-Object` 空集）——即合并没有改变任何一张表的摘要。
+
+两腿 ACTIVE 证据：native 腿有 `L0`/`L1` native ACTIVE 行且 `fallback` 匹配 0；java 腿 native-ACTIVE 行 0。
+
+### 五、对 `DA94` 标题的更正（不重写其正文）
+
+`DA94` 的标题写作「`l2/code` 合入 master」，但其正文记的合并提交 `d4181e5c6b` 的父是
+`affd6ef25d` + `f8d496bb73`，方向是 **master 合入 `l2/code`**（计划 §4 也明写「不把 `l2/code` 合回
+master（那是动作 2 之后的事）」）。故 `DA94` 的标题与事实方向相反，**本条才是 `l2/code` 合入 master**。
+
+处理：不改 `DA94` 正文（它记的改号、复跑与证据都是真的，只有标题的方向词错），
+在本条登记更正。跨分支引用 `DA94` 时按「master → `l2/code` 方向的那次合并」理解。
+
+### 六、不改变什么
+
+- 不改 `STAGE-INDEX.md` 的任何状态单元格（规则：状态列只在 master 改；本轮 master 是**接收方**，
+  状态列的更新属于 `DA89`/`DA90` 已做的工作，本条只追加证据指针）。
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h` 的既有小节顺序（`verify-code-m1.ps1`
+  的 `abi-append-only` 项已证明追加式）。
+- 不动 `l2/mem` 树；不定义「n≥8 容忍口径」；不做 `LS-2` 的 M2 实现（`plans/2026-12-09-ls2-code-m2-writes.md`
+  已随本次合并进入 master，是下一片的事）。
+- `Table.rebuild()` 的 maxKey 方向仍按 `DA93` 只登记不修。
+
+
+---
+
+### 编号占用登记（2026-12-09，`l2/code` 合入 master 之后）
+
+master 的 DA 号连续占用至 **`DA97`**：`DA89`/`DA90` 为 master 原有条目，`DA91`–`DA93` 是分支三条决策，
+`DA94` 记 master → `l2/code` 的那次合并，`DA95`/`DA96` 是分支两条原 `DA-待定`，`DA97` 为本条
+（`l2/code` → master）。跨分支引用一律用 master 号；引用分支历史条目时写明「分支本地号 → master 号」。
+后续分支请从 **`DA98`** 起。
+
+## DA100（原 `DA-待定 mem-row1`）`LS-4` 语义裁决与前置①改正：索引 backing table 是真正的存储缺口（2026-12-09）
+
+**日期**：2026-12-09　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem` @ `f8d496bb73`
+**裁决人**：片实施者（只做范围勘定与事实裁定）　**DA 号**：`DA100`（master 发号；时间上早于 `DA99`，发号按入库批次而非时间序）
+**状态**：已落库（勘定结论 + 撤回错引证）；**不立项** —— 六条前置里第 1 条 ✘，立项与否由用户裁定
+
+**master 合并补注（2026-12-09，合并提交 `2f3db867f7`）**：
+
+- 本条「第 1 条引证错位」的**结论不变**，`:132-133` 仍不是 `UC-C1` 的完成证据。
+- 但「存储侧未就位」的**事实已变**：`l2/code` 已并入 master（DA94），
+  `native/ghidra-native/src/db/address_map.rs` 与 `ffi_address_map.rs` 在 master 树上；
+  `l2/mem` 的 M1（DA99）又补齐了索引 backing table 的只读读法。
+- 因此 `LS-4` 六条前置的 ①②③④⑤ **现已全部满足**，生效状态以本条之后的本分支
+  `DA99` 与 `STAGE-INDEX` 的 `LS-4` 行为准；立项与否仍待用户裁定。
+- 发号：本分支此前「不占号」的这条落为 `DA100`；`DA99` 是 M1 那条，`DA98` 及以前
+  为 master/`l2/code` 已用。后续分支从 **`DA102`** 起。
+
+### 一、触发：复核本片六条前置时，第 1 条的引证是错的
+
+`design/l2-slice-index-filebytes.md`（2026-12-08 版）§6 把第 1 条「存储侧先就位（`UC-C1`）」
+标为 ✔，引 `rust-core-boundary-contract.md:132-133`。逐行核对后**该引证错位**：
+
+- `:132-133` 是 **D1 降级与 build-id 不匹配**的文字，与 `UC-C1` 无关；
+- 契约里 `AddressMapDB` 只作为 **C1 第二阶段**的条目出现（`:147-150`），§5 表也把
+  `AddressMapDB`/索引页列为 C1 的**可观察行为**（`:156-159`），不是「已完成」；
+- `:167-169` 明确 `UC-*`（内核单元）与 `LS-*`（业务切片）**不互替**；
+- 事实面：`l2/mem` 与 master 树上没有 `native/ghidra-native/src/db/address_map.rs`；
+  `UC-C1` 的原生 `AddressMap` 只存在于 `l2/code` 分支的**未合并**提交 `b2dae21786`/`f2c5e714f3`。
+
+### 二、勘定出的关键事实：四个地址迭代器读的不是同一张表
+
+（逐行核对，证据为文件行号；只读，未改产品代码）
+
+1. `AddressIndexKeyIterator` 读**调用方表的二级索引 backing table**的索引字段流
+   （`table.indexFieldIterator(new LongField(min), new LongField(max), before, indexCol)` `:113-122`），
+   `AddressIndexPrimaryKeyIterator` 读同一 backing table 的**主键流**（`table.indexKeyIterator(...)` `:114-121`）。
+   **两者都不读 `ADDRESS MAP`，也不读主表记录。**
+2. `AddressKeyRecordIterator` / `AddressKeyIterator` 读**主表**长键范围（`table.iterator(min,max,key)` `:239-246`、
+   `table.longKeyIterator(...)` `:167`），空段判定走 `firstKeyInRange`/`lastKeyInRange`，而这两个探针
+   **已经是原生实现**（`Table.java:878-927`、`supportsKeyRangeProbe` 由 `TableStorage` 提供）。
+3. `AddressKeyAddressIterator` 不访问 DB（`:32-35`、`:78`）。
+4. `AddressMapDB` **不持有** `addresses[]`：数组在 adapter，`readAddresses()` 按
+   `new Address[table.getRecordCount()]`（`AddressMapDBAdapterV1.java:65`）后**全表枚举**（`:66-87`）；
+   `getBaseAddresses(forceRead)` 仅在 `forceRead || recordCount != addresses.length` 时重读（`:94-99`）。
+   ⇒ 缓存语义只需「全表行流 + 行数观测」，**不需要**把 `addrToIndexMap`/`allKeyRanges` 下沉。
+
+### 三、真正的存储缺口：46 张索引 backing table 内核打不开（实测）
+
+`dbdump --list` 于 npp `-noanalysis` 工程（100 张物理表）：
+
+| key 类型 | 含义（`db/Field.java:63-115`：低半字节=索引列类型，高半字节=主键类型） | 表数 | reader |
+|---|---|---|---|
+| `3`（`0x03`） | LONG 主键，普通表（含 `ADDRESS MAP` root=535、`File Bytes` root=534） | 49 | `ok` |
+| `51`（`0x33`） | LONG 索引列 + LONG 主键 | 37 | **`unsupported`** |
+| `52`（`0x34`） | STRING 索引列 + LONG 主键 | 8 | **`unsupported`** |
+| `54`（`0x36`） | BOOLEAN 索引列 + LONG 主键 | 1 | **`unsupported`** |
+| `4` / `0` | STRING 主键（`Program` 等）/ `Calling Conventions` | 4 / 1 | `unsupported` |
+
+判据是 `native/ghidra-native/src/db/native_reader.rs:125-129`：`reader_can_open` 要求
+`key_type == LONG_TYPE(3)` 且列类型全 ≤ 7。**51 张表打不开，其中 46 张正是本片 `M1` 要读的索引表**（`0x33`×37、`0x34`×8、`0x36`×1）；另 5 张是 STRING 主键表（`Program`/`DataTypeManager`/`Properties`/`Property Table`）与未实体化的 `Calling Conventions`（`key=0`，`root=-1`）。
+第二语料 `shell32.dll` 更强：**108 张表，`unsupported` 55 张，其中索引表 50 张**（`0x33`×41、`0x34`×8、`0x36`×1），
+`reader=ok` 53 张 = `key=3` 全部。两语料同向 ⇒ 这不是单工程巧合。
+
+### 四、裁定（四条）
+
+1. **前置①判 ✘**，`LS-4` 维持「提案，未立项」；片设计 §6 的 ✔ 与旧引证一并改正（保留原文取证）。
+2. **`M1` 的判据新增第 5 条「索引流差分」**：同一 `AddressSetView` 下索引字段序列与主键序列逐条相同。
+   理由：本片的真实成本在索引 backing table，而不在两表行读 —— 旧判据只盖住了行摘要。
+3. **地址键算术不下沉**（`encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/`getKeyRanges` 留 Java）。
+   已写进契约 §10.1「内核不得」第 4 条。理由是避免第二套地址语义，与 `UC-C1` 的键算术不重复劳动。
+4. **片设计 §3③ 的「层化副本字节 ×2」结论撤回**（事实错误）：`createLayeredBuffers` 调
+   `handle.createBuffer(DBBuffer)` 建的是**稀疏影子缓冲**（`db/DBHandle.java:1046-1050`），
+   `FileBytes.isShadowSparse` 以 `countAllocatedDataNodes()==0` 判定（`FileBytes.java:141-149`），
+   `LS-1` 实测语料上 layered 链已分配槽 **0/522**。成本口径改为「元数据与节点分配」。
+   连带：停车条件第 3 条（原以「层化双写」为前提）作废，替换为「索引 backing table reader 打不开」。
+
+### 五、前置⑤本轮已满足（两语料 × n≥8，17/17 PASS）
+
+`run-l2-baseline-pair.ps1` 跑 `notepad++.exe`（8,546,288 B，9 对）与 `shell32.dll`（8,306,176 B，8 对）
+双引擎 `-noanalysis` 导入（`-Tables 'ADDRESS MAP,File Bytes'`），逐次取 `dbdump --digest` 比对。
+结果见 `evidence/l2-mem/20261209-n8/SUMMARY.md`：**17/17 `verdict=PASS`**，
+两表 **count/keyfnv/bodyfnv 全部 SAME**，且语料内 n 次运行**零方差**（`ADDRESS MAP` 在两语料上
+摘要完全相同，因为基址条目同为 `ram` 的三个 segment 值）。
+⇒ `STAGE-INDEX.md` §3 第 5 条（两个大语料 + n≥8 容忍口径）对本片**不再是缺口**，
+剩余唯一缺口是第 1 条。
+
+**如实标注覆盖规模**：`-noanalysis` 工程里这两张表很小 —— `ADDRESS MAP` 3 行（`ram:0`、
+`ram:0xFFFFFFFE`、`ram:0x7FFFFFFE`）、`File Bytes` 1 行（整份文件一条记录，`size=0x8267f0`）。
+所以「SAME」证明的是**行编码与大字段往返**一致，不是索引扫描规模；后者要靠 `M1` 判据 5 的差分 trace。
+（另记：`Memory Blocks` 8 行、`ADDRESS MAP` 3 行不是 1:1 —— 已勘定 v1 表行是「基址条目（space+segment）」，
+不是一块一行，`AddressMapDBAdapterV1.java:84-114`；见片设计 §3③/§7。）
+
+### 六、证据与小节改动
+
+- `docs/programdb/design/l2-slice-index-filebytes.md`：§1.1（勘定）、§3③（层化改正 + `deleteFileBytes` 债务）、
+  §4（四要素 + `M1` 判据 5）、§5（停车条件 3 改写）、§6（前置表）、§8（内核缺口四条）。
+- `docs/programdb/rust-core-boundary-contract.md`：§5 增 `LS-4` 行；§10.1 第 1 条拆成「索引流/主表键流」、
+  新增第 5 条（索引 reader）、「内核不得」增第 4 条（键算术）。
+- `docs/programdb/evidence/l2-mem/20261209-n8/`：两语料 16 次双引擎基线与摘要。
+- 只读勘定源：`AddressMapDBAdapterV1.java`、`AddressIndexKeyIterator.java`、`AddressIndexPrimaryKeyIterator.java`、
+  `AddressKeyRecordIterator.java`、`AddressKeyIterator.java`、`AddressKeyAddressIterator.java`、
+  `FileBytesAdapterV0.java`、`db/Table.java`、`db/Field.java`、`db/native_reader.rs`、`db/ffi_table.rs`。
+
+### 七、未决（留给用户 / master）
+
+1. 是否先**单独立项**「索引 backing table reader」（§8-①，与本片业务语义无关，可独立验收）——
+   这是解除 `LS-4` 第 1 条缺口的唯一路径；本 DA 不代为立项。
+2. `LS-2` 的立项 DA87「裁决人=本会话」的自授权问题仍在 master 上待用户裁定（见 `f8d496bb73`）。
+3. `deleteFileBytes` 不释放两条 buffer 链是否为上游既有缺陷，需上游取证后再决定 `M2` 删除路径是否下沉。
+
+### DA99 `LS-4` `M1`：只读字节键的范围裁定与契约登记（2026-12-09，分支 `l2/mem`；编号跳过 DA89–DA98 以免与 `l2/code`/master 撞号）
+
+**裁定**：`LS-4` 的前置 ① 只做「索引 backing table 的**只读字节**遍历」，不做 seek、不做写。
+
+1. **范围**：新增 `gn_table_raw_iter_open` / `gn_table_raw_iter_next_page`，键是 `IndexField` 原始字节
+   （不透明字节串），体是记录字节。区间筛选、排序语义、`Address` 构造全部留在 Java。
+   写路径仍走 Java `BTree`——内核不新增索引写入，也不缓存索引。
+2. **族判定以节点字节为准**：`key_type` 的高低半字节只用来**选**节点族（`0x33`/`0x36` 定宽、`0x34` 变长），
+   打开外来根时一律按节点首字节核对（`Node::parse` 只认 long 键类型 0–2，外来根走原始镜像校验）。
+   理由：`key_type` 是 schema 声明，页上实际节点类型才是事实；两者不一致时以页为准并拒绝，不猜。
+3. **表标签约定 `name#col`**：证据行用「主表名 + 索引列号」，因为 backing table 名是内部编号
+   （如 `BigRefList_20000000003fcfa0`），只靠名字对不上 Java 的 `Table.getIndexedColumns()`。
+4. **空表不算证据**：`count=0` 的 oracle 行一律丢弃——空表只能证明「能打开」，不能证明「读得对」。
+   npp 的 46 张索引表里 12 张是空表，实际比对 34 张。
+5. **口径切换留痕**：Java 侧先试 `Table.indexKeyIterator()`（返回主键，8 字节）与
+   `IndexTable.indexIterator()`（返回索引列值），都错；只有 `Table.indexIterator(column)` +
+   `getFieldValue(col).getBinaryData() || getKeyField().getBinaryData()` 得到 16 字节复合键。
+   脚本因此写死这条路径，`SKIP` 时非零退出，不许静默降级。
+6. **证据**：34 张表 / 90,007 键逐字节一致（`evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`）；
+   库 SHA256 前后一致（`-readOnly` + 脚本核对）。此前一次 Java 保存顶替过 `db.1.gbf`，已从 `db.3.gbf` 复原。
+7. **未覆盖**：`shell32.dll` 语料未跑同一套对拍；索引写路径；`0x00`/`0x04` 字段键表
+   （`Program`/`DataTypeManager`/`Properties`/`Property Table`/`Calling Conventions`）虽已能读，
+   但没有 oracle，属「能读≠读对」；`0x05`（`BinaryField` 键）仍拒绝；
+   Java 侧 binding（`LS-4` `M2` 之后）。
+
+
+## DA101 `LS-4` 立项：内核前置已由 `M1` 证据补齐，进入 `M1-Java`（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra` / `master`
+**裁决人**：用户（2026-12-10 00:21「开」）　**DA 号**：`DA101`
+**状态**：已立项 —— 里程碑 `M1-Java` 开工；`M2`（写路径）/`M3`（表所有权）未开
+
+### 一、触发
+
+`design/l2-slice-index-filebytes.md` §6 六条前置里，第 1 条长期是 ✘（`§8-①` 索引 backing table
+reader 缺失）。2026-12-09 的 `LS-4` `M1`（DA99）与 2026-12-10 的证据卫生（Task 8）把这条补上了，
+按 §3「缺一条就停下报数」的反面，现在到了可以立项的时候。
+
+### 二、前置复核（逐条，证据指针）
+
+| # | 判据 | 2026-12-10 状态 | 证据 |
+|---|---|---|---|
+| 1 | 存储侧先就位 | **✔** | 46/46 索引 backing table `reader=ok`（`0x33`×37、`0x34`×8、`0x36`×1）；oracle 34 表 / 90,007 键逐字节一致（`evidence/ls4-m1/20261210-rawkey-oracle-provenance/`） |
+| 2 | L1′ 删除前提 | ✔ | 本片不删 L1 存储层，只需「可关开关回退 + `.gbf` 布局不变」 |
+| 3 | 门禁有结论 | ✔ | DA65 的 G6 PASS；注意其不覆盖 import |
+| 4 | 片内三类清单 | ✔ | 片设计 §3（字段级） |
+| 5 | 大语料判据可用 | ✔ | npp 9 对 + `shell32` 8 对，17/17 PASS、两表摘要全 SAME、零方差 |
+| 6 | 回滚与停车条件 | ✔ | 片设计 §5 三条（第 3 条已按证伪结果替换） |
+
+### 三、裁决
+
+- **立项**。范围与判据不重新发明，直接引片设计 §4（`M1`/`M2`/`M3`）与 §5（停车条件）。
+- **当前里程碑：`M1-Java`**。只做三件事：
+  1. Java 侧绑定 `gn_table_raw_iter_open` / `gn_table_raw_iter_next_page` / `gn_table_get_shape`
+     （导出自 2026-12-09 起已在 `ghidra_native_db.h`，门禁 206=206）；
+  2. `AddressIndexKeyIterator` / `AddressIndexPrimaryKeyIterator` 的取值流改内核索引流
+     （`IndexTable.indexIterator` 的等价物在 Rust 侧）；
+  3. 开关 `-Dghidra.db.nativeL2IndexRow.enabled`，默认 `false`；关掉 = 纯 Java 语义、
+     `.gbf` 布局不变。
+- **不在本里程碑内**：`AddressKeyRecordIterator` / `AddressKeyIterator` 的取记录下沉
+  （探针已原生，等判据 5 通过后再动）、`File Bytes` 行读（V0 只有 1 行，规模证据见片设计 §7）、
+  四个地址算术（`encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/`getKeyRanges`）——
+  那是 `UC-C1` 的活，**不在 Rust 侧复刻**。
+
+### 四、真门槛
+
+- 判据 1：开关关 = 纯 Java；开关开时 `servedRows > 0` 且 `fallbackWarnings = 0`。
+- 判据 5：同一 `AddressSetView` 下，索引字段序列与主键序列**逐条**相同（含 `before/after` 方向、
+  跨 range 切换）。
+- 判据 6：证据同库 —— oracle 首行记 `bytes`/`fnv`/`sha256`，跨库对拍 `dbdump` 直接拒绝
+  （`LS-4` `M1` Task 8，2026-12-10）。
+- 新增停车条件（本里程碑专有）：若 Java 侧切换后 `IndexTable` 的顺序语义无法在不开第二写者的
+  前提下保住 → 停，报数，不硬改语义。
+
+### 五、不改变什么
+
+- 索引 backing table **仍只由 Java 写**（只读形态，片设计 §8「内核不得②」）。
+- 不改 `.gbf` 布局；不改 `ghidra_native_db.h` 既有小节顺序（追加式，`abi-append-only` 项守）。
+- `LS-2b`（`Comment History`）的前置同为本节 ①，本轮不顺手立项。
+- 不改 `DA93`（`Table.rebuild()` maxKey 方向）与 `DA100` 的结论。
+
+---
+
+## DA105 `l2/code`：code-M2 关账 —— 写路径早在 `Table`，本片只交证据与门禁（2026-12-10）
 
 **日期**：2026-12-10　**裁决人**：本会话（用户指示「继续 Task 6」）
-**状态**：已落库。DA 号按 `STAGE-INDEX.md:225`「DA 编号只在 master 上分配」留 `DA-待定`，合 master 时发号
-（master 现有最高 `DA101`，本条应为 `DA102`）。
+**状态**：已落库。DA 号 **`DA105`**（master 现有最高 `DA101`；`l2/mem` 已占 `DA102`–`DA104`）。
 
 ### 一、裁了什么
 

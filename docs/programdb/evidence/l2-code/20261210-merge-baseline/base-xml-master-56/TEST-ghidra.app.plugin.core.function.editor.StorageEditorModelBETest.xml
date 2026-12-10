@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:46:36.727Z" hostname="WZQ" time="8.795">
+  <properties/>
+  <testcase name="testDuplicateStorageAddress" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="7.241"/>
+  <testcase name="testCompoundStorage" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.162"/>
+  <testcase name="testChangingSizeAffectsAddress" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.15"/>
+  <testcase name="testChangingTypeClearsAddressButKeepsSize" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.15"/>
+  <testcase name="testAddStorage" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.14"/>
+  <testcase name="testMoveUpDownEnablement" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.14"/>
+  <testcase name="testMoveDown" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.15"/>
+  <testcase name="testSizeCheck" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.162"/>
+  <testcase name="testMoveUp" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.163"/>
+  <testcase name="testRemove" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.161"/>
+  <testcase name="testRemoveAll" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelBETest" time="0.164"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_89061e77-db3b-42e0-a1ec-e8efd7a59d2f\temp.data
+21:46:37 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:46:37 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_89061e77-db3b-42e0-a1ec-e8efd7a59d2f\temp.data\application.log   (LoggingInitialization.java:56) 
+21:46:37 DEBUG Thu Dec 10 21:46:37 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testDuplicateStorageAddress *****   (AbstractGenericTest.java:121) 
+21:46:40 DEBUG Initialize Language 389ms (86ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Sparc\data\languages\SparcV9_64.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Sparc\data\languages\SparcV9_64.sla   (SleighLanguage.java:239) 
+21:46:42 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:46:42 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:46:42 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:46:42 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:46:43 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:46:43 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:46:43 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testDuplicateStorageAddress ✓	   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG Thu Dec 10 21:46:44 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testCompoundStorage *****   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testCompoundStorage ✓	   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG Thu Dec 10 21:46:44 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testChangingSizeAffectsAddress *****   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testChangingSizeAffectsAddress ✓	   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG Thu Dec 10 21:46:44 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testChangingTypeClearsAddressButKeepsSize *****   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testChangingTypeClearsAddressButKeepsSize ✓	   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG Thu Dec 10 21:46:44 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testAddStorage *****   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testAddStorage ✓	   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG Thu Dec 10 21:46:44 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testMoveUpDownEnablement *****   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testMoveUpDownEnablement ✓	   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG Thu Dec 10 21:46:44 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testMoveDown *****   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testMoveDown ✓	   (AbstractGenericTest.java:121) 
+21:46:44 DEBUG Thu Dec 10 21:46:44 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testSizeCheck *****   (AbstractGenericTest.java:121) 
+21:46:45 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testSizeCheck ✓	   (AbstractGenericTest.java:121) 
+21:46:45 DEBUG Thu Dec 10 21:46:45 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testMoveUp *****   (AbstractGenericTest.java:121) 
+21:46:45 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testMoveUp ✓	   (AbstractGenericTest.java:121) 
+21:46:45 DEBUG Thu Dec 10 21:46:45 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testRemove *****   (AbstractGenericTest.java:121) 
+21:46:45 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testRemove ✓	   (AbstractGenericTest.java:121) 
+21:46:45 DEBUG Thu Dec 10 21:46:45 JST 2026
+***** STARTING Test: StorageEditorModelBETest - testRemoveAll *****   (AbstractGenericTest.java:121) 
+21:46:45 DEBUG 	✓ PASSED Test: StorageEditorModelBETest - testRemoveAll ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

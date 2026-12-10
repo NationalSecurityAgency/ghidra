@@ -1,12 +1,34 @@
 # `LS-2` 切片提案：code（`CodeManager` / Listing 记录）
 
-状态：**已立项（master `DA90`，2026-12-09），范围收窄为三主表 + 两依赖表**——`Comment History` 出片为候选 `LS-2b`；
-收窄裁定表在 master 版 §0（本分支未合入，见 `decision-log.md` 末尾「编号预留」）。
+状态：**已立项（2026-12-09，master `DA90`），范围收窄**——`Comment History` 出片为候选 `LS-2b`，余下三主表 + 两依赖表见 §0（收窄裁定表随本次合并从 master 带入）。
 进入判据见 `STAGE-INDEX.md` §3。§4（等价判据）与 §5（停车条件）已于
 2026-12-08 定稿：结论是**不可判**，只能写失败形态 + 停车，判据落在 `-noanalysis` 基线等价上。
 
 本提案与 `l2-slice-index-filebytes.md`（`LS-4`）平级，同为 L2 的候选切片；两者互不包含，
 可以先后立项，也可以只做其一。
+
+## 0. 范围收窄（DA90，2026-12-09，owner 裁定）
+
+原文（§1）按业务域圈了六张表；**裁定收窄**为下表口径，理由只有一条：
+DA89 的 ② 复核证明**只有 `Comment History` 撞上未实现的索引页读路径**，其余三张主表都能读。
+
+| 表 | 片内角色 | 依据 |
+|---|---|---|
+| `Instructions` | **片内（行）** | `reader=ok`，无索引兄弟表 |
+| `Data` | **片内（行）** | 同上 |
+| `Comments` | **片内（行）** | 同上 |
+| `Prototypes` | 片内（**只读解码依赖**） | `instruction` 行带 `proto_id`，解码必须能读 protos；但 protos 的创建/写入仍归 Java `PrototypeManager`（§3.1 不变），故只读 |
+| `ContextTable` | 片内（**只读解码依赖**） | `instruction` 行带 `context`，解码必须能读 context；所有权仍归 Java |
+| `Comment History` | **出片 → 候选 `LS-2b`** | 其同名索引 backing table `reader=unsupported`（索引数据在索引页）；且该表唯一写入者是 `UserDB` 域，不在 `database/code` 包内（§2） |
+
+- **证据**：`l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/{npp-n9,shell32-n1}/tables.txt`
+  两语料一致：三主表 `reader=ok` 且无索引兄弟；`Comment History` 的索引 backing table 不可读。
+- **判据后果**：DA89 的 ① 在收窄范围下**成立**（三主表可读、无索引依赖），DA87 的「六条全 ✔」仍作废，
+  但作废的理由不再是「① 缺」，而是「原范围含 `Comment History`」。
+- **不动的部分**：§4 等价判据、§5 停车条件全部对收窄后的范围仍然适用；
+  §3 的三类清单（写出 / 不写出 / 字段化）只把 `Comment History` 行移到 `LS-2b`。
+- **`LS-2b` 的前置**：索引页 reader（`key=0x33` 索引 backing table 可读），那是内核任务，
+  不是本片能自补的；故本片不预告 `LS-2b` 日期。
 
 ---
 
@@ -42,6 +64,7 @@
 | `Prototypes` | 2,238 | `Keys`（int，外部键） | `Bytes`(binary)、`Address`(long)、`InDelaySlot`(bool) | `PrototypeManager.java:73-75`（建表 `:505`） |
 | `ContextTable` | 未出现 | `Keys`（int，外部键） | 上下文 blob | `PrototypeManager.java:75`（按需 `createTable`，`:527-529`） |
 
+→ 本表是**原提案口径**（六张表）；收窄后的片内口径见 §0，差异只有 `Comment History` 一行（出片）。
 `ContextTable` 在本语料的 62 张表里**不存在**——说明这一段没有非默认上下文覆盖；这本身是
 一条判据输入（见 §4）。表结构版本会随 `InstDBAdapterV0/V1`、`CommentsDBAdapterV0/V1`、
 `DataDBAdapterV0`、`ProtoDBAdapterV0/V1`、`CommentHistoryAdapterV0/NoTable` 等按需升级，
@@ -141,6 +164,17 @@ kernel 提供「变更通知」三件（added/removed/replaced），注释面另
 2. 记录级双向互读（§3.3 允许的范围内）：`Instructions`/`Data`/`Comments` 的
    `(地址键, Proto ID/Data Type ID, Flags, 5 列注释)` 逐字段相等；其中 **`Proto ID` / `Data Type ID`
    比较的是解析后的目标名字**（`Composite Data Types` 等表的键→名），不是原始整数。
+
+> **前提（2026-12-09 补）：第 1、2 条只在「两腿活性成立」时才有意义。**
+> 摘要相同也可能是**两腿都在 java 上跑** —— native 后端在 build-id 校验失败时是静默关闭的
+> （NativeTableStorage.java:687 直接 
+eturn null，只留 WARN，退出码仍是 0）。
+> 2026-12-09 的 evidence/l2-baseline/20261209-master-merge-shell32/ 就是这样拿到
+> erdict=PASS 的：ACTIVE 命中 0、uild-id resource 警告 211 条（该目录已标 INVALID.md）。
+> 因此判据连带两条：native 腿日志必须有 L1 native table ACTIVE ... abi=0x10001 且
+> 无 build-id 警告、无 alling back；java 腿必须一条 ACTIVE 都没有。
+> 自检已固化在 	ools/run-l2-baseline-pair.ps1，通过样例见
+> evidence/l2-baseline/20261209-2354/（npp）与 20261209-master-buildid-fix/（shell32）。
 
 > **DA88 备注（顺序依赖的查法）**：datatype 记录键编号随引擎变化的根因已查明并修复
 > （PE 延迟导入按 `HashMap<ThunkData,…>` 的身份哈希序标注 → 复合类型创建顺序不定）。

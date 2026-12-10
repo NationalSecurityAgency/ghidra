@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T13:00:04.270Z" hostname="WZQ" time="8.323">
+  <properties/>
+  <testcase name="testMappedBlocks" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="6.964"/>
+  <testcase name="testPreSequencePattern" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.151"/>
+  <testcase name="testSearchExecuteBlocksOnly" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.146"/>
+  <testcase name="testPreSequencePattern_primaryStartsBeforeRange" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.142"/>
+  <testcase name="testPreSequencePattern_preStartsBeforeRange" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.149"/>
+  <testcase name="testMatchInAddressSet" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.161"/>
+  <testcase name="testMatchesDontSpanBlocks" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.156"/>
+  <testcase name="testMatchStartsOutsideRange" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.153"/>
+  <testcase name="testAddPatternsLater" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.144"/>
+  <testcase name="testMatchStartsInRangeAndExtendsOut" classname="ghidra.util.bytesearch.MemoryBytePatternSearcherTest" time="0.142"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_7deb5563-bc2c-428b-b5b8-649387824491\temp.data
+22:00:05 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+22:00:05 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_7deb5563-bc2c-428b-b5b8-649387824491\temp.data\application.log   (LoggingInitialization.java:56) 
+22:00:05 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+22:00:05 INFO  Searching for classes...   (ClassSearcher.java:447) 
+22:00:05 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_7deb5563-bc2c-428b-b5b8-649387824491\temp.data\preferences   (Preferences.java:122) 
+22:00:06 INFO  Class search complete (1113 ms)   (ClassSearcher.java:135) 
+22:00:06 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+22:00:07 DEBUG Thu Dec 10 22:00:07 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testMappedBlocks *****   (AbstractGenericTest.java:121) 
+22:00:08 DEBUG Initialize Language 156ms (48ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+22:00:10 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+22:00:10 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+22:00:10 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+22:00:10 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+22:00:11 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+22:00:11 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testMappedBlocks ✓	   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG Thu Dec 10 22:00:11 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testPreSequencePattern *****   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testPreSequencePattern ✓	   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG Thu Dec 10 22:00:11 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testSearchExecuteBlocksOnly *****   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testSearchExecuteBlocksOnly ✓	   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG Thu Dec 10 22:00:11 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testPreSequencePattern_primaryStartsBeforeRange *****   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testPreSequencePattern_primaryStartsBeforeRange ✓	   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG Thu Dec 10 22:00:11 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testPreSequencePattern_preStartsBeforeRange *****   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testPreSequencePattern_preStartsBeforeRange ✓	   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG Thu Dec 10 22:00:11 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testMatchInAddressSet *****   (AbstractGenericTest.java:121) 
+22:00:11 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testMatchInAddressSet ✓	   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG Thu Dec 10 22:00:12 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testMatchesDontSpanBlocks *****   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testMatchesDontSpanBlocks ✓	   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG Thu Dec 10 22:00:12 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testMatchStartsOutsideRange *****   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testMatchStartsOutsideRange ✓	   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG Thu Dec 10 22:00:12 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testAddPatternsLater *****   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testAddPatternsLater ✓	   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG Thu Dec 10 22:00:12 JST 2026
+***** STARTING Test: MemoryBytePatternSearcherTest - testMatchStartsInRangeAndExtendsOut *****   (AbstractGenericTest.java:121) 
+22:00:12 DEBUG 	✓ PASSED Test: MemoryBytePatternSearcherTest - testMatchStartsInRangeAndExtendsOut ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

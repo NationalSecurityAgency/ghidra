@@ -1,0 +1,115 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Configure project :Debugger-agent-dbgeng
+Warning: Could not find 'pybag-2.2.16-py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'capstone-5.0.6-py3-none-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'comtypes-1.4.13-py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp39-cp39-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp310-cp310-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp311-cp311-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp312-cp312-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp313-cp313-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp314-cp314-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more-0.7.0-py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_appsdk-0.7.3-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_core-0.7.0-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_graphics_win2d-0.7.1.3.2-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_web_webview2-0.7.1.0.3650.58-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_windows_sdk_contracts-0.7.10.0.26100.6901-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_windows_sdk_win32metadata-0.7.68.0.4-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_windowsappsdk-0.7.1.8.251106002-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+
+> Configure project :Debugger-rmi-trace
+Warning: Could not find 'protobuf-6.31.0-py3-none-any.whl' for Debugger-rmi-trace
+Warning: Could not find 'psutil-5.9.8.tar.gz' for Debugger-rmi-trace
+Warning: Could not find 'setuptools-80.9.0-py3-none-any.whl' for Debugger-rmi-trace
+Warning: Could not find 'wheel-0.45.1-py3-none-any.whl' for Debugger-rmi-trace
+
+> Configure project :PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-macosx_10_13_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-macosx_10_9_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-macosx_10_9_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-macosx_10_9_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-macosx_10_9_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2.tar.gz' for PyGhidra
+Warning: Could not find 'packaging-25.0-py3-none-any.whl' for PyGhidra
+Warning: Could not find 'setuptools-80.9.0-py3-none-any.whl' for PyGhidra
+Warning: Could not find 'wheel-0.45.1-py3-none-any.whl' for PyGhidra
+Warning: Could not find 'typing_extensions-4.16.0-py3-none-any.whl' for PyGhidra
+
+> Configure project :ghidra-native
+ghidra-native: hooked copyNativeToModule into :DB (processResources/jar/assembleGhidraModule); build-id resource dir=D:\prog\github\ghidra\native\ghidra-native\build\generated-resources
+
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :DB:compileJava UP-TO-DATE
+
+> Task :ghidra-native:cargoBuild
+cargo exit=0
+
+> Task :ghidra-native:copyNativeToModule
+copied ghidra_native.dll sha256=79980ba3a959ac7d55f92569eb555f396dd266d76383ca77297701567aea7fba -> D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64
+
+> Task :ghidra-native:generateNativeBuildIdResource
+build-id resource: D:\prog\github\ghidra\native\ghidra-native\build\generated-resources\ghidra_native_build.properties sha256=79980ba3a959ac7d55f92569eb555f396dd266d76383ca77297701567aea7fba
+
+> Task :DB:processResources
+> Task :DB:classes
+> Task :DB:jar
+> Task :Gui:compileJava UP-TO-DATE
+> Task :Help:compileJava UP-TO-DATE
+> Task :Docking:compileJava UP-TO-DATE
+> Task :FileSystem:compileJava UP-TO-DATE
+> Task :Graph:compileJava UP-TO-DATE
+> Task :Project:compileJava UP-TO-DATE
+> Task :SoftwareModeling:generateGrammarSource UP-TO-DATE
+> Task :SoftwareModeling:compileJava UP-TO-DATE
+> Task :SoftwareModeling:processResources UP-TO-DATE
+> Task :SoftwareModeling:classes UP-TO-DATE
+> Task :SoftwareModeling:jar UP-TO-DATE
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 44s
+18 actionable tasks: 5 executed, 13 up-to-date

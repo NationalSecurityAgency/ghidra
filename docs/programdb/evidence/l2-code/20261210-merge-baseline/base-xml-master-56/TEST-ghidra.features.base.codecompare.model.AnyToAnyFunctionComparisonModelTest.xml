@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:51:39.047Z" hostname="WZQ" time="13.291">
+  <properties/>
+  <testcase name="testModelListenerActiveFunctionDidNotChanged" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="10.8"/>
+  <testcase name="testDeleteFunction" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.171"/>
+  <testcase name="testModelListenerDataChangedWhenFunctionAdded" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.167"/>
+  <testcase name="testSetOneFunctions" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.162"/>
+  <testcase name="testModelListenerActiveFunctionChanged" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.161"/>
+  <testcase name="testPairOfFunctions" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.166"/>
+  <testcase name="testPairOfFunctionsOutOfNaturalOrder" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.161"/>
+  <testcase name="testDeleteFunctionsForProgram" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.172"/>
+  <testcase name="testMultipleFunctions" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.177"/>
+  <testcase name="testModelListenerDataChangedWhenNonContainingFunctionRemoved" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.161"/>
+  <testcase name="testDeleteFunctions" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.162"/>
+  <testcase name="testPairOfFunctionsInNaturalOrder" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.164"/>
+  <testcase name="testAddFunctions" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.161"/>
+  <testcase name="testModelListenerDataChangedWhenFunctionRemoved" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.165"/>
+  <testcase name="testSettingBadFunctionActive" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.16"/>
+  <testcase name="testSetNoFunctions" classname="ghidra.features.base.codecompare.model.AnyToAnyFunctionComparisonModelTest" time="0.16"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e8b207fb-0e93-4e08-b83b-b0a9ada691ab\temp.data
+21:51:39 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:51:39 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e8b207fb-0e93-4e08-b83b-b0a9ada691ab\temp.data\application.log   (LoggingInitialization.java:56) 
+21:51:40 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_e8b207fb-0e93-4e08-b83b-b0a9ada691ab\temp.data\preferences   (Preferences.java:122) 
+21:51:41 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:51:41 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:51:42 INFO  Class search complete (1707 ms)   (ClassSearcher.java:135) 
+21:51:43 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:51:43 DEBUG Thu Dec 10 21:51:43 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testModelListenerActiveFunctionDidNotChanged *****   (AbstractGenericTest.java:121) 
+21:51:46 DEBUG Initialize Language 211ms (64ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+21:51:47 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:51:48 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:51:48 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:51:48 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:51:49 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:51:49 DEBUG Initialize Language 34ms (6ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy64_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy64_be.sla   (SleighLanguage.java:239) 
+21:51:49 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testModelListenerActiveFunctionDidNotChanged ✓	   (AbstractGenericTest.java:121) 
+21:51:49 DEBUG Thu Dec 10 21:51:49 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testDeleteFunction *****   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testDeleteFunction ✓	   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG Thu Dec 10 21:51:50 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionAdded *****   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionAdded ✓	   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG Thu Dec 10 21:51:50 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testSetOneFunctions *****   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testSetOneFunctions ✓	   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG Thu Dec 10 21:51:50 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testModelListenerActiveFunctionChanged *****   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testModelListenerActiveFunctionChanged ✓	   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG Thu Dec 10 21:51:50 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testPairOfFunctions *****   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testPairOfFunctions ✓	   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG Thu Dec 10 21:51:50 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testPairOfFunctionsOutOfNaturalOrder *****   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testPairOfFunctionsOutOfNaturalOrder ✓	   (AbstractGenericTest.java:121) 
+21:51:50 DEBUG Thu Dec 10 21:51:50 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testDeleteFunctionsForProgram *****   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testDeleteFunctionsForProgram ✓	   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG Thu Dec 10 21:51:51 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testMultipleFunctions *****   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testMultipleFunctions ✓	   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG Thu Dec 10 21:51:51 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testModelListenerDataChangedWhenNonContainingFunctionRemoved *****   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testModelListenerDataChangedWhenNonContainingFunctionRemoved ✓	   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG Thu Dec 10 21:51:51 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testDeleteFunctions *****   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testDeleteFunctions ✓	   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG Thu Dec 10 21:51:51 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testPairOfFunctionsInNaturalOrder *****   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testPairOfFunctionsInNaturalOrder ✓	   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG Thu Dec 10 21:51:51 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testAddFunctions *****   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testAddFunctions ✓	   (AbstractGenericTest.java:121) 
+21:51:51 DEBUG Thu Dec 10 21:51:51 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionRemoved *****   (AbstractGenericTest.java:121) 
+21:51:52 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionRemoved ✓	   (AbstractGenericTest.java:121) 
+21:51:52 DEBUG Thu Dec 10 21:51:52 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testSettingBadFunctionActive *****   (AbstractGenericTest.java:121) 
+21:51:52 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testSettingBadFunctionActive ✓	   (AbstractGenericTest.java:121) 
+21:51:52 DEBUG Thu Dec 10 21:51:52 JST 2026
+***** STARTING Test: AnyToAnyFunctionComparisonModelTest - testSetNoFunctions *****   (AbstractGenericTest.java:121) 
+21:51:52 DEBUG 	✓ PASSED Test: AnyToAnyFunctionComparisonModelTest - testSetNoFunctions ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

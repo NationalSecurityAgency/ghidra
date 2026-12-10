@@ -1196,6 +1196,97 @@ GN_API int32_t gn_code_context_iter_next(gn_handle cursor,
                                          int32_t *out_required,
                                          uint8_t *out_has_more);
 
+/* LS-4 M1 (2026-12-09): reading an index backing table through the kernel.
+ *
+ * An index table's key is an `IndexField` - the indexed value followed by the
+ * primary key - so it is not an `int64_t`. Every long-key entry point above reads
+ * one 8-byte key per entry, so they reject those rows with GN_E_ILLEGAL_ARG;
+ * these two exports hand the node's own bytes back instead.
+ *
+ * `gn_table_raw_iter_open` takes a table opened with `gn_table_open(..., key_type
+ * = 0x30 | indexed type, ...)`, that is a foreign key type, and returns a cursor
+ * that closes through `gn_table_iter_close`. */
+GN_API int32_t gn_table_raw_iter_open(gn_handle table, gn_handle *out_cursor);
+
+/* Next page: repeated `[keyLen:uint32][key][bodyLen:int32][body]`, all big-endian,
+ * keys and bodies exactly as the node holds them. Forward only. `page_cap` is a
+ * byte budget and an entry is never split; when even one entry does not fit
+ * nothing is written, `*out_bytes` reports that entry's size and the call answers
+ * GN_E_BUFFER_TOO_SMALL, so a retry with a larger page sees the same entry. */
+GN_API int32_t gn_table_raw_iter_next_page(gn_handle cursor, uint8_t direction,
+                                          void *out_page, int32_t page_cap,
+                                          int32_t *out_entries, int32_t *out_bytes);
+
+/* LS-4 前置缺口 ③ (2026-12-09): three exports shipped in `ffi_table.rs` but never
+ * declared here. Declarations only - no ABI, no behaviour change.
+ *
+ *   gn_table_first_key_in_range  ffi_table.rs:1381  smallest key in [min,max]
+ *   gn_table_last_key_in_range   ffi_table.rs:1420  largest key in [min,max]
+ *   gn_table_iter_open_anchored  ffi_table.rs:1468  iteration starting at an anchor
+ *
+ * `*out_found` is 0 when the range holds no record; the table is never modified. */
+GN_API int32_t gn_table_first_key_in_range(gn_handle table,
+                                           int64_t min_key, int64_t max_key,
+                                           int64_t *out_key, uint8_t *out_found);
+GN_API int32_t gn_table_last_key_in_range(gn_handle table,
+                                          int64_t min_key, int64_t max_key,
+                                          int64_t *out_key, uint8_t *out_found);
+GN_API int32_t gn_table_iter_open_anchored(gn_handle table,
+                                           int64_t min_key, int64_t max_key,
+                                           int64_t anchor, uint8_t anchor_inclusive,
+                                           uint8_t *out_page, int32_t out_page_cap,
+                                           int32_t *out_bytes, int32_t *out_count,
+                                           uint8_t *out_has_more, uint8_t *out_has_prev,
+                                           int32_t *out_anchor_index,
+                                           gn_handle *out_cursor);
+
+/* LS-4 前置缺口 ③ (2026-12-09): the same audit found nine more exports that live
+ * in `ffi_bmgr.rs` / `ffi_chained.rs` but were never declared. Declarations only
+ * - no ABI, no behaviour change. Signatures are copied from the Rust definitions
+ * (line numbers as of this commit); the shell reaches them through JBridge. */
+GN_API int32_t gn_bmgr_get_shared_handles(gn_handle bm, int32_t *out_count);
+GN_API int32_t gn_bmgr_create_buffer_view(gn_handle bm, int32_t *out_id,
+                                          uint8_t **out_ptr, int32_t *out_len);
+GN_API int32_t gn_bmgr_pin_buffer(gn_handle bm, int32_t id, uint8_t **out_ptr,
+                                  int32_t *out_len, uint8_t *out_empty);
+GN_API int32_t gn_bmgr_unpin_buffer(gn_handle bm, int32_t id, uint8_t copied,
+                                    const gn_buf *input, uint8_t dirty,
+                                    uint8_t empty);
+GN_API int32_t gn_chained_append(gn_handle bm, int32_t buffer_id, int32_t src_id);
+GN_API int32_t gn_chained_set_size(gn_handle bm, int32_t buffer_id,
+                                   int32_t new_size, int32_t preserve_data);
+GN_API int32_t gn_chained_split(gn_handle bm, int32_t buffer_id, int32_t offset,
+                                int32_t *out_id);
+GN_API int32_t gn_chained_shape(gn_handle bm, int32_t buffer_id, int32_t *out_six);
+GN_API int32_t gn_chained_tables(gn_handle bm, int32_t buffer_id, int32_t *dst,
+                                 int32_t cap, int32_t *out_len);
+/* Link canary (`lib.rs`): `*out_echo = seed ^ 0x5A5A`; NULL out_echo is an
+ * illegal argument. Declared late only because nothing but the smoke test calls it. */
+GN_API int32_t gn_native_ping(int32_t seed, int32_t *out_echo);
+
+/* LS-4 缺口② (2026-12-09): the row count as a cache-invalidation signal.
+ *
+ * `gn_table_statistics` cannot carry it: `record_node_count` counts leaves, so a
+ * row added inside an existing leaf changes no field. Java's
+ * `getBaseAddresses(forceRead = false)` compares `Table.getRecordCount()`, which
+ * counts rows. Append-only: the struct above and its export are untouched; this is
+ * a new type and a new symbol, so an old caller keeps its old layout.
+ *
+ * Layout: five `int32_t` counters, then `int64_t record_count` at offset 24 (the
+ * 8-byte alignment is part of the ABI). The count is a full traversal of the
+ * leaves - the tree stores no row counter - and reflects committed state at the
+ * moment of the call, which is what makes it usable as an invalidation signal. */
+typedef struct gn_table_shape {
+    int32_t buffer_count;
+    int32_t size;
+    int32_t interior_node_count;
+    int32_t record_node_count;
+    int32_t chained_buffer_count;
+    int64_t record_count; /* rows reachable from the root; 0 for an empty table */
+} gn_table_shape;
+
+GN_API int32_t gn_table_get_shape(gn_handle table, gn_table_shape *out_shape);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

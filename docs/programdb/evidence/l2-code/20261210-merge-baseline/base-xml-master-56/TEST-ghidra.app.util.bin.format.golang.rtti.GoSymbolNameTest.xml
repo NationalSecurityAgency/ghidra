@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:50:10.500Z" hostname="WZQ" time="0.033">
+  <properties/>
+  <testcase name="testNonPtrReceiver" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.013"/>
+  <testcase name="testParse" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.003"/>
+  <testcase name="testSlashesInRecvGenericsStr" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <testcase name="testSimpleGeneric" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <testcase name="testAnonFunc" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <testcase name="testTypeNamePackage" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <testcase name="testPackagePathWithDots" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <testcase name="testRecvGeneric" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <testcase name="testNestedRecvStrings" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.001"/>
+  <testcase name="testTypeNames" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <testcase name="testTypenameWithLongPP" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.001"/>
+  <testcase name="testParseTypeSymbol" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.001"/>
+  <testcase name="testGoPrefix" classname="ghidra.app.util.bin.format.golang.rtti.GoSymbolNameTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

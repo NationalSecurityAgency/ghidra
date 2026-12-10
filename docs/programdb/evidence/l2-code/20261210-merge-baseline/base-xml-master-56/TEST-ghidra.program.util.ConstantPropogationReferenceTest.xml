@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.util.ConstantPropogationReferenceTest" tests="7" skipped="0" failures="2" errors="0" timestamp="2026-12-10T12:59:05.254Z" hostname="WZQ" time="8.176">
+  <properties/>
+  <testcase name="testBadAddressOffsetTracking" classname="ghidra.program.util.ConstantPropogationReferenceTest" time="5.657"/>
+  <testcase name="testOperandRef_MIPS6432" classname="ghidra.program.util.ConstantPropogationReferenceTest" time="0.362"/>
+  <testcase name="testOverlayReferences_AARCH64" classname="ghidra.program.util.ConstantPropogationReferenceTest" time="0.753"/>
+  <testcase name="testOverlayReferencesToSplit_AARCH64" classname="ghidra.program.util.ConstantPropogationReferenceTest" time="0.148"/>
+  <testcase name="testOverlayReferencesToBase_AARCH64" classname="ghidra.program.util.ConstantPropogationReferenceTest" time="0.146"/>
+  <testcase name="testPIC_Call_X86_64" classname="ghidra.program.util.ConstantPropogationReferenceTest" time="0.952">
+    <failure message="java.lang.AssertionError" type="java.lang.AssertionError">java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at ghidra.program.util.ConstantPropogationReferenceTest.testPIC_Call_X86_64(ConstantPropogationReferenceTest.java:524)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <testcase name="testCorrectOperandConstantParam_X86_64" classname="ghidra.program.util.ConstantPropogationReferenceTest" time="0.146">
+    <failure message="java.lang.AssertionError: Operand 1 num refs expected:&lt;1&gt; but was:&lt;0&gt;" type="java.lang.AssertionError">java.lang.AssertionError: Operand 1 num refs expected:&lt;1&gt; but was:&lt;0&gt;
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at ghidra.program.util.ConstantPropogationReferenceTest.assertOperandReferenceTo(ConstantPropogationReferenceTest.java:538)
+	at ghidra.program.util.ConstantPropogationReferenceTest.testCorrectOperandConstantParam_X86_64(ConstantPropogationReferenceTest.java:320)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_13f0b278-2405-4bdf-bf6b-08307a1f83aa\temp.data
+21:59:06 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:59:06 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_13f0b278-2405-4bdf-bf6b-08307a1f83aa\temp.data\application.log   (LoggingInitialization.java:56) 
+21:59:06 DEBUG Thu Dec 10 21:59:06 JST 2026
+***** STARTING Test: ConstantPropogationReferenceTest - testBadAddressOffsetTracking *****   (AbstractGenericTest.java:121) 
+21:59:08 DEBUG Initialize Language 375ms (127ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\MIPS\data\languages\mips32be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\MIPS\data\languages\mips32be.sla   (SleighLanguage.java:239) 
+21:59:09 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:59:09 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:59:09 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:59:09 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:59:10 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:59:10 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:59:10 DEBUG 	✓ PASSED Test: ConstantPropogationReferenceTest - testBadAddressOffsetTracking ✓	   (AbstractGenericTest.java:121) 
+21:59:10 DEBUG Thu Dec 10 21:59:10 JST 2026
+***** STARTING Test: ConstantPropogationReferenceTest - testOperandRef_MIPS6432 *****   (AbstractGenericTest.java:121) 
+21:59:11 DEBUG Initialize Language 200ms (92ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\MIPS\data\languages\mips64be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\MIPS\data\languages\mips64be.sla   (SleighLanguage.java:239) 
+21:59:11 DEBUG 	✓ PASSED Test: ConstantPropogationReferenceTest - testOperandRef_MIPS6432 ✓	   (AbstractGenericTest.java:121) 
+21:59:11 DEBUG Thu Dec 10 21:59:11 JST 2026
+***** STARTING Test: ConstantPropogationReferenceTest - testOverlayReferences_AARCH64 *****   (AbstractGenericTest.java:121) 
+21:59:11 DEBUG Initialize Language 523ms (302ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\AARCH64\data\languages\AARCH64.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\AARCH64\data\languages\AARCH64.sla   (SleighLanguage.java:239) 
+21:59:12 DEBUG 	✓ PASSED Test: ConstantPropogationReferenceTest - testOverlayReferences_AARCH64 ✓	   (AbstractGenericTest.java:121) 
+21:59:12 DEBUG Thu Dec 10 21:59:12 JST 2026
+***** STARTING Test: ConstantPropogationReferenceTest - testOverlayReferencesToSplit_AARCH64 *****   (AbstractGenericTest.java:121) 
+21:59:12 DEBUG 	✓ PASSED Test: ConstantPropogationReferenceTest - testOverlayReferencesToSplit_AARCH64 ✓	   (AbstractGenericTest.java:121) 
+21:59:12 DEBUG Thu Dec 10 21:59:12 JST 2026
+***** STARTING Test: ConstantPropogationReferenceTest - testOverlayReferencesToBase_AARCH64 *****   (AbstractGenericTest.java:121) 
+21:59:12 DEBUG 	✓ PASSED Test: ConstantPropogationReferenceTest - testOverlayReferencesToBase_AARCH64 ✓	   (AbstractGenericTest.java:121) 
+21:59:12 DEBUG Thu Dec 10 21:59:12 JST 2026
+***** STARTING Test: ConstantPropogationReferenceTest - testPIC_Call_X86_64 *****   (AbstractGenericTest.java:121) 
+21:59:12 DEBUG Initialize Language 507ms (206ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+21:59:13 DEBUG 	✖ FAILED Test: ConstantPropogationReferenceTest - testPIC_Call_X86_64 ✖	   (AbstractGenericTest.java:121) 
+21:59:13 DEBUG Thu Dec 10 21:59:13 JST 2026
+***** STARTING Test: ConstantPropogationReferenceTest - testCorrectOperandConstantParam_X86_64 *****   (AbstractGenericTest.java:121) 
+21:59:13 DEBUG 	✖ FAILED Test: ConstantPropogationReferenceTest - testCorrectOperandConstantParam_X86_64 ✖	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
