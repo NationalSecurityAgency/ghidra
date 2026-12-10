@@ -18,10 +18,12 @@ package ghidra.trace.database.program;
 import static org.junit.Assert.*;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.*;
 
 import db.Transaction;
+import ghidra.framework.model.DomainObjectEvent;
 import ghidra.program.database.ProgramBuilder;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSpace;
@@ -60,6 +62,42 @@ public class DBTraceProgramViewMemoryTest extends AbstractGhidraHeadlessIntegrat
 		if (tb != null) {
 			tb.close();
 		}
+	}
+
+	@Test
+	public void testRestoreEventsAfterSuppressedMemoryWrite() throws Exception {
+		try (Transaction tx = tb.startTransaction()) {
+			memory.putBytes(0, tb.addr(0x4000), tb.buf(0x11, 0x22));
+		}
+		assertEquals(0x11, vmem.getByte(tb.addr(0x4000)));
+		tb.trace.flushEvents();
+		view.flushEvents();
+		AtomicInteger traceRestores = new AtomicInteger();
+		AtomicInteger viewRestores = new AtomicInteger();
+		tb.trace.addListener(event -> {
+			if (event.contains(DomainObjectEvent.RESTORED)) {
+				traceRestores.incrementAndGet();
+			}
+		});
+		view.addListener(event -> {
+			if (event.contains(DomainObjectEvent.RESTORED)) {
+				viewRestores.incrementAndGet();
+			}
+		});
+
+		// Trace RMI suppresses events until its last open transaction closes.
+		tb.trace.setEventsEnabled(false);
+		try (Transaction tx = tb.startTransaction()) {
+			memory.putBytes(0, tb.addr(0x4000), tb.buf(0x53));
+		}
+		tb.trace.setEventsEnabled(true);
+		tb.trace.setEventsEnabled(true); // No second notification for an unchanged setting.
+		tb.trace.flushEvents();
+		view.flushEvents();
+
+		assertEquals(0x53, vmem.getByte(tb.addr(0x4000)));
+		assertEquals(1, traceRestores.get());
+		assertEquals(1, viewRestores.get());
 	}
 
 	@Test

@@ -736,9 +736,22 @@ def read_mem(process: Process, range: AddressRange) -> None:
 @REGISTRY.method()
 def write_mem(process: Process, address: Address, data: bytes) -> None:
     """Write memory."""
+    if process.trace is not commands.STATE.require_trace():
+        raise RuntimeError('Memory write is not for the active trace')
     proc = find_proc_by_obj(process)
     offset = process.trace.extra.require_mm().map_back(proc, address)
-    proc.write_memory(offset, data)
+    error = lldb.SBError()
+    written = proc.WriteMemory(offset, data, error)
+    try:
+        if written > 0:
+            # LLDB has no memory-change notification wired up. Observe this RPC's
+            # written prefix explicitly; CLI writes still require a refresh.
+            with commands.open_tracked_tx('Write Memory'):
+                commands.put_bytes(offset, offset + written, result=None, pages=False)
+    finally:
+        if error.Fail() or written != len(data):
+            detail = error.GetCString() or 'incomplete write'
+            raise RuntimeError(f'Wrote {written} of {len(data)} bytes at {offset:x}: {detail}')
 
 
 @REGISTRY.method()

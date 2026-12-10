@@ -22,7 +22,8 @@ import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
-import java.util.Set;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -33,6 +34,8 @@ import docking.menu.ActionState;
 import docking.menu.MultiStateDockingAction;
 import docking.widgets.EventTrigger;
 import docking.widgets.fieldpanel.FieldPanel;
+import docking.widgets.fieldpanel.support.AnchoredLayout;
+import docking.widgets.fieldpanel.support.ViewerPosition;
 import generic.test.category.NightlyCategory;
 import generic.theme.GThemeDefaults.Colors;
 import ghidra.app.plugin.assembler.*;
@@ -48,6 +51,8 @@ import ghidra.app.plugin.core.debug.service.modules.DebuggerStaticMappingUtils;
 import ghidra.app.plugin.core.debug.service.progress.ProgressServicePlugin;
 import ghidra.app.services.DebuggerControlService;
 import ghidra.app.services.DebuggerStaticMappingService;
+import ghidra.app.util.viewer.field.BytesFieldFactory;
+import ghidra.app.util.viewer.field.ListingField;
 import ghidra.app.util.viewer.listingpanel.ListingPanel;
 import ghidra.async.SwingExecutorService;
 import ghidra.debug.api.action.AutoReadMemorySpec;
@@ -678,6 +683,181 @@ public class DebuggerListingProviderTest extends AbstractGhidraHeadedDebuggerInt
 	@Test
 	public void testAutoReadMemoryVisibleReadsWithForceFullView() throws Throwable {
 		runTestAutoReadMemoryReadsWithForceFullView(readVisible);
+	}
+
+	private String getVisibleListingBytes(Address address) {
+		return runSwing(() -> {
+			ListingPanel panel = listingProvider.getListingPanel();
+			BigInteger index = panel.getAddressIndexMap().getIndex(address);
+			// Inspect only existing screen layouts; requesting a layout could hide a stale view.
+			for (AnchoredLayout layout : panel.getFieldPanel().getVisibleLayouts()) {
+				if (!layout.getIndex().equals(index)) {
+					continue;
+				}
+				for (int i = 0; i < layout.getNumFields(); i++) {
+					if (layout.getField(i) instanceof ListingField field &&
+						BytesFieldFactory.FIELD_NAME
+								.equals(field.getFieldFactory().getFieldName())) {
+						return field.getText();
+					}
+				}
+			}
+			return null;
+		});
+	}
+
+	private void writeSuppressedMemoryByte(Address address, int value) {
+		tb.trace.setEventsEnabled(false);
+		try (var _ = tb.suspendEvents(); var _ = tb.startTransaction()) {
+			tb.trace.getMemoryManager().putBytes(0, address, tb.buf(value));
+		}
+	}
+
+	@Test
+	public void testSuppressedMemoryWriteUpdatesVisibleBytes() throws Exception {
+		runSwing(() -> listingProvider.setAutoReadMemorySpec(readNone));
+		createTrace();
+		Address address = tb.addr(0x00400000);
+		try (Transaction tx = tb.startTransaction()) {
+			tb.createRootObject(buildContext(), "Target");
+			DBTraceMemoryManager memory = tb.trace.getMemoryManager();
+			memory.addRegion("Memory[exe:.text]", Lifespan.nowOn(0),
+				tb.range(0x00400000, 0x0040ffff), TraceMemoryFlag.READ, TraceMemoryFlag.EXECUTE);
+			memory.putBytes(0, address, tb.buf(0x11));
+		}
+		waitForDomainObject(tb.trace);
+		traceManager.openTrace(tb.trace);
+		traceManager.activateTrace(tb.trace);
+		waitForSwing();
+		goToDyn(address);
+		waitForDomainObject(tb.trace);
+		waitForDomainObject(tb.trace.getProgramView());
+		waitForPass(() -> assertEquals("11", getVisibleListingBytes(address)));
+		ProgramLocation location = runSwing(() -> listingProvider.getLocation());
+		FieldPanel fieldPanel = listingProvider.getListingPanel().getFieldPanel();
+		ViewerPosition position = runSwing(() -> fieldPanel.getViewerPosition());
+
+		// A synthetic producer exercises model-to-view delivery, not a CLI or RPC transport.
+		for (int value : new int[] { 0x42, 0x53 }) {
+			writeSuppressedMemoryByte(address, value);
+			waitForDomainObject(tb.trace);
+			waitForDomainObject(tb.trace.getProgramView());
+			waitForPass(() -> assertEquals(Integer.toHexString(value),
+				getVisibleListingBytes(address)));
+			assertEquals(location, runSwing(() -> listingProvider.getLocation()));
+			assertEquals(position, runSwing(() -> fieldPanel.getViewerPosition()));
+		}
+	}
+
+	private Address createCachedRmiListing() throws Exception {
+		addPlugin(tool, ProgressServicePlugin.class);
+		runSwing(() -> listingProvider.setAutoReadMemorySpec(readNone));
+		createRmiConnection();
+		addMemoryMethods();
+		createTrace();
+		Address address = tb.addr(0x55550800);
+		try (Transaction tx = tb.startTransaction()) {
+			tb.trace.getObjectManager().createRootObject(SCHEMA_SESSION);
+			tb.createObjectsProcessAndThreads();
+			DBTraceMemoryManager memory = tb.trace.getMemoryManager();
+			memory.addRegion("Processes[1].Memory[exe:.text]", Lifespan.nowOn(0),
+				tb.range(0x55550000, 0x55550fff), TraceMemoryFlag.READ, TraceMemoryFlag.EXECUTE);
+			byte[] page = new byte[4096];
+			Arrays.fill(page, (byte) 0x11);
+			memory.putBytes(0, tb.addr(0x55550000), ByteBuffer.wrap(page));
+		}
+		waitForDomainObject(tb.trace);
+		rmiCx.publishTarget(tool, tb.trace);
+		traceManager.openTrace(tb.trace);
+		traceManager.activateTrace(tb.trace);
+		waitForSwing();
+		goToDyn(address);
+		waitForPass(() -> assertEquals("11", getVisibleListingBytes(address)));
+		assertTrue(listingProvider.current.isAliveAndReadsPresent());
+		assertTrue(rmiMethodReadMem.argQueue().isEmpty());
+		return address;
+	}
+
+	private void invalidateSuppressedRam() {
+		AddressSpace ram = tb.trace.getBaseAddressFactory().getDefaultAddressSpace();
+		tb.trace.setEventsEnabled(false);
+		try (var _ = tb.suspendEvents(); var _ = tb.startTransaction()) {
+			tb.trace.getMemoryManager()
+					.setState(0,
+						new AddressRangeImpl(ram.getMinAddress(), ram.getMaxAddress()),
+						TraceMemoryState.UNKNOWN);
+		}
+	}
+
+	@Test
+	public void testAutoReadVisibleRereadsSuppressedWholeRamInvalidation() throws Exception {
+		Address address = createCachedRmiListing();
+		runSwing(() -> listingProvider.actionAutoReadMemory
+				.setCurrentActionStateByUserData(readVisible));
+		waitForSwing();
+		assertEquals(readVisible, listingProvider.getAutoReadMemorySpec());
+		assertTrue(rmiMethodReadMem.argQueue().isEmpty());
+		DebuggerCoordinates coordinates = listingProvider.current;
+		ProgramLocation location = runSwing(() -> listingProvider.getLocation());
+		FieldPanel fieldPanel = listingProvider.getListingPanel().getFieldPanel();
+		ViewerPosition position = runSwing(() -> fieldPanel.getViewerPosition());
+		DBTraceMemoryManager memory = tb.trace.getMemoryManager();
+
+		// Neither iteration navigates or calls Target.readMemoryAsync directly. The second
+		// invalidation is delivered after the first read's recording and RPC response complete.
+		for (int value : new int[] { 0x42, 0x53 }) {
+			invalidateSuppressedRam();
+			waitForDomainObject(tb.trace);
+			assertEquals(TraceMemoryState.UNKNOWN, memory.getState(0, address));
+			Map<String, Object> request = rmiMethodReadMem.expect();
+			// Recording the page can trigger a no-op auto-read that replaces getLastAutoRead().
+			// Capture the pending read now so we wait for it, not its replacement.
+			var pendingRead = listingProvider.getLastAutoRead();
+			assertFalse("The mock has not acknowledged this read", pendingRead.isDone());
+			assertEquals(Map.of("process", tb.obj("Processes[1]"),
+				"range", tb.range(0x55550000, 0x55550fff)), request);
+			Msg.info(this, "Whole-RAM UNKNOWN triggered UI read: " + request);
+			assertEquals(TraceMemoryState.UNKNOWN, memory.getState(0, address));
+
+			// This case owns the backend response. Record the entire requested page before
+			// acknowledging it, as an RMI batch does; the shared target-write stub stays inert.
+			byte[] page = new byte[4096];
+			Arrays.fill(page, (byte) value);
+			tb.trace.setEventsEnabled(false);
+			try (var _ = tb.suspendEvents(); var _ = tb.startTransaction()) {
+				memory.putBytes(0, tb.addr(0x55550000), ByteBuffer.wrap(page));
+			}
+			rmiMethodReadMem.result(null);
+			pendingRead.get(DEFAULT_WAIT_TIMEOUT, TimeUnit.MILLISECONDS);
+			waitForDomainObject(tb.trace);
+			waitForDomainObject(tb.trace.getProgramView());
+			assertEquals(TraceMemoryState.KNOWN, memory.getState(0, address));
+			waitForPass(() -> assertEquals(Integer.toHexString(value),
+				getVisibleListingBytes(address)));
+			assertEquals(coordinates, listingProvider.current);
+			assertEquals(location, runSwing(() -> listingProvider.getLocation()));
+			assertEquals(position, runSwing(() -> fieldPanel.getViewerPosition()));
+			assertTrue(rmiMethodReadMem.argQueue().isEmpty());
+			Msg.info(this, "Recorded/acknowledged page; visible KNOWN byte=" +
+				Integer.toHexString(value) + ", coordinates and viewport unchanged");
+		}
+	}
+
+	@Test
+	public void testAutoReadNoneDoesNotRereadSuppressedWholeRamInvalidation() throws Exception {
+		Address address = createCachedRmiListing();
+		assertEquals(readNone, listingProvider.getAutoReadMemorySpec());
+		invalidateSuppressedRam();
+		waitForDomainObject(tb.trace);
+		waitForDomainObject(tb.trace.getProgramView());
+		waitForSwing();
+		waitForPass(() -> assertTrue(listingProvider.getLastAutoRead().isDone()));
+		assertTrue(rmiMethodReadMem.argQueue().isEmpty());
+		assertEquals(TraceMemoryState.UNKNOWN,
+			tb.trace.getMemoryManager().getState(0, address));
+		assertEquals(0, tb.trace.getProgramView().getMemory().getByte(address));
+		waitForPass(() -> assertEquals("00", getVisibleListingBytes(address)));
+		Msg.info(this, "Read None: whole-RAM UNKNOWN stays UNKNOWN/visible 00; no RMI read");
 	}
 
 	@Test

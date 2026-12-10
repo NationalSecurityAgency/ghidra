@@ -1144,4 +1144,63 @@ public abstract class AbstractDBTraceMemoryManagerMemoryTest
 			Msg.debug(this, "%f/s".formatted(ticksPerSecond));
 		}
 	}
+
+	@Test
+	public void testPrimedHighAddressStateCacheAfterWholeSpaceUnknown() throws Exception {
+		AddressSet visible = new AddressSet(b.range(0x7ffd1f5b4e10L, 0x7ffd1f5b4f6fL));
+		AddressSet listing = new AddressSet(b.range(0x7ffd1f5b4ebfL, 0x7ffd1f5b4ec8L));
+		Lifespan span = Lifespan.at(0);
+		DBTraceMemorySpace registerSpace;
+		try (Transaction tx = b.startTransaction()) {
+			AddressSpace registers = b.trace.getBaseAddressFactory().getRegisterSpace();
+			AddressSpace overlay = memory.createOverlayAddressSpace("ThreadRegisters", registers);
+			assertTrue(overlay.isRegisterSpace());
+			registerSpace = memory.getMemorySpace(overlay, true);
+			assertEquals(352,
+				memory.putBytes(0, visible.getMinAddress(), ByteBuffer.allocate(352)));
+		}
+		assertTrue(registerSpace.getAddressesWithState(span, visible,
+			StatePredicate.IS_KNOWN_OR_ERROR).isEmpty());
+		assertTrue("A foreign-space stock-predicate query must not populate the cache",
+			registerSpace.addressSetStateCache.isEmpty());
+		assertTrue(registerSpace.getAddressesWithState(span, visible,
+			state -> state == TraceMemoryState.KNOWN || state == TraceMemoryState.ERROR).isEmpty());
+		assertTrue("A foreign-space non-stock-predicate query must not populate the cache",
+			registerSpace.addressSetStateCache.isEmpty());
+		DBTraceMemorySpace space = memory.getMemorySpace(visible.getMinAddress().getAddressSpace(),
+			false);
+		assertNotNull(space);
+		assertEquals(visible,
+			memory.getAddressesWithState(span, visible, StatePredicate.IS_KNOWN_OR_ERROR));
+		assertEquals(listing,
+			memory.getAddressesWithState(span, listing, StatePredicate.IS_KNOWN_OR_ERROR));
+		assertFalse("The regression must actually prime the stock-predicate cache",
+			space.addressSetStateCache.isEmpty());
+
+		b.trace.setEventsEnabled(false);
+		try (var _ = b.suspendEvents(); var _ = b.startTransaction()) {
+			AddressSpace ram = visible.getMinAddress().getAddressSpace();
+			AddressRange wholeSpace =
+				new AddressRangeImpl(ram.getMinAddress(), ram.getMaxAddress());
+			memory.setState(0, wholeSpace, TraceMemoryState.UNKNOWN);
+			assertTrue("Changing state must discard primed cache entries",
+				space.addressSetStateCache.isEmpty());
+			// Repeat the invalidation after priming the now-empty result, as two
+			// independent invalidation notifications can arrive at the same snapshot.
+			assertEquals(new AddressSet(), memory.getAddressesWithState(span, visible,
+				StatePredicate.IS_KNOWN_OR_ERROR));
+			memory.setState(0, wholeSpace, TraceMemoryState.UNKNOWN);
+		}
+
+		assertEquals(TraceMemoryState.UNKNOWN, memory.getState(0, b.addr(0x7ffd1f5b4ec0L)));
+		for (AddressSet query : new AddressSet[] { visible, listing }) {
+			AddressSetView uncached = memory.getAddressesWithState(span, query,
+				state -> state == TraceMemoryState.KNOWN || state == TraceMemoryState.ERROR);
+			AddressSetView cached =
+				memory.getAddressesWithState(span, query, StatePredicate.IS_KNOWN_OR_ERROR);
+			assertTrue(uncached.isEmpty());
+			assertEquals(uncached, cached);
+			assertEquals(query, query.subtract(cached));
+		}
+	}
 }
