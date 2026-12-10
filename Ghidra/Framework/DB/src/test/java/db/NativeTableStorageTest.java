@@ -101,6 +101,39 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		restore(RECORD_VIEW_SWITCH, oldRecordView);
 	}
 
+	/* ==================== LS-1 T2: kernel mutation count ==================== */
+
+	/**
+	 * The kernel's mutation count has to move on a kernel write and hold still on
+	 * a read: it is the only signal a Java page cache has for a write it never saw
+	 * through {@link db.Table#modCount}. Delete moves it too, so the cache can not
+	 * be re-anchored on a page whose rows a delete has just dropped.
+	 */
+	@Test
+	public void kernelModCountMovesOnWritesAndHoldsOnReads() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1, SCHEMA)) {
+
+			assertEquals("a fresh table has seen no kernel write", 0, storage.kernelModCount());
+
+			DBRecord record = SCHEMA.createRecord(7);
+			record.setIntValue(0, 1);
+			record.setString(1, "one");
+			record.setBinaryData(2, new byte[] { 4, 5, 6 });
+			storage.put(record);
+			long afterPut = storage.kernelModCount();
+			assertTrue("a kernel put must move the kernel count", afterPut > 0);
+
+			assertNotNull(storage.get(7));
+			assertTrue(storage.has(7));
+			assertEquals("reads must not move the count", afterPut, storage.kernelModCount());
+
+			storage.delete(7);
+			assertTrue("a kernel delete must move the kernel count too",
+				storage.kernelModCount() > afterPut);
+		}
+	}
 	/* ==================== CRUD through the FFM facade ==================== */
 
 	@Test
