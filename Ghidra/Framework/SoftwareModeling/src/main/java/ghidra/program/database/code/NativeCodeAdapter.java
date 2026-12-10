@@ -54,6 +54,7 @@ final class NativeCodeAdapter {
 	};
 
 	private final NativeCodeView view;
+	private final db.DBHandle dbHandle;
 	private final AddressMap addrMap;
 	private final CodeManager codeMgr;
 	private final CodeManager.CodeUnitFactory factory;
@@ -63,9 +64,10 @@ final class NativeCodeAdapter {
 	private long nativeIterationBatches;
 	private long nativeIterationRows;
 
-	private NativeCodeAdapter(NativeCodeView view, AddressMap addrMap, CodeManager codeMgr,
-			CodeManager.CodeUnitFactory factory, CodeUnitCache cache) {
+	private NativeCodeAdapter(NativeCodeView view, db.DBHandle dbHandle, AddressMap addrMap,
+			CodeManager codeMgr, CodeManager.CodeUnitFactory factory, CodeUnitCache cache) {
 		this.view = view;
+		this.dbHandle = dbHandle;
 		this.addrMap = addrMap;
 		this.codeMgr = codeMgr;
 		this.factory = factory;
@@ -104,12 +106,51 @@ final class NativeCodeAdapter {
 				}
 			}
 			view.bind(tables[0], tables[1], tables[2], tables[3], tables[4]);
-			return new NativeCodeAdapter(view, addrMap, codeMgr, factory, cache);
+			return new NativeCodeAdapter(view, handle, addrMap, codeMgr, factory, cache);
 		}
 		catch (IOException | RuntimeException e) {
 			Msg.debug(NativeCodeAdapter.class,
 				"native code adapter: bind failed, keeping the Java path: " + e);
 			return null;
+		}
+	}
+
+	/**
+	 * Re-resolve the five table handles from the live database after a transaction
+	 * boundary.
+	 * <p>
+	 * A rollback, undo, redo or restore calls {@code DBHandle.reloadTables()},
+	 * which drops every table's native storage. The handles captured by
+	 * {@link #bind} die with that storage, and Rust then reports
+	 * {@code GN_E_BAD_HANDLE}. This method asks the tables for their current
+	 * handles again; a surviving table re-selects its native storage lazily, so
+	 * the projection keeps serving native rows instead of failing on the first
+	 * read after the boundary.
+	 * <p>
+	 * If any code table can no longer be resolved or is no longer native, the
+	 * whole feature is unusable: the caller drops this adapter and increments
+	 * {@code fallbackWarnings} rather than mixing native and Java rows.
+	 * @return true when the view was rebound to the current table generation
+	 */
+	boolean rebind() {
+		try {
+			Table[] current = new Table[TABLE_NAMES.length];
+			for (int i = 0; i < TABLE_NAMES.length; i++) {
+				current[i] = dbHandle.getTable(TABLE_NAMES[i]);
+				if (current[i] == null) {
+					Msg.debug(NativeCodeAdapter.class,
+						"native code adapter: table not present after transaction boundary: " +
+							TABLE_NAMES[i]);
+					return false;
+				}
+			}
+			view.bind(current[0], current[1], current[2], current[3], current[4]);
+			return true;
+		}
+		catch (IOException | RuntimeException e) {
+			Msg.debug(NativeCodeAdapter.class,
+				"native code adapter: rebind failed after transaction boundary: " + e);
+			return false;
 		}
 	}
 
