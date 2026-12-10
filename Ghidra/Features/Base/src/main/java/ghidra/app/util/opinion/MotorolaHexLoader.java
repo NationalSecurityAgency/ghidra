@@ -325,7 +325,7 @@ public class MotorolaHexLoader extends AbstractProgramLoader {
 							blockName == null ? baseAddr.getAddressSpace().getName() : blockName;
 						MemoryBlockUtils.createInitializedBlock(program, isOverlay, name, start,
 							new ByteArrayInputStream(data), data.length, "", provider.getName(),
-							true, isOverlay, isOverlay, log, monitor);
+							true, true, true, log, monitor);
 					}
 					offset = 0;
 					// set up new start address of new block we are starting
