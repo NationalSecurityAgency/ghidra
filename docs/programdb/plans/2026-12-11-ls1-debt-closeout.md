@@ -57,6 +57,26 @@
 
 **判据**：内核写表后，Java 侧 `getBlock`/`getBlocks` 立即读到新值；`nameBlockMap` 不会返回已删块。
 
+**勘察（2026-12-11）：谁在读 `modCount`**
+
+- `DBHandle.getModCount()`（`Ghidra/Framework/DB/src/main/java/db/DBHandle.java:577-581`）不自己计数，
+  直接转 `bufferMgr.getModCount()`；`hasChangedSince()`（`:792`）用 `cachedChangedState || txStartingModCount != getModCount()` 判定，
+  并在事务开始时把 `txStartingModCount` 钉住（`:489`）。也就是说**句柄级的变更检测已经由缓冲管理器供给**，
+  内核写缓冲会自然被看见。
+- `Table.modCount`（`db/Table.java:76`）是**表级**独立计数器，只在 Java 侧表改动时自增（`:293/:310/:1330/:1378/:1427`）；
+  `NativeTableStorage` 用它做页缓存失效判据：`expectedModCount`（`:1773`）在每次锚定页时记下 `table.modCount`（`:2346/:2360/:2412/:2471/:2518`），
+  `compareModCount()`（`:2021-2026`）不等就判页过期。
+- 因此 T2 的缺口很窄：内核直接写表时 `Table.modCount` 不动 → `NativeTableStorage` 的页缓存不会失效，
+  读回的是旧页。`DBHandle` 那一路不需要回灌。
+
+**做法（下一步）**：内核为每张已打开的表维护一个变更计数（表被内核写入时自增），新增
+`gn_table_mod_count(table) -> int64`；`NativeTableStorage.compareModCount()` 在比较 Java 计数之外
+**再比内核计数**（记下锚定时的内核值，二者任一变化即判过期）。这样不改 `Table.modCount` 的既有语义，
+也不引入新的写者可见状态，且只在内核真的开始写表之后才起作用（今天内核不写表，回灌是零风险铺垫）。
+
+**验证口径（待做）**：内核写一行 → `compareModCount()` 必须判过期；Java 写一行 → 仍然判过期（既有用例不回归）；
+两者都不写 → 不判过期（缓存仍然生效）。
+
 ## 3. T3 字段键表归内核
 
 **现状**：`table.rs::check_key_type` 只认 `3`；`DBRecordCodec.isSupported` 要求 `useLongKeyNodes()`。非长键表 5 张仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`）。内核**读**侧已有 `FieldNode`/`FieldIter`（`DA102` 的 `gn_table_raw_iter_*` 就用它），缺的是**表级**打开与写。
@@ -98,7 +118,7 @@
 | 任务 | 状态 |
 |---|---|
 | T1 `gn_mem_put_into` | 内核 ABI 已落地（2026-12-11，DA113）：209 导出 / 537+4 单测 / 门禁 PASS；运行时消费者未量测，Java 接线随 T5 |
-| T2 `modCount` 回灌 | 未开始 |
+| T2 `modCount` 回灌 | 勘察完成（2026-12-11），未写代码：见下 |
 | T3 字段键表 | 未开始 |
 | T4 `rebuild` | 未开始 |
 | T5 增量镜像 | 未开始 |
