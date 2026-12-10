@@ -48,6 +48,26 @@ fn next_file_id() -> i64 {
 }
 
 /// Map a [`std::io::Error`] onto [`GbfError::Io`].
+/// FNV-1a signature of a payload: equal signatures mean "same bytes as the
+/// last write at this offset", which is what the incremental mirror skips on.
+fn payload_sig(bytes: &[u8]) -> (usize, u64) {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    (bytes.len(), h)
+}
+
+/// Payload rewrites the incremental mirror skipped (T5 evidence counter).
+static MIRROR_SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Read the skip counter, for the cycle harness.
+#[no_mangle]
+pub extern "C" fn gn_bfile_mirror_skips() -> u64 {
+    MIRROR_SKIPS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn io_err(e: std::io::Error) -> GbfError {
     GbfError::Io(e.to_string())
 }
@@ -83,6 +103,14 @@ pub struct BufferFile {
     param_order: Option<Vec<String>>,
     /// Free buffer indexes, always kept in ascending order.
     free_indexes: Vec<i32>,
+    /// Signature of the last payload written at each byte offset.  The
+    /// incremental mirror (LS-1 T5) uses it to skip a rewrite of bytes that
+    /// are already on disk; every write is preceded by a seek, so an offset
+    /// uniquely names one block payload.
+    mirrored: std::collections::HashMap<u64, (usize, u64)>,
+    /// File length as this instance knows it, kept in step with writes and
+    /// truncations.  A payload is only skippable while it lies inside it.
+    file_len: u64,
     #[cfg(test)]
     sync_fail_at: Option<usize>,
     #[cfg(test)]
@@ -127,6 +155,8 @@ impl BufferFile {
             path: path.to_path_buf(),
             header,
             buffer_count: 0,
+            mirrored: std::collections::HashMap::new(),
+            file_len: 0,
             read_only: false,
             closed: false,
             temporary: true,
@@ -167,6 +197,8 @@ impl BufferFile {
             header,
             buffer_count,
             read_only,
+            mirrored: std::collections::HashMap::new(),
+            file_len,
             closed: false,
             temporary: false,
             param_order: None,
@@ -271,6 +303,10 @@ impl BufferFile {
     /// This uses `sync_all` (`FlushFileBuffers` on Windows), so header/metadata
     /// updates are durable too; unlike `flush()`, failure must be propagated.
     pub fn sync_data(&mut self) -> Result<(), GbfError> {
+        // A sync attempt is a durability boundary: afterwards the bytes on disk
+        // are not provably the ones the mirror cache believes, so the cache is
+        // emptied and every payload is written again.
+        self.mirrored.clear();
         #[cfg(test)]
         {
             if FAIL_NEXT_SYNC.with(|fail| fail.replace(false)) {
@@ -329,6 +365,13 @@ impl BufferFile {
         match reopened {
             Ok(file) => {
                 self.file = Some(file);
+                self.mirrored.clear();
+                self.file_len = self
+                    .file
+                    .as_ref()
+                    .and_then(|f| f.metadata().ok())
+                    .map(|m| m.len())
+                    .unwrap_or(0);
                 self.read_only = read_only;
                 self.closed = false;
                 Ok(true)
@@ -454,6 +497,8 @@ impl BufferFile {
             let len = f.metadata().map_err(io_err)?.len();
             if len < need {
                 f.set_len(need).map_err(io_err)?;
+        self.mirrored.retain(|off, _| *off < need);
+        self.file_len = need;
             }
         }
         Ok(())
@@ -522,6 +567,8 @@ impl BufferFile {
             .as_mut()
             .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
         f.set_len(size as u64).map_err(io_err)?;
+        self.mirrored.retain(|off, _| *off < size as u64);
+        self.file_len = size as u64;
         self.buffer_count = index_count;
         self.free_indexes.retain(|&i| i < index_count);
         Ok(())
@@ -666,11 +713,37 @@ impl BufferFile {
     }
 
     fn write_all(&mut self, bytes: &[u8]) -> Result<(), GbfError> {
-        let f = self
-            .file
-            .as_mut()
-            .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
-        f.write_all(bytes).map_err(io_err)
+        let offset = {
+            let f = self
+                .file
+                .as_mut()
+                .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
+            f.stream_position().map_err(io_err)?
+        };
+        let sig = payload_sig(bytes);
+        let inside = offset + bytes.len() as u64 <= self.file_len;
+        if inside && self.mirrored.get(&offset) == Some(&sig) {
+            let skipped = MIRROR_SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            if skipped % 20000 == 0 {
+                eprintln!("[MIRROR] skipped={}", skipped);
+            }
+            let f = self
+                .file
+                .as_mut()
+                .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
+            f.seek(SeekFrom::Current(bytes.len() as i64)).map_err(io_err)?;
+            return Ok(());
+        }
+        {
+            let f = self
+                .file
+                .as_mut()
+                .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
+            f.write_all(bytes).map_err(io_err)?;
+        }
+        self.mirrored.insert(offset, sig);
+        self.file_len = self.file_len.max(offset + bytes.len() as u64);
+        Ok(())
     }
 
     fn flush(&mut self) -> Result<(), GbfError> {
@@ -784,6 +857,8 @@ impl BufferFile {
             let len = f.metadata().map_err(io_err)?.len();
             if len < need {
                 f.set_len(need).map_err(io_err)?;
+        self.mirrored.retain(|off, _| *off < need);
+        self.file_len = need;
             }
         }
         for (index, next) in links.iter() {
