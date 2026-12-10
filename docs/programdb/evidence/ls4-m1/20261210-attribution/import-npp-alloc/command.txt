@@ -1,0 +1,7 @@
+# allocation attribution - npp import (native path, non-gate)
+GHIDRA_JAVA_OPTIONS = -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.native.buffers.dll=<Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll> -Dghidra.db.native.kernel.dll=<same> -XX:StartFlightRecording=settings=profile,filename=build\attrib\import-npp-alloc.jfr
+support\analyzeHeadless.bat build\attrib-alloc p -import docs\programdb\evidence\l2-mem\corpus\notepad++.exe
+
+# aggregation (jfr print --json on jdk.ObjectAllocationSample is too slow)
+"C:\Program Files\Eclipse Adoptium\jdk-25.0.5.8-hotspot\bin\jfr.exe" view --width 250 allocation-by-class build\attrib\import-npp-alloc.jfr
+"C:\Program Files\Eclipse Adoptium\jdk-25.0.5.8-hotspot\bin\jfr.exe" view --width 250 allocation-by-site  build\attrib\import-npp-alloc.jfr
