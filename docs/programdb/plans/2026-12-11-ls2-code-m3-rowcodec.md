@@ -39,7 +39,7 @@ M3 与 M2 的区别（DA105 §六已点名）：M2 是「写路径」，已经�
 | M3-2b | `Data` 写路径事务化 | 本批实施 | 同上 |
 | M3-3a | `Comments` 行编解码（5×String） | 本批实施 | 同上 |
 | M3-3b | `Comments` 写路径 + 注释历史边界 | 本批实施（历史边界留 Java） | `CommentHistory` 属 `LS-2b`，本批只证明注释表本身 |
-| M3-4 | `Prototypes`/`ContextTable` 行所有权 + 键分配 | 未开始 | UC-C3/C4 已关账（DA84），无外部阻塞；下一批 |
+| M3-4 | `Prototypes`/`ContextTable` 行所有权 + 键分配 | **完成**（DA108） | 行编解码归内核（ABI 34=34）；键分配按裁定留 `Table.getKey()`，用例 + `rowcodec-key-allocation-single`；证据 `evidence/l2-code/20261211-code-m3-4/` |
 | M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **阻塞** | mem M3 未开工（`l2-slice-memory.md:97`），共享地址空间视图未定 |
 | M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **阻塞** | 同上；且存在 mem↔code 循环依赖（设计 §7.2） |
 | M3-7 | `memoryChanged` 失效契约下沉 | **阻塞** | 同上；mem 写事件时机未冻结 |

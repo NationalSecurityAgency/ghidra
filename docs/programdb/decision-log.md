@@ -3372,3 +3372,49 @@ M2 回退的是「adapter 侧新建 `gn_code_*_put`」。本批编码器挂在 `
 - M3-9（`CommentHistory`）：**本片不做**。它与事务、edit 日志共享同一份真相，迁出会产生第二真相。
 - M3-8（`Property Map - Lengths`）：**移出本片范围**，降级为独立切片（多消费者共享属性表），
   **不计入 M3 未完成项**。
+
+## DA108 `l2/code`：`Prototypes`/`ContextTable` 行编解码归内核；键分配留 `Table`（code-M3-4）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`（HEAD `b628775290` 起，未 push）
+**状态**：已落库。关闭 M3-4；M3 整体仍**未完成**（M3-5/6/7 阻塞，M3-10/11 未做）。
+
+### 一、范围与口径
+
+沿用 DA107 §一 的正式口径：公开 `Schema`/`DBRecord` 留 Java，行体字节布局归内核，写唯一走
+`gn_table_put`。本批把同一口径套到 `Prototypes`（`Bytes` BINARY / `Address` LONG / `InDelaySlot`
+BOOLEAN）与 `ContextTable`（`Register Context` STRING）：
+
+1. `code.rs`：新增 `prototype_body_len`/`encode_prototype`/`context_body_len`/`encode_context`，
+   与 M1 的 `decode_prototype`/`decode_context` 互逆；golden 用 M1 已采得的 Java 字节。
+2. ABI：只追加 4 个导出——`gn_code_proto_encode`/`gn_code_proto_decode`/
+   `gn_code_context_encode`/`gn_code_context_decode`，新增 `gn_code_proto_fields`、
+   `gn_code_context_fields`；头 30 → 34 声明 = 34 导出。
+3. `db.NativeCodeRowCodec`：`Kind` 增 `PROTOTYPE`/`CONTEXT`，schema 精确匹配（键名 `Keys` + 列名 +
+   列类型）；复用 M3 的唯一编码点与唯一解码分发，未改 `NativeTableStorage` 结构。
+
+### 二、键分配的裁定：不搬进内核
+
+`PrototypeManager.getID` 经 `protoAdapter.getKey()` 落到 `Table.getKey()`，即
+`tableRecord.getMaxKey() + 1`；native 写在 `putNativeRecord` 里维护同一笔账（`Table.java:1344-1355`）。
+若在内核再存一份 `maxKey`：会与 `TableRecord` 的回滚/undo 分叉（第二份真相）、每次 `getKey()` 变成一次
+下行调用、且键不属于行体字节，搬走无等价性收益。因此本批的「键分配」交付物是用例与门禁，不是新代码：
+`prototypeKeyAllocationIsMaxKeyPlusOne` 钉住空表 0、插入后 max+1、覆盖不移动、回滚不吃号、
+undo/redo 随行移动；静态门禁 `rowcodec-key-allocation-single` 禁止 `gn_code_*key*` 导出并要求
+`Table.getKey` 仍读 `getMaxKey()`。
+
+### 三、门禁与证据
+
+- **字节等价**：Prototypes 6×4×2 = 48 组（address 含 `Long.MIN/MAX_VALUE`，bytes 含 null/空/2B/4KB，
+  delay 两态）；ContextTable 7 组（null/空/BigInteger 十进制/UTF-8/4000 字符）；内核输出与
+  `DBRecordCodec.encode`（=`DBRecord.write`）逐字节相同。
+- **写后双路径可读**：同一提交内两表各写一行，`Table.getRecord` 读回字段一致，`encodes() >= 2`。
+- **回滚/undo/redo**：键分配用例覆盖 `endTransaction(false)`、`undo()`、`redo()` 三个边界。
+- **静态门禁 13 → 15**：新增 `rowcodec-proto-context-schemas`、`rowcodec-key-allocation-single`，
+  均做真实形态变异体红测（删 schema 匹配、"加一个 key 导出"、"`getKey` 不读 `getMaxKey`"）。
+- 回归：Rust 528/0（另有 5 个测试目标共 41 条）；`:DB:test` 526/0/0/8；Base 三用例 44/0/0/0。
+- 证据目录：`docs/programdb/evidence/l2-code/20261211-code-m3-4/`。
+
+### 四、未完成（不宣称 M3 完成）
+
+M3-5（地址键）/M3-6（三路归并）/M3-7（`memoryChanged` 契约）仍阻塞于 mem M3；M3-10（交叉打开矩阵）、
+M3-11（契约 L2 条款与 ABI 补全）未开始；M3-8 已移出本片；M3-9 本片不做。

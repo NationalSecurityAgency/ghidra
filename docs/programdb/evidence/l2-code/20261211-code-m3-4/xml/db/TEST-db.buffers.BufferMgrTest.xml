@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.BufferMgrTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T18:09:55.950Z" hostname="WZQ" time="2.68">
+  <properties/>
+  <testcase name="testRedo" classname="db.buffers.BufferMgrTest" time="1.076"/>
+  <testcase name="testSave" classname="db.buffers.BufferMgrTest" time="0.647"/>
+  <testcase name="testUndo" classname="db.buffers.BufferMgrTest" time="0.138"/>
+  <testcase name="testUndoAll" classname="db.buffers.BufferMgrTest" time="0.13"/>
+  <testcase name="testUpdateBuffer" classname="db.buffers.BufferMgrTest" time="0.134"/>
+  <testcase name="testDeleteBuffer" classname="db.buffers.BufferMgrTest" time="0.135"/>
+  <testcase name="testRollback" classname="db.buffers.BufferMgrTest" time="0.139"/>
+  <testcase name="testSaveAs" classname="db.buffers.BufferMgrTest" time="0.135"/>
+  <testcase name="testCreateBuffer" classname="db.buffers.BufferMgrTest" time="0.134"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_821b6acd-8c67-44b0-a042-f950fc53b8c3\temp.data
+03:09:56 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+03:09:56 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_821b6acd-8c67-44b0-a042-f950fc53b8c3\temp.data\application.log   (LoggingInitialization.java:56) 
+03:09:56 DEBUG Fri Dec 11 03:09:56 JST 2026
+***** STARTING Test: BufferMgrTest - testRedo *****   (AbstractGenericTest.java:121) 
+03:09:56 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+03:09:56 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=36 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testRedo ✓	   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG Fri Dec 11 03:09:57 JST 2026
+***** STARTING Test: BufferMgrTest - testSave *****   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=214 viewReleases=95 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=214 viewReleases=95 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=131 viewReleases=65 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testSave ✓	   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG Fri Dec 11 03:09:57 JST 2026
+***** STARTING Test: BufferMgrTest - testUndo *****   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=27 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndo ✓	   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG Fri Dec 11 03:09:57 JST 2026
+***** STARTING Test: BufferMgrTest - testUndoAll *****   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=56 viewReleases=15 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:57 DEBUG 	✓ PASSED Test: BufferMgrTest - testUndoAll ✓	   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG Fri Dec 11 03:09:57 JST 2026
+***** STARTING Test: BufferMgrTest - testUpdateBuffer *****   (AbstractGenericTest.java:121) 
+03:09:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=6 viewReleases=3 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:58 DEBUG 	✓ PASSED Test: BufferMgrTest - testUpdateBuffer ✓	   (AbstractGenericTest.java:121) 
+03:09:58 DEBUG Fri Dec 11 03:09:58 JST 2026
+***** STARTING Test: BufferMgrTest - testDeleteBuffer *****   (AbstractGenericTest.java:121) 
+03:09:58 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=6 viewReleases=2 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:58 DEBUG 	✓ PASSED Test: BufferMgrTest - testDeleteBuffer ✓	   (AbstractGenericTest.java:121) 
+03:09:58 DEBUG Fri Dec 11 03:09:58 JST 2026
+***** STARTING Test: BufferMgrTest - testRollback *****   (AbstractGenericTest.java:121) 
+03:09:58 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=27 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:58 DEBUG 	✓ PASSED Test: BufferMgrTest - testRollback ✓	   (AbstractGenericTest.java:121) 
+03:09:58 DEBUG Fri Dec 11 03:09:58 JST 2026
+***** STARTING Test: BufferMgrTest - testSaveAs *****   (AbstractGenericTest.java:121) 
+03:09:58 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=3 viewReleases=1 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:58 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=2 viewReleases=1 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:58 DEBUG 	✓ PASSED Test: BufferMgrTest - testSaveAs ✓	   (AbstractGenericTest.java:121) 
+03:09:58 DEBUG Fri Dec 11 03:09:58 JST 2026
+***** STARTING Test: BufferMgrTest - testCreateBuffer *****   (AbstractGenericTest.java:121) 
+03:09:58 ERROR >>>>>>>>>>>>>>>> Expected Exception   (BufferMgrTest.java:142) 
+03:09:58 ERROR <<<<<<<<<<<<<<<< End Expected Exception   (BufferMgrTest.java:150) 
+03:09:58 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=6 viewReleases=2 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:09:58 DEBUG 	✓ PASSED Test: BufferMgrTest - testCreateBuffer ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

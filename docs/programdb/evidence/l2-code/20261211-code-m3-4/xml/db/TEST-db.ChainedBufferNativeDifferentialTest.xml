@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.ChainedBufferNativeDifferentialTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T18:05:41.812Z" hostname="WZQ" time="1.655">
+  <properties/>
+  <testcase name="testScriptedOperationsMatchTheJavaEngine" classname="db.ChainedBufferNativeDifferentialTest" time="1.238"/>
+  <testcase name="testRandomOperationSequencesMatchTheJavaEngine" classname="db.ChainedBufferNativeDifferentialTest" time="0.243"/>
+  <testcase name="testKnownDivergenceOnZeroLengthSetSize" classname="db.ChainedBufferNativeDifferentialTest" time="0.138"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_c12a7bf9-209c-4397-970c-3fd541ab8046\temp.data
+03:05:42 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+03:05:42 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_c12a7bf9-209c-4397-970c-3fd541ab8046\temp.data\application.log   (LoggingInitialization.java:56) 
+03:05:42 DEBUG Fri Dec 11 03:05:42 JST 2026
+***** STARTING Test: ChainedBufferNativeDifferentialTest - testScriptedOperationsMatchTheJavaEngine *****   (AbstractGenericTest.java:121) 
+03:05:42 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+03:05:42 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+03:05:42 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+03:05:42 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=5 viewReleases=2 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:05:43 DEBUG 	✓ PASSED Test: ChainedBufferNativeDifferentialTest - testScriptedOperationsMatchTheJavaEngine ✓	   (AbstractGenericTest.java:121) 
+03:05:43 DEBUG Fri Dec 11 03:05:43 JST 2026
+***** STARTING Test: ChainedBufferNativeDifferentialTest - testRandomOperationSequencesMatchTheJavaEngine *****   (AbstractGenericTest.java:121) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=123 viewReleases=47 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=437 viewReleases=198 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=140 viewReleases=57 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:05:43 DEBUG 	✓ PASSED Test: ChainedBufferNativeDifferentialTest - testRandomOperationSequencesMatchTheJavaEngine ✓	   (AbstractGenericTest.java:121) 
+03:05:43 DEBUG Fri Dec 11 03:05:43 JST 2026
+***** STARTING Test: ChainedBufferNativeDifferentialTest - testKnownDivergenceOnZeroLengthSetSize *****   (AbstractGenericTest.java:121) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+03:05:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2 viewReleases=1 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:05:43 DEBUG 	✓ PASSED Test: ChainedBufferNativeDifferentialTest - testKnownDivergenceOnZeroLengthSetSize ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
