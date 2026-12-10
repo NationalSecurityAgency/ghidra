@@ -114,7 +114,7 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 |---|---|---|
 | `map/AddressMapDBAdapterV1.java` | 行编解码（3 列）下沉；`getBaseAddresses`/`setEntries`/`addBaseAddress` 语义留 Java | 与 `AddressMapDB.init` 共享 base index 口径 |
 | `map/AddressMapDB.java` | 取行 + `recordCount` 观测下沉 | 与四个迭代器共享**同一份键编码**，拆开会出现两套地址语义 |
-| `map/AddressIndexKeyIterator.java` | 范围扫描改 Rust 侧索引字段流 | 它是 `M1` 的性能主体（13.51 s 分桶） |
+| `map/AddressIndexKeyIterator.java` | 范围扫描改 Rust 侧索引字段流 | 原先登记为 `M1` 的性能主体（13.51 s 分桶） |
 | `map/AddressIndexPrimaryKeyIterator.java` | 同上（主键流） | 与上一个共享同一 backing table 与 `keyRangeList` 合成 |
 | `map/AddressKeyRecordIterator.java` | 取记录下沉，外壳留 Java | 外壳的 `defer/resolve` 与空段判定依赖探针语义 |
 | `map/AddressKeyIterator.java` | 键流下沉，外壳留 Java | 同上 |
@@ -123,6 +123,11 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 
 **明确不迁**：`AddressKeyAddressIterator`（纯包装）、`AddressMapDBAdapterNoTable`（无物理表）、
 `FileBytesAdapterNoTable`（无物理表）。
+
+> **Amended on 2026-12-10**（`DA103`）：上表 `AddressIndexKeyIterator` 行原写「它是 `M1` 的性能主体
+> （13.51 s 分桶）」。端到端测量（`evidence/ls4-m1/20261210-index-timing/RESULT.md`）表明 13.51 s 的载体是
+> `Symbols#1` 的**反向扫描**（`before=false`），`M1` 服务的无界前向扫描在完整 import/分析周期里
+> `servedRows=0`。该行改为「原先登记」，本片范围不变，`M2` 第一项改为接线反向起点。
 
 ### ② 事件 / undo 语义面（复用 `LS-1`，不重复取证）
 

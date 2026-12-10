@@ -203,6 +203,9 @@
 > 门禁复测双语料仍 PASS（行流 65,371 / 327,515 行；地址端点 51,854 / 251,284 行，`fallback=0`、`mismatch=0`）。
 > `D3`（M1 只服务无界扫描）作废；仍留 `M2` 的只剩 Java 反向绑定、`startField` 起点、变长键边界，
 > 以及复合键里主键分量仍需逐分量符号翻转（`D8`）。
+> **2026-12-10（`DA103`）**：收益测量显示 `M1` 端到端 `servedRows=0`，产品收益为零；13.51 s 载体
+> 是 `Symbols#1` 反向扫描。`M2` 第一项改为接线 `backward_start` 并先修 `D8`，变长键边界不做；
+> 开关继续默认关闭。证据 `evidence/ls4-m1/20261210-index-timing/RESULT.md`。
 
 > **更新（DA67 追记）**：上注原句为「`LS-1` 的 M1 骨架没有可达代码路径，行为与提交前逐字节相同（片设计 `docs/programdb/design/l2-slice-memory.md:161`）」。
 > 用户改口径「L2 先摸底，不着急动手」、实施者已回退骨架（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），

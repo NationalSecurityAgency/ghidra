@@ -3130,6 +3130,8 @@ reader 缺失）。2026-12-09 的 `LS-4` `M1`（DA99）与 2026-12-10 的证据�
 **日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
 **裁决人**：用户（2026-12-10 00:41「你只能修 l2/mem 分支，禁止修改其他分支」）　**DA 号**：`DA102`
 **状态**：`M1-Java` 实施完成并过门禁；`M2`（写路径/有界扫描/反向 Java 绑定）未开
+**Changed on 2026-12-10**：收益测量（`DA103`）显示本里程碑在端到端周期里 `servedRows=0`，
+产品收益为零；`M2` 的第一项据此改为接线 `backward_start`，`D8` 提前。本条的功能验收结论不变。
 
 ### 一、交付
 
@@ -3197,5 +3199,60 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
   主键为正时与 Java 一致，主键为负且并列时次序会不同 —— 两语料未暴露，`M2` 必须逐分量翻转或改传比较器。
 
 单测：`cargo test` 529 lib + 集成套件全绿；`db.NativeIndexRowStreamTest` 8/8（负数、跨零、开放区间、变长拒绝等）。
+
+> **Amended on 2026-12-10**：`DA103` 的端到端测量确认本里程碑 `servedRows=0`，产品收益为零；
+> 上述验收事实（逐行一致、门禁 PASS）不变，但本节第「三」段 §6 原把 `M1` 性能和 13.51 s 分桶
+> 连在一起的表述不再成立；13.51 s 的载体是 `Symbols#1` 反向扫描（`DA103` §二）。
+
+---
+
+## DA103 `LS-4` `M1` 收益裁决：产品收益为零，载体是 `Symbols#1` 反向扫描（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem` @ `349dbceb45`
+**裁决人**：用户（2026-12-10「开始1，2」= 清账提交 + 落台账；测量经用户「好」授权）　**DA 号**：`DA103`
+**状态**：`M1` 功能完成但**产品收益为零**；`M2` 不按原顺序开工，先接线 `backward_start` 复测
+
+### 一、裁决
+
+按 `DA101` §四「真门槛」与 `design/l2-slice-index-filebytes.md` §5 停车条件的精神，
+在 `M1` 开关默认关闭、`M2` 尚未开工时先量收益，再决定是否扩大投入。裁决如下：
+
+1. **`M1` 不宣称产品收益**。逐行正确性与门禁已由 `DA102` 证明，但端到端周期里内核索引流
+   `servedRows=0`：它服务的无界前向扫描不是分析周期热点，微基准的加速无法转化为周期收益。
+2. **`M2` 范围重排**。第一项改为接线 `backward_start`（反向起点，**不是** `startField` 位置起点），
+   用同一套工具复测 Go/No-Go；变长键边界（`0x34`）端到端零出现，明确**不做**。
+3. **`D8` 优先级前移**。`compare_keys` 只翻转首个键字节，复合键主键分量仍按无符号序；
+   反向扫描一上线就进入复合键比较路径，`M2` 接线前必须先逐分量翻转（或改传比较器）。
+4. **开关继续默认关闭**；是否在 `M2` 复测达标后改为默认开，留待 `DA104`（若复测为正）裁定。
+
+### 二、证据与数值
+
+- 微基准（同进程交替开关，npp 基线项目，37 列，5 轮中位）：构造 OFF 1.365 ms → ON 0.955 ms；
+  扫描 OFF 102.436 ms → ON 45.570 ms（`2.25×`）；行数均 51,854，`servedOn=311124`、`fallbackOn=0`。
+- 端到端（全新项目 + 完整 import/分析，交替 OFF/ON，2 轮）：OFF 中位 266.686 s、ON 中位 274.422 s，
+  `delta=+7.736 s / +2.9 %`；`servedRows=0`、`unsupportedIterators=14832`、`fallbackWarnings=0`。
+- 拒绝明细：`REFUSAL REASON backward_start count=14832`、`REFUSAL COLUMN Symbols#1 reason=backward_start count=14832`。
+  即整个周期只构造 14,832 次索引行迭代器，**全部**是 `Symbols#1` 反向扫描；
+  `13.51 s ÷ 14,832 ≈ 0.91 ms/次` 与分桶量级吻合 —— 13.51 s 的载体是**反向扫描**，不是变长键。
+- 证据目录：`evidence/ls4-m1/20261210-index-timing/RESULT.md`（判定），`npp/verdict.txt`、
+  `cycle/{npp,probe,probe2}/cycles.txt`（计数与周期）；可再生的 `headless*.txt`/`timing.txt` 不提交
+  （`evidence/README.md`）。采集工具已随提交 `349dbceb45` 入库。
+
+### 三、与既有文档的对照（agreement search）
+
+| 文档 | 原句/原口径 | 处理 |
+|---|---|---|
+| `decision-log.md` `DA102` §六第 4 条 | 「残留（`M2`，`D8`）…`M2` 必须逐分量翻转或改传比较器」 | **一致**，本裁决把 `D8` 提前到 `M2` 第一项，不改原文 |
+| `design/l2-slice-index-filebytes.md` §1.1 | 「13.51 s … 是待验证候选成本，不是本片收益主张」 | **一致**，本裁决兑现「待验证」，确认其载体是反向扫描 |
+| `design/l2-slice-index-filebytes.md:117` | 「`AddressIndexKeyIterator` … 它是 `M1` 的性能主体（13.51 s 分桶）」 | 该行表述不再成立：已改为「原先登记」，并在该文件 §3 表后加 `Amended on 2026-12-10` 勘误注 |
+| `design/l2-slice-index-filebytes.md:214` | 「仍在 `M2`：反向 Java 绑定、`startField` 位置起点、变长键边界…」 | **一致**，本裁决把「反向 Java 绑定」提到首位并明确「变长键边界不做」 |
+| `STAGE-INDEX.md` `LS-4` 第三轮备注 | 「仍留 `M2` 的只剩 Java 反向绑定、`startField` 起点、变长键边界…」 | **一致**，追加本轮收益结论 |
+| `rust-core-boundary-contract.md:300/308` | 「仍回 Java 的只有 `startField` 与 `before=false`…变长索引…回 Java」 | **一致**，本裁决不改变契约的 M1 口径 |
+
+### 四、不改变什么
+
+- `DA101`/`DA102` 的功能验收结论不变；`DA102` 的 `D3` 作废不变。
+- 索引 backing table 仍只由 Java 写；`.gbf` 布局不变；ABI 仍 append-only。
+- 本裁决不授权 `M2` 开工，只**重排**其第一项与前置；实际开工仍须用户另发指令。
 
 ---
