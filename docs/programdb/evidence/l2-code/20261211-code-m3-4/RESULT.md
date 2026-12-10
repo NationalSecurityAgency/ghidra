@@ -18,7 +18,7 @@
 
 | 套件 | 结果 | 来源 |
 |---|---|---|
-| `cargo test --offline` | **528 passed / 0 failed**（lib），另有 5 个测试目标 41 条全绿 | `cargo-test.log` |
+| `cargo test --offline` | **569 passed / 0 failed**（全量：lib 528 + 8 个非空集成目标 41；doc-tests 0） | `cargo-test.log` |
 | `:DB:test`（native-code init） | **526 / 0 / 0 / 8**（tests/failures/errors/skipped），39 个 suite | `xml/db`、`db-test.log` |
 | `:Base:test` 三用例（CodeManagerTest、CodeManager64Test、ListingTest） | **44 / 0 / 0 / 0** | `xml/base`、`base-test.log` |
 | 静态门禁 `verify-code-m1.ps1` | **15/15 PASS** | `gate.log` |
@@ -52,9 +52,9 @@
 
 | # | 状态 |
 |---|---|
-| M3-5 地址键编码 | 阻塞：mem M3 未开工 |
-| M3-6 三路归并下沉 | 阻塞：mem M3 + mem↔code 循环依赖 |
-| M3-7 `memoryChanged` 契约下沉 | 阻塞：mem 写事件时机未冻结 |
+| M3-5 地址键编码 | 阻塞 / 待裁决：LS-1 M3 已按 DA79 收口；mem 无交付或计划，且与契约 §10.1-4 冲突（DA110） |
+| M3-6 三路归并下沉 | 阻塞：mem 无已初始化地址集投影交付或计划 + mem↔code 循环依赖 |
+| M3-7 `memoryChanged` 契约下沉 | 阻塞：mem 无写事件时机交付或计划；`memoryChanged` 本为 Java→code 回调 |
 | M3-8 `Property Map - Lengths` | 已移出本片（owner 裁决），不计入未完成 |
 | M3-9 `CommentHistory` | 本片不做（owner 裁决） |
 | M3-10 交叉打开矩阵 + 旧工程开/存/重开 | 未开始 |

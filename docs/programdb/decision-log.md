@@ -3350,9 +3350,9 @@ M2 回退的是「adapter 侧新建 `gn_code_*_put`」。本批编码器挂在 `
 |---|---|---|
 | M3-1a/1b/2a/2b/3a/3b | 完成 | 三主表行编解码与事务边界用例 |
 | M3-4 | 未开始 | `Prototypes`/`ContextTable` 行所有权 + 键分配；C3/C4 已关账 |
-| M3-5 | 阻塞 | mem M3 未开工（地址空间视图） |
-| M3-6 | 阻塞 | mem M3 + 三路归并循环依赖 |
-| M3-7 | 阻塞 | mem 写事件时机未冻结 |
+| M3-5 | 阻塞 | mem M3 未开工（地址空间视图）〔更正：LS-1 M3 已按 DA79 收口；真实原因为 mem 无交付/计划且与契约 §10.1-4 冲突，见 DA110〕 |
+| M3-6 | 阻塞 | mem M3 + 三路归并循环依赖〔更正：mem 无地址集投影交付/计划，见 DA110〕 |
+| M3-7 | 阻塞 | mem 写事件时机未冻结〔更正：mem 无事件时机交付/计划；`memoryChanged` 本为 Java→code 回调，见 DA110〕 |
 | M3-8 | **移出本片范围** | 多消费者共享属性表；owner 裁决降级为独立切片，**不计入 M3 未完成** |
 | M3-9 | **本片不做** | 与事务/edit 日志共享同一份真相，迁出会产生第二真相；owner 裁决留 Java |
 | M3-10 | 未开始 | 交叉打开矩阵；C4 已关账 |
@@ -3411,7 +3411,7 @@ undo/redo 随行移动；静态门禁 `rowcodec-key-allocation-single` 禁止 `g
 - **回滚/undo/redo**：键分配用例覆盖 `endTransaction(false)`、`undo()`、`redo()` 三个边界。
 - **静态门禁 13 → 15**：新增 `rowcodec-proto-context-schemas`、`rowcodec-key-allocation-single`，
   均做真实形态变异体红测（删 schema 匹配、"加一个 key 导出"、"`getKey` 不读 `getMaxKey`"）。
-- 回归：Rust 528/0（另有 5 个测试目标共 41 条）；`:DB:test` 526/0/0/8；Base 三用例 44/0/0/0。
+- 回归：Rust 569/0（全量：lib 528 + 8 个非空集成目标 41）；`:DB:test` 526/0/0/8；Base 三用例 44/0/0/0。
 - 证据目录：`docs/programdb/evidence/l2-code/20261211-code-m3-4/`。
 
 ### 四、M3-11：契约 L2 条款与 ABI 补全（同批完成）
@@ -3425,6 +3425,8 @@ undo/redo 随行移动；静态门禁 `rowcodec-key-allocation-single` 禁止 `g
 
 M3-5（地址键）/M3-6（三路归并）/M3-7（`memoryChanged` 契约）仍阻塞于 mem M3；M3-10（交叉打开矩阵）
 未开始；M3-8 已移出本片；M3-9 本片不做。
+〔更正（DA110）：LS-1 M3 已按 DA79 收口；真实原因为 mem 无地址集投影/事件时机的交付或计划，
+M3-5 另与契约 §10.1-4 冲突，待 owner 裁决。〕
 
 ## DA109 `l2/code`：交叉打开矩阵与旧工程开/存/重开（code-M3-10）（2026-12-11）
 
@@ -3469,3 +3471,43 @@ M3-5（地址键）/M3-6（三路归并）/M3-7（`memoryChanged` 契约）仍�
 - 本批不改产品代码（只增/改 tools 与文档），`gn_code_*` ABI、开关默认值、五表 schema 均未动。
 - 旧版 Java 腿只运行 master 的 headless（读/存工程副本），**未覆盖或修改 master 构建产物与源码**。
 - M3-5/6/7 仍阻塞于 mem M3；在它们就绪前 code 片不能宣称完成。
+  〔更正（DA110）：LS-1 M3 已按 DA79 收口；真实原因为 mem 无地址集投影/事件时机的交付或计划，
+  M3-5 另与契约 §10.1-4 冲突，待 owner 裁决。〕
+
+## DA110 `l2/code`：M3-5 地址键所有权与契约 §10.1-4 冲突（待 owner 裁决）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`　**状态**：**待 owner 裁决**；裁决前 M3-5 不开工、
+不造占位。
+
+### 一、冲突原文
+
+- 契约 §10.1「内核不得」第 4 条：内核不得复制 `AddressMapDB` 的地址键算术
+  （`encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/`getKeyRanges` 的归一化与合成）——
+  2026-12-09 裁定：这些留在 Java，内核只做行与流；否则会出现第二套地址语义。
+- code-M3-5 规格（`design/l2-code-m3-mem-interface.md` §1.2）要求 mem 提供
+  `gn_mem_key_encode(handle, space_id, offset, out_key)` / `gn_mem_key_decode(...)`，code 侧
+  `NativeCodeAdapter` 的键参数改由它产出、`CodeManager` 不再调用 `AddressMapDB.encodeAddress`。
+  两者不可能同时成立。
+
+### 二、事实（2026-12-11 核对）
+
+- `LS-1`（mem）的 M3 已于 2026-12-08 按 DA79 收口；`l2-slice-memory.md:97` 原「M3 未开工」
+  是过时表述（已更正），不能作为阻塞依据。
+- `l2/mem`（HEAD `c68daae7cd`，工作区干净）没有地址集投影或 `memoryChanged` 事件时机的交付或
+  计划；仓库内无 `gn_mem_key_*`、`gn_mem_initialized_*`、`gn_mem_view_*` 符号。
+- `memoryChanged` 在 mem 设计中本就是 Java→code 回调（`l2-slice-memory.md:55`）；M3-7 要下沉的
+  是「失效时机」，不是把回调搬进内核。
+
+### 三、可选项与代价
+
+| 选项 | 做法 | 代价 / 风险 |
+|---|---|---|
+| A. 放开键算术进内核 | 修订契约 §10.1-4，由 mem 提供 `gn_mem_key_encode/decode` 与视图代次；code 按 M3-5 规格接入 | 撤销 2026-12-09 裁定；内核获得第二套地址语义的风险，必须用「单一实现 + 键逐一相等 + 交叉打开矩阵」门禁兜住；mem 需新增 ABI 与排期 |
+| B. 取消 M3-5、移出本片 | 地址键继续留 Java；code 只保留行体/主键流所有权 | 少一条内核能力；M3 完成度按「除地址键外完成」表述；无契约冲突，改动最小 |
+| C. 折中：键算术留 Java，mem 只提供已初始化地址段原始投影 | 不做 `gn_mem_key_*`；mem 只交付 `gn_mem_initialized_iter/generation` 等只读投影，供 M3-6 归并使用 | 保留契约 §10.1-4；M3-5 降级为「键语义仍由 Java 自证」，M3-6/7 可独立推进；需要 owner 明确 M3-5 是否算完成 |
+
+### 四、裁决前口径
+
+- M3-5/6/7 不开工、不写占位；本文只登记事实与选项，不改设计口径，裁决后另立 DA 落实。
+- code 片完成度按「**除本条（M3-5 及其连带的 M3-6/7 mem 前置）外已完成**」表述；不得宣称
+  code 片完成。

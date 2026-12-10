@@ -12,7 +12,7 @@
 
 | 验证 | 命令 | 结果 |
 |---|---|---|
-| Rust | `cargo test --offline` | **565 passed / 0 failed**（`cargo-test.log`） |
+| Rust | `cargo test --offline` | **565 passed / 0 failed**（全量：lib 526 + 8 个非空集成目标 39；doc-tests 0；`cargo-test.log`） |
 | DB | `:DB:test -I docs\programdb\tools\native-code.init.gradle` | **522 tests / 0 failures / 0 errors / 8 skipped**（`db-test.log`） |
 | Base | `:Base:test -I ... --tests ...CodeManagerTest --tests ...CodeManager64Test --tests ...ListingTest` | **44 tests / 0 failures / 0 errors / 0 skipped**（`base-test.log`，XML 见 `xml/`） |
 | 静态门禁 | `verify-code-m1.ps1` | **13/13 PASS**（`gate.log`） |
@@ -70,9 +70,9 @@ DB 基线为 518/0/8，本批新增 4 条用例，故 522/0/8。
 | # | 状态 | 原因 |
 |---|---|---|
 | M3-4 | 未开始 | `Prototypes`/`ContextTable` 行所有权 + 键分配；C3/C4 已关账，可下一批做 |
-| M3-5 | 阻塞 | mem M3 未开工（共享地址空间视图） |
-| M3-6 | 阻塞 | mem M3 + mem↔code 三路归并循环依赖 |
-| M3-7 | 阻塞 | mem 写事件时机未冻结 |
+| M3-5 | 阻塞 / 待裁决 | LS-1 M3 已于 2026-12-08 按 DA79 收口；mem 无地址集投影/键编码交付或计划，且与契约 §10.1-4 冲突（DA110） |
+| M3-6 | 阻塞 | mem 无已初始化地址集投影交付或计划；另有 mem↔code 三路归并循环依赖 |
+| M3-7 | 阻塞 | mem 无写事件时机交付或计划；`memoryChanged` 本为 Java→code 回调 |
 | M3-8 | 待裁决 | `Property Map - Lengths` 共享属性表方案 |
 | M3-9 | 待裁决 | `CommentHistory` 建议留 Java（契约 undo 留 Java），需 owner 确认 |
 | M3-10 | 未开始 | 交叉打开矩阵；C4 已关账 |

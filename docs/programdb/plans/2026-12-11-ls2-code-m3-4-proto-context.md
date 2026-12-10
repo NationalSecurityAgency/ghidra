@@ -547,7 +547,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\verify-
 
 写清：本批范围（两表行体 + 键分配回归）；用例名（字节等价三组、e2e、回滚/undo/redo、键分配）；
 `NativeCodeRowCodec.encodes/decodes` 观测值；XML 四元组；门禁 15/15；
-以及「M3-5/6/7 仍阻塞于 mem M3，M3-10/11 未完成，code 片不宣称完成」。
+以及「M3-5/6/7 仍阻塞（原因见 DA110：mem 无交付或计划，M3-5 另与契约 §10.1-4 冲突），
+M3-10/11 未完成，code 片不宣称完成」。
 
 - [ ] **Step 3: 文档更新**
 
@@ -575,7 +576,7 @@ git commit -m "docs(code): 记 M3-4 两表行所有权与键分配裁定（Task 
 
 ## 6. 未覆盖项（明确不在本批）
 
-- `AddressMapDB` 地址键编码（M3-5，阻塞于 mem M3）。
-- 三路归并下沉与 `memoryChanged` 契约（M3-6/7，阻塞）。
+- `AddressMapDB` 地址键编码（M3-5；阻塞：mem 无交付或计划，且与契约 §10.1-4 冲突，待 DA110 裁决）。
+- 三路归并下沉与 `memoryChanged` 契约（M3-6/7；阻塞：mem 无地址集投影/事件时机的交付或计划）。
 - `Property Map - Lengths`（M3-8，已移出本片）、`CommentHistory`（M3-9，本片不做）。
 - 交叉打开矩阵（M3-10）与契约 L2 条款（M3-11）：本批之后单独做。
