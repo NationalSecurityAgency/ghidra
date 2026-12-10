@@ -43,12 +43,12 @@ M3 与 M2 的区别（DA105 §六已点名）：M2 是「写路径」，已经�
 | M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **阻塞** | mem M3 未开工（`l2-slice-memory.md:97`），共享地址空间视图未定 |
 | M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **阻塞** | 同上；且存在 mem↔code 循环依赖（设计 §7.2） |
 | M3-7 | `memoryChanged` 失效契约下沉 | **阻塞** | 同上；mem 写事件时机未冻结 |
-| M3-8 | `Property Map - Lengths` 归属 | **待裁决** | 跨域共享属性表方案未定；单独迁会产生第二真相（设计 §7.4） |
-| M3-9 | `CommentHistory` 归属裁定 | **待裁决**（建议留 Java） | 契约 `semantic-boundary.md:39` 规定 undo 留 Java；需 owner 确认 |
-| M3-10 | 交叉打开矩阵 + 旧工程开/存/重开 | 未开始 | UC-C4 已关账（DA84）；可与证据批次一起跑 |
+| M3-8 | `Property Map - Lengths` 归属 | **移出本片** | owner 裁决（DA107 §七）：多消费者共享属性表，降级独立切片；**不计入未完成** |
+| M3-9 | `CommentHistory` 归属裁定 | **本片不做** | owner 裁决（DA107 §七）：与事务/edit 日志共享同一真相；undo 留 Java |
+| M3-10 | 交叉打开矩阵 + 旧工程开/存/重开 | **完成**（DA109） | 3 条腿 5 个比较点全部 `EQUAL=true`；ON `rowCodecDecodes>0`、OFF 为 0、pre-M3 master 为 -1；证据 `evidence/l2-code/20261211-code-m3-10/` |
 | M3-11 | 契约 L2 条款与 ABI 补全 | **完成**（DA108） | 契约 §10.2.1 落地状态 + §10.2 范围修订；`check-header-exports.ps1` 216=216 PASS |
 
-> 阻塞项只登记，不绕过。M3-5/6/7 在 mem M3 落地前不动；M3-8/9 需 owner 裁决。
+> 阻塞项只登记，不绕过。M3-5/6/7 在 mem M3 落地前不动；M3-8 已移出本片、M3-9 本片不做（DA107 §七）。
 
 ## 2. 不变量（任何任务都不得破坏）
 

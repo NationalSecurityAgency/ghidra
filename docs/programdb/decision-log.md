@@ -3425,3 +3425,47 @@ undo/redo 随行移动；静态门禁 `rowcodec-key-allocation-single` 禁止 `g
 
 M3-5（地址键）/M3-6（三路归并）/M3-7（`memoryChanged` 契约）仍阻塞于 mem M3；M3-10（交叉打开矩阵）
 未开始；M3-8 已移出本片；M3-9 本片不做。
+
+## DA109 `l2/code`：交叉打开矩阵与旧工程开/存/重开（code-M3-10）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`（HEAD `209b510f50`，未 push）
+**状态**：已落库。关闭 M3-10；M3 整体仍**未完成**（M3-5/6/7 阻塞）。
+**证据**：`docs/programdb/evidence/l2-code/20261211-code-m3-10/`（`RESULT.md` + `summary.txt`）。
+
+### 一、交付
+
+1. `docs/programdb/tools/run-code-m3-cross-open.ps1`：三条腿的矩阵runner——`java-built`
+   （全 Java 开关建库 → Rust 开/改/存/重开）、`rust-built`（native table + row codec 建库 →
+   Java 与 pre-M3 master 读、master 存、Rust 重开）、`old-project`（M1 期 Java 工程 → Rust 开/存/重开）。
+2. `docs/programdb/tools/CodeCrossOpenMutate.java`：断言调用方预期的 row codec / native table 状态，
+   在最小地址写 EOL/PRE 注释、提交并 `save`，打印 `gn_code_*_encode` 计数器增量。
+3. `CodeRowSnapshot.java` 只追加 `rowCodecDecodes`/`rowCodecEncodes` 两个 COUNTERS 字段，
+   用于证明读路径确实走内核；旧字段与行格式未动。
+
+### 二、结果（WinHelloCPP；旧工程 `build/ls2-code-m1/projects/winhello`）
+
+| 比较点 | 规模 | 结果 |
+|---|---|---|
+| java-built：Java 建库 → Rust 存 → Java/Rust 重开 | 69,084 行 / 16,140 行记录 | `EQUAL=true` |
+| rust-built：Rust 建库 → pre-M3 master 读 | 69,083 行 / 16,139 行记录 | `EQUAL=true` |
+| rust-built：pre-M3 master 存 → Rust 重开 | 69,084 行 / 16,140 行记录 | `EQUAL=true` |
+| old-project：M1 Java 工程 → Rust 读 | 67,618 行 / 4,878 行记录 | `EQUAL=true` |
+| old-project：Rust 存 → Java 重开 | 67,619 行 / 4,879 行记录 | `EQUAL=true` |
+
+五表行数逐表一致（`SECTION TABLE` 与 `ROWS` 两段均相等）；`Data` 以
+`LDATA <addr>/<len>/<DataType.getName()>` 的类型名参与比较，不只比类型 ID。
+
+### 三、防假绿（COUNTERS 是判据）
+
+- Rust 腿：`active=true`、`javaPointReads=0`、`fallbackWarnings=0`、`rowCodecDecodes>0`
+  （实测 6,032～17,314）。
+- Java 腿（同构建开关全关）：`active=false`、`javaPointReads>0`、`rowCodecEncodes=rowCodecDecodes=0`。
+- pre-M3 master（`8458e8f31c` 构建，`DB.jar` 无 `db/NativeCodeRowCodec`）：`rowCodecDecodes=-1`。
+- 写入路径：ON 腿 `M3_CROSS_MUTATE ... encodes=2`；pre-M3 master 腿 `encodes=0`。
+  写仍只有 `Table.putRecord → gn_table_put`，未新增写导出。
+
+### 四、范围与不改变
+
+- 本批不改产品代码（只增/改 tools 与文档），`gn_code_*` ABI、开关默认值、五表 schema 均未动。
+- 旧版 Java 腿只运行 master 的 headless（读/存工程副本），**未覆盖或修改 master 构建产物与源码**。
+- M3-5/6/7 仍阻塞于 mem M3；在它们就绪前 code 片不能宣称完成。
