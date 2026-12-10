@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.VersionFileNativeTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:21:10.783Z" hostname="WZQ" time="3.767">
+  <properties/>
+  <testcase name="testCorruptMessagesMatchJava" classname="db.buffers.VersionFileNativeTest" time="1.456"/>
+  <testcase name="testParameterOrderMatchesJava" classname="db.buffers.VersionFileNativeTest" time="0.247"/>
+  <testcase name="testNativeOpenFailureDoesNotFallBack" classname="db.buffers.VersionFileNativeTest" time="0.238"/>
+  <testcase name="testMissingVersionFile" classname="db.buffers.VersionFileNativeTest" time="0.245"/>
+  <testcase name="testOldBuffersMatchJava" classname="db.buffers.VersionFileNativeTest" time="0.35"/>
+  <testcase name="testForwardModMapMatchesJava" classname="db.buffers.VersionFileNativeTest" time="0.246"/>
+  <testcase name="testImplMatchesSwitches" classname="db.buffers.VersionFileNativeTest" time="0.245"/>
+  <testcase name="testCloseIsIdempotent" classname="db.buffers.VersionFileNativeTest" time="0.244"/>
+  <testcase name="testMetadataMatchesJava" classname="db.buffers.VersionFileNativeTest" time="0.243"/>
+  <testcase name="testBackendUnavailableFallsBackToJava" classname="db.buffers.VersionFileNativeTest" time="0.242"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_52771024-2f4c-4e6b-8d50-63806b288114\temp.data
+01:21:11 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:21:11 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_52771024-2f4c-4e6b-8d50-63806b288114\temp.data\application.log   (LoggingInitialization.java:56) 
+01:21:11 DEBUG Fri Dec 11 01:21:11 JST 2026
+***** STARTING Test: VersionFileNativeTest - testCorruptMessagesMatchJava *****   (AbstractGenericTest.java:121) 
+01:21:11 INFO  L1-B3 native version backend ACTIVE   (NativeVersionBackend.java:181) 
+01:21:12 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testCorruptMessagesMatchJava ✓	   (AbstractGenericTest.java:121) 
+01:21:12 DEBUG Fri Dec 11 01:21:12 JST 2026
+***** STARTING Test: VersionFileNativeTest - testParameterOrderMatchesJava *****   (AbstractGenericTest.java:121) 
+01:21:12 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testParameterOrderMatchesJava ✓	   (AbstractGenericTest.java:121) 
+01:21:12 DEBUG Fri Dec 11 01:21:12 JST 2026
+***** STARTING Test: VersionFileNativeTest - testNativeOpenFailureDoesNotFallBack *****   (AbstractGenericTest.java:121) 
+01:21:12 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testNativeOpenFailureDoesNotFallBack ✓	   (AbstractGenericTest.java:121) 
+01:21:12 DEBUG Fri Dec 11 01:21:12 JST 2026
+***** STARTING Test: VersionFileNativeTest - testMissingVersionFile *****   (AbstractGenericTest.java:121) 
+01:21:12 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testMissingVersionFile ✓	   (AbstractGenericTest.java:121) 
+01:21:13 DEBUG Fri Dec 11 01:21:13 JST 2026
+***** STARTING Test: VersionFileNativeTest - testOldBuffersMatchJava *****   (AbstractGenericTest.java:121) 
+01:21:13 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testOldBuffersMatchJava ✓	   (AbstractGenericTest.java:121) 
+01:21:13 DEBUG Fri Dec 11 01:21:13 JST 2026
+***** STARTING Test: VersionFileNativeTest - testForwardModMapMatchesJava *****   (AbstractGenericTest.java:121) 
+01:21:13 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testForwardModMapMatchesJava ✓	   (AbstractGenericTest.java:121) 
+01:21:13 DEBUG Fri Dec 11 01:21:13 JST 2026
+***** STARTING Test: VersionFileNativeTest - testImplMatchesSwitches *****   (AbstractGenericTest.java:121) 
+01:21:13 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testImplMatchesSwitches ✓	   (AbstractGenericTest.java:121) 
+01:21:13 DEBUG Fri Dec 11 01:21:13 JST 2026
+***** STARTING Test: VersionFileNativeTest - testCloseIsIdempotent *****   (AbstractGenericTest.java:121) 
+01:21:14 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testCloseIsIdempotent ✓	   (AbstractGenericTest.java:121) 
+01:21:14 DEBUG Fri Dec 11 01:21:14 JST 2026
+***** STARTING Test: VersionFileNativeTest - testMetadataMatchesJava *****   (AbstractGenericTest.java:121) 
+01:21:14 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testMetadataMatchesJava ✓	   (AbstractGenericTest.java:121) 
+01:21:14 DEBUG Fri Dec 11 01:21:14 JST 2026
+***** STARTING Test: VersionFileNativeTest - testBackendUnavailableFallsBackToJava *****   (AbstractGenericTest.java:121) 
+01:21:14 DEBUG 	✓ PASSED Test: VersionFileNativeTest - testBackendUnavailableFallsBackToJava ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[WARN native-db: native version backend disabled: java.io.IOException: native DLL/build-id unavailable
+]]></system-err>
+</testsuite>

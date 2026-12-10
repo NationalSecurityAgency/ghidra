@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:04:21.481Z" hostname="WZQ" time="0.78">
+  <properties/>
+  <testcase name="testAsciiRange" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.766"/>
+  <testcase name="testGoodStringObjectPassthru" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.0"/>
+  <testcase name="testBOMChar" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.001"/>
+  <testcase name="testNullChar" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.0"/>
+  <testcase name="testBadCharRemoval" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.0"/>
+  <testcase name="testExtraChars" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.001"/>
+  <testcase name="testNullString" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.0"/>
+  <testcase name="testRTLOChar" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.0"/>
+  <testcase name="testBadCharReplaceWithUnderscores" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.0"/>
+  <testcase name="testBadCharReplaceWithCustom" classname="ghidra.program.model.symbol.SymbolUtilitiesNamingTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.golang.rtti.GoApiSnapshotTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:55:23.553Z" hostname="WZQ" time="21.594">
+  <properties/>
+  <testcase name="testSnapshotsExistForAllSupportedMinorVers" classname="ghidra.app.util.bin.format.golang.rtti.GoApiSnapshotTest" time="1.072"/>
+  <testcase name="testSnapshotFallback" classname="ghidra.app.util.bin.format.golang.rtti.GoApiSnapshotTest" time="16.728"/>
+  <testcase name="testWellKnownSymbolsInEachSnapshot" classname="ghidra.app.util.bin.format.golang.rtti.GoApiSnapshotTest" time="3.785"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_646ca07a-91f3-4b5a-b47c-aa36104e7e91\temp.data
+00:55:24 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:55:24 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_646ca07a-91f3-4b5a-b47c-aa36104e7e91\temp.data\application.log   (LoggingInitialization.java:56) 
+00:55:24 DEBUG Fri Dec 11 00:55:24 JST 2026
+***** STARTING Test: GoApiSnapshotTest - testSnapshotsExistForAllSupportedMinorVers *****   (AbstractGenericTest.java:121) 
+00:55:24 DEBUG 	✓ PASSED Test: GoApiSnapshotTest - testSnapshotsExistForAllSupportedMinorVers ✓	   (AbstractGenericTest.java:121) 
+00:55:24 DEBUG Fri Dec 11 00:55:24 JST 2026
+***** STARTING Test: GoApiSnapshotTest - testSnapshotFallback *****   (AbstractGenericTest.java:121) 
+00:55:24 INFO  Starting cache cleanup: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_646ca07a-91f3-4b5a-b47c-aa36104e7e91\temp.data\fscache2   (FileCache.java:321) 
+00:55:24 INFO  Finished cache cleanup, estimated storage used: 0   (FileCache.java:323) 
+00:55:25 WARN  Falling back from 1.15.99 to 1.15.15 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:26 WARN  Falling back from 1.16.99 to 1.16.15 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:27 WARN  Falling back from 1.17.99 to 1.17.13 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:28 WARN  Falling back from 1.18.99 to 1.18.10 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:30 WARN  Falling back from 1.19.99 to 1.19.13 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:31 WARN  Falling back from 1.20.99 to 1.20.14 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:33 WARN  Falling back from 1.21.99 to 1.21.13 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:35 WARN  Falling back from 1.22.99 to 1.22.12 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:36 WARN  Falling back from 1.23.99 to 1.23.12 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:38 WARN  Falling back from 1.24.99 to 1.24.6 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:40 WARN  Falling back from 1.25.99 to 1.25.0 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:41 WARN  Falling back from 1.26.99 to 1.26.0 for Go API snapshot   (GoApiSnapshot.java:159) 
+00:55:41 DEBUG 	✓ PASSED Test: GoApiSnapshotTest - testSnapshotFallback ✓	   (AbstractGenericTest.java:121) 
+00:55:41 DEBUG Fri Dec 11 00:55:41 JST 2026
+***** STARTING Test: GoApiSnapshotTest - testWellKnownSymbolsInEachSnapshot *****   (AbstractGenericTest.java:121) 
+00:55:41 INFO  Using Go API snapshot for 1.15.0   (GoApiSnapshot.java:163) 
+00:55:41 INFO  Using Go API snapshot for 1.16.0   (GoApiSnapshot.java:163) 
+00:55:41 INFO  Using Go API snapshot for 1.17.0   (GoApiSnapshot.java:163) 
+00:55:42 INFO  Using Go API snapshot for 1.18.0   (GoApiSnapshot.java:163) 
+00:55:42 INFO  Using Go API snapshot for 1.19.0   (GoApiSnapshot.java:163) 
+00:55:42 INFO  Using Go API snapshot for 1.20.0   (GoApiSnapshot.java:163) 
+00:55:42 INFO  Using Go API snapshot for 1.21.0   (GoApiSnapshot.java:163) 
+00:55:43 INFO  Using Go API snapshot for 1.22.0   (GoApiSnapshot.java:163) 
+00:55:43 INFO  Using Go API snapshot for 1.23.0   (GoApiSnapshot.java:163) 
+00:55:43 INFO  Using Go API snapshot for 1.24.0   (GoApiSnapshot.java:163) 
+00:55:44 INFO  Using Go API snapshot for 1.25.0   (GoApiSnapshot.java:163) 
+00:55:44 INFO  Using Go API snapshot for 1.26.0   (GoApiSnapshot.java:163) 
+00:55:45 DEBUG 	✓ PASSED Test: GoApiSnapshotTest - testWellKnownSymbolsInEachSnapshot ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

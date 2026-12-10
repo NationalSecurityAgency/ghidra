@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.cparser.C.CParserUtilsTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:56:00.803Z" hostname="WZQ" time="2.375">
+  <properties/>
+  <testcase name="testUserMessage_OnParseException" classname="ghidra.app.util.cparser.C.CParserUtilsTest" time="2.208"/>
+  <testcase name="testUserMessage_OnTokenMgrError" classname="ghidra.app.util.cparser.C.CParserUtilsTest" time="0.155"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_c13ca187-6420-4173-91d4-d8988ef071b7\temp.data
+00:56:01 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:56:01 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_c13ca187-6420-4173-91d4-d8988ef071b7\temp.data\application.log   (LoggingInitialization.java:56) 
+00:56:01 DEBUG Fri Dec 11 00:56:01 JST 2026
+***** STARTING Test: CParserUtilsTest - testUserMessage_OnParseException *****   (AbstractGenericTest.java:121) 
+00:56:02 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:56:02 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:56:02 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:56:03 DEBUG 	✓ PASSED Test: CParserUtilsTest - testUserMessage_OnParseException ✓	   (AbstractGenericTest.java:121) 
+00:56:03 DEBUG Fri Dec 11 00:56:03 JST 2026
+***** STARTING Test: CParserUtilsTest - testUserMessage_OnTokenMgrError *****   (AbstractGenericTest.java:121) 
+00:56:03 DEBUG 	✓ PASSED Test: CParserUtilsTest - testUserMessage_OnTokenMgrError ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

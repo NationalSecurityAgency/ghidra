@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.searcher.MemSearcherTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:58:09.386Z" hostname="WZQ" time="0.069">
+  <properties/>
+  <testcase name="testFindNextStartingAtMatch" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.043"/>
+  <testcase name="testFindPreviousNoMatch" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindPreviousInLaterChunk" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testFindPreviousInFirstChunk" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindAll" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testFindNextMatchSpansChunks" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testFindAllMultipleRanges" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testAllWithFilter" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testFindNextMultipleRanges" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindPreviousSpansChunk" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testNextWithFilter" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindPrevious" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindNextInLaterChunk" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testFindNext" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindNextInSecondChunk" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testFindNextNoMatch" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindPreviousInSecondChunk" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testPreviousWithFilter" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.001"/>
+  <testcase name="testFindPreviousStartingAtMatch" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <testcase name="testFindPrevioustMultipleRanges" classname="ghidra.features.base.memsearch.searcher.MemSearcherTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

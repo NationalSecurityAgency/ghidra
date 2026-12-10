@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.util.DefinedDataIteratorTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:04:23.817Z" hostname="WZQ" time="9.609">
+  <properties/>
+  <testcase name="test_Typedefs" classname="ghidra.program.util.DefinedDataIteratorTest" time="9.158"/>
+  <testcase name="test_Strings" classname="ghidra.program.util.DefinedDataIteratorTest" time="0.155"/>
+  <testcase name="test_Ints" classname="ghidra.program.util.DefinedDataIteratorTest" time="0.145"/>
+  <testcase name="test_ArrayOfStructs" classname="ghidra.program.util.DefinedDataIteratorTest" time="0.14"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_23d421d0-352f-4b8c-9bc3-b72ab64d1419\temp.data
+01:04:24 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:04:24 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_23d421d0-352f-4b8c-9bc3-b72ab64d1419\temp.data\application.log   (LoggingInitialization.java:56) 
+01:04:24 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+01:04:24 INFO  Searching for classes...   (ClassSearcher.java:447) 
+01:04:24 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_23d421d0-352f-4b8c-9bc3-b72ab64d1419\temp.data\preferences   (Preferences.java:122) 
+01:04:26 INFO  Class search complete (1305 ms)   (ClassSearcher.java:135) 
+01:04:26 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:04:27 DEBUG Fri Dec 11 01:04:27 JST 2026
+***** STARTING Test: DefinedDataIteratorTest - test_Typedefs *****   (AbstractGenericTest.java:121) 
+01:04:28 DEBUG Initialize Language 173ms (51ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+01:04:30 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:04:32 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+01:04:32 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+01:04:32 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+01:04:32 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+01:04:32 DEBUG 	✓ PASSED Test: DefinedDataIteratorTest - test_Typedefs ✓	   (AbstractGenericTest.java:121) 
+01:04:33 DEBUG Fri Dec 11 01:04:33 JST 2026
+***** STARTING Test: DefinedDataIteratorTest - test_Strings *****   (AbstractGenericTest.java:121) 
+01:04:33 DEBUG 	✓ PASSED Test: DefinedDataIteratorTest - test_Strings ✓	   (AbstractGenericTest.java:121) 
+01:04:33 DEBUG Fri Dec 11 01:04:33 JST 2026
+***** STARTING Test: DefinedDataIteratorTest - test_Ints *****   (AbstractGenericTest.java:121) 
+01:04:33 DEBUG 	✓ PASSED Test: DefinedDataIteratorTest - test_Ints ✓	   (AbstractGenericTest.java:121) 
+01:04:33 DEBUG Fri Dec 11 01:04:33 JST 2026
+***** STARTING Test: DefinedDataIteratorTest - test_ArrayOfStructs *****   (AbstractGenericTest.java:121) 
+01:04:33 DEBUG 	✓ PASSED Test: DefinedDataIteratorTest - test_ArrayOfStructs ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

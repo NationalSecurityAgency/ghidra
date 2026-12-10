@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.html.DataTypeDifferTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:56:06.893Z" hostname="WZQ" time="0.088">
+  <properties/>
+  <testcase name="testHeaderLines_Same" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.068"/>
+  <testcase name="testDiffBody_DifferentSize_AllDifferent" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.002"/>
+  <testcase name="testDiffBody_SingleInput_Same" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testDiffBody_TrippleInput_AllDifferentButLast" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.001"/>
+  <testcase name="testHeaderLines_Different_SameSize" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testHighlightDifferences_Different" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testHighlightDifferences_Same" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testDiffBody_DifferentSize_SameStart" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testDiffBody_SameInitialLines_InsertsToBothAtDifferentOffsets" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testDiffBody_SingleInput_Different" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testHighlightDifferences_DifferentSizes" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.001"/>
+  <testcase name="testDiffBody_DifferentSize_SameTopAndBottom" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <testcase name="testHeaderLines_Different_DifferentSize" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.001"/>
+  <testcase name="testDiffBody_EmptyInputs" classname="ghidra.app.util.html.DataTypeDifferTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

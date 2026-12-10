@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.exceptionhandlers.gcc.structures.gccexcepttable.LSDAHeaderTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:53:05.850Z" hostname="WZQ" time="7.71">
+  <properties/>
+  <testcase name="testThreeByteTTypeOffset" classname="ghidra.app.plugin.exceptionhandlers.gcc.structures.gccexcepttable.LSDAHeaderTest" time="7.269"/>
+  <testcase name="testTwoByteTTypeOffset" classname="ghidra.app.plugin.exceptionhandlers.gcc.structures.gccexcepttable.LSDAHeaderTest" time="0.274"/>
+  <testcase name="testSingleByteTTypeOffset" classname="ghidra.app.plugin.exceptionhandlers.gcc.structures.gccexcepttable.LSDAHeaderTest" time="0.155"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_7c0ccfdf-05b9-457c-bc97-72494534971f\temp.data
+00:53:06 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:53:06 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_7c0ccfdf-05b9-457c-bc97-72494534971f\temp.data\application.log   (LoggingInitialization.java:56) 
+00:53:06 DEBUG Fri Dec 11 00:53:06 JST 2026
+***** STARTING Test: LSDAHeaderTest - testThreeByteTTypeOffset *****   (AbstractGenericTest.java:121) 
+00:53:09 DEBUG Initialize Language 1050ms (386ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+00:53:11 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:53:11 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:53:11 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:53:12 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:53:12 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:53:12 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:53:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=619 viewReleases=306 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:53:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:53:13 DEBUG 	✓ PASSED Test: LSDAHeaderTest - testThreeByteTTypeOffset ✓	   (AbstractGenericTest.java:121) 
+00:53:13 DEBUG Fri Dec 11 00:53:13 JST 2026
+***** STARTING Test: LSDAHeaderTest - testTwoByteTTypeOffset *****   (AbstractGenericTest.java:121) 
+00:53:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=943 viewReleases=468 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:53:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:53:13 DEBUG 	✓ PASSED Test: LSDAHeaderTest - testTwoByteTTypeOffset ✓	   (AbstractGenericTest.java:121) 
+00:53:13 DEBUG Fri Dec 11 00:53:13 JST 2026
+***** STARTING Test: LSDAHeaderTest - testSingleByteTTypeOffset *****   (AbstractGenericTest.java:121) 
+00:53:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=673 viewReleases=333 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:53:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:53:13 DEBUG 	✓ PASSED Test: LSDAHeaderTest - testSingleByteTTypeOffset ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

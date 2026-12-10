@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.datatype.DataTypeUrlTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:56:05.078Z" hostname="WZQ" time="0.055">
+  <properties/>
+  <testcase name="testGetDataType" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.026"/>
+  <testcase name="testToString" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.004"/>
+  <testcase name="testConstructor_FromDataType" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.0"/>
+  <testcase name="testConstructor_FromUrlString_AllDataIncluded_BadDataTypeId" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.001"/>
+  <testcase name="testConstructor_FromUrlString_AllDataIncluded" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.0"/>
+  <testcase name="testConstructor_FromUrlString_NoDataTypeId" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.0"/>
+  <testcase name="testHashCode" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.001"/>
+  <testcase name="testConstructor_FromUrlString_AllDataIncluded_BadDataTypeManagerId" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.0"/>
+  <testcase name="testConstructor_FromUrlString_NoDataTypeName" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.001"/>
+  <testcase name="testEquals" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.0"/>
+  <testcase name="testConstructor_FromUrlString_NoDataTypeManagerId" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.001"/>
+  <testcase name="testGetDataType_ByName" classname="ghidra.app.util.datatype.DataTypeUrlTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

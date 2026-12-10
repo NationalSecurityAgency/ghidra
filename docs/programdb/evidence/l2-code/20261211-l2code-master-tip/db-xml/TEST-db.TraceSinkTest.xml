@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.TraceSinkTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:20:42.355Z" hostname="WZQ" time="0.028">
+  <properties/>
+  <testcase name="testDisabledSinkWritesNothing" classname="db.TraceSinkTest" time="0.011"/>
+  <testcase name="testUnwritableTargetDoesNotThrow" classname="db.TraceSinkTest" time="0.003"/>
+  <testcase name="testEventsAreOneJsonLineEach" classname="db.TraceSinkTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

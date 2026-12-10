@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.codebrowser.AddressIndexMapWithRemovedRangesTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:51:53.661Z" hostname="WZQ" time="1.758">
+  <properties/>
+  <testcase name="testGetAddressSet" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapWithRemovedRangesTest" time="1.016"/>
+  <testcase name="testReset" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapWithRemovedRangesTest" time="0.161"/>
+  <testcase name="testSizeAfterRemove" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapWithRemovedRangesTest" time="0.146"/>
+  <testcase name="testIndexMappingAfterRemove" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapWithRemovedRangesTest" time="0.144"/>
+  <testcase name="testGapAddressWithRemovedRange" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapWithRemovedRangesTest" time="0.141"/>
+  <testcase name="testGetMinimumViewableGapSize" classname="ghidra.app.plugin.core.codebrowser.AddressIndexMapWithRemovedRangesTest" time="0.14"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_71128f25-a2b3-49fd-b843-86663c980811\temp.data
+00:51:54 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:51:54 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_71128f25-a2b3-49fd-b843-86663c980811\temp.data\application.log   (LoggingInitialization.java:56) 
+00:51:54 DEBUG Fri Dec 11 00:51:54 JST 2026
+***** STARTING Test: AddressIndexMapWithRemovedRangesTest - testGetAddressSet *****   (AbstractGenericTest.java:121) 
+00:51:54 DEBUG 	✓ PASSED Test: AddressIndexMapWithRemovedRangesTest - testGetAddressSet ✓	   (AbstractGenericTest.java:121) 
+00:51:54 DEBUG Fri Dec 11 00:51:54 JST 2026
+***** STARTING Test: AddressIndexMapWithRemovedRangesTest - testReset *****   (AbstractGenericTest.java:121) 
+00:51:54 DEBUG 	✓ PASSED Test: AddressIndexMapWithRemovedRangesTest - testReset ✓	   (AbstractGenericTest.java:121) 
+00:51:54 DEBUG Fri Dec 11 00:51:54 JST 2026
+***** STARTING Test: AddressIndexMapWithRemovedRangesTest - testSizeAfterRemove *****   (AbstractGenericTest.java:121) 
+00:51:54 DEBUG 	✓ PASSED Test: AddressIndexMapWithRemovedRangesTest - testSizeAfterRemove ✓	   (AbstractGenericTest.java:121) 
+00:51:55 DEBUG Fri Dec 11 00:51:55 JST 2026
+***** STARTING Test: AddressIndexMapWithRemovedRangesTest - testIndexMappingAfterRemove *****   (AbstractGenericTest.java:121) 
+00:51:55 DEBUG 	✓ PASSED Test: AddressIndexMapWithRemovedRangesTest - testIndexMappingAfterRemove ✓	   (AbstractGenericTest.java:121) 
+00:51:55 DEBUG Fri Dec 11 00:51:55 JST 2026
+***** STARTING Test: AddressIndexMapWithRemovedRangesTest - testGapAddressWithRemovedRange *****   (AbstractGenericTest.java:121) 
+00:51:55 DEBUG 	✓ PASSED Test: AddressIndexMapWithRemovedRangesTest - testGapAddressWithRemovedRange ✓	   (AbstractGenericTest.java:121) 
+00:51:55 DEBUG Fri Dec 11 00:51:55 JST 2026
+***** STARTING Test: AddressIndexMapWithRemovedRangesTest - testGetMinimumViewableGapSize *****   (AbstractGenericTest.java:121) 
+00:51:55 DEBUG 	✓ PASSED Test: AddressIndexMapWithRemovedRangesTest - testGetMinimumViewableGapSize ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

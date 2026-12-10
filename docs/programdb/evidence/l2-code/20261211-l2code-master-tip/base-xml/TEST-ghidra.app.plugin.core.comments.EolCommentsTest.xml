@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.comments.EolCommentsTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:51:56.714Z" hostname="WZQ" time="6.194">
+  <properties/>
+  <testcase name="testAutoPossiblePointerEOL" classname="ghidra.app.plugin.core.comments.EolCommentsTest" time="5.224"/>
+  <testcase name="testReferenceToStringData" classname="ghidra.app.plugin.core.comments.EolCommentsTest" time="0.249"/>
+  <testcase name="testReferenceToFunction_DontShowAutomaticFunctions" classname="ghidra.app.plugin.core.comments.EolCommentsTest" time="0.144"/>
+  <testcase name="testReferenceToOffcutStringData" classname="ghidra.app.plugin.core.comments.EolCommentsTest" time="0.141"/>
+  <testcase name="testReferenceToFunction_ShowAutomaticFunctions" classname="ghidra.app.plugin.core.comments.EolCommentsTest" time="0.145"/>
+  <testcase name="testReferenceToFunction_ShowAutomaticFunctionsOff" classname="ghidra.app.plugin.core.comments.EolCommentsTest" time="0.142"/>
+  <testcase name="testReferenceToOffcutStringData_UseAbbreviatedCommentOption" classname="ghidra.app.plugin.core.comments.EolCommentsTest" time="0.141"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8c78cd4a-7bc7-46e0-bbfa-c53fc38a8245\temp.data
+00:51:57 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:51:57 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8c78cd4a-7bc7-46e0-bbfa-c53fc38a8245\temp.data\application.log   (LoggingInitialization.java:56) 
+00:51:57 DEBUG Fri Dec 11 00:51:57 JST 2026
+***** STARTING Test: EolCommentsTest - testAutoPossiblePointerEOL *****   (AbstractGenericTest.java:121) 
+00:51:59 DEBUG Initialize Language 167ms (52ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+00:52:00 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:52:00 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:52:00 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:52:00 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:52:01 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:52:01 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:52:01 DEBUG 	✓ PASSED Test: EolCommentsTest - testAutoPossiblePointerEOL ✓	   (AbstractGenericTest.java:121) 
+00:52:01 DEBUG Fri Dec 11 00:52:01 JST 2026
+***** STARTING Test: EolCommentsTest - testReferenceToStringData *****   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG 	✓ PASSED Test: EolCommentsTest - testReferenceToStringData ✓	   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG Fri Dec 11 00:52:02 JST 2026
+***** STARTING Test: EolCommentsTest - testReferenceToFunction_DontShowAutomaticFunctions *****   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG 	✓ PASSED Test: EolCommentsTest - testReferenceToFunction_DontShowAutomaticFunctions ✓	   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG Fri Dec 11 00:52:02 JST 2026
+***** STARTING Test: EolCommentsTest - testReferenceToOffcutStringData *****   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG 	✓ PASSED Test: EolCommentsTest - testReferenceToOffcutStringData ✓	   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG Fri Dec 11 00:52:02 JST 2026
+***** STARTING Test: EolCommentsTest - testReferenceToFunction_ShowAutomaticFunctions *****   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG 	✓ PASSED Test: EolCommentsTest - testReferenceToFunction_ShowAutomaticFunctions ✓	   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG Fri Dec 11 00:52:02 JST 2026
+***** STARTING Test: EolCommentsTest - testReferenceToFunction_ShowAutomaticFunctionsOff *****   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG 	✓ PASSED Test: EolCommentsTest - testReferenceToFunction_ShowAutomaticFunctionsOff ✓	   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG Fri Dec 11 00:52:02 JST 2026
+***** STARTING Test: EolCommentsTest - testReferenceToOffcutStringData_UseAbbreviatedCommentOption *****   (AbstractGenericTest.java:121) 
+00:52:02 DEBUG 	✓ PASSED Test: EolCommentsTest - testReferenceToOffcutStringData_UseAbbreviatedCommentOption ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

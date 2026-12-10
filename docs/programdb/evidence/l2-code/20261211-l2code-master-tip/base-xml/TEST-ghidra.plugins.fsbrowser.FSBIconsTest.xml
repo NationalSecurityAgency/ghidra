@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.plugins.fsbrowser.FSBIconsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:00:42.394Z" hostname="WZQ" time="2.52">
+  <properties/>
+  <testcase name="testGetSubstringIcon" classname="ghidra.plugins.fsbrowser.FSBIconsTest" time="1.904"/>
+  <testcase name="testImageManagerLoadedIconResources" classname="ghidra.plugins.fsbrowser.FSBIconsTest" time="0.157"/>
+  <testcase name="testGetIcon" classname="ghidra.plugins.fsbrowser.FSBIconsTest" time="0.152"/>
+  <testcase name="testNoMatch" classname="ghidra.plugins.fsbrowser.FSBIconsTest" time="0.147"/>
+  <testcase name="testGetOverlayIcon" classname="ghidra.plugins.fsbrowser.FSBIconsTest" time="0.149"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_bb96767f-3654-4fbd-9879-cc007ed56a40\temp.data
+01:00:43 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:00:43 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_bb96767f-3654-4fbd-9879-cc007ed56a40\temp.data\application.log   (LoggingInitialization.java:56) 
+01:00:43 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_bb96767f-3654-4fbd-9879-cc007ed56a40\temp.data\preferences   (Preferences.java:122) 
+01:00:44 DEBUG Fri Dec 11 01:00:44 JST 2026
+***** STARTING Test: FSBIconsTest - testGetSubstringIcon *****   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG 	✓ PASSED Test: FSBIconsTest - testGetSubstringIcon ✓	   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG Fri Dec 11 01:00:44 JST 2026
+***** STARTING Test: FSBIconsTest - testImageManagerLoadedIconResources *****   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG 	✓ PASSED Test: FSBIconsTest - testImageManagerLoadedIconResources ✓	   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG Fri Dec 11 01:00:44 JST 2026
+***** STARTING Test: FSBIconsTest - testGetIcon *****   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG 	✓ PASSED Test: FSBIconsTest - testGetIcon ✓	   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG Fri Dec 11 01:00:44 JST 2026
+***** STARTING Test: FSBIconsTest - testNoMatch *****   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG 	✓ PASSED Test: FSBIconsTest - testNoMatch ✓	   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG Fri Dec 11 01:00:44 JST 2026
+***** STARTING Test: FSBIconsTest - testGetOverlayIcon *****   (AbstractGenericTest.java:121) 
+01:00:44 DEBUG 	✓ PASSED Test: FSBIconsTest - testGetOverlayIcon ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

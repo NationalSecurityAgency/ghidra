@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.data.StructureLittleEndianBitFieldTest" tests="47" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:03:37.367Z" hostname="WZQ" time="9.564">
+  <properties/>
+  <testcase name="testStructureBitFieldsB1Flex" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="2.596"/>
+  <testcase name="testStructureBitFieldsB1p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.161"/>
+  <testcase name="testStructureBitFieldsB1p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.153"/>
+  <testcase name="testStructureBitFieldsB2p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.15"/>
+  <testcase name="testStructureBitFieldsB2p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsB3p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.146"/>
+  <testcase name="testStructureBitFieldsB3p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.16"/>
+  <testcase name="testStructureBitFieldsB4p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsS1p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.147"/>
+  <testcase name="testStructureBitFieldsS1p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.149"/>
+  <testcase name="testStructureBitFieldsS2p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.151"/>
+  <testcase name="testStructureBitFieldsS2p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.147"/>
+  <testcase name="testStructureBitFieldsZ1p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.15"/>
+  <testcase name="testStructureBitFieldsZ1p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.148"/>
+  <testcase name="testStructureBitFieldsZ2p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsZ2p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.154"/>
+  <testcase name="testStructureBitFieldsZ3p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.145"/>
+  <testcase name="testStructureBitFieldsZ3p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.152"/>
+  <testcase name="testStructureBitFieldsZ4p1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.147"/>
+  <testcase name="testStructureBitFieldsZ4p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFieldsZ5p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.145"/>
+  <testcase name="testStructureBitFieldsZ5p4" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.152"/>
+  <testcase name="testStructureBitFieldsA1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsA2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.148"/>
+  <testcase name="testStructureBitFieldsA3" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.147"/>
+  <testcase name="testStructureBitFieldsB1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.149"/>
+  <testcase name="testStructureBitFieldsB2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.151"/>
+  <testcase name="testStructureBitFieldsB3" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.149"/>
+  <testcase name="testStructureBitFieldsS1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.148"/>
+  <testcase name="testStructureBitFieldsT1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.148"/>
+  <testcase name="testStructureBitFieldsT2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.147"/>
+  <testcase name="testStructureBitFieldsZ1" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.215"/>
+  <testcase name="testStructureBitFieldsZ2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.147"/>
+  <testcase name="testStructureBitFieldsZ3" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.147"/>
+  <testcase name="testStructureBitFieldsZ4" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.148"/>
+  <testcase name="testStructureBitFieldsZ5" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.143"/>
+  <testcase name="testStructureBitFieldsZ6" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.15"/>
+  <testcase name="testStructureBitFieldsZ1p2x" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.144"/>
+  <testcase name="testStructureBitFieldsZ3p1T" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.148"/>
+  <testcase name="testStructureBitFields_x1p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.146"/>
+  <testcase name="testStructureBitFields_x1p4" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.15"/>
+  <testcase name="testStructureBitFields_x2p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.151"/>
+  <testcase name="testStructureBitFields_x2p4" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.143"/>
+  <testcase name="testStructureBitFields_x3p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.143"/>
+  <testcase name="testStructureBitFields_x3p4" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.15"/>
+  <testcase name="testStructureBitFields_x4p2" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.151"/>
+  <testcase name="testStructureBitFields_x4p4" classname="ghidra.program.model.data.StructureLittleEndianBitFieldTest" time="0.152"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d9b851a6-9fdd-44d0-a086-c696c42f1976\temp.data
+01:03:38 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:03:38 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d9b851a6-9fdd-44d0-a086-c696c42f1976\temp.data\application.log   (LoggingInitialization.java:56) 
+01:03:38 DEBUG Fri Dec 11 01:03:38 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1Flex *****   (AbstractGenericTest.java:121) 
+01:03:38 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:03:38 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:03:38 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+01:03:39 INFO  Parsing data types from ghidra/app/util/cparser/bitfields.h   (AbstractCompositeTest.java:53) 
+01:03:39 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1Flex ✓	   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG Fri Dec 11 01:03:40 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1p1 *****   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG Fri Dec 11 01:03:40 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1p2 *****   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG Fri Dec 11 01:03:40 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB2p1 *****   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB2p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG Fri Dec 11 01:03:40 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB2p2 *****   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB2p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG Fri Dec 11 01:03:40 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB3p1 *****   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB3p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG Fri Dec 11 01:03:40 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB3p2 *****   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB3p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:40 DEBUG Fri Dec 11 01:03:40 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB4p2 *****   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB4p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG Fri Dec 11 01:03:41 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS1p1 *****   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS1p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG Fri Dec 11 01:03:41 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS1p2 *****   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS1p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG Fri Dec 11 01:03:41 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS2p1 *****   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS2p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG Fri Dec 11 01:03:41 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS2p2 *****   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS2p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG Fri Dec 11 01:03:41 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1p1 *****   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG Fri Dec 11 01:03:41 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1p2 *****   (AbstractGenericTest.java:121) 
+01:03:41 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG Fri Dec 11 01:03:42 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ2p1 *****   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ2p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG Fri Dec 11 01:03:42 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ2p2 *****   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ2p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG Fri Dec 11 01:03:42 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3p1 *****   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG Fri Dec 11 01:03:42 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3p2 *****   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG Fri Dec 11 01:03:42 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ4p1 *****   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ4p1 ✓	   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG Fri Dec 11 01:03:42 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ4p2 *****   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ4p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:42 DEBUG Fri Dec 11 01:03:42 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ5p2 *****   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ5p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG Fri Dec 11 01:03:43 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ5p4 *****   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ5p4 ✓	   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG Fri Dec 11 01:03:43 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsA1 *****   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsA1 ✓	   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG Fri Dec 11 01:03:43 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsA2 *****   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsA2 ✓	   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG Fri Dec 11 01:03:43 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsA3 *****   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsA3 ✓	   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG Fri Dec 11 01:03:43 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1 *****   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB1 ✓	   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG Fri Dec 11 01:03:43 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB2 *****   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB2 ✓	   (AbstractGenericTest.java:121) 
+01:03:43 DEBUG Fri Dec 11 01:03:43 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB3 *****   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsB3 ✓	   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG Fri Dec 11 01:03:44 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS1 *****   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsS1 ✓	   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG Fri Dec 11 01:03:44 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsT1 *****   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsT1 ✓	   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG Fri Dec 11 01:03:44 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsT2 *****   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsT2 ✓	   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG Fri Dec 11 01:03:44 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1 *****   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1 ✓	   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG Fri Dec 11 01:03:44 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ2 *****   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ2 ✓	   (AbstractGenericTest.java:121) 
+01:03:44 DEBUG Fri Dec 11 01:03:44 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3 *****   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3 ✓	   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG Fri Dec 11 01:03:45 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ4 *****   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ4 ✓	   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG Fri Dec 11 01:03:45 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ5 *****   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ5 ✓	   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG Fri Dec 11 01:03:45 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ6 *****   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ6 ✓	   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG Fri Dec 11 01:03:45 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1p2x *****   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ1p2x ✓	   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG Fri Dec 11 01:03:45 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3p1T *****   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFieldsZ3p1T ✓	   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG Fri Dec 11 01:03:45 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x1p2 *****   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x1p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:45 DEBUG Fri Dec 11 01:03:45 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x1p4 *****   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x1p4 ✓	   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG Fri Dec 11 01:03:46 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x2p2 *****   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x2p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG Fri Dec 11 01:03:46 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x2p4 *****   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x2p4 ✓	   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG Fri Dec 11 01:03:46 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x3p2 *****   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x3p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG Fri Dec 11 01:03:46 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x3p4 *****   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x3p4 ✓	   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG Fri Dec 11 01:03:46 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x4p2 *****   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x4p2 ✓	   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG Fri Dec 11 01:03:46 JST 2026
+***** STARTING Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x4p4 *****   (AbstractGenericTest.java:121) 
+01:03:46 DEBUG 	✓ PASSED Test: StructureLittleEndianBitFieldTest - testStructureBitFields_x4p4 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

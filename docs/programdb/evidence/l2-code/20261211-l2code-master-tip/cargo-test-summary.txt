@@ -1,0 +1,13 @@
+cargo test --offline (native/ghidra-native), 2026-12-11, on l2/code @ 8458e8f31c
+running 522 tests -> 522 passed; 0 failed
+running 0 tests   -> 0 passed; 0 failed
+running 1 test    -> 1 passed; 0 failed
+running 8 tests   -> 8 passed; 0 failed
+running 2 tests   -> 2 passed; 0 failed
+running 1 test    -> 1 passed; 0 failed
+running 11 tests  -> 11 passed; 0 failed
+running 2 tests   -> 2 passed; 0 failed
+running 9 tests   -> 9 passed; 0 failed
+running 1 test    -> 1 passed; 0 failed
+doc-tests         -> 0 passed; 0 failed
+total: 557 passed / 0 failed

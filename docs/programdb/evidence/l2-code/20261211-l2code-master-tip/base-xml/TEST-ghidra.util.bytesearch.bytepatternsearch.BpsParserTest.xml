@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:05:29.490Z" hostname="WZQ" time="2.214">
+  <properties/>
+  <testcase name="testSearchTypeObjectGeneration" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.993"/>
+  <testcase name="testPatternLinkBacktoParentSearchItem" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.165"/>
+  <testcase name="testProvidedSamplePatternFile" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.151"/>
+  <testcase name="testVerifyBytesParsedAccordingToXmlDataType" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.149"/>
+  <testcase name="testParserLoadXml" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.143"/>
+  <testcase name="testMultiCollectionParse" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.144"/>
+  <testcase name="testByteTagsConvertedToAttributesToFitLegacyObject" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.143"/>
+  <testcase name="testAdditionalAttributesOnSearchandSearchItems" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.147"/>
+  <testcase name="testParsingErrorHandler" classname="ghidra.util.bytesearch.bytepatternsearch.BpsParserTest" time="0.168"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_e1fa42eb-a6ad-4aa9-ba80-a023dd2ac2b1\temp.data
+01:05:30 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:05:30 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_e1fa42eb-a6ad-4aa9-ba80-a023dd2ac2b1\temp.data\application.log   (LoggingInitialization.java:56) 
+01:05:30 DEBUG Fri Dec 11 01:05:30 JST 2026
+***** STARTING Test: BpsParserTest - testSearchTypeObjectGeneration *****   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG 	✓ PASSED Test: BpsParserTest - testSearchTypeObjectGeneration ✓	   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG Fri Dec 11 01:05:30 JST 2026
+***** STARTING Test: BpsParserTest - testPatternLinkBacktoParentSearchItem *****   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG 	✓ PASSED Test: BpsParserTest - testPatternLinkBacktoParentSearchItem ✓	   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG Fri Dec 11 01:05:30 JST 2026
+***** STARTING Test: BpsParserTest - testProvidedSamplePatternFile *****   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG 	✓ PASSED Test: BpsParserTest - testProvidedSamplePatternFile ✓	   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG Fri Dec 11 01:05:30 JST 2026
+***** STARTING Test: BpsParserTest - testVerifyBytesParsedAccordingToXmlDataType *****   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG 	✓ PASSED Test: BpsParserTest - testVerifyBytesParsedAccordingToXmlDataType ✓	   (AbstractGenericTest.java:121) 
+01:05:30 DEBUG Fri Dec 11 01:05:30 JST 2026
+***** STARTING Test: BpsParserTest - testParserLoadXml *****   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG 	✓ PASSED Test: BpsParserTest - testParserLoadXml ✓	   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG Fri Dec 11 01:05:31 JST 2026
+***** STARTING Test: BpsParserTest - testMultiCollectionParse *****   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG 	✓ PASSED Test: BpsParserTest - testMultiCollectionParse ✓	   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG Fri Dec 11 01:05:31 JST 2026
+***** STARTING Test: BpsParserTest - testByteTagsConvertedToAttributesToFitLegacyObject *****   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG 	✓ PASSED Test: BpsParserTest - testByteTagsConvertedToAttributesToFitLegacyObject ✓	   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG Fri Dec 11 01:05:31 JST 2026
+***** STARTING Test: BpsParserTest - testAdditionalAttributesOnSearchandSearchItems *****   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG 	✓ PASSED Test: BpsParserTest - testAdditionalAttributesOnSearchandSearchItems ✓	   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG Fri Dec 11 01:05:31 JST 2026
+***** STARTING Test: BpsParserTest - testParsingErrorHandler *****   (AbstractGenericTest.java:121) 
+01:05:31 DEBUG 	✓ PASSED Test: BpsParserTest - testParsingErrorHandler ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
