@@ -2695,3 +2695,82 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 master `decision-log.md` 的 **DA90 已被占用**：`LS-2` 收窄范围后立项（`master@24e4a748e8`，本分支尚未合入）。
 因此本分支登记册里的 DA90 / DA91 / DA92 在合入 master 时按本条与 `DA92` 的改号约定顺延为
 **DA91 / DA92 / DA93**；跨分支引用一律用 master 号，引用分支条目时写明「分支本地号 → master 号」。
+
+## DA-待定 `l2/code`：code-M2 关账 —— 写路径早在 `Table`，本片只交证据与门禁（2026-12-10）
+
+**日期**：2026-12-10　**裁决人**：本会话（用户指示「继续 Task 6」）
+**状态**：已落库。DA 号按 `STAGE-INDEX.md:225`「DA 编号只在 master 上分配」留 `DA-待定`，合 master 时发号
+（master 现有最高 `DA101`，本条应为 `DA102`）。
+
+### 一、裁了什么
+
+`LS-2` 的 M2（写）**关账**，结论是：**写路径不需要新建，它早在 code 切片之前就已经下沉**。
+本片对 M2 的交付是证据与门禁，不是代码。
+
+原计划的 M2（`design/l2-slice-code-design.md` §3.3 的 M2 行、`plans/2026-12-09-ls2-code-m2-writes.md`）
+有两个前提，都被实测推翻：
+
+| 原前提 | 实测 | 处置 |
+|---|---|---|
+| 「三主表写入仍由 Java 编码后直接落盘，需把写路径下沉到 kernel」 | `Table.putRecord`（`Ghidra/Framework/DB/src/main/java/db/Table.java:1292-1310`）自 `003895bcc9`（2026-11-29，master 祖先）起就分派到 `putNativeRecord`（`:1322`）→ `gn_table_put`；`deleteRecord`（`:1460`）→ `deleteNativeRecord`（`:1521`）→ `gn_table_delete` | Task 1/2/3 **整笔回退**（`f3dd33ce96` 撤销 `aa077b36d6` + `40d3a71fe0`） |
+| 「操作序列含中间 checkpoint/undo 的 `.gbf` 逐字节一致」可作判据 | DA27 §4 已永久废弃：同一 `db.1.gbf` 纯 Java 两次运行差 **27,387 B**（首差偏移 8，`fileId`），Java vs native 差 **19,302 B** | Task 4 **取消**，判据改为语义视图等价 |
+
+### 二、为什么回退而不是「顺手接上」
+
+若照原计划接线，会同时违反三条既有裁定：
+
+1. **§4.3 禁止第二份存储语义**：native 开启时壳里仍有独立的行编码与写入路径。
+2. **账目失真**：`putNativeRecord` 在 `:1344-1355` 维护 `rootBufferId` / `recordCount` / `maximumKey`；
+   adapter 侧写完不更新这三笔，Java 侧立即错。
+3. **ABI 冗余**：`gn_table_put` 的 `body` 是 `const uint8_t *` 不透明字节，内核**从不解释行体**
+   （`ffi_table.rs` 的 `gn_table_put` 只校验长度/空指针后转 `table::put_body`）⇒ `gn_code_*_put`
+   只能是 `gn_table_put` 的薄包装，多一层跨界而无收益。
+
+### 三、M2 的实际交付
+
+1. **语义视图等价证据**（Task 5，`fd1f6c3c70`）：`-noanalysis` 下的确定性变更工作负载
+   （`Ghidra/Framework/DB/ghidra_scripts/CodeMutationDriver.java`），三表四腿 12 个摘要全同：
+   `Instructions` 28 行 `56dc2b6ec7e1972f`、`Data` 45,907 行 `e2a810efe8a9d91f`、
+   `Comments` 4,401 行 `037eac2ba3e858d6`。证据 `evidence/l2-code/20261210-code-mutation/`。
+2. **路径证据**（防假绿，同一条证据里）：OFF 腿 `javaPoints=116,957 / nativePoints=0`；
+   ON 腿 `javaPoints=0 / nativePoints=136,203 / nativeRows=45,964`。两腿走完全不同的代码路径而摘要相同，
+   「SAME」才有意义。
+3. **静态门禁从 6 项扩到 10 项**（Task 6），四项新增从**两个方向**钉住上面的裁定：
+   - `table-put-routes-to-native` / `table-delete-routes-to-native`：路由必须仍在（防绕开）；
+   - `code-no-write-exports`：头与 `ffi_code.rs` 两侧 `gn_code_*_put/delete` 计数**都必须为 0**
+     （断言为零而非断言相等——「两边一起长 6 个」也能通过相等判据）；
+   - `native-adapter-no-write-api`：`NativeCodeAdapter` 不得长出写方法（防第二路径回潮）。
+   四项**都做过变异体红测**，不是只跑一次绿。
+4. **片设计新增 §3.4**：把「写路径早已在 `Table`」「`.gbf` 字节相等不可作判据」「判据必须带路径证据」
+   「静态门禁钉住方向」四条写成后来者不必重走的路标；§3.3 的 M2 行标注「两处已推翻，见 §3.4」。
+
+### 四、红测中修掉门禁自身的两个假绿（这条比结果更重要）
+
+- **`Test-Route` 的 40 行窗口匹配到了方法定义**：`private void putNativeRecord(TableStorage storage, DBRecord record)`
+  就在 `putRecord` 下方约 20 行处，所以删掉调用 `putNativeRecord(storage, record);` 后，
+  正则 `putNativeRecord\(` 仍然命中定义，检查**照样 PASS**。改成只匹配调用形态
+  `putNativeRecord\(storage,\s*record\)` 后，R1/R2 才真的变红。
+- **R4 首版变异体叫 `deleteRecordStub`**，而正则要求 `deleteRecord` 紧跟 `(`，所以没匹配上，
+  检查 PASS。改用真实签名 `deleteRecord(long key)` 后 FAIL。
+
+两个缺陷是同一类：**判据写出来了，但它测量的不是我以为的东西**。这也解释了为什么「红测」必须用
+真实形态的变异体，而不能只用一个「看起来会破坏条件」的改动。
+
+### 五、M2 出口四条验收的落点
+
+| 验收 | 落点 |
+|---|---|
+| 1. Task 1–6 全绿 | Task 1–3 作废、Task 4 取消、Task 5–6 完成（作废/取消本身是裁定结果，不是未完成） |
+| 2. ON 走 kernel / OFF 走 Java | Task 5 的 `COUNTERS`；另有 `db.NativeCodeViewTest` 的 `putRecord` 后由内核 `gn_code_*` 读回（10/10，`requireNative=true`） |
+| 3. 语义视图等价 | Task 5：三表 12 个摘要观测全同 |
+| 4. 回退演练 | 同一份证据的 OFF 腿（`javaPoints=116,957 / nativePoints=0`，摘要与 ON 相同） |
+
+### 六、不改变什么
+
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）；
+  `git diff` 里这三个文件零改动。
+- 不改 `STAGE-INDEX.md` 状态单元格（Global Constraint 2：状态列只在 master 改）。
+- 不动 `l2/mem` 树。
+- **不宣称 code 片完成**：片设计 §3.3 写明「片不算完成直到 code-M3」，M3（表所有权、行编解码归内核、
+  地址键编码）尚未开始，也没有计划。M3 若要做行所有权，回退掉的 `aa077b36d6`（三个 `encode_*` 行编码器）
+  的价值需重新评估——当时判定「为第二写路径服务」，但 M3 的行编解码是另一回事，不能沿用「已作废」的结论。

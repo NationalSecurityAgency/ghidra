@@ -96,6 +96,74 @@ $tasks = @(Select-String -Path $plan -Pattern '### Task (1[0-2]|[1-9]):')
 if ($tasks.Count -ge 10) { Pass 'plan-task-index' ("{0} tasks" -f $tasks.Count) }
 else { Fail 'plan-task-index' ("{0} tasks" -f $tasks.Count) }
 
+# 6. The M2 write path belongs to `Table`, and it must stay there.
+#
+# `Table.putRecord`/`deleteRecord` already route to the native storage when one
+# is bound (`putNativeRecord` / `deleteNativeRecord`); that routing predates the
+# code slice (003895bcc9, 2026-11-29). It is the ONLY write path: the native
+# record write goes through `gn_table_put`/`gn_table_delete`, and `Table` keeps
+# `rootBufferId` / `recordCount` / `maximumKey` in step with the result.
+#
+# M2 originally planned six `gn_code_*_put/delete` exports plus Java-side encode
+# helpers, i.e. a SECOND write path that would leave that ledger stale and put
+# storage semantics back in the shell while native is on. It was reverted in
+# f3dd33ce96. The three checks below pin the outcome, in both directions:
+# the routing must still be present, and no second path may reappear.
+function Test-Route([string]$file, [string]$signature, [string]$target, [string]$label) {
+    $lines = @(Get-Content -Path $file)
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match $signature) { $start = $i; break }
+    }
+    if ($start -lt 0) {
+        Fail $label ("{0} not found in {1}" -f $signature, (Split-Path $file -Leaf))
+        return
+    }
+    # The dispatch sits in the first few statements of the body, before any
+    # comment block of the fallback branch; 40 lines is generous but bounded.
+    #
+    # The pattern must match the CALL, not the private method's declaration:
+    # `putNativeRecord` is defined ~20 lines below `putRecord`, inside this very
+    # window, so a bare `putNativeRecord\(` matches even after the call is
+    # deleted. (First version of this check did exactly that and stayed green on
+    # a mutated file.) The argument list disambiguates: the declaration takes
+    # `(TableStorage storage, DBRecord record)`, the call takes `(storage, record)`.
+    $end = [Math]::Min($start + 40, $lines.Count - 1)
+    $body = $lines[$start..$end] -join "`n"
+    if ($body -match $target) { Pass $label }
+    else { Fail $label ("{0} does not route to {1}" -f $signature, $target) }
+}
+
+$table = Join-Path $Repo 'Ghidra\Framework\DB\src\main\java\db\Table.java'
+Test-Route $table 'public\s+void\s+putRecord\(DBRecord\s+record\)' `
+    'putNativeRecord\(storage,\s*record\)' 'table-put-routes-to-native'
+Test-Route $table 'public\s+boolean\s+deleteRecord\(long\s+key\)' `
+    'deleteNativeRecord\(storage,\s*key\)' 'table-delete-routes-to-native'
+
+# 7. No code-layer write exports: the record write is the table write.
+#
+# Checked on both sides of the boundary. A `gn_code_*_put/delete` in the header
+# without a Rust export (or the reverse) is exactly the half-landed state the
+# revert had to clean up, so both counts are asserted to be zero rather than
+# merely equal.
+$codeWritesHeader = @(Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]*(put|delete)\s*\(')
+$codeWritesRust = @(Select-String -Path $ffi -Pattern 'pub\s+extern\s+"C"\s+fn\s+gn_code_[a-z0-9_]*(put|delete)')
+if (($codeWritesHeader.Count -eq 0) -and ($codeWritesRust.Count -eq 0)) {
+    Pass 'code-no-write-exports' 'record writes go through gn_table_put/gn_table_delete'
+}
+else {
+    Fail 'code-no-write-exports' ("header={0} rust={1}" -f $codeWritesHeader.Count, $codeWritesRust.Count)
+}
+
+# 8. The native adapter carries no write API of its own.
+#
+# `NativeCodeAdapter` is a read projection. If it grows `putRecord` /
+# `deleteRecord` / `createRecord` (or calls a code-layer write export), the
+# second write path is back.
+$adapterWrites = @(Select-String -Path $adapter -Pattern '\b(putRecord|deleteRecord|createRecord)\s*\(|gn_code_[a-z0-9_]*(put|delete)')
+if ($adapterWrites.Count -eq 0) { Pass 'native-adapter-no-write-api' }
+else { Fail 'native-adapter-no-write-api' ("{0} hit(s)" -f $adapterWrites.Count) }
+
 if ($failed -eq 0) {
     Write-Output 'RESULT PASS'
     exit 0

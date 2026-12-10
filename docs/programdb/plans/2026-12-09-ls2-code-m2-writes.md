@@ -1,6 +1,6 @@
 # `LS-2` code-M2：三主表写路径下沉（计划）
 
-状态：**Task 1–3 已回退作废，Task 4 已取消，Task 5 已完成（2026-12-10）**；仅余 Task 6。范围按 master `DA90`（2026-12-09）收窄。上游：`design/l2-slice-code.md`（§0 收窄裁定、§4 判据、§5 停车）、
+状态：**Task 1–4 已作废/取消，Task 5–6 已完成（2026-12-10）；M2 关账**。范围按 master `DA90`（2026-12-09）收窄。上游：`design/l2-slice-code.md`（§0 收窄裁定、§4 判据、§5 停车）、
 `design/l2-slice-code-design.md`（本片设计）、`plans/2026-12-07-ls2-code-m1.md`（M1 只读投影，已落地并复核）。
 
 > **2026-12-10 作废说明（先读这段，下面 Task 1/2/3 的原文保留作为教训）。**
@@ -120,11 +120,29 @@
 每一层 native 静默关闭。第一版「两腿摘要相同」正是这样产生的假绿。
 凡走 headless 的手工验证都必须带 `COUNTERS` 这类路径证据，不能只看摘要相等。
 
-### Task 6：门禁扩展与文档
+### Task 6：门禁扩展与文档 —— **已完成（2026-12-10）**
 
-- `verify-code-m1.ps1` → 追加 M2 项（写导出数与头一致、无 `DBRecord` 直写回潮）。
-- 文档：片设计补 M2 小节，master 记 DA（写路径关账）。
-- 验收：门禁 RESULT PASS。
+- `verify-code-m1.ps1` 追加四项（不是原计划的两项，理由见下）：
+  - `table-put-routes-to-native` / `table-delete-routes-to-native`：`Table.putRecord` / `deleteRecord`
+    必须仍然分派到 `putNativeRecord` / `deleteNativeRecord`。这一半防的是「写路由被悄悄绕开」。
+  - `code-no-write-exports`：头文件与 `ffi_code.rs` 两侧的 `gn_code_*_put/delete` 计数都必须为 **0**
+    （断言为零而不是断言相等——半边落地正是回退时要清理的状态）。
+  - `native-adapter-no-write-api`：`NativeCodeAdapter` 不得长出 `putRecord`/`deleteRecord`/`createRecord`。
+    这一半防的是「第二写路径回潮」。
+  - 原计划的「写导出数与头一致」被 `code-no-write-exports` 取代：M2 裁定后正确的数字是 0，
+    比对「声明数 == 导出数」在两边都是 0 时也通过，但拦不住「两边一起长了 6 个」。
+- **四项都做过红测**（变异体破坏 → FAIL → `git checkout` 还原），不是只跑一次绿：
+  R1 删 `putRecord` 的 `putNativeRecord(storage, record);` → FAIL；R2 删 `deleteRecord` 的
+  `return deleteNativeRecord(storage, key);` → FAIL；R3a 头文件单加 `gn_code_inst_put` → FAIL（header=1 rust=0）；
+  R3b Rust 单加 `gn_code_inst_delete` → FAIL（header=0 rust=1）；R4 adapter 加 `deleteRecord(long)` → FAIL。
+- **红测过程中修掉门禁自身两个缺陷**（都是「检查看着对、实际是假绿」）：
+  ① `Test-Route` 的 40 行窗口把下方 `private void putNativeRecord(TableStorage storage, DBRecord record)`
+  的**方法定义**也匹配了，删掉调用后仍然 PASS —— 改成只匹配调用形态 `putNativeRecord\(storage,\s*record\)`；
+  ② R4 首版变异体叫 `deleteRecordStub`，正则要求 `deleteRecord` 紧跟 `(`，没匹配上 —— 改用真实签名重测。
+- 文档：片设计 `l2-slice-code-design.md` 新增 **§3.4**（M2 裁定：写路径早已在 `Table`、`.gbf` 字节相等不可作判据、
+  判据必须带路径证据、静态门禁钉住方向），并在 §3.3 的 M2 行标注「两处已推翻，见 §3.4」。
+- master 记 DA：本分支按「DA 编号只在 master 分配」留 `DA-待定`，合 master 时发号。
+- 验收：门禁 `RESULT PASS`，10 项全绿。
 
 ## 4. 验收（M2 出口）
 
@@ -141,10 +159,16 @@
 
 ## 6. 当前状态
 
-- M1（只读投影）：**已落地并复核**（`:DB:test` 11/11、`:Base:test` 9/9、静态门禁 6/6，master DA90 §四）。
+- M1（只读投影）：**已落地并复核**（`:DB:test` 11/11、`:Base:test` 9/9，master DA90 §四；静态门禁当时 6 项，现已扩到 10 项）。
 - M2：**Task 1–3 已作废并回退**（2026-12-10，见文件头「作废说明」）。`aa077b36d6` 与 `40d3a71fe0` 两笔已撤销，
   原因不是实现有缺陷，而是计划前提与既有代码冲突——写路径早已经 `Table.putRecord` → `gn_table_put` 下沉。
 - M2 剩余有效部分：**Task 4 已取消**（两形态均不成立，见上），**Task 5 已完成**（2026-12-10，
-  三表语义视图 ON/OFF 逐位相同，带 `COUNTERS` 路径证据）。Task 6（门禁扩展与文档）待做。
+  三表语义视图 ON/OFF 逐位相同，带 `COUNTERS` 路径证据），**Task 6 已完成**（2026-12-10，
+  门禁扩到 10 项且四项经变异体红测，片设计补 §3.4）。
+- **M2 关账**：写路径的结论是「既有路由已经够用，不需要新增导出」。本片对 M2 的贡献是
+  证据与门禁，不是代码。M2 出口四条验收的落点：① Task 1–6 —— 1–4 作废/取消、5–6 完成；
+  ② ON 走 kernel —— Task 5 的 `COUNTERS`（`nativePoints=136,203 / javaPoints=0`）+
+  `NativeCodeViewTest` 的 `putRecord` 后内核读回；③ 语义视图等价 —— Task 5（三表 12 个摘要全同）；
+  ④ 回退演练 —— 同一份 Task 5 证据的 OFF 腿（`javaPoints=116,957 / nativePoints=0`，摘要与 ON 相同）。
 - Task 5 的教训：`build/resources/main` 下的 build-id 残留会跨构建存活，使 headless 静默降级到
   Java 路径而不报错。任何「两腿摘要相同」的结论都必须附路径证据。

@@ -83,8 +83,9 @@
 
 1. 代码三表的**写入**经内核后，程序的语义视图与 Java 路径逐位一致，包括我们新建、
    修改、删除、以及回滚留下的那几行。
-2. `M2` 的写路径因此可以立起来：`Instructions` / `Data` / `Comments` 的 `put` / `delete`
-   下沉不改变可观察行为。
+2. `Instructions` / `Data` / `Comments` 的 `put` / `delete` **已经在**内核里
+   （`Table.putRecord` → `putNativeRecord` → `gn_table_put`，见片设计 §3.4），本证据证明的是
+   这条既有路径不改变可观察行为——所以 `M2` 不需要新增第二写路径，就此关账。
 3. 本证据**不覆盖**：整库字节相等（DA27 已永久废弃）、全分析场景（顺序敏感，
    ON 在 8 次里有 2 次偏离）、以及跨引擎互读（那属于 `M3`）。
 4. 遗留问题：`build/resources/main` 下的 build-id 残留会跨构建存活，任何走 headless

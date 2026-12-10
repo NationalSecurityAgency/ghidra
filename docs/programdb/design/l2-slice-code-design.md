@@ -106,10 +106,42 @@ mem 的「manager 留 Java、只搬字节平面」是**因为 `Memory` 接口太
 | 期 | 内容 | 放行条件 |
 |---|---|---|
 | **code-M1（只读）** | `gn_code_*` 只读投影：按地址范围/全量返回 `(key, kind, protoID\|datatypeID, flags)` 原语元组；单点 `getRecordAt/Before/After`；迭代；`protoID→prototype 行` 查；Java 壳包对象/缓存 | 内容等价（§6.3）全绿；Java 侧 code 表 `Table` 调用计数为 0（native 期）；未迁移项（Comments/Lengths/归并）有覆盖率计数器且解释；`:DB:test`/`:Base:test` 按 JUnit XML 全绿；`fallbackWarnings==0` |
-| **code-M2（写）** | 建/删指令与数据、setComment、length 属性的写入原语进 Rust，仍在同一 `DBHandle` 事务内；事务/事件/undo 仍 Java；`memoryChanged` 走 `gn_code_invalidate` | 双向等价（Java 写→Rust 读、Rust 写→Java 读）；操作序列含中间 checkpoint/undo 的 `.gbf` 逐字节一致；异常分类用例通过 |
+| **code-M2（写）** | 建/删指令与数据、setComment、length 属性的写入原语进 Rust，仍在同一 `DBHandle` 事务内；事务/事件/undo 仍 Java；`memoryChanged` 走 `gn_code_invalidate` | 双向等价（Java 写→Rust 读、Rust 写→Java 读）；操作序列含中间 checkpoint/undo 的 `.gbf` 逐字节一致；异常分类用例通过（**两处已推翻，见 §3.4**） |
 | **code-M3（表所有权）** | 四/五张表的行编解码、地址键编码、`Prototypes`/`ContextTable` 行所有权归内核；`Lengths`/`CommentHistory` 视共享属性表方案再定 | M2 全绿 + 旧工程打开/保存/重开一致 + 交叉打开矩阵全绿 + 契约 L2 条款已补 |
 
 **片不算完成直到 code-M3**（沿用 DA67 对 LS 片的裁定）。
+
+### 3.4 M2 的裁定：写路径早已在 `Table`，本片不新增第二写路径
+
+`§3.3` 的 M2 行是本片 2026-12-08 的设计意图，其中两处放行条件在 2026-12-10 被实测推翻。此处记裁定与依据，
+供后来者不必重走。
+
+**一、M2 的真实形态：不是「把写原语搬进 Rust」，而是「证明既有写路由已经够用」。**
+
+`Table.putRecord`（`Ghidra/Framework/DB/src/main/java/db/Table.java:1292-1310`）在 `003895bcc9`
+（2026-11-29，master 祖先）起就把写分派到 `putNativeRecord`（`:1322`）→ `NativeTableStorage.put` →
+`gn_table_put`；`deleteRecord`（`:1460`）同样分派到 `deleteNativeRecord`（`:1521`）→ `gn_table_delete`。
+行体由 Java 侧 `DBRecordCodec.encode` 编好后作为不透明字节传入，**内核从不解释行体**
+（`ffi_table.rs` 的 `gn_table_put` 只校验长度/空指针后转 `table::put_body`）。
+`rootBufferId` / `recordCount` / `maximumKey` 的账目也由 `putNativeRecord` 在 `:1344-1355` 维护。
+
+因此 M2 原计划的六个 `gn_code_*_put/delete` 导出 + 三个 `encode_*` 行编码器（`40d3a71fe0`、`aa077b36d6`）
+是在规划**第二条并行写路径**。照做会造出 §4.3 明令禁止的「native 开启时壳里仍有第二份存储语义」，
+且 adapter 侧写完不更新 `Table` 的那三笔账目，Java 侧立即失真。两笔已于 `f3dd33ce96` 整笔回退。
+
+**二、`.gbf` 逐字节一致不可作判据。** DA27 §4 已永久废弃该口径（同一 `db.1.gbf`，纯 Java 两次运行差
+27,387 B，首差偏移 8 的 `fileId`；Java vs native 差 19,302 B）。M2 的判据改为**语义视图等价**：
+`Instructions` = `(地址, 助记符, 长度, 字节)`、`Data` = `(地址, **类型名**, 长度, 字节)`、`Comments` = 原始行全列。
+前两者不比原始键，因 `Proto ID` / `Data Type ID` 是引用键，引擎选择会置换键号（DA86 / DA88）。
+
+**三、判据必须带路径证据。** 「两腿摘要相同」不足以证明任何事——若两腿都静默走了 Java，摘要当然相同。
+`CodeManager` 的 `getJavaPointReads` / `getNativePointReads` 计数（`CodeManager.java:2899,2921`）是
+必需的第二半：M2 的实测结果为 OFF 腿 `javaPoints=116,957 / nativePoints=0`，ON 腿
+`javaPoints=0 / nativePoints=136,203`。凡缺这一行的「等价」结论一律不采信。
+
+**四、静态门禁钉住方向。** `tools/verify-code-m1.ps1` 的四项（`table-put-routes-to-native`、
+`table-delete-routes-to-native`、`code-no-write-exports`、`native-adapter-no-write-api`）
+从两个方向把上述裁定钉成可执行检查：路由必须仍在，第二写路径不得再现。四项均已用变异体做过红测。
 
 ---
 
