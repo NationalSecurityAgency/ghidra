@@ -2,7 +2,7 @@
 
 日期：2026-11-25 ｜ 执行：协调者（VCS/部署/核验）｜ 约束：产品代码内容零修改，仅合并与部署
 
-## 1. 反汇编切片（N1 混合，x86-32 默认开启）
+## 1. 反汇编切片（N1 混合，C++ Sleigh FFI 已改为默认关闭）
 
 | 项 | 状态 | 证据 |
 |---|---|---|
@@ -10,6 +10,7 @@
 | DLL 纳入构建产物 | ✅ | `Ghidra/Framework/SoftwareModeling/os/win_x86_64/ghidra_disasm.dll` 2,559,488B，提交 `28173365bf`；未被 gitignore（check-ignore exit 1） |
 | **自动加载（去手动 env）** | ✅ | 无 `ffiBackend.dll` 属性跑 headless candidate：EXIT=0、8 JSON、**fallbackCount 全 0**、无 "backend unavailable"；对 `constsize-x86-revert` 现成 golden **8/8 PASS**（`$env:TEMP\autoload-check\`） |
 | 加载顺序依据 | — | `FfiDisassemblerBackend.initialize():203-243` ①`Application.getOSFile("ghidra_disasm.dll")`（`Application.java:461-502`：先 build/os 后 os）②DLL_PATH_PROP ③loaderLookup |
+| **当前状态更新（2026-12-11）** | ✅ | 因 master 上 56 个失败与 T1 过渡定位，`FfiDisassemblerBackend.ENABLE_PROP` 默认值已由 `true` 改回 `false`；不设属性时 `available=false` 并回退纯 Java Sleigh，显式 `-Dghidra.disassembly.ffiBackend.enabled=true` 才进入 C++ FFI 路径。上表“默认开启”记录保留作历史验收证据。 |
 
 ## 2. 反编译器切片（stage1 Rust shell + 内嵌 C++ 引擎）
 
@@ -22,7 +23,7 @@
 
 ## 3. 回退路径
 
-- 反汇编：`-Dghidra.disassembly.ffiBackend.enabled=false`（或 archList 排除）即回 Java 全路径。
+- 反汇编：默认走 Java 全路径；`-Dghidra.disassembly.ffiBackend.enabled=true -Dghidra.disassembly.ffiBackend.archList=x86:LE:32:default` 才启用 C++ Sleigh FFI（archList 可按架构回滚）。
 - 反编译：`Copy-Item decompile.exe.orig-cpp decompile.exe -Force` 即回原 C++。
 
 ## 4. 边界核验
