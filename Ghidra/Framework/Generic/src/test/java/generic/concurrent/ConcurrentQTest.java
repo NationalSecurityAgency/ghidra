@@ -623,6 +623,44 @@ public class ConcurrentQTest extends AbstractGenericTest {
 		assertTrue(offerThread.finished());
 	}
 
+	@Test
+	public void testRemoveUnscheduledJobsLinearTime() throws Exception {
+		// Regression test for O(N^2) queue.removeAll(ArrayList) in removeUnscheduledJobs
+		int itemCount = 50_000;
+		ConcurrentQBuilder<Integer, Integer> builder = new ConcurrentQBuilder<>();
+		CountDownLatch blocker = new CountDownLatch(1);
+		CountDownLatch started = new CountDownLatch(1);
+		ConcurrentQ<Integer, Integer> largeQ = builder
+				.setThreadPool(GThreadPool.getPrivateThreadPool("LargeCancelTest"))
+				.setMaxInProgress(1)
+				.build((item, m) -> {
+					started.countDown();
+					blocker.await();
+					return item;
+				});
+		try {
+			List<Integer> items = new ArrayList<>(itemCount);
+			for (int i = 0; i < itemCount; i++) {
+				items.add(i);
+			}
+			largeQ.add(items);
+			assertTrue(started.await(5, TimeUnit.SECONDS));
+
+			long startNanos = System.nanoTime();
+			List<Integer> removedEvens = largeQ.removeUnscheduledJobs(i -> (i % 2) == 0);
+			List<Integer> removedRest = largeQ.cancelAllTasks(true);
+			long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+
+			assertEquals(itemCount - 1, removedEvens.size() + removedRest.size());
+			assertTrue("Expected linear-time removal (< 5000ms), took " + elapsedMillis + "ms",
+				elapsedMillis < 5_000);
+		}
+		finally {
+			blocker.countDown();
+			largeQ.dispose();
+		}
+	}
+
 //==================================================================================================
 // Private Methods
 //==================================================================================================	
