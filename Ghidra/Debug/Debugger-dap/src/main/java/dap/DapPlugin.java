@@ -96,11 +96,10 @@ public class DapPlugin extends ProgramPlugin {
 
 		new ActionBuilder("Start DAP Server", getName())
 				.menuPath("Debugger", "DAP", "Start server")
-				.helpLocation(new HelpLocation(getName(),HELP_LOCATION))
+				.helpLocation(new HelpLocation(getName(), HELP_LOCATION))
 				.enabledWhen(_ -> currentProgram != null)
 				.onAction(_ -> doStartServer())
 				.buildAndInstall(tool);
-
 
 		new ActionBuilder("Stop DAP Server", getName())
 				.menuPath("Debugger", "DAP", "Stop server")
@@ -238,7 +237,7 @@ public class DapPlugin extends ProgramPlugin {
 			}
 			client.exited(args);
 		}
-		
+
 		protected void valueModified(TraceObjectValue value) {
 			contextChanged();
 		}
@@ -394,11 +393,12 @@ public class DapPlugin extends ProgramPlugin {
 		String host = address.getHostAddress();
 		ToolOptions opt = tool.getOptions(OPTIONS_TITLE);
 		if (!opt.getBoolean(OPTION_ALLOW_NON_LOOPBACK, false)) {
-			Msg.showError(this, null, "Start DAP Server",
-				"Refusing to start the DAP server on non-loopback address " + host + ".\n" +
-					"The DAP channel is unauthenticated, so any client that can reach it can " +
-					"drive the debugger.\nTo override, enable '" + OPTION_ALLOW_NON_LOOPBACK +
-					"' in the " + OPTIONS_TITLE + " options and restrict access to the port.");
+			Msg.showError(this, null, "Start DAP Server", """
+					Refusing to start the DAP server on non-loopback address %s.
+					The DAP channel is unauthenticated, so any client that can reach it can drive \
+					the debugger.
+					To override, enable '%s' in the %s options and restrict access to the port.\
+					""".formatted(host, OPTION_ALLOW_NON_LOOPBACK, OPTIONS_TITLE));
 			return false;
 		}
 		Msg.warn(this, "Starting DAP server on non-loopback address " + host +
