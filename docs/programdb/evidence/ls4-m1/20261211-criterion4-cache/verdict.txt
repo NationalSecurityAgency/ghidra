@@ -1,0 +1,44 @@
+LS-4 M1 criterion 4 - address map base-address cache on the native table layer
+=============================================================================
+
+Question: getBaseAddresses(forceRead=false) re-reads only when
+forceRead || table.getRecordCount() != addresses.length
+(AddressMapDBAdapterV1.java:95-98). Does that predicate still hold once the ADDRESS MAP
+table rows come from the native table layer?
+
+Test: Ghidra/Features/Base/src/test/java/ghidra/program/database/map/AddressMapBaseAddressCacheTest.java
+It drives the production adapter (AddressMapDBAdapterV1) over a DBHandle table, so the
+predicate under test is the shipped one, not a copy.
+
+Run 1 - Java table layer (no init scripts):
+
+  gradlew :Base:test --tests "ghidra.program.database.map.AddressMapBaseAddressCacheTest" --offline --console=plain
+
+  tests=4 failures=0 skipped=1
+  the skipped one is nativeTableLayerIsLive, which refuses to call a Java run a kernel result
+  -> java-layer.xml
+
+Run 2 - native buffer manager + native table engine on the module DLL:
+
+  gradlew :Base:test --tests "ghidra.program.database.map.AddressMapBaseAddressCacheTest" \
+      -I docs/programdb/tools/native-mem.init.gradle \
+      -I docs/programdb/tools/native-table-module.init.gradle --offline --console=plain
+
+  tests=4 failures=0 skipped=0
+  nativeTableLayerIsLive passed: BufferMgr.getNativeHandle() != 0 and
+  Table.nativeProjectionHandle() != 0, i.e. the ADDRESS MAP table really was served by
+  the kernel table layer during the three semantic tests
+  module DLL sha256=e393163f3bf28bc30d6125ada3cca35f82faea7a4e246b525766343eb3a1ffbb
+  -> native-layer.xml
+
+What the three semantic tests pin:
+  aChangedRecordCountForcesAReRead          count 0->1->2, cache re-read each time
+  anInPlaceEditIsNotPickedUpWithoutForceRead  same count, edited payload stays cached;
+                                            forceRead=true then picks it up
+  aDeletionShrinksTheCache                  count 2->1 after deleteRecord, cache re-read
+
+Limits, stated so this is not read as more than it is:
+  - the fixture is one 64-bit space with a DBHandle table, not a full ProgramDB; no
+    analysis or import was run, so this proves the table layer's count/iteration
+    behaviour, not a whole-session address map lifecycle;
+  - "native" here means the module DLL with both engines switched on, as recorded above.

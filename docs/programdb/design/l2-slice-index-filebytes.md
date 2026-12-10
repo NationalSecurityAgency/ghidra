@@ -215,8 +215,10 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
     已由内核服务，`D8`（复合键主键分量符号翻转）已兑现（`DA104`）。
   - **判据 2**：双引擎 `dbdump --digest` 两表摘要 17/17 `SAME`（`evidence/l2-mem/20261209-n8/SUMMARY.md`）。
   - **判据 3**：G6 护栏 `PASS` —— 端到端 −1.584 s / −0.68 %（限 6 s / 10 %）。
-  - **判据 4**：`getBaseAddresses(forceRead=false)` 的缓存语义**未测**（`ADDRESS MAP` 只有 3 行，`recordCount`
-    变化路径在 `-noanalysis` 工程里不出现）；记 debt，不记通过。
+  - **判据 4**：✅ 2026-12-11 闭（`DA112`）—— `AddressMapBaseAddressCacheTest` 直接驱动生产谓词
+    `AddressMapDBAdapterV1.getBaseAddresses`：`recordCount` 0→1→2 每次重读、同数改值不重读、`forceRead=true` 才重读、删除 2→1 重读；
+    Java 表层 3 过 1 skip（守卫跳过），内核表层 4/4 过（`BufferMgr.getNativeHandle()!=0` 且 `Table.nativeProjectionHandle()!=0`，
+    模块 DLL sha256 `e393163f…`），证据 `evidence/ls4-m1/20261211-criterion4-cache/`。夹具：单 64 位空间 + `DBHandle` 表，未跑导入/分析。
   - **判据 6**：`dbdump --verify` oracle 首行 `bytes`/`fnv`/`sha256` 与被核库同库（`DA102` 第五节）。
   - **不迁移（2026-12-10 定）**：
     - `startField` 位置起点：带 `startField` 的 `Table.indexFieldIterator(min,max,startField,before,col)`
@@ -251,8 +253,8 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
   `FileBytesAdapterV0.createFileBytes/refresh`），`deleteFileBytes` 无生产调用点；运行期只有 `refresh`
   的只读对账（66 次、0 次失效）。表见 `evidence/ls4-m1/20261211-m3-nojvm/report.md` §四。
 - **口径裁定**：读归内核 + 写留 Java 且仅初始化期 = `M3` 达标；运行期写路径单列债务（`DA110`）。
-- **未闭项**：`M1` 判据 4（`getBaseAddresses(forceRead=false)` 的 `recordCount` 变化重读语义）
-  仍记债 —— 需要一次「段增删后重开」的负载，`-noanalysis` 工程里不出现。
+- **已闭（2026-12-11）**：`M1` 判据 4 已由 `AddressMapBaseAddressCacheTest` 在内核表层复测通过（`DA112`，
+  证据 `evidence/ls4-m1/20261211-criterion4-cache/`）；`M3` 侧只剩运行期写路径一笔债务（`DA109`/`DA110`）。
 
 ## 5. 停车条件与回滚开关
 

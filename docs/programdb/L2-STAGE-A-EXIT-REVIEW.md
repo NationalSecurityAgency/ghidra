@@ -10,7 +10,7 @@
 
 1. **判据层**：三片（`LS-1`/`LS-3`/`LS-4`）的 `M3` 都有记录，且都留下「无 JVM 可读」证据；`LS-2` 按停放处理（`DA111`），不阻塞出口。
 2. **机器门禁当场复跑全绿**：头部/导出门禁 `208=208 PASS`；内核单测 `533` 条全绿；四组无 JVM 证据文件逐字节可比。
-3. **债务有登记**：`LS-1` 四笔（片设计 §11.10）、`LS-3` 三笔 `T2` 前置（`DA111`）、`LS-4` 写路径 + `M1` 判据 4、`LS-2` 的 `UC-C2/C3/C4`。
+3. **债务有登记**：`LS-1` 四笔（片设计 §11.10）、`LS-3` 三笔 `T2` 前置（`DA111`）、`LS-4` 运行期写路径（`M1` 判据 4 已于 2026-12-11 闭合，`DA112`）、`LS-2` 的 `UC-C2/C3/C4`。
 
 **条件**：五条未闭项进阶段 B 前的强制复核（§4）；评审当场修掉 5 处过期/失真文档（§3）。
 
@@ -40,7 +40,7 @@
 |---|---|---|---|---|
 | `LS-1` | ✔ `DA79`（2026-12-08） | `evidence/l1-mem/20261208-nojvm-fixture/`：`db-xread-java.dump.txt` 与 `db-xread-native.dump.txt` 各 **324 行**（`Memory Blocks` 3 / `Sub Memory Blocks` 320 / `File Bytes` 1），两份 33,618 B 且 `Compare-Object` 差异 **0** | 四笔（`gn_mem_put_into` 未实现、增量镜像未做、`rebuild` 留 Java、字段键表留 Java），片设计 §11.10 | ✔ |
 | `LS-3` | ✔ `DA111`（2026-12-11，债务记账） | `evidence/l1-mem/20261208-nojvm-verify-tool/run-2-native-pass/verify.txt`：`VERIFY Symbols PASS count=11484`、`VERIFY Label History PASS count=11495`、`RESULT: PASS`；同目录 `run-4-native-divergence` 是反例（工具不会假通过） | 三笔 `T2` 前置（原生索引、`C2-b` 记录号计数器、`UC-C5` 复合键） | ✔ |
-| `LS-4` | ✔ `DA110`（2026-12-11，读侧） | `evidence/ls4-m1/20261211-m3-nojvm/`：`ADDRESS MAP` 17 行 / `File Bytes` 1 行，`RESULT: PASS`（oracle 首行带库身份）；另有 `20261209-rawkey-oracle` 的 **34 表** `VERIFY … PASS` | 写路径（运行期，`DA109` 停车）；`M1` 判据 4（`recordCount` 重读语义） | ✔（带未闭项） |
+| `LS-4` | ✔ `DA110`（2026-12-11，读侧） | `evidence/ls4-m1/20261211-m3-nojvm/`：`ADDRESS MAP` 17 行 / `File Bytes` 1 行，`RESULT: PASS`（oracle 首行带库身份）；另有 `20261209-rawkey-oracle` 的 **34 表** `VERIFY … PASS` | 写路径（运行期，`DA109` 停车）；`M1` 判据 4 ✔（`DA112`） | ✔（带未闭项） |
 | `LS-2` | — 停放 `DA111` | `M1` 只读投影证据见 `DA90` | `M2` 前置 `UC-C2/C3/C4` | 不阻塞出口 |
 
 工序侧的附加约束（`DA74`）：① ABI 未写死「壳拥有语义」的形状——`gn_table_raw_iter_open_range` 只收字节键、`KeyOrder` 逐分量符号感知（`DA104`）可作证；② ABI 自足——导出面无 JVM/`Application` 依赖（`check-header-exports.ps1` 直接解析 Rust 源码与头文件）；③ 每片留「无 JVM」证据——见上表；④ oracle 仍是 Java——三处 oracle 均由 `TableDigest.java` 产出。
@@ -61,7 +61,7 @@
 
 1. `LS-1` 四笔债务（`gn_mem_put_into`、增量镜像、`rebuild` 留 Java、字段键表留 Java）。
 2. `LS-3` 三笔 `T2` 前置（原生索引、`C2-b`、`UC-C5`）。
-3. `LS-4` 运行期写路径（`DA109` 停车）+ `M1` 判据 4（`getBaseAddresses(forceRead=false)` 的 `recordCount` 重读语义）。
+3. `LS-4` 运行期写路径（`DA109` 停车）；`M1` 判据 4 已闭（`DA112`，`evidence/ls4-m1/20261211-criterion4-cache/`）。
 4. `LS-2` `M2` 的前置三单元 `UC-C2`/`UC-C3`/`UC-C4`。
 5. 契约层面的两处欠账（roadmap §3）：§1.3 的「Java 引擎不得删除」在 P 形态下需改为「测试树内 oracle」；§6 差分矩阵在 B/C 之后需补「自证用例」。两者都约定在 B/C 边界前解决。
 

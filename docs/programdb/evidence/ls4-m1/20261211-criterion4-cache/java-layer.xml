@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.map.AddressMapBaseAddressCacheTest" tests="4" skipped="1" failures="0" errors="0" timestamp="2026-12-10T16:39:50.551Z" hostname="WZQ" time="1.481">
+  <properties/>
+  <testcase name="anInPlaceEditIsNotPickedUpWithoutForceRead" classname="ghidra.program.database.map.AddressMapBaseAddressCacheTest" time="1.028"/>
+  <testcase name="aChangedRecordCountForcesAReRead" classname="ghidra.program.database.map.AddressMapBaseAddressCacheTest" time="0.154"/>
+  <testcase name="aDeletionShrinksTheCache" classname="ghidra.program.database.map.AddressMapBaseAddressCacheTest" time="0.145"/>
+  <testcase name="nativeTableLayerIsLive" classname="ghidra.program.database.map.AddressMapBaseAddressCacheTest" time="0.145">
+    <skipped message="org.junit.AssumptionViolatedException: native buffer manager is not active - run with -I native-mem.init.gradle" type="org.junit.AssumptionViolatedException">org.junit.AssumptionViolatedException: native buffer manager is not active - run with -I native-mem.init.gradle
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at ghidra.program.database.map.AddressMapBaseAddressCacheTest.nativeTableLayerIsLive(AddressMapBaseAddressCacheTest.java:155)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</skipped>
+  </testcase>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2mem\Ghidra\Features\Base\build\qiang-ghidra\test_e963626b-09a4-46cd-8afb-f1fc0a94ea02\temp.data
+01:39:51 INFO  Using log config file: file:/D:/prog/github/ghidra-l2mem/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:39:51 INFO  Using log file: D:\prog\github\ghidra-l2mem\Ghidra\Features\Base\build\qiang-ghidra\test_e963626b-09a4-46cd-8afb-f1fc0a94ea02\temp.data\application.log   (LoggingInitialization.java:56) 
+01:39:51 DEBUG Fri Dec 11 01:39:51 JST 2026
+***** STARTING Test: AddressMapBaseAddressCacheTest - anInPlaceEditIsNotPickedUpWithoutForceRead *****   (AbstractGenericTest.java:121) 
+01:39:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+01:39:51 DEBUG 	✓ PASSED Test: AddressMapBaseAddressCacheTest - anInPlaceEditIsNotPickedUpWithoutForceRead ✓	   (AbstractGenericTest.java:121) 
+01:39:51 DEBUG Fri Dec 11 01:39:51 JST 2026
+***** STARTING Test: AddressMapBaseAddressCacheTest - aChangedRecordCountForcesAReRead *****   (AbstractGenericTest.java:121) 
+01:39:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+01:39:51 DEBUG 	✓ PASSED Test: AddressMapBaseAddressCacheTest - aChangedRecordCountForcesAReRead ✓	   (AbstractGenericTest.java:121) 
+01:39:51 DEBUG Fri Dec 11 01:39:51 JST 2026
+***** STARTING Test: AddressMapBaseAddressCacheTest - aDeletionShrinksTheCache *****   (AbstractGenericTest.java:121) 
+01:39:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+01:39:51 DEBUG 	✓ PASSED Test: AddressMapBaseAddressCacheTest - aDeletionShrinksTheCache ✓	   (AbstractGenericTest.java:121) 
+01:39:51 DEBUG Fri Dec 11 01:39:51 JST 2026
+***** STARTING Test: AddressMapBaseAddressCacheTest - nativeTableLayerIsLive *****   (AbstractGenericTest.java:121) 
+01:39:51 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

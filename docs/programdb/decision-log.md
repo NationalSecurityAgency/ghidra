@@ -3650,3 +3650,17 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 
 ### 复查时点
 阶段 B 门槛清单撰写时统一复核：`LS-3` 的三笔 `T2` 前置 + `LS-2` 的 `UC-C2/C3/C4` + `LS-4` 的 `M1` 判据 4。
+
+## DA112 `LS-4` `M1` 判据 4 闭合：地址图基址缓存语义在内核表层复测通过（2026-12-11）
+
+**状态**：已落库
+
+**背景**：`M1` 五条可测判据里判据 4 一直记债（`DA110` 明写「未测」）。原先以为它需要「段增删后重开」的负载（`-noanalysis` 工程里不出现），复核后该判据问的不是负载，而是表层的两个事实：`getRecordCount()` 写后立即可见、同数改值不触发重读 —— 都可用现成 API 直接构造。
+
+**做法**：新增 `Ghidra/Features/Base/src/test/java/ghidra/program/database/map/AddressMapBaseAddressCacheTest.java`，直接驱动生产谓词（`AddressMapDBAdapterV1.getBaseAddresses`，`:95-98`），四例：计数 0→1→2 每次重读、同数改值不重读、`forceRead=true` 才重读、删除 2→1 重读。为让「内核表层」可证，配套 `docs/programdb/tools/native-table-module.init.gradle`（在 `native-mem.init.gradle` 之上打开 `ghidra.db.nativeTable.enabled`，DLL 指向模块副本），测试内断言 `BufferMgr.getNativeHandle()!=0` **且** `Table.nativeProjectionHandle()!=0`，不满足则 `Assume` skip —— 不会把 Java 回退当内核结论。
+
+**结果**：Java 表层 4 例（3 过 1 skip）；内核表层（native buffer + native table，模块 DLL sha256 `e393163f…`）4/4 过。证据 `evidence/ls4-m1/20261211-criterion4-cache/`（两份 JUnit XML + `verdict.txt`）。
+
+**口径**：`M1` 判据 4 记为 ✔；`LS-4` 未闭项只剩运行期写路径（`DA109`/`DA110`）。范围声明：夹具是单 64 位空间 + `DBHandle` 表，未跑导入/分析，证明的是表层计数与迭代语义，不是整会话地址图生命周期。
+
+**落地**：`design/l2-slice-index-filebytes.md` §4.1 判据 4 与 §4.3 进度、`L2-STAGE-A-EXIT-REVIEW.md` 债务行与 `LS-4` 行、`STAGE-INDEX.md` 的 `LS-4` 单元格同步改写。
