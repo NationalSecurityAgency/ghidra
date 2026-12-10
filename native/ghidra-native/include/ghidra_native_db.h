@@ -1196,6 +1196,35 @@ GN_API int32_t gn_code_context_iter_next(gn_handle cursor,
                                          int32_t *out_required,
                                          uint8_t *out_has_more);
 
+/* LS-2 code-M3: row-body codec. The body layout is owned by the kernel; Java
+ * only carries field values. Encode writes the same bytes as
+ * `DBRecord.write` (big-endian; STRING/BINARY = i32 len (-1 null) | bytes).
+ * Comment slices are (offset, len) pairs inside the body; len == -1 is null. */
+typedef struct gn_code_comment_fields {
+    int32_t eol_off, eol_len;
+    int32_t pre_off, pre_len;
+    int32_t post_off, post_len;
+    int32_t plate_off, plate_len;
+    int32_t repeat_off, repeat_len;
+} gn_code_comment_fields;
+
+GN_API int32_t gn_code_inst_encode(int32_t proto_id, uint8_t flags,
+                                   uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_data_encode(int64_t datatype_id,
+                                   uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_comment_encode(const uint8_t *eol, int32_t eol_len,
+                                      const uint8_t *pre, int32_t pre_len,
+                                      const uint8_t *post, int32_t post_len,
+                                      const uint8_t *plate, int32_t plate_len,
+                                      const uint8_t *repeatable, int32_t repeatable_len,
+                                      uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_inst_decode(const uint8_t *body, int32_t body_len,
+                                   int32_t *out_proto_id, uint8_t *out_flags);
+GN_API int32_t gn_code_data_decode(const uint8_t *body, int32_t body_len,
+                                   int64_t *out_datatype_id);
+GN_API int32_t gn_code_comment_decode(const uint8_t *body, int32_t body_len,
+                                      gn_code_comment_fields *out);
+
 /* LS-4 M1 (2026-12-09): reading an index backing table through the kernel.
  *
  * An index table's key is an `IndexField` - the indexed value followed by the

@@ -62,6 +62,23 @@ pub struct GnCodeContext {
     pub found: i32,
 }
 
+/// LS-2 code-M3: five `(offset, len)` pairs of a decoded `Comments` body.
+/// `len == -1` means a null column; offsets are relative to the body start.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnCodeCommentFields {
+    pub eol_off: i32,
+    pub eol_len: i32,
+    pub pre_off: i32,
+    pub pre_len: i32,
+    pub post_off: i32,
+    pub post_len: i32,
+    pub plate_off: i32,
+    pub plate_len: i32,
+    pub repeat_off: i32,
+    pub repeat_len: i32,
+}
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use super::code;
@@ -1543,6 +1560,279 @@ pub extern "C" fn gn_code_context_iter_next(
             out_required,
             out_has_more,
         )
+    })
+}
+
+/* ==================== LS-2 code-M3 row codec ==================== */
+
+/// A `(ptr, len)` blob argument; `len < 0` is null, `len == 0` is empty.
+fn blob_arg<'a>(ptr: *const u8, len: i32, what: &'static str) -> Result<Option<&'a [u8]>, i32> {
+    if len < 0 {
+        return Ok(None);
+    }
+    if len == 0 {
+        return Ok(Some(&[]));
+    }
+    if ptr.is_null() {
+        return Err(illegal(what));
+    }
+    Ok(Some(unsafe { std::slice::from_raw_parts(ptr, len as usize) }))
+}
+
+fn body_arg<'a>(body: *const u8, body_len: i32) -> Result<&'a [u8], i32> {
+    if body_len < 0 {
+        return Err(illegal("negative body length"));
+    }
+    if body_len == 0 {
+        return Ok(&[]);
+    }
+    if body.is_null() {
+        return Err(illegal("null body"));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(body, body_len as usize) })
+}
+
+fn malformed_body(table: &'static str, error: code::ProjectError) -> i32 {
+    let detail = match error {
+        code::ProjectError::Malformed(what) => what,
+    };
+    set_err(&format!("code {table}: malformed body ({detail})"), GN_E_FAILURE);
+    GN_E_FAILURE
+}
+
+/// `(offset, len)` of a blob inside `body`; null -> `(0, -1)`.
+fn blob_slice(body: &[u8], blob: Option<&[u8]>) -> (i32, i32) {
+    match blob {
+        None => (0, -1),
+        Some(bytes) => {
+            let start = bytes.as_ptr() as usize - body.as_ptr() as usize;
+            (start as i32, bytes.len() as i32)
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_inst_encode(
+    proto_id: i32,
+    flags: u8,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let mut body = [0u8; 5];
+        let n = match code::encode_instruction(proto_id, flags, &mut body) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Instructions", error),
+        };
+        if n > dst.len() {
+            set_err("code Instructions: output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        dst[..n].copy_from_slice(&body[..n]);
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_data_encode(
+    datatype_id: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let mut body = [0u8; 8];
+        let n = match code::encode_data(datatype_id, &mut body) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Data", error),
+        };
+        if n > dst.len() {
+            set_err("code Data: output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        dst[..n].copy_from_slice(&body[..n]);
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_comment_encode(
+    eol: *const u8,
+    eol_len: i32,
+    pre: *const u8,
+    pre_len: i32,
+    post: *const u8,
+    post_len: i32,
+    plate: *const u8,
+    plate_len: i32,
+    repeatable: *const u8,
+    repeatable_len: i32,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::CommentBody {
+            eol: match blob_arg(eol, eol_len, "null EOL bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            pre: match blob_arg(pre, pre_len, "null Pre bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            post: match blob_arg(post, post_len, "null Post bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            plate: match blob_arg(plate, plate_len, "null Plate bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            repeatable: match blob_arg(repeatable, repeatable_len, "null Repeatable bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+        };
+        let need = match code::comment_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Comments", error),
+        };
+        if need > dst.len() {
+            set_err("code Comments: output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_comment(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Comments", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_inst_decode(
+    body: *const u8,
+    body_len: i32,
+    out_proto_id: *mut i32,
+    out_flags: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let proto = match require_out(out_proto_id) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let flags = match require_out(out_flags) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let (proto_id, flag) = match code::decode_instruction(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Instructions", error),
+        };
+        unsafe {
+            *proto = proto_id;
+            *flags = flag;
+        }
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_data_decode(
+    body: *const u8,
+    body_len: i32,
+    out_datatype_id: *mut i64,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out_datatype_id) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let datatype = match code::decode_data(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Data", error),
+        };
+        unsafe { *out = datatype };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_comment_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnCodeCommentFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_comment(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Comments", error),
+        };
+        let (eol_off, eol_len) = blob_slice(src, fields.eol);
+        let (pre_off, pre_len) = blob_slice(src, fields.pre);
+        let (post_off, post_len) = blob_slice(src, fields.post);
+        let (plate_off, plate_len) = blob_slice(src, fields.plate);
+        let (repeat_off, repeat_len) = blob_slice(src, fields.repeatable);
+        unsafe {
+            *out = GnCodeCommentFields {
+                eol_off,
+                eol_len,
+                pre_off,
+                pre_len,
+                post_off,
+                post_len,
+                plate_off,
+                plate_len,
+                repeat_off,
+                repeat_len,
+            };
+        }
+        GN_OK
     })
 }
 
