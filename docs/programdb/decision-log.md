@@ -3402,3 +3402,9 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - 保留：`db/NativeAllocCounters` 与 `L1-B1` dispose 行里的 `segmentViews= bufferWrappers= nodeObjects=`。它是后续任何借阅模型改动的复测尺，本身不改行为。
 - 不做什么：本片没有改读写路径，不做收益声明；306.9 s 与其它跑次同属 ±15% 噪声。
 - 下一步：若要消掉这 11.5%，须单独立项"按 id 共享的缓冲视图缓存"（Java 路径已有等价物：按 id 缓存 `DataBuffer`、引用计数归零才解 pin），并把上述四条生命周期用例的语义改写一起纳入验收。
+## DA106 `LS-4` 后续 3 号分片裁决：解码侧分配不是时间，不动代码（2026-12-10）
+
+- 事实（同一份 `.jfr`，`docs/programdb/evidence/ls4-m1/20261210-attribution/decode-time/`）：`ParserWalker` 类只占分配权重 0.30%（站点那 5.51% 是它内部的 `int[65]`），`GenericAddress` 6.27%；两者自耗时均 0.00%。解码含子调用共 10.94%（`Disassembler.disassemble`），摊在解析与语义生成，不落在某个分配点。
+- 真正的原生税：`callPinBuffer` 3.03% + `callUnpinBuffer` 2.79% 自耗时（46.4 M 次 pin/unpin 的 FFM 出入）+ `MemorySessionImpl.checkValidStateRaw` 2.21%（每次 `MemorySegment` 访问的作用域检查），合计约 8%。
+- 裁决：不动代码。复用 `ParserWalker` 的面包屑数组最多省 0.3% 分配权重、0% CPU；要动 8% 那条只能批量化借阅（一次摸多页），与 A 片撞同一堵墙（改借阅模型）。
+- 下一步：回到 `DA103` 排的 M2 写路径（能力对等），或单独立项"批量化借阅"（性能只在这里）。

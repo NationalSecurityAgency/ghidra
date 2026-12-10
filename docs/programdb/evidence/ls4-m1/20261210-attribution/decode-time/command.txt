@@ -1,0 +1,8 @@
+﻿assessment of slice 3 (decode allocations) against the recording
+jfr = build\attrib\import-npp-alloc.jfr (native three switches, analyzeHeadless -import, 309.7 s, main thread 6606 execution samples)
+jfr view --width 200 --cell-height 25 hot-methods build\attrib\import-npp-alloc.jfr   -> hot-methods.txt
+jfr print --events jdk.ExecutionSample --stack-depth 64 build\attrib\import-npp-alloc.jfr > exec-sample.txt  (UTF-16, 36 MB)
+jfr print --events jdk.ObjectAllocationSample --stack-depth 0 build\attrib\import-npp-alloc.jfr > alloc-sample.txt
+python shares.py    -> shares.txt   (allocation weight share per class, inclusive CPU share per frame)
+python callers.py   -> callers.txt  (depth-1 callers of the hottest self frames)
+python callers2.py  -> appended depth-2 callers of HashMap.get and the pin/unpin downcalls
