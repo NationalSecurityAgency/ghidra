@@ -114,7 +114,10 @@ mem 的「manager 留 Java、只搬字节平面」是**因为 `Memory` 接口太
 > **2026-12-11 进展**：`Instructions`/`Data`/`Comments` 三主表的行编解码已归内核（DA107，
 > 开关 `ghidra.db.nativeCodeRowCodec.enabled`，默认关），写仍只有 `gn_table_put`；
 > `Prototypes`/`ContextTable` 行所有权与键分配（M3-4）、地址键编码（M3-5）未完成；
-> M3-5/6/7 阻塞于 mem M3，M3-8/9 待 owner 裁决，M3-10/11 未开始。M3 整体仍未完成。
+> M3-5/6/7 阻塞于 mem M3，M3-10/11 未开始。M3 整体仍未完成。
+> **owner 裁决（2026-12-11）**：M3-9（`CommentHistory`）**本片不做**——它与事务、edit 日志共享同一份
+> 真相，迁出会产生第二真相；M3-8（`Property Map - Lengths`）**移出本片范围**，降级为独立切片
+> （多消费者共享属性表），不计入 M3 未完成项。
 
 ### 3.4 M2 的裁定：写路径早已在 `Table`，本片不新增第二写路径
 

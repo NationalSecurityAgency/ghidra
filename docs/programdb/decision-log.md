@@ -3353,8 +3353,8 @@ M2 回退的是「adapter 侧新建 `gn_code_*_put`」。本批编码器挂在 `
 | M3-5 | 阻塞 | mem M3 未开工（地址空间视图） |
 | M3-6 | 阻塞 | mem M3 + 三路归并循环依赖 |
 | M3-7 | 阻塞 | mem 写事件时机未冻结 |
-| M3-8 | 待裁决 | `Property Map - Lengths` 共享属性表方案 |
-| M3-9 | 待裁决 | `CommentHistory` 建议留 Java，需 owner 确认 |
+| M3-8 | **移出本片范围** | 多消费者共享属性表；owner 裁决降级为独立切片，**不计入 M3 未完成** |
+| M3-9 | **本片不做** | 与事务/edit 日志共享同一份真相，迁出会产生第二真相；owner 裁决留 Java |
 | M3-10 | 未开始 | 交叉打开矩阵；C4 已关账 |
 | M3-11 | 未开始 | 契约 L2 条款与 ABI 补全 |
 
@@ -3363,3 +3363,12 @@ M2 回退的是「adapter 侧新建 `gn_code_*_put`」。本批编码器挂在 `
 - 不动 `l2/mem` 树；不动 master 工作树（`D:\prog\github\ghidra`）。
 - 不改 `STAGE-INDEX.md` 状态单元格（状态列只在 master 改）。
 - 不 push。
+
+### 七、owner 裁决（2026-12-11）：§一 口径为正式口径
+
+- §一 的最小口径**不是临时折中，是正式口径**：`Schema`/`DBRecord` 等公开对象留 Java，
+  行体字节布局归内核，写唯一走 `gn_table_put`。后续 M3-4 的 `Prototypes`/`ContextTable`
+  行编解码按同一口径执行，不再逐表申请解释。
+- M3-9（`CommentHistory`）：**本片不做**。它与事务、edit 日志共享同一份真相，迁出会产生第二真相。
+- M3-8（`Property Map - Lengths`）：**移出本片范围**，降级为独立切片（多消费者共享属性表），
+  **不计入 M3 未完成项**。
