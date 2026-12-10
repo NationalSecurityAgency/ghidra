@@ -27,6 +27,7 @@ import ghidra.app.decompiler.*;
 import ghidra.app.decompiler.parallel.*;
 import ghidra.app.services.*;
 import ghidra.app.util.bin.format.macho.SectionNames;
+import ghidra.app.util.bin.format.macho.commands.chained.DyldChainedFixups;
 import ghidra.app.util.bin.format.objc.ObjcUtils;
 import ghidra.app.util.bin.format.objc.objc1.Objc1Constants;
 import ghidra.app.util.bin.format.objc.objc2.*;
@@ -44,6 +45,7 @@ import ghidra.program.model.listing.Function.FunctionUpdateType;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.pcode.*;
+import ghidra.program.model.reloc.Relocation.Status;
 import ghidra.program.model.scalar.Scalar;
 import ghidra.program.model.symbol.*;
 import ghidra.util.exception.*;
@@ -374,16 +376,20 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 	private String decompileStubSelector(Program program, Address stubAddr,
 			DecompInterface decompiler, TaskMonitor monitor) throws CancelledException {
 		Function func = program.getFunctionManager().getFunctionAt(stubAddr);
+		if (func == null) {
+			return null;
+		}
 		DecompileResults results = decompiler.decompileFunction(func, 5, monitor);
 		HighFunction highFunction = results.getHighFunction();
 		if (highFunction == null) {
 			return null;
 		}
 		List<Message> messages = findMessages(program, highFunction, decompiler, monitor);
-		if (messages.isEmpty()) {
+		String selector = messages.isEmpty() ? findChainedStubSelector(program, highFunction, monitor)
+				: messages.getFirst().selector;
+		if (selector == null) {
 			return null;
 		}
-		String selector = messages.getFirst().selector;
 		if (func.getName().startsWith("FUN_")) {
 			try {
 				func.setName(selector, SourceType.ANALYSIS);
@@ -392,7 +398,105 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 				// oh well, just cosmetic
 			}
 		}
-		return messages.getFirst().selector;
+		return selector;
+	}
+
+	private String findChainedStubSelector(Program program, HighFunction function, TaskMonitor monitor)
+			throws CancelledException {
+		if (!MachoLoader.MACH_O_NAME.equals(program.getExecutableFormat()) ||
+			!program.getLanguage().getProcessor().toString().equals("AARCH64") ||
+			program.getDefaultPointerSize() != 8 ||
+			!isObjcMsgSendStub(program, function.getFunction().getEntryPoint())) {
+			return null;
+		}
+
+		PcodeOp dispatch = null;
+		for (PcodeOp op : CollectionUtils.asIterable(function.getPcodeOps())) {
+			monitor.checkCancelled();
+			if (op.getOpcode() == PcodeOp.CALL) {
+				return null;
+			}
+			if (op.getOpcode() == PcodeOp.CALLIND) {
+				if (dispatch != null) {
+					return null;
+				}
+				dispatch = op;
+			}
+		}
+		if (dispatch == null || dispatch.getNumInputs() < 3) {
+			return null;
+		}
+
+		// dyld may leave a placeholder pointer value in the GOT. Use the verified binding
+		// for this exact memory cell. A name attached to the stub alone is insufficient.
+		Address got = pointerStorage(program, unwrapPointer(dispatch.getInput(0)), SectionNames.SECT_GOT);
+		if (got == null) {
+			return null;
+		}
+		var relocations = program.getRelocationTable().getRelocations(got);
+		if (relocations.size() != 1) {
+			return null;
+		}
+		var binding = relocations.getFirst();
+		if (binding.getStatus() != Status.APPLIED ||
+			binding.getType() != DyldChainedFixups.RELOCATION_TYPE ||
+			!Objc1Constants.OBJC_MSG_SEND.equals(binding.getSymbolName())) {
+			return null;
+		}
+
+		Varnode selectorInput = unwrapPointer(dispatch.getInput(2));
+		Address methodAddress;
+		if (selectorInput.isConstant() && selectorInput.getSize() == program.getDefaultPointerSize()) {
+			// The decompiler can propagate the selector reference into its exact address.
+			methodAddress = getAddressInProgram(program, selectorInput.getOffset());
+		}
+		else {
+			Address selref = pointerStorage(program, selectorInput, Objc2Constants.OBJC2_SELECTOR_REFS);
+			if (selref == null) {
+				return null;
+			}
+			Data pointer = program.getListing().getDefinedDataAt(selref);
+			if (pointer == null || !pointer.isPointer() ||
+				pointer.getLength() != program.getDefaultPointerSize() ||
+				!(pointer.getValue() instanceof Address value)) {
+				return null;
+			}
+			methodAddress = value;
+		}
+		if (methodAddress == null) {
+			return null;
+		}
+		MemoryBlock block = program.getMemory().getBlock(methodAddress);
+		if (block == null || (!block.getName().equals("__objc_methname") && !isCStringBlock(block))) {
+			return null;
+		}
+		Data method = program.getListing().getDefinedDataAt(methodAddress);
+		return method != null && method.getValue() instanceof String selector && !selector.isBlank()
+				? selector : null;
+	}
+
+	private static Varnode unwrapPointer(Varnode input) {
+		for (int i = 0; i < 3; i++) {
+			PcodeOp definition = input.getDef();
+			if (definition == null ||
+				(definition.getOpcode() != PcodeOp.CAST && definition.getOpcode() != PcodeOp.COPY) ||
+				definition.getInput(0).getSize() != input.getSize()) {
+				break;
+			}
+			input = definition.getInput(0);
+		}
+		return input;
+	}
+
+	private static Address pointerStorage(Program program, Varnode input, String section) {
+		if (!input.isAddress() || input.getDef() != null ||
+			input.getSize() != program.getDefaultPointerSize()) {
+			return null;
+		}
+		Address address = input.getAddress();
+		MemoryBlock block = program.getMemory().getBlock(address);
+		return block != null && block.getName().equals(section) &&
+			block.getEnd().subtract(address) >= input.getSize() - 1L ? address : null;
 	}
 
 	private void fixMsgSendCalls(Program program, HighFunction highFunction,
