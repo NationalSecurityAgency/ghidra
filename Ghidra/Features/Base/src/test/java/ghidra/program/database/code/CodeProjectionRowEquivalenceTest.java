@@ -98,12 +98,62 @@ public class CodeProjectionRowEquivalenceTest extends AbstractGenericTest {
 
 	@After
 	public void tearDown() {
-		if (program != null) {
-			program.endTransaction(tx, true);
+		if (program != null && tx >= 0) {
+			program.endTransaction(tx, false);
 		}
 		if (builder != null) {
 			builder.dispose();
 		}
+	}
+
+	/**
+	 * A rollback invalidates every native table handle ({@code DBHandle.reloadTables}
+	 * -> {@code Table.resetNativeStorage}). The projection must re-resolve its
+	 * handles at that boundary and keep serving native rows; it must neither throw
+	 * {@link ghidra.util.exception.ClosedException} nor silently fall back to Java.
+	 * The sequence mirrors {@code OptionsDBTest.tearDown}: read instructions,
+	 * prototypes and context, roll back, then read again.
+	 */
+	@Test
+	public void nativeProjectionSurvivesTransactionRollback() throws Exception {
+		// The fixture was written in setUp's transaction; commit it so those rows
+		// exist on the other side of the rollback.
+		int fixtureTx = tx;
+		tx = -1;
+		program.endTransaction(fixtureTx, true);
+
+		Address at = addr(0x1000);
+		Instruction before = listing.getInstructionAt(at);
+		assertNotNull("fixture instruction", before);
+		String mnemonic = before.getMnemonicString();
+
+		// Load prototypes and context through the projection before the boundary.
+		codeMgr.invalidateCache(true);
+		NativeCodeAdapter production = codeMgr.nativeCodeAdapter();
+		assertNotNull("native projection must be active", production);
+		long rowsBefore = production.nativeIterationRows();
+		assertTrue("prototypes/context must come from the projection", rowsBefore > 0);
+
+		// A dirty transaction makes endTransaction(false) perform a real rollback,
+		// which is exactly the sequence OptionsDBTest.tearDown runs.
+		int rollbackTx = program.startTransaction("NativeCodeRollback");
+		listing.setComment(at, CommentType.EOL, "rollback me");
+		tx = -1;
+		program.endTransaction(rollbackTx, false);
+
+		Instruction after = listing.getInstructionAt(at);
+		assertNotNull("instruction projection must survive the rollback", after);
+		assertEquals("instruction row must be preserved", mnemonic, after.getMnemonicString());
+
+		codeMgr.invalidateCache(true);
+		assertTrue("native projection must stay active after a rollback",
+			codeMgr.isNativeCodeActive());
+		assertEquals("a rollback must not cause a whole-feature fallback", 0,
+			codeMgr.getFallbackWarnings());
+		assertTrue("prototypes/context must be re-read through the projection",
+			codeMgr.nativeCodeAdapter().nativeIterationRows() > rowsBefore);
+
+		tx = program.startTransaction("NativeCodeAfterRollback");
 	}
 
 	@Test

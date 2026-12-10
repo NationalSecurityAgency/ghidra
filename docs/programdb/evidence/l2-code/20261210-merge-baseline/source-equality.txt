@@ -1,0 +1,15 @@
+git diff --cached --name-only master (merge tree vs master):
+Ghidra/Framework/DB/ghidra_scripts/CodeMutationDriver.java
+docs/programdb/decision-log.md
+docs/programdb/design/l2-slice-code-design.md
+docs/programdb/evidence/l2-code/20261210-code-mutation/README.md
+docs/programdb/evidence/l2-code/20261210-code-mutation/run-off-2.txt
+docs/programdb/evidence/l2-code/20261210-code-mutation/run-off.txt
+docs/programdb/evidence/l2-code/20261210-code-mutation/run-on-2.txt
+docs/programdb/evidence/l2-code/20261210-code-mutation/run-on.txt
+docs/programdb/plans/2026-12-09-ls2-code-m2-writes.md
+docs/programdb/tools/verify-code-m1.ps1
+
+git diff --cached --stat master -- Ghidra/Features/Base/src Ghidra/Framework/DB/src native:
+
+(empty above = zero source difference in Base/DB/native)

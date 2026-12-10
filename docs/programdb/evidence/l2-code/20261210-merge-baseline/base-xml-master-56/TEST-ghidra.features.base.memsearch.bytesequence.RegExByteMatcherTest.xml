@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:52:14.047Z" hostname="WZQ" time="0.036">
+  <properties/>
+  <testcase name="testPositiveLookBehindAcrossBuffers_ThatStartBeforeMainAreIgnored" classname="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" time="0.017"/>
+  <testcase name="testSimplePatternWithOneMatchCrossingBoundaryNoHasNextCalls" classname="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" time="0.002"/>
+  <testcase name="testPositiveLookBehindAcrossBuffers" classname="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" time="0.001"/>
+  <testcase name="testPositiveLookBehindAcrossBuffers_ThatStartInPostAreIgnored" classname="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" time="0.0"/>
+  <testcase name="testSimplePatternWithOneMatchCrossingBoundary" classname="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" time="0.0"/>
+  <testcase name="testNegativeLookBehindAcrossBuffers" classname="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" time="0.0"/>
+  <testcase name="testNoMatch" classname="ghidra.features.base.memsearch.bytesequence.RegExByteMatcherTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

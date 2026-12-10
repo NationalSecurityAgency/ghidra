@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:42:05.050Z" hostname="WZQ" time="7.778">
+  <properties/>
+  <testcase name="testDetermineFillerValue_SinglePattern" classname="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" time="6.907"/>
+  <testcase name="testDetermineFillerValue_TwoPatterns" classname="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" time="0.15"/>
+  <testcase name="testCollapseFillerBytes_SingleByte" classname="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" time="0.15"/>
+  <testcase name="testCollapseFillerBytes_WithAndWithoutFillerBytes" classname="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" time="0.14"/>
+  <testcase name="testCollapseFillerBytes_MultipleByte" classname="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" time="0.139"/>
+  <testcase name="testCustomFillValueMatchingPatternsGetChanged" classname="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" time="0.143"/>
+  <testcase name="testCustomFillValue_NonMatchingPatternsDoNotGetChanged" classname="ghidra.app.analyzers.CondenseFillerBytesAnalyzerTest" time="0.138"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_716e94ac-98e6-43b3-9866-1adbb95a6afb\temp.data
+21:42:05 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:42:06 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_716e94ac-98e6-43b3-9866-1adbb95a6afb\temp.data\application.log   (LoggingInitialization.java:56) 
+21:42:06 DEBUG Thu Dec 10 21:42:06 JST 2026
+***** STARTING Test: CondenseFillerBytesAnalyzerTest - testDetermineFillerValue_SinglePattern *****   (AbstractGenericTest.java:121) 
+21:42:08 DEBUG Initialize Language 244ms (70ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+21:42:10 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:42:10 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:42:10 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:42:10 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:42:10 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:42:11 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:42:11 DEBUG 	✓ PASSED Test: CondenseFillerBytesAnalyzerTest - testDetermineFillerValue_SinglePattern ✓	   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG Thu Dec 10 21:42:12 JST 2026
+***** STARTING Test: CondenseFillerBytesAnalyzerTest - testDetermineFillerValue_TwoPatterns *****   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG 	✓ PASSED Test: CondenseFillerBytesAnalyzerTest - testDetermineFillerValue_TwoPatterns ✓	   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG Thu Dec 10 21:42:12 JST 2026
+***** STARTING Test: CondenseFillerBytesAnalyzerTest - testCollapseFillerBytes_SingleByte *****   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG 	✓ PASSED Test: CondenseFillerBytesAnalyzerTest - testCollapseFillerBytes_SingleByte ✓	   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG Thu Dec 10 21:42:12 JST 2026
+***** STARTING Test: CondenseFillerBytesAnalyzerTest - testCollapseFillerBytes_WithAndWithoutFillerBytes *****   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG 	✓ PASSED Test: CondenseFillerBytesAnalyzerTest - testCollapseFillerBytes_WithAndWithoutFillerBytes ✓	   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG Thu Dec 10 21:42:12 JST 2026
+***** STARTING Test: CondenseFillerBytesAnalyzerTest - testCollapseFillerBytes_MultipleByte *****   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG 	✓ PASSED Test: CondenseFillerBytesAnalyzerTest - testCollapseFillerBytes_MultipleByte ✓	   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG Thu Dec 10 21:42:12 JST 2026
+***** STARTING Test: CondenseFillerBytesAnalyzerTest - testCustomFillValueMatchingPatternsGetChanged *****   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG 	✓ PASSED Test: CondenseFillerBytesAnalyzerTest - testCustomFillValueMatchingPatternsGetChanged ✓	   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG Thu Dec 10 21:42:12 JST 2026
+***** STARTING Test: CondenseFillerBytesAnalyzerTest - testCustomFillValue_NonMatchingPatternsDoNotGetChanged *****   (AbstractGenericTest.java:121) 
+21:42:12 DEBUG 	✓ PASSED Test: CondenseFillerBytesAnalyzerTest - testCustomFillValue_NonMatchingPatternsDoNotGetChanged ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

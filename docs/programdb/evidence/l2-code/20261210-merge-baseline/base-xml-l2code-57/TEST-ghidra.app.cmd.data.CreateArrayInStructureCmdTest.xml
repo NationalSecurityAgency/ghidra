@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.data.CreateArrayInStructureCmdTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:27:11.476Z" hostname="WZQ" time="4.936">
+  <properties/>
+  <testcase name="testCreateArrayInNestedStructureCmd" classname="ghidra.app.cmd.data.CreateArrayInStructureCmdTest" time="4.772"/>
+  <testcase name="testCreateArrayInStructureCmd" classname="ghidra.app.cmd.data.CreateArrayInStructureCmdTest" time="0.156"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_52c647a7-8f1d-4d65-85ca-1a712450a236\temp.data
+20:27:12 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:27:12 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_52c647a7-8f1d-4d65-85ca-1a712450a236\temp.data\application.log   (LoggingInitialization.java:56) 
+20:27:12 DEBUG Thu Dec 10 20:27:12 JST 2026
+***** STARTING Test: CreateArrayInStructureCmdTest - testCreateArrayInNestedStructureCmd *****   (AbstractGenericTest.java:121) 
+20:27:13 DEBUG Initialize Language 160ms (49ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+20:27:14 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:27:14 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:27:15 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:27:15 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:27:15 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:27:15 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:27:16 DEBUG 	✓ PASSED Test: CreateArrayInStructureCmdTest - testCreateArrayInNestedStructureCmd ✓	   (AbstractGenericTest.java:121) 
+20:27:16 DEBUG Thu Dec 10 20:27:16 JST 2026
+***** STARTING Test: CreateArrayInStructureCmdTest - testCreateArrayInStructureCmd *****   (AbstractGenericTest.java:121) 
+20:27:16 DEBUG 	✓ PASSED Test: CreateArrayInStructureCmdTest - testCreateArrayInStructureCmd ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

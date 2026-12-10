@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.ProgramVolatilityTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:55:40.809Z" hostname="WZQ" time="8.145">
+  <properties/>
+  <testcase name="testProgramMemoryDefinedVolatile" classname="ghidra.program.database.ProgramVolatilityTest" time="3.44"/>
+  <testcase name="testProgramPORTFSizeDefined" classname="ghidra.program.database.ProgramVolatilityTest" time="0.972"/>
+  <testcase name="testProgramPORTFDefined" classname="ghidra.program.database.ProgramVolatilityTest" time="0.466"/>
+  <testcase name="testProgramPORTFandMemoryDefined" classname="ghidra.program.database.ProgramVolatilityTest" time="0.668"/>
+  <testcase name="testPORTFNoSizeOrSymbolVolatility" classname="ghidra.program.database.ProgramVolatilityTest" time="0.463"/>
+  <testcase name="testPORTFWithSymbolVolatility" classname="ghidra.program.database.ProgramVolatilityTest" time="0.458"/>
+  <testcase name="testPORTFNoSize" classname="ghidra.program.database.ProgramVolatilityTest" time="0.555"/>
+  <testcase name="testReverseSettingPORTFVolatile" classname="ghidra.program.database.ProgramVolatilityTest" time="0.357"/>
+  <testcase name="testPORTFWithSize" classname="ghidra.program.database.ProgramVolatilityTest" time="0.755"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_67020595-6322-4971-9502-eeb468efe405\temp.data
+21:55:41 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:55:41 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_67020595-6322-4971-9502-eeb468efe405\temp.data\application.log   (LoggingInitialization.java:56) 
+21:55:41 DEBUG Thu Dec 10 21:55:41 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testProgramMemoryDefinedVolatile *****   (AbstractGenericTest.java:121) 
+21:55:42 DEBUG Initialize Language 258ms (52ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:42 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:55:42 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:55:42 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:55:43 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:55:43 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:55:43 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:55:44 DEBUG Initialize Language 60ms (12ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:44 DEBUG Initialize Language 59ms (12ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:44 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testProgramMemoryDefinedVolatile ✓	   (AbstractGenericTest.java:121) 
+21:55:44 DEBUG Thu Dec 10 21:55:44 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testProgramPORTFSizeDefined *****   (AbstractGenericTest.java:121) 
+21:55:44 DEBUG Initialize Language 54ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:44 DEBUG Initialize Language 47ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:44 DEBUG Initialize Language 45ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:44 DEBUG Initialize Language 49ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:44 DEBUG Initialize Language 48ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:45 DEBUG Initialize Language 48ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:45 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testProgramPORTFSizeDefined ✓	   (AbstractGenericTest.java:121) 
+21:55:45 DEBUG Thu Dec 10 21:55:45 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testProgramPORTFDefined *****   (AbstractGenericTest.java:121) 
+21:55:45 DEBUG Initialize Language 33ms (11ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:45 DEBUG Initialize Language 44ms (9ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:45 DEBUG Initialize Language 49ms (16ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:45 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testProgramPORTFDefined ✓	   (AbstractGenericTest.java:121) 
+21:55:45 DEBUG Thu Dec 10 21:55:45 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testProgramPORTFandMemoryDefined *****   (AbstractGenericTest.java:121) 
+21:55:45 DEBUG Initialize Language 41ms (9ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:45 DEBUG Initialize Language 44ms (8ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:46 DEBUG Initialize Language 43ms (11ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:46 DEBUG Initialize Language 46ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:46 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testProgramPORTFandMemoryDefined ✓	   (AbstractGenericTest.java:121) 
+21:55:46 DEBUG Thu Dec 10 21:55:46 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testPORTFNoSizeOrSymbolVolatility *****   (AbstractGenericTest.java:121) 
+21:55:46 DEBUG Initialize Language 27ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:46 DEBUG Initialize Language 29ms (11ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:46 DEBUG Initialize Language 28ms (9ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:46 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testPORTFNoSizeOrSymbolVolatility ✓	   (AbstractGenericTest.java:121) 
+21:55:46 DEBUG Thu Dec 10 21:55:46 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testPORTFWithSymbolVolatility *****   (AbstractGenericTest.java:121) 
+21:55:46 DEBUG Initialize Language 29ms (8ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:47 DEBUG Initialize Language 31ms (11ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:47 DEBUG Initialize Language 31ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:47 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testPORTFWithSymbolVolatility ✓	   (AbstractGenericTest.java:121) 
+21:55:47 DEBUG Thu Dec 10 21:55:47 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testPORTFNoSize *****   (AbstractGenericTest.java:121) 
+21:55:47 DEBUG Initialize Language 30ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:47 DEBUG Initialize Language 27ms (8ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:47 DEBUG Initialize Language 30ms (9ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:47 DEBUG Initialize Language 30ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:47 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testPORTFNoSize ✓	   (AbstractGenericTest.java:121) 
+21:55:47 DEBUG Thu Dec 10 21:55:47 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testReverseSettingPORTFVolatile *****   (AbstractGenericTest.java:121) 
+21:55:47 DEBUG Initialize Language 53ms (21ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG Initialize Language 43ms (9ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testReverseSettingPORTFVolatile ✓	   (AbstractGenericTest.java:121) 
+21:55:48 DEBUG Thu Dec 10 21:55:48 JST 2026
+***** STARTING Test: ProgramVolatilityTest - testPORTFWithSize *****   (AbstractGenericTest.java:121) 
+21:55:48 DEBUG Initialize Language 44ms (9ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG Initialize Language 29ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG Initialize Language 39ms (9ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG Initialize Language 26ms (8ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG Initialize Language 29ms (10ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG Initialize Language 28ms (8ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Atmel\data\languages\avr8eind.sla   (SleighLanguage.java:239) 
+21:55:48 DEBUG 	✓ PASSED Test: ProgramVolatilityTest - testPORTFWithSize ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

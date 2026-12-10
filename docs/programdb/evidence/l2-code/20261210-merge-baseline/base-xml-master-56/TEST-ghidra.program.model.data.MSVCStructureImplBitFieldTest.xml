@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.data.MSVCStructureImplBitFieldTest" tests="47" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:57:17.022Z" hostname="WZQ" time="9.732">
+  <properties/>
+  <testcase name="testStructureBitFieldsB1Flex" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="2.413"/>
+  <testcase name="testStructureBitFieldsB1p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.189"/>
+  <testcase name="testStructureBitFieldsB1p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.159"/>
+  <testcase name="testStructureBitFieldsB2p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.161"/>
+  <testcase name="testStructureBitFieldsB2p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsB3p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.158"/>
+  <testcase name="testStructureBitFieldsB3p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.164"/>
+  <testcase name="testStructureBitFieldsB4p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.167"/>
+  <testcase name="testStructureBitFieldsS1p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.164"/>
+  <testcase name="testStructureBitFieldsS1p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.156"/>
+  <testcase name="testStructureBitFieldsS2p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.158"/>
+  <testcase name="testStructureBitFieldsS2p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.159"/>
+  <testcase name="testStructureBitFieldsZ1p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsZ1p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.158"/>
+  <testcase name="testStructureBitFieldsZ2p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.16"/>
+  <testcase name="testStructureBitFieldsZ2p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.156"/>
+  <testcase name="testStructureBitFieldsZ3p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.169"/>
+  <testcase name="testStructureBitFieldsZ3p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFieldsZ4p1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.158"/>
+  <testcase name="testStructureBitFieldsZ4p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.152"/>
+  <testcase name="testStructureBitFieldsZ5p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.153"/>
+  <testcase name="testStructureBitFieldsZ5p4" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsA1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.156"/>
+  <testcase name="testStructureBitFieldsA2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.156"/>
+  <testcase name="testStructureBitFieldsA3" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsB1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.152"/>
+  <testcase name="testStructureBitFieldsB2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFieldsB3" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFieldsS1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.153"/>
+  <testcase name="testStructureBitFieldsT1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFieldsT2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.155"/>
+  <testcase name="testStructureBitFieldsZ1" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.154"/>
+  <testcase name="testStructureBitFieldsZ2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.162"/>
+  <testcase name="testStructureBitFieldsZ3" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFieldsZ4" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFieldsZ5" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.163"/>
+  <testcase name="testStructureBitFieldsZ6" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.159"/>
+  <testcase name="testStructureBitFieldsZ1p2x" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.16"/>
+  <testcase name="testStructureBitFieldsZ3p1T" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.16"/>
+  <testcase name="testStructureBitFields_x1p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.159"/>
+  <testcase name="testStructureBitFields_x1p4" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.156"/>
+  <testcase name="testStructureBitFields_x2p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.161"/>
+  <testcase name="testStructureBitFields_x2p4" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.156"/>
+  <testcase name="testStructureBitFields_x3p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.16"/>
+  <testcase name="testStructureBitFields_x3p4" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.162"/>
+  <testcase name="testStructureBitFields_x4p2" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <testcase name="testStructureBitFields_x4p4" classname="ghidra.program.model.data.MSVCStructureImplBitFieldTest" time="0.157"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_9fd761c0-9eb9-471d-b1e3-b3086f05e725\temp.data
+21:57:17 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:57:18 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_9fd761c0-9eb9-471d-b1e3-b3086f05e725\temp.data\application.log   (LoggingInitialization.java:56) 
+21:57:18 DEBUG Thu Dec 10 21:57:18 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1Flex *****   (AbstractGenericTest.java:121) 
+21:57:18 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:57:18 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:57:18 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:57:18 INFO  Parsing data types from ghidra/app/util/cparser/bitfields.h   (AbstractCompositeTest.java:53) 
+21:57:19 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1Flex ✓	   (AbstractGenericTest.java:121) 
+21:57:19 DEBUG Thu Dec 10 21:57:19 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1p1 *****   (AbstractGenericTest.java:121) 
+21:57:19 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:19 DEBUG Thu Dec 10 21:57:19 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1p2 *****   (AbstractGenericTest.java:121) 
+21:57:19 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:19 DEBUG Thu Dec 10 21:57:19 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB2p1 *****   (AbstractGenericTest.java:121) 
+21:57:19 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB2p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG Thu Dec 10 21:57:20 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB2p2 *****   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB2p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG Thu Dec 10 21:57:20 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB3p1 *****   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB3p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG Thu Dec 10 21:57:20 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB3p2 *****   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB3p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG Thu Dec 10 21:57:20 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB4p2 *****   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB4p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG Thu Dec 10 21:57:20 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS1p1 *****   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS1p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG Thu Dec 10 21:57:20 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS1p2 *****   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS1p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:20 DEBUG Thu Dec 10 21:57:20 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS2p1 *****   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS2p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG Thu Dec 10 21:57:21 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS2p2 *****   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS2p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG Thu Dec 10 21:57:21 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1p1 *****   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG Thu Dec 10 21:57:21 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1p2 *****   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG Thu Dec 10 21:57:21 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ2p1 *****   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ2p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG Thu Dec 10 21:57:21 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ2p2 *****   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ2p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:21 DEBUG Thu Dec 10 21:57:21 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3p1 *****   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG Thu Dec 10 21:57:22 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3p2 *****   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG Thu Dec 10 21:57:22 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ4p1 *****   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ4p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG Thu Dec 10 21:57:22 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ4p2 *****   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ4p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG Thu Dec 10 21:57:22 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ5p2 *****   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ5p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG Thu Dec 10 21:57:22 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ5p4 *****   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ5p4 ✓	   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG Thu Dec 10 21:57:22 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsA1 *****   (AbstractGenericTest.java:121) 
+21:57:22 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsA1 ✓	   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG Thu Dec 10 21:57:23 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsA2 *****   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsA2 ✓	   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG Thu Dec 10 21:57:23 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsA3 *****   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsA3 ✓	   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG Thu Dec 10 21:57:23 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1 *****   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB1 ✓	   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG Thu Dec 10 21:57:23 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB2 *****   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB2 ✓	   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG Thu Dec 10 21:57:23 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB3 *****   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsB3 ✓	   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG Thu Dec 10 21:57:23 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS1 *****   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsS1 ✓	   (AbstractGenericTest.java:121) 
+21:57:23 DEBUG Thu Dec 10 21:57:23 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsT1 *****   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsT1 ✓	   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG Thu Dec 10 21:57:24 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsT2 *****   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsT2 ✓	   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG Thu Dec 10 21:57:24 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1 *****   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1 ✓	   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG Thu Dec 10 21:57:24 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ2 *****   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ2 ✓	   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG Thu Dec 10 21:57:24 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3 *****   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3 ✓	   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG Thu Dec 10 21:57:24 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ4 *****   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ4 ✓	   (AbstractGenericTest.java:121) 
+21:57:24 DEBUG Thu Dec 10 21:57:24 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ5 *****   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ5 ✓	   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG Thu Dec 10 21:57:25 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ6 *****   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ6 ✓	   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG Thu Dec 10 21:57:25 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1p2x *****   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ1p2x ✓	   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG Thu Dec 10 21:57:25 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3p1T *****   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFieldsZ3p1T ✓	   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG Thu Dec 10 21:57:25 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x1p2 *****   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x1p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG Thu Dec 10 21:57:25 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x1p4 *****   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x1p4 ✓	   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG Thu Dec 10 21:57:25 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x2p2 *****   (AbstractGenericTest.java:121) 
+21:57:25 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x2p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG Thu Dec 10 21:57:26 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x2p4 *****   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x2p4 ✓	   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG Thu Dec 10 21:57:26 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x3p2 *****   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x3p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG Thu Dec 10 21:57:26 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x3p4 *****   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x3p4 ✓	   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG Thu Dec 10 21:57:26 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x4p2 *****   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x4p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG Thu Dec 10 21:57:26 JST 2026
+***** STARTING Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x4p4 *****   (AbstractGenericTest.java:121) 
+21:57:26 DEBUG 	✓ PASSED Test: MSVCStructureImplBitFieldTest - testStructureBitFields_x4p4 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

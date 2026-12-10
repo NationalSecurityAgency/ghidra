@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.framework.options.OptionsTest" tests="58" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:55:04.039Z" hostname="WZQ" time="9.942">
+  <properties/>
+  <testcase name="testGetLeafOptionNamesInSubOptions" classname="ghidra.framework.options.OptionsTest" time="1.096"/>
+  <testcase name="testRegisterPropertyEditor" classname="ghidra.framework.options.OptionsTest" time="0.168"/>
+  <testcase name="testGetHelpLocation" classname="ghidra.framework.options.OptionsTest" time="0.154"/>
+  <testcase name="testSaveDoubleOption" classname="ghidra.framework.options.OptionsTest" time="0.141"/>
+  <testcase name="testRegisteringOptionWithTypeNone" classname="ghidra.framework.options.OptionsTest" time="0.14"/>
+  <testcase name="testUnregisteredWarningMessage" classname="ghidra.framework.options.OptionsTest" time="0.139"/>
+  <testcase name="testGettingDefaultWhenNoOptionsExist" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testSaveFileOption" classname="ghidra.framework.options.OptionsTest" time="0.166"/>
+  <testcase name="testSaveKeyStrokeOption" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testDefaultsNotSaved" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testPuttingNonSaveableObject" classname="ghidra.framework.options.OptionsTest" time="0.148"/>
+  <testcase name="testAlias" classname="ghidra.framework.options.OptionsTest" time="0.15"/>
+  <testcase name="testGetID" classname="ghidra.framework.options.OptionsTest" time="0.153"/>
+  <testcase name="testRestoreDefaults" classname="ghidra.framework.options.OptionsTest" time="0.153"/>
+  <testcase name="testCopy" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testVeto" classname="ghidra.framework.options.OptionsTest" time="0.158"/>
+  <testcase name="testOptionsHelp" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testNullValueWillUsePassedInDefault" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testAliasAcrossSubOptions" classname="ghidra.framework.options.OptionsTest" time="0.152"/>
+  <testcase name="testSaveFloatOption" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testSaveActionTrigger_MouseBinding" classname="ghidra.framework.options.OptionsTest" time="0.156"/>
+  <testcase name="testRemoveUnusedOptions" classname="ghidra.framework.options.OptionsTest" time="0.156"/>
+  <testcase name="testSaveActionTrigger_KeyStroke" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testGetName" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testGetType" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testSaveEnumOption" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testSettingValueToNull" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testSaveIntOption" classname="ghidra.framework.options.OptionsTest" time="0.154"/>
+  <testcase name="testRemoveUnusedOption_WrappedOption" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testGetValueAsString" classname="ghidra.framework.options.OptionsTest" time="0.156"/>
+  <testcase name="testResgisteringOptionWithNullValue" classname="ghidra.framework.options.OptionsTest" time="0.153"/>
+  <testcase name="testHasNonDefaultValues" classname="ghidra.framework.options.OptionsTest" time="0.154"/>
+  <testcase name="testSaveFontOption" classname="ghidra.framework.options.OptionsTest" time="0.153"/>
+  <testcase name="testSaveLongOption" classname="ghidra.framework.options.OptionsTest" time="0.153"/>
+  <testcase name="testGetDefaultValue" classname="ghidra.framework.options.OptionsTest" time="0.161"/>
+  <testcase name="testRegisteringOptionWithUnsupportedType" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testSubOptions" classname="ghidra.framework.options.OptionsTest" time="0.154"/>
+  <testcase name="testGettingValueWhenAlreadySet" classname="ghidra.framework.options.OptionsTest" time="0.156"/>
+  <testcase name="testGetDefaultValueAsString" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testGetLeafOptionNames" classname="ghidra.framework.options.OptionsTest" time="0.158"/>
+  <testcase name="testRegisteringOptionsEditor" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testMixingTypesForSameName" classname="ghidra.framework.options.OptionsTest" time="0.156"/>
+  <testcase name="testSaveBooleanOption" classname="ghidra.framework.options.OptionsTest" time="0.159"/>
+  <testcase name="testIsRegistered" classname="ghidra.framework.options.OptionsTest" time="0.153"/>
+  <testcase name="testIllegalNames" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testSaveStringOption" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testIsDefaultValue" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testIsEmpty" classname="ghidra.framework.options.OptionsTest" time="0.152"/>
+  <testcase name="testRemove" classname="ghidra.framework.options.OptionsTest" time="0.156"/>
+  <testcase name="testSaveDateOption" classname="ghidra.framework.options.OptionsTest" time="0.154"/>
+  <testcase name="testCopyOptions" classname="ghidra.framework.options.OptionsTest" time="0.155"/>
+  <testcase name="testSaveActionTrigger_KeyStrokeAndMouseBinding" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <testcase name="testDescription" classname="ghidra.framework.options.OptionsTest" time="0.159"/>
+  <testcase name="testSaveCustomOption" classname="ghidra.framework.options.OptionsTest" time="0.152"/>
+  <testcase name="testSaveColorOption" classname="ghidra.framework.options.OptionsTest" time="0.154"/>
+  <testcase name="testGetOptionNames" classname="ghidra.framework.options.OptionsTest" time="0.156"/>
+  <testcase name="testRestoreOptionValue" classname="ghidra.framework.options.OptionsTest" time="0.153"/>
+  <testcase name="testSaveByteArray" classname="ghidra.framework.options.OptionsTest" time="0.157"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_dd4f1c51-0123-47e8-bb1a-18585e3d43bc\temp.data
+21:55:04 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:55:04 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_dd4f1c51-0123-47e8-bb1a-18585e3d43bc\temp.data\application.log   (LoggingInitialization.java:56) 
+21:55:04 DEBUG Thu Dec 10 21:55:04 JST 2026
+***** STARTING Test: OptionsTest - testGetLeafOptionNamesInSubOptions *****   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG 	✓ PASSED Test: OptionsTest - testGetLeafOptionNamesInSubOptions ✓	   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG Thu Dec 10 21:55:05 JST 2026
+***** STARTING Test: OptionsTest - testRegisterPropertyEditor *****   (AbstractGenericTest.java:121) 
+21:55:05 WARN  Registering a direct Color in the options is deprecated. Use registerThemeColorBinding() instead!
+ Called from ghidra.framework.options.OptionsTest.testRegisterPropertyEditor(OptionsTest.java:331)
+   (AbstractOptions.java:213) 
+21:55:05 DEBUG 	✓ PASSED Test: OptionsTest - testRegisterPropertyEditor ✓	   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG Thu Dec 10 21:55:05 JST 2026
+***** STARTING Test: OptionsTest - testGetHelpLocation *****   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG 	✓ PASSED Test: OptionsTest - testGetHelpLocation ✓	   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG Thu Dec 10 21:55:05 JST 2026
+***** STARTING Test: OptionsTest - testSaveDoubleOption *****   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG 	✓ PASSED Test: OptionsTest - testSaveDoubleOption ✓	   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG Thu Dec 10 21:55:05 JST 2026
+***** STARTING Test: OptionsTest - testRegisteringOptionWithTypeNone *****   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG 	✓ PASSED Test: OptionsTest - testRegisteringOptionWithTypeNone ✓	   (AbstractGenericTest.java:121) 
+21:55:05 DEBUG Thu Dec 10 21:55:05 JST 2026
+***** STARTING Test: OptionsTest - testUnregisteredWarningMessage *****   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

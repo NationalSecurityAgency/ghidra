@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.util.LanguageTranslatorAdapterTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:59:34.438Z" hostname="WZQ" time="2.586">
+  <properties/>
+  <testcase name="testGetNewRegister" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="1.091"/>
+  <testcase name="testGetNewBaseContextRegisterValue" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.171"/>
+  <testcase name="testGetOldRegister" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.157"/>
+  <testcase name="testGetNewContextRegister" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.151"/>
+  <testcase name="testIsValueTranslationRequired" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.143"/>
+  <testcase name="testGetNewAddressSpace" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.141"/>
+  <testcase name="testGetOldContextRegister" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.142"/>
+  <testcase name="testGetNewCompilerSpecID" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.141"/>
+  <testcase name="testGetNewContextRegisterValue" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.149"/>
+  <testcase name="testUnsupportedTranslation" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.143"/>
+  <testcase name="testGetNewRegisterValue" classname="ghidra.program.util.LanguageTranslatorAdapterTest" time="0.145"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f629437b-23f1-44d8-a3be-30323f70bf13\temp.data
+21:59:35 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:59:35 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f629437b-23f1-44d8-a3be-30323f70bf13\temp.data\application.log   (LoggingInitialization.java:56) 
+21:59:35 DEBUG Thu Dec 10 21:59:35 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetNewRegister *****   (AbstractGenericTest.java:121) 
+21:59:35 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetNewRegister ✓	   (AbstractGenericTest.java:121) 
+21:59:35 DEBUG Thu Dec 10 21:59:35 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetNewBaseContextRegisterValue *****   (AbstractGenericTest.java:121) 
+21:59:35 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetNewBaseContextRegisterValue ✓	   (AbstractGenericTest.java:121) 
+21:59:35 DEBUG Thu Dec 10 21:59:35 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetOldRegister *****   (AbstractGenericTest.java:121) 
+21:59:35 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetOldRegister ✓	   (AbstractGenericTest.java:121) 
+21:59:35 DEBUG Thu Dec 10 21:59:35 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetNewContextRegister *****   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetNewContextRegister ✓	   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG Thu Dec 10 21:59:36 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testIsValueTranslationRequired *****   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testIsValueTranslationRequired ✓	   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG Thu Dec 10 21:59:36 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetNewAddressSpace *****   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetNewAddressSpace ✓	   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG Thu Dec 10 21:59:36 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetOldContextRegister *****   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetOldContextRegister ✓	   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG Thu Dec 10 21:59:36 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetNewCompilerSpecID *****   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetNewCompilerSpecID ✓	   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG Thu Dec 10 21:59:36 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetNewContextRegisterValue *****   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetNewContextRegisterValue ✓	   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG Thu Dec 10 21:59:36 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testUnsupportedTranslation *****   (AbstractGenericTest.java:121) 
+21:59:36 ERROR Translator can not map context register: [x86:LE:32:test (Version 1)] -> [x86:LE:32:test (Version 3)] {Default Translator}   (LanguageTranslatorAdapter.java:431) 
+21:59:36 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testUnsupportedTranslation ✓	   (AbstractGenericTest.java:121) 
+21:59:36 DEBUG Thu Dec 10 21:59:36 JST 2026
+***** STARTING Test: LanguageTranslatorAdapterTest - testGetNewRegisterValue *****   (AbstractGenericTest.java:121) 
+21:59:37 DEBUG 	✓ PASSED Test: LanguageTranslatorAdapterTest - testGetNewRegisterValue ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

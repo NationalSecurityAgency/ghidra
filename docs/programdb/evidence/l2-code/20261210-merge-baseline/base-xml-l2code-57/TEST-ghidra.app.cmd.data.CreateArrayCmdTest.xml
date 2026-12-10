@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.data.CreateArrayCmdTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:27:04.266Z" hostname="WZQ" time="5.941">
+  <properties/>
+  <testcase name="testCreateUndefinedDataArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="4.648"/>
+  <testcase name="testCreateDefinedPointerArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.151"/>
+  <testcase name="testCreateDefinedDataArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.149"/>
+  <testcase name="testCreateArrayArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.141"/>
+  <testcase name="testCreateArrayPointerArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.14"/>
+  <testcase name="testCreateStructArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.141"/>
+  <testcase name="testCreateStructPointerArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.14"/>
+  <testcase name="testCreateStringArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.14"/>
+  <testcase name="testCreateUndefinedPointerArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.141"/>
+  <testcase name="testStringPointerArray" classname="ghidra.app.cmd.data.CreateArrayCmdTest" time="0.14"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f1584be5-3be3-4c5a-9e9e-3be848082ea5\temp.data
+20:27:04 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:27:04 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f1584be5-3be3-4c5a-9e9e-3be848082ea5\temp.data\application.log   (LoggingInitialization.java:56) 
+20:27:04 DEBUG Thu Dec 10 20:27:04 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateUndefinedDataArray *****   (AbstractGenericTest.java:121) 
+20:27:06 DEBUG Initialize Language 161ms (51ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+20:27:07 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:27:07 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:27:07 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:27:08 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:27:08 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:27:08 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:27:08 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateUndefinedDataArray ✓	   (AbstractGenericTest.java:121) 
+20:27:08 DEBUG Thu Dec 10 20:27:08 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateDefinedPointerArray *****   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateDefinedPointerArray ✓	   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG Thu Dec 10 20:27:09 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateDefinedDataArray *****   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateDefinedDataArray ✓	   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG Thu Dec 10 20:27:09 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateArrayArray *****   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateArrayArray ✓	   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG Thu Dec 10 20:27:09 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateArrayPointerArray *****   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateArrayPointerArray ✓	   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG Thu Dec 10 20:27:09 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateStructArray *****   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateStructArray ✓	   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG Thu Dec 10 20:27:09 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateStructPointerArray *****   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateStructPointerArray ✓	   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG Thu Dec 10 20:27:09 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateStringArray *****   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateStringArray ✓	   (AbstractGenericTest.java:121) 
+20:27:09 DEBUG Thu Dec 10 20:27:09 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testCreateUndefinedPointerArray *****   (AbstractGenericTest.java:121) 
+20:27:10 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testCreateUndefinedPointerArray ✓	   (AbstractGenericTest.java:121) 
+20:27:10 DEBUG Thu Dec 10 20:27:10 JST 2026
+***** STARTING Test: CreateArrayCmdTest - testStringPointerArray *****   (AbstractGenericTest.java:121) 
+20:27:10 DEBUG 	✓ PASSED Test: CreateArrayCmdTest - testStringPointerArray ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:47:09.872Z" hostname="WZQ" time="2.387">
+  <properties/>
+  <testcase name="testSingleIterator_HasNextManyTimes_Forward" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="1.111"/>
+  <testcase name="testNextManyTimesWithoutCallingHasNext_Backward" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.159"/>
+  <testcase name="testSingleIterator_HasNextManyTimes_Backward" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.156"/>
+  <testcase name="testSingleIterator_Forward" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.147"/>
+  <testcase name="testMultipleIterators_Forward" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.157"/>
+  <testcase name="testNextManyTimesWithoutCallingHasNext_Fowrard" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.163"/>
+  <testcase name="testMultipleIterators_Backward" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.162"/>
+  <testcase name="testSingleIterator_Backward" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.161"/>
+  <testcase name="testMultipleIterators_DuplicateAddresses" classname="ghidra.app.plugin.core.searchtext.ExactSearchAddressIteratorTest" time="0.161"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_779f2c35-7965-4df1-96c6-d65221d1fe22\temp.data
+21:47:10 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:47:10 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_779f2c35-7965-4df1-96c6-d65221d1fe22\temp.data\application.log   (LoggingInitialization.java:56) 
+21:47:10 DEBUG Thu Dec 10 21:47:10 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testSingleIterator_HasNextManyTimes_Forward *****   (AbstractGenericTest.java:121) 
+21:47:10 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testSingleIterator_HasNextManyTimes_Forward ✓	   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG Thu Dec 10 21:47:11 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testNextManyTimesWithoutCallingHasNext_Backward *****   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testNextManyTimesWithoutCallingHasNext_Backward ✓	   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG Thu Dec 10 21:47:11 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testSingleIterator_HasNextManyTimes_Backward *****   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testSingleIterator_HasNextManyTimes_Backward ✓	   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG Thu Dec 10 21:47:11 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testSingleIterator_Forward *****   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testSingleIterator_Forward ✓	   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG Thu Dec 10 21:47:11 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testMultipleIterators_Forward *****   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testMultipleIterators_Forward ✓	   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG Thu Dec 10 21:47:11 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testNextManyTimesWithoutCallingHasNext_Fowrard *****   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testNextManyTimesWithoutCallingHasNext_Fowrard ✓	   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG Thu Dec 10 21:47:11 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testMultipleIterators_Backward *****   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testMultipleIterators_Backward ✓	   (AbstractGenericTest.java:121) 
+21:47:11 DEBUG Thu Dec 10 21:47:11 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testSingleIterator_Backward *****   (AbstractGenericTest.java:121) 
+21:47:12 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testSingleIterator_Backward ✓	   (AbstractGenericTest.java:121) 
+21:47:12 DEBUG Thu Dec 10 21:47:12 JST 2026
+***** STARTING Test: ExactSearchAddressIteratorTest - testMultipleIterators_DuplicateAddresses *****   (AbstractGenericTest.java:121) 
+21:47:12 DEBUG 	✓ PASSED Test: ExactSearchAddressIteratorTest - testMultipleIterators_DuplicateAddresses ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

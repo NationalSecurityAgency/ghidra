@@ -2740,7 +2740,7 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 
 ### 四、未修债务（登记，不顺手改）
 
-1. **`Table.resetNativeStorage()` 后句柄失效**：undo/redo/rollback/`reloadTables`/save 切换源文件都会作废已绑定句柄，而 `NativeCodeAdapter` 只在 `CodeManager` 构造时绑定一次。本次 shell32 全分析 **0 次**触发，但生产可达（事务回滚）。正解方向：在 `DBHandle` 的 `dbRestored` 类事件上让 `CodeManager` 重建 adapter（rebind），或在 adapter 内按 Table 重新取句柄。**需单独立项，不与本条捆绑。**
+1. **`Table.resetNativeStorage()` 后句柄失效**：undo/redo/rollback/`reloadTables`/save 切换源文件都会作废已绑定句柄，而 `NativeCodeAdapter` 只在 `CodeManager` 构造时绑定一次。本次 shell32 全分析 **0 次**触发，但生产可达（事务回滚）。正解方向：在 `DBHandle` 的 `dbRestored` 类事件上让 `CodeManager` 重建 adapter（rebind），或在 adapter 内按 Table 重新取句柄。**需单独立项，不与本条捆绑。** → **事务边界部分已由 `DA106` 关闭；save 切换源文件一路仍开，记在 `DA106` §四。**
 2. **`db.NativeCodeView.get()` 仍是 public**：`CodeProjectionRowEquivalenceTest:64` 用它探测可用性；生产路径已改为 `create()`。
 3. **`gradle/javaTestProject.gradle:160` 的 `ignoreFailures = true`** 仍在：测试结论一律以 JUnit XML 聚合为准，不看 Gradle 退出码。
 
@@ -3124,3 +3124,172 @@ reader 缺失）。2026-12-09 的 `LS-4` `M1`（DA99）与 2026-12-10 的证据�
 - 不改 `DA93`（`Table.rebuild()` maxKey 方向）与 `DA100` 的结论。
 
 ---
+
+## DA105 `l2/code`：code-M2 关账 —— 写路径早在 `Table`，本片只交证据与门禁（2026-12-10）
+
+**日期**：2026-12-10　**裁决人**：本会话（用户指示「继续 Task 6」）
+**状态**：已落库。DA 号 **`DA105`**（master 现有最高 `DA101`；`l2/mem` 已占 `DA102`–`DA104`）。
+
+### 一、裁了什么
+
+`LS-2` 的 M2（写）**关账**，结论是：**写路径不需要新建，它早在 code 切片之前就已经下沉**。
+本片对 M2 的交付是证据与门禁，不是代码。
+
+原计划的 M2（`design/l2-slice-code-design.md` §3.3 的 M2 行、`plans/2026-12-09-ls2-code-m2-writes.md`）
+有两个前提，都被实测推翻：
+
+| 原前提 | 实测 | 处置 |
+|---|---|---|
+| 「三主表写入仍由 Java 编码后直接落盘，需把写路径下沉到 kernel」 | `Table.putRecord`（`Ghidra/Framework/DB/src/main/java/db/Table.java:1292-1310`）自 `003895bcc9`（2026-11-29，master 祖先）起就分派到 `putNativeRecord`（`:1322`）→ `gn_table_put`；`deleteRecord`（`:1460`）→ `deleteNativeRecord`（`:1521`）→ `gn_table_delete` | Task 1/2/3 **整笔回退**（`f3dd33ce96` 撤销 `aa077b36d6` + `40d3a71fe0`） |
+| 「操作序列含中间 checkpoint/undo 的 `.gbf` 逐字节一致」可作判据 | DA27 §4 已永久废弃：同一 `db.1.gbf` 纯 Java 两次运行差 **27,387 B**（首差偏移 8，`fileId`），Java vs native 差 **19,302 B** | Task 4 **取消**，判据改为语义视图等价 |
+
+### 二、为什么回退而不是「顺手接上」
+
+若照原计划接线，会同时违反三条既有裁定：
+
+1. **§4.3 禁止第二份存储语义**：native 开启时壳里仍有独立的行编码与写入路径。
+2. **账目失真**：`putNativeRecord` 在 `:1344-1355` 维护 `rootBufferId` / `recordCount` / `maximumKey`；
+   adapter 侧写完不更新这三笔，Java 侧立即错。
+3. **ABI 冗余**：`gn_table_put` 的 `body` 是 `const uint8_t *` 不透明字节，内核**从不解释行体**
+   （`ffi_table.rs` 的 `gn_table_put` 只校验长度/空指针后转 `table::put_body`）⇒ `gn_code_*_put`
+   只能是 `gn_table_put` 的薄包装，多一层跨界而无收益。
+
+### 三、M2 的实际交付
+
+1. **语义视图等价证据**（Task 5，`fd1f6c3c70`）：`-noanalysis` 下的确定性变更工作负载
+   （`Ghidra/Framework/DB/ghidra_scripts/CodeMutationDriver.java`），三表四腿 12 个摘要全同：
+   `Instructions` 28 行 `56dc2b6ec7e1972f`、`Data` 45,907 行 `e2a810efe8a9d91f`、
+   `Comments` 4,401 行 `037eac2ba3e858d6`。证据 `evidence/l2-code/20261210-code-mutation/`。
+2. **路径证据**（防假绿，同一条证据里）：OFF 腿 `javaPoints=116,957 / nativePoints=0`；
+   ON 腿 `javaPoints=0 / nativePoints=136,203 / nativeRows=45,964`。两腿走完全不同的代码路径而摘要相同，
+   「SAME」才有意义。
+3. **静态门禁从 6 项扩到 10 项**（Task 6），四项新增从**两个方向**钉住上面的裁定：
+   - `table-put-routes-to-native` / `table-delete-routes-to-native`：路由必须仍在（防绕开）；
+   - `code-no-write-exports`：头与 `ffi_code.rs` 两侧 `gn_code_*_put/delete` 计数**都必须为 0**
+     （断言为零而非断言相等——「两边一起长 6 个」也能通过相等判据）；
+   - `native-adapter-no-write-api`：`NativeCodeAdapter` 不得长出写方法（防第二路径回潮）。
+   四项**都做过变异体红测**，不是只跑一次绿。
+4. **片设计新增 §3.4**：把「写路径早已在 `Table`」「`.gbf` 字节相等不可作判据」「判据必须带路径证据」
+   「静态门禁钉住方向」四条写成后来者不必重走的路标；§3.3 的 M2 行标注「两处已推翻，见 §3.4」。
+
+### 四、红测中修掉门禁自身的两个假绿（这条比结果更重要）
+
+- **`Test-Route` 的 40 行窗口匹配到了方法定义**：`private void putNativeRecord(TableStorage storage, DBRecord record)`
+  就在 `putRecord` 下方约 20 行处，所以删掉调用 `putNativeRecord(storage, record);` 后，
+  正则 `putNativeRecord\(` 仍然命中定义，检查**照样 PASS**。改成只匹配调用形态
+  `putNativeRecord\(storage,\s*record\)` 后，R1/R2 才真的变红。
+- **R4 首版变异体叫 `deleteRecordStub`**，而正则要求 `deleteRecord` 紧跟 `(`，所以没匹配上，
+  检查 PASS。改用真实签名 `deleteRecord(long key)` 后 FAIL。
+
+两个缺陷是同一类：**判据写出来了，但它测量的不是我以为的东西**。这也解释了为什么「红测」必须用
+真实形态的变异体，而不能只用一个「看起来会破坏条件」的改动。
+
+### 五、M2 出口四条验收的落点
+
+| 验收 | 落点 |
+|---|---|
+| 1. Task 1–6 全绿 | Task 1–3 作废、Task 4 取消、Task 5–6 完成（作废/取消本身是裁定结果，不是未完成） |
+| 2. ON 走 kernel / OFF 走 Java | Task 5 的 `COUNTERS`；另有 `db.NativeCodeViewTest` 的 `putRecord` 后由内核 `gn_code_*` 读回（10/10，`requireNative=true`） |
+| 3. 语义视图等价 | Task 5：三表 12 个摘要观测全同 |
+| 4. 回退演练 | 同一份证据的 OFF 腿（`javaPoints=116,957 / nativePoints=0`，摘要与 ON 相同） |
+
+### 六、不改变什么
+
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）；
+  `git diff` 里这三个文件零改动。
+- 不改 `STAGE-INDEX.md` 状态单元格（Global Constraint 2：状态列只在 master 改）。
+- 不动 `l2/mem` 树。
+- **不宣称 code 片完成**：片设计 §3.3 写明「片不算完成直到 code-M3」，M3（表所有权、行编解码归内核、
+  地址键编码）尚未开始，也没有计划。M3 若要做行所有权，回退掉的 `aa077b36d6`（三个 `encode_*` 行编码器）
+  的价值需重新评估——当时判定「为第二写路径服务」，但 M3 的行编解码是另一回事，不能沿用「已作废」的结论。
+
+## DA106 `l2/code`：code 投影在事务边界后重绑定句柄（回滚不再抛 `ClosedException`）（2026-12-10）
+
+**日期**：2026-12-10　**分支**：`fix/native-code-handle-rollback`（基于 `l2/code` `77f11426d5`，未 push）
+**状态**：已落库。关闭 `DA95` §四.1 的「事务边界」部分；save 切换源文件一路仍开（见 §四）。
+
+### 一、核准（先于改动，只读）
+
+- 回归来源 `5a8f15a87e`（2026-12-09 合入 LS-2 code 切片）成立：其第一父 `24e4a748e8` 中
+  `git ls-tree -r --name-only` 对 `NativeCodeView.java`、`NativeCodeAdapter.java`、
+  `native-code.init.gradle` **零匹配**。
+- 相关提交成立：`0e970e16df`（view + init.gradle）、`eeb9086513`（prototype/context 投影）、
+  `ba2395bbfa`（CodeManager 走 adapter）。
+- 触发条件成立：`:Base:test` 加 `-I docs/programdb/tools/native-code.init.gradle`（打开
+  `ghidra.db.nativeCode.enabled=true` 等开关）。
+- 复现（master `0fac92f87d`，只跑测试、不改工作树）：
+  `:Base:test --tests ghidra.framework.data.OptionsDBTest` = **58 tests / 42 failures**，
+  全部为 `DomainObjectException: ClosedException: native code table is closed`。
+  栈与本条描述逐帧一致：
+  `NativeCodeView.check:1192 ← openCursor:645 ← contextIter:625 ←
+  NativeCodeAdapter.loadContextTable:435 ← PrototypeManager.populatePrototypesNative:358 ←
+  clearCache:406 ← CodeManager.invalidateCache:2993 ← ProgramDB.clearCache:1872 ←
+  DomainObjectAdapterDB.invalidate:498 ← domainObjectRestored:511 ←
+  DomainObjectTransactionManager.endTransaction:179 ← OptionsDBTest.tearDown:73`。
+- 加重情节核实：`ba2395bbfa` 把 `CodeProjectionRowEquivalenceTest.tearDown` 的
+  `endTransaction(tx, false)` 改成 `true`（`git show ba2395bbfa -- <该文件>` 只有这一行）。
+  本分支已恢复为 `false`。
+
+### 二、根因
+
+DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：`NativeCodeView.bind()` 把五张 code 表的
+`gn_table_*` 句柄**复制**进 adapter，而 adapter 只在 `CodeManager` 构造时 bind 一次。
+`DBHandle.doEndTransaction(..., commit=false)` → `bufferMgr.undo(false)` → `reloadTables()` →
+每张存活表 `Table.resetNativeStorage()` 关闭 native storage；随后
+`domainObjectRestored()` → `ProgramDB.clearCache()` → `CodeManager.invalidateCache()` →
+`PrototypeManager.clearCache()` → `populatePrototypesNative()` 仍用旧句柄 ⇒ Rust `rc=-100`
+⇒ `ClosedException`。失败点不是「回滚后读到了旧行」，而是「回滚后第一次 native 读用了已 dispose 的句柄」。
+这也解释了为什么 `OptionsDBTest` 自己从不读 code：失败发生在 `tearDown` 回滚后的 cache 重建里。
+
+### 三、修法：按当前表代重绑定（rebind），失败才整特性回退
+
+| 文件 | 改动 |
+|---|---|
+| `NativeCodeAdapter.java` | 保存 `DBHandle`；新增 `rebind()`：按 `TABLE_NAMES` 从当前 handle 重取五表并 `view.bind(...)` |
+| `CodeManager.java` | `invalidateCache(boolean)` 在清缓存前调用 `rebindNativeCodeAdapter()`；rebind 失败才置空 adapter、`++fallbackWarnings`、`protoMgr.setNativeAdapter(null)` |
+| `CodeProjectionRowEquivalenceTest.java` | 恢复 `tearDown` 的 `endTransaction(tx, false)`；新增 `nativeProjectionSurvivesTransactionRollback` |
+
+**为什么选 rebind**：
+
+1. `CodeManager.invalidateCache` 正是 `DomainObjectAdapterDB.domainObjectRestored` 的入口，
+   覆盖 rollback、undo、redo 和数据库 restore；事务边界后投影仍是 native，`fallbackWarnings`
+   正常保持 0，测量腿不会因为一次回滚被悄悄降级。
+2. 存活表在 `Table.resetNativeStorage()` 后由 `nativeProjectionHandle()` 惰性重选 storage，
+   所以重取到的就是当前代的句柄；不需要改 `Table` / `NativeTableStorage` / Rust ABI。
+3. 代价只在边界上：每次 `invalidateCache` 多 5 次 `DBHandle.getTable` 和 5 次句柄读取；
+   点读/迭代热路径没有新增分支。回滚本身已要全表 `reloadTables`，这是常数级增量。
+
+**为什么不选整特性回退**：回滚后同一个 `ProgramDB` 仍被继续使用（`OptionsDBTest` 的 listing、
+原型、上下文都要读）；整体退回 Java 会让 `fallbackWarnings` 每次回滚递增，既失去「为什么退回」
+的区分度，也把可恢复的句柄失效变成永久降级。因此只有 **rebind 真的失败**（表消失或不再 native）
+才走整特性回退；不存在「这条读 native、下条读 Java」的混合语义。
+
+### 四、未修（继续登记）
+
+- **save / saveAs 切换源文件**：走 `DBHandle.resetNativeStoragesIfHandleChanged`，不经过
+  `domainObjectRestored`，本条修法不覆盖。仍可能在 save 后首次读暴露 `ClosedException`，
+  生产可达；需另立一条（可在 `CodeManager` 接到 save 完成事件时做同样的 rebind）。
+- `db.NativeCodeView.get()` 仍 public（DA95 §四.2）。
+- `gradle/javaTestProject.gradle` 的 `ignoreFailures = true` 仍在（DA95 §四.3），结论按 JUnit XML。
+
+### 五、验证（JUnit XML 判定）
+
+- 新用例 `CodeProjectionRowEquivalenceTest.nativeProjectionSurvivesTransactionRollback`：
+  commit 夹具 → 读指令/原型/上下文 → 事务里写一条注释 → `endTransaction(false)` → 再读；
+  断言不抛异常、指令行保留、投影仍 active、`fallbackWarnings=0`、原型/上下文再次由 native
+  迭代读出。修前红（`DomainObjectException: ClosedException` 落在 `endTransaction(false)`），
+  修后绿。
+- `OptionsDBTest`：修前 **58/42 failed**，修后 **58/0**。
+- 全量 `:Base:test -I docs/programdb/tools/native-code.init.gradle`：**1957 tests / 10 failed /
+  1 skipped**，XML 中 `ClosedException` 出现 **0 次**（修前同一命令的 47 条来源即该类异常）。
+- 「其余失败不新增」：将修复临时回退后只跑这 10 条所在的 6 个测试类，其中 9 条原样复现
+  （`CreateFunctionCmdTest` 2、`FunctionStackAnalysisCmdTest` 2、`PreProcessorTest` 1、
+  `ConstantPropogationReferenceTest` 2、`SymbolicPropogatorTest` 2）；第 10 条
+  `SearchAndReplaceDialogTest.testBasicEnablementAndStatus` 是 Swing 模态时序抖动，
+  单独复跑通过。修后全量里的这 10 条与上述基线同集，没有新增失败。
+
+### 六、不改变什么
+
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
+- 不改 `STAGE-INDEX.md` 状态单元格。
+- 不动 `l2/mem` 树；不动 master 工作树（结束时复核分支仍为 `master`、`git status` 与开始时相同）。

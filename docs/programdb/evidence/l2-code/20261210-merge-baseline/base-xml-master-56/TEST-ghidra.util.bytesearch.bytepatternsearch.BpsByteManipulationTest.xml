@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" tests="26" skipped="0" failures="0" errors="0" timestamp="2026-12-10T13:00:23.673Z" hostname="WZQ" time="0.168">
+  <properties/>
+  <testcase name="testBigEndianMultiSplit" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.013"/>
+  <testcase name="testLittleEndianSplitDWord" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testPadBEandLE" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testPad16to64WordSize" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testLeAndBeNeedSplit" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testUserConfigLittleAndBigEndian" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testSimpleLeBytePadding" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.013"/>
+  <testcase name="testLittleEndianByteArrangementQWord" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testParserToLEManipulation" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.107"/>
+  <testcase name="testSkipSearch" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testNoTransformationsNeeded" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testLittletEndianByteArrangementDWord" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testPaddingQuantizationDescriptionString" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.002"/>
+  <testcase name="testBeLeMultiSplit" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testPad16to64WordSizeLE" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testBigEndianSplitDWord" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testMultiManipulationAndMultiSplitDescriptionString" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testBigEndianByteArraySingleSplit" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testLittleEndianByteArrangmentWord" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testLittleEndianByteArraySingleSplit" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testMultiSkipFromGeneratedKey" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.009"/>
+  <testcase name="testHandleWordSizeByteProperly" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.006"/>
+  <testcase name="testLEMultiSplit" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.001"/>
+  <testcase name="testPadBEandLEQuantization" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testSimpleBeBytePadding" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <testcase name="testSkipSearchItem" classname="ghidra.util.bytesearch.bytepatternsearch.BpsByteManipulationTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.function.CreateFunctionCmdTest" tests="9" skipped="0" failures="2" errors="0" timestamp="2026-12-10T12:43:17.164Z" hostname="WZQ" time="9.774">
+  <properties/>
+  <testcase name="testCreateThunkFunction" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="8.416">
+    <failure message="java.lang.AssertionError: Function is a thunk expected:&lt;true&gt; but was:&lt;false&gt;" type="java.lang.AssertionError">java.lang.AssertionError: Function is a thunk expected:&lt;true&gt; but was:&lt;false&gt;
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at ghidra.app.cmd.function.CreateFunctionCmdTest.testCreateThunkFunction(CreateFunctionCmdTest.java:255)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <testcase name="testCreateOverlapping" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.178"/>
+  <testcase name="testCreateOverlappingTruncated" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.172"/>
+  <testcase name="testReCreateFunction" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.165"/>
+  <testcase name="testFunctionFindEntry" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.164"/>
+  <testcase name="testCreateFunction" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.163">
+    <failure message="java.lang.AssertionError: Thunk body length expected:&lt;true&gt; but was:&lt;false&gt;" type="java.lang.AssertionError">java.lang.AssertionError: Thunk body length expected:&lt;true&gt; but was:&lt;false&gt;
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at ghidra.app.cmd.function.CreateFunctionCmdTest.testCreateFunction(CreateFunctionCmdTest.java:77)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <testcase name="testCreateFunctionEntryBodyError" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.167"/>
+  <testcase name="testCreateFunctionFindEntryBodyError" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.17"/>
+  <testcase name="testReCreateFunctionWithBody" classname="ghidra.app.cmd.function.CreateFunctionCmdTest" time="0.165"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_9ae33732-346e-4858-9737-87287ea32701\temp.data
+21:43:18 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:43:18 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_9ae33732-346e-4858-9737-87287ea32701\temp.data\application.log   (LoggingInitialization.java:56) 
+21:43:18 DEBUG Thu Dec 10 21:43:18 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testCreateThunkFunction *****   (AbstractGenericTest.java:121) 
+21:43:21 DEBUG Initialize Language 914ms (359ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:43:23 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:43:23 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:43:23 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:43:24 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:43:24 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:43:25 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:43:25 DEBUG 	✖ FAILED Test: CreateFunctionCmdTest - testCreateThunkFunction ✖	   (AbstractGenericTest.java:121) 
+21:43:25 DEBUG Thu Dec 10 21:43:25 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testCreateOverlapping *****   (AbstractGenericTest.java:121) 
+21:43:25 DEBUG 	✓ PASSED Test: CreateFunctionCmdTest - testCreateOverlapping ✓	   (AbstractGenericTest.java:121) 
+21:43:25 DEBUG Thu Dec 10 21:43:25 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testCreateOverlappingTruncated *****   (AbstractGenericTest.java:121) 
+21:43:25 DEBUG 	✓ PASSED Test: CreateFunctionCmdTest - testCreateOverlappingTruncated ✓	   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG Thu Dec 10 21:43:26 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testReCreateFunction *****   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG 	✓ PASSED Test: CreateFunctionCmdTest - testReCreateFunction ✓	   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG Thu Dec 10 21:43:26 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testFunctionFindEntry *****   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG 	✓ PASSED Test: CreateFunctionCmdTest - testFunctionFindEntry ✓	   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG Thu Dec 10 21:43:26 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testCreateFunction *****   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG 	✖ FAILED Test: CreateFunctionCmdTest - testCreateFunction ✖	   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG Thu Dec 10 21:43:26 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testCreateFunctionEntryBodyError *****   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG 	✓ PASSED Test: CreateFunctionCmdTest - testCreateFunctionEntryBodyError ✓	   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG Thu Dec 10 21:43:26 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testCreateFunctionFindEntryBodyError *****   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG 	✓ PASSED Test: CreateFunctionCmdTest - testCreateFunctionFindEntryBodyError ✓	   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG Thu Dec 10 21:43:26 JST 2026
+***** STARTING Test: CreateFunctionCmdTest - testReCreateFunctionWithBody *****   (AbstractGenericTest.java:121) 
+21:43:26 DEBUG 	✓ PASSED Test: CreateFunctionCmdTest - testReCreateFunctionWithBody ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" tests="3" skipped="0" failures="2" errors="0" timestamp="2026-12-10T12:44:06.819Z" hostname="WZQ" time="10.219">
+  <properties/>
+  <testcase name="testOperandRef_x86RealMode" classname="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" time="8.643">
+    <failure message="java.lang.AssertionError: Operand 1 num refs expected:&lt;1&gt; but was:&lt;0&gt;" type="java.lang.AssertionError">java.lang.AssertionError: Operand 1 num refs expected:&lt;1&gt; but was:&lt;0&gt;
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at ghidra.app.cmd.function.FunctionStackAnalysisCmdTest.assertOperandReferenceTo(FunctionStackAnalysisCmdTest.java:228)
+	at ghidra.app.cmd.function.FunctionStackAnalysisCmdTest.do16bitTest(FunctionStackAnalysisCmdTest.java:114)
+	at ghidra.app.cmd.function.FunctionStackAnalysisCmdTest.testOperandRef_x86RealMode(FunctionStackAnalysisCmdTest.java:139)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <testcase name="testOperandRef_x86ProtectedMode" classname="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" time="1.076">
+    <failure message="java.lang.AssertionError: Operand 1 num refs expected:&lt;1&gt; but was:&lt;0&gt;" type="java.lang.AssertionError">java.lang.AssertionError: Operand 1 num refs expected:&lt;1&gt; but was:&lt;0&gt;
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at ghidra.app.cmd.function.FunctionStackAnalysisCmdTest.assertOperandReferenceTo(FunctionStackAnalysisCmdTest.java:228)
+	at ghidra.app.cmd.function.FunctionStackAnalysisCmdTest.do16bitTest(FunctionStackAnalysisCmdTest.java:114)
+	at ghidra.app.cmd.function.FunctionStackAnalysisCmdTest.testOperandRef_x86ProtectedMode(FunctionStackAnalysisCmdTest.java:134)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <testcase name="testMIPS64" classname="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" time="0.489"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_82debe43-b42d-46f5-993a-8706ceae11fc\temp.data
+21:44:07 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:44:07 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_82debe43-b42d-46f5-993a-8706ceae11fc\temp.data\application.log   (LoggingInitialization.java:56) 
+21:44:07 DEBUG Thu Dec 10 21:44:07 JST 2026
+***** STARTING Test: FunctionStackAnalysisCmdTest - testOperandRef_x86RealMode *****   (AbstractGenericTest.java:121) 
+21:44:10 DEBUG Initialize Language 1070ms (424ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:44:12 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:44:13 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:44:13 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:44:13 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:44:13 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:44:14 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:44:15 DEBUG 	✖ FAILED Test: FunctionStackAnalysisCmdTest - testOperandRef_x86RealMode ✖	   (AbstractGenericTest.java:121) 
+21:44:15 DEBUG Thu Dec 10 21:44:15 JST 2026
+***** STARTING Test: FunctionStackAnalysisCmdTest - testOperandRef_x86ProtectedMode *****   (AbstractGenericTest.java:121) 
+21:44:16 DEBUG Initialize Language 670ms (314ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:44:16 DEBUG 	✖ FAILED Test: FunctionStackAnalysisCmdTest - testOperandRef_x86ProtectedMode ✖	   (AbstractGenericTest.java:121) 
+21:44:16 DEBUG Thu Dec 10 21:44:16 JST 2026
+***** STARTING Test: FunctionStackAnalysisCmdTest - testMIPS64 *****   (AbstractGenericTest.java:121) 
+21:44:16 DEBUG Initialize Language 240ms (96ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\MIPS\data\languages\mips32le.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\MIPS\data\languages\mips32le.sla   (SleighLanguage.java:239) 
+21:44:17 DEBUG 	✓ PASSED Test: FunctionStackAnalysisCmdTest - testMIPS64 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

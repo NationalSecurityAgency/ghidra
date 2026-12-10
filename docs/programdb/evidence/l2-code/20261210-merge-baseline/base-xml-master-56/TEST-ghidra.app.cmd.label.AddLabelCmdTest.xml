@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.label.AddLabelCmdTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:44:18.850Z" hostname="WZQ" time="8.331">
+  <properties/>
+  <testcase name="testAddInvalidLabel" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="7.027"/>
+  <testcase name="testEditFunctionLabelInFunction" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="0.275"/>
+  <testcase name="testAddLabelAtFunction" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="0.162"/>
+  <testcase name="testAddBigLabel" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="0.164"/>
+  <testcase name="testAddLabelTooBig" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="0.159"/>
+  <testcase name="testAddLabel" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="0.178"/>
+  <testcase name="testAddNamespaceLabelAtFunction" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="0.172"/>
+  <testcase name="testEditFunctionLabel" classname="ghidra.app.cmd.label.AddLabelCmdTest" time="0.183"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f1b73c50-3914-47c8-a788-447840044be7\temp.data
+21:44:19 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:44:19 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f1b73c50-3914-47c8-a788-447840044be7\temp.data\application.log   (LoggingInitialization.java:56) 
+21:44:19 DEBUG Thu Dec 10 21:44:19 JST 2026
+***** STARTING Test: AddLabelCmdTest - testAddInvalidLabel *****   (AbstractGenericTest.java:121) 
+21:44:22 DEBUG Initialize Language 312ms (78ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+21:44:24 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:44:24 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:44:24 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:44:24 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:44:25 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:44:25 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:44:25 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testAddInvalidLabel ✓	   (AbstractGenericTest.java:121) 
+21:44:25 DEBUG Thu Dec 10 21:44:25 JST 2026
+***** STARTING Test: AddLabelCmdTest - testEditFunctionLabelInFunction *****   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testEditFunctionLabelInFunction ✓	   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG Thu Dec 10 21:44:26 JST 2026
+***** STARTING Test: AddLabelCmdTest - testAddLabelAtFunction *****   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testAddLabelAtFunction ✓	   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG Thu Dec 10 21:44:26 JST 2026
+***** STARTING Test: AddLabelCmdTest - testAddBigLabel *****   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testAddBigLabel ✓	   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG Thu Dec 10 21:44:26 JST 2026
+***** STARTING Test: AddLabelCmdTest - testAddLabelTooBig *****   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testAddLabelTooBig ✓	   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG Thu Dec 10 21:44:26 JST 2026
+***** STARTING Test: AddLabelCmdTest - testAddLabel *****   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testAddLabel ✓	   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG Thu Dec 10 21:44:26 JST 2026
+***** STARTING Test: AddLabelCmdTest - testAddNamespaceLabelAtFunction *****   (AbstractGenericTest.java:121) 
+21:44:26 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testAddNamespaceLabelAtFunction ✓	   (AbstractGenericTest.java:121) 
+21:44:27 DEBUG Thu Dec 10 21:44:27 JST 2026
+***** STARTING Test: AddLabelCmdTest - testEditFunctionLabel *****   (AbstractGenericTest.java:121) 
+21:44:27 DEBUG 	✓ PASSED Test: AddLabelCmdTest - testEditFunctionLabel ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

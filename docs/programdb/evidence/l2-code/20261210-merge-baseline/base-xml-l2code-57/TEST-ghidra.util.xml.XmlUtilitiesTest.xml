@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.xml.XmlUtilitiesTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:41:20.741Z" hostname="WZQ" time="1.212">
+  <properties/>
+  <testcase name="testHasInvalidXMLChars" classname="ghidra.util.xml.XmlUtilitiesTest" time="1.045"/>
+  <testcase name="testXmlToBytes" classname="ghidra.util.xml.XmlUtilitiesTest" time="0.159"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_1c3b5aeb-0ba3-474d-95fa-4b7fefa4eaef\temp.data
+20:41:21 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:41:21 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_1c3b5aeb-0ba3-474d-95fa-4b7fefa4eaef\temp.data\application.log   (LoggingInitialization.java:56) 
+20:41:21 DEBUG Thu Dec 10 20:41:21 JST 2026
+***** STARTING Test: XmlUtilitiesTest - testHasInvalidXMLChars *****   (AbstractGenericTest.java:121) 
+20:41:21 DEBUG 	✓ PASSED Test: XmlUtilitiesTest - testHasInvalidXMLChars ✓	   (AbstractGenericTest.java:121) 
+20:41:21 DEBUG Thu Dec 10 20:41:21 JST 2026
+***** STARTING Test: XmlUtilitiesTest - testXmlToBytes *****   (AbstractGenericTest.java:121) 
+20:41:21 DEBUG 	✓ PASSED Test: XmlUtilitiesTest - testXmlToBytes ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.ByteArrayProviderTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:47:47.005Z" hostname="WZQ" time="0.018">
+  <properties/>
+  <testcase name="testReadBytes_EOFBoundary" classname="ghidra.app.util.bin.ByteArrayProviderTest" time="0.008"/>
+  <testcase name="testInputStream" classname="ghidra.app.util.bin.ByteArrayProviderTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

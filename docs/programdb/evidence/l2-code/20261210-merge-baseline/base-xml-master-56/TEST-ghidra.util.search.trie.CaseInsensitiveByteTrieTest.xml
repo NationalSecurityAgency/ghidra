@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T13:00:31.074Z" hostname="WZQ" time="0.036">
+  <properties/>
+  <testcase name="testIterator2" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.018"/>
+  <testcase name="testIterator3" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.001"/>
+  <testcase name="testIterator4" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.001"/>
+  <testcase name="testSize" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.0"/>
+  <testcase name="testEmptyIterator" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.001"/>
+  <testcase name="testFindAndGetValue" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.0"/>
+  <testcase name="testNumberOfNodes" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.001"/>
+  <testcase name="testExists" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.0"/>
+  <testcase name="testSearch1" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.002"/>
+  <testcase name="testSearch2" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.001"/>
+  <testcase name="testSearch3" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.0"/>
+  <testcase name="testIsEmpty" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.0"/>
+  <testcase name="testIterator" classname="ghidra.util.search.trie.CaseInsensitiveByteTrieTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

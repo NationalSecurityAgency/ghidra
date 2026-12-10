@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.address.AddressObjectMapTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:38:07.542Z" hostname="WZQ" time="1.424">
+  <properties/>
+  <testcase name="testAdd" classname="ghidra.program.model.address.AddressObjectMapTest" time="0.848"/>
+  <testcase name="testCoalesce" classname="ghidra.program.model.address.AddressObjectMapTest" time="0.154"/>
+  <testcase name="testAddOverlapped" classname="ghidra.program.model.address.AddressObjectMapTest" time="0.141"/>
+  <testcase name="testAddOverlapRangeRange" classname="ghidra.program.model.address.AddressObjectMapTest" time="0.137"/>
+  <testcase name="testRemove" classname="ghidra.program.model.address.AddressObjectMapTest" time="0.135"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_c9a83002-ea23-4b19-a4b0-80020c7e21af\temp.data
+20:38:08 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:38:08 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_c9a83002-ea23-4b19-a4b0-80020c7e21af\temp.data\application.log   (LoggingInitialization.java:56) 
+20:38:08 DEBUG Thu Dec 10 20:38:08 JST 2026
+***** STARTING Test: AddressObjectMapTest - testAdd *****   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG 	✓ PASSED Test: AddressObjectMapTest - testAdd ✓	   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG Thu Dec 10 20:38:08 JST 2026
+***** STARTING Test: AddressObjectMapTest - testCoalesce *****   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG 	✓ PASSED Test: AddressObjectMapTest - testCoalesce ✓	   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG Thu Dec 10 20:38:08 JST 2026
+***** STARTING Test: AddressObjectMapTest - testAddOverlapped *****   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG 	✓ PASSED Test: AddressObjectMapTest - testAddOverlapped ✓	   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG Thu Dec 10 20:38:08 JST 2026
+***** STARTING Test: AddressObjectMapTest - testAddOverlapRangeRange *****   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG 	✓ PASSED Test: AddressObjectMapTest - testAddOverlapRangeRange ✓	   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG Thu Dec 10 20:38:08 JST 2026
+***** STARTING Test: AddressObjectMapTest - testRemove *****   (AbstractGenericTest.java:121) 
+20:38:08 DEBUG 	✓ PASSED Test: AddressObjectMapTest - testRemove ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

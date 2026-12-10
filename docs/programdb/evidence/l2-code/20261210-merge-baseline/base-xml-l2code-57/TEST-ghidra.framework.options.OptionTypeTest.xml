@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.framework.options.OptionTypeTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:36:40.194Z" hostname="WZQ" time="2.664">
+  <properties/>
+  <testcase name="testLongConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.83"/>
+  <testcase name="testByteArrayConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.154"/>
+  <testcase name="testFloatConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.14"/>
+  <testcase name="testFontConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.136"/>
+  <testcase name="testColorConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.137"/>
+  <testcase name="testIntConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.137"/>
+  <testcase name="testKeyStrokeConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.137"/>
+  <testcase name="testEnumConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.145"/>
+  <testcase name="testCustomConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.138"/>
+  <testcase name="testDoubleConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.137"/>
+  <testcase name="testBooleanConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.142"/>
+  <testcase name="testStringConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.142"/>
+  <testcase name="testFileConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.141"/>
+  <testcase name="testDateConversion" classname="ghidra.framework.options.OptionTypeTest" time="0.139"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_9d85c2c5-abdc-40c3-8365-114c1d64b246\temp.data
+20:36:40 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:36:40 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_9d85c2c5-abdc-40c3-8365-114c1d64b246\temp.data\application.log   (LoggingInitialization.java:56) 
+20:36:40 DEBUG Thu Dec 10 20:36:40 JST 2026
+***** STARTING Test: OptionTypeTest - testLongConversion *****   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG 	✓ PASSED Test: OptionTypeTest - testLongConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG Thu Dec 10 20:36:41 JST 2026
+***** STARTING Test: OptionTypeTest - testByteArrayConversion *****   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG 	✓ PASSED Test: OptionTypeTest - testByteArrayConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG Thu Dec 10 20:36:41 JST 2026
+***** STARTING Test: OptionTypeTest - testFloatConversion *****   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG 	✓ PASSED Test: OptionTypeTest - testFloatConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG Thu Dec 10 20:36:41 JST 2026
+***** STARTING Test: OptionTypeTest - testFontConversion *****   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG 	✓ PASSED Test: OptionTypeTest - testFontConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG Thu Dec 10 20:36:41 JST 2026
+***** STARTING Test: OptionTypeTest - testColorConversion *****   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG 	✓ PASSED Test: OptionTypeTest - testColorConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG Thu Dec 10 20:36:41 JST 2026
+***** STARTING Test: OptionTypeTest - testIntConversion *****   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG 	✓ PASSED Test: OptionTypeTest - testIntConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG Thu Dec 10 20:36:41 JST 2026
+***** STARTING Test: OptionTypeTest - testKeyStrokeConversion *****   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG 	✓ PASSED Test: OptionTypeTest - testKeyStrokeConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:41 DEBUG Thu Dec 10 20:36:41 JST 2026
+***** STARTING Test: OptionTypeTest - testEnumConversion *****   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG 	✓ PASSED Test: OptionTypeTest - testEnumConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG Thu Dec 10 20:36:42 JST 2026
+***** STARTING Test: OptionTypeTest - testCustomConversion *****   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG 	✓ PASSED Test: OptionTypeTest - testCustomConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG Thu Dec 10 20:36:42 JST 2026
+***** STARTING Test: OptionTypeTest - testDoubleConversion *****   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG 	✓ PASSED Test: OptionTypeTest - testDoubleConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG Thu Dec 10 20:36:42 JST 2026
+***** STARTING Test: OptionTypeTest - testBooleanConversion *****   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG 	✓ PASSED Test: OptionTypeTest - testBooleanConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG Thu Dec 10 20:36:42 JST 2026
+***** STARTING Test: OptionTypeTest - testStringConversion *****   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG 	✓ PASSED Test: OptionTypeTest - testStringConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG Thu Dec 10 20:36:42 JST 2026
+***** STARTING Test: OptionTypeTest - testFileConversion *****   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG 	✓ PASSED Test: OptionTypeTest - testFileConversion ✓	   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG Thu Dec 10 20:36:42 JST 2026
+***** STARTING Test: OptionTypeTest - testDateConversion *****   (AbstractGenericTest.java:121) 
+20:36:42 DEBUG 	✓ PASSED Test: OptionTypeTest - testDateConversion ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.replace.SearchAndReplaceDialogTest" tests="5" skipped="0" failures="1" errors="0" timestamp="2026-12-10T11:35:39.117Z" hostname="WZQ" time="12.312">
+  <properties/>
+  <testcase name="testApplyResultsToJustSelectedItem" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="9.889">
+    <failure message="java.lang.AssertionError: Exception in Swing thread via runSwingAndWait():&#10;NullPointerException: Cannot invoke &quot;docking.action.ActionContextProvider.getActionContext(java.awt.event.MouseEvent)&quot; because &quot;provider&quot; is null&#10;&#9;at docking.test.AbstractDockingTest.lambda$createActionContext$0(AbstractDockingTest.java:2180)&#10;&#9;at generic.test.AbstractGuiTest.lambda$getSwing$0(AbstractGuiTest.java:659)&#10;&#9;at generic.test.AbstractGuiTest$ExceptionHandlingRunner.lambda$new$0(AbstractGuiTest.java:767)&#10;&#9;at generic.test.AbstractGuiTest$ExceptionHandlingRunner.lambda$run$0(AbstractGuiTest.java:812)&#10;&#10;Test Thread stack at that time:" type="java.lang.AssertionError">java.lang.AssertionError: Exception in Swing thread via runSwingAndWait():
+NullPointerException: Cannot invoke &quot;docking.action.ActionContextProvider.getActionContext(java.awt.event.MouseEvent)&quot; because &quot;provider&quot; is null
+	at docking.test.AbstractDockingTest.lambda$createActionContext$0(AbstractDockingTest.java:2180)
+	at generic.test.AbstractGuiTest.lambda$getSwing$0(AbstractGuiTest.java:659)
+	at generic.test.AbstractGuiTest$ExceptionHandlingRunner.lambda$new$0(AbstractGuiTest.java:767)
+	at generic.test.AbstractGuiTest$ExceptionHandlingRunner.lambda$run$0(AbstractGuiTest.java:812)
+
+Test Thread stack at that time:
+	at org.junit.Assert.fail(Assert.java:89)
+	at generic.test.AbstractGuiTest.runSwingAndWait(AbstractGuiTest.java:882)
+	at generic.test.AbstractGuiTest.runSwing(AbstractGuiTest.java:743)
+	at generic.test.AbstractGuiTest.runSwing(AbstractGuiTest.java:682)
+	at generic.test.AbstractGuiTest.getSwing(AbstractGuiTest.java:659)
+	at generic.test.AbstractGuiTest.runSwing(AbstractGuiTest.java:674)
+	at docking.test.AbstractDockingTest.createActionContext(AbstractDockingTest.java:2179)
+	at ghidra.features.base.replace.SearchAndReplaceDialogTest.setUp(SearchAndReplaceDialogTest.java:60)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.RunBefores.invokeMethod(RunBefores.java:33)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:24)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <testcase name="testResultsProviderAppearsWithResults" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="0.86"/>
+  <testcase name="testBasicEnablementAndStatus" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="0.463"/>
+  <testcase name="testInvalidRegex" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="0.449"/>
+  <testcase name="testApplyResults" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="0.642"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_b1a04d76-4447-473f-bc25-124ae02f9057\temp.data
+20:35:39 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:35:39 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_b1a04d76-4447-473f-bc25-124ae02f9057\temp.data\application.log   (LoggingInitialization.java:56) 
+20:35:40 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_b1a04d76-4447-473f-bc25-124ae02f9057\temp.data\preferences   (Preferences.java:122) 
+20:35:40 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+20:35:40 INFO  Searching for classes...   (ClassSearcher.java:447) 
+20:35:41 INFO  Class search complete (1106 ms)   (ClassSearcher.java:135) 
+20:35:41 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:35:42 DEBUG Thu Dec 10 20:35:42 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testApplyResultsToJustSelectedItem *****   (AbstractGenericTest.java:121) 
+20:35:46 DEBUG Initialize Language 161ms (49ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+20:35:47 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:35:47 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:35:47 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:35:47 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:49 DEBUG 	✖ FAILED Test: SearchAndReplaceDialogTest - testApplyResultsToJustSelectedItem ✖	   (AbstractGenericTest.java:121) 
+20:35:49 DEBUG Thu Dec 10 20:35:49 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testResultsProviderAppearsWithResults *****   (AbstractGenericTest.java:121) 
+20:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=584 viewReleases=289 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:49 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:49 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testResultsProviderAppearsWithResults ✓	   (AbstractGenericTest.java:121) 
+20:35:49 DEBUG Thu Dec 10 20:35:49 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testBasicEnablementAndStatus *****   (AbstractGenericTest.java:121) 
+20:35:50 ERROR Open modal dialogs - all windows: 
+Frame: 'Test Tool: /TestProgram [Read-Only]'
+	Dialog: 'Search And Replace'
+   (TestEnv.java:1173) 
+20:35:50 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:50 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:50 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testBasicEnablementAndStatus ✓	   (AbstractGenericTest.java:121) 
+20:35:50 DEBUG Thu Dec 10 20:35:50 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testInvalidRegex *****   (AbstractGenericTest.java:121) 
+20:35:50 ERROR Open modal dialogs - all windows: 
+Frame: 'Test Tool: /TestProgram [Read-Only]'
+	Dialog: 'Search And Replace'
+   (TestEnv.java:1173) 
+20:35:50 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:50 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:50 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testInvalidRegex ✓	   (AbstractGenericTest.java:121) 
+20:35:50 DEBUG Thu Dec 10 20:35:50 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testApplyResults *****   (AbstractGenericTest.java:121) 
+20:35:51 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=629 viewReleases=311 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:51 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:35:51 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testApplyResults ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

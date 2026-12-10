@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:48:43.564Z" hostname="WZQ" time="14.394">
+  <properties/>
+  <testcase name="testThreadIntr" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="12.462"/>
+  <testcase name="test_DW_OP_pick_OOB" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.156"/>
+  <testcase name="testAddrx" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.159"/>
+  <testcase name="test_DW_OP_regx_nonterm" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.157"/>
+  <testcase name="fibTest" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.15"/>
+  <testcase name="test_DW_OP_over_OOB" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.147"/>
+  <testcase name="test_DW_OP_deref" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.148"/>
+  <testcase name="testExcessiveExprLength" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.141"/>
+  <testcase name="test_DW_OP_regx_callback" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.146"/>
+  <testcase name="test_DW_OP_breg_callback" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.142"/>
+  <testcase name="testConstx" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.14"/>
+  <testcase name="test_DW_OP_over" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.149"/>
+  <testcase name="test_DW_OP_pick" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.141"/>
+  <testcase name="test_DW_OP_deref_nonterm" classname="ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionEvaluatorTest" time="0.145"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_b38019bb-a98a-42ab-aab2-c7603eae3b5c\temp.data
+21:48:44 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:48:44 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_b38019bb-a98a-42ab-aab2-c7603eae3b5c\temp.data\application.log   (LoggingInitialization.java:56) 
+21:48:44 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_b38019bb-a98a-42ab-aab2-c7603eae3b5c\temp.data\preferences   (Preferences.java:122) 
+21:48:45 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:48:45 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:48:47 INFO  Class search complete (1761 ms)   (ClassSearcher.java:135) 
+21:48:47 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:48:48 DEBUG Thu Dec 10 21:48:48 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - testThreadIntr *****   (AbstractGenericTest.java:121) 
+21:48:51 DEBUG Initialize Language 936ms (351ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+21:48:53 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:48:53 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:48:53 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:48:53 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:48:54 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:48:55 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:55 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - testThreadIntr ✓	   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG Thu Dec 10 21:48:56 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_pick_OOB *****   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_pick_OOB ✓	   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG Thu Dec 10 21:48:56 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - testAddrx *****   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - testAddrx ✓	   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG Thu Dec 10 21:48:56 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_regx_nonterm *****   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_regx_nonterm ✓	   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG Thu Dec 10 21:48:56 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - fibTest *****   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=745 viewReleases=370 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - fibTest ✓	   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG Thu Dec 10 21:48:56 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_over_OOB *****   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_over_OOB ✓	   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG Thu Dec 10 21:48:56 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_deref *****   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:56 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_deref ✓	   (AbstractGenericTest.java:121) 
+21:48:56 DEBUG Thu Dec 10 21:48:56 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - testExcessiveExprLength *****   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - testExcessiveExprLength ✓	   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG Thu Dec 10 21:48:57 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_regx_callback *****   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_regx_callback ✓	   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG Thu Dec 10 21:48:57 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_breg_callback *****   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_breg_callback ✓	   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG Thu Dec 10 21:48:57 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - testConstx *****   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - testConstx ✓	   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG Thu Dec 10 21:48:57 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_over *****   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_over ✓	   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG Thu Dec 10 21:48:57 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_pick *****   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_pick ✓	   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG Thu Dec 10 21:48:57 JST 2026
+***** STARTING Test: DWARFExpressionEvaluatorTest - test_DW_OP_deref_nonterm *****   (AbstractGenericTest.java:121) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:48:57 DEBUG 	✓ PASSED Test: DWARFExpressionEvaluatorTest - test_DW_OP_deref_nonterm ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:30:38.681Z" hostname="WZQ" time="2.699">
+  <properties/>
+  <testcase name="testAddDupNodeJustIncrementsCount" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="1.559"/>
+  <testcase name="testEmptyNodeIsRemoved" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.144"/>
+  <testcase name="testRemoveNotShownNode" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.139"/>
+  <testcase name="testManySameLabels" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.136"/>
+  <testcase name="testRemoveShownNode" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.14"/>
+  <testcase name="testMultiLevel" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.147"/>
+  <testcase name="testBasicPartitioning" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.141"/>
+  <testcase name="testInsertNodeMixedCase" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.141"/>
+  <testcase name="testOrganizeDoesNothingIfBelowMaxGroupSize" classname="ghidra.app.plugin.core.symboltree.nodes.OrganizationNodeTest" time="0.142"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_78c1ce5d-3653-4cac-9b72-ca6663f2cc4f\temp.data
+20:30:39 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:30:39 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_78c1ce5d-3653-4cac-9b72-ca6663f2cc4f\temp.data\application.log   (LoggingInitialization.java:56) 
+20:30:39 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_78c1ce5d-3653-4cac-9b72-ca6663f2cc4f\temp.data\preferences   (Preferences.java:122) 
+20:30:40 DEBUG Thu Dec 10 20:30:40 JST 2026
+***** STARTING Test: OrganizationNodeTest - testAddDupNodeJustIncrementsCount *****   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testAddDupNodeJustIncrementsCount ✓	   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG Thu Dec 10 20:30:40 JST 2026
+***** STARTING Test: OrganizationNodeTest - testEmptyNodeIsRemoved *****   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testEmptyNodeIsRemoved ✓	   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG Thu Dec 10 20:30:40 JST 2026
+***** STARTING Test: OrganizationNodeTest - testRemoveNotShownNode *****   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testRemoveNotShownNode ✓	   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG Thu Dec 10 20:30:40 JST 2026
+***** STARTING Test: OrganizationNodeTest - testManySameLabels *****   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testManySameLabels ✓	   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG Thu Dec 10 20:30:40 JST 2026
+***** STARTING Test: OrganizationNodeTest - testRemoveShownNode *****   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testRemoveShownNode ✓	   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG Thu Dec 10 20:30:40 JST 2026
+***** STARTING Test: OrganizationNodeTest - testMultiLevel *****   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testMultiLevel ✓	   (AbstractGenericTest.java:121) 
+20:30:40 DEBUG Thu Dec 10 20:30:40 JST 2026
+***** STARTING Test: OrganizationNodeTest - testBasicPartitioning *****   (AbstractGenericTest.java:121) 
+20:30:41 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testBasicPartitioning ✓	   (AbstractGenericTest.java:121) 
+20:30:41 DEBUG Thu Dec 10 20:30:41 JST 2026
+***** STARTING Test: OrganizationNodeTest - testInsertNodeMixedCase *****   (AbstractGenericTest.java:121) 
+20:30:41 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testInsertNodeMixedCase ✓	   (AbstractGenericTest.java:121) 
+20:30:41 DEBUG Thu Dec 10 20:30:41 JST 2026
+***** STARTING Test: OrganizationNodeTest - testOrganizeDoesNothingIfBelowMaxGroupSize *****   (AbstractGenericTest.java:121) 
+20:30:41 DEBUG 	✓ PASSED Test: OrganizationNodeTest - testOrganizeDoesNothingIfBelowMaxGroupSize ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

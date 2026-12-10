@@ -2988,10 +2988,40 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	@Override
 	public void invalidateCache(boolean all) {
 		try (Closeable c = lock.write()) {
+			rebindNativeCodeAdapter();
 			cache.invalidate();
 			lengthMgr.invalidate();
 			protoMgr.clearCache();
 		}
+	}
+
+	/**
+	 * Re-resolve the projection handles for the current table generation.
+	 * <p>
+	 * This runs on every cache invalidation, which is the boundary
+	 * {@code DomainObjectAdapterDB.domainObjectRestored} uses after a rollback,
+	 * undo, redo or database restore. {@code DBHandle.reloadTables()} has already
+	 * dropped the native storage of each surviving table by then, so the handles
+	 * captured at construction are dead. Rebinding here makes the projection valid
+	 * for the reads that follow the boundary, including the prototype and context
+	 * load that {@link PrototypeManager#clearCache()} performs below.
+	 * <p>
+	 * A table that is gone or no longer native makes the whole feature unusable;
+	 * drop the adapter and count a whole-feature fallback so no read can mix
+	 * native and Java rows and no caller sees a stale-handle exception.
+	 */
+	private void rebindNativeCodeAdapter() {
+		if (nativeCodeAdapter == null) {
+			return;
+		}
+		if (nativeCodeAdapter.rebind()) {
+			return;
+		}
+		nativeCodeAdapter = null;
+		++fallbackWarnings;
+		protoMgr.setNativeAdapter(null);
+		Msg.debug(this, "native code projection lost its tables after a transaction boundary; " +
+			"keeping the Java path");
 	}
 
 	/**

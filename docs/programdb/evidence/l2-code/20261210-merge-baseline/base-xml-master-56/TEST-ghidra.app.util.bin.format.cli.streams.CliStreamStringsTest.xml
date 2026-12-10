@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.cli.streams.CliStreamStringsTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:48:08.122Z" hostname="WZQ" time="0.083">
+  <properties/>
+  <testcase name="testParse" classname="ghidra.app.util.bin.format.cli.streams.CliStreamStringsTest" time="0.071"/>
+  <testcase name="testGetStringHeaderOnly" classname="ghidra.app.util.bin.format.cli.streams.CliStreamStringsTest" time="0.001"/>
+  <testcase name="testGetStringEmpty" classname="ghidra.app.util.bin.format.cli.streams.CliStreamStringsTest" time="0.0"/>
+  <testcase name="testGetString" classname="ghidra.app.util.bin.format.cli.streams.CliStreamStringsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.MemoryByteProviderTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:47:51.594Z" hostname="WZQ" time="13.544">
+  <properties/>
+  <testcase name="testIsValidIndex_IsRangeValid" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="10.982"/>
+  <testcase name="testMinAddrAfterBlock" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.174"/>
+  <testcase name="testIsValidIndex_IsRangeValid_adjacent_blocks" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.159"/>
+  <testcase name="testFull64bitAddressSpace" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.156"/>
+  <testcase name="testLength_block_at_end_of_64bits" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.161"/>
+  <testcase name="testEOFExceptionWhenCrossingMemBlockBoundary" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.158"/>
+  <testcase name="testLength_all64bits" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.158"/>
+  <testcase name="testCreateProgramHeader_Offset" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.158"/>
+  <testcase name="testFull64bitAddressSpace_fail_when_wrap_int" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.16"/>
+  <testcase name="testCreateDefaultAddressSpace_Offset" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.156"/>
+  <testcase name="testMultiblockLength_disjoint" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.154"/>
+  <testcase name="testMultiblock_adjacent" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.158"/>
+  <testcase name="testMinAddrInBlock" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.155"/>
+  <testcase name="testNoMemory" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.16"/>
+  <testcase name="testIsValidIndex_IsRangeValid_Full64bitAddressSpace" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.159"/>
+  <testcase name="testMinAddrNotInBlock" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.157"/>
+  <testcase name="testFull64bitAddressSpace_fail_when_wrap_string" classname="ghidra.app.util.bin.MemoryByteProviderTest" time="0.159"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_ee2770ab-fc6b-442a-9322-61a2b7cb5cc9\temp.data
+21:47:52 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:47:52 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_ee2770ab-fc6b-442a-9322-61a2b7cb5cc9\temp.data\application.log   (LoggingInitialization.java:56) 
+21:47:52 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_ee2770ab-fc6b-442a-9322-61a2b7cb5cc9\temp.data\preferences   (Preferences.java:122) 
+21:47:53 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:47:53 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:47:55 INFO  Class search complete (1800 ms)   (ClassSearcher.java:135) 
+21:47:55 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:47:56 DEBUG Thu Dec 10 21:47:56 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testIsValidIndex_IsRangeValid *****   (AbstractGenericTest.java:121) 
+21:47:59 DEBUG Initialize Language 943ms (345ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+21:48:01 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:48:01 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:48:01 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:48:01 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:48:02 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:48:02 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testIsValidIndex_IsRangeValid ✓	   (AbstractGenericTest.java:121) 
+21:48:02 DEBUG Thu Dec 10 21:48:02 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testMinAddrAfterBlock *****   (AbstractGenericTest.java:121) 
+21:48:02 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testMinAddrAfterBlock ✓	   (AbstractGenericTest.java:121) 
+21:48:02 DEBUG Thu Dec 10 21:48:02 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testIsValidIndex_IsRangeValid_adjacent_blocks *****   (AbstractGenericTest.java:121) 
+21:48:02 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testIsValidIndex_IsRangeValid_adjacent_blocks ✓	   (AbstractGenericTest.java:121) 
+21:48:02 DEBUG Thu Dec 10 21:48:02 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testFull64bitAddressSpace *****   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testFull64bitAddressSpace ✓	   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG Thu Dec 10 21:48:03 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testLength_block_at_end_of_64bits *****   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testLength_block_at_end_of_64bits ✓	   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG Thu Dec 10 21:48:03 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testEOFExceptionWhenCrossingMemBlockBoundary *****   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testEOFExceptionWhenCrossingMemBlockBoundary ✓	   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG Thu Dec 10 21:48:03 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testLength_all64bits *****   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testLength_all64bits ✓	   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG Thu Dec 10 21:48:03 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testCreateProgramHeader_Offset *****   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testCreateProgramHeader_Offset ✓	   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG Thu Dec 10 21:48:03 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testFull64bitAddressSpace_fail_when_wrap_int *****   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testFull64bitAddressSpace_fail_when_wrap_int ✓	   (AbstractGenericTest.java:121) 
+21:48:03 DEBUG Thu Dec 10 21:48:03 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testCreateDefaultAddressSpace_Offset *****   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testCreateDefaultAddressSpace_Offset ✓	   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG Thu Dec 10 21:48:04 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testMultiblockLength_disjoint *****   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testMultiblockLength_disjoint ✓	   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG Thu Dec 10 21:48:04 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testMultiblock_adjacent *****   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testMultiblock_adjacent ✓	   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG Thu Dec 10 21:48:04 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testMinAddrInBlock *****   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testMinAddrInBlock ✓	   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG Thu Dec 10 21:48:04 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testNoMemory *****   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testNoMemory ✓	   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG Thu Dec 10 21:48:04 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testIsValidIndex_IsRangeValid_Full64bitAddressSpace *****   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testIsValidIndex_IsRangeValid_Full64bitAddressSpace ✓	   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG Thu Dec 10 21:48:04 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testMinAddrNotInBlock *****   (AbstractGenericTest.java:121) 
+21:48:04 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testMinAddrNotInBlock ✓	   (AbstractGenericTest.java:121) 
+21:48:05 DEBUG Thu Dec 10 21:48:05 JST 2026
+***** STARTING Test: MemoryByteProviderTest - testFull64bitAddressSpace_fail_when_wrap_string *****   (AbstractGenericTest.java:121) 
+21:48:05 DEBUG 	✓ PASSED Test: MemoryByteProviderTest - testFull64bitAddressSpace_fail_when_wrap_string ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
