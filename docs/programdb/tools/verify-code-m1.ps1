@@ -195,6 +195,33 @@ $refs = @(Get-ChildItem -Path $codePkg -Filter *.java |
 if ($refs.Count -eq 0 -and (Test-Path $codec)) { Pass 'rowcodec-single-boundary' }
 else { Fail 'rowcodec-single-boundary' ("{0} hit(s)" -f $refs.Count) }
 
+# 11. LS-2 code-M3-4: `Prototypes`/`ContextTable` select the kernel codec too.
+#
+# The two schemas are matched exactly (key name, field types, field names), so
+# the body layout of both tables stays in `code.rs`, not in the shell.
+$codecText = Get-Content -Path $codec -Raw
+if (($codecText -match 'PROTOTYPE') -and ($codecText -match '"Bytes"') -and
+    ($codecText -match 'CONTEXT') -and ($codecText -match '"Register Context"')) {
+    Pass 'rowcodec-proto-context-schemas'
+}
+else {
+    Fail 'rowcodec-proto-context-schemas' 'schema match for Prototypes/ContextTable is missing'
+}
+
+# 12. Key allocation stays the table record ledger, not a kernel allocator.
+#
+# `Table.getKey()` is `maxKey + 1` from `TableRecord`; `putNativeRecord` keeps
+# that ledger current. A `gn_code_*key*` export, or a `getKey` that no longer
+# reads `getMaxKey()`, would be the second ledger.
+$keyExports = @(Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]*key')
+$tableText = Get-Content -Path (Join-Path $Repo 'Ghidra\Framework\DB\src\main\java\db\Table.java') -Raw
+if (($keyExports.Count -eq 0) -and ($tableText -match 'long maximum = getMaxKey\(\)')) {
+    Pass 'rowcodec-key-allocation-single'
+}
+else {
+    Fail 'rowcodec-key-allocation-single' ("key exports={0}" -f $keyExports.Count)
+}
+
 if ($failed -eq 0) {
     Write-Output 'RESULT PASS'
     exit 0

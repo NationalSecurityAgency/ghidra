@@ -307,6 +307,60 @@ public class NativeCodeRowCodecTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * Key allocation is an attribute of the table record, not of the row body:
+	 * {@code Table.getKey()} is {@code maxKey + 1} and the native write keeps that
+	 * ledger in step. Moving it into the kernel would create a second ledger.
+	 */
+	@Test
+	public void prototypeKeyAllocationIsMaxKeyPlusOne() throws Exception {
+		requireLoader();
+		DBHandle db = new DBHandle(1024, 4 * 1024 * 1024);
+		try {
+			long tx = db.startTransaction();
+			Table protos = db.createTable("Prototypes", PROTO_SCHEMA);
+			assertTrue("native storage must be active for Prototypes",
+				protos.hasNativeStorageForTest());
+			assertEquals("empty table allocates 0", 0, protos.getKey());
+			putProto(protos, 0);
+			putProto(protos, 1);
+			putProto(protos, 2);
+			assertEquals(3, protos.getKey());
+			putProto(protos, 1); // overwrite must not move the allocator
+			assertEquals(3, protos.getKey());
+			db.endTransaction(tx, true);
+			assertEquals(3, protos.getKey());
+
+			// A rolled-back insert must not consume an ID.
+			tx = db.startTransaction();
+			putProto(protos, 7);
+			assertEquals(8, protos.getKey());
+			db.endTransaction(tx, false);
+			assertEquals(3, protos.getKey());
+
+			// undo / redo move the ledger with the row.
+			tx = db.startTransaction();
+			putProto(protos, 3);
+			db.endTransaction(tx, true);
+			assertEquals(4, protos.getKey());
+			db.undo();
+			assertEquals(3, protos.getKey());
+			db.redo();
+			assertEquals(4, protos.getKey());
+		}
+		finally {
+			db.close();
+		}
+	}
+
+	private static void putProto(Table table, long key) throws Exception {
+		DBRecord r = PROTO_SCHEMA.createRecord(key);
+		r.setBinaryData(0, new byte[] { 1 });
+		r.setLongValue(1, key);
+		r.setBooleanValue(2, false);
+		table.putRecord(r);
+	}
+
 	private static void putInst(Table table, long key, int proto, byte flags) throws Exception {
 		DBRecord r = INST_SCHEMA.createRecord(key);
 		r.setIntValue(0, proto);
