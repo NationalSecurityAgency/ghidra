@@ -1,0 +1,90 @@
+# `LS-1`（mem 分片）债务收口计划
+
+- 日期：2026-12-11
+- 依据：`docs/programdb/design/l2-slice-memory-design.md` §11.10 债务表（六行，其中「一次性证据」已由 `dbdump --verify` 工具化，`DA83`）
+- 目标（用户 2026-12-11）：「完成 mem 分片的全部任务」——把 §11.10 里明确记债的条目逐条做完，而不是继续记债
+- 分支：`l2/mem`（工作树 `D:\prog\github\ghidra-l2mem`）；`master`、`l2/code` 不动
+- 纪律：每一笔都要有**可复跑的证据**（差分 trace / 文件字节 / 无 JVM 比对），台账三处齐（片设计 + `decision-log.md` + `STAGE-INDEX.md`），单笔提交
+
+## 0. 顺序与理由
+
+顺序不是按债务表行号，而是按**依赖**：
+
+| 序 | 任务 | 为什么排在这里 |
+|---|---|---|
+| T1 | `gn_mem_put_into`（块级批量写） | 自足、最小，且给后续动结构之前先拿到「写字节」的原语；先做它能把 `MemoryBlockDB` 的写路径量清楚 |
+| T2 | `modCount` 回灌 | 一旦内核**直接写表**（T3/T4），Java 侧缓存（`MemoryMapDB.blocks`/`nameBlockMap`）就会失同步。它必须在「第二写者」出现之前落地，所以排在表所有权之前 |
+| T3 | 字段键表归内核（`key_type != 3`） | 「全库归 Rust」的最后一类结构缺口：`check_key_type` 只放行 `3`（`native/ghidra-native/src/db/table.rs`），Java 侧 `DBRecordCodec.isSupported` 又要 `schema.useLongKeyNodes()` |
+| T4 | `rebuild` 归内核 | 依赖 T3：重建要对**所有**表做全表扫描 + 索引重建，字段键表还是 Java 时做不完整 |
+| T5 | 增量镜像（`D13`） | 最大的一笔：结构操作（`split`/`setLength`/`attach`）后的增量对账。T1 的批量写在它里面有真实消费者 |
+
+**停车条件（任一条成立就停笔、记 DA、报数）**：
+1. 实测表明该能力在当前负载上 0 调用且无第二消费者（沿用 `DA109` 的判据）；
+2. 改动会跨越「壳拥有语义」的边界（契约 §2）；
+3. 需要改 `master`/`l2/code` 才能验证。
+
+## 1. T1 `gn_mem_put_into`
+
+**现状**：`include/ghidra_native_db.h:729-754` 只有 `gn_mem_attach` / `gn_mem_reload` / `gn_mem_detach` / `gn_mem_get_into` / `gn_mem_file_bytes_hits`；写入只走 `ChainedBuffer` 链级原语。`MemoryBlockDB.putByte`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockDB.java:428`）尚无内核路径。
+
+**第一步（量测，不改代码）**：在 npp 导入 + 打开上挂探针，量 `putByte`/`putBytes` 的调用次数与字节数，判定 T1 是否有真实消费者。若仍为 0，则按停车条件 1 记 DA，并把 T1 降级为「有消费者时再做」，直接进 T2。
+
+**若继续**：ABI `gn_mem_put_into(bm, block_id, offset, src, len)`，语义与 `gn_mem_get_into` 对偶；字节落到该块的 chain（`GN_MEM_KIND_BUFFER`）或层链（`GN_MEM_KIND_FILE_BYTES`），越界/只读块按 `GN_E_*` 拒绝；Java 侧在 `MemoryBlockDB` 的写入点接上，开关沿用 `ghidra.db.nativeMem.enabled`。
+
+**判据**：写后 `gn_mem_get_into` 读回逐字节一致；Java 侧对照读回一致；差分 dump 与 Java 写入路径同字节。
+
+## 2. T2 `modCount` 回灌
+
+**现状**：Java 写表时 `db.Table` 自己维护 `modCount`；内核直写表不会碰它，`MemoryMapDB` 的 `blocks`/`nameBlockMap` 缓存会读到旧值。
+
+**第一步（量测）**：定位 `MemoryMapDB` 的缓存失效点与 `modCount` 的读取者（§11.7 审计说所有写都经 `db.Table`），列出「内核写表后必须同步的最小集合」。
+
+**做法（待量测后定形）**：优先走「内核写完回调 Java 一次」而不是「Java 轮询」——`gn_table_*` 写路径成功后置一个 dirty 计数，Java 适配器在事务边界（或每次操作后）比对并刷新缓存；不引入 Java 轮询线程。
+
+**判据**：内核写表后，Java 侧 `getBlock`/`getBlocks` 立即读到新值；`nameBlockMap` 不会返回已删块。
+
+## 3. T3 字段键表归内核
+
+**现状**：`table.rs::check_key_type` 只认 `3`；`DBRecordCodec.isSupported` 要求 `useLongKeyNodes()`。非长键表 5 张仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`）。内核**读**侧已有 `FieldNode`/`FieldIter`（`DA102` 的 `gn_table_raw_iter_*` 就用它），缺的是**表级**打开与写。
+
+**第一步（量测）**：在 npp/shell32 两份库上量这 5 张表的行数、写次数（导入期 + 打开期），确认「归内核」的收益面与风险面（行编码、键宽从 `key_type` 推导：`0x00`=1 B、`0x04`/`0x34` 变长、`0x36`=9 B）。
+
+**做法**：`gn_table_open` 接受字段键（键宽/变长由 `key_type` 决定），把 `FieldNode`/`FieldIter` 从「只读 raw-key」提升为表级读写；Java 侧放开 `DBRecordCodec.isSupported` 的 `useLongKeyNodes` 前置，并为这 5 张表提供投影适配器。
+
+**判据**：5 张表在双引擎下逐字节一致（`dbdump --digest` / `--verify`），且无 JVM 可读。
+
+## 4. T4 `rebuild` 归内核
+
+**现状**：`rebuild` 留 Java（`D8`），且已知 `db/Table.java:529-531` 的 maxKey 扫描方向写反（靠 `:540-542` 守卫没出事）。
+
+**做法**：重建 = 全表扫描 + 按序重插；内核已有 `gn_table_put`，字段键表经 T3 后可覆盖。顺手把 maxKey 方向问题在内核实现里写对，并在 Java 侧留对照。
+
+**判据**：重建后行数/键序/摘要与原表一致；`dbdump --digest` 前后 `SAME`。
+
+## 5. T5 增量镜像（`D13`）
+
+**现状**：结构操作后仍走 `gn_mem_reload` 全量重建；`D13` 记「结构操作在 import 里不出现，成本未测量」。
+
+**第一步（量测）**：量 `split`/`setLength`/`attach` 在 npp 导入、打开、以及一次「改块结构」脚本里的次数与全量重建成本，得到「增量 vs 全量」的比值。若比值 < 阈值则按停车条件 1 记 DA（这正是 `DA109` 的做法）。
+
+**做法（若继续）**：结构操作内核化——`gn_mem_split`/`gn_mem_resize` 之类的最小面，只改 mir 的块表与链引用，不做全量 `reload`；与 T1 的批量写合并成一次「结构 + 字节」的对账。
+
+**判据**：结构操作后 `gn_mem_get_into` 与 Java 读取一致；镜像重建次数从 N 降到 1（或 0）。
+
+## 6. 证据与台账
+
+每笔任务完成时：
+- 证据落 `docs/programdb/evidence/l1-*/<date>-<topic>/`（命令、原始输出、verdict）；
+- 片设计 §11.10 对应行改为「已闭（日期，DA 号，证据路径）」；
+- `decision-log.md` 新增 DA；
+- `STAGE-INDEX.md` 的 `LS-1` 行同步。
+
+## 7. 进度
+
+| 任务 | 状态 |
+|---|---|
+| T1 `gn_mem_put_into` | 未开始（先量测） |
+| T2 `modCount` 回灌 | 未开始 |
+| T3 字段键表 | 未开始 |
+| T4 `rebuild` | 未开始 |
+| T5 增量镜像 | 未开始 |
