@@ -329,6 +329,70 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 			NativeIndexFieldIterator.servedRows());
 	}
 
+	/**
+	 * A fresh iterator that starts below its minimum row has nothing behind it: callers
+	 * rely on {@code hasPrevious()} being false there, and on {@code previous()} handing
+	 * out nothing. A range-advancing caller uses exactly that to tell "not started yet"
+	 * from "walked past the first row".
+	 *
+	 * @throws IOException if the iterator fails
+	 */
+	@Test
+	public void testFreshIteratorSitsBeforeItsFirstRow() throws IOException {
+		Table table = newIndexedLongTable("before-first", 4, 2);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		DBFieldIterator it = table.indexFieldIterator(null, null, true, 0);
+		assertFalse("a fresh forward iterator has nothing behind it", it.hasPrevious());
+		assertNull("previous() must not hand out a row before the first one", it.previous());
+		assertTrue("the first row is still ahead", it.hasNext());
+		assertEquals(0L, ((LongField) it.next()).getLongValue());
+	}
+
+	/**
+	 * The mirror case: an iterator that starts above its maximum row has nothing ahead
+	 * of it, and the last row is still behind it.
+	 *
+	 * @throws IOException if the iterator fails
+	 */
+	@Test
+	public void testFreshBackwardIteratorSitsAfterItsLastRow() throws IOException {
+		Table table = newIndexedLongTable("after-last", 4, 2);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		DBFieldIterator it = table.indexFieldIterator(null, null, false, 0);
+		assertFalse("a fresh backward iterator has nothing ahead of it", it.hasNext());
+		assertNull("next() must not hand out a row after the last one", it.next());
+		assertTrue("the last row is still behind", it.hasPrevious());
+		assertEquals(1L, ((LongField) it.previous()).getLongValue());
+	}
+
+	/**
+	 * The address index walks its key ranges by stepping each new range with
+	 * {@code if (it.hasPrevious()) { it.previous(); }} and then reading upward. That
+	 * idiom must not swallow the last row of the range it just entered.
+	 *
+	 * @throws IOException if the iterator fails
+	 */
+	@Test
+	public void testRangeAdvanceIdiomKeepsEveryRow() throws IOException {
+		Table table = newIndexedLongTable("range-advance", 6, 6);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		List<Long> out = new ArrayList<>();
+		for (int range = 0; range < 3; range++) {
+			DBFieldIterator it = table.indexFieldIterator(new LongField(range * 2L),
+				new LongField(range * 2L + 1), true, 0);
+			if (it.hasPrevious()) {
+				it.previous();
+			}
+			while (it.hasNext()) {
+				out.add(((LongField) it.next()).getLongValue());
+			}
+		}
+		assertEquals(6, out.size());
+		for (int i = 0; i < 6; i++) {
+			assertEquals("row " + i, (long) i, (long) out.get(i));
+		}
+	}
+
 	/* ==================== helpers ==================== */
 
 	/**

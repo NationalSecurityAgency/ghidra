@@ -1,0 +1,8 @@
+D:\prog\github\ghidra-l2mem\build\l2-baseline\baseline-java\project p -process notepad++.exe -noanalysis -readOnly -scriptPath D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\ghidra_scripts -postScript IndexRowDigest.java
+mode=process
+database=D:\prog\github\ghidra-l2mem\build\l2-baseline\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf
+sha256_before=15B1C41AD0F7313FA3AD9CFADFD54632485D405A30BC6B825232BBDAE687CEB2
+sha256_after=15B1C41AD0F7313FA3AD9CFADFD54632485D405A30BC6B825232BBDAE687CEB2
+dll=D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll
+dll_sha256=E393163F3BF28BC30D6125ADA3CCA35F82FAEA7A4E246B525766343EB3A1FFBB
+GHIDRA_JAVA_OPTIONS=-Xmx4g -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.nativeBufferMgr.dll=D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.db.nativeManaged.dll=D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.db.native.buffers.dll=D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.native.kernel.dll=D:\prog\github\ghidra-l2mem\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll --enable-native-access=ALL-UNNAMED

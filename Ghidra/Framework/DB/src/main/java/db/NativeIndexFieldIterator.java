@@ -157,6 +157,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	private final CursorOpener opener;
 	private final byte[] lower;
 	private final byte[] upper;
+	private final boolean before;
 
 	private NativeRawKeyCursor cursor;
 	private boolean opened;
@@ -180,6 +181,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		this.opener = opener;
 		this.lower = lower;
 		this.upper = upper;
+		this.before = before;
 		this.pendingAscending = before;
 	}
 
@@ -247,6 +249,12 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 			return true;
 		}
 		pending = null;
+		if (!opened && ascending != before) {
+			// A fresh iterator sits just before its first row ({@code before}) or just
+			// past its last one: the other direction has nothing to hand out, and the
+			// caller uses that to tell a fresh iterator from an exhausted one.
+			return false;
+		}
 		if (!opened || openedAscending != ascending) {
 			position(ascending);
 		}

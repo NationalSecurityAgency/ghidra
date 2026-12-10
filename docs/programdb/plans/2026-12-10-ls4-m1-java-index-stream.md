@@ -177,3 +177,49 @@
 
 内核与 Java 单测：`cargo test --release --offline` = 529 lib + 集成套件全绿（0/1/8/2/1/11/5/9/1）；
 `gradlew :DB:test --tests db.NativeIndexRowStreamTest` = 8/8 全绿（负数、跨零、开放区间、退格 Java、变长拒绝、删除可见性、重复值）。
+
+## 8. 实现记录（2026-12-10 第四轮，`M2` 地址索引流：有界 + 双向 + 起始端语义）
+
+`DA103` 把 `M2` 第一项重排为「接线 `backward_start`，先修 `D8`」。实际落地时发现真正的阻塞不是反向绑定，
+而是**迭代器的起始端语义**与**复合键的次键序**两件事，两者都在本轮修掉。
+
+| 项 | 落地 | 位置 |
+| --- | --- | --- |
+| 键序（`D8` 兑现） | `KeyOrder` 由「翻转首字节」改为**逐分量**：`for_key_type` 给出分量表（`0x03`→`[(8,有符号)]`、`0x33`→`[(8,有符号),(8,有符号)]`、`0x36`→`[(1,无符号),(8,有符号)]`、`0x00`→`[(1,无符号)]`，其余无符号），`compare_keys` 按分量翻转符号位 | `src/db/table.rs`、`src/db/btree/engine.rs` |
+| 起始端语义 | `NativeIndexFieldIterator` 记住 `before`：全新且未发出行时，`before=true` 的 `hasPrevious()`、`before=false` 的 `hasNext()` 直接为 false —— 这正是 `AddressIndexKeyIterator.hasNext()` 推进 keyRange 的 `if (it.hasPrevious()) it.previous();` 惯用法所依赖的语义 | `db/NativeIndexFieldIterator.java` |
+| Java 接线 | `bounds()` 下界只拼 `minField`、上界只拼 `maxField`；`before=false` 的反向起点也开内核游标。仍回 Java 的只剩 `startField != null` 与变长索引 | `db/FieldIndexTable.java` |
+| 换向 | 以最后发出的键为排他锚点重开游标，计 `turnarounds`；因此 `servedRows` 会大于行数 | 同上 |
+
+本轮修掉的三个问题（按发现顺序）：
+
+1. **反向起点曾被判「有界不适用」**：`gn_table_raw_iter_open_range` 在 `before=false` 时上界为「最大行之前」，
+   早先只允许前向，`Label History#0`（10,839 行）在开关打开时一行也拿不到。
+2. **起始端语义缺失（真正根因，`rows=0`）**：`AddressIndexKeyIterator.hasNext()` 切换 keyRange 后执行
+   `if (it.hasPrevious()) it.previous();`。我们的迭代器在**全新正向**迭代器上 `hasPrevious()` 返回 true、
+   并把该区间最后一行交出去；随后以该键为排他锚点重开前向游标得到空流 —— 每个 keyRange 贡献 0 行。
+   修法见上表第二行；新增三个 JUnit 用例钉住该语义。
+3. **`D8` 只翻转首字节**：`0x33` 复合键的第二个分量（主键）仍按无符号比较。两语料主键都是正数，
+   门禁暴露不出，但语义必须逐分量。
+
+复测（`D:\prog\github\ghidra-l2mem`，`l2/mem`，开关默认关；证据
+`evidence/ls4-m1/20261210-index-timing/` 的 `bench-npp/` 与 `cycle/npp/`）：
+
+| 口径 | OFF | ON | 差 |
+| --- | --- | --- | --- |
+| 微基准（npp 基线库 37 个索引列，3 轮中位） | 199.607 ms | 73.972 ms | **2.70×** |
+| 端到端（npp `-noanalysis` 导入，2 轮中位） | 232.1775 s | 230.5935 s | **−1.584 s / −0.68%**（限 6 s / 10%，`PASS`） |
+
+两模式行数一致（`rowsEqual=true`，51,854 行）；`servedOn` 微基准 207,416 项、端到端 29,664 项；
+`fallback=0`、`unsupported=0`（两语料地址索引列都是定长键）。
+
+行流差分门禁（`docs/programdb/tools/verify-index-stream.ps1`，双引擎同库对拍，`-readOnly`）：
+
+| 语料 | 表/列 | 内核服务行 | 两侧同拒 | fallback | mismatch | 判定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `notepad++.exe` | 54 / 46 | 65,371 | 8（`0x34`） | 0 | 0 | `PASS`（`npp-m2`） |
+| `shell32.dll` | 72 / 64 | 327,515 | 10（`0x34`） | 0 | 0 | `PASS`（`shell32-m2`） |
+
+证据 `evidence/ls4-m1/20261210-index-stream/{npp-m2,shell32-m2}/`（`verdict.txt` + `command.txt`；
+库文件 sha256 `15B1C41A…7CEB2` / `E09F2F70…5F9AD`）。
+`gradlew :DB:test --tests db.NativeIndexRowStreamTest` = **14/14**；`cargo test --offline` = **533 lib**
++ 集成套件 0/1/8/2/1/11/5/9/1 全绿；`check-header-exports.ps1` = `declarations=208 exports=208 PASS`。

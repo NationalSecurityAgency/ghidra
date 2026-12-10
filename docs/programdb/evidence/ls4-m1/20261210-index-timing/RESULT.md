@@ -1,5 +1,7 @@
 # LS-4 M1 收益测量：内核索引流在真实分析周期里被服务 0 行（2026-12-10）
 
+> **2026-12-10 复测（`DA104`，`M2` 第一项）**：下文的「服务 0 行」与 `+2.9 %` 已被文末「`M2` 复测」一节取代 —— `backward_start` 现由内核服务（`servedRows=29,664`、`unsupported=0`），端到端 `−0.68 %`。原记录保留以便对照。
+
 ## 问题
 
 `LS-4` 的授权前提是性能分桶里的「`AddressIndexKeyIterator` 初始化 13.51 s」与「索引扫描 4.94 s」
@@ -76,3 +78,22 @@ REFUSAL COLUMN Symbols#1 reason=backward_start count=14832
 
 `headless*.txt` 与 `timing.txt` 是可由上述命令重放的采集，按 `docs/programdb/evidence/README.md`
 不随本记录提交；本文件与各 `verdict.txt`/`cycles.txt` 是判定产物。
+
+## `M2` 复测（2026-12-10，`DA104`）
+
+`M2` 第一项接线后，同一套工具、同一语料、同一 DLL（sha256
+`E393163F3BF28BC30D6125ADA3CCA35F82FAEA7A4E246B525766343EB3A1FFBB`）复测：
+
+| 口径 | OFF | ON | 差 | 行数 |
+| --- | --- | --- | --- | --- |
+| 微基准（37 列，3 轮中位） | 199.607 ms | 73.972 ms | **2.70×** | 51,854 / 51,854 |
+| 端到端（2 轮中位） | 232.1775 s | 230.5935 s | **−1.584 s / −0.68 %**（`PASS`，限 6 s / 10 %） | — |
+
+计数：端到端 `servedRows=14,832/轮`、`unsupportedIterators=0`、`fallbackWarnings=0`（`cycle/npp/cycles.txt`）；
+微基准 `servedOn=207,416`、`rowsEqual=true`（`bench-npp/verdict.txt`）。
+`servedRows` 远大于行数，是因为 Java 侧换向用「以最后发出的键为排他锚点重开游标」实现，换向会重发中间行
+（契约 §10.1 第四轮追加）。
+
+结论：`M1`/`M2` 的**逐行正确性**已闭环，但端到端收益仍是噪声量级（−0.68 %），与 `DA103` 的判断一致 ——
+性能分桶里的 13.51 s 载体是 `Symbols#1` 反向扫描这一**结构**，而不是单列扫描的常数因子。
+`M2` 剩余项（`startField`、变长索引）按 `DA103` 的口径不做。

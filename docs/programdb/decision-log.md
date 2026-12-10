@@ -3256,3 +3256,46 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - 本裁决不授权 `M2` 开工，只**重排**其第一项与前置；实际开工仍须用户另发指令。
 
 ---
+
+## DA104 `LS-4` `M2` 第一项落地：地址索引流的有界区间与反向起点（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10「开始m2」）　**DA 号**：`DA104`
+**状态**：`M2` 第一项完成；端到端收益仍在噪声量级，产品收益结论同 `DA103`
+
+### 一、做了什么
+
+1. **`D8` 兑现**：`KeyOrder` 由「只翻转首字节」改为**逐分量**符号感知（`0x03`/`0x33` 家族主键分量也按有符号比较），
+   使复合索引键的次序与 Java `IndexField.compareTo` 一致。
+2. **起始端语义**：`NativeIndexFieldIterator` 复刻 `DBFieldIterator` 的「第一行之前 / 最后一行之后」语义 ——
+   全新迭代器在起始端那一侧 `hasPrevious()`（`before=true`）或 `hasNext()`（`before=false`）为 false。
+   这是本轮真正的修复：`AddressIndexKeyIterator.hasNext()` 推进 keyRange 时用
+   `if (it.hasPrevious()) { it.previous(); }`，缺这条语义时每段都被吃掉末行、整段返回空流（`rows=0`）。
+3. **接线**：`before=false` 的反向起点与 `min`/`max` 有界区间都开内核游标；`bounds()` 下界/上界各只拼一侧。
+   仍留 Java 的只剩 `startField`（位置不是边界）与变长索引（`0x34`）。
+
+### 二、数字（开关默认关；OFF/ON 同库同轮次）
+
+| 口径 | OFF | ON | 差 |
+| --- | --- | --- | --- |
+| 微基准（npp 37 个地址索引列，3 轮中位） | 199.607 ms | 73.972 ms | 2.70× |
+| 端到端（npp 导入，2 轮中位） | 232.1775 s | 230.5935 s | −1.584 s / −0.68%（`PASS`，限 6 s / 10%） |
+
+两模式行数一致（51,854）；`servedOn` 微基准 207,416、端到端 29,664；`fallback=0`、`unsupported=0`。
+行流差分门禁双语料 `PASS`（同一套 `verify-index-stream.ps1`）：`notepad++.exe` 54 表 / 46 列 / 65,371 行、
+`shell32.dll` 72 表 / 64 列 / 327,515 行，`fallback=0`、`mismatch=0`，变长键两侧同拒（8 / 10 列）。
+单测：JUnit 14/14、内核 533 lib + 集成全绿、头文件门禁 208=208。
+证据：`docs/programdb/evidence/ls4-m1/20261210-index-timing/`（`bench-npp/`、`cycle/npp/`）与
+`…/20261210-index-stream/{npp-m2,shell32-m2}/`。
+
+### 三、必须记账的分歧
+
+- **换向会重发**：Java 的迭代器是逐行游标，我们的是「以最后发出的键为排他锚点重开游标」，
+  因此 `previous()` 之后再 `next()` 会重发中间行（`servedRows` 约为行数的 4 倍）。`AddressIndexKeyIterator`
+  只单向消费，门禁不受影响；**不得**把本迭代器当作可随机游走的全序游标。
+- **`IndexField` 截断（`MAX_INDEX_FIELD_LENGTH=64`）与 `LegacyIndexField` 变体**仍留 Java。
+
+### 四、不改变什么
+
+- 开关仍默认关；`.gbf` 布局、ABI 仍 append-only（本轮只改 Java 与既有导出语义）。
+- `DA103` 的收益结论不变：端到端 −0.68% 属噪声，产品载体仍是 `Symbols#1` 反向扫描。

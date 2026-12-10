@@ -303,13 +303,24 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    禁令对照：边界比较是**字节序**，内核仍不理解 `Field.compareTo` 的数值语义 —— 索引表里 `LongField`
    的负值按朴素补码编码（`LongField.java:174-179`），字节序与数值序相反，因此需要数值序边界的地方
    一律由 Java 侧换算或直接退回 Java（`LS-4` 行流只服务无界前向扫描的理由，见第 8 条）。
+**2026-12-10 第四轮追加（`D8` 兑现 + `M2` 有界/反向）**：`KeyOrder` 改为**逐分量**符号感知 ——
+`0x03`→`[(8,有符号)]`、`0x33`→`[(8,有符号),(8,有符号)]`、`0x36`→`[(1,无符号),(8,有符号)]`、
+`0x00`→`[(1,无符号)]`，其余键型退回无符号比较。起点语义同时进了 Java 侧：
+`NativeIndexFieldIterator` 在**尚未发出任何行**时，对「起始端」那一侧报 false ——
+`before=true` 的 `hasPrevious()`、`before=false` 的 `hasNext()` —— 因为
+`AddressIndexKeyIterator.hasNext()` 推进 keyRange 时用 `if (it.hasPrevious()) { it.previous(); }`
+把游标摆到区间首行之前；缺了这条语义，每个 keyRange 都会被吃掉最后一行并从此返回空流。
+换向的实现是「以最后发出的键为**排他锚点**重开游标」，因此**会重发中间行**（`servedRows` 可明显大于行数，
+并计 `turnarounds`）——本迭代器不是可随机游走的全序游标，调用方只应单向消费。
+`startField` 与变长索引（`0x34`）仍留 Java（`unsupportedIterators`）。
+
 8. **Java 侧行流开关**（2026-12-10 追加，`LS-4` `M1`）：属性 `ghidra.db.nativeL2IndexRow.enabled`
    （默认关，进程内一次性读取）；开时 `db.FieldIndexTable` 的三个 `indexIterator` 重载先试内核，
    **变长索引（`0x34`）、`start` 起点与 `before=false` 的反向起点**记 `unsupportedIterators` 后回 Java；`min`/`max` 边界自 2026-12-10 起由内核区间游标服务。
    计数义务：`servedRows`（内核给出的索引项）、`unsupportedIterators`、`fallbackWarnings`（开关开却回退，
    门禁要求为 0）、`deleteRefused`。原生行流**只读**：`delete()` 记 `deleteRefused` 后抛
    `UnsupportedOperationException`；反向遍历（`hasPrevious`/`previous`）在 Java 侧不可用，抛
-   `UnsupportedOperationException`（内核能力已有，Java 绑定留 M2）。
+   `UnsupportedOperationException`（内核能力已有；`M2` 起该绑定已落地，见下方 2026-12-10 第四轮追加）。
 
 **内核不得**
 
