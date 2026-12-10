@@ -10,7 +10,7 @@ rounds, same bytes).
 | item | value |
 | --- | --- |
 | corpus | `docs/programdb/evidence/l2-mem/corpus/notepad++.exe`, sha256 `c52c9ed2…9464b3cf` |
-| switches | all Java (`-Dghidra.db.nativeBufferMgr.enabled=false`), no native properties |
+| switches | **native path** — `ghidra.db.nativeBufferMgr.enabled`, `nativeManaged.enabled`, `nativeMem.enabled` all `true` with the module DLL; the log confirms `L0 native buffer manager ACTIVE`, `L1 native chained buffer ACTIVE`, `L1 native memory view ACTIVE` |
 | analysis | `analyzeHeadless.bat … -import … -overwrite` **with** analysis (not `-noanalysis`) |
 | sampler | `-XX:StartFlightRecording=settings=profile,filename=build/attrib/import-npp.jfr,dumponexit=true` |
 | project | `build/l2-baseline/attrib-npp` (fresh per run) |
@@ -41,9 +41,11 @@ matches a domain prefix; frames with no match fall into `other`. Leaf-only view 
 | `reference` | 0.0% | 0.1 |
 
 `kh:` is the generic key/value engine (Table/BufferMgr/ChainedBuffer/NodeMgr) — it is the
-shared substrate every domain rides on, not one domain. Note that on this path the native
-buffer manager is **off**, so `storage/native` 6.1% is Java `DataBuffer`/`ChainedBuffer`
-bookkeeping, not FFI.
+shared substrate every domain rides on, not one domain. This run is the **shipped path**: the
+native buffer manager, native chained buffer and native memory view were all active (log lines
+11/59/60/62), so `storage/native` 6.1% is FFI plus the native-backend bookkeeping around it,
+and the log counts **92.3 M** data-path handle calls across 88 managers (largest single
+manager 58.5 M) — one boxed `Long` and one map lookup each, on the pre-fix build.
 
 ## Three concrete findings
 
@@ -78,3 +80,26 @@ The larger, cheaper levers are substrate and allocation:
 
 Caveat: single corpus, single run, sampling (~10 ms period) — treat differences under ~3%
 as noise.
+
+## Fix applied and re-measured (2026-12-10)
+
+Finding 1 was fixed first (owner decision: `1`). `NativeBufferMgrBackend` now keeps a
+`HandleCounter { long bm; AtomicLong calls; }` per handle in a per-loader array, so the data
+path compares a `long` instead of calling `ConcurrentHashMap.get(Long)` — which also removed a
+`Long` allocation per native call. The static `HANDLE_CALLS` map stays as the fallback, so
+`handleCalls(bm)` and its per-handle semantics are unchanged.
+
+| stage | wall | `ConcurrentHashMap.get` | of which `countHandleCall` |
+| --- | --- | --- | --- |
+| before | 302.3 s | 2.8% | 2.8% |
+| first attempt (hot handle only) | 334.4 s | 1.4% | 1.4% |
+| final (array scan) | 247.6 s | **0.1%** | 0 (rest is log4j/Felix start-up) |
+
+Same corpus, same switches (native path), same sampler. On-CPU share 2.8% → 0.1%; the wall
+column is kept for completeness only — three runs spread ±15%, so no wall-time claim is made.
+Aggregates for the final run are in `../import-npp-after2/buckets.csv`.
+
+Gate re-check after the change (`verify-index-stream.ps1`, npp, process mode): `RESULT: PASS`,
+`TOTAL tables=63 columns=55 served=124,503 unsupported=10 fallback=0 mismatch=0`,
+`TOTALADDR rows=92,191` — evidence in `evidence/ls4-m1/20261210-index-stream/npp-counter-fix/`.
+`db.NativeIndexRowStreamTest` and the two counter-asserting buffer tests pass.

@@ -92,6 +92,25 @@ public final class NativeBufferMgrBackend {
     /** Data-path downcalls by live handle; lifecycle and property probes are excluded. */
     private static final java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicLong> HANDLE_CALLS =
         new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * Counter for the one handle this loader opened. {@link #HANDLE_CALLS} stays the source
+     * of truth, but a map lookup on every data-path call cost 2.8% of whole-machine CPU
+     * (attribution 2026-12-10); the hot handle is cached here instead.
+     */
+    private static final class HandleCounter {
+        final long bm;
+        final java.util.concurrent.atomic.AtomicLong calls =
+            new java.util.concurrent.atomic.AtomicLong();
+
+        HandleCounter(long bm) {
+            this.bm = bm;
+        }
+    }
+
+    private volatile HandleCounter hotHandle;
+    /** Every handle this loader opened; resolution by scan keeps {@code long} keys out of
+     * a boxed map on the data path. */
+    private volatile HandleCounter[] counters = new HandleCounter[0];
     private static volatile NativeBufferMgrBackend current;
     private static boolean shutdownHookRegistered;
 
@@ -626,10 +645,44 @@ public final class NativeBufferMgrBackend {
     }
 
     private void countHandleCall(long bm) {
+        HandleCounter hot = hotHandle;
+        if (hot != null && hot.bm == bm) {
+            hot.calls.incrementAndGet();
+            return;
+        }
+        HandleCounter[] live = counters;
+        for (HandleCounter counter : live) {
+            if (counter.bm == bm) {
+                counter.calls.incrementAndGet();
+                return;
+            }
+        }
         java.util.concurrent.atomic.AtomicLong count = HANDLE_CALLS.get(bm);
         if (count != null) {
             count.incrementAndGet();
         }
+    }
+
+    private synchronized void addCounter(HandleCounter counter) {
+        HandleCounter[] live = counters;
+        HandleCounter[] next = new HandleCounter[live.length + 1];
+        System.arraycopy(live, 0, next, 0, live.length);
+        next[live.length] = counter;
+        counters = next;
+    }
+
+    private synchronized void dropCounter(long bm) {
+        HandleCounter[] live = counters;
+        HandleCounter[] next = new HandleCounter[Math.max(0, live.length - 1)];
+        int out = 0;
+        for (HandleCounter counter : live) {
+            if (counter.bm != bm) {
+                if (out < next.length) {
+                    next[out++] = counter;
+                }
+            }
+        }
+        counters = out == next.length ? next : java.util.Arrays.copyOf(next, out);
     }
 
     /** Process-wide count of native downcalls made through this class. */
@@ -674,7 +727,10 @@ public final class NativeBufferMgrBackend {
                 }
                 throw e;
             }
-            HANDLE_CALLS.put(bm, new java.util.concurrent.atomic.AtomicLong());
+            HandleCounter counter = new HandleCounter(bm);
+            HANDLE_CALLS.put(bm, counter.calls);
+            addCounter(counter);
+            hotHandle = counter;
             return bm;
         }
     }
@@ -695,6 +751,11 @@ public final class NativeBufferMgrBackend {
         finally {
             forgetBufferSize(bm);
             HANDLE_CALLS.remove(bm);
+            dropCounter(bm);
+            HandleCounter hot = hotHandle;
+            if (hot != null && hot.bm == bm) {
+                hotHandle = null;
+            }
         }
     }
 

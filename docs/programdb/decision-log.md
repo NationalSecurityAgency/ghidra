@@ -3347,3 +3347,51 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - 开关仍默认关；`.gbf` 布局与 ABI 仍 append-only；索引 backing table 仍只由 Java 写。
 - `DA103`/`DA104` 的收益结论不变：索引读在端到端是噪声，产品收益不成立。
 - 本次不授权 `M2` 写路径开工；下一步是「导入时间归因测量」，再据数据选下一片。
+
+## `DA-待定` 计数器快路径：把每句柄调用计数移出装箱 map（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10「1」＝先做计数器快路径）　**DA 号**：**待发号**
+**状态**：已实现、已测；**无行为变化**
+
+### 一、问题与证据
+
+归因（`evidence/ls4-m1/20261210-attribution/import-npp/report.md`）显示
+`java/util/concurrent/ConcurrentHashMap.get` 的 **2.8%** 全部来自
+`NativeBufferMgrBackend.countHandleCall`。两层原因：数据面每次原生调用都做一次
+`ConcurrentHashMap.get(long)`（`NativeBufferMgrBackend.java:628`，12 处调用点），而 key 是
+`Long` ⇒ 每次调用还装箱一个 `Long`。日志汇总 **92.3 M** 次数据面调用（88 个管理器，
+最大单个 58.5 M），即每次导入要多付 9,200 万次装箱与查表。
+
+### 二、改法（`Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java`）
+
+- 新增 `HandleCounter{ long bm; AtomicLong calls; }`、`volatile HandleCounter hotHandle`、
+  `volatile HandleCounter[] counters`（本加载器开过的全部句柄）；
+- `open()` 登记、`dispose()` 注销；`countHandleCall(long)` 先比 `hotHandle`，再扫实例数组，
+  最后才回落到既有静态 `HANDLE_CALLS`（跨实例/既有测试兼容）；
+- `handleCalls(bm)` 与逐句柄语义不变——`ChangeMapFileNativeTest.backendCountsOnlyDataCallsAndPerHandle`
+  仍断言精确计数。
+
+### 三、实测（同语料、同口径：native 路径、带分析、JFR `profile`）
+
+| 阶段 | 墙钟 | `ConcurrentHashMap.get` | 其中 `countHandleCall` |
+| --- | --- | --- | --- |
+| 改前 | 302.3 s | 2.8% | 2.8% |
+| 只缓存最近句柄（第一版，不够） | 334.4 s | 1.4% | 1.4% |
+| 数组扫描（最终版） | 247.6 s | **0.1%** | 0（余项为 log4j/Felix 启动） |
+
+⇒ 整机 CPU 份额 **2.8% → 0.1%**，并去掉每次调用的 `Long` 装箱分配（也减轻 GC 压力）。
+
+### 四、门禁
+
+- `db.NativeIndexRowStreamTest`：全 PASS；`db.buffers.ChangeMapFileNativeTest` +
+  `db.buffers.BufferMgrNativeViewLifecycleTest`：`BUILD SUCCESSFUL`（含精确计数器断言）；
+- `verify-index-stream.ps1`（npp，process 模式）：`RESULT: PASS`，
+  `TOTAL tables=63 columns=55 served=124,503 unsupported=10 fallback=0 mismatch=0`，
+  `TOTALADDR rows=92,191`（证据 `evidence/ls4-m1/20261210-index-stream/npp-counter-fix/`）。
+
+### 五、不改变什么
+
+- 开关仍默认关；ABI 与 `.gbf` 布局不变；计数器口径（每句柄、只计数据面）不变。
+- 墙钟三跑 302.3 / 334.4 / 247.6 s（±15%）**不作收益声明**；本条只声明 CPU 份额，
+  与 `DA103` 的「收益属噪声」结论不冲突。
