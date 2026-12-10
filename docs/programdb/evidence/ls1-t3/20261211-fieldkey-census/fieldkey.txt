@@ -1,0 +1,3 @@
+FIELDKEY total=5174966
+FIELDKEY keyField=LongField lookups=5173139
+FIELDKEY keyField=StringField lookups=1827

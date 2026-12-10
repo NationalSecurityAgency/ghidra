@@ -3681,3 +3681,12 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - **取舍**：计数偏保守——失败的写也让 Java 判页过期。方向安全（漏失效才是 bug），与引擎自己的视图失效规则同源；要精确时再在 Ok 分支补独立计数，ABI 不变。
 - **落地面**：`engine::table_mod_count(table) -> Result<u64, i32>`（锁 `Engine` 读 `view_epoch`）→ `gn_table_mod_count(table, out *mut i64) -> i32` → `NativeTableStorage.compareModCount()` 在 Java 计数之外再比内核计数。测试构建的扁平引擎返回 `Ok(0)`（无页缓存，集成测试走生产引擎）。
 - **状态**：**已落地**——内核 ABI `2261544a1d`、Java 双比 `5cc307461e`；判据用例 `NativeTableStorageTest.kernelModCountMovesOnWritesAndHoldsOnReads`（写→计数增、读→不动、删→再增）绿。
+
+## DA115 字段键表（T3）按收益停车：只补点查 ABI，不搬 `0x34/0x36` 节点族
+
+- **日期**：2026-12-11
+- **问题**：§11.10 的「字段键表归内核」这笔要做到什么程度。
+- **量测**：npp `import+open` 一轮 5,174,966 次 `Table.getRecord*(Field)` 点查，字段键（`StringField`）1,827 次、`ByteField` 0 次；字段键索引在树内无迭代消费者。证据 `docs/programdb/evidence/ls1-t3/20261211-fieldkey-census/`。
+- **决定**：只补内核点查入口（`key_type ∈ {0x34, 0x36}` 的 `get_raw`），Java 侧不接线；不实现字段键的区间/反向扫描，也不搬节点族。
+- **理由**：收益上限约全部点查的 0.035%，成本是一整个节点族的读写面；与 T1 同源——等第二个消费者出现再接线。
+- **代价**：字段键表继续由 Java 侧读写；若将来有按字段键扫描的需求（本树目前没有），这笔要重开。

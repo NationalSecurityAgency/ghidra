@@ -147,4 +147,4 @@
 - **没有迭代消费者**：全树 `new IndexFieldKeyIterator` 只出现在 `IndexFieldKeyIterator.java` 自身——字段键索引在本树里**不被迭代**（`AddressIndexKeyIterator` 是 `0x33` 地址索引族，与 T3 无关）。
 - 因此 T3 的读面是**按字段键点查**（`IndexFieldTable.getRecord(Field)` 一类），不是范围扫描；内核对表只需`key_type ∈ {0x34, 0x36}` 的点查入口，不需要 `raw_iter_open` 的字段键版本。
 - 语料侧规模：npp 与 shell32 各 8 张 `0x34` + 1 张 `0x36`；字段键**基础表**行数为 0，故收益全在点查调用次数上。
-- **下一步量测**：在 `IndexFieldTable.getRecord`（及 `getRecords` 若有）埋计数，跑 npp `import+open`，按 `getSchema().getKeyType()` 分组。计数为 0 → 按停车条件 1 只补 ABI 不接线；非 0 → 再评估节点族搬运成本。
+- **量测结果（2026-12-11）**：npp `import+open` 一轮共 5,174,966 次点查，其中 `LongField` 5,173,139、`StringField`（字段键表）1,827、`ByteField` 0（`docs/programdb/evidence/ls1-t3/20261211-fieldkey-census/`）。字段键面占 0.035%，**裁定按收益停车**：内核只补 `key_type ∈ {0x34, 0x36}` 的点查 ABI，Java 不接线（DA115）。
