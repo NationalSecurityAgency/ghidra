@@ -37,6 +37,11 @@
 - 只修计数最大的那一处；若三个数都远小于分配视图的份额，则本片到此为止（记录"分配视图的份额
   不等于我们的调用次数"，把结论写进证据，不硬修）。
 
+**状态：✔ 已复测（2026-12-10）。** 一次 npp 导入（306.9 s，EXIT=0）终值：
+`segmentViews=46,424,386`、`bufferWrappers=46,424,386`、`nodeObjects=38,828,668`；
+单 manager `handleCalls=58,937,802`、`viewReleases=29,468,878`。三个数都**不是**"偶发热点"，
+而是与借阅次数一比一。
+
 ### T3 修热点（按 T2 结果二选一）
 
 - 若 `segmentViews` 大：`PinnedPage` 的段按 `(id, address, len)` 复用，`unpinBuffer` 时失效；
@@ -45,6 +50,11 @@
   `dirty` 后再 `attachView`），同时保持 `outstandingViews` 的泄漏检测语义。
 - 任一改动都要有"不改变行为"的用例：同一页二次取用得到同内容的视图、写后读一致、泄漏检测仍会报。
 
+**状态：⛔ 按停车条件停（2026-12-10）。** 段与包装对象**一比一于借阅次数**，池化会让"release 后视图死亡"
+这条契约失效（四条生命周期用例直接钉住它）；段对象绑地址、页逐出后地址复用，不可缓存。要消掉这 11.5%
+只能改借阅模型（按 id 共享视图缓存），属设计变更。裁决见 `DA105`，证据见
+`docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/report.md`。本片没有改读写路径。
+
 ### T4 证据与台账
 
 - `docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/`：`command.txt`、`verdict.txt`、
@@ -52,6 +62,8 @@
 - 计划本文档回填各任务状态；`docs/programdb/decision-log.md` 发一条 DA（本片立项与结论；
   若 T2 判定"不值得修"，这条就记录否定结论）。
 - 门禁：`verify-index-stream.ps1` PASS、`Native*Test` 全绿、`check-header-exports.ps1` 通过。
+
+**状态：✔ 已落（2026-12-10）。** 证据 `docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/`（`counters.txt`、`command.txt`、`report.md`、`gate/verdict.txt`）；裁决 `DA105`。门禁：`verify-index-stream.ps1`（process，npp）**RESULT: PASS**，`TOTAL tables=63 columns=55 served=124503 unsupported=10 fallback=0 mismatch=0`；`Native*` 相关用例（含新增计数用例）15 个全 PASS。
 
 ## 停车条件
 

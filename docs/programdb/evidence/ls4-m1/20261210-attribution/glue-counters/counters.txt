@@ -1,0 +1,14 @@
+# glue counters - npp import, native path, 2026-12-10
+
+WALL = 306.9 s, EXIT = 0. No JFR: the numbers below are the counters themselves.
+
+| counter | value |
+| --- | --- |
+| segmentViews | 46,424,386 |
+| bufferWrappers | 46,424,386 |
+| nodeObjects | 38,828,668 |
+| handleCalls (per manager, largest) | 58,937,802 |
+| handleCalls (process, summed by run) | ~92.3 M |
+| viewReleases (per manager, largest) | 29,468,878 |
+
+context: the corpus is an 8.5 MB exe; one import borrows 46.4 M pages and builds 38.8 M node objects.

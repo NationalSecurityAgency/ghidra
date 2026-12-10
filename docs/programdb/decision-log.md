@@ -3395,3 +3395,10 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - 开关仍默认关；ABI 与 `.gbf` 布局不变；计数器口径（每句柄、只计数据面）不变。
 - 墙钟三跑 302.3 / 334.4 / 247.6 s（±15%）**不作收益声明**；本条只声明 CPU 份额，
   与 `DA103` 的「收益属噪声」结论不冲突。
+## DA105 `LS-4` 后续 A 片裁决：原生胶水的每次借阅分配是设计使然，本片停车（2026-12-10）
+
+- 事实：一次 npp 导入（原生三开关，306.9 s）计数器为 `segmentViews=46,424,386`、`bufferWrappers=46,424,386`、`nodeObjects=38,828,668`，单 manager `handleCalls=58,937,802`、`viewReleases=29,468,878`。两个借阅计数逐个相等 ⇒ 每次取页各造一个段与一个 `DataBuffer`；分配视图里它们占 7.41% 与 4.06%。节点对象的 38.8 M 来自硬缓存的整批清空。证据：`docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/`。
+- 裁决：不池化、不复用。`PinnedPage` 的"借出即独占、release 后视图死亡"契约由 `BufferMgrNativeViewLifecycleTest` 四条用例钉住（`releasedPageViewRejectsEveryAccessor`、`copyFromAReleasedViewThrowsIllegalStateInsteadOfNullPointer`、`doubleReleaseOfAMaterialisedBufferIsRejectedCleanly`、`viewOfAnEarlierManagerGenerationIsRejected`）；池化会让死视图复活并可能指向别的页，直接违反这四条。段对象绑地址，页逐出后地址复用，同样不可缓存。
+- 保留：`db/NativeAllocCounters` 与 `L1-B1` dispose 行里的 `segmentViews= bufferWrappers= nodeObjects=`。它是后续任何借阅模型改动的复测尺，本身不改行为。
+- 不做什么：本片没有改读写路径，不做收益声明；306.9 s 与其它跑次同属 ±15% 噪声。
+- 下一步：若要消掉这 11.5%，须单独立项"按 id 共享的缓冲视图缓存"（Java 路径已有等价物：按 id 缓存 `DataBuffer`、引用计数归零才解 pin），并把上述四条生命周期用例的语义改写一起纳入验收。

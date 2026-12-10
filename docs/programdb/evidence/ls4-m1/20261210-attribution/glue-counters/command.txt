@@ -1,0 +1,9 @@
+# glue counters - one npp import (native path, non-gate)
+GHIDRA_JAVA_OPTIONS = -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.native.buffers.dll=<Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll> -Dghidra.db.native.kernel.dll=<same>
+Ghidra\RuntimeScripts\support\analyzeHeadless.bat D:\prog\github\ghidra-l2mem\build\alloc-count-1 p -import docs\programdb\evidence\l2-mem\corpus\notepad++.exe
+
+# the counters are printed on BufferMgr.dispose, line "L1-B1 BufferMgr dispose ..."
+# final line of the run (cumulative, process wide):
+# L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 segmentViews=46424386 bufferWrappers=46424386 nodeObjects=38828668
+
+WALL = 306.9 s, EXIT = 0, no JFR in this run
