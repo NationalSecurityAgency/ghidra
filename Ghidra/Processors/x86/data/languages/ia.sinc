@@ -5317,7 +5317,7 @@ define pcodeop xrstors64;
 @endif
 
 define pcodeop xtest;
-:XTEST          is byte=0x0F; byte=0x01; byte=0xD6       { ZF = xtest(); }
+:XTEST          is byte=0x0F; byte=0x01; byte=0xD6       { ZF = xtest(); CF = 0; OF = 0; SF = 0; PF = 0; AF = 0; }
 
 :LFENCE         is vexMode=0 & $(PRE_NO) & byte=0x0F; byte=0xAE; mod = 0b11 & reg_opcode=5 & r_m=0 { }
 :MFENCE         is vexMode=0 & $(PRE_NO) & byte=0x0F; byte=0xAE; mod = 0b11 & reg_opcode=6 & r_m=0 { }
