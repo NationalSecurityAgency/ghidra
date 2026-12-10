@@ -234,6 +234,79 @@ public class NativeCodeRowCodecTest extends AbstractGenericTest {
 		}
 	}
 
+	@Test
+	public void prototypeKernelBodyEqualsJavaBody() throws Exception {
+		requireLoader();
+		long[] addresses = { 0, 1, -1, 0x1000, Long.MAX_VALUE, Long.MIN_VALUE };
+		byte[][] blobs = { null, new byte[0], new byte[] { (byte) 0xDE, (byte) 0xAD },
+			new byte[4096] };
+		for (long address : addresses) {
+			for (byte[] blob : blobs) {
+				for (boolean delay : new boolean[] { false, true }) {
+					DBRecord r = PROTO_SCHEMA.createRecord(0);
+					if (blob == null) {
+						r.setNull(0);
+					}
+					else {
+						r.setBinaryData(0, blob);
+					}
+					r.setLongValue(1, address);
+					r.setBooleanValue(2, delay);
+					assertSameBody(PROTO_SCHEMA, r);
+				}
+			}
+		}
+	}
+
+	@Test
+	public void contextKernelBodyEqualsJavaBody() throws Exception {
+		requireLoader();
+		String[] values = { null, "", "0", "abc", "\u4e2d\u6587",
+			new java.math.BigInteger("-123456789012345678901234567890").toString(),
+			"9".repeat(4000) };
+		for (String value : values) {
+			DBRecord r = CONTEXT_SCHEMA.createRecord(0);
+			setStringOrNull(r, 0, value);
+			assertSameBody(CONTEXT_SCHEMA, r);
+		}
+	}
+
+	@Test
+	public void prototypeAndContextRowsRoundTrip() throws Exception {
+		requireLoader();
+		NativeCodeRowCodec.resetCountersForTest();
+		DBHandle db = new DBHandle(1024, 4 * 1024 * 1024);
+		try {
+			long tx = db.startTransaction();
+			Table protos = db.createTable("Prototypes", PROTO_SCHEMA);
+			Table contexts = db.createTable("ContextTable", CONTEXT_SCHEMA);
+			DBRecord proto = PROTO_SCHEMA.createRecord(3);
+			proto.setBinaryData(0, new byte[] { 1, 2, 3 });
+			proto.setLongValue(1, 0x2000);
+			proto.setBooleanValue(2, true);
+			protos.putRecord(proto);
+			DBRecord ctx = CONTEXT_SCHEMA.createRecord(3);
+			ctx.setString(0, "12345678901234567890");
+			contexts.putRecord(ctx);
+			db.endTransaction(tx, true);
+
+			assertTrue("native storage must be active for Prototypes",
+				protos.hasNativeStorageForTest());
+			assertTrue("native storage must be active for ContextTable",
+				contexts.hasNativeStorageForTest());
+			DBRecord protoRead = protos.getRecord(3);
+			assertArrayEquals(new byte[] { 1, 2, 3 }, protoRead.getBinaryData(0));
+			assertEquals(0x2000, protoRead.getLongValue(1));
+			assertTrue(protoRead.getBooleanValue(2));
+			assertEquals("12345678901234567890", contexts.getRecord(3).getString(0));
+			assertTrue("both rows were encoded by the kernel",
+				NativeCodeRowCodec.encodes() >= 2);
+		}
+		finally {
+			db.close();
+		}
+	}
+
 	private static void putInst(Table table, long key, int proto, byte flags) throws Exception {
 		DBRecord r = INST_SCHEMA.createRecord(key);
 		r.setIntValue(0, proto);

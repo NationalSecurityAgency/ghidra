@@ -37,7 +37,7 @@ import java.nio.charset.StandardCharsets;
 final class NativeCodeRowCodec {
 
 	enum Kind {
-		INSTRUCTION, DATA, COMMENT
+		INSTRUCTION, DATA, COMMENT, PROTOTYPE, CONTEXT
 	}
 
 	private static final String ENABLED_PROP = "ghidra.db.nativeCodeRowCodec.enabled";
@@ -93,6 +93,19 @@ final class NativeCodeRowCodec {
 			"Plate".equals(names[3]) && "Repeatable".equals(names[4])) {
 			return new NativeCodeRowCodec(Kind.COMMENT, schema);
 		}
+		if (fields.length == 3 && "Keys".equals(schema.getKeyName()) &&
+			fields[0].getFieldType() == Field.BINARY_OBJ_TYPE &&
+			fields[1].getFieldType() == Field.LONG_TYPE &&
+			fields[2].getFieldType() == Field.BOOLEAN_TYPE &&
+			"Bytes".equals(names[0]) && "Address".equals(names[1]) &&
+			"InDelaySlot".equals(names[2])) {
+			return new NativeCodeRowCodec(Kind.PROTOTYPE, schema);
+		}
+		if (fields.length == 1 && "Keys".equals(schema.getKeyName()) &&
+			fields[0].getFieldType() == Field.STRING_TYPE &&
+			"Register Context".equals(names[0])) {
+			return new NativeCodeRowCodec(Kind.CONTEXT, schema);
+		}
 		return null;
 	}
 
@@ -136,6 +149,8 @@ final class NativeCodeRowCodec {
 				case DATA -> (int) lib.codeDataEncodeH.invokeExact(
 					record.getLongValue(0), out, length, scratch.used);
 				case COMMENT -> encodeComment(lib, record, out, length, scratch);
+				case PROTOTYPE -> encodePrototype(lib, record, out, length, scratch);
+				case CONTEXT -> encodeContext(lib, record, out, length, scratch);
 			};
 		}
 		catch (Throwable t) {
@@ -190,6 +205,42 @@ final class NativeCodeRowCodec {
 		}
 	}
 
+	/**
+	 * One BINARY column plus the address and delay-slot columns. The bytes are
+	 * copied into a confined arena because FFM rejects heap segments.
+	 */
+	private int encodePrototype(NativeTableStorage.Loader lib, DBRecord record,
+			MemorySegment out, int length, Scratch scratch) throws Throwable {
+		byte[] bytes = record.getBinaryData(0);
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment data = copyBlob(arena, bytes);
+			return (int) lib.codeProtoEncodeH.invokeExact(data, (int) len(bytes),
+				record.getLongValue(1), (byte) (record.getBooleanValue(2) ? 1 : 0),
+				out, length, scratch.used);
+		}
+	}
+
+	/** One STRING column, UTF-8 encoded; {@code null} stays a null column. */
+	private int encodeContext(NativeTableStorage.Loader lib, DBRecord record,
+			MemorySegment out, int length, Scratch scratch) throws Throwable {
+		String value = record.getString(0);
+		byte[] text = value == null ? null : value.getBytes(StandardCharsets.UTF_8);
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment data = copyBlob(arena, text);
+			return (int) lib.codeContextEncodeH.invokeExact(data, (int) len(text), out, length,
+				scratch.used);
+		}
+	}
+
+	private static MemorySegment copyBlob(Arena arena, byte[] bytes) {
+		if (bytes == null || bytes.length == 0) {
+			return MemorySegment.NULL;
+		}
+		MemorySegment data = arena.allocate(bytes.length);
+		MemorySegment.copy(MemorySegment.ofArray(bytes), 0, data, 0, bytes.length);
+		return data;
+	}
+
 	private static long len(byte[] value) {
 		return value == null ? -1 : value.length;
 	}
@@ -216,6 +267,10 @@ final class NativeCodeRowCodec {
 				case DATA -> (int) lib.codeDataDecodeH.invokeExact(slice, length, scratch.first);
 				case COMMENT -> (int) lib.codeCommentDecodeH.invokeExact(slice, length,
 					scratch.fields);
+				case PROTOTYPE -> (int) lib.codeProtoDecodeH.invokeExact(slice, length,
+					scratch.protoFields);
+				case CONTEXT -> (int) lib.codeContextDecodeH.invokeExact(slice, length,
+					scratch.contextFields);
 			};
 		}
 		catch (Throwable t) {
@@ -242,6 +297,32 @@ final class NativeCodeRowCodec {
 					}
 				}
 			}
+			case PROTOTYPE -> {
+				int off = scratch.protoFields.get(ValueLayout.JAVA_INT_UNALIGNED, 0);
+				int len = scratch.protoFields.get(ValueLayout.JAVA_INT_UNALIGNED, 4);
+				long address = scratch.protoFields.get(ValueLayout.JAVA_LONG_UNALIGNED, 8);
+				byte delay = scratch.protoFields.get(ValueLayout.JAVA_BYTE, 16);
+				if (len < 0) {
+					record.setNull(0);
+				}
+				else {
+					record.setBinaryData(0,
+						slice.asSlice(off, len).toArray(ValueLayout.JAVA_BYTE));
+				}
+				record.setLongValue(1, address);
+				record.setBooleanValue(2, delay != 0);
+			}
+			case CONTEXT -> {
+				int off = scratch.contextFields.get(ValueLayout.JAVA_INT_UNALIGNED, 0);
+				int len = scratch.contextFields.get(ValueLayout.JAVA_INT_UNALIGNED, 4);
+				if (len < 0) {
+					record.setNull(0);
+				}
+				else {
+					byte[] bytes = slice.asSlice(off, len).toArray(ValueLayout.JAVA_BYTE);
+					record.setString(0, new String(bytes, StandardCharsets.UTF_8));
+				}
+			}
 		}
 		++decodes;
 		return record;
@@ -253,5 +334,7 @@ final class NativeCodeRowCodec {
 		final MemorySegment first = arena.allocate(8);
 		final MemorySegment second = arena.allocate(1);
 		final MemorySegment fields = arena.allocate(40);
+		final MemorySegment protoFields = arena.allocate(24);
+		final MemorySegment contextFields = arena.allocate(12);
 	}
 }
