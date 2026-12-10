@@ -164,6 +164,37 @@ $adapterWrites = @(Select-String -Path $adapter -Pattern '\b(putRecord|deleteRec
 if ($adapterWrites.Count -eq 0) { Pass 'native-adapter-no-write-api' }
 else { Fail 'native-adapter-no-write-api' ("{0} hit(s)" -f $adapterWrites.Count) }
 
+# 9. LS-2 code-M3: the kernel row codec is the only codec for the three main
+# tables.
+#
+# `NativeTableStorage.put` must try `rowCodec.encode` first and keep
+# `DBRecordCodec.encode` as the one Java fallback. Decoding must go through the
+# single `decodeBody` helper, so a second Java decode site (a hidden second
+# codec) can not reappear.
+$table = Join-Path $Repo 'Ghidra\Framework\DB\src\main\java\db\NativeTableStorage.java'
+$tableText = Get-Content -Path $table -Raw
+if (($tableText -match 'rowCodec != null\)\s*\{\s*int encoded = rowCodec\.encode\(') -and
+    ($tableText -match 'else\s*\{\s*DBRecordCodec\.encode\(')) {
+    Pass 'table-put-routes-code-rowcodec'
+}
+else {
+    Fail 'table-put-routes-code-rowcodec' 'rowCodec.encode is not the first branch of put'
+}
+$javaDecodes = @(Select-String -Path $table -Pattern 'DBRecordCodec\.decode\(')
+if ($javaDecodes.Count -eq 1) { Pass 'rowcodec-single-decode-dispatch' }
+else { Fail 'rowcodec-single-decode-dispatch' ("{0} Java decode sites" -f $javaDecodes.Count) }
+
+# 10. The row codec is reachable only through NativeTableStorage.
+#
+# The code domain must not import it or call a `gn_code_*_encode/decode`
+# directly; that would move the body layout back into the shell.
+$codec = Join-Path $Repo 'Ghidra\Framework\DB\src\main\java\db\NativeCodeRowCodec.java'
+$codePkg = Join-Path $Repo 'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\code'
+$refs = @(Get-ChildItem -Path $codePkg -Filter *.java |
+    Select-String -Pattern 'NativeCodeRowCodec|gn_code_[a-z0-9_]*_(encode|decode)')
+if ($refs.Count -eq 0 -and (Test-Path $codec)) { Pass 'rowcodec-single-boundary' }
+else { Fail 'rowcodec-single-boundary' ("{0} hit(s)" -f $refs.Count) }
+
 if ($failed -eq 0) {
     Write-Output 'RESULT PASS'
     exit 0
