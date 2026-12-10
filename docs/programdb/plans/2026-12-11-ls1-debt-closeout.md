@@ -29,7 +29,13 @@
 
 **第一步（量测，不改代码）**：在 npp 导入 + 打开上挂探针，量 `putByte`/`putBytes` 的调用次数与字节数，判定 T1 是否有真实消费者。若仍为 0，则按停车条件 1 记 DA，并把 T1 降级为「有消费者时再做」，直接进 T2。
 
-**若继续**：ABI `gn_mem_put_into(bm, block_id, offset, src, len)`，语义与 `gn_mem_get_into` 对偶；字节落到该块的 chain（`GN_MEM_KIND_BUFFER`）或层链（`GN_MEM_KIND_FILE_BYTES`），越界/只读块按 `GN_E_*` 拒绝；Java 侧在 `MemoryBlockDB` 的写入点接上，开关沿用 `ghidra.db.nativeMem.enabled`。
+**可行性勘察（2026-12-11 已完成）**：
+- 内核已有链级写原语：`native/ghidra-native/src/db/chained.rs:611 pub fn put(&mut self, mgr: &mut Bm, offset: i32, data: &[u8]) -> Result<(), BmError>`（另有 `:546 put_byte`），会为跨过的惰性数据节点分配并清零。
+- 镜像已有地址解算：`native/ghidra-native/src/db/mem.rs:204 pub fn resolve(&self, offset: i64, len: i64) -> Result<Vec<Span>, String>` 返回逐 span 的 `(kind, chain_id, 偏移, 长度)`，与 `gn_mem_get_into` 同源。
+- 因此 `gn_mem_put_into` 的实现就是把 `resolve` 的结果逐个 span 交给 `chained::put`：`GN_MEM_KIND_BUFFER` 直接写该链；`GN_MEM_KIND_FILE_BYTES` 写到层链的 `base + 偏移`；其余 kind（BIT_MAPPED/BYTE_MAPPED，`gn_mem_get_into` 从不服务）按 `GN_E_ILLEGAL_ARG` 拒绝。
+- Java 侧今天的写路径是「`gn_bmgr_pin_buffer` 取指针 → 写字节 → `gn_bmgr_unpin_buffer(dirty=1)`」（见 `ffi_bmgr.rs` 的 pin/unpin 导出），即字节写已经绕开链解析；`gn_mem_put_into` 的价值只在「块级一次调用」这一层。
+
+**若继续**：ABI `gn_mem_put_into(bm, block_id, offset, src, len)`，语义与 `gn_mem_get_into` 对偶；越界/只读块按 `GN_E_*` 拒绝；Java 侧在 `MemoryBlockDB` 的写入点接上，开关沿用 `ghidra.db.nativeMem.enabled`。
 
 **判据**：写后 `gn_mem_get_into` 读回逐字节一致；Java 侧对照读回一致；差分 dump 与 Java 写入路径同字节。
 
