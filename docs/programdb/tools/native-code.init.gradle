@@ -30,6 +30,8 @@ allprojects { p ->
         t.systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
         t.systemProperty 'ghidra.db.nativeTable.enabled', 'true'
         t.systemProperty 'ghidra.db.nativeCode.enabled', 'true'
+        // LS-2 code-M3: route code-table row bodies through the kernel codec.
+        t.systemProperty 'ghidra.db.nativeCodeRowCodec.enabled', 'true'
         // The address-map suites (db.NativeAddressMapTest,
         // ghidra.program.database.map.AddressMapNativeDifferentialTest) guard on
         // this switch and self-skip otherwise. A skipped case still counts in

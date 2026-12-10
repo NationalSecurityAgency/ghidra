@@ -427,6 +427,8 @@ final class NativeTableStorage implements TableStorage {
 	private final boolean windowReadEnabled;
 	/** Record-view switch snapshotted when the storage is opened. */
 	private final boolean recordViewEnabled;
+	/** LS-2 code-M3 kernel row codec, or null to keep the Java baseline. */
+	private final NativeCodeRowCodec rowCodec;
 
 
 	private NativeTableStorage(Loader lib, Table owner, Schema schema, long tableHandle,
@@ -438,6 +440,7 @@ final class NativeTableStorage implements TableStorage {
 		this.sessionHandle = sessionHandle;
 		this.windowReadEnabled = isWindowReadEnabled();
 		this.recordViewEnabled = isRecordViewEnabled();
+		this.rowCodec = NativeCodeRowCodec.forSchema(schema);
 	}
 
 	/* ==================== selection (design §5.2, §8) ==================== */
@@ -674,6 +677,14 @@ final class NativeTableStorage implements TableStorage {
 		return load(true);
 	}
 
+	/**
+	 * Test hook: load and bind the DLL through the normal three-switch gate.
+	 * @return the loader, or null when the native table backend is unavailable
+	 */
+	static Loader loadForTest() {
+		return tryLoad();
+	}
+
 	private static synchronized Loader load(boolean requireSwitch) {
 		if (loader != null) {
 			return loader;
@@ -885,7 +896,7 @@ final class NativeTableStorage implements TableStorage {
 					throw new IOException("gn_table_get reported " + length +
 						" bytes into a " + capacity + " byte buffer");
 				}
-				return DBRecordCodec.decode(schema, key, out, 0, length);
+				return decodeBody(key, out, 0, length);
 			}
 	}
 
@@ -976,7 +987,7 @@ final class NativeTableStorage implements TableStorage {
 			throw new IOException("record view has a null address");
 		}
 		MemorySegment body = MemorySegment.ofAddress(address).reinterpret(length);
-		return DBRecordCodec.decode(schema, key, body, 0, (int) length);
+		return decodeBody(key, body, 0, (int) length);
 	}
 
 	/** Release a view; a stale or already released token is harmless. */
@@ -1070,7 +1081,7 @@ final class NativeTableStorage implements TableStorage {
 				throw new IOException("invalid gn_table_read_at body length " + bodyLength +
 					" for " + bytes + " bytes");
 			}
-			return DBRecordCodec.decode(schema, key, page, 12, bodyLength);
+			return decodeBody(key, page, 12, bodyLength);
 		}
 	}
 
@@ -1149,7 +1160,16 @@ final class NativeTableStorage implements TableStorage {
 		MemorySegment in = MemorySegment.NULL;
 		if (bodyLength > 0) {
 			in = scratch.dataAtLeast(bodyLength);
-			DBRecordCodec.encode(schema, record, in, bodyLength);
+			if (rowCodec != null) {
+				int encoded = rowCodec.encode(lib, record, in, bodyLength);
+				if (encoded != bodyLength) {
+					throw new IOException("native row codec wrote " + encoded +
+						" bytes, schema says " + bodyLength);
+				}
+			}
+			else {
+				DBRecordCodec.encode(schema, record, in, bodyLength);
+			}
 		}
 		int rc;
 		try {
@@ -1444,7 +1464,33 @@ final class NativeTableStorage implements TableStorage {
 
 	/* ==================== error mapping (design §7.5) ==================== */
 
-	private static void check(Loader lib, int rc, String export) throws IOException {
+	/**
+	 * Decode one body with the kernel codec when this table selected it, or with
+	 * the Java baseline otherwise. This is the only decode dispatch: there is no
+	 * per-record fallback.
+	 * @param key primary key of the record
+	 * @param body segment containing the body
+	 * @param offset first body byte in {@code body}
+	 * @param length exact body length
+	 * @return decoded record
+	 * @throws IOException if the body is malformed
+	 */
+	private DBRecord decodeBody(long key, MemorySegment body, int offset, int length)
+			throws IOException {
+		if (rowCodec != null) {
+			// FFM downcalls reject heap segments; the window path carries one.
+			if (!body.isNative()) {
+				Scratch scratch = SCRATCH.get();
+				MemorySegment copy = scratch.dataAtLeast(length);
+				MemorySegment.copy(body, offset, copy, 0, length);
+				return rowCodec.decode(lib, key, copy, 0, length);
+			}
+			return rowCodec.decode(lib, key, body, offset, length);
+		}
+		return DBRecordCodec.decode(schema, key, body, offset, length);
+	}
+
+	static void check(Loader lib, int rc, String export) throws IOException {
 		if (rc == GN_OK) {
 			return;
 		}
@@ -1478,7 +1524,7 @@ final class NativeTableStorage implements TableStorage {
 		return export + ": " + detail;
 	}
 
-	private static RuntimeException abiFailure(String export, Throwable t) {
+	static RuntimeException abiFailure(String export, Throwable t) {
 		if (t instanceof RuntimeException runtime) {
 			return runtime;
 		}
@@ -1564,7 +1610,7 @@ final class NativeTableStorage implements TableStorage {
 	/* ==================== loaded library ==================== */
 
 	/** One loaded DLL with every {@code gn_table_*} export bound eagerly. */
-	private static final class Loader {
+	static final class Loader {
 
 		final int abi;
 		final MethodHandle lastErrorH;
@@ -1602,6 +1648,13 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle sessionViewH;
 		final MethodHandle sessionViewReleaseH;
 		final MethodHandle sessionInvalidateViewsH;
+		/* LS-2 code-M3: row-body codec for the three main code tables. */
+		final MethodHandle codeInstEncodeH;
+		final MethodHandle codeDataEncodeH;
+		final MethodHandle codeCommentEncodeH;
+		final MethodHandle codeInstDecodeH;
+		final MethodHandle codeDataDecodeH;
+		final MethodHandle codeCommentDecodeH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -1672,6 +1725,19 @@ final class NativeTableStorage implements TableStorage {
 			this.sessionReadAtH = bind(lib, "gn_session_read_at",
 				FunctionDescriptor.of(i32, i64, i64, i64, i64, u8, u8, i32, ptr, i32, ptr, ptr,
 					ptr, ptr));
+			this.codeInstEncodeH = bind(lib, "gn_code_inst_encode",
+				FunctionDescriptor.of(i32, i32, u8, ptr, i32, ptr));
+			this.codeDataEncodeH = bind(lib, "gn_code_data_encode",
+				FunctionDescriptor.of(i32, i64, ptr, i32, ptr));
+			this.codeCommentEncodeH = bind(lib, "gn_code_comment_encode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32,
+					ptr, i32, ptr));
+			this.codeInstDecodeH = bind(lib, "gn_code_inst_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr, ptr));
+			this.codeDataDecodeH = bind(lib, "gn_code_data_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.codeCommentDecodeH = bind(lib, "gn_code_comment_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
 		}
 
 
@@ -2605,7 +2671,7 @@ final class NativeTableStorage implements TableStorage {
 		}
 
 		private DBRecord decode(int position) throws IOException {
-			return DBRecordCodec.decode(storage.schema, pageKeys[position], pageBytes,
+			return storage.decodeBody(pageKeys[position], pageBytesSegment,
 				pageBodyOffsets[position], pageBodyLengths[position]);
 		}
 	}
