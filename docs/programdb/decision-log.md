@@ -3408,3 +3408,19 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - 真正的原生税：`callPinBuffer` 3.03% + `callUnpinBuffer` 2.79% 自耗时（46.4 M 次 pin/unpin 的 FFM 出入）+ `MemorySessionImpl.checkValidStateRaw` 2.21%（每次 `MemorySegment` 访问的作用域检查），合计约 8%。
 - 裁决：不动代码。复用 `ParserWalker` 的面包屑数组最多省 0.3% 分配权重、0% CPU；要动 8% 那条只能批量化借阅（一次摸多页），与 A 片撞同一堵墙（改借阅模型）。
 - 下一步：回到 `DA103` 排的 M2 写路径（能力对等），或单独立项"批量化借阅"（性能只在这里）。
+
+## DA107 `LS-4` `M2` 写路径裁定：导入期只写 22 行、删除零流量，本片停在探针（2026-12-10）
+
+- **读数**（`docs/programdb/evidence/ls4-m1/20261210-m2-write-count/`，一次 npp 导入、原生路径）：
+  `fileBytesCreate=22`、`fileBytesBytes=34,177,984`、`fileBytesBuffers=22`、`fileBytesLayered=22`、
+  `fileBytesRefresh=66`、`fileBytesInvalidated=0`、`fileBytesDelete=0`。
+- **判读**：写是一次性的——导入期 22 行、34 MB、各 1 个平铺缓冲 + 1 个层化缓冲，运行期零写；
+  `refresh` 66 次全部命中"未变"；删除路径在本文语料上一次未调用。
+- **裁定**：不为写路径新建内核导出。按 `DA68` 先例，没有流量支撑的下沉只会新增 ABI 面与失效分支。
+  `LS-4` `M2` 的读侧已由 `DA104` 完成（有界区间 + 反向起点 + `KeyOrder` 逐分量符号感知，微基准 `2.70×`）；
+  写侧到此停车，`design/l2-slice-index-filebytes.md` §4.2 的判据保留，等有真实写流量的产品路径
+  用同一探针复测。
+- **遗留**：§3③（`deleteFileBytes` 是否另有 `handle.releaseBuffer`）在本文语料上没有举证对象；
+  `startField`（全仓无调用点）与变长索引 `0x34` 部族维持"两侧同拒"。
+- **工具增量**：`db/NativeWriteCounters`（7 个计数器）+ `db/NativeWriteCountersTest`（2 例），
+  计数随 `BufferMgr.dispose` 的 `L1-B1` 行打印；无行为改动。

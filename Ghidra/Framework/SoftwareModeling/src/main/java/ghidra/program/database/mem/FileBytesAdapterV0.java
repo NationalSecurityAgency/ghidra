@@ -77,6 +77,7 @@ class FileBytesAdapterV0 extends FileBytesAdapter {
 			TaskMonitor monitor) throws IOException {
 		DBBuffer[] buffers = createBuffers(size, is, monitor);
 		DBBuffer[] layeredBuffers = createLayeredBuffers(buffers);
+		NativeWriteCounters.recordCreate(size, buffers.length, layeredBuffers.length);
 		int[] bufIds = getIds(buffers);
 		int[] layeredBufIds = getIds(layeredBuffers);
 		DBRecord record = SCHEMA.createRecord(table.getKey());
@@ -98,6 +99,7 @@ class FileBytesAdapterV0 extends FileBytesAdapter {
 
 	@Override
 	void refresh() throws IOException {
+		NativeWriteCounters.recordRefresh();
 		Map<Long, FileBytes> map = new HashMap<>();
 		List<FileBytes> newList = new ArrayList<>();
 
@@ -112,6 +114,7 @@ class FileBytesAdapterV0 extends FileBytesAdapter {
 			if (fileBytes != null) {
 				if (!fileBytes.refresh(record)) {
 					// FileBytes attributes changed
+					NativeWriteCounters.recordRefreshInvalidate();
 					fileBytes.invalidate();
 					fileBytes = null;
 				}
@@ -132,6 +135,7 @@ class FileBytesAdapterV0 extends FileBytesAdapter {
 	boolean deleteFileBytes(FileBytes fileBytes) throws IOException {
 		if (fileBytesList.remove(fileBytes)) {
 			table.deleteRecord(fileBytes.getId());
+			NativeWriteCounters.recordDelete();
 			fileBytes.invalidate();
 			return true;
 		}

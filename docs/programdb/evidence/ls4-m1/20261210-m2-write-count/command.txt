@@ -1,0 +1,9 @@
+# M2 write-flow probe - one npp import (native path, non-gate)
+GHIDRA_JAVA_OPTIONS = -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.native.buffers.dll=<Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll> -Dghidra.db.native.kernel.dll=<same>
+Ghidra\RuntimeScripts\support\analyzeHeadless.bat D:\prog\github\ghidra-l2mem\build\write-count-2 p -import docs\programdb\evidence\l2-mem\corpus\notepad++.exe
+
+# prerequisite: :DB:jar and :SoftwareModeling:jar rebuilt (headless runs from build\libs, not build\classes)
+# counters are printed on BufferMgr.dispose, line "L1-B1 BufferMgr dispose ..."
+# new keys in that line: fileBytesCreate= fileBytesBytes= fileBytesBuffers= fileBytesLayered= fileBytesRefresh= fileBytesInvalidated= fileBytesDelete=
+
+# run 1 (build\write-count-1) used the stale jars -> no new keys; run 2 (write-count-2) is the recorded one

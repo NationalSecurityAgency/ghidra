@@ -748,7 +748,8 @@ public class BufferMgr {
 					" viewToArrayBytes=" + DataBuffer.viewToArrayBytes() +
 					" arrayToViewBytes=" + DataBuffer.arrayToViewBytes() +
 					" viewScalarReads=" + DataBuffer.viewScalarReads() +
-					" " + NativeAllocCounters.summary());
+					" " + NativeAllocCounters.summary() +
+					" " + db.NativeWriteCounters.summary());
 				removeNativeInstance(this);
 				if (recoveryMgr != null) {
 					if (!keepRecoveryData) {
