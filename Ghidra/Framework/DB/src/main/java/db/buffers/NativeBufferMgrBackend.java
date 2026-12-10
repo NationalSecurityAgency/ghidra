@@ -15,6 +15,7 @@
  */
 package db.buffers;
 
+import db.NativeAllocCounters;
 import ghidra.framework.Application;
 import ghidra.util.Msg;
 import ghidra.util.task.TaskMonitor;
@@ -963,6 +964,7 @@ public final class NativeBufferMgrBackend {
             throw new IOException("Invalid buffer: " + id);
         }
         boolean empty = s.outEmpty.get(ValueLayout.JAVA_BYTE, 0) != 0;
+        NativeAllocCounters.countSegmentView();
         return new PinnedPage(id, addr.reinterpret(len), empty);
     }
 
@@ -989,6 +991,7 @@ public final class NativeBufferMgrBackend {
         if (addr == null || addr.address() == 0 || len <= 0) {
             throw new IOException("Invalid buffer: " + id);
         }
+        NativeAllocCounters.countSegmentView();
         return new PinnedPage(id, addr.reinterpret(len), false);
     }
 

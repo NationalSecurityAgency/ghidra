@@ -273,6 +273,7 @@ class NodeMgr {
 				throw new AssertException(
 					"Unexpected Node Type (" + nodeType + ") found, expecting LongKeyNode");
 		}
+		NativeAllocCounters.countNodeObject();
 		return node;
 	}
 
