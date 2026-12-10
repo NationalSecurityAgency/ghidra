@@ -34,7 +34,6 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
 import ghidra.util.Msg;
 import ghidra.util.Swing;
-import utility.function.Callback;
 
 /**
  * Class for tracking open programs in the tool.
@@ -255,8 +254,8 @@ class MultiProgramManager implements TransactionListener {
 
 	}
 
-	private void doSetCurrentProgram(ProgramInfo info, boolean saveState) {
-		if (currentInfo == info) {
+	private void doSetCurrentProgram(ProgramInfo newInfo, boolean saveState) {
+		if (currentInfo == newInfo) {
 			return;
 		}
 
@@ -266,44 +265,56 @@ class MultiProgramManager implements TransactionListener {
 			txMonitor.setProgram(null);
 		}
 
-		TransientToolState toolState = setCurrentInfo(info);
-		Program newProgram = info == null ? null : info.program;
+		currentInfo = newInfo;
+		if (newInfo == null) {
+			fireDeactivatedEvent();
+			return;
+		}
 
-		// restoring tool state must happen after the activated takes place
-		Callback restoreCallback = () -> {
+		if (plugin.isToolFiringPluginEvent()) {
+			Msg.warn(this,
+				"Change program has been called while responding to a plugin event. Tool state " +
+					"may not be correctly restored.");
+		}
 
-			if (toolState != null) {
-				toolState.restoreTool();
-			}
+		TransientToolState toolState = applyInfo(newInfo);
 
-			// this must happen after tool state has been restored so that all locations are set
-			firePostActivatedEvent(newProgram);
-		};
+		Program newProgram = newInfo.program;
+		fireActivatedEvent(newProgram);
 
-		fireActivatedEvent(newProgram, restoreCallback);
+		if (toolState != null) {
+			toolState.restoreTool();
+		}
+
+		firePostActivatedEvent(newProgram);
 	}
 
-	private TransientToolState setCurrentInfo(ProgramInfo info) {
-		currentInfo = info;
+	private TransientToolState applyInfo(ProgramInfo info) {
+
+		currentInfo.setVisible(true);
+		tool.setSubTitle(currentInfo.toString());
+		txMonitor.setProgram(currentInfo.program);
+
 		TransientToolState toolState = null;
-		if (currentInfo != null) {
-			currentInfo.setVisible(true);
-			tool.setSubTitle(currentInfo.toString());
-			txMonitor.setProgram(currentInfo.program);
-			if (currentInfo.lastState != null) {
-				toolState = currentInfo.lastState;
-			}
+		if (currentInfo.lastState != null) {
+			toolState = currentInfo.lastState;
 		}
 		return toolState;
 	}
 
+	@SuppressWarnings("deprecation")
 	private void fireOpenEvents(Program program) {
 		plugin.firePluginEvent(new ProgramOpenedPluginEvent(pluginName, program));
+
+		// deprecated since 12.3; keep for a while for 3rd-party plugins that listen to the event
 		plugin.firePluginEvent(new OpenProgramPluginEvent(pluginName, program));
 	}
 
+	@SuppressWarnings("deprecation")
 	private void fireCloseEvents(Program program) {
 		plugin.firePluginEvent(new ProgramClosedPluginEvent(pluginName, program));
+
+		// deprecated since 12.3; keep for a while for 3rd-party plugins that listen to the event
 		plugin.firePluginEvent(new CloseProgramPluginEvent(pluginName, program, true));
 	}
 
@@ -313,9 +324,8 @@ class MultiProgramManager implements TransactionListener {
 	}
 
 	@SuppressWarnings("deprecation") // Ignore the deprecation; we are the authority of this event
-	private void fireActivatedEvent(Program newProgram, Callback postEventCallabck) {
-		plugin.firePluginEvent(new ProgramActivatedPluginEvent(pluginName, newProgram),
-			postEventCallabck);
+	private void fireActivatedEvent(Program newProgram) {
+		plugin.firePluginEvent(new ProgramActivatedPluginEvent(pluginName, newProgram));
 	}
 
 	private void firePostActivatedEvent(Program newProgram) {

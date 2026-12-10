@@ -27,7 +27,6 @@ import org.junit.*;
 import docking.DefaultActionContext;
 import docking.action.ToggleDockingAction;
 import docking.widgets.fieldpanel.support.FieldLocation;
-import ghidra.app.events.OpenProgramPluginEvent;
 import ghidra.app.plugin.core.format.*;
 import ghidra.app.plugin.core.navigation.NavigationHistoryPlugin;
 import ghidra.app.plugin.core.navigation.NextPrevAddressPlugin;
@@ -76,10 +75,8 @@ public class ByteViewerConnectedToolBehaviorTest extends AbstractGhidraHeadedInt
 		env.open(program);
 
 		// open same program in second tool - cannot rely on tool connection for this
-		tool2.firePluginEvent(new OpenProgramPluginEvent("Test", program));
-
-		final ProgramManager pm = toolOne.getService(ProgramManager.class);
-		runSwing(() -> pm.openProgram(program.getDomainFile()));
+		ProgramManager pm = tool2.getService(ProgramManager.class);
+		pm.openProgram(program);
 	}
 
 	private Program buildNotepad() throws Exception {

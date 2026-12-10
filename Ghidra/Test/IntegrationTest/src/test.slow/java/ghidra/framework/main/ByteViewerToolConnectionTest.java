@@ -29,7 +29,6 @@ import org.junit.*;
 import docking.DefaultActionContext;
 import docking.action.DockingActionIf;
 import docking.test.AbstractDockingTest;
-import ghidra.app.events.OpenProgramPluginEvent;
 import ghidra.app.plugin.core.byteviewer.ByteViewerPlugin;
 import ghidra.app.plugin.core.codebrowser.CodeBrowserPlugin;
 import ghidra.app.services.ProgramManager;
@@ -105,7 +104,7 @@ public class ByteViewerToolConnectionTest extends AbstractGhidraHeadedIntegratio
 		assertNull(pm2.getCurrentProgram());
 
 		// open same program in second tool - cannot rely on tool connection for this
-		cbTool2.firePluginEvent(new OpenProgramPluginEvent("Test", p));
+		pm2.openProgram(p);
 
 		waitForSwing();
 

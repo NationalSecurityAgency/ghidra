@@ -181,7 +181,7 @@ public class ProgramDiffPlugin extends ProgramPlugin
 			return;
 		}
 		Address p2LocationAddress = p2Loc.getAddress();
-		////////////////////////////////////
+		/////////////////////////////////
 		// NOTE: Need to fix this, so we really get an equivalent p1Loc (primary Program location).
 		// The following use of the p2Loc as a p1Loc is NOT good, but seems to work for non-overlay
 		// locations. If the location is for an overlay, we will convert to a simple address
@@ -191,7 +191,7 @@ public class ProgramDiffPlugin extends ProgramPlugin
 		// Instead this really should convert any location (p2Loc) to the equivalent location in
 		// the other program (p1Loc). [i.e. a MnemonicFieldLocation, etc. isn't dumbed down to a
 		// ProgramLocation.]
-		////////////////////////////////////
+		/////////////////////////////////
 		ProgramLocation p1Loc = p2Loc;
 		if (p2LocationAddress.getAddressSpace().isOverlaySpace()) {
 			ProgramLocation equivalentP1Loc = DiffUtility
@@ -766,10 +766,10 @@ public class ProgramDiffPlugin extends ProgramPlugin
 		AddressSet p2SelectionAsP1Set =
 			DiffUtility.getCompatibleAddressSet(p2Selection, primaryProgram);
 
-		///////////////////////////////////////////
+		////////////////////////////////////////
 		// Note: the AddressIndexMap in the diff listing wants a P1 selection, because
 		// of the MultiListing Layout being used.
-		///////////////////////////////////////////
+		////////////////////////////////////////
 
 		ProgramSelection p2SelectionAsP1 = new ProgramSelection(p2SelectionAsP1Set);
 		runSwing(() -> {
@@ -1645,8 +1645,8 @@ public class ProgramDiffPlugin extends ProgramPlugin
 			// program2 that isn't in program1 but that is compatible with program1 to get added
 			// to the first program's view.
 			if (p1ViewAddrSet.contains(primaryProgram.getMemory())) {
-				this.firePluginEvent(
-					new ViewChangedPluginEvent(this.getName(), null, combinedAddresses));
+				firePluginEvent(
+					new ViewChangedPluginEvent(getName(), primaryProgram, null, combinedAddresses));
 			}
 			FieldPanel fp = diffListingPanel.getFieldPanel();
 			showSecondView();

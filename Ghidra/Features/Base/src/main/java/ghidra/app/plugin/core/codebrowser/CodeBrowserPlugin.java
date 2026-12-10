@@ -15,6 +15,7 @@
  */
 package ghidra.app.plugin.core.codebrowser;
 
+import java.math.BigInteger;
 import java.util.Iterator;
 
 import org.jdom2.Element;
@@ -30,12 +31,12 @@ import ghidra.app.plugin.core.codebrowser.CodeBrowserPlugin.CodeBrowserTransient
 import ghidra.app.services.*;
 import ghidra.app.util.viewer.format.FormatManager;
 import ghidra.app.util.viewer.listingpanel.ListingPanel;
+import ghidra.app.util.viewer.util.AddressIndexMap;
 import ghidra.framework.model.DomainFile;
 import ghidra.framework.options.SaveState;
 import ghidra.framework.plugintool.*;
 import ghidra.framework.plugintool.util.PluginStatus;
-import ghidra.program.model.address.AddressSet;
-import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.address.*;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
 import ghidra.program.util.ProgramSelection;
@@ -132,6 +133,7 @@ public class CodeBrowserPlugin extends AbstractCodeBrowserPlugin<CodeViewerProvi
 			connectedProvider.clearMarkers(currentProgram); // do this before changing the program
 
 			currentProgram = evt.getActiveProgram();
+
 			if (currentProgram != null) {
 				currentProgram.addListener(this);
 				currentView = currentProgram.getMemory();
@@ -161,7 +163,9 @@ public class CodeBrowserPlugin extends AbstractCodeBrowserPlugin<CodeViewerProvi
 		}
 		else if (event instanceof ProgramSelectionPluginEvent) {
 			ProgramSelectionPluginEvent evt = (ProgramSelectionPluginEvent) event;
-			setConnectedProviderSelection(evt.getSelection());
+			if (evt.getProgram() == currentProgram) {
+				setConnectedProviderSelection(evt.getSelection());
+			}
 		}
 		else if (event instanceof ProgramHighlightPluginEvent) {
 			ProgramHighlightPluginEvent evt = (ProgramHighlightPluginEvent) event;
@@ -169,8 +173,14 @@ public class CodeBrowserPlugin extends AbstractCodeBrowserPlugin<CodeViewerProvi
 				connectedProvider.setHighlight(evt.getHighlight());
 			}
 		}
-		else if (event instanceof ViewChangedPluginEvent) {
-			AddressSet view = ((ViewChangedPluginEvent) event).getView();
+		else if (event instanceof ViewChangedPluginEvent viewEvent) {
+
+			Program viewProgram = viewEvent.getProgram();
+			if (currentProgram != viewProgram) {
+				return; // should not happen
+			}
+
+			AddressSet view = viewEvent.getView();
 			setView(view);
 		}
 	}
@@ -186,15 +196,19 @@ public class CodeBrowserPlugin extends AbstractCodeBrowserPlugin<CodeViewerProvi
 		}
 	}
 
-	record CodeBrowserTransientState(ViewerPosition position, ProgramLocation location,
-			ProgramSelection highlight, ProgramSelection selection, AddressSetView view) {}
+	record CodeBrowserTransientState(Address topAddr, ViewerPosition position,
+			ProgramLocation location, ProgramSelection highlight, ProgramSelection selection,
+			AddressSetView view) {}
 
 	@Override
 	public CodeBrowserTransientState getTransientState() {
 		FieldPanel fieldPanel = connectedProvider.getListingPanel().getFieldPanel();
-		return new CodeBrowserTransientState(fieldPanel.getViewerPosition(),
-			connectedProvider.getLocation(), connectedProvider.getHighlight(),
-			connectedProvider.getSelection(), currentView);
+		ViewerPosition vp = fieldPanel.getViewerPosition();
+		Address topAddr = getAddressTopOfScreen();
+		ProgramLocation loc = connectedProvider.getLocation();
+		ProgramSelection hl = connectedProvider.getHighlight();
+		ProgramSelection sel = connectedProvider.getSelection();
+		return new CodeBrowserTransientState(topAddr, vp, loc, hl, sel, currentView);
 	}
 
 	@Override
@@ -214,11 +228,24 @@ public class CodeBrowserPlugin extends AbstractCodeBrowserPlugin<CodeViewerProvi
 		if (state.selection != null) {
 			connectedProvider.setSelection(state.selection);
 		}
+
 		ViewerPosition vp = state.position;
-		if (vp != null) {
-			FieldPanel fieldPanel = connectedProvider.getListingPanel().getFieldPanel();
-			fieldPanel.setViewerPosition(vp.getIndex(), vp.getXOffset(), vp.getYOffset());
+		if (vp == null) {
+			return;
 		}
+
+		// Note: we cannot rely on the ViewPoistion's index, as the index may have changed since it
+		// was last saved. The indexes change as functions and data are open/closed.
+		AddressIndexMap indexMap = getAddressIndexMap();
+		BigInteger updatedIndex = indexMap.getIndex(state.topAddr);
+		if (updatedIndex == null) {
+			return;
+		}
+
+		FieldPanel fieldPanel = connectedProvider.getListingPanel().getFieldPanel();
+		int x = vp.getXOffset();
+		int y = vp.getYOffset();
+		fieldPanel.setViewerPosition(updatedIndex, x, y);
 	}
 
 	@Override

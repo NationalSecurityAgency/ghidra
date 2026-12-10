@@ -50,11 +50,6 @@ public class ProgramActivatedPluginEvent extends PluginEvent {
 		this.newProgramRef = new WeakReference<Program>(activeProgram);
 	}
 
-	protected ProgramActivatedPluginEvent(String source, String name, Program activeProgram) {
-		super(source, name);
-		this.newProgramRef = new WeakReference<Program>(activeProgram);
-	}
-
 	/**
 	 * Returns the {@link Program} that has is being activated. This method may return null for an 
 	 * activated event, but it is unlikely. In this case, it will only return null if the program 

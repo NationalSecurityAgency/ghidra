@@ -17,8 +17,10 @@ package ghidra.app.services;
 
 import java.net.URL;
 
+import ghidra.app.plugin.ProgramPlugin;
 import ghidra.app.plugin.core.progmgr.ProgramManagerPlugin;
 import ghidra.framework.model.DomainFile;
+import ghidra.framework.plugintool.PluginEvent;
 import ghidra.framework.plugintool.ServiceInfo;
 import ghidra.framework.protocol.ghidra.GhidraURL;
 import ghidra.program.model.address.Address;
@@ -29,8 +31,9 @@ import ghidra.program.model.listing.Program;
  * any given time.
  */
 @ServiceInfo(
-		defaultProvider = ProgramManagerPlugin.class,
-		description = "Get the currently open program")
+	defaultProvider = ProgramManagerPlugin.class,
+	description = "Get the currently open program"
+)
 public interface ProgramManager {
 
 	/**
@@ -228,7 +231,11 @@ public interface ProgramManager {
 
 	/**
 	 * Sets the given program to be the current active program in the tool.
-	 *
+	 * <p>
+	 * Note: in most uses, the given program will be fully active when this method returns. However,
+	 * this is not guaranteed. {@link ProgramPlugin#processEvent(PluginEvent)} should be used to 
+	 * determine when a program is made active.
+	 * 
 	 * @param p the program to make active.
 	 */
 	public void setCurrentProgram(Program p);

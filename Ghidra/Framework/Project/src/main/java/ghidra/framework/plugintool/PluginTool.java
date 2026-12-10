@@ -537,6 +537,10 @@ public abstract class PluginTool extends AbstractDockingTool {
 		eventMgr.fireEvent(event);
 	}
 
+	public boolean isFiringPluginEvent() {
+		return eventMgr.isFiringEvent();
+	}
+
 	public String[] getConsumedToolEventNames() {
 		return eventMgr.getEventsConsumed();
 	}

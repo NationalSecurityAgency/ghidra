@@ -26,11 +26,13 @@ import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginEventListener;
 import ghidra.util.Msg;
 import ghidra.util.Swing;
-import utility.function.Callback;
 
 /**
  * Helper class to manage the events that plugins consume and produce. This class keeps track of the
  * last events that went out so that when a plugin is added, it receives those events.
+ * <p>
+ * Note: this class is not thread-safe. All methods should be called on the Swing thread. 
+ * {@link #fireEvent(PluginEvent)} is the one exception to this rule. That method is thread-safe.
  */
 public class EventManager {
 	private List<ToolListener> toolListeners = new ArrayList<>();
@@ -192,8 +194,13 @@ public class EventManager {
 	/**
 	 * Notify all plugin listeners that are registered to consume the given event. Events are fired
 	 * in the Swing thread.
+	 * <p>
+	 * If there is an event currently being processed, then the new event will be queued. (The new 
+	 * event will be ignored if it has the same class and same name as any other event in the
+	 * chain of events queued to be processed.) Otherwise, the new event will be fired immediately, 
+	 * blocking the calling thread.
 	 * 
-	 * @param event event to fire
+	 * @param event the event to fire
 	 */
 	public void fireEvent(PluginEvent event) {
 
@@ -210,11 +217,21 @@ public class EventManager {
 
 				return; // allow the current event processing to finish
 			}
+
+			// no event processing running right now; add the event and fire it
+			eventQ.add(event);
 		}
 
-		// no event processing running right now; start it
-		eventQ.add(event);
 		Swing.runNow(sendEventsRunnable);
+	}
+
+	/**
+	 * {@return true if this class is currently firing events on the Swing thread}
+	 */
+	public boolean isFiringEvent() {
+		synchronized (eventQ) {
+			return currentEvent != null;
+		}
 	}
 
 	private boolean validateEventChain(PluginEvent startEvent, PluginEvent newEvent) {
@@ -279,39 +296,35 @@ public class EventManager {
 		}
 
 		while (currentEvent != null) {
-
-			Class<? extends PluginEvent> eventClass = currentEvent.getClass();
-			lastEventsByType.put(eventClass, currentEvent);
-
-			for (PluginEventListener listener : getListeners(eventClass)) {
-				try {
-					listener.eventSent(currentEvent);
-				}
-				catch (Throwable t) {
-					Msg.showError(this, tool.getToolFrame(), "Plugin Event Error",
-						"Error in plugin event listener", t);
-				}
-			}
-
+			sendLocalEvent(currentEvent);
 			sendToolEvent(currentEvent);
-
-			callPostEventCallback(currentEvent);
 
 			synchronized (eventQ) {
 				currentEvent = eventQ.poll();
 			}
 		}
-		tool.contextChanged(null);
-	}
 
-	private void callPostEventCallback(PluginEvent event) {
-		Callback callback = event.getPostEventCallback();
-		callback.call();
+		tool.contextChanged(null);
 	}
 
 	private Iterable<PluginEventListener> getListeners(Class<? extends PluginEvent> eventClass) {
 		Set<PluginEventListener> specificListeners = listenersByEventType.get(eventClass);
 		return IterableUtils.chainedIterable(specificListeners, allEventListeners);
+	}
+
+	private void sendLocalEvent(PluginEvent event) {
+		Class<? extends PluginEvent> eventClass = event.getClass();
+		lastEventsByType.put(eventClass, event);
+
+		for (PluginEventListener listener : getListeners(eventClass)) {
+			try {
+				listener.eventSent(event);
+			}
+			catch (Throwable t) {
+				Msg.showError(this, tool.getToolFrame(), "Plugin Event Error",
+					"Error in plugin event listener", t);
+			}
+		}
 	}
 
 	// note: this is expected to be on the Swing thread, called from sendEvent()

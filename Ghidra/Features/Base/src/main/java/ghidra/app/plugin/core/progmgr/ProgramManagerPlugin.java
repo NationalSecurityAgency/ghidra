@@ -68,7 +68,7 @@ import ghidra.util.task.TaskMonitor;
 			"responsible for sending out plugin events to notify all other programs when a " +
 			"program is opened or close.",
 	servicesProvided = { ProgramManager.class },
-	eventsConsumed = {
+	eventsConsumed = {		
 		OpenProgramPluginEvent.class, CloseProgramPluginEvent.class,
 		ExternalProgramLocationPluginEvent.class, ExternalProgramSelectionPluginEvent.class,
 		ProgramActivatedPluginEvent.class, ProgramLocationPluginEvent.class,
@@ -947,17 +947,23 @@ public class ProgramManagerPlugin extends Plugin implements ProgramManager, Opti
 		return saveState.getInt("VERSION_" + index, DomainFile.DEFAULT_VERSION);
 	}
 
+	@SuppressWarnings("deprecation")
 	@Override
 	public void processEvent(PluginEvent event) {
+
+		// deprecated since 12.3; keep for a while
 		if (event instanceof OpenProgramPluginEvent) {
 			OpenProgramPluginEvent ev = (OpenProgramPluginEvent) event;
 			openProgram(ev.getProgram());
 		}
+		// deprecated since 12.3; keep for a while
 		else if (event instanceof CloseProgramPluginEvent) {
 			CloseProgramPluginEvent ev = (CloseProgramPluginEvent) event;
 			closeProgram(ev.getProgram(), ev.ignoreChanges());
 		}
 		else if (event instanceof ProgramActivatedPluginEvent) {
+			// The framework no longer uses this event to activate programs. 3rd-party plugins may
+			// still use this.
 			Program p = ((ProgramActivatedPluginEvent) event).getActiveProgram();
 			programMgr.programActivated(p);
 		}
