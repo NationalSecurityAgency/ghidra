@@ -76,7 +76,11 @@ public final class FfiDisassemblerBackend implements AutoCloseable {
 
 	// ---- System properties -------------------------------------------------
 
-	/** Master enable flag: default true; {@code -Dghidra.disassembly.ffiBackend.enabled=false} disables. */
+	/**
+	 * Master enable flag: default off; {@code -Dghidra.disassembly.ffiBackend.enabled=true}
+	 * opts in. Native C++ SLEIGH is a transitional/experimental backend, so the
+	 * pure-Java Sleigh path remains the production default.
+	 */
 	public static final String ENABLE_PROP = "ghidra.disassembly.ffiBackend.enabled";
 
 	/** Comma-separated architecture whitelist: {@code LANG:ENDIAN:SIZE:VAR}. */
@@ -222,10 +226,10 @@ public final class FfiDisassemblerBackend implements AutoCloseable {
 	}
 
 	private void initialize() {
-		String v = System.getProperty(ENABLE_PROP, "true");
-		boolean enabled = !"false".equalsIgnoreCase(v.trim());
+		String v = System.getProperty(ENABLE_PROP, "false");
+		boolean enabled = Boolean.parseBoolean(v.trim());
 		if (!enabled) {
-			this.lastError = "disabled via -D" + ENABLE_PROP + "=false";
+			this.lastError = "disabled; set -D" + ENABLE_PROP + "=true to opt in";
 			this.available = false;
 			return;
 		}

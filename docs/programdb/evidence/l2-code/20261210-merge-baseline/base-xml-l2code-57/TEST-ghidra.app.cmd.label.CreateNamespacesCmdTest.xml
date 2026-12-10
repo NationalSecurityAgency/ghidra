@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.label.CreateNamespacesCmdTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:28:42.597Z" hostname="WZQ" time="4.471">
+  <properties/>
+  <testcase name="testCreationOfNamespaces" classname="ghidra.app.cmd.label.CreateNamespacesCmdTest" time="4.465"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_fed23002-cf71-4bad-9095-e7547aec3fd5\temp.data
+20:28:43 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:28:43 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_fed23002-cf71-4bad-9095-e7547aec3fd5\temp.data\application.log   (LoggingInitialization.java:56) 
+20:28:43 DEBUG Thu Dec 10 20:28:43 JST 2026
+***** STARTING Test: CreateNamespacesCmdTest - testCreationOfNamespaces *****   (AbstractGenericTest.java:121) 
+20:28:44 DEBUG Initialize Language 158ms (49ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+20:28:46 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:28:46 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:28:46 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:28:46 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:28:46 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:28:47 DEBUG 	✓ PASSED Test: CreateNamespacesCmdTest - testCreationOfNamespaces ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

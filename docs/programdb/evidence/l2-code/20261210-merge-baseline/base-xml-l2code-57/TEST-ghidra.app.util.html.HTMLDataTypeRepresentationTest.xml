@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.html.HTMLDataTypeRepresentationTest" tests="25" skipped="1" failures="0" errors="0" timestamp="2026-12-10T11:33:17.139Z" hostname="WZQ" time="4.256">
+  <properties/>
+  <testcase name="testFunction_SameParameters_DifferentType" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="1.039"/>
+  <testcase name="testCompositeWithDifferentNumberOfComponents_SingleInsertAtDifferentOffsets" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.146"/>
+  <testcase name="testTypeDefDiff_Arrays_SameArrays_DifferentNames" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testDefaultRepresentation_NotDifferent" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.136"/>
+  <testcase name="testTypeDefDiff_Arrays_SameArrays" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.136"/>
+  <testcase name="testCompositeCopyWithDataTypeEnlarged_SCR_10448" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.135"/>
+  <testcase name="testTypeDefDiff_Arrays_TwoDifferentBaseTypes" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.136"/>
+  <testcase name="testCompositeWithFieldCommentDifference" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.136"/>
+  <testcase name="testEnumRepresentation" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testFunction_DifferentParameterCount" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.139"/>
+  <testcase name="testDefaultRepresentation_Different" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.139"/>
+  <testcase name="testFunction_SameParameters_DifferentParameterName" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testCompositeWithDifferentNumberOfComponents_InsertAtOveralppingOffsets" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.141"/>
+  <testcase name="testCompositeWithHeaderLengthDifferences_ForSCR_6813" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.141"/>
+  <testcase name="testTypeDefDiff_Arrays_SameType_DifferentSize" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testTypeDefDiff_ArraysOfStructures_DifferentStructures" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.0">
+    <skipped/>
+  </testcase>
+  <testcase name="testFunction_DifferentReturnType" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testCompositeWithFieldNameDifference" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.138"/>
+  <testcase name="testCompositeWithDifferentNumberOfComponents_MultiSpanInsertAtDifferentOffsets" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.142"/>
+  <testcase name="testCompositeWithDifferentNumberOfComponents_SingleInsertAtNextIndex" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testFunction_DifferentName" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testCompositeWithDifferentNumberOfComponents_SingleInsertInLeftHandComposite" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testCompositeWithHeaderCommentDifference" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testBreakLongLines" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.14"/>
+  <testcase name="testFunction_UnnamedArgument" classname="ghidra.app.util.html.HTMLDataTypeRepresentationTest" time="0.139"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_e567dc9b-7507-42d6-8c38-0f78a2516772\temp.data
+20:33:17 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:33:17 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_e567dc9b-7507-42d6-8c38-0f78a2516772\temp.data\application.log   (LoggingInitialization.java:56) 
+20:33:17 DEBUG Thu Dec 10 20:33:17 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testFunction_SameParameters_DifferentType *****   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testFunction_SameParameters_DifferentType ✓	   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG Thu Dec 10 20:33:18 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_SingleInsertAtDifferentOffsets *****   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_SingleInsertAtDifferentOffsets ✓	   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG Thu Dec 10 20:33:18 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_SameArrays_DifferentNames *****   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_SameArrays_DifferentNames ✓	   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG Thu Dec 10 20:33:18 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testDefaultRepresentation_NotDifferent *****   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testDefaultRepresentation_NotDifferent ✓	   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG Thu Dec 10 20:33:18 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_SameArrays *****   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_SameArrays ✓	   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG Thu Dec 10 20:33:18 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeCopyWithDataTypeEnlarged_SCR_10448 *****   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeCopyWithDataTypeEnlarged_SCR_10448 ✓	   (AbstractGenericTest.java:121) 
+20:33:18 DEBUG Thu Dec 10 20:33:18 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_TwoDifferentBaseTypes *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_TwoDifferentBaseTypes ✓	   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG Thu Dec 10 20:33:19 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithFieldCommentDifference *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithFieldCommentDifference ✓	   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG Thu Dec 10 20:33:19 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testEnumRepresentation *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testEnumRepresentation ✓	   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG Thu Dec 10 20:33:19 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testFunction_DifferentParameterCount *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testFunction_DifferentParameterCount ✓	   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG Thu Dec 10 20:33:19 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testDefaultRepresentation_Different *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testDefaultRepresentation_Different ✓	   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG Thu Dec 10 20:33:19 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testFunction_SameParameters_DifferentParameterName *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testFunction_SameParameters_DifferentParameterName ✓	   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG Thu Dec 10 20:33:19 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_InsertAtOveralppingOffsets *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_InsertAtOveralppingOffsets ✓	   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG Thu Dec 10 20:33:19 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithHeaderLengthDifferences_ForSCR_6813 *****   (AbstractGenericTest.java:121) 
+20:33:19 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithHeaderLengthDifferences_ForSCR_6813 ✓	   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG Thu Dec 10 20:33:20 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_SameType_DifferentSize *****   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testTypeDefDiff_Arrays_SameType_DifferentSize ✓	   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG Thu Dec 10 20:33:20 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testFunction_DifferentReturnType *****   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testFunction_DifferentReturnType ✓	   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG Thu Dec 10 20:33:20 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithFieldNameDifference *****   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithFieldNameDifference ✓	   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG Thu Dec 10 20:33:20 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_MultiSpanInsertAtDifferentOffsets *****   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_MultiSpanInsertAtDifferentOffsets ✓	   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG Thu Dec 10 20:33:20 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_SingleInsertAtNextIndex *****   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_SingleInsertAtNextIndex ✓	   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG Thu Dec 10 20:33:20 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testFunction_DifferentName *****   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testFunction_DifferentName ✓	   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG Thu Dec 10 20:33:20 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_SingleInsertInLeftHandComposite *****   (AbstractGenericTest.java:121) 
+20:33:20 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithDifferentNumberOfComponents_SingleInsertInLeftHandComposite ✓	   (AbstractGenericTest.java:121) 
+20:33:21 DEBUG Thu Dec 10 20:33:21 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testCompositeWithHeaderCommentDifference *****   (AbstractGenericTest.java:121) 
+20:33:21 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testCompositeWithHeaderCommentDifference ✓	   (AbstractGenericTest.java:121) 
+20:33:21 DEBUG Thu Dec 10 20:33:21 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testBreakLongLines *****   (AbstractGenericTest.java:121) 
+20:33:21 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testBreakLongLines ✓	   (AbstractGenericTest.java:121) 
+20:33:21 DEBUG Thu Dec 10 20:33:21 JST 2026
+***** STARTING Test: HTMLDataTypeRepresentationTest - testFunction_UnnamedArgument *****   (AbstractGenericTest.java:121) 
+20:33:21 DEBUG 	✓ PASSED Test: HTMLDataTypeRepresentationTest - testFunction_UnnamedArgument ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

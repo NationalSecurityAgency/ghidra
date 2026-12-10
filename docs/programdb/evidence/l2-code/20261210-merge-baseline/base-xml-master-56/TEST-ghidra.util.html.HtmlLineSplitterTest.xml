@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.html.HtmlLineSplitterTest" tests="24" skipped="0" failures="0" errors="0" timestamp="2026-12-10T13:00:28.598Z" hostname="WZQ" time="0.036">
+  <properties/>
+  <testcase name="testSplitWithMaxRetainLeadingSpacesWithSpacesInMiddle" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.006"/>
+  <testcase name="testSplitWithMaxWithNewlines" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.011"/>
+  <testcase name="testSplitWithMultipleTrailingNewlines2" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxRetainBlankLines" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxRetainLeadingSpacesWithSpacesAtFront" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxNewlineAtBeginningAndEndOnly" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxWithSpacesFarAwayFromMax" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxWithSpacesLessThanMax" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.001"/>
+  <testcase name="testSplitWithoutMaxNewlineAtBeginningAndEndOnly" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitNoMaxWithNewlines" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitNoMaxWithContiguousNewlinesAtEnd" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitNoMaxWithoutNewlines" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.001"/>
+  <testcase name="testSplitWithMaxWhitespaceAsPartOfMaxWithSpaceAtEnd" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitAtSpace" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxAtMaxWithSpacesAtEnd" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.001"/>
+  <testcase name="testSplitWithMaxWithSpacesGreaterThanMax" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitAtSpace_PreserveWhitespace" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithNoMaxWithMultipleNewlinesOnly" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxWithSpaceAtEnd" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxWithoutSpacesGreaterThanMaxWordLength" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.001"/>
+  <testcase name="testSplitNoMaxWithContiguousNewlinesInMiddle" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMultipleTrailingNewlines" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <testcase name="testSplitWithMaxNewlineAtBeginningAndMiddleAndEndOnly" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.001"/>
+  <testcase name="testSplitWithMaxWithoutNewlines" classname="ghidra.util.html.HtmlLineSplitterTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

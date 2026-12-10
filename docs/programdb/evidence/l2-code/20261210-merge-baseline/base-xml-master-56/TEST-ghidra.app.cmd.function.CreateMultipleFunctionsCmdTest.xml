@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.function.CreateMultipleFunctionsCmdTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:43:49.473Z" hostname="WZQ" time="7.014">
+  <properties/>
+  <testcase name="testCreateMultipleFunctionsWithMultipleEntryPointSelection" classname="ghidra.app.cmd.function.CreateMultipleFunctionsCmdTest" time="6.559"/>
+  <testcase name="testCreateMultipleFunctionsWithSingleRangeSelection" classname="ghidra.app.cmd.function.CreateMultipleFunctionsCmdTest" time="0.278"/>
+  <testcase name="testCreateMultipleFunctionsWithMultipleOffsetRangeSelection" classname="ghidra.app.cmd.function.CreateMultipleFunctionsCmdTest" time="0.166"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_82c1dd7b-7e4f-4053-bbb4-143865c3e29f\temp.data
+21:43:50 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:43:50 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_82c1dd7b-7e4f-4053-bbb4-143865c3e29f\temp.data\application.log   (LoggingInitialization.java:56) 
+21:43:50 DEBUG Thu Dec 10 21:43:50 JST 2026
+***** STARTING Test: CreateMultipleFunctionsCmdTest - testCreateMultipleFunctionsWithMultipleEntryPointSelection *****   (AbstractGenericTest.java:121) 
+21:43:52 DEBUG Initialize Language 223ms (68ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+21:43:54 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:43:54 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:43:54 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:43:54 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:43:55 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:43:55 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:43:55 INFO  5 functions created by Create Multiple Functions.   (CreateMultipleFunctionsCmd.java:81) 
+21:43:56 DEBUG 	✓ PASSED Test: CreateMultipleFunctionsCmdTest - testCreateMultipleFunctionsWithMultipleEntryPointSelection ✓	   (AbstractGenericTest.java:121) 
+21:43:56 DEBUG Thu Dec 10 21:43:56 JST 2026
+***** STARTING Test: CreateMultipleFunctionsCmdTest - testCreateMultipleFunctionsWithSingleRangeSelection *****   (AbstractGenericTest.java:121) 
+21:43:56 INFO  33 functions created by Create Multiple Functions.   (CreateMultipleFunctionsCmd.java:81) 
+21:43:56 DEBUG 	✓ PASSED Test: CreateMultipleFunctionsCmdTest - testCreateMultipleFunctionsWithSingleRangeSelection ✓	   (AbstractGenericTest.java:121) 
+21:43:56 DEBUG Thu Dec 10 21:43:56 JST 2026
+***** STARTING Test: CreateMultipleFunctionsCmdTest - testCreateMultipleFunctionsWithMultipleOffsetRangeSelection *****   (AbstractGenericTest.java:121) 
+21:43:56 INFO  18 functions created by Create Multiple Functions.   (CreateMultipleFunctionsCmd.java:81) 
+21:43:56 DEBUG 	✓ PASSED Test: CreateMultipleFunctionsCmdTest - testCreateMultipleFunctionsWithMultipleOffsetRangeSelection ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

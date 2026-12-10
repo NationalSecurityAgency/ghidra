@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:37:44.114Z" hostname="WZQ" time="5.675">
+  <properties/>
+  <testcase name="contextRowsMatchJavaRows" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="4.65"/>
+  <testcase name="commentColumnsMatchJavaRows" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="0.153"/>
+  <testcase name="prototypeColumnsMatchJavaRows" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="0.152"/>
+  <testcase name="instructionBoundariesMatchJava" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="0.141"/>
+  <testcase name="nativePrototypeManagerMatchesJavaPrototypes" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="0.148"/>
+  <testcase name="instructionIterationOrderMatchesJava" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="0.139"/>
+  <testcase name="dataPointBoundaryAndIterationMatchJava" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="0.139"/>
+  <testcase name="instructionPointReadsMatchJavaRows" classname="ghidra.program.database.code.CodeProjectionRowEquivalenceTest" time="0.142"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_9f2885bf-b050-455e-a497-2bbbbaa6ca0d\temp.data
+20:37:44 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:37:44 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_9f2885bf-b050-455e-a497-2bbbbaa6ca0d\temp.data\application.log   (LoggingInitialization.java:56) 
+20:37:44 DEBUG Thu Dec 10 20:37:44 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - contextRowsMatchJavaRows *****   (AbstractGenericTest.java:121) 
+20:37:44 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:37:46 DEBUG Initialize Language 169ms (50ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+20:37:47 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:37:47 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:37:47 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:37:47 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:37:48 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:37:48 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - contextRowsMatchJavaRows ✓	   (AbstractGenericTest.java:121) 
+20:37:48 DEBUG Thu Dec 10 20:37:48 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - commentColumnsMatchJavaRows *****   (AbstractGenericTest.java:121) 
+20:37:48 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - commentColumnsMatchJavaRows ✓	   (AbstractGenericTest.java:121) 
+20:37:48 DEBUG Thu Dec 10 20:37:48 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - prototypeColumnsMatchJavaRows *****   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - prototypeColumnsMatchJavaRows ✓	   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG Thu Dec 10 20:37:49 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - instructionBoundariesMatchJava *****   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - instructionBoundariesMatchJava ✓	   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG Thu Dec 10 20:37:49 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - nativePrototypeManagerMatchesJavaPrototypes *****   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - nativePrototypeManagerMatchesJavaPrototypes ✓	   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG Thu Dec 10 20:37:49 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - instructionIterationOrderMatchesJava *****   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - instructionIterationOrderMatchesJava ✓	   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG Thu Dec 10 20:37:49 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - dataPointBoundaryAndIterationMatchJava *****   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - dataPointBoundaryAndIterationMatchJava ✓	   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG Thu Dec 10 20:37:49 JST 2026
+***** STARTING Test: CodeProjectionRowEquivalenceTest - instructionPointReadsMatchJavaRows *****   (AbstractGenericTest.java:121) 
+20:37:49 DEBUG 	✓ PASSED Test: CodeProjectionRowEquivalenceTest - instructionPointReadsMatchJavaRows ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

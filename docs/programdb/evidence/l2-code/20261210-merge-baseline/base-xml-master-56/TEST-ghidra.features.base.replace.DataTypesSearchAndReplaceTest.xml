@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:52:56.464Z" hostname="WZQ" time="11.307">
+  <properties/>
+  <testcase name="testUpdateStructureFieldComments" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="8.899"/>
+  <testcase name="testRenameUnionFieldNames" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.157"/>
+  <testcase name="testUpdateEnumValueComments" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.155"/>
+  <testcase name="testSearchFieldComments" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.158"/>
+  <testcase name="testDataTypeDescriptionsStruct" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.159"/>
+  <testcase name="testRenamingDataTypeDuplicate" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.156"/>
+  <testcase name="testRenameEnumValueName" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.152"/>
+  <testcase name="testSearchEnumValueNames" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.166"/>
+  <testcase name="testDataTypeDescriptionsEnum" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.159"/>
+  <testcase name="testRenameStructureFieldNames" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.147"/>
+  <testcase name="testRenameEnumValueNameDuplicate" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.157"/>
+  <testcase name="testSearchFieldNames" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.166"/>
+  <testcase name="testSearchDataTypes" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.186"/>
+  <testcase name="testUpdateUnionFieldComments" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.158"/>
+  <testcase name="testRenamingDataType" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.153"/>
+  <testcase name="testSearchEnumValueComments" classname="ghidra.features.base.replace.DataTypesSearchAndReplaceTest" time="0.162"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f1c20dd1-4d37-41b5-99f4-d77b8de9473a\temp.data
+21:52:57 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:52:57 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f1c20dd1-4d37-41b5-99f4-d77b8de9473a\temp.data\application.log   (LoggingInitialization.java:56) 
+21:52:57 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f1c20dd1-4d37-41b5-99f4-d77b8de9473a\temp.data\preferences   (Preferences.java:122) 
+21:52:58 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:52:58 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:52:59 INFO  Class search complete (1190 ms)   (ClassSearcher.java:135) 
+21:53:00 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:53:00 DEBUG Thu Dec 10 21:53:00 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testUpdateStructureFieldComments *****   (AbstractGenericTest.java:121) 
+21:53:02 DEBUG Initialize Language 667ms (254ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:53:04 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:53:04 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:53:04 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:53:04 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:53:05 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:53:05 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testUpdateStructureFieldComments ✓	   (AbstractGenericTest.java:121) 
+21:53:05 DEBUG Thu Dec 10 21:53:05 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testRenameUnionFieldNames *****   (AbstractGenericTest.java:121) 
+21:53:05 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testRenameUnionFieldNames ✓	   (AbstractGenericTest.java:121) 
+21:53:05 DEBUG Thu Dec 10 21:53:05 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testUpdateEnumValueComments *****   (AbstractGenericTest.java:121) 
+21:53:05 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testUpdateEnumValueComments ✓	   (AbstractGenericTest.java:121) 
+21:53:05 DEBUG Thu Dec 10 21:53:05 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testSearchFieldComments *****   (AbstractGenericTest.java:121) 
+21:53:05 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testSearchFieldComments ✓	   (AbstractGenericTest.java:121) 
+21:53:05 DEBUG Thu Dec 10 21:53:05 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testDataTypeDescriptionsStruct *****   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testDataTypeDescriptionsStruct ✓	   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG Thu Dec 10 21:53:06 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testRenamingDataTypeDuplicate *****   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testRenamingDataTypeDuplicate ✓	   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG Thu Dec 10 21:53:06 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testRenameEnumValueName *****   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testRenameEnumValueName ✓	   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG Thu Dec 10 21:53:06 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testSearchEnumValueNames *****   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testSearchEnumValueNames ✓	   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG Thu Dec 10 21:53:06 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testDataTypeDescriptionsEnum *****   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testDataTypeDescriptionsEnum ✓	   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG Thu Dec 10 21:53:06 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testRenameStructureFieldNames *****   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testRenameStructureFieldNames ✓	   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG Thu Dec 10 21:53:06 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testRenameEnumValueNameDuplicate *****   (AbstractGenericTest.java:121) 
+21:53:06 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testRenameEnumValueNameDuplicate ✓	   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG Thu Dec 10 21:53:07 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testSearchFieldNames *****   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testSearchFieldNames ✓	   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG Thu Dec 10 21:53:07 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testSearchDataTypes *****   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testSearchDataTypes ✓	   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG Thu Dec 10 21:53:07 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testUpdateUnionFieldComments *****   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testUpdateUnionFieldComments ✓	   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG Thu Dec 10 21:53:07 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testRenamingDataType *****   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testRenamingDataType ✓	   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG Thu Dec 10 21:53:07 JST 2026
+***** STARTING Test: DataTypesSearchAndReplaceTest - testSearchEnumValueComments *****   (AbstractGenericTest.java:121) 
+21:53:07 DEBUG 	✓ PASSED Test: DataTypesSearchAndReplaceTest - testSearchEnumValueComments ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

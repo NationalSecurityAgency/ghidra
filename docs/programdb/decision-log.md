@@ -3304,7 +3304,7 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 ## `DA-待定` `LS-4` `M1` 收口验收：只读行流达标，两项定「不迁移」（2026-12-10）
 
 **日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
-**裁决人**：用户（2026-12-10「按顺序开始」＝先收口、再归因测量）　**DA 号**：**待发号**（草稿按 `DA105` 预留）
+**裁决人**：用户（2026-12-10「按顺序开始」＝先收口、再归因测量）　**DA 号**：**待发号**（草稿按 `DA107` 预留）
 **状态**：`M1` 只读路径验收通过（判据 1/2/3/5/6），判据 4 记 debt；`startField` 与变长键（`0x34`）**不迁移**
 
 ### 一、验收结论
@@ -3395,21 +3395,196 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - 开关仍默认关；ABI 与 `.gbf` 布局不变；计数器口径（每句柄、只计数据面）不变。
 - 墙钟三跑 302.3 / 334.4 / 247.6 s（±15%）**不作收益声明**；本条只声明 CPU 份额，
   与 `DA103` 的「收益属噪声」结论不冲突。
-## DA105 `LS-4` 后续 A 片裁决：原生胶水的每次借阅分配是设计使然，本片停车（2026-12-10）
+
+## DA105 `l2/code`：code-M2 关账 —— 写路径早在 `Table`，本片只交证据与门禁（2026-12-10）
+
+**日期**：2026-12-10　**裁决人**：本会话（用户指示「继续 Task 6」）
+**状态**：已落库。DA 号 **`DA105`**（master 现有最高 `DA101`；`l2/mem` 已占 `DA102`–`DA104`）。
+
+### 一、裁了什么
+
+`LS-2` 的 M2（写）**关账**，结论是：**写路径不需要新建，它早在 code 切片之前就已经下沉**。
+本片对 M2 的交付是证据与门禁，不是代码。
+
+原计划的 M2（`design/l2-slice-code-design.md` §3.3 的 M2 行、`plans/2026-12-09-ls2-code-m2-writes.md`）
+有两个前提，都被实测推翻：
+
+| 原前提 | 实测 | 处置 |
+|---|---|---|
+| 「三主表写入仍由 Java 编码后直接落盘，需把写路径下沉到 kernel」 | `Table.putRecord`（`Ghidra/Framework/DB/src/main/java/db/Table.java:1292-1310`）自 `003895bcc9`（2026-11-29，master 祖先）起就分派到 `putNativeRecord`（`:1322`）→ `gn_table_put`；`deleteRecord`（`:1460`）→ `deleteNativeRecord`（`:1521`）→ `gn_table_delete` | Task 1/2/3 **整笔回退**（`f3dd33ce96` 撤销 `aa077b36d6` + `40d3a71fe0`） |
+| 「操作序列含中间 checkpoint/undo 的 `.gbf` 逐字节一致」可作判据 | DA27 §4 已永久废弃：同一 `db.1.gbf` 纯 Java 两次运行差 **27,387 B**（首差偏移 8，`fileId`），Java vs native 差 **19,302 B** | Task 4 **取消**，判据改为语义视图等价 |
+
+### 二、为什么回退而不是「顺手接上」
+
+若照原计划接线，会同时违反三条既有裁定：
+
+1. **§4.3 禁止第二份存储语义**：native 开启时壳里仍有独立的行编码与写入路径。
+2. **账目失真**：`putNativeRecord` 在 `:1344-1355` 维护 `rootBufferId` / `recordCount` / `maximumKey`；
+   adapter 侧写完不更新这三笔，Java 侧立即错。
+3. **ABI 冗余**：`gn_table_put` 的 `body` 是 `const uint8_t *` 不透明字节，内核**从不解释行体**
+   （`ffi_table.rs` 的 `gn_table_put` 只校验长度/空指针后转 `table::put_body`）⇒ `gn_code_*_put`
+   只能是 `gn_table_put` 的薄包装，多一层跨界而无收益。
+
+### 三、M2 的实际交付
+
+1. **语义视图等价证据**（Task 5，`fd1f6c3c70`）：`-noanalysis` 下的确定性变更工作负载
+   （`Ghidra/Framework/DB/ghidra_scripts/CodeMutationDriver.java`），三表四腿 12 个摘要全同：
+   `Instructions` 28 行 `56dc2b6ec7e1972f`、`Data` 45,907 行 `e2a810efe8a9d91f`、
+   `Comments` 4,401 行 `037eac2ba3e858d6`。证据 `evidence/l2-code/20261210-code-mutation/`。
+2. **路径证据**（防假绿，同一条证据里）：OFF 腿 `javaPoints=116,957 / nativePoints=0`；
+   ON 腿 `javaPoints=0 / nativePoints=136,203 / nativeRows=45,964`。两腿走完全不同的代码路径而摘要相同，
+   「SAME」才有意义。
+3. **静态门禁从 6 项扩到 10 项**（Task 6），四项新增从**两个方向**钉住上面的裁定：
+   - `table-put-routes-to-native` / `table-delete-routes-to-native`：路由必须仍在（防绕开）；
+   - `code-no-write-exports`：头与 `ffi_code.rs` 两侧 `gn_code_*_put/delete` 计数**都必须为 0**
+     （断言为零而非断言相等——「两边一起长 6 个」也能通过相等判据）；
+   - `native-adapter-no-write-api`：`NativeCodeAdapter` 不得长出写方法（防第二路径回潮）。
+   四项**都做过变异体红测**，不是只跑一次绿。
+4. **片设计新增 §3.4**：把「写路径早已在 `Table`」「`.gbf` 字节相等不可作判据」「判据必须带路径证据」
+   「静态门禁钉住方向」四条写成后来者不必重走的路标；§3.3 的 M2 行标注「两处已推翻，见 §3.4」。
+
+### 四、红测中修掉门禁自身的两个假绿（这条比结果更重要）
+
+- **`Test-Route` 的 40 行窗口匹配到了方法定义**：`private void putNativeRecord(TableStorage storage, DBRecord record)`
+  就在 `putRecord` 下方约 20 行处，所以删掉调用 `putNativeRecord(storage, record);` 后，
+  正则 `putNativeRecord\(` 仍然命中定义，检查**照样 PASS**。改成只匹配调用形态
+  `putNativeRecord\(storage,\s*record\)` 后，R1/R2 才真的变红。
+- **R4 首版变异体叫 `deleteRecordStub`**，而正则要求 `deleteRecord` 紧跟 `(`，所以没匹配上，
+  检查 PASS。改用真实签名 `deleteRecord(long key)` 后 FAIL。
+
+两个缺陷是同一类：**判据写出来了，但它测量的不是我以为的东西**。这也解释了为什么「红测」必须用
+真实形态的变异体，而不能只用一个「看起来会破坏条件」的改动。
+
+### 五、M2 出口四条验收的落点
+
+| 验收 | 落点 |
+|---|---|
+| 1. Task 1–6 全绿 | Task 1–3 作废、Task 4 取消、Task 5–6 完成（作废/取消本身是裁定结果，不是未完成） |
+| 2. ON 走 kernel / OFF 走 Java | Task 5 的 `COUNTERS`；另有 `db.NativeCodeViewTest` 的 `putRecord` 后由内核 `gn_code_*` 读回（10/10，`requireNative=true`） |
+| 3. 语义视图等价 | Task 5：三表 12 个摘要观测全同 |
+| 4. 回退演练 | 同一份证据的 OFF 腿（`javaPoints=116,957 / nativePoints=0`，摘要与 ON 相同） |
+
+### 六、不改变什么
+
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）；
+  `git diff` 里这三个文件零改动。
+- 不改 `STAGE-INDEX.md` 状态单元格（Global Constraint 2：状态列只在 master 改）。
+- 不动 `l2/mem` 树。
+- **不宣称 code 片完成**：片设计 §3.3 写明「片不算完成直到 code-M3」，M3（表所有权、行编解码归内核、
+  地址键编码）尚未开始，也没有计划。M3 若要做行所有权，回退掉的 `aa077b36d6`（三个 `encode_*` 行编码器）
+  的价值需重新评估——当时判定「为第二写路径服务」，但 M3 的行编解码是另一回事，不能沿用「已作废」的结论。
+
+## DA106 `l2/code`：code 投影在事务边界后重绑定句柄（回滚不再抛 `ClosedException`）（2026-12-10）
+
+**日期**：2026-12-10　**分支**：`fix/native-code-handle-rollback`（基于 `l2/code` `77f11426d5`，未 push）
+**状态**：已落库。关闭 `DA95` §四.1 的「事务边界」部分；save 切换源文件一路仍开（见 §四）。
+
+### 一、核准（先于改动，只读）
+
+- 回归来源 `5a8f15a87e`（2026-12-09 合入 LS-2 code 切片）成立：其第一父 `24e4a748e8` 中
+  `git ls-tree -r --name-only` 对 `NativeCodeView.java`、`NativeCodeAdapter.java`、
+  `native-code.init.gradle` **零匹配**。
+- 相关提交成立：`0e970e16df`（view + init.gradle）、`eeb9086513`（prototype/context 投影）、
+  `ba2395bbfa`（CodeManager 走 adapter）。
+- 触发条件成立：`:Base:test` 加 `-I docs/programdb/tools/native-code.init.gradle`（打开
+  `ghidra.db.nativeCode.enabled=true` 等开关）。
+- 复现（master `0fac92f87d`，只跑测试、不改工作树）：
+  `:Base:test --tests ghidra.framework.data.OptionsDBTest` = **58 tests / 42 failures**，
+  全部为 `DomainObjectException: ClosedException: native code table is closed`。
+  栈与本条描述逐帧一致：
+  `NativeCodeView.check:1192 ← openCursor:645 ← contextIter:625 ←
+  NativeCodeAdapter.loadContextTable:435 ← PrototypeManager.populatePrototypesNative:358 ←
+  clearCache:406 ← CodeManager.invalidateCache:2993 ← ProgramDB.clearCache:1872 ←
+  DomainObjectAdapterDB.invalidate:498 ← domainObjectRestored:511 ←
+  DomainObjectTransactionManager.endTransaction:179 ← OptionsDBTest.tearDown:73`。
+- 加重情节核实：`ba2395bbfa` 把 `CodeProjectionRowEquivalenceTest.tearDown` 的
+  `endTransaction(tx, false)` 改成 `true`（`git show ba2395bbfa -- <该文件>` 只有这一行）。
+  本分支已恢复为 `false`。
+
+### 二、根因
+
+DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：`NativeCodeView.bind()` 把五张 code 表的
+`gn_table_*` 句柄**复制**进 adapter，而 adapter 只在 `CodeManager` 构造时 bind 一次。
+`DBHandle.doEndTransaction(..., commit=false)` → `bufferMgr.undo(false)` → `reloadTables()` →
+每张存活表 `Table.resetNativeStorage()` 关闭 native storage；随后
+`domainObjectRestored()` → `ProgramDB.clearCache()` → `CodeManager.invalidateCache()` →
+`PrototypeManager.clearCache()` → `populatePrototypesNative()` 仍用旧句柄 ⇒ Rust `rc=-100`
+⇒ `ClosedException`。失败点不是「回滚后读到了旧行」，而是「回滚后第一次 native 读用了已 dispose 的句柄」。
+这也解释了为什么 `OptionsDBTest` 自己从不读 code：失败发生在 `tearDown` 回滚后的 cache 重建里。
+
+### 三、修法：按当前表代重绑定（rebind），失败才整特性回退
+
+| 文件 | 改动 |
+|---|---|
+| `NativeCodeAdapter.java` | 保存 `DBHandle`；新增 `rebind()`：按 `TABLE_NAMES` 从当前 handle 重取五表并 `view.bind(...)` |
+| `CodeManager.java` | `invalidateCache(boolean)` 在清缓存前调用 `rebindNativeCodeAdapter()`；rebind 失败才置空 adapter、`++fallbackWarnings`、`protoMgr.setNativeAdapter(null)` |
+| `CodeProjectionRowEquivalenceTest.java` | 恢复 `tearDown` 的 `endTransaction(tx, false)`；新增 `nativeProjectionSurvivesTransactionRollback` |
+
+**为什么选 rebind**：
+
+1. `CodeManager.invalidateCache` 正是 `DomainObjectAdapterDB.domainObjectRestored` 的入口，
+   覆盖 rollback、undo、redo 和数据库 restore；事务边界后投影仍是 native，`fallbackWarnings`
+   正常保持 0，测量腿不会因为一次回滚被悄悄降级。
+2. 存活表在 `Table.resetNativeStorage()` 后由 `nativeProjectionHandle()` 惰性重选 storage，
+   所以重取到的就是当前代的句柄；不需要改 `Table` / `NativeTableStorage` / Rust ABI。
+3. 代价只在边界上：每次 `invalidateCache` 多 5 次 `DBHandle.getTable` 和 5 次句柄读取；
+   点读/迭代热路径没有新增分支。回滚本身已要全表 `reloadTables`，这是常数级增量。
+
+**为什么不选整特性回退**：回滚后同一个 `ProgramDB` 仍被继续使用（`OptionsDBTest` 的 listing、
+原型、上下文都要读）；整体退回 Java 会让 `fallbackWarnings` 每次回滚递增，既失去「为什么退回」
+的区分度，也把可恢复的句柄失效变成永久降级。因此只有 **rebind 真的失败**（表消失或不再 native）
+才走整特性回退；不存在「这条读 native、下条读 Java」的混合语义。
+
+### 四、未修（继续登记）
+
+- **save / saveAs 切换源文件**：走 `DBHandle.resetNativeStoragesIfHandleChanged`，不经过
+  `domainObjectRestored`，本条修法不覆盖。仍可能在 save 后首次读暴露 `ClosedException`，
+  生产可达；需另立一条（可在 `CodeManager` 接到 save 完成事件时做同样的 rebind）。
+- `db.NativeCodeView.get()` 仍 public（DA95 §四.2）。
+- `gradle/javaTestProject.gradle` 的 `ignoreFailures = true` 仍在（DA95 §四.3），结论按 JUnit XML。
+
+### 五、验证（JUnit XML 判定）
+
+- 新用例 `CodeProjectionRowEquivalenceTest.nativeProjectionSurvivesTransactionRollback`：
+  commit 夹具 → 读指令/原型/上下文 → 事务里写一条注释 → `endTransaction(false)` → 再读；
+  断言不抛异常、指令行保留、投影仍 active、`fallbackWarnings=0`、原型/上下文再次由 native
+  迭代读出。修前红（`DomainObjectException: ClosedException` 落在 `endTransaction(false)`），
+  修后绿。
+- `OptionsDBTest`：修前 **58/42 failed**，修后 **58/0**。
+- 全量 `:Base:test -I docs/programdb/tools/native-code.init.gradle`：**1957 tests / 10 failed /
+  1 skipped**，XML 中 `ClosedException` 出现 **0 次**（修前同一命令的 47 条来源即该类异常）。
+- 「其余失败不新增」：将修复临时回退后只跑这 10 条所在的 6 个测试类，其中 9 条原样复现
+  （`CreateFunctionCmdTest` 2、`FunctionStackAnalysisCmdTest` 2、`PreProcessorTest` 1、
+  `ConstantPropogationReferenceTest` 2、`SymbolicPropogatorTest` 2）；第 10 条
+  `SearchAndReplaceDialogTest.testBasicEnablementAndStatus` 是 Swing 模态时序抖动，
+  单独复跑通过。修后全量里的这 10 条与上述基线同集，没有新增失败。
+
+### 六、不改变什么
+
+- 不改 `Table` / `NativeTableStorage` / `ghidra_native_db.h`（`l2/mem` 共用、ABI 冻结）。
+- 不改 `STAGE-INDEX.md` 状态单元格。
+- 不动 `l2/mem` 树；不动 master 工作树（结束时复核分支仍为 `master`、`git status` 与开始时相同）。
+
+
+---
+
+> **合并改号（2026-12-11，`master` → `l2/mem`）**：`l2/code` 切片先占用了 `DA105`/`DA106`（code-M2 关账、事务边界后重绑定）。本分支原 `DA105`–`DA109` 顺次改为 **`DA107`–`DA111`**（原 `DA105`→`DA107`、`DA106`→`DA108`、`DA107`→`DA109`、`DA108`→`DA110`、`DA109`→`DA111`），内容未改，仅改号；下一条新裁决从 **`DA112`** 起。
+
+## DA107 `LS-4` 后续 A 片裁决：原生胶水的每次借阅分配是设计使然，本片停车（2026-12-10）
 
 - 事实：一次 npp 导入（原生三开关，306.9 s）计数器为 `segmentViews=46,424,386`、`bufferWrappers=46,424,386`、`nodeObjects=38,828,668`，单 manager `handleCalls=58,937,802`、`viewReleases=29,468,878`。两个借阅计数逐个相等 ⇒ 每次取页各造一个段与一个 `DataBuffer`；分配视图里它们占 7.41% 与 4.06%。节点对象的 38.8 M 来自硬缓存的整批清空。证据：`docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/`。
 - 裁决：不池化、不复用。`PinnedPage` 的"借出即独占、release 后视图死亡"契约由 `BufferMgrNativeViewLifecycleTest` 四条用例钉住（`releasedPageViewRejectsEveryAccessor`、`copyFromAReleasedViewThrowsIllegalStateInsteadOfNullPointer`、`doubleReleaseOfAMaterialisedBufferIsRejectedCleanly`、`viewOfAnEarlierManagerGenerationIsRejected`）；池化会让死视图复活并可能指向别的页，直接违反这四条。段对象绑地址，页逐出后地址复用，同样不可缓存。
 - 保留：`db/NativeAllocCounters` 与 `L1-B1` dispose 行里的 `segmentViews= bufferWrappers= nodeObjects=`。它是后续任何借阅模型改动的复测尺，本身不改行为。
 - 不做什么：本片没有改读写路径，不做收益声明；306.9 s 与其它跑次同属 ±15% 噪声。
 - 下一步：若要消掉这 11.5%，须单独立项"按 id 共享的缓冲视图缓存"（Java 路径已有等价物：按 id 缓存 `DataBuffer`、引用计数归零才解 pin），并把上述四条生命周期用例的语义改写一起纳入验收。
-## DA106 `LS-4` 后续 3 号分片裁决：解码侧分配不是时间，不动代码（2026-12-10）
+## DA108 `LS-4` 后续 3 号分片裁决：解码侧分配不是时间，不动代码（2026-12-10）
 
 - 事实（同一份 `.jfr`，`docs/programdb/evidence/ls4-m1/20261210-attribution/decode-time/`）：`ParserWalker` 类只占分配权重 0.30%（站点那 5.51% 是它内部的 `int[65]`），`GenericAddress` 6.27%；两者自耗时均 0.00%。解码含子调用共 10.94%（`Disassembler.disassemble`），摊在解析与语义生成，不落在某个分配点。
 - 真正的原生税：`callPinBuffer` 3.03% + `callUnpinBuffer` 2.79% 自耗时（46.4 M 次 pin/unpin 的 FFM 出入）+ `MemorySessionImpl.checkValidStateRaw` 2.21%（每次 `MemorySegment` 访问的作用域检查），合计约 8%。
 - 裁决：不动代码。复用 `ParserWalker` 的面包屑数组最多省 0.3% 分配权重、0% CPU；要动 8% 那条只能批量化借阅（一次摸多页），与 A 片撞同一堵墙（改借阅模型）。
 - 下一步：回到 `DA103` 排的 M2 写路径（能力对等），或单独立项"批量化借阅"（性能只在这里）。
 
-## DA107 `LS-4` `M2` 写路径裁定：导入期只写 22 行、删除零流量，本片停在探针（2026-12-10）
+## DA109 `LS-4` `M2` 写路径裁定：导入期只写 22 行、删除零流量，本片停在探针（2026-12-10）
 
 - **读数**（`docs/programdb/evidence/ls4-m1/20261210-m2-write-count/`，一次 npp 导入、原生路径）：
   `fileBytesCreate=22`、`fileBytesBytes=34,177,984`、`fileBytesBuffers=22`、`fileBytesLayered=22`、
@@ -3425,13 +3600,13 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
 - **工具增量**：`db/NativeWriteCounters`（7 个计数器）+ `db/NativeWriteCountersTest`（2 例），
   计数随 `BufferMgr.dispose` 的 `L1-B1` 行打印；无行为改动。
 
-## DA108 `M3` 判据口径：读归内核 + 写留 Java 仅初始化期（2026-12-11）
+## DA110 `M3` 判据口径：读归内核 + 写留 Java 仅初始化期（2026-12-11）
 
 **裁决人**：用户（m07390「同意，开工」，就 m07389 提出的口径给出同意）　**状态**：已落库；`LS-4` `M3` 据此收口
 
 ### 问题
 `design/l2-slice-index-filebytes.md` §4.3 的 `M3` 写的是「两表行归内核，Java 只留语义 manager」，判据含
-「所有权审计证明无第二写者」。写路径已按 `DA107` 停车（导入期一次、删除零流量）。按字面读，
+「所有权审计证明无第二写者」。写路径已按 `DA109` 停车（导入期一次、删除零流量）。按字面读，
 「还有 Java 写者」就永远过不了 `M3`，等于让片永远收不了口。
 
 ### 事实
@@ -3442,34 +3617,34 @@ sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWa
    （`evidence/ls4-m1/20261211-m3-nojvm/`，`VERIFY … PASS` + `RESULT: PASS`，oracle 首行记 `bytes`/`fnv`/`sha256`）。
 3. 写者盘点（同证据 `report.md` §四）：两表全部写者在**初始化期**（`AddressMapDBAdapterV1.setEntries:121-133`/
    `addBaseAddress:142-151`、`FileBytesAdapterV0.createFileBytes:76-89`）；`deleteFileBytes` **无生产调用点**
-   （与 `DA107` 的 `delete=0` 相符）；运行期只有 `refresh` 的只读对账（66 次 / 0 次失效）。
+   （与 `DA109` 的 `delete=0` 相符）；运行期只有 `refresh` 的只读对账（66 次 / 0 次失效）。
 
-### 勘误（`DA107`）
-`DA107` 的「导入期 22 行」应读作「**22 次调用、1 行落盘**」：本库 `File Bytes` 实测 1 行（8,546,288 B 整文件，
+### 勘误（`DA109`）
+`DA109` 的「导入期 22 行」应读作「**22 次调用、1 行落盘**」：本库 `File Bytes` 实测 1 行（8,546,288 B 整文件，
 2 平铺 + 2 层化 buffer id），累计 34 MB 来自导入管线的多次尝试/临时库。结论方向不变（写一次性、删除零流量）。
 
 ### 裁定
 1. **`M3` 达标 = 读归内核**：两表行能被无 JVM 读出并与 Java 逐位相同，且写者盘点证明**运行期无第二写者**。
-2. **写留 Java 且仅限初始化期**，不属 `M3` 判据；运行期写路径单列为债务，等真实流量出现时用 `DA107` 的探针复测。
+2. **写留 Java 且仅限初始化期**，不属 `M3` 判据；运行期写路径单列为债务，等真实流量出现时用 `DA109` 的探针复测。
 3. 本口径适用于后续各片（`LS-1`/`LS-3` 已是这个形态），不另记例外。
 
 ### 落地
 - `design/l2-slice-index-filebytes.md` §4.3 进度（`M3` 读侧收口；未闭项：`M1` 判据 4）。
 - `STAGE-INDEX.md` `LS-4` 行状态追记；证据 `docs/programdb/evidence/ls4-m1/20261211-m3-nojvm/`。
 
-## DA109 两片收口：`LS-3` `M3` 债务记账、`LS-2` `M2` 停放（2026-12-11）
+## DA111 两片收口：`LS-3` `M3` 债务记账、`LS-2` `M2` 停放（2026-12-11）
 
 **状态**：已落库
 
 ### `LS-3` `M3`
 按 `design/l2-slice-symbol-design.md` §4「`M3` 债务收口」执行：本片只记账、不做引擎改动。
 - 登记 `T2` 前置三笔：原生索引、`C2-b` 记录号计数器（master 表迁移 + 计数器下沉）、`UC-C5` 复合键。
-- 出口按 `DA108` 口径（读归内核）已由 §5 判据 1–5 的既有证据覆盖；本轮**未重测**，状态以 §5 与 `DA82` 为准。
+- 出口按 `DA110` 口径（读归内核）已由 §5 判据 1–5 的既有证据覆盖；本轮**未重测**，状态以 §5 与 `DA82` 为准。
 - 结论：`LS-3` 的 `M1`/`M2`/`M3` 均有记录，剩余是 `T2` 前债务，不再有片内工作。
 
 ### `LS-2` `M2`
 - 依据：`design/l2-slice-code-design.md` §3.3 的 `code-M2` 依赖 `UC-C2`/`UC-C3`/`UC-C4`（写路径要 undo 语义），
-  且写路径无流量证据（`DA107` 同款探针口径）。
+  且写路径无流量证据（`DA109` 同款探针口径）。
 - 裁定：`code-M2` **停放**，不建内核导出；三个 `UC` 单元未就绪即不启动。
 - `M1` 只读路径的结论不受影响（`DA90` 范围）。
 

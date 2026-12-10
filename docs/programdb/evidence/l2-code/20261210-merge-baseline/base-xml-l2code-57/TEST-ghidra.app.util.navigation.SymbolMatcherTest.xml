@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.navigation.SymbolMatcherTest" tests="27" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:33:22.523Z" hostname="WZQ" time="0.069">
+  <properties/>
+  <testcase name="testNoNamespaceQueryWildCardsCaseInsensitive" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.012"/>
+  <testcase name="testPathGlobbingWithNameGlobbing" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testPathGlobbingAtStart" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testEmptyPath" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testNameGlobingExcessStars" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testBadDoubleStartActsLikeSingleStar" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testPathGlobbing" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testNameGlobingAfterDotInName" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testWithNamespace" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.032"/>
+  <testcase name="testPathGlobbingAtEnd" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testNoNamespaceQueryCaseSensitive" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testBlockNameMatches" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testWithWildNamespaceAbsolutePath" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testBlockNameMatchesSupportWildsInSymbolName" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testNoNamespaceQueryCaseInsenstive" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testMulitiplePathGlobbing" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testBlockNameMatchesDontSupportWildsInBlockName" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testWithPartialWildNamespace" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testNoNamespaceQuerySingleCharWildCardsCaseSensitive" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testNoNamespaceQuerySingleCharWildCardsCaseInsensitive" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testWithNamespaceTwoLevels" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testHasFullySpecifiedName" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.002"/>
+  <testcase name="testNoNamespaceQueryWildCardsCaseSensitive" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testGetSymbolName" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testHasWildcardsInSymbolName" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <testcase name="testBackslash" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.001"/>
+  <testcase name="testWithFullWildNamespace" classname="ghidra.app.util.navigation.SymbolMatcherTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

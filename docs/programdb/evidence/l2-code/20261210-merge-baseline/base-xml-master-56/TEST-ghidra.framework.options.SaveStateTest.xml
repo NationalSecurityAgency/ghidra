@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.framework.options.SaveStateTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:55:15.770Z" hostname="WZQ" time="0.14">
+  <properties/>
+  <testcase name="testRestoreFromXml_BackwardCompatibility_OldestStyleSaveState" classname="ghidra.framework.options.SaveStateTest" time="0.104"/>
+  <testcase name="testSaveState_Unnamed_SingleLayer_RoundTrip" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testSaveState_Unnamed_SiblingSaveStates_RoundTrip" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testEmptyNestedSaveState" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testRestoreFromXml_BackwardCompatibility_OldestStyleSaveState_CustomXmlTagName" classname="ghidra.framework.options.SaveStateTest" time="0.002"/>
+  <testcase name="testSaveState_Unnamed_TripleLayer_RoundTrip" classname="ghidra.framework.options.SaveStateTest" time="0.01"/>
+  <testcase name="testSaveState_Named_SingleLayer_RoundTrip" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testSaveState_Named_TripleLayer_RoundTrip" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testRestoreFromXml_BackwardCompatibility_OldestStyleSaveState_EmtpyNestdState" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testSaveState_Unnamed_DoubleLayer_RoundTrip" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testSaveState_Named_DoubleLayer_RoundTrip" classname="ghidra.framework.options.SaveStateTest" time="0.001"/>
+  <testcase name="testEmptySaveState" classname="ghidra.framework.options.SaveStateTest" time="0.0"/>
+  <testcase name="testRestoreFromXml_BackwardCompatibility_RecentStyleSaveState" classname="ghidra.framework.options.SaveStateTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

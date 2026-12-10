@@ -1,0 +1,125 @@
+=== totals (testsuite attributes) ===
+baseline(master 0fac92f87d): files=162 tests=1956 failures=56 errors=0 skipped=1 unique_failed_cases=56
+l2/code(merge staged): files=162 tests=1956 failures=57 errors=0 skipped=1 unique_failed_cases=57
+
+=== set diff ===
+common=56 only_baseline=0 only_l2code=1
+
+--- only in l2/code ---
+ghidra.features.base.replace.SearchAndReplaceDialogTest#testApplyResultsToJustSelectedItem | java.lang.AssertionError: Exception in Swing thread via runSwingAndWait():
+
+=== common failing cases (baseline first line | l2/code first line) ===
+ghidra.app.cmd.function.CreateFunctionCmdTest#testCreateFunction [SAME]
+  base: java.lang.AssertionError: Thunk body length expected:<true> but was:<false>
+ghidra.app.cmd.function.CreateFunctionCmdTest#testCreateThunkFunction [SAME]
+  base: java.lang.AssertionError: Function is a thunk expected:<true> but was:<false>
+ghidra.app.cmd.function.DeleteFunctionCmdTest#testDeleteFunction [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.app.cmd.function.DeleteFunctionCmdTest#testDeleteFunctionWithMultipleTags [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.app.cmd.function.FunctionStackAnalysisCmdTest#testOperandRef_x86ProtectedMode [SAME]
+  base: java.lang.AssertionError: Operand 1 num refs expected:<1> but was:<0>
+ghidra.app.cmd.function.FunctionStackAnalysisCmdTest#testOperandRef_x86RealMode [SAME]
+  base: java.lang.AssertionError: Operand 1 num refs expected:<1> but was:<0>
+ghidra.app.util.cparser.PreProcessorTest#testHeaderParsed [SAME]
+  base: java.lang.AssertionError: multi line string macro args failed 
+ghidra.framework.data.OptionsDBTest#testAlias [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testAliasAcrossSubOptions [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testCopyOptions [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testCustomOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testDescription [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testEnum [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetDefaultValue [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetDefaultValueAsString [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetID [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetLeafOptionNames [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetLeafOptionNamesInSubOptions [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetOptionNames [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGettingValueWhenAlreadySet [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetType [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testGetValueAsString [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testInt [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testIsDefaultValue [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testIsRegistered [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testMixingTypesForSameName [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testNullValueWillUsedPassedInDefault [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testRemove [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testRestoreDefaults [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testRestoreOptionValue [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveActionTrigger_KeyStroke [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveActionTrigger_KeyStrokeAndMouseBinding [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveActionTrigger_MouseBinding [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveBooleanOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveByteArray [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveColorOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveCustomOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveDateOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveDoubleOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveEnumOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveFileOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveFloatOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveFontOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveIntOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveKeyStrokeOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveLongOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSaveStringOption [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSettingValueToNull [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.framework.data.OptionsDBTest#testSubOptions [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.program.database.ProgramAddressFactoryOverlayTest#testOverlayRename [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.program.model.symbol.SymbolTransactionRollbackTest#testLabelCreatedInRolledBackSubTransactionIsGone [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.program.model.symbol.SymbolTransactionRollbackTest#testLabelCreatedInRolledBackTransactionIsGone [SAME]
+  base: ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed
+ghidra.program.util.ConstantPropogationReferenceTest#testCorrectOperandConstantParam_X86_64 [SAME]
+  base: java.lang.AssertionError: Operand 1 num refs expected:<1> but was:<0>
+ghidra.program.util.ConstantPropogationReferenceTest#testPIC_Call_X86_64 [SAME]
+  base: java.lang.AssertionError
+ghidra.program.util.SymbolicPropogatorTest#testUnsignedDivideAndRemainderFold [SAME]
+  base: java.lang.AssertionError: RAX has no value at 0000101b
+ghidra.program.util.SymbolicPropogatorTest#testUnsignedShiftFold [SAME]
+  base: java.lang.AssertionError: RBX has no value at 0000103a
+
+VERDICT: DIFFERENT_FAILURE_SET

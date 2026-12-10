@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.framework.options.GPropertiesTest" tests="46" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:36:31.707Z" hostname="WZQ" time="7.357">
+  <properties/>
+  <testcase name="testJsonXmlRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.889"/>
+  <testcase name="testJsonStringRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.158"/>
+  <testcase name="testJsonDatRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testJsonShortRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.139"/>
+  <testcase name="testJsonByteRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.139"/>
+  <testcase name="testSubGProperties" classname="ghidra.framework.options.GPropertiesTest" time="0.137"/>
+  <testcase name="testInt" classname="ghidra.framework.options.GPropertiesTest" time="0.137"/>
+  <testcase name="testXML" classname="ghidra.framework.options.GPropertiesTest" time="0.138"/>
+  <testcase name="testByteArray" classname="ghidra.framework.options.GPropertiesTest" time="0.137"/>
+  <testcase name="testKeyStroke" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testJsonSubGPropertiesRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testJsonStringArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testColor" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testFloat" classname="ghidra.framework.options.GPropertiesTest" time="0.143"/>
+  <testcase name="testShort" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testJsonBooleanArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testByte" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testDate" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testFile" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testFont" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testLong" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testSome" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testJsonDoubleArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.138"/>
+  <testcase name="testJsonFullRountTripThoughFile" classname="ghidra.framework.options.GPropertiesTest" time="0.241"/>
+  <testcase name="testJsonFloatArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testJsonKeyStrokRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.138"/>
+  <testcase name="testJsonFontRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testJsonLongArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testJsonIntArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testJsonFloatRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testJsonByteArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testJsonLongRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testXMLEntityEscapingForSCR_4675" classname="ghidra.framework.options.GPropertiesTest" time="0.146"/>
+  <testcase name="testJsonShortArrayRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testJsonColorRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testJsonFileRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testJsonIntRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testIntArray" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testDouble" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testJsonEnumRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.148"/>
+  <testcase name="testFileInputOutput" classname="ghidra.framework.options.GPropertiesTest" time="0.142"/>
+  <testcase name="testJsonDoubleRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.141"/>
+  <testcase name="testIsEmpty" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testJsonBooleanRoundTrip" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <testcase name="testString" classname="ghidra.framework.options.GPropertiesTest" time="0.143"/>
+  <testcase name="testStringArray" classname="ghidra.framework.options.GPropertiesTest" time="0.14"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_3443979c-519d-497b-9219-10af5c8dca2f\temp.data
+20:36:32 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:36:32 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_3443979c-519d-497b-9219-10af5c8dca2f\temp.data\application.log   (LoggingInitialization.java:56) 
+20:36:32 DEBUG Thu Dec 10 20:36:32 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonXmlRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:32 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonXmlRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:32 DEBUG Thu Dec 10 20:36:32 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonStringRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:32 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonStringRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:32 DEBUG Thu Dec 10 20:36:32 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonDatRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:32 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonDatRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:32 DEBUG Thu Dec 10 20:36:32 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonShortRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonShortRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG Thu Dec 10 20:36:33 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonByteRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonByteRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG Thu Dec 10 20:36:33 JST 2026
+***** STARTING Test: GPropertiesTest - testSubGProperties *****   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG 	✓ PASSED Test: GPropertiesTest - testSubGProperties ✓	   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG Thu Dec 10 20:36:33 JST 2026
+***** STARTING Test: GPropertiesTest - testInt *****   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG 	✓ PASSED Test: GPropertiesTest - testInt ✓	   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG Thu Dec 10 20:36:33 JST 2026
+***** STARTING Test: GPropertiesTest - testXML *****   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG 	✓ PASSED Test: GPropertiesTest - testXML ✓	   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG Thu Dec 10 20:36:33 JST 2026
+***** STARTING Test: GPropertiesTest - testByteArray *****   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG 	✓ PASSED Test: GPropertiesTest - testByteArray ✓	   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG Thu Dec 10 20:36:33 JST 2026
+***** STARTING Test: GPropertiesTest - testKeyStroke *****   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG 	✓ PASSED Test: GPropertiesTest - testKeyStroke ✓	   (AbstractGenericTest.java:121) 
+20:36:33 DEBUG Thu Dec 10 20:36:33 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonSubGPropertiesRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonSubGPropertiesRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG Thu Dec 10 20:36:34 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonStringArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonStringArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG Thu Dec 10 20:36:34 JST 2026
+***** STARTING Test: GPropertiesTest - testColor *****   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG 	✓ PASSED Test: GPropertiesTest - testColor ✓	   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG Thu Dec 10 20:36:34 JST 2026
+***** STARTING Test: GPropertiesTest - testFloat *****   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG 	✓ PASSED Test: GPropertiesTest - testFloat ✓	   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG Thu Dec 10 20:36:34 JST 2026
+***** STARTING Test: GPropertiesTest - testShort *****   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG 	✓ PASSED Test: GPropertiesTest - testShort ✓	   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG Thu Dec 10 20:36:34 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonBooleanArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonBooleanArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG Thu Dec 10 20:36:34 JST 2026
+***** STARTING Test: GPropertiesTest - testByte *****   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG 	✓ PASSED Test: GPropertiesTest - testByte ✓	   (AbstractGenericTest.java:121) 
+20:36:34 DEBUG Thu Dec 10 20:36:34 JST 2026
+***** STARTING Test: GPropertiesTest - testDate *****   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG 	✓ PASSED Test: GPropertiesTest - testDate ✓	   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG Thu Dec 10 20:36:35 JST 2026
+***** STARTING Test: GPropertiesTest - testFile *****   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG 	✓ PASSED Test: GPropertiesTest - testFile ✓	   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG Thu Dec 10 20:36:35 JST 2026
+***** STARTING Test: GPropertiesTest - testFont *****   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG 	✓ PASSED Test: GPropertiesTest - testFont ✓	   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG Thu Dec 10 20:36:35 JST 2026
+***** STARTING Test: GPropertiesTest - testLong *****   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG 	✓ PASSED Test: GPropertiesTest - testLong ✓	   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG Thu Dec 10 20:36:35 JST 2026
+***** STARTING Test: GPropertiesTest - testSome *****   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG 	✓ PASSED Test: GPropertiesTest - testSome ✓	   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG Thu Dec 10 20:36:35 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonDoubleArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonDoubleArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG Thu Dec 10 20:36:35 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonFullRountTripThoughFile *****   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonFullRountTripThoughFile ✓	   (AbstractGenericTest.java:121) 
+20:36:35 DEBUG Thu Dec 10 20:36:35 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonFloatArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonFloatArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG Thu Dec 10 20:36:36 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonKeyStrokRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonKeyStrokRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG Thu Dec 10 20:36:36 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonFontRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonFontRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG Thu Dec 10 20:36:36 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonLongArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonLongArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG Thu Dec 10 20:36:36 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonIntArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonIntArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG Thu Dec 10 20:36:36 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonFloatRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonFloatRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG Thu Dec 10 20:36:36 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonByteArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonByteArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:36 DEBUG Thu Dec 10 20:36:36 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonLongRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonLongRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG Thu Dec 10 20:36:37 JST 2026
+***** STARTING Test: GPropertiesTest - testXMLEntityEscapingForSCR_4675 *****   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG 	✓ PASSED Test: GPropertiesTest - testXMLEntityEscapingForSCR_4675 ✓	   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG Thu Dec 10 20:36:37 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonShortArrayRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonShortArrayRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG Thu Dec 10 20:36:37 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonColorRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonColorRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG Thu Dec 10 20:36:37 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonFileRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonFileRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG Thu Dec 10 20:36:37 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonIntRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonIntRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG Thu Dec 10 20:36:37 JST 2026
+***** STARTING Test: GPropertiesTest - testIntArray *****   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG 	✓ PASSED Test: GPropertiesTest - testIntArray ✓	   (AbstractGenericTest.java:121) 
+20:36:37 DEBUG Thu Dec 10 20:36:37 JST 2026
+***** STARTING Test: GPropertiesTest - testDouble *****   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG 	✓ PASSED Test: GPropertiesTest - testDouble ✓	   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG Thu Dec 10 20:36:38 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonEnumRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonEnumRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG Thu Dec 10 20:36:38 JST 2026
+***** STARTING Test: GPropertiesTest - testFileInputOutput *****   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG 	✓ PASSED Test: GPropertiesTest - testFileInputOutput ✓	   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG Thu Dec 10 20:36:38 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonDoubleRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonDoubleRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG Thu Dec 10 20:36:38 JST 2026
+***** STARTING Test: GPropertiesTest - testIsEmpty *****   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG 	✓ PASSED Test: GPropertiesTest - testIsEmpty ✓	   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG Thu Dec 10 20:36:38 JST 2026
+***** STARTING Test: GPropertiesTest - testJsonBooleanRoundTrip *****   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG 	✓ PASSED Test: GPropertiesTest - testJsonBooleanRoundTrip ✓	   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG Thu Dec 10 20:36:38 JST 2026
+***** STARTING Test: GPropertiesTest - testString *****   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG 	✓ PASSED Test: GPropertiesTest - testString ✓	   (AbstractGenericTest.java:121) 
+20:36:38 DEBUG Thu Dec 10 20:36:38 JST 2026
+***** STARTING Test: GPropertiesTest - testStringArray *****   (AbstractGenericTest.java:121) 
+20:36:39 DEBUG 	✓ PASSED Test: GPropertiesTest - testStringArray ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

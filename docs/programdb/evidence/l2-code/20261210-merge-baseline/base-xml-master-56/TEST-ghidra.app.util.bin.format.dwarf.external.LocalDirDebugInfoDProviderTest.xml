@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.dwarf.external.LocalDirDebugInfoDProviderTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:49:22.663Z" hostname="WZQ" time="1.422">
+  <properties/>
+  <testcase name="testPutNonBuildId" classname="ghidra.app.util.bin.format.dwarf.external.LocalDirDebugInfoDProviderTest" time="0.97"/>
+  <testcase name="testGet" classname="ghidra.app.util.bin.format.dwarf.external.LocalDirDebugInfoDProviderTest" time="0.152"/>
+  <testcase name="testPut" classname="ghidra.app.util.bin.format.dwarf.external.LocalDirDebugInfoDProviderTest" time="0.145"/>
+  <testcase name="testAgeOff" classname="ghidra.app.util.bin.format.dwarf.external.LocalDirDebugInfoDProviderTest" time="0.143"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data
+21:49:23 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:49:23 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\application.log   (LoggingInitialization.java:56) 
+21:49:23 DEBUG Thu Dec 10 21:49:23 JST 2026
+***** STARTING Test: LocalDirDebugInfoDProviderTest - testPutNonBuildId *****   (AbstractGenericTest.java:121) 
+21:49:23 DEBUG Finished cache cleanup of debug files in D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\generic.test.temp.dir8370567119888992742\debuginfod_provider_test, deleted 0 files, 0 total bytes   (LocalDirDebugInfoDProvider.java:309) 
+21:49:23 DEBUG 	✓ PASSED Test: LocalDirDebugInfoDProviderTest - testPutNonBuildId ✓	   (AbstractGenericTest.java:121) 
+21:49:23 DEBUG Thu Dec 10 21:49:23 JST 2026
+***** STARTING Test: LocalDirDebugInfoDProviderTest - testGet *****   (AbstractGenericTest.java:121) 
+21:49:23 DEBUG Finished cache cleanup of debug files in D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\generic.test.temp.dir2408530929801711932\debuginfod_provider_test, deleted 0 files, 0 total bytes   (LocalDirDebugInfoDProvider.java:309) 
+21:49:23 DEBUG 	✓ PASSED Test: LocalDirDebugInfoDProviderTest - testGet ✓	   (AbstractGenericTest.java:121) 
+21:49:23 DEBUG Thu Dec 10 21:49:23 JST 2026
+***** STARTING Test: LocalDirDebugInfoDProviderTest - testPut *****   (AbstractGenericTest.java:121) 
+21:49:23 DEBUG Finished cache cleanup of debug files in D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\generic.test.temp.dir15558833155589173123\debuginfod_provider_test, deleted 0 files, 0 total bytes   (LocalDirDebugInfoDProvider.java:309) 
+21:49:23 DEBUG 	✓ PASSED Test: LocalDirDebugInfoDProviderTest - testPut ✓	   (AbstractGenericTest.java:121) 
+21:49:23 DEBUG Thu Dec 10 21:49:23 JST 2026
+***** STARTING Test: LocalDirDebugInfoDProviderTest - testAgeOff *****   (AbstractGenericTest.java:121) 
+21:49:23 DEBUG Finished cache cleanup of debug files in D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\generic.test.temp.dir17419547572202766209\debuginfod_provider_test, deleted 0 files, 0 total bytes   (LocalDirDebugInfoDProvider.java:309) 
+21:49:24 DEBUG Finished cache cleanup of debug files in D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\generic.test.temp.dir17419547572202766209\debuginfod_provider_test, deleted 0 files, 0 total bytes   (LocalDirDebugInfoDProvider.java:309) 
+21:49:24 DEBUG Finished cache cleanup of debug files in D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\generic.test.temp.dir17419547572202766209\debuginfod_provider_test, deleted 1 files, 5 total bytes   (LocalDirDebugInfoDProvider.java:309) 
+21:49:24 DEBUG Finished cache cleanup of debug files in D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_8a36aa88-9b0d-49bf-936d-03ad945cfaab\temp.data\generic.test.temp.dir17419547572202766209\debuginfod_provider_test, deleted 1 files, 5 total bytes   (LocalDirDebugInfoDProvider.java:309) 
+21:49:24 DEBUG 	✓ PASSED Test: LocalDirDebugInfoDProviderTest - testAgeOff ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

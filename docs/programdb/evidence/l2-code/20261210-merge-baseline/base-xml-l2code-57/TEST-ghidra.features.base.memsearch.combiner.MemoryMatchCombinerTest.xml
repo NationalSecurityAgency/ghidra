@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:34:29.458Z" hostname="WZQ" time="0.037">
+  <properties/>
+  <testcase name="testIntersectionKeepsLonger" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.021"/>
+  <testcase name="testIntersectionAllUnique" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testXorAllInCommon" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testXor" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.001"/>
+  <testcase name="testUnionWithEmptyList" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testBMinusA" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testBMinusAEmptyList" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testXorWithEmpty" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testXorLengthDontMatter" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testAMinusBEmptyList" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.001"/>
+  <testcase name="testIntersectionSomeSameSomeUnique" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testAMinusBSameSet" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testUnionWithDupsKeepsLonger" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testBMinusANothingInCommon" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testBMinusALengthDontMatter" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testAMinusBLengthDontMatter" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.001"/>
+  <testcase name="testXorNothingInCommon" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testUnionWithDups" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testIntersectionAllSame" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testAMinusBNothingInCommon" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.001"/>
+  <testcase name="testUnionAllUnique" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testAMinusB" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.0"/>
+  <testcase name="testBMinusASameSet" classname="ghidra.features.base.memsearch.combiner.MemoryMatchCombinerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

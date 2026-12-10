@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.ProgramAddressFactoryOverlayTest" tests="1" skipped="0" failures="1" errors="0" timestamp="2026-12-10T12:55:26.592Z" hostname="WZQ" time="5.826">
+  <properties/>
+  <testcase name="testOverlayRename" classname="ghidra.program.database.ProgramAddressFactoryOverlayTest" time="5.818">
+    <failure message="ghidra.framework.model.DomainObjectException: ghidra.util.exception.ClosedException: native code table is closed" type="ghidra.framework.model.DomainObjectException">ghidra.util.exception.ClosedException: native code table is closed
+	at db.NativeCodeView.check(NativeCodeView.java:1192)
+	at db.NativeCodeView.openCursor(NativeCodeView.java:645)
+	at db.NativeCodeView.contextIter(NativeCodeView.java:625)
+	at ghidra.program.database.code.NativeCodeAdapter.loadContextTable(NativeCodeAdapter.java:435)
+	at ghidra.program.database.code.PrototypeManager.populatePrototypesNative(PrototypeManager.java:358)
+	at ghidra.program.database.code.PrototypeManager.clearCache(PrototypeManager.java:406)
+	at ghidra.program.database.code.CodeManager.invalidateCache(CodeManager.java:2993)
+	at ghidra.program.database.ProgramDB.clearCache(ProgramDB.java:1872)
+	at ghidra.framework.data.DomainObjectAdapterDB.invalidate(DomainObjectAdapterDB.java:498)
+	at ghidra.framework.data.DomainObjectAdapterDB.domainObjectRestored(DomainObjectAdapterDB.java:511)
+	at ghidra.program.database.ProgramDB.domainObjectRestored(ProgramDB.java:2501)
+	at ghidra.framework.data.DomainObjectTransactionManager.doUndo(DomainObjectTransactionManager.java:293)
+	at ghidra.framework.data.AbstractTransactionManager.undo(AbstractTransactionManager.java:323)
+	at ghidra.framework.data.DomainObjectAdapterDB.undo(DomainObjectAdapterDB.java:454)
+	at ghidra.program.database.ProgramAddressFactoryOverlayTest.testOverlayRename(ProgramAddressFactoryOverlayTest.java:92)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+</failure>
+  </testcase>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_3e8f58f6-94f5-4e3d-ba09-18537a722a9a\temp.data
+21:55:27 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:55:27 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_3e8f58f6-94f5-4e3d-ba09-18537a722a9a\temp.data\application.log   (LoggingInitialization.java:56) 
+21:55:27 DEBUG Thu Dec 10 21:55:27 JST 2026
+***** STARTING Test: ProgramAddressFactoryOverlayTest - testOverlayRename *****   (AbstractGenericTest.java:121) 
+21:55:29 DEBUG Initialize Language 210ms (63ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+21:55:31 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:55:31 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:55:31 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:55:31 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:55:31 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:55:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=749 viewReleases=371 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:55:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+21:55:32 DEBUG 	✖ FAILED Test: ProgramAddressFactoryOverlayTest - testOverlayRename ✖	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

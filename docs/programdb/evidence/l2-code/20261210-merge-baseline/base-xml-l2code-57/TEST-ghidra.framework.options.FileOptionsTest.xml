@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.framework.options.FileOptionsTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:36:29.620Z" hostname="WZQ" time="0.942">
+  <properties/>
+  <testcase name="testSavingRestoringFileOptions" classname="ghidra.framework.options.FileOptionsTest" time="0.935"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8f99d944-6461-4497-9dc8-04e8f0f4a102\temp.data
+20:36:30 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:36:30 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_8f99d944-6461-4497-9dc8-04e8f0f4a102\temp.data\application.log   (LoggingInitialization.java:56) 
+20:36:30 DEBUG Thu Dec 10 20:36:30 JST 2026
+***** STARTING Test: FileOptionsTest - testSavingRestoringFileOptions *****   (AbstractGenericTest.java:121) 
+20:36:30 WARN  Registering a direct Color in the options is deprecated. Use registerThemeColorBinding() instead!
+ Called from ghidra.framework.options.FileOptionsTest.testSavingRestoringFileOptions(FileOptionsTest.java:36)
+   (AbstractOptions.java:213) 
+20:36:30 DEBUG 	✓ PASSED Test: FileOptionsTest - testSavingRestoringFileOptions ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

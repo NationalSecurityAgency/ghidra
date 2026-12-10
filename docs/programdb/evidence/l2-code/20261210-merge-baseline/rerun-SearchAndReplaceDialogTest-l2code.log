@@ -1,0 +1,353 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Java: 25
+Gradle: 9.9.1
+Python3 command: [python3] (3.12, C:\Users\qiang\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python.exe)
+Python3 pip version: 26.2.2
+OS: Windows 11
+Arch: amd64 (gradle: x86-64)
+Using platform: win_x86_64
+Searching for latest Visual Studio and required components...
+  -> Searching for Visual Studio installations...
+     1: Visual Studio Community 2022 (selected)
+        - Installation Version: 17.14.37806.7
+        - Installation Date: 2026-10-25T06:01:52Z
+        - Installation Path: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> Installation Directory: C:\Program Files\Microsoft Visual Studio\2022\Community
+  -> SDK Directory (default): C:\Program Files (x86)\Windows Kits\10\
+  -> SDK Version (default): 10.0.26100.0
+  -> SDK Version (override): N/A
+
+> Configure project :Debugger-agent-dbgeng
+Warning: Could not find 'pybag-2.2.16-py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'capstone-5.0.6-py3-none-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'comtypes-1.4.13-py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp39-cp39-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp310-cp310-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp311-cp311-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp312-cp312-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp313-cp313-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'pywin32-311-cp314-cp314-win_amd64.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more-0.7.0-py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_appsdk-0.7.3-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_core-0.7.0-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_graphics_win2d-0.7.1.3.2-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_web_webview2-0.7.1.0.3650.58-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_windows_sdk_contracts-0.7.10.0.26100.6901-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_windows_sdk_win32metadata-0.7.68.0.4-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+Warning: Could not find 'win32more_microsoft_windowsappsdk-0.7.1.8.251106002-py2.py3-none-any.whl' for Debugger-agent-dbgeng
+
+> Configure project :Debugger-rmi-trace
+Warning: Could not find 'protobuf-6.31.0-py3-none-any.whl' for Debugger-rmi-trace
+Warning: Could not find 'psutil-5.9.8.tar.gz' for Debugger-rmi-trace
+Warning: Could not find 'setuptools-80.9.0-py3-none-any.whl' for Debugger-rmi-trace
+Warning: Could not find 'wheel-0.45.1-py3-none-any.whl' for Debugger-rmi-trace
+
+> Configure project :PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp313-cp313-macosx_10_13_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp312-cp312-macosx_10_9_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp311-cp311-macosx_10_9_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp310-cp310-macosx_10_9_universal2.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-win_amd64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2-cp39-cp39-macosx_10_9_x86_64.whl' for PyGhidra
+Warning: Could not find 'jpype1-1.5.2.tar.gz' for PyGhidra
+Warning: Could not find 'packaging-25.0-py3-none-any.whl' for PyGhidra
+Warning: Could not find 'setuptools-80.9.0-py3-none-any.whl' for PyGhidra
+Warning: Could not find 'wheel-0.45.1-py3-none-any.whl' for PyGhidra
+Warning: Could not find 'typing_extensions-4.16.0-py3-none-any.whl' for PyGhidra
+
+> Configure project :ghidra-native
+ghidra-native: hooked copyNativeToModule into :DB (processResources/jar/assembleGhidraModule); build-id resource dir=D:\prog\github\ghidra-l2code\native\ghidra-native\build\generated-resources
+
+> Task :MarkdownSupport:compileJava UP-TO-DATE
+> Task :MarkdownSupport:processResources NO-SOURCE
+> Task :MarkdownSupport:classes UP-TO-DATE
+> Task :Base:buildGlobalMarkdown SKIPPED
+> Task :Base:generateExtraHelpFiles UP-TO-DATE
+> Task :Base:indexHelp UP-TO-DATE
+> Task :Docking:buildGlobalMarkdown SKIPPED
+> Task :Docking:indexHelp UP-TO-DATE
+> Task :Utility:compileJava UP-TO-DATE
+> Task :Generic:compileJava UP-TO-DATE
+> Task :Generic:processResources UP-TO-DATE
+> Task :Generic:classes UP-TO-DATE
+> Task :Generic:jar UP-TO-DATE
+> Task :Gui:compileJava UP-TO-DATE
+> Task :Gui:processResources UP-TO-DATE
+> Task :Gui:classes UP-TO-DATE
+> Task :Gui:jar UP-TO-DATE
+> Task :Help:compileJava UP-TO-DATE
+> Task :Help:processResources UP-TO-DATE
+> Task :Help:classes UP-TO-DATE
+> Task :Help:jar UP-TO-DATE
+> Task :Utility:processResources NO-SOURCE
+> Task :Utility:classes UP-TO-DATE
+> Task :Utility:jar UP-TO-DATE
+> Task :Docking:buildHelpFiles UP-TO-DATE
+> Task :Docking:buildModuleHelp UP-TO-DATE
+> Task :Graph:buildGlobalMarkdown SKIPPED
+> Task :Graph:indexHelp UP-TO-DATE
+> Task :Graph:buildHelpFiles UP-TO-DATE
+> Task :Graph:buildModuleHelp UP-TO-DATE
+> Task :Base:buildHelpFiles UP-TO-DATE
+> Task :Base:buildModuleHelp UP-TO-DATE
+> Task :6502:saveSleighArgs
+> Task :DB:compileJava UP-TO-DATE
+> Task :ghidra-native:cargoBuild UP-TO-DATE
+
+> Task :ghidra-native:copyNativeToModule
+copied ghidra_native.dll sha256=89dc4b49b53495a2597d443d01884c724dfb022abd63133be093a6f9ef8c2e9e -> D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64
+
+> Task :ghidra-native:generateNativeBuildIdResource UP-TO-DATE
+> Task :DB:processResources UP-TO-DATE
+> Task :DB:classes UP-TO-DATE
+> Task :DB:jar UP-TO-DATE
+> Task :Docking:compileJava UP-TO-DATE
+> Task :Docking:processResources UP-TO-DATE
+> Task :Docking:classes UP-TO-DATE
+> Task :Docking:jar UP-TO-DATE
+> Task :FileSystem:compileJava UP-TO-DATE
+> Task :FileSystem:processResources NO-SOURCE
+> Task :FileSystem:classes UP-TO-DATE
+> Task :FileSystem:jar UP-TO-DATE
+> Task :Graph:compileJava UP-TO-DATE
+> Task :Graph:processResources UP-TO-DATE
+> Task :Graph:classes UP-TO-DATE
+> Task :Graph:jar UP-TO-DATE
+> Task :Project:compileJava UP-TO-DATE
+> Task :Project:processResources UP-TO-DATE
+> Task :Project:classes UP-TO-DATE
+> Task :Project:jar UP-TO-DATE
+> Task :SoftwareModeling:generateGrammarSource UP-TO-DATE
+> Task :SoftwareModeling:compileJava UP-TO-DATE
+> Task :SoftwareModeling:processResources UP-TO-DATE
+> Task :SoftwareModeling:classes UP-TO-DATE
+> Task :SoftwareModeling:jar UP-TO-DATE
+> Task :6502:sleighCompile UP-TO-DATE
+> Task :68000:saveSleighArgs
+> Task :68000:sleighCompile UP-TO-DATE
+> Task :8048:saveSleighArgs
+> Task :8048:sleighCompile UP-TO-DATE
+> Task :8051:saveSleighArgs
+> Task :8051:sleighCompile UP-TO-DATE
+> Task :8085:saveSleighArgs
+> Task :8085:sleighCompile UP-TO-DATE
+> Task :AARCH64:saveSleighArgs
+> Task :AARCH64:sleighCompile UP-TO-DATE
+> Task :ARM:saveSleighArgs
+> Task :ARM:sleighCompile UP-TO-DATE
+> Task :Atmel:saveSleighArgs
+> Task :Atmel:sleighCompile UP-TO-DATE
+> Task :BPF:saveSleighArgs
+> Task :BPF:sleighCompile UP-TO-DATE
+> Task :CP1600:saveSleighArgs
+> Task :CP1600:sleighCompile UP-TO-DATE
+> Task :CR16:saveSleighArgs
+> Task :CR16:sleighCompile UP-TO-DATE
+> Task :Dalvik:saveSleighArgs
+> Task :Dalvik:sleighCompile UP-TO-DATE
+> Task :DATA:saveSleighArgs
+> Task :DATA:sleighCompile UP-TO-DATE
+> Task :eBPF:saveSleighArgs
+> Task :eBPF:sleighCompile UP-TO-DATE
+> Task :HCS08:saveSleighArgs
+> Task :HCS08:sleighCompile UP-TO-DATE
+> Task :HCS12:saveSleighArgs
+> Task :HCS12:sleighCompile UP-TO-DATE
+> Task :Hexagon:saveSleighArgs
+> Task :Hexagon:sleighCompile UP-TO-DATE
+> Task :JVM:saveSleighArgs
+> Task :JVM:sleighCompile UP-TO-DATE
+> Task :Loongarch:saveSleighArgs
+> Task :Loongarch:sleighCompile UP-TO-DATE
+> Task :M16C:saveSleighArgs
+> Task :M16C:sleighCompile UP-TO-DATE
+> Task :M8C:saveSleighArgs
+> Task :M8C:sleighCompile UP-TO-DATE
+> Task :MC6800:saveSleighArgs
+> Task :MC6800:sleighCompile UP-TO-DATE
+> Task :MCS96:saveSleighArgs
+> Task :MCS96:sleighCompile UP-TO-DATE
+> Task :MIPS:saveSleighArgs
+> Task :MIPS:sleighCompile UP-TO-DATE
+> Task :NDS32:saveSleighArgs
+> Task :NDS32:sleighCompile UP-TO-DATE
+> Task :PA-RISC:saveSleighArgs
+> Task :PA-RISC:sleighCompile UP-TO-DATE
+> Task :PIC:saveSleighArgs
+> Task :PIC:sleighCompile UP-TO-DATE
+> Task :PowerPC:saveSleighArgs
+> Task :PowerPC:sleighCompile UP-TO-DATE
+> Task :RISCV:saveSleighArgs
+> Task :RISCV:sleighCompile UP-TO-DATE
+> Task :Sparc:saveSleighArgs
+> Task :Sparc:sleighCompile UP-TO-DATE
+> Task :SuperH:saveSleighArgs
+> Task :SuperH:sleighCompile UP-TO-DATE
+> Task :SuperH4:saveSleighArgs
+> Task :SuperH4:sleighCompile UP-TO-DATE
+> Task :TI_MSP430:saveSleighArgs
+> Task :TI_MSP430:sleighCompile UP-TO-DATE
+> Task :Toy:saveSleighArgs
+> Task :Toy:sleighCompile UP-TO-DATE
+> Task :tricore:saveSleighArgs
+> Task :tricore:sleighCompile UP-TO-DATE
+> Task :V850:saveSleighArgs
+> Task :V850:sleighCompile UP-TO-DATE
+> Task :x86:saveSleighArgs
+> Task :x86:sleighCompile UP-TO-DATE
+> Task :Xtensa:saveSleighArgs
+> Task :Xtensa:sleighCompile UP-TO-DATE
+> Task :Z80:saveSleighArgs
+> Task :Z80:sleighCompile UP-TO-DATE
+> Task :allSleighCompile UP-TO-DATE
+> Task :Base:buildCPPParser UP-TO-DATE
+> Task :Base:buildCParser UP-TO-DATE
+> Task :Base:buildJavacc UP-TO-DATE
+> Task :Emulation:compileJava UP-TO-DATE
+> Task :Base:compileJava UP-TO-DATE
+> Task :Base:processResources UP-TO-DATE
+> Task :Base:classes UP-TO-DATE
+> Task :DB:compileTestJava UP-TO-DATE
+> Task :DB:processTestResources NO-SOURCE
+> Task :DB:testClasses UP-TO-DATE
+> Task :DB:testJar UP-TO-DATE
+> Task :Generic:compileTestJava UP-TO-DATE
+> Task :Generic:processTestResources UP-TO-DATE
+> Task :Generic:testClasses UP-TO-DATE
+> Task :Generic:testJar UP-TO-DATE
+> Task :Docking:compileTestJava UP-TO-DATE
+> Task :Docking:processTestResources NO-SOURCE
+> Task :Docking:testClasses UP-TO-DATE
+> Task :Docking:testJar UP-TO-DATE
+> Task :Project:compileTestJava UP-TO-DATE
+> Task :Project:processTestResources NO-SOURCE
+> Task :Project:testClasses UP-TO-DATE
+> Task :Project:testJar UP-TO-DATE
+> Task :SoftwareModeling:generateTestGrammarSource NO-SOURCE
+> Task :SoftwareModeling:compileTestJava UP-TO-DATE
+> Task :SoftwareModeling:processTestResources UP-TO-DATE
+> Task :SoftwareModeling:testClasses UP-TO-DATE
+> Task :SoftwareModeling:testJar UP-TO-DATE
+> Task :Base:compileTestJava UP-TO-DATE
+> Task :Base:processTestResources UP-TO-DATE
+> Task :Base:testClasses UP-TO-DATE
+> Task :Emulation:processResources NO-SOURCE
+> Task :Emulation:classes UP-TO-DATE
+> Task :Emulation:jar UP-TO-DATE
+
+> Task :Base:test
+:Base:test started: Thu Dec 10 22:04:52 JST 2026
+Test Machine Name: wzq
+Root Test Dir: build
+Test Output Dir: D:\prog\github\ghidra-l2code\build/output
+Test Temp Dir: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build
+Test Report Dir: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\JUnit\reports
+Java Debug Port: 18342
+native code test DLL D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll sha256=89dc4b49b53495a2597d443d01884c724dfb022abd63133be093a6f9ef8c2e9e
+
+SearchAndReplaceDialogTest > testApplyResultsToJustSelectedItem STANDARD_OUT
+    Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f98d2959-163c-4e3b-90b2-793961625111\temp.data
+    22:04:56 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+    22:04:56 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f98d2959-163c-4e3b-90b2-793961625111\temp.data\application.log   (LoggingInitialization.java:56) 
+    22:04:57 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f98d2959-163c-4e3b-90b2-793961625111\temp.data\preferences   (Preferences.java:122) 
+    22:04:57 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+    22:04:57 INFO  Searching for classes...   (ClassSearcher.java:447) 
+    22:04:59 INFO  Class search complete (1321 ms)   (ClassSearcher.java:135) 
+    22:04:59 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+    22:04:59 DEBUG Thu Dec 10 22:04:59 JST 2026
+    ***** STARTING Test: SearchAndReplaceDialogTest - testApplyResultsToJustSelectedItem *****   (AbstractGenericTest.java:121) 
+    22:05:05 DEBUG Initialize Language 244ms (113ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+    22:05:06 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+    22:05:06 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+    22:05:06 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+    22:05:06 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+    22:05:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=613 viewReleases=303 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:08 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testApplyResultsToJustSelectedItem ✓	   (AbstractGenericTest.java:121) 
+
+SearchAndReplaceDialogTest > testApplyResultsToJustSelectedItem PASSED
+
+SearchAndReplaceDialogTest > testResultsProviderAppearsWithResults STANDARD_OUT
+    22:05:08 DEBUG Thu Dec 10 22:05:08 JST 2026
+    ***** STARTING Test: SearchAndReplaceDialogTest - testResultsProviderAppearsWithResults *****   (AbstractGenericTest.java:121) 
+    22:05:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=584 viewReleases=289 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:09 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testResultsProviderAppearsWithResults ✓	   (AbstractGenericTest.java:121) 
+
+SearchAndReplaceDialogTest > testResultsProviderAppearsWithResults PASSED
+
+SearchAndReplaceDialogTest > testBasicEnablementAndStatus STANDARD_OUT
+    22:05:09 DEBUG Thu Dec 10 22:05:09 JST 2026
+    ***** STARTING Test: SearchAndReplaceDialogTest - testBasicEnablementAndStatus *****   (AbstractGenericTest.java:121) 
+    22:05:09 ERROR Open modal dialogs - all windows: 
+    Frame: 'Test Tool: /TestProgram [Read-Only]'
+    	Dialog: 'Search And Replace'
+       (TestEnv.java:1173) 
+    22:05:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:09 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testBasicEnablementAndStatus ✓	   (AbstractGenericTest.java:121) 
+
+SearchAndReplaceDialogTest > testBasicEnablementAndStatus PASSED
+
+SearchAndReplaceDialogTest > testInvalidRegex STANDARD_OUT
+    22:05:09 DEBUG Thu Dec 10 22:05:09 JST 2026
+    ***** STARTING Test: SearchAndReplaceDialogTest - testInvalidRegex *****   (AbstractGenericTest.java:121) 
+    22:05:10 ERROR Open modal dialogs - all windows: 
+    Frame: 'Test Tool: /TestProgram [Read-Only]'
+    	Dialog: 'Search And Replace'
+       (TestEnv.java:1173) 
+    22:05:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:10 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testInvalidRegex ✓	   (AbstractGenericTest.java:121) 
+
+SearchAndReplaceDialogTest > testInvalidRegex PASSED
+
+SearchAndReplaceDialogTest > testApplyResults STANDARD_OUT
+    22:05:10 DEBUG Thu Dec 10 22:05:10 JST 2026
+    ***** STARTING Test: SearchAndReplaceDialogTest - testApplyResults *****   (AbstractGenericTest.java:121) 
+    22:05:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=629 viewReleases=311 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+    22:05:11 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testApplyResults ✓	   (AbstractGenericTest.java:121) 
+
+SearchAndReplaceDialogTest > testApplyResults PASSED
+
+[L0] nativeBufferMgr downcalls=3304
+gradlew.bat : [L0] nativeBufferMgr downcalls=3304
+At line:15 char:1915
++ ... sar-1.log'; & '.\gradlew.bat' -I 'docs\programdb\tools\native-code.in ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([L0] nativeBufferMgr downcalls=3304:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+> Task :Base:test
+:Base:test ended: Thu Dec 10 22:05:12 JST 2026
+:Base:test elapsed time: 0:00:19
+
+[Incubating] Problems report is available at: file:///D:/prog/github/ghidra-l2code/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m 3s
+142 actionable tasks: 41 executed, 101 up-to-date

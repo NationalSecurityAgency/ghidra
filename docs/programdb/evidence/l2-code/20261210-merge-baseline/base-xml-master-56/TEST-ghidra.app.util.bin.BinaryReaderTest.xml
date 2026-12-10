@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.BinaryReaderTest" tests="53" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:47:45.592Z" hostname="WZQ" time="0.056">
+  <properties/>
+  <testcase name="test_ReadUnicodeString_fixedlen_LE" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.014"/>
+  <testcase name="test_ReadUtf8String_bad_data" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadUnicodeString_AtEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.002"/>
+  <testcase name="test_ReadUnicodeString_Missing_Full_Terminator" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadUnicodeString_PastEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadUnicodeString_EmptyStr" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextAsciiString_FixedLength_With_whitespace" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="testReadUnsignedByte" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.003"/>
+  <testcase name="testClone" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextAsciiString_AtEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadNextUnicodeString_Fixedlen" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadAsciiString_NullTerm" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextUtf8String" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadNextUnicodeString_Fixedlen_Emptystr" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextAsciiString_FixedLength" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadNextUnsignedInt" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadShort" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadUtf8String" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadAsciiString_Not_Terminated" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadByte" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadNextAsciiString_EmtpyStr" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextUnicodeString_Empty" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadAsciiString_AtEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadAsciiString_ToEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testUint32Max" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadUnicodeString_EofTerminated" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadShortArray_oversize" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.002"/>
+  <testcase name="testReadUnsignedShort" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="testReadNextInt" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadUnsignedInt" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="testReadInt" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadNextUnsignedShort" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadNextAsciiString" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadNextByte" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadAsciiString_NotTrimed" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="testReadNextShort" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadUnicodeString_BE" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadUnicodeString_LE" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testUint32Overflow" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextUnicodeString_WithTrailingWhitespace" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadAsciiString_oversize" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadAsciiString_PastEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadNextUnicodeString_BE" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextUnicodeString_LE" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextUnicodeString_Fixedlen_Nullterms" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="testReadNextUnsignedByte" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextAsciiString_FixedLength_EmptyStr" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadIntArray_oversize" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadAsciiString_tab_terminates" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadUnicodeString__fixedlen_BE" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="testReadByteArray_oversize" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <testcase name="test_ReadNextUnicodeString_NullTerm_AtEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.0"/>
+  <testcase name="test_ReadNextUnicodeString_NullTerm_ToEof" classname="ghidra.app.util.bin.BinaryReaderTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

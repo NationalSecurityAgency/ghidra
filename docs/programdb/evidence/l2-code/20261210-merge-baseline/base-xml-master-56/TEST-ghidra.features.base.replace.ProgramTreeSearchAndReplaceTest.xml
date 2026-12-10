@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.replace.ProgramTreeSearchAndReplaceTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:53:35.241Z" hostname="WZQ" time="10.328">
+  <properties/>
+  <testcase name="testSearchMemoryBlocks" classname="ghidra.features.base.replace.ProgramTreeSearchAndReplaceTest" time="9.724"/>
+  <testcase name="testRenameModuleDuplicate" classname="ghidra.features.base.replace.ProgramTreeSearchAndReplaceTest" time="0.153"/>
+  <testcase name="testRenameFragmentDuplicate" classname="ghidra.features.base.replace.ProgramTreeSearchAndReplaceTest" time="0.151"/>
+  <testcase name="testRenamingProgramTreeFragment" classname="ghidra.features.base.replace.ProgramTreeSearchAndReplaceTest" time="0.147"/>
+  <testcase name="testRenamingProgramTreeModule" classname="ghidra.features.base.replace.ProgramTreeSearchAndReplaceTest" time="0.142"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f27596e5-22be-4376-9dfe-d0f1b732bfe0\temp.data
+21:53:36 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:53:36 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f27596e5-22be-4376-9dfe-d0f1b732bfe0\temp.data\application.log   (LoggingInitialization.java:56) 
+21:53:36 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_f27596e5-22be-4376-9dfe-d0f1b732bfe0\temp.data\preferences   (Preferences.java:122) 
+21:53:37 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:53:37 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:53:38 INFO  Class search complete (1611 ms)   (ClassSearcher.java:135) 
+21:53:39 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:53:39 DEBUG Thu Dec 10 21:53:39 JST 2026
+***** STARTING Test: ProgramTreeSearchAndReplaceTest - testSearchMemoryBlocks *****   (AbstractGenericTest.java:121) 
+21:53:42 DEBUG Initialize Language 890ms (309ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:53:44 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:53:44 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:53:44 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:53:44 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:53:44 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:53:44 DEBUG 	✓ PASSED Test: ProgramTreeSearchAndReplaceTest - testSearchMemoryBlocks ✓	   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG Thu Dec 10 21:53:45 JST 2026
+***** STARTING Test: ProgramTreeSearchAndReplaceTest - testRenameModuleDuplicate *****   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG 	✓ PASSED Test: ProgramTreeSearchAndReplaceTest - testRenameModuleDuplicate ✓	   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG Thu Dec 10 21:53:45 JST 2026
+***** STARTING Test: ProgramTreeSearchAndReplaceTest - testRenameFragmentDuplicate *****   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG 	✓ PASSED Test: ProgramTreeSearchAndReplaceTest - testRenameFragmentDuplicate ✓	   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG Thu Dec 10 21:53:45 JST 2026
+***** STARTING Test: ProgramTreeSearchAndReplaceTest - testRenamingProgramTreeFragment *****   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG 	✓ PASSED Test: ProgramTreeSearchAndReplaceTest - testRenamingProgramTreeFragment ✓	   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG Thu Dec 10 21:53:45 JST 2026
+***** STARTING Test: ProgramTreeSearchAndReplaceTest - testRenamingProgramTreeModule *****   (AbstractGenericTest.java:121) 
+21:53:45 DEBUG 	✓ PASSED Test: ProgramTreeSearchAndReplaceTest - testRenamingProgramTreeModule ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

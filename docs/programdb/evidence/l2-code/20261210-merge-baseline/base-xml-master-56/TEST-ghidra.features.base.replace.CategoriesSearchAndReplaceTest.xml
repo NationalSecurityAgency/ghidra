@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.replace.CategoriesSearchAndReplaceTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:52:42.703Z" hostname="WZQ" time="11.708">
+  <properties/>
+  <testcase name="testSearchCategories" classname="ghidra.features.base.replace.CategoriesSearchAndReplaceTest" time="11.356"/>
+  <testcase name="testRenameCategoryDuplicate" classname="ghidra.features.base.replace.CategoriesSearchAndReplaceTest" time="0.173"/>
+  <testcase name="testRenamingCategory" classname="ghidra.features.base.replace.CategoriesSearchAndReplaceTest" time="0.166"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_ac16b4d5-356d-4b04-a68a-1ebbc866ce3f\temp.data
+21:52:43 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:52:43 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_ac16b4d5-356d-4b04-a68a-1ebbc866ce3f\temp.data\application.log   (LoggingInitialization.java:56) 
+21:52:44 INFO  Loading user preferences: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_ac16b4d5-356d-4b04-a68a-1ebbc866ce3f\temp.data\preferences   (Preferences.java:122) 
+21:52:45 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+21:52:45 INFO  Searching for classes...   (ClassSearcher.java:447) 
+21:52:46 INFO  Class search complete (1722 ms)   (ClassSearcher.java:135) 
+21:52:46 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:52:47 DEBUG Thu Dec 10 21:52:47 JST 2026
+***** STARTING Test: CategoriesSearchAndReplaceTest - testSearchCategories *****   (AbstractGenericTest.java:121) 
+21:52:50 DEBUG Initialize Language 905ms (340ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:52:52 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:52:52 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:52:53 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:52:53 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:52:53 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:52:54 DEBUG 	✓ PASSED Test: CategoriesSearchAndReplaceTest - testSearchCategories ✓	   (AbstractGenericTest.java:121) 
+21:52:54 DEBUG Thu Dec 10 21:52:54 JST 2026
+***** STARTING Test: CategoriesSearchAndReplaceTest - testRenameCategoryDuplicate *****   (AbstractGenericTest.java:121) 
+21:52:54 DEBUG 	✓ PASSED Test: CategoriesSearchAndReplaceTest - testRenameCategoryDuplicate ✓	   (AbstractGenericTest.java:121) 
+21:52:54 DEBUG Thu Dec 10 21:52:54 JST 2026
+***** STARTING Test: CategoriesSearchAndReplaceTest - testRenamingCategory *****   (AbstractGenericTest.java:121) 
+21:52:54 DEBUG 	✓ PASSED Test: CategoriesSearchAndReplaceTest - testRenamingCategory ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

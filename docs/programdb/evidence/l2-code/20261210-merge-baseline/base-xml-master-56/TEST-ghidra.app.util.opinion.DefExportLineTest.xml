@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.opinion.DefExportLineTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:51:00.469Z" hostname="WZQ" time="0.021">
+  <properties/>
+  <testcase name="testExportLineWithInvalidOrdinal" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.006"/>
+  <testcase name="testExportLineNameOnly" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.001"/>
+  <testcase name="testExportLineInternalName" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <testcase name="testExportLineAll" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <testcase name="testExportLineData" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.001"/>
+  <testcase name="testExportLineOtherModuleOrdinal" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <testcase name="testExportLineOtherModuleExportedName" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <testcase name="testExportLineOrdinal" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.001"/>
+  <testcase name="testExportLineWithInvalidType" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <testcase name="testExportLinePrivate" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.001"/>
+  <testcase name="testExportLineOrdinalNoName" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <testcase name="testExportLineWithNoName" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <testcase name="testExportLineOrdinalSpaces" classname="ghidra.app.util.opinion.DefExportLineTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

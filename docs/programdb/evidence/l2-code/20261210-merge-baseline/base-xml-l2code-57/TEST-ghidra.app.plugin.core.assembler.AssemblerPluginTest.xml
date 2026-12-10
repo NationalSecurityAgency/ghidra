@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.assembler.AssemblerPluginTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:29:17.452Z" hostname="WZQ" time="12.314">
+  <properties/>
+  <testcase name="testActionPatchDataUTF8StringSameLength" classname="ghidra.app.plugin.core.assembler.AssemblerPluginTest" time="9.213"/>
+  <testcase name="testActionPatchDataUTF8StringLonger" classname="ghidra.app.plugin.core.assembler.AssemblerPluginTest" time="0.549"/>
+  <testcase name="testActionPatchDataShortHexValid" classname="ghidra.app.plugin.core.assembler.AssemblerPluginTest" time="0.444"/>
+  <testcase name="testActionPatchInstructionExisting" classname="ghidra.app.plugin.core.assembler.AssemblerPluginTest" time="0.743"/>
+  <testcase name="testActionPatchInstructionNoExisting" classname="ghidra.app.plugin.core.assembler.AssemblerPluginTest" time="0.444"/>
+  <testcase name="testActionPatchDataShortDecValid" classname="ghidra.app.plugin.core.assembler.AssemblerPluginTest" time="0.442"/>
+  <testcase name="testActionPatchDataUTF8StringShorter" classname="ghidra.app.plugin.core.assembler.AssemblerPluginTest" time="0.47"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_43c7549b-729e-42eb-a2ea-e773c2be32f7\temp.data
+20:29:18 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+20:29:18 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_43c7549b-729e-42eb-a2ea-e773c2be32f7\temp.data\application.log   (LoggingInitialization.java:56) 
+20:29:18 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_43c7549b-729e-42eb-a2ea-e773c2be32f7\temp.data\preferences   (Preferences.java:122) 
+20:29:18 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+20:29:18 INFO  Searching for classes...   (ClassSearcher.java:447) 
+20:29:19 INFO  Class search complete (1038 ms)   (ClassSearcher.java:135) 
+20:29:20 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+20:29:20 DEBUG Thu Dec 10 20:29:20 JST 2026
+***** STARTING Test: AssemblerPluginTest - testActionPatchDataUTF8StringSameLength *****   (AbstractGenericTest.java:121) 
+20:29:24 DEBUG Initialize Language 156ms (46ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy64_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy64_be.sla   (SleighLanguage.java:239) 
+20:29:24 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+20:29:25 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+20:29:25 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+20:29:25 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+20:29:25 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+20:29:26 DEBUG 	✓ PASSED Test: AssemblerPluginTest - testActionPatchDataUTF8StringSameLength ✓	   (AbstractGenericTest.java:121) 
+20:29:26 DEBUG Thu Dec 10 20:29:26 JST 2026
+***** STARTING Test: AssemblerPluginTest - testActionPatchDataUTF8StringLonger *****   (AbstractGenericTest.java:121) 
+20:29:27 DEBUG 	✓ PASSED Test: AssemblerPluginTest - testActionPatchDataUTF8StringLonger ✓	   (AbstractGenericTest.java:121) 
+20:29:27 DEBUG Thu Dec 10 20:29:27 JST 2026
+***** STARTING Test: AssemblerPluginTest - testActionPatchDataShortHexValid *****   (AbstractGenericTest.java:121) 
+20:29:27 DEBUG 	✓ PASSED Test: AssemblerPluginTest - testActionPatchDataShortHexValid ✓	   (AbstractGenericTest.java:121) 
+20:29:27 DEBUG Thu Dec 10 20:29:27 JST 2026
+***** STARTING Test: AssemblerPluginTest - testActionPatchInstructionExisting *****   (AbstractGenericTest.java:121) 
+20:29:28 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=569 viewReleases=281 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:28 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:28 DEBUG 	✓ PASSED Test: AssemblerPluginTest - testActionPatchInstructionExisting ✓	   (AbstractGenericTest.java:121) 
+20:29:28 DEBUG Thu Dec 10 20:29:28 JST 2026
+***** STARTING Test: AssemblerPluginTest - testActionPatchInstructionNoExisting *****   (AbstractGenericTest.java:121) 
+20:29:28 DEBUG 	✓ PASSED Test: AssemblerPluginTest - testActionPatchInstructionNoExisting ✓	   (AbstractGenericTest.java:121) 
+20:29:28 DEBUG Thu Dec 10 20:29:28 JST 2026
+***** STARTING Test: AssemblerPluginTest - testActionPatchDataShortDecValid *****   (AbstractGenericTest.java:121) 
+20:29:29 DEBUG 	✓ PASSED Test: AssemblerPluginTest - testActionPatchDataShortDecValid ✓	   (AbstractGenericTest.java:121) 
+20:29:29 DEBUG Thu Dec 10 20:29:29 JST 2026
+***** STARTING Test: AssemblerPluginTest - testActionPatchDataUTF8StringShorter *****   (AbstractGenericTest.java:121) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG gn_chained_close(11) failed: bad handle   (NativeChainedBackend.java:302) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=559 viewReleases=276 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=565 viewReleases=279 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=565 viewReleases=279 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=562 viewReleases=278 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=567 viewReleases=280 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+20:29:29 DEBUG 	✓ PASSED Test: AssemblerPluginTest - testActionPatchDataUTF8StringShorter ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

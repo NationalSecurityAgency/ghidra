@@ -68,6 +68,7 @@
 
 - ~~`applyFfiFields` 仍是 TODO~~ **已关闭**：s13/s14 落地产品集成；G7 实证首版是 no-op（native 跑 96785 次但 dump 零差异）；N1（DA20）用 `FfiBackedInstructionPrototype`（extends SleighInstructionPrototype，覆写 4 个 native getter、super 构造保 hashCode）让 native 结果**真正写入** InstructionPrototype，三门禁全过（native_applied_calls=10458 / ZZZ_ 扰动 30/30 / 撤销后 8 对全 PASS）。
 - **默认开启已生效（DA21）**：`FfiDisassemblerBackend` enable 默认 true、archList 默认仅 `x86:LE:32:default`，保留 fallback；G-A/G-B/G-C/G-D 四门禁全过（INT3 修复 + GUI F5 + ARM fallback + 探针清零）。最终验收见 `disassembly/acceptance-report.md`。
+- **状态更新（2026-12-11）：默认开启已撤销，C++ Sleigh FFI 改为默认关闭**。master 全测试矩阵暴露 8 个 FFI 相关失败（另有 47 个 native-code、1 个 Decompiler 模块失败与本开关无关）；且 T1 定位为过渡阶段、T2 才是 Rust 进程为主。因此 `FfiDisassemblerBackend.ENABLE_PROP` 默认值改回 `false`：不设属性时 `available=false`，`SleighLanguage.parse` 走纯 Java；显式 `-Dghidra.disassembly.ffiBackend.enabled=true` + `archList` 才启用 native。DA21 验收记录保留为历史。
 - 仍开放的小项：~~p-code/operand 渲染仍走 Java（N1 阶段 2 未做）~~ **p-code 已由 native 提供（DA22，2026-11-25）**：`FfiBackedInstructionPrototype` 覆写 `getPcode()`，native `PcodeOpRawFlat`→Ghidra `PcodeOp/Varnode`，五门禁全过（pcodeApplied>0 / DEADBEEF 扰动进 listing / 干净 jar 8/8 PASS / GUI F5 / ARM fallback）。**operand 渲染与 `getPcodePacked` 仍走 Java**（阶段 2 只做 `getPcode(InstructionContext,PcodeOverride)`）；跨 `MemBuffer` block 首版 TODO；DllMain / native-access 警告 / session 并发锁（Java 侧）未做专门验证（native 侧 std::mutex 已加）；生产发布需把 DLL 放到可发现路径。
 
 ## 3. ProgramDB 切片（③）遗留（新项目级选项）

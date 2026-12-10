@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.formats.gfilesystem.FSRLTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-10T11:36:05.468Z" hostname="WZQ" time="0.038">
+  <properties/>
+  <testcase name="testFSRLBuilders" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.011"/>
+  <testcase name="testPathsWithBackslashes" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.001"/>
+  <testcase name="testCharEncodeExtended2" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.005"/>
+  <testcase name="testEmptyFSRL" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testBadMD5s" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testCharEncode" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.001"/>
+  <testcase name="testSpecialChars" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.001"/>
+  <testcase name="testStringFormat" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testIsDescendantOf1a" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.006"/>
+  <testcase name="testCharEncodeExtended" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testStringFormat2" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.001"/>
+  <testcase name="testStringFormat3" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testEquiv1" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testEquiv2" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testNameDepth" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.002"/>
+  <testcase name="testEmptyStr" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <testcase name="testIsDescendantOf1" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.001"/>
+  <testcase name="testIsDescendantOf2" classname="ghidra.formats.gfilesystem.FSRLTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

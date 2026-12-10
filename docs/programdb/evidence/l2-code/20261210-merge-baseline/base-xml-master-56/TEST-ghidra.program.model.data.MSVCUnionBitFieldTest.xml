@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.data.MSVCUnionBitFieldTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:57:28.287Z" hostname="WZQ" time="3.02">
+  <properties/>
+  <testcase name="testUnionBitFieldsU1p1z" classname="ghidra.program.model.data.MSVCUnionBitFieldTest" time="2.364"/>
+  <testcase name="testUnionBitFieldsU1z" classname="ghidra.program.model.data.MSVCUnionBitFieldTest" time="0.166"/>
+  <testcase name="testUnionBitFieldsU1p1" classname="ghidra.program.model.data.MSVCUnionBitFieldTest" time="0.16"/>
+  <testcase name="testUnionBitFieldsU1p2" classname="ghidra.program.model.data.MSVCUnionBitFieldTest" time="0.161"/>
+  <testcase name="testUnionBitFieldsU1" classname="ghidra.program.model.data.MSVCUnionBitFieldTest" time="0.157"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_a21ba0fc-3942-49f7-b896-1394f685d817\temp.data
+21:57:29 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:57:29 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_a21ba0fc-3942-49f7-b896-1394f685d817\temp.data\application.log   (LoggingInitialization.java:56) 
+21:57:29 DEBUG Thu Dec 10 21:57:29 JST 2026
+***** STARTING Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1p1z *****   (AbstractGenericTest.java:121) 
+21:57:29 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:57:29 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:57:29 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:57:29 INFO  Parsing data types from ghidra/app/util/cparser/bitfields.h   (AbstractCompositeTest.java:53) 
+21:57:30 DEBUG 	✓ PASSED Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1p1z ✓	   (AbstractGenericTest.java:121) 
+21:57:30 DEBUG Thu Dec 10 21:57:30 JST 2026
+***** STARTING Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1z *****   (AbstractGenericTest.java:121) 
+21:57:30 DEBUG 	✓ PASSED Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1z ✓	   (AbstractGenericTest.java:121) 
+21:57:30 DEBUG Thu Dec 10 21:57:30 JST 2026
+***** STARTING Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1p1 *****   (AbstractGenericTest.java:121) 
+21:57:30 DEBUG 	✓ PASSED Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1p1 ✓	   (AbstractGenericTest.java:121) 
+21:57:31 DEBUG Thu Dec 10 21:57:31 JST 2026
+***** STARTING Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1p2 *****   (AbstractGenericTest.java:121) 
+21:57:31 DEBUG 	✓ PASSED Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1p2 ✓	   (AbstractGenericTest.java:121) 
+21:57:31 DEBUG Thu Dec 10 21:57:31 JST 2026
+***** STARTING Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1 *****   (AbstractGenericTest.java:121) 
+21:57:31 DEBUG 	✓ PASSED Test: MSVCUnionBitFieldTest - testUnionBitFieldsU1 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

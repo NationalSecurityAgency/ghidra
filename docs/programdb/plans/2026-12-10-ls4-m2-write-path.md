@@ -36,7 +36,7 @@
   M2 走**精简版**——只把 `createFileBytes` 的行写入与 `refresh` 的失效判定下沉，
   节点分配记账留给有写量的族（`ADDRESS MAP` 段增删单独探针）。
 - 若有可观写量（≥ 百级）或写路径本身有性能诉求：M2 走**满血版**，并另立一片。
-- 裁定写进 `DA107`（`DA105`、`DA106` 已占用）。
+- 裁定写进 `DA109`（`DA107`、`DA108` 已占用）。
 
 ### T3 四步用例：建 → 读 → 删 → 读
 
@@ -51,12 +51,12 @@
 - `verify-index-stream.ps1` 双语料 PASS（口径不变）。
 - 证据落盘并复核 `report.md` 覆盖：探针读数、裁定依据、四步结果、门禁 TOTAL 行。
 - 台账：`contract` §10.2 若新增导出需登记；`design` §4.2 状态更新；`STAGE-INDEX` LS-4 行更新；
-  裁定写入 `DA107`。
+  裁定写入 `DA109`。
 
 ## 停车条件
 
 - T1 读数为 0 且 §3③ 举证未完成：M2 停在"探针 + 裁定"，不写代码（等同 `DA68` 的 LS-1 M2 处理）。
-- 四步用例里 `refresh()` 的 invalidate 语义无法在原生路径保持：停，回 `DA106` 记原因。
+- 四步用例里 `refresh()` 的 invalidate 语义无法在原生路径保持：停，回 `DA108` 记原因。
 - 需要改 ABI 才能过门禁：停，先登记契约再动。
 
 ## 状态（2026-12-10）
@@ -64,7 +64,7 @@
 - **T1 ✔** 计数器与探针完成：`fileBytesCreate=22`、`fileBytesBytes=34,177,984`、`fileBytesBuffers=22`、
   `fileBytesLayered=22`、`fileBytesRefresh=66`、`fileBytesInvalidated=0`、`fileBytesDelete=0`
   （`docs/programdb/evidence/ls4-m1/20261210-m2-write-count/`）。
-- **T2 ✔** 裁定：写是一次性的、删除零流量，按 `DA68` 先例停车（`DA107`），不新建内核导出。
+- **T2 ✔** 裁定：写是一次性的、删除零流量，按 `DA68` 先例停车（`DA109`），不新建内核导出。
 - **T3 ⏸** 未做——四步用例只在写路径真的下沉时才需要。
 - **T4 ✔** 证据落盘；`verify-index-stream.ps1`（同项目 `build\write-count-2`）结果见
   `docs/programdb/evidence/ls4-m1/20261210-m2-write-count/gate/verdict.txt`。

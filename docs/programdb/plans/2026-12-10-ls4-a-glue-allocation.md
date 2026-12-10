@@ -52,7 +52,7 @@
 
 **状态：⛔ 按停车条件停（2026-12-10）。** 段与包装对象**一比一于借阅次数**，池化会让"release 后视图死亡"
 这条契约失效（四条生命周期用例直接钉住它）；段对象绑地址、页逐出后地址复用，不可缓存。要消掉这 11.5%
-只能改借阅模型（按 id 共享视图缓存），属设计变更。裁决见 `DA105`，证据见
+只能改借阅模型（按 id 共享视图缓存），属设计变更。裁决见 `DA107`，证据见
 `docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/report.md`。本片没有改读写路径。
 
 ### T4 证据与台账
@@ -63,7 +63,7 @@
   若 T2 判定"不值得修"，这条就记录否定结论）。
 - 门禁：`verify-index-stream.ps1` PASS、`Native*Test` 全绿、`check-header-exports.ps1` 通过。
 
-**状态：✔ 已落（2026-12-10）。** 证据 `docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/`（`counters.txt`、`command.txt`、`report.md`、`gate/verdict.txt`）；裁决 `DA105`。门禁：`verify-index-stream.ps1`（process，npp）**RESULT: PASS**，`TOTAL tables=63 columns=55 served=124503 unsupported=10 fallback=0 mismatch=0`；`Native*` 相关用例（含新增计数用例）15 个全 PASS。
+**状态：✔ 已落（2026-12-10）。** 证据 `docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/`（`counters.txt`、`command.txt`、`report.md`、`gate/verdict.txt`）；裁决 `DA107`。门禁：`verify-index-stream.ps1`（process，npp）**RESULT: PASS**，`TOTAL tables=63 columns=55 served=124503 unsupported=10 fallback=0 mismatch=0`；`Native*` 相关用例（含新增计数用例）15 个全 PASS。
 
 ## 停车条件
 

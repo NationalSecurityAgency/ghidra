@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-10T12:46:47.182Z" hostname="WZQ" time="10.872">
+  <properties/>
+  <testcase name="testDuplicateStorageAddress" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="9.309"/>
+  <testcase name="testChangingTypeClearsAddressButKeepsSize" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.193"/>
+  <testcase name="testAddStorage" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.189"/>
+  <testcase name="testMoveUpDownEnablement" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.2"/>
+  <testcase name="testCompoundStorage" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.153"/>
+  <testcase name="testMoveDown" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.173"/>
+  <testcase name="testSizeCheck" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.16"/>
+  <testcase name="testMoveUp" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.157"/>
+  <testcase name="testRemove" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.164"/>
+  <testcase name="testRemoveAll" classname="ghidra.app.plugin.core.function.editor.StorageEditorModelTest" time="0.161"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_2be39cd5-35f3-44b3-8afa-4b45fd2aec66\temp.data
+21:46:48 INFO  Using log config file: file:/D:/prog/github/ghidra-baseline-tmp/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+21:46:48 INFO  Using log file: D:\prog\github\ghidra-baseline-tmp\Ghidra\Features\Base\build\qiang-ghidra\test_2be39cd5-35f3-44b3-8afa-4b45fd2aec66\temp.data\application.log   (LoggingInitialization.java:56) 
+21:46:48 DEBUG Thu Dec 10 21:46:48 JST 2026
+***** STARTING Test: StorageEditorModelTest - testDuplicateStorageAddress *****   (AbstractGenericTest.java:121) 
+21:46:52 DEBUG Initialize Language 1126ms (548ms in lock): D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-baseline-tmp\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+21:46:54 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+21:46:54 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+21:46:54 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+21:46:54 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+21:46:54 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+21:46:55 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-baseline-tmp\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+21:46:56 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testDuplicateStorageAddress ✓	   (AbstractGenericTest.java:121) 
+21:46:56 DEBUG Thu Dec 10 21:46:56 JST 2026
+***** STARTING Test: StorageEditorModelTest - testChangingTypeClearsAddressButKeepsSize *****   (AbstractGenericTest.java:121) 
+21:46:56 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testChangingTypeClearsAddressButKeepsSize ✓	   (AbstractGenericTest.java:121) 
+21:46:56 DEBUG Thu Dec 10 21:46:56 JST 2026
+***** STARTING Test: StorageEditorModelTest - testAddStorage *****   (AbstractGenericTest.java:121) 
+21:46:56 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testAddStorage ✓	   (AbstractGenericTest.java:121) 
+21:46:56 DEBUG Thu Dec 10 21:46:56 JST 2026
+***** STARTING Test: StorageEditorModelTest - testMoveUpDownEnablement *****   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testMoveUpDownEnablement ✓	   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG Thu Dec 10 21:46:57 JST 2026
+***** STARTING Test: StorageEditorModelTest - testCompoundStorage *****   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testCompoundStorage ✓	   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG Thu Dec 10 21:46:57 JST 2026
+***** STARTING Test: StorageEditorModelTest - testMoveDown *****   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testMoveDown ✓	   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG Thu Dec 10 21:46:57 JST 2026
+***** STARTING Test: StorageEditorModelTest - testSizeCheck *****   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testSizeCheck ✓	   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG Thu Dec 10 21:46:57 JST 2026
+***** STARTING Test: StorageEditorModelTest - testMoveUp *****   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testMoveUp ✓	   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG Thu Dec 10 21:46:57 JST 2026
+***** STARTING Test: StorageEditorModelTest - testRemove *****   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testRemove ✓	   (AbstractGenericTest.java:121) 
+21:46:57 DEBUG Thu Dec 10 21:46:57 JST 2026
+***** STARTING Test: StorageEditorModelTest - testRemoveAll *****   (AbstractGenericTest.java:121) 
+21:46:58 DEBUG 	✓ PASSED Test: StorageEditorModelTest - testRemoveAll ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
