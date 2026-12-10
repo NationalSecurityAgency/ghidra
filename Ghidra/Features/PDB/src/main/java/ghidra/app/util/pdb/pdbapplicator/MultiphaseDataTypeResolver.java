@@ -15,14 +15,12 @@
  */
 package ghidra.app.util.pdb.pdbapplicator;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 import ghidra.app.util.bin.format.pdb2.pdbreader.*;
 import ghidra.app.util.bin.format.pdb2.pdbreader.type.AbstractMsType;
 import ghidra.program.model.data.BitFieldDataType;
 import ghidra.program.model.data.DataType;
-import ghidra.util.exception.AssertException;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
@@ -36,12 +34,14 @@ public class MultiphaseDataTypeResolver {
 
 	private RecordStack todoStack;
 	private RecordStack resolveStack;
+	private Set<RecordNumber> stalledRecords;
 
 	public MultiphaseDataTypeResolver(DefaultPdbApplicator applicator) {
 		this.applicator = applicator;
 		this.pdb = applicator.getPdb();
 		todoStack = new RecordStack();
 		resolveStack = new RecordStack();
+		stalledRecords = new HashSet<>();
 	}
 
 	/**
@@ -75,15 +75,20 @@ public class MultiphaseDataTypeResolver {
 				(MsDataTypeApplier) applicator.getTypeApplier(recordToProcess);
 			AbstractMsType msType = pdb.getTypeRecord(recordToProcess);
 			// If processing is done, then pop from todoStack and put onto resolveStack.
-			//  If not completed, the do not remove from todoStack.
-			if (dataTypeApplier.apply(msType)) {
-				if (todoStack.peek() != recordToProcess) {
-					throw new AssertException("Top of stack violation");
+			// If not completed, then do not remove from todoStack. If apply() fails without
+			// pushing dependencies on top of recordToProcess, the record is marked stalled
+			// and popped so it doesn't livelock.
+			boolean passed = dataTypeApplier.apply(msType);
+			if (todoStack.peek() == recordToProcess) {
+				if (passed) {
+					resolveStack.push(recordToProcess);
+				}
+				else {
+					stalledRecords.add(recordToProcess);
+					applicator.appendLogMsg("PDB MultiphaseDataTypeResolver: stalled on " +
+						"unschedulable dependency at record " + recordToProcess);
 				}
 				todoStack.pop();
-				resolveStack.push(recordToProcess);
-				// only update when popped; 1st of 2 monitor updates;  monitor count was
-				//  initialized in DefaultPdbApplicator.processAndResolveDataTypesSequentially()
 				monitor.incrementProgress(1);
 			}
 		}
@@ -118,8 +123,11 @@ public class MultiphaseDataTypeResolver {
 	 * @param recordNumber the record number to be scheduled
 	 */
 	void scheduleTodo(RecordNumber recordNumber) {
+		if (stalledRecords.contains(recordNumber)) {
+			return;
+		}
 		MsTypeApplier applier = applicator.getTypeApplier(recordNumber);
-		if (!(applier instanceof MsDataTypeApplier dataTypeApplier)) {
+		if (!(applier instanceof MsDataTypeApplier)) {
 			// Return without scheduling... only want to schedule records that have a legitimate
 			//  data type to store
 			return;
