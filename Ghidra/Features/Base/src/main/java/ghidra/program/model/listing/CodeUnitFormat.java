@@ -37,7 +37,6 @@ public class CodeUnitFormat {
 	protected static final String PLUS = "+";
 	protected static final String UNDERSCORE = "_";
 
-	//public static String EXTENDED_REFERENCE_DELIMITER_UNICODE = Character.toString((char)0x2192); // symbolic arrow
 	public static String EXTENDED_REFERENCE_DELIMITER = "=>";
 	public static String EXTENDED_INDIRECT_REFERENCE_DELIMITER = "->";
 
@@ -113,19 +112,22 @@ public class CodeUnitFormat {
 
 		StringBuilder stringBuffer = new StringBuilder(getMnemonicRepresentation(cu));
 		if (cu instanceof Instruction) {
+			// Note: this code matches PsuedoInstruction.toString()
 			Instruction instr = (Instruction) cu;
 			int n = instr.getNumOperands();
+			String sep = instr.getSeparator(0);
+			if (sep != null || n != 0) {
+				stringBuffer.append(' ');
+			}
+			if (sep != null) {
+				stringBuffer.append(sep);
+			}
 			for (int i = 0; i < n; i++) {
-				if (i == 0) {
-					stringBuffer.append(" ");
-				}
-				else {
-					String separator = instr.getSeparator(i);
-					if (separator != null && separator.length() != 0) {
-						stringBuffer.append(separator);
-					}
-				}
 				stringBuffer.append(getOperandRepresentationString(cu, i));
+				sep = instr.getSeparator(i + 1);
+				if (sep != null) {
+					stringBuffer.append(sep);
+				}
 			}
 		}
 		else {
@@ -168,14 +170,6 @@ public class CodeUnitFormat {
 		return stringBuffer.toString();
 	}
 
-	/**
-	 * Returns a formatted string representation of the specified code unit
-	 * operand.
-	 * 
-	 * @param cu code unit
-	 * @param opIndex
-	 * @return formatted code unit representation
-	 */
 	public String getOperandRepresentationString(CodeUnit cu, int opIndex) {
 		OperandRepresentationList list = getOperandRepresentationList(cu, opIndex);
 		if (list == null) {
@@ -195,14 +189,9 @@ public class CodeUnitFormat {
 	 *
 	 * @param cu code unit
 	 * @param opIndex operand index
-	 * @return list of representation objects or null for an unsupported
-	 *         language.
+	 * @return list of representation objects or null for an unsupported language.
 	 */
 	public OperandRepresentationList getOperandRepresentationList(CodeUnit cu, int opIndex) {
-
-// TODO: Is locking required ??
-
-// TODO: Concurrent modification handling needed ??
 
 		if (cu instanceof Data) {
 			if (opIndex == 0) {
@@ -224,7 +213,7 @@ public class CodeUnitFormat {
 		if (representationList == null) {
 			return new OperandRepresentationList("<BAD-Instruction>");
 		}
-		HashMap<Register, Integer> regIndexMap = getRegisterIndexMap(representationList);
+		Map<Register, Integer> regIndexMap = getRegisterIndexMap(representationList);
 
 		Address address = instr.getMinAddress();
 		Function func = instr.getProgram().getFunctionManager().getFunctionContaining(address);
@@ -268,22 +257,9 @@ public class CodeUnitFormat {
 		return new OperandRepresentationList(representationList, primaryRef != null);
 	}
 
-	/**
-	 * Perform register markup with explicit and implied register variable
-	 * reference.
-	 * 
-	 * @param inst instruction
-	 * @param opIndex
-	 * @param func function containing instruction
-	 * @param primaryRef primary reference or null
-	 * @param referencedVariable option variable referenced by primaryRef
-	 * @param regIndexMap register index map
-	 * @param representationList
-	 * @return true if primaryRef was included in register mark-up
-	 */
 	private boolean performRegisterMarkup(Instruction instr, int opIndex, Function func,
 			Reference primaryRef, Variable referencedVariable,
-			HashMap<Register, Integer> regIndexMap, List<Object> representationList) {
+			Map<Register, Integer> regIndexMap, List<Object> representationList) {
 
 		if (func == null || !options.doRegVariableMarkup) {
 			return false;
@@ -297,7 +273,8 @@ public class CodeUnitFormat {
 		else {
 			// In the absence of a register reference, check for mnemonic write register reference
 			// This is how the decompiler establishes first use assignment of a new variable
-// TODO: Not sure if this will circumvent follow-on mark-up for non register variable reference
+
+			// Note: Not sure if this will circumvent follow-on mark-up for non register variable reference
 			ReferenceManager refMgr = program.getReferenceManager();
 			for (Reference ref : instr.getReferencesFrom()) {
 				if (ref.getOperandIndex() == Reference.MNEMONIC &&
@@ -306,7 +283,7 @@ public class CodeUnitFormat {
 					if (referencedVariable != null && referencedVariable.isRegisterVariable()) {
 						primaryRef = ref;
 						referencedRegister = referencedVariable.getRegister();
-// TODO: Should we allow primaryRef to live-on for additional markup ?
+						// Should we allow primaryRef to live-on for additional markup ?
 						break;
 					}
 				}
@@ -329,20 +306,24 @@ public class CodeUnitFormat {
 						.getReferencedVariable(instr.getMinAddress(), reg.getAddress(),
 							reg.getMinimumByteSize(), isRead);
 				if (regVar != null) {
-					// TODO: If register appears more than once, how can we distinguish read vs. write occurrence in operands
+
+					// If register appears more than once, how can we distinguish read vs. write 
+					// occurrence in operands??
 					if (isRead && isWritten(reg, instr) && !hasRegisterWriteReference(instr, reg) &&
 						operandIsOnlyReg) {
-						// If register both read and written and there are no write references for this instruction
-						// see if there is only one reference to choose from - if not we can't determine how to markup
+						// If register both read and written and there are no write references for 
+						// this instruction see if there is only one reference to choose from - if 
+						// not we can't determine how to markup
 						Variable regWriteVar = program.getFunctionManager()
 								.getReferencedVariable(instr.getMinAddress(), reg.getAddress(),
 									reg.getMinimumByteSize(), false);
 						if (regWriteVar != regVar) {
-							continue; // TODO: tough case - not which operand is read vs. write!
+							continue;
 						}
 					}
 
-					// if can't get just a register out of it, assume indirection for the VariableOffset
+					// if can't get just a register out of it, assume indirection for the 
+					// VariableOffset
 					long offset = 0;
 					if (operandIsOnlyReg) {
 						offset = regVar.getVariableStorage().getRegisterOffset(reg);
@@ -404,15 +385,8 @@ public class CodeUnitFormat {
 		return false;
 	}
 
-	/**
+	/*
 	 * If primaryRef is not already shown in other markup, add to end of operand
-	 * representation.
-	 * 
-	 * @param instr instruction
-	 * @param primaryRef primary reference or null
-	 * @param referencedVariable optional variable corresponding to primaryRef
-	 * @param representationList
-	 * @return true if primaryRef was included in extended mark-up
 	 */
 	private boolean performExtendedMarkup(Instruction instr, Reference primaryRef,
 			Variable referencedVariable, List<Object> representationList) {
@@ -444,18 +418,8 @@ public class CodeUnitFormat {
 		return true;
 	}
 
-	/**
-	 * Attempt to markup any or all addresses contained within the
-	 * representationList.
-	 * 
-	 * @param instr instruction
-	 * @param opIndex operand index
-	 * @param func function containing instruction
-	 * @param primaryRef primary reference
-	 * @param referencedVariable optional variable associated with reference
-	 * @param regIndexMap register index map
-	 * @param representationList
-	 * @return true if primaryRef was included in scalar mark-up
+	/*
+	 * Attempt to markup any or all addresses contained within the list
 	 */
 	private boolean performAddressMarkup(Instruction instr, int opIndex, Function func,
 			Reference primaryRef, List<Object> representationList) {
@@ -479,18 +443,8 @@ public class CodeUnitFormat {
 		return false;
 	}
 
-	/**
-	 * Attempt to markup any or all Scalars contained within the
-	 * representationList.
-	 * 
-	 * @param inst instruction
-	 * @param opIndex operand index
-	 * @param function function containing instruction
-	 * @param primaryRef primary reference
-	 * @param referencedVariable optional variable associated with reference
-	 * @param regIndexMap register index map
-	 * @param representations
-	 * @return true if primaryRef was included in scalar mark-up
+	/*
+	 * Attempt to markup any or all Scalars contained within the list.
 	 */
 	private boolean performScalarMarkup(Instruction inst, int opIndex, Function function,
 			Reference primaryRef, Variable referencedVariable, Map<Register, Integer> regIndexMap,
@@ -612,18 +566,6 @@ public class CodeUnitFormat {
 		return primaryRef == null;
 	}
 
-	/**
-	 * Markup scalar with implied register variable reference if one can be
-	 * determined.
-	 * 
-	 * @param instr instruction
-	 * @param func function containing instruction
-	 * @param scalarToReplace
-	 * @param scalarIndex index of scalarToReplace within representationList
-	 * @param associatedRegister register associated with scalarToReplace via an
-	 *            INT_ADD operation
-	 * @param representationList
-	 */
 	private boolean markupScalarWithImpliedRegisterVariable(Instruction instr, Function func,
 			Scalar scalarToReplace, int scalarIndex, Register associatedRegister,
 			List<Object> representationList) {
@@ -646,8 +588,6 @@ public class CodeUnitFormat {
 			return false;
 		}
 
-		// TODO: SCR 8400 - prevent this type of markup unless variable is a composite pointer
-		// with positive offset within the bounds of the a single composite instance
 		DataType dt = removeTypeDefs(regVar.getDataType());
 		if (!(dt instanceof Pointer)) {
 			return false;
@@ -673,16 +613,6 @@ public class CodeUnitFormat {
 		return dt;
 	}
 
-	/**
-	 * Markup scalar with equate if an appropriate one is contained within the
-	 * specified equates list
-	 * 
-	 * @param scalarToReplace
-	 * @param scalarIndex index of scalarToReplace within representationList
-	 * @param equates equates for the current code unit operand
-	 * @param representationList
-	 * @return true if scalar was replaced by equate
-	 */
 	private boolean markupScalarWithEquate(Scalar scalarToReplace, int scalarIndex,
 			List<Equate> equates, List<Object> representationList) {
 		if (!equates.isEmpty()) {
@@ -696,15 +626,6 @@ public class CodeUnitFormat {
 		return false;
 	}
 
-	/**
-	 *
-	 * @param instr
-	 * @param scalarToReplace
-	 * @param scalarIndex index of scalarToReplace within representationList
-	 * @param primaryRef primary reference
-	 * @param representationList
-	 * @return true if primaryRef was included in scalar mark-up
-	 */
 	private boolean markupScalarWithMemoryReference(Instruction instr, Scalar scalarToReplace,
 			int scalarIndex, Reference primaryRef, List<Object> representationList) {
 		if (primaryRef != null && primaryRef.isMemoryReference()) {
@@ -719,16 +640,6 @@ public class CodeUnitFormat {
 		return false;
 	}
 
-	/**
-	 * Markup scalar with stack variable/reference
-	 * 
-	 * @param scalarToReplace
-	 * @param scalarIndex index of scalarToReplace within representationList
-	 * @param primaryRef stack reference
-	 * @param referencedVariable referenced variable or null
-	 * @param representationList
-	 * @return true if primaryRef was included in scalar mark-up
-	 */
 	private boolean markupScalarWithStackReference(Scalar scalarToReplace, int scalarIndex,
 			Reference primaryRef, Variable referencedVariable, List<Object> representationList) {
 		if (options.doStackVariableMarkup) {
@@ -740,16 +651,6 @@ public class CodeUnitFormat {
 		return false;
 	}
 
-	/**
-	 * Markup scalar with register variable
-	 * 
-	 * @param scalarToReplace
-	 * @param scalarIndex index of scalarToReplace within representationList
-	 * @param primaryReference primary reference
-	 * @param referencedVariable referenced register variable (required)
-	 * @param representationList
-	 * @return true if primaryRef was included in scalar mark-up
-	 */
 	private boolean markupScalarWithReferencedRegisterVariable(Scalar scalarToReplace,
 			int scalarIndex, Reference primaryReference, Variable referencedVariable,
 			List<Object> representationList) {
@@ -762,15 +663,6 @@ public class CodeUnitFormat {
 		return false;
 	}
 
-	/**
-	 * Determine if the referencedVariable corresponds to the specified
-	 * register.
-	 * 
-	 * @param variable
-	 * @param register
-	 * @return true if variable is a RegisterVariable corresponding to the
-	 *         specified register.
-	 */
 	private boolean isRegisterAssociatedWithReferencedVariable(Variable variable,
 			Register register) {
 		if (variable == null || !variable.isRegisterVariable()) {
@@ -779,12 +671,9 @@ public class CodeUnitFormat {
 		return (register == variable.getRegister());
 	}
 
-	/**
+	/*
 	 * Build register index map based upon a raw operand representation list
 	 * where the index corresponds to the index within the list.
-	 * 
-	 * @param rawRepresentationList
-	 * @return register index map
 	 */
 	private HashMap<Register, Integer> getRegisterIndexMap(List<Object> rawRepresentationList) {
 		HashMap<Register, Integer> regIndexMap = new HashMap<>();
@@ -793,7 +682,8 @@ public class CodeUnitFormat {
 			Object obj = rawRepresentationList.get(i);
 			if (obj instanceof Register) {
 				// same register multiple times is an odd situation - not handled
-				// implementation assumes we will never ever see the same register 3 or more times in same operand
+				// implementation assumes we will never ever see the same register 3 or more times 
+				// in same operand
 				Register reg = (Register) obj;
 				if (regIndexMap.remove(reg) == null) {
 					regIndexMap.put(reg, i);
@@ -868,7 +758,7 @@ public class CodeUnitFormat {
 				}
 			}
 
-			// TODO: Check for "reasonable delta value", return null if bad value
+			// To Fix: Check for "reasonable delta value", return null if bad value
 			if (!scalarOperand) {
 				return null;
 			}
@@ -891,13 +781,6 @@ public class CodeUnitFormat {
 		return list;
 	}
 
-	/**
-	 * Determine if the specified register is read by the specified instruction.
-	 * 
-	 * @param register
-	 * @param instruction
-	 * @return true if register is read
-	 */
 	private boolean isRead(Register register, Instruction instruction) {
 		for (Object obj : instruction.getInputObjects()) {
 			if (obj == register) {
@@ -907,14 +790,6 @@ public class CodeUnitFormat {
 		return false;
 	}
 
-	/**
-	 * Determine if the specified register is written by the specified
-	 * instruction.
-	 * 
-	 * @param register
-	 * @param instruction
-	 * @return true if register is written
-	 */
 	private boolean isWritten(Register register, Instruction instruction) {
 		for (Object obj : instruction.getResultObjects()) {
 			if (obj == register) {
@@ -976,7 +851,7 @@ public class CodeUnitFormat {
 	 * via an INT_ADD p-code operation. Eligible registers are must be contained
 	 * within the regIndexMap.
 	 * 
-	 * @param scalar
+	 * @param scalar the scalar
 	 * @param regIndexMap registers appearing in operand representation
 	 * @param pcode operand p-code
 	 * @return associated register, or null if not found
@@ -1004,13 +879,6 @@ public class CodeUnitFormat {
 		return null;
 	}
 
-	/**
-	 * Search list of equates for scalar value match.
-	 * 
-	 * @param scalar
-	 * @param equates list of equates
-	 * @return equate which matches scalar value or null if not found.
-	 */
 	private Equate findEquate(Scalar scalar, List<Equate> equates) {
 		for (Equate equate : equates) {
 			if (equate.getValue() == scalar.getSignedValue() ||
@@ -1148,17 +1016,9 @@ public class CodeUnitFormat {
 		return null;
 	}
 
-	/**
-	 * Returns a marked-up representation of the reference destination.
-	 * 
-	 * @param fromCodeUnit
-	 * @param ref
-	 * @return destination as a string or null if a suitable string could not be
-	 *         produced.
-	 */
 	public String getReferenceRepresentationString(CodeUnit fromCodeUnit, Reference ref) {
-		// NOTE: The isRead param is false since it really only pertains to register references which should
-		// generally only correspond to writes
+		// NOTE: The isRead param is false since it really only pertains to register references 
+		// which should generally only correspond to writes
 		Variable refVar = fromCodeUnit.getProgram()
 				.getFunctionManager()
 				.getReferencedVariable(fromCodeUnit.getMinAddress(), ref.getToAddress(), 0, false);
@@ -1166,19 +1026,6 @@ public class CodeUnitFormat {
 		return repObj != null ? repObj.toString() : null;
 	}
 
-	/**
-	 * Get a representation object corresponding to the specified reference.
-	 * Format options are considered when generating label.
-	 * 
-	 * @param cu
-	 * @param ref
-	 * @param var variable which corresponds to reference or null
-	 * @param showIndirectValue if true, indirect memory references which refer
-	 *            to a pointer will get an additional "=value" appended where
-	 *            value corresponds to data pointed to by the referenced
-	 *            pointer.
-	 * @return reference representation object
-	 */
 	private Object getReferenceRepresentation(CodeUnit cu, Reference ref, Variable var) {
 		if (ref == null) {
 			return null;
@@ -1542,9 +1389,8 @@ public class CodeUnitFormat {
 //==================================================================================================
 
 	/**
-	 * A simple class to find the scalars and addresses in the operand
-	 * representation list and to keep track of whether to process a scalar with
-	 * a zero value.
+	 * A simple class to find the scalars and addresses in the operand representation list and to 
+	 * keep track of whether to process a scalar with a zero value.
 	 */
 	private class InstructionScalarInfo {
 
