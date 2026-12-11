@@ -22,6 +22,14 @@ use std::cmp::{min, Ordering};
 /// (`:368`) and dispatched on read (`:413-424`):
 /// `0 = BitMapped`, `1 = ByteMapped`, `2 = Buffer`, `3 = Uninitialized`,
 /// `4 = FileBytes`. Changing one side requires changing the other.
+///
+/// Value `5` (`Unrouted`) is the one exception: it is never persisted to the
+/// `V3_SUB_TYPE_COL`, it exists only on the wire. The image must tile the
+/// block without a gap, so a sub-block that can name no chain window (the
+/// `FileBytes` layer was written, so only the layered chain holds the truth)
+/// still needs one entry — but `Unrouted` makes the kernel refuse that entry
+/// (`-12`) and keep it out of the initialized projection instead of lending
+/// its true kind a forged window at chain offset 0 (J-M3).
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SubKind {
@@ -32,10 +40,21 @@ pub enum SubKind {
     ByteMapped = 1,
     /// Bytes live in the block's own integer-address-space buffer chain.
     Buffer = 2,
-    /// Reads return zero bytes; nothing is stored.
+    /// Reads return zero bytes; nothing is stored. That is the kernel's
+    /// storage-layer semantics only: the Java shell never routes an
+    /// uninitialized span to the kernel (`MemoryBlockDB.canRouteToNative`)
+    /// and instead throws `MemoryAccessException` at its API surface
+    /// (`UninitializedSubMemoryBlock`). The throw is shell policy and stays
+    /// in the shell (DA74) — 2026-12-11 B3 adjudication.
     Uninitialized = 3,
     /// Bytes live in a `FileBytes` overlay chain.
     FileBytes = 4,
+    /// The sub-block could name no chain window at all, so the shell tiles
+    /// the image with this marker (chain id `-1`). The kernel never serves
+    /// it (`-12`) and never projects it: the entry exists only to keep the
+    /// layout contiguous, never to answer a byte. Wire-only (see the enum
+    /// docs); the Java mirror is `NativeMemoryView.SUB_KIND_UNROUTED`.
+    Unrouted = 5,
 }
 
 impl SubKind {
@@ -48,6 +67,7 @@ impl SubKind {
             2 => Some(SubKind::Buffer),
             3 => Some(SubKind::Uninitialized),
             4 => Some(SubKind::FileBytes),
+            5 => Some(SubKind::Unrouted),
             _ => None,
         }
     }
@@ -320,7 +340,8 @@ mod tests {
         assert_eq!(SubKind::from_u8(2), Some(SubKind::Buffer));
         assert_eq!(SubKind::from_u8(3), Some(SubKind::Uninitialized));
         assert_eq!(SubKind::from_u8(4), Some(SubKind::FileBytes));
-        assert_eq!(SubKind::from_u8(5), None);
+        assert_eq!(SubKind::from_u8(5), Some(SubKind::Unrouted));
+        assert_eq!(SubKind::from_u8(6), None);
         assert_eq!(SubKind::from_u8(u8::MAX), None);
     }
 

@@ -743,6 +743,14 @@ fn plan_spans(
             block_id, offset, span.kind
         )));
     }
+    if spans.iter().any(|span| span.kind == SubKind::Unrouted) {
+        return Err(not_in_block(&format!(
+            "block {} offset {} is an unrouted sub-block: the shell could name no \
+             chain window for it, so this entry only tiles the image and the kernel \
+             must never answer its bytes",
+            block_id, offset
+        )));
+    }
     if let Some(closed) = store.unavailable.get(&block_id).and_then(|ids| {
         spans.iter().find(|span| {
             matches!(span.kind, SubKind::Buffer | SubKind::FileBytes)
@@ -778,12 +786,23 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
 /// with the spans that store nothing refused here so the writer never has to
 /// create the storage a block is missing.
 ///
-/// `Uninitialized` bytes are the one refusal that is a *policy* rather than a
+/// `Uninitialized` bytes are one refusal that is a *policy* rather than a
 /// limit: writing them would mean giving the block a chain, which is a
 /// structural change the Java shell owns (`MemoryMapDB` allocates the buffer
 /// and rewrites the sub-block table). Writing zero bytes into the hole is not
 /// the same thing as the block becoming backed, so refusing is the honest
 /// answer instead of a silent no-op.
+///
+/// `FileBytes` bytes are the second policy refusal, and the reason is the
+/// mirror image: the image names the segment's *original* chain, because that
+/// is the chain the read path serves from, but the Java shell writes every
+/// `FileBytes` byte into the segment's *layered* chain and leaves the original
+/// untouched (`FileBytes.putByte/putBytes`). A write that followed the image
+/// would overwrite the original chain — silently diverging from what Java
+/// reads back through the layered chain. The kernel has no layered chain to
+/// write to (the image carries one chain id per span), so `-12` is the honest
+/// answer until a caller can mirror both chains; writing the wrong layer is
+/// corrupt data, refusing is a gap the caller falls back across.
 fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
     let spans = plan_spans(bm, block_id, offset, len, false)?;
     if let Some(span) = spans
@@ -796,15 +815,27 @@ fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>
             block_id, offset, span.len
         )));
     }
+    if let Some(span) = spans
+        .iter()
+        .find(|span| span.kind == SubKind::FileBytes)
+    {
+        return Err(not_in_block(&format!(
+            "block {} offset {} is a file-bytes segment for {} byte(s); its image \
+             names the original chain, but the shell writes that segment to its \
+             layered chain, so writing through this image would corrupt the \
+             original bytes",
+            block_id, offset, span.len
+        )));
+    }
     Ok(spans)
 }
 
 /// Write `src` into `spans`, in block order.
 ///
 /// The mirror of [`write_spans`]: each span goes to its own chain at its own
-/// chain offset, so a write that straddles a seam lands in two chains and a
-/// `FileBytes` segment is written at `chain_base + offset` without the caller
-/// knowing where the segment's window starts.
+/// chain offset, so a write that straddles a seam lands in two chains. No
+/// `FileBytes` span reaches here ([`plan_write`] refuses it): the seam a write
+/// can cross is between `Buffer` spans of one block.
 ///
 /// A chain that refuses is `-13`, the same story the reader tells: the bytes
 /// are this block's, native just cannot reach them right now. Spans before the
@@ -854,10 +885,12 @@ fn put_spans(bm: u64, spans: &[Span], src: &[u8]) -> Result<(), i32> {
 /// a write past the block end stores the tail that fits and returns that count;
 /// a read of the same range returns what was stored.
 ///
-/// Two spans are refused rather than written, for the reasons the read path
-/// gives: `Uninitialized` bytes have no chain to write (`-12`), and
-/// `BitMapped`/`ByteMapped` bytes belong to another block (`-12`). `-13` means
-/// the chain could not be opened or written right now.
+/// Three spans are refused rather than written: `Uninitialized` bytes have no
+/// chain to write (`-12`), `BitMapped`/`ByteMapped` bytes belong to another
+/// block (`-12`), and `FileBytes` bytes would land in the original chain the
+/// read image names instead of the layered chain the shell writes (`-12`,
+/// see [`plan_write`]). `-13` means the chain could not be opened or written
+/// right now.
 ///
 /// `src` must be either NULL with `len == 0`, or point at `len` readable bytes;
 /// both are checked before any slice is formed. Unlike the read path there is
@@ -936,8 +969,10 @@ fn put_into_checked(bm: u64, block_id: i32, offset: i64, src: *const u8, len: i6
 /// segment's `chain_base`, so the only difference between the two kinds is which
 /// chain they name and where inside it the window starts.
 /// `Uninitialized` is filled with zeros, which is its actual content rather than
-/// a placeholder for something missing. The mapped kinds never reach here:
-/// [`plan_read`] refuses them.
+/// a placeholder for something missing — at the kernel storage layer. The Java
+/// shell never routes such a span here (`canRouteToNative`) and throws
+/// `MemoryAccessException` instead; that policy stays in the shell (DA74).
+/// The mapped kinds never reach here: [`plan_read`] refuses them.
 ///
 /// A chain that cannot be read — gone, expired, or the manager itself refused the
 /// call — is `-13`, never `-12`: the bytes belong to this block, native just
@@ -985,8 +1020,8 @@ fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
                 }
             }
             SubKind::Uninitialized => dst[position..end].fill(0),
-            SubKind::BitMapped | SubKind::ByteMapped => {
-                unreachable!("plan_read refuses mapped spans")
+            SubKind::BitMapped | SubKind::ByteMapped | SubKind::Unrouted => {
+                unreachable!("plan_read refuses mapped and unrouted spans")
             }
         }
         position = end;
@@ -1226,26 +1261,29 @@ pub extern "C" fn gn_mem_set_span_keys(
         if count > 0 && keys as usize % std::mem::align_of::<GnMemSpanKey>() != 0 {
             return illegal_arg("misaligned span-key array");
         }
-        let raw: Vec<GnMemSpanKey> = if count == 0 {
-            Vec::new()
-        } else {
-            // Safety: checked non-NULL and aligned above, `count` bounded by
-            // the image-entry check below before the slice is trusted beyond
-            // copying; the caller promised `count` initialised values.
-            unsafe { slice::from_raw_parts(keys, count as usize) }.to_vec()
-        };
         let mut registry = stores();
         let store = match registry.get_mut(&bm) {
             Some(store) => store,
             None => return illegal_arg("block not attached"),
         };
-        let image = match store.images.get(&block_id) {
-            Some(image) => image,
+        let image_len = match store.images.get(&block_id) {
+            Some(image) => image.sub_blocks().len(),
             None => return illegal_arg("block not attached"),
         };
-        if raw.len() != image.sub_blocks().len() {
+        // The count is checked against the image BEFORE the caller's array is
+        // touched: `count` is caller-claimed, and copying first would read
+        // `count` entries out of an array that may hold fewer (R-M1).
+        if count as usize != image_len {
             return illegal_arg("span-key count does not match the block image");
         }
+        let raw: Vec<GnMemSpanKey> = if count == 0 {
+            Vec::new()
+        } else {
+            // Safety: non-NULL and aligned (checked above), and `count` now
+            // equals the attached image's entry count, so the copy stays
+            // within what the caller must have provided for this block.
+            unsafe { slice::from_raw_parts(keys, count as usize) }.to_vec()
+        };
         for key in &raw {
             if key.key_hi <= key.key_lo {
                 return illegal_arg("empty or reversed span-key range");
@@ -1644,6 +1682,22 @@ mod tests {
             GN_MEM_ILLEGAL_ARG,
             "count must match the image entry count"
         );
+        // R-M1 regression: an inflated `count` past the caller's real array
+        // must be refused by the image check BEFORE any byte is copied — the
+        // two-element array would be over-read if the copy came first. The
+        // image above has one entry, so count=2 against a 2-element backing
+        // store is legal as a slice but illegal as a claim; count=64 against
+        // this [empty;1] backing store is the out-of-bounds case proper.
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(h, ID1, empty.as_ptr(), 64) },
+            GN_MEM_ILLEGAL_ARG,
+            "an inflated count is refused without touching the caller's array"
+        );
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(h, ID1, empty.as_ptr(), u32::MAX) },
+            GN_MEM_ILLEGAL_ARG,
+            "a maximal count is refused the same way"
+        );
         assert_eq!(
             unsafe { gn_mem_set_span_keys(h, ID1, std::ptr::null(), 1) },
             GN_MEM_ILLEGAL_ARG
@@ -1784,7 +1838,9 @@ mod tests {
 
     /// Everything `decode_image` refuses is `-2`: a hole, an unknown kind, a
     /// negative count and an absurd count. The last one must be refused before
-    /// the array is read (the array here holds a single element).
+    /// the array is read (the array here holds a single element). Kind `5`
+    /// is not unknown any more — it is the wire-only `Unrouted` tile (J-M3);
+    /// kind `6` takes its place as the refusal probe.
     #[test]
     fn attach_rejects_bad_layouts_and_counts() {
         let h = fresh_handle();
@@ -1796,7 +1852,7 @@ mod tests {
             "a refused layout stores nothing"
         );
 
-        let unknown_kind = [sub(5, 7, 64, 0)];
+        let unknown_kind = [sub(6, 7, 64, 0)];
         assert_eq!(
             unsafe { gn_mem_attach(h, ID1, unknown_kind.as_ptr(), 1) },
             -2
@@ -1947,8 +2003,10 @@ mod tests {
         );
     }
 
-    /// `Uninitialized` bytes read as zeros — their real semantics, not a
-    /// fallback — and the returned count covers both spans.
+    /// `Uninitialized` bytes read as zeros — the kernel storage layer's real
+    /// semantics, not a fallback (the Java shell's throwing policy is not
+    /// exercised here; it never routes such a span to the kernel) — and the
+    /// returned count covers both spans.
     #[test]
     fn get_into_fills_uninitialized_with_zeros() {
         let h = fresh_handle();
@@ -2110,6 +2168,52 @@ mod tests {
         );
         assert_eq!(byte_mapped.0, [0xAA; 8]);
         assert_eq!(unsafe { gn_mem_file_bytes_hits(h) }, 0);
+    }
+
+    /// An unrouted entry only tiles the image: the kernel refuses it before
+    /// writing a byte and never counts it, while the routable half of the
+    /// same mixed image still serves. This is the J-M3 regression shape —
+    /// with the forged FileBytes window the old code pushed, the first read
+    /// of the unrouted half would have gone to whatever chain offset 0 held.
+    #[test]
+    fn unrouted_spans_are_refused_while_the_rest_of_the_image_serves() {
+        let h = fresh_handle();
+        let readable = chain_with(h, &[0x5Au8; 8]);
+        attach_image(
+            h,
+            ID1,
+            &[
+                sub(5 /* Unrouted */, -1, 8, 0),
+                sub(2 /* Buffer */, readable, 8, 8),
+            ],
+        );
+        let mut first = Dst([0xAAu8; 8]);
+        assert_aligned(&first);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 0, first.0.as_mut_ptr(), 8) },
+            -12,
+            "an Unrouted span is refused: it names no chain window at all"
+        );
+        assert!(
+            last_error().contains("unrouted"),
+            "the refusal must name the unrouted entry: {}",
+            last_error()
+        );
+        assert_eq!(first.0, [0xAA; 8], "the refusal writes nothing");
+        assert_eq!(
+            unsafe { gn_mem_file_bytes_hits(h) },
+            0,
+            "an Unrouted span is not a FileBytes hit and must not be counted"
+        );
+
+        let mut second = Dst([0xAAu8; 8]);
+        assert_aligned(&second);
+        assert_eq!(
+            unsafe { gn_mem_get_into(h, ID1, 8, second.0.as_mut_ptr(), 8) },
+            8,
+            "the Buffer half of the same image still serves"
+        );
+        assert_eq!(second.0, [0x5A; 8]);
     }
 
     /// Every argument refusal is `-2` (and writes nothing), an unattached block
@@ -2416,8 +2520,9 @@ mod tests {
     }
 
     /// An `Uninitialized` span and a `FileBytes` span in one request are both
-    /// served: zeros for the first, the layer's own bytes for the second, and the
-    /// counter moves by the `FileBytes` part only.
+    /// served: zeros for the first (kernel storage-layer semantics; the Java
+    /// shell never routes such a span here), the layer's own bytes for the
+    /// second, and the counter moves by the `FileBytes` part only.
     #[test]
     fn uninitialized_then_file_bytes_serves_zeros_then_bytes() {
         let h = fresh_handle();
@@ -2520,20 +2625,30 @@ mod tests {
         assert_eq!(&dst.0[..4], &src[2..], "the high chain holds the second half");
     }
 
-    /// A `FileBytes` sub-block is written at its `chain_base`: the segment's
-    /// first byte is chain offset 8, so a write at block offset 1 lands at chain
-    /// offset 9 — visible through `gn_chained_get`, not just through the
-    /// resolver both sides share.
+    /// A `FileBytes` sub-block write is refused `-12`: the image names the
+    /// segment's original chain (the chain the read path serves from), but the
+    /// Java shell writes every `FileBytes` byte into the segment's layered
+    /// chain. Writing through this image would overwrite the original bytes
+    /// and silently diverge from what Java reads back, so the refusal — like
+    /// the `Uninitialized` one — is the honest answer until a caller can
+    /// mirror both chains. Verified through `gn_chained_get` on the original
+    /// chain itself: the refusal must leave every byte untouched.
     #[test]
-    fn put_into_rebases_a_file_bytes_segment_onto_its_chain_base() {
+    fn put_into_refuses_file_bytes_bytes() {
         let bm = fresh_handle();
         let original = chain_with(bm, &[0u8; 32]);
         attach_image(bm, ID1, &[sub_at(4, original, 4, 0, 8)]);
 
         let src = [0x09u8, 0x08, 0x07];
+        let code = unsafe { gn_mem_put_into(bm, ID1, 1, src.as_ptr(), 3) };
         assert_eq!(
-            unsafe { gn_mem_put_into(bm, ID1, 1, src.as_ptr(), 3) },
-            3
+            code, -12,
+            "a file-bytes range is not writable through the read image"
+        );
+        let message = last_error();
+        assert!(
+            message.contains("file-bytes") && message.contains("layered chain"),
+            "the refusal must say why: {message}"
         );
 
         let mut chain = [0u8; 32];
@@ -2542,15 +2657,9 @@ mod tests {
             GN_OK
         );
         assert_eq!(
-            &chain[9..12],
-            &src,
-            "the write landed at chain_base + the requested offset"
-        );
-        assert_eq!(&chain[..9], &[0u8; 9], "nothing before the segment moved");
-        assert_eq!(
-            &chain[12..],
-            &[0u8; 20],
-            "nothing after the segment moved"
+            &chain,
+            &[0u8; 32],
+            "the refused write stored nothing in the original chain"
         );
     }
 

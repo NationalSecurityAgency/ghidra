@@ -99,10 +99,11 @@ public final class MemSliceOracle {
 		private final long nativeServedReads;
 		private final long nativeServedBytes;
 		private final long fallbackWarnings;
+		private final long fileBytesSkipped;
 
 		private Result(String json, int blockCount, long totalBytes, long bytesRead,
 				int unreadableBlocks, boolean nativeSwitchOn, long nativeServedReads,
-				long nativeServedBytes, long fallbackWarnings) {
+				long nativeServedBytes, long fallbackWarnings, long fileBytesSkipped) {
 			this.json = json;
 			this.blockCount = blockCount;
 			this.totalBytes = totalBytes;
@@ -112,6 +113,7 @@ public final class MemSliceOracle {
 			this.nativeServedReads = nativeServedReads;
 			this.nativeServedBytes = nativeServedBytes;
 			this.fallbackWarnings = fallbackWarnings;
+			this.fileBytesSkipped = fileBytesSkipped;
 		}
 
 		/**
@@ -201,6 +203,20 @@ public final class MemSliceOracle {
 		public long getFallbackWarnings() {
 			return fallbackWarnings;
 		}
+
+		/**
+		 * Returns how many reads stayed in Java during this export because they touch a
+		 * file-bytes span whose layers have been written to, counted apart from the fallback
+		 * warnings because that gap is expected rather than a fault.
+		 * <p>
+		 * Kept out of the JSON like the other routing counts.  A switch-on release run has to
+		 * report 0 here as well: the gate is nativeBytes == bytesRead, and any non-zero value
+		 * means part of the export silently stayed in Java.
+		 * @return the number of reads kept in Java because a file-bytes span was written to
+		 */
+		public long getFileBytesSkipped() {
+			return fileBytesSkipped;
+		}
 	}
 
 	/**
@@ -212,6 +228,7 @@ public final class MemSliceOracle {
 		long nativeReadsBefore = MemoryBlockDB.getNativeServedReads();
 		long nativeBytesBefore = MemoryBlockDB.getNativeServedBytes();
 		long fallbackBefore = MemoryMapDB.getMemFallbackWarnings();
+		long fileBytesSkippedBefore = MemoryBlockDB.getFileBytesSkipped();
 		StringBuilder json = new StringBuilder(4096);
 		json.append("{\"schema\":");
 		appendString(json, SCHEMA);
@@ -242,7 +259,8 @@ public final class MemSliceOracle {
 			unreadable, isNativeSwitchOn(memory),
 			MemoryBlockDB.getNativeServedReads() - nativeReadsBefore,
 			MemoryBlockDB.getNativeServedBytes() - nativeBytesBefore,
-			MemoryMapDB.getMemFallbackWarnings() - fallbackBefore);
+			MemoryMapDB.getMemFallbackWarnings() - fallbackBefore,
+			MemoryBlockDB.getFileBytesSkipped() - fileBytesSkippedBefore);
 	}
 
 	/**

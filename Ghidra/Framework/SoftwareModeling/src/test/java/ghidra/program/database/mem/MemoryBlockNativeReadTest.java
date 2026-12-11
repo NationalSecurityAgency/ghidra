@@ -295,6 +295,20 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertEquals("no FileBytes byte may reach the kernel", hitsAfterGap,
 			view.fileBytesHits(mgr));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+
+		// J-M3: the image pushed for the buffer read tiles the part beyond the buffer span
+		// (here the FileBytes half) with an unrouted marker, so the initialized projection
+		// carries only the buffer half: a forged FileBytes window would have leaked the
+		// unroutable half into LS-2.
+		List<NativeMemoryView.InitSegment> joinedSegments = new ArrayList<>();
+		for (NativeMemoryView.InitSegment segment : view.initializedSegments(mgr)) {
+			if (segment.blockId() == blockId(joined)) {
+				joinedSegments.add(segment);
+			}
+		}
+		assertEquals("only the routable buffer half may enter the projection", 1,
+			joinedSegments.size());
+		assertEquals(16L, joinedSegments.get(0).offHi() - joinedSegments.get(0).offLo());
 	}
 
 	/**
@@ -341,6 +355,18 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 			// expected
 		}
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+
+		// J-M3: the image pushed for the buffer read tiles the FileBytes half with an
+		// unrouted marker and the uninitialized span is never projected, so only the
+		// buffer span's 8 bytes enter the initialized projection.
+		List<NativeMemoryView.InitSegment> mixedSegments = new ArrayList<>();
+		for (NativeMemoryView.InitSegment segment : view.initializedSegments(mgr)) {
+			if (segment.blockId() == blockId(mixed)) {
+				mixedSegments.add(segment);
+			}
+		}
+		assertEquals("only the buffer span may enter the projection", 1, mixedSegments.size());
+		assertEquals(8L, mixedSegments.get(0).offHi() - mixedSegments.get(0).offLo());
 	}
 
 	/**

@@ -105,9 +105,9 @@ public final class NativeMemoryView {
 	/** An argument is illegal: null array, refused layout, unattached block. */
 	public static final int GN_MEM_ILLEGAL_ARG = -2;
 	/**
-	 * The request is not served by this path: it touches a mapped sub-block, or a
-	 * segment deeper than a {@code ChainedBuffer} offset can address (2 GiB). Java reads
-	 * those ranges on its own path.
+	 * The request is not served by this path: it touches a mapped sub-block, an
+	 * unrouted tile, or a segment deeper than a {@code ChainedBuffer} offset can
+	 * address (2 GiB). Java reads those ranges on its own path.
 	 */
 	public static final int GN_MEM_NOT_IN_BLOCK = -12;
 	/**
@@ -118,6 +118,19 @@ public final class NativeMemoryView {
 	public static final int GN_MEM_UNAVAILABLE = -13;
 	/** The kernel panicked, or the downcall did not reach it. */
 	public static final int GN_MEM_INTERNAL = -101;
+
+	/**
+	 * Sub-block kind for a span the shell could name no chain window for (a
+	 * {@code FileBytes} sub-block whose storage layers were written, so only
+	 * the layered chain holds the truth). The image must tile the block, so
+	 * the span still occupies one entry — but with this kind the kernel
+	 * refuses it with {@link #GN_MEM_NOT_IN_BLOCK} and keeps it out of the
+	 * initialized projection, instead of lending the true kind a forged
+	 * window at chain offset 0 (J-M3). Wire-only: never persisted to the
+	 * sub-block type column (the persisted values stay 0..4). Mirrors
+	 * {@code SubKind::Unrouted} in the kernel.
+	 */
+	public static final int SUB_KIND_UNROUTED = 5;
 
 	/** Size of one {@code GnMemSub} as it crosses the ABI. */
 	static final int SUB_BYTES = 32;
@@ -166,6 +179,7 @@ public final class NativeMemoryView {
 	private final MethodHandle memReload;
 	private final MethodHandle memDetach;
 	private final MethodHandle memGetInto;
+	private final MethodHandle memPutInto;
 	private final MethodHandle memFileBytesHits;
 	private final MethodHandle memSetBlockAddr;
 	private final MethodHandle memSetSpanKeys;
@@ -190,6 +204,9 @@ public final class NativeMemoryView {
 		this.memDetach = NativeDll.bind(symbols, "gn_mem_detach", FunctionDescriptor.of(
 			ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
 		this.memGetInto = NativeDll.bind(symbols, "gn_mem_get_into", FunctionDescriptor.of(
+			ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
+			ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+		this.memPutInto = NativeDll.bind(symbols, "gn_mem_put_into", FunctionDescriptor.of(
 			ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
 			ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
 		this.memFileBytesHits = NativeDll.bind(symbols, "gn_mem_file_bytes_hits",
@@ -288,7 +305,8 @@ public final class NativeMemoryView {
 	/**
 	 * One sub-block as it crosses the ABI, i.e. one {@code GnMemSub}.
 	 * @param kind persisted sub-block type: {@code 0} BitMapped, {@code 1} ByteMapped,
-	 *   {@code 2} Buffer, {@code 3} Uninitialized, {@code 4} FileBytes
+	 *   {@code 2} Buffer, {@code 3} Uninitialized, {@code 4} FileBytes, or {@code 5}
+	 *   ({@link #SUB_KIND_UNROUTED}) for a span with no chain window
 	 * @param chainId first node id of the {@code ChainedBuffer} that serves the span, or
 	 *   {@code -1} for a span that has no chain
 	 * @param byteLen span length in bytes, positive
@@ -476,6 +494,90 @@ public final class NativeMemoryView {
 		}
 		catch (IllegalStateException e) {
 			Msg.debug(NativeMemoryView.class, "gn_mem_get_into failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Write {@code len} bytes from {@code src} at {@code srcOff} into the block-relative
+	 * {@code offset}, resolving the sub-block spans in the kernel.  This is the write
+	 * mirror of {@link #getInto}: the block end clamps silently, a write that straddles
+	 * a seam lands in each span's own chain, and a span the kernel must not write
+	 * ({@code FileBytes}, {@code Uninitialized}, mapped) is refused with
+	 * {@link #GN_MEM_NOT_IN_BLOCK} before anything is stored — the kernel remembers one
+	 * chain per span, and for {@code FileBytes} bytes that chain is the original rather
+	 * than the layered one the shell writes, so refusing is the only honest answer
+	 * until the image can name both chains (T5).
+	 * @param manager native manager handle
+	 * @param blockId Java memory-block id
+	 * @param offset block-relative offset of the first byte
+	 * @param src source array
+	 * @param srcOff index in {@code src} to start at
+	 * @param len number of bytes asked for
+	 * @return the number of bytes stored, or a negative mem code
+	 */
+	public int putInto(long manager, int blockId, long offset, byte[] src, int srcOff, int len) {
+		if (srcOff < 0 || len < 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		if (len == 0) {
+			// Same shape as the getInto zero arm: no plane, no dereference, but the call
+			// still runs so the kernel's handle and block gates decide the answer.
+			return zeroLengthPut(manager, blockId, offset);
+		}
+		if (src == null || srcOff > src.length || len > src.length - srcOff) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		try {
+			MemorySegment in = scratch().outAtLeast(len);
+			MemorySegment.copy(MemorySegment.ofArray(src), srcOff, in, 0L, len);
+			long count = callPutInto(manager, blockId, offset, in, len);
+			if (count < 0) {
+				failFromKernel((int) count);
+				return (int) count;
+			}
+			if (count > len) {
+				// A count past the request would be a contract violation; refuse instead
+				// of trusting it. Nothing was copied back, so the caller's byte[] is intact.
+				Msg.debug(NativeMemoryView.class, "gn_mem_put_into returned " + count +
+					" bytes for a request of " + len);
+				failLocally(GN_MEM_INTERNAL);
+				return GN_MEM_INTERNAL;
+			}
+			succeed();
+			return (int) count;
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_put_into failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * The {@code len == 0} arm of {@link #putInto}: no plane is allocated and the source is
+	 * never dereferenced, but the call is still made so the kernel's handle and block gates
+	 * decide the answer.
+	 * @param manager native manager handle
+	 * @param blockId Java block id
+	 * @param offset block-relative offset of the (empty) range
+	 * @return {@code 0}, or the kernel's code when the handle or the block is refused
+	 */
+	private int zeroLengthPut(long manager, int blockId, long offset) {
+		try {
+			long count = callPutInto(manager, blockId, offset, MemorySegment.NULL, 0L);
+			if (count < 0) {
+				failFromKernel((int) count);
+				return (int) count;
+			}
+			succeed();
+			return 0;
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_put_into failed: " + e);
 			failLocally(GN_MEM_INTERNAL);
 			return GN_MEM_INTERNAL;
 		}
@@ -870,6 +972,15 @@ public final class NativeMemoryView {
 		}
 		catch (Throwable t) {
 			throw new IllegalStateException("gn_mem_get_into: " + t, t);
+		}
+	}
+
+	private long callPutInto(long manager, int blockId, long offset, MemorySegment in, long len) {
+		try {
+			return (long) memPutInto.invokeExact(manager, blockId, offset, in, len);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_put_into: " + t, t);
 		}
 	}
 

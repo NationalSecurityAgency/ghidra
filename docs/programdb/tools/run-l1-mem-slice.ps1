@@ -124,9 +124,19 @@ $oldOptions = $env:GHIDRA_JAVA_OPTIONS
 $hadOptions = Test-Path Env:\GHIDRA_JAVA_OPTIONS
 $summary = [ordered]@{}
 try {
-    Copy-Item -LiteralPath $wtJar -Destination $mainJar -Force
-    Copy-Item -LiteralPath $wtModelingJar -Destination $mainModelingJar -Force
-    Copy-Item -LiteralPath $wtDll -Destination $mainDll -Force
+    # Self-copy guard: when Worktree == MainRepo (single-tree gate) the source and target are
+    # the same file and Copy-Item refuses to overwrite a file with itself. Skipping is safe
+    # because the bytes are already in place; the runtime swap only exists to inject a
+    # worktree's artifacts into a distinct main tree.
+    foreach ($pair in @(
+            @{ Source = $wtJar; Target = $mainJar },
+            @{ Source = $wtModelingJar; Target = $mainModelingJar },
+            @{ Source = $wtDll; Target = $mainDll }
+        )) {
+        if ([IO.Path]::GetFullPath($pair.Source) -ne [IO.Path]::GetFullPath($pair.Target)) {
+            Copy-Item -LiteralPath $pair.Source -Destination $pair.Target -Force
+        }
+    }
 
     $runs = @()
     $commands = @()
@@ -168,6 +178,8 @@ try {
         if (-not $native.Success) { throw "missing MEMSLICE_NATIVE marker in $log" }
         $fallback = [regex]::Match($text, 'MEMSLICE_FALLBACK (\d+)')
         if (-not $fallback.Success) { throw "missing MEMSLICE_FALLBACK marker in $log" }
+        $skipped = [regex]::Match($text, 'MEMSLICE_FILEBYTES_SKIPPED (\d+)')
+        if (-not $skipped.Success) { throw "missing MEMSLICE_FILEBYTES_SKIPPED marker in $log" }
         if ($text -match 'REPORT SCRIPT ERROR') { throw "script error in $log" }
         $runs += [pscustomobject]@{
             mode = $mode
@@ -175,6 +187,7 @@ try {
             servedReads = [long]$native.Groups[2].Value
             nativeBytes = [long]$native.Groups[3].Value
             fallbackWarnings = [long]$fallback.Groups[1].Value
+            fileBytesSkipped = [long]$skipped.Groups[1].Value
             blocks = [int]$done.Groups[2].Value
             bytes = [long]$done.Groups[3].Value
             json = $json
@@ -194,6 +207,16 @@ try {
     # kernel, so it cannot fall back and the requirement applies to the switch-on run only.
     if ($on.fallbackWarnings -ne 0) {
         throw "switch-on run raised $($on.fallbackWarnings) memory fallback warning(s): D7 violated"
+    }
+    # Coverage must be total, not merely fault-free (l2-slice-memory-design.md SS9.1): a read
+    # the kernel does not fully serve falls back to Java without a warning, so fallback == 0
+    # alone cannot see partial coverage.  The gate head asserts nativeBytes == bytesRead;
+    # fileBytesSkipped is the cross-check that names the expected gap when it is not.
+    if ($on.nativeBytes -ne $on.bytes) {
+        throw "switch-on run served $($on.nativeBytes) of $($on.bytes) bytes through the kernel: partial coverage (fileBytesSkipped=$($on.fileBytesSkipped))"
+    }
+    if ($on.fileBytesSkipped -ne 0) {
+        throw "switch-on run kept $($on.fileBytesSkipped) read(s) in Java over written file-bytes layers: coverage gap (nativeBytes=$($on.nativeBytes) bytesRead=$($on.bytes))"
     }
 
     # ------------------------------------------------------------ normalized diff
@@ -272,7 +295,8 @@ try {
 
     # ------------------------------------------------------------ gate result
 
-    $gate = if ($identical -and $on.servedReads -gt 0 -and $on.fallbackWarnings -eq 0) { 'PASS' }
+    $gate = if ($identical -and $on.servedReads -gt 0 -and $on.fallbackWarnings -eq 0 -and
+        $on.nativeBytes -eq $on.bytes -and $on.fileBytesSkipped -eq 0) { 'PASS' }
         else { 'FAIL' }
     $summary = [ordered]@{
         schemaVersion = 1
@@ -286,6 +310,7 @@ try {
             servedReads = $off.servedReads
             nativeBytes = $off.nativeBytes
             fallbackWarnings = $off.fallbackWarnings
+            fileBytesSkipped = $off.fileBytesSkipped
         }
         on = [pscustomobject]@{
             blocks = $on.blocks
@@ -293,6 +318,7 @@ try {
             servedReads = $on.servedReads
             nativeBytes = $on.nativeBytes
             fallbackWarnings = $on.fallbackWarnings
+            fileBytesSkipped = $on.fileBytesSkipped
         }
         normalizedIdentical = $identical
         diffLines = $diffLines.Count

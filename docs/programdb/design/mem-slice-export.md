@@ -80,18 +80,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\run-l1-
 ```
 MEMSLICE_NATIVE off|on served=<reads> nativeBytes=<bytes>
 MEMSLICE_FALLBACK <n>
+MEMSLICE_FILEBYTES_SKIPPED <n>
 MEMSLICE_UNREADABLE <blocks>
 MEMSLICE_DONE <json 绝对路径> <块数> <读到的字节数>
 ```
 
 `MEMSLICE_FALLBACK` 是 `MemoryMapDB.getMemFallbackWarnings()` 在本档导出期间的增量：内核
 拒绝某块的镜像时累加，所以它是「这档有没有从 native 路径退回」的直接答案。
+`MEMSLICE_FILEBYTES_SKIPPED` 是同一导出期间 `MemoryBlockDB.getFileBytesSkipped()` 的增量：
+读触及已被写过的 file-bytes 层时留 Java 的计数——它是「期望间隙」的可审计计数，与
+fallback 分开记、与 100% 覆盖率硬门交叉（见 §8）。
 
 ## 8. 判据与证据
 
 - PASS = 两份归一 JSON 文本相等（0 差异）**且**开档 `served>0` **且**开档
-  `MEMSLICE_FALLBACK 0`；否则 FAIL，脚本非零退出。关档不要求 fallback 为 0——它从没走过
-  native 路径，也就无从退回。
+  `MEMSLICE_FALLBACK 0` **且**开档 `nativeBytes == bytesRead`（受测读路径覆盖率 100%，
+  口径见 `l2-slice-memory-design.md` §9.1：`bytesRead` 含 head/tail 采样）**且**开档
+  `MEMSLICE_FILEBYTES_SKIPPED 0`；否则 FAIL，脚本非零退出。关档不要求 fallback 为 0——它从没走过
+  native 路径，也就无从退回。未完全命中回退 Java 不产生 warning，所以 `fallback==0`
+  不能单独证明全覆盖；`nativeBytes==bytesRead` 是硬门，`fileBytesSkipped` 是命名间隙的交叉计数。
 - 若出现差异，是真缺陷：先解码复现，按 D9 三层（整块 digest / 边界采样 / 分页采样）
   定位到具体层，再单独 commit 修并附证据链。
 - 入库只放 ≤200 KB 的摘要：两档导出 `mem-slice-{off,on}.json`、归一产物

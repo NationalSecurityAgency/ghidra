@@ -2,7 +2,59 @@
 
 > 全局 DA 编号与反汇编切片共用：`DA0`–`DA10`、`DA18`–`DA21`、`DA23` 在 `docs/disassembly/decision-log.md`，`DA11`–`DA17`、`DA22`、`DA24` 散在 `docs/disassembly/review/HARDENING-REPORT.md`、`docs/disassembly/E2E-VALIDATION.md`、`docs/programdb/design/decision-input.md` 与 `docs/programdb/stage0-acceptance.md`（2026-12-11 出口评审核对；此前只写「见 docs/disassembly/decision-log.md」，与实际声明位置不符）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
-> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA60 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+> 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA139 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
+
+## DA139 `LS-1` T5 块级写接线与两语料闸门重跑（2026-12-12）
+
+- **背景**：DA138 未做清单三项——R-M1（`gn_mem_set_span_keys` 先拷后验长）、
+  `gn_mem_put_into` Java 接线（T5）、npp/shell32 两语料闸门。本批处理后两项。
+- **T5 接线**（DA137 裁定：双链镜像契约推迟为按收益停车、不作接线前置）：
+  `NativeMemoryView` 新增 `putInto`/`callPutInto` 绑定 `gn_mem_put_into`
+  （Scratch 拷贝、`count>len` 拒收、零长臂）；`MemoryBlockDB` 新增独立写计数
+  `getNativeServedWrites()`/`getNativeServedWriteBytes()` 与门控
+  `canRouteWriteToNative`（逐子块仅 `BufferSubMemoryBlock` 且 `getNativeSegments()!=null`
+  合格；FileBytes/Uninitialized/mapped/Unrouted 一律 Java 分发），
+  `putNative` 三态（SERVED 计写计数 / GAP 整段回退 Java 不计数 / FAULT latch），
+  私有 `putBytes`/`putByte` 整段接入。kernel `plan_write` 对 FileBytes/Uninitialized
+  段整笔拒写 `-12`（全有全无、零写）语义不变。
+- **验证**：`MemoryBlockWriteEquivalenceTest` 5/0（新增 Buffer 段 kernel-served 与
+  FileBytes 段零写两守卫）；读侧基线 NativeRead 10 / MemSliceOracle 5 /
+  Differential 3 / FileBytesWritePath 3 / NativeMemoryView 13 全绿 skipped=0。
+  六类闸门 PASS（`build/l1-mem-gate/gate-summary.txt`，cargo mem 45 passed；
+  release DLL SHA256 变更为 `2F3A54D8CF5CB08114B5C4747BBC965D832B068A1710240F74B88F065331ED24`，
+  双份一致，闸门仅 WARNING）；基线 `minimum` 3→5 两处对齐。
+- **两语料重跑**（单树自复制守卫修复后，以 DA137 等式硬门）：
+  npp `evidence/l1-mem/20261212-mem-slice-oracle-npp/` 8 块 / 8,566,392 B 全经 kernel
+  （servedReads=61，normalizedIdentical=true）；
+  shell32 `evidence/l1-mem/20261212-mem-slice-oracle-shell32/` 10 块 / 8,176,272 B 全经 kernel
+  （servedReads=54，normalizedIdentical=true）。替代 280B 弱 PASS（DA138 标注作废）。
+- **工具**：`run-l1-mem-slice.ps1` 交换段加自复制守卫（`Worktree==MainRepo` 单树运行，
+  PowerShell 拒绝源=目标）；脚本原 `Restore-Runtime` 已自带哈希校验，两语料跑完
+  build 目录已清理、运行时哈希不变。
+- **未做**：R-M1 仍另行排期（`ffi_mem.rs:1235` 先拷后验，唯一越界读面，评审建议最先修）；
+  双链镜像 / 增量镜像（D13）停车不变。
+
+## DA138 `LS-1` mem 评审残余收尾：J-M3/J-M6 落地、T-M1 闸门、T-M2 等式断言与 280B 标注（2026-12-11）
+
+- **J-M3/J-M6**：Rust 新增 `Unrouted = 5`（`mem.rs`，既有 kind 数值不变），
+  `ffi_mem.rs` 校验接受 0..=5；Java `SUB_KIND_UNROUTED = 5`，`buildNativeImage` 对超出
+  已路由数组的 kind 一律填 Unrouted 标记（不再按 kind 合并/伪造条目）；`setStartAddress`
+  在 `moved` 时于 `oldStart` 处追加 `unrouted` 脏区间（`markDirty(..., false)`）。
+  Rust `mem` 测试 45 passed。
+- **T-M1**：新建 `docs/programdb/tools/run-l1-mem-gate.ps1`——release DLL 构建+同步、
+  `cargo test --lib mem`、六类 Java 套件逐套件断言 `failures==0 && errors==0 &&
+  skipped==0 && tests >= 基线`（NativeRead 10 / WriteEq 3 / Differential 3 /
+  FileBytesWritePath 3 / MemSliceOracle 5 / NativeMemoryView 13，2026-12-11 JUnit XML 实测）。
+- **T-M2**：`MemSliceOracleTest` 新增等式断言 `bytesRead == nativeServedBytes` 与
+  `fileBytesSkipped == 0`；280B 证据目录新增 `README-weak-pass.md` 标注为弱 PASS（旧判据），
+  不回改原 `run-summary.json`。
+- **证据**：release DLL SHA256 `66EBEC41DFBD5098D84C71D5EA5E5798BFDBB8B3F5F1C10ECAF7E396B91ED24A`
+  双份一致；六类 10/3/3/3/5/13 全绿 skipped=0；新闸门首跑 PASS
+  （`build/l1-mem-gate/gate-summary.txt`）。完整 npp/shell32 两语料闸门未在本批重跑；
+  R-M1 与 `gn_mem_put_into` Java 接线（T5）仍另行排期。
+
+> **状态订正（DA139，2026-12-12）**：上行已过期——T5 接线与两语料闸门均已于 DA139 落地，
+> 仅 R-M1 仍另行排期。
 
 ## DA63 — G6 目标口径：不惜代价达标，允许改 L0 buffer ABI 与重写存储引擎；设计先行（2026-12-02）
 
@@ -4465,3 +4517,95 @@ save 重开持久化打通。不宣称 Phase 3 完成（见 §三）。
   不再挂在本计划下。
 - Phase 4（查询面对账、开关 A/B 性能与默认裁决）未开工，与 code rowCodec
   默认裁决打包进行。
+
+## DA137 `LS-1` mem 评审三 Blocker 裁定落地（2026-12-11）
+
+- **背景**：六维度评审（`docs/programdb/design/ls1-mem-rust-review-2026-12-11.md`）定三 Blocker；
+  裁定见 `docs/programdb/design/ls1-mem-blocker-adjudication-2026-12-11.md`（优先级 B2→B1→B3）。
+- **B2（P0，覆盖率判据盲区）**：`run-l1-mem-slice.ps1` 加两条硬门——开档
+  `nativeBytes == bytesRead` 与 `fileBytesSkipped == 0` 任一不满足即 throw，gate 表达式同步；
+  `MemSliceOracle` 新增 `fileBytesSkipped` 前后差计数（`MEMSLICE_FILEBYTES_SKIPPED` 标记），
+  把「期望间隙」由豁免变可审计计数。主设计 D7 与 `mem-slice-export.md` §8 回写。
+- **B1（P1，写错层 + 测试假绿）**：Rust `plan_write` 对 `FileBytes` span 拒绝 `-12`
+  （镜像给 original 链、Java 写 layered 链，写穿即腐败；接线待 T5 双链镜像）；
+  Rust 测试改写为 `put_into_refuses_file_bytes_bytes`（断言 -12 且 original 链零变动）；
+  `MemoryBlockWriteEquivalenceTest` 加真门禁——无 kernel/无 native manager 整类 skip 不假绿；
+  写后重开读回断言 `fileBytesSkipped` 增长且 fallback 为 0，另加 untouched 腿断言
+  `getNativeServedReads` 增量 > 0。主设计 §10.6/§11.11 回写。
+- **B3（P2，填零表述三方不一致）**：Rust 读 `Uninitialized` 保留填零（存储层语义）；
+  `mem.rs` 与 `ffi_mem.rs` 两处注释及两测试头注改准「壳层政策不下沉 ABI」；
+  M1 计划 `2026-12-07-ls1-mem-m1.md` 两处加 2026-12-11 口径注记。Java 代码不动。
+- **证据**：Rust `cargo test --offline --lib ffi_mem` 30 passed（含改写拒绝测试）；
+  Java 定向三类经 `native-managed.init.gradle` 真跑全绿——NativeRead 10/0、WriteEq 3/0、
+  MemSliceOracle 5/0（skipped=0）；无 DLL 时 WriteEq/NativeRead 整类 skip（JUnit XML skipped=1）。
+  脚本解析 `[scriptblock]::Create` OK；完整 npp/shell32 两语料闸门未在本批重跑。
+- **未做（另行排期）**：R-M1 `gn_mem_set_span_keys` 先拷后验长、J-M6 `buildNativeImage`
+  伪造条目、T-M1/T-M2 覆盖率监控与 Assume 跳过看守；`gn_mem_put_into` 的 Java 接线待 T5。
+
+## DA138 `LS-1` mem 评审残余收尾：J-M3/J-M6 落地、T-M1 闸门、T-M2 等式断言与 280B 标注（2026-12-11）
+
+- **背景**：DA137 的「未做」清单本批处理两项——J-M6（`buildNativeImage` 伪造条目）与
+  T-M1/T-M2（覆盖率监控与 Assume 跳过看守）。依据仍是
+  `docs/programdb/design/ls1-mem-rust-review-2026-12-11.md` 与三 Blocker 裁定稿
+  `ls1-mem-blocker-adjudication-2026-12-11.md`。
+- **J-M3（伪 kind 收口，DA137 未单列、本批一并）**：Rust 新增 `Unrouted = 5`（`mem.rs`），
+  既有 kind 数值不变；`ffi_mem.rs` span-keys 校验接受 0..=5；`MemoryBlockDB.java` 新增
+  `SUB_KIND_UNROUTED = 5`，`buildNativeImage` 对超出已路由数组的 kind 一律填 Unrouted
+  标记（不再按 kind 合并/伪造条目，J-M6 同一改动点）；`NativeMemoryView.java` 注册表
+  `.check(4, ...)` 改 `.check(5, ...)`；Rust `mem` 测试 45 passed。旧 DLL 无 Unrouted
+  分支，Java 只填标记、从不下发，跨版本 fail-closed 不变。
+- **J-M6（`setStartAddress` 标脏）**：`moved` 时在 `oldStart` 处追加 `unrouted` 脏区间，
+  `markDirty(..., false)`。分拆保留 `first`/`second` 两半的用户标志，供
+  `splitBlock` 的 `orMerge` 合并（`first.unrouted` 不携带方向是既有行为，本批不改）。
+- **T-M1（Assume 跳过看守）**：新建 `docs/programdb/tools/run-l1-mem-gate.ps1`——构建
+  release DLL（同步模块副本，哈希校验）、`cargo test --lib mem`、再逐套件跑六类 Java
+  测试（`native-mem.init.gradle`），每套件断言 `failures==0 && errors==0 && skipped==0 &&
+  tests >= 基线`，基线取自 2026-12-11 JUnit XML 实测（NativeRead 10 / WriteEq 3 /
+  Differential 3 / FileBytesWritePath 3 / MemSliceOracle 5 / NativeMemoryView 13）；
+  finally 按字节恢复 build-id 属性并校验模块 DLL 哈希（沿用 `run-l1-btree-gate.ps1`
+  范式）。ChainedBuffer（3）/ TableKeyPolicy（1）同批跑绿，但护的是 buffer/table 层，
+  不纳入本闸门。
+- **T-M2（弱 PASS 判据）**：`MemSliceOracleTest` 新增等式断言
+  `bytesRead == nativeServedBytes` 与 `fileBytesSkipped == 0`（强断言保留 `served > 0`）；
+  `evidence/l1-mem/20261207-mem-slice-oracle/` 新增 `README-weak-pass.md`，把该次
+  `nativeBytes=280`（覆盖率 0.003 %）的 PASS 标注为「弱 PASS（旧判据）」——不回改原
+  `run-summary.json`，留作判据盲区的不可变证据。
+- **证据（2026-12-11 真跑）**：`cargo test --offline --lib mem` 45 passed；release DLL
+  重建并同步模块副本（SHA256 `66EBEC41DFBD5098D84C71D5EA5E5798BFDBB8B3F5F1C10ECAF7E396B91ED24A`，
+  双份一致）；Java 定向三类 NativeRead 10/0、WriteEq 3/0、MemSliceOracle 5/0（skipped=0）；
+  补跑 Differential 3/0、FileBytesWritePath 3/0、NativeMemoryView 13/0、ChainedBuffer 3/0、
+  TableKeyPolicy 1/0；`MemSliceOracleTest` 新等式断言定向重跑 5/0 通过；新闸门脚本首跑
+  PASS（`build/l1-mem-gate/gate-summary.txt`，cargo mem 45 passed，DLL 哈希同上）。
+- **未做（仍另行排期）**：R-M1（`gn_mem_set_span_keys` 先拷后验长）、
+  `gn_mem_put_into` 的 Java 接线（T5）；完整 npp/shell32 两语料闸门未在本批重跑
+  （`run-l1-mem-slice.ps1` 的等式/`fileBytesSkipped` 硬门为 DA137 已落地，本批未改）。
+
+## DA139 `LS-1` T5 块级写接线与两语料闸门重跑（2026-12-12）
+
+- **背景**：DA138 未做清单三项——R-M1（`gn_mem_set_span_keys` 先拷后验长）、
+  `gn_mem_put_into` Java 接线（T5）、npp/shell32 两语料闸门。本批处理后两项。
+- **T5 接线**（DA137 裁定：双链镜像契约推迟为按收益停车、不作接线前置）：
+  `NativeMemoryView` 新增 `putInto`/`callPutInto` 绑定 `gn_mem_put_into`
+  （Scratch 拷贝、`count>len` 拒收、零长臂）；`MemoryBlockDB` 新增独立写计数
+  `getNativeServedWrites()`/`getNativeServedWriteBytes()` 与门控
+  `canRouteWriteToNative`（逐子块仅 `BufferSubMemoryBlock` 且 `getNativeSegments()!=null`
+  合格；FileBytes/Uninitialized/mapped/Unrouted 一律 Java 分发），
+  `putNative` 三态（SERVED 计写计数 / GAP 整段回退 Java 不计数 / FAULT latch），
+  私有 `putBytes`/`putByte` 整段接入。kernel `plan_write` 对 FileBytes/Uninitialized
+  段整笔拒写 `-12`（全有全无、零写）语义不变。
+- **验证**：`MemoryBlockWriteEquivalenceTest` 5/0（新增 Buffer 段 kernel-served 与
+  FileBytes 段零写两守卫）；读侧基线 NativeRead 10 / MemSliceOracle 5 /
+  Differential 3 / FileBytesWritePath 3 / NativeMemoryView 13 全绿 skipped=0。
+  六类闸门 PASS（`build/l1-mem-gate/gate-summary.txt`，cargo mem 45 passed；
+  release DLL SHA256 变更为 `2F3A54D8CF5CB08114B5C4747BBC965D832B068A1710240F74B88F065331ED24`，
+  双份一致，闸门仅 WARNING）；基线 `minimum` 3→5 两处对齐。
+- **两语料重跑**（单树自复制守卫修复后，以 DA137 等式硬门）：
+  npp `evidence/l1-mem/20261212-mem-slice-oracle-npp/` 8 块 / 8,566,392 B 全经 kernel
+  （servedReads=61，normalizedIdentical=true）；
+  shell32 `evidence/l1-mem/20261212-mem-slice-oracle-shell32/` 10 块 / 8,176,272 B 全经 kernel
+  （servedReads=54，normalizedIdentical=true）。替代 280B 弱 PASS（DA138 标注作废）。
+- **工具**：`run-l1-mem-slice.ps1` 交换段加自复制守卫（`Worktree==MainRepo` 单树运行，
+  PowerShell 拒绝源=目标）；脚本原 `Restore-Runtime` 已自带哈希校验，两语料跑完
+  build 目录已清理、运行时哈希不变。
+- **未做**：R-M1 仍另行排期（`ffi_mem.rs:1235` 先拷后验，唯一越界读面，评审建议最先修）；
+  双链镜像 / 增量镜像（D13）停车不变。

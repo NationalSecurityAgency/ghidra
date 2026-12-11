@@ -230,9 +230,10 @@ abstract class SubMemoryBlock implements Comparable<SubMemoryBlock> {
 	 * {@link #getLength()}.
 	 * <p>
 	 * {@code null} means "this sub-block has no native image".  The image still needs an entry for
-	 * every byte of the block, so a caller that meets {@code null} writes a single entry from
-	 * {@link #getPersistedSubType()} and {@link #getNativeChainId()} as a placeholder, and must not
-	 * route any read that touches the sub-block into the kernel.
+	 * every byte of the block, so a caller that meets {@code null} tiles it with a single
+	 * unrouted marker entry ({@code NativeMemoryView.SUB_KIND_UNROUTED}, chain {@code -1},
+	 * covering the sub-block) that the kernel refuses and never projects, and must not
+	 * route any read that touches the sub-block into the kernel either.
 	 * 
 	 * @return the native segments of this sub-block, or null if it has no native window
 	 */

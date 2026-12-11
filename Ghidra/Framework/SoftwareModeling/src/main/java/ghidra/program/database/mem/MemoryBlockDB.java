@@ -62,6 +62,13 @@ public class MemoryBlockDB implements MemoryBlock {
 	private static final AtomicLong NATIVE_SERVED_READS = new AtomicLong();
 	private static final AtomicLong NATIVE_SERVED_BYTES = new AtomicLong();
 
+	// native write traffic: process-wide counts of writes the kernel stored in full (the
+	// gn_mem_put_into leg of T5).  Kept apart from the read counters so a gate can tell a
+	// write the kernel served from a read it served; the slice oracle reads these the
+	// same way it reads the read counts.
+	private static final AtomicLong NATIVE_SERVED_WRITES = new AtomicLong();
+	private static final AtomicLong NATIVE_SERVED_WRITE_BYTES = new AtomicLong();
+
 	// reads the kernel was not asked to serve because they touch a file-bytes span whose layers
 	// have been written to.  That is an expected gap, not a fault: the bytes still exist, but in
 	// Java.  It is counted apart from the fallback warnings so a test can tell the two apart.
@@ -113,6 +120,30 @@ public class MemoryBlockDB implements MemoryBlock {
 	 */
 	static long getNativeServedBytes() {
 		return NATIVE_SERVED_BYTES.get();
+	}
+
+	/**
+	 * Returns how many writes the native kernel has stored in full since this process started,
+	 * on the same process-wide, never-reset basis as {@link #getNativeServedReads()}.  This is
+	 * the {@code gn_mem_put_into} traffic counter: a write counts only when the kernel stored
+	 * the whole requested range, so a refused write leaves it flat.  A caller that wants the
+	 * traffic of one operation samples it before and after and subtracts, exactly like the
+	 * read counters.
+	 *
+	 * @return the number of fully stored native writes
+	 */
+	static long getNativeServedWrites() {
+		return NATIVE_SERVED_WRITES.get();
+	}
+
+	/**
+	 * Returns how many bytes the native kernel has stored since this process started, on the
+	 * same basis as {@link #getNativeServedWrites()}.
+	 *
+	 * @return the number of bytes stored by the native write path
+	 */
+	static long getNativeServedWriteBytes() {
+		return NATIVE_SERVED_WRITE_BYTES.get();
 	}
 
 	/**
@@ -725,6 +756,106 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
+	 * Returns whether the native resolver may store writes of this block: the switch is on, the
+	 * kernel is loaded, a native buffer manager exists, and this block has not already been
+	 * given up on.  There is deliberately no block-level initialized/mapped gate here (unlike
+	 * {@link #isNativeReadAvailable()}): whether a write may go through the kernel depends on
+	 * the spans the range touches, which {@link #canRouteWriteToNative(long, int)} decides.
+	 *
+	 * @return true if writes of this block may be attempted through the native resolver
+	 */
+	private boolean isNativeWriteAvailable() {
+		if (nativeUnusable || !memMap.isNativeMemSwitchOn()) {
+			return false;
+		}
+		if (memMap.getNativeBufferMgrHandle() == 0) {
+			return false;
+		}
+		return getNativeView() != null;
+	}
+
+	/**
+	 * Returns whether a write range may be stored by the kernel.  Only plain buffer spans
+	 * qualify: a buffer's bytes live in exactly the chain the image names, so the kernel
+	 * stores into the right place by construction.  Every other kind stays in Java:
+	 * <ul>
+	 * <li>{@code FileBytes} — the image names the <em>original</em> chain, but the shell
+	 * writes file-bytes bytes into the <em>layered</em> chain; routing the write would
+	 * corrupt the original bytes (the kernel refuses such a span with {@code -12}, and
+	 * this gate keeps the refusal from being needed at all).</li>
+	 * <li>{@code Uninitialized} — there is no chain to write into; giving the span storage
+	 * is a structural change the shell owns.</li>
+	 * <li>mapped — the bytes belong to another block.</li>
+	 * <li>unrouted (no native window) — the image carries no chain for the span.</li>
+	 * </ul>
+	 * The check is per sub-block over the intersected range, mirroring
+	 * {@link #canRouteToNative(long, int)} on the read side.
+	 *
+	 * @param offset offset of the write within this block
+	 * @param len length of the write
+	 * @return true if every touched span is a buffer span the kernel may store into
+	 */
+	private boolean canRouteWriteToNative(long offset, int len) {
+		long end = offset + len;
+		int index = indexOfSubBlockAt(offset);
+		if (index < 0) {
+			return false;
+		}
+		for (; index < subBlocks.size(); index++) {
+			SubMemoryBlock subBlock = subBlocks.get(index);
+			if (subBlock.getStartingOffset() >= end) {
+				break;
+			}
+			if (!(subBlock instanceof BufferSubMemoryBlock)) {
+				return false;
+			}
+			if (subBlock.getNativeSegments() == null) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Stores a range through the kernel.  The caller falls back to the Java path for any
+	 * result other than the full requested length, and re-writing the whole range there is
+	 * safe even when the kernel stopped part-way ({@code -13} after earlier spans were
+	 * stored): the fallback stores the same bytes again, so the block ends with exactly the
+	 * bytes the caller asked for either way.
+	 *
+	 * @param offset offset of the write within this block
+	 * @param b source array
+	 * @param off source offset
+	 * @param len requested length
+	 * @return the number of bytes the kernel stored, or -1 if the caller must write from Java
+	 */
+	private int putNative(long offset, byte[] b, int off, int len) {
+		long mgr = memMap.getNativeBufferMgrHandle();
+		int blockId = (int) id;
+		NativeMemoryView view = getNativeView();
+		if (!pushNativeImage(view, mgr, blockId)) {
+			nativeFaultCode = view.lastErrorCode();
+			latchNativeUnusable();
+			return -1;
+		}
+		int count = view.putInto(mgr, blockId, offset, b, off, len);
+		switch (nativeOutcome(count, len)) {
+			case NATIVE_OUTCOME_SERVED:
+				NATIVE_SERVED_WRITES.incrementAndGet();
+				NATIVE_SERVED_WRITE_BYTES.addAndGet(len);
+				return count;
+			case NATIVE_OUTCOME_GAP:
+				// expected refusal, not a fault: the kernel wrote nothing, the Java
+				// dispatch answers the write and this is not counted as a fallback
+				return -1;
+			default:
+				nativeFaultCode = count;
+				latchNativeUnusable();
+				return -1;
+		}
+	}
+
+	/**
 	 * Records that the kernel cannot serve this block, and counts that once.  A fault is not
 	 * retried on every read: the kernel answers a permanently unavailable chain with {@code -13}
 	 * and an out-of-range chain offset with {@code -2} for every read of the block, so retrying
@@ -771,6 +902,11 @@ public class MemoryBlockDB implements MemoryBlock {
 	/**
 	 * Pushes the current sub-block image to the kernel, attaching it the first time and reloading
 	 * it after a structural change.
+	 * <p>
+	 * Attach is lazy (J-M6): an unread block has no image and no initialized projection until
+	 * its first routed read pushes one. A consumer that iterates the projection (LS-2) must
+	 * therefore either accept read-triggered enrolment or read the block before projecting
+	 * it; silence here means "never read", not "uninitialized".
 	 * 
 	 * @param view the native resolver
 	 * @param mgr native buffer manager handle
@@ -854,9 +990,11 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * A file-bytes sub-block can contribute several entries, because the bytes of one sub-block
 	 * may run over more than one storage layer of the file it was cut from and each layer is a
 	 * chain of its own.  A sub-block that can name no window (see
-	 * {@link #canRouteToNative(long, int)}) still contributes exactly one entry, with the chain it
-	 * would use if it had one: the entries must tile this block without a gap, so the layout stays
-	 * decodable, and no read ever reaches that entry because the gate keeps reads of it in Java.
+	 * {@link #canRouteToNative(long, int)}) still contributes exactly one entry, marked
+	 * {@link NativeMemoryView#SUB_KIND_UNROUTED} with chain {@code -1}: the entries must tile
+	 * this block without a gap, so the layout stays decodable, and the marker makes the kernel
+	 * itself refuse reads of that span and keep it out of the initialized projection, instead
+	 * of lending the entry a forged window at offset 0 of some chain (J-M3).
 	 * 
 	 * @return the sub-block specs in offset order
 	 */
@@ -865,10 +1003,11 @@ public class MemoryBlockDB implements MemoryBlock {
 		for (SubMemoryBlock subBlock : subBlocks) {
 			SubMemoryBlock.SubNativeSegment[] segments = subBlock.getNativeSegments();
 			if (segments == null) {
+				// no chain window exists for this sub-block: tile the image with the
+				// unrouted marker rather than a forged window under its true kind
 				segments = new SubMemoryBlock.SubNativeSegment[] {
-					new SubMemoryBlock.SubNativeSegment(subBlock.getPersistedSubType(),
-						subBlock.getNativeChainId(), subBlock.getLength(),
-						subBlock.getStartingOffset(), 0L) };
+					new SubMemoryBlock.SubNativeSegment(NativeMemoryView.SUB_KIND_UNROUTED,
+						-1, subBlock.getLength(), subBlock.getStartingOffset(), 0L) };
 			}
 			for (SubMemoryBlock.SubNativeSegment segment : segments) {
 				subs.add(new NativeMemoryView.SubSpec(segment.kind(), segment.chainId(),
@@ -920,6 +1059,14 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	private void putByte(long offset, byte b) throws MemoryAccessException {
+		if (isNativeWriteAvailable() && canRouteWriteToNative(offset, 1)) {
+			// one-byte write through the same kernel path as putBytes: the caller here
+			// already holds the memory-map write lock (putByte(Address,...) takes it), and
+			// putNative takes no lock of its own, exactly like readNative on the read side
+			if (putNative(offset, new byte[] { b }, 0, 1) == 1) {
+				return;
+			}
+		}
 		SubMemoryBlock subBlock = getSubBlock(offset);
 		try (Closeable c = memMap.lock.write()) {
 			subBlock.putByte(offset, b);
@@ -939,6 +1086,12 @@ public class MemoryBlockDB implements MemoryBlock {
 		}
 
 		len = (int) Math.min(len, length - offset);
+
+		if (len > 0 && isNativeWriteAvailable() && canRouteWriteToNative(offset, len)) {
+			if (putNative(offset, b, off, len) == len) {
+				return len;
+			}
+		}
 
 		int totalCopied = 0;
 		try {
@@ -999,6 +1152,10 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	void setStartAddress(Address newStartAddr) throws IOException, AddressOverflowException {
+		// the address projection keys on the old start, so a moved block's image is
+		// stale on the spot; mark it here rather than rely on every caller remembering
+		// to reload afterwards (J-M6). split/join mark the same way.
+		markNativeImageDirty();
 		startAddress = newStartAddr;
 
 		// ensure that end address key has also been generated

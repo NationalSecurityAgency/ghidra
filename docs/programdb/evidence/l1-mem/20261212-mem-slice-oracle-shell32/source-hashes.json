@@ -1,0 +1,29 @@
+﻿{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-11T15:23:27.7909854Z",
+    "worktree":  "D:\\prog\\github\\ghidra",
+    "branch":  "master",
+    "head":  "b5bc48d2bd95d99b6af59e9c3d5cc24c7f694991",
+    "corpus":  {
+                   "path":  "C:\\Windows\\System32\\shell32.dll",
+                   "length":  8306176,
+                   "sha256":  "896F4AEB5B662316C27D1CBBE11AF16FD9D7CBB8B0C92047DD90E9F20E986CE3"
+               },
+    "runtime":  [
+                    {
+                        "path":  "D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\libs\\DB.jar",
+                        "length":  583140,
+                        "sha256":  "7B606E27527DFB4C78E9F3A20DB0F8A79D9E29EDBB267B55DAD36B263BC791FF"
+                    },
+                    {
+                        "path":  "D:\\prog\\github\\ghidra\\Ghidra\\Framework\\SoftwareModeling\\build\\libs\\SoftwareModeling.jar",
+                        "length":  4994365,
+                        "sha256":  "618DCE1CF21C396523C82D2DB35DD0BB25FA41ECD4F9045F84D6DAA1059FC298"
+                    },
+                    {
+                        "path":  "D:\\prog\\github\\ghidra\\Ghidra\\Framework\\DB\\build\\os\\win_x86_64\\ghidra_native.dll",
+                        "length":  1539072,
+                        "sha256":  "2F3A54D8CF5CB08114B5C4747BBC965D832B068A1710240F74B88F065331ED24"
+                    }
+                ]
+}

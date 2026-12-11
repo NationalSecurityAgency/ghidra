@@ -228,8 +228,12 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 			first.getFallbackWarnings());
 		assertTrue("a switch-on export that serves no native read proves nothing, served=" +
 			first.getNativeServedReads(), first.getNativeServedReads() > 0);
-		assertTrue("native reads must have delivered bytes, nativeBytes=" +
-			first.getNativeServedBytes(), first.getNativeServedBytes() > 0);
+		// T-M2: the gate is equality, not "some bytes were served": every byte the export
+		// read must have come through the kernel, and no read may have been left in Java.
+		assertEquals("every exported byte must come through the kernel, not just some",
+			first.getBytesRead(), first.getNativeServedBytes());
+		assertEquals("no exported read may silently stay in Java for a file-bytes span", 0L,
+			first.getFileBytesSkipped());
 		assertTrue(first.getJson().contains("\"sha256\":\"" +
 			sha256(filled(40, (byte) 0x22)) + "\""));
 	}

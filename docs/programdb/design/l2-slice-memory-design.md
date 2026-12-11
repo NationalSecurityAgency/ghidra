@@ -70,7 +70,7 @@ L2 的判据是「一片 = 表 + manager + 分析逻辑，整块搬，不搬一�
 - **D4 `FileBytes` 排除，但必须有覆盖率断言**：M1 只覆盖 `BufferSubMemoryBlock`。凡读落到 `FileBytes` 子块，计 `memFileBytesHits` 并写入 metrics；放行条件是 `memFileBytesHits == 0`（notepad++ 语料）或已知且文档化（其他语料）。**没有这个计数器，「以为覆盖了」就是必然**。
 - **D5 mapped 子块**：只实现「分派存在性」——返回「这段字节不在本块」（与 Java 的地址重入区分）。映射公式与地址重入留 Java。若静态检索证明 mapped 块在本树无真实用例（逆映射 `getMappedAddress` 无调用方），M1 只保留断言与文档记录，不实现路径。
 - **D6 批量原语形态**：`gn_mem_get_into(handle, block_id, offset, out_ptr, len)` 直填调用方缓冲，返回实际字节数；越界按 Java 的 `Math.min` **静默 clamp**（`MemoryBlockDB.java:456`），不得改为抛异常——这是既有行为，改了就破坏等价。
-- **D7 开关与回退**：`ghidra.db.nativeMem.enabled`，默认 `false`；`fallbackWarnings == 0` 是放行条件；回退=关开关，且必须能在一分钟内完成。
+- **D7 开关与回退**：`ghidra.db.nativeMem.enabled`，默认 `false`；`fallbackWarnings == 0` 是放行条件；回退=关开关，且必须能在一分钟内完成。**2026-12-11 裁定补强**（评审 B2，见 `ls1-mem-blocker-adjudication-2026-12-11.md` §1）：`fallbackWarnings == 0` 结构盲区——未完全命中回退 Java 不产生 warning——故闸门脚本另加两条硬门：开档 `nativeBytes == bytesRead`（受测读路径覆盖率 100%，口径见 §9.1）与开档 `fileBytesSkipped == 0`（`MemSliceOracle` 新增前后差计数 + `MEMSLICE_FILEBYTES_SKIPPED` 标记），两条任一不满足脚本 throw。
 - **D8 M1 不依赖 C2/C3**：M1 只读，不需要 record number 分配，也不需要 checkpoint 记账。**M2 开始写之前必须先有 C2 设计文档**，这是计划里的硬前置，不是提醒。
 - **D9 判据**：三级字节等价——①按块导出 sha256（`MemoryBlock` 全覆盖）；②子块边界附近抽样（边界两侧各 64 字节）；③随机页抽样（固定种子）。M2 起增加**双向**：Java 写 → Rust 读、Rust 写 → Java 读，逐字节一致。
 - **D10 不做 `Memory` 便利方法**，即使下沉后能在同一调用里顺手带上——那会让本片的判据从「字节等价」变成「整个 Memory 接口等价」，范围失控。
@@ -181,7 +181,7 @@ D8 原文「M2 开始写之前必须先有 C2 设计文档」。裁定为**只�
 
 ### 10.6 M2-lite 的交付（2026-12-07）
 
-探针数据（§10.4）证明 mem 块级写入在目标语料上**执行 0 次**，因此用户裁定 M2 只做 §10.5 的四条，不实现 `gn_mem_put_into`、不做增量镜像（D13），四条的落地方式如下：
+探针数据（§10.4）证明 mem 块级写入在目标语料上**执行 0 次**，因此用户裁定 M2 只做 §10.5 的四条、当时不实现 `gn_mem_put_into`、不做增量镜像（D13），四条的落地方式如下。**2026-12-11 裁定补强**（评审 B1，见 `ls1-mem-blocker-adjudication-2026-12-11.md` §2）：`gn_mem_put_into` 已在 DA113 落地（ABI 就位），但其 `FileBytes` 段拒写 `-12`——镜像契约给 kernel 的是 original 链，Java 却把 `FileBytes` 字节一律写进 layered 链，直接写会腐败 original 字节；Java 侧仍不接线（量测沿 DA68 §10.4 的 0 次/0B），接线待 T5 双链镜像契约。当前可写面是 `Buffer` 段。
 
 | 放行条件 | 落地 |
 |---|---|
@@ -192,7 +192,7 @@ D8 原文「M2 开始写之前必须先有 C2 设计文档」。裁定为**只�
 
 写作过程中确认的一件事实，影响判据的做法：**同一种模式跑两遍，存盘文件也不是逐字节相同**——两次 java 运行在保存文件的固定位置（本次为第 2 个 16 KiB 块的 `+18..+22`，即文件偏移 16,402–16,406）上就有 5 字节不同，那是每次运行都会变的 id 字段。因此「比较两个模式的存盘文件是否逐字节相同」这个判据要么误报、要么需要不断追加豁免偏移；改成**读回比较**（把一方写出的库交给另一方读）既避开了随机字段，也正好是判据 1 想说的话。
 
-未做且明确记在这里的：`gn_mem_put_into`（无性能收益）、增量镜像（D13）、`MemoryBlockDB` 分发循环的 Java → 内核迁移（属 M2 原范围，因探针数据而取消）。
+未做且明确记在这里的：增量镜像（D13）、`MemoryBlockDB` 分发循环的 Java → 内核迁移（属 M2 原范围，因探针数据而取消）。`gn_mem_put_into` 的 Java 接线已于 2026-12-12 落地（T5，见 §11.11 订正注）：`NativeMemoryView.putInto` + `MemoryBlockDB` 对 Buffer 段整段路由、其余段仍 Java、独立写计数 `getNativeServedWrites()`，无性能收益、价值在删第二套写实现。
 
 
 ## §11 M3（表所有权）：基线实测与收敛后的范围
@@ -421,7 +421,7 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 
 | 债务 | 结论 | 证据 / 裁定 |
 | --- | --- | --- |
-| `gn_mem_put_into` 块级写 API | **落地**（ABI 就位；Java 不接线） | DA113；量测沿 DA68 §10.4 探针读数（`putByte/putBytes` 0 次 / 0 B），无独立证据目录 |
+| `gn_mem_put_into` 块级写 API | **落地**（ABI 就位；`FileBytes` 段拒写 `-12`、`Buffer` 段可写；Java 已接线） | DA113；2026-12-11 评审 B1 裁定（`ls1-mem-blocker-adjudication-2026-12-11.md` §2）：镜像给 original 链而 Java 写 layered 链，写穿会腐败 original；2026-12-12 DA139 落地 Java 接线（Buffer 段整段路由、其余段 Java 分发、独立写计数 `getNativeServedWrites()`），无性能收益、价值在删第二套写实现；量测沿 DA68 §10.4 探针读数（`putByte/putBytes` 0 次 / 0 B），无独立证据目录 |
 | 增量镜像 | **机制就位、默认关闭**（`GHIDRA_MIRROR_DEDUPE`，记账与开关同关，DA118 P0） | DA117 + DA118、`docs/programdb/evidence/ls1-t5/20261211-mirror-hit-rate/`（命中率 40.3%，无提速） |
 | `rebuild` 归内核 | **按收益停车**（npp 一轮 0 次调用，ABI 未实现） | DA116、`docs/programdb/evidence/ls1-t4/20261211-rebuild-census/` |
 | 字段键表（`key_type != 3`）归内核 | **按收益停车**（5,174,966 次点查中 `StringField` 仅 1,827 次 ≈ 0.035%） | DA115、`docs/programdb/evidence/ls1-t3/20261211-fieldkey-census/` |
@@ -432,3 +432,10 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 > **更正（同日复核）**：上表 T1 行的证据列写成了 `docs/programdb/evidence/ls1-t1/`，该目录并不存在——
 > T1 的证据是 DA68 §10.4 的既有探针读数（`putByte/putBytes` 在目标语料上 0 次 / 0 B），
 > 不是一份新的证据目录。
+
+> **订正（2026-12-12，T5 Java 接线落地）**：上表首行「Java 不接线」已过期。`gn_mem_put_into` 现已由
+> `NativeMemoryView.putInto` 绑定、`MemoryBlockDB` 的私有 `putBytes`/`putByte` 对 Buffer 段整段路由
+> （`canRouteWriteToNative`），仅全成功计 `getNativeServedWrites()`；FileBytes/Uninitialized/mapped/unrouted
+> 段仍由 Java 分发写 layered 链，kernel `plan_write -12` 拒写语义不变。双链镜像契约未做、亦非接线前置
+> （量测 0 次/0B，无性能收益，价值在删 Java 分发层的第二套写实现）。证据：`MemoryBlockWriteEquivalenceTest`
+> tests=5（新增 Buffer 段 kernel-served 与 FileBytes 段零写两守卫），六类闸门 PASS。

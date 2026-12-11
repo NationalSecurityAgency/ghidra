@@ -1,0 +1,135 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2ls2b\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (2026 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:389) 
+INFO  Headless startup complete (4203 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating temporary project: D:\prog\github\ghidra\build\l1-mem-slice\on\project\proj1   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra\build\l1-mem-slice\on\project\proj1   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 839ms (322ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+INFO  TLS callbacks at 140452658   (TLSDirectory.java:87) 
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeMemoryView.java:280) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2a000, Size: 0x5a48). Could be a file-only data directory.   (DataDirectory.java:71) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Invalid or missing function at 180098100   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1800c5580   (TLSDirectory.java:87) 
+INFO  TLS callbacks at 180147a30   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18015e500   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1801bd870   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2b000, Size: 0x2c40). Could be a file-only data directory.   (DataDirectory.java:71) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x31000, Size: 0x5be8). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 1800e48a8   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+INFO  TLS callbacks at 1800af9d8   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800c3808   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 18065f638   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18074c58c   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180040e80   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800d6b8c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0xb000, Size: 0x2798). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 18022f288   (TLSDirectory.java:87) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1087108 viewReleases=543550 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=109766 viewReleases=54880 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=579689 viewReleases=289841 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1392660 viewReleases=696327 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1537481 viewReleases=768737 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2782711 viewReleases=1391352 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=186580 viewReleases=93287 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=866641 viewReleases=433317 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=193075 viewReleases=96534 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1623478 viewReleases=811732 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=13996 viewReleases=6995 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2462070 viewReleases=1231029 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1436097 viewReleases=718045 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=19874 viewReleases=9934 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=12418137 viewReleases=6209063 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=952351 viewReleases=476171 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1597304 viewReleases=798647 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=800803 viewReleases=400398 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=33237 viewReleases=16615 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=2202882 viewReleases=1101438 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=585200 viewReleases=292597 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18554866 bufferWrappers=18554866 nodeObjects=15068680 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  REPORT: Execute script: MemSliceExport.java '-out' 'D:\prog\github\ghidra\docs\programdb\evidence\l1-mem\20261212-mem-slice-oracle-npp\mem-slice-on.json'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\MemSliceExport.java   (HeadlessAnalyzer.java:594) 
+INFO  MemSliceExport.java> MEMSLICE_NATIVE on served=61 nativeBytes=8566392   (MemSliceExport.java:65) 
+INFO  MemSliceExport.java> MEMSLICE_FALLBACK 0   (MemSliceExport.java:67) 
+INFO  MemSliceExport.java> MEMSLICE_FILEBYTES_SKIPPED 0   (MemSliceExport.java:68) 
+INFO  MemSliceExport.java> MEMSLICE_UNREADABLE 0   (MemSliceExport.java:69) 
+INFO  MemSliceExport.java> MEMSLICE_DONE D:\prog\github\ghidra\docs\programdb\evidence\l1-mem\20261212-mem-slice-oracle-npp\mem-slice-on.json 8 8566392   (MemSliceExport.java:70) 
+INFO  /notepad++.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /notepad++.exe (proj1:/notepad++.exe)   (HeadlessAnalyzer.java:1636) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=4228539 viewReleases=2114265 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18555128 bufferWrappers=18555128 nodeObjects=15068745 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=18555128 bufferWrappers=18555128 nodeObjects=15068745 fileBytesCreate=22 fileBytesBytes=34177984 fileBytesBuffers=22 fileBytesLayered=22 fileBytesRefresh=66 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=37111094
+[L0] nativeBufferMgr downcalls=37111094
