@@ -1,0 +1,200 @@
+db: D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project\p.rep\idata\00\~00000000.db\db.1.gbf
+db-sha256: AD8873F4CD46BE5762923190A4BA4896E65682A4E10AC1C1A7CB738F3E8B6175
+db-bytes: 19922944
+tables: Comment History (main), Comment History#0 (index)
+oracle: oracle-index.txt
+dbdump: D:\prog\github\ghidra-l2ls2b\native\ghidra-native\build\rust-target\release\dbdump.exe
+command: D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify C:\Users\qiang\AppData\Local\Temp\ls2b-oracle-index-a32a9085161644efb40b8444458edc24.txt
+headless-command: D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project p -process notepad++.exe -noanalysis -readOnly -scriptPath D:\prog\github\ghidra-l2ls2b\Ghidra\Framework\DB\ghidra_scripts -postScript TableRawDigest.java "Comment History"
+exit: 0
+
+-- stdout --
+ORACLE db=db.1.gbf bytes=19922944 fnv=cb12d80409d862e0 sha256=AD8873F4CD46BE5762923190A4BA4896E65682A4E10AC1C1A7CB738F3E8B6175
+VERIFY Comment History#0 PASS count=4399
+RESULT: PASS
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project\p.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379
+-- import (Java engine, -noanalysis) --
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra-l2ls2b/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2ls2b\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2ls2b\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2mem\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1308 ms)   (ClassSearcher.java:135) 
+INFO  Headless startup complete (3401 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 10 extension points (14 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\SystemEmulation\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating project: D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project\p   (HeadlessAnalyzer.java:450) 
+ERROR Could not find default tools for project.   (DefaultProjectManager.java:338) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project\p   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///C:/Program Files/Notepad++/notepad++.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 689ms (246ms in lock): D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  TLS callbacks at 140452658   (TLSDirectory.java:87) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2a000, Size: 0x5a48). Could be a file-only data directory.   (DataDirectory.java:71) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Invalid or missing function at 180098100   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1800c5580   (TLSDirectory.java:87) 
+INFO  TLS callbacks at 180147a30   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18015e500   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 1801bd870   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x2b000, Size: 0x2c40). Could be a file-only data directory.   (DataDirectory.java:71) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0x31000, Size: 0x5be8). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 1800e48a8   (TLSDirectory.java:87) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+INFO  TLS callbacks at 1800af9d8   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800c3808   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 18065f638   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 18074c58c   (ExportDataDirectory.java:187) 
+INFO  TLS callbacks at 180040e80   (TLSDirectory.java:87) 
+WARN  Invalid or missing function at 1800d6b8c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+WARN  Skipping DataDirectory 'IMAGE_DIRECTORY_ENTRY_SECURITY'. RVA outside of image (RVA: 0xb000, Size: 0x2798). Could be a file-only data directory.   (DataDirectory.java:71) 
+INFO  TLS callbacks at 18022f288   (TLSDirectory.java:87) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  /notepad++.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /notepad++.exe (p:/notepad++.exe)   (HeadlessAnalyzer.java:1636) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728)
+-- headless --
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra-l2ls2b/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2ls2b\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2ls2b\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra-l2mem\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1187 ms)   (ClassSearcher.java:135) 
+INFO  Headless startup complete (3082 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 10 extension points (14 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\SystemEmulation\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra-l2ls2b\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project\p   (HeadlessAnalyzer.java:1825) 
+ERROR Could not find default tools for project.   (DefaultProjectManager.java:338) 
+INFO  Opening project: D:\prog\github\ghidra-l2ls2b\build\ls2b-baseline\npp\project\p   (DefaultProject.java:118) 
+DEBUG Initialize Language 621ms (237ms in lock): D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2ls2b\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  REPORT: Processing read-only project file: /notepad++.exe   (HeadlessAnalyzer.java:1202) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  REPORT: Execute script: TableRawDigest.java 'Comment History'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra-l2ls2b\Ghidra\Framework\DB\ghidra_scripts\TableRawDigest.java   (HeadlessAnalyzer.java:594) 
+INFO  TableRawDigest.java> DIGEST Comment History#0 count=4399 keyfnv=fef9306c3bc31886 bodyfnv=cbf29ce484222325   (TableRawDigest.java:124) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728)

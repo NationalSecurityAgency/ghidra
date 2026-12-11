@@ -1324,6 +1324,33 @@ GN_API int32_t gn_code_context_encode(const uint8_t *text, int32_t text_len,
 GN_API int32_t gn_code_context_decode(const uint8_t *body, int32_t body_len,
                                       gn_code_context_fields *out);
 
+/* LS-2b M2: the same row-body contract for `Comment History`
+ * (LONG | BYTE | INT | INT | STRING | STRING | LONG). The String Data slice
+ * distinguishes null (-1) from empty (0) because a deletion diff must not
+ * collapse into an empty replacement. Offsets are relative to the body
+ * start; len == -1 means a null column. Struct layout is natural-alignment
+ * (48 B): address@0, comment_type@8, pos1@12, pos2@16, data pair@20/24,
+ * user pair@28/32, date@40. */
+typedef struct gn_code_history_fields {
+    int64_t address;
+    uint8_t comment_type;
+    uint8_t pad[3];
+    int32_t pos1, pos2;
+    int32_t data_off, data_len;
+    int32_t user_off, user_len;
+    int64_t date;
+} gn_code_history_fields;
+
+GN_API int32_t gn_code_history_encode(int64_t address, uint8_t comment_type,
+                                      int32_t pos1, int32_t pos2,
+                                      const uint8_t *data, int32_t data_len,
+                                      const uint8_t *user, int32_t user_len,
+                                      int64_t date,
+                                      uint8_t *out, int32_t out_cap,
+                                      int32_t *out_used);
+GN_API int32_t gn_code_history_decode(const uint8_t *body, int32_t body_len,
+                                      gn_code_history_fields *out);
+
 /* LS-2 code-M3-6 (DA126): stateless merged start rows over the Instructions
  * and Data tables plus the initialized projection of bm (0 = no memory
  * stream). Rows are key-sorted with kind ranks 0=instruction, 1=data,

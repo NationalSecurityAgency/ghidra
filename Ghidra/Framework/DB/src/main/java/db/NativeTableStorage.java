@@ -1694,6 +1694,9 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle codeProtoDecodeH;
 		final MethodHandle codeContextEncodeH;
 		final MethodHandle codeContextDecodeH;
+		/* LS-2b M2: the same row-body contract for Comment History. */
+		final MethodHandle codeHistoryEncodeH;
+		final MethodHandle codeHistoryDecodeH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -1785,6 +1788,11 @@ final class NativeTableStorage implements TableStorage {
 			this.codeContextEncodeH = bind(lib, "gn_code_context_encode",
 				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, ptr));
 			this.codeContextDecodeH = bind(lib, "gn_code_context_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.codeHistoryEncodeH = bind(lib, "gn_code_history_encode",
+				FunctionDescriptor.of(i32, i64, u8, i32, i32, ptr, i32, ptr, i32, i64, ptr, i32,
+					ptr));
+			this.codeHistoryDecodeH = bind(lib, "gn_code_history_decode",
 				FunctionDescriptor.of(i32, ptr, i32, ptr));
 		}
 
