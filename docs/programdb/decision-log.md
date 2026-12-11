@@ -3745,6 +3745,13 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - **读数**：`create=52563 update=0 delete=0 byAddress=0 all=0 dataLen=0`——`createRecord` 52,563 次/轮，与立项量测 56,512 同量级；`updateRecord`/`deleteRecords`/`getRecordsByAddress`/`getAllRecords` 均为 0。`dataLen=0` 为删除型 diff 主导（`CodeManager.addCommentHistoryRecord` :3405–3411 旧注释→空、`StringDiffUtils` 删除路径产 `textDeleted` 的 text=null），单列不入裁定。
 - **裁定**：写面只有 `createRecord → putRecord` 在真实负载下被调用；M2 若立项范围限 CH 行编解码归内核，不做 update/delete 面。CH 写在分析期（非 LS-4 M3「仅初始化期」口径），立项须单独论证 `putRecord` 占比收益再做；本轮只落量测与裁定，不动产品代码。
 
+### M2 结果（2026-12-11，计划 `docs/programdb/plans/2026-12-11-ls2b-m2-history-row-codec.md`）
+
+- **归属**：CH 七列行编解码归内核（`gn_code_history_encode` / `gn_code_history_decode`，`GnCodeHistoryFields` 48B，date@40），Java 经 `NativeTableStorage.Loader` 绑定；`forSchema` 精确七列匹配（LONG/BYTE/INT/INT/STRING/STRING/LONG）才选中，开关 `ghidra.db.nativeCodeRow.enabled` 同源（默认关）。只覆盖 `createRecord → putRecord` 的编解码面，不碰 update/delete。
+- **验收全绿**：Rust `cargo test --offline --lib` 560 通过（0 失败，含新布局断言 `history_fields_layout_is_pinned`）；`check-header-exports.ps1` 门禁 228=228 PASS；Java `NativeCodeRowCodecTest` 10/10 PASS 无跳过（`historyKernelBodyEqualsJavaBody` 字节等价、`historyRowsRoundTrip` 三行往返 + 跨路互读 OK）。ABI 扩 2 导出（226→228）。
+- **布局教训**：Rust `repr(C)` 的 `GnCodeHistoryFields` 因 `date: i64` 8 对齐实际 48B、date@40；Java 初版误按 44B/@36 分配/读取，date 被 halves 互换（`0x0506070801020304`）。已双侧钉死布局 + 断言测试，后续 FFI 新结构体沿用此例：先测布局单测再接线。
+- **未做**：update/delete 面不归内核（量测为 0）；键形 `key_type != 3` 仍走 Java（归 LS-1 四笔债务之一）；开关默认关不变。
+
 ---
 
 > **合并改号（2026-12-11，master → l2/code）**：mem 片（LS-1/LS-3/LS-4）已先行合入 master 并占用 DA107–DA118，

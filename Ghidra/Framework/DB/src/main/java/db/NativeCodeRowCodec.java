@@ -37,7 +37,7 @@ import java.nio.charset.StandardCharsets;
 final class NativeCodeRowCodec {
 
 	enum Kind {
-		INSTRUCTION, DATA, COMMENT, PROTOTYPE, CONTEXT
+		INSTRUCTION, DATA, COMMENT, PROTOTYPE, CONTEXT, HISTORY
 	}
 
 	private static final String ENABLED_PROP = "ghidra.db.nativeCodeRowCodec.enabled";
@@ -106,6 +106,23 @@ final class NativeCodeRowCodec {
 			"Register Context".equals(names[0])) {
 			return new NativeCodeRowCodec(Kind.CONTEXT, schema);
 		}
+		// LS-2b M2: Comment History. Unlike the three main code tables its
+		// key name is "Key" (the internal row id) and "Address" is an
+		// ordinary first column, so the match is on all seven columns.
+		if (fields.length == 7 && "Key".equals(schema.getKeyName()) &&
+			fields[0].getFieldType() == Field.LONG_TYPE &&
+			fields[1].getFieldType() == Field.BYTE_TYPE &&
+			fields[2].getFieldType() == Field.INT_TYPE &&
+			fields[3].getFieldType() == Field.INT_TYPE &&
+			fields[4].getFieldType() == Field.STRING_TYPE &&
+			fields[5].getFieldType() == Field.STRING_TYPE &&
+			fields[6].getFieldType() == Field.LONG_TYPE &&
+			"Address".equals(names[0]) && "Comment Type".equals(names[1]) &&
+			"Pos1".equals(names[2]) && "Pos2".equals(names[3]) &&
+			"String Data".equals(names[4]) && "User".equals(names[5]) &&
+			"Date".equals(names[6])) {
+			return new NativeCodeRowCodec(Kind.HISTORY, schema);
+		}
 		return null;
 	}
 
@@ -151,6 +168,7 @@ final class NativeCodeRowCodec {
 				case COMMENT -> encodeComment(lib, record, out, length, scratch);
 				case PROTOTYPE -> encodePrototype(lib, record, out, length, scratch);
 				case CONTEXT -> encodeContext(lib, record, out, length, scratch);
+				case HISTORY -> encodeHistory(lib, record, out, length, scratch);
 			};
 		}
 		catch (Throwable t) {
@@ -232,6 +250,28 @@ final class NativeCodeRowCodec {
 		}
 	}
 
+	/**
+	 * Comment History (LS-2b M2). Body order: Address, Comment Type, Pos1,
+	 * Pos2, String Data, User, Date. String Data distinguishes null (-1)
+	 * from empty (0), which {@code copyBlob}/{@code len} preserve.
+	 */
+	private int encodeHistory(NativeTableStorage.Loader lib, DBRecord record,
+			MemorySegment out, int length, Scratch scratch) throws Throwable {
+		String dataText = record.getString(4);
+		String userText = record.getString(5);
+		byte[] data = dataText == null ? null : dataText.getBytes(StandardCharsets.UTF_8);
+		byte[] user = userText == null ? null : userText.getBytes(StandardCharsets.UTF_8);
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment dataSeg = copyBlob(arena, data);
+			MemorySegment userSeg = copyBlob(arena, user);
+			return (int) lib.codeHistoryEncodeH.invokeExact(
+				record.getLongValue(0), record.getByteValue(1),
+				record.getIntValue(2), record.getIntValue(3),
+				dataSeg, (int) len(data), userSeg, (int) len(user),
+				record.getLongValue(6), out, length, scratch.used);
+		}
+	}
+
 	private static MemorySegment copyBlob(Arena arena, byte[] bytes) {
 		if (bytes == null || bytes.length == 0) {
 			return MemorySegment.NULL;
@@ -271,6 +311,8 @@ final class NativeCodeRowCodec {
 					scratch.protoFields);
 				case CONTEXT -> (int) lib.codeContextDecodeH.invokeExact(slice, length,
 					scratch.contextFields);
+				case HISTORY -> (int) lib.codeHistoryDecodeH.invokeExact(slice, length,
+					scratch.historyFields);
 			};
 		}
 		catch (Throwable t) {
@@ -323,6 +365,29 @@ final class NativeCodeRowCodec {
 					record.setString(0, new String(bytes, StandardCharsets.UTF_8));
 				}
 			}
+			case HISTORY -> {
+				MemorySegment f = scratch.historyFields;
+				// GnCodeHistoryFields (48 B, repr(C)): address@0 i64, type@8 u8,
+				// pad@9..11, pos1@12 i32, pos2@16 i32, data pair@20/24,
+				// user pair@28/32, pad@36..39, date@40 i64. repr(C) 8-aligns
+				// date, so it sits at 40, not 36; the struct is 48 B.
+				record.setLongValue(0, f.get(ValueLayout.JAVA_LONG_UNALIGNED, 0));
+				record.setByteValue(1, f.get(ValueLayout.JAVA_BYTE, 8));
+				record.setIntValue(2, f.get(ValueLayout.JAVA_INT_UNALIGNED, 12));
+				record.setIntValue(3, f.get(ValueLayout.JAVA_INT_UNALIGNED, 16));
+				for (int col = 4; col <= 5; col++) {
+					int off = f.get(ValueLayout.JAVA_INT_UNALIGNED, 20 + (col - 4) * 8);
+					int len = f.get(ValueLayout.JAVA_INT_UNALIGNED, 24 + (col - 4) * 8);
+					if (len < 0) {
+						record.setNull(col);
+					}
+					else {
+						byte[] bytes = slice.asSlice(off, len).toArray(ValueLayout.JAVA_BYTE);
+						record.setString(col, new String(bytes, StandardCharsets.UTF_8));
+					}
+				}
+				record.setLongValue(6, f.get(ValueLayout.JAVA_LONG_UNALIGNED, 40));
+			}
 		}
 		++decodes;
 		return record;
@@ -336,5 +401,8 @@ final class NativeCodeRowCodec {
 		final MemorySegment fields = arena.allocate(40);
 		final MemorySegment protoFields = arena.allocate(24);
 		final MemorySegment contextFields = arena.allocate(12);
+		// GnCodeHistoryFields (48 B, repr(C)): i64, u8+pad3, i32, i32, pair,
+		// pair, pad4, i64@40. Must cover the kernel's full struct.
+		final MemorySegment historyFields = arena.allocate(48);
 	}
 }

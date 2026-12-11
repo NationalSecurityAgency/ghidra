@@ -62,6 +62,14 @@ public class NativeCodeRowCodecTest extends AbstractGenericTest {
 		new String[] { "Bytes", "Address", "InDelaySlot" });
 	private static final Schema CONTEXT_SCHEMA = new Schema(1, "Keys",
 		new Field[] { StringField.INSTANCE }, new String[] { "Register Context" });
+	// LS-2b M2: Comment History. Unlike the code-M3 shapes its key name is
+	// "Key" (internal row id) and "Address" is an ordinary first column.
+	private static final Schema HISTORY_SCHEMA = new Schema(0, "Key",
+		new Field[] { LongField.INSTANCE, ByteField.INSTANCE, IntField.INSTANCE,
+			IntField.INSTANCE, StringField.INSTANCE, StringField.INSTANCE,
+			LongField.INSTANCE },
+		new String[] { "Address", "Comment Type", "Pos1", "Pos2", "String Data",
+			"User", "Date" });
 
 	private String oldCodec;
 	private String oldCode;
@@ -269,6 +277,120 @@ public class NativeCodeRowCodecTest extends AbstractGenericTest {
 			setStringOrNull(r, 0, value);
 			assertSameBody(CONTEXT_SCHEMA, r);
 		}
+	}
+
+	// LS-2b M2: String Data distinguishes null (-1) from empty (0) because
+	// a deletion diff (text = null) must not collapse into an empty
+	// replacement. The kernel encoder must reproduce the Java body exactly
+	// in all three states, and the row must round-trip through the table.
+	@Test
+	public void historyKernelBodyEqualsJavaBody() throws Exception {
+		requireLoader();
+		String[] dataValues = { null, "", "plate text", "中文注释", "a".repeat(4000) };
+		String[] userValues = { null, "", "qiang", "user@example.com" };
+		long[] addresses = { 0, -1, 0x1000, Long.MAX_VALUE, Long.MIN_VALUE };
+		byte[] types = { 0, 1, 3, 5, (byte) 0x80, (byte) 0xff };
+		for (int i = 0; i < dataValues.length; i++) {
+			DBRecord r = HISTORY_SCHEMA.createRecord(0);
+			r.setLongValue(0, addresses[i % addresses.length]);
+			r.setByteValue(1, types[i % types.length]);
+			r.setIntValue(2, i - 1);
+			r.setIntValue(3, i * 1000);
+			setStringOrNull(r, 4, dataValues[i]);
+			setStringOrNull(r, 5, userValues[i % userValues.length]);
+			r.setLongValue(6, 0x0102_0304_0506_0708L - i);
+			assertSameBody(HISTORY_SCHEMA, r);
+		}
+		for (String user : userValues) {
+			DBRecord r = HISTORY_SCHEMA.createRecord(0);
+			r.setLongValue(0, 0x1000);
+			r.setByteValue(1, (byte) 3);
+			r.setIntValue(2, -1);
+			r.setIntValue(3, 7);
+			setStringOrNull(r, 4, null);
+			setStringOrNull(r, 5, user);
+			r.setLongValue(6, 42);
+			assertSameBody(HISTORY_SCHEMA, r);
+		}
+	}
+
+	@Test
+	public void historyRowsRoundTrip() throws Exception {
+		requireLoader();
+		NativeCodeRowCodec.resetCountersForTest();
+		DBHandle db = new DBHandle(1024, 4 * 1024 * 1024);
+		try {
+			long tx = db.startTransaction();
+			Table history = db.createTable("Comment History", HISTORY_SCHEMA);
+			putHistory(history, 0, 0x1000, (byte) 3, -1, 7, null, "qiang", 0x0102_0304_0506_0708L);
+			putHistory(history, 1, 0x1004, (byte) 1, 0, 0, "", null, 0);
+			putHistory(history, 2, 0x1008, (byte) 5, 12, 3, "plate text", "", -1);
+			db.endTransaction(tx, true);
+
+			assertTrue("native storage must be active for Comment History",
+				history.hasNativeStorageForTest());
+			DBRecord read = history.getRecord(0);
+			assertEquals(0x1000, read.getLongValue(0));
+			assertEquals(3, read.getByteValue(1));
+			assertEquals(-1, read.getIntValue(2));
+			assertEquals(7, read.getIntValue(3));
+			assertNull("deletion diff keeps String Data null", read.getString(4));
+			assertEquals("qiang", read.getString(5));
+			assertEquals(0x0102_0304_0506_0708L, read.getLongValue(6));
+			read = history.getRecord(1);
+			assertEquals("", read.getString(4));
+			assertNull(read.getString(5));
+			read = history.getRecord(2);
+			assertEquals("plate text", read.getString(4));
+			assertEquals("", read.getString(5));
+			assertTrue("all rows were encoded by the kernel",
+				NativeCodeRowCodec.encodes() >= 3);
+			assertTrue("rows were decoded by the kernel",
+				NativeCodeRowCodec.decodes() > 0);
+
+			// Cross-path read (T4): the Java-codec table written with the kernel
+			// switch off must read back through the kernel codec with every
+			// field intact, and vice versa. With assertSameBody's byte
+			// equivalence this pins the on-disk bytes to the Java layout.
+			System.setProperty(CODEC_SWITCH, "false");
+			tx = db.startTransaction();
+			Table javaHistory = db.createTable("Java History", HISTORY_SCHEMA);
+			putHistory(javaHistory, 0, 0x1000, (byte) 3, -1, 7, null, "qiang", 0x0102_0304_0506_0708L);
+			putHistory(javaHistory, 1, 0x1004, (byte) 1, 0, 0, "", null, 0);
+			putHistory(javaHistory, 2, 0x1008, (byte) 5, 12, 3, "plate text", "", -1);
+			db.endTransaction(tx, true);
+			System.setProperty(CODEC_SWITCH, "true");
+			DBRecord cross = javaHistory.getRecord(0);
+			assertEquals(0x1000, cross.getLongValue(0));
+			assertEquals(3, cross.getByteValue(1));
+			assertEquals(-1, cross.getIntValue(2));
+			assertEquals(7, cross.getIntValue(3));
+			assertNull("Java-written null stays null through the kernel decoder",
+				cross.getString(4));
+			assertEquals("qiang", cross.getString(5));
+			assertEquals("Java-written date survives the kernel decoder",
+				0x0102_0304_0506_0708L, cross.getLongValue(6));
+			cross = javaHistory.getRecord(1);
+			assertEquals("", cross.getString(4));
+			assertNull(cross.getString(5));
+			assertEquals(0, cross.getLongValue(6));
+		}
+		finally {
+			db.close();
+		}
+	}
+
+	private static void putHistory(Table table, long key, long address, byte type,
+			int pos1, int pos2, String data, String user, long date) throws Exception {
+		DBRecord r = HISTORY_SCHEMA.createRecord(key);
+		r.setLongValue(0, address);
+		r.setByteValue(1, type);
+		r.setIntValue(2, pos1);
+		r.setIntValue(3, pos2);
+		setStringOrNull(r, 4, data);
+		setStringOrNull(r, 5, user);
+		r.setLongValue(6, date);
+		table.putRecord(r);
 	}
 
 	@Test
