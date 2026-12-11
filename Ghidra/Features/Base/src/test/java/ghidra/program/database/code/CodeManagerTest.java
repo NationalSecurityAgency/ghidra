@@ -18,7 +18,9 @@ package ghidra.program.database.code;
 import static org.junit.Assert.*;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 
 import org.junit.*;
 
@@ -191,6 +193,66 @@ public class CodeManagerTest extends AbstractGenericTest {
 				seg.keyHi() - seg.keyLo(), seg.offHi() - seg.offLo());
 			assertEquals(space.getSpaceID(), seg.spaceId());
 		}
+	}
+
+	/**
+	 * LS-2 DA126 equivalence: the kernel merged start sequence, walked by
+	 * the merged-rows iterator, must reproduce the legacy two-stream
+	 * merge sequence exactly -- same units, same order, same lengths --
+	 * over instructions, defined data, a cached-undefined gap and a set
+	 * boundary that starts inside an instruction (straddler guard falls
+	 * back to the legacy path whole).
+	 */
+	@Test
+	public void testMergedCodeUnitSequenceMatchesLegacyMerge() throws Exception {
+
+		CodeManager cm = ((ProgramDB) program).getCodeManager();
+		Assume.assumeTrue("native code adapter unavailable",
+			cm.nativeCodeAdapter() != null);
+
+		builder.addBytesReturn(0x1000);
+		builder.addBytesFallthrough(0x1002);
+		parseStatic(addr(0x1000), addr(0x1002));
+		listing.createData(addr(0x1004), ByteDataType.dataType);
+		// Populate a cached-undefined entry inside the gap, if the manager
+		// caches one; both walks consult the same cache either way.
+		listing.getDataAt(addr(0x1010));
+		// Bulk read so the native mirror (and projection) is pushed.
+		mem.getBytes(addr(0x1000), new byte[16]);
+
+		AddressSet set = new AddressSet(addr(0x1000), addr(0x1010));
+		List<String> legacy = unitSequence(new CodeUnitRecordIterator(cm,
+			cm.getInstructions(set, true), cm.getDefinedData(set, true), set, true));
+
+		ghidra.program.database.map.AddressMap addrMap = cm.getAddressMap();
+		long bm = ((MemoryMapDB) mem).getNativeBufferMgrHandle();
+		List<NativeCodeAdapter.MergedRow> rows = cm.nativeCodeAdapter()
+				.mergedUnitRows(addrMap.getKey(set.getMinAddress(), false),
+					addrMap.getKey(set.getMaxAddress(), false), bm);
+		Assume.assumeTrue("merged rows unavailable", rows != null);
+		assertFalse("merge must see the defined units", rows.isEmpty());
+
+		List<String> merged = unitSequence(new CodeUnitRecordIterator(cm, rows, set));
+		assertEquals(legacy, merged);
+
+		// Straddler: the set starts inside the return instruction at
+		// 0x1000, so the public entry must keep the legacy sequence whole.
+		AddressSet straddler = new AddressSet(addr(0x1001), addr(0x1005));
+		List<String> legacyStraddle = unitSequence(new CodeUnitRecordIterator(cm,
+			cm.getInstructions(straddler, true), cm.getDefinedData(straddler, true),
+			straddler, true));
+		List<String> viaPublicEntry = unitSequence(cm.getCodeUnits(straddler, true));
+		assertEquals(legacyStraddle, viaPublicEntry);
+	}
+
+	private static List<String> unitSequence(CodeUnitIterator it) {
+		List<String> out = new ArrayList<>();
+		for (CodeUnit cu = it.next(); cu != null; cu = it.next()) {
+			String kind = cu instanceof Instruction ? "I"
+					: ((Data) cu).isDefined() ? "D" : "U";
+			out.add(Long.toHexString(cu.getMinAddress().getOffset()) + kind + cu.getLength());
+		}
+		return out;
 	}
 
 	@Test

@@ -94,6 +94,7 @@ function Set-Mode([string]$Mode) {
                 " -Dghidra.db.nativeCode.enabled=true" +
                 " -Dghidra.db.nativeCode.requireNative=true" +
                 " -Dghidra.db.nativeCodeRowCodec.enabled=true" +
+                " -Dghidra.db.nativeMem.enabled=true" +
                 " -Dghidra.db.nativeCode.expectedSha256=$dllHash"
         }
         'off' {
@@ -102,7 +103,8 @@ function Set-Mode([string]$Mode) {
                 " -Dghidra.db.nativeManaged.enabled=false" +
                 " -Dghidra.db.nativeTable.enabled=false" +
                 " -Dghidra.db.nativeCode.enabled=false" +
-                " -Dghidra.db.nativeCodeRowCodec.enabled=false"
+                " -Dghidra.db.nativeCodeRowCodec.enabled=false" +
+                " -Dghidra.db.nativeMem.enabled=false"
         }
         'oldjava' {
             Remove-Item Env:\GHIDRA_JAVA_OPTIONS -ErrorAction SilentlyContinue

@@ -41,14 +41,14 @@ M3 与 M2 的区别（DA105 §六已点名）：M2 是「写路径」，已经�
 | M3-3b | `Comments` 写路径 + 注释历史边界 | 本批实施（历史边界留 Java） | `CommentHistory` 属 `LS-2b`，本批只证明注释表本身 |
 | M3-4 | `Prototypes`/`ContextTable` 行所有权 + 键分配 | **完成**（DA120） | 行编解码归内核（ABI 34=34）；键分配按裁定留 `Table.getKey()`，用例 + `rowcodec-key-allocation-single`；证据 `evidence/l2-code/20261211-code-m3-4/` |
 | M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **已取消出片**（DA123 选项 B） | 地址键算术留 Java、§10.1-4 不修订、不建 `gn_mem_key_*`；不计入未完成项 |
-| M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **推进中**（DA125） | 投影已交付（`gn_mem_initialized_*`，键区间 Java 附带、内核不做键算术）；剩归并消费 `gn_code_unit_merge` 与序列等价门禁；另有 mem↔code 循环依赖（设计 §7.2） |
+| M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **完成**（DA126） | 投影（DA125）+ `gn_code_unit_merge_page` 归并消费：三路起始行内核合并、地址行走留 Java；等价用例 + 交叉矩阵复跑绿；证据 `evidence/l2-code/20261211-code-m3-6-merge/` |
 | M3-7 | `memoryChanged` 失效契约下沉 | **已收口（降级）**（DA124） | 入口留 Java、同步 AFTER 全量失效定格；不建 subscribe/invalidate ABI；用例 `testMemoryChangedInvalidatesCachedInstruction` 钉住 |
 | M3-8 | `Property Map - Lengths` 归属 | **移出本片** | owner 裁决（DA119 §七）：多消费者共享属性表，降级独立切片；**不计入未完成** |
 | M3-9 | `CommentHistory` 归属裁定 | **本片不做** | owner 裁决（DA119 §七）：与事务/edit 日志共享同一真相；undo 留 Java |
 | M3-10 | 交叉打开矩阵 + 旧工程开/存/重开 | **完成**（DA121） | 3 条腿 5 个比较点全部 `EQUAL=true`；ON `rowCodecDecodes>0`、OFF 为 0、pre-M3 master 为 -1；证据 `evidence/l2-code/20261211-code-m3-10/` |
 | M3-11 | 契约 L2 条款与 ABI 补全 | **完成**（DA120） | 契约 §10.2.1 落地状态 + §10.2 范围修订；`check-header-exports.ps1` 216=216 PASS |
 
-> 阻塞项只登记，不绕过。M3-5 已由 DA123 裁决取消出片；M3-7 按 DA124 收口；仅 M3-6 仍阻塞于投影交付；
+> 阻塞项只登记，不绕过。M3-5 已由 DA123 裁决取消出片；M3-7 按 DA124 收口；M3-6 已按 DA126 完成，14 条全部收口；
 > M3-8 已移出本片、M3-9 本片不做（DA119 §七）。
 
 ## 2. 不变量（任何任务都不得破坏）

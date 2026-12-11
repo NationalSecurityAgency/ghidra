@@ -1310,6 +1310,30 @@ GN_API int32_t gn_code_context_encode(const uint8_t *text, int32_t text_len,
 GN_API int32_t gn_code_context_decode(const uint8_t *body, int32_t body_len,
                                       gn_code_context_fields *out);
 
+/* LS-2 code-M3-6 (DA126): stateless merged start rows over the Instructions
+ * and Data tables plus the initialized projection of bm (0 = no memory
+ * stream). Rows are key-sorted with kind ranks 0=instruction, 1=data,
+ * 2=memory breaking key ties; resume names the last emitted (key, rank)
+ * pair (rank 255 = scan start). expected_gen pins the projection
+ * snapshot (UINT64_MAX skips the check; a mismatch is an error, never a
+ * torn merge). */
+typedef struct GnCodeUnitRow {
+    int64_t key;
+    int64_t ref_id;
+    uint8_t kind;
+    uint8_t flags;
+    uint8_t _pad[6];
+} GnCodeUnitRow;
+
+GN_API int32_t gn_code_unit_merge_page(gn_handle inst_table, gn_handle data_table,
+                                       gn_handle bm, int64_t lo, int64_t hi,
+                                       int64_t resume_key, uint8_t resume_rank,
+                                       uint64_t expected_gen, GnCodeUnitRow *out,
+                                       int32_t cap, int32_t *out_count,
+                                       uint8_t *out_has_more,
+                                       int64_t *out_resume_key,
+                                       uint8_t *out_resume_rank);
+
 /* LS-4 M1 (2026-12-09): reading an index backing table through the kernel.
  *
  * An index table's key is an `IndexField` - the indexed value followed by the

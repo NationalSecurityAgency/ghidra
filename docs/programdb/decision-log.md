@@ -4079,3 +4079,47 @@ ABI 与 Java 推送/消费绑定；归并消费（`gn_code_unit_merge`）未实�
 `gn_code_unit_merge` 与 `CodeUnitRecordIterator` 退化、归并序列等价门禁、M3-10 矩阵复跑
 归下一批（接口规格 §2.3/§2.4）。投影本身对读路径零影响：推送失败只吞异常，
 最坏后果是块缺席投影，由归并门禁在实施时暴露。
+
+## DA126 `l2/code`：M3-6 归并消费落地，code 片按修订范围收口（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`　**状态**：已落库。关闭 M3-6 的归并消费；
+M3 全部 14 条至此收口，code 片按 DA123 修订后范围**完成**（限制登记见 §三）。
+
+### 一、交付形态（与早期规格的差异及理由）
+
+- 内核：`gn_code_unit_merge_page`（追加 1 个导出，头 226=226、`gn_code_*` 35=35）无状态分页：
+  每行以三个流的表头候选（`read_one` 定位读）+ DA125 投影段快照按
+  `(key, rank)` 挑取，rank 指令 < 数据 < 内存；resume=(key,rank) 唯一定位。
+  代次守卫钉住投影快照，变动整页拒绝、调用方整条回退。
+- Java：`CodeUnitRecordIterator` 的合并行走只替换「两路定义流的归并」一环——
+  地址集行走（`addrIt`）、contains 跳过、缓存未定义回退、对象创建（cache）全部原样复刻。
+  长度/外延留在 Java 对象上（指令长度源于原型、数据长度源于 DataType，均为 Java 语义），
+  这是与早期规格 §2.3「内核一次产出全行」的核对后修正，写在此处备查。
+- 入口守卫：仅 forward + 单区间地址集 + 无跨界条目 + 合并取数全程成功时走合并路径；
+  反向、多区间、跨界、任何失败一律整条旧路径。内存行本代不发射单元（成员仍来自
+  `addrIt`），故 mapped span 不进投影不影响本代 walk 正确性。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- Rust 604/0（纯逻辑 4 例 + FFI 集成 1 例：真表真投影合并/分页续传/代次拒绝/bm=0 退化）。
+- 静态门禁：header 226=226、`verify-code-m1.ps1` 15/15（含 `native-view-single-adapter`：
+  合并行类型以适配器自有 `MergedRow` 暴露，未泄漏）。
+- Java：`:DB:test` 548/0/0/8；`:Base:test` 三类 47/0/0/0，含等价用例
+  `testMergedCodeUnitSequenceMatchesLegacyMerge`（旧合并 vs 合并路径逐条相等，
+  含长度与跨界回退序列）。
+- 交叉打开矩阵复跑 RESULT PASS（native 腿补 `nativeMem.enabled=true`）；
+  证据 `evidence/l2-code/20261211-code-m3-6-merge/`（复跑 summary 另存，
+  DA121 证据原样保留）。
+
+### 三、完成宣告与限制登记
+
+M3 的 14 条：完成 10（1a/1b/2a/2b/3a/3b/4/6/10/11）、取消 1（5，DA123）、
+降级收口 1（7，DA124）、移出本片 2（8/9，DA119）。按 DA67「片不算完成直到 M3 落地」
+与 DA79 的收口形态，**code 片按 DA123 修订后范围完成**。限制登记（不阻塞收口，
+再现流量时重开）：反向/多区间走旧合并；内存行不发射单元；无状态探针每行 3 定位读；
+mapped span 不进投影；`nativeCodeRowCodec` 默认仍关（翻默认另行裁决，本批不决定）。
+
+### 四、下一步
+
+本分支合入 master（合入后于 master 侧更新 `STAGE-INDEX` 的 LS-2 状态格）；
+下一 DA 号从 DA127 起。

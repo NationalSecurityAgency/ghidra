@@ -25,6 +25,7 @@ import ghidra.program.database.*;
 import ghidra.program.database.data.PointerTypedefInspector;
 import ghidra.program.database.data.ProgramDataTypeManager;
 import ghidra.program.database.map.*;
+import ghidra.program.database.mem.MemoryMapDB;
 import ghidra.program.database.properties.*;
 import ghidra.program.database.symbol.SymbolManager;
 import ghidra.program.disassemble.Disassembler;
@@ -2296,6 +2297,12 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		if (set.isEmpty()) {
 			return CodeUnitIterator.EMPTY_ITERATOR;
 		}
+		if (forward) {
+			CodeUnitRecordIterator merged = tryMergedCodeUnits(set);
+			if (merged != null) {
+				return merged;
+			}
+		}
 		return new CodeUnitRecordIterator(this, getInstructions(start, forward),
 			getDefinedData(start, forward), mem.intersect(bounds), forward);
 	}
@@ -2313,8 +2320,66 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		if (set.isEmpty()) {
 			return CodeUnitIterator.EMPTY_ITERATOR;
 		}
+		if (forward) {
+			CodeUnitRecordIterator merged = tryMergedCodeUnits(set);
+			if (merged != null) {
+				return merged;
+			}
+		}
 		return new CodeUnitRecordIterator(this, getInstructions(set, forward),
 			getDefinedData(set, forward), set, forward);
+	}
+
+	/**
+	 * The DA126 merged-rows iterator for a forward walk, or {@code null}
+	 * to keep the legacy merge. The kernel merge is key-bounded, so it
+	 * is only offered when the set is one contiguous range and no defined
+	 * unit straddles the set's first address (such a unit starts before
+	 * the bound and key-bounded rows cannot see it). Any fetch failure --
+	 * projection moved, kernel refusal -- also keeps the legacy path
+	 * whole; the two paths never mix.
+	 */
+	private CodeUnitRecordIterator tryMergedCodeUnits(AddressSetView set) {
+		NativeCodeAdapter adapter = nativeCodeAdapter;
+		if (adapter == null) {
+			return null;
+		}
+		int ranges = 0;
+		for (AddressRange range : set.getAddressRanges()) {
+			if (++ranges > 1) {
+				break;
+			}
+		}
+		if (ranges != 1) {
+			return null;
+		}
+		try {
+			Address min = set.getMinAddress();
+			Instruction instr = getInstructionAt(min);
+			if (instr != null && instr.getMinAddress().compareTo(min) < 0) {
+				return null; // straddler before the bound
+			}
+			Data defined = getDefinedDataAt(min);
+			if (defined != null && defined.getMinAddress().compareTo(min) < 0) {
+				return null;
+			}
+			long loKey = addrMap.getKey(min, false);
+			long hiKey = addrMap.getKey(set.getMaxAddress(), false);
+			if (loKey == AddressMap.INVALID_ADDRESS_KEY ||
+					hiKey == AddressMap.INVALID_ADDRESS_KEY || hiKey < loKey) {
+				return null;
+			}
+			long bm = ((MemoryMapDB) program.getMemory()).getNativeBufferMgrHandle();
+			List<NativeCodeAdapter.MergedRow> rows =
+				adapter.mergedUnitRows(loKey, hiKey, bm);
+			if (rows == null) {
+				return null;
+			}
+			return new CodeUnitRecordIterator(this, rows, set);
+		}
+		catch (Exception e) {
+			return null; // any doubt keeps the legacy merge whole
+		}
 	}
 
 	/**

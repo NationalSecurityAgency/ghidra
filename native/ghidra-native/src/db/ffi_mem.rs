@@ -1285,6 +1285,57 @@ pub extern "C" fn gn_mem_initialized_generation(bm: u64, out_gen: *mut u64) -> i
     })
 }
 
+/// Snapshot of the initialized projection: the store's generation and
+/// the sorted segment set, taken under one registry lock so the pair is
+/// always consistent. Shared with the code unit merge
+/// (`gn_code_unit_merge_page`), whose memory stream is exactly this set;
+/// a missing store snapshots as generation 0 with no segments. The
+/// caller must have validated the handle (`check_handle`) first.
+pub(crate) fn initialized_segments_snapshot(bm: u64) -> (u64, Vec<GnMemInitSeg>) {
+    let registry = stores();
+    let store = match registry.get(&bm) {
+        Some(store) => store,
+        None => return (0, Vec::new()),
+    };
+    let mut collected: Vec<GnMemInitSeg> = Vec::new();
+    for (block_id, image) in &store.images {
+        let (addr, keys) =
+            match (store.block_addr.get(block_id), store.span_keys.get(block_id)) {
+                (Some(addr), Some(keys)) => (addr, keys),
+                _ => continue,
+            };
+        for (index, sub) in image.sub_blocks().iter().enumerate() {
+            if !matches!(sub.kind, SubKind::Buffer | SubKind::FileBytes) {
+                continue;
+            }
+            let &(key_lo, key_hi) = match keys.get(index) {
+                Some(pair) => pair,
+                None => continue,
+            };
+            let off_lo = match addr.base_offset.checked_add(sub.block_offset) {
+                Some(value) => value,
+                None => continue,
+            };
+            let off_hi = match off_lo.checked_add(sub.byte_len) {
+                Some(value) => value,
+                None => continue,
+            };
+            collected.push(GnMemInitSeg {
+                key_lo,
+                key_hi,
+                off_lo,
+                off_hi,
+                space_id: addr.space_id,
+                perm: addr.perm,
+                _pad: [0; 3],
+                block_id: *block_id,
+            });
+        }
+    }
+    collected.sort_by_key(|seg| (seg.key_lo, seg.block_id, seg.off_lo));
+    (store.generation, collected)
+}
+
 /// Serve the initialized segments of every block that currently carries
 /// both address facts and span keys, sorted by `(key_lo, block_id,
 /// off_lo)`. Writes up to `cap` segments into `out` (which may be NULL
@@ -1316,47 +1367,7 @@ pub extern "C" fn gn_mem_initialized_iter(
         if cap > 0 && out as usize % std::mem::align_of::<GnMemInitSeg>() != 0 {
             return illegal_arg("misaligned segment array");
         }
-        let segments: Vec<GnMemInitSeg> = {
-            let registry = stores();
-            let mut collected: Vec<GnMemInitSeg> = Vec::new();
-            if let Some(store) = registry.get(&bm) {
-                for (block_id, image) in &store.images {
-                    let (addr, keys) = match (store.block_addr.get(block_id), store.span_keys.get(block_id)) {
-                        (Some(addr), Some(keys)) => (addr, keys),
-                        _ => continue,
-                    };
-                    for (index, sub) in image.sub_blocks().iter().enumerate() {
-                        if !matches!(sub.kind, SubKind::Buffer | SubKind::FileBytes) {
-                            continue;
-                        }
-                        let &(key_lo, key_hi) = match keys.get(index) {
-                            Some(pair) => pair,
-                            None => continue,
-                        };
-                        let off_lo = match addr.base_offset.checked_add(sub.block_offset) {
-                            Some(value) => value,
-                            None => continue,
-                        };
-                        let off_hi = match off_lo.checked_add(sub.byte_len) {
-                            Some(value) => value,
-                            None => continue,
-                        };
-                        collected.push(GnMemInitSeg {
-                            key_lo,
-                            key_hi,
-                            off_lo,
-                            off_hi,
-                            space_id: addr.space_id,
-                            perm: addr.perm,
-                            _pad: [0; 3],
-                            block_id: *block_id,
-                        });
-                    }
-                }
-            }
-            collected.sort_by_key(|seg| (seg.key_lo, seg.block_id, seg.off_lo));
-            collected
-        };
+        let (_generation, segments) = initialized_segments_snapshot(bm);
         let total = u32::try_from(segments.len()).unwrap_or(u32::MAX);
         let written = segments.len().min(cap as usize);
         if written > 0 {

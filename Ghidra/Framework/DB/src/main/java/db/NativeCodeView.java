@@ -672,6 +672,93 @@ public final class NativeCodeView {
 		}
 	}
 
+	/** Merge row kind: an instruction record start. */
+	public static final int UNIT_INST = 0;
+	/** Merge row kind: a defined-data record start. */
+	public static final int UNIT_DATA = 1;
+	/** Merge row kind: an initialized-projection segment start. */
+	public static final int UNIT_MEMORY = 2;
+	/** Merge resume sentinel: no row emitted yet on this scan. */
+	public static final int UNIT_RESUME_START = 255;
+
+	/** Size of one {@code GnCodeUnitRow} (DA126): key, ref, kind, flags, pad. */
+	static final int UNIT_ROW_BYTES = 24;
+
+	/**
+	 * One merged start row of the code-unit sequence (DA126): the unit's
+	 * start key, its stream kind, and the stream payload -- {@code protoId}
+	 * for instructions (with {@code flags}), {@code datatypeId} for data,
+	 * packed permissions for memory segments. Lengths are deliberately not
+	 * carried: they come from the Java objects built from these rows.
+	 */
+	public record UnitRow(long key, long refId, int kind, int flags) {
+	}
+
+	/** One page of {@link #unitMergePage}: rows plus the resume position. */
+	public record MergePage(java.util.List<UnitRow> rows, boolean hasMore, long nextKey,
+			int nextRank) {
+	}
+
+	/**
+	 * One stateless page of the merged code-unit start sequence over the
+	 * bound Instructions/Data tables and the initialized projection of
+	 * {@code bm} (0 = no memory stream), clipped to {@code [lo, hi]} and
+	 * resuming strictly after {@code (resumeKey, resumeRank)}
+	 * ({@link #UNIT_RESUME_START} starts a scan). {@code expectedGen} pins
+	 * the projection snapshot ({@code -1L} passes {@code u64::MAX} on the
+	 * wire and skips the check; any other value must equal the kernel's
+	 * generation counter or the call refuses instead of serving a torn
+	 * merge -- pass the {@code initializedGeneration} reading from
+	 * {@code NativeMemoryView}).
+	 * @param bm native buffer-manager handle for the projection, or 0
+	 * @param lo inclusive lower key bound
+	 * @param hi inclusive upper key bound
+	 * @param resumeKey last emitted row's key (ignore when starting)
+	 * @param resumeRank last emitted row's kind, or {@link #UNIT_RESUME_START}
+	 * @param expectedGen projection generation the snapshot must still carry
+	 * @param cap maximum rows to return
+	 * @return the page; {@code hasMore} tells whether a resume call follows
+	 */
+	public MergePage unitMergePage(long bm, long lo, long hi, long resumeKey, int resumeRank,
+			long expectedGen, int cap) throws IOException {
+		if (cap <= 0) {
+			throw new IllegalArgumentException("cap must be positive");
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment out = arena.allocate((long) cap * UNIT_ROW_BYTES, 8);
+			MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
+			MemorySegment hasMore = arena.allocate(ValueLayout.JAVA_BYTE);
+			MemorySegment nextKey = arena.allocate(ValueLayout.JAVA_LONG);
+			MemorySegment nextRank = arena.allocate(ValueLayout.JAVA_BYTE);
+			int rc = (int) lib.unitMergeH.invokeExact(instTable, dataTable, bm, lo, hi,
+				resumeKey, (byte) resumeRank, expectedGen, out, cap, count, hasMore,
+				nextKey, nextRank);
+			check(rc, "gn_code_unit_merge_page");
+			int n = count.get(ValueLayout.JAVA_INT, 0);
+			java.util.List<UnitRow> rows = new java.util.ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				long at = (long) i * UNIT_ROW_BYTES;
+				rows.add(new UnitRow(out.get(ValueLayout.JAVA_LONG_UNALIGNED, at),
+					out.get(ValueLayout.JAVA_LONG_UNALIGNED, at + 8),
+					out.get(ValueLayout.JAVA_BYTE, at + 16) & 0xFF,
+					out.get(ValueLayout.JAVA_BYTE, at + 17) & 0xFF));
+			}
+			return new MergePage(rows, hasMore.get(ValueLayout.JAVA_BYTE, 0) != 0,
+				nextKey.get(ValueLayout.JAVA_LONG, 0),
+				nextRank.get(ValueLayout.JAVA_BYTE, 0) & 0xFF);
+		}
+		catch (IOException e) {
+			throw e;
+		}
+		catch (RuntimeException e) {
+			throw e;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException(
+				"gn_code_unit_merge_page: native invocation failed: " + t, t);
+		}
+	}
+
 	public final class InstCursor implements AutoCloseable {
 		private long cursor;
 		private boolean more;
@@ -1241,6 +1328,7 @@ public final class NativeCodeView {
 		final MethodHandle commentNextH;
 		final MethodHandle protoNextH;
 		final MethodHandle contextNextH;
+		final MethodHandle unitMergeH;
 		final MethodHandle lastErrorH;
 
 		Loader(Arena arena, SymbolLookup symbols) {
@@ -1286,6 +1374,13 @@ public final class NativeCodeView {
 			this.commentNextH = bindNextVariable(symbols, "gn_code_comment_iter_next");
 			this.protoNextH = bindNextVariable(symbols, "gn_code_proto_iter_next");
 			this.contextNextH = bindNextVariable(symbols, "gn_code_context_iter_next");
+			this.unitMergeH = bind(symbols, "gn_code_unit_merge_page",
+				FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+					ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+					ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_BYTE,
+					ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+					ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+					ValueLayout.ADDRESS));
 			this.lastErrorH = bind(symbols, "gn_last_error",
 				FunctionDescriptor.of(ValueLayout.ADDRESS));
 			this.client = new NativeCodeView(this);

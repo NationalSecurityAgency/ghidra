@@ -102,6 +102,7 @@ pub struct GnCodeContextFields {
 }
 
 use super::code;
+use super::ffi_mem;
 use super::table::{self, Bounds, Direction};
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
@@ -2000,6 +2001,228 @@ pub extern "C" fn gn_code_context_decode(
     })
 }
 
+/* ---- code-unit merge starts (LS-2 code-M3-6, DA126) ---- *
+ *
+ * Stateless page over the three start streams — Instructions table,
+ * Data table, and the DA125 initialized projection of `bm` — merged by
+ * the pure ordering in `code::pick_merge_next`. Each emitted row costs
+ * three positioned reads (`read_one` seeks); no cursor is held between
+ * pages, so a page call is self-contained and resumable from the
+ * returned `(resume_key, resume_rank)` alone. `expected_gen` pins the
+ * projection snapshot: `u64::MAX` skips the check, any other value must
+ * equal the mirror generation or the call refuses (`-2`, "generation
+ * changed") and the Java caller falls back whole-iterator. A `bm` of 0
+ * (or a handle with no mirror store) simply contributes an empty memory
+ * stream at generation 0.
+ */
+
+/// One merged start row: 24 bytes, 8-byte aligned. `kind` is the merge
+/// rank (0 instruction, 1 data, 2 memory); `ref_id` is the row's
+/// `proto_id` / `datatype_id` / packed `perm`; `flags` carries
+/// instruction flags, else 0.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GnCodeUnitRow {
+    pub key: i64,
+    pub ref_id: i64,
+    pub kind: u8,
+    pub flags: u8,
+    pub _pad: [u8; 6],
+}
+
+#[allow(clippy::too_many_arguments)]
+#[no_mangle]
+pub extern "C" fn gn_code_unit_merge_page(
+    inst_table: u64,
+    data_table: u64,
+    bm: u64,
+    lo: i64,
+    hi: i64,
+    resume_key: i64,
+    resume_rank: u8,
+    expected_gen: u64,
+    out: *mut GnCodeUnitRow,
+    cap: i32,
+    out_count: *mut i32,
+    out_has_more: *mut u8,
+    out_resume_key: *mut i64,
+    out_resume_rank: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_count = match require_out(out_count) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_has_more = match require_out(out_has_more) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_resume_key = match require_out(out_resume_key) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_resume_rank = match require_out(out_resume_rank) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if cap <= 0 {
+            return illegal("merge page capacity must be positive");
+        }
+        if out.is_null() {
+            return illegal("null merge row array");
+        }
+        if out as usize % std::mem::align_of::<GnCodeUnitRow>() != 0 {
+            return illegal("misaligned merge row array");
+        }
+        if lo > hi {
+            return illegal("merge bounds are reversed");
+        }
+        if !matches!(
+            resume_rank,
+            code::MERGE_RANK_INST
+                | code::MERGE_RANK_DATA
+                | code::MERGE_RANK_MEMORY
+                | code::MERGE_RESUME_START
+        ) {
+            return illegal("bad merge resume rank");
+        }
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        let (generation, segments) = if bm == 0 {
+            (0, Vec::new())
+        } else {
+            ffi_mem::initialized_segments_snapshot(bm)
+        };
+        if expected_gen != u64::MAX && expected_gen != generation {
+            return illegal("projection generation changed");
+        }
+        let mut cur_key = if resume_rank == code::MERGE_RESUME_START {
+            lo
+        } else {
+            resume_key
+        };
+        let mut cur_rank = resume_rank;
+        let mut mem_idx = segments.partition_point(|seg| {
+            seg.key_lo < cur_key
+                || (seg.key_lo == cur_key
+                    && cur_rank != code::MERGE_RESUME_START
+                    && code::MERGE_RANK_MEMORY <= cur_rank)
+        });
+        let want = cap as usize;
+        let mut rows: Vec<GnCodeUnitRow> = Vec::new();
+        loop {
+            if rows.len() > want {
+                break;
+            }
+            let inclusive = |rank: u8| -> u8 {
+                u8::from(cur_rank == code::MERGE_RESUME_START || rank > cur_rank)
+            };
+            let inst_cand = match read_one(
+                inst_table,
+                lo,
+                hi,
+                cur_key,
+                inclusive(code::MERGE_RANK_INST),
+                0,
+            ) {
+                Ok(found) => found,
+                Err(code) => return code,
+            };
+            let data_cand = match read_one(
+                data_table,
+                lo,
+                hi,
+                cur_key,
+                inclusive(code::MERGE_RANK_DATA),
+                0,
+            ) {
+                Ok(found) => found,
+                Err(code) => return code,
+            };
+            let mem_key = segments
+                .get(mem_idx)
+                .filter(|seg| seg.key_lo <= hi)
+                .map(|seg| seg.key_lo);
+            let cands = [
+                (inst_cand.as_ref().map(|e| e.0), code::MERGE_RANK_INST),
+                (data_cand.as_ref().map(|e| e.0), code::MERGE_RANK_DATA),
+                (mem_key, code::MERGE_RANK_MEMORY),
+            ];
+            let (key, rank, stream) =
+                match code::pick_merge_next(&cands, cur_key, cur_rank) {
+                    Some(picked) => picked,
+                    None => break,
+                };
+            let row = match stream {
+                0 => {
+                    let body = &inst_cand.expect("inst candidate picked").1;
+                    let (proto_id, flags) = match code::decode_instruction(body) {
+                        Ok(decoded) => decoded,
+                        Err(error) => return malformed_at("Instructions", key, error),
+                    };
+                    GnCodeUnitRow {
+                        key,
+                        ref_id: proto_id as i64,
+                        kind: rank,
+                        flags,
+                        _pad: [0; 6],
+                    }
+                }
+                1 => {
+                    let body = &data_cand.expect("data candidate picked").1;
+                    let datatype_id = match code::decode_data(body) {
+                        Ok(decoded) => decoded,
+                        Err(error) => return malformed_at("Data", key, error),
+                    };
+                    GnCodeUnitRow {
+                        key,
+                        ref_id: datatype_id,
+                        kind: rank,
+                        flags: 0,
+                        _pad: [0; 6],
+                    }
+                }
+                _ => {
+                    let seg = &segments[mem_idx];
+                    mem_idx += 1;
+                    GnCodeUnitRow {
+                        key,
+                        ref_id: seg.perm as i64,
+                        kind: rank,
+                        flags: 0,
+                        _pad: [0; 6],
+                    }
+                }
+            };
+            rows.push(row);
+            cur_key = key;
+            cur_rank = rank;
+        }
+        let has_more = rows.len() > want;
+        let written = rows.len().min(want);
+        if written > 0 {
+            // Safety: `out` was checked non-NULL and aligned, `written`
+            // never exceeds `cap` nor the collected row count.
+            let dst = unsafe { std::slice::from_raw_parts_mut(out, written) };
+            dst.copy_from_slice(&rows[..written]);
+        }
+        let (next_key, next_rank) = if written > 0 {
+            (rows[written - 1].key, rows[written - 1].kind)
+        } else {
+            (resume_key, resume_rank)
+        };
+        // Safety: all four outs were checked non-NULL above.
+        unsafe {
+            *out_count = written as i32;
+            *out_has_more = u8::from(has_more);
+            *out_resume_key = next_key;
+            *out_resume_rank = next_rank;
+        }
+        GN_OK
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2127,6 +2350,122 @@ mod tests {
             0
         );
         assert_eq!(o.key, 20);
+    }
+
+    /// DA126: the stateless merge page walks inst/data/projection streams
+    /// in (key, rank) order, resumes strictly after the last emitted row,
+    /// refuses a stale projection generation, and degrades to the two
+    /// table streams when `bm` is 0.
+    #[test]
+    fn unit_merge_page_merges_tables_and_projection() {
+        use crate::db::ffi_mem::{
+            gn_mem_attach, gn_mem_initialized_generation, gn_mem_set_block_addr,
+            gn_mem_set_span_keys, GnMemSpanKey, GnMemSub,
+        };
+        let bm = open_bmgr();
+        let inst = open_table(bm, &[2, 0]);
+        let data = open_table(bm, &[3]);
+        for (key, proto, flags) in [(100i64, 7i32, 0x40u8), (130, 8, 0)] {
+            let mut body = proto.to_be_bytes().to_vec();
+            body.push(flags);
+            put(inst, key, &body);
+        }
+        put(data, 100, &55i64.to_be_bytes());
+        put(data, 120, &56i64.to_be_bytes());
+        // One Buffer span (served) + one Uninitialized span (skipped),
+        // keys 100..164 and 164..180, perm 5 (read+execute).
+        let subs = [
+            GnMemSub { kind: 2, chain_id: -1, byte_len: 64, block_offset: 0, chain_base: 0 },
+            GnMemSub { kind: 3, chain_id: -1, byte_len: 16, block_offset: 64, chain_base: 0 },
+        ];
+        assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 2) }, 0);
+        assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+        let keys = [
+            GnMemSpanKey { key_lo: 100, key_hi: 164 },
+            GnMemSpanKey { key_lo: 164, key_hi: 180 },
+        ];
+        assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 2) }, 0);
+        let mut gen = 0u64;
+        assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+
+        let page = |bm: u64,
+                      resume_key: i64,
+                      resume_rank: u8,
+                      expected: u64,
+                      cap: i32|
+         -> (i32, Vec<(i64, u8, i64, u8)>, u8, i64, u8) {
+            let mut out = [GnCodeUnitRow {
+                key: 0,
+                ref_id: 0,
+                kind: 0,
+                flags: 0,
+                _pad: [0; 6],
+            }; 8];
+            let (mut count, mut more, mut next_key, mut next_rank) = (0i32, 0u8, 0i64, 0u8);
+            let rc = unsafe {
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    0,
+                    200,
+                    resume_key,
+                    resume_rank,
+                    expected,
+                    out.as_mut_ptr(),
+                    cap,
+                    &mut count,
+                    &mut more,
+                    &mut next_key,
+                    &mut next_rank,
+                )
+            };
+            let rows = out[..count.max(0) as usize]
+                .iter()
+                .map(|r| (r.key, r.kind, r.ref_id, r.flags))
+                .collect();
+            (rc, rows, more, next_key, next_rank)
+        };
+
+        let (rc, rows, more, nk, nr) = page(bm, 0, code::MERGE_RESUME_START, gen, 3);
+        assert_eq!(rc, 0);
+        assert_eq!(
+            rows,
+            [(100, 0, 7, 0x40), (100, 1, 55, 0), (100, 2, 5, 0)],
+            "tie at 100 orders inst < data < memory"
+        );
+        assert_eq!((more, nk, nr), (1, 100, 2));
+
+        let (rc, rows, more, _, _) = page(bm, nk, nr, gen, 8);
+        assert_eq!(rc, 0);
+        assert_eq!(rows, [(120, 1, 56, 0), (130, 0, 8, 0)]);
+        assert_eq!(more, 0);
+
+        // A stale generation refuses rather than serving a torn merge.
+        let (rc, _, _, _, _) = page(bm, 0, code::MERGE_RESUME_START, gen + 999, 8);
+        assert_ne!(rc, 0, "generation mismatch must refuse");
+
+        // bm == 0: table streams only, no memory rows.
+        let (rc, rows, more, _, _) = page(0, 0, code::MERGE_RESUME_START, u64::MAX, 8);
+        assert_eq!(rc, 0);
+        assert_eq!(
+            rows,
+            [(100, 0, 7, 0x40), (100, 1, 55, 0), (120, 1, 56, 0), (130, 0, 8, 0)]
+        );
+        assert_eq!(more, 0);
+
+        // Reversed bounds are illegal, not an empty page.
+        let mut row = GnCodeUnitRow { key: 0, ref_id: 0, kind: 0, flags: 0, _pad: [0; 6] };
+        let (mut c, mut m, mut k, mut r) = (0i32, 0u8, 0i64, 0u8);
+        assert_ne!(
+            unsafe {
+                gn_code_unit_merge_page(
+                    inst, data, bm, 200, 0, 0, code::MERGE_RESUME_START, u64::MAX,
+                    &mut row, 1, &mut c, &mut m, &mut k, &mut r,
+                )
+            },
+            0
+        );
     }
 
     #[test]
