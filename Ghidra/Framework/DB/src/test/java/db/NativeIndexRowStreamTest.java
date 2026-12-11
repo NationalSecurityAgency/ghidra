@@ -431,28 +431,51 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A variable-length indexed value has no fixed-width key to bound, so
-	 * the point query stays on Java -- counted, never silently served.
+	 * DA130: a variable-length point query is served by the kernel too --
+	 * exact-value rows only, never prefix neighbours -- and a value long
+	 * enough to truncate in the stored key (64 chars) is settled by the
+	 * primary-record recheck, exactly as on the Java path.
 	 */
 	@Test
-	public void testFindPrimaryKeysVariableStaysOnJava() throws IOException {
-		long txId = dbh.startTransaction();
-		Table table = DBTestUtils.createLongKeyTable(dbh, "varpoint", DBTestUtils.SINGLE_STRING,
-			true, false);
-		for (int i = 0; i < 5; i++) {
-			DBRecord rec = table.getSchema().createRecord(1000L + i);
-			rec.setString(0, "row-" + i);
-			table.putRecord(rec);
-		}
-		dbh.endTransaction(txId, true);
+	public void testFindPrimaryKeysVariableNativeMatchesJava() throws IOException {
+		// A truncated index key is 64 chars plus the primary key, which the
+		// shared 256-byte fixture buffers cannot hold (max key 54): this
+		// test carries its own large-buffer handle.
+		DBHandle bigDbh = new DBHandle(4096, CACHE_SIZE);
+		try {
+			long txId = bigDbh.startTransaction();
+			Table table = DBTestUtils.createLongKeyTable(bigDbh, "varpoint",
+				DBTestUtils.SINGLE_STRING, true, false);
+			String[] values = { "row-0", "row-1", "row-2", "row-20", "row-2", "row-2x",
+				"x".repeat(70), "x".repeat(69) + "y" };
+			for (int i = 0; i < values.length; i++) {
+				DBRecord rec = table.getSchema().createRecord(1000L + i);
+				rec.setString(0, values[i]);
+				table.putRecord(rec);
+			}
+			bigDbh.endTransaction(txId, true);
 
-		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
-		long points = NativeIndexFieldIterator.pointQueries();
-		List<Long> keys = primaryKeysWithKernel(table, new StringField("row-2"));
-		assertEquals(List.of(1002L), keys);
-		assertEquals("variable-length point query must be counted, not served",
-			unsupported + 1, NativeIndexFieldIterator.unsupportedIterators());
-		assertEquals(points, NativeIndexFieldIterator.pointQueries());
+			// Prefix neighbours share text but not the value: only exact rows qualify.
+			assertEquals(primaryKeys(table, new StringField("row-2")),
+				primaryKeysWithKernel(table, new StringField("row-2")));
+			assertEquals(List.of(1002L, 1004L),
+				primaryKeysWithKernel(table, new StringField("row-2")));
+			assertEquals(List.of(1003L),
+				primaryKeysWithKernel(table, new StringField("row-20")));
+
+			// Both long values truncate to the same stored 64-char key; the
+			// recheck must keep exactly the row whose record really matches.
+			long points = NativeIndexFieldIterator.pointQueries();
+			assertEquals(List.of(1006L),
+				primaryKeysWithKernel(table, new StringField("x".repeat(70))));
+			assertEquals(List.of(1007L),
+				primaryKeysWithKernel(table, new StringField("x".repeat(69) + "y")));
+			assertEquals("both truncated queries were kernel-served", points + 2,
+				NativeIndexFieldIterator.pointQueries());
+		}
+		finally {
+			bigDbh.close();
+		}
 	}
 
 	/* ==================== helpers ==================== */

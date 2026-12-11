@@ -2010,10 +2010,15 @@ fn open_raw_iter(
             crate::db::table::KeyOrder::for_key_type(engine.key_type),
         )
     };
-    if (lower.is_some() || upper.is_some()) && !matches!(&shape, super::fieldkey::KeyShape::Fixed(_)) {
+    if (lower.is_some() || upper.is_some())
+        && !matches!(&shape, super::fieldkey::KeyShape::Fixed(_))
+        && !order.is_var_string()
+    {
         // The kernel orders key bytes; Java orders StringField code units and
         // truncates index values at 64 bytes, so a byte range on a variable-width
-        // key would silently disagree with the caller's own comparison.
+        // key would silently disagree with the caller's own comparison. The
+        // variable-string family (DA130) is admitted only under its dedicated
+        // order, which compares decoded values the Java way.
         set_err(
             "raw-key bounds need a fixed-width key",
             crate::GN_E_ILLEGAL_ARG,

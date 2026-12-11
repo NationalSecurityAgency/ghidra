@@ -118,18 +118,19 @@ public class FieldIndexTable extends IndexTable {
 
 	/**
 	 * The kernel point-query route for {@link #findPrimaryKeys} (LS-3 T2
-	 * step 1, DA129): for a fixed-width index value, one bounded raw-key
-	 * scan over {@code [value+minPk, value+maxPk]} returns every primary
-	 * key carrying that value. The scan iterator cannot be reused here --
-	 * it de-duplicates by index value, and a point query needs all of
-	 * them -- so this reads the raw cursor itself and decodes each key.
+	 * step 1 fixed-width DA129; step 2 variable-length DA130): one bounded
+	 * raw-key scan over {@code [value+minPk, value+maxPk]} returns every
+	 * primary key carrying that value. The scan iterator cannot be reused
+	 * here -- it de-duplicates by index value, and a point query needs all
+	 * of them -- so this reads the raw cursor itself and decodes each key
+	 * (variable keys via {@code read()}, since {@code setBinaryData}
+	 * refuses them). Truncated values are rechecked against the primary
+	 * record, exactly as the Java path does.
 	 * <p>
-	 * Refusals (counted, then the Java B-tree answers whole): the switch
-	 * is off (silent, the pre-existing behaviour), a variable-length
-	 * index value, or a truncated index value (the Java path rechecks
-	 * those against the primary record). Any kernel failure also falls
-	 * back whole -- the Java B-tree reads the same backing table, so the
-	 * answer is never torn, only slower.
+	 * The only silent refusal is the switch being off (the pre-existing
+	 * behaviour); any kernel failure is counted and falls back whole --
+	 * the Java B-tree reads the same backing table, so the answer is
+	 * never torn, only slower.
 	 *
 	 * @param indexValue the field value to search for
 	 * @return the primary keys, or null to keep the Java path
@@ -138,16 +139,9 @@ public class FieldIndexTable extends IndexTable {
 		if (!NativeIndexFieldIterator.isEnabled()) {
 			return null;
 		}
-		if (indexKeyType.isVariableLength()) {
-			NativeIndexFieldIterator.recordUnsupported(columnId(), "variable_length_point");
-			return null;
-		}
 		IndexField probe =
 			indexKeyType.newIndexField(indexValue, getPrimaryTableKeyType().getMinValue());
-		if (probe.usesTruncatedFieldValue()) {
-			NativeIndexFieldIterator.recordUnsupported(columnId(), "truncated_point");
-			return null;
-		}
+		boolean recheckTruncated = probe.usesTruncatedFieldValue();
 		byte[][] range = NativeIndexFieldIterator.bounds(indexKeyType, indexValue, indexValue);
 		try (NativeRawKeyCursor cursor = NativeRawKeyCursor.open(db.getBufferMgr(),
 				indexTable.getRootBufferId(), indexKeyType.getFieldType(),
@@ -157,10 +151,28 @@ public class FieldIndexTable extends IndexTable {
 			byte[] bytes;
 			while ((bytes = cursor.nextKey()) != null) {
 				IndexField f = indexKeyType.newField();
-				f.setBinaryData(bytes);
-				if (f.hasSameIndexValue(probe)) {
-					keys.add(f.getPrimaryKey());
+				if (indexKeyType.isVariableLength()) {
+					// setBinaryData refuses variable keys by design; read()
+					// walks the length-prefixed value then the primary key.
+					f.read(new BinaryDataBuffer(bytes), 0);
 				}
+				else {
+					f.setBinaryData(bytes);
+				}
+				if (!f.hasSameIndexValue(probe)) {
+					continue;
+				}
+				if (recheckTruncated) {
+					// Stored keys carry at most 64 chars of the value: several
+					// originals can share the probe's truncated form, so only
+					// the exact primary record settles membership -- the same
+					// recheck the Java path performs.
+					DBRecord rec = primaryTable.getRecord(f.getPrimaryKey());
+					if (rec == null || !indexValue.equals(rec.getField(indexColumn))) {
+						continue;
+					}
+				}
+				keys.add(f.getPrimaryKey());
 			}
 			NativeIndexFieldIterator.recordPointQuery();
 			return keys.toArray(new Field[0]);

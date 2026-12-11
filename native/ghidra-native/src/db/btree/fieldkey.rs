@@ -203,6 +203,88 @@ pub(crate) fn var_key_len(
     Ok(total)
 }
 
+/// Split a variable key into its string part and trailing primary-key part.
+/// `None` for the value is the stored null (`len == -1`); a short or
+/// inconsistent buffer is `None` overall and the caller falls back to
+/// plain byte order, matching `compare_keys`' short-key rule.
+fn split_var_key(bytes: &[u8], pk_len: usize) -> Option<(Option<&[u8]>, &[u8])> {
+    let raw = i32::from_be_bytes(bytes.get(0..4)?.try_into().ok()?);
+    if raw < 0 {
+        return bytes.get(4..4 + pk_len).map(|pk| (None, pk));
+    }
+    let len = raw as usize;
+    let value = bytes.get(4..4 + len)?;
+    let pk = bytes.get(4 + len..4 + len + pk_len)?;
+    Some((Some(value), pk))
+}
+
+/// Compare two stored strings the way Java's `String.compareTo` does: by
+/// UTF-16 code units, not by scalar or byte order. The two orders differ
+/// exactly where supplementary characters meet the U+E000..U+FFFF range
+/// (a surrogate pair's lead unit 0xD800 sorts below U+E000 in UTF-16
+/// order but the scalar is greater). Invalid UTF-8 cannot occur in a
+/// Java-written key; if it somehow does, byte order is the fallback.
+fn compare_string_values(left: Option<&[u8]>, right: Option<&[u8]>) -> core::cmp::Ordering {
+    use core::cmp::Ordering;
+    match (left, right) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+        (Some(left), Some(right)) => {
+            let (Ok(left), Ok(right)) = (core::str::from_utf8(left), core::str::from_utf8(right))
+            else {
+                return left.cmp(right);
+            };
+            let mut li = left.encode_utf16();
+            let mut ri = right.encode_utf16();
+            loop {
+                match (li.next(), ri.next()) {
+                    (None, None) => return Ordering::Equal,
+                    (None, Some(_)) => return Ordering::Less,
+                    (Some(_), None) => return Ordering::Greater,
+                    (Some(l), Some(r)) => {
+                        if l != r {
+                            return l.cmp(&r);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Compare two variable keys (`[i32 len][value][pk]`, DA130) the way the
+/// Java B-tree orders them: the string part by Java `String.compareTo`
+/// (UTF-16 code units, null first), then the fixed-width primary key by
+/// its own signedness. Malformed keys fall back to bytewise order.
+pub(crate) fn compare_var_keys(
+    left: &[u8],
+    right: &[u8],
+    pk_len: usize,
+    pk_signed: bool,
+) -> core::cmp::Ordering {
+    use core::cmp::Ordering;
+    let (Some((lval, lpk)), Some((rval, rpk))) =
+        (split_var_key(left, pk_len), split_var_key(right, pk_len))
+    else {
+        return left.cmp(right);
+    };
+    match compare_string_values(lval, rval) {
+        Ordering::Equal => {}
+        other => return other,
+    }
+    if pk_signed {
+        match (lpk.first(), rpk.first()) {
+            (Some(l0), Some(r0)) => (l0 ^ 0x80)
+                .cmp(&(r0 ^ 0x80))
+                .then_with(|| lpk.get(1..).unwrap_or(&[]).cmp(rpk.get(1..).unwrap_or(&[]))),
+            _ => lpk.cmp(rpk),
+        }
+    } else {
+        lpk.cmp(rpk)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,6 +362,60 @@ mod tests {
         assert_eq!(
             var_key_len(Some(8), &[0, 0, 0, 1, 7, 1, 2, 3, 4, 5, 6], 0),
             Err(GN_E_INTERNAL)
+        );
+    }
+
+    fn idx_key(value: Option<&str>, pk: i64) -> Vec<u8> {
+        let mut bytes = match value {
+            Some(v) => {
+                let mut b = (v.len() as i32).to_be_bytes().to_vec();
+                b.extend_from_slice(v.as_bytes());
+                b
+            }
+            None => (-1i32).to_be_bytes().to_vec(),
+        };
+        bytes.extend_from_slice(&pk.to_be_bytes());
+        bytes
+    }
+
+    #[test]
+    fn var_key_compare_uses_java_string_order_then_signed_pk() {
+        use core::cmp::Ordering;
+        // Length-first byte order would put "c" (len 1) before "ba" (len 2);
+        // Java compares the strings themselves first.
+        assert_eq!(
+            compare_var_keys(&idx_key(Some("ba"), 5), &idx_key(Some("c"), 0), 8, true),
+            Ordering::Less
+        );
+        // Prefix: shorter string first, as String.compareTo.
+        assert_eq!(
+            compare_var_keys(&idx_key(Some("a"), 9), &idx_key(Some("aa"), 0), 8, true),
+            Ordering::Less
+        );
+        // Same value: the signed primary key decides (-1 < 0 numerically).
+        assert_eq!(
+            compare_var_keys(&idx_key(Some("x"), -1), &idx_key(Some("x"), 0), 8, true),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_var_keys(&idx_key(Some("x"), 7), &idx_key(Some("x"), 7), 8, true),
+            Ordering::Equal
+        );
+        // Null sorts before every string, empty included (StringField.compareTo).
+        assert_eq!(
+            compare_var_keys(&idx_key(None, 0), &idx_key(Some(""), 0), 8, true),
+            Ordering::Less
+        );
+        // Supplementary characters compare by UTF-16 lead unit (0xD800),
+        // below U+E000 -- scalar order would say the opposite.
+        assert_eq!(
+            compare_var_keys(
+                &idx_key(Some("\u{10000}"), 0),
+                &idx_key(Some("\u{E000}"), 0),
+                8,
+                true
+            ),
+            Ordering::Less
         );
     }
 

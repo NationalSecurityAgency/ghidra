@@ -451,11 +451,11 @@ fn var_key_leaf(size: usize, keys: &[Vec<u8>]) -> Vec<u8> {
     image
 }
 
-/// A variable-width key (0x34) iterates but refuses byte bounds: the kernel orders
-/// key bytes while Java orders `StringField` code units, so a range there would
-/// silently disagree with the caller.
+/// A variable-width key (0x34) iterates in full stored encoding and accepts
+/// bounds under the dedicated Java-order comparator (DA130): the string
+/// part compares by UTF-16 code units, then the signed primary key.
 #[test]
-fn raw_range_refuses_a_variable_width_key() {
+fn raw_range_accepts_a_variable_width_key() {
     let bm = open_bmgr();
     // IndexField(String, Long): the string field's value bytes followed by the
     // primary key; the node stores `[valueLen][value][primaryKey]`.
@@ -469,14 +469,9 @@ fn raw_range_refuses_a_variable_width_key() {
             key
         })
         .collect();
-    let expected: Vec<(Vec<u8>, Vec<u8>)> = pairs
-        .iter()
-        .map(|(text, primary)| {
-            let mut value = text.to_vec();
-            value.extend_from_slice(&primary.to_be_bytes());
-            (value, Vec::new())
-        })
-        .collect();
+    // Rows come back in full stored encoding (length prefix included, DA130).
+    let expected: Vec<(Vec<u8>, Vec<u8>)> =
+        leaf_keys.iter().map(|key| (key.clone(), Vec::new())).collect();
     let root = write_node(bm, |size| var_key_leaf(size, &leaf_keys));
     let mut table = 0u64;
     assert_eq!(
@@ -499,9 +494,14 @@ fn raw_range_refuses_a_variable_width_key() {
     assert_eq!(decoded, expected);
     assert_eq!(gn_table_iter_close(cursor), GN_OK);
 
+    // A lower bound at the beta row admits exactly that row.
     let (rc, cursor) = open_range(table, &leaf_keys[1], 1, &[], 0, 0);
-    assert_eq!(rc, GN_E_ILLEGAL_ARG, "{}", last_error());
-    assert_eq!(cursor, 0);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_ne!(cursor, 0);
+    let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(decode_page(&page, entries), expected[1..].to_vec());
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
 
     assert_eq!(gn_table_close(table), GN_OK);
     assert_eq!(gn_bmgr_close(bm), GN_OK);

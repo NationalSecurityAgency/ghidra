@@ -159,26 +159,27 @@ impl<'a> FieldLeaf<'a> {
         }
     }
 
-    /// Key value bytes, with the `StringField` length prefix decoded away so callers see
-    /// the same bytes Java's `Field.getBinaryData()` returns (for an `IndexField` that is
-    /// the indexed value followed by the primary key).
+    /// Key bytes exactly as stored in the node, length prefix included for
+    /// var keys (the `Field.write` format; DA130). Bounds and row keys must
+    /// share one encoding for range seeks to agree with Java's order --
+    /// stripping here made null and empty strings indistinguishable and
+    /// broke both comparisons against caller-supplied bounds. Fixed keys
+    /// are unchanged (their stored form has no prefix).
     pub(crate) fn key(&self, index: usize) -> Result<&'a [u8], i32> {
         let offset = self.key_offset(index)?;
         let encoded = self.key_length(index)?;
-        if !self.var_key {
-            return self
-                .bytes
-                .get(offset..offset + encoded)
-                .ok_or_else(|| internal("key exceeds node buffer"));
-        }
-        // Skip the 4-byte StringField length prefix.
         let end = offset
             .checked_add(encoded)
             .ok_or_else(|| internal("key length overflow"))?;
-        if encoded < 4 || end > self.bytes.len() {
+        if self.var_key && encoded < 4 {
             return Err(internal("key exceeds node buffer"));
         }
-        Ok(&self.bytes[offset + 4..end])
+        if end > self.bytes.len() {
+            return Err(internal("key exceeds node buffer"));
+        }
+        self.bytes
+            .get(offset..end)
+            .ok_or_else(|| internal("key exceeds node buffer"))
     }
 
     /// Where the body for `index` lives.
@@ -422,7 +423,8 @@ impl<'a> FieldInterior<'a> {
         if encoded < 4 || end > self.bytes.len() {
             return Err(internal("key exceeds node buffer"));
         }
-        Ok(&self.bytes[offset + 4..end])
+        // Full stored encoding, length prefix included -- see FieldLeaf::key.
+        Ok(&self.bytes[offset..end])
     }
 
     /// Child that owns `key`: the first entry whose separator is at or above it, else the
@@ -644,8 +646,9 @@ mod tests {
         let leaf = FieldLeaf::new(&bytes, KeyShape::Var { pk_len: None }, 0).unwrap();
         assert_eq!(leaf.key_count(), 2);
         assert!(leaf.is_var_key());
-        assert_eq!(leaf.key(0).unwrap(), b"ab");
-        assert_eq!(leaf.key(1).unwrap(), b"c");
+        // Keys come back in full stored encoding: length prefix included (DA130).
+        assert_eq!(leaf.key(0).unwrap(), &[0, 0, 0, 2, b'a', b'b'][..]);
+        assert_eq!(leaf.key(1).unwrap(), &[0, 0, 0, 1, b'c'][..]);
         // Java's VarKeyRecordNode packs [key][record] per entry, so entry 1's
         // record ends where entry 0's key starts: 225..230 is five bytes, not the
         // eleven a distance heuristic between record starts would report.
@@ -687,10 +690,10 @@ mod tests {
             0,
         )
         .unwrap();
-        // Value bytes only: the length prefix is not part of the key value.
-        assert_eq!(leaf.key(0).unwrap().len(), 10);
-        assert_eq!(&leaf.key(0).unwrap()[..2], b"zz");
-        assert_eq!(&leaf.key(0).unwrap()[2..], &7i64.to_be_bytes());
+        // Full stored encoding: [len][value][pk] (DA130).
+        assert_eq!(leaf.key(0).unwrap().len(), 14);
+        assert_eq!(&leaf.key(0).unwrap()[4..6], b"zz");
+        assert_eq!(&leaf.key(0).unwrap()[6..], &7i64.to_be_bytes());
         assert_eq!(leaf.record(0).unwrap(), RecordSlot::Inline { offset: 114, length: 14 });
     }
 

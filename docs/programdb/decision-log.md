@@ -4190,3 +4190,40 @@ UC-C5 读侧已由 LS-4 交付（裸键迭代），本条不重复计功；原�
 附带修复（同批）：全局计数器（unsupported/fallback）的既有绝对零断言改为增量断言——
 新点查拒绝计数使旧断言顺序敏感而失败，根因是断言形态而非产品行为；索引四类
 （NativeIndexRowStream 17 + DBIndexed 24 + DBFixedKeyIndexed 23 + Sparse 5）全绿。
+
+## DA130 `LS-3` T2 Phase 2：变长索引点查原生化（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`　**状态**：已落库。关闭执行计划
+（`plans/2026-12-11-ls3-t2-native-index.md`）的 Phase 2；Phase 3（维护原生化）与
+Phase 4（查询面审计、默认裁决）未开工。
+
+### 一、交付
+
+- 内核：`fieldkey::compare_var_keys` 按 Java 语义比较变长键——字符串部分按
+  UTF-16 码元序（与标量序在星平面字符上不同，已有针对性用例）、null 最小、
+  主键部分按签名序；`KeyOrder` 新增 `var_pk` 通道，`for_key_type(0x34/0x84)`
+  接入；引擎 `open_raw_iter` 放行该 family 的界（其余非固定宽形状拒绝不变）。
+- 格式统一（本批核心修正）：`FieldLeaf::key`/`FieldInterior::key` 改回全存储
+  编码。此前剥掉长度前缀与界格式不一致，且 null/空串在剥离后不可分
+  （空串点查的定位单调性在 null 共存时不成立）。消费者同步更新：
+  fieldnode/field_iter 单测期望、raw 有界集成测试期望。Fixed 形状行键不变。
+- Java：`NativeIndexFieldIterator.bounds` 变长分支补长度前缀（`getBinaryData`
+  对 StringField 不含前缀，与存储格式对齐）；`findPrimaryKeys` 变长/截断均走原生：
+  截断值保留主表复核（与 Java 路径同逻辑）。扫描迭代的变长拒绝维持（Java 自身拒绝，
+  无差距）；`startField` 四参形态全仓无生产调用方，不立项。
+- 开关不变：`ghidra.db.nativeL2IndexRow.enabled` 默认关，拒绝/回退全程计数。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- Rust：`cargo test --offline` **606 passed / 0 failed**（含变长比较 1 例、
+  bounded var 扫描 1 例、`raw_key_ffi` 更新后全绿；`dbdump_verify`/
+  `mem_rows_no_jvm` 未受格式变更影响）。
+- Java：索引四套件 **69/0/0/0**（`NativeIndexRowStreamTest` 17 例含变长点查：
+  前缀碰撞行只回精确值、70 字符与 69+`y` 双截断行各回其一且计数器证明内核服务；
+  夹具用 4096 缓冲独立 DBHandle，共享 256 缓冲放不下截断键长 72）。
+- 静态门禁在本批提交前复跑（见提交记录）。
+
+### 三、未完成
+
+Phase 3（索引维护原生化：字段键节点写路径 + 双向互读门禁）与 Phase 4
+（查询面对账 + 默认开关 A/B 与裁决）未开工，按计划顺序推进。

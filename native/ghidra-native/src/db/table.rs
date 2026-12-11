@@ -52,25 +52,57 @@ pub(crate) struct KeyOrder {
     /// last component compare unsigned, which is how a variable-length string
     /// component and any trailing byte behave.
     components: &'static [(usize, bool)],
+    /// Variable-length string index keys (`0x34`/`0x84`, DA130): the value
+    /// compares by Java `String.compareTo`, then the trailing primary key
+    /// (`(width, signed)`) -- a shape the component list cannot express,
+    /// because the string part has no fixed width.
+    var_pk: Option<(usize, bool)>,
 }
 
 impl KeyOrder {
     /// Plain byte order, for keys with no integer component.
     pub(crate) const fn unsigned() -> Self {
-        Self { components: &[] }
+        Self {
+            components: &[],
+            var_pk: None,
+        }
+    }
+
+    /// Whether this order is the variable-string family (DA130), whose
+    /// bounds the engine admits alongside fixed-width shapes.
+    pub(crate) const fn is_var_string(self) -> bool {
+        self.var_pk.is_some()
     }
 
     /// The order of an encoded key type (§7.3).
     pub(crate) const fn for_key_type(key_type: u8) -> Self {
         match key_type {
             // ByteField: one unsigned byte.
-            0x00 => Self { components: &[(1, false)] },
+            0x00 => Self {
+                components: &[(1, false)],
+                var_pk: None,
+            },
             // LongField: one signed long.
-            0x03 => Self { components: &[(8, true)] },
+            0x03 => Self {
+                components: &[(8, true)],
+                var_pk: None,
+            },
             // IndexField(Long, Long): signed value, signed record id.
-            0x33 => Self { components: &[(8, true), (8, true)] },
+            0x33 => Self {
+                components: &[(8, true), (8, true)],
+                var_pk: None,
+            },
             // IndexField(Boolean, Long): unsigned flag, signed record id.
-            0x36 => Self { components: &[(1, false), (8, true)] },
+            0x36 => Self {
+                components: &[(1, false), (8, true)],
+                var_pk: None,
+            },
+            // IndexField(String, Long) and LegacyIndexField(String): Java
+            // string order, then the signed long record id (DA130).
+            0x34 | 0x84 => Self {
+                components: &[],
+                var_pk: Some((8, true)),
+            },
             _ => Self::unsigned(),
         }
     }
@@ -81,6 +113,9 @@ impl KeyOrder {
 /// Each leading component compares with its own signedness; anything after the
 /// last declared component (a string tail, a terminator) compares unsigned.
 pub(crate) fn compare_keys(left: &[u8], right: &[u8], order: KeyOrder) -> std::cmp::Ordering {
+    if let Some((pk_len, pk_signed)) = order.var_pk {
+        return super::btree::fieldkey::compare_var_keys(left, right, pk_len, pk_signed);
+    }
     let mut offset = 0;
     for &(width, signed) in order.components {
         let end = offset + width;

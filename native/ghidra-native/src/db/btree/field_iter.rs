@@ -585,8 +585,9 @@ mod tests {
             FieldIter::open(test.bm.clone(), root, KeyShape::Var { pk_len: None }, 0).unwrap();
         let rows = collect(&mut iter);
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].0, b"apple".to_vec());
-        assert_eq!(rows[1].0, b"banana".to_vec());
+        // Full stored encoding (length prefix included, DA130).
+        assert_eq!(rows[0].0, [0, 0, 0, 5, b'a', b'p', b'p', b'l', b'e'].to_vec());
+        assert_eq!(rows[1].0, [0, 0, 0, 6, b'b', b'a', b'n', b'a', b'n', b'a'].to_vec());
     }
 
     #[test]
@@ -707,11 +708,18 @@ mod tests {
         let mut iter =
             FieldIter::open_reverse(test.bm.clone(), root, KeyShape::Var { pk_len: None }, 0)
                 .unwrap();
-        let keys: Vec<String> = collect_reverse(&mut iter)
+        // Full stored encoding (length prefix included, DA130).
+        let keys: Vec<Vec<u8>> = collect_reverse(&mut iter)
             .into_iter()
-            .map(|(key, _)| String::from_utf8(key).expect("utf-8 key"))
+            .map(|(key, _)| key)
             .collect();
-        assert_eq!(keys, vec!["beta".to_string(), "alpha".to_string()]);
+        assert_eq!(
+            keys,
+            vec![
+                [0, 0, 0, 4, b'b', b'e', b't', b'a'].to_vec(),
+                [0, 0, 0, 5, b'a', b'l', b'p', b'h', b'a'].to_vec(),
+            ]
+        );
     }
 
     #[test]
@@ -869,6 +877,93 @@ mod tests {
         )
         .unwrap();
         assert!(iter.next().expect("bounded scan failed").is_none());
+    }
+
+    /// Var-key leaf (type 4, key type 0x34) whose entries are full index keys
+    /// `[i32 len][value][pk i64be]`, packed at the tail like `var_key_leaf`.
+    fn var_index_leaf(entries: &[Vec<u8>], next: i32, total: usize) -> Vec<u8> {
+        let mut bytes = vec![0u8; total];
+        bytes[0] = 4;
+        bytes[1] = 0x34;
+        put_u32(&mut bytes, 2, entries.len() as u32);
+        put_i32(&mut bytes, 6, -1);
+        put_i32(&mut bytes, 10, next);
+        let mut cursor = total;
+        for (index, entry) in entries.iter().enumerate() {
+            cursor -= entry.len();
+            bytes[cursor..cursor + entry.len()].copy_from_slice(entry);
+            let at = 14 + index * 5;
+            put_u32(&mut bytes, at, cursor as u32);
+            bytes[at + 4] = 0;
+        }
+        bytes
+    }
+
+    fn idx_key(value: &str, pk: i64) -> Vec<u8> {
+        let mut bytes = (value.len() as i32).to_be_bytes().to_vec();
+        bytes.extend_from_slice(value.as_bytes());
+        bytes.extend_from_slice(&pk.to_be_bytes());
+        bytes
+    }
+
+    /// DA130: a bounded scan over the variable-string family lands on the
+    /// exact-value rows. Java order puts "ba" before "c" although the
+    /// length prefix sorts them the other way bytewise, so this fails if
+    /// the seek ever compares raw bytes instead of decoded values.
+    #[test]
+    fn bounded_var_scan_finds_exact_value_rows_in_java_order() {
+        let test = TestBm::open();
+        let entries = vec![
+            idx_key("ba", 1000),
+            idx_key("ba", 1001),
+            idx_key("c", 1002),
+        ];
+        // Single-leaf tree: the root is the leaf itself, so the seek lands
+        // via start_index's compare (interior floor descent shares the same
+        // compare_keys and is covered by the fieldkey unit tests).
+        let root = test.install(&var_index_leaf(&entries, -1, test.node_size));
+        let shape = KeyShape::Var { pk_len: Some(8) };
+        let order = KeyOrder::for_key_type(0x34);
+
+        let mut iter = FieldIter::open_bounded(
+            test.bm.clone(),
+            root,
+            shape,
+            0,
+            order,
+            Some(KeyBound {
+                key: idx_key("ba", i64::MIN),
+                inclusive: true,
+            }),
+            Some(KeyBound {
+                key: idx_key("ba", i64::MAX),
+                inclusive: true,
+            }),
+            false,
+        )
+        .unwrap();
+        let keys: Vec<Vec<u8>> = collect(&mut iter).into_iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, vec![entries[0].clone(), entries[1].clone()]);
+
+        // A lower bound between values ("ba" < "bb" < "c" in Java order)
+        // seeks past both "ba" rows to "c" -- bytewise length-prefix order
+        // would have kept them.
+        let mut iter = FieldIter::open_bounded(
+            test.bm.clone(),
+            root,
+            shape,
+            0,
+            order,
+            Some(KeyBound {
+                key: idx_key("bb", i64::MIN),
+                inclusive: true,
+            }),
+            None,
+            false,
+        )
+        .unwrap();
+        let keys: Vec<Vec<u8>> = collect(&mut iter).into_iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, vec![entries[2].clone()]);
     }
 
 }

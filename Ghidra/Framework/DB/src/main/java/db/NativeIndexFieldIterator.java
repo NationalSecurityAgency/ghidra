@@ -220,12 +220,41 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		// highest byte pattern (0xffff...ff) is -1, which would exclude every real row.
 		Field primaryKey = keyType.getPrimaryKey();
 		byte[] lower = minField != null
-				? keyType.newIndexField(minField, primaryKey.getMinValue()).getBinaryData()
+				? boundBytes(keyType,
+						keyType.newIndexField(minField, primaryKey.getMinValue()))
 				: null;
 		byte[] upper = maxField != null
-				? keyType.newIndexField(maxField, primaryKey.getMaxValue()).getBinaryData()
+				? boundBytes(keyType,
+						keyType.newIndexField(maxField, primaryKey.getMaxValue()))
 				: null;
 		return new byte[][] { lower, upper };
+	}
+
+	/**
+	 * One bound in stored-key format. Fixed-width keys are their
+	 * {@code getBinaryData()} verbatim; a variable-length value additionally
+	 * needs its storage length prefix, which {@code getBinaryData()} omits
+	 * for {@code StringField} (DA130): the kernel rows and bounds must
+	 * share the length-prefixed encoding or seeks compare garbage.
+	 */
+	private static byte[] boundBytes(IndexField keyType, IndexField field) {
+		if (!keyType.isVariableLength()) {
+			return field.getBinaryData();
+		}
+		byte[] value = field.getIndexedField().getBinaryData();
+		byte[] pk = field.getPrimaryKey().getBinaryData();
+		int valueLen = value == null ? 0 : value.length;
+		byte[] out = new byte[4 + valueLen + pk.length];
+		int lenField = value == null ? -1 : valueLen;
+		out[0] = (byte) (lenField >>> 24);
+		out[1] = (byte) (lenField >>> 16);
+		out[2] = (byte) (lenField >>> 8);
+		out[3] = (byte) lenField;
+		if (value != null) {
+			System.arraycopy(value, 0, out, 4, valueLen);
+		}
+		System.arraycopy(pk, 0, out, 4 + valueLen, pk.length);
+		return out;
 	}
 
 	@Override

@@ -1779,6 +1779,9 @@ pub extern "C" fn gn_table_raw_iter_open_reverse(table: u64, out_cursor: *mut u6
 /// descending. Bounds compare as unsigned bytes, the order the Java `BTree` search uses
 /// for `Field.getBinaryData()`, so a caller can pass `IndexField` bytes verbatim. A
 /// range no key satisfies opens an iterator whose first page is empty, not an error.
+/// Variable-string keys (0x34, DA130) compare by decoded Java string order
+/// instead (see `table::KeyOrder::var_pk`); their bound bytes are the full
+/// stored encoding including the length prefix.
 #[no_mangle]
 pub extern "C" fn gn_table_raw_iter_open_range(
     table: u64,

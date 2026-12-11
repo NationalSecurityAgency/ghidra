@@ -27,15 +27,17 @@
   全 `db` 索引相关套件回归。覆盖面：Symbols 按地址/按命名空间的固定宽索引点查
   （§9.10 计数：`getPrimarySymbol` 39.4 万次、`getSymbols(Namespace)` 19.8 万次量级）。
 
-### Phase 2：变长索引点查与迭代补全
+### Phase 2：变长索引点查与迭代补全 — 已完成（DA130）
 
-- 目标：`getSymbols(String)`（0x34，§9.10 计数 1.5 万次量级）与
-  `indexIterator(startField)` / 反向起点形态。
-- 内核缺口：变长键前缀界（raw iter 已按字节界扫描，缺的是 Java 侧
-  `IndexField` 变长编码的前缀界翻译与截断复核语义对齐——点查时对候选行
-  回主表复核实际字段值，Java 路径已有此逻辑，须原样保留）。
-- 门禁：同 Phase 1 的等价用例扩到变长表（DBIndexedTableTest 同型夹具）+
-  unsupported 计数归零（本 Phase 拒绝规则内）。
+- 交付：变长（0x34）点查原生化。内核 `compare_var_keys` 按 Java 字符串序
+  （UTF-16 码元、null 最小）+ 签名主键比较，`KeyOrder::for_key_type(0x34/0x84)`
+  接入；`FieldLeaf::key`/`FieldInterior::key` 统一回全存储编码（此前剥前缀
+  与界格式不一致，null/空串在剥离后不可分）；Java `bounds()` 变长分支补长度前缀。
+  截断（≥64）保留主表复核原逻辑。迭代补全经核查无余量：`startField` 四参形态
+  全仓无生产调用方，既有 `(min,max,before)` 形态 LS-4 已原生服务，变长迭代
+  Java 自身拒绝（UOE）故无差距。
+- 门禁：Rust 变长比较/bounded var 扫描/raw-key 集成测试更新 + Java 变长点查
+  等价（含前缀碰撞与截断双行甄别）全绿（见 DA130）。
 
 ### Phase 3：维护原生化（UC-C5 写侧）
 
@@ -68,5 +70,6 @@
 
 ## 3. 当前状态
 
-- Phase 1：已落地（本批，见 DA129 证据条目）。
-- Phase 2–4：未开工，按本计划顺序；每期完成补 DA 并同步本文件 §3 状态。
+- Phase 1：已落地（DA129）。
+- Phase 2：已落地（DA130）。
+- Phase 3–4：未开工，按本计划顺序；每期完成补 DA 并同步本文件 §3 状态。
