@@ -2103,7 +2103,7 @@ macro packflags(tmp) {
                 | (0x0800 * zext(OF&1))
                 | (0x0400 * zext(DF&1)) | (0x0200 * zext(IF&1))   | (0x0100 * zext(TF&1))
                 | (0x0080 * zext(SF&1)) | (0x0040 * zext(ZF&1))   | (0x0010 * zext(AF&1))
-                | (0x0004 * zext(PF&1)) | (0x0001 * zext(CF&1));
+                | (0x0004 * zext(PF&1)) | 0x0002 | (0x0001 * zext(CF&1));
 }
 
 macro packeflags(tmp) {
@@ -9200,21 +9200,21 @@ define pcodeop psraw;
                     
 :PSRAD          mmxreg, m64      is vexMode=0 &  mandover=0 & byte=0x0F; byte=0xE2; mmxreg ... & m64
 {
-# a count greater than 31 just clears all the bits
+# a count greater than 31 fills each dword with its sign bit
     mmxreg[0,32] = mmxreg[0,32] s>> m64;
     mmxreg[32,32] = mmxreg[32,32] s>> m64;
 }
 
 :PSRAD          mmxreg1, mmxreg2 is vexMode=0 &  mandover=0 & byte=0x0F; byte=0xE2; mmxmod = 3 & mmxreg1 & mmxreg2
 {
-# a count greater than 31 just clears all the bits
+# a count greater than 31 fills each dword with its sign bit
     mmxreg1[0,32] = mmxreg1[0,32] s>> mmxreg2;
     mmxreg1[32,32] = mmxreg1[32,32] s>> mmxreg2;
 }
 
 :PSRAD          mmxreg2, imm8    is vexMode=0 &  mandover=0 & byte=0x0F; byte=0x72; mod = 0b11 & reg_opcode=4 & mmxreg2; imm8
 {
-# a count greater than 31 just clears all the bits
+# a count greater than 31 fills each dword with its sign bit
     mmxreg2[0,32] = mmxreg2[0,32] s>> imm8;
     mmxreg2[32,32] = mmxreg2[32,32] s>> imm8;
 }
@@ -9225,9 +9225,9 @@ define pcodeop psraw;
                     
 :PSRAD          XmmReg, m128      is vexMode=0 &  $(PRE_66) & byte=0x0F; byte=0xE2; m128 & XmmReg ...
 {
-# a count greater than 31 just clears all the bits
+# a count greater than 31 fills each dword with its sign bit
     local m:16 = m128;
-    local count:4 = m[0,32];
+    local count:8 = m[0,64];
     XmmReg[0,32] = XmmReg[0,32] s>> count;
     XmmReg[32,32] = XmmReg[32,32] s>> count;
     XmmReg[64,32] = XmmReg[64,32] s>> count;
@@ -9236,8 +9236,8 @@ define pcodeop psraw;
 
 :PSRAD          XmmReg1, XmmReg2  is vexMode=0 &  $(PRE_66) & byte=0x0F; byte=0xE2; xmmmod = 3 & XmmReg1 & XmmReg2
 {
-# a count greater than 31 just clears all the bits
-    local count:4 = XmmReg2[0,32];
+# a count greater than 31 fills each dword with its sign bit
+    local count:8 = XmmReg2[0,64];
     XmmReg1[0,32] = XmmReg1[0,32] s>> count;
     XmmReg1[32,32] = XmmReg1[32,32] s>> count;
     XmmReg1[64,32] = XmmReg1[64,32] s>> count;
@@ -9246,7 +9246,7 @@ define pcodeop psraw;
 
 :PSRAD          XmmReg2, imm8     is vexMode=0 &  $(PRE_66) & byte=0x0F; byte=0x72; mod = 0b11 & reg_opcode=4 & XmmReg2; imm8
 {
-# a count greater than 31 just clears all the bits
+# a count greater than 31 fills each dword with its sign bit
     XmmReg2[0,32] = XmmReg2[0,32] s>> imm8;
     XmmReg2[32,32] = XmmReg2[32,32] s>> imm8;
     XmmReg2[64,32] = XmmReg2[64,32] s>> imm8;
