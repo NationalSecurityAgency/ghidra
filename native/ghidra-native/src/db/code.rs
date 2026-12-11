@@ -1,4 +1,4 @@
-﻿//! Pure row-body decoders for the LS-2 `code` slice (M1, read-only).
+//! Pure row-body decoders for the LS-2 `code` slice (M1, read-only).
 //!
 //! A body is exactly the `DBRecord.write` byte string for the table schema:
 //! big-endian integers, `STRING`/`BINARY` = `i32 len (-1 = null) | bytes`, and
@@ -272,6 +272,101 @@ pub(crate) fn encode_context(
             Ok(4 + b.len())
         }
     }
+}
+
+/// One `Comment History` row (LS-2b M2): the seven columns in schema order.
+/// `data`/`user` are STRING columns; `None` is null, `Some(&[])` is empty.
+pub(crate) struct HistoryFields<'a> {
+    pub address: i64,
+    pub comment_type: u8,
+    pub pos1: i32,
+    pub pos2: i32,
+    pub data: Option<&'a [u8]>,
+    pub user: Option<&'a [u8]>,
+    pub date: i64,
+}
+
+pub(crate) fn decode_history(body: &[u8]) -> Result<HistoryFields<'_>, ProjectError> {
+    let mut r = Reader::new(body);
+    let address = r.i64("history.address")?;
+    let comment_type = r.u8("history.comment_type")?;
+    let pos1 = r.i32("history.pos1")?;
+    let pos2 = r.i32("history.pos2")?;
+    let data = r.blob("history.data")?;
+    let user = r.blob("history.user")?;
+    let date = r.i64("history.date")?;
+    r.finish("history.trailing")?;
+    Ok(HistoryFields {
+        address,
+        comment_type,
+        pos1,
+        pos2,
+        data,
+        user,
+        date,
+    })
+}
+
+/// Field values for one `Comment History` row; the inverse of [`decode_history`].
+pub(crate) struct HistoryBody<'a> {
+    pub address: i64,
+    pub comment_type: u8,
+    pub pos1: i32,
+    pub pos2: i32,
+    pub data: Option<&'a [u8]>,
+    pub user: Option<&'a [u8]>,
+    pub date: i64,
+}
+
+/// Exact body length of a `Comment History` row, validating the i32 length prefix.
+pub(crate) fn history_body_len(fields: &HistoryBody<'_>) -> Result<usize, ProjectError> {
+    let mut total = 8 + 1 + 4 + 4 + 8;
+    for blob in [fields.data, fields.user] {
+        total += 4;
+        if let Some(bytes) = blob {
+            i32::try_from(bytes.len()).map_err(|_| ProjectError::Malformed("history.len"))?;
+            total += bytes.len();
+        }
+    }
+    Ok(total)
+}
+
+/// Write the `Comment History` body: i64be address, one byte type, two i32be
+/// positions, two STRING fields (`-1` for null), i64be date.
+pub(crate) fn encode_history(
+    fields: &HistoryBody<'_>,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = history_body_len(fields)?;
+    if out.len() < need {
+        return Err(ProjectError::Malformed("history.out"));
+    }
+    let mut at = 0usize;
+    out[at..at + 8].copy_from_slice(&fields.address.to_be_bytes());
+    at += 8;
+    out[at] = fields.comment_type;
+    at += 1;
+    out[at..at + 4].copy_from_slice(&fields.pos1.to_be_bytes());
+    at += 4;
+    out[at..at + 4].copy_from_slice(&fields.pos2.to_be_bytes());
+    at += 4;
+    for blob in [fields.data, fields.user] {
+        match blob {
+            None => {
+                out[at..at + 4].copy_from_slice(&(-1i32).to_be_bytes());
+                at += 4;
+            }
+            Some(bytes) => {
+                out[at..at + 4].copy_from_slice(&(bytes.len() as i32).to_be_bytes());
+                at += 4;
+                out[at..at + bytes.len()].copy_from_slice(bytes);
+                at += bytes.len();
+            }
+        }
+    }
+    out[at..at + 8].copy_from_slice(&fields.date.to_be_bytes());
+    at += 8;
+    Ok(at)
 }
 
 pub(crate) struct PageEntry<'a> {
@@ -575,6 +670,79 @@ mod tests {
         );
         assert_eq!(decode_prototype(&hex(PROTO_NULL_BODY)), Ok((None, 0, false)));
         assert!(decode_prototype(&b[..b.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn history_round_trips_three_states() {
+        // (data, expected decode) triples: null / empty / normal text.
+        let cases: [(Option<&[u8]>, Option<&[u8]>); 3] = [
+            (None, None),
+            (Some(&[][..]), Some(&[][..])),
+            (Some(&b"plate text"[..]), Some(&b"plate text"[..])),
+        ];
+        for (data, want) in cases {
+            let body = HistoryBody {
+                address: 0x1000,
+                comment_type: 3,
+                pos1: -1,
+                pos2: 7,
+                data,
+                user: Some(b"qiang"),
+                date: 0x0102_0304_0506_0708,
+            };
+            let need = history_body_len(&body).unwrap();
+            let mut buf = vec![0u8; need];
+            let n = encode_history(&body, &mut buf).unwrap();
+            assert_eq!(n, need);
+            let f = decode_history(&buf).unwrap();
+            assert_eq!(f.address, 0x1000);
+            assert_eq!(f.comment_type, 3);
+            assert_eq!(f.pos1, -1);
+            assert_eq!(f.pos2, 7);
+            assert_eq!(f.data, want);
+            assert_eq!(f.user, Some(&b"qiang"[..]));
+            assert_eq!(f.date, 0x0102_0304_0506_0708);
+        }
+    }
+
+    #[test]
+    fn history_rejects_truncated_and_trailing() {
+        let body = HistoryBody {
+            address: 1,
+            comment_type: 0,
+            pos1: 0,
+            pos2: 0,
+            data: Some(b"x"),
+            user: None,
+            date: 2,
+        };
+        let need = history_body_len(&body).unwrap();
+        let mut buf = vec![0u8; need];
+        encode_history(&body, &mut buf).unwrap();
+        assert!(decode_history(&buf[..buf.len() - 1]).is_err());
+        let mut trailing = buf.clone();
+        trailing.push(0);
+        assert!(decode_history(&trailing).is_err());
+    }
+
+    #[test]
+    fn history_user_null_round_trip() {
+        let body = HistoryBody {
+            address: 0,
+            comment_type: 5,
+            pos1: 0,
+            pos2: 0,
+            data: None,
+            user: None,
+            date: 0,
+        };
+        let need = history_body_len(&body).unwrap();
+        let mut buf = vec![0u8; need];
+        let n = encode_history(&body, &mut buf).unwrap();
+        assert_eq!(n, need);
+        let f = decode_history(&buf).unwrap();
+        assert_eq!(f.data, None);
+        assert_eq!(f.user, None);
     }
 
     #[test]

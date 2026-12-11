@@ -92,6 +92,24 @@ pub struct GnCodeProtoFields {
     pub pad: [u8; 7],
 }
 
+/// LS-2b M2: decoded `Comment History` body; a blob `len == -1` is null.
+/// repr(C) layout (48 B): address@0, comment_type@8, pos1@12, pos2@16,
+/// data pair@20/24, user pair@28/32, pad@36..39, date@40 (8-aligned).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnCodeHistoryFields {
+    pub address: i64,
+    pub comment_type: u8,
+    pub pad: [u8; 3],
+    pub pos1: i32,
+    pub pos2: i32,
+    pub data_off: i32,
+    pub data_len: i32,
+    pub user_off: i32,
+    pub user_len: i32,
+    pub date: i64,
+}
+
 /// LS-2 code-M3-4: decoded `ContextTable` body; `len == -1` is null.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -2001,6 +2019,105 @@ pub extern "C" fn gn_code_context_decode(
     })
 }
 
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn gn_code_history_encode(
+    address: i64,
+    comment_type: u8,
+    pos1: i32,
+    pos2: i32,
+    data: *const u8,
+    data_len: i32,
+    user: *const u8,
+    user_len: i32,
+    date: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::HistoryBody {
+            address,
+            comment_type,
+            pos1,
+            pos2,
+            data: match blob_arg(data, data_len, "null history data bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            user: match blob_arg(user, user_len, "null history user bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            date,
+        };
+        let need = match code::history_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("CommentHistory", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code CommentHistory: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_history(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("CommentHistory", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_code_history_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnCodeHistoryFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_history(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("CommentHistory", error),
+        };
+        let (data_off, data_len) = blob_slice(src, fields.data);
+        let (user_off, user_len) = blob_slice(src, fields.user);
+        unsafe {
+            *out = GnCodeHistoryFields {
+                address: fields.address,
+                comment_type: fields.comment_type,
+                pad: [0; 3],
+                pos1: fields.pos1,
+                pos2: fields.pos2,
+                data_off,
+                data_len,
+                user_off,
+                user_len,
+                date: fields.date,
+            };
+        }
+        GN_OK
+    })
+}
+
 /* ---- code-unit merge starts (LS-2 code-M3-6, DA126) ---- *
  *
  * Stateless page over the three start streams — Instructions table,
@@ -2228,6 +2345,23 @@ mod tests {
     use super::*;
     use crate::db::ffi_bmgr::gn_bmgr_open;
     use crate::db::ffi_table::{gn_table_open, gn_table_put};
+
+    /// The Java side allocates a fixed buffer and reads named offsets; pin
+    /// the repr(C) layout so a field reorder fails here, not in Java.
+    #[test]
+    fn history_fields_layout_is_pinned() {
+        use std::mem::{offset_of, size_of};
+        assert_eq!(size_of::<GnCodeHistoryFields>(), 48);
+        assert_eq!(offset_of!(GnCodeHistoryFields, address), 0);
+        assert_eq!(offset_of!(GnCodeHistoryFields, comment_type), 8);
+        assert_eq!(offset_of!(GnCodeHistoryFields, pos1), 12);
+        assert_eq!(offset_of!(GnCodeHistoryFields, pos2), 16);
+        assert_eq!(offset_of!(GnCodeHistoryFields, data_off), 20);
+        assert_eq!(offset_of!(GnCodeHistoryFields, data_len), 24);
+        assert_eq!(offset_of!(GnCodeHistoryFields, user_off), 28);
+        assert_eq!(offset_of!(GnCodeHistoryFields, user_len), 32);
+        assert_eq!(offset_of!(GnCodeHistoryFields, date), 40);
+    }
 
     fn open_bmgr() -> u64 {
         let mut h = 0u64;

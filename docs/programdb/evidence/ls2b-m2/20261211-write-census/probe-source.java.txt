@@ -1,0 +1,40 @@
+// LS-2b M2 量测探针原文（临时注入 CommentHistoryAdapterV0，量毕整文件回滚）。
+// 以 CommentHistoryAdapterV0.java (HEAD b2ee880579) 为底本的增量片段：
+
+import java.util.concurrent.atomic.AtomicLong;
+
+	// LS-2b M2 量测探针（临时，量完回滚）
+	static final AtomicLong PROBE_CREATE = new AtomicLong();
+	static final AtomicLong PROBE_UPDATE = new AtomicLong();
+	static final AtomicLong PROBE_DELETE = new AtomicLong();
+	static final AtomicLong PROBE_BY_ADDRESS = new AtomicLong();
+	static final AtomicLong PROBE_ALL = new AtomicLong();
+	static final AtomicLong PROBE_DATA_LEN = new AtomicLong();
+
+	static {
+		Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+			System.err.println("LS2B-PROBE create=" + PROBE_CREATE.get() + " update="
+					+ PROBE_UPDATE.get() + " delete=" + PROBE_DELETE.get() + " byAddress="
+					+ PROBE_BY_ADDRESS.get() + " all=" + PROBE_ALL.get() + " dataLen="
+					+ PROBE_DATA_LEN.get());
+		}));
+	}
+
+// createRecord 入口：
+		PROBE_CREATE.incrementAndGet();
+		PROBE_DATA_LEN.addAndGet(data == null ? 0 : data.length());
+
+// getRecordsByAddress 入口：
+		PROBE_BY_ADDRESS.incrementAndGet();
+
+// getAllRecords 入口：
+		PROBE_ALL.incrementAndGet();
+
+// updateRecord 入口（table.putRecord 前）：
+		PROBE_UPDATE.incrementAndGet();
+
+// deleteRecords 入口（委托 AddressRecordDeleter 前）：
+		PROBE_DELETE.incrementAndGet();
+
+// 运行：:SoftwareModeling:jar 后 analyzeHeadless -import notepad++.exe（真实分析），
+// shutdown hook 打印一行 LS2B-PROBE 到 stderr。读数见 REPORT.md。

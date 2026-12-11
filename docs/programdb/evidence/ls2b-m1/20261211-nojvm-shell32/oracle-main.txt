@@ -1,0 +1,2 @@
+# db basename=db.1.gbf bytes=35028992 fnv=3f02e0f0a44becde sha256=70B05EDD18EF397F8F57E301A802153ABE7756F60478EA34DF6C44DE5E91F733 produced=2026-12-11T09:55:14Z by=verify-ls2b-nojvm-read.ps1
+DIGEST Comment History count=8564 keyfnv=5d85e838ec29f981 bodyfnv=cc5b7a8c3acdea3c
