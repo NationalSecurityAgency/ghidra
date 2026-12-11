@@ -771,6 +771,42 @@ GN_API int64_t gn_mem_put_into(gn_handle bm, int32_t block_id, int64_t offset,
  * unknown handle reads as 0. */
 GN_API uint64_t gn_mem_file_bytes_hits(gn_handle bm);
 
+/* LS-2 code-M3-6 initialized-address projection (DA123 route C). Java pushes
+ * per-block address facts and per-span opaque long-key ranges (computed by
+ * its single AddressMapDB implementation); the kernel stores, sorts and
+ * compares them and serves the Buffer/FileBytes spans as key-sorted
+ * segments. The kernel never derives a key: there is deliberately no
+ * gn_mem_key_* export. Return codes are the gn_mem_* namespace (0 ok,
+ * -1 invalid handle, -2 illegal argument). */
+typedef struct GnMemSpanKey {
+    int64_t key_lo;
+    int64_t key_hi;
+} GnMemSpanKey;
+
+typedef struct GnMemInitSeg {
+    int64_t key_lo;
+    int64_t key_hi;
+    int64_t off_lo;
+    int64_t off_hi;
+    uint32_t space_id;
+    uint8_t perm;
+    uint8_t _pad[3];
+    int32_t block_id;
+} GnMemInitSeg;
+
+GN_API int32_t gn_mem_set_block_addr(gn_handle bm, int32_t block_id,
+                                     uint32_t space_id, int64_t base_offset,
+                                     uint32_t perm);
+GN_API int32_t gn_mem_set_span_keys(gn_handle bm, int32_t block_id,
+                                    const GnMemSpanKey *keys, uint32_t count);
+GN_API int32_t gn_mem_initialized_generation(gn_handle bm, uint64_t *out_gen);
+/* Writes up to cap segments (NULL out exactly when cap == 0, the count-only
+ * form) and always reports the total in out_total and the written count in
+ * out_written. */
+GN_API int32_t gn_mem_initialized_iter(gn_handle bm, GnMemInitSeg *out,
+                                       uint32_t cap, uint32_t *out_total,
+                                       uint32_t *out_written);
+
 /* =====================================================================
  * L1 table: long-key primary table over a native buffer manager
  *

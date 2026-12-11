@@ -792,6 +792,7 @@ public class MemoryBlockDB implements MemoryBlock {
 				nativeImageAttached = true;
 				nativeImageHandle = mgr;
 				nativeImageStale = false;
+				pushNativeProjectionKeys(view, mgr, blockId, subs);
 			}
 			else {
 				nativeImageAttached = false;
@@ -799,6 +800,49 @@ public class MemoryBlockDB implements MemoryBlock {
 				nativeImageStale = true;
 			}
 			return pushed;
+		}
+	}
+
+	/**
+	 * Enrols this block's spans in the kernel's initialized-address
+	 * projection (LS-2 DA123 route C): pushes the block's space, base
+	 * offset and permissions, then one opaque long-key range per
+	 * {@code subs} entry -- {@code [getKey(firstByte), getKey(lastByte)+1)}
+	 * from the address map, the single implementation of address-key
+	 * arithmetic. The kernel stores and sorts these longs; it never
+	 * derives one. {@code subs} is in block-offset order, which is the
+	 * alignment the kernel's span-key array contract requires.
+	 * <p>
+	 * Best-effort by design: the projection feeds a future consumer
+	 * (code-unit merge), never the read path this push exists for, so any
+	 * failure -- an address the map refuses, an overflow at a space end --
+	 * leaves the block simply absent from the projection (the kernel
+	 * clears pushed keys on every attach/reload) and reads unaffected.
+	 * <p>
+	 * Must be called while holding the lock of this block, immediately
+	 * after a successful image push.
+	 */
+	private void pushNativeProjectionKeys(NativeMemoryView view, long mgr, int blockId,
+			NativeMemoryView.SubSpec[] subs) {
+		try {
+			Address start = startAddress;
+			AddressMap addrMap = memMap.getAddressMap();
+			int perm = (isRead() ? 1 : 0) | (isWrite() ? 2 : 0) | (isExecute() ? 4 : 0);
+			long[] keys = new long[subs.length * 2];
+			for (int i = 0; i < subs.length; i++) {
+				NativeMemoryView.SubSpec sub = subs[i];
+				long lo = addrMap.getKey(start.add(sub.blockOffset()), true);
+				long hi = addrMap.getKey(start.add(sub.blockOffset() + sub.byteLen() - 1), true) + 1;
+				keys[2 * i] = lo;
+				keys[2 * i + 1] = hi;
+			}
+			view.setBlockAddr(mgr, blockId, start.getAddressSpace().getSpaceID(),
+				start.getOffset(), perm);
+			view.setSpanKeys(mgr, blockId, keys);
+		}
+		catch (RuntimeException e) {
+			// Projection enrolment is best-effort (see above): swallow and
+			// leave this block out of the initialized projection.
 		}
 	}
 

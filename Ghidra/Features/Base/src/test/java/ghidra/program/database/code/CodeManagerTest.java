@@ -22,9 +22,11 @@ import java.util.Iterator;
 
 import org.junit.*;
 
+import db.NativeMemoryView;
 import generic.test.AbstractGenericTest;
 import generic.theme.GThemeDefaults.Colors.Palette;
 import ghidra.program.database.ProgramDB;
+import ghidra.program.database.mem.MemoryMapDB;
 import ghidra.program.model.address.*;
 import ghidra.program.model.data.*;
 import ghidra.program.model.lang.*;
@@ -139,6 +141,56 @@ public class CodeManagerTest extends AbstractGenericTest {
 		Instruction patched = listing.getInstructionAt(addr(0x2000));
 		assertNotNull(patched);
 		assertEquals(RefType.TERMINATOR, patched.getFlowType());
+	}
+
+	/**
+	 * LS-2 DA125 regression: parsing reads route through the native mirror,
+	 * and every successful image push enrols the block in the kernel's
+	 * initialized projection with key ranges computed by this address map
+	 * (the single Java implementation, DA123 route C). The served segments
+	 * must cover the toy block's key range exactly, in order, with each
+	 * span's keys as contiguous as its offsets.
+	 */
+	@Test
+	public void testInitializedProjectionMatchesAddressMapKeys() throws Exception {
+
+		NativeMemoryView view = NativeMemoryView.tryLoad();
+		Assume.assumeTrue("kernel DLL unavailable", view != null);
+
+		builder.addBytesReturn(0x1000);
+		builder.addBytesFallthrough(0x1002);
+		parseStatic(addr(0x1000), addr(0x1002));
+
+		// The bulk read path is what pushes the native mirror (and with it
+		// the projection keys); single-byte parse reads need not route there.
+		byte[] probe = new byte[16];
+		mem.getBytes(addr(0x1000), probe);
+
+		long handle = ((MemoryMapDB) mem).getNativeBufferMgrHandle();
+		Assume.assumeTrue("native buffer manager not selected", handle != 0);
+
+		java.util.List<NativeMemoryView.InitSegment> segs = view.initializedSegments(handle);
+		assertFalse("toy block must be enrolled after native reads; segs=" + segs.size() +
+			" gen=" + view.initializedGeneration(handle) + " err=" + view.lastError(),
+			segs.isEmpty());
+
+		ghidra.program.database.map.AddressMap addrMap =
+			((ProgramDB) program).getCodeManager().getAddressMap();
+		assertEquals(addrMap.getKey(addr(0x1000), true), segs.get(0).keyLo());
+		assertEquals(addrMap.getKey(addr(0x2fff), true) + 1,
+			segs.get(segs.size() - 1).keyHi());
+		assertEquals(0x1000L, segs.get(0).offLo());
+
+		long prevKeyHi = Long.MIN_VALUE;
+		for (NativeMemoryView.InitSegment seg : segs) {
+			assertTrue(seg.keyHi() > seg.keyLo());
+			assertTrue("segments must arrive sorted and disjoint",
+				seg.keyLo() >= prevKeyHi);
+			prevKeyHi = seg.keyHi();
+			assertEquals("keys are contiguous within a span",
+				seg.keyHi() - seg.keyLo(), seg.offHi() - seg.offLo());
+			assertEquals(space.getSpaceID(), seg.spaceId());
+		}
 	}
 
 	@Test

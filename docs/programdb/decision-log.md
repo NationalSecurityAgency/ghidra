@@ -4037,3 +4037,45 @@ mem 已收口，投影 ABI 由 code 片在统一 cdylib 的 `ffi_mem` 模块代�
 
 `memoryChanged` 签名与语义、`CodeUnitCache`、任何 ABI、开关默认值均不变。
 DA123 裁决二（M3-6 投影）不在本条范围。
+
+## DA125 `l2/code`：M3-6 只读投影交付（DA123 路线 C 落地）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`　**状态**：已落库。交付 DA123 裁决二定义的投影
+ABI 与 Java 推送/消费绑定；归并消费（`gn_code_unit_merge`）未实施，M3-6 整体仍未完成。
+
+### 一、交付
+
+- ABI 只追加 4 个导出：`gn_mem_set_block_addr` / `gn_mem_set_span_keys` /
+  `gn_mem_initialized_generation` / `gn_mem_initialized_iter`；头文件 221 → **225 声明 = 225 导出**。
+  结构体 `GnMemSpanKey`（16 B）与 `GnMemInitSeg`（48 B，space_id@32/perm@36/block_id@40），
+  两侧布局由 Rust 与 Java 各一例测试钉住。
+- 内核：`MemStore` 新增 `generation`（attach/reload/有效 detach/投影推送时递增）、
+  `block_addr`、`span_keys`；`put_image`/`detach` 清除被替换块的投影事实，reload 后未重推的块
+  直接缺席投影，不出陈旧区间。迭代按 `(key_lo, block_id, off_lo)` 全量排序，
+  count-only（cap=0）与 fetch 两段式由代次守卫对账，无游标。
+- 键边界（DA123 裁决二的硬约束）：键区间只由 Java 以 `AddressMapDB.getKey` 算出
+  （首字节、末字节 +1），在 `MemoryBlockDB.pushNativeImage` 成功后随镜像推送；
+  内核只存储/排序/比较，无键算术、无 `gn_mem_key_*`。
+- 已初始化口径：只出 Buffer/FileBytes span；BitMapped/ByteMapped/Uninitialized 不出
+  （与读路径拒绝 mapped span 同口径，见证据 §3 限制登记）。
+- Java：`NativeMemoryView` 新增 `InitSegment` 与四个绑定；`initializedSegments` 做
+  代次守卫的 count→fetch（3 次重试、100 万段防腐上限）。验收 init 脚本补
+  `ghidra.db.nativeMem.enabled=true`——投影登记随原生读推送发生，缺此开关时程序级
+  镜像永不推送（首跑时代次为 0，由此定位）。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- Rust：`cargo test --offline` **595 passed / 0 failed**（lib 551；新增 4 例：布局、
+  排序服务 Buffer+FileBytes 并排除 Uninitialized、代次递增与 reload 清键、拒绝路径）。
+- 静态门禁：`check-header-exports.ps1` 225=225 PASS；`verify-code-m1.ps1` 15/15 PASS。
+- Java：`:DB:test` 全量 **548/0/0/8**（新增投影布局与服务/清除 2 例）；
+  `:Base:test` 三类 **46/0/0/0**，含程序级等价用例
+  `testInitializedProjectionMatchesAddressMapKeys`（段集合首尾键值与
+  `getKey(0x1000)`/`getKey(0x2fff)+1` 一致、升序不重叠、键跨度与偏移跨度相等、spaceId 一致）。
+- 证据目录：`docs/programdb/evidence/l2-code/20261211-code-m3-6-projection/`。
+
+### 三、未完成（不宣称 M3-6 完成）
+
+`gn_code_unit_merge` 与 `CodeUnitRecordIterator` 退化、归并序列等价门禁、M3-10 矩阵复跑
+归下一批（接口规格 §2.3/§2.4）。投影本身对读路径零影响：推送失败只吞异常，
+最坏后果是块缺席投影，由归并门禁在实施时暴露。

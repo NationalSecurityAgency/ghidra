@@ -134,6 +134,26 @@ public final class NativeMemoryView {
 	/** Offset of {@code chain_base}: where the span's window starts inside its chain. */
 	static final int SUB_CHAIN_BASE_OFFSET = 24;
 
+	/** Size of one {@code GnMemSpanKey} (DA123 projection push): two {@code i64}s. */
+	static final int SPAN_KEY_BYTES = 16;
+	/** Size of one {@code GnMemInitSeg} served by {@code gn_mem_initialized_iter}. */
+	static final int SEG_BYTES = 48;
+	/** Alignment of a {@code GnMemInitSeg} array: that of its {@code i64} members. */
+	static final int SEG_ALIGN = 8;
+	static final int SEG_KEY_LO_OFFSET = 0;
+	static final int SEG_KEY_HI_OFFSET = 8;
+	static final int SEG_OFF_LO_OFFSET = 16;
+	static final int SEG_OFF_HI_OFFSET = 24;
+	static final int SEG_SPACE_ID_OFFSET = 32;
+	static final int SEG_PERM_OFFSET = 36;
+	static final int SEG_BLOCK_ID_OFFSET = 40;
+	/**
+	 * Sanity ceiling on segments one fetch may materialize: far above any real
+	 * block/span population, far below an allocation a corrupt DLL could talk
+	 * this client into.
+	 */
+	static final int MAX_SEGMENTS = 1_000_000;
+
 	/** First allocation of a scratch destination plane, in bytes. */
 	private static final int SCRATCH_BYTES = 256;
 
@@ -147,6 +167,10 @@ public final class NativeMemoryView {
 	private final MethodHandle memDetach;
 	private final MethodHandle memGetInto;
 	private final MethodHandle memFileBytesHits;
+	private final MethodHandle memSetBlockAddr;
+	private final MethodHandle memSetSpanKeys;
+	private final MethodHandle memInitGeneration;
+	private final MethodHandle memInitIter;
 	private final MethodHandle lastErrorH;
 	private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
 
@@ -170,6 +194,20 @@ public final class NativeMemoryView {
 			ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
 		this.memFileBytesHits = NativeDll.bind(symbols, "gn_mem_file_bytes_hits",
 			FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
+		this.memSetBlockAddr = NativeDll.bind(symbols, "gn_mem_set_block_addr",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT));
+		this.memSetSpanKeys = NativeDll.bind(symbols, "gn_mem_set_span_keys",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+		this.memInitGeneration = NativeDll.bind(symbols, "gn_mem_initialized_generation",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS));
+		this.memInitIter = NativeDll.bind(symbols, "gn_mem_initialized_iter",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.ADDRESS));
 		this.lastErrorH = NativeDll.bind(symbols, "gn_last_error",
 			FunctionDescriptor.of(ValueLayout.ADDRESS));
 	}
@@ -275,6 +313,24 @@ public final class NativeMemoryView {
 		public SubSpec(int kind, int chainId, long byteLen, long blockOffset) {
 			this(kind, chainId, byteLen, blockOffset, 0L);
 		}
+	}
+
+	/**
+	 * One initialized segment as served by {@link #initializedSegments(long)}:
+	 * the image of one {@code GnMemInitSeg}. The key range is opaque to the
+	 * kernel -- Java computed it with its single address-map implementation
+	 * when the block's image was pushed (DA123 route C); the offset range is
+	 * the same span in space coordinates.
+	 * @param keyLo first long key of the span (inclusive)
+	 * @param keyHi one past the last long key of the span (exclusive)
+	 * @param offLo space offset of the span's first byte
+	 * @param offHi space offset one past the span's last byte
+	 * @param spaceId address-space id of the block
+	 * @param perm block permissions packed {@code read=1 | write=2 | execute=4}
+	 * @param blockId Java memory-block id the span belongs to
+	 */
+	public record InitSegment(long keyLo, long keyHi, long offLo, long offHi,
+			int spaceId, int perm, int blockId) {
 	}
 
 	/**
@@ -472,6 +528,185 @@ public final class NativeMemoryView {
 			failLocally(GN_MEM_INTERNAL);
 			return 0L;
 		}
+	}
+
+	/* ==================== initialized projection (DA123 route C) ==================== */
+
+	/**
+	 * Push one attached block's address facts: the space it lives in, the
+	 * space offset of its first byte, and its permissions packed
+	 * {@code read=1 | write=2 | execute=4}. Together with
+	 * {@link #setSpanKeys(long, int, long[])} this enrols the block's
+	 * Buffer/FileBytes spans in the {@link #initializedSegments(long)}
+	 * projection; the kernel derives nothing, it only stores what Java --
+	 * the single owner of address semantics -- computed.
+	 * @param manager native manager handle
+	 * @param blockId an attached block id
+	 * @param spaceId {@code block.getStartAddress().getAddressSpace().getSpaceID()}
+	 * @param baseOffset {@code block.getStartAddress().getOffset()}
+	 * @param perm packed permissions, {@code 0..7}
+	 * @return true when the kernel accepted the facts; on false see {@link #lastError()}
+	 */
+	public boolean setBlockAddr(long manager, int blockId, int spaceId, long baseOffset,
+			int perm) {
+		try {
+			int status = (int) memSetBlockAddr.invokeExact(manager, blockId, spaceId,
+				baseOffset, perm);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return false;
+			}
+			succeed();
+			return true;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_set_block_addr: " + t, t);
+		}
+	}
+
+	/**
+	 * Push one attached block's per-span key ranges, interleaved
+	 * {@code [keyLo0, keyHi0, keyLo1, keyHi1, ...]} aligned with the
+	 * sub-block image in block-offset order (the order pushed by
+	 * {@link #attach}/{@link #reload}). Each pair is
+	 * {@code [getKey(firstByte), getKey(lastByte) + 1)} as computed by
+	 * Java's address map. A reload clears the pushed ranges; until they
+	 * are pushed again the block is absent from the projection rather
+	 * than served stale.
+	 * @param manager native manager handle
+	 * @param blockId an attached block id
+	 * @param spanKeys interleaved lo/hi key range per span
+	 * @return true when the kernel accepted the ranges; on false see {@link #lastError()}
+	 */
+	public boolean setSpanKeys(long manager, int blockId, long[] spanKeys) {
+		if (spanKeys == null || (spanKeys.length & 1) != 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return false;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			int count = spanKeys.length / 2;
+			MemorySegment array = count == 0 ? MemorySegment.NULL
+					: arena.allocate((long) count * SPAN_KEY_BYTES, SEG_ALIGN);
+			for (int i = 0; i < count; i++) {
+				long at = (long) i * SPAN_KEY_BYTES;
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at, spanKeys[2 * i]);
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + 8, spanKeys[2 * i + 1]);
+			}
+			int status = (int) memSetSpanKeys.invokeExact(manager, blockId, array, count);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return false;
+			}
+			succeed();
+			return true;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_set_span_keys: " + t, t);
+		}
+	}
+
+	/**
+	 * The mirror's mutation generation: it moves on every attach, reload,
+	 * detach and projection push, and is unchanged between them. Compare
+	 * it around a count/fetch pair (as {@link #initializedSegments(long)}
+	 * does) to know the projection did not move mid-read.
+	 * @param manager native manager handle
+	 * @return the generation, or {@code -1} when the call failed (see {@link #lastError()})
+	 */
+	public long initializedGeneration(long manager) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment out = arena.allocate(ValueLayout.JAVA_LONG);
+			int status = (int) memInitGeneration.invokeExact(manager, out);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return -1L;
+			}
+			succeed();
+			return out.get(ValueLayout.JAVA_LONG, 0L);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_initialized_generation: " + t, t);
+		}
+	}
+
+	/**
+	 * All initialized segments of this manager's mirror -- the Buffer and
+	 * FileBytes spans of every block carrying both address facts and span
+	 * keys -- sorted by key range, or an empty list when the projection
+	 * kept moving across three attempts (check {@link #lastError()}), the
+	 * handle is invalid, or nothing is enrolled. The fetch is generation-
+	 * guarded: count and copy happen under one generation reading, and a
+	 * mismatch retries instead of handing back a torn set.
+	 * @param manager native manager handle
+	 * @return the segments, never null
+	 */
+	public java.util.List<InitSegment> initializedSegments(long manager) {
+		for (int attempt = 0; attempt < 3; attempt++) {
+			long genBefore = initializedGeneration(manager);
+			if (genBefore < 0) {
+				return java.util.List.of();
+			}
+			try (Arena arena = Arena.ofConfined()) {
+				MemorySegment totalSeg = arena.allocate(ValueLayout.JAVA_INT);
+				MemorySegment writtenSeg = arena.allocate(ValueLayout.JAVA_INT);
+				int status = (int) memInitIter.invokeExact(manager, MemorySegment.NULL, 0,
+					totalSeg, writtenSeg);
+				if (status != GN_OK) {
+					failFromKernel(status);
+					return java.util.List.of();
+				}
+				int total = totalSeg.get(ValueLayout.JAVA_INT, 0L);
+				if (total < 0 || total > MAX_SEGMENTS) {
+					Msg.debug(NativeMemoryView.class,
+						"gn_mem_initialized_iter reported an implausible total: " + total);
+					failLocally(GN_MEM_INTERNAL);
+					return java.util.List.of();
+				}
+				if (total == 0) {
+					if (initializedGeneration(manager) == genBefore) {
+						succeed();
+						return java.util.List.of();
+					}
+					continue;
+				}
+				MemorySegment array =
+					arena.allocate((long) total * SEG_BYTES, SEG_ALIGN);
+				status = (int) memInitIter.invokeExact(manager, array, total, totalSeg,
+					writtenSeg);
+				if (status != GN_OK) {
+					failFromKernel(status);
+					return java.util.List.of();
+				}
+				int written = writtenSeg.get(ValueLayout.JAVA_INT, 0L);
+				if (written != total) {
+					continue; // the set moved under us; retry whole
+				}
+				if (initializedGeneration(manager) != genBefore) {
+					continue;
+				}
+				java.util.List<InitSegment> segments = new java.util.ArrayList<>(total);
+				for (int i = 0; i < total; i++) {
+					long at = (long) i * SEG_BYTES;
+					segments.add(new InitSegment(
+						array.get(ValueLayout.JAVA_LONG_UNALIGNED, at + SEG_KEY_LO_OFFSET),
+						array.get(ValueLayout.JAVA_LONG_UNALIGNED, at + SEG_KEY_HI_OFFSET),
+						array.get(ValueLayout.JAVA_LONG_UNALIGNED, at + SEG_OFF_LO_OFFSET),
+						array.get(ValueLayout.JAVA_LONG_UNALIGNED, at + SEG_OFF_HI_OFFSET),
+						array.get(ValueLayout.JAVA_INT_UNALIGNED, at + SEG_SPACE_ID_OFFSET),
+						array.get(ValueLayout.JAVA_BYTE, at + SEG_PERM_OFFSET),
+						array.get(ValueLayout.JAVA_INT_UNALIGNED, at + SEG_BLOCK_ID_OFFSET)));
+				}
+				succeed();
+				return segments;
+			}
+			catch (Throwable t) {
+				throw new IllegalStateException("gn_mem_initialized_iter: " + t, t);
+			}
+		}
+		Msg.debug(NativeMemoryView.class,
+			"initialized projection kept moving; returning empty");
+		failLocally(GN_MEM_INTERNAL);
+		return java.util.List.of();
 	}
 
 	/* ==================== diagnostics ==================== */
