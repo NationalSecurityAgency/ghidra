@@ -545,9 +545,15 @@ public class ConcurrentQ<I, R> {
 		List<I> nonStartedItems = new ArrayList<>();
 		lock.lock();
 		try {
-			nonStartedItems = queue.stream().filter(p).collect(Collectors.toList());
+			Iterator<I> it = queue.iterator();
+			while (it.hasNext()) {
+				I item = it.next();
+				if (p.test(item)) {
+					nonStartedItems.add(item);
+					it.remove();
+				}
+			}
 			tracker.neverStartedItemsRemoved(nonStartedItems.size());
-			queue.removeAll(nonStartedItems);
 		}
 		finally {
 			lock.unlock();
@@ -567,7 +573,6 @@ public class ConcurrentQ<I, R> {
 		for (FutureTaskMonitor<I, R> task : tasksToBeCancelled) {
 			task.cancel(true);
 		}
-
 	}
 
 	/**
