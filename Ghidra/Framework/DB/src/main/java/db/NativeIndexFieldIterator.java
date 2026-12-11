@@ -52,6 +52,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	public static final String ENABLED_PROPERTY = "ghidra.db.nativeL2IndexRow.enabled";
 
 	private static final AtomicLong SERVED_ROWS = new AtomicLong();
+	private static final AtomicLong POINT_QUERIES = new AtomicLong();
 	private static final AtomicLong UNSUPPORTED_ITERATORS = new AtomicLong();
 	private static final AtomicLong FALLBACK_WARNINGS = new AtomicLong();
 	private static final AtomicLong DELETE_REFUSED = new AtomicLong();
@@ -73,6 +74,21 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 
 	public static long servedRows() {
 		return SERVED_ROWS.get();
+	}
+
+	/**
+	 * Point queries ({@code findPrimaryKeys}) the kernel has answered for
+	 * fixed-width index values (DA129). The scan stream's per-value
+	 * de-duplication cannot serve these -- they need every primary key of
+	 * one value -- so the point path reads the raw cursor directly and
+	 * counts here instead of in {@link #servedRows()}.
+	 */
+	public static long pointQueries() {
+		return POINT_QUERIES.get();
+	}
+
+	static void recordPointQuery() {
+		POINT_QUERIES.incrementAndGet();
 	}
 
 	public static long unsupportedIterators() {

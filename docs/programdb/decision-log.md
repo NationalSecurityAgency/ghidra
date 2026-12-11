@@ -4151,3 +4151,42 @@ mapped span 不进投影；`nativeCodeRowCodec` 默认仍关（翻默认另行�
   （`expected:<90> but was:<10>`），修复后绿；`db.TableTest` 全类 3/0。
   夹具：键 0..90 步长 10 十条，反射压低 `tableRecord.maxKey`/`maximumKey` 至 10 后 rebuild，
   断言存储最大值恢复 90 且 `getKey()==91`。
+
+## DA129 `LS-3` T2 开工：原生索引执行序列立项 + C2-b 认定 + Phase 1 点查原生化（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`（独立 worktree，自 master `0e84acc1f8` 起）
+**状态**：已落库。落实 DA111 登记的三笔 T2 前置中可开工部分；执行计划见
+`docs/programdb/plans/2026-12-11-ls3-t2-native-index.md`。
+
+### 一、C2-b 认定：视为满足
+
+记录号分配留 Java（`Table.getKey()`，code 片 DA120 同一裁定先例）；写代次计数已下沉
+（DA114 `gn_table_mod_count`/`Engine.view_epoch`）；Symbols 主表计数账目由既有原生写路径
+同一笔维护（DA82 写后读回证据）。不再单列为前置。
+
+### 二、Phase 1 交付：固定宽索引点查原生化
+
+- `FieldIndexTable.findPrimaryKeys` 新增原生路线：单值字节区间
+  `[value+minPk, value+maxPk]`（复用 `NativeIndexFieldIterator.bounds`）+
+  `NativeRawKeyCursor` 直读逐行解码取主键。扫描迭代器按值去重、不能服务点查，
+  故直用裸键游标并在 `NativeIndexFieldIterator` 新增 `pointQueries()` 计数。
+- 拒绝面：变长（0x34）、截断值、内核不可用——全部计数（`recordUnsupported`/
+  `recordFallback`）后整查回退 Java B-tree，永不逐条混用；开关沿用
+  `ghidra.db.nativeL2IndexRow.enabled`（默认关）。`getKeyCount` 经 `findPrimaryKeys` 自动受益。
+- 证据：`NativeIndexRowStreamTest` 新增 3 例当场绿——同值多行点查与 Java 逐条相等
+  且计数器递增、负值点查一致、变长点查正确且 unsupported +1/point 不动。
+  （命令：`:DB:test -I docs/programdb/tools/native-code.init.gradle --tests db.NativeIndexRowStreamTest（点查 3 例）`，3/0/0/0。）
+
+### 三、未完成（不宣称 T2 完成）
+
+- Phase 2：变长索引点查（`getSymbols(String)`）与迭代 startField/反向形态补全。
+- Phase 3：索引维护原生化（UC-C5 写侧：字段键节点写路径 + 表打开语义 + 路由），
+  双向互读门禁是硬条件。
+- Phase 4：查询面审计、开关 A/B 与默认裁决（与 code rowCodec 默认打包裁决）、收口。
+
+UC-C5 读侧已由 LS-4 交付（裸键迭代），本条不重复计功；原文 §9.2「符号查询脱离 JVM」
+的终态判据在 Phase 4 审计前继续保持不宣称。
+
+附带修复（同批）：全局计数器（unsupported/fallback）的既有绝对零断言改为增量断言——
+新点查拒绝计数使旧断言顺序敏感而失败，根因是断言形态而非产品行为；索引四类
+（NativeIndexRowStream 17 + DBIndexed 24 + DBFixedKeyIndexed 23 + Sparse 5）全绿。

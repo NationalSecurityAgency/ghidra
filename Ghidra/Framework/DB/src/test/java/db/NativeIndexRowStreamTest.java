@@ -116,12 +116,13 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		assertEquals("Java collapses equal index values", 40, javaRows.size());
 
 		long served = NativeIndexFieldIterator.servedRows();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
 		List<Long> kernelRows = rowsWithKernel(table);
 
 		assertEquals(javaRows, kernelRows);
 		assertEquals("kernel must yield one row per distinct index value", 40,
 			NativeIndexFieldIterator.servedRows() - served);
-		assertEquals("no fallback for a fixed-width index", 0,
+		assertEquals("no fallback for a fixed-width index", fallbackBefore,
 			NativeIndexFieldIterator.fallbackWarnings());
 	}
 
@@ -140,6 +141,7 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		assertEquals(10, javaRows.size());
 
 		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
 		long servedBefore = NativeIndexFieldIterator.servedRows();
 
 		List<Long> kernelRows = rangeRowsWithKernel(table, min, max);
@@ -147,7 +149,7 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		assertEquals("a bounded fixed-width scan is served", servedBefore + 10,
 			NativeIndexFieldIterator.servedRows());
 		assertEquals(unsupportedBefore, NativeIndexFieldIterator.unsupportedIterators());
-		assertEquals(0, NativeIndexFieldIterator.fallbackWarnings());
+		assertEquals(fallbackBefore, NativeIndexFieldIterator.fallbackWarnings());
 	}
 
 	/**
@@ -164,8 +166,9 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
 		List<Long> javaRows = rangeRows(table, min, max);
 		assertEquals(List.of(-7L, -3L, -1L, 0L, 2L, 3L), javaRows);
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
 		assertEquals(javaRows, rangeRowsWithKernel(table, min, max));
-		assertEquals(0, NativeIndexFieldIterator.unsupportedIterators());
+		assertEquals(unsupportedBefore, NativeIndexFieldIterator.unsupportedIterators());
 	}
 
 	@Test
@@ -393,6 +396,65 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		}
 	}
 
+	/* ==================== point queries (DA129) ==================== */
+
+	/**
+	 * A fixed-width point query must return every primary key carrying the
+	 * value, in index order, from the kernel -- the scan iterator's
+	 * one-row-per-value de-duplication cannot serve this shape.
+	 */
+	@Test
+	public void testFindPrimaryKeysNativeMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("point", 120, 40); // values i%40, keys 1000+i
+
+		List<Long> javaKeys = primaryKeys(table, new LongField(10));
+		assertEquals(List.of(1010L, 1050L, 1090L), javaKeys);
+
+		long pointBefore = NativeIndexFieldIterator.pointQueries();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+		List<Long> kernelKeys = primaryKeysWithKernel(table, new LongField(10));
+		assertEquals(javaKeys, kernelKeys);
+		assertEquals("the kernel must have answered the point query", pointBefore + 1,
+			NativeIndexFieldIterator.pointQueries());
+		assertEquals(fallbackBefore, NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	@Test
+	public void testFindPrimaryKeysNativeNegativeValue() throws IOException {
+		Table table = newIndexedLongTable("pointneg", new long[] { -7, -7, 3 });
+
+		assertEquals(List.of(1000L, 1001L), primaryKeys(table, new LongField(-7)));
+		assertEquals(List.of(1000L, 1001L),
+			primaryKeysWithKernel(table, new LongField(-7)));
+		assertEquals(List.of(1002L), primaryKeysWithKernel(table, new LongField(3)));
+		assertEquals(List.of(), primaryKeysWithKernel(table, new LongField(99)));
+	}
+
+	/**
+	 * A variable-length indexed value has no fixed-width key to bound, so
+	 * the point query stays on Java -- counted, never silently served.
+	 */
+	@Test
+	public void testFindPrimaryKeysVariableStaysOnJava() throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, "varpoint", DBTestUtils.SINGLE_STRING,
+			true, false);
+		for (int i = 0; i < 5; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setString(0, "row-" + i);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+
+		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
+		long points = NativeIndexFieldIterator.pointQueries();
+		List<Long> keys = primaryKeysWithKernel(table, new StringField("row-2"));
+		assertEquals(List.of(1002L), keys);
+		assertEquals("variable-length point query must be counted, not served",
+			unsupported + 1, NativeIndexFieldIterator.unsupportedIterators());
+		assertEquals(points, NativeIndexFieldIterator.pointQueries());
+	}
+
 	/* ==================== helpers ==================== */
 
 	/**
@@ -438,6 +500,24 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		}
 		dbh.endTransaction(txId, true);
 		return table;
+	}
+
+	private List<Long> primaryKeys(Table table, Field value) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		return primaryKeyValues(table.findRecords(value, 0));
+	}
+
+	private List<Long> primaryKeysWithKernel(Table table, Field value) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		return primaryKeyValues(table.findRecords(value, 0));
+	}
+
+	private static List<Long> primaryKeyValues(Field[] keys) {
+		List<Long> out = new ArrayList<>(keys.length);
+		for (Field key : keys) {
+			out.add(((LongField) key).getLongValue());
+		}
+		return out;
 	}
 
 	private List<Long> rows(Table table) throws IOException {
