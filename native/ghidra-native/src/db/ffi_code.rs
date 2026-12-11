@@ -2019,8 +2019,8 @@ pub extern "C" fn gn_code_context_decode(
     })
 }
 
-#[no_mangle]
 #[allow(clippy::too_many_arguments)]
+#[no_mangle]
 pub extern "C" fn gn_code_history_encode(
     address: i64,
     comment_type: u8,
