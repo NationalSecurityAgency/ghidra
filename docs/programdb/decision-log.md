@@ -3719,3 +3719,11 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - **证据**：`cargo test --lib` 541 passed；test-table-engine DLL sha256=`b091dae8f16651bd3960a90e26d96e33b20e02cba5b7795752db98c4e6a8df32`；`kernelModCountMovesOnWritesAndHoldsOnReads` 与 `testCrudRoundtripThroughFfm` PASSED。
 - **提交**：`a21fc5304b`。
 - **不做**：不默认开启镜像去重（DA117 不变）；不实现 T3/T4 的 ABI（DA115/DA116 不变）。
+
+## DA-待定-ls2b `LS-2b Comment History` 立项开工：前置已由 `LS-4` `M1` 补齐（2026-12-11）
+
+- **决定**：`LS-2b`（`Comment History` 表 + 其 `0x33` 索引 backing table，自 `LS-2` 切出）立项开工，分支 `l2/ls2b`，worktree `D:\prog\github\ghidra-l2ls2b`；M1 只做读路径（见计划 `docs/programdb/plans/2026-12-11-ls2b-m1-comment-history.md`）。
+- **依据**：DA90 的唯一前置「索引页 reader（`key=0x33` 索引 backing table 可读）」已满足——`LS-4` `M1` 在 `l2/mem` 补齐（DA101：46/46 索引 backing table `reader=ok`，oracle 34 表 / 90,007 键逐字节一致；`Comment History#0` 4,399 键在 `0x33 IndexField(Long,Long)` 族内 PASS，`docs/programdb/evidence/ls4-m1/20261210-rawkey-oracle-provenance/report.md`）；2026-12-11 量测：npp `import+analysis` 一轮 `Comment History` 写入 56,512 行（`CommentHistoryAdapterV0.createRecord` 调用次数，操作数同为 56,512），真实路径可达（PeLoader 写 plate/eol/pre 注释）。
+- **范围**：M1 = `Comment History` 主表行读归内核（经既有 `gn_table_*`/reader 面）+ 只读差分（开关默认关、统计器计数）；写入仍留 Java（与 LS-4 `M3` 同款「读归内核、写留 Java」），运行期写路径另行量测后立项。
+- **顺序**：本片在 `LS-3` 原生索引（2,062,046 次/轮，2026-12-11 量测）之前开工——前置齐、范围只一张表；原生索引的列分布（Primary 列 59.2%）留待其单独里程碑。
+- **编号**：本条为分支内 `DA-待定`，合入 master 时由主 agent 统一发号（依 `STAGE-INDEX.md` §6.1 规则 1）。
