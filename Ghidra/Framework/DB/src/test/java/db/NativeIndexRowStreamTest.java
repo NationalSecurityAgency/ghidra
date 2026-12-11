@@ -24,8 +24,12 @@ import java.util.List;
 
 import org.junit.*;
 
+import db.buffers.BufferFile;
+import db.buffers.BufferFileManager;
 import db.buffers.BufferMgr;
+import db.buffers.LocalManagedBufferFile;
 import generic.test.AbstractGenericTest;
+import utilities.util.FileUtilities;
 
 /**
  * Compares the kernel index row stream with the Java index iterator on the same database.
@@ -619,6 +623,110 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		afterDelete.remove(Long.valueOf(2002L));
 		assertEquals(afterDelete, primaryKeysWithKernel(table, new LongField(7)));
 		assertEquals(afterDelete, primaryKeys(table, new LongField(7)));
+	}
+
+	/**
+	 * DA136 full-file interop: kernel-maintained indexes (fixed + variable)
+	 * saved to a real .bf file are read back by the Java B-tree after
+	 * reopen; the kernel then maintains more entries on the reopened file
+	 * and Java reads those too. This is the Phase 3 exit gate for routing.
+	 */
+	@Test
+	public void testKernelMaintainedIndexSurvivesSaveReopenBothDirections()
+			throws Exception {
+		File dir = createTempDirectory("maint-reopen");
+		BufferFileManager mgr = DBTestUtils.getBufferFileManager(dir, "maintdb");
+		DBHandle fileDbh = new DBHandle(4096, CACHE_SIZE);
+		try {
+			long txId = fileDbh.startTransaction();
+			Table fixed = DBTestUtils.createLongKeyTable(fileDbh, "fixedidx",
+				DBTestUtils.SINGLE_LONG, true, false);
+			Table variable = DBTestUtils.createLongKeyTable(fileDbh, "varidx",
+				DBTestUtils.SINGLE_STRING, true, false);
+			fileDbh.endTransaction(txId, true);
+
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+			long writes0 = NativeIndexFieldIterator.maintenanceWrites();
+			txId = fileDbh.startTransaction();
+			for (int i = 0; i < 30; i++) {
+				DBRecord frec = fixed.getSchema().createRecord(2000L + i);
+				frec.setLongValue(0, i % 3);
+				fixed.putRecord(frec);
+				DBRecord vrec = variable.getSchema().createRecord(3000L + i);
+				vrec.setString(0, "row-" + (i % 5));
+				variable.putRecord(vrec);
+			}
+			fileDbh.endTransaction(txId, true);
+			assertEquals("both indexes maintained by the kernel", writes0 + 60,
+				NativeIndexFieldIterator.maintenanceWrites());
+
+			BufferFile bf = new LocalManagedBufferFile(fileDbh.getBufferSize(), mgr, -1);
+			fileDbh.saveAs(bf, true, null);
+			fileDbh.close();
+			fileDbh = null;
+
+			// Direction 1: Java reads what the kernel maintained.
+			BufferFile rbfile = new LocalManagedBufferFile(mgr, true, -1, -1);
+			fileDbh = new DBHandle(rbfile);
+			Table fixed2 = fileDbh.getTable("fixedidx");
+			Table variable2 = fileDbh.getTable("varidx");
+			List<Long> expectedFixed1 = new ArrayList<>();
+			List<Long> expectedVar2 = new ArrayList<>();
+			for (int i = 0; i < 30; i++) {
+				if (i % 3 == 1) {
+					expectedFixed1.add(2000L + i);
+				}
+				if (i % 5 == 2) {
+					expectedVar2.add(3000L + i);
+				}
+			}
+			assertEquals(expectedFixed1, primaryKeys(fixed2, new LongField(1)));
+			assertEquals(expectedVar2, primaryKeys(variable2, new StringField("row-2")));
+
+			// Direction 2: kernel maintains more on the reopened file, Java re-reads.
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+			long writes1 = NativeIndexFieldIterator.maintenanceWrites();
+			txId = fileDbh.startTransaction();
+			DBRecord extraFixed = fixed2.getSchema().createRecord(4000L);
+			extraFixed.setLongValue(0, 1);
+			fixed2.putRecord(extraFixed);
+			DBRecord extraVar = variable2.getSchema().createRecord(4001L);
+			extraVar.setString(0, "row-2");
+			variable2.putRecord(extraVar);
+			fixed2.deleteRecord(2001L);
+			fileDbh.endTransaction(txId, true);
+			assertEquals("kernel maintained the reopened file too", writes1 + 3,
+				NativeIndexFieldIterator.maintenanceWrites());
+
+			// Fresh manager + fresh db name per save (the
+			// DBFixedKeyIndexedTableTest pattern): file numbering restarts
+			// per manager, so reusing "maintdb" collides with the still-open
+			// reopened file.
+			mgr = DBTestUtils.getBufferFileManager(dir, "maintdb2");
+			BufferFile bf2 = new LocalManagedBufferFile(fileDbh.getBufferSize(), mgr, -1);
+			fileDbh.saveAs(bf2, true, null);
+			fileDbh.close();
+			fileDbh = null;
+
+			BufferFile rbfile2 = new LocalManagedBufferFile(mgr, true, -1, -1);
+			fileDbh = new DBHandle(rbfile2);
+			Table fixed3 = fileDbh.getTable("fixedidx");
+			Table variable3 = fileDbh.getTable("varidx");
+			List<Long> finalFixed = new ArrayList<>(expectedFixed1);
+			finalFixed.remove(Long.valueOf(2001L));
+			finalFixed.add(4000L);
+			java.util.Collections.sort(finalFixed);
+			assertEquals(finalFixed, primaryKeys(fixed3, new LongField(1)));
+			List<Long> finalVar = new ArrayList<>(expectedVar2);
+			finalVar.add(4001L);
+			assertEquals(finalVar, primaryKeys(variable3, new StringField("row-2")));
+		}
+		finally {
+			if (fileDbh != null) {
+				fileDbh.close();
+			}
+			FileUtilities.deleteDir(dir);
+		}
 	}
 
 	/* ==================== helpers ==================== */
