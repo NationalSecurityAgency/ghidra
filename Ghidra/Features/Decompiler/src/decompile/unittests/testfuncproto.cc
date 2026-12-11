@@ -16,6 +16,7 @@
 #include "architecture.hh"
 #include "grammar.hh"
 #include "test.hh"
+#include "funcdata.hh"
 #include <iostream>
 
 namespace ghidra {
@@ -675,6 +676,42 @@ TEST(funcproto_recovermixedmeta)
   ASSERT(paramActive.getTrial(4).isUnref());
   ASSERT(!paramActive.getTrial(4).isUsed());
   ASSERT(register_used(paramActive.getTrial(5),"r10"))
+}
+
+
+TEST(highvar_group_symbol_offset) {
+  FuncProtoTestEnvironment::build();
+  Datatype *dt4 = glb->types->getBase(4, TYPE_INT);
+  Datatype *dt8 = glb->types->getBase(8, TYPE_INT);
+  AddrSpace *ram = glb->getDefaultCodeSpace();
+  Address addr0(ram, 0x2000);
+  Address addr1(ram, 0x2004);
+  Funcdata fd("testfn", "testfn", glb->symboltab->getGlobalScope(), addr0, (FunctionSymbol *)0);
+  fd.setHighLevel();
+
+  Varnode *vn0 = fd.newVarnode(4, addr0, dt4);
+  Varnode *vn1 = fd.newVarnode(4, addr1, dt4);
+  HighVariable *hv0 = vn0->getHigh();
+  HighVariable *hv1 = vn1->getHigh();
+  hv1->groupWith(4, hv0);
+
+  fd.getScopeLocal()->addSymbol("group_sym_at4", dt4, addr1, Address());
+  Symbol *sym1 = fd.linkSymbol(vn1);
+  ASSERT(sym1 != (Symbol *)0);
+  ASSERT(!hv1->establishGroupSymbolOffset());
+
+  Address addr2(ram, 0x3000);
+  Address addr3(ram, 0x3004);
+  Varnode *vn2 = fd.newVarnode(4, addr2, dt4);
+  Varnode *vn3 = fd.newVarnode(4, addr3, dt4);
+  HighVariable *hv2 = vn2->getHigh();
+  HighVariable *hv3 = vn3->getHigh();
+  hv3->groupWith(4, hv2);
+
+  fd.getScopeLocal()->addSymbol("group_sym_at0", dt8, addr2, Address());
+  Symbol *sym3 = fd.linkSymbol(vn3);
+  ASSERT(sym3 != (Symbol *)0);
+  ASSERT(hv3->establishGroupSymbolOffset());
 }
 
 } // End namespace ghidra

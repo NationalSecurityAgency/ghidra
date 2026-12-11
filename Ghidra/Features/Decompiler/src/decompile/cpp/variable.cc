@@ -622,7 +622,7 @@ void HighVariable::groupWith(int4 off,HighVariable *hi2)
 /// If \b this is part of a larger group and has had its \b symboloffset set, it can be used
 /// to calculate the \b symboloffset of other HighVariables in the same group, by writing it
 /// to the common VariableGroup object.
-void HighVariable::establishGroupSymbolOffset(void)
+bool HighVariable::establishGroupSymbolOffset(void)
 
 {
   VariableGroup *group = piece->getGroup();
@@ -631,8 +631,9 @@ void HighVariable::establishGroupSymbolOffset(void)
     off = 0;
   off -= piece->getOffset();
   if (off < 0)
-    throw LowlevelError("Symbol offset is incompatible with VariableGroup");
+    return false;
   group->setSymbolOffset(off);
+  return true;
 }
 
 /// The lists of members are merged and the other HighVariable is deleted.
