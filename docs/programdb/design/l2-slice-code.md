@@ -19,7 +19,7 @@ DA89 的 ② 复核证明**只有 `Comment History` 撞上未实现的索引页�
 | `Comments` | **片内（行）** | 同上 |
 | `Prototypes` | 片内（**只读解码依赖**） | `instruction` 行带 `proto_id`，解码必须能读 protos；但 protos 的创建/写入仍归 Java `PrototypeManager`（§3.1 不变），故只读 |
 | `ContextTable` | 片内（**只读解码依赖**） | `instruction` 行带 `context`，解码必须能读 context；所有权仍归 Java |
-| `Comment History` | **出片 → `LS-2b`（2026-12-11 已立项，见 `plans/2026-12-11-ls2b-m1-comment-history.md`）** | 原卡点（同名索引 backing table `reader=unsupported`）已由 `LS-4` `M1` 补齐：`key=0x33` 索引 backing table 可读（`Comment History#0` 4,399 键，`evidence/ls4-m1/20261210-rawkey-oracle-provenance/report.md`）；该表唯一写入者在 `UserDB` 域，不在 `database/code` 包内（§2） |
+| `Comment History` | **出片 → `LS-2b`（2026-12-11 已立项，M1 读归内核完成，见 `plans/2026-12-11-ls2b-m1-comment-history.md`）** | 原卡点（同名索引 backing table `reader=unsupported`）已由 `LS-4` `M1` 补齐：`key=0x33` 索引 backing table 可读（`Comment History#0` 4,399 键，`evidence/ls4-m1/20261210-rawkey-oracle-provenance/report.md`）；M1 补主键流原生接线（`NativePrimaryKeyIterator`，同 JVM 对拍 16/16 + 无 JVM 两语料两表 VERIFY PASS，证据 `evidence/ls2b-m1/20261211-nojvm-{npp,shell32}/`）；写面仍留 Java；该表唯一写入者在 `UserDB` 域，不在 `database/code` 包内（§2） |
 
 - **证据**：`l2/mem` 分支 `docs/programdb/evidence/l2-mem/20261209-n8/{npp-n9,shell32-n1}/tables.txt`
   两语料一致：三主表 `reader=ok` 且无索引兄弟；`Comment History` 的索引 backing table 不可读。

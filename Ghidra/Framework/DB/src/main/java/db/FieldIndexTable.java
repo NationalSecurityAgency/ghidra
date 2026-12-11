@@ -476,10 +476,68 @@ public class FieldIndexTable extends IndexTable {
 	@Override
 	DBFieldIterator keyIterator(Field startField, Field endField, boolean atStart)
 			throws IOException {
-		return new PrimaryKeyIterator(startField, endField, atStart ? startField : endField,
-			atStart ? getPrimaryTableKeyType().getMinValue()
-					: getPrimaryTableKeyType().getMaxValue(),
-			!atStart);
+		DBFieldIterator nativeIterator = nativePrimaryKeyIterator(startField, endField, atStart);
+		return nativeIterator != null ? nativeIterator
+				: new PrimaryKeyIterator(startField, endField, atStart ? startField : endField,
+					atStart ? getPrimaryTableKeyType().getMinValue()
+							: getPrimaryTableKeyType().getMaxValue(),
+					!atStart);
+	}
+
+	/**
+	 * Build the native primary-key iterator for a bounded scan, or null when the
+	 * caller should use the Java B-tree.
+	 * <p>
+	 * Unlike {@link #nativeIndexIterator}, no start value is declined here:
+	 * this overload carries no separate start field, only the range ends, and
+	 * {@code atStart} selects which end the stream starts from. The translation
+	 * of the numeric bounds into the byte range is shared with
+	 * {@code nativeIndexIterator} through {@link NativeIndexFieldIterator#bounds},
+	 * which already puts the smallest primary key at the low end and the
+	 * largest at the high end, so both ends of the range are inside it.
+	 * <p>
+	 * Switch: the same {@code ghidra.db.nativeL2IndexRow.enabled} gate as the
+	 * index-value path. One switch for the whole native index-row read path -
+	 * a second switch would only split one on/off decision into two.
+	 *
+	 * @param startField minimum index value, or null for the absolute minimum
+	 * @param endField maximum index value, or null for the absolute maximum
+	 * @param atStart true to start at the minimum and step up, false to start at
+	 *            the maximum and step down
+	 * @return native iterator, or null to fall back to Java
+	 * @throws IOException if the kernel refuses the scan
+	 */
+	private DBFieldIterator nativePrimaryKeyIterator(Field startField, Field endField,
+			boolean atStart) throws IOException {
+		if (!NativeIndexFieldIterator.isEnabled()) {
+			return null;
+		}
+		// A variable-length indexed value (0x34) has no fixed-width key, so the kernel
+		// cannot place a bound on it yet: count it and leave the scan to Java.
+		if (indexKeyType.isVariableLength()) {
+			NativeIndexFieldIterator.recordUnsupported(columnId(), "variable_length");
+			return null;
+		}
+		try {
+			byte[][] range = NativeIndexFieldIterator.bounds(indexKeyType, startField, endField);
+			byte keyType = indexKeyType.getFieldType();
+			int schemaVersion = indexTable.getSchema().getVersion();
+			int rootBufferId = indexTable.getRootBufferId();
+			NativeIndexFieldIterator.CursorOpener opener = (lower, lowerFlags, upper, upperFlags,
+					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
+						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
+						descending);
+			return new NativePrimaryKeyIterator(indexKeyType, opener, range[0], range[1], atStart,
+				primaryTable);
+		}
+		catch (RuntimeException e) {
+			// The switch is on but the kernel cannot serve this table: count it and let
+			// the Java B-tree answer, exactly as with the switch off.
+			NativeIndexFieldIterator.recordFallback();
+			Msg.warn(this, "native primary keys unavailable for " + indexTable.getName() + ": " +
+				e.getMessage());
+			return null;
+		}
 	}
 
 	@Override

@@ -135,6 +135,16 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		FALLBACK_WARNINGS.incrementAndGet();
 	}
 
+	/** Count one row handed out by a sibling iterator sharing this path's counters. */
+	static void recordServed() {
+		SERVED_ROWS.incrementAndGet();
+	}
+
+	/** Count one direction reversal that reopened a sibling iterator's cursor. */
+	static void recordTurnaround() {
+		TURNAROUNDS.incrementAndGet();
+	}
+
 	/** A bound is absent: the range is open on that side. */
 	static final byte BOUND_ABSENT = 0;
 	/** A bound includes the byte range end. */

@@ -296,6 +296,68 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		assertEquals(javaRows, rowsWithKernel(table));
 	}
 
+	/* ==================== primary-key stream (LS-2b M1) ==================== */
+
+	/**
+	 * The Comment History shape: {@code table.indexIterator(col, field, field, true)}
+	 * walks one address value. The kernel primary-key stream must hand out every
+	 * record at that address, one primary key per record and with no de-duplication,
+	 * in exactly the Java order; the kernel must count every row it served.
+	 */
+	@Test
+	public void testPrimaryKeyStreamMatchesJavaForSameAddressForward() throws IOException {
+		Table table = newIndexedLongTable("primaryForward",
+			new long[] { 100L, 200L, 100L, 300L, 100L, 200L });
+
+		LongField address = new LongField(100L);
+		List<Long> javaKeys = primaryKeys(table, address, address, true);
+		assertEquals(List.of(1000L, 1002L, 1004L), javaKeys);
+
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+
+		List<Long> kernelKeys = primaryKeysWithKernel(table, address, address, true);
+
+		assertEquals(javaKeys, kernelKeys);
+		assertEquals("kernel yields one primary key per record, without collapsing",
+			3L, NativeIndexFieldIterator.servedRows() - servedBefore);
+		assertEquals("no fallback for a fixed-width primary-key stream", fallbackBefore,
+			NativeIndexFieldIterator.fallbackWarnings());
+		assertEquals("a fixed-width primary-key stream is not unsupported", unsupportedBefore,
+			NativeIndexFieldIterator.unsupportedIterators());
+	}
+
+	/**
+	 * Backward form of the primary-key stream ({@code atStart=false}): Comment
+	 * History does not use it - it always calls {@code indexIterator(col, field,
+	 * field, true)} - but {@code keyIterator(..., false)} shares the same kernel
+	 * path, starting at the maximum and stepping down. Prove that path too.
+	 */
+	@Test
+	public void testPrimaryKeyStreamMatchesJavaBackward() throws IOException {
+		Table table = newIndexedLongTable("primaryBackward",
+			new long[] { 100L, 200L, 100L, 300L, 100L, 200L });
+
+		LongField address = new LongField(100L);
+		List<Long> javaKeys = primaryKeys(table, address, address, false);
+		assertEquals(List.of(1004L, 1002L, 1000L), javaKeys);
+
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+
+		List<Long> kernelKeys = primaryKeysWithKernel(table, address, address, false);
+
+		assertEquals(javaKeys, kernelKeys);
+		assertEquals("kernel yields one primary key per record, without collapsing",
+			3L, NativeIndexFieldIterator.servedRows() - servedBefore);
+		assertEquals("no fallback for a fixed-width primary-key stream", fallbackBefore,
+			NativeIndexFieldIterator.fallbackWarnings());
+		assertEquals("a fixed-width primary-key stream is not unsupported", unsupportedBefore,
+			NativeIndexFieldIterator.unsupportedIterators());
+	}
+
 	/* ==================== variable-width index (0x34) ==================== */
 
 	/**
@@ -469,6 +531,64 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 			throws IOException {
 		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
 		return collectPrevious(table.indexFieldIterator(min, max, false, 0));
+	}
+
+	/**
+	 * Read the primary keys for one indexed value through the record-level index
+	 * iterator, in the direction {@code atStart} selects.
+	 *
+	 * @param table indexed table
+	 * @param start inclusive minimum indexed value
+	 * @param end inclusive maximum indexed value
+	 * @param atStart true to walk up from the minimum, false to walk down from the
+	 *            maximum
+	 * @return primary keys in visit order
+	 * @throws IOException if the iterator fails
+	 */
+	private List<Long> primaryKeys(Table table, Field start, Field end, boolean atStart)
+			throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		return collectPrimaryKeys(table, start, end, atStart);
+	}
+
+	private List<Long> primaryKeysWithKernel(Table table, Field start, Field end,
+			boolean atStart) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		return collectPrimaryKeys(table, start, end, atStart);
+	}
+
+	/**
+	 * Drive {@code Table.indexIterator(col, start, end, atStart)} and record the
+	 * primary key of every record it hands out. A forward stream is stepped with
+	 * {@code next()} and a backward stream with {@code previous()}, exactly how
+	 * {@code KeyToRecordIterator} is driven by callers.
+	 *
+	 * @param table indexed table
+	 * @param start inclusive minimum indexed value
+	 * @param end inclusive maximum indexed value
+	 * @param atStart true to walk up, false to walk down
+	 * @return primary keys in visit order
+	 * @throws IOException if the iterator fails
+	 */
+	private static List<Long> collectPrimaryKeys(Table table, Field start, Field end,
+			boolean atStart) throws IOException {
+		RecordIterator it = table.indexIterator(0, start, end, atStart);
+		List<Long> out = new ArrayList<>();
+		if (atStart) {
+			while (it.hasNext()) {
+				DBRecord rec = it.next();
+				assertNotNull(rec);
+				out.add(rec.getKey());
+			}
+		}
+		else {
+			while (it.hasPrevious()) {
+				DBRecord rec = it.previous();
+				assertNotNull(rec);
+				out.add(rec.getKey());
+			}
+		}
+		return out;
 	}
 
 	/**

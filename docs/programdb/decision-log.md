@@ -3727,3 +3727,14 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - **范围**：M1 = `Comment History` 主表行读归内核（经既有 `gn_table_*`/reader 面）+ 只读差分（开关默认关、统计器计数）；写入仍留 Java（与 LS-4 `M3` 同款「读归内核、写留 Java」），运行期写路径另行量测后立项。
 - **顺序**：本片在 `LS-3` 原生索引（2,062,046 次/轮，2026-12-11 量测）之前开工——前置齐、范围只一张表；原生索引的列分布（Primary 列 59.2%）留待其单独里程碑。
 - **编号**：本条为分支内 `DA-待定`，合入 master 时由主 agent 统一发号（依 `STAGE-INDEX.md` §6.1 规则 1）。
+
+### T1 勘察结果（2026-12-11）
+
+- 结论：**补最小接线，不需扩 ABI**。主表行读已全接线（差三开关）；按地址取历史的索引查询走未接线的主键流（`keyIterator`/`PrimaryKeyIterator`），缺口仅 Java 侧一处（`FieldIndexTable.keyIterator(Field,Field,boolean)` 原生分支 + 新增 `NativePrimaryKeyIterator`），所需 `gn_table_raw_iter_*` 符号均已导出并声明。细节见计划 `docs/programdb/plans/2026-12-11-ls2b-m1-comment-history.md` §2 T1。
+
+### M1 结果（2026-12-11）
+
+- **接线已落地**：`FieldIndexTable.nativePrimaryKeyIterator` 试探分支 + 新类 `db/NativePrimaryKeyIterator.java`（逐主键产出、不去重；`delete()` 委托主表删除保留现语义；开关复用 `ghidra.db.nativeL2IndexRow.enabled` 同源开关，默认关）。`NativeIndexFieldIterator` 仅增两个包私有计数包装（`recordServed`/`recordTurnaround`，供 `servedRows` 判据共用），既有逻辑零改动；变长索引键计数回退 Java。未扩 ABI（门禁 211=211 零漂移）。
+- **T3a 同 JVM 对拍全绿**：`NativeIndexRowStreamTest` 新增前向/反向两用例（CH 真实形态 `[addr,addr]` 前向 + 同值多记录），开关 OFF/ON 主键序列逐项一致、`servedRows` 增量 == 查询行数、`fallbackWarnings`/`unsupportedIterators` 增量 == 0；整类 16/16 PASS、无跳过（模块 DLL `e393163f…` 等同判据，运行时原文见计划 §2 T3）。
+- **T3b 无 JVM 对拍全绿**：新脚本 `docs/programdb/tools/verify-ls2b-nojvm-read.ps1`（rawkey 护栏套两表：`-readOnly` 只读 oracle + 跑前后 SHA256 + provenance 头 + Rust 回报 sha 校验；count=0/缺表直接 FAIL 不静默），两语料同文件对拍各两表 VERIFY PASS、exit 0——npp 主表/#0 count=4399（#0 keyfnv `fef9306c3bc31886` 与 LS-4 既有 oracle 一致）、shell32 两表 count=8564（当场 oracle，未引用旧行数）。证据 `docs/programdb/evidence/ls2b-m1/20261211-nojvm-{npp,shell32}/`。CH 主表每行写墙钟 `Date`，跨文件 bodyfnv 不可比，此腿严禁跨文件（同文件 + provenance 绑定）。
+- **未做**：运行期写路径仍留 Java（与 LS-4 M3 同款）；`keyIteratorBefore/After` 等重载未接（留 Java，含计数待后续裁决）；开关默认关不变。
