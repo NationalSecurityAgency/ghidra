@@ -4300,3 +4300,39 @@ Phase 3 主体未开工，不宣称维护原生化完成）。
 3. Java `IndexTable.addEntry/deleteEntry` 路由（开关默认关、整表回退）+
    双向互文件门禁（Java 开/存/重开内核维护过的索引）。
 4. Phase 4 查询面对账与默认裁决不变。
+
+## DA133 `LS-3` T2 Phase 3：字段键分裂与内部分支引擎落地（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`　**状态**：已落库。接 DA132：
+字段键写路径从单叶探针升级为整树（下降、叶分裂、内部分裂上行、根替换），
+save 重开持久化打通。不宣称 Phase 3 完成（见 §三）。
+
+### 一、交付
+
+- 纯函数（镜像 Java 算法逐行对照）：`split_var_leaf`（`getSplitIndex` 字节中点 +
+  `splitData` 搬运与偏移修正）、`insert_var_interior_entry`/`update_var_interior_key`
+  （`insertEntry`/`updateKey`）、`split_var_interior`（`getOffsetIndex` +
+  `moveKeysRight`）、`build_var_interior`（新根两子）、`var_interior_lower_bound`。
+- 引擎：`fieldkey_write` 改为暂存事务——下降收集祖先链，叶插入满则分裂并把新兄弟
+  条目上行插入（内节点满则再分裂，根可替换）；sependor 更新沿 idx==0 链上传播
+  （放不下时拒绝，见 §三）。全部镜像先算完再一次释放写回，拒绝路径零写入；
+  所有经手缓冲（含失败路径）均释放，DA132 的锁泄漏教训已成默认结构。
+- 持久化定性（本批实测澄清）：内核 Bm 的跨关持久化契约是 `gn_bmgr_save` →
+  开存档文件（smoke 测试同 modelo），同路径 close/reopen 不保证新缓冲落盘；
+  这与 Java 侧由事务 checkpoint 驱动落盘的模型一致。探针测试的
+  重开段已按此模型恢复（save→open saved→按 root 打开读回）。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- Rust：`cargo test --offline` **612 passed / 0 failed**（lib 563；新增纯函数 2 例
+  ——叶分裂保序、内节点建/插/改/分裂往返；集成新增多叶树 200 键灌入逼出
+  内部分裂、删 1/3、save 重开全量对拍）。
+- Java：索引四套件 **69/0/0/0**（DLL 含新引擎逻辑，存量路径未变）。
+- 头文件/静态门禁在本批提交前复跑见提交记录。
+
+### 三、未完成（Phase 3 余项）
+
+- 更新就地改写（`Exists` 仍拒绝）、chained 体（超限体仍拒绝）、非根叶摘除
+  （删空叶时拒绝）、separator 放不下时的内部分裂更新（`keyChanged` 分裂形态）。
+- Java 路由（`IndexTable.addEntry/deleteEntry` 开关路由 + 双向互读全文件门禁）：
+  下一批；路由前的打开路径主表登记沿用长键通道（字段键表经 Java Table 打开）。

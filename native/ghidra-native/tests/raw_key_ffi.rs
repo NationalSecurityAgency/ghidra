@@ -9,7 +9,7 @@
 use std::ffi::CStr;
 
 use ghidra_native::db::ffi_bmgr::{
-    gn_bmgr_close, gn_bmgr_create_buffer_view, gn_bmgr_open, gn_bmgr_unpin_buffer,
+    gn_bmgr_close, gn_bmgr_create_buffer_view, gn_bmgr_open, gn_bmgr_save, gn_bmgr_unpin_buffer,
 };
 use ghidra_native::db::ffi_table::{
     gn_table_close, gn_table_delete, gn_table_delete_fieldkey, gn_table_get,
@@ -625,12 +625,201 @@ fn fieldkey_put_delete_roundtrip_survives_reopen() {
     );
     assert_eq!(gn_table_iter_close(cursor), GN_OK);
     assert_eq!(gn_table_close(table), GN_OK);
+
+    // Persist via save (the smoke-test model: close alone does not flush
+    // newly allocated buffers to the source file), then reopen the saved
+    // file in a fresh manager and read the leaf back by root id (DA133).
+    let saved = path.with_extension("saved.gbf");
+    let saved_c = CString::new(saved.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(
+        gn_bmgr_save(bm, saved_c.as_ptr(), std::ptr::null()),
+        GN_OK,
+        "save: {}",
+        last_error()
+    );
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+
+    let bm = open_file_bmgr(&saved);
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "reopen root={root}: {}",
+        last_error()
+    );
+    let mut cursor = 0u64;
+    assert_eq!(
+        gn_table_raw_iter_open(table, &mut cursor),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(
+        decode_page(&page, entries),
+        vec![
+            (idx_key("alpha", 1000), Vec::new()),
+            (idx_key("alpha", 1002), Vec::new()),
+        ]
+    );
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    assert_eq!(gn_table_close(table), GN_OK);
     assert_eq!(gn_bmgr_close(bm), GN_OK);
     let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&saved);
+}
 
-    // NOTE (DA132): reopening the file by root id is the Phase 3 main
-    // batch's open-path registration work (the 0x34 open allocates no
-    // system buffers yet, so a fresh-file root id is not yet in the
-    // file's buffer table). The in-memory roundtrip above plus the
-    // byte-exact leaf proof (fieldnode tests) carry this probe.
+/// DA133: enough inserts to force leaf splits and an interior root, then
+/// deletes, save, and a fresh-manager reopen -- the whole tree must read
+/// back in Java order with bodies intact.
+#[test]
+fn fieldkey_tree_grows_across_splits_and_survives_save_reopen() {
+    use std::ffi::CString;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn idx_key(value: &str, pk: i64) -> Vec<u8> {
+        let mut key = (value.len() as i32).to_be_bytes().to_vec();
+        key.extend_from_slice(value.as_bytes());
+        key.extend_from_slice(&pk.to_be_bytes());
+        key
+    }
+    fn open_file_bmgr(path: &std::path::Path) -> u64 {
+        let path_c = CString::new(path.to_string_lossy().into_owned()).unwrap();
+        let mut bm = 0u64;
+        let rc = gn_bmgr_open(path_c.as_ptr(), 1024, 64 * 1024, 10, &mut bm);
+        assert_eq!(rc, GN_OK, "bmgr open failed: {}", last_error());
+        assert_ne!(bm, 0);
+        bm
+    }
+    fn collect_all(table: u64) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let mut cursor = 0u64;
+        assert_eq!(
+            gn_table_raw_iter_open(table, &mut cursor),
+            GN_OK,
+            "{}",
+            last_error()
+        );
+        let mut rows = Vec::new();
+        loop {
+            let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+            assert_eq!(rc, GN_OK, "{}", last_error());
+            if entries == 0 {
+                break;
+            }
+            rows.extend(decode_page(&page, entries));
+        }
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        rows
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "gn_fieldkey_tree_{}_{nanos}.gbf",
+        std::process::id()
+    ));
+    ghidra_native::db::bfile::BufferFile::create(&path, 1024)
+        .expect("create temporary .gbf")
+        .close()
+        .expect("close temporary .gbf");
+
+    const N: i64 = 200;
+    let expected_all: Vec<(Vec<u8>, Vec<u8>)> = (0..N)
+        .map(|i| {
+            (
+                idx_key(&format!("k{i:04}"), i),
+                (i as i32).to_be_bytes().to_vec(),
+            )
+        })
+        .collect();
+
+    let bm = open_file_bmgr(&path);
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, -1, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let mut root = -1i32;
+    let mut first_root = -1i32;
+    for i in 0..N {
+        let key = idx_key(&format!("k{i:04}"), i);
+        let body = (i as i32).to_be_bytes();
+        let mut inserted = 0u8;
+        assert_eq!(
+            gn_table_put_fieldkey(
+                table,
+                key.as_ptr(),
+                key.len() as i32,
+                body.as_ptr(),
+                body.len() as i32,
+                &mut root,
+                &mut inserted,
+            ),
+            GN_OK,
+            "put {i}: {}",
+            last_error()
+        );
+        assert_eq!(inserted, 1, "put {i}");
+        if i == 0 {
+            first_root = root;
+        }
+    }
+    assert_ne!(root, first_root, "200 inserts must have split the root leaf");
+    assert_eq!(collect_all(table), expected_all);
+
+    // Delete every third row; no leaf empties at this density.
+    let mut deleted = 0u8;
+    for i in (0..N).step_by(3) {
+        let key = idx_key(&format!("k{i:04}"), i);
+        assert_eq!(
+            gn_table_delete_fieldkey(
+                table,
+                key.as_ptr(),
+                key.len() as i32,
+                &mut root,
+                &mut deleted,
+            ),
+            GN_OK,
+            "delete {i}: {}",
+            last_error()
+        );
+        assert_eq!(deleted, 1, "delete {i}");
+    }
+    let expected_remaining: Vec<(Vec<u8>, Vec<u8>)> = expected_all
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % 3 != 0)
+        .map(|(_, row)| row.clone())
+        .collect();
+    assert_eq!(collect_all(table), expected_remaining);
+    assert_eq!(gn_table_close(table), GN_OK);
+
+    let saved = path.with_extension("saved.gbf");
+    let saved_c = CString::new(saved.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(
+        gn_bmgr_save(bm, saved_c.as_ptr(), std::ptr::null()),
+        GN_OK,
+        "save: {}",
+        last_error()
+    );
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+
+    let bm = open_file_bmgr(&saved);
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "reopen root={root}: {}",
+        last_error()
+    );
+    assert_eq!(collect_all(table), expected_remaining);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&saved);
 }

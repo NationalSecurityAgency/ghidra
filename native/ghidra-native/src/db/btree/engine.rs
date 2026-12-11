@@ -935,11 +935,10 @@ fn illegal(message: &str) -> i32 {
     crate::GN_E_ILLEGAL_ARG
 }
 
-/// Field-key put (LS-3 T2 Phase 3 probe step, DA132): insert into a
-/// variable-string field-key table whose root is a single leaf. Interior
-/// roots, splits, chained bodies and update-in-place are refusals, not
-/// silent fallbacks -- the engine split machinery for field-key families
-/// is the next batch. `view_epoch` bumps on entry like every write
+/// Field-key put (LS-3 T2 Phase 3, DA132 probe + DA133 splits): insert
+/// into a variable-string field-key table, descending interiors and
+/// splitting leaves/interiors as Java does. Update-in-place and chained
+/// bodies still refuse. `view_epoch` bumps on entry like every write
 /// (DA114: a refused write still counts as "may have moved").
 pub(crate) fn put_fieldkey_body(
     table: u64,
@@ -955,100 +954,500 @@ pub(crate) fn delete_fieldkey_body(table: u64, key: &[u8]) -> Result<(i32, bool)
     fieldkey_write(table, key, None)
 }
 
-fn fieldkey_write(
-    table: u64,
-    key: &[u8],
-    body: Option<&[u8]>,
-) -> Result<(i32, bool), i32> {
-    let cell = table_cell(table)?;
-    let mut engine = lock(&cell);
-    validate_bm(&engine)?;
-    ensure_usable(&engine)?;
-    let order = crate::db::table::KeyOrder::for_key_type(engine.key_type);
-    if !order.is_var_string() {
-        return Err(illegal("not a variable-string field-key table"));
+/// Staged field-key write transaction (DA133): node images are loaded
+/// once, manipulated purely, and written back at the end, so any refusal
+/// before commit leaves the tree untouched. Every loaded/created buffer
+/// is released exactly once -- dirty at commit, clean on abort -- because
+/// `get_buffer` locks the node and a leaked lock wedges the table.
+struct FieldkeyTxn {
+    bm: Arc<Mutex<Bm>>,
+    images: std::collections::HashMap<i32, Vec<u8>>,
+    dirty: Vec<i32>,
+    loaded: Vec<i32>,
+    created: Vec<i32>,
+}
+
+impl FieldkeyTxn {
+    fn load(&mut self, id: i32) -> Result<Vec<u8>, i32> {
+        if let Some(image) = self.images.get(&id) {
+            return Ok(image.clone());
+        }
+        let image = lock_bm(&self.bm)
+            .get_buffer(id)
+            .map_err(|error| internal(&error.message().to_owned()))?;
+        self.loaded.push(id);
+        self.images.insert(id, image.clone());
+        Ok(image)
     }
-    engine.view_epoch = engine.view_epoch.wrapping_add(1);
-    let (root_id, mut bytes, created) = if engine.root < 0 {
-        // A fresh file manager can hand out buffer 0, which is never a valid
-        // table root (the long-key open path consumes the low ids for its
-        // system tables first; the field-key open does not yet -- Phase 3
-        // main batch). Skip it: released dirty like any created buffer, so
-        // it stays allocated-but-unused and the next allocation is the root.
+
+    fn stage(&mut self, id: i32, image: Vec<u8>) {
+        if !self.dirty.contains(&id) {
+            self.dirty.push(id);
+        }
+        self.images.insert(id, image);
+    }
+
+    fn alloc_zeroed(&mut self) -> Result<(i32, Vec<u8>), i32> {
+        // A fresh file manager can hand out buffer 0, which is never a
+        // valid table root (the long-key open path consumes the low ids
+        // for its system tables first; the field-key open does not yet).
+        // Skip it: released dirty like any created buffer, so it stays
+        // allocated-but-unused and the next allocation is ours to link.
         let (id, mut buf) = loop {
-            let allocated = lock_bm(&engine.bm)
+            let allocated = lock_bm(&self.bm)
                 .create_buffer()
                 .map_err(|error| internal(&error.message().to_owned()))?;
             if allocated.0 != 0 {
                 break allocated;
             }
-            lock_bm(&engine.bm)
+            lock_bm(&self.bm)
                 .release_buffer(allocated.0, &allocated.1, true, false)
                 .map_err(|error| internal(&error.message().to_owned()))?;
         };
-        buf[0] = 4;
-        buf[1] = engine.key_type;
-        buf[2..6].copy_from_slice(&0u32.to_be_bytes());
-        buf[6..10].copy_from_slice(&(-1i32).to_be_bytes());
-        buf[10..14].copy_from_slice(&(-1i32).to_be_bytes());
-        (id, buf, true)
-    } else {
-        let image = lock_bm(&engine.bm)
-            .get_buffer(engine.root)
-            .map_err(|error| internal(&error.message().to_owned()))?;
-        (engine.root, image, false)
-    };
-    // Every exit path must release the buffer copy: `get_buffer` locks the
-    // node, and a leaked lock wedges the table ("Locked buffer" on the next
-    // access). Refusals release without persisting (dirty=false); a freshly
-    // created but never-linked buffer stays allocated in the manager (the
-    // same shape as a failed Java leaf creation).
-    let fail = |engine: &Engine, bytes: &[u8], _created: bool, code: i32| -> i32 {
-        let _ = lock_bm(&engine.bm).release_buffer(root_id, bytes, false, false);
-        code
-    };
-    if super::fieldkey::node_family(bytes[0]).ok() != Some(super::fieldkey::NodeFamily::LeafVarRec)
-    {
-        return Err(fail(
-            &engine,
-            &bytes,
-            created,
-            illegal("field-key write needs a leaf root (split pending)"),
-        ));
+        buf.fill(0);
+        self.created.push(id);
+        self.images.insert(id, buf.clone());
+        Ok((id, buf))
     }
-    let map_write_err = |error: super::fieldnode::LeafWriteError| -> i32 {
-        use super::fieldnode::LeafWriteError as E;
+
+    fn abort(&mut self) {
+        let mut released: Vec<i32> = Vec::new();
+        for id in self.created.iter().chain(self.loaded.iter()) {
+            if !released.contains(id) {
+                released.push(*id);
+                if let Some(image) = self.images.get(id) {
+                    let _ = lock_bm(&self.bm).release_buffer(*id, image, false, false);
+                }
+            }
+        }
+    }
+
+    fn commit(&mut self) -> Result<(), i32> {
+        let dirty: Vec<i32> = self.dirty.clone();
+        for id in &dirty {
+            let image = self.images.get(id).cloned().unwrap_or_default();
+            lock_bm(&self.bm)
+                .release_buffer(*id, &image, true, false)
+                .map_err(|error| internal(&error.message().to_owned()))?;
+        }
+        for id in self.loaded.clone() {
+            if !dirty.contains(&id) {
+                let image = self.images.get(&id).cloned().unwrap_or_default();
+                let _ = lock_bm(&self.bm).release_buffer(id, &image, false, false);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn fieldkey_write(
+    table: u64,
+    key: &[u8],
+    body: Option<&[u8]>,
+) -> Result<(i32, bool), i32> {
+    use super::fieldkey::{compare_var_keys, node_family, NodeFamily};
+    use super::fieldnode::LeafWriteError as W;
+    let cell = table_cell(table)?;
+    let mut engine = lock(&cell);
+    validate_bm(&engine)?;
+    ensure_usable(&engine)?;
+    let order = crate::db::table::KeyOrder::for_key_type(engine.key_type);
+    let Some((pk_len, pk_signed)) = order.var_pk() else {
+        return Err(illegal("not a variable-string field-key table"));
+    };
+    let shape = super::fieldkey::key_shape(engine.key_type)?;
+    engine.view_epoch = engine.view_epoch.wrapping_add(1);
+    let map_write_err = |error: W| -> i32 {
         match error {
-            E::Full => illegal("field-key leaf full (split pending)"),
-            E::Exists => illegal("field-key update pending (insert-only probe)"),
-            E::TooLarge => illegal("field-key body too large for inline storage"),
-            E::Indirect => illegal("field-key indirect body unsupported"),
-            E::Unsupported => illegal("not a variable-string field-key table"),
-            E::Corrupt => internal("corrupt field-key leaf"),
-            E::NotFound => illegal("field-key delete of a missing key"),
+            W::Full => illegal("field-key leaf full (split pending)"),
+            W::Exists => illegal("field-key update pending (insert-only)"),
+            W::TooLarge => illegal("field-key body too large for inline storage"),
+            W::Indirect => illegal("field-key indirect body unsupported"),
+            W::Unsupported => illegal("not a variable-string field-key table"),
+            W::Corrupt => internal("corrupt field-key leaf"),
+            W::NotFound => illegal("field-key delete of a missing key"),
         }
     };
-    let existed = match body {
-        Some(body) => match super::fieldnode::insert_var_key(&mut bytes, order, key, body) {
-            Ok(()) => true,
-            Err(error) => return Err(fail(&engine, &bytes, created, map_write_err(error))),
-        },
-        None => match super::fieldnode::delete_var_key(&mut bytes, order, key) {
-            Ok(()) => true,
-            Err(super::fieldnode::LeafWriteError::NotFound) => {
-                let _ = lock_bm(&engine.bm).release_buffer(root_id, &bytes, false, false);
-                return Ok((root_id, false));
-            }
-            Err(error) => return Err(fail(&engine, &bytes, created, map_write_err(error))),
-        },
+    let mut txn = FieldkeyTxn {
+        bm: Arc::clone(&engine.bm),
+        images: std::collections::HashMap::new(),
+        dirty: Vec::new(),
+        loaded: Vec::new(),
+        created: Vec::new(),
     };
-    lock_bm(&engine.bm)
-        .release_buffer(root_id, &bytes, true, false)
-        .map_err(|error| internal(&error.message().to_owned()))?;
-    if created {
-        engine.root = root_id;
+    macro_rules! abort_err {
+        ($code:expr) => {{
+            txn.abort();
+            return Err($code);
+        }};
     }
-    Ok((root_id, existed))
+    // Empty table: create the root leaf on first insert; delete is a no-op.
+    if engine.root < 0 {
+        let Some(body) = body else {
+            return Ok((-1, false));
+        };
+        let (root_id, mut buf) = match txn.alloc_zeroed() {
+            Ok(pair) => pair,
+            Err(code) => return Err(code),
+        };
+        buf[0] = 4;
+        buf[1] = engine.key_type;
+        buf[6..10].copy_from_slice(&(-1i32).to_be_bytes());
+        buf[10..14].copy_from_slice(&(-1i32).to_be_bytes());
+        if let Err(error) = super::fieldnode::insert_var_key(&mut buf, order, key, body) {
+            abort_err!(map_write_err(error));
+        }
+        txn.stage(root_id, buf);
+        if let Err(code) = txn.commit() {
+            return Err(code);
+        }
+        engine.root = root_id;
+        return Ok((root_id, true));
+    }
+    // Descend to the target leaf, recording the parent chain.
+    let mut path: Vec<(i32, usize)> = Vec::new();
+    let mut id = engine.root;
+    let mut leaf_img: Vec<u8>;
+    let leaf_id;
+    loop {
+        let image = match txn.load(id) {
+            Ok(image) => image,
+            Err(code) => abort_err!(code),
+        };
+        match node_family(image[0]) {
+            Ok(NodeFamily::Interior) => {
+                let interior = match super::fieldnode::FieldInterior::new(&image, shape) {
+                    Ok(interior) => interior,
+                    Err(code) => abort_err!(code),
+                };
+                let idx = match interior.find_child_floor(key, order) {
+                    Ok(idx) => idx,
+                    Err(code) => abort_err!(code),
+                };
+                let child = match interior.child(idx) {
+                    Ok(child) => child,
+                    Err(code) => abort_err!(code),
+                };
+                path.push((id, idx));
+                id = child;
+            }
+            Ok(NodeFamily::LeafVarRec) => {
+                leaf_id = id;
+                leaf_img = image;
+                break;
+            }
+            _ => abort_err!(illegal("field-key write met an unsupported node family")),
+        }
+    }
+    let leaf_first = |img: &[u8]| -> Option<Vec<u8>> {
+        let leaf = super::fieldnode::FieldLeaf::new(img, shape, 0).ok()?;
+        if leaf.key_count() == 0 {
+            None
+        } else {
+            leaf.key(0).ok().map(|k| k.to_vec())
+        }
+    };
+    // Separator propagation helper (inline fn via macro-like closure is
+    // awkward with borrows; spelled out at each call site below).
+    match body {
+        Some(body) => {
+            let original_first = leaf_first(&leaf_img);
+            let mut cur_leaf_id = leaf_id;
+            let mut cur_img = leaf_img;
+            let mut cur_root = engine.root;
+            loop {
+                match super::fieldnode::insert_var_key(&mut cur_img, order, key, body) {
+                    Ok(()) => {
+                        txn.stage(cur_leaf_id, cur_img.clone());
+                        // If this leaf's first key changed and it is the
+                        // original descent leaf, refresh ancestor separators.
+                        if cur_leaf_id == leaf_id {
+                            if let Some(new_first) = leaf_first(&cur_img) {
+                                if original_first.as_deref() != Some(new_first.as_slice()) {
+                                    let mut p = path.clone();
+                                    while let Some((parent_id, child_idx)) = p.pop() {
+                                        if child_idx != 0 {
+                                            break;
+                                        }
+                                        let mut pimg = match txn.load(parent_id) {
+                                            Ok(img) => img,
+                                            Err(code) => abort_err!(code),
+                                        };
+                                        let sep0 = super::fieldnode::FieldInterior::new(
+                                            &pimg, shape,
+                                        )
+                                        .ok()
+                                        .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
+                                        if sep0.as_deref() == Some(new_first.as_slice()) {
+                                            break;
+                                        }
+                                        if let Err(error) =
+                                            super::fieldnode::update_var_interior_key(
+                                                &mut pimg,
+                                                pk_len,
+                                                0,
+                                                &new_first,
+                                            )
+                                        {
+                                            abort_err!(map_write_err(error));
+                                        }
+                                        txn.stage(parent_id, pimg);
+                                    }
+                                }
+                            }
+                        }
+                        if let Err(code) = txn.commit() {
+                            return Err(code);
+                        }
+                        if cur_root != engine.root {
+                            engine.root = cur_root;
+                        }
+                        return Ok((cur_root, true));
+                    }
+                    Err(W::Exists) => abort_err!(map_write_err(W::Exists)),
+                    Err(W::Full) => {
+                        // Split the leaf, link the right sibling, insert its
+                        // separator upward, then retry into the right leaf.
+                        let old_next = super::fieldnode::FieldLeaf::new(&cur_img, shape, 0)
+                            .map(|l| l.next_leaf())
+                            .unwrap_or(-1);
+                        let (right_id, mut right_img) = match txn.alloc_zeroed() {
+                            Ok(pair) => pair,
+                            Err(code) => abort_err!(code),
+                        };
+                        right_img[0] = 4;
+                        right_img[1] = engine.key_type;
+                        right_img[6..10].copy_from_slice(&cur_leaf_id.to_be_bytes());
+                        right_img[10..14].copy_from_slice(&old_next.to_be_bytes());
+                        if let Err(error) =
+                            super::fieldnode::split_var_leaf(&mut cur_img, &mut right_img, pk_len)
+                        {
+                            abort_err!(map_write_err(error));
+                        }
+                        cur_img[10..14].copy_from_slice(&right_id.to_be_bytes());
+                        let right_first =
+                            match leaf_first(&right_img) {
+                                Some(k) => k,
+                                None => abort_err!(internal("split produced empty right leaf")),
+                            };
+                        txn.stage(cur_leaf_id, cur_img.clone());
+                        txn.stage(right_id, right_img.clone());
+                        if old_next >= 0 {
+                            let mut sib = match txn.load(old_next) {
+                                Ok(img) => img,
+                                Err(code) => abort_err!(code),
+                            };
+                            sib[6..10].copy_from_slice(&right_id.to_be_bytes());
+                            txn.stage(old_next, sib);
+                        }
+                        // Insert the sibling separator upward.
+                        let mut up_key = right_first.clone();
+                        let mut up_id = right_id;
+                        let mut up_path = path.clone();
+                        let mut up_left_first = leaf_first(&cur_img);
+                        loop {
+                            if up_path.is_empty() {
+                                let (new_root, mut root_img) = match txn.alloc_zeroed() {
+                                    Ok(pair) => pair,
+                                    Err(code) => abort_err!(code),
+                                };
+                                let left_first = match up_left_first.clone() {
+                                    Some(k) => k,
+                                    None => {
+                                        abort_err!(internal("split left leaf has no first key"))
+                                    }
+                                };
+                                if let Err(error) = super::fieldnode::build_var_interior(
+                                    &mut root_img,
+                                    engine.key_type,
+                                    &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
+                                ) {
+                                    abort_err!(map_write_err(error));
+                                }
+                                txn.stage(new_root, root_img);
+                                cur_root = new_root;
+                                break;
+                            }
+                            let (parent_id, _child_idx) = *up_path.last().unwrap();
+                            let mut pimg = match txn.load(parent_id) {
+                                Ok(img) => img,
+                                Err(code) => abort_err!(code),
+                            };
+                            let p_first = super::fieldnode::FieldInterior::new(&pimg, shape)
+                                .ok()
+                                .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
+                            let idx = match super::fieldnode::var_interior_lower_bound(
+                                &pimg, pk_len, pk_signed, &up_key,
+                            ) {
+                                Ok(idx) => idx,
+                                Err(error) => abort_err!(map_write_err(error)),
+                            };
+                            match super::fieldnode::insert_var_interior_entry(
+                                &mut pimg, pk_len, idx, &up_key, up_id,
+                            ) {
+                                Ok(()) => {
+                                    txn.stage(parent_id, pimg);
+                                    break;
+                                }
+                                Err(W::Full) => {
+                                    // Split the parent interior, insert into
+                                    // the right half, then carry its separator up.
+                                    let (sib_id, mut sib_img) = match txn.alloc_zeroed() {
+                                        Ok(pair) => pair,
+                                        Err(code) => abort_err!(code),
+                                    };
+                                    sib_img[0] = 3;
+                                    sib_img[1] = engine.key_type;
+                                    if let Err(error) = super::fieldnode::split_var_interior(
+                                        &mut pimg, &mut sib_img, pk_len,
+                                    ) {
+                                        abort_err!(map_write_err(error));
+                                    }
+                                    let sib_first = super::fieldnode::FieldInterior::new(
+                                        &sib_img, shape,
+                                    )
+                                    .ok()
+                                    .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
+                                    let sib_first = match sib_first {
+                                        Some(k) => k,
+                                        None => abort_err!(internal(
+                                            "split produced empty right interior",
+                                        )),
+                                    };
+                                    let cmp = compare_var_keys(
+                                        &up_key, &sib_first, pk_len, pk_signed,
+                                    );
+                                    if cmp == core::cmp::Ordering::Equal {
+                                        abort_err!(map_write_err(W::Exists));
+                                    }
+                                    txn.stage(parent_id, pimg);
+                                    txn.stage(sib_id, sib_img);
+                                    let host_id = if cmp == core::cmp::Ordering::Less {
+                                        parent_id
+                                    } else {
+                                        sib_id
+                                    };
+                                    let mut host_img = txn
+                                        .images
+                                        .get(&host_id)
+                                        .cloned()
+                                        .unwrap_or_default();
+                                    let hidx = match super::fieldnode::var_interior_lower_bound(
+                                        &host_img, pk_len, pk_signed, &up_key,
+                                    ) {
+                                        Ok(i) => i,
+                                        Err(error) => abort_err!(map_write_err(error)),
+                                    };
+                                    if let Err(error) =
+                                        super::fieldnode::insert_var_interior_entry(
+                                            &mut host_img, pk_len, hidx, &up_key, up_id,
+                                        )
+                                    {
+                                        abort_err!(map_write_err(error));
+                                    }
+                                    txn.stage(host_id, host_img);
+                                    up_path.pop();
+                                    up_left_first = p_first;
+                                    up_key = sib_first;
+                                    up_id = sib_id;
+                                    continue;
+                                }
+                                Err(error) => abort_err!(map_write_err(error)),
+                            }
+                        }
+                        // Retry the insert into the correct half.
+                        match compare_var_keys(key, &right_first, pk_len, pk_signed) {
+                            core::cmp::Ordering::Less => {
+                                cur_img = txn
+                                    .images
+                                    .get(&cur_leaf_id)
+                                    .cloned()
+                                    .unwrap_or_default();
+                            }
+                            core::cmp::Ordering::Equal => {
+                                abort_err!(map_write_err(W::Exists))
+                            }
+                            core::cmp::Ordering::Greater => {
+                                cur_leaf_id = right_id;
+                                cur_img = txn
+                                    .images
+                                    .get(&right_id)
+                                    .cloned()
+                                    .unwrap_or_default();
+                            }
+                        }
+                        continue;
+                    }
+                    Err(error) => abort_err!(map_write_err(error)),
+                }
+            }
+        }
+        None => {
+            // Delete: single-leaf scope. Emptying a non-root leaf would
+            // need parent entry removal (deleteEntry) -- next batch.
+            let original_first = leaf_first(&leaf_img);
+            match super::fieldnode::delete_var_key(&mut leaf_img, order, key) {
+                Ok(()) => {
+                    let remaining = super::fieldnode::FieldLeaf::new(&leaf_img, shape, 0)
+                        .map(|l| l.key_count())
+                        .unwrap_or(0);
+                    if remaining == 0 && !path.is_empty() {
+                        abort_err!(illegal("field-key leaf removal pending"));
+                    }
+                    txn.stage(leaf_id, leaf_img.clone());
+                    if remaining == 0 {
+                        // Root leaf emptied: commit it and clear the root.
+                        if let Err(code) = txn.commit() {
+                            return Err(code);
+                        }
+                        engine.root = -1;
+                        return Ok((-1, true));
+                    }
+                    if let Some(new_first) = leaf_first(&leaf_img) {
+                        if original_first.as_deref() != Some(new_first.as_slice()) {
+                            let mut p = path.clone();
+                            while let Some((parent_id, child_idx)) = p.pop() {
+                                if child_idx != 0 {
+                                    break;
+                                }
+                                let mut pimg = match txn.load(parent_id) {
+                                    Ok(img) => img,
+                                    Err(code) => abort_err!(code),
+                                };
+                                let sep0 =
+                                    super::fieldnode::FieldInterior::new(&pimg, shape)
+                                        .ok()
+                                        .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
+                                if sep0.as_deref() == Some(new_first.as_slice()) {
+                                    break;
+                                }
+                                if let Err(error) =
+                                    super::fieldnode::update_var_interior_key(
+                                        &mut pimg,
+                                        pk_len,
+                                        0,
+                                        &new_first,
+                                    )
+                                {
+                                    abort_err!(map_write_err(error));
+                                }
+                                txn.stage(parent_id, pimg);
+                            }
+                        }
+                    }
+                    if let Err(code) = txn.commit() {
+                        return Err(code);
+                    }
+                    Ok((engine.root, true))
+                }
+                Err(W::NotFound) => {
+                    txn.abort();
+                    Ok((engine.root, false))
+                }
+                Err(error) => abort_err!(map_write_err(error)),
+            }
+        }
+    }
 }
 
 fn put_body_observed_in(
