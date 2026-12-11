@@ -3709,3 +3709,13 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - **依据**（`docs/programdb/evidence/ls1-t5/20261211-mirror-hit-rate/`，提交 `fde0fd95d7`）：一轮 npp `import+analysis` 共 134,010 次载荷写入，其中 54,010 次与缓存中同偏移最后载荷签名相同（命中率 **40.3%**）；墙钟 453.866 s，与镜像前 436 s / 457 s 无差别——写入不是时间主导项。
 - **安全边界**：仅当载荷落在 `BufferFile` 已知长度内才可跳过；`sync_data()` 开头清空缓存（一次同步尝试即持久化边界，之后磁盘字节不再可假定为缓存以为的那样）；三处 `set_len` 之后丢弃越过新末尾的条目并重置长度。签名是 length+FNV-1a，不能证明字节相同——命中即跳过依赖的是「本进程写过这份签名对应字节且其后未被同步边界冲掉」，见 `bfile.rs` 的 `mirrored`/`payload_sig`。
 - **重开条件**：出现 I/O 受限环境（机械盘、网络盘、容器限流）的导入耗时数据，或写入字节量本身成为配额约束时，再评估默认开启。
+
+## DA118 LS-1 复核补洞（P0/P1，2026-12-11）
+
+- **背景**：LS-1 收口后复核发现两处未闭：DA117 的「默认关闭」未真正关死（关时仍记账），T2 的端到端验证仍是桩（test-table-engine 的 `table_mod_count` 恒返回 0）。
+- **决定（P0）**：`BufferFile::write_all` 的全部去重记账（签名计算、`mirrored` 插入、已知长度维护）关进 `mirror_dedupe` 开关。默认关闭时永不跳过、永不记账；`MIRROR` 计数器仍计数（诊断读数不变）。新增 4 个单测钉死四种行为（关死、跳过后同步清缓存、异载荷/越界仍写、截断丢弃越界条目）。
+- **决定（P1）**：`TableSlot` 新增 `kernel_mod_count`，在 `put`/`delete` 入口 bump（与生产引擎 `view_epoch`「写入口即 bump、读不 bump」一致），close 后仍可读且不被 root snapshot 重置。端到端用例 `kernelModCountMovesOnWritesAndHoldsOnReads` 改为真实运行（此前因 DLL 定位顺序问题一直 SKIPPED）。
+- **附带修复**：`btree::fieldkey` 取消 cfg 门控（纯键形算术，`native_reader` 在 test-table-engine 构建下需要它）；八处 `locateDll` 对齐 `NativeAddressMap`/`NativeCodeView` 的既有顺序——显式系统属性优先于 `Application.getOSFile`，防已安装模块 DLL 遮蔽测试/开发覆盖（这是 native-table 测试长期 SKIPPED 的根因）。
+- **证据**：`cargo test --lib` 541 passed；test-table-engine DLL sha256=`b091dae8f16651bd3960a90e26d96e33b20e02cba5b7795752db98c4e6a8df32`；`kernelModCountMovesOnWritesAndHoldsOnReads` 与 `testCrudRoundtripThroughFfm` PASSED。
+- **提交**：`a21fc5304b`。
+- **不做**：不默认开启镜像去重（DA117 不变）；不实现 T3/T4 的 ABI（DA115/DA116 不变）。

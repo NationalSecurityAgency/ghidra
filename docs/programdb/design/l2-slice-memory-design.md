@@ -422,7 +422,7 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 | 债务 | 结论 | 证据 / 裁定 |
 | --- | --- | --- |
 | `gn_mem_put_into` 块级写 API | **落地**（ABI 就位；Java 不接线） | DA113；量测沿 DA68 §10.4 探针读数（`putByte/putBytes` 0 次 / 0 B），无独立证据目录 |
-| 增量镜像 | **机制就位、默认关闭**（`GHIDRA_MIRROR_DEDUPE`） | DA117、`docs/programdb/evidence/ls1-t5/20261211-mirror-hit-rate/`（命中率 40.3%，无提速） |
+| 增量镜像 | **机制就位、默认关闭**（`GHIDRA_MIRROR_DEDUPE`，记账与开关同关，DA118 P0） | DA117 + DA118、`docs/programdb/evidence/ls1-t5/20261211-mirror-hit-rate/`（命中率 40.3%，无提速） |
 | `rebuild` 归内核 | **按收益停车**（npp 一轮 0 次调用，ABI 未实现） | DA116、`docs/programdb/evidence/ls1-t4/20261211-rebuild-census/` |
 | 字段键表（`key_type != 3`）归内核 | **按收益停车**（5,174,966 次点查中 `StringField` 仅 1,827 次 ≈ 0.035%） | DA115、`docs/programdb/evidence/ls1-t3/20261211-fieldkey-census/` |
 
