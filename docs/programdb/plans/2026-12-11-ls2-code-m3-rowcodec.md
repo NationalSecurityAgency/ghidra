@@ -42,7 +42,7 @@ M3 与 M2 的区别（DA105 §六已点名）：M2 是「写路径」，已经�
 | M3-4 | `Prototypes`/`ContextTable` 行所有权 + 键分配 | **完成**（DA120） | 行编解码归内核（ABI 34=34）；键分配按裁定留 `Table.getKey()`，用例 + `rowcodec-key-allocation-single`；证据 `evidence/l2-code/20261211-code-m3-4/` |
 | M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **已取消出片**（DA123 选项 B） | 地址键算术留 Java、§10.1-4 不修订、不建 `gn_mem_key_*`；不计入未完成项 |
 | M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **阻塞**（DA123 C 路线待交付） | 投影 `gn_mem_initialized_*` 由 code 片在 `ffi_mem` 代交付（键区间 Java 附带、内核不做键算术）；另有 mem↔code 循环依赖（设计 §7.2） |
-| M3-7 | `memoryChanged` 失效契约下沉 | **阻塞** | mem 无写事件时机的交付或计划；`memoryChanged` 在 mem 设计中本为 Java→code 回调 |
+| M3-7 | `memoryChanged` 失效契约下沉 | **已收口（降级）**（DA124） | 入口留 Java、同步 AFTER 全量失效定格；不建 subscribe/invalidate ABI；用例 `testMemoryChangedInvalidatesCachedInstruction` 钉住 |
 | M3-8 | `Property Map - Lengths` 归属 | **移出本片** | owner 裁决（DA119 §七）：多消费者共享属性表，降级独立切片；**不计入未完成** |
 | M3-9 | `CommentHistory` 归属裁定 | **本片不做** | owner 裁决（DA119 §七）：与事务/edit 日志共享同一真相；undo 留 Java |
 | M3-10 | 交叉打开矩阵 + 旧工程开/存/重开 | **完成**（DA121） | 3 条腿 5 个比较点全部 `EQUAL=true`；ON `rowCodecDecodes>0`、OFF 为 0、pre-M3 master 为 -1；证据 `evidence/l2-code/20261211-code-m3-10/` |

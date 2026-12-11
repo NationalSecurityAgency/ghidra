@@ -106,6 +106,41 @@ public class CodeManagerTest extends AbstractGenericTest {
 
 	}
 
+	/**
+	 * LS-2 DA124 regression: a byte write fires MemoryMapDB.fireBytesChanged ->
+	 * CodeManager.memoryChanged, which fully invalidates the code-unit cache
+	 * (the range arguments are ignored by design). A previously cached
+	 * instruction must come back as a fresh instance afterwards, and the
+	 * patched bytes must parse as the new instruction.
+	 */
+	@Test
+	public void testMemoryChangedInvalidatesCachedInstruction() throws Exception {
+
+		builder.addBytesReturn(0x1000);
+		builder.addBytesFallthrough(0x1002);
+		parseStatic(addr(0x1000), addr(0x1002));
+
+		Instruction before = listing.getInstructionAt(addr(0x1000));
+		assertNotNull(before);
+		assertSame(before, listing.getInstructionAt(addr(0x1000))); // cache hit
+		String mnemonic = before.getMnemonicString();
+
+		// Write bytes at an unrelated address: no instruction exists there, so
+		// the write is permitted and fires memoryChanged(0x2000, 0x2001).
+		program.getMemory().setShort(addr(0x2000), (short) 0xf400); // ret
+
+		Instruction after = listing.getInstructionAt(addr(0x1000));
+		assertNotNull(after);
+		assertNotSame(before, after); // full cache invalidate dropped the old instance
+		assertEquals(mnemonic, after.getMnemonicString());
+
+		// The patched bytes themselves parse as a return instruction.
+		parseOne(addr(0x2000));
+		Instruction patched = listing.getInstructionAt(addr(0x2000));
+		assertNotNull(patched);
+		assertEquals(RefType.TERMINATOR, patched.getFlowType());
+	}
+
 	@Test
 	public void testInstruction() throws Exception {
 

@@ -95,7 +95,7 @@ Rust 解码只拿到 long，无法自证键的语义；`code` 侧因此保留了
 
 ---
 
-## 3. M3-7 `memoryChanged` 失效契约下沉
+## 3. M3-7 `memoryChanged` 失效契约下沉【已按 DA124 降级收口：入口留 Java，不建 subscribe ABI；本节保留规格备查】
 
 ### 3.1 现状与缺口
 

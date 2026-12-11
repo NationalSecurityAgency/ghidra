@@ -3993,3 +3993,47 @@ mem 已收口，投影 ABI 由 code 片在统一 cdylib 的 `ffi_mem` 模块代�
 
 五表行编解码所有权、唯一写路径（`gn_table_put`）、`gn_code_*_put/delete=0`、两个默认关开关、
 六表 schema 与 `.gbf` 字节布局均不变；M3-6/7 完成前仍不得宣称 code 片完成。
+
+## DA124 `l2/code`：M3-7 `memoryChanged` 失效契约按契约边界收口（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`　**状态**：已落库。关闭 M3-7（降级收口形态：
+入口留 Java、时机语义定格、不建写事件订阅 ABI）。
+
+### 一、现状事实（代码为准）
+
+1. 触发点唯一且同步：`MemoryBlockDB.putByte`/`putBytes` 写完成后在持 `memMap` 写锁内调用
+   `MemoryMapDB.fireBytesChanged`（`MemoryBlockDB.java:434`、`:453`），后者同步调用
+   `CodeManager.memoryChanged(addr, end)` 并发 `MEMORY_BYTES_CHANGED` 事件
+   （`MemoryMapDB.java:551-563`）。语义只有 AFTER 一种，无 BEFORE。
+2. 失效实现不消费区间：`CodeManager.memoryChanged`（`CodeManager.java:3039-3041`）忽略
+   `addr/end`，在写锁内 `cache.invalidate()` 全量失效。区间精确失效只有潜在性能收益，
+   本片无任何量测显示其为热点。
+3. `gn_code_invalidate` 在 native 与 Java 代码中**不存在**（全仓检索 0 命中；设计稿「M1 已存在」
+   为误记，已在本条更正）。新建它只能原样转发「全量失效」语义，无语义增量。
+4. 写事件平面无源头：Java 块写走 pin/unpin + `ChainedBuffer`，`gn_mem_put_into` 无 Java 调用方
+   （mem T1 census：`putByte/putBytes` 0 次/0 B）。在无人写入的内核平面上建
+   `gn_mem_subscribe_writes`（BEFORE/AFTER 回调）只新增重入面，与既有「禁止回调内重入 Rust」约束冲突。
+5. table 平面新鲜度已有保障：T2 的 `gn_table_mod_count`/`Engine.view_epoch` 回灌（DA114）+
+   `NativeTableStorage` 双比、DA106 事务边界重绑、M3 的回滚/undo/redo 可读门禁。
+
+### 二、裁决
+
+- 回调入口留 Java（契约 §4.1 与片设计 §4.1 原裁定，本条予以确认而非新开工）；
+  时机语义定格为「写完成、同步 AFTER、全量失效」。
+- 不建 `gn_mem_subscribe_writes` / `gn_mem_write_generation` / `gn_code_invalidate`。
+- 复测触发条件（与 mem T1/T3 同款处置）：出现经 `gn_mem_put_into` 的 Java 写流量，
+  或量测显示 `memoryChanged` 频次构成热点时，重开为事件面建设。
+- 规格备查：`design/l2-code-m3-mem-interface.md` §3 保留原文并标注本裁定，不实施。
+
+### 三、证据
+
+新增用例 `CodeManagerTest.testMemoryChangedInvalidatesCachedInstruction`
+（`:Base:test -I docs/programdb/tools/native-code.init.gradle` 跑通，2026-12-11）：
+同一指令两次取用返回同一缓存实例 → 在无关地址 `setShort(0xf400)` 写字节（经
+`fireBytesChanged`→`memoryChanged`）→ 再取为新实例且助记符不变（全量失效语义钉住）→
+被写字节解析为 `RefType.TERMINATOR` 流指令。行为与裁定前逐字一致，无产品代码改动。
+
+### 四、不改变什么
+
+`memoryChanged` 签名与语义、`CodeUnitCache`、任何 ABI、开关默认值均不变。
+DA123 裁决二（M3-6 投影）不在本条范围。
