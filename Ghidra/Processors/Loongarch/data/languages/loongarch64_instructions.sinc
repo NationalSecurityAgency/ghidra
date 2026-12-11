@@ -151,7 +151,8 @@
 #la-base-64.txt slli.d mask=0x00410000	[@qemu]
 #0x00410000	0xffff0000	r0:5,r5:5,u10:6	['reg0_5_s0', 'reg5_5_s0', 'imm10_6_s0']
 :slli.d RD, RJsrc, imm10_6            is op16_31=0x41 & RD & RJsrc & imm10_6 {
-	RD = RJsrc << imm10_6;
+	local shift:1 = imm10_6 & 0x3f;
+	RD = RJsrc << shift;
 }
 
 
@@ -165,7 +166,8 @@
 #la-base-64.txt srai.d mask=0x00490000	[@qemu]
 #0x00490000	0xffff0000	r0:5,r5:5,u10:6	['reg0_5_s0', 'reg5_5_s0', 'imm10_6_s0']
 :srai.d RD, RJsrc, imm10_6            is op16_31=0x49 & RD & RJsrc & imm10_6 {
-	RD = RJsrc s>> imm10_6;
+	local shift:1 = imm10_6 & 0x3f;
+	RD = RJsrc s>> shift;
 }
 
 
@@ -179,7 +181,8 @@
 #la-base-64.txt srli.d mask=0x00450000	[@qemu]
 #0x00450000	0xffff0000	r0:5,r5:5,u10:6	['reg0_5_s0', 'reg5_5_s0', 'imm10_6_s0']
 :srli.d RD, RJsrc, imm10_6            is op16_31=0x45 & RD & RJsrc & imm10_6 {
-	RD = RJsrc >> imm10_6;
+	local shift:1 = imm10_6 & 0x3f;
+	RD = RJsrc >> shift;
 }
 
 
@@ -595,22 +598,18 @@
 #la-bitops-64.txt revh.2w mask=0x00004000	
 #0x00004000	0xfffffc00	r0:5,r5:5	['reg0_5_s0', 'reg5_5_s0']
 :revh.2w RD, RJsrc                    is op10_31=0x10 & RD & RJsrc {
-	tmp0:8 = (zext(RJsrc[0,16]) << 16) + zext(RJsrc[16,16]);
-	tmp1:8 = (zext(RJsrc[32,16]) << 8) + zext(RJsrc[48,16]);
-
-	RD = (tmp1 << 32) + tmp0;
+	RD = ((RJsrc & 0x0000ffff0000ffff) << 16) |
+	     ((RJsrc & 0xffff0000ffff0000) >> 16);
 }
 
 
 #la-bitops-64.txt revh.d mask=0x00004400	
 #0x00004400	0xfffffc00	r0:5,r5:5	['reg0_5_s0', 'reg5_5_s0']
 :revh.d RD, RJsrc                     is op10_31=0x11 & RD & RJsrc {
-	tmp0:8 = zext(RJsrc[0,16]);
-	tmp1:8 = zext(RJsrc[16,16]);
-	tmp2:8 = zext(RJsrc[32,16]);
-	tmp3:8 = zext(RJsrc[48,16]);
-
-	RD = (tmp0 << 48) + (tmp1 << 32) + (tmp2 << 16) + tmp3;
+	RD = ((RJsrc & 0x000000000000ffff) << 48) |
+	     ((RJsrc & 0x00000000ffff0000) << 16) |
+	     ((RJsrc & 0x0000ffff00000000) >> 16) |
+	     ((RJsrc & 0xffff000000000000) >> 48);
 }
 
 
@@ -666,10 +665,11 @@ define pcodeop crcc.w.d.w;
 	local msb:1 = imm16_6;
 	local lsb:1 = imm10_6;
 	local len:1 = msb + 1 - lsb;
-	local mask:8 = (1 << len) - 1;
-	local repl:8 = (RJsrc & (mask << lsb)) >> lsb;
+	local lowmask:8 = (1 << len) - 1;
+	local fieldmask:8 = lowmask << lsb;
+	local repl:8 = (RJsrc & lowmask) << lsb;
 
-	RD = (RD & (~mask)) | repl;
+	RD = (RD & (~fieldmask)) | repl;
 }
 
 

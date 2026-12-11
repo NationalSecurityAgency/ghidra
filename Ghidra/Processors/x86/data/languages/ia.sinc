@@ -1147,10 +1147,10 @@ Mem: segWide^addr32 is $(LONGMODE_OFF) & addrsize=1 & segWide; addr32       		{ 
 @endif
 Mem: segWide^addr32 is $(LONGMODE_OFF) & addrsize=1 & segWide & highseg=1; addr32 	{ tmp:$(SIZE) = segWide + zext(addr32); export tmp; }
 
-rel8: reloc is simm8        [ reloc=inst_next+simm8; ] { export *[ram]:$(SIZE) reloc; }
-rel16: reloc is simm16      [ reloc=((inst_next >> 16) << 16) | ((inst_next + simm16) & 0xFFFF); ] { export *[ram]:$(SIZE) reloc; }
+rel8: reloc is simm8        [ reloc=inst_next+simm8; ]  { export *[ram]:$(SIZE) reloc; }
+rel16: reloc is simm16      [ reloc=inst_next+simm16; ] { export *[ram]:$(SIZE) reloc; }
 rel32: reloc is simm32      [ reloc=inst_next+simm32; ] { export *[ram]:$(SIZE) reloc; }
-
+jmpRel16: reloc is simm16   [ reloc=(inst_next+simm16) & 0xffff; ] { export *[ram]:$(SIZE) reloc; }
 
 m8:   "byte ptr" Mem   	is Mem      { export *:1 Mem; }
 m16:  "word ptr" Mem  	is Mem      { export *:2 Mem; }
@@ -2910,17 +2910,17 @@ with : lockprefx=0 {
 :BTS Rmr64,imm8     is $(LONGMODE_ON) & vexMode=0 & opsize=2 & byte=0xf; byte=0xba; mod=3 & Rmr64 & reg_opcode=5; imm8   { local bit=imm8&0x3f; local val=(Rmr64>>bit)&1; Rmr64=Rmr64 | (1<<bit); CF=(val!=0); }
 @endif
 
-:CALL rel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=0 & opsize=0 & byte=0xe8; rel16     { push22(&:2 inst_next); call rel16; }
-:CALL rel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=1 & opsize=0 & byte=0xe8; rel16     { push42(&:2 inst_next); call rel16; }
+:CALL jmpRel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=0 & opsize=0 & byte=0xe8; jmpRel16     { push22(&:2 inst_next); call jmpRel16; }
+:CALL jmpRel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=1 & opsize=0 & byte=0xe8; jmpRel16     { push42(&:2 inst_next); call jmpRel16; }
 @ifdef IA64
-:CALL rel16     is $(LONGMODE_ON) & vexMode=0 & opsize=0 & byte=0xe8; rel16     { push88(&:8 inst_next); call rel16; }
+:CALL jmpRel16     is $(LONGMODE_ON) & vexMode=0 & opsize=0 & byte=0xe8; jmpRel16     { push88(&:8 inst_next); call jmpRel16; }
 @endif
 
 #  When is a Call a Jump, when it jumps right after.  Not always the case but...
-:CALL rel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=0 & opsize=0 & byte=0xe8; simm16=0 & rel16      { push22(&:2 inst_next); goto rel16; }
-:CALL rel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=1 & opsize=0 & byte=0xe8; simm16=0 & rel16      { push42(&:2 inst_next); goto rel16; }
+:CALL jmpRel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=0 & opsize=0 & byte=0xe8; simm16=0 & jmpRel16      { push22(&:2 inst_next); goto jmpRel16; }
+:CALL jmpRel16     is $(LONGMODE_OFF) & vexMode=0 & addrsize=1 & opsize=0 & byte=0xe8; simm16=0 & jmpRel16      { push42(&:2 inst_next); goto jmpRel16; }
 @ifdef IA64
-:CALL rel16     is $(LONGMODE_ON) & vexMode=0 & opsize=0 & byte=0xe8; simm16=0 & rel16      { push88(&:8 inst_next); goto rel16; }
+:CALL jmpRel16     is $(LONGMODE_ON) & vexMode=0 & opsize=0 & byte=0xe8; simm16=0 & jmpRel16      { push88(&:8 inst_next); goto jmpRel16; }
 @endif
 
 :CALL rel32     is $(LONGMODE_OFF) & vexMode=0 & addrsize=0 & opsize=1 & byte=0xe8; rel32     { push24(&:4 inst_next); call rel32; }
@@ -2939,7 +2939,7 @@ with : lockprefx=0 {
 :CALL rm16	    is $(LONGMODE_OFF) & vexMode=0 & addrsize=0 & opsize=0 & byte=0xff & currentCS; rm16 & reg_opcode=2 ...	{ local dest:4 = segment(currentCS,rm16); push22(&:2 inst_next); call [dest]; }
 :CALL rm16      is $(LONGMODE_OFF) & vexMode=0 & addrsize=1 & opsize=0 & byte=0xff; rm16 & reg_opcode=2 ...   { local dest:2 = rm16; push42(&:2 inst_next); call [dest]; }
 @ifdef IA64
-:CALL rm16      is $(LONGMODE_ON) & vexMode=0 & opsize=0 & byte=0xff; rm16 & reg_opcode=2 ...   { local dest:8 = inst_next + zext(rm16); push88(&:8 inst_next); call [dest]; }
+:CALL rm16      is $(LONGMODE_ON) & vexMode=0 & opsize=0 & byte=0xff; rm16 & reg_opcode=2 ...   { local dest:8 = zext(rm16); push88(&:8 inst_next); call [dest]; }
 @endif
 
 :CALL rm32      is $(LONGMODE_OFF) & vexMode=0 & addrsize=0 & opsize=1 & byte=0xff; rm32 & reg_opcode=2 ...   { local dest:4 = rm32; push24(&:4 inst_next); call [dest]; }
@@ -3742,9 +3742,9 @@ define pcodeop ibhf;
 jccRel8:  rel8   is  rel8  { export rel8; }
 jccRel8:  rel8, "bn"   is segover=1 & rel8  { export rel8; }
 jccRel8:  rel8, "bt"   is segover=3 & rel8  { export rel8; }
-jccRel16: rel16  is rel16 { export rel16; }
-jccRel16: rel16, "bn"  is segover=1 & rel16 { export rel16; }
-jccRel16: rel16, "bt"  is segover=3 & rel16 { export rel16; }
+jccRel16: jmpRel16  is jmpRel16 { export jmpRel16; }
+jccRel16: jmpRel16, "bn"  is segover=1 & jmpRel16 { export jmpRel16; }
+jccRel16: jmpRel16, "bt"  is segover=3 & jmpRel16 { export jmpRel16; }
 jccRel32: rel32  is rel32 { export rel32; }
 jccRel32: rel32, "bn"  is segover=1 & rel32 { export rel32; }
 jccRel32: rel32, "bt"  is segover=3 & rel32 { export rel32; }
@@ -3766,7 +3766,7 @@ jccRel32: rel32, "bt"  is segover=3 & rel32 { export rel32; }
 @endif
 
 :JMP rel8       is vexMode=0 & byte=0xeb; rel8                                  { goto rel8; }
-:JMP rel16      is vexMode=0 & opsize=0 & byte=0xe9; rel16                      { goto rel16; }
+:JMP jmpRel16      is vexMode=0 & opsize=0 & byte=0xe9; jmpRel16                      { goto jmpRel16; }
 :JMP rel32      is vexMode=0 & opsize=1 & byte=0xe9; rel32                      { goto rel32; }
 :JMP rel32      is vexMode=0 & opsize=2 & byte=0xe9; rel32                      { goto rel32; }
 

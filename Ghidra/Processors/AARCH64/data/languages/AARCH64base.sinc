@@ -633,6 +633,24 @@ is autiaz__PACpart & b_1231=0b11010101000000110010 & b_0811=0b0011 & b_0507=0b10
 	build autiaz__PACpart;
 }
 
+:autia171615
+is autia171615__PACpart & b_1231=0b11011010110000011011 & b_0811=0b1011 & b_0507=0b111 & b_0004=0b11110
+{
+	build autia171615__PACpart;
+}
+
+:autiasppc pauth_off
+is autiasppc__PACpart & b_2131=0b11110011100 & pauth_off & b_0004=0b11111
+{
+	build autiasppc__PACpart;
+}
+
+:autiasppcr Rn_GPR64
+is autiasppcr__PACpart & b_1031=0b1101101011000001100100 & Rn_GPR64 & b_0004=0b11110
+{
+	build autiasppcr__PACpart;
+}
+
 # C6.2.23 AUTIB, AUTIB1716, AUTIBSP, AUTIBZ, AUTIZB page C6-1186 line 70065 MATCH xdac11400/mask=xffffdc00
 # CONSTRUCT xdac11400/mask=xfffffc00 MATCHED 1 DOCUMENTED OPCODES
 # AUNIT --inst xdac11400/mask=xfffffc00 --status noqemu
@@ -684,6 +702,24 @@ is autibsp__PACpart & b_1231=0b11010101000000110010 & b_0811=0b0011 & b_0507=0b1
 is autibz__PACpart & b_1231=0b11010101000000110010 & b_0811=0b0011 & b_0507=0b110 & b_0004=0b11111
 {
 	build autibz__PACpart;
+}
+
+:autib171615
+is autib171615__PACpart & b_1231=0b11011010110000011011 & b_0811=0b1111 & b_0507=0b111 & b_0004=0b11110
+{
+	build autib171615__PACpart;
+}
+
+:autibsppc pauth_off
+is autibsppc__PACpart & b_2131=0b11110011101 & pauth_off & b_0004=0b11111
+{
+	build autibsppc__PACpart;
+}
+
+:autibsppcr Rn_GPR64
+is autibsppcr__PACpart & b_1031=0b1101101011000001100101 & Rn_GPR64 & b_0004=0b11110
+{
+	build autibsppcr__PACpart;
 }
 
 # C6.2.26 B.cond page C6-1191 line 70305 MATCH x54000000/mask=xff000010
@@ -4702,6 +4738,18 @@ is paciaz__PACpart & b_1231=0b11010101000000110010 & b_0811=0b0011 & b_0507=0b00
 	build paciaz__PACpart;
 }
 
+:pacia171615
+is pacia171615__PACpart & b_1231=0b11011010110000011000 & b_0811=0b1011 & b_0507=0b111 & b_0004=0b11110
+{
+	build pacia171615__PACpart;
+}
+
+:paciasppc
+is paciasppc__PACpart & b_1031=0b1101101011000001101000 & b_0509=0b11111 & b_0004=0b11110
+{
+	build paciasppc__PACpart;
+}
+
 # C6.2.246 PACIB, PACIB1716, PACIBSP, PACIBZ, PACIZB page C6-1715 line 101358 MATCH xdac10400/mask=xffffdc00
 # CONSTRUCT xdac10400/mask=xfffffc00 MATCHED 1 DOCUMENTED OPCODES
 # AUNIT --inst xdac10400/mask=xfffffc00 --status noqemu
@@ -4758,6 +4806,37 @@ is pacibsp__PACpart & PACIXSP_BTITARGETS & b_1231=0b11010101000000110010 & b_081
 is pacibz__PACpart & b_1231=0b11010101000000110010 & b_0811=0b0011 & b_0507=0b010 & b_0004=0b11111
 {
 	build pacibz__PACpart;
+}
+
+
+:pacib171615
+is pacib171615__PACpart & b_1231=0b11011010110000011000 & b_0811=0b1111 & b_0507=0b111 & b_0004=0b11110
+{
+	build pacib171615__PACpart;
+}
+
+:pacibsppc
+is pacibsppc__PACpart & b_1031=0b1101101011000001101001 & b_0509=0b11111 & b_0004=0b11110
+{
+	build pacibsppc__PACpart;
+}
+
+:pacm
+is b_1231=0b11010101000000110010 & b_0811=0b0100 & b_0507=0b111 & b_0004=0b11111
+{
+	pacm();
+}
+
+:pacnbiasppc
+is pacnbiasppc__PACpart & b_1031=0b1101101011000001100000 & b_0509=0b11111 & b_0004=0b11110
+{
+	build pacnbiasppc__PACpart;
+}
+
+:pacnbibsppc
+is pacnbibsppc__PACpart & b_1031=0b1101101011000001100001 & b_0509=0b11111 & b_0004=0b11110
+{
+	build pacnbibsppc__PACpart;
 }
 
 # C6.2.247 PRFM (immediate) page C6-1718 line 101520 MATCH xf9800000/mask=xffc00000
@@ -4908,6 +4987,39 @@ is retaa__PACpart & b_1131=0b110101100101111100001 & b_0009=0b1111111111 & b_10=
 is retab__PACpart & b_1131=0b110101100101111100001 & b_0009=0b1111111111 & b_10=1
 {
 	build retab__PACpart;
+	pc = x30;
+	return [pc];
+}
+
+
+:retaasppc pauth_off
+is retaasppc__PACpart & b_2131=0b01010101000 & pauth_off & b_0004=0b11111
+{
+	build retaasppc__PACpart;
+	pc = x30;
+	return [pc];
+}
+
+:retabsppc pauth_off
+is retabsppc__PACpart & b_2131=0b01010101001 & pauth_off & b_0004=0b11111
+{
+	build retabsppc__PACpart;
+	pc = x30;
+	return [pc];
+}
+
+:retaasppcr Rd_GPR64
+is retaasppcr__PACpart & b_1131=0b110101100101111100001 & b_10=0 & b_0509=0b11111 & Rd_GPR64
+{
+	build retaasppcr__PACpart;
+	pc = x30;
+	return [pc];
+}
+
+:retabsppcr Rd_GPR64
+is retabsppcr__PACpart & b_1131=0b110101100101111100001 & b_10=1 & b_0509=0b11111 & Rd_GPR64
+{
+	build retabsppcr__PACpart;
 	pc = x30;
 	return [pc];
 }
@@ -8581,4 +8693,32 @@ is sf=1 & b_30=0 & S=0 & b_2428=0x1a & b_2123=0x6 & b_1015=0x1b & Rd_GPR64 & Rn_
 	local tmp2 = Rm_GPR64;
 	local test = tmp <= tmp2;
 	Rd_GPR64 = (zext(test)*tmp) + (zext(!test)*(tmp2));
+}
+
+# FEAT_CPA
+cpa_imm3_shift: is cpa_imm3=0 { export 0:8; }
+cpa_imm3_shift:, "lsl #"^cpa_imm3 is cpa_imm3 { export *[const]:8 cpa_imm3; }
+
+:addpt Rd_GPR64xsp, Rn_GPR64xsp, Rm_GPR64^cpa_imm3_shift
+is sf=1 & b_30=0 & S=0 & b_2428=0b11010 & b_2123=0x0 & Rm_GPR64 & b_1315=0x1 & cpa_imm3_shift & Rn_GPR64xsp & Rd_GPR64xsp
+{
+	Rd_GPR64xsp = Rn_GPR64xsp + (Rm_GPR64 << cpa_imm3_shift);
+}
+
+:subpt Rd_GPR64xsp, Rn_GPR64xsp, Rm_GPR64^cpa_imm3_shift
+is sf=1 & b_30=1 & S=0 & b_2428=0b11010 & b_2123=0x0 & Rm_GPR64 & b_1315=0x1 & cpa_imm3_shift & Rn_GPR64xsp & Rd_GPR64xsp
+{
+	Rd_GPR64xsp = Rn_GPR64xsp - (Rm_GPR64 << cpa_imm3_shift);
+}
+
+:maddpt Rd_GPR64, Rn_GPR64, Rm_GPR64, Ra_GPR64
+is sf=1 & b_30=0 & S=0 & b_2428=0b11011 & b_2123=0b011 & Rm_GPR64 & b_15=0 & Ra_GPR64 & Rn_GPR64 & Rd_GPR64
+{
+	Rd_GPR64 = Ra_GPR64 + (Rn_GPR64 * Rm_GPR64);
+}
+
+:msubpt Rd_GPR64, Rn_GPR64, Rm_GPR64, Ra_GPR64
+is sf=1 & b_30=0 & S=0 & b_2428=0b11011 & b_2123=0b011 & Rm_GPR64 & b_15=1 & Ra_GPR64 & Rn_GPR64 & Rd_GPR64
+{
+	Rd_GPR64 = Ra_GPR64 - (Rn_GPR64 * Rm_GPR64);
 }
