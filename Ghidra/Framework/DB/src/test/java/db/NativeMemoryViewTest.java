@@ -148,6 +148,72 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	}
 
 	/**
+	 * The DA123 projection wire layout, derived the same way: a span key is
+	 * two {@code i64}s; a segment is four {@code i64}s, a {@code u32} space
+	 * id at 32, a {@code u8} perm at 36, padding to the {@code i32} block id
+	 * at 40, 48 bytes because the size must stay a multiple of the 8-byte
+	 * alignment. The Rust side is {@code GnMemSpanKey}/{@code GnMemInitSeg}
+	 * in {@code ffi_mem.rs} and its layout test pins the same numbers.
+	 */
+	@Test
+	public void testProjectionLayoutMatchesTheKernelStructs() {
+		assertEquals(16, NativeMemoryView.SPAN_KEY_BYTES);
+		assertEquals(48, NativeMemoryView.SEG_BYTES);
+		assertEquals(8, NativeMemoryView.SEG_ALIGN);
+		assertEquals(0, NativeMemoryView.SEG_KEY_LO_OFFSET);
+		assertEquals(8, NativeMemoryView.SEG_KEY_HI_OFFSET);
+		assertEquals(16, NativeMemoryView.SEG_OFF_LO_OFFSET);
+		assertEquals(24, NativeMemoryView.SEG_OFF_HI_OFFSET);
+		assertEquals(32, NativeMemoryView.SEG_SPACE_ID_OFFSET);
+		assertEquals(36, NativeMemoryView.SEG_PERM_OFFSET);
+		assertEquals(40, NativeMemoryView.SEG_BLOCK_ID_OFFSET);
+		assertEquals(NativeMemoryView.SEG_BYTES,
+			NativeMemoryView.SEG_BLOCK_ID_OFFSET + 4 + 4); // trailing pad to alignment
+	}
+
+	/**
+	 * The initialized projection end to end through this client: attach the
+	 * two-span buffer image, push block facts and per-span key ranges, and
+	 * the segments come back in key order with offset ranges rebased onto
+	 * the block's space offset. A reload clears the pushed keys, so the
+	 * block leaves the projection until Java pushes again.
+	 */
+	@Test
+	public void testInitializedProjectionServesPushedKeyRanges() {
+		attachBufferImage();
+		long gen0 = view.initializedGeneration(mgr.getNativeHandle());
+		assertTrue("generation must be readable", gen0 >= 0);
+
+		assertTrue(view.setBlockAddr(mgr.getNativeHandle(), BLOCK_BUFFER, 3, 0x1000, 0b101));
+		assertTrue(view.setSpanKeys(mgr.getNativeHandle(), BLOCK_BUFFER,
+			new long[] { 5000, 5064, 5064, 5128 }));
+
+		java.util.List<NativeMemoryView.InitSegment> segments =
+			view.initializedSegments(mgr.getNativeHandle());
+		assertEquals(2, segments.size());
+		NativeMemoryView.InitSegment first = segments.get(0);
+		assertEquals(5000L, first.keyLo());
+		assertEquals(5064L, first.keyHi());
+		assertEquals(0x1000L, first.offLo());
+		assertEquals(0x1040L, first.offHi());
+		assertEquals(3, first.spaceId());
+		assertEquals(0b101, first.perm());
+		assertEquals(BLOCK_BUFFER, first.blockId());
+		NativeMemoryView.InitSegment second = segments.get(1);
+		assertEquals(5064L, second.keyLo());
+		assertEquals(5128L, second.keyHi());
+		assertEquals(0x1040L, second.offLo());
+		assertEquals(0x1080L, second.offHi());
+		assertTrue("a projection push must move the generation",
+			view.initializedGeneration(mgr.getNativeHandle()) > gen0);
+
+		// Reload replaces the image and clears the pushed keys.
+		assertTrue(view.reload(mgr.getNativeHandle(), BLOCK_BUFFER, bufferImage()));
+		assertEquals("reload must clear the projection enrolment", 0,
+			view.initializedSegments(mgr.getNativeHandle()).size());
+	}
+
+	/**
 	 * A read that straddles the seam takes its first half from the low chain at chain
 	 * offset 60 and its second half from the high chain at chain offset 0, and leaves
 	 * every other byte of the destination alone.

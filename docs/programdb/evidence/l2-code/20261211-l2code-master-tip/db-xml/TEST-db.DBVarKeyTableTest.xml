@@ -1,0 +1,474 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBVarKeyTableTest" tests="44" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:19:05.916Z" hostname="WZQ" time="51.802">
+  <properties/>
+  <testcase name="testInsertVeryLargeChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="1.22"/>
+  <testcase name="testDeleteVarKeyRangeAllRecords" classname="db.DBVarKeyTableTest" time="0.444"/>
+  <testcase name="testForwardVarKeyIterator" classname="db.DBVarKeyTableTest" time="0.638"/>
+  <testcase name="testGetMultChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.142"/>
+  <testcase name="testReverseDeleteIterator" classname="db.DBVarKeyTableTest" time="0.849"/>
+  <testcase name="testStoredForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.949"/>
+  <testcase name="testInsertVarKeyRecordWithEmptyField" classname="db.DBVarKeyTableTest" time="0.14"/>
+  <testcase name="testRandomVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.842"/>
+  <testcase name="testGetMissingVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.142"/>
+  <testcase name="testBigForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="4.862"/>
+  <testcase name="testRandomVarKeyIterator" classname="db.DBVarKeyTableTest" time="0.742"/>
+  <testcase name="testInsertMultChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.14"/>
+  <testcase name="testDeleteVarKeyRangeRecords" classname="db.DBVarKeyTableTest" time="0.54"/>
+  <testcase name="testInsertSmallVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.146"/>
+  <testcase name="testDeleteAllVarKeyRecords" classname="db.DBVarKeyTableTest" time="1.044"/>
+  <testcase name="testBigStoredRandomVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="5.974"/>
+  <testcase name="testForwardSkippingVarKeyIterator" classname="db.DBVarKeyTableTest" time="0.651"/>
+  <testcase name="testBigRandomVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="5.259"/>
+  <testcase name="testGetSmallVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.137"/>
+  <testcase name="testReverseDeleteVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.647"/>
+  <testcase name="testStoredGetMissingVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.14"/>
+  <testcase name="testUpdateBigVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.942"/>
+  <testcase name="testDeleteVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.542"/>
+  <testcase name="testGetStoredMultChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.14"/>
+  <testcase name="testGetStoredSmallVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.141"/>
+  <testcase name="testGetVeryLargeChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.141"/>
+  <testcase name="testUpdateVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.542"/>
+  <testcase name="testForwardDeleteIterator" classname="db.DBVarKeyTableTest" time="0.948"/>
+  <testcase name="testGetStoredVeryLargeChainedBuffersVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.137"/>
+  <testcase name="testBigStoredForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="5.268"/>
+  <testcase name="testBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.743"/>
+  <testcase name="testForwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.743"/>
+  <testcase name="testGetVarKeyRecordAtOrAfter" classname="db.DBVarKeyTableTest" time="0.845"/>
+  <testcase name="testGetVarKeyRecordAfter" classname="db.DBVarKeyTableTest" time="0.843"/>
+  <testcase name="testInsertVarKeyRecordWithNullField" classname="db.DBVarKeyTableTest" time="0.145"/>
+  <testcase name="testStoredVarKeyRandomRecordIterator" classname="db.DBVarKeyTableTest" time="0.957"/>
+  <testcase name="testGetSingleChainedBufferVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.135"/>
+  <testcase name="testGetVarKeyRecordAtOrBefore" classname="db.DBVarKeyTableTest" time="0.746"/>
+  <testcase name="testBigStoredBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="5.06"/>
+  <testcase name="testGetStoredSingleChainedBufferVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.14"/>
+  <testcase name="testForwardDeleteVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.841"/>
+  <testcase name="testInsertSingleChainedBufferVarKeyRecord" classname="db.DBVarKeyTableTest" time="0.14"/>
+  <testcase name="testBigBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="5.065"/>
+  <testcase name="testStoredBackwardVarKeyRecordIterator" classname="db.DBVarKeyTableTest" time="0.94"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_a75b0b9b-c6c7-4006-9e83-74d83265509b\temp.data
+01:19:06 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:19:06 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_a75b0b9b-c6c7-4006-9e83-74d83265509b\temp.data\application.log   (LoggingInitialization.java:56) 
+01:19:06 DEBUG Fri Dec 11 01:19:06 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertVeryLargeChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:06 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:19:06 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:19:07 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+01:19:07 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=26 viewReleases=12 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:07 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertVeryLargeChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:07 DEBUG Fri Dec 11 01:19:07 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteVarKeyRangeAllRecords *****   (AbstractGenericTest.java:121) 
+01:19:07 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:07 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=133450 viewReleases=65924 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:07 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteVarKeyRangeAllRecords ✓	   (AbstractGenericTest.java:121) 
+01:19:07 DEBUG Fri Dec 11 01:19:07 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardVarKeyIterator *****   (AbstractGenericTest.java:121) 
+01:19:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=166808 viewReleases=83240 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:08 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardVarKeyIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:08 DEBUG Fri Dec 11 01:19:08 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetMultChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=26 viewReleases=12 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:08 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetMultChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:08 DEBUG Fri Dec 11 01:19:08 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testReverseDeleteIterator *****   (AbstractGenericTest.java:121) 
+01:19:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=239732 viewReleases=119327 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:09 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testReverseDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:09 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=83240 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:09 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:09 DEBUG Fri Dec 11 01:19:09 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=119171 viewReleases=59584 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=99344 viewReleases=49509 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:10 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:10 DEBUG Fri Dec 11 01:19:10 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertVarKeyRecordWithEmptyField *****   (AbstractGenericTest.java:121) 
+01:19:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:10 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertVarKeyRecordWithEmptyField ✓	   (AbstractGenericTest.java:121) 
+01:19:10 DEBUG Fri Dec 11 01:19:10 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testRandomVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=12 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=49509 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=119171 viewReleases=59584 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=119327 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:10 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:11 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=232159 viewReleases=115835 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:11 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testRandomVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:11 DEBUG Fri Dec 11 01:19:11 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetMissingVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:11 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:11 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetMissingVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:11 DEBUG Fri Dec 11 01:19:11 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=115835 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:16 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1492192 viewReleases=745124 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:16 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:16 DEBUG Fri Dec 11 01:19:16 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testRandomVarKeyIterator *****   (AbstractGenericTest.java:121) 
+01:19:16 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=186748 viewReleases=93128 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:16 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testRandomVarKeyIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:16 DEBUG Fri Dec 11 01:19:16 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertMultChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:16 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:17 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertMultChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:17 DEBUG Fri Dec 11 01:19:17 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteVarKeyRangeRecords *****   (AbstractGenericTest.java:121) 
+01:19:17 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=745124 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:17 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:17 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=93128 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:17 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=144720 viewReleases=72161 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:17 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteVarKeyRangeRecords ✓	   (AbstractGenericTest.java:121) 
+01:19:17 DEBUG Fri Dec 11 01:19:17 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertSmallVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:17 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:17 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertSmallVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:17 DEBUG Fri Dec 11 01:19:17 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteAllVarKeyRecords *****   (AbstractGenericTest.java:121) 
+01:19:18 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=281557 viewReleases=139973 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:18 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteAllVarKeyRecords ✓	   (AbstractGenericTest.java:121) 
+01:19:18 DEBUG Fri Dec 11 01:19:18 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigStoredRandomVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=72161 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=139973 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=916237 viewReleases=458117 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=678037 viewReleases=337549 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:24 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigStoredRandomVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:24 DEBUG Fri Dec 11 01:19:24 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardSkippingVarKeyIterator *****   (AbstractGenericTest.java:121) 
+01:19:25 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=168098 viewReleases=83886 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:25 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardSkippingVarKeyIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:25 DEBUG Fri Dec 11 01:19:25 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigRandomVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:26 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=83886 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:30 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1606243 viewReleases=801657 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:30 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigRandomVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:30 DEBUG Fri Dec 11 01:19:30 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetSmallVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:30 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:30 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetSmallVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:30 DEBUG Fri Dec 11 01:19:30 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testReverseDeleteVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=194362 viewReleases=96379 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:31 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testReverseDeleteVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:31 DEBUG Fri Dec 11 01:19:31 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredGetMissingVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=21 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:31 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8 viewReleases=4 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:31 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredGetMissingVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:31 DEBUG Fri Dec 11 01:19:31 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testUpdateBigVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=4 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=96379 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=168866 viewReleases=84431 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:32 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testUpdateBigVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:32 DEBUG Fri Dec 11 01:19:32 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testDeleteVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:32 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=147425 viewReleases=73711 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:33 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testDeleteVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG Fri Dec 11 01:19:33 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredMultChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=23 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=10 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:33 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredMultChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG Fri Dec 11 01:19:33 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredSmallVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=21 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8 viewReleases=4 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:33 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredSmallVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG Fri Dec 11 01:19:33 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVeryLargeChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=34 viewReleases=16 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:33 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVeryLargeChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG Fri Dec 11 01:19:33 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testUpdateVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:33 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=149025 viewReleases=74511 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:34 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testUpdateVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:34 DEBUG Fri Dec 11 01:19:34 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardDeleteIterator *****   (AbstractGenericTest.java:121) 
+01:19:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=21 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:34 DEBUG gn_chained_close(1814) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=73711 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=4 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:34 DEBUG gn_chained_close(6601) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1610) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1622) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1630) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1638) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1642) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1686) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1690) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1694) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1926) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1922) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1918) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1914) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1910) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1906) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1902) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1898) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1894) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1890) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1886) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1882) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1878) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1874) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1870) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1866) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1862) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1858) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1854) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1850) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1846) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1842) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1838) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1834) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1830) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1826) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1822) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1818) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1814) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1810) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1806) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1802) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1798) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1794) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1790) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1786) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1782) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1778) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1774) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1770) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1766) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1762) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1758) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1754) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1750) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1746) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1742) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1738) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1734) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1730) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1726) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1722) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1718) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1714) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1710) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1706) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1702) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1698) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1694) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1690) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1686) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1682) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1678) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1674) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1670) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1666) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1662) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1658) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1654) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1650) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1646) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1642) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1638) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1634) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1630) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1626) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1622) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1618) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1614) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1610) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1926) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1922) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1918) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1914) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1910) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1906) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1902) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1898) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1894) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1890) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1886) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1882) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1878) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1874) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1870) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1866) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1862) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1858) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1854) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1850) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1846) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1842) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1838) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1834) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1830) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1826) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1822) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1818) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1810) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1806) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1802) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1798) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1794) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1790) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1786) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1782) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1778) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1774) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1770) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1766) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1762) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1758) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1754) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1750) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1746) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1742) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1738) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1734) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1730) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1726) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1722) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1718) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1714) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1710) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(4976) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5106) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5171) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5301) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5431) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5561) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5756) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5886) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1698) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1702) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1706) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5041) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5236) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5366) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5496) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5626) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5691) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5821) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(5951) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6016) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6081) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6146) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6211) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6276) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6341) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6406) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6471) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6536) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6666) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(6731) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1614) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1618) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1626) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1634) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1662) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1670) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1674) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1678) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1682) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1646) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1650) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1654) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1658) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG gn_chained_close(1666) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:34 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=239381 viewReleases=119151 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:34 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardDeleteIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:35 DEBUG Fri Dec 11 01:19:35 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredVeryLargeChainedBuffersVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=27 viewReleases=12 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:35 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=14 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:35 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredVeryLargeChainedBuffersVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:35 DEBUG Fri Dec 11 01:19:35 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigStoredForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:35 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:35 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:37 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=839657 viewReleases=419827 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:40 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=652746 viewReleases=325404 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:40 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigStoredForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:40 DEBUG Fri Dec 11 01:19:40 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=232270 viewReleases=115866 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:41 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:41 DEBUG Fri Dec 11 01:19:41 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:41 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=218312 viewReleases=108993 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:41 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:41 DEBUG Fri Dec 11 01:19:41 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrAfter *****   (AbstractGenericTest.java:121) 
+01:19:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=108993 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:42 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=267040 viewReleases=133519 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:42 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrAfter ✓	   (AbstractGenericTest.java:121) 
+01:19:42 DEBUG Fri Dec 11 01:19:42 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVarKeyRecordAfter *****   (AbstractGenericTest.java:121) 
+01:19:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=266540 viewReleases=133269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:43 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVarKeyRecordAfter ✓	   (AbstractGenericTest.java:121) 
+01:19:43 DEBUG Fri Dec 11 01:19:43 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertVarKeyRecordWithNullField *****   (AbstractGenericTest.java:121) 
+01:19:43 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=20 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:43 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertVarKeyRecordWithNullField ✓	   (AbstractGenericTest.java:121) 
+01:19:43 DEBUG Fri Dec 11 01:19:43 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredVarKeyRandomRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=133269 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127939 viewReleases=63968 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=103320 viewReleases=51418 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:44 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredVarKeyRandomRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:44 DEBUG Fri Dec 11 01:19:44 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetSingleChainedBufferVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:44 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=26 viewReleases=12 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:44 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetSingleChainedBufferVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:44 DEBUG Fri Dec 11 01:19:44 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrBefore *****   (AbstractGenericTest.java:121) 
+01:19:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=267436 viewReleases=133717 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:45 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetVarKeyRecordAtOrBefore ✓	   (AbstractGenericTest.java:121) 
+01:19:45 DEBUG Fri Dec 11 01:19:45 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigStoredBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=51418 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:45 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:45 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=133717 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:45 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:48 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=907765 viewReleases=453881 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:50 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=683968 viewReleases=340388 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:50 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigStoredBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:50 DEBUG Fri Dec 11 01:19:50 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testGetStoredSingleChainedBufferVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:50 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=23 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:50 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=10 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:50 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testGetStoredSingleChainedBufferVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:50 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:50 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:50 DEBUG Fri Dec 11 01:19:50 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testForwardDeleteVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:51 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=194810 viewReleases=96585 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:51 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testForwardDeleteVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:51 DEBUG Fri Dec 11 01:19:51 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testInsertSingleChainedBufferVarKeyRecord *****   (AbstractGenericTest.java:121) 
+01:19:51 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=22 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:51 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testInsertSingleChainedBufferVarKeyRecord ✓	   (AbstractGenericTest.java:121) 
+01:19:51 DEBUG Fri Dec 11 01:19:51 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testBigBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:52 DEBUG gn_chained_close(3) failed: bad handle   (NativeChainedBackend.java:302) 
+01:19:52 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=96585 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:56 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1592010 viewReleases=794410 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:56 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testBigBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+01:19:56 DEBUG Fri Dec 11 01:19:56 JST 2026
+***** STARTING Test: DBVarKeyTableTest - testStoredBackwardVarKeyRecordIterator *****   (AbstractGenericTest.java:121) 
+01:19:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127601 viewReleases=63799 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:57 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=104545 viewReleases=52006 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:57 DEBUG 	✓ PASSED Test: DBVarKeyTableTest - testStoredBackwardVarKeyRecordIterator ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

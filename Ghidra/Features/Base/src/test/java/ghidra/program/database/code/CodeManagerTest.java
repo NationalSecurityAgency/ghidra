@@ -18,13 +18,17 @@ package ghidra.program.database.code;
 import static org.junit.Assert.*;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 
 import org.junit.*;
 
+import db.NativeMemoryView;
 import generic.test.AbstractGenericTest;
 import generic.theme.GThemeDefaults.Colors.Palette;
 import ghidra.program.database.ProgramDB;
+import ghidra.program.database.mem.MemoryMapDB;
 import ghidra.program.model.address.*;
 import ghidra.program.model.data.*;
 import ghidra.program.model.lang.*;
@@ -104,6 +108,151 @@ public class CodeManagerTest extends AbstractGenericTest {
 		assertEquals(addr(0x1010), inst.getMinAddress());
 		assertEquals("imm r0,#0x0", inst.toString());
 
+	}
+
+	/**
+	 * LS-2 DA124 regression: a byte write fires MemoryMapDB.fireBytesChanged ->
+	 * CodeManager.memoryChanged, which fully invalidates the code-unit cache
+	 * (the range arguments are ignored by design). A previously cached
+	 * instruction must come back as a fresh instance afterwards, and the
+	 * patched bytes must parse as the new instruction.
+	 */
+	@Test
+	public void testMemoryChangedInvalidatesCachedInstruction() throws Exception {
+
+		builder.addBytesReturn(0x1000);
+		builder.addBytesFallthrough(0x1002);
+		parseStatic(addr(0x1000), addr(0x1002));
+
+		Instruction before = listing.getInstructionAt(addr(0x1000));
+		assertNotNull(before);
+		assertSame(before, listing.getInstructionAt(addr(0x1000))); // cache hit
+		String mnemonic = before.getMnemonicString();
+
+		// Write bytes at an unrelated address: no instruction exists there, so
+		// the write is permitted and fires memoryChanged(0x2000, 0x2001).
+		program.getMemory().setShort(addr(0x2000), (short) 0xf400); // ret
+
+		Instruction after = listing.getInstructionAt(addr(0x1000));
+		assertNotNull(after);
+		assertNotSame(before, after); // full cache invalidate dropped the old instance
+		assertEquals(mnemonic, after.getMnemonicString());
+
+		// The patched bytes themselves parse as a return instruction.
+		parseOne(addr(0x2000));
+		Instruction patched = listing.getInstructionAt(addr(0x2000));
+		assertNotNull(patched);
+		assertEquals(RefType.TERMINATOR, patched.getFlowType());
+	}
+
+	/**
+	 * LS-2 DA125 regression: parsing reads route through the native mirror,
+	 * and every successful image push enrols the block in the kernel's
+	 * initialized projection with key ranges computed by this address map
+	 * (the single Java implementation, DA123 route C). The served segments
+	 * must cover the toy block's key range exactly, in order, with each
+	 * span's keys as contiguous as its offsets.
+	 */
+	@Test
+	public void testInitializedProjectionMatchesAddressMapKeys() throws Exception {
+
+		NativeMemoryView view = NativeMemoryView.tryLoad();
+		Assume.assumeTrue("kernel DLL unavailable", view != null);
+
+		builder.addBytesReturn(0x1000);
+		builder.addBytesFallthrough(0x1002);
+		parseStatic(addr(0x1000), addr(0x1002));
+
+		// The bulk read path is what pushes the native mirror (and with it
+		// the projection keys); single-byte parse reads need not route there.
+		byte[] probe = new byte[16];
+		mem.getBytes(addr(0x1000), probe);
+
+		long handle = ((MemoryMapDB) mem).getNativeBufferMgrHandle();
+		Assume.assumeTrue("native buffer manager not selected", handle != 0);
+
+		java.util.List<NativeMemoryView.InitSegment> segs = view.initializedSegments(handle);
+		assertFalse("toy block must be enrolled after native reads; segs=" + segs.size() +
+			" gen=" + view.initializedGeneration(handle) + " err=" + view.lastError(),
+			segs.isEmpty());
+
+		ghidra.program.database.map.AddressMap addrMap =
+			((ProgramDB) program).getCodeManager().getAddressMap();
+		assertEquals(addrMap.getKey(addr(0x1000), true), segs.get(0).keyLo());
+		assertEquals(addrMap.getKey(addr(0x2fff), true) + 1,
+			segs.get(segs.size() - 1).keyHi());
+		assertEquals(0x1000L, segs.get(0).offLo());
+
+		long prevKeyHi = Long.MIN_VALUE;
+		for (NativeMemoryView.InitSegment seg : segs) {
+			assertTrue(seg.keyHi() > seg.keyLo());
+			assertTrue("segments must arrive sorted and disjoint",
+				seg.keyLo() >= prevKeyHi);
+			prevKeyHi = seg.keyHi();
+			assertEquals("keys are contiguous within a span",
+				seg.keyHi() - seg.keyLo(), seg.offHi() - seg.offLo());
+			assertEquals(space.getSpaceID(), seg.spaceId());
+		}
+	}
+
+	/**
+	 * LS-2 DA126 equivalence: the kernel merged start sequence, walked by
+	 * the merged-rows iterator, must reproduce the legacy two-stream
+	 * merge sequence exactly -- same units, same order, same lengths --
+	 * over instructions, defined data, a cached-undefined gap and a set
+	 * boundary that starts inside an instruction (straddler guard falls
+	 * back to the legacy path whole).
+	 */
+	@Test
+	public void testMergedCodeUnitSequenceMatchesLegacyMerge() throws Exception {
+
+		CodeManager cm = ((ProgramDB) program).getCodeManager();
+		Assume.assumeTrue("native code adapter unavailable",
+			cm.nativeCodeAdapter() != null);
+
+		builder.addBytesReturn(0x1000);
+		builder.addBytesFallthrough(0x1002);
+		parseStatic(addr(0x1000), addr(0x1002));
+		listing.createData(addr(0x1004), ByteDataType.dataType);
+		// Populate a cached-undefined entry inside the gap, if the manager
+		// caches one; both walks consult the same cache either way.
+		listing.getDataAt(addr(0x1010));
+		// Bulk read so the native mirror (and projection) is pushed.
+		mem.getBytes(addr(0x1000), new byte[16]);
+
+		AddressSet set = new AddressSet(addr(0x1000), addr(0x1010));
+		List<String> legacy = unitSequence(new CodeUnitRecordIterator(cm,
+			cm.getInstructions(set, true), cm.getDefinedData(set, true), set, true));
+
+		ghidra.program.database.map.AddressMap addrMap = cm.getAddressMap();
+		long bm = ((MemoryMapDB) mem).getNativeBufferMgrHandle();
+		List<NativeCodeAdapter.MergedRow> rows = cm.nativeCodeAdapter()
+				.mergedUnitRows(addrMap.getKey(set.getMinAddress(), false),
+					addrMap.getKey(set.getMaxAddress(), false), bm);
+		Assume.assumeTrue("merged rows unavailable", rows != null);
+		assertFalse("merge must see the defined units", rows.isEmpty());
+
+		List<String> merged = unitSequence(new CodeUnitRecordIterator(cm, rows, set));
+		assertEquals(legacy, merged);
+
+		// Straddler: the set starts inside the return instruction at
+		// 0x1000, so the public entry must keep the legacy sequence whole.
+		AddressSet straddler = new AddressSet(addr(0x1001), addr(0x1005));
+		List<String> legacyStraddle = unitSequence(new CodeUnitRecordIterator(cm,
+			cm.getInstructions(straddler, true), cm.getDefinedData(straddler, true),
+			straddler, true));
+		List<String> viaPublicEntry = unitSequence(cm.getCodeUnits(straddler, true));
+		assertEquals(legacyStraddle, viaPublicEntry);
+	}
+
+	private static List<String> unitSequence(CodeUnitIterator it) {
+		List<String> out = new ArrayList<>();
+		for (CodeUnit cu = it.next(); cu != null; cu = it.next()) {
+			String kind = cu instanceof Instruction ? "I"
+					: ((Data) cu).isDefined() ? "D" : "U";
+			out.add(Long.toHexString(cu.getMinAddress().getOffset()) + kind + cu.getLength());
+		}
+		return out;
 	}
 
 	@Test

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.NativeAddressMapTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:19:58.841Z" hostname="WZQ" time="0.145">
+  <properties/>
+  <testcase name="rangeCrossingSegmentBoundarySplits" classname="db.NativeAddressMapTest" time="0.122"/>
+  <testcase name="memoryRelocatableAndAbsolute" classname="db.NativeAddressMapTest" time="0.005"/>
+  <testcase name="singleSegmentKeyRange" classname="db.NativeAddressMapTest" time="0.003"/>
+  <testcase name="registerAndStackGoldens" classname="db.NativeAddressMapTest" time="0.0"/>
+  <testcase name="secondSegmentUsesItsBaseIndex" classname="db.NativeAddressMapTest" time="0.001"/>
+  <testcase name="noAddressAndExtFrom" classname="db.NativeAddressMapTest" time="0.001"/>
+  <testcase name="variableExternalAndHashGoldens" classname="db.NativeAddressMapTest" time="0.0"/>
+  <testcase name="imageBaseShiftIsAppliedOnDecode" classname="db.NativeAddressMapTest" time="0.0"/>
+  <testcase name="closedHandleIsRejected" classname="db.NativeAddressMapTest" time="0.002"/>
+  <testcase name="missingBaseMatchesJavaInvalidKey" classname="db.NativeAddressMapTest" time="0.001"/>
+  <testcase name="nonMemoryKeyRangeUsesTypeEncoding" classname="db.NativeAddressMapTest" time="0.0"/>
+  <system-out><![CDATA[native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

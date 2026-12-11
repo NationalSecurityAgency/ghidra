@@ -1,0 +1,138 @@
+# LS-2 code-M3-10 cross-open matrix
+# generated 2026-12-11T03:25:20
+repo=D:\prog\github\ghidra-l2code
+oldJava=D:\prog\github\ghidra
+BUILD :DB:jar :SoftwareModeling:jar
+dll_sha256=7231f0e3d4f2181ad33786a38692675bb7cc2725656514815c33ecd6cefee9ab
+LEG java-built corpus=winhello
+winhello-java-built-rust-save-java-reopen | FILE winhello-java-built-rust-save-java-reopen
+winhello-java-built-rust-save-java-reopen | EQUAL=true
+winhello-java-built-rust-save-java-reopen | OFF_LINES=69084 ON_LINES=69084
+winhello-java-built-rust-save-java-reopen | OFF_ROW_LINES=16140 ON_ROW_LINES=16140
+winhello-java-built-rust-save-java-reopen | SECTION TABLE Instructions off=13862 on=13862
+winhello-java-built-rust-save-java-reopen | SECTION TABLE Data off=1212 on=1212
+winhello-java-built-rust-save-java-reopen | SECTION TABLE Comments off=361 on=361
+winhello-java-built-rust-save-java-reopen | SECTION TABLE Prototypes off=360 on=360
+winhello-java-built-rust-save-java-reopen | SECTION TABLE ContextTable off=360 on=360
+winhello-java-built-rust-save-java-reopen | SECTION LISTING off=52926 on=52926
+winhello-java-built-rust-save-java-reopen | ROWS Instructions off=13859 on=13859
+winhello-java-built-rust-save-java-reopen | ROWS Data off=1209 on=1209
+winhello-java-built-rust-save-java-reopen | ROWS Comments off=358 on=358
+winhello-java-built-rust-save-java-reopen | ROWS Prototypes off=357 on=357
+winhello-java-built-rust-save-java-reopen | ROWS ContextTable off=357 on=357
+winhello-java-built-rust-save-java-reopen | COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=182325 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=467 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=0 rowCodecEncodes=0 listingInstructions=13859 listingData=1209 listingCodeUnits=37856
+winhello-java-built-rust-save-java-reopen | COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=189504 nativeIterationBatches=122 nativeIterationRows=30136 unmigratedLengthsHits=269 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=17314 rowCodecEncodes=0 listingInstructions=13859 listingData=1209 listingCodeUnits=37856
+winhello-java-built-rust-save-java-reopen | EXPECT Native
+winhello-java-built-rust-save-java-reopen | CHECK OFF.active PASS
+winhello-java-built-rust-save-java-reopen | CHECK OFF.javaPointReads PASS
+winhello-java-built-rust-save-java-reopen | CHECK ON.active PASS
+winhello-java-built-rust-save-java-reopen | CHECK ON.javaPointReads PASS
+winhello-java-built-rust-save-java-reopen | CHECK ON.javaIterationReads PASS
+winhello-java-built-rust-save-java-reopen | CHECK ON.fallbackWarnings PASS
+winhello-java-built-rust-save-java-reopen | GATE PASS winhello-java-built-rust-save-java-reopen
+LEG java-built PASS off-before=WinHelloCPP.exe.rows.txt on-after=WinHelloCPP.exe.rows.txt off-after=WinHelloCPP.exe.rows.txt
+LEG rust-built corpus=winhello
+winhello-rust-built-read-by-old-java | FILE winhello-rust-built-read-by-old-java
+winhello-rust-built-read-by-old-java | EQUAL=true
+winhello-rust-built-read-by-old-java | OFF_LINES=69083 ON_LINES=69083
+winhello-rust-built-read-by-old-java | OFF_ROW_LINES=16139 ON_ROW_LINES=16139
+winhello-rust-built-read-by-old-java | SECTION TABLE Instructions off=13862 on=13862
+winhello-rust-built-read-by-old-java | SECTION TABLE Data off=1212 on=1212
+winhello-rust-built-read-by-old-java | SECTION TABLE Comments off=360 on=360
+winhello-rust-built-read-by-old-java | SECTION TABLE Prototypes off=360 on=360
+winhello-rust-built-read-by-old-java | SECTION TABLE ContextTable off=360 on=360
+winhello-rust-built-read-by-old-java | SECTION LISTING off=52926 on=52926
+winhello-rust-built-read-by-old-java | ROWS Instructions off=13859 on=13859
+winhello-rust-built-read-by-old-java | ROWS Data off=1209 on=1209
+winhello-rust-built-read-by-old-java | ROWS Comments off=357 on=357
+winhello-rust-built-read-by-old-java | ROWS Prototypes off=357 on=357
+winhello-rust-built-read-by-old-java | ROWS ContextTable off=357 on=357
+winhello-rust-built-read-by-old-java | COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=185037 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=269 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=-1 rowCodecEncodes=-1 listingInstructions=13859 listingData=1209 listingCodeUnits=37856
+winhello-rust-built-read-by-old-java | COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=194659 nativeIterationBatches=122 nativeIterationRows=30136 unmigratedLengthsHits=269 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=17313 rowCodecEncodes=0 listingInstructions=13859 listingData=1209 listingCodeUnits=37856
+winhello-rust-built-read-by-old-java | EXPECT Native
+winhello-rust-built-read-by-old-java | CHECK OFF.active PASS
+winhello-rust-built-read-by-old-java | CHECK OFF.javaPointReads PASS
+winhello-rust-built-read-by-old-java | CHECK ON.active PASS
+winhello-rust-built-read-by-old-java | CHECK ON.javaPointReads PASS
+winhello-rust-built-read-by-old-java | CHECK ON.javaIterationReads PASS
+winhello-rust-built-read-by-old-java | CHECK ON.fallbackWarnings PASS
+winhello-rust-built-read-by-old-java | GATE PASS winhello-rust-built-read-by-old-java
+winhello-rust-built-old-java-save-rust-reopen | FILE winhello-rust-built-old-java-save-rust-reopen
+winhello-rust-built-old-java-save-rust-reopen | EQUAL=true
+winhello-rust-built-old-java-save-rust-reopen | OFF_LINES=69084 ON_LINES=69084
+winhello-rust-built-old-java-save-rust-reopen | OFF_ROW_LINES=16140 ON_ROW_LINES=16140
+winhello-rust-built-old-java-save-rust-reopen | SECTION TABLE Instructions off=13862 on=13862
+winhello-rust-built-old-java-save-rust-reopen | SECTION TABLE Data off=1212 on=1212
+winhello-rust-built-old-java-save-rust-reopen | SECTION TABLE Comments off=361 on=361
+winhello-rust-built-old-java-save-rust-reopen | SECTION TABLE Prototypes off=360 on=360
+winhello-rust-built-old-java-save-rust-reopen | SECTION TABLE ContextTable off=360 on=360
+winhello-rust-built-old-java-save-rust-reopen | SECTION LISTING off=52926 on=52926
+winhello-rust-built-old-java-save-rust-reopen | ROWS Instructions off=13859 on=13859
+winhello-rust-built-old-java-save-rust-reopen | ROWS Data off=1209 on=1209
+winhello-rust-built-old-java-save-rust-reopen | ROWS Comments off=358 on=358
+winhello-rust-built-old-java-save-rust-reopen | ROWS Prototypes off=357 on=357
+winhello-rust-built-old-java-save-rust-reopen | ROWS ContextTable off=357 on=357
+winhello-rust-built-old-java-save-rust-reopen | COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=174584 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=269 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=-1 rowCodecEncodes=-1 listingInstructions=13859 listingData=1209 listingCodeUnits=37856
+winhello-rust-built-old-java-save-rust-reopen | COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=181544 nativeIterationBatches=122 nativeIterationRows=30136 unmigratedLengthsHits=269 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=17314 rowCodecEncodes=0 listingInstructions=13859 listingData=1209 listingCodeUnits=37856
+winhello-rust-built-old-java-save-rust-reopen | EXPECT Native
+winhello-rust-built-old-java-save-rust-reopen | CHECK OFF.active PASS
+winhello-rust-built-old-java-save-rust-reopen | CHECK OFF.javaPointReads PASS
+winhello-rust-built-old-java-save-rust-reopen | CHECK ON.active PASS
+winhello-rust-built-old-java-save-rust-reopen | CHECK ON.javaPointReads PASS
+winhello-rust-built-old-java-save-rust-reopen | CHECK ON.javaIterationReads PASS
+winhello-rust-built-old-java-save-rust-reopen | CHECK ON.fallbackWarnings PASS
+winhello-rust-built-old-java-save-rust-reopen | GATE PASS winhello-rust-built-old-java-save-rust-reopen
+LEG rust-built PASS on-before=WinHelloCPP.exe.rows.txt old-java-before=WinHelloCPP.exe.rows.txt old-java-after=WinHelloCPP.exe.rows.txt on-after=WinHelloCPP.exe.rows.txt
+LEG old-project source=D:\prog\github\ghidra-l2code\build\ls2-code-m1\projects\winhello
+old-project-open-read | FILE old-project-open-read
+old-project-open-read | EQUAL=true
+old-project-open-read | OFF_LINES=67618 ON_LINES=67618
+old-project-open-read | OFF_ROW_LINES=4878 ON_ROW_LINES=4878
+old-project-open-read | SECTION TABLE Instructions off=3048 on=3048
+old-project-open-read | SECTION TABLE Data off=1097 on=1097
+old-project-open-read | SECTION TABLE Comments off=360 on=360
+old-project-open-read | SECTION TABLE Prototypes off=194 on=194
+old-project-open-read | SECTION TABLE ContextTable off=194 on=194
+old-project-open-read | SECTION LISTING off=62722 on=62722
+old-project-open-read | ROWS Instructions off=3045 on=3045
+old-project-open-read | ROWS Data off=1094 on=1094
+old-project-open-read | ROWS Comments off=357 on=357
+old-project-open-read | ROWS Prototypes off=191 on=191
+old-project-open-read | ROWS ContextTable off=191 on=191
+old-project-open-read | COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=388980 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=0 rowCodecEncodes=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+old-project-open-read | COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=395564 nativeIterationBatches=35 nativeIterationRows=8278 unmigratedLengthsHits=459 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=6862 rowCodecEncodes=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+old-project-open-read | EXPECT Native
+old-project-open-read | CHECK OFF.active PASS
+old-project-open-read | CHECK OFF.javaPointReads PASS
+old-project-open-read | CHECK ON.active PASS
+old-project-open-read | CHECK ON.javaPointReads PASS
+old-project-open-read | CHECK ON.javaIterationReads PASS
+old-project-open-read | CHECK ON.fallbackWarnings PASS
+old-project-open-read | GATE PASS old-project-open-read
+old-project-save-reopen | FILE old-project-save-reopen
+old-project-save-reopen | EQUAL=true
+old-project-save-reopen | OFF_LINES=67619 ON_LINES=67619
+old-project-save-reopen | OFF_ROW_LINES=4879 ON_ROW_LINES=4879
+old-project-save-reopen | SECTION TABLE Instructions off=3048 on=3048
+old-project-save-reopen | SECTION TABLE Data off=1097 on=1097
+old-project-save-reopen | SECTION TABLE Comments off=361 on=361
+old-project-save-reopen | SECTION TABLE Prototypes off=194 on=194
+old-project-save-reopen | SECTION TABLE ContextTable off=194 on=194
+old-project-save-reopen | SECTION LISTING off=62722 on=62722
+old-project-save-reopen | ROWS Instructions off=3045 on=3045
+old-project-save-reopen | ROWS Data off=1094 on=1094
+old-project-save-reopen | ROWS Comments off=358 on=358
+old-project-save-reopen | ROWS Prototypes off=191 on=191
+old-project-save-reopen | ROWS ContextTable off=191 on=191
+old-project-save-reopen | COUNTERS_OFF COUNTERS active=false fallbackWarnings=0 javaPointReads=389363 javaIterationReads=4 nativePointReads=0 nativeIterationBatches=0 nativeIterationRows=0 unmigratedLengthsHits=535 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=0 rowCodecEncodes=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+old-project-save-reopen | COUNTERS_ON COUNTERS active=true fallbackWarnings=0 javaPointReads=0 javaIterationReads=0 nativePointReads=392193 nativeIterationBatches=35 nativeIterationRows=8278 unmigratedLengthsHits=268 unmigratedMergeHits=0 unmigratedHistoryHits=0 rowCodecDecodes=6032 rowCodecEncodes=0 listingInstructions=3045 listingData=1094 listingCodeUnits=58581
+old-project-save-reopen | EXPECT Native
+old-project-save-reopen | CHECK OFF.active PASS
+old-project-save-reopen | CHECK OFF.javaPointReads PASS
+old-project-save-reopen | CHECK ON.active PASS
+old-project-save-reopen | CHECK ON.javaPointReads PASS
+old-project-save-reopen | CHECK ON.javaIterationReads PASS
+old-project-save-reopen | CHECK ON.fallbackWarnings PASS
+old-project-save-reopen | GATE PASS old-project-save-reopen
+LEG old-project PASS off=WinHelloCPP.exe.rows.txt on=WinHelloCPP.exe.rows.txt on-after=WinHelloCPP.exe.rows.txt
+RESULT PASS

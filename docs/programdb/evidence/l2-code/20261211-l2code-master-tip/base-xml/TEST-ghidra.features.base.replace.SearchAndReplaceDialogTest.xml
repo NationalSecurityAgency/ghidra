@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.replace.SearchAndReplaceDialogTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:59:10.025Z" hostname="WZQ" time="16.4">
+  <properties/>
+  <testcase name="testApplyResultsToJustSelectedItem" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="13.596"/>
+  <testcase name="testResultsProviderAppearsWithResults" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="0.685"/>
+  <testcase name="testBasicEnablementAndStatus" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="0.473"/>
+  <testcase name="testInvalidRegex" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="0.452"/>
+  <testcase name="testApplyResults" classname="ghidra.features.base.replace.SearchAndReplaceDialogTest" time="1.176"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_64c1d1d3-99f2-42e6-8d00-a92f91201d54\temp.data
+00:59:11 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:59:11 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_64c1d1d3-99f2-42e6-8d00-a92f91201d54\temp.data\application.log   (LoggingInitialization.java:56) 
+00:59:11 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_64c1d1d3-99f2-42e6-8d00-a92f91201d54\temp.data\preferences   (Preferences.java:122) 
+00:59:12 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+00:59:12 INFO  Searching for classes...   (ClassSearcher.java:447) 
+00:59:13 INFO  Class search complete (1303 ms)   (ClassSearcher.java:135) 
+00:59:13 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:59:14 DEBUG Fri Dec 11 00:59:14 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testApplyResultsToJustSelectedItem *****   (AbstractGenericTest.java:121) 
+00:59:19 DEBUG Initialize Language 194ms (55ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_builder_be.sla   (SleighLanguage.java:239) 
+00:59:20 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:59:20 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:59:20 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:59:21 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:59:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=613 viewReleases=303 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:23 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testApplyResultsToJustSelectedItem ✓	   (AbstractGenericTest.java:121) 
+00:59:23 DEBUG Fri Dec 11 00:59:23 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testResultsProviderAppearsWithResults *****   (AbstractGenericTest.java:121) 
+00:59:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=584 viewReleases=289 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:24 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testResultsProviderAppearsWithResults ✓	   (AbstractGenericTest.java:121) 
+00:59:24 DEBUG Fri Dec 11 00:59:24 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testBasicEnablementAndStatus *****   (AbstractGenericTest.java:121) 
+00:59:24 ERROR Open modal dialogs - all windows: 
+Frame: 'Test Tool: /TestProgram [Read-Only]'
+	Dialog: 'Search And Replace'
+   (TestEnv.java:1173) 
+00:59:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:24 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:24 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testBasicEnablementAndStatus ✓	   (AbstractGenericTest.java:121) 
+00:59:24 DEBUG Fri Dec 11 00:59:24 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testInvalidRegex *****   (AbstractGenericTest.java:121) 
+00:59:25 ERROR Open modal dialogs - all windows: 
+Frame: 'Test Tool: /TestProgram [Read-Only]'
+	Dialog: 'Search And Replace'
+   (TestEnv.java:1173) 
+00:59:25 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:25 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:25 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testInvalidRegex ✓	   (AbstractGenericTest.java:121) 
+00:59:25 DEBUG Fri Dec 11 00:59:25 JST 2026
+***** STARTING Test: SearchAndReplaceDialogTest - testApplyResults *****   (AbstractGenericTest.java:121) 
+00:59:26 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=629 viewReleases=311 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:26 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:59:26 DEBUG 	✓ PASSED Test: SearchAndReplaceDialogTest - testApplyResults ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

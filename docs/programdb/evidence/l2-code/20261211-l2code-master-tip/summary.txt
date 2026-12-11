@@ -1,0 +1,9 @@
+l2/code updated to master tip before this run
+before: 77f11426d5 (clean)
+after:  8458e8f31c (fast-forward of master into l2/code, clean)
+base:   1957 tests / 1 failed / 1 skipped   (expected 1957/10/1)
+        failure: ghidra.app.util.cparser.PreProcessorTest::testHeaderParsed (pre-existing)
+        "native code table is closed" occurrences in XML: 0
+db:     518 tests / 0 failed / 8 skipped     (expected 518/0/8, run with native-code.init.gradle)
+        plain :DB:test without switches: 508/0/48 (NativeMemoryViewTest class-level skip collapses 11 -> 1)
+rust:   557 passed / 0 failed

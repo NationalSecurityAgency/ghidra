@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:18:59.564Z" hostname="WZQ" time="5.025">
+  <properties/>
+  <testcase name="testStoredNonIndexedTables" classname="db.DBTest" time="1.346"/>
+  <testcase name="testCreateDatabaseCopies" classname="db.DBTest" time="0.142"/>
+  <testcase name="testStoredRemoveIndexedTables" classname="db.DBTest" time="0.336"/>
+  <testcase name="testCreateLongKeyTable" classname="db.DBTest" time="0.158"/>
+  <testcase name="testStoredRemoveNonIndexedTables" classname="db.DBTest" time="0.339"/>
+  <testcase name="testStoredIndexedTables" classname="db.DBTest" time="0.142"/>
+  <testcase name="testIndexedTables" classname="db.DBTest" time="0.143"/>
+  <testcase name="testStoredCreateLongKeyTable" classname="db.DBTest" time="0.142"/>
+  <testcase name="testMasterTableUndo" classname="db.DBTest" time="0.144"/>
+  <testcase name="testCreateVarKeyTable" classname="db.DBTest" time="0.139"/>
+  <testcase name="testRemoveIndexedTables" classname="db.DBTest" time="0.148"/>
+  <testcase name="testTableWithIndexRecreateUndo" classname="db.DBTest" time="0.141"/>
+  <testcase name="testCreateExistingDatabase" classname="db.DBTest" time="0.138"/>
+  <testcase name="testIsChanged" classname="db.DBTest" time="0.139"/>
+  <testcase name="testLargeMasterTable" classname="db.DBTest" time="0.139"/>
+  <testcase name="testStoredCreateVarKeyTable" classname="db.DBTest" time="0.139"/>
+  <testcase name="testNonIndexedTables" classname="db.DBTest" time="0.141"/>
+  <testcase name="testEvents" classname="db.DBTest" time="0.136"/>
+  <testcase name="testCreateDatabase" classname="db.DBTest" time="0.141"/>
+  <testcase name="testOpenForReadOnlyDuringUpdate" classname="db.DBTest" time="0.342"/>
+  <testcase name="testRemoveNonIndexedTables" classname="db.DBTest" time="0.14"/>
+  <testcase name="testStoredLargeMasterTable" classname="db.DBTest" time="0.239"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_0ce9a1dd-8bac-4fc0-ba29-8669a51ca826\temp.data
+01:19:00 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:19:00 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_0ce9a1dd-8bac-4fc0-ba29-8669a51ca826\temp.data\application.log   (LoggingInitialization.java:56) 
+01:19:00 DEBUG Fri Dec 11 01:19:00 JST 2026
+***** STARTING Test: DBTest - testStoredNonIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:00 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:19:00 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:19:00 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+01:19:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=67 viewReleases=32 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=30 viewReleases=15 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:00 DEBUG 	✓ PASSED Test: DBTest - testStoredNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:00 DEBUG Fri Dec 11 01:19:00 JST 2026
+***** STARTING Test: DBTest - testCreateDatabaseCopies *****   (AbstractGenericTest.java:121) 
+01:19:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=8 viewReleases=3 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=2 viewReleases=1 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG 	✓ PASSED Test: DBTest - testCreateDatabaseCopies ✓	   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG Fri Dec 11 01:19:01 JST 2026
+***** STARTING Test: DBTest - testStoredRemoveIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=12 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=1 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=67 viewReleases=32 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=8 viewReleases=3 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=15 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=169 viewReleases=83 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=142 viewReleases=70 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=44 viewReleases=22 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG 	✓ PASSED Test: DBTest - testStoredRemoveIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG Fri Dec 11 01:19:01 JST 2026
+***** STARTING Test: DBTest - testCreateLongKeyTable *****   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG 	✓ PASSED Test: DBTest - testCreateLongKeyTable ✓	   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG Fri Dec 11 01:19:01 JST 2026
+***** STARTING Test: DBTest - testStoredRemoveNonIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=67 viewReleases=32 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=62 viewReleases=30 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=20 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG 	✓ PASSED Test: DBTest - testStoredRemoveNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG Fri Dec 11 01:19:01 JST 2026
+***** STARTING Test: DBTest - testStoredIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=169 viewReleases=83 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=62 viewReleases=30 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=10 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=68 viewReleases=34 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:01 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=22 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=142 viewReleases=70 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=169 viewReleases=83 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=67 viewReleases=32 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG 	✓ PASSED Test: DBTest - testStoredIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG Fri Dec 11 01:19:02 JST 2026
+***** STARTING Test: DBTest - testIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=168 viewReleases=83 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG 	✓ PASSED Test: DBTest - testIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG Fri Dec 11 01:19:02 JST 2026
+***** STARTING Test: DBTest - testStoredCreateLongKeyTable *****   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=17 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=6 viewReleases=3 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG 	✓ PASSED Test: DBTest - testStoredCreateLongKeyTable ✓	   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG Fri Dec 11 01:19:02 JST 2026
+***** STARTING Test: DBTest - testMasterTableUndo *****   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=566 viewReleases=276 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG 	✓ PASSED Test: DBTest - testMasterTableUndo ✓	   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG Fri Dec 11 01:19:02 JST 2026
+***** STARTING Test: DBTest - testCreateVarKeyTable *****   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG 	✓ PASSED Test: DBTest - testCreateVarKeyTable ✓	   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG Fri Dec 11 01:19:02 JST 2026
+***** STARTING Test: DBTest - testRemoveIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=241 viewReleases=119 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG 	✓ PASSED Test: DBTest - testRemoveIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG Fri Dec 11 01:19:02 JST 2026
+***** STARTING Test: DBTest - testTableWithIndexRecreateUndo *****   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=276 viewReleases=135 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG 	✓ PASSED Test: DBTest - testTableWithIndexRecreateUndo ✓	   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG Fri Dec 11 01:19:02 JST 2026
+***** STARTING Test: DBTest - testCreateExistingDatabase *****   (AbstractGenericTest.java:121) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:02 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=2 viewReleases=1 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG 	✓ PASSED Test: DBTest - testCreateExistingDatabase ✓	   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG Fri Dec 11 01:19:03 JST 2026
+***** STARTING Test: DBTest - testIsChanged *****   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=16 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG 	✓ PASSED Test: DBTest - testIsChanged ✓	   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG Fri Dec 11 01:19:03 JST 2026
+***** STARTING Test: DBTest - testLargeMasterTable *****   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=7920 viewReleases=3959 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG 	✓ PASSED Test: DBTest - testLargeMasterTable ✓	   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG Fri Dec 11 01:19:03 JST 2026
+***** STARTING Test: DBTest - testStoredCreateVarKeyTable *****   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=17 viewReleases=7 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=6 viewReleases=3 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG 	✓ PASSED Test: DBTest - testStoredCreateVarKeyTable ✓	   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG Fri Dec 11 01:19:03 JST 2026
+***** STARTING Test: DBTest - testNonIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=66 viewReleases=32 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG 	✓ PASSED Test: DBTest - testNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG Fri Dec 11 01:19:03 JST 2026
+***** STARTING Test: DBTest - testEvents *****   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=315 viewReleases=155 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG 	✓ PASSED Test: DBTest - testEvents ✓	   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG Fri Dec 11 01:19:03 JST 2026
+***** STARTING Test: DBTest - testCreateDatabase *****   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=11 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 DEBUG 	✓ PASSED Test: DBTest - testCreateDatabase ✓	   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG Fri Dec 11 01:19:03 JST 2026
+***** STARTING Test: DBTest - testOpenForReadOnlyDuringUpdate *****   (AbstractGenericTest.java:121) 
+01:19:03 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=12 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:03 WARN  L1 native tables fall back to Java: another native buffer manager has the same source file open (TABLE0)   (NativeTableStorage.java:501) 
+01:19:04 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=58 viewReleases=28 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:04 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=2 viewReleases=1 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:04 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=30 viewReleases=15 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:04 DEBUG 	✓ PASSED Test: DBTest - testOpenForReadOnlyDuringUpdate ✓	   (AbstractGenericTest.java:121) 
+01:19:04 DEBUG Fri Dec 11 01:19:04 JST 2026
+***** STARTING Test: DBTest - testRemoveNonIndexedTables *****   (AbstractGenericTest.java:121) 
+01:19:04 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=97 viewReleases=47 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:04 DEBUG 	✓ PASSED Test: DBTest - testRemoveNonIndexedTables ✓	   (AbstractGenericTest.java:121) 
+01:19:04 DEBUG Fri Dec 11 01:19:04 JST 2026
+***** STARTING Test: DBTest - testStoredLargeMasterTable *****   (AbstractGenericTest.java:121) 
+01:19:04 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=7921 viewReleases=3959 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:04 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=2370 viewReleases=1185 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:19:04 DEBUG 	✓ PASSED Test: DBTest - testStoredLargeMasterTable ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

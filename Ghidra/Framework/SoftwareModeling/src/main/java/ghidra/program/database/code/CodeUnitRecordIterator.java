@@ -16,6 +16,7 @@
 package ghidra.program.database.code;
 
 import java.util.Iterator;
+import java.util.List;
 
 import ghidra.program.model.address.*;
 import ghidra.program.model.listing.*;
@@ -36,6 +37,14 @@ class CodeUnitRecordIterator implements CodeUnitIterator {
 	private Data nextData;
 	private CodeUnit nextCu;
 
+	// DA126 merged path (forward only): the kernel's merged start rows
+	// replace the two defined-stream iterators. Address-set membership
+	// still comes from addrIt below, and objects (hence extents) still
+	// come from the cache, so the walk in findNextMerged replays the
+	// legacy contains/undefined semantics over the merged heads.
+	private final List<NativeCodeAdapter.MergedRow> mergedRows;
+	private int mergedIndex;
+
 	/**
 	 * Constructs a new CodeUnitRecordIterator
 	 * @param codeMgr the code manager
@@ -50,11 +59,30 @@ class CodeUnitRecordIterator implements CodeUnitIterator {
 		this.instIt = instIt;
 		this.dataIt = dataIt;
 		this.forward = forward;
+		this.mergedRows = null;
 		addrIt = set.getAddresses(forward);
 		nextAddr = addrIt.next();
 		nextData = dataIt.next();
 		nextInst = instIt.next();
 
+	}
+
+	/**
+	 * Constructs a merged-rows iterator (DA126, forward only): the defined
+	 * streams come from the native merge (single ordering in the kernel),
+	 * while address-set membership and object construction stay Java.
+	 * @param codeMgr the code manager
+	 * @param mergedRows key-sorted merged start rows covering the set range
+	 * @param set the address set (required)
+	 */
+	CodeUnitRecordIterator(CodeManager codeMgr, List<NativeCodeAdapter.MergedRow> mergedRows,
+			AddressSetView set) {
+		this.codeMgr = codeMgr;
+		this.forward = true;
+		this.mergedRows = mergedRows;
+		this.mergedIndex = 0;
+		addrIt = set.getAddresses(true);
+		nextAddr = addrIt.next();
 	}
 
 	@Override
@@ -81,6 +109,10 @@ class CodeUnitRecordIterator implements CodeUnitIterator {
 	}
 
 	private void findNext() {
+		if (mergedRows != null) {
+			findNextMerged();
+			return;
+		}
 		while (nextAddr != null && nextCu == null) {
 			CodeUnit nextDefined = null;
 
@@ -105,6 +137,49 @@ class CodeUnitRecordIterator implements CodeUnitIterator {
 				else {
 					nextData = dataIt.next();
 				}
+			}
+			else {
+				nextDefined = codeMgr.getUndefinedAt(nextAddr);
+			}
+			nextAddr = getNextAddr(nextAddr, nextDefined);
+			nextCu = nextDefined;
+		}
+	}
+
+	/**
+	 * The merged-rows walk (DA126): a replay of the legacy findNext loop
+	 * with the merged head row in place of the inst/data head merge.
+	 * Memory rows name segment starts only; set membership still comes
+	 * from addrIt, so they never emit a unit here. A row whose object has
+	 * vanished from the cache is skipped and the peek retries, mirroring
+	 * an iterator that already moved past it. The contains rule (do not
+	 * advance the head on a miss) and the cached-undefined fallback are
+	 * byte-for-byte the legacy semantics.
+	 */
+	private void findNextMerged() {
+		while (nextAddr != null && nextCu == null) {
+			CodeUnit nextDefined = null;
+			while (mergedIndex < mergedRows.size()) {
+				NativeCodeAdapter.MergedRow row = mergedRows.get(mergedIndex);
+				if (row.kind() == NativeCodeAdapter.MERGE_KIND_MEMORY) {
+					mergedIndex++;
+					continue;
+				}
+				Address rowAddr = codeMgr.getAddressMap().decodeAddress(row.key());
+				nextDefined = row.kind() == NativeCodeAdapter.MERGE_KIND_INST
+						? codeMgr.getInstructionAt(rowAddr)
+						: codeMgr.getDataAt(rowAddr);
+				if (nextDefined == null) {
+					mergedIndex++; // raced deletion: peek the next row instead
+					continue;
+				}
+				break;
+			}
+			if (nextDefined != null && !nextDefined.contains(nextAddr)) {
+				nextDefined = null;
+			}
+			if (nextDefined != null) {
+				mergedIndex++;
 			}
 			else {
 				nextDefined = codeMgr.getUndefinedAt(nextAddr);

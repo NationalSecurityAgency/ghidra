@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:54:10.099Z" hostname="WZQ" time="13.495">
+  <properties/>
+  <testcase name="testFlagPresent" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="9.486"/>
+  <testcase name="testExprLoc" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.18"/>
+  <testcase name="testStr" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.172"/>
+  <testcase name="testBlock" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.155"/>
+  <testcase name="testData1" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.155"/>
+  <testcase name="testData2" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.156"/>
+  <testcase name="testData4" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.157"/>
+  <testcase name="testData8" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.157"/>
+  <testcase name="testSData" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.172"/>
+  <testcase name="testUData" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.172"/>
+  <testcase name="testAddr" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.157"/>
+  <testcase name="testFlag" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.191"/>
+  <testcase name="testRef1" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.155"/>
+  <testcase name="testRef2" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.172"/>
+  <testcase name="testRef4" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.171"/>
+  <testcase name="testRef8" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.171"/>
+  <testcase name="testSecOffset" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.187"/>
+  <testcase name="testRefUData" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.172"/>
+  <testcase name="testRefAddr" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.171"/>
+  <testcase name="testIndirect" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.173"/>
+  <testcase name="testBlock1" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.155"/>
+  <testcase name="testBlock2" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.142"/>
+  <testcase name="testBlock4" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.158"/>
+  <testcase name="testStrp_32" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.171"/>
+  <testcase name="testStrp_64" classname="ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeFactoryTest" time="0.171"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_93f84d74-116b-4942-b17f-e245e23a3541\temp.data
+00:54:11 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:54:11 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_93f84d74-116b-4942-b17f-e245e23a3541\temp.data\application.log   (LoggingInitialization.java:56) 
+00:54:11 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_93f84d74-116b-4942-b17f-e245e23a3541\temp.data\preferences   (Preferences.java:122) 
+00:54:12 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+00:54:12 INFO  Searching for classes...   (ClassSearcher.java:447) 
+00:54:13 INFO  Class search complete (1714 ms)   (ClassSearcher.java:135) 
+00:54:14 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:54:14 DEBUG Fri Dec 11 00:54:14 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testFlagPresent *****   (AbstractGenericTest.java:121) 
+00:54:17 DEBUG Initialize Language 210ms (63ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy64_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy64_be.sla   (SleighLanguage.java:239) 
+00:54:17 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:54:17 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:54:17 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:54:17 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:54:18 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:54:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:19 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testFlagPresent ✓	   (AbstractGenericTest.java:121) 
+00:54:19 DEBUG Fri Dec 11 00:54:19 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testExprLoc *****   (AbstractGenericTest.java:121) 
+00:54:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:19 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testExprLoc ✓	   (AbstractGenericTest.java:121) 
+00:54:19 DEBUG Fri Dec 11 00:54:19 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testStr *****   (AbstractGenericTest.java:121) 
+00:54:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:19 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:19 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testStr ✓	   (AbstractGenericTest.java:121) 
+00:54:19 DEBUG Fri Dec 11 00:54:19 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testBlock *****   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testBlock ✓	   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG Fri Dec 11 00:54:20 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testData1 *****   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testData1 ✓	   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG Fri Dec 11 00:54:20 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testData2 *****   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testData2 ✓	   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG Fri Dec 11 00:54:20 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testData4 *****   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testData4 ✓	   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG Fri Dec 11 00:54:20 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testData8 *****   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testData8 ✓	   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG Fri Dec 11 00:54:20 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testSData *****   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testSData ✓	   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG Fri Dec 11 00:54:20 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testUData *****   (AbstractGenericTest.java:121) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testUData ✓	   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG Fri Dec 11 00:54:21 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testAddr *****   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testAddr ✓	   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG Fri Dec 11 00:54:21 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testFlag *****   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testFlag ✓	   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG Fri Dec 11 00:54:21 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testRef1 *****   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testRef1 ✓	   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG Fri Dec 11 00:54:21 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testRef2 *****   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testRef2 ✓	   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG Fri Dec 11 00:54:21 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testRef4 *****   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:21 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testRef4 ✓	   (AbstractGenericTest.java:121) 
+00:54:21 DEBUG Fri Dec 11 00:54:21 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testRef8 *****   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testRef8 ✓	   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG Fri Dec 11 00:54:22 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testSecOffset *****   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testSecOffset ✓	   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG Fri Dec 11 00:54:22 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testRefUData *****   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testRefUData ✓	   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG Fri Dec 11 00:54:22 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testRefAddr *****   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testRefAddr ✓	   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG Fri Dec 11 00:54:22 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testIndirect *****   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testIndirect ✓	   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG Fri Dec 11 00:54:22 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testBlock1 *****   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:22 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testBlock1 ✓	   (AbstractGenericTest.java:121) 
+00:54:22 DEBUG Fri Dec 11 00:54:22 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testBlock2 *****   (AbstractGenericTest.java:121) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testBlock2 ✓	   (AbstractGenericTest.java:121) 
+00:54:23 DEBUG Fri Dec 11 00:54:23 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testBlock4 *****   (AbstractGenericTest.java:121) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testBlock4 ✓	   (AbstractGenericTest.java:121) 
+00:54:23 DEBUG Fri Dec 11 00:54:23 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testStrp_32 *****   (AbstractGenericTest.java:121) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testStrp_32 ✓	   (AbstractGenericTest.java:121) 
+00:54:23 DEBUG Fri Dec 11 00:54:23 JST 2026
+***** STARTING Test: DWARFAttributeFactoryTest - testStrp_64 *****   (AbstractGenericTest.java:121) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=741 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:54:23 DEBUG 	✓ PASSED Test: DWARFAttributeFactoryTest - testStrp_64 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

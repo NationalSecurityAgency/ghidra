@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.format.StringSearchFormatTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:58:00.819Z" hostname="WZQ" time="0.046">
+  <properties/>
+  <testcase name="testUTF16CaseSensitiveBigEndian" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.024"/>
+  <testcase name="testCaseInSensitrive" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.001"/>
+  <testcase name="testConvertTextFromInts" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <testcase name="testConvertTextFromHex" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.001"/>
+  <testcase name="testCaseInSensitriveUTF8" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <testcase name="testUTF8_CaseInsensitive" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <testcase name="testEscapeSequence" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.004"/>
+  <testcase name="testCaseSensitiveUTF8" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <testcase name="testUTF16CaseInSensitiveLittleEndian" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <testcase name="testConvertTextFromDoubles" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.001"/>
+  <testcase name="testUTF16CaseInSensitiveBigEndian" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <testcase name="testUTF16CaseSensitiveLittleEndian" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.001"/>
+  <testcase name="testConvertTextFromUnsignedInts" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <testcase name="testCaseSensitive" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.001"/>
+  <testcase name="testConvertTextFromBinary" classname="ghidra.features.base.memsearch.format.StringSearchFormatTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

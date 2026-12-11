@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" tests="69" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:52:14.866Z" hostname="WZQ" time="16.364">
+  <properties/>
+  <testcase name="testAutoAddingRemovingThisParameter" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="5.978"/>
+  <testcase name="testParsingWorksWithNamePatternDuplication" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.15"/>
+  <testcase name="testApplyUseCustomStorage" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.153"/>
+  <testcase name="testSettingReturnTypeToTypeDef" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.147"/>
+  <testcase name="testNameParameter" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.147"/>
+  <testcase name="testDualAutoStorage1" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.143"/>
+  <testcase name="testDualAutoStorage2" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.85"/>
+  <testcase name="testInsufficientStorageSize" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.142"/>
+  <testcase name="testSettingInvalidFunctionName" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.142"/>
+  <testcase name="testParsingAnotherGoodSimpleSignature" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.143"/>
+  <testcase name="testDuplicateParamNames" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.145"/>
+  <testcase name="testGetFunctionNameStartPosition" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.144"/>
+  <testcase name="testCopyStorageByNameWhenParsing" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.142"/>
+  <testcase name="testParsingSignatureWithForcedIndirectAndAuto" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.143"/>
+  <testcase name="testPar" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testCopyStorageQuitsWhenSizesDontMatch" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.143"/>
+  <testcase name="testParsingGoodSimpleSignature" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.144"/>
+  <testcase name="testParsingBadSignature" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.143"/>
+  <testcase name="testSettingSameReturnTypeDoesNothing" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.142"/>
+  <testcase name="testInsufficientStorageSize2" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testSettingReturnStorageTooBig" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.142"/>
+  <testcase name="testSettingParamStorageTooBig" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testDisposingModelPreventsEvents" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testSettingParamStorageTooSmall" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testCopyStorageByNameAndOrdinal" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testParsingSignatureWithVarArgs" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testForcedIndirectWithBigTypes" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testParsingSignatureWithInvalid_C_Chars" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.156"/>
+  <testcase name="testSettingParamTypeToVoid" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testReturnStorageSizeNotMatchReturnTypeSize" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testRemoveLastParam" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.16"/>
+  <testcase name="testSettingNameWithSameNameDoesNotSendDataChangeEvent" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testRemoveFirstParam" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testMoveUpDownEnablement" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testVarArgs" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testSettingReturnTypeToVariableLengthDT" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testAutoStorageFix" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.142"/>
+  <testcase name="testRemoveMultipleParams" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testSettingParamTypeToVariableLengthDT" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testParsingWorksEvenWithBadFunctionNameIfFunctionNameNotChanged" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testCantMoveThisParameterUpOrDown" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testRemoveParameters" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testAddParams" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testMoveDown" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testResetSignatureFieldText" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.143"/>
+  <testcase name="testCopyStorageByOrdinal" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testTurningOffCustomStorageFixesReturnStorage" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testSetInLine" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.138"/>
+  <testcase name="testCantDeleteReturnValueInTable" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testCustomStorage" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testParamNameHasInvalidChars" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testSetEmptyName" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.165"/>
+  <testcase name="testAutoStorageFixReg" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testNoReturn" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.138"/>
+  <testcase name="testRemoveAllParams" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testInvalidWhenStorageNotSpecified" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testChangeParameter" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testMoveUp" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.139"/>
+  <testcase name="testApplyFunctionNameChange" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testSetName" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testSettingReturnStorageTooSmall" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testsetRawReturnType" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testAutoAddingRemovingThisParameterFixesSelection" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.141"/>
+  <testcase name="testInLineAndCallFixup" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.142"/>
+  <testcase name="testCopyStorageByNameAndOrdinal2" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testChangingSignatureFieldTextSetsParsingMode" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testApplyFunctionChanges" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testParsingSignatureWithForcedIndirect" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.14"/>
+  <testcase name="testChangingCallingConvention" classname="ghidra.app.plugin.core.function.editor.FunctionEditorModelTest" time="0.138"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_0d9f529c-083e-4bd8-977e-6a7ae85ac06f\temp.data
+00:52:15 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:52:15 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_0d9f529c-083e-4bd8-977e-6a7ae85ac06f\temp.data\application.log   (LoggingInitialization.java:56) 
+00:52:15 DEBUG Fri Dec 11 00:52:15 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testAutoAddingRemovingThisParameter *****   (AbstractGenericTest.java:121) 
+00:52:18 DEBUG Initialize Language 753ms (322ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+00:52:19 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:52:19 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:52:19 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:52:19 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:52:19 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:52:20 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:52:20 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testAutoAddingRemovingThisParameter ✓	   (AbstractGenericTest.java:121) 
+00:52:20 DEBUG Fri Dec 11 00:52:20 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingWorksWithNamePatternDuplication *****   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingWorksWithNamePatternDuplication ✓	   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG Fri Dec 11 00:52:21 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testApplyUseCustomStorage *****   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testApplyUseCustomStorage ✓	   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG Fri Dec 11 00:52:21 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingReturnTypeToTypeDef *****   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingReturnTypeToTypeDef ✓	   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG Fri Dec 11 00:52:21 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testNameParameter *****   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testNameParameter ✓	   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG Fri Dec 11 00:52:21 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testDualAutoStorage1 *****   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testDualAutoStorage1 ✓	   (AbstractGenericTest.java:121) 
+00:52:21 DEBUG Fri Dec 11 00:52:21 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testDualAutoStorage2 *****   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG Initialize Language 607ms (252ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+00:52:22 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testDualAutoStorage2 ✓	   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG Fri Dec 11 00:52:22 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testInsufficientStorageSize *****   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testInsufficientStorageSize ✓	   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG Fri Dec 11 00:52:22 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingInvalidFunctionName *****   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingInvalidFunctionName ✓	   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG Fri Dec 11 00:52:22 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingAnotherGoodSimpleSignature *****   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingAnotherGoodSimpleSignature ✓	   (AbstractGenericTest.java:121) 
+00:52:22 DEBUG Fri Dec 11 00:52:22 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testDuplicateParamNames *****   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testDuplicateParamNames ✓	   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG Fri Dec 11 00:52:23 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testGetFunctionNameStartPosition *****   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testGetFunctionNameStartPosition ✓	   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG Fri Dec 11 00:52:23 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCopyStorageByNameWhenParsing *****   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCopyStorageByNameWhenParsing ✓	   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG Fri Dec 11 00:52:23 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingSignatureWithForcedIndirectAndAuto *****   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingSignatureWithForcedIndirectAndAuto ✓	   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG Fri Dec 11 00:52:23 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testPar *****   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testPar ✓	   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG Fri Dec 11 00:52:23 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCopyStorageQuitsWhenSizesDontMatch *****   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCopyStorageQuitsWhenSizesDontMatch ✓	   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG Fri Dec 11 00:52:23 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingGoodSimpleSignature *****   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingGoodSimpleSignature ✓	   (AbstractGenericTest.java:121) 
+00:52:23 DEBUG Fri Dec 11 00:52:23 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingBadSignature *****   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingBadSignature ✓	   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG Fri Dec 11 00:52:24 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingSameReturnTypeDoesNothing *****   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingSameReturnTypeDoesNothing ✓	   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG Fri Dec 11 00:52:24 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testInsufficientStorageSize2 *****   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testInsufficientStorageSize2 ✓	   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG Fri Dec 11 00:52:24 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingReturnStorageTooBig *****   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingReturnStorageTooBig ✓	   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG Fri Dec 11 00:52:24 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingParamStorageTooBig *****   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingParamStorageTooBig ✓	   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG Fri Dec 11 00:52:24 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testDisposingModelPreventsEvents *****   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testDisposingModelPreventsEvents ✓	   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG Fri Dec 11 00:52:24 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingParamStorageTooSmall *****   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingParamStorageTooSmall ✓	   (AbstractGenericTest.java:121) 
+00:52:24 DEBUG Fri Dec 11 00:52:24 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCopyStorageByNameAndOrdinal *****   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCopyStorageByNameAndOrdinal ✓	   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG Fri Dec 11 00:52:25 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingSignatureWithVarArgs *****   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingSignatureWithVarArgs ✓	   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG Fri Dec 11 00:52:25 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testForcedIndirectWithBigTypes *****   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testForcedIndirectWithBigTypes ✓	   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG Fri Dec 11 00:52:25 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingSignatureWithInvalid_C_Chars *****   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingSignatureWithInvalid_C_Chars ✓	   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG Fri Dec 11 00:52:25 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingParamTypeToVoid *****   (AbstractGenericTest.java:121) 
+00:52:25 ERROR Invalid Data Type: The void type is not permitted - allowed for function return use only   (FunctionEditorModel.java:663) 
+00:52:25 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingParamTypeToVoid ✓	   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG Fri Dec 11 00:52:25 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testReturnStorageSizeNotMatchReturnTypeSize *****   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testReturnStorageSizeNotMatchReturnTypeSize ✓	   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG Fri Dec 11 00:52:25 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testRemoveLastParam *****   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testRemoveLastParam ✓	   (AbstractGenericTest.java:121) 
+00:52:25 DEBUG Fri Dec 11 00:52:25 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingNameWithSameNameDoesNotSendDataChangeEvent *****   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingNameWithSameNameDoesNotSendDataChangeEvent ✓	   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG Fri Dec 11 00:52:26 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testRemoveFirstParam *****   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testRemoveFirstParam ✓	   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG Fri Dec 11 00:52:26 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testMoveUpDownEnablement *****   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testMoveUpDownEnablement ✓	   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG Fri Dec 11 00:52:26 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testVarArgs *****   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testVarArgs ✓	   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG Fri Dec 11 00:52:26 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingReturnTypeToVariableLengthDT *****   (AbstractGenericTest.java:121) 
+00:52:26 ERROR Invalid Data Type: Dynamic and Factory data types are not permitted: string   (FunctionEditorModel.java:663) 
+00:52:26 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingReturnTypeToVariableLengthDT ✓	   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG Fri Dec 11 00:52:26 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testAutoStorageFix *****   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testAutoStorageFix ✓	   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG Fri Dec 11 00:52:26 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testRemoveMultipleParams *****   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testRemoveMultipleParams ✓	   (AbstractGenericTest.java:121) 
+00:52:26 DEBUG Fri Dec 11 00:52:26 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingParamTypeToVariableLengthDT *****   (AbstractGenericTest.java:121) 
+00:52:26 ERROR Invalid Data Type: Dynamic and Factory data types are not permitted: string   (FunctionEditorModel.java:663) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingParamTypeToVariableLengthDT ✓	   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Fri Dec 11 00:52:27 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingWorksEvenWithBadFunctionNameIfFunctionNameNotChanged *****   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingWorksEvenWithBadFunctionNameIfFunctionNameNotChanged ✓	   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Fri Dec 11 00:52:27 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCantMoveThisParameterUpOrDown *****   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCantMoveThisParameterUpOrDown ✓	   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Fri Dec 11 00:52:27 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testRemoveParameters *****   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Initialize Language 25ms (13ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testRemoveParameters ✓	   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Fri Dec 11 00:52:27 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testAddParams *****   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testAddParams ✓	   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Fri Dec 11 00:52:27 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testMoveDown *****   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testMoveDown ✓	   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Fri Dec 11 00:52:27 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testResetSignatureFieldText *****   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testResetSignatureFieldText ✓	   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG Fri Dec 11 00:52:27 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCopyStorageByOrdinal *****   (AbstractGenericTest.java:121) 
+00:52:27 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCopyStorageByOrdinal ✓	   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG Fri Dec 11 00:52:28 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testTurningOffCustomStorageFixesReturnStorage *****   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testTurningOffCustomStorageFixesReturnStorage ✓	   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG Fri Dec 11 00:52:28 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSetInLine *****   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSetInLine ✓	   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG Fri Dec 11 00:52:28 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCantDeleteReturnValueInTable *****   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCantDeleteReturnValueInTable ✓	   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG Fri Dec 11 00:52:28 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCustomStorage *****   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCustomStorage ✓	   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG Fri Dec 11 00:52:28 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParamNameHasInvalidChars *****   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParamNameHasInvalidChars ✓	   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG Fri Dec 11 00:52:28 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSetEmptyName *****   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSetEmptyName ✓	   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG Fri Dec 11 00:52:28 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testAutoStorageFixReg *****   (AbstractGenericTest.java:121) 
+00:52:28 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testAutoStorageFixReg ✓	   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG Fri Dec 11 00:52:29 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testNoReturn *****   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testNoReturn ✓	   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG Fri Dec 11 00:52:29 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testRemoveAllParams *****   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testRemoveAllParams ✓	   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG Fri Dec 11 00:52:29 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testInvalidWhenStorageNotSpecified *****   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testInvalidWhenStorageNotSpecified ✓	   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG Fri Dec 11 00:52:29 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testChangeParameter *****   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testChangeParameter ✓	   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG Fri Dec 11 00:52:29 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testMoveUp *****   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testMoveUp ✓	   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG Fri Dec 11 00:52:29 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testApplyFunctionNameChange *****   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testApplyFunctionNameChange ✓	   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG Fri Dec 11 00:52:29 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSetName *****   (AbstractGenericTest.java:121) 
+00:52:29 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSetName ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testSettingReturnStorageTooSmall *****   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testSettingReturnStorageTooSmall ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testsetRawReturnType *****   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testsetRawReturnType ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testAutoAddingRemovingThisParameterFixesSelection *****   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testAutoAddingRemovingThisParameterFixesSelection ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testInLineAndCallFixup *****   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testInLineAndCallFixup ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testCopyStorageByNameAndOrdinal2 *****   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testCopyStorageByNameAndOrdinal2 ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testChangingSignatureFieldTextSetsParsingMode *****   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testChangingSignatureFieldTextSetsParsingMode ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testApplyFunctionChanges *****   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testApplyFunctionChanges ✓	   (AbstractGenericTest.java:121) 
+00:52:30 DEBUG Fri Dec 11 00:52:30 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testParsingSignatureWithForcedIndirect *****   (AbstractGenericTest.java:121) 
+00:52:31 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testParsingSignatureWithForcedIndirect ✓	   (AbstractGenericTest.java:121) 
+00:52:31 DEBUG Fri Dec 11 00:52:31 JST 2026
+***** STARTING Test: FunctionEditorModelTest - testChangingCallingConvention *****   (AbstractGenericTest.java:121) 
+00:52:31 DEBUG 	✓ PASSED Test: FunctionEditorModelTest - testChangingCallingConvention ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:59:28.192Z" hostname="WZQ" time="11.878">
+  <properties/>
+  <testcase name="testLabelsSearchNotCaseSensitive" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="8.699"/>
+  <testcase name="testLabelsSearchRegExCaptureGroups" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.174"/>
+  <testcase name="testRenamingLocalVariable" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.246"/>
+  <testcase name="testLabelsSearchRegEx" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.143"/>
+  <testcase name="testLabelsSearchWholeWord" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.143"/>
+  <testcase name="testRenameVariableDuplicate" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.145"/>
+  <testcase name="testSearchClasses" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.142"/>
+  <testcase name="testRenameFunctionDuplicate" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.147"/>
+  <testcase name="testLabelsSearchCaseSensitiveSearch" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.142"/>
+  <testcase name="testRenameNamespaceDuplicate" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.144"/>
+  <testcase name="testRenameClassWithDuplicate" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.144"/>
+  <testcase name="testSearchLocalVars" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.152"/>
+  <testcase name="testSearchNamespaces" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.146"/>
+  <testcase name="testRenamingNamespace" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.142"/>
+  <testcase name="testRenameParameterDuplicate" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.149"/>
+  <testcase name="testSearchParameters" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.142"/>
+  <testcase name="testRenameLabelDuplicate" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.141"/>
+  <testcase name="testRenamingFunction" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.143"/>
+  <testcase name="testRenamingClass" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.144"/>
+  <testcase name="testRenamingLabel" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.147"/>
+  <testcase name="testRenamingParameter" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.145"/>
+  <testcase name="testSearchFunctions" classname="ghidra.features.base.replace.SymbolsSearchAndReplaceTest" time="0.145"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_66d41ce4-7358-479a-a400-f701d702f9bf\temp.data
+00:59:29 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:59:29 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_66d41ce4-7358-479a-a400-f701d702f9bf\temp.data\application.log   (LoggingInitialization.java:56) 
+00:59:29 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_66d41ce4-7358-479a-a400-f701d702f9bf\temp.data\preferences   (Preferences.java:122) 
+00:59:29 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+00:59:29 INFO  Searching for classes...   (ClassSearcher.java:447) 
+00:59:31 INFO  Class search complete (1166 ms)   (ClassSearcher.java:135) 
+00:59:31 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:59:31 DEBUG Fri Dec 11 00:59:31 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testLabelsSearchNotCaseSensitive *****   (AbstractGenericTest.java:121) 
+00:59:34 DEBUG Initialize Language 733ms (272ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+00:59:35 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:59:35 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:59:35 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:59:36 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:59:36 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:59:36 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testLabelsSearchNotCaseSensitive ✓	   (AbstractGenericTest.java:121) 
+00:59:36 DEBUG Fri Dec 11 00:59:36 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testLabelsSearchRegExCaptureGroups *****   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testLabelsSearchRegExCaptureGroups ✓	   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG Fri Dec 11 00:59:37 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenamingLocalVariable *****   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenamingLocalVariable ✓	   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG Fri Dec 11 00:59:37 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testLabelsSearchRegEx *****   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testLabelsSearchRegEx ✓	   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG Fri Dec 11 00:59:37 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testLabelsSearchWholeWord *****   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testLabelsSearchWholeWord ✓	   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG Fri Dec 11 00:59:37 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenameVariableDuplicate *****   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenameVariableDuplicate ✓	   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG Fri Dec 11 00:59:37 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testSearchClasses *****   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testSearchClasses ✓	   (AbstractGenericTest.java:121) 
+00:59:37 DEBUG Fri Dec 11 00:59:37 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenameFunctionDuplicate *****   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenameFunctionDuplicate ✓	   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG Fri Dec 11 00:59:38 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testLabelsSearchCaseSensitiveSearch *****   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testLabelsSearchCaseSensitiveSearch ✓	   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG Fri Dec 11 00:59:38 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenameNamespaceDuplicate *****   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenameNamespaceDuplicate ✓	   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG Fri Dec 11 00:59:38 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenameClassWithDuplicate *****   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenameClassWithDuplicate ✓	   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG Fri Dec 11 00:59:38 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testSearchLocalVars *****   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testSearchLocalVars ✓	   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG Fri Dec 11 00:59:38 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testSearchNamespaces *****   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testSearchNamespaces ✓	   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG Fri Dec 11 00:59:38 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenamingNamespace *****   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenamingNamespace ✓	   (AbstractGenericTest.java:121) 
+00:59:38 DEBUG Fri Dec 11 00:59:38 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenameParameterDuplicate *****   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenameParameterDuplicate ✓	   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG Fri Dec 11 00:59:39 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testSearchParameters *****   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testSearchParameters ✓	   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG Fri Dec 11 00:59:39 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenameLabelDuplicate *****   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenameLabelDuplicate ✓	   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG Fri Dec 11 00:59:39 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenamingFunction *****   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenamingFunction ✓	   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG Fri Dec 11 00:59:39 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenamingClass *****   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenamingClass ✓	   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG Fri Dec 11 00:59:39 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenamingLabel *****   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenamingLabel ✓	   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG Fri Dec 11 00:59:39 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testRenamingParameter *****   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testRenamingParameter ✓	   (AbstractGenericTest.java:121) 
+00:59:39 DEBUG Fri Dec 11 00:59:39 JST 2026
+***** STARTING Test: SymbolsSearchAndReplaceTest - testSearchFunctions *****   (AbstractGenericTest.java:121) 
+00:59:40 DEBUG 	✓ PASSED Test: SymbolsSearchAndReplaceTest - testSearchFunctions ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

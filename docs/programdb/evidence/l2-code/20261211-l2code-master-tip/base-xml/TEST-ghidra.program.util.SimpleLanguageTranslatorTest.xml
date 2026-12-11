@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.util.SimpleLanguageTranslatorTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:04:54.382Z" hostname="WZQ" time="2.437">
+  <properties/>
+  <testcase name="testGetNewRegister" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="1.166"/>
+  <testcase name="testGetOldRegister" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.168"/>
+  <testcase name="testGetNewContextRegister" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.15"/>
+  <testcase name="testIsValueTranslationRequired" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.174"/>
+  <testcase name="testGetNewAddressSpace" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.157"/>
+  <testcase name="testGetOldContextRegister" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.147"/>
+  <testcase name="testGetNewCompilerSpecID" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.159"/>
+  <testcase name="testGetNewContextRegisterValue" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.158"/>
+  <testcase name="testGetNewRegisterValue" classname="ghidra.program.util.SimpleLanguageTranslatorTest" time="0.147"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_849c55a4-f122-4b9c-bf5c-db68a9ae3a75\temp.data
+01:04:55 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:04:55 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_849c55a4-f122-4b9c-bf5c-db68a9ae3a75\temp.data\application.log   (LoggingInitialization.java:56) 
+01:04:55 DEBUG Fri Dec 11 01:04:55 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetNewRegister *****   (AbstractGenericTest.java:121) 
+01:04:55 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetNewRegister ✓	   (AbstractGenericTest.java:121) 
+01:04:55 DEBUG Fri Dec 11 01:04:55 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetOldRegister *****   (AbstractGenericTest.java:121) 
+01:04:55 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetOldRegister ✓	   (AbstractGenericTest.java:121) 
+01:04:55 DEBUG Fri Dec 11 01:04:55 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetNewContextRegister *****   (AbstractGenericTest.java:121) 
+01:04:55 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetNewContextRegister ✓	   (AbstractGenericTest.java:121) 
+01:04:55 DEBUG Fri Dec 11 01:04:55 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testIsValueTranslationRequired *****   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testIsValueTranslationRequired ✓	   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG Fri Dec 11 01:04:56 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetNewAddressSpace *****   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetNewAddressSpace ✓	   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG Fri Dec 11 01:04:56 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetOldContextRegister *****   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetOldContextRegister ✓	   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG Fri Dec 11 01:04:56 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetNewCompilerSpecID *****   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetNewCompilerSpecID ✓	   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG Fri Dec 11 01:04:56 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetNewContextRegisterValue *****   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetNewContextRegisterValue ✓	   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG Fri Dec 11 01:04:56 JST 2026
+***** STARTING Test: SimpleLanguageTranslatorTest - testGetNewRegisterValue *****   (AbstractGenericTest.java:121) 
+01:04:56 DEBUG 	✓ PASSED Test: SimpleLanguageTranslatorTest - testGetNewRegisterValue ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

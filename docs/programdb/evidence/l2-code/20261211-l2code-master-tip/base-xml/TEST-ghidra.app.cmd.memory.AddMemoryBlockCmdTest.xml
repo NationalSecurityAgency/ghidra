@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:51:01.297Z" hostname="WZQ" time="6.48">
+  <properties/>
+  <testcase name="testAddOverlayBlock" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="5.314"/>
+  <testcase name="testOverlap" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.153"/>
+  <testcase name="testAddBitOverlayBlock" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.146"/>
+  <testcase name="testAddByteBlock" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.143"/>
+  <testcase name="testAddBitBlock" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.143"/>
+  <testcase name="testAddBlock" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.143"/>
+  <testcase name="testAddByteBlockWithScheme" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.142"/>
+  <testcase name="testAddByteOverlayBlock" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.145"/>
+  <testcase name="testAddByteOverlayBlockWithScheme" classname="ghidra.app.cmd.memory.AddMemoryBlockCmdTest" time="0.142"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_306c4e0a-2b28-4d25-b300-9fb14d6354ec\temp.data
+00:51:02 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:51:02 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_306c4e0a-2b28-4d25-b300-9fb14d6354ec\temp.data\application.log   (LoggingInitialization.java:56) 
+00:51:02 DEBUG Fri Dec 11 00:51:02 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddOverlayBlock *****   (AbstractGenericTest.java:121) 
+00:51:03 DEBUG Initialize Language 204ms (65ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+00:51:05 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:51:05 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:51:05 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:51:05 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:51:05 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:51:06 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:51:06 DEBUG Initialize Language 82ms (13ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\8051\data\languages\8051.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\8051\data\languages\8051.sla   (SleighLanguage.java:239) 
+00:51:06 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddOverlayBlock ✓	   (AbstractGenericTest.java:121) 
+00:51:06 DEBUG Fri Dec 11 00:51:06 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testOverlap *****   (AbstractGenericTest.java:121) 
+00:51:06 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testOverlap ✓	   (AbstractGenericTest.java:121) 
+00:51:06 DEBUG Fri Dec 11 00:51:06 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddBitOverlayBlock *****   (AbstractGenericTest.java:121) 
+00:51:06 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddBitOverlayBlock ✓	   (AbstractGenericTest.java:121) 
+00:51:06 DEBUG Fri Dec 11 00:51:06 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddByteBlock *****   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddByteBlock ✓	   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG Fri Dec 11 00:51:07 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddBitBlock *****   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddBitBlock ✓	   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG Fri Dec 11 00:51:07 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddBlock *****   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddBlock ✓	   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG Fri Dec 11 00:51:07 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddByteBlockWithScheme *****   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddByteBlockWithScheme ✓	   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG Fri Dec 11 00:51:07 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddByteOverlayBlock *****   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddByteOverlayBlock ✓	   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG Fri Dec 11 00:51:07 JST 2026
+***** STARTING Test: AddMemoryBlockCmdTest - testAddByteOverlayBlockWithScheme *****   (AbstractGenericTest.java:121) 
+00:51:07 DEBUG 	✓ PASSED Test: AddMemoryBlockCmdTest - testAddByteOverlayBlockWithScheme ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

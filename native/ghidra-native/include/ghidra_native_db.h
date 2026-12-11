@@ -771,6 +771,42 @@ GN_API int64_t gn_mem_put_into(gn_handle bm, int32_t block_id, int64_t offset,
  * unknown handle reads as 0. */
 GN_API uint64_t gn_mem_file_bytes_hits(gn_handle bm);
 
+/* LS-2 code-M3-6 initialized-address projection (DA123 route C). Java pushes
+ * per-block address facts and per-span opaque long-key ranges (computed by
+ * its single AddressMapDB implementation); the kernel stores, sorts and
+ * compares them and serves the Buffer/FileBytes spans as key-sorted
+ * segments. The kernel never derives a key: there is deliberately no
+ * gn_mem_key_* export. Return codes are the gn_mem_* namespace (0 ok,
+ * -1 invalid handle, -2 illegal argument). */
+typedef struct GnMemSpanKey {
+    int64_t key_lo;
+    int64_t key_hi;
+} GnMemSpanKey;
+
+typedef struct GnMemInitSeg {
+    int64_t key_lo;
+    int64_t key_hi;
+    int64_t off_lo;
+    int64_t off_hi;
+    uint32_t space_id;
+    uint8_t perm;
+    uint8_t _pad[3];
+    int32_t block_id;
+} GnMemInitSeg;
+
+GN_API int32_t gn_mem_set_block_addr(gn_handle bm, int32_t block_id,
+                                     uint32_t space_id, int64_t base_offset,
+                                     uint32_t perm);
+GN_API int32_t gn_mem_set_span_keys(gn_handle bm, int32_t block_id,
+                                    const GnMemSpanKey *keys, uint32_t count);
+GN_API int32_t gn_mem_initialized_generation(gn_handle bm, uint64_t *out_gen);
+/* Writes up to cap segments (NULL out exactly when cap == 0, the count-only
+ * form) and always reports the total in out_total and the written count in
+ * out_written. */
+GN_API int32_t gn_mem_initialized_iter(gn_handle bm, GnMemInitSeg *out,
+                                       uint32_t cap, uint32_t *out_total,
+                                       uint32_t *out_written);
+
 /* =====================================================================
  * L1 table: long-key primary table over a native buffer manager
  *
@@ -1219,6 +1255,84 @@ GN_API int32_t gn_code_context_iter_next(gn_handle cursor,
                                          int32_t *out_count, int32_t *out_used,
                                          int32_t *out_required,
                                          uint8_t *out_has_more);
+
+/* LS-2 code-M3: row-body codec. The body layout is owned by the kernel; Java
+ * only carries field values. Encode writes the same bytes as
+ * `DBRecord.write` (big-endian; STRING/BINARY = i32 len (-1 null) | bytes).
+ * Comment slices are (offset, len) pairs inside the body; len == -1 is null. */
+typedef struct gn_code_comment_fields {
+    int32_t eol_off, eol_len;
+    int32_t pre_off, pre_len;
+    int32_t post_off, post_len;
+    int32_t plate_off, plate_len;
+    int32_t repeat_off, repeat_len;
+} gn_code_comment_fields;
+
+GN_API int32_t gn_code_inst_encode(int32_t proto_id, uint8_t flags,
+                                   uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_data_encode(int64_t datatype_id,
+                                   uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_comment_encode(const uint8_t *eol, int32_t eol_len,
+                                      const uint8_t *pre, int32_t pre_len,
+                                      const uint8_t *post, int32_t post_len,
+                                      const uint8_t *plate, int32_t plate_len,
+                                      const uint8_t *repeatable, int32_t repeatable_len,
+                                      uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_inst_decode(const uint8_t *body, int32_t body_len,
+                                   int32_t *out_proto_id, uint8_t *out_flags);
+GN_API int32_t gn_code_data_decode(const uint8_t *body, int32_t body_len,
+                                   int64_t *out_datatype_id);
+GN_API int32_t gn_code_comment_decode(const uint8_t *body, int32_t body_len,
+                                      gn_code_comment_fields *out);
+
+/* LS-2 code-M3-4: the same row-body contract for `Prototypes`
+ * (BINARY | LONG | BOOLEAN) and `ContextTable` (STRING). Offsets are relative
+ * to the body start; len == -1 means a null column. */
+typedef struct gn_code_proto_fields {
+    int32_t bytes_off, bytes_len;
+    int64_t address;
+    uint8_t in_delay_slot;
+    uint8_t pad[7];
+} gn_code_proto_fields;
+
+typedef struct gn_code_context_fields {
+    int32_t off, len;
+    int32_t pad;
+} gn_code_context_fields;
+
+GN_API int32_t gn_code_proto_encode(const uint8_t *bytes, int32_t bytes_len,
+                                    int64_t address, uint8_t in_delay_slot,
+                                    uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_proto_decode(const uint8_t *body, int32_t body_len,
+                                    gn_code_proto_fields *out);
+GN_API int32_t gn_code_context_encode(const uint8_t *text, int32_t text_len,
+                                      uint8_t *out, int32_t out_cap, int32_t *out_used);
+GN_API int32_t gn_code_context_decode(const uint8_t *body, int32_t body_len,
+                                      gn_code_context_fields *out);
+
+/* LS-2 code-M3-6 (DA126): stateless merged start rows over the Instructions
+ * and Data tables plus the initialized projection of bm (0 = no memory
+ * stream). Rows are key-sorted with kind ranks 0=instruction, 1=data,
+ * 2=memory breaking key ties; resume names the last emitted (key, rank)
+ * pair (rank 255 = scan start). expected_gen pins the projection
+ * snapshot (UINT64_MAX skips the check; a mismatch is an error, never a
+ * torn merge). */
+typedef struct GnCodeUnitRow {
+    int64_t key;
+    int64_t ref_id;
+    uint8_t kind;
+    uint8_t flags;
+    uint8_t _pad[6];
+} GnCodeUnitRow;
+
+GN_API int32_t gn_code_unit_merge_page(gn_handle inst_table, gn_handle data_table,
+                                       gn_handle bm, int64_t lo, int64_t hi,
+                                       int64_t resume_key, uint8_t resume_rank,
+                                       uint64_t expected_gen, GnCodeUnitRow *out,
+                                       int32_t cap, int32_t *out_count,
+                                       uint8_t *out_has_more,
+                                       int64_t *out_resume_key,
+                                       uint8_t *out_resume_rank);
 
 /* LS-4 M1 (2026-12-09): reading an index backing table through the kernel.
  *

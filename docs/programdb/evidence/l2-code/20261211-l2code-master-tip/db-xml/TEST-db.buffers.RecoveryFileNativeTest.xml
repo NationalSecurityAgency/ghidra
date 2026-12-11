@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.buffers.RecoveryFileNativeTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:21:06.056Z" hostname="WZQ" time="3.485">
+  <properties/>
+  <testcase name="cachedRecoveryBackendRechecksBothSwitches" classname="db.buffers.RecoveryFileNativeTest" time="1.054"/>
+  <testcase name="defaultAndB1OffUseJava" classname="db.buffers.RecoveryFileNativeTest" time="0.141"/>
+  <testcase name="canRecoverRemainsDiskOnlyAcrossSwitchChanges" classname="db.buffers.RecoveryFileNativeTest" time="0.133"/>
+  <testcase name="nativeCloseCancellationRetainsHandleAndSuccessfulCloseDisposesIt" classname="db.buffers.RecoveryFileNativeTest" time="0.146"/>
+  <testcase name="dualOnUsesNative" classname="db.buffers.RecoveryFileNativeTest" time="0.129"/>
+  <testcase name="l0OnWithB1OffStillUsesJavaRecovery" classname="db.buffers.RecoveryFileNativeTest" time="0.128"/>
+  <testcase name="recoveryErrorsMatchJavaAndNative" classname="db.buffers.RecoveryFileNativeTest" time="0.229"/>
+  <testcase name="corruptFreeListIsRejectedWithoutLooping" classname="db.buffers.RecoveryFileNativeTest" time="0.145"/>
+  <testcase name="javaWrittenSnapshotIsReadByNativeAndNativeUpdateIsReadByJava" classname="db.buffers.RecoveryFileNativeTest" time="0.142"/>
+  <testcase name="nativeCreateUpdateReadParametersCloseAndReopen" classname="db.buffers.RecoveryFileNativeTest" time="0.142"/>
+  <testcase name="validityTransitionsMatchLegacyJava" classname="db.buffers.RecoveryFileNativeTest" time="0.14"/>
+  <testcase name="controlledBytesMatchAfterMaskingOnlyGbfFileIdAndTimestamp" classname="db.buffers.RecoveryFileNativeTest" time="0.242"/>
+  <testcase name="boundNativeApplySurvivesSwitchChangeAndMapsCancellation" classname="db.buffers.RecoveryFileNativeTest" time="0.141"/>
+  <testcase name="corruptBufferMapIsRejectedWithoutLooping" classname="db.buffers.RecoveryFileNativeTest" time="0.141"/>
+  <testcase name="nativeOpenDisposesHandleWhenPostOpenInitializationFails" classname="db.buffers.RecoveryFileNativeTest" time="0.142"/>
+  <testcase name="javaFallbackOwnerUsesJavaEvenWhenSourceIsNativeFileBacked" classname="db.buffers.RecoveryFileNativeTest" time="0.136"/>
+  <testcase name="overlongParameterNameMatchesJavaException" classname="db.buffers.RecoveryFileNativeTest" time="0.143"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_7e8b7c68-dfa5-4f29-a7fc-80ca8310eed1\temp.data
+01:21:06 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:21:06 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_7e8b7c68-dfa5-4f29-a7fc-80ca8310eed1\temp.data\application.log   (LoggingInitialization.java:56) 
+01:21:06 DEBUG Fri Dec 11 01:21:06 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - cachedRecoveryBackendRechecksBothSwitches *****   (AbstractGenericTest.java:121) 
+01:21:06 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:21:07 INFO  L1-B2 native recovery backend ACTIVE   (NativeRecoveryBackend.java:178) 
+01:21:07 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - cachedRecoveryBackendRechecksBothSwitches ✓	   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG Fri Dec 11 01:21:07 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - defaultAndB1OffUseJava *****   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:728) 
+01:21:07 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - defaultAndB1OffUseJava ✓	   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG Fri Dec 11 01:21:07 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - canRecoverRemainsDiskOnlyAcrossSwitchChanges *****   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - canRecoverRemainsDiskOnlyAcrossSwitchChanges ✓	   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalBufferFile handleCalls=0   (BufferMgr.java:728) 
+01:21:07 DEBUG Fri Dec 11 01:21:07 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - nativeCloseCancellationRetainsHandleAndSuccessfulCloseDisposesIt *****   (AbstractGenericTest.java:121) 
+01:21:07 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:21:07 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:07 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - nativeCloseCancellationRetainsHandleAndSuccessfulCloseDisposesIt ✓	   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG Fri Dec 11 01:21:07 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - dualOnUsesNative *****   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:07 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - dualOnUsesNative ✓	   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG Fri Dec 11 01:21:07 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - l0OnWithB1OffStillUsesJavaRecovery *****   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:07 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - l0OnWithB1OffStillUsesJavaRecovery ✓	   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG Fri Dec 11 01:21:07 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - recoveryErrorsMatchJavaAndNative *****   (AbstractGenericTest.java:121) 
+01:21:07 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:08 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - recoveryErrorsMatchJavaAndNative ✓	   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG Fri Dec 11 01:21:08 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - corruptFreeListIsRejectedWithoutLooping *****   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:08 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - corruptFreeListIsRejectedWithoutLooping ✓	   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG Fri Dec 11 01:21:08 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - javaWrittenSnapshotIsReadByNativeAndNativeUpdateIsReadByJava *****   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:08 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - javaWrittenSnapshotIsReadByNativeAndNativeUpdateIsReadByJava ✓	   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG Fri Dec 11 01:21:08 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - nativeCreateUpdateReadParametersCloseAndReopen *****   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:08 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - nativeCreateUpdateReadParametersCloseAndReopen ✓	   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG Fri Dec 11 01:21:08 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - validityTransitionsMatchLegacyJava *****   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:08 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - validityTransitionsMatchLegacyJava ✓	   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG Fri Dec 11 01:21:08 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - controlledBytesMatchAfterMaskingOnlyGbfFileIdAndTimestamp *****   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:08 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - controlledBytesMatchAfterMaskingOnlyGbfFileIdAndTimestamp ✓	   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG Fri Dec 11 01:21:08 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - boundNativeApplySurvivesSwitchChangeAndMapsCancellation *****   (AbstractGenericTest.java:121) 
+01:21:08 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:08 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - boundNativeApplySurvivesSwitchChangeAndMapsCancellation ✓	   (AbstractGenericTest.java:121) 
+01:21:09 DEBUG Fri Dec 11 01:21:09 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - corruptBufferMapIsRejectedWithoutLooping *****   (AbstractGenericTest.java:121) 
+01:21:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:09 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - corruptBufferMapIsRejectedWithoutLooping ✓	   (AbstractGenericTest.java:121) 
+01:21:09 DEBUG Fri Dec 11 01:21:09 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - nativeOpenDisposesHandleWhenPostOpenInitializationFails *****   (AbstractGenericTest.java:121) 
+01:21:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:09 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - nativeOpenDisposesHandleWhenPostOpenInitializationFails ✓	   (AbstractGenericTest.java:121) 
+01:21:09 DEBUG Fri Dec 11 01:21:09 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - javaFallbackOwnerUsesJavaEvenWhenSourceIsNativeFileBacked *****   (AbstractGenericTest.java:121) 
+01:21:09 INFO  L0 native buffers ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferBackend.java:227) 
+01:21:09 WARN  L0 native BufferMgr open failed (gn_bmgr_open: 系统找不到指定的文件。 (os error 2)) - falling back to Java BufferMgr java.io.IOException: gn_bmgr_open: 系统找不到指定的文件。 (os error 2)
+	at db.buffers.NativeBufferMgrBackend.check(NativeBufferMgrBackend.java:1630)
+	at db.buffers.NativeBufferMgrBackend.open(NativeBufferMgrBackend.java:655)
+	at db.buffers.BufferMgr.<init>(BufferMgr.java:230)
+	at db.buffers.BufferMgr.<init>(BufferMgr.java:186)
+	at db.buffers.RecoveryFileNativeTest.javaFallbackOwnerUsesJavaEvenWhenSourceIsNativeFileBacked(RecoveryFileNativeTest.java:150)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at generic.test.TestThread.run(TestThread.java:106)
+  (BufferMgr.java:376) 
+01:21:09 DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.RecoveryFileNativeTest$1 handleCalls=0   (BufferMgr.java:728) 
+01:21:09 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - javaFallbackOwnerUsesJavaEvenWhenSourceIsNativeFileBacked ✓	   (AbstractGenericTest.java:121) 
+01:21:09 DEBUG Fri Dec 11 01:21:09 JST 2026
+***** STARTING Test: RecoveryFileNativeTest - overlongParameterNameMatchesJavaException *****   (AbstractGenericTest.java:121) 
+01:21:09 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalBufferFile handleCalls=0 viewReleases=0 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:21:09 DEBUG 	✓ PASSED Test: RecoveryFileNativeTest - overlongParameterNameMatchesJavaException ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

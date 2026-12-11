@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:52:06.136Z" hostname="WZQ" time="7.305">
+  <properties/>
+  <testcase name="testAnalyzerCreatesTableOverUndefinedPointerArray" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="6.039"/>
+  <testcase name="testAnalyzerCreatesTableOverUndefinedArrayDataMinSize" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.153"/>
+  <testcase name="testAnalyzerCreatesTableOverDefaultData" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.146"/>
+  <testcase name="testAnalyzerCreatesTableWithReferenceOverUndefinedArrayData" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.146"/>
+  <testcase name="testAnalyzerCreatesTableWithReferenceMinSize2" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.243"/>
+  <testcase name="testAnalyzerCreatesTableWithReference" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.142"/>
+  <testcase name="testAnalyzerCreatesTableMinSize2" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.14"/>
+  <testcase name="testAnalyzerCreatesTableOverUndefined1Data" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.142"/>
+  <testcase name="testAnalyzerCreatesTableOverUndefined4Data" classname="ghidra.app.plugin.core.disassembler.AddressTableAnalyzerTest" time="0.143"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_664df998-2fb9-4460-b163-f29267d868d4\temp.data
+00:52:07 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:52:07 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_664df998-2fb9-4460-b163-f29267d868d4\temp.data\application.log   (LoggingInitialization.java:56) 
+00:52:07 DEBUG Fri Dec 11 00:52:07 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefinedPointerArray *****   (AbstractGenericTest.java:121) 
+00:52:09 DEBUG Initialize Language 715ms (260ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+00:52:10 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:52:10 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:52:11 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:52:11 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:52:11 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:52:11 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=736 viewReleases=359 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefinedPointerArray ✓	   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG Fri Dec 11 00:52:12 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefinedArrayDataMinSize *****   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=728 viewReleases=355 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefinedArrayDataMinSize ✓	   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG Fri Dec 11 00:52:12 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverDefaultData *****   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=736 viewReleases=359 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverDefaultData ✓	   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG Fri Dec 11 00:52:12 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableWithReferenceOverUndefinedArrayData *****   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=755 viewReleases=368 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableWithReferenceOverUndefinedArrayData ✓	   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG Fri Dec 11 00:52:12 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableWithReferenceMinSize2 *****   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=702 viewReleases=342 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableWithReferenceMinSize2 ✓	   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG Fri Dec 11 00:52:12 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableWithReference *****   (AbstractGenericTest.java:121) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=732 viewReleases=357 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:12 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:13 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableWithReference ✓	   (AbstractGenericTest.java:121) 
+00:52:13 DEBUG Fri Dec 11 00:52:13 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableMinSize2 *****   (AbstractGenericTest.java:121) 
+00:52:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=730 viewReleases=356 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:13 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableMinSize2 ✓	   (AbstractGenericTest.java:121) 
+00:52:13 DEBUG Fri Dec 11 00:52:13 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefined1Data *****   (AbstractGenericTest.java:121) 
+00:52:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=736 viewReleases=359 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:13 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefined1Data ✓	   (AbstractGenericTest.java:121) 
+00:52:13 DEBUG Fri Dec 11 00:52:13 JST 2026
+***** STARTING Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefined4Data *****   (AbstractGenericTest.java:121) 
+00:52:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=736 viewReleases=359 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:13 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:52:13 DEBUG 	✓ PASSED Test: AddressTableAnalyzerTest - testAnalyzerCreatesTableOverUndefined4Data ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

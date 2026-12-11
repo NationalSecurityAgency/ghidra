@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:55:09.200Z" hostname="WZQ" time="12.82">
+  <properties/>
+  <testcase name="testObjectListMacroExpressionParens1" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="11.766"/>
+  <testcase name="testObjectListMacroExpressionParens2" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="0.158"/>
+  <testcase name="testFunctionLikeMacro" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="0.158"/>
+  <testcase name="testObjectLikeMacro" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="0.147"/>
+  <testcase name="testFunctionLikeMacroParens1" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="0.146"/>
+  <testcase name="testFunctionLikeMacroParens2" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="0.144"/>
+  <testcase name="testObjectListMacroExpression" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="0.143"/>
+  <testcase name="testDefinedOnly" classname="ghidra.app.util.bin.format.dwarf.macro.DWARFMacroParsingTests" time="0.144"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_659e631c-b1a3-458b-943b-aa79c0aa9872\temp.data
+00:55:10 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:55:10 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_659e631c-b1a3-458b-943b-aa79c0aa9872\temp.data\application.log   (LoggingInitialization.java:56) 
+00:55:11 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_659e631c-b1a3-458b-943b-aa79c0aa9872\temp.data\preferences   (Preferences.java:122) 
+00:55:13 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+00:55:13 INFO  Searching for classes...   (ClassSearcher.java:447) 
+00:55:14 INFO  Class search complete (1355 ms)   (ClassSearcher.java:135) 
+00:55:14 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:55:15 DEBUG Fri Dec 11 00:55:15 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testObjectListMacroExpressionParens1 *****   (AbstractGenericTest.java:121) 
+00:55:17 DEBUG Initialize Language 836ms (291ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+00:55:19 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:55:19 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:55:19 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:55:19 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:55:19 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:55:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:20 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:20 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testObjectListMacroExpressionParens1 ✓	   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG Fri Dec 11 00:55:21 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testObjectListMacroExpressionParens2 *****   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testObjectListMacroExpressionParens2 ✓	   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG Fri Dec 11 00:55:21 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testFunctionLikeMacro *****   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testFunctionLikeMacro ✓	   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG Fri Dec 11 00:55:21 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testObjectLikeMacro *****   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testObjectLikeMacro ✓	   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG Fri Dec 11 00:55:21 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testFunctionLikeMacroParens1 *****   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testFunctionLikeMacroParens1 ✓	   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG Fri Dec 11 00:55:21 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testFunctionLikeMacroParens2 *****   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testFunctionLikeMacroParens2 ✓	   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG Fri Dec 11 00:55:21 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testObjectListMacroExpression *****   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testObjectListMacroExpression ✓	   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG Fri Dec 11 00:55:21 JST 2026
+***** STARTING Test: DWARFMacroParsingTests - testDefinedOnly *****   (AbstractGenericTest.java:121) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=743 viewReleases=369 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+00:55:22 DEBUG 	✓ PASSED Test: DWARFMacroParsingTests - testDefinedOnly ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

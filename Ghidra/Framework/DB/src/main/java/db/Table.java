@@ -556,8 +556,11 @@ public class Table {
 					DBRecord rec = recIter.next();
 					++actualCount;
 					Field keyField = rec.getKeyField();
+					// Track the maximum key: this comparison was inverted (`> 0`
+					// kept the minimum), so rebuild could never raise a stale-low
+					// stored maximum and getKey() could reissue a live key (DA128).
 					if ((keyField instanceof LongField) &&
-						(maxKey == null || maxKey.compareTo(rec.getKeyField()) > 0)) {
+						(maxKey == null || maxKey.compareTo(rec.getKeyField()) < 0)) {
 						maxKey = (LongField) keyField;
 					}
 					insertedRecord(rec);

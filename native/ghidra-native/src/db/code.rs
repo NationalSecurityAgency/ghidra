@@ -1,4 +1,4 @@
-//! Pure row-body decoders for the LS-2 `code` slice (M1, read-only).
+﻿//! Pure row-body decoders for the LS-2 `code` slice (M1, read-only).
 //!
 //! A body is exactly the `DBRecord.write` byte string for the table schema:
 //! big-endian integers, `STRING`/`BINARY` = `i32 len (-1 = null) | bytes`, and
@@ -118,6 +118,162 @@ pub(crate) fn decode_context(body: &[u8]) -> Result<Option<&[u8]>, ProjectError>
     Ok(text)
 }
 
+/// Write the `Instructions` body: `proto_id` (i32be) followed by `flags`.
+pub(crate) fn encode_instruction(
+    proto: i32,
+    flags: u8,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    if out.len() < 5 {
+        return Err(ProjectError::Malformed("instruction.out"));
+    }
+    out[..4].copy_from_slice(&proto.to_be_bytes());
+    out[4] = flags;
+    Ok(5)
+}
+
+/// Write the `Data` body: `datatype_id` (i64be).
+pub(crate) fn encode_data(datatype: i64, out: &mut [u8]) -> Result<usize, ProjectError> {
+    if out.len() < 8 {
+        return Err(ProjectError::Malformed("data.out"));
+    }
+    out[..8].copy_from_slice(&datatype.to_be_bytes());
+    Ok(8)
+}
+
+/// Field values for one `Comments` row; `None` is a null column, `Some(&[])`
+/// is an empty string. The wire format is the inverse of [`decode_comment`].
+pub(crate) struct CommentBody<'a> {
+    pub eol: Option<&'a [u8]>,
+    pub pre: Option<&'a [u8]>,
+    pub post: Option<&'a [u8]>,
+    pub plate: Option<&'a [u8]>,
+    pub repeatable: Option<&'a [u8]>,
+}
+
+/// Exact body length of a `Comments` row, validating the i32 length prefix.
+pub(crate) fn comment_body_len(fields: &CommentBody<'_>) -> Result<usize, ProjectError> {
+    let mut total = 0usize;
+    for blob in [
+        fields.eol,
+        fields.pre,
+        fields.post,
+        fields.plate,
+        fields.repeatable,
+    ] {
+        total += 4;
+        if let Some(bytes) = blob {
+            i32::try_from(bytes.len()).map_err(|_| ProjectError::Malformed("comment.len"))?;
+            total += bytes.len();
+        }
+    }
+    Ok(total)
+}
+
+/// Write the `Comments` body: five `STRING` fields, `-1` for null.
+pub(crate) fn encode_comment(
+    fields: &CommentBody<'_>,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = comment_body_len(fields)?;
+    if out.len() < need {
+        return Err(ProjectError::Malformed("comment.out"));
+    }
+    let mut at = 0usize;
+    for blob in [
+        fields.eol,
+        fields.pre,
+        fields.post,
+        fields.plate,
+        fields.repeatable,
+    ] {
+        match blob {
+            None => {
+                out[at..at + 4].copy_from_slice(&(-1i32).to_be_bytes());
+                at += 4;
+            }
+            Some(bytes) => {
+                out[at..at + 4].copy_from_slice(&(bytes.len() as i32).to_be_bytes());
+                at += 4;
+                out[at..at + bytes.len()].copy_from_slice(bytes);
+                at += bytes.len();
+            }
+        }
+    }
+    Ok(at)
+}
+
+/// `Prototypes` body length: BINARY bytes, i64be address, one byte boolean.
+pub(crate) fn prototype_body_len(bytes: Option<&[u8]>) -> Result<usize, ProjectError> {
+    let mut total = 4 + 8 + 1;
+    if let Some(b) = bytes {
+        i32::try_from(b.len()).map_err(|_| ProjectError::Malformed("prototype.len"))?;
+        total += b.len();
+    }
+    Ok(total)
+}
+
+/// Write the `Prototypes` body; the inverse of [`decode_prototype`].
+pub(crate) fn encode_prototype(
+    bytes: Option<&[u8]>,
+    address: i64,
+    in_delay_slot: bool,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = prototype_body_len(bytes)?;
+    if out.len() < need {
+        return Err(ProjectError::Malformed("prototype.out"));
+    }
+    let mut at = 0usize;
+    match bytes {
+        None => {
+            out[..4].copy_from_slice(&(-1i32).to_be_bytes());
+            at = 4;
+        }
+        Some(b) => {
+            out[..4].copy_from_slice(&(b.len() as i32).to_be_bytes());
+            out[4..4 + b.len()].copy_from_slice(b);
+            at = 4 + b.len();
+        }
+    }
+    out[at..at + 8].copy_from_slice(&address.to_be_bytes());
+    at += 8;
+    out[at] = u8::from(in_delay_slot);
+    Ok(at + 1)
+}
+
+/// `ContextTable` body length: one STRING field.
+pub(crate) fn context_body_len(text: Option<&[u8]>) -> Result<usize, ProjectError> {
+    let mut total = 4;
+    if let Some(b) = text {
+        i32::try_from(b.len()).map_err(|_| ProjectError::Malformed("context.len"))?;
+        total += b.len();
+    }
+    Ok(total)
+}
+
+/// Write the `ContextTable` body; the inverse of [`decode_context`].
+pub(crate) fn encode_context(
+    text: Option<&[u8]>,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = context_body_len(text)?;
+    if out.len() < need {
+        return Err(ProjectError::Malformed("context.out"));
+    }
+    match text {
+        None => {
+            out[..4].copy_from_slice(&(-1i32).to_be_bytes());
+            Ok(4)
+        }
+        Some(b) => {
+            out[..4].copy_from_slice(&(b.len() as i32).to_be_bytes());
+            out[4..4 + b.len()].copy_from_slice(b);
+            Ok(4 + b.len())
+        }
+    }
+}
+
 pub(crate) struct PageEntry<'a> {
     pub key: i64,
     pub body: &'a [u8],
@@ -153,6 +309,180 @@ pub(crate) fn decode_page_entries(
         return Err(ProjectError::Malformed("page.trailing"));
     }
     Ok(out)
+}
+
+/* ---- code-unit merge starts (LS-2 code-M3-6, DA126) ---- *
+ *
+ * The three start streams of the merged code-unit sequence: instruction
+ * records, defined-data records, and the initialized segments of the
+ * memory projection (DA125). Ranks order ties at one start key:
+ * instruction < data < memory. (Java's legacy two-stream merge picks
+ * data on an instruction/data tie; that tie cannot occur in a valid
+ * listing — a key holds either an instruction or defined data, never
+ * both — so the rank only orders the reachable ties: a defined unit
+ * against the memory segment underneath it.)
+ *
+ * Extents deliberately stay out of this layer: unit lengths come from
+ * Java-side objects (instruction prototypes, data types), so the
+ * address-walk that skips contained addresses remains in Java
+ * (`CodeUnitRecordIterator`). The kernel owns the single ordering
+ * semantics (contract O2); Java owns objects. Resume is stateless:
+ * `(resume_key, resume_rank)` names the last emitted row, and the next
+ * page continues strictly after it.
+ */
+
+/// Merge rank of instruction rows.
+pub(crate) const MERGE_RANK_INST: u8 = 0;
+/// Merge rank of defined-data rows.
+pub(crate) const MERGE_RANK_DATA: u8 = 1;
+/// Merge rank of initialized-memory rows.
+pub(crate) const MERGE_RANK_MEMORY: u8 = 2;
+/// Resume sentinel: no row emitted yet on this scan.
+pub(crate) const MERGE_RESUME_START: u8 = u8::MAX;
+
+/// One merged start row: the unit's start key, its stream rank, and the
+/// stream's payload (`proto_id` / `datatype_id` / packed `perm`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MergeRow {
+    pub key: i64,
+    pub rank: u8,
+    pub ref_id: i64,
+    pub flags: u8,
+}
+
+/// Pick the next row after `(resume_key, resume_rank)` among the three
+/// stream heads. `cands[i]` is stream `i`'s head `(key, rank)` or `None`
+/// when that stream is exhausted within bounds. A head is eligible when
+/// nothing was emitted yet (`resume_rank == MERGE_RESUME_START`), or its
+/// key is past the resume key, or it sits on the resume key with a
+/// higher rank. Returns `(key, rank, stream_index)`.
+pub(crate) fn pick_merge_next(
+    cands: &[(Option<i64>, u8); 3],
+    resume_key: i64,
+    resume_rank: u8,
+) -> Option<(i64, u8, usize)> {
+    let mut best: Option<(i64, u8, usize)> = None;
+    for (index, (key, rank)) in cands.iter().enumerate() {
+        let key = match key {
+            Some(key) => *key,
+            None => continue,
+        };
+        if resume_rank != MERGE_RESUME_START
+            && (key < resume_key || (key == resume_key && *rank <= resume_rank))
+        {
+            continue;
+        }
+        let cand = (key, *rank, index);
+        if best.map_or(true, |b| (cand.0, cand.1) < (b.0, b.1)) {
+            best = Some(cand);
+        }
+    }
+    best
+}
+
+/// Merge three key-sorted start streams into one sorted row list,
+/// clipped to `[lo, hi]` and resuming strictly after
+/// `(resume_key, resume_rank)`. `inst` items are
+/// `(key, proto_id, flags)`, `data` items are `(key, datatype_id)`,
+/// `mem` items are `(key_lo, perm)`. This is the pure reference for the
+/// stateless FFI page function, which probes the same streams by seek
+/// instead of materializing them.
+#[allow(dead_code)] // pure reference for the FFI page function; exercised by tests
+pub(crate) fn merge_starts(
+    inst: &[(i64, i64, u8)],
+    data: &[(i64, i64)],
+    mem: &[(i64, u8)],
+    lo: i64,
+    hi: i64,
+    resume_key: i64,
+    resume_rank: u8,
+) -> Vec<MergeRow> {
+    let heads: [Option<i64>; 3] = [
+        inst.first().map(|row| row.0),
+        data.first().map(|row| row.0),
+        mem.first().map(|row| row.0),
+    ];
+    let mut idx = [0usize; 3];
+    let mut heads = heads;
+    // Skip heads the resume point already passed: eligibility only ever
+    // moves forward, so an ineligible head would otherwise block its
+    // stream forever.
+    if resume_rank != MERGE_RESUME_START {
+        for stream in 0..3 {
+            let rank = [MERGE_RANK_INST, MERGE_RANK_DATA, MERGE_RANK_MEMORY][stream];
+            while let Some(key) = heads[stream] {
+                if key < resume_key || (key == resume_key && rank <= resume_rank) {
+                    idx[stream] += 1;
+                    heads[stream] = nth_key(inst, data, mem, stream, idx[stream]);
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    let (mut cur_key, mut cur_rank) = (resume_key, resume_rank);
+    let mut out = Vec::new();
+    loop {
+        let cands = [
+            (heads[0], MERGE_RANK_INST),
+            (heads[1], MERGE_RANK_DATA),
+            (heads[2], MERGE_RANK_MEMORY),
+        ];
+        let (key, rank, stream) = match pick_merge_next(&cands, cur_key, cur_rank) {
+            Some(picked) => picked,
+            None => break,
+        };
+        if key < lo || key > hi {
+            // Heads are sorted, so a head below `lo` can only be skipped
+            // forward; past `hi` every stream is done.
+            if key > hi {
+                break;
+            }
+            idx[stream] += 1;
+            heads[stream] = nth_key(inst, data, mem, stream, idx[stream]);
+            continue;
+        }
+        let row = match stream {
+            0 => MergeRow {
+                key,
+                rank,
+                ref_id: inst[idx[0]].1,
+                flags: inst[idx[0]].2,
+            },
+            1 => MergeRow {
+                key,
+                rank,
+                ref_id: data[idx[1]].1,
+                flags: 0,
+            },
+            _ => MergeRow {
+                key,
+                rank,
+                ref_id: mem[idx[2]].1 as i64,
+                flags: 0,
+            },
+        };
+        out.push(row);
+        cur_key = key;
+        cur_rank = rank;
+        idx[stream] += 1;
+        heads[stream] = nth_key(inst, data, mem, stream, idx[stream]);
+    }
+    out
+}
+
+fn nth_key(
+    inst: &[(i64, i64, u8)],
+    data: &[(i64, i64)],
+    mem: &[(i64, u8)],
+    stream: usize,
+    index: usize,
+) -> Option<i64> {
+    match stream {
+        0 => inst.get(index).map(|row| row.0),
+        1 => data.get(index).map(|row| row.0),
+        _ => mem.get(index).map(|row| row.0),
+    }
 }
 
 #[cfg(test)]
@@ -274,5 +604,164 @@ mod tests {
         assert_eq!((e[0].key, e[0].body), (10, &[1, 2, 3, 4, 5][..]));
         assert_eq!((e[1].key, e[1].body.len()), (20, 8));
         assert!(decode_page_entries(&page, 3).is_err());
+    }
+
+    // LS-2 code-M3: encoders. The expected bytes are what Java
+    // `db.DBRecord.write` produces for the same schema (big-endian ints,
+    // STRING = i32 len with -1 for null, BOOLEAN = one byte), captured via
+    // the `:DB` golden bodies already used by the decoders above.
+    const INST_BODY: &str = "0000002a40";
+    const INST_BODY_NEG: &str = "ffffffff80";
+    const DATA_BODY: &str = "0000000000001234";
+    const DATA_BODY_NEG: &str = "ffffffffffffffff";
+
+    #[test]
+    fn instruction_encodes_exact_java_bytes() {
+        let mut out = [0u8; 5];
+        assert_eq!(encode_instruction(42, 0x40, &mut out), Ok(5));
+        assert_eq!(out.to_vec(), hex(INST_BODY));
+        assert_eq!(encode_instruction(-1, 0x80, &mut out), Ok(5));
+        assert_eq!(out.to_vec(), hex(INST_BODY_NEG));
+        let mut small = [0u8; 4];
+        assert!(encode_instruction(1, 0, &mut small).is_err());
+    }
+
+    #[test]
+    fn data_encodes_exact_java_bytes() {
+        let mut out = [0u8; 8];
+        assert_eq!(encode_data(0x1234, &mut out), Ok(8));
+        assert_eq!(out.to_vec(), hex(DATA_BODY));
+        assert_eq!(encode_data(-1, &mut out), Ok(8));
+        assert_eq!(out.to_vec(), hex(DATA_BODY_NEG));
+        let mut small = [0u8; 7];
+        assert!(encode_data(1, &mut small).is_err());
+    }
+
+    #[test]
+    fn comment_encodes_the_decoded_golden_back() {
+        let src = CommentBody {
+            eol: None,
+            pre: Some(&[]),
+            post: Some("\u{4e2d}".as_bytes()),
+            plate: Some(&b"a"[..]),
+            repeatable: None,
+        };
+        let mut out = vec![0u8; comment_body_len(&src).unwrap()];
+        assert_eq!(encode_comment(&src, &mut out), Ok(out.len()));
+        assert_eq!(out, hex(COMMENT_BODY));
+    }
+
+    #[test]
+    fn comment_encoding_rejects_a_short_buffer() {
+        let src = CommentBody {
+            eol: Some(b"x"),
+            pre: None,
+            post: None,
+            plate: None,
+            repeatable: None,
+        };
+        let mut out = vec![0u8; comment_body_len(&src).unwrap() - 1];
+        assert!(encode_comment(&src, &mut out).is_err());
+    }
+
+    // LS-2 code-M3-4: `Prototypes` / `ContextTable` encoders, pinned to the
+    // same Java-captured bodies the decoders above use.
+    #[test]
+    fn prototype_encodes_real_java_bytes() {
+        let mut out = [0u8; 15];
+        assert_eq!(
+            encode_prototype(Some(&[0xDE, 0xAD]), 0x1000, true, &mut out),
+            Ok(15)
+        );
+        assert_eq!(out.to_vec(), hex(PROTO_BODY));
+        assert_eq!(encode_prototype(None, 0, false, &mut out), Ok(13));
+        assert_eq!(out[..13].to_vec(), hex(PROTO_NULL_BODY));
+        let mut small = [0u8; 14];
+        assert!(encode_prototype(Some(&[0xDE, 0xAD]), 0, false, &mut small).is_err());
+    }
+
+    #[test]
+    fn context_encodes_real_java_bytes() {
+        let mut out = [0u8; 7];
+        assert_eq!(encode_context(Some(b"abc"), &mut out), Ok(7));
+        assert_eq!(out.to_vec(), hex(CONTEXT_TEXT_BODY));
+        assert_eq!(encode_context(None, &mut out), Ok(4));
+        assert_eq!(out[..4].to_vec(), hex(CONTEXT_NULL_BODY));
+        assert_eq!(encode_context(Some(&[]), &mut out), Ok(4));
+        assert_eq!(out[..4].to_vec(), hex(CONTEXT_EMPTY_BODY));
+        assert_eq!(encode_context(Some("\u{4e2d}".as_bytes()), &mut out), Ok(7));
+        assert_eq!(out.to_vec(), hex(CONTEXT_UTF8_BODY));
+        let mut small = [0u8; 6];
+        assert!(encode_context(Some(b"abc"), &mut small).is_err());
+    }
+
+    // LS-2 code-M3-6 (DA126): pure merge ordering, tie ranks, bounds
+    // clipping and stateless resume. The FFI page function probes the
+    // same streams by seek; `merge_starts` is the materialized reference
+    // both are pinned against.
+    #[test]
+    fn merge_orders_by_key_then_rank() {
+        let inst = [(100, 7, 0x40), (130, 8, 0)];
+        let data = [(100, 55), (120, 56)];
+        let mem = [(100, 5), (110, 1), (130, 2)];
+        let rows = merge_starts(&inst, &data, &mem, 100, 130, 0, MERGE_RESUME_START);
+        let got: Vec<(i64, u8, i64)> = rows.iter().map(|r| (r.key, r.rank, r.ref_id)).collect();
+        assert_eq!(
+            got,
+            [
+                (100, MERGE_RANK_INST, 7),
+                (100, MERGE_RANK_DATA, 55),
+                (100, MERGE_RANK_MEMORY, 5),
+                (110, MERGE_RANK_MEMORY, 1),
+                (120, MERGE_RANK_DATA, 56),
+                (130, MERGE_RANK_INST, 8),
+                (130, MERGE_RANK_MEMORY, 2),
+            ]
+        );
+        assert_eq!(rows[0].flags, 0x40);
+    }
+
+    #[test]
+    fn merge_clips_to_bounds() {
+        let inst = [(90, 1, 0), (100, 2, 0), (140, 3, 0)];
+        let data = [(95, 9)];
+        let mem = [(99, 1), (101, 1)];
+        let rows = merge_starts(&inst, &data, &mem, 100, 130, 0, MERGE_RESUME_START);
+        let got: Vec<(i64, u8)> = rows.iter().map(|r| (r.key, r.rank)).collect();
+        assert_eq!(got, [(100, MERGE_RANK_INST), (101, MERGE_RANK_MEMORY)]);
+    }
+
+    #[test]
+    fn merge_resume_pages_concatenate_to_the_full_sequence() {
+        let inst = [(100, 7, 0), (130, 8, 0)];
+        let data = [(100, 55), (120, 56)];
+        let mem = [(100, 5), (110, 1)];
+        let full = merge_starts(&inst, &data, &mem, 0, 200, 0, MERGE_RESUME_START);
+        // Resume after the (100, DATA) row: inst@100 must stay skipped,
+        // memory@100 must still surface.
+        let rest = merge_starts(&inst, &data, &mem, 0, 200, 100, MERGE_RANK_DATA);
+        assert_eq!(rest, full[2..]);
+        // Resume after everything: empty.
+        let last = full.last().unwrap();
+        assert!(merge_starts(&inst, &data, &mem, 0, 200, last.key, last.rank).is_empty());
+        // Empty streams merge to nothing.
+        assert!(merge_starts(&[], &[], &[], 0, 200, 0, MERGE_RESUME_START).is_empty());
+    }
+
+    #[test]
+    fn pick_next_applies_the_resume_rule() {
+        let cands = [(Some(100), 0), (Some(100), 1), (Some(90), 2)];
+        // From start: smallest (key, rank) wins.
+        assert_eq!(
+            pick_merge_next(&cands, 0, MERGE_RESUME_START),
+            Some((90, 2, 2))
+        );
+        // After (100, INST): the data row on the same key is next.
+        assert_eq!(pick_merge_next(&cands, 100, 0), Some((100, 1, 1)));
+        // After (100, DATA): nothing at 100 is eligible any more.
+        assert_eq!(pick_merge_next(&cands, 100, 1), None);
+        // Exhausted streams never win.
+        let none = [(None, 0), (None, 1), (None, 2)];
+        assert_eq!(pick_merge_next(&none, 0, MERGE_RESUME_START), None);
     }
 }

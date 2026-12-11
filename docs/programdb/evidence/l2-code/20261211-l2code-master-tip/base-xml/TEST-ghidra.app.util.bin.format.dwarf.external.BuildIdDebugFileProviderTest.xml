@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.util.bin.format.dwarf.external.BuildIdDebugFileProviderTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:54:54.163Z" hostname="WZQ" time="0.907">
+  <properties/>
+  <testcase name="testGet" classname="ghidra.app.util.bin.format.dwarf.external.BuildIdDebugFileProviderTest" time="0.899"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_345bad72-d47d-4dea-b7ac-383357fc4a2d\temp.data
+00:54:54 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:54:54 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_345bad72-d47d-4dea-b7ac-383357fc4a2d\temp.data\application.log   (LoggingInitialization.java:56) 
+00:54:54 DEBUG Fri Dec 11 00:54:54 JST 2026
+***** STARTING Test: BuildIdDebugFileProviderTest - testGet *****   (AbstractGenericTest.java:121) 
+00:54:55 DEBUG 	✓ PASSED Test: BuildIdDebugFileProviderTest - testGet ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

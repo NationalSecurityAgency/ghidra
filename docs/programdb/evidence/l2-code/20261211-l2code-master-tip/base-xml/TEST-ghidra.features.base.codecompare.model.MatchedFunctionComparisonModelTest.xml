@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:57:24.881Z" hostname="WZQ" time="12.179">
+  <properties/>
+  <testcase name="testModelListenerActiveFunctionDidNotChanged" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="9.371"/>
+  <testcase name="testModelListenerDataChangedWhenFunctionAdded" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.272"/>
+  <testcase name="testLeftSideModelListenerActiveFunctionChanged" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.163"/>
+  <testcase name="testDeleteSingleTargetFromActive" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.177"/>
+  <testcase name="testDeleteSingleTargetDeletesSourceAsWell" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.158"/>
+  <testcase name="testPairOfFunctions" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.148"/>
+  <testcase name="testDeleteTargetFunctionActive" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.15"/>
+  <testcase name="testMultipleFunctions" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.146"/>
+  <testcase name="testModelListenerDataChangedWhenNonContainingFunctionRemoved" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.159"/>
+  <testcase name="testDeleteSourceFunctionActive" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.154"/>
+  <testcase name="testAddToExistingMatch" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.149"/>
+  <testcase name="testDeleteFunctionsForDestinationProgram" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.162"/>
+  <testcase name="testDeleteFunctionsForSourceProgram" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.145"/>
+  <testcase name="testModelListenerDataChangedWhenFunctionRemoved" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.149"/>
+  <testcase name="testDeleteSourceFunctionNonActive" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.163"/>
+  <testcase name="testAddTotallyNewMatch" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.158"/>
+  <testcase name="testRightSideModelListenerActiveFunctionChanged" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.156"/>
+  <testcase name="testSetNoFunctions" classname="ghidra.features.base.codecompare.model.MatchedFunctionComparisonModelTest" time="0.181"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f475b1ec-db44-473c-9a0b-49fb090af738\temp.data
+00:57:25 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:57:25 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f475b1ec-db44-473c-9a0b-49fb090af738\temp.data\application.log   (LoggingInitialization.java:56) 
+00:57:26 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_f475b1ec-db44-473c-9a0b-49fb090af738\temp.data\preferences   (Preferences.java:122) 
+00:57:26 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+00:57:26 INFO  Searching for classes...   (ClassSearcher.java:447) 
+00:57:28 INFO  Class search complete (1328 ms)   (ClassSearcher.java:135) 
+00:57:28 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:57:29 DEBUG Fri Dec 11 00:57:29 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testModelListenerActiveFunctionDidNotChanged *****   (AbstractGenericTest.java:121) 
+00:57:30 DEBUG Initialize Language 180ms (55ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+00:57:32 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:57:32 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:57:32 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:57:32 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:57:33 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:57:34 DEBUG Initialize Language 21ms (4ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy64_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy64_be.sla   (SleighLanguage.java:239) 
+00:57:34 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testModelListenerActiveFunctionDidNotChanged ✓	   (AbstractGenericTest.java:121) 
+00:57:34 DEBUG Fri Dec 11 00:57:34 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionAdded *****   (AbstractGenericTest.java:121) 
+00:57:34 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionAdded ✓	   (AbstractGenericTest.java:121) 
+00:57:34 DEBUG Fri Dec 11 00:57:34 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testLeftSideModelListenerActiveFunctionChanged *****   (AbstractGenericTest.java:121) 
+00:57:34 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testLeftSideModelListenerActiveFunctionChanged ✓	   (AbstractGenericTest.java:121) 
+00:57:34 DEBUG Fri Dec 11 00:57:34 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testDeleteSingleTargetFromActive *****   (AbstractGenericTest.java:121) 
+00:57:34 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testDeleteSingleTargetFromActive ✓	   (AbstractGenericTest.java:121) 
+00:57:34 DEBUG Fri Dec 11 00:57:34 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testDeleteSingleTargetDeletesSourceAsWell *****   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testDeleteSingleTargetDeletesSourceAsWell ✓	   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG Fri Dec 11 00:57:35 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testPairOfFunctions *****   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testPairOfFunctions ✓	   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG Fri Dec 11 00:57:35 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testDeleteTargetFunctionActive *****   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testDeleteTargetFunctionActive ✓	   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG Fri Dec 11 00:57:35 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testMultipleFunctions *****   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testMultipleFunctions ✓	   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG Fri Dec 11 00:57:35 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testModelListenerDataChangedWhenNonContainingFunctionRemoved *****   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testModelListenerDataChangedWhenNonContainingFunctionRemoved ✓	   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG Fri Dec 11 00:57:35 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testDeleteSourceFunctionActive *****   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testDeleteSourceFunctionActive ✓	   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG Fri Dec 11 00:57:35 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testAddToExistingMatch *****   (AbstractGenericTest.java:121) 
+00:57:35 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testAddToExistingMatch ✓	   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG Fri Dec 11 00:57:36 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testDeleteFunctionsForDestinationProgram *****   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testDeleteFunctionsForDestinationProgram ✓	   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG Fri Dec 11 00:57:36 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testDeleteFunctionsForSourceProgram *****   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testDeleteFunctionsForSourceProgram ✓	   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG Fri Dec 11 00:57:36 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionRemoved *****   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testModelListenerDataChangedWhenFunctionRemoved ✓	   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG Fri Dec 11 00:57:36 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testDeleteSourceFunctionNonActive *****   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testDeleteSourceFunctionNonActive ✓	   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG Fri Dec 11 00:57:36 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testAddTotallyNewMatch *****   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testAddTotallyNewMatch ✓	   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG Fri Dec 11 00:57:36 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testRightSideModelListenerActiveFunctionChanged *****   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testRightSideModelListenerActiveFunctionChanged ✓	   (AbstractGenericTest.java:121) 
+00:57:36 DEBUG Fri Dec 11 00:57:36 JST 2026
+***** STARTING Test: MatchedFunctionComparisonModelTest - testSetNoFunctions *****   (AbstractGenericTest.java:121) 
+00:57:37 DEBUG 	✓ PASSED Test: MatchedFunctionComparisonModelTest - testSetNoFunctions ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

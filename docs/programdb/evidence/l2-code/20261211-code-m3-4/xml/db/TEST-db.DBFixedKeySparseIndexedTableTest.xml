@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBFixedKeySparseIndexedTableTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T18:06:20.714Z" hostname="WZQ" time="1.931">
+  <properties/>
+  <testcase name="testEmptyFixedKeyIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="1.377"/>
+  <testcase name="testFixedKeySparseIndexFieldIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="0.141"/>
+  <testcase name="testFixedKeyIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="0.138"/>
+  <testcase name="testFixedKeySparseIndexIterator" classname="db.DBFixedKeySparseIndexedTableTest" time="0.133"/>
+  <testcase name="testFixedKeySparseIndex" classname="db.DBFixedKeySparseIndexedTableTest" time="0.133"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_97d60166-3103-425a-9b22-3197b8eb1e93\temp.data
+03:06:21 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+03:06:21 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\qiang-ghidra\test_97d60166-3103-425a-9b22-3197b8eb1e93\temp.data\application.log   (LoggingInitialization.java:56) 
+03:06:21 DEBUG Fri Dec 11 03:06:21 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testEmptyFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+03:06:21 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+03:06:21 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+03:06:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=63 viewReleases=29 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:21 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=18 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testEmptyFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG Fri Dec 11 03:06:22 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexFieldIterator *****   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127 viewReleases=62 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=66 viewReleases=33 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexFieldIterator ✓	   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG Fri Dec 11 03:06:22 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeyIterator *****   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127 viewReleases=62 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=38 viewReleases=19 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeyIterator ✓	   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG Fri Dec 11 03:06:22 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexIterator *****   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=127 viewReleases=62 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=19 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=63 viewReleases=29 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=9 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=33 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=127 viewReleases=62 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127 viewReleases=62 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=138 viewReleases=69 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndexIterator ✓	   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG Fri Dec 11 03:06:22 JST 2026
+***** STARTING Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndex *****   (AbstractGenericTest.java:121) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=127 viewReleases=62 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=164 viewReleases=82 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+03:06:22 DEBUG 	✓ PASSED Test: DBFixedKeySparseIndexedTableTest - testFixedKeySparseIndex ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

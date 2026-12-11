@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.features.base.memsearch.bytesequence.ByteArrayByteSequenceTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:57:39.385Z" hostname="WZQ" time="0.024">
+  <properties/>
+  <testcase name="testExtendedByteSeqeunce" classname="ghidra.features.base.memsearch.bytesequence.ByteArrayByteSequenceTest" time="0.01"/>
+  <testcase name="testSimpleByteSeqeunce" classname="ghidra.features.base.memsearch.bytesequence.ByteArrayByteSequenceTest" time="0.001"/>
+  <testcase name="testSimpleGetAvailableBytes" classname="ghidra.features.base.memsearch.bytesequence.ByteArrayByteSequenceTest" time="0.0"/>
+  <testcase name="testExtendedGetAvailableBytes" classname="ghidra.features.base.memsearch.bytesequence.ByteArrayByteSequenceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

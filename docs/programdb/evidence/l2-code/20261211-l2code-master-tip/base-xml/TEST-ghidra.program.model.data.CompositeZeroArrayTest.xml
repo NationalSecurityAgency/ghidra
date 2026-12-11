@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.data.CompositeZeroArrayTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:02:14.398Z" hostname="WZQ" time="3.027">
+  <properties/>
+  <testcase name="testStructureZeroArrayS1" classname="ghidra.program.model.data.CompositeZeroArrayTest" time="2.251"/>
+  <testcase name="testStructureZeroArrayS2" classname="ghidra.program.model.data.CompositeZeroArrayTest" time="0.166"/>
+  <testcase name="testStructureZeroArrayS3" classname="ghidra.program.model.data.CompositeZeroArrayTest" time="0.153"/>
+  <testcase name="testStructureZeroArrayU1" classname="ghidra.program.model.data.CompositeZeroArrayTest" time="0.152"/>
+  <testcase name="testStructureZeroArrayU2" classname="ghidra.program.model.data.CompositeZeroArrayTest" time="0.147"/>
+  <testcase name="testStructureZeroArrayU3" classname="ghidra.program.model.data.CompositeZeroArrayTest" time="0.147"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_7d6f45b6-1621-4cf7-a621-c687ef9281e4\temp.data
+01:02:15 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:02:15 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_7d6f45b6-1621-4cf7-a621-c687ef9281e4\temp.data\application.log   (LoggingInitialization.java:56) 
+01:02:15 DEBUG Fri Dec 11 01:02:15 JST 2026
+***** STARTING Test: CompositeZeroArrayTest - testStructureZeroArrayS1 *****   (AbstractGenericTest.java:121) 
+01:02:15 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:02:15 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:02:15 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+01:02:16 INFO  Parsing data types from ghidra/app/util/cparser/zeroarray.h   (AbstractCompositeTest.java:53) 
+01:02:16 DEBUG 	✓ PASSED Test: CompositeZeroArrayTest - testStructureZeroArrayS1 ✓	   (AbstractGenericTest.java:121) 
+01:02:16 DEBUG Fri Dec 11 01:02:16 JST 2026
+***** STARTING Test: CompositeZeroArrayTest - testStructureZeroArrayS2 *****   (AbstractGenericTest.java:121) 
+01:02:16 DEBUG 	✓ PASSED Test: CompositeZeroArrayTest - testStructureZeroArrayS2 ✓	   (AbstractGenericTest.java:121) 
+01:02:16 DEBUG Fri Dec 11 01:02:16 JST 2026
+***** STARTING Test: CompositeZeroArrayTest - testStructureZeroArrayS3 *****   (AbstractGenericTest.java:121) 
+01:02:16 DEBUG 	✓ PASSED Test: CompositeZeroArrayTest - testStructureZeroArrayS3 ✓	   (AbstractGenericTest.java:121) 
+01:02:17 DEBUG Fri Dec 11 01:02:17 JST 2026
+***** STARTING Test: CompositeZeroArrayTest - testStructureZeroArrayU1 *****   (AbstractGenericTest.java:121) 
+01:02:17 DEBUG 	✓ PASSED Test: CompositeZeroArrayTest - testStructureZeroArrayU1 ✓	   (AbstractGenericTest.java:121) 
+01:02:17 DEBUG Fri Dec 11 01:02:17 JST 2026
+***** STARTING Test: CompositeZeroArrayTest - testStructureZeroArrayU2 *****   (AbstractGenericTest.java:121) 
+01:02:17 DEBUG 	✓ PASSED Test: CompositeZeroArrayTest - testStructureZeroArrayU2 ✓	   (AbstractGenericTest.java:121) 
+01:02:17 DEBUG Fri Dec 11 01:02:17 JST 2026
+***** STARTING Test: CompositeZeroArrayTest - testStructureZeroArrayU3 *****   (AbstractGenericTest.java:121) 
+01:02:17 DEBUG 	✓ PASSED Test: CompositeZeroArrayTest - testStructureZeroArrayU3 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

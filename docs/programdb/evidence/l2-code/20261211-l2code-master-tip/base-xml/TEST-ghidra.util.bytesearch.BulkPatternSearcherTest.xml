@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.bytesearch.BulkPatternSearcherTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:05:06.038Z" hostname="WZQ" time="0.046">
+  <properties/>
+  <testcase name="testPreSequencePatterns_patternStartsInPre_effectivelyStartInPre" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.013"/>
+  <testcase name="testMatchWithIteratorAndBufferLimit" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.003"/>
+  <testcase name="testPreSequencePatterns_patternStartsInMainEndsInPost" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.001"/>
+  <testcase name="testInputStream" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.006"/>
+  <testcase name="testInputStreamWithMaxReadSet" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.002"/>
+  <testcase name="testByteSequenceStartsInMainEndsInPost" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.001"/>
+  <testcase name="testStatesFullyDedup" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.002"/>
+  <testcase name="testPreSequencePattern_patternStartsInMain_effectStartInPost" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.0"/>
+  <testcase name="testMatchWithIntoListWithBufferLimit" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.001"/>
+  <testcase name="testMatchWithIntoList" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.0"/>
+  <testcase name="testInputStreamWithMatchThatSpansBuffer" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.001"/>
+  <testcase name="testMatchWithIterator" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.0"/>
+  <testcase name="testDittedPattern" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.002"/>
+  <testcase name="testPreSequencePatterns_patternStartInPre_effectivelyStartsInMain" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.001"/>
+  <testcase name="testSearchBeginningOnly" classname="ghidra.util.bytesearch.BulkPatternSearcherTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

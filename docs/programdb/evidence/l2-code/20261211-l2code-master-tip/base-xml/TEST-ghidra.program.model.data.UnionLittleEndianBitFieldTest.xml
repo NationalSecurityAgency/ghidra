@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.model.data.UnionLittleEndianBitFieldTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:04:10.251Z" hostname="WZQ" time="2.802">
+  <properties/>
+  <testcase name="testUnionBitFieldsU1p1z" classname="ghidra.program.model.data.UnionLittleEndianBitFieldTest" time="2.192"/>
+  <testcase name="testUnionBitFieldsU1z" classname="ghidra.program.model.data.UnionLittleEndianBitFieldTest" time="0.156"/>
+  <testcase name="testUnionBitFieldsU1p1" classname="ghidra.program.model.data.UnionLittleEndianBitFieldTest" time="0.15"/>
+  <testcase name="testUnionBitFieldsU1p2" classname="ghidra.program.model.data.UnionLittleEndianBitFieldTest" time="0.151"/>
+  <testcase name="testUnionBitFieldsU1" classname="ghidra.program.model.data.UnionLittleEndianBitFieldTest" time="0.144"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_ba79e888-8f96-4f8a-b8f4-d4d1d1e2733c\temp.data
+01:04:11 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:04:11 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_ba79e888-8f96-4f8a-b8f4-d4d1d1e2733c\temp.data\application.log   (LoggingInitialization.java:56) 
+01:04:11 DEBUG Fri Dec 11 01:04:11 JST 2026
+***** STARTING Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1p1z *****   (AbstractGenericTest.java:121) 
+01:04:11 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:04:11 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:04:11 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+01:04:11 INFO  Parsing data types from ghidra/app/util/cparser/bitfields.h   (AbstractCompositeTest.java:53) 
+01:04:12 DEBUG 	✓ PASSED Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1p1z ✓	   (AbstractGenericTest.java:121) 
+01:04:12 DEBUG Fri Dec 11 01:04:12 JST 2026
+***** STARTING Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1z *****   (AbstractGenericTest.java:121) 
+01:04:12 DEBUG 	✓ PASSED Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1z ✓	   (AbstractGenericTest.java:121) 
+01:04:12 DEBUG Fri Dec 11 01:04:12 JST 2026
+***** STARTING Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1p1 *****   (AbstractGenericTest.java:121) 
+01:04:12 DEBUG 	✓ PASSED Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1p1 ✓	   (AbstractGenericTest.java:121) 
+01:04:12 DEBUG Fri Dec 11 01:04:12 JST 2026
+***** STARTING Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1p2 *****   (AbstractGenericTest.java:121) 
+01:04:12 DEBUG 	✓ PASSED Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1p2 ✓	   (AbstractGenericTest.java:121) 
+01:04:12 DEBUG Fri Dec 11 01:04:12 JST 2026
+***** STARTING Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1 *****   (AbstractGenericTest.java:121) 
+01:04:13 DEBUG 	✓ PASSED Test: UnionLittleEndianBitFieldTest - testUnionBitFieldsU1 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

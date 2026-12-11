@@ -23,6 +23,7 @@ import java.util.Iterator;
 import java.util.List;
 
 import db.NativeCodeView;
+import db.NativeMemoryView;
 import db.Table;
 import ghidra.program.database.map.AddressMap;
 import ghidra.program.model.address.*;
@@ -174,6 +175,84 @@ final class NativeCodeAdapter {
 
 	long nativeIterationRows() {
 		return nativeIterationRows;
+	}
+
+	/* ==================== code-unit merge starts (DA126) ==================== */
+
+	/** Merge row kind: an instruction record start. */
+	static final int MERGE_KIND_INST = 0;
+	/** Merge row kind: a defined-data record start. */
+	static final int MERGE_KIND_DATA = 1;
+	/** Merge row kind: an initialized-projection segment start. */
+	static final int MERGE_KIND_MEMORY = 2;
+
+	/**
+	 * One merged code-unit start row as the code package consumes it: the
+	 * row's long key plus its stream kind. Payloads (proto/datatype ids)
+	 * stay behind the adapter boundary; object construction goes through
+	 * the cache exactly as the record iterators do it today.
+	 */
+	record MergedRow(long key, int kind) {
+	}
+
+	/**
+	 * The merged start sequence over {@code [loKey, hiKey]} (DA126):
+	 * instructions, defined data and initialized-projection segments in
+	 * the kernel's single ordering, fetched page by page under one
+	 * projection generation reading. Any failure -- the projection moved
+	 * mid-fetch, a kernel refusal -- returns {@code null} and the caller
+	 * keeps the whole Java merge path; a torn mix is never returned.
+	 * @param loKey inclusive lower key bound
+	 * @param hiKey inclusive upper key bound
+	 * @param bm native buffer-manager handle for the projection, or 0 for
+	 *   table streams only
+	 * @return the merged rows, or {@code null} when the merge is unusable
+	 */
+	List<MergedRow> mergedUnitRows(long loKey, long hiKey, long bm) {
+		long expectedGen;
+		if (bm == 0) {
+			expectedGen = -1L; // u64::MAX on the wire: skip the check
+		}
+		else {
+			NativeMemoryView memView = NativeMemoryView.tryLoad();
+			if (memView == null) {
+				return null;
+			}
+			expectedGen = memView.initializedGeneration(bm);
+			if (expectedGen < 0) {
+				return null;
+			}
+		}
+		List<MergedRow> all = new ArrayList<>();
+		long resumeKey = loKey;
+		int resumeRank = NativeCodeView.UNIT_RESUME_START;
+		try {
+			while (true) {
+				NativeCodeView.MergePage page = view.unitMergePage(bm, loKey, hiKey,
+					resumeKey, resumeRank, expectedGen, BATCH);
+				++nativeIterationBatches;
+				nativeIterationRows += page.rows().size();
+				for (NativeCodeView.UnitRow row : page.rows()) {
+					all.add(new MergedRow(row.key(), row.kind()));
+				}
+				if (!page.hasMore()) {
+					break;
+				}
+				if (page.rows().isEmpty()) {
+					Msg.debug(NativeCodeAdapter.class,
+						"merge page made no progress; keeping the Java path");
+					return null;
+				}
+				resumeKey = page.nextKey();
+				resumeRank = page.nextRank();
+			}
+		}
+		catch (IOException | RuntimeException e) {
+			Msg.debug(NativeCodeAdapter.class,
+				"unit merge fetch failed, keeping the Java path: " + e);
+			return null;
+		}
+		return all;
 	}
 
 	/* ==================== instructions ==================== */

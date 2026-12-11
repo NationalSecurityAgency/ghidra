@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.util.bytesearch.ProgramMemorySearcherTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:05:18.236Z" hostname="WZQ" time="8.21">
+  <properties/>
+  <testcase name="testPreSequencePattern" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="7.18"/>
+  <testcase name="testPreSequencePattern_primaryStartsBeforeRange" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="0.148"/>
+  <testcase name="testPreSequencePattern_preStartsBeforeRange" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="0.145"/>
+  <testcase name="testMatchInAddressSet" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="0.143"/>
+  <testcase name="testMatchesDontSpanBlocks" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="0.144"/>
+  <testcase name="testBigBlock" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="0.152"/>
+  <testcase name="testMatchStartsOutsideRange" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="0.144"/>
+  <testcase name="testMatchStartsInRangeAndExtendsOut" classname="ghidra.util.bytesearch.ProgramMemorySearcherTest" time="0.144"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d882ad47-90b7-4f0e-a4b0-f6b58faad5d7\temp.data
+01:05:19 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:05:19 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d882ad47-90b7-4f0e-a4b0-f6b58faad5d7\temp.data\application.log   (LoggingInitialization.java:56) 
+01:05:19 DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+01:05:19 INFO  Searching for classes...   (ClassSearcher.java:447) 
+01:05:19 INFO  Loading user preferences: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_d882ad47-90b7-4f0e-a4b0-f6b58faad5d7\temp.data\preferences   (Preferences.java:122) 
+01:05:20 INFO  Class search complete (1264 ms)   (ClassSearcher.java:135) 
+01:05:20 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:05:21 DEBUG Fri Dec 11 01:05:21 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testPreSequencePattern *****   (AbstractGenericTest.java:121) 
+01:05:23 DEBUG Initialize Language 170ms (47ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+01:05:24 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:05:24 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+01:05:24 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+01:05:24 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+01:05:25 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+01:05:25 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testPreSequencePattern ✓	   (AbstractGenericTest.java:121) 
+01:05:25 DEBUG Fri Dec 11 01:05:25 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testPreSequencePattern_primaryStartsBeforeRange *****   (AbstractGenericTest.java:121) 
+01:05:25 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testPreSequencePattern_primaryStartsBeforeRange ✓	   (AbstractGenericTest.java:121) 
+01:05:25 DEBUG Fri Dec 11 01:05:25 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testPreSequencePattern_preStartsBeforeRange *****   (AbstractGenericTest.java:121) 
+01:05:25 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testPreSequencePattern_preStartsBeforeRange ✓	   (AbstractGenericTest.java:121) 
+01:05:25 DEBUG Fri Dec 11 01:05:25 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testMatchInAddressSet *****   (AbstractGenericTest.java:121) 
+01:05:25 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testMatchInAddressSet ✓	   (AbstractGenericTest.java:121) 
+01:05:25 DEBUG Fri Dec 11 01:05:25 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testMatchesDontSpanBlocks *****   (AbstractGenericTest.java:121) 
+01:05:26 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testMatchesDontSpanBlocks ✓	   (AbstractGenericTest.java:121) 
+01:05:26 DEBUG Fri Dec 11 01:05:26 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testBigBlock *****   (AbstractGenericTest.java:121) 
+01:05:26 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testBigBlock ✓	   (AbstractGenericTest.java:121) 
+01:05:26 DEBUG Fri Dec 11 01:05:26 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testMatchStartsOutsideRange *****   (AbstractGenericTest.java:121) 
+01:05:26 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testMatchStartsOutsideRange ✓	   (AbstractGenericTest.java:121) 
+01:05:26 DEBUG Fri Dec 11 01:05:26 JST 2026
+***** STARTING Test: ProgramMemorySearcherTest - testMatchStartsInRangeAndExtendsOut *****   (AbstractGenericTest.java:121) 
+01:05:26 DEBUG 	✓ PASSED Test: ProgramMemorySearcherTest - testMatchStartsInRangeAndExtendsOut ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="db.DBRecordCodecTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-12-10T18:08:04.291Z" hostname="WZQ" time="0.096">
+  <properties/>
+  <testcase name="testEncodeRejectsNullAndShortCallerBuffer" classname="db.DBRecordCodecTest" time="0.044"/>
+  <testcase name="testBinaryCodedFieldOpaque" classname="db.DBRecordCodecTest" time="0.008"/>
+  <testcase name="testFieldKeyUnsupported" classname="db.DBRecordCodecTest" time="0.0"/>
+  <testcase name="testSparseRoundtrip" classname="db.DBRecordCodecTest" time="0.001"/>
+  <testcase name="testSparse128Unsupported" classname="db.DBRecordCodecTest" time="0.002"/>
+  <testcase name="testEncodeIntoCallerBufferReturnsExactLength" classname="db.DBRecordCodecTest" time="0.002"/>
+  <testcase name="testNullVsEmptyStringAndBinary" classname="db.DBRecordCodecTest" time="0.0"/>
+  <testcase name="testTruncatedBodyRejected" classname="db.DBRecordCodecTest" time="0.005"/>
+  <testcase name="testDirtyCleared" classname="db.DBRecordCodecTest" time="0.0"/>
+  <testcase name="testDecodeSliceRejectsNullAndInvalidRanges" classname="db.DBRecordCodecTest" time="0.004"/>
+  <testcase name="testAllFieldTypesRoundtrip" classname="db.DBRecordCodecTest" time="0.0"/>
+  <testcase name="testDecodeFromNativeSegmentMatchesArrayDecode" classname="db.DBRecordCodecTest" time="0.014"/>
+  <testcase name="testBodyMatchesRecordWrite" classname="db.DBRecordCodecTest" time="0.0"/>
+  <testcase name="testUnknownFieldTypeUnsupported" classname="db.DBRecordCodecTest" time="0.003"/>
+  <testcase name="testDecodeSliceHonorsOffsetAndLength" classname="db.DBRecordCodecTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

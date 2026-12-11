@@ -277,6 +277,33 @@ pub struct MemStore {
     pub file_bytes_hits: u64,
     pub owned: HashMap<i32, BTreeSet<i32>>,
     pub unavailable: HashMap<i32, BTreeSet<i32>>,
+    /// Monotonic counter bumped by every mirror mutation (attach, reload,
+    /// detach of an attached block, and the initialized-projection pushes
+    /// below). The initialized-projection reader compares it across a
+    /// count/fetch pair and retries when it moved, the same pattern the
+    /// table engine's `view_epoch` uses for `gn_table_mod_count` (DA114).
+    pub generation: u64,
+    /// Per-block address facts for the initialized projection (DA123 route C):
+    /// the space and base offset Java pushes with `gn_mem_set_block_addr`.
+    pub block_addr: HashMap<i32, BlockAddrInfo>,
+    /// Per-block opaque long-key ranges, one `(key_lo, key_hi)` pair per
+    /// sub-block entry, aligned with the image's block-offset order. Java
+    /// computes them with its single `AddressMapDB` implementation; the
+    /// kernel only stores, sorts and compares them, never derives a key.
+    /// Cleared whenever `put_image`/`detach` replaces or drops the image, so
+    /// a block whose keys were not re-pushed is absent from the projection
+    /// rather than served with stale ranges.
+    pub span_keys: HashMap<i32, Vec<(i64, i64)>>,
+}
+
+/// Address facts of one block for [`gn_mem_initialized_iter`]: which space
+/// the block lives in, the space offset of its first byte, and its
+/// permissions packed as `read=1 | write=2 | execute=4`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockAddrInfo {
+    pub space_id: u32,
+    pub base_offset: i64,
+    pub perm: u8,
 }
 
 /// The stores, one per live manager handle (keyed by the whole `u64` handle).
@@ -559,6 +586,13 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
             store.owned.insert(block_id, owned);
         }
         store.images.insert(block_id, image);
+        // The replaced image invalidates any previously pushed projection
+        // facts for this block (DA123): Java re-pushes them after a
+        // successful attach/reload, and until it does the block is simply
+        // absent from `gn_mem_initialized_iter`.
+        store.block_addr.remove(&block_id);
+        store.span_keys.remove(&block_id);
+        store.generation = store.generation.wrapping_add(1);
         previous
     };
     // Outside the registry lock: `release_chains` takes the manager.
@@ -619,7 +653,12 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
             let mut registry = stores();
             match registry.get_mut(&bm) {
                 Some(store) => {
-                    store.images.remove(&block_id);
+                    let had_image = store.images.remove(&block_id).is_some();
+                    store.block_addr.remove(&block_id);
+                    store.span_keys.remove(&block_id);
+                    if had_image {
+                        store.generation = store.generation.wrapping_add(1);
+                    }
                     store.unavailable.remove(&block_id);
                     store.owned.remove(&block_id).unwrap_or_default()
                 }
@@ -1077,6 +1116,276 @@ pub extern "C" fn gn_mem_file_bytes_hits(bm: u64) -> u64 {
 }
 
 /* ------------------------------------------------------------------ *
+ * Initialized-address projection (LS-2 code-M3-6, DA123 route C)
+ * ------------------------------------------------------------------ *
+ *
+ * The mirror above knows spans; it does not know addresses. These exports
+ * add the address facts Java pushes alongside the image — per block a
+ * space id, a base offset and permissions, per span an opaque long-key
+ * range computed by Java's single `AddressMapDB` implementation — and
+ * serve the initialized spans (Buffer and FileBytes kinds, the same two
+ * the read path serves) as key-sorted segments. The kernel never derives,
+ * decodes or does arithmetic on a key: it stores, sorts and compares the
+ * longs Java handed it. That boundary is the DA123 settlement of the
+ * DA122 conflict; `gn_mem_key_*` does not exist and must not be added
+ * here.
+ */
+
+/// One span's opaque long-key range `[key_lo, key_hi)` as Java computed it
+/// (`AddressMapDB.getKey` of the first and last byte, hi exclusive). 16
+/// bytes, 8-byte aligned; `NativeMemoryView` asserts the same arithmetic.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnMemSpanKey {
+    pub key_lo: i64,
+    pub key_hi: i64,
+}
+
+/// One initialized segment served by [`gn_mem_initialized_iter`]: the span's
+/// key range, its space-offset range (`base_offset + block_offset`, plain
+/// offset addition, no key arithmetic), and the block it came from.
+/// 48 bytes: four `i64` fields, then `space_id` at 32, `perm` at 36,
+/// `block_id` at 40.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnMemInitSeg {
+    pub key_lo: i64,
+    pub key_hi: i64,
+    pub off_lo: i64,
+    pub off_hi: i64,
+    pub space_id: u32,
+    pub perm: u8,
+    pub _pad: [u8; 3],
+    pub block_id: i32,
+}
+
+/// Push the address facts of one attached block: its space id, the space
+/// offset of its first byte and its permissions (`read=1 | write=2 |
+/// execute=4`, so `perm > 7` is illegal). Re-pushable; the last push wins.
+/// The block must currently hold an image — facts for a block with no
+/// image are refused (`-2`) rather than stored against a future attach,
+/// whose `put_image` would clear them anyway.
+#[no_mangle]
+pub extern "C" fn gn_mem_set_block_addr(
+    bm: u64,
+    block_id: i32,
+    space_id: u32,
+    base_offset: i64,
+    perm: u32,
+) -> i32 {
+    ffi_body!({
+        if let Err(code) = check_handle(bm) {
+            return code;
+        }
+        if perm > 7 {
+            return illegal_arg("perm packs read/write/execute bits only (0..=7)");
+        }
+        if base_offset < 0 {
+            return illegal_arg("negative block base offset");
+        }
+        let mut registry = stores();
+        let store = match registry.get_mut(&bm) {
+            Some(store) => store,
+            None => return illegal_arg("block not attached"),
+        };
+        if !store.images.contains_key(&block_id) {
+            return illegal_arg("block not attached");
+        }
+        store.block_addr.insert(
+            block_id,
+            BlockAddrInfo {
+                space_id,
+                base_offset,
+                perm: perm as u8,
+            },
+        );
+        store.generation = store.generation.wrapping_add(1);
+        GN_OK
+    })
+}
+
+/// Push one block's per-span key ranges: `keys[0..count]` aligned with the
+/// image's sub-blocks in block-offset order (the order Java attached them
+/// in — Java builds that order, the kernel validated it into the image).
+/// `count` must equal the image's entry count, every range must be
+/// non-empty (`key_hi > key_lo`); anything else is `-2` and stores nothing.
+#[no_mangle]
+pub extern "C" fn gn_mem_set_span_keys(
+    bm: u64,
+    block_id: i32,
+    keys: *const GnMemSpanKey,
+    count: u32,
+) -> i32 {
+    ffi_body!({
+        if let Err(code) = check_handle(bm) {
+            return code;
+        }
+        if count > 0 && keys.is_null() {
+            return illegal_arg("null span-key array");
+        }
+        if count > 0 && keys as usize % std::mem::align_of::<GnMemSpanKey>() != 0 {
+            return illegal_arg("misaligned span-key array");
+        }
+        let raw: Vec<GnMemSpanKey> = if count == 0 {
+            Vec::new()
+        } else {
+            // Safety: checked non-NULL and aligned above, `count` bounded by
+            // the image-entry check below before the slice is trusted beyond
+            // copying; the caller promised `count` initialised values.
+            unsafe { slice::from_raw_parts(keys, count as usize) }.to_vec()
+        };
+        let mut registry = stores();
+        let store = match registry.get_mut(&bm) {
+            Some(store) => store,
+            None => return illegal_arg("block not attached"),
+        };
+        let image = match store.images.get(&block_id) {
+            Some(image) => image,
+            None => return illegal_arg("block not attached"),
+        };
+        if raw.len() != image.sub_blocks().len() {
+            return illegal_arg("span-key count does not match the block image");
+        }
+        for key in &raw {
+            if key.key_hi <= key.key_lo {
+                return illegal_arg("empty or reversed span-key range");
+            }
+        }
+        store.span_keys.insert(
+            block_id,
+            raw.iter().map(|key| (key.key_lo, key.key_hi)).collect(),
+        );
+        store.generation = store.generation.wrapping_add(1);
+        GN_OK
+    })
+}
+
+/// The store's mutation generation (see [`MemStore::generation`]): written
+/// to `out_gen`, which must be non-null. A handle with no store yet reads
+/// as generation `0` — the same lookup-or-zero courtesy
+/// [`gn_mem_file_bytes_hits`] extends to its counter — while an invalid
+/// handle is `-1`.
+#[no_mangle]
+pub extern "C" fn gn_mem_initialized_generation(bm: u64, out_gen: *mut u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = check_handle(bm) {
+            return code;
+        }
+        if out_gen.is_null() {
+            return illegal_arg("null generation out");
+        }
+        let generation = {
+            let registry = stores();
+            registry.get(&bm).map_or(0, |store| store.generation)
+        };
+        // Safety: `out_gen` was checked non-NULL; the caller promised one
+        // writable `u64`.
+        unsafe { *out_gen = generation };
+        GN_OK
+    })
+}
+
+/// Snapshot of the initialized projection: the store's generation and
+/// the sorted segment set, taken under one registry lock so the pair is
+/// always consistent. Shared with the code unit merge
+/// (`gn_code_unit_merge_page`), whose memory stream is exactly this set;
+/// a missing store snapshots as generation 0 with no segments. The
+/// caller must have validated the handle (`check_handle`) first.
+pub(crate) fn initialized_segments_snapshot(bm: u64) -> (u64, Vec<GnMemInitSeg>) {
+    let registry = stores();
+    let store = match registry.get(&bm) {
+        Some(store) => store,
+        None => return (0, Vec::new()),
+    };
+    let mut collected: Vec<GnMemInitSeg> = Vec::new();
+    for (block_id, image) in &store.images {
+        let (addr, keys) =
+            match (store.block_addr.get(block_id), store.span_keys.get(block_id)) {
+                (Some(addr), Some(keys)) => (addr, keys),
+                _ => continue,
+            };
+        for (index, sub) in image.sub_blocks().iter().enumerate() {
+            if !matches!(sub.kind, SubKind::Buffer | SubKind::FileBytes) {
+                continue;
+            }
+            let &(key_lo, key_hi) = match keys.get(index) {
+                Some(pair) => pair,
+                None => continue,
+            };
+            let off_lo = match addr.base_offset.checked_add(sub.block_offset) {
+                Some(value) => value,
+                None => continue,
+            };
+            let off_hi = match off_lo.checked_add(sub.byte_len) {
+                Some(value) => value,
+                None => continue,
+            };
+            collected.push(GnMemInitSeg {
+                key_lo,
+                key_hi,
+                off_lo,
+                off_hi,
+                space_id: addr.space_id,
+                perm: addr.perm,
+                _pad: [0; 3],
+                block_id: *block_id,
+            });
+        }
+    }
+    collected.sort_by_key(|seg| (seg.key_lo, seg.block_id, seg.off_lo));
+    (store.generation, collected)
+}
+
+/// Serve the initialized segments of every block that currently carries
+/// both address facts and span keys, sorted by `(key_lo, block_id,
+/// off_lo)`. Writes up to `cap` segments into `out` (which may be NULL
+/// exactly when `cap` is 0, the count-only form), always reporting the
+/// total segment count in `out_total` and the written count in
+/// `out_written`; `written < total` means the caller's buffer was short.
+/// Segments are rebuilt per call from the live mirror — there is no
+/// cursor, so a generation change between a count call and a fetch call
+/// is detected by comparing [`gn_mem_initialized_generation`] around the
+/// pair, never by resuming inside a changed set.
+#[no_mangle]
+pub extern "C" fn gn_mem_initialized_iter(
+    bm: u64,
+    out: *mut GnMemInitSeg,
+    cap: u32,
+    out_total: *mut u32,
+    out_written: *mut u32,
+) -> i32 {
+    ffi_body!({
+        if let Err(code) = check_handle(bm) {
+            return code;
+        }
+        if out_total.is_null() || out_written.is_null() {
+            return illegal_arg("null count out");
+        }
+        if cap > 0 && out.is_null() {
+            return illegal_arg("null segment array");
+        }
+        if cap > 0 && out as usize % std::mem::align_of::<GnMemInitSeg>() != 0 {
+            return illegal_arg("misaligned segment array");
+        }
+        let (_generation, segments) = initialized_segments_snapshot(bm);
+        let total = u32::try_from(segments.len()).unwrap_or(u32::MAX);
+        let written = segments.len().min(cap as usize);
+        if written > 0 {
+            // Safety: `out` was checked non-NULL and aligned, and `written`
+            // never exceeds `cap` nor the collected segment count.
+            let dst = unsafe { slice::from_raw_parts_mut(out, written) };
+            dst.copy_from_slice(&segments[..written]);
+        }
+        // Safety: both outs were checked non-NULL above.
+        unsafe {
+            *out_total = total;
+            *out_written = written as u32;
+        }
+        GN_OK
+    })
+}
+
+/* ------------------------------------------------------------------ *
  * Tests
  * ------------------------------------------------------------------ */
 
@@ -1174,6 +1483,188 @@ mod tests {
         assert_eq!(offset_of!(GnMemSub, byte_len), 8);
         assert_eq!(offset_of!(GnMemSub, block_offset), 16);
         assert_eq!(offset_of!(GnMemSub, chain_base), 24);
+    }
+
+    /// The projection wire formats: `GnMemSpanKey` is two `i64`s;
+    /// `GnMemInitSeg` is 48 bytes with `space_id`/`perm`/`block_id` at
+    /// 32/36/40 — the offsets `NativeMemoryView` spells out.
+    #[test]
+    fn initialized_projection_layout_is_the_wire_format() {
+        use core::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnMemSpanKey>(), 16);
+        assert_eq!(align_of::<GnMemSpanKey>(), 8);
+        assert_eq!(size_of::<GnMemInitSeg>(), 48);
+        assert_eq!(align_of::<GnMemInitSeg>(), 8);
+        assert_eq!(offset_of!(GnMemInitSeg, key_lo), 0);
+        assert_eq!(offset_of!(GnMemInitSeg, key_hi), 8);
+        assert_eq!(offset_of!(GnMemInitSeg, off_lo), 16);
+        assert_eq!(offset_of!(GnMemInitSeg, off_hi), 24);
+        assert_eq!(offset_of!(GnMemInitSeg, space_id), 32);
+        assert_eq!(offset_of!(GnMemInitSeg, perm), 36);
+        assert_eq!(offset_of!(GnMemInitSeg, block_id), 40);
+    }
+
+    fn zero_segs<const N: usize>() -> [GnMemInitSeg; N] {
+        [GnMemInitSeg {
+            key_lo: 0,
+            key_hi: 0,
+            off_lo: 0,
+            off_hi: 0,
+            space_id: 0,
+            perm: 0,
+            _pad: [0; 3],
+            block_id: 0,
+        }; N]
+    }
+
+    /// The projection serves Buffer and FileBytes spans of blocks carrying
+    /// both pushes, sorted by the opaque key Java computed; Uninitialized
+    /// spans and blocks without pushes are absent. Off ranges are plain
+    /// base-plus-offset arithmetic, keys pass through untouched.
+    #[test]
+    fn initialized_projection_serves_sorted_initialized_spans() {
+        let h = fresh_handle();
+        // ID1: Buffer(64) + Uninitialized(16) + FileBytes(32).
+        attach_image(h, ID1, &[sub(2, 7, 64, 0), sub(3, -1, 16, 64), sub(4, 11, 32, 80)]);
+        // ID2: Buffer(32) whose keys sort before ID1's.
+        attach_image(h, ID2, &[sub(2, 8, 32, 0)]);
+        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 3, 0x1000, 0b101) }, 0);
+        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID2, 3, 0x800, 0b001) }, 0);
+        let keys1 = [
+            GnMemSpanKey { key_lo: 1000, key_hi: 1064 },
+            GnMemSpanKey { key_lo: 1064, key_hi: 1080 },
+            GnMemSpanKey { key_lo: 1080, key_hi: 1112 },
+        ];
+        let keys2 = [GnMemSpanKey { key_lo: 500, key_hi: 532 }];
+        assert_eq!(unsafe { gn_mem_set_span_keys(h, ID1, keys1.as_ptr(), 3) }, 0);
+        assert_eq!(unsafe { gn_mem_set_span_keys(h, ID2, keys2.as_ptr(), 1) }, 0);
+
+        // Count-only form.
+        let (mut total, mut written) = (0u32, 0u32);
+        assert_eq!(
+            unsafe { gn_mem_initialized_iter(h, std::ptr::null_mut(), 0, &mut total, &mut written) },
+            0
+        );
+        assert_eq!((total, written), (3, 0), "Buffer + FileBytes spans only");
+
+        // Short buffer: written < total, still in sorted order.
+        let mut out = zero_segs::<2>();
+        assert_eq!(
+            unsafe { gn_mem_initialized_iter(h, out.as_mut_ptr(), 2, &mut total, &mut written) },
+            0
+        );
+        assert_eq!((total, written), (3, 2));
+        assert_eq!(out[0].block_id, ID2);
+        assert_eq!((out[0].key_lo, out[0].key_hi), (500, 532));
+        assert_eq!((out[0].off_lo, out[0].off_hi), (0x800, 0x820));
+        assert_eq!((out[0].space_id, out[0].perm), (3, 0b001));
+        assert_eq!(out[1].block_id, ID1);
+        assert_eq!((out[1].key_lo, out[1].off_lo, out[1].off_hi), (1000, 0x1000, 0x1040));
+        assert_eq!(out[1].perm, 0b101);
+
+        // Full fetch: the third segment is the FileBytes span at block
+        // offset 80 (0x1050), off_hi past the Uninitialized hole.
+        let mut out = zero_segs::<3>();
+        assert_eq!(
+            unsafe { gn_mem_initialized_iter(h, out.as_mut_ptr(), 3, &mut total, &mut written) },
+            0
+        );
+        assert_eq!((total, written), (3, 3));
+        assert_eq!((out[2].key_lo, out[2].key_hi), (1080, 1112));
+        assert_eq!((out[2].off_lo, out[2].off_hi), (0x1050, 0x1070));
+    }
+
+    /// Every mirror mutation moves the generation, and a reload dropping
+    /// the pushed keys removes the block from the projection until Java
+    /// pushes again — stale ranges are never served.
+    #[test]
+    fn initialized_projection_generation_and_reload_clears_keys() {
+        let h = fresh_handle();
+        let total_of = |h: u64| {
+            let (mut total, mut written) = (0u32, 0u32);
+            assert_eq!(
+                unsafe { gn_mem_initialized_iter(h, std::ptr::null_mut(), 0, &mut total, &mut written) },
+                0
+            );
+            total
+        };
+        let gen_of = |h: u64| {
+            let mut gen = 0u64;
+            assert_eq!(unsafe { gn_mem_initialized_generation(h, &mut gen) }, 0);
+            gen
+        };
+        assert_eq!(gen_of(h), 0, "a fresh handle sits at generation 0");
+        let subs = [sub(2, 7, 64, 0)];
+        attach_image(h, ID1, &subs);
+        let after_attach = gen_of(h);
+        assert!(after_attach > 0);
+        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 0, 0, 0b010) }, 0);
+        let keys = [GnMemSpanKey { key_lo: 42, key_hi: 106 }];
+        assert_eq!(unsafe { gn_mem_set_span_keys(h, ID1, keys.as_ptr(), 1) }, 0);
+        assert!(gen_of(h) > after_attach);
+        assert_eq!(total_of(h), 1);
+
+        assert_eq!(unsafe { gn_mem_reload(h, ID1, subs.as_ptr(), 1) }, 0);
+        assert_eq!(total_of(h), 0, "reload clears the pushed keys");
+
+        assert_eq!(unsafe { gn_mem_set_span_keys(h, ID1, keys.as_ptr(), 1) }, 0);
+        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 0, 0, 0b010) }, 0);
+        assert_eq!(total_of(h), 1);
+        let before_detach = gen_of(h);
+        assert_eq!(unsafe { gn_mem_detach(h, ID1) }, 0);
+        assert_eq!(total_of(h), 0);
+        assert!(gen_of(h) > before_detach);
+    }
+
+    /// Refusals store nothing: pushes need an attached block, perm is
+    /// three bits, base offsets are non-negative, key ranges are non-empty
+    /// and count-matched, and NULL outs are illegal (not crashes).
+    #[test]
+    fn initialized_projection_refuses_bad_arguments() {
+        let h = fresh_handle();
+        assert_eq!(
+            unsafe { gn_mem_set_block_addr(h, ID1, 0, 0, 1) },
+            GN_MEM_ILLEGAL_ARG,
+            "facts for an unattached block are refused"
+        );
+        attach_image(h, ID1, &[sub(2, 7, 64, 0)]);
+        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 0, 0, 8) }, GN_MEM_ILLEGAL_ARG);
+        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 0, -1, 1) }, GN_MEM_ILLEGAL_ARG);
+        let empty = [GnMemSpanKey { key_lo: 10, key_hi: 10 }];
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(h, ID1, empty.as_ptr(), 1) },
+            GN_MEM_ILLEGAL_ARG
+        );
+        let two = [
+            GnMemSpanKey { key_lo: 0, key_hi: 32 },
+            GnMemSpanKey { key_lo: 32, key_hi: 64 },
+        ];
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(h, ID1, two.as_ptr(), 2) },
+            GN_MEM_ILLEGAL_ARG,
+            "count must match the image entry count"
+        );
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(h, ID1, std::ptr::null(), 1) },
+            GN_MEM_ILLEGAL_ARG
+        );
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(u64::MAX, ID1, empty.as_ptr(), 1) },
+            GN_MEM_BAD_HANDLE
+        );
+        assert_eq!(
+            unsafe { gn_mem_initialized_generation(h, std::ptr::null_mut()) },
+            GN_MEM_ILLEGAL_ARG
+        );
+        let (mut total, mut written) = (0u32, 0u32);
+        assert_eq!(
+            unsafe { gn_mem_initialized_iter(h, std::ptr::null_mut(), 4, &mut total, &mut written) },
+            GN_MEM_ILLEGAL_ARG
+        );
+        assert_eq!(
+            unsafe { gn_mem_initialized_iter(u64::MAX, std::ptr::null_mut(), 0, &mut total, &mut written) },
+            GN_MEM_BAD_HANDLE
+        );
     }
 
     #[test]

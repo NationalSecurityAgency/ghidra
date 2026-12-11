@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T15:48:47.278Z" hostname="WZQ" time="7.035">
+  <properties/>
+  <testcase name="testOperandRef_x86RealMode" classname="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" time="5.919"/>
+  <testcase name="testOperandRef_x86ProtectedMode" classname="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" time="0.751"/>
+  <testcase name="testMIPS64" classname="ghidra.app.cmd.function.FunctionStackAnalysisCmdTest" time="0.355"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_028520d4-73d2-4343-a170-a9f4ab5fbe1a\temp.data
+00:48:48 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+00:48:48 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_028520d4-73d2-4343-a170-a9f4ab5fbe1a\temp.data\application.log   (LoggingInitialization.java:56) 
+00:48:48 DEBUG Fri Dec 11 00:48:48 JST 2026
+***** STARTING Test: FunctionStackAnalysisCmdTest - testOperandRef_x86RealMode *****   (AbstractGenericTest.java:121) 
+00:48:50 DEBUG Initialize Language 611ms (230ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+00:48:51 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+00:48:51 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+00:48:51 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+00:48:51 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+00:48:52 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+00:48:52 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+00:48:53 DEBUG 	✓ PASSED Test: FunctionStackAnalysisCmdTest - testOperandRef_x86RealMode ✓	   (AbstractGenericTest.java:121) 
+00:48:53 DEBUG Fri Dec 11 00:48:53 JST 2026
+***** STARTING Test: FunctionStackAnalysisCmdTest - testOperandRef_x86ProtectedMode *****   (AbstractGenericTest.java:121) 
+00:48:53 DEBUG Initialize Language 537ms (257ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+00:48:53 DEBUG 	✓ PASSED Test: FunctionStackAnalysisCmdTest - testOperandRef_x86ProtectedMode ✓	   (AbstractGenericTest.java:121) 
+00:48:54 DEBUG Fri Dec 11 00:48:54 JST 2026
+***** STARTING Test: FunctionStackAnalysisCmdTest - testMIPS64 *****   (AbstractGenericTest.java:121) 
+00:48:54 DEBUG Initialize Language 167ms (61ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\MIPS\data\languages\mips32le.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\MIPS\data\languages\mips32le.sla   (SleighLanguage.java:239) 
+00:48:54 DEBUG 	✓ PASSED Test: FunctionStackAnalysisCmdTest - testMIPS64 ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

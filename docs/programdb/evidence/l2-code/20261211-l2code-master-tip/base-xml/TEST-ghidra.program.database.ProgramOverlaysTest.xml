@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.ProgramOverlaysTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-10T16:00:54.784Z" hostname="WZQ" time="5.784">
+  <properties/>
+  <testcase name="testAddOverlay" classname="ghidra.program.database.ProgramOverlaysTest" time="5.472"/>
+  <testcase name="testRemoveOverlay" classname="ghidra.program.database.ProgramOverlaysTest" time="0.153"/>
+  <testcase name="testRenameOverlay" classname="ghidra.program.database.ProgramOverlaysTest" time="0.148"/>
+  <system-out><![CDATA[Created test directory: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_7f871c8b-7753-46e8-9f4f-58e21d2ecc71\temp.data
+01:00:55 INFO  Using log config file: file:/D:/prog/github/ghidra-l2code/Ghidra/Framework/Generic/src/main/resources/generic.log4jtest.xml   (LoggingInitialization.java:55) 
+01:00:55 INFO  Using log file: D:\prog\github\ghidra-l2code\Ghidra\Features\Base\build\qiang-ghidra\test_7f871c8b-7753-46e8-9f4f-58e21d2ecc71\temp.data\application.log   (LoggingInitialization.java:56) 
+01:00:55 DEBUG Fri Dec 11 01:00:55 JST 2026
+***** STARTING Test: ProgramOverlaysTest - testAddOverlay *****   (AbstractGenericTest.java:121) 
+01:00:57 DEBUG Initialize Language 187ms (55ms in lock): D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.slaspec -> D:\prog\github\ghidra-l2code\Ghidra\Processors\Toy\data\languages\toy_be.sla   (SleighLanguage.java:239) 
+01:00:59 INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:369) 
+01:00:59 INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+01:00:59 INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeTableStorage.java:703) 
+01:00:59 INFO  native address map ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeAddressMap.java:160) 
+01:00:59 INFO  native code view ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeCodeView.java:280) 
+01:01:00 INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra-l2code\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+01:01:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=571 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:01:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:01:00 DEBUG 	✓ PASSED Test: ProgramOverlaysTest - testAddOverlay ✓	   (AbstractGenericTest.java:121) 
+01:01:00 DEBUG Fri Dec 11 01:01:00 JST 2026
+***** STARTING Test: ProgramOverlaysTest - testRemoveOverlay *****   (AbstractGenericTest.java:121) 
+01:01:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=652 viewReleases=323 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:01:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:01:00 DEBUG 	✓ PASSED Test: ProgramOverlaysTest - testRemoveOverlay ✓	   (AbstractGenericTest.java:121) 
+01:01:00 DEBUG Fri Dec 11 01:01:00 JST 2026
+***** STARTING Test: ProgramOverlaysTest - testRenameOverlay *****   (AbstractGenericTest.java:121) 
+01:01:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=572 viewReleases=283 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:01:00 DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0   (BufferMgr.java:744) 
+01:01:00 DEBUG 	✓ PASSED Test: ProgramOverlaysTest - testRenameOverlay ✓	   (AbstractGenericTest.java:121) 
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

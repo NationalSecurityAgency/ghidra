@@ -1,6 +1,6 @@
 # LS-1 摸底报告：`ghidra.program.database.mem` 字节平面
 
-状态：**已立项；M1 / M1b / M1c / M2-lite 已交付；M3 基线已测（内存表行已在内核，M3 收敛为等价证据 + 收口，见 `l2-slice-memory-design.md` §11），M3 主体未开工**（阶段判据与实测见 `l2-slice-memory-design.md` §8–§10）。阶段口径只写 `M1`/`M2`/`M3`；`LS-1` 是编号，只出现在 `docs/programdb/STAGE-INDEX.md` §4 的编号表里。
+状态：**已立项；M1 / M1b / M1c / M2-lite 已交付；M3 基线已测（内存表行已在内核，M3 收敛为等价证据 + 收口，见 `l2-slice-memory-design.md` §11），M3 已于 2026-12-08 按 DA79 收口**（阶段判据与实测见 `l2-slice-memory-design.md` §8–§10）。阶段口径只写 `M1`/`M2`/`M3`；`LS-1` 是编号，只出现在 `docs/programdb/STAGE-INDEX.md` §4 的编号表里。
 
 路径前缀约定：`mem/X.java` = `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/X.java`；`t/X.java` = `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/mem/X.java`。
 
@@ -94,7 +94,7 @@
 - 裁定 ①：**「同片」= M1（只读）/ M2（写）/ M3（表所有权）三个阶段**，不要求一个 PR 内把表也下沉；M3 以 C2 完成为门；**切片不算完成直到 M3**。
 - 裁定 ②：**D2 例外成立** —— 页与链（`ChainedBuffer`）所有权已整体归内核（C1 完成、契约测试通过），因此「页链 native、块行 Java」合法，M1/M2 可以先只下沉字节平面。
 - 裁定 ③：**契约 §3.2 是新代码错误分类的唯一权威**；`db.NativeTableStorage` 的旧映射（`invalid_state → IllegalStateException`、`buffer too small → IOException`）登记为债务，不由本片修。
-- 状态：已立项；**M1 / M1b / M1c / M2-lite 已交付，M3 未开工**（M2 的范围与探针见 `l2-slice-memory-design.md` §10，DA68；本文 §6 的「当前不执行」已由 M1 落地取代，仅作决策留痕）。
+- 状态：已立项；**M1 / M1b / M1c / M2-lite 已交付；M3 已于 2026-12-08 按 DA79 收口**（M2 的范围与探针见 `l2-slice-memory-design.md` §10，DA68；本文 §6 的「当前不执行」已由 M1 落地取代，仅作决策留痕）。
 
 ## 6. 切入点（M1 已按此处落地；下表为决策留痕）
 

@@ -159,6 +159,8 @@ public class CodeRowSnapshot extends GhidraScript {
 					+ " unmigratedLengthsHits=" + probe(codeMgr, "getUnmigratedLengthsHits")
 					+ " unmigratedMergeHits=" + probe(codeMgr, "getUnmigratedMergeHits")
 					+ " unmigratedHistoryHits=" + probe(codeMgr, "getUnmigratedHistoryHits")
+					+ " rowCodecDecodes=" + rowCodecCounter(program, "decodes")
+					+ " rowCodecEncodes=" + rowCodecCounter(program, "encodes")
 					+ " listingInstructions=" + listingInstructions
 					+ " listingData=" + listingData
 					+ " listingCodeUnits=" + listingCodeUnits);
@@ -331,6 +333,24 @@ public class CodeRowSnapshot extends GhidraScript {
 			Method m = CodeManager.class.getDeclaredMethod(method);
 			m.setAccessible(true);
 			return ((Number) m.invoke(codeMgr)).longValue();
+		}
+		catch (ReflectiveOperationException | RuntimeException e) {
+			return -1;
+		}
+	}
+
+	/**
+	 * Kernel row-codec counter, or -1 when the class is absent (an older build
+	 * that predates LS-2 code-M3). The class is package-private, so reflection is
+	 * the only way in from a script bundle.
+	 */
+	private static long rowCodecCounter(ProgramDB program, String method) {
+		try {
+			Class<?> codec = Class.forName("db.NativeCodeRowCodec", false,
+				program.getClass().getClassLoader());
+			Method m = codec.getDeclaredMethod(method);
+			m.setAccessible(true);
+			return ((Number) m.invoke(null)).longValue();
 		}
 		catch (ReflectiveOperationException | RuntimeException e) {
 			return -1;
