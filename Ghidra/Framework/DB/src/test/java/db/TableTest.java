@@ -293,6 +293,35 @@ public class TableTest extends AbstractGenericTest {
 		return schema;
 	}
 
+	/**
+	 * DA128 regression (§11.10 rebuild debt): rebuild computed the
+	 * <em>minimum</em> key as {@code maxKey} (comparison inverted), so a
+	 * stale-low stored maximum could never be repaired -- the guard only
+	 * ever raised the stored value, and the computed minimum never passed
+	 * it -- leaving {@link Table#getKey()} free to reissue a live key.
+	 * Simulate the stale header a damaged table carries, rebuild, and
+	 * require the true maximum (and a collision-free next key) back.
+	 */
+	@Test
+	public void testRebuildRestoresStaleMaxKey() throws Exception {
+		initializeDatabase(1, true); // keys 0, 10, ..., 90
+
+		java.lang.reflect.Field recField = Table.class.getDeclaredField("tableRecord");
+		recField.setAccessible(true);
+		((TableRecord) recField.get(table)).setMaxKey(10L);
+		java.lang.reflect.Field maxField = Table.class.getDeclaredField("maximumKey");
+		maxField.setAccessible(true);
+		maxField.setLong(table, 10L);
+		assertEquals(10L, table.getMaxKey());
+
+		table.rebuild(new ghidra.util.task.TaskMonitorAdapter(true));
+
+		assertEquals("rebuild must restore the true maximum key", 90L, table.getMaxKey());
+		assertEquals("next issued key must not collide with a live record", 91L,
+			table.getKey());
+		closeDatabase();
+	}
+
 	private void closeDatabase() throws Exception {
 		dbh.endTransaction(txId, false);
 		dbh.close();

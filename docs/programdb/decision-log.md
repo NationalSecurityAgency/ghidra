@@ -4137,3 +4137,17 @@ mapped span 不进投影；`nativeCodeRowCodec` 默认仍关（翻默认另行�
 
 另记：片设计 §11.10 `rebuild` 行登记的 `db/Table.java:529-531` maxKey 扫描方向偏离
 不随本条处理，解耦单独修复（下一批）。
+
+## DA128 `db/Table`：rebuild 取最大键而非最小键（§11.10 已知偏离修复）（2026-12-11）
+
+**日期**：2026-12-11　**状态**：已落库。修复 LS-1 片设计 §11.10 `rebuild` 行登记的已知偏离，
+与内核 `rebuild` 的停车裁定（DA116）解耦：Java 侧偏离单独修，停车结论不变。
+
+- 缺陷：`Table.rebuild` 维护 `maxKey` 时比较写反（`maxKey.compareTo(key) > 0` 时替换，
+  留下的是最小键）；收尾处的守卫只允许抬高存储值，而算出的最小值永不大于存储值，
+  于是重建永远修不好陈旧偏低的存储 `maxKey`，`getKey()` 可重发在用键。
+- 修复：比较改 ` < 0`（保留最大者）+ 一行注释说明原错误形态。
+- 证据：新增 `TableTest.testRebuildRestoresStaleMaxKey`——回退修复时红
+  （`expected:<90> but was:<10>`），修复后绿；`db.TableTest` 全类 3/0。
+  夹具：键 0..90 步长 10 十条，反射压低 `tableRecord.maxKey`/`maximumKey` 至 10 后 rebuild，
+  断言存储最大值恢复 90 且 `getKey()==91`。
