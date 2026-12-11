@@ -489,21 +489,7 @@ public class ConcurrentQ<I, R> {
 	 * @return a list of all items that have not yet been queued to the threadPool.
 	 */
 	public List<I> cancelAllTasks(boolean interruptRunningTasks) {
-		List<FutureTaskMonitor<I, R>> tasksToCancel;
-		List<I> nonStartedItems;
-		lock.lock();
-		try {
-			nonStartedItems = removeUnscheduledJobs();
-			tasksToCancel = new ArrayList<>(taskSet);
-		}
-		finally {
-			lock.unlock();
-		}
-
-		for (FutureTaskMonitor<I, R> task : tasksToCancel) {
-			task.cancel(interruptRunningTasks);
-		}
-		return nonStartedItems;
+		return cancelAllTasks(i -> true, interruptRunningTasks);
 	}
 
 	/**
@@ -547,16 +533,7 @@ public class ConcurrentQ<I, R> {
 	 * @return the removed jobs
 	 */
 	public List<I> removeUnscheduledJobs() {
-		lock.lock();
-		try {
-			List<I> nonStartedItems = new ArrayList<>(queue);
-			tracker.neverStartedItemsRemoved(nonStartedItems.size());
-			queue.clear();
-			return nonStartedItems;
-		}
-		finally {
-			lock.unlock();
-		}
+		return removeUnscheduledJobs(i -> true);
 	}
 
 	/**
@@ -596,7 +573,6 @@ public class ConcurrentQ<I, R> {
 		for (FutureTaskMonitor<I, R> task : tasksToBeCancelled) {
 			task.cancel(true);
 		}
-
 	}
 
 	/**
