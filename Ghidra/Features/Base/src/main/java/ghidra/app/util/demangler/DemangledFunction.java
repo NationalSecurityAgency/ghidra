@@ -496,35 +496,70 @@ public class DemangledFunction extends DemangledObject {
 
 		maybeUpdateCallingConventionAndCreateClass(program, function, options);
 
-		FunctionDefinitionDataType signature = new FunctionDefinitionDataType(function, true);
+		FunctionDefinitionDataType newSignature = new FunctionDefinitionDataType(function, true);
 
-		List<ParameterDefinitionImpl> args = convertMangledToParamDef(program);
-		signature.setArguments(args.toArray(new ParameterDefinition[args.size()]));
+		List<ParameterDefinitionImpl> args = convertDemangledToParamDef(program);
+		newSignature.setArguments(args.toArray(new ParameterDefinition[args.size()]));
 		if (hasVarArgs()) {
-			signature.setVarArgs(true);
-		}
-
-		FunctionSignature currentSignature = function.getSignature();
-		if (signature.equals(currentSignature)) {
-			return true; // nothing to apply or warn about
-		}
-
-		if (skipApplyingNewSignature(function, signature)) {
-			bookmarkSignatureMismatch(program, entry);
-			return true;
+			newSignature.setVarArgs(true);
 		}
 
 		DataType resolvedReturnType = resolveReturnType(program, function);
 		if (resolvedReturnType != null) {
-			signature.setReturnType(resolvedReturnType);
+			newSignature.setReturnType(resolvedReturnType);
+		}
+
+		if (ignoreNewSignature(function, newSignature)) {
+			return true;
+		}
+
+		if (skipDueToParameterMismatch(function, newSignature)) {
+			return true;
 		}
 
 		ApplyFunctionSignatureCmd cmd = new ApplyFunctionSignatureCmd(entry,
-			signature, signatureSourceType, true, false, DataTypeConflictHandler.DEFAULT_HANDLER,
+			newSignature, signatureSourceType, true, false, DataTypeConflictHandler.DEFAULT_HANDLER,
 			FunctionRenameOption.RENAME_IF_DEFAULT);
 		cmd.applyTo(program, monitor);
-
 		return true;
+	}
+
+	private boolean ignoreNewSignature(Function func, FunctionSignature newSignature) {
+
+		if (func.getSignatureSource() == SourceType.DEFAULT) {
+			// assume that any demangled signature is better than a default signature
+			return false;
+		}
+
+		// if the new signature is equal to the existing signature, ignore the new signature
+		FunctionSignature currentSignature = func.getSignature();
+		if (!newSignature.equals(currentSignature)) {
+			return false; // not equal; do not ignore
+		}
+
+		// At this point the signatures compares as equal. However, this does not check param names.
+		// We prefer the new signature if it has names and the old signature does not.		
+		ParameterDefinition[] currentArgs = currentSignature.getArguments();
+		ParameterDefinition[] newArgs = newSignature.getArguments();
+		for (int i = 0; i < currentArgs.length; i++) {
+			ParameterDefinition oldParam = currentArgs[i];
+			ParameterDefinition newParam = newArgs[i];
+			if (Objects.equals(oldParam, newParam)) {
+				continue;
+			}
+
+			// found a difference in param names
+			String oldName = oldParam.getName();
+			if (!StringUtils.isBlank(oldName)) {
+				// Note: we prefer parameters with names over blank names. At this point we 
+				// can't tell which names are better. Assume that any parameters with existing names
+				// are preferred.
+				return true;
+			}
+			return false; // new param name is not blank, old name is blank; prefer the named param
+		}
+
+		return true; // both signatures are equal; ignore the new signature
 	}
 
 	/**
@@ -573,7 +608,7 @@ public class DemangledFunction extends DemangledObject {
 				return true;
 			}
 
-			// TODO: carefully compare signature in absence of matching mangled name
+			// Fix needed: carefully compare signature in absence of matching mangled name
 			return false;
 		}
 
@@ -603,14 +638,16 @@ public class DemangledFunction extends DemangledObject {
 		return false;
 	}
 
-	private void bookmarkSignatureMismatch(Program program, Address address) {
+	private void bookmarkSignatureMismatch(Function func) {
 
 		if (parameters.isEmpty()) {
 			return;
 		}
 
+		Program program = func.getProgram();
+		Address entry = func.getEntryPoint();
 		BookmarkManager bookmarkManager = program.getBookmarkManager();
-		bookmarkManager.setBookmark(address, BookmarkType.ANALYSIS, "Demangler",
+		bookmarkManager.setBookmark(entry, BookmarkType.ANALYSIS, "Demangler",
 			"Couldn't apply demangled signature - mismatch with existing signature");
 	}
 
@@ -709,7 +746,7 @@ public class DemangledFunction extends DemangledObject {
 		return callingConvention;
 	}
 
-	private List<ParameterDefinitionImpl> convertMangledToParamDef(Program program) {
+	private List<ParameterDefinitionImpl> convertDemangledToParamDef(Program program) {
 
 		List<ParameterDefinitionImpl> args = new ArrayList<>();
 		for (DemangledParameter param : parameters) {
@@ -728,16 +765,25 @@ public class DemangledFunction extends DemangledObject {
 		return args;
 	}
 
-	private boolean skipApplyingNewSignature(Function func, FunctionSignature signature) {
+	private boolean skipDueToParameterMismatch(Function func, FunctionSignature newSignature) {
 
-		// Default source types can be overridden
-		if (func.getSignatureSource() == SourceType.DEFAULT) {
-			return false;
+		if (hasParamaterMismatch(func)) {
+			if (!func.isExternal()) {
+				// it seems a bit odd to not add a bookmark for externals, but I assume that is 
+				// because they do not appear in the listing
+				bookmarkSignatureMismatch(func);
+			}
+
+			return true;
 		}
 
-		if (func.isExternal()) {
-			// not sure why allow external functions to have their signature applied repeatedly
-			return false;
+		return false;
+	}
+
+	private boolean hasParamaterMismatch(Function func) {
+
+		if (func.getSignatureSource() == SourceType.DEFAULT) {
+			return false; // ignore mismatch between a demangled symbol and a default signature
 		}
 
 		int existingParameterCount = func.getParameterCount();
@@ -875,7 +921,7 @@ public class DemangledFunction extends DemangledObject {
 		}
 
 		// if the function name is the same name as it's namespace
-		// TODO: this seems too flexible - why not use equals?
+		// Review: this seems too flexible - why not use equals?
 		if (n.startsWith(namespace.getName())) {
 			return true;
 		}
