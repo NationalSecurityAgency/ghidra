@@ -880,6 +880,108 @@ pub extern "C" fn gn_session_delete(
     })
 }
 
+/// Insert into a variable-string field-key table (LS-3 T2 Phase 3 probe,
+/// DA132): the table must be a `0x34`/`0x84` index table with a single-leaf
+/// root; splits, updates and chained bodies refuse for now (see the engine).
+/// `key` is the full stored key encoding `[len][value][primaryKey]`.
+#[allow(clippy::too_many_arguments)]
+#[no_mangle]
+pub extern "C" fn gn_table_put_fieldkey(
+    table: u64,
+    key: *const u8,
+    key_len: i32,
+    body: *const u8,
+    body_len: i32,
+    out_root_buffer_id: *mut i32,
+    out_inserted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_root = match require_out(out_root_buffer_id) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_inserted = match require_out(out_inserted) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_root = -1;
+            *out_inserted = 0;
+        }
+        if key_len <= 0 || body_len < 0 {
+            return illegal("bad field-key or body length");
+        }
+        if key.is_null() || (body_len > 0 && body.is_null()) {
+            return illegal("null field-key or body pointer");
+        }
+        // Safety: the caller promised `key_len` readable key bytes and
+        // `body_len` readable body bytes.
+        let key = unsafe { std::slice::from_raw_parts(key, key_len as usize) };
+        let body = if body_len == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(body, body_len as usize) }
+        };
+        match table::put_fieldkey_body(table, key, body) {
+            Ok((root, inserted)) => {
+                unsafe {
+                    *out_root = root;
+                    *out_inserted = u8::from(inserted);
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Delete from a variable-string field-key table (DA132 probe scope, see
+/// [`gn_table_put_fieldkey`]). A missing key reports `out_deleted = 0`.
+#[no_mangle]
+pub extern "C" fn gn_table_delete_fieldkey(
+    table: u64,
+    key: *const u8,
+    key_len: i32,
+    out_root_buffer_id: *mut i32,
+    out_deleted: *mut u8,
+) -> i32 {
+    ffi_body!({
+        let out_root = match require_out(out_root_buffer_id) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_deleted = match require_out(out_deleted) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe {
+            *out_root = -1;
+            *out_deleted = 0;
+        }
+        if key_len <= 0 || key.is_null() {
+            return illegal("bad field-key");
+        }
+        // Safety: the caller promised `key_len` readable key bytes.
+        let key = unsafe { std::slice::from_raw_parts(key, key_len as usize) };
+        match table::delete_fieldkey_body(table, key) {
+            Ok((root, deleted)) => {
+                unsafe {
+                    *out_root = root;
+                    *out_deleted = u8::from(deleted);
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
 fn delete_impl(
     handle: u64,
     session: bool,

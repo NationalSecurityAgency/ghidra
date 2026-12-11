@@ -39,7 +39,7 @@
 - 门禁：Rust 变长比较/bounded var 扫描/raw-key 集成测试更新 + Java 变长点查
   等价（含前缀碰撞与截断双行甄别）全绿（见 DA130）。
 
-### Phase 3：维护原生化（UC-C5 写侧）— 探针已完成（DA131），主体未开工
+### Phase 3：维护原生化（UC-C5 写侧）— 探针完成（DA131），第一步引擎单叶 FFI 完成（DA132），主体未开工
 
 - 探针（DA131）：内核单叶变长插入/删除（`insert_var_key`/`delete_var_key`，镜像 Java
   `insertRecord`/`remove` 的尾部打包布局），与 Java 实际写出的 4091 字节叶逐字节相等；
@@ -77,5 +77,6 @@
 
 - Phase 1：已落地（DA129）。
 - Phase 2：已落地（DA130）。
-- Phase 3：探针已落地（DA131，单叶写格式与 Java 逐字节对拍）；主体（分裂/引擎集成/Java 路由）未开工。
+- Phase 3：探针（DA131）+ 第一步引擎单叶 FFI（DA132：`gn_table_put_fieldkey`/
+  `delete_fieldkey`，文件型 bmgr 上往返与范围读回）已落地；主体（分裂/打开路径注册/Java 路由）未开工。
 - Phase 4：未开工。每期完成补 DA 并同步本文件 §3 状态。

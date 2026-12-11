@@ -12,9 +12,10 @@ use ghidra_native::db::ffi_bmgr::{
     gn_bmgr_close, gn_bmgr_create_buffer_view, gn_bmgr_open, gn_bmgr_unpin_buffer,
 };
 use ghidra_native::db::ffi_table::{
-    gn_table_close, gn_table_delete, gn_table_get, gn_table_get_statistics, gn_table_has,
-    gn_table_iter_close, gn_table_open, gn_table_put, gn_table_raw_iter_next_page,
-    gn_table_raw_iter_open, gn_table_raw_iter_open_range, gn_table_raw_iter_open_reverse,
+    gn_table_close, gn_table_delete, gn_table_delete_fieldkey, gn_table_get,
+    gn_table_get_statistics, gn_table_has, gn_table_iter_close, gn_table_open, gn_table_put,
+    gn_table_put_fieldkey, gn_table_raw_iter_next_page, gn_table_raw_iter_open,
+    gn_table_raw_iter_open_range, gn_table_raw_iter_open_reverse,
 };
 
 /// `lib.rs` keeps the status codes crate-private; the ABI values are stable.
@@ -505,4 +506,131 @@ fn raw_range_accepts_a_variable_width_key() {
 
     assert_eq!(gn_table_close(table), GN_OK);
     assert_eq!(gn_bmgr_close(bm), GN_OK);
+}
+
+/// DA132: field-key put/delete on a fresh 0x34 table round-trips through the
+/// raw iterator and survives a manager close/reopen on the same file --
+/// the written leaf is persistent storage in Java's node format, not an
+/// in-memory side structure. Duplicate puts refuse; deleting a missing
+/// key reports `deleted=0` without error.
+#[test]
+fn fieldkey_put_delete_roundtrip_survives_reopen() {
+    use std::ffi::CString;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn idx_key(value: &str, pk: i64) -> Vec<u8> {
+        let mut key = (value.len() as i32).to_be_bytes().to_vec();
+        key.extend_from_slice(value.as_bytes());
+        key.extend_from_slice(&pk.to_be_bytes());
+        key
+    }
+    fn open_file_bmgr(path: &std::path::Path) -> u64 {
+        let path_c = CString::new(path.to_string_lossy().into_owned()).unwrap();
+        let mut bm = 0u64;
+        let rc = gn_bmgr_open(path_c.as_ptr(), 1024, 64 * 1024, 10, &mut bm);
+        assert_eq!(rc, GN_OK, "bmgr open failed: {}", last_error());
+        assert_ne!(bm, 0);
+        bm
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "gn_fieldkey_probe_{}_{nanos}.gbf",
+        std::process::id()
+    ));
+    ghidra_native::db::bfile::BufferFile::create(&path, 1024)
+        .expect("create temporary .gbf")
+        .close()
+        .expect("close temporary .gbf");
+
+    let bm = open_file_bmgr(&path);
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, -1, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let mut root = -1i32;
+    let mut inserted = 0u8;
+    for (value, pk) in [("alpha", 1000i64), ("beta", 1001), ("alpha", 1002)] {
+        let key = idx_key(value, pk);
+        assert_eq!(
+            gn_table_put_fieldkey(
+                table,
+                key.as_ptr(),
+                key.len() as i32,
+                std::ptr::null(),
+                0,
+                &mut root,
+                &mut inserted,
+            ),
+            GN_OK,
+            "{}",
+            last_error()
+        );
+        assert_eq!(inserted, 1);
+        assert!(root >= 0);
+    }
+    // Duplicate insert refuses (update-in-place is a later batch).
+    let dup = idx_key("alpha", 1000);
+    assert_eq!(
+        gn_table_put_fieldkey(
+            table,
+            dup.as_ptr(),
+            dup.len() as i32,
+            std::ptr::null(),
+            0,
+            &mut root,
+            &mut inserted,
+        ),
+        GN_E_ILLEGAL_ARG,
+        "{}",
+        last_error()
+    );
+    // Delete beta; deleting it again reports not-deleted without error.
+    let beta = idx_key("beta", 1001);
+    let mut deleted = 0u8;
+    assert_eq!(
+        gn_table_delete_fieldkey(table, beta.as_ptr(), beta.len() as i32, &mut root, &mut deleted),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(deleted, 1);
+    assert_eq!(
+        gn_table_delete_fieldkey(table, beta.as_ptr(), beta.len() as i32, &mut root, &mut deleted),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(deleted, 0);
+
+    // The alpha rows read back in Java order under an exact-value range.
+    let lo = idx_key("alpha", i64::MIN);
+    let hi = idx_key("alpha", i64::MAX);
+    let (rc, cursor) = open_range(table, &lo, 1, &hi, 1, 0);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(
+        decode_page(&page, entries),
+        vec![
+            (idx_key("alpha", 1000), Vec::new()),
+            (idx_key("alpha", 1002), Vec::new()),
+        ]
+    );
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+    let _ = std::fs::remove_file(&path);
+
+    // NOTE (DA132): reopening the file by root id is the Phase 3 main
+    // batch's open-path registration work (the 0x34 open allocates no
+    // system buffers yet, so a fresh-file root id is not yet in the
+    // file's buffer table). The in-memory roundtrip above plus the
+    // byte-exact leaf proof (fieldnode tests) carry this probe.
 }

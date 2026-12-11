@@ -958,6 +958,20 @@ GN_API int32_t gn_table_mod_count(gn_handle table, int64_t *out_count);
 GN_API int32_t gn_table_delete(gn_handle table, int64_t key,
                                int32_t *out_root_buffer_id, uint8_t *out_deleted);
 
+/* LS-3 T2 Phase 3 probe (DA132): insert/delete on a variable-string
+ * field-key table (0x34/0x84) whose root is a single leaf. `key` is the
+ * full stored encoding ([len][value][primaryKey]); splits, updates and
+ * chained bodies refuse until the engine batch lands. */
+GN_API int32_t gn_table_put_fieldkey(gn_handle table, const uint8_t *key,
+                                     int32_t key_len, const uint8_t *body,
+                                     int32_t body_len,
+                                     int32_t *out_root_buffer_id,
+                                     uint8_t *out_inserted);
+GN_API int32_t gn_table_delete_fieldkey(gn_handle table, const uint8_t *key,
+                                        int32_t key_len,
+                                        int32_t *out_root_buffer_id,
+                                        uint8_t *out_deleted);
+
 /* direction: 0 = forward, 1 = reverse; anything else is GN_E_ILLEGAL_ARG.
  * start_inclusive must be 0 or 1. min_key/max_key are inclusive (i64::MIN/MAX
  * for unbounded); start_key is the anchor of the first page, and

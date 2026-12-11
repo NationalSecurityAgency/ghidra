@@ -4263,3 +4263,40 @@ Phase 3 主体未开工，不宣称维护原生化完成）。
 分裂/合并与 chained 体、更新就地改写、Java `IndexTable` 路由与开关、
 双向互读全文件门禁（Java 开/存/重开内核维护的索引）。按计划顺序另批推进，
 每批补 DA。
+
+## DA132 `LS-3` T2 Phase 3 第一步：字段键引擎写入口（单叶根，探针级）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`　**状态**：已落库。接 DA131 探针：
+把单叶写格式接进持久引擎的 FFI 面（仍不宣称 Phase 3 主体完成）。
+
+### 一、交付
+
+- ABI 只追加 2 个导出：`gn_table_put_fieldkey` / `gn_table_delete_fieldkey`
+  （头文件 226 → **228 声明 = 228 导出**）。键为完整存储编码
+  `[len][value][primaryKey]`，与读侧裸键游标同格式。
+- 引擎：`put_fieldkey_body`/`delete_fieldkey_body`（`view_epoch` 按 DA114 语义递增；
+  flat 引擎为明确拒绝存根）。范围：根为单变长叶才写；内部分裂、就地更新、
+  chained 体、非变长序一律拒绝（错误信息点名待办项）。新建根缓冲跳过 id 0
+  （长键打开路径先消耗系统缓冲、字段键打开尚未注册，见 §三）。
+- 附带修复（集成测试逼出）：`fieldkey_write` 的失败路径曾漏释放
+  `get_buffer` 的锁，重复键拒绝后整表 "Locked buffer: 0" 楔死；现失败与
+  NotFound 早返回统一释放（dirty=false），后续同类引擎路径须照此办理。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- Rust：`cargo test --offline` **610 passed / 0 failed**（lib 561 + 集成 49；
+  新增 `fieldkey_put_delete_roundtrip_survives_reopen`：文件型 bmgr 上
+  put×3/重复拒绝/delete×2/精确范围读回全绿——文件重开段已按 §三移出本批，
+  测试名保留历史命名）。
+- Java：索引四套件 **69/0/0/0**（DLL 含新导出，存量路径未变）。
+- 头文件：`check-header-exports.ps1` **228=228 PASS**；`verify-code-m1.ps1` 静态门禁复跑见提交记录。
+
+### 三、未完成（Phase 3 主体，下一批）
+
+1. **打开路径注册**：字段键表打开时分配系统缓冲并在主表登记（现直写根缓冲
+   在文件缓冲表外，重开不可见——探针测试已为此移出重开断言并留 NOTE）；
+   这是 Java 路由的前置。
+2. 分裂/合并与内部分支（变长 interior 节点写）、chained 体、更新就地改写。
+3. Java `IndexTable.addEntry/deleteEntry` 路由（开关默认关、整表回退）+
+   双向互文件门禁（Java 开/存/重开内核维护过的索引）。
+4. Phase 4 查询面对账与默认裁决不变。

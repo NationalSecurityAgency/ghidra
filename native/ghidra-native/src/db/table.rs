@@ -520,6 +520,23 @@ mod memory {
         put_body_observed(table, key, body, &mut |_| Ok(()))
     }
 
+    /// Flat-engine stub (DA132): field-key tables exist only on the
+    /// persistent engine; the memory engine is long-key only.
+    pub(crate) fn put_fieldkey_body(
+        _table: u64,
+        _key: &[u8],
+        _body: &[u8],
+    ) -> Result<(i32, bool), i32> {
+        Err(illegal("field-key tables need the persistent engine"))
+    }
+
+    pub(crate) fn delete_fieldkey_body(
+        _table: u64,
+        _key: &[u8],
+    ) -> Result<(i32, bool), i32> {
+        Err(illegal("field-key tables need the persistent engine"))
+    }
+
     pub(crate) fn put_body_observed(
         table: u64,
         key: i64,

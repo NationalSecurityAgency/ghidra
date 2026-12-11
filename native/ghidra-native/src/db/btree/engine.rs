@@ -930,6 +930,127 @@ pub(crate) fn put_body_observed(
     })
 }
 
+fn illegal(message: &str) -> i32 {
+    set_err(message, crate::GN_E_ILLEGAL_ARG);
+    crate::GN_E_ILLEGAL_ARG
+}
+
+/// Field-key put (LS-3 T2 Phase 3 probe step, DA132): insert into a
+/// variable-string field-key table whose root is a single leaf. Interior
+/// roots, splits, chained bodies and update-in-place are refusals, not
+/// silent fallbacks -- the engine split machinery for field-key families
+/// is the next batch. `view_epoch` bumps on entry like every write
+/// (DA114: a refused write still counts as "may have moved").
+pub(crate) fn put_fieldkey_body(
+    table: u64,
+    key: &[u8],
+    body: &[u8],
+) -> Result<(i32, bool), i32> {
+    fieldkey_write(table, key, Some(body))
+}
+
+/// Field-key delete counterpart of [`put_fieldkey_body`]; a missing key
+/// is `Ok((root, false))`, not an error.
+pub(crate) fn delete_fieldkey_body(table: u64, key: &[u8]) -> Result<(i32, bool), i32> {
+    fieldkey_write(table, key, None)
+}
+
+fn fieldkey_write(
+    table: u64,
+    key: &[u8],
+    body: Option<&[u8]>,
+) -> Result<(i32, bool), i32> {
+    let cell = table_cell(table)?;
+    let mut engine = lock(&cell);
+    validate_bm(&engine)?;
+    ensure_usable(&engine)?;
+    let order = crate::db::table::KeyOrder::for_key_type(engine.key_type);
+    if !order.is_var_string() {
+        return Err(illegal("not a variable-string field-key table"));
+    }
+    engine.view_epoch = engine.view_epoch.wrapping_add(1);
+    let (root_id, mut bytes, created) = if engine.root < 0 {
+        // A fresh file manager can hand out buffer 0, which is never a valid
+        // table root (the long-key open path consumes the low ids for its
+        // system tables first; the field-key open does not yet -- Phase 3
+        // main batch). Skip it: released dirty like any created buffer, so
+        // it stays allocated-but-unused and the next allocation is the root.
+        let (id, mut buf) = loop {
+            let allocated = lock_bm(&engine.bm)
+                .create_buffer()
+                .map_err(|error| internal(&error.message().to_owned()))?;
+            if allocated.0 != 0 {
+                break allocated;
+            }
+            lock_bm(&engine.bm)
+                .release_buffer(allocated.0, &allocated.1, true, false)
+                .map_err(|error| internal(&error.message().to_owned()))?;
+        };
+        buf[0] = 4;
+        buf[1] = engine.key_type;
+        buf[2..6].copy_from_slice(&0u32.to_be_bytes());
+        buf[6..10].copy_from_slice(&(-1i32).to_be_bytes());
+        buf[10..14].copy_from_slice(&(-1i32).to_be_bytes());
+        (id, buf, true)
+    } else {
+        let image = lock_bm(&engine.bm)
+            .get_buffer(engine.root)
+            .map_err(|error| internal(&error.message().to_owned()))?;
+        (engine.root, image, false)
+    };
+    // Every exit path must release the buffer copy: `get_buffer` locks the
+    // node, and a leaked lock wedges the table ("Locked buffer" on the next
+    // access). Refusals release without persisting (dirty=false); a freshly
+    // created but never-linked buffer stays allocated in the manager (the
+    // same shape as a failed Java leaf creation).
+    let fail = |engine: &Engine, bytes: &[u8], _created: bool, code: i32| -> i32 {
+        let _ = lock_bm(&engine.bm).release_buffer(root_id, bytes, false, false);
+        code
+    };
+    if super::fieldkey::node_family(bytes[0]).ok() != Some(super::fieldkey::NodeFamily::LeafVarRec)
+    {
+        return Err(fail(
+            &engine,
+            &bytes,
+            created,
+            illegal("field-key write needs a leaf root (split pending)"),
+        ));
+    }
+    let map_write_err = |error: super::fieldnode::LeafWriteError| -> i32 {
+        use super::fieldnode::LeafWriteError as E;
+        match error {
+            E::Full => illegal("field-key leaf full (split pending)"),
+            E::Exists => illegal("field-key update pending (insert-only probe)"),
+            E::TooLarge => illegal("field-key body too large for inline storage"),
+            E::Indirect => illegal("field-key indirect body unsupported"),
+            E::Unsupported => illegal("not a variable-string field-key table"),
+            E::Corrupt => internal("corrupt field-key leaf"),
+            E::NotFound => illegal("field-key delete of a missing key"),
+        }
+    };
+    let existed = match body {
+        Some(body) => match super::fieldnode::insert_var_key(&mut bytes, order, key, body) {
+            Ok(()) => true,
+            Err(error) => return Err(fail(&engine, &bytes, created, map_write_err(error))),
+        },
+        None => match super::fieldnode::delete_var_key(&mut bytes, order, key) {
+            Ok(()) => true,
+            Err(super::fieldnode::LeafWriteError::NotFound) => {
+                let _ = lock_bm(&engine.bm).release_buffer(root_id, &bytes, false, false);
+                return Ok((root_id, false));
+            }
+            Err(error) => return Err(fail(&engine, &bytes, created, map_write_err(error))),
+        },
+    };
+    lock_bm(&engine.bm)
+        .release_buffer(root_id, &bytes, true, false)
+        .map_err(|error| internal(&error.message().to_owned()))?;
+    if created {
+        engine.root = root_id;
+    }
+    Ok((root_id, existed))
+}
+
 fn put_body_observed_in(
     engine: &mut Engine,
     key: i64,
