@@ -233,10 +233,10 @@ public class DBTraceMemoryManager extends AbstractDBTraceSpaceBasedManager<DBTra
 	}
 
 	@Override
-	public AddressSetView getAddressesWithState(Lifespan snap, AddressSetView set,
+	public AddressSetView getAddressesWithState(Lifespan span, AddressSetView set,
 			Predicate<TraceMemoryState> predicate) {
 		return delegateAddressSet(getActiveSpaces(),
-			m -> m.getAddressesWithState(snap, set, predicate));
+			m -> m.getAddressesWithState(span, set, predicate));
 	}
 
 	@Override
