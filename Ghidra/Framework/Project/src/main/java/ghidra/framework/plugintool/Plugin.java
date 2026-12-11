@@ -30,7 +30,6 @@ import ghidra.util.Msg;
 import ghidra.util.SystemUtilities;
 import ghidra.util.classfinder.ClassSearcher;
 import ghidra.util.classfinder.ExtensionPoint;
-import utility.function.Callback;
 
 /**
  * Plugins are a basic building block in Ghidra, used to bundle features or capabilities
@@ -482,15 +481,13 @@ public abstract class Plugin implements ExtensionPoint, PluginEventListener, Ser
 	}
 
 	/**
-	 * Fire the given plugin event; the tool notifies all other plugins that are interested in 
-	 * receiving the given event type.
-	 * @param event event to fire
-	 * @param postEventCallback an optional callback that gets called when this event has been 
-	 * processed, before any follow-up events are processed.
+	 * {@return true if the tool is firing plugin events}
 	 */
-	public void firePluginEvent(PluginEvent event, Callback postEventCallback) {
-		event.setPostEventCallback(postEventCallback);
-		firePluginEvent(event);
+	public boolean isToolFiringPluginEvent() {
+		if (tool != null) {
+			return tool.isFiringPluginEvent();
+		}
+		return false;
 	}
 
 	Class<?>[] getServiceClasses() {

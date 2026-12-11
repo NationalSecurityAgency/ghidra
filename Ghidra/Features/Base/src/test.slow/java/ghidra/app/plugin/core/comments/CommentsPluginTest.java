@@ -31,15 +31,13 @@ import docking.widgets.table.threaded.GThreadedTablePanel;
 import generic.test.TestUtils;
 import ghidra.GhidraOptions;
 import ghidra.app.cmd.data.CreateDataCmd;
-import ghidra.app.events.OpenProgramPluginEvent;
 import ghidra.app.events.ProgramLocationPluginEvent;
 import ghidra.app.plugin.core.codebrowser.CodeBrowserPlugin;
 import ghidra.app.plugin.core.navigation.GoToAddressLabelPlugin;
 import ghidra.app.plugin.core.navigation.NextPrevAddressPlugin;
 import ghidra.app.plugin.core.table.TableComponentProvider;
 import ghidra.app.plugin.core.table.TableServicePlugin;
-import ghidra.app.services.GoToService;
-import ghidra.app.services.QueryData;
+import ghidra.app.services.*;
 import ghidra.app.util.viewer.field.*;
 import ghidra.app.util.viewer.format.FieldFormatModel;
 import ghidra.framework.options.Options;
@@ -235,7 +233,8 @@ public class CommentsPluginTest extends AbstractGhidraHeadedIntegrationTest {
 		env.open(program);
 
 		// open same program in second tool - cannot rely on tool connection for this
-		tool2.firePluginEvent(new OpenProgramPluginEvent("Test", program));
+		ProgramManager pm2 = tool2.getService(ProgramManager.class);
+		pm2.openProgram(program);
 
 		Address addr = addr(0x01006420);
 		sendProgramLocation(addr, CommentType.EOL);

@@ -184,7 +184,7 @@ public class ProgramTreePlugin extends ProgramPlugin
 	}
 
 	@Override
-	public void setGroupSelection(GroupPath[] gps) {
+	public void setGroupSelection(GroupPath... gps) {
 		if (currentProvider != null) {
 			currentProvider.setGroupSelection(gps);
 		}
@@ -363,16 +363,43 @@ public class ProgramTreePlugin extends ProgramPlugin
 			}
 			provider.setGroupSelection(ev.getGroupPaths());
 		}
+		else if (event instanceof ProgramActivatedPluginEvent) {
+			// Note: we have overridden handling of this event to not send separate 
+			// deactivated/activated events. By sending one event, clients do not have to perform
+			// as much updating.
+			ProgramActivatedPluginEvent ev = (ProgramActivatedPluginEvent) event;
+			Program oldProgram = currentProgram;
+			currentProgram = ev.getActiveProgram();
+			if (oldProgram != null) {
+				currentLocation = null;
+				currentSelection = null;
+				currentHighlight = null;
+				locationChanged(null);
+				selectionChanged(null);
+				highlightChanged(null);
+			}
+
+			programActivated(oldProgram, currentProgram);
+		}
 		else {
 			super.processEvent(event);
 		}
 	}
 
-	@Override
-	protected void programActivated(Program program) {
-		program.addListener(programListener);
-		setProgram(program);
-		componentProvider.setCurrentProgram(program);
+	private void programActivated(Program oldProgram, Program newProgram) {
+
+		if (oldProgram != null) {
+			oldProgram.removeListener(programListener);
+		}
+
+		if (newProgram == null) {
+			setProgram(null);
+			return;
+		}
+
+		newProgram.addListener(programListener);
+		setProgram(newProgram);
+		componentProvider.setCurrentProgram(newProgram);
 	}
 
 	private void removeStaleProviders(ArrayList<TreeViewProvider> providerList) {
@@ -396,12 +423,6 @@ public class ProgramTreePlugin extends ProgramPlugin
 		}
 
 		actionManager.clearSystemClipboard();
-	}
-
-	@Override
-	protected void programDeactivated(Program program) {
-		program.removeListener(programListener);
-		setProgram(null);
 	}
 
 	@Override

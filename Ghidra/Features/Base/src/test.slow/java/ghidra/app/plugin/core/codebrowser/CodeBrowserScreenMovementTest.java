@@ -34,7 +34,6 @@ import docking.widgets.fieldpanel.support.FieldLocation;
 import docking.widgets.fieldpanel.support.FieldSelection;
 import ghidra.app.cmd.data.CreateDataCmd;
 import ghidra.app.cmd.data.CreateStructureCmd;
-import ghidra.app.events.OpenProgramPluginEvent;
 import ghidra.app.events.ProgramSelectionPluginEvent;
 import ghidra.app.services.ProgramManager;
 import ghidra.app.util.viewer.field.*;
@@ -384,8 +383,8 @@ public class CodeBrowserScreenMovementTest extends AbstractProgramBasedTest {
 
 		env.connectTools(tool, tool2);
 
-		// open same program in second tool - cannot rely on tool connection for this
-		tool2.firePluginEvent(new OpenProgramPluginEvent("Test", program));
+		ProgramManager pm = tool2.getService(ProgramManager.class);
+		pm.openProgram(program);
 
 		codeBrowser.goToField(addr("0x1006420"), "Address", 0, 0);
 		assertEquals("01006420", cb2.getCurrentFieldText());
