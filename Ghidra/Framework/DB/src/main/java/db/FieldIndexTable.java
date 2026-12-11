@@ -35,6 +35,11 @@ public class FieldIndexTable extends IndexTable {
 
 	private final IndexField indexKeyType;
 
+	/** Kernel maintenance handle for the backing index table (DA134), or
+	 * null when the native route is off/unavailable. Reopened lazily
+	 * whenever the backing root moves (split, rollback, Java fallback). */
+	private NativeFieldKeyTable nativeWriter;
+
 	/**
 	 * Construct a new secondary index which is based upon a specific field column within the
 	 * primary table.
@@ -193,6 +198,9 @@ public class FieldIndexTable extends IndexTable {
 			return;
 		}
 		IndexField f = indexKeyType.newIndexField(indexedField, record.getKeyField());
+		if (tryNativeMaintain(f, true)) {
+			return;
+		}
 		DBRecord rec = indexTable.getSchema().createRecord(f);
 		indexTable.putRecord(rec);
 	}
@@ -204,7 +212,78 @@ public class FieldIndexTable extends IndexTable {
 			return;
 		}
 		IndexField f = indexKeyType.newIndexField(indexedField, record.getKeyField());
+		if (tryNativeMaintain(f, false)) {
+			return;
+		}
 		indexTable.deleteRecord(f);
+	}
+
+	/**
+	 * Route one index maintenance operation to the kernel (DA134,
+	 * variable-length indexes only for now; fixed-width maintenance is a
+	 * later batch). The kernel handle is cached per backing root: a root
+	 * mismatch (split published by the kernel, Java fallback write, or a
+	 * transaction rollback restoring the persisted root) reopens it, so
+	 * the Java table record stays the single root authority. Any failure
+	 * is counted and the caller keeps the whole Java path for this entry.
+	 *
+	 * @param f the full index key to insert or delete
+	 * @param put true to add the entry, false to delete it
+	 * @return true when the kernel applied the operation
+	 */
+	private boolean tryNativeMaintain(IndexField f, boolean put) {
+		NativeFieldKeyTable writer = nativeWriter();
+		if (writer == null) {
+			return false;
+		}
+		try {
+			byte[] keyBytes = writeKeyBytes(f);
+			int newRoot = put ? writer.put(keyBytes) : writer.delete(keyBytes);
+			indexTable.updateRootBufferIdFromNative(newRoot);
+			NativeIndexFieldIterator.recordMaintenanceWrite();
+			return true;
+		}
+		catch (IOException | RuntimeException e) {
+			NativeIndexFieldIterator.recordFallback();
+			Msg.warn(this, "native index maintenance unavailable for " +
+				indexTable.getName() + ": " + e.getMessage());
+			closeNativeWriter();
+			return false;
+		}
+	}
+
+	private NativeFieldKeyTable nativeWriter() {
+		if (!NativeIndexFieldIterator.isEnabled() || !indexKeyType.isVariableLength()) {
+			return null;
+		}
+		int keyType = indexKeyType.getFieldType() & 0xff;
+		if (keyType != 0x34 && keyType != 0x84) {
+			return null; // only IndexField(String, Long) shapes are routed
+		}
+		int backingRoot = indexTable.getRootBufferId();
+		if (nativeWriter != null && nativeWriter.rootBufferId() == backingRoot) {
+			return nativeWriter;
+		}
+		closeNativeWriter();
+		nativeWriter = NativeFieldKeyTable.open(db.getBufferMgr(), backingRoot,
+			(byte) keyType, indexTable.getSchema().getVersion());
+		return nativeWriter;
+	}
+
+	private void closeNativeWriter() {
+		if (nativeWriter != null) {
+			nativeWriter.close();
+			nativeWriter = null;
+		}
+	}
+
+	/** The stored encoding of an index key: {@code Field.write} layout
+	 * (length-prefixed value, then primary key), matching kernel bounds. */
+	private static byte[] writeKeyBytes(IndexField f) throws IOException {
+		byte[] buf = new byte[f.length()];
+		BinaryDataBuffer buffer = new BinaryDataBuffer(buf);
+		int len = f.write(buffer, 0);
+		return len == buf.length ? buf : java.util.Arrays.copyOf(buf, len);
 	}
 
 	@Override

@@ -53,6 +53,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 
 	private static final AtomicLong SERVED_ROWS = new AtomicLong();
 	private static final AtomicLong POINT_QUERIES = new AtomicLong();
+	private static final AtomicLong MAINTENANCE_WRITES = new AtomicLong();
 	private static final AtomicLong UNSUPPORTED_ITERATORS = new AtomicLong();
 	private static final AtomicLong FALLBACK_WARNINGS = new AtomicLong();
 	private static final AtomicLong DELETE_REFUSED = new AtomicLong();
@@ -89,6 +90,19 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 
 	static void recordPointQuery() {
 		POINT_QUERIES.incrementAndGet();
+	}
+
+	/**
+	 * Index-maintenance writes (addEntry/deleteEntry) the kernel has
+	 * applied (DA134). Counted separately from point queries so routing
+	 * coverage is visible without serving-row attribution.
+	 */
+	public static long maintenanceWrites() {
+		return MAINTENANCE_WRITES.get();
+	}
+
+	static void recordMaintenanceWrite() {
+		MAINTENANCE_WRITES.incrementAndGet();
 	}
 
 	public static long unsupportedIterators() {

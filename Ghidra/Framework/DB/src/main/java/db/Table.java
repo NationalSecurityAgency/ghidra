@@ -232,6 +232,20 @@ public class Table {
 	}
 
 	/**
+	 * Adopt a root buffer id published by a native write that bypassed this
+	 * table object (field-key index maintenance, DA134): the kernel tree
+	 * may have split and minted a new root, and the persisted record must
+	 * agree so reopen and Java-side reads find the same tree.
+	 * @param newRootBufferId root id returned by the kernel write
+	 */
+	void updateRootBufferIdFromNative(int newRootBufferId) {
+		if (rootBufferId != newRootBufferId) {
+			rootBufferId = newRootBufferId;
+			tableRecord.setRootBufferId(rootBufferId);
+		}
+	}
+
+	/**
 	 * Test hook.
 	 * @return current root buffer id of this table
 	 */

@@ -4368,3 +4368,36 @@ save 重开持久化打通。不宣称 Phase 3 完成（见 §三）。
   （删空叶时拒绝）、separator 放不下时的内部分裂更新（`keyChanged` 分裂形态）。
 - Java 路由（`IndexTable.addEntry/deleteEntry` 开关路由 + 双向互读全文件门禁）：
   下一批；路由前的打开路径主表登记沿用长键通道（字段键表经 Java Table 打开）。
+
+## DA134 `LS-3` T2 Phase 3：变长索引维护路由（Java 接线第一批）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`　**状态**：已落库。接 DA133：
+变长（0x34/0x84）索引的维护从 Java B-tree 切到内核（开关默认关）。
+
+### 一、交付
+
+- `db.NativeFieldKeyTable`：按根 id 打开字段键表的内核句柄（复用
+  `NativeRawKeyCursor` 的 Loader/loadLib 形态），put/delete 后回传新根。
+- `FieldIndexTable.addEntry/deleteEntry` 路由：开关开 + 变长索引时走内核，
+  成功后经新增的 `Table.updateRootBufferIdFromNative` 同步持久根（与
+  `putNativeRecord` 的两字段同步同形）；句柄按根缓存，根不一致（分裂后根变化、
+  Java 回退写、回滚恢复）时重开，Java TableRecord 始终是根权威。
+  任何失败计数（`recordFallback` + warn）后整条回退 Java 写，绝不逐条混用。
+- 维护计数独立于点查/扫描：`maintenanceWrites()`。
+- 键字节按存储格式组装（`Field.write`），与 DA130 的界格式一致。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- 新增端到端用例 `NativeIndexRowStreamTest.testNativeMaintenanceVariableIndexRoundtrip`：
+  开关开时经主表写 5 条 → 维护全走内核（计数 +5）；同值点查内核与 Java 两路一致；
+  删除后维护计数再 +1 且两路点查皆空。插曲：首跑红在计数断言，根因是测试辅助
+  `primaryKeys()` 把开关关掉导致删除走 Java——已修正用例顺序（保留诊断痕迹于用例注释）。
+- Java 全量：`:DB:test`（init 脚本）**557/0/0/8**；索引四套件含新用例 **72/0**。
+- Rust 全量 **610/0**（DLL 含 DA133 引擎逻辑，Java 侧无回归）；静态门禁复跑见提交记录。
+
+### 三、未完成
+
+- 固定宽（0x33 等）索引维护：内核固定键叶写路径未做，路由只认变长（C2 下一批）。
+- 更新就地改写、chained 体、删空叶摘除仍拒绝（索引维护路径走删+加，不受影响）。
+- 全文件双向互读（Java 开/存/重开内核维护过的索引表、Symbols 语料对拍）：
+  下一批随固定宽路由一起做；Phase 4 查询面对账与默认裁决不变。

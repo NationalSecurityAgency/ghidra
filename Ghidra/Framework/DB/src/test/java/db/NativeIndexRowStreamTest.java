@@ -540,6 +540,46 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * DA134: with the switch on, primary-table writes maintain the
+	 * variable-length index in the kernel; point queries (also kernel)
+	 * and the Java path must agree afterwards, including after a routed
+	 * delete.
+	 */
+	@Test
+	public void testNativeMaintenanceVariableIndexRoundtrip() throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, "maint", DBTestUtils.SINGLE_STRING,
+			true, false);
+		dbh.endTransaction(txId, true);
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		long writes0 = NativeIndexFieldIterator.maintenanceWrites();
+		txId = dbh.startTransaction();
+		for (int i = 0; i < 5; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setString(0, "row-" + i);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+		assertEquals("every index add went to the kernel", writes0 + 5,
+			NativeIndexFieldIterator.maintenanceWrites());
+		assertEquals(List.of(1002L), primaryKeysWithKernel(table, new StringField("row-2")));
+		assertEquals(List.of(1002L), primaryKeys(table, new StringField("row-2")));
+
+		// primaryKeys() above switched the property off; delete must route again.
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		txId = dbh.startTransaction();
+		table.deleteRecord(1002L);
+		dbh.endTransaction(txId, true);
+		assertEquals("the delete went to the kernel too (fallback=" +
+			NativeIndexFieldIterator.fallbackWarnings() + ")", writes0 + 6,
+			NativeIndexFieldIterator.maintenanceWrites());
+		assertEquals(List.of(), primaryKeysWithKernel(table, new StringField("row-2")));
+		assertEquals(List.of(), primaryKeys(table, new StringField("row-2")));
+		assertEquals(List.of(1003L), primaryKeysWithKernel(table, new StringField("row-3")));
+	}
+
 	/* ==================== helpers ==================== */
 
 	/**
