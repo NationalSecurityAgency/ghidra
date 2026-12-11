@@ -720,19 +720,13 @@ final class NativeTableStorage implements TableStorage {
 
 	/**
 	 * DLL resolution, same chain as {@link db.buffers.NativeBufferMgrBackend}:
-	 * {@link Application#getOSFile} then this feature's property then the shared
-	 * property then a copy already mapped into the process.
+	 * this feature's property then the shared property (an explicit override must
+	 * not be shadowed by an installed copy), then {@link Application#getOSFile},
+	 * then a copy already mapped into the process.
 	 */
 	private static File locateDll() {
-		try {
-			File f = Application.getOSFile(DLL_NAME);
-			if (f != null && f.isFile()) {
-				return f;
-			}
-		}
-		catch (Throwable t) {
-			// module registry unavailable (e.g. app not initialized) - fall through
-		}
+		// The explicit property wins so a test or a developer override cannot be
+		// shadowed by an installed copy found through the module registry.
 		for (String prop : new String[] { DLL_PROP, DLL_PROP_SHARED, DLL_PROP_LEGACY }) {
 			try {
 				String path = System.getProperty(prop);
@@ -743,6 +737,15 @@ final class NativeTableStorage implements TableStorage {
 			catch (Throwable t) {
 				// ignore malformed override
 			}
+		}
+		try {
+			File f = Application.getOSFile(DLL_NAME);
+			if (f != null && f.isFile()) {
+				return f;
+			}
+		}
+		catch (Throwable t) {
+			// module registry unavailable (e.g. app not initialized) - fall through
 		}
 		try {
 			File local = new File(DLL_NAME).getAbsoluteFile();

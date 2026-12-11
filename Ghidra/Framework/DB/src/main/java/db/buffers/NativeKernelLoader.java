@@ -214,14 +214,8 @@ public class NativeKernelLoader {
     }
 
     private static File locateDll() {
-        try {
-            File f = Application.getOSFile(DLL_NAME);
-            if (f != null && f.isFile()) {
-                return f;
-            }
-        } catch (Throwable t) {
-            // module lookup unavailable (e.g. app not initialized) — fall through
-        }
+        // The explicit property wins so a test or a developer override cannot be
+        // shadowed by an installed copy found through the module registry.
         try {
             String p = System.getProperty(DLL_PROP);
             if (p != null && !p.isBlank()) {
@@ -232,6 +226,14 @@ public class NativeKernelLoader {
             }
         } catch (Throwable t) {
             // ignore malformed override
+        }
+        try {
+            File f = Application.getOSFile(DLL_NAME);
+            if (f != null && f.isFile()) {
+                return f;
+            }
+        } catch (Throwable t) {
+            // module lookup unavailable (e.g. app not initialized) — fall through
         }
         return null;
     }

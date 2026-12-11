@@ -254,6 +254,11 @@ mod memory {
         generation: u32,
         closed: bool,
         data: Arc<Mutex<TableData>>,
+        /// Kernel write count for `gn_table_mod_count` (§7.6). Lives on the
+        /// slot, not in `TableData`, so it survives `close_table` and is not
+        /// reset when a root snapshot is restored on reopen — mirroring the
+        /// production engine, whose epoch lives in `Engine` beside the tree.
+        kernel_mod_count: u64,
     }
 
     struct CursorState {
@@ -414,6 +419,7 @@ mod memory {
                 generation: generation(handle),
                 closed: false,
                 data,
+                kernel_mod_count: 0,
             },
         );
         Ok(handle)
@@ -479,6 +485,7 @@ mod memory {
         body: &[u8],
         observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
     ) -> Result<(i32, bool), i32> {
+        bump_kernel_mod_count(table)?;
         with_table(table, |data| {
             if let Some(fixed) = data.fixed_length {
                 if body.len() != fixed as usize {
@@ -495,11 +502,39 @@ mod memory {
         })
     }
 
-    /// The flat engine has no page cache, so there is nothing for a Java
-    /// reader to invalidate; report 0 rather than inventing a count. The
-    /// integration tests that exercise this call use the persistent engine.
-    pub(crate) fn table_mod_count(_table: u64) -> Result<u64, i32> {
-        Ok(0)
+    /// One bump per write entry, mirroring the production engine's
+    /// `view_epoch`: `put` and `delete` each bump once however many rows the
+    /// call touches, and a write that goes on to fail validation has already
+    /// bumped (the epoch already means "something may have moved"). Reads
+    /// never bump. A closed table rejects the write with `GN_E_CLOSED`
+    /// before any bump; an unknown handle is `GN_E_BAD_HANDLE`.
+    fn bump_kernel_mod_count(table: u64) -> Result<(), i32> {
+        let mut tables = lock(&TABLES);
+        match tables.get_mut(&table) {
+            Some(slot) if slot.generation == generation(table) => {
+                if slot.closed {
+                    return Err(closed());
+                }
+                slot.kernel_mod_count = slot.kernel_mod_count.wrapping_add(1);
+                Ok(())
+            }
+            _ => Err(bad_handle()),
+        }
+    }
+
+    /// The flat engine has no page cache, but the Java tests that run against
+    /// `test-table-engine` (e.g. `kernelModCountMovesOnWritesAndHoldsOnReads`)
+    /// exercise this call, and a stub that always returns 0 silently skipped
+    /// them. Report the real count, with the production engine's semantics:
+    /// readable on a closed table, `GN_E_BAD_HANDLE` on an unknown handle.
+    pub(crate) fn table_mod_count(table: u64) -> Result<u64, i32> {
+        let tables = lock(&TABLES);
+        match tables.get(&table) {
+            Some(slot) if slot.generation == generation(table) => {
+                Ok(slot.kernel_mod_count)
+            }
+            _ => Err(bad_handle()),
+        }
     }
 
     pub(crate) fn has_key(table: u64, key: i64) -> Result<bool, i32> {
@@ -507,6 +542,7 @@ mod memory {
     }
 
     pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
+        bump_kernel_mod_count(table)?;
         with_table(table, |data| {
             let deleted = data.rows.remove(&key).is_some();
             refresh_root_snapshot(data);

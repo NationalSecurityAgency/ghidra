@@ -495,6 +495,14 @@ final class NativeVersionBackend {
 	}
 
 	private static File locateDll() {
+		// The explicit property wins so a test or a developer override cannot be
+		// shadowed by an installed copy found through the module registry.
+		for (String property : new String[] { DLL_PROP, DLL_PROP_LEGACY }) {
+			File file = new File(System.getProperty(property, ""));
+			if (file.isFile()) {
+				return file;
+			}
+		}
 		try {
 			File file = ghidra.framework.Application.getOSFile(DLL_NAME);
 			if (file != null && file.isFile()) {
@@ -503,12 +511,6 @@ final class NativeVersionBackend {
 		}
 		catch (Throwable ignored) {
 			// not running inside a Ghidra application
-		}
-		for (String property : new String[] { DLL_PROP, DLL_PROP_LEGACY }) {
-			File file = new File(System.getProperty(property, ""));
-			if (file.isFile()) {
-				return file;
-			}
 		}
 		File local = new File(DLL_NAME).getAbsoluteFile();
 		return local.isFile() ? local : null;
