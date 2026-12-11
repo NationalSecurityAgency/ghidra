@@ -69,6 +69,8 @@ void PcodeCacher::addLabelRef(VarnodeData *ptr)
 void PcodeCacher::addLabel(uint4 id)
 
 {
+  if (id > 0x10000)
+    throw LowlevelError("Pcode label id out of range");
   while(labels.size() <= id)
     labels.push_back(0xbadbeef);
   labels[ id ] = issued.size();

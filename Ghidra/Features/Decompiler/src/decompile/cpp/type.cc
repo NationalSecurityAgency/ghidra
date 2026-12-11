@@ -5178,6 +5178,8 @@ void TypeFactory::decodeAlignmentMap(Decoder &decoder)
     if (mapId != ELEM_ENTRY) break;
     int4 sz = decoder.readSignedInteger(ATTRIB_SIZE);
     int4 val = decoder.readSignedInteger(ATTRIB_ALIGNMENT);
+    if ((sz < 0) || (sz > 0x10000))
+      throw LowlevelError("Alignment map size out of range");
     while(alignMap.size() <= sz)
       alignMap.push_back(-1);
     alignMap[sz] = val;
