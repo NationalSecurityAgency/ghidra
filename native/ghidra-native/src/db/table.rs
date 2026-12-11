@@ -104,6 +104,35 @@ impl KeyOrder {
                 components: &[(8, true), (8, true)],
                 var_pk: None,
             },
+            // IndexField(Byte, Long): unsigned byte value, signed record id.
+            0x30 => Self {
+                components: &[(1, false), (8, true)],
+                var_pk: None,
+            },
+            // IndexField(Short, Long): signed short value, signed record id.
+            0x31 => Self {
+                components: &[(2, true), (8, true)],
+                var_pk: None,
+            },
+            // IndexField(Int, Long): signed int value, signed record id
+            // (the Symbols locator-hash index, DA140).
+            0x32 => Self {
+                components: &[(4, true), (8, true)],
+                var_pk: None,
+            },
+            // LegacyIndexField(Byte/Short/Int): same orders, implicit long id.
+            0x80 => Self {
+                components: &[(1, false), (8, true)],
+                var_pk: None,
+            },
+            0x81 => Self {
+                components: &[(2, true), (8, true)],
+                var_pk: None,
+            },
+            0x82 => Self {
+                components: &[(4, true), (8, true)],
+                var_pk: None,
+            },
             // IndexField(Boolean, Long): unsigned flag, signed record id.
             0x36 => Self {
                 components: &[(1, false), (8, true)],

@@ -21,6 +21,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import org.junit.*;
 
@@ -626,6 +628,47 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 	}
 
 	/**
+	 * DA140: the Int+Long index shape (0x32, the Symbols locator-hash index)
+	 * routes maintenance too, with signed-int ordering -- negative values
+	 * must land on the kernel side of the descent, not bytewise above the
+	 * positives.
+	 */
+	@Test
+	public void testNativeMaintenanceIntIndexRoundtrip() throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, "maintint", DBTestUtils.SINGLE_INT,
+			true, false);
+		dbh.endTransaction(txId, true);
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		long writes0 = NativeIndexFieldIterator.maintenanceWrites();
+		txId = dbh.startTransaction();
+		int[] values = { -5, 10, -5, 0, 10, -100 };
+		for (int i = 0; i < values.length; i++) {
+			DBRecord rec = table.getSchema().createRecord(5000L + i);
+			rec.setIntValue(0, values[i]);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+		assertEquals("every int-index add went to the kernel", writes0 + values.length,
+			NativeIndexFieldIterator.maintenanceWrites());
+		assertEquals(List.of(5000L, 5002L),
+			primaryKeysWithKernel(table, new IntField(-5)));
+		assertEquals(List.of(5000L, 5002L), primaryKeys(table, new IntField(-5)));
+		assertEquals(List.of(5001L, 5004L),
+			primaryKeysWithKernel(table, new IntField(10)));
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		txId = dbh.startTransaction();
+		table.deleteRecord(5000L);
+		dbh.endTransaction(txId, true);
+		assertEquals("the delete went to the kernel too", writes0 + values.length + 1,
+			NativeIndexFieldIterator.maintenanceWrites());
+		assertEquals(List.of(5002L), primaryKeysWithKernel(table, new IntField(-5)));
+		assertEquals(List.of(5002L), primaryKeys(table, new IntField(-5)));
+	}
+
+	/**
 	 * DA136 full-file interop: kernel-maintained indexes (fixed + variable)
 	 * saved to a real .bf file are read back by the Java B-tree after
 	 * reopen; the kernel then maintains more entries on the reopened file
@@ -726,6 +769,87 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 				fileDbh.close();
 			}
 			FileUtilities.deleteDir(dir);
+		}
+	}
+
+	/**
+	 * DA140 write-side decisive experiment: the identical seeded op
+	 * sequence (puts incl. duplicates, updates as delete+put, deletes)
+	 * applied to two small-buffer databases -- one Java-maintained, one
+	 * kernel-maintained -- must converge to identical index contents.
+	 * Small buffers force leaf splits and interior growth in both.
+	 */
+	@Test
+	public void testMaintenanceWriteSideConvergesWithJava() throws Exception {
+		java.util.Random rnd = new java.util.Random(42);
+		List<long[]> ops = new ArrayList<>(); // {pk, kind, value} kind 0=put 1=delete
+		boolean[] live = new boolean[400];
+		for (int step = 0; step < 600; step++) {
+			int pk = rnd.nextInt(400);
+			if (!live[pk]) {
+				ops.add(new long[] { pk, 0, rnd.nextInt(9) });
+				live[pk] = true;
+			}
+			else if (rnd.nextBoolean()) {
+				ops.add(new long[] { pk, 1, 0 });
+				live[pk] = false;
+			}
+			else {
+				ops.add(new long[] { pk, 1, 0 });
+				ops.add(new long[] { pk, 0, rnd.nextInt(9) });
+			}
+		}
+
+		Map<String, List<Long>> javaState = runOps(ops, false);
+		Map<String, List<Long>> kernelState = runOps(ops, true);
+		assertEquals("kernel-maintained indexes must converge with Java",
+			javaState, kernelState);
+	}
+
+	private Map<String, List<Long>> runOps(List<long[]> ops, boolean kernelOn)
+			throws Exception {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY,
+			Boolean.toString(kernelOn));
+		DBHandle own = new DBHandle(1024, CACHE_SIZE);
+		try {
+			long txId = own.startTransaction();
+			Table fixed = DBTestUtils.createLongKeyTable(own, "convfixed",
+				DBTestUtils.SINGLE_LONG, true, false);
+			Table variable = DBTestUtils.createLongKeyTable(own, "convvar",
+				DBTestUtils.SINGLE_STRING, true, false);
+			own.endTransaction(txId, true);
+
+			txId = own.startTransaction();
+			for (long[] op : ops) {
+				long pk = 5000 + op[0];
+				if (op[1] == 0) {
+					DBRecord frec = fixed.getSchema().createRecord(pk);
+					frec.setLongValue(0, op[2]);
+					fixed.putRecord(frec);
+					DBRecord vrec = variable.getSchema().createRecord(pk);
+					vrec.setString(0, "v" + op[2]);
+					variable.putRecord(vrec);
+				}
+				else {
+					fixed.deleteRecord(pk);
+					variable.deleteRecord(pk);
+				}
+			}
+			own.endTransaction(txId, true);
+
+			Map<String, List<Long>> state = new TreeMap<>();
+			for (long v = 0; v < 9; v++) {
+				state.put("fixed=" + v, primaryKeyValues(fixed.findRecords(new LongField(v), 0)));
+				state.put("var=v" + v,
+					primaryKeyValues(variable.findRecords(new StringField("v" + v), 0)));
+			}
+			// Full distinct-value scan through the index iterator (fixed only:
+			// the Java iterator itself refuses variable-length columns).
+			state.put("fixedScan", collect(fixed.indexFieldIterator(0)));
+			return state;
+		}
+		finally {
+			own.close();
 		}
 	}
 

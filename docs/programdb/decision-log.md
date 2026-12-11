@@ -4609,3 +4609,45 @@ save 重开持久化打通。不宣称 Phase 3 完成（见 §三）。
   build 目录已清理、运行时哈希不变。
 - **未做**：R-M1 仍另行排期（`ffi_mem.rs:1235` 先拷后验，唯一越界读面，评审建议最先修）；
   双链镜像 / 增量镜像（D13）停车不变。
+
+## DA140 `LS-3` T2 Phase 4 审计：0x32 路由补齐 + 查询面对账 + 默认不翻（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`　**状态**：已落库（本地分支；
+master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 完成、不翻默认。
+
+### 一、交付
+
+- 0x32/0x31/0x30 与 legacy 0x80–0x82 分量序入 `KeyOrder`，路由门控放宽到全部分量序形状
+  （Symbols locator-hash 索引 0x32 自此维护走内核）。端到端用例
+  `testNativeMaintenanceIntIndexRoundtrip`（含负值序、路由计数、删除路由）绿。
+- 静态对账：`getPrimarySymbol`/`getSymbols(AddressSet)`/按地址迭代走 0x33 扫描（LS-4 原生）；
+  `getSymbolIDs/hasSymbol/moveAddress` 走 0x33 点查（DA129）；按名走 0x34 点查（DA130）
+  与变长扫描拒绝（Java 自身拒绝同型，parity）；按命名空间走 0x33 点查/扫描；
+  locator（name,addr,ns）走 0x32 范围扫描（固定宽原生）+ 维护（本批）。
+  维护面：ADDR/PRIMARY/NAME/PARENT/HASH 五索引的 add/delete 全路由（DA134/DA135/本批）。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- 读侧决定性实验（同 JVM 同库翻转开关逐符号对拍，WinHelloCPP 已分析工程，
+  724 个主符号 × 按地址/主符号/按名/locator 四类查询）：**0 不一致**。
+- 写侧收敛实验（同 JVM 双库同序 600 操作、1024 小缓冲逼分裂，终局索引内容
+  Java 维护 vs 内核维护全等）：通过（`testMaintenanceWriteSideConvergesWithJava`）。
+- 语料审计（WinHelloCPP 导入+全分析，`nativeL2IndexRow` 开/关双腿各两跑，
+  `SymbolTraceDriver` digest 对比 + `AuditPrint` 计数）：
+  开计数 servedRows≈33–38k、pointQueries≈42–43k、maintenanceWrites≈163k、
+  fallbackWarnings=0；唯一拒绝为变长扫描 7522 次（Symbols#0/#9，parity 项）。
+  **但 digest 系统性分歧未归因**：OFF 两跑行数稳定 1674（fnv 内容仍逐跑不同——
+  分析本身非确定）、ON 两跑 1239/1300 系统性偏少 ~400 行。读/写两侧隔离实验均绿，
+  分歧只在全分析交错读写下出现，嫌疑为交错期间的缓存一致性或分析时序；
+  归因前禁止翻默认（见 §三）。A/B 单跑耗时 ON 45.8s vs OFF 47.3s 仅供参考（单跑含方差）。
+- 回归：Rust 全量绿、DB 全量 **561/0/0/8**（索引开关在 init 脚本中默认关、
+  用例自切换；全局开启会使 DBIndexedTableTest 等 Java 迭代器语义用例失败——
+  turnaround 差异为已知故意分歧，见 DA129 期内注记，故 init 脚本不全局开启）。
+
+### 三、裁决
+
+- **默认不翻**（`nativeL2IndexRow` 与 code `nativeCodeRowCodec` 打包待后续裁决）：
+  覆盖度已满但语料级分歧未归因，翻默认的风险面不为零、收益仍为零（字节等价）。
+- 解禁条件：分歧归因（建议下一步：按分析器分段对比创建打标数，或同 JVM 交错
+  读写压力实验定位一致性窗口）+ 正式 A/B 性能数据。
+- Phase 4 余项（分歧归因、正式 A/B、STAGE-INDEX LS-3 行更新）留待后续批次。

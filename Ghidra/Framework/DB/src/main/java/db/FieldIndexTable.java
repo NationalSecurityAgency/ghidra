@@ -257,10 +257,15 @@ public class FieldIndexTable extends IndexTable {
 			return null;
 		}
 		int keyType = indexKeyType.getFieldType() & 0xff;
-		// Routed shapes (DA134 var + DA135 fixed): IndexField(String, Long)
-		// and its legacy form, IndexField(Long, Long), IndexField(Boolean, Long).
-		// Anything else keeps the Java maintenance path whole.
-		if (keyType != 0x34 && keyType != 0x84 && keyType != 0x33 && keyType != 0x36) {
+		// Routed shapes (DA134 var + DA135 fixed + DA140 locator): every
+		// IndexField shape whose component order the kernel defines
+		// (String/Long var, Byte/Short/Int/Long/Boolean + Long fixed, and
+		// their legacy implicit-id forms). Anything else keeps Java whole.
+		boolean routed = switch (keyType) {
+			case 0x30, 0x31, 0x32, 0x33, 0x34, 0x36, 0x80, 0x81, 0x82, 0x84 -> true;
+			default -> false;
+		};
+		if (!routed) {
 			return null;
 		}
 		int backingRoot = indexTable.getRootBufferId();
