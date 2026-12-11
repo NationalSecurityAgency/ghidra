@@ -78,6 +78,7 @@ class ThemeReader extends AbstractThemeReader {
 		try (ZipFile archive = ZipFile.builder().setFile(file).get()) {
 			Enumeration<ZipArchiveEntry> entries = archive.getEntries();
 			int iconCount = 0;
+			long totalBytesExtracted = 0;
 			while (entries.hasMoreElements()) {
 				if (iconCount > MAX_ZIP_ICON_ENTRIES) {
 					throw new IOException(
@@ -92,7 +93,7 @@ class ThemeReader extends AbstractThemeReader {
 					}
 				}
 				else {
-					processIconFile(name, entry, archive);
+					totalBytesExtracted = processIconFile(name, entry, archive, totalBytesExtracted);
 					iconCount++;
 				}
 			}
@@ -143,25 +144,26 @@ class ThemeReader extends AbstractThemeReader {
 			"Custom sections not allowed in theme files! " + section.getName());
 	}
 
-	private void processIconFile(String path, ZipArchiveEntry entry, ZipFile archive)
-			throws IOException {
+	private long processIconFile(String path, ZipArchiveEntry entry, ZipFile archive,
+			long totalBytesExtracted) throws IOException {
 		int indexOf = path.indexOf("images/");
 		if (indexOf < 0) {
 			Msg.error(this, "Unknown file: " + path);
-			return;
+			return totalBytesExtracted;
 		}
 
 		if (path.contains("..")) {
 			// We write the theme images to an 'images' dir under the zip root.  No need for '..'
 			Msg.error(this, "Zip paths with '..' not allowed: " + path);
-			return;
+			return totalBytesExtracted;
 		}
 
 		String relativePath = path.substring(indexOf, path.length());
 		File dir = Application.getUserSettingsDirectory();
 		File iconFile = FileUtilities.getSecureFile(dir, relativePath);
 		iconFile.getParentFile().mkdirs();
-		SecureZipExtractor.extractSecurely(archive, entry, iconFile);
+		return totalBytesExtracted +
+			SecureZipExtractor.extractSecurely(archive, entry, iconFile, totalBytesExtracted);
 	}
 
 	private void processThemeData(String name, InputStream is) throws IOException {
