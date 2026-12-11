@@ -28,8 +28,9 @@ LS2B-PROBE create=52563 update=0 delete=0 byAddress=0 all=0 dataLen=0
   `createCommentHistoryRecord(addr, type, comment, "")`（旧注释→空），`StringDiffUtils.getLineDiffs`
   的删除路径产出 `textDeleted`（`text=null`，探针记 0）。此项单列、不入裁定。
 
-运行日志尾行（`probe-run.log` 全文同目录）：`Total Time 214 secs`、`Analysis succeeded`、
-`Save succeeded`、exit 0。
+运行日志尾行：`Total Time 214 secs`、`Analysis succeeded`、`Save succeeded`、exit 0
+（全文 `probe-run.log` 在本机 `build\ls2b-m2-probe\probe-run.log`，按仓内 `.gitignore` 的
+`*.log` 口径不入库；证据以 `LS2B-PROBE` 原文行与本报告摘录为准）。
 
 ## 裁定（先量后做，沿 DA104/DA105 口径）
 
