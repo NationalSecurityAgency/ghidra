@@ -580,6 +580,47 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		assertEquals(List.of(1003L), primaryKeysWithKernel(table, new StringField("row-3")));
 	}
 
+	/**
+	 * DA135: fixed-width (0x33) index maintenance routes to the kernel too --
+	 * adds through the primary table land in the kernel index, point queries
+	 * agree on both paths, and a routed delete removes exactly its entry.
+	 */
+	@Test
+	public void testNativeMaintenanceFixedIndexRoundtrip() throws IOException {
+		Table table = newIndexedLongTable("maintfixed", 120, 40); // values i%40, keys 1000+i
+
+		List<Long> baseline = primaryKeys(table, new LongField(7)); // Java-maintained
+		assertEquals(List.of(1007L, 1047L, 1087L), baseline);
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		long writes0 = NativeIndexFieldIterator.maintenanceWrites();
+		long txId = dbh.startTransaction();
+		for (int i = 0; i < 5; i++) {
+			DBRecord rec = table.getSchema().createRecord(2000L + i);
+			rec.setLongValue(0, 7);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+		assertEquals("every fixed-width add went to the kernel", writes0 + 5,
+			NativeIndexFieldIterator.maintenanceWrites());
+
+		// Index order is by primary key within the value: baseline then 2000s.
+		List<Long> sorted = new ArrayList<>(baseline);
+		sorted.addAll(List.of(2000L, 2001L, 2002L, 2003L, 2004L));
+		assertEquals(sorted, primaryKeysWithKernel(table, new LongField(7)));
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		txId = dbh.startTransaction();
+		table.deleteRecord(2002L);
+		dbh.endTransaction(txId, true);
+		assertEquals("the delete went to the kernel too", writes0 + 6,
+			NativeIndexFieldIterator.maintenanceWrites());
+		List<Long> afterDelete = new ArrayList<>(sorted);
+		afterDelete.remove(Long.valueOf(2002L));
+		assertEquals(afterDelete, primaryKeysWithKernel(table, new LongField(7)));
+		assertEquals(afterDelete, primaryKeys(table, new LongField(7)));
+	}
+
 	/* ==================== helpers ==================== */
 
 	/**

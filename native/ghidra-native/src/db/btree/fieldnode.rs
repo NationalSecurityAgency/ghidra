@@ -837,6 +837,251 @@ pub(crate) fn var_interior_lower_bound(
     Ok(lo)
 }
 
+/* ---- fixed-key leaf/interior mutation (LS-3 T2 Phase 3, DA135) ---- *
+ *
+ * Type 7 leaves (`FixedKeyFixedRecNode`): entries packed from the header
+ * at a fixed stride of `key_size + record_length` (key inline, then the
+ * fixed-length body); type 5 interiors: entries `[key][childId]` at a
+ * fixed stride from offset 5. Insert/remove shift whole entries;
+ * splits copy the tail entries verbatim (no data tail exists). Mirrors
+ * Java's `shiftRecords`/`splitData` (split index = count/2).
+ */
+
+const FIXED_LEAF_HEADER: usize = 13; // FIXEDKEY_NODE_HEADER_SIZE (5) + LEAF_LINKS (8)
+const FIXED_INTERIOR_HEADER: usize = 5;
+
+fn fixed_leaf_count(bytes: &[u8]) -> Result<usize, LeafWriteError> {
+    if bytes.len() < FIXED_LEAF_HEADER || bytes[0] != 7 {
+        return Err(LeafWriteError::Corrupt);
+    }
+    Ok(u32::from_be_bytes(bytes[1..5].try_into().unwrap()) as usize)
+}
+
+fn fixed_leaf_lower_bound(
+    bytes: &[u8],
+    key_size: usize,
+    record_length: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+    count: usize,
+) -> Result<(usize, bool), LeafWriteError> {
+    let stride = key_size + record_length;
+    let (mut lo, mut hi) = (0usize, count);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let at = FIXED_LEAF_HEADER + mid * stride;
+        let existing = bytes
+            .get(at..at + key_size)
+            .ok_or(LeafWriteError::Corrupt)?;
+        match crate::db::table::compare_keys(existing, key, order) {
+            core::cmp::Ordering::Less => lo = mid + 1,
+            core::cmp::Ordering::Equal => return Ok((mid, true)),
+            core::cmp::Ordering::Greater => hi = mid,
+        }
+    }
+    Ok((lo, false))
+}
+
+/// Insert `(key, body)` into a type-7 fixed leaf image.
+#[allow(dead_code)] // engine integration in this batch
+pub(crate) fn insert_fixed_key(
+    bytes: &mut [u8],
+    key_size: usize,
+    record_length: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+    body: &[u8],
+) -> Result<(), LeafWriteError> {
+    if key.len() != key_size || body.len() != record_length {
+        return Err(LeafWriteError::Corrupt);
+    }
+    let stride = key_size + record_length;
+    let count = fixed_leaf_count(bytes)?;
+    if FIXED_LEAF_HEADER + (count + 1) * stride > bytes.len() {
+        return Err(LeafWriteError::Full);
+    }
+    let (index, exists) = fixed_leaf_lower_bound(bytes, key_size, record_length, order, key, count)?;
+    if exists {
+        return Err(LeafWriteError::Exists);
+    }
+    let at = FIXED_LEAF_HEADER + index * stride;
+    bytes.copy_within(at..FIXED_LEAF_HEADER + count * stride, at + stride);
+    bytes[at..at + key_size].copy_from_slice(key);
+    bytes[at + key_size..at + stride].copy_from_slice(body);
+    bytes[1..5].copy_from_slice(&((count + 1) as u32).to_be_bytes());
+    Ok(())
+}
+
+/// Delete `key` from a type-7 fixed leaf image.
+#[allow(dead_code)]
+pub(crate) fn delete_fixed_key(
+    bytes: &mut [u8],
+    key_size: usize,
+    record_length: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+) -> Result<(), LeafWriteError> {
+    let stride = key_size + record_length;
+    let count = fixed_leaf_count(bytes)?;
+    let (index, exists) = fixed_leaf_lower_bound(bytes, key_size, record_length, order, key, count)?;
+    if !exists {
+        return Err(LeafWriteError::NotFound);
+    }
+    let at = FIXED_LEAF_HEADER + index * stride;
+    bytes.copy_within(at + stride..FIXED_LEAF_HEADER + count * stride, at);
+    bytes[1..5].copy_from_slice(&((count - 1) as u32).to_be_bytes());
+    Ok(())
+}
+
+/// Java `FixedKeyFixedRecNode.splitData`: copy the tail entries into the
+/// prepared empty right leaf; split index is `count / 2`.
+#[allow(dead_code)]
+pub(crate) fn split_fixed_leaf(
+    left: &mut [u8],
+    right: &mut [u8],
+    key_size: usize,
+    record_length: usize,
+) -> Result<usize, LeafWriteError> {
+    let stride = key_size + record_length;
+    let count = fixed_leaf_count(left)?;
+    let split_index = count / 2;
+    let right_count = count - split_index;
+    if right_count == 0 {
+        return Err(LeafWriteError::Corrupt);
+    }
+    let start = FIXED_LEAF_HEADER + split_index * stride;
+    let end = FIXED_LEAF_HEADER + count * stride;
+    if end - start > right.len() - FIXED_LEAF_HEADER {
+        return Err(LeafWriteError::Full);
+    }
+    right[FIXED_LEAF_HEADER..FIXED_LEAF_HEADER + (end - start)]
+        .copy_from_slice(&left[start..end]);
+    left[1..5].copy_from_slice(&(split_index as u32).to_be_bytes());
+    right[1..5].copy_from_slice(&(right_count as u32).to_be_bytes());
+    Ok(split_index)
+}
+
+fn fixed_interior_count(bytes: &[u8]) -> Result<usize, LeafWriteError> {
+    if bytes.len() < FIXED_INTERIOR_HEADER || bytes[0] != 5 {
+        return Err(LeafWriteError::Corrupt);
+    }
+    Ok(u32::from_be_bytes(bytes[1..5].try_into().unwrap()) as usize)
+}
+
+fn fixed_interior_free(bytes: &[u8], key_size: usize) -> Result<usize, LeafWriteError> {
+    let count = fixed_interior_count(bytes)?;
+    let stride = key_size + 4;
+    bytes
+        .len()
+        .checked_sub(FIXED_INTERIOR_HEADER + count * stride)
+        .ok_or(LeafWriteError::Corrupt)
+}
+
+/// Insert `(key, child)` into a type-5 fixed interior image at `index`.
+#[allow(dead_code)]
+pub(crate) fn insert_fixed_interior_entry(
+    bytes: &mut [u8],
+    key_size: usize,
+    index: usize,
+    key: &[u8],
+    child: i32,
+) -> Result<(), LeafWriteError> {
+    if key.len() != key_size {
+        return Err(LeafWriteError::Corrupt);
+    }
+    let stride = key_size + 4;
+    let count = fixed_interior_count(bytes)?;
+    if index > count {
+        return Err(LeafWriteError::Corrupt);
+    }
+    if stride > fixed_interior_free(bytes, key_size)? {
+        return Err(LeafWriteError::Full);
+    }
+    let at = FIXED_INTERIOR_HEADER + index * stride;
+    bytes.copy_within(at..FIXED_INTERIOR_HEADER + count * stride, at + stride);
+    bytes[at..at + key_size].copy_from_slice(key);
+    bytes[at + key_size..at + stride].copy_from_slice(&child.to_be_bytes());
+    bytes[1..5].copy_from_slice(&((count + 1) as u32).to_be_bytes());
+    Ok(())
+}
+
+/// Java fixed interior `splitData` analogue: split index is `count / 2`,
+/// tail entries copy verbatim into the prepared empty right interior.
+#[allow(dead_code)]
+pub(crate) fn split_fixed_interior(
+    left: &mut [u8],
+    right: &mut [u8],
+    key_size: usize,
+) -> Result<usize, LeafWriteError> {
+    let stride = key_size + 4;
+    let count = fixed_interior_count(left)?;
+    let split_index = count / 2;
+    let right_count = count - split_index;
+    if right_count == 0 {
+        return Err(LeafWriteError::Corrupt);
+    }
+    let start = FIXED_INTERIOR_HEADER + split_index * stride;
+    let end = FIXED_INTERIOR_HEADER + count * stride;
+    if end - start > right.len() - FIXED_INTERIOR_HEADER {
+        return Err(LeafWriteError::Full);
+    }
+    right[FIXED_INTERIOR_HEADER..FIXED_INTERIOR_HEADER + (end - start)]
+        .copy_from_slice(&left[start..end]);
+    left[1..5].copy_from_slice(&(split_index as u32).to_be_bytes());
+    right[1..5].copy_from_slice(&(right_count as u32).to_be_bytes());
+    Ok(split_index)
+}
+
+/// Build a fresh type-5 fixed interior image from `(key, child)` entries.
+#[allow(dead_code)]
+pub(crate) fn build_fixed_interior(
+    bytes: &mut [u8],
+    key_size: usize,
+    entries: &[(Vec<u8>, i32)],
+) -> Result<(), LeafWriteError> {
+    bytes.fill(0);
+    let stride = key_size + 4;
+    if FIXED_INTERIOR_HEADER + entries.len() * stride > bytes.len() {
+        return Err(LeafWriteError::Full);
+    }
+    bytes[0] = 5;
+    bytes[1..5].copy_from_slice(&(entries.len() as u32).to_be_bytes());
+    for (index, (key, child)) in entries.iter().enumerate() {
+        if key.len() != key_size {
+            return Err(LeafWriteError::Corrupt);
+        }
+        let at = FIXED_INTERIOR_HEADER + index * stride;
+        bytes[at..at + key_size].copy_from_slice(key);
+        bytes[at + key_size..at + stride].copy_from_slice(&child.to_be_bytes());
+    }
+    Ok(())
+}
+
+/// Lower-bound insertion index for fixed interior separators.
+#[allow(dead_code)]
+pub(crate) fn fixed_interior_lower_bound(
+    bytes: &[u8],
+    key_size: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+) -> Result<usize, LeafWriteError> {
+    let stride = key_size + 4;
+    let count = fixed_interior_count(bytes)?;
+    let (mut lo, mut hi) = (0usize, count);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let at = FIXED_INTERIOR_HEADER + mid * stride;
+        let sep = bytes
+            .get(at..at + key_size)
+            .ok_or(LeafWriteError::Corrupt)?;
+        match crate::db::table::compare_keys(sep, key, order) {
+            core::cmp::Ordering::Less | core::cmp::Ordering::Equal => lo = mid + 1,
+            core::cmp::Ordering::Greater => hi = mid,
+        }
+    }
+    Ok(lo)
+}
+
 /// An interior node of the fixed-key (5) or var-key (3) family.
 pub(crate) struct FieldInterior<'a> {
     bytes: &'a [u8],
@@ -1505,5 +1750,112 @@ mod tests {
         assert_eq!(after.len(), split_index);
         after.extend(collect(&right));
         assert_eq!(after, before);
+    }
+
+    fn fixed_idx_key(value: i64, pk: i64) -> Vec<u8> {
+        let mut k = value.to_be_bytes().to_vec();
+        k.extend_from_slice(&pk.to_be_bytes());
+        k
+    }
+
+    fn empty_fixed_leaf(total: usize) -> Vec<u8> {
+        let mut bytes = vec![0u8; total];
+        bytes[0] = 7;
+        put_i32(&mut bytes, 5, -1);
+        put_i32(&mut bytes, 9, -1);
+        bytes
+    }
+
+    /// DA135 golden: inserts in Java order (30/1000, 10/1001, 20/1002, 10/1003)
+    /// into a fresh 4091-byte leaf must reproduce the captured Java bytes:
+    /// header 07|count=4|prev=-1|next=-1, then entries stride 16 sorted.
+    #[test]
+    fn fixed_leaf_insert_matches_the_java_produced_bytes() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x33);
+        let mut bytes = empty_fixed_leaf(4091);
+        for (value, pk) in [(30i64, 1000i64), (10, 1001), (20, 1002), (10, 1003)] {
+            insert_fixed_key(&mut bytes, 16, 0, order, &fixed_idx_key(value, pk), &[])
+                .expect("insert into empty fixed leaf");
+        }
+        let mut expected = empty_fixed_leaf(4091);
+        expected[1..5].copy_from_slice(&4u32.to_be_bytes());
+        for (index, (value, pk)) in
+            [(10i64, 1001i64), (10, 1003), (20, 1002), (30, 1000)].iter().enumerate()
+        {
+            let at = 13 + index * 16;
+            expected[at..at + 16].copy_from_slice(&fixed_idx_key(*value, *pk));
+        }
+        assert_eq!(bytes, expected);
+    }
+
+    #[test]
+    fn fixed_leaf_split_and_interior_roundtrip() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x33);
+        let mut leaf = empty_fixed_leaf(256);
+        for i in 0..6i64 {
+            insert_fixed_key(&mut leaf, 16, 0, order, &fixed_idx_key(i * 10, 1000 + i), &[])
+                .unwrap();
+        }
+        assert_eq!(
+            insert_fixed_key(&mut leaf, 16, 0, order, &fixed_idx_key(20, 1002), &[]),
+            Err(LeafWriteError::Exists)
+        );
+        let mut right = empty_fixed_leaf(256);
+        let split_index = split_fixed_leaf(&mut leaf, &mut right, 16, 0).unwrap();
+        assert_eq!(split_index, 3);
+        let shape = KeyShape::Fixed(16);
+        let collect = |bytes: &[u8]| -> Vec<Vec<u8>> {
+            let d = FieldLeaf::new(bytes, shape, 0).unwrap();
+            (0..d.key_count()).map(|i| d.key(i).unwrap().to_vec()).collect()
+        };
+        let mut keys = collect(&leaf);
+        keys.extend(collect(&right));
+        let expected: Vec<Vec<u8>> = (0..6i64).map(|i| fixed_idx_key(i * 10, 1000 + i)).collect();
+        assert_eq!(keys, expected);
+
+        delete_fixed_key(&mut leaf, 16, 0, order, &fixed_idx_key(10, 1001)).unwrap();
+        assert_eq!(
+            delete_fixed_key(&mut leaf, 16, 0, order, &fixed_idx_key(10, 1001)),
+            Err(LeafWriteError::NotFound)
+        );
+
+        // Interior: build, insert middle, split.
+        let mut interior = vec![0u8; 256];
+        build_fixed_interior(
+            &mut interior,
+            16,
+            &[(fixed_idx_key(0, 0), 10), (fixed_idx_key(30, 0), 11)],
+        )
+        .unwrap();
+        insert_fixed_interior_entry(&mut interior, 16, 1, &fixed_idx_key(10, 0), 12).unwrap();
+        let decoded = FieldInterior::new(&interior, shape).unwrap();
+        assert_eq!(decoded.key_count(), 3);
+        assert_eq!(decoded.key(1).unwrap(), fixed_idx_key(10, 0).as_slice());
+        assert_eq!(decoded.child(1).unwrap(), 12);
+        insert_fixed_interior_entry(&mut interior, 16, 3, &fixed_idx_key(40, 0), 13).unwrap();
+        insert_fixed_interior_entry(&mut interior, 16, 4, &fixed_idx_key(50, 0), 14).unwrap();
+
+        let mut right_interior = vec![0u8; 256];
+        right_interior[0] = 5;
+        let split_index = split_fixed_interior(&mut interior, &mut right_interior, 16).unwrap();
+        assert_eq!(split_index, 2);
+        let collect_i = |bytes: &[u8]| -> Vec<(Vec<u8>, i32)> {
+            let d = FieldInterior::new(bytes, shape).unwrap();
+            (0..d.key_count())
+                .map(|i| (d.key(i).unwrap().to_vec(), d.child(i).unwrap()))
+                .collect()
+        };
+        let mut entries = collect_i(&interior);
+        entries.extend(collect_i(&right_interior));
+        assert_eq!(
+            entries,
+            vec![
+                (fixed_idx_key(0, 0), 10),
+                (fixed_idx_key(10, 0), 12),
+                (fixed_idx_key(30, 0), 11),
+                (fixed_idx_key(40, 0), 13),
+                (fixed_idx_key(50, 0), 14),
+            ]
+        );
     }
 }

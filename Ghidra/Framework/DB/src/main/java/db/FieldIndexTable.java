@@ -253,12 +253,15 @@ public class FieldIndexTable extends IndexTable {
 	}
 
 	private NativeFieldKeyTable nativeWriter() {
-		if (!NativeIndexFieldIterator.isEnabled() || !indexKeyType.isVariableLength()) {
+		if (!NativeIndexFieldIterator.isEnabled()) {
 			return null;
 		}
 		int keyType = indexKeyType.getFieldType() & 0xff;
-		if (keyType != 0x34 && keyType != 0x84) {
-			return null; // only IndexField(String, Long) shapes are routed
+		// Routed shapes (DA134 var + DA135 fixed): IndexField(String, Long)
+		// and its legacy form, IndexField(Long, Long), IndexField(Boolean, Long).
+		// Anything else keeps the Java maintenance path whole.
+		if (keyType != 0x34 && keyType != 0x84 && keyType != 0x33 && keyType != 0x36) {
+			return null;
 		}
 		int backingRoot = indexTable.getRootBufferId();
 		if (nativeWriter != null && nativeWriter.rootBufferId() == backingRoot) {

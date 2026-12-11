@@ -4401,3 +4401,40 @@ save 重开持久化打通。不宣称 Phase 3 完成（见 §三）。
 - 更新就地改写、chained 体、删空叶摘除仍拒绝（索引维护路径走删+加，不受影响）。
 - 全文件双向互读（Java 开/存/重开内核维护过的索引表、Symbols 语料对拍）：
   下一批随固定宽路由一起做；Phase 4 查询面对账与默认裁决不变。
+
+## DA135 `LS-3` T2 Phase 3：固定宽索引维护原生化（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`　**状态**：已落库。接 DA134：
+固定宽索引（0x33/0x36）的维护同样切到内核（开关同 DA134，默认关）。
+
+### 一、交付
+
+- 纯函数（镜像 `FixedKeyFixedRecNode`/`FixedKeyInteriorNode`）：type 7 叶
+  内联条目插入/删除/分裂（分裂点 `count/2`）、type 5 内节点插入/分裂/新建，
+  叶子条目布局与 Java 抓获字节逐字节对拍（4091 字节黄金叶：头 07|count=4|
+  prev/next=-1，条目 stride 16 按序）。
+- 引擎：`fieldkey_write` 泛化为模式分发（变长 `Var` / 固定 `Fixed{key_size,
+  record_length}` 共用下降、暂存提交与 separator 传播骨架）；固定模式要求
+  `KeyOrder` 带整数分量（0x33/0x36），type 6 叶（固定键变长体）仍拒绝。
+  索引表 `fixed_length=None` 时记录长按 0 取（索引记录恒空体）。
+- Java：`FieldIndexTable.nativeWriter()` 门控放宽到 0x33/0x36（与 0x34/0x84 并列），
+  其余不变（整表回退、计数、根同步）。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- Rust：`cargo test --offline` 全量绿（lib 含固定黄金对拍与分裂往返；
+  集成新增 `fixedkey_tree_grows_across_splits_and_survives_save_reopen`：
+  200 键多叶灌入、删 1/3、save 重开全量对拍）。
+- Java：索引四套件含新增端到端用例
+  `testNativeMaintenanceFixedIndexRoundtrip`（开关开时主表写入维护全走内核、
+  两路点查一致、删除路由计数 +1）全绿；DB 全量回归见提交记录。
+- 头文件/静态门禁在本批提交前复跑见提交记录。
+
+### 三、未完成
+
+- 全文件双向互读门禁（Java 开/存/重开内核维护过的索引表 + Symbols 语料对拍）：
+  下一批；Java 路由已切换维护面，该门禁是切换默认开的前置而非正确性补丁
+  （同 DBHandle 内互读已证，跨文件重开由 save 模型在 Rust 侧已证）。
+- 更新就地改写、chained 体、删空叶摘除：索引维护路径恒为删+加、索引体恒空，
+  不必需；通用字段键表（非索引）写入需要时再立项。
+- Phase 4（查询面对账、开关 A/B 与打包默认裁决）不变。

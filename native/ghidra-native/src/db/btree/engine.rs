@@ -935,11 +935,11 @@ fn illegal(message: &str) -> i32 {
     crate::GN_E_ILLEGAL_ARG
 }
 
-/// Field-key put (LS-3 T2 Phase 3, DA132 probe + DA133 splits): insert
-/// into a variable-string field-key table, descending interiors and
-/// splitting leaves/interiors as Java does. Update-in-place and chained
-/// bodies still refuse. `view_epoch` bumps on entry like every write
-/// (DA114: a refused write still counts as "may have moved").
+/// Field-key put (LS-3 T2 Phase 3, DA132–DA135): insert into a
+/// variable-string or fixed-width field-key table, descending interiors
+/// and splitting leaves/interiors as Java does. Update-in-place and
+/// chained bodies still refuse. `view_epoch` bumps on entry like every
+/// write (DA114: a refused write still counts as "may have moved").
 pub(crate) fn put_fieldkey_body(
     table: u64,
     key: &[u8],
@@ -1040,11 +1040,7 @@ impl FieldkeyTxn {
     }
 }
 
-fn fieldkey_write(
-    table: u64,
-    key: &[u8],
-    body: Option<&[u8]>,
-) -> Result<(i32, bool), i32> {
+fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32> {
     use super::fieldkey::{compare_var_keys, node_family, NodeFamily};
     use super::fieldnode::LeafWriteError as W;
     let cell = table_cell(table)?;
@@ -1052,10 +1048,79 @@ fn fieldkey_write(
     validate_bm(&engine)?;
     ensure_usable(&engine)?;
     let order = crate::db::table::KeyOrder::for_key_type(engine.key_type);
-    let Some((pk_len, pk_signed)) = order.var_pk() else {
-        return Err(illegal("not a variable-string field-key table"));
-    };
     let shape = super::fieldkey::key_shape(engine.key_type)?;
+    #[derive(Clone, Copy)]
+    enum FkMode {
+        Var { pk_len: usize, signed: bool },
+        Fixed { key_size: usize, record_length: usize },
+    }
+    let mode = if let Some((pk_len, signed)) = order.var_pk() {
+        FkMode::Var { pk_len, signed }
+    } else if order.supports_fixed() {
+        let super::fieldkey::KeyShape::Fixed(key_size) = shape else {
+            return Err(illegal("field-key order/shape mismatch"));
+        };
+        // Index backing tables carry no fields, so the engine schema has no
+        // fixed length; their records are zero-length by definition. A
+        // genuine fixed-schema table reports Some(len) here instead.
+        let record_length = usize::try_from(engine.fixed_length.unwrap_or(0))
+            .map_err(|_| illegal("field-key table has no fixed record length"))?;
+        FkMode::Fixed {
+            key_size,
+            record_length,
+        }
+    } else {
+        return Err(illegal("not a supported field-key table"));
+    };
+    let pk_of = |mode: FkMode| -> (usize, bool) {
+        match mode {
+            FkMode::Var { pk_len, signed } => (pk_len, signed),
+            FkMode::Fixed { key_size, .. } => (key_size, false),
+        }
+    };
+    let leaf_type = |mode: FkMode| -> u8 {
+        match mode {
+            FkMode::Var { .. } => 4,
+            FkMode::Fixed { .. } => 7,
+        }
+    };
+    let init_leaf_header = |mode: FkMode, buf: &mut [u8], key_type: u8| match mode {
+        FkMode::Var { .. } => {
+            buf[0] = 4;
+            buf[1] = key_type;
+            buf[6..10].copy_from_slice(&(-1i32).to_be_bytes());
+            buf[10..14].copy_from_slice(&(-1i32).to_be_bytes());
+        }
+        FkMode::Fixed { .. } => {
+            buf[0] = 7;
+            buf[5..9].copy_from_slice(&(-1i32).to_be_bytes());
+            buf[9..13].copy_from_slice(&(-1i32).to_be_bytes());
+        }
+    };
+    let init_interior_header = |mode: FkMode, buf: &mut [u8], key_type: u8| match mode {
+        FkMode::Var { .. } => {
+            buf[0] = 3;
+            buf[1] = key_type;
+        }
+        FkMode::Fixed { .. } => {
+            buf[0] = 5;
+        }
+    };
+    let set_prev = |mode: FkMode, img: &mut [u8], v: i32| match mode {
+        FkMode::Var { .. } => img[6..10].copy_from_slice(&v.to_be_bytes()),
+        FkMode::Fixed { .. } => img[5..9].copy_from_slice(&v.to_be_bytes()),
+    };
+    let set_next = |mode: FkMode, img: &mut [u8], v: i32| match mode {
+        FkMode::Var { .. } => img[10..14].copy_from_slice(&v.to_be_bytes()),
+        FkMode::Fixed { .. } => img[9..13].copy_from_slice(&v.to_be_bytes()),
+    };
+    let get_next = |mode: FkMode, img: &[u8]| -> i32 {
+        let at = match mode {
+            FkMode::Var { .. } => 10,
+            FkMode::Fixed { .. } => 9,
+        };
+        i32::from_be_bytes(img[at..at + 4].try_into().unwrap())
+    };
     engine.view_epoch = engine.view_epoch.wrapping_add(1);
     let map_write_err = |error: W| -> i32 {
         match error {
@@ -1063,7 +1128,7 @@ fn fieldkey_write(
             W::Exists => illegal("field-key update pending (insert-only)"),
             W::TooLarge => illegal("field-key body too large for inline storage"),
             W::Indirect => illegal("field-key indirect body unsupported"),
-            W::Unsupported => illegal("not a variable-string field-key table"),
+            W::Unsupported => illegal("not a supported field-key table"),
             W::Corrupt => internal("corrupt field-key leaf"),
             W::NotFound => illegal("field-key delete of a missing key"),
         }
@@ -1090,11 +1155,17 @@ fn fieldkey_write(
             Ok(pair) => pair,
             Err(code) => return Err(code),
         };
-        buf[0] = 4;
-        buf[1] = engine.key_type;
-        buf[6..10].copy_from_slice(&(-1i32).to_be_bytes());
-        buf[10..14].copy_from_slice(&(-1i32).to_be_bytes());
-        if let Err(error) = super::fieldnode::insert_var_key(&mut buf, order, key, body) {
+        init_leaf_header(mode, &mut buf, engine.key_type);
+        let inserted = match mode {
+            FkMode::Var { .. } => super::fieldnode::insert_var_key(&mut buf, order, key, body),
+            FkMode::Fixed {
+                key_size,
+                record_length,
+            } => super::fieldnode::insert_fixed_key(
+                &mut buf, key_size, record_length, order, key, body,
+            ),
+        };
+        if let Err(error) = inserted {
             abort_err!(map_write_err(error));
         }
         txn.stage(root_id, buf);
@@ -1131,7 +1202,10 @@ fn fieldkey_write(
                 path.push((id, idx));
                 id = child;
             }
-            Ok(NodeFamily::LeafVarRec) => {
+            Ok(NodeFamily::LeafVarRec) | Ok(NodeFamily::LeafFixedRec) => {
+                if image[0] != leaf_type(mode) {
+                    abort_err!(illegal("field-key leaf family mismatch (pending)"));
+                }
                 leaf_id = id;
                 leaf_img = image;
                 break;
@@ -1147,20 +1221,27 @@ fn fieldkey_write(
             leaf.key(0).ok().map(|k| k.to_vec())
         }
     };
-    // Separator propagation helper (inline fn via macro-like closure is
-    // awkward with borrows; spelled out at each call site below).
+    let mut cur_root = engine.root;
     match body {
         Some(body) => {
             let original_first = leaf_first(&leaf_img);
             let mut cur_leaf_id = leaf_id;
             let mut cur_img = leaf_img;
-            let mut cur_root = engine.root;
             loop {
-                match super::fieldnode::insert_var_key(&mut cur_img, order, key, body) {
+                let attempt = match mode {
+                    FkMode::Var { .. } => {
+                        super::fieldnode::insert_var_key(&mut cur_img, order, key, body)
+                    }
+                    FkMode::Fixed {
+                        key_size,
+                        record_length,
+                    } => super::fieldnode::insert_fixed_key(
+                        &mut cur_img, key_size, record_length, order, key, body,
+                    ),
+                };
+                match attempt {
                     Ok(()) => {
                         txn.stage(cur_leaf_id, cur_img.clone());
-                        // If this leaf's first key changed and it is the
-                        // original descent leaf, refresh ancestor separators.
                         if cur_leaf_id == leaf_id {
                             if let Some(new_first) = leaf_first(&cur_img) {
                                 if original_first.as_deref() != Some(new_first.as_slice()) {
@@ -1173,22 +1254,31 @@ fn fieldkey_write(
                                             Ok(img) => img,
                                             Err(code) => abort_err!(code),
                                         };
-                                        let sep0 = super::fieldnode::FieldInterior::new(
-                                            &pimg, shape,
-                                        )
-                                        .ok()
-                                        .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
+                                        let sep0 =
+                                            super::fieldnode::FieldInterior::new(&pimg, shape)
+                                                .ok()
+                                                .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
                                         if sep0.as_deref() == Some(new_first.as_slice()) {
                                             break;
                                         }
-                                        if let Err(error) =
-                                            super::fieldnode::update_var_interior_key(
-                                                &mut pimg,
-                                                pk_len,
-                                                0,
-                                                &new_first,
-                                            )
-                                        {
+                                        let upd = match mode {
+                                            FkMode::Var { pk_len, .. } => {
+                                                super::fieldnode::update_var_interior_key(
+                                                    &mut pimg, pk_len, 0, &new_first,
+                                                )
+                                            }
+                                            FkMode::Fixed { key_size, .. } => {
+                                                if new_first.len() != key_size {
+                                                    Err(W::Corrupt)
+                                                } else {
+                                                    let at = 5;
+                                                    pimg[at..at + key_size]
+                                                        .copy_from_slice(&new_first);
+                                                    Ok(())
+                                                }
+                                            }
+                                        };
+                                        if let Err(error) = upd {
                                             abort_err!(map_write_err(error));
                                         }
                                         txn.stage(parent_id, pimg);
@@ -1207,29 +1297,36 @@ fn fieldkey_write(
                     Err(W::Exists) => abort_err!(map_write_err(W::Exists)),
                     Err(W::Full) => {
                         // Split the leaf, link the right sibling, insert its
-                        // separator upward, then retry into the right leaf.
-                        let old_next = super::fieldnode::FieldLeaf::new(&cur_img, shape, 0)
-                            .map(|l| l.next_leaf())
-                            .unwrap_or(-1);
+                        // separator upward, then retry into the correct half.
+                        let old_next = get_next(mode, &cur_img);
                         let (right_id, mut right_img) = match txn.alloc_zeroed() {
                             Ok(pair) => pair,
                             Err(code) => abort_err!(code),
                         };
-                        right_img[0] = 4;
-                        right_img[1] = engine.key_type;
-                        right_img[6..10].copy_from_slice(&cur_leaf_id.to_be_bytes());
-                        right_img[10..14].copy_from_slice(&old_next.to_be_bytes());
-                        if let Err(error) =
-                            super::fieldnode::split_var_leaf(&mut cur_img, &mut right_img, pk_len)
-                        {
+                        init_leaf_header(mode, &mut right_img, engine.key_type);
+                        set_prev(mode, &mut right_img, cur_leaf_id);
+                        set_next(mode, &mut right_img, old_next);
+                        let split_result = match mode {
+                            FkMode::Var { pk_len, .. } => {
+                                super::fieldnode::split_var_leaf(
+                                    &mut cur_img, &mut right_img, pk_len,
+                                )
+                            }
+                            FkMode::Fixed {
+                                key_size,
+                                record_length,
+                            } => super::fieldnode::split_fixed_leaf(
+                                &mut cur_img, &mut right_img, key_size, record_length,
+                            ),
+                        };
+                        if let Err(error) = split_result {
                             abort_err!(map_write_err(error));
                         }
-                        cur_img[10..14].copy_from_slice(&right_id.to_be_bytes());
-                        let right_first =
-                            match leaf_first(&right_img) {
-                                Some(k) => k,
-                                None => abort_err!(internal("split produced empty right leaf")),
-                            };
+                        set_next(mode, &mut cur_img, right_id);
+                        let right_first = match leaf_first(&right_img) {
+                            Some(k) => k,
+                            None => abort_err!(internal("split produced empty right leaf")),
+                        };
                         txn.stage(cur_leaf_id, cur_img.clone());
                         txn.stage(right_id, right_img.clone());
                         if old_next >= 0 {
@@ -1237,7 +1334,7 @@ fn fieldkey_write(
                                 Ok(img) => img,
                                 Err(code) => abort_err!(code),
                             };
-                            sib[6..10].copy_from_slice(&right_id.to_be_bytes());
+                            set_prev(mode, &mut sib, right_id);
                             txn.stage(old_next, sib);
                         }
                         // Insert the sibling separator upward.
@@ -1254,14 +1351,26 @@ fn fieldkey_write(
                                 let left_first = match up_left_first.clone() {
                                     Some(k) => k,
                                     None => {
-                                        abort_err!(internal("split left leaf has no first key"))
+                                        abort_err!(internal("split left node has no first key"))
                                     }
                                 };
-                                if let Err(error) = super::fieldnode::build_var_interior(
-                                    &mut root_img,
-                                    engine.key_type,
-                                    &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
-                                ) {
+                                let built = match mode {
+                                    FkMode::Var { .. } => {
+                                        super::fieldnode::build_var_interior(
+                                            &mut root_img,
+                                            engine.key_type,
+                                            &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
+                                        )
+                                    }
+                                    FkMode::Fixed { key_size, .. } => {
+                                        super::fieldnode::build_fixed_interior(
+                                            &mut root_img,
+                                            key_size,
+                                            &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
+                                        )
+                                    }
+                                };
+                                if let Err(error) = built {
                                     abort_err!(map_write_err(error));
                                 }
                                 txn.stage(new_root, root_img);
@@ -1276,31 +1385,58 @@ fn fieldkey_write(
                             let p_first = super::fieldnode::FieldInterior::new(&pimg, shape)
                                 .ok()
                                 .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
-                            let idx = match super::fieldnode::var_interior_lower_bound(
-                                &pimg, pk_len, pk_signed, &up_key,
-                            ) {
+                            let idx = match mode {
+                                FkMode::Var { pk_len, signed } => {
+                                    super::fieldnode::var_interior_lower_bound(
+                                        &pimg, pk_len, signed, &up_key,
+                                    )
+                                }
+                                FkMode::Fixed { key_size, .. } => {
+                                    super::fieldnode::fixed_interior_lower_bound(
+                                        &pimg, key_size, order, &up_key,
+                                    )
+                                }
+                            };
+                            let idx = match idx {
                                 Ok(idx) => idx,
                                 Err(error) => abort_err!(map_write_err(error)),
                             };
-                            match super::fieldnode::insert_var_interior_entry(
-                                &mut pimg, pk_len, idx, &up_key, up_id,
-                            ) {
+                            let inserted = match mode {
+                                FkMode::Var { pk_len, .. } => {
+                                    super::fieldnode::insert_var_interior_entry(
+                                        &mut pimg, pk_len, idx, &up_key, up_id,
+                                    )
+                                }
+                                FkMode::Fixed { key_size, .. } => {
+                                    super::fieldnode::insert_fixed_interior_entry(
+                                        &mut pimg, key_size, idx, &up_key, up_id,
+                                    )
+                                }
+                            };
+                            match inserted {
                                 Ok(()) => {
                                     txn.stage(parent_id, pimg);
                                     break;
                                 }
                                 Err(W::Full) => {
-                                    // Split the parent interior, insert into
-                                    // the right half, then carry its separator up.
                                     let (sib_id, mut sib_img) = match txn.alloc_zeroed() {
                                         Ok(pair) => pair,
                                         Err(code) => abort_err!(code),
                                     };
-                                    sib_img[0] = 3;
-                                    sib_img[1] = engine.key_type;
-                                    if let Err(error) = super::fieldnode::split_var_interior(
-                                        &mut pimg, &mut sib_img, pk_len,
-                                    ) {
+                                    init_interior_header(mode, &mut sib_img, engine.key_type);
+                                    let split_result = match mode {
+                                        FkMode::Var { pk_len, .. } => {
+                                            super::fieldnode::split_var_interior(
+                                                &mut pimg, &mut sib_img, pk_len,
+                                            )
+                                        }
+                                        FkMode::Fixed { key_size, .. } => {
+                                            super::fieldnode::split_fixed_interior(
+                                                &mut pimg, &mut sib_img, key_size,
+                                            )
+                                        }
+                                    };
+                                    if let Err(error) = split_result {
                                         abort_err!(map_write_err(error));
                                     }
                                     let sib_first = super::fieldnode::FieldInterior::new(
@@ -1314,9 +1450,15 @@ fn fieldkey_write(
                                             "split produced empty right interior",
                                         )),
                                     };
-                                    let cmp = compare_var_keys(
-                                        &up_key, &sib_first, pk_len, pk_signed,
-                                    );
+                                    let (pk_len, pk_signed) = pk_of(mode);
+                                    let cmp = match mode {
+                                        FkMode::Var { .. } => compare_var_keys(
+                                            &up_key, &sib_first, pk_len, pk_signed,
+                                        ),
+                                        FkMode::Fixed { .. } => crate::db::table::compare_keys(
+                                            &up_key, &sib_first, order,
+                                        ),
+                                    };
                                     if cmp == core::cmp::Ordering::Equal {
                                         abort_err!(map_write_err(W::Exists));
                                     }
@@ -1332,17 +1474,35 @@ fn fieldkey_write(
                                         .get(&host_id)
                                         .cloned()
                                         .unwrap_or_default();
-                                    let hidx = match super::fieldnode::var_interior_lower_bound(
-                                        &host_img, pk_len, pk_signed, &up_key,
-                                    ) {
+                                    let hidx = match mode {
+                                        FkMode::Var { pk_len, signed } => {
+                                            super::fieldnode::var_interior_lower_bound(
+                                                &host_img, pk_len, signed, &up_key,
+                                            )
+                                        }
+                                        FkMode::Fixed { key_size, .. } => {
+                                            super::fieldnode::fixed_interior_lower_bound(
+                                                &host_img, key_size, order, &up_key,
+                                            )
+                                        }
+                                    };
+                                    let hidx = match hidx {
                                         Ok(i) => i,
                                         Err(error) => abort_err!(map_write_err(error)),
                                     };
-                                    if let Err(error) =
-                                        super::fieldnode::insert_var_interior_entry(
-                                            &mut host_img, pk_len, hidx, &up_key, up_id,
-                                        )
-                                    {
+                                    let host_inserted = match mode {
+                                        FkMode::Var { pk_len, .. } => {
+                                            super::fieldnode::insert_var_interior_entry(
+                                                &mut host_img, pk_len, hidx, &up_key, up_id,
+                                            )
+                                        }
+                                        FkMode::Fixed { key_size, .. } => {
+                                            super::fieldnode::insert_fixed_interior_entry(
+                                                &mut host_img, key_size, hidx, &up_key, up_id,
+                                            )
+                                        }
+                                    };
+                                    if let Err(error) = host_inserted {
                                         abort_err!(map_write_err(error));
                                     }
                                     txn.stage(host_id, host_img);
@@ -1356,7 +1516,16 @@ fn fieldkey_write(
                             }
                         }
                         // Retry the insert into the correct half.
-                        match compare_var_keys(key, &right_first, pk_len, pk_signed) {
+                        let (pk_len, pk_signed) = pk_of(mode);
+                        let cmp = match mode {
+                            FkMode::Var { .. } => {
+                                compare_var_keys(key, &right_first, pk_len, pk_signed)
+                            }
+                            FkMode::Fixed { .. } => {
+                                crate::db::table::compare_keys(key, &right_first, order)
+                            }
+                        };
+                        match cmp {
                             core::cmp::Ordering::Less => {
                                 cur_img = txn
                                     .images
@@ -1386,7 +1555,16 @@ fn fieldkey_write(
             // Delete: single-leaf scope. Emptying a non-root leaf would
             // need parent entry removal (deleteEntry) -- next batch.
             let original_first = leaf_first(&leaf_img);
-            match super::fieldnode::delete_var_key(&mut leaf_img, order, key) {
+            let deleted = match mode {
+                FkMode::Var { .. } => super::fieldnode::delete_var_key(&mut leaf_img, order, key),
+                FkMode::Fixed {
+                    key_size,
+                    record_length,
+                } => super::fieldnode::delete_fixed_key(
+                    &mut leaf_img, key_size, record_length, order, key,
+                ),
+            };
+            match deleted {
                 Ok(()) => {
                     let remaining = super::fieldnode::FieldLeaf::new(&leaf_img, shape, 0)
                         .map(|l| l.key_count())
@@ -1396,7 +1574,6 @@ fn fieldkey_write(
                     }
                     txn.stage(leaf_id, leaf_img.clone());
                     if remaining == 0 {
-                        // Root leaf emptied: commit it and clear the root.
                         if let Err(code) = txn.commit() {
                             return Err(code);
                         }
@@ -1421,14 +1598,26 @@ fn fieldkey_write(
                                 if sep0.as_deref() == Some(new_first.as_slice()) {
                                     break;
                                 }
-                                if let Err(error) =
-                                    super::fieldnode::update_var_interior_key(
-                                        &mut pimg,
-                                        pk_len,
-                                        0,
-                                        &new_first,
-                                    )
-                                {
+                                let upd = match mode {
+                                    FkMode::Var { pk_len, .. } => {
+                                        super::fieldnode::update_var_interior_key(
+                                            &mut pimg,
+                                            pk_len,
+                                            0,
+                                            &new_first,
+                                        )
+                                    }
+                                    FkMode::Fixed { key_size, .. } => {
+                                        if new_first.len() != key_size {
+                                            Err(W::Corrupt)
+                                        } else {
+                                            pimg[5..5 + key_size]
+                                                .copy_from_slice(&new_first);
+                                            Ok(())
+                                        }
+                                    }
+                                };
+                                if let Err(error) = upd {
                                     abort_err!(map_write_err(error));
                                 }
                                 txn.stage(parent_id, pimg);

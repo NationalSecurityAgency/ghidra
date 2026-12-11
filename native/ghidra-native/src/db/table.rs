@@ -80,6 +80,12 @@ impl KeyOrder {
         self.var_pk
     }
 
+    /// Whether this order declares fixed-width integer components the
+    /// fixed-key write path can trust for descent (DA135).
+    pub(crate) const fn supports_fixed(self) -> bool {
+        !self.components.is_empty()
+    }
+
     /// The order of an encoded key type (§7.3).
     pub(crate) const fn for_key_type(key_type: u8) -> Self {
         match key_type {
