@@ -1,0 +1,7 @@
+[PROBE5] file_writes=20000 file_bytes=164560896
+[PROBE5] file_writes=40000 file_bytes=328368148
+[PROBE5] file_writes=60000 file_bytes=492191774
+[PROBE5] file_writes=80000 file_bytes=656015400
+[PROBE5] file_writes=100000 file_bytes=819855400
+[PROBE5] file_writes=120000 file_bytes=983695400
+[PROBE5] file_writes=140000 file_bytes=1147551784

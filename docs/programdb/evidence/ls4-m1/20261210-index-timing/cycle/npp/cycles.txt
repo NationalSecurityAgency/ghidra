@@ -1,0 +1,8 @@
+corpus=C:\Program Files\Notepad++\notepad++.exe
+rounds=2
+dll_sha256=E393163F3BF28BC30D6125ADA3CCA35F82FAEA7A4E246B525766343EB3A1FFBB
+CYCLE mode=OFF round=1 wallSeconds=234.96 exit=0 servedRows=0 unsupportedIterators=0 fallbackWarnings=0   (IndexStreamCounters.java:30)
+CYCLE mode=ON round=1 wallSeconds=233.009 exit=0 servedRows=14832 unsupportedIterators=0 fallbackWarnings=0   (IndexStreamCounters.java:30)
+CYCLE mode=ON round=2 wallSeconds=228.178 exit=0 servedRows=14832 unsupportedIterators=0 fallbackWarnings=0   (IndexStreamCounters.java:30)
+CYCLE mode=OFF round=2 wallSeconds=229.395 exit=0 servedRows=0 unsupportedIterators=0 fallbackWarnings=0   (IndexStreamCounters.java:30)
+VERDICT result=PASS offMedianSeconds=232.1775 onMedianSeconds=230.5935 deltaSeconds=-1.584 deltaPercent=-0.68 servedOn=29664 limitSeconds=6 limitPercent=10

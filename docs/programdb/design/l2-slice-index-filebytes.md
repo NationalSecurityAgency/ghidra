@@ -114,7 +114,7 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 |---|---|---|
 | `map/AddressMapDBAdapterV1.java` | 行编解码（3 列）下沉；`getBaseAddresses`/`setEntries`/`addBaseAddress` 语义留 Java | 与 `AddressMapDB.init` 共享 base index 口径 |
 | `map/AddressMapDB.java` | 取行 + `recordCount` 观测下沉 | 与四个迭代器共享**同一份键编码**，拆开会出现两套地址语义 |
-| `map/AddressIndexKeyIterator.java` | 范围扫描改 Rust 侧索引字段流 | 它是 `M1` 的性能主体（13.51 s 分桶） |
+| `map/AddressIndexKeyIterator.java` | 范围扫描改 Rust 侧索引字段流 | 原先登记为 `M1` 的性能主体（13.51 s 分桶） |
 | `map/AddressIndexPrimaryKeyIterator.java` | 同上（主键流） | 与上一个共享同一 backing table 与 `keyRangeList` 合成 |
 | `map/AddressKeyRecordIterator.java` | 取记录下沉，外壳留 Java | 外壳的 `defer/resolve` 与空段判定依赖探针语义 |
 | `map/AddressKeyIterator.java` | 键流下沉，外壳留 Java | 同上 |
@@ -123,6 +123,11 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 
 **明确不迁**：`AddressKeyAddressIterator`（纯包装）、`AddressMapDBAdapterNoTable`（无物理表）、
 `FileBytesAdapterNoTable`（无物理表）。
+
+> **Amended on 2026-12-10**（`DA103`）：上表 `AddressIndexKeyIterator` 行原写「它是 `M1` 的性能主体
+> （13.51 s 分桶）」。端到端测量（`evidence/ls4-m1/20261210-index-timing/RESULT.md`）表明 13.51 s 的载体是
+> `Symbols#1` 的**反向扫描**（`before=false`），`M1` 服务的无界前向扫描在完整 import/分析周期里
+> `servedRows=0`。该行改为「原先登记」，本片范围不变，`M2` 第一项改为接线反向起点。
 
 ### ② 事件 / undo 语义面（复用 `LS-1`，不重复取证）
 
@@ -203,6 +208,26 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
   5. **索引流差分**：同一 `AddressSetView` 下，索引字段序列与主键序列逐条相同（新判据，
      因 §1.1 证明 `M1` 的真实成本在索引 backing table，不在两表行读）。
   6. **证据同库**：`dbdump --verify` 的 oracle 首行须记 `bytes`/`fnv`/`sha256`，且与被核库一致；
+- 进度（2026-12-10 收口，`LS-4` `M1`）：
+  - **判据 1 / 5**：双语料行流差分门禁 `PASS` —— `notepad++.exe` 54 表 / 46 列 / 65,371 行、
+    `shell32.dll` 72 表 / 64 列 / 327,515 行，`fallback=0`、`mismatch=0`、`servedRows>0`
+    （`evidence/ls4-m1/20261210-index-stream/{npp-m2,shell32-m2}/`）。有界区间（`min`/`max`）与反向起点
+    已由内核服务，`D8`（复合键主键分量符号翻转）已兑现（`DA104`）。
+  - **判据 2**：双引擎 `dbdump --digest` 两表摘要 17/17 `SAME`（`evidence/l2-mem/20261209-n8/SUMMARY.md`）。
+  - **判据 3**：G6 护栏 `PASS` —— 端到端 −1.584 s / −0.68 %（限 6 s / 10 %）。
+  - **判据 4**：✅ 2026-12-11 闭（`DA112`）—— `AddressMapBaseAddressCacheTest` 直接驱动生产谓词
+    `AddressMapDBAdapterV1.getBaseAddresses`：`recordCount` 0→1→2 每次重读、同数改值不重读、`forceRead=true` 才重读、删除 2→1 重读；
+    Java 表层 3 过 1 skip（守卫跳过），内核表层 4/4 过（`BufferMgr.getNativeHandle()!=0` 且 `Table.nativeProjectionHandle()!=0`，
+    模块 DLL sha256 `e393163f…`），证据 `evidence/ls4-m1/20261211-criterion4-cache/`。夹具：单 64 位空间 + `DBHandle` 表，未跑导入/分析。
+  - **判据 6**：`dbdump --verify` oracle 首行 `bytes`/`fnv`/`sha256` 与被核库同库（`DA102` 第五节）。
+  - **不迁移（2026-12-10 定）**：
+    - `startField` 位置起点：带 `startField` 的 `Table.indexFieldIterator(min,max,startField,before,col)`
+      重载（`Table.java:2084`）**全仓无调用点**（`AddressIndexKeyIterator` 7 处全为 4 参；`Features` 用的是
+      `indexFieldIterator(min,max,before,col)` 与 `indexIterator(col,start,end,atStart)`）。保留 Java 回退即可。
+    - 变长索引键（`0x34`）：**两侧同拒** —— `FieldIndexTable.java:252-254` 与 `:301-303` 自身抛
+      `UnsupportedOperationException("Due to potential truncation issues…")`，`IndexField.java:206-207`
+      对变长 `setBinaryData` 也抛。内核若支持即超出 Java 语义，会破坏「两侧同拒」的等价，故不迁。
+      门禁里的 8 / 10 列就是这批（`refused=8/10`、`mismatch=0`）。
      跨库对拍一律无效 —— 键含墙钟值的表（`Composite Data Types#8`、`Enumeration Data Types#5`）
      两次导入之间必然不同，`dbdump` 会拒绝而不是报 `FAIL`（`LS-4` M1 Task 8，2026-12-10）。
 
@@ -220,6 +245,17 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
 - 判据：无 JVM 读库（`dbdump --verify`，DA83 工具）能列出 `ADDRESS MAP`/`File Bytes` 且行数与 Java 一致；
   所有权审计证明无第二写者（沿用 `LS-1` `M3` 口径）。
 
+### 4.3 进度（2026-12-11：`M3` 读侧收口）
+
+- **证据**：`ADDRESS MAP` 17 行、`File Bytes` 1 行，`dbdump --verify` 对 Java oracle `RESULT: PASS`
+  （`evidence/ls4-m1/20261211-m3-nojvm/`，oracle 首行记 `bytes`/`fnv`/`sha256`，判据 6 同库）。
+- **写者盘点**：两表的写者全部在初始化期（`AddressMapDBAdapterV1.setEntries/addBaseAddress`、
+  `FileBytesAdapterV0.createFileBytes/refresh`），`deleteFileBytes` 无生产调用点；运行期只有 `refresh`
+  的只读对账（66 次、0 次失效）。表见 `evidence/ls4-m1/20261211-m3-nojvm/report.md` §四。
+- **口径裁定**：读归内核 + 写留 Java 且仅初始化期 = `M3` 达标；运行期写路径单列债务（`DA110`）。
+- **已闭（2026-12-11）**：`M1` 判据 4 已由 `AddressMapBaseAddressCacheTest` 在内核表层复测通过（`DA112`，
+  证据 `evidence/ls4-m1/20261211-criterion4-cache/`）；`M3` 侧只剩运行期写路径一笔债务（`DA109`/`DA110`）。
+
 ## 5. 停车条件与回滚开关
 
 - **开关**：`-Dghidra.db.nativeL2IndexRow.enabled`（默认 `false`）。关掉即回纯 Java 语义 + Rust 存储，
@@ -230,6 +266,9 @@ STRING 主键）与 `Calling Conventions`（`key=0`，`root=-1` 未实体化）�
   3. **索引 backing table 的 reader 无法在不开第二写者的前提下打开（>0 张 `0x33`/`0x34` 表仍
      `unsupported`）→ 停**，先补内核 reader（§8-①）。这是 2026-12-09 替换上一版第 3 条的新条件：
      上一版第 3 条以「层化副本双写」为前提，而该前提已被证伪（§3③）。
+     **加注（2026-12-10）**：`0x33`/`0x36` 已是 0 张 `unsupported`（46/46、72/72 表 `reader=ok`）；
+     `0x34` 的 8 / 10 列是 **Java 自身拒绝**（`FieldIndexTable.java:252-254`），属「两侧同拒」，
+     **不触发**本条 —— 否则本条会把「与 Java 等价」误判成「内核缺口」。
 - **不带病推进**：`M1` 判据 2 不成立（摘要不一致）时不得进入 `M2`。
 
 ## 6. 前置状态（按 `STAGE-INDEX.md` §3 六条）

@@ -170,6 +170,10 @@ GN_API int32_t gn_bfile_close(gn_handle f);
 GN_API int32_t gn_bfile_dispose(gn_handle f);                 /* idempotent; releases the handle */
 GN_API int32_t gn_bfile_delete(gn_handle f, uint8_t *out_ok); /* mirrors boolean delete() */
 
+/* Payload rewrites the incremental mirror (LS-1 T5) has skipped so far in
+ * this process; an evidence counter for the cycle harness, not control. */
+GN_API uint64_t gn_bfile_mirror_skips(void);
+
 /* Repoint an open handle at the new path after the Java facade renamed the file
  * on disk (LocalBufferFile.renameFile). The new path must already name the
  * renamed file: GN_E_IO otherwise, GN_E_CLOSED for a closed handle. Only the
@@ -747,6 +751,20 @@ GN_API int32_t gn_mem_detach(gn_handle bm, int32_t block_id);
  * their layer's chain at `chain_base`; mapped segments are refused with -12. */
 GN_API int64_t gn_mem_get_into(gn_handle bm, int32_t block_id, int64_t offset,
                                uint8_t *out, int64_t len);
+/* Write a block-relative range from `src`, returning the number of bytes
+ * stored (>= 0) or a negative code. The mirror of gn_mem_get_into: one call
+ * resolves the sub-block spans and writes each one into its own chain, so a
+ * FileBytes segment is written at its chain_base + offset.
+ *
+ * A range that runs past the block end stores the tail that fits and returns
+ * that count. Uninitialized and mapped spans are refused (-12) for the reasons
+ * the read path gives: giving a block storage is a structural change the shell
+ * owns. -13 means the chain could not be opened or written right now.
+ *
+ * `src` must be NULL with len == 0, or point at len readable bytes; no
+ * alignment is required. */
+GN_API int64_t gn_mem_put_into(gn_handle bm, int32_t block_id, int64_t offset,
+                                const uint8_t *src, int64_t len);
 
 /* Bytes this manager handle has served out of FileBytes segments: the
  * Java-side coverage assertion compares it with its own path.  Cumulative; an
@@ -894,6 +912,12 @@ GN_API int32_t gn_table_put_observed(gn_handle table, int64_t key,
                                      uint8_t *out_inserted);
 
 GN_API int32_t gn_table_has(gn_handle table, int64_t key, uint8_t *out_found);
+/* Mutations this table has seen through the kernel (>= 0), or a negative code.
+ * The Java reader compares it with Table.modCount before serving a cached page:
+ * a kernel write the Java counter never saw must invalidate that page. Counts a
+ * failed write too, because the engine already treats one as "may have touched
+ * a page" - over-invalidating is safe, missing an invalidation is not. */
+GN_API int32_t gn_table_mod_count(gn_handle table, int64_t *out_count);
 
 GN_API int32_t gn_table_delete(gn_handle table, int64_t key,
                                int32_t *out_root_buffer_id, uint8_t *out_deleted);
@@ -1263,10 +1287,33 @@ GN_API int32_t gn_code_context_decode(const uint8_t *body, int32_t body_len,
 GN_API int32_t gn_table_raw_iter_open(gn_handle table, gn_handle *out_cursor);
 
 /* Next page: repeated `[keyLen:uint32][key][bodyLen:int32][body]`, all big-endian,
- * keys and bodies exactly as the node holds them. Forward only. `page_cap` is a
- * byte budget and an entry is never split; when even one entry does not fit
- * nothing is written, `*out_bytes` reports that entry's size and the call answers
- * GN_E_BUFFER_TOO_SMALL, so a retry with a larger page sees the same entry. */
+ * keys and bodies exactly as the node holds them. `direction` must match the
+ * cursor's opening direction (0 after `gn_table_raw_iter_open`, 1 after
+ * `gn_table_raw_iter_open_reverse`, the `direction` argument of
+ * `gn_table_raw_iter_open_range`); a mismatch answers GN_E_ILLEGAL_ARG rather than
+ * silently serving rows the caller did not ask for. `page_cap` is a byte budget and
+ * an entry is never split; when even one entry does not fit nothing is written,
+ * `*out_bytes` reports that entry's size and the call answers GN_E_BUFFER_TOO_SMALL,
+ * so a retry with a larger page sees the same entry. */
+/*
+ * Open a descending raw-key iterator: the backward twin of
+ * `gn_table_raw_iter_open`. The scan starts at the last leaf and runs to the first,
+ * so a descending index stream needs no buffering. `gn_table_raw_iter_next_page`
+ * serves both directions and the handle closes through `gn_table_iter_close`.
+ */
+GN_API int32_t gn_table_raw_iter_open_reverse(gn_handle table, gn_handle *out_cursor);
+/*
+ * Open an iterator over a raw-key range. `min_flags`/`max_flags`: 0 = no bound on
+ * that side, 1 = inclusive, 2 = exclusive; `direction`: 0 = ascending, 1 = descending.
+ * Bounds compare the node's key bytes as unsigned bytes, the order the Java BTree
+ * search uses for `Field.getBinaryData()`. A range no key satisfies opens an iterator
+ * whose first page is empty. The handle closes through `gn_table_iter_close`.
+ */
+GN_API int32_t gn_table_raw_iter_open_range(gn_handle table, const uint8_t *min,
+                                            int32_t min_len, uint8_t min_flags,
+                                            const uint8_t *max, int32_t max_len,
+                                            uint8_t max_flags, uint8_t direction,
+                                            gn_handle *out_cursor);
 GN_API int32_t gn_table_raw_iter_next_page(gn_handle cursor, uint8_t direction,
                                           void *out_page, int32_t page_cap,
                                           int32_t *out_entries, int32_t *out_bytes);

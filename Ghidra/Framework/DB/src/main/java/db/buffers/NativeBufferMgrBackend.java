@@ -15,6 +15,7 @@
  */
 package db.buffers;
 
+import db.NativeAllocCounters;
 import ghidra.framework.Application;
 import ghidra.util.Msg;
 import ghidra.util.task.TaskMonitor;
@@ -92,6 +93,25 @@ public final class NativeBufferMgrBackend {
     /** Data-path downcalls by live handle; lifecycle and property probes are excluded. */
     private static final java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicLong> HANDLE_CALLS =
         new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * Counter for the one handle this loader opened. {@link #HANDLE_CALLS} stays the source
+     * of truth, but a map lookup on every data-path call cost 2.8% of whole-machine CPU
+     * (attribution 2026-12-10); the hot handle is cached here instead.
+     */
+    private static final class HandleCounter {
+        final long bm;
+        final java.util.concurrent.atomic.AtomicLong calls =
+            new java.util.concurrent.atomic.AtomicLong();
+
+        HandleCounter(long bm) {
+            this.bm = bm;
+        }
+    }
+
+    private volatile HandleCounter hotHandle;
+    /** Every handle this loader opened; resolution by scan keeps {@code long} keys out of
+     * a boxed map on the data path. */
+    private volatile HandleCounter[] counters = new HandleCounter[0];
     private static volatile NativeBufferMgrBackend current;
     private static boolean shutdownHookRegistered;
 
@@ -385,24 +405,19 @@ public final class NativeBufferMgrBackend {
     }
 
     /**
-     * Resolution order, same as {@link NativeBufferBackend}: {@link Application#getOSFile}
-     * (module build/os dirs), then this feature's path override, then the override shared with
-     * the file layer, then a copy already mapped into the process (loader lookup). The build-id
-     * check is not delegated to {@code NativeKernelLoader}: that loader's helpers are private
-     * and its gate is {@code ghidra.native.kernel.enabled}, independent of this feature's gate.
-     * The same resource, key and SHA-256 rule are reused instead, so a DLL accepted by one
-     * loader is accepted by the other.
+     * Resolution order, same as {@link NativeBufferBackend}: this feature's path
+     * override, then the override shared with the file layer (an explicit override
+     * must not be shadowed by an installed copy), then {@link Application#getOSFile}
+     * (module build/os dirs), then a copy already mapped into the process (loader
+     * lookup). The build-id check is not delegated to {@code NativeKernelLoader}:
+     * that loader's helpers are private and its gate is
+     * {@code ghidra.native.kernel.enabled}, independent of this feature's gate. The
+     * same resource, key and SHA-256 rule are reused instead, so a DLL accepted by
+     * one loader is accepted by the other.
      */
     private static File locateDll() {
-        try {
-            File f = Application.getOSFile(DLL_NAME);
-            if (f != null && f.isFile()) {
-                return f;
-            }
-        }
-        catch (Throwable t) {
-            // module registry unavailable (e.g. app not initialized) — fall through
-        }
+        // The explicit property wins so a test or a developer override cannot be
+        // shadowed by an installed copy found through the module registry.
         for (String prop : new String[] { DLL_PROP, DLL_PROP_LEGACY }) {
             try {
                 String p = System.getProperty(prop);
@@ -413,6 +428,15 @@ public final class NativeBufferMgrBackend {
             catch (Throwable t) {
                 // ignore malformed override
             }
+        }
+        try {
+            File f = Application.getOSFile(DLL_NAME);
+            if (f != null && f.isFile()) {
+                return f;
+            }
+        }
+        catch (Throwable t) {
+            // module registry unavailable (e.g. app not initialized) — fall through
         }
         try {
             File local = new File(DLL_NAME).getAbsoluteFile();
@@ -626,10 +650,44 @@ public final class NativeBufferMgrBackend {
     }
 
     private void countHandleCall(long bm) {
+        HandleCounter hot = hotHandle;
+        if (hot != null && hot.bm == bm) {
+            hot.calls.incrementAndGet();
+            return;
+        }
+        HandleCounter[] live = counters;
+        for (HandleCounter counter : live) {
+            if (counter.bm == bm) {
+                counter.calls.incrementAndGet();
+                return;
+            }
+        }
         java.util.concurrent.atomic.AtomicLong count = HANDLE_CALLS.get(bm);
         if (count != null) {
             count.incrementAndGet();
         }
+    }
+
+    private synchronized void addCounter(HandleCounter counter) {
+        HandleCounter[] live = counters;
+        HandleCounter[] next = new HandleCounter[live.length + 1];
+        System.arraycopy(live, 0, next, 0, live.length);
+        next[live.length] = counter;
+        counters = next;
+    }
+
+    private synchronized void dropCounter(long bm) {
+        HandleCounter[] live = counters;
+        HandleCounter[] next = new HandleCounter[Math.max(0, live.length - 1)];
+        int out = 0;
+        for (HandleCounter counter : live) {
+            if (counter.bm != bm) {
+                if (out < next.length) {
+                    next[out++] = counter;
+                }
+            }
+        }
+        counters = out == next.length ? next : java.util.Arrays.copyOf(next, out);
     }
 
     /** Process-wide count of native downcalls made through this class. */
@@ -674,7 +732,10 @@ public final class NativeBufferMgrBackend {
                 }
                 throw e;
             }
-            HANDLE_CALLS.put(bm, new java.util.concurrent.atomic.AtomicLong());
+            HandleCounter counter = new HandleCounter(bm);
+            HANDLE_CALLS.put(bm, counter.calls);
+            addCounter(counter);
+            hotHandle = counter;
             return bm;
         }
     }
@@ -695,6 +756,11 @@ public final class NativeBufferMgrBackend {
         finally {
             forgetBufferSize(bm);
             HANDLE_CALLS.remove(bm);
+            dropCounter(bm);
+            HandleCounter hot = hotHandle;
+            if (hot != null && hot.bm == bm) {
+                hotHandle = null;
+            }
         }
     }
 
@@ -902,6 +968,7 @@ public final class NativeBufferMgrBackend {
             throw new IOException("Invalid buffer: " + id);
         }
         boolean empty = s.outEmpty.get(ValueLayout.JAVA_BYTE, 0) != 0;
+        NativeAllocCounters.countSegmentView();
         return new PinnedPage(id, addr.reinterpret(len), empty);
     }
 
@@ -928,6 +995,7 @@ public final class NativeBufferMgrBackend {
         if (addr == null || addr.address() == 0 || len <= 0) {
             throw new IOException("Invalid buffer: " + id);
         }
+        NativeAllocCounters.countSegmentView();
         return new PinnedPage(id, addr.reinterpret(len), false);
     }
 

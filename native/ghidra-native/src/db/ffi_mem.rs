@@ -667,7 +667,13 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
 ///   reach them, which is precisely "this path cannot serve them, Java must".
 ///   Checked last, after the `FileBytes` accounting, so a >2 GiB block's
 ///   coverage count is never lost to the refusal.
-fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
+fn plan_spans(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    len: i64,
+    count_file_bytes: bool,
+) -> Result<Vec<Span>, i32> {
     let mut registry = stores();
     let store = match registry.get_mut(&bm) {
         Some(store) => store,
@@ -684,7 +690,7 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
         .filter(|span| span.kind == SubKind::FileBytes)
         .map(|span| span.len)
         .sum();
-    if file_bytes > 0 {
+    if count_file_bytes && file_bytes > 0 {
         // Saturating: the counter is a diagnostic, so wrapping it around in a
         // long-lived program would be the one way it could lie.
         store.file_bytes_hits = store.file_bytes_hits.saturating_add(file_bytes as u64);
@@ -720,6 +726,164 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
         }
     }
     Ok(spans)
+}
+
+
+/// Plan a read: the resolver's spans, with the mapped kinds and the chains
+/// that could not be opened refused, and the file-bytes hit counter bumped.
+fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
+    plan_spans(bm, block_id, offset, len, true)
+}
+
+/// Plan a write: the reader's plan, without its read-only diagnostics, and
+/// with the spans that store nothing refused here so the writer never has to
+/// create the storage a block is missing.
+///
+/// `Uninitialized` bytes are the one refusal that is a *policy* rather than a
+/// limit: writing them would mean giving the block a chain, which is a
+/// structural change the Java shell owns (`MemoryMapDB` allocates the buffer
+/// and rewrites the sub-block table). Writing zero bytes into the hole is not
+/// the same thing as the block becoming backed, so refusing is the honest
+/// answer instead of a silent no-op.
+fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
+    let spans = plan_spans(bm, block_id, offset, len, false)?;
+    if let Some(span) = spans
+        .iter()
+        .find(|span| span.kind == SubKind::Uninitialized)
+    {
+        return Err(not_in_block(&format!(
+            "block {} offset {} is uninitialized for {} byte(s); giving the block \
+             storage a chain is a structural change the shell owns",
+            block_id, offset, span.len
+        )));
+    }
+    Ok(spans)
+}
+
+/// Write `src` into `spans`, in block order.
+///
+/// The mirror of [`write_spans`]: each span goes to its own chain at its own
+/// chain offset, so a write that straddles a seam lands in two chains and a
+/// `FileBytes` segment is written at `chain_base + offset` without the caller
+/// knowing where the segment's window starts.
+///
+/// A chain that refuses is `-13`, the same story the reader tells: the bytes
+/// are this block's, native just cannot reach them right now. Spans before the
+/// failing one are already written, and the caller is told the count it stored
+/// only on full success — a partial write returns the code, not a short count,
+/// so the Java side can treat "some bytes changed" as a failed operation.
+fn put_spans(bm: u64, spans: &[Span], src: &[u8]) -> Result<(), i32> {
+    let mut position = 0usize;
+    for span in spans {
+        let end = position + span.len as usize;
+        let offset = span.chain_offset as i32;
+        let piece = &src[position..end];
+        let mut reason = String::new();
+        let outcome = with_bm(bm, |m| {
+            m.with_chained(span.chain_id, |m, chained| {
+                chained.put(m, offset, piece)
+            })
+            .map_err(|error| {
+                reason = error.message().to_string();
+                GN_MEM_UNAVAILABLE
+            })
+        });
+        if outcome.is_err() {
+            return Err(unavailable(&format!(
+                "chain {} could not take {} byte(s) at chain offset {}: this manager \
+                 cannot write it right now ({})",
+                span.chain_id,
+                span.len,
+                span.chain_offset,
+                if reason.is_empty() {
+                    "manager closed or unavailable"
+                } else {
+                    reason.as_str()
+                }
+            )));
+        }
+        position = end;
+    }
+    Ok(())
+}
+
+/// Write a block-relative range from the caller's buffer, returning the number
+/// of bytes stored (`>= 0`) or a negative code.
+///
+/// The write mirror of [`gn_mem_get_into`]: one call resolves the sub-block
+/// spans and copies each one into its own chain. The clamp is the reader's, so
+/// a write past the block end stores the tail that fits and returns that count;
+/// a read of the same range returns what was stored.
+///
+/// Two spans are refused rather than written, for the reasons the read path
+/// gives: `Uninitialized` bytes have no chain to write (`-12`), and
+/// `BitMapped`/`ByteMapped` bytes belong to another block (`-12`). `-13` means
+/// the chain could not be opened or written right now.
+///
+/// `src` must be either NULL with `len == 0`, or point at `len` readable bytes;
+/// both are checked before any slice is formed. Unlike the read path there is
+/// no alignment requirement, because a byte copy has none.
+#[no_mangle]
+pub extern "C" fn gn_mem_put_into(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    src: *const u8,
+    len: i64,
+) -> i64 {
+    // Same shape as `gn_mem_get_into`: the success type is the `i64` count, so
+    // `ffi_body!` cannot wrap it and the internal code is widened by hand.
+    match catch_unwind(AssertUnwindSafe(|| {
+        put_into_checked(bm, block_id, offset, src, len)
+    })) {
+        Ok(count) => count,
+        Err(_) => {
+            set_err("panic", GN_E_INTERNAL);
+            GN_E_INTERNAL as i64
+        }
+    }
+}
+
+/// Body of [`gn_mem_put_into`], inside the panic guard.
+fn put_into_checked(bm: u64, block_id: i32, offset: i64, src: *const u8, len: i64) -> i64 {
+    // The handle gate runs first, so a dead handle is `-1` even when the
+    // arguments are illegal too — the reader's rule, kept here on purpose.
+    if let Err(code) = check_handle(bm) {
+        return code as i64;
+    }
+    if offset < 0 {
+        return illegal_arg(&format!("negative write offset {}", offset)) as i64;
+    }
+    if len < 0 {
+        return illegal_arg(&format!("negative write length {}", len)) as i64;
+    }
+    if len > 0 && src.is_null() {
+        return illegal_arg("null source buffer") as i64;
+    }
+    let spans = match plan_write(bm, block_id, offset, len) {
+        Ok(spans) => spans,
+        Err(code) => return code as i64,
+    };
+    let total: i64 = spans.iter().map(|span| span.len).sum();
+    if total == 0 {
+        // `len == 0`, or `offset` at/past the block end: nothing to store, and
+        // `src` is not even dereferenced (it may be NULL here).
+        return 0;
+    }
+    debug_assert!(
+        total <= len,
+        "resolved {} byte(s) for a {}-byte write",
+        total,
+        len
+    );
+    // Safety: `total > 0` means `len > 0` (the spans clamp to it), so `src` was
+    // checked non-NULL above and the caller promised `len >= total` readable
+    // bytes; the span offsets cannot run past the slice's end.
+    let source = unsafe { slice::from_raw_parts(src, total as usize) };
+    match put_spans(bm, &spans, source) {
+        Ok(()) => total,
+        Err(code) => code as i64,
+    }
 }
 
 /// Copy `spans` into `dst`, in block order.
@@ -925,7 +1089,9 @@ mod tests {
 
     use super::*;
     use crate::db::ffi_bmgr::gn_bmgr_open;
-    use crate::db::ffi_chained::{gn_chained_close, gn_chained_create, gn_chained_put};
+    use crate::db::ffi_chained::{
+        gn_chained_close, gn_chained_create, gn_chained_get, gn_chained_put,
+    };
     use std::ffi::CStr;
 
     /// One ABI sub-block, spelled out, with `chain_base == 0` — the value a
@@ -1825,5 +1991,159 @@ mod tests {
             "the coverage count must not be lost to the chain-offset refusal"
         );
         assert_eq!(out.0, [0xAA; 20], "the refusal writes nothing");
+    }
+
+    /* -------------------------------------------------------------- *\
+     * Block-level writes (LS-1 debt T1)                              *
+     * -------------------------------------------------------------- */
+
+    /// A write that straddles the seam of two `Buffer` sub-blocks: each half
+    /// lands in its own chain, and the same range reads back byte for byte.
+    #[test]
+    fn put_into_writes_across_spans() {
+        let bm = fresh_handle();
+        let low = chain_with(bm, &[0u8; 64]);
+        let high = chain_with(bm, &[0u8; 64]);
+        attach_image(bm, ID1, &[sub(2, low, 64, 0), sub(2, high, 64, 64)]);
+
+        let src = [0x01u8, 0x02, 0x03, 0x04, 0x05, 0x06];
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID1, 62, src.as_ptr(), src.len() as i64) },
+            6,
+            "the write reports the bytes it stored"
+        );
+
+        // The seam is at block offset 64: two bytes went to the low chain, four
+        // to the high one, and neither chain saw the other's bytes.
+        let mut dst = Dst::<16>([0; 16]);
+        assert_aligned(&dst);
+        assert_eq!(
+            unsafe { gn_mem_get_into(bm, ID1, 62, dst.0.as_mut_ptr(), 2) },
+            2
+        );
+        assert_eq!(&dst.0[..2], &src[..2], "the low chain holds the first half");
+        assert_eq!(
+            unsafe { gn_mem_get_into(bm, ID1, 64, dst.0.as_mut_ptr(), 4) },
+            4
+        );
+        assert_eq!(&dst.0[..4], &src[2..], "the high chain holds the second half");
+    }
+
+    /// A `FileBytes` sub-block is written at its `chain_base`: the segment's
+    /// first byte is chain offset 8, so a write at block offset 1 lands at chain
+    /// offset 9 — visible through `gn_chained_get`, not just through the
+    /// resolver both sides share.
+    #[test]
+    fn put_into_rebases_a_file_bytes_segment_onto_its_chain_base() {
+        let bm = fresh_handle();
+        let original = chain_with(bm, &[0u8; 32]);
+        attach_image(bm, ID1, &[sub_at(4, original, 4, 0, 8)]);
+
+        let src = [0x09u8, 0x08, 0x07];
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID1, 1, src.as_ptr(), 3) },
+            3
+        );
+
+        let mut chain = [0u8; 32];
+        assert_eq!(
+            unsafe { gn_chained_get(bm, original, 0, chain.as_mut_ptr(), 32) },
+            GN_OK
+        );
+        assert_eq!(
+            &chain[9..12],
+            &src,
+            "the write landed at chain_base + the requested offset"
+        );
+        assert_eq!(&chain[..9], &[0u8; 9], "nothing before the segment moved");
+        assert_eq!(
+            &chain[12..],
+            &[0u8; 20],
+            "nothing after the segment moved"
+        );
+    }
+
+    /// Writing an `Uninitialized` range is a structural change, not a byte
+    /// write: the refusal names it and stores nothing.
+    #[test]
+    fn put_into_refuses_uninitialized_bytes() {
+        let bm = fresh_handle();
+        attach_image(bm, ID1, &[sub(3, -1, 16, 0)]);
+        let src = [0x5Au8; 4];
+        let code = unsafe { gn_mem_put_into(bm, ID1, 0, src.as_ptr(), 4) };
+        assert_eq!(code, -12, "an uninitialized range is not in this block's chains");
+        let message = last_error();
+        assert!(
+            message.contains("uninitialized") && message.contains("structural change"),
+            "the refusal must say why: {message}"
+        );
+        let mut dst = Dst::<16>([0xAA; 16]);
+        assert_eq!(
+            unsafe { gn_mem_get_into(bm, ID1, 0, dst.0.as_mut_ptr(), 4) },
+            4,
+            "the block still reads, as zeros"
+        );
+        assert_eq!(&dst.0[..4], &[0u8; 4], "the refused write stored nothing");
+    }
+
+    /// The write path's argument checks, mirroring the reader's order: handle
+    /// first, then offset, length, the pointer, and finally the block id.
+    #[test]
+    fn put_into_rejects_bad_arguments() {
+        let bm = fresh_handle();
+        let chain = chain_with(bm, &[0x11u8; 8]);
+        attach_image(bm, ID1, &[sub(2, chain, 8, 0)]);
+        let src = [0x22u8; 8];
+
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID1, -1, src.as_ptr(), 8) },
+            -2,
+            "a negative offset is an illegal argument"
+        );
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID1, 0, src.as_ptr(), -1) },
+            -2,
+            "a negative length is an illegal argument"
+        );
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID1, 0, std::ptr::null(), 8) },
+            -2,
+            "a null source with a positive length is illegal"
+        );
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID2, 0, src.as_ptr(), 8) },
+            -2,
+            "an unattached block id is an illegal argument"
+        );
+        assert_eq!(
+            unsafe { gn_mem_put_into(u64::MAX, ID1, -1, std::ptr::null(), -1) },
+            -1,
+            "a dead handle is -1 even when the arguments are illegal too"
+        );
+
+        // A zero-length write dereferences nothing, so a NULL source is legal
+        // and the range is not even resolved.
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID1, 0, std::ptr::null(), 0) },
+            0,
+            "a zero-length write is legal with a null source"
+        );
+
+        // Non-vacuous: nothing above wrote, and the same arguments below do.
+        let mut dst = Dst::<8>([0; 8]);
+        assert_eq!(
+            unsafe { gn_mem_get_into(bm, ID1, 0, dst.0.as_mut_ptr(), 8) },
+            8
+        );
+        assert_eq!(&dst.0[..8], &[0x11u8; 8], "the refusals stored nothing");
+        assert_eq!(
+            unsafe { gn_mem_put_into(bm, ID1, 0, src.as_ptr(), 8) },
+            8
+        );
+        assert_eq!(
+            unsafe { gn_mem_get_into(bm, ID1, 0, dst.0.as_mut_ptr(), 8) },
+            8
+        );
+        assert_eq!(&dst.0[..8], &[0x22u8; 8], "the legal write did store");
     }
 }

@@ -1,6 +1,6 @@
 # ProgramDB 决策日志
 
-> 全局 DA 编号与反汇编切片共用（DA1–DA24 见 `docs/disassembly/decision-log.md`）。本文件只收 ProgramDB 路线（切片③）的决策。
+> 全局 DA 编号与反汇编切片共用：`DA0`–`DA10`、`DA18`–`DA21`、`DA23` 在 `docs/disassembly/decision-log.md`，`DA11`–`DA17`、`DA22`、`DA24` 散在 `docs/disassembly/review/HARDENING-REPORT.md`、`docs/disassembly/E2E-VALIDATION.md`、`docs/programdb/design/decision-input.md` 与 `docs/programdb/stage0-acceptance.md`（2026-12-11 出口评审核对；此前只写「见 docs/disassembly/decision-log.md」，与实际声明位置不符）。本文件只收 ProgramDB 路线（切片③）的决策。
 > 硬约束：协调者只写文档/派发/核验（m02449，m06219 澄清只限协调者本人）；产品代码由 subagent 落地；subagent 耗尽只在原 agent 续（m06651/m06654）。
 > 编排：本文件正文按时间大致升序（DA25 最早在前）；DA51 由用户插入在 DA50 之前，DA60 为最新决策置于文首。文首「全局状态」为逐 DA 落地快照。
 
@@ -2740,7 +2740,7 @@ DA87 的 §二（三条硬限定）与 §三（不改变什么）不变，仍然
 
 ### 四、未修债务（登记，不顺手改）
 
-1. **`Table.resetNativeStorage()` 后句柄失效**：undo/redo/rollback/`reloadTables`/save 切换源文件都会作废已绑定句柄，而 `NativeCodeAdapter` 只在 `CodeManager` 构造时绑定一次。本次 shell32 全分析 **0 次**触发，但生产可达（事务回滚）。正解方向：在 `DBHandle` 的 `dbRestored` 类事件上让 `CodeManager` 重建 adapter（rebind），或在 adapter 内按 Table 重新取句柄。**需单独立项，不与本条捆绑。** → **事务边界部分已由 `DA106` 关闭；save 切换源文件一路仍开，记在 `DA106` §四。**
+1. **`Table.resetNativeStorage()` 后句柄失效**：undo/redo/rollback/`reloadTables`/save 切换源文件都会作废已绑定句柄，而 `NativeCodeAdapter` 只在 `CodeManager` 构造时绑定一次。本次 shell32 全分析 **0 次**触发，但生产可达（事务回滚）。正解方向：在 `DBHandle` 的 `dbRestored` 类事件上让 `CodeManager` 重建 adapter（rebind），或在 adapter 内按 Table 重新取句柄。**需单独立项，不与本条捆绑。**
 2. **`db.NativeCodeView.get()` 仍是 public**：`CodeProjectionRowEquivalenceTest:64` 用它探测可用性；生产路径已改为 `create()`。
 3. **`gradle/javaTestProject.gradle:160` 的 `ignoreFailures = true`** 仍在：测试结论一律以 JUnit XML 聚合为准，不看 Gradle 退出码。
 
@@ -3125,6 +3125,277 @@ reader 缺失）。2026-12-09 的 `LS-4` `M1`（DA99）与 2026-12-10 的证据�
 
 ---
 
+## DA102 `LS-4` `M1-Java` 实施记录：内核反向/区间 + Java 行流开关 + 双语料差分 PASS（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10 00:41「你只能修 l2/mem 分支，禁止修改其他分支」）　**DA 号**：`DA102`
+**状态**：`M1-Java` 实施完成并过门禁；`M2`（写路径/有界扫描/反向 Java 绑定）未开
+**Changed on 2026-12-10**：收益测量（`DA103`）显示本里程碑在端到端周期里 `servedRows=0`，
+产品收益为零；`M2` 的第一项据此改为接线 `backward_start`，`D8` 提前。本条的功能验收结论不变。
+
+### 一、交付
+
+| 层 | 交付 | 位置 |
+|---|---|---|
+| 内核 | 原始键**反向**与**区间**定位：`gn_table_raw_iter_open_reverse`、`gn_table_raw_iter_open_range(table, min, min_len, min_flags, max, max_len, max_flags, direction, out_cursor)`；区间是树的定位（根按分隔键二分下降、进叶二分起点），空/越界区间立即 `GN_E_EXHAUSTED` | `ffi_table.rs`、`engine.rs`、`field_iter.rs`、`fieldnode.rs` |
+| 契约 | §10.1 第 7/8 条：反向/区间的义务与「字节序 ≠ 数值序」禁令对照；Java 行流开关与四个计数的分界 | `rust-core-boundary-contract.md` |
+| Java 绑定 | `db/NativeRawKeyCursor.java`（FFM 直连，非 JNA；页 `[len][key][len][body]`，非对齐大端 i32） | `Ghidra/Framework/DB/src/main/java/db/` |
+| Java 接线 | `db/NativeIndexFieldIterator.java` + `FieldIndexTable` 三个 `indexIterator` 重载先试内核；开关 `ghidra.db.nativeL2IndexRow.enabled` 默认 `false` | 同上 |
+| 门禁 | `docs/programdb/tools/verify-index-stream.ps1` + `Ghidra/Framework/DB/ghidra_scripts/IndexRowDigest.java` | 同左 |
+| 证据 | npp 与 shell32 两语料逐列差分 | `docs/programdb/evidence/ls4-m1/20261210-index-stream/{npp,shell32}/` |
+
+### 二、验收结果（判据 1 与判据 5）
+
+| 语料 | 表/索引列 | 有行索引列 | 内核服务行数 | refused | fallback | mismatch | 判定 |
+|---|---|---|---|---|---|---|---|
+| `notepad++.exe` | 54 / 46 | 15 | 65,371 | 8（`0x34`，两侧同拒） | 0 | 0 | PASS |
+| `shell32.dll` | 72 / 64 | 30 | 327,515 | 8（`0x34`，两侧同拒） | 0 | 0 | PASS |
+
+差分口径：**同一打开的 program 内**，同一索引列跑两遍（开关关 = Java `indexFieldIterator`，
+开关开 = 内核游标），行摘要 = `Field.getBinaryData()` 的 FNV-1a 64，逐列逐序比对；两侧库文件
+sha256 前后不变（`-readOnly`）。判据 1（`servedRows > 0`、`fallbackWarnings = 0`）由表内数字直接满足。
+
+### 三、偏离（详 `plans/2026-12-10-ls4-m1-java-index-stream.md` §6）
+
+- **D1** 区间扫描只对定长键开放（变长键带边界 → `GN_E_ILLEGAL_ARG`）。
+- **D2** 导出面合并：计划里的 `open_bounded`/`open_at` 由单个 `gn_table_raw_iter_open_range` 承担。
+- **D3** **M1 只服务无界前向扫描**：`min/max/start` 任一存在即记 `unsupportedIterators` 回 Java。
+  理由：`LongField.getBinaryData()` 是朴素补码（`LongField.java:174-179`），负键字节序与数值序相反；
+  符号感知排序属 M2。
+- **D4** 测试进 `db` 包（需要 `new FieldIndexTable(...)` 与 `Table.getRootBufferId()`）。
+- **D5** `NativeIndexFieldIterator` 与四个计数改 `public`，供 `ghidra_scripts` 的 oracle 读取。
+
+### 四、本轮打出的两个真实缺陷
+
+1. **非对齐 i32**：页条目第二处长度在 `4 + keyLen`，一字节键表（`ByteField`）使其非 4 对齐；
+   集成测试全用 16 字节键所以未暴露，真实库一轮即 `Target offset 13 is incompatible with alignment
+   constraint 4`。修法：`ValueLayout.JAVA_INT.withOrder(BIG_ENDIAN).withByteAlignment(1)`。
+2. **行为错误而非格式错误**：区间测试失败起初像“摘要算法差异”，实为边界比较用字节序对比数值序
+   （见 D3）—— 这正是 DA101「真门槛」想逼出来的那类错误。
+
+### 五、不改变什么
+
+- 索引 backing table **仍只由 Java 写**；原生行流只读（`delete()` 记 `deleteRefused` 后抛）。
+- 不改 `.gbf` 布局；ABI 仍 append-only（门禁 `check-header-exports.ps1` 通过）。
+- `DA93`/`DA100`/`DA101` 的结论不变；`LS-2`/`LS-2b` 不因本轮顺手推进。
+
+### 六、修正（2026-12-10 第三轮：有界区间由内核服务，`D3` 作废）
+
+`D3` 的原口径是「M1 只服务无界前向扫描」，理由为 `LongField` 的朴素补码编码与字节序相反。
+该理由成立，但应对办法不是收窄，而是让内核理解数值序：
+
+- **内核**：`db::table::KeyOrder{Unsigned,Signed}` + `compare_keys`；`KeyOrder::for_key_type` 对
+  `0x03`/`0x33` 返回 `Signed`。`Signed` 翻转**首字节**符号位、其余按无符号比较（二补码的单调变换）；
+  `FieldInterior::find_child_floor(key, order)`、叶内二分起点、`KeyBound::admits_lower/upper` 统一使用它。
+  `FieldIter::open_bounded` 增 `order` 参数（8 参），`engine::open_raw_iter` 按表键型传入。
+- **Java**：`NativeIndexFieldIterator.bounds` 把 `min/max` 译成单条字节边界（下界=最小主键编码、上界=最大主键编码），
+  跨零区间不再拆段；主键极值必须用 `Field.setBinaryData` 造（用 `LongField.MIN_VALUE` 会漏掉每个区间首行）。
+  仍回 Java 的只剩 `startField` 与 `before=false`。
+- **门禁复测**（`evidence/ls4-m1/20261210-index-stream/`）：npp 行流 65,371 行 PASS、地址端点 51,854 行 PASS；
+  shell32 行流 327,515 行 PASS、地址端点 251,284 行 PASS；`fallback=0`、`mismatch=0`，库文件 sha256 前后不变。
+- **端点口径收窄**：`AddressIndexKeyIterator` 只用 `LongField` 造边界，故差分脚本对变长列与非 `LongField` 索引列
+  打印 `REFUSEDADDR` 并跳过（Java 侧本来就会抛），端点证据只覆盖 `LongField` 索引列。
+- **残留（`M2`，`D8`）**：`compare_keys` 只翻转首个键字节，复合键的主键分量仍是无符号字节序；
+  主键为正时与 Java 一致，主键为负且并列时次序会不同 —— 两语料未暴露，`M2` 必须逐分量翻转或改传比较器。
+
+单测：`cargo test` 529 lib + 集成套件全绿；`db.NativeIndexRowStreamTest` 8/8（负数、跨零、开放区间、变长拒绝等）。
+
+> **Amended on 2026-12-10**：`DA103` 的端到端测量确认本里程碑 `servedRows=0`，产品收益为零；
+> 上述验收事实（逐行一致、门禁 PASS）不变，但本节第「三」段 §6 原把 `M1` 性能和 13.51 s 分桶
+> 连在一起的表述不再成立；13.51 s 的载体是 `Symbols#1` 反向扫描（`DA103` §二）。
+
+---
+
+## DA103 `LS-4` `M1` 收益裁决：产品收益为零，载体是 `Symbols#1` 反向扫描（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem` @ `349dbceb45`
+**裁决人**：用户（2026-12-10「开始1，2」= 清账提交 + 落台账；测量经用户「好」授权）　**DA 号**：`DA103`
+**状态**：`M1` 功能完成但**产品收益为零**；`M2` 不按原顺序开工，先接线 `backward_start` 复测
+
+### 一、裁决
+
+按 `DA101` §四「真门槛」与 `design/l2-slice-index-filebytes.md` §5 停车条件的精神，
+在 `M1` 开关默认关闭、`M2` 尚未开工时先量收益，再决定是否扩大投入。裁决如下：
+
+1. **`M1` 不宣称产品收益**。逐行正确性与门禁已由 `DA102` 证明，但端到端周期里内核索引流
+   `servedRows=0`：它服务的无界前向扫描不是分析周期热点，微基准的加速无法转化为周期收益。
+2. **`M2` 范围重排**。第一项改为接线 `backward_start`（反向起点，**不是** `startField` 位置起点），
+   用同一套工具复测 Go/No-Go；变长键边界（`0x34`）端到端零出现，明确**不做**。
+3. **`D8` 优先级前移**。`compare_keys` 只翻转首个键字节，复合键主键分量仍按无符号序；
+   反向扫描一上线就进入复合键比较路径，`M2` 接线前必须先逐分量翻转（或改传比较器）。
+4. **开关继续默认关闭**；是否在 `M2` 复测达标后改为默认开，留待 `DA104`（若复测为正）裁定。
+
+### 二、证据与数值
+
+- 微基准（同进程交替开关，npp 基线项目，37 列，5 轮中位）：构造 OFF 1.365 ms → ON 0.955 ms；
+  扫描 OFF 102.436 ms → ON 45.570 ms（`2.25×`）；行数均 51,854，`servedOn=311124`、`fallbackOn=0`。
+- 端到端（全新项目 + 完整 import/分析，交替 OFF/ON，2 轮）：OFF 中位 266.686 s、ON 中位 274.422 s，
+  `delta=+7.736 s / +2.9 %`；`servedRows=0`、`unsupportedIterators=14832`、`fallbackWarnings=0`。
+- 拒绝明细：`REFUSAL REASON backward_start count=14832`、`REFUSAL COLUMN Symbols#1 reason=backward_start count=14832`。
+  即整个周期只构造 14,832 次索引行迭代器，**全部**是 `Symbols#1` 反向扫描；
+  `13.51 s ÷ 14,832 ≈ 0.91 ms/次` 与分桶量级吻合 —— 13.51 s 的载体是**反向扫描**，不是变长键。
+- 证据目录：`evidence/ls4-m1/20261210-index-timing/RESULT.md`（判定），`npp/verdict.txt`、
+  `cycle/{npp,probe,probe2}/cycles.txt`（计数与周期）；可再生的 `headless*.txt`/`timing.txt` 不提交
+  （`evidence/README.md`）。采集工具已随提交 `349dbceb45` 入库。
+
+### 三、与既有文档的对照（agreement search）
+
+| 文档 | 原句/原口径 | 处理 |
+|---|---|---|
+| `decision-log.md` `DA102` §六第 4 条 | 「残留（`M2`，`D8`）…`M2` 必须逐分量翻转或改传比较器」 | **一致**，本裁决把 `D8` 提前到 `M2` 第一项，不改原文 |
+| `design/l2-slice-index-filebytes.md` §1.1 | 「13.51 s … 是待验证候选成本，不是本片收益主张」 | **一致**，本裁决兑现「待验证」，确认其载体是反向扫描 |
+| `design/l2-slice-index-filebytes.md:117` | 「`AddressIndexKeyIterator` … 它是 `M1` 的性能主体（13.51 s 分桶）」 | 该行表述不再成立：已改为「原先登记」，并在该文件 §3 表后加 `Amended on 2026-12-10` 勘误注 |
+| `design/l2-slice-index-filebytes.md:214` | 「仍在 `M2`：反向 Java 绑定、`startField` 位置起点、变长键边界…」 | **一致**，本裁决把「反向 Java 绑定」提到首位并明确「变长键边界不做」 |
+| `STAGE-INDEX.md` `LS-4` 第三轮备注 | 「仍留 `M2` 的只剩 Java 反向绑定、`startField` 起点、变长键边界…」 | **一致**，追加本轮收益结论 |
+| `rust-core-boundary-contract.md:300/308` | 「仍回 Java 的只有 `startField` 与 `before=false`…变长索引…回 Java」 | **一致**，本裁决不改变契约的 M1 口径 |
+
+### 四、不改变什么
+
+- `DA101`/`DA102` 的功能验收结论不变；`DA102` 的 `D3` 作废不变。
+- 索引 backing table 仍只由 Java 写；`.gbf` 布局不变；ABI 仍 append-only。
+- 本裁决不授权 `M2` 开工，只**重排**其第一项与前置；实际开工仍须用户另发指令。
+
+---
+
+## DA104 `LS-4` `M2` 第一项落地：地址索引流的有界区间与反向起点（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10「开始m2」）　**DA 号**：`DA104`
+**状态**：`M2` 第一项完成；端到端收益仍在噪声量级，产品收益结论同 `DA103`
+
+### 一、做了什么
+
+1. **`D8` 兑现**：`KeyOrder` 由「只翻转首字节」改为**逐分量**符号感知（`0x03`/`0x33` 家族主键分量也按有符号比较），
+   使复合索引键的次序与 Java `IndexField.compareTo` 一致。
+2. **起始端语义**：`NativeIndexFieldIterator` 复刻 `DBFieldIterator` 的「第一行之前 / 最后一行之后」语义 ——
+   全新迭代器在起始端那一侧 `hasPrevious()`（`before=true`）或 `hasNext()`（`before=false`）为 false。
+   这是本轮真正的修复：`AddressIndexKeyIterator.hasNext()` 推进 keyRange 时用
+   `if (it.hasPrevious()) { it.previous(); }`，缺这条语义时每段都被吃掉末行、整段返回空流（`rows=0`）。
+3. **接线**：`before=false` 的反向起点与 `min`/`max` 有界区间都开内核游标；`bounds()` 下界/上界各只拼一侧。
+   仍留 Java 的只剩 `startField`（位置不是边界）与变长索引（`0x34`）。
+
+### 二、数字（开关默认关；OFF/ON 同库同轮次）
+
+| 口径 | OFF | ON | 差 |
+| --- | --- | --- | --- |
+| 微基准（npp 37 个地址索引列，3 轮中位） | 199.607 ms | 73.972 ms | 2.70× |
+| 端到端（npp 导入，2 轮中位） | 232.1775 s | 230.5935 s | −1.584 s / −0.68%（`PASS`，限 6 s / 10%） |
+
+两模式行数一致（51,854）；`servedOn` 微基准 207,416、端到端 29,664；`fallback=0`、`unsupported=0`。
+行流差分门禁双语料 `PASS`（同一套 `verify-index-stream.ps1`）：`notepad++.exe` 54 表 / 46 列 / 65,371 行、
+`shell32.dll` 72 表 / 64 列 / 327,515 行，`fallback=0`、`mismatch=0`，变长键两侧同拒（8 / 10 列）。
+单测：JUnit 14/14、内核 533 lib + 集成全绿、头文件门禁 208=208。
+证据：`docs/programdb/evidence/ls4-m1/20261210-index-timing/`（`bench-npp/`、`cycle/npp/`）与
+`…/20261210-index-stream/{npp-m2,shell32-m2}/`。
+
+### 三、必须记账的分歧
+
+- **换向会重发**：Java 的迭代器是逐行游标，我们的是「以最后发出的键为排他锚点重开游标」，
+  因此 `previous()` 之后再 `next()` 会重发中间行（`servedRows` 约为行数的 4 倍）。`AddressIndexKeyIterator`
+  只单向消费，门禁不受影响；**不得**把本迭代器当作可随机游走的全序游标。
+- **`IndexField` 截断（`MAX_INDEX_FIELD_LENGTH=64`）与 `LegacyIndexField` 变体**仍留 Java。
+
+### 四、不改变什么
+
+- 开关仍默认关；`.gbf` 布局、ABI 仍 append-only（本轮只改 Java 与既有导出语义）。
+- `DA103` 的收益结论不变：端到端 −0.68% 属噪声，产品载体仍是 `Symbols#1` 反向扫描。
+---
+
+## `DA-待定` `LS-4` `M1` 收口验收：只读行流达标，两项定「不迁移」（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10「按顺序开始」＝先收口、再归因测量）　**DA 号**：**待发号**（草稿按 `DA107` 预留）
+**状态**：`M1` 只读路径验收通过（判据 1/2/3/5/6），判据 4 记 debt；`startField` 与变长键（`0x34`）**不迁移**
+
+### 一、验收结论
+
+`LS-4` `M1` 的五条可测判据都有结论（判据 4 未测，如实记账）：
+
+| 判据 | 结论 | 证据 |
+| --- | --- | --- |
+| 1 开关关纯 Java / 开时 `servedRows>0` 且 `fallbackWarnings=0` | ✔ | 双语料门禁 `fallback=0` |
+| 2 双引擎两表摘要一致 | ✔ | `evidence/l2-mem/20261209-n8/SUMMARY.md` 17/17 `SAME` |
+| 3 G6 护栏不退化 | ✔ | 端到端 −1.584 s / −0.68 %（限 6 s / 10 %） |
+| 4 `getBaseAddresses(forceRead=false)` 缓存语义 | ✘ 未测 | `ADDRESS MAP` 3 行，`-noanalysis` 不触发重读 |
+| 5 索引流差分逐条相同 | ✔ | 65,371 / 327,515 行，`mismatch=0` |
+| 6 证据同库（`bytes`/`fnv`/`sha256`） | ✔ | `DA102` 第五节 |
+
+### 二、两项「不迁移」（本轮新定，均以调用点/Java 自身行为为据）
+
+1. **`startField` 位置起点**：`Table.indexFieldIterator(min,max,startField,before,col)`
+   （`Ghidra/Framework/DB/src/main/java/db/Table.java:2084`）全仓无调用点 —— `AddressIndexKeyIterator`
+   的 7 处调用全为 4 参（`min,max,before,col`），`Features` 侧用 `indexFieldIterator(min,max,before,col)`
+   （`FunctionsTable.java:97`）与 `indexIterator(col,start,end,atStart)`（VT 各 adapter）。
+   ⇒ 内核不实现，保留 Java 回退（无人触发）。
+2. **变长索引键（`0x34`）**：`FieldIndexTable.java:252-254` 与 `:301-303` 自身抛
+   `UnsupportedOperationException("Due to potential truncation issues, operation not permitted on variable length fields")`；
+   `IndexField.java:206-207` 对变长 `setBinaryData` 抛 `IllegalFieldAccessException`。
+   门禁里 8 / 10 列正是这批，两侧同拒。⇒ 内核不迁；迁了会从「同拒」变成「内核多给行」，制造 mismatch。
+
+### 三、台账修正（本次一并改）
+
+- `STAGE-INDEX.md` §2 `LS-4` 行原写「**提案，2026-12-08；未立项**……立项与发号待 master 裁决」，
+  与 §4.1 片表「**已立项（2026-12-10，`DA101`）**」自相矛盾 —— 以 §4.1 为准改正。
+- 片设计 §4.1 进度行原写「仍在 `M2`：反向 Java 绑定、`startField`、变长键边界、主键分量符号翻转」，
+  四项里三项已落地（`DA104`），改为逐判据状态 + 「不迁移」清单。
+- 片设计 §5 停车条件第 3 条按字面「`0x33`/`0x34` 仍 `unsupported` → 停」会因 `0x34` 误停，加注说明
+  「`0x34` 两侧同拒，不触发」。
+- 契约 §10.1 第 7 条尾句、第 8 条回退清单与反向遍历口径同步到 `M2` 实测。
+
+### 四、不改变什么
+
+- 开关仍默认关；`.gbf` 布局与 ABI 仍 append-only；索引 backing table 仍只由 Java 写。
+- `DA103`/`DA104` 的收益结论不变：索引读在端到端是噪声，产品收益不成立。
+- 本次不授权 `M2` 写路径开工；下一步是「导入时间归因测量」，再据数据选下一片。
+
+## `DA-待定` 计数器快路径：把每句柄调用计数移出装箱 map（2026-12-10）
+
+**日期**：2026-12-10　**树/分支**：`D:\prog\github\ghidra-l2mem` / `l2/mem`
+**裁决人**：用户（2026-12-10「1」＝先做计数器快路径）　**DA 号**：**待发号**
+**状态**：已实现、已测；**无行为变化**
+
+### 一、问题与证据
+
+归因（`evidence/ls4-m1/20261210-attribution/import-npp/report.md`）显示
+`java/util/concurrent/ConcurrentHashMap.get` 的 **2.8%** 全部来自
+`NativeBufferMgrBackend.countHandleCall`。两层原因：数据面每次原生调用都做一次
+`ConcurrentHashMap.get(long)`（`NativeBufferMgrBackend.java:628`，12 处调用点），而 key 是
+`Long` ⇒ 每次调用还装箱一个 `Long`。日志汇总 **92.3 M** 次数据面调用（88 个管理器，
+最大单个 58.5 M），即每次导入要多付 9,200 万次装箱与查表。
+
+### 二、改法（`Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java`）
+
+- 新增 `HandleCounter{ long bm; AtomicLong calls; }`、`volatile HandleCounter hotHandle`、
+  `volatile HandleCounter[] counters`（本加载器开过的全部句柄）；
+- `open()` 登记、`dispose()` 注销；`countHandleCall(long)` 先比 `hotHandle`，再扫实例数组，
+  最后才回落到既有静态 `HANDLE_CALLS`（跨实例/既有测试兼容）；
+- `handleCalls(bm)` 与逐句柄语义不变——`ChangeMapFileNativeTest.backendCountsOnlyDataCallsAndPerHandle`
+  仍断言精确计数。
+
+### 三、实测（同语料、同口径：native 路径、带分析、JFR `profile`）
+
+| 阶段 | 墙钟 | `ConcurrentHashMap.get` | 其中 `countHandleCall` |
+| --- | --- | --- | --- |
+| 改前 | 302.3 s | 2.8% | 2.8% |
+| 只缓存最近句柄（第一版，不够） | 334.4 s | 1.4% | 1.4% |
+| 数组扫描（最终版） | 247.6 s | **0.1%** | 0（余项为 log4j/Felix 启动） |
+
+⇒ 整机 CPU 份额 **2.8% → 0.1%**，并去掉每次调用的 `Long` 装箱分配（也减轻 GC 压力）。
+
+### 四、门禁
+
+- `db.NativeIndexRowStreamTest`：全 PASS；`db.buffers.ChangeMapFileNativeTest` +
+  `db.buffers.BufferMgrNativeViewLifecycleTest`：`BUILD SUCCESSFUL`（含精确计数器断言）；
+- `verify-index-stream.ps1`（npp，process 模式）：`RESULT: PASS`，
+  `TOTAL tables=63 columns=55 served=124,503 unsupported=10 fallback=0 mismatch=0`，
+  `TOTALADDR rows=92,191`（证据 `evidence/ls4-m1/20261210-index-stream/npp-counter-fix/`）。
+
+### 五、不改变什么
+
+- 开关仍默认关；ABI 与 `.gbf` 布局不变；计数器口径（每句柄、只计数据面）不变。
+- 墙钟三跑 302.3 / 334.4 / 247.6 s（±15%）**不作收益声明**；本条只声明 CPU 份额，
+  与 `DA103` 的「收益属噪声」结论不冲突。
+
 ## DA105 `l2/code`：code-M2 关账 —— 写路径早在 `Table`，本片只交证据与门禁（2026-12-10）
 
 **日期**：2026-12-10　**裁决人**：本会话（用户指示「继续 Task 6」）
@@ -3294,7 +3565,170 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - 不改 `STAGE-INDEX.md` 状态单元格。
 - 不动 `l2/mem` 树；不动 master 工作树（结束时复核分支仍为 `master`、`git status` 与开始时相同）。
 
-## DA107 `l2/code`：三主表行编解码归内核（code-M3 第一批）（2026-12-11）
+
+---
+
+> **合并改号（2026-12-11，`master` → `l2/mem`）**：`l2/code` 切片先占用了 `DA105`/`DA106`（code-M2 关账、事务边界后重绑定）。本分支原 `DA105`–`DA109` 顺次改为 **`DA107`–`DA111`**（原 `DA105`→`DA107`、`DA106`→`DA108`、`DA107`→`DA109`、`DA108`→`DA110`、`DA109`→`DA111`），内容未改，仅改号；下一条新裁决从 **`DA112`** 起。
+
+## DA107 `LS-4` 后续 A 片裁决：原生胶水的每次借阅分配是设计使然，本片停车（2026-12-10）
+
+- 事实：一次 npp 导入（原生三开关，306.9 s）计数器为 `segmentViews=46,424,386`、`bufferWrappers=46,424,386`、`nodeObjects=38,828,668`，单 manager `handleCalls=58,937,802`、`viewReleases=29,468,878`。两个借阅计数逐个相等 ⇒ 每次取页各造一个段与一个 `DataBuffer`；分配视图里它们占 7.41% 与 4.06%。节点对象的 38.8 M 来自硬缓存的整批清空。证据：`docs/programdb/evidence/ls4-m1/20261210-attribution/glue-counters/`。
+- 裁决：不池化、不复用。`PinnedPage` 的"借出即独占、release 后视图死亡"契约由 `BufferMgrNativeViewLifecycleTest` 四条用例钉住（`releasedPageViewRejectsEveryAccessor`、`copyFromAReleasedViewThrowsIllegalStateInsteadOfNullPointer`、`doubleReleaseOfAMaterialisedBufferIsRejectedCleanly`、`viewOfAnEarlierManagerGenerationIsRejected`）；池化会让死视图复活并可能指向别的页，直接违反这四条。段对象绑地址，页逐出后地址复用，同样不可缓存。
+- 保留：`db/NativeAllocCounters` 与 `L1-B1` dispose 行里的 `segmentViews= bufferWrappers= nodeObjects=`。它是后续任何借阅模型改动的复测尺，本身不改行为。
+- 不做什么：本片没有改读写路径，不做收益声明；306.9 s 与其它跑次同属 ±15% 噪声。
+- 下一步：若要消掉这 11.5%，须单独立项"按 id 共享的缓冲视图缓存"（Java 路径已有等价物：按 id 缓存 `DataBuffer`、引用计数归零才解 pin），并把上述四条生命周期用例的语义改写一起纳入验收。
+## DA108 `LS-4` 后续 3 号分片裁决：解码侧分配不是时间，不动代码（2026-12-10）
+
+- 事实（同一份 `.jfr`，`docs/programdb/evidence/ls4-m1/20261210-attribution/decode-time/`）：`ParserWalker` 类只占分配权重 0.30%（站点那 5.51% 是它内部的 `int[65]`），`GenericAddress` 6.27%；两者自耗时均 0.00%。解码含子调用共 10.94%（`Disassembler.disassemble`），摊在解析与语义生成，不落在某个分配点。
+- 真正的原生税：`callPinBuffer` 3.03% + `callUnpinBuffer` 2.79% 自耗时（46.4 M 次 pin/unpin 的 FFM 出入）+ `MemorySessionImpl.checkValidStateRaw` 2.21%（每次 `MemorySegment` 访问的作用域检查），合计约 8%。
+- 裁决：不动代码。复用 `ParserWalker` 的面包屑数组最多省 0.3% 分配权重、0% CPU；要动 8% 那条只能批量化借阅（一次摸多页），与 A 片撞同一堵墙（改借阅模型）。
+- 下一步：回到 `DA103` 排的 M2 写路径（能力对等），或单独立项"批量化借阅"（性能只在这里）。
+
+## DA109 `LS-4` `M2` 写路径裁定：导入期只写 22 行、删除零流量，本片停在探针（2026-12-10）
+
+- **读数**（`docs/programdb/evidence/ls4-m1/20261210-m2-write-count/`，一次 npp 导入、原生路径）：
+  `fileBytesCreate=22`、`fileBytesBytes=34,177,984`、`fileBytesBuffers=22`、`fileBytesLayered=22`、
+  `fileBytesRefresh=66`、`fileBytesInvalidated=0`、`fileBytesDelete=0`。
+- **判读**：写是一次性的——导入期 22 行、34 MB、各 1 个平铺缓冲 + 1 个层化缓冲，运行期零写；
+  `refresh` 66 次全部命中"未变"；删除路径在本文语料上一次未调用。
+- **裁定**：不为写路径新建内核导出。按 `DA68` 先例，没有流量支撑的下沉只会新增 ABI 面与失效分支。
+  `LS-4` `M2` 的读侧已由 `DA104` 完成（有界区间 + 反向起点 + `KeyOrder` 逐分量符号感知，微基准 `2.70×`）；
+  写侧到此停车，`design/l2-slice-index-filebytes.md` §4.2 的判据保留，等有真实写流量的产品路径
+  用同一探针复测。
+- **遗留**：§3③（`deleteFileBytes` 是否另有 `handle.releaseBuffer`）在本文语料上没有举证对象；
+  `startField`（全仓无调用点）与变长索引 `0x34` 部族维持"两侧同拒"。
+- **工具增量**：`db/NativeWriteCounters`（7 个计数器）+ `db/NativeWriteCountersTest`（2 例），
+  计数随 `BufferMgr.dispose` 的 `L1-B1` 行打印；无行为改动。
+
+## DA110 `M3` 判据口径：读归内核 + 写留 Java 仅初始化期（2026-12-11）
+
+**裁决人**：用户（m07390「同意，开工」，就 m07389 提出的口径给出同意）　**状态**：已落库；`LS-4` `M3` 据此收口
+
+### 问题
+`design/l2-slice-index-filebytes.md` §4.3 的 `M3` 写的是「两表行归内核，Java 只留语义 manager」，判据含
+「所有权审计证明无第二写者」。写路径已按 `DA109` 停车（导入期一次、删除零流量）。按字面读，
+「还有 Java 写者」就永远过不了 `M3`，等于让片永远收不了口。
+
+### 事实
+1. `LS-1` 的 `M3` 五条判据（`design/l2-slice-memory-design.md:234-242`）**没有一条要求内核写**：第 3 条是
+   「两种引擎产出的库互相读回」，第 4 条是「Rust 侧无 JVM 吐出 `Memory Blocks` 行与 Java 一致」。
+   `DA79` 明写这组证据「不证明无 Java 也能写这些表」——**先例就是读写分开记**。
+2. `LS-4` 的 `M3` 证据已成立：`ADDRESS MAP` 17 行、`File Bytes` 1 行，无 JVM 读出与 Java oracle 逐位相同
+   （`evidence/ls4-m1/20261211-m3-nojvm/`，`VERIFY … PASS` + `RESULT: PASS`，oracle 首行记 `bytes`/`fnv`/`sha256`）。
+3. 写者盘点（同证据 `report.md` §四）：两表全部写者在**初始化期**（`AddressMapDBAdapterV1.setEntries:121-133`/
+   `addBaseAddress:142-151`、`FileBytesAdapterV0.createFileBytes:76-89`）；`deleteFileBytes` **无生产调用点**
+   （与 `DA109` 的 `delete=0` 相符）；运行期只有 `refresh` 的只读对账（66 次 / 0 次失效）。
+
+### 勘误（`DA109`）
+`DA109` 的「导入期 22 行」应读作「**22 次调用、1 行落盘**」：本库 `File Bytes` 实测 1 行（8,546,288 B 整文件，
+2 平铺 + 2 层化 buffer id），累计 34 MB 来自导入管线的多次尝试/临时库。结论方向不变（写一次性、删除零流量）。
+
+### 裁定
+1. **`M3` 达标 = 读归内核**：两表行能被无 JVM 读出并与 Java 逐位相同，且写者盘点证明**运行期无第二写者**。
+2. **写留 Java 且仅限初始化期**，不属 `M3` 判据；运行期写路径单列为债务，等真实流量出现时用 `DA109` 的探针复测。
+3. 本口径适用于后续各片（`LS-1`/`LS-3` 已是这个形态），不另记例外。
+
+### 落地
+- `design/l2-slice-index-filebytes.md` §4.3 进度（`M3` 读侧收口；未闭项：`M1` 判据 4）。
+- `STAGE-INDEX.md` `LS-4` 行状态追记；证据 `docs/programdb/evidence/ls4-m1/20261211-m3-nojvm/`。
+
+## DA111 两片收口：`LS-3` `M3` 债务记账、`LS-2` `M2` 停放（2026-12-11）
+
+**状态**：已落库
+
+### `LS-3` `M3`
+按 `design/l2-slice-symbol-design.md` §4「`M3` 债务收口」执行：本片只记账、不做引擎改动。
+- 登记 `T2` 前置三笔：原生索引、`C2-b` 记录号计数器（master 表迁移 + 计数器下沉）、`UC-C5` 复合键。
+- 出口按 `DA110` 口径（读归内核）已由 §5 判据 1–5 的既有证据覆盖；本轮**未重测**，状态以 §5 与 `DA82` 为准。
+- 结论：`LS-3` 的 `M1`/`M2`/`M3` 均有记录，剩余是 `T2` 前债务，不再有片内工作。
+
+### `LS-2` `M2`
+- 依据：`design/l2-slice-code-design.md` §3.3 的 `code-M2` 依赖 `UC-C2`/`UC-C3`/`UC-C4`（写路径要 undo 语义），
+  且写路径无流量证据（`DA109` 同款探针口径）。
+- 裁定：`code-M2` **停放**，不建内核导出；三个 `UC` 单元未就绪即不启动。
+- `M1` 只读路径的结论不受影响（`DA90` 范围）。
+
+### 复查时点
+阶段 B 门槛清单撰写时统一复核：`LS-3` 的三笔 `T2` 前置 + `LS-2` 的 `UC-C2/C3/C4` + `LS-4` 的 `M1` 判据 4。
+
+## DA112 `LS-4` `M1` 判据 4 闭合：地址图基址缓存语义在内核表层复测通过（2026-12-11）
+
+**状态**：已落库
+
+**背景**：`M1` 五条可测判据里判据 4 一直记债（`DA110` 明写「未测」）。原先以为它需要「段增删后重开」的负载（`-noanalysis` 工程里不出现），复核后该判据问的不是负载，而是表层的两个事实：`getRecordCount()` 写后立即可见、同数改值不触发重读 —— 都可用现成 API 直接构造。
+
+**做法**：新增 `Ghidra/Features/Base/src/test/java/ghidra/program/database/map/AddressMapBaseAddressCacheTest.java`，直接驱动生产谓词（`AddressMapDBAdapterV1.getBaseAddresses`，`:95-98`），四例：计数 0→1→2 每次重读、同数改值不重读、`forceRead=true` 才重读、删除 2→1 重读。为让「内核表层」可证，配套 `docs/programdb/tools/native-table-module.init.gradle`（在 `native-mem.init.gradle` 之上打开 `ghidra.db.nativeTable.enabled`，DLL 指向模块副本），测试内断言 `BufferMgr.getNativeHandle()!=0` **且** `Table.nativeProjectionHandle()!=0`，不满足则 `Assume` skip —— 不会把 Java 回退当内核结论。
+
+**结果**：Java 表层 4 例（3 过 1 skip）；内核表层（native buffer + native table，模块 DLL sha256 `e393163f…`）4/4 过。证据 `evidence/ls4-m1/20261211-criterion4-cache/`（两份 JUnit XML + `verdict.txt`）。
+
+**口径**：`M1` 判据 4 记为 ✔；`LS-4` 未闭项只剩运行期写路径（`DA109`/`DA110`）。范围声明：夹具是单 64 位空间 + `DBHandle` 表，未跑导入/分析，证明的是表层计数与迭代语义，不是整会话地址图生命周期。
+
+**落地**：`design/l2-slice-index-filebytes.md` §4.1 判据 4 与 §4.3 进度、`L2-STAGE-A-EXIT-REVIEW.md` 债务行与 `LS-4` 行、`STAGE-INDEX.md` 的 `LS-4` 单元格同步改写。
+
+## DA113 `LS-1` 债务 T1：块级写 ABI 落地、Java 侧不接线（2026-12-11）
+
+- **落地的**：`gn_mem_put_into(gn_handle, int32_t block_id, int64_t offset, const uint8_t *src, int64_t len)`，`int64_t` 返回实际写入字节数（≥ 0）或负错误码。语义与 `gn_mem_get_into` 对偶：一次 `resolve` 出子块 span，逐 span 交给 `chained::put`，`FileBytes` 段写到 `chain_base + 偏移`；越界按 Java 的 `Math.min` 口径静默截断。
+- **错误面**：`Uninitialized` 与位映射 span 一律 `GN_E_NOT_IN_BLOCK`(-12)——写它们等于让块拥有存储，那是壳的结构性改动；链打不开或写失败 `GN_E_UNAVAILABLE`(-13)；`-2` 非法参数、`-1` 死句柄，且句柄先于参数判定。
+- **为什么不做 Java 接线**：计划里 T1 的第一步是量测消费者。`MemoryBlockDB` 的写路径是「`gn_bmgr_pin_buffer` 取指针 → 写字节 → `gn_bmgr_unpin_buffer(dirty=1)`」，块级 ABI 今天没有调用点；接上它只会给每次 `putByte` 加一次解析。真正的消费者是 T5（结构操作后的增量对账），因此 ABI 先就位、接线随 T5 落地。
+- **验证**：`cargo test --offline` 537 + 9 套集成全绿（新增 4 组：跨 span 写、`FileBytes` 段按 `chain_base` 重定位、拒绝 `Uninitialized`、参数拒绝与零长合法）；`check-header-exports.ps1` 209=209 PASS。
+- **债务状态**：`gn_mem_put_into` 从「无 ABI」变成「有 ABI、无 Java 调用方」；§11.10 的 T1 行据此改写，
+- **量测（沿用既有探针）**：DA68 §10.1/§10.4 的探针已在 npp import + 打开上量过 `MemoryBlockDB.putByte/putBytes`：**0 次 / 0 B**（8.5 MB 语料与全分析的 98 MB 写入都在 `ChainedBuffer` 链级）。按计划 §0 的停车条件 1，T1 的「Java 接线」不立项，只保留 ABI；第二消费者（T5 增量镜像）出现时再接。债务本身不关闭。
+
+## DA114 `LS-1` 债务 T2：回灌复用引擎的 `view_epoch`，不新建计数（2026-12-11）
+
+- **决定**：T2 的「内核变更计数」直接读 `Engine.view_epoch`，不新增 `TableState.mod_count`。
+- **依据**：`put_body_observed_in`（`native/ghidra-native/src/db/btree/engine.rs:923-927`）与 `delete_key_in`（`:1419-1422`）在入口就自增 `view_epoch`，注释写明「失败的写也可能已碰过页」；一次 `put` 只进一次，天然是「一次调用一次」的口径，与 `Table.modCount` 对齐。
+- **取舍**：计数偏保守——失败的写也让 Java 判页过期。方向安全（漏失效才是 bug），与引擎自己的视图失效规则同源；要精确时再在 Ok 分支补独立计数，ABI 不变。
+- **落地面**：`engine::table_mod_count(table) -> Result<u64, i32>`（锁 `Engine` 读 `view_epoch`）→ `gn_table_mod_count(table, out *mut i64) -> i32` → `NativeTableStorage.compareModCount()` 在 Java 计数之外再比内核计数。测试构建的扁平引擎返回 `Ok(0)`（无页缓存，集成测试走生产引擎）。
+- **状态**：**已落地**——内核 ABI `2261544a1d`、Java 双比 `5cc307461e`；判据用例 `NativeTableStorageTest.kernelModCountMovesOnWritesAndHoldsOnReads`（写→计数增、读→不动、删→再增）绿。
+
+## DA115 字段键表（T3）按收益停车：只补点查 ABI，不搬 `0x34/0x36` 节点族
+
+- **日期**：2026-12-11
+- **问题**：§11.10 的「字段键表归内核」这笔要做到什么程度。
+- **量测**：npp `import+open` 一轮 5,174,966 次 `Table.getRecord*(Field)` 点查，字段键（`StringField`）1,827 次、`ByteField` 0 次；字段键索引在树内无迭代消费者。证据 `docs/programdb/evidence/ls1-t3/20261211-fieldkey-census/`。
+- **决定**：只补内核点查入口（`key_type ∈ {0x34, 0x36}` 的 `get_raw`），Java 侧不接线；不实现字段键的区间/反向扫描，也不搬节点族。
+- **理由**：收益上限约全部点查的 0.035%，成本是一整个节点族的读写面；与 T1 同源——等第二个消费者出现再接线。
+- **代价**：字段键表继续由 Java 侧读写；若将来有按字段键扫描的需求（本树目前没有），这笔要重开。
+
+- **勘误（2026-12-11 复核）**：上文「决定：只补内核点查入口」从未落地——实际连点查 ABI 也未实现，
+  按同一收益逻辑一并停掉（见计划 `docs/programdb/plans/2026-12-11-ls1-debt-closeout.md` T3 节末「台账修正」）。
+  本条的量测结论（0.035%）不变；DA115 的「只补点查 ABI」字句作废。
+
+## DA116 `rebuild` 归内核（T4）停车：真实周期 0 调用
+
+- **日期**：2026-12-11
+- **量测**：npp `import+analysis` 一轮中 `Table.rebuild(TaskMonitor)` 调用 0 次（`docs/programdb/evidence/ls1-t4/20261211-rebuild-census/`）。
+- **决定**：不实现内核 `rebuild`；表重建继续由 Java 做（与 D8 原判一致）。
+- **理由**：停车条件 1——0 调用且无第二消费者；搬一个无人调用的全表扫描 + 索引重建入口是纯负债。
+- **代价**：若将来出现「分析中途重建表」的路径（本树目前没有），T4 要重开。
+
+## DA117 `LS-1` 债务 T5：增量镜像就位、默认关闭（2026-12-11）
+
+- **决定**：`BufferFile::write_all` 保留「同偏移同签名跳过重写」的增量镜像，但**默认关闭**，仅当环境变量 `GHIDRA_MIRROR_DEDUPE` 存在时生效。
+- **依据**（`docs/programdb/evidence/ls1-t5/20261211-mirror-hit-rate/`，提交 `fde0fd95d7`）：一轮 npp `import+analysis` 共 134,010 次载荷写入，其中 54,010 次与缓存中同偏移最后载荷签名相同（命中率 **40.3%**）；墙钟 453.866 s，与镜像前 436 s / 457 s 无差别——写入不是时间主导项。
+- **安全边界**：仅当载荷落在 `BufferFile` 已知长度内才可跳过；`sync_data()` 开头清空缓存（一次同步尝试即持久化边界，之后磁盘字节不再可假定为缓存以为的那样）；三处 `set_len` 之后丢弃越过新末尾的条目并重置长度。签名是 length+FNV-1a，不能证明字节相同——命中即跳过依赖的是「本进程写过这份签名对应字节且其后未被同步边界冲掉」，见 `bfile.rs` 的 `mirrored`/`payload_sig`。
+- **重开条件**：出现 I/O 受限环境（机械盘、网络盘、容器限流）的导入耗时数据，或写入字节量本身成为配额约束时，再评估默认开启。
+
+## DA118 LS-1 复核补洞（P0/P1，2026-12-11）
+
+- **背景**：LS-1 收口后复核发现两处未闭：DA117 的「默认关闭」未真正关死（关时仍记账），T2 的端到端验证仍是桩（test-table-engine 的 `table_mod_count` 恒返回 0）。
+- **决定（P0）**：`BufferFile::write_all` 的全部去重记账（签名计算、`mirrored` 插入、已知长度维护）关进 `mirror_dedupe` 开关。默认关闭时永不跳过、永不记账；`MIRROR` 计数器仍计数（诊断读数不变）。新增 4 个单测钉死四种行为（关死、跳过后同步清缓存、异载荷/越界仍写、截断丢弃越界条目）。
+- **决定（P1）**：`TableSlot` 新增 `kernel_mod_count`，在 `put`/`delete` 入口 bump（与生产引擎 `view_epoch`「写入口即 bump、读不 bump」一致），close 后仍可读且不被 root snapshot 重置。端到端用例 `kernelModCountMovesOnWritesAndHoldsOnReads` 改为真实运行（此前因 DLL 定位顺序问题一直 SKIPPED）。
+- **附带修复**：`btree::fieldkey` 取消 cfg 门控（纯键形算术，`native_reader` 在 test-table-engine 构建下需要它）；八处 `locateDll` 对齐 `NativeAddressMap`/`NativeCodeView` 的既有顺序——显式系统属性优先于 `Application.getOSFile`，防已安装模块 DLL 遮蔽测试/开发覆盖（这是 native-table 测试长期 SKIPPED 的根因）。
+- **证据**：`cargo test --lib` 541 passed；test-table-engine DLL sha256=`b091dae8f16651bd3960a90e26d96e33b20e02cba5b7795752db98c4e6a8df32`；`kernelModCountMovesOnWritesAndHoldsOnReads` 与 `testCrudRoundtripThroughFfm` PASSED。
+- **提交**：`a21fc5304b`。
+- **不做**：不默认开启镜像去重（DA117 不变）；不实现 T3/T4 的 ABI（DA115/DA116 不变）。
+
+---
+
+> **合并改号（2026-12-11，master → l2/code）**：mem 片（LS-1/LS-3/LS-4）已先行合入 master 并占用 DA107–DA118，
+> 本分支原 DA107–DA110（code-M3 第一批/M3-4/M3-10/M3-5 登记）顺次改为 **DA119–DA122**，内容未改、仅改号；
+> 下一条新裁决从 **DA123** 起。
+
+---
+
+## DA119 `l2/code`：三主表行编解码归内核（code-M3 第一批）（2026-12-11）
 
 **日期**：2026-12-11　**分支**：`l2/code`（HEAD `5b74dd1bb7` 起，未 push）
 **状态**：已落库。关闭 M3-1a/1b/2a/2b/3a/3b 的「三主表」部分；M3 整体**未完成**（清单见 §五）。
@@ -3350,9 +3784,9 @@ M2 回退的是「adapter 侧新建 `gn_code_*_put`」。本批编码器挂在 `
 |---|---|---|
 | M3-1a/1b/2a/2b/3a/3b | 完成 | 三主表行编解码与事务边界用例 |
 | M3-4 | 未开始 | `Prototypes`/`ContextTable` 行所有权 + 键分配；C3/C4 已关账 |
-| M3-5 | 阻塞 | mem M3 未开工（地址空间视图）〔更正：LS-1 M3 已按 DA79 收口；真实原因为 mem 无交付/计划且与契约 §10.1-4 冲突，见 DA110〕 |
-| M3-6 | 阻塞 | mem M3 + 三路归并循环依赖〔更正：mem 无地址集投影交付/计划，见 DA110〕 |
-| M3-7 | 阻塞 | mem 写事件时机未冻结〔更正：mem 无事件时机交付/计划；`memoryChanged` 本为 Java→code 回调，见 DA110〕 |
+| M3-5 | 阻塞 | mem M3 未开工（地址空间视图）〔更正：LS-1 M3 已按 DA79 收口；真实原因为 mem 无交付/计划且与契约 §10.1-4 冲突，见 DA122〕 |
+| M3-6 | 阻塞 | mem M3 + 三路归并循环依赖〔更正：mem 无地址集投影交付/计划，见 DA122〕 |
+| M3-7 | 阻塞 | mem 写事件时机未冻结〔更正：mem 无事件时机交付/计划；`memoryChanged` 本为 Java→code 回调，见 DA122〕 |
 | M3-8 | **移出本片范围** | 多消费者共享属性表；owner 裁决降级为独立切片，**不计入 M3 未完成** |
 | M3-9 | **本片不做** | 与事务/edit 日志共享同一份真相，迁出会产生第二真相；owner 裁决留 Java |
 | M3-10 | 未开始 | 交叉打开矩阵；C4 已关账 |
@@ -3373,14 +3807,14 @@ M2 回退的是「adapter 侧新建 `gn_code_*_put`」。本批编码器挂在 `
 - M3-8（`Property Map - Lengths`）：**移出本片范围**，降级为独立切片（多消费者共享属性表），
   **不计入 M3 未完成项**。
 
-## DA108 `l2/code`：`Prototypes`/`ContextTable` 行编解码归内核；键分配留 `Table`（code-M3-4）（2026-12-11）
+## DA120 `l2/code`：`Prototypes`/`ContextTable` 行编解码归内核；键分配留 `Table`（code-M3-4）（2026-12-11）
 
 **日期**：2026-12-11　**分支**：`l2/code`（HEAD `b628775290` 起，未 push）
 **状态**：已落库。关闭 M3-4；M3 整体仍**未完成**（M3-5/6/7 阻塞，M3-10/11 未做）。
 
 ### 一、范围与口径
 
-沿用 DA107 §一 的正式口径：公开 `Schema`/`DBRecord` 留 Java，行体字节布局归内核，写唯一走
+沿用 DA119 §一 的正式口径：公开 `Schema`/`DBRecord` 留 Java，行体字节布局归内核，写唯一走
 `gn_table_put`。本批把同一口径套到 `Prototypes`（`Bytes` BINARY / `Address` LONG / `InDelaySlot`
 BOOLEAN）与 `ContextTable`（`Register Context` STRING）：
 
@@ -3425,10 +3859,10 @@ undo/redo 随行移动；静态门禁 `rowcodec-key-allocation-single` 禁止 `g
 
 M3-5（地址键）/M3-6（三路归并）/M3-7（`memoryChanged` 契约）仍阻塞于 mem M3；M3-10（交叉打开矩阵）
 未开始；M3-8 已移出本片；M3-9 本片不做。
-〔更正（DA110）：LS-1 M3 已按 DA79 收口；真实原因为 mem 无地址集投影/事件时机的交付或计划，
+〔更正（DA122）：LS-1 M3 已按 DA79 收口；真实原因为 mem 无地址集投影/事件时机的交付或计划，
 M3-5 另与契约 §10.1-4 冲突，待 owner 裁决。〕
 
-## DA109 `l2/code`：交叉打开矩阵与旧工程开/存/重开（code-M3-10）（2026-12-11）
+## DA121 `l2/code`：交叉打开矩阵与旧工程开/存/重开（code-M3-10）（2026-12-11）
 
 **日期**：2026-12-11　**分支**：`l2/code`（HEAD `209b510f50`，未 push）
 **状态**：已落库。关闭 M3-10；M3 整体仍**未完成**（M3-5/6/7 阻塞）。
@@ -3471,10 +3905,10 @@ M3-5 另与契约 §10.1-4 冲突，待 owner 裁决。〕
 - 本批不改产品代码（只增/改 tools 与文档），`gn_code_*` ABI、开关默认值、五表 schema 均未动。
 - 旧版 Java 腿只运行 master 的 headless（读/存工程副本），**未覆盖或修改 master 构建产物与源码**。
 - M3-5/6/7 仍阻塞于 mem M3；在它们就绪前 code 片不能宣称完成。
-  〔更正（DA110）：LS-1 M3 已按 DA79 收口；真实原因为 mem 无地址集投影/事件时机的交付或计划，
+  〔更正（DA122）：LS-1 M3 已按 DA79 收口；真实原因为 mem 无地址集投影/事件时机的交付或计划，
   M3-5 另与契约 §10.1-4 冲突，待 owner 裁决。〕
 
-## DA110 `l2/code`：M3-5 地址键所有权与契约 §10.1-4 冲突（待 owner 裁决）（2026-12-11）
+## DA122 `l2/code`：M3-5 地址键所有权与契约 §10.1-4 冲突（待 owner 裁决）（2026-12-11）
 
 **日期**：2026-12-11　**分支**：`l2/code`　**状态**：**待 owner 裁决**；裁决前 M3-5 不开工、
 不造占位。

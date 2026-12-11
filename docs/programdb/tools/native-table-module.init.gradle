@@ -1,0 +1,33 @@
+/*
+ * Turns the L1 native table engine on for a test run, on the module DLL.
+ *
+ * native-mem.init.gradle keeps the table engine off on purpose: the LS-1 memory slices own the
+ * buffer path, and a second native code path in the same run would blur what a test proves. This
+ * script is the companion for the tests that do want the table engine - LS-4 criterion 4
+ * (address-map base-address cache) is one, because its question is about the table layer's
+ * record count and not about the buffer layer.
+ *
+ * Use both scripts together:
+ *   gradlew :Base:test --tests "*AddressMapBaseAddressCacheTest" \
+ *       -I docs/programdb/tools/native-mem.init.gradle \
+ *       -I docs/programdb/tools/native-table-module.init.gradle
+ *
+ * The table loader resolves the DLL through ghidra.db.nativeTable.dll, then the shared buffer
+ * property, then the legacy one; pointing it at the module copy keeps one DLL in play, so the
+ * build-id guard that native-mem.init.gradle satisfies also covers this engine.
+ */
+allprojects { p ->
+    p.tasks.withType(Test).configureEach { t ->
+        systemProperty 'ghidra.db.nativeTable.enabled', 'true'
+        t.doFirst {
+            def moduleDll = rootProject.file(
+                'Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll')
+            if (!moduleDll.isFile()) {
+                throw new GradleException('native module DLL missing: ' + moduleDll +
+                    ' (run: cargo build --release in native/ghidra-native, then :DB:processResources)')
+            }
+            systemProperty 'ghidra.db.nativeTable.dll', moduleDll.absolutePath
+            logger.lifecycle('native table gate DLL ' + moduleDll)
+        }
+    }
+}

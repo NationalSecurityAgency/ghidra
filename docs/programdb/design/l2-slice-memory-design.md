@@ -356,12 +356,12 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 
 | 债务 | 现状 | 当时的依据 | 谁会踩到 |
 |---|---|---|---|
-| `gn_mem_put_into` 未实现 | 没有按块批量写字节的 ABI；写入只走 `ChainedBuffer` 的链级原语 | 探针实测：`MemoryBlockDB.putByte/putBytes` 在 import 与打开中 **0 次 / 0 B**，8.5 MB 语料与全分析多写的 98 MB 全在链级（169–267 MB），故批写原语对门禁与常见负载无收益（DA68 §10.1、§10.4） | 任何**非 Java** 调用方想按块写字节时（T2/T3）；届时补一条 ABI 即可，语义已在 `MemoryBlockDB` 里被钉住 |
+| `gn_mem_put_into` 未实现 | 没有按块批量写字节的 ABI；写入只走 `ChainedBuffer` 的链级原语 | 探针实测：`MemoryBlockDB.putByte/putBytes` 在 import 与打开中 **0 次 / 0 B**，8.5 MB 语料与全分析多写的 98 MB 全在链级（169–267 MB），故批写原语对门禁与常见负载无收益（DA68 §10.1、§10.4）；2026-12-11 ABI 已落地（`gn_mem_put_into`，DA113），Java 侧仍无调用方 | 任何**非 Java** 调用方想按块写字节时（T2/T3）；届时补一条 ABI 即可，语义已在 `MemoryBlockDB` 里被钉住 |
 | 增量镜像未做（D13） | 结构操作后仍走 `gn_mem_reload` 全量重建 | 结构操作在 import 里不出现，成本未测量；先做增量会在没有基线的位置上引入新复杂度 | 带大量 `split`/`setLength` 的工程（阶段 B 的对象模型会频繁改块结构） |
 | `rebuild` 留 Java（D8） | 表重建仍由 Java 做 | 重建涉及全表扫描与索引重建，属于「表所有权」深处；M3 只做等价证据 | 迁移字段键表（D3）时；已同时发现其 maxKey 扫描方向写反（`db/Table.java:529-531` 取到最小 key，靠 `:540-542` 的守卫没出事），登记为已知偏离 |
 | 字段键表留 Java（D3） | 非长键表仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`） | 内核 `gn_table_open` 只认 `key_type == 3`（`src/db/ffi_table.rs:94-96`），复合键要 UC-C5，当前阶段不做 | 终态要「全库归 Rust」时必须扩 ABI；表本身不会因此丢语义 |
 | 「无 JVM 可读」证据是一次性的 | `native/ghidra-native/tests/mem_rows_no_jvm.rs` 写死三张内存表与它们的字段类型表 | 第 4 项判据只要求「至少一个不经 Java 的读取用例」 | **每一片**的 M3 都要同类证据；每片重写一遍解析器是纯浪费。**已工具化（2026-12-08，DA83）**：`dbdump --verify <oracle.txt>` + `docs/programdb/tools/verify-nojvm-read.ps1`，oracle 由 Java `TableDigest.java` 产出，比对为真值校验（PASS/FAIL + exit code），空表/缺表/篡改一律不漏；真实符号域库四场景证据见 `docs/programdb/evidence/l1-mem/20261208-nojvm-verify-tool/` |
-| 直写表需回灌 `modCount` | 当前只有 Java 写表，故无第二写者 | §11.7 审计：`MemoryMapDB` 只缓存 `blocks`/`nameBlockMap`，所有写都经 `db.Table` | 阶段 B/P 若由 Rust 直接写表，必须先解决；否则 `nameBlockMap` 会交出陈旧对象 |
+| 直写表需回灌 `modCount` | 当前只有 Java 写表，故无第二写者 | §11.7 审计：`MemoryMapDB` 只缓存 `blocks`/`nameBlockMap`，所有写都经 `db.Table` | 阶段 B/P 若由 Rust 直接写表，必须先解决；否则 `nameBlockMap` 会交出陈旧对象。**2026-12-11 表级已回灌**：`gn_table_mod_count`（`Engine.view_epoch`）+ `NativeTableStorage` 双比（DA114），内核直写表时页缓存会失效；`nameBlockMap` 仍由 Java `invalidateCache` 驱动，T3/T4 落地时复核 |
 
 ## §12 `LS-4` `M1`：索引 backing table 的只读落地（2026-12-09 追加）
 
@@ -384,3 +384,51 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 - **为什么不再往下扩**：`AddressMapDB` 的地址键算术（`encodeRelative`/`encodeAbsolute`/
   `getKeyRanges` 归一化）留在 Java（契约 §10.1「内核不得」第 4 条），本片只交字节。
 
+
+### 12.1 Java 侧接线与索引行流差分（2026-12-10）
+
+`LS-4` `M1` 的第二轮把内核能力接到 Java 的行流上，并用真实程序验证「同一程序、同一开关前后，
+索引行流逐条相同」。上节「没做的」两条（Java 侧没有接线、`shell32` 未跑）由本节取代。
+
+- **绑定**：`db/NativeRawKeyCursor.java` 用 FFM（`Linker.nativeLinker()`，不经 JNA）直连
+  `gn_table_open`/`gn_table_raw_iter_open`/`gn_table_raw_iter_next_page`/`gn_table_get_shape`/
+  `gn_table_iter_close`；页按 `[len][key][len][body]` 解析，游标只交键，body 留给调用方按 schema 读。
+  长度字段是**非对齐**大端 `i32`（`4+keyLen` 处），一字节键表（`ByteField`，如 `Categories`）会踩到，
+  集成测试全用 16 字节键所以原实现没暴露 —— 真实库一轮才打出来。
+- **接线点**：`db/FieldIndexTable` 的三个 `indexIterator` 重载先试内核；开关
+  `ghidra.db.nativeL2IndexRow.enabled`（默认关）。**只服务无界前向扫描**：任何 `min/max/start`
+  与 `0x34` 变长索引列都记 `unsupportedIterators` 后回 Java（契约 §10.1 第 8 条）。
+  原生行流只读：`delete()` 记 `deleteRefused` 后抛 `UnsupportedOperationException`。
+- **为什么有界扫描留给 M2**：`LongField.getBinaryData()` 是朴素二进制补码（`LongField.java:174-179`），
+  负键编码后按字节序反而大于所有非负键，而树按 `Field.compareTo`（数值序）排序。内核只做字节序比较，
+  数值序边界要么在 Java 换算、要么改树的排序语义（M2）。收窄比静默给错行强。
+- **差分门禁**：`docs/programdb/tools/verify-index-stream.ps1` + `Ghidra/Framework/DB/ghidra_scripts/IndexRowDigest.java`。
+  同一打开的 program 内，对每张表的每个索引列各跑一遍（开关关 = Java，开关开 = 内核），行摘要为
+  `Field.getBinaryData()` 的 FNV-1a 64，逐列比对并校验库文件 sha256 前后不变。
+  - `notepad++.exe`：54 表 / 46 索引列 / 15 列有行 / **65,371 行**由内核服务，`fallback=0`、`mismatch=0`，
+    8 个 `0x34` 列两侧一致拒绝；库 sha256 `15B1C41A…`。
+  - `shell32.dll`（完整分析导入，71 表）：72 表 / 64 索引列 / 30 列有行 / **327,515 行**由内核服务，
+    `fallback=0`、`mismatch=0`，8 个 `0x34` 列两侧一致拒绝；库 sha256 `E09F2F70…`。
+  - 证据：`docs/programdb/evidence/ls4-m1/20261210-index-stream/{npp,shell32}/`
+    （`command.txt` 记 dll 与库指纹，`rows.txt` 记逐列摘要，`verdict.txt` 记判定）。
+- **仍未做**：Java 侧反向遍历（`hasPrevious`/`previous` 抛不支持，内核能力已在）；
+  有界/起点行流（M2）；`gn_table_raw_iter_*` 进 `NativeTableStorage` 的正式绑定（`LS-4` 后续里程碑）；
+  索引**写**路径。
+
+## 11.11 LS-1 收口（2026-12-11）
+
+§11.10 债务四笔的最终态，全部带证据与裁定：
+
+| 债务 | 结论 | 证据 / 裁定 |
+| --- | --- | --- |
+| `gn_mem_put_into` 块级写 API | **落地**（ABI 就位；Java 不接线） | DA113；量测沿 DA68 §10.4 探针读数（`putByte/putBytes` 0 次 / 0 B），无独立证据目录 |
+| 增量镜像 | **机制就位、默认关闭**（`GHIDRA_MIRROR_DEDUPE`，记账与开关同关，DA118 P0） | DA117 + DA118、`docs/programdb/evidence/ls1-t5/20261211-mirror-hit-rate/`（命中率 40.3%，无提速） |
+| `rebuild` 归内核 | **按收益停车**（npp 一轮 0 次调用，ABI 未实现） | DA116、`docs/programdb/evidence/ls1-t4/20261211-rebuild-census/` |
+| 字段键表（`key_type != 3`）归内核 | **按收益停车**（5,174,966 次点查中 `StringField` 仅 1,827 次 ≈ 0.035%） | DA115、`docs/programdb/evidence/ls1-t3/20261211-fieldkey-census/` |
+
+四笔的共同判据沿用 DA104/DA105 的「先量真实路径，再决定做不做」；本轮不再新增
+未量测的迁移。
+
+> **更正（同日复核）**：上表 T1 行的证据列写成了 `docs/programdb/evidence/ls1-t1/`，该目录并不存在——
+> T1 的证据是 DA68 §10.4 的既有探针读数（`putByte/putBytes` 在目标语料上 0 次 / 0 B），
+> 不是一份新的证据目录。

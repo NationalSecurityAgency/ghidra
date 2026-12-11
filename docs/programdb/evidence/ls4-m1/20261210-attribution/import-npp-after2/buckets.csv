@@ -1,0 +1,19 @@
+samples=7010
+wall_seconds=247.6
+
+bucket,share_pct,est_seconds
+kh: buffer/table engine,31.8,78.7
+listing/code,16.4,40.5
+gc/jvm,13.5,33.3
+loader/import,11.8,29.1
+storage/native,7.1,17.7
+datatype,3.6,8.9
+other,3.6,8.8
+decompile,2.7,6.7
+symbol,2.7,6.6
+data,2.6,6.4
+memory/filebytes,2.5,6.2
+function,1.7,4.2
+save/pack,0.2,0.5
+property/bookmark,0.0,0.1
+reference,0.0,0.0

@@ -225,11 +225,18 @@ public class Table {
 	}
 
 	/**
+	 * @return current root buffer id of this table, or -1 when the table is empty
+	 */
+	int getRootBufferId() {
+		return rootBufferId;
+	}
+
+	/**
 	 * Test hook.
 	 * @return current root buffer id of this table
 	 */
 	int getRootBufferIdForTest() {
-		return rootBufferId;
+		return getRootBufferId();
 	}
 
 	/**

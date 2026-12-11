@@ -163,12 +163,11 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | C4 | 恢复 / 崩溃一致性 | **状态：DoD 已关闭（2026-12-08，DA84）**：`ffi_recovery.rs` 的 `gn_recovery_*` 共 25 个导出 + 原生 `Bm` 恢复应用已落地；B2（DA54）G5 杀进程 10/10、语义对拍 8/8、86 exact；证据 `evidence/rust-core/uc-c4/CONTRACT.md`。`RecoveryMgr` 编排仍留 Java。不变量：恢复产出、粘性 corruption 的触发与解除 | 杀进程注入 + 字节比较 |
 | LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：LS-1-M1 已交付**（2026-12-07，分支 `l1/mem`）：`getByte`/`getBytes` 读路径下沉 + `ghidra.db.nativeMem` 开关 + 回退计数；附带修复上游既有缺陷 `BitMappedSubMemoryBlock.getBytes` 的偏移错误一行；`M1c` 写路径差分与 `M2-lite` 双向读回已合入 master（`c135ceed55`）；**M3 已完成**（2026-12-08，DA79；`UC-C2` 已裁决，见 `design/uc-c2-record-keys.md`：D7 trace `3f59f73d11`、记录级差分 `3e3247d064`、双向读回 `dae1e289aa`、无 JVM 读库 `4bd99a58df`）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
 | LS | `LS-3` `program/database.symbol.SymbolManager`（符号域） | **状态：`M1`/`M2` 已完成（2026-12-08，DA82）**：跨引擎读回与写后读回均逐字节一致（`Symbols` 五次观测同一摘要），`M3` 只剩债务记账（原生索引、`C2-b`、`UC-C5` → `T2` 前置）。范围 = `Symbols` / `Label History` / `Range Map - SCOPE ADDRESSES` / `Variable Storage` / `Equates` / `Equate References` 六张表（全分析语料实测均已由内核服务）+ `SymbolManager`/`NamespaceManager`/`VariableStorageManager`/`EquateManager` 与 `DbCache` 身份缓存。不变量：符号 id ↔ 行 key 的对应、`DbCache` 在写完成后的失效时机、改名/删除必须写 `Label History` | 差分 trace（D7 驱动）+ 记录级差分 + 无 JVM 读行；形态见 `docs/programdb/design/l2-slice-symbol-design.md` §5 |
-| LS | `LS-2` `program/database/code`（Listing 记录） | **状态：提案未立项（2026-12-09；条款已写入 §10.2，立项待用户裁定，DA 号留 `DA-待定`）**：范围 = `Instructions` / `Data` / `Comments` / `Comment History` / `Prototypes` /（按需）`ContextTable` 六表 + 地址键编解码 + `CodeManager`/`CodeUnitDB`/`InstructionDB`/`DataDB` 的记录读写；`CodeManager` 本体与事件发出留 Java。不变量：地址 → 记录键映射、表内迭代按记录键序、注释/`Proto` 历史的写入点仍由 Java 决定。**验收门槛只能是 `-noanalysis` 基线等价，全分析口径不可判** | 差分 trace（`-noanalysis` 基线等价）+ 记录级双向互读；形态见 `docs/programdb/design/l2-slice-code.md` §4、§5 |
-
-| LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：提案，未立项（2026-12-08，复核 2026-12-09）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
+| LS | `LS-2` `program/database/code`（Listing 记录） | **状态：已立项（2026-12-09，`DA90`；范围收窄，`Comment History` 出片为候选 `LS-2b`）；`M1` 只读投影已落地（2026-12-09，`l2/code`）；`M2` 2026-12-11 停放（`DA111`，前置 `UC-C2/C3/C4`）**
+| LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：已立项（2026-12-10，DA101）；`M1` 只读路径已验收（2026-12-10）；`M2` 有界区间/反向起点 2026-12-10 落地（DA104），写侧同停车（DA109）；`M3` 读侧 2026-12-11 收口（DA110，写留 Java 仅初始化期）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
 
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
-> 用例见 §6）；末三行 `LS-1`/`LS-3`/`LS-2` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
+> 用例见 §6）；末四行 `LS-1`/`LS-3`/`LS-2`/`LS-4` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
 > 一个 LS 片内部再分 `M1`→`M2`→`M3`，并会同时用到多个 UC 单元。引用时不得互相代替。
 
 > **UC-C2 的设计正文**：docs/programdb/design/uc-c2-record-keys.md（DA69）：记录号仍归 Java、删除不回收、字段键表不迁移、schema_version 暂不校验、差分 trace 记事件而非字节。UC-C2 是 LS-1-M3 的硬前置。
@@ -282,6 +281,45 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    不允许各入口自行解释键宽。**非 long 键的写路径仍不支持**：写仍只走 Java `BTree`；本条只承诺
    「读回来的字节与库里的字节相同」，不承诺内核理解索引语义（排序规则、`IndexField` 截断、
    `LegacyIndexField` 变体都留在 Java）。
+
+7. **原始键反向迭代与范围定位**（2026-12-10 追加，`LS-4` `M1` 已实现）：在第 6 条之上补两个入口 ——
+   `gn_table_raw_iter_open_reverse(table, out_cursor)` 与
+   `gn_table_raw_iter_open_range(table, min, min_len, min_flags, max, max_len, max_flags, direction, out_cursor)`，
+   `flags` 取 `0=无该边界 / 1=含 / 2=不含`；`direction` 必须与该游标自身方向一致（对前向游标传 `1`
+   返回 `GN_E_ILLEGAL_ARG`），不允许方向错位静默走反；关闭口仍只有 `gn_table_iter_close`。
+   义务：①区间定位是**树的定位**（从根按分隔键二分下降，反向取最右子，进叶后再二分起点），
+   不是整叶扫描；②空区间或越界区间立即 `GN_E_EXHAUSTED`，不读叶；③同一游标多次 `next_page`
+   跨叶连续、不重不漏；④**只对定长键开放**：变长键（`0x04`/`0x34` 之类）带边界即 `GN_E_ILLEGAL_ARG`。
+
+
+**2026-12-10 第三轮追加**：数值边界改由内核换算，`LS-4` `M1` 因此不再收窄到无界扫描。
+`KeyOrder::Signed` 对 `0x03`/`0x33`（`LongField` 索引）家族翻转首字节符号位，其余字节无符号比较，
+即二补码数值序的单调变换；`min`/`max` 边界由 Java 的 `NativeIndexFieldIterator.bounds` 换算成一条
+字节边界（下界取最小主键、上界取最大主键的编码，主键极值必须用 `Field.setBinaryData` 造，不能用
+整数常量）。仍回 Java 的只有 `startField`（位置不是边界）与 `before=false`（反向起点）。
+残留口径（`M2`）：`compare_keys` 只翻转首个键字节，复合键里主键分量仍按无符号字节序 —— 主键为正时
+与 Java 一致，主键为负且并列时必须逐分量翻转符号位或改由 Java 传比较器。
+   禁令对照：边界比较是**字节序**，内核仍不理解 `Field.compareTo` 的数值语义 —— 索引表里 `LongField`
+   的负值按朴素补码编码（`LongField.java:174-179`），字节序与数值序相反，因此需要数值序边界的地方
+   一律由 Java 侧换算或直接退回 Java（`LS-4` 行流只服务无界前向扫描的理由，见第 8 条）。
+**2026-12-10 第四轮追加（`D8` 兑现 + `M2` 有界/反向）**：`KeyOrder` 改为**逐分量**符号感知 ——
+`0x03`→`[(8,有符号)]`、`0x33`→`[(8,有符号),(8,有符号)]`、`0x36`→`[(1,无符号),(8,有符号)]`、
+`0x00`→`[(1,无符号)]`，其余键型退回无符号比较。起点语义同时进了 Java 侧：
+`NativeIndexFieldIterator` 在**尚未发出任何行**时，对「起始端」那一侧报 false ——
+`before=true` 的 `hasPrevious()`、`before=false` 的 `hasNext()` —— 因为
+`AddressIndexKeyIterator.hasNext()` 推进 keyRange 时用 `if (it.hasPrevious()) { it.previous(); }`
+把游标摆到区间首行之前；缺了这条语义，每个 keyRange 都会被吃掉最后一行并从此返回空流。
+换向的实现是「以最后发出的键为**排他锚点**重开游标」，因此**会重发中间行**（`servedRows` 可明显大于行数，
+并计 `turnarounds`）——本迭代器不是可随机游走的全序游标，调用方只应单向消费。
+`startField` 仍留 Java（带 `startField` 的 `indexFieldIterator` 重载全仓无调用点，见片设计 §4.1「不迁移」）；变长索引（`0x34`）**两侧同拒** —— `FieldIndexTable.java:252-254`/`:301-303` 自身抛 `UnsupportedOperationException`，内核不迁，迁了即超出 Java 语义。
+
+8. **Java 侧行流开关**（2026-12-10 追加，`LS-4` `M1`）：属性 `ghidra.db.nativeL2IndexRow.enabled`
+   （默认关，进程内一次性读取）；开时 `db.FieldIndexTable` 的三个 `indexIterator` 重载先试内核，
+   **变长索引（`0x34`）与 `start` 起点**记 `unsupportedIterators` 后回 Java（`0x34` 与 Java 同拒）；`min`/`max` 边界与 `before=false` 的反向起点自 2026-12-10 起由内核区间游标服务。
+   计数义务：`servedRows`（内核给出的索引项）、`unsupportedIterators`、`fallbackWarnings`（开关开却回退，
+   门禁要求为 0）、`deleteRefused`。原生行流**只读**：`delete()` 记 `deleteRefused` 后抛
+   `UnsupportedOperationException`；反向遍历（`hasPrevious`/`previous`）自 `M2` 起由内核服务（换向实现见 2026-12-10 第四轮追加），
+   Java 侧不再抛 `UnsupportedOperationException`；`delete()` 仍只读并计 `deleteRefused`。
 
 **内核不得**
 

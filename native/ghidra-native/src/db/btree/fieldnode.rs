@@ -25,6 +25,7 @@ use super::fieldkey::{
     is_var_key_family, key_count_offset, leaf_header_size, node_family, var_key_len, KeyShape,
     NodeFamily, FIXED_HEADER_SIZE, LEAF_LINKS_SIZE, VARKEY_HEADER_SIZE,
 };
+use crate::db::table::{compare_keys, KeyOrder};
 use crate::{set_err, GN_E_INTERNAL};
 
 /// Where a record body lives.
@@ -90,10 +91,14 @@ impl<'a> FieldLeaf<'a> {
         Ok(leaf)
     }
 
+    /// Node type byte, kept for diagnostics.\r
+    #[allow(dead_code)]
     pub(crate) fn node_type(&self) -> u8 {
         self.node_type
     }
 
+    /// True for the var-key family; exercised by the layout tests.\r
+    #[allow(dead_code)]
     pub(crate) fn is_var_key(&self) -> bool {
         self.var_key
     }
@@ -232,6 +237,24 @@ impl<'a> FieldLeaf<'a> {
     /// Body length for an inline record: it ends where the previous record starts, or at
     /// the end of the buffer for index 0.
     fn inline_length(&self, index: usize) -> Result<usize, i32> {
+        if self.var_key {
+            // VarKeyRecordNode stores [key][record] per entry, records descending
+            // with the keys: entry i's record ends where entry i-1's key starts
+            // (getFullRecordLength minus this key's length), and entry 0's runs to the
+            // end of the buffer. So a zero-column index table comes out with empty
+            // bodies without a distance heuristic.
+            let key_offset = self.key_offset(index)?;
+            let key_length = self.key_length(index)?;
+            let end = if index == 0 {
+                self.bytes.len()
+            } else {
+                self.key_offset(index - 1)?
+            };
+            return end
+                .checked_sub(key_offset)
+                .and_then(|full| full.checked_sub(key_length))
+                .ok_or_else(|| internal("record offsets are not descending"));
+        }
         let offset = self.record_start(index)?;
         if index == 0 {
             return Ok(self.bytes.len().saturating_sub(offset));
@@ -276,9 +299,13 @@ impl<'a> FieldLeaf<'a> {
 /// An interior node of the fixed-key (5) or var-key (3) family.
 pub(crate) struct FieldInterior<'a> {
     bytes: &'a [u8],
+    /// Node type byte, kept for diagnostics.
+    #[allow(dead_code)]
     node_type: u8,
     var_key: bool,
     key_size: usize,
+    /// Primary-key width for an `IndexField` key, `None` for a plain string key.
+    pk_len: Option<usize>,
 }
 
 impl<'a> FieldInterior<'a> {
@@ -292,11 +319,16 @@ impl<'a> FieldInterior<'a> {
             KeyShape::Fixed(size) => size,
             KeyShape::Var { .. } => 0,
         };
+        let pk_len = match shape {
+            KeyShape::Var { pk_len } => pk_len,
+            KeyShape::Fixed(_) => None,
+        };
         let value = FieldInterior {
             bytes,
             node_type,
             var_key: is_var_key_family(node_type),
             key_size,
+            pk_len,
         };
         let header = if value.var_key {
             VARKEY_HEADER_SIZE
@@ -312,6 +344,8 @@ impl<'a> FieldInterior<'a> {
         Ok(value)
     }
 
+    /// Node type byte, kept for diagnostics.
+    #[allow(dead_code)]
     pub(crate) fn node_type(&self) -> u8 {
         self.node_type
     }
@@ -332,6 +366,16 @@ impl<'a> FieldInterior<'a> {
     /// Leftmost child pointer (entry 0 of an interior node).
     pub(crate) fn first_child(&self) -> Result<i32, i32> {
         self.child(0)
+    }
+
+    /// Rightmost child pointer: keys at or above the last separator live in the
+    /// last child (`btree/interior.rs:25-26`, "keys below separator 0 use child 0").
+    pub(crate) fn last_child(&self) -> Result<i32, i32> {
+        let count = self.key_count();
+        if count == 0 {
+            return Err(internal("interior node has no children"));
+        }
+        self.child(count - 1)
     }
 
     /// Child pointer at `index`. Interior entries are `(key, child)` pairs, so a node
@@ -355,6 +399,87 @@ impl<'a> FieldInterior<'a> {
             entry + self.key_size
         };
         read_i32(self.bytes, offset)
+    }
+
+    /// Key bytes of entry `index`, decoded the same way [`FieldLeaf::key`] decodes
+    /// leaf keys (a var-key entry points at a length-prefixed `StringField`).
+    pub(crate) fn key(&self, index: usize) -> Result<&'a [u8], i32> {
+        if index >= self.key_count() {
+            return Err(internal("interior key index out of range"));
+        }
+        let entry = self.entry_offset(index)?;
+        if !self.var_key {
+            return self
+                .bytes
+                .get(entry..entry + self.key_size)
+                .ok_or_else(|| internal("key exceeds node buffer"));
+        }
+        let offset = read_u32(self.bytes, entry)?;
+        let encoded = var_key_len(self.pk_len, self.bytes, offset)?;
+        let end = offset
+            .checked_add(encoded)
+            .ok_or_else(|| internal("key length overflow"))?;
+        if encoded < 4 || end > self.bytes.len() {
+            return Err(internal("key exceeds node buffer"));
+        }
+        Ok(&self.bytes[offset + 4..end])
+    }
+
+    /// Child that owns `key`: the first entry whose separator is at or above it, else the
+    /// last child (Ghidra's interior keys are the maximum key of the child they point
+    /// at, so the rightmost child owns every key above the last separator).
+    pub(crate) fn find_child(&self, key: &[u8]) -> Result<usize, i32> {
+        let count = self.key_count();
+        if count == 0 {
+            return Err(internal("interior node has no children"));
+        }
+        let mut low = 0usize;
+        let mut high = count;
+        while low < high {
+            let middle = (low + high) / 2;
+            if self.key(middle)? >= key {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        Ok(low.min(count - 1))
+    }
+
+    /// Child whose key range contains `key` when the node's separators are the first
+    /// key of each child (which is what Ghidra's index tables store): the last separator
+    /// at or below `key`, or the first child when `key` sorts before every separator.
+    ///
+    /// [`Self::find_child`] answers a different question - the first separator at or
+    /// above the key - which lands on the right child only when the key exists verbatim.
+    pub(crate) fn find_child_floor(&self, key: &[u8], order: KeyOrder) -> Result<usize, i32> {
+        let count = self.key_count();
+        if count == 0 {
+            return Err(internal("interior node has no children"));
+        }
+        let mut low = 0usize;
+        let mut high = count;
+        while low < high {
+            let middle = (low + high) / 2;
+            if compare_keys(&self.key(middle)?, key, order) != std::cmp::Ordering::Greater {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        Ok(low.saturating_sub(1))
+    }
+
+    /// Byte offset of entry `index` from the start of the node.
+    fn entry_offset(&self, index: usize) -> Result<usize, i32> {
+        let header = if self.var_key {
+            VARKEY_HEADER_SIZE
+        } else {
+            FIXED_HEADER_SIZE
+        };
+        header
+            .checked_add(index.saturating_mul(self.entry_size()))
+            .ok_or_else(|| internal("node offset overflow"))
     }
 }
 
@@ -521,7 +646,9 @@ mod tests {
         assert!(leaf.is_var_key());
         assert_eq!(leaf.key(0).unwrap(), b"ab");
         assert_eq!(leaf.key(1).unwrap(), b"c");
-        // Bodies follow their keys: 236..256 and 225..236.
+        // Java's VarKeyRecordNode packs [key][record] per entry, so entry 1's
+        // record ends where entry 0's key starts: 225..230 is five bytes, not the
+        // eleven a distance heuristic between record starts would report.
         assert_eq!(
             leaf.record(0).unwrap(),
             RecordSlot::Inline {
@@ -533,7 +660,7 @@ mod tests {
             leaf.record(1).unwrap(),
             RecordSlot::Inline {
                 offset: 225,
-                length: 11
+                length: 5
             }
         );
     }

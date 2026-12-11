@@ -54,12 +54,6 @@ pub(crate) enum KeyShape {
     Var { pk_len: Option<usize> },
 }
 
-impl KeyShape {
-    pub(crate) fn is_variable(self) -> bool {
-        matches!(self, KeyShape::Var { .. })
-    }
-}
-
 /// Which layout a node type byte names (`db/NodeMgr.java:65-119`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NodeFamily {

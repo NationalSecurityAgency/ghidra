@@ -1,0 +1,45 @@
+samples=7010
+
+## java/util/HashMap.getNode: 376 samples (5.4%)
+    1.9%  generic/cache/WeakReferenceCache.get
+    0.9%  ghidra/program/util/VarnodeContext.getMemoryValue
+    0.5%  ghidra/program/model/lang/RegisterManager.getRegister
+    0.4%  ghidra/app/plugin/processors/sleigh/SleighParserContext.getFixedHandle
+    0.4%  db/NodeMgr.getLongKeyNode
+    0.3%  ghidra/util/datastruct/LRUMap.put
+
+## java/util/HashMap.putVal: 265 samples (3.8%)
+    1.5%  db/NodeMgr.addNode
+    0.5%  ghidra/program/util/VarnodeContext.putMemoryValue
+    0.5%  ghidra/app/plugin/processors/sleigh/SleighParserContext.getFixedHandle
+    0.4%  generic/cache/WeakReferenceCache.add
+    0.4%  db/buffers/BufferMgr.getBuffer
+    0.2%  ghidra/program/util/VarnodeContext.propogateResults
+
+## java/util/concurrent/ConcurrentHashMap.get: 9 samples (0.1%)
+    0.1%  ghidra/program/database/data/LazyLoadingCachingMap.get
+    0.0%  org/apache/logging/log4j/core/config/xml/XmlConfiguration.constructHierarchy
+    0.0%  org/apache/felix/framework/Felix.<init>
+    0.0%  javax/xml/parsers/FactoryFinder.find
+    0.0%  db/NativeIndexFieldIterator.isEnabled
+    0.0%  ghidra/program/database/properties/DBPropertyMapManager.getStringPropertyMap
+
+## jdk/internal/foreign/MemorySessionImpl.checkValidStateRaw: 177 samples (2.5%)
+    1.7%  db/buffers/DataBuffer.getLong
+    0.5%  db/buffers/DataBuffer.getInt
+    0.1%  db/buffers/DataBuffer.putInt
+    0.1%  db/buffers/DataBuffer.getByte
+    0.1%  db/buffers/DataBuffer.putByte
+    0.1%  db/buffers/DataBuffer.move
+
+## db/NodeMgr.releaseNodes: 130 samples (1.9%)
+    0.8%  db/Table.getRecord
+    0.2%  db/Table.getRecordAtOrBefore
+    0.2%  db/Table.getRecordAtOrAfter
+    0.2%  db/Table$ShortDurationFieldKeyIterator.initialize
+    0.2%  db/Table$LongKeyRecordIterator.hasNext
+    0.1%  db/Table.putLongKeyRecord
+
+## db/ChainedBuffer.countAllocatedDataNodes: 70 samples (1.0%)
+    1.0%  db/DBBuffer.countAllocatedDataNodes
+

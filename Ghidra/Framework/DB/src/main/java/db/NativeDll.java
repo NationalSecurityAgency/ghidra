@@ -61,21 +61,15 @@ final class NativeDll {
 
 	/**
 	 * DLL resolution, same chain as {@link db.buffers.NativeBufferMgrBackend} and
-	 * {@link NativeTableStorage}: {@link Application#getOSFile} then the shared,
-	 * pre-existing property overrides then a copy already mapped into the process.
+	 * {@link NativeTableStorage}: the shared, pre-existing property overrides first
+	 * (an explicit override must not be shadowed by an installed copy), then
+	 * {@link Application#getOSFile}, then a copy already mapped into the process.
 	 * @param dllName bare file name of the DLL, e.g. {@code ghidra_native.dll}
 	 * @return the DLL to open, or null when none is usable
 	 */
 	static File locate(String dllName) {
-		try {
-			File f = Application.getOSFile(dllName);
-			if (f != null && f.isFile()) {
-				return f;
-			}
-		}
-		catch (Throwable t) {
-			// module registry unavailable (e.g. app not initialized) - fall through
-		}
+		// An explicit override wins so it cannot be shadowed by an installed copy
+		// found through the module registry.
 		for (String prop : new String[] { DLL_PROP_SHARED, DLL_PROP_LEGACY }) {
 			try {
 				String path = System.getProperty(prop);
@@ -86,6 +80,15 @@ final class NativeDll {
 			catch (Throwable t) {
 				// ignore malformed override
 			}
+		}
+		try {
+			File f = Application.getOSFile(dllName);
+			if (f != null && f.isFile()) {
+				return f;
+			}
+		}
+		catch (Throwable t) {
+			// module registry unavailable (e.g. app not initialized) - fall through
 		}
 		try {
 			File local = new File(dllName).getAbsoluteFile();

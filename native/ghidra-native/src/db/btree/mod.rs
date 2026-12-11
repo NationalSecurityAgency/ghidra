@@ -4,7 +4,10 @@
 // but do not compile an unselected persistent backend into feature builds.
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) mod engine;
-#[cfg(any(test, not(feature = "test-table-engine")))]
+// `fieldkey` is pure key-shape arithmetic (no engine state): the no-JVM
+// reader (`native_reader.rs`) consults it even in `test-table-engine`
+// builds, so it stays compiled there. The stateful engine modules below
+// remain gated out.
 pub(crate) mod fieldkey;
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) mod fieldnode;

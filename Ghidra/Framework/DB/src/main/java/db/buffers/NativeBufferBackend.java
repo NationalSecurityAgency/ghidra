@@ -243,24 +243,19 @@ public final class NativeBufferBackend {
     }
 
     /**
-     * Same resolution chain as {@link NativeKernelLoader}: {@link Application#getOSFile}
-     * (module build/os dirs), then a system-property override (ours, then the kernel's),
-     * then the JVM loader lookup for a copy already mapped. The build-id check is not
-     * delegated: NativeKernelLoader's helpers are private and its gate is
-     * {@code ghidra.native.kernel.enabled}, independent of this feature's gate, so
-     * delegating would couple the two flags. The same resource, key and SHA-256 rule are
-     * reused instead, so a DLL accepted by one loader is accepted by the other.
+     * Same resolution chain as {@link NativeKernelLoader}: a system-property
+     * override first (ours, then the kernel's; an explicit override must not be
+     * shadowed by an installed copy), then {@link Application#getOSFile} (module
+     * build/os dirs), then the JVM loader lookup for a copy already mapped. The
+     * build-id check is not delegated: NativeKernelLoader's helpers are private and
+     * its gate is {@code ghidra.native.kernel.enabled}, independent of this
+     * feature's gate, so delegating would couple the two flags. The same resource,
+     * key and SHA-256 rule are reused instead, so a DLL accepted by one loader is
+     * accepted by the other.
      */
     private static File locateDll() {
-        try {
-            File f = Application.getOSFile(DLL_NAME);
-            if (f != null && f.isFile()) {
-                return f;
-            }
-        }
-        catch (Throwable t) {
-            // module registry unavailable (e.g. app not initialized) — fall through
-        }
+        // The explicit property wins so a test or a developer override cannot be
+        // shadowed by an installed copy found through the module registry.
         for (String prop : new String[] { DLL_PROP, DLL_PROP_LEGACY }) {
             try {
                 String p = System.getProperty(prop);
@@ -271,6 +266,15 @@ public final class NativeBufferBackend {
             catch (Throwable t) {
                 // ignore malformed override
             }
+        }
+        try {
+            File f = Application.getOSFile(DLL_NAME);
+            if (f != null && f.isFile()) {
+                return f;
+            }
+        }
+        catch (Throwable t) {
+            // module registry unavailable (e.g. app not initialized) — fall through
         }
         try {
             File local = new File(DLL_NAME).getAbsoluteFile();

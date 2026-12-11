@@ -48,6 +48,34 @@ fn next_file_id() -> i64 {
 }
 
 /// Map a [`std::io::Error`] onto [`GbfError::Io`].
+/// Whether the incremental mirror may skip byte-identical rewrites: opt-in
+/// only, since it saved no import time on the reference corpus.
+fn mirror_dedupe_enabled() -> bool {
+    std::env::var_os("GHIDRA_MIRROR_DEDUPE").is_some()
+}
+
+/// FNV-1a signature of a payload: equal signatures mean "same bytes as the
+/// last write at this offset", which is what the incremental mirror skips on.
+fn payload_sig(bytes: &[u8]) -> (usize, u64) {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    (bytes.len(), h)
+}
+
+/// Payload rewrites the incremental mirror skipped (T5 evidence counter).
+static MIRROR_SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static MIRROR_WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static MIRROR_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Read the skip counter, for the cycle harness.
+#[no_mangle]
+pub extern "C" fn gn_bfile_mirror_skips() -> u64 {
+    MIRROR_SKIPS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn io_err(e: std::io::Error) -> GbfError {
     GbfError::Io(e.to_string())
 }
@@ -83,6 +111,19 @@ pub struct BufferFile {
     param_order: Option<Vec<String>>,
     /// Free buffer indexes, always kept in ascending order.
     free_indexes: Vec<i32>,
+    /// Signature of the last payload written at each byte offset.  The
+    /// incremental mirror (LS-1 T5) uses it to skip a rewrite of bytes that
+    /// are already on disk; every write is preceded by a seek, so an offset
+    /// uniquely names one block payload.
+    mirrored: std::collections::HashMap<u64, (usize, u64)>,
+    /// File length as this instance knows it, kept in step with writes and
+    /// truncations.  A payload is only skippable while it lies inside it.
+    file_len: u64,
+    /// True when the incremental mirror may skip rewrites (LS-1 T5).  Off by
+    /// default: the mechanism was measured at a 40.3% hit rate but bought no
+    /// import time, so it stays an opt-in tool for I/O-bound hosts
+    /// (`GHIDRA_MIRROR_DEDUPE=1`).
+    mirror_dedupe: bool,
     #[cfg(test)]
     sync_fail_at: Option<usize>,
     #[cfg(test)]
@@ -127,6 +168,9 @@ impl BufferFile {
             path: path.to_path_buf(),
             header,
             buffer_count: 0,
+            mirrored: std::collections::HashMap::new(),
+            file_len: 0,
+            mirror_dedupe: mirror_dedupe_enabled(),
             read_only: false,
             closed: false,
             temporary: true,
@@ -167,6 +211,9 @@ impl BufferFile {
             header,
             buffer_count,
             read_only,
+            mirrored: std::collections::HashMap::new(),
+            file_len,
+            mirror_dedupe: mirror_dedupe_enabled(),
             closed: false,
             temporary: false,
             param_order: None,
@@ -271,6 +318,10 @@ impl BufferFile {
     /// This uses `sync_all` (`FlushFileBuffers` on Windows), so header/metadata
     /// updates are durable too; unlike `flush()`, failure must be propagated.
     pub fn sync_data(&mut self) -> Result<(), GbfError> {
+        // A sync attempt is a durability boundary: afterwards the bytes on disk
+        // are not provably the ones the mirror cache believes, so the cache is
+        // emptied and every payload is written again.
+        self.mirrored.clear();
         #[cfg(test)]
         {
             if FAIL_NEXT_SYNC.with(|fail| fail.replace(false)) {
@@ -329,6 +380,13 @@ impl BufferFile {
         match reopened {
             Ok(file) => {
                 self.file = Some(file);
+                self.mirrored.clear();
+                self.file_len = self
+                    .file
+                    .as_ref()
+                    .and_then(|f| f.metadata().ok())
+                    .map(|m| m.len())
+                    .unwrap_or(0);
                 self.read_only = read_only;
                 self.closed = false;
                 Ok(true)
@@ -454,6 +512,8 @@ impl BufferFile {
             let len = f.metadata().map_err(io_err)?.len();
             if len < need {
                 f.set_len(need).map_err(io_err)?;
+        self.mirrored.retain(|off, _| *off < need);
+        self.file_len = need;
             }
         }
         Ok(())
@@ -522,6 +582,8 @@ impl BufferFile {
             .as_mut()
             .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
         f.set_len(size as u64).map_err(io_err)?;
+        self.mirrored.retain(|off, _| *off < size as u64);
+        self.file_len = size as u64;
         self.buffer_count = index_count;
         self.free_indexes.retain(|&i| i < index_count);
         Ok(())
@@ -666,11 +728,55 @@ impl BufferFile {
     }
 
     fn write_all(&mut self, bytes: &[u8]) -> Result<(), GbfError> {
-        let f = self
-            .file
-            .as_mut()
-            .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
-        f.write_all(bytes).map_err(io_err)
+        let offset = {
+            let f = self
+                .file
+                .as_mut()
+                .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
+            f.stream_position().map_err(io_err)?
+        };
+        let sig = if self.mirror_dedupe {
+            Some(payload_sig(bytes))
+        } else {
+            None
+        };
+        let inside = self.mirror_dedupe && offset + bytes.len() as u64 <= self.file_len;
+        if inside && sig.is_some() && self.mirrored.get(&offset) == sig.as_ref() {
+            let skipped = MIRROR_SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            if skipped % 20000 == 0 {
+                eprintln!("[MIRROR] skipped={}", skipped);
+            }
+            let f = self
+                .file
+                .as_mut()
+                .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
+            f.seek(SeekFrom::Current(bytes.len() as i64)).map_err(io_err)?;
+            return Ok(());
+        }
+        {
+            let f = self
+                .file
+                .as_mut()
+                .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
+            f.write_all(bytes).map_err(io_err)?;
+        }
+        if self.mirror_dedupe {
+            self.mirrored.insert(offset, sig.unwrap());
+            self.file_len = self.file_len.max(offset + bytes.len() as u64);
+        }
+        // Tally every 20,000 real writes: writes, skips and the hit rate.
+        let writes = MIRROR_WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        MIRROR_BYTES.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        if writes % 20000 == 0 {
+            let skips = MIRROR_SKIPS.load(std::sync::atomic::Ordering::Relaxed);
+            let total = MIRROR_BYTES.load(std::sync::atomic::Ordering::Relaxed);
+            let rate = skips as f64 / (skips + writes) as f64 * 100.0;
+            eprintln!(
+                "[MIRROR] writes={} skips={} hit={:.1}pct bytes={}",
+                writes, skips, rate, total
+            );
+        }
+        Ok(())
     }
 
     fn flush(&mut self) -> Result<(), GbfError> {
@@ -784,6 +890,8 @@ impl BufferFile {
             let len = f.metadata().map_err(io_err)?.len();
             if len < need {
                 f.set_len(need).map_err(io_err)?;
+        self.mirrored.retain(|off, _| *off < need);
+        self.file_len = need;
             }
         }
         for (index, next) in links.iter() {
@@ -1206,6 +1314,121 @@ mod tests {
         f.fail_sync_at(1);
         let error = f.sync_data().expect_err("sync failure must propagate");
         assert_eq!(error, GbfError::io("injected sync failure"));
+        cleanup(&path);
+    }
+
+    /* ==================== LS-1 T5: incremental mirror (dedup) ==================== */
+
+    /// Overwrite `len` bytes at `offset` in the file behind the handle's back,
+    /// so a following `put_buffer` can only restore them by really writing.
+    fn corrupt_range(path: &Path, offset: u64, len: usize, byte: u8) {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .unwrap();
+        f.seek(SeekFrom::Start(offset)).unwrap();
+        f.write_all(&vec![byte; len]).unwrap();
+    }
+
+    fn file_range(path: &Path, offset: u64, len: usize) -> Vec<u8> {
+        let all = std::fs::read(path).unwrap();
+        all[offset as usize..offset as usize + len].to_vec()
+    }
+
+    #[test]
+    fn mirror_dedupe_off_never_records_or_skips() {
+        let path = temp_path("mirror-off");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.mirror_dedupe = false;
+        let data = payload(0x41, 1019);
+        f.put_buffer(0, 7, false, Some(&data)).unwrap();
+        assert!(f.mirrored.is_empty(), "a disabled mirror must not keep signatures");
+
+        // Block 0's data starts after the 1024-byte header block and the
+        // 5-byte block prefix. Corrupt it externally: the only way the next
+        // identical put can restore it is by actually writing.
+        corrupt_range(&path, 1029, 1019, 0xEE);
+        f.put_buffer(0, 7, false, Some(&data)).unwrap();
+        assert_eq!(file_range(&path, 1029, 1019), data);
+        assert!(f.mirrored.is_empty());
+        f.close().unwrap();
+        cleanup(&path);
+    }
+
+    #[test]
+    fn mirror_dedupe_skips_identical_rewrite_then_sync_clears_it() {
+        let path = temp_path("mirror-skip-sync");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.mirror_dedupe = true;
+        let data = payload(0x42, 1019);
+        f.put_buffer(0, 7, false, Some(&data)).unwrap();
+        assert!(!f.mirrored.is_empty(), "an enabled mirror must record signatures");
+
+        // Same payload at the same offset, inside the known file length:
+        // skipped, so the externally corrupted bytes survive.
+        corrupt_range(&path, 1029, 1019, 0xEE);
+        f.put_buffer(0, 7, false, Some(&data)).unwrap();
+        assert_eq!(file_range(&path, 1029, 1019), payload(0xEE, 1019));
+
+        // A sync attempt is a durability boundary: the cache is emptied, so
+        // the next identical put writes again.
+        f.sync_data().unwrap();
+        assert!(f.mirrored.is_empty(), "sync_data must clear the mirror cache");
+        f.put_buffer(0, 7, false, Some(&data)).unwrap();
+        assert_eq!(file_range(&path, 1029, 1019), data);
+        f.close().unwrap();
+        cleanup(&path);
+    }
+
+    #[test]
+    fn mirror_dedupe_writes_when_payload_differs_or_lies_beyond_known_length() {
+        let path = temp_path("mirror-differs-tail");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.mirror_dedupe = true;
+        f.put_buffer(0, 7, false, Some(&payload(0x43, 1019))).unwrap();
+
+        // A different payload has a different signature: it must be written,
+        // not skipped.
+        corrupt_range(&path, 1029, 1019, 0xEE);
+        f.put_buffer(0, 7, false, Some(&payload(0x44, 1019))).unwrap();
+        assert_eq!(file_range(&path, 1029, 1019), payload(0x44, 1019));
+
+        // A signature recorded for an offset beyond the known file length
+        // must never make a write skippable: the bytes are not on disk yet.
+        let tail = f.file_len + 5000;
+        f.mirrored.insert(tail, payload_sig(b"XYZ"));
+        f.seek_to(tail).unwrap();
+        f.write_all(b"XYZ").unwrap();
+        assert_eq!(file_range(&path, tail, 3), b"XYZ".to_vec());
+        f.close().unwrap();
+        cleanup(&path);
+    }
+
+    #[test]
+    fn mirror_dedupe_truncate_drops_entries_beyond_the_new_length() {
+        let path = temp_path("mirror-truncate");
+        cleanup(&path);
+        let mut f = BufferFile::create(&path, 1019).unwrap();
+        f.mirror_dedupe = true;
+        f.put_buffer(0, 7, false, Some(&payload(0x45, 1019))).unwrap();
+        f.put_buffer(1, 8, false, Some(&payload(0x46, 1019))).unwrap();
+        // Block 1's data offset: (1 + 1) blocks of 1024, plus the 5-byte prefix.
+        let block1_data = 2 * 1024 + 5;
+        assert!(f.mirrored.contains_key(&block1_data));
+
+        f.truncate(1).unwrap();
+        assert_eq!(f.file_len, 2048);
+        assert!(
+            f.mirrored.keys().all(|off| *off < 2048),
+            "no signature may survive past the truncated length: {:?}",
+            f.mirrored.keys().collect::<Vec<_>>()
+        );
+        f.close().unwrap();
         cleanup(&path);
     }
 

@@ -747,7 +747,9 @@ public class BufferMgr {
 					" materialisedReleases=" + materialisedReleases +
 					" viewToArrayBytes=" + DataBuffer.viewToArrayBytes() +
 					" arrayToViewBytes=" + DataBuffer.arrayToViewBytes() +
-					" viewScalarReads=" + DataBuffer.viewScalarReads());
+					" viewScalarReads=" + DataBuffer.viewScalarReads() +
+					" " + NativeAllocCounters.summary() +
+					" " + db.NativeWriteCounters.summary());
 				removeNativeInstance(this);
 				if (recoveryMgr != null) {
 					if (!keepRecoveryData) {
@@ -837,6 +839,7 @@ public class BufferMgr {
 						throw new IOException("Invalid buffer: " + id);
 					}
 					DataBuffer buf = new DataBuffer();
+					NativeAllocCounters.countBufferWrapper();
 					buf.attachView(page.segment(), this, managerGeneration);
 					buf.setId(id);
 					outstandingViews.add(buf);
@@ -870,6 +873,7 @@ public class BufferMgr {
 						// writes its bytes in place.
 						NativeBufferMgrBackend.PinnedPage page = nativeMgr.createBufferView(handle());
 						DataBuffer buf = new DataBuffer();
+						NativeAllocCounters.countBufferWrapper();
 						buf.attachView(page.segment(), this, managerGeneration);
 						buf.setId(page.id());
 						buf.setDirty(true);

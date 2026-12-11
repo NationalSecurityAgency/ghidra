@@ -1,8 +1,9 @@
 //! Read-only full-table iteration for Ghidra's non-long-key node families.
 //!
-//! Only ascending full scans are implemented: no bounds, no seeking, no comparison
-//! semantics. The walk descends from the root to the leftmost leaf (interior entry 0 is
-//! the leftmost child, see `fieldnode.rs`) and then follows the leaf `nextId` chain.
+//! Scans run in both directions and may be bounded. The walk descends from the root to
+//! the leaf that holds the bound (interior entry `i` is the child whose maximum key is
+//! separator `i`, see `fieldnode.rs`), then follows the `nextId`/`prevId` leaf chain and
+//! stops once a key leaves the range.
 //! Node bytes are never pinned across calls; every page is fetched fresh from the buffer
 //! manager's page cache, so nothing here can outlive an ABI call.
 
@@ -12,6 +13,7 @@ use super::super::bmgr::Bm;
 use super::super::chained::ChainedBuffer;
 use super::fieldkey::{node_family, KeyShape, NodeFamily};
 use super::fieldnode::{FieldInterior, FieldLeaf, RecordSlot};
+use crate::db::table::{KeyBound, KeyOrder};
 use crate::{set_err, GN_E_INTERNAL};
 
 /// Mirrors `cursor.rs`: interior nodes always hold at least two children, so an i32
@@ -43,30 +45,95 @@ fn read_node(bm: &Mutex<Bm>, id: i32) -> Result<Vec<u8>, i32> {
     Ok(image)
 }
 
+/// Sentinel for "this leaf has no unread entry" while walking backwards.
+const EXHAUSTED: usize = usize::MAX;
+
 pub(crate) struct FieldIter {
     bm: Arc<Mutex<Bm>>,
     shape: KeyShape,
     record_length: usize,
     leaf: Option<Vec<u8>>,
+    /// Forward: index of the next entry to emit. Backward: index of the next entry
+    /// to emit while counting down, `EXHAUSTED` once this leaf is used up.
     index: usize,
+    /// Order this table stores its keys in; bounds and node separators compare in it.
+    order: KeyOrder,
+    /// Lower bound of the scan (inclusive or exclusive), `None` for unbounded.
+    lower: Option<KeyBound>,
+    /// Upper bound of the scan (inclusive or exclusive), `None` for unbounded.
+    upper: Option<KeyBound>,
     leaves_visited: usize,
+}
+
+/// What a bounded scan does with one candidate key.
+enum Verdict {
+    /// Inside the range: emit it.
+    Emit,
+    /// Outside the range on the near side: step over it and keep scanning.
+    Skip,
+    /// Outside the range on the far side: the scan is over.
+    Stop,
 }
 
 impl FieldIter {
     /// Descend to the leftmost leaf of `root`. An empty table yields an iterator whose
     /// first `next()` is `None`.
+    #[allow(dead_code)] // Convenience wrapper; the engine opens bounded scans.
     pub(crate) fn open(
         bm: Arc<Mutex<Bm>>,
         root: i32,
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
+        Self::open_bounded(bm, root, shape, record_length, KeyOrder::unsigned(), None, None, false)
+    }
+
+    /// Descend to the rightmost leaf of `root` for a backward scan, mirroring
+    /// [`FieldIter::open`]. The leaf chain then runs on `previous_leaf`.
+    #[allow(dead_code)] // Convenience wrapper; the engine opens bounded scans.
+    pub(crate) fn open_reverse(
+        bm: Arc<Mutex<Bm>>,
+        root: i32,
+        shape: KeyShape,
+        record_length: usize,
+    ) -> Result<Self, i32> {
+        Self::open_bounded(bm, root, shape, record_length, KeyOrder::unsigned(), None, None, true)
+    }
+
+    /// Open a scan over the keys `lower`/`upper` admit, landing on the leaf that holds
+    /// the first admissible key instead of walking the table from its end.
+    ///
+    /// `reverse` scans downwards through the leaf chain. An unbounded side is `None`.
+    /// `order` compares the node's keys the way the table's field type orders them, so a
+    /// signed column seeks by value rather than by raw byte comparison.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn open_bounded(
+        bm: Arc<Mutex<Bm>>,
+        root: i32,
+        shape: KeyShape,
+        record_length: usize,
+        order: KeyOrder,
+        lower: Option<KeyBound>,
+        upper: Option<KeyBound>,
+        reverse: bool,
+    ) -> Result<Self, i32> {
         // A negative root id is the engine's "empty table": nothing to descend into.
         if root < 0 {
-            return Ok(FieldIter { bm, shape, record_length, leaf: None, index: 0, leaves_visited: 0 });
+            return Ok(FieldIter {
+                bm,
+                shape,
+                record_length,
+                leaf: None,
+                index: 0,
+                order,
+                lower,
+                upper,
+                leaves_visited: 0,
+            });
         }
+        let seek = if reverse { upper.as_ref() } else { lower.as_ref() };
         let mut id = root;
-        let mut leaf = None;
+        let mut landed = None;
         for _ in 0..MAX_DESCENT {
             let image = read_node(&bm, id)?;
             let node_type = *image
@@ -74,22 +141,42 @@ impl FieldIter {
                 .ok_or_else(|| internal("empty node buffer"))?;
             match node_family(node_type)? {
                 NodeFamily::Interior => {
-                    id = FieldInterior::new(&image, shape)?.first_child()?;
+                    let node = FieldInterior::new(&image, shape)?;
+                    id = match seek {
+                        Some(bound) => node.child(node.find_child_floor(&bound.key, order)?)?,
+                        None if reverse => node.last_child()?,
+                        None => node.first_child()?,
+                    };
                 }
                 NodeFamily::LeafVarRec | NodeFamily::LeafFixedRec => {
-                    FieldLeaf::new(&image, shape, record_length)?;
-                    leaf = Some(image);
+                    let leaf = FieldLeaf::new(&image, shape, record_length)?;
+                    let index = match seek {
+                        Some(bound) => start_index(&leaf, bound, order, reverse)?,
+                        None if reverse => {
+                            let count = leaf.key_count();
+                            if count == 0 {
+                                EXHAUSTED
+                            } else {
+                                count - 1
+                            }
+                        }
+                        None => 0,
+                    };
+                    landed = Some((image, index));
                     break;
                 }
             }
         }
-        let leaf = leaf.ok_or_else(|| internal("b-tree descent exceeded"))?;
+        let (leaf, index) = landed.ok_or_else(|| internal("b-tree descent exceeded"))?;
         Ok(FieldIter {
             bm,
             shape,
             record_length,
             leaf: Some(leaf),
-            index: 0,
+            index,
+            order,
+            lower,
+            upper,
             leaves_visited: 1,
         })
     }
@@ -104,23 +191,27 @@ impl FieldIter {
             let entry = {
                 let leaf = FieldLeaf::new(&image, self.shape, self.record_length)?;
                 if self.index < leaf.key_count() {
-                    let key = leaf.key(self.index)?.to_vec();
-                    let body = match leaf.record(self.index)? {
-                        RecordSlot::Inline { .. } => leaf
-                            .inline_body(self.index)?
-                            .ok_or_else(|| internal("inline record has no inline body"))?
-                            .to_vec(),
-                        RecordSlot::Indirect { chain } => self.read_chain(chain)?,
-                    };
-                    Some((key, body))
+                    Some(self.row_at(&leaf, self.index)?)
                 } else {
                     None
                 }
             };
-            if let Some(entry) = entry {
-                self.leaf = Some(image);
+            if let Some((key, body)) = entry {
                 self.index += 1;
-                return Ok(Some(entry));
+                match self.forward_verdict(&key) {
+                    Verdict::Emit => {
+                        self.leaf = Some(image);
+                        return Ok(Some((key, body)));
+                    }
+                    Verdict::Skip => {
+                        self.leaf = Some(image);
+                        continue;
+                    }
+                    Verdict::Stop => {
+                        self.leaf = None;
+                        return Ok(None);
+                    }
+                }
             }
             let next = {
                 let leaf = FieldLeaf::new(&image, self.shape, self.record_length)?;
@@ -138,6 +229,103 @@ impl FieldIter {
         }
     }
 
+    /// Next `(key, body)` in descending key order, for an iterator opened by
+    /// [`FieldIter::open_reverse`].
+    pub(crate) fn previous(&mut self) -> Result<Option<(Vec<u8>, Vec<u8>)>, i32> {
+        loop {
+            let image = match self.leaf.take() {
+                Some(image) => image,
+                None => return Ok(None),
+            };
+            let entry = {
+                let leaf = FieldLeaf::new(&image, self.shape, self.record_length)?;
+                if self.index != EXHAUSTED && self.index < leaf.key_count() {
+                    Some(self.row_at(&leaf, self.index)?)
+                } else {
+                    None
+                }
+            };
+            if let Some((key, body)) = entry {
+                self.index = if self.index == 0 { EXHAUSTED } else { self.index - 1 };
+                match self.backward_verdict(&key) {
+                    Verdict::Emit => {
+                        self.leaf = Some(image);
+                        return Ok(Some((key, body)));
+                    }
+                    Verdict::Skip => {
+                        self.leaf = Some(image);
+                        continue;
+                    }
+                    Verdict::Stop => {
+                        self.leaf = None;
+                        return Ok(None);
+                    }
+                }
+            }
+            let previous = {
+                let leaf = FieldLeaf::new(&image, self.shape, self.record_length)?;
+                leaf.previous_leaf()
+            };
+            if previous < 0 {
+                return Ok(None);
+            }
+            self.leaves_visited += 1;
+            if self.leaves_visited > MAX_LEAVES {
+                return Err(internal("leaf chain exceeds the page limit"));
+            }
+            let previous_image = read_node(&self.bm, previous)?;
+            let count = FieldLeaf::new(&previous_image, self.shape, self.record_length)?.key_count();
+            self.index = if count == 0 { EXHAUSTED } else { count - 1 };
+            self.leaf = Some(previous_image);
+        }
+    }
+
+    /// Classify a forward-scanned key: emit it, step over it (below the lower bound),
+    /// or stop the scan (above the upper bound).
+    fn forward_verdict(&self, key: &[u8]) -> Verdict {
+        if let Some(lower) = self.lower.as_ref() {
+            if !lower.admits_lower(key, self.order) {
+                return Verdict::Skip;
+            }
+        }
+        if let Some(upper) = self.upper.as_ref() {
+            if !upper.admits_upper(key, self.order) {
+                return Verdict::Stop;
+            }
+        }
+        Verdict::Emit
+    }
+
+    /// Classify a backward-scanned key: the mirror of [`FieldIter::forward_verdict`].
+    fn backward_verdict(&self, key: &[u8]) -> Verdict {
+        if let Some(upper) = self.upper.as_ref() {
+            if !upper.admits_upper(key, self.order) {
+                return Verdict::Skip;
+            }
+        }
+        if let Some(lower) = self.lower.as_ref() {
+            if !lower.admits_lower(key, self.order) {
+                return Verdict::Stop;
+            }
+        }
+        Verdict::Emit
+    }
+
+    /// `(key, body)` of entry `index` of `leaf`, with an indirect record assembled
+    /// from its chain. Forward and backward scans share it, so a row cannot differ
+    /// by direction.
+    fn row_at(&self, leaf: &FieldLeaf<'_>, index: usize) -> Result<(Vec<u8>, Vec<u8>), i32> {
+        let key = leaf.key(index)?.to_vec();
+        let body = match leaf.record(index)? {
+            RecordSlot::Inline { .. } => leaf
+                .inline_body(index)?
+                .ok_or_else(|| internal("inline record has no inline body"))?
+                .to_vec(),
+            RecordSlot::Indirect { chain } => self.read_chain(chain)?,
+        };
+        Ok((key, body))
+    }
+
     fn read_chain(&self, chain: i32) -> Result<Vec<u8>, i32> {
         let mut guard = lock(&self.bm);
         let mut chained = ChainedBuffer::open(&mut guard, chain)
@@ -146,6 +334,42 @@ impl FieldIter {
         chained
             .get(&mut guard, 0, length)
             .map_err(|error| internal(&error.message().to_owned()))
+    }
+}
+
+/// First entry a forward scan may emit: the lowest index whose key clears the bound
+/// (`key_count` when the whole leaf sits below it, so the scan moves on to the next
+/// leaf). For a backward scan it is the highest admitting index, `EXHAUSTED` when the
+/// whole leaf sits above the bound.
+fn start_index(
+    leaf: &FieldLeaf<'_>,
+    bound: &KeyBound,
+    order: KeyOrder,
+    reverse: bool,
+) -> Result<usize, i32> {
+    let count = leaf.key_count();
+    let mut low = 0usize;
+    let mut high = count;
+    while low < high {
+        let middle = (low + high) / 2;
+        let key = leaf.key(middle)?;
+        // A backward scan wants the last admitting index, so it searches for the
+        // first key that is *above* the bound and steps back one.
+        let admits = if reverse {
+            !bound.admits_upper(key, order)
+        } else {
+            bound.admits_lower(key, order)
+        };
+        if admits {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    if reverse {
+        Ok(low.checked_sub(1).unwrap_or(EXHAUSTED))
+    } else {
+        Ok(low)
     }
 }
 
@@ -411,4 +635,240 @@ mod tests {
         let mut iter = FieldIter::open(test.bm.clone(), -1, KeyShape::Fixed(16), 0).unwrap();
         assert_eq!(iter.next().unwrap(), None);
     }
+    fn link_leaf(test: &TestBm, leaf: i32, offset: usize, target: i32) {
+        let mut bm = lock(&test.bm);
+        let mut image = bm.get_buffer(leaf).unwrap();
+        put_i32(&mut image, offset, target);
+        bm.release_buffer(leaf, &image, true, false).unwrap();
+    }
+
+    fn collect_reverse(iter: &mut FieldIter) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let mut rows = Vec::new();
+        while let Some(row) = iter.previous().expect("reverse iteration failed") {
+            rows.push(row);
+        }
+        rows
+    }
+
+    #[test]
+    fn reverse_iteration_walks_the_leaf_chain_backwards() {
+        let test = TestBm::open();
+        let size = test.node_size;
+        let left = test.install(&fixed_var_rec_leaf(
+            &[vec![0x00; 9], vec![0x0f; 9]],
+            9,
+            &[b"a", b"b"],
+            size,
+        ));
+        let right = test.install(&fixed_var_rec_leaf(
+            &[vec![0x20; 9], vec![0x2f; 9]],
+            9,
+            &[b"c", b"d"],
+            size,
+        ));
+        // Fixed-key leaf header: type:1 keyCount:4 prev:4 next:4.
+        link_leaf(&test, left, 9, right);
+        link_leaf(&test, right, 5, left);
+        let root = test.install(&interior(
+            size,
+            9,
+            &[left, right],
+            &[vec![0x00; 9], vec![0x20; 9]],
+        ));
+
+        let mut iter =
+            FieldIter::open_reverse(test.bm.clone(), root, KeyShape::Fixed(9), 0).unwrap();
+        let rows = collect_reverse(&mut iter);
+        let keys: Vec<Vec<u8>> = rows.iter().map(|(key, _)| key.clone()).collect();
+        assert_eq!(
+            keys,
+            vec![vec![0x2f; 9], vec![0x20; 9], vec![0x0f; 9], vec![0x00; 9]]
+        );
+        // Bodies follow the same order, so the backward scan is a true mirror.
+        let bodies: Vec<Vec<u8>> = rows.into_iter().map(|(_, body)| body).collect();
+        assert_eq!(
+            bodies,
+            vec![b"d".to_vec(), b"c".to_vec(), b"b".to_vec(), b"a".to_vec()]
+        );
+    }
+
+    #[test]
+    fn reverse_iteration_descends_to_the_rightmost_var_key_leaf() {
+        let test = TestBm::open();
+        let size = test.node_size;
+        let leaf = test.install(&var_key_leaf(&["alpha", "beta"], -1, size));
+        let root = test.install(&interior(
+            size,
+            0,
+            &[leaf],
+            &[vec![0x00; 0]],
+        ));
+
+        let mut iter =
+            FieldIter::open_reverse(test.bm.clone(), root, KeyShape::Var { pk_len: None }, 0)
+                .unwrap();
+        let keys: Vec<String> = collect_reverse(&mut iter)
+            .into_iter()
+            .map(|(key, _)| String::from_utf8(key).expect("utf-8 key"))
+            .collect();
+        assert_eq!(keys, vec!["beta".to_string(), "alpha".to_string()]);
+    }
+
+    #[test]
+    fn reverse_on_an_empty_root_yields_none() {
+        let test = TestBm::open();
+        let mut iter =
+            FieldIter::open_reverse(test.bm.clone(), -1, KeyShape::Fixed(16), 0).unwrap();
+        assert!(iter.previous().expect("reverse iteration failed").is_none());
+    }
+
+    #[test]
+    fn bounded_forward_scan_skips_keys_below_the_lower_bound() {
+        let test = TestBm::open();
+        let size = test.node_size;
+        let left = test.install(&fixed_var_rec_leaf(
+            &[vec![0x00; 9], vec![0x0f; 9]],
+            9,
+            &[b"a", b"b"],
+            size,
+        ));
+        let right = test.install(&fixed_var_rec_leaf(
+            &[vec![0x20; 9], vec![0x2f; 9]],
+            9,
+            &[b"c", b"d"],
+            size,
+        ));
+        link_leaf(&test, left, 9, right);
+        link_leaf(&test, right, 5, left);
+        let root = test.install(&interior(
+            size,
+            9,
+            &[left, right],
+            &[vec![0x00; 9], vec![0x20; 9]],
+        ));
+
+        let mut iter = FieldIter::open_bounded(
+            test.bm.clone(),
+            root,
+            KeyShape::Fixed(9),
+            0,
+            KeyOrder::unsigned(),
+            Some(KeyBound {
+                key: vec![0x1f; 9],
+                inclusive: true,
+            }),
+            None,
+            false,
+        )
+        .unwrap();
+        let keys: Vec<Vec<u8>> = collect(&mut iter).into_iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, vec![vec![0x20; 9], vec![0x2f; 9]]);
+    }
+
+    #[test]
+    fn bounded_forward_scan_stops_at_an_exclusive_upper_bound() {
+        let test = TestBm::open();
+        let size = test.node_size;
+        let leaf = test.install(&fixed_var_rec_leaf(
+            &[vec![0x10; 9], vec![0x20; 9], vec![0x30; 9]],
+            9,
+            &[b"a", b"b", b"c"],
+            size,
+        ));
+        let root = test.install(&interior(size, 9, &[leaf], &[vec![0x30; 9]]));
+
+        let mut iter = FieldIter::open_bounded(
+            test.bm.clone(),
+            root,
+            KeyShape::Fixed(9),
+            0,
+            KeyOrder::unsigned(),
+            None,
+            Some(KeyBound {
+                key: vec![0x30; 9],
+                inclusive: false,
+            }),
+            false,
+        )
+        .unwrap();
+        let keys: Vec<Vec<u8>> = collect(&mut iter).into_iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, vec![vec![0x10; 9], vec![0x20; 9]]);
+    }
+
+    #[test]
+    fn bounded_reverse_scan_starts_at_the_upper_bound_and_skips_above_it() {
+        let test = TestBm::open();
+        let size = test.node_size;
+        let left = test.install(&fixed_var_rec_leaf(
+            &[vec![0x00; 9], vec![0x0f; 9]],
+            9,
+            &[b"a", b"b"],
+            size,
+        ));
+        let right = test.install(&fixed_var_rec_leaf(
+            &[vec![0x20; 9], vec![0x2f; 9]],
+            9,
+            &[b"c", b"d"],
+            size,
+        ));
+        link_leaf(&test, left, 9, right);
+        link_leaf(&test, right, 5, left);
+        let root = test.install(&interior(
+            size,
+            9,
+            &[left, right],
+            &[vec![0x00; 9], vec![0x20; 9]],
+        ));
+
+        let mut iter = FieldIter::open_bounded(
+            test.bm.clone(),
+            root,
+            KeyShape::Fixed(9),
+            0,
+            KeyOrder::unsigned(),
+            Some(KeyBound {
+                key: vec![0x0f; 9],
+                inclusive: true,
+            }),
+            Some(KeyBound {
+                key: vec![0x20; 9],
+                inclusive: true,
+            }),
+            true,
+        )
+        .unwrap();
+        let keys: Vec<Vec<u8>> = collect_reverse(&mut iter)
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect();
+        assert_eq!(keys, vec![vec![0x20; 9], vec![0x0f; 9]]);
+    }
+
+    #[test]
+    fn an_unsatisfiable_range_yields_no_rows() {
+        let test = TestBm::open();
+        let size = test.node_size;
+        let leaf = test.install(&var_key_leaf(&["alpha", "beta"], -1, size));
+        let root = test.install(&interior(size, 0, &[leaf], &[vec![0x00; 0]]));
+
+        let mut iter = FieldIter::open_bounded(
+            test.bm.clone(),
+            root,
+            KeyShape::Var { pk_len: None },
+            0,
+            KeyOrder::unsigned(),
+            Some(KeyBound {
+                key: b"m".to_vec(),
+                inclusive: true,
+            }),
+            Some(KeyBound {
+                key: b"n".to_vec(),
+                inclusive: true,
+            }),
+            false,
+        )
+        .unwrap();
+        assert!(iter.next().expect("bounded scan failed").is_none());
+    }
+
 }

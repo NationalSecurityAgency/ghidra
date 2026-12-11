@@ -30,6 +30,7 @@ import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 
+import db.NativeAllocCounters;
 import generic.test.AbstractGenericTest;
 import ghidra.util.exception.AssertException;
 import ghidra.util.task.TaskMonitor;
@@ -653,6 +654,34 @@ public class BufferMgrNativeViewLifecycleTest extends AbstractGenericTest {
 		// refuse the buffer before any of it is consumed.
 		return new ObjectInputStream(
 			new ByteArrayInputStream(new byte[] { (byte) 0xac, (byte) 0xed, 0, 5 }));
+	}
+
+	/**
+	 * One pinned page must move both glue counters: the segment handed out by the pin, and the
+	 * DataBuffer wrapper built around it. This is the assertion the allocation attribution leans
+	 * on, so it fails loudly rather than drifting silently when a path is optimised away.
+	 */
+	@Test
+	public void countersMoveOnEveryPinnedPage() throws Exception {
+		long segments = NativeAllocCounters.segmentViews();
+		long wrappers = NativeAllocCounters.bufferWrappers();
+		DataBuffer created = mgr.createBuffer();
+		handedOut.add(created);
+		assertTrue("a create hands out one segment: " + NativeAllocCounters.summary(),
+			NativeAllocCounters.segmentViews() >= segments + 1);
+		assertTrue("a create wraps the pinned page: " + NativeAllocCounters.summary(),
+			NativeAllocCounters.bufferWrappers() >= wrappers + 1);
+
+		segments = NativeAllocCounters.segmentViews();
+		wrappers = NativeAllocCounters.bufferWrappers();
+		int id = created.getId();
+		mgr.releaseBuffer(created);
+		DataBuffer fetched = mgr.getBuffer(id);
+		handedOut.add(fetched);
+		assertTrue("a fetch pins the page again: " + NativeAllocCounters.summary(),
+			NativeAllocCounters.segmentViews() >= segments + 1);
+		assertTrue("a fetch wraps the pinned page: " + NativeAllocCounters.summary(),
+			NativeAllocCounters.bufferWrappers() >= wrappers + 1);
 	}
 
 	private static String buildId() {

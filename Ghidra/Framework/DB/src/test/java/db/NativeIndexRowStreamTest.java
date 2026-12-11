@@ -1,0 +1,533 @@
+/* ###
+ * IP: GHIDRA
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * 
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ * 
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package db;
+
+import static org.junit.Assert.*;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.*;
+
+import db.buffers.BufferMgr;
+import generic.test.AbstractGenericTest;
+
+/**
+ * Compares the kernel index row stream with the Java index iterator on the same database.
+ * <p>
+ * Every test builds one indexed table, then walks the same query twice: once with
+ * {@code ghidra.db.nativeL2IndexRow.enabled} off (rows come from the Java B-tree) and
+ * once with it on (rows come from the kernel page stream). The two row sequences must be
+ * identical, including the one-row-per-distinct-index-value rule of
+ * {@link FieldIndexTable.IndexFieldIterator}.
+ * <p>
+ * M1 serves forward scans of fixed-width index keys, with or without numeric bounds. A
+ * variable-length index is counted and stays on Java, which keeps the Java behaviour
+ * exactly: the Java iterator refuses those columns too.
+ */
+public class NativeIndexRowStreamTest extends AbstractGenericTest {
+
+	private static final int BUFFER_SIZE = 256;
+	private static final int CACHE_SIZE = 4 * 1024 * 1024;
+
+	private static final String NATIVE_SWITCH = ChainedBufferNativeTest.NATIVE_SWITCH;
+	private static final String DLL_PROPERTY = ChainedBufferNativeTest.DLL_PROPERTY;
+
+	private static String savedSwitch;
+	private static String savedDll;
+
+	private DBHandle dbh;
+
+	/**
+	 * Turn the kernel on before the first buffer manager of this class is created, and
+	 * prove that the kernel and not a silent Java fallback answers the later queries.
+	 */
+	@BeforeClass
+	public static void enableNativeImplementation() {
+		savedSwitch = System.getProperty(NATIVE_SWITCH);
+		savedDll = System.getProperty(DLL_PROPERTY);
+
+		File dll = ChainedBufferNativeTest.findNativeDll();
+		Assume.assumeTrue("native kernel DLL not found - build and install it first", dll != null);
+
+		System.setProperty(NATIVE_SWITCH, "true");
+		System.setProperty(DLL_PROPERTY, dll.getAbsolutePath());
+	}
+
+	@AfterClass
+	public static void restoreProperties() {
+		restore(NATIVE_SWITCH, savedSwitch);
+		restore(DLL_PROPERTY, savedDll);
+	}
+
+	private static void restore(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		}
+		else {
+			System.setProperty(name, value);
+		}
+	}
+
+	@Before
+	public void setUp() throws IOException {
+		dbh = new DBHandle(BUFFER_SIZE, CACHE_SIZE);
+		BufferMgr bufferMgr = dbh.getBufferMgr();
+		assertTrue("native BufferMgr expected but handle is 0; check the DLL build id",
+			bufferMgr.getNativeHandle() != 0);
+		System.clearProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+	}
+
+	@After
+	public void tearDown() throws IOException {
+		System.clearProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+		if (dbh != null) {
+			dbh.close();
+		}
+	}
+
+	/* ==================== fixed-width index (0x33) ==================== */
+
+	/**
+	 * The kernel stream must return exactly the Java rows, in the same order, and count
+	 * only the rows it actually served - not the records it skipped while collapsing
+	 * duplicate index values.
+	 */
+	@Test
+	public void testIndexRowsMatchJavaIncludingDuplicates() throws IOException {
+		Table table = newIndexedLongTable("dup", 120, 40);
+
+		List<Long> javaRows = rows(table);
+		assertEquals("Java collapses equal index values", 40, javaRows.size());
+
+		long served = NativeIndexFieldIterator.servedRows();
+		List<Long> kernelRows = rowsWithKernel(table);
+
+		assertEquals(javaRows, kernelRows);
+		assertEquals("kernel must yield one row per distinct index value", 40,
+			NativeIndexFieldIterator.servedRows() - served);
+		assertEquals("no fallback for a fixed-width index", 0,
+			NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * A bounded scan over non-negative index values must be served by the kernel, and the
+	 * rows must be the Java rows. This is the shape the address index actually uses.
+	 */
+	@Test
+	public void testBoundedScanMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("bounded", 100, 100);
+
+		LongField min = new LongField(10);
+		LongField max = new LongField(19);
+
+		List<Long> javaRows = rangeRows(table, min, max);
+		assertEquals(10, javaRows.size());
+
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+
+		List<Long> kernelRows = rangeRowsWithKernel(table, min, max);
+		assertEquals(javaRows, kernelRows);
+		assertEquals("a bounded fixed-width scan is served", servedBefore + 10,
+			NativeIndexFieldIterator.servedRows());
+		assertEquals(unsupportedBefore, NativeIndexFieldIterator.unsupportedIterators());
+		assertEquals(0, NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * The interesting translation: two's-complement bytes of negative values sort the
+	 * opposite way of their numeric values, so a range that crosses zero has to be read
+	 * as a descending negative segment followed by an ascending non-negative one.
+	 */
+	@Test
+	public void testBoundedScanAcrossZeroMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("acrossZero", new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		LongField min = new LongField(-7);
+		LongField max = new LongField(3);
+
+		List<Long> javaRows = rangeRows(table, min, max);
+		assertEquals(List.of(-7L, -3L, -1L, 0L, 2L, 3L), javaRows);
+		assertEquals(javaRows, rangeRowsWithKernel(table, min, max));
+		assertEquals(0, NativeIndexFieldIterator.unsupportedIterators());
+	}
+
+	@Test
+	public void testNegativeOnlyRangeMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("negative", new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		LongField min = new LongField(-7);
+		LongField max = new LongField(-3);
+
+		List<Long> javaRows = rangeRows(table, min, max);
+		assertEquals(List.of(-7L, -3L), javaRows);
+		assertEquals(javaRows, rangeRowsWithKernel(table, min, max));
+	}
+
+	@Test
+	public void testOpenEndedRangeMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("openEnded", new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		assertEquals(rangeRows(table, new LongField(2), null),
+			rangeRowsWithKernel(table, new LongField(2), null));
+		assertEquals(rangeRows(table, new LongField(-7), null),
+			rangeRowsWithKernel(table, new LongField(-7), null));
+		assertEquals(rangeRows(table, null, new LongField(-1)),
+			rangeRowsWithKernel(table, null, new LongField(-1)));
+		assertEquals(rangeRows(table, null, new LongField(2)),
+			rangeRowsWithKernel(table, null, new LongField(2)));
+	}
+
+	/**
+	 * A backward start ({@code before=false}) is the shape the analysis hot spot uses:
+	 * the iterator starts above the maximum and walks down. It is served by the kernel,
+	 * and the rows must be the Java rows in the same order.
+	 */
+	@Test
+	public void testBackwardStartIsServedByKernel() throws IOException {
+		Table table = newIndexedLongTable("backward", 100, 100);
+
+		LongField min = new LongField(10);
+		LongField max = new LongField(19);
+
+		List<Long> javaRows = previousRows(table, min, max);
+		assertEquals(List.of(19L, 18L, 17L, 16L, 15L, 14L, 13L, 12L, 11L, 10L), javaRows);
+
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+
+		assertEquals(javaRows, previousRowsWithKernel(table, min, max));
+		assertEquals("a backward scan is served by the kernel", servedBefore + 10,
+			NativeIndexFieldIterator.servedRows());
+		assertEquals("no refusal for a backward scan", unsupportedBefore,
+			NativeIndexFieldIterator.unsupportedIterators());
+	}
+
+	/**
+	 * The same translation has to hold downward: negative index values sit above the
+	 * non-negative ones in raw bytes but below them in numeric order.
+	 */
+	@Test
+	public void testBackwardStartAcrossZeroMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("backwardZero",
+			new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		List<Long> javaRows = previousRows(table, new LongField(-7), new LongField(3));
+		assertEquals(List.of(3L, 2L, 0L, -1L, -3L, -7L), javaRows);
+		assertEquals(javaRows, previousRowsWithKernel(table, new LongField(-7),
+			new LongField(3)));
+	}
+
+	/**
+	 * A backward scan with no upper bound starts at the last row of the table.
+	 */
+	@Test
+	public void testBackwardOpenEndedMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("backwardOpen",
+			new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		List<Long> javaRows = previousRows(table, new LongField(2), null);
+		assertEquals(List.of(40L, 3L, 2L), javaRows);
+		assertEquals(javaRows, previousRowsWithKernel(table, new LongField(2), null));
+
+		List<Long> allRows = previousRows(table, null, null);
+		assertEquals(List.of(40L, 3L, 2L, 0L, -1L, -3L, -7L, -50L), allRows);
+		assertEquals(allRows, previousRowsWithKernel(table, null, null));
+	}
+
+	/**
+	 * Turning around mid-scan hands out the neighbour of the current row, never the row
+	 * itself and never the start of the range.
+	 * <p>
+	 * This is a deliberate divergence from {@link FieldIndexTable.IndexFieldIterator},
+	 * which caches its pending row in {@code hasNext}/{@code hasPrev} flags and therefore
+	 * repeats the current row on the first step after a turnaround. A caller that drives
+	 * one direction per iterator - which is what the address index does - cannot observe
+	 * either behaviour, so the kernel keeps the stream semantics.
+	 */
+	@Test
+	public void testDirectionTurnaroundContinuesWithNeighbour() throws IOException {
+		Table table = newIndexedLongTable("turnaround",
+			new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+
+		// up, up, up, down, down, up, down
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		List<Long> kernelRows = mixedRows(table, false);
+		assertEquals(List.of(-50L, -7L, -3L, -7L, -50L, -7L, -50L), kernelRows);
+
+		assertTrue("a turnaround reopens the cursor rather than restarting",
+			NativeIndexFieldIterator.turnarounds() > 0);
+		assertEquals("turning around is not a refusal", unsupportedBefore,
+			NativeIndexFieldIterator.unsupportedIterators());
+	}
+
+	/**
+	 * Deletes must be visible to the kernel stream, because they only touch the Java
+	 * index table which the kernel reads.
+	 */
+	@Test
+	public void testIndexRowsFollowDeletes() throws IOException {
+		Table table = newIndexedLongTable("deletes", 60, 60);
+
+		long txId = dbh.startTransaction();
+		for (int value = 0; value < 60; value += 2) {
+			table.deleteRecord(1000L + value);
+		}
+		dbh.endTransaction(txId, true);
+
+		List<Long> javaRows = rows(table);
+		assertEquals(30, javaRows.size());
+		assertEquals(javaRows, rowsWithKernel(table));
+	}
+
+	/* ==================== variable-width index (0x34) ==================== */
+
+	/**
+	 * A variable-length indexed column is not a kernel scan in M1: the call must behave
+	 * exactly like Java (which refuses such columns) and be counted as unsupported.
+	 */
+	@Test
+	public void testVariableLengthIndexStaysOnJava() throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, "varlen", DBTestUtils.SINGLE_STRING, true,
+			false);
+		for (int i = 0; i < 5; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setString(0, "row-" + i);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+
+		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		try {
+			table.indexFieldIterator(0).hasNext();
+			fail("Java refuses variable-length index columns; the kernel path must not hide it");
+		}
+		catch (UnsupportedOperationException expected) {
+			// the same failure the Java iterator produces
+		}
+		assertEquals(1, NativeIndexFieldIterator.unsupportedIterators() - unsupported);
+		assertEquals("the kernel must not have served a variable-length row", servedBefore,
+			NativeIndexFieldIterator.servedRows());
+	}
+
+	/**
+	 * A fresh iterator that starts below its minimum row has nothing behind it: callers
+	 * rely on {@code hasPrevious()} being false there, and on {@code previous()} handing
+	 * out nothing. A range-advancing caller uses exactly that to tell "not started yet"
+	 * from "walked past the first row".
+	 *
+	 * @throws IOException if the iterator fails
+	 */
+	@Test
+	public void testFreshIteratorSitsBeforeItsFirstRow() throws IOException {
+		Table table = newIndexedLongTable("before-first", 4, 2);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		DBFieldIterator it = table.indexFieldIterator(null, null, true, 0);
+		assertFalse("a fresh forward iterator has nothing behind it", it.hasPrevious());
+		assertNull("previous() must not hand out a row before the first one", it.previous());
+		assertTrue("the first row is still ahead", it.hasNext());
+		assertEquals(0L, ((LongField) it.next()).getLongValue());
+	}
+
+	/**
+	 * The mirror case: an iterator that starts above its maximum row has nothing ahead
+	 * of it, and the last row is still behind it.
+	 *
+	 * @throws IOException if the iterator fails
+	 */
+	@Test
+	public void testFreshBackwardIteratorSitsAfterItsLastRow() throws IOException {
+		Table table = newIndexedLongTable("after-last", 4, 2);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		DBFieldIterator it = table.indexFieldIterator(null, null, false, 0);
+		assertFalse("a fresh backward iterator has nothing ahead of it", it.hasNext());
+		assertNull("next() must not hand out a row after the last one", it.next());
+		assertTrue("the last row is still behind", it.hasPrevious());
+		assertEquals(1L, ((LongField) it.previous()).getLongValue());
+	}
+
+	/**
+	 * The address index walks its key ranges by stepping each new range with
+	 * {@code if (it.hasPrevious()) { it.previous(); }} and then reading upward. That
+	 * idiom must not swallow the last row of the range it just entered.
+	 *
+	 * @throws IOException if the iterator fails
+	 */
+	@Test
+	public void testRangeAdvanceIdiomKeepsEveryRow() throws IOException {
+		Table table = newIndexedLongTable("range-advance", 6, 6);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		List<Long> out = new ArrayList<>();
+		for (int range = 0; range < 3; range++) {
+			DBFieldIterator it = table.indexFieldIterator(new LongField(range * 2L),
+				new LongField(range * 2L + 1), true, 0);
+			if (it.hasPrevious()) {
+				it.previous();
+			}
+			while (it.hasNext()) {
+				out.add(((LongField) it.next()).getLongValue());
+			}
+		}
+		assertEquals(6, out.size());
+		for (int i = 0; i < 6; i++) {
+			assertEquals("row " + i, (long) i, (long) out.get(i));
+		}
+	}
+
+	/* ==================== helpers ==================== */
+
+	/**
+	 * Create a long-key table whose one column is indexed, and insert records whose index
+	 * value repeats so that the duplicate collapsing is exercised.
+	 *
+	 * @param name table name
+	 * @param recordCount number of records to insert
+	 * @param distinctValues number of distinct index values to spread over the records
+	 * @return the table, committed
+	 * @throws IOException if the table cannot be created
+	 */
+	private Table newIndexedLongTable(String name, int recordCount, int distinctValues)
+			throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, name, DBTestUtils.SINGLE_LONG, true,
+			false);
+		for (int i = 0; i < recordCount; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setLongValue(0, i % distinctValues);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+		return table;
+	}
+
+	/**
+	 * Create a long-key indexed table with exactly the given index values, one record each.
+	 *
+	 * @param name table name
+	 * @param values index values to insert
+	 * @return the table, committed
+	 * @throws IOException if the table cannot be created
+	 */
+	private Table newIndexedLongTable(String name, long[] values) throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, name, DBTestUtils.SINGLE_LONG, true,
+			false);
+		for (int i = 0; i < values.length; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setLongValue(0, values[i]);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+		return table;
+	}
+
+	private List<Long> rows(Table table) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		return collect(table.indexFieldIterator(0));
+	}
+
+	private List<Long> rowsWithKernel(Table table) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		return collect(table.indexFieldIterator(0));
+	}
+
+	private List<Long> rangeRows(Table table, Field min, Field max) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		return collect(table.indexFieldIterator(min, max, true, 0));
+	}
+
+	private List<Long> rangeRowsWithKernel(Table table, Field min, Field max) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		return collect(table.indexFieldIterator(min, max, true, 0));
+	}
+
+	private List<Long> previousRows(Table table, Field min, Field max) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		return collectPrevious(table.indexFieldIterator(min, max, false, 0));
+	}
+
+	private List<Long> previousRowsWithKernel(Table table, Field min, Field max)
+			throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		return collectPrevious(table.indexFieldIterator(min, max, false, 0));
+	}
+
+	/**
+	 * Drive the iterator up, up, up, down, down, up, down and record every value it hands
+	 * out. The same script runs on both implementations.
+	 *
+	 * @param table indexed table
+	 * @param java true to keep the native path off
+	 * @return the values in the order the script produced them
+	 * @throws IOException if the iterator fails
+	 */
+	private List<Long> mixedRows(Table table, boolean java) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, Boolean.toString(!java));
+		DBFieldIterator it = table.indexFieldIterator(null, null, true, 0);
+		List<Long> out = new ArrayList<>();
+		step(it, out, true);
+		step(it, out, true);
+		step(it, out, true);
+		step(it, out, false);
+		step(it, out, false);
+		step(it, out, true);
+		step(it, out, false);
+		return out;
+	}
+
+	private static void step(DBFieldIterator it, List<Long> out, boolean up) throws IOException {
+		boolean present = up ? it.hasNext() : it.hasPrevious();
+		assertTrue("scripted step must have a row", present);
+		out.add(((LongField) (up ? it.next() : it.previous())).getLongValue());
+	}
+
+	/**
+	 * Walk an index iterator downward. A backward iterator is stepped with
+	 * {@code previous()}, which is how the address index drives it.
+	 *
+	 * @param iterator index field iterator
+	 * @return indexed values in visit order
+	 * @throws IOException if the iterator fails
+	 */
+	private static List<Long> collectPrevious(DBFieldIterator iterator) throws IOException {
+		List<Long> out = new ArrayList<>();
+		while (iterator.hasPrevious()) {
+			out.add(((LongField) iterator.previous()).getLongValue());
+		}
+		return out;
+	}
+	/**
+	 * The index iterator hands out the indexed value of each row, so the comparison is
+	 * on those values in visit order.
+	 *
+	 * @param iterator index field iterator
+	 * @return indexed values in visit order
+	 * @throws IOException if the iterator fails
+	 */
+	private static List<Long> collect(DBFieldIterator iterator) throws IOException {
+		List<Long> out = new ArrayList<>();
+		while (iterator.hasNext()) {
+			out.add(((LongField) iterator.next()).getLongValue());
+		}
+		return out;
+	}
+}

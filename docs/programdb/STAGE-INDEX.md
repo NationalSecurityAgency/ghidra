@@ -46,7 +46,7 @@
 | `LS-1` | **L2 业务切片编号**（片表见 §4.1；DA67 立项） | `MemoryManager`（实为 `MemoryMapDB`）/ `ghidra.program.database.mem`：`MemoryBlockDB` 的块字节平面 + `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks`） | 片设计 `docs/programdb/design/l2-slice-memory.md:1`、`:103-128`；`decision-log.md` DA67 |
 | `LS-2` | L2 业务切片编号 | `Listing` / `program.database.CodeManager`（**提案 2026-12-08；DA87 立项已作废，2026-12-09 DA89**） | `decision-log.md` DA67；排序理由见 §4 第 3 行 |
 | `LS-3` | L2 业务切片编号 | `SymbolTable` / `program.database.SymbolManager`（**提案，2026-12-08，DA81**；范围与前置见片设计 §1/§3） | `decision-log.md` DA81；片设计 `docs/programdb/design/l2-slice-symbol-design.md` |
-| `LS-4` | L2 业务切片编号 | 索引表（`Address Map` + 地址迭代器）与 `FileBytes` 行的迁移（**提案，2026-12-08；未立项**，对应 §4 第 1 行；前置 ①②③④⑤ 于 2026-12-09 `l2/mem` 合并入 master 后均满足，立项与发号待 master 裁决） | 片设计 `docs/programdb/design/l2-slice-index-filebytes.md`；契约条款 `rust-core-boundary-contract.md` §10.1 |
+| `LS-4` | L2 业务切片编号 | 索引表（`Address Map` + 地址迭代器）与 `FileBytes` 行的迁移（**已立项：`DA101`，2026-12-09；`M1` 只读路径 2026-12-10 验收**。本单元格原写「提案，2026-12-08；未立项」且「立项与发号待 master 裁决」，与 §4.1 片表的「已立项（DA101）」自相矛盾，2026-12-10 收口时以 §4.1 为准改正；前置 ①②③④⑤ 均满足，剩余项与「不迁移」清单见片设计 §4.1） | 片设计 `docs/programdb/design/l2-slice-index-filebytes.md`；契约条款 `rust-core-boundary-contract.md` §10.1 |
 | `LS-1-M1` / `LS-1-M2` / `LS-1-M3` | **片内阶段**（只对 LS 片有效；片内文档简写 `M1/M2/M3`） | `M1` = 只读路径 / `M2` = 写路径 / `M3` = 表所有权（待 `UC-C2`）。**片不算完成直到 `M3` 落地**（见 §3 末段） | `docs/programdb/design/l2-slice-memory.md:8`、`:103-128`；`decision-log.md` DA67 |
 | `GR-C1`…`GR-C9` | 证据治理检查项（性能测量治理清单 §2） | C1 测量出处可追溯 / C2 插桩槽名与调用路径归属 / C3 跨配置跨轮不可相加 / C4 体积字节计数不是时间 / C5 分母与单位一致 / C6 热路径内联计时扰动 / C7 单次单对点估计 / C8 子槽闭环与残余不改名 / C9 百分比、上限与替代成本 | `docs/programdb/evidence/PERF-MEASUREMENT-GOVERNANCE-CHECKLIST.md:35`、`:44`、`:53`、`:62`、`:71`、`:80`、`:89`、`:98`、`:107`（原文只写 `C1`…`C9`，`GR-` 前缀由本表定义） |
 | `CC-C0`…`CC-C4` | 消费侧实施阶段（消费迁移方案 §6） | C0 = 窗口方案 P0 定价与键迭代占比 / C1 = P1 只读游标 + 64 KiB 租约窗口 / C2 = P2 批量写 + 叶内合并 / C3 = P3 第一个消费者接入（键模式）/ C4 = 第二个消费者（R3/R4/R5） | `docs/programdb/design/consumer-migration-plan.md:351-357`（表头 `:351`，C0 `:353`、C1 `:354`、C2 `:355`、C3 `:356`、C4 `:357`） |
@@ -128,7 +128,7 @@
 > 已裁定：`MemoryBlockDB` **整体归 §4.1 `LS-1`**（含字节读路径），本行只留「索引表 + `FileBytes` 行的迁移」；
 > 原文其余字句（排序理由、前置、验收口径来源各列）逐字保留。
 >
-> **更新（2026-12-08）**：§4 第 1 行已立为 **`LS-4`**（提案，**未立项**，见 §4.1）。
+> **更新（2026-12-08）**：§4 第 1 行已立为 **`LS-4`**（提案，**未立项**，见 §4.1）。（2026-12-10 追记：`LS-4` 已按 `DA101` 立项、`M1` 只读路径已验收；此句的「未立项」作废，以 §2/§4.1 为准。）
 > 前置 ①（`L2-b` 语义裁决）按 DA66/DA64 已收编为「范围收窄依据」，不再作否决依据；
 > 其要求的「每片语义清单」已按 §3 第 4 条在片设计 `design/l2-slice-index-filebytes.md` §3 现写（字段级）。
 > 前置 ③（契约 L2 条款）已写入 `rust-core-boundary-contract.md` §10.1。
@@ -174,16 +174,21 @@
 **不互替**：`UC-*` 是内核单元（按存储结构切），`LS-*` 是业务切片（按业务域切）。本表只登记编号、范围与当前状态；
 每片的前置与验收口径来源仍写在 §4 主表与该片的片设计文档里。
 
+> **阶段 A 出口评审（2026-12-11）**：`docs/programdb/L2-STAGE-A-EXIT-REVIEW.md`。
+> 结论（待用户追认）＝通过（有条件）：三片 `M3` 有记录且都有「无 JVM 可读」证据，债务已登记，
+> 门禁当场复跑全绿（头部 208=208、内核单测 533、无 JVM 比对 324/11,484+11,495/17+1 行）；
+> 五条未闭项进阶段 B 前复核；评审同时修掉 5 处失真文档（契约 §5 两行、roadmap 阶段 A 行、`decision-log` 编号指针、表注「末三行」）。
+
 | 编号 | 片（业务域） | 范围 | 当前状态 | 出处 / 片设计 |
 |---|---|---|---|---|
 | `LS-1` | **`MemoryManager`**（实为 `MemoryMapDB`）/ `ghidra.program.database.mem` | ① `MemoryBlockDB` 的块字节平面（`getBytes` / `putBytes` / `getByte` / `putByte`）；② `MemoryMapDB` 的地址映射表（`Memory Blocks` / `Sub Memory Blocks` 两张表，含 `MemoryMapDBAdapter` 的块行编解码与地址→字节映射）；③ 子块载体（`Buffer` / `FileBytes` / `Uninitialized` 等）的读写原语 | **已立项；M1 + M1b 已交付（2026-12-07，`l1/mem`）**：M1 = 只读路径 + 开关 + 回退计数；M1b = `FileBytes` 子块读走 original 链（写过的层不路由）。语料闸门实测 **served=61 / nativeBytes=8,566,392 B / 受测读路径覆盖率 100.00 %（nativeBytes ÷ bytesRead）/ fallbackWarnings=0 / 两档 8 块 sha256 零差异**（`docs/programdb/evidence/l1-mem/20261207-filebytes-native-gate/`）；M1c 写路径差分 3 例、M2-lite 双向读回 3 例已合入 master（`c135ceed55` / 合并 `b681987aa8`）；**M3 已完成（2026-12-08，DA79）**：D7 trace（`3f59f73d11`）、记录级差分（`3e3247d064`）、双向读回（`dae1e289aa`）、所有权审计（无第二写者；T2/P 若由 Rust 直写表必须回灌 Java 的 `modCount`）、D1/D2/D5/D6 测试、无 JVM 读库证据（`4bd99a58df`，三张表 324 行与 Java 逐字节相同） | `docs/programdb/design/l2-slice-memory.md`（范围 `:25-43`、阶段 `:103-128`、M2 与探针见 `l2-slice-memory-design.md` §10，**骨架未落地**）；M1b 小节 `l2-slice-memory-design.md:100-133`（含实测 §9.1，`:120-133`）；内核半侧依赖 `UC-C1`（`rust-core-boundary-contract.md:132-133`） |
 | `LS-2` | `Listing` / `program.database.CodeManager` | **已勘定（2026-12-08，2026-12-09 复测）**：`database/code` 33 文件 / 10,502 行（`import db.*` 14 处）、`model/listing` 71 文件 / 11,982 行（`db.*` 0 处）；六张表与行数见片设计 §1.2 | **已立项（2026-12-09，DA90；范围收窄为三张主表 + 两张只读依赖表）**：DA87 的立项曾**作废**（DA89——原范围含 `Comment History`，其索引 backing table `reader=unsupported`）；DA90 裁定 `Comment History` 出片、降为候选 `LS-2b`，收窄后 ① 成立，故立项。只读投影（M1）已在 `l2/code` 落地并验证（片设计 §0；验证证据见 DA90）。②–⑥ 均已满足：条款 §10.2（`l2/code` 分支）、三类清单（§3.1–§3.3 逐行指到文件/行号）、两语料判据、停车与回退。硬限定三条不变：不承诺「无 JVM 可解 listing」、判据只用 `-noanalysis` 基线、首个里程碑只下沉三表记录读写不搬缓存与事件。入口判据：全分析口径 ON 2/8 轮偏离 ⇒ **不可判**，只写失败形态 + 停车 | 片设计 `docs/programdb/design/l2-slice-code.md`（§1 范围/§3 三类清单/§4 判据/§5 停车）；范围证据 `docs/programdb/evidence/l2-code/20261208-scope/`；竞态实验 `docs/programdb/evidence/l2-race/20261208-2028-native/summary.txt`；排序理由见 §4 第 3 行（`l2-planning-assessment.md:242-252`） |
 | `LS-2b` | `Comment History`（自 `LS-2` 切出） | `Comment History` 表（8,348 行 / 7 列，地址键 + `StringDiff` 差分文本）+ 其同名索引 backing table | **候选，未立项（2026-12-09，DA90）**：唯一卡点是索引页 reader 未实现（`key=0x33` backing table `reader=unsupported`）；另该表唯一写入者在 `UserDB` 域，不在 `database/code` 包内 | 片设计 `docs/programdb/design/l2-slice-code.md` §0；表格证据 `docs/programdb/evidence/l2-mem/20261209-n8/{npp-n9,shell32-n1}/tables.txt` |
-| `LS-3` | `SymbolTable` / `program.database.SymbolManager` | `Symbols`（27,044 行/15 字段）、`Label History`（29,313/5）、`Range Map - SCOPE ADDRESSES`（9,037/2）、`Variable Storage`（162/2）、`Equates`（0/2）、`Equate References`（0/4）六张表；`SymbolManager`（含 `DbCache` 身份缓存）/`NamespaceManager`/`VariableStorageManager`/`EquateManager` | **`M1`/`M2` 已完成（2026-12-08，DA82）**：消费者清单 1,201,477 次、稀疏列编码、缓存面、跨引擎读回（五次观测 `Symbols` 摘要相同）、写后读回（两引擎逐字相同）；`M3` 只剩债务记账（原生索引、`C2-b`、`UC-C5` 登记为 `T2` 前置）；无 JVM 读证据工具见 `docs/programdb/tools/verify-nojvm-read.ps1`（DA83） | 片设计 `docs/programdb/design/l2-slice-symbol-design.md`；行数与 `engine` 实测见 `docs/programdb/evidence/l1-tables/20261208-0148-table-report-analysis/`；选片依据 §4 第 2 行 |
-| `LS-4` | **索引表 + `FileBytes` 行**（对应 §4 第 1 行） | `Address Map` 表（V1：`Space Name`/`Segment`/`Deleted`）+ `AddressMapDB` 读路径 + 四个地址迭代器（`AddressIndexKeyIterator`/`AddressIndexPrimaryKeyIterator`/`AddressKeyRecordIterator`/`AddressKeyIterator`）；`File Bytes` 表（V0：`Filename`/`Offset`/`Size`/`Chain Buffer IDs`/`Layered Chain Buffer IDs`）+ `FileBytesAdapterV0` 行编解码。`MemoryBlockDB` 的块字节平面与 `FileBytes` **子块读**不属本片（已由 `LS-1` `M1b` 覆盖） | **已立项（2026-12-10，DA101）**：六条前置全满足 —— ① 由 `LS-4` `M1` 补齐（46/46 索引 backing table `reader=ok`，oracle 34 表 / 90,007 键逐字节一致，证据同库判据见 2026-12-10 补注）；② `gn_table_get_shape`；③ 12 条声明补齐（门禁 206=206）；⑤ 两语料 17/17。当前里程碑 **`M1-Java`**：Java 侧绑定 `gn_table_raw_iter_*`/`gn_table_get_shape`，`AddressIndex*Iterator` 取值流改内核索引流，开关 `-Dghidra.db.nativeL2IndexRow.enabled` 默认关；判据为片设计 §4.1（含第 6 条「证据同库」），停车条件 §5 + DA101 新增一条 | 片设计 `docs/programdb/design/l2-slice-index-filebytes.md`（范围 §1、边界 §2、三类清单 §3、判据 §4、停车条件 §5、前置状态 §6）；契约条款 `rust-core-boundary-contract.md` §10.1；`UC-C1` 的 `AddressMapDB`/索引页已在 Rust（`rust-core-boundary-contract.md:132-133`） |
+| `LS-3` | `SymbolTable` / `program.database.SymbolManager` | `Symbols`（27,044 行/15 字段）、`Label History`（29,313/5）、`Range Map - SCOPE ADDRESSES`（9,037/2）、`Variable Storage`（162/2）、`Equates`（0/2）、`Equate References`（0/4）六张表；`SymbolManager`（含 `DbCache` 身份缓存）/`NamespaceManager`/`VariableStorageManager`/`EquateManager` | **`M1`/`M2` 已完成（2026-12-08，DA82）**：消费者清单 1,201,477 次、稀疏列编码、缓存面、跨引擎读回（五次观测 `Symbols` 摘要相同）、写后读回（两引擎逐字相同）；`M3` 只剩债务记账（2026-12-11 记账完成，`DA111`）（原生索引、`C2-b`、`UC-C5` 登记为 `T2` 前置）；无 JVM 读证据工具见 `docs/programdb/tools/verify-nojvm-read.ps1`（DA83） | 片设计 `docs/programdb/design/l2-slice-symbol-design.md`；行数与 `engine` 实测见 `docs/programdb/evidence/l1-tables/20261208-0148-table-report-analysis/`；选片依据 §4 第 2 行 |
+| `LS-4` | **索引表 + `FileBytes` 行**（对应 §4 第 1 行） | `Address Map` 表（V1：`Space Name`/`Segment`/`Deleted`）+ `AddressMapDB` 读路径 + 四个地址迭代器（`AddressIndexKeyIterator`/`AddressIndexPrimaryKeyIterator`/`AddressKeyRecordIterator`/`AddressKeyIterator`）；`File Bytes` 表（V0：`Filename`/`Offset`/`Size`/`Chain Buffer IDs`/`Layered Chain Buffer IDs`）+ `FileBytesAdapterV0` 行编解码。`MemoryBlockDB` 的块字节平面与 `FileBytes` **子块读**不属本片（已由 `LS-1` `M1b` 覆盖） | **已立项（2026-12-10，DA101）**：六条前置全满足 —— ① 由 `LS-4` `M1` 补齐（46/46 索引 backing table `reader=ok`，oracle 34 表 / 90,007 键逐字节一致，证据同库判据见 2026-12-10 补注）；② `gn_table_get_shape`；③ 12 条声明补齐（门禁 206=206）；⑤ 两语料 17/17。当前里程碑 **`M1-Java`**：Java 侧绑定 `gn_table_raw_iter_*`/`gn_table_get_shape`，`AddressIndex*Iterator` 取值流改内核索引流，开关 `-Dghidra.db.nativeL2IndexRow.enabled` 默认关；`M2` 有界区间与反向起点 2026-12-10 落地（DA104，端到端 −0.68% 属噪声）；写侧 2026-12-11 停车（DA109：一次导入 22 次调用、1 行落盘、`refresh` 零失效、删除零调用；`DA110` 勘误）；`M3` 读侧 2026-12-11 收口（DA110：无 JVM 读出 `ADDRESS MAP` 17 行 / `File Bytes` 1 行与 Java 逐位相同，写留 Java 且仅初始化期；证据 `evidence/ls4-m1/20261211-m3-nojvm/`）；判据为片设计 §4.1（含第 6 条「证据同库」），停车条件 §5 + DA101 新增一条；`M1` 判据 4 2026-12-11 闭合（`DA112`，`evidence/ls4-m1/20261211-criterion4-cache/`） | 片设计 `docs/programdb/design/l2-slice-index-filebytes.md`（范围 §1、边界 §2、三类清单 §3、判据 §4、停车条件 §5、前置状态 §6）；契约条款 `rust-core-boundary-contract.md` §10.1；`UC-C1` 的 `AddressMapDB`/索引页已在 Rust（`rust-core-boundary-contract.md:132-133`） |
 
 > 本表**只给编号与状态，不给任何达标结论**：`LS-1` 现已有落地代码（M1 只读 + M1b `FileBytes` 子块读 + M1c 写路径差分钉住 + M2-lite 双向读回），
-> 五条退出判据全满足（DA79）；四笔债务已登记（`gn_mem_put_into` 未实现、增量镜像未做、`rebuild` 留 Java、字段键表留 Java，见片设计 §11.10），不阻塞阶段 A 出口但必须在阶段 B 之前复核。`LS-2` 2026-12-08 曾以 DA87 立项、2026-12-09 复核作废（DA89：① 未满足），**同日收窄范围后立项（DA90）**；判据脚本 `tools/run-l2-baseline-pair.ps1` 已在 npp/shell32 两语料跑通（后者曾暴露 datatype 记录键编号差异，根因已查明并修复，见 DA86/DA88；修复后两语料六表全 SAME）；`LS-3` 已于 2026-12-08 立为提案（DA81）且 `M1`/`M2` 已完成（DA82），`M3` 只剩债务记账；`LS-4` 于 2026-12-08 立为提案（范围/三类清单/判据/停车条件已写全），2026-12-09 复核：⑤ 已满足、① 未满足（DA89）；2026-12-10 ① 已由 `M1` 补齐，**已立项（DA101）**；「无 JVM 可读」证据已工具化（`dbdump --verify`，DA83）
+> 五条退出判据全满足（DA79）；四笔债务已登记（`gn_mem_put_into` 未实现、增量镜像未做、`rebuild` 留 Java、字段键表留 Java，见片设计 §11.10），不阻塞阶段 A 出口但必须在阶段 B 之前复核。`LS-2` 2026-12-08 曾以 DA87 立项、2026-12-09 复核作废（DA89：① 未满足），**同日收窄范围后立项（DA90）**；`code-M2` 2026-12-11 停放（`DA111`，前置 `UC-C2/C3/C4`）；判据脚本 `tools/run-l2-baseline-pair.ps1` 已在 npp/shell32 两语料跑通（后者曾暴露 datatype 记录键编号差异，根因已查明并修复，见 DA86/DA88；修复后两语料六表全 SAME）；`LS-3` 已于 2026-12-08 立为提案（DA81）且 `M1`/`M2` 已完成（DA82），`M3` 只剩债务记账；`LS-4` 于 2026-12-08 立为提案（范围/三类清单/判据/停车条件已写全），2026-12-09 复核：⑤ 已满足、① 未满足（DA89）；2026-12-10 ① 已由 `M1` 补齐，**已立项（DA101）**；「无 JVM 可读」证据已工具化（`dbdump --verify`，DA83）
 
 > **`LS-4` 状态备注（2026-12-10 立项后；上表状态单元格已随 DA101 更新）**：
 > 上表 `LS-4` 行的「前置第 5 条未满足」与引用列 `rust-core-boundary-contract.md:132-133` 已过时/错位。
@@ -194,6 +199,24 @@
 > 立项须按 §2 引用规则 3 补「范围 + 前置 + 验收口径来源」并记 DA。
 > **2026-12-10**：`LS-4` 已立项（DA101），里程碑 `M1-Java` 开工；本轮只改上表状态单元格与本节，
 > 不改片设计与契约的既有结论。
+> **2026-12-10（第二轮）**：`M1-Java` 实施完成 —— 内核补了原始键反向与区间定位，Java 侧
+> `FieldIndexTable` 在 `ghidra.db.nativeL2IndexRow.enabled` 打开时由内核服务**无界前向索引行流**，
+> 双语料差分 PASS：`notepad++.exe` 65,371 行、`shell32.dll` 327,515 行，`fallback=0`、`mismatch=0`；
+> 判据 1 与判据 5 达成。有界/起点行流与 Java 侧反向遍历留 `M2`（契约 §10.1 第 7/8 条、DA102）。
+> **2026-12-10（第三轮）**：有界区间扫描也由内核服务 —— 内核加 `KeyOrder::Signed`（`0x03`/`0x33` 家族
+> 翻转首字节符号位 = 二补码数值序），Java 侧 `min`/`max` 由 `NativeIndexFieldIterator.bounds` 译成一条字节边界；
+> 门禁复测双语料仍 PASS（行流 65,371 / 327,515 行；地址端点 51,854 / 251,284 行，`fallback=0`、`mismatch=0`）。
+> `D3`（M1 只服务无界扫描）作废；仍留 `M2` 的只剩 Java 反向绑定、`startField` 起点、变长键边界，
+> 以及复合键里主键分量仍需逐分量符号翻转（`D8`）。
+> **2026-12-10（`DA103`）**：收益测量显示 `M1` 端到端 `servedRows=0`，产品收益为零；13.51 s 载体
+> 是 `Symbols#1` 反向扫描。`M2` 第一项改为接线 `backward_start` 并先修 `D8`，变长键边界不做；
+> 开关继续默认关闭。证据 `evidence/ls4-m1/20261210-index-timing/RESULT.md`。
+> **2026-12-10（第四轮，`DA104`）**：`M2` 第一项落地 —— `KeyOrder` 改为逐分量符号感知（`D8` 兑现）；
+> `before=false` 的反向起点由内核服务；`NativeIndexFieldIterator` 复刻 `DBFieldIterator` 的起始端语义
+> （修复了 `AddressIndexKeyIterator` 的 keyRange 推进惯用法导致的 `rows=0`）。
+> 微基准 npp 37 列 OFF 199.607 ms / ON 73.972 ms（2.70×）；端到端 OFF 232.18 s / ON 230.59 s（−0.68%，噪声）；
+> 仍留 Java 的只剩 `startField` 与变长索引。换取方向会重发中间行，本迭代器只应单向消费。
+> 证据 `evidence/ls4-m1/20261210-index-timing/`。
 
 > **更新（DA67 追记）**：上注原句为「`LS-1` 的 M1 骨架没有可达代码路径，行为与提交前逐字节相同（片设计 `docs/programdb/design/l2-slice-memory.md:161`）」。
 > 用户改口径「L2 先摸底，不着急动手」、实施者已回退骨架（`MemoryBlockDB.java` 已 `git checkout --`、`NativeMemoryBackend.java` 已删除），
@@ -263,3 +286,10 @@ L2 各片**并行开发时各占一个 worktree 与一条分支**，不共用工
 master（`D:\prog\github\ghidra`）只留跨片决策文档，不放任何一片的在制品。
 
 > **`l2/code` 合并记录（2026-12-09，DA94 / DA97）**：`l2/code` 先合入 master 的 `DA85`–`DA88` 与 shell32 基线（`DA94`，方向是 master → 分支），分支自有决策经两次改号定为 `DA91`–`DA93`；`shell32.dll` 的 `-noanalysis` 基线已在分支树复跑通过（六表 `SAME`、`verdict=PASS`），证据 `evidence/l2-baseline/20261209-l2code-shell32/`。随后 `l2/code` 整体合入 master（**`DA97`**，合并提交 `5a8f15a87e`），分支两条原 `DA-待定` 发号为 `DA95`/`DA96`；master 上已复跑同一语料基线，六表摘要与分支证据逐行相同（`evidence/l2-baseline/20261209-master-merge-shell32/`）。§4.1 的状态单元格仍只在 master 上改。
+
+> **LS-1 收口（2026-12-11）**：§11.10 四笔债务已全部收口——`gn_mem_put_into` 落地（DA113）、
+> 增量镜像机制就位默认关闭（DA117）、`rebuild` 与字段键表按收益判据停车（DA116/DA115）。
+> 见片设计 §11.11。
+>
+> **LS-1 复核补洞（2026-12-11，DA118）**：镜像记账随开关同关（默认关闭永不跳过、4 单测）、
+> test-table-engine 计数接真（端到端用例真跑 PASSED）、八处 `locateDll` 显式属性优先（根因见 DA118）。

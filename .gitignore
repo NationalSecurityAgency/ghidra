@@ -111,3 +111,9 @@ docs/programdb/evidence/**/corpus/
 
 # agent scratch space (never committed)
 .scratch/
+
+# evidence runs keep the verdict, not the raw logs (regenerable)
+docs/programdb/evidence/**/headless*.txt
+docs/programdb/evidence/**/run.txt
+docs/programdb/evidence/**/rows.txt
+docs/programdb/evidence/**/command.txt

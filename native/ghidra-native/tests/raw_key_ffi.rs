@@ -14,7 +14,7 @@ use ghidra_native::db::ffi_bmgr::{
 use ghidra_native::db::ffi_table::{
     gn_table_close, gn_table_delete, gn_table_get, gn_table_get_statistics, gn_table_has,
     gn_table_iter_close, gn_table_open, gn_table_put, gn_table_raw_iter_next_page,
-    gn_table_raw_iter_open,
+    gn_table_raw_iter_open, gn_table_raw_iter_open_range, gn_table_raw_iter_open_reverse,
 };
 
 /// `lib.rs` keeps the status codes crate-private; the ABI values are stable.
@@ -262,6 +262,247 @@ fn raw_key_iteration_rejects_unknown_types_and_bad_pages() {
     );
 
     assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+}
+
+/// A descending raw iterator scans leaf entries last-to-first, so an index stream
+/// is served without buffering a page.
+#[test]
+fn reverse_raw_iteration_yields_rows_in_descending_key_order() {
+    let bm = open_bmgr();
+    let keys: Vec<Vec<u8>> = [7i64, 8, 9]
+        .iter()
+        .map(|primary| index_field_long_long(*primary))
+        .collect();
+    let root = write_node(bm, |size| fixed_key_leaf(size, 16, &keys));
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x33, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+
+    let mut cursor = 0u64;
+    assert_eq!(
+        gn_table_raw_iter_open_reverse(table, &mut cursor),
+        GN_OK,
+        "raw reverse iterator open failed: {}",
+        last_error()
+    );
+    // The page direction must echo the cursor's own direction, not override it.
+    assert_eq!(
+        raw_page(cursor, 0, 4096).0,
+        GN_E_ILLEGAL_ARG,
+        "an ascending page on a descending cursor must be refused"
+    );
+    let (rc, entries, _, page) = raw_page(cursor, 1, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(entries, 3);
+    let mut expected: Vec<(Vec<u8>, Vec<u8>)> =
+        keys.iter().map(|key| (key.clone(), Vec::new())).collect();
+    expected.reverse();
+    assert_eq!(decode_page(&page, entries), expected);
+    // Exhausted at the first entry, not at a phantom row before it.
+    let (rc, entries, _, _) = raw_page(cursor, 1, 4096);
+    assert_eq!(rc, GN_OK);
+    assert_eq!(entries, 0);
+
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+}
+
+/// Open a range cursor; `flags` 0 means "no bound on that side" and `min`/`max`
+/// must be empty then.
+fn open_range(
+    table: u64,
+    min: &[u8],
+    min_flags: u8,
+    max: &[u8],
+    max_flags: u8,
+    direction: u8,
+) -> (i32, u64) {
+    let mut cursor = 0u64;
+    let rc = gn_table_raw_iter_open_range(
+        table,
+        if min.is_empty() {
+            std::ptr::null()
+        } else {
+            min.as_ptr()
+        },
+        min.len() as i32,
+        min_flags,
+        if max.is_empty() {
+            std::ptr::null()
+        } else {
+            max.as_ptr()
+        },
+        max.len() as i32,
+        max_flags,
+        direction,
+        &mut cursor,
+    );
+    (rc, cursor)
+}
+
+/// `gn_table_raw_iter_open_range` serves a `[min,max]` slice of an index table:
+/// each bound inclusive or exclusive, either direction, and an unsatisfiable or
+/// inverted range opens an iterator whose first page is empty.
+#[test]
+fn raw_range_iteration_honours_bounds_flags_and_direction() {
+    let bm = open_bmgr();
+    let keys: Vec<Vec<u8>> = [10i64, 20, 30]
+        .iter()
+        .map(|primary| index_field_long_long(*primary))
+        .collect();
+    let root = write_node(bm, |size| fixed_key_leaf(size, 16, &keys));
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x33, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+
+    // [20, +inf) ascending.
+    let (rc, cursor) = open_range(table, &keys[1], 1, &[], 0, 0);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(
+        decode_page(&page, entries),
+        vec![(keys[1].clone(), Vec::new()), (keys[2].clone(), Vec::new())]
+    );
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+    // (20, +inf): exclusive lower bound skips the bound row itself.
+    let (rc, cursor) = open_range(table, &keys[1], 2, &[], 0, 0);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(
+        decode_page(&page, entries),
+        vec![(keys[2].clone(), Vec::new())]
+    );
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+    // (-inf, 20] descending: the descending twin needs no buffered page.
+    let (rc, cursor) = open_range(table, &[], 0, &keys[1], 1, 1);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    let (rc, entries, _, page) = raw_page(cursor, 1, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(
+        decode_page(&page, entries),
+        vec![(keys[1].clone(), Vec::new()), (keys[0].clone(), Vec::new())]
+    );
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+    // No key satisfies the range, and an inverted range likewise: open and stop.
+    let high = index_field_long_long(99);
+    let cases: Vec<(Vec<u8>, u8, Vec<u8>, u8)> = vec![
+        (high, 1, Vec::new(), 0),
+        (keys[2].clone(), 1, keys[0].clone(), 1),
+    ];
+    for (min, min_flags, max, max_flags) in cases {
+        let (rc, cursor) = open_range(table, &min, min_flags, &max, max_flags, 0);
+        assert_eq!(rc, GN_OK, "{}", last_error());
+        let (rc, entries, _, _) = raw_page(cursor, 0, 4096);
+        assert_eq!(rc, GN_OK);
+        assert_eq!(entries, 0, "no row may fall outside [{min:?}, {max:?}]");
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    }
+
+    // Argument checks: an unknown flag value and bytes passed under "no bound"
+    // are both refused before a cursor exists, as is an unknown direction.
+    let (rc, cursor) = open_range(table, &keys[0], 3, &[], 0, 0);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG);
+    assert_eq!(cursor, 0);
+    let (rc, cursor) = open_range(table, &keys[0], 0, &[], 0, 0);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG);
+    assert_eq!(cursor, 0);
+    let (rc, cursor) = open_range(table, &[], 0, &[], 0, 2);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG);
+    assert_eq!(cursor, 0);
+
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+}
+
+/// Var-key leaf (type 4): `keys` are already `[valueLen:i32][value][primaryKey]`,
+/// packed from the tail, with `[KeyOff][Ind]` entries from byte 14
+/// (`db/VarKeyRecordNode.java`).
+fn var_key_leaf(size: usize, keys: &[Vec<u8>]) -> Vec<u8> {
+    let mut image = vec![0u8; size];
+    image[0] = 4;
+    image[1] = 4;
+    image[2..6].copy_from_slice(&(keys.len() as u32).to_be_bytes());
+    image[6..10].copy_from_slice(&(-1i32).to_be_bytes());
+    image[10..14].copy_from_slice(&(-1i32).to_be_bytes());
+    let mut cursor = size;
+    for (index, key) in keys.iter().enumerate() {
+        cursor -= key.len();
+        image[cursor..cursor + key.len()].copy_from_slice(key);
+        let entry = 14 + index * 5;
+        image[entry..entry + 4].copy_from_slice(&(cursor as u32).to_be_bytes());
+        image[entry + 4] = 0;
+    }
+    image
+}
+
+/// A variable-width key (0x34) iterates but refuses byte bounds: the kernel orders
+/// key bytes while Java orders `StringField` code units, so a range there would
+/// silently disagree with the caller.
+#[test]
+fn raw_range_refuses_a_variable_width_key() {
+    let bm = open_bmgr();
+    // IndexField(String, Long): the string field's value bytes followed by the
+    // primary key; the node stores `[valueLen][value][primaryKey]`.
+    let pairs: Vec<(&[u8], i64)> = vec![(b"alpha", 10), (b"beta", 20)];
+    let leaf_keys: Vec<Vec<u8>> = pairs
+        .iter()
+        .map(|(text, primary)| {
+            let mut key = (text.len() as i32).to_be_bytes().to_vec();
+            key.extend_from_slice(text);
+            key.extend_from_slice(&primary.to_be_bytes());
+            key
+        })
+        .collect();
+    let expected: Vec<(Vec<u8>, Vec<u8>)> = pairs
+        .iter()
+        .map(|(text, primary)| {
+            let mut value = text.to_vec();
+            value.extend_from_slice(&primary.to_be_bytes());
+            (value, Vec::new())
+        })
+        .collect();
+    let root = write_node(bm, |size| var_key_leaf(size, &leaf_keys));
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+
+    let mut cursor = 0u64;
+    assert_eq!(
+        gn_table_raw_iter_open(table, &mut cursor),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    let decoded = decode_page(&page, entries);
+    assert_eq!(decoded, expected);
+    assert_eq!(gn_table_iter_close(cursor), GN_OK);
+
+    let (rc, cursor) = open_range(table, &leaf_keys[1], 1, &[], 0, 0);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "{}", last_error());
+    assert_eq!(cursor, 0);
+
     assert_eq!(gn_table_close(table), GN_OK);
     assert_eq!(gn_bmgr_close(bm), GN_OK);
 }

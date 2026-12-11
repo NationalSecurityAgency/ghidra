@@ -17,7 +17,10 @@ package db;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.NoSuchElementException;
+
+import ghidra.util.Msg;
 
 /**
  * <code>FieldIndexTable</code> provides a simplified index table whose key is
@@ -131,19 +134,87 @@ public class FieldIndexTable extends IndexTable {
 
 	@Override
 	DBFieldIterator indexIterator() throws IOException {
-		return new IndexFieldIterator();
+		DBFieldIterator nativeIterator = nativeIndexIterator(null, null, null, true);
+		return nativeIterator != null ? nativeIterator : new IndexFieldIterator();
 	}
 
 	@Override
 	DBFieldIterator indexIterator(Field minField, Field maxField, boolean before)
 			throws IOException {
-		return new IndexFieldIterator(minField, maxField, before);
+		DBFieldIterator nativeIterator = nativeIndexIterator(minField, maxField, null, before);
+		return nativeIterator != null ? nativeIterator
+				: new IndexFieldIterator(minField, maxField, before);
 	}
 
 	@Override
 	DBFieldIterator indexIterator(Field minField, Field maxField, Field startField, boolean before)
 			throws IOException {
-		return new IndexFieldIterator(minField, maxField, startField, before);
+		DBFieldIterator nativeIterator = nativeIndexIterator(minField, maxField, startField, before);
+		return nativeIterator != null ? nativeIterator
+				: new IndexFieldIterator(minField, maxField, startField, before);
+	}
+
+	/**
+	 * Build the native index-row iterator for a scan, or null when the caller
+	 * should use the Java B-tree.
+	 * <p>
+	 * The kernel compares a signed key family by value (its first byte is
+	 * sign-flipped before the byte comparison), so a numeric index range is one
+	 * contiguous byte range; a range that crosses zero needs no split. The
+	 * translation of the numeric bounds into that byte range lives in
+	 * {@link NativeIndexFieldIterator#bounds}.
+
+	 * <p>
+	 * Refused forms in M1: a variable-length indexed value (0x34), a start value, and a
+	 * backward start ({@code before=false}). Each is counted, so the gap is visible in
+	 * {@code unsupportedIterators()} instead of hiding behind Java rows.
+	 *
+	 * @param minField minimum index value, or null for the absolute minimum
+	 * @param maxField maximum index value, or null for the absolute maximum
+	 * @param startField value the stream starts at, or null to start at minField
+	 * @param before true to start at startField inclusive, false to start after it
+	 * @return native iterator, or null to fall back to Java
+	 * @throws IOException if the kernel refuses the scan
+	 */
+	private String columnId() {
+		return indexTable.getName() + "#" + indexColumn;
+	}
+
+	private DBFieldIterator nativeIndexIterator(Field minField, Field maxField, Field startField,
+			boolean before) throws IOException {
+		if (!NativeIndexFieldIterator.isEnabled()) {
+			return null;
+		}
+		// A variable-length indexed value (0x34) has no fixed-width key, so the kernel
+		// cannot place a bound on it yet: count it and leave the scan to Java.
+		if (indexKeyType.isVariableLength()) {
+			NativeIndexFieldIterator.recordUnsupported(columnId(), "variable_length");
+			return null;
+		}
+		// A start value is a position, not a bound: it stays on Java.
+		if (startField != null) {
+			NativeIndexFieldIterator.recordUnsupported(columnId(), "start_field");
+			return null;
+		}
+		try {
+			byte[][] range = NativeIndexFieldIterator.bounds(indexKeyType, minField, maxField);
+			byte keyType = indexKeyType.getFieldType();
+			int schemaVersion = indexTable.getSchema().getVersion();
+			int rootBufferId = indexTable.getRootBufferId();
+			NativeIndexFieldIterator.CursorOpener opener = (lower, lowerFlags, upper, upperFlags,
+					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
+						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
+						descending);
+			return new NativeIndexFieldIterator(indexKeyType, opener, range[0], range[1], before);
+		}
+		catch (RuntimeException e) {
+			// The switch is on but the kernel cannot serve this table: count it and let
+			// the Java B-tree answer, exactly as with the switch off.
+			NativeIndexFieldIterator.recordFallback();
+			Msg.warn(this, "native index rows unavailable for " + indexTable.getName() + ": " +
+				e.getMessage());
+			return null;
+		}
 	}
 
 	/**
