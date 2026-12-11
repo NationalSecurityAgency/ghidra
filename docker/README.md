@@ -1,211 +1,432 @@
 # Dockerized Ghidra
 
-## Build
+Build a Docker image from a Ghidra release to run headless analysis, Ghidra Server,
+BSim, or PyGhidra. The image also supports the GUI through X11 forwarding.
 
-From the root directory of your Ghidra release, run the following command.
+## Table of Contents
 
-```
+- [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
+- [Building the Image](#building-the-image)
+- [Container Modes](#container-modes)
+- [Configuration](#configuration)
+- [Usage Examples](#usage-examples)
+- [Docker Compose](#docker-compose)
+- [Troubleshooting](#troubleshooting)
+
+## Prerequisites
+
+- Docker installed and running. Check with `docker --version` and `docker info`.
+- A **built Ghidra release**, including `ghidraRun` and `Ghidra/application.properties`.
+  The Dockerfile expects a release layout; it does not build Ghidra from this source checkout.
+- Network access to download base images and dependencies during the build.
+- Sufficient disk space and memory for the image build and your analysis workload.
+- Docker Compose, if using the [Compose example](#docker-compose).
+
+The shell examples below use Bash-compatible syntax. Replace `/path/to/...` with
+absolute host paths and `<tag>` with the tag produced by the build script.
+
+## Quick Start
+
+From the root of your **Ghidra release directory**, build the image:
+
+```bash
 ./docker/build-docker-image.sh
 ```
 
-This will build the ghidra docker image with a tag corresponding to the release version of Ghidra.
+Create a host directory for projects, and ensure the container's user can write to
+it (see [Volume Permissions](#volume-permissions)). Then import and analyze a binary:
 
+```bash
+mkdir -p /path/to/projects
 
-## The MODE environment variable
-
-The Ghidra Docker Container supports the following `MODE`'s of execution:
-- gui
-- headless
-- ghidra-server
-- bsim
-- bsim-server
-- pyghidra
-
-The `MODE` environment variable designates which entrypoint of Ghidra to execute. 
-
-The `entrypoint.sh` script is executed upon container startup.
-
-## Configuring a Container
-
-Configuration of a container is done just as any other docker container would be configured. 
-Volumes can be mounted, environment variables can be set, ports can be mapped from container to the host, and so on.
-Configuration steps vary a lot based on what MODE the container is started with.
-
-The base directory for Ghidra within the container is located at `/ghidra`. 
-All of ghidra's default locations for files, configs, etc., are the same within that.
-Ghidra is run as the user `ghidra` within the container, with uid `1001` and guid `1001`. 
-
-The `ghidra` user only has permissions to the following directories inside the container:
-- `/ghidra`
-- `/home/ghidra`
-
-
-When a container does not receive any arguments passed to it with the `docker run` command,
-the corresponding Command Line Interface (CLI) for the `MODE` executed will display it's usage statement.
-
-### Mapping Local Volumes to a Container
-
-Volumes within the container may run into permission issues if the volumes are not accessible by users in the group id `1001`.
-
-The default uid and guid for the container is `1001:1001`. Volumes that get mapped to the container should be accessible by this uid/guid.
-
-Adding the host machine's user to the group `1001` on the host helps manage volumes that will be used in the container.
-This can easily be done by executing `sudo usermod -aG 1001 <user>` on Linux.
-
-### Example of Headless Mode
-
-```
-docker run \
+docker run --rm \
     --env MODE=headless \
-    --rm \
-    --volume /path/to/myproject:/home/ghidra/myproject \
-    --volume /path/to/mybinary:/home/ghidra/mybinary \
-    ghidra/ghidra:<version> \
-    /home/ghidra/myproject programFolder -import /home/ghidra/mybinary
+    --volume /path/to/projects:/home/ghidra/projects \
+    --volume /path/to/binary:/home/ghidra/binary:ro \
+    ghidra/ghidra:<tag> \
+    /home/ghidra/projects demo -import /home/ghidra/binary
 ```
 
-Breaking this down line by line:
-- `docker run` is going to start a docker container using the image `ghidra/ghidra<:<version>`
-- `--env MODE=headless` configures the environment variable `MODE` within the container to be the value `headless`
-- `--rm` removes the container after the command is complete
-- `--volume /path/to/myproject:/home/ghidra/myproject` mounts the local volume 
-	`/path/to/myproject` on the host to `/home/ghidra/myproject` within the container
-- `--volume /path/to/mybinary:/home/ghidra/mybinary` mounts the local volume 
-	`/path/to/mybinary` on the host to `/home/ghidra/mybinary` within the container
-- `ghidra/ghidra:<version>` is the full reference for the docker image, where `ghidra/ghidra` is the group and name of the image, and `<version>` is the tag.
-- `/home/ghidra/myproject programFolder -import /home/ghidra/mybinary` are arguments being passed to Ghidra's headless analyzer's command line interface
+This creates a project named `demo` in the mounted project directory. `--rm`
+removes the container when analysis finishes; the project remains on the host.
+The binary mount is read-only because the analyzer only needs to read its input.
 
-Passing no arguments will result in the usage of the headless analyzer being displayed. 
+## Building the Image
 
-`/path/to/myproject` on the host must be accessible to guid `1001` with `rwx` permissions.
+The build script reads `application.version` and `application.release.name` from
+`Ghidra/application.properties` and tags the image as
+`ghidra/ghidra:<version>_<release>`. Use the full tag printed by the script in the
+examples below. Build output is also saved to `docker/docker.log`.
 
-### Example of Gui Mode
+To build manually, run this from the release root, substituting the desired tag:
 
-Running Ghidra's Graphical User Interface (GUI) in the docker container is not a recommended method for running Ghidra.
-GUI's are not a typical use case for dockerized applications.
-
+```bash
+docker build -f docker/Dockerfile -t ghidra/ghidra:<tag> .
 ```
-docker run \
+
+The Dockerfile has three stages:
+
+| Stage | Purpose |
+| --- | --- |
+| `base` | Alpine Linux with Java, Python, and shared dependencies |
+| `build` | Copies the release, builds PostgreSQL for BSim, and installs PyGhidra in `/ghidra/venv` |
+| `runtime` | Adds runtime dependencies and copies the prepared installation, owned by `ghidra` |
+
+Confirm the image is available before running it:
+
+```bash
+docker image inspect ghidra/ghidra:<tag>
+```
+
+## Container Modes
+
+The container runs [entrypoint.sh](entrypoint.sh) at startup. Set `MODE` to select
+which component runs. Arguments after the image name are forwarded to that
+component, except for `ghidra-server`, which starts `ghidraSvr console` directly.
+
+| `MODE` | Component | Typical Use |
+| --- | --- | --- |
+| `gui` (default) | Ghidra GUI | Interactive analysis through X11 |
+| `headless` | Headless analyzer | Batch analysis and automation |
+| `ghidra-server` | Ghidra Server | Shared project repositories |
+| `bsim` | BSim CLI | Signature generation and database operations |
+| `bsim-server` | `bsim_ctl start` | Starting an initialized BSim PostgreSQL server |
+| `pyghidra` | PyGhidra launcher | Python 3 scripts and GUI access |
+
+For headless analyzer or BSim CLI usage, run without arguments:
+
+```bash
+docker run --rm --env MODE=headless ghidra/ghidra:<tag>
+docker run --rm --env MODE=bsim ghidra/ghidra:<tag>
+```
+
+## Configuration
+
+### Container Paths and User
+
+The installation and working directory are `/ghidra`. Ghidra runs as the
+non-root user `ghidra`, with UID/GID `1001:1001` and home directory `/home/ghidra`.
+The installation and home directory are owned by this user.
+
+Mount projects, inputs, and scripts into the container explicitly. Files written
+only to the container's writable layer are lost when that container is removed.
+Persist server repositories and BSim data in volumes as well.
+
+### Volume Permissions
+
+Bind mounts retain host filesystem permissions. The container's UID `1001` or
+GID `1001` must have read access to inputs, read and search access to mounted
+directories, and write access to project and server data directories.
+
+On Linux, one approach for a dedicated project directory is:
+
+```bash
+sudo chgrp -R 1001 /path/to/projects
+sudo chmod -R g+rwX /path/to/projects
+sudo chmod g+s /path/to/projects
+```
+
+The group must exist on the host if you also want to add your host user to it.
+Adding your user to that group alone does not grant the container access to
+host files; the files themselves need suitable ownership and permissions.
+
+With Docker Desktop, make sure the host paths are shared with Docker and verify
+that the container can access them. Host permission behavior varies by platform.
+Create bind-mount source files and directories before starting containers,
+especially configuration files: a missing source path with `--volume` can be
+created as a directory.
+
+### Environment Variables
+
+These settings are interpreted by the Docker entrypoint:
+
+| Variable | Default | Scope |
+| --- | --- | --- |
+| `MODE` | `gui` | Selects the component to run |
+| `MAXMEM` | `2G` | Maximum Java heap for `gui`, `headless`, `bsim`, and the `bsim-server` Java control process |
+| `LAUNCH_MODE` | `fg` | Java launch mode for `headless`, `bsim`, and `bsim-server`; keep foreground mode for normal container use |
+| `DEBUG_ADDRESS` | `127.0.0.1:13002` | Java debugger address for `headless` when a debug launch mode is selected |
+| `VMARG_LIST` | Varies by mode | JVM arguments for `headless`, `bsim`, `bsim-server`, and `pyghidra` |
+| `DISPLAY` | Unset | Host X11 display for GUI modes |
+
+Setting `VMARG_LIST` replaces that mode's default arguments. Preserve any defaults
+your workload needs; see [entrypoint.sh](entrypoint.sh) for their exact values.
+For PyGhidra, JVM arguments are passed through its Python launcher.
+
+`MAXMEM` does not configure PyGhidra or Ghidra Server. For PyGhidra, use
+`--env VMARG_LIST="-Xmx4G"`. Configure Ghidra Server's heap through
+`wrapper.java.maxmemory` in `server.conf`. The BSim PostgreSQL process has its own
+memory settings, separate from the Java control process.
+
+For headless analysis, for example, add these options before the image name:
+
+```bash
+--memory=6g --env MAXMEM=4G
+```
+
+Leave memory available beyond the Java heap for native processes and other
+container overhead. Allocate sufficient memory to Docker Desktop as well.
+
+### Networking
+
+| Service | Default Container Ports |
+| --- | --- |
+| Ghidra Server | TCP `13100`, `13101`, `13102` |
+| BSim PostgreSQL | TCP `5432` |
+
+Publish only the ports clients need. Ghidra Server's published host and container
+ports must match. To change its ports, change the base port using `-p<port>` in
+`server.conf`, and publish the matching three-port range.
+
+Containers on the same user-defined Docker network can address each other by
+container name. In a container, `localhost` refers to that container itself.
+
+## Usage Examples
+
+### Headless Analysis with a Script
+
+Mount scripts read-only and use `-scriptPath` and `-postScript` to run a script
+after importing and analyzing a binary:
+
+```bash
+docker run --rm \
+    --env MODE=headless \
+    --env MAXMEM=4G \
+    --volume /path/to/projects:/home/ghidra/projects \
+    --volume /path/to/binary:/home/ghidra/binary:ro \
+    --volume /path/to/scripts:/home/ghidra/scripts:ro \
+    ghidra/ghidra:<tag> \
+    /home/ghidra/projects demo \
+    -import /home/ghidra/binary \
+    -scriptPath /home/ghidra/scripts \
+    -postScript MyScript.java
+```
+
+If a script produces output files, mount a writable output directory too. When
+running analyses in parallel, use separate projects to avoid project lock conflicts.
+
+### GUI Mode
+
+Running the GUI natively is recommended. Containerized GUI access requires an
+X11 server and host-specific display authentication setup.
+
+The following example is for a Linux host with X11, host networking, and an
+Xauthority file at `$HOME/.Xauthority`:
+
+```bash
+docker run --rm -it \
     --env MODE=gui \
-    -it \
-    --rm \
-    --net host \
+    --network host \
     --env DISPLAY \
-    --volume "$HOME/.Xauthority:/home/ghidra/.Xauthority" \
-    ghidra/ghidra:<version>
+    --volume "$HOME/.Xauthority:/home/ghidra/.Xauthority:ro" \
+    --volume /path/to/projects:/home/ghidra/projects \
+    --volume /path/to/binaries:/home/ghidra/binaries:ro \
+    ghidra/ghidra:<tag>
 ```
 
-In this mode, the container relies on X11 forwarding to display the GUI. Configuration of X11 can vary, but in this case,
-the host's Xauthority file is mounted into the container, the container is configured to use the host's network, and the DISPLAY
-environment variable is passed to the container. This enables forwarding the GUI back to the host machine's display. Volumes 
-containing binaries would still need to be mounted to the container as well as volumes for ghidra projects. 
+`DISPLAY` must be set on the host, and the mounted Xauthority file must contain
+valid credentials for that display and be readable by the container's user.
+If your session uses another Xauthority path, mount that file instead. macOS,
+Windows, and Wayland sessions may require a different X11 setup.
 
-The host's `.Xauthority` file must have appropriate permissions - assigned the group`:1001` with `rw` group permissions.
+### Ghidra Server
 
+Start with a copy of the release's `server/server.conf`. Adjust its authentication,
+keystore, repository directory, and network settings for your deployment. Keep
+`ghidra.repositories.dir` pointed at `/ghidra/repositories` (the default
+`./repositories` resolves there).
 
-### Example of Ghidra Server Mode
-
-```
-docker run \
+```bash
+docker run -d \
+    --name ghidra-server \
     --env MODE=ghidra-server \
-    --rm \
-    -it \
-    --volume /path/to/my/repositories:/ghidra/repositories \
-    --volume /path/to/my/configs/server.conf:/ghidra/server/server.conf \
+    --restart unless-stopped \
+    --volume /path/to/repositories:/ghidra/repositories \
+    --volume /path/to/server.conf:/ghidra/server/server.conf:ro \
     -p 13100:13100 \
     -p 13101:13101 \
     -p 13102:13102 \
-    ghidra/ghidra:<version>
+    ghidra/ghidra:<tag>
 ```
 
-Volumes would need to be mounted to the server container to save the repositories, users, and also to configure the server as well.
+Mount any keystore or other files referenced by your configuration as well.
+The repository volume persists both repositories and server user data.
 
-To utilize svrAdmin, exec into the running ghidra server container (`docker exec -it <container-id> bash`) for a bash shell in the container. 
-After exec'ing into the container, administration and management of the Ghidra server is the same as outside of a containerized environment.
+Use the server administration tool inside the running container:
 
-To stop the container, execute the command `docker stop <container-id>`.
-
-NOTE: ports you map from the host to the docker container must match. You can change the default base server port (i.e. `13100`) in the `server.conf` file using the `-p<port>` option.
-
-## Example of BSIM Server Mode
-
+```bash
+docker exec -it ghidra-server /ghidra/server/svrAdmin
 ```
-docker run \
+
+For configuration and administration details, consult the
+[Ghidra Server README](../Ghidra/RuntimeScripts/server/svrREADME.md), also included
+in your Ghidra release's `server` directory.
+
+### BSim Server
+
+`MODE=bsim-server` runs `bsim_ctl start`, so its data directory must already be
+initialized. To initialize a new data directory, override the entrypoint and
+invoke `bsim_ctl init` with your chosen authentication options:
+
+```bash
+docker run --rm -it \
+    --volume /path/to/bsim_datadir:/ghidra/bsim_datadir \
+    --entrypoint /ghidra/support/bsim_ctl \
+    ghidra/ghidra:<tag> \
+    init /ghidra/bsim_datadir --auth password
+```
+
+This creates a local-only server configuration. For access from the host or other
+containers, supply a server keystore with `--keystore` during initialization or
+configuration, and mount the required certificate files. Publishing a port alone
+does not enable remote connections. See the release's BSim documentation for
+keystore creation and authentication setup.
+
+Start the initialized server using the same data volume:
+
+```bash
+docker run -d \
+    --name bsim-server \
     --env MODE=bsim-server \
-    --rm \
-    -it \
-    --volume /path/to/my/datadir:/ghidra/bsim_datadir \
+    --restart unless-stopped \
+    --volume /path/to/bsim_datadir:/ghidra/bsim_datadir \
     -p 5432:5432 \
-    ghidra/ghidra:<version> \
+    ghidra/ghidra:<tag> \
     /ghidra/bsim_datadir
 ```
 
-`/ghidra/bsim_datadir` is the directory used to store bsim's data in the container. Other directories could be used on the container,
-but make sure that the folder on the host machine has appropriate permissions, assigned the group `:1001`.
+The data directory must have permissions suitable for PostgreSQL, including
+ownership by the container user. For administration, open a shell and use
+`/ghidra/support/bsim_ctl`:
 
-This example simply starts a bsim server. Configuring the bsim server and populating it with data 
-could be done post start within the container in a similar way that ghidra server administration is done.
-An administrator would have to exec into the running bsim server container (`docker exec -it <container-id> bash`), 
-and after exec'ing into the container, administration and management of the Bsim server is the same as outside of a containerized environment.
-
-To stop the container, execute the command `docker stop <container-id>`.
-
-## Example of BSIM CLI Mode
-```
-docker run \
-		--env MODE=bsim \
-		--rm \
-		 -it \
-		 ghidra/ghidra:<version> \
-		 generatesigs ghidra://ghidrasvr/demo /home/ghidra \
-			 --bsim postgresql://bsimsvr/demo \
-			 --commit --overwrite \
-			 --user ghidra
+```bash
+docker exec -it bsim-server bash
 ```
 
-In this example, the bsim CLI is used to connect to a ghidra server hosted on `ghidrasvr`, 
-generate signatures for the `demo` repository in that ghidra server and save them to `/home/ghidra`. 
-and then commit the signatures to the BSIM server hosted on `bsimsvr` in the `demo` database.
+### BSim CLI
 
+This example generates signatures from the `demo` repository on `ghidrasvr` and
+commits them to the existing `demo` BSim database on `bsimsvr`:
 
-## Example of Pyghidra Gui Mode
-
-Running Ghidra's Graphical User Interface (GUI) in the docker container is not a recommended method for running Ghidra.
-GUI's are not a typical use case for dockerized applications.
-
+```bash
+docker run --rm -it \
+    --env MODE=bsim \
+    --volume /path/to/signatures:/home/ghidra/signatures \
+    ghidra/ghidra:<tag> \
+    generatesigs ghidra://ghidrasvr/demo /home/ghidra/signatures \
+    --bsim postgresql://bsimsvr/demo \
+    --commit --overwrite \
+    --user ghidra
 ```
-docker run \
+
+Both hostnames must be reachable from the container, and authentication must be
+configured for both services. If the servers are containers, attach this client
+to their Docker network and use their service names. The signature mount preserves
+output after the client exits. `--overwrite` replaces existing signature files.
+
+### PyGhidra Headless Mode
+
+Use `-H` to run the headless analyzer with Python 3 scripting support:
+
+```bash
+docker run --rm \
     --env MODE=pyghidra \
-    -it \
-    --rm \
-    --net host \
+    --env VMARG_LIST="-Xmx4G" \
+    --volume /path/to/projects:/home/ghidra/projects \
+    --volume /path/to/binary:/home/ghidra/binary:ro \
+    --volume /path/to/scripts:/home/ghidra/scripts:ro \
+    ghidra/ghidra:<tag> -H \
+    /home/ghidra/projects demo \
+    -import /home/ghidra/binary \
+    -scriptPath /home/ghidra/scripts \
+    -postScript my_script.py
+```
+
+The image includes PyGhidra in `/ghidra/venv`. Install any additional Python
+packages your scripts require in a derived image.
+
+### PyGhidra GUI Mode
+
+Use the same X11 setup described in [GUI Mode](#gui-mode), with `MODE=pyghidra`
+and `--console` to keep the launcher in the foreground:
+
+```bash
+docker run --rm -it \
+    --env MODE=pyghidra \
+    --network host \
     --env DISPLAY \
-    --volume="$HOME/.Xauthority:/home/ghidra/.Xauthority:rw" \
-    ghidra/ghidra:<version> -c
+    --volume "$HOME/.Xauthority:/home/ghidra/.Xauthority:ro" \
+    --volume /path/to/projects:/home/ghidra/projects \
+    ghidra/ghidra:<tag> --console
 ```
-In this mode, the container relies on X11 forwarding to display the GUI. Configuration of X11 can vary, but in this case,
-the host's Xauthority file is mounted into the container, the container is configured to use the host's network, and the DISPLAY
-environment variable is passed to the container. This enables forwarding the GUI back to the host machine's display. Volumes 
-containing binaries would still need to be mounted to the container as well as volumes for ghidra projects. 
 
-The host's `.Xauthority` file must have appropriate permissions - owned by `:1001` with `rw` group permissions.
+## Docker Compose
 
+For a persistent Ghidra Server, create `compose.yaml` with the following content.
+Replace `<tag>`, create `repositories`, and prepare `server.conf` beside the
+Compose file as described in [Ghidra Server](#ghidra-server).
 
-## Example of Pyghidra Headless Mode
-
+```yaml
+services:
+  ghidra-server:
+    image: ghidra/ghidra:<tag>
+    environment:
+      MODE: ghidra-server
+    volumes:
+      - ./repositories:/ghidra/repositories
+      - ./server.conf:/ghidra/server/server.conf:ro
+    ports:
+      - "13100:13100"
+      - "13101:13101"
+      - "13102:13102"
+    restart: unless-stopped
 ```
-docker run \
-    --env MODE=pyghidra \
-    --rm \
-    --volume /path/to/myproject:/myproject \
-    --volume /path/to/mybinary:/mybinary \
-    ghidra/ghidra:<version> -H \
-    /myproject programFolder -import /mybinary
+
+Manage the service from the directory containing `compose.yaml`:
+
+```bash
+docker compose up -d
+docker compose logs -f
+docker compose exec ghidra-server /ghidra/server/svrAdmin
+docker compose down
 ```
-Passing no arguments to the pyghidra headless analyzer will result in the help menu being displayed, just like the headless analyzer.
 
-This use case is very similar to the headless mode's example with the added benefit of being able to utilize python3 for Ghidra Scripts.
+The bind-mounted repository directory remains after `docker compose down`.
 
-Again, in this example, appropriate permissions and group assignment for `/path/to/myproject` and `/path/to/mybinary` are necessary 
-in order to not run into permissions issues.
+## Troubleshooting
 
+| Symptom | What to Check |
+| --- | --- |
+| Build script rejects the directory | Use a built release containing `ghidraRun` and `Ghidra/application.properties` |
+| Build fails | Read `docker/docker.log` and confirm Docker can download dependencies |
+| Image is not found | Use the exact local tag printed by the build script; verify with `docker image inspect` |
+| Permission denied | Check host ownership, directory search permissions, and access for UID/GID `1001:1001` |
+| Container exits immediately | Check `MODE`, required arguments, and `docker logs <container-name>`; headless usage with no arguments exits normally |
+| Java heap exhaustion | Increase `MAXMEM` for supported modes, or use the mode-specific memory setting described above |
+| Container is killed | Check Docker's memory allocation and `docker inspect <container-name>` for `OOMKilled`; allow memory beyond the Java heap |
+| GUI does not appear | Check the X11 server, `DISPLAY`, and Xauthority credentials and permissions |
+| Port is already in use | Stop the conflicting service or change the service configuration and published ports together; Ghidra Server requires matching ports |
+| BSim cannot start | Initialize the data directory first and check ownership and PostgreSQL logs |
+| BSim cannot be reached remotely | Check keystore/authentication configuration and listening interfaces, in addition to port publication |
+
+For a running server, view logs or open a shell:
+
+```bash
+docker logs -f <container-name>
+docker exec -it <container-name> bash
+```
+
+To inspect the image without starting a Ghidra component:
+
+```bash
+docker run --rm -it --entrypoint /bin/bash ghidra/ghidra:<tag>
+```
+
+For servers started with the `docker run` examples, stop and remove the container
+when it is no longer needed. Bind-mounted data remains on the host:
+
+```bash
+docker stop <container-name>
+docker rm <container-name>
+```
