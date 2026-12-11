@@ -3945,3 +3945,51 @@ M3-5 另与契约 §10.1-4 冲突，待 owner 裁决。〕
 - M3-5/6/7 不开工、不写占位；本文只登记事实与选项，不改设计口径，裁决后另立 DA 落实。
 - code 片完成度按「**除本条（M3-5 及其连带的 M3-6/7 mem 前置）外已完成**」表述；不得宣称
   code 片完成。
+〔裁决（DA123）：M3-5 取消出片（选项 B），M3-6 走只读投影路线（选项 C），见 DA123。〕
+
+## DA123 `l2/code`：M3-5 地址键裁决取消出片（B）+ M3-6 只读投影路线（C）（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`l2/code`（合并 master `b8ff7592` 后接续；mem 片 DA113–DA118 已入 canonical log，
+本分支四条顺次改为 DA119–DA122）　**状态**：已落库。落实 DA122 三选项中的 **B+C 组合**：
+M3-5 正式取消、移出本片（不计未完成）；M3-6 按 C 路线定义投影坐标并继续实施；M3-7 的降级细则另见 DA124。
+
+### 一、前置事实更新（DA122 之后的变化）
+
+- mem 片已合入 master（尖端 `b8ff7592`，含 T1 `gn_mem_put_into`、T2 `gn_table_mod_count`/`view_epoch`
+  回灌、T5 增量镜像默认关，DA113–DA118）；其收口范围从未包含 `gn_mem_key_*`，仓库内无该符号。
+  继续等待不会产生键编码交付——B 由「建议」变为必然项，A（放开键算术入内核）须重开已收口分片，排除。
+- `l2/code` 已合并 master（`7d69664982`）：双侧自动合并无损（`NativeTableStorage` 的 rowCodec 分发与
+  mem 的 `kernelModCount` 双比并存，唯一 `DBRecordCodec.decode` 兜底仍恰 1 处）；头文件 221=221；
+  `verify-code-m1.ps1` 15/15 PASS；Rust 全量 591 passed / 0 failed（合并后复跑）。
+
+### 二、裁决一（B）：M3-5 取消出片
+
+- 地址键算术继续且唯一由 Java `AddressMapDB` 实现；契约 §10.1-4 **不修订**，不建 `gn_mem_key_*`。
+- M3-5 不再计入 code 片未完成项；接口规格 `design/l2-code-m3-mem-interface.md` §1 作废（保留备查），
+  §2/§3 按本条与 DA124 修订后继续有效。
+- 代价登记：Rust 侧只见不透明 long 键，无法自证 `key → address`；与 mem 共享同一份 `AddressMap`
+  映射这一现状保留。将来若需键内核化，另立独立切片走 A 路线，不回填本片。
+
+### 三、裁决二（C）：M3-6 投影坐标定义
+
+mem 已收口，投影 ABI 由 code 片在统一 cdylib 的 `ffi_mem` 模块代为交付（属 C 路线的 mem 侧义务，
+不再假定 mem 侧另有排期）：
+
+- `gn_mem_initialized_iter` 返回**已初始化区间**，每项 `{key_lo: i64, key_hi: i64（不含）, space_id: u32,
+  off_lo: u64, off_hi: u64（不含）, perm: u8, block_id: u32}`，按 `key_lo` 升序。
+- 键区间由 Java 在 block 镜像推送（attach/reload）时以唯一实现（`AddressMapDB.encodeAddress`）算好
+  随 span 附带；内核只排序/比较 long，不复制任何键算术——A 路线禁止的能力不借道引入。
+  `space_id/off_*` 供 Java 侧重构地址与日志，不参与内核比较。
+- `gn_mem_initialized_generation` 随 attach/reload/detach 递增（模式同 T2 的 `view_epoch`）。
+- 门禁（M3-6 实施时）：投影区间与 Java `Memory` 初始化地址集逐段相等；内核归并序列与 Java
+  `CodeUnitRecordIterator` 的 `(address, kind)` 序列逐条相等；完成后复跑 M3-10 交叉打开矩阵。
+
+### 四、裁决三（原则）：M3-7 不建写事件订阅面
+
+`memoryChanged` 回调入口按契约留 Java（细则与证据见 DA124）；table 平面写新鲜度由 T2 的
+`view_epoch`/`gn_table_mod_count` + DA106 事务边界重绑保证，不新建 `gn_mem_subscribe_writes`。
+
+### 五、不改变什么
+
+五表行编解码所有权、唯一写路径（`gn_table_put`）、`gn_code_*_put/delete=0`、两个默认关开关、
+六表 schema 与 `.gbf` 字节布局均不变；M3-6/7 完成前仍不得宣称 code 片完成。

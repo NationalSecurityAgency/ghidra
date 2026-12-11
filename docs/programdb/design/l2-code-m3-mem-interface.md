@@ -6,7 +6,11 @@
 本文只定义「mem 交付什么 → code 侧调用什么 → 怎么算通过」。当前无 mem 交付、无 mem 计划，
 本片不开工；M3-5 另有契约冲突，见 §0。
 
-## 0. 前置事实（2026-12-11 核对）
+## 0. 前置事实（2026-12-11 核对；2026-12-11 后续更新见 DA123）
+
+> **后续（DA123）**：M3-5 已裁决取消出片（选项 B，§1 作废）；mem 片已合入 master（DA113–DA118）
+> 且从未计划 `gn_mem_key_*`。M3-6 改走 C 路线：投影由 code 片在 `ffi_mem` 代为交付，键区间由
+> Java 镜像推送附带、内核不做键算术（§2.2 已修订）。M3-7 按 DA124 收口为「回调入口留 Java」。
 
 - `LS-1`（mem）的 M3 已于 2026-12-08 按 DA79 收口；`l2-slice-memory.md:97` 原「M3 未开工」
   是过时表述（已更正），不能作为阻塞依据。
@@ -22,7 +26,7 @@ M3-6/M3-7 的阻塞是事实（无 mem 交付或计划），但原因不再是�
 
 ---
 
-## 1. M3-5 地址键编码所有权
+## 1. M3-5 地址键编码所有权【已作废（DA123 选项 B），保留备查，不实施】
 
 ### 1.1 现状与缺口
 
@@ -71,7 +75,7 @@ Rust 解码只拿到 long，无法自证键的语义；`code` 侧因此保留了
 
 | 能力 | 形态 | 说明 |
 |---|---|---|
-| 已初始化地址集投影 | `gn_mem_initialized_iter(handle, out_ranges[], cap, out_n, resume: *u64)` | 按地址升序；每项 `{start: u64, end: u64, perm: u8, block: u32}`；`end` 不含 |
+| 已初始化地址集投影 | `gn_mem_initialized_iter(handle, out_ranges[], cap, out_n, resume: *u64)` | 按 `key_lo` 升序；每项 `{key_lo: i64, key_hi: i64（不含）, space_id: u32, off_lo: u64, off_hi: u64（不含）, perm: u8, block_id: u32}`。**键区间由 Java 在镜像推送时以 `AddressMapDB.encodeAddress` 算好附带，内核只排序/比较、绝不做键算术**（DA123 裁决二） |
 | 地址集代次 | `gn_mem_initialized_generation(handle, out_gen: *u64)` | 写内存/改块后递增，供游标失效判断 |
 
 ### 2.3 code 侧将改什么

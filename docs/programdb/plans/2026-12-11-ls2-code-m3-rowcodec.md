@@ -40,15 +40,15 @@ M3 与 M2 的区别（DA105 §六已点名）：M2 是「写路径」，已经�
 | M3-3a | `Comments` 行编解码（5×String） | 本批实施 | 同上 |
 | M3-3b | `Comments` 写路径 + 注释历史边界 | 本批实施（历史边界留 Java） | `CommentHistory` 属 `LS-2b`，本批只证明注释表本身 |
 | M3-4 | `Prototypes`/`ContextTable` 行所有权 + 键分配 | **完成**（DA120） | 行编解码归内核（ABI 34=34）；键分配按裁定留 `Table.getKey()`，用例 + `rowcodec-key-allocation-single`；证据 `evidence/l2-code/20261211-code-m3-4/` |
-| M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **阻塞 / 待裁决**（DA122） | LS-1 M3 已于 2026-12-08 按 DA79 收口；当前无 mem 地址集投影/键编码交付或计划，且与契约 §10.1-4「地址键算术留 Java」冲突 |
-| M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **阻塞** | mem 无已初始化地址集投影（`gn_mem_initialized_*`）交付或计划；另有 mem↔code 循环依赖（设计 §7.2） |
+| M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **已取消出片**（DA123 选项 B） | 地址键算术留 Java、§10.1-4 不修订、不建 `gn_mem_key_*`；不计入未完成项 |
+| M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **阻塞**（DA123 C 路线待交付） | 投影 `gn_mem_initialized_*` 由 code 片在 `ffi_mem` 代交付（键区间 Java 附带、内核不做键算术）；另有 mem↔code 循环依赖（设计 §7.2） |
 | M3-7 | `memoryChanged` 失效契约下沉 | **阻塞** | mem 无写事件时机的交付或计划；`memoryChanged` 在 mem 设计中本为 Java→code 回调 |
 | M3-8 | `Property Map - Lengths` 归属 | **移出本片** | owner 裁决（DA119 §七）：多消费者共享属性表，降级独立切片；**不计入未完成** |
 | M3-9 | `CommentHistory` 归属裁定 | **本片不做** | owner 裁决（DA119 §七）：与事务/edit 日志共享同一真相；undo 留 Java |
 | M3-10 | 交叉打开矩阵 + 旧工程开/存/重开 | **完成**（DA121） | 3 条腿 5 个比较点全部 `EQUAL=true`；ON `rowCodecDecodes>0`、OFF 为 0、pre-M3 master 为 -1；证据 `evidence/l2-code/20261211-code-m3-10/` |
 | M3-11 | 契约 L2 条款与 ABI 补全 | **完成**（DA120） | 契约 §10.2.1 落地状态 + §10.2 范围修订；`check-header-exports.ps1` 216=216 PASS |
 
-> 阻塞项只登记，不绕过。M3-5 待 owner 裁决（DA122），M3-6/7 在 mem 交付地址集投影/事件时机前不动；
+> 阻塞项只登记，不绕过。M3-5 已由 DA123 裁决取消出片；M3-7 按 DA124 收口；仅 M3-6 仍阻塞于投影交付；
 > M3-8 已移出本片、M3-9 本片不做（DA119 §七）。
 
 ## 2. 不变量（任何任务都不得破坏）
