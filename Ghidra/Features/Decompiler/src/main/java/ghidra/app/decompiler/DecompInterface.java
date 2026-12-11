@@ -793,7 +793,18 @@ public class DecompInterface {
 			verifyProcess();
 			activeSet.mainQuery.clear();
 			AddressXML.encode(activeSet.mainQuery, funcEntry);
-			decompProcess.sendCommandTimeout("decompileAt", timeoutSecs, activeSet);
+			boolean trace = Boolean.getBoolean("ghidra.analysis.trace");
+			if (trace) {
+				ghidra.util.Msg.info(this, "Decompiling function at " + funcEntry);
+			}
+			try {
+				decompProcess.sendCommandTimeout("decompileAt", timeoutSecs, activeSet);
+			}
+			finally {
+				if (trace) {
+					ghidra.util.Msg.info(this, "Leaving decompiler request at " + funcEntry);
+				}
+			}
 			errorMessage = decompCallback.getErrorMessage();
 		}
 		catch (Exception ex) {
