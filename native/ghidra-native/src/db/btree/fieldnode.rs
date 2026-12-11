@@ -297,6 +297,213 @@ impl<'a> FieldLeaf<'a> {
     }
 }
 
+/* ---- var-key leaf mutation (LS-3 T2 Phase 3 probe, DA131) ---- *
+ *
+ * Single-leaf insert/delete on the raw node image, mirroring Java
+ * `VarKeyRecordNode.insertRecord`/`remove` byte-for-byte: records pack
+ * from the buffer tail in reverse index order, the entry table shifts
+ * in place, and all offsets are absolute. Deliberate probe scope limits:
+ * no splits (a full leaf is an error, never a new node), no indirect
+ * chained bodies, no update-in-place. The engine integration that owns
+ * splits/appends is the Phase 3 main batch; this proves the on-disk
+ * write format matches Java's by byte equality against a captured leaf.
+ */
+
+/// Why a single-leaf var-key mutation was refused.
+#[allow(dead_code)] // probe scope: engine integration lands in Phase 3
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeafWriteError {
+    /// No room in this leaf (Java would split or append a leaf).
+    Full,
+    /// A row with this key already exists (Java updates in place).
+    Exists,
+    /// No row with this key exists.
+    NotFound,
+    /// Body exceeds the inline limit (Java would use a chained buffer).
+    TooLarge,
+    /// The existing row lives in a chained buffer (probe scope).
+    Indirect,
+    /// Not a var-key leaf image, or offsets/counts are inconsistent.
+    Corrupt,
+    /// The order is not the variable-string family.
+    Unsupported,
+}
+
+#[allow(dead_code)] // probe scope: engine integration lands in Phase 3
+const VAR_LEAF_HEADER: usize = 14; // VARKEY_HEADER_SIZE (6) + LEAF_LINKS_SIZE (8)
+#[allow(dead_code)]
+const VAR_LEAF_ENTRY: usize = 5; // [keyOffset:4][indirect flag:1]
+
+#[allow(dead_code)]
+fn var_leaf_count(bytes: &[u8]) -> Result<usize, LeafWriteError> {
+    if bytes.len() < VAR_LEAF_HEADER || bytes[0] != 4 {
+        return Err(LeafWriteError::Corrupt);
+    }
+    Ok(u32::from_be_bytes(bytes[2..6].try_into().unwrap()) as usize)
+}
+
+#[allow(dead_code)]
+fn var_leaf_key_offset(bytes: &[u8], index: usize) -> Result<usize, LeafWriteError> {
+    let at = VAR_LEAF_HEADER + index * VAR_LEAF_ENTRY;
+    let raw = bytes
+        .get(at..at + 4)
+        .ok_or(LeafWriteError::Corrupt)?;
+    Ok(u32::from_be_bytes(raw.try_into().unwrap()) as usize)
+}
+
+#[allow(dead_code)]
+fn var_leaf_stored_key<'a>(
+    bytes: &'a [u8],
+    pk_len: usize,
+    index: usize,
+) -> Result<&'a [u8], LeafWriteError> {
+    let offset = var_leaf_key_offset(bytes, index)?;
+    let len = var_key_len(Some(pk_len), bytes, offset).map_err(|_| LeafWriteError::Corrupt)?;
+    bytes
+        .get(offset..offset + len)
+        .ok_or(LeafWriteError::Corrupt)
+}
+
+/// Lower-bound index of `key` among the leaf's rows (Java `getKeyIndex`
+/// insertion point): Ok(index) or Err(Exists) via the returned flag.
+#[allow(dead_code)]
+fn var_leaf_lower_bound(
+    bytes: &[u8],
+    pk_len: usize,
+    pk_signed: bool,
+    key: &[u8],
+    count: usize,
+) -> Result<(usize, bool), LeafWriteError> {
+    let (mut lo, mut hi) = (0usize, count);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let existing = var_leaf_stored_key(bytes, pk_len, mid)?;
+        match crate::db::btree::fieldkey::compare_var_keys(existing, key, pk_len, pk_signed) {
+            core::cmp::Ordering::Less => lo = mid + 1,
+            core::cmp::Ordering::Equal => return Ok((mid, true)),
+            core::cmp::Ordering::Greater => hi = mid,
+        }
+    }
+    Ok((lo, false))
+}
+
+/// Insert `(key, body)` into a var-key leaf image, Java `insertRecord`
+/// semantics for the inline case. `order` must be the variable-string
+/// order for the table's key type (`for_key_type(0x34 | 0x84)`).
+#[allow(dead_code)] // probe scope: engine integration lands in Phase 3
+pub(crate) fn insert_var_key(
+    bytes: &mut [u8],
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+    body: &[u8],
+) -> Result<(), LeafWriteError> {
+    let Some((pk_len, pk_signed)) = order.var_pk() else {
+        return Err(LeafWriteError::Unsupported);
+    };
+    let count = var_leaf_count(bytes)?;
+    if VAR_LEAF_HEADER + count * VAR_LEAF_ENTRY > bytes.len() {
+        return Err(LeafWriteError::Corrupt);
+    }
+    let (index, exists) = var_leaf_lower_bound(bytes, pk_len, pk_signed, key, count)?;
+    if exists {
+        return Err(LeafWriteError::Exists);
+    }
+    // Java's inline ceiling: bodies that cannot leave at least four
+    // records per node go indirect (chained) -- out of probe scope.
+    let max_record = ((bytes.len() - VAR_LEAF_HEADER) >> 2)
+        .saturating_sub(VAR_LEAF_ENTRY + key.len());
+    if body.len() > max_record {
+        return Err(LeafWriteError::TooLarge);
+    }
+    let data_end = if count == 0 {
+        bytes.len()
+    } else {
+        var_leaf_key_offset(bytes, count - 1)?
+    };
+    let free = data_end
+        .checked_sub(VAR_LEAF_HEADER + count * VAR_LEAF_ENTRY)
+        .ok_or(LeafWriteError::Corrupt)?;
+    let total = key.len() + body.len();
+    if total + VAR_LEAF_ENTRY > free {
+        return Err(LeafWriteError::Full);
+    }
+    // moveRecords(index, -(total)): shift records index..count down by
+    // `total`, opening the gap the new record lands in.
+    let insert_offset = if index == count {
+        data_end - total
+    } else {
+        let start = var_leaf_key_offset(bytes, count - 1)?;
+        let end = if index == 0 {
+            bytes.len()
+        } else {
+            var_leaf_key_offset(bytes, index - 1)?
+        };
+        bytes.copy_within(start..end, start - total);
+        for i in index..count {
+            let off = var_leaf_key_offset(bytes, i)? - total;
+            let at = VAR_LEAF_HEADER + i * VAR_LEAF_ENTRY;
+            bytes[at..at + 4].copy_from_slice(&(off as u32).to_be_bytes());
+        }
+        end - total
+    };
+    // Entry-table shift, then the new entry itself.
+    let entry_at = VAR_LEAF_HEADER + index * VAR_LEAF_ENTRY;
+    bytes.copy_within(
+        entry_at..VAR_LEAF_HEADER + count * VAR_LEAF_ENTRY,
+        entry_at + VAR_LEAF_ENTRY,
+    );
+    bytes[entry_at..entry_at + 4].copy_from_slice(&(insert_offset as u32).to_be_bytes());
+    bytes[entry_at + 4] = 0;
+    bytes[2..6].copy_from_slice(&((count + 1) as u32).to_be_bytes());
+    bytes[insert_offset..insert_offset + key.len()].copy_from_slice(key);
+    bytes[insert_offset + key.len()..insert_offset + total].copy_from_slice(body);
+    Ok(())
+}
+
+/// Delete the row with `key` from a var-key leaf image (Java `remove`).
+#[allow(dead_code)] // probe scope: engine integration lands in Phase 3
+pub(crate) fn delete_var_key(
+    bytes: &mut [u8],
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+) -> Result<(), LeafWriteError> {
+    let Some((pk_len, pk_signed)) = order.var_pk() else {
+        return Err(LeafWriteError::Unsupported);
+    };
+    let count = var_leaf_count(bytes)?;
+    let (index, exists) = var_leaf_lower_bound(bytes, pk_len, pk_signed, key, count)?;
+    if !exists {
+        return Err(LeafWriteError::NotFound);
+    }
+    let entry_at = VAR_LEAF_HEADER + index * VAR_LEAF_ENTRY;
+    if bytes.get(entry_at + 4).copied().unwrap_or(0) != 0 {
+        return Err(LeafWriteError::Indirect);
+    }
+    let off = var_leaf_key_offset(bytes, index)?;
+    let full_len = if index == 0 {
+        bytes.len() - off
+    } else {
+        var_leaf_key_offset(bytes, index - 1)? - off
+    };
+    // moveRecords(index + 1, +full_len): pull later records up over the gap.
+    if index + 1 < count {
+        let start = var_leaf_key_offset(bytes, count - 1)?;
+        let end = off;
+        bytes.copy_within(start..end, start + full_len);
+        for i in (index + 1)..count {
+            let shifted = var_leaf_key_offset(bytes, i)? + full_len;
+            let at = VAR_LEAF_HEADER + i * VAR_LEAF_ENTRY;
+            bytes[at..at + 4].copy_from_slice(&(shifted as u32).to_be_bytes());
+        }
+    }
+    bytes.copy_within(
+        entry_at + VAR_LEAF_ENTRY..VAR_LEAF_HEADER + count * VAR_LEAF_ENTRY,
+        entry_at,
+    );
+    bytes[2..6].copy_from_slice(&((count - 1) as u32).to_be_bytes());
+    Ok(())
+}
+
 /// An interior node of the fixed-key (5) or var-key (3) family.
 pub(crate) struct FieldInterior<'a> {
     bytes: &'a [u8],
@@ -768,5 +975,111 @@ mod tests {
         let leaf = FieldLeaf::new(&var, KeyShape::Var { pk_len: None }, 0).unwrap();
         assert_eq!(leaf.previous_leaf(), 56);
         assert_eq!(leaf.next_leaf(), 78);
+    }
+
+    /* ---- var-key leaf mutation (DA131 probe) ---- */
+
+    fn idx_key(value: &str, pk: i64) -> Vec<u8> {
+        let mut bytes = (value.len() as i32).to_be_bytes().to_vec();
+        bytes.extend_from_slice(value.as_bytes());
+        bytes.extend_from_slice(&pk.to_be_bytes());
+        bytes
+    }
+
+    fn empty_var_leaf(total: usize) -> Vec<u8> {
+        let mut bytes = vec![0u8; total];
+        bytes[0] = 4;
+        bytes[1] = 0x34;
+        put_i32(&mut bytes, 6, -1);
+        put_i32(&mut bytes, 10, -1);
+        bytes
+    }
+
+    /// Byte-exact against a leaf Java produced for the same three inserts
+    /// (captured 2026-12-11 from VarKeyRecordNode via a 4096-byte DBHandle;
+    /// buffer length 4091, entries at 14, records packed from the tail in
+    /// reverse index order). This is the write-format compatibility proof:
+    /// identical bytes are readable by Java's reader by construction.
+    #[test]
+    fn var_leaf_insert_matches_the_java_produced_bytes() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let mut bytes = empty_var_leaf(4091);
+        for (value, pk) in [("alpha", 1000i64), ("beta", 1001), ("alpha", 1002)] {
+            insert_var_key(&mut bytes, order, &idx_key(value, pk), &[])
+                .expect("insert into empty leaf");
+        }
+        let mut expected = empty_var_leaf(4091);
+        expected[2..6].copy_from_slice(&3u32.to_be_bytes());
+        for (index, offset) in [4074u32, 4057, 4041].iter().enumerate() {
+            let at = 14 + index * 5;
+            expected[at..at + 4].copy_from_slice(&offset.to_be_bytes());
+        }
+        for (offset, key) in [
+            (4074usize, idx_key("alpha", 1000)),
+            (4057, idx_key("alpha", 1002)),
+            (4041, idx_key("beta", 1001)),
+        ] {
+            expected[offset..offset + key.len()].copy_from_slice(&key);
+        }
+        assert_eq!(bytes, expected);
+    }
+
+    #[test]
+    fn var_leaf_insert_delete_roundtrip_through_the_reader() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let shape = KeyShape::Var { pk_len: Some(8) };
+        let mut bytes = empty_var_leaf(256);
+        insert_var_key(&mut bytes, order, &idx_key("c", 3), &[9]).unwrap();
+        insert_var_key(&mut bytes, order, &idx_key("a", 1), &[7]).unwrap();
+        insert_var_key(&mut bytes, order, &idx_key("b", 2), &[]).unwrap();
+
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.key_count(), 3);
+        assert_eq!(leaf.key(0).unwrap(), idx_key("a", 1).as_slice());
+        assert_eq!(leaf.key(1).unwrap(), idx_key("b", 2).as_slice());
+        assert_eq!(leaf.key(2).unwrap(), idx_key("c", 3).as_slice());
+        assert_eq!(leaf.inline_body(0).unwrap(), Some(&[7][..]));
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[][..]));
+        assert_eq!(leaf.inline_body(2).unwrap(), Some(&[9][..]));
+
+        assert_eq!(
+            insert_var_key(&mut bytes, order, &idx_key("a", 1), &[]),
+            Err(LeafWriteError::Exists)
+        );
+        delete_var_key(&mut bytes, order, &idx_key("b", 2)).unwrap();
+        assert_eq!(
+            delete_var_key(&mut bytes, order, &idx_key("b", 2)),
+            Err(LeafWriteError::NotFound)
+        );
+
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.key_count(), 2);
+        assert_eq!(leaf.key(0).unwrap(), idx_key("a", 1).as_slice());
+        assert_eq!(leaf.key(1).unwrap(), idx_key("c", 3).as_slice());
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[9][..]));
+    }
+
+    #[test]
+    fn var_leaf_insert_refuses_when_full() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let mut bytes = empty_var_leaf(512);
+        let mut inserted = 0;
+        loop {
+            let key = idx_key(&format!("k{inserted:02}"), inserted as i64);
+            match insert_var_key(&mut bytes, order, &key, &[1]) {
+                Ok(()) => inserted += 1,
+                Err(LeafWriteError::Full) => break,
+                Err(other) => panic!("unexpected refusal: {other:?}"),
+            }
+            assert!(inserted < 64, "insert loop must terminate");
+        }
+        assert!(inserted >= 2, "some rows must fit before Full");
+        let leaf = FieldLeaf::new(
+            &bytes,
+            KeyShape::Var { pk_len: Some(8) },
+            0,
+        )
+        .unwrap();
+        assert_eq!(leaf.key_count(), inserted);
     }
 }

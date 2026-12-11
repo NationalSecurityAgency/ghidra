@@ -74,6 +74,12 @@ impl KeyOrder {
         self.var_pk.is_some()
     }
 
+    /// The variable-string family's trailing primary-key shape
+    /// `(width, signed)`, when this order is that family.
+    pub(crate) const fn var_pk(self) -> Option<(usize, bool)> {
+        self.var_pk
+    }
+
     /// The order of an encoded key type (§7.3).
     pub(crate) const fn for_key_type(key_type: u8) -> Self {
         match key_type {

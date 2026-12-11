@@ -4227,3 +4227,39 @@ Phase 4（查询面审计、默认裁决）未开工。
 
 Phase 3（索引维护原生化：字段键节点写路径 + 双向互读门禁）与 Phase 4
 （查询面对账 + 默认开关 A/B 与裁决）未开工，按计划顺序推进。
+
+## DA131 `LS-3` T2 Phase 3 探针：变长叶内核写格式与 Java 逐字节对拍（2026-12-11）
+
+**日期**：2026-12-11　**分支**：`ls3/t2-native-index`　**状态**：已落库（探针批次；
+Phase 3 主体未开工，不宣称维护原生化完成）。
+
+### 一、交付
+
+- 内核单叶写：`fieldnode::insert_var_key`/`delete_var_key` 镜像 Java
+  `VarKeyRecordNode.insertRecord`/`remove` 的尾部打包布局（记录逆序打包、
+  入口表原位移位、绝对偏移），按 `compare_var_keys` 定位插入点。
+  探针范围外明确拒绝：满叶（`Full`，Java 走分裂）、重复键（`Exists`）、
+  超限体（`TooLarge`，Java 走 chained）、间接体（`Indirect`）、非变长序（`Unsupported`）。
+- 格式统一：`FieldLeaf::key`/`FieldInterior::key` 改回全存储编码（长度前缀在内）。
+  此前剥前缀与界格式不一致，且 null 与空串在剥离后不可分（定位单调性在
+  null 共存时不成立）。消费者同步：fieldnode/field_iter 单测期望、
+  `raw_key_ffi` 集成期望；`native_reader`/`dbdump` 不经该 API，不受影响
+  （cargo 全量含 `dbdump_verify`、`mem_rows_no_jvm` 绿为证）。
+
+### 二、证据（2026-12-11 当场复跑）
+
+- 黄金对拍：Java 侧临时探针抓取真实叶字节（4096 缓冲 DBHandle 写 alpha1000/
+  beta1001/alpha1002 三条索引记录，根叶 4091 字节，条目偏移 4074/4057/4041），
+  Rust 侧从空叶按同序插入后逐字节相等（`var_leaf_insert_matches_the_java_produced_bytes`）。
+  字节相等 ⇒ Java 读取器按构造可读（Java 读逻辑对字节确定）。
+- Rust：`cargo test --offline` **609 passed / 0 failed**（lib 561；新增写入 3 例：
+  黄金对拍、乱序插入/删除经 `FieldLeaf` 回读、满叶拒绝）。
+- Java：索引四套件 **69/0/0/0**（格式变更后复跑全绿，含 DA130 变长点查端到端）。
+- 静态门禁在本批提交前复跑（见提交记录）。
+
+### 三、未完成（Phase 3 主体）
+
+引擎集成（`gn_table_open` 字段键表打开语义、`NativeTableStorage` 白名单扩展）、
+分裂/合并与 chained 体、更新就地改写、Java `IndexTable` 路由与开关、
+双向互读全文件门禁（Java 开/存/重开内核维护的索引）。按计划顺序另批推进，
+每批补 DA。
