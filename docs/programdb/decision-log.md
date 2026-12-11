@@ -3739,6 +3739,12 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 - **T3b 无 JVM 对拍全绿**：新脚本 `docs/programdb/tools/verify-ls2b-nojvm-read.ps1`（rawkey 护栏套两表：`-readOnly` 只读 oracle + 跑前后 SHA256 + provenance 头 + Rust 回报 sha 校验；count=0/缺表直接 FAIL 不静默），两语料同文件对拍各两表 VERIFY PASS、exit 0——npp 主表/#0 count=4399（#0 keyfnv `fef9306c3bc31886` 与 LS-4 既有 oracle 一致）、shell32 两表 count=8564（当场 oracle，未引用旧行数）。证据 `docs/programdb/evidence/ls2b-m1/20261211-nojvm-{npp,shell32}/`。CH 主表每行写墙钟 `Date`，跨文件 bodyfnv 不可比，此腿严禁跨文件（同文件 + provenance 绑定）。
 - **未做**：运行期写路径仍留 Java（与 LS-4 M3 同款）；`keyIteratorBefore/After` 等重载未接（留 Java，含计数待后续裁决）；开关默认关不变。
 
+### M2 前置量测（2026-12-11，master 同步后 `b2ee880579`）
+
+- **方法**：`CommentHistoryAdapterV0` 五方法静态计数探针（临时注入、量毕整文件回滚），npp `import+analysis` 一轮真实路径（Java 引擎腿），证据 `evidence/ls2b-m2/20261211-write-census/`（REPORT + probe 原文 + 日志全文）。
+- **读数**：`create=52563 update=0 delete=0 byAddress=0 all=0 dataLen=0`——`createRecord` 52,563 次/轮，与立项量测 56,512 同量级；`updateRecord`/`deleteRecords`/`getRecordsByAddress`/`getAllRecords` 均为 0。`dataLen=0` 为删除型 diff 主导（`CodeManager.addCommentHistoryRecord` :3405–3411 旧注释→空、`StringDiffUtils` 删除路径产 `textDeleted` 的 text=null），单列不入裁定。
+- **裁定**：写面只有 `createRecord → putRecord` 在真实负载下被调用；M2 若立项范围限 CH 行编解码归内核，不做 update/delete 面。CH 写在分析期（非 LS-4 M3「仅初始化期」口径），立项须单独论证 `putRecord` 占比收益再做；本轮只落量测与裁定，不动产品代码。
+
 ---
 
 > **合并改号（2026-12-11，master → l2/code）**：mem 片（LS-1/LS-3/LS-4）已先行合入 master 并占用 DA107–DA118，

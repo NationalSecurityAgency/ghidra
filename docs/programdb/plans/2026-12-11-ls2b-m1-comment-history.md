@@ -43,7 +43,14 @@ M1 只做**读归内核**（与 `LS-4` `M3` 的 DA110 口径同款）：
 3. 门禁：`check-header-exports.ps1` PASS；`cargo test --offline` 与相关 Java 单测全绿。
 4. 回退：开关关 = Java 路径，行为与开工前逐字节相同。
 
-## 4. 停车条件
+## 4. M2 前置量测（2026-12-11，分支同步后）
+
+- 方法：`CommentHistoryAdapterV0` 五方法静态计数探针（临时注入、量毕回滚），npp `import+analysis` 一轮（真实分析路径，Java 引擎腿）。
+- 读数：`create=52563 update=0 delete=0 byAddress=0 all=0 dataLen=0`（证据 `evidence/ls2b-m2/20261211-write-census/`）。
+- 结论：写面只有 `createRecord → putRecord` 在真实负载下被调用（52,563 次/轮，与 §0 的 56,512 同量级）；`update`/`delete` 为 0，M2 若立项范围只能是 CH 行编解码归内核，不做 update/delete 面。`dataLen=0` 为删除型 diff 主导（`addCommentHistoryRecord` 旧注释→空，`textDeleted` 的 text=null），单列不入裁定。
+- 停车口径：CH 写发生在分析期（非 LS-4 M3 的「仅初始化期」），M2 立项须单独论证 `putRecord` 占比收益再做；本轮只落量测与裁定。
+
+## 5. 停车条件
 
 - 勘察发现读面已有完整接线且差分既有证据覆盖（`LS-4` 的 90,007 键含 `Comment History#0`）→ M1 降级为「验证收口」：只跑 T3、写台账，不为接线而接线。
 - 发现需要改 `stringdiff` 语义或事件面 → 停，记 DA 回 master 裁决。
