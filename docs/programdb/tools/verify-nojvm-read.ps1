@@ -61,7 +61,23 @@ if (-not $Oracle) {
     $oracle = Join-Path ([IO.Path]::GetTempPath()) ("nojvm-oracle-" + [guid]::NewGuid().ToString('N') + '.txt')
     $digestLines = @($headlessLog -split "`r?`n" | Where-Object { $_ -match '^DIGEST ' })
     if (-not $digestLines) { throw "TableDigest.java produced no DIGEST line; see headless output`n$headlessLog" }
-    Write-Text $oracle (($digestLines -join "`r`n") + "`r`n")
+    # A digest is only comparable with the database file it was produced from: a fresh import
+    # of the same corpus is a different file, and some keys embed wall-clock values. Stamp the
+    # oracle so `dbdump --verify` refuses a foreign database instead of reporting reader
+    # failures that are really mixing.
+    $dbSha = (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash
+    # bytes + FNV-1a of the whole file, taken from dbdump itself so there is one implementation.
+    $identity = (& $Dbdump $Database --identity 2>$null | Out-String).Trim()
+    if ($identity -notmatch '^IDENTITY basename=(\S+) bytes=(\d+) fnv=([0-9a-f]{16})$') {
+        $message = "dbdump --identity did not report the database fingerprint: '$identity'. " +
+            "Rebuild it with cargo build --release in native\ghidra-native."
+        throw $message
+    }
+    $dbBytes = $Matches[2]
+    $provenance = ($identity -replace '^IDENTITY ', '# db ') +
+        " sha256=$dbSha produced=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) " +
+        "by=$([IO.Path]::GetFileName($PSCommandPath))"
+    Write-Text $oracle ($provenance + "`r`n" + ($digestLines -join "`r`n") + "`r`n")
 } else {
     $oracle = [IO.Path]::GetFullPath($Oracle)
     if (-not (Test-Path -LiteralPath $Oracle)) { throw "oracle not found: $Oracle" }
@@ -81,12 +97,20 @@ $stdout = $so.Result
 $stderr = $se.Result
 $code = $proc.ExitCode
 
+if ($dbSha -and $stdout -notmatch [regex]::Escape($dbSha)) {
+    $message = "dbdump did not report the oracle's database sha256 ($dbSha), so its " +
+        "provenance check did not run and a foreign database could be reported as a " +
+        "failure. Rebuild it with cargo build --release in native\ghidra-native.`n$stdout"
+    throw $message
+}
 if ($Evidence) {
     $Evidence = [IO.Path]::GetFullPath($Evidence)
     New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
     Copy-Item -LiteralPath $oracle -Destination (Join-Path $Evidence 'oracle.txt') -Force
     $report = @()
     $report += "db: $Database"
+    $report += "db-sha256: $dbSha"
+    $report += "db-bytes: $dbBytes"
     $report += "tables: $Tables"
     $report += "dbdump: $Dbdump"
     $report += "command: $($pinfo.Arguments)"
