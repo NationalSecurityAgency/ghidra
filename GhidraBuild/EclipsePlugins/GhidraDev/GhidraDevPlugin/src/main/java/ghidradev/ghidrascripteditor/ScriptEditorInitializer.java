@@ -16,6 +16,7 @@
 package ghidradev.ghidrascripteditor;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 
 import ghidradev.*;
@@ -68,7 +69,7 @@ public class ScriptEditorInitializer {
 		}
 
 		try {
-			serverSocket = new ServerSocket(port);
+			serverSocket = new ServerSocket(port, 50, InetAddress.getLoopbackAddress());
 			EclipseMessageUtils.info(
 				Activator.PLUGIN_ID + " Script Editor is listening on port " + port);
 			Activator.getDefault().registerCloseable(serverSocket);
