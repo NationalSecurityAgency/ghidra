@@ -170,6 +170,10 @@ GN_API int32_t gn_bfile_close(gn_handle f);
 GN_API int32_t gn_bfile_dispose(gn_handle f);                 /* idempotent; releases the handle */
 GN_API int32_t gn_bfile_delete(gn_handle f, uint8_t *out_ok); /* mirrors boolean delete() */
 
+/* Payload rewrites the incremental mirror (LS-1 T5) has skipped so far in
+ * this process; an evidence counter for the cycle harness, not control. */
+GN_API uint64_t gn_bfile_mirror_skips(void);
+
 /* Repoint an open handle at the new path after the Java facade renamed the file
  * on disk (LocalBufferFile.renameFile). The new path must already name the
  * renamed file: GN_E_IO otherwise, GN_E_CLOSED for a closed handle. Only the

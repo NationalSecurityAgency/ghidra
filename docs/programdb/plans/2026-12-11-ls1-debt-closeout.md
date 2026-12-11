@@ -136,11 +136,11 @@
 
 | 任务 | 状态 |
 |---|---|
-| T1 `gn_mem_put_into` | 内核 ABI 已落地（2026-12-11，DA113）：209 导出 / 537+4 单测 / 门禁 PASS；运行时消费者未量测，Java 接线随 T5 |
+| T1 `gn_mem_put_into` | 内核 ABI 已落地（2026-12-11，DA113）：209 导出 / 537+4 单测 / 门禁 PASS；消费者量测沿 DA68 §10.4（`putByte/putBytes` 0 次 / 0 B），Java 不接线 |
 | T2 `modCount` 回灌 | **已落地**（2026-12-11）：`gn_table_mod_count` 读 `Engine.view_epoch`（`2261544a1d`） + `NativeTableStorage` 双比（`5cc307461e`）；判据用例 `kernelModCountMovesOnWritesAndHoldsOnReads` 绿 |
-| T3 字段键表 | 未开始 |
+| T3 字段键表 | **已量测并按停车条件 1 停车**（2026-12-11）：`StringField` 点查 1,827 次（0.035%），连点查 ABI 一并停（DA115，含 2026-12-11 复核勘误） |
 | T4 `rebuild` | **已量测并按停车条件 1 停车**（2026-12-11）：npp `import+analysis` 一轮 `Table.rebuild` 调用 **0** 次（`docs/programdb/evidence/ls1-t4/20261211-rebuild-census/`）；不实现内核 `rebuild`（DA116） |
-| T5 增量镜像 | 未开始 |
+| T5 增量镜像 | **机制就位、默认关闭**（2026-12-11，DA117）：命中率 40.3% 但无提速，`GHIDRA_MIRROR_DEDUPE` 不开不跳过 |
 
 ### T3 勘察：字段键索引的消费面（2026-12-11）
 
