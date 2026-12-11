@@ -39,17 +39,17 @@ M3 与 M2 的区别（DA105 §六已点名）：M2 是「写路径」，已经�
 | M3-2b | `Data` 写路径事务化 | 本批实施 | 同上 |
 | M3-3a | `Comments` 行编解码（5×String） | 本批实施 | 同上 |
 | M3-3b | `Comments` 写路径 + 注释历史边界 | 本批实施（历史边界留 Java） | `CommentHistory` 属 `LS-2b`，本批只证明注释表本身 |
-| M3-4 | `Prototypes`/`ContextTable` 行所有权 + 键分配 | **完成**（DA108） | 行编解码归内核（ABI 34=34）；键分配按裁定留 `Table.getKey()`，用例 + `rowcodec-key-allocation-single`；证据 `evidence/l2-code/20261211-code-m3-4/` |
-| M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **阻塞 / 待裁决**（DA110） | LS-1 M3 已于 2026-12-08 按 DA79 收口；当前无 mem 地址集投影/键编码交付或计划，且与契约 §10.1-4「地址键算术留 Java」冲突 |
+| M3-4 | `Prototypes`/`ContextTable` 行所有权 + 键分配 | **完成**（DA120） | 行编解码归内核（ABI 34=34）；键分配按裁定留 `Table.getKey()`，用例 + `rowcodec-key-allocation-single`；证据 `evidence/l2-code/20261211-code-m3-4/` |
+| M3-5 | 地址键编码所有权（`AddressMapDB` → Rust） | **阻塞 / 待裁决**（DA122） | LS-1 M3 已于 2026-12-08 按 DA79 收口；当前无 mem 地址集投影/键编码交付或计划，且与契约 §10.1-4「地址键算术留 Java」冲突 |
 | M3-6 | 三路归并下沉（`CodeUnitRecordIterator`） | **阻塞** | mem 无已初始化地址集投影（`gn_mem_initialized_*`）交付或计划；另有 mem↔code 循环依赖（设计 §7.2） |
 | M3-7 | `memoryChanged` 失效契约下沉 | **阻塞** | mem 无写事件时机的交付或计划；`memoryChanged` 在 mem 设计中本为 Java→code 回调 |
-| M3-8 | `Property Map - Lengths` 归属 | **移出本片** | owner 裁决（DA107 §七）：多消费者共享属性表，降级独立切片；**不计入未完成** |
-| M3-9 | `CommentHistory` 归属裁定 | **本片不做** | owner 裁决（DA107 §七）：与事务/edit 日志共享同一真相；undo 留 Java |
-| M3-10 | 交叉打开矩阵 + 旧工程开/存/重开 | **完成**（DA109） | 3 条腿 5 个比较点全部 `EQUAL=true`；ON `rowCodecDecodes>0`、OFF 为 0、pre-M3 master 为 -1；证据 `evidence/l2-code/20261211-code-m3-10/` |
-| M3-11 | 契约 L2 条款与 ABI 补全 | **完成**（DA108） | 契约 §10.2.1 落地状态 + §10.2 范围修订；`check-header-exports.ps1` 216=216 PASS |
+| M3-8 | `Property Map - Lengths` 归属 | **移出本片** | owner 裁决（DA119 §七）：多消费者共享属性表，降级独立切片；**不计入未完成** |
+| M3-9 | `CommentHistory` 归属裁定 | **本片不做** | owner 裁决（DA119 §七）：与事务/edit 日志共享同一真相；undo 留 Java |
+| M3-10 | 交叉打开矩阵 + 旧工程开/存/重开 | **完成**（DA121） | 3 条腿 5 个比较点全部 `EQUAL=true`；ON `rowCodecDecodes>0`、OFF 为 0、pre-M3 master 为 -1；证据 `evidence/l2-code/20261211-code-m3-10/` |
+| M3-11 | 契约 L2 条款与 ABI 补全 | **完成**（DA120） | 契约 §10.2.1 落地状态 + §10.2 范围修订；`check-header-exports.ps1` 216=216 PASS |
 
-> 阻塞项只登记，不绕过。M3-5 待 owner 裁决（DA110），M3-6/7 在 mem 交付地址集投影/事件时机前不动；
-> M3-8 已移出本片、M3-9 本片不做（DA107 §七）。
+> 阻塞项只登记，不绕过。M3-5 待 owner 裁决（DA122），M3-6/7 在 mem 交付地址集投影/事件时机前不动；
+> M3-8 已移出本片、M3-9 本片不做（DA119 §七）。
 
 ## 2. 不变量（任何任务都不得破坏）
 
@@ -1153,9 +1153,9 @@ git commit -m "code(M3): 门禁钉住唯一行编解码入口（Task 4）"
 
 **Files:**
 - Modify: `docs/programdb/tools/native-code.init.gradle`
-- Modify: `docs/programdb/design/l2-slice-code-design.md`（§3.3 的 M3 行加「行编解码已归内核（DA107）」）
+- Modify: `docs/programdb/design/l2-slice-code-design.md`（§3.3 的 M3 行加「行编解码已归内核（DA119）」）
 - Modify: `docs/programdb/plans/2026-12-07-ls2-code-m1.md`（§6 清单逐条状态）
-- Modify: `docs/programdb/decision-log.md`（新增 DA107）
+- Modify: `docs/programdb/decision-log.md`（新增 DA119）
 - Create: `docs/programdb/evidence/l2-code/20261211-code-m3-rowcodec/`
 
 - [ ] **Step 1: 验收开关**
@@ -1180,9 +1180,9 @@ Expected（与 2026-12-11 基线一致）：Rust 557+/0；`:DB:test` 518/0/8；�
 - [ ] **Step 3: 文档更新**
 
 - 设计 §3.3 M3 行：注明「三主表行体编解码已归内核，`Prototypes`/`ContextTable` 与地址键仍待 M3-4/M3-5」。
-- 计划 §6 清单：M3-1a/1b/2a/2b/3a/3b 标为完成并指向证据；M3-5 标阻塞/待裁决（DA110）、
+- 计划 §6 清单：M3-1a/1b/2a/2b/3a/3b 标为完成并指向证据；M3-5 标阻塞/待裁决（DA122）、
   M3-6/7 标阻塞（mem 无交付或计划）；M3-8/9 标待裁决。
-- `decision-log.md` 新增 DA107：口径（wire body 所有权，Java 公开 `Schema` 保留）、唯一写路径、回滚门禁、未覆盖项。
+- `decision-log.md` 新增 DA119：口径（wire body 所有权，Java 公开 `Schema` 保留）、唯一写路径、回滚门禁、未覆盖项。
 - 证据 `RESULT.md` 写「本轮不宣称 M3 完成」：M3-4/5/6/7/8/9/10/11 未完成。
 
 - [ ] **Step 4: 提交**

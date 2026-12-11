@@ -1,7 +1,7 @@
 # code-M3 第一批（三主表行编解码归内核）证据
 
 **日期**：2026-12-11　**分支**：`l2/code`　**基线**：`5b74dd1bb7`（含 master 尖端 `8458e8f31c`）
-**裁定**：DA107　**开关**：`-Dghidra.db.nativeCodeRowCodec.enabled`（默认 false；验收脚本置 true）
+**裁定**：DA119　**开关**：`-Dghidra.db.nativeCodeRowCodec.enabled`（默认 false；验收脚本置 true）
 **范围**：M3-1a/1b/2a/2b/3a/3b。**不宣称 M3 完成**（见 §六）。
 
 ## 一、结论
@@ -70,7 +70,7 @@ DB 基线为 518/0/8，本批新增 4 条用例，故 522/0/8。
 | # | 状态 | 原因 |
 |---|---|---|
 | M3-4 | 未开始 | `Prototypes`/`ContextTable` 行所有权 + 键分配；C3/C4 已关账，可下一批做 |
-| M3-5 | 阻塞 / 待裁决 | LS-1 M3 已于 2026-12-08 按 DA79 收口；mem 无地址集投影/键编码交付或计划，且与契约 §10.1-4 冲突（DA110） |
+| M3-5 | 阻塞 / 待裁决 | LS-1 M3 已于 2026-12-08 按 DA79 收口；mem 无地址集投影/键编码交付或计划，且与契约 §10.1-4 冲突（DA122） |
 | M3-6 | 阻塞 | mem 无已初始化地址集投影交付或计划；另有 mem↔code 三路归并循环依赖 |
 | M3-7 | 阻塞 | mem 无写事件时机交付或计划；`memoryChanged` 本为 Java→code 回调 |
 | M3-8 | 待裁决 | `Property Map - Lengths` 共享属性表方案 |

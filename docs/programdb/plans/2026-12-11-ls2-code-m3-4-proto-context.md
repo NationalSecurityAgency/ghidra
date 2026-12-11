@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust（`native/ghidra-native`）、C ABI（`ghidra_native_db.h`）、Java FFM（`db.NativeTableStorage`）、JUnit 4（`:DB:test` / `:Base:test`）、PowerShell 静态门禁。
 
-**Spec:** `docs/programdb/design/l2-slice-code-design.md` §3.2/§3.3（M3-4）、`docs/programdb/plans/2026-12-11-ls2-code-m3-rowcodec.md`（M3 口径与不变量）、DA107。
+**Spec:** `docs/programdb/design/l2-slice-code-design.md` §3.2/§3.3（M3-4）、`docs/programdb/plans/2026-12-11-ls2-code-m3-rowcodec.md`（M3 口径与不变量）、DA119。
 
 ---
 
@@ -526,7 +526,7 @@ git commit -m "code(M3-4): 键分配与两表行编解码门禁用例（Task 4�
 
 **Files:**
 - Create: `docs/programdb/evidence/l2-code/20261211-code-m3-4/`
-- Modify: `docs/programdb/decision-log.md`（DA108）
+- Modify: `docs/programdb/decision-log.md`（DA120）
 - Modify: `docs/programdb/design/l2-slice-code-design.md`（§3.3 进展）
 - Modify: `docs/programdb/plans/2026-12-11-ls2-code-m3-rowcodec.md`（§1.2 M3-4 状态）
 
@@ -547,12 +547,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\verify-
 
 写清：本批范围（两表行体 + 键分配回归）；用例名（字节等价三组、e2e、回滚/undo/redo、键分配）；
 `NativeCodeRowCodec.encodes/decodes` 观测值；XML 四元组；门禁 15/15；
-以及「M3-5/6/7 仍阻塞（原因见 DA110：mem 无交付或计划，M3-5 另与契约 §10.1-4 冲突），
+以及「M3-5/6/7 仍阻塞（原因见 DA122：mem 无交付或计划，M3-5 另与契约 §10.1-4 冲突），
 M3-10/11 未完成，code 片不宣称完成」。
 
 - [ ] **Step 3: 文档更新**
 
-- `decision-log.md` DA108：M3-4 范围、键分配留 `Table` 的三条理由、ABI 30→34、未覆盖项。
+- `decision-log.md` DA120：M3-4 范围、键分配留 `Table` 的三条理由、ABI 30→34、未覆盖项。
 - 设计 §3.3：注明 `Prototypes`/`ContextTable` 行体已归内核，地址键（M3-5）仍待。
 - M3 计划 §1.2：M3-4 状态改为「已完成」并指向证据。
 
@@ -576,7 +576,7 @@ git commit -m "docs(code): 记 M3-4 两表行所有权与键分配裁定（Task 
 
 ## 6. 未覆盖项（明确不在本批）
 
-- `AddressMapDB` 地址键编码（M3-5；阻塞：mem 无交付或计划，且与契约 §10.1-4 冲突，待 DA110 裁决）。
+- `AddressMapDB` 地址键编码（M3-5；阻塞：mem 无交付或计划，且与契约 §10.1-4 冲突，待 DA122 裁决）。
 - 三路归并下沉与 `memoryChanged` 契约（M3-6/7；阻塞：mem 无地址集投影/事件时机的交付或计划）。
 - `Property Map - Lengths`（M3-8，已移出本片）、`CommentHistory`（M3-9，本片不做）。
 - 交叉打开矩阵（M3-10）与契约 L2 条款（M3-11）：本批之后单独做。

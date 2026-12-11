@@ -1,6 +1,6 @@
 # LS-2 code-M3-4 结果（`Prototypes` / `ContextTable` 行所有权与键分配）
 
-日期：2026-12-11　分支：`l2/code`　决策：DA108　计划：`docs/programdb/plans/2026-12-11-ls2-code-m3-4-proto-context.md`
+日期：2026-12-11　分支：`l2/code`　决策：DA120　计划：`docs/programdb/plans/2026-12-11-ls2-code-m3-4-proto-context.md`
 
 ## 1. 交付
 
@@ -10,7 +10,7 @@
 | ABI | 只追加 4 个导出：`gn_code_proto_encode/decode`、`gn_code_context_encode/decode`；头 **34 声明 = 34 导出** |
 | Java | `NativeCodeRowCodec` 增 `PROTOTYPE`/`CONTEXT` 两个 `Kind` 与 schema 精确匹配；`NativeTableStorage.Loader` 增 4 个 `MethodHandle`。唯一编码点/唯一解码分发未改 |
 | 写路径 | 未变：`Table.putRecord → putNativeRecord → gn_table_put`；`gn_code_*_put/delete` 计数 0 |
-| 键分配 | 按 DA108 裁定**不搬入内核**；`Table.getKey() = getMaxKey() + 1`，用例 + 门禁钉住 |
+| 键分配 | 按 DA120 裁定**不搬入内核**；`Table.getKey() = getMaxKey() + 1`，用例 + 门禁钉住 |
 
 提交：`c0221c51dd`（T1）、`00801a9577`（T2）、`2ecb9ffe86`（T3）、`b628775290`（T4）、本证据与文档（T5）。
 
@@ -52,7 +52,7 @@
 
 | # | 状态 |
 |---|---|
-| M3-5 地址键编码 | 阻塞 / 待裁决：LS-1 M3 已按 DA79 收口；mem 无交付或计划，且与契约 §10.1-4 冲突（DA110） |
+| M3-5 地址键编码 | 阻塞 / 待裁决：LS-1 M3 已按 DA79 收口；mem 无交付或计划，且与契约 §10.1-4 冲突（DA122） |
 | M3-6 三路归并下沉 | 阻塞：mem 无已初始化地址集投影交付或计划 + mem↔code 循环依赖 |
 | M3-7 `memoryChanged` 契约下沉 | 阻塞：mem 无写事件时机交付或计划；`memoryChanged` 本为 Java→code 回调 |
 | M3-8 `Property Map - Lengths` | 已移出本片（owner 裁决），不计入未完成 |

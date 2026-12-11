@@ -1,6 +1,6 @@
 # LS-2 code-M3-10 结果（交叉打开矩阵 + 旧工程开/存/重开）
 
-日期：2026-12-11　分支：`l2/code`（HEAD `209b510f50`，产品代码未改）　决策：DA109
+日期：2026-12-11　分支：`l2/code`（HEAD `209b510f50`，产品代码未改）　决策：DA121
 计划：`docs/programdb/plans/2026-12-11-ls2-code-m3-rowcodec.md` §1.2
 脚本：`docs/programdb/tools/run-code-m3-cross-open.ps1`
 语料：WinHelloCPP（`GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP`）
@@ -81,5 +81,5 @@ DLL sha256：`7231f0e3d4f2181ad33786a38692675bb7cc2725656514815c33ecd6cefee9ab`
 ## 六、范围声明（不宣称 M3 / code 片完成）
 
 M3-10 是验收证据，不是内核能力。M3-5（地址键）、M3-6（三路归并）、M3-7（`memoryChanged`
-契约）仍无 mem 交付或计划；M3-5 另与契约 §10.1-4 冲突，待 owner 裁决（DA110）；M3-8 已由
+契约）仍无 mem 交付或计划；M3-5 另与契约 §10.1-4 冲突，待 owner 裁决（DA122）；M3-8 已由
 owner 移出本片；M3-9 本片不做。在 M3-5/6/7 就绪前，code 片不能宣称完成。

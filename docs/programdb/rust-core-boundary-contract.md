@@ -348,7 +348,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 1. 六张表的行读写原语：`Instructions`（`Proto ID` int、`Flags` byte）、`Data`（`Data Type ID` long）、
    `Comments`（5 × String）、`Comment History`（7 列）、`Prototypes`（`Bytes` binary、`Address` long、
    `InDelaySlot` bool）、`ContextTable`（按需存在）。
-   **2026-12-11 修订（DA107/DA108）**：`Comment History` 由 owner 裁定**本片不做**（与事务/edit 日志
+   **2026-12-11 修订（DA119/DA120）**：`Comment History` 由 owner 裁定**本片不做**（与事务/edit 日志
    共享同一份真相）；其余五表的**行体编解码**已归内核，见本节末「落地状态」。
 2. 地址 → 记录键的编解码原语：**与 §10.1 第 2 条是同一个原语**，本片不另立一套。
 3. 表内迭代顺序：按记录键序，不得依赖 `CodeUnitCache` 的加载顺序。
@@ -389,7 +389,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 本片不改 `.gbf` 字节布局（六表 schema 与列类型不动），故回退后产物仍可被纯 Java 引擎打开；
 回退路径自证 = 关开关重跑上述 `-noanalysis` 基线等价。
 
-### 10.2.1 `LS-2` 落地状态（2026-12-11，DA107/DA108）
+### 10.2.1 `LS-2` 落地状态（2026-12-11，DA119/DA120）
 
 **行体所有权（已落地）**
 
@@ -398,8 +398,8 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    字段值，不知道字节布局。
 2. 接入点唯一：`NativeTableStorage.put` 的 `rowCodec.encode` 与四个解码点共用的 `decodeBody`；
    Java `DBRecordCodec` 仍是唯一兜底。写仍只有 `Table.putRecord → putNativeRecord → gn_table_put`。
-3. ABI：`gn_code_*` 在 M1 的 24 个导出之上追加 6 个行编解码导出（DA107）与 4 个
-   `Prototypes`/`ContextTable` 导出（DA108），头文件 **34 声明 = 34 导出**；`gn_code_*_put/delete` 恒为 0。
+3. ABI：`gn_code_*` 在 M1 的 24 个导出之上追加 6 个行编解码导出（DA119）与 4 个
+   `Prototypes`/`ContextTable` 导出（DA120），头文件 **34 声明 = 34 导出**；`gn_code_*_put/delete` 恒为 0。
 4. 开关：`-Dghidra.db.nativeCodeRowCodec.enabled`（默认 `false`）。关闭时 `rowCodec == null`，
    五表全部回 `DBRecordCodec`，字节不变。
 5. 键分配**不属内核义务**：`Table.getKey() = TableRecord.maxKey + 1`，`putNativeRecord` 维护同一笔账；
@@ -408,9 +408,9 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 **仍待内核交付（不属已落地条款）**
 
 1. 地址键编解码（M3-5）与 §10.1 第 2 条是同一原语；本片不另立。**当前与 §10.1-4 冲突**
-   （地址键算术留 Java），且 mem 无相关交付或计划；已登记 DA110 待 owner 裁决，裁决前不开工。
+   （地址键算术留 Java），且 mem 无相关交付或计划；已登记 DA122 待 owner 裁决，裁决前不开工。
 2. 三路归并的记录流与 `memoryChanged` 失效契约（M3-6/M3-7）；mem 无地址集投影/事件时机的
    交付或计划。
 3. `Property Map - Lengths` 已由 owner 移出本片（多消费者共享属性表，独立切片）。
-4. 交叉打开矩阵与旧工程开/存/重开（M3-10）是验收证据，不是内核能力；已完成（DA109，
+4. 交叉打开矩阵与旧工程开/存/重开（M3-10）是验收证据，不是内核能力；已完成（DA121，
    `evidence/l2-code/20261211-code-m3-10/`）。
