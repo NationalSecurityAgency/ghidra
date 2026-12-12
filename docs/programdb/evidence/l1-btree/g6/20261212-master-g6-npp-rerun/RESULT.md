@@ -1,6 +1,6 @@
 # G6 双周期复跑结果（2026-12-12/13，master ffa577ccbb）
 
-语料：notepad++.exe（8,546,288 B，SHA256 C52C9ED2…B3CF，x86:LE:64:default）
+语料：notepad++.exe（8546288 B，SHA256 `C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF`，x86:LE:64:default；完整值见同目录 corpus.json / gate-command.txt）
 ExportCaps：155959 / 1097204 / 504316 / 1195（当前真实总量，探针验证不截断）
 ExpectedDecompiled：9576（DA65 时 8811 已漂移，见下）
 门限：每周期 OFF→ON 差 ≤6.0 s 且 ≤10%（DA65 口径）

@@ -1,0 +1,432 @@
+{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-12T13:14:55.6590501Z",
+    "worktree":  "D:\\prog\\github\\ghidra-g6-npp-rerun",
+    "branch":  "",
+    "head":  "0ff224df10d8df2f986953eebb8ca9c68ab25dd3",
+    "invocation":  "\u0026 \"$wt\\docs\\programdb\\tools\\run-l1-btree-g6.ps1\" -Worktree $wt -MainRepo $main -Evidence $ev -Rounds 2 -CorpusPath \u0027C:\\Program Files\\Notepad++\\notepad++.exe\u0027 -ExpectedCorpusLength 8546288 -ExpectedCorpusSha256 \u0027C52C9ED2EC6D0B5B3F243B29F2124F98DB56B6BA92BB42A9AF2665709464B3CF\u0027 -ExpectedDecompiled 9576 -Processor \u0027x86:LE:64:default\u0027 -ProcessName \u0027notepad++.exe\u0027 -ExportCaps @(155959,1097204,504316,1195) -SkipBuild",
+    "hashAlgorithm":  "SHA256",
+    "fileCount":  84,
+    "files":  [
+                  {
+                      "path":  "docs/programdb/tools/B1OpenCycleScript.java",
+                      "length":  13803,
+                      "sha256":  "BEF8F3FBBB9DE9C16604245A4ADB92A30D747289EA4CF8143B0F1FEA91FD45BA"
+                  },
+                  {
+                      "path":  "docs/programdb/tools/compare-db.ps1",
+                      "length":  24807,
+                      "sha256":  "F75B8612609CFD8D560B8AD2E7C9630299BEEFFE35F28DF3E0FADF3F2B947E07"
+                  },
+                  {
+                      "path":  "docs/programdb/tools/ExportStateScriptCaps.java",
+                      "length":  25166,
+                      "sha256":  "A5D974CE3CC85DF0D833799463C81D4FD1F6EE5CAA79C4E6B2A7313264AD267D"
+                  },
+                  {
+                      "path":  "docs/programdb/tools/run-l1-btree-g6.ps1",
+                      "length":  36817,
+                      "sha256":  "61CAC68D2C640CDEA507BB9E1E8E174908BAFE6D2915A31142DD16D90C913AD2"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/build.gradle",
+                      "length":  1057,
+                      "sha256":  "6BB42970AC47A0136405436FA92B5B777B63A5A7BD2523470641A7001C6A6851"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/ghidra_scripts/ExportStateScript.java",
+                      "length":  24561,
+                      "sha256":  "001A1A7353F9A26A50496FCDEA84A044E4863EEA1DE6D81E9C2A650F7403CB97"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java",
+                      "length":  73161,
+                      "sha256":  "D13D13DD45A487E7F64D70D2CE92DC3CD5B266D5893925C6DA46B0E6B323934F"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/ChangeMap.java",
+                      "length":  3112,
+                      "sha256":  "CA07091FF8146ECF30721B7B3C33E30BB5824F16FDDF6B5C6F1A010D5F60B3FE"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/ChangeMapFile.java",
+                      "length":  13658,
+                      "sha256":  "F33B1C57B843E6FA93B7CF683900C077E50FDCE4EA839ED176743793FD8DBDBC"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java",
+                      "length":  64224,
+                      "sha256":  "C45F0B37CCB529C9281514E1EB25945B6AC1C210EF57A452897FA8BF6C43DF76"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/LocalManagedBufferFile.java",
+                      "length":  35342,
+                      "sha256":  "49EEFD694092FCAFA64793D007036294AC543CC3424ECB045E809F8442CCB607"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/ManagedBufferFile.java",
+                      "length":  4426,
+                      "sha256":  "5C266AF7F3F5DC8E6B00324772D2E5F82CA639CE1935B02A52D29CB7C6E77B6A"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferBackend.java",
+                      "length":  44268,
+                      "sha256":  "868A5EB2B0E20DCA8EE3715A0DA5F482E9E9D82038BCA14CA92AF6FC2F809C47"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java",
+                      "length":  80375,
+                      "sha256":  "DE61ABC24BB8F383926FF8E6470221841767887C90A0CC4DC1474F0C3A331DC4"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/NativeChangeMapBackend.java",
+                      "length":  12148,
+                      "sha256":  "1EAC3B4205E805950FE6D67456D2E8E2A0B001903A187F36EBDEFB9DD17216C4"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/NativeKernelLoader.java",
+                      "length":  11658,
+                      "sha256":  "F128EB661459A90FACEEDFC061CFBAFC9CA332E06521D39154A4E0891D0300FF"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/NativeRecoveryBackend.java",
+                      "length":  23199,
+                      "sha256":  "A75A4741027DA45CE2852912B5B89A870CC8D3F2037612365A73650F8A1E9362"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/NativeVersionBackend.java",
+                      "length":  20470,
+                      "sha256":  "513BFFF810A99C1D5B03D6EBBE3344321309EE89D40E31A77908CD1367845D8A"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/NativeVersionFileHandler.java",
+                      "length":  6714,
+                      "sha256":  "625C62AB8261B00D5EF1EBDA63506D87DB9B678506A3431C405251104D9681C1"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/RecoveryFile.java",
+                      "length":  12722,
+                      "sha256":  "56AAAD5082399035E4E1E97A6A153594ADB18E1560A3865BF19ED60CCF755BD5"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/RecoveryMgr.java",
+                      "length":  16024,
+                      "sha256":  "38D623259D5E1DA73892EDA7ECEA65434FD6B654961C200389F965FC7A63A148"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFile.java",
+                      "length":  18271,
+                      "sha256":  "A63BE2A2BF5A0E336F752A5973B393EC396007EC1EA99E51E3F1D724F083BF2A"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/VersionHandler.java",
+                      "length":  3429,
+                      "sha256":  "6EFD8C79277808E521C367E19222FD2D4785EAD2788E13E478BCC1E143A12BE4"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/buffers/VersionHandlers.java",
+                      "length":  2557,
+                      "sha256":  "10E55B021C4E3011DAA7E96822846E41812B2E4A6F02BE5EFEA91C3187C561CC"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/DBRecord.java",
+                      "length":  15535,
+                      "sha256":  "1923D809A5B88643D7AB1AB9E1F340E80514728066E2CF2F0DF11AE45D676D13"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/DBRecordCodec.java",
+                      "length":  23545,
+                      "sha256":  "C0C7A70F5EC5BA48E6FF9AFF0C592FFB3A261D13B84D7E5CE97BB2F486934590"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/NativeTableStorage.java",
+                      "length":  103139,
+                      "sha256":  "A7672DA3D473224593352F7C140245883B63B9A845DFEA0766520F5040165209"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/Schema.java",
+                      "length":  19346,
+                      "sha256":  "8CEB1B6AC98FB828C3DF69520BB455677EE7C627E0E83328EAB1769B3A8EBD88"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/Table.java",
+                      "length":  143113,
+                      "sha256":  "80CBE665CC61C367D627D83344AE0FB840B64292FAA20DD10BA54156CE73F579"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/DB/src/main/java/db/TableStorage.java",
+                      "length":  12028,
+                      "sha256":  "6D5CF11586E2AFBCAA2AF66095883AC4931C4AD444A356508470241139113F3A"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/SoftwareModeling/build.gradle",
+                      "length":  4039,
+                      "sha256":  "0D61A53CD8922FB2B381D6EAED18689D0EEAD7016890A1388555B7604ECB6814"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/BigRefListV0.java",
+                      "length":  16545,
+                      "sha256":  "FDBD6E4FE4B97EAA31383CFD595F4C4CDC7E4AE79695A414B304EE5BD1D60F50"
+                  },
+                  {
+                      "path":  "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/RefListV0.java",
+                      "length":  21491,
+                      "sha256":  "300D3C07913FA8C6918EEAEC13F6C2FB08DC91960CD06A574F996B3DDDD7FC4A"
+                  },
+                  {
+                      "path":  "native/ghidra-native/build.gradle",
+                      "length":  7223,
+                      "sha256":  "6C3E5F3EB20DE312B570F0F02141D65DE52FA0979E59E66139AD42A070BBFC27"
+                  },
+                  {
+                      "path":  "native/ghidra-native/Cargo.lock",
+                      "length":  157,
+                      "sha256":  "4039310555658DE6E325B93146F708CB6C6EC8997E5A2584B9941D0942BA0E11"
+                  },
+                  {
+                      "path":  "native/ghidra-native/Cargo.toml",
+                      "length":  1049,
+                      "sha256":  "886C994F01E33377E096A84AEFE461A14557575BC61EE7954959D9C0FDD3B1B8"
+                  },
+                  {
+                      "path":  "native/ghidra-native/include/ghidra_native.h",
+                      "length":  2166,
+                      "sha256":  "93511C1720E7BFE091929A1543808500AFB42C12DD15D6FF864BF44F542FF4F8"
+                  },
+                  {
+                      "path":  "native/ghidra-native/include/ghidra_native_db.h",
+                      "length":  87595,
+                      "sha256":  "DFCF1C141C5428AE4C5F734238E99E15E4F0FFCDAD8D983C0C23717F58C3AC05"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/address_map.rs",
+                      "length":  38797,
+                      "sha256":  "5C976999669DF32DB141E8BCE624ADF935F41E885AFE02ED72C84A9DA80664CD"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/bfile.rs",
+                      "length":  54945,
+                      "sha256":  "160712EC3714FFF5E3D341FD109B8329227CB6CACDCEF2328F4009CC0D4CB735"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/bmgr.rs",
+                      "length":  205276,
+                      "sha256":  "3B3E64FBB6A7D71F5B87297AB384DD7F9FB72E52E253F1F58F42D51ACDC7D488"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/cursor.rs",
+                      "length":  51331,
+                      "sha256":  "64FB9BB1CBFC7B381C884BA136447648E705781571AF37943FEF0F306D1EDB44"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/engine.rs",
+                      "length":  115896,
+                      "sha256":  "2B96ED39ABC5D51C0DC100CCA913CEB311181B63A65F794BC144DC3CEE7B8719"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/field_iter.rs",
+                      "length":  35404,
+                      "sha256":  "3AA75BBC0668160FF836C668AFA02DD9CF42C50A3386EAE72BC75942AEA689C4"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/fieldkey.rs",
+                      "length":  16444,
+                      "sha256":  "14A6A6CBCAD52EF580360513C2DFCA55DEA1BF85F6467471DC41F800ACDE419B"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/fieldnode.rs",
+                      "length":  71757,
+                      "sha256":  "7DCEE78864AECCDF7D0A4F0A05A0337C2CE2FAF6317D13FF3D0BA6C7870AA16D"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/interior.rs",
+                      "length":  6284,
+                      "sha256":  "A0207BBC8E84B9E77614339D2672E48A868C798C3B5A94454C82CA73F2A272FE"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/leaf_fixed.rs",
+                      "length":  4953,
+                      "sha256":  "DB18D27E11D8A80065BF3325B66CD7842B9CF8A26DEAC092D041CA563E3D9867"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/leaf_var.rs",
+                      "length":  16197,
+                      "sha256":  "0C0CB39FAECCF4E7E18E6101FA3B285B254AE4538D3F8CE78658C3488B566540"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/mod.rs",
+                      "length":  1237,
+                      "sha256":  "FEC6E8FC26225AFC556C19C7398BA21EB80F7813A86DA06915453CA26AAB2C25"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/node.rs",
+                      "length":  53930,
+                      "sha256":  "ED36144D1DA46871708EEF2136024CF0F14AE0A46AAA52310DEC9B61627AC21E"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/stats.rs",
+                      "length":  16159,
+                      "sha256":  "33361EA10387A53AC2D5086398378FF2BAB29EA45650687056922388C812F59C"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/btree/tests.rs",
+                      "length":  198685,
+                      "sha256":  "9DE03BAD6B0AFD9A640D08B4475515C5DF91529E4D07F3F3206FD269013AD1C4"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/chained.rs",
+                      "length":  96846,
+                      "sha256":  "878232E88FDA84E3793F687A2FC44E9102BE86F6C558D7CB7E74EC0FEC4972E9"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/changemap.rs",
+                      "length":  34153,
+                      "sha256":  "1019785DC47F0E627F1CFB19954BCA45AECEB98698AFD0FA65B31ACC6A286F3B"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/code.rs",
+                      "length":  36287,
+                      "sha256":  "4327EBD797A75D2CD7D542088065F8720BA9F5D0DEDE24FDB216E0CFEC5FFBFB"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_address_map.rs",
+                      "length":  21773,
+                      "sha256":  "3BF021C3C72E80DDF48824318AE9F304ED3FDC6D379065B8F26FBE582FCDCF3A"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_bfile.rs",
+                      "length":  51883,
+                      "sha256":  "C5BCF6B4F061DEBAFF5F09A257CE5981BE365B3CC08ADE0C5959E9419C77AB9A"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_bmgr.rs",
+                      "length":  72595,
+                      "sha256":  "D8EC4293DE2E5E6A68AF5CF07313703B9AA861DF839F671BFD5F4B36067EB2B6"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_chained.rs",
+                      "length":  47998,
+                      "sha256":  "A3FE719D489891E4F24657FB98D3289170B7256DCA8290A08E7ED31F291F8B39"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_changemap.rs",
+                      "length":  27190,
+                      "sha256":  "3B917FB34BAA2F55F17929DC1BA99FBE5A012EF991B86A2FD1839CFB7A35C26D"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_code.rs",
+                      "length":  117663,
+                      "sha256":  "593E7DE2D4C9809DA803C4C428F04452B47F96FC79F633EC2475F0866DED4165"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_mem.rs",
+                      "length":  121654,
+                      "sha256":  "6E8B5ACE0C202F4DA45877CBAA732DDE0AF7A1A01A9E32815B81C1B9A5878A26"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_recovery.rs",
+                      "length":  81593,
+                      "sha256":  "6DD468E16FFF40469AF2BB215C0E27CA42949A722B7999255F9C0E618ADD9138"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_table.rs",
+                      "length":  101814,
+                      "sha256":  "B4FD507B2386BB4AD4B15821DC2202C5B22518525F279C8563DF41E2ED5845B6"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/ffi_version.rs",
+                      "length":  37242,
+                      "sha256":  "B00729565DF46DB4633DBF7DDDCFCB0E5240BA68DF86ED283C62DC32EF6213FC"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/gbf.rs",
+                      "length":  20408,
+                      "sha256":  "5EE0167CF7E744C4B01F8F91196119ED412892D8866ABA9F37665323D2258561"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/intint.rs",
+                      "length":  12146,
+                      "sha256":  "EB1B962F00078501347C0E6B23C3B3821F22561C5EAD334ABB6CE4F312E94C18"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/mem.rs",
+                      "length":  20656,
+                      "sha256":  "E90588C4E98CA83586AEE60C88FB73381BB2BF908D91F3AC2FAC980A52A5182F"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/mod.rs",
+                      "length":  1411,
+                      "sha256":  "0E445C9147AC44A1FC0C61CB7930E5ABD91F206C637FD5F34A331ACF9D454DA7"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/native_reader.rs",
+                      "length":  42109,
+                      "sha256":  "978B0108F6238F42E9AFAC22101522CE7A8D5D2588EE88131309A474B3A51CD8"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/recovery.rs",
+                      "length":  66072,
+                      "sha256":  "59D6F15094FAF5EBF32D7CD58CBA84E2040EBD4C9BA1C7C46BE53405A6BFC482"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/table.rs",
+                      "length":  40956,
+                      "sha256":  "425B4725E7FD21CE280789A067BB097DB2EEB66EA9D1588F705D34A74511ED15"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/db/version_file.rs",
+                      "length":  56242,
+                      "sha256":  "49048942C9DB670260E378B9AB0AD8CF2B67281CC48C87DB41FFE2C8B5045B13"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/dbdump.rs",
+                      "length":  13858,
+                      "sha256":  "CA1DA80B6A982B8B4243B029C81ECF9ED5DD292403FDE632B35297878FDC1FFA"
+                  },
+                  {
+                      "path":  "native/ghidra-native/src/lib.rs",
+                      "length":  4534,
+                      "sha256":  "6CBCFEA40DF72CC34F40F8C3514318CD0AD6EFED59914505211BD257D9458249"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/abi_declarations.rs",
+                      "length":  7728,
+                      "sha256":  "3799FFF489EE2D46D99D8CCCECA2A46AF37FBC8A6E07EB96A60269CB5D59849E"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/code_row_codec.rs",
+                      "length":  263,
+                      "sha256":  "73AC127D98B4A19A1582870F3E742D390F9A44376D1269873D8A0F892A89A366"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/dbdump_verify.rs",
+                      "length":  3289,
+                      "sha256":  "9482F2E6707D59ACC9EBC4C85205BED2AEC63DB7AB4446E70C408DC52EBD215B"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/mem_rows_no_jvm.rs",
+                      "length":  2455,
+                      "sha256":  "CC48337E8C627C83F0697ED06BE663E106C3A092906A034EF38B130ABF8F8D91"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/oracle_verify.rs",
+                      "length":  4631,
+                      "sha256":  "FFB5666F4D1359CAC17EA6771C81EE6879C1610F900A356B804A06A381B9D832"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/raw_key_ffi.rs",
+                      "length":  34396,
+                      "sha256":  "3D324885EDD580FB1F10AE649659DC9C397EE8E1C24EB9890BAE897A01765809"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/table_persistent_engine.rs",
+                      "length":  19576,
+                      "sha256":  "5B0D30E24752B0AAA63482193ED03D74405E194B6D1D85A9B8F915CA8F275760"
+                  },
+                  {
+                      "path":  "native/ghidra-native/tests/table_persistent_smoke.rs",
+                      "length":  5687,
+                      "sha256":  "35801DC113CD161B6BD43F6E17C1BE4D45CAD1034C0048318148E3A69176478C"
+                  }
+              ]
+}
