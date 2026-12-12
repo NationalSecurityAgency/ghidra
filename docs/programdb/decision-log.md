@@ -4818,3 +4818,43 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - 机制 B 首偏离 pass = {Stack, Decompiler Parameter ID}：单关各塌一段（LOCAL_VAR/PARAMETER），双关塌缩至基线内噪声（1 行 < 基线 42），分歧不来自其他分析器。DA145 已排除机制 A（native index 丢行）；本轮定位闭合「分歧出现在哪两个 pass 的创建决策」，机理（时序/缓存窗口）与可接受性未裁决——**默认不翻继续有效**（DA140 解禁条件：归因闭合 + 正式 A/B；归因机理未明，写路径 A/B 未测）。
 - 残余项：① ON 腿 Locked buffer 异常（`gn_table_open failed: error -101: Locked buffer: 68`）多腿复现、OFF 腿零出现；均可恢复 ERROR、exit=0，作为独立残余在翻默认前追踪。② 残余 05/02=1 单行属基线噪声量级，不另立项。③ digest fnv 逐跑不同（分析非确定性），判读以多重集分段 excess 为准。
 - 下一步（登记，未执行）：机理追踪（两 pass 读视图滞后窗口的形成条件）；import+analysis 写路径正式 A/B；Locked buffer 根因。满足后按 DA140 解禁条件议 `nativeL2IndexRow` 与 `nativeCodeRowCodec` 打包翻默认。
+
+## DA148 未登记业务域 L2 登记裁决：七片发号（LS-5～LS-11）、一立一项、三不独立成片（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：已登记；`STAGE-INDEX.md` §2 消歧表增 LS-5～LS-11 七行、§4 候选清单增第 4–10 行、§4.1 编号表增 LS-5～LS-11 七行。承 `STAGE-INDEX.md:77-86` 六条判据（②按 DA85 放宽、③按 DA65 全局结论）。原拟 DA147 与并发提交的 LS-3 机制 B 条目（commit `dc2cfeeaef`）撞号，本条改发 DA148。
+
+### 一、评估范围与方法
+
+- 对 `program.database` 17 个子包逐一实读评估（code/mem/symbol/util/map/oldfunction 已登记或属基础设施/升级专用，不在本次范围）；data 域、function+references、bookmark/external/module/reloc/properties/register、sourcemap 四份只读评估。
+- 证据基线：2026-12-09 `-noanalysis` 基线（npp 9 对 + shell32 8 对，17/17 PASS，`STAGE-INDEX.md:151-153`）；快照中索引 backing table 的 `reader=unsupported` 是 LS-4 M1 补齐前状态（后已 46/46 `reader=ok`，`STAGE-INDEX.md:188`），① 按「快照证据」判，注明补齐后可升档者须复跑 dbdump 举证。
+
+### 二、裁决
+
+| 域 | 分类 | 编号 | 硬证据/阻断（一句话） |
+|---|---|---|---|
+| reloc | ✅ 直接登记立项 | `LS-8` | 两语料 13,234/36,700 行 `reader=ok`、单表单事件、导入期真实批量写入（与 DA109 的 1 行正相反）；仅差索引 reader 复跑取证，不标 M1/M2/M3 进度 |
+| data | 候选（提案态） | `LS-5` | 92 文件/28,845 行（2.3× LS-2）；native 仅 CompositeDataTypeRow 接线（`rust-core-boundary-contract.md:271`）；Calling Conventions/DataTypeManager reader 不支持；含 a 脊梁/b 叶类型/c 签名簇子拆分，须先写片设计+契约条款 |
+| function | 候选 | `LS-6` | 四表封闭、坐 LS-3 上（`FunctionManagerDB.java:492-500`）；尚无逐表 digest 差分对（同 DA89 缺口）、无契约 §10.x 条款；排 LS-7 前（写路径依赖方向） |
+| references | 候选 | `LS-7` | FROM/TO 两语料 52k/128k 行 ok；动态 BigRefList 所有权须先裁定、事件面 9 类最宽，须在 LS-6 后 |
+| bookmark | 候选 | `LS-9` | 闭合干净但写流量≈0（DA109 同型）、语料仅 8/10 行 |
+| module | 候选 | `LS-10` | 五表与 LS-2 Listing 同对象图（`ListingDB.java:49`），宜作 LS-2 后续扩展 |
+| sourcemap | 候选 | `LS-11` | 判据⑤硬阻断：两语料两表不存在（惰性建表）；`SourceFiles#0` 0x34 两侧同拒（`rust-core-boundary-contract.md:314,318`）；`deleteAddressRange` 事件死代码（`SourceFileManagerDB.java:107,164-165`）迁移前须钉住 |
+| external | ❌ 不独立成片 | — | 无自有存储的门面，全读写委托 LS-3 SymbolManager（`ExternalManagerDB.java:283-286`），并入 LS-3 |
+| properties | ❌ 不独立成片 | — | 注册表 key=4 不可读、动态表集无界、ObjectPropertyMapDB Java 序列化不可迁，并入 LS-2 消费面 |
+| register | ❌ 不独立成片 | — | 与 LS-2 解码共写面、共用通用 AddressRangeMapDB，两语料零样本，并入 LS-2 ContextTable 邻域 |
+
+### 三、登记口径（本提交）
+
+- **编号**：`LS-5`（data）/`LS-6`（function）/`LS-7`（references）/`LS-8`（reloc）/`LS-9`（bookmark）/`LS-10`（module）/`LS-11`（sourcemap）；external/properties/register 不发号。
+- **状态**：`LS-8` 标「已立项登记」（六条 ②③④⑤⑥满足、①满足*，唯一待补项为索引 reader 复跑取证），**不标 M1/M2/M3 进度**（片设计尚未写，M1 须待片设计与契约条款成文后另行开工）；其余六片标「候选」或「提案态候选」，不构成开工授权。
+- **同步**：`STAGE-INDEX.md` §2 消歧表增 LS-5～LS-11 七行、§4 候选清单增第 4–10 行、§4.1 编号表增 LS-5～LS-11 七行；§6.1 并行场域表不增行（各片开工时再补 worktree/分支）。
+
+### 四、后续补齐路径（每片立项前各自完成，不等全局前置）
+
+- `LS-5`：写片设计三类清单 + 契约 §10.x 条款（含与 LS-2/LS-3 的 datatype_id 边界裁定）+ 逐表 digest 差分对；Calling Conventions/DataTypeManager 两表 reader 支持为内核前置任务。
+- `LS-6`/`LS-7`：补逐表 digest 差分对（含 BigRefList 动态表、Tags 表在有标签语料上的采集）+ 片级停车条件成文 + 与 LS-3 边界裁定（Variable Storage、SCOPE ADDRESSES 归属）。
+- `LS-8`：复跑 dbdump 取证索引兄弟表（LS-4 M1 已补齐 reader=ok，须新证据目录举证），据此升 ① 为满足后写片设计开工 M1。
+- `LS-9`：复跑 dbdump 取证索引兄弟表 + 旧 properties 升级路径单列；写侧按 LS-4 形态停车（读归内核、写留 Java）。
+- `LS-10`：盘 DbCache 身份对象与区段表升级路径，待 LS-2 收口后以扩展片开工。
+- `LS-11`：先补 DWARF 或 PDB 行号导入语料（tables.txt/行数/写计数）+ DA109 式写流量探针，再写片设计；迁移前先钉住 `deleteAddressRange` 死代码语义。
+- external 并入 LS-3、properties/register 并入 LS-2 消费面扩展片，不再单独评审。
