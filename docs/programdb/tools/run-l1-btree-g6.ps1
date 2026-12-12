@@ -260,9 +260,10 @@ function Invoke-G6SelfTest {
     Write-Json ([pscustomobject]@{ result='PASS'; controls=$script:results; positiveControl=$pass;
         corpusPath=$CorpusPath; expectedCorpusLength=$ExpectedCorpusLength;
         cycleDeltaLimitSeconds=$script:CycleDeltaLimitSeconds; cycleDeltaLimitPercent=$script:CycleDeltaLimitPercent }) (Join-Path $dir 'summary.json')
-    "G6_SELF_TEST PASS controls=13/13 positiveControl=PASS absoluteLimit=$($script:CycleDeltaLimitSeconds)s relativeLimit=$($script:CycleDeltaLimitPercent)%" |
+    $controlCount = @($script:results).Count
+    "G6_SELF_TEST PASS controls=$controlCount/$controlCount positiveControl=PASS absoluteLimit=$($script:CycleDeltaLimitSeconds)s relativeLimit=$($script:CycleDeltaLimitPercent)%" |
         Set-Content -Encoding UTF8 (Join-Path $dir 'gate-summary.txt')
-    Write-Host 'G6_SELF_TEST PASS controls=13/13 positiveControl=PASS'
+    Write-Host "G6_SELF_TEST PASS controls=$controlCount/$controlCount positiveControl=PASS"
 }
 
 if ($SelfTest) { Invoke-G6SelfTest; return }

@@ -254,14 +254,18 @@ public class ExportStateScriptCaps extends GhidraScript {
             o.append("{\"name\": ").append(q(b.getName()));
             o.append(", \"start\": ").append(q(addr(b.getStart())));
             o.append(", \"end\": ").append(q(addr(b.getEnd())));
-            o.append(", \"permissions\": ").append(q(b.getPermissions().toString()));
+            o.append(", \"permissions\": ").append(q(permissions(b)));
             o.append(", \"initialized\": ").append(b.isInitialized());
             o.append("}");
             blocks.add(new Rec(offset(b.getStart()), o.toString()));
         }
         sortRecs(blocks);
         json.append("    \"memoryBlocks\": ").append(joinRecs(blocks)).append("\n");
-        json.append("}");
+        json.append("  }");
+    }
+
+    private static String permissions(MemoryBlock b) {
+        return (b.isRead() ? "r" : "-") + (b.isWrite() ? "w" : "-") + (b.isExecute() ? "x" : "-");
     }
 
     private void appendFunctions(StringBuilder json, List<String> truncated) {
