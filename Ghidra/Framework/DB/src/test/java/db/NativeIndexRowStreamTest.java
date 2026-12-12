@@ -29,6 +29,7 @@ import org.junit.*;
 import db.buffers.BufferFile;
 import db.buffers.BufferFileManager;
 import db.buffers.BufferMgr;
+import db.buffers.DataBuffer;
 import db.buffers.LocalManagedBufferFile;
 import generic.test.AbstractGenericTest;
 import utilities.util.FileUtilities;
@@ -53,9 +54,12 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
 	private static final String NATIVE_SWITCH = ChainedBufferNativeTest.NATIVE_SWITCH;
 	private static final String DLL_PROPERTY = ChainedBufferNativeTest.DLL_PROPERTY;
+	// BufferMgr's NATIVE_MANAGED_ENABLED_PROPERTY is package-private (db.buffers).
+	private static final String NATIVE_MANAGED_SWITCH = "ghidra.db.nativeManaged.enabled";
 
 	private static String savedSwitch;
 	private static String savedDll;
+	private static String savedManagedSwitch;
 
 	private DBHandle dbh;
 
@@ -67,18 +71,25 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 	public static void enableNativeImplementation() {
 		savedSwitch = System.getProperty(NATIVE_SWITCH);
 		savedDll = System.getProperty(DLL_PROPERTY);
+		savedManagedSwitch = System.getProperty(NATIVE_MANAGED_SWITCH);
 
 		File dll = ChainedBufferNativeTest.findNativeDll();
 		Assume.assumeTrue("native kernel DLL not found - build and install it first", dll != null);
 
 		System.setProperty(NATIVE_SWITCH, "true");
 		System.setProperty(DLL_PROPERTY, dll.getAbsolutePath());
+		// A reopened LocalManagedBufferFile only becomes native-eligible when the
+		// managed-source gate is on; otherwise the BufferMgr stays Java, the kernel
+		// index table opens as null and maintenance routing silently falls back to
+		// Java. The init script used to supply this; the test must stand alone.
+		System.setProperty(NATIVE_MANAGED_SWITCH, "true");
 	}
 
 	@AfterClass
 	public static void restoreProperties() {
 		restore(NATIVE_SWITCH, savedSwitch);
 		restore(DLL_PROPERTY, savedDll);
+		restore(NATIVE_MANAGED_SWITCH, savedManagedSwitch);
 	}
 
 	private static void restore(String name, String value) {
@@ -500,6 +511,320 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		assertEquals("the kernel must not have served a variable-length row", served,
 			NativeIndexFieldIterator.servedRows());
 	}
+	/* ==================== DA150 construction-time open failure ==================== */
+
+	/**
+	 * DA150/DA149 shape: the index root page is already borrowed (locked) via
+	 * the native BufferMgr, so a kernel cursor open fails with Locked buffer
+	 * (-101). Construction must prime eagerly and count exactly one fallback
+	 * instead of letting a silent native stream die on its first hasNext().
+	 * The Java fallback's own construction may still hit Buffer-in-use while
+	 * the page is checked out; after release the Java stream is rebuilt
+	 * (switch off) and must return the same rows without kernel rows.
+	 */
+	@Test
+	public void testPrimaryKeyConstructionFallsBackWhenRootPageBorrowed() throws IOException {
+		Table table = newIndexedLongTable("borrowedPrimary",
+			new long[] { 100L, 200L, 100L, 300L, 100L, 200L });
+		LongField address = new LongField(100L);
+
+		int rootId = primaryIndexRootBufferId(table);
+		assertTrue("index backing table must have a root", rootId >= 0);
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		DataBuffer borrowed = dbh.getBufferMgr().getBuffer(rootId);
+		DBFieldIterator it = null;
+		String constructionFailure = null;
+		try {
+			it = table.indexKeyIterator(0, address, address, true);
+		}
+		catch (IOException e) {
+			constructionFailure = e.getMessage();
+		}
+		finally {
+			dbh.getBufferMgr().releaseBuffer(borrowed);
+		}
+		assertEquals("construction under a borrowed root must fall back exactly once",
+			fallbackBefore + 1, NativeIndexFieldIterator.fallbackWarnings());
+		if (constructionFailure != null) {
+			assertTrue("failure must be Java Buffer-in-use, not Locked buffer: "
+				+ constructionFailure, constructionFailure.contains("Buffer in use")
+					&& !constructionFailure.contains("Locked buffer"));
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+			it = table.indexKeyIterator(0, address, address, true);
+		}
+
+		List<Long> out = new ArrayList<>();
+		while (it.hasNext()) {
+			out.add(((LongField) it.next()).getLongValue());
+		}
+		assertEquals(List.of(1000L, 1002L, 1004L), out);
+		assertEquals("the fallback Java iterator must not count kernel rows", servedBefore,
+			NativeIndexFieldIterator.servedRows());
+	}
+
+	@Test
+	public void testIndexFieldConstructionFallsBackWhenRootPageBorrowed() throws IOException {
+		Table table = newIndexedLongTable("borrowedIndexField", new long[] { 3, 1, 3, 2 });
+
+		int rootId = primaryIndexRootBufferId(table);
+		assertTrue("index backing table must have a root", rootId >= 0);
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		DataBuffer borrowed = dbh.getBufferMgr().getBuffer(rootId);
+		DBFieldIterator it = null;
+		String constructionFailure = null;
+		try {
+			it = table.indexFieldIterator(0);
+		}
+		catch (IOException e) {
+			constructionFailure = e.getMessage();
+		}
+		finally {
+			dbh.getBufferMgr().releaseBuffer(borrowed);
+		}
+		assertEquals("construction under a borrowed root must fall back exactly once",
+			fallbackBefore + 1, NativeIndexFieldIterator.fallbackWarnings());
+		if (constructionFailure != null) {
+			assertTrue("failure must be Java Buffer-in-use, not Locked buffer: "
+				+ constructionFailure, constructionFailure.contains("Buffer in use")
+					&& !constructionFailure.contains("Locked buffer"));
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+			it = table.indexFieldIterator(0);
+		}
+
+		List<Long> out = new ArrayList<>();
+		while (it.hasNext()) {
+			out.add(((LongField) it.next()).getLongValue());
+		}
+		assertEquals(List.of(1L, 2L, 3L), out);
+		assertEquals("the fallback Java iterator must not count kernel rows", servedBefore,
+			NativeIndexFieldIterator.servedRows());
+	}
+
+	@Test
+	public void testSingleValueKeyConstructionFallsBackWhenRootPageBorrowed() throws IOException {
+		Table table = newIndexedLongTable("borrowedSingleValue",
+			new long[] { 100L, 200L, 100L, 300L, 100L, 200L });
+		LongField start = new LongField(100L);
+
+		int rootId = primaryIndexRootBufferId(table);
+		assertTrue("index backing table must have a root", rootId >= 0);
+		long servedBefore = NativeIndexFieldIterator.servedRows();
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+		DataBuffer borrowed = dbh.getBufferMgr().getBuffer(rootId);
+		DBFieldIterator it = null;
+		String constructionFailure = null;
+		try {
+			it = table.indexKeyIteratorBefore(0, start);
+		}
+		catch (IOException e) {
+			constructionFailure = e.getMessage();
+		}
+		finally {
+			dbh.getBufferMgr().releaseBuffer(borrowed);
+		}
+		assertEquals("construction under a borrowed root must fall back exactly once",
+			fallbackBefore + 1, NativeIndexFieldIterator.fallbackWarnings());
+		if (constructionFailure != null) {
+			assertTrue("failure must be Java Buffer-in-use, not Locked buffer: "
+				+ constructionFailure, constructionFailure.contains("Buffer in use")
+					&& !constructionFailure.contains("Locked buffer"));
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+			it = table.indexKeyIteratorBefore(0, start);
+		}
+
+		List<Long> out = new ArrayList<>();
+		while (it.hasNext()) {
+			out.add(((LongField) it.next()).getLongValue());
+		}
+		// A before stream starts at the value and walks up through every larger
+		// indexed value too: 100 -> {1000,1002,1004}, 200 -> {1001,1005}, 300 -> {1003}.
+		assertEquals(List.of(1000L, 1002L, 1004L, 1001L, 1005L, 1003L), out);
+		assertEquals("the fallback Java iterator must not count kernel rows", servedBefore,
+			NativeIndexFieldIterator.servedRows());
+	}
+
+	/* ==================== DA151 consume-time fallback ==================== */
+
+	/**
+	 * Scriptable {@link DBFieldIterator} stub standing in for the native
+	 * iterator inside {@link NativeFallbackFieldIterator}: it replays a
+	 * fixed prefix of real values, then fails every later call with the
+	 * Locked-buffer message the kernel cursor open produces. A genuine
+	 * consume-time failure cannot be staged on a real table through
+	 * FieldIndexTable (prime already opened the cursor once, and the
+	 * Java fallback needs the same root page a borrowed page would
+	 * block) - the wrapper contract is therefore tested directly here;
+	 * the construction-time borrowed-page tests above plus the probe
+	 * legs are the integration evidence.
+	 */
+	private static final class ScriptedFailingIterator implements DBFieldIterator {
+		private final List<Field> script = new ArrayList<>();
+		private final int failAt; // script index whose next()/previous() call throws
+		private int pos;          // handed-out count
+		private boolean hasNextPending;
+		private boolean hasPrevPending;
+
+		ScriptedFailingIterator(List<Field> script, int failAt) {
+			this.script.addAll(script);
+			this.failAt = failAt;
+		}
+
+		private IOException locked() {
+			return new IOException(
+				"gn_table_raw_iter_open failed: error -101: Locked buffer: 68");
+		}
+
+		@Override
+		public boolean hasNext() throws IOException {
+			if (pos >= failAt) {
+				throw locked();
+			}
+			hasNextPending = pos < script.size();
+			return hasNextPending;
+		}
+
+		@Override
+		public boolean hasPrevious() throws IOException {
+			if (pos >= failAt) {
+				throw locked();
+			}
+			hasPrevPending = pos > 0;
+			return hasPrevPending;
+		}
+
+		@Override
+		public Field next() throws IOException {
+			if (pos >= failAt) {
+				throw locked();
+			}
+			if (!hasNextPending && !hasNext()) {
+				return null;
+			}
+			hasNextPending = false;
+			hasPrevPending = false;
+			return script.get(pos++);
+		}
+
+		@Override
+		public Field previous() throws IOException {
+			if (pos >= failAt) {
+				throw locked();
+			}
+			if (!hasPrevPending && !hasPrevious()) {
+				return null;
+			}
+			hasNextPending = false;
+			hasPrevPending = false;
+			return script.get(--pos);
+		}
+
+		@Override
+		public boolean delete() {
+			return false;
+		}
+	}
+
+	/**
+	 * DA151: the native stream hands out two rows and then fails with
+	 * Locked buffer (the probe's consume-time position() reopen). The
+	 * wrapper must count exactly one fallback and silently replay the
+	 * two handed-out rows onto the fresh Java iterator, so the caller
+	 * sees the exact Java sequence - no repeats, no gaps.
+	 */
+	@Test
+	public void testWrapperFallsBackMidStreamAndSkipsHandedOutRows() throws IOException {
+		Table table = newIndexedLongTable("wrapMidStream", new long[] { 10, 20, 30, 40, 50 });
+		List<Long> javaRows = rows(table);
+		assertEquals(List.of(10L, 20L, 30L, 40L, 50L), javaRows);
+
+		// The stub hands out the first two Java values, then dies.
+		List<Field> script = new ArrayList<>();
+		for (Long value : javaRows.subList(0, 2)) {
+			script.add(new LongField(value));
+		}
+
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+		boolean[] factoryUsed = { false };
+		DBFieldIterator wrapper = new NativeFallbackFieldIterator(
+			new ScriptedFailingIterator(script, 2), () -> {
+				factoryUsed[0] = true;
+				// Same query the production factory builds for this shape.
+				System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+				return table.indexFieldIterator(null, null, true, 0);
+			});
+
+		List<Long> out = new ArrayList<>();
+		while (wrapper.hasNext()) {
+			out.add(((LongField) wrapper.next()).getLongValue());
+		}
+
+		assertEquals("consume-time fallback must reproduce the exact Java sequence",
+			javaRows, out);
+		assertTrue("the Java factory must have been consulted", factoryUsed[0]);
+		assertEquals("exactly one fallback must be counted", fallbackBefore + 1,
+			NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * DA151 dominant case: the very first advance fails before any row
+	 * was handed out (prime opened and closed its cursor; the real
+	 * position() reopen found the root page taken). Nothing to replay -
+	 * the wrapper retries the same call on the Java iterator.
+	 */
+	@Test
+	public void testWrapperZeroRowsFailureFallsBack() throws IOException {
+		Table table = newIndexedLongTable("wrapZeroRows", new long[] { 10, 20, 30, 40, 50 });
+		List<Long> javaRows = rows(table);
+
+		long fallbackBefore = NativeIndexFieldIterator.fallbackWarnings();
+		boolean[] factoryUsed = { false };
+		DBFieldIterator wrapper = new NativeFallbackFieldIterator(
+			new ScriptedFailingIterator(new ArrayList<>(), 0), () -> {
+				factoryUsed[0] = true;
+				System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+				return table.indexFieldIterator(null, null, true, 0);
+			});
+
+		List<Long> out = new ArrayList<>();
+		while (wrapper.hasNext()) {
+			out.add(((LongField) wrapper.next()).getLongValue());
+		}
+
+		assertEquals("zero-row failure must still yield the exact Java sequence",
+			javaRows, out);
+		assertTrue("the Java factory must have been consulted", factoryUsed[0]);
+		assertEquals("exactly one fallback must be counted", fallbackBefore + 1,
+			NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * Index backing root via reflection (Table.secondaryIndexes is private).
+	 */
+	private int primaryIndexRootBufferId(Table table) throws IOException {
+		try {
+			java.lang.reflect.Field f = Table.class.getDeclaredField("secondaryIndexes");
+			f.setAccessible(true);
+			Object ht = f.get(table);
+			Object idx = ht.getClass().getMethod("get", int.class).invoke(ht, 0);
+			java.lang.reflect.Field itf = IndexTable.class.getDeclaredField("indexTable");
+			itf.setAccessible(true);
+			Table backing = (Table) itf.get(idx);
+			return backing.getRootBufferId();
+		}
+		catch (ReflectiveOperationException e) {
+			throw new IOException("cannot locate index backing root", e);
+		}
+	}
+
+
 	/* ==================== variable-width index (0x34) ==================== */
 
 	/**

@@ -367,9 +367,23 @@ public class FieldIndexTable extends IndexTable {
 					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
 						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
 						descending);
-			return new NativeIndexFieldIterator(indexKeyType, opener, range[0], range[1], before);
+			NativeIndexFieldIterator iterator =
+				new NativeIndexFieldIterator(indexKeyType, opener, range[0], range[1], before);
+			// DA150: eager prime. The Java iterators open their cursors in the
+			// constructor, so a locked root page surfaces immediately and can fall
+			// back here; the lazy native cursor would instead throw from the
+			// caller's first hasNext() long after "successful" construction.
+			iterator.prime();
+			// DA151: prime only proves the cursor opens once; the first real
+			// advance reopens it and can still fail Locked. Wrap so a
+			// consume-time IOException rebuilds the Java scan instead of
+			// escaping into the caller's pass. startField is null here (see
+			// the refusal above), so the three-argument Java form is the
+			// same query the callers would have built.
+			return new NativeFallbackFieldIterator(iterator,
+				() -> new IndexFieldIterator(minField, maxField, before));
 		}
-		catch (RuntimeException e) {
+		catch (IOException | RuntimeException e) {
 			// The switch is on but the kernel cannot serve this table: count it and let
 			// the Java B-tree answer, exactly as with the switch off.
 			NativeIndexFieldIterator.recordFallback();
@@ -642,10 +656,22 @@ public class FieldIndexTable extends IndexTable {
 					: before ? getPrimaryTableKeyType().getMinValue()
 							: getPrimaryTableKeyType().getMaxValue();
 			byte[] start = indexKeyType.newIndexField(startField, key).getBinaryData();
-			return new NativePrimaryKeyIterator(indexKeyType, cursorOpener(), null, null, start,
-				before, primaryTable);
+			NativePrimaryKeyIterator iterator = new NativePrimaryKeyIterator(indexKeyType,
+				cursorOpener(), null, null, start, before, primaryTable);
+			// DA150: eager prime -- see nativeIndexIterator. A locked root page
+			// must fail here, while the Java before/after fallback is still open.
+			iterator.prime();
+			// DA151: wrap for consume-time fallback (see nativeIndexIterator).
+			// before=true walks up from the start value (after=false), and
+			// before=false walks down from it (after=true).
+			return new NativeFallbackFieldIterator(iterator, () -> {
+				if (primaryKey == null) {
+					return new PrimaryKeyIterator(startField, !before);
+				}
+				return new PrimaryKeyIterator(null, null, startField, primaryKey, !before);
+			});
 		}
-		catch (RuntimeException e) {
+		catch (IOException | RuntimeException e) {
 			NativeIndexFieldIterator.recordFallback();
 			Msg.warn(this, "native primary keys unavailable for " + indexTable.getName() + ": " +
 				e.getMessage());
@@ -755,10 +781,21 @@ public class FieldIndexTable extends IndexTable {
 					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
 						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
 						descending);
-			return new NativePrimaryKeyIterator(indexKeyType, opener, range[0], range[1], null,
-				atStart, primaryTable);
+			NativePrimaryKeyIterator iterator = new NativePrimaryKeyIterator(indexKeyType, opener,
+				range[0], range[1], null, atStart, primaryTable);
+			// DA150: eager prime -- see nativeIndexIterator. A locked root page
+			// must fail here, while the Java PrimaryKeyIterator fallback is still
+			// available.
+			iterator.prime();
+			// DA151: wrap for consume-time fallback; the factory is the same
+			// expression keyIterator(startField, endField, atStart) builds.
+			return new NativeFallbackFieldIterator(iterator, () -> new PrimaryKeyIterator(
+				startField, endField, atStart ? startField : endField,
+				atStart ? getPrimaryTableKeyType().getMinValue()
+						: getPrimaryTableKeyType().getMaxValue(),
+				!atStart));
 		}
-		catch (RuntimeException e) {
+		catch (IOException | RuntimeException e) {
 			// The switch is on but the kernel cannot serve this table: count it and let
 			// the Java B-tree answer, exactly as with the switch off.
 			NativeIndexFieldIterator.recordFallback();

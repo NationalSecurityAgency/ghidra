@@ -4881,3 +4881,54 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - 下一步（登记，未执行）：① NativePrimaryKeyIterator 游标生命周期逐行审计（open/close/异常路径/同线程重入与借出粒度，对照 OFF 腿 Java 短借语义）；② 修复后双 pass 分段复跑（DA147 配方）验证塌缩；③ 写路径 A/B 中位数与计数复测后，再按 DA140 解禁条件议翻默认。机理未闭合前 
 ativeL2IndexRow 与 
 ativeCodeRowCodec 默认保持关。
+
+## DA150 `LS-3` T2 构造期急切 prime 修复：单线程分歧完全塌缩、并行少行机理未闭（2026-12-12）
+
+**日期**：2026-12-12　**分支**：master　**状态**：代码已落盘未 commit（4 文件，`git diff --stat` 226+/8-）；证据落盘未跟踪（`*-da150*`）；**默认不翻继续有效**。承 DA149 §三下一步①「NativePrimaryKeyIterator 游标生命周期审计」。证据：`evidence/ls3-t2-phase4-closeout/20261215-write-ab/`（`da150-green-final.log`、`leg-on-1cpu-da150b.log`、`symbols-on-1cpu-da150b.txt`、`labelhistory-on-1cpu-da150b.txt`、`leg-on-1-da150.log`、`symbols-on-1-da150.txt`、`legresults-da150-round1.txt`、单线 OFF 对照 `symbols-off-1cpu.txt`）。
+
+### 一、修复（构造期急切 prime，失败构造期回退 Java）
+
+- `NativeIndexFieldIterator.prime()`（`NativeIndexFieldIterator.java:321`）与 `NativePrimaryKeyIterator.prime()`（`NativePrimaryKeyIterator.java:144`）：构造后立即 `advance(before)` 打开内核游标取首行，再 `closeCursor` 复位（`opened=false, pending=null`），使根页借出冲突在**构造点**暴露而非首行消费期。
+- `FieldIndexTable` 三构造点（`FieldIndexTable.java:376/:656/:774`，分别 `nativeIndexIterator`/`nativeSingleValueKeyIterator`/`nativePrimaryKeyIterator`）改为构造→`iterator.prime()`，`catch` 由 `RuntimeException` 扩为 `IOException | RuntimeException`（:379/:659/:777），仍 `recordFallback` + WARN 后返回 null 走 Java 回退。
+- 测试：`NativeIndexRowStreamTest` 新增三条 DA150 用例（PK/IndexField/SingleValue 构造期借根页失败回退，断言 `fallbackWarnings` 恰增 1 且关开关重建 Java 流行序不变），全套 31 用例通过、门禁 0 skipped（`da150-green-final.log`）。
+
+### 二、判读（复验三腿）
+
+- 单线 ON 腿 `-da150b`（有效腿；`-da150` 首跑作废，见下）：Symbols 1674 行、Label History 1881 行，与 OFF 单线基线一致，内容键（Name|Address）多重集完全相等（excessLeft=excessRight=0）；`gn_table_open` 失败 0 次；审计 `servedRows=58795 pointQueries=44026 maintenanceWrites=164844 fallbackWarnings=0 unsupportedIterators=7522`；exit=0。**单线分歧完全塌缩。**
+- 并行 ON 腿第 1 轮（`legresults-da150-round1.txt`）：OFF Symbols 1674/Label 1881 无异常；ON Symbols 约 1413 行、Label 约 1618 行，`gn_table_open` 失败 0、`ExecutionException` 0、exit=0，但内容键差分仍单边缺失（excessLeft=313、excessRight=52，集中 type06/07、Flags02）——**并行独有静默少行机理仍成立，机理未完全闭合**。
+- 残余 `gn_table_raw_iter_open failed: Locked buffer: 68`（单线 1 次、并行 2 次，均经 `NativeRawKeyCursor.open` 文案统一掩盖无界/区间/反向分支，栈落 `SleighInstructionPrototype:1033/:1077` Pcode 错误）为独立路径残余，与 Symbols 少行是否同源待机理追踪结论；`gn_table_open` 型 Locked 已清零。
+- **订正 DA149 §二**：「单线分歧未塌缩 ⇒ 纯 ConcurrentQ 并行时序假说被否证」须修正——未塌缩主因系构造期借出失败延迟到首行消费期暴露、构造点无回退机会；修复后单线完全塌缩。DA149 的 Locked 单线复现登记（同型栈、非跨线程借出冲突）仍成立，但归因以本条为准。
+- 透明登记两点：① 单线首跑 `-da150`（Symbols 1526、Locked 10）系 headless 走旧 `DB.jar`（15:22 无 prime 字节）而非新 classes（17:47）的无效腿，已以 `:DB:jar` 重建后 `-da150b` 复验替代，旧腿日志留存备查；② 并行第 1 轮脚本覆盖 DA149 已跟踪证据后，已保全 `*-da150*` 副本并 `git checkout` 恢复已跟踪文件（`leg-on-1.log` 原件不在 git 不可恢复，DA149 行数以 `SUMMARY-WRITE-AB.md`/DA149 条为准）。
+
+### 三、限制与下一步
+
+- 限制：并行仅 1 轮（n=1），少行量级登记不作统计判据；`gn_table_raw_iter_open` 文案三分支不分，残余路径未定位到具体 open 分支。
+- 下一步（登记）：① 并行少行机理追踪（prime 开-关-重开窗口二次 open 在 advance 期失败是否被上层吞为迭代结束、Java 回退机会、共享状态可见性）结论回收后定修复；② 修复单线+并行双判据腿复验塌缩；③ 写路径 A/B 中位数复测后，再按 DA140 解禁条件议翻默认。机理全闭合前 `nativeL2IndexRow` 与 `nativeCodeRowCodec` 默认保持关。
+
+
+## DA151 `LS-3` T2 消费期回退修复：并行少行机理闭合，行数缺口塌缩、翻默认待正式 A/B（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：代码已落盘未 commit（DA150 三文件 + 新增 `NativeFallbackFieldIterator.java` + `FieldIndexTable.java` 三构造点包装 + `NativeIndexRowStreamTest.java` 两条 wrapper 用例与 managed 开关自足修复）；证据落盘未跟踪（`*-da151*`）；**默认不翻继续有效**（正式 A/B 性能与多轮复测未完，见 §三）。承 DA150 §三下一步①②。证据：`evidence/ls3-t2-phase4-closeout/20261215-write-ab/`（`leg-on-da151b.log` 决定性栈、`symbols-on-da151b.txt`、`leg-on-da151c/d/f.log` + 对应 symbols/labelhistory、`leg-on-1cpu-da151e.log`、`leg-off-da151b.log`、`run-parallel-probe.ps1`）。
+
+### 一、机理（消费期重开失败直达 dbError 并整批中断 analysis pass）
+
+- DA150 prime 只证明游标**能开一次**（开-取首行-关复位）；首次真实 advance 在 `position()` 重开游标，若根页恰被他线程 zero-copy view/pin 持锁 → `IOException: gn_table_raw_iter_open failed: error -101: Locked buffer: 68` 在调用方首行消费期抛出 → `dbError` 必抛 `DomainObjectException`（`SymbolManager.java:1578`→`DomainObjectAdapterDB.java:208`→`fatalErrorOccurred` throw）→ ConcurrentQ 任务失败 → Stack pass 整批 locations 中断 → type06 PARAMETER / type07 LOCAL_VAR 系统性少行落盘。此即 DA149/DA150 并行静默少行（Symbols 约 1413（DA150 并行轮）/1307（探针腿B 1674-367，dump 1304 行））的根因，属**非静默**失败：日志必留 caught exception 栈（腿B 栈 `NativeRawKeyCursor.check:381→open:191→FieldIndexTable:766→NativePrimaryKeyIterator.position:230→advance:174→hasNext:92→AddressIndexPrimaryKeyIterator.hasNext:192→SymbolDatabaseAdapterV6.getPrimarySymbol:225→SymbolManager.getPrimarySymbol:1197→dbError→DomainObjectAdapter.fatalErrorOccurred:520→ConcurrentQ→SymbolicPropagator.getFunctionAt:829/flowConstants:559→NewFunctionStackAnalysisCmd.createStackPointerVariables:362→StackVariableAnalyzer.analyzeLocation:82`，`StackVariableAnalyzer.java:67` added catch 记 ERROR 后 `return true`，Analysis/Save 照常完成）。
+
+### 二、修复（FieldIndexTable 层消费期包装回退，不改 dbError/fatal 语义）
+
+- 新增 `NativeFallbackFieldIterator.java`（`db` 包 final class）：仅拦截 delegate 的 `IOException`（`RuntimeException` 原样上抛）；首次失败 → `recordFallback` + 单行 WARN `native stream failed mid-scan, falling back to Java: ...`（:176）→ 按原查询参数懒构建 Java 迭代器（工厂至多调一次）→ 按已发事件序回放校验 `Field.equals`（含 null 哨兵）→ 一致后在 Java delegate 上重试同一次调用一次，不循环；回放不一致 / 回放 IO·`NoSuchElementException` / 工厂构建失败 → 抛回**原始** native `IOException`（不吞错续跑残缺流）。已知角落（类 javadoc :54-59 登记）：turnaround 后 native 发邻行而 Java `IndexFieldIterator` 重复当前行 → 回放不一致按契约抛回原始错；主导工况零行已发时回放为空、天然连续。`delete()` 不触发回退（native 只读拒绝不变；回退后 replay 已置 `lastKey`，委托目标正确）。
+- `FieldIndexTable` 三构造点 prime 成功后返回包装器：`nativeIndexIterator`（工厂 `new IndexFieldIterator(minField,maxField,before)`）、`nativeSingleValueKeyIterator`（`primaryKey==null` → `new PrimaryKeyIterator(startField,!before)`，否则五参形）、`nativePrimaryKeyIterator`（抄 `keyIterator(startField,endField,atStart)` 表达式）。
+- 测试：`NativeIndexRowStreamTest` 新增 `ScriptedFailingIterator` stub + `testWrapperFallsBackMidStreamAndSkipsHandedOutRows` / `testWrapperZeroRowsFailureFallsBack`（集成 DOWN 路径无法在构造借根页与真实消费期失败间同时刻兼得，由探针双腿作集成证据）。全套 **33/33 裸调用转绿**（`BUILD SUCCESSFUL`，JUnit XML tests=33 failures=0 errors=0 skipped=0）：此前唯一失败 `testKernelMaintainedIndexSurvivesSaveReopenBothDirections` 定性为既有自足性缺陷（裸调用未设 `ghidra.db.nativeManaged.enabled` → 重开 `LocalManagedBufferFile` 不 eligible → kernel index table 开为 null → `tryNativeMaintain` 静默 `return false`、维护增量 0；DA150 绿跑系 init 脚本同时供给该开关）——已在测试 `@BeforeClass` 补设并保存/恢复该属性（`BufferMgr` 常量包私有，测试以本地字面量镜像），非本修复引入，干净 HEAD 同样失败已复核。DLL sha256 全程 `356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5` 不变。
+
+### 三、复验（DB.jar 重建后探针腿，判读以行数 + 多重集 + OFF-OFF 基线为准）
+
+- 并行 ON 腿c（`-da151c`，48s）：Symbols 1674 / Label 1881，`fallbackWarnings=0`、无 ExecutionException/DomainObjectException 栈，审计 `servedRows=63741 pointQueries=44025 maintenanceWrites=164844 unsupportedIterators=7522`；vs OFF 腿 `-off-da151` 内容键多重集 common=1527、onlyOff=144/onlyOn=144（对称双边）。
+- 并行 ON 腿d/f（`-da151d` 47.3s / `-da151f` 59.3s）：Symbols 1674 / Label 1881；审计 `fallbackWarnings=4` 且日志留 4 条 wrapper WARN（`NativeFallbackFieldIterator.java:176`，Locked buffer: 68）——回退路径真实触发且续行成功；vs OFF 腿 `-off-da151b` 分别 onlyOff/onlyOn=113/113（腿d）、128/128（腿f）。单线 ON 腿 `-on-1cpu-da151e`（46.8s）：1674/1881、`fallbackWarnings=0`、Locked 0。
+- **OFF-OFF 基线噪声不低于 ON-OFF 残差**：`symbols-off-da151` vs `symbols-off-da151b`（两次 OFF 并行）common=1488、onlyOff 各 183——大于任一 post-wrapper ON 腿 vs OFF 的对称差（113–217）。残差内容经逐行核查为分析非确定性漂移（switchD/caseD 地址 ±数字节、type07 空名参数 offset 微差、父 ID 逐跑漂移），非系统性行缺失；行数缺口（DA149 并行少 372-443 行、DA150 并行约 1413 行）**完全塌缩**。`fnv` 逐跑不同与 DA140/DA142 旧登记一致（分析本身非确定），判读不以 fnv 相等为准。
+- 性能旁证（单跑含方差，仅登记）：并行 OFF 44.9s、单线 ON 46.8s、并行 ON 47.3–59.3s；DA149「中位数慢约 15%」未在本轮复测，须正式 A/B 多轮中位数定论。
+
+### 四、裁决与限制
+
+- **机理闭合，行数缺口塌缩**（DA140 解禁条件第一项「分歧归因」达成）；但 **`nativeL2IndexRow` 与 `nativeCodeRowCodec` 默认仍保持关**：解禁条件第二项「正式 A/B 性能数据」尚未以中位数与多轮复测补齐（本轮为探针腿 n=3 并行 + n=1 单线，写计数 164844 与 DA149 164299 同量级已旁证、无性能定论），按「翻默认须以归因证据为前提、不可绕过」纪律，待正式 A/B 后另行裁决打包翻默认。
+- 限制：wrapper 回放正确性由 stub 两用例 + 探针腿集成证据覆盖，turnaround 中途回退角落尚无真实 workload 触发样本（契约上抛回原始错，失败可见、不静默）；残余 `gn_table_raw_iter_open Locked` 仍经 `NativeRawKeyCursor.open` 文案统一掩盖无界/区间/反向分支，分支级定位未细分。
+- 下一步（登记，未执行）：① 正式 A/B 多轮（写路径中位数 + 计数复测）补齐性能定论；② 按 DA140 解禁条件议 `nativeL2IndexRow` 与 `nativeCodeRowCodec` 打包翻默认；③ DA150+DA151 代码与证据一并 commit（本条随之落库）。

@@ -131,6 +131,27 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	}
 
 	/**
+	 * DA150: probe the scan at construction time by opening the kernel cursor
+	 * and fetching the first row in the starting direction, then resetting to
+	 * the fresh state. A locked root page fails here -- while the caller's
+	 * construction-time fallback is still available -- instead of surfacing
+	 * from the first {@code hasNext()} of an apparently native iterator. The
+	 * reset also re-arms the single-value start bound, so the real first
+	 * advance in either direction applies it exactly as the lazy path did.
+	 * @return true when the starting direction has a row
+	 * @throws IOException if the kernel cursor cannot be opened or read
+	 */
+	boolean prime() throws IOException {
+		boolean hasRow = advance(before);
+		closeCursor();
+		opened = false;
+		startApplied = false;
+		pending = null;
+		pendingAscending = before;
+		return hasRow;
+	}
+
+	/**
 	 * Prime the row for one direction.
 	 *
 	 * @param ascending true to walk up the key order, false to walk down

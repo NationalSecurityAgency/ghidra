@@ -1,0 +1,158 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ls3-t2-native-index\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (3525 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:389) 
+INFO  Headless startup complete (6246 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts
+    D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261212-digest-repro   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating project: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\build\proj-on-da151f\p   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\build\proj-on-da151f\p   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 740ms (343ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+DEBUG LS-4 raw-key cursor ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll   (NativeRawKeyCursor.java:422) 
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeMemoryView.java:280) 
+WARN  Invalid or missing function at 100e6b0c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=620142 viewReleases=310068 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1524998 bufferWrappers=1524998 nodeObjects=1512379 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1524998 bufferWrappers=1524998 nodeObjects=1512379 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1151797 viewReleases=575893 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1524998 bufferWrappers=1524998 nodeObjects=1512379 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1524998 bufferWrappers=1524998 nodeObjects=1512379 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1261955 viewReleases=630973 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1524998 bufferWrappers=1524998 nodeObjects=1512379 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1524998 bufferWrappers=1524998 nodeObjects=1512379 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  ANALYZING all memory and code: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1058) 
+WARN  Ignoring leading '_' chars on no-return name '___raise_securityfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+WARN  Ignoring leading '_' chars on no-return name '___report_rangecheckfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+INFO  Unable to find DWARF information, skipping DWARF analysis   (DWARFAnalyzer.java:89) 
+DEBUG SymbolServerService: querying Program's Import Location - D:\prog\github\ghidra\GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP for WinHello.pdb, ab6c6da2-ce51-4bfa-9e5e-5def7e7e7dd4, 1, 0, ???   (SymbolServerService.java:143) 
+DEBUG SymbolServerService: got 0 results from Program's Import Location - D:\prog\github\ghidra\GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP   (SymbolServerService.java:149) 
+DEBUG SymbolServerService: found 0 matches   (SymbolServerService.java:164) 
+INFO  Skipping PDB processing: failed to locate PDB file in configured locations   (PdbAnalyzerCommon.java:150) 
+INFO  Use a script to set the PDB file location. I.e.,
+    PdbAnalyzer.setPdbFileOption(currentProgram, new File("/path/to/pdb/file.pdb")); or
+    PdbUniversalAnalyzer.setPdbFileOption(currentProgram, new File("/path/to/pdb/file.pdb"));
+Or set the symbol server search configuration using:    PdbPlugin.saveSymbolServerServiceConfig(...);
+ This must be done using a pre-script (prior to analysis).   (PdbAnalyzerCommon.java:153) 
+INFO  Packed database cache: C:\Users\qiang\AppData\Local\ghidra\packed-db-cache   (PackedDatabaseCache.java:64) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1896243 bufferWrappers=1896243 nodeObjects=1883136 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1896243 bufferWrappers=1896243 nodeObjects=1883136 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1896243 bufferWrappers=1896243 nodeObjects=1883136 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+WARN  native stream failed mid-scan, falling back to Java: gn_table_raw_iter_open failed: error -101: Locked buffer: 68   (NativeFallbackFieldIterator.java:176) 
+WARN  native stream failed mid-scan, falling back to Java: gn_table_raw_iter_open failed: error -101: Locked buffer: 68   (NativeFallbackFieldIterator.java:176) 
+INFO  Applied data type archive: windows_vs12_32   (ApplyDataArchiveAnalyzer.java:112) 
+INFO  Applied data type archive: windows_vs12_32   (ApplyDataArchiveAnalyzer.java:112) 
+WARN  native stream failed mid-scan, falling back to Java: gn_table_open failed: error -101: Locked buffer: 68   (NativeFallbackFieldIterator.java:176) 
+WARN  native stream failed mid-scan, falling back to Java: gn_table_open failed: error -101: Locked buffer: 68   (NativeFallbackFieldIterator.java:176) 
+INFO  -----------------------------------------------------
+    ASCII Strings                              0.507 secs
+    Apply Data Archives                        0.449 secs
+    Call Convention ID                         0.068 secs
+    Call-Fixup Installer                       0.121 secs
+    Create Address Tables                      0.068 secs
+    Create Address Tables - One Time           0.128 secs
+    Create Function                            0.700 secs
+    DWARF                                      0.004 secs
+    Data Reference                             0.185 secs
+    Decompiler Parameter ID                    6.679 secs
+    Decompiler Switch Analysis                 7.443 secs
+    Demangler Microsoft                        0.065 secs
+    Disassemble                                0.247 secs
+    Disassemble Entry Points                   0.585 secs
+    Embedded Media                             0.009 secs
+    External Entry References                  0.001 secs
+    Function ID                                0.043 secs
+    Function Start Pre Search                  0.020 secs
+    Function Start Search                      0.131 secs
+    Function Start Search After Code           0.099 secs
+    Function Start Search After Data           0.120 secs
+    Function Start Search delayed - One Time   0.008 secs
+    Non-Returning Functions - Discovered       0.169 secs
+    Non-Returning Functions - Known            0.010 secs
+    PDB Universal                              0.024 secs
+    Reference                                  0.287 secs
+    Scalar Operand References                  0.763 secs
+    Shared Return Calls                        0.684 secs
+    Source Language Support                    0.004 secs
+    Stack                                      1.865 secs
+    Subroutine References                      0.300 secs
+    Subroutine References - One Time           0.056 secs
+    Variadic Function Signature Override       0.271 secs
+    Windows x86 PE Exception Handling          5.530 secs
+    Windows x86 PE RTTI Analyzer               0.319 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.057 secs
+    WindowsResourceReference                   0.743 secs
+    X86 Function Callee Purge                  0.233 secs
+    x86 Constant Reference Analyzer            1.642 secs
+-----------------------------------------------------
+     Total Time   30 secs
+-----------------------------------------------------
+   (AutoAnalysisManager.java:1271) 
+INFO  REPORT: Analysis succeeded for file: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1068) 
+INFO  REPORT: Execute script: SymbolTraceDriver.java    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\SymbolTraceDriver.java   (HeadlessAnalyzer.java:594) 
+INFO  SymbolTraceDriver.java> READBACK A2=1 A1=0 atRemovedAddress=0 rolledBack=1 primaryName=SYMTRACE_A2   (SymbolTraceDriver.java:60) 
+INFO  SymbolTraceDriver.java> DIGEST Symbols rows=1674 fnv=32ad3c299e94c618   (SymbolTraceDriver.java:91) 
+INFO  SymbolTraceDriver.java> DIGEST Label History rows=1881 fnv=da74c2910b7eb7e6   (SymbolTraceDriver.java:91) 
+INFO  REPORT: Execute script: SymbolsDump.java 'on-da151f'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261212-digest-repro\SymbolsDump.java   (HeadlessAnalyzer.java:594) 
+INFO  SymbolsDump.java> DUMP Symbols tag=on-da151f rows=1671 file=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\symbols-on-da151f.txt   (SymbolsDump.java:52) 
+INFO  SymbolsDump.java> DUMP Label History tag=on-da151f rows=1874 file=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\labelhistory-on-da151f.txt   (SymbolsDump.java:52) 
+INFO  REPORT: Execute script: AuditCounters.java    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\AuditCounters.java   (HeadlessAnalyzer.java:594) 
+INFO  AuditCounters.java> AUDIT servedRows=58770 pointQueries=44027 maintenanceWrites=164844 fallbackWarnings=4 unsupportedIterators=7522   (AuditCounters.java:10) 
+INFO  ANALYZING changes made by post scripts: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1137) 
+INFO  REPORT: Post-analysis succeeded for file: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1145) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=740943 viewReleases=370471 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2465088 bufferWrappers=2465088 nodeObjects=2448051 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  /WinHelloCPP.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /WinHelloCPP.exe (p:/WinHelloCPP.exe)   (HeadlessAnalyzer.java:1636) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1156547 viewReleases=578258 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2466095 bufferWrappers=2466095 nodeObjects=2449018 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2466095 bufferWrappers=2466095 nodeObjects=2449018 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=4932422
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=732 viewReleases=364 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2466095 bufferWrappers=2466095 nodeObjects=2449018 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 

@@ -1,0 +1,405 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ls3-t2-native-index\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (3339 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeBufferMgrBackend.java:389) 
+INFO  Headless startup complete (14539 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 60 extension points (21 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts
+    D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261212-digest-repro   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Creating project: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\build\proj-on-1cpu-da150\p   (HeadlessAnalyzer.java:450) 
+INFO  REPORT: Processing input files:    (HeadlessAnalyzer.java:1783) 
+INFO       project: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\build\proj-on-1cpu-da150\p   (HeadlessAnalyzer.java:1784) 
+INFO  IMPORTING: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1563) 
+DEBUG Initialize Language 824ms (366ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86.sla   (SleighLanguage.java:239) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeChainedBackend.java:194) 
+DEBUG LS-4 raw-key cursor ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll   (NativeRawKeyCursor.java:422) 
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10001   (NativeMemoryView.java:280) 
+WARN  Invalid or missing function at 100e6b0c   (ExportDataDirectory.java:187) 
+DEBUG Error processing Provider Element.   (WEVTResourceDataType.java:148) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=624362 viewReleases=312178 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1530718 bufferWrappers=1530718 nodeObjects=1518098 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1530718 bufferWrappers=1530718 nodeObjects=1518098 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1168269 viewReleases=584129 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1530718 bufferWrappers=1530718 nodeObjects=1518098 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1530718 bufferWrappers=1530718 nodeObjects=1518098 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=1252703 viewReleases=626347 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1530718 bufferWrappers=1530718 nodeObjects=1518098 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1530718 bufferWrappers=1530718 nodeObjects=1518098 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  IMPORTING: Loaded 0 additional files   (HeadlessAnalyzer.java:1580) 
+INFO  ANALYZING all memory and code: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1058) 
+WARN  Ignoring leading '_' chars on no-return name '___raise_securityfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+WARN  Ignoring leading '_' chars on no-return name '___report_rangecheckfailure' specified in file: D:\prog\github\ghidra\Ghidra\Features\Base\data\PEFunctionsThatDoNotReturn   (NoReturnFunctionAnalyzer.java:238) 
+INFO  Unable to find DWARF information, skipping DWARF analysis   (DWARFAnalyzer.java:89) 
+DEBUG SymbolServerService: querying Program's Import Location - D:\prog\github\ghidra\GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP for WinHello.pdb, ab6c6da2-ce51-4bfa-9e5e-5def7e7e7dd4, 1, 0, ???   (SymbolServerService.java:143) 
+DEBUG SymbolServerService: got 0 results from Program's Import Location - D:\prog\github\ghidra\GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP   (SymbolServerService.java:149) 
+DEBUG SymbolServerService: found 0 matches   (SymbolServerService.java:164) 
+INFO  Skipping PDB processing: failed to locate PDB file in configured locations   (PdbAnalyzerCommon.java:150) 
+INFO  Use a script to set the PDB file location. I.e.,
+    PdbAnalyzer.setPdbFileOption(currentProgram, new File("/path/to/pdb/file.pdb")); or
+    PdbUniversalAnalyzer.setPdbFileOption(currentProgram, new File("/path/to/pdb/file.pdb"));
+Or set the symbol server search configuration using:    PdbPlugin.saveSymbolServerServiceConfig(...);
+ This must be done using a pre-script (prior to analysis).   (PdbAnalyzerCommon.java:153) 
+INFO  Packed database cache: C:\Users\qiang\AppData\Local\ghidra\packed-db-cache   (PackedDatabaseCache.java:64) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG gn_chained_close(356) failed: bad handle   (NativeChainedBackend.java:302) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1901955 bufferWrappers=1901955 nodeObjects=1888847 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1901955 bufferWrappers=1901955 nodeObjects=1888847 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=1901955 bufferWrappers=1901955 nodeObjects=1888847 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=12 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+ERROR Pcode error at 004020e7: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68   (SleighInstructionPrototype.java:1033) 
+ERROR caught exception java.util.concurrent.ExecutionException: ghidra.framework.model.DomainObjectException caused by: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68
+	at java.base/java.util.concurrent.FutureTask.report(FutureTask.java:124)
+	at java.base/java.util.concurrent.FutureTask.get(FutureTask.java:193)
+	at generic.concurrent.QResult.<init>(QResult.java:40)
+	at generic.concurrent.FutureTaskMonitor.run(FutureTaskMonitor.java:77)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: ghidra.framework.model.DomainObjectException caused by: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68
+	at ghidra.framework.data.DomainObjectAdapter.fatalErrorOccurred(DomainObjectAdapter.java:520)
+	at ghidra.framework.data.DomainObjectAdapterDB.dbError(DomainObjectAdapterDB.java:211)
+	at ghidra.program.database.symbol.SymbolManager.getPrimarySymbol(SymbolManager.java:1206)
+	at ghidra.program.database.function.FunctionManagerDB.getFunctionAt(FunctionManagerDB.java:472)
+	at ghidra.program.util.SymbolicPropogator.getFunctionAt(SymbolicPropogator.java:829)
+	at ghidra.program.util.SymbolicPropogator.flowConstants(SymbolicPropogator.java:559)
+	at ghidra.program.util.SymbolicPropogator.flowConstants(SymbolicPropogator.java:503)
+	at ghidra.program.util.SymbolicPropogator.flowConstants(SymbolicPropogator.java:236)
+	at ghidra.app.plugin.core.analysis.X86Analyzer.flowConstants(X86Analyzer.java:96)
+	at ghidra.app.plugin.core.analysis.ConstantPropagationAnalyzer.analyzeLocation(ConstantPropagationAnalyzer.java:524)
+	at ghidra.app.services.AbstractAnalyzer$1.process(AbstractAnalyzer.java:181)
+	at ghidra.app.services.AbstractAnalyzer$1.process(AbstractAnalyzer.java:170)
+	at generic.concurrent.ConcurrentQ$CallbackCallable.call(ConcurrentQ.java:706)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328)
+	at generic.concurrent.FutureTaskMonitor.run(FutureTaskMonitor.java:75)
+	... 3 more
+Caused by: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68
+	at db.NativeRawKeyCursor.check(NativeRawKeyCursor.java:381)
+	at db.NativeRawKeyCursor.open(NativeRawKeyCursor.java:164)
+	at db.FieldIndexTable.lambda$nativePrimaryKeyIterator$0(FieldIndexTable.java:755)
+	at db.NativePrimaryKeyIterator.position(NativePrimaryKeyIterator.java:209)
+	at db.NativePrimaryKeyIterator.advance(NativePrimaryKeyIterator.java:153)
+	at db.NativePrimaryKeyIterator.hasNext(NativePrimaryKeyIterator.java:92)
+	at ghidra.program.database.map.AddressIndexPrimaryKeyIterator.hasNext(AddressIndexPrimaryKeyIterator.java:192)
+	at ghidra.program.database.symbol.SymbolDatabaseAdapterV6.getPrimarySymbol(SymbolDatabaseAdapterV6.java:225)
+	at ghidra.program.database.symbol.SymbolManager.getPrimarySymbol(SymbolManager.java:1197)
+	... 15 more
+  (ConstantPropagationAnalyzer.java:235) 
+INFO  Applied data type archive: windows_vs12_32   (ApplyDataArchiveAnalyzer.java:112) 
+ERROR Pcode error at 00406742: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68   (SleighInstructionPrototype.java:1077) 
+ERROR Pcode error at 00403b8c: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68   (SleighInstructionPrototype.java:1077) 
+ERROR Pcode error at 00402076: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68   (SleighInstructionPrototype.java:1033) 
+ERROR caught exception java.util.concurrent.ExecutionException: ghidra.framework.model.DomainObjectException caused by: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68
+	at java.base/java.util.concurrent.FutureTask.report(FutureTask.java:124)
+	at java.base/java.util.concurrent.FutureTask.get(FutureTask.java:193)
+	at generic.concurrent.QResult.<init>(QResult.java:40)
+	at generic.concurrent.FutureTaskMonitor.run(FutureTaskMonitor.java:77)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: ghidra.framework.model.DomainObjectException caused by: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68
+	at ghidra.framework.data.DomainObjectAdapter.fatalErrorOccurred(DomainObjectAdapter.java:520)
+	at ghidra.framework.data.DomainObjectAdapterDB.dbError(DomainObjectAdapterDB.java:211)
+	at ghidra.program.database.symbol.SymbolManager.getPrimarySymbol(SymbolManager.java:1206)
+	at ghidra.program.database.function.FunctionManagerDB.getFunctionAt(FunctionManagerDB.java:472)
+	at ghidra.program.util.SymbolicPropogator.getFunctionAt(SymbolicPropogator.java:829)
+	at ghidra.program.util.SymbolicPropogator.flowConstants(SymbolicPropogator.java:559)
+	at ghidra.program.util.SymbolicPropogator.flowConstants(SymbolicPropogator.java:503)
+	at ghidra.program.util.SymbolicPropogator.flowConstants(SymbolicPropogator.java:236)
+	at ghidra.app.cmd.function.NewFunctionStackAnalysisCmd.createStackPointerVariables(NewFunctionStackAnalysisCmd.java:362)
+	at ghidra.app.cmd.function.NewFunctionStackAnalysisCmd.analyzeFunction(NewFunctionStackAnalysisCmd.java:211)
+	at ghidra.app.cmd.function.NewFunctionStackAnalysisCmd.applyTo(NewFunctionStackAnalysisCmd.java:132)
+	at ghidra.app.cmd.function.NewFunctionStackAnalysisCmd.applyTo(NewFunctionStackAnalysisCmd.java:41)
+	at ghidra.app.plugin.core.function.StackVariableAnalyzer.analyzeLocation(StackVariableAnalyzer.java:82)
+	at ghidra.app.services.AbstractAnalyzer$1.process(AbstractAnalyzer.java:181)
+	at ghidra.app.services.AbstractAnalyzer$1.process(AbstractAnalyzer.java:170)
+	at generic.concurrent.ConcurrentQ$CallbackCallable.call(ConcurrentQ.java:706)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328)
+	at generic.concurrent.FutureTaskMonitor.run(FutureTaskMonitor.java:75)
+	... 3 more
+Caused by: java.io.IOException: gn_table_open failed: error -101: Locked buffer: 68
+	at db.NativeRawKeyCursor.check(NativeRawKeyCursor.java:381)
+	at db.NativeRawKeyCursor.open(NativeRawKeyCursor.java:164)
+	at db.FieldIndexTable.lambda$nativePrimaryKeyIterator$0(FieldIndexTable.java:755)
+	at db.NativePrimaryKeyIterator.position(NativePrimaryKeyIterator.java:209)
+	at db.NativePrimaryKeyIterator.advance(NativePrimaryKeyIterator.java:153)
+	at db.NativePrimaryKeyIterator.hasNext(NativePrimaryKeyIterator.java:92)
+	at ghidra.program.database.map.AddressIndexPrimaryKeyIterator.hasNext(AddressIndexPrimaryKeyIterator.java:192)
+	at ghidra.program.database.symbol.SymbolDatabaseAdapterV6.getPrimarySymbol(SymbolDatabaseAdapterV6.java:225)
+	at ghidra.program.database.symbol.SymbolManager.getPrimarySymbol(SymbolManager.java:1197)
+	... 18 more
+  (StackVariableAnalyzer.java:68) 
+INFO  -----------------------------------------------------
+    ASCII Strings                              0.849 secs
+    Apply Data Archives                        0.333 secs
+    Call-Fixup Installer                       0.053 secs
+    Create Address Tables                      0.046 secs
+    Create Address Tables - One Time           0.101 secs
+    Create Function                            0.473 secs
+    DWARF                                      0.003 secs
+    Data Reference                             0.115 secs
+    Decompiler Parameter ID                    4.209 secs
+    Decompiler Switch Analysis                 4.073 secs
+    Demangler Microsoft                        0.058 secs
+    Disassemble                                0.240 secs
+    Disassemble Entry Points                   0.572 secs
+    Embedded Media                             0.006 secs
+    External Entry References                  0.000 secs
+    Function ID                                0.049 secs
+    Function Start Pre Search                  0.010 secs
+    Function Start Search                      0.068 secs
+    Function Start Search After Code           0.058 secs
+    Function Start Search After Data           0.056 secs
+    Function Start Search delayed - One Time   0.005 secs
+    Non-Returning Functions - Discovered       0.163 secs
+    Non-Returning Functions - Known            0.009 secs
+    PDB Universal                              0.020 secs
+    Reference                                  0.228 secs
+    Scalar Operand References                  0.609 secs
+    Shared Return Calls                        0.323 secs
+    Source Language Support                    0.004 secs
+    Stack                                      0.661 secs
+    Subroutine References                      0.207 secs
+    Subroutine References - One Time           0.017 secs
+    Windows x86 PE Exception Handling          5.359 secs
+    Windows x86 PE RTTI Analyzer               0.303 secs
+    Windows x86 Thread Environment Block (TEB) Analyzer     0.043 secs
+    WindowsResourceReference                   0.672 secs
+    X86 Function Callee Purge                  0.145 secs
+    x86 Constant Reference Analyzer            0.843 secs
+-----------------------------------------------------
+     Total Time   20 secs
+-----------------------------------------------------
+   (AutoAnalysisManager.java:1271) 
+INFO  REPORT: Analysis succeeded for file: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1068) 
+INFO  REPORT: Execute script: SymbolTraceDriver.java    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\SymbolTraceDriver.java   (HeadlessAnalyzer.java:594) 
+INFO  SymbolTraceDriver.java> READBACK A2=1 A1=0 atRemovedAddress=0 rolledBack=1 primaryName=SYMTRACE_A2   (SymbolTraceDriver.java:60) 
+INFO  SymbolTraceDriver.java> DIGEST Symbols rows=1526 fnv=390e240c350da642   (SymbolTraceDriver.java:91) 
+INFO  SymbolTraceDriver.java> DIGEST Label History rows=1731 fnv=fbda83a2f2bfccfb   (SymbolTraceDriver.java:91) 
+INFO  REPORT: Execute script: SymbolsDump.java 'on-1cpu-da150'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261212-digest-repro\SymbolsDump.java   (HeadlessAnalyzer.java:594) 
+INFO  SymbolsDump.java> DUMP Symbols tag=on-1cpu-da150 rows=1523 file=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\symbols-on-1cpu-da150.txt   (SymbolsDump.java:52) 
+INFO  SymbolsDump.java> DUMP Label History tag=on-1cpu-da150 rows=1724 file=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\labelhistory-on-1cpu-da150.txt   (SymbolsDump.java:52) 
+INFO  REPORT: Execute script: AuditCounters.java    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261215-write-ab\AuditCounters.java   (HeadlessAnalyzer.java:594) 
+INFO  AuditCounters.java> AUDIT servedRows=41248 pointQueries=43399 maintenanceWrites=164196 fallbackWarnings=0 unsupportedIterators=7522   (AuditCounters.java:10) 
+INFO  ANALYZING changes made by post scripts: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1137) 
+INFO  REPORT: Post-analysis succeeded for file: file:///D:/prog/github/ghidra/GhidraDocs/GhidraClass/ExerciseFiles/WinhelloCPP/WinHelloCPP.exe   (HeadlessAnalyzer.java:1145) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=740927 viewReleases=370463 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2395807 bufferWrappers=2395807 nodeObjects=2379559 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  /WinHelloCPP.exe: file created (qiang)   (LocalDatabaseItem.java:269) 
+INFO  REPORT: Save succeeded for: /WinHelloCPP.exe (p:/WinHelloCPP.exe)   (HeadlessAnalyzer.java:1636) 
+INFO  REPORT: Import succeeded   (HeadlessAnalyzer.java:1665) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=1006573 viewReleases=503265 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2396814 bufferWrappers=2396814 nodeObjects=2380526 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=37 viewReleases=17 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2396814 bufferWrappers=2396814 nodeObjects=2380526 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=4793872
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=732 viewReleases=364 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=2396814 bufferWrappers=2396814 nodeObjects=2380526 fileBytesCreate=4 fileBytesBytes=3017480 fileBytesBuffers=4 fileBytesLayered=4 fileBytesRefresh=13 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 

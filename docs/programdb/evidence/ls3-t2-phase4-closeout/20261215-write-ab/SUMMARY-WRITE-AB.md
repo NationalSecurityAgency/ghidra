@@ -61,3 +61,23 @@ READBACK 闸门（on-1 日志）：`A2=1 A1=0 atRemovedAddress=0 primaryName=SYM
 
 脚本/日志留存：`run-write-ab.ps1`、`run-single-thread-leg.ps1`、`AuditCounters.java`、
 `legresults.txt`、`leg-*.log`、`symbols-*.txt`、`labelhistory-*.txt`；`build/` 工程目录为本地产物不提交。
+
+
+## DA150 补遗（2026-12-12）：构造期急切 prime 后复验
+
+见决策日志 DA150 条。摘要：
+
+- 修复：`NativeIndexFieldIterator.prime()`（:321）/`NativePrimaryKeyIterator.prime()`（:144）构造期开游标取首行后复位；`FieldIndexTable` 三构造点（:376/:656/:774）构造→prime，catch 扩 `IOException | RuntimeException` 回退 Java。
+- 单线 ON（`-da150b`，有效腿）分歧完全塌缩：Symbols 1674、Label 1881，与 OFF 内容键多重集相等，`gn_table_open` 失败 0，审计 `fallbackWarnings=0`。首跑 `-da150`（1526 行/Locked 10）系旧 `DB.jar` 无效腿，透明登记。
+- 并行 ON 第 1 轮仍少行（Symbols 约 1413，内容键 excessLeft=313/excessRight=52，type06/07 Flags02 簇），无异常静默少行；`gn_table_raw_iter_open` Locked 残余（Sleigh 栈）独立待定。
+- 订正 DA149「纯时序否证」判读：主因为构造期失败延迟暴露。默认不翻继续有效。
+
+
+## DA151 补遗（2026-12-12）：消费期回退修复后机理闭合、行数缺口塌缩
+
+见决策日志 DA151 条。摘要：
+
+- 机理：DA150 prime 开-关后首次真实 advance 在 position() 重开游标，Locked buffer: 68 在首行消费期抛出 → dbError/fatal 整批中断 Stack pass（腿B 决定性栈 leg-on-da151b.log）。非静默：必留 caught exception 栈；探针并行腿的静默是上层 catch 后记 ERROR 并继续 Save 的外观。
+- 修复：新增 NativeFallbackFieldIterator.java，FieldIndexTable 三构造点包装；仅拦 IOException，首次失败整流放弃、Java 重建并按已发事件回放校验 Field.equals，不一致抛回原始错；RuntimeException 原样上抛，dbError/fatal 语义不变。NativeIndexRowStreamTest 新增两条 wrapper 用例 + managed 开关自足修复，裸调用 33/33 全绿。
+- 复验（DB.jar 已重建，DLL sha256 356187c7... 不变）：并行 ON 腿c/d/f（on-da151c 48s / on-da151d 47.3s / on-da151f 59.3s）Symbols 1674、Label 1881 全部复原，maintenanceWrites=164844；腿d/f allbackWarnings=4 且日志留 wrapper WARN×4 真实回退续行，腿c fallbackWarnings=0；三腿均无 ExecutionException/DomainObjectException。单线 ON on-1cpu-da151e 1674/1881、fallbackWarnings=0。并行 OFF off-da151b（44.9s）1674/1881。
+- 差分判读：ON vs OFF 内容键多重集对称差 113–217，不超 OFF-OFF 基线（symbols-off-da151 vs symbols-off-da151b 各 183），残差为 switchD/caseD 地址与 type07 offset 的分析非确定性漂移；DA149/DA150 的并行行数缺口（少 372-443 行 / 约 1413 行）完全塌缩。解禁条件第一项达成；第二项正式 A/B 性能中位数待补，默认续关。
