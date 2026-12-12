@@ -264,7 +264,7 @@ rangemap<_recordtype>::insert(const inittype &data,linetype a,linetype b)
 	addrrange.first = f;
 	addrrange.last = (*low).last;
 	tree.insert(low,addrrange);
-	if ((*low).last==b) break; // Did we manage to insert it all
+	if ((*low).last==b) return liter; // Did we manage to insert it all
 	f = (*low).last + 1;
       }
       else if (b < (*low).last) { // We can insert everything left, but must refine
@@ -322,8 +322,14 @@ void rangemap<_recordtype>::erase(typename std::list<_recordtype>::iterator v)
     }
   } while ((low != tree.end())&&((*low).first<=b));
   if (low != tree.end()) {
-    if ((*low).a-1 == b)
-      rightsew = false;
+    linetype bplus1 = b + 1;
+    while ((low != tree.end()) && ((*low).first == bplus1)) {
+      if ((*low).a == bplus1) {
+	rightsew = false;	// Still a split between b and b+1
+	break;
+      }
+      ++low;
+    }
   }
   if (leftsew&&leftoverlap)
     zip(a-1,tree.lower_bound(AddrRange(a-1)));
