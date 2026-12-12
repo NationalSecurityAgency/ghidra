@@ -6,6 +6,13 @@ param(
     [ValidateSet(2,4,6,8,10)][int]$Rounds = 2,
     [double]$CycleDeltaLimitSeconds = 6.0,
     [double]$CycleDeltaLimitPercent = 10.0,
+    [string]$CorpusPath = "",
+    [long]$ExpectedCorpusLength = 110592,
+    [string]$ExpectedCorpusSha256 = "7A98A934DE5F578C3A547AF873221B221D037BAFA87CEEE71DD4F089DD228202",
+    [int]$ExpectedDecompiled = 86,
+    [string]$Processor = "x86:LE:32:default",
+    [string]$ProcessName = "WinHelloCPP.exe",
+    [int[]]$ExportCaps = @(0,0,0,0),
     [switch]$SkipBuild,
     [switch]$SelfTest
 )
@@ -27,14 +34,21 @@ $wtJar = Join-Path $repo 'Ghidra\Framework\DB\build\libs\DB.jar'
 $wtModelingJar = Join-Path $repo 'Ghidra\Framework\SoftwareModeling\build\libs\SoftwareModeling.jar'
 $backup = Join-Path $build 'runtime-backup'
 $toolsDir = Join-Path $repo 'docs\programdb\tools'
+if ([string]::IsNullOrWhiteSpace($CorpusPath)) { $CorpusPath = Join-Path $main 'GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP\WinHelloCPP.exe' }
+function New-ExportCapArgs([int[]]$Caps) {
+    if ($null -eq $Caps -or $Caps.Count -ne 4) { throw "export caps must contain exactly four integers, got $($Caps.Count)" }
+    $zeroCount = @($Caps | Where-Object { $_ -eq 0 }).Count
+    if ($zeroCount -eq 4) { return @() }
+    if ($zeroCount -gt 0) { throw 'export caps must be all zero or all non-zero; partial caps would silently truncate the remaining sections' }
+    return @('-maxSymbols',"$($Caps[0])",'-maxInstructions',"$($Caps[1])",'-maxReferences',"$($Caps[2])",'-maxDataTypes',"$($Caps[3])")
+}
+$script:ExportCapArgs = New-ExportCapArgs $ExportCaps
+$script:ExportScript = if ($script:ExportCapArgs.Count -eq 0) { 'ExportStateScript.java' } else { 'ExportStateScriptCaps.java' }
 $driverDir = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
 $scripts = "$driverDir;$toolsDir"
 $driver = Join-Path $toolsDir 'B1OpenCycleScript.java'
 $comparator = Join-Path $toolsDir 'compare-db.ps1'
 $headless = Join-Path $main 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat'
-$pe = Join-Path $main 'GhidraDocs\GhidraClass\ExerciseFiles\WinhelloCPP\WinHelloCPP.exe'
-$expectedCorpusSha256 = '7A98A934DE5F578C3A547AF873221B221D037BAFA87CEEE71DD4F089DD228202'
-$expectedDecompiled = 86
 $sectionNames = @('program', 'functions', 'symbols', 'instructions', 'references', 'dataTypes', 'definedData', 'decompiled')
 $buildId = Join-Path $repo 'Ghidra\Framework\DB\build\resources\main\ghidra_native_build.properties'
 $script:FallbackPatterns = @(
@@ -125,15 +139,15 @@ function Assert-JavaDriver([string]$Text, [string]$Log, [bool]$ImportPhase = $fa
 function Assert-Export([string]$Json, [string]$Log) {
     if (-not (Test-Path $Json)) { throw "export JSON missing: $Json" }
     $doc = Get-Content -LiteralPath $Json -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (@($doc.truncatedSections).Count -ne 0) { throw "truncated sections in $Json" }
+    if ($null -eq $doc.truncatedSections -or @($doc.truncatedSections).Count -ne 0) { throw "truncated sections in $Json" }
     foreach ($name in $sectionNames) {
         if ($null -eq $doc.$name) { throw "missing export section $name in $Json" }
         if ($doc.$name.PSObject.Properties.Name -contains 'truncated' -and $doc.$name.truncated -eq $true) {
             throw "section $name is truncated in $Json"
         }
     }
-    if ([int]$doc.decompiled.count -ne $expectedDecompiled -or @($doc.decompiled.items).Count -ne $expectedDecompiled) {
-        throw "decompiled count expected=$expectedDecompiled actual=$($doc.decompiled.count) items=$(@($doc.decompiled.items).Count): $Json"
+    if ([int]$doc.decompiled.count -ne $ExpectedDecompiled -or @($doc.decompiled.items).Count -ne $ExpectedDecompiled) {
+        throw "decompiled count expected=$ExpectedDecompiled actual=$($doc.decompiled.count) items=$(@($doc.decompiled.items).Count): $Json"
     }
     if ([int]$doc.functions.count -le 0 -or @($doc.functions.items).Count -ne [int]$doc.functions.count) {
         throw "golden/candidate function export is incomplete: $Json"
@@ -156,15 +170,27 @@ function Assert-Semantics([string]$Golden, [string]$Candidate, [string]$Log, [st
     }
 }
 
+function Assert-Corpus([string]$Path, [long]$Length, [string]$Sha256) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "corpus missing: $Path" }
+    $file = Get-Item -LiteralPath $Path
+    if ($file.Length -ne $Length) { throw "corpus length mismatch: expected=$Length actual=$($file.Length) path=$Path" }
+    $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    if ($hash -ne $Sha256) { throw "corpus sha256 mismatch: expected=$Sha256 actual=$hash path=$Path" }
+    return [pscustomobject]@{ path=$file.FullName; length=$file.Length; sha256=$hash }
+}
+
 function Assert-CycleGate([double]$Off, [double]$On) {
     if ($Off -le 0 -or $On -le 0) { throw 'cycle wall clocks must be positive' }
     $delta = $On - $Off
     $pct = 100.0 * $delta / $Off
-    # The limits are wide on purpose (2.1 s / 5 % before 2026-12-06): the same code
-    # pair on this machine has a minimum detectable effect of 5.8 s, so a tighter
-    # bound failed rounds that differed by nothing but machine noise. Import (the
-    # phase that actually moves) is measured separately and is not part of this
-    # gate; see docs/programdb/evidence/l1-btree/g6/20261206-gate-relaxed/RECORD.md.
+    # Thresholds widened 2026-12-06 (DA65): 2.1 s / 5 % -> 6.0 s / 10 %; this
+    # machine's MDE is 5.8 s, so the old bound sat inside noise. The main loop
+    # below gates BOTH the import and open cycles against these limits (dual
+    # cycle). Corpus note: DA65's limit basis record used notepad++.exe
+    # (8,546,288 B, 8811 decompiled, cycle OFF 419.322 s -> ON 407.222 s);
+    # the tracked runner still defaults to WinHelloCPP.exe (86 decompiled)
+    # while -CorpusPath accepts the notepad++ corpus; see decision-log.md DA153.
+    # See docs/programdb/evidence/l1-btree/g6/20261206-gate-relaxed/RECORD.md.
     if ($delta -gt $script:CycleDeltaLimitSeconds -or $pct -gt $script:CycleDeltaLimitPercent) {
         throw "G6 cycle threshold failed: OFF=$Off ON=$On delta=$delta pct=$pct limits=$($script:CycleDeltaLimitSeconds)s,$($script:CycleDeltaLimitPercent)%"
     }
@@ -184,6 +210,24 @@ function Invoke-G6SelfTest {
     $dir = Join-Path $Evidence 'self-test'
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $corpusFixture = Join-Path $dir 'corpus-fixture.bin'
+    [IO.File]::WriteAllBytes($corpusFixture, [byte[]](1..16))
+    $corpusFixtureHash = (Get-FileHash -LiteralPath $corpusFixture -Algorithm SHA256).Hash
+    Expect-Rejected 'corpus-missing' { Assert-Corpus (Join-Path $dir 'nope.bin') 16 $corpusFixtureHash } 'corpus missing'
+    Expect-Rejected 'corpus-length' { Assert-Corpus $corpusFixture 17 $corpusFixtureHash } 'corpus length'
+    Expect-Rejected 'corpus-sha' { Assert-Corpus $corpusFixture 16 ('0' * 64) } 'corpus sha256'
+    $null = Assert-Corpus $CorpusPath $ExpectedCorpusLength $ExpectedCorpusSha256
+    $script:results += [pscustomobject]@{ control='pinned-corpus-accepted'; result='ACCEPTED'; actual=$CorpusPath }
+    $defaultArgs = New-ExportCapArgs @(0,0,0,0)
+    if (@($defaultArgs).Count -ne 0) { throw "all-zero caps must yield no args, got $($defaultArgs -join ' ')" }
+    $script:results += [pscustomobject]@{ control='exportcaps-default-empty'; result='ACCEPTED' }
+    $capArgs = @(New-ExportCapArgs @(400000,400000,400000,20000))
+    if ($capArgs.Count -ne 8) { throw "expected 8 export cap args, got $($capArgs.Count)" }
+    if ($capArgs -notcontains '-maxInstructions' -or $capArgs -notcontains '400000') {
+        throw "export cap args malformed: $($capArgs -join ' ')"
+    }
+    $script:results += [pscustomobject]@{ control='exportcaps-explicit'; result='ACCEPTED' }
+    Expect-Rejected 'exportcaps-partial' { New-ExportCapArgs @(0,400000,0,0) } 'caps'
     $nativeText = @(
         'B1_OPEN impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=10',
         'B1_SWITCHES L0=true B1=true T1=true',
@@ -201,7 +245,7 @@ function Invoke-G6SelfTest {
     $javaOff = Assert-JavaDriver $javaOffText 'fixture'
     if ($javaOff.eligibleTables -ne 8) { throw "Java eligible table metric was not parsed: $($javaOff.eligibleTables)" }
     $export = [ordered]@{ truncatedSections=@('functions') }
-    foreach ($name in $sectionNames) { $export[$name] = [pscustomobject]@{ truncated=$false; count=86; items=@(1..86) } }
+    foreach ($name in $sectionNames) { $export[$name] = [pscustomobject]@{ truncated=$false; count=$ExpectedDecompiled; items=@(1..$ExpectedDecompiled) } }
     $json = Join-Path $dir 'truncated.json'
     Write-Json $export $json
     Expect-Rejected 'exporter-truncation' { Assert-Export $json 'fixture' } 'truncated sections'
@@ -213,14 +257,15 @@ function Invoke-G6SelfTest {
     Expect-Rejected 'relative-threshold' { Assert-CycleGate 42.7 47.5 } 'threshold failed'
     $pass = Assert-CycleGate 42.7 46.0
     if ($pass.result -ne 'PASS') { throw 'positive threshold fixture failed' }
-    Write-Json ([pscustomobject]@{ result='PASS'; controls=$script:results; positiveControl=$pass }) (Join-Path $dir 'summary.json')
-    'G6_SELF_TEST PASS controls=8/8 positiveControl=PASS' | Set-Content -Encoding UTF8 (Join-Path $dir 'gate-summary.txt')
-    Write-Host 'G6_SELF_TEST PASS controls=8/8 positiveControl=PASS'
+    Write-Json ([pscustomobject]@{ result='PASS'; controls=$script:results; positiveControl=$pass;
+        corpusPath=$CorpusPath; expectedCorpusLength=$ExpectedCorpusLength;
+        cycleDeltaLimitSeconds=$script:CycleDeltaLimitSeconds; cycleDeltaLimitPercent=$script:CycleDeltaLimitPercent }) (Join-Path $dir 'summary.json')
+    "G6_SELF_TEST PASS controls=13/13 positiveControl=PASS absoluteLimit=$($script:CycleDeltaLimitSeconds)s relativeLimit=$($script:CycleDeltaLimitPercent)%" |
+        Set-Content -Encoding UTF8 (Join-Path $dir 'gate-summary.txt')
+    Write-Host 'G6_SELF_TEST PASS controls=13/13 positiveControl=PASS'
 }
 
 if ($SelfTest) { Invoke-G6SelfTest; return }
-if (Test-Path $Evidence) { Remove-Item -Recurse -Force $Evidence }
-New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
 
 function Write-GateProvenance([string]$Repo, [string]$EvidencePath) {
     $head = (& git -C $Repo rev-parse HEAD)
@@ -258,6 +303,7 @@ function Write-GateProvenance([string]$Repo, [string]$EvidencePath) {
         'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/BigRefListV0.java',
         'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/RefListV0.java',
         'docs/programdb/tools/B1OpenCycleScript.java',
+        'docs/programdb/tools/ExportStateScriptCaps.java',
         'docs/programdb/tools/compare-db.ps1',
         'docs/programdb/tools/run-l1-btree-g6.ps1',
         'native/ghidra-native/Cargo.toml',
@@ -371,13 +417,14 @@ function Invoke-Headless([string]$Project, [string[]]$ScriptArgs, [string]$Log, 
     return [pscustomobject]@{ text=$text; wallSeconds=[math]::Round($watch.Elapsed.TotalSeconds,3) }
 }
 
+if (Test-Path $Evidence) { Remove-Item -Recurse -Force $Evidence }
+New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
 Write-GateProvenance -Repo $repo -EvidencePath $Evidence
 Assert-MainTrackedClean
-if (-not (Test-Path $pe)) { throw "fixed corpus missing: $pe" }
-$corpus = Get-Item -LiteralPath $pe
-$corpusHash = (Get-FileHash -LiteralPath $pe -Algorithm SHA256).Hash
-if ($corpus.Length -ne 110592 -or $corpusHash -ne $expectedCorpusSha256) { throw 'fixed WinHelloCPP corpus hash/length mismatch' }
-Write-Json ([pscustomobject]@{ path=$pe; length=$corpus.Length; sha256=$corpusHash; expectedDecompiled=$expectedDecompiled }) (Join-Path $Evidence 'corpus.json')
+$corpus = Assert-Corpus $CorpusPath $ExpectedCorpusLength $ExpectedCorpusSha256
+Write-Json ([pscustomobject]@{ path=$corpus.path; length=$corpus.length; sha256=$corpus.sha256;
+    expectedDecompiled=$ExpectedDecompiled; processor=$Processor; processName=$ProcessName;
+    exportCaps=$ExportCaps; exportScript=$script:ExportScript }) (Join-Path $Evidence 'corpus.json')
 
 # Recover from forced termination before cleaning the work directory.
 if (Test-Path $backup) { Restore-Backup $backup }
@@ -418,12 +465,14 @@ try {
     New-Item -ItemType Directory -Force -Path $goldenDir | Out-Null
     $goldenProject = Join-Path $build 'java-golden\project'
     New-Item -ItemType Directory -Force -Path $goldenProject | Out-Null
-    $goldenImport = Invoke-Headless $goldenProject @('-import',$pe,'-processor','x86:LE:32:default') (Join-Path $goldenDir 'import.log') 'java' $true
+    $goldenCapArgs = @(New-ExportCapArgs $ExportCaps)
+    $goldenExportScript = Join-Path $toolsDir $script:ExportScript
+    $goldenImport = Invoke-Headless $goldenProject @('-import',$CorpusPath,'-processor',$Processor) (Join-Path $goldenDir 'import.log') 'java' $true
     $goldenJson = Join-Path $goldenDir 'state.json'
-    $goldenOpen = Invoke-Headless $goldenProject @(
-        '-process','WinHelloCPP.exe','-postScript','B1OpenCycleScript.java','-expectNative','false','-expectNativeTable','false',
-        '-postScript','ExportStateScript.java','-jsonOut',$goldenJson
-    ) (Join-Path $goldenDir 'open-export.log') 'java'
+    $goldenOpen = Invoke-Headless $goldenProject (@(
+        '-process',$ProcessName,'-postScript','B1OpenCycleScript.java','-expectNative','false','-expectNativeTable','false',
+        '-postScript',$goldenExportScript
+    ) + $goldenCapArgs + @('-jsonOut',$goldenJson)) (Join-Path $goldenDir 'open-export.log') 'java'
     $null = Assert-JavaDriver $goldenOpen.text (Join-Path $goldenDir 'open-export.log')
     $null = Assert-Export $goldenJson (Join-Path $goldenDir 'open-export.log')
     Assert-Semantics $goldenJson $goldenJson (Join-Path $goldenDir 'self-compare.log') (Join-Path $goldenDir 'self-compare.json')
@@ -437,23 +486,24 @@ try {
             New-Item -ItemType Directory -Force -Path $project | Out-Null
             $expect = if ($mode -eq 'native') { 'true' } else { 'false' }
             $importLog = Join-Path $runDir 'import.log'
+            $exportScript = Join-Path $toolsDir $script:ExportScript
             $import = Invoke-Headless $project @(
-                '-import',$pe,'-processor','x86:LE:32:default','-postScript','B1OpenCycleScript.java',
+                '-import',$CorpusPath,'-processor',$Processor,'-postScript','B1OpenCycleScript.java',
                 '-expectNative',$expect,'-expectNativeTable',$expect,'-importPhase','true'
             ) $importLog $mode $true
             $importIdentity = if ($mode -eq 'native') { Assert-NativeDriver $import.text $importLog $true } else { Assert-JavaDriver $import.text $importLog $true }
             $json = Join-Path $runDir 'state.json'
             $openLog = Join-Path $runDir 'open-export.log'
-            $open = Invoke-Headless $project @(
-                '-process','WinHelloCPP.exe','-postScript','B1OpenCycleScript.java','-expectNative',$expect,'-expectNativeTable',$expect,
-                '-postScript','ExportStateScript.java','-jsonOut',$json
-            ) $openLog $mode
+            $open = Invoke-Headless $project (@(
+                '-process',$ProcessName,'-postScript','B1OpenCycleScript.java','-expectNative',$expect,'-expectNativeTable',$expect,
+                '-postScript',$exportScript
+            ) + $goldenCapArgs + @('-jsonOut',$json)) $openLog $mode
             $openIdentity = if ($mode -eq 'native') { Assert-NativeDriver $open.text $openLog } else { Assert-JavaDriver $open.text $openLog }
             $null = Assert-Export $json $openLog
             Assert-Semantics $goldenJson $json (Join-Path $runDir 'compare.log') (Join-Path $runDir 'compare.json')
             $runs += [pscustomobject]@{
                 round=$round; mode=$mode; result='PASS'; importWallSeconds=$import.wallSeconds; openWallSeconds=$open.wallSeconds
-                import=$importIdentity; open=$openIdentity; decompiled=$expectedDecompiled; truncatedSections=0
+                import=$importIdentity; open=$openIdentity; decompiled=$ExpectedDecompiled; truncatedSections=0
                 compare='PASS'; sections='8/8'; knownNd=0; fallbackWarnings=0
                 jvmOptions=$env:GHIDRA_JAVA_OPTIONS; jfr=$false; freshProject=$project
             }
@@ -478,13 +528,16 @@ try {
         [pscustomobject]@{ cycle=$cycle; gate=(Assert-CycleGate $off $on) }
     })
     Write-Json ([pscustomobject]@{ result='PASS'; base=(& git -C $repo rev-parse HEAD); rounds=$Rounds
-        corpusSha256=$corpusHash; corpusLength=$corpus.Length; exactDecompiled=$expectedDecompiled
-        absoluteLimitSeconds=2.1; relativeLimitPct=5.0; historicalOffBaselineSeconds=42.7
+        corpusSha256=$corpus.sha256; corpusLength=$corpus.length; expectedDecompiled=$ExpectedDecompiled
+        processor=$Processor; processName=$ProcessName; exportCaps=$ExportCaps; exportScript=$script:ExportScript
+        absoluteLimitSeconds=$script:CycleDeltaLimitSeconds; relativeLimitPct=$script:CycleDeltaLimitPercent
+        historicalOffBaselineSeconds=42.7
         actualOffBaselineNote='Actual measured OFF means below are the sole gate denominators; 42.7 s is historical only.'
+        resolution="n=$Rounds"
         cycles=$cycles; means=$means; runs=$runs; comparatorSha256=$originalComparatorHash; driverSha256=$originalDriverHash
         fallbackWarnings=0; truncatedSections=0; jfr=$false
     }) (Join-Path $Evidence 'summary.json')
-    "G6_DUAL_CYCLE PASS rounds=$Rounds/$Rounds cycles=$($cycles.Count)/$($cycles.Count) absoluteLimit=2.1s relativeLimit=5% sections=8/8 knownNd=0 fallbackWarnings=0 truncation=0" |
+    "G6_DUAL_CYCLE PASS rounds=$Rounds/$Rounds resolution=n=$Rounds cycles=$($cycles.Count)/$($cycles.Count) absoluteLimit=$($script:CycleDeltaLimitSeconds)s relativeLimit=$($script:CycleDeltaLimitPercent)% sections=8/8 knownNd=0 fallbackWarnings=0 truncation=0" |
         Set-Content -Encoding UTF8 (Join-Path $Evidence 'gate-summary.txt')
 }
 finally {
