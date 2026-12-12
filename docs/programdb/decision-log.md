@@ -3799,7 +3799,7 @@ DA95 修掉的是「进程级单例被多程序共享」；本次是另一半：
 
 ### M2 结果（2026-12-11，计划 `docs/programdb/plans/2026-12-11-ls2b-m2-history-row-codec.md`）
 
-- **归属**：CH 七列行编解码归内核（`gn_code_history_encode` / `gn_code_history_decode`，`GnCodeHistoryFields` 48B，date@40），Java 经 `NativeTableStorage.Loader` 绑定；`forSchema` 精确七列匹配（LONG/BYTE/INT/INT/STRING/STRING/LONG）才选中，开关 `ghidra.db.nativeCodeRow.enabled` 同源（默认关）。只覆盖 `createRecord → putRecord` 的编解码面，不碰 update/delete。
+- **归属**：CH 七列行编解码归内核（`gn_code_history_encode` / `gn_code_history_decode`，`GnCodeHistoryFields` 48B，date@40），Java 经 `NativeTableStorage.Loader` 绑定；`forSchema` 精确七列匹配（LONG/BYTE/INT/INT/STRING/STRING/LONG）才选中，开关 `ghidra.db.nativeCodeRowCodec.enabled` 同源（默认关；2026-12-12 订正：原 `nativeCodeRow` 为笔误，代码实证 `NativeCodeRowCodec.java:43`）。只覆盖 `createRecord → putRecord` 的编解码面，不碰 update/delete。
 - **验收全绿**：Rust `cargo test --offline --lib` 560 通过（0 失败，含新布局断言 `history_fields_layout_is_pinned`）；`check-header-exports.ps1` 门禁 228=228 PASS；Java `NativeCodeRowCodecTest` 10/10 PASS 无跳过（`historyKernelBodyEqualsJavaBody` 字节等价、`historyRowsRoundTrip` 三行往返 + 跨路互读 OK）。ABI 扩 2 导出（226→228）。
 - **布局教训**：Rust `repr(C)` 的 `GnCodeHistoryFields` 因 `date: i64` 8 对齐实际 48B、date@40；Java 初版误按 44B/@36 分配/读取，date 被 halves 互换（`0x0506070801020304`）。已双侧钉死布局 + 断言测试，后续 FFI 新结构体沿用此例：先测布局单测再接线。
 - **未做**：update/delete 面不归内核（量测为 0）；键形 `key_type != 3` 仍走 Java（归 LS-1 四笔债务之一）；开关默认关不变。
@@ -4651,3 +4651,72 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - 解禁条件：分歧归因（建议下一步：按分析器分段对比创建打标数，或同 JVM 交错
   读写压力实验定位一致性窗口）+ 正式 A/B 性能数据。
 - Phase 4 余项（分歧归因、正式 A/B、STAGE-INDEX LS-3 行更新）留待后续批次。
+
+---
+
+## DA141 `LS-2` code 评审加固收口：游标代次、迭代器失败态、硬门堵漏（2026-12-12，commit `2e105bb4c4`）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：已落库（`2e105bb4c4`，父 `571fbe0b0a`）。本条为该提交补记台账，不改任何产品行为口径。
+
+### 一、交付
+
+- Rust：游标代次校验（stale snapshot 独立状态 `-10`）、`MalformedOut` 与小缓冲失败分离、blob 长度 `<-1` 拒绝、page 游标 drop 时 close、range_count 上限、layout 断言锁定（`code.rs` / `ffi_code.rs` / 头文件）。
+- Java（DB）：成功才计 downcalls、loadAttempted 仅成功闩锁 + 一次性 WARN、`BAD_HANDLE → ClosedException`、双门面 `-10` 消息含导出名与 lastError、`checkBlobRange` 四调用点收口、溢出安全区间检查；校验失败日志补齐（DLL/build-id）。
+- Java（SoftwareModeling）：迭代器失败态（`UncheckedIOException` 包装、关游标、suppressed 链）、`noteNativeFallback` 统一记账（首次 WARN 其后 DEBUG 防洪泛）、merged-unit 计数仅整页成功后提交（`NativeCodeAdapterFailureTest` 4 用例）。
+- 门禁/脚本：`native-code.init.gradle` 硬门修兼容（`XmlParser` 导入、`outputLocation`），skipped==0 硬门真正执行；`verify-code-m1.ps1` 导出名称集合对账、无 merge-base 不再静默 PASS、`-ExpectRows` 基线钉死；`run-code-m1-snapshots.ps1` 零腿守卫。
+
+### 二、证据（2026-12-12 当场复跑）
+
+- DB 套件（`NativeCodeRowCodecTest` 14 + `NativeCodeViewIsolationTest` 1 + `NativeCodeViewTest` 12 = 27，failures/errors/skipped 全 0，`native-code acceptance gate: 0 skipped cases`）。
+- SoftwareModeling `ghidra.program.database.code.*`（含新增 `NativeCodeAdapterFailureTest` 4 用例全 PASSED）。
+- Rust `cargo test --offline db::code` 23 passed；`verify-code-m1.ps1` 15 项全 PASS（含导出 35=35 名称对账）。
+- `git diff --check` 干净；提交 17 文件 +1422/−114。
+
+### 三、裁决与限制
+
+- 评审残余两项已知限制：① `NativeCodeAdapterFailureTest` 因本机 DLL build-id mismatch 采用注入式失败替身，其 RED 证据弱于生产缺陷直测，后续 review 重点仍在失败处理段；② 两门面 `ILLEGAL_STATE` 异常型差异（code view = `AssertException`、table = `IllegalStateException`）为有意设计，已在两处 switch 上方注释登记。开关默认关不变，翻默认仍受 DA140 解禁条件约束。
+
+---
+
+## DA142 `LS-3` T2 Phase 4 digest 分歧复现与差分归因：尾段整段缺失、默认不翻不变（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：复现完成、归因未闭（不得据此翻默认）。承 DA140 §三解禁条件之第一项（分歧归因）。
+
+### 一、交付
+
+- 四腿复现（WinHelloCPP 导入+全分析，每腿全新工程、`SymbolTraceDriver` 收尾，ON 腿经 `GHIDRA_HEADLESS_JAVA_OPTIONS` 加 `-Dghidra.db.nativeL2IndexRow.enabled=true`）：OFF 两跑行数稳定 1674（fnv 逐跑不同，与 DA140 一致）；ON 两跑 1150/1397 系统性偏少（各少 524/277 行），腿间跨度 247 行远大于 OFF 的 0 行——分歧在 ON 侧引入、随交错时序/缓存窗口而变。
+- 逐行差分（OFF-1 vs ON-2 按 key）：common=1391、leftOnly=280、rightOnly=3、contentDifferent=906。整段缺失集中在 key 尾段 1494–1770（约 277 行）+ 748/751/755 三个零散点（rightOnly 749/752/756 与之相邻，疑序号错位）；同 key 内容不同 906 行覆盖 422–1493 大部分区间，但 OFF 双跑 fnv 不同已证分析非确定性存在，须按列拆分并以 OFF-OFF 对照为基线才能定性。
+- 证据：`docs/programdb/evidence/ls3-t2-phase4-closeout/20261212-digest-repro/`（四腿日志、逐行 dump、差分原文与脚本、`ANALYSIS.md` 归因小结）。注：dump-on-1 腿出现 `NoClassDefFoundError: DataTypeArchiveMergeManagerFactory` 启动期异常（该腿 classpath 问题），主腿 `on-1` DIGEST 1150 仍有效；`DigestAuditPrint` 计数在部分腿不完整。
+
+### 二、归因判断（假设，非定论）
+
+- 尾段整段缺失 + ON 两跑间缺失量大幅波动（524 vs 277），支持「交错读写期间读视图滞后 → 后段分析器基于不完整视图做决策 → 尾段符号未创建」的窗口假说（与 DA140 嫌疑一致）；「读视图滞后导致后续写入决策变化」比「尾段未落盘」更能解释波动性。
+- 906 行同 key 内容不同暂不归因于 ON。
+
+### 三、裁决与下一步
+
+- **默认不翻继续有效**：本轮仅复现与差分定位，未完成归因实验三步（列级拆分以 OFF-OFF 为基线、按分析器 pass 分段打标计数定位首偏离 pass、同 JVM 交错读写压力实验）；正式 A/B 性能数据仍缺。不构成 DA140 解禁依据。
+- STAGE-INDEX §4.1 `LS-3` 行同步更新（本提交）。
+
+---
+
+## DA143 `LS-2b` M3 收口：非表所有权口径、四重载接线、台账发号（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：M3 收口（非表所有权口径，见计划 `docs/programdb/plans/2026-12-12-ls2b-m3-closeout.md`）。本条为 `DA-待定-ls2b`（:3775 起）的正式发号与 M3 结果段；原条目 M1/M2 内容不动。
+
+### 一、M3 口径（owner 裁决，承接 M3-9）
+
+- LS-2 的裁决（`l2-slice-code-design.md:135-137`）：`CommentHistory` 与事务、edit 日志共享同一份真相，迁出产生第二真相，本片不做。故 LS-2b M3 收窄定义为：四/五重载接线 + 写路径收益论证收口 + 台账发号；**表所有权明确不做**（与 LS-4 M3「读归内核、写留 Java」同款停车口径）。
+- 写路径收益论证：`createRecord → putRecord` 52,563 次/轮（`decision-log.md:3797` 量测）的编解码面已由 M2 归内核，写编排/索引维护留在 `Table.putRecord` 账目内，M3 不另建 `gn_code_history_put`；`update`/`delete` 面量测 0 调用，M2 已按 0 调用关闭，M3 不重开。
+- 开关不新造：读主键流复用 `nativeL2IndexRow`、行编解码复用 `nativeCodeRowCodec`；翻默认仍受 DA140 解禁条件统一裁决，LS-2b 无独立翻默认动作。
+
+### 二、交付（代码，本提交）
+
+- `FieldIndexTable` `keyIteratorBefore/After` 四重载（单参/双参）+ 五参 `keyIterator(min,max,start,before)`：开关开且非变量长时返回 `NativePrimaryKeyIterator`，语义（开/闭边界、null、极值、含 primaryKey tie-break）以 Java `PrimaryKeyIterator` 现行行为逐条对齐；失败走 `recordFallback` 计数回退 Java，与既有 `nativePrimaryKeyIterator` 同款；开关关行为与现行逐字节不变。
+- `NativePrimaryKeyIterator`：新增中间起点（start key）支持——fresh 迭代器在 before/after 方向上的首窗打开用 start 作 inclusive/exclusive 边界（纯 Java 侧游标打开参数）；原有构造与行为不变性由既有 16 用例覆盖。
+- 测试：`NativeIndexRowStreamTest` 新增 3 用例（单参 before/after × 正反向与 Java 逐项相等且 servedRows 增、fallbackWarnings 不增；双参含缺失 pk；变量长拒绝走 Java），复跑门禁 `NativeIndexRowStreamTest` / `NativeCodeRowCodecTest` / `NativeCodeViewTest` 全绿（`BUILD SUCCESSFUL`，三新用例 PASSED）。注：子代理执行中断于 RED 记录前，RED 证据以「旧实现下 servedRows 断言必失败」结构性论证替代，未单独留存旧实现失败日志（登记为已知证据弱点）。
+
+### 三、已知限制与台账订正
+
+- `key_type != 3` 走 Java 的债务归 LS-1 四笔债务处置线，不阻塞本片收口，登记为已知限制（同 LS-2 DA126 §三限制登记款）。
+- 订正（本轮已落）：`decision-log.md` M2 结果段开关名笔误 `nativeCodeRow` → `nativeCodeRowCodec`（代码实证 `NativeCodeRowCodec.java:43`）；STAGE-INDEX LS-2b 行「唯一写入者在 UserDB 域」与代码实证不符（写入者在本包 `CodeManager.java:3270-3298`），已订正。STAGE-INDEX §4.1 LS-2b 行状态同步更新为 M3 收口（本提交）。

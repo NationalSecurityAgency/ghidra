@@ -49,12 +49,14 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	private final CursorOpener opener;
 	private final byte[] lower;
 	private final byte[] upper;
+	private final byte[] start;
 	private final boolean before;
 	private final Table primaryTable;
 
 	private NativeRawKeyCursor cursor;
 	private boolean opened;
 	private boolean openedAscending;
+	private boolean startApplied;
 	private byte[] pending;
 	private boolean pendingAscending;
 	private Field lastPrimaryKey;
@@ -65,17 +67,21 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	 * @param opener opens the kernel cursor, per direction, on first use
 	 * @param lower inclusive lower bound bytes, or null for no minimum
 	 * @param upper inclusive upper bound bytes, or null for no maximum
-	 * @param before true to start below the minimum and step up, false to start
-	 *            above the maximum and step down
+	 * @param start initial index key (indexed field plus primary key) for a single-value
+	 *            iterator, null to start at the first row at the low end or the last row
+	 *            at the high end
+	 * @param before true to start below the first matching row and step up, false to
+	 *            start above the last matching row and step down
 	 * @param primaryTable table {@link #delete()} delegates to, mirroring
 	 *            {@code PrimaryKeyIterator.delete()}
 	 */
 	NativePrimaryKeyIterator(IndexField keyType, CursorOpener opener, byte[] lower, byte[] upper,
-			boolean before, Table primaryTable) {
+			byte[] start, boolean before, Table primaryTable) {
 		this.keyType = keyType;
 		this.opener = opener;
 		this.lower = lower;
 		this.upper = upper;
+		this.start = start;
 		this.before = before;
 		this.pendingAscending = before;
 		this.primaryTable = primaryTable;
@@ -135,10 +141,12 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 			return true;
 		}
 		pending = null;
-		if (!opened && ascending != before) {
-			// A fresh iterator sits just before its first row ({@code before}) or just
-			// past its last one: the other direction has nothing to hand out, and the
-			// caller uses that to tell a fresh iterator from an exhausted one.
+		if (!opened && ascending != before && start == null) {
+			// A fresh range iterator sits just before its first row ({@code before}) or
+			// just past its last one: the other direction has nothing to hand out, and
+			// the caller uses that to tell a fresh iterator from an exhausted one. A
+			// single-value iterator has a start row in the middle of the range, so both
+			// directions are live from the first call.
 			return false;
 		}
 		if (!opened || openedAscending != ascending) {
@@ -182,9 +190,41 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 			}
 			NativeIndexFieldIterator.recordTurnaround();
 		}
+		else if (start != null && !startApplied) {
+			// The Java before/after iterators start beside the requested exact index
+			// row: a before iterator includes it walking up and excludes it walking
+			// down, an after iterator does the opposite.
+			if (ascending) {
+				low = start;
+				lowFlags = before ? NativeIndexFieldIterator.BOUND_INCLUSIVE
+						: NativeIndexFieldIterator.BOUND_EXCLUSIVE;
+			}
+			else {
+				high = start;
+				highFlags = before ? NativeIndexFieldIterator.BOUND_EXCLUSIVE
+						: NativeIndexFieldIterator.BOUND_INCLUSIVE;
+			}
+			startApplied = true;
+		}
 		cursor = opener.open(low, lowFlags, high, highFlags, !ascending);
 		opened = true;
 		openedAscending = ascending;
+	}
+
+	/**
+	 * Unsigned lexicographic comparison of two index keys.
+	 */
+	private static int compareBytes(byte[] a, byte[] b) {
+		if (b == null) {
+			return 1;
+		}
+		for (int i = 0; i < a.length && i < b.length; i++) {
+			int cmp = Byte.compareUnsigned(a[i], b[i]);
+			if (cmp != 0) {
+				return cmp;
+			}
+		}
+		return Integer.compare(a.length, b.length);
 	}
 
 	/**

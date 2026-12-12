@@ -615,23 +615,89 @@ public class FieldIndexTable extends IndexTable {
 		return new PrimaryKeyIterator();
 	}
 
+	/**
+	 * Build a native single-value primary-key iterator, or null when the caller
+	 * should use the Java B-tree. The before/after overloads are the
+	 * {@code startField == endField} case of {@link #keyIterator(Field, Field, boolean)}:
+	 * {@code before} walks up from the first primary key of the value, and
+	 * {@code after} walks down from the last one. With an explicit primary key,
+	 * the start position is immediately beside that exact index row. A null
+	 * primary key means the minimum/maximum key for the indexed value, depending
+	 * on direction.
+	 */
+	private DBFieldIterator nativeSingleValueKeyIterator(Field startField, Field primaryKey,
+			boolean before) throws IOException {
+		if (!NativeIndexFieldIterator.isEnabled()) {
+			return null;
+		}
+		if (startField == null) {
+			return null;
+		}
+		if (indexKeyType.isVariableLength()) {
+			NativeIndexFieldIterator.recordUnsupported(columnId(), "variable_length");
+			return null;
+		}
+		try {
+			Field key = primaryKey != null ? primaryKey
+					: before ? getPrimaryTableKeyType().getMinValue()
+							: getPrimaryTableKeyType().getMaxValue();
+			byte[] start = indexKeyType.newIndexField(startField, key).getBinaryData();
+			return new NativePrimaryKeyIterator(indexKeyType, cursorOpener(), null, null, start,
+				before, primaryTable);
+		}
+		catch (RuntimeException e) {
+			NativeIndexFieldIterator.recordFallback();
+			Msg.warn(this, "native primary keys unavailable for " + indexTable.getName() + ": " +
+				e.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * Build the kernel cursor opener shared by the primary-key iterators.
+	 */
+	private NativeIndexFieldIterator.CursorOpener cursorOpener() {
+		byte keyType = indexKeyType.getFieldType();
+		int schemaVersion = indexTable.getSchema().getVersion();
+		int rootBufferId = indexTable.getRootBufferId();
+		return (lower, lowerFlags, upper, upperFlags, descending) -> NativeRawKeyCursor.open(
+			db.getBufferMgr(), rootBufferId, keyType, schemaVersion, new byte[0], lower, lowerFlags,
+			upper, upperFlags, descending);
+	}
+
 	@Override
 	DBFieldIterator keyIteratorBefore(Field startField) throws IOException {
+		DBFieldIterator iterator = nativeSingleValueKeyIterator(startField, null, true);
+		if (iterator != null) {
+			return iterator;
+		}
 		return new PrimaryKeyIterator(startField, false);
 	}
 
 	@Override
 	DBFieldIterator keyIteratorAfter(Field startField) throws IOException {
+		DBFieldIterator iterator = nativeSingleValueKeyIterator(startField, null, false);
+		if (iterator != null) {
+			return iterator;
+		}
 		return new PrimaryKeyIterator(startField, true);
 	}
 
 	@Override
 	DBFieldIterator keyIteratorBefore(Field startField, Field primaryKey) throws IOException {
+		DBFieldIterator iterator = nativeSingleValueKeyIterator(startField, primaryKey, true);
+		if (iterator != null) {
+			return iterator;
+		}
 		return new PrimaryKeyIterator(null, null, startField, primaryKey, false);
 	}
 
 	@Override
 	DBFieldIterator keyIteratorAfter(Field startField, Field primaryKey) throws IOException {
+		DBFieldIterator iterator = nativeSingleValueKeyIterator(startField, primaryKey, false);
+		if (iterator != null) {
+			return iterator;
+		}
 		return new PrimaryKeyIterator(null, null, startField, primaryKey, true);
 	}
 
@@ -689,8 +755,8 @@ public class FieldIndexTable extends IndexTable {
 					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
 						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
 						descending);
-			return new NativePrimaryKeyIterator(indexKeyType, opener, range[0], range[1], atStart,
-				primaryTable);
+			return new NativePrimaryKeyIterator(indexKeyType, opener, range[0], range[1], null,
+				atStart, primaryTable);
 		}
 		catch (RuntimeException e) {
 			// The switch is on but the kernel cannot serve this table: count it and let

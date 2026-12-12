@@ -367,6 +367,139 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 			NativeIndexFieldIterator.unsupportedIterators());
 	}
 
+	/* ==================== keyIteratorBefore/After (LS-2b M1 closeout) ==================== */
+
+	@FunctionalInterface
+	private interface KeyIteratorSource {
+		DBFieldIterator get() throws IOException;
+	}
+
+	private List<Long> collectKeyIterator(boolean kernel, KeyIteratorSource source, boolean forward)
+			throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, Boolean.toString(kernel));
+		DBFieldIterator it = source.get();
+		List<Long> out = new ArrayList<>();
+		if (forward) {
+			while (it.hasNext()) {
+				out.add(((LongField) it.next()).getLongValue());
+			}
+		}
+		else {
+			while (it.hasPrevious()) {
+				out.add(((LongField) it.previous()).getLongValue());
+			}
+		}
+		return out;
+	}
+
+	private void assertKernelMatchesJava(String tag, Table table, int column, LongField start)
+			throws IOException {
+		assertKernelMatchesJava(tag, table, column, start, null);
+	}
+
+	private void assertKernelMatchesJava(String tag, Table table, int column, LongField start,
+			LongField primaryKey) throws IOException {
+		KeyIteratorSource beforeSource;
+		KeyIteratorSource afterSource;
+		if (primaryKey == null) {
+			beforeSource = () -> table.indexKeyIteratorBefore(column, start);
+			afterSource = () -> table.indexKeyIteratorAfter(column, start);
+		}
+		else {
+			beforeSource = () -> table.indexKeyIteratorBefore(column, start, primaryKey);
+			afterSource = () -> table.indexKeyIteratorAfter(column, start, primaryKey);
+		}
+		for (boolean forward : new boolean[] { true, false }) {
+			List<Long> javaBefore = collectKeyIterator(false, beforeSource, forward);
+			List<Long> javaAfter = collectKeyIterator(false, afterSource, forward);
+			String step = tag + (forward ? " forward" : " backward");
+
+			long served = NativeIndexFieldIterator.servedRows();
+			long fallback = NativeIndexFieldIterator.fallbackWarnings();
+			assertEquals(step + ": before must match Java", javaBefore,
+				collectKeyIterator(true, beforeSource, forward));
+			assertEquals(step + ": after must match Java", javaAfter,
+				collectKeyIterator(true, afterSource, forward));
+			assertTrue(step + ": both scans must be served by the kernel",
+				NativeIndexFieldIterator.servedRows() > served);
+			assertEquals(step + ": the two scans must not fall back to Java", fallback,
+				NativeIndexFieldIterator.fallbackWarnings());
+		}
+	}
+
+	/**
+	 * The four keyIteratorBefore/After overloads must give the kernel the same
+	 * before/after and boundary semantics as the Java PrimaryKeyIterator.
+	 */
+	@Test
+	public void testKeyIteratorBeforeAfterFieldMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("keyBeforeAfterField",
+			new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+		assertKernelMatchesJava("middle", table, 0, new LongField(0));
+		assertKernelMatchesJava("lowest", table, 0, new LongField(-50));
+		assertKernelMatchesJava("highest", table, 0, new LongField(40));
+		assertKernelMatchesJava("empty", table, 0, new LongField(1));
+	}
+
+	/**
+	 * The two-primary-key overloads sit just before/after one exact index row,
+	 * including a primary key with no row of its own.
+	 */
+	@Test
+	public void testKeyIteratorBeforeAfterFieldPrimaryKeyMatchesJava() throws IOException {
+		Table table = newIndexedLongTable("keyBeforeAfterPk",
+			new long[] { -50, -7, -3, -1, 0, 2, 3, 40 });
+		LongField start = new LongField(0);
+		assertKernelMatchesJava("present", table, 0, start, new LongField(1004L));
+		assertKernelMatchesJava("missing", table, 0, start, new LongField(1003L));
+		assertKernelMatchesJava("first", table, 0, new LongField(-50), new LongField(1000L));
+		assertKernelMatchesJava("last", table, 0, new LongField(40), new LongField(1007L));
+	}
+
+	/**
+	 * Variable-length indexed values have no fixed-width key; all four overloads
+	 * must count the refusal and leave the scan to Java.
+	 */
+	@Test
+	public void testKeyIteratorBeforeAfterVariableLengthStaysOnJava() throws IOException {
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, "varlenKeys", DBTestUtils.SINGLE_STRING,
+			true, false);
+		for (int i = 0; i < 5; i++) {
+			DBRecord rec = table.getSchema().createRecord(1000L + i);
+			rec.setString(0, "row-" + i);
+			table.putRecord(rec);
+		}
+		dbh.endTransaction(txId, true);
+
+		StringField start = new StringField("row-2");
+
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		List<Long> javaBefore = collectKeyIterator(false,
+			() -> table.indexKeyIteratorBefore(0, start), false);
+		List<Long> javaAfter = collectKeyIterator(false,
+			() -> table.indexKeyIteratorAfter(0, start), false);
+		List<Long> javaBeforePk = collectKeyIterator(false,
+			() -> table.indexKeyIteratorBefore(0, start, new LongField(1002L)), false);
+		List<Long> javaAfterPk = collectKeyIterator(false,
+			() -> table.indexKeyIteratorAfter(0, start, new LongField(1003L)), false);
+
+		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
+		long served = NativeIndexFieldIterator.servedRows();
+		assertEquals("before must leave variable-length keys to Java", javaBefore,
+			collectKeyIterator(true, () -> table.indexKeyIteratorBefore(0, start), false));
+		assertEquals(javaAfter,
+			collectKeyIterator(true, () -> table.indexKeyIteratorAfter(0, start), false));
+		assertEquals(javaBeforePk,
+			collectKeyIterator(true,
+				() -> table.indexKeyIteratorBefore(0, start, new LongField(1002L)), false));
+		assertEquals(javaAfterPk,
+			collectKeyIterator(true,
+				() -> table.indexKeyIteratorAfter(0, start, new LongField(1003L)), false));
+		assertEquals(4, NativeIndexFieldIterator.unsupportedIterators() - unsupported);
+		assertEquals("the kernel must not have served a variable-length row", served,
+			NativeIndexFieldIterator.servedRows());
+	}
 	/* ==================== variable-width index (0x34) ==================== */
 
 	/**
