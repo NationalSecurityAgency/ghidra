@@ -4768,3 +4768,28 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - **默认不翻继续有效（DA140 解禁条件不变）**：归因未整体闭合（A 排除、B 待定位）+ 正式 A/B 数据仍缺（协议草稿已备，按 `AB-PROTOCOL-DRAFT.md` 执行）。
 - 已知缺口登记：① 本实验仅覆盖 0x33 形，0x32/0x34 交错面未测（各自已有维护/点查独立用例）；② `SymbolTraceDriver` READBACK 中 `rolledBack=1` 四腿皆然（事务回滚后仍可查到，ON/OFF 无关）——既有行为缺口，另案处置，不阻塞本判定；③ READBACK 探针信号弱（coarse），仅作旁证。
 - 下一步（未执行，登记）：按 analyzer pass 分段打标计数定位首偏离 pass；按 `AB-PROTOCOL-DRAFT.md` 执行正式 A/B（ON×3/OFF×3 交替）。
+
+---
+
+## DA146 `LS-3` T2 Phase 4 正式 A/B（同字节只读重开）：六腿计数全等、零回退、性能噪声级（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：正式 A/B 只读遍历完成（证据齐）；默认不翻继续（归因 B 未定位 + 写路径 A/B 未测）。承 DA145 与 `AB-PROTOCOL-DRAFT.md`。
+
+### 一、交付（证据，本提交）
+
+- 证据目录 `docs/programdb/evidence/ls3-t2-phase4-closeout/20261213-formal-ab/`：`SUMMARY.md`（结论）、`AbReopenTraversal.java`（探针）、`run-formal-ab.ps1`/`run-base.ps1`（runner）、`command.txt`（命令/DLL sha `356187c7...e5`）、`legresults.txt`（六腿）、`leg-*.log`（原始日志）、`base-leg.txt`（基线 digest 对拍）、`symbols-base.txt`/`labelhistory-base.txt`（基线 dump）。`build/`（~3MB 工程）已删不入库，复现走 `run-base.ps1`。
+- 子代理 `ls3-formal-ab` 中途死亡，lead 接管重跑并修正探针（列选择、真实字段值区间）；透明登记于 `SUMMARY.md`。
+
+### 二、证据（lead 复跑 run4）
+
+- 六腿 OFF×3/ON×3 交替（仅 `nativeL2IndexRow.enabled` 不同），exit=0、无 SCRIPT ERROR；计数六腿全等：`allSymbols=2654 fullIndexDistinct=763 rangeIndex=383 reverseIndex=383 pointLookups=16`；ON 腿 `servedDelta=2666 pointDelta=8 fallbackDelta=0 unsupportedDelta=0`（真服务、零回退）。
+- 独立对拍：`symbols-base.txt` 1671 行唯一编码地址 763 = 六腿 `fullIndexDistinct`；DLL sha 复算与 `command.txt` 一致；基线 digest `Symbols rows=1674 fnv=63df411d2cfa0014`、`Label History rows=1881 fnv=4b904f056d4b9e24`。
+- 中位数：wall OFF 10.2s / ON 10.3s（噪声级）；script OFF 149ms / ON 205ms（n=3 不作判据）。
+
+### 三、判读与裁决
+
+- 同字节只读重开下宿主读通路等价（与 DA145 交错实验、DA140 隔离实验互证：读对拍 0 不一致）。ON 2666 行真服务排除「静默回退 Java」假绿。
+- 本 A/B 是只读遍历，**不覆盖 import+analysis 写路径**；DA142 全分析 digest 分歧仍归机制 B，首偏离 pass 定位未做。
+- **默认不翻继续有效（DA140 解禁条件不变：归因闭合 + 正式 A/B）**：只读半边已满足并留证，剩 B 定位与写路径 A/B。
+- 已知缺口：① 有界窗取真实字段值中段 25%-75%，非全边界形（边界形已有 DA145/DA129 用例覆盖）；② n=3 不作性能判据，只登记无回归信号；③ run1/run2/run3 的 0 命中是探针窗错误，已留档不入正式结论。
+- 下一步（未执行，登记）：按 analyzer pass 分段打标定位首偏离 pass；补 import+analysis 写路径 A/B 后再议翻默认。

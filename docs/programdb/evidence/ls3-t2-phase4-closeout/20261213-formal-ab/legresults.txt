@@ -1,0 +1,12 @@
+LEGRESULT mode=OFF round=1 exit=0 wallSeconds=13.1
+  ABTRAV tag=off-1 allSymbols=2654 fullIndexDistinct=763 rangeIndex=383 reverseIndex=383 pointLookups=16 scriptMillis=160 servedDelta=0 pointDelta=0 maintDelta=0 fallbackDelta=0 unsupportedDelta=0   (AbReopenTraversal.java:124) 
+LEGRESULT mode=ON round=1 exit=0 wallSeconds=10.4
+  ABTRAV tag=on-1 allSymbols=2654 fullIndexDistinct=763 rangeIndex=383 reverseIndex=383 pointLookups=16 scriptMillis=181 servedDelta=2666 pointDelta=8 maintDelta=0 fallbackDelta=0 unsupportedDelta=0   (AbReopenTraversal.java:124) 
+LEGRESULT mode=OFF round=2 exit=0 wallSeconds=10.1
+  ABTRAV tag=off-2 allSymbols=2654 fullIndexDistinct=763 rangeIndex=383 reverseIndex=383 pointLookups=16 scriptMillis=149 servedDelta=0 pointDelta=0 maintDelta=0 fallbackDelta=0 unsupportedDelta=0   (AbReopenTraversal.java:124) 
+LEGRESULT mode=ON round=2 exit=0 wallSeconds=10.3
+  ABTRAV tag=on-2 allSymbols=2654 fullIndexDistinct=763 rangeIndex=383 reverseIndex=383 pointLookups=16 scriptMillis=205 servedDelta=2666 pointDelta=8 maintDelta=0 fallbackDelta=0 unsupportedDelta=0   (AbReopenTraversal.java:124) 
+LEGRESULT mode=OFF round=3 exit=0 wallSeconds=10.2
+  ABTRAV tag=off-3 allSymbols=2654 fullIndexDistinct=763 rangeIndex=383 reverseIndex=383 pointLookups=16 scriptMillis=147 servedDelta=0 pointDelta=0 maintDelta=0 fallbackDelta=0 unsupportedDelta=0   (AbReopenTraversal.java:124) 
+LEGRESULT mode=ON round=3 exit=0 wallSeconds=10.3
+  ABTRAV tag=on-3 allSymbols=2654 fullIndexDistinct=763 rangeIndex=383 reverseIndex=383 pointLookups=16 scriptMillis=233 servedDelta=2666 pointDelta=8 maintDelta=0 fallbackDelta=0 unsupportedDelta=0   (AbReopenTraversal.java:124) 

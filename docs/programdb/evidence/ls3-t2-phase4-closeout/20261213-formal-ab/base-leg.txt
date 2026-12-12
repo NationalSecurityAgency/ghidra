@@ -1,0 +1,9 @@
+BASE mode=OFF exit=0 wallSeconds=49.6
+project=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261213-formal-ab\build\proj-base
+dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll
+dll_sha256=356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5
+GHIDRA_JAVA_OPTIONS=-Xmx6g -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=true -Dghidra.db.nativeBufferMgr.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.db.nativeManaged.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.db.native.buffers.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll -Dghidra.native.kernel.dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll --enable-native-access=ALL-UNNAMED -Ddump.dir=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261213-formal-ab
+scriptPath=D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts;D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261212-digest-repro
+postScripts=SymbolTraceDriver.java,SymbolsDump.java base
+DIGEST DIGEST Symbols rows=1674 fnv=63df411d2cfa0014   (SymbolTraceDriver.java:91) 
+DIGEST DIGEST Label History rows=1881 fnv=4b904f056d4b9e24   (SymbolTraceDriver.java:91) 
