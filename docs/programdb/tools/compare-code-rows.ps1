@@ -2,7 +2,13 @@ param(
     [Parameter(Mandatory = $true)][string]$Off,
     [Parameter(Mandatory = $true)][string]$On,
     [string]$Label = '',
-    [ValidateSet('Native', 'Fallback', 'Java')][string]$Expect = 'Native'
+    [ValidateSet('Native', 'Fallback', 'Java')][string]$Expect = 'Native',
+    # Pinned baseline row counts (2026-12-12 review). OFF==ON equality alone is
+    # not a baseline: both legs could shrink together. When the caller passes
+    # -ExpectRows, the OFF leg's total row lines must equal it exactly.
+    # DA121 measured baselines: WinHelloCPP 69084 lines / 16140 records
+    # (java-built); see decision log DA121. Pass 0 (default) to disable.
+    [long]$ExpectRows = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -355,6 +361,30 @@ foreach ($pair in @(@{ Name = 'OFF'; Text = $countersOff }, @{ Name = 'ON'; Text
 }
 
 foreach ($line in $report) { Write-Output $line }
+
+# Pinned baseline check (2026-12-12 review): when the caller supplies
+# -ExpectRows, the OFF leg's ROW-line total must match it exactly, so both
+# legs shrinking together can no longer pass as "baseline equal". The gate
+# counts the same quantity the C# comparator reports as offRowsTotal (lines
+# starting with "ROW ").
+if ($ExpectRows -gt 0) {
+    $offRowCount = 0L
+    $reader = New-Object IO.StreamReader($Off, [Text.Encoding]::UTF8)
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            if ($line.StartsWith('ROW ')) { $offRowCount++ }
+        }
+    }
+    finally { $reader.Dispose() }
+    if ($offRowCount -ne $ExpectRows) {
+        Write-Output "CHECK baseline.rows FAIL expected=$ExpectRows actual=$offRowCount"
+        $failed = $true
+    }
+    else {
+        Write-Output "CHECK baseline.rows PASS rows=$offRowCount"
+    }
+}
+
 if ($failed) {
     Write-Output "GATE FAIL $Label"
     exit 1

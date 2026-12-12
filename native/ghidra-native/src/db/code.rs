@@ -6,7 +6,12 @@
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ProjectError {
+    /// Stored body does not match the schema (decode side) → FFI `-1`.
     Malformed(&'static str),
+    /// Caller-supplied output buffer is too small (encode side) → FFI `-9`.
+    /// Kept distinct from [`Malformed`](ProjectError::Malformed) so Java can
+    /// tell "grow the buffer" apart from "the stored body is corrupt".
+    MalformedOut(&'static str),
 }
 
 struct Reader<'a> {
@@ -44,11 +49,16 @@ impl<'a> Reader<'a> {
         Ok(self.take(1, what)?[0])
     }
 
-    /// A STRING/BINARY field: `-1` is null, `n >= 0` is n bytes.
+    /// A STRING/BINARY field: `-1` is null, `n >= 0` is n bytes. Any other
+    /// negative length (`< -1`) is malformed — Java's `DBRecord` writer only
+    /// ever emits `-1` for null, so a more negative prefix means corruption.
     fn blob(&mut self, what: &'static str) -> Result<Option<&'a [u8]>, ProjectError> {
         let n = self.i32(what)?;
-        if n < 0 {
+        if n == -1 {
             return Ok(None);
+        }
+        if n < -1 {
+            return Err(ProjectError::Malformed(what));
         }
         Ok(Some(self.take(n as usize, what)?))
     }
@@ -108,6 +118,9 @@ pub(crate) fn decode_prototype(body: &[u8]) -> Result<(Option<&[u8]>, i64, bool)
     let address = r.i64("prototype.address")?;
     let delay = r.u8("prototype.in_delay_slot")?;
     r.finish("prototype.trailing")?;
+    // Lenient by design (Ns note): Java writes 0/1, but any nonzero byte is
+    // accepted as true here rather than rejecting the whole body. Tightening
+    // to `delay == 1` would change behavior on legacy rows; leave as is.
     Ok((bytes, address, delay != 0))
 }
 
@@ -125,7 +138,7 @@ pub(crate) fn encode_instruction(
     out: &mut [u8],
 ) -> Result<usize, ProjectError> {
     if out.len() < 5 {
-        return Err(ProjectError::Malformed("instruction.out"));
+        return Err(ProjectError::MalformedOut("instruction.out"));
     }
     out[..4].copy_from_slice(&proto.to_be_bytes());
     out[4] = flags;
@@ -135,7 +148,7 @@ pub(crate) fn encode_instruction(
 /// Write the `Data` body: `datatype_id` (i64be).
 pub(crate) fn encode_data(datatype: i64, out: &mut [u8]) -> Result<usize, ProjectError> {
     if out.len() < 8 {
-        return Err(ProjectError::Malformed("data.out"));
+        return Err(ProjectError::MalformedOut("data.out"));
     }
     out[..8].copy_from_slice(&datatype.to_be_bytes());
     Ok(8)
@@ -177,7 +190,7 @@ pub(crate) fn encode_comment(
 ) -> Result<usize, ProjectError> {
     let need = comment_body_len(fields)?;
     if out.len() < need {
-        return Err(ProjectError::Malformed("comment.out"));
+        return Err(ProjectError::MalformedOut("comment.out"));
     }
     let mut at = 0usize;
     for blob in [
@@ -222,7 +235,7 @@ pub(crate) fn encode_prototype(
 ) -> Result<usize, ProjectError> {
     let need = prototype_body_len(bytes)?;
     if out.len() < need {
-        return Err(ProjectError::Malformed("prototype.out"));
+        return Err(ProjectError::MalformedOut("prototype.out"));
     }
     let mut at = 0usize;
     match bytes {
@@ -259,7 +272,7 @@ pub(crate) fn encode_context(
 ) -> Result<usize, ProjectError> {
     let need = context_body_len(text)?;
     if out.len() < need {
-        return Err(ProjectError::Malformed("context.out"));
+        return Err(ProjectError::MalformedOut("context.out"));
     }
     match text {
         None => {
@@ -339,7 +352,7 @@ pub(crate) fn encode_history(
 ) -> Result<usize, ProjectError> {
     let need = history_body_len(fields)?;
     if out.len() < need {
-        return Err(ProjectError::Malformed("history.out"));
+        return Err(ProjectError::MalformedOut("history.out"));
     }
     let mut at = 0usize;
     out[at..at + 8].copy_from_slice(&fields.address.to_be_bytes());
@@ -388,8 +401,16 @@ pub(crate) fn decode_page_entries(
         let header = page
             .get(at..at + 12)
             .ok_or(ProjectError::Malformed("page.entry.header"))?;
-        let key = i64::from_be_bytes(header[0..8].try_into().unwrap());
-        let len = i32::from_be_bytes(header[8..12].try_into().unwrap());
+        let key = i64::from_be_bytes(
+            header[0..8]
+                .try_into()
+                .expect("page entry header is exactly 12 bytes"),
+        );
+        let len = i32::from_be_bytes(
+            header[8..12]
+                .try_into()
+                .expect("page entry header is exactly 12 bytes"),
+        );
         at += 12;
         if len < 0 {
             return Err(ProjectError::Malformed("page.entry.body"));
@@ -914,6 +935,73 @@ mod tests {
         assert!(merge_starts(&inst, &data, &mem, 0, 200, last.key, last.rank).is_empty());
         // Empty streams merge to nothing.
         assert!(merge_starts(&[], &[], &[], 0, 200, 0, MERGE_RESUME_START).is_empty());
+    }
+
+    // R5-1: only -1 is null; any other negative length prefix is malformed,
+    // and a length disagrees with the remaining bytes. A -5 prefix must not
+    // silently decode as null (previously every negative was null).
+    #[test]
+    fn blob_rejects_negative_lengths_below_minus_one() {
+        let mut neg5 = (-5i32).to_be_bytes().to_vec();
+        assert!(decode_context(&neg5).is_err(), "-5 must not decode as null");
+        assert!(decode_comment(&neg5).is_err());
+        let mut neg2 = (-2i32).to_be_bytes().to_vec();
+        assert!(decode_context(&neg2).is_err());
+        assert!(decode_prototype(&neg2).is_err());
+        // A known-bad body: length 5 but only 1 byte follows.
+        let mut short = 5i32.to_be_bytes().to_vec();
+        short.push(b'x');
+        assert!(decode_context(&short).is_err());
+        // -1 still null, 0 still empty (guard against over-tightening).
+        assert_eq!(decode_context(&[0xff, 0xff, 0xff, 0xff]), Ok(None));
+        assert_eq!(decode_context(&[0, 0, 0, 0]), Ok(Some(&[][..])));
+        neg5.clear();
+    }
+
+    // R5-2: encode-side failures are distinguishable from decode-side
+    // malformed input so the FFI can map encode -> -9 and decode -> -1.
+    #[test]
+    fn encode_out_too_small_is_distinct_from_malformed() {
+        let mut small = [0u8; 4];
+        let err = encode_instruction(1, 0, &mut small).unwrap_err();
+        assert_eq!(err, ProjectError::MalformedOut("instruction.out"));
+        let mut small8 = [0u8; 7];
+        assert_eq!(
+            encode_data(1, &mut small8).unwrap_err(),
+            ProjectError::MalformedOut("data.out")
+        );
+        assert_eq!(
+            encode_comment(
+                &CommentBody { eol: Some(b"x"), pre: None, post: None, plate: None, repeatable: None },
+                &mut [0u8; 1],
+            )
+            .unwrap_err(),
+            ProjectError::MalformedOut("comment.out")
+        );
+        assert_eq!(
+            encode_prototype(Some(&[0xDE]), 0, false, &mut [0u8; 1]).unwrap_err(),
+            ProjectError::MalformedOut("prototype.out")
+        );
+        assert_eq!(
+            encode_context(Some(b"abc"), &mut [0u8; 1]).unwrap_err(),
+            ProjectError::MalformedOut("context.out")
+        );
+        assert_eq!(
+            encode_history(
+                &HistoryBody {
+                    address: 0,
+                    comment_type: 0,
+                    pos1: 0,
+                    pos2: 0,
+                    data: Some(b"x"),
+                    user: None,
+                    date: 0,
+                },
+                &mut [0u8; 1],
+            )
+            .unwrap_err(),
+            ProjectError::MalformedOut("history.out")
+        );
     }
 
     #[test]

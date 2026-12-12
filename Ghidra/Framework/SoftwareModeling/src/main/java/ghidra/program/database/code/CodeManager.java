@@ -120,8 +120,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		// them, so populated prototypes can come from the projection.
 		nativeCodeAdapter = createNativeCodeAdapter();
 		if (nativeCodeAdapter == null && NativeCodeAdapter.isRequested()) {
-			++fallbackWarnings;
-			Msg.debug(this, "native code projection unavailable; keeping the Java path");
+			noteNativeFallback("adapter unavailable at construction");
 		}
 		if (nativeCodeAdapter != null) {
 			protoMgr.setNativeAdapter(nativeCodeAdapter);
@@ -285,6 +284,26 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	@Override
 	public void dbError(IOException e) {
 		program.dbError(e);
+	}
+
+	/**
+	 * Record one whole-feature fallback from the native code projection.
+	 * <p>
+	 * The warning is emitted once per program (the 0 to 1 transition) and later
+	 * fallbacks only bump the counter: a caller that walks many address sets or
+	 * iterators must not be able to flood the log. The first site's {@code where}
+	 * is enough to point at the cause.
+	 * @param where short description of the fallback site for the warning
+	 */
+	void noteNativeFallback(String where) {
+		if (fallbackWarnings++ == 0) {
+			Msg.warn(this, "native code projection unavailable (" + where +
+				"); keeping the Java path");
+		}
+		else {
+			Msg.debug(this, "native code projection unavailable (" + where +
+				"); keeping the Java path");
+		}
 	}
 
 	private CodeUnit startInstructionRange(Address firstInstrStart) throws IOException {
@@ -2351,6 +2370,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			}
 		}
 		if (ranges != 1) {
+			noteNativeFallback("multi-range address set");
 			return null;
 		}
 		try {
@@ -2378,6 +2398,8 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			return new CodeUnitRecordIterator(this, rows, set);
 		}
 		catch (Exception e) {
+			noteNativeFallback("merged unit lookup");
+			Msg.warn(this, "native merged unit lookup failed, keeping the Java path: " + e);
 			return null; // any doubt keeps the legacy merge whole
 		}
 	}
@@ -3083,10 +3105,8 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			return;
 		}
 		nativeCodeAdapter = null;
-		++fallbackWarnings;
+		noteNativeFallback("rebind after transaction boundary");
 		protoMgr.setNativeAdapter(null);
-		Msg.debug(this, "native code projection lost its tables after a transaction boundary; " +
-			"keeping the Java path");
 	}
 
 	/**

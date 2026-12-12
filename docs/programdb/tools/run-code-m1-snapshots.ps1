@@ -284,8 +284,10 @@ if (-not $DistRoot) { Assert-MainIdle }
 try {
     Install-Worktree
 
+    $ranLegs = 0
     foreach ($name in $Corpora) {
         if (-not $SkipPair) {
+            $ranLegs++
             $out = Run-Pair $name 2>&1 | Out-String
             Write-Output $out
             foreach ($l in ($out -split "`r?`n")) { if ($l) { $lines.Add($l) } }
@@ -294,13 +296,18 @@ try {
 
     if ($Combos) {
         foreach ($name in $Corpora) {
+            $ranLegs++
             $out = Run-Combos $name 2>&1 | Out-String
             Write-Output $out
             foreach ($l in ($out -split "`r?`n")) { if ($l) { $lines.Add($l) } }
         }
     }
 
-    $lines.Add('RESULT PASS')
+    # A run that executed zero legs must never report PASS (fake-green guard, 2026-12-12 review).
+    if ($ranLegs -eq 0) {
+        throw "run-code-m1-snapshots executed zero legs (SkipPair=$SkipPair, Combos=$([bool]$Combos), Corpora=$($Corpora -join ',')); refusing to write RESULT PASS"
+    }
+    $lines.Add("RESULT PASS legs=$ranLegs")
     [IO.File]::WriteAllLines($summary, $lines, (New-Object Text.UTF8Encoding($false)))
     Write-Output ("summary: " + $summary)
 }

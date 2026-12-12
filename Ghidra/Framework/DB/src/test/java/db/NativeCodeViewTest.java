@@ -277,6 +277,14 @@ public class NativeCodeViewTest extends AbstractGenericTest {
 	}
 
 	@Test
+	public void failedDowncallDoesNotCountAsCompleted() throws Exception {
+		connect();
+		long before = view.downcalls();
+		assertThrows(IllegalStateException.class, () -> view.check(-10, "gn_code_test_export"));
+		assertEquals("a failed downcall must not increment downcalls", before, view.downcalls());
+	}
+
+	@Test
 	public void pointAndBoundaryReads() throws Exception {
 		connect();
 		NativeCodeView.Inst a = view.instGet(INST_A);
@@ -402,6 +410,22 @@ public class NativeCodeViewTest extends AbstractGenericTest {
 		catch (ClosedException expected) {
 			// GN_E_BAD_HANDLE from the disposed generation
 		}
+	}
+
+	@Test
+	public void staleSnapshotIsReportedByBothFacades() throws Exception {
+		connect();
+		var tableLib = NativeTableStorage.loadForTest();
+		assertNotNull("native table loader required", tableLib);
+		IllegalStateException viewError = assertThrows(IllegalStateException.class,
+			() -> view.check(-10, "gn_code_test_export"));
+		assertTrue(viewError.getMessage().contains("gn_code_test_export"));
+		assertTrue(viewError.getMessage().contains("-10"));
+
+		IllegalStateException tableError = assertThrows(IllegalStateException.class,
+			() -> NativeTableStorage.check(tableLib, -10, "gn_table_test_export"));
+		assertTrue(tableError.getMessage().contains("gn_table_test_export"));
+		assertTrue(tableError.getMessage().contains("-10"));
 	}
 
 	@Test

@@ -31,7 +31,7 @@ import java.nio.charset.StandardCharsets;
  * and {@link DBRecord} stay in Java because they are part of the DB API.
  * <p>
  * Selection is per table and all-or-nothing: a schema that is not one of the
- * three exact shapes keeps the Java {@link DBRecordCodec}. The feature switch
+ * six exact shapes keeps the Java {@link DBRecordCodec}. The feature switch
  * defaults off, so the shell behaviour is unchanged unless enabled.
  */
 final class NativeCodeRowCodec {
@@ -57,14 +57,14 @@ final class NativeCodeRowCodec {
 	}
 
 	static boolean isEnabled() {
-		return Boolean.parseBoolean(System.getProperty(ENABLED_PROP, "false"));
+		return Boolean.parseBoolean(System.getProperty(ENABLED_PROP, "false").trim());
 	}
 
 	/**
-	 * Match one of the three exact code schemas; null keeps the Java codec.
+	 * Match one of the six exact code schemas; null keeps the Java codec.
 	 * Sparse or unknown schemas never select the kernel.
 	 * @param schema table schema
-	 * @return the codec, or null when the schema is not one of the three
+	 * @return the codec, or null when the schema is not one of the six
 	 */
 	static NativeCodeRowCodec forSchema(Schema schema) {
 		if (!isEnabled() || schema == null || schema.hasSparseColumns()) {
@@ -286,6 +286,30 @@ final class NativeCodeRowCodec {
 	}
 
 	/**
+	 * Validate a kernel-returned blob range before slicing the decoded body.
+	 * A length of -1 is the ABI's explicit null marker; any other negative
+	 * length, a negative offset, or a range past the body is malformed.
+	 * @param kind field/table name for the diagnostic
+	 * @param off blob offset in the body
+	 * @param len blob length, or -1 for null
+	 * @param length body length
+	 * @throws IOException if the range is not representable in the body
+	 */
+	static void checkBlobRange(String kind, int off, int len, int length) throws IOException {
+		if (len == -1) {
+			return; // explicit ABI null marker
+		}
+		if (len < -1) {
+			throw new IOException("malformed " + kind + " blob length: off=" + off + " len=" + len +
+				" length=" + length);
+		}
+		if (off < 0 || len < 0 || off > length || len > length - off) {
+			throw new IOException("malformed " + kind + " blob range: off=" + off + " len=" + len +
+				" length=" + length);
+		}
+	}
+
+	/**
 	 * Decode one body through the kernel.
 	 * @param lib loaded native library
 	 * @param key primary key to attach to the decoded record
@@ -330,10 +354,11 @@ final class NativeCodeRowCodec {
 				for (int col = 0; col < 5; col++) {
 					int off = scratch.fields.getAtIndex(ValueLayout.JAVA_INT, col * 2);
 					int len = scratch.fields.getAtIndex(ValueLayout.JAVA_INT, col * 2 + 1);
-					if (len < 0) {
+					if (len == -1) {
 						record.setNull(col);
 					}
 					else {
+						checkBlobRange("COMMENT", off, len, length);
 						byte[] bytes = slice.asSlice(off, len).toArray(ValueLayout.JAVA_BYTE);
 						record.setString(col, new String(bytes, StandardCharsets.UTF_8));
 					}
@@ -344,10 +369,11 @@ final class NativeCodeRowCodec {
 				int len = scratch.protoFields.get(ValueLayout.JAVA_INT_UNALIGNED, 4);
 				long address = scratch.protoFields.get(ValueLayout.JAVA_LONG_UNALIGNED, 8);
 				byte delay = scratch.protoFields.get(ValueLayout.JAVA_BYTE, 16);
-				if (len < 0) {
+				if (len == -1) {
 					record.setNull(0);
 				}
 				else {
+					checkBlobRange("PROTOTYPE", off, len, length);
 					record.setBinaryData(0,
 						slice.asSlice(off, len).toArray(ValueLayout.JAVA_BYTE));
 				}
@@ -357,10 +383,11 @@ final class NativeCodeRowCodec {
 			case CONTEXT -> {
 				int off = scratch.contextFields.get(ValueLayout.JAVA_INT_UNALIGNED, 0);
 				int len = scratch.contextFields.get(ValueLayout.JAVA_INT_UNALIGNED, 4);
-				if (len < 0) {
+				if (len == -1) {
 					record.setNull(0);
 				}
 				else {
+					checkBlobRange("CONTEXT", off, len, length);
 					byte[] bytes = slice.asSlice(off, len).toArray(ValueLayout.JAVA_BYTE);
 					record.setString(0, new String(bytes, StandardCharsets.UTF_8));
 				}
@@ -378,10 +405,11 @@ final class NativeCodeRowCodec {
 				for (int col = 4; col <= 5; col++) {
 					int off = f.get(ValueLayout.JAVA_INT_UNALIGNED, 20 + (col - 4) * 8);
 					int len = f.get(ValueLayout.JAVA_INT_UNALIGNED, 24 + (col - 4) * 8);
-					if (len < 0) {
+					if (len == -1) {
 						record.setNull(col);
 					}
 					else {
+						checkBlobRange("HISTORY", off, len, length);
 						byte[] bytes = slice.asSlice(off, len).toArray(ValueLayout.JAVA_BYTE);
 						record.setString(col, new String(bytes, StandardCharsets.UTF_8));
 					}

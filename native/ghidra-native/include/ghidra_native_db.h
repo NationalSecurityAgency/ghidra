@@ -96,6 +96,12 @@ typedef uint64_t gn_handle; /* 0 = invalid handle */
 #ifndef GN_E_BUFFER_TOO_SMALL
 #define GN_E_BUFFER_TOO_SMALL (-9)
 #endif
+/* Added for LS-2 code-M3-6: the bm memory-projection generation no longer
+ * matches expected_gen in gn_code_unit_merge_page; the caller must fall
+ * back to a whole-iterator restart rather than resuming mid-stream. */
+#ifndef GN_E_STALE_SNAPSHOT
+#define GN_E_STALE_SNAPSHOT (-10)
+#endif
 #ifndef GN_E_BAD_HANDLE
 #define GN_E_BAD_HANDLE (-100)
 #endif
@@ -1110,9 +1116,13 @@ GN_API int32_t gn_addr_map_live_count(uint32_t *out_count);
  *
  * Two-phase byte buffers: when the caller's buffer is too small the call
  * writes only *out_required (never a partial record) and returns
- * GN_E_BUFFER_TOO_SMALL (-9) with *out_used = 0. A cursor call then does not
- * advance and reports *out_has_more = 1, so retrying with the required size
- * returns the same record.
+ * GN_E_BUFFER_TOO_SMALL (-9) with *out_used = 0. Cursor behavior on -9 is
+ * per-shape: point-style iterators (comment/proto/context) hold the entry
+ * and do not advance, retrying with the required size returns the same
+ * record with *out_has_more = 1; page-style iterators (inst/data) instead
+ * truncate the page by count (a partial page is returned and the cursor
+ * has advanced past those records), so the caller must size its buffer
+ * for the counts it requested.
  * ===================================================================== */
 
 typedef struct gn_code_inst {

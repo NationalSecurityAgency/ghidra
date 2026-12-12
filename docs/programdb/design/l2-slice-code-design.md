@@ -1,5 +1,17 @@
 # LS-code（`code` 片）切片设计
 
+> **勘定注记（2026-12-12，LS-2 code 评审修复）**：本文是立项时设计稿；设计结论已被后续实现与
+> owner 裁定取代的部分见本节总括，正文保留原始形态便于追溯证据链。M1/M2/M3 均已落地
+> （DA105/DA119/DA120/DA124/DA125/DA126），终态口径以契约 `rust-core-boundary-contract.md` §10.2.1
+> 与 `design/decision-log.md` 为准。逐项订正：§3.2 归属表第 4 行 `Prototypes`/`ContextTable`
+> 已按 DA120 落地（同五表行编解码）；第 5 行 Lengths 已由 owner 移出本片（独立切片，不属 M2+）；
+> 第 6 行 CommentHistory 已由 DA119 裁定出片至候选 LS-2b；第 12 行三路归并已按 DA123 C 路线、
+> DA126 于 M3-6 落地；第 13 行 `gn_code_invalidate` 在库内无实现（DA124 已核实 0 命中），
+> M3-7 失效入口留 Java；§3.4 已确立「.gbf 逐字节判据废弃、改语义视图等价」
+> （`CodeManager`/`CodeUnitCache` 归 Java），§3.3 中 M2 行「.gbf 逐字节一致」以 §3.4 为准；
+> §5.1 出现两处（:202 与 :244 DA111 停放注）系历史占位重复，停放口径已被 DA127 作废。
+> mem Java 接线已随 DA137–DA139 合入主干（下文「尚未提交」表述以此为准）。
+
 状态：**设计稿 → M1 已落地**。范围按 master `DA90`（2026-12-09）**收窄**：片内 = `Instructions` / `Data` / `Comments`
 三主表（读写）+ `Prototypes` / `ContextTable`（**只读**解码依赖）；`Comment History` 出片为候选 `LS-2b`。
 设计 → 实现对照见 `docs/programdb/plans/2026-12-07-ls2-code-m1.md`。日期：2026-12-07（收窄更新 2026-12-09）。worktree `d:\prog\github\ghidra-l2code`，分支 `l2/code`，基线 `master@459cd0dfc5`。

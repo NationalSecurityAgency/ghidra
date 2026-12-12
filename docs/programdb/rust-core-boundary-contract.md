@@ -163,7 +163,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | C4 | 恢复 / 崩溃一致性 | **状态：DoD 已关闭（2026-12-08，DA84）**：`ffi_recovery.rs` 的 `gn_recovery_*` 共 25 个导出 + 原生 `Bm` 恢复应用已落地；B2（DA54）G5 杀进程 10/10、语义对拍 8/8、86 exact；证据 `evidence/rust-core/uc-c4/CONTRACT.md`。`RecoveryMgr` 编排仍留 Java。不变量：恢复产出、粘性 corruption 的触发与解除 | 杀进程注入 + 字节比较 |
 | LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：LS-1-M1 已交付**（2026-12-07，分支 `l1/mem`）：`getByte`/`getBytes` 读路径下沉 + `ghidra.db.nativeMem` 开关 + 回退计数；附带修复上游既有缺陷 `BitMappedSubMemoryBlock.getBytes` 的偏移错误一行；`M1c` 写路径差分与 `M2-lite` 双向读回已合入 master（`c135ceed55`）；**M3 已完成**（2026-12-08，DA79；`UC-C2` 已裁决，见 `design/uc-c2-record-keys.md`：D7 trace `3f59f73d11`、记录级差分 `3e3247d064`、双向读回 `dae1e289aa`、无 JVM 读库 `4bd99a58df`）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
 | LS | `LS-3` `program/database.symbol.SymbolManager`（符号域） | **状态：`M1`/`M2` 已完成（2026-12-08，DA82）**：跨引擎读回与写后读回均逐字节一致（`Symbols` 五次观测同一摘要），`M3` 只剩债务记账（原生索引、`C2-b`、`UC-C5` → `T2` 前置）。范围 = `Symbols` / `Label History` / `Range Map - SCOPE ADDRESSES` / `Variable Storage` / `Equates` / `Equate References` 六张表（全分析语料实测均已由内核服务）+ `SymbolManager`/`NamespaceManager`/`VariableStorageManager`/`EquateManager` 与 `DbCache` 身份缓存。不变量：符号 id ↔ 行 key 的对应、`DbCache` 在写完成后的失效时机、改名/删除必须写 `Label History` | 差分 trace（D7 驱动）+ 记录级差分 + 无 JVM 读行；形态见 `docs/programdb/design/l2-slice-symbol-design.md` §5 |
-| LS | `LS-2` `program/database/code`（Listing 记录） | **状态：已立项（2026-12-09，`DA90`；范围收窄，`Comment History` 出片为候选 `LS-2b`）；`M1` 只读投影已落地（2026-12-09，`l2/code`）；`M2` 2026-12-11 停放（`DA111`，前置 `UC-C2/C3/C4`）**
+| LS | `LS-2` `program/database/code`（Listing 记录） | **状态：已立项（2026-12-09，`DA90`；范围收窄，`Comment History` 出片为候选 `LS-2b`）；`M1` 只读投影已落地（2026-12-09，`l2/code`）；`M2` 行体编解码已关账（2026-12-11，`DA105`）；`M3` 已于 2026-12-11 关闭（`DA119`/`DA120`/`DA125`/`DA126`，见 §10.2.1；DA111「M2 停放」已被 DA127 作废）**
 | LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：已立项（2026-12-10，DA101）；`M1` 只读路径已验收（2026-12-10）；`M2` 有界区间/反向起点 2026-12-10 落地（DA104），写侧同停车（DA109）；`M3` 读侧 2026-12-11 收口（DA110，写留 Java 仅初始化期）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
 
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
@@ -345,11 +345,13 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 **范围（内核可以拿走的）**
 
-1. 六张表的行读写原语：`Instructions`（`Proto ID` int、`Flags` byte）、`Data`（`Data Type ID` long）、
-   `Comments`（5 × String）、`Comment History`（7 列）、`Prototypes`（`Bytes` binary、`Address` long、
+1. 五张表的行读写原语：`Instructions`（`Proto ID` int、`Flags` byte）、`Data`（`Data Type ID` long）、
+   `Comments`（5 × String）、`Prototypes`（`Bytes` binary、`Address` long、
    `InDelaySlot` bool）、`ContextTable`（按需存在）。
    **2026-12-11 修订（DA119/DA120）**：`Comment History` 由 owner 裁定**本片不做**（与事务/edit 日志
-   共享同一份真相）；其余五表的**行体编解码**已归内核，见本节末「落地状态」。
+   共享同一份真相）；其余五表的**行体编解码**已归内核，见本节末「落地状态」。**本片口径为五表**；
+   下文判据与回退中的「六表」为立项时（2026-12-09）原始口径，已按相同收窄规则读作「本片五表」
+   （`Comment History` 的行数/内容基线由候选 `LS-2b` 认领，不在本片等价判据内）。
 2. 地址 → 记录键的编解码原语：**与 §10.1 第 2 条是同一个原语**，本片不另立一套。
 3. 表内迭代顺序：按记录键序，不得依赖 `CodeUnitCache` 的加载顺序。
 4. 变更回报三件（added / removed / replaced）：`CodeManager` 现有 6 处 `ProgramEvent.CODE_*`
@@ -361,14 +363,17 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 1. 不持有、不构造、不缓存 `CodeUnit` / `Instruction` / `Data` 对象；`CodeUnitCache` 的语义留 `CodeManager`。
 2. 不解释 `Proto ID` 与 `Data Type ID` 两个外键：跨表（`Prototypes.Keys`）与跨管理器
    （`DataTypeManager`）的语义归 Java。
-3. 不做注释历史的文本差分（`StringDiff` / `StringDiffUtils` 留 Java）；内核只做 5 列 + 7 列的行往返。
+3. 不做注释历史的文本差分（`StringDiff` / `StringDiffUtils` 留 Java）；内核只做 5 列的行往返
+   （7 列注释历史出片至候选 `LS-2b`，不在本片内核义务内）。
 4. 不替 Java 决定 `ContextTable` 是否存在：该表按需 `createTable`，存在与否是 Java 侧语义。
 
 **证据口径（这是本片唯一可判的口径）**
 
-1. 门槛 = **`-noanalysis` 基线等价**：同语料 `-import -noanalysis` 后，本片六表逐表行数与逐行内容
+1. 门槛 = **`-noanalysis` 基线等价**：同语料 `-import -noanalysis` 后，本片五表逐表行数与逐行内容
    两腿（L2 前后 / ON-OFF）完全一致；引用 datatype 记录键的 `Data` 按 DA86 的**名字级**比较，
-   不做字节级比较。
+   不做字节级比较。（`Comment History` 行数/内容基线由候选 `LS-2b` 认领，不在本片判据内；
+   M3 双语料 -noanalysis 基线在 M3 开关组合下重跑的证据见 `evidence/l2-code/`，基线行数以
+   `tools/compare-code-rows.ps1` 的期望值钉死为准。）
 2. 记录级双向互读：`(地址键, 解析后的 Proto 名 / Data Type 名, Flags, 5 列注释)` 逐字段相等。
 3. **全分析口径不作判据**：8 轮里 2 轮偏离（`instructions` +10,515 / −403，`functions` 恒 8,811），
    偏离不走异常路径，日志级 `ConcurrentModificationException` 8/8 为 0 次 —— 故「日志无异常」是**假绿**，
@@ -385,8 +390,9 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 **回退**
 
-开关 `-Dghidra.db.nativeTable.enabled=false` 回到 Java 表实现。依据 §10 共同不变量第 1 条：
-本片不改 `.gbf` 字节布局（六表 schema 与列类型不动），故回退后产物仍可被纯 Java 引擎打开；
+开关 `-Dghidra.db.nativeTable.enabled=false`（表存储面）、`-Dghidra.db.nativeCodeRowCodec.enabled=false`
+（行编解码面）、`-Dghidra.db.nativeCode.enabled=false`（M3 投影面）三开关独立回退到 Java 路径。依据 §10 共同不变量第 1 条：
+本片不改 `.gbf` 字节布局（本片五表 schema 与列类型不动），故回退后产物仍可被纯 Java 引擎打开；
 回退路径自证 = 关开关重跑上述 `-noanalysis` 基线等价。
 
 ### 10.2.1 `LS-2` 落地状态（2026-12-11，DA119/DA120）

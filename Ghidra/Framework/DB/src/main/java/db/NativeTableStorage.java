@@ -110,6 +110,7 @@ final class NativeTableStorage implements TableStorage {
 	private static final String DLL_PROP_LEGACY = "ghidra.db.native.buffers.dll";
 	private static final String BUILD_ID_RESOURCE = "/ghidra_native_build.properties";
 	private static final String BUILD_ID_KEY = "ghidra.native.kernel.sha256";
+	private static final String EXPECTED_SHA_PROP = "ghidra.db.nativeCode.expectedSha256";
 	private static final int EXPECTED_MAJOR = 1;
 	private static final String IMPL_NAME = "NATIVE";
 	/** Native buffer-manager handles already reported as shared, so each file
@@ -126,6 +127,7 @@ final class NativeTableStorage implements TableStorage {
 	private static final int GN_E_CANCELLED = -6;
 	private static final int GN_E_ILLEGAL_STATE = -7;
 	private static final int GN_E_BUFFER_TOO_SMALL = -9;
+	private static final int GN_E_STALE_SNAPSHOT = -10;
 	private static final int GN_E_BAD_HANDLE = -100;
 	private static final int GN_E_INTERNAL = -101;
 
@@ -700,6 +702,9 @@ final class NativeTableStorage implements TableStorage {
 		try {
 			File dll = locateDll();
 			if (dll == null || !verifyBuildId(dll)) {
+				Msg.warn(NativeTableStorage.class,
+					"L1 native table unavailable: DLL not found or build-id verification " +
+						"failed for " + dll);
 				return null;
 			}
 			arena = Arena.ofShared();
@@ -775,9 +780,28 @@ final class NativeTableStorage implements TableStorage {
 	}
 
 	private static boolean verifyBuildId(File dll) {
-		String expected = readExpectedBuildId();
-		String actual = expected == null ? null : sha256(dll);
-		if (actual == null || !expected.equalsIgnoreCase(actual)) {
+		String expected = System.getProperty(EXPECTED_SHA_PROP);
+		if (expected == null || expected.isBlank()) {
+			expected = readExpectedBuildId();
+		}
+		else {
+			Msg.warn(NativeTableStorage.class, "L1 native table: build-id verification is using " +
+				"the " + EXPECTED_SHA_PROP + " system property override for " + dll);
+		}
+		if (expected == null) {
+			Msg.warn(NativeTableStorage.class,
+				"L1 native table: no expected build-id is available for " + dll);
+			return false;
+		}
+		String actual = sha256(dll);
+		if (actual == null) {
+			Msg.warn(NativeTableStorage.class,
+				"L1 native table: build-id hashing failed for " + dll);
+			return false;
+		}
+		if (!expected.equalsIgnoreCase(actual)) {
+			Msg.warn(NativeTableStorage.class, "L1 native table: build-id mismatch for " + dll +
+				" (expected " + expected + ", actual " + actual + ")");
 			return false;
 		}
 		return true;
@@ -1528,6 +1552,10 @@ final class NativeTableStorage implements TableStorage {
 			return;
 		}
 		String text = message(lib, export, rc);
+		/*
+		 * Deliberate two-facade difference: the code view maps ILLEGAL_STATE to
+		 * AssertException, while this table facade keeps IllegalStateException.
+		 */
 		switch (rc) {
 			case GN_E_CLOSED:
 				throw new ClosedException(text);
@@ -1536,7 +1564,9 @@ final class NativeTableStorage implements TableStorage {
 			case GN_E_NO_SUCH_ELEMENT:
 				throw new NoSuchElementException(text);
 			case GN_E_BAD_HANDLE:
-				throw new IllegalStateException("Invalid native table handle");
+				throw new ClosedException(text);
+			case GN_E_STALE_SNAPSHOT:
+				throw new IllegalStateException(text);
 			case GN_E_IO:
 			case GN_E_EOF:
 				throw new IOException(text);

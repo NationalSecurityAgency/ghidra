@@ -31,15 +31,20 @@ $refs = @(Get-ChildItem -Path $pkg -Filter *.java |
 if ($refs.Count -eq 0) { Pass 'native-view-single-adapter' }
 else { Fail 'native-view-single-adapter' (($refs | ForEach-Object { $_.Filename }) -join ',') }
 
-# 3. Header declarations and Rust exports stay in step.
-$decls = @(Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]+\s*\(')
-$exports = @(Select-String -Path $ffi -Pattern 'pub\s+extern\s+"C"\s+fn\s+gn_code_[a-z0-9_]+') +
-    @(Select-String -Path $ffi -Pattern 'code_iter_(open|close)!\(gn_code_[a-z0-9_]+')
-if ($decls.Count -eq $exports.Count) {
-    Pass 'header-export-count' ("{0} declarations = {1} exports" -f $decls.Count, $exports.Count)
+# 3. Header declarations and Rust exports stay in step (names, not just counts).
+$declNames = @((Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]+\s*\(').Matches |
+    ForEach-Object { $_.Value -replace '\s*\($', '' } | Sort-Object -Unique)
+$exportNames = @(((Select-String -Path $ffi -Pattern 'pub\s+extern\s+"C"\s+fn\s+gn_code_[a-z0-9_]+').Matches |
+    ForEach-Object { ($_.Value -split '\s+')[-1] }) +
+    ((Select-String -Path $ffi -Pattern 'code_iter_(open|close)!\(gn_code_[a-z0-9_]+').Matches |
+    ForEach-Object { $_.Value -replace '^.*?\(', '' }) | Sort-Object -Unique)
+$onlyDecl = @($declNames | Where-Object { $_ -notin $exportNames })
+$onlyExp = @($exportNames | Where-Object { $_ -notin $declNames })
+if (($onlyDecl.Count -eq 0) -and ($onlyExp.Count -eq 0)) {
+    Pass 'header-export-count' ("{0} declarations = {1} exports (names match)" -f $declNames.Count, $exportNames.Count)
 }
 else {
-    Fail 'header-export-count' ("{0} declarations != {1} exports" -f $decls.Count, $exports.Count)
+    Fail 'header-export-count' ("missing export: {0}; missing decl: {1}" -f ($onlyDecl -join ','), ($onlyExp -join ','))
 }
 
 # 4. ABI is append-only: no pre-existing GN_API line may disappear.
@@ -66,8 +71,9 @@ try {
         if ($LASTEXITCODE -ne 0) { $base = $null }
     }
     if (-not $base) {
-        # No master, or unrelated histories: nothing to compare against.
-        Pass 'abi-append-only' 'skipped: no merge-base with master'
+        # No master, or unrelated histories: the check cannot be evaluated, so
+        # it must NOT count as a pass (2026-12-12 review: fake-green guard).
+        Fail 'abi-append-only' 'cannot evaluate: no merge-base with master (refusing silent pass)'
     }
     else {
         $removed = @(git diff --unified=0 $base -- native/ghidra-native/include/ghidra_native_db.h |
@@ -213,13 +219,18 @@ else {
 # `Table.getKey()` is `maxKey + 1` from `TableRecord`; `putNativeRecord` keeps
 # that ledger current. A `gn_code_*key*` export, or a `getKey` that no longer
 # reads `getMaxKey()`, would be the second ledger.
-$keyExports = @(Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]*key')
+$keyExports = @(Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]*key') +
+    @(Select-String -Path $ffi -Pattern '\bgn_code_[a-z0-9_]*key')
 $tableText = Get-Content -Path (Join-Path $Repo 'Ghidra\Framework\DB\src\main\java\db\Table.java') -Raw
-if (($keyExports.Count -eq 0) -and ($tableText -match 'long maximum = getMaxKey\(\)')) {
+# The ledger check must see getMaxKey() inside getKey()'s body, not anywhere in
+# the file (2026-12-12 review: whole-file match was a weak gate).
+$getKeyMatch = [regex]::Match($tableText, 'long\s+getKey\s*\(\s*\)\s*\{([\s\S]*?)\n\t\}', 'Singleline')
+$ledgerOk = $getKeyMatch.Success -and ($getKeyMatch.Groups[1].Value -match 'getMaxKey\(\)')
+if (($keyExports.Count -eq 0) -and $ledgerOk) {
     Pass 'rowcodec-key-allocation-single'
 }
 else {
-    Fail 'rowcodec-key-allocation-single' ("key exports={0}" -f $keyExports.Count)
+    Fail 'rowcodec-key-allocation-single' ("key exports={0} ledgerInGetKey={1}" -f $keyExports.Count, $ledgerOk)
 }
 
 if ($failed -eq 0) {

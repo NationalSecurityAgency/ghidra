@@ -126,6 +126,9 @@ use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 const GN_E_FAILURE: i32 = -1;
 const GN_E_BUFFER_TOO_SMALL: i32 = -9;
+/// Mission-local append-only code (`ghidra_native_db.h`): the `bm` memory
+/// projection generation no longer matches `expected_gen` in a merge page.
+const GN_E_STALE_SNAPSHOT: i32 = -10;
 
 macro_rules! ffi_body {
     ($body:block) => {
@@ -155,7 +158,23 @@ fn malformed(table_name: &str, key: i64, what: &'static str) -> i32 {
 fn malformed_at(table_name: &str, key: i64, error: code::ProjectError) -> i32 {
     match error {
         code::ProjectError::Malformed(what) => malformed(table_name, key, what),
+        // Cursor pages only ever decode; an encode-side error here means the
+        // internal invariant broke. Answer -9 rather than a false "corrupt
+        // body" so the anomaly stays visible in logs.
+        code::ProjectError::MalformedOut(what) => {
+            set_err(
+                &format!("code {table_name} key {key}: unexpected encode error ({what})"),
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            GN_E_BUFFER_TOO_SMALL
+        }
     }
+}
+
+/// Guard a length that crosses the FFI boundary as `i32`: anything above
+/// `i32::MAX` is refused (`GN_E_ILLEGAL_ARG`) instead of silently truncating.
+fn check_i32_len(len: usize) -> Result<i32, i32> {
+    i32::try_from(len).map_err(|_| illegal("length exceeds i32 range"))
 }
 
 fn require_out<T>(pointer: *mut T) -> Result<*mut T, i32> {
@@ -275,10 +294,11 @@ fn put_blob(
             if *at + bytes.len() > dst.len() {
                 return Err(GN_E_BUFFER_TOO_SMALL);
             }
-            let off = *at as i32;
+            let off = check_i32_len(*at)?;
+            let len = check_i32_len(bytes.len())?;
             dst[*at..*at + bytes.len()].copy_from_slice(bytes);
             *at += bytes.len();
-            Ok((off, bytes.len() as i32))
+            Ok((off, len))
         }
     }
 }
@@ -693,6 +713,12 @@ static CURSORS: LazyLock<Mutex<HashMap<u64, ProjCursor>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static NEXT_CURSOR: AtomicU64 = AtomicU64::new(1);
 
+// Ns assessment (no behavior change this round): one global lock guards the
+// whole registry, and `cursor_page` holds it across engine page fills
+// (`next_page_limited`), so a slow table stalls every code cursor. A panic
+// poisons the lock; `into_inner` recovers the (possibly inconsistent) map
+// rather than failing every later call. Future work: per-cursor locks or
+// fill-then-relock, plus a poison policy decision.
 fn cursor_lock() -> MutexGuard<'static, HashMap<u64, ProjCursor>> {
     CURSORS.lock().unwrap_or_else(|error| error.into_inner())
 }
@@ -701,9 +727,18 @@ fn is_code_cursor(handle: u64) -> bool {
     handle != 0 && (handle >> 56) == CODE_FAMILY
 }
 
+/// Pure cursor-handle encoder (R1): bits 32..56 hold the low 24 bits of the
+/// mint counter `n` (the registry slot), bits 0..24 hold the next 24 bits
+/// (the generation). Two handles minted `2^24` apart share a slot but differ
+/// in generation, so a stale handle can never alias the live cursor that
+/// reused its slot. `NEXT_CURSOR` starts at 1, so generation 0 is never
+/// minted in practice.
+fn encode_cursor_id(n: u64) -> u64 {
+    (CODE_FAMILY << 56) | ((n & 0x00FF_FFFF) << 32) | ((n >> 24) & 0x00FF_FFFF)
+}
+
 fn cursor_id() -> u64 {
-    let slot = NEXT_CURSOR.fetch_add(1, Ordering::Relaxed) & 0x00FF_FFFF;
-    (CODE_FAMILY << 56) | (slot << 32) | 1
+    encode_cursor_id(NEXT_CURSOR.fetch_add(1, Ordering::Relaxed))
 }
 
 fn bad_handle() -> i32 {
@@ -724,6 +759,12 @@ fn open_code_cursor(
     if range_count < 0 {
         return illegal("negative range count");
     }
+    // R4: refuse absurd counts before any deref/allocation. 1<<20 ranges is
+    // far above any real listing (and matches the merge/alloc ceilings used
+    // elsewhere in this layer).
+    if range_count > (1 << 20) {
+        return illegal("range count exceeds ceiling");
+    }
     if ranges.is_null() && range_count > 0 {
         return illegal("null ranges");
     }
@@ -738,13 +779,20 @@ fn open_code_cursor(
     for i in 0..range_count as usize {
         let min = unsafe { *ranges.add(2 * i) };
         let max = unsafe { *ranges.add(2 * i + 1) };
+        // R5-3 contract: reversed pairs (min > max) are silently dropped; a
+        // cursor whose ranges all drop is simply done (first page is empty
+        // with OK). Contrast the merge page below, which rejects lo > hi.
         if min <= max {
             pairs.push((min, max));
         }
     }
     let done = pairs.is_empty();
     let handle = cursor_id();
-    cursor_lock().insert(
+    // R1 invariant: `insert` must never silently overwrite a live cursor.
+    // With the generation in the handle this needs ~2^48 mints to collide,
+    // but if it ever happens the displaced cursor's engine is closed here
+    // (same cleanup as `close_cursor`) instead of leaking.
+    let displaced = cursor_lock().insert(
         handle,
         ProjCursor {
             table,
@@ -755,6 +803,11 @@ fn open_code_cursor(
             done,
         },
     );
+    if let Some(mut old) = displaced {
+        if let Some(engine) = old.engine.take() {
+            let _ = table::close_cursor(engine);
+        }
+    }
     unsafe { *out_cursor = handle };
     GN_OK
 }
@@ -821,7 +874,17 @@ fn cursor_page(
             match table::open_cursor(c.table, bounds) {
                 Ok(engine) => c.engine = Some(engine),
                 Err(code) => {
-                    c.done = true;
+                    // R5-4: a failed engine open means the table is gone
+                    // (closed/disposed). Remove the projection cursor from
+                    // the registry so later calls answer GN_E_BAD_HANDLE
+                    // (-100) instead of an empty-but-successful page.
+                    let handle = cursor;
+                    drop(c);
+                    if let Some(mut dead) = cursors.remove(&handle) {
+                        if let Some(engine) = dead.engine.take() {
+                            let _ = table::close_cursor(engine);
+                        }
+                    }
                     return code;
                 }
             }
@@ -884,8 +947,14 @@ fn cursor_page(
         let entry_len = 12 + body.len();
         if written + entry_len > dst.len() {
             if count == 0 {
+                // R5-6: a single entry larger than i32::MAX cannot be
+                // reported faithfully; refuse instead of truncating.
+                let need = match check_i32_len(entry_len) {
+                    Ok(n) => n,
+                    Err(code) => return code,
+                };
                 unsafe {
-                    *out_bytes = entry_len as i32;
+                    *out_bytes = need;
                     *out_count = 0;
                     *out_has_more = 1;
                 }
@@ -898,7 +967,11 @@ fn cursor_page(
             break;
         }
         dst[written..written + 8].copy_from_slice(&key.to_be_bytes());
-        dst[written + 8..written + 12].copy_from_slice(&(body.len() as i32).to_be_bytes());
+        let body_len = match check_i32_len(body.len()) {
+            Ok(n) => n,
+            Err(code) => return code,
+        };
+        dst[written + 8..written + 12].copy_from_slice(&body_len.to_be_bytes());
         dst[written + 12..written + entry_len].copy_from_slice(&body);
         written += entry_len;
         count += 1;
@@ -919,7 +992,12 @@ fn push_front(cursor: u64, key: i64, body: Vec<u8>) -> i32 {
             cursor.pending.push_front((key, body));
             GN_OK
         }
-        None => bad_handle(),
+        None => {
+            // Ns: the entry being pushed back is lost with this call's
+            // frame; leave a trace instead of failing silently.
+            eprintln!("ghidra-native: push_front dropped an entry for missing cursor {cursor}");
+            bad_handle()
+        }
     }
 }
 
@@ -1604,10 +1682,14 @@ pub extern "C" fn gn_code_context_iter_next(
 
 /* ==================== LS-2 code-M3 row codec ==================== */
 
-/// A `(ptr, len)` blob argument; `len < 0` is null, `len == 0` is empty.
+/// A `(ptr, len)` blob argument; `-1` is null, `0` is empty, anything below
+/// `-1` is malformed input (`GN_E_ILLEGAL_ARG`), matching Java's writer.
 fn blob_arg<'a>(ptr: *const u8, len: i32, what: &'static str) -> Result<Option<&'a [u8]>, i32> {
-    if len < 0 {
+    if len == -1 {
         return Ok(None);
+    }
+    if len < -1 {
+        return Err(illegal("blob length below -1"));
     }
     if len == 0 {
         return Ok(Some(&[]));
@@ -1632,20 +1714,38 @@ fn body_arg<'a>(body: *const u8, body_len: i32) -> Result<&'a [u8], i32> {
 }
 
 fn malformed_body(table: &'static str, error: code::ProjectError) -> i32 {
-    let detail = match error {
-        code::ProjectError::Malformed(what) => what,
-    };
-    set_err(&format!("code {table}: malformed body ({detail})"), GN_E_FAILURE);
-    GN_E_FAILURE
+    match error {
+        code::ProjectError::Malformed(what) => {
+            set_err(
+                &format!("code {table}: malformed body ({what})"),
+                GN_E_FAILURE,
+            );
+            GN_E_FAILURE
+        }
+        // Encode side: the caller's buffer was too small → -9, so Java can
+        // grow it and retry instead of treating the row as corrupt (-1).
+        code::ProjectError::MalformedOut(what) => {
+            set_err(
+                &format!("code {table}: output buffer too small ({what})"),
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            GN_E_BUFFER_TOO_SMALL
+        }
+    }
 }
 
-/// `(offset, len)` of a blob inside `body`; null -> `(0, -1)`.
-fn blob_slice(body: &[u8], blob: Option<&[u8]>) -> (i32, i32) {
+/// `(offset, len)` of a blob inside `body`; null -> `(0, -1)`. Lengths that
+/// do not fit `i32` answer `GN_E_ILLEGAL_ARG` via [`check_i32_len`] instead
+/// of truncating (R5-6); in practice a body is at most one stored record.
+fn blob_slice(
+    body: &[u8],
+    blob: Option<&[u8]>,
+) -> Result<(i32, i32), i32> {
     match blob {
-        None => (0, -1),
+        None => Ok((0, -1)),
         Some(bytes) => {
             let start = bytes.as_ptr() as usize - body.as_ptr() as usize;
-            (start as i32, bytes.len() as i32)
+            Ok((check_i32_len(start)?, check_i32_len(bytes.len())?))
         }
     }
 }
@@ -1852,11 +1952,26 @@ pub extern "C" fn gn_code_comment_decode(
             Ok(value) => value,
             Err(error) => return malformed_body("Comments", error),
         };
-        let (eol_off, eol_len) = blob_slice(src, fields.eol);
-        let (pre_off, pre_len) = blob_slice(src, fields.pre);
-        let (post_off, post_len) = blob_slice(src, fields.post);
-        let (plate_off, plate_len) = blob_slice(src, fields.plate);
-        let (repeat_off, repeat_len) = blob_slice(src, fields.repeatable);
+        let (eol_off, eol_len) = match blob_slice(src, fields.eol) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (pre_off, pre_len) = match blob_slice(src, fields.pre) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (post_off, post_len) = match blob_slice(src, fields.post) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (plate_off, plate_len) = match blob_slice(src, fields.plate) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (repeat_off, repeat_len) = match blob_slice(src, fields.repeatable) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
         unsafe {
             *out = GnCodeCommentFields {
                 eol_off,
@@ -1937,7 +2052,10 @@ pub extern "C" fn gn_code_proto_decode(
             Ok(value) => value,
             Err(error) => return malformed_body("Prototypes", error),
         };
-        let (bytes_off, bytes_len) = blob_slice(src, bytes);
+        let (bytes_off, bytes_len) = match blob_slice(src, bytes) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
         unsafe {
             *out = GnCodeProtoFields {
                 bytes_off,
@@ -2011,7 +2129,10 @@ pub extern "C" fn gn_code_context_decode(
             Ok(value) => value,
             Err(error) => return malformed_body("ContextTable", error),
         };
-        let (off, len) = blob_slice(src, text);
+        let (off, len) = match blob_slice(src, text) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
         unsafe {
             *out = GnCodeContextFields { off, len, pad: 0 };
         }
@@ -2098,8 +2219,14 @@ pub extern "C" fn gn_code_history_decode(
             Ok(value) => value,
             Err(error) => return malformed_body("CommentHistory", error),
         };
-        let (data_off, data_len) = blob_slice(src, fields.data);
-        let (user_off, user_len) = blob_slice(src, fields.user);
+        let (data_off, data_len) = match blob_slice(src, fields.data) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (user_off, user_len) = match blob_slice(src, fields.user) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
         unsafe {
             *out = GnCodeHistoryFields {
                 address: fields.address,
@@ -2127,8 +2254,9 @@ pub extern "C" fn gn_code_history_decode(
  * pages, so a page call is self-contained and resumable from the
  * returned `(resume_key, resume_rank)` alone. `expected_gen` pins the
  * projection snapshot: `u64::MAX` skips the check, any other value must
- * equal the mirror generation or the call refuses (`-2`, "generation
- * changed") and the Java caller falls back whole-iterator. A `bm` of 0
+ * equal the mirror generation or the call refuses (`-10`,
+ * `GN_E_STALE_SNAPSHOT`, "generation changed") and the Java caller falls
+ * back whole-iterator. A `bm` of 0
  * (or a handle with no mirror store) simply contributes an empty memory
  * stream at generation 0.
  */
@@ -2191,6 +2319,8 @@ pub extern "C" fn gn_code_unit_merge_page(
         if out as usize % std::mem::align_of::<GnCodeUnitRow>() != 0 {
             return illegal("misaligned merge row array");
         }
+        // R5-3 contract: merge rejects reversed bounds (contrast the
+        // iterator open above, which drops reversed ranges instead).
         if lo > hi {
             return illegal("merge bounds are reversed");
         }
@@ -2212,7 +2342,11 @@ pub extern "C" fn gn_code_unit_merge_page(
             ffi_mem::initialized_segments_snapshot(bm)
         };
         if expected_gen != u64::MAX && expected_gen != generation {
-            return illegal("projection generation changed");
+            set_err(
+                "projection generation changed (stale snapshot)",
+                GN_E_STALE_SNAPSHOT,
+            );
+            return GN_E_STALE_SNAPSHOT;
         }
         let mut cur_key = if resume_rank == code::MERGE_RESUME_START {
             lo
@@ -2361,6 +2495,371 @@ mod tests {
         assert_eq!(offset_of!(GnCodeHistoryFields, user_off), 28);
         assert_eq!(offset_of!(GnCodeHistoryFields, user_len), 32);
         assert_eq!(offset_of!(GnCodeHistoryFields, date), 40);
+    }
+
+    // R3: every other repr(C) struct gets the same size/offset pin.
+    // Hand-computed from the struct definitions (natural alignment):
+    //   GnCodeInst: key i64@0, proto_id i32@8, flags u8@12, found u8@13,
+    //               pad[2]@14, size 16 (align 8).
+    //   GnCodeData: key i64@0, datatype_id i64@8, found u8@16, pad[7]@17,
+    //               size 24.
+    //   GnCodeComment: key i64@0, found i32@8, pairs i32@12,16,20,24,28,32,
+    //               36,40,44,48, size 56.
+    //   GnCodeProto: proto_id i64@0, address i64@8, bytes_off i32@16,
+    //               bytes_len i32@20, in_delay_slot u8@24, found u8@25,
+    //               pad[4]@26..29, size 32 (align 8 pads tail).
+    //   GnCodeContext: key i64@0, off i32@8, len i32@12, found i32@16,
+    //               size 24 (4 tail pad).
+    //   GnCodeCommentFields: 10 x i32 @0,4,8,...,36, size 40.
+    //   GnCodeProtoFields: bytes_off i32@0, bytes_len i32@4, address i64@8,
+    //               in_delay_slot u8@16, pad[7]@17..23, size 24.
+    //   GnCodeContextFields: off i32@0, len i32@4, pad i32@8, size 12.
+    //   GnCodeUnitRow: key i64@0, ref_id i64@8, kind u8@16, flags u8@17,
+    //               _pad[6]@18..23, size 24.
+    #[test]
+    fn repr_c_layouts_are_pinned() {
+        use std::mem::{offset_of, size_of};
+        assert_eq!(size_of::<GnCodeInst>(), 16);
+        assert_eq!(offset_of!(GnCodeInst, key), 0);
+        assert_eq!(offset_of!(GnCodeInst, proto_id), 8);
+        assert_eq!(offset_of!(GnCodeInst, flags), 12);
+        assert_eq!(offset_of!(GnCodeInst, found), 13);
+        assert_eq!(offset_of!(GnCodeInst, pad), 14);
+
+        assert_eq!(size_of::<GnCodeData>(), 24);
+        assert_eq!(offset_of!(GnCodeData, key), 0);
+        assert_eq!(offset_of!(GnCodeData, datatype_id), 8);
+        assert_eq!(offset_of!(GnCodeData, found), 16);
+        assert_eq!(offset_of!(GnCodeData, pad), 17);
+
+        assert_eq!(size_of::<GnCodeComment>(), 56);
+        assert_eq!(offset_of!(GnCodeComment, key), 0);
+        assert_eq!(offset_of!(GnCodeComment, found), 8);
+        assert_eq!(offset_of!(GnCodeComment, eol_off), 12);
+        assert_eq!(offset_of!(GnCodeComment, eol_len), 16);
+        assert_eq!(offset_of!(GnCodeComment, pre_off), 20);
+        assert_eq!(offset_of!(GnCodeComment, pre_len), 24);
+        assert_eq!(offset_of!(GnCodeComment, post_off), 28);
+        assert_eq!(offset_of!(GnCodeComment, post_len), 32);
+        assert_eq!(offset_of!(GnCodeComment, plate_off), 36);
+        assert_eq!(offset_of!(GnCodeComment, plate_len), 40);
+        assert_eq!(offset_of!(GnCodeComment, repeat_off), 44);
+        assert_eq!(offset_of!(GnCodeComment, repeat_len), 48);
+
+        assert_eq!(size_of::<GnCodeProto>(), 32);
+        assert_eq!(offset_of!(GnCodeProto, proto_id), 0);
+        assert_eq!(offset_of!(GnCodeProto, address), 8);
+        assert_eq!(offset_of!(GnCodeProto, bytes_off), 16);
+        assert_eq!(offset_of!(GnCodeProto, bytes_len), 20);
+        assert_eq!(offset_of!(GnCodeProto, in_delay_slot), 24);
+        assert_eq!(offset_of!(GnCodeProto, found), 25);
+        assert_eq!(offset_of!(GnCodeProto, pad), 26);
+
+        assert_eq!(size_of::<GnCodeContext>(), 24);
+        assert_eq!(offset_of!(GnCodeContext, key), 0);
+        assert_eq!(offset_of!(GnCodeContext, off), 8);
+        assert_eq!(offset_of!(GnCodeContext, len), 12);
+        assert_eq!(offset_of!(GnCodeContext, found), 16);
+
+        assert_eq!(size_of::<GnCodeCommentFields>(), 40);
+        assert_eq!(offset_of!(GnCodeCommentFields, eol_off), 0);
+        assert_eq!(offset_of!(GnCodeCommentFields, eol_len), 4);
+        assert_eq!(offset_of!(GnCodeCommentFields, pre_off), 8);
+        assert_eq!(offset_of!(GnCodeCommentFields, pre_len), 12);
+        assert_eq!(offset_of!(GnCodeCommentFields, post_off), 16);
+        assert_eq!(offset_of!(GnCodeCommentFields, post_len), 20);
+        assert_eq!(offset_of!(GnCodeCommentFields, plate_off), 24);
+        assert_eq!(offset_of!(GnCodeCommentFields, plate_len), 28);
+        assert_eq!(offset_of!(GnCodeCommentFields, repeat_off), 32);
+        assert_eq!(offset_of!(GnCodeCommentFields, repeat_len), 36);
+
+        assert_eq!(size_of::<GnCodeProtoFields>(), 24);
+        assert_eq!(offset_of!(GnCodeProtoFields, bytes_off), 0);
+        assert_eq!(offset_of!(GnCodeProtoFields, bytes_len), 4);
+        assert_eq!(offset_of!(GnCodeProtoFields, address), 8);
+        assert_eq!(offset_of!(GnCodeProtoFields, in_delay_slot), 16);
+        assert_eq!(offset_of!(GnCodeProtoFields, pad), 17);
+
+        assert_eq!(size_of::<GnCodeContextFields>(), 12);
+        assert_eq!(offset_of!(GnCodeContextFields, off), 0);
+        assert_eq!(offset_of!(GnCodeContextFields, len), 4);
+        assert_eq!(offset_of!(GnCodeContextFields, pad), 8);
+
+        assert_eq!(size_of::<GnCodeUnitRow>(), 24);
+        assert_eq!(offset_of!(GnCodeUnitRow, key), 0);
+        assert_eq!(offset_of!(GnCodeUnitRow, ref_id), 8);
+        assert_eq!(offset_of!(GnCodeUnitRow, kind), 16);
+        assert_eq!(offset_of!(GnCodeUnitRow, flags), 17);
+        assert_eq!(offset_of!(GnCodeUnitRow, _pad), 18);
+    }
+
+    // R1: the pure encoder must distinguish n from n + 2^24 (slot wrap),
+    // keep the family byte, and split slot/gen exactly as documented.
+    #[test]
+    fn cursor_id_encoding_distinguishes_wrap_and_splits() {
+        let a = encode_cursor_id(1);
+        let b = encode_cursor_id(1 + (1u64 << 24));
+        assert_ne!(a, b, "n and n+2^24 must encode differently (generation differs)");
+        assert_eq!(a >> 56, CODE_FAMILY);
+        assert_eq!(b >> 56, CODE_FAMILY);
+        assert_eq!((a >> 32) & 0x00FF_FFFF, 1, "slot of n=1");
+        assert_eq!(a & 0x00FF_FFFF, 0, "gen of n=1");
+        assert_eq!((b >> 32) & 0x00FF_FFFF, 1, "slot of n=1+2^24");
+        assert_eq!(b & 0x00FF_FFFF, 1, "gen of n=1+2^24");
+        let c = encode_cursor_id((5u64 << 24) | 7);
+        assert_eq!((c >> 32) & 0x00FF_FFFF, 7);
+        assert_eq!(c & 0x00FF_FFFF, 5);
+        // Two live opens never alias (sanity through the atomic counter).
+        assert_ne!(cursor_id(), cursor_id());
+        assert!(is_code_cursor(encode_cursor_id(9)));
+    }
+
+    // R1/R5-4: a closed cursor handle stays dead (-100 on reuse).
+    #[test]
+    fn stale_cursor_handle_after_close_is_bad_handle() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[2, 0]);
+        put_inst_range(t, 10..=10);
+        let ranges = [10i64, 10];
+        let mut cur = 0u64;
+        assert_eq!(unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) }, 0);
+        let stale = cur;
+        assert_eq!(unsafe { gn_code_cursor_close(stale) }, 0);
+        let mut raw = [0u8; 64];
+        let (mut used, mut count, mut more) = (0i32, 4i32, 0u8);
+        assert_eq!(
+            unsafe { gn_code_cursor_page(stale, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more) },
+            -100
+        );
+        let mut arr = [empty_inst(0); 1];
+        let (mut n, mut m2) = (1i32, 0u8);
+        assert_eq!(
+            unsafe { gn_code_inst_iter_next(stale, arr.as_mut_ptr(), 1, &mut n, &mut m2) },
+            -100
+        );
+    }
+
+    // R4: an absurd range_count must be refused before any deref/allocation.
+    #[test]
+    fn open_rejects_huge_range_count_without_reading() {
+        let bm = open_bmgr();
+        let t = open_table(bm, &[2, 0]);
+        let ranges = [10i64, 20];
+        let mut cur = 0u64;
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), i32::MAX, &mut cur) },
+            -4,
+            "i32::MAX ranges must be refused by the ceiling, got rc above"
+        );
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), (1 << 20) + 1, &mut cur) },
+            -4
+        );
+        assert_eq!(unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), -1, &mut cur) }, -4);
+    }
+
+    // R5-1 (FFI side): blob lengths below -1 are illegal, -1 stays null.
+    #[test]
+    fn blob_arg_rejects_lengths_below_minus_one() {
+        let byte = b'x';
+        assert_eq!(blob_arg(&byte, -5, "test").unwrap_err(), -4);
+        assert_eq!(blob_arg(&byte, -2, "test").unwrap_err(), -4);
+        assert_eq!(blob_arg(&byte, -1, "test").unwrap(), None);
+        assert_eq!(blob_arg(&byte, 0, "test").unwrap(), Some(&[][..]));
+    }
+
+    // R5-6: lengths that do not fit i32 must be refused, never truncated.
+    #[test]
+    fn i32_len_guard_refuses_overflow() {
+        assert_eq!(check_i32_len(0).unwrap(), 0);
+        assert_eq!(check_i32_len(42).unwrap(), 42);
+        assert_eq!(check_i32_len(i32::MAX as usize).unwrap(), i32::MAX);
+        assert_eq!(check_i32_len(i32::MAX as usize + 1).unwrap_err(), -4);
+        assert_eq!(check_i32_len(usize::MAX).unwrap_err(), -4);
+    }
+
+    // R5-7: merge rejection paths each answer their documented code.
+    #[test]
+    fn merge_rejection_paths_answer_illegal_arg() {
+        let bm = open_bmgr();
+        let inst = open_table(bm, &[2, 0]);
+        let data = open_table(bm, &[3]);
+        let mut rows = [GnCodeUnitRow { key: 0, ref_id: 0, kind: 0, flags: 0, _pad: [0; 6] }; 2];
+        let (mut count, mut more, mut nk, mut nr) = (0i32, 0u8, 0i64, 0u8);
+        // cap == 0 and cap < 0.
+        assert_eq!(
+            unsafe {
+                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
+                    u64::MAX, rows.as_mut_ptr(), 0, &mut count, &mut more, &mut nk, &mut nr)
+            },
+            -4
+        );
+        assert_eq!(
+            unsafe {
+                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
+                    u64::MAX, rows.as_mut_ptr(), -3, &mut count, &mut more, &mut nk, &mut nr)
+            },
+            -4
+        );
+        // out null.
+        assert_eq!(
+            unsafe {
+                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
+                    u64::MAX, std::ptr::null_mut(), 2, &mut count, &mut more, &mut nk, &mut nr)
+            },
+            -4
+        );
+        // misaligned out (address +1).
+        let misaligned = unsafe { (rows.as_mut_ptr() as *mut u8).add(1) } as *mut GnCodeUnitRow;
+        assert_eq!(
+            unsafe {
+                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
+                    u64::MAX, misaligned, 2, &mut count, &mut more, &mut nk, &mut nr)
+            },
+            -4
+        );
+        // lo > hi.
+        assert_eq!(
+            unsafe {
+                gn_code_unit_merge_page(inst, data, bm, 101, 100, 0, code::MERGE_RESUME_START,
+                    u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+            },
+            -4
+        );
+        // resume_rank outside {0,1,2,255}.
+        assert_eq!(
+            unsafe {
+                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, 3,
+                    u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+            },
+            -4
+        );
+        assert_eq!(
+            unsafe {
+                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, 254,
+                    u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+            },
+            -4
+        );
+    }
+
+    // R2: a generation mismatch answers the dedicated -10, in all three
+    // shapes: stale pinned gen, and a pinned gen against an empty (bm=0)
+    // projection whose generation is 0.
+    #[test]
+    fn merge_stale_generation_answers_minus_ten() {
+        use crate::db::ffi_mem::{
+            gn_mem_attach, gn_mem_initialized_generation, gn_mem_set_block_addr,
+            gn_mem_set_span_keys, GnMemSpanKey, GnMemSub,
+        };
+        let bm = open_bmgr();
+        let inst = open_table(bm, &[2, 0]);
+        let data = open_table(bm, &[3]);
+        let subs = [GnMemSub { kind: 2, chain_id: -1, byte_len: 64, block_offset: 0, chain_base: 0 }];
+        assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 1) }, 0);
+        assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+        let keys = [GnMemSpanKey { key_lo: 100, key_hi: 164 }];
+        assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 1) }, 0);
+        let mut gen = 0u64;
+        assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+        let mut rows = [GnCodeUnitRow { key: 0, ref_id: 0, kind: 0, flags: 0, _pad: [0; 6] }; 2];
+        let (mut count, mut more, mut nk, mut nr) = (0i32, 0u8, 0i64, 0u8);
+        let rc = unsafe {
+            gn_code_unit_merge_page(inst, data, bm, 0, 200, 0, code::MERGE_RESUME_START,
+                gen + 999, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+        };
+        assert_eq!(rc, -10, "stale generation must answer GN_E_STALE_SNAPSHOT (-10)");
+        assert_eq!(rc, GN_E_STALE_SNAPSHOT);
+        assert!(last_error().contains("generation"), "{}", last_error());
+        // bm == 0 pins generation 0: a nonzero expectation is stale too.
+        let rc0 = unsafe {
+            gn_code_unit_merge_page(inst, data, 0, 0, 200, 0, code::MERGE_RESUME_START,
+                7, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+        };
+        assert_eq!(rc0, -10);
+        // u64::MAX still skips the check.
+        let rc_ok = unsafe {
+            gn_code_unit_merge_page(inst, data, 0, 0, 200, 0, code::MERGE_RESUME_START,
+                u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+        };
+        assert_eq!(rc_ok, 0);
+    }
+
+    // R5-2 (FFI side): encode calls map MalformedOut to -9, decode calls keep
+    // malformed bodies at -1, so Java can tell "grow buffer" from "bad body".
+    #[test]
+    fn encode_out_too_small_answers_minus_nine_decode_malformed_minus_one() {
+        let mut out = [0u8; 4];
+        let mut used = 0i32;
+        assert_eq!(
+            unsafe { gn_code_inst_encode(42, 0x40, out.as_mut_ptr(), 4, &mut used) },
+            -9
+        );
+        assert_eq!(
+            unsafe { gn_code_data_encode(42, out.as_mut_ptr(), 4, &mut used) },
+            -9
+        );
+        let mut body4 = [0u8; 4];
+        assert_eq!(
+            unsafe { gn_code_comment_encode([b'x'].as_ptr(), 1, std::ptr::null(), -1, std::ptr::null(), -1,
+                std::ptr::null(), -1, std::ptr::null(), -1, body4.as_mut_ptr(), 4, &mut used) },
+            -9
+        );
+        assert_eq!(
+            unsafe { gn_code_proto_encode([0xDEu8].as_ptr(), 1, 0x1000, 0, body4.as_mut_ptr(), 4, &mut used) },
+            -9
+        );
+        assert_eq!(
+            unsafe { gn_code_context_encode(b"abc".as_ptr(), 3, body4.as_mut_ptr(), 2, &mut used) },
+            -9
+        );
+        assert_eq!(
+            unsafe { gn_code_history_encode(1, 0, 0, 0, [b'x'].as_ptr(), 1, std::ptr::null(), -1, 2,
+                body4.as_mut_ptr(), 4, &mut used) },
+            -9
+        );
+        // Decode of a truncated body stays -1 (not -9).
+        let mut proto = 0i32;
+        let mut flags = 0u8;
+        let tiny = [0u8; 3];
+        assert_eq!(
+            unsafe { gn_code_inst_decode(tiny.as_ptr(), 3, &mut proto, &mut flags) },
+            -1
+        );
+    }
+
+    // R5-4: if the engine fails to open mid-iteration the cursor is removed,
+    // so the next call answers -100 instead of an empty successful page.
+    #[test]
+    fn cursor_page_engine_open_failure_removes_cursor() {
+        use crate::db::ffi_table::gn_table_dispose;
+        let bm = open_bmgr();
+        let t = open_table(bm, &[2, 0]);
+        put_inst_range(t, 10..=20);
+        let ranges = [10i64, 20];
+        let mut cur = 0u64;
+        assert_eq!(unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) }, 0);
+        // Kill the table underneath the lazy engine open; the first page
+        // must fail and the cursor must be gone afterwards.
+        assert_eq!(gn_table_dispose(t), 0);
+        let mut raw = [0u8; 64];
+        let (mut used, mut count, mut more) = (0i32, 4i32, 0u8);
+        let rc = unsafe {
+            gn_code_cursor_page(cur, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more)
+        };
+        assert_ne!(rc, 0, "page over a disposed table must fail, not return an empty page");
+        // Note: the engine answers the disposed table itself with -100, so
+        // the first rc may already be -100; the invariant under test is
+        // that it is never an empty successful page, and stays -100.
+        // The first call zeroed *out_count (in-capacity slot); restore it so
+        // the second call is a well-formed request and can only fail on the
+        // missing cursor.
+        count = 4;
+        assert_eq!(
+            unsafe { gn_code_cursor_page(cur, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more) },
+            -100,
+            "cursor must be removed after an engine-open failure"
+        );
     }
 
     fn open_bmgr() -> u64 {

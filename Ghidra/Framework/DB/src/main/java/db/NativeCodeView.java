@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import ghidra.framework.Application;
 import ghidra.util.Msg;
@@ -76,6 +77,7 @@ public final class NativeCodeView {
 	private static final int GN_E_CLOSED = -3;
 	private static final int GN_E_ILLEGAL_ARG = -4;
 	private static final int GN_E_ILLEGAL_STATE = -7;
+	private static final int GN_E_STALE_SNAPSHOT = -10;
 	private static final int GN_E_BUFFER_TOO_SMALL = -9;
 	private static final int GN_E_BAD_HANDLE = -100;
 
@@ -168,7 +170,15 @@ public final class NativeCodeView {
 	};
 
 	private static volatile Loader loader;
+	/**
+	 * A failed load leaves {@link #loadAttempted} false, so the next call retries:
+	 * a DLL deployed or a build-id refreshed while the JVM runs must not be masked
+	 * by one early failure. The caller already gates this path with the feature
+	 * switch, so the retry cost is one DLL lookup, not a per-read cost.
+	 */
 	private static volatile boolean loadAttempted;
+	/** One process-wide warning for failed shared-loader initialization. */
+	private static final AtomicBoolean WARNED_LOAD_FAILURE = new AtomicBoolean();
 
 	private final Loader lib;
 
@@ -178,7 +188,7 @@ public final class NativeCodeView {
 	private long protoTable;
 	private long contextTable;
 	private boolean bound;
-	/** Downcalls completed by this client; an observation probe, not a metric. */
+	/** Successful (GN_OK) downcalls by this client; an observation probe, not a metric. */
 	private long downcalls;
 
 	/*
@@ -206,7 +216,7 @@ public final class NativeCodeView {
 	/**
 	 * Number of {@code gn_code_*} downcalls this client has made. A test can
 	 * assert that a read crossed the boundary instead of comparing results only.
-	 * @return the completed downcall count
+	 * @return the completed successful downcall count
 	 */
 	public long downcalls() {
 		return downcalls;
@@ -231,8 +241,11 @@ public final class NativeCodeView {
 		}
 		synchronized (NativeCodeView.class) {
 			if (loader == null && !loadAttempted) {
-				loadAttempted = true;
-				loader = load();
+				Loader attempted = load();
+				if (attempted != null) {
+					loader = attempted;
+					loadAttempted = true; // only a successful load closes the gate
+				}
 			}
 			return loader == null ? null : loader.client;
 		}
@@ -253,16 +266,25 @@ public final class NativeCodeView {
 		return shared == null ? null : new NativeCodeView(shared.lib);
 	}
 
+	private static void warnLoadFailureOnce(String reason) {
+		if (WARNED_LOAD_FAILURE.compareAndSet(false, true)) {
+			Msg.warn(NativeCodeView.class, "native code view disabled: " + reason +
+				" (no per-read Java fallback; subsequent get() calls will retry once each)");
+		}
+	}
+
 	private static Loader load() {
 		Arena arena = null;
 		try {
 			File dll = locateDll();
 			if (dll == null) {
 				Msg.debug(NativeCodeView.class, "native code view: DLL not found");
+				warnLoadFailureOnce("DLL not found");
 				return null;
 			}
 			if (!verifyBuildId(dll)) {
 				Msg.debug(NativeCodeView.class, "native code view: build-id mismatch for " + dll);
+				warnLoadFailureOnce("build-id mismatch for " + dll);
 				return null;
 			}
 			arena = Arena.ofShared();
@@ -271,8 +293,8 @@ public final class NativeCodeView {
 				FunctionDescriptor.of(ValueLayout.JAVA_INT));
 			int abi = (int) abiH.invokeExact();
 			if ((abi >>> 16) != EXPECTED_MAJOR) {
-				Msg.debug(NativeCodeView.class, "native code view: wrong ABI 0x" +
-					Integer.toHexString(abi) + " in " + dll);
+				String reason = "wrong ABI 0x" + Integer.toHexString(abi) + " in " + dll;
+				warnLoadFailureOnce(reason);
 				arena.close();
 				return null;
 			}
@@ -283,6 +305,7 @@ public final class NativeCodeView {
 		}
 		catch (Throwable t) {
 			Msg.debug(NativeCodeView.class, "native code view load failed: " + t);
+			warnLoadFailureOnce("load failed: " + t);
 			if (arena != null) {
 				try {
 					arena.close();
@@ -333,7 +356,14 @@ public final class NativeCodeView {
 		if (expected == null || expected.isBlank()) {
 			expected = readExpectedBuildId();
 		}
+		else {
+			Msg.warn(NativeCodeView.class, "native code view: build-id verification is using the " +
+				EXPECTED_SHA_PROP + " system property override for " + dll);
+		}
 		if (expected == null) {
+			Msg.warn(NativeCodeView.class,
+				"native code view: no expected build-id is available for " + dll);
+			warnLoadFailureOnce("no expected build-id available");
 			return false;
 		}
 		try {
@@ -347,6 +377,9 @@ public final class NativeCodeView {
 			return expected.equalsIgnoreCase(hex.toString());
 		}
 		catch (Throwable t) {
+			Msg.warn(NativeCodeView.class,
+				"native code view: build-id hashing failed for " + dll + ": " + t);
+			warnLoadFailureOnce("build-id hashing failed: " + t);
 			return false;
 		}
 	}
@@ -1234,10 +1267,12 @@ public final class NativeCodeView {
 			long offsetField, long lengthField) {
 		int off = out.get(ValueLayout.JAVA_INT, base + offsetField);
 		int len = out.get(ValueLayout.JAVA_INT, base + lengthField);
-		if (len < 0) {
+		if (len == -1) {
 			return null;
 		}
-		if (off < 0 || len > used || off + len > used) {
+		// Compare without off + len, which can wrap a negative int and bypass
+		// the bound check: off is tested first, then the remaining span.
+		if (off < 0 || off > used || len < 0 || len > used - off) {
 			throw new IllegalStateException(
 				"code projection blob outside the written buffer: off=" + off + " len=" + len +
 					" used=" + used);
@@ -1260,18 +1295,25 @@ public final class NativeCodeView {
 
 	/* ==================== error mapping ==================== */
 
-	private void check(int rc, String export) throws IOException {
-		++downcalls;
+	void check(int rc, String export) throws IOException {
 		if (rc == GN_OK) {
+			++downcalls; // a failed downcall is not a completed one
 			return;
 		}
 		String detail = lib.lastError();
 		String text = export + (detail.isEmpty() ? "" : ": " + detail);
+		/*
+		 * Deliberate two-facade difference: code-view ILLEGAL_STATE is a broken
+		 * invariant (AssertException), while the table facade maps it to
+		 * IllegalStateException; callers depend on that distinction.
+		 */
 		switch (rc) {
 			case GN_E_ILLEGAL_ARG:
 				throw new IllegalArgumentException(text);
 			case GN_E_ILLEGAL_STATE:
 				throw new AssertException(text);
+			case GN_E_STALE_SNAPSHOT:
+				throw new IllegalStateException(text + " (native status " + rc + ")");
 			case GN_E_BUFFER_TOO_SMALL:
 				throw new IOException("code projection buffer too small: " + text);
 			case GN_E_CLOSED:

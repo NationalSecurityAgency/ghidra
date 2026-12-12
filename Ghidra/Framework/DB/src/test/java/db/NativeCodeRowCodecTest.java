@@ -17,6 +17,7 @@ package db;
 
 import static org.junit.Assert.*;
 
+import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -434,6 +435,41 @@ public class NativeCodeRowCodecTest extends AbstractGenericTest {
 	 * {@code Table.getKey()} is {@code maxKey + 1} and the native write keeps that
 	 * ledger in step. Moving it into the kernel would create a second ledger.
 	 */
+	/**
+	 * checkBlobRange is a pure guard, so it can be pinned without loading the
+	 * DLL: -1 is the ABI null marker, other negatives and out-of-body ranges
+	 * must be rejected before asSlice instead of surfacing as a FFM crash.
+	 */
+	@Test
+	public void checkBlobRangeAcceptsLegalRanges() throws Exception {
+		NativeCodeRowCodec.checkBlobRange("COMMENT", 2, 3, 5);
+		NativeCodeRowCodec.checkBlobRange("COMMENT", 5, 0, 5);
+	}
+
+	@Test
+	public void checkBlobRangeAcceptsNullMarker() throws Exception {
+		NativeCodeRowCodec.checkBlobRange("PROTOTYPE", 0, -1, 5);
+	}
+
+	@Test
+	public void checkBlobRangeRejectsNegativeLengthBelowMinusOne() {
+		IOException e = assertThrows(IOException.class,
+			() -> NativeCodeRowCodec.checkBlobRange("CONTEXT", 0, -2, 5));
+		assertTrue(e.getMessage().contains("CONTEXT"));
+		assertTrue(e.getMessage().contains("len=-2"));
+		assertTrue(e.getMessage().contains("length=5"));
+	}
+
+	@Test
+	public void checkBlobRangeRejectsRangePastBody() {
+		IOException e = assertThrows(IOException.class,
+			() -> NativeCodeRowCodec.checkBlobRange("HISTORY", 4, 2, 5));
+		assertTrue(e.getMessage().contains("HISTORY"));
+		assertTrue(e.getMessage().contains("off=4"));
+		assertTrue(e.getMessage().contains("len=2"));
+		assertTrue(e.getMessage().contains("length=5"));
+	}
+
 	@Test
 	public void prototypeKeyAllocationIsMaxKeyPlusOne() throws Exception {
 		requireLoader();
