@@ -4858,3 +4858,26 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - `LS-10`：盘 DbCache 身份对象与区段表升级路径，待 LS-2 收口后以扩展片开工。
 - `LS-11`：先补 DWARF 或 PDB 行号导入语料（tables.txt/行数/写计数）+ DA109 式写流量探针，再写片设计；迁移前先钉住 `deleteAddressRange` 死代码语义。
 - external 并入 LS-3、properties/register 并入 LS-2 消费面扩展片，不再单独评审。
+
+## DA149 LS-3 T2 写路径正式 A/B 与单线程判据腿（2026-12-12）
+
+**日期**：2026-12-12　**分支**：master　**状态**：证据落盘、判读登记；**默认不翻继续有效**。承 DA147（首偏离 pass = Stack + Decompiler Parameter ID）§三三项收尾之二：写路径正式 A/B 与 Locked buffer 机理判据。证据：evidence/ls3-t2-phase4-closeout/20261215-write-ab/SUMMARY-WRITE-AB.md 与同目录 legresults.txt/leg-*.log/symbols-*.txt/labelhistory-*.txt/两脚本/AuditCounters.java。
+
+### 一、协议与腿表
+
+- 唯一变量仍为 -Dghidra.db.nativeL2IndexRow.enabled=true；每腿全新工程导入 + 全分析（写路径，非 DA146 只读重开）；DLL sha256 全腿 356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5；8 腿均 exit=0、无 SCRIPT ERROR。
+- 写路径正式 A/B 六腿交替（OFF-1,ON-1,OFF-2,ON-2,OFF-3,ON-3）：wall 中位数 OFF 36.3s / ON 41.6s（ON 慢约 15%，n=3 仅登记不作判据）；Symbols digest 行数 OFF 三跑恒 1674、ON 1247/1302/1231（少 372-443 行，与 DA140/DA147 基线同量级）；Label History OFF 1881 恒定、ON 1436-1508。
+- 单线程判据两腿（-max-cpu 1，预登记判据：分歧塌缩 ⇒ 并发时序机理；保持 ⇒ 与并行无关的读视图滞后）：ON wall 60.1s、Symbols 1540 行、Locked buffer 4；OFF wall 32.7s、Symbols 1674 行、Locked 0。ON 进程内审计：servedRows=40752 pointQueries=42921 maintenanceWrites=164299 fallbackWarnings=0 unsupportedIterators=7522（7522 为变长拒绝 parity 项，与 DA140 一致，单列不入回退）；READBACK 闸门（on-1）A2=1 A1=0 atRemovedAddress=0 rolledBack=1 primaryName=SYMTRACE_A2 与基线一致。
+
+### 二、判读
+
+- 写路径正确性闸门全过（READBACK、零回退、真服务、写计数 164299 可达），但 ON 仍系统性少行且中位数更慢。
+- 单线判据：行数分歧未塌缩（ON 单线 1540 vs OFF 1674，仍少 134 行；并行少 372-443）⇒ **纯 ConcurrentQ 并行时序假说被否证**；残余量级差异（单线分歧小于并行）说明时序仍有放大贡献，但主因不在调度并发。
+- Locked buffer（error -101: Locked buffer: 68）在 ON 单线腿复现 4 次，与并行腿同型（on-1=3/on-3=7/on-stackoff=8/on-both-off=4；on-2=0；OFF 恒 0）⇒ **不是跨线程借出冲突**，单线程可达借出/重入路径。触发栈两型均经 NativeRawKeyCursor.open → FieldIndexTable.nativePrimaryKeyIterator → SymbolDatabaseAdapterV6.getPrimarySymbol，分别落在 ConstantPropagationAnalyzer.analyzeLocation:524 与 NewFunctionStackAnalysisCmd.createStackPointerVariables:362（Stack pass 本身）——与 DA147 双 pass 定位同源。
+
+### 三、限制与下一步
+
+- 限制：n=3 中位数仅登记；fnv 逐跑不同，判读以行数/分段为准；子代理机理追踪本轮中断无回传（透明登记），本条以一手日志与栈为准。
+- 下一步（登记，未执行）：① NativePrimaryKeyIterator 游标生命周期逐行审计（open/close/异常路径/同线程重入与借出粒度，对照 OFF 腿 Java 短借语义）；② 修复后双 pass 分段复跑（DA147 配方）验证塌缩；③ 写路径 A/B 中位数与计数复测后，再按 DA140 解禁条件议翻默认。机理未闭合前 
+ativeL2IndexRow 与 
+ativeCodeRowCodec 默认保持关。
