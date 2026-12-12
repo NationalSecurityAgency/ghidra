@@ -372,10 +372,10 @@ public class AARCH64_ElfRelocationHandler extends
 				}
 				int lo12bits = (int) (symbolGotAddress.getOffset() & 0xfff);
 				if (type == AARCH64_ElfRelocationType.R_AARCH64_P32_LD32_GOT_LO12_NC) {
-					lo12bits &= ~0x3;
+					lo12bits >>= 2;
 				}
 				else {
-					lo12bits &= ~0x7;
+					lo12bits >>= 3;
 				}
 
 				// Bits [21:10] — imm12: 12-bit unsigned immediate offset
