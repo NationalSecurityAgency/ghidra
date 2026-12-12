@@ -467,7 +467,7 @@ try {
     $goldenProject = Join-Path $build 'java-golden\project'
     New-Item -ItemType Directory -Force -Path $goldenProject | Out-Null
     $goldenCapArgs = @(New-ExportCapArgs $ExportCaps)
-    $goldenExportScript = Join-Path $toolsDir $script:ExportScript
+    $goldenExportScript = $script:ExportScript
     $goldenImport = Invoke-Headless $goldenProject @('-import',$CorpusPath,'-processor',$Processor) (Join-Path $goldenDir 'import.log') 'java' $true
     $goldenJson = Join-Path $goldenDir 'state.json'
     $goldenOpen = Invoke-Headless $goldenProject (@(
@@ -487,7 +487,7 @@ try {
             New-Item -ItemType Directory -Force -Path $project | Out-Null
             $expect = if ($mode -eq 'native') { 'true' } else { 'false' }
             $importLog = Join-Path $runDir 'import.log'
-            $exportScript = Join-Path $toolsDir $script:ExportScript
+            $exportScript = $script:ExportScript
             $import = Invoke-Headless $project @(
                 '-import',$CorpusPath,'-processor',$Processor,'-postScript','B1OpenCycleScript.java',
                 '-expectNative',$expect,'-expectNativeTable',$expect,'-importPhase','true'
