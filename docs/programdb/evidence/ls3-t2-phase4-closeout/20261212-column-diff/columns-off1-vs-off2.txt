@@ -1,0 +1,22 @@
+left=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261212-digest-repro\symbols-off-1.txt rows=1671
+right=D:\prog\github\ghidra\docs\programdb\evidence\ls3-t2-phase4-closeout\20261212-column-diff\symbols-off-2.txt rows=1671
+common=1671 leftOnly=0 rightOnly=0
+note=only common keys are compared column-by-column; missing-key columns are not counted
+
+Col Name                        DiffRows DiffPct      ExampleKeys(first 8)
+--------------------------------------------------------------------------------------------------------------
+0   Name(String)                     172 10.29%       423,434,435,436,437,438,439,440
+1   Address(Long)                    308 18.43%       424,426,429,432,433,434,435,436
+2   Namespace(Long)                  343 20.53%       423,435,436,437,438,439,440,441
+3   SymbolType(Byte)                  38 2.27%        436,438,441,452,463,465,470,483
+4   Flags(Byte)                        2 0.12%        1120,1121
+5   LocatorHash(Long)                223 13.35%       423,424,426,429,432,433,434,435
+6   Primary(Long)                    163 9.75%        424,426,429,432,433,434,435,436
+7   Datatype(Long)                   184 11.01%       1080,1081,1082,1083,1088,1089,1090,1091
+8   VariableOffset(Int)              125 7.48%        1081,1082,1083,1088,1089,1091,1092,1093
+9   OrigImportName(String)             0 0.00%        
+10  ExtProgAddr(String)                0 0.00%        
+11  Comment(String)                    0 0.00%        
+12  LibPath(String)                    0 0.00%        
+13  LibOrdinal(Int)                    0 0.00%        
+14  LibraryId(Long)                    0 0.00%        

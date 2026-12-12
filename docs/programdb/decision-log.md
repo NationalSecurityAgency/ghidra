@@ -4720,3 +4720,28 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 
 - `key_type != 3` 走 Java 的债务归 LS-1 四笔债务处置线，不阻塞本片收口，登记为已知限制（同 LS-2 DA126 §三限制登记款）。
 - 订正（本轮已落）：`decision-log.md` M2 结果段开关名笔误 `nativeCodeRow` → `nativeCodeRowCodec`（代码实证 `NativeCodeRowCodec.java:43`）；STAGE-INDEX LS-2b 行「唯一写入者在 UserDB 域」与代码实证不符（写入者在本包 `CodeManager.java:3270-3298`），已订正。STAGE-INDEX §4.1 LS-2b 行状态同步更新为 M3 收口（本提交）。
+
+---
+
+## DA144 `LS-3` T2 Phase 4 列级归因：系统性行缺失（非列值损坏）、存量行列值完好、归因未闭（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：列级归因完成、机制未区分（仍不得翻默认）。承 DA142 归因三步的第一、二步（列级拆分以 OFF-OFF 为基线）；第三步（分段打标/interleave 压力）未执行。
+
+### 一、方法与两个陷阱（承重）
+
+- **key 是槽位编号，不是符号身份**：整行 key 差分下 OFF-OFF 基线本身大额漂移（Name 172、Address 308、Namespace 343、Datatype 184 行列差 /1671），key 分配顺序逐跑漂移。DA142「common=1391、contentDifferent=906」的不对称主要由此解释，不可当作宿主损坏证据。
+- **(Name,Address) 首胜匹配不足**：OFF dump 1671 行仅 931 个唯一内容键（740 行重复，空名参数/局部符号在此聚集），故改用多重集差分（逐内容键比对行数多重性）。
+
+### 二、裁决性结果（多重集差分，证据 `20261212-column-diff/multiset-diff.txt`）
+
+- OFF-1 vs OFF-2（基线）：左多 42 / 右多 42，双边均衡、4 键——同内容键计数漂移，无系统缺失。
+- OFF-1 vs ON-2：左多 328 / 右多 51（58 键）；OFF-1 vs ON-1：左多 416 / 右多 52（112 键）；ON-1 vs ON-2：左多 16 / 右多 103。ON 造成 277–364 行系统性行缺失（与 DA142 行数差吻合），ON 内部自身亦大幅漂移。
+- 缺失行刻画（OFF-1 vs ON-2 的 328 行）：SymbolType 06=159、07=167、05=2；Flags 02=325。样本为 Name 空的 type07 行（Datatype=0x78、Namespace=0、VariableOffset=0）——函数参数/局部变量符号簇；OFF-1 vs ON-1 另带 type00=88/flags00=103（LABEL 主符号簇，集中于尾段）。
+- 存量行列值：内容键匹配后 SymbolType/Flags/VariableOffset/Primary 列 diff=0；ExtProgAddr/LibraryId 整行列差 125 行在内容键口径下为 0（纯槽位漂移）。Namespace/LocatorHash/Datatype 的 diff 系 ID 逐跑漂移（OFF-OFF 基线本身 Namespace 124、LocatorHash 117、Datatype 6），ON 腿 Datatype 70/72 超基线部分与尾段缺失连带相关。
+- **核心归因：差分是「系统性行缺失 + 少量 ID 漂移」，不是「存量列值大面积损坏」**——无 idx 错位取列/编解码越界/部分写读残缺的宿主通路证据。
+
+### 三、裁决与未闭合项
+
+- 与 DA142 窗口假说相容但未证实机制：行缺失集中于分析尾段的参数/局部符号与 LABEL 簇，既相容「后程 analyzer 在不完整读视图上决策、符号从未创建」，也相容「native 索引迭代漏行、已建符号读不到」——本数据不可区分。
+- **默认不翻继续有效（DA140 解禁条件不变）**：归因未闭合（须 interleave 压力测试区分两种滞后机制）+ 正式 A/B 性能数据仍缺。本轮附带完成 OFF-OFF 基线与两条新腿（OFF-2/ON-1）的 dump 与 DIGEST，证据在 `docs/programdb/evidence/ls3-t2-phase4-closeout/20261212-column-diff/`（`ANALYSIS-2.md`、`multiset-diff.txt`、五组整行列差原文、脚本；`build/` 两腿 .gbf 工程为本地产物已删除不提交，raw 日志依惯例不提交，关键 DIGEST 行摘录于 `ANALYSIS-2.md` §5）。
+- 下一步（未执行，登记）：同 JVM 交错读写压力实验（`NativeIndexRowStreamTest` 落点侦察因子代理中断未交付）与按 analyzer pass 分段打标计数；正式 A/B 性能数据。
