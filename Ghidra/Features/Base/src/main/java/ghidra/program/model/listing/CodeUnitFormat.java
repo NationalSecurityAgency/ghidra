@@ -436,7 +436,7 @@ public class CodeUnitFormat {
 			}
 			Address addr = (Address) obj;
 			if (refAddr.getPhysicalAddress().equals(addr.getPhysicalAddress())) {
-				representationList.set(i, getMemoryReferenceLabel(instr, primaryRef));
+				representationList.set(i, getPrimaryReferenceLabel(instr, primaryRef));
 				return true;
 			}
 		}
@@ -630,7 +630,7 @@ public class CodeUnitFormat {
 			int scalarIndex, Reference primaryRef, List<Object> representationList) {
 		if (primaryRef != null && primaryRef.isMemoryReference()) {
 			// Apply memory reference to first scalar without a register association
-			Object repObj = addScalarAdjustment(getMemoryReferenceLabel(instr, primaryRef),
+			Object repObj = addScalarAdjustment(getPrimaryReferenceLabel(instr, primaryRef),
 				primaryRef.getToAddress(), scalarToReplace, representationList.size() == 1);
 			if (repObj != null) {
 				representationList.set(scalarIndex, repObj);
@@ -1047,6 +1047,21 @@ public class CodeUnitFormat {
 
 		return null;
 
+	}
+
+	/**
+	 * Get the representation object for a primary memory reference of an instruction operand.
+	 * An offset reference is shown relative to its base address (e.g., <code>table-0x4</code>).
+	 * 
+	 * @param instr instruction
+	 * @param primaryRef primary memory reference
+	 * @return reference representation object
+	 */
+	private Object getPrimaryReferenceLabel(Instruction instr, Reference primaryRef) {
+		if (primaryRef instanceof OffsetReference) {
+			return getOffsetReferenceRepresentation(instr, (OffsetReference) primaryRef);
+		}
+		return getMemoryReferenceLabel(instr, primaryRef);
 	}
 
 	private Object getOffsetReferenceRepresentation(CodeUnit cu, OffsetReference offsetRef) {
