@@ -4878,9 +4878,7 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 ### 三、限制与下一步
 
 - 限制：n=3 中位数仅登记；fnv 逐跑不同，判读以行数/分段为准；子代理机理追踪本轮中断无回传（透明登记），本条以一手日志与栈为准。
-- 下一步（登记，未执行）：① NativePrimaryKeyIterator 游标生命周期逐行审计（open/close/异常路径/同线程重入与借出粒度，对照 OFF 腿 Java 短借语义）；② 修复后双 pass 分段复跑（DA147 配方）验证塌缩；③ 写路径 A/B 中位数与计数复测后，再按 DA140 解禁条件议翻默认。机理未闭合前 
-ativeL2IndexRow 与 
-ativeCodeRowCodec 默认保持关。
+- 下一步（登记，未执行）：① NativePrimaryKeyIterator 游标生命周期逐行审计（open/close/异常路径/同线程重入与借出粒度，对照 OFF 腿 Java 短借语义）；② 修复后双 pass 分段复跑（DA147 配方）验证塌缩；③ 写路径 A/B 中位数与计数复测后，再按 DA140 解禁条件议翻默认。机理未闭合前 `nativeL2IndexRow` 与 `nativeCodeRowCodec` 默认保持关。
 
 ## DA150 `LS-3` T2 构造期急切 prime 修复：单线程分歧完全塌缩、并行少行机理未闭（2026-12-12）
 
@@ -4932,3 +4930,26 @@ ativeCodeRowCodec 默认保持关。
 - **机理闭合，行数缺口塌缩**（DA140 解禁条件第一项「分歧归因」达成）；但 **`nativeL2IndexRow` 与 `nativeCodeRowCodec` 默认仍保持关**：解禁条件第二项「正式 A/B 性能数据」尚未以中位数与多轮复测补齐（本轮为探针腿 n=3 并行 + n=1 单线，写计数 164844 与 DA149 164299 同量级已旁证、无性能定论），按「翻默认须以归因证据为前提、不可绕过」纪律，待正式 A/B 后另行裁决打包翻默认。
 - 限制：wrapper 回放正确性由 stub 两用例 + 探针腿集成证据覆盖，turnaround 中途回退角落尚无真实 workload 触发样本（契约上抛回原始错，失败可见、不静默）；残余 `gn_table_raw_iter_open Locked` 仍经 `NativeRawKeyCursor.open` 文案统一掩盖无界/区间/反向分支，分支级定位未细分。
 - 下一步（登记，未执行）：① 正式 A/B 多轮（写路径中位数 + 计数复测）补齐性能定论；② 按 DA140 解禁条件议 `nativeL2IndexRow` 与 `nativeCodeRowCodec` 打包翻默认；③ DA150+DA151 代码与证据一并 commit（本条随之落库）。
+
+## DA152 `LS-3` T2 Phase 4 正式 A/B 收口：ON 中位慢 29.4%、行数复原，裁决不翻默认（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：正式 A/B 数据已补齐（n=3 交错六腿）；机理已闭合（DA150/DA151），**`nativeL2IndexRow` 与 `nativeCodeRowCodec` 默认续关、不翻**。承 DA140 §三解禁条件、DA151 §四下一步①②。证据：`evidence/ls3-t2-phase4-closeout/20261215-write-ab/legresults-da152-formal.txt`（六腿 LEGRESULT/AUDIT/DIGEST）、同目录 `symbols-{off,on}-d152-{1,2,3}.txt` 与 `labelhistory-{off,on}-d152-{1,2,3}.txt`；段探针证据 `20261214-segment/`（`SUMMARY-SEG.md`、`SegmentDigest.java`、`run-segment.ps1`、`command.txt`、`leg-off-smoke.log`，RAW/PATH/IDX 三路计数与机制 B 判读，冒烟工程非 formal 基线）随本条一并落库。
+
+### 一、正式 A/B 数据（WinHelloCPP 导入+全分析，每腿全新工程，交错 OFF/ON×3，DLL sha256=`356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5`）
+
+- 墙钟：OFF 45.8/45.6/45.0s（中位 45.6），ON 59.1/59.0/58.7s（中位 59.0）；成对差 +13.3/+13.4/+13.7s，**中位 ON 慢 +13.4s（+29.4%）**，三腿方向一致、方差小（ON 极差 0.4s、OFF 极差 0.8s）。
+- 正确性：六腿 exit=0、`scriptErrors=0`；Symbols 1674 / Label History 1881 行数全等（dump 1671/1874 行含 3 行表头差，见 DA151）；ON 腿 `ExecutionException`/`DomainObjectException` 命中 0（DA151 腿B 决定性栈不再出现）。
+- ON 审计（三腿同型，OFF 全 0）：`maintenanceWrites=164844` 恒定（与 DA151 复验同值、DA149 164299 同量级）、`pointQueries=44026-44027`、`servedRows=55151-63065`、`unsupportedIterators=7522`（变长扫描 parity 拒绝，DA140 同值）；`fallbackWarnings=2/4/1` 与 `lockedBuffer=2/4/1` 逐腿同值，日志 wrapper WARN（`NativeFallbackFieldIterator.java:176`，Locked buffer: 68）条数一致——消费期回退真实触发且续行成功，不再整批中断 pass。
+- 内容键多重集（去列0 id+列6 hash）：OFF-ON 对称差 off-d152-1 vs on-d152-{1,2,3} = 195/195、176/176、147/147；OFF-OFF 基线 off1 vs off2 = 28/28、off1 vs off3 = 212/212（基线噪声宽，不低于 ON-OFF 残差）；残差为 switchD/caseD 地址与 type07 offset 的分析非确定性漂移（DA151 同型核查），非系统性行缺失。`fnv` 逐跑不同与 DA140/DA142 一致，判读不以 fnv 相等为准。
+
+### 二、裁决（DA140 解禁条件核对）
+
+- 解禁条件第一项「分歧归因」：**达成**（DA150 构造期 prime + DA151 消费期回退，行数缺口完全塌缩，见 DA151 §三）。
+- 解禁条件第二项「正式 A/B 性能数据」：**数据已补齐但为负收益**——ON 中位慢 29.4%（+13.4s），且含 wrapper 回退成本（fallbackWarnings 1-4 次/腿）与常态 ON 路径开销；字节等价已证（DA140 §三登记收益为零字节差），现性能为负，故**`nativeL2IndexRow`（`NativeIndexFieldIterator.java:52/:73`，默认 false）与 `nativeCodeRowCodec`（`NativeCodeRowCodec.java:43/:60`，默认 false）两开关默认续关、不翻**（打包翻默认否决，待性能优化后另行议）。
+- DA149 旧批（`legresults.txt`：OFF 36.6/36.3/36.2、ON 41/41.8/41.6，慢约 15% 且缺行 1247/1302/1231）与现行不可直接比：机理已变（DA150/DA151 修复），现行 ON 行数复原而慢速扩大，登记为历史对照，不得冒充现行性能。
+
+### 三、限制与下一步
+
+- 限制：n=3 交错中位数（方向一致、极差小）可定性为负收益，但未做多机/多语料复测；wrapper 回放正确性仍以 stub 两用例 + 探针/正式腿集成证据覆盖，turnaround 中途回退角落无真实 workload 触发样本（契约上抛回原始错，失败可见、不静默，DA151 §四限制续存）；`gn_table_raw_iter_open Locked` 文案三分支不分（DA150 §三限制续存）。
+- 下一步（登记，未执行）：① ON 慢速归因（常态路径 per-row/per-call 开销 vs 回退重建成本拆分）与优化候选评估，再议翻默认；② 翻默认代码改动须另立单（改两开关默认值为 true 并跑全门禁），本条不改代码。
+- 订正（本轮已落）：DA149 §三末句行首 `` `n `` 在落盘时丢失（`ativeL2IndexRow`/`ativeCodeRowCodec` 残字），已修复为完整开关名；STAGE-INDEX `LS-3` 行同步本条（正式 A/B 定论 + 不翻裁决）。

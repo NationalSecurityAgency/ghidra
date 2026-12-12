@@ -1,0 +1,30 @@
+﻿LEGRESULT leg=off-d152-1 mode=OFF dllSha256=356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5 exit=0 wallSeconds=45.8 symbolsDigest=1674/d3055070237cbfef labelDigest=1881/f354fec3182bf7ae lockedBuffer=0 scriptErrors=0
+AUDIT servedRows=0 pointQueries=0 maintenanceWrites=0 fallbackWarnings=0 unsupportedIterators=0   (AuditCounters.java:10)
+DIGEST Symbols rows=1674 fnv=d3055070237cbfef   (SymbolTraceDriver.java:91)
+DIGEST Label History rows=1881 fnv=f354fec3182bf7ae   (SymbolTraceDriver.java:91)
+AUDIT servedRows=0 pointQueries=0 maintenanceWrites=0 fallbackWarnings=0 unsupportedIterators=0   (AuditCounters.java:10)
+LEGRESULT leg=on-d152-1 mode=ON dllSha256=356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5 exit=0 wallSeconds=59.1 symbolsDigest=1674/452959fd61a71ed8 labelDigest=1881/68cb20aa3f8027a6 lockedBuffer=2 scriptErrors=0
+AUDIT servedRows=62715 pointQueries=44026 maintenanceWrites=164844 fallbackWarnings=2 unsupportedIterators=7522   (AuditCounters.java:10)
+DIGEST Symbols rows=1674 fnv=452959fd61a71ed8   (SymbolTraceDriver.java:91)
+DIGEST Label History rows=1881 fnv=68cb20aa3f8027a6   (SymbolTraceDriver.java:91)
+AUDIT servedRows=62715 pointQueries=44026 maintenanceWrites=164844 fallbackWarnings=2 unsupportedIterators=7522   (AuditCounters.java:10)
+LEGRESULT leg=off-d152-2 mode=OFF dllSha256=356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5 exit=0 wallSeconds=45.6 symbolsDigest=1674/4e37445903dc859f labelDigest=1881/16c11efb993e43b4 lockedBuffer=0 scriptErrors=0
+AUDIT servedRows=0 pointQueries=0 maintenanceWrites=0 fallbackWarnings=0 unsupportedIterators=0   (AuditCounters.java:10)
+DIGEST Symbols rows=1674 fnv=4e37445903dc859f   (SymbolTraceDriver.java:91)
+DIGEST Label History rows=1881 fnv=16c11efb993e43b4   (SymbolTraceDriver.java:91)
+AUDIT servedRows=0 pointQueries=0 maintenanceWrites=0 fallbackWarnings=0 unsupportedIterators=0   (AuditCounters.java:10)
+LEGRESULT leg=on-d152-2 mode=ON dllSha256=356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5 exit=0 wallSeconds=59 symbolsDigest=1674/a8d47c65e6c13f6d labelDigest=1881/17b521c9579e618c lockedBuffer=4 scriptErrors=0
+AUDIT servedRows=63065 pointQueries=44027 maintenanceWrites=164844 fallbackWarnings=4 unsupportedIterators=7522   (AuditCounters.java:10)
+DIGEST Symbols rows=1674 fnv=a8d47c65e6c13f6d   (SymbolTraceDriver.java:91)
+DIGEST Label History rows=1881 fnv=17b521c9579e618c   (SymbolTraceDriver.java:91)
+AUDIT servedRows=63065 pointQueries=44027 maintenanceWrites=164844 fallbackWarnings=4 unsupportedIterators=7522   (AuditCounters.java:10)
+LEGRESULT leg=off-d152-3 mode=OFF dllSha256=356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5 exit=0 wallSeconds=45 symbolsDigest=1674/c37c9b4a32f5aafa labelDigest=1881/1cadddad4341f0dc lockedBuffer=0 scriptErrors=0
+AUDIT servedRows=0 pointQueries=0 maintenanceWrites=0 fallbackWarnings=0 unsupportedIterators=0   (AuditCounters.java:10)
+DIGEST Symbols rows=1674 fnv=c37c9b4a32f5aafa   (SymbolTraceDriver.java:91)
+DIGEST Label History rows=1881 fnv=1cadddad4341f0dc   (SymbolTraceDriver.java:91)
+AUDIT servedRows=0 pointQueries=0 maintenanceWrites=0 fallbackWarnings=0 unsupportedIterators=0   (AuditCounters.java:10)
+LEGRESULT leg=on-d152-3 mode=ON dllSha256=356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5 exit=0 wallSeconds=58.7 symbolsDigest=1674/a20d94b30f6ba96e labelDigest=1881/d5266ddf5eb61452 lockedBuffer=1 scriptErrors=0
+AUDIT servedRows=55151 pointQueries=44027 maintenanceWrites=164844 fallbackWarnings=1 unsupportedIterators=7522   (AuditCounters.java:10)
+DIGEST Symbols rows=1674 fnv=a20d94b30f6ba96e   (SymbolTraceDriver.java:91)
+DIGEST Label History rows=1881 fnv=d5266ddf5eb61452   (SymbolTraceDriver.java:91)
+AUDIT servedRows=55151 pointQueries=44027 maintenanceWrites=164844 fallbackWarnings=1 unsupportedIterators=7522   (AuditCounters.java:10)

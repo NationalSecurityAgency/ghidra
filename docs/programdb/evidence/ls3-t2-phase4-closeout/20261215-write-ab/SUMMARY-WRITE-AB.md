@@ -81,3 +81,12 @@ READBACK 闸门（on-1 日志）：`A2=1 A1=0 atRemovedAddress=0 primaryName=SYM
 - 修复：新增 NativeFallbackFieldIterator.java，FieldIndexTable 三构造点包装；仅拦 IOException，首次失败整流放弃、Java 重建并按已发事件回放校验 Field.equals，不一致抛回原始错；RuntimeException 原样上抛，dbError/fatal 语义不变。NativeIndexRowStreamTest 新增两条 wrapper 用例 + managed 开关自足修复，裸调用 33/33 全绿。
 - 复验（DB.jar 已重建，DLL sha256 356187c7... 不变）：并行 ON 腿c/d/f（on-da151c 48s / on-da151d 47.3s / on-da151f 59.3s）Symbols 1674、Label 1881 全部复原，maintenanceWrites=164844；腿d/f allbackWarnings=4 且日志留 wrapper WARN×4 真实回退续行，腿c fallbackWarnings=0；三腿均无 ExecutionException/DomainObjectException。单线 ON on-1cpu-da151e 1674/1881、fallbackWarnings=0。并行 OFF off-da151b（44.9s）1674/1881。
 - 差分判读：ON vs OFF 内容键多重集对称差 113–217，不超 OFF-OFF 基线（symbols-off-da151 vs symbols-off-da151b 各 183），残差为 switchD/caseD 地址与 type07 offset 的分析非确定性漂移；DA149/DA150 的并行行数缺口（少 372-443 行 / 约 1413 行）完全塌缩。解禁条件第一项达成；第二项正式 A/B 性能中位数待补，默认续关。
+
+## DA152 补遗（2026-12-12）：正式 A/B 六腿定论——ON 中位慢 29.4%，裁决不翻默认
+
+见决策日志 DA152 条。摘要：
+
+- 六腿交错（每腿全新工程）：OFF 墙钟 45.8/45.6/45.0s（中位 45.6），ON 59.1/59.0/58.7s（中位 59.0）；成对差 +13.3/+13.4/+13.7s，中位 ON 慢 +29.4%，ON 极差 0.4s。全部 exit=0、scriptErrors=0，Symbols 1674 / Label History 1881 行数全等。
+- ON 审计：maintenanceWrites=164844 恒定、pointQueries=44026-44027、servedRows=55151-63065、unsupportedIterators=7522；fallbackWarnings=2/4/1 与 lockedBuffer=2/4/1 逐腿同值，wrapper WARN 条数一致，ExecutionException/DomainObjectException 命中 0。OFF 审计全 0。
+- 多重集：OFF-ON 对称差 195/176/147（各边相等），OFF-OFF 基线 off1-off2 28/28、off1-off3 212/212；残差为分析非确定性漂移，非系统性缺行。
+- 裁决：解禁条件第二项数据补齐但为负收益，``nativeL2IndexRow`` 与 ``nativeCodeRowCodec`` 默认续关、不翻（待慢速归因与优化后另议）；DA149 旧批（慢约 15% 且缺行）仅作历史对照，与现行机理（DA150/DA151 修复后）不可直接比。订正：DA149 §三末句行首开关名残字已在决策日志修复。
