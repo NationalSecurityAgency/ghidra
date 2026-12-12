@@ -4793,3 +4793,28 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - **默认不翻继续有效（DA140 解禁条件不变：归因闭合 + 正式 A/B）**：只读半边已满足并留证，剩 B 定位与写路径 A/B。
 - 已知缺口：① 有界窗取真实字段值中段 25%-75%，非全边界形（边界形已有 DA145/DA129 用例覆盖）；② n=3 不作性能判据，只登记无回归信号；③ run1/run2/run3 的 0 命中是探针窗错误，已留档不入正式结论。
 - 下一步（未执行，登记）：按 analyzer pass 分段打标定位首偏离 pass；补 import+analysis 写路径 A/B 后再议翻默认。
+
+---
+
+## DA147 `LS-3` T2 Phase 4 机制 B 首偏离 pass 定位：Stack + Decompiler Parameter ID 双 pass（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：定位完成（证据 `20261214-pass-bisect/`）；不翻默认（机理未明 + 写路径 A/B 未测 + Locked buffer 残余）。承 DA145（机制 A 排除）与 DA146。
+
+### 一、交付（证据，本提交）
+
+- per-analyzer-off 二分：语料 WinHelloCPP 全分析，每腿全新工程；`SetAnalyzer.java` preScript 关单个分析器（写 `Program.ANALYSIS_PROPERTIES` + `initializeOptions()`）；`run-bisect-leg.ps1` runner；`segment-diff.ps1`/`segment-diff.txt` (Type,Flags) 分段多重集对比（Name|Address 内容键）；`SUMMARY-BISECT.md` 全量腿表与判读；`leg-*.log`/`symbols-*.txt` 留盘。DLL sha256 全腿 `356187c7dfc8a2ea1f9355d3322bb910445285b557e4819e5d91fda5df15a2e5`，各腿 exit=0、无 SCRIPT ERROR。
+
+### 二、证据（分段 excess，左对右）
+
+- OFF-OFF 基线（off1 vs off2）：42/42，07/02 对称 4 键（栈变量并发抖动量级）。
+- 全量基线（off1 vs on2）：328/51，06/02=156、07/02=167、05/02=2、06/01=3。
+- 关 Stack 同条件（off-stackoff vs on-stackoff）：168/0，07 段消失、仅剩 06/02=155（+00/00=8、05/02=2、06/01=3）。
+- 关 Decompiler Parameter ID 同条件（off-decompidoff vs on-decompidoff）：156/52，06 段消失、仅剩 07/02=155（+05/02=1）。
+- 双关同条件（off-both-off vs on-both-off）：1/0，仅 05/02=1；复跑（off-both-off2 vs on-both-off2）同为 1/0；同条件 OFF-OFF 双跑（off-both-off2 vs off-both-off）0/0。
+- 符号类型对账：07=LOCAL_VAR、06=PARAMETER（`SymbolType.java:168,188`）；Stack 注册名 `Stack`（`StackVariableAnalyzer.java:33`），Decompiler PID 注册名 `Decompiler Parameter ID`（`DecompilerFunctionAnalyzer.java:30`）。
+
+### 三、判读与限制
+
+- 机制 B 首偏离 pass = {Stack, Decompiler Parameter ID}：单关各塌一段（LOCAL_VAR/PARAMETER），双关塌缩至基线内噪声（1 行 < 基线 42），分歧不来自其他分析器。DA145 已排除机制 A（native index 丢行）；本轮定位闭合「分歧出现在哪两个 pass 的创建决策」，机理（时序/缓存窗口）与可接受性未裁决——**默认不翻继续有效**（DA140 解禁条件：归因闭合 + 正式 A/B；归因机理未明，写路径 A/B 未测）。
+- 残余项：① ON 腿 Locked buffer 异常（`gn_table_open failed: error -101: Locked buffer: 68`）多腿复现、OFF 腿零出现；均可恢复 ERROR、exit=0，作为独立残余在翻默认前追踪。② 残余 05/02=1 单行属基线噪声量级，不另立项。③ digest fnv 逐跑不同（分析非确定性），判读以多重集分段 excess 为准。
+- 下一步（登记，未执行）：机理追踪（两 pass 读视图滞后窗口的形成条件）；import+analysis 写路径正式 A/B；Locked buffer 根因。满足后按 DA140 解禁条件议 `nativeL2IndexRow` 与 `nativeCodeRowCodec` 打包翻默认。
