@@ -986,6 +986,202 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		}
 	}
 
+	/**
+	 * LS-3 T2 decisive experiment: the three missing read/write interleaving case.
+	 * One JVM, one small-buffer DBHandle and one indexed table are used for a fixed-seed
+	 * stream of put/delete/update operations. After every round the same committed state is
+	 * read back twice by flipping {@code ghidra.db.nativeL2IndexRow.enabled} in-process:
+	 * once through the Java index iterators and once through the kernel index row path.
+	 * Both paths are compared with a pure-Java expectation model across a full distinct-value
+	 * scan, a bounded scan, a reverse scan, point queries and record-level index iterators.
+	 * <p>
+	 * If every round agrees, mechanism A ("native index iteration drops rows after writes")
+	 * is excluded: a row written and committed in this JVM is immediately visible through
+	 * the kernel path, including after buffer splits driven by the 256-byte fixture buffers.
+	 * The remaining ON/OFF full-analysis digest divergence is then attributable to mechanism
+	 * B, higher-level analysis timing decisions, not a missing native index entry. Any real
+	 * mismatch fails this test with the round, operation count and set differences.
+	 */
+	@Test
+	public void testInterleavedWritesAndKernelJavaReadbackAgree() throws IOException {
+		final int keyCount = 400;
+		final int valueCount = 12;
+		final int rounds = 40;
+		final int opsPerRound = 50;
+		final long seed = 20261212L;
+		final String label = "seed=" + seed + ", rounds=" + rounds + ", opsPerRound=" +
+			opsPerRound + ", operations=" + (rounds * opsPerRound) + ", valueCount=" +
+			valueCount;
+
+		long txId = dbh.startTransaction();
+		Table table = DBTestUtils.createLongKeyTable(dbh, "interleave", DBTestUtils.SINGLE_LONG,
+			true, false);
+		dbh.endTransaction(txId, true);
+
+		Map<Long, Long> expected = new TreeMap<>();
+		java.util.Random rnd = new java.util.Random(seed);
+		long writes = 0;
+		long deletes = 0;
+		long kernelServedRowsBefore = NativeIndexFieldIterator.servedRows();
+		long kernelPointQueriesBefore = NativeIndexFieldIterator.pointQueries();
+		long kernelFallbacksBefore = NativeIndexFieldIterator.fallbackWarnings();
+		long kernelMaintenanceWritesBefore = NativeIndexFieldIterator.maintenanceWrites();
+		for (int round = 0; round < rounds; round++) {
+			// Keep index maintenance on the native writer for the whole stream: this is
+			// the "write then read back" path mechanism A is about. Only the two read-backs
+			// below flip the switch; switching the writer mid-table would mix two index
+			// maintainers over one live B-tree and is not a supported usage.
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+			txId = dbh.startTransaction();
+			for (int op = 0; op < opsPerRound; op++) {
+				long pk = 5000 + rnd.nextInt(keyCount);
+				if (rnd.nextInt(5) == 0) {
+					table.deleteRecord(pk);
+					expected.remove(pk);
+					deletes++;
+				}
+				else {
+					// A changed value is an index update (delete existing entry + put new one).
+					long value = rnd.nextInt(valueCount);
+					DBRecord rec = table.getSchema().createRecord(pk);
+					rec.setLongValue(0, value);
+					table.putRecord(rec);
+					expected.put(pk, value);
+					writes++;
+				}
+			}
+			dbh.endTransaction(txId, true);
+
+			Map<String, Object> javaView = readInterleaveView(table, false, valueCount);
+			Map<String, Object> kernelView = readInterleaveView(table, true, valueCount);
+			Map<String, Object> expectedView = expectedInterleaveView(expected, valueCount);
+			int operationIndex = (round + 1) * opsPerRound;
+			assertInterleaveView("full state", label, round, operationIndex, expectedView,
+				javaView);
+			assertInterleaveView("full state", label, round, operationIndex, expectedView,
+				kernelView);
+			assertInterleaveView("kernel vs Java", label, round, operationIndex, javaView,
+				kernelView);
+		}
+
+		assertTrue("the stream must contain both writes and deletes: writes=" + writes +
+			", deletes=" + deletes, writes > 0 && deletes > 0);
+		assertTrue("the kernel must have maintained the even-round writes, maintenance delta=" +
+			(NativeIndexFieldIterator.maintenanceWrites() - kernelMaintenanceWritesBefore),
+			NativeIndexFieldIterator.maintenanceWrites() > kernelMaintenanceWritesBefore);
+		assertTrue("the kernel row path must serve the scans, servedRows delta=" +
+			(NativeIndexFieldIterator.servedRows() - kernelServedRowsBefore),
+			NativeIndexFieldIterator.servedRows() > kernelServedRowsBefore);
+		assertTrue("the kernel point path must serve findRecords, pointQueries delta=" +
+			(NativeIndexFieldIterator.pointQueries() - kernelPointQueriesBefore),
+			NativeIndexFieldIterator.pointQueries() > kernelPointQueriesBefore);
+		assertEquals("a fixed-width Long index must not fall back, fallback delta=" +
+			(NativeIndexFieldIterator.fallbackWarnings() - kernelFallbacksBefore),
+			kernelFallbacksBefore, NativeIndexFieldIterator.fallbackWarnings());
+	}
+
+	/**
+	 * Take one complete read-back snapshot with the requested row implementation.
+	 */
+	private Map<String, Object> readInterleaveView(Table table, boolean kernelOn,
+			int valueCount) throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY,
+			Boolean.toString(kernelOn));
+		Map<String, Object> view = new TreeMap<>();
+		view.put("all", collect(table.indexFieldIterator(0)));
+		view.put("range", collect(table.indexFieldIterator(new LongField(2),
+			new LongField(8), true, 0)));
+		view.put("reverse", collectPrevious(table.indexFieldIterator(new LongField(1),
+			new LongField(10), false, 0)));
+		for (long value = 0; value < valueCount; value++) {
+			view.put("point=" + value,
+				primaryKeyValues(table.findRecords(new LongField(value), 0)));
+		}
+		view.put("recordsAscending", collectPrimaryKeys(table, new LongField(2),
+			new LongField(8), true));
+		view.put("recordsDescending", collectPrimaryKeys(table, new LongField(1),
+			new LongField(10), false));
+		return view;
+	}
+
+	private static Map<String, Object> expectedInterleaveView(Map<Long, Long> state,
+			int valueCount) {
+		TreeMap<Long, List<Long>> valueToKeys = new TreeMap<>();
+		for (Map.Entry<Long, Long> entry : state.entrySet()) {
+			valueToKeys.computeIfAbsent(entry.getValue(), unused -> new ArrayList<>()).add(entry.getKey());
+		}
+
+		Map<String, Object> view = new TreeMap<>();
+		List<Long> all = new ArrayList<>();
+		for (Map.Entry<Long, List<Long>> entry : valueToKeys.entrySet()) {
+			all.add(entry.getKey());
+		}
+		view.put("all", all);
+		List<Long> range = new ArrayList<>();
+		for (Map.Entry<Long, List<Long>> entry : valueToKeys.entrySet()) {
+			if (entry.getKey() >= 2 && entry.getKey() <= 8) {
+				range.add(entry.getKey());
+			}
+		}
+		view.put("range", range);
+		List<Long> reverse = new ArrayList<>();
+		for (Map.Entry<Long, List<Long>> entry : valueToKeys.descendingMap().entrySet()) {
+			if (entry.getKey() >= 1 && entry.getKey() <= 10) {
+				reverse.add(entry.getKey());
+			}
+		}
+		view.put("reverse", reverse);
+		for (long value = 0; value < valueCount; value++) {
+			view.put("point=" + value,
+				valueToKeys.getOrDefault(value, java.util.Collections.emptyList()));
+		}
+
+		List<Long> recordsAscending = new ArrayList<>();
+		for (Map.Entry<Long, List<Long>> entry : valueToKeys.entrySet()) {
+			if (entry.getKey() >= 2 && entry.getKey() <= 8) {
+				recordsAscending.addAll(entry.getValue());
+			}
+		}
+		view.put("recordsAscending", recordsAscending);
+		List<Long> recordsDescending = new ArrayList<>();
+		for (Map.Entry<Long, List<Long>> entry : valueToKeys.descendingMap().entrySet()) {
+			if (entry.getKey() >= 1 && entry.getKey() <= 10) {
+				List<Long> keys = new ArrayList<>(entry.getValue());
+				java.util.Collections.reverse(keys);
+				recordsDescending.addAll(keys);
+			}
+		}
+		view.put("recordsDescending", recordsDescending);
+		return view;
+	}
+
+	private static void assertInterleaveView(String comparison, String label, int round,
+			int operationIndex, Map<String, Object> expected, Map<String, Object> actual) {
+		String where = "after " + operationIndex + " ops, round " + round + " (" + label + ")";
+		assertEquals(where + ": " + comparison + " views: expected keys=" + expected.keySet() +
+			", actual keys=" + actual.keySet(), expected.keySet(), actual.keySet());
+		for (String name : expected.keySet()) {
+			Object want = expected.get(name);
+			Object got = actual.get(name);
+			if (want instanceof List && got instanceof List) {
+				List<?> wantList = (List<?>) want;
+				List<?> gotList = (List<?>) got;
+				assertEquals(where + ": " + comparison + ", surface " + name + ": expected=" +
+					want + ", actual=" + got + ", missing=" + difference(wantList, gotList) +
+					", extra=" + difference(gotList, wantList), want, got);
+			}
+			else {
+				assertEquals(where + ": " + comparison + ", surface " + name, want, got);
+			}
+		}
+	}
+
+	private static java.util.Set<?> difference(List<?> a, List<?> b) {
+		java.util.Set<Object> onlyInA = new java.util.HashSet<>(a);
+		onlyInA.removeAll(b);
+		return onlyInA;
+	}
+
 	/* ==================== helpers ==================== */
 
 	/**

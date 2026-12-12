@@ -4745,3 +4745,26 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - 与 DA142 窗口假说相容但未证实机制：行缺失集中于分析尾段的参数/局部符号与 LABEL 簇，既相容「后程 analyzer 在不完整读视图上决策、符号从未创建」，也相容「native 索引迭代漏行、已建符号读不到」——本数据不可区分。
 - **默认不翻继续有效（DA140 解禁条件不变）**：归因未闭合（须 interleave 压力测试区分两种滞后机制）+ 正式 A/B 性能数据仍缺。本轮附带完成 OFF-OFF 基线与两条新腿（OFF-2/ON-1）的 dump 与 DIGEST，证据在 `docs/programdb/evidence/ls3-t2-phase4-closeout/20261212-column-diff/`（`ANALYSIS-2.md`、`multiset-diff.txt`、五组整行列差原文、脚本；`build/` 两腿 .gbf 工程为本地产物已删除不提交，raw 日志依惯例不提交，关键 DIGEST 行摘录于 `ANALYSIS-2.md` §5）。
 - 下一步（未执行，登记）：同 JVM 交错读写压力实验（`NativeIndexRowStreamTest` 落点侦察因子代理中断未交付）与按 analyzer pass 分段打标计数；正式 A/B 性能数据。
+
+---
+
+## DA145 `LS-3` T2 Phase 4 同 JVM 交错压力实验：机制 A 排除、机制 B 为唯一剩余机制、归因仍未闭合（2026-12-12）
+
+**日期**：2026-12-12　**分支**：`master`　**状态**：交错实验完成（代码 + 证据）、机制 A 排除；归因未整体闭合（仍不得翻默认）。承 DA142 三实验的第三步与 DA144 未闭合项。
+
+### 一、交付（代码，本提交）
+
+- `NativeIndexRowStreamTest.testInterleavedWritesAndKernelJavaReadbackAgree`（声明 `NativeIndexRowStreamTest.java:1006`，辅助 `readInterleaveView:1086`/`expectedInterleaveView:1107`/`assertInterleaveView:1158`/`difference:1179`）：单 JVM 同一 DBHandle 同一 0x33 定宽 Long 索引表，种子 20261212L，40 轮×50 操作=2000 次交错 put/delete/update（256B 小缓冲逼分裂），每轮提交后翻转 `ghidra.db.nativeL2IndexRow.enabled` 双读回，校验面五面（全量去重扫、[2,8] 界域扫、[1,10] 反向扫、12 点查、记录级升/降序），与纯 Java `TreeMap` 期望模型三方对照；instrument 断言 `maintenanceWrites`/`servedRows`/`pointQueries` 真增长且 `fallbackWarnings` 不变（排除静默回退假绿）。
+- 证据：`docs/programdb/evidence/ls3-t2-phase4-closeout/20261212-interleave/ANALYSIS-3.md`；正式 A/B 协议草稿 `docs/programdb/evidence/ls3-t2-phase4-closeout/AB-PROTOCOL-DRAFT.md`（本提交）。
+
+### 二、证据（lead 复跑）
+
+- `:DB:test --tests db.NativeIndexRowStreamTest`：tests=28 skipped=0 failures=0 errors=0，新用例 PASS 0.75s，`BUILD SUCCESSFUL`，native-code gate 0 skipped（JUnit XML 复核）。
+
+### 三、判读与裁决
+
+- **机制 A（native 索引迭代写后漏已写行）被排除**：2000 次写后交错读回三方逐轮逐面一致。同向旁证：`SymbolTraceDriver` READBACK 四腿全等（写后读回探针一致）。
+- 剩余唯一机制 B（宿主一致、分歧来自上层分析时序决策）——但 B 只是把风险定位到上层，**不是可接受性结论**：哪个 analyzer pass 首偏离、分歧是否可接受，仍须分段打标实验论证。
+- **默认不翻继续有效（DA140 解禁条件不变）**：归因未整体闭合（A 排除、B 待定位）+ 正式 A/B 数据仍缺（协议草稿已备，按 `AB-PROTOCOL-DRAFT.md` 执行）。
+- 已知缺口登记：① 本实验仅覆盖 0x33 形，0x32/0x34 交错面未测（各自已有维护/点查独立用例）；② `SymbolTraceDriver` READBACK 中 `rolledBack=1` 四腿皆然（事务回滚后仍可查到，ON/OFF 无关）——既有行为缺口，另案处置，不阻塞本判定；③ READBACK 探针信号弱（coarse），仅作旁证。
+- 下一步（未执行，登记）：按 analyzer pass 分段打标计数定位首偏离 pass；按 `AB-PROTOCOL-DRAFT.md` 执行正式 A/B（ON×3/OFF×3 交替）。
