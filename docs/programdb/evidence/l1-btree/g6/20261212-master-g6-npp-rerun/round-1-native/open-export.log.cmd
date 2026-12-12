@@ -1,0 +1,3 @@
+@echo off
+call "D:\prog\github\ghidra\Ghidra\RuntimeScripts\support\analyzeHeadless.bat" "D:\prog\github\ghidra-g6-npp-rerun\build\l1-btree-g6\round-1-native\project" "proj1" "-noanalysis" "-scriptPath" "D:\prog\github\ghidra-g6-npp-rerun\Ghidra\Framework\DB\ghidra_scripts;D:\prog\github\ghidra-g6-npp-rerun\docs\programdb\tools" "-process" "notepad++.exe" "-postScript" "B1OpenCycleScript.java" "-expectNative" "true" "-expectNativeTable" "true" "-postScript" "ExportStateScriptCaps.java" "-maxSymbols" "155959" "-maxInstructions" "1097204" "-maxReferences" "504316" "-maxDataTypes" "1195" "-jsonOut" "D:\prog\github\ghidra\docs\programdb\evidence\l1-btree\g6\20261212-master-g6-npp-rerun\round-1-native\state.json"
+exit /b %errorlevel%

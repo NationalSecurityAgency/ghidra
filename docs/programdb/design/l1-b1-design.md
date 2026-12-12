@@ -15,7 +15,7 @@
 - 行号以本次只读核对时的源码为准（核对点见各节）。若后续源码变动，行号需重核。
 - 「权威」= DA 决策 / l1-design / cost-estimate / FMT / FLOW；「推断」= 本设计基于权威做出的
   工程判断，未经运行验证；「开放」= 需协调者/用户拍板，见 §8。三者分别标注。
-- B1 范围由 DA51 锁定（`docs/programdb/decision-log.md:897-920`），本文不扩大/缩小。
+- B1 范围由 DA51 锁定，本文不扩大/缩小。（原注 `decision-log.md:897-920` 在迁移前版本中落于 DA44/DA43 段、行号已错位，2026-12-13 订正为 DA 号引用。）
 - 本文不写产品代码、不做 git/构建/测试；所有「改后逻辑」均为设计描述，供实现者落地。
 
 ## 1. 目标与非目标
@@ -24,7 +24,7 @@
 
 DA32 事实（保留，决策部分已被 DA50-A1 推翻）：打开周期程序库时，程序库主 `BufferMgr`
 实例 `impl=JAVA`、`sourceClass=LocalManagedBufferFile`、`handleCalls=0`
-（`docs/programdb/decision-log.md:249-273`）。根因是资格闸门对 managed 源返回 false：
+（迁移前单文件 `decision-log.md:249-273`，见 `ffa577ccbb`，落于 DA57/DA56 段）。根因是资格闸门对 managed 源返回 false：
 
 - `Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:251-259` `isNativeEligible`：
   `null→true`；`instanceof LocalManagedBufferFile→false`；否则 `instanceof LocalBufferFile`。
@@ -62,7 +62,7 @@ B1 的任务（DA51）：**把 ChangeMap + ChangeMapFile 迁到 Rust，并放开
 
 ### 1.3 非目标（B1 明确不做）
 
-- **RecoveryFile / RecoveryMgr 不迁**（B2，`decision-log.md:897-920`）。
+- **RecoveryFile / RecoveryMgr 不迁**（B2，DA51）。
 - **VersionFile / VersionFileHandler 不迁**（B3）。
 - **编排留 Java**：`DBHandle.save`、`PreSaveTask`、`DBChangeSet`、签入快路径
   `createNewVersion`、`updateFrom` 的编排逻辑不动（DA51；l1-design §3）。
@@ -79,7 +79,7 @@ B1 的任务（DA51）：**把 ChangeMap + ChangeMapFile 迁到 Rust，并放开
 > recover(RecoveryFile,int,monitor) 抛 `IllegalStateException("L0 native BufferMgr: recovery
 > write is not supported (S4)")`）。真正的恢复能力要等 **B2** 迁 RecoveryFile/RecoveryMgr 才补上。
 
-- 依据 DA34「不静默回归」原则（`decision-log.md:310-343`）：此限制**必须**在启用 native
+- 依据 DA34「不静默回归」原则（迁移前单文件 `decision-log.md:310-343`，见 `ffa577ccbb`）：此限制**必须**在启用 native
   managed 时以**响亮的 WARN** 告知，不得静默。建议文案（实现时定稿，见 §8-Q7）：
   `"L1-B1 native managed BufferMgr: crash recovery is NOT available yet (RecoveryFile/Mgr
   land in B2) - data written since last save is lost on crash. Test-switch only."`
@@ -156,7 +156,7 @@ private static boolean isNativeEligible(BufferFile sourceFile) {
 ### 2.4 生产默认关 / G6 前不开（DA51 硬约束）
 
 - 默认 `false`；CI/验收用 `-Dghidra.db.nativeManaged.enabled=true` 显式开启。
-- **L1 G6 通过前，生产构建不得默认开启**（DA51，`decision-log.md:897-920`；l1-design §2.2）。
+- **L1 G6 通过前，生产构建不得默认开启**（DA51；l1-design §2.2）。
 - 开关是**临时测试开关**，l1-design §3 要求「day 1 就标注临时」；本文在此标注：
   `ghidra.db.nativeManaged.enabled` 为 B1 临时闸门，G6 后由协调者决定去留/转正。
 - 启用时必须伴随 §1.4 的「无崩溃恢复」响亮 WARN（DA34 不静默回归）。

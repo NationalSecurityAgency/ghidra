@@ -1,0 +1,1395 @@
+# ProgramDB 决策日志分片 — DA25–DA63（L0/L1 地基）
+
+> 本片由原 `decision-log.md` 于 2026-12-13 按方案 B 重构拆分（DA 号升序）；条目正文逐字搬运，例外见索引存根的迁移说明。返回索引：[decision-log.md](decision-log.md)
+
+## DA25 — A 模式改为过渡期 + `.gbf` 默认写旧格式（2026-11-26）
+
+用户 m09748 提出两个设计问题，要求核实是否真实存在。协调者读源码逐条核实后确认**两个都真实存在**，其中第 2 个文档有事实错误。
+
+### 问题 1：A 模式被写成永久架构 — 属实（措辞/范围问题）
+
+- 原文：`design/step0-unified-native-kernel.md` §2 标题「A 模式宿主契约（**钉死**）」+ 表格「Rust **永远**是被加载的库」；`strategy-recommendation.md` §1「选 A 并**写死成契约**」。
+- 与终局目标冲突：用户总目标（m01857 选 B）是「程序转成 Rust 为主、CLI 由 Rust 实现、Java 退兼容壳」；若 Rust 永远只是 JVM 里的库，终局只能是「Java 程序 + Rust 加速」，`analyzeHeadless` 也永远不可能由 Rust 实现。
+- 用户在 m07638 确认的是「现阶段 A 模式」，不是「Rust 永远只是库」。
+- **修订**：§2 改为「A 模式宿主契约（**过渡期固定**，第 0～2 步）」；新增 §2.1 终局模式（Rust 进程宿主、CLI 由 Rust 实现、Java 退 JNI 嵌入 JVM 或 IPC 客户端进程）+ 三条切换触发条件（语义层 manager 全迁完 / Rust 内核可独立承载 CLI 生命周期 / 用户明确指令），当前均不实现。
+
+### 问题 2：`.gbf` 首开迁移与兼容目标冲突 — 属实，且文档混淆两层格式
+
+- 原文：`design/step0-unified-native-kernel.md` §7 规定「Rust 读旧 `.gbf`（实现 Java DataBuffer Externalizable+压缩 FORMAT_VERSION=0xEA 的读侧即可），写新格式；不做原版旧 Java 读新档」；`strategy-recommendation.md` §2.1 把 DataBuffer Externalizable 当作 `.gbf` 双向兼容成本。
+- **事实更正（源码核实）**：
+  - `.gbf` 块格式在 `Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java`：魔数 `MAGIC_NUMBER=0x2f30312c34292c2aL`（:36）+ 文件头 `HEADER_FORMAT_VERSION=1`（:56，V1 固定头 32 字节 :96）+ 每块 5 字节前缀 `BUFFER_PREFIX_SIZE=5`（:93，flags 1 + DataBuffer ID 4）；`put` 直接 `raf.write(data,0,bufferSize)`（:727），**不经过** `writeExternal`。
+  - `DataBuffer` 的 `Externalizable` + 压缩 `FORMAT_VERSION=0xEA`（`DataBuffer.java:28/:47/:287-328/:362-395`）是 **DataBuffer 对象的 Java 序列化/传输格式**（GhidraServer/远程传输），**不是 `.gbf` 块格式**。
+  - 因此「读旧 `.gbf` 需要实现 DataBuffer Externalizable」是概念混淆；读旧档只需 LocalBufferFile 块格式。
+- 单向升级后果（用户指出，成立）：工程被新版打开即单向升级，旧版 Ghidra 再也打不开；影响 `.gzf` 交换 / GhidraServer 共享仓库 / 混合版本团队；超出「Java API 兼容」范畴，属数据兼容。
+- **修订**：§7 改为 ① **读写均保持 V1 块格式、双向字节兼容**（当前没有新格式需求，不设升级开关、不写新格式分支——用户 m09822），Rust 写出的 `.gbf` 原版/旧版 Java 均可直接打开；② G2 门禁恢复「Rust 写 → 原版 Java 读」；③ `l0-buffer-layer-design.md` 目标 #3「双向字节兼容、不改格式」恢复有效；④ DataBuffer Externalizable 兼容列为独立可选项，与 `.gbf` 块格式解耦，不阻塞第 1 步。
+- `strategy-recommendation.md` 同步修订：§0 路线、§1（A=过渡期 / B=终局）、§2.1（两层格式更正 + 保持 V1 双向兼容）、§5 四步表（步 0/1）、§7 门槛两条。
+- 2026-11-26 收敛（用户 m09822）：「新格式」无任何具体需求，已从两份文档中删除，不设新格式分支。
+
+### 落盘文件
+
+- `docs/programdb/design/step0-unified-native-kernel.md`（§2 + 新增 §2.1 + §7 重写 + §10 修订记录追加）
+- `docs/programdb/strategy-recommendation.md`（§0/§1/§2.1/§5/§7）
+- 本文件（新建）
+
+### 状态
+
+- DA25：已决策（文档修订完成，产品代码零改动；第 1 步开工前以本裁决为准；2026-11-26 按 m09822 删掉新格式分支）。
+
+---
+
+## DA26 — undo 分两层：buffer 级第 1 步必做，Program 级后置（2026-11-26）
+
+用户 m09859 指出 `strategy-recommendation.md` §2.2「undo 不在 db 层 / undo 留到第 2 步」有误：`BufferMgr` 本身实现 `checkpoint()`/`undo(redoable)`/`redo()`，Program 级 undo 是语义层通过它驱动的；Rust 替换 `BufferMgr` 却不做 undo，Program 撤销会失效。协调者读源码逐条核实，**问题成立**，原表述把两层 undo 混为一谈。
+
+### 事实核实（源码）
+
+- **buffer 级（db 层）**：`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java` `checkpoint()` :1186、`undo(boolean redoable)` :1284、`redo()` :1374、`hasUndoCheckpoints()` :1251、`hasRedoCheckpoints()` :1259；`checkpointHeads` :99 / `redoHeads` :102 版本链；`maxUndos` 截断 :561。
+- **db 层编排（DBHandle）**：`Ghidra/Framework/DB/src/main/java/db/DBHandle.java` `doEndTransaction` :512-539——`commit=true` → `bufferMgr.checkpoint()`（:521）；`commit=false`（事务回滚）→ `bufferMgr.undo(false)`（:530）+ `reloadTables()` + `DBRollbackException`；`undo()` :639 → `bufferMgr.undo(true)`（:642）；`redo()` :685 → `bufferMgr.redo()`（:688）。
+- **语义层编排（Project/SoftwareModeling）**：`Ghidra/Framework/Project/src/main/java/ghidra/framework/data/DomainObjectTransactionManager.java` `doUndo` :284-299（先 `domainObj.dbh.undo()` :288，再 `domainObj.changeSet.undo()` :290）、`doRedo` :266-281（先 `dbh.redo()` :269，再 `changeSet.redo()` :272）；`ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDBChangeSet.java` `undoList`/`redoList`（:504/:508）、`setMaxUndos` :514。
+- **后果**：分析器中止事务走 `endTransaction(commit=false)` → `bufferMgr.undo(false)` 回滚；`mvp-plan.md:64` 已写死"没有 undo，headless 也会写出错误的数据"。Rust 替换 `BufferMgr` 不实现 checkpoint/undo → 事务回滚失效、Program 撤销失效。
+- **与 L0 设计一致**：`design/l0-buffer-layer-design.md:13/:53/:73/:96/:125` 与 `l0-abi-draft.md:117-122`（`gn_bufmgr_checkpoint`/`gn_bufmgr_at_checkpoint`/`gn_bufmgr_clear_checkpoints`）已把 checkpoint/undo 列入 L0；`db-api-surface.md:88`、`db-layer-seam.md:50` 同。本次只修正 `strategy-recommendation.md`，L0 设计不改。
+
+### 修订
+
+- `strategy-recommendation.md`：§2.2 标题改为「undo 分两层：buffer 级必须在第 1 步实现，Program 级编排留第 2 步」，补两层源码行号与裁决；§0 路线、§5 步 1/步 2、§7 门槛同步。
+- **裁决**：第 1 步迁 "事务 + 缓冲 + **checkpoint/undo/redo（buffer 级物理版本链，含 `maxUndos` 截断、`clearCheckpoints`/`saveAs` 的 re-baseline）** + B+树 + Table/DBRecord/Schema"；第 2 步迁 Program 级 undo 编排（`ProgramDBChangeSet` 适配器 + `DomainObjectTransactionManager` 接 Rust buffer 级 undo 回调）。
+
+### 落盘
+
+- `docs/programdb/strategy-recommendation.md`（§0/§2.2/§5/§7）
+- 本文件
+
+### 状态
+
+- DA26：已决策（文档修订完成，产品代码零改动；第 1 步范围以此为准）。
+
+---
+
+## DA27 — L0 步骤 3 收口：flush 返回值语义、P2 实证、字节门禁正式废弃（2026-11-26）
+
+步骤 3（`LocalBufferFile` + 非版本 `LocalManagedBufferFile` → Rust）在真实工程上过完 G0/G2-sem/G3/P1/P2。过程中抓到两个真缺陷，并拿到一个必须写进规则的负面结论。
+
+### 1. `flush()` 的布尔返回值是控制流，不是"是否刷盘"
+
+- `LocalBufferFile.flush()` native 分支原为无条件 `return true`；Java 分支在 `raf == null || readOnly || temporary` 时 `return false`（`LocalBufferFile.java:1155-1184`）。
+- `LocalManagedBufferFile.setReadOnly()`（`LocalManagedBufferFile.java:359-382`）用 `if (!flush()) return false;` 短路，随后**无条件** `super.setReadOnly()` 并 `if (openForUpdate) bfMgr.versionCreated(version, …)`。
+- 后果：native 下第二次 `setReadOnly()` 不被短路 → `versionCreated(1)` 触发两次 → `db.Database.versionCreated`（`Database.java:449-460`）判定版本异常并**删除版本文件**；headless 日志出现 `ERROR …: unexpected version created (1), expected version 2`。
+- **裁决**：native 分支必须逐字复刻 Java 前置条件（`if (readOnly || temporary || raf == null) return false;`）。凡 native 分支改写"返回值/副作用"，一律先问"这个值有没有被调用方当控制流"。
+
+### 2. 构建期 hash 与 os 目录 DLL 不一致 → 后端静默禁用
+
+- `processResources` 会重算 build-id 资源，而 `copyNativeToModule` 原先只挂在 `:DB:jar`/`assembleGhidraModule`；只跑 `processResources` 时资源是新 hash、`build/os` 是旧 DLL → 运行时守卫失配 → WARN 后禁用 native（表现为"开关开了但 downcalls=0"）。
+- **裁决**：`processResources` 同时依赖两者并把 DLL 声明为 inputs（已提交 `d676c18385`）；排查顺序固定为"先比 `build/os` DLL sha256 与 `build/resources/main/ghidra_native_build.properties`"。
+
+### 3. P2 扰动探针：native 写路径确实是权威的
+
+- 临时在 `src/db/bfile.rs::put_buffer` 对指定 index 首字节 `^= 0x01`（标记 `P2 PROBE`），探针 DLL sha `9659d37c…`；native-ON 导入+分析后导出与 golden 比对 **exit 1 / FAIL / 1 of 7**：functions 86→83、symbols 948→934、instructions 3045→2990、references 1232→1223、dataTypes 272→**77**。
+- 单独的 index 0–14/16 扰动**不产生任何导出差异**（这些缓冲在分析中被重写、导出路径不再读）；`index 20` 才可见。全 index 扰动的诊断版让导入直接失败（`Unexpected Node Type (8) found, expecting LongKeyNode … AssertException`）。
+- 探针已完整回退：`grep -c "P2 PROBE"` = 0、`git diff -- native/` 空、DLL sha 回到 `3ae8e358…`。
+
+### 4. `.gbf` 字节相等正式不可能作为门禁（实测数据）
+
+同一 `db.1.gbf`（2,195,456 B）：
+
+| 比较 | 差异字节 | 首差偏移 |
+|---|---|---|
+| 纯 Java 两次运行（off vs off2） | **27,387** | 8（`fileId`）后继续大面积不同 |
+| Java vs native（off vs on） | **19,302** | 8 |
+
+同一实现自身的跨运行差异**大于**两实现之间的差异 ⇒ G2-byte 永久废弃为门禁，只保留 G2-sem（状态导出比对）；字节等价仅在受控小文件（`LocalBufferFileDualModeTest`）上作为附加证据。
+
+### 5. DLL 构建不可重现
+
+从干净源码重建的 DLL 与既有产物差 28 字节（PE `TimeDateStamp` @0x108 + 调试/build-id 字段）。因此"写死 sha256"的检查只能校验**同一次构建产物之间的一致性**，重新构建后必然失效；要可重现需 `/Brepro`，不在 L0 范围。
+
+### 落盘
+
+- 产品代码：`Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java`（flush 前置条件）、`NativeBufferBackend.java`（P1 downcall 计数 + ACTIVE 日志 + shutdown hook）、`native/ghidra-native/build.gradle`（copy 顺序）
+- 文档：`docs/programdb/L0-STEP3-E2E.md`（全部证据）、`docs/programdb/tools/ExportStateScript.java`、`docs/programdb/tools/compare-db.ps1`
+- 提交：`d676c18385`、`ab62f31010`、`bb14bfa46b`
+
+### 状态
+
+- DA27：已决策并落地（步骤 3 收口；步骤 4 = `BufferMgr` 迁移）。
+
+---
+
+## DA28 — L0 步骤 4 S2：`BufferMgr` 变门面，Java 实现留作对照（2026-11-26）
+
+### 决策
+
+1. `db.buffers.BufferMgr` 从"实现"改为**门面**：构造时一次性决定走 Java 还是 native，冻结在 `final` 字段里，运行期不切换；开关 `-Dghidra.db.nativeBufferMgr.enabled` 默认 **false**。
+2. 原实现整体搬迁到新类 `db.buffers.JavaBufferMgr`（**逐字搬，零语义改动**），S5 拆桥时才删。这是"可回退"的物理保证：开关关掉走的是原代码，不是重写版。
+3. 面切分（`design/l0-step4-s2-plan.md` §2）：**缓冲面 + 事务面 + 观察面**走 native；`save`/`saveAs`/保存参数/预缓存/恢复留在 Java（S3/S4），但 native 模式下这些路径必须**通过门面**读 native 缓冲。
+4. **`LocalManagedBufferFile` 源不进 native**：Rust DB 层没有 change-map/版本化支持（grep `native/ghidra-native/src/db/` 为证），所以版本化 DB、恢复快照、`save()` 仍走 Java 实现；命中时打 `WARN … LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr`。
+5. 锁语义留在 Java：`synchronized` 边界不动，native 侧不加内部锁。
+6. 异常类型/文案逐字保留；native 错误串统一经一个 normaliser 剥掉 `gn_bmgr_<export>: ` 前缀，`"Invalid buffer: N"` 只由一条谓词（`isFreeIndexText`）识别为"空闲索引"，绝不把 `"Invalid buffer state"` 误判成空闲。
+
+### 门禁证据
+
+| 门禁 | 结果 |
+|---|---|
+| 双模式脚本 `docs/programdb/tools/BufferMgrDualModeTest.java` | java `DUAL RESULT: PASS 0`（22 pass / 0 fail / 4 skip）；native `PASS 0`（23 pass / 0 fail / 3 skip） |
+| `:DB:test --tests db.buffers.BufferMgrTest`（native 开） | **9/9 PASSED** |
+| `:DB:test --tests LocalBufferFileTest --tests 'db.buffers.*BufferMgr*'`（native 关） | **12 passed / 0 failed** |
+| headless 真实工程（WinHelloCPP.exe 全分析，native 开） | `L0 native buffer manager ACTIVE` + `L0 native BufferMgr ACTIVE` + `[L0] nativeBufferMgr downcalls=11197338`，导出 state.json 475,670 B |
+| G2-sem（off vs on） | `compare-db.ps1` **7/7 PASS**，`FIRST_DIFFS: none` |
+| Rust `cargo test --lib` | **64 passed / 0 failed** |
+| P2 扰动 | 7 次 headless 运行；6 次单字节翻转不可见，1 次命中导出中止（`memory or external address required`）。判定成立但未取得 "compare exit 1" 形态——详见 `docs/programdb/L0-STEP4-S2-ACCEPTANCE.md` §6 |
+
+### 抓到的真缺陷（全部已修）
+
+1. **FFM 数据面被当成可选**（`90f4c4e417`）：Java 首版给 `createBuffer` 造了两段式探测（`data=NULL,len=0`），而冻结契约要求 `data != NULL && data_len == getBufferSize()`；真 DLL 冒烟直接 `IOException: gn_bmgr_create_buffer: null out pointer`。教训：跨语言"可选指针"必须写进头文件；两侧并行实现时**第一件事是用真 DLL 跑冒烟**。
+2. **checkpoint 原点差 1**（`c63e460f86`）：Rust `current_checkpoint` 从 0 起、`start_checkpoint()` 先自增，基线变 1；Java 是 `-1` 起、首次 checkpoint 得 0（`JavaBufferMgr.java:67/:1250`）。后果：新开的管理器 `is_changed()` 恒真，`BufferMgrTest` native 模式 7/9 失败。S1 单测只断言"会变脏"、没断言"干净"所以漏掉。
+3. **自造的对账守卫**（`c63e460f86`）：Rust 在 undo/redo 的"释放索引"分支加了 Java 没有的 `is_free` 前置检查，且报错文案与条件相反（分支条件是"新版本为空"，却报 `should be allocated but is free`），在"先释放后重新分配"场景直接失败。修法是**删掉**非 Java 守卫，不是修好它——契约是 parity，不是改进。
+4. **错误文案漂移**：`"Corrupted JavaBufferMgr state"`（搬类名进了字符串）、native 前缀没剥、`getStatusInfo()` 数字因 #2 差 1、`releaseBuffer` 未解锁场景异常类型/文案不一致。全部回归逐字契约。
+
+### 教训（写进下一步的检查表）
+
+- **搬类不许把类名搬进用户可见字符串**；`JavaBufferMgr` 里所有 `"… state"` 文案必须仍是 `"BufferMgr"`。
+- **门面必须有一个统一的 native 错误 normaliser**，由一处决定"这条回复是空闲索引 / 是损坏 / 是普通错误"；散在调用点判断必然漂移。
+- **对拍脚本比断言值钱**：`BufferMgrDualModeTest` 在 S2 一轮里抓出 5 个缺陷，其中 3 个不可能靠单侧单测发现。
+
+### 落盘
+
+- 产品代码：`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java`（门面）、`…/JavaBufferMgr.java`（新，对照实现）、`native/ghidra-native/src/db/bmgr.rs`、`…/ffi_bmgr.rs`
+- 工具/文档：`docs/programdb/tools/BufferMgrDualModeTest.java`、`docs/programdb/design/l0-step4-s2-plan.md`、`docs/programdb/L0-STEP4-S2-ACCEPTANCE.md`
+- 提交：`70303d8197`（S1 内核+FFI+客户端）、`90f4c4e417`（FFM 数据面 + BmgrSmoke）、`91d466aff8`（S2 门面 + JavaBufferMgr + 双模式脚本）、`c63e460f86`（内核 parity 修）
+
+---
+
+## DA29 — L0 步骤 4 S3：保存面（save/saveAs/参数）迁 native（2026-11-26）
+
+S2 之后 native 已持有唯一权威的缓冲/事务状态，但保存面仍在 Java：`gn_bmgr_save`/`gn_bmgr_save_as` 是返回 `GN_E_ILLEGAL_STATE` 的 stub，门面用"逐 id 探测 + 块流写 `.gbf`"兜住。这一步把保存面也交给 native，否则 S5 拆桥时保存语义无处可退。
+
+### 决定
+
+1. **保存走"路径 ABI"**：`gn_bmgr_save(handle, out_path, monitor)` / `gn_bmgr_save_as(handle, out_path, associate, monitor)`，由内核用既有的 gbf/bfile 层把当前代的已分配缓冲、5 字节块前缀、空闲链、参数写进目标 `.gbf`，然后按 `JavaBufferMgr.doSave` 的顺序做重基线（`clear_checkpoints()` + `current_checkpoint = 0`）。
+2. **补"空闲索引查询"ABI**，替代门面原来"逐 id 探测 + 靠错误文案判断空闲"的写法——那条路径本身就是 S2 期对账 bug 的温床。
+3. **行为规范唯一来源 = `JavaBufferMgr`**：错误文案（`"Save not allowed"` 等）、异常类型、`canSave()` 的嵌套判断逐条照搬，不做"顺手改进"。
+4. `LocalManagedBufferFile` 源（change-map/版本化）仍回退 Java，属 S4 收口范围，不在本步硬做。
+
+### 门禁证据（全部实测）
+
+| 门禁 | 结果 |
+|---|---|
+| `cargo test --lib` | `74 passed; 0 failed`（S2 基线 64 + 10 新增） |
+| 构建 + build-id | `BUILD SUCCESSFUL`；`verify-native-consistency.ps1` → `RESULT: CONSISTENT`，dll=props=jar=`72ac4d90…` |
+| JUnit native 开 | `BufferMgrTest` 9/9，含 `testSave`/`testSaveAs` PASS；ACTIVE 行的 Java 侧清单已不含 save |
+| JUnit native 关 | 12 passed / 0 failed |
+| 双模式对拍 | java `PASS 0`（22/0/4）、native `PASS 0`（23/0/3，downcalls=151）；`8.save`/`8.saveAs` **由 SKIP 转 PASS** |
+| G2-sem | native ON vs OFF 导出 `compare-db.ps1` **7/7 PASS**，state 475,670 B |
+| **G3** | native ON 写出的工程用纯 Java 重新打开导出 → **7/7 PASS**（`.gbf` 双向兼容成立） |
+| P1 | ON 日志三条 ACTIVE + `downcalls=11208664`；OFF 侧标记 0 |
+
+### 教训
+
+- 保存面不能靠"门面读 native、写入靠 Java"的混合实现来交付——那等于两套状态机对账。要么整段 native，要么整段 Java。
+- "stub 会不会被走到"可以当证据用：stub 是响亮失败（`GN_E_ILLEGAL_STATE`），所以 native ON 下保存成功 + 纯 Java 可读，本身就证明保存面确实换了实现。
+- 严格 P2（保存写路径扰动）顺延到步骤 5 的 MVP 级 P2 统一执行；步骤 3/S2 已有两条 native 字节面 P2 证据，本轮不重复。
+
+---
+
+## DA30 — L0 步骤 4 S4：越界路径收口（整实例回退 / 干净 no-op + 固定文本 + 零 downcall）（2026-11-26）
+
+S4 不加能力，只把"故意不支持"的路径变成**可搜索、可断言、可证伪**的行为。四条路径的验收口径统一为三件套：**行为 + 一行固定文本 + 该路径上 0 次 native downcall**。
+
+### 决定
+
+- **版本化 / change-map 源（`LocalManagedBufferFile`）**：保持**整实例回退**到 `JavaBufferMgr`，绝不构造"半 native"混合实例。回退决定发生在私有构造器内一次性完成（`BufferMgr.java:171-172` + `isNativeEligible` `:251`，`LocalManagedBufferFile` → false），回退时 `javaMgr=set / nativeMgr=null / nativeHandle=0`。WARN 保持一行固定文本（`BufferMgr.java:300-308`）：`L0 native BufferMgr: LocalManagedBufferFile sources are not supported by the S1 native kernel (no change-map support) - this instance falls back to Java BufferMgr`。
+- **pre-cache**：native 模式 `enablePreCache()` 在触达任何后端之前直接 return（`BufferMgr.java:480-484`，注释 `pre-cache remains Java-side (S4)`）⇒ 不开线程、不产生 downcall。Java 侧本来也只为"远程 `BufferFileAdapter` 源"起线程（`JavaBufferMgr.startPreCacheIfNeeded()`）。
+- **恢复快照（MVP-REVIEW Q4）**：native 模式改为**干净 no-op**。`takeRecoverySnapshot` 打一条固定 INFO 后 `return false`，**删掉旧代码里的两条 `throw`**（它们会周期性冒到 `DBHandle.takeRecoverySnapshot` 的调用方）；`canRecover(BufferFileManager)` 在 native 模式直接 `false`（不再去盘上打开版本文件探测 Java 恢复文件）→ **DA34 已推翻此做法（真实回归缺陷），改为始终委派 `JavaBufferMgr.canRecover(bfMgr)` 只看磁盘**；`clearRecoveryFiles()` 不删也不改写既有 `.grf`。Java 侧照旧真写快照（`RecoveryMgr`），所以"no-op"是**显式实现的差异**，不是"Java 本来就不快照"的巧合。
+- **游离 cache 文件**：native 模式不构造 `JavaBufferMgr` ⇒ 不产生 `ghidra*.cache`；java 模式照旧产生、dispose 时清理。两种模式都要证明，缺一不可。
+- **不改 Rust**：四条路径都能在 Java 门面层用"不回退 / 不下行"证明，内核无需新增查询。
+
+### 门禁证据（全部实测）
+
+| 门 | 命令 | 结果 |
+| --- | --- | --- |
+| 一致性不变式 | `verify-native-consistency.ps1` | `SUMMARY: 12 pass, 0 fail, 0 warn` / `RESULT: CONSISTENT`（dll=props=jar=`72ac4d90…8af3`） |
+| Rust | `cargo test --lib` | `74 passed; 0 failed` |
+| JUnit native | `-I %TEMP%\l0native.init.gradle :DB:test --tests db.buffers.BufferMgrTest` | `tests=9 failures=0`，日志含 `L0 native buffer manager ACTIVE … abi=0x10000` |
+| JUnit java | `:DB:test --tests db.buffers.LocalBufferFileTest --tests 'db.buffers.*BufferMgr*'` | `BufferMgrTest 9/9` + `LocalBufferFileTest 3/3` = 12 passed / 0 failed |
+| 四个负向证明 | `docs/programdb/tools/L0OutOfScopeTest.java`（两模式） | java 9 PASS / 0 FAIL、native 10 PASS / 0 FAIL，均 `SCOPE RESULT: PASS 0`、exit 0 |
+
+明细与逐字输出：`docs/programdb/L0-STEP4-S4-ACCEPTANCE.md`。
+
+### 教训
+
+- "不支持的路径"只打日志不算证明：必须同时给出**行为断言、固定可搜索文本、零 downcall**，否则"回退了"与"其实还在走 native"在日志上看不出差别。
+- 静态 `canRecover(BufferFileManager)` 只拿得到盘上信息、拿不到实例信息，双实现期必然有一处答不准；本轮按 Q4 选"按模式答 false"，并把取舍写进验收记录（native 开关打开 + 版本化源时实例是 Java 回退、恢复能力其实还在），~~S5 拆桥后这个 false 自动变成严格正确~~ → **DA34 判定"按模式答 false"是真实回归缺陷并推翻**：改为始终看磁盘；且 DA32 已定 S5 拆桥暂缓、`JavaBufferMgr` 长期保留，"拆桥后自动正确"的前提不成立。
+- 造 fixture 会悄悄改变被测路径：`new LocalBufferFile(new File(...), size)` 只建未写头的空文件，内核报 `Corrupt file` ⇒ 门面回退 Java。负向证明的 fixture 必须先用 `saveAs` 生成合法 GBF（驱动里的 `reopenSaved`）。
+
+---
+
+## DA31 — 缓冲文件改名必须通知 native 句柄：新增 `gn_bfile_set_path`（2026-11-27）
+
+既有项目在两开关全开时保存必然失败：`saveCompleted` 先 `renameFile`（`LocalManagedBufferFile.java:715`）再 `setReadOnly`（`:728`），而 `LocalBufferFile.renameFile`（`LocalBufferFile.java:757-777`）只在磁盘上改名，native 句柄仍持旧路径；随后的只读重开（`bfile.rs:252-288`）按旧路径打开 → `ENOENT`（中文环境 `系统找不到指定的文件。(os error 2)`），保存中止、项目静默停留旧版本。次生缺陷：旧 `set_read_only` 在重开**之前**就写 `read_only = true`，重开失败后 `delete()` 只看到 `File is read-only`（`bfile.rs:294`），把真正的 ENOENT 掩盖成 `Native delete failed … File is read-only`（`LocalBufferFile.java:1350`）。
+
+### 决定
+
+- **改 ABI，不做 Java 侧 try/catch 掩盖**：新增 `gn_bfile_set_path(gn_handle, const char *path_utf8)`（`ghidra_native_db.h:168`、`ffi_bfile.rs:418-429`），只改 `path`，不改 `read_only`/头状态。理由：改名是"文件对象的位置变了"这一事实，只有知道新名字的 Java 门面能提供；在 Java 里 catch 掉 ENOENT 只会让 native 句柄继续指向不存在的文件，问题被推迟到下一次 `get/put/delete`。
+- **不在 Rust 里做"每次打开懒解析路径"**：`get/put` 使用的是已打开的文件句柄，改名后到下次重开之间没有任何事件能触发重解析；且路径字符串无法证明"仍是我这个文件"，名字复用时会静默指向错误的文件（比 ENOENT 更危险）。显式 `set_path` + Rust 侧 `path.is_file()` 校验把语义边界钉死（不存在 → `GN_E_IO`）。
+- **失败降级而不是让保存失败**：`renameFile` 里 `setPath` 抛任何 `Throwable` 都走 `nativeFailure("renameFile", t)`（释放 native 句柄、该实例退回 Java 平面）后仍返回 `true`。数据已在新路径上，此时让保存失败是最坏结果；降级会打 WARN，可观察、可断言。
+- **修状态顺序**：`set_read_only` 只在重开成功后改 `read_only`，失败只置 `closed = true` 并返回原始错误（`bfile.rs:252-288`），`delete()` 不再被误判成只读。
+- **ABI 版本保持 `0x00010000`**（`lib.rs:25`）：纯新增入口（草案 §5：主版本才破坏兼容），Java 侧 `bindOptional`（`NativeBufferBackend.java:169`），旧 DLL 缺符号时仅该实例降级，不会让整个 native 后端失效。
+- 其它磁盘改名点已排查不需要通知：`ChangeMapFile.java:230`、`LocalManagedBufferFile.java:533-548` 属 change-map 平面、始终 Java 持有；`LocalBufferFile.java:513/1263` 是同路径只读重开。
+
+### 门禁证据（全部实测）
+
+| 门 | 命令 | 结果 |
+| --- | --- | --- |
+| 红→绿驱动 | `docs/programdb/tools/LocalBufferFileRenameTest.java`（`run <dir>`） | native 修前 `RESULT FAIL FAILURES=1`（`1-set-readonly-after-rename` → `os error 2`）、修后 `RESULT PASS FAILURES=0`（`downcalls=47`）；java 模式两轮均 PASS |
+| Rust | `cargo test --lib` | `81 passed; 0 failed`（原 74 + 新增 7） |
+| 一致性不变式 | `verify-native-consistency.ps1` | `SUMMARY: 12 pass, 0 fail, 0 warn` / `RESULT: CONSISTENT`（dll=props=jar=`b4d9df30…48f9`，`gn_bfile_* present (27 occurrences)`） |
+| JUnit native | `-I %TEMP%\l0native.init.gradle :DB:test --tests db.buffers.BufferMgrTest` | `tests=9 failures=0` |
+| JUnit java | `:DB:test --tests db.buffers.LocalBufferFileTest --tests 'db.buffers.*BufferMgr*'` | `BufferMgrTest 9/9` + `LocalBufferFileTest 3/3` = 12 passed / 0 failed |
+| 端到端 | `analyzeHeadless.bat <copy of e2e-db4\on> proj1 -process WinHelloCPP.exe -noanalysis -postScript ExportStateScript.java <out>` | `EXIT=0`、`0` 条 `os error`/`Native delete failed`、新 `db.3.gbf` 2195456 B 落盘、export 与 golden 对拍 7/7 PASS |
+
+### 教训
+
+- "句柄持有路径"与"文件可被改名"是跨语言边界的契约漏洞：Java 侧改名成功、native 侧无感知，两者各自都"正确"，组合起来才出错。凡是 Java 能在磁盘上移动、而 native 长期持有句柄的文件，改名点都必须显式通知。
+- 状态字段必须在可失败操作**之后**才更新；否则清理路径读到的是"想象中的新状态"，会把根因错误（ENOENT）替换成误导性错误（`File is read-only`），排查成本成倍上升。
+- 降级要选"数据正确"的一侧：改名已成功时，退回 Java 平面继续用新文件，优于让保存整体失败。
+
+---
+
+## DA32 — S5 重新定位：native 覆盖的是瞬态数据库，拆桥暂缓（2026-11-27）
+
+两个只读探针（临时插桩 `BufferMgr` 构造器与 `handle()` 计数，跑完完整回退）推翻了"S5 可以删 `JavaBufferMgr`"这个隐含前提：
+
+- **import 周期**：10 个实例，9 native + 1 Java。native 覆盖主程序库、各 `ProgramUserDataDB`、从 search path 导入的 3 个库程序、`BuiltInDtArchiveDB`；唯一 Java 实例是打包 `.gdt` 档案（解包到 `packed-db-cache`）。`[L0] nativeBufferMgr downcalls=11140827`，其中 ~87% 来自 3 个库程序，~88% 发生在 import 阶段。
+- **open-from-project 周期**：打开 `%TEMP%\e2e-db4\on` 的 `proj1`，3 个实例里只有 1 个 Java，而那正是程序库本身 —— `impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile path=...\proj1.rep\idata\00\~00000000.db\db.2.gbf handleCalls=0`，**程序库 native downcall = 0**；同周期 native 文件层 `downcalls=874`，证明"Java BufferMgr + native 文件层"可以共存。
+
+根因是既定边界而不是缺陷：`BufferMgr.isNativeEligible`（`BufferMgr.java:251-259`）对 `LocalManagedBufferFile` 返回 false，因为 Rust 侧没有 change-map；而工程里保存下来的程序库恰恰是 `LocalManagedBufferFile`。
+
+### 决定
+
+- **S5 不再拆桥**：`JavaBufferMgr` 保留，定位为"带 change-map 的源对象的长期实现"，不是待删的过渡代码。要真删它，前提是 Rust 侧支持 change-map/版本化，DA25/DA17 已判定那是"成本翻倍"的方向，不在 L0 范围。
+- **S5 收窄为三件事**：①默认开关策略（按真实覆盖范围开，不宣称全覆盖）；②把边界写死进文档与验收口径；③按**两种周期**分别取证（import 周期、open 周期各跑 G2-sem/G3）。
+- **验收表述修正**：不得再说"打开工程后的缓冲层已经换成 Rust"或"所有工程数据都存储在 Rust 里"。正确表述是"导入/新建周期 BufferMgr 与文件层都 native；打开已保存工程时缓冲层是 Java 回退、文件层可以是 native；版本化/change-map 源整体 Java"。
+- **P1 证据必须带周期说明**：`downcalls=11,140,827`（import）与 `downcalls=1,997`（open，且程序库 0）不是同一件事，不能混引。
+
+### 证据
+
+- `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`（两次探测的实例表、时间线、对验收口径的四条影响）。
+- 探针回退核验：`git status --short` 仅三个既有未跟踪项、`SCOPEPROBE` 计数 0、重建后 `verify-native-consistency.ps1` `RESULT: CONSISTENT`、`DB.jar` 内 `BufferMgr.class` 无 `SCOPEPROBE`。
+
+### 教训
+
+- "门面 + 回退"这种设计很容易在门禁上看起来全绿：native 计数很大、比对也一致，但被回退的那条路径从未被计量。**验收必须按"哪一类源对象、在哪个周期"分层统计**，否则大数字会掩盖零覆盖。
+- 覆盖范围问题一旦暴露，要先判断它是缺陷还是边界。这里是边界（缺 change-map），所以正确动作是改文档与计划，而不是硬删 Java 实现去追指标。
+
+---
+
+## DA33 — 步骤 5 MVP 验收完成：功能面通过（含 2 项带条件），性能门禁 G6 FAIL（2026-11-27）
+
+按 `mvp-plan.md` 步骤 5 执行全门禁实测，逐门判定写入 `docs/programdb/MVP-ACCEPTANCE.md`，性能归因写入 `docs/programdb/PERF-ATTRIBUTION.md`。**产品代码零改动**，只做测量与文档。
+
+### 判定
+
+| 门禁 | 判定 | 关键数字 |
+|---|---|---|
+| G0 编解码 | ✅ | `cargo test --lib` 81 passed / 0 failed |
+| G1 `:DB` 自身测试 | ✅ | 两模式同集：19 suites / 320 tests / 0 fail / 0 err（native 侧 `mgrActive=16`、`downcalls=206291`、`build-id mismatch=0`） |
+| G2-sem 双向往返 | ✅ | import 与 open 两周期各 7/7 与 8/8 PASS（含 decompiled C 段，四份导出字节相同 629,646 B） |
+| G2-byte 逐字节 | ⛔ 废弃 | Java 自身两次运行差 27,387 字节（DA27） |
+| G3 语料 | ⚠️ 通过但当时覆盖不足 | 当时语料仅 1 个（WinHelloCPP x86-32，110 KB）；ARM / 大型 / 跨版本工程无可用样本 —— 记为验证债。**DA47 已归档 715 MB 大语料（528 MB / 175 MB / 12 MB 三档 + Candidate/Golden 配对），大型已补齐；仅跨架构与旧版本仍缺** |
+| G4 上层测试 | ⚠️ PASS-with-waiver（**已被 DA34 推翻并修复**） | 1639 用例：基线 9 失败、native 13 失败，**new failures = 4**，全部是 `db.RecoveryDBTest`，失败点为首条 `assertTrue(dbItem.canRecover())`，当时判为 Q4 关闭恢复的**预期后果**；DA34 判定为**真实缺陷**（静态探测按模式而非磁盘）并修复，最终 `NEW_FAILURES=0`（FileSystem 17/0、DB 320/0） |
+| G5 端到端 + 杀进程 | ✅ | 5 个杀点（首次分析中、重分析中、首次保存撕裂、presave 窗口、rename 提交窗口）+ open 周期全部"重开可用、最后保存状态完整、无静默坏数据" |
+| G6 性能 | ❌ **FAIL** | 当时：OFF 42.7 s vs ON 80.8 s = **+89%**；11.48 M downcall / 2.87 M 次取放 ≈ 13.3 µs/操作。**该 +89% 是带 JFR 的旧口径**；干净基线 +76%（71.5 s / +30.9 s），两轮 D2-b 后 **+38.5%（+16.2 s）**，见 DA36 |
+| G7 双断言 | ✅ | P1 downcalls 非零 + ACTIVE 行；P2 两层扰动均使导出变化（bfile 层 sections 1/7、bmgr 层导出中止） |
+
+### 决定
+
+- MVP 判定为"**功能可用、性能不达标**"，不把 L0 表述为性能改进；`mvp-plan.md` 步骤 5 标记完成但保留 G6 与 G3 两项未闭合。
+- 两项需用户拍板（`MVP-ACCEPTANCE.md` §8）：**D1** 恢复快照在 native 模式下是接受关闭（D1-a）还是重写为"经门面读 native 缓冲写 `RecoveryFile`"（D1-b）；**D2** G6 是降级为只记录（D2-a）、先做廉价优化（D2-b）、还是直接投入批量/零拷贝 ABI（D2-c）。
+- 协调者建议 D1-b + D2-b：先补回能力，再做一轮确定收益的优化，然后带真实数字进 L1。
+
+### 证据
+
+- `docs/programdb/MVP-ACCEPTANCE.md`（G0–G7 逐门表 + §2.1 G1 实测 + §3.1/3.2 G4 实测与 4 个失败的性质 + §4.1 G3 语料局限 + §8 决策项）、`docs/programdb/PERF-ATTRIBUTION.md`。
+- 脚本与原始数据：`%TEMP%\g4\{db-g1-drive.ps1,g4-native2.ps1,db-*.log,run-native2.log,xml-*}`、`%TEMP%\perf5*`、`%TEMP%\e2e-db4`。
+
+### 教训
+
+- 门禁必须用**能证伪的形态**：G4 第一次"new failures=0"是假的——native 那轮因为 DLL 被并发测试 JVM 占用而在 `copyNativeToModule` 就失败，测试根本没跑，脚本却复用了基线 XML。**判 native 是否真跑过，要看 ACTIVE/downcall 标记数，而不是看测试报告是否全绿。**
+- 性能退化不会自己消失：~~+89%~~ 里只有一部分是"FFM 必然开销"，其余是每调用新建 4 KB arena、varargs 调用、Rust 侧重复克隆与两次全局锁、以及每个 get/release 都多问一次 `getBufferSize`。**"换成 Rust 会更快"是必须被测量而不是被假设的命题。**（口径注：+89% 是带 JFR 的一跑；干净基线 +76%，两轮 D2-b 后 +38.5%，见 DA36。DA42 进一步把剩余开销 98.9% 归因到 4 KB 冷拷贝 1,805 ns + 每次调用固定成本 1.26 µs。）
+- 语料单一会让 G3 显得比实际更强：一个 110 KB 的 32 位 PE 通过 8/8，不能推出 ARM、大型工程、跨版本工程也通过。（**DA47 已补：大型语料已归档 715 MB 三档 + 一对 Candidate/Golden；跨架构与旧版本仍是缺口**。）
+
+---
+
+## DA34 — `canRecover` 静态探测必须看磁盘，不能看模式（2026-11-27）
+
+### 背景
+
+DA33 把 G4 的 4 个 new failure（`db.RecoveryDBTest`）当成"Q4 关闭恢复的预期后果"记为 PASS-with-waiver。用户否掉了这个口径：不改测试、也不豁免——这是 `BufferMgr.canRecover` 的实现缺陷。
+
+### 缺陷
+
+`Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java:1383-1390` 原本是
+
+```java
+public static boolean canRecover(BufferFileManager bfMgr) {
+    if (isNativeRequested() && NativeBufferMgrBackend.tryLoad() != null) {
+        // MVP-REVIEW Q4: the mode as a whole has no recovery snapshots ...
+        return false;
+    }
+    return JavaBufferMgr.canRecover(bfMgr);
+}
+```
+
+即**按进程模式**判，并且注释明说 never inspects the files。但测试里真正干活的是 Java 回退实例（源是 `LocalManagedBufferFile`，`isNativeEligible` 判它不可 native，日志有 `WARN … falls back to Java BufferMgr`），它的 `takeRecoverySnapshot` 确实返回 true、快照确实在磁盘上 → 静态探测把"磁盘上有可恢复快照"谎报成 false，4 个用例在首条断言 `assertTrue(dbItem.canRecover())` 失败。
+
+根因是**把 Q4 的范围搞错了**：Q4 约束的是"**native 实例**不写快照"，被实现成"native 模式下整个进程不认恢复文件"。
+
+### 决定
+
+1. 静态探测 `canRecover(bfMgr)` **永远**委派给真实磁盘检查 `JavaBufferMgr.canRecover(bfMgr)`（它只调 `RecoveryMgr.canRecover(bf)`，无实例状态）。
+2. Q4 对 **native 实例**的约束不变：`takeRecoverySnapshot` 仍是干净 no-op 返回 false（`BufferMgr.java:1311-1324`）、`recover` 对 native 实例仍抛 `IllegalStateException`（`:1369-1377`）。
+3. 全 native 工程报 false 的正确理由是"磁盘上根本没有快照文件"，不是探测撒谎。
+4. `Mvp-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步改写，G4 记"发现 1 个真实缺陷并修复"，最终以"修复后 0 new failures"判定。
+
+### 证据
+
+- 修复后 `:FileSystem:cleanTest :FileSystem:test`（native 开关打开）→ 6 测试类 / **17 tests / 0 fail / 0 err**，其中 `db.RecoveryDBTest` `tests="4" failures="0" errors="0"`（原为 4 失败）。
+- `:DB:test`（native 开）→ 19 suites / **320 tests / 0 fail / 0 err**，与 DA33 G1 基线同集，未退化。
+- 一致性 `verify-native-consistency.ps1` → `RESULT: CONSISTENT`。
+
+### 教训
+
+- **"取舍"和"缺陷"必须靠预期行为来分界，不能靠自己写的实现来倒推**：Q4 的豁免范围是收窄的（某个实例类别不写快照），实现却把它放大成全局门，然后在文档里把由此产生的失败写成"预期后果"。验收写"PASS-with-waiver"之前，必须问一句"用户当时批准的到底是哪一条"。
+- 静态方法里的 `isNativeRequested() && tryLoad() != null` 这类**进程级开关**一旦被塞进"该看磁盘"的判定，就会产生模式相关而数据无关的错误答案；凡是查询**持久状态**的 API，都必须以磁盘/数据为准。
+
+- DA34：已落地（`BufferMgr.canRecover` 改为始终委派磁盘检查；`:FileSystem:test` 17/0、`:DB:test` 320/0、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
+
+---
+
+## DA35 — 并发缺陷：门面 native 分支必须复刻 Java 锁序，Rust 端并发要排队不能报错（2026-11-27）
+
+### 背景
+
+用户（m11285）指出两处并发设计问题，要求核实。核实结论：**两条都真实**，且 G1–G5 全部漏检（320 个 JUnit 用例与 headless 的 11.46M 次 downcall 全在单线程上跑）。
+
+### 缺陷
+
+1. **F1【高】`BufferMgr.releaseBuffer` native 分支无锁、且共用实例级 `ioPlane`**：`BufferMgr.java:702-733` 修复前 `try { … planeOf(buf) … nativeMgr.releaseBuffer(…) }` 整个在锁外；而 `JavaBufferMgr.releaseDirtyBuffer`（`:1104`）锁 `snapshotLock`→`this`、`releaseCleanBuffer`（`:1088`）锁 `this`，`BufferMgr.getBuffer`（`:641`）与 `createBuffer`（`:672-695`）都在锁内用同一块 `ioPlane`（`:101`、`plane()` `:381-386`、`planeOf()` `:388-398`）。后果：并发 `release`/`get` 互相覆盖 4 KB 平面 → **静默写坏数据**；或两次调用同进 Rust → 触发 F3 → 门面 `handleNativeCorruption`（`:726-728`）→ `:450-462` 无条件置 `corruptedState=true` → 瞬时错误永久毒化。
+2. **F3【中】Rust 端把并发变失败**：`ffi_bmgr.rs:146-160` `take_bm` 在 `slot.taken` 时返回 `"handle is in use"`/`GN_E_ILLEGAL_STATE(-7)`，且调用期间把 `Bm` 移出句柄表；`ffi_bfile.rs:179` `take_file` 同款（21 个 `gn_bfile_*` 全受影响）。与 `docs/programdb/design/l0-abi-draft.md:227` 冻结约定「同一个句柄允许跨线程调用……Rust 内部对每个句柄加一把 Mutex」直接冲突。
+
+### 决定
+
+1. **Java 门面 native 分支复刻 Java 锁序**：`releaseBuffer` 按脏/净分派，脏缓冲 `synchronized(snapshotLock){synchronized(this){…}}`、净缓冲 `synchronized(this){…}`，原 body 抽成 `releaseNativeBuffer(DataBuffer,boolean)`，`ioPlane` 写入整体落在临界区内；外层 `handleNativeCorruption(e, "BufferMgr buffer release failed")` 文本逐字保留。原则固定为 **Java 锁在外、Rust 锁在内**（`l0-abi-draft.md:227`）。
+2. **Rust 端每句柄一把 `Arc<Mutex<_>>` 排队**：`Slot { gen, bm: Option<Arc<Mutex<Bm>>>, closed }` + `lookup_cell`（锁表→验 gen→`Arc::clone`→**放表锁**）+ `with_bm`（`lock_bm` poison 恢复 → `is_disposed()` 复查 → body）；删除 `take_bm`/`put_bm`。锁序固定 `global table mutex → gen → Arc::clone → 释放表锁 → per-handle mutex → body`（跨句柄不串行、无反转）。`ffi_bfile.rs` 同形状（`with_bf`），删除 `take_file`/`put_file`/`with_file`。错误码：`closed()`→`GN_E_CLOSED`、`bad_handle()`→`GN_E_BAD_HANDLE(-100)`。C ABI、`include/ghidra_native_db.h`、`GN_ABI_VERSION` 均未改动。
+3. **新增并发回归门禁 G8**（此前不存在）：`docs/programdb/tools/BufferMgrConcurrencyTest.java`，必须双模式 `CONC RESULT: PASS 0`。
+4. 该修复进入 L0 验收前置条件：**G1/G4/G2-sem/G3/双模式对拍/一致性必须在修复后的最终产物上重新取证**。
+
+### 证据
+
+- 最终产物三处一致：DLL 375,808 B sha256 `9AF5B87FBE8CDA93517852BA0A9C31277EDB0C22767C172C7E9C04DE8122C8C7` = `ghidra_native_build.properties` = `DB.jar` 内嵌；`verify-native-consistency.ps1` → `SUMMARY: 12 pass, 0 fail, 1 warn`、`RESULT: CONSISTENT`。
+- **红证明**（HEAD 版 `BufferMgr.class` 前置 + 修复后 DLL，native）：`3.clean contentMismatch=1`、`4.dirty contentMismatch=1`、`5.create created=120 contentMismatch=10852`、`6.health finalMismatch=141`（144 个缓冲里 141 个内容错）、`CONC RESULT: FAIL 4`、exit 1、**`corrupted=false`**（静默损坏、无异常）。Rust 侧红：旧 `take_bm`/`put_bm` 下三条测试全 FAIL `rc=-7 msg="handle is in use"`；旧 `take_file`/`put_file` 下两条 FAIL 同 payload。
+- **绿**：native `6/6 PASS`、`CONC RESULT: PASS 0`、`downcalls=98682`、`corrupted=false lockCount=0 finalMismatch=0`；java 模式 `CONC RESULT: PASS 0`。
+- `cargo test --lib` → **86 passed, 0 failed**（81 基线 → bmgr 84 → bfile 86）；`cargo build --release` exit 0。
+- `BufferMgrDualModeTest`：java `passes=22 fails=0 skips=4`、native `passes=23 fails=0 skips=3`，均 `DUAL RESULT: PASS 0`。
+- **G1**（`:DB:cleanTest :DB:test`，最终 DLL）：19 suites / **320 tests / 0 fail / 0 err / 0 skip**，wall 466 s。
+- **G4**（三模块 `cleanTest`+`test --continue`，最终 DLL）：1639 tests / 9 fail / 0 err / 21 skip，与基线 **`NEW_FAILURES=0`**；FileSystem **17/0**（`RecoveryDBTest` 4/4，印证 DA34）；既有 9 个失败两侧相同（`BytesTracePcodeEmulatorTest`×5、`DBTraceReferenceManagerTest`×1、`ParserTest`×2、`SleighPreprocessorTest`×1）。native 参与确证：`mgrActive=47 bufActive=16 buildIdMismatch=0`、`nativeBufferMgr downcalls=15834586`；wall 1456 s。
+- **G2-sem / G3**（`%TEMP%\e2e-db5`，on/off/jread 三轮 EXIT 全 0）：两侧均 `RESULT: PASS` / `SECTIONS: 8/8` / `FIRST_DIFFS: none`；三份 `state.json` 均 629,646 B；on 侧 `[L0] nativeBufferMgr downcalls=11462692`、`[L0] nativeBuffers downcalls=11933`，off/jread 侧 native 标记 0，唯一 ERROR 为既有噪声 `WEVTResourceDataType.java:148`，无 `unexpected version`。
+- 明细：`docs/programdb/L0-STEP4-CONCURRENCY.md`、`docs/programdb/design/l0-bmgr-concurrency-rust.md`、`docs/programdb/design/l0-bfile-concurrency-rust.md`。
+
+### 教训
+
+- **门面 + 回退最容易"全绿但零并发覆盖"**：单线程 320 用例 + 11.46M 次 downcall 全绿，掩盖了无锁共用平面。验收必须显式问"这个面有没有并发语义"，并为它写多线程门禁（本次补 G8）。
+- **跨语言锁序必须写死并可执行验证**：`l0-abi-draft.md:227` 早已写对，实现却用"取出-放回"的取巧形状；冻结的 ABI 约定需要可执行测试来兜底。
+- **红证明不可省**：只有"旧代码下测试真的失败、且失败形态与用户描述一致"（`corrupted=false` + 141/144 内容错）才证明修的不是别的东西。
+
+### 残余风险
+
+1. `ffi_bfile` close 竞态的错误码漂移：`BufferFile` 无 `is_closed()`，已入队、`gn_bfile_close` 先赢的调用拿到 `GN_E_IO(-1)`/`"File is closed"` 而非 `GN_E_CLOSED(-3)`（彻底修需 `Slot` 加 `Arc<AtomicBool>`）。
+2. `gen` 为 `u32`，同一 slot 插入 2^32 次后回绕才可能误认（实际不可达）。
+3. 并发门禁目前只覆盖 BufferMgr/bfile 的取放路径；`save`/`saveAs` 与并行分析的并发模型仍无压力测试。
+
+---
+
+## DA36 — D2-b 两轮优化的结果与判定：G6 仍 FAIL，微优化已到收益递减（2026-11-27）
+
+### 背景
+
+DA33 判定 G6 FAIL（+89%，数值含 JFR 放大）。用户选 D2-b：先做一轮廉价优化再复测（计划 `docs/programdb/design/l0-perf-opt-plan.md`）。
+
+### 结果（同一机器、同一工作负载：WinHelloCPP.exe 导入 + 全量分析）
+
+| 阶段 | ON 均值 | OFF 均值 | 净增 | downcalls | µs/downcall |
+|---|---|---|---|---|---|
+| 优化前干净基线 | 71.5 s | 40.6 s | +30.9 s（+76%） | 11,451,624 | 2.70 |
+| 第一轮 O1+O2+O3（Java，`372dd2f75c`） | 59.0 s | 40.6 s | +18.4 s（+45%） | ~5,718,000 | 3.22 |
+| 第二轮 O4+O5（Rust，本提交） | 58.37 s | 42.15 s | **+16.2 s（+38.5%）** | ~5,717,000 | **2.84** |
+
+- 两轮合计：开销 **−40%**、downcall **−50.1%**、每次 downcall **−12%**；仍未达 G6 的 ≤+5%，也未达本轮 ≤+25% 的中间目标。
+- 第一轮：精确 `invokeExact` 绑定（12–14 ns vs 138–195 ns）、`ThreadLocal` 复用 Arena/平面（每次操作 4 次分配→0）、`bufferSize` 缓存（每取放 4→2 次 downcall）。
+- 第二轮：`release` 不再 `to_vec()`（借用调用方平面）、`copy_buffer_into`/`create_buffer_into` 直接一次拷进调用方平面、平面池（稳态零分配）、`HANDLES` 改 `RwLock<Table{slots}>`（每次 downcall 只取共享读锁，写锁只在 insert/close/dispose，锁序不变）。
+- 实测（一次性插桩后已移除）：`get=2,856,194 release=2,857,686 cache_writes=665 cache_reads=2,856,378`；Rust 侧查表+锁 **161 ns**、额外 4 KB 拷贝 **61 ns** ⇒ 句柄/锁/拷贝已远小于实测 2.84 µs/downcall。剩余成本在 Java 胶水 + FFI 边界 + `.gbf` 缓存读路径 syscall（每次 get 都从 `.gbf` 读回被污染的缓存节点）。
+
+### 决定
+
+1. **G6 判定保持 FAIL**，`MVP-ACCEPTANCE.md` 按新数字更新（+38.5%），不再以"优化中"占位。
+2. 停止对 Rust 句柄/拷贝的微优化（收益递减，已用证据证明）。
+3. 决策权交用户，三条路：**D2-c** 批量/零拷贝 ABI（架构级，降 downcall 一个量级）；`.gbf` 缓存文件 I/O 缓冲（中等成本，不动 ABI）；或接受现状并把 G6 降级为"只记录不作门禁"。
+4. 两轮优化本身**保留**（无功能回归：导出 629,646 B / `FA9721542076F70C…` 与优化前逐字节相同，G2-sem/G3 8/8、`CONC`/`DUAL` 双模式 PASS、cargo 88 passed）。
+
+### 教训
+
+- **性能数字必须标注测量条件**：带 JFR 的一跑把 +76% 报成了 +89%，差 13 个百分点；干净基线要单独测。
+- **downcall 次数减半 ≠ 时间减半**：要按"每次调用成本"和"调用构成"两层看，否则会误判下一步该优化哪里。
+- 先量"操作构成"（get/release/cache 读写）再决定优化方向，比按代码直觉猜快得多——本轮正是靠这条把方向从"Rust 锁"纠正到"缓存文件 I/O"。
+
+### 状态
+
+- 已落地：两轮优化已提交；`docs/programdb/PERF-OPT-RESULT.md` 为结果正文；计划文档 `l0-perf-opt-plan.md` 已回填第一轮数字。
+- 未闭合：G6（等用户选 D2-c / 降级 / 推到 L1；`.gbf` 缓存 I/O 缓冲已由 DA37 否决）、G3 语料债。
+
+---
+
+## DA37 — `.gbf` 缓存读回不是 native 独有开销：G6 的 ≤+5% 靠缓存行为不可达（2026-11-27）
+
+### 背景
+
+DA36 把剩余 +16.2 s 归因到"每次 get 都从 `.gbf` 读回被污染的缓存节点"（`cache_reads=2,856,378` vs `cache_writes=665`）。用户要求先确认这是不是 native 独有的问题再决定是否继续：一、Java 自己有多少次 cache miss？二、≤5% 是否可能？
+
+### 对照测量（两侧同一计数器语义，同工作负载，每格 2 样本、交错、丢弃预热）
+
+| 模式 / 缓存 | 墙钟 (s) | get | 内存命中 | miss = 缓存文件读 | 缓存文件写 | 单次读成本 |
+|---|---|---|---|---|---|---|
+| Java 4 MiB（默认） | 34.83 / 34.72 | 3,250,589 | 3,245,747 | **3,975** | 1,631 | 26.1–26.7 µs |
+| native 4 MiB（默认） | 49.99 / 49.75 | 2,772,023 | 2,772,129 | **27** | 634 | 24.9–27.4 µs |
+| Java 64 MiB | 34.44 / 34.50 | 3,244,499 | 3,243,632 | **0** | 1,155 | — |
+| native 64 MiB | 48.11 / 48.27 | 2,776,068 | 2,776,201 | **0** | 155 | — |
+
+- 计数器是两侧同一组代码点：`getBuffer`/`releaseBuffer` 入口、`loadCachedNode` 入口/命中/未命中、`unloadCachedNode` 的两处 `cacheFile.put`、源读点。Java 的 miss 由 `load_calls − hits` 导出（3,249,722 − 3,245,747 = 3,975，与直接计数一致）。
+- native 的 27 次是**native 管理器自身**计数；同一 native 运行里还有一个 Java 回退管理器（DA32 的 import/open 周期分层：get=536,799、misses=3,945、37.8–38.4 µs/读），不计入上表。
+- 单次读成本三种测法：native `Instant` 累加 24.9–27.4 µs；Java `System.nanoTime` 累加 26.1–26.7 µs；强制未命中（`-Dcmstat.cache.size=65536`，4 个缓冲）native 11.6 µs / Java 17.6 µs ⇒ 取 **12–27 µs/读** 为带宽。
+- 大缓存 A/B：Java −0.31 s（与 3,975 × 26 µs ≈ 0.10 s 同量级），native −1.68 s 但 27 次读最多解释 0.7 ms ⇒ 属跑序/状态噪声。
+
+### 判定
+
+1. **`cache_reads=2,856,378` 是插桩错误**：该值与同一次运行的 `get=2,856,194` 几乎相同，说明计数器装在每-get 路径而非 `cf.get_buffer`；正确插桩后同一位置是 **27 次/运行**。
+2. **缓存读回不是 native 独有开销**：两侧命中率都极高（native 99.999%、Java 99.88%），native 读缓存文件比 Java **少 147 倍**（0.67–0.74 ms vs 103–106 ms）。
+3. **账**：`savable = (27 − 3975) × ~25 µs = −98.7 ms ≈ −0.10 s`（负值）。即使把 1.68 s 的 A/B 差值全部计入缓存行为，native 仍 +13.4 s（+38.6%），约为 +2.1 s 门槛的 6 倍。**`≤+5%` 靠缓存行为不可达。**
+4. **剩余成本重新定位**：约 5.54 M 次 native `get`+`release`/运行 ≈ 2.5 µs/次，是每次 downcall 的固定开销（Java 胶水 + FFI 边界 + 句柄表/`Arc<Mutex>` 编排），不是 I/O。
+5. **`.gbf` 缓存 I/O 缓冲方案否决**（DA36 的第 2 条路）；只剩 **D2-c** 批量/零拷贝 ABI 有量级收益，或把 G6 推到 L1 / 降级为只记录。
+
+### 教训
+
+- **插桩必须先自证**：计数器读数与某个已知总量（这里是 `get`）几乎相等，就是放错位置的典型信号；这类错误会把优化方向整体带偏（本轮曾据此写了"每次 get 都读回"的结论）。
+- **"native 慢"不等于"native 多做了同一件事"**：必须先量两侧同一语义的次数，再比时间；次数相同而时间不同才是编排/边界问题。
+- **A/B 的差值要能用量级解释**：27 次读解释不了 1.68 s，就得当噪声处理，不能当证据。
+
+### 状态
+
+- 已落地：结论回写 `MVP-ACCEPTANCE.md` §6、`PERF-OPT-RESULT.md` §4/§5（划掉原 `cache_reads` 结论）；探针全部回退（`git diff` 空、`grep CMSTAT` 无命中），重建 DLL `304ac7a8…` 一致性 `CONSISTENT`（12 pass / 0 fail / 0 warn）。
+- 未闭合：G6（等用户在 D2-c / 降级 / 推到 L1 之间选）、G3 语料债。
+
+---
+
+## DA38 — JMH 空 downcall 下限：FFI 边界仅 ~20 ns，2.71 µs 是 native 侧真实工作（2026-11-27）
+
+### 背景
+
+DA37 判定 `≤+5%` 靠缓存行为不可达，剩余成本"是每次 downcall 的固定开销（Java 胶水 + FFI 边界 + 句柄表）"。用户要求做**限时 1 天的测底实验**：用同样签名写空 downcall，在 JMH 里对比"现状写法"与"`critical(true)` + 直接传 `byte[]` 堆段（不建 Arena、不拷贝）"，回答 (1) 2.5 µs 里有多少是自己代码能去掉的、(2) 理论下限是多少；若下限 > 0.38 µs 则 G6 盖棺定论。结果只用于决策，不用于继续在 L0 优化。
+
+### 结果（JMH 1.37 / JDK 25 / 1 fork / warmup 3×2 s / measure 5×2 s / AverageTime / ns；中位）
+
+| 变式 | 中位 ns/op | ×5.54M |
+|---|---|---|
+| F 空 Java 方法（编排下限） | 1.0 | 0.006 s |
+| H critical + 预绑定 native 平面 | 17.7 | 0.103 s |
+| E critical + 预绑定堆段 | 19.8 | 0.110 s |
+| **D critical + 每次 `ofArray` 堆段** | **21.3** | **0.118 s** |
+| C `invokeExact` + Arena 平面、无拷贝 | 25.2 | 0.140 s |
+| A 现状（+4 KB 拷贝 + `AtomicLong`） | 132.1 | 0.739 s |
+
+派生：`A−F=132.3 ns`（编排+跨界）、`D−F=20.25 ns`（**理论下限**）、`E−F=18.80`、`A−C=108.14 ns`（**4 KB 拷贝单独成本**）、`G−E=108.52`（critical 下拷贝同样 ≈108 ⇒ 拷贝是拷贝）、`D−E=1.45`（每次 `ofArray`）、`A−B=7.62`（`AtomicLong`，噪声内 ≈0）。
+
+### 判定
+
+1. **≤+5% 在机制层完全可达**：下限 20 ns/downcall = 0.11 s/运行，比 0.38 µs 门限低 **19 倍**；即使现状 A 也只 0.739 s。
+2. **DA37 的"固定开销"表述被修正**：FFI 边界 20 ns（0.7%）、Java 编排 132 ns（4.7%），**约 2.71 µs/downcall（≈15.0 s）是 native 侧真实工作**（handle 表 + per-handle `Mutex` + 缓存/文件 I/O）。
+3. **G6 不能以"机制不可行"盖棺**：未达标的真实原因是 native 侧工作量；预算式 = native ≤ ~0.36 µs/downcall。
+4. **L1/D2-c 的 Java 侧目标 ≤25 ns/downcall**（变式 C）；4 KB 拷贝必须去掉或下沉 native；但抹掉全部 Java 编排只回收 0.74 s / 16.2 s。
+5. **L0 处置**：G6 保持 FAIL 的事实不变，结论改为"native 侧工作量待攻"；L0 按功能达标收口，G6 随 D2-c 进 L1。
+
+### 教训
+
+- **"跨界贵"必须用空实现量**：先砍 FFI 会把方向带偏（实测 FFI 20 ns vs 拷贝 108 ns）。
+- **拷贝是拷贝**：堆段/native 段、critical 与否都 ≈108 ns，要省只能不拷（下沉 native 或共享内存）。
+- `AtomicLong` 计数不是问题（A−B ≈ 0），不必为它设计无锁方案。
+
+### 状态
+
+- 已落地：结论回写 `MVP-ACCEPTANCE.md` §6、`PERF-OPT-RESULT.md` §5、DA37 的"固定开销"表述修正；正文 `docs/programdb/FLOOR-DOWNCALL-RESULT.md`。
+- 实验性改动全部回退（`git diff` 空，临时 DLL 已删），生产产物未重建（`304ac7a8…`）。
+- 未闭合：G6（随 D2-c 进 L1 或降级）、G3 语料债。
+
+---
+
+## DA39 — L1 成本实测：记录级 ΣN=4.29M、c_allow≈468–478 ns，G6 可达但 ABI 必须"逐条 + 迭代器按页批量"
+
+日期：2026-11-27
+执行：`s-l1probe`（临时插桩 `db/**` → 跑负载 → 完整回退）；协调者复核回退证据与原始 JSON。
+方案与结果正文：`docs/programdb/design/l1-cost-estimate.md` §3 / §7。
+
+### 数字
+
+| 口径 | 导入 OFF | 导入 ON | 打开 OFF |
+|---|---|---|---|
+| ΣN_i（A–E） | 4,291,991 / 4,277,853 | 4,384,102 | 149,457 / 146,723 |
+| c_allow（N_res=D, c_buf=132.1 ns） | 478 / 479 ns | **468 ns** | 22,700 / 23,400 ns |
+| 主导项 | C 组 56.5%（iterHas 30.9% + iterCreate 17.3% + iterNext 8.3%） | 同 | 同 |
+
+C 组结构决定 ABI 形态：iterHas 1,325,481 + iterCreate 743,976 + iterNext 357,896（下界）+ iterDelete 122；平均迭代长度 0.481（绝大多数迭代器创建后 ≤1 次 next）。D 组（`ChainedBuffer`/`DBBuffer` 字节级）359k（ON）= 5.91%，是 L1 后唯一不可消除的边界流量。G 组 bufGet 5.72M（ON）。
+
+### 决定
+
+1. **L1 ABI 第一版 = 逐条记录级 + 迭代器按页批量**。逐条：点查 A 936k + 写 B 414k，`DBRecord` 扁平编码 + `invokeExact` + 无每调用 Arena；按 c_allow=478 ns 单次可宽到 ~0.4 µs（DA38 下限 25.2 ns 的 16 倍），**不采用 `critical` 激进优化**。
+2. **迭代器批量单位是"页"不是 `next`**：一次 downcall 返回 `(key[], count, hasMore)`，Java 侧缓存页，`hasNext/next` 本地命中零 downcall（C 组 2.43M → ~iterCreate 量级）。理由：平均迭代长度 0.48，next 批量无意义；hasNext 被反复调用占 ΣN 31%。
+3. **L1 范围必须显式包含 `DBBuffer` + `ChainedBuffer` 的字节通道**（D 组无法用记录级 ABI 表达）。
+4. **边界上移（`getRecords(long[])`/adapter 迁 Rust）暂不触发**：ΣN=4.29M，仅当 iterNext 修正后确认 >5M 才启动；L1 第一版后用同一探针复测再定。
+5. **G6 在 L1 可达标**：c_allow 468–478 ns >> 25.2 ns，余量 18–19×；真正的预算风险是 **G 组残余**（5.72M×132 ns = 755 ms，吃掉 36%），L1 必须彻底消除 bufGet 而不是优化它。
+
+### 教训
+
+- **插桩探针的位置比数量重要**：`bufGet` 插在 `isNative()` 分支内 ⇒ OFF 轮恒 0，直接废掉两个派生指标；`txStart` 锚点落在匿名类 ⇒ 恒 0。探针必须先在两种模式下各跑一次验证非零。
+- **迭代器插桩是最大成本**（约 300 步）：同一签名文本在文件里出现 8 次、插到 `return` 后 unreachable、插到 `if/else` 中间破坏结构。可行解 = 显式 (declLine, anchorLine) 三元组表 + 从 body end 往前找最后一条非 `return null;` 的 return 插到它之前。
+- **两次 OFF 计数差 −0.3%~−1.7% 但导出完全一致** ⇒ 差异来自分析器非确定性（`Invalid or missing function at 100e31dc`），不是负载差异；计数类门禁要允许这个量级。
+- 源码 CRLF 无 BOM，`Set-Content -Encoding utf8` 会加 BOM + 改 LF，必须 `[IO.File]::WriteAllText(path, text, UTF8Encoding($false))`。
+
+### 状态
+
+- 已落地：探针全部回退（`git diff -- Ghidra/` 空、`L1PROBE` 0 命中、`L1Probe.java` 已删、DLL `304ac7a8…` 未变）；结果写入 `l1-cost-estimate.md` §7；L1 范围审计见 `design/l1-scope-audit.md`。
+- 未闭合：`iterNext` 真实值（决定 §5 第 3 行是否触发）；G6 口径（D2-c 进 L1 / 降级 / 推到 L1）待用户裁决；G3 语料债。
+
+---
+
+## DA40 — L0 未归因开销（约 2.5 µs/call）必须先查清，L1 结论改为「有条件可行」
+
+日期：2026-11-27
+来源：用户审阅（m11955）对 §7.5 的三点修正。
+
+### 用户指出的问题
+
+1. **余量比错了对象**：§7.5 拿 c_allow≈478 ns 比空 downcall 下限 25.2 ns，但 L0 实测每次调用增量是 **2.84 µs**。FLOOR 文档说其中 2.71 µs 是「native 侧真实工作」——那是总量减已知项的**推断**，不是实测，而 FLOOR §6 自己的教训就是「必须用空实现量，不能靠推断」。
+2. **对不上账**：已测 Rust 句柄+锁+拷贝 ≈ 0.22 µs，DA37 排除缓存 I/O（native 仅 27 次读）⇒ 约 **2.5 µs 去向不明**。若它随「每次调用」走（GC、线程状态切换、每次都要执行的初始化），L1 的 4.29M 次要多花 ~12 s，远超 2.1 s 预算。
+3. **L1 漏了前提**：DA32 已证实打开工程走 `JavaBufferMgr`（change-map 源不走 native）。L1 把 B+ 树搬进 Rust 后，打开周期里 Rust 要读的 buffer 在 Java 的 BufferMgr 里 ⇒ 要么每读一个节点回调 Java（更慢），要么打开周期整个继续走 Java。**L1 第一步必须是让 native BufferMgr 支持 `LocalManagedBufferFile` 与 change-map**，否则 L1 只覆盖导入周期。
+4. **页批量收益算高**：平均每个迭代器只 next 0.48 次，创建本身就要过边界 ⇒ C 组下限≈iterCreate 744k，不是 12k。正确设计是「创建迭代器时带回第一页」。重算 A+B+E+创建≈2.26M + D 0.36M ≈ **2.6M 次**，单次预算 ≈ **0.8 µs**。
+5. 记录编解码（`DBRecord` 留 Java，put/get 都要编解码）未计入，下限实验测不到，L1 原型要单独测。
+6. ON 比 OFF 的 get 多 6.6%、has 多 4.5%（两次 OFF 间 <1%），G2-sem 已过 ⇒ 疑似分析器行为随耗时变化，记录待复测。
+
+### 决定
+
+1. **L1 开工前先做归因实验（task-3）**，必须实测、不接受推断：①Rust 导出函数入口/出口 QPC 计时按函数累加，与 Java 墙钟对账；②Java 侧分配量（预期 2.86M × 4 KB ≈ 11.7 GB）；③若仍对不上，查 Rust 每次调用的隐藏开销（`set_err`/格式化/`LazyLock`/平面池）与 GC/线程切换。产出「每次调用成本分解表」并明确回答 2.5 µs 是否随每次调用走。
+2. **§7.5 已重写**：新增「前提 0 = native BufferMgr 支持 `LocalManagedBufferFile` + change-map」，迭代器改「创建时带回第一页」，调用量改 2.6M/0.8 µs，G6 判定改 **「有条件可行，取决于第 1 步」**。
+3. **iterNext 复测（task-4）**与归因实验并行：只插 6 个 key 迭代器的 `next/previous`，拿真实值重算 ΣN 与 §5 第 3 行。
+4. 在上述两项出结果前，**不得对外声称 L1 余量充足**。
+
+### 教训
+
+- 用「总量减已知项」推单次成本，会把未归因项算进「native 真实工作」；必须用空实现/计时探针实测。
+- 比较余量时，分母必须是**同一口径的实测单次成本**，不能用理论下限。
+- 跨层迁移（L1）前必须先确认**所有周期**的边界都在同一侧，否则只优化了一个周期。
+
+### 状态
+
+- 已落地：§7.5 重写（`design/l1-cost-estimate.md`）；task-3/task-4 已建并派发。
+- 未闭合：归因实验与 iterNext 复测结果；G6 口径；G3 语料债。
+
+---
+
+## DA41 — iterNext 复测：真实值 955,463，ΣN=4,972,249（距 5M 仅 0.56%），C 组下限≈iterCreate 成立
+
+日期：2026-11-27
+执行：`s-itern2`（补插 6 个 key 迭代器的 next/previous）；协调者核验回退证据。
+
+### 数字（导入周期 native ON）
+
+| 项 | 旧（下界） | 新（真实值） |
+|---|---|---|
+| iterNext | 357,896 | **955,463** |
+| C 组 | 2,427,426（56.5%） | **3,046,361（61.27%）** |
+| 平均迭代长度 iterNext/iterCreate | 0.481 | **1.2613** |
+| iterHas/iterNext | 3.70 | **1.3954** |
+| ΣN_i(A–E) | 4,384,102 | **4,972,249** |
+| c_allow（N_res=D, c_buf=132.1 ns） | 468 ns | **412.8 ns** |
+
+C 组内部：iterHas 26.81% > iterNext 19.22% > iterCreate 15.24%。
+
+### 决定
+
+1. **§5 第 3 行不触发**：ΣN=4,972,249 < 5,000,000，余量仅 **27,751（0.56%）**。§7.4 原写「修正后可达 5.26M → 边界触发」被本测否定；但余量不足 0.6%，任何口径变化（插桩覆盖率、分析器非确定性）都会越线 ⇒ 边界上移（`getRecords(long[])`/adapter 迁 Rust）应作为**预案**保留，不作为 L1 v1 必做。
+2. **§7.5 第 2 条成立**：C 组下限≈iterCreate=757,526（创建必过一次边界），原「约 12k 次」确实算低；按「创建带回第一页」ABI，C 组 → ≈758k。
+3. **§7.5 第 3 条数值更新**：A+B+E+iterCreate=2,324,268，加 D=359,146 ⇒ **2,683,414 ≈ 2.68M 次**，单次预算 **≈0.78 µs**（原 2.6M/0.8 µs）。
+4. **ON vs OFF 差异记录**：ON 比 OFF get +6.59%、has +4.48%；两次 OFF 间 −0.77%/−0.29%。G2-sem 已过 ⇒ 语义等价，差异来自分析器路径随耗时变化。
+
+### 插桩方法教训（补充 DA39）
+
+- 12 处锚点全部成功、0 失败。4 处（LongKeyIterator/FieldKeyIterator）方法体只有一条 depth-1 `return keyIter.next();`，直接命中「最后一条非 `return null;` 的 return 之前」。
+- 其余 8 处那条 return 嵌在 `if (hasNext || hasNext()) { … return key; }` 里（depth 2），插到它之前会把探针放进 if 分支、漏掉 `throw new NoSuchElementException()` ⇒ 退化为**方法体首条语句**（每条路径恰好计一次，无 unreachable、不改结构）。
+- 结论：锚点规则应写「最后一条 **depth-1** 的 return」，而非「最后一条 return」。
+
+### 状态
+
+- 已落地：§7.5 第 3 条数值、§7.7 第 1 条标记解决。
+- 未闭合：DA40 归因实验（task-3，`s-attrib2` 进行中）；G6 口径；G3 语料债。
+- 注意：`s-itern2` 报告 `native/ghidra-native/src/db/ffi_bmgr.rs` 出现 ` M`（159+/12−，mtime 14:20:39），属 task-3 并发写范围，非本轮改动；DLL 由 `:DB:jar` 触发重建为 `e973edcc…`（gitignored 产物）。
+
+---
+
+## DA42 — 归因完成：2.5 µs 随每次调用走（98.9% 归因），L1 逐条记录级 ABI 不可行
+
+日期：2026-11-27
+执行：`s-attrib2`（Rust QPC 计时 + Java 分段计时 + 分配计数 + GC 日志）；协调者核验回退证据。
+报告原文：`%TEMP%\attrib\RESULT.md`。
+
+### 对账（run2，native ON，get 2,817,102 / release 2,818,543）
+
+| 层 | get ns/call | release ns/call | 秒/运行 |
+|---|---|---|---|
+| Rust 内部 `gn_bmgr_get_buffer` / `release_buffer` | 997.2 | 823.5 | 5.130 |
+| FFI 跳板（callGetBuffer − Rust） | 187.4 | 186.5 | 1.053 |
+| Java 胶水 | 912.4 | 1283.0 | 6.188 |
+| Java 分配 `new DataBuffer(plane.clone())` 4 KB | 1805.0 | — | 5.087 |
+| `plane()` | 49.0 | — | 0.140 |
+| BufferResult + 其它 | 122.0 | — | 0.344 |
+| 未知残差 | 51 | ~0 | 0.014 |
+| **合计（外层实测）** | **4124** | **2293** | **18.0815** |
+
+墙钟 ON 56.026 s vs OFF 37.736 s → Δ=18.290 s / 5,637,294 downcalls = **3.25 µs/call**（run1 2.79）。
+**18.0815 s 实测 vs 18.290 s 墙钟差 ⇒ 98.9% 归因完毕，残差 0.21 s。没有任何大额固定成本。**
+
+### 关键机制
+
+JMH 的 132 ns 是热缓存；现场堆 1.4 GB、**累计分配 46.2 GB**（4,545,020 个 DataBuffer / 46,196,283,155 B），4 KB 拷贝是冷内存 ⇒ Rust 内部单次 997 ns（≈4 GB/s）。**成本随调用数线性增长，大堆下更差。**
+GC 不是主因：ON 43 次 Pause 1372 ms / OFF 8 次 674.7 ms，仅占差值 3.8%。
+
+### 对 L1 的判决
+
+- 用户 m11955 的怀疑成立：2.5 µs 不随"native 独有"消失，**它随每次调用走**。L1 的 2.68M 次调用按 3.25 µs 算是 **8.7 s**（按保守 2.84 µs 算 7.6 s），超 2.1 s 预算 3.6–4.1 倍；即使只算 get+release 的 18.08 s 折算到 2.68M 次也是 4.3–5.6 s。
+- **但构成决定了 L1 的出路**：最大的单项是 `new DataBuffer(plane.clone())` 的 **1805 ns（4 KB 冷拷贝）**，这是 buffer 级 ABI 特有的；记录级调用不拷 4 KB。
+- 会跟着 L1 走的固定项：FFI 跳板 187 + Java 胶水 912 + Rust 句柄/锁 161 ≈ **1.26 µs/call**。× 2.68M = **3.38 s > 2.1 s**。
+- ⇒ **L1 v1 的「逐条记录级」ABI 不可行**；必须把边界上移到批量（`getRecords(long[])` / `hasRecords(long[])`），或把 adapter 一起迁 Rust。原「暂不触发」的判断作废。
+
+### 决定
+
+1. **L1 v1 的 ABI 改为批量记录级**：一次 downcall 处理一批 key（`getRecords(long[] keys)` 返回扁平编码的记录集、`hasRecords(long[])` 返回位图）。理由：逐条 1.26 µs 固定成本 × 2.68M = 3.38 s 超预算；批量把固定成本摊到每批。
+2. **边界上移从「预案」升为「必做」**：`Table`/`IndexTable` 加批量 API，或把 ProgramDB adapter 迁 Rust。
+3. **§7.5 第 1、3、7 条改写**：逐条 → 批量；2.68M 次 → 批次数（待 L1 原型实测）；G6 判定从「有条件可行」改为「**按逐条 ABI 不可行；按批量 ABI 待原型实测**」。
+4. **不再在 L0 继续抠**：用户 m11955 已明确「不是为了继续在 L0 优化」；L0 的 3.25 µs 已完整归因，无优化余地（4 KB 拷贝是语义必需，见 DA36）。
+
+### 教训
+
+- **JMH 热缓存结论不能外推到现场**：132 ns vs 现场 997 ns 差 7.5 倍，差在冷内存与 46 GB 累计分配。
+- **归因必须做加法对账**：18.0815 s 实测 vs 18.290 s 墙钟差，残差 0.21 s（1.1%）——这才是"没有大额固定成本"的证据，而不是逐层猜。
+- 用户 m11955 的ape七两点（余量比错对象、L1 漏 change-map 前提）均被证实；本轮又证实第三点（2.5 µs 随调用走）。
+
+### 状态
+
+- 已落地：本 DA + §7.5 改写（待）。
+- 未闭合：G6 口径（用户裁决）；G3 语料债；L1 批量 ABI 的批大小需原型实测。
+
+---
+
+## DA43 — L1 路线待两个便宜实验定标：实验1（去 4 KB 拷贝）与实验2（L1 竖切原型）
+
+日期：2026-11-27
+来源：用户 m12043。
+
+### 用户的预算倒推与两个推论
+
+- 预算：2.1 s ÷ 2.68M ≈ **0.78 µs/call**。会跟到 L1 的固定成本 1.26 µs（FFI 187 + Java 胶水 912 + Rust 句柄/锁 161），需砍掉约 **0.48 µs**。
+- 推论 A（待验）：JMH 热态同形状只要 25 ns，现场胶水 912 ns（36×）、FFI 20→187 ns（9×），两项放大倍数相近 ⇒ **问题在运行环境（46.2 GB 分配 / GC / 冷缓存），不在调用路径本身**。若 L1 去掉 4 KB 拷贝与那 46 GB 分配，1.26 µs 自己就会降下来 ⇒ **3.38 s 是上限而非定值**。
+- 推论 B（待验）：胶水压到 ~200 ns ⇒ 固定成本 187+200+161 ≈ 0.55 µs × 2.68M ≈ 1.47 s，预算内，剩 ~0.6 s 给记录编解码。
+- 若胶水仍在 ~900 ns ⇒ 胶水本身重，需先拆 `BufferMgr` 门面（`isNative` 分支、异常映射、`synchronized` 嵌套、`handle()` 检查）。
+
+### 决定：先做两个便宜实验，再定 L1 的 ABI
+
+1. **实验 1（约半天，task-5）**：L0 上去掉 `plane.clone()`（native get 直接写进可复用 DataBuffer，或 `critical` + 堆段不建 Arena 不拷贝），只看两个数：胶水/FFI 单次成本、GC 时间与分配量。目的是检验推论 A，**不是让 L0 达标**。
+2. **实验 2（约 2–3 天，task-6）**：L1 竖切原型，只迁一张热表，按 L1 形状做（`Table` 门面 + Rust B+ 树、`DBRecord` 扁平编码、迭代器创建带回首页），现场测**含记录编解码**的记录级单次成本。
+3. **判定门槛**：实验 2 单次成本 ≤ 0.78 µs ⇒ L1 走「逐条调用 + 迭代器首页带回」，**不用把边界上移到 manager 层**；> 0.78 µs ⇒ 必须批量 ABI + 边界上移。
+4. DA42 的「逐条 ABI 不可行」因此**降为上限结论**，不再作为 L1 的定论。
+
+### 状态
+
+- 已建 task-5 / task-6，待派发。
+- 未闭合：两个实验结果；G6 口径；G3 语料债。
+
+---
+
+## DA44 — 实验1 结果：46 GB 分配/GC 放大属实，胶水降到 286 ns（未到 200 ns），但固定成本 0.65 µs 仍在 2.1 s 硬预算内
+
+日期：2026-11-27
+执行：`s-exp1`（task-5），协调者核验回退证据与 G2-sem。
+
+### 实测（每格现场 run，get/release 全量）
+
+| 变体 | get avg ns | FFI=abi−rust ns | Java 胶水=mgr−abi ns | 4 KB clone ns | DataBuffer 构造/字节 | GC ON 次数/暂停 ms |
+|---|---:|---:|---:|---:|---|---:|
+| base 原始 clone | 4184.2 | 213 | 993 | 1940 | 2,825,113 / 46.27 GB | 48 / 1500.7 |
+| reuse2 identity slots | 2118.5 | 196 | 795 | 49 | 0 / 0 | 14 / 742.5 |
+| direct3 critical+heap | 1665.6 | — | 311 | 50 | 0 / 0 | 15 / 659.5 |
+| direct4 critical+heap | 1824.2 | — | 366 | 51 | 0 / 0 | 15 / 887.8 |
+| direct5 critical+heap | 1856.1 | **203** | **286** | 49 | 0 / 0 | 14 / 706.2 |
+
+两条路都试了：①每线程复用 DataBuffer（胶水 993→795，FFI 213→196）；②`critical(true)` + 堆段直接写（胶水最低 **286**，FFI **203**）。46.27 GB 分配与 GC 被完全消掉，但 native get 仍 1.8–2.1 µs——direct5 里 Rust 内部 `copy_buffer_into` 自身 **918 ns**（buffer 级 4 KB 拷贝，L1 记录级没有）。
+
+### 口径纠正（关键）
+
+实验报告写「最佳 203+286+161 = 650 ns × 2.68M = 1.74 s > 1.47 s 预算」——**1.47 s 不是硬预算**，它是 m12043 里「胶水 200 ns ⇒ 留 0.6 s 编解码」那个推算目标的中间值。**硬预算是 2.1 s**（= 0.78 µs/call × 2.68M）。
+
+- 实测固定成本 **0.65 µs < 0.78 µs** ⇒ **固定成本本身达标**。
+- 余额：0.78 − 0.65 = **0.13 µs/call × 2.68M ≈ 0.36 s** 留给记录编解码（比 m12043 推算的 0.6 s 少）。
+- 结论：**L1 逐条 ABI 仍有可能，但编解码余量很紧——这正是实验2（s-exp2 / task-6）要现场测的那个数**。
+
+### 胶水重的具体位置（reuse2 残余 795 ns）
+
+不在 `isNative` 分支 / 异常映射 / `corruptedState` 检查 / `synchronized` 本身（这些在计时窗口之外或只剩 ~177 ns）。具体是：`BufferMgr.takeReuse` 的 ThreadLocal/slot 查找、`NativeBufferMgrBackend.getBufferDirect` 的 `bufferSize(bm)` 额外 downcall + ensureOpen/参数检查、`getBufferPass` 的 ThreadLocal scratch + `MemorySegment.set/get` + out 参数读写 + `BufPass`/`BufferResult` 构造。direct 路径把这些压到 286–366 ns。
+
+### 机制
+
+JMH 热态 25 ns vs 现场 912/993 ns 的 36× 差距，主因是 46 GB 分配/GC/冷缓存；消掉分配后胶水降到 286 ns（约 11× 热态），**环境放大确实存在但不足以单独达到 200 ns 目标**。另外：naive depth 复用 DataBuffer 导致 `Corrupted BufferMgr state`，改用 identity-slot 解决——不要再用 depth accounting。
+
+### 证据
+
+- G2-sem：ON state.json 629,646 B、sha256 `FA9721542076F70C7F49BB4AF30B6ADBA137AFC36FF60CB745A40C0B8F8FFA1F`；base vs reuse2/direct3/4/5 全 8/8 PASS、decompiled 86 exact / 0 FAIL。
+- 回退：`git checkout --` 三个临时文件、删 `L0T.java`；重建 DLL sha256 `9882e74d1e4f6bad92a217c0033cb4eacba538270e33c9ee4abed696fe436312`；`verify-native-consistency.ps1` = `CONSISTENT` 12 pass/0 fail/0 warn；marker 扫描 0 命中；`git status` 只剩 `.agents/`、`bg_1.pid`、`skills-lock.json`。未提交、未改 docs。
+- 原始：`%TEMP%\exp1\RESULT.md`。
+
+### 状态
+
+- 已落地：task-5 complete；本 DA。
+- 未闭合：实验2（记录级含编解码是否 ≤0.78 µs）；G6 口径；G3 语料债。
+
+---
+
+## DA45 — 实验2（L1 竖切原型）：记录级含编解码 124–135 ns/call ≤ 0.78 µs，L1 走逐条 + 迭代器首页带回
+
+> **已被撤销（2026-12-01）：见 DA62。** 本条的实测数据保留；
+> 其“逐条定案 / 不做批量 / 不上移 manager”的架构结论不再有效。
+
+日期：2026-11-27
+执行：`s-exp2`（task-6），协调者核验隔离证据与原始数据。
+原始数据：`%TEMP%\l1proto\RESULT.md`；原型 worktree `D:\prog\github\ghidra-l1proto`，branch `l1/proto`（off `c2dfde768e`），ABI 草案在该 worktree 根 `L1PROTO-PLAN.md`。
+
+### 选表
+
+按 per-table 探针 `TBL-IMP-ON-1`（headless import WinHelloCPP.exe，native ON）：Data **111,507 / 553,755 = 20.1%**（最大）；FROM REFS 75,426、Function Parameters 64,505、Instructions 53,602、TO REFS 38,840。Data schema = `Schema(0,"Address",{LongField.INSTANCE},{"Data Type ID"})`，扁平行 = key(i64)+LongField(i64)=16 B。
+
+### 原型与实测
+
+- 原型：Rust `l1tree.rs`（`HashMap<u64,Arc<Mutex<L1Table>>>`，`L1Table{name,rows:BTreeMap<i64,Vec<u8>>}`，get/put/has/delete + 迭代器首页）+ `ffi_l1.rs`（`gn_l1_table_open/close/get/has/put/delete/iter_open/iter_next_page/ping`，全 `catch_unwind`）；Java `L1NativeBackend`（FFM downcall，开关 `-Dghidra.db.l1proto.enabled=true`、DLL `-Dghidra.db.l1proto.dll`、表 `-Dghidra.db.l1proto.table=Data`）+ `L1RecordCodec`（DBRecord 扁平编解码）+ `Table.java` 门面对 Data 表路由。
+- **记录级单次成本（含 Java DBRecord 编解码 + FFI 行拷贝）**：run2 **124 ns/call**（108,170 次，13,418,300 ns 总）、run3 **135 ns/call**（108,020 次，14,597,600 ns 总）；两次均 headless import + native ON、exit 0、wall ~50.6 s。
+- 对照：L0 Java 路径 REC-IMP-ON-1 `GET_DATA` 7,635 ns/call（526,621 次，未过滤，非 L1 结果）。
+- 固定成本（无行拷贝无编解码）：L1FIXED 52 ns/call（2M 次）、L1FIXED2 24 ns/call（5M，热态）。
+- 编解码：独立 DBRecord-codec-only 基准因临时 classpath 缺 `commons-lang3` 未跑通；但编解码已包含在 124–135 ns 端到端里，不作为阻塞项。
+
+### 决定
+
+1. **L1 定案：走「逐条记录级调用 + 迭代器创建时带回首页」，不做批量 ABI、不把边界上移到 manager 层。**
+   - 124–135 ns ≤ 0.78 µs（6–7× 余量），含编解码 ⇒ 0.36 s 编解码预算（DA44）也够。
+   - DA42 的 1.26 µs 固定成本不是硬下限——那是 L0 buffer 路径的形状（含 4 KB 拷贝/46 GB 分配），L1 记录级不走那条路。
+2. **如果以后要加批量 ABI，从 64 条/批起步（~8 µs/批目标）再测，不作为前置条件。**
+3. **原型 BTreeMap 只是 B+树形状的引擎**，生产可用正式 B+树替换而不改 ABI；ABI 草案见 worktree `L1PROTO-PLAN.md`。
+4. 门槛数值与 G6 最终口径**已由 DA46 裁决**（用户 m12096）：L0 G6 记 FAIL 已知不再修、生产默认关闭、L0 功能达标收口；G6 原样迁 L1 作硬门禁（≤+5% ⇒ ≤+2.1 s，导入与打开双周期）。本 DA 只锁定 **ABI 形状**（DA45 进一步实测确认逐条 + 迭代器首页带回，不做批量），不宣布 L1 完成。
+
+### 隔离证据
+
+- 主工作树 `D:\prog\github\ghidra` 在 `9af5800ff8`，`git status --short` 只剩 `.agents/`、`bg_1.pid`、`skills-lock.json`；无提交、无 docs 改动。
+- 原型的 11 个改动文件全在 worktree `D:\prog\github\ghidra-l1proto`（branch `l1/proto`），flag-gated（不带 `-Dghidra.db.l1proto.enabled=true` 自动回退 L0），DLL 只落在 worktree build 目录。
+- task-6 / task-5 均 completed；两个实验结果齐全。
+
+### 状态
+
+- 已落地：task-6 complete；本 DA。
+- 未闭合：原型分支是否合并/保留/删除（待用户裁决）；G6 口径；G3 语料债；正式 B+树实现与全表迁移属 L1 实施范围，尚未开始。
+
+---
+
+## DA46 — L0 收口裁决（用户 m12096）：G6 FAIL 已知不再修、native 默认关闭、L0 功能达标；G6 硬门禁原样迁 L1
+
+日期：2026-11-27
+来源：用户 m12096。
+
+### 用户裁决（逐条）
+
+1. **ABI 形状定案**：L1 走逐条记录级 + 迭代器创建带回首页（DA45）。
+2. **L0 G6 记为 FAIL，已知、不再修**。结论写成「buffer 级过边界的形状注定是负收益，+38.5%」。
+3. **生产环境 native 开关默认关闭**（已核实：`ghidra.db.nativeBuffers.enabled` 在 `NativeBufferBackend.java:65`、`:373-375` 与 `ghidra.db.nativeBufferMgr.enabled` 在 `NativeBufferMgrBackend.java:78`、`:483` 与 `BufferMgr.java:56` 均默认 false）。
+4. **L0 按功能达标收口**（G0/G1/G2-sem/G3/G4/G5/G7/G8 全部有证据通过）。
+5. **L1 的 G6 原样迁过来作为硬门禁**：同一配方（无 JFR 交替跑），端到端墙钟 ≤+5%（基线 42.7 s ⇒ ≤+2.1 s），**导入和打开两个周期都要测**，任一超 2.1 s ⇒ FAIL。
+6. 用户问 G3 建议，协调者给出四批性价比方案；用户 m12107「ok」批准第 1 批（只读盘点），已派 s-g3inv / task-7。
+
+### 决定与落地
+
+- `docs/programdb/MVP-ACCEPTANCE.md`：头部结论改为「功能达标、G6 FAIL 已知不再修、默认关闭、L0 功能达标收口」；G6 行改为「FAIL 已知不再修 + buffer 级过边界注定负收益 +38.5%」；新增 §9「L1 的 G6 硬门禁」（指标/门槛/周期/配方/判定/依据，注明分母 2.68M 与 L0 的 5.54M 不可混用）。提交 `40dd5e6643`。
+- G3 盘点（task-7）进行中：只读列 `GhidraDocs\GhidraClass\ExerciseFiles\`、构建产物、残留工程，按四类风险标注，产出 `%TEMP%\g3-inventory\INVENTORY.md`。
+
+### 教训
+
+- L0 的失败不是实现质量问题，是**边界层级选错**：buffer 级每 4 KB 一次 downcall，形状注定负收益；L1 把边界上移到记录级后，单次成本从 7,635 ns（L0 Java 路径）降到 124–135 ns（含编解码）。
+- 性能门禁必须写清分母口径（L0 5.54M buffer 调用 vs L1 2.68M 记录调用），否则数字不可比。
+
+### 状态
+
+- 已落地：task-5/task-6 completed；DA45（L1 ABI 定案）；L0 收口（`40dd5e6643`）；task-7 派发。
+- 未闭合：G3 盘点结果；G3 第 2–4 批；原型分支 `l1/proto` 去留；L1 实施（正式 B+树、全表迁移、迭代器路由）未开始。
+
+---
+
+## DA47 — G3 第1批盘点：本地已有大语料可用，跨架构/旧版本仍是缺口
+
+日期：2026-11-27
+执行：`s-g3inv`（task-7，只读），原始数据 `%TEMP%\g3-inventory\INVENTORY.md`（附 `g3-project-rows.tsv`、`g3-build-rows.tsv`）。
+
+### 发现
+
+- ExerciseFiles：46 文件 / 371,285 B；16 个 ELF64 LE x86-64、3 个 PE32 x86、27 个源码/文本；最大仅 110,592 B ⇒ **不能覆盖 >10 MB 多 block**。
+- 构建产物：`DB.jar` 362,004 B、`DB-test.jar` 127,122 B、`ghidra_native.dll` 374,272 B（PE32+ x86-64、`machine=0x8664`、`magic=0x020B`）。
+- 工程残留：仓库内 22 匹配 / 2,598,843 B；`%TEMP%` 1,135 匹配 / 3,205,431,579 B；**276 个 `.gpr` 工程、15 个 `.gbf` ≥10 MB**。
+- 最佳大语料：`cp-headless-proj\{CPProj,CPProf,CPRereg}.gpr` 各约 528,121,856 B / 4 GBF；`cp-ab-a1..a6`、`cp-byteaddr-b1..b6` 各约 175 MB / 1 GBF；`e2e-proj3\E2ECandidate5.gpr`/`E2EGolden5.gpr` 各 12,320,768 B / 4 GBF（**有 Candidate/Golden 配对**）。
+- 跨架构：工程元数据提到 `arm-delay.bin`/`mips-delay.bin`/`x86-64.bin`/`arm-golden.bin`，但原始源大多找不到；`%TEMP%\arm-sample.elf` 实为 **ELF64 BE、e_machine=22 (EM_PPC)**，不是 ARM。
+- 风险③：276 个临时工程创建时间 2026-11-23～27，均非旧 release ⇒ 需要外部旧工程。风险②只作结构推断，本轮未打开 DB 验证表数。
+
+### 推荐顺序（协调者建议）
+
+1. `cp-headless-proj\CPProj.gpr`（528 MB / 4 GBF）：导入 ON/OFF + 导出位相同；打开 ON vs 纯 Java。
+2. `cp-ab-a1\CPAB.gpr`（175 MB / 单 GBF）：分裂路径。
+3. `e2e-proj3` Candidate/Golden 配对（12 MB / 4 GBF）：最短闭环。
+4. `l0-mvp5\g5\b2b*`：多 GBF 打开周期。
+5. 跨架构补充：先找回源，或把 `arm-sample.elf`（实为 PPC 大端）当大端样本。
+
+### 缺口
+
+- ①需稳定归档 >10 MB 多 GBF 语料及源哈希（现在都在 `%TEMP%`，会被清理）。
+- ②需合成多表/变长字段 DB 并给出表数元数据（本轮只作结构推断）。
+- ③必须外部旧 Ghidra release 工程（现有全部是最近 4 天创建的）。
+- ④需稳定 ARM/MIPS/AArch64/RISC-V 与 >10 MB 大端样本（`arm-sample.elf` 实为 PPC）。
+
+### 状态
+
+- task-7 completed；第 2–4 批未开始；L1 实施未开始。
+
+---
+
+## DA48 — 文档治理：清除过时/矛盾表述（2026-11-27）
+
+用户 m12152：「l1/proto保留，治理一下现有文档，看有没有前后矛盾或过时的表述」。协调者 docs-only（m02449/m06219）。
+
+### 过程
+
+- 只读审计 subagent `s-docaudit` 全量扫描 `docs/programdb/**/*.md`（54 文件），按「必须修（A）/建议修（B）/加注（C）」分组给出逐条 `文件:行号` + 判定 + DA 依据。
+- 协调者并行自查，与审计结论交叉验证后统一修；B 组 14 文件由 subagent `s-docfix-b` 落地，A 组与 C 组由协调者落地。
+
+### 治理原则
+
+1. **历史 DA 正文与历史数字不改**（保留决策演化可追溯性）；只改**状态行 / 结论行 / 索引**，并加「已被 DAxx 取代 / 口径注」行内注记。
+2. **明确错误与文内自相矛盾直接改**（如 `db-api-surface.md` 的「批量穿过 FFM」、`strategy-recommendation.md` §4 与 §7 互斥）。
+3. **归档 / 历史工作日志加顶部横幅**（`archive/L0-PERF-ARCHIVE.md`、`PERF-ATTRIBUTION-STATUS.md`、`PERF-ATTRIBUTION.md`）。
+4. 历史 HEAD 标注「测量时 HEAD，非当前」，数字保留。
+
+### 主要修正（权威口径）
+
+| 主题 | 过时表述 | 统一为（依据） |
+|---|---|---|
+| L1 ABI | 「改批量 ABI / 逐条不可行 / 边界上移必做」 | **逐条 + 迭代器创建带回首页，不做批量、不上移 manager**（DA45） |
+| L0 G6 | 「口径待定 / 交用户裁决」 | **记 FAIL 已知不再修、生产默认关闭、功能达标收口；G6 原样迁 L1 ≤+5% / ≤+2.1 s 双周期**（DA46） |
+| 2.71 µs | 「native 侧真实工作（含缓存 I/O）」 | 缓存 I/O 排除（DA37）+ 98.9% 归因：4 KB 冷拷贝 1,805 ns + 固定成本 1.26 µs（DA42）；DA44 压到 0.65 µs |
+| G3 语料 | 「N=1 / 无大型 / 无 ARM」 | 大型已补齐（DA47 归档 715 MB 三档 + Candidate/Golden）；**仅跨架构与旧版本仍缺** |
+| iterNext | 「5.26M → 边界触发」 | **4,972,249 < 5M，不触发**（DA41） |
+| 拆桥 | 「S5 删 `JavaBufferMgr` / 默认开启」 | **拆桥暂缓、`JavaBufferMgr` 长期保留、生产默认 false**（DA32/DA46） |
+| canRecover | 「native 模式按模式答 false」 | **始终委派 `JavaBufferMgr.canRecover` 只看磁盘**（DA34） |
+| G2-byte | 「降级为参考项 / cheap 时补」 | **永久废弃**（DA27） |
+
+### 结果
+
+- 共修 **23 个文档**（A 组协调者 9 + B 组 subagent 14），全部在 `docs/` 内；产品代码零改动。
+- `l1/proto` 分支按用户裁决**保留**（原样隔离，未合并）。
+- 未新增决策正文数字，仅加注与状态刷新。
+
+### 状态
+
+- DA48：已落地（54 文档审计 + 23 文件治理，权威口径见上表；`l1/proto` 保留）。
+
+---
+
+## DA49 — G3 第2步验收：大语料双周期对拍 4/4 PASS（2026-11-27）
+
+用户 m12129「做吧」批准 G3 第①步归档与第②步验收；s-g3acc（task-8）完成，原始证据 `%TEMP%\g3-accept\RESULT.md`。
+
+### 决定
+
+按 DA47 归档的三档语料跑 native ON vs 纯 Java OFF 双周期对拍，**4/4 场景 PASS**，G3 的"大型程序"覆盖闭合（"跨架构/旧版本"仍是第 3/4 批的债）。
+
+### 证据
+
+| 场景 | ON / OFF 墙钟 | 导出 | 判定 |
+|---|---|---|---|
+| e2e-proj3 导入 | 51.2 s / 38.1 s | 629,646 B，SHA256 `FA972154…A1F` 位相同（与 L0 基线一致） | PASS 8/8 |
+| e2e-proj3 打开 | 20.1 s / 20.4 s | 2,377,862 B，`B0C55389…B5D` 位相同 | PASS 8/8 |
+| cp-ab-a1 打开（175 MB 单 GBF） | 463.5 s / 469.9 s | 28,243,252 B，`933BDF8C…E73` 位相同 | PASS 8/8 |
+| CPProj 打开（大库 OneDriveSetup.exe，GBF 174,981,120 B） | 455.3 s / 478.1 s | 28,243,252 B 位相同，decompiled 13,865/13,865 exact、KNOWN-ND=0、FAIL=0、FIRST_DIFFS none | PASS 8/8 |
+
+- cp-ab-a1 规模：13,865 functions / 109,491 symbols / 832,597 instructions / 473,265 refs / 1,751 datatypes / 56,618 definedData，无截断段。
+- **表数实测**（只读脚本 `CountTablesScript.java` 调 `DBHandle(File).getTableCount()`）：e2e-proj3 1 GBF/58 表、cp-ab-a1 1 GBF/64 表、CPProj 2 GBF/58+64 表。
+- native 激活：ON 日志三条 ACTIVE 行；cp-ab-a1 `nativeBufferMgr downcalls=1008` / `nativeBuffers downcalls=99428`；CPProj `1007` / `100030`。
+- 如实记录：①打开周期单实例回退 WARN（DA32 已知）；②`-readOnly` 下 headless 仍重写 `idata\~index.*`/`versioned\~index.*` 并消费 `~journal.bak`，但 GBF / `project.prp` / `.prp` / `.gpr` 哈希与 `SHA256SUMS.txt` 完全一致；③大库导出 `decompiled_errors 2 ok=13863` 在 ON/OFF 完全相同、非 native 引入；④CPProj 的 WinHelloCPP.exe 导出与 e2e-proj3 打开逐字节相同、非独立证据。
+- 未改产品代码/docs/语料、未做 git。
+
+### 状态
+
+- DA49：已落地（G3 第2步 4/4 PASS；回写 `MVP-ACCEPTANCE.md` §0 表 / §4.1 / §7；仍缺跨架构与旧版本）。
+
+---
+
+## DA50 — L1 设计裁决：推翻 DA32 决定部分（成本摸底先行）、删 Java 限定存储层、linux/mac 后移（2026-11-27）
+
+用户 m12489 要求审阅 `design/l1-design.md`（97 行草案），协调者 m12495 提出 A1–A6 / B1–B3 / C1–C2 待确认项；用户 m12496 拍板 A1/A2/A3/B1，其余待决。本文回写 `l1-design.md`，并用本 DA 固化裁决。
+
+### 决定
+
+| 项 | 裁决 | 落地位置 |
+|---|---|---|
+| **A1（DA32）** | **推翻 DA32 的决定部分**（`JavaBufferMgr` 由"长期实现"→"临时回退、L1′ 删除"）；**事实部分保留**（打开周期程序库因 change-map 回退走 Java、native downcall=0）。**排期前置：先花 1–2 天把 change-map / 版本文件 / 恢复快照迁 Rust 的成本摸清楚，再排进计划**——出估算不出实现 | `l1-design.md` §3 第 2 条、§3.1、§9 |
+| **A2（删 Java 范围）** | L1′ 的"删 Java"**只删存储层双实现**（`JavaBufferMgr`、Java B+ 树、`db.buffers` Java 后端）；**门面层保留**（`db.*` 公开签名/可继承性/异常类型、`DBRecord` 值对象、迭代器接口）。Java 整体退场属更后续阶段，不是 L1′ 目标 | `l1-design.md` §1 |
+| **A3（平台范围）** | linux_x86_64 与 mac 通过 G1–G5 **移出 L1 删除前提，拆到后续阶段**；L1/L1′ 只覆盖当前有 native 内核的 Windows x86-64 | `l1-design.md` §5-4、§6 |
+| **B1（判据）** | §2.1 按实例判据已由用户改进落地：**身份 native + 该实例 `handleCalls>0` + change-map 回退 WARN=0**。"native 调用次数>0"作废——DA49 的 `nativeBuffers downcalls≈99,428` 来自文件层/scratch pad/内置档案库，程序库仍 Java 回退，是 G7 no-op 陷阱重演 | `l1-design.md` §2.1（用户自改） |
+
+### 证据与理由
+
+- A1：DA32 当初基于"成本翻倍"（DA25/DA17）判拆桥暂缓；该成本判断仍成立，推翻=明确接受这笔成本，不是重新估低。最终目标 ProgramDB 转 Rust、Java 退兼容壳，`JavaBufferMgr` 长期保留会让 L1/L2 只覆盖导入周期。
+- B1：DA49 实测打开周期已有 99,428 次 native downcall，但程序库 `BufferMgr` 因 change-map 源回退仍是 Java（有 WARN）——总次数>0 当前已满足却证明不了目标，与 G7 no-op 同类陷阱。
+- A2：门面按永久兼容层写（§3-3），只删内部实现，Java API 兼容不破坏。
+- A3：linux/mac 的 native 内核、FFM 加载、G1–G5、G6 基线全空白，工作量不亚于 L1 本身，不阻塞 L1′。
+
+### 尚未拍板（保留在 `l1-design.md` §9）
+
+A4 远程路径（upcall / 不在范围内，第 1 步开工前必须定）、A5 灰度 N 周、A6 L2 方向、C1 `.gbf` fsck 标准与归属、C2 仓库外扩展（改为迁移指南+门面兼容，不承诺穷举）、B3 调试回读校验不进生产。
+
+> **收编（DA66 → DA64）**：本行的 **A6（L2 方向）**已由用户 2026-12-06 裁定并记入 **DA64**（业务域纵向迁移）；
+> 裸编号 C1/C2 是 decision-log 的待决项（fsck 标准 / 仓库外扩展），与契约单元 `UC-C1…UC-C4` 无别名关系，
+> 引用时必须带前缀，见 `STAGE-INDEX.md` §2。**A4、A5、C1、C2、B3 仍待决**（未变）。原文保留以便取证。
+
+### 状态
+
+- DA50：已落地（`l1-design.md` 状态改"已评审"、§1/§3-2/§3.1/§5-4/§6/§9 回写；A1 成本摸底为 §2 第 1 步排期前置；产品代码零改动）。DA32 决定部分作废、事实部分保留。
+
+### 全局状态（逐 DA 落地快照）
+
+> **口径注（2026-11-27 文档治理，DA49 后更新）**：以下各 DA 条目里的「未闭合：… G6 口径（D2-c 进 L1 / 降级 / 推到 L1）…」是**当时快照**，**已由 DA46 裁决**（L0 G6 记 FAIL 已知不再修、生产默认关闭、L0 功能达标收口；G6 原样迁 L1 作硬门禁 ≤+5% / ≤+2.1 s，导入+打开双周期）；「G3 语料债」的**大型语料部分已由 DA47 归档、DA49 验收通过**（715 MB 三档语料，4/4 双周期对拍位相同），仅跨架构与旧版本仍缺；「原型分支去留」已由用户 m12152 定为**保留**。各条历史数字（如 +89%）为测量当时口径，最新口径见 DA36/DA42/DA45。
+
+- DA28：已落地（S2 门禁全绿：门面化 + 双模式对拍 + `BufferMgrTest` 9/9 + G2-sem 7/7）。
+- DA29：已落地（S3 保存面迁 native：`cargo test --lib` 74 passed、`BufferMgrTest` 9/9 含 testSave/testSaveAs、双模式 save/saveAs 转 PASS、G2-sem 7/7、G3 纯 Java 读 native 写 7/7）。
+- DA30：已落地（S4 四条越界路径收口：版本化源整实例回退 + 固定 WARN、pre-cache 零线程零 downcall、恢复快照干净 no-op + `canRecover` 模式门、native 模式零 `ghidra*.cache`；`BufferMgr.java:1311-1324`/`:1383-1390`/`:65,:321-332`；双模式驱动 9/10 case 全 PASS，cargo 74、JUnit 9/9 与 12/0、一致性 CONSISTENT）。
+- DA31：已落地（native 缓冲文件跟随改名：新增 `gn_bfile_set_path` + `LocalBufferFile.renameFile` 通知 / 失败降级 + `set_read_only` 状态顺序修复；`cargo test --lib` 81 passed、`BufferMgrTest` 9/9、JUnit 12/0、一致性 CONSISTENT、红→绿驱动 `RESULT PASS`、端到端保存 `EXIT=0` 并写出 `db.3.gbf`、export 对拍 7/7 PASS；明细 `docs/programdb/NATIVE-RENAME-FIX.md`）。
+- DA32：已落地（S5 重新定位：探针实证 open 周期程序库走 Java 回退、native downcall=0，故拆桥暂缓、`JavaBufferMgr` 保留为 change-map 源的长期实现；验收表述与 P1 口径按周期分层；证据 `docs/programdb/L0-NATIVE-SCOPE-FINDING.md`）。**注：决定部分（长期实现/拆桥暂缓）已由 DA50 推翻，改为临时回退、L1′ 删除（成本摸底先行）；事实部分保留。**
+- DA33：已落地（步骤 5 MVP 验收：G0/G1/G2-sem/G5/G7 通过；G3 当时语料 N=1 记为验证债（**DA47 已归档 715 MB 大语料，仅跨架构/旧版本仍缺**）；G4 的 4 个 `db.RecoveryDBTest` 失败原记 PASS-with-waiver，**已由 DA34 推翻并修复**；**G6 当时记 +89%（带 JFR 的旧口径；干净基线 +76%，两轮 D2-b 后 +38.5%，见 DA36）**；`docs/programdb/MVP-ACCEPTANCE.md` + `PERF-ATTRIBUTION.md`）。
+- DA34：已落地（`canRecover` 静态探测改为始终看磁盘：`:FileSystem:test` 17 tests/0 fail（含 `RecoveryDBTest` 4/4）、`:DB:test` 320/0 未退化、一致性 CONSISTENT；`MVP-REVIEW.md` Q4 附注与 `MVP-ACCEPTANCE.md` §3.2/§8 同步）。
+- DA35：已落地（并发缺陷 F1/F3：`releaseBuffer` 复刻 Java 锁序、Rust 每句柄 `Arc<Mutex<_>>` 排队、新增 G8 并发门禁；红态 `corrupted=false` + 141/144 内容错、绿态双模式 PASS；`cargo test --lib` 86 passed、一致性 CONSISTENT `9AF5B87F…`、G1 320/0、G4 `NEW_FAILURES=0`（FileSystem 17/0）、G2-sem/G3 各 8/8；明细 `docs/programdb/L0-STEP4-CONCURRENCY.md`）。
+- DA36：已落地（D2-b 两轮优化：开销 +30.9 s/+76% → +16.2 s/+38.5%、downcall −50.1%、µs/downcall −12%；证据 docs/programdb/PERF-OPT-RESULT.md；**G6 仍 FAIL**）。
+- DA37：已落地（对照测量推翻"缓存读回是瓶颈"：native 27 次读 vs Java 3,975 次，`savable ≈ −0.1 s`，≤+5% 靠缓存不可达；`.gbf` I/O 缓冲方案否决；探针已回退、DLL `304ac7a8…` CONSISTENT）。
+- DA38：已落地（JMH 空 downcall：FFI 边界 ~20 ns、Java 编排 132 ns、4 KB 拷贝 108 ns；下限 20 ns/downcall = 0.11 s/5.54M，比 0.38 µs 门限低 19 倍 ⇒ 机制层 ≤+5% 可达；~~2.71 µs 是 native 侧真实工作~~ **该表述已被 DA42 取代**：DA42 归因 98.9%，其中 1,805 ns 是 4 KB 冷拷贝、约 1.26 µs 是每次调用固定成本；正文 `FLOOR-DOWNCALL-RESULT.md`；实验改动全部回退）。
+- 归档：L0 性能优化全过程已汇总到 `docs/programdb/archive/L0-PERF-ARCHIVE.md`（时间线 / 口径 / 归因 / D2-b 两轮 / DA37 / DA38 / L1 输入 / 教训 / 文件索引），原始文件保留原位。
+- L1 范围审计（`design/l1-scope-audit.md`）：6 处需修（2 错误：`DBRecord` 做门面→留 Java 值对象；层级混淆 L1=存储层/L2=语义层。4 过时：节点类整体替换未反映 DA32、JFR 口径、L0"不动 db 包"限定、L1 门禁第 5 条）。已修 `db-api-surface.md` §5、`l0-buffer-layer-design.md` §4。
+- DA48：已落地（54 文档审计 + 23 文件治理，权威口径见 DA48 表；`l1/proto` 保留；产品代码零改动）。
+- DA49：已落地（G3 第2步验收 4/4 PASS：e2e-proj3 导入+打开、cp-ab-a1 打开、CPProj 大库 OneDriveSetup.exe 打开，均位相同；表数实测 58/64/58+64；仍缺跨架构与旧版本）。
+- DA47：已落地（G3 第1批盘点：本地有 15 个 ≥10 MB .gbf、276 个 .gpr，最佳 CPProj 528 MB/4 GBF 与 e2e-proj3 Candidate/Golden 配对；跨架构/旧版本仍是缺口；原始 `%TEMP%\g3-inventory\INVENTORY.md`）。
+- DA46：已落地（L0 收口：G6 FAIL 已知不再修、buffer 级过边界注定负收益 +38.5%、native 默认关闭、功能达标收口；L1 的 G6 硬门禁 ≤+2.1 s 导入+打开双周期原样迁移；G3 盘点 task-7 已派）。
+- DA45：已落地（实验2：Data 表竖切原型记录级含编解码 124–135 ns/call ≤ 0.78 µs；L1 定案逐条 + 迭代器首页带回，不做批量 ABI/不上移 manager；DA42 的 1.26 µs 非硬下限；原型在 worktree l1/proto 隔离、未合并）。**已撤销（2026-12-01，DA62）**：架构结论不再有效，实测数据保留。
+- DA44：已落地（实验1：分配/GC 放大属实，胶水 993→286 ns、FFI 213→203 ns，46 GB 分配全消；固定成本 0.65 µs < 0.78 µs 硬预算，编解码余量仅 0.36 s；G2-sem 8/8、回退干净；1.47 s 非硬预算，已纠正口径）。
+- DA43：已落地（用户 m12043 预算倒推 0.78 µs/call；两个待验推论：环境放大 1.26 µs、胶水可压到 200 ns；先做实验1 去 4 KB 拷贝与实验2 L1 竖切原型，再定 ABI；DA42 的「逐条不可行」降为上限结论）。
+- DA42：已落地（归因完成：2.5 µs 随每次调用走、98.9% 归因、残差 0.21 s；最大单项是 4 KB 冷拷贝 1805 ns；~~L1 逐条记录级不可行，改批量 ABI + 边界上移~~ **该结论已被 DA43 降为上限结论、被 DA45 实测否决**：L1 定案逐条 + 迭代器首页带回，不做批量、不上移 manager）。
+- DA41：已落地（iterNext 真实值 955,463、ΣN=4,972,249 距 5M 仅 0.56%、C 组 61.27%、平均迭代长度 1.2613、§5 第 3 行不触发、2.68M/0.78 µs）。
+- DA40：已落地（用户 m11955 三点修正：余量比错对象、L1 漏 change-map 前提、页批量收益算高；§7.5 重写为「前提 0 + 创建带回第一页 + 2.6M/0.8 µs + 有条件可行」；归因实验 task-3 与 iterNext 复测 task-4 已派发）。
+- DA39：已落地（L1 成本实测：ΣN=4.29M 导入 / 0.149M 打开、c_allow≈468–478 ns、C 组主导（iterHas 31%）、D 组 5.91% 不可消除、G 组 5.72M 残余是预算风险；L1 ABI 定为逐条 + 迭代器按页批量 + 必含 DBuffer/ChainedBuffer；正文 `design/l1-cost-estimate.md` §7）。
+- DA61：已批准（DA45 增量修订：新增 `gn_table_iter_open_anchored`，锚点叶升序窗口 + `anchor_index`/`has_prev`；旧导出保留、默认关闭；逐条/创建带回首页/不做批量/不上移 manager 不变）。**后续标注（2026-12-01）**：其收益估算（1.98 s / open 降至 538k）已撤回，实测净 +5.84 s，见 task14f 审计 §2.9。
+- 剩余：步骤 5 已完成（DA33）；G4 恢复用例已闭合（DA34）；并发缺陷已闭合（DA35）；D2-b 两轮优化已收口（DA36）、cache-miss 对照（DA37）、空 downcall 下限（DA38）、归因（DA42）、实验1（DA44）、实验2（DA45）均已判定；**G6 已由 DA46 裁决：L0 记 FAIL 已知不再修、生产默认关闭、L0 按功能达标收口，G6 原样迁 L1 作硬门禁（≤+5% / ≤+2.1 s，导入+打开双周期）**；G3 语料：大型已补齐并通过双周期验收（DA47 归档 715 MB + DA49 4/4 PASS），**仍缺跨架构与旧版本**；**L1 设计已由 DA50 裁决（推翻 DA32 决定部分/成本摸底先行、删 Java 限定存储层、linux/mac 后移）；B1 已由 DA53 实现并验收通过，B2 已由 DA54 实现并验收通过（G5 10/10、语义 8/8），B3 已由 DA55 设计批准并由 DA56 实现验收通过（方案 A 超出摸底范围记为已知缺口，G3 用本地 VersionedDatabase）；A4/A5/A6/C1/C2 待决**。
+
+> **收编（DA66 → DA64）**：本行末的「A4/A5/A6/C1/C2 待决」中 **A6 已关闭**（DA64，用户 2026-12-06 裁定）；
+> A4/A5/C1/C2 仍待决。原文保留以便取证。
+
+---
+
+## DA51 — L1 第 1 步定案：范围 B（拆 B1/B2/B3）、远程 (b) 暂缓、"成本翻倍"不成立（2026-11-27）
+
+依据：`design/l1-step1-cost-estimate.md`（A1 成本摸底）。用户 m12610 按协调者建议拍板。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| 第 1 步范围 | **B 格式层全量**，拆三个里程碑：**B1** ChangeMap + ChangeMapFile + 放开资格（4–5 人日，只在测试开关下启用）→ **B2** RecoveryFile + RecoveryMgr（≈6）→ **B3** VersionFile/Handler 读侧（≈3.5）。编排、PreSaveTask、DBChangeSet 留 Java |
+| 不选 A 的理由 | native 不构造 RecoveryMgr，程序库会失去崩溃恢复（DA34 同类回归），与"默认开启前功能不倒退"冲突；A 只作 B1 中间点 |
+| A4 远程路径 | **(b)，写作"暂缓"**：客户端远程源 `ManagedBufferFileAdapter` 继续 `JavaBufferMgr`，L1′ 删除范围收窄为"本地源全 native"。研究项：远程打开周期源读次数（推断≈不同 buffer 个数，未测），若几千次量级可回收为收窄版 (a) |
+| 设计建议 | cost-estimate §7 第 1–4 条全部采纳（ChainedBuffer 全格式、语义级门禁 + 字节级 fixture、DBChangeSet 留 Java、编排留 Java） |
+| 性能 | 第 1 步只设功能门禁，G6 留 L1；生产 native 默认关闭直到 L1 G6 通过 |
+| 验证预算 | 13 人日之外另加 30–50%，**已核定**：13 含每块对拍（≈3.9 人日）、不含全门禁重跑取证，追加成立，总 ≈17–20 人日（cost-estimate §5） |
+| 新增门禁 | G5 加打开周期崩溃恢复用例、保存/签入/换源中途杀进程用例；G3 补真实 checkout 版本化样本（B3 前置） |
+
+### 更正与作废
+
+- **更正 DA50 / `l1-design.md` §3.1 的"成本翻倍依然成立"**：摸底实测四类磁盘结构全是大端裸字节 I/O、DB main 无任何 Java 序列化，`.gbf` 容器和参数表 L0 已在 Rust，第 1 步"成本翻倍"不成立。DA32 的成本依据被否定。
+- **MVP-REVIEW Q4 / DA30"native 恢复快照干净 no-op"**：在 B2 完成时作废（native 模式也做恢复快照）。
+
+### 状态
+
+- DA51：已定案（`l1-design.md` §2 / §2.2 / §3-4 / §3.1 / §5-2 / §9 回写；cost-estimate 状态改已拍板；产品代码零改动）。B1 详细设计可开工。
+
+---
+
+## DA52 — B1 详细设计评审：有条件通过（ChainedBuffer 口径需拍板）（2026-11-27）
+
+依据：`design/l1-b1-design.md`（s-b1design 草案，720 行，10 节 + Q1–Q10）。协调者读完并逐项复核。
+
+### 评审结论
+
+**有条件通过**：设计覆盖面完整（目标/闸门/Rust/FFI/门面/quirk/验收/风险/人日），强制项都落到了——§1.4 无崩溃恢复响亮 WARN（DA34）、§2.2 测试开关默认关（DA51）、§5.4 save/换源压平 checkpoint 等价、§6 逐字 quirk（含 typo `paramater`）、§7.1 按实例三判据 + 永久观测 + 负向验证、§7.4 语义门禁 + 受控字节 fixture（DA27）。**唯一阻塞点是 §8-Q4 的 ChainedBuffer 口径**（下面决定）。
+
+### 对 Q1–Q10 的协调者意见
+
+| Q | 意见 |
+|---|---|
+| Q1 Java `ChangeMap` 去留 | 采纳设计倾向：**bitmap 格式逻辑在 Rust（供 ChangeMapFile），Java `ChangeMap` 保留值对象**。编排留 Java、逐 index 调用是百万级 downcall 风险；DA51「迁 ChangeMap」理解为格式逻辑迁移即可 |
+| Q2 容器选型 | 采纳推荐：**`Bm`**，复用 `Bm::save_as` 得到 tmp+rename 语义；裸 BufferFile 等价性风险更高。属实现细节，不再上抛 |
+| Q3 双 native 句柄协调 | **验证项**，实现期用 fixture 确认；L0 plain 文件已有此模式，managed 源须专门验证 |
+| Q4 ChainedBuffer 全格式 | **阻塞点，见决定行** |
+| Q5 保守置位 vs 精确置位 | **验证项，B1 最大语义风险**；必须用「读回/copyFile 选块结果一致」判定，不得要求 bitmap 字节一致 |
+| Q6 参数落盘序 | **验证项**；以 Java 实际落盘序为准做字节 fixture |
+| Q7 开关名 + WARN 文案 | **采纳** `-Dghidra.db.nativeManaged.enabled`（默认 false）与 §1.4 WARN 文案作为正式值，写入 l1-design §2.2；Q7 关闭 |
+| Q8 按实例 handleCalls 观测 | 采纳「永久产品观测点」；实现期决定计数位置（`handle()` vs 每次 downcall），`dispose` debug 输出 `impl/sourceClass/handleCalls`，进产品长期保留 |
+| Q9 save 压平等价手段 | 采纳设计建议：save 后 undo 深度=0、全 baseline、读回一致、受控字节 fixture；不得仅凭注释认定 |
+| Q10 bitmap 越界兜底 | **验证项**；确认新块越界→true 的兜底与 Java 一致，copyFile 正确拷新块 |
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| ChainedBuffer 口径（Q4） | **按 DA51 原意：B1 按全格式设计、只实现 ChangeMapFile exercised 的子集操作 + 全格式读写骨架（节点 8/9 + XOR 布局/元数据到位），其余节点操作留 L2。** 守住 B1 4–5 人日；全格式完整实现留在 L2 迁移时做，届时不得返工（数据结构/布局不留坑）。若有朝一日需在 B1 完整实现全格式，须回来修订 DA51 的 4–5 数字 |
+| B1 开工条件 | 上述口径 + Q1/Q2/Q7 关闭后，B1 实施可开工；Q3/Q5/Q6/Q8/Q9/Q10 为实现期验证项，不阻塞开工 |
+| 验证预算 | 维持 17–20 人日总口径（DA51 已核定），B1 块内 4–5 人日独立 |
+
+### 状态
+
+- DA52：已落地。B1 详细设计有条件通过；`design/l1-b1-design.md` 状态行更新为「已评审（DA52 有条件通过）」；B1 实施可开工（待用户授权）。**后续状态：已由 DA53 实现并验收通过。**
+- DA53：已落地。B1 功能验收通过；真实打开周期按实例三判据与负向验证均 PASS，Rust 124/124、DB 双模式各 41/41、语义对拍 8/8；最终复审阻塞项已修复并复审通过；生产开关仍默认关闭，崩溃恢复留 B2。
+
+---
+
+## DA53 — L1 B1 实现与功能验收通过（2026-11-28）
+
+依据：`design/l1-b1-design.md`（DA52）、`L1-B1-ACCEPTANCE.md`、分支 `l1/b1` 提交 `4d9bc097c4`..`97c29ea196`。
+
+### 决定
+
+- **B1 功能验收通过**：ChangeMap/ChangeMapFile、ChainedBuffer 全格式骨架与 exercised 子集、`gn_changemap_*` ABI、Java 门面、双开关资格闸门、按实例 `handleCalls` 均已落地。
+- 真实 ProgramDB 打开周期正向门禁：主实例 `impl=NATIVE`、`sourceClass=db.buffers.LocalManagedBufferFile`、`handleCalls=3534`（save 后 7944）、change-map 回退 WARN=0；无崩溃恢复 WARN 存在。可复跑 runner 两轮均 `restore=verified`，主库 `DB.jar`/DLL 与 backup 逐字节一致。
+- 负向门禁：关闭 `ghidra.db.nativeManaged.enabled` 后同一主实例 `impl=JAVA`、`handleCalls=0`、回退 WARN 存在；L0/B1 双关闭在 PASS 前被拒绝（exit 1）。
+- 换源/checkpoint 压平在 native 与 Java 两模式均通过：`atCheckpoint=true`、undo/redo 清空、`isChanged=false`、替换 buffer 与 freeList `[1,2,3]` 正确。
+- 生产开关仍默认关闭；B1 不设 G6；native managed 无崩溃恢复的限制保留到 B2。
+
+### 证据
+
+- `cargo test --lib`：124 passed / 0 failed。
+- native managed DB 功能测试：`BufferMgrTest` 9/9、`ChangeMapFileNativeTest` 20/20、`LocalBufferFileTest` 3/3、`VersionFileTest` 1/1、`VersionedLocalBufferFileTest` 8/8；native managed 开/关两组各 41/41，0 failure/error/skip。
+- 最终复审修复：native save 写盘前捕获 VersionFile 旧块；换源参数完整替换且失败保留；真实 checkin 的选块/readback/freeList/LIFO 门禁补齐。三项 RED→GREEN，scoped re-review 全部 ADDRESSED，无新增 Critical/Important。
+- 真实 headless 打开周期：`B1OpenCycleScript` 正/负两轮均 `B1_RESULT PASS`；读写、undo/redo、save 后 checkpoint 压平通过；双关闭拒绝。
+- 真实工程语义对拍：8/8 sections PASS，decompiled 86/86 exact，KNOWN-ND=0、FAIL=0。
+- `B1ManagedSwitchTest`：native 与 Java 两模式均 `B1_RESULT PASS`，freeList 均为 `[1,2,3]`。
+- 完整命令、环境与 captured output 见 `docs/programdb/L1-B1-ACCEPTANCE.md` 与 `docs/programdb/evidence/l1-b1/`。
+
+### 状态
+
+- DA55：已落地（设计批准）。B3 采用方案 A；方案 A 实际范围超出成本摸底假设，记为已知缺口；G3 改为本地 VersionedDatabase。B3 已由 DA56 实现并验收通过；生产开关仍默认关闭。
+- DA54：已落地。B2 收官（G5 10/10、语义 8/8、双模式与默认关闭闸门全绿）；B3 VersionFile/Handler 与 G6 按 DA51 继续，生产开关仍默认关闭。
+- DA53：已落地。B1 收官；B2 RecoveryFile/RecoveryMgr 与 B3 VersionFile/Handler 按 DA51 继续。
+
+---
+
+## DA54 — L1 B2 实现与 G5 崩溃恢复验收通过（2026-11-28）
+
+依据：`design/l1-b2-design.md`（DA51/DA53）、`L1-B2-ACCEPTANCE.md`、分支 `l1/b2` 产品代码基线 `5b8cf853e1dd25ab26d9cc23a0cdeffb24edb580`。
+
+### 决定
+
+- **B2 功能验收通过**：Rust `RecoveryFile` 格式/耐久性、`gn_recovery_*` ABI、原生 `Bm` 恢复应用、Java `RecoveryMgr` A/B 编排与 `BufferMgr` native managed 恢复接线均已落地；RecoveryMgr 编排保留在 Java，Rust 拥有格式、buffer 数据面与 Bm 应用（方案 A 口径不变）。
+- **G5 真实 ProgramDB 门禁通过**：单一干净运行完成 10 个杀点 × attempt 1：explicit snapshot、A-write、B-write、pre-save、change-data、save/check-in rename、source switch、Windows lock/delete/rename。每点均来自 fresh copy、唯一 `-Db2g5.runId` 硬杀、native ON 重开；无 skip、无超时、无含糊证据。
+- **语义与默认值门禁通过**：golden 为 clean analyzed prepared reopen（86 functions / 86 decompiled，`expected-count.txt` 由其派生）；所有候选 `RESULT: PASS`、`SECTIONS: 8/8`、`KNOWN-ND=0`、decompiled exact 86、无截断 section。B1-off Java control 为 `impl=JAVA`/`handleCalls=0` 且仍写出有效 Java snapshot；fresh JVM 双属性 unset 为 `impl=JAVA`/`nativeHandleCalls=0`；scoped 日志无 change-map fallback WARN（活检查）；B1「无崩溃恢复」WARN 已由 `4af181bc` 从产品移除，harness 逐字检查作为回归守卫保留（结构性，不单独作为运行期结论）。
+- 生产开关 `ghidra.db.nativeBufferMgr.enabled`、`ghidra.db.nativeManaged.enabled` 继续默认关闭；G6 不在 B2 范围，未跑 G6 前不得开启。
+- 取证期修正均为 test-only harness：lock-fail 外部锁改为拒写允读（invalidation 必败、有效性探针可读）；Java control 接受 `B2_SNAPSHOT_DONE`；`defaults-probe` 先于 native 期望判定；每 case 先清 3 个 attempt 目录；首次 import 启用分析、后续 `-noanalysis`。产品代码未因取证改动。
+
+### 证据
+
+- Rust `cargo test --lib`：192 passed / 0 failed / 0 ignored。
+- DB 双模式：五类 41/41 × 2；含 `RecoveryDBTest` 6/6 与 `RecoveryFileTest` 19/19 × 2，JUnit XML 全部 0 failure/error/skip。
+- G5 `green/gate-summary.txt`：`B2 G5 PASS; B2 excludes G6; production defaults remain off`；`run9.log` `EXIT=0`；`attempts.json` 10/10 PASS attempt 1；逐 case `stage-proof.txt`、`files-*.json`、`verify/verify.log`、`verify/compare.log` 见 `docs/programdb/evidence/l1-b2/green/`。
+- 红绿自证：`-SelfTestOnly` PASS（`green/self-test-result.txt`）；RED 删除 stage 标记按预期超时 FAIL；GREEN 真 crash/reopen 通过；driver 还原哈希 `181E27E8…` 与当前文件一致。
+- 运行时 overlay 与 hash：`DB.jar` `B501D8E0…`、DLL `23CCCEF5…`；运行后主仓库按 backup 逐字节还原（`C345E8A1…` / `4FC2B280…`）。DLL 导出含 `gn_recovery_*` 25、`gn_bmgr_*` 37。
+- 完整命令、环境与 captured output 见 `docs/programdb/L1-B2-ACCEPTANCE.md`。
+
+### 状态
+
+- DA54：已落地。B2 收官；B3 VersionFile/Handler 与 G6 按 DA51 继续。生产开关仍默认关闭。
+
+---
+
+## DA55 — L1 B3 设计批准：方案 A 与“超出摸底范围”口径（小决策）（2026-11-28）
+
+依据：`design/l1-b3-design.md`（v1，367 行）、`l1-step1-cost-estimate.md`（B3 ≈3.5 人日）、DA51。
+
+### 决定
+
+- **B3 详细设计批准**：采纳方案 A（Rust 接管 `VersionFile` 读 + `VersionFileHandler` 读侧；Java 保留写侧、选择门面与参数序重建）。设计 §11.2 六项待批准事项全部确认。
+- **小决策（范围口径）**：方案 A 的实际工作范围**超出** `l1-step1-cost-estimate.md` 对 B3 的摸底假设。摸底按 881 行“VersionFile/Handler 读侧”计 3.5 人日，未单独拆分：Java 两层 `Hashtable` 参数序重建、`gn_version_handler_*` 新 ABI 与两阶段 buffer、选择门面/句柄生命周期、真实 ProgramDB 旧版本语义门禁与本地 VersionedDatabase 门禁。上述工作纳入 B3；3.5 人日仍按 DA51 口径（代码中位，不含 30–50% 验证预算）。若超支，属**已知摸底缺口**，不作为范围外新增。
+- G3 样本标准从“真实 checkout 版本化工程”调整为**本地 `VersionedDatabase`**（不依赖 Ghidra Server）；merge 门禁 block 级，旧版本门禁 ProgramDB 语义；Windows 只读句柄共享模式差异记为边界，不作为 PASS 条件。
+- native 选中后失败即抛出、不回退；仅后端不可用（开关/DLL/构建号）在选型时回退 Java。生产开关仍默认关闭。
+
+### 证据
+
+- 设计：`design/l1-b3-design.md` §1.1（仅 `VersionedDatabase` 读 `.ver.N.gbf`）、§4 格式、§6 ABI、§8 quirk、§9 门禁、§11 估算。
+- 代码核实：`VersionFile.java:32-607`、`VersionFileHandler.java:33-272`、`LocalManagedBufferFile.java:217-235,534-543`、`Database.java:429-431`、`VersionedDatabase.java:286-306,471-473`。
+- `getReverseModMapData` 全仓无调用，列为非目标。
+
+### 状态
+
+- DA55：已落地（设计批准）；后续由 DA56 完成实现与验收。生产开关仍默认关闭。
+
+---
+
+## DA56 — L1 B3 实现与验收通过（2026-11-29）
+
+依据：`design/l1-b3-design.md`（DA55）、`L1-B3-ACCEPTANCE.md`、门禁证据 `evidence/l1-b3/green/`（runId `b3gate-20261129002248-1df8c72e`）。
+
+### 决定
+
+- **B3 验收通过**：Rust 接管 `.ver.N.gbf` 读格式与旧版本链重建，`gn_version_handler_*` ABI 落地；Java `VersionHandler`/`VersionHandlers`/`NativeVersionBackend`/`NativeVersionFileHandler` 接线 `LocalManagedBufferFile` 的旧版本打开与 merge；`.ver.N.gbf` 格式与 Java 写侧不变。
+- **集成缺陷修复**：双开时 `BufferMgr` 不得把带 `versionFileHandler` 的旧版本 `LocalManagedBufferFile` 判为 native eligible（否则按 id 读当前文件、绕过重建）；修复见 `29032900dc` 与回归测试。
+- 生产开关仍默认关闭；native 选中后失败即抛出、不回退；仅后端不可用回退 Java。
+
+### 证据
+
+- Rust：`cargo test --lib` 212/212；`db::version_file` 15 项。
+- Java 双模式：DB 六类 52 项，native off 51/51 + 1 个 native-only skip、native on 52/52；五类 42/42；FileSystem `VersionedDatabaseVersionFileTest` 2/2 × 2 模式。`VersionFileNativeTest` 10/10 含 §9.6.4 后端不可用回退（`testBackendUnavailableFallsBackToJava`）与 native 打开失败不回退（`testNativeOpenFailureDoesNotFallBack`）。
+- ProgramDB：golden JAVA 86/86、candidate NATIVE 86/86；compare `SECTIONS: 8/8`、`KNOWN-ND=0`、decompiled exact=86、无截断；默认与单开关探针 JAVA；损坏 magic 逐字 `Corrupt version file` 且 NATIVE 不回退；`-SelfTestOnly` RED→GREEN；主仓库运行时逐字节还原。
+- 边界：Windows 共享模式、极端损坏、跨架构/旧版本语料、DLL staging、R11 skip 均在验收报告 §6 记录。
+
+### 状态
+
+- DA56：已落地（B3 验收通过）。全分支终审完成：无功能缺陷，2 项 Important（后端不可用回退未测、损坏负向表述过强）已修复，Minor 入账（`c2103af424`、`c8d44ae498`）。下一步：L1 第 1 步剩余 A4/A5/A6/C1/C2 待决。
+
+---
+
+## DA57 — 第 1 步（B1/B2/B3）全部完工：change-map、崩溃恢复、版本文件读侧已在 Rust；推进 L1 主体（2026-11-29）
+
+依据：`L1-B1-ACCEPTANCE.md`（DA53）、`L1-B2-ACCEPTANCE.md`（DA54）、`L1-B3-ACCEPTANCE.md`（DA56）。三项均已逐一审核（代码核实 + 验收证据核对），结论一致：功能验收通过，生产开关默认关闭，G6 未跑、不在本阶段范围内。
+
+### 决定
+
+1. **`l1-design.md` §2 第 1 步标记为完工**：change-map/ChangeMapFile（B1）、RecoveryFile/RecoveryMgr（B2）、VersionFile/VersionFileHandler 读侧（B3）均已迁至 Rust，判据见各自验收报告：
+   - B1：`BufferMgr` 按 §2.1 三条判据对打开周期程序库实例生效；真实工程打开周期 `handleCalls>0`、无 change-map 回退 WARN。
+   - B2：G5 崩溃恢复矩阵 10/10 case 全 PASS（真实杀进程 + 重开），durability 修复（sync 失败回归）通过 scoped re-review。
+   - B3：真实本地 `VersionedDatabase`（v1/v2）旧版本重建与 merge 语义对拍 8/8、decompiled exact 86；验收过程中发现并修复一个会导致数据损坏的集成缺陷（`isNativeEligible` 对带 `versionFileHandler` 的旧版本源错误判定为 native-eligible，绕过版本重建直读当前文件，导致 `Unexpected Node Type (-77)`）——已修复并补回归测试。
+2. **第 1 步的退出条件（`l1-design.md` §5 第 1 条）部分达成**：change-map/恢复快照/版本文件已在 Rust；"打开周期程序库 native 调用次数>0 且无回退 WARN"待在 L1 主体合入后，于默认开启前的灰度验证中最终确认（本阶段按设计验收口径核实为已满足）。
+3. **推进到 L1 主体**：按 `l1-design.md` §2 第 2 步，开始 B+ 树 / Table / `DBBuffer` / `ChainedBuffer` 的详细设计。ABI 形状沿用 DA45：逐条记录级调用 + 迭代器创建时带回首页；范围必须包含 `DBBuffer`/`ChainedBuffer`（DA39 D 组）；`DBRecord` 留 Java 值对象，`Table` 做门面。
+4. **生产开关继续默认关闭**，直到 L1 主体完成并通过 G6（导入 + 打开两个周期，≤+5% / ≤+2.1s）。
+
+### 状态
+
+- DA57：已落地（`l1-design.md` §2 第 1 步标记完工；产品代码零改动，本次仅为决策记录与路线确认）。L1 主体（B+ 树/Table）详细设计可开工。
+
+---
+
+## DA58 — L1 主体 Table/DBRecord 详细设计批准（2026-11-29）
+
+依据：`design/l1-table-dbrecord-design.md`、DA45、DA46、DA57、用户 2026-11-29 批准。
+
+### 决定
+
+- **设计批准**：范围 A（Table 门面 + DBRecord 编解码 + native 行字节 ABI）通过；B+ 树节点/分裂合并/二级索引持久化与 `DBBuffer`/`ChainedBuffer` 另立设计。
+- **Table 门面**：新增包内 `TableStorage` 窄接口，只替代 native 可覆盖的操作；现有 Java B+ 树路径原样保留为回退，不搬进 `JavaTableStorage`。
+- **DBRecord 编解码**：`DBRecord` 留 Java；body 严格复用 `DBRecord.write/read`，不加 key/length/type 标签；transport envelope 不落盘。
+- **ABI**：`gn_table_*` 逐条 get/put/has/delete + 迭代器首页带回 + 双向分页 + 统计 + 一致性检查；buffer 不足返回精确 required bytes，不截断。
+- **第一阶段白名单**：long-key 主表（可带 Java 二级索引）；不含 Master、index backing table、Field key、128 sparse columns、未知 field type。
+- **跨后端兼容**：native B+ 树必须沿用现有 Java 磁盘布局；Java/native 仅靠开关可交叉打开、读取、修改对方写的数据库，列为硬门禁。
+- **三开关门控**：按 DA59 执行。
+
+### 状态
+
+- DA58：已批准。下一步：按 `l1-table-dbrecord-design.md` §12 编写实施计划并分任务落地；生产开关仍默认关闭。
+
+---
+
+## DA59 — native table 三开关门控（2026-11-29）
+
+依据：`design/l1-table-dbrecord-design.md` §8（DA58）、`l1-design.md` §2/§3、DA32/DA51/DA57。
+
+### 决定
+
+- native Table 生效必须**三个开关全开**：
+  1. `ghidra.db.nativeBufferMgr.enabled=true`
+  2. `ghidra.db.nativeManaged.enabled=true`
+  3. `ghidra.db.nativeTable.enabled=true`
+- 同时要求当前 `BufferMgr.getNativeHandle() != 0`；任一开关关闭、DLL/build-id/符号不可用、表不在白名单，均整表回退 Java。
+- 三个开关默认均为 false；`nativeTable` 独立于下层双开关，不替代它们。
+- 该开关是 JVM 级、按白名单批量启用；本阶段不提供逐表 allowlist/denylist。
+- native 一旦选中，后续失败抛出并保留 `gn_last_error()`，不按方法/按记录回退 Java。
+
+### 理由
+
+table 位于 managed buffer 之上；若下层仍是 Java BufferMgr，“Rust B+ 树 + Java BufferMgr”会重演 DA32 的回调陷阱。三开关全开把这一组合从配置上排除。
+
+### 状态
+
+- DA59：已批准（设计 §8 已按此定稿；产品代码未改，生产开关仍默认关闭）。
+
+---
+
+## DA60 — L1 原生 B+ 树持久化引擎详细设计批准（2026-11-29）
+
+依据：`design/l1-bplus-tree-design.md`、DA58/DA59、用户 2026-11-29 批准。
+
+### 决定
+
+- **设计批准**：采用完整兼容移植路线，按 Java 节点格式与算法实现 Rust long-key B+ 树；默认生产构建启用真实引擎，`test-table-engine` 仅保留 ABI/FFM 合约用途。
+- **磁盘兼容**：复刻 type 0/1/2/8/9 节点、子树最小键分隔、最右追加单 leaf、叶子不合并、interior 半满合并/重分配、variable record 与 ChainedBuffer 布局；Java/native 必须双向交叉打开、修改、保存。
+- **数据通道**：所有节点/链字节只经 native `BufferMgr`，参与现有 checkpoint/undo/redo；不引入第二套事务日志。
+- **生命周期**：操作级 node cache，cursor 不跨 ABI 调用持 pin；save/saveAs/reload 后旧 storage/cursor 全部失效。
+- **实施顺序**：B+1 fixed 核心 → B+2 variable/ChainedBuffer → B+3 完整语义 → B+4 双向交叉后端、真实恢复、ProgramDB 对拍与 G6 双周期门禁。
+- **开关**：真实门禁通过前三个生产开关继续默认 false；不得以设计或单元测试通过为由提前打开。
+
+### 状态
+
+- DA60：已批准。下一步：编写实施计划并在隔离 worktree 分阶段落地；生产开关仍默认关闭。
+
+---
+
+## DA61 — DA45 增量修订批准：新增锚点窗口打开入口（2026-12-01）
+
+依据：`design/pending-da45-amendment-anchored-open.md`（DA-PENDING-01）、`design/l1-direction-agnostic-open-design.md`、task14d / task14d-2 实测；用户 2026-12-01 选定“路线 1：三项都实现，逐项测量”，即对本修订的批准。
+
+### 决定
+
+- **批准范围（仅此）**：在 `gn_table_iter_open` 之外**新增** `gn_table_iter_open_anchored`；迭代器创建时带回“锚点所在叶的升序窗口 + `anchor_index` + `has_prev`/`has_more`”，页的选择与请求方向无关。旧导出签名与语义不变，保留为回退路径。
+- **DA45 其余结论不变**：逐条记录级；创建即带回一页；不做批量 ABI；不上移 manager/adapter。
+  > **后续标注（2026-12-01）**：本条已被 DA62 撤销；DA61 的入口本身保留，但其“其余结论不变”不再有效。
+- **不涉及**：L0 `gn_bmgr_*`；记录级 `gn_table_get/put/delete/has` 的既有签名；`DBRecord` 的 Java 值对象形态；DA46 的门禁配方与阈值。
+- **上线约束**：新入口默认关闭（`ghidra.db.nativeCursor.anchoredOpen=false`），与 F1 `ghidra.db.nativeCursor.inplaceReverse` 独立；四组合可回退；DLL 与 JAR 成对发布，启动时探测符号并回退。
+- **验收口径**：以消除 371,606 次方向双下降（`flipLive 115,860 + flipAfterExhaust 255,746`）、总 open 从 910k 降到约 538k 为目标；不以单独达 1.745 s 门禁为验收。语义对拍与既有回归照旧。
+
+### 状态
+
+- 已批准。实现与逐项测量在本 DA 之后进行；三个新开关（探针接入、锚点打开、零拷贝释放）均默认关闭，生产行为保持 HEAD。
+- **后续标注（2026-12-01，用户批准）**：本 DA 的治理批准与范围不变；其验收口径中的
+  “总 open 从 910k 降到约 538k” 与所依据的 1.98 s / 53.0–54.5 s 估算**已撤回**。
+  实测：open 288,535 次、锚点 32.7 µs/次、相对探针点槽位净 **+5.84 s**；三项全开比基线慢 4.55 s。
+  依据：`evidence/l1-btree/g6/task14f-methodology-audit/report.md` §2.9；
+  实测：`evidence/l1-btree/g6/task14e-route1-matrix/report.md` §3.2。
+
+---
+
+## DA62 — 撤销 DA45 的 ABI 形状结论（2026-12-01）
+
+依据：用户 2026-12-01 批准按最终目标口径撤销；方向方案
+`design/endgame-storage-record-access-plan.md`；量级证据
+`evidence/l1-btree/g6/task14e-route1-matrix/report.md` §5（表 ABI 槽位 **4.910 s**，
+另约 **10.15 s** 未插桩）。
+
+### 撤销范围（只撤销架构结论，不撤销实测事实）
+
+1. **不再把“逐条记录级 ABI”作为架构定案。** 逐条调用可以继续作为兼容门面的实现，
+   但不得作为 Rust 主形态的边界；热路径按“会话 / 游标 / 窗口”组织。
+2. **不再坚持“不做批量 ABI”。** 批量/窗口是 Phase 1 的必要形状；每批 64 条不是约束。
+3. **不再坚持“不上移 manager/adapter”。** 按业务域纵切时，manager/消费者可随存储进入 Rust。
+
+保留：DA45 的实测事实（Data 表 111,507 / 553,755 = 20.1%；记录级含编解码
+124–135 ns/call；原型隔离在 `l1/proto`）。撤销的是由这些事实推出的架构结论：
+原型测的是**单次调用成本**，不是**循环级成本**；在 Java 驱动循环的形态下，
+单次成本达标不等于总成本达标。
+
+### 替代方向
+
+见 `design/endgame-storage-record-access-plan.md`：Phase 0 给 ~10.15 s 残差定价；
+Phase 1 会话+窗口；Phase 2 热循环进 Rust；Phase 3 buffer 源全 Rust；
+Phase 4 删 Java 存储双实现。**本 DA 不授权任何优化实现**；Phase 0 取数前不做收益承诺。
+
+### 受影响的引用（需按本 DA 重读）
+
+- decision-log：DA61“DA45 其余结论不变”、DA48 权威口径表“L1 ABI”、
+  DA57“ABI 形状沿用 DA45”、文末全局状态快照的 DA45 条目。
+- design：`l1-design.md` §4（ABI）、§9 第 3 条（回到批量作为备选）；
+  `l1-scope-audit.md` §4 第 1 项；`db-api-surface.md` §5；
+  `l1-cost-estimate.md` §7.5；`l1-table-dbrecord-design.md` 的相关前置。
+- 验收/性能：`MVP-ACCEPTANCE.md`（DA45 依据处）、`PERF-ATTRIBUTION.md`、
+  `PERF-OPT-RESULT.md`、`PERF-ATTRIBUTION-STATUS.md`、`FLOOR-DOWNCALL-RESULT.md`、
+  `archive/L0-PERF-ARCHIVE.md`。
+- 计划：`docs/superpowers/plans/2026-11-29-l1-table-dbrecord.md`（依据行）。
+
+以上文档的实测数字保留；其中“逐条定案 / 不做批量 / 不上移 manager”的规范性表述以本 DA 为准。
+
+### 状态
+
+- 已批准（2026-12-01）。未授权实现；第一步是 Phase 0 插桩取数。
+
+---
+
+## DA63 — G6 目标口径：不惜代价达标，允许改 L0 buffer ABI 与重写存储引擎；设计先行（2026-12-02）
+
+依据：用户 2026-12-02 决策；设计稿 `design/g6-target-engine-budget.md`；量级证据
+`evidence/l1-btree/g6/task16-on-vs-off-work/report.md`。
+
+### 决定
+
+| 项 | 裁决 |
+|---|---|
+| **目标** | 不惜代价达成 G6 门禁。允许反汇编级优化、架构重构、完整重写。 |
+| **可推翻** | DA45 的架构结论（已由 DA62 撤销）；可改 **L0 buffer ABI**；可**重写存储引擎**。 |
+| **门禁** | 见 DA65（2026-12-06 放宽为 cycle ≤6.0 s / ≤10 %）；原「**不放宽**。5% ⇒ ≤1.745 s（DA46 的 ≤+2.1 s 同时满足），导入 + 打开双周期」保留为历史引述（DA46/DA63）。 |
+| **L2** | 默认不动；除非有过硬证据证明 L2 能大幅提升性能。 |
+| **顺序** | **先设计，后代码**。设计评审通过后才分阶段实现。 |
+
+> **作废（DA66）**：前提失效——G6 已于 2026-12-06 按 6.0 s / 10 % 口径记 PASS；L2 定义见 `STAGE-INDEX.md` 与 DA64。原文保留以便取证。
+> 具体到本表两行：`:19`「**L2** ｜ 默认不动；除非有过硬证据证明 L2 能大幅提升性能」由 DA64 取代
+> （用户 2026-12-06 裁定 L2 = 业务域纵向迁移，不再等「过硬证据」放行）；`:18`「**门禁** ｜ 不放宽」
+> 由 DA65 取代（cycle 口径改为 ≤6.0 s / ≤10 %）。其余各行保持。
+
+### 设计与硬停
+
+设计稿给出目标引擎形态（Rust 独占 buffer/页缓存/解析视图/游标/事务，Java 退兼容门面）
+与每次操作预算表：
+
+- 存储层 Rust 化（L1′）净增：下界 ≈0.87 s、中位 ≈1.46 s、**上限 ≈2.33 s**；
+  中位过 1.745 s 门禁，**上限不过**，故本形态不能宣称达标。
+- 把热消费者循环搬进 Rust（L2）的推算：中位 ≈0.68 s、上限 ≈1.20 s；按用户规则，
+  这只是“证据缺口”，需 Phase 0 实测后才可作为 L2 授权依据。
+- **硬停**：Phase 0 实测后，最短可行路径的理论上限若仍 >1.745 s，立即停下报数，
+  不进入实现，不用结构指标替代墙钟结论。
+
+### Phase 0 必测（三项，隔离微基准 + 计数，热路径不内联计时）
+
+1. API 级 downcall 真实单价（空 downcall + 真实调用计数）；
+2. 写入“节点变更”相对 OFF 原地写的净差；
+3. 索引/非 native 表并入 Rust Bm 后，task16 的 1.95 s Java BufferMgr 差是否消失。
+
+### 边界
+
+Java 公开 API、`DBRecord`/`Field` 值对象、页格式、双向交叉打开、undo/redo、
+checkpoint/save、root 搬迁语义全部保持；细则见设计稿 §5。
+
+### 状态
+
+- 已批准（2026-12-02）。**未授权实现**；当前只交设计稿，等待设计评审。
+- 前置：三项存储层优化（限定窗口、整页接管、索引旧记录就地回调）已落地并通过
+  ON 四项指纹与项目字节回归，作为本设计的底座。
+- **Phase 0 已完成（2026-12-02，只测不改产品代码）**：空 export 跳板 14.70 ns/次
+  （纯 FFM），真实 crossing 下限仍 0.25–0.34 µs；节点变更净差收窄为 0–0.5 µs/put；
+  索引表 1.95 s 单换 Rust Bm 约省 1.06 s、余 0.89 s（需事务 pin 才消掉）。
+  收窄后 L1′：下界 0.90 s / 中位 1.38 s / **上限 2.11 s > 1.745 s** ⇒
+  **按硬停规则停止，未进入实现**。证据 `evidence/l1-btree/g6/phase0-narrowing/report.md`。
+- **L1′ 完整形态重算（2026-12-02，只建模）**：会话句柄复用（按实测 161–200 ns/次扣减）、
+  事务级 pin（含 undo/redo/checkpoint/save 共存约束）、会话游标（点查仍需 1 次 crossing）：
+  下界 0.92 s / 中位 1.26 s / **上限 1.77 s > 1.745 s** ⇒ 仍不认证，停在建模。
+  两个未实测假设（视图打开残余、索引 Bm 回收比例）决定上限是否进 1.72 s 内。
+  证据 `evidence/l1-btree/g6/phase0-narrowing/l1-complete-recompute.md`。
