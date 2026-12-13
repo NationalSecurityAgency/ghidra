@@ -54,9 +54,26 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	private int rootBufferId;
 	private boolean closed;
 
+	// Perfopt (third cut): reusable downcall scratch. Shared (not confined):
+	// FieldIndexTable maintenance is NOT single-threaded -- the writer is
+	// opened on one thread and driven from others (analysis worker pools),
+	// and a confined Arena throws WrongThreadException there (observed
+	// 2026-12-13: 719-1056 maintenance fallbacks/leg). A shared Arena has no
+	// owner thread, so the scratch segments stay usable from any thread;
+	// invokeExact consumes the key bytes synchronously and the caller runs
+	// under DBHandle lock, so no segment is ever live across two calls.
+	private final Arena scratch;
+	private MemorySegment keySeg;
+	private int keySegCapacity;
+	private final MemorySegment outRoot;
+	private final MemorySegment outResult;
+
 	private NativeFieldKeyTable(long table, int rootBufferId) {
 		this.table = table;
 		this.rootBufferId = rootBufferId;
+		this.scratch = Arena.ofShared();
+		this.outRoot = scratch.allocate(ValueLayout.JAVA_INT);
+		this.outResult = scratch.allocate(ValueLayout.JAVA_BYTE);
 	}
 
 	int rootBufferId() {
@@ -115,22 +132,27 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	 */
 	int put(byte[] keyBytes) throws IOException {
 		Loader loader = load();
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment keySeg = arena.allocateFrom(ValueLayout.JAVA_BYTE, keyBytes);
-			MemorySegment outRoot = arena.allocate(ValueLayout.JAVA_INT);
-			MemorySegment outInserted = arena.allocate(ValueLayout.JAVA_BYTE);
-			int rc;
-			try {
-				rc = (int) loader.putFieldkeyH.invokeExact(table, keySeg, keyBytes.length,
-					MemorySegment.NULL, 0, outRoot, outInserted);
-			}
-			catch (Throwable t) {
-				throw abiFailure(loader, "gn_table_put_fieldkey", t);
-			}
-			check(loader, rc, "gn_table_put_fieldkey");
-			rootBufferId = outRoot.get(ValueLayout.JAVA_INT, 0);
-			return rootBufferId;
+		int rc;
+		try {
+			rc = (int) loader.putFieldkeyH.invokeExact(table, keySegment(keyBytes),
+				keyBytes.length, MemorySegment.NULL, 0, outRoot, outResult);
 		}
+		catch (Throwable t) {
+			throw abiFailure(loader, "gn_table_put_fieldkey", t);
+		}
+		check(loader, rc, "gn_table_put_fieldkey");
+		rootBufferId = outRoot.get(ValueLayout.JAVA_INT, 0);
+		return rootBufferId;
+	}
+
+	/** Key scratch segment, grown on demand and reused across downcalls. */
+	private MemorySegment keySegment(byte[] keyBytes) {
+		if (keySeg == null || keyBytes.length > keySegCapacity) {
+			keySeg = scratch.allocate(keyBytes.length);
+			keySegCapacity = keyBytes.length;
+		}
+		MemorySegment.copy(MemorySegment.ofArray(keyBytes), 0, keySeg, 0, keyBytes.length);
+		return keySeg;
 	}
 
 	/**
@@ -141,39 +163,44 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	 */
 	int delete(byte[] keyBytes) throws IOException {
 		Loader loader = load();
-		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment keySeg = arena.allocateFrom(ValueLayout.JAVA_BYTE, keyBytes);
-			MemorySegment outRoot = arena.allocate(ValueLayout.JAVA_INT);
-			MemorySegment outDeleted = arena.allocate(ValueLayout.JAVA_BYTE);
-			int rc;
-			try {
-				rc = (int) loader.deleteFieldkeyH.invokeExact(table, keySeg,
-					keyBytes.length, outRoot, outDeleted);
-			}
-			catch (Throwable t) {
-				throw abiFailure(loader, "gn_table_delete_fieldkey", t);
-			}
-			check(loader, rc, "gn_table_delete_fieldkey");
-			rootBufferId = outRoot.get(ValueLayout.JAVA_INT, 0);
-			return rootBufferId;
+		int rc;
+		try {
+			rc = (int) loader.deleteFieldkeyH.invokeExact(table, keySegment(keyBytes),
+				keyBytes.length, outRoot, outResult);
 		}
+		catch (Throwable t) {
+			throw abiFailure(loader, "gn_table_delete_fieldkey", t);
+		}
+		check(loader, rc, "gn_table_delete_fieldkey");
+		rootBufferId = outRoot.get(ValueLayout.JAVA_INT, 0);
+		return rootBufferId;
 	}
 
 	@Override
 	public void close() {
-		if (closed || table == 0) {
+		if (closed) {
 			return;
 		}
 		closed = true;
-		Loader loader = load();
-		if (loader == null) {
-			return;
-		}
 		try {
-			loader.closeH.invokeExact(table);
+			Loader loader = load();
+			if (loader != null && table != 0) {
+				try {
+					loader.closeH.invokeExact(table);
+				}
+				catch (Throwable t) {
+					Msg.debug(NativeFieldKeyTable.class,
+						"gn_table_close (field-key) failed: " + t);
+				}
+			}
 		}
-		catch (Throwable t) {
-			Msg.debug(NativeFieldKeyTable.class, "gn_table_close (field-key) failed: " + t);
+		finally {
+			try {
+				scratch.close();
+			}
+			catch (Throwable t) {
+				Msg.debug(NativeFieldKeyTable.class, "field-key scratch close failed: " + t);
+			}
 		}
 	}
 

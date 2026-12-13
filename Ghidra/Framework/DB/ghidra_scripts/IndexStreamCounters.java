@@ -28,6 +28,8 @@ public class IndexStreamCounters extends GhidraScript {
 		// deleteRefused() 在 db.NativeIndexFieldIterator 里是包私有的，脚本（默认包）取不到，
 		// 所以这里只报三个公开计数；delete 拒绝数由 verify-index-stream.ps1 的 KROWS 行给。
 		println("COUNTERS servedRows=" + NativeIndexFieldIterator.servedRows() +
+			" pointQueries=" + NativeIndexFieldIterator.pointQueries() +
+			" maintenanceWrites=" + NativeIndexFieldIterator.maintenanceWrites() +
 			" unsupportedIterators=" + NativeIndexFieldIterator.unsupportedIterators() +
 			" fallbackWarnings=" + NativeIndexFieldIterator.fallbackWarnings());
 		for (String line : NativeIndexFieldIterator.unsupportedBreakdown().split("\n")) {

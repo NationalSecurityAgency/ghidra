@@ -56,6 +56,8 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	private NativeRawKeyCursor cursor;
 	private boolean opened;
 	private boolean openedAscending;
+	/** True from prime() until the first row is handed out by take(). */
+	private boolean primed;
 	private boolean startApplied;
 	private byte[] pending;
 	private boolean pendingAscending;
@@ -132,22 +134,26 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 
 	/**
 	 * DA150: probe the scan at construction time by opening the kernel cursor
-	 * and fetching the first row in the starting direction, then resetting to
-	 * the fresh state. A locked root page fails here -- while the caller's
-	 * construction-time fallback is still available -- instead of surfacing
-	 * from the first {@code hasNext()} of an apparently native iterator. The
-	 * reset also re-arms the single-value start bound, so the real first
-	 * advance in either direction applies it exactly as the lazy path did.
+	 * and fetching the first row in the starting direction. A locked root
+	 * page fails here -- while the caller's construction-time fallback is
+	 * still available -- instead of surfacing from the first
+	 * {@code hasNext()} of an apparently native iterator.
+	 * <p>
+	 * Perfopt (second cut): the probed cursor and its pending first row are
+	 * <em>kept</em>. A turnaround before any row was handed out re-opens through
+	 * {@code position()} in the opposite direction; {@code position()} applies
+	 * the start-bound substitution whenever no row has been handed out yet
+	 * ({@code lastBytes == null}), regardless of the old {@code startApplied}
+	 * gate -- otherwise the opposite-direction first call would scan the
+	 * whole table from the far end instead of beside the start row. After a
+	 * hand-out, {@code lastBytes != null} takes the exclusive-neighbour
+	 * branch as before.
 	 * @return true when the starting direction has a row
 	 * @throws IOException if the kernel cursor cannot be opened or read
 	 */
 	boolean prime() throws IOException {
 		boolean hasRow = advance(before);
-		closeCursor();
-		opened = false;
-		startApplied = false;
-		pending = null;
-		pendingAscending = before;
+		primed = true;
 		return hasRow;
 	}
 
@@ -160,6 +166,14 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	private boolean advance(boolean ascending) throws IOException {
 		if (pending != null && pendingAscending == ascending) {
 			return true;
+		}
+		// Fresh opposite-direction probe must NOT discard the pending row in the
+		// starting direction (prime kept it; hasPrevious() on a fresh range
+		// iterator would otherwise eat the first row). Single-value iterators
+		// (start != null) are exempt: both directions are live from the first
+		// call, exactly as in the lazy path.
+		if (ascending != before && start == null && primed) {
+			return false;
 		}
 		pending = null;
 		if (!opened && ascending != before && start == null) {
@@ -211,7 +225,7 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 			}
 			NativeIndexFieldIterator.recordTurnaround();
 		}
-		else if (start != null && !startApplied) {
+		else if (start != null) {
 			// The Java before/after iterators start beside the requested exact index
 			// row: a before iterator includes it walking up and excludes it walking
 			// down, an after iterator does the opposite.
@@ -256,6 +270,7 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	private Field take() {
 		byte[] bytes = pending;
 		pending = null;
+		primed = false;
 		IndexField field = decode(bytes);
 		lastPrimaryKey = field.getPrimaryKey();
 		lastBytes = bytes;

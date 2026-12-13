@@ -514,13 +514,17 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 	/* ==================== DA150 construction-time open failure ==================== */
 
 	/**
-	 * DA150/DA149 shape: the index root page is already borrowed (locked) via
-	 * the native BufferMgr, so a kernel cursor open fails with Locked buffer
-	 * (-101). Construction must prime eagerly and count exactly one fallback
-	 * instead of letting a silent native stream die on its first hasNext().
-	 * The Java fallback's own construction may still hit Buffer-in-use while
-	 * the page is checked out; after release the Java stream is rebuilt
-	 * (switch off) and must return the same rows without kernel rows.
+	 * DA150/DA149 shape (DA155 wording): the index root page is already
+	 * borrowed (locked) via the native BufferMgr, so a kernel cursor open
+	 * fails with Locked buffer (-101). DA155 removed the eager prime: the
+	 * failure now surfaces on the first advance, where the DA151 wrapper
+	 * counts exactly one fallback and rebuilds the Java stream (zero rows
+	 * handed out, so the replay is continuous). The borrowed page is held
+	 * across construction AND the first advance here: the lazy open fails
+	 * Locked, the wrapper rebuilds the Java stream, and the caller still
+	 * sees the exact rows with no kernel rows counted. (The Java rebuild
+	 * opens the same root page, so it is released the moment the advance
+	 * has triggered the fallback.)
 	 */
 	@Test
 	public void testPrimaryKeyConstructionFallsBackWhenRootPageBorrowed() throws IOException {
@@ -535,26 +539,27 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
 		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
 		DataBuffer borrowed = dbh.getBufferMgr().getBuffer(rootId);
-		DBFieldIterator it = null;
-		String constructionFailure = null;
+		DBFieldIterator it;
 		try {
 			it = table.indexKeyIterator(0, address, address, true);
-		}
-		catch (IOException e) {
-			constructionFailure = e.getMessage();
+			assertEquals("no fallback may be counted before the first advance (DA155 lazy open)",
+				fallbackBefore, NativeIndexFieldIterator.fallbackWarnings());
+			try {
+				it.hasNext();
+				fail("first advance under a borrowed root must surface Locked buffer");
+			}
+			catch (IOException e) {
+				assertTrue("failure must be the kernel Locked buffer: " + e.getMessage(),
+					e.getMessage() != null && e.getMessage().contains("Locked buffer"));
+			}
 		}
 		finally {
 			dbh.getBufferMgr().releaseBuffer(borrowed);
 		}
-		assertEquals("construction under a borrowed root must fall back exactly once",
+		assertEquals("the failed first advance must fall back exactly once",
 			fallbackBefore + 1, NativeIndexFieldIterator.fallbackWarnings());
-		if (constructionFailure != null) {
-			assertTrue("failure must be Java Buffer-in-use, not Locked buffer: "
-				+ constructionFailure, constructionFailure.contains("Buffer in use")
-					&& !constructionFailure.contains("Locked buffer"));
-			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
-			it = table.indexKeyIterator(0, address, address, true);
-		}
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		it = table.indexKeyIterator(0, address, address, true);
 
 		List<Long> out = new ArrayList<>();
 		while (it.hasNext()) {
@@ -576,26 +581,27 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
 		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
 		DataBuffer borrowed = dbh.getBufferMgr().getBuffer(rootId);
-		DBFieldIterator it = null;
-		String constructionFailure = null;
+		DBFieldIterator it;
 		try {
 			it = table.indexFieldIterator(0);
-		}
-		catch (IOException e) {
-			constructionFailure = e.getMessage();
+			assertEquals("no fallback may be counted before the first advance (DA155 lazy open)",
+				fallbackBefore, NativeIndexFieldIterator.fallbackWarnings());
+			try {
+				it.hasNext();
+				fail("first advance under a borrowed root must surface Locked buffer");
+			}
+			catch (IOException e) {
+				assertTrue("failure must be the kernel Locked buffer: " + e.getMessage(),
+					e.getMessage() != null && e.getMessage().contains("Locked buffer"));
+			}
 		}
 		finally {
 			dbh.getBufferMgr().releaseBuffer(borrowed);
 		}
-		assertEquals("construction under a borrowed root must fall back exactly once",
+		assertEquals("the failed first advance must fall back exactly once",
 			fallbackBefore + 1, NativeIndexFieldIterator.fallbackWarnings());
-		if (constructionFailure != null) {
-			assertTrue("failure must be Java Buffer-in-use, not Locked buffer: "
-				+ constructionFailure, constructionFailure.contains("Buffer in use")
-					&& !constructionFailure.contains("Locked buffer"));
-			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
-			it = table.indexFieldIterator(0);
-		}
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		it = table.indexFieldIterator(0);
 
 		List<Long> out = new ArrayList<>();
 		while (it.hasNext()) {
@@ -619,26 +625,27 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
 		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
 		DataBuffer borrowed = dbh.getBufferMgr().getBuffer(rootId);
-		DBFieldIterator it = null;
-		String constructionFailure = null;
+		DBFieldIterator it;
 		try {
 			it = table.indexKeyIteratorBefore(0, start);
-		}
-		catch (IOException e) {
-			constructionFailure = e.getMessage();
+			assertEquals("no fallback may be counted before the first advance (DA155 lazy open)",
+				fallbackBefore, NativeIndexFieldIterator.fallbackWarnings());
+			try {
+				it.hasNext();
+				fail("first advance under a borrowed root must surface Locked buffer");
+			}
+			catch (IOException e) {
+				assertTrue("failure must be the kernel Locked buffer: " + e.getMessage(),
+					e.getMessage() != null && e.getMessage().contains("Locked buffer"));
+			}
 		}
 		finally {
 			dbh.getBufferMgr().releaseBuffer(borrowed);
 		}
-		assertEquals("construction under a borrowed root must fall back exactly once",
+		assertEquals("the failed first advance must fall back exactly once",
 			fallbackBefore + 1, NativeIndexFieldIterator.fallbackWarnings());
-		if (constructionFailure != null) {
-			assertTrue("failure must be Java Buffer-in-use, not Locked buffer: "
-				+ constructionFailure, constructionFailure.contains("Buffer in use")
-					&& !constructionFailure.contains("Locked buffer"));
-			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
-			it = table.indexKeyIteratorBefore(0, start);
-		}
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+		it = table.indexKeyIteratorBefore(0, start);
 
 		List<Long> out = new ArrayList<>();
 		while (it.hasNext()) {
@@ -659,10 +666,10 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 	 * fixed prefix of real values, then fails every later call with the
 	 * Locked-buffer message the kernel cursor open produces. A genuine
 	 * consume-time failure cannot be staged on a real table through
-	 * FieldIndexTable (prime already opened the cursor once, and the
-	 * Java fallback needs the same root page a borrowed page would
-	 * block) - the wrapper contract is therefore tested directly here;
-	 * the construction-time borrowed-page tests above plus the probe
+	 * FieldIndexTable (the Java fallback needs the same root page a
+	 * borrowed page would block) - the wrapper contract is therefore
+	 * tested directly here; the borrowed-page tests above (whose first
+	 * advance now lands on the same wrapper contract) plus the probe
 	 * legs are the integration evidence.
 	 */
 	private static final class ScriptedFailingIterator implements DBFieldIterator {
@@ -775,8 +782,8 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 
 	/**
 	 * DA151 dominant case: the very first advance fails before any row
-	 * was handed out (prime opened and closed its cursor; the real
-	 * position() reopen found the root page taken). Nothing to replay -
+	 * was handed out (the lazy DA155 open found the root page taken).
+	 * Nothing to replay -
 	 * the wrapper retries the same call on the Java iterator.
 	 */
 	@Test

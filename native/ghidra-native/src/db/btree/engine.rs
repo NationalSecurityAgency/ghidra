@@ -967,17 +967,49 @@ struct FieldkeyTxn {
     created: Vec<i32>,
 }
 
+/// Borrowed [`FieldkeyTxn::images`] entry handed out by
+/// [`FieldkeyTxn::load`]. The caller mutates the slice in place and calls
+/// [`FieldkeyTxn::stage_image`] when done; the page itself is never copied
+/// on the way in or out.
+enum TxnImage<'a> {
+    Borrowed(&'a mut Vec<u8>),
+}
+
 impl FieldkeyTxn {
-    fn load(&mut self, id: i32) -> Result<Vec<u8>, i32> {
-        if let Some(image) = self.images.get(&id) {
-            return Ok(image.clone());
+    /// Borrow the staged image for `id`, loading it on first touch. The
+    /// caller mutates and hands the image back through
+    /// [`Self::stage_image`]; the previous `load`/`stage` pair cloned the
+    /// whole page twice per node (once to hand out, once to stage back), so
+    /// a steady-state write paid ~2d+1 whole-page copies for d levels.
+    fn load(&mut self, id: i32) -> Result<TxnImage<'_>, i32> {
+        if self.images.contains_key(&id) {
+            return Ok(TxnImage::Borrowed(self.images.get_mut(&id).unwrap()));
         }
         let image = lock_bm(&self.bm)
             .get_buffer(id)
             .map_err(|error| internal(&error.message().to_owned()))?;
         self.loaded.push(id);
-        self.images.insert(id, image.clone());
-        Ok(image)
+        self.images.insert(id, image);
+        Ok(TxnImage::Borrowed(self.images.get_mut(&id).unwrap()))
+    }
+
+    /// Borrow the (possibly staged) image for an already-touched `id` when
+    /// the caller needs it without handing it back. Falls back to
+    /// [`Self::load`] (and therefore records the page in `loaded`) when the
+    /// id was never touched.
+    fn image(&mut self, id: i32) -> Result<Vec<u8>, i32> {
+        match self.load(id)? {
+            TxnImage::Borrowed(image) => Ok(image.clone()),
+        }
+    }
+
+    /// Hand a mutated borrowed image back: the image stays in `images`, so
+    /// this only records dirtiness. The borrow must have come from
+    /// [`Self::load`] for the same `id`.
+    fn stage_image(&mut self, id: i32) {
+        if !self.dirty.contains(&id) {
+            self.dirty.push(id);
+        }
     }
 
     fn stage(&mut self, id: i32, image: Vec<u8>) {
@@ -1011,12 +1043,18 @@ impl FieldkeyTxn {
     }
 
     fn abort(&mut self) {
+        let ids: Vec<i32> = self
+            .created
+            .iter()
+            .chain(self.loaded.iter())
+            .copied()
+            .collect();
         let mut released: Vec<i32> = Vec::new();
-        for id in self.created.iter().chain(self.loaded.iter()) {
-            if !released.contains(id) {
-                released.push(*id);
-                if let Some(image) = self.images.get(id) {
-                    let _ = lock_bm(&self.bm).release_buffer(*id, image, false, false);
+        for id in ids {
+            if !released.contains(&id) {
+                released.push(id);
+                if let Some(image) = self.images.remove(&id) {
+                    let _ = lock_bm(&self.bm).release_buffer_owned(id, image, false, false);
                 }
             }
         }
@@ -1025,15 +1063,25 @@ impl FieldkeyTxn {
     fn commit(&mut self) -> Result<(), i32> {
         let dirty: Vec<i32> = self.dirty.clone();
         for id in &dirty {
-            let image = self.images.get(id).cloned().unwrap_or_default();
-            lock_bm(&self.bm)
-                .release_buffer(*id, &image, true, false)
-                .map_err(|error| internal(&error.message().to_owned()))?;
+            match self.images.remove(id) {
+                Some(image) => lock_bm(&self.bm)
+                    .release_buffer_owned(*id, image, true, false)
+                    .map_err(|error| internal(&error.message().to_owned()))?,
+                None => lock_bm(&self.bm)
+                    .release_buffer(*id, &[], true, false)
+                    .map_err(|error| internal(&error.message().to_owned()))?,
+            }
         }
         for id in self.loaded.clone() {
             if !dirty.contains(&id) {
-                let image = self.images.get(&id).cloned().unwrap_or_default();
-                let _ = lock_bm(&self.bm).release_buffer(id, &image, false, false);
+                match self.images.remove(&id) {
+                    Some(image) => {
+                        let _ = lock_bm(&self.bm).release_buffer_owned(id, image, false, false);
+                    }
+                    None => {
+                        let _ = lock_bm(&self.bm).release_buffer(id, &[], false, false);
+                    }
+                }
             }
         }
         Ok(())
@@ -1175,19 +1223,22 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
         engine.root = root_id;
         return Ok((root_id, true));
     }
-    // Descend to the target leaf, recording the parent chain.
+    // Descend to the target leaf, recording the parent chain. The descent
+    // only borrows node images (see FieldkeyTxn::load); the landing leaf's
+    // image is cloned once so the insert loop below can retry after a
+    // split without holding a borrow across the txn.
     let mut path: Vec<(i32, usize)> = Vec::new();
     let mut id = engine.root;
     let mut leaf_img: Vec<u8>;
     let leaf_id;
     loop {
-        let image = match txn.load(id) {
-            Ok(image) => image,
+        let borrowed = match txn.load(id) {
+            Ok(TxnImage::Borrowed(image)) => image,
             Err(code) => abort_err!(code),
         };
-        match node_family(image[0]) {
+        match node_family(borrowed[0]) {
             Ok(NodeFamily::Interior) => {
-                let interior = match super::fieldnode::FieldInterior::new(&image, shape) {
+                let interior = match super::fieldnode::FieldInterior::new(borrowed, shape) {
                     Ok(interior) => interior,
                     Err(code) => abort_err!(code),
                 };
@@ -1203,11 +1254,11 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                 id = child;
             }
             Ok(NodeFamily::LeafVarRec) | Ok(NodeFamily::LeafFixedRec) => {
-                if image[0] != leaf_type(mode) {
+                if borrowed[0] != leaf_type(mode) {
                     abort_err!(illegal("field-key leaf family mismatch (pending)"));
                 }
                 leaf_id = id;
-                leaf_img = image;
+                leaf_img = borrowed.clone();
                 break;
             }
             _ => abort_err!(illegal("field-key write met an unsupported node family")),
@@ -1241,6 +1292,9 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                 };
                 match attempt {
                     Ok(()) => {
+                        // cur_img may not yet be in txn.images (landing leaf was
+                        // cloned out of it); stage touches clone once, retries
+                        // reload the staged clone (same bytes).
                         txn.stage(cur_leaf_id, cur_img.clone());
                         if cur_leaf_id == leaf_id {
                             if let Some(new_first) = leaf_first(&cur_img) {
@@ -1250,12 +1304,12 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                         if child_idx != 0 {
                                             break;
                                         }
-                                        let mut pimg = match txn.load(parent_id) {
-                                            Ok(img) => img,
+                                        let pimg = match txn.load(parent_id) {
+                                            Ok(TxnImage::Borrowed(img)) => img,
                                             Err(code) => abort_err!(code),
                                         };
                                         let sep0 =
-                                            super::fieldnode::FieldInterior::new(&pimg, shape)
+                                            super::fieldnode::FieldInterior::new(pimg, shape)
                                                 .ok()
                                                 .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
                                         if sep0.as_deref() == Some(new_first.as_slice()) {
@@ -1264,7 +1318,7 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                         let upd = match mode {
                                             FkMode::Var { pk_len, .. } => {
                                                 super::fieldnode::update_var_interior_key(
-                                                    &mut pimg, pk_len, 0, &new_first,
+                                                    pimg, pk_len, 0, &new_first,
                                                 )
                                             }
                                             FkMode::Fixed { key_size, .. } => {
@@ -1281,7 +1335,7 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                         if let Err(error) = upd {
                                             abort_err!(map_write_err(error));
                                         }
-                                        txn.stage(parent_id, pimg);
+                                        txn.stage_image(parent_id);
                                     }
                                 }
                             }
@@ -1330,12 +1384,12 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                         txn.stage(cur_leaf_id, cur_img.clone());
                         txn.stage(right_id, right_img.clone());
                         if old_next >= 0 {
-                            let mut sib = match txn.load(old_next) {
-                                Ok(img) => img,
+                            let sib = match txn.load(old_next) {
+                                Ok(TxnImage::Borrowed(img)) => img,
                                 Err(code) => abort_err!(code),
                             };
-                            set_prev(mode, &mut sib, right_id);
-                            txn.stage(old_next, sib);
+                            set_prev(mode, sib, right_id);
+                            txn.stage_image(old_next);
                         }
                         // Insert the sibling separator upward.
                         let mut up_key = right_first.clone();
@@ -1378,22 +1432,22 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                 break;
                             }
                             let (parent_id, _child_idx) = *up_path.last().unwrap();
-                            let mut pimg = match txn.load(parent_id) {
-                                Ok(img) => img,
+                            let pimg = match txn.load(parent_id) {
+                                Ok(TxnImage::Borrowed(img)) => img,
                                 Err(code) => abort_err!(code),
                             };
-                            let p_first = super::fieldnode::FieldInterior::new(&pimg, shape)
+                            let p_first = super::fieldnode::FieldInterior::new(pimg, shape)
                                 .ok()
                                 .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
                             let idx = match mode {
                                 FkMode::Var { pk_len, signed } => {
                                     super::fieldnode::var_interior_lower_bound(
-                                        &pimg, pk_len, signed, &up_key,
+                                        pimg, pk_len, signed, &up_key,
                                     )
                                 }
                                 FkMode::Fixed { key_size, .. } => {
                                     super::fieldnode::fixed_interior_lower_bound(
-                                        &pimg, key_size, order, &up_key,
+                                        pimg, key_size, order, &up_key,
                                     )
                                 }
                             };
@@ -1404,35 +1458,41 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                             let inserted = match mode {
                                 FkMode::Var { pk_len, .. } => {
                                     super::fieldnode::insert_var_interior_entry(
-                                        &mut pimg, pk_len, idx, &up_key, up_id,
+                                        pimg, pk_len, idx, &up_key, up_id,
                                     )
                                 }
                                 FkMode::Fixed { key_size, .. } => {
                                     super::fieldnode::insert_fixed_interior_entry(
-                                        &mut pimg, key_size, idx, &up_key, up_id,
+                                        pimg, key_size, idx, &up_key, up_id,
                                     )
                                 }
                             };
                             match inserted {
                                 Ok(()) => {
-                                    txn.stage(parent_id, pimg);
+                                    txn.stage_image(parent_id);
                                     break;
                                 }
                                 Err(W::Full) => {
+                                    // End the parent borrow before allocating:
+                                    // the split path is rare, so fall back to an
+                                    // owned clone of the parent image here.
+                                    let mut parent_owned = pimg.clone();
                                     let (sib_id, mut sib_img) = match txn.alloc_zeroed() {
                                         Ok(pair) => pair,
                                         Err(code) => abort_err!(code),
                                     };
                                     init_interior_header(mode, &mut sib_img, engine.key_type);
+                                    // The parent is split in its staged image; what
+                                    // the entry failed to insert is unchanged.
                                     let split_result = match mode {
                                         FkMode::Var { pk_len, .. } => {
                                             super::fieldnode::split_var_interior(
-                                                &mut pimg, &mut sib_img, pk_len,
+                                                &mut parent_owned, &mut sib_img, pk_len,
                                             )
                                         }
                                         FkMode::Fixed { key_size, .. } => {
                                             super::fieldnode::split_fixed_interior(
-                                                &mut pimg, &mut sib_img, key_size,
+                                                &mut parent_owned, &mut sib_img, key_size,
                                             )
                                         }
                                     };
@@ -1462,13 +1522,17 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                     if cmp == core::cmp::Ordering::Equal {
                                         abort_err!(map_write_err(W::Exists));
                                     }
-                                    txn.stage(parent_id, pimg);
+                                    // Stage the split parent (owned clone taken
+                                    // above) in place of the staged image.
+                                    txn.stage(parent_id, parent_owned);
                                     txn.stage(sib_id, sib_img);
                                     let host_id = if cmp == core::cmp::Ordering::Less {
                                         parent_id
                                     } else {
                                         sib_id
                                     };
+                                    // One clone back out of the split path: the
+                                    // host image is then mutated and staged.
                                     let mut host_img = txn
                                         .images
                                         .get(&host_id)
@@ -1587,12 +1651,12 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                 if child_idx != 0 {
                                     break;
                                 }
-                                let mut pimg = match txn.load(parent_id) {
-                                    Ok(img) => img,
+                                let pimg = match txn.load(parent_id) {
+                                    Ok(TxnImage::Borrowed(img)) => img,
                                     Err(code) => abort_err!(code),
                                 };
                                 let sep0 =
-                                    super::fieldnode::FieldInterior::new(&pimg, shape)
+                                    super::fieldnode::FieldInterior::new(pimg, shape)
                                         .ok()
                                         .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
                                 if sep0.as_deref() == Some(new_first.as_slice()) {
@@ -1601,7 +1665,7 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                 let upd = match mode {
                                     FkMode::Var { pk_len, .. } => {
                                         super::fieldnode::update_var_interior_key(
-                                            &mut pimg,
+                                            pimg,
                                             pk_len,
                                             0,
                                             &new_first,
@@ -1620,7 +1684,7 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                 if let Err(error) = upd {
                                     abort_err!(map_write_err(error));
                                 }
-                                txn.stage(parent_id, pimg);
+                                txn.stage_image(parent_id);
                             }
                         }
                     }

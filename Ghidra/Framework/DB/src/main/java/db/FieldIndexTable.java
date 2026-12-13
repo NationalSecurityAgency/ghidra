@@ -40,6 +40,15 @@ public class FieldIndexTable extends IndexTable {
 	 * whenever the backing root moves (split, rollback, Java fallback). */
 	private NativeFieldKeyTable nativeWriter;
 
+	/** Perfopt (third cut): cached point-query table handle (opened via
+	 * {@code NativeRawKeyCursor.openTableHandle}), reused across the ~44k
+	 * findPrimaryKeysNative calls instead of open/close per query. Guarded
+	 * exactly like {@link #nativeWriter}: reopened lazily whenever the
+	 * backing root moves, and dropped on any kernel failure so the next
+	 * query falls back whole. 0 means "no cached handle". */
+	private long nativePointQueryTable;
+	private int nativePointQueryRoot = Integer.MIN_VALUE;
+
 	/**
 	 * Construct a new secondary index which is based upon a specific field column within the
 	 * primary table.
@@ -148,10 +157,18 @@ public class FieldIndexTable extends IndexTable {
 			indexKeyType.newIndexField(indexValue, getPrimaryTableKeyType().getMinValue());
 		boolean recheckTruncated = probe.usesTruncatedFieldValue();
 		byte[][] range = NativeIndexFieldIterator.bounds(indexKeyType, indexValue, indexValue);
-		try (NativeRawKeyCursor cursor = NativeRawKeyCursor.open(db.getBufferMgr(),
-				indexTable.getRootBufferId(), indexKeyType.getFieldType(),
-				indexTable.getSchema().getVersion(), new byte[0], range[0],
-				NativeRawKeyCursor.INCLUSIVE, range[1], NativeRawKeyCursor.INCLUSIVE, false)) {
+		// Perfopt (third cut): open the bounded range cursor on the cached
+		// table handle instead of open+close per query. The handle is keyed
+		// on the backing root exactly like nativeWriter: maintenance splits
+		// move the root, which retires this handle on the next query. Any
+		// kernel failure drops it and keeps the whole Java fallback.
+		long pointQueryTable = nativePointQueryTable();
+		if (pointQueryTable == 0) {
+			return null;
+		}
+		try (NativeRawKeyCursor cursor = NativeRawKeyCursor.openForTable(pointQueryTable,
+				range[0], NativeRawKeyCursor.INCLUSIVE, range[1],
+				NativeRawKeyCursor.INCLUSIVE, false)) {
 			List<Field> keys = new ArrayList<>();
 			byte[] bytes;
 			while ((bytes = cursor.nextKey()) != null) {
@@ -187,8 +204,67 @@ public class FieldIndexTable extends IndexTable {
 			Msg.warn(this,
 				"native point query unavailable for " + indexTable.getName() + ": " +
 					e.getMessage());
+			// A stale cached handle must not poison every later query: drop
+			// it (the next call reopens), mirroring closeNativeWriter().
+			closeNativePointQueryTable();
 			return null;
 		}
+	}
+
+	/**
+	 * The cached point-query table handle (Perfopt third cut), reopened
+	 * lazily whenever the backing root moves. Returns 0 when the kernel
+	 * refuses the open (the caller keeps the Java path, whole).
+	 */
+	private long nativePointQueryTable() throws IOException {
+		int backingRoot = indexTable.getRootBufferId();
+		if (nativePointQueryTable != 0 && nativePointQueryRoot == backingRoot) {
+			return nativePointQueryTable;
+		}
+		closeNativePointQueryTable();
+		nativePointQueryTable = NativeRawKeyCursor.openTableHandle(db.getBufferMgr(),
+			backingRoot, indexKeyType.getFieldType(), indexTable.getSchema().getVersion());
+		nativePointQueryRoot = backingRoot;
+		return nativePointQueryTable;
+	}
+
+	private void closeNativePointQueryTable() {
+		if (nativePointQueryTable != 0) {
+			NativeRawKeyCursor.closeTableHandle(nativePointQueryTable);
+			nativePointQueryTable = 0;
+		}
+		nativePointQueryRoot = Integer.MIN_VALUE;
+	}
+
+	/**
+	 * Cursor opener on the cached point-query table handle (DA155).
+	 * Every scan stream used to pay a fresh gn_table_open (root-page
+	 * validation + handle insert) plus gn_table_close/dispose per cursor;
+	 * the read-only raw-iter path needs only a cursor over the handle, so
+	 * all three native iterators now share the root-keyed handle exactly
+	 * like findPrimaryKeysNative, and a failed open drops the handle so the
+	 * next use reopens instead of poisoning every later scan. The opener
+	 * re-resolves the handle at first-advance time, so a root that moved
+	 * since construction reopens at the new root rather than scanning a
+	 * stale tree; NativeFallbackFieldIterator still rebuilds the Java
+	 * stream on any consume-time IOException.
+	 */
+	private NativeIndexFieldIterator.CursorOpener sharedCursorOpener() {
+		return (lower, lowerFlags, upper, upperFlags, descending) -> {
+			long table = nativePointQueryTable();
+			if (table == 0) {
+				throw new IOException(
+					"native shared table handle unavailable for " + indexTable.getName());
+			}
+			try {
+				return NativeRawKeyCursor.openForTable(table, lower, lowerFlags, upper,
+					upperFlags, descending);
+			}
+			catch (IOException | RuntimeException e) {
+				closeNativePointQueryTable();
+				throw e;
+			}
+		};
 	}
 
 	@Override
@@ -285,6 +361,21 @@ public class FieldIndexTable extends IndexTable {
 		}
 	}
 
+	/**
+	 * Release the cached native handles (Perfopt third cut). Native handles
+	 * must never outlive the buffer-manager generation (Table.closeStorage
+	 * contract): FieldIndexTable is not a Table, so DBHandle's close/reload
+	 * walks cannot reach it -- instead each cached handle is keyed on the
+	 * backing root and revalidated per use (nativeWriter()/nativePointQueryTable()),
+	 * and any kernel refusal drops it. Called from invalidate() paths when
+	 * the backing table is reset; a handle whose root no longer matches is
+	 * retired before reuse, never used against a different root.
+	 */
+	void releaseNativeHandles() {
+		closeNativeWriter();
+		closeNativePointQueryTable();
+	}
+
 	/** The stored encoding of an index key: {@code Field.write} layout
 	 * (length-prefixed value, then primary key), matching kernel bounds. */
 	private static byte[] writeKeyBytes(IndexField f) throws IOException {
@@ -360,20 +451,12 @@ public class FieldIndexTable extends IndexTable {
 		}
 		try {
 			byte[][] range = NativeIndexFieldIterator.bounds(indexKeyType, minField, maxField);
-			byte keyType = indexKeyType.getFieldType();
-			int schemaVersion = indexTable.getSchema().getVersion();
-			int rootBufferId = indexTable.getRootBufferId();
-			NativeIndexFieldIterator.CursorOpener opener = (lower, lowerFlags, upper, upperFlags,
-					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
-						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
-						descending);
-			NativeIndexFieldIterator iterator =
-				new NativeIndexFieldIterator(indexKeyType, opener, range[0], range[1], before);
-			// DA150: eager prime. The Java iterators open their cursors in the
-			// constructor, so a locked root page surfaces immediately and can fall
-			// back here; the lazy native cursor would instead throw from the
-			// caller's first hasNext() long after "successful" construction.
-			iterator.prime();
+			NativeIndexFieldIterator iterator = new NativeIndexFieldIterator(indexKeyType,
+				sharedCursorOpener(), range[0], range[1], before);
+			// DA155: no eager prime. The wrapper below covers the first real
+			// advance (DA151's consume-time fallback replays zero handed-out
+			// rows there, so it stays continuous), and iterators that are
+			// constructed but never advanced now pay nothing.
 			// DA151: prime only proves the cursor opens once; the first real
 			// advance reopens it and can still fail Locked. Wrap so a
 			// consume-time IOException rebuilds the Java scan instead of
@@ -383,7 +466,7 @@ public class FieldIndexTable extends IndexTable {
 			return new NativeFallbackFieldIterator(iterator,
 				() -> new IndexFieldIterator(minField, maxField, before));
 		}
-		catch (IOException | RuntimeException e) {
+		catch (RuntimeException e) {
 			// The switch is on but the kernel cannot serve this table: count it and let
 			// the Java B-tree answer, exactly as with the switch off.
 			NativeIndexFieldIterator.recordFallback();
@@ -657,10 +740,10 @@ public class FieldIndexTable extends IndexTable {
 							: getPrimaryTableKeyType().getMaxValue();
 			byte[] start = indexKeyType.newIndexField(startField, key).getBinaryData();
 			NativePrimaryKeyIterator iterator = new NativePrimaryKeyIterator(indexKeyType,
-				cursorOpener(), null, null, start, before, primaryTable);
-			// DA150: eager prime -- see nativeIndexIterator. A locked root page
-			// must fail here, while the Java before/after fallback is still open.
-			iterator.prime();
+				sharedCursorOpener(), null, null, start, before, primaryTable);
+			// DA155: no eager prime -- see nativeIndexIterator; the wrapper's
+			// first-advance fallback (zero rows handed out) covers the
+			// locked-root-page case prime used to surface at construction.
 			// DA151: wrap for consume-time fallback (see nativeIndexIterator).
 			// before=true walks up from the start value (after=false), and
 			// before=false walks down from it (after=true).
@@ -671,7 +754,7 @@ public class FieldIndexTable extends IndexTable {
 				return new PrimaryKeyIterator(null, null, startField, primaryKey, !before);
 			});
 		}
-		catch (IOException | RuntimeException e) {
+		catch (RuntimeException e) {
 			NativeIndexFieldIterator.recordFallback();
 			Msg.warn(this, "native primary keys unavailable for " + indexTable.getName() + ": " +
 				e.getMessage());
@@ -679,17 +762,8 @@ public class FieldIndexTable extends IndexTable {
 		}
 	}
 
-	/**
-	 * Build the kernel cursor opener shared by the primary-key iterators.
-	 */
-	private NativeIndexFieldIterator.CursorOpener cursorOpener() {
-		byte keyType = indexKeyType.getFieldType();
-		int schemaVersion = indexTable.getSchema().getVersion();
-		int rootBufferId = indexTable.getRootBufferId();
-		return (lower, lowerFlags, upper, upperFlags, descending) -> NativeRawKeyCursor.open(
-			db.getBufferMgr(), rootBufferId, keyType, schemaVersion, new byte[0], lower, lowerFlags,
-			upper, upperFlags, descending);
-	}
+	// DA155: cursorOpener() (fresh gn_table_open per scan) is replaced by
+	// sharedCursorOpener() above; there is no second opener path to audit.
 
 	@Override
 	DBFieldIterator keyIteratorBefore(Field startField) throws IOException {
@@ -774,19 +848,9 @@ public class FieldIndexTable extends IndexTable {
 		}
 		try {
 			byte[][] range = NativeIndexFieldIterator.bounds(indexKeyType, startField, endField);
-			byte keyType = indexKeyType.getFieldType();
-			int schemaVersion = indexTable.getSchema().getVersion();
-			int rootBufferId = indexTable.getRootBufferId();
-			NativeIndexFieldIterator.CursorOpener opener = (lower, lowerFlags, upper, upperFlags,
-					descending) -> NativeRawKeyCursor.open(db.getBufferMgr(), rootBufferId, keyType,
-						schemaVersion, new byte[0], lower, lowerFlags, upper, upperFlags,
-						descending);
-			NativePrimaryKeyIterator iterator = new NativePrimaryKeyIterator(indexKeyType, opener,
-				range[0], range[1], null, atStart, primaryTable);
-			// DA150: eager prime -- see nativeIndexIterator. A locked root page
-			// must fail here, while the Java PrimaryKeyIterator fallback is still
-			// available.
-			iterator.prime();
+			NativePrimaryKeyIterator iterator = new NativePrimaryKeyIterator(indexKeyType,
+				sharedCursorOpener(), range[0], range[1], null, atStart, primaryTable);
+			// DA155: no eager prime -- see nativeIndexIterator.
 			// DA151: wrap for consume-time fallback; the factory is the same
 			// expression keyIterator(startField, endField, atStart) builds.
 			return new NativeFallbackFieldIterator(iterator, () -> new PrimaryKeyIterator(
@@ -795,7 +859,7 @@ public class FieldIndexTable extends IndexTable {
 						: getPrimaryTableKeyType().getMaxValue(),
 				!atStart));
 		}
-		catch (IOException | RuntimeException e) {
+		catch (RuntimeException e) {
 			// The switch is on but the kernel cannot serve this table: count it and let
 			// the Java B-tree answer, exactly as with the switch off.
 			NativeIndexFieldIterator.recordFallback();

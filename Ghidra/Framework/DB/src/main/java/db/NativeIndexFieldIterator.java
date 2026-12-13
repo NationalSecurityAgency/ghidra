@@ -202,7 +202,10 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	private NativeRawKeyCursor cursor;
 	private boolean opened;
 	private boolean openedAscending;
+	/** True from prime() until the first row is handed out by take(). */
+	private boolean primed;
 	private byte[] pending;
+	private IndexField pendingField;
 	private boolean pendingAscending;
 	private IndexField lastKey;
 	private byte[] lastBytes;
@@ -309,21 +312,28 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 
 	/**
 	 * DA150: probe the scan at construction time by opening the kernel cursor
-	 * and fetching the first row in the starting direction, then resetting to
-	 * the fresh state. A locked root page fails here -- while the caller's
-	 * construction-time fallback is still available -- instead of surfacing
-	 * from the first {@code hasNext()} of an apparently native iterator. The
-	 * reset keeps every fresh-iterator direction semantic identical to the
-	 * lazy path: the real first advance reopens the cursor.
+	 * and fetching the first row in the starting direction. A locked root
+	 * page fails here -- while the caller's construction-time fallback is
+	 * still available -- instead of surfacing from the first
+	 * {@code hasNext()} of an apparently native iterator.
+	 * <p>
+	 * Perfopt (second cut): the probed cursor and its pending first row are
+	 * <em>kept</em>. The first real {@code advance(before)} finds the pending
+	 * row and consumes it without reopening; backwards queries after a
+	 * handed-out row still go through {@link #position(boolean)}turnarounds.
+	 * Only the freshly-primed state differs from the old close-and-reset
+	 * probe: previously {@code hasPrevious()} on a fresh iterator was false
+	 * because {@code !opened}; now {@code opened} is true with
+	 * {@code openedAscending == before} and no row handed out yet, so the
+	 * {@code !opened && ascending != before} fast-path no longer triggers.
+	 * The explicit fresh check in {@code advance} below preserves the old
+	 * answer: on a fresh iterator the opposite direction has nothing.
 	 * @return true when the starting direction has a row
 	 * @throws IOException if the kernel cursor cannot be opened or read
 	 */
 	boolean prime() throws IOException {
 		boolean hasRow = advance(before);
-		closeCursor();
-		opened = false;
-		pending = null;
-		pendingAscending = before;
+		primed = true;
 		return hasRow;
 	}
 
@@ -337,11 +347,20 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		if (pending != null && pendingAscending == ascending) {
 			return true;
 		}
+		// Fresh opposite-direction probe must NOT discard the pending row in the
+		// starting direction (prime kept it; hasPrevious() on a fresh iterator
+		// would otherwise eat the first row). Return before clearing.
+		if (ascending != before && primed) {
+			return false;
+		}
 		pending = null;
-		if (!opened && ascending != before) {
+		pendingField = null;
+		if (ascending != before && !opened) {
 			// A fresh iterator sits just before its first row ({@code before}) or just
 			// past its last one: the other direction has nothing to hand out, and the
 			// caller uses that to tell a fresh iterator from an exhausted one.
+			// `primed` covers the kept-open probe (opened=true, nothing handed
+			// out yet); `!opened` covers the lazy pre-prime path.
 			return false;
 		}
 		if (!opened || openedAscending != ascending) {
@@ -358,8 +377,10 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 				closeCursor();
 				return false;
 			}
-			if (!decode(bytes).hasSameIndexValue(lastKey)) {
+			IndexField candidate = decode(bytes);
+			if (!candidate.hasSameIndexValue(lastKey)) {
 				pending = bytes;
+				pendingField = candidate;
 				pendingAscending = ascending;
 				return true;
 			}
@@ -405,8 +426,10 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 			return null;
 		}
 		byte[] bytes = pending;
+		IndexField field = pendingField;
 		pending = null;
-		IndexField field = decode(bytes);
+		pendingField = null;
+		primed = false;
 		lastKey = field;
 		lastBytes = bytes;
 		SERVED_ROWS.incrementAndGet();

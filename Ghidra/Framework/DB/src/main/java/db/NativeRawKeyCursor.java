@@ -19,8 +19,6 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.MemoryLayout;
-import java.lang.foreign.MemoryLayout.PathElement;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
@@ -78,19 +76,6 @@ final class NativeRawKeyCursor implements AutoCloseable {
 	 */
 	private static final ValueLayout.OfInt I32_BE = ValueLayout.JAVA_INT.withOrder(ByteOrder.BIG_ENDIAN)
 			.withByteAlignment(1);
-	private static final ValueLayout.OfLong I64_BE = ValueLayout.JAVA_LONG.withOrder(ByteOrder.BIG_ENDIAN);
-
-	/** struct gn_table_shape: five int32 counters, then the int64 row count at offset 24. */
-	private static final MemoryLayout GN_TABLE_SHAPE = MemoryLayout.structLayout(
-		ValueLayout.JAVA_INT.withName("buffer_count"),
-		ValueLayout.JAVA_INT.withName("size"),
-		ValueLayout.JAVA_INT.withName("interior_node_count"),
-		ValueLayout.JAVA_INT.withName("record_node_count"),
-		ValueLayout.JAVA_INT.withName("chained_buffer_count"),
-		MemoryLayout.paddingLayout(4),
-		ValueLayout.JAVA_LONG.withName("record_count"));
-	private static final long SHAPE_ROW_COUNT =
-		GN_TABLE_SHAPE.byteOffset(PathElement.groupElement("record_count"));
 
 	private static Loader lib;
 	private static boolean loadAttempted;
@@ -98,22 +83,135 @@ final class NativeRawKeyCursor implements AutoCloseable {
 	private final Arena arena;
 	private final long table;
 	private final List<byte[]> pageKeys = new ArrayList<>();
-	private final long recordCount;
+
+	/** Set via {@link #openForTable(long, byte[])}: the table handle is owned by
+	 * the caller (FieldIndexTable's cached point-query handle) and close()
+	 * releases only the cursor (Perfopt third cut). */
+	private final boolean sharedTable;
 
 	private final byte direction;
 
 	private long cursor;
 	private MemorySegment page;
+	private MemorySegment pageEntries;
+	private MemorySegment pageBytes;
 	private int pageIndex;
 	private boolean closed;
 
-	private NativeRawKeyCursor(Arena arena, long table, long cursor, long recordCount,
-			boolean descending) {
+	private NativeRawKeyCursor(Arena arena, long table, long cursor, boolean descending) {
+		this(arena, table, cursor, descending, false);
+	}
+
+	private NativeRawKeyCursor(Arena arena, long table, long cursor, boolean descending,
+			boolean sharedTable) {
 		this.arena = arena;
 		this.table = table;
 		this.cursor = cursor;
-		this.recordCount = recordCount;
 		this.direction = descending ? DIRECTION_REVERSE : DIRECTION_FORWARD;
+		this.sharedTable = sharedTable;
+	}
+
+	/**
+	 * Open a bounded range cursor on an already-open table handle (Perfopt
+	 * third cut). Skips the per-call {@code gn_table_open} the one-shot
+	 * {@link #open} performs; the caller owns the table handle and must close
+	 * it. The cursor's own Arena still holds the bound-segment scratch.
+	 * @param table already-open table handle
+	 * @param min lower bound bytes, null for no bound
+	 * @param minFlags {@link #UNBOUNDED}, {@link #INCLUSIVE} or {@link #EXCLUSIVE}
+	 * @param max upper bound bytes, null for no bound
+	 * @param maxFlags as above
+	 * @param descending true to scan from the last key down
+	 * @return an open cursor sharing the table handle
+	 * @throws IOException if the kernel refuses the open
+	 */
+	static NativeRawKeyCursor openForTable(long table, byte[] min, byte minFlags, byte[] max,
+			byte maxFlags, boolean descending) throws IOException {
+		Loader loader = load();
+		if (loader == null) {
+			throw new IOException("native raw-key cursor is unavailable (DLL, build-id or symbol missing)");
+		}
+		if (table == 0) {
+			throw new IOException("openForTable needs an open table handle");
+		}
+		Arena arena = Arena.ofConfined();
+		long cursor = 0;
+		try {
+			MemorySegment outCursor = arena.allocate(ValueLayout.JAVA_LONG);
+			MemorySegment minSeg = min == null ? MemorySegment.NULL
+					: arena.allocateFrom(ValueLayout.JAVA_BYTE, min);
+			MemorySegment maxSeg = max == null ? MemorySegment.NULL
+					: arena.allocateFrom(ValueLayout.JAVA_BYTE, max);
+			int rc;
+			try {
+				if (min == null && max == null) {
+					rc = descending
+							? (int) loader.rawIterOpenReverseH.invokeExact(table, outCursor)
+							: (int) loader.rawIterOpenH.invokeExact(table, outCursor);
+				}
+				else {
+					rc = (int) loader.rawIterOpenRangeH.invokeExact(table, minSeg,
+						min == null ? 0 : min.length, minFlags, maxSeg,
+						max == null ? 0 : max.length, maxFlags,
+						descending ? DIRECTION_REVERSE : DIRECTION_FORWARD, outCursor);
+				}
+			}
+			catch (Throwable t) {
+				throw abiFailure(loader, "gn_table_raw_iter_open", t);
+			}
+			check(loader, rc, "gn_table_raw_iter_open");
+			cursor = outCursor.get(ValueLayout.JAVA_LONG, 0);
+			if (cursor == 0) {
+				throw new IOException("gn_table_raw_iter_open returned an empty cursor handle");
+			}
+			return new NativeRawKeyCursor(arena, table, cursor, descending, true);
+		}
+		catch (IOException | RuntimeException e) {
+			if (cursor != 0) {
+				closeQuietly(loader, 0, cursor);
+			}
+			arena.close();
+			throw e;
+		}
+	}
+
+	/**
+	 * Open a table handle for {@link #openForTable(long, byte[], byte, byte[], byte, boolean)}
+	 * point queries (Perfopt third cut). The caller owns the returned handle
+	 * and must {@link #closeTableHandle(long) close} it.
+	 * @return the table handle, or 0 when the kernel refuses the open
+	 */
+	static long openTableHandle(BufferMgr bmgr, int rootBufferId, byte keyType,
+			int schemaVersion) throws IOException {
+		Loader loader = load();
+		if (loader == null) {
+			throw new IOException("native raw-key cursor is unavailable (DLL, build-id or symbol missing)");
+		}
+		long bmgrHandle = bmgr == null ? 0 : bmgr.getNativeHandle();
+		if (bmgrHandle == 0) {
+			throw new IOException("native raw-key cursor needs a native buffer manager");
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment outTable = arena.allocate(ValueLayout.JAVA_LONG);
+			int rc;
+			try {
+				rc = (int) loader.openH.invokeExact(bmgrHandle, rootBufferId, keyType,
+					schemaVersion, MemorySegment.NULL, 0, outTable);
+			}
+			catch (Throwable t) {
+				throw abiFailure(loader, "gn_table_open", t);
+			}
+			check(loader, rc, "gn_table_open");
+			return outTable.get(ValueLayout.JAVA_LONG, 0);
+		}
+	}
+
+	/** Close a table handle obtained from {@link #openTableHandle}. */
+	static void closeTableHandle(long table) {
+		if (table == 0) {
+			return;
+		}
+		closeQuietly(load(), table, 0);
 	}
 
 	/**
@@ -193,37 +291,13 @@ final class NativeRawKeyCursor implements AutoCloseable {
 			if (cursor == 0) {
 				throw new IOException("gn_table_raw_iter_open returned an empty cursor handle");
 			}
-			long rows = shape(loader, arena, table);
-			return new NativeRawKeyCursor(arena, table, cursor, rows, descending);
+			return new NativeRawKeyCursor(arena, table, cursor, descending);
 		}
 		catch (IOException | RuntimeException e) {
 			closeQuietly(loader, table, cursor);
 			arena.close();
 			throw e;
 		}
-	}
-
-	private static long shape(Loader loader, Arena arena, long table) {
-		try {
-			MemorySegment out = arena.allocate(GN_TABLE_SHAPE);
-			int rc = (int) loader.shapeH.invokeExact(table, out);
-			if (rc != GN_OK) {
-				return -1;
-			}
-			return out.get(I64_BE, SHAPE_ROW_COUNT);
-		}
-		catch (Throwable t) {
-			Msg.debug(NativeRawKeyCursor.class, "gn_table_get_shape failed: " + t);
-			return -1;
-		}
-	}
-
-	/**
-	 * Row count from {@code gn_table_get_shape} at open time.
-	 * @return row count, or -1 when the kernel could not report it
-	 */
-	long recordCount() {
-		return recordCount;
 	}
 
 	/**
@@ -249,16 +323,18 @@ final class NativeRawKeyCursor implements AutoCloseable {
 		}
 		Loader loader = lib;
 		int capacity = page == null ? PAGE_BYTES : (int) page.byteSize();
+		if (pageEntries == null) {
+			pageEntries = arena.allocate(ValueLayout.JAVA_INT);
+			pageBytes = arena.allocate(ValueLayout.JAVA_INT);
+		}
 		while (true) {
 			if (page == null || page.byteSize() != capacity) {
 				page = arena.allocate(capacity);
 			}
-			MemorySegment entries = arena.allocate(ValueLayout.JAVA_INT);
-			MemorySegment bytes = arena.allocate(ValueLayout.JAVA_INT);
 			int rc;
 			try {
 				rc = (int) loader.rawIterNextH.invokeExact(cursor, direction, page,
-					capacity, entries, bytes);
+					capacity, pageEntries, pageBytes);
 			}
 			catch (Throwable t) {
 				throw abiFailure(loader, "gn_table_raw_iter_next_page", t);
@@ -274,7 +350,7 @@ final class NativeRawKeyCursor implements AutoCloseable {
 					loader.lastError());
 			}
 			check(loader, rc, "gn_table_raw_iter_next_page");
-			int count = entries.get(ValueLayout.JAVA_INT, 0);
+			int count = pageEntries.get(ValueLayout.JAVA_INT, 0);
 			pageKeys.clear();
 			pageIndex = 0;
 			if (count == 0) {
@@ -326,7 +402,15 @@ final class NativeRawKeyCursor implements AutoCloseable {
 			return;
 		}
 		closed = true;
-		closeQuietly(lib, table, cursor);
+		if (sharedTable) {
+			// Perfopt third cut: the table handle is caller-owned
+			// (FieldIndexTable's cached point-query handle); release only the
+			// cursor. closeQuietly with table=0 skips close+dispose.
+			closeQuietly(lib, 0, cursor);
+		}
+		else {
+			closeQuietly(lib, table, cursor);
+		}
 		cursor = 0;
 		arena.close();
 	}
@@ -450,7 +534,6 @@ final class NativeRawKeyCursor implements AutoCloseable {
 		final MethodHandle rawIterOpenRangeH;
 		final MethodHandle rawIterNextH;
 		final MethodHandle iterCloseH;
-		final MethodHandle shapeH;
 
 		Loader(String dllPath, SymbolLookup symbols) {
 			this.dllPath = dllPath;
@@ -475,8 +558,6 @@ final class NativeRawKeyCursor implements AutoCloseable {
 				FunctionDescriptor.of(i32, i64, u8, ptr, i32, ptr, ptr));
 			this.iterCloseH = NativeDll.bind(symbols, "gn_table_iter_close",
 				FunctionDescriptor.of(i32, i64));
-			this.shapeH = NativeDll.bind(symbols, "gn_table_get_shape",
-				FunctionDescriptor.of(i32, i64, ptr));
 		}
 
 		String lastError() {
