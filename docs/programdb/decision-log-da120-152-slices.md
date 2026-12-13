@@ -1321,3 +1321,28 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - **M2 门控**：等第 3/4/6 项代码落地验收（拒绝删除承接面/同命中顺序/CategoryDB 删空门禁/批量 BAD 统一/集合 `finally` 清理，见 DA159 §三）；**M3 等出口判据全绿**（逐表 digest 差分对作 M1 出口证据口径）。
 - **代码树更正**：旧登记「native 仅 `CompositeDataTypeRow` 接线」与代码树不符（全仓 grep 零命中 `nativeDataType/NativeDataType/DataTypeRowCodec` 生产代码），DA160 起以代码树为准（STAGE-INDEX §6 LS-5 行已同步）。
 - 未动：`NativeCodeView` 大模板不整复制（1474 行 FFM）——M1 只交付上述三件可验证最小件；实际原生投影读取在有原生句柄时走内核、无时回退 Java 的绑定点即本开关缝，M2 接入。
+
+
+## DA161 `LS-5a` 第 3/4/6 项代码关账（拒绝删除承接面 + 同命中顺序 + BUILT_IN 举证闭合）：两准入测试全绿（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：第 3/4/6 项代码落地并验收，M2 门开启。本条不预占 LS-5b/c、不动 C2-b/master 表迁移、不提前阶段 B/C/D 代码。
+
+### 一、代码交付（3 文件）
+
+- 单删诚实返回值：`DataTypeManagerDB.removeInternal(DataType)`（`:2100-2124`）排空后以 `!contains(dataType)` 报告真实结果（位域保留返 false，不再恒返 true）；BAD 直删（order 1）与 id≤0 拒绝前置不变。
+- 批量承接面：`removeInternal(List)`（`:2126-2150`）收集跳过计数（`!contains` 与 id≤0），`remove(List)`（`:2218-2259`）跨 chunk 累计后循环末一条 `Msg.warn("N datatype(s) could not be removed")` 汇总；批量 BAD 统一为直删（same-hit order 1，与单删同口径，不再落 id≤0 跳过）。
+- drain 集合 `finally` 清理：`removeQueuedDataTypes`（`:2152-2186`）try/finally 置 `blockedRemovalsByID = null`，抛异常不再残留脏集合（DA159 §三登记项收口）；返回 `deletedIds` 供调用方判据。
+- CategoryDB 删空门禁：`CategoryDB.java:292-294` 修正递归忽略返回值（子类别删失败即返 false 上报）；`:306-311` bulk 删完后复查 `c.getDataTypes().length != 0`，非空则 `Msg.warn` 并 `return false`，类别记录存活（不误删壳）。
+- UI 状态栏承接：`DataTypeTreeDeleteTask.removeNode`（`:175-195`）接单删与删类别返回值，`!removed` 时 `getTool().setStatusInfo("Could not remove datatype/category '…'")`。
+- BUILT_IN 首键碰撞（第 6 项）代码侧无改动：`BuiltinDBAdapterV0.java:92-96` 建行前钳制 `tableKey<=100→100`，首键 0 永不落入 builtin 表（DA159 举证链闭合，本条仅登记确认）。
+
+### 二、准入测试（新 2 例，全绿）
+
+- `DataTypeRemovalAdmissionTest.testBitfieldRetainedSingleRemoveReportsFalse`（`:66-96`）：结构位域保留基元 int 时单删返 false 且基元存活；复删仍 false（菜单层同口径）；删 holder 释放后删 int 真删返 true（保留非永久锁死）。
+- `DataTypeRemovalAdmissionTest.testCategoryRemovedWhenEmptiedDespiteBitfieldUser`（`:110-154`，owner 2026-12-13 裁决「改测门禁不误拦」）：类别内仅 typedef 被类别外位域依赖，bulk 删后 typedef 消失、位域回退基元 int、类别正常删除返 true（门禁不误拦真删空类别）。门禁的「拦住」分支今日不可达：唯一保留登记的是基元 id，而基元恒为 root 内置、无法物化进受害类别（`resolve` 返回等价 root 实例、`moveDataType` 对 contained 内置为 no-op，两构造均已 RED 证伪，见 `docs/programdb/evidence/` 勘定底稿）；该分支以「保留路径由单删测试覆盖 + 门禁代码在场」登记，不虚报覆盖。
+
+### 三、验证据与门控
+
+- `:SoftwareModeling:test --tests ghidra.program.database.data.*`（含准入 2 例 + 既有 DB 全类）：**BUILD SUCCESSFUL**，无新增失败（基线 3 例既存失败与 DataType 无关，见 DA159 §二）。
+- `:Base:compileJava`：BUILD SUCCESSFUL（UI 承接面编译通过）。
+- **M2 门开启**：第 3/4/6 项关账 ⇒ 按片设计 §4 开 M2 脊梁五表原生行编解码（接 DA160 开关缝 `ghidra.db.nativeDataTypeRowCodec.enabled`，默认关口径不变）；M3 等出口判据全绿（片设计 §5 五条）。
