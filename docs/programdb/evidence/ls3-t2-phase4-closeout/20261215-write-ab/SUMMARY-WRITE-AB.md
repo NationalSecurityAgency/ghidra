@@ -100,3 +100,12 @@ READBACK 闸门（on-1 日志）：`A2=1 A1=0 atRemovedAddress=0 primaryName=SYM
 - 复测六腿（DLL sha256 `be7f8bade6f9018ad7dad92499bf61083adf65aa403cdbacaa4d2ef4b81e25cd`，与第二刀同 DLL）：OFF 45.7/45.3/45.3（中位 45.3），ON 58.7/58.2/58.5（中位 58.5）；成对差 +13.0/+12.9/+13.2s，**ON 慢 +28.3%**，与第二刀 +19.2% 相比无可分辨改善（ON 极差 0.5s、OFF 极差 0.4s，方向一致但量级未动）。六腿 exit=0、scriptErrors=0、lockedBuffer=0、fallbackWarnings=0，Symbols 1674 / Label History 1881 行数全等；ON 审计 maintenanceWrites=164844 恒定、pointQueries=44026-44027、servedRows=60756-61749、unsupportedIterators=7522。
 - 判读：第三刀两项每调用节省（165k 写 × Arena 分配、44k 点查 × 3 FFI）经同口径 A/B 证明**被噪声淹没**——per-call 开销不是 +19% 的大头；剩余缺口（ON 中位约 +13s）须在别处（wrapper 回退成本已测为 0，构造/prime 开销、FFI 往返频次、Rust 侧 validate_bm/open 路径）。**≤+10% OFF 目标未达，`nativeL2IndexRow`/`nativeCodeRowCodec` 默认续关。**
 - 限制：n=3 交错中位数，ON-OFF 差方向一致性强但量级判读受 ±1s 级噪声限制；本补遗未做逐项归因拆分（per-row vs per-call），下一步登记见 DA154。
+
+## Perfopt 第四/五刀补遗（2026-12-13）：共享句柄懒打开删 prime + field-key 事务零拷贝借用，ON 中位 +3.48% 达标、默认续关
+
+见决策日志 DA155/DA156 条。摘要：
+
+- 第四刀改动：① `FieldIndexTable.sharedCursorOpener()` 首次推进时经 `nativePointQueryTable()`（根键控）取共享句柄再 `openForTable`，省每扫描 `gn_table_open` 与 close/dispose，失败弃句柄重抛；② 三构造点删构造期 `prime()`，catch 收窄为 `RuntimeException`，Locked buffer 改首次推进时经 wrapper 暴露，测试口径同步订正。
+- 第五刀改动（Rust）：`FieldkeyTxn::load` 改借用镜像 `TxnImage::Borrowed`，就地改写后 `stage_image` 记脏，替代 `load`/`stage` 整页双克隆（稳态写约 `2d+1` 次整页拷贝）；commit/abort 经 `release_buffer_owned` 移交。
+- 复测六腿（合并复测，DLL sha256=`3418651b9aae95defdbae9967b73f1f65957e05a809c5d044c25fdac923b7707`，结果 `legresults-da155-da156.txt`）：OFF 46.0/46.1/45.5s（中位 46.0），ON 47.7/47.2/47.6s（中位 47.6）；成对差 +1.7/+1.1/+2.1s，**中位 ON 慢 +1.6s（+3.48%，比值 1.0348）**，达 ≤+10% OFF（阈值 50.6s）。六腿 exit=0、scriptErrors=0、lockedBuffer=0、fallbackWarnings=0，Symbols 1674 / Label History 1881 行数全等；ON 审计 maintenanceWrites=164844、pointQueries=44026-44027、servedRows=61273-63644、unsupportedIterators=7522。
+- 归因收束：DA152 +29.4% 的大头为构造冷路径（DA155 消除）与 Rust 整页克隆（DA156 消除）；per-call Arena/句柄开销（DA154）已被证被噪声淹没，wrapper 回退成本为 0。**≤+10% OFF 达标**，但 `nativeL2IndexRow`/`nativeCodeRowCodec` **默认续关、不翻**（翻默认须另立单）。

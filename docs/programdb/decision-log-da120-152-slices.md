@@ -1167,3 +1167,39 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - 归因更新：第二刀（prime 保留游标，省构造期开-关-重开）把 +29.4% 压到 +19.2%；第三刀（per-call Arena/句柄复用）同口径复测无分辨差 ⇒ **per-call 开销（Arena 分配、点查 open/close FFI）已被 ±1s 级噪声淹没，不是 +19% 缺口的大头**。剩余 ON 中位约 +13s 的构成未拆分（wrapper 回退成本已测为 0），候选：构造期/prime 与游标打开的冷路径成本、逐行 FFI 往返频次（servedRows≈61k + 点查 44k 次页级 fetch）、Rust 侧 `validate_bm`/open 路径审计。须逐项归因后另立刀，不得凭直觉继续堆 per-call 微优化。
 - 目标状态：**≤+10% OFF 未达**（+28.3%），`nativeL2IndexRow`（`NativeIndexFieldIterator.java:52/:73`）与 `nativeCodeRowCodec` 默认续关、不翻。第三刀改动本身已验证正确（33/33 + 六腿零回退/行数全等），保留在工作区待提交（连同第一、二刀，见 DA153 后续登记状态：工作区改动未提交）。
 - 未决：① 剩余 +13s 逐项归因（per-row vs per-call vs 构造冷路径 vs Rust 审计）；② `releaseNativeHandles()` 当前无真实调用点（仅定义），若后续接 `DBHandle` close/reload 钩子须补专门单测；③ n=3 对约 1s 级改动的不可分辨性——后续刀须选预期收益 ≫2s 的切口或改判据口径（多轮中位数/相对门限，承 DA153 未决）。
+
+---
+
+## DA155 `LS-3` T2 Perfopt 第四刀：扫描改共享表句柄懒打开、删构造期 `prime()`（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：改动已落盘并随 DA156 一并正式 A/B 复测达标（见 DA156 §二）；`nativeL2IndexRow`/`nativeCodeRowCodec` 默认续关。承 DA154 §三未决①③。证据：`evidence/ls3-t2-phase4-closeout/20261215-write-ab/legresults-da155-da156.txt`（第四刀+第五刀合并六腿）、`SUMMARY-WRITE-AB.md` Perfopt 第四/五刀补遗。
+
+### 一、改动
+
+- 共享表句柄：`FieldIndexTable.sharedCursorOpener()`（`FieldIndexTable.java`）在首次真实推进时才经 `nativePointQueryTable()`（按 backing root 键控，root 不符先弃后开）取缓存表句柄，再 `NativeRawKeyCursor.openForTable` 只开游标，省每扫描一次 `gn_table_open` 与对应 close/dispose；开游标失败即 `closeNativePointQueryTable()` 弃句柄后重抛，不毒化后续扫描（同 `findPrimaryKeysNative` 契约）。旧 `cursorOpener()`（每次新开表）删除，只剩这一条 opener 路径。
+- 删构造期 `prime()`：三构造点不再预取首行/首页，构造但未推进的迭代器零开销；`prime()` 本体保留（测试与潜在回退路径仍可能引用）。构造期回退随之收窄：三构造点 `try` 不再抛受检 `IOException`，catch 相应由 `IOException | RuntimeException` 收窄为 `RuntimeException`；借用根页（Locked buffer）改在首次推进时经 `NativeFallbackFieldIterator`（DA151 wrapper）暴露——零行已发时回退重演连续。测试口径同步订正（构造成功且回退计数未动；借用页跨首次推进抛 `Locked buffer` 且恰记一次回退；释放后关开关重建得原行序）。
+
+### 二、判读
+
+- 本刀与 DA156（Rust 侧 field-key 事务零拷贝借用）合并复测（理由：DA154 已证 per-call 微优化被 ±1s 噪声淹没，单刀收益不可分辨，合并复测一次定论），六腿数据与判读见 DA156 §二。归因定位：DA154 剩余约 +13s 的大头不在 per-call，而在构造冷路径（每扫描 `gn_table_open`+`prime` 预取往返）与 Rust 侧每写整页克隆。
+
+---
+
+## DA156 `LS-3` T2 Perfopt 第五刀：field-key 事务零拷贝借用，六腿中位 +3.5%（达标 ≤+10%）、默认续关（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：第四、五刀代码已提交（`e123103cbb`，含第一至三刀，master，未 push；前置证据提交 `4769439bc4`）；`nativeL2IndexRow`/`nativeCodeRowCodec` 默认续关、不翻。承 DA155。证据：`evidence/ls3-t2-phase4-closeout/20261215-write-ab/legresults-da155-da156.txt`、`SUMMARY-WRITE-AB.md` Perfopt 第四/五刀补遗。
+
+### 一、改动（Rust 侧）
+
+- `FieldkeyTxn::load` 改为借用镜像：新增 `TxnImage::Borrowed(&mut Vec<u8>)`（`native/ghidra-native/src/db/btree/engine.rs`），调用方就地改写后 `stage_image` 只记脏；此前 `load`/`stage` 对对整页克隆两次，稳态写约付 `2d+1` 次整页拷贝（d 为层深）。`image()` 保留克隆借用供只读场景；下降沿仅借用镜像，落点叶镜像仅为分裂重试克隆一次。父镜像借用改写、兄弟镜像借用读取，commit/abort 经 `release_buffer_owned` 原地移交镜像。
+
+### 二、复测数据（同口径：WinHelloCPP 导入+全分析、n=3 交错六腿，DLL sha256=`3418651b9aae95defdbae9967b73f1f65957e05a809c5d044c25fdac923b7707`）
+
+- 墙钟：OFF 46.0/46.1/45.5s（中位 46.0s），ON 47.7/47.2/47.6s（中位 47.6s）；成对差 +1.7/+1.1/+2.1s，**中位 ON 慢 +1.6s（+3.48%，比值 1.0348）**，达标判据 ≤+10% OFF（阈值 50.6s）。相对 DA152 基线 +29.4%（+13.4s）已优化约 11.8s。
+- 正确性：六腿 exit=0、`scriptErrors=0`、`lockedBuffer=0`；ON 腿 `fallbackWarnings=0`；Symbols 1674 / Label History 1881 行数六腿全等。ON 审计：`maintenanceWrites=164844` 恒定、`pointQueries=44026-44027`、`servedRows=61273-63644`、`unsupportedIterators=7522`；OFF 审计全 0。
+- 归因收束：DA152 +29.4% 的构成可拆为构造冷路径（`gn_table_open`+`prime`，DA155 消除）与 Rust 侧每写整页克隆（DA156 消除），per-call 的 Arena/句柄开销（DA154）已被证明被噪声淹没，wrapper 回退成本测为 0（`fallbackWarnings=0`）。剩余 +1.6s 中位差在 n=3 噪声带内，不再逐项拆分。
+
+### 三、裁决与未决
+
+- 目标状态：**≤+10% OFF 达标**（+3.48%）。但默认开关仍续关：`nativeL2IndexRow`（`NativeIndexFieldIterator.java:52/:73`，`Boolean.getBoolean` 默认 false）与 `nativeCodeRowCodec`（`NativeCodeRowCodec.java:43/:60`，默认 `"false"`）——翻默认须另立单裁决，本条不改代码。
+- 未决续存：① `releaseNativeHandles()` 仍无真实调用点（DA154 未决②），若接 `DBHandle` close/reload 钩子须补专门单测；② `prime()` 本体保留（当前无生产调用点，若测试外无引用可另行单删）；③ 剩余 +3.5% 未拆分，n=3 对 1s 级改动不可分辨。
