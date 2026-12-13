@@ -1203,3 +1203,34 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 
 - 目标状态：**≤+10% OFF 达标**（+3.48%）。但默认开关仍续关：`nativeL2IndexRow`（`NativeIndexFieldIterator.java:52/:73`，`Boolean.getBoolean` 默认 false）与 `nativeCodeRowCodec`（`NativeCodeRowCodec.java:43/:60`，默认 `"false"`）——翻默认须另立单裁决，本条不改代码。
 - 未决续存：① `releaseNativeHandles()` 仍无真实调用点（DA154 未决②），若接 `DBHandle` close/reload 钩子须补专门单测；② `prime()` 本体保留（当前无生产调用点，若测试外无引用可另行单删）；③ 剩余 +3.5% 未拆分，n=3 对 1s 级改动不可分辨。
+
+---
+
+## DA157 `LS-5a` DataType 脊梁子片正式立项：片设计 + 契约 §10.3 落盘，M1 未开工（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：已立项；片设计、契约 §10.3、`STAGE-INDEX.md` 三处回填与本条同步落盘并提交；**未进 M1 代码开工**。承 DA148（LS-5 七片发号登记）与摸底底稿 `design/l2-slice-datatype.md`（9108e1c6de）；用户 2026-12-13 裁定「三子片分开立项」+「拒绝删除」。
+
+### 一、裁决
+
+- **子片形态**：`LS-5a` 脊梁先行（Composite/Component/`DT_PARENT_CHILD`/Categories/Archive IDs/版本表六表），b 叶类型与 c 签名簇后续各自发号（LS-5b/LS-5c 待定，本片不预占）；Settings 四表归属未定、单列。
+- **删除策略**：跨片被引用即拒绝删除——拦截点前移至 `DataTypeManagerDB` 入队前
+  （`:2117` 单删 / `:2136` 批量之前），拒绝以返回 false/逐项跳过表达，不抛现签名未声明的受检
+  `DataTypeDependencyException`；例外三处按序豁免：BAD 直删（`:2105-2108`）、id≤0（`:2111-2114`）、
+  位域阻塞保留跳删（`:2158-2163`）。三处跨片只读存在性扫描在 M2 新写，骨架分别复用
+  `CodeManager.java:2636-2644`、`SymbolManager.java:2261-2286`（须复刻类型过滤 `:2268-2285`）、
+  `FunctionManagerDB.java:1139-1148`（thunk 漏检须单独定夺）。细节见片设计 §4 M2、§9.3 与契约 §10.3 不变量第 3 条。
+- **登记订正**（以代码树为准）：物理主表 **19 张**（15 adapter 管 18 张：Settings 一 adapter 管 4 张含两个
+  `* Names` 伴随表；版本表由 `DBStringMap` 管理，不属 adapter），旧登记「18 张」差 1 张伴随表合并项；
+  「native 仅 `CompositeDataTypeRow` 接线」全仓 grep 零命中、契约 :271 现为 LS-4 M1 索引 reader 条款，已更正。
+
+### 二、三处登记落盘（本提交）
+
+- 片设计：`docs/programdb/design/l2-slice-datatype-design.md`（M1/M2/M3、子片范围、前置六项、退出判据与停车条件、待勘定七项）；摸底稿保留不改作证据链。
+- 契约：`docs/programdb/rust-core-boundary-contract.md` §5 新增 `LS-5a` 行；新增 §10.3 条款（范围 1-4、不变量 1-6、证据口径、停车条件、回退）。
+- `STAGE-INDEX.md`：§2 消歧表 `:50` LS-5 行、§4 第 4 行、§4.1 `:203` LS-5 行三处同口径回填（19 张表口径、前置六项、验收口径）。
+- 本条：`decision-log-da120-152-slices.md` 尾部追加 + `decision-log.md` 索引增 DA157 行。
+
+### 三、限制与下一步（未执行，登记在案）
+
+- M1 开工前须先回答片设计 §8 待勘定七项（版本表读路径口径、逐表 digest 差分对、拒绝删除承接面、位域与跨片引用同命中处置顺序、悬空 id 读路径兜底、BUILT_IN 首键碰撞举证、NativeCodeView 平面一致性复核）；其中版本表口径须回填契约 §10.3 第 5 条后方可开工 M1。
+- 本提交不改代码、不跑测试；`:SoftwareModeling:test` 与 `:DB:test` 基线数随 M1 动工前复跑钉死（片设计 §5 第 5 条）。

@@ -154,6 +154,7 @@
 | DA154 | `LS-3` T2 Perfopt 第三刀：维护写 Arena 复用 + 点查表句柄复用，A/B +28.3%（与第二刀 +19.2% 无分辨差），per-call 开销被噪声淹没（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA155 | `LS-3` T2 Perfopt 第四刀：扫描改共享表句柄懒打开、删构造期 `prime()`，审计计数与行数不变（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA156 | `LS-3` T2 Perfopt 第五刀：field-key 事务零拷贝借用，六腿中位 +3.5% 达标 ≤+10%、默认续关（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
+| DA157 | `LS-5a` DataType 脊梁子片正式立项：片设计 + 契约 §10.3 落盘，M1 未开工（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 
 ## 编号空洞与预留
 

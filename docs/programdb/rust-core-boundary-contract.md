@@ -165,6 +165,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | LS | `LS-3` `program/database.symbol.SymbolManager`（符号域） | **状态：`M1`/`M2` 已完成（2026-12-08，DA82）**：跨引擎读回与写后读回均逐字节一致（`Symbols` 五次观测同一摘要），`M3` 只剩债务记账（原生索引、`C2-b`、`UC-C5` → `T2` 前置）。范围 = `Symbols` / `Label History` / `Range Map - SCOPE ADDRESSES` / `Variable Storage` / `Equates` / `Equate References` 六张表（全分析语料实测均已由内核服务）+ `SymbolManager`/`NamespaceManager`/`VariableStorageManager`/`EquateManager` 与 `DbCache` 身份缓存。不变量：符号 id ↔ 行 key 的对应、`DbCache` 在写完成后的失效时机、改名/删除必须写 `Label History` | 差分 trace（D7 驱动）+ 记录级差分 + 无 JVM 读行；形态见 `docs/programdb/design/l2-slice-symbol-design.md` §5 |
 | LS | `LS-2` `program/database/code`（Listing 记录） | **状态：已立项（2026-12-09，`DA90`；范围收窄，`Comment History` 出片为候选 `LS-2b`）；`M1` 只读投影已落地（2026-12-09，`l2/code`）；`M2` 行体编解码已关账（2026-12-11，`DA105`）；`M3` 已于 2026-12-11 关闭（`DA119`/`DA120`/`DA125`/`DA126`，见 §10.2.1；DA111「M2 停放」已被 DA127 作废）**
 | LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：已立项（2026-12-10，DA101）；`M1` 只读路径已验收（2026-12-10）；`M2` 有界区间/反向起点 2026-12-10 落地（DA104），写侧同停车（DA109）；`M3` 读侧 2026-12-11 收口（DA110，写留 Java 仅初始化期）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
+| LS | `LS-5a` DataType 脊梁（`program.database.data` a 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-13，DA157；a 脊梁先行，b 叶类型/c 签名簇后续各自发号）；M1 未开工**：范围 = 脊梁六表（Composite/Component/`DT_PARENT_CHILD`/Categories/Archive IDs/版本表）行体编解码 + datatype_id 分配/解析归属 + 跨片拒绝删除契约。片设计 `docs/programdb/design/l2-slice-datatype-design.md`，摸底底稿 `docs/programdb/design/l2-slice-datatype.md`。不变量见 §10.3 | 差分 trace（键序列逐条） + 逐表 digest 差分对（两语料 n≥8）+ 无 JVM 读回逐字节相同；形态见片设计 §5 |
 
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
 > 用例见 §6）；末四行 `LS-1`/`LS-3`/`LS-2`/`LS-4` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
@@ -421,3 +422,75 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 3. `Property Map - Lengths` 已由 owner 移出本片（多消费者共享属性表，独立切片）。
 4. 交叉打开矩阵与旧工程开/存/重开（M3-10）是验收证据，不是内核能力；已完成（DA121，
    `evidence/l2-code/20261211-code-m3-10/`）。
+
+### 10.3 `LS-5a`：DataType 脊梁（`program.database.data` a 子拆分）
+
+片设计：`design/l2-slice-datatype-design.md`。状态：**已立项（2026-12-13，DA157）**；
+用户裁定三子片分开立项（a 脊梁先行、b 叶类型与 c 签名簇后续各自发号），跨片删除策略取「拒绝删除」。
+`LS-5` 登记于 DA148；本节只覆盖 a 子拆分六表，b/c 不在本节义务内、后续各立 §10.x 条款。
+
+**范围（内核可以拿走的）**
+
+1. 脊梁长键五表的行读写原语（行数取自 npp `-noanalysis` 基线，`evidence/l2-mem/20261209-n8/npp-n9/tables.txt:39-76`）：
+   `Composite Data Types`（13 列，`CompositeDBAdapterV5V6.java:58-65`，ver 6）、
+   `Component Data Types`（7 列，`ComponentDBAdapterV0.java:33-41`）、
+   `DT_PARENT_CHILD`（Parent/Child 均 Long，`ParentChildDBAdapterV0.java:36-38,56`）、
+   `Categories`（2 列，`CategoryDBAdapterV0.java:31-33`，根类别固定 0）、
+   `Data Type Archive IDs`（5 列，`SourceArchiveAdapterV0.java:40-43`）。物理主表共 19 张的口径在片设计 §1，本片取其中六张（含版本表）。
+2. **datatype_id 的分配与解析原语**：合成 `createKey(种类, tableKey) = (tableID << 56) | tableKey`
+   （`DataTypeManagerDB.java:3337-3340`，种类常量 `:85-94`：BUILT_IN=0、COMPOSITE=1、COMPONENT=2、
+   ARRAY=3、POINTER=4、TYPEDEF=5、FUNCTION_DEF=6、PARAMETER=7、ENUM=8、BITFIELD=9）、
+   解码 `getTableID :2597-2598`（`>> 56`）、记录键分配仍归 `Table.getKey()`（`db/Table.java:862-869`，
+   maxKey+1、空表返 0、删除不回收）——**内核不得引第二个分配器**（与 §10.2.1 第 5 条同口径）。
+   哨兵语义（`DataTypeManager.java:52,57,62`：DEFAULT=0、NULL=-1、BAD=-2）与 `getDataType(long)` 解析分发
+   （`DataTypeManagerDB.java:2038-2055`）由内核保证原值往返；`Built-in datatypes` 表行本身归 b 子片，
+   BUILT_IN 种类参与合成/解码在本片钉死。
+3. **跨片存在性扫描只读原语（M2）**：供 Java 壳在删除入队前查三处跨片引用——LS-2 `Data` 表
+   `DATA_TYPE_ID_COL=0`（`DataDBAdapter.java:40`；骨架 `CodeManager.java:2636-2644`）、
+   LS-3 `Symbols` 稀疏第 7 列 `V6_SYMBOL_DATATYPE_COL=7`（`SymbolDatabaseAdapterV6.java:50`；
+   骨架 `SymbolManager.java:2261-2286`，须复刻类型过滤 `:2268-2285`）、Functions 返回类型列
+   `RETURN_DATA_TYPE_ID_COL=0`（`FunctionAdapter.java:37`；骨架 `FunctionManagerDB.java:1139-1148`）。
+   三处均新写只读路径、不复用改写/清除实现；thunk 记录的漏检须在 M2 前单独定夺（片设计 §6 风险 1）。
+4. **结构化变更流**：内核只回报 `(kind, datatype_id, 旧id→新id 映射)`，映射形状沿用 `Map<Long,Long>`；
+   13 种 `ProgramEvent` 的发出仍归 Java 壳的翻译层（`ProgramDataTypeManager.java:89,157-166,169-175,178-184,187-220,223-247`）。
+
+**不变量（内核不得越界）**
+
+1. 不持有、不构造、不缓存 `DataType` 对象；`dtCache` 与 builtin 双向映射留 `DataTypeManagerDB` 壳侧。
+2. 不解释跨片列的值语义：LS-2 `Data`、LS-3 `Symbols`、Functions 三列只存 long，
+   编排留 Program 层壳；跨片列只许存本地 id，**禁止存 UniversalID**（片设计 §9.2）。
+3. **拒绝删除是壳侧契约、不是内核写路径**：删除拦截点在 `DataTypeManagerDB` 入队前
+   （`:2117` 单删 / `:2136` 批量之前），不在 `deleteDataTypesUsed :2154` 钩子处（彼时 `notifyDeleted :2149`
+   副作用已发生）；拒绝以返回 false/逐项跳过表达，不抛现签名未声明的受检 `DataTypeDependencyException`
+   （`DataTypeManager.java:341,356`）。例外三处按序豁免：BAD 直删（`:2105-2108`）、id≤0（`:2111-2114`）、
+   位域阻塞保留跳删（`:2158-2163`）；位域登记只在通知回调（`:2341` 链）中产生，
+   与跨片引用同命中时的处置顺序须在 M2 动工前钉死（片设计 §8 第 4 项）。
+4. 替换路径保留全表扫描改写语义（三方并列改列 `ProgramDataTypeManager.java:255-259`），内核不代行跨片改写。
+5. **版本表（`DataTypeManager`，key=4 StringField）单列**：由 `DBStringMap` 管理
+   （`DataTypeManagerDB.java:98-102,477-519`）、非 adapter 直管，不沿长键行编解码路线；M1 只做
+   `DB Version`/`GHIDRA Version` 两条记录的读回对拍，进不进本片行编解码须在 M1 动工前回答并回填本条（片设计 §8 第 1 项）。
+6. `getID` 宽容语义（`DataTypeManagerDB.java:2019-2027`，注释 `:2020-2022` 自认存疑）是否保留须在本片 M1 钉死，
+   不得在内核侧默认沿用或默认收紧；BUILT_IN 种类 0 与 DEFAULT=0 的碰撞
+   （`createKey(0, tableKey)=tableKey`，空表首键=0 即与 DEFAULT 重合）须在 M1 举证后裁定处置，不得留给 b 子片。
+
+**证据口径**
+
+1. 门槛 = **`-noanalysis` 基线等价（逐表 digest 差分对，两语料 n≥8 容忍）**：脊梁长键五表逐表行数与
+   逐行内容两腿（L2 前后 / ON-OFF）完全一致；引用 datatype 记录键的记录按 DA86 的**名字级**比较，
+   不做字节级比较（与 §10.2 证据口径第 1 条同口径）。逐表对的工具链与基线在 M1 出口前钉死（片设计 §5 第 2 条、§8 第 2 项）。
+2. 两引擎存盘文件互相读回相等；**无 JVM 读脊梁长键五表行**与 Java oracle 逐字节相同（版本表只认两键对拍口径，不宣称整表等价）。
+3. `:SoftwareModeling:test` 与 `:DB:test` 非退化（基线在 M1 动工前复跑钉死，片设计 §5 第 5 条）；G6 回归护栏沿用 DA65 口径，不得退化。
+
+**停车条件**
+
+1. `-noanalysis` 基线任一脊梁表行数或内容不等 ⇒ 停；先关开关回退再定位，不得带红基线扩片。
+2. 记录键编号随引擎变化 ⇒ 停并按 DA88 查法定位，不得当本片实现错误归因。
+3. 合成语料触发跨片拒绝删除而误拒/漏拒（三方口径任一不等）⇒ 停；拒绝语义未钉死前不得进 M2。
+4. 版本表读路径未钉死 ⇒ M1 不得宣称完成；非长键 reader 未就绪 ⇒ 本片不得扩围到 c 子片（Calling Conventions key=0）。
+5. BUILT_IN 首键=0 碰撞若在语料中可达 ⇒ 停并裁定处置后方可继续。
+
+**回退**
+
+开关 `-Dghidra.db.nativeDataTypeRowCodec.enabled`（示例名，最终以 M2 落地为准，默认关）独立回退到 Java 路径；
+关闭时字节不变。依据 §10 共同不变量第 1 条：本片不改 `.gbf` 字节布局（六表 schema 与列类型不动），
+故回退后产物仍可被纯 Java 引擎打开；回退路径自证 = 关开关重跑 `-noanalysis` 基线等价。
