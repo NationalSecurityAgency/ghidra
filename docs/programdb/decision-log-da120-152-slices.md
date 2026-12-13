@@ -1300,3 +1300,24 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - **M2 门控**：等第 3/4/6 项关账（承接面/同命中顺序代码落地 + CategoryDB 门禁 + 批量 BAD 统一 + 集合 `finally` 清理一并验收）；**M3 等出口判据全绿**（片设计 §5 五条）。两开关默认 true 后 `run-l2-code-ab.ps1` 仍以 `nativeCode.enabled` 切 code 层一节（DA158 ④）未动。
 - **证据**：`docs/programdb/evidence/ls5a-spine-digest/`（npp-r2、shell32-r1 双语料 summary + rowdiff 掩码 + `:SoftwareModeling:test` 日志）；改动面：契约 §10.3 不变量第 6 条与停车第 5 条、片设计 §8 第 2–4 项与 §9.3 增补、`run-l2-baseline-pair.ps1` DA158 后钉两开关。
 
+
+## DA160 `LS-5a` M1 开工（只读投影骨架 + 两键对拍/悬空 oracle）：开关默认关、七测全绿（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：M1 代码骨架已落、测试全绿。承 DA159 关账（第 1/2 项关账 ⇒ M1 门开启）：本里程碑仅交付「开关 + 绑定点 + 两项 oracle」，**无原生行编解码**（脊梁五表行编解码属 M2，等第 3/4/6 项代码落地验收）、无 `.gbf` 字节变化。不预占 LS-5b/c、不动 C2-b/master 表迁移、不提前阶段 B/C/D 代码。
+
+### 一、交付面（3 文件，TDD：先失败测试后最小生产代码）
+
+- `DataTypeVersionPairingTest.java`（新，2 例）：在纯内存 `DBHandle` 上经 `DBStringMapAdapter` 建 `DataTypeManager` 版本表（`DBStringMapAdapter.java:32-35` schema），钉「两键 `DB Version`/`GHIDRA Version` 逐字往返、覆写更新、缺键返 null、缺键 `getInt` 返默认、非数值存储 `getInt` 吞解析异常返默认」——即 DA159 第 1 项「两键读回对拍」Java 侧读取面口径（契约 §10.3 不变量第 5 条：不进本片行编解码、不得用逐表 digest 冒充对拍，因 `TableDigest.java:70` 对 StringField 键调 `getLongValue()` 与原生原始字节 hash 不可对齐）。
+- `DataTypeDanglingIdTest.java`（新，2 例）：经 `TransientDataTypeManager` 活管理器钉 DA159 第 5 项存量悬空语义——未分配 id（9,999,999）经 `getDataType(j)`→`DbCache.getCachedInstance`→`DtFactory.createObject` 四适配器全缺行返 null；新建结构删除后同 id 再读返 null（不返被删实例）。即只读投影落地后须保持的悬空兜底口径（含缓存副作用）。
+- `DataTypeNativeRowSwitch.java`（新）+ `DataTypeNativeRowSwitchTest.java`（新，3 例）：开关名 `ghidra.db.nativeDataTypeRowCodec.enabled`，默认 **false**（契约 §10.3 示例名与「默认关」回退口径），空白修剪后 `parseBoolean`、`yes` 等非布尔值返 false（与 LS-2 `NativeCodeRowCodec.java:59-61` 同口径，仅默认值不同）。开关为 M2 内核编解码的唯一接线缝：在此之前恒走 Java 读取路径，字节不变。
+
+### 二、验证据
+
+- `:SoftwareModeling:test` 定向三类（新 7 例）：**BUILD SUCCESSFUL**，`DataTypeVersionPairingTest` 2/2、`DataTypeDanglingIdTest` 2/2、`DataTypeNativeRowSwitchTest` 3/3 全过（swrun 日志含 `✓ PASSED` 四例可见于尾部，另三例在全输出中）。RED 经 `cannot find symbol DataTypeNativeRowSwitch` 5 errors 实证（先红后绿）。
+- 非退化判据（DA159 基线）：`:SoftwareModeling:test` 全量 3 例既存失败（ParserTest×2、SleighPreprocessorTest×1，与 DataType 无关）不变；M1 收口时按「失败类与数不增」复核。
+
+### 三、门控与未决续存
+
+- **M2 门控**：等第 3/4/6 项代码落地验收（拒绝删除承接面/同命中顺序/CategoryDB 删空门禁/批量 BAD 统一/集合 `finally` 清理，见 DA159 §三）；**M3 等出口判据全绿**（逐表 digest 差分对作 M1 出口证据口径）。
+- **代码树更正**：旧登记「native 仅 `CompositeDataTypeRow` 接线」与代码树不符（全仓 grep 零命中 `nativeDataType/NativeDataType/DataTypeRowCodec` 生产代码），DA160 起以代码树为准（STAGE-INDEX §6 LS-5 行已同步）。
+- 未动：`NativeCodeView` 大模板不整复制（1474 行 FFM）——M1 只交付上述三件可验证最小件；实际原生投影读取在有原生句柄时走内核、无时回退 Java 的绑定点即本开关缝，M2 接入。

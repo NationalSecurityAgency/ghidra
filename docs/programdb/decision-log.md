@@ -157,6 +157,7 @@
 | DA157 | `LS-5a` DataType 脊梁子片正式立项：片设计 + 契约 §10.3 落盘，M1 未开工（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA158 | 翻默认收口：两开关默认 true + 点查 Java BufferMgr 回退缺陷修复，六腿中位 0.0%（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA159 | `LS-5a` 七项待勘定关账：第 1/2 项关账、M1 开工门满足；第 3/4/6 项口径定稿待 M2（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
+| DA160 | `LS-5a` M1 开工（只读投影骨架 + 两键对拍/悬空 oracle）：开关默认关、七测全绿，M2 等第 3/4/6 项（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 
 ## 编号空洞与预留
 
