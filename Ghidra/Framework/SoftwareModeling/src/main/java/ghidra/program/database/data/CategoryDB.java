@@ -26,6 +26,7 @@ import ghidra.program.model.data.*;
 import ghidra.program.model.data.DataTypeConflictHandler.ConflictResult;
 import ghidra.util.InvalidNameException;
 import ghidra.util.Lock;
+import ghidra.util.Msg;
 import ghidra.util.Lock.Closeable;
 import ghidra.util.exception.*;
 import ghidra.util.task.TaskMonitor;
@@ -288,7 +289,9 @@ class CategoryDB extends DbObject implements Category {
 				if (monitor.isCancelled()) {
 					return false;
 				}
-				c.removeCategory(cat.getName(), monitor);
+				if (!c.removeCategory(cat.getName(), monitor)) {
+					return false;
+				}
 			}
 
 			DataType[] dts = c.getDataTypes();
@@ -297,6 +300,14 @@ class CategoryDB extends DbObject implements Category {
 				mgr.remove(dtList, monitor);
 			}
 			catch (CancelledException e) {
+				return false;
+			}
+
+			// Emptied-gate: bulk remove may retain types (e.g. bitfield-blocked);
+			// the category record must survive while any type remains.
+			if (c.getDataTypes().length != 0) {
+				Msg.warn(this, "Category '" + categoryName +
+					"' has been retained because data types in it could not be removed");
 				return false;
 			}
 

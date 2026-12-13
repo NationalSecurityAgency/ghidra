@@ -177,12 +177,20 @@ public class DataTypeTreeDeleteTask extends Task {
 			DataTypeNode dataTypeNode = (DataTypeNode) node;
 			DataType dataType = dataTypeNode.getDataType();
 			DataTypeManager dataTypeManager = dataType.getDataTypeManager();
-			dataTypeManager.remove(dataType);
+			if (!dataTypeManager.remove(dataType)) {
+				plugin.getTool()
+						.setStatusInfo("Could not remove datatype '" +
+							dataType.getDisplayName() + "'");
+			}
 		}
 		else {
 			CategoryNode categoryNode = (CategoryNode) node;
 			Category category = categoryNode.getCategory();
-			category.getParent().removeCategory(category.getName(), monitor);
+			if (!category.getParent().removeCategory(category.getName(), monitor)) {
+				plugin.getTool()
+						.setStatusInfo("Could not remove category '" +
+							category.getName() + "'");
+			}
 		}
 	}
 }

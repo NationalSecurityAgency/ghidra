@@ -2103,7 +2103,7 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 		}
 
 		if (dataType instanceof BadDataType) {
-			// Cannot really replace BAD datatype use as a place holder - just its managed instance 
+			// Cannot really replace BAD datatype use as a place holder - just its managed instance
 			deleteDataType(BAD_DATATYPE_ID, true);
 			return true;
 		}
@@ -2116,19 +2116,32 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 		// Queue datatype for removal
 		addDataTypeToDelete(dataType, id);
 
+		// Bitfield retention is decided during the drain (callbacks register
+		// blocked ids, which are cleared in finally): the actual outcome is
+		// whether the datatype was deleted — a retained one still exists.
 		removeQueuedDataTypes();
-		return true;
+		return !contains(dataType);
 	}
 
-	private void removeInternal(List<DataType> dataTypes) {
+	private int removeInternal(List<DataType> dataTypes) {
+		int skipped = 0;
 		for (DataType dt : dataTypes) {
 
 			if (!contains(dt)) {
+				skipped++;
+				continue;
+			}
+
+			// BAD is deleted directly (same-hit order 1), matching single-remove;
+			// it must not fall into the id<=0 skip below.
+			if (dt instanceof BadDataType) {
+				deleteDataType(BAD_DATATYPE_ID, true);
 				continue;
 			}
 
 			long id = getID(dt);
 			if (id <= 0) { // removal of certain special types not permitted
+				skipped++;
 				continue;
 			}
 
@@ -2137,33 +2150,39 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 		}
 
 		removeQueuedDataTypes();
+		return skipped;
 	}
 
-	private void removeQueuedDataTypes() {
+	private Set<Long> removeQueuedDataTypes() {
 
-		// collect all datatype to be removed and notify children which may also get queued
-		// for removal.
 		Set<Long> deletedIds = new HashSet<>();
-		while (!idsToDelete.isEmpty()) {
-			long id = idsToDelete.removeFirst();
-			removeUseOfDataType(id);
-			deletedIds.add(id);
-		}
-
-		// perform any necessary external use removals
-		deleteDataTypesUsed(deletedIds);
-
-		// perform actual database updates (e.g., record removal, change notifications, etc.)
-		for (long id : deletedIds) {
-			if (blockedRemovalsByID != null && blockedRemovalsByID.contains(id)) {
-				DataType dt = getDataType(id);
-				Msg.warn(this, "The datatype '" + dt.getDisplayName() +
-					"' has been retained for use by defined bitfields");
-				continue;
+		try {
+			// collect all datatype to be removed and notify children which may also get queued
+			// for removal.
+			while (!idsToDelete.isEmpty()) {
+				long id = idsToDelete.removeFirst();
+				removeUseOfDataType(id);
+				deletedIds.add(id);
 			}
-			deleteDataType(id, true);
+
+			// perform any necessary external use removals
+			deleteDataTypesUsed(deletedIds);
+
+			// perform actual database updates (e.g., record removal, change notifications, etc.)
+			for (long id : deletedIds) {
+				if (blockedRemovalsByID != null && blockedRemovalsByID.contains(id)) {
+					DataType dt = getDataType(id);
+					Msg.warn(this, "The datatype '" + dt.getDisplayName() +
+						"' has been retained for use by defined bitfields");
+					continue;
+				}
+				deleteDataType(id, true);
+			}
 		}
-		blockedRemovalsByID = null;
+		finally {
+			blockedRemovalsByID = null;
+		}
+		return deletedIds;
 	}
 
 	/**
@@ -2207,14 +2226,18 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 			int chunk = 1000;
 			int chunkEnd = n < chunk ? n : chunk;
 			int start = 0;
+			int totalSkipped = 0;
 			while (start < chunkEnd) {
 				monitor.checkCancelled();
 				List<DataType> subList = dataTypes.subList(start, chunkEnd);
-				removeInternal(subList);
+				totalSkipped += removeInternal(subList);
 
 				start = chunkEnd;
 				int nextChunk = chunkEnd + chunk;
 				chunkEnd = n < nextChunk ? n : nextChunk;
+			}
+			if (totalSkipped > 0) {
+				Msg.warn(this, totalSkipped + " datatype(s) could not be removed");
 			}
 		}
 	}
