@@ -243,10 +243,10 @@
 - **台账**：`docs/programdb/decision-log-da120-152-slices.md`（DA140–DA156 正文）、`docs/programdb/decision-log.md`（DA 索引行）。
 - **证据**：`docs/programdb/evidence/ls3-t2-phase4-closeout/20261215-write-ab/`（`SUMMARY-WRITE-AB.md` 四节补遗、`legresults*.txt`、`leg-*.log`、`symbols-*.txt`、`labelhistory-*.txt`）、`20261212-digest-repro/`、`20261212-column-diff/`、`20261212-interleave/`、`20261213-formal-ab/`、`20261214-pass-bisect/`、`20261214-segment/`。
 
-### 5.5 工作区未跟踪残余（不入本记录结论）
+### 5.5 归因原始件与无效轮的处置（2026-12-13 清理）
 
-- JFR 归因腿产物（`jfr-attr{1,2}-*.{jfr,samples.txt}`、`leg-attr*.log`、`symbols/labelhistory-attr*.txt`、`run-profile-leg.ps1`、脚本 `diff-jfr.py`/`summarize-jfr.py`）：DA154 候选归因的采样原始件，未形成 DA 条判读，不引用其秒数。
-- 无效轮留证（`legresults-invalid-*.txt`、`legresults-pre-*.txt`）：墙钟不作基线（见附录 A）。
+- JFR 归因腿采样原始件（`jfr-attr{1,2}-*.{jfr,samples.txt}`、`leg-attr*.log`、`symbols/labelhistory-attr*.txt`，约 41 MB）：DA154 候选归因的采样原始件，未形成 DA 条判读、不引用其秒数，已删除（脚本 `diff-jfr.py`/`summarize-jfr.py` 与运行脚本 `run-profile-leg.ps1` 保留入库备复用）。
+- 无效轮留证（`legresults-invalid-*.txt`、`legresults-pre-*.txt`）：小体积、被台账与 §5.5/附录 A 引用，已入库留证，墙钟不作基线（见附录 A）。
 - `build/` 工程目录与 `.gbf` 为本地产物，不提交。
 
 ### 5.6 验证到什么程度
