@@ -1153,7 +1153,11 @@ MapEntry *ActionConstantPtr::isPointer(AddrSpace *spc,Varnode *vn,PcodeOp *op,in
 	return (MapEntry *)0;
       break;
     case CPUI_INT_ADD:
+    {
       outvn = op->getOut();
+      PcodeOp *useOp = outvn->loneDescend();
+      if (useOp != (PcodeOp *)0 && useOp->code() == CPUI_SEGMENTOP && useOp->getIn(2) == outvn)
+        return (MapEntry *)0;	// The constant is part of an offset with an explicit segment
       if (outvn->getTypeDefFacing()->getMetatype()==TYPE_PTR) {
 	// Is there another pointer base in this expression
 	if (op->getIn(1-slot)->getTypeReadFacing(op)->getMetatype()==TYPE_PTR)
@@ -1164,6 +1168,7 @@ MapEntry *ActionConstantPtr::isPointer(AddrSpace *spc,Varnode *vn,PcodeOp *op,in
       else if (!glb->infer_pointers)
 	return (MapEntry *)0;
       break;
+    }
     case CPUI_STORE:
       if (slot != 2)
 	return (MapEntry *)0;
