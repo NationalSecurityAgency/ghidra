@@ -1,0 +1,83 @@
+﻿# Composite Data Types masked diff (npp r2, 2026-12-13)
+Schema: CompositeDBAdapterV5V6.java:58-65 (13 cols: Name,Comment,IsUnion,CategoryID,Length,Alignment,NumComponents,SourceArchiveID,UniversalDtID,SourceSyncTime,LastChangeTime,Pack,MinAlign)
+Varying columns: SourceArchiveID(col7, UniversalID) SourceSyncTime(col9) LastChangeTime(col10) - wall-clock / random-UnID axes
+All other columns byte-identical on all 26 rows. Per-row differing byte count = 11 in three groups (5+3+3), group starts 8 bytes apart, landing on col7 + col9/col10 tails.
+
+key=72057594037927936 name=IMAGE_DOS_HEADER
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927937 name=IMAGE_NT_HEADERS64
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927938 name=IMAGE_FILE_HEADER
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927939 name=IMAGE_OPTIONAL_HEADER64
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927940 name=IMAGE_DATA_DIRECTORY
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927941 name=IMAGE_SECTION_HEADER
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927942 name=Misc
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927943 name=VS_VERSION_INFO
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927944 name=VarFileInfo
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927945 name=Var
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927946 name=StringFileInfo
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927947 name=StringTable
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927948 name=StringInfo
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927949 name=IMAGE_RESOURCE_DIRECTORY
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927950 name=IMAGE_RESOURCE_DIRECTORY_ENTRY
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927951 name=IMAGE_RESOURCE_DIRECTORY_ENTRY_NameUnion
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927952 name=IMAGE_RESOURCE_DIRECTORY_ENTRY_NameStruct
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927953 name=IMAGE_RESOURCE_DIRECTORY_ENTRY_DirectoryUnion
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927954 name=IMAGE_RESOURCE_DIRECTORY_ENTRY_DirectoryStruct
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927955 name=IMAGE_RESOURCE_DATA_ENTRY
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927956 name=_IMAGE_RUNTIME_FUNCTION_ENTRY
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927957 name=IMAGE_BASE_RELOCATION
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927958 name=IMAGE_DEBUG_DIRECTORY
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927959 name=IMAGE_THUNK_DATA64
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927960 name=IMAGE_LOAD_CONFIG_DIRECTORY64
+  java  tail(hex from Pack-ish onward): 
+  native tail: 
+key=72057594037927961 name=IMAGE_LOAD_CONFIG_CODE_INTEGRITY
+  java  tail(hex from Pack-ish onward): 
+  native tail: 

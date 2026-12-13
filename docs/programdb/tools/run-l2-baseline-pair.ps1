@@ -15,6 +15,12 @@
 # 判读：所有表 `keyfnv` 与 `bodyfnv` 两腿相同 **且** 两腿活性自证成立 ⇒ PASS；
 #       任一不同或活性不成立 ⇒ 停车（先别谈 L2）。
 #
+# DA158（两开关默认翻 true）后，两腿须显式钉死 `-Dghidra.db.nativeL2IndexRow.enabled`
+# 与 `-Dghidra.db.nativeCodeRowCodec.enabled`：java 腿 OFF、native 腿 ON。否则默认漂移
+# 会让 java 腿不再是 OFF 基线（日志里 `LS-4 raw-key cursor ACTIVE` 即新默认的自报行，
+# 见 `NativeRawKeyCursor.java:510`——仅在 cursor 被扫描路径触达时打印），摘要比较失去
+# ON/OFF 语义。活性判据保持全检（java 腿零 ACTIVE），不豁免新默认行。
+#
 # 为什么有「活性」这一关：摘要相同也可能是**两腿都是 java**。native 腿的原生后端在
 # `verifyBuildId` 失败时是**静默**关闭的（`NativeTableStorage.java:687`
 # `if (dll == null || !verifyBuildId(dll)) { return null; }`），日志只留一条 WARN，
@@ -108,12 +114,15 @@ else {
     Write-Host ("== build-id ok sha256={0}" -f $dllSha)
 }
 
+## DA158 后两开关（nativeL2IndexRow/nativeCodeRowCodec）默认 true：两腿显式钉死同值，
+## 否则 OFF 腿靠不传参即失效（与 run-index-stream-cycle.ps1 同病同治）。
 $engineOptions = @{
-    java   = '-Xmx4g --enable-native-access=ALL-UNNAMED'
+    java   = '-Xmx4g --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeL2IndexRow.enabled=false -Dghidra.db.nativeCodeRowCodec.enabled=false'
     native = ("-Xmx4g -Dghidra.db.nativeBufferMgr.dll={0} -Dghidra.native.kernel.dll={0} " +
         "--enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=true " +
         "-Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeTable.enabled=true " +
-        "-Dghidra.db.nativeMem.enabled=true") -f $dll
+        "-Dghidra.db.nativeMem.enabled=true " +
+        "-Dghidra.db.nativeL2IndexRow.enabled=true -Dghidra.db.nativeCodeRowCodec.enabled=true") -f $dll
 }
 
 $hadOptions = Test-Path Env:\GHIDRA_JAVA_OPTIONS

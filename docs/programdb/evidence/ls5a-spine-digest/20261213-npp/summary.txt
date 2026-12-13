@@ -1,0 +1,12 @@
+﻿# L2 未分析基线 — 活性检查失败（摘要未参与判定）
+# corpus=notepad++.exe bytes=8546288
+# generated 2026-12-13 16:53:41
+
+engine|active_lines|table_active|abi_ok|buildid_warnings|fallback_lines
+java|1|0|False|0|470695
+native|138|1|True|0|0
+
+failures:
+- java leg: 1 ACTIVE line(s) — the OFF leg is not clean
+
+verdict=FAIL

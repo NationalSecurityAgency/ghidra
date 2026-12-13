@@ -1266,5 +1266,37 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 
 - ① `releaseNativeHandles()` 接 `DBHandle` close/reload 钩子（须补专门单测）——现保障为 root 键控退休，翻默认不扩大面。
 - ② `prime()` 本体保留（无生产调用点，若测试外无引用可另行单删）。
-- ③ LS-5a 七项勘定与 M1–M3 门控（DA157 后续，见本次回填：契约 §10.3 第 5 条已回填「不进本片行编解码」）。
+- ③ LS-5a 七项勘定与 M1–M3 门控（DA157 后续，见本次回填：契约 §10.3 第 5 条已回填「不进本片行编解码」）。【注：本条为 DA158 下笔时口径；七项已由 DA159 关账，见下条。】
 - ④ `run-l2-code-ab.ps1` 仍以 `nativeCode.enabled` 切 code 层（与本两开关正交，未动）。
+
+## DA159 `LS-5a` 七项待勘定关账：第 1/2 项关账、M1 只读投影开工门满足；第 3/4/6 项口径定稿待 M2 落地（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：已落字、已勘定。承 DA157 立项与片设计 §8 待勘定顺序：**第 1/2 项关账 ⇒ M1 只读投影代码门控开启**（本条仅登记与开工门，不预占吉时、不在此条内动代码）；**第 3/4/6 项口径定稿，等第 3/4/6 项关账（M2 落地验收）后再进 M2**；**M3 等出口判据全绿**。不预占 LS-5b/c、不动 C2-b/master 表迁移、不提前阶段 B/C/D 代码。
+
+### 一、第 1 项（版本表口径）关账
+
+- **结论**：`DataTypeManager` 版本表（key=4 StringField）**不进本片行编解码，仅做 `DB Version`/`GHIDRA Version` 两键读回对拍**，出片后另立；对拍须新写小 oracle（`TableDigest.java:70` 对 StringField 键调 `getLongValue()` 与 Rust 原始字节 hash 无法对齐，不得用逐表 digest 冒充对拍）。
+- **落点**：契约 `rust-core-boundary-contract.md` §10.3 不变量第 5 条（DA158 已回填）；片设计 §8 第 1 项、§3 前置 1/5、§4 M1 首 bullet 三处同口径。
+
+### 二、第 2 项（逐表 digest 差分对）关账
+
+- **工具与钉法**：`docs/programdb/tools/run-l2-baseline-pair.ps1`（DA158 钉两开关后两腿显式同值：java 腿 `nativeL2IndexRow/nativeCodeRowCodec=false`、native 腿 `=true`，否则 OFF 腿靠不传参即失效）；行级掩码用 `dbdump --raw --limit 1000` 输出逐字节对位（不带 `--limit` 默认仅 5 行）。
+- **判据口径**：`-noanalysis` 基线逐表 `COUNT+KEYFN` 两腿全同为硬门；`BODYFN` 差异须逐表行级掩码归因后方判同型等价。版本表不计入 `COUNT+KEYFN+BODYFN` 判据（按第 1 项两键对拍另办）。
+- **双语料证据**（DLL sha256=`3418651b9aae95defdbae9967b73f1f65957e05a809c5d044c25fdac923b7707`）：
+  - **npp**（`20261213-npp-r2/`，rowdiff `20261213-npp-r2-rowdiff/masked-diff-v2.txt`）：五表 `COUNT+KEYFN` 全同；Component(197)/DT_PARENT_CHILD(59)/Categories(2) `BODYFN` 同；Composite(26)/Archive IDs(1) `BODYFN` 异，行级核对证实差异全在墙钟/`UniversalID` 轴（Composite 每行 11B 异、恰 3 组 5B+3B+3B，落在 col7/col9/col10）。
+  - **shell32**（`20261213-shell32-r1/`，rowdiff `20261213-shell32-r1-rowdiff/masked-diff.txt`）：五表 `COUNT+KEYFN` 全同；Component(427)/DT_PARENT_CHILD(63)/Categories(4) `BODYFN` 同；Composite(131)/Archive IDs(1) `BODYFN` 异，行级掩码统计 `rowsTotal=131 rowsClean3Groups=131 anomalies=0`，Archive 仅末 3B 墙钟异（`diffBytes=14,15,16`）。两语料同型结论成立。
+- **基线复测**：`:SoftwareModeling:test` BUILD SUCCESSFUL in 13m 13s，104 suites / **1066 tests / failures=3 / errors=0 / skipped=10**。3 例既存失败与 DataType 无关、代码树无改动（`git diff Ghidra/` 为空）：`ghidra.app.plugin.assembler.sleigh.parse.ParserTest` 2 例（`testLALRWithEpsilon37`、`testEndsOptionalWhitespaceEpsilon`，空白/Epsilon 文本比对）、`ghidra.sleigh.grammar.SleighPreprocessorTest` 1 例（`testExternal`，Found 0 test input files）。日志 `evidence/ls5a-spine-digest/20261213-softwaremodeling-test.log`。基线以此 3 失败登记，**不得宣称全绿**；M1 验收按非退化判据（失败类与数不增）。
+
+### 三、第 3/4/6 项口径定稿（已落字，相关代码落地等 M2）
+
+- **第 3 项（拒绝删除承接面）**：维持现有 `boolean false` / 批量逐项跳过，**不改签名、不登记跨模块变更**（单删 `DataTypeManager.java:341` 无 throws、批量 `:356` 仅 `CancelledException`；改受检 `DataTypeDependencyException`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/DataTypeDependencyException.java`，非 `DataTypeManager.java:25`）须动接口+全部实现+全部调用方，与现有 false/跳过先例不一致）。落字承接面定稿：单删在 `DataTypeTreeDeleteTask.removeNode`（`:175-187`）接 `:180` 返回值、`!removed` 时 `getTool().setStatusInfo` 状态栏提示；批量在 `DataTypeManagerDB.removeInternal(List)`（`:2123-2140`）收集跳过项循环末一条 `Msg.warn` 汇总、`remove(List)`（`:2201-2220`）跨 chunk 只发一条（`removeInternal` 改返私有结果不改 public 接口）、UI `run()` 累计一条状态栏；**`CategoryDB.removeCategory`（`:278-314`）须补删空门禁**（`:304` 前确认删空才删类别记录，否则 `return false`，并修正 `:291` 递归忽略返回值）；批量路径无 BAD 分支（BAD 落 `:2131-2133` id≤0 跳过，与单删 `:2105-2108` 直删不一致）M2 统一。已知局限登记：`boolean false` 不能区分原因，须在拒绝点 `Msg.warn` 记录；精确原因表达若产品要求须另行登记签名变更（触动面清单见勘定底稿，此条不预占）。
+- **第 4 项（同命中顺序）**：**全局序 `BAD 直删 > id≤0 拒绝 > 跨片引用拒绝（入队前）> 位域保留（排空期）`**。机制已核：位域登记只在排空期通知回调链产生（`blockDataTypeRemoval:2082-2092` 懒建集合，唯一调用 `StructureDB:1796`/`UnionDB:697`，经 `notifyDeleted:2332-2355`→`:2341`），入队前集合恒 `null` 不可得、无预登记入口——跨片胜时位域登记根本不产生，位域仅作后置兜底；级联漏检（`TypedefDB:341`/`ArrayDB:389`/`PointerDB:387` 经 `addDataTypeToDelete:2307-2312`）须集中做入队前预检。同命中表：BAD 胜 id≤0（批量例外见第 3 项）、BAD 与位域互斥、BAD 胜跨片豁免、id≤0 胜位域/跨片、跨片 > 位域。另登记 `:2166` 集合清空不在 `finally`——若 `delete`（:2164）抛异常则脏集合残留，建议 M2 一并收进 `finally`。
+- **第 6 项（BUILT_IN 首键碰撞）**：**不可达，举证链闭合**。`BuiltinDBAdapterV0.java:92-96` 建行前钳制 `if (tableKey<=100) tableKey=100`，所有 builtin id 恒 ≥100，空表首键 0 永不落入；唯一建行入口 `createRecord`（`DataTypeManagerDB.java:3072/3080` + `BuiltInDtArchiveDB.java:41-45,87-98` 单例播种，先于用户创建）。契约不变量第 6 条已改为「已举证不可达」，停车条件第 5 条保留为护栏（出现 `tableKey<100` ⇒ 停）；语料首键经验佐证仍缺 `dbdump --rows` 主键列输出，仅佐证不阻塞。
+- **第 5/7 项（随批已钉）**：第 5 项实际表现已钉（`getDataType(long)` 悬空 id 统一返 `null`；Variables 无条件 storage 兜底、Functions 条件兜底；现有测试未覆盖删除后跨片悬空读，M1 须新增存量悬空用例）；第 7 项一致、差异清单空（只钉口径不扩片）。
+
+### 四、M1 开工门与未决续存
+
+- **M1 门控开启**：第 1/2 项关账 ⇒ 按片设计 §4 M1 开工（只读投影代码：版本表两键对拍小 oracle、存量悬空 id 用例、逐表 digest 差分对作 M1 出口证据口径）。本条不预占吉时、不在此条内落 M1 代码。
+- **M2 门控**：等第 3/4/6 项关账（承接面/同命中顺序代码落地 + CategoryDB 门禁 + 批量 BAD 统一 + 集合 `finally` 清理一并验收）；**M3 等出口判据全绿**（片设计 §5 五条）。两开关默认 true 后 `run-l2-code-ab.ps1` 仍以 `nativeCode.enabled` 切 code 层一节（DA158 ④）未动。
+- **证据**：`docs/programdb/evidence/ls5a-spine-digest/`（npp-r2、shell32-r1 双语料 summary + rowdiff 掩码 + `:SoftwareModeling:test` 日志）；改动面：契约 §10.3 不变量第 6 条与停车第 5 条、片设计 §8 第 2–4 项与 §9.3 增补、`run-l2-baseline-pair.ps1` DA158 后钉两开关。
+

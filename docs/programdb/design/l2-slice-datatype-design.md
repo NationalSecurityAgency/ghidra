@@ -1,4 +1,4 @@
-# `LS-5a` 片设计：DataType 脊梁子片（`program.database.data` a 子拆分）
+﻿# `LS-5a` 片设计：DataType 脊梁子片（`program.database.data` a 子拆分）
 
 > 依据：DA64（L2 = 业务域纵向迁移）、DA67（LS 编号与片内 M1/M2/M3）、DA148（LS-5 七片发号登记）、DA157（本片正式立项）、用户 2026-12-13 裁定（「三子片分开立项」+「拒绝删除」）。
 > 前置实测见 `docs/programdb/design/l2-slice-datatype.md`（摸底底稿，9108e1c6de）与 `docs/programdb/evidence/l2-mem/20261209-n8/npp-n9/tables.txt:39-76`。
@@ -171,15 +171,66 @@ M1 若需量化须运行时插桩（摸底稿 §10）。
 
 1. **版本表读路径口径**：`DataTypeManager`（key=4）是进本片行编解码，还是仅做两键读回对拍后出片单立项？
    （摸底稿 §4 裁定点；回答写入契约 §10.3 第 5 条后方可开工 M1。）
+   **【2026-12-13 已勘定（DA159）】不进本片行编解码，仅两键读回对拍**——已入契约 §10.3 第 5 条
+   （`rust-core-boundary-contract.md:469-473`）。出片后另立；两键对拍须新写小 oracle。
 2. **逐表 digest 差分对补齐**：脊梁六表逐表对的工具链与期望基线（摸底稿 §7；DA148 补齐路径本片分摊）。
+   **【2026-12-13 已勘定（DA159）】判据口径已钉**：工具 `tools/run-l2-baseline-pair.ps1`
+   （java 腿显式关两行编解码开关 `nativeL2IndexRow/nativeCodeRowCodec=false`，native 腿显式开；
+   行级掩码用 dbdump `--raw` 输出逐字节对位）。证据落盘：
+   `evidence/ls5a-spine-digest/20261213-npp-r2/`（npp：五表中 Component/ParentChild/Categories BODY 同；
+   Composite/ArchiveIDs BODY 异，行级核对证实差异全在墙钟/UniversalID 轴，见 `20261213-npp-r2-rowdiff/masked-diff-v2.txt`）；
+   第二语料 shell32 同口径 `20261213-shell32-r1/`（五表中 Component 427/ParentChild 63/Categories 4 BODY 同；Composite 131/ArchiveIDs 1 BODY 异，行级掩码见 `20261213-shell32-r1-rowdiff/masked-diff.txt`）；版本表不计入
+   `COUNT+KEYFN+ BODYFN` 判据（按第 1 项两键对拍口径另办）。`-noanalysis` 基线逐表
+   `COUNT+KEYFN` 两腿全同是硬门，BODY 差异须逐表做行级掩码归因后方判同型等价（§5 第 2 条行级细化）。
 3. **拒绝删除的承接面**：返回 false 时 UI/调用方如何提示（`DataTypeTreeDeleteTask.java:180` 现忽略返回值）；
    批量 `remove(List,…)`（`DataTypeManager.java:356`，void）的逐项跳过语义是否可接受为最终口径，
    还是须改签名并登记跨模块变更面。
+   **【2026-12-13 已勘定（DA159）】维持现有 `boolean false` / 批量逐项跳过，不改签名、不登记跨模块变更**——
+   单删 `remove` 无 throws（`DataTypeManager.java:341`）、批量仅声明 `CancelledException`（`:356`），
+   改受检 `DataTypeDependencyException`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/DataTypeDependencyException.java`，非 `DataTypeManager.java:25`）须动接口+全部实现+全部调用方，与现有
+   false/跳过先例不一致。生产调用方无一处消费单删返回值（`:180`/`:185`、`CategoryDB.java:297,515`、
+   `DataTypeSymbol.java:153`、`CompEditorModel.java:1358`、`StackEditorModel.java:1098`、
+   `DataTypeMergeManager.java:839,850` 均忽略），承接面定稿：
+   - **单删被拒**：`DataTypeTreeDeleteTask.removeNode`（`:175-187`）接 `:180` 返回值，`!removed` 时
+     `plugin.getTool().setStatusInfo(...)` 状态栏提示（该删除为后台 Task 无模态父窗口；`setStatus` 包内不可见，
+     须用 `getTool().setStatusInfo` 或在 plugin 暴露 public helper）。
+   - **批量被拒**：`DataTypeManagerDB.removeInternal(List)`（`:2123-2140`）收集跳过项循环末发**一条** `Msg.warn`
+     汇总（复用 `:2160` 位域 warn 风格）；`remove(List)`（`:2201-2220`）跨 chunk 汇总只发一条——
+     `removeInternal` 改返私有结果不改 public 接口；UI 层 `DataTypeTreeDeleteTask.run()` 累计后发一条状态栏汇总。
+   - **`CategoryDB.removeCategory`（`:278-314`）必须补门禁**：现为无条件删类别记录（`:304-307`），
+     若批量逐项跳过会留「类别已消失、类型仍在」静默面；须在 `:304` 前确认本类别类型已删空（`return false`），
+     并修正 `:291` 递归忽略返回值问题。
+   - 批量路径现无 BAD 分支（BAD 落入 `:2131-2133` id≤0 跳过，与单删 `:2105-2108` 直删不一致），M2 统一口径。
+   - 已知局限：`boolean false` 不能区分「不存在/id≤0/跨片引用拒绝」原因，须在拒绝点 `Msg.warn` 记录原因；
+     精确原因表达若产品要求须另行登记签名变更（触动面清单见勘定底稿，此处不预占）。
 4. **位域阻塞与跨片引用同命中时的处置顺序**：位域登记只在通知回调中产生（`:2341` 链），须在排空循环内才有值；
    预检点晚于该登记还是单独处理，须先钉（复核结论 (a)）。
+   **【2026-12-13 已勘定（DA159）】钉序已定**：① BAD/id≤0 豁免 → ② 跨片预检前移到入队前 →
+   ③ 排空期位域保留作第二道线，保留 id 传入集合剔除、修正单删返回值。第 3 项承接面结论同批落字（§9.3 增补）。
 5. **悬空 id 读路径兜底表现**（摸底稿 §10）：Symbols/Functions 读已悬空 datatype_id 的实际表现，M1 追清后登记。
+   **【2026-12-13 已勘定（DA159）】实际表现已钉**：`getDataType(long)` 解析层对悬空 id 统一返 `null`
+   （`DataTypeManagerDB.java:2038-2056`，无“悬空即抛/即 Bad”分支）；包装层 storage-aware 兜底——
+   Variables：`VariableSymbolDB.java:241-255`（storage==null→`DEFAULT`、void storage→`VoidDataType`、
+   否则→`Undefined.getUndefinedDataType(size)`）；Functions：`FunctionDB.java:394-410`
+   （`DEFAULT`，仅 `hasCustomVariableStorage()` 时再看 storage 得 void/Undefined）；
+   LS-2 `Data` 路径无兜底（`CodeManager.java:3055-3057`，仅登记、不进本片）。**现有测试未覆盖删除后
+   跨片悬空读，M1 须新增存量悬空用例**。M2 内核须复刻“Symbols 无条件看 storage、Functions 条件看 storage”差异。
 6. **BUILT_IN 首键碰撞举证**（摸底稿 §6.1）：builtin 表恒非空否；可达时的处置裁定。
+   **【2026-12-13 已勘定（DA159）】不可达，举证链闭合**：`BuiltinDBAdapterV0.java:92-96`
+   `if (tableKey<=100) tableKey=100` 后 `createKey(BUILT_IN=0, tableKey)`，故所有 builtin id 恒 ≥100，
+   空表首键=0 与 DEFAULT=0 碰撞在现行代码不可达；唯一建行入口为 `createRecord`
+   （`DataTypeManagerDB.java:3072/:3080` 的 `createBuiltIn/createMissingBuiltIn` + `BuiltInDtArchiveDB.java:41-45,87-98` 单例播种，先于用户创建）。
+   `createKey(0,0)=0` 若真出现会被 `getDataType(0)` DEFAULT 分支吞掉（`:2042-2044`）——该陷阱因钳制不触发。
+   语料首键经验佐证仍缺 `dbdump --rows` 主键列输出（`tables.txt:40` 仅 schema/行数），仅作佐证不阻塞裁定；M2 可直接采用 `tableKey>=100` 不变量。
 7. **NativeCodeView 平面 proto_id/datatype 布局**（摸底稿 §10 `[未知]`）：与 Java 侧一致性复核（归 LS-2 邻域，只钉口径不扩片）。
+   **【2026-12-13 已勘定（DA159）】一致，差异清单空（只钉口径不扩片）**：Java `NativeCodeView.java:89-132`
+   五 `structLayout` 与 Rust `ffi_code.rs:8-62` `#[repr(C)]`、C 头 `ghidra_native_db.h:1128-1176` 逐字段同构
+   （字段顺序/类型/偏移/尺寸全同，含尾部填充）。`proto_id` 口径 = Instructions 表 `PROTO_ID_COL`
+   （`InstDBAdapter.java:37-41`，int 行键）引用 Prototypes 表 Keys（`PrototypeManager.java:52,280,292`；
+   `ProtoDBAdapterV1.java:71,82-83`），不是 datatype_id 合成值；`datatype_id` 口径 = Data 表 LongField
+   原值（`DataDBAdapter.java:37-40`），本平面无种类高位解码（合成归 `DataTypeManagerDB.createKey`）。
+   保障现状 = 双边单元测试断言（`NativeCodeViewTest.java:211-239` + `ffi_code.rs:2500-2594`），非编译期静态断言，
+   Java↔Rust 无自动交叉对拍；本项零确认偏差。
 
 ## 9 侦察结果（2026-12-13，只读；内容源自摸底稿 `l2-slice-datatype.md` 与立项复核）
 
@@ -251,6 +302,10 @@ M1 若需量化须运行时插桩（摸底稿 §10）。
   (b) id≤0 拒绝 `:2111-2114`（批量 `:2130-2133`）；(c) 位域阻塞保留 `:2158-2163`
   （登记入口 `blockDataTypeRemoval :2082-2092`，文档 `:2075-2079`；每轮删后清空 `:2166`）。
   扫描/拒绝必须将 BAD 豁免置于判定之前或之外；位域与跨片引用同命中顺序见 §8 第 4 项。
+- **承接面与同命中顺序增补（2026-12-13 勘定，DA159）**：承接面定稿维持 `boolean false` / 逐项跳过不改签名
+  （§8 第 3 项）；同命中全局序 BAD 直删 > id≤0 拒绝 > 跨片引用拒绝（入队前，`blockedRemovalsByID` 此时恒
+  `null`、无预登记入口）> 位域保留（排空期后置兜底）（§8 第 4 项）。批量 BAD 分支缺失、`CategoryDB` 无门禁、
+  级联入队须集中预检三项列为 M2 前置缺口（§8 第 3/4 项细化）。
 - 三处扫描现状（复核订正）：三方均只有「全表扫描+改写/清除」，无只读存在性查询 API；
   可复用骨架分别为 `CodeManager.java:2636-2644`、`SymbolManager.java:2261-2286`、
   `FunctionManagerDB.java:1139-1148`。订正一处旧引用：`SymbolManager.java:304,352,357` 不是删除/替换扫描，

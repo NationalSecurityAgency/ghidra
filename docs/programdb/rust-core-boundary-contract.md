@@ -473,7 +473,10 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    `getLongValue()` 与 Rust 原始字节 hash 无法对齐，不得用逐表 digest 冒充对拍）。
 6. `getID` 宽容语义（`DataTypeManagerDB.java:2019-2027`，注释 `:2020-2022` 自认存疑）是否保留须在本片 M1 钉死，
    不得在内核侧默认沿用或默认收紧；BUILT_IN 种类 0 与 DEFAULT=0 的碰撞
-   （`createKey(0, tableKey)=tableKey`，空表首键=0 即与 DEFAULT 重合）须在 M1 举证后裁定处置，不得留给 b 子片。
+   （`createKey(0, tableKey)=tableKey`，空表首键=0 即与 DEFAULT 重合）**已举证不可达（DA159）**：
+   `BuiltinDBAdapterV0.java:92-96` 建行前钳制 `if (tableKey<=100) tableKey=100`，故所有 builtin id 恒 ≥100，
+   空表首键 0 永不落入 builtin 行键空间；M2 可直接采用 `tableKey>=100` 不变量。停车条件第 5 条保留为护栏
+   （语料首键经验佐证仍缺 `dbdump --rows` 主键列输出，仅作佐证不阻塞本裁定）。
 
 **证据口径**
 
@@ -489,7 +492,8 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 2. 记录键编号随引擎变化 ⇒ 停并按 DA88 查法定位，不得当本片实现错误归因。
 3. 合成语料触发跨片拒绝删除而误拒/漏拒（三方口径任一不等）⇒ 停；拒绝语义未钉死前不得进 M2。
 4. 版本表读路径未钉死 ⇒ M1 不得宣称完成；非长键 reader 未就绪 ⇒ 本片不得扩围到 c 子片（Calling Conventions key=0）。
-5. BUILT_IN 首键=0 碰撞若在语料中可达 ⇒ 停并裁定处置后方可继续。
+5. BUILT_IN 首键=0 碰撞已证不可达（不变量第 6 条，DA159）；保留为护栏：若语料中出现 `tableKey<100` 的
+   builtin 行键 ⇒ 停并裁定处置后方可继续。
 
 **回退**
 

@@ -156,6 +156,7 @@
 | DA156 | `LS-3` T2 Perfopt 第五刀：field-key 事务零拷贝借用，六腿中位 +3.5% 达标 ≤+10%、默认续关（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA157 | `LS-5a` DataType 脊梁子片正式立项：片设计 + 契约 §10.3 落盘，M1 未开工（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA158 | 翻默认收口：两开关默认 true + 点查 Java BufferMgr 回退缺陷修复，六腿中位 0.0%（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
+| DA159 | `LS-5a` 七项待勘定关账：第 1/2 项关账、M1 开工门满足；第 3/4/6 项口径定稿待 M2（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 
 ## 编号空洞与预留
 
