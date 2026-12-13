@@ -1489,3 +1489,53 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - `design/l2-slice-datatype-design.md`：§4 三阶段头「（未开工）」回填为对应 DA 关账态。
 - 本文件（decision-log）：DA158 §四①②加【DA166 复核/订正】注（见 §一末条）；DA163/DA164「已知陈旧登记」两项（契约 :410、PERF :4/:38-40）就此收口。
 - 未动：任何代码、开关默认、生产语义；LS-5b/c 不预占；C2-b/`UC-C5` 阶段 B 复核点不变。
+
+## DA167 `LS-5b` 叶类型子片正式发号立项：片设计 + 契约 §10.4 + STAGE-INDEX 回填（2026-12-14）
+
+**日期**：2026-12-14　**分支**：`master`　**状态**：已立项，M1 未开工。依据 DA148（登记）、DA157（a 立项/三子片分开发号裁定）、DA165（a 关账）、DA166（登记回填）、用户 2026-12-14 裁定「直接发号 LS-5b，建立目标，开工」。
+
+### 一、裁决
+
+- **三子片分开发号的第二号**：LS-5b = DataType 叶类型子片（`program.database.data` b 子拆分）。
+  a 子片（脊梁）已于 DA165 关账，本号独立立项；c 签名簇（FuncDef/FuncParam/Calling Conventions）与
+  Settings 四表不预占、维持待发号。
+- **范围**：五表 / 六张物理表行体编解码——`Typedefs`（8 列，`TypedefDBAdapterV2.java:34-48`）、
+  `Pointers`（3 列，`PointerDBAdapter.java:33-35`）、`Arrays`（4 列，`ArrayDBAdapterV1.java:40-44`）、
+  `Enumeration Data Types`（8 列，`EnumDBAdapterV1.java:43-48`）、`Enumeration Values`（4 列，
+  `EnumValueDBAdapterV1.java:32-34`，行键裸分配 `:68`）、`Built-in datatypes`（3 列，
+  `BuiltinDBAdapterV0.java:35-37`）；叶内四引用列（Pointer→base、Array→element、Typedef→base、
+  EnumValue→Enum）行体归属本片，datatype_id 合成/解码/解析分发归 LS-5a（契约 §10.3 范围第 2 条）。
+- **删除/替换契约不另立**：跨片拒绝删除与替换全表扫描改写直接继承契约 §10.3 不变量第 3/4 条
+  （DA161/DA162 已落地）；叶内级联（基类型被删时 Pointer/Array/Typedef 父行处置）列为 M1 待勘定
+  （片设计 §8 第 3 项），口径未钉死前不得进 M2。
+- **停车与回退预登记**：独立回退开关 `ghidra.db.nativeDataTypeLeafRowCodec.enabled`（默认关，
+  最终以 M2 落地为准）与 DT 脊梁开关互不牵连；Typedefs 兜底口径未钉死 ⇒ M1 不得宣称完成
+  （片设计 §5/§10.4 停车条件第 3 条）。
+
+### 二、前置六条对 b 范围重判（片设计 §3）
+
+- ① reader 就绪 ✔（五表长键/裸键同 LS-5a 路线；版本表 StringField 键问题不涉本片）；
+  ② id 归属已钉 ✔（LS-5a，契约 §10.3）；③ 删除/替换契约已立 ✔（继承 §10.3）；
+  ④ 三类清单齐备 ✔（片设计 §1 代码面/事件面/编码面 + 契约 §10.4）；
+  ⑤ 大语料判据 **△ 部分可用**——Built-in(17)/Arrays(13)/Pointers(3)/Enum(2)/Values(53) 两语料均有行
+  可建差分对，但 **Typedefs 两语料恒 0 行**（摸底稿 §2/§5，`-noanalysis` 导入不写 typedef 行），
+  该表须兜底口径（构造测试或含 typedef 语料），M1 动工前钉死（片设计 §8 第 1 项）；
+  ⑥ 回滚/停车已写明 ✔（片设计 §5 + 契约 §10.4 停车条件五条）。
+
+### 三、三处登记落点（本单同步完成）
+
+1. 新建片设计 `docs/programdb/design/l2-slice-datatype-leaf-design.md`（§0 一句话 / §1 范围三类清单 /
+   §2 依赖理由 / §3 六条重判 / §4 三阶段 / §5 出口判据与停车 / §6 风险五条 / §8 待勘定四项 / §9 侦察）。
+2. `rust-core-boundary-contract.md`：§5 新增 LS-5b 行（状态已立项 DA167）；新增 §10.4 条款
+   （范围 4 条 / 不变量 6 条 / 证据口径 3 条 / 停车条件 5 条 / 回退）；§5 LS-5a 行尾补 b 发号注记。
+3. `STAGE-INDEX.md`：§2 消歧 LS-5 行状态更新（a/b 双立项、c 待发号）；§4 第 4 行首句回填
+   LS-5b 已立项 DA167；§4.1 LS-5 行尾回填 b 立项注记与材料落点。
+4. 本文件（decision-log）追加本条（DA167）；摸底稿 `l2-slice-datatype.md` 与 LS-5a 片设计保留不改（证据链）。
+
+### 四、未决与后续
+
+- M1 未开工：独立开关骨架、Typedefs 兜底口径、逐表 digest 差分对、叶内级联勘定、Built-in 播种双引擎复核
+  （片设计 §4 M1 四项），基线数随 M1 动工前复跑钉死。
+- DT 脊梁开关（`ghidra.db.nativeDataTypeRowCodec.enabled`）翻默认仍另立单待裁决（DA164 §四 / DA165 §五），
+  本单不预占、不动任何开关默认；不动 C2-b/master 表迁移；不提前阶段 B/C/D 代码。
+- 本单只改文档（片设计新建 + 契约/STAGE-INDEX/decision-log 回填），未动任何代码与生产语义。
