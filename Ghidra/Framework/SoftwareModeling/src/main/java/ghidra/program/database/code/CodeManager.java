@@ -3382,6 +3382,33 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		return "";
 	}
 
+	/**
+	 * Read-only existence probe for LS-5a M2 rejection-deletion: answers
+	 * whether any Data record still references the given datatype id.
+	 * Mirrors the scan column of {@link #replaceDataTypes} but never
+	 * writes; the caller decides the admission outcome. Must not be
+	 * relied upon while the DTM drain holds any other datatype state.
+	 *
+	 * @param dataTypeId datatype id under removal consideration
+	 * @return true if a Data record references {@code dataTypeId}
+	 */
+	public boolean hasDataTypeReference(long dataTypeId) {
+		try (Closeable c = lock.read()) {
+			RecordIterator it = dataAdapter.getRecords();
+			while (it.hasNext()) {
+				DBRecord rec = it.next();
+				if (rec.getLongValue(DataDBAdapter.DATA_TYPE_ID_COL) == dataTypeId) {
+					return true;
+				}
+			}
+			return false;
+		}
+		catch (IOException e) {
+			dbError(e);
+			return false;
+		}
+	}
+
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
 		try (Closeable c = lock.write()) {
 			RecordIterator it = dataAdapter.getRecords();

@@ -168,6 +168,37 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 	 */
 	private Set<Long> blockedRemovalsByID;
 
+	/**
+	 * Set of datatype IDs whose removal was rejected at enqueue time because
+	 * a cross-slice record (LS-2 Data / LS-3 Symbols / Functions) still
+	 * references them (LS-5a M2, contract §10.3 invariant 3). Populated by
+	 * {@link #addDataTypeToDelete} before {@code deleteStarted()} is
+	 * signalled, and cleared together with {@link #blockedRemovalsByID}
+	 * at the end of each drain.
+	 * <p>
+	 * Only rejections raised <em>during</em> a drain (cascade callbacks)
+	 * are registered here — an explicit removal rejected before any drain
+	 * starts must not leak seeds into a later, unrelated drain.
+	 */
+	private Set<Long> blockedCrossSliceRemovalsByID;
+
+	/**
+	 * True while {@link #removeQueuedDataTypes} is collecting ids (callbacks
+	 * may cascade-enqueue). Guards registration of cascade-retention seeds
+	 * in {@link #blockedCrossSliceRemovalsByID}.
+	 */
+	private boolean inRemovalDrain;
+
+	/**
+	 * LS-5a M2 cascade-retention edge snapshot for the drain in progress:
+	 * parent (dependent) id -&gt; child (depended-upon) ids, captured before
+	 * the drain deletes CHILD-keyed records. Written by
+	 * {@code removeQueuedDataTypes} for each dequeued id and by
+	 * {@link #addDataTypeToDelete} for each rejected seed; read only by
+	 * {@link #computeCascadeRetainedClosure} during the same drain.
+	 */
+	private Map<Long, Set<Long>> drainChildSnapshot;
+
 	// Note: idsToDataTypeMap may have issues, since there could be a one to many mapping
 	// (e.g., type with same UniversalID could be in multiple categories unless specifically 
 	// prevented during resolve)
@@ -2113,8 +2144,11 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 			return false;
 		}
 
-		// Queue datatype for removal
-		addDataTypeToDelete(dataType, id);
+		// Queue datatype for removal. Cross-slice references reject at
+		// enqueue time (same-hit order 3): nothing queued, nothing deleted.
+		if (!addDataTypeToDelete(dataType, id)) {
+			return false;
+		}
 
 		// Bitfield retention is decided during the drain (callbacks register
 		// blocked ids, which are cleared in finally): the actual outcome is
@@ -2145,31 +2179,77 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 				continue;
 			}
 
-			// Queue datatype for removal
-			addDataTypeToDelete(dt, id);
+			// Queue datatype for removal. Cross-slice references reject at
+			// enqueue time (same-hit order 3) and count as skipped, exactly
+			// like the id<=0 leg above.
+			if (!addDataTypeToDelete(dt, id)) {
+				skipped++;
+			}
 		}
 
-		removeQueuedDataTypes();
+		// Cascade-retained datatypes (queued but kept because a retained
+		// dependent needs them) count as skipped, like explicit rejects.
+		skipped += removeQueuedDataTypes();
 		return skipped;
 	}
 
-	private Set<Long> removeQueuedDataTypes() {
+	private int removeQueuedDataTypes() {
 
 		Set<Long> deletedIds = new HashSet<>();
+		// LS-5a M2 cascade-retention edge snapshot: parent -> children
+		// (depended-upon ids). The drain deletes CHILD-keyed parent/child
+		// records as it goes, so edges must be captured before each id is
+		// processed; the closure below reads only this snapshot.
+		drainChildSnapshot = new HashMap<>();
+		int cascadeRetainedCount = 0;
 		try {
 			// collect all datatype to be removed and notify children which may also get queued
-			// for removal.
+			// for removal. Cascade callbacks during this loop may be
+			// cross-slice-rejected; those seeds are registered while
+			// inRemovalDrain is set.
+			inRemovalDrain = true;
 			while (!idsToDelete.isEmpty()) {
 				long id = idsToDelete.removeFirst();
+				snapshotChildEdges(id);
 				removeUseOfDataType(id);
 				deletedIds.add(id);
 			}
+			inRemovalDrain = false;
+
+			// LS-5a M2 cascade retention: compute the full retention closure
+			// before any record is actually deleted. Seeds are the
+			// datatypes cross-slice-rejected during the drain above; the
+			// closure walks the dependency direction (a retained dependent
+			// retains everything it depends on, transitively) so no
+			// retained record is ever orphaned by deleting its base.
+			// Same-hit order: cross-slice retention (order 3) is decided
+			// ahead of bitfield retention (order 4, drain backstop below).
+			Set<Long> cascadeRetained = computeCascadeRetainedClosure();
 
 			// perform any necessary external use removals
 			deleteDataTypesUsed(deletedIds);
 
 			// perform actual database updates (e.g., record removal, change notifications, etc.)
 			for (long id : deletedIds) {
+				if (cascadeRetained.contains(id)) {
+					DataType dt = getDataType(id);
+					Msg.warn(this, "The datatype '" + dt.getDisplayName() +
+						"' has been retained for use by program records");
+					cascadeRetainedCount++;
+					// removeUseOfDataType already deleted the CHILD-keyed
+					// parent/child records for this queued id; a retained
+					// datatype keeps its dependents, so restore every
+					// snapshotted edge from a retained dependent onto it.
+					// Without this the dependent would never be notified
+					// of a later deletion of this datatype.
+					for (Map.Entry<Long, Set<Long>> edge : drainChildSnapshot.entrySet()) {
+						if (edge.getValue().contains(id) &&
+								cascadeRetained.contains(edge.getKey())) {
+							addParentChildRecord(edge.getKey(), id);
+						}
+					}
+					continue;
+				}
 				if (blockedRemovalsByID != null && blockedRemovalsByID.contains(id)) {
 					DataType dt = getDataType(id);
 					Msg.warn(this, "The datatype '" + dt.getDisplayName() +
@@ -2180,9 +2260,67 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 			}
 		}
 		finally {
+			inRemovalDrain = false;
+			drainChildSnapshot = null;
 			blockedRemovalsByID = null;
+			blockedCrossSliceRemovalsByID = null;
 		}
-		return deletedIds;
+		return cascadeRetainedCount;
+	}
+
+	/**
+	 * LS-5a M2 cascade-retention closure: the transitive set of datatypes
+	 * that must be retained because a cross-slice-rejected datatype depends
+	 * on them. Seeds are {@link #blockedCrossSliceRemovalsByID}; the walk
+	 * follows {@code getParentIds} (the depended-upon datatypes) upwards.
+	 * Must be computed before the removal drain, which deletes
+	 * parent/child records. Empty when nothing was cross-slice-rejected.
+	 *
+	 * @return retained ids including the seeds themselves
+	 */
+	private Set<Long> computeCascadeRetainedClosure() {
+		Set<Long> retained = new HashSet<>();
+		if (blockedCrossSliceRemovalsByID == null ||
+				blockedCrossSliceRemovalsByID.isEmpty()) {
+			return retained;
+		}
+		ArrayDeque<Long> queue = new ArrayDeque<>(blockedCrossSliceRemovalsByID);
+		retained.addAll(blockedCrossSliceRemovalsByID);
+		// Parent/child edge is (parent=dependent, child=depended-upon): a
+		// retained datatype retains its children (the datatypes it
+		// depends on), transitively. Live adapter state is unusable here —
+		// the drain has already deleted CHILD-keyed records — so walk the
+		// snapshot captured before each dequeue (see drainChildSnapshot).
+		Map<Long, Set<Long>> snapshot = drainChildSnapshot;
+		while (!queue.isEmpty()) {
+			long current = queue.removeFirst();
+			Set<Long> children = snapshot == null ? null : snapshot.get(current);
+			if (children == null) {
+				continue;
+			}
+			for (long childId : children) {
+				if (retained.add(childId)) {
+					queue.addLast(childId);
+				}
+			}
+		}
+		return retained;
+	}
+
+	/**
+	 * Capture {@code id}'s depended-upon (child) edges into
+	 * {@link #drainChildSnapshot} before the drain deletes them.
+	 */
+	private void snapshotChildEdges(long id) {
+		try {
+			Set<Long> children = parentChildAdapter.getChildIds(id);
+			if (drainChildSnapshot != null && !children.isEmpty()) {
+				drainChildSnapshot.putIfAbsent(id, children);
+			}
+		}
+		catch (IOException e) {
+			dbError(e);
+		}
 	}
 
 	/**
@@ -2323,15 +2461,61 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 	}
 
 	/**
+	 * Read-only cross-slice existence probe for LS-5a M2 rejection-deletion
+	 * (contract §10.3 invariant 3). The base/archive managers have no
+	 * referencing LS-2/LS-3/Function records, so the default answer is
+	 * {@code false}; {@link ProgramDataTypeManager} overrides it with the
+	 * three record scans. Invoked at enqueue time only, before
+	 * {@code deleteStarted()} is signalled (that state is irreversible),
+	 * so a rejection leaves the datatype instance fully usable.
+	 *
+	 * @param dataTypeId datatype id under removal consideration
+	 * @return true if a cross-slice record still references the id
+	 */
+	protected boolean crossSliceReferenceExists(long dataTypeId) {
+		return false;
+	}
+
+	/**
 	 * Queue a datatype to deleted in response to another datatype being deleted.
+	 * <p>
+	 * LS-5a M2 central gate: explicit removals and cascade enqueues
+	 * (Typedef/Array/Pointer {@code dataTypeDeleted} callbacks) share this
+	 * one choke point. If a cross-slice record still references the id,
+	 * the enqueue is rejected — {@code deleteStarted()} is not signalled
+	 * and nothing is queued — and the id is remembered in
+	 * {@link #blockedCrossSliceRemovalsByID} until the drain finishes.
+	 * Callers that mutate their own {@code deleting} flag must do so only
+	 * on a {@code true} return.
+	 *
 	 * @param dt datatype to be deleted
 	 * @param id datatype ID to be deleted
+	 * @return true if the datatype was queued for deletion, false if the
+	 *         enqueue was rejected by the cross-slice preflight
 	 */
-	protected void addDataTypeToDelete(DataType dt, long id) {
+	protected boolean addDataTypeToDelete(DataType dt, long id) {
+		if (crossSliceReferenceExists(id)) {
+			// Only cascade rejections during a drain seed the retention
+			// closure; explicit rejections retain nothing beyond refusing
+			// the enqueue itself and must not leak into later drains.
+			if (inRemovalDrain) {
+				if (blockedCrossSliceRemovalsByID == null) {
+					blockedCrossSliceRemovalsByID = new HashSet<>();
+				}
+				blockedCrossSliceRemovalsByID.add(id);
+				// The seed itself never enters the dequeue loop, so its
+				// depended-upon edges are snapshotted here, while intact.
+				snapshotChildEdges(id);
+			}
+			Msg.warn(this, "The datatype '" + dt.getDisplayName() +
+				"' has been retained for use by program records");
+			return false;
+		}
 		if (dt instanceof DataTypeDB dbDt) {
 			dbDt.deleteStarted();
 		}
 		idsToDelete.add(Long.valueOf(id));
+		return true;
 	}
 
 	/**

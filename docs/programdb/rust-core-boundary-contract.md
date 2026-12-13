@@ -445,12 +445,14 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    哨兵语义（`DataTypeManager.java:52,57,62`：DEFAULT=0、NULL=-1、BAD=-2）与 `getDataType(long)` 解析分发
    （`DataTypeManagerDB.java:2038-2055`）由内核保证原值往返；`Built-in datatypes` 表行本身归 b 子片，
    BUILT_IN 种类参与合成/解码在本片钉死。
-3. **跨片存在性扫描只读原语（M2）**：供 Java 壳在删除入队前查三处跨片引用——LS-2 `Data` 表
-   `DATA_TYPE_ID_COL=0`（`DataDBAdapter.java:40`；骨架 `CodeManager.java:2636-2644`）、
-   LS-3 `Symbols` 稀疏第 7 列 `V6_SYMBOL_DATATYPE_COL=7`（`SymbolDatabaseAdapterV6.java:50`；
-   骨架 `SymbolManager.java:2261-2286`，须复刻类型过滤 `:2268-2285`）、Functions 返回类型列
-   `RETURN_DATA_TYPE_ID_COL=0`（`FunctionAdapter.java:37`；骨架 `FunctionManagerDB.java:1139-1148`）。
-   三处均新写只读路径、不复用改写/清除实现；thunk 记录的漏检须在 M2 前单独定夺（片设计 §6 风险 1）。
+3. **跨片存在性扫描只读原语（M2，DA162 已落地）**：供 Java 壳在删除入队前查三处跨片引用——LS-2 `Data` 表
+   `DATA_TYPE_ID_COL=0`（`DataDBAdapter.java`；探针 `CodeManager.hasDataTypeReference`，`CodeManager.java:3395-3410`）、
+   LS-3 `Symbols` 稀疏 `SYMBOL_DATATYPE_COL`（`SymbolDatabaseAdapter`；
+   探针 `SymbolManager.hasDataTypeReference`，`SymbolManager.java:2270-2305`，类型过滤三类 + 外部 LABEL）、Functions 返回类型列
+   `RETURN_DATA_TYPE_ID_COL`（`FunctionAdapter`；探针 `FunctionManagerDB.hasDataTypeReference`，`FunctionManagerDB.java:1147-1167`，跳过 thunk 记录）。
+   三处探针只读、短路、不复用改写/清除实现，编排（顺序 LS-2→LS-3→Functions）归 `ProgramDataTypeManager.crossSliceReferenceExists`（`ProgramDataTypeManager.java:255-266`）；
+   入队门在 `DataTypeManagerDB.addDataTypeToDelete`（`:2496-2519`）。thunk 跳过口径与既有 `replaceDataTypes` 一致（thunk 记录不独立持久化返回类型使用），DA162 已定夺（片设计 §6 风险 1 关闭）。
+   同命中顺序（片设计 §8 第 4 项）：BAD 直删 > id≤0 拒绝 > 跨片入队前拒绝（序 3）> 位域排空期保留（序 4，`blockedRemovalsByID` 兜底）；跨片拒绝经级联通知链时，依赖链经 `drainChildSnapshot` 边快照 + 停排取闭包保留，被拒保留的 CHILD 边在排空末尾按快照恢复（`DataTypeManagerDB.java:2245-2250`），保证保留对象日后删除时依赖方仍会被通知；位域保留路仅涉 root 内置基元（边丢失不影响 —— 持有者自删回收，无通知依赖）。见 DA161/DA162。
 4. **结构化变更流**：内核只回报 `(kind, datatype_id, 旧id→新id 映射)`，映射形状沿用 `Map<Long,Long>`；
    13 种 `ProgramEvent` 的发出仍归 Java 壳的翻译层（`ProgramDataTypeManager.java:89,157-166,169-175,178-184,187-220,223-247`）。
 
@@ -459,12 +461,10 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 1. 不持有、不构造、不缓存 `DataType` 对象；`dtCache` 与 builtin 双向映射留 `DataTypeManagerDB` 壳侧。
 2. 不解释跨片列的值语义：LS-2 `Data`、LS-3 `Symbols`、Functions 三列只存 long，
    编排留 Program 层壳；跨片列只许存本地 id，**禁止存 UniversalID**（片设计 §9.2）。
-3. **拒绝删除是壳侧契约、不是内核写路径**：删除拦截点在 `DataTypeManagerDB` 入队前
-   （`:2117` 单删 / `:2136` 批量之前），不在 `deleteDataTypesUsed :2154` 钩子处（彼时 `notifyDeleted :2149`
-   副作用已发生）；拒绝以返回 false/逐项跳过表达，不抛现签名未声明的受检 `DataTypeDependencyException`
-   （`DataTypeManager.java:341,356`）。例外三处按序豁免：BAD 直删（`:2105-2108`）、id≤0（`:2111-2114`）、
-   位域阻塞保留跳删（`:2158-2163`）；位域登记只在通知回调（`:2341` 链）中产生，
-   与跨片引用同命中时的处置顺序须在 M2 动工前钉死（片设计 §8 第 4 项）。
+3. **拒绝删除是壳侧契约、不是内核写路径**：删除拦截点在 `DataTypeManagerDB.addDataTypeToDelete`
+   （`:2496-2519`，`deleteStarted()` 信号前；单删/批量入队 `:2149/:2185` 共用此门），不在 `deleteDataTypesUsed` 钩子处（彼时 `notifyDeleted` 副作用已发生）；拒绝以返回 false/逐项跳过表达，不抛现签名未声明的受检 `DataTypeDependencyException`
+   （`DataTypeManager.java`）。例外三处按序豁免：BAD 直删、id≤0、位域阻塞保留跳删（`blockedRemovalsByID`，排空期兜底）；位域登记只在通知回调中产生；
+   与跨片引用同命中时的处置顺序已钉死（DA161/DA162，同命中序见范围第 3 条）。
 4. 替换路径保留全表扫描改写语义（三方并列改列 `ProgramDataTypeManager.java:255-259`），内核不代行跨片改写。
 5. **版本表（`DataTypeManager`，key=4 StringField）单列**：由 `DBStringMap` 管理
    （`DataTypeManagerDB.java:98-102,477-519`）、非 adapter 直管，不沿长键行编解码路线；M1 只做

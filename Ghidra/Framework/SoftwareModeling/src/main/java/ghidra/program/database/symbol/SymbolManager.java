@@ -2256,6 +2256,54 @@ public class SymbolManager implements SymbolTable, ProgramDBModule {
 		}
 	}
 
+	/**
+	 * Read-only existence probe for LS-5a M2 rejection-deletion: answers
+	 * whether any symbol still references the given datatype id.
+	 * Carries exactly the {@link #replaceDataTypes} type filter
+	 * (PARAMETER / LOCAL_VAR / GLOBAL_VAR plus external LABEL), since
+	 * only those rows persist a datatype id in
+	 * {@link SymbolDatabaseAdapter#SYMBOL_DATATYPE_COL}; never writes.
+	 *
+	 * @param dataTypeId datatype id under removal consideration
+	 * @return true if a qualifying symbol references {@code dataTypeId}
+	 */
+	public boolean hasDataTypeReference(long dataTypeId) {
+		try (Closeable c = lock.read()) {
+			RecordIterator it = adapter.getSymbols();
+			while (it.hasNext()) {
+				DBRecord rec = it.next();
+				byte typeID = rec.getByteValue(SymbolDatabaseAdapter.SYMBOL_TYPE_COL);
+
+				if (typeID != SymbolType.PARAMETER.getID() &&
+					typeID != SymbolType.LOCAL_VAR.getID() &&
+					typeID != SymbolType.GLOBAL_VAR.getID()) {
+
+					if (typeID == SymbolType.LABEL.getID()) {
+						// Check for External Code Symbol (same rule as replace)
+						Address addr = addrMap.decodeAddress(
+							rec.getLongValue(SymbolDatabaseAdapter.SYMBOL_ADDR_COL));
+						if (!addr.isExternalAddress()) {
+							// Skip non-external code symbol
+							continue;
+						}
+					}
+					else {
+						// Skip all other symbols
+						continue;
+					}
+				}
+				if (rec.getLongValue(SymbolDatabaseAdapter.SYMBOL_DATATYPE_COL) == dataTypeId) {
+					return true;
+				}
+			}
+			return false;
+		}
+		catch (IOException e) {
+			dbError(e);
+			return false;
+		}
+	}
+
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
 		try (Closeable c = lock.write()) {
 			RecordIterator it = adapter.getSymbols();

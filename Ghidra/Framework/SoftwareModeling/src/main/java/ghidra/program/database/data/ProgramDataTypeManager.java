@@ -252,6 +252,20 @@ public class ProgramDataTypeManager extends ProgramBasedDataTypeManagerDB
 	}
 
 	@Override
+	protected boolean crossSliceReferenceExists(long dataTypeId) {
+		// LS-5a M2 program-domain probe: LS-2 Data, LS-3 Symbols, then
+		// Functions return type — the same three surfaces that
+		// replaceDataTypesUsed rewrites. Read-only, short-circuiting.
+		if (program.getCodeManager().hasDataTypeReference(dataTypeId)) {
+			return true;
+		}
+		if (program.getSymbolTable().hasDataTypeReference(dataTypeId)) {
+			return true;
+		}
+		return program.getFunctionManager().hasDataTypeReference(dataTypeId);
+	}
+
+	@Override
 	protected void replaceDataTypesUsed(Map<Long, Long> dataTypeReplacementMap) {
 		program.getCodeManager().replaceDataTypes(dataTypeReplacementMap);
 		program.getSymbolTable().replaceDataTypes(dataTypeReplacementMap);

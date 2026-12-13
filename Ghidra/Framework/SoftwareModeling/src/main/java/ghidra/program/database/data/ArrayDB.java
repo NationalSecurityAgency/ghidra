@@ -385,9 +385,13 @@ class ArrayDB extends DataTypeDB implements Array {
 		try (Closeable c = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
-				elementLength = -1;
-				dataMgr.addDataTypeToDelete(this, key);
-				deleting = true;
+				// LS-5a M2: only mark deleting when actually queued; a
+				// cross-slice rejection retains this array untouched
+				// (elementLength stays valid).
+				if (dataMgr.addDataTypeToDelete(this, key)) {
+					elementLength = -1;
+					deleting = true;
+				}
 			}
 		}
 	}

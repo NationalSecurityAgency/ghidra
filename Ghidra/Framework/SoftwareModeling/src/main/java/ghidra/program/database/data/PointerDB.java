@@ -384,8 +384,11 @@ class PointerDB extends DataTypeDB implements Pointer {
 		try (Closeable c = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
-				dataMgr.addDataTypeToDelete(this, key);
-				deleting = true;
+				// LS-5a M2: only mark deleting when actually queued; a
+				// cross-slice rejection retains this pointer untouched.
+				if (dataMgr.addDataTypeToDelete(this, key)) {
+					deleting = true;
+				}
 			}
 		}
 	}

@@ -1134,6 +1134,38 @@ public class FunctionManagerDB implements FunctionManager {
 		}
 	}
 
+	/**
+	 * Read-only existence probe for LS-5a M2 rejection-deletion: answers
+	 * whether any non-thunk function return type still references the
+	 * given datatype id. Carries the {@link #replaceDataTypes} thunk
+	 * skip, since thunk records do not independently persist a return
+	 * datatype use; never writes.
+	 *
+	 * @param dataTypeId datatype id under removal consideration
+	 * @return true if a non-thunk function return type references it
+	 */
+	public boolean hasDataTypeReference(long dataTypeId) {
+		try (Closeable c = lock.read()) {
+			RecordIterator it = adapter.iterateFunctionRecords();
+			while (it.hasNext()) {
+				DBRecord rec = it.next();
+
+				if (thunkAdapter.getThunkRecord(rec.getKey()) != null) {
+					continue; // skip thunks, same as replaceDataTypes
+				}
+
+				if (rec.getLongValue(FunctionAdapter.RETURN_DATA_TYPE_ID_COL) == dataTypeId) {
+					return true;
+				}
+			}
+			return false;
+		}
+		catch (IOException e) {
+			dbError(e);
+			return false;
+		}
+	}
+
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
 		try (Closeable c = lock.write()) {
 			RecordIterator it = adapter.iterateFunctionRecords();

@@ -1346,3 +1346,30 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - `:SoftwareModeling:test --tests ghidra.program.database.data.*`（含准入 2 例 + 既有 DB 全类）：**BUILD SUCCESSFUL**，无新增失败（基线 3 例既存失败与 DataType 无关，见 DA159 §二）。
 - `:Base:compileJava`：BUILD SUCCESSFUL（UI 承接面编译通过）。
 - **M2 门开启**：第 3/4/6 项关账 ⇒ 按片设计 §4 开 M2 脊梁五表原生行编解码（接 DA160 开关缝 `ghidra.db.nativeDataTypeRowCodec.enabled`，默认关口径不变）；M3 等出口判据全绿（片设计 §5 五条）。
+
+## DA162 `LS-5a` M2 跨片只读探针 + 同命中序序 3 落地（契约 §10.3 第 3 条关账）：六测全绿（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：第 3 项（拒绝删除承接面）序 3 跨片面与第 4 项（同命中顺序）序 3 代码关账；M2 脊梁编解码未动工（见 §三）。本条不预占 LS-5b/c、不动 C2-b/master 表迁移、不提前阶段 B/C/D 代码。
+
+### 一、代码交付（8 文件 + 新测试）
+
+- 三探针只读实现（复刻各自 `replaceDataTypes` 列口径，不写回）：`CodeManager.hasDataTypeReference`（`CodeManager.java:3395-3410`，扫 `DATA_TYPE_ID_COL`）；`SymbolManager.hasDataTypeReference`（`SymbolManager.java:2270-2305`，PARAMETER/LOCAL_VAR/GLOBAL_VAR + 外部 LABEL 过滤，与 replace 同口径）；`FunctionManagerDB.hasDataTypeReference`（`FunctionManagerDB.java:1147-1167`，查 `RETURN_DATA_TYPE_ID_COL`，跳过 thunk 记录——与 replace 同口径，片设计 §6 风险 1 定夺关闭）。
+- 编排与入队门：`ProgramDataTypeManager.crossSliceReferenceExists`（`ProgramDataTypeManager.java:255-266`，LS-2→LS-3→Functions 短路）；`DataTypeManagerDB.addDataTypeToDelete`（`:2496-2519`）为单删/批量/级联共用的中央门，拒绝时 `deleteStarted()` 未信号、什么都不入队，`Msg.warn` 诚实提示「retained for use by program records」；基类默认实现返 false（base/archive 域无跨片记录）。
+- 级联通知守卫：`TypedefDB.java:343`、`PointerDB.java:389`、`ArrayDB.java:391` 改为 `if (dataMgr.addDataTypeToDelete(...)) { deleting = true; }`，拒绝时保留自身标记不置位（实例保持完全可用）。
+- 级联保留闭包（排空期）：`computeCascadeRetainedClosure`（`:2281-2308`）以被拒种子沿依赖方向闭包，保留整条依赖链不留悬空引用；边快照 `drainChildSnapshot`（`:2314-2324` + 字段声明）在每次出队前与被拒种子入册时拍取 `DT_PARENT_CHILD` 子集（`removeUseOfDataType` 先删 CHILD 行，故活适配器状态不可用）；闭包内 id 在删除循环跳过并计数（`cascadeRetainedCount`，`:2234-2251`），批量跳过计数统一汇总（DA161 口径）；保留对象的 CHILD 边按快照恢复（`:2245-2250`）——否则依赖方日后删基时永不被通知（级联腿红测实证）；`finally` 清 `drainChildSnapshot/inRemovalDrain` 两字段（`:2263-2264`），显式拒绝不登记种子、绝不泄漏到后续排空（红测：释放引用后必须真删）。
+- 同命中序（片设计 §8 第 4 项，DA161/DA162 合并钉死）：BAD 直删 > id≤0 拒绝 > 跨片入队前拒绝（序 3）> 位域排空期保留（序 4，`blockedRemovalsByID` 兜底）。位域保留路不恢复边：保留对象恒为 root 内置基元，退出靠持有者自身删除回收，无通知依赖（与跨片路场景不同——保留的基经级联通知删除），2026-12-13 复核登记，不扩修。
+- 附带修正：`computeCascadeRetainedClosure` 注释方向订正（原误写 `getParentIds`「upwards」，实现沿快照 child 边）；契约 §10.3 第 3 条（范围）与不变量第 3 条行号/口径回填为已落地态。
+
+### 二、准入测试（新 1 类 4 例 + DA161 2 例，全绿）
+
+- `DataTypeCrossRefRejectTest.testDeletionRejectedWhenDataReferences`：LS-2 `Data` 记录引用基型 → 拒删（false + 基型存活）；引用释放后真删（true）。
+- `testDeletionRejectedWhenFunctionReturnTypeReferences`：Functions 返回类型引用 → 拒删；改返回类型后真删。
+- `testDeletionRejectedWhenVariableSymbolReferences`：LS-3 变量符号引用 → 拒删。
+- `testCascadeDeletionRejectedWhenDerivedReferenced`：基型经 typedef 派生被引用（级联通知命中跨片门）→ 基型与派生 typedef 双保留（闭包）；释放引用后删基型真删且派生 typedef 不再悬空（null）。
+- DA161 两准入例（位域序 4 + CategoryDB 门禁面）继续全绿。
+
+### 三、验证据与门控
+
+- `:SoftwareModeling:test --tests ghidra.program.database.data.DataTypeCrossRefRejectTest` + `DataTypeRemovalAdmissionTest`：**BUILD SUCCESSFUL**，6 测全绿（2026-12-13 复跑）。
+- `:SoftwareModeling:test` 全量：1079 测，3 失败（`ParserTest` ×2、`SleighPreprocessorTest` ×1，DA159 基线同三例，与 DataType 无关），10 跳过，13m8s。
+- **M2 进度**：序 3 跨片面关账 ⇒ 契约 §10.3 第 3 条（范围）与停车条件第 3 条（拒绝语义未钉死不得进 M2）解除；下一步按片设计 §4 开 M2 脊梁五表原生行编解码（接 DA160 开关缝 `ghidra.db.nativeDataTypeRowCodec.enabled`，默认关口径不变）；M3 等出口判据全绿（片设计 §5 五条）。
