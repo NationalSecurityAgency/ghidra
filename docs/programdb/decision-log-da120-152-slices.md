@@ -1402,3 +1402,31 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - **M2 第二腿未开**：开工前须先定 ① Composite 13 列与 Component 7 列 schema 常量对齐（键名/列序/类型逐项核源码，不得凭登记转述）；② 六腿写路径复测是否覆盖 DT 三表（`run-l2-baseline-pair.ps1` 现仅钉 `nativeL2IndexRow`/`nativeCodeRowCodec` 双开关，DT 开关默认关不进其口径 —— 翻默认须另立单经六腿复测，见 DA158 先例）；③ 计数器/活性日志口径与 `run-l2-code-ab.ps1` 一致性。
 - **M3 等出口判据全绿**（片设计 §5 五条）；不预占 LS-5b/c。
 - 已知陈旧登记（不阻塞，待顺手订正）：`rust-core-boundary-contract.md:410`、`L2-PERF-RECORD.md:4,38-40` 仍写双开关默认 false（DA158 前快照）；`DA158` 条为定本。
+
+## DA164 `LS-5a` M2 第二腿开工（Composite/Component 原生行编解码）：字节等价/跨路互读十一测全绿、DB 全量回归绿（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：M2 第二腿两表（Composite Data Types / Component Data Types）原生行编解码落地，沿用 DA163 首腿开关（`ghidra.db.nativeDataTypeRowCodec.enabled` 默认关）与三路分发口径；已建 DLL 重编入库（sha256 `81925d85…`）。**修正 DA163 §三「第二腿仍未开」与 §四第二腿门控**：两表已动工并关账，脊梁五表（ParentChild/Categories/ArchiveIDs/Composite/Component）行编解码齐备；M3 仍等出口判据全绿，不预占 LS-5b/c、不动 C2-b/master 表迁移。
+
+### 一、代码交付（6 改 +1441/−7，另加本登记）
+
+- `db.NativeDataTypeRowCodec`（改，+247/−6，现 572 行）：`Kind` 加 COMPOSITE/COMPONENT；`forSchema` 精确三元组——Composite（13 列，键 `"Data Type ID"`，对照 `CompositeDBAdapterV5V6.java:58-65`）、Component（7 列，键 `"Data Type ID"`，对照 `ComponentDBAdapterV0.java:41-45`）；encode/decode switch 各加两路，计数器口径不变（裸 long `encodes`/`decodes`），双字符串经 `copyBlob`/`len` 保 null(−1)/empty(0)；`checkBlobRange` 复用 `NativeCodeRowCodec` 同静态方法未改模板；畸形经 `IOException` 拒绝、无逐条回退。Component Offset quirk 原样复刻（写入 `getIntValue(1)`、解码 `setIntValue(1,…)`），adapter 未碰。
+- `db.NativeTableStorage`（改，+16/−1）：Loader 新增四字段 `dtCompositeEncodeH`/`dtCompositeDecodeH`/`dtComponentEncodeH`/`dtComponentDecodeH` 及四对 bind（四句柄签名 `:1875-1884` 与 `gn_dt_*` 逐参对齐）；`put`/`decodeBody` 三路分发零改动，`dtRowCodec` 优先结构不变，未加新字段。
+- Rust：`code.rs` +375（`CompositeFields/CompositeBody` + `decode_composite`/`composite_body_len`/`encode_composite`；`ComponentFields/ComponentBody` + `decode_component`/`component_body_len`/`encode_component`；13 列顺序 Name/Comment/IsUnion/CategoryID/Length/Alignment/NumComponents/SrcArchive/SrcDataType/SrcSync/LastChange/Pack/MinAlign，7 列顺序 Parent/Offset/DataTypeID/FieldName/Comment/Size/Ordinal；BOOLEAN `!=0` 宽容口径同 `decode_prototype`，`finish` trailing 校验，畸形经 `malformed_body` 拒绝不 panic）；`ffi_code.rs` +335（`GnDtCompositeFields` 88B、`GnDtComponentFields` 48B repr(C) 字段序=body 列序、显式 pad；四 `gn_dt_composite/component_encode/decode` `#[no_mangle] pub extern "C"` 于 `:2569/2640/2695/2754`；与 Java `FunctionDescriptor` 逐参核对一致）。Composite 固定部分长度 **61**（列序宽度求和 1+8+12+32+8；初版规格称 69 与 `CompositeDBAdapterV5V6.java:58-65` 列宽矛盾，以源码列宽为定本，`composite_body_len` 按 61+两 blob 定形，code.rs 注释已注明）；Component 固定部分 28（8+4+8+4+4）无矛盾。
+- C 头 `ghidra_native_db.h` +67（第二腿段，紧随 DA163 首腿段之后）：`gn_dt_composite_fields` 88B（name pair@0/4、comment pair@8/12、is_union@16、pad0[7]、category_id@24、length@32、alignment@36、num_components@40、pad1[4]、source_archive_id@48、source_data_type_id@56、source_sync_time@64、last_change_time@72、pack@80、min_align@84）与 `gn_dt_component_fields` 48B（parent@0、offset@8、pad0[4]、data_type_id@16、field_name pair@24/28、comment pair@32/36、component_size@40、ordinal@44）typedef 与四函数声明；布局由 Rust 侧 `dt_composite_fields_layout_is_pinned`/`dt_component_fields_layout_is_pinned` 单测钉死（size_of=88/48、align=8）。
+- `db.NativeDataTypeRowCodecTest`（改，+401，426→827 行）：新增 5 例——开关选型（关时五表恒 null、开时 Composite/Component 选中）、Composite 13 列 v6 / Component 7 列 v0 Schema 常量逐字复制（键均为 `"Data Type ID"`）、`compositeKernelBodyEqualsJavaBody`（6×4 字符串矩阵 null/空串/ASCII/中文/emoji/4000 × isUnion 两值，标量极值轮转覆盖每列）、`componentKernelBodyEqualsJavaBody`（5×5 字符串矩阵 × 极值轮转；Offset 仍经 `setIntValue`、quirk 原样保留并注释钉死）、`compositeComponentRoundTripThroughKernel`（DBHandle 建两表各 4 行，`hasNativeStorageForTest()` 断言、encodes≥8、decodes>0）、`javaWrittenRowsReadBackThroughKernelCompositeComponent`（关写开读，`resetNativeStorage()`+`nativeProjectionHandle()!=0` 强制重选防 Java 路径假绿）。既有 6 例与 `@Before`/`@After` 开关管理未改。
+
+### 二、验证据
+
+- `:DB:test --tests db.NativeDataTypeRowCodecTest`：**11/11 全绿，skipped=0**（Assume 门未触发，native 真实加载；新增 5 例 + 既有 6 例回归全绿）；`cargo check` exit 0（16 条既有预存 warning，新代码无新增）；`cargo test --lib code::` 58 passed（含新增 7 测：三态往返两例、BOOLEAN 宽容、坏长度前缀拒绝两例、两布局钉测）。
+- `:DB:test` 全量：**BUILD SUCCESSFUL**（强制重跑 `--rerun-tasks` 7m35s，118 tasks 全执行，EXIT=0；43 XML 共 576 例，skipped=61 系既有 Assume 门常态，failures+errors=0）；`:SoftwareModeling:test --tests ghidra.program.database.data.*`：**BUILD SUCCESSFUL**（1m38s，EXIT=0；13 XML 共 169 例全绿）——DA161/DA162 探针与拒绝删除链无回归。
+- native 重编：`:ghidra-native:cargoBuild` + `generateNativeBuildIdResource` + `copyNativeToModule` + `:DB:processResources` exit 0；新 DLL sha256 `81925d852620de7c2d1a0a5c071ba124738fbeebcef74011838d83a203ff7e79` 三方一致（release DLL / DB classpath DLL `build/os/win_x86_64/ghidra_native.dll` / DB classpath `build/resources/main/ghidra_native_build.properties` 的 `ghidra.native.kernel.sha256`）。根下 `ghidra_native_build.properties`（未跟踪噪声）未同步，与 DA163 同口径不阻塞。
+- 开关默认关 ⇒ 存量 `.gbf` 字节不变；新表开表快照选型，进程内翻开关须重开表方生效（与 LS-2/DA163 同口径）。
+
+### 三、形状登记（脊梁五表全齐，后续腿前须复核）
+
+- 脊梁五表行编解码已齐（ParentChild 16B 纯标量、Categories 16B、ArchiveIDs 40B、Composite 88B、Component 48B）；线格式与 Java `DBRecord.write` 逐字节同源（大端、`i32` 长度前缀 blob、BOOLEAN 单字节、`finish()` trailing 校验），以 Java `DBRecordCodec` 为权威。Offset quirk 仅存在于 Component 写入侧（`setLongValue` 入 Int 列），kernel 只复刻既有字节、不改写该 quirk。
+
+### 四、门控与未决续存
+
+- **M3 等出口判据全绿**（片设计 §5 五条）；不预占 LS-5b/c。翻默认（开关默认开）须另立单经六腿复测后行（`run-l2-baseline-pair.ps1` 现仅钉 `nativeL2IndexRow`/`nativeCodeRowCodec` 双开关，DT 开关默认关不进其口径，见 DA163 §四与 DA158 先例）；计数器/活性日志口径与 `run-l2-code-ab.ps1` 一致性待翻默认单复核。
+- 已知陈旧登记（不阻塞，待顺手订正）：`rust-core-boundary-contract.md:410`、`L2-PERF-RECORD.md:4,38-40` 仍写双开关默认 false（DA158 前快照）；`DA158` 条为定本。

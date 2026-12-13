@@ -146,6 +146,56 @@ pub struct GnDtArchiveFields {
     pub pad1: [u8; 7],
 }
 
+/// LS-5a M2 second leg: decoded `Composite Data Types` body (13 columns);
+/// a blob `len == -1` is null. repr(C) layout (88 B): name pair@0/4,
+/// comment pair@8/12, is_union@16, pad0@17..23, category_id@24,
+/// length@32, alignment@36, num_components@40, pad1@44..47,
+/// source_archive_id@48, source_data_type_id@56, source_sync_time@64,
+/// last_change_time@72, pack@80, min_align@84. Field order mirrors the
+/// body column order; pinned by `dt_composite_fields_layout_is_pinned`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtCompositeFields {
+    pub name_off: i32,
+    pub name_len: i32,
+    pub comment_off: i32,
+    pub comment_len: i32,
+    pub is_union: u8,
+    pub pad0: [u8; 7],
+    pub category_id: i64,
+    pub length: i32,
+    pub alignment: i32,
+    pub num_components: i32,
+    pub pad1: [u8; 4],
+    pub source_archive_id: i64,
+    pub source_data_type_id: i64,
+    pub source_sync_time: i64,
+    pub last_change_time: i64,
+    pub pack: i32,
+    pub min_align: i32,
+}
+
+/// LS-5a M2 second leg: decoded `Component Data Types` body (7 columns);
+/// a blob `len == -1` is null. repr(C) layout (48 B): parent@0,
+/// offset@8, pad0@12..15, data_type_id@16, field_name pair@24/28,
+/// comment pair@32/36, component_size@40, ordinal@44. Field order
+/// mirrors the body column order; pinned by
+/// `dt_component_fields_layout_is_pinned`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtComponentFields {
+    pub parent: i64,
+    pub offset: i32,
+    pub pad0: [u8; 4],
+    pub data_type_id: i64,
+    pub field_name_off: i32,
+    pub field_name_len: i32,
+    pub comment_off: i32,
+    pub comment_len: i32,
+    pub component_size: i32,
+    pub ordinal: i32,
+}
+
 use super::code;
 use super::ffi_mem;
 use super::table::{self, Bounds, Direction};
@@ -2511,6 +2561,240 @@ pub extern "C" fn gn_dt_archive_decode(
     })
 }
 
+/// LS-5a M2 second leg: encode one `Composite Data Types` body (13
+/// columns, schema version 6, CompositeDBAdapterV5V6). Null STRINGs pass
+/// a null segment with length -1; an empty STRING passes length 0.
+#[allow(clippy::too_many_arguments)]
+#[no_mangle]
+pub extern "C" fn gn_dt_composite_encode(
+    name: *const u8,
+    name_len: i32,
+    comment: *const u8,
+    comment_len: i32,
+    is_union: u8,
+    category_id: i64,
+    length: i32,
+    alignment: i32,
+    num_components: i32,
+    source_archive_id: i64,
+    source_data_type_id: i64,
+    source_sync_time: i64,
+    last_change_time: i64,
+    pack: i32,
+    min_align: i32,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::CompositeBody {
+            name: match blob_arg(name, name_len, "null composite name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            comment: match blob_arg(comment, comment_len, "null composite comment bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            is_union: is_union != 0,
+            category_id,
+            length,
+            alignment,
+            num_components,
+            source_archive_id,
+            source_data_type_id,
+            source_sync_time,
+            last_change_time,
+            pack,
+            min_align,
+        };
+        let need = match code::composite_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Composite Data Types", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Composite Data Types: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_composite(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Composite Data Types", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_composite_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtCompositeFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_composite(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Composite Data Types", error),
+        };
+        let (name_off, name_len) = match blob_slice(src, fields.name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (comment_off, comment_len) = match blob_slice(src, fields.comment) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtCompositeFields {
+                name_off,
+                name_len,
+                comment_off,
+                comment_len,
+                is_union: u8::from(fields.is_union),
+                pad0: [0; 7],
+                category_id: fields.category_id,
+                length: fields.length,
+                alignment: fields.alignment,
+                num_components: fields.num_components,
+                pad1: [0; 4],
+                source_archive_id: fields.source_archive_id,
+                source_data_type_id: fields.source_data_type_id,
+                source_sync_time: fields.source_sync_time,
+                last_change_time: fields.last_change_time,
+                pack: fields.pack,
+                min_align: fields.min_align,
+            };
+        }
+        GN_OK
+    })
+}
+
+/// LS-5a M2 second leg: encode one `Component Data Types` body (7
+/// columns, schema version 0, ComponentDBAdapterV0). Null STRINGs pass
+/// a null segment with length -1; an empty STRING passes length 0.
+#[no_mangle]
+pub extern "C" fn gn_dt_component_encode(
+    parent: i64,
+    offset: i32,
+    data_type_id: i64,
+    field_name: *const u8,
+    field_name_len: i32,
+    comment: *const u8,
+    comment_len: i32,
+    component_size: i32,
+    ordinal: i32,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::ComponentBody {
+            parent,
+            offset,
+            data_type_id,
+            field_name: match blob_arg(field_name, field_name_len, "null component field name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            comment: match blob_arg(comment, comment_len, "null component comment bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            size: component_size,
+            ordinal,
+        };
+        let need = match code::component_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Component Data Types", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Component Data Types: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_component(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Component Data Types", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_component_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtComponentFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_component(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Component Data Types", error),
+        };
+        let (field_name_off, field_name_len) = match blob_slice(src, fields.field_name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (comment_off, comment_len) = match blob_slice(src, fields.comment) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtComponentFields {
+                parent: fields.parent,
+                offset: fields.offset,
+                pad0: [0; 4],
+                data_type_id: fields.data_type_id,
+                field_name_off,
+                field_name_len,
+                comment_off,
+                comment_len,
+                component_size: fields.size,
+                ordinal: fields.ordinal,
+            };
+        }
+        GN_OK
+    })
+}
+
 /* ---- code-unit merge starts (LS-2 code-M3-6, DA126) ---- *
  *
  * Stateless page over the three start streams — Instructions table,
@@ -2753,6 +3037,16 @@ mod tests {
     //   GnDtArchiveFields: domain_off i32@0, domain_len@4, name_off@8,
     //     name_len@12, type_b u8@16, pad0@17..23, last_sync i64@24, dirty u8@32,
     //     pad1@33..39, size 40.
+    //   LS-5a M2 second leg (pinned separately below):
+    //   GnDtCompositeFields: name_off i32@0, name_len@4, comment_off@8,
+    //     comment_len@12, is_union u8@16, pad0@17..23, category_id i64@24,
+    //     length@32, alignment@36, num_components@40, pad1@44..47,
+    //     source_archive_id i64@48, source_data_type_id@56, source_sync_time@64,
+    //     last_change_time@72, pack@80, min_align@84, size 88.
+    //   GnDtComponentFields: parent i64@0, offset i32@8, pad0@12..15,
+    //     data_type_id i64@16, field_name_off@24, field_name_len@28,
+    //     comment_off@32, comment_len@36, component_size@40, ordinal@44,
+    //     size 48.
     #[test]
     fn dt_fields_layout_is_pinned() {
         use std::mem::{offset_of, size_of};
@@ -2770,6 +3064,47 @@ mod tests {
         assert_eq!(offset_of!(GnDtArchiveFields, last_sync), 24);
         assert_eq!(offset_of!(GnDtArchiveFields, dirty), 32);
         assert_eq!(offset_of!(GnDtArchiveFields, pad1), 33);
+    }
+
+    #[test]
+    fn dt_composite_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtCompositeFields>(), 88);
+        assert_eq!(align_of::<GnDtCompositeFields>(), 8);
+        assert_eq!(offset_of!(GnDtCompositeFields, name_off), 0);
+        assert_eq!(offset_of!(GnDtCompositeFields, name_len), 4);
+        assert_eq!(offset_of!(GnDtCompositeFields, comment_off), 8);
+        assert_eq!(offset_of!(GnDtCompositeFields, comment_len), 12);
+        assert_eq!(offset_of!(GnDtCompositeFields, is_union), 16);
+        assert_eq!(offset_of!(GnDtCompositeFields, pad0), 17);
+        assert_eq!(offset_of!(GnDtCompositeFields, category_id), 24);
+        assert_eq!(offset_of!(GnDtCompositeFields, length), 32);
+        assert_eq!(offset_of!(GnDtCompositeFields, alignment), 36);
+        assert_eq!(offset_of!(GnDtCompositeFields, num_components), 40);
+        assert_eq!(offset_of!(GnDtCompositeFields, pad1), 44);
+        assert_eq!(offset_of!(GnDtCompositeFields, source_archive_id), 48);
+        assert_eq!(offset_of!(GnDtCompositeFields, source_data_type_id), 56);
+        assert_eq!(offset_of!(GnDtCompositeFields, source_sync_time), 64);
+        assert_eq!(offset_of!(GnDtCompositeFields, last_change_time), 72);
+        assert_eq!(offset_of!(GnDtCompositeFields, pack), 80);
+        assert_eq!(offset_of!(GnDtCompositeFields, min_align), 84);
+    }
+
+    #[test]
+    fn dt_component_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtComponentFields>(), 48);
+        assert_eq!(align_of::<GnDtComponentFields>(), 8);
+        assert_eq!(offset_of!(GnDtComponentFields, parent), 0);
+        assert_eq!(offset_of!(GnDtComponentFields, offset), 8);
+        assert_eq!(offset_of!(GnDtComponentFields, pad0), 12);
+        assert_eq!(offset_of!(GnDtComponentFields, data_type_id), 16);
+        assert_eq!(offset_of!(GnDtComponentFields, field_name_off), 24);
+        assert_eq!(offset_of!(GnDtComponentFields, field_name_len), 28);
+        assert_eq!(offset_of!(GnDtComponentFields, comment_off), 32);
+        assert_eq!(offset_of!(GnDtComponentFields, comment_len), 36);
+        assert_eq!(offset_of!(GnDtComponentFields, component_size), 40);
+        assert_eq!(offset_of!(GnDtComponentFields, ordinal), 44);
     }
 
     #[test]

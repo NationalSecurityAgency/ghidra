@@ -1405,6 +1405,73 @@ GN_API int32_t gn_dt_archive_encode(const uint8_t *domain, int32_t domain_len,
 GN_API int32_t gn_dt_archive_decode(const uint8_t *body, int32_t body_len,
                                     gn_dt_archive_fields *out);
 
+/* LS-5a M2 (DA164, second leg): the remaining spine tables — Composite
+ * (13 columns: STRING | STRING | BOOLEAN | LONG | INT | INT | INT | LONG |
+ * LONG | LONG | LONG | INT | INT) and Component (7 columns: LONG | INT |
+ * LONG | STRING | STRING | INT | INT). Offsets are relative to the body
+ * start; len == -1 means a null column. Struct layouts are
+ * natural-alignment: gn_dt_composite_fields is 88 B (name pair@0/4,
+ * comment pair@8/12, is_union@16, pad0[7], category_id@24, length@32,
+ * alignment@36, num_components@40, pad1[4], source_archive_id@48,
+ * source_data_type_id@56, source_sync_time@64, last_change_time@72,
+ * pack@80, min_align@84) and gn_dt_component_fields is 48 B (parent@0,
+ * offset@8, pad0[4], data_type_id@16, field_name pair@24/28, comment pair
+ * @32/36, component_size@40, ordinal@44) — pinned by the Rust-side
+ * dt_composite_fields_layout_is_pinned and
+ * dt_component_fields_layout_is_pinned tests. */
+typedef struct gn_dt_composite_fields {
+    int32_t name_off, name_len;
+    int32_t comment_off, comment_len;
+    uint8_t is_union;
+    uint8_t pad0[7];
+    int64_t category_id;
+    int32_t length, alignment, num_components;
+    uint8_t pad1[4];
+    int64_t source_archive_id;
+    int64_t source_data_type_id;
+    int64_t source_sync_time;
+    int64_t last_change_time;
+    int32_t pack, min_align;
+} gn_dt_composite_fields;
+
+typedef struct gn_dt_component_fields {
+    int64_t parent;
+    int32_t offset;
+    uint8_t pad0[4];
+    int64_t data_type_id;
+    int32_t field_name_off, field_name_len;
+    int32_t comment_off, comment_len;
+    int32_t component_size, ordinal;
+} gn_dt_component_fields;
+
+GN_API int32_t gn_dt_composite_encode(const uint8_t *name, int32_t name_len,
+                                      const uint8_t *comment,
+                                      int32_t comment_len,
+                                      uint8_t is_union, int64_t category_id,
+                                      int32_t length, int32_t alignment,
+                                      int32_t num_components,
+                                      int64_t source_archive_id,
+                                      int64_t source_data_type_id,
+                                      int64_t source_sync_time,
+                                      int64_t last_change_time,
+                                      int32_t pack, int32_t min_align,
+                                      uint8_t *out, int32_t out_cap,
+                                      int32_t *out_used);
+GN_API int32_t gn_dt_composite_decode(const uint8_t *body, int32_t body_len,
+                                      gn_dt_composite_fields *out);
+GN_API int32_t gn_dt_component_encode(int64_t parent, int32_t offset,
+                                      int64_t data_type_id,
+                                      const uint8_t *field_name,
+                                      int32_t field_name_len,
+                                      const uint8_t *comment,
+                                      int32_t comment_len,
+                                      int32_t component_size,
+                                      int32_t ordinal,
+                                      uint8_t *out, int32_t out_cap,
+                                      int32_t *out_used);
+GN_API int32_t gn_dt_component_decode(const uint8_t *body, int32_t body_len,
+                                      gn_dt_component_fields *out);
+
 /* LS-2 code-M3-6 (DA126): stateless merged start rows over the Instructions
  * and Data tables plus the initialized projection of bm (0 = no memory
  * stream). Rows are key-sorted with kind ranks 0=instruction, 1=data,

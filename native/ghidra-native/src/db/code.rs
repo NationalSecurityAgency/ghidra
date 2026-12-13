@@ -555,6 +555,241 @@ pub(crate) fn encode_archive(
     Ok(at + 1)
 }
 
+/// One decoded `Composite Data Types` row (13 columns, schema version 6);
+/// blobs are `None` for null columns. Body column order: Name, Comment,
+/// Is Union, Category ID, Length, Alignment, Number Of Components,
+/// Source Archive ID, Source Data Type ID, Source Sync Time,
+/// Last Change Time, Pack, MinAlign.
+pub(crate) struct CompositeFields<'a> {
+    pub name: Option<&'a [u8]>,
+    pub comment: Option<&'a [u8]>,
+    pub is_union: bool,
+    pub category_id: i64,
+    pub length: i32,
+    pub alignment: i32,
+    pub num_components: i32,
+    pub source_archive_id: i64,
+    pub source_data_type_id: i64,
+    pub source_sync_time: i64,
+    pub last_change_time: i64,
+    pub pack: i32,
+    pub min_align: i32,
+}
+
+pub(crate) fn decode_composite(body: &[u8]) -> Result<CompositeFields<'_>, ProjectError> {
+    let mut r = Reader::new(body);
+    let name = r.blob("composite.name")?;
+    let comment = r.blob("composite.comment")?;
+    let is_union = r.u8("composite.is_union")?;
+    let category_id = r.i64("composite.category_id")?;
+    let length = r.i32("composite.length")?;
+    let alignment = r.i32("composite.alignment")?;
+    let num_components = r.i32("composite.num_components")?;
+    let source_archive_id = r.i64("composite.source_archive_id")?;
+    let source_data_type_id = r.i64("composite.source_data_type_id")?;
+    let source_sync_time = r.i64("composite.source_sync_time")?;
+    let last_change_time = r.i64("composite.last_change_time")?;
+    let pack = r.i32("composite.pack")?;
+    let min_align = r.i32("composite.min_align")?;
+    r.finish("composite.trailing")?;
+    // Lenient like `decode_prototype`: Java writes 0/1, but any nonzero byte
+    // is accepted as true rather than rejecting the whole body.
+    Ok(CompositeFields {
+        name,
+        comment,
+        is_union: is_union != 0,
+        category_id,
+        length,
+        alignment,
+        num_components,
+        source_archive_id,
+        source_data_type_id,
+        source_sync_time,
+        last_change_time,
+        pack,
+        min_align,
+    })
+}
+
+/// Field values for one `Composite Data Types` row; the inverse of
+/// [`decode_composite`]. Note: the fixed part of this body is
+/// 1+8+4+4+4+8+8+8+8+4+4 = 61 bytes (the task spec's "69" does not match
+/// its own column list; 61 is the sum of the Java schema's field widths).
+pub(crate) struct CompositeBody<'a> {
+    pub name: Option<&'a [u8]>,
+    pub comment: Option<&'a [u8]>,
+    pub is_union: bool,
+    pub category_id: i64,
+    pub length: i32,
+    pub alignment: i32,
+    pub num_components: i32,
+    pub source_archive_id: i64,
+    pub source_data_type_id: i64,
+    pub source_sync_time: i64,
+    pub last_change_time: i64,
+    pub pack: i32,
+    pub min_align: i32,
+}
+
+/// Exact body length of a `Composite Data Types` row, validating the i32
+/// length prefixes.
+pub(crate) fn composite_body_len(fields: &CompositeBody<'_>) -> Result<usize, ProjectError> {
+    let mut total = 4 + 4 + 1 + 8 + 4 + 4 + 4 + 8 + 8 + 8 + 8 + 4 + 4;
+    for blob in [fields.name, fields.comment] {
+        if let Some(bytes) = blob {
+            i32::try_from(bytes.len()).map_err(|_| ProjectError::Malformed("composite.len"))?;
+            total += bytes.len();
+        }
+    }
+    Ok(total)
+}
+
+/// Write the `Composite Data Types` body: two STRING fields (`-1` for
+/// null), one byte boolean, i64be category id, three i32be ints, four
+/// i64be longs, two i32be ints.
+pub(crate) fn encode_composite(
+    fields: &CompositeBody<'_>,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = composite_body_len(fields)?;
+    if out.len() < need {
+        return Err(ProjectError::MalformedOut("composite.out"));
+    }
+    let mut at = 0usize;
+    for blob in [fields.name, fields.comment] {
+        match blob {
+            None => {
+                out[at..at + 4].copy_from_slice(&(-1i32).to_be_bytes());
+                at += 4;
+            }
+            Some(bytes) => {
+                out[at..at + 4].copy_from_slice(&(bytes.len() as i32).to_be_bytes());
+                at += 4;
+                out[at..at + bytes.len()].copy_from_slice(bytes);
+                at += bytes.len();
+            }
+        }
+    }
+    out[at] = u8::from(fields.is_union);
+    at += 1;
+    out[at..at + 8].copy_from_slice(&fields.category_id.to_be_bytes());
+    at += 8;
+    out[at..at + 4].copy_from_slice(&fields.length.to_be_bytes());
+    at += 4;
+    out[at..at + 4].copy_from_slice(&fields.alignment.to_be_bytes());
+    at += 4;
+    out[at..at + 4].copy_from_slice(&fields.num_components.to_be_bytes());
+    at += 4;
+    out[at..at + 8].copy_from_slice(&fields.source_archive_id.to_be_bytes());
+    at += 8;
+    out[at..at + 8].copy_from_slice(&fields.source_data_type_id.to_be_bytes());
+    at += 8;
+    out[at..at + 8].copy_from_slice(&fields.source_sync_time.to_be_bytes());
+    at += 8;
+    out[at..at + 8].copy_from_slice(&fields.last_change_time.to_be_bytes());
+    at += 8;
+    out[at..at + 4].copy_from_slice(&fields.pack.to_be_bytes());
+    at += 4;
+    out[at..at + 4].copy_from_slice(&fields.min_align.to_be_bytes());
+    Ok(at + 4)
+}
+
+/// One decoded `Component Data Types` row (7 columns, schema version 0);
+/// blobs are `None` for null columns. Body column order: Parent, Offset,
+/// Data Type ID, Field Name, Comment, Component Size, Ordinal.
+pub(crate) struct ComponentFields<'a> {
+    pub parent: i64,
+    pub offset: i32,
+    pub data_type_id: i64,
+    pub field_name: Option<&'a [u8]>,
+    pub comment: Option<&'a [u8]>,
+    pub size: i32,
+    pub ordinal: i32,
+}
+
+pub(crate) fn decode_component(body: &[u8]) -> Result<ComponentFields<'_>, ProjectError> {
+    let mut r = Reader::new(body);
+    let parent = r.i64("component.parent")?;
+    let offset = r.i32("component.offset")?;
+    let data_type_id = r.i64("component.data_type_id")?;
+    let field_name = r.blob("component.field_name")?;
+    let comment = r.blob("component.comment")?;
+    let size = r.i32("component.size")?;
+    let ordinal = r.i32("component.ordinal")?;
+    r.finish("component.trailing")?;
+    Ok(ComponentFields {
+        parent,
+        offset,
+        data_type_id,
+        field_name,
+        comment,
+        size,
+        ordinal,
+    })
+}
+
+/// Field values for one `Component Data Types` row; the inverse of
+/// [`decode_component`].
+pub(crate) struct ComponentBody<'a> {
+    pub parent: i64,
+    pub offset: i32,
+    pub data_type_id: i64,
+    pub field_name: Option<&'a [u8]>,
+    pub comment: Option<&'a [u8]>,
+    pub size: i32,
+    pub ordinal: i32,
+}
+
+/// Exact body length of a `Component Data Types` row, validating the i32
+/// length prefixes.
+pub(crate) fn component_body_len(fields: &ComponentBody<'_>) -> Result<usize, ProjectError> {
+    let mut total = 8 + 4 + 8 + 4 + 4 + 4 + 4;
+    for blob in [fields.field_name, fields.comment] {
+        if let Some(bytes) = blob {
+            i32::try_from(bytes.len()).map_err(|_| ProjectError::Malformed("component.len"))?;
+            total += bytes.len();
+        }
+    }
+    Ok(total)
+}
+
+/// Write the `Component Data Types` body: i64be parent, i32be offset,
+/// i64be data type id, two STRING fields (`-1` for null), two i32be ints.
+pub(crate) fn encode_component(
+    fields: &ComponentBody<'_>,
+    out: &mut [u8],
+) -> Result<usize, ProjectError> {
+    let need = component_body_len(fields)?;
+    if out.len() < need {
+        return Err(ProjectError::MalformedOut("component.out"));
+    }
+    let mut at = 0usize;
+    out[at..at + 8].copy_from_slice(&fields.parent.to_be_bytes());
+    at += 8;
+    out[at..at + 4].copy_from_slice(&fields.offset.to_be_bytes());
+    at += 4;
+    out[at..at + 8].copy_from_slice(&fields.data_type_id.to_be_bytes());
+    at += 8;
+    for blob in [fields.field_name, fields.comment] {
+        match blob {
+            None => {
+                out[at..at + 4].copy_from_slice(&(-1i32).to_be_bytes());
+                at += 4;
+            }
+            Some(bytes) => {
+                out[at..at + 4].copy_from_slice(&(bytes.len() as i32).to_be_bytes());
+                at += 4;
+                out[at..at + bytes.len()].copy_from_slice(bytes);
+                at += bytes.len();
+            }
+        }
+    }
+    out[at..at + 4].copy_from_slice(&fields.size.to_be_bytes());
+    at += 4;
+    out[at..at + 4].copy_from_slice(&fields.ordinal.to_be_bytes());
+    Ok(at + 4)
+}
+
 pub(crate) struct PageEntry<'a> {
     pub key: i64,
     pub body: &'a [u8],
@@ -1175,6 +1410,146 @@ mod tests {
             .unwrap_err(),
             ProjectError::MalformedOut("history.out")
         );
+    }
+
+    // LS-5a M2 second leg: Composite (13 col) / Component (7 col) bodies.
+    // Expected bytes are hand-built from the Java schema field widths
+    // (big-endian ints, STRING = i32 len with -1 for null, BOOLEAN = one
+    // byte): the 61/28 fixed parts are the sums of those widths.
+    #[test]
+    fn composite_round_trips_three_states() {
+        let cases: [(Option<&[u8]>, Option<&[u8]>); 3] = [
+            (Some(b"Point"), Some(b"a 2-D point")),
+            (None, None),
+            (Some(&[][..]), Some(&[][..])),
+        ];
+        for (name, comment) in cases {
+            let body = CompositeBody {
+                name,
+                comment,
+                is_union: true,
+                category_id: 0x0102_0304_0506_0708,
+                length: -12,
+                alignment: 8,
+                num_components: 3,
+                source_archive_id: -1,
+                source_data_type_id: 42,
+                source_sync_time: 0x1122_3344_5566_7788u64 as i64,
+                last_change_time: -99,
+                pack: 2,
+                min_align: 4,
+            };
+            let need = composite_body_len(&body).unwrap();
+            let fixed = 4 + 4 + 1 + 8 + 4 + 4 + 4 + 8 + 8 + 8 + 8 + 4 + 4;
+            let blobs = name.map_or(0, |b| b.len()) + comment.map_or(0, |b| b.len());
+            assert_eq!(need, fixed + blobs);
+            let mut buf = vec![0u8; need];
+            let n = encode_composite(&body, &mut buf).unwrap();
+            assert_eq!(n, need);
+            let f = decode_composite(&buf).unwrap();
+            assert_eq!(f.name, name);
+            assert_eq!(f.comment, comment);
+            assert!(f.is_union);
+            assert_eq!(f.category_id, 0x0102_0304_0506_0708);
+            assert_eq!(f.length, -12);
+            assert_eq!(f.alignment, 8);
+            assert_eq!(f.num_components, 3);
+            assert_eq!(f.source_archive_id, -1);
+            assert_eq!(f.source_data_type_id, 42);
+            assert_eq!(f.source_sync_time, 0x1122_3344_5566_7788u64 as i64);
+            assert_eq!(f.last_change_time, -99);
+            assert_eq!(f.pack, 2);
+            assert_eq!(f.min_align, 4);
+            // Truncated and trailing variants are rejected, not panicked.
+            assert!(decode_composite(&buf[..buf.len() - 1]).is_err());
+            let mut trailing = buf.clone();
+            trailing.push(0);
+            assert!(decode_composite(&trailing).is_err());
+        }
+    }
+
+    #[test]
+    fn composite_boolean_is_lenient_nonzero() {
+        // Java writes 0/1; any nonzero byte decodes as true (same rule as
+        // decode_prototype). Re-encoding canonicalizes back to 1.
+        let body = CompositeBody {
+            name: None,
+            comment: Some(b"x"),
+            is_union: true,
+            category_id: 0,
+            length: 0,
+            alignment: 0,
+            num_components: 0,
+            source_archive_id: 0,
+            source_data_type_id: 0,
+            source_sync_time: 0,
+            last_change_time: 0,
+            pack: 0,
+            min_align: 0,
+        };
+        let need = composite_body_len(&body).unwrap();
+        let mut buf = vec![0u8; need];
+        encode_composite(&body, &mut buf).unwrap();
+        // Name prefix (4B) + comment prefix (4B) + comment byte @8, Is Union @9.
+        buf[9] = 0x80;
+        let f = decode_composite(&buf).unwrap();
+        assert!(f.is_union);
+    }
+
+    #[test]
+    fn composite_rejects_bad_length_prefix() {
+        // -2 (below the -1 null sentinel) is malformed, never null.
+        let mut bad = (-2i32).to_be_bytes().to_vec();
+        bad.extend_from_slice(&[0u8; 57]);
+        assert!(decode_composite(&bad).is_err());
+    }
+
+    #[test]
+    fn component_round_trips_three_states() {
+        let cases: [(Option<&[u8]>, Option<&[u8]>); 3] = [
+            (Some(b"field0"), Some(b"comment")),
+            (None, None),
+            (Some(&[][..]), Some(&[][..])),
+        ];
+        for (field_name, comment) in cases {
+            let body = ComponentBody {
+                parent: -7,
+                offset: 16,
+                data_type_id: 0x0102_0304_0506_0708,
+                field_name,
+                comment,
+                size: -3,
+                ordinal: 5,
+            };
+            let need = component_body_len(&body).unwrap();
+            let fixed = 8 + 4 + 8 + 4 + 4 + 4 + 4;
+            let blobs = field_name.map_or(0, |b| b.len()) + comment.map_or(0, |b| b.len());
+            assert_eq!(need, fixed + blobs);
+            let mut buf = vec![0u8; need];
+            let n = encode_component(&body, &mut buf).unwrap();
+            assert_eq!(n, need);
+            let f = decode_component(&buf).unwrap();
+            assert_eq!(f.parent, -7);
+            assert_eq!(f.offset, 16);
+            assert_eq!(f.data_type_id, 0x0102_0304_0506_0708);
+            assert_eq!(f.field_name, field_name);
+            assert_eq!(f.comment, comment);
+            assert_eq!(f.size, -3);
+            assert_eq!(f.ordinal, 5);
+            assert!(decode_component(&buf[..buf.len() - 1]).is_err());
+            let mut trailing = buf.clone();
+            trailing.push(0);
+            assert!(decode_component(&trailing).is_err());
+        }
+    }
+
+    #[test]
+    fn component_rejects_bad_length_prefix() {
+        let mut bad = be_i64(1).to_vec();
+        bad.extend_from_slice(&be_i32(0));
+        bad.extend_from_slice(&be_i64(2));
+        bad.extend_from_slice(&(-2i32).to_be_bytes());
+        assert!(decode_component(&bad).is_err());
     }
 
     #[test]

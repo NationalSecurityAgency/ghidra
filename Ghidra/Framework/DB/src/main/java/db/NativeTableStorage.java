@@ -1751,13 +1751,18 @@ final class NativeTableStorage implements TableStorage {
 		/* LS-2b M2: the same row-body contract for Comment History. */
 		final MethodHandle codeHistoryEncodeH;
 		final MethodHandle codeHistoryDecodeH;
-		/* LS-5a M2: row-body contract for the three DataType spine tables. */
+		/* LS-5a M2: row-body contract for the five DataType spine tables. */
 		final MethodHandle dtParentEncodeH;
 		final MethodHandle dtParentDecodeH;
 		final MethodHandle dtCategoryEncodeH;
 		final MethodHandle dtCategoryDecodeH;
 		final MethodHandle dtArchiveEncodeH;
 		final MethodHandle dtArchiveDecodeH;
+		/* LS-5a M2 second leg: Composite and Component tables. */
+		final MethodHandle dtCompositeEncodeH;
+		final MethodHandle dtCompositeDecodeH;
+		final MethodHandle dtComponentEncodeH;
+		final MethodHandle dtComponentDecodeH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -1866,6 +1871,16 @@ final class NativeTableStorage implements TableStorage {
 			this.dtArchiveEncodeH = bind(lib, "gn_dt_archive_encode",
 				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, u8, i64, u8, ptr, i32, ptr));
 			this.dtArchiveDecodeH = bind(lib, "gn_dt_archive_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtCompositeEncodeH = bind(lib, "gn_dt_composite_encode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, u8, i64, i32, i32, i32, i64, i64,
+					i64, i64, i32, i32, ptr, i32, ptr));
+			this.dtCompositeDecodeH = bind(lib, "gn_dt_composite_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtComponentEncodeH = bind(lib, "gn_dt_component_encode",
+				FunctionDescriptor.of(i32, i64, i32, i64, ptr, i32, ptr, i32, i32, i32, ptr, i32,
+					ptr));
+			this.dtComponentDecodeH = bind(lib, "gn_dt_component_decode",
 				FunctionDescriptor.of(i32, ptr, i32, ptr));
 		}
 

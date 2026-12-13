@@ -24,8 +24,8 @@ import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
 
 /**
- * LS-5a M2: the kernel owns the wire body of the three DataType spine tables
- * (ParentChild, Categories, Archive IDs).
+ * LS-5a M2: the kernel owns the wire body of the five DataType spine tables
+ * (ParentChild, Categories, Archive IDs, Composite, Component).
  * <p>
  * This class is the only place where the Java shell turns a {@link DBRecord}
  * into the ABI field tuple and back. It deliberately holds no byte-layout
@@ -34,14 +34,14 @@ import java.nio.charset.StandardCharsets;
  * {@link DBRecord} stay in Java because they are part of the DB API.
  * <p>
  * Selection is per table and all-or-nothing: a schema that is not one of the
- * three exact shapes keeps the Java {@link DBRecordCodec}. Unlike the code-M3
+ * five exact shapes keeps the Java {@link DBRecordCodec}. Unlike the code-M3
  * codec the feature switch defaults OFF for M2; flipping the default needs a
  * separate order after the six-leg re-test.
  */
 final class NativeDataTypeRowCodec {
 
 	enum Kind {
-		PARENT, CATEGORY, ARCHIVE
+		PARENT, CATEGORY, ARCHIVE, COMPOSITE, COMPONENT
 	}
 
 	private static final String ENABLED_PROP = "ghidra.db.nativeDataTypeRowCodec.enabled";
@@ -72,6 +72,53 @@ final class NativeDataTypeRowCodec {
 
 	private static final StructLayout ARCHIVE_FIELDS_INTERFACE = ARCHIVE_FIELDS_LAYOUT;
 
+	/**
+	 * GnDtCompositeFields (repr(C), 88 B), natural alignment: name pair@0/4,
+	 * comment pair@8/12, isUnion@16 (u8), pad0@17..23, category@24,
+	 * length@32, alignment@36, numComponents@40, pad1@44..47,
+	 * sourceArchive@48, sourceDataType@56, sourceSync@64, lastChange@72,
+	 * pack@80, minAlign@84. Column order mirrors the 13-column body.
+	 */
+	private static final StructLayout COMPOSITE_FIELDS_LAYOUT = MemoryLayout.structLayout(
+		ValueLayout.JAVA_INT.withName("nameOff"),
+		ValueLayout.JAVA_INT.withName("nameLen"),
+		ValueLayout.JAVA_INT.withName("commentOff"),
+		ValueLayout.JAVA_INT.withName("commentLen"),
+		ValueLayout.JAVA_BYTE.withName("isUnion"),
+		MemoryLayout.paddingLayout(7),
+		ValueLayout.JAVA_LONG.withName("category"),
+		ValueLayout.JAVA_INT.withName("length"),
+		ValueLayout.JAVA_INT.withName("alignment"),
+		ValueLayout.JAVA_INT.withName("numComponents"),
+		MemoryLayout.paddingLayout(4),
+		ValueLayout.JAVA_LONG.withName("sourceArchive"),
+		ValueLayout.JAVA_LONG.withName("sourceDataType"),
+		ValueLayout.JAVA_LONG.withName("sourceSync"),
+		ValueLayout.JAVA_LONG.withName("lastChange"),
+		ValueLayout.JAVA_INT.withName("pack"),
+		ValueLayout.JAVA_INT.withName("minAlign"));
+
+	private static final StructLayout COMPOSITE_FIELDS_INTERFACE = COMPOSITE_FIELDS_LAYOUT;
+
+	/**
+	 * GnDtComponentFields (repr(C), 48 B), natural alignment: parent@0,
+	 * offset@8, dataType@16, fieldName pair@24/28, comment pair@32/36,
+	 * size@40, ordinal@44. Column order mirrors the 7-column body.
+	 */
+	private static final StructLayout COMPONENT_FIELDS_LAYOUT = MemoryLayout.structLayout(
+		ValueLayout.JAVA_LONG.withName("parent"),
+		ValueLayout.JAVA_INT.withName("offset"),
+		MemoryLayout.paddingLayout(4),
+		ValueLayout.JAVA_LONG.withName("dataType"),
+		ValueLayout.JAVA_INT.withName("fieldNameOff"),
+		ValueLayout.JAVA_INT.withName("fieldNameLen"),
+		ValueLayout.JAVA_INT.withName("commentOff"),
+		ValueLayout.JAVA_INT.withName("commentLen"),
+		ValueLayout.JAVA_INT.withName("size"),
+		ValueLayout.JAVA_INT.withName("ordinal"));
+
+	private static final StructLayout COMPONENT_FIELDS_INTERFACE = COMPONENT_FIELDS_LAYOUT;
+
 	private final Kind kind;
 	private final Schema schema;
 
@@ -85,10 +132,10 @@ final class NativeDataTypeRowCodec {
 	}
 
 	/**
-	 * Match one of the three exact DataType spine schemas; null keeps the
+	 * Match one of the five exact DataType spine schemas; null keeps the
 	 * Java codec. Sparse or unknown schemas never select the kernel.
 	 * @param schema table schema
-	 * @return the codec, or null when the schema is not one of the three
+	 * @return the codec, or null when the schema is not one of the five
 	 */
 	static NativeDataTypeRowCodec forSchema(Schema schema) {
 		if (!isEnabled() || schema == null || schema.hasSparseColumns()) {
@@ -118,6 +165,43 @@ final class NativeDataTypeRowCodec {
 			"Type".equals(names[2]) && "Last Sync Time".equals(names[3]) &&
 			"Dirty Flag".equals(names[4])) {
 			return new NativeDataTypeRowCodec(Kind.ARCHIVE, schema);
+		}
+		if (fields.length == 13 && "Data Type ID".equals(schema.getKeyName()) &&
+			fields[0].getFieldType() == Field.STRING_TYPE &&
+			fields[1].getFieldType() == Field.STRING_TYPE &&
+			fields[2].getFieldType() == Field.BOOLEAN_TYPE &&
+			fields[3].getFieldType() == Field.LONG_TYPE &&
+			fields[4].getFieldType() == Field.INT_TYPE &&
+			fields[5].getFieldType() == Field.INT_TYPE &&
+			fields[6].getFieldType() == Field.INT_TYPE &&
+			fields[7].getFieldType() == Field.LONG_TYPE &&
+			fields[8].getFieldType() == Field.LONG_TYPE &&
+			fields[9].getFieldType() == Field.LONG_TYPE &&
+			fields[10].getFieldType() == Field.LONG_TYPE &&
+			fields[11].getFieldType() == Field.INT_TYPE &&
+			fields[12].getFieldType() == Field.INT_TYPE &&
+			"Name".equals(names[0]) && "Comment".equals(names[1]) &&
+			"Is Union".equals(names[2]) && "Category ID".equals(names[3]) &&
+			"Length".equals(names[4]) && "Alignment".equals(names[5]) &&
+			"Number Of Components".equals(names[6]) && "Source Archive ID".equals(names[7]) &&
+			"Source Data Type ID".equals(names[8]) && "Source Sync Time".equals(names[9]) &&
+			"Last Change Time".equals(names[10]) && "Pack".equals(names[11]) &&
+			"MinAlign".equals(names[12])) {
+			return new NativeDataTypeRowCodec(Kind.COMPOSITE, schema);
+		}
+		if (fields.length == 7 && "Data Type ID".equals(schema.getKeyName()) &&
+			fields[0].getFieldType() == Field.LONG_TYPE &&
+			fields[1].getFieldType() == Field.INT_TYPE &&
+			fields[2].getFieldType() == Field.LONG_TYPE &&
+			fields[3].getFieldType() == Field.STRING_TYPE &&
+			fields[4].getFieldType() == Field.STRING_TYPE &&
+			fields[5].getFieldType() == Field.INT_TYPE &&
+			fields[6].getFieldType() == Field.INT_TYPE &&
+			"Parent".equals(names[0]) && "Offset".equals(names[1]) &&
+			"Data Type ID".equals(names[2]) && "Field Name".equals(names[3]) &&
+			"Comment".equals(names[4]) && "Component Size".equals(names[5]) &&
+			"Ordinal".equals(names[6])) {
+			return new NativeDataTypeRowCodec(Kind.COMPONENT, schema);
 		}
 		return null;
 	}
@@ -161,6 +245,8 @@ final class NativeDataTypeRowCodec {
 					record.getLongValue(0), record.getLongValue(1), out, length, scratch.used);
 				case CATEGORY -> encodeCategory(lib, record, out, length, scratch);
 				case ARCHIVE -> encodeArchive(lib, record, out, length, scratch);
+				case COMPOSITE -> encodeComposite(lib, record, out, length, scratch);
+				case COMPONENT -> encodeComponent(lib, record, out, length, scratch);
 			};
 		}
 		catch (Throwable t) {
@@ -210,6 +296,53 @@ final class NativeDataTypeRowCodec {
 		}
 	}
 
+	/**
+	 * Composite body order: Name, Comment, Is Union, Category ID, Length,
+	 * Alignment, Number Of Components, Source Archive ID,
+	 * Source Data Type ID, Source Sync Time, Last Change Time, Pack,
+	 * MinAlign. The two strings distinguish null (-1) from empty (0).
+	 */
+	private int encodeComposite(NativeTableStorage.Loader lib, DBRecord record,
+			MemorySegment out, int length, Scratch scratch) throws Throwable {
+		String nameText = record.getString(0);
+		String commentText = record.getString(1);
+		byte[] name = nameText == null ? null : nameText.getBytes(StandardCharsets.UTF_8);
+		byte[] comment = commentText == null ? null : commentText.getBytes(StandardCharsets.UTF_8);
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment nameSeg = copyBlob(arena, name);
+			MemorySegment commentSeg = copyBlob(arena, comment);
+			return (int) lib.dtCompositeEncodeH.invokeExact(nameSeg, (int) len(name),
+				commentSeg, (int) len(comment),
+				(byte) (record.getBooleanValue(2) ? 1 : 0), record.getLongValue(3),
+				record.getIntValue(4), record.getIntValue(5), record.getIntValue(6),
+				record.getLongValue(7), record.getLongValue(8), record.getLongValue(9),
+				record.getLongValue(10), record.getIntValue(11), record.getIntValue(12),
+				out, length, scratch.used);
+		}
+	}
+
+	/**
+	 * Component body order: Parent, Offset, Data Type ID, Field Name,
+	 * Comment, Component Size, Ordinal. Offset is read with
+	 * {@code getIntValue} (the adapter's {@code setLongValue} write into the
+	 * Int column is preserved byte-for-byte, never rewritten here).
+	 */
+	private int encodeComponent(NativeTableStorage.Loader lib, DBRecord record,
+			MemorySegment out, int length, Scratch scratch) throws Throwable {
+		String fieldNameText = record.getString(3);
+		String commentText = record.getString(4);
+		byte[] fieldName = fieldNameText == null ? null : fieldNameText.getBytes(StandardCharsets.UTF_8);
+		byte[] comment = commentText == null ? null : commentText.getBytes(StandardCharsets.UTF_8);
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment fieldNameSeg = copyBlob(arena, fieldName);
+			MemorySegment commentSeg = copyBlob(arena, comment);
+			return (int) lib.dtComponentEncodeH.invokeExact(record.getLongValue(0),
+				record.getIntValue(1), record.getLongValue(2), fieldNameSeg,
+				(int) len(fieldName), commentSeg, (int) len(comment), record.getIntValue(5),
+				record.getIntValue(6), out, length, scratch.used);
+		}
+	}
+
 	private static MemorySegment copyBlob(Arena arena, byte[] bytes) {
 		if (bytes == null || bytes.length == 0) {
 			return MemorySegment.NULL;
@@ -248,6 +381,10 @@ final class NativeDataTypeRowCodec {
 					scratch.categoryFields);
 				case ARCHIVE -> (int) lib.dtArchiveDecodeH.invokeExact(slice, length,
 					scratch.archiveFields);
+				case COMPOSITE -> (int) lib.dtCompositeDecodeH.invokeExact(slice, length,
+					scratch.compositeFields);
+				case COMPONENT -> (int) lib.dtComponentDecodeH.invokeExact(slice, length,
+					scratch.componentFields);
 			};
 		}
 		catch (Throwable t) {
@@ -307,6 +444,106 @@ final class NativeDataTypeRowCodec {
 				record.setLongValue(3, lastSync);
 				record.setBooleanValue(4, dirty != 0);
 			}
+			case COMPOSITE -> {
+				MemorySegment f = scratch.compositeFields;
+				// Offsets come from COMPOSITE_FIELDS_LAYOUT (88 B, repr(C)):
+				// name pair@0/4, comment pair@8/12, isUnion@16, category@24,
+				// length@32, alignment@36, numComponents@40,
+				// sourceArchive@48, sourceDataType@56, sourceSync@64,
+				// lastChange@72, pack@80, minAlign@84.
+				int nameOff = f.get(ValueLayout.JAVA_INT, 0);
+				int nameLen = f.get(ValueLayout.JAVA_INT, 4);
+				int commentOff = f.get(ValueLayout.JAVA_INT, 8);
+				int commentLen = f.get(ValueLayout.JAVA_INT, 12);
+				byte isUnion = f.get(ValueLayout.JAVA_BYTE,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("isUnion")));
+				long category = f.get(ValueLayout.JAVA_LONG,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("category")));
+				int lenField = f.get(ValueLayout.JAVA_INT,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("length")));
+				int alignment = f.get(ValueLayout.JAVA_INT,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("alignment")));
+				int numComponents = f.get(ValueLayout.JAVA_INT,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("numComponents")));
+				long sourceArchive = f.get(ValueLayout.JAVA_LONG,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("sourceArchive")));
+				long sourceDataType = f.get(ValueLayout.JAVA_LONG,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("sourceDataType")));
+				long sourceSync = f.get(ValueLayout.JAVA_LONG,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("sourceSync")));
+				long lastChange = f.get(ValueLayout.JAVA_LONG,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("lastChange")));
+				int pack = f.get(ValueLayout.JAVA_INT,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("pack")));
+				int minAlign = f.get(ValueLayout.JAVA_INT,
+					(int) COMPOSITE_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("minAlign")));
+				if (nameLen == -1) {
+					record.setNull(0);
+				}
+				else {
+					NativeCodeRowCodec.checkBlobRange("COMPOSITE", nameOff, nameLen, length);
+					record.setString(0, blobString(slice, nameOff, nameLen));
+				}
+				if (commentLen == -1) {
+					record.setNull(1);
+				}
+				else {
+					NativeCodeRowCodec.checkBlobRange("COMPOSITE", commentOff, commentLen, length);
+					record.setString(1, blobString(slice, commentOff, commentLen));
+				}
+				record.setBooleanValue(2, isUnion != 0);
+				record.setLongValue(3, category);
+				record.setIntValue(4, lenField);
+				record.setIntValue(5, alignment);
+				record.setIntValue(6, numComponents);
+				record.setLongValue(7, sourceArchive);
+				record.setLongValue(8, sourceDataType);
+				record.setLongValue(9, sourceSync);
+				record.setLongValue(10, lastChange);
+				record.setIntValue(11, pack);
+				record.setIntValue(12, minAlign);
+			}
+			case COMPONENT -> {
+				MemorySegment f = scratch.componentFields;
+				// Offsets come from COMPONENT_FIELDS_LAYOUT (48 B, repr(C)):
+				// parent@0, offset@8, dataType@16, fieldName pair@24/28,
+				// comment pair@32/36, size@40, ordinal@44.
+				long parent = f.get(ValueLayout.JAVA_LONG, 0);
+				int offsetValue = f.get(ValueLayout.JAVA_INT, 8);
+				long dataType = f.get(ValueLayout.JAVA_LONG,
+					(int) COMPONENT_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("dataType")));
+				int fieldNameOff = f.get(ValueLayout.JAVA_INT,
+					(int) COMPONENT_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("fieldNameOff")));
+				int fieldNameLen = f.get(ValueLayout.JAVA_INT,
+					(int) COMPONENT_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("fieldNameLen")));
+				int commentOff = f.get(ValueLayout.JAVA_INT,
+					(int) COMPONENT_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("commentOff")));
+				int commentLen = f.get(ValueLayout.JAVA_INT,
+					(int) COMPONENT_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("commentLen")));
+				int size = f.get(ValueLayout.JAVA_INT,
+					(int) COMPONENT_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("size")));
+				int ordinal = f.get(ValueLayout.JAVA_INT,
+					(int) COMPONENT_FIELDS_INTERFACE.byteOffset(MemoryLayout.PathElement.groupElement("ordinal")));
+				record.setLongValue(0, parent);
+				record.setIntValue(1, offsetValue);
+				record.setLongValue(2, dataType);
+				if (fieldNameLen == -1) {
+					record.setNull(3);
+				}
+				else {
+					NativeCodeRowCodec.checkBlobRange("COMPONENT", fieldNameOff, fieldNameLen, length);
+					record.setString(3, blobString(slice, fieldNameOff, fieldNameLen));
+				}
+				if (commentLen == -1) {
+					record.setNull(4);
+				}
+				else {
+					NativeCodeRowCodec.checkBlobRange("COMPONENT", commentOff, commentLen, length);
+					record.setString(4, blobString(slice, commentOff, commentLen));
+				}
+				record.setIntValue(5, size);
+				record.setIntValue(6, ordinal);
+			}
 		}
 		++decodes;
 		return record;
@@ -327,5 +564,9 @@ final class NativeDataTypeRowCodec {
 		// GnDtArchiveFields (40 B, repr(C)): sized by ARCHIVE_FIELDS_LAYOUT
 		// so the kernel write never overflows the pinned struct.
 		final MemorySegment archiveFields = arena.allocate(ARCHIVE_FIELDS_LAYOUT);
+		// GnDtCompositeFields (88 B, repr(C)): sized by COMPOSITE_FIELDS_LAYOUT.
+		final MemorySegment compositeFields = arena.allocate(COMPOSITE_FIELDS_LAYOUT);
+		// GnDtComponentFields (48 B, repr(C)): sized by COMPONENT_FIELDS_LAYOUT.
+		final MemorySegment componentFields = arena.allocate(COMPONENT_FIELDS_LAYOUT);
 	}
 }

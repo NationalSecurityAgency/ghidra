@@ -76,6 +76,22 @@ public class NativeDataTypeRowCodecTest extends AbstractGenericTest {
 			LongField.INSTANCE, BooleanField.INSTANCE },
 		new String[] { "Domain File ID", "Name", "Type", "Last Sync Time",
 			"Dirty Flag" });
+	// Verbatim copies of the production schemas (CompositeDBAdapterV5V6
+	// :58-65, ComponentDBAdapterV0 :41-45): Composite is 13 cols at version 6,
+	// Component is 7 cols at version 0, both keyed on "Data Type ID".
+	private static final Schema COMPOSITE_SCHEMA = new Schema(6, "Data Type ID",
+		new Field[] { StringField.INSTANCE, StringField.INSTANCE, BooleanField.INSTANCE,
+			LongField.INSTANCE, IntField.INSTANCE, IntField.INSTANCE, IntField.INSTANCE,
+			LongField.INSTANCE, LongField.INSTANCE, LongField.INSTANCE, LongField.INSTANCE,
+			IntField.INSTANCE, IntField.INSTANCE },
+		new String[] { "Name", "Comment", "Is Union", "Category ID", "Length", "Alignment",
+			"Number Of Components", "Source Archive ID", "Source Data Type ID",
+			"Source Sync Time", "Last Change Time", "Pack", "MinAlign" });
+	private static final Schema COMPONENT_SCHEMA = new Schema(0, "Data Type ID",
+		new Field[] { LongField.INSTANCE, IntField.INSTANCE, LongField.INSTANCE,
+			StringField.INSTANCE, StringField.INSTANCE, IntField.INSTANCE, IntField.INSTANCE },
+		new String[] { "Parent", "Offset", "Data Type ID", "Field Name", "Comment",
+			"Component Size", "Ordinal" });
 
 	private String oldDtCodec;
 	private String oldTable;
@@ -386,6 +402,391 @@ public class NativeDataTypeRowCodecTest extends AbstractGenericTest {
 		finally {
 			db.close();
 		}
+	}
+
+	@Test
+	public void switchOffSelectsNoCodecAndOnSelectsCompositeComponent() {
+		System.setProperty(DT_CODEC_SWITCH, "false");
+		assertNull("switch off keeps the Java codec (COMPOSITE)",
+			NativeDataTypeRowCodec.forSchema(COMPOSITE_SCHEMA));
+		assertNull("switch off keeps the Java codec (COMPONENT)",
+			NativeDataTypeRowCodec.forSchema(COMPONENT_SCHEMA));
+
+		System.setProperty(DT_CODEC_SWITCH, "true");
+		assertNotNull("switch on selects COMPOSITE",
+			NativeDataTypeRowCodec.forSchema(COMPOSITE_SCHEMA));
+		assertEquals(NativeDataTypeRowCodec.Kind.COMPOSITE,
+			NativeDataTypeRowCodec.forSchema(COMPOSITE_SCHEMA).kind());
+		assertNotNull("switch on selects COMPONENT",
+			NativeDataTypeRowCodec.forSchema(COMPONENT_SCHEMA));
+		assertEquals(NativeDataTypeRowCodec.Kind.COMPONENT,
+			NativeDataTypeRowCodec.forSchema(COMPONENT_SCHEMA).kind());
+	}
+
+	@Test
+	public void compositeKernelBodyEqualsJavaBody() throws Exception {
+		requireLoader();
+		// null / empty / ASCII / non-ASCII (CJK + emoji) / 4000 chars on both
+		// string columns, x both isUnion values, x scalar extremes: Int cols
+		// (Length/Alignment/NumComponents/Pack/MinAlign) swing MIN/MAX/0/-1
+		// while the Long cols (CategoryID/SourceArchiveID/SourceDataTypeID/
+		// SyncTime/LastChange) swing their own extremes.
+		String[] names = { null, "", "hello", "分类", "\uD83D\uDE00", "a".repeat(4000) };
+		String[] comments = { null, "", "注释\uD83D\uDE00", "b".repeat(4000) };
+		boolean[] unions = { false, true };
+		int[] intVals = { Integer.MIN_VALUE, Integer.MAX_VALUE, 0, -1 };
+		long[] longVals = { Long.MIN_VALUE, Long.MAX_VALUE, 0, -1 };
+		for (String name : names) {
+			for (String comment : comments) {
+				for (boolean union : unions) {
+					DBRecord r = COMPOSITE_SCHEMA.createRecord(0);
+					setStringOrNull(r, 0, name);
+					setStringOrNull(r, 1, comment);
+					r.setBooleanValue(2, union);
+					r.setLongValue(3, longVals[1]);
+					r.setIntValue(4, intVals[1]);
+					r.setIntValue(5, intVals[0]);
+					r.setIntValue(6, intVals[2]);
+					r.setLongValue(7, longVals[0]);
+					r.setLongValue(8, longVals[2]);
+					r.setLongValue(9, longVals[3]);
+					r.setLongValue(10, longVals[1]);
+					r.setIntValue(11, intVals[3]);
+					r.setIntValue(12, intVals[1]);
+					assertSameBody(COMPOSITE_SCHEMA, r);
+				}
+			}
+		}
+		// Rotate the scalar extremes so every Int/Long column sees every
+		// extreme value at least once across rows.
+		for (boolean union : unions) {
+			for (int i = 0; i < intVals.length; i++) {
+				DBRecord r = COMPOSITE_SCHEMA.createRecord(0);
+				setStringOrNull(r, 0, "rotate");
+				setStringOrNull(r, 1, "");
+				r.setBooleanValue(2, union);
+				r.setLongValue(3, longVals[i]);
+				r.setIntValue(4, intVals[i]);
+				r.setIntValue(5, intVals[(i + 1) % 4]);
+				r.setIntValue(6, intVals[(i + 2) % 4]);
+				r.setLongValue(7, longVals[(i + 1) % 4]);
+				r.setLongValue(8, longVals[(i + 2) % 4]);
+				r.setLongValue(9, longVals[(i + 3) % 4]);
+				r.setLongValue(10, longVals[i]);
+				r.setIntValue(11, intVals[(i + 3) % 4]);
+				r.setIntValue(12, intVals[i]);
+				assertSameBody(COMPOSITE_SCHEMA, r);
+			}
+		}
+	}
+
+	@Test
+	public void componentKernelBodyEqualsJavaBody() throws Exception {
+		requireLoader();
+		// Offset is written with setIntValue here: the adapter's setLongValue
+		// write into the Int column is the quirk under test, but the body
+		// bytes are decided by DBRecord, so the authoritative body uses the
+		// Int col's own setter; the codec encode reads getIntValue and its
+		// decode returns via setIntValue.
+		String[] fieldNames = { null, "", "field", "字段\uD83D\uDE00", "f".repeat(4000) };
+		String[] comments = { null, "", "注释", "\uD83D\uDE00", "c".repeat(4000) };
+		long[] parents = { -1, 0, Long.MIN_VALUE, Long.MAX_VALUE };
+		int[] offsets = { Integer.MIN_VALUE, Integer.MAX_VALUE, 0, -1 };
+		long[] dataTypes = { Long.MAX_VALUE, Long.MIN_VALUE, 0, -1 };
+		int[] sizes = { Integer.MAX_VALUE, Integer.MIN_VALUE, -1, 0 };
+		int[] ordinals = { 0, -1, Integer.MAX_VALUE, Integer.MIN_VALUE };
+		for (String fieldName : fieldNames) {
+			for (String comment : comments) {
+				DBRecord r = COMPONENT_SCHEMA.createRecord(0);
+				r.setLongValue(0, parents[0]);
+				r.setIntValue(1, offsets[0]);
+				r.setLongValue(2, dataTypes[0]);
+				setStringOrNull(r, 3, fieldName);
+				setStringOrNull(r, 4, comment);
+				r.setIntValue(5, sizes[0]);
+				r.setIntValue(6, ordinals[0]);
+				assertSameBody(COMPONENT_SCHEMA, r);
+			}
+		}
+		// Rotate the scalar extremes so Parent/Offset/DataTypeID/Size/Ordinal
+		// each see every extreme value at least once across rows.
+		for (int i = 0; i < parents.length; i++) {
+			DBRecord r = COMPONENT_SCHEMA.createRecord(0);
+			r.setLongValue(0, parents[i]);
+			r.setIntValue(1, offsets[(i + 1) % 4]);
+			r.setLongValue(2, dataTypes[(i + 2) % 4]);
+			setStringOrNull(r, 3, "字段\uD83D\uDE00");
+			setStringOrNull(r, 4, null);
+			r.setIntValue(5, sizes[(i + 3) % 4]);
+			r.setIntValue(6, ordinals[i]);
+			assertSameBody(COMPONENT_SCHEMA, r);
+		}
+	}
+
+	@Test
+	public void compositeComponentRoundTripThroughKernel() throws Exception {
+		requireLoader();
+		NativeDataTypeRowCodec.resetCountersForTest();
+		DBHandle db = new DBHandle(1024, 4 * 1024 * 1024);
+		try {
+			long tx = db.startTransaction();
+			Table composites = db.createTable("Composite", COMPOSITE_SCHEMA);
+			Table components = db.createTable("Component", COMPONENT_SCHEMA);
+			putComposite(composites, 0, null, null, false, -1L, 0, 0, 0, -1L, -1L, -1L, -1L, 0, 0);
+			putComposite(composites, 1, "", "", true, Long.MAX_VALUE, Integer.MAX_VALUE,
+				Integer.MIN_VALUE, -1, Long.MIN_VALUE, 0L, Long.MAX_VALUE, -1L, -1, Integer.MAX_VALUE);
+			putComposite(composites, 2, "分类\uD83D\uDE00", "注释文本", true, 0L, -1, 8, 3,
+				0x0102_0304_0506_0708L, 42L, 123456789L, -123456789L, 1, 4);
+			putComposite(composites, 3, "a".repeat(4000), "b".repeat(4000), false, 7L, 4000, 1, 0,
+				9L, 10L, 11L, 12L, 0, 0);
+			putComponent(components, 0, -1L, Integer.MIN_VALUE, Long.MAX_VALUE, null, null,
+				Integer.MAX_VALUE, 0);
+			putComponent(components, 1, 0L, 0, 0L, "", "", 0, -1);
+			putComponent(components, 2, Long.MIN_VALUE, Integer.MAX_VALUE, -1L, "字段\uD83D\uDE00",
+				"注释", -1, Integer.MIN_VALUE);
+			putComponent(components, 3, 99L, -1, 123456789L, "f".repeat(4000), "c".repeat(4000), 4000, 3);
+			db.endTransaction(tx, true);
+
+			assertTrue("native storage must be active for Composite",
+				composites.hasNativeStorageForTest());
+			assertTrue("native storage must be active for Component",
+				components.hasNativeStorageForTest());
+
+			DBRecord read = composites.getRecord(0);
+			assertNull(read.getString(0));
+			assertNull(read.getString(1));
+			assertFalse(read.getBooleanValue(2));
+			assertEquals(-1, read.getLongValue(3));
+			assertEquals(0, read.getIntValue(4));
+			assertEquals(0, read.getIntValue(5));
+			assertEquals(0, read.getIntValue(6));
+			assertEquals(-1, read.getLongValue(7));
+			assertEquals(-1, read.getLongValue(8));
+			assertEquals(-1, read.getLongValue(9));
+			assertEquals(-1, read.getLongValue(10));
+			assertEquals(0, read.getIntValue(11));
+			assertEquals(0, read.getIntValue(12));
+
+			read = composites.getRecord(1);
+			assertEquals("", read.getString(0));
+			assertEquals("", read.getString(1));
+			assertTrue(read.getBooleanValue(2));
+			assertEquals(Long.MAX_VALUE, read.getLongValue(3));
+			assertEquals(Integer.MAX_VALUE, read.getIntValue(4));
+			assertEquals(Integer.MIN_VALUE, read.getIntValue(5));
+			assertEquals(-1, read.getIntValue(6));
+			assertEquals(Long.MIN_VALUE, read.getLongValue(7));
+			assertEquals(0, read.getLongValue(8));
+			assertEquals(Long.MAX_VALUE, read.getLongValue(9));
+			assertEquals(-1, read.getLongValue(10));
+			assertEquals(-1, read.getIntValue(11));
+			assertEquals(Integer.MAX_VALUE, read.getIntValue(12));
+
+			read = composites.getRecord(2);
+			assertEquals("分类\uD83D\uDE00", read.getString(0));
+			assertEquals("注释文本", read.getString(1));
+			assertTrue(read.getBooleanValue(2));
+			assertEquals(0, read.getLongValue(3));
+			assertEquals(-1, read.getIntValue(4));
+			assertEquals(8, read.getIntValue(5));
+			assertEquals(3, read.getIntValue(6));
+			assertEquals(0x0102_0304_0506_0708L, read.getLongValue(7));
+			assertEquals(42, read.getLongValue(8));
+			assertEquals(123456789L, read.getLongValue(9));
+			assertEquals(-123456789L, read.getLongValue(10));
+			assertEquals(1, read.getIntValue(11));
+			assertEquals(4, read.getIntValue(12));
+
+			read = composites.getRecord(3);
+			assertEquals("a".repeat(4000), read.getString(0));
+			assertEquals("b".repeat(4000), read.getString(1));
+			assertFalse(read.getBooleanValue(2));
+			assertEquals(7, read.getLongValue(3));
+			assertEquals(4000, read.getIntValue(4));
+			assertEquals(1, read.getIntValue(5));
+			assertEquals(0, read.getIntValue(6));
+			assertEquals(9, read.getLongValue(7));
+			assertEquals(10, read.getLongValue(8));
+			assertEquals(11, read.getLongValue(9));
+			assertEquals(12, read.getLongValue(10));
+			assertEquals(0, read.getIntValue(11));
+			assertEquals(0, read.getIntValue(12));
+
+			DBRecord compRead = components.getRecord(0);
+			assertEquals(-1, compRead.getLongValue(0));
+			assertEquals(Integer.MIN_VALUE, compRead.getIntValue(1));
+			assertEquals(Long.MAX_VALUE, compRead.getLongValue(2));
+			assertNull(compRead.getString(3));
+			assertNull(compRead.getString(4));
+			assertEquals(Integer.MAX_VALUE, compRead.getIntValue(5));
+			assertEquals(0, compRead.getIntValue(6));
+
+			compRead = components.getRecord(1);
+			assertEquals(0, compRead.getLongValue(0));
+			assertEquals(0, compRead.getIntValue(1));
+			assertEquals(0, compRead.getLongValue(2));
+			assertEquals("", compRead.getString(3));
+			assertEquals("", compRead.getString(4));
+			assertEquals(0, compRead.getIntValue(5));
+			assertEquals(-1, compRead.getIntValue(6));
+
+			compRead = components.getRecord(2);
+			assertEquals(Long.MIN_VALUE, compRead.getLongValue(0));
+			assertEquals(Integer.MAX_VALUE, compRead.getIntValue(1));
+			assertEquals(-1, compRead.getLongValue(2));
+			assertEquals("字段\uD83D\uDE00", compRead.getString(3));
+			assertEquals("注释", compRead.getString(4));
+			assertEquals(-1, compRead.getIntValue(5));
+			assertEquals(Integer.MIN_VALUE, compRead.getIntValue(6));
+
+			compRead = components.getRecord(3);
+			assertEquals(99, compRead.getLongValue(0));
+			assertEquals(-1, compRead.getIntValue(1));
+			assertEquals(123456789L, compRead.getLongValue(2));
+			assertEquals("f".repeat(4000), compRead.getString(3));
+			assertEquals("c".repeat(4000), compRead.getString(4));
+			assertEquals(4000, compRead.getIntValue(5));
+			assertEquals(3, compRead.getIntValue(6));
+
+			assertTrue("all rows were encoded by the kernel",
+				NativeDataTypeRowCodec.encodes() >= 8);
+			assertTrue("rows were decoded by the kernel",
+				NativeDataTypeRowCodec.decodes() > 0);
+		}
+		finally {
+			db.close();
+		}
+	}
+
+	@Test
+	public void javaWrittenRowsReadBackThroughKernelCompositeComponent() throws Exception {
+		requireLoader();
+		NativeDataTypeRowCodec.resetCountersForTest();
+		DBHandle db = new DBHandle(1024, 4 * 1024 * 1024);
+		try {
+			// Cross-path read: rows written with the codec switch off (Java
+			// DBRecordCodec bodies) must read back through the kernel codec,
+			// field for field. NativeTableStorage snapshots the codec at open
+			// time, so the tables written "off" here are separate tables;
+			// flipping the switch back on makes their next open select the
+			// kernel codec. resetNativeStorage() forces that reselection,
+			// and nativeProjectionHandle()!=0 proves the native backend
+			// reopened before any read is trusted.
+			System.setProperty(DT_CODEC_SWITCH, "false");
+			long tx = db.startTransaction();
+			Table javaComposites = db.createTable("Composite-java", COMPOSITE_SCHEMA);
+			Table javaComponents = db.createTable("Component-java", COMPONENT_SCHEMA);
+			putComposite(javaComposites, 0, "分类\uD83D\uDE00", null, true, Long.MIN_VALUE,
+				Integer.MIN_VALUE, Integer.MAX_VALUE, -1, Long.MAX_VALUE, -1L, 0L, Long.MIN_VALUE, 0, -1);
+			putComposite(javaComposites, 1, null, "", false, 0L, 0, -1, Integer.MAX_VALUE, -1L, 0L,
+				Long.MAX_VALUE, -1L, Integer.MIN_VALUE, 0);
+			putComponent(javaComponents, 0, Long.MAX_VALUE, Integer.MAX_VALUE, Long.MIN_VALUE,
+				"字段", null, Integer.MIN_VALUE, -1);
+			putComponent(javaComponents, 1, -1L, Integer.MIN_VALUE, 0L, null, "注释\uD83D\uDE00", -1, Integer.MAX_VALUE);
+			db.endTransaction(tx, true);
+
+			System.setProperty(DT_CODEC_SWITCH, "true");
+			javaComposites.resetNativeStorage();
+			javaComponents.resetNativeStorage();
+
+			assertNotEquals("native storage must reopen for Composite-java",
+				0, javaComposites.nativeProjectionHandle());
+			assertNotEquals("native storage must reopen for Component-java",
+				0, javaComponents.nativeProjectionHandle());
+			assertTrue("native storage must be active for Composite-java",
+				javaComposites.hasNativeStorageForTest());
+			assertTrue("native storage must be active for Component-java",
+				javaComponents.hasNativeStorageForTest());
+
+			DBRecord read = javaComposites.getRecord(0);
+			assertEquals("分类\uD83D\uDE00", read.getString(0));
+			assertNull(read.getString(1));
+			assertTrue(read.getBooleanValue(2));
+			assertEquals(Long.MIN_VALUE, read.getLongValue(3));
+			assertEquals(Integer.MIN_VALUE, read.getIntValue(4));
+			assertEquals(Integer.MAX_VALUE, read.getIntValue(5));
+			assertEquals(-1, read.getIntValue(6));
+			assertEquals(Long.MAX_VALUE, read.getLongValue(7));
+			assertEquals(-1, read.getLongValue(8));
+			assertEquals(0, read.getLongValue(9));
+			assertEquals(Long.MIN_VALUE, read.getLongValue(10));
+			assertEquals(0, read.getIntValue(11));
+			assertEquals(-1, read.getIntValue(12));
+
+			read = javaComposites.getRecord(1);
+			assertNull(read.getString(0));
+			assertEquals("", read.getString(1));
+			assertFalse(read.getBooleanValue(2));
+			assertEquals(0, read.getLongValue(3));
+			assertEquals(0, read.getIntValue(4));
+			assertEquals(-1, read.getIntValue(5));
+			assertEquals(Integer.MAX_VALUE, read.getIntValue(6));
+			assertEquals(-1, read.getLongValue(7));
+			assertEquals(0, read.getLongValue(8));
+			assertEquals(Long.MAX_VALUE, read.getLongValue(9));
+			assertEquals(-1, read.getLongValue(10));
+			assertEquals(Integer.MIN_VALUE, read.getIntValue(11));
+			assertEquals(0, read.getIntValue(12));
+
+			DBRecord compRead = javaComponents.getRecord(0);
+			assertEquals(Long.MAX_VALUE, compRead.getLongValue(0));
+			assertEquals(Integer.MAX_VALUE, compRead.getIntValue(1));
+			assertEquals(Long.MIN_VALUE, compRead.getLongValue(2));
+			assertEquals("字段", compRead.getString(3));
+			assertNull(compRead.getString(4));
+			assertEquals(Integer.MIN_VALUE, compRead.getIntValue(5));
+			assertEquals(-1, compRead.getIntValue(6));
+
+			compRead = javaComponents.getRecord(1);
+			assertEquals(-1, compRead.getLongValue(0));
+			assertEquals(Integer.MIN_VALUE, compRead.getIntValue(1));
+			assertEquals(0, compRead.getLongValue(2));
+			assertNull(compRead.getString(3));
+			assertEquals("注释\uD83D\uDE00", compRead.getString(4));
+			assertEquals(-1, compRead.getIntValue(5));
+			assertEquals(Integer.MAX_VALUE, compRead.getIntValue(6));
+
+			assertTrue("Java-written rows were decoded by the kernel",
+				NativeDataTypeRowCodec.decodes() > 0);
+		}
+		finally {
+			db.close();
+		}
+	}
+
+	private static void putComposite(Table table, long key, String name, String comment,
+			boolean union, long category, int length, int alignment, int numComponents,
+			long sourceArchive, long sourceDataType, long sourceSync, long lastChange,
+			int pack, int minAlign) throws Exception {
+		DBRecord r = COMPOSITE_SCHEMA.createRecord(key);
+		setStringOrNull(r, 0, name);
+		setStringOrNull(r, 1, comment);
+		r.setBooleanValue(2, union);
+		r.setLongValue(3, category);
+		r.setIntValue(4, length);
+		r.setIntValue(5, alignment);
+		r.setIntValue(6, numComponents);
+		r.setLongValue(7, sourceArchive);
+		r.setLongValue(8, sourceDataType);
+		r.setLongValue(9, sourceSync);
+		r.setLongValue(10, lastChange);
+		r.setIntValue(11, pack);
+		r.setIntValue(12, minAlign);
+		table.putRecord(r);
+	}
+
+	private static void putComponent(Table table, long key, long parent, int offset,
+			long dataType, String fieldName, String comment, int size, int ordinal)
+			throws Exception {
+		DBRecord r = COMPONENT_SCHEMA.createRecord(key);
+		r.setLongValue(0, parent);
+		r.setIntValue(1, offset);
+		r.setLongValue(2, dataType);
+		setStringOrNull(r, 3, fieldName);
+		setStringOrNull(r, 4, comment);
+		r.setIntValue(5, size);
+		r.setIntValue(6, ordinal);
+		table.putRecord(r);
 	}
 
 	private static void putParent(Table table, long key, long parent, long child)
