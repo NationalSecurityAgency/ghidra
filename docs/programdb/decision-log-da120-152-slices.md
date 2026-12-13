@@ -1428,5 +1428,34 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 
 ### 四、门控与未决续存
 
-- **M3 等出口判据全绿**（片设计 §5 五条）；不预占 LS-5b/c。翻默认（开关默认开）须另立单经六腿复测后行（`run-l2-baseline-pair.ps1` 现仅钉 `nativeL2IndexRow`/`nativeCodeRowCodec` 双开关，DT 开关默认关不进其口径，见 DA163 §四与 DA158 先例）；计数器/活性日志口径与 `run-l2-code-ab.ps1` 一致性待翻默认单复核。
+- **M3 等出口判据全绿**（片设计 §5 五条）；不预占 LS-5b/c。翻默认（开关默认开）须另立单经六腿复测后行（`run-l2-baseline-pair.ps1` 现仅钉 `nativeL2IndexRow`/`nativeCodeRowCodec` 双开关，DT 开关默认关不进其口径，见 DA163 §四与 DA158 先例）；计数器/活性日志口径与 `run-l2-code-ab.ps1` 一致性待翻默认单复核。（**DA165 订正**：`run-l2-baseline-pair.ps1` 已加第三开关钉法，见 DA165 §一。）
 - 已知陈旧登记（不阻塞，待顺手订正）：`rust-core-boundary-contract.md:410`、`L2-PERF-RECORD.md:4,38-40` 仍写双开关默认 false（DA158 前快照）；`DA158` 条为定本。
+
+## DA165 `LS-5a` M3 取证关账（判据 #1–#4 补齐证据，#5 引 DA164）：DT 开关保持默认关、翻默认另立单（2026-12-14）
+
+**日期**：2026-12-14　**分支**：`master`　**状态**：M3 出口判据五条逐条有据（#1/#2/#3/#4 本单取证、#5 引 DA164）；`ghidra.db.nativeDataTypeRowCodec.enabled` 默认仍关，本条不翻默认、不预占 LS-5b/c。取证单：`docs/superpowers/plans/2026-12-13-ls5a-m3-forensic-evidence.md`；证据根：`docs/programdb/evidence/ls5a-spine-digest/20261213-m3/`。
+
+### 一、判据 #2（腿 A）：baseline-pair 钉三开关双语料复跑，硬门全同、BODY 异全归因掩码列
+
+- `run-l2-baseline-pair.ps1` 改 6 处（+14/−2）：java 腿追加 `-Dghidra.db.nativeDataTypeRowCodec.enabled=false`、native 腿追加 `=true`（与 `nativeL2IndexRow`/`nativeCodeRowCodec` 同形态，:124/:130），native 腿活性增检新增 `datatype-M2 native row codec ACTIVE` 自报行断言（:207/:215/:225-227）；未改判读/退出码逻辑，无只读开关清单常量表需同步。DLL sha256 `5F657B78…`（clean 重编值，根下 `ghidra_native_build.properties` 仍旧 `5701aa…` 未动），三 codec 均 ACTIVE（datatype 命中 npp=110、shell32=525；java 腿 0；`abi_ok=True, buildid_warn=0, fallback=0`）。
+- notepad++.exe：五表 COUNT+KEYFN 两腿全同（26/197/59/2/1）；BODYFN 异仅 Composite（26/26 行，约 10B/行：col8 SourceDataTypeID UnID 4B + col9 SourceSyncTime 3B + col10 LastChangeTime 3B，260/260B 归因、unattributedRows=0）与 ArchiveIDs（1 行 3B → col3 LastSyncTime），余三表 BODYFN 直同。shell32.dll 同形态（131/427/63/4/1；Composite 131/131 行 11B/行共 1441/1441B 归因，unattributedRows=0）。结论按 DA159 口径记 **PASS-WITH-ATTRIBUTION**；脚本原生 `verdict=FAIL mismatches=2` 是裸 BODYFN 口径（未放宽判读）。证据：`legA-baseline/{notepad++,shell32}/` 各 16 文件（summary/digest×2/import×2/masked-diff/raw×10）。
+- **列号订正**：DA159 原文写 Composite 差异落「col7/col9/col10」，本单逐字节解码（`CompositeDBAdapterV5V6.java:51-54` 列序）显示变化的 UniversalID 物理落在 **col8 SourceDataTypeID**，col7 SourceArchiveID 两腿均为 0；同属 UnID 掩码轴，不影响归因结论，后续掩码列清单以 col8 为准（腿 B/C 测内 `isMasked` 口径同含 col7——col7 恒 0 时掩码与否不改变相等性，测已绿，不回改）。
+
+### 二、判据 #3（腿 B）：跨引擎文件互读测新建并绿
+
+- 新建 `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/data/DataTypeRecordDiffTest.java`（429 行），`testEitherEngineReadsTheOthersFile` 双向互读（Java 写→Native 读、Native 写→Java 读），四路 dump（`table|key|col…`，DA159 掩码 Composite col7/9/10、ArchiveIDs col3）逐行相等、四路各 10 行（五表 × 2）；workload 含 isUnion 两值、Component Offset quirk 行（`setLongValue` 入 Int 列）、ParentChild Long.MIN/MAX 边、Categories Long.MIN/MAX、ArchiveIDs byte −128/127，每表 ≥2 行下限断言防空表假绿。
+- 防假绿：SWITCH 外另钉 `nativeTable`/`nativeBufferMgr`/`nativeManaged` 三 gate（`NativeTableStorage.isRequested()` 前置门）；DM 侧经反射适配 `resetNativeStorage()`/`nativeProjectionHandle()!=0`/`hasNativeStorageForTest()`/`NativeDataTypeRowCodec.forSchema` 非空断言，Java 腿反断 handle==0 且 codec==null，断言未放宽。结果：`tests=1 skipped=0 failures=0 errors=0`（BUILD SUCCESSFUL）。过程坑：陈旧 build-id（旧 `5701aa…` ≠ DLL `81925d…`）致前两次 native 腿按设计 assume 跳过（skipped=1），`clean` 重编（DLL sha `5f657b78…`）后 skipped=0；并发构建互踩曾致 `:DB:compileJava` 假红（`DBInitializer.java` 找不到 `ghidra.framework.ModuleInitializer`，clean 后消失，非代码缺陷）。
+
+### 三、判据 #1（腿 C）：DT 确定性 trace 双引擎逐行全同
+
+- 新建同包 `DataTypeOperationTraceTest.java`（423 行）：双引擎各建独立临时 DB，对五长键表各执行 create/update/delete，输出 `表|事件|键|字段值序列`（墙钟 col9/col10、UnID col7/col8、ArchiveIDs LastSync 以 MASKED 占位）。三派 subagent（探索式两派耗尽零落盘、实现导向第三派落盘骨架后耗尽）后由主控直跑收口：`tests=1 skipped=0 failures=0 errors=0`，两 trace 各 15 行、1649B，`Compare-Object` 差异 0 行。证据：`legC-trace/trace-{java,native}.txt`。
+
+### 四、判据 #4（腿 D）：同库无 JVM 逐字节核两语料全绿
+
+- 两语料各取单个 `.gbf`（npp `db.2.gbf` 19922944B sha `BEC96210…`；shell32 35028992B sha `EE8935EE…`），同库 oracle + `dbdump --verify` 五长键表：`verify.txt` 均 `exit: 0 / RESULT: PASS`，行数与 DA159 基线全等（npp 26/197/59/2/1、shell32 131/427/63/4/1），无空表假绿。dbdump 钉死脚本默认路径 `native\ghidra-native\target\release\dbdump.exe`（sha `4AF39A4A…`，549376B；并存的 `build\rust-target\release\dbdump.exe` sha `4837B3BF…` 未被选中——路径不一致就此钉死）。证据：`legD-verify-{notepad++,shell32}/{oracle,verify}.txt`。
+- 工具怪癖（未改脚本）：`verify-nojvm-read.ps1` :47 硬编码工程名 `verify-nojvm`（须与 `-process` 模式一致）、:62 `^DIGEST ` 过滤对本机 log4j 前缀行失效，故改走脚本官方 `-Oracle` 路径（同库 headless DIGEST + `--identity`/sha256 打戳），provenance 校验已实测执行；`verify.txt` 中 `db-sha256:`/`db-bytes:` 两行在 `-Oracle` 分支为空，sha 实际记于 `oracle.txt` 首行与 dbdump `ORACLE` 行。版本表维持两键边界（不进 `--verify`，两键对拍在案 DA160 `DataTypeVersionPairingTest`），未以 digest 冒充整表等价。
+
+### 五、门控（M3 五条齐了，仍不自动翻默认）
+
+- #1 trace 逐行同 ✅、#2 逐表 digest 差分对（硬门同 + BODY 全归因）✅、#3 双向互读相等 ✅、#4 无 JVM 同库逐字节 ✅、#5 非退化引 DA164（DB 576 例/SM 169 例全绿）✅。**M3 出口判据五条全绿**。
+- 翻默认（`ghidra.db.nativeDataTypeRowCodec.enabled` 默认开）须另立单：六腿复测 + 计数器/活性日志口径复核（DA164 §四续存）；本单未动任何默认与生产语义。不预占 LS-5b/c。

@@ -1,0 +1,15 @@
+Composite|create|1|StringField: alpha|StringField: c1|BooleanField: false|LongField: 0x64|IntField: 0x4|IntField: 0x4|IntField: 0x1|MASKED|LongField: 0xde|MASKED|MASKED|IntField: 0x0|IntField: 0x4
+Composite|update|1|StringField: alpha-updated|StringField: c2|BooleanField: true|LongField: 0x65|IntField: 0x8|IntField: 0x8|IntField: 0x2|MASKED|LongField: 0x14d|MASKED|MASKED|IntField: 0x1|IntField: 0x8
+Composite|delete|1|StringField: alpha-updated|StringField: c2|BooleanField: true|LongField: 0x65|IntField: 0x8|IntField: 0x8|IntField: 0x2|MASKED|LongField: 0x14d|MASKED|MASKED|IntField: 0x1|IntField: 0x8
+Component|create|1|LongField: 0x1|IntField: 0x0|LongField: 0xa|StringField: f0|StringField: cc1|IntField: 0x4|IntField: 0x0
+Component|update|1|LongField: 0x1|IntField: 0x8|LongField: 0xb|StringField: f1|StringField: cc2|IntField: 0x8|IntField: 0x1
+Component|delete|1|LongField: 0x1|IntField: 0x8|LongField: 0xb|StringField: f1|StringField: cc2|IntField: 0x8|IntField: 0x1
+DT_PARENT_CHILD|create|1|LongField: 0x64|LongField: 0xc8
+DT_PARENT_CHILD|update|1|LongField: 0x64|LongField: 0xc9
+DT_PARENT_CHILD|delete|1|LongField: 0x64|LongField: 0xc9
+Categories|create|1|StringField: cat|LongField: 0x0
+Categories|update|1|StringField: cat-updated|LongField: 0x1
+Categories|delete|1|StringField: cat-updated|LongField: 0x1
+Data Type Archive IDs|create|1|StringField: dom|StringField: arch|ByteField: 0x1|MASKED|BooleanField: true
+Data Type Archive IDs|update|1|StringField: dom2|StringField: arch2|ByteField: 0x2|MASKED|BooleanField: false
+Data Type Archive IDs|delete|1|StringField: dom2|StringField: arch2|ByteField: 0x2|MASKED|BooleanField: false

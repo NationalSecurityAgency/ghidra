@@ -1,0 +1,36 @@
+﻿# Composite Data Types column-aware rowdiff (legA-baseline, M3 leg A)
+# schema: Composite ; mask columns allowed to differ: 7, 8, 9, 10
+# rowsJava=26 rowsNative=26 keysIdentical=True
+row key=72057594037927936 diffBytes=56,57,58,59,66,67,68,74,75,76 diffCount=10 :: col8[SourceDataTypeID(UnID)]=56,57,58,59(4B) col9[SourceSyncTime(wallclock)]=66,67,68(3B) col10[LastChangeTime(wallclock)]=74,75,76(3B)
+row key=72057594037927937 diffBytes=58,59,60,61,68,69,70,76,77,78 diffCount=10 :: col8[SourceDataTypeID(UnID)]=58,59,60,61(4B) col9[SourceSyncTime(wallclock)]=68,69,70(3B) col10[LastChangeTime(wallclock)]=76,77,78(3B)
+row key=72057594037927938 diffBytes=57,58,59,60,67,68,69,75,76,77 diffCount=10 :: col8[SourceDataTypeID(UnID)]=57,58,59,60(4B) col9[SourceSyncTime(wallclock)]=67,68,69(3B) col10[LastChangeTime(wallclock)]=75,76,77(3B)
+row key=72057594037927939 diffBytes=63,64,65,66,73,74,75,81,82,83 diffCount=10 :: col8[SourceDataTypeID(UnID)]=63,64,65,66(4B) col9[SourceSyncTime(wallclock)]=73,74,75(3B) col10[LastChangeTime(wallclock)]=81,82,83(3B)
+row key=72057594037927940 diffBytes=60,61,62,63,70,71,72,78,79,80 diffCount=10 :: col8[SourceDataTypeID(UnID)]=60,61,62,63(4B) col9[SourceSyncTime(wallclock)]=70,71,72(3B) col10[LastChangeTime(wallclock)]=78,79,80(3B)
+row key=72057594037927941 diffBytes=60,61,62,63,70,71,72,78,79,80 diffCount=10 :: col8[SourceDataTypeID(UnID)]=60,61,62,63(4B) col9[SourceSyncTime(wallclock)]=70,71,72(3B) col10[LastChangeTime(wallclock)]=78,79,80(3B)
+row key=72057594037927942 diffBytes=44,45,46,47,54,55,56,62,63,64 diffCount=10 :: col8[SourceDataTypeID(UnID)]=44,45,46,47(4B) col9[SourceSyncTime(wallclock)]=54,55,56(3B) col10[LastChangeTime(wallclock)]=62,63,64(3B)
+row key=72057594037927943 diffBytes=55,56,57,58,65,66,67,73,74,75 diffCount=10 :: col8[SourceDataTypeID(UnID)]=55,56,57,58(4B) col9[SourceSyncTime(wallclock)]=65,66,67(3B) col10[LastChangeTime(wallclock)]=73,74,75(3B)
+row key=72057594037927944 diffBytes=51,52,53,54,61,62,63,69,70,71 diffCount=10 :: col8[SourceDataTypeID(UnID)]=51,52,53,54(4B) col9[SourceSyncTime(wallclock)]=61,62,63(3B) col10[LastChangeTime(wallclock)]=69,70,71(3B)
+row key=72057594037927945 diffBytes=43,44,45,46,53,54,55,61,62,63 diffCount=10 :: col8[SourceDataTypeID(UnID)]=43,44,45,46(4B) col9[SourceSyncTime(wallclock)]=53,54,55(3B) col10[LastChangeTime(wallclock)]=61,62,63(3B)
+row key=72057594037927946 diffBytes=54,55,56,57,64,65,66,72,73,74 diffCount=10 :: col8[SourceDataTypeID(UnID)]=54,55,56,57(4B) col9[SourceSyncTime(wallclock)]=64,65,66(3B) col10[LastChangeTime(wallclock)]=72,73,74(3B)
+row key=72057594037927947 diffBytes=51,52,53,54,61,62,63,69,70,71 diffCount=10 :: col8[SourceDataTypeID(UnID)]=51,52,53,54(4B) col9[SourceSyncTime(wallclock)]=61,62,63(3B) col10[LastChangeTime(wallclock)]=69,70,71(3B)
+row key=72057594037927948 diffBytes=50,51,52,53,60,61,62,68,69,70 diffCount=10 :: col8[SourceDataTypeID(UnID)]=50,51,52,53(4B) col9[SourceSyncTime(wallclock)]=60,61,62(3B) col10[LastChangeTime(wallclock)]=68,69,70(3B)
+row key=72057594037927949 diffBytes=64,65,66,67,74,75,76,82,83,84 diffCount=10 :: col8[SourceDataTypeID(UnID)]=64,65,66,67(4B) col9[SourceSyncTime(wallclock)]=74,75,76(3B) col10[LastChangeTime(wallclock)]=82,83,84(3B)
+row key=72057594037927950 diffBytes=70,71,72,73,80,81,82,88,89,90 diffCount=10 :: col8[SourceDataTypeID(UnID)]=70,71,72,73(4B) col9[SourceSyncTime(wallclock)]=80,81,82(3B) col10[LastChangeTime(wallclock)]=88,89,90(3B)
+row key=72057594037927951 diffBytes=80,81,82,83,90,91,92,98,99,100 diffCount=10 :: col8[SourceDataTypeID(UnID)]=80,81,82,83(4B) col9[SourceSyncTime(wallclock)]=90,91,92(3B) col10[LastChangeTime(wallclock)]=98,99,100(3B)
+row key=72057594037927952 diffBytes=81,82,83,84,91,92,93,99,100,101 diffCount=10 :: col8[SourceDataTypeID(UnID)]=81,82,83,84(4B) col9[SourceSyncTime(wallclock)]=91,92,93(3B) col10[LastChangeTime(wallclock)]=99,100,101(3B)
+row key=72057594037927953 diffBytes=85,86,87,88,95,96,97,103,104,105 diffCount=10 :: col8[SourceDataTypeID(UnID)]=85,86,87,88(4B) col9[SourceSyncTime(wallclock)]=95,96,97(3B) col10[LastChangeTime(wallclock)]=103,104,105(3B)
+row key=72057594037927954 diffBytes=86,87,88,89,96,97,98,104,105,106 diffCount=10 :: col8[SourceDataTypeID(UnID)]=86,87,88,89(4B) col9[SourceSyncTime(wallclock)]=96,97,98(3B) col10[LastChangeTime(wallclock)]=104,105,106(3B)
+row key=72057594037927955 diffBytes=65,66,67,68,75,76,77,83,84,85 diffCount=10 :: col8[SourceDataTypeID(UnID)]=65,66,67,68(4B) col9[SourceSyncTime(wallclock)]=75,76,77(3B) col10[LastChangeTime(wallclock)]=83,84,85(3B)
+row key=72057594037927956 diffBytes=69,70,71,72,79,80,81,87,88,89 diffCount=10 :: col8[SourceDataTypeID(UnID)]=69,70,71,72(4B) col9[SourceSyncTime(wallclock)]=79,80,81(3B) col10[LastChangeTime(wallclock)]=87,88,89(3B)
+row key=72057594037927957 diffBytes=61,62,63,64,71,72,73,79,80,81 diffCount=10 :: col8[SourceDataTypeID(UnID)]=61,62,63,64(4B) col9[SourceSyncTime(wallclock)]=71,72,73(3B) col10[LastChangeTime(wallclock)]=79,80,81(3B)
+row key=72057594037927958 diffBytes=61,62,63,64,71,72,73,79,80,81 diffCount=10 :: col8[SourceDataTypeID(UnID)]=61,62,63,64(4B) col9[SourceSyncTime(wallclock)]=71,72,73(3B) col10[LastChangeTime(wallclock)]=79,80,81(3B)
+row key=72057594037927959 diffBytes=58,59,60,61,68,69,70,76,77,78 diffCount=10 :: col8[SourceDataTypeID(UnID)]=58,59,60,61(4B) col9[SourceSyncTime(wallclock)]=68,69,70(3B) col10[LastChangeTime(wallclock)]=76,77,78(3B)
+row key=72057594037927960 diffBytes=69,70,71,72,79,80,81,87,88,89 diffCount=10 :: col8[SourceDataTypeID(UnID)]=69,70,71,72(4B) col9[SourceSyncTime(wallclock)]=79,80,81(3B) col10[LastChangeTime(wallclock)]=87,88,89(3B)
+row key=72057594037927961 diffBytes=72,73,74,75,82,83,84,90,91,92 diffCount=10 :: col8[SourceDataTypeID(UnID)]=72,73,74,75(4B) col9[SourceSyncTime(wallclock)]=82,83,84(3B) col10[LastChangeTime(wallclock)]=90,91,92(3B)
+# SUMMARY rowsTotal=26 rowsDiff=26 rowsClean=0 diffBytesTotal=260 diffBytesAttributedToMask=260 unattributedRows=0 verdict=PASS-WITH-ATTRIBUTION
+
+# Data Type Archive IDs column-aware rowdiff (legA-baseline, M3 leg A)
+# schema: Archive ; mask columns allowed to differ: 3
+# rowsJava=1 rowsNative=1 keysIdentical=True
+row key=0 diffBytes=14,15,16 diffCount=3 :: col3[LastSyncTime(wallclock)]=14,15,16(3B)
+# SUMMARY rowsTotal=1 rowsDiff=1 rowsClean=0 diffBytesTotal=3 diffBytesAttributedToMask=3 unattributedRows=0 verdict=PASS-WITH-ATTRIBUTION

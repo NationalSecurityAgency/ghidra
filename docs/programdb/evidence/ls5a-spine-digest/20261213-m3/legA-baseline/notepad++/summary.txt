@@ -1,0 +1,13 @@
+﻿# L2 未分析基线 ON/OFF 等价 — corpus=notepad++.exe bytes=8546288
+# generated 2026-12-14 00:44:55
+# liveness: native table ACTIVE=1 abi_ok=True buildid_warn=0 fallback=0; java active=0
+table|verdict|java_count|java_keyfnv|java_bodyfnv|native_keyfnv|native_bodyfnv
+Composite Data Types|DIFF|26|6abeefae8a31aa8a|6528884fc3f82e5d|6abeefae8a31aa8a|b1d94cf053461cd0
+Component Data Types|SAME|197|bf8db837b2c59743|3dc72d3820fd6143|bf8db837b2c59743|3dc72d3820fd6143
+DT_PARENT_CHILD|SAME|59|aef883c66bafc05e|576f278b3ffe252c|aef883c66bafc05e|576f278b3ffe252c
+Categories|SAME|2|f4b5c85bcc646aec|d89a213e12f8b763|f4b5c85bcc646aec|d89a213e12f8b763
+Data Type Archive IDs|DIFF|1|a8c7f832281a39c5|9e8c8b11c6a6b81c|a8c7f832281a39c5|970050e02381d756
+
+tables=5
+mismatches=2
+verdict=FAIL

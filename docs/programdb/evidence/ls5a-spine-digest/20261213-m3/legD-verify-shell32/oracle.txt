@@ -1,0 +1,6 @@
+# db basename=db.2.gbf bytes=35028992 fnv=58bb2e9e2113e0c7 sha256=EE8935EEEE12342BE8F6B7D9A51EEB35CC7FCE91718E40BA6ECC133AD7AAE240 produced=2026-12-13T15:11:55Z by=verify-nojvm-read.ps1
+DIGEST Composite Data Types count=131 keyfnv=2d23c5d85a23159 bodyfnv=f2e8fa58fcb85617
+DIGEST Component Data Types count=427 keyfnv=ec0584296589903b bodyfnv=c530484ff136bb05
+DIGEST DT_PARENT_CHILD count=63 keyfnv=7fad2dfe17792526 bodyfnv=1be8eb1f28db2a15
+DIGEST Categories count=4 keyfnv=1043931d56b22159 bodyfnv=1f6c29917a2cc6ed
+DIGEST Data Type Archive IDs count=1 keyfnv=a8c7f832281a39c5 bodyfnv=96029d48c2a5c788

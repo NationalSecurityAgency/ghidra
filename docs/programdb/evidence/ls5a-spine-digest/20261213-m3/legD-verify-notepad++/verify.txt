@@ -1,0 +1,18 @@
+db: D:\prog\github\ghidra\build\m3-legd\notepad++\project\verify-nojvm.rep\idata\00\~00000000.db\db.2.gbf
+db-sha256: 
+db-bytes: 
+tables: Composite Data Types,Component Data Types,DT_PARENT_CHILD,Categories,Data Type Archive IDs
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\m3-legd\notepad++\project\verify-nojvm.rep\idata\00\~00000000.db\db.2.gbf --verify D:\prog\github\ghidra\build\m3-legd\notepad++\oracle-source.txt
+exit: 0
+
+-- stdout --
+ORACLE db=db.2.gbf bytes=19922944 fnv=54730483f97f411c sha256=BEC96210B8C0821B9A056708FF39653EFFD13156C6C8BE3A484E68A7FFA3EB8C
+VERIFY Composite Data Types PASS count=26
+VERIFY Component Data Types PASS count=197
+VERIFY DT_PARENT_CHILD PASS count=59
+VERIFY Categories PASS count=2
+VERIFY Data Type Archive IDs PASS count=1
+RESULT: PASS
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra\build\m3-legd\notepad++\project\verify-nojvm.rep\idata\00\~00000000.db\db.2.gbf, usable page bytes 16379

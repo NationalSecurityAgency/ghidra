@@ -20,6 +20,9 @@
 # 会让 java 腿不再是 OFF 基线（日志里 `LS-4 raw-key cursor ACTIVE` 即新默认的自报行，
 # 见 `NativeRawKeyCursor.java:510`——仅在 cursor 被扫描路径触达时打印），摘要比较失去
 # ON/OFF 语义。活性判据保持全检（java 腿零 ACTIVE），不豁免新默认行。
+# L3 M3 追加第三开关 `-Dghidra.db.nativeDataTypeRowCodec.enabled`：同样 java 腿 OFF、
+# native 腿 ON；native 腿活性增检 `datatype-M2 native row codec ACTIVE` 自报行
+# （NativeTableStorage.java:454-455），未命中即 FAIL。
 #
 # 为什么有「活性」这一关：摘要相同也可能是**两腿都是 java**。native 腿的原生后端在
 # `verifyBuildId` 失败时是**静默**关闭的（`NativeTableStorage.java:687`
@@ -116,13 +119,15 @@ else {
 
 ## DA158 后两开关（nativeL2IndexRow/nativeCodeRowCodec）默认 true：两腿显式钉死同值，
 ## 否则 OFF 腿靠不传参即失效（与 run-index-stream-cycle.ps1 同病同治）。
+## L3 M3 追加第三开关 nativeDataTypeRowCodec：java=false / native=true，同理显式钉死。
 $engineOptions = @{
-    java   = '-Xmx4g --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeL2IndexRow.enabled=false -Dghidra.db.nativeCodeRowCodec.enabled=false'
+    java   = '-Xmx4g --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeL2IndexRow.enabled=false -Dghidra.db.nativeCodeRowCodec.enabled=false -Dghidra.db.nativeDataTypeRowCodec.enabled=false'
     native = ("-Xmx4g -Dghidra.db.nativeBufferMgr.dll={0} -Dghidra.native.kernel.dll={0} " +
         "--enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=true " +
         "-Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeTable.enabled=true " +
         "-Dghidra.db.nativeMem.enabled=true " +
-        "-Dghidra.db.nativeL2IndexRow.enabled=true -Dghidra.db.nativeCodeRowCodec.enabled=true") -f $dll
+        "-Dghidra.db.nativeL2IndexRow.enabled=true -Dghidra.db.nativeCodeRowCodec.enabled=true " +
+        "-Dghidra.db.nativeDataTypeRowCodec.enabled=true") -f $dll
 }
 
 $hadOptions = Test-Path Env:\GHIDRA_JAVA_OPTIONS
@@ -197,6 +202,9 @@ foreach ($engine in @('java', 'native')) {
     # `L1 native table ACTIVE ... abi=0x10001` 是表引擎启用的唯一自报行；code/内存链
     # 各自另有 ACTIVE 行，但表引擎活着才是 LS-2 基线的前提。
     $tableActive = [regex]::Matches($text, 'L1 native table ACTIVE[^\r\n]*abi=(0x[0-9a-fA-F]+)')
+    # L3 M3 活性增检：datatype-M2 native row codec 的自报行须在 native 腿出现
+    # （NativeTableStorage.java:454-455 构造器自报），否则第三开关虽钉 true 却未生效。
+    $dtCodecActive = [regex]::Matches($text, 'datatype-M2 native row codec ACTIVE')
     $activeCount = [regex]::Matches($text, '\bACTIVE\b').Count
     $buildIdWarn = [regex]::Matches($text, 'build-id resource').Count
     $fallback = [regex]::Matches($text, 'falling back').Count
@@ -204,6 +212,7 @@ foreach ($engine in @('java', 'native')) {
     $liveness[$engine] = @{
         active = $activeCount; buildIdWarn = $buildIdWarn
         fallback = $fallback; abiOk = $abiOk; tableActive = $tableActive.Count
+        dtCodecActive = $dtCodecActive.Count
     }
 
     if ($engine -eq 'native') {
@@ -212,6 +221,9 @@ foreach ($engine in @('java', 'native')) {
         }
         elseif (-not $abiOk) {
             $livenessFailures.Add(("native leg: ABI {0} != expected {1}" -f $tableActive[0].Groups[1].Value, $ExpectedAbi)) | Out-Null
+        }
+        if ($dtCodecActive.Count -eq 0) {
+            $livenessFailures.Add("native leg: no 'datatype-M2 native row codec ACTIVE' line — nativeDataTypeRowCodec never engaged") | Out-Null
         }
         if ($buildIdWarn -gt 0) {
             $livenessFailures.Add("native leg: $buildIdWarn build-id warning(s) — the DLL was rejected") | Out-Null
