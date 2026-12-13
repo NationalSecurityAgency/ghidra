@@ -1361,6 +1361,50 @@ GN_API int32_t gn_code_history_encode(int64_t address, uint8_t comment_type,
 GN_API int32_t gn_code_history_decode(const uint8_t *body, int32_t body_len,
                                       gn_code_history_fields *out);
 
+/* LS-5a M2 (DA163, first leg): the same row-body contract for the three
+ * DataType spine tables — ParentChild (LONG | LONG), Categories
+ * (STRING | LONG) and Archive IDs (STRING | STRING | BYTE | LONG |
+ * BOOLEAN). Offsets are relative to the body start; len == -1 means a
+ * null column. Struct layouts are natural-alignment: gn_dt_category_fields
+ * is 16 B (name pair@0/4, parent@8); gn_dt_archive_fields is 40 B
+ * (domain pair@0/4, name pair@8/12, type@16, pad[7], last_sync@24,
+ * dirty@32, pad[7]) — pinned by the Rust-side dt_fields_layout_is_pinned
+ * test. */
+typedef struct gn_dt_category_fields {
+    int32_t name_off, name_len;
+    int64_t parent;
+} gn_dt_category_fields;
+
+typedef struct gn_dt_archive_fields {
+    int32_t domain_off, domain_len;
+    int32_t name_off, name_len;
+    uint8_t type_b;
+    uint8_t pad0[7];
+    int64_t last_sync;
+    uint8_t dirty;
+    uint8_t pad1[7];
+} gn_dt_archive_fields;
+
+GN_API int32_t gn_dt_parent_encode(int64_t parent, int64_t child,
+                                   uint8_t *out, int32_t out_cap,
+                                   int32_t *out_used);
+GN_API int32_t gn_dt_parent_decode(const uint8_t *body, int32_t body_len,
+                                   int64_t *out_parent, int64_t *out_child);
+GN_API int32_t gn_dt_category_encode(const uint8_t *name, int32_t name_len,
+                                     int64_t parent,
+                                     uint8_t *out, int32_t out_cap,
+                                     int32_t *out_used);
+GN_API int32_t gn_dt_category_decode(const uint8_t *body, int32_t body_len,
+                                     gn_dt_category_fields *out);
+GN_API int32_t gn_dt_archive_encode(const uint8_t *domain, int32_t domain_len,
+                                    const uint8_t *name, int32_t name_len,
+                                    uint8_t type_b, int64_t last_sync,
+                                    uint8_t dirty,
+                                    uint8_t *out, int32_t out_cap,
+                                    int32_t *out_used);
+GN_API int32_t gn_dt_archive_decode(const uint8_t *body, int32_t body_len,
+                                    gn_dt_archive_fields *out);
+
 /* LS-2 code-M3-6 (DA126): stateless merged start rows over the Instructions
  * and Data tables plus the initialized projection of bm (0 = no memory
  * stream). Rows are key-sorted with kind ranks 0=instruction, 1=data,

@@ -119,6 +119,33 @@ pub struct GnCodeContextFields {
     pub pad: i32,
 }
 
+/// LS-5a M2: decoded `Category` body; `name_len == -1` is a null column.
+/// repr(C) layout (16 B): name pair@0/4, parent@8 (8-aligned).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtCategoryFields {
+    pub name_off: i32,
+    pub name_len: i32,
+    pub parent: i64,
+}
+
+/// LS-5a M2: decoded `ArchiveIDs` body; a blob `len == -1` is null.
+/// repr(C) layout (40 B): domain pair@0/4, name pair@8/12, type_b@16,
+/// pad0@17..23, last_sync@24 (8-aligned), dirty@32, pad1@33..39.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtArchiveFields {
+    pub domain_off: i32,
+    pub domain_len: i32,
+    pub name_off: i32,
+    pub name_len: i32,
+    pub type_b: u8,
+    pub pad0: [u8; 7],
+    pub last_sync: i64,
+    pub dirty: u8,
+    pub pad1: [u8; 7],
+}
+
 use super::code;
 use super::ffi_mem;
 use super::table::{self, Bounds, Direction};
@@ -2245,6 +2272,245 @@ pub extern "C" fn gn_code_history_decode(
     })
 }
 
+/* ==================== LS-5a M2 datatype codec ==================== */
+
+#[no_mangle]
+pub extern "C" fn gn_dt_parent_encode(
+    parent: i64,
+    child: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let n = match code::encode_parent(parent, child, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("ParentChild", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_parent_decode(
+    body: *const u8,
+    body_len: i32,
+    out_parent: *mut i64,
+    out_child: *mut i64,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let parent_out = match require_out(out_parent) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let child_out = match require_out(out_child) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let (parent, child) = match code::decode_parent(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("ParentChild", error),
+        };
+        unsafe {
+            *parent_out = parent;
+            *child_out = child;
+        }
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_category_encode(
+    name: *const u8,
+    name_len: i32,
+    parent: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::CategoryBody {
+            name: match blob_arg(name, name_len, "null category name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            parent,
+        };
+        let need = match code::category_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Category", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Category: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_category(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Category", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_category_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtCategoryFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_category(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Category", error),
+        };
+        let (name_off, name_len) = match blob_slice(src, fields.name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtCategoryFields {
+                name_off,
+                name_len,
+                parent: fields.parent,
+            };
+        }
+        GN_OK
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+#[no_mangle]
+pub extern "C" fn gn_dt_archive_encode(
+    domain: *const u8,
+    domain_len: i32,
+    name: *const u8,
+    name_len: i32,
+    type_b: u8,
+    last_sync: i64,
+    dirty: u8,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::ArchiveBody {
+            domain: match blob_arg(domain, domain_len, "null archive domain bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            name: match blob_arg(name, name_len, "null archive name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            type_b,
+            last_sync,
+            dirty: dirty != 0,
+        };
+        let need = match code::archive_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("ArchiveIDs", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code ArchiveIDs: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_archive(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("ArchiveIDs", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_archive_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtArchiveFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_archive(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("ArchiveIDs", error),
+        };
+        let (domain_off, domain_len) = match blob_slice(src, fields.domain) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (name_off, name_len) = match blob_slice(src, fields.name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtArchiveFields {
+                domain_off,
+                domain_len,
+                name_off,
+                name_len,
+                type_b: fields.type_b,
+                pad0: [0; 7],
+                last_sync: fields.last_sync,
+                dirty: u8::from(fields.dirty),
+                pad1: [0; 7],
+            };
+        }
+        GN_OK
+    })
+}
+
 /* ---- code-unit merge starts (LS-2 code-M3-6, DA126) ---- *
  *
  * Stateless page over the three start streams — Instructions table,
@@ -2482,6 +2748,30 @@ mod tests {
 
     /// The Java side allocates a fixed buffer and reads named offsets; pin
     /// the repr(C) layout so a field reorder fails here, not in Java.
+    // LS-5a M2 datatype fields, natural-alignment pinned:
+    //   GnDtCategoryFields: name_off i32@0, name_len i32@4, parent i64@8, size 16.
+    //   GnDtArchiveFields: domain_off i32@0, domain_len@4, name_off@8,
+    //     name_len@12, type_b u8@16, pad0@17..23, last_sync i64@24, dirty u8@32,
+    //     pad1@33..39, size 40.
+    #[test]
+    fn dt_fields_layout_is_pinned() {
+        use std::mem::{offset_of, size_of};
+        assert_eq!(size_of::<GnDtCategoryFields>(), 16);
+        assert_eq!(offset_of!(GnDtCategoryFields, name_off), 0);
+        assert_eq!(offset_of!(GnDtCategoryFields, name_len), 4);
+        assert_eq!(offset_of!(GnDtCategoryFields, parent), 8);
+        assert_eq!(size_of::<GnDtArchiveFields>(), 40);
+        assert_eq!(offset_of!(GnDtArchiveFields, domain_off), 0);
+        assert_eq!(offset_of!(GnDtArchiveFields, domain_len), 4);
+        assert_eq!(offset_of!(GnDtArchiveFields, name_off), 8);
+        assert_eq!(offset_of!(GnDtArchiveFields, name_len), 12);
+        assert_eq!(offset_of!(GnDtArchiveFields, type_b), 16);
+        assert_eq!(offset_of!(GnDtArchiveFields, pad0), 17);
+        assert_eq!(offset_of!(GnDtArchiveFields, last_sync), 24);
+        assert_eq!(offset_of!(GnDtArchiveFields, dirty), 32);
+        assert_eq!(offset_of!(GnDtArchiveFields, pad1), 33);
+    }
+
     #[test]
     fn history_fields_layout_is_pinned() {
         use std::mem::{offset_of, size_of};

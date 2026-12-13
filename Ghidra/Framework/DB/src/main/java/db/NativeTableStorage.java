@@ -431,6 +431,8 @@ final class NativeTableStorage implements TableStorage {
 	private final boolean recordViewEnabled;
 	/** LS-2 code-M3 kernel row codec, or null to keep the Java baseline. */
 	private final NativeCodeRowCodec rowCodec;
+	/** LS-5a M2 kernel row codec, or null to keep the Java baseline. */
+	private final NativeDataTypeRowCodec dtRowCodec;
 
 
 	private NativeTableStorage(Loader lib, Table owner, Schema schema, long tableHandle,
@@ -446,6 +448,11 @@ final class NativeTableStorage implements TableStorage {
 		if (rowCodec != null) {
 			Msg.debug(NativeTableStorage.class, "code-M3 native row codec ACTIVE table=" +
 				(owner == null ? "?" : owner.getName()) + " kind=" + rowCodec.kind());
+		}
+		this.dtRowCodec = NativeDataTypeRowCodec.forSchema(schema);
+		if (dtRowCodec != null) {
+			Msg.debug(NativeTableStorage.class, "datatype-M2 native row codec ACTIVE table=" +
+				(owner == null ? "?" : owner.getName()) + " kind=" + dtRowCodec.kind());
 		}
 	}
 
@@ -1217,7 +1224,14 @@ final class NativeTableStorage implements TableStorage {
 		MemorySegment in = MemorySegment.NULL;
 		if (bodyLength > 0) {
 			in = scratch.dataAtLeast(bodyLength);
-			if (rowCodec != null) {
+			if (dtRowCodec != null) {
+				int encoded = dtRowCodec.encode(lib, record, in, bodyLength);
+				if (encoded != bodyLength) {
+					throw new IOException("native row codec wrote " + encoded +
+						" bytes, schema says " + bodyLength);
+				}
+			}
+			else if (rowCodec != null) {
 				int encoded = rowCodec.encode(lib, record, in, bodyLength);
 				if (encoded != bodyLength) {
 					throw new IOException("native row codec wrote " + encoded +
@@ -1534,6 +1548,16 @@ final class NativeTableStorage implements TableStorage {
 	 */
 	private DBRecord decodeBody(long key, MemorySegment body, int offset, int length)
 			throws IOException {
+		if (dtRowCodec != null) {
+			// FFM downcalls reject heap segments; the window path carries one.
+			if (!body.isNative()) {
+				Scratch scratch = SCRATCH.get();
+				MemorySegment copy = scratch.dataAtLeast(length);
+				MemorySegment.copy(body, offset, copy, 0, length);
+				return dtRowCodec.decode(lib, key, copy, 0, length);
+			}
+			return dtRowCodec.decode(lib, key, body, offset, length);
+		}
 		if (rowCodec != null) {
 			// FFM downcalls reject heap segments; the window path carries one.
 			if (!body.isNative()) {
@@ -1727,6 +1751,13 @@ final class NativeTableStorage implements TableStorage {
 		/* LS-2b M2: the same row-body contract for Comment History. */
 		final MethodHandle codeHistoryEncodeH;
 		final MethodHandle codeHistoryDecodeH;
+		/* LS-5a M2: row-body contract for the three DataType spine tables. */
+		final MethodHandle dtParentEncodeH;
+		final MethodHandle dtParentDecodeH;
+		final MethodHandle dtCategoryEncodeH;
+		final MethodHandle dtCategoryDecodeH;
+		final MethodHandle dtArchiveEncodeH;
+		final MethodHandle dtArchiveDecodeH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -1823,6 +1854,18 @@ final class NativeTableStorage implements TableStorage {
 				FunctionDescriptor.of(i32, i64, u8, i32, i32, ptr, i32, ptr, i32, i64, ptr, i32,
 					ptr));
 			this.codeHistoryDecodeH = bind(lib, "gn_code_history_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtParentEncodeH = bind(lib, "gn_dt_parent_encode",
+				FunctionDescriptor.of(i32, i64, i64, ptr, i32, ptr));
+			this.dtParentDecodeH = bind(lib, "gn_dt_parent_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr, ptr));
+			this.dtCategoryEncodeH = bind(lib, "gn_dt_category_encode",
+				FunctionDescriptor.of(i32, ptr, i32, i64, ptr, i32, ptr));
+			this.dtCategoryDecodeH = bind(lib, "gn_dt_category_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtArchiveEncodeH = bind(lib, "gn_dt_archive_encode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, u8, i64, u8, ptr, i32, ptr));
+			this.dtArchiveDecodeH = bind(lib, "gn_dt_archive_decode",
 				FunctionDescriptor.of(i32, ptr, i32, ptr));
 		}
 
