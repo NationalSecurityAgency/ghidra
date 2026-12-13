@@ -155,6 +155,7 @@
 | DA155 | `LS-3` T2 Perfopt 第四刀：扫描改共享表句柄懒打开、删构造期 `prime()`，审计计数与行数不变（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA156 | `LS-3` T2 Perfopt 第五刀：field-key 事务零拷贝借用，六腿中位 +3.5% 达标 ≤+10%、默认续关（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA157 | `LS-5a` DataType 脊梁子片正式立项：片设计 + 契约 §10.3 落盘，M1 未开工（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
+| DA158 | 翻默认收口：两开关默认 true + 点查 Java BufferMgr 回退缺陷修复，六腿中位 0.0%（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 
 ## 编号空洞与预留
 

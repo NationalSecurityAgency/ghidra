@@ -32,7 +32,7 @@ import java.nio.charset.StandardCharsets;
  * <p>
  * Selection is per table and all-or-nothing: a schema that is not one of the
  * six exact shapes keeps the Java {@link DBRecordCodec}. The feature switch
- * defaults off, so the shell behaviour is unchanged unless enabled.
+ * defaults on (DA158), so the shell delegates to the kernel unless disabled.
  */
 final class NativeCodeRowCodec {
 
@@ -57,7 +57,7 @@ final class NativeCodeRowCodec {
 	}
 
 	static boolean isEnabled() {
-		return Boolean.parseBoolean(System.getProperty(ENABLED_PROP, "false").trim());
+		return Boolean.parseBoolean(System.getProperty(ENABLED_PROP, "true").trim());
 	}
 
 	/**

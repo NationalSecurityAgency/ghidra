@@ -61,7 +61,11 @@ function Invoke-Cycle([string]$Mode, [int]$Round) {
     if (Test-Path -LiteralPath $projectDir) { Remove-Item -LiteralPath $projectDir -Recurse -Force }
     [IO.Directory]::CreateDirectory($projectDir) | Out-Null
     $options = $baseOptions
-    if ($Mode -eq 'ON') { $options += '-Dghidra.db.nativeL2IndexRow.enabled=true' }
+    # DA158: both switches default on now; every leg must pin its switch
+    # explicitly or the OFF leg silently becomes ON.
+    $switchValue = if ($Mode -eq 'ON') { 'true' } else { 'false' }
+    $options += "-Dghidra.db.nativeL2IndexRow.enabled=$switchValue"
+    $options += "-Dghidra.db.nativeCodeRowCodec.enabled=$switchValue"
     $argsList = @(
         (Quote-Arg $projectDir), 'p', '-import', (Quote-Arg $Corpus),
         '-scriptPath', (Quote-Arg $scriptPath), '-postScript', 'IndexStreamCounters.java'
@@ -143,5 +147,5 @@ Write-Text (Join-Path $Evidence 'cycles.txt') (
     "corpus=$Corpus`nrounds=$Rounds`ndll_sha256=$dllHash`n" +
     (($rows | ForEach-Object { "CYCLE mode=$($_.Mode) round=$($_.Round) wallSeconds=$($_.WallSeconds) exit=$($_.Exit) $($_.Counters)" }) -join "`n") +
     "`n" + $verdict + "`n")
-Write-Text (Join-Path $Evidence 'command.txt') ("corpus=$Corpus`nROUNDS=$Rounds`nGHIDRA_JAVA_OPTIONS(OFF)=$($baseOptions -join ' ')`nGHIDRA_JAVA_OPTIONS(ON)=$((($baseOptions + '-Dghidra.db.nativeL2IndexRow.enabled=true') -join ' '))")
+Write-Text (Join-Path $Evidence 'command.txt') ("corpus=$Corpus`nROUNDS=$Rounds`nGHIDRA_JAVA_OPTIONS(OFF)=$(($baseOptions + '-Dghidra.db.nativeL2IndexRow.enabled=false' + '-Dghidra.db.nativeCodeRowCodec.enabled=false') -join ' ')`nGHIDRA_JAVA_OPTIONS(ON)=$(($baseOptions + '-Dghidra.db.nativeL2IndexRow.enabled=true' + '-Dghidra.db.nativeCodeRowCodec.enabled=true') -join ' ')")
 "evidence=$Evidence"

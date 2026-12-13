@@ -468,7 +468,9 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 4. 替换路径保留全表扫描改写语义（三方并列改列 `ProgramDataTypeManager.java:255-259`），内核不代行跨片改写。
 5. **版本表（`DataTypeManager`，key=4 StringField）单列**：由 `DBStringMap` 管理
    （`DataTypeManagerDB.java:98-102,477-519`）、非 adapter 直管，不沿长键行编解码路线；M1 只做
-   `DB Version`/`GHIDRA Version` 两条记录的读回对拍，进不进本片行编解码须在 M1 动工前回答并回填本条（片设计 §8 第 1 项）。
+   `DB Version`/`GHIDRA Version` 两条记录的读回对拍（DA158 回填：不进本片行编解码，
+   出片后另立；两键对拍须新写小 oracle——`TableDigest.java:70` 对 StringField 键调
+   `getLongValue()` 与 Rust 原始字节 hash 无法对齐，不得用逐表 digest 冒充对拍）。
 6. `getID` 宽容语义（`DataTypeManagerDB.java:2019-2027`，注释 `:2020-2022` 自认存疑）是否保留须在本片 M1 钉死，
    不得在内核侧默认沿用或默认收紧；BUILT_IN 种类 0 与 DEFAULT=0 的碰撞
    （`createKey(0, tableKey)=tableKey`，空表首键=0 即与 DEFAULT 重合）须在 M1 举证后裁定处置，不得留给 b 子片。

@@ -185,11 +185,15 @@ final class NativeRawKeyCursor implements AutoCloseable {
 			int schemaVersion) throws IOException {
 		Loader loader = load();
 		if (loader == null) {
-			throw new IOException("native raw-key cursor is unavailable (DLL, build-id or symbol missing)");
+			return 0;
 		}
 		long bmgrHandle = bmgr == null ? 0 : bmgr.getNativeHandle();
 		if (bmgrHandle == 0) {
-			throw new IOException("native raw-key cursor needs a native buffer manager");
+			// DA158: with the switch on by default a Java BufferMgr (no native
+			// handle) must degrade whole to the Java path, exactly like the
+			// write-maintenance and scan gates do; returning 0 is the
+			// caller's keep-the-Java-path signal, not a failure.
+			return 0;
 		}
 		try (Arena arena = Arena.ofConfined()) {
 			MemorySegment outTable = arena.allocate(ValueLayout.JAVA_LONG);

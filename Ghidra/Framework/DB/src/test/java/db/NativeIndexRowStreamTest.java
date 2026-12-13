@@ -107,12 +107,12 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		BufferMgr bufferMgr = dbh.getBufferMgr();
 		assertTrue("native BufferMgr expected but handle is 0; check the DLL build id",
 			bufferMgr.getNativeHandle() != 0);
-		System.clearProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
 	}
 
 	@After
 	public void tearDown() throws IOException {
-		System.clearProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
 		if (dbh != null) {
 			dbh.close();
 		}
@@ -1008,6 +1008,48 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		}
 		finally {
 			bigDbh.close();
+		}
+	}
+
+	/**
+	 * DA158: with the switch on by default the kernel row path must stay
+	 * inert under a Java BufferMgr (no native handle): point queries fall
+	 * back to the Java B-tree whole instead of failing the caller.
+	 */
+	@Test
+	public void testFindPrimaryKeysFallsBackOnJavaBufferMgr() throws IOException {
+		String savedNativeSwitch = System.getProperty(NATIVE_SWITCH);
+		String savedManagedSwitch = System.getProperty(NATIVE_MANAGED_SWITCH);
+		System.setProperty(NATIVE_SWITCH, "false");
+		System.setProperty(NATIVE_MANAGED_SWITCH, "false");
+		DBHandle javaDbh = null;
+		try {
+			javaDbh = new DBHandle(BUFFER_SIZE, CACHE_SIZE);
+			assertEquals(0L, javaDbh.getBufferMgr().getNativeHandle());
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+
+			long txId = javaDbh.startTransaction();
+			Table table = DBTestUtils.createLongKeyTable(javaDbh, "javapoint",
+				DBTestUtils.SINGLE_LONG, true, false);
+			long[] values = { 100L, 200L, 100L, 300L, 100L, 200L };
+			for (int i = 0; i < values.length; i++) {
+				DBRecord rec = table.getSchema().createRecord(1000L + i);
+				rec.setLongValue(0, values[i]);
+				table.putRecord(rec);
+			}
+			javaDbh.endTransaction(txId, true);
+
+			assertEquals(List.of(1000L, 1002L, 1004L),
+				primaryKeysWithKernel(table, new LongField(100L)));
+			assertEquals(3, table.findRecords(new LongField(100L), 0).length);
+		}
+		finally {
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "false");
+			if (javaDbh != null) {
+				javaDbh.close();
+			}
+			restore(NATIVE_SWITCH, savedNativeSwitch);
+			restore(NATIVE_MANAGED_SWITCH, savedManagedSwitch);
 		}
 	}
 

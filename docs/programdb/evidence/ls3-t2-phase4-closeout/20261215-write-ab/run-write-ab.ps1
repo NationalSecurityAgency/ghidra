@@ -49,7 +49,10 @@ for ($r = 1; $r -le $Rounds; $r++) {
         [IO.Directory]::CreateDirectory($projectDir) | Out-Null
 
         $options = $baseOptions
-        if ($mode -eq 'ON') { $options += '-Dghidra.db.nativeL2IndexRow.enabled=true' }
+        # DA158: both switches default on now; pin explicitly per leg.
+        $switchValue = if ($mode -eq 'ON') { 'true' } else { 'false' }
+        $options += "-Dghidra.db.nativeL2IndexRow.enabled=$switchValue"
+        $options += "-Dghidra.db.nativeCodeRowCodec.enabled=$switchValue"
         $argLine = @(
             ('"{0}"' -f $projectDir), 'p',
             '-import', ('"{0}"' -f $corpus),

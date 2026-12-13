@@ -46,8 +46,9 @@ import java.util.concurrent.atomic.AtomicLong;
 public class NativeIndexFieldIterator implements DBFieldIterator {
 
 	/**
-	 * Switch for the native index-row path. Off by default: with the switch off
-	 * every row comes from the Java B-tree and the database bytes never change.
+	 * Switch for the native index-row path. On by default (DA158): with the
+	 * switch off every row comes from the Java B-tree and the database bytes
+	 * never change.
 	 */
 	public static final String ENABLED_PROPERTY = "ghidra.db.nativeL2IndexRow.enabled";
 
@@ -70,7 +71,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	 * @return true when the native index-row path is switched on
 	 */
 	public static boolean isEnabled() {
-		return Boolean.getBoolean(ENABLED_PROPERTY);
+		return Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "true").trim());
 	}
 
 	public static long servedRows() {

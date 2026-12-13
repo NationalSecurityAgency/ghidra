@@ -1234,3 +1234,37 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 
 - M1 开工前须先回答片设计 §8 待勘定七项（版本表读路径口径、逐表 digest 差分对、拒绝删除承接面、位域与跨片引用同命中处置顺序、悬空 id 读路径兜底、BUILT_IN 首键碰撞举证、NativeCodeView 平面一致性复核）；其中版本表口径须回填契约 §10.3 第 5 条后方可开工 M1。
 - 本提交不改代码、不跑测试；`:SoftwareModeling:test` 与 `:DB:test` 基线数随 M1 动工前复跑钉死（片设计 §5 第 5 条）。
+
+---
+
+## DA158 翻默认收口：两开关默认 true + 点查 Java BufferMgr 回退缺陷修复，六腿中位 0.0%（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：已翻默认并收口。承 DA156（六腿 +3.48% 达标、默认续关须另立单）与 L2-PERF-RECORD §6.3 翻默认判据（DB 全量 + 写路径六腿复测仍 ≤+10% OFF + `NativeIndexRowStreamTest` 全绿，任一不满足即回退）。
+
+### 一、裁决与改动面（5 文件）
+
+- `NativeIndexFieldIterator.java:72-74`：`Boolean.getBoolean(ENABLED_PROPERTY)` → `Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "true").trim())`；注释改「On by default (DA158)」。
+- `NativeCodeRowCodec.java:59-61`：默认 `"false"` → `"true"`（同 `parseBoolean` 口径）；注释同步。
+- `NativeRawKeyCursor.java:186-196`（翻默认暴露的真缺陷）：`openTableHandle` 在 DLL 不可用或无 native handle 时由抛 `IOException` 改为返 0，与 `NativeFieldKeyTable.open`（:88-97）同构门控；`findPrimaryKeysNative`（`FieldIndexTable.java:152-168`）的 `handle==0 → 返 null` 既有分支自此可达，整条回退 Java。`open()`（全表扫描）保持抛错——它无「返 0=降级」调用方契约，扫描 wrapper 已在外层接住。
+- `NativeIndexRowStreamTest.java`：setUp/tearDown 由 `clearProperty` 改 `setProperty(false)`（防 OFF 基线腿被默认 true 污染）；新增 `testFindPrimaryKeysFallsBackOnJavaBufferMgr`（先红后绿：纯翻默认代码下 FAILED → 修复后 PASSED）。
+- 证据脚本同步：`run-write-ab.ps1`、`run-index-stream-cycle.ps1` 两腿显式钉开关（默认开后 OFF 腿靠不传参即失效，同病同治）。
+
+### 二、三项登记口径（翻默认前钉清）
+
+1. **turnaround 故意分歧**：DA145 同 JVM 交错实验的分歧已于 DA150/DA151 闭合为借出失败通路、并由 wrapper 消费期回退接住；翻默认后无新分歧面，六腿行数全等即据（见复测）。
+2. **`releaseNativeHandles()` 无调用点**：`FieldIndexTable.java:374` 仍仅定义。处置=不接 `DBHandle` 钩子（接钩子须补专门单测，另行排期）；现保障为 per-use root 键控 + 失败即弃，与既有 `nativeWriter` 守卫同型，翻默认不扩大该面（句柄仍在 root 变更/失败时退休）。
+3. **`nativeCodeRowCodec` 无独立写路径 A/B 数字**：维持 L2-PERF-RECORD §首既定口径「不单独记性能」；翻默认以六腿打包覆盖（六腿 ON 腿两开关同开，见复测 `maintenanceWrites=164844` 恒定），正面登记、不默默打包。
+
+### 三、复测数据（同口径：WinHelloCPP 导入+全分析、n=3 交错六腿，DLL sha256=`3418651b9aae95defdbae9967b73f1f65957e05a809c5d044c25fdac923b7707`，证据 `20261215-write-ab/legresults.txt`）
+
+- 墙钟：OFF 55.2/37.5/41.8s（中位 41.8s），ON 38.5/44.5/41.8s（中位 41.8s）；成对差 -16.7/+7.0/0.0s，**中位差 0.0s（0.0%）**，判据 ≤+10% OFF（阈值 46.0s）达标。与 DA156 的 +3.48% 同口径不可直接相减（DA158 轮 OFF 中位为本机器本轮分布），结论以本轮相对门限为准。
+- 正确性：六腿 exit=0、`scriptErrors=0`、`lockedBuffer=0`；Symbols 1674 / Label History 1881 行数六腿全等。ON 审计：`maintenanceWrites=164844` 恒定、`pointQueries=44026`、`servedRows=60679–62206`、`unsupportedIterators=7522`；OFF 审计全 0；ON 腿 `fallbackWarnings=0`。fnv 每腿不同系分析非确定，按既定口径以行数+多重集为准（DA156 同）。
+- DB 全量：565 tests（原 564 + 新增回归 1），failures=0 errors=0 skipped=61；`NativeIndexRowStreamTest` 34/34 全绿（原 33 + 新回归）、`NativeCodeRowCodecTest` 14 tests skipped=10 不变。
+- 翻默认前基线：纯翻默认两开关后 DB 全量曾 17 failed（16× `native raw-key cursor needs a native buffer manager` + 1× 一致性断言同源），即上文修复点所指缺陷；修复后归零。
+
+### 四、未决续存
+
+- ① `releaseNativeHandles()` 接 `DBHandle` close/reload 钩子（须补专门单测）——现保障为 root 键控退休，翻默认不扩大面。
+- ② `prime()` 本体保留（无生产调用点，若测试外无引用可另行单删）。
+- ③ LS-5a 七项勘定与 M1–M3 门控（DA157 后续，见本次回填：契约 §10.3 第 5 条已回填「不进本片行编解码」）。
+- ④ `run-l2-code-ab.ps1` 仍以 `nativeCode.enabled` 切 code 层（与本两开关正交，未动）。
