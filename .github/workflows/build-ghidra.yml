@@ -22,6 +22,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '${{ env.JDK_VER }}'
+          cache: gradle
 
       - name: Fetch Dependencies
         run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
