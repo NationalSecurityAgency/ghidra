@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -41,8 +41,8 @@ public class LzssCompressionHeader implements StructConverter {
 
 			int signature = reader.readNextInt();
 			int compressionType = reader.readNextInt();
-			return signature == LzssConstants.SIGNATURE_LZSS &&
-				compressionType == LzssConstants.SIGNATURE_COMPRESSION;
+			return signature == LzssConstants.SIGNATURE_COMPRESSION &&
+				compressionType == LzssConstants.SIGNATURE_LZSS;
 		}
 		catch (IOException e) {
 			return false;

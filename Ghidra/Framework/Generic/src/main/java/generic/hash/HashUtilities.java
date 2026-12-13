@@ -19,10 +19,10 @@ import java.io.*;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 
 import generic.random.SecureRandomFactory;
-import ghidra.util.NumericUtilities;
 
 public class HashUtilities {
 
@@ -134,7 +134,7 @@ public class HashUtilities {
 		while ((cnt = in.read(buf)) >= 0) {
 			messageDigest.update(buf, 0, cnt);
 		}
-		return NumericUtilities.convertBytesToString(messageDigest.digest());
+		return HexFormat.of().formatHex(messageDigest.digest());
 	}
 
 	/**
@@ -168,7 +168,7 @@ public class HashUtilities {
 				messageDigest.update(value.getBytes());
 			}
 		}
-		return NumericUtilities.convertBytesToString(messageDigest.digest());
+		return HexFormat.of().formatHex(messageDigest.digest());
 	}
 
 	/**
@@ -183,7 +183,7 @@ public class HashUtilities {
 	public static String getHash(String algorithm, byte[] values) {
 		MessageDigest messageDigest = getMessageDigest(algorithm);
 		messageDigest.update(values);
-		return NumericUtilities.convertBytesToString(messageDigest.digest());
+		return HexFormat.of().formatHex(messageDigest.digest());
 	}
 
 	private static MessageDigest getMessageDigest(String algorithm) {

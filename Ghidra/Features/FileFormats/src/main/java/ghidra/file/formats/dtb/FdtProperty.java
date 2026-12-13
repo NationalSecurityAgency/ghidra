@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -16,6 +16,7 @@
 package ghidra.file.formats.dtb;
 
 import java.io.IOException;
+import java.util.HexFormat;
 
 import ghidra.app.util.bin.BinaryReader;
 import ghidra.app.util.bin.StructConverter;
@@ -89,7 +90,7 @@ public class FdtProperty implements StructConverter {
 				return new String(data).trim();
 			}
 			else {
-				return NumericUtilities.convertBytesToString(data);
+				return HexFormat.of().formatHex(data);
 			}
 		}
 		return "<empty>";

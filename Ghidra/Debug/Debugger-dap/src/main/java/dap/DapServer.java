@@ -38,10 +38,10 @@ public class DapServer implements Runnable {
 	private ExecutorService sessionThreadPool = Executors.newCachedThreadPool();
 	private volatile boolean running = false;
 
-	public DapServer(DapPlugin plugin, DapDebugAdapter adapter) {
+	public DapServer(DapPlugin plugin, DapDebugAdapter adapter, InetAddress address) {
 		this.plugin = plugin;
 		this.adapter = adapter;
-		this.address = plugin.getInetAddress();
+		this.address = address;
 		this.port = plugin.getPort();
 	}
 

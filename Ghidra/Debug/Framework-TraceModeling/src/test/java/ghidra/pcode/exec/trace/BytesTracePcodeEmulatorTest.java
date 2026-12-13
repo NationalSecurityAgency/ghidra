@@ -21,6 +21,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.util.HexFormat;
 import java.util.List;
 
 import org.junit.Test;
@@ -47,7 +48,6 @@ import ghidra.trace.model.memory.*;
 import ghidra.trace.model.target.TraceObject.ConflictResolution;
 import ghidra.trace.model.target.path.KeyPath;
 import ghidra.trace.model.thread.TraceThread;
-import ghidra.util.NumericUtilities;
 
 @SuppressWarnings("javadoc")
 public class BytesTracePcodeEmulatorTest extends AbstractTracePcodeEmulatorTest {
@@ -535,7 +535,7 @@ public class BytesTracePcodeEmulatorTest extends AbstractTracePcodeEmulatorTest 
 
 				@PcodeUserop
 				public void hexdump(byte[] in) {
-					dumped.append(NumericUtilities.convertBytesToString(in));
+					dumped.append(HexFormat.of().formatHex(in));
 				}
 			};
 			TraceThread thread = initTrace(tb, """
@@ -583,7 +583,7 @@ public class BytesTracePcodeEmulatorTest extends AbstractTracePcodeEmulatorTest 
 
 				@PcodeUserop
 				public void hexdump(byte[] in) {
-					dumped.append(NumericUtilities.convertBytesToString(in));
+					dumped.append(HexFormat.of().formatHex(in));
 				}
 			};
 			TraceThread thread = initTrace(tb, """

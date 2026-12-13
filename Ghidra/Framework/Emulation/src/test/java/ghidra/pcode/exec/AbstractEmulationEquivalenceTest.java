@@ -36,7 +36,6 @@ import ghidra.program.model.address.*;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 import ghidra.util.classfinder.ClassSearcher;
 import ghidra.util.exception.MultipleCauses;
 import ghidra.util.task.ConsoleTaskMonitor;
@@ -96,7 +95,7 @@ public class AbstractEmulationEquivalenceTest extends AbstractGenericTest {
 			@Override
 			public void setChunk(long offset, int size, byte[] val) {
 				/*Msg.info(this, "Old set ram[0x%x]:%d = %s".formatted(offset, size,
-					NumericUtilities.convertBytesToString(val)));*/
+					HexFormat.of().formatHex(val)));*/
 				super.setChunk(offset, size, val);
 			}
 		});
@@ -160,7 +159,7 @@ public class AbstractEmulationEquivalenceTest extends AbstractGenericTest {
 					return;
 				}
 				Msg.info(this, "New set ram[0x%x]:%d = %s".formatted(address.getOffset(), length,
-					NumericUtilities.convertBytesToString(v)));
+					HexFormat.of().formatHex(v)));
 			};
 		};
 		PcodeEmulator emu = new PcodeEmulator(language/*, cb*/) {

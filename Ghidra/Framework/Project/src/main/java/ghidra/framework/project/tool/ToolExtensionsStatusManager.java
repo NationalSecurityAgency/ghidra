@@ -190,8 +190,8 @@ class ToolExtensionsStatusManager {
 
 	private static void setExtensionName(Element element, String name) {
 		if (XmlUtilities.hasInvalidXMLCharacters(name)) {
-			element.setAttribute(XML_ATTR_EXTENSION_NAME_ENCODED, NumericUtilities
-					.convertBytesToString(name.getBytes(StandardCharsets.UTF_8)));
+			element.setAttribute(XML_ATTR_EXTENSION_NAME_ENCODED,
+				HexFormat.of().formatHex(name.getBytes(StandardCharsets.UTF_8)));
 		}
 		else {
 			element.setAttribute(XML_ATTR_EXTENSION_NAME, name);

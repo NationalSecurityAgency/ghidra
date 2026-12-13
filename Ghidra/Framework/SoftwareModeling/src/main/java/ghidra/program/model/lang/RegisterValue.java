@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -15,11 +15,11 @@
  */
 package ghidra.program.model.lang;
 
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.AssertException;
 
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.HexFormat;
 
 /**
  * Class for representing register values that keep track of which bits are actually set.  
@@ -362,8 +362,8 @@ public class RegisterValue {
 	@Override
 	public String toString() {
 		int len = bytes.length / 2;
-		String maskStr = NumericUtilities.convertBytesToString(bytes, 0, len, "");
-		String valStr = NumericUtilities.convertBytesToString(bytes, len, len, "");
+		String maskStr = HexFormat.of().formatHex(bytes, 0, len);
+		String valStr = HexFormat.of().formatHex(bytes, len, 2 * len);
 		return "RegisterValue(" + register.getName() + "): mask=0x" + maskStr + " value=0x" +
 			valStr;
 	}

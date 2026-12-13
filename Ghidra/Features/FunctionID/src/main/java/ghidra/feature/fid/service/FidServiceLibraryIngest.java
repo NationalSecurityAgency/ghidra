@@ -56,7 +56,8 @@ class FidServiceLibraryIngest {
 	private Map<FunctionRecord, Set<ChildSymbol>> unresolvedSymbols = new HashMap<>();
 	private TreeSet<Long> globalUniqueFunction = new TreeSet<>();
 	private FidPopulateResult result = null;
-	private TreeMap<String, FidPopulateResult.Count> childHistogram = new TreeMap<>(); // Counts of child references to function symbols
+	// Counts of child references to function symbols
+	private TreeMap<String, FidPopulateResult.Count> childHistogram = new TreeMap<>();
 
 	private static class FunctionRow {
 		public FunctionRecord functionRecord;
@@ -68,7 +69,9 @@ class FidServiceLibraryIngest {
 		public ArrayList<ChildRow> children;
 
 		/**
-		 * Creates the template for a function record in the database, but doesn't actually create the record
+		 * Creates the template for a function record in the database, but doesn't actually create 
+		 * the record
+		 * 
 		 * @param domainFile the domain file of the program
 		 * @param function the function
 		 * @param name the name
@@ -95,8 +98,10 @@ class FidServiceLibraryIngest {
 		 * We want a FunctionRecord to be unique up to
 		 *   1) The full hash and specific hash of the function
 		 *   2) The symbol name
-		 *   3) The full hash of any children of the function (or the symbol name if hash not available)
+		 *   3) The full hash of any children of the function (or the symbol name if hash not 
+		 *      available)
 		 * Produce a 64-bit hash incorporating this information
+		 * 
 		 * @return the hash
 		 */
 		public long generateHash() {
@@ -198,8 +203,9 @@ class FidServiceLibraryIngest {
 	}
 
 	/**
-	 * Mark a set of function symbols as "very common" so a match relationship won't be generated with
-	 * functions that call it.
+	 * Mark a set of function symbols as "very common" so a match relationship won't be generated 
+	 * with functions that call it.
+	 * 
 	 * @param symbols is a list of the symbol names to mark
 	 */
 	public void markCommonChildReferences(List<String> symbols) {
@@ -310,8 +316,10 @@ class FidServiceLibraryIngest {
 						addUnresolvedSymbol(functionRecord, childRow.symbolName, null);
 					}
 				}
-				else if (childRow.toRow.functionRecord == null) { // This child was removed locally as a duplicate
-					// We need to convert this to unresolved symbol, but in this case we know the hash
+				// This child was removed locally as a duplicate
+				else if (childRow.toRow.functionRecord == null) {
+					// We need to convert this to unresolved symbol, but in this case we know the 
+					// hash
 					addUnresolvedSymbol(functionRecord, childRow.toRow.name,
 						childRow.toRow.hashQuad);
 				}
@@ -400,6 +408,7 @@ class FidServiceLibraryIngest {
 
 	/**
 	 * Collects the child relations of a function in a ChildRow array.
+	 * 
 	 * @param function the function
 	 * @param hasher the FID hasher
 	 * @param recordMap the map of functions to function rows
@@ -468,6 +477,7 @@ class FidServiceLibraryIngest {
 
 	/**
 	 * Adds an unresolved symbol (for resolution later).
+	 * 
 	 * @param functionRecord the function record
 	 * @param symbol is the symbol name
 	 */
@@ -485,7 +495,9 @@ class FidServiceLibraryIngest {
 	}
 
 	/**
-	 * Resolves the remembered unresolved symbols, now that we have all the library's symbols created.
+	 * Resolves the remembered unresolved symbols, now that we have all the library's symbols 
+	 * created.
+	 * 
 	 * @throws CancelledException if the user cancels
 	 */
 	private void resolveNamedRelations() throws CancelledException {
@@ -520,6 +532,7 @@ class FidServiceLibraryIngest {
 
 	/**
 	 * Looks for a terminating flow within a function body, returning whether it was found.
+	 * 
 	 * @param function the function
 	 * @param monitor a task monitor
 	 * @return if a terminating flow was found in the function body
@@ -548,7 +561,9 @@ class FidServiceLibraryIngest {
 	/**
 	 * Tries to resolve an ambiguous named relation.  If not too many hashes are found, it will
 	 * add them all, because presence of one is a high indicator of match.  If too many are found,
-	 * the significance drops and none of the hashes are added (so a potential result isn't diluted).
+	 * the significance drops and none of the hashes are added (so a potential result isn't 
+	 * diluted).
+	 * 
 	 * @param libraryRecord the library to link against
 	 * @param functionRecord the function record
 	 * @param symbol the symbol to seek
@@ -594,6 +609,7 @@ class FidServiceLibraryIngest {
 
 	/**
 	 * Returns whether a function is external.
+	 * 
 	 * @param function the function
 	 * @return whether the function is external
 	 */

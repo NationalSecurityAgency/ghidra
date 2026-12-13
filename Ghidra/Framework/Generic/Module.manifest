@@ -1,7 +1,7 @@
 MODULE FILE INFO: lib/commons-compress-1.27.1.jar 293d80f54b536b74095dcd7ea3cf0a29bbfc3402519281332495f4420d370d16 Apache License 2.0
 MODULE FILE INFO: lib/commons-codec-1.18.0.jar ba005f304cef92a3dede24a38ad5ac9b8afccf0d8f75839d6c1338634cf7f6e4 Apache License 2.0
-MODULE FILE INFO: lib/guava-32.1.3-jre.jar 6d4e2b5a118aab62e6e5e29d185a0224eed82c85c40ac3d33cf04a270c3b3744 Apache License 2.0
-MODULE FILE INFO: lib/failureaccess-1.0.1.jar a171ee4c734dd2da837e4b16be9df4661afab72a41adaf31eb84dfdaf936ca26 Apache License 2.0
+MODULE FILE INFO: lib/guava-33.8.0-jre.jar 97b79ec3f2c0a6313a0c2df51ce1abdf8907e6531803467b81efcaaf99b35161 Apache License 2.0
+MODULE FILE INFO: lib/failureaccess-1.0.3.jar cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb Apache License 2.0
 MODULE FILE INFO: lib/jdom2-2.0.6.1.jar 0b20f45e3a0fd8f0d12cdc5316b06776e902b1365db00118876f9175c60f302c JDOM License
 MODULE FILE INFO: lib/log4j-api-2.26.1.jar f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822 Apache License 2.0
 MODULE FILE INFO: lib/log4j-core-2.26.1.jar 2ec8c3bf5a6d7c89be8620116a2fc973f7dda1ad0261ad393c4d4726edfd3dcb Apache License 2.0

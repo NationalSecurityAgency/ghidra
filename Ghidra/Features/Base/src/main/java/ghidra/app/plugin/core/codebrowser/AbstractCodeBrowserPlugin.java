@@ -855,7 +855,7 @@ public abstract class AbstractCodeBrowserPlugin<P extends CodeViewerProvider> ex
 
 	@Override
 	public ListingModel getListingModel() {
-		return connectedProvider.getListingPanel().getListingModel().copy();
+		return connectedProvider.getListingPanel().getListingModel();
 	}
 
 	@Override

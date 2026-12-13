@@ -394,30 +394,35 @@ public class BundleHost {
 		if (!FileUtilities.mkdirs(cacheDir)) {
 			throw new IOException("Failed to make cache directory: " + cacheDir);
 		}
-		return cacheDir.getAbsolutePath();
+		// Felix rejects bundle data files whose canonical path does not start with the canonical
+		// path of their data directory.  When file system redirection is in effect (e.g., Windows
+		// MSIX package virtualization of %APPDATA%), the canonical path of an existing directory
+		// can differ from that of a not-yet-existing file beneath it.  Passing the canonical path
+		// to Felix keeps both paths in the same namespace.
+		return cacheDir.getCanonicalPath();
 	}
 
 	private void createAndConfigureFramework() throws IOException {
-		Properties config = new Properties();
+		Map<String, String> config = new HashMap<>();
 
 		// allow multiple bundles w/ the same symbolic name -- location can distinguish
-		config.setProperty(Constants.FRAMEWORK_BSNVERSION, Constants.FRAMEWORK_BSNVERSION_MULTIPLE);
+		config.put(Constants.FRAMEWORK_BSNVERSION, Constants.FRAMEWORK_BSNVERSION_MULTIPLE);
 
 		// use the default, inferred from environment
-		// config.setProperty(Constants.FRAMEWORK_SYSTEMCAPABILITIES,
+		// config.put(Constants.FRAMEWORK_SYSTEMCAPABILITIES,
 		// 				      "osgi.ee; osgi.ee=\"JavaSE\";version:List=\"...\"");
 
 		// compute and add everything in the class path.  extra packages have lower precedence than 
 		// imports, so an Import-Package / @importpackage will override the "living off the land" 
 		// default
-		config.setProperty(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA, buildExtraSystemPackages());
+		config.put(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA, buildExtraSystemPackages());
 
 		// only clean on first startup, o/w keep our storage around
-		config.setProperty(Constants.FRAMEWORK_STORAGE_CLEAN,
+		config.put(Constants.FRAMEWORK_STORAGE_CLEAN,
 			Constants.FRAMEWORK_STORAGE_CLEAN_ONFIRSTINIT);
 
 		// setup the cache path
-		config.setProperty(Constants.FRAMEWORK_STORAGE, makeCacheDir());
+		config.put(Constants.FRAMEWORK_STORAGE, makeCacheDir());
 
 		config.put(FelixConstants.LOG_LEVEL_PROP, "1");
 		if (STDERR_DEBUGGING) {
@@ -903,7 +908,7 @@ public class BundleHost {
 				bundle = createGhidraBundle(this, bundleFile, isEnabled, isSystem);
 				newBundles.add(bundle);
 			}
-			if (bundle != null && isActive) {
+			if (bundle != null && isEnabled && isActive) {
 				bundlesToActivate.add(bundle);
 			}
 		}

@@ -45,8 +45,6 @@ public class GoBuildInfo implements ElfInfoItem {
 	public static final String ELF_SECTION_NAME = ".go.buildinfo";
 	public static final String MACHO_SECTION_NAME = "go_buildinfo";
 
-	public static final String FALLBACK_GOVER_OPTION = "Go version fallback";
-
 	// Defined in Go's src/debug/buildinfo/buildinfo.go
 	// NOTE: ISO_8859_1 charset is required to not mangle the \u00ff when converting to bytes
 	private static final byte[] GO_BUILDINF_MAGIC =
@@ -71,6 +69,9 @@ public class GoBuildInfo implements ElfInfoItem {
 		"x86_32", "386");
 
 	private static final Set<String> GOLANG_DUALENDIAN_ARCH = Set.of("mips", "mips64", "ppc64");
+
+	public static final GoBuildInfo DUMMY =
+		new GoBuildInfo(-1, null, "", null, GoModuleInfo.DUMMY, List.of(), List.of(), null);
 
 	/**
 	 * Reads a GoBuildInfo ".go.buildinfo" section from the specified Program, if present.
@@ -185,21 +186,6 @@ public class GoBuildInfo implements ElfInfoItem {
 		return readStringInfo(reader, startOffset, inlineStr, program, pointerSize, struct);
 	}
 
-	public static void setFallbackVersion(Program program, String fallbackGoVerStr) {
-		program.getOptions(Program.PROGRAM_INFO).setString(FALLBACK_GOVER_OPTION, fallbackGoVerStr);
-	}
-
-	public static GoBuildInfo fromFallbackInfo(Program program) {
-		String fallbackGoVerStr =
-			program.getOptions(Program.PROGRAM_INFO).getString(FALLBACK_GOVER_OPTION, "");
-		if (fallbackGoVerStr.isEmpty() || GoVer.parse(fallbackGoVerStr).isInvalid()) {
-			return null;
-		}
-		return new GoBuildInfo(program.getDefaultPointerSize(),
-			program.getMemory().isBigEndian() ? Endian.BIG : Endian.LITTLE, fallbackGoVerStr,
-			"unknown path", null, List.of(), List.of(), null);
-	}
-
 	private final int pointerSize;
 	private final Endian endian;
 	private final String version;	// Go compiler version 
@@ -220,6 +206,11 @@ public class GoBuildInfo implements ElfInfoItem {
 		this.dependencies = dependencies;
 		this.buildSettings = buildSettings;
 		this.struct = struct;
+	}
+
+	public GoBuildInfo cloneWithInfo(int newPtrSize, Endian newEndian, String newVersion) {
+		return new GoBuildInfo(newPtrSize, newEndian, newVersion, getPath(), getModuleInfo(),
+			getDependencies(), getBuildSettings(), getStruct());
 	}
 
 	public int getPointerSize() {
@@ -366,6 +357,10 @@ public class GoBuildInfo implements ElfInfoItem {
 			props.setString("Golang build[" + buildSetting.key().replaceAll("\\.", "_") + "]",
 				buildSetting.value());
 		}
+	}
+
+	public StructureDataType getStruct() {
+		return struct;
 	}
 
 	StructureDataType toStructure(DataTypeManager dtm) {

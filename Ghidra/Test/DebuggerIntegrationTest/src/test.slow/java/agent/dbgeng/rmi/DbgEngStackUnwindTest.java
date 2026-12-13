@@ -582,7 +582,7 @@ public class DbgEngStackUnwindTest extends AbstractDbgEngTraceRmiTest {
 				// HACK to avoid 16-bit CALL.... TODO: Why does this happen?
 				if (ins.length >= 2 && ins[0] == (byte) 0x66 && ins[1] == (byte) 0xe8) {
 					Msg.error(DbgEngStackUnwindTest.class,
-						"Filtered 16-bit call " + NumericUtilities.convertBytesToString(ins));
+						"Filtered 16-bit call " + HexFormat.of().formatHex(ins));
 					continue;
 				}
 				return new Selection(res.getInstruction().fillMask(), res.getContext());

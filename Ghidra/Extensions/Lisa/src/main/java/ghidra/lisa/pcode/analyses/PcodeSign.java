@@ -7,6 +7,7 @@ import java.math.BigInteger;
 
 import ghidra.lisa.pcode.locations.PcodeLocation;
 import ghidra.lisa.pcode.statements.PcodeBinaryOperator;
+import ghidra.lisa.pcode.statements.PcodeUnaryOperator;
 import ghidra.program.model.lang.RegisterValue;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.util.Msg;
@@ -14,7 +15,7 @@ import it.unive.lisa.analysis.*;
 import it.unive.lisa.analysis.lattices.Satisfiability;
 import it.unive.lisa.analysis.nonrelational.value.BaseNonRelationalValueDomain;
 import it.unive.lisa.analysis.nonrelational.value.ValueEnvironment;
-import it.unive.lisa.program.cfg.ProgramPoint;
+import it.unive.lisa.program.cfg.*;
 import it.unive.lisa.symbolic.value.*;
 import it.unive.lisa.symbolic.value.operator.binary.*;
 import it.unive.lisa.symbolic.value.operator.ternary.TernaryOperator;
@@ -31,6 +32,15 @@ import it.unive.lisa.util.representation.StructuredRepresentation;
  * operations are handled by {@link BaseLattice} in {@link BaseLattice#lub},
  * {@link BaseLattice#widening} and {@link BaseLattice#lessOrEqual} methods,
  * respectively.
+ * <p>
+ * This domain tracks integers only. All floating-point pcode operations, including
+ * conversions and comparisons, evaluate to top for non-bottom operands; floating-point
+ * conditions have unknown satisfiability and do not refine environments. LiSA's
+ * evaluation visitor propagates bottom before invoking the transfer functions.
+ * Constants are classified as raw integer values: zero means integer zero, not a
+ * decoded floating-point zero. No floating-point bit patterns are decoded here.
+ * Recognition uses available pcode operator and location metadata, not inferred
+ * provenance of identifiers. Ordinary boolean branch tests still refine their flags.
  * 
  * <p>
  * Modified to handle pcode from original source written by:
@@ -47,6 +57,83 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 	public static final PcodeSign BOTTOM = new PcodeSign((byte) 1);
 
 	private final byte sign;
+
+	private static boolean isFloatingPoint(ProgramPoint pp) {
+		// FP comparisons use generic LiSA operators; the generating point retains the opcode.
+		return pp != null && pp.getLocation() instanceof PcodeLocation location &&
+			isFloatingPoint(location.op);
+	}
+
+	private static boolean isFloatingPoint(PcodeOp op) {
+		if (op == null) {
+			return false;
+		}
+		// PcodeOp's conversion/rounding mnemonics omit the FLOAT_ prefix.
+		return op.getMnemonic().startsWith("FLOAT_") ||
+			switch (op.getOpcode()) {
+				case PcodeOp.FLOAT_INT2FLOAT, PcodeOp.FLOAT_FLOAT2FLOAT,
+						PcodeOp.FLOAT_TRUNC, PcodeOp.FLOAT_CEIL, PcodeOp.FLOAT_FLOOR,
+						PcodeOp.FLOAT_ROUND -> true;
+				default -> false;
+			};
+	}
+
+	private static boolean isFloatingPoint(BinaryOperator operator, ProgramPoint pp) {
+		return isFloatingPoint(pp) || operator instanceof PcodeBinaryOperator pcode &&
+			isFloatingPoint(pcode.getOp());
+	}
+
+	private static ProgramPoint expressionPoint(ValueExpression expression, ProgramPoint pp) {
+		if (isFloatingPoint(pp) ||
+			!(expression.getCodeLocation() instanceof PcodeLocation location) ||
+			!isFloatingPoint(location.op)) {
+			return pp;
+		}
+		// Keep symbolic FP provenance when a condition is queried at a later branch point.
+		return new ProgramPoint() {
+			@Override
+			public CFG getCFG() {
+				return pp == null ? null : pp.getCFG();
+			}
+
+			@Override
+			public CodeLocation getLocation() {
+				return location;
+			}
+		};
+	}
+
+	private static final class SignEvaluationVisitor
+			extends BaseNonRelationalValueDomain.EvaluationVisitor<PcodeSign> {
+
+		private SignEvaluationVisitor(PcodeSign singleton) {
+			super(singleton);
+		}
+
+		private Object[] expressionParams(ValueExpression expression, Object[] params) {
+			ProgramPoint original = (ProgramPoint) params[1];
+			ProgramPoint point = expressionPoint(expression, original);
+			if (point == original) {
+				return params;
+			}
+			// Child nodes and siblings share params: never overwrite their program point.
+			Object[] adapted = params.clone();
+			adapted[1] = point;
+			return adapted;
+		}
+
+		@Override
+		public PcodeSign visit(UnaryExpression expression, PcodeSign arg, Object... params)
+				throws SemanticException {
+			return super.visit(expression, arg, expressionParams(expression, params));
+		}
+
+		@Override
+		public PcodeSign visit(BinaryExpression expression, PcodeSign left, PcodeSign right,
+				Object... params) throws SemanticException {
+			return super.visit(expression, left, right, expressionParams(expression, params));
+		}
+	}
 
 	/**
 	 * Builds the sign abstract domain, representing the top of the sign
@@ -141,17 +228,53 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 	}
 
 	@Override
+	public PcodeSign eval(
+			ValueExpression expression,
+			ValueEnvironment<PcodeSign> environment,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		return expression.accept(new SignEvaluationVisitor(this), environment, pp, oracle);
+	}
+
+	@Override
+	public Satisfiability satisfies(
+			ValueExpression expression,
+			ValueEnvironment<PcodeSign> environment,
+			ProgramPoint pp,
+			SemanticOracle oracle)
+			throws SemanticException {
+		return PcodeNonRelationalValueDomain.super.satisfies(expression, environment,
+			expressionPoint(expression, pp), oracle);
+	}
+
+	@Override
+	public ValueEnvironment<PcodeSign> assume(
+			ValueEnvironment<PcodeSign> environment,
+			ValueExpression expression,
+			ProgramPoint src,
+			ProgramPoint dest,
+			SemanticOracle oracle)
+			throws SemanticException {
+		return PcodeNonRelationalValueDomain.super.assume(environment, expression,
+			expressionPoint(expression, src), dest, oracle);
+	}
+
+	@Override
 	public PcodeSign evalUnaryExpression(
 			UnaryOperator operator,
 			PcodeSign arg,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
+		if (isFloatingPoint(pp) || operator instanceof PcodeUnaryOperator pcode &&
+			isFloatingPoint(pcode.getOp())) {
+			return top();
+		}
 		PcodeLocation ploc = (PcodeLocation) pp.getLocation();
 		PcodeOp op = ploc.op;
 		int opcode = op.getOpcode();
 
-		if (opcode == PcodeOp.INT_NEGATE || opcode == PcodeOp.INT_2COMP ||
-			opcode == PcodeOp.FLOAT_NEG) {
+		if (opcode == PcodeOp.INT_2COMP) {
 			if (arg.isPositive()) {
 				return NEG;
 			}
@@ -162,8 +285,12 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 				return ZERO;
 			}
 		}
-		if (opcode == PcodeOp.FLOAT_ABS) {
-			return POS;
+		if (opcode == PcodeOp.INT_NEGATE) {
+			// INT_NEGATE is bitwise NOT: ~x = -x - 1
+			if (arg.isPositive() || arg.isZero()) {
+				return NEG;
+			}
+			return top();  // ~NEG is >= 0, could be zero or positive
 		}
 		return arg;
 	}
@@ -175,11 +302,14 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 			PcodeSign right,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
+		if (isFloatingPoint(operator, pp)) {
+			return top();
+		}
 		PcodeLocation ploc = (PcodeLocation) pp.getLocation();
 		PcodeOp op = ploc.op;
 		int opcode = op.getOpcode();
 
-		if (opcode == PcodeOp.INT_ADD || opcode == PcodeOp.FLOAT_ADD) {
+		if (opcode == PcodeOp.INT_ADD) {
 			if (left.isZero()) {
 				return right;
 			}
@@ -191,8 +321,10 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 			}
 			return top();
 		}
-		if (opcode == PcodeOp.INT_SUB || opcode == PcodeOp.FLOAT_SUB ||
-			opcode == PcodeOp.INT_XOR) {
+		if (opcode == PcodeOp.INT_SUB) {
+			if (left.isTop() || right.isTop()) {
+				return top();
+			}
 			if (left.isZero()) {
 				return right.opposite();
 			}
@@ -204,31 +336,23 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 			}
 			return left;
 		}
-		else if (opcode == PcodeOp.INT_SDIV || opcode == PcodeOp.FLOAT_DIV) {
+		else if (opcode == PcodeOp.INT_SDIV) {
 			if (right.isZero()) {
 				return bottom();
 			}
 			else if (left.isZero()) {
 				return ZERO;
 			}
-			else if (left.equals(right)) {
-				// top/top = top
-				// +/+ = +
-				// -/- = +
-				return left.isTop() ? left : POS;
-			}
-			else if (!left.isTop() && left.equals(right.opposite())) {
-				// +/- = -
-				// -/+ = -
-				return NEG;
-			}
-			else {
-				return top();
-			}
+			// Integer division can truncate a nonzero numerator to zero. This flat domain
+			// has no nonnegative or nonpositive element to join zero with either sign.
+			return top();
 		}
-		else if (opcode == PcodeOp.INT_MULT || opcode == PcodeOp.FLOAT_MULT) {
+		else if (opcode == PcodeOp.INT_MULT) {
 			if (left.isZero() || right.isZero()) {
 				return ZERO;
+			}
+			else if (left.isTop() || right.isTop()) {
+				return top();
 			}
 			else if (left.equals(right)) {
 				return POS;
@@ -241,32 +365,48 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 			if (left.isZero() || right.isZero()) {
 				return ZERO;
 			}
-			else if (left.equals(POS) || right.equals(POS)) {
-				return POS;
+			else if (left.isNegative() && right.isNegative()) {
+				return NEG;  // both sign bits set;
 			}
 			else {
-				return NEG;
+				return top();  // result >= 0 but may be zero
 			}
 		}
 		else if (opcode == PcodeOp.INT_OR) {
-			if (left.isZero() && right.isZero()) {
+			if (left.isNegative() || right.isNegative()) {
+				return NEG;  // sign bit set
+			}
+			else if (left.isZero() && right.isZero()) {
 				return ZERO;
 			}
-			else if (left.equals(NEG) || right.equals(NEG)) {
-				return NEG;
+			else if ((left.isPositive() || left.isZero()) &&
+				(right.isPositive() || right.isZero())) {
+				return POS;
 			}
 			else {
-				return POS;
+				return top();
 			}
 		}
 		else if (opcode == PcodeOp.INT_XOR) {
-			if (left.equals(right)) {
-				return POS;
+			if (left.isZero()) {
+				return right;
 			}
-			return NEG;
+			else if (right.isZero()) {
+				return left;
+			}
+			else if ((left.isPositive() && right.isNegative()) ||
+				(left.isNegative() && right.isPositive())) {
+				return NEG;  //exactly one sign bit set
+			}
+			else {
+				return top();  // same sign: result >= 0, may be zero
+			}
 		}
 		else {
-			return left;
+			// Unmodeled binary opcodes conservatively yield TOP, including INT_DIV,
+			// INT_REM/INT_SREM, shifts, carry/borrow flags, and boolean operations.
+			// Comparison values also yield TOP here; satisfiability is handled separately.
+			return top();
 		}
 	}
 
@@ -356,6 +496,9 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 			PcodeSign right,
 			ProgramPoint pp,
 			SemanticOracle oracle) {
+		if (isFloatingPoint(operator, pp)) {
+			return Satisfiability.UNKNOWN;
+		}
 		if (left.isTop() || right.isTop()) {
 			return Satisfiability.UNKNOWN;
 		}
@@ -446,6 +589,9 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 			ProgramPoint dest,
 			SemanticOracle oracle)
 			throws SemanticException {
+		if (isFloatingPoint(operator, src)) {
+			return environment;
+		}
 		Identifier id;
 		PcodeSign eval;
 		boolean rightIsExpr;
@@ -509,10 +655,8 @@ public class PcodeSign implements PcodeNonRelationalValueDomain<PcodeSign> {
 		if (rv != null) {
 			BigInteger val = rv.getUnsignedValue();
 			if (val != null) {
-				if (val.longValue() == 0L) {
-					return new PcodeSign();
-				}
-				return new PcodeSign((byte) (val.longValue() > 0 ? 1 : -1));
+				long lval = val.longValue();
+				return lval == 0 ? ZERO : (lval > 0 ? POS : NEG);
 			}
 		}
 		return top();

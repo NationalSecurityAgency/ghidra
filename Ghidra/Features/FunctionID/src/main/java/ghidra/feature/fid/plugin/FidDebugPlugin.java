@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -159,7 +159,8 @@ public class FidDebugPlugin extends ProgramPlugin implements ChangeListener {
 						"Create Read-only Database" },
 					null, MENU_GROUP_2, MenuData.NO_MNEMONIC, "1"));
 		createRawFileAction.setDescription(
-			"Creates a raw read-only database suitable for distribution in the installation directory");
+			"Creates a raw read-only database suitable for distribution in the installation " +
+				"directory");
 		createRawFileAction
 				.setHelpLocation(new HelpLocation(FidPlugin.FID_HELP, "FunctionIDDebug"));
 
@@ -288,6 +289,7 @@ public class FidDebugPlugin extends ProgramPlugin implements ChangeListener {
 
 	/**
 	 * Method to ask a user to select from an array of choices (copied from GhidraScript).
+	 * 
 	 * @param title popup window title
 	 * @param message message to display during choice
 	 * @param choices array of choices for the users

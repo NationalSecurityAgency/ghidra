@@ -235,15 +235,41 @@ class DefaultMemoryMapper(object):
         raise ValueError(f"Address {address} is not in inferior {inf.num}")
 
 
+class Mips32MemoryMapper(DefaultMemoryMapper):
+    """Normalize GDB's signed and sign-extended addresses for 32-bit MIPS RAM."""
+
+    def map(self, inf: gdb.Inferior, offset: int) -> Tuple[str, Address]:
+        if not (0 <= offset <= 0xffffffff or
+                -0x80000000 <= offset < 0 or
+                0xffffffff80000000 <= offset <= 0xffffffffffffffff):
+            raise ValueError(f"Invalid MIPS32 address offset: {offset}")
+        normalized_offset = offset & 0xffffffff
+        return super().map(inf, normalized_offset)
+
+
 DEFAULT_MEMORY_MAPPER = DefaultMemoryMapper('ram')
+MIPS32_MEMORY_MAPPER = Mips32MemoryMapper('ram')
+
+# These languages have 32-bit RAM, even when their registers are 64 bits.
+MIPS32_LANGUAGES = {
+    'MIPS:BE:32:default', 'MIPS:LE:32:default',
+    'MIPS:BE:32:16e', 'MIPS:LE:32:16e',
+    'MIPS:BE:32:R6', 'MIPS:LE:32:R6',
+    'MIPS:BE:32:micro', 'MIPS:LE:32:micro',
+    'MIPS:BE:64:64-32addr', 'MIPS:LE:64:64-32addr',
+    'MIPS:BE:64:micro64-32addr', 'MIPS:LE:64:micro64-32addr',
+    'MIPS:BE:64:64-32R6addr', 'MIPS:LE:64:64-32R6addr',
+}
 
 memory_mappers: Dict[str, DefaultMemoryMapper] = {}
 
 
 def compute_memory_mapper(lang: str) -> DefaultMemoryMapper:
-    if not lang in memory_mappers:
-        return DEFAULT_MEMORY_MAPPER
-    return memory_mappers[lang]
+    if lang in memory_mappers:
+        return memory_mappers[lang]
+    if lang in MIPS32_LANGUAGES:
+        return MIPS32_MEMORY_MAPPER
+    return DEFAULT_MEMORY_MAPPER
 
 
 class DefaultRegisterMapper(object):

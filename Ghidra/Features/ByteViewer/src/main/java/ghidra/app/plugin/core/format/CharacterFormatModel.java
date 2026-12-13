@@ -21,6 +21,7 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.List;
 
 import docking.ActionContext;
@@ -207,7 +208,7 @@ public class CharacterFormatModel implements UniversalDataFormatModel, MutableDa
 				String charRep =
 					canDisplay && !Character.isISOControl(cp) ? Character.toString(cp) : "NA";
 				String bytesRep = bytes != null
-						? NumericUtilities.convertBytesToString(bytes, " ")
+						? HexFormat.ofDelimiter(" ").formatHex(bytes)
 						: "unavailable";
 
 				String s = """

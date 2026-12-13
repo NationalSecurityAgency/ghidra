@@ -28,7 +28,6 @@ import org.junit.*;
 
 import docking.DefaultActionContext;
 import docking.action.DockingActionIf;
-import ghidra.app.events.OpenProgramPluginEvent;
 import ghidra.app.plugin.core.byteviewer.ByteViewerPlugin;
 import ghidra.app.plugin.core.codebrowser.CodeBrowserPlugin;
 import ghidra.app.services.ProgramManager;
@@ -108,7 +107,7 @@ public class ToolConnectionTest extends AbstractGhidraHeadedIntegrationTest {
 		assertNull(pm2.getCurrentProgram());
 
 		// open same program in second tool - cannot rely on tool connection for this
-		tool2.firePluginEvent(new OpenProgramPluginEvent("Test", p));
+		pm2.openProgram(p);
 
 		waitForSwing();
 

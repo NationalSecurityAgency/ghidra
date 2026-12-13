@@ -106,7 +106,7 @@ public class FGClipboardProvider extends CodeBrowserClipboardProvider {
 		ListingModel listingModel = vertex.getListingModel(address);
 
 		// Add the layout for the present address
-		Layout layout = listingModel.getLayout(address, false);
+		Layout layout = listingModel.getLayout(address);
 		if (layout != null) {
 			LayoutBackgroundColorManager layoutColorMap =
 				new EmptyLayoutBackgroundColorManager(PAINT_CONTEXT.getBackground());

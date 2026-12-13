@@ -68,7 +68,7 @@ public class ListingPanelTest extends AbstractGhidraHeadedIntegrationTest {
 	}
 
 	private Layout getLayout(Address addr) {
-		return listingModel.getLayout(addr, false);
+		return listingModel.getLayout(addr);
 	}
 
 	@After

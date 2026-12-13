@@ -17,6 +17,7 @@ package ghidra.app.util.bin.format.elf.info;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 import ghidra.app.util.bin.BinaryReader;
@@ -28,7 +29,6 @@ import ghidra.program.model.data.DataUtilities.ClearDataMode;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.util.CodeUnitInsertionException;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 /**
  * An ELF note that contains a list of enumerated "properties".
@@ -116,7 +116,7 @@ public class NoteGnuProperty extends ElfNote {
 				}
 				if (prDatasz > 0) {
 					byte[] valueBytes = reader.readNextByteArray(prDatasz);
-					value = NumericUtilities.convertBytesToString(valueBytes, " ");
+					value = HexFormat.ofDelimiter(" ").formatHex(valueBytes);
 				}
 		}
 		// TODO: the logic for getting to next element isn't well tested and the docs are not very

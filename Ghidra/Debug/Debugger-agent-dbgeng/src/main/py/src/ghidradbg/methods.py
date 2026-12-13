@@ -845,7 +845,9 @@ def write_mem(process: Process, address: Address, data: bytes) -> None:
     """Write memory."""
     nproc = find_proc_by_obj(process)
     offset = process.trace.extra.require_mm().map_back(nproc, address)
-    dbg().write(offset, data)
+    written = dbg().write(offset, data)
+    if written != len(data):
+        raise RuntimeError(f'Wrote {written} of {len(data)} bytes at {offset:x}')
 
 
 @REGISTRY.method()

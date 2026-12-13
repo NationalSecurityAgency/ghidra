@@ -18,6 +18,7 @@ package ghidra.app.util.bin.format.elf.info;
 import static ghidra.app.util.bin.StructConverter.*;
 
 import java.io.IOException;
+import java.util.HexFormat;
 
 import ghidra.app.util.bin.BinaryReader;
 import ghidra.program.model.address.Address;
@@ -26,7 +27,6 @@ import ghidra.program.model.data.DataUtilities.ClearDataMode;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.util.CodeUnitInsertionException;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 /**
  * An ELF section (almost like a {@link ElfNote}) that contains information about an external
@@ -97,7 +97,7 @@ public class GnuDebugAltLink implements ElfInfoItem {
 	}
 
 	public String getHash() {
-		return NumericUtilities.convertBytesToString(hashBytes);
+		return HexFormat.of().formatHex(hashBytes);
 	}
 
 	@Override

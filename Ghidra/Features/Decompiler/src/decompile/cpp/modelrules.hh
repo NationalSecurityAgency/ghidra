@@ -344,11 +344,12 @@ public:
 /// \brief Action assigning a parameter Address from the next available stack location
 class GotoStack : public AssignAction {
   const ParamEntry *stackEntry;	///< Parameter Entry corresponding to the stack
+  bool justifyRight;			///< True if initial bytes are padding for odd data-type sizes
   void initializeEntry(void);	///< Find stack entry in resource list
 public:
   GotoStack(const ParamListStandard *res,int4 val);	///< Constructor for use with decode
-  GotoStack(const ParamListStandard *res);	///< Constructor
-  virtual AssignAction *clone(const ParamListStandard *newResource) const { return new GotoStack(newResource); }
+  GotoStack(const ParamListStandard *res,bool justRight);	///< Constructor
+  virtual AssignAction *clone(const ParamListStandard *newResource) const { return new GotoStack(newResource,justifyRight); }
   virtual uint4 assignAddress(Datatype *dt,const PrototypePieces &proto,int4 pos,TypeFactory &tlist,
 			      vector<int4> &status,ParameterPieces &res) const;
   virtual bool fillinOutputMap(ParamActive *active) const;

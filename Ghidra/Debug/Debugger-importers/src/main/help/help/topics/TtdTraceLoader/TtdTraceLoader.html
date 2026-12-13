@@ -1,0 +1,120 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<HTML>
+  <HEAD>
+    <TITLE>Importing WinDbg TTD Recordings</TITLE>
+    <META http-equiv="Content-Type" content="text/html; charset=windows-1252">
+    <LINK rel="stylesheet" type="text/css" href="help/shared/DefaultStyle.css">
+  </HEAD>
+  <BODY>
+    <H1><A name="overview"></A>Importing WinDbg TTD Recordings</H1>
+    <P>Select a <TT>.run</TT> file in the importer and choose <B>WinDbg TTD Recording</B>
+    (<TT>TtdTraceLoader</TT>). The recording is sufficient: neither the recorded executable,
+    WinDbg, nor debugger DLLs are required. A sibling <TT>.idx</TT> is optional. Selecting an
+    index requires its matching sibling recording; the loader validates their identifiers and
+    supported headers. An unavailable or invalid optional index does not prevent standalone
+    <TT>.run</TT> import.</P>
+    <P>The result is an experimental trace of structural and sparse recorded-state evidence,
+    not complete TTD replay. Open the imported trace in the Debugger. Snapshot <TT>0</TT> is a
+    catalogue anchor, <B>not an execution position</B>. Other snapshot keys encode candidate
+    counters as <TT>(major &lt;&lt; 16) | minor</TT>, independently of Ghidra's p-code schedule
+    format. A file offset or page packet count is not a replay position.</P>
+
+    <H2><A name="options"></A>Loader Options</H2>
+    <P>Set these options before importing. Re-import to apply different options. In headless
+    import, select <TT>-loader TtdTraceLoader</TT> and use the arguments below.</P>
+    <TABLE border="1" cellpadding="4">
+      <TR><TH>UI option</TH><TH>Headless argument</TH><TH>Default</TH><TH>Effect</TH></TR>
+      <TR>
+        <TD>Emulate counter-timed entry prefix (diagnostic)</TD>
+        <TD><TT>-loader-emulateEntry true/false</TT></TD><TD><TT>false</TT></TD>
+        <TD>Enable bounded single-thread p-code emulation. Leave disabled for recorded-only
+        loading.</TD>
+      </TR>
+      <TR>
+        <TD>Maximum indexed majors (0 = all)</TD>
+        <TD><TT>-loader-maxMajors N</TT></TD><TD><TT>2048</TT></TD>
+        <TD>Index the lowest N numeric candidate majors. Zero selects all walked majors;
+        negative values are invalid. Truncation is reported in <TT>Replay</TT>.</TD>
+      </TR>
+      <TR>
+        <TD>Show only fully recovered major states</TD>
+        <TD><TT>-loader-fullMajorStatesOnly true/false</TT></TD><TD><TT>false</TT></TD>
+        <TD>Show only <TT>major:0</TT> time entries with all 16 GPRs, RIP, and RFLAGS known
+        for the selected candidate thread. Keep catalogue snapshot zero and source evidence.</TD>
+      </TR>
+    </TABLE>
+    <P>The full-major filter removes minor and incomplete-major entries from the time listing,
+    not the underlying recovered data or evidence. <TT>Replay.Majors</TT> records
+    <TT>CoreRegistersComplete</TT> and <TT>SummaryVisible</TT>; root
+    <TT>RecoveredMajorCount</TT> counts displayed major states. "Fully recovered" refers only
+    to these core registers, not memory, vector/x87 state, selectors, or a complete interval.</P>
+
+    <H2><A name="recordedstate"></A>Recorded State</H2>
+    <P>Default loading imports page/stream catalogues, thread identities and recorded entry
+    contexts, module records, and captured-image summaries. Supported counter forms locate
+    sparse register results, hard-checkpoint resume states, timestamp results, and narrowly
+    validated synthetic-memory outputs. Recorded RIPs covered by available code-cache input
+    can expose instruction bytes. All such timing remains candidate counter timing; no global
+    cross-thread schedule has been decoded.</P>
+    <P>Partial register packets provide only their decoded fields. Missing fields are unknown,
+    not zero or a complete processor state. Unsupported counter forms stop interpretation of
+    that interval while retaining status and source evidence. Untimed process-stream memory
+    captures are indexed under <TT>RecordedCaptures</TT> and never installed as replay memory
+    at snapshot zero or at a thread entry.</P>
+    <P>Module visibility begins at a recorded load major and ends before a uniquely matched
+    recorded unload major. An absent unload leaves the end unknown; the loader does not
+    synthesize an unload from a debugger's terminal sentinel. Thread lifetimes remain unknown.</P>
+
+    <H2><A name="emulation"></A>Diagnostic Emulation</H2>
+    <P>The opt-in mode uses one processor and cache per bounded single-thread prefix. At most
+    seven unique, numerically adjacent markers share a <B>4096-instruction budget</B>.
+    Continuations preserve processor/cache state and reset the candidate minor at each major.
+    This is currently an <B>x86-64-only</B> diagnostic, not ARM support or general TTD replay.</P>
+    <P>Cache inputs are admitted at supported candidate counter positions and checked against
+    prior inputs and completed guest stores. Missing registers or memory, conflicting cache
+    input, ambiguous markers, unsupported instructions/userops, and exhausted budgets stop
+    the prefix. No partially executed failed instruction is published. Userops are closed to
+    unapproved host modeling: a default modeled RDTSC is not a recorded result.</P>
+    <P>Only exact supported SYSCALL and CPUID instructions may consume validated adjacent
+    recorded register results instead of performing native operations. Supplied fields must
+    satisfy the supported binding; omitted scalar fields retain their previous values as an
+    explicit replay hypothesis. This is not arbitrary system-call execution or permission to
+    use any nearby register packet. Single-thread LOCK/UNLOCK handling elides only bus-lock
+    marker operations; the instruction's own p-code executes. Annotations count actual marker
+    operations on completed instructions, not cross-thread atomic ordering.</P>
+    <P>After failure, speculative register/PC snapshots for that thread are suppressed until a
+    later recorded RIP re-anchors its visible position. Recorded memory outputs can remain
+    visible inside the gap with unknown processor state; other threads' evidence remains
+    visible. A RIP re-anchor alone neither restores complete registers/memory nor restarts
+    emulation. Gap objects report whether a resume and missed-tick count are known.</P>
+
+    <H2><A name="evidence"></A>Evidence and Provenance</H2>
+    <P>Inspect <TT>Replay.Majors</TT>, <TT>CounterUpdates</TT>, <TT>HardCheckpoints</TT>,
+    <TT>MemoryOutputs</TT>, <TT>Instructions</TT>, <TT>EntryRuns</TT>, and emulation gap/failure
+    children for source offsets, status, candidate ownership, and provenance. Recorded values
+    at guessed times must not be confused with emulated values. Rejected candidates,
+    collisions, raw entry contexts, and gap details remain useful even when state is not
+    installed. <TT>StepSnapshots</TT> retains published candidate keys even if filtering or
+    suppression later removes the corresponding time entries.</P>
+    <P><TT>RecordedCaptures.Pages</TT> provides aligned packet-offset, guest-address, and
+    length arrays for all walked process captures. Small selected previews are not the full
+    capture contents. Keep the original recording to retrieve full bytes by exact packet
+    offset. The capture index does not add timing.</P>
+    <P>New imports store <TT>HasSerializedSchedule</TT> once; <TT>SerializedSchedule</TT>
+    remains a schema alias for lookup. Attribute enumeration therefore returns only the
+    canonical name. Schedule availability is header evidence, not a decoded schedule. Empty
+    unresolved major states omit <TT>RegisterNames</TT>/<TT>RegisterValues</TT>, retaining
+    explicit status, boundary rule, provenance, detail, and any source offset.</P>
+
+    <H2><A name="limits"></A>Limitations</H2>
+    <P>TTD is a private format. Accepted layouts are a tested implementation contract, not a
+    universal format specification. Unknown or malformed packet framing fails closed rather
+    than finding type bytes inside payloads. An incomplete process-stream walk is reported as
+    incomplete evidence, not fabricated lifecycle events.</P>
+    <P>Candidate stream ownership, exact thread lifetimes, general memory timing, permissions,
+    complete SIMD/x87 state, and execution beyond supported operations remain unresolved.
+    Numerically adjacent majors need not imply a thread switch; a stream's last marker need
+    not be its exact exit. Do not use this trace as a complete TTD replay or an authoritative
+    global execution history.</P>
+  </BODY>
+</HTML>

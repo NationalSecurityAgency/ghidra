@@ -34,7 +34,6 @@ import ghidra.program.model.listing.*;
 import ghidra.program.model.symbol.*;
 import ghidra.program.model.util.CodeUnitInsertionException;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.InvalidInputException;
 import ghidra.util.task.TaskMonitor;
 
@@ -501,7 +500,7 @@ abstract class AbstractPeDebugLoader extends AbstractOrdinalSupportLoader {
 
 		proplist.setString("Debug Misc", actualData);
 		proplist.setString("Debug Misc Datatype",
-			"0x" + NumericUtilities.toPaddedHexString(datatype));
+			"0x" + HexFormat.of().toHexDigits(datatype));
 	}
 
 	private void addLineComment(Address addr, int line) {

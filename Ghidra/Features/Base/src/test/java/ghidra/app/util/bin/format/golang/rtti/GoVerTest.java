@@ -15,17 +15,13 @@
  */
 package ghidra.app.util.bin.format.golang.rtti;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 import java.io.IOException;
 
 import org.junit.Test;
 
-import ghidra.app.util.bin.format.golang.GoVer;
-import ghidra.app.util.bin.format.golang.GoVerRange;
-import ghidra.app.util.bin.format.golang.GoVerSet;
+import ghidra.app.util.bin.format.golang.*;
 
 public class GoVerTest {
 
@@ -51,31 +47,38 @@ public class GoVerTest {
 		GoVerRange range = GoVerRange.parse("1.1-1.55");
 		assertEquals("1.1", range.start().toString());
 		assertEquals("1.55", range.end().toString());
+		assertEquals("1.1-1.55", range.toString());
 
 		range = GoVerRange.parse("1.1-");
 		assertEquals("1.1", range.start().toString());
 		assertTrue(range.end().isWildcard());
+		assertEquals("1.1-", range.toString());
 
 		range = GoVerRange.parse("-1.55");
 		assertTrue(range.start().isWildcard());
 		assertEquals("1.55", range.end().toString());
+		assertEquals("-1.55", range.toString());
 
 		range = GoVerRange.parse("1.55");
 		assertEquals("1.55", range.start().toString());
 		assertEquals("1.55", range.end().toString());
 		assertTrue(range.contains(GoVer.parse("1.55")));
+		assertEquals("1.55-1.55", range.toString());
 	}
 
 	@Test
 	public void testParseRangeBad() {
 		GoVerRange range = GoVerRange.parse("1.1-xx");
 		assertTrue(range.isEmpty());
+		assertEquals("??-??", range.toString());
 
 		range = GoVerRange.parse("xx");
 		assertTrue(range.isEmpty());
+		assertEquals("??-??", range.toString());
 
 		range = GoVerRange.parse("-");
 		assertTrue(range.isEmpty());
+		assertEquals("??-??", range.toString());
 	}
 
 	@Test

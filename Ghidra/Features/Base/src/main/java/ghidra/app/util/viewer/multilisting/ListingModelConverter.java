@@ -208,11 +208,6 @@ public class ListingModelConverter implements ListingModel {
 	}
 
 	@Override
-	public ListingModel copy() {
-		return new ListingModelConverter(primaryModel.copy(), model.copy());
-	}
-
-	@Override
 	public boolean isFunctionOpen(Address functionAddress) {
 		return model.isFunctionOpen(functionAddress);
 	}

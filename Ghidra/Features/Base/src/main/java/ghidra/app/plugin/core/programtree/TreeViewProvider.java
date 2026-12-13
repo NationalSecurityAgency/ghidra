@@ -174,8 +174,6 @@ class TreeViewProvider implements ViewProviderService {
 		return view;
 	}
 
-	/////////////////////////////////////////////////////////////////////////
-
 	void selectPathsForLocation(final ProgramLocation loc) {
 		RunManager runMgr = plugin.getRunManager();
 		runMgr.runNow(new SelectPathsRunnable(program, loc), "Select Fragment for Location", DELAY);
@@ -329,9 +327,11 @@ class TreeViewProvider implements ViewProviderService {
 		if (plugin.getCurrentProvider() != this) {
 			return;
 		}
+
 		view = getView();
-		plugin.firePluginEvent(
-			new ViewChangedPluginEvent(plugin.getName(), treePanel.getTreeName(), view));
+		String source = plugin.getName();
+		String treeName = treePanel.getTreeName();
+		plugin.firePluginEvent(new ViewChangedPluginEvent(source, program, treeName, view));
 	}
 
 	/**

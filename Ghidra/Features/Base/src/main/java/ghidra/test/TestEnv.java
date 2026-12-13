@@ -32,8 +32,6 @@ import docking.tool.ToolConstants;
 import generic.jar.ResourceFile;
 import generic.test.*;
 import generic.theme.ThemeManager;
-import ghidra.app.events.CloseProgramPluginEvent;
-import ghidra.app.events.OpenProgramPluginEvent;
 import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
 import ghidra.app.plugin.core.progmgr.ProgramManagerPlugin;
 import ghidra.app.plugin.core.script.GhidraScriptMgrPlugin;
@@ -1031,7 +1029,12 @@ public class TestEnv {
 	 * @param program the program to open
 	 */
 	public void open(Program program) {
-		lazyTool().firePluginEvent(new OpenProgramPluginEvent("Test", program));
+
+		ProgramManager pm = lazyTool().getService(ProgramManager.class);
+		if (pm != null) {
+			pm.openProgram(program);
+		}
+
 		programManager.add(program);
 	}
 
@@ -1044,11 +1047,16 @@ public class TestEnv {
 
 		release(p);
 
-		boolean ignoreChanges = true;
-		lazyTool().firePluginEvent(new CloseProgramPluginEvent("Test", p, ignoreChanges));
+		close(lazyTool(), p);
+		extraTools.forEach(t -> close(t, p));
+	}
 
-		extraTools.forEach(
-			t -> t.firePluginEvent(new CloseProgramPluginEvent("Test", p, ignoreChanges)));
+	private void close(PluginTool t, Program p) {
+		boolean ignoreChanges = true;
+		ProgramManager pm = lazyTool().getService(ProgramManager.class);
+		if (pm != null) {
+			pm.closeProgram(p, ignoreChanges);
+		}
 	}
 
 	// we are a framework method, so we know it is OK to call the deprecated Swing wait methods

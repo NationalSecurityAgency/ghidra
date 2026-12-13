@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -70,8 +70,8 @@ public class ActiveFidConfigureDialog extends DialogComponentProvider {
 		JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
 		JButton allButton = new JButton("Select All");
 		JButton noneButton = new JButton("Select None");
-		allButton.addActionListener(e -> selectAllCheckboxes(true));
-		noneButton.addActionListener(e -> selectAllCheckboxes(false));
+		allButton.addActionListener(_ -> selectAllCheckboxes(true));
+		noneButton.addActionListener(_ -> selectAllCheckboxes(false));
 		allButton.getAccessibleContext().setAccessibleName("All");
 		noneButton.getAccessibleContext().setAccessibleName("None");
 		panel.add(allButton);
@@ -102,7 +102,7 @@ public class ActiveFidConfigureDialog extends DialogComponentProvider {
 			checkbox.setToolTipText(fidFile.getPath());
 			checkbox.getAccessibleContext().setAccessibleName(fidFile.getBaseName());
 			checkboxes.add(checkbox);
-			checkbox.addItemListener(e -> fidFile.setActive(checkbox.isSelected()));
+			checkbox.addItemListener(_ -> fidFile.setActive(checkbox.isSelected()));
 			panel.add(checkbox);
 		}
 		panel.getAccessibleContext().setAccessibleName("Checkboxes");

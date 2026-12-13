@@ -15,6 +15,7 @@
  */
 package ghidra.program.model.lang.protorules;
 
+import static ghidra.program.model.pcode.AttributeId.*;
 import static ghidra.program.model.pcode.ElementId.*;
 
 import java.io.IOException;
@@ -24,6 +25,7 @@ import ghidra.program.model.data.DataTypeManager;
 import ghidra.program.model.lang.*;
 import ghidra.program.model.pcode.Encoder;
 import ghidra.util.exception.InvalidInputException;
+import ghidra.util.xml.SpecXmlUtils;
 import ghidra.xml.*;
 
 /**
@@ -32,6 +34,7 @@ import ghidra.xml.*;
 public class GotoStack extends AssignAction {
 
 	private ParamEntry stackEntry;	// Parameter Entry corresponding to the stack
+	private boolean justifyRight;		// True if initial bytes are padding for odd data-type sizes
 
 	private void initializeEntry() throws InvalidInputException {
 		stackEntry = resource.getStackEntry();
@@ -48,17 +51,19 @@ public class GotoStack extends AssignAction {
 	protected GotoStack(ParamListStandard res, int val) {
 		super(res);
 		stackEntry = null;
+		justifyRight = res.isBigEndian();
 	}
 
-	public GotoStack(ParamListStandard res) throws InvalidInputException {
+	public GotoStack(ParamListStandard res, boolean justRight) throws InvalidInputException {
 		super(res);
+		justifyRight = justRight;
 		stackEntry = null;
 		initializeEntry();
 	}
 
 	@Override
 	public AssignAction clone(ParamListStandard newResource) throws InvalidInputException {
-		return new GotoStack(newResource);
+		return new GotoStack(newResource, justifyRight);
 	}
 
 	@Override
@@ -67,6 +72,8 @@ public class GotoStack extends AssignAction {
 			return false;
 		}
 		GotoStack otherAction = (GotoStack) op;
+		if (justifyRight != otherAction.justifyRight)
+			return false;
 		return stackEntry.isEquivalent(otherAction.stackEntry);
 	}
 
@@ -75,19 +82,29 @@ public class GotoStack extends AssignAction {
 			int[] status, ParameterPieces res) {
 		int grp = stackEntry.getGroup();
 		res.type = dt;
-		status[grp] = stackEntry.getAddrBySlot(status[grp], dt.getLength(), dt.getAlignment(), res);
+		status[grp] = stackEntry.getAddrBySlot(status[grp], dt.getLength(), dt.getAlignment(), res,
+			justifyRight);
 		return SUCCESS;
 	}
 
 	@Override
 	public void encode(Encoder encoder) throws IOException {
 		encoder.openElement(ELEM_GOTO_STACK);
+		if (stackEntry.isBigEndian() != justifyRight) {
+			encoder.writeBool(ATTRIB_REVERSEJUSTIFY, true);
+		}
 		encoder.closeElement(ELEM_GOTO_STACK);
 	}
 
 	@Override
 	public void restoreXml(XmlPullParser parser) throws XmlParseException {
 		XmlElement elem = parser.start(ELEM_GOTO_STACK.name());
+		String val = elem.getAttribute(ATTRIB_REVERSEJUSTIFY.name());
+		if (val != null) {
+			if (SpecXmlUtils.decodeBoolean(val)) {
+				justifyRight = !justifyRight;
+			}
+		}
 		parser.end(elem);
 		try {
 			initializeEntry();

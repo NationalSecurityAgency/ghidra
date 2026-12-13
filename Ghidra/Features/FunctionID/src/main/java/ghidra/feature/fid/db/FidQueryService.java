@@ -35,6 +35,7 @@ public class FidQueryService implements Closeable {
 	 * Construct a FID query service.  A set of FID files is provided for the
 	 * service to query against, but any file that doesn't match the given
 	 * program properties is filtered out.
+	 * 
 	 * @param fidFiles is the set of files the service could query against
 	 * @param programID is the program properties to filter on
 	 * @param openForUpdate is true to indicate that FID files should be opened for later updates
@@ -53,6 +54,7 @@ public class FidQueryService implements Closeable {
 
 	/**
 	 * Adds a listener to be notified when this FidQueryService is closed.
+	 * 
 	 * @param listener to be notified when this FidQueryService is closed.
 	 */
 	public void addCloseListener(FidQueryCloseListener listener) {
@@ -61,6 +63,7 @@ public class FidQueryService implements Closeable {
 
 	/**
 	 * Removes the listener to be notified when this FidQueryService is closed.
+	 * 
 	 * @param listener to no longer be notified when this FidQueryService is closed.
 	 */
 	public void removeCloseListener(FidQueryCloseListener listener) {
@@ -72,6 +75,7 @@ public class FidQueryService implements Closeable {
 	 * searching across all attached databases.
 	 * NOTE: function record ids are generated so they are unique across libraries and
 	 * databases.
+	 * 
 	 * @param functionID the function record primary key id
 	 * @return the function record or null if non-existent
 	 */
@@ -89,6 +93,7 @@ public class FidQueryService implements Closeable {
 	 * Returns true if the relation exists, between a superior (caller) function and a
 	 * full hash representing the inferior (callee) function, searching across all
 	 * attached databases.
+	 * 
 	 * @param superiorFunction the caller function
 	 * @param inferiorFunction a hash representing the callee function
 	 * @return true if the relation exists
@@ -107,6 +112,7 @@ public class FidQueryService implements Closeable {
 	 * Returns true if the relation exists, between an inferior (callee) function and a
 	 * full hash representing the superior (caller) function, searching across all
 	 * attached databases.
+	 * 
 	 * @param superiorFunction a hash representing the caller function
 	 * @param inferiorFunction the callee function
 	 * @return true if the relation exists
@@ -123,6 +129,7 @@ public class FidQueryService implements Closeable {
 
 	/**
 	 * Returns the library record in which the provided function record resides.
+	 * 
 	 * @param functionRecord the function record
 	 * @return the library record for that function
 	 */
@@ -139,8 +146,10 @@ public class FidQueryService implements Closeable {
 	/**
 	 * Returns the first full hash value across all the databases that is greater than or
 	 * equal to the provided argument.  Mostly for debug or statistical analysis
+	 * 
 	 * @param value the minimum hash value to seek
-	 * @return the lowest hash in the databases greater than or equal to value, or null if no such hash
+	 * @return the lowest hash in the databases greater than or equal to value, or null if no such 
+	 *         hash
 	 */
 	public Long findFullHashValueAtOrAfter(long value) {
 		Long minimumValue = null;
@@ -158,7 +167,8 @@ public class FidQueryService implements Closeable {
 	/**
 	 * Returns all the function records that have the provided specific hash, searching across all
 	 * attached databases.
-	 * @param hash the hash value
+	 * 
+	 * @param specificHash the specific hash value to search for
 	 * @return a list of function records that match the hash value
 	 */
 	public List<FunctionRecord> findFunctionsBySpecificHash(long specificHash) {
@@ -175,7 +185,8 @@ public class FidQueryService implements Closeable {
 	/**
 	 * Returns all the function records that have the provided full hash, searching across all
 	 * attached databases.
-	 * @param hash the hash value
+	 * 
+	 * @param fullHash the full hash value to search for
 	 * @return a list of function records that match the hash value
 	 */
 	public List<FunctionRecord> findFunctionsByFullHash(long fullHash) {
@@ -191,6 +202,7 @@ public class FidQueryService implements Closeable {
 
 	/**
 	 * Searches all databases for functions that match a name substring.
+	 * 
 	 * @param name the name substring
 	 * @return the functions matching the search (or empty)
 	 */
@@ -207,6 +219,7 @@ public class FidQueryService implements Closeable {
 
 	/**
 	 * Searches all databases for functions that match a domain path substring.
+	 * 
 	 * @param domainPath the domain path substring
 	 * @return the functions matching the search (or empty)
 	 */

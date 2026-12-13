@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -41,7 +41,6 @@ public class Log4jDevelopmentPatternConverter extends LogEventPatternConverter {
 
 	// this allows us to take advantage of refactoring
 	private static final String TOOL_MESSAGE_SERVICE_CLASSNAME = Msg.class.getName();
-	private static final String TOOL_MESSAGE_SERVICE_FILENAME = Msg.class.getSimpleName() + ".java";
 	private static final String LOGGER_PACKAGE = ".logging.";
 	private static final String PRINT_STACK_TRACE_METHOD_NAME = "printStackTrace";
 
@@ -145,12 +144,12 @@ public class Log4jDevelopmentPatternConverter extends LogEventPatternConverter {
 		// 1) see if we are using a system messaging service
 		int index = stackString.indexOf(TOOL_MESSAGE_SERVICE_CLASSNAME);
 		if (index >= 0) {
-			// assumption: this call to the Messaging 
+			// assumption: this is a call to the Messaging 
 			bestIndex = index;
 			cutoffName = TOOL_MESSAGE_SERVICE_CLASSNAME;
 		}
 
-		// 2) ignore any homegrown printing methods (like those found in scripting)
+		// 2) ignore any custom printing methods (like those found in scripting)
 		for (MethodPattern excludePattern : KNOWN_IGNORE_METHODS) {
 			String pattern = excludePattern.getMethodPattern();
 			index = stackString.indexOf(pattern);

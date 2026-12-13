@@ -766,13 +766,15 @@ GotoStack::GotoStack(const ParamListStandard *res,int4 val)
   : AssignAction(res)
 {
   stackEntry = (const ParamEntry *)0;
+  justifyRight = res->isBigEndian();
   fillinOutputActive = true;
 }
 
-GotoStack::GotoStack(const ParamListStandard *res)
+GotoStack::GotoStack(const ParamListStandard *res,bool justRight)
   : AssignAction(res)
 {
   stackEntry = (const ParamEntry *)0;
+  justifyRight = justRight;
   fillinOutputActive = true;
   initializeEntry();
 }
@@ -782,7 +784,7 @@ uint4 GotoStack::assignAddress(Datatype *dt,const PrototypePieces &proto,int4 po
 {
   int4 grp = stackEntry->getGroup();
   res.type = dt;
-  res.addr = stackEntry->getAddrBySlot(status[grp],dt->getSize(),dt->getAlignment(),resource->getManager());
+  res.addr = stackEntry->getAddrBySlot(status[grp],dt->getSize(),dt->getAlignment(),justifyRight,resource->getManager());
   res.flags = 0;
   return success;
 }
@@ -808,6 +810,14 @@ void GotoStack::decode(Decoder &decoder)
 
 {
   uint4 elemId = decoder.openElement(ELEM_GOTO_STACK);
+  for(;;) {
+    uint4 attribId = decoder.getNextAttributeId();
+    if (attribId == 0) break;
+    if (attribId == ATTRIB_REVERSEJUSTIFY) {
+      if (decoder.readBool())
+	justifyRight = !justifyRight;
+    }
+  }
   decoder.closeElement(elemId);
   initializeEntry();
 }

@@ -118,7 +118,7 @@ public class TableUtils {
 
 		TableModel model = table.getModel();
 		if (model instanceof RowObjectTableModel) {
-			RowObjectFilterModel<?> rowModel = (RowObjectFilterModel<?>) model;
+			RowObjectTableModel<?> rowModel = (RowObjectTableModel<?>) model;
 			return getTableCellStringValue(rowModel, modelRow, modelColumn);
 		}
 

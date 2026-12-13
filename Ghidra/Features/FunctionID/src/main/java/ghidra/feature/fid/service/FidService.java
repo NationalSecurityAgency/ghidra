@@ -16,6 +16,7 @@
 package ghidra.feature.fid.service;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -63,7 +64,7 @@ public class FidService {
 			ClassSearcher.getClasses(InstructionSkipper.class);
 		for (Class<? extends InstructionSkipper> clazz : classes) {
 			try {
-				InstructionSkipper skipper = clazz.newInstance();
+				InstructionSkipper skipper = clazz.getDeclaredConstructor().newInstance();
 				Processor processor = skipper.getApplicableProcessor();
 				List<InstructionSkipper> list = skippers.get(processor);
 				if (list == null) {
@@ -72,10 +73,8 @@ public class FidService {
 				}
 				list.add(skipper);
 			}
-			catch (InstantiationException e) {
-				// we tried
-			}
-			catch (IllegalAccessException e) {
+			catch (InstantiationException | IllegalAccessException | NoSuchMethodException
+					| InvocationTargetException e) {
 				// we tried
 			}
 		}
@@ -83,6 +82,7 @@ public class FidService {
 
 	/**
 	 * Returns the length (in code units) of the short hash.
+	 * 
 	 * @return the length (in code units) of the short hash
 	 */
 
@@ -92,6 +92,7 @@ public class FidService {
 
 	/**
 	 * Returns the length limit (in code units) of the medium hash.
+	 * 
 	 * @return the length limit (in code units) of the medium hash
 	 */
 
@@ -117,6 +118,7 @@ public class FidService {
 
 	/**
 	 * Hashes a single function.
+	 * 
 	 * @param function the function to hash
 	 * @return the small, medium and full hash result
 	 * @throws MemoryAccessException if something goes wrong reading bytes in the domain file
@@ -137,6 +139,7 @@ public class FidService {
 	/**
 	 * Get the FidHasher object suitable for producing FidHashQuad objects for functions coming from
 	 * a particular program.
+	 * 
 	 * @param program is the Program to configure the hasher for
 	 * @return the FidHasher object
 	 */
@@ -152,15 +155,16 @@ public class FidService {
 	}
 
 	/**
-	 * Return the FidProgramSeeker context object for searching for Fid matches in a specific Program
-	 * @param program is the program to configure the seeker for
-	 * @param fidQueryService is the set of databases the seeker should query
-	 * @param scoreThreshold is the (codeUnit) threshold matches must meet to be reported by the seeker
-	 * @return the FidProgramSeeker
-	 * @throws IOException 
-	 * @throws VersionException 
+	 * Returns the {@link FidProgramSeeker} context object for searching for FID matches in a 
+	 * specific program.
+	 * 
+	 * @param program the program to configure the seeker for
+	 * @param fidQueryService the FID query service providing the databases to query
+	 * @param scoreThreshold the code unit score threshold that matches must meet to be reported
+	 * @return the configured {@link FidProgramSeeker}
+	 * @throws VersionException if an attached FID database version is incompatible
+	 * @throws IOException if an error occurs while accessing a database
 	 */
-
 	public FidProgramSeeker getProgramSeeker(Program program, FidQueryService fidQueryService,
 			float scoreThreshold) throws VersionException, IOException {
 		FidHasher fidHasher = getHasher(program);
@@ -172,6 +176,7 @@ public class FidService {
 	/**
 	 * Extracts function hashes from a list of programs (domain files) and
 	 * puts them into the scratch library.
+	 * 
 	 * @param fidDb the database to populate
 	 * @param libraryFamilyName the library family name
 	 * @param libraryVersion the library version
@@ -179,15 +184,17 @@ public class FidService {
 	 * @param programDomainFiles the domain files to use when populating the library
 	 * @param functionFilter a filter to possibly reject functions from the library
 	 * @param programFilter a filter on which programs to ingest
-	 * @param linkLibraries libraries to search for (internally) unresolved symbols
-	 * @param commonSymbols is a list of symbols for which relationships are not generated
-	 * @param monitor a task monitor
+	 * @param linkLibraries libraries to search for internally unresolved symbols
+	 * @param commonSymbols the list of symbols for which relationships are not generated
+	 * @param monitor the task monitor to track progress and cancellation
+	 * @return the {@link FidPopulateResult} detailing the outcome of the library creation
 	 * @throws MemoryAccessException if bytes are unavailable for a function body
 	 * @throws VersionException if any program cannot be opened without an upgrade
-	 * @throws CancelledException if the user cancels
-	 * @throws IOException if something goes wrong reading bytes in the domain file
+	 * @throws CancelledException if the user cancels the operation
+	 * @throws IllegalStateException if the ingest operation is executed in an invalid state
+	 * @throws IOException if an error occurs reading bytes from a domain file or writing to the 
+	 *         database
 	 */
-
 	public FidPopulateResult createNewLibraryFromPrograms(FidDB fidDb, String libraryFamilyName,
 			String libraryVersion, String libraryVariant, List<DomainFile> programDomainFiles,
 			Predicate<Pair<Function, FidHashQuad>> functionFilter, FidFilter programFilter,
@@ -204,16 +211,16 @@ public class FidService {
 
 	/**
 	 * Searches the database to find results for a program.
+	 * 
 	 * @param program the program to process
-	 * @param queryService holds the current set of databases to query
-	 * @param scoreThreshold is the (codeUnit) threshold matches must meet to be reported
-	 * @param monitor a task monitor
+	 * @param queryService the service holding the current set of databases to query
+	 * @param scoreThreshold the code unit threshold matches must meet to be reported
+	 * @param monitor the task monitor to track progress and cancellation
 	 * @return a list of the FID search results
-	 * @throws CancelledException if the user cancels
-	 * @throws IOException 
-	 * @throws VersionException 
+	 * @throws CancelledException if the operation was cancelled by the user
+	 * @throws VersionException if an attached FID database version is incompatible
+	 * @throws IOException if an error occurs while accessing a database
 	 */
-
 	public List<FidSearchResult> processProgram(Program program, FidQueryService queryService,
 			float scoreThreshold, TaskMonitor monitor)
 			throws CancelledException, VersionException, IOException {
@@ -223,13 +230,13 @@ public class FidService {
 	}
 
 	/**
-	 * Mark functions as automatically passing any search
-	 * @param funcList is the list of records to modify
-	 * @param value is the new value of the auto-pass property
+	 * Marks functions as automatically passing any search.
+	 * 
+	 * @param funcList the list of function records to modify
+	 * @param value the new value of the auto-pass property
 	 * @return a list of records reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating records in the database
 	 */
-
 	public List<FunctionRecord> markRecordsAutoPass(List<FunctionRecord> funcList,
 			boolean value) throws IOException {
 		ArrayList<FunctionRecord> res = new ArrayList<>();
@@ -240,13 +247,13 @@ public class FidService {
 	}
 
 	/**
-	 * Mark functions as automatically failing any search
-	 * @param funcList is the list of records to modify
-	 * @param value is the new value of the auto-fail property
+	 * Marks functions as automatically failing any search.
+	 * 
+	 * @param funcList the list of function records to modify
+	 * @param value the new value of the auto-fail property
 	 * @return a list of records reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating records in the database
 	 */
-
 	public List<FunctionRecord> markRecordsAutoFail(List<FunctionRecord> funcList,
 			boolean value) throws IOException {
 		ArrayList<FunctionRecord> res = new ArrayList<>();
@@ -257,13 +264,13 @@ public class FidService {
 	}
 
 	/**
-	 * Mark functions as requiring any search result to match the specific hash
-	 * @param funcList is the list of records to modify
-	 * @param value is the new value of the force-specific property
+	 * Marks functions as requiring any search result to match the specific hash.
+	 * 
+	 * @param funcList the list of function records to modify
+	 * @param value the new value of the force-specific property
 	 * @return a list of records reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating records in the database
 	 */
-
 	public List<FunctionRecord> markRecordsForceSpecific(List<FunctionRecord> funcList,
 			boolean value) throws IOException {
 		ArrayList<FunctionRecord> res = new ArrayList<>();
@@ -275,12 +282,12 @@ public class FidService {
 
 	/**
 	 * Mark functions as requiring any search result to also match one of its child/parents
+	 * 
 	 * @param funcList is the list of records to modify
 	 * @param value is the new value of the force-relation property
 	 * @return a list of records reflecting the change
-	 * @throws IOException
+	 * @throws IOException if an error occurs while updating records in the database
 	 */
-
 	public List<FunctionRecord> markRecordsForceRelation(List<FunctionRecord> funcList,
 			boolean value) throws IOException {
 		ArrayList<FunctionRecord> res = new ArrayList<>();
@@ -293,10 +300,10 @@ public class FidService {
 	/**
 	 * Returns true if at least one FidLibraryDatabases can process programs with
 	 * the given language, compiler, and source language
+	 * 
 	 * @param programID properties of the program to test Fid Databases for
 	 * @return true if at least one FidLibraryDatabases can process programs with the given language
 	 */
-
 	public boolean canProcess(FidProgramID programID) {
 		return fidFileManager.canQuery(programID);
 	}
@@ -305,14 +312,15 @@ public class FidService {
 	 * Creates a new FidQueryServices and opens the multiple FID databases that match the given
 	 * Language and CompilerSpec.
 	 * The caller of this method is responsible for closing the FidQueryService when done with it.
+	 * 
 	 * @param programID properties of the program that will be queried against
 	 * @param openForUpdate if true, the databases will be opened for read/write.  Otherwise
 	 * it will be opened for reading only.
-	 * @return a new FidQueryService that allows querying across all appropriate fid databases for the given language.
+	 * @return a new FidQueryService that allows querying across all appropriate fid databases for 
+	 *         the given language.
 	 * @throws VersionException if any database Schema does not match the current version.
 	 * @throws IOException if a general I/O error occurs.
 	 */
-
 	public FidQueryService openFidQueryService(FidProgramID programID, boolean openForUpdate)
 			throws VersionException, IOException {
 		return fidFileManager.openFidQueryService(programID, openForUpdate);

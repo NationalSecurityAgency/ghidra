@@ -477,7 +477,7 @@ public class FSUtilities {
 						"Hashing %s %s/s".formatted(name, FileUtilities.formatLength(rate)));
 				}
 			}
-			return NumericUtilities.convertBytesToString(messageDigest.digest());
+			return HexFormat.of().formatHex(messageDigest.digest());
 		}
 		catch (NoSuchAlgorithmException e) {
 			throw new IOException(e);

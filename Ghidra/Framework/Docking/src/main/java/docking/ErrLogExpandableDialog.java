@@ -32,6 +32,7 @@ import docking.widgets.label.GHtmlLabel;
 import docking.widgets.tree.*;
 import docking.widgets.tree.support.GTreeDragNDropHandler;
 import generic.theme.GIcon;
+import generic.util.WindowUtilities;
 import ghidra.util.HTMLUtilities;
 import ghidra.util.Msg;
 import ghidra.util.exception.MultipleCauses;
@@ -220,11 +221,17 @@ public class ErrLogExpandableDialog extends AbstractErrDialog {
 	}
 
 	private void detailCallback() {
+
 		showingDetails = !showingDetails;
 		tree.setVisible(showingDetails);
 		horizontalSpacer.setVisible(showingDetails);
 		detailButton.setText(showingDetails ? CLOSE : DETAIL);
 		repack();
+
+		if (showingDetails) {
+			// full details; ensure that the bottom does not go offscreen
+			WindowUtilities.ensureOnScreen(dialog);
+		}
 	}
 
 	private void sendCallback() {

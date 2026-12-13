@@ -1,13 +1,12 @@
 /* ###
  * IP: GHIDRA
- * REVIEWED: YES
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -16,13 +15,13 @@
  */
 package ghidra.feature.fid.service;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressIterator;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.symbol.*;
-
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Utility functions for the FID service.
@@ -31,6 +30,7 @@ public class FidServiceUtil {
 
 	/**
 	 * Computes the parent functions of a function (who calls me?).
+	 * 
 	 * @param function the target function
 	 * @return a set of functions that call the target function
 	 */
@@ -53,6 +53,7 @@ public class FidServiceUtil {
 
 	/**
 	 * Computes the child functions of a function (who do I call?).
+	 * 
 	 * @param function the target function
 	 * @return a set of functions that the target function calls
 	 */

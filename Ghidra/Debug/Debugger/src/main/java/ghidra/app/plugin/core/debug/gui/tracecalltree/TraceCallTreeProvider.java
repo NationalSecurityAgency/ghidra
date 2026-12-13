@@ -61,7 +61,6 @@ import ghidra.trace.model.thread.TraceThread;
 import ghidra.trace.model.time.TraceSnapshot;
 import ghidra.trace.util.TraceEvents;
 import ghidra.util.HelpLocation;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.table.GhidraFilterTable;
 import ghidra.util.task.TaskMonitor;
@@ -1090,7 +1089,7 @@ public class TraceCallTreeProvider extends ComponentProviderAdapter
 			for (final ParamNameToBytes paramNameToBytes : selected.getFirst().getParameters()) {
 				final Address address =
 					AddressEvaluator.evaluate(currentCoords.getTrace().getProgramView(),
-						NumericUtilities.convertBytesToString(paramNameToBytes.bytes()));
+						HexFormat.of().formatHex(paramNameToBytes.bytes()));
 				if (address == null) {
 					continue;
 				}
@@ -1106,7 +1105,7 @@ public class TraceCallTreeProvider extends ComponentProviderAdapter
 			if (selected.getFirst().getReturnVal() != null) {
 				final Address address =
 					AddressEvaluator.evaluate(currentCoords.getTrace().getProgramView(),
-						NumericUtilities.convertBytesToString(selected.getFirst().getReturnVal()));
+						HexFormat.of().formatHex(selected.getFirst().getReturnVal()));
 				if (address != null) {
 
 					name = "Return @ %s".formatted(address);

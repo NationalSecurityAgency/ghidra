@@ -399,4 +399,9 @@ public class GoSlice implements StructureMarkup<GoSlice> {
 	public StructureContext<GoSlice> getStructureContext() {
 		return context;
 	}
+
+	@Override
+	public String toString() {
+		return "GoSlice [array=%#x, len=%d, cap=%d]".formatted(array, len, cap);
+	}
 }

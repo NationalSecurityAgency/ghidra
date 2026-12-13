@@ -15,11 +15,18 @@
 
     <P>The DebuggerDapServerPlugin provides a very simple adapter allowing access to the Ghidra
     debugger by standard DAP clients. The plugin provides two actions, <B>Start server</B> and
-    <B>Stop server</B>, and two options, <B>IP Address</B> and <B>Port</B>. The server will remain
+    <B>Stop server</B>, and three options, <B>IP Address</B>, <B>Port</B>, and <B>Allow non-loopback
+    address</B>. The server will remain
     running until the stop command is issued. Ghidra debugger agents may launch and kill sessions
     without restarting the server, and DAP clients may connect, disconnect, and reconnect. Running
     multiple sessions simultaneously has not been tested extensively and requires, at a minimum,
     changing port values.</P>
+
+    <P>The DAP channel has no authentication: any client that can reach the port can drive the
+    debugger, including issuing commands to the connected agent. The server therefore binds a
+    loopback address by default, and refuses to start on any other address unless <B>Allow
+    non-loopback address</B> is enabled. Only enable it when the port is protected by a firewall,
+    VPN, or SSH tunnel.</P>
 
     <H1>DAP Clients</H1>
 

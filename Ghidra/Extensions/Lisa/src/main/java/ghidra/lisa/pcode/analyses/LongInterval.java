@@ -179,12 +179,12 @@ public class LongInterval implements Iterable<Long>, Comparable<LongInterval> {
 	 * Yields {@code true} if this is a singleton interval containing only
 	 * {@code n}.
 	 *
-	 * @param n the integer to test
+	 * @param n the long to test
 	 * 
 	 * @return {@code true} if that condition holds
 	 */
 	public boolean is(long n) {
-		return isSingleton() && low.is((int) n);
+		return isSingleton() && low.compareTo(new MathNumber(n)) == 0;
 	}
 
 	private static LongInterval cacheAndRound(

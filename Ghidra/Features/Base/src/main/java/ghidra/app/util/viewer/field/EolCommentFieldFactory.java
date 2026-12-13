@@ -32,6 +32,8 @@ import ghidra.app.util.viewer.options.OptionsGui;
 import ghidra.app.util.viewer.proxy.ProxyObj;
 import ghidra.framework.options.*;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.data.Array;
+import ghidra.program.model.data.DataType;
 import ghidra.program.model.listing.*;
 import ghidra.program.util.*;
 import ghidra.util.HelpLocation;
@@ -247,11 +249,11 @@ public class EolCommentFieldFactory extends FieldFactory {
 		Program program = cu.getProgram();
 
 		//
-		// If this code unit is the outside of a data container, then do not display any
-		// comments if open.  If this was allowed, then the comment would appear
-		// on the outside data container and on the 1st internal member
+		// If this code unit is the outside of a data container, then do not display any comments if
+		// open.  If this was allowed, then the comment would appear on the outside data container 
+		// and on the 1st internal member.
 		//
-		if (isOpenData(cu, proxy)) {
+		if (ignoreOpenOuterData(cu, proxy)) {
 			return null;
 		}
 
@@ -363,16 +365,29 @@ public class EolCommentFieldFactory extends FieldFactory {
 		return new EolCommentListingTextField(proxy, field, hlFactory, cu, isTruncated);
 	}
 
-	private boolean isOpenData(CodeUnit cu, ProxyObj<?> proxy) {
-		if (cu instanceof Data data) {
-			if (data.getNumComponents() > 0) {
-				ListingModel listingModel = proxy.getListingLayoutModel();
-				if (listingModel.isOpen(data)) {
-					return true;
-				}
-			}
+	private boolean ignoreOpenOuterData(CodeUnit cu, ProxyObj<?> proxy) {
+		if (!(cu instanceof Data data)) {
+			return false;
 		}
-		return false;
+
+		Data parent = data.getParent();
+		if (parent != null) {
+			return false;
+		}
+
+		if (data.getNumComponents() == 0) {
+			return false; // no children 
+		}
+
+		DataType dt = data.getDataType();
+		if (dt instanceof Array) {
+			// We currently don't show comments for array elements. Return false here to allow 
+			// comments at the top of arrays to show.
+			return false;
+		}
+
+		ListingModel listingModel = proxy.getListingLayoutModel();
+		return listingModel.isOpen(data);
 	}
 
 	private AttributedString createPrefix(CommentStyle commentStyle) {

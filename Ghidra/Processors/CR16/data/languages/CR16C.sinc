@@ -1488,10 +1488,10 @@ macro do_lshb(count, dest) {
 # EXCP - Exception
 :EXCP x1        is op12=0x00c & x1 {
 #    *:4(ISP:3) = zext(inst_start);
-    *:2(ISP:4) = PSR;           # push PSR onto interrupt stack
     ISP = ISP - 2;
-    *:4(ISP:4) = inst_start;    # push ret addr (current instruction) onto interrupt stack
+    *:2(ISP:4) = PSR;           # push PSR onto interrupt stack
     ISP = ISP - 4;
+    *:4(ISP:4) = inst_start >> 1;    # push ret addr (current instruction) onto interrupt stack
     trap();
 }
 

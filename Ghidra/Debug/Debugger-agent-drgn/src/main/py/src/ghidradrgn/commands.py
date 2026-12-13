@@ -26,7 +26,7 @@ from typing import Any, Dict, Generator, Iterable, List, Optional, Sequence, Tup
 
 import drgn
 import drgn.cli
-from drgn import Program
+from drgn import Program, SharedLibraryModule
 from ghidratrace import sch
 from ghidratrace.client import (Client, Address, AddressRange, Lifespan, RegVal,
                                 Schedule, Trace, TraceObject, TraceObjectValue,
@@ -978,6 +978,27 @@ def ghidra_trace_put_environment() -> None:
 
 # Detect whether this is supported before defining the command
 if hasattr(drgn, 'RelocatableModule'):
+    def put_region(trace: Trace, nproc: int, keys: list, region, rng: tuple) -> None:
+        start = rng[0]
+        end = rng[1]
+        size = end - start + 1
+        rpath = REGION_PATTERN.format(procnum=nproc, start=start)
+        keys.append(REGION_KEY_PATTERN.format(start=start))
+        regobj = trace.create_object(rpath)
+        mapper = trace.extra.require_mm()
+        (start_base, start_addr) = mapper.map(nproc, start)
+        regobj.set_value('Range', start_addr.extend(size))
+        regobj.set_value('Name', region.name)
+        regobj.set_value('Object File', region.loaded_file_path)
+        regobj.set_value('_readable', True)
+        regobj.set_value('_writable', True)
+        regobj.set_value('_executable', True)
+        regobj.set_value('_display', '{:x} {}'.format(start, region.name))
+        regobj.insert()
+
+
+# Detect whether this is supported before defining the command
+if hasattr(drgn, 'RelocatableModule'):
     def put_regions() -> None:
         trace = STATE.require_trace()
         nproc = util.selected_process()
@@ -991,27 +1012,17 @@ if hasattr(drgn, 'RelocatableModule'):
         # if len(regions) == 0:
         #    regions = util.full_mem()
 
-        mapper = trace.extra.require_mm()
         keys = []
         # r : MEMORY_BASIC_INFORMATION64
         for r in regions:
-            start = r[0].address_range[0]
-            end = r[0].address_range[1]
-            size = end - start + 1
-            rpath = REGION_PATTERN.format(procnum=nproc, start=start)
-            keys.append(REGION_KEY_PATTERN.format(start=start))
-            regobj = trace.create_object(rpath)
-            (start_base, start_addr) = mapper.map(nproc, start)
-            regobj.set_value('Range', start_addr.extend(size))
-            regobj.set_value('Name', r[0].name)
-            regobj.set_value('Object File', r[0].loaded_file_path)
-            regobj.set_value('_readable', True)
-            regobj.set_value('_writable', True)
-            regobj.set_value('_executable', True)
-            regobj.set_value('_display', '{:x} {}'.format(start, r[0].name))
-            regobj.insert()
+            if hasattr(r[0], "address_ranges"):
+                for rng in r[0].address_ranges:
+                    put_region(trace, nproc, keys, r[0], rng)
+            else:
+                put_region(trace, nproc, keys, r[0], r[0].address_range)
         trace.proxy_object_path(
             MEMORY_PATTERN.format(procnum=nproc)).retain_values(keys)
+
 
     def ghidra_trace_put_regions() -> None:
         """
@@ -1022,6 +1033,37 @@ if hasattr(drgn, 'RelocatableModule'):
         with trace.client.batch() as b:
             put_regions()
 
+
+# Detect whether this is supported before defining the command
+if hasattr(drgn, 'RelocatableModule'):
+    def put_module(trace: Trace, nproc: int, mod_keys: list, m, rng: tuple) -> None:
+        name = m.name
+        base = rng[0]
+        hbase = hex(base)
+        size = rng[1] - base
+        mpath = MODULE_PATTERN.format(procnum=nproc, modpath=hbase)
+        modobj = trace.create_object(mpath)
+        mod_keys.append(MODULE_KEY_PATTERN.format(modpath=hbase))
+        mapper = trace.extra.require_mm()
+        base_base, base_addr = mapper.map(nproc, base)
+        if base_base != base_addr.space:
+            trace.create_overlay_space(base_base, base_addr.space)
+        modobj.set_value('Range', base_addr.extend(size))
+        modobj.set_value('Name', name)
+        modobj.set_value('_display', '{:x} {}'.format(base, name))
+        modobj.insert()
+        attrobj = trace.create_object(mpath+".Attributes")
+        attrobj.set_value('BuildId', m.build_id)
+        attrobj.set_value('DebugBias', m.debug_file_bias)
+        attrobj.set_value('DebugPath', m.debug_file_path)
+        attrobj.set_value('DebugStatus', str(m.debug_file_status))
+        attrobj.set_value('LoadBias', m.loaded_file_bias)
+        attrobj.set_value('LoadPath', m.loaded_file_path)
+        attrobj.set_value('LoadStatus', str(m.loaded_file_status))
+        attrobj.insert()
+        if type(m) == drgn.RelocatableModule:  # type: ignore
+            secobj = trace.create_object(mpath+".Sections")
+            secobj.insert()
 
 # Detect whether this is supported before defining the command
 if hasattr(drgn, 'RelocatableModule'):
@@ -1036,36 +1078,14 @@ if hasattr(drgn, 'RelocatableModule'):
         except Exception as e:
             return
 
-        mapper = trace.extra.require_mm()
         mod_keys = []
         for m in modules:
-            name = m.name
             # m[1] : _DEBUG_MODULE_PARAMETERS
-            base = m.address_range[0]
-            hbase = hex(base)
-            size = m.address_range[1] - base
-            mpath = MODULE_PATTERN.format(procnum=nproc, modpath=hbase)
-            modobj = trace.create_object(mpath)
-            mod_keys.append(MODULE_KEY_PATTERN.format(modpath=hbase))
-            base_base, base_addr = mapper.map(nproc, base)
-            if base_base != base_addr.space:
-                trace.create_overlay_space(base_base, base_addr.space)
-            modobj.set_value('Range', base_addr.extend(size))
-            modobj.set_value('Name', name)
-            modobj.set_value('_display', '{:x} {}'.format(base, name))
-            modobj.insert()
-            attrobj = trace.create_object(mpath+".Attributes")
-            attrobj.set_value('BuildId', m.build_id)
-            attrobj.set_value('DebugBias', m.debug_file_bias)
-            attrobj.set_value('DebugPath', m.debug_file_path)
-            attrobj.set_value('DebugStatus', str(m.debug_file_status))
-            attrobj.set_value('LoadBias', m.loaded_file_bias)
-            attrobj.set_value('LoadPath', m.loaded_file_path)
-            attrobj.set_value('LoadStatus', str(m.loaded_file_status))
-            attrobj.insert()
-            if type(m) == drgn.RelocatableModule:  # type: ignore
-                secobj = trace.create_object(mpath+".Sections")
-                secobj.insert()
+            if hasattr(m, "address_ranges"):
+                for rng in m.address_ranges:
+                    put_module(trace, nproc, mod_keys, m, rng)
+            else:
+                put_module(trace, nproc, mod_keys, m, m.address_range)
         trace.proxy_object_path(MODULES_PATTERN.format(
             procnum=nproc)).retain_values(mod_keys)
 

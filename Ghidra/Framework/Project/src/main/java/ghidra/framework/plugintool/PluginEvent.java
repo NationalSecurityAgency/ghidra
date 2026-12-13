@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -24,7 +24,7 @@ import ghidra.framework.model.ToolConnection;
  * passed between multiple tools via a {@link ToolConnection}.
  */
 public abstract class PluginEvent {
-	
+
 	/**
 	 * Name of event source when plugin event is passed to
 	 * another tool as cross-tool event.
@@ -38,6 +38,8 @@ public abstract class PluginEvent {
 	/**
 	 * Returns the tool event name corresponding to the given pluginEventClass.
 	 * If no corresponding tool event exists, null will be returned.
+	 * @param pluginEventClass the class
+	 * @return the name
 	 */
 	public static String lookupToolEventName(Class<?> pluginEventClass) {
 		ToolEventName eventNameAnnotation = pluginEventClass.getAnnotation(ToolEventName.class);
@@ -56,7 +58,7 @@ public abstract class PluginEvent {
 		this.eventName = eventName;
 		this.sourceName = sourceName;
 	}
-	
+
 	/**
 	 * Determine if this event has been annotated with a {@link ToolEventName} which
 	 * makes it available for passing to another tool via a {@link ToolConnection}.
@@ -65,7 +67,7 @@ public abstract class PluginEvent {
 	public boolean isToolEvent() {
 		return getToolEventName() != null;
 	}
-	
+
 	/** 
 	 * Get the optional cross-tool event name which has been established via
 	 * a {@link ToolEventName} annotation which makes it available for
@@ -73,33 +75,46 @@ public abstract class PluginEvent {
 	 * This name may differ from the {@link #getEventName()}.s
 	 * @return tool event name or null if not permitted as a cross-tool event
 	 */
-    public final String getToolEventName() {
-    		return lookupToolEventName(getClass());
-    }
+	public String getToolEventName() {
+		return lookupToolEventName(getClass());
+	}
 
 	/**
-	 * Get the plugin event name.
+	 * {@return the plugin event name}
 	 */
-	public final String getEventName() {
+	public String getEventName() {
 		return eventName;
 	}
 
 	/**
-	 * Returns the name of the plugin immediately responsible for firing this
-	 * event.
+	 * {@return the name of the plugin immediately responsible for firing this event}
 	 */
-	public final String getSourceName() {
+	public String getSourceName() {
 		return sourceName;
 	}
 
+	/**
+	 * Not for public consumption. Set by the framework to signal the source of the event. This 
+	 * value is used in de-bouncing of events.
+	 * @param s the source name
+	 */
 	public void setSourceName(String s) {
 		sourceName = s;
 	}
 
+	/**
+	 * Not for public consumption. Set by the framework to signal that an event was triggered by 
+	 * some other event. This value is used to determine if events should be processed in the 
+	 * current event firing or in a future firing.
+	 * @param triggerEvent the trigger event.
+	 */
 	public void setTriggerEvent(PluginEvent triggerEvent) {
 		this.triggerEvent = triggerEvent;
 	}
 
+	/**
+	 * {@return the trigger event or null}
+	 */
 	public PluginEvent getTriggerEvent() {
 		return triggerEvent;
 	}

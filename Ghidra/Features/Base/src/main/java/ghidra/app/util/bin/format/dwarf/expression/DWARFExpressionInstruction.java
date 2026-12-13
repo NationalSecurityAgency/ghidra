@@ -20,11 +20,11 @@ import static ghidra.app.util.bin.format.dwarf.expression.DWARFExpressionOperand
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Objects;
 
 import ghidra.app.util.bin.BinaryReader;
 import ghidra.program.model.data.LEB128;
-import ghidra.util.NumericUtilities;
 
 /**
  * An immutable representation of a single {@link DWARFExpression} instruction and its operands.
@@ -156,7 +156,7 @@ public class DWARFExpressionInstruction {
 	@Override
 	public String toString() {
 		return opcode.toString() + (operands.length > 0 ? " " + Arrays.toString(operands) : "") +
-			(blob != null ? " blob: [" + NumericUtilities.convertBytesToString(blob) + "]" : "");
+			(blob != null ? " blob: [" + HexFormat.of().formatHex(blob) + "]" : "");
 	}
 
 	/**
@@ -172,7 +172,7 @@ public class DWARFExpressionInstruction {
 					(operands[opIndex] > 0 ? "+" : "") + Long.toString(operands[opIndex]);
 			case U_BYTE, U_SHORT, U_INT, U_LONG, U_LEB128, DWARF_INT -> Long
 					.toUnsignedString(operands[opIndex]);
-			case SIZED_BLOB -> NumericUtilities.convertBytesToString(blob, " ");
+			case SIZED_BLOB -> HexFormat.ofDelimiter(" ").formatHex(blob);
 		};
 	}
 

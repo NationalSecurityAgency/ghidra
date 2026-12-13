@@ -482,7 +482,7 @@ public class FileCache {
 		public FileCacheEntry finish() throws IOException {
 			if (hos != null) {
 				hos.close();
-				String md5 = NumericUtilities.convertBytesToString(hos.getDigest());
+				String md5 = HexFormat.of().formatHex(hos.getDigest());
 				if (tmpFile != null) {
 					fce = addTmpFileToCache(tmpFile, md5);
 				}

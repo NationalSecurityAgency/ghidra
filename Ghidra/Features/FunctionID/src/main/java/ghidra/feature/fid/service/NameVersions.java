@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -24,7 +24,7 @@ public class NameVersions {
 	public String demangledNoTemplate;	// Demangled string with (first) template removed
 	public String demangledBaseName;	// Base name of the demangled string
 	public String demangledFull;	// The full demangled signature
-	
+
 	public NameVersions(String raw) {
 		rawName = raw;
 		similarName = null;
@@ -61,6 +61,7 @@ public class NameVersions {
 	/**
 	 * If there exists an initial set of template parameters bracketed by '<' and '>'
 	 * in the given demangled name, strip them.
+	 * 
 	 * @param demangledObj is the object holding the demangled name
 	 * @return the stripped name or null if no parameters present
 	 */
@@ -117,7 +118,7 @@ public class NameVersions {
 		return name;
 	}
 
-	public static NameVersions generate(String rawName,Program program) {
+	public static NameVersions generate(String rawName, Program program) {
 		NameVersions result = new NameVersions(rawName);
 		if (rawName != null) {
 			DemangledObject demangledObj = demangle(program, rawName);
@@ -126,7 +127,7 @@ public class NameVersions {
 				result.demangledNoTemplate = removeTemplateParams(demangledObj);
 				result.demangledBaseName = constructBaseName(demangledObj);
 			}
-	
+
 			// Put base names with underscores removed in a HashSet
 			result.similarName = rawName.replaceFirst("_*", "");
 		}

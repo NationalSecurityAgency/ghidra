@@ -77,6 +77,16 @@ public class PcodeInterval
 	public boolean rightIsExpr;
 
 	/**
+	 * The pcode op at which this value was read from an identifier.  When a
+	 * unique holds a copy of a register (e.g. the operand feeding a CMP's
+	 * flag computations), this records the defining op so that refinements
+	 * on the unique can be redirected to the source register.  Kept separate
+	 * from {@link #target}, which drives the flag-pattern key construction
+	 * in the low-pcode domains.
+	 */
+	public PcodeOp def;
+
+	/**
 	 * Builds the interval.
 	 * 
 	 * @param interval the underlying {@link LongInterval}
@@ -153,7 +163,23 @@ public class PcodeInterval
 					oracle);
 			}
 		}
-		return environment.getState(id);
+		PcodeInterval state = environment.getState(id);
+		if (state == null || !(pp.getLocation() instanceof PcodeLocation ploc)) {
+			return state;
+		}
+		// return a copy stamped with the pp reading the identifier, so that
+		//  an assignment (e.g. COPY register -> unique) records the provenance
+		//  of the value;  the copy also guards shared instances (TOP, ZERO)
+		//  against field mutation
+		PcodeInterval res = new PcodeInterval(state.interval);
+		res.target = state.target;
+		res.bound = state.bound;
+		res.intEq = state.intEq;
+		res.intNeq = state.intNeq;
+		res.rightIsExpr = state.rightIsExpr;
+		res.def = ploc.op;
+		return res;
+
 	}
 
 	private Varnode id2vn(Identifier id) {
@@ -211,10 +237,15 @@ public class PcodeInterval
 		PcodeOp op = ploc.op;
 		int opcode = op.getOpcode();
 		PcodeInterval result = arg;
-		if (opcode == PcodeOp.INT_NEGATE || opcode == PcodeOp.INT_2COMP ||
-			opcode == PcodeOp.FLOAT_NEG) {
+		if (opcode == PcodeOp.INT_2COMP || opcode == PcodeOp.FLOAT_NEG) {
 			result = arg.isTop() ? top()
 					: new PcodeInterval(arg.interval.mul(LongInterval.MINUS_ONE));
+		}
+		if (opcode == PcodeOp.INT_NEGATE) {
+			// INT_NEGATE is bitwise NOT: ~x == -x -1
+			result = arg.isTop() ? top()
+					: new PcodeInterval(
+						arg.interval.mul(LongInterval.MINUS_ONE).diff(LongInterval.ONE));
 		}
 		if (opcode == PcodeOp.BOOL_NEGATE) {
 			result = arg.isTop() ? top()
@@ -361,7 +392,16 @@ public class PcodeInterval
 				yield new PcodeInterval(M.multiply(MathNumber.MINUS_ONE).add(MathNumber.ONE),
 					M.subtract(MathNumber.ONE));
 			}
-			default -> left;
+			case PcodeOp.SUBPIECE -> {
+				// truncation: this domain is overflow-sensitive, so taking
+				//  the least-significant piece passes the value through; any
+				//  other piece is not representable here
+				if (op.getInput(1).isConstant() && op.getInput(1).getOffset() == 0) {
+					yield left;
+				}
+				yield top();
+			}
+			default -> top();
 		};
 	}
 
@@ -382,38 +422,38 @@ public class PcodeInterval
 			new PcodeInterval(MathNumber.MINUS_INFINITY, lval.getHigh().subtract(MathNumber.ONE));
 
 		PcodeInterval update = switch (operator) {
-			case ComparisonEq op -> new PcodeInterval(lval);
-			case ComparisonNe op -> new PcodeInterval(lval.complement());
-			case ComparisonLe op -> {
+			case ComparisonEq _ -> new PcodeInterval(lval);
+			case ComparisonNe _ -> new PcodeInterval(lval.complement());
+			case ComparisonLe _ -> {
 				if (exprOnRight) {
 					yield starting.glb(inf_high);
 				}
 				yield lowIsMinusInfinity ? null : starting.glb(low_inf);
 			}
-			case ComparisonLt op -> {
+			case ComparisonLt _ -> {
 				if (exprOnRight) {
 					yield lowIsMinusInfinity ? eval : starting.glb(inf_highm1);
 				}
 				yield lowIsMinusInfinity ? null : starting.glb(lowp1_inf);
 			}
-			case ComparisonGe op -> {
+			case ComparisonGe _ -> {
 				if (exprOnRight) {
 					yield lowIsMinusInfinity ? null : starting.glb(low_inf);
 				}
 				yield starting.glb(inf_high);
 			}
-			case ComparisonGt op -> {
+			case ComparisonGt _ -> {
 				if (exprOnRight) {
 					yield lowIsMinusInfinity ? null : starting.glb(lowp1_inf);
 				}
 				yield lowIsMinusInfinity ? eval : starting.glb(inf_highm1);
 			}
-			case LogicalOr op -> {
+			case LogicalOr _ -> {
 				MathNumber min = starting.interval.getLow().min(eval.interval.getLow());
 				MathNumber max = starting.interval.getHigh().max(eval.interval.getHigh());
 				yield new PcodeInterval(min, max);
 			}
-			case LogicalAnd op -> {
+			case LogicalAnd _ -> {
 				MathNumber min = starting.interval.getLow().max(eval.interval.getLow());
 				MathNumber max = starting.interval.getHigh().min(eval.interval.getHigh());
 				yield new PcodeInterval(min, max);

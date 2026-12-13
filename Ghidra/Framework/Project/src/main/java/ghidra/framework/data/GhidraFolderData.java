@@ -860,14 +860,14 @@ class GhidraFolderData {
 		GhidraFolderData folderData = folderDataCache.get(folderName);
 		if (folderData == null) {
 			try {
-				NamingUtilities.checkName(folderName, "Folder name");
+				fileSystem.testValidName(folderName, false);
 				folderData = new GhidraFolderData(this, folderName);
 				folderDataCache.put(folderName, folderData);
 				if (folderData.mustVisit()) {
 					folderData.refresh(false, true, TaskMonitor.DUMMY);
 				}
 			}
-			catch (IllegalArgumentException | IOException e) {
+			catch (InvalidNameException | IllegalArgumentException | IOException e) {
 				// ignore
 			}
 		}
@@ -1121,7 +1121,7 @@ class GhidraFolderData {
 				throw new AssertException("createFile permitted within writeable project only");
 			}
 
-			NamingUtilities.checkName(folderName, "Folder name");
+			fileSystem.testValidName(folderName, false);
 
 			checkFolderLinkConflict(folderName);
 

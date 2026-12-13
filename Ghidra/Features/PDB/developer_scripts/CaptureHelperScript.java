@@ -155,7 +155,7 @@ public class CaptureHelperScript extends GhidraScript {
 			NameAndBytes nab = entry.getValue();
 			builder.append(String.format("new AddressNameBytes(\"%s\",\"%s\",\"%s\"),\n",
 				addr.toString(), nab.name(),
-				NumericUtilities.convertBytesToString(nab.bytes, " ")));
+				HexFormat.ofDelimiter(" ").formatHex(nab.bytes)));
 		}
 		return builder.toString();
 	}

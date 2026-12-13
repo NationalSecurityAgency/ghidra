@@ -28,6 +28,8 @@ import java.util.*;
  */
 public record GoModuleInfo(String path, String version, String sum, GoModuleInfo replace) {
 
+	public static final GoModuleInfo DUMMY = new GoModuleInfo("", "", null, null);
+
 	/**
 	 * Parses a GoModuleInfo from a formatted string "path[tab]version[tab]checksum".
 	 * 

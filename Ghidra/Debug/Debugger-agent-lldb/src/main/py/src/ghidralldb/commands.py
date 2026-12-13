@@ -774,7 +774,7 @@ def ghidra_trace_putval(debugger: lldb.SBDebugger, command: str,
     if not address.IsValid():
         raise RuntimeError(f"Expression {expression} does not have an address")
     start = int(address)
-    end = start + start + value.size
+    end = start + value.size
     return put_bytes(start, end, result, pages)
 
 

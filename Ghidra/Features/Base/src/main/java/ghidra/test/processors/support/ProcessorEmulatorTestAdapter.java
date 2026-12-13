@@ -886,7 +886,7 @@ public abstract class ProcessorEmulatorTestAdapter extends TestCase implements E
 			floatStr = " (" + hostFloat.toString() + ")";
 		}
 
-		return name + "=0x" + NumericUtilities.convertBytesToString(values, "") + floatStr;
+		return name + "=0x" + HexFormat.of().formatHex(values) + floatStr;
 	}
 
 	@Override
@@ -1395,10 +1395,10 @@ public abstract class ProcessorEmulatorTestAdapter extends TestCase implements E
 				}
 				buf.append("\n");
 				buf.append("  Program Bytes:  ");
-				buf.append(NumericUtilities.convertBytesToString(programBytes, " "));
+				buf.append(HexFormat.ofDelimiter(" ").formatHex(programBytes));
 				buf.append("\n");
 				buf.append("  Emulator Bytes: ");
-				buf.append(NumericUtilities.convertBytesToString(emuBytes, " "));
+				buf.append(HexFormat.ofDelimiter(" ").formatHex(emuBytes));
 				log(testRunner.getTestGroup(), buf.toString());
 			}
 			else {

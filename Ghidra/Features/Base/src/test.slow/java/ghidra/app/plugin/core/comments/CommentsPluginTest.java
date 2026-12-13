@@ -31,15 +31,13 @@ import docking.widgets.table.threaded.GThreadedTablePanel;
 import generic.test.TestUtils;
 import ghidra.GhidraOptions;
 import ghidra.app.cmd.data.CreateDataCmd;
-import ghidra.app.events.OpenProgramPluginEvent;
 import ghidra.app.events.ProgramLocationPluginEvent;
 import ghidra.app.plugin.core.codebrowser.CodeBrowserPlugin;
 import ghidra.app.plugin.core.navigation.GoToAddressLabelPlugin;
 import ghidra.app.plugin.core.navigation.NextPrevAddressPlugin;
 import ghidra.app.plugin.core.table.TableComponentProvider;
 import ghidra.app.plugin.core.table.TableServicePlugin;
-import ghidra.app.services.GoToService;
-import ghidra.app.services.QueryData;
+import ghidra.app.services.*;
 import ghidra.app.util.viewer.field.*;
 import ghidra.app.util.viewer.format.FieldFormatModel;
 import ghidra.framework.options.Options;
@@ -206,13 +204,16 @@ public class CommentsPluginTest extends AbstractGhidraHeadedIntegrationTest {
 	private static void setFieldWidth(CodeBrowserPlugin browser, String name, int width) {
 		FieldFormatModel model =
 			browser.getFormatManager().getModel(FieldFormatModel.INSTRUCTION_OR_DATA);
-		int cnt = model.getNumRows();
-		for (int r = 0; r < cnt; r++) {
+		int n = model.getNumRows();
+		for (int r = 0; r < n; r++) {
 			FieldFactory[] factories = model.getFactorys(r);
 			for (FieldFactory f : factories) {
 				if (name.equals(f.getFieldName())) {
-					f.setWidth(width);
-					model.modelChanged();
+
+					runSwing(() -> {
+						f.setWidth(width);
+						model.modelChanged();
+					});
 					return;
 				}
 			}
@@ -232,7 +233,8 @@ public class CommentsPluginTest extends AbstractGhidraHeadedIntegrationTest {
 		env.open(program);
 
 		// open same program in second tool - cannot rely on tool connection for this
-		tool2.firePluginEvent(new OpenProgramPluginEvent("Test", program));
+		ProgramManager pm2 = tool2.getService(ProgramManager.class);
+		pm2.openProgram(program);
 
 		Address addr = addr(0x01006420);
 		sendProgramLocation(addr, CommentType.EOL);

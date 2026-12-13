@@ -118,7 +118,10 @@ class MultiProgramManager implements TransactionListener {
 	}
 
 	void dispose() {
-		fireActivatedEvent(null);
+
+		if (currentInfo != null) {
+			fireDeactivatedEvent();
+		}
 
 		for (Program p : programMap.keySet()) {
 			p.removeListener(domainObjectListener);
@@ -251,8 +254,8 @@ class MultiProgramManager implements TransactionListener {
 
 	}
 
-	private void doSetCurrentProgram(ProgramInfo info, boolean saveState) {
-		if (currentInfo == info) {
+	private void doSetCurrentProgram(ProgramInfo newInfo, boolean saveState) {
+		if (currentInfo == newInfo) {
 			return;
 		}
 
@@ -262,39 +265,62 @@ class MultiProgramManager implements TransactionListener {
 			txMonitor.setProgram(null);
 		}
 
-		currentInfo = info;
-		TransientToolState toolState = null;
-		if (currentInfo != null) {
-			currentInfo.setVisible(true);
-			tool.setSubTitle(currentInfo.toString());
-			txMonitor.setProgram(currentInfo.program);
-			if (currentInfo.lastState != null) {
-				toolState = currentInfo.lastState;
-			}
+		currentInfo = newInfo;
+		if (newInfo == null) {
+			fireDeactivatedEvent();
+			return;
 		}
 
-		Program newProgram = info == null ? null : info.program;
+		if (plugin.isToolFiringPluginEvent()) {
+			Msg.warn(this,
+				"Change program has been called while responding to a plugin event. Tool state " +
+					"may not be correctly restored.");
+		}
+
+		TransientToolState toolState = applyInfo(newInfo);
+
+		Program newProgram = newInfo.program;
 		fireActivatedEvent(newProgram);
 
 		if (toolState != null) {
 			toolState.restoreTool();
 		}
 
-		// only fire the post activated event when a program is activated (we send activated with
-		// null program to represent a phantom de-activated event)
-		if (newProgram != null) {
-			firePostActivatedEvent(newProgram);
-		}
+		firePostActivatedEvent(newProgram);
 	}
 
+	private TransientToolState applyInfo(ProgramInfo info) {
+
+		currentInfo.setVisible(true);
+		tool.setSubTitle(currentInfo.toString());
+		txMonitor.setProgram(currentInfo.program);
+
+		TransientToolState toolState = null;
+		if (currentInfo.lastState != null) {
+			toolState = currentInfo.lastState;
+		}
+		return toolState;
+	}
+
+	@SuppressWarnings("deprecation")
 	private void fireOpenEvents(Program program) {
 		plugin.firePluginEvent(new ProgramOpenedPluginEvent(pluginName, program));
+
+		// deprecated since 12.3; keep for a while for 3rd-party plugins that listen to the event
 		plugin.firePluginEvent(new OpenProgramPluginEvent(pluginName, program));
 	}
 
+	@SuppressWarnings("deprecation")
 	private void fireCloseEvents(Program program) {
 		plugin.firePluginEvent(new ProgramClosedPluginEvent(pluginName, program));
+
+		// deprecated since 12.3; keep for a while for 3rd-party plugins that listen to the event
 		plugin.firePluginEvent(new CloseProgramPluginEvent(pluginName, program, true));
+	}
+
+	@SuppressWarnings("deprecation") // Ignore the deprecation; we are the authority of this event
+	private void fireDeactivatedEvent() {
+		plugin.firePluginEvent(new ProgramActivatedPluginEvent(pluginName, null));
 	}
 
 	@SuppressWarnings("deprecation") // Ignore the deprecation; we are the authority of this event
@@ -303,7 +329,10 @@ class MultiProgramManager implements TransactionListener {
 	}
 
 	private void firePostActivatedEvent(Program newProgram) {
-		plugin.firePluginEvent(new ProgramPostActivatedPluginEvent(pluginName, newProgram));
+		if (newProgram != null) {
+			// Ignore post-activate for a null program, as that represents a de-activated event
+			plugin.firePluginEvent(new ProgramPostActivatedPluginEvent(pluginName, newProgram));
+		}
 	}
 
 	private void fireVisibilityChangeEvent(Program program, boolean isVisible) {

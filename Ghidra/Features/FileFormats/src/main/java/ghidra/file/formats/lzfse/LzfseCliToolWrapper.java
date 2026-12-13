@@ -20,6 +20,7 @@ import java.util.List;
 
 import ghidra.file.cliwrapper.AbstractCliToolWrapper;
 import ghidra.file.cliwrapper.StreamDecompressorCliToolWrapper;
+import ghidra.formats.gfilesystem.factory.FileSystemFactoryDependencyException;
 import ghidra.framework.Application;
 import ghidra.framework.OperatingSystem;
 import ghidra.util.exception.CancelledException;
@@ -32,6 +33,30 @@ import ghidra.util.task.TaskMonitor;
 public class LzfseCliToolWrapper extends AbstractCliToolWrapper
 		implements StreamDecompressorCliToolWrapper {
 	private static final String LZFSE_NATIVE_BINARY_NAME = "lzfse";
+
+	private static volatile LzfseCliToolWrapper cachedTool;
+
+	/**
+	 * {@return the OS specific lzfse cmd line tool found in Ghidra's distro, never null}
+	 * <p>
+	 * The tool is located and validated once, and then cached for subsequent calls.
+	 *
+	 * @param monitor {@link TaskMonitor}
+	 * @throws FileSystemFactoryDependencyException if the lzfse native tool is not present
+	 */
+	public static LzfseCliToolWrapper getTool(TaskMonitor monitor)
+			throws FileSystemFactoryDependencyException {
+		LzfseCliToolWrapper tool = cachedTool;
+		if (tool == null) {
+			tool = findTool(monitor);
+			if (tool == null) {
+				throw new FileSystemFactoryDependencyException(
+					"lzfse native decompressor not present");
+			}
+			cachedTool = tool;
+		}
+		return tool;
+	}
 
 	/**
 	 * Creates a new tool wrapper around the OS specific lzfse cmd line tool found in Ghidra's

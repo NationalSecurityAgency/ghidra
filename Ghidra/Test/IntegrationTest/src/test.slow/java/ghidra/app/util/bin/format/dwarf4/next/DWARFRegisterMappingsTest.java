@@ -81,7 +81,7 @@ public class DWARFRegisterMappingsTest extends AbstractGhidraHeadlessIntegration
 			}
 
 			DWARFRegisterMappings drm = DWARFRegisterMappingsManager.readMappingForLang(lang);
-			assertNotNull("DWARF mapping read failed for " + langDesc.getLanguageID(), drm);
+			assertTrue("DWARF mapping read failed for " + langDesc.getLanguageID(), drm.isValid());
 		}
 	}
 

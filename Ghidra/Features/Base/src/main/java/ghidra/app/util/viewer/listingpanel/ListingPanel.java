@@ -45,7 +45,7 @@ import ghidra.app.util.viewer.format.FieldHeader;
 import ghidra.app.util.viewer.format.FormatManager;
 import ghidra.app.util.viewer.util.*;
 import ghidra.program.model.address.*;
-import ghidra.program.model.data.StringDataInstance;
+import ghidra.program.model.data.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.symbol.*;
 import ghidra.program.util.*;
@@ -835,7 +835,7 @@ public class ListingPanel extends JPanel implements FieldMouseListener, FieldLoc
 		Program program = getProgram();
 		CodeUnit cu = program.getListing().getCodeUnitContaining(address);
 		if (cu instanceof Data data) {
-			openDataAndShowComponentAtAddress(data, address);
+			openDataAndShowComponentAtAddress(data, address, location.getComponentPath());
 		}
 		else if (cu instanceof Instruction instruction) {
 			openFunction(instruction);
@@ -860,15 +860,37 @@ public class ListingPanel extends JPanel implements FieldMouseListener, FieldLoc
 		}
 	}
 
-	private void openDataAndShowComponentAtAddress(Data data, Address address) {
+	private void openDataAndShowComponentAtAddress(Data data, Address address, int[] path) {
 		if (data.getComponent(0) == null) {
-			// not sub data to open
+			return; // no sub-data to open
+		}
+
+		int offset = (int) address.subtract(data.getMinAddress());
+		Data subData = getSubData(data, offset, path);
+		if (subData == null) {
 			return;
 		}
 
-		Data subData = data.getPrimitiveAt((int) address.subtract(data.getMinAddress()));
+		if (openAllData(subData)) {
+			layoutModel.dataChanged(true);
+		}
+	}
+
+	private Data getSubData(Data data, int offset, int[] path) {
+
+		DataType dt = data.getDataType();
+		Data subData;
+		if (dt instanceof Union) {
+			// We don't know how to interpret an offset into a Union, as it could be any of the 
+			// contained types.
+			subData = data.getComponent(path);
+		}
+		else {
+			subData = data.getPrimitiveAt(offset);
+		}
+
 		if (subData == null) {
-			return;
+			return null;
 		}
 
 		if (subData != data && subData.getParentOffset() == 0 &&
@@ -877,13 +899,11 @@ public class ListingPanel extends JPanel implements FieldMouseListener, FieldLoc
 			// so that we skip opening the char[], but retain any parents that contain it.
 			subData = subData.getParent().getParent();
 			if (subData == null) {
-				return;
+				return null;
 			}
 		}
 
-		if (openAllData(subData)) {
-			layoutModel.dataChanged(true);
-		}
+		return subData;
 	}
 
 	private FieldLocation getFieldLocationForDataAndOpenAsNeeded(Data data, Address address) {

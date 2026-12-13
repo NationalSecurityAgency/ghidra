@@ -274,7 +274,7 @@ public class DBTraceCodeManager extends AbstractDBTraceSpaceBasedManager<DBTrace
 			}
 			catch (Exception e) {
 				Msg.error(this, "Bad Instruction Prototype found in DB! Address: " + address +
-					"Bytes: " + NumericUtilities.convertBytesToString(bytes));
+					"Bytes: " + HexFormat.of().formatHex(bytes));
 				return new InvalidPrototype(language);
 			}
 		}

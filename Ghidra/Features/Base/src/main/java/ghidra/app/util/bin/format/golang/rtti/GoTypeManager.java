@@ -155,7 +155,7 @@ public class GoTypeManager {
 
 			findUnindexedClosureStructTypes(monitor);
 		}
-		Msg.info(this, "Found %d Go types".formatted(typeOffsetIndex.size()));
+		Msg.info(this, "Found %d total Go types".formatted(typeOffsetIndex.size()));
 	}
 
 	public void markupGoTypes(MarkupSession markupSession, TaskMonitor monitor)

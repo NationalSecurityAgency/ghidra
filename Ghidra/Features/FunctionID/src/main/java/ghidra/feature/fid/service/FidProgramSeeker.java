@@ -46,11 +46,13 @@ public class FidProgramSeeker {
 		}
 	};
 
-	public final int MAX_NUM_PARENTS_FOR_SCORE = 500; // Limit number of (useless) parent (caller) functions
+	// Limit number of (useless) parent (caller) functions
+	public final int MAX_NUM_PARENTS_FOR_SCORE = 500;
 
 	private final int MAX_CACHE_SIZE = 2000000; // Maximum number of FidQuadHash cached
 
-	private final float scoreThreshold; // Code unit score a function must achieve to be considered a match
+	// Code unit score a function must achieve to be considered a match
+	private final float scoreThreshold;
 	private final int mediumHashCodeUnitLengthLimit;
 	private final FidQueryService fidQueryService;
 	private final Program program;
@@ -58,11 +60,13 @@ public class FidProgramSeeker {
 
 	/**
 	 * Creates a seek object.
-	 * @param controller the FID database service
+	 * 
+	 * @param fidQueryService the FID query service
 	 * @param program the program for which to resolve names
 	 * @param hasher the FID hasher
 	 * @param shortHashCodeUnitLength the short hash size
-	 * @param mediumHashCodeUnitLengthLimit the medium hash size
+	 * @param mediumHashCodeUnitLengthLimit the medium hash size limit
+	 * @param scoreThreshold the score threshold required to accept a match
 	 */
 	public FidProgramSeeker(FidQueryService fidQueryService, Program program, FidHasher hasher,
 			byte shortHashCodeUnitLength, byte mediumHashCodeUnitLengthLimit,
@@ -107,12 +111,13 @@ public class FidProgramSeeker {
 	}
 
 	/**
-	 * Add the children of the function to the hash family.
-	 * @param family the family
-	 * @param function the function
-	 * @param monitor a task monitor
+	 * Adds the children of the function to the hash family.
+	 * 
+	 * @param family the hash family to receive the child function hashes
+	 * @param function the parent function whose children are being added
+	 * @param monitor the task monitor to track progress and cancellation
 	 * @throws MemoryAccessException if a function body was inexplicably inaccessible
-	 * @throws CancelledException
+	 * @throws CancelledException if the operation was cancelled by the user
 	 */
 	private void addChildren(HashFamily family, Function function, TaskMonitor monitor)
 			throws MemoryAccessException, CancelledException {
@@ -183,11 +188,12 @@ public class FidProgramSeeker {
 
 	/**
 	 * Add the parents of the function to the hash family.
+	 * 
 	 * @param family the family
 	 * @param function the function
 	 * @param monitor is a task monitor
 	 * @throws MemoryAccessException if a function body was inexplicably inaccessible
-	 * @throws CancelledException
+	 * @throws CancelledException if the operation was cancelled by the user
 	 */
 	private void addParents(HashFamily family, Function function, TaskMonitor monitor)
 			throws MemoryAccessException, CancelledException {
@@ -203,6 +209,7 @@ public class FidProgramSeeker {
 
 	/**
 	 * Given HashFamily for a function, lookup possible matches and mint FidSearchResult objects
+	 * 
 	 * @param function the function
 	 * @param family the hash family
 	 * @param monitor a task monitor
@@ -245,9 +252,11 @@ public class FidProgramSeeker {
 	/**
 	 * We couldn't disambiguate, but it's OK to return multiple results to the analyzer
 	 * (which may decide to throw them all out, or mark all of them, or something in between).
+	 * 
 	 * @param function the function
 	 * @param family is the collection of hashes associated with function
-	 * @param culledHashMatches list of functions at the appropriate significance for the multiple matches
+	 * @param culledHashMatches list of functions at the appropriate significance for the multiple 
+	 *        matches
 	 * @param monitor a task monitor
 	 * @return the FidSearchResult describing the new matches
 	 * @throws CancelledException if the user cancels
@@ -268,6 +277,7 @@ public class FidProgramSeeker {
 	/**
 	 * Simply makes a singleton match, since only one function record matched (either outright at
 	 * the beginning, or through elimination of less likely possibilities).
+	 * 
 	 * @param function the function
 	 * @param family is the collection of hashes associated with the function
 	 * @param hashMatch the match score
@@ -283,11 +293,12 @@ public class FidProgramSeeker {
 
 	/**
 	 * Generate the hash family around a provided function (used for searching).
+	 * 
 	 * @param function the function
 	 * @param monitor task monitor to let users cancel
 	 * @return the generated hash family
 	 * @throws MemoryAccessException if a function body was inexplicably inaccessible
-	 * @throws CancelledException
+	 * @throws CancelledException if the operation was cancelled by the user
 	 */
 	private HashFamily getFamily(Function function, TaskMonitor monitor)
 			throws MemoryAccessException, CancelledException {
@@ -304,9 +315,9 @@ public class FidProgramSeeker {
 
 	/**
 	 * Generates a hash mash, and adds its score to the "global" statistics.
+	 * 
 	 * @param functionRecord the potential match
 	 * @param family the hash family of the function
-	 * @param stats global statistics
 	 * @param monitor a task monitor
 	 * @return the generated hash match
 	 * @throws CancelledException if the user cancels
@@ -358,7 +369,8 @@ public class FidProgramSeeker {
 		}
 
 		float functionScore = functionCodeUnits;
-		functionScore += 0.67 * specificCodeUnits; // Each specific constant count is worth 2/3 of a whole code unit
+		// Each specific constant count is worth 2/3 of a whole code unit
+		functionScore += 0.67 * specificCodeUnits;
 		float childScore = childCodeUnits;
 		float parentScore = parentCodeUnits;
 		if (functionScore + childScore + parentScore < scoreThreshold) {
@@ -373,6 +385,7 @@ public class FidProgramSeeker {
 
 	/**
 	 * Given a hash family, find raw matches in the FID service.
+	 * 
 	 * @param family the hash family
 	 * @param monitor a task monitor
 	 * @return a list of matches
@@ -399,12 +412,14 @@ public class FidProgramSeeker {
 	}
 
 	/**
-	 * Search for matches to a single function. Only returns null, if the function can't be hashed.
-	 * @param function is the function to search for
-	 * @param monitor is a monitor to check for cancels
-	 * @return the FidSearchResult object describing any matches (or if there are none)
-	 * @throws MemoryAccessException
-	 * @throws CancelledException
+	 * Searches for matches to a single function.
+	 * 
+	 * @param function the function to search for
+	 * @param monitor the monitor to check for cancellation
+	 * @return the {@link FidSearchResult} object describing any matches (or if there are none),
+	 *         or {@code null} if the function cannot be hashed
+	 * @throws MemoryAccessException if a function body was inaccessible during hashing
+	 * @throws CancelledException if the operation was cancelled by the user
 	 */
 	public FidSearchResult searchFunction(Function function, TaskMonitor monitor)
 			throws MemoryAccessException, CancelledException {
@@ -421,6 +436,7 @@ public class FidProgramSeeker {
 
 	/**
 	 * Searches the database for function names.
+	 * 
 	 * @param monitor a task monitor
 	 * @return the results of all the searching
 	 * @throws CancelledException if the user cancels

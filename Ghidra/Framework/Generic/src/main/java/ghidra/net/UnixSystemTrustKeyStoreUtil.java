@@ -23,7 +23,6 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 /**
  * Builds a trust {@link KeyStore} backed by the host Linux (and BSD variants) operating system's 
@@ -286,7 +285,7 @@ public final class UnixSystemTrustKeyStoreUtil {
 			throws CertificateEncodingException, NoSuchAlgorithmException {
 		MessageDigest md = MessageDigest.getInstance("SHA-256");
 		byte[] digest = md.digest(cert.getEncoded());
-		return NumericUtilities.convertBytesToString(digest);
+		return HexFormat.of().formatHex(digest);
 	}
 
 }

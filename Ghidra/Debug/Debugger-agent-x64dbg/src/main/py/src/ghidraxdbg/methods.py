@@ -666,7 +666,8 @@ def write_mem(process: Process, address: Address, data: bytes) -> None:
     """Write memory."""
     nproc = find_proc_by_obj(process)
     offset = process.trace.extra.require_mm().map_back(nproc, address)
-    dbg().write_memory(offset, data)
+    if not dbg().write_memory(offset, data):
+        raise RuntimeError(f'Could not write target memory at {offset:x}')
     with commands.open_tracked_tx('Write memory'):
         commands.putmem(offset, len(data), True, True)
 

@@ -52,7 +52,6 @@ import ghidra.trace.model.guest.TracePlatform;
 import ghidra.trace.model.thread.TraceThread;
 import ghidra.trace.model.time.TraceSnapshot;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 import ghidra.util.task.TaskMonitor;
 
 public class FunctionEmulationHarness implements AutoCloseable {
@@ -60,7 +59,7 @@ public class FunctionEmulationHarness implements AutoCloseable {
 	public record ProbeOut(Varnode vn, byte[] value) {
 		public String toString(Language language) {
 			return "%s = %s (%s)".formatted(vn.toString(language),
-				NumericUtilities.convertBytesToString(value, ":"),
+				HexFormat.ofDelimiter(":").formatHex(value),
 				Utils.bytesToBigInteger(value, vn.getSize(), language.isBigEndian(), false));
 		}
 	}

@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -16,13 +16,13 @@
 package ghidra.app.plugin.core.checksums;
 
 import java.nio.ByteBuffer;
+import java.util.HexFormat;
 
 import org.apache.commons.lang3.ArrayUtils;
 
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryAccessException;
-import ghidra.util.NumericUtilities;
 import ghidra.util.classfinder.ExtensionPoint;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
@@ -137,7 +137,7 @@ public abstract class ChecksumAlgorithm implements ExtensionPoint {
 			return Long.toUnsignedString(buffy.getLong());
 		}
 
-		return NumericUtilities.convertBytesToString(checksum);
+		return HexFormat.of().formatHex(checksum);
 	}
 
 	/*

@@ -45,8 +45,7 @@ import ghidra.app.plugin.core.searchtext.Searcher.TextSearchResult;
 import ghidra.app.plugin.core.searchtext.databasesearcher.ProgramDatabaseSearchTableModel;
 import ghidra.app.plugin.core.searchtext.databasesearcher.ProgramDatabaseSearcher;
 import ghidra.app.plugin.core.table.TableComponentProvider;
-import ghidra.app.services.GoToService;
-import ghidra.app.services.ProgramManager;
+import ghidra.app.services.*;
 import ghidra.app.util.*;
 import ghidra.app.util.query.TableService;
 import ghidra.app.util.viewer.field.*;
@@ -90,7 +89,7 @@ import ghidra.util.task.*;
 			"on the entire program. Multiple matches are displayed " +
 			"in a query results table. An option allows the search results " +
 			"to be highlighted in the Code Browser.",
-	servicesRequired = { ProgramManager.class, GoToService.class }
+	servicesRequired = { ProgramManager.class, GoToService.class, CodeViewerService.class }
 )
 //@formatter:on
 public class SearchTextPlugin extends ProgramPlugin implements OptionsChangeListener, TaskListener,
@@ -172,6 +171,7 @@ public class SearchTextPlugin extends ProgramPlugin implements OptionsChangeList
 		}
 
 		searchDialog.setStatusText("");
+
 		if (!goToService.goTo(searchNavigatable, loc, program)) {
 			return;
 		}
@@ -769,7 +769,6 @@ public class SearchTextPlugin extends ProgramPlugin implements OptionsChangeList
 		public Highlight[] createHighlights(String text, ListingField field, int cursorTextOffset) {
 
 			Class<? extends FieldFactory> fieldFactoryClass = field.getFieldFactory().getClass();
-
 			if (checkRemoveHighlights()) {
 				return NO_HIGHLIGHTS;
 			}
@@ -787,9 +786,10 @@ public class SearchTextPlugin extends ProgramPlugin implements OptionsChangeList
 				return getAllHighlights(text, cursorTextOffset);
 			}
 
-			Address address = searchResult.programLocation().getAddress();
+			ProgramLocation loc = searchResult.programLocation();
+			Address baddr = loc.getByteAddress();
 			ProxyObj<?> proxy = field.getProxy();
-			if (proxy.contains(address)) {
+			if (proxy.contains(baddr)) {
 				return getSingleSearchHighlight(text, field, cursorTextOffset);
 			}
 
@@ -879,7 +879,7 @@ public class SearchTextPlugin extends ProgramPlugin implements OptionsChangeList
 				createClippedDisplayHighlight(field, searchText, row, col, fullTextOffset);
 
 			if (ellipsisHl == null) {
-				// this handled fields that are clipped by the field factory, like PlateFieldFactory
+				// this handles fields that are clipped by the field factory, like PlateFieldFactory
 				ellipsisHl =
 					createClippedModelHighlight(field, text, searchText, fullTextOffset);
 			}

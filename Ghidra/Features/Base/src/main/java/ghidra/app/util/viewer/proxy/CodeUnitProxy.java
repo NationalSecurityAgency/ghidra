@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -20,8 +20,6 @@
  * Window&gt;Preferences&gt;Java&gt;Code Generation&gt;Code and Comments
  */
 package ghidra.app.util.viewer.proxy;
-
-import java.util.ConcurrentModificationException;
 
 import ghidra.app.util.viewer.listingpanel.ListingModel;
 import ghidra.program.model.address.Address;
@@ -40,7 +38,7 @@ public class CodeUnitProxy extends ProxyObj<CodeUnit> {
 	 * Construct a proxy for a code unit
 	 * @param model the model
 	 * @param program the program containing the code unit
-	 * @param cu the code unit to proxy.
+	 * @param cu the code unit to proxy
 	 */
 	public CodeUnitProxy(ListingModel model, Program program, CodeUnit cu) {
 		super(model);
@@ -52,12 +50,8 @@ public class CodeUnitProxy extends ProxyObj<CodeUnit> {
 	@Override
 	public CodeUnit getObject() {
 		if (cu != null) {
-			try {
-				cu.getMinAddress();
-				return cu;
-			}
-			catch (ConcurrentModificationException e) {
-			}
+			cu.getMinAddress();
+			return cu;
 		}
 		cu = program.getListing().getCodeUnitAt(addr);
 		return cu;

@@ -37,9 +37,9 @@ public class StorageVerificationDWARFFunctionFixup implements DWARFFunctionFixup
 		}
 		DWARFRegisterMappings regMappings = dfunc.getProgram().getRegisterMappings();
 		boolean ignoreStorage = dfunc.getProgram().getImportOptions().isIgnoreParamStorage() ||
-			(regMappings != null && regMappings.isUseFormalParameterStorage());
+			(regMappings.isValid() && regMappings.isUseFormalParameterStorage());
 		boolean isEmptySignature = dfunc.params.isEmpty() && dfunc.retval.isMissingStorage();
-		if (regMappings == null || ignoreStorage || isEmptySignature) {
+		if (!regMappings.isValid() || ignoreStorage || isEmptySignature) {
 			dfunc.signatureCommitMode = CommitMode.FORMAL;
 			return;
 		}

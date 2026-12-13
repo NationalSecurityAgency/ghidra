@@ -25,7 +25,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 from importlib.machinery import ModuleSpec
 from pathlib import Path
@@ -94,7 +93,7 @@ def _load_entry_points(group: str, *args):
 class _PyGhidraImportLoader:
     """ (internal) Finder hook for importlib to handle Python mod conflicts. """
 
-    def find_spec(self, name, path, target=None):
+    def find_spec(self, name, _path, _target=None):
 
         # If jvm is not started then there is nothing to find.
         if not _jpype.isStarted():
@@ -111,46 +110,60 @@ class _PyGhidraImportLoader:
 
 class _GhidraBundleFinder(importlib.machinery.PathFinder):
     """ (internal) Used to find modules in Ghidra bundle locations """
-    
-    def find_spec(self, fullname, path=None, target=None):
-        from ghidra.framework import Application
-        from ghidra.app.script import GhidraScriptUtil
-        if Application.isInitialized():
+
+    def __init__(self):
+        # Per-thread reentrancy guard. The imports performed inside find_spec go back
+        # through sys.meta_path (and therefore back into this finder), which would
+        # otherwise recurse indefinitely.
+        self._state = threading.local()
+
+    def find_spec(self, fullname, _path=None, target=None):
+
+        # If jvm is not started then there is nothing to find.
+        if not _jpype.isStarted():
+            return None
+
+        # Don't reenter while we are already servicing a lookup on this thread
+        if getattr(self._state, 'active', False):
+            return None
+
+        self._state.active = True
+        try:
+            from ghidra.framework import Application
+            from ghidra.app.script import GhidraScriptUtil
+            if not Application.isInitialized():
+                return None
             GhidraScriptUtil.acquireBundleHostReference()
             try:
                 for directory in GhidraScriptUtil.getEnabledScriptSourceDirectories():
                     spec = super().find_spec(fullname, [directory.absolutePath], target)
                     if spec is not None:
+                        print(str(spec))
                         return spec
             finally:
                 GhidraScriptUtil.releaseBundleHostReference()
-        return None
+            return None
+        finally:
+            self._state.active = False
 
 @contextlib.contextmanager
-def _plugin_lock():
+def _plugin_lock(settings_dir: Path):
     """
-    File lock for processing plugins
+    File lock for processing plugins in the given user settings directory
     """
     from java.io import RandomAccessFile # type:ignore @UnresolvedImport
-    path = Path(tempfile.gettempdir()) / "pyghidra_plugin_lock"
-    try:
-        # Python doesn't have a file lock except for unix systems
-        # so use the one available in Java instead of adding on
-        # a third party library
-        with RandomAccessFile(str(path), "rw") as fp:
-            lock = fp.getChannel().lock()
-            try:
-                yield
-            finally:
-                lock.release()
-    finally:
+    # The file is left in place when done. If it was deleted, a process still
+    # waiting on it and a process creating a new one could both hold the lock.
+    path = settings_dir / "pyghidra_plugin_lock"
+    # Python doesn't have a file lock except for unix systems
+    # so use the one available in Java instead of adding on
+    # a third party library
+    with RandomAccessFile(str(path), "rw") as fp:
+        lock = fp.getChannel().lock()
         try:
-            path.unlink()
-        except:
-            # if it fails it's ok
-            # another pyghidra process has the lock
-            # it will be removed by said process when done
-            pass
+            yield
+        finally:
+            lock.release()
 
 def _lastrun() -> Path:
 
@@ -474,13 +487,6 @@ class PyGhidraLauncher:
         Prepare registered plugins and initialize the Ghidra environment
         """
 
-        # import and create a temporary GhidraApplicationLayout this can be
-        # used without initializing Ghidra to obtain the correct Extension path
-        from ghidra import GhidraApplicationLayout
-        self._layout = GhidraApplicationLayout()
-
-
-
         # remove any old installed pyhidra extension
         # if left in place Ghidra will fail to start with a confusing
         # and unrelated error about the InterpreterConsole class not being found
@@ -542,7 +548,16 @@ class PyGhidraLauncher:
 
         try:
             self._setup_java(**jpype_kwargs)
-            with _plugin_lock():
+
+            # import and create a temporary GhidraApplicationLayout this can be
+            # used without initializing Ghidra to obtain the correct Extension path
+            from ghidra import GhidraApplicationLayout
+            self._layout = GhidraApplicationLayout()
+
+            # The plugins are installed in the user settings directory, so only
+            # processes using the same one need to wait for each other
+            settings_dir = Path(self._layout.getUserSettingsDir().getPath())
+            with _plugin_lock(settings_dir):
                 self._pre_launch_init()
             self._launch()
         except Exception as e:
@@ -601,23 +616,24 @@ class PyGhidraLauncher:
         jar_path = path / "lib" / (plugin_name + ".jar")
 
         if not jar_path.exists():
+            created_path = not path.exists()
             path.mkdir(parents=True, exist_ok=True)
 
             try:
                 java_compile(root, jar_path)
+                ext.write_text(str(details))
+
+                # required empty file
+                manifest.touch()
+
+                # Copy over ghidra_scripts if included.
+                ghidra_scripts = root / "ghidra_scripts"
+                if ghidra_scripts.exists():
+                    shutil.copytree(ghidra_scripts, path / "ghidra_scripts")
             except:
-                shutil.rmtree(path, ignore_errors=True)
+                if created_path:
+                    shutil.rmtree(path, ignore_errors=True)
                 raise
-
-            ext.write_text(str(details))
-
-            # required empty file
-            manifest.touch()
-
-            # Copy over ghidra_scripts if included.
-            ghidra_scripts = root / "ghidra_scripts"
-            if ghidra_scripts.exists():
-                shutil.copytree(ghidra_scripts, path / "ghidra_scripts")
 
             logger.info(f"Installed plugin: {plugin_name} {details.plugin_version}")
             return True
@@ -800,7 +816,7 @@ def _run_mac_app():
     CFRunLoopRunInMode = get_function("CFRunLoopRunInMode", c_int32, c_void_p, c_double, c_bool)
 
     @CFRunLoopTimerCallback
-    def dummy_timer(timer, info):
+    def dummy_timer(_timer, _info):
         # this doesn't need to do anything
         # CFRunLoopTimerCreate just needs a valid callback
         return

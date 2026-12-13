@@ -59,11 +59,12 @@ public class OmfIteratedData extends OmfData {
 
 	@Override
 	public int getLength() {
-		int length = 0;
+		long length = 0;
 		for (DataBlock block : datablock) {
 			length += block.getLength();
 		}
-		return length;
+		// Don't let a large total wrap around, so getByteArray() can still reject it
+		return (int) Math.min(length, Integer.MAX_VALUE);
 	}
 
 	@Override
@@ -146,16 +147,20 @@ public class OmfIteratedData extends OmfData {
 		 * @return The length of this block
 		 */
 		public int getLength() {
-			int length = 0;
+			long length = 0;
 			if (simpleBlock != null) {
 				length = simpleBlock.length;
 			}
 			else if (nestedBlock != null) {
 				for (DataBlock block : nestedBlock) {
 					length += block.getLength();
+					if (length > OmfIteratedData.MAX_ITERATED_FILL) {
+						throw new IllegalArgumentException(
+							"Iterated block length out of range: " + length);
+					}
 				}
 			}
-			long total = (long) length * (long) repeatCount;
+			long total = length * repeatCount;
 			if (total < 0 || total > OmfIteratedData.MAX_ITERATED_FILL) {
 				throw new IllegalArgumentException("Iterated block length out of range: " + total);
 			}

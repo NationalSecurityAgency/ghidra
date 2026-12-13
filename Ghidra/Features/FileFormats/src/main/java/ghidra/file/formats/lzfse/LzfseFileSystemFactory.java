@@ -40,13 +40,11 @@ public class LzfseFileSystemFactory
 
 	private static final int START_BYTES_REQUIRED = 4;
 
-	private static final int LZFSE_ENDOFSTREAM_BLOCK_MAGIC = 0x24787662;    // bvx$ (end of stream)
-	private static final int LZFSE_UNCOMPRESSED_BLOCK_MAGIC = 0x2d787662;   // bvx- (raw data)
-	private static final int LZFSE_COMPRESSEDV1_BLOCK_MAGIC = 0x31787662;   // bvx1 (lzfse compressed, uncompressed tables)
-	private static final int LZFSE_COMPRESSEDV2_BLOCK_MAGIC = 0x32787662;   // bvx2 (lzfse compressed, compressed tables)
-	private static final int LZFSE_COMPRESSEDLZVN_BLOCK_MAGIC = 0x6e787662; // bvxn (lzvn compressed)
-
-	private LzfseCliToolWrapper cliTool;
+	public static final int LZFSE_ENDOFSTREAM_BLOCK_MAGIC = 0x24787662;    // bvx$ (end of stream)
+	public static final int LZFSE_UNCOMPRESSED_BLOCK_MAGIC = 0x2d787662;   // bvx- (raw data)
+	public static final int LZFSE_COMPRESSEDV1_BLOCK_MAGIC = 0x31787662;   // bvx1 (lzfse compressed, uncompressed tables)
+	public static final int LZFSE_COMPRESSEDV2_BLOCK_MAGIC = 0x32787662;   // bvx2 (lzfse compressed, compressed tables)
+	public static final int LZFSE_COMPRESSEDLZVN_BLOCK_MAGIC = 0x6e787662; // bvxn (lzvn compressed)
 
 	@Override
 	public int getBytesRequired() {
@@ -73,7 +71,7 @@ public class LzfseFileSystemFactory
 			FileSystemService fsService, TaskMonitor monitor)
 			throws IOException, CancelledException {
 		try {
-			ensureTool(monitor);
+			LzfseCliToolWrapper cliTool = LzfseCliToolWrapper.getTool(monitor);
 			ByteProvider payloadProvider = fsService.getDerivedByteProviderPush(
 				byteProvider.getFSRL(), null, "lzfse_decompressed", -1, os -> {
 					try (InputStream is = byteProvider.getInputStream(0)) {
@@ -91,15 +89,6 @@ public class LzfseFileSystemFactory
 		}
 		finally {
 			FSUtilities.uncheckedClose(byteProvider, null);
-		}
-	}
-
-	private void ensureTool(TaskMonitor monitor) throws IOException {
-		if (cliTool == null) {
-			cliTool = LzfseCliToolWrapper.findTool(monitor);
-		}
-		if (cliTool == null) {
-			throw new FileSystemFactoryDependencyException("lzfse native decompressor not present");
 		}
 	}
 }

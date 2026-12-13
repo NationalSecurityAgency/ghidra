@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -26,12 +26,14 @@ class FidHashQuadImpl implements FidHashQuad {
 
 	/**
 	 * Constructs a FidHashQuadImpl with the given values. 
+	 * 
 	 * @param codeUnitSize the full hash size
 	 * @param fullHash the full hash
 	 * @param specificHashAdditionalSize the specific hash additional hash size
 	 * @param specificHash the specific hash
 	 */
-	FidHashQuadImpl(short codeUnitSize,long fullHash, byte specificHashAdditionalSize, long specificHash) {
+	FidHashQuadImpl(short codeUnitSize, long fullHash, byte specificHashAdditionalSize,
+			long specificHash) {
 		this.codeUnitSize = codeUnitSize;
 		this.fullHash = fullHash;
 		this.specificHashAdditionalSize = specificHashAdditionalSize;

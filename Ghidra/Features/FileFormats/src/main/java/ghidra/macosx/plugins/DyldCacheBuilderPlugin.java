@@ -23,7 +23,7 @@ import ghidra.app.context.ProgramLocationActionContext;
 import ghidra.app.plugin.PluginCategoryNames;
 import ghidra.app.util.dialog.AskAddrDialog;
 import ghidra.app.util.opinion.DyldCacheExtractLoader;
-import ghidra.file.formats.ios.dyldcache.DyldCacheFileSystem;
+import ghidra.file.formats.apple.dyldcache.DyldCacheFileSystem;
 import ghidra.formats.gfilesystem.FileSystemRef;
 import ghidra.framework.plugintool.*;
 import ghidra.framework.plugintool.util.PluginStatus;

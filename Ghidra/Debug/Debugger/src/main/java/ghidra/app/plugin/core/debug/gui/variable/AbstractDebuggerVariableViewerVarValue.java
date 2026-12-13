@@ -17,6 +17,7 @@ package ghidra.app.plugin.core.debug.gui.variable;
 
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Objects;
 
 import ghidra.app.services.DebuggerControlService;
@@ -156,9 +157,9 @@ public abstract class AbstractDebuggerVariableViewerVarValue {
 		else if (value.length > 64) {
 			// TODO: I'd like this not to affect the actual value, just the display esp., since
 			//  this will be the "value" when starting to edit.
-			return "{ " + NumericUtilities.convertBytesToString(value, 0, 64, " ") + " ... }";
+			return "{ " + HexFormat.ofDelimiter(" ").formatHex(value, 0, 64) + " ... }";
 		}
-		return "{ " + NumericUtilities.convertBytesToString(value, " ") + " }";
+		return "{ " + HexFormat.ofDelimiter(" ").formatHex(value) + " }";
 	}
 
 	public void setValue(String valueString) {

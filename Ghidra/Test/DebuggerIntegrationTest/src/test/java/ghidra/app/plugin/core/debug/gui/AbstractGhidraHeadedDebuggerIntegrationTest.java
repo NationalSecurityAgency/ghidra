@@ -48,7 +48,6 @@ import ghidra.trace.model.target.TraceObjectManager;
 import ghidra.trace.model.target.path.KeyPath;
 import ghidra.trace.model.target.schema.*;
 import ghidra.trace.model.target.schema.TraceObjectSchema.SchemaName;
-import ghidra.util.NumericUtilities;
 
 public class AbstractGhidraHeadedDebuggerIntegrationTest
 		extends AbstractGhidraHeadedDebuggerTest {
@@ -524,7 +523,7 @@ public class AbstractGhidraHeadedDebuggerIntegrationTest
 
 		@Override
 		public String toString() {
-			return "Bytes[" + NumericUtilities.convertBytesToString(bytes) + "]";
+			return "Bytes[" + HexFormat.of().formatHex(bytes) + "]";
 		}
 
 		public ByteBuffer buf() {

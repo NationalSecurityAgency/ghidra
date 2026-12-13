@@ -65,6 +65,16 @@ public interface ListingModel {
 	/**
 	 * Returns a layout with displayable information for the given address.
 	 * @param address the address to get displayable information
+	 * @return a Layout with information to be displayed for the given address.
+	 * @see #getLayout(Address, boolean)
+	 */
+	public default Layout getLayout(Address address) {
+		return getLayout(address, false);
+	}
+
+	/**
+	 * Returns a layout with displayable information for the given address.
+	 * @param address the address to get displayable information
 	 * @param isGapAddress true implies there is a gap of missing addresses before this address.
 	 * Note that this is different from addresses that are hidden due to collapsed functions or
 	 * closed data. These gaps are not even in consideration to display information such as
@@ -202,12 +212,6 @@ public interface ListingModel {
 	 * @return a new AddressSet where each range is on a code unit boundary
 	 */
 	public AddressSet adjustAddressSetToCodeUnitBoundaries(AddressSet addressSet);
-
-	/**
-	 * Makes a copy of this model.
-	 * @return a copy of this model.
-	 */
-	public ListingModel copy();
 
 	/**
 	 * Checks if the function at the given entry point is open or not.

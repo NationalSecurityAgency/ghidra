@@ -300,7 +300,7 @@ public class GhidraSourceBundle extends GhidraBundle {
 		try (InputStream is = manifestFile.getInputStream()) {
 			Manifest manifest = new Manifest(is);
 			Attributes mainAttributes = manifest.getMainAttributes();
-			Map<String, Object> headerMap = mainAttributes.entrySet()
+			Map<String, String> headerMap = mainAttributes.entrySet()
 					.stream()
 					.collect(Collectors.toMap(e -> e.getKey().toString(),
 						e -> e.getValue().toString()));

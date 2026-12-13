@@ -377,74 +377,74 @@ public class CompositeTypeApplier extends AbstractComplexTypeApplier {
 		for (AbstractMsType methodType : methods) {
 			applicator.checkCancelled();
 			if (methodType instanceof AbstractOneMethodMsType oneMethodType) {
-				String name = oneMethodType.getName();
-				ClassFieldMsAttributes attributes = oneMethodType.getAttributes();
-				AbstractMsType t =
-					applicator.getPdb().getTypeRecord(oneMethodType.getProcedureTypeRecordNumber());
-				int adjuster = 0;
-				if (t instanceof AbstractMemberFunctionMsType memberFunc) {
-					adjuster = memberFunc.getThisAdjuster();
-				}
-				Long offset = oneMethodType.getOffsetInVFTableIfIntroVirtual();
-				RecordNumber procedureTypeRn = oneMethodType.getProcedureTypeRecordNumber();
-				DataType dt = applicator.getDataType(procedureTypeRn);
-				if (!(dt instanceof FunctionDefinition def)) {
-					Msg.warn(this,
-						"MemberFunction expected, but found: " + dt.getClass().getSimpleName());
-					// Put something in its place?  Or abort the whole class?
-					continue;
-				}
 				SymbolPath methodSymbolPath =
-					classSymbolPath.append(new SymbolPath(name)).replaceInvalidChars();
-				ClassFieldAttributes atts = ClassFieldAttributes.convert(attributes, defaultAccess);
-				if (atts.getProperty() == Property.VIRTUAL) {
-					cppCompositeType.addVirtualMethod(adjuster, offset.intValue(), methodSymbolPath,
-						def);
+					classSymbolPath.append(new SymbolPath(oneMethodType.getName()))
+							.replaceInvalidChars();
+				// Normally points directly to a member function record, though some PDBs
+				// indirect through a method list record even for a single method.
+				RecordNumber procRn = oneMethodType.getProcedureTypeRecordNumber();
+				if (applicator
+						.getTypeRecord(procRn) instanceof AbstractMethodListMsType methodList) {
+					addMethodList(cppCompositeType, methodSymbolPath, defaultAccess, methodList);
+				}
+				else {
+					addMethod(cppCompositeType, methodSymbolPath, oneMethodType.getAttributes(),
+						procRn, oneMethodType.getOffsetInVFTableIfIntroVirtual(), defaultAccess);
 				}
 			}
 			else if (methodType instanceof AbstractOverloadedMethodMsType overloadedMethodType) {
-				String name = overloadedMethodType.getName();
+				SymbolPath methodSymbolPath =
+					classSymbolPath.append(new SymbolPath(overloadedMethodType.getName()))
+							.replaceInvalidChars();
+				// Overloaded methods always indirect through a method list record (which has no
+				// DataType of its own); if malformed, addMethods() will log and skip it.
 				RecordNumber methodsListRn = overloadedMethodType.getTypeMethodListRecordNumber();
 				AbstractMsType methodsListTry = applicator.getTypeRecord(methodsListRn);
 				if (methodsListTry instanceof AbstractMethodListMsType methodsListType) {
-					SymbolPath methodSymbolPath =
-						classSymbolPath.append(new SymbolPath(name)).replaceInvalidChars();
-					List<AbstractMethodRecordMs> recordList = methodsListType.getList();
-					for (AbstractMethodRecordMs methodRecord : recordList) {
-						applicator.checkCancelled();
-						Long offset = methodRecord.getOptionalOffset();
-						RecordNumber procedureTypeRn = methodRecord.getProcedureTypeRecordNumber();
-						ClassFieldMsAttributes attributes = methodRecord.getAttributes();
-						AbstractMsType t = applicator.getPdb().getTypeRecord(procedureTypeRn);
-						int adjuster = 0;
-						if (t instanceof AbstractMemberFunctionMsType memberFunc) {
-							adjuster = memberFunc.getThisAdjuster();
-						}
-						DataType dt = applicator.getDataType(procedureTypeRn);
-						if (!(dt instanceof FunctionDefinition def)) {
-							Msg.warn(this,
-								"MemberFunction expected, but found: " +
-									dt.getClass().getSimpleName());
-							// Put something in its place?  Or abort the whole class?
-							continue;
-						}
-						ClassFieldAttributes atts =
-							ClassFieldAttributes.convert(attributes, defaultAccess);
-						if (atts.getProperty() == Property.VIRTUAL) {
-							cppCompositeType.addVirtualMethod(adjuster, offset.intValue(),
-								methodSymbolPath, def);
-						}
-					}
+					addMethodList(cppCompositeType, methodSymbolPath, defaultAccess,
+						methodsListType);
 				}
 				else {
-					Msg.warn(this, "Unexexpected method list type: " +
-						methodsListTry.getClass().getSimpleName());
+					Msg.warn(this,
+						"Unexpected method list type: " + (methodsListTry == null ? "null"
+								: methodsListTry.getClass().getSimpleName()));
 				}
 			}
 			else {
 				Msg.warn(this,
-					"Unexexpected method type: " + methodType.getClass().getSimpleName());
+					"Unexpected method type: " + methodType.getClass().getSimpleName());
 			}
+		}
+	}
+
+	private void addMethodList(CppCompositeType cppCompositeType, SymbolPath methodSymbolPath,
+			Access defaultAccess, AbstractMethodListMsType methodList) throws CancelledException {
+		for (AbstractMethodRecordMs methodRecord : methodList.getList()) {
+			applicator.checkCancelled();
+			addMethod(cppCompositeType, methodSymbolPath, methodRecord.getAttributes(),
+				methodRecord.getProcedureTypeRecordNumber(), methodRecord.getOptionalOffset(),
+				defaultAccess);
+		}
+	}
+
+	private void addMethod(CppCompositeType cppCompositeType, SymbolPath methodSymbolPath,
+			ClassFieldMsAttributes attributes, RecordNumber procedureTypeRn, long offset,
+			Access defaultAccess) {
+		AbstractMsType t = applicator.getTypeRecord(procedureTypeRn);
+		int adjuster = 0;
+		if (t instanceof AbstractMemberFunctionMsType memberFunc) {
+			adjuster = memberFunc.getThisAdjuster();
+		}
+		DataType dt = applicator.getDataType(procedureTypeRn);
+		if (!(dt instanceof FunctionDefinition def)) {
+			Msg.warn(this, "MemberFunction expected, but found: " +
+				(dt == null ? "null" : dt.getClass().getSimpleName()));
+			return;
+		}
+		ClassFieldAttributes atts = ClassFieldAttributes.convert(attributes, defaultAccess);
+		if (atts.getProperty() == Property.VIRTUAL) {
+			// Casting offset to int will silently truncate
+			cppCompositeType.addVirtualMethod(adjuster, (int) offset, methodSymbolPath, def);
 		}
 	}
 
@@ -537,23 +537,26 @@ public class CompositeTypeApplier extends AbstractComplexTypeApplier {
 		for (AbstractMsType method : lists.methods()) {
 			applicator.checkCancelled();
 			if (method instanceof AbstractOneMethodMsType oneMethod) {
-				RecordNumber recordNumber = oneMethod.getProcedureTypeRecordNumber();
-				DataType dt = applicator.getDataTypeOrSchedule(recordNumber);
-				if (dt == null) {
+				// Normally points directly to a member function record, though some PDBs
+				// indirect through a method list record even for a single method.
+				RecordNumber procRn = oneMethod.getProcedureTypeRecordNumber();
+				if (applicator
+						.getTypeRecord(procRn) instanceof AbstractMethodListMsType methodList) {
+					if (!scheduleMethodList(methodList)) {
+						done = false;
+					}
+				}
+				else if (applicator.getDataTypeOrSchedule(procRn) == null) {
 					done = false;
 				}
 			}
 			else if (method instanceof AbstractOverloadedMethodMsType overloadedMethod) {
-				RecordNumber recordNumber = overloadedMethod.getTypeMethodListRecordNumber();
-				AbstractMsType msType = applicator.getTypeRecord(recordNumber);
-				if (msType instanceof AbstractMethodListMsType methodList) {
-					List<AbstractMethodRecordMs> methodRecords = methodList.getList();
-					for (AbstractMethodRecordMs methodRecord : methodRecords) {
-						recordNumber = methodRecord.getProcedureTypeRecordNumber();
-						DataType dt = applicator.getDataTypeOrSchedule(recordNumber);
-						if (dt == null) {
-							done = false;
-						}
+				// Overloaded methods always indirect through a method list record (which has no
+				// DataType of its own); if malformed, addMethods() will log and skip it.
+				RecordNumber rn = overloadedMethod.getTypeMethodListRecordNumber();
+				if (applicator.getTypeRecord(rn) instanceof AbstractMethodListMsType methodList) {
+					if (!scheduleMethodList(methodList)) {
+						done = false;
 					}
 				}
 			}
@@ -607,6 +610,19 @@ public class CompositeTypeApplier extends AbstractComplexTypeApplier {
 			}
 		}
 		return done;
+	}
+
+	private boolean scheduleMethodList(AbstractMethodListMsType methodList)
+			throws CancelledException {
+		boolean allScheduled = true;
+		for (AbstractMethodRecordMs methodRecord : methodList.getList()) {
+			applicator.checkCancelled();
+			if (applicator.getDataTypeOrSchedule(
+				methodRecord.getProcedureTypeRecordNumber()) == null) {
+				allScheduled = false;
+			}
+		}
+		return allScheduled;
 	}
 
 	private DefaultPdbUniversalMember getNonStaticMember(Composite container, Access defaultAccess,

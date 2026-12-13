@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -37,8 +37,8 @@ public class RelationsTable {
 
 	/**
 	 * Creates or attaches a relations table.
+	 * 
 	 * @param handle the database handle
-	 * @param create whether to create or attach
 	 * @throws IOException if the database system encounters a problem
 	 */
 	public RelationsTable(DBHandle handle) throws IOException {
@@ -54,6 +54,7 @@ public class RelationsTable {
 	/**
 	 * Creates a relation in the database from caller (superior) to callee (inferior) with
 	 * the designated relation type.
+	 * 
 	 * @param superiorFunction the caller function
 	 * @param inferiorFunction the callee function
 	 * @param relationType the relation type
@@ -75,10 +76,11 @@ public class RelationsTable {
 
 	/**
 	 * Creates only an inferior relation, used for special distinguishing parent relationships with
-	 * common functions
-	 * @param superiorFunction is the special parent
-	 * @param inferiorFunction is the common function
-	 * @throws IOException 
+	 * common functions.
+	 * 
+	 * @param superiorFunction the special parent function record
+	 * @param inferiorFunction the common child function record
+	 * @throws IOException if an error occurs while writing the record to the database
 	 */
 	public void createInferiorRelation(FunctionRecord superiorFunction,
 			FunctionRecord inferiorFunction) throws IOException {
@@ -91,6 +93,7 @@ public class RelationsTable {
 	/**
 	 * Return true if a relation exists, between a superior (caller) function and a
 	 * full hash representing the inferior (callee) function.
+	 * 
 	 * @param superiorFunction the caller function
 	 * @param inferiorFunction a hash representing the callee function
 	 * @return true if the relation exists
@@ -107,6 +110,7 @@ public class RelationsTable {
 	/**
 	 * Returns true if a relation exists, between an inferior (callee) function and a
 	 * full hash representing the superior (caller) function.
+	 * 
 	 * @param superiorFunction a hash representing the caller function
 	 * @param inferiorFunction the callee function
 	 * @return true if the relation exists

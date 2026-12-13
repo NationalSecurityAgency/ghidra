@@ -399,7 +399,11 @@
         <empty/>
       </element>
       <element name="goto_stack">
-        <empty/>
+        <optional>
+          <attribute name="reversejustify">
+            <ref name="boolean_type"/>
+          </attribute>
+        </optional>
       </element>
       <element name="join">
         <optional>

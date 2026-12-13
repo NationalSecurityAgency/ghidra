@@ -134,6 +134,11 @@ public class ArrayValuesFieldFactory extends FieldFactory {
 	}
 
 	@Override
+	public boolean supportsLocation(ListingField listingField, ProgramLocation location) {
+		return location instanceof ArrayElementFieldLocation;
+	}
+
+	@Override
 	public FieldLocation getFieldLocation(ListingField lf, BigInteger index, int fieldNum,
 			ProgramLocation location) {
 

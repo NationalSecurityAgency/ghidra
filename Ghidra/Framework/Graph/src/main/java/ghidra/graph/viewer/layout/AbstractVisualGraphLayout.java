@@ -444,7 +444,6 @@ public abstract class AbstractVisualGraphLayout<V extends VisualVertex,
 		// note: do not include edges in the size of the graph at this point, as some layouts use
 		//       custom edge routing after this method is called
 		Set<V> vertices = vertexLocationMap.keySet();
-		Set<E> edges = Collections.emptySet();
 
 		Function<V, Rectangle> vertexToBounds = v -> {
 
@@ -455,17 +454,26 @@ public abstract class AbstractVisualGraphLayout<V extends VisualVertex,
 			return bounds;
 		};
 
-		if (!usesEdgeArticulations()) {
+		Rectangle bounds =
+			GraphViewerUtils.getBoundsForVerticesInLayoutSpace(vertices, vertexToBounds);
+		return bounds;
 
+		// note: do not include edges in the size of the graph at this point, as some layouts use
+		//       custom edge routing after this method is called
+		/*
+		if (!usesEdgeArticulations()) {
+		
 			Rectangle bounds =
 				GraphViewerUtils.getBoundsForVerticesInLayoutSpace(vertices, vertexToBounds);
 			return bounds;
 		}
-
+		
+		Set<E> edges = Collections.emptySet();
 		Function<E, List<Point2D>> edgeToArticulations = e -> Collections.emptyList();
 		Rectangle bounds = GraphViewerUtils.getTotalGraphSizeInLayoutSpace(vertices, edges,
 			vertexToBounds, edgeToArticulations);
 		return bounds;
+		*/
 	}
 
 	protected void condenseVertices(List<Row<V>> rows, Map<V, Point2D> newLocations,

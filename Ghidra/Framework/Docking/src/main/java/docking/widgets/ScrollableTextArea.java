@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -153,7 +153,7 @@ public class ScrollableTextArea extends JScrollPane {
 	/**
 	 * replaces the range of text specified
 	 * @param text the new text that will replace the old text.
-	 * @param start the starting character postition of the text to replace.
+	 * @param start the starting character position of the text to replace.
 	 * @param end the ending character position of the text to replace.
 	 */
 	public void replaceRange(String text, int start, int end) {

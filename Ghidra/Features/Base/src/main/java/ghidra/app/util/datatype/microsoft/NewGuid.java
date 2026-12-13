@@ -15,6 +15,8 @@
  */
 package ghidra.app.util.datatype.microsoft;
 
+import java.util.HexFormat;
+
 import ghidra.app.util.datatype.microsoft.GuidUtil.GuidType;
 import ghidra.util.*;
 
@@ -87,15 +89,15 @@ public class NewGuid {
 	    	return name;
 	    }
         String retVal = type.toString()+delim;
-		retVal += NumericUtilities.toPaddedHexString((int)data[0])+delim;
-		retVal += NumericUtilities.toPaddedHexString((short)(data[1]))+delim;
-		retVal += NumericUtilities.toPaddedHexString((short)(data[1]>>16))+delim;
+		retVal += HexFormat.of().toHexDigits((int)data[0])+delim;
+		retVal += HexFormat.of().toHexDigits((short)(data[1]))+delim;
+		retVal += HexFormat.of().toHexDigits((short)(data[1]>>16))+delim;
 		for (int i = 0; i < 4; i++) {
-		    retVal += NumericUtilities.toPaddedHexString((byte)(data[2]>>i*8)); 
+		    retVal += HexFormat.of().toHexDigits((byte)(data[2]>>i*8)); 
 		    if (i == 1) retVal += delim;
 		}
 		for (int i = 0; i < 4; i++) {
-		    retVal += NumericUtilities.toPaddedHexString((byte)(data[3]>>i*8)); 
+		    retVal += HexFormat.of().toHexDigits((byte)(data[3]>>i*8)); 
 		}
 		return retVal;
 	}

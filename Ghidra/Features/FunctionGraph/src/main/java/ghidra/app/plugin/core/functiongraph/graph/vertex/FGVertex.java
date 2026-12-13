@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -212,7 +212,7 @@ public interface FGVertex extends VisualVertex {
 	 * Java component's {@link JComponent#isShowing()} method in order to prevent it from
 	 * showing tooltips (we manage tooltips ourselves).
 	 *
-	 * <P>We have to set this to true painting, but then false when we are done (Java
+	 * <P>We have to set this to true for painting, but then false when we are done (Java
 	 * components will not paint themselves if the are not showing).
 	 *
 	 * @param isShowing true if the component is showing

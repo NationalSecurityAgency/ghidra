@@ -233,7 +233,7 @@ public class YAFFS2Header {
 
 	public long calcFileSize() {
 		return fileSizeLow |
-			(fileSizeHigh != NumericUtilities.MAX_UNSIGNED_INT32_AS_LONG ? fileSizeHigh : 0);
+			(fileSizeHigh != NumericUtilities.MAX_UNSIGNED_INT32_AS_LONG ? fileSizeHigh << 32 : 0);
 	}
 
 	public long getShadowsObject() {

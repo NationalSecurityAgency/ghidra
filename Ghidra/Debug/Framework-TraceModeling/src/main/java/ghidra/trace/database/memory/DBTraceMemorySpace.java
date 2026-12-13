@@ -454,10 +454,13 @@ public class DBTraceMemorySpace
 	public AddressSetView getAddressesWithState(Lifespan span, AddressSetView set,
 			Predicate<TraceMemoryState> predicate) {
 		try (LockHold _ = LockHold.lock(lock.readLock())) {
-			if (!(predicate instanceof StatePredicate stock)) {
-				return doGetAddressesWithState(span, set, predicate);
+			AddressSet remains = set.intersectRange(space.getMinAddress(), space.getMaxAddress());
+			if (remains.isEmpty()) {
+				return remains;
 			}
-			AddressSet remains = new AddressSet(set);
+			if (!(predicate instanceof StatePredicate stock)) {
+				return doGetAddressesWithState(span, remains, predicate);
+			}
 			AddressSet result = new AddressSet();
 			while (!remains.isEmpty()) {
 				Address min = remains.getMinAddress();

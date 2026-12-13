@@ -295,7 +295,7 @@ public class PseudoInstruction extends PseudoCodeUnit implements Instruction, In
 		if (opList == null) {
 			return "<UNSUPPORTED>";
 		}
-		StringBuffer strBuf = new StringBuffer();
+		StringBuilder strBuf = new StringBuilder();
 		for (Object opElem : opList) {
 			if (opElem instanceof Address) {
 				Address opAddr = (Address) opElem;
@@ -491,26 +491,26 @@ public class PseudoInstruction extends PseudoCodeUnit implements Instruction, In
 
 	@Override
 	public String toString() {
-		StringBuffer stringBuffer = new StringBuffer();
-		stringBuffer.append(getMnemonicString());
+		StringBuilder buffy = new StringBuilder();
+		buffy.append(getMnemonicString());
 
 		int n = getNumOperands();
 		String sep = getSeparator(0);
 		if (sep != null || n != 0) {
-			stringBuffer.append(' ');
+			buffy.append(' ');
 		}
 		if (sep != null) {
-			stringBuffer.append(sep);
+			buffy.append(sep);
 		}
 
 		for (int i = 0; i < n; i++) {
-			stringBuffer.append(getDefaultOperandRepresentation(i));
+			buffy.append(getDefaultOperandRepresentation(i));
 			sep = getSeparator(i + 1);
 			if (sep != null) {
-				stringBuffer.append(sep);
+				buffy.append(sep);
 			}
 		}
-		return stringBuffer.toString();
+		return buffy.toString();
 	}
 
 	@Override

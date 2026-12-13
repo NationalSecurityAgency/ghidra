@@ -789,7 +789,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		int instrLength = len != 0 ? len : protoLength;
 		if (instrLength > getLength()) {
 			Address newEndAddr = address.add(instrLength - 1);
-			Address nextCodeUnitAddr = codeMgr.getDefinedAddressAfter(address);
+			Address nextCodeUnitAddr = codeMgr.getDefinedAddressAfter(address, newEndAddr);
 			if (nextCodeUnitAddr != null && nextCodeUnitAddr.compareTo(newEndAddr) <= 0) {
 				throw new CodeUnitInsertionException("Length override of " + instrLength +
 					" conflicts with code unit at " + nextCodeUnitAddr);

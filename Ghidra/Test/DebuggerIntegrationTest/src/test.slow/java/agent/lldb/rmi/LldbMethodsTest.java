@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.*;
 import static org.junit.Assume.*;
 
+import java.nio.ByteBuffer;
 import java.util.*;
 
 import org.hamcrest.Matchers;
@@ -40,6 +41,7 @@ import ghidra.trace.model.Trace;
 import ghidra.trace.model.breakpoint.TraceBreakpointKind.CommonSet;
 import ghidra.trace.model.memory.TraceMemoryRegion;
 import ghidra.trace.model.memory.TraceMemorySpace;
+import ghidra.trace.model.memory.TraceMemoryState;
 import ghidra.trace.model.modules.TraceModule;
 import ghidra.trace.model.target.TraceObject;
 import ghidra.trace.model.target.TraceObjectValue;
@@ -1159,6 +1161,52 @@ public class LldbMethodsTest extends AbstractLldbTraceRmiTest {
 
 				out = conn.executeCapture("watchpoint list");
 				assertThat(out, containsString("No watchpoints"));
+			}
+			conn.success();
+		}
+	}
+
+	@Test
+	public void testWriteMemUpdatesTrace() throws Exception {
+		try (LldbAndConnection conn = startAndConnectLldb()) {
+			start(conn, getSpecimenPrint());
+			txPut(conn, "processes");
+			try (ManagedDomainObject<Trace> mdo = openTrace(projectName("expPrint"))) {
+				tb = new ToyDBTraceBuilder(mdo.get());
+				waitStopped(conn);
+				waitTxDone();
+				long offset = ((Number) conn.pyeval(
+					"util.get_target().FindSymbols('overwrite').GetContextAtIndex(0)" +
+						".GetSymbol().GetStartAddress().GetLoadAddress(util.get_target())"))
+								.longValue();
+				Address address = tb.addr(offset);
+				byte[] data = { 1, 2, 3, 4 };
+				AddressRange range = new AddressRangeImpl(address, data.length);
+				TraceObject process = Objects.requireNonNull(tb.objAny0("Processes[]"));
+				long snap = ((Number) conn.pyeval("commands.STATE.require_trace().snap()"))
+						.longValue();
+				// Record the original target bytes so we can verify write_mem replaces them in the trace.
+				conn.getMethod("read_mem").invoke(Map.of("process", process, "range", range));
+				ByteBuffer buffer = ByteBuffer.allocate(data.length);
+				tb.trace.getMemoryManager().getBytes(snap, address, buffer);
+				assertArrayEquals(new byte[] { 'H', 'e', 'l', 'l' }, buffer.array());
+
+				conn.getMethod("write_mem")
+						.invoke(Map.of("process", process, "address", address, "data", data));
+				waitTxDone();
+
+				// No refresh or target read may repair the trace before these assertions.
+				buffer.clear();
+				tb.trace.getMemoryManager().getBytes(snap, address, buffer);
+				assertArrayEquals(data, buffer.array());
+				for (int i = 0; i < data.length; i++) {
+					assertEquals(TraceMemoryState.KNOWN,
+						tb.trace.getMemoryManager().getState(snap, address.add(i)));
+				}
+				assertEquals(snap, tb.trace.getTimeManager().getMaxSnap().longValue());
+				assertArrayEquals(data, (byte[]) conn.pyeval(
+					"util.get_process().ReadMemory(0x%x, %d, lldb.SBError())"
+							.formatted(offset, data.length)));
 			}
 			conn.success();
 		}

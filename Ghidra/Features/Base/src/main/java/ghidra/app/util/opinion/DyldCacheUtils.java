@@ -29,7 +29,6 @@ import ghidra.formats.gfilesystem.*;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.MemoryAccessException;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
@@ -188,7 +187,7 @@ public class DyldCacheUtils {
 				splitHeader.parseFromFile(shouldProcessLocalSymbols, log, monitor);
 				headers.add(splitHeader);
 				names.add(splitFSRL.getName());
-				uuidToFileMap.put(NumericUtilities.convertBytesToString(splitHeader.getUUID()),
+				uuidToFileMap.put(HexFormat.of().formatHex(splitHeader.getUUID()),
 					splitFSRL);
 			}
 
@@ -204,8 +203,9 @@ public class DyldCacheUtils {
 				}
 				log.appendMsg("Including subcache: " + fsrl.getName() + " - " + uuid);
 			}
+			byte[] symbolUUIDBytes = baseHeader.getSymbolFileUUID();
 			String symbolUUID =
-				NumericUtilities.convertBytesToString(baseHeader.getSymbolFileUUID());
+				symbolUUIDBytes != null ? HexFormat.of().formatHex(symbolUUIDBytes) : null;
 			if (symbolUUID != null) {
 				FSRL symbolFSRL = uuidToFileMap.get(symbolUUID);
 				if (symbolFSRL == null) {

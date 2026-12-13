@@ -853,7 +853,7 @@ public class DBTraceCodeUnitTest extends AbstractGhidraHeadlessIntegrationTest {
 	public void testFigureOutAssembly() throws AssemblySyntaxException, AssemblySemanticException {
 		Assembler asm = Assemblers.getAssembler(b.language);
 		System.out.println(
-			NumericUtilities.convertBytesToString(asm.assembleLine(b.addr(0x4024), "call 0x4004")));
+			HexFormat.of().formatHex(asm.assembleLine(b.addr(0x4024), "call 0x4004")));
 	}
 
 	@Test

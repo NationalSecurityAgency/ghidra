@@ -79,7 +79,7 @@ public class PcodeIntervalLowX86 extends PcodeInterval {
 			new Variable(Untyped.INSTANCE, vn.getAddress().toString(), dest.getLocation());
 		PcodeInterval state = environment.getState(vnId);
 		if (vn.isUnique()) {
-			vnId = swapId(environment, dest, vnId, state);
+			vnId = defId(dest, vnId, state);
 		}
 		PcodeInterval res = new PcodeInterval(update);
 		res = intersection(res, state);
@@ -168,9 +168,13 @@ public class PcodeIntervalLowX86 extends PcodeInterval {
 	}
 
 	private LongInterval buildInterval(KeyPattern key, boolean complement) {
-		String comparison = key2op(key, complement);
-		if (key.kinterval == null) {
+		if (key.kinterval == null || key.kinterval.bound == null) {
 			//Msg.error(this, "Null interval for key: " + key.key);
+			return null;
+		}
+		String comparison = key2op(key, complement);
+		if (comparison == null) {
+			// flag pattern not in the table - no refinement is possible
 			return null;
 		}
 		MathNumber bnd = key.kinterval.bound;
@@ -189,18 +193,25 @@ public class PcodeIntervalLowX86 extends PcodeInterval {
 		};
 	}
 
-	private Identifier swapId(ValueEnvironment<PcodeInterval> environment, ProgramPoint dest,
-			Identifier vnId, PcodeInterval state) {
-		for (Entry<Identifier, PcodeInterval> n : environment) {
-			PcodeInterval v = n.getValue();
-			if (v.interval.equals(state.interval) && !n.getKey().equals(vnId) &&
-				n.getKey().toString().contains("register")) {
-				vnId = new Variable(Untyped.INSTANCE, n.getKey().getName(),
-					dest.getLocation());
-				break;
-			}
+	/**
+	 * Resolves a unique operand to the register it was copied from, using the
+	 * provenance recorder on its abstract value.  If the unique's value did not
+	 * come from a register read, the refinement stays on the unique itself.
+	 */
+	private Identifier defId(ProgramPoint dest, Identifier vnId, PcodeInterval state) {
+		PcodeOp sdef = state.def;
+		if (sdef == null) {
+			return vnId;
 		}
-		return vnId;
+		if (sdef.getOpcode() != PcodeOp.COPY && sdef.getOpcode() != PcodeOp.INT_AND &&
+			sdef.getOpcode() != PcodeOp.SUBPIECE) {
+			return vnId;
+		}
+		Varnode src = sdef.getInput(0);
+		if (!src.isRegister()) {
+			return vnId;
+		}
+		return new Variable(Untyped.INSTANCE, src.getAddress().toString(), dest.getLocation());
 	}
 
 	private PcodeInterval intersection(PcodeInterval a, PcodeInterval b) {

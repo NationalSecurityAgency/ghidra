@@ -101,9 +101,15 @@ public record GoVerRange(GoVer start, GoVer end) {
 		List<GoVer> result = new ArrayList<>();
 		GoVer current = start;
 		for(int minor = current.getMinor(); minor <= end.minor(); minor++) {
-			result.add(new GoVer(1, minor, 0));
+			result.add(new GoVer(start.major(), minor, 0));
 		}
 		return result;
-		
+	}
+
+	@Override
+	public String toString() {
+		String startStr = start.isInvalid() ? "??" : start.isWildcard() ? "" : start.toString();
+		String endStr = end.isInvalid() ? "??" : end.isWildcard() ? "" : end.toString();
+		return "%s-%s".formatted(startStr, endStr);
 	}
 }

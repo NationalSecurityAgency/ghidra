@@ -44,6 +44,7 @@ public class FunctionRecord extends DbObject implements FidHashQuad {
 
 	/**
 	 * Package private constructor, to be called from FunctionsTable exclusively.
+	 * 
 	 * @param fid database (for string references)
 	 * @param record record for this function
 	 */
@@ -94,6 +95,7 @@ public class FunctionRecord extends DbObject implements FidHashQuad {
 
 	/**
 	 * Returns the name.
+	 * 
 	 * @return the name
 	 */
 	public String getName() {
@@ -107,6 +109,7 @@ public class FunctionRecord extends DbObject implements FidHashQuad {
 
 	/**
 	 * Returns the entry point (memory address).
+	 * 
 	 * @return the entry point
 	 */
 	public long getEntryPoint() {
@@ -115,6 +118,7 @@ public class FunctionRecord extends DbObject implements FidHashQuad {
 
 	/**
 	 * Returns the domain path in the project upon library creation.
+	 * 
 	 * @return the domain path
 	 */
 	public String getDomainPath() {
@@ -128,6 +132,7 @@ public class FunctionRecord extends DbObject implements FidHashQuad {
 
 	/**
 	 * Returns whether auto-analysis found a terminator within the flow of the function body.
+	 * 
 	 * @return whether it has a terminator
 	 */
 	public boolean hasTerminator() {
@@ -170,6 +175,7 @@ public class FunctionRecord extends DbObject implements FidHashQuad {
 
 	/**
 	 * Returns the record id (primary key).
+	 * 
 	 * @return the record id
 	 */
 	public long getID() {
@@ -225,6 +231,7 @@ public class FunctionRecord extends DbObject implements FidHashQuad {
 
 	/**
 	 * Returns the library id for this function.
+	 * 
 	 * @return the library id
 	 */
 	public long getLibraryID() {

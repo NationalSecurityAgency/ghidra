@@ -86,6 +86,7 @@ public class FidFileManager {
 
 	/**
 	 * Add user FidDb file
+	 * 
 	 * @param file the file
 	 * @return FidFile or null if invalid
 	 */
@@ -189,9 +190,11 @@ public class FidFileManager {
 	 * 
 	 * @param programID the properties of the program to be queried
 	 * @param openForUpdate if true, all non-installation databases will be open for update;
-	 * otherwise they will be read-only.
-	 * @return a FidQueryService which is a convenience for querying multiple databases at the same time.
-	 * @throws VersionException if any of the fidFiles have a database Schema that is not the current version.
+	 *        otherwise they will be read-only.
+	 * @return FidQueryService which is a convenience for querying multiple databases at the same
+	 *         time.
+	 * @throws VersionException if any of the fidFiles have a database Schema that is not the 
+	 *         current version.
 	 * @throws IOException if a general I/O error occurs.
 	 */
 	public FidQueryService openFidQueryService(FidProgramID programID, boolean openForUpdate)
@@ -202,6 +205,7 @@ public class FidFileManager {
 
 	/**
 	 * Creates a new FidDatabse and FidFile.
+	 * 
 	 * @param dbFile the file to where the fidDatabase should be created.  It must not exist.
 	 * @throws IOException If the new FidFile database could not be created.
 	 */
@@ -229,6 +233,7 @@ public class FidFileManager {
 	/**
 	 * Returns true if any FidFile database known to the application can support
 	 * the given language and compiler.
+	 * 
 	 * @param programID the properties of the program we want to query against
 	 * @return true if any known FidFile database can support the given language and compiler.
 	 */
@@ -246,6 +251,7 @@ public class FidFileManager {
 	 * Adds a listener to be notified when the list of FidFiles change. NOTE: this object
 	 * uses a weak set, so you can't pass anonymous listeners or they will be immediately
 	 * garbage collected.
+	 * 
 	 * @param listener the listener to be notified.
 	 */
 	public void addChangeListener(ChangeListener listener) {

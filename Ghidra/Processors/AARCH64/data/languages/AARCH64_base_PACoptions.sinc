@@ -34,6 +34,19 @@ autiaz__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x30 = AuthIA(
 autiaz__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { AuthIA(x30, xzr); }
 autiaz__PACpart: "hide" is ShowPAC=0 { }
 
+autia171615__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x17 = AuthIA(x17, x16, x15); }
+autia171615__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { AuthIA(x17, x16, x15); }
+autia171615__PACpart: "hide" is ShowPAC=0 { }
+
+pauth_off: offs is imm16 [ offs = inst_start + 4 - (4*imm16); ] { export *[const]:8 offs; }
+autiasppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & pauth_off { x30 = AuthIA(x30, sp, pauth_off); }
+autiasppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & pauth_off { AuthIA(x30, sp, pauth_off); }
+autiasppc__PACpart: "hide" is ShowPAC=0 { }
+
+autiasppcr__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rn_GPR64 { x30 = AuthIA(x30, sp, Rn_GPR64); }
+autiasppcr__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rn_GPR64 { AuthIA(x30, sp, Rn_GPR64); }
+autiasppcr__PACpart: "hide" is ShowPAC=0 { }
+
 autib__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rn_GPR64xsp & Rd_GPR64 { Rd_GPR64 = AuthIB(Rd_GPR64, Rn_GPR64xsp); }
 autib__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rn_GPR64xsp & Rd_GPR64 { AuthIB(Rd_GPR64, Rn_GPR64xsp); }
 autib__PACpart: "hide" is ShowPAC=0 { }
@@ -54,8 +67,20 @@ autibz__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x30 = AuthIB(
 autibz__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { AuthIB(x30, xzr); }
 autibz__PACpart: "hide" is ShowPAC=0 { }
 
-b_blinkop__raaz___PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rn_GPR64 { AuthIA(Rn_GPR64, xzr); }
-b_blinkop__raaz___PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rn_GPR64 { AuthIA(Rn_GPR64, xzr); }
+autib171615__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x17 = AuthIB(x17, x16, x15); }
+autib171615__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { AuthIB(x17, x16, x15); }
+autib171615__PACpart: "hide" is ShowPAC=0 { }
+
+autibsppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & pauth_off { x30 = AuthIB(x30, sp, pauth_off); }
+autibsppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & pauth_off { AuthIB(x30, sp, pauth_off); }
+autibsppc__PACpart: "hide" is ShowPAC=0 { }
+
+autibsppcr__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rn_GPR64 { x30 = AuthIB(x30, sp, Rn_GPR64); }
+autibsppcr__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rn_GPR64 { AuthIB(x30, sp, Rn_GPR64); }
+autibsppcr__PACpart: "hide" is ShowPAC=0 { }
+
+b_blinkop__raaz___PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rn_GPR64 { AuthIB(Rn_GPR64, xzr); }
+b_blinkop__raaz___PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rn_GPR64 { AuthIB(Rn_GPR64, xzr); }
 b_blinkop__raaz___PACpart: "hide" is ShowPAC=0 { }
 
 b_blinkop__raa___PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rd_GPR64xsp & Rn_GPR64 { AuthIA(Rn_GPR64, Rd_GPR64xsp); }
@@ -130,6 +155,15 @@ pacizb__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rd_GPR64 { Rd
 pacizb__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rd_GPR64 { pacizb(Rd_GPR64); }
 pacizb__PACpart: "hide" is ShowPAC=0 { }
 
+pacia171615__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x17 = pacia(x17, x16, x15); }
+pacia171615__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { pacia(x17, x16, x15); }
+pacia171615__PACpart: "hide" is ShowPAC=0 { }
+
+PCval: offs is epsilon [ offs=inst_start; ] { export *[const]:8 offs; }
+paciasppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & PCval { x30 = pacia(x30, sp, PCval); }
+paciasppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & PCval { pacia(x30, sp, PCval); }
+paciasppc__PACpart: "hide" is ShowPAC=0 { }
+
 pacib1716__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x17 = pacib(x17, x16); }
 pacib1716__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { pacib(x17, x16); }
 pacib1716__PACpart: "hide" is ShowPAC=0 { }
@@ -142,6 +176,22 @@ pacibz__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x30 = pacizb(
 pacibz__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { pacizb(x30); }
 pacibz__PACpart: "hide" is ShowPAC=0 { }
 
+pacib171615__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { x17 = pacib(x17, x16, x15); }
+pacib171615__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { pacib(x17, x16, x15); }
+pacib171615__PACpart: "hide" is ShowPAC=0 { }
+
+pacibsppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & PCval { x30 = pacib(x30, sp, PCval); }
+pacibsppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & PCval { pacib(x30, sp, PCval); }
+pacibsppc__PACpart: "hide" is ShowPAC=0 { }
+
+pacnbiasppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & PCval { x30 = pacia(x30, sp, PCval); }
+pacnbiasppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & PCval { pacib(x30, sp, PCval); }
+pacnbiasppc__PACpart: "hide" is ShowPAC=0 { }
+
+pacnbibsppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & PCval { x30 = pacib(x30, sp, PCval); }
+pacnbibsppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & PCval { pacib(x30, sp, PCval); }
+pacnbibsppc__PACpart: "hide" is ShowPAC=0 { }
+
 retaa__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { AuthIA(x30, sp); }
 retaa__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { AuthIA(x30, sp); }
 retaa__PACpart: "hide" is ShowPAC=0 { }
@@ -149,6 +199,22 @@ retaa__PACpart: "hide" is ShowPAC=0 { }
 retab__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 { AuthIB(x30, sp); }
 retab__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 { AuthIB(x30, sp); }
 retab__PACpart: "hide" is ShowPAC=0 { }
+
+retaasppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & pauth_off { AuthIA(x30, sp, pauth_off); }
+retaasppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & pauth_off { AuthIA(x30, sp, pauth_off); }
+retaasppc__PACpart: "hide" is ShowPAC=0 { }
+
+retabsppc__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & pauth_off { AuthIB(x30, sp, pauth_off); }
+retabsppc__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & pauth_off { AuthIB(x30, sp, pauth_off); }
+retabsppc__PACpart: "hide" is ShowPAC=0 { }
+
+retaasppcr__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rd_GPR64 { AuthIA(x30, sp, Rd_GPR64); }
+retaasppcr__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rd_GPR64 { AuthIA(x30, sp, Rd_GPR64); }
+retaasppcr__PACpart: "hide" is ShowPAC=0 { }
+
+retabsppcr__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rd_GPR64 { AuthIB(x30, sp, Rd_GPR64); }
+retabsppcr__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rd_GPR64 { AuthIB(x30, sp, Rd_GPR64); }
+retabsppcr__PACpart: "hide" is ShowPAC=0 { }
 
 xpacd__PACpart: "show_and_clobber" is ShowPAC=1 & PAC_clobber=1 & Rd_GPR64 { Rd_GPR64 = xpac(Rd_GPR64, 1:1); }
 xpacd__PACpart: "show_noclobber" is ShowPAC=1 & PAC_clobber=0 & Rd_GPR64 { xpac(Rd_GPR64, 1:1); }

@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='ISO-8859-1'?>
+<tocroot>
+	<tocref id="Debugger">
+		<tocdef id="TtdTraceLoader" text="Importing WinDbg TTD Recordings"
+			target="help/topics/TtdTraceLoader/TtdTraceLoader.html#overview">
+			<tocdef id="TtdTraceLoaderOptions" text="Loader Options"
+				target="help/topics/TtdTraceLoader/TtdTraceLoader.html#options" />
+			<tocdef id="TtdTraceLoaderRecordedState" text="Recorded State"
+				target="help/topics/TtdTraceLoader/TtdTraceLoader.html#recordedstate" />
+			<tocdef id="TtdTraceLoaderEmulation" text="Diagnostic Emulation"
+				target="help/topics/TtdTraceLoader/TtdTraceLoader.html#emulation" />
+			<tocdef id="TtdTraceLoaderEvidence" text="Evidence and Provenance"
+				target="help/topics/TtdTraceLoader/TtdTraceLoader.html#evidence" />
+			<tocdef id="TtdTraceLoaderLimits" text="Limitations"
+				target="help/topics/TtdTraceLoader/TtdTraceLoader.html#limits" />
+		</tocdef>
+	</tocref>
+</tocroot>

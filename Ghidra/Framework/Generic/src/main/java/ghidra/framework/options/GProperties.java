@@ -563,8 +563,8 @@ public class GProperties {
 			elem = createElement(STATE, propertyName);
 			elem.setAttribute(ATTRIBUTE_TYPE, "string");
 			if (XmlUtilities.hasInvalidXMLCharacters((String) value)) {
-				elem.setAttribute("ENCODED_VALUE", NumericUtilities
-						.convertBytesToString(((String) value).getBytes(StandardCharsets.UTF_8)));
+				elem.setAttribute("ENCODED_VALUE",
+					HexFormat.of().formatHex(((String) value).getBytes(StandardCharsets.UTF_8)));
 			}
 			else {
 				elem.setAttribute(ATTRIBUTE_VALUE, (String) value);
@@ -588,7 +588,7 @@ public class GProperties {
 		else if (value instanceof byte[]) {
 			elem = createElement("BYTES", propertyName);
 			elem.setAttribute(ATTRIBUTE_VALUE,
-				NumericUtilities.convertBytesToString((byte[]) value));
+				HexFormat.of().formatHex((byte[]) value));
 		}
 		else if (value instanceof short[]) {
 			elem = setArrayAttributes(propertyName, "short", value);

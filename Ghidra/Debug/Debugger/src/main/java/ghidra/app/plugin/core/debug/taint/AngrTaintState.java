@@ -18,6 +18,7 @@ package ghidra.app.plugin.core.debug.taint;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.List;
 
 import ghidra.app.decompiler.ClangFuncNameToken;
@@ -35,7 +36,6 @@ import ghidra.trace.model.Trace;
 import ghidra.trace.model.memory.*;
 import ghidra.trace.model.thread.TraceThread;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 
 /**
  * Container for all the decompiler elements the users "selects" via the menu. This data is used to
@@ -198,7 +198,7 @@ public class AngrTaintState extends AbstractTaintState {
 	}
 
 	private String convert(byte[] bytes) {
-		return NumericUtilities.convertBytesToString(bytes);
+		return HexFormat.of().formatHex(bytes);
 	}
 
 	@Override

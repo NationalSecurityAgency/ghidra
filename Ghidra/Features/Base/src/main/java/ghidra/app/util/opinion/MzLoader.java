@@ -227,8 +227,12 @@ public class MzLoader extends AbstractLibrarySupportLoader {
 			knownSegments.add(space.getAddress((INITIAL_SEGMENT_VAL + header.e_cs()) & 0xffff, 0));
 		}
 		// Allocate an initialized memory block for each segment we know about
-		int endOffset = pagesToBytes(Short.toUnsignedInt(header.e_cp()) - 1) +
-			Short.toUnsignedInt(header.e_cblp());
+		// e_cblp is the number of bytes used in the last page; 0 means the whole page is used
+		int endOffset = pagesToBytes(Short.toUnsignedInt(header.e_cp()));
+		int bytesOnLastPage = Short.toUnsignedInt(header.e_cblp());
+		if (bytesOnLastPage != 0) {
+			endOffset -= pagesToBytes(1) - bytesOnLastPage;
+		}
 		if (endOffset > reader.length()) {
 			log.appendMsg(
 				"File is 0x%x bytes but header reports 0x%x".formatted(reader.length(), endOffset));

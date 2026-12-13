@@ -48,7 +48,6 @@ import ghidra.trace.model.program.TraceProgramView;
 import ghidra.trace.model.thread.TraceThread;
 import ghidra.trace.model.time.schedule.TraceSchedule;
 import ghidra.util.Msg;
-import ghidra.util.NumericUtilities;
 import ghidra.util.exception.CancelledException;
 
 public class EmuDeskCheckScript extends GhidraScript implements FlatDebuggerAPI {
@@ -356,7 +355,7 @@ public class EmuDeskCheckScript extends GhidraScript implements FlatDebuggerAPI 
 					Utils.bytesToBigInteger(bytes, bytes.length, isBigEndian, false);
 				return "0x" + asBigInt.toString(16);
 			}
-			return "{ " + NumericUtilities.convertBytesToString(bytes, " ") + " }";
+			return "{ " + HexFormat.ofDelimiter(" ").formatHex(bytes) + " }";
 		}
 
 		@Override

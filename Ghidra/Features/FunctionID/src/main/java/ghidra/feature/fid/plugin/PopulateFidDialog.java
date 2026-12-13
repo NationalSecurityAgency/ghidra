@@ -134,19 +134,19 @@ public class PopulateFidDialog extends DialogComponentProvider {
 
 		panel.add(new GLabel("Library Family Name: ", SwingConstants.RIGHT));
 		libraryFamilyNameTextField = new JTextField(20);
-		libraryFamilyNameTextField.getDocument().addUndoableEditListener(e -> updateOkEnablement());
+		libraryFamilyNameTextField.getDocument().addUndoableEditListener(_ -> updateOkEnablement());
 		libraryFamilyNameTextField.getAccessibleContext().setAccessibleName("Library Family Name");
 		panel.add(libraryFamilyNameTextField);
 
 		panel.add(new GLabel("Library Version: ", SwingConstants.RIGHT));
 		versionTextField = new JTextField();
-		versionTextField.getDocument().addUndoableEditListener(e -> updateOkEnablement());
+		versionTextField.getDocument().addUndoableEditListener(_ -> updateOkEnablement());
 		versionTextField.getAccessibleContext().setAccessibleName("Version");
 		panel.add(versionTextField);
 
 		panel.add(new GLabel("Library Variant: ", SwingConstants.RIGHT));
 		variantTextField = new JTextField();
-		variantTextField.getDocument().addUndoableEditListener(e -> updateOkEnablement());
+		variantTextField.getDocument().addUndoableEditListener(_ -> updateOkEnablement());
 		variantTextField.getAccessibleContext().setAccessibleName("Variant");
 		panel.add(variantTextField);
 
@@ -161,12 +161,12 @@ public class PopulateFidDialog extends DialogComponentProvider {
 
 		panel.add(new GLabel("Compiler Specs: ", SwingConstants.RIGHT));
 		compilerSpecField = new JTextField();
-		compilerSpecField.getDocument().addUndoableEditListener(e -> updateOkEnablement());
+		compilerSpecField.getDocument().addUndoableEditListener(_ -> updateOkEnablement());
 		panel.add(compilerSpecField);
 
 		panel.add(new GLabel("Source Languages: ", SwingConstants.RIGHT));
 		sourceLanguageField = new JTextField();
-		sourceLanguageField.getDocument().addUndoableEditListener(e -> updateOkEnablement());
+		sourceLanguageField.getDocument().addUndoableEditListener(_ -> updateOkEnablement());
 		panel.add(sourceLanguageField);
 
 		panel.add(new GLabel("Common Symbols File: ", SwingConstants.RIGHT));
@@ -182,7 +182,7 @@ public class PopulateFidDialog extends DialogComponentProvider {
 		panel.add(symbolsFileTextField, BorderLayout.CENTER);
 		JButton browseButton = new BrowseButton();
 		browseButton.getAccessibleContext().setAccessibleName("Browse");
-		browseButton.addActionListener(e -> {
+		browseButton.addActionListener(_ -> {
 			GhidraFileChooser chooser = new GhidraFileChooser(tool.getToolFrame());
 			chooser.setTitle("Choose Common Symbols File");
 			chooser.setFileSelectionMode(GhidraFileChooserMode.FILES_ONLY);
@@ -193,7 +193,7 @@ public class PopulateFidDialog extends DialogComponentProvider {
 			}
 			chooser.dispose();
 		});
-		symbolsFileTextField.getDocument().addUndoableEditListener(e -> updateOkEnablement());
+		symbolsFileTextField.getDocument().addUndoableEditListener(_ -> updateOkEnablement());
 		panel.add(browseButton, BorderLayout.EAST);
 		panel.getAccessibleContext().setAccessibleName("Symbols File");
 		return panel;
@@ -206,7 +206,7 @@ public class PopulateFidDialog extends DialogComponentProvider {
 		panel.add(languageIdField, BorderLayout.CENTER);
 		JButton browseButton = new BrowseButton();
 		browseButton.getAccessibleContext().setAccessibleName("Browse");
-		browseButton.addActionListener(e -> {
+		browseButton.addActionListener(_ -> {
 			SelectLanguageDialog selectLanguageDialog =
 				new SelectLanguageDialog("Select Language", "Ok");
 			selectLanguageDialog.show();
@@ -215,7 +215,7 @@ public class PopulateFidDialog extends DialogComponentProvider {
 				languageIdField.setText(selectedLanguage.languageID.toString());
 			}
 		});
-		languageIdField.getDocument().addUndoableEditListener(e -> updateOkEnablement());
+		languageIdField.getDocument().addUndoableEditListener(_ -> updateOkEnablement());
 		panel.add(browseButton, BorderLayout.EAST);
 		panel.getAccessibleContext().setAccessibleName("Language");
 		return panel;
@@ -242,9 +242,9 @@ public class PopulateFidDialog extends DialogComponentProvider {
 			}
 			catch (VersionException e) {
 				// Version upgrades are not supported
-				Msg.showError(this, null, "Failed to open FidDb",
-					"Failed to open incompatible FidDb (may need to regenerate with this version of Ghidra): " +
-						selectedItem.getPath());
+				Msg.showError(this, null, "Failed to open FidDb", "Failed to open incompatible " +
+					"FidDb (may need to regenerate with this version of Ghidra): " +
+					selectedItem.getPath());
 			}
 			catch (IOException e) {
 				Msg.showError(this, null, "Failed to open FidDb",
@@ -262,7 +262,7 @@ public class PopulateFidDialog extends DialogComponentProvider {
 		panel.add(domainFolderField, BorderLayout.CENTER);
 		JButton browseButton = new BrowseButton();
 		browseButton.getAccessibleContext().setAccessibleName("Browse");
-		browseButton.addActionListener(e -> {
+		browseButton.addActionListener(_ -> {
 			final DataTreeDialog dialog = new DataTreeDialog(tool.getToolFrame(),
 				"Choose Root Folder", CHOOSE_FOLDER);
 			tool.showDialog(dialog);
@@ -281,7 +281,7 @@ public class PopulateFidDialog extends DialogComponentProvider {
 		List<FidFile> fidFileList = FidFileManager.getInstance().getUserAddedFiles();
 		FidFile[] files = fidFileList.toArray(new FidFile[fidFileList.size()]);
 		fidFileComboBox = new GComboBox<>(files);
-		fidFileComboBox.addItemListener(e -> updateLibraryChoices());
+		fidFileComboBox.addItemListener(_ -> updateLibraryChoices());
 		fidFileComboBox.getAccessibleContext().setAccessibleName("Fid File");
 		return fidFileComboBox;
 	}

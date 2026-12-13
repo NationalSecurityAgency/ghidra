@@ -96,6 +96,34 @@ public class ZLIB {
     }
 
 	/**
+	 * {@return the number of bytes written to the destination buffer}  Decompression stops when
+	 * the destination buffer is full or the end of the compressed data is reached.
+	 *
+	 * @param src buffer containing zlib compressed data
+	 * @param srcOfs offset of the compressed data in the buffer
+	 * @param srcLen length of the compressed data
+	 * @param dest buffer that receives the decompressed bytes
+	 * @throws IOException if the compressed data is corrupt
+	 */
+	public static int inflate(byte[] src, int srcOfs, int srcLen, byte[] dest) throws IOException {
+		try (Inflater inflater = new Inflater()) {
+			inflater.setInput(src, srcOfs, srcLen);
+			int total = 0;
+			while (total < dest.length && !inflater.finished()) {
+				int count = inflater.inflate(dest, total, dest.length - total);
+				if (count == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+					break;
+				}
+				total += count;
+			}
+			return total;
+		}
+		catch (DataFormatException e) {
+			throw new IOException("Bad zlib compressed data", e);
+		}
+	}
+
+	/**
 	 * Converts the contents of an input stream to a byte array
 	 * @param compressedIn
 	 * @return

@@ -1142,6 +1142,8 @@ define token instrAARCH64 (32) endian = little
 	simm19 = (5,23) signed
 	simm26 = (0,25) signed
 
+	cpa_imm3 = (10,12)
+
 	immlo = (29,30)
 	immhi = (5,23) signed
 
@@ -3175,6 +3177,7 @@ define pcodeop pacia;
 define pcodeop paciza;
 define pcodeop pacib;
 define pcodeop pacizb;
+define pcodeop pacm;
 define pcodeop SendEvent;
 define pcodeop SendEventLocally;
 define pcodeop SoftwareBreakpoint;
@@ -3786,6 +3789,10 @@ macro Or2BytesWithExcludedTags(tmp)
 }
 
 # end of memory-tagging macros
+
+macro conditionalAssign(dest, cond, trueVal, falseVal) {
+    dest = zext(cond) * trueVal | zext(!cond) * falseVal;	
+}
 
 macro addflags(op1, op2)
 {

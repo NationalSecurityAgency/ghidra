@@ -1310,6 +1310,23 @@ public final class FileUtilities {
 	 * @param f The file (or directory) to set the permissions of.
 	 */
 	public static void setOwnerOnlyPermissions(File f) {
+		// Where the file system has POSIX permissions, change them in one step: in the steps
+		// below even the owner briefly cannot read or write, and another process using the same
+		// directory (such as the user temp directory) fails to create files in it.
+		try {
+			Path path = f.toPath();
+			Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(path);
+			permissions.removeAll(EnumSet.of(PosixFilePermission.GROUP_READ,
+				PosixFilePermission.GROUP_WRITE, PosixFilePermission.OTHERS_READ,
+				PosixFilePermission.OTHERS_WRITE));
+			permissions.add(PosixFilePermission.OWNER_READ);
+			permissions.add(PosixFilePermission.OWNER_WRITE);
+			Files.setPosixFilePermissions(path, permissions);
+			return;
+		}
+		catch (UnsupportedOperationException | IOException e) {
+			// fall back to the File methods
+		}
 		// It's not clear from the below methods' documentation if you have to first
 		// clear permissions for everyone before setting them for just the owner.
 		// We'll do the (possibly) extra step though to ensure we get the behavior

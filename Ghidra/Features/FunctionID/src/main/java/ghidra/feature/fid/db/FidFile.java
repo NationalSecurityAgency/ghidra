@@ -56,15 +56,15 @@ public class FidFile implements Comparable<FidFile> {
 	}
 
 	boolean isValidFile() {
-		try (FidDB fidDB = getFidDB(false)) {
+		try (FidDB _ = getFidDB(false)) {
 			// do nothing - just checking
 			return true;
 		}
 		catch (VersionException e) {
 			// Version upgrades are not supported - call showError() to let the user know
-			Msg.showError(this, null, "Failed to open FidDb",
-				"Failed to open incompatible FidDb (may need to regenerate with this version of Ghidra): " +
-					file.getAbsolutePath());
+			Msg.showError(this, null, "Failed to open FidDb", "Failed to open incompatible FidDb " +
+				"(may need to regenerate with this version of Ghidra): " +
+				file.getAbsolutePath());
 		}
 		catch (IOException e) {
 			// Not calling showError() here; simply return false and log the message
@@ -76,6 +76,7 @@ public class FidFile implements Comparable<FidFile> {
 	/**
 	 * Sets the active state of the FidFile. FidFiles that are not active will not be used
 	 * when Function ID analysis is performed.
+	 * 
 	 * @param b the active state to set it to.
 	 */
 	public void setActive(boolean b) {
@@ -87,8 +88,10 @@ public class FidFile implements Comparable<FidFile> {
 	 * Opens the FidDB for this FidFile.
 	 * @param openForUpdate if true, the database will be opened for update, otherwise it
 	 * will be read-only.
+	 * 
 	 * @return The open FidDB.
-	 * @throws VersionException if the FidFile is not the currently supported database schema version.
+	 * @throws VersionException if the FidFile is not the currently supported database schema 
+	 * 		   version.
 	 * @throws IOException if a general I/O access error.
 	 */
 	public synchronized FidDB getFidDB(boolean openForUpdate) throws VersionException, IOException {
@@ -117,6 +120,7 @@ public class FidFile implements Comparable<FidFile> {
 
 	/**
 	 * Returns true if this is a read-only raw database file.
+	 * 
 	 * @return true if this is a read-only raw database file.
 	 */
 	public boolean isInstalled() {
@@ -125,6 +129,7 @@ public class FidFile implements Comparable<FidFile> {
 
 	/**
 	 * Returns true if this FidFile will be included when anayslis runs.
+	 * 
 	 * @return true if this FidFile will be included when anayslis runs.
 	 */
 	public boolean isActive() {
@@ -162,6 +167,7 @@ public class FidFile implements Comparable<FidFile> {
 
 	/**
 	 * Returns the name of this FidFile (included extension)
+	 * 
 	 * @return  the name of this FidFile (included extension)
 	 */
 	public String getName() {
@@ -170,6 +176,7 @@ public class FidFile implements Comparable<FidFile> {
 
 	/**
 	 * Returns the name of this FidFile (without extension)
+	 * 
 	 * @return the name of this FidFile (without extension)
 	 */
 	public String getBaseName() {
@@ -189,6 +196,7 @@ public class FidFile implements Comparable<FidFile> {
 	 * language must match or the Program is not supported.
 	 * If the sourceSet parameter is null, then the user wants to apply this file even if
 	 * the Program's source languages don't match.
+	 * 
 	 * @param programID the program features to test
 	 * @return true if this Fid Database supports the given Program.
 	 */

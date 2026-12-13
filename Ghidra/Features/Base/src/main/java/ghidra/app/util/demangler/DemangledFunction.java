@@ -29,7 +29,6 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.data.*;
 import ghidra.program.model.lang.CompilerSpec;
-import ghidra.program.model.lang.PrototypeModel;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.symbol.*;
 import ghidra.program.model.util.CodeUnitInsertionException;
@@ -462,19 +461,21 @@ public class DemangledFunction extends DemangledObject {
 			function.setThunkedFunction(null);
 		}
 
-		// If existing function signature is user defined - add demangled label only
+		// assume user-defined signatures should not be overridden by analysis
 		boolean makePrimary = isPrimary;
-		if (function.getSignatureSource() == SourceType.USER_DEFINED) {
+		SourceType existingSignatureSource = function.getSignatureSource();
+		if (existingSignatureSource == SourceType.USER_DEFINED) {
 			makePrimary = false;
 		}
 
-		Symbol demangledSymbol =
-			applyDemangledName(function.getEntryPoint(), makePrimary, false, program);
+		Address entry = function.getEntryPoint();
+		Symbol demangledSymbol = applyDemangledName(entry, makePrimary, false, program);
 		if (demangledSymbol == null) {
 			return false;
 		}
 
-		if (!options.applySignature() || function.getSignatureSource() == SourceType.USER_DEFINED) {
+		// we already applied the label; assume user-defined signatures should not be overridden 
+		if (!options.applySignature() || existingSignatureSource == SourceType.USER_DEFINED) {
 			return true;
 		}
 
@@ -487,39 +488,78 @@ public class DemangledFunction extends DemangledObject {
 		}
 
 		if (signatureSourceType == SourceType.DEFAULT) {
-			// Only apply calling convention if specified with DEFAULT source
 			if (hasCallingConvention) {
 				function.setCallingConvention(callingConvention);
 			}
 			return true;
 		}
 
-		Structure classStructure =
-			maybeUpdateCallingConventionAndCreateClass(program, function, options);
+		maybeUpdateCallingConventionAndCreateClass(program, function, options);
 
-		FunctionDefinitionDataType signature = new FunctionDefinitionDataType(function, true);
+		FunctionDefinitionDataType newSignature = new FunctionDefinitionDataType(function, true);
 
-		List<ParameterDefinitionImpl> args = convertMangledToParamDef(program);
-		signature.setArguments(args.toArray(new ParameterDefinition[args.size()]));
+		List<ParameterDefinitionImpl> args = convertDemangledToParamDef(program);
+		newSignature.setArguments(args.toArray(new ParameterDefinition[args.size()]));
 		if (hasVarArgs()) {
-			signature.setVarArgs(true);
+			newSignature.setVarArgs(true);
 		}
-		if (!function.isExternal() && isParameterMismatch(function, signature)) {
-			bookmarkParameterMismatch(program, function.getEntryPoint());
+
+		DataType resolvedReturnType = resolveReturnType(program, function);
+		if (resolvedReturnType != null) {
+			newSignature.setReturnType(resolvedReturnType);
+		}
+
+		if (ignoreNewSignature(function, newSignature)) {
 			return true;
 		}
 
-		DataType resolvedReturnType = resolveReturnType(program, function, classStructure);
-		if (resolvedReturnType != null) {
-			signature.setReturnType(resolvedReturnType);
+		if (skipDueToParameterMismatch(function, newSignature)) {
+			return true;
 		}
 
-		ApplyFunctionSignatureCmd cmd = new ApplyFunctionSignatureCmd(function.getEntryPoint(),
-			signature, signatureSourceType, true, false, DataTypeConflictHandler.DEFAULT_HANDLER,
+		ApplyFunctionSignatureCmd cmd = new ApplyFunctionSignatureCmd(entry,
+			newSignature, signatureSourceType, true, false, DataTypeConflictHandler.DEFAULT_HANDLER,
 			FunctionRenameOption.RENAME_IF_DEFAULT);
 		cmd.applyTo(program, monitor);
-
 		return true;
+	}
+
+	private boolean ignoreNewSignature(Function func, FunctionSignature newSignature) {
+
+		if (func.getSignatureSource() == SourceType.DEFAULT) {
+			// assume that any demangled signature is better than a default signature
+			return false;
+		}
+
+		// if the new signature is equal to the existing signature, ignore the new signature
+		FunctionSignature currentSignature = func.getSignature();
+		if (!newSignature.equals(currentSignature)) {
+			return false; // not equal; do not ignore
+		}
+
+		// At this point the signatures compares as equal. However, this does not check param names.
+		// We prefer the new signature if it has names and the old signature does not.		
+		ParameterDefinition[] currentArgs = currentSignature.getArguments();
+		ParameterDefinition[] newArgs = newSignature.getArguments();
+		for (int i = 0; i < currentArgs.length; i++) {
+			ParameterDefinition oldParam = currentArgs[i];
+			ParameterDefinition newParam = newArgs[i];
+			if (Objects.equals(oldParam, newParam)) {
+				continue;
+			}
+
+			// found a difference in param names
+			String oldName = oldParam.getName();
+			if (!StringUtils.isBlank(oldName)) {
+				// Note: we prefer parameters with names over blank names. At this point we 
+				// can't tell which names are better. Assume that any parameters with existing names
+				// are preferred.
+				return true;
+			}
+			return false; // new param name is not blank, old name is blank; prefer the named param
+		}
+
+		return true; // both signatures are equal; ignore the new signature
 	}
 
 	/**
@@ -568,7 +608,7 @@ public class DemangledFunction extends DemangledObject {
 				return true;
 			}
 
-			// TODO: carefully compare signature in absence of matching mangled name
+			// Fix needed: carefully compare signature in absence of matching mangled name
 			return false;
 		}
 
@@ -598,14 +638,16 @@ public class DemangledFunction extends DemangledObject {
 		return false;
 	}
 
-	private void bookmarkParameterMismatch(Program program, Address address) {
+	private void bookmarkSignatureMismatch(Function func) {
 
 		if (parameters.isEmpty()) {
 			return;
 		}
 
+		Program program = func.getProgram();
+		Address entry = func.getEntryPoint();
 		BookmarkManager bookmarkManager = program.getBookmarkManager();
-		bookmarkManager.setBookmark(address, BookmarkType.ANALYSIS, "Demangler",
+		bookmarkManager.setBookmark(entry, BookmarkType.ANALYSIS, "Demangler",
 			"Couldn't apply demangled signature - mismatch with existing signature");
 	}
 
@@ -632,8 +674,7 @@ public class DemangledFunction extends DemangledObject {
 		}
 	}
 
-	private DataType resolveReturnType(Program program, Function function,
-			Structure classDataType) {
+	private DataType resolveReturnType(Program program, Function function) {
 		// If something is returned as a Union, Structure, or Class return.
 		//       It appears that is passed as an additional parameter.  Essentially, it accesses
 		//       the stack assuming there is reserved space.
@@ -705,7 +746,7 @@ public class DemangledFunction extends DemangledObject {
 		return callingConvention;
 	}
 
-	private List<ParameterDefinitionImpl> convertMangledToParamDef(Program program) {
+	private List<ParameterDefinitionImpl> convertDemangledToParamDef(Program program) {
 
 		List<ParameterDefinitionImpl> args = new ArrayList<>();
 		for (DemangledParameter param : parameters) {
@@ -724,44 +765,59 @@ public class DemangledFunction extends DemangledObject {
 		return args;
 	}
 
-	private boolean isParameterMismatch(Function func, FunctionSignature signature) {
+	private boolean skipDueToParameterMismatch(Function func, FunctionSignature newSignature) {
 
-		// Default source types can be overridden
+		if (hasParamaterMismatch(func)) {
+			if (!func.isExternal()) {
+				// it seems a bit odd to not add a bookmark for externals, but I assume that is 
+				// because they do not appear in the listing
+				bookmarkSignatureMismatch(func);
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	private boolean hasParamaterMismatch(Function func) {
+
 		if (func.getSignatureSource() == SourceType.DEFAULT) {
-			return false;
+			return false; // ignore mismatch between a demangled symbol and a default signature
 		}
 
 		int existingParameterCount = func.getParameterCount();
 
-		// If we don't know the parameters, and have already decided on This calling
-		// convention. is not a problem.
+		// If we don't know the parameters, and have already decided on 'this' calling
+		// convention, then return false to allow the new signature to be applied.
 		String callingConventionName = func.getCallingConventionName();
-		if (existingParameterCount == 0 && THIS_CALL.equals(callingConventionName)) {
+		boolean isThisCall = THIS_CALL.equals(callingConventionName);
+		if (existingParameterCount == 0 && isThisCall) {
 			return false;
 		}
 
-		// are the data types already on the signature better than analysis provided ones
+		// If the data types already on the signature better than analysis provided ones, then 
+		// return true to prevent the signature from being updated.
 		if (isDefinedFunctionDataTypes(func)) {
 			return true;
 		}
 
 		// If this function is not in a namespace, we don't care if the parameters mismatch,
-		// just apply them.
+		// return false to allow the new signature to be applied.
 		if (namespace == null || namespace.getName().startsWith("__")) {
 			return false;
 		}
 
-		// If a function is in a namespace, must be VERY careful
-		int mangledParamterCount = parameters.size();
+		int mangledParameterCount = parameters.size();
 		if (hasVoidParams()) {
-			mangledParamterCount = 0;
+			mangledParameterCount = 0;
 		}
 
 		boolean hasVarArgs = false;
-		if (mangledParamterCount != 0) {
+		if (mangledParameterCount != 0) {
 			hasVarArgs = hasVarArgs();
 			if (hasVarArgs) {
-				--mangledParamterCount;
+				--mangledParameterCount;
 			}
 		}
 
@@ -769,25 +825,28 @@ public class DemangledFunction extends DemangledObject {
 			return true;
 		}
 
-		if (existingParameterCount == 0 && mangledParamterCount > 0) {
-			// if operator overloading can have up to two parameters and can detect this
-			// without full function params.
-			if (isOverloadedOperator && parameters.size() <= 2) {
-				return false;
-			}
-
-			// if there is only one compiler spec, then don't need to worry, just assign
-			// them as we see them
-			PrototypeModel[] specs = func.getProgram().getCompilerSpec().getCallingConventions();
-			if (specs == null || specs.length == 1) {
-				return false;
-			}
-
-			// no params defined, can't tell if detected is different
-			return true;
+		if (existingParameterCount == mangledParameterCount) {
+			return false;
+		}
+		else if (isThisCall && (existingParameterCount == mangledParameterCount + 1)) {
+			return false;
 		}
 
-		return false;
+		// if operator overloading can have up to two parameters and can detect this
+		// without full function params.
+		if (isOverloadedOperator && parameters.size() <= 2) {
+			return false;
+		}
+
+// This doesn't make sense to me. If we have different param count, then why does the calling 
+// convention come into play?
+//		PrototypeModel[] specs = func.getProgram().getCompilerSpec().getCallingConventions();
+//		if (specs == null || specs.length == 1) {
+//			return false;
+//		}
+
+		// difference in param count
+		return true;
 	}
 
 	/**
@@ -862,7 +921,7 @@ public class DemangledFunction extends DemangledObject {
 		}
 
 		// if the function name is the same name as it's namespace
-		// TODO: this seems too flexible - why not use equals?
+		// Review: this seems too flexible - why not use equals?
 		if (n.startsWith(namespace.getName())) {
 			return true;
 		}

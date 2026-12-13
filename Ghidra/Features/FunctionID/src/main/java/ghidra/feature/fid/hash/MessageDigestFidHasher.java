@@ -33,7 +33,6 @@ import ghidra.util.search.InstructionSkipper;
 /**
  * Given a FunctionExtentGenerator and a MonitoredMessageDigest, will combine
  * both to become a FidHasher.
- *
  */
 public class MessageDigestFidHasher implements FidHasher {
 	private static final int BUFFER_SIZE = 110000;
@@ -55,7 +54,8 @@ public class MessageDigestFidHasher implements FidHasher {
 		buffer = new byte[BUFFER_SIZE];
 	}
 
-	private static boolean hasRelocation(Mask mask,Address minAddress,Address maxAddress,RelocationTable relocationTable) {
+	private static boolean hasRelocation(Mask mask, Address minAddress, Address maxAddress,
+			RelocationTable relocationTable) {
 		byte[] bytes = mask.getBytes();
 		for (byte b : bytes) {
 			if (b != 0) {
@@ -113,7 +113,7 @@ public class MessageDigestFidHasher implements FidHasher {
 				Instruction instruction = (Instruction) codeUnit;
 				boolean skip = false;
 				for (InstructionSkipper skipper : skippers) {
-					if (skipper.shouldSkip(buffer,amountToFetch)) {
+					if (skipper.shouldSkip(buffer, amountToFetch)) {
 						skip = true;
 						codeUnitIndex -= 1;			// Don't count this in the score
 						break;
@@ -137,41 +137,52 @@ public class MessageDigestFidHasher implements FidHasher {
 						continue;
 					}
 					Object[] opObjects = instruction.getOpObjects(ii);
-					int specificUpdate = (ii + 1) * 7777;	// Order independent subhash (into specificDigest) for 1 operand
-					int fullUpdate = specificUpdate; // Order independent subhash (into fullDigest) for 1 operand
+					// Order independent subhash (into specificDigest) for 1 operand
+					int specificUpdate = (ii + 1) * 7777;
+					// Order independent subhash (into fullDigest) for 1 operand
+					int fullUpdate = specificUpdate;
 					for (Object obj : opObjects) {
 						if (obj instanceof Scalar) {
 							int operandType = instruction.getOperandType(ii);
-							Scalar scalar = (Scalar)obj;
+							Scalar scalar = (Scalar) obj;
 							long val = scalar.getSignedValue();
-							if (hasRelocation(operandMask,minAddress,maxAddress,relocationTable)) {
+							if (hasRelocation(operandMask, minAddress, maxAddress,
+								relocationTable)) {
 								// If we know scalar is part of an address, do not include
-								val = 0xfeeddead;		// Placeholder hash, meaning scalar present but not used
+								// Placeholder hash, meaning scalar present but not used
+								val = 0xfeeddead;
 							}
-							else if (OperandType.isScalar(operandType)) {	// If whole operand is the scalar
-								if (OperandType.isAddress(operandType)) {	// Make sure its not an address
-									val = 0xfeeddead;	// Scalar is present but value not used in hash
+							// If whole operand is the scalar
+							else if (OperandType.isScalar(operandType)) {
+								// Make sure its not an address
+								if (OperandType.isAddress(operandType)) {
+									// Scalar is present but value not used in hash
+									val = 0xfeeddead;
 								}
 								else {
-									specificCount += 1;	// Count the fact that value is used in hash
+									specificCount += 1; // Count the fact that value is used in hash
 								}
 							}
-							else {										// If not the whole operand
-								if ((val >= 256) || (val <= -256)) {	// Make sure scalar is small
-									val = 0xfeeddead;	// Scalar is present but value not used in hash
+							else { // If not the whole operand
+								if ((val >= 256) || (val <= -256)) { // Make sure scalar is small
+									// Scalar is present but value not used in hash
+									val = 0xfeeddead;
 								}
 								else {
-									specificCount += 1;	// Count the fact that value is used in hash
+									specificCount += 1; // Count the fact that value is used in hash
 								}
 							}
 							// Mix scalar value to get more bit diversity, add in a commutative way
 							specificUpdate = specificUpdate + ((int) val + 1234567) * 67999;
-							fullUpdate += 0xfeeddead;				// Scalar value is never used in full hash, indicate scalar was present
+							// Scalar value is never used in full hash, indicate scalar was present
+							fullUpdate += 0xfeeddead;
 						}
-						else if (obj instanceof Register) {			// Registers get thrown in to all 3 hashes
-							Register reg = (Register)obj;
-							int val = reg.getOffset();		// Use offset in register space in hash
-							val = (val + 7654321) * 98777;	// Different mixing function to distinguish from scalar
+						// Registers get thrown in to all 3 hashes
+						else if (obj instanceof Register) {
+							Register reg = (Register) obj;
+							int val = reg.getOffset(); // Use offset in register space in hash
+							// Different mixing function to distinguish from scalar
+							val = (val + 7654321) * 98777;
 							fullUpdate += val;
 							specificUpdate += val;
 						}
@@ -215,6 +226,6 @@ public class MessageDigestFidHasher implements FidHasher {
 		byte additionalSpecificCount = (byte) Math.min(specificCount, Byte.MAX_VALUE);
 
 		return new FidHashQuadImpl(fullCount, fullDigest.digestLong(),
-				additionalSpecificCount, specificDigest.digestLong());
+			additionalSpecificCount, specificDigest.digestLong());
 	}
 }

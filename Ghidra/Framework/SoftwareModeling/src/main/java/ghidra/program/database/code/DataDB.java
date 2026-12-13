@@ -176,9 +176,9 @@ class DataDB extends CodeUnitDB implements Data {
 		}
 
 		// FIXME Trying to get Data to display for External.
-		if (address.isExternalAddress()) { // FIXME
-			return; // FIXME
-		} // FIXME
+		if (address.isExternalAddress()) {
+			return;
+		}
 
 		Memory mem = program.getMemory();
 		Address endAddress = null;
@@ -190,7 +190,7 @@ class DataDB extends CodeUnitDB implements Data {
 			noEndAddr = true;
 		}
 
-		if (noEndAddr || (!mem.contains(address, endAddress))) {
+		if (noEndAddr || !mem.contains(address, endAddress)) {
 			MemoryBlock block = mem.getBlock(address);
 			if (block != null) {
 				endAddress = block.getEnd();
@@ -214,9 +214,9 @@ class DataDB extends CodeUnitDB implements Data {
 		// }
 
 		// This is potentially expensive! So only do if necessary
-		// see if the datatype length is restricted by a following codeunit
-		Address nextAddr = codeMgr.getDefinedAddressAfter(address);
-		if ((nextAddr != null) && nextAddr.compareTo(endAddress) <= 0) {
+		// see if the datatype length is restricted by a following code unit
+		Address nextAddr = codeMgr.getDefinedAddressAfter(address, endAddress);
+		if (nextAddr != null && nextAddr.compareTo(endAddress) <= 0) {
 			length = (int) nextAddr.subtract(address);
 		}
 	}
@@ -242,7 +242,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public Data getComponent(int index) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (index < 0 || index >= getNumComponents()) {
 				return null;
 			}
@@ -274,7 +274,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public String getDefaultValueRepresentation() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return dataType.getRepresentation(this, this, getLength());
 		}
@@ -282,7 +282,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public String getMnemonicString() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return dataType.getMnemonic(this);
 		}
@@ -329,7 +329,7 @@ class DataDB extends CodeUnitDB implements Data {
 		if (hasSetting != null && !hasSetting) {
 			return mutabilityType == MutabilitySettingsDefinition.NORMAL;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			MutabilitySettingsDefinition def =
 				getSettingsDefinition(MutabilitySettingsDefinition.class);
@@ -425,7 +425,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public Data getComponent(int[] componentPath) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (componentPath == null || componentPath.length <= level) {
 				return this;
 			}
@@ -458,7 +458,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public Data getComponentContaining(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (offset < 0 || offset > getLength()) {
 				return null;
@@ -490,7 +490,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public List<Data> getComponentsContaining(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (offset < 0 || offset >= getLength()) {
 				return null;
@@ -570,7 +570,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public int getNumComponents() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (getLength() < dataType.getLength()) {
 				return -1;
@@ -619,7 +619,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public Data getPrimitiveAt(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (offset < 0 || offset >= getLength()) {
 				return null;
@@ -644,7 +644,7 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public Object getValue() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return dataType.getValue(this, this, getLength());
 		}

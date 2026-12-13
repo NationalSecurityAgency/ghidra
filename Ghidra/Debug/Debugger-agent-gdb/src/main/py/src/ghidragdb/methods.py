@@ -30,8 +30,10 @@ from . import commands, hooks, util
 def no_pagination() -> Generator[None, None, None]:
     before = gdb.parameter('pagination')
     util.set_bool_param('pagination', False)
-    yield
-    util.set_bool_param('pagination', bool(before))
+    try:
+        yield
+    finally:
+        util.set_bool_param('pagination', bool(before))
 
 
 @contextmanager
@@ -48,9 +50,11 @@ class GdbExecutor(Executor):
 
         def _exec():
             try:
-                with no_pagination():
-                    result = fn(*args, **kwargs)
-                hooks.HOOK_STATE.end_batch()
+                try:
+                    with no_pagination():
+                        result = fn(*args, **kwargs)
+                finally:
+                    hooks.HOOK_STATE.end_batch()
                 fut.set_result(result)
             except Exception as e:
                 fut.set_exception(e)

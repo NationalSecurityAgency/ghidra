@@ -42,6 +42,7 @@ import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.database.ProgramBuilder;
 import ghidra.program.model.address.*;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.util.ProgramSelection;
 import ghidra.test.AbstractGhidraHeadedIntegrationTest;
 import ghidra.test.TestEnv;
@@ -669,6 +670,27 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 	}
 
 	/**
+	 * Verify that when there is no executable memory in program the pseudo disassembler returns
+	 * no instructions
+	 * 
+	 * Note, all bytes must be input in hex format.
+	 */
+	@Test
+	public void testManualInsert_noExecMemory() {
+
+		loadBytes("8d 45 08 50");
+
+		instructionTable = dialog.getTablePanel().getTable();
+		previewTable = dialog.getPreviewTablePanel().getTable();
+
+		// verify that when there is no place to pseudo disassemble in order to get the
+		// instructions that there is no instruction returned
+		Address minInitExecAddress = getMinInitExecAddress();
+		assertEquals(null, minInitExecAddress);
+		assertEquals(0, dialog.getSearchData().getInstructions().size());
+	}
+
+	/**
 	 * Verify that hex data entered into the manual input field is processed properly.
 	 * 
 	 * Note, all bytes must be input in hex format.
@@ -680,6 +702,18 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 
 		instructionTable = dialog.getTablePanel().getTable();
 		previewTable = dialog.getPreviewTablePanel().getTable();
+
+		// make sure program's .text block is executable so the pseudo disassembly 
+		MemoryBlock block = program.getMemory().getBlock(".text");
+		int transactionID = program.startTransaction("Set block execute");
+		block.setExecute(true);
+		program.endTransaction(transactionID, true);
+
+		loadBytes("8d 45 08 50");
+
+		instructionTable = dialog.getTablePanel().getTable();
+		previewTable = dialog.getPreviewTablePanel().getTable();
+
 		assertEquals(2, dialog.getSearchData().getInstructions().size());
 		assertEquals(2, instructionTable.getRowCount());
 		assertEquals(3, instructionTable.getColumnCount());
@@ -739,6 +773,12 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 		InstructionSearchApi api = new InstructionSearchApi();
 
 		String bytes = "10011011";
+
+		// make sure program's .text block is executable so the pseudo disassembly 
+		MemoryBlock block = program.getMemory().getBlock(".text");
+		int transactionID = program.startTransaction("Set block execute");
+		block.setExecute(true);
+		program.endTransaction(transactionID, true);
 
 		runSwing(() -> api.loadInstructions(bytes, plugin.getTool()));
 
@@ -889,5 +929,12 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 
 		instructionTable = dialog.getTablePanel().getTable();
 		previewTable = dialog.getPreviewTablePanel().getTable();
+	}
+
+	private Address getMinInitExecAddress() {
+		AddressSetView executeSet = program.getMemory().getExecuteSet();
+		AddressSetView initializedAddressSet = program.getMemory().getAllInitializedAddressSet();
+		Address minExecInitAddress = executeSet.findFirstAddressInCommon(initializedAddressSet);
+		return minExecInitAddress;
 	}
 }

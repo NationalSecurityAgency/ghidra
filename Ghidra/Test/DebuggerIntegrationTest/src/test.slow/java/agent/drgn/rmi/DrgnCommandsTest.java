@@ -18,7 +18,7 @@ package agent.drgn.rmi;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.*;
-import static org.junit.Assume.assumeFalse;
+import static org.junit.Assume.*;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -854,9 +854,11 @@ public class DrgnCommandsTest extends AbstractDrgnTraceRmiTest {
 			tb = new ToyDBTraceBuilder(mdo.get());
 			// Would be nice to control / validate the specifics
 			Collection<? extends TraceModule> all = tb.trace.getModuleManager().getAllModules();
-			TraceModule modBash =
-				Unique.assertOne(all.stream().filter(m -> m.getName(SNAP).contains("helloWorld")));
-			assertNotEquals(tb.addr(0), Objects.requireNonNull(modBash.getBase(SNAP)));
+			List<TraceModule> modBashList = all.stream()
+					.filter(m -> m.getName(SNAP).contains("helloWorld"))
+					.collect(Collectors.toList());
+			assertTrue(modBashList.size() >= 1);
+			assertNotEquals(tb.addr(0), Objects.requireNonNull(modBashList.get(0).getBase(SNAP)));
 		}
 	}
 

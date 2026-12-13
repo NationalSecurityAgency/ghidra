@@ -39,7 +39,6 @@ import ghidra.trace.model.target.schema.SchemaContext;
 import ghidra.trace.model.target.schema.TraceObjectSchema;
 import ghidra.trace.model.target.schema.TraceObjectSchema.AttributeSchema;
 import ghidra.util.HTMLUtilities;
-import ghidra.util.NumericUtilities;
 import ghidra.util.datastruct.ListenerSet;
 
 public class ObjectTableModel extends AbstractQueryTableModel<ValueRow> {
@@ -73,7 +72,7 @@ public class ObjectTableModel extends AbstractQueryTableModel<ValueRow> {
 						.collect(Collectors.joining(":"));
 			}
 			if (value instanceof byte[] bytes) {
-				return NumericUtilities.convertBytesToString(bytes, ":");
+				return HexFormat.ofDelimiter(":").formatHex(bytes);
 			}
 			if (value instanceof char[] chars) {
 				return new String(chars);

@@ -109,11 +109,8 @@ public class ExtensionUtils {
 	public static boolean install(ExtensionDetails extension, File file, TaskMonitor monitor) {
 		boolean success = false;
 		try {
-			if (file.isFile()) {
-				success = unzipToInstallationFolder(extension, file, monitor);
-			}
-
-			success = copyToInstallationFolder(extension, file, monitor);
+			success = file.isFile() ? unzipToInstallationFolder(extension, file, monitor)
+					: copyToInstallationFolder(extension, file, monitor);
 		}
 		catch (CancelledException e) {
 			log.info("Extension installation cancelled by user");

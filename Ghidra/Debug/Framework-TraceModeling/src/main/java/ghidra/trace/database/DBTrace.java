@@ -27,6 +27,7 @@ import generic.depends.DependentService;
 import generic.depends.err.ServiceConstructionException;
 import ghidra.framework.data.OpenMode;
 import ghidra.framework.model.DomainObjectChangeRecord;
+import ghidra.framework.model.DomainObjectEvent;
 import ghidra.framework.options.Options;
 import ghidra.lifecycle.Internal;
 import ghidra.program.model.address.*;
@@ -600,6 +601,18 @@ public class DBTrace extends DBCachedDomainObjectAdapter implements Trace, Trace
 		if (directListeners != null) {
 			// Some events fire during construction
 			directListeners.invoke().changed(ev);
+		}
+	}
+
+	@Override
+	public void setEventsEnabled(boolean enabled) {
+		boolean wasEnabled = isSendingEvents();
+		super.setEventsEnabled(enabled);
+		if (enabled && !wasEnabled && directListeners != null) {
+			// The superclass queues RESTORED without calling fireEvent. Program views
+			// need the same notification after changes made with events disabled.
+			directListeners.invoke()
+					.changed(new DomainObjectChangeRecord(DomainObjectEvent.RESTORED));
 		}
 	}
 

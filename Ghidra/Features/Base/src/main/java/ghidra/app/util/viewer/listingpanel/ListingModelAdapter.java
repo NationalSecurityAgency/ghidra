@@ -280,7 +280,7 @@ public class ListingModelAdapter implements LayoutModel, ListingModelListener {
 		Address min = cu.getMinAddress();
 		while (address.compareTo(min) > 0) {
 			address = address.subtract(1);
-			Layout layout = model.getLayout(address, false);
+			Layout layout = model.getLayout(address);
 			if (layout != null) {
 				return addressToIndexMap.getIndex(address);
 			}

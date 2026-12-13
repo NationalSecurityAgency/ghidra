@@ -91,6 +91,49 @@ task zipSource (type: Zip) {
 	it.include 'src/main/java/'
 }
 
+/*********************************************************************************
+ * Javadoc
+ * Note: The javadoc options are derived from the 'createJavadocs' task in
+ *       gradle/root/distribution.gradle.   Required changes should be made to that file
+ *       and then reapplied here.
+*********************************************************************************/
+javadoc {
+	group = "Ghidra Private"
+
+	failOnError = false
+
+	title = "${project.name} API"
+
+	// Generate documentation using html5
+	options.addBooleanOption("html5", true)
+
+	// Control what warnings appear
+	options.addBooleanOption('Xdoclint:html', true)
+	options.addBooleanOption('Xdoclint:syntax', true)
+	options.addBooleanOption('Xdoclint:reference', true)
+
+	// Some internal packages are not public and need to be exported.
+	options.addMultilineStringsOption("-add-exports").setValue(["java.desktop/sun.awt=ALL-UNNAMED"])
+
+	// Have to manually add these in for some reason
+	options.tags = [
+		'apiNote:a:API Notes:',
+		'implSpec:a:Implementation Requirements:',
+		'implNote:a:Implementation Notes:'
+	]
+}
+
+task zipJavadocs(type: Zip) {
+	group = "Ghidra Private"
+
+	archiveFileName = "${project.name}_javadoc.zip"
+	destinationDirectory = file(project.projectDir.path + "/build/tmp")
+
+	from (javadoc) {
+		into "api"
+	}
+}
+
 task buildExtension (type: Zip) {
 	group = "Ghidra Private"
 				
@@ -147,8 +190,15 @@ task buildExtension (type: Zip) {
 	from (tasks["zipSource"]) {
 		into pathInZip + "/lib"
 	}.dependsOn(zipSource)
-		
-		
+
+	/////////////////
+	// JAVADOCS
+	/////////////////
+	from (tasks["zipJavadocs"]) {
+		into pathInZip + "/docs"
+	}
+
+
 	/////////////////
 	// GLOBALS
 	/////////////////		
