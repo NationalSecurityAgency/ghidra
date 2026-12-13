@@ -212,9 +212,17 @@ public class GoTypeManager {
 					gapStart += typeStructAlign;
 					continue;
 				}
+				long typeEnd = getAlignedEndOfTypeInfo(goType, typeStructAlign);
+				if (Long.compareUnsigned(typeEnd, gapStart) <= 0 ||
+					Long.compareUnsigned(typeEnd, t2.start) > 0) {
+					// bogus end (false positive, or a type whose trailing data lives elsewhere).
+					// Never move the cursor backwards or past the gap, or the search won't end
+					gapStart += typeStructAlign;
+					continue;
+				}
 				@SuppressWarnings("unused")
 				TypeRec newTypeRec = getTypeRec(goType); // add to index
-				gapStart = getAlignedEndOfTypeInfo(goType, typeStructAlign);
+				gapStart = typeEnd;
 				foundCount++;
 			}
 		}
