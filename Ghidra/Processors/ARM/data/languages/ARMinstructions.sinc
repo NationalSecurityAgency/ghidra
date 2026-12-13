@@ -5350,7 +5350,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
 	smRd = val(4);
 }
 
-:smuad^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=1 & smRd & c1619=15 & smRn & smRm
+:smuad^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=1 & smRd & c1215=15 & smRn & smRm
 {
   build COND;
   local tmpRm = smRm;
@@ -5366,7 +5366,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   smRd = tmpprod;
 }
 
-:smuadx^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=3 & smRd & c1619=15 & smRn & smRm
+:smuadx^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=3 & smRd & c1215=15 & smRn & smRm
 {
   build COND;
   local tmpRm = smRm;
