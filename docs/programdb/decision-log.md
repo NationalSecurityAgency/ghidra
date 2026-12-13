@@ -151,6 +151,8 @@
 | DA151 | `LS-3` T2 消费期回退修复：并行少行机理闭合，行数缺口塌缩、翻默认待正式 A/B（2026-12-12） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA152 | `LS-3` T2 Phase 4 正式 A/B 收口：ON 中位慢 29.4%、行数复原，裁决不翻默认（2026-12-12） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA153 | `L1` G6 门禁口径漂移订正（DA65 基数已过期）：master 双周期复跑 r2 import 绝对差 FAIL、均值 +1.6%，open 两轮显著更快（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 预留号兑现；见下方编号空洞节订正 |
+| DA154 | `LS-3` T2 Perfopt 第三刀：维护写 Arena 复用 + 点查表句柄复用，A/B +28.3%（与第二刀 +19.2% 无分辨差），per-call 开销被噪声淹没（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
+| DA155 | `LS-3` T2 Perfopt 第四刀：扫描改共享表句柄懒打开、删构造期 `prime()`，审计计数与行数不变（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 
 ## 编号空洞与预留
 

@@ -55,7 +55,8 @@ for ($r = 1; $r -le $Rounds; $r++) {
             '-import', ('"{0}"' -f $corpus),
             '-scriptPath', ('"{0}"' -f $scriptPath),
             '-postScript', 'SymbolTraceDriver.java',
-            '-postScript', ('SymbolsDump.java {0}' -f $leg)
+            '-postScript', ('SymbolsDump.java {0}' -f $leg),
+            '-postScript', 'IndexStreamCounters.java'
         ) -join ' '
 
         $saved = $env:GHIDRA_JAVA_OPTIONS

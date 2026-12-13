@@ -89,4 +89,14 @@ READBACK 闸门（on-1 日志）：`A2=1 A1=0 atRemovedAddress=0 primaryName=SYM
 - 六腿交错（每腿全新工程）：OFF 墙钟 45.8/45.6/45.0s（中位 45.6），ON 59.1/59.0/58.7s（中位 59.0）；成对差 +13.3/+13.4/+13.7s，中位 ON 慢 +29.4%，ON 极差 0.4s。全部 exit=0、scriptErrors=0，Symbols 1674 / Label History 1881 行数全等。
 - ON 审计：maintenanceWrites=164844 恒定、pointQueries=44026-44027、servedRows=55151-63065、unsupportedIterators=7522；fallbackWarnings=2/4/1 与 lockedBuffer=2/4/1 逐腿同值，wrapper WARN 条数一致，ExecutionException/DomainObjectException 命中 0。OFF 审计全 0。
 - 多重集：OFF-ON 对称差 195/176/147（各边相等），OFF-OFF 基线 off1-off2 28/28、off1-off3 212/212；残差为分析非确定性漂移，非系统性缺行。
-- 裁决：解禁条件第二项数据补齐但为负收益，``nativeL2IndexRow`` 与 ``nativeCodeRowCodec`` 默认续关、不翻（待慢速归因与优化后另议）；DA149 旧批（慢约 15% 且缺行）仅作历史对照，与现行机理（DA150/DA151 修复后）不可直接比。订正：DA149 §三末句行首开关名残字已在决策日志修复。
+- 裁決：解禁条件第二项数据补齐但为负收益，``nativeL2IndexRow`` 与 ``nativeCodeRowCodec`` 默认续关、不翻（待慢速归因与优化后另议）；DA149 旧批（慢约 15% 且缺行）仅作历史对照，与现行机理（DA150/DA151 修复后）不可直接比。订正：DA149 §三末句行首开关名残字已在决策日志修复。
+
+## Perfopt 第三刀补遗（2026-12-13）：修 WrongThreadException 后两腿复测，ON 中位 +28.3%——收益小于噪声、性能未达标
+
+见决策日志 DA154 条。摘要：
+
+- 第三刀两项改动：① `NativeFieldKeyTable.put/delete` 复用共享 Arena scratch（替代每写 `Arena.ofConfined()`）；② `findPrimaryKeysNative` 复用表句柄（`openTableHandle`+`openForTable`，省每点查 open+close+dispose）。
+- 首跑作废：`Arena.ofConfined()` 的 confined 语义与跨线程维护矛盾，on 腿出现 719-1056 次 `WrongThreadException` 回退、墙钟 60.3/59.2/59.3s（OFF 中位 45.3），`legresults-invalid-confinedarena.txt` 留证。改为 `Arena.ofShared()` 后复测（单测 33/33 绿、零 `native point query unavailable`/`native index maintenance unavailable` 警告）。
+- 复测六腿（DLL sha256 `be7f8bade6f9018ad7dad92499bf61083adf65aa403cdbacaa4d2ef4b81e25cd`，与第二刀同 DLL）：OFF 45.7/45.3/45.3（中位 45.3），ON 58.7/58.2/58.5（中位 58.5）；成对差 +13.0/+12.9/+13.2s，**ON 慢 +28.3%**，与第二刀 +19.2% 相比无可分辨改善（ON 极差 0.5s、OFF 极差 0.4s，方向一致但量级未动）。六腿 exit=0、scriptErrors=0、lockedBuffer=0、fallbackWarnings=0，Symbols 1674 / Label History 1881 行数全等；ON 审计 maintenanceWrites=164844 恒定、pointQueries=44026-44027、servedRows=60756-61749、unsupportedIterators=7522。
+- 判读：第三刀两项每调用节省（165k 写 × Arena 分配、44k 点查 × 3 FFI）经同口径 A/B 证明**被噪声淹没**——per-call 开销不是 +19% 的大头；剩余缺口（ON 中位约 +13s）须在别处（wrapper 回退成本已测为 0，构造/prime 开销、FFI 往返频次、Rust 侧 validate_bm/open 路径）。**≤+10% OFF 目标未达，`nativeL2IndexRow`/`nativeCodeRowCodec` 默认续关。**
+- 限制：n=3 交错中位数，ON-OFF 差方向一致性强但量级判读受 ±1s 级噪声限制；本补遗未做逐项归因拆分（per-row vs per-call），下一步登记见 DA154。

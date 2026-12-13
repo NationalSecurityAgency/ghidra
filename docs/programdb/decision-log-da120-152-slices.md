@@ -1143,3 +1143,27 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - DA65 时 import OFF 97.978 s / ON 159.292 s（1.63×，旧引擎）与本次约 385 s 均值、ON/OFF +1.6% 基本持平属不同量级与构成，不可直接比。
 - 运行期两次失败重跑（caps 截断、postScript 绝对路径翻倍）为 runner 缺陷，已修（裸文件名传脚本，commit `ffa577ccbb`）；失败现场保留于 `evidence/l1-btree/g6/20261212-master-g6-npp-rerun-rawpath-fail/`。finally 阶段 `Assert-MainTrackedClean` 报错为 decision-log 分片重构在途未提交所触发，非本跑污染；主 runtime 哈希跑后与跑前一致。
 - 未决：6.0 s 绝对门限在本机对约 400 s 级 import 周期的可分辨性（建议后续以相对门限或多轮中位数复议，非本条裁决）；`nativeL2IndexRow`/`nativeCodeRowCodec` 默认开关不受本条影响（DA152 已裁续关）。
+
+---
+
+## DA154 `LS-3` T2 Perfopt 第三刀：维护写 Arena 复用 + 点查表句柄复用，A/B +28.3%（与第二刀 +19.2% 无分辨差），per-call 开销被噪声淹没（2026-12-13）
+
+**日期**：2026-12-13　**分支**：`master`　**状态**：第三刀两项改动已落盘（未提交）并完成正式 A/B 复测；`nativeL2IndexRow`/`nativeCodeRowCodec` 默认续关（目标 ≤+10% OFF 未达）。承 DA152 §三下一步①（慢速归因与优化）。证据：`evidence/ls3-t2-phase4-closeout/20261215-write-ab/legresults.txt`（本轮六腿）、`legresults-invalid-confinedarena.txt`（首跑作废轮留证）、`SUMMARY-WRITE-AB.md` Perfopt 第三刀补遗。
+
+### 一、改动
+
+- 维护写：`NativeFieldKeyTable.put/delete` 复用共享 Arena scratch（`scratch`/`keySeg`/`outRoot`/`outResult`），替代每写 `Arena.ofConfined()` 三次分配（165k 次维护写）。`Arena.ofShared()` 而非 confined：维护路径跨分析线程（首跑 confined 版在 on 腿触发 719-1056 次 `WrongThreadException` 回退，墙钟 60.3/59.2/59.3s，该轮作废留证 `legresults-invalid-confinedarena.txt`）。
+- 点查：`FieldIndexTable.findPrimaryKeysNative` 复用表句柄——`NativeRawKeyCursor.openTableHandle`（`gn_table_open`）缓存于 `nativePointQueryTable`（按 backing root 键控，与 `nativeWriter` 同守卫：root 移动/失败即弃）、`openForTable` 省每点查的 open/close/dispose 与 Arena 重建（44k 次点查）。`NativeRawKeyCursor` 新增 `sharedTable` 路径，close 只释放游标。
+- 生命周期：`FieldIndexTable.releaseNativeHandles()` 统一释放两句柄；因 `FieldIndexTable` 非 `Table`，`DBHandle` close/reload 无法直达——实际保障为 per-use root 键控校验（root 不符先弃后开）+ 失败即弃，与既有 `nativeWriter` 守卫同型。同口径复跑前单测 `NativeIndexRowStreamTest` 33/33 全过。
+
+### 二、复测数据（同口径：WinHelloCPP 导入+全分析、n=3 交错六腿，DLL sha256=`be7f8bade6f9018ad7dad92499bf61083adf65aa403cdbacaa4d2ef4b81e25cd`，与第二刀同 DLL）
+
+- 墙钟（前两刀基线：DA152 +29.4%、第二刀 +19.2% OFF 45.2/ON 53.9）：OFF 45.7/45.3/45.3s（中位 45.3），ON 58.7/58.2/58.5s（中位 58.5）；成对差 +13.0/+12.9/+13.2s，**ON 慢 +28.3%**——与第二刀 +19.2% 相比**无可分辨改善**（ON 极差 0.5s、OFF 极差 0.4s，方向一致但量级纹丝未动；第二刀 ON 中位 53.9 与本轮 58.5 之差落在两批间漂移内，不作「第三刀变慢」读法，仅登记）。
+- 正确性：六腿 exit=0、`scriptErrors=0`、`lockedBuffer=0`、`fallbackWarnings=0`；日志零 `native point query unavailable`/`native index maintenance unavailable` 警告；Symbols 1674 / Label History 1881 行数全等。ON 审计：`maintenanceWrites=164844` 恒定、`pointQueries=44026-44027`、`servedRows=60756-61749`、`unsupportedIterators=7522`。
+
+### 三、判读与限制
+
+- 外部审计诚实性：第三刀为自审（子代理审计在用户指令打断下中断、无回传），逐行核查本轮以一手代码与日志为准；本条结论不依赖子代理。
+- 归因更新：第二刀（prime 保留游标，省构造期开-关-重开）把 +29.4% 压到 +19.2%；第三刀（per-call Arena/句柄复用）同口径复测无分辨差 ⇒ **per-call 开销（Arena 分配、点查 open/close FFI）已被 ±1s 级噪声淹没，不是 +19% 缺口的大头**。剩余 ON 中位约 +13s 的构成未拆分（wrapper 回退成本已测为 0），候选：构造期/prime 与游标打开的冷路径成本、逐行 FFI 往返频次（servedRows≈61k + 点查 44k 次页级 fetch）、Rust 侧 `validate_bm`/open 路径审计。须逐项归因后另立刀，不得凭直觉继续堆 per-call 微优化。
+- 目标状态：**≤+10% OFF 未达**（+28.3%），`nativeL2IndexRow`（`NativeIndexFieldIterator.java:52/:73`）与 `nativeCodeRowCodec` 默认续关、不翻。第三刀改动本身已验证正确（33/33 + 六腿零回退/行数全等），保留在工作区待提交（连同第一、二刀，见 DA153 后续登记状态：工作区改动未提交）。
+- 未决：① 剩余 +13s 逐项归因（per-row vs per-call vs 构造冷路径 vs Rust 审计）；② `releaseNativeHandles()` 当前无真实调用点（仅定义），若后续接 `DBHandle` close/reload 钩子须补专门单测；③ n=3 对约 1s 级改动的不可分辨性——后续刀须选预期收益 ≫2s 的切口或改判据口径（多轮中位数/相对门限，承 DA153 未决）。
