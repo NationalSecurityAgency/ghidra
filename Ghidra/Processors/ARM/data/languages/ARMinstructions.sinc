@@ -6309,44 +6309,32 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   Rd = (zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1);
 }
 
-:usad8^COND Rd, Rm, Rs  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c1215=15 & c0407=1 & Rd & Rm & Rs
+:usad8^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c1215=15 & c0407=1 & smRd & smRn & smRm
 {
   build COND;
-  local tmpRs = Rs;
-  local tmpRm = Rm;
-  tmp1Rs:1 = tmpRs:1;
-  tmp1Rm:1 = tmpRm:1;
-  sum1:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(1);
-  tmp1Rm = tmpRm(1);
-  sum2:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(2);
-  tmp1Rm = tmpRm(2);
-  sum3:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(3);
-  tmp1Rm = tmpRm(3);
-  sum4:1 = Absolute(tmp1Rs - tmp1Rm);
-  Rd = (zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1);
+  diff1:4 = zext(smRn[ 0,8]) - zext(smRm[ 0,8]);
+  diff2:4 = zext(smRn[ 8,8]) - zext(smRm[ 8,8]);
+  diff3:4 = zext(smRn[16,8]) - zext(smRm[16,8]);
+  diff4:4 = zext(smRn[24,8]) - zext(smRm[24,8]);
+  absdiff1:4 = Absolute(diff1);
+  absdiff2:4 = Absolute(diff2);
+  absdiff3:4 = Absolute(diff3);
+  absdiff4:4 = Absolute(diff4);
+  smRd = absdiff1 + absdiff2 + absdiff3 + absdiff4;
 }
 
-:usada8^COND Rd, Rm, Rs, Rn  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c0407=1 & Rd & Rn& Rm & Rs
+:usada8^COND smRd, smRn, smRm, smRa  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c0407=1 & smRd & smRn & smRm & smRa
 {
   build COND;
-  local tmpRs = Rs;
-  local tmpRm = Rm;
-  tmp1Rs:1 = tmpRs:1;
-  tmp1Rm:1 = tmpRm:1;
-  sum1:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(1);
-  tmp1Rm = tmpRm(1);
-  sum2:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(2);
-  tmp1Rm = tmpRm(2);
-  sum3:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(3);
-  tmp1Rm = tmpRm(3);
-  sum4:1 = Absolute(tmp1Rs - tmp1Rm);
-  Rd = Rn + ((zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1));
+  diff1:4 = zext(smRn[ 0,8]) - zext(smRm[ 0,8]);
+  diff2:4 = zext(smRn[ 8,8]) - zext(smRm[ 8,8]);
+  diff3:4 = zext(smRn[16,8]) - zext(smRm[16,8]);
+  diff4:4 = zext(smRn[24,8]) - zext(smRm[24,8]);
+  absdiff1:4 = Absolute(diff1);
+  absdiff2:4 = Absolute(diff2);
+  absdiff3:4 = Absolute(diff3);
+  absdiff4:4 = Absolute(diff4);
+  smRd = smRa + absdiff1 + absdiff2 + absdiff3 + absdiff4;
 }
 
 :usat^COND   Rd, uSatImm5, shift4    is $(AMODE) & ARMcond=1 & COND & c2127=0x37 & c0405=0x1 & uSatImm5 & Rd & shift4
