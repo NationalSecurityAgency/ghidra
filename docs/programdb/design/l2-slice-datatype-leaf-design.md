@@ -169,6 +169,9 @@ ENUM=8，BUILT_IN=0 行归本片）；叶内父子引用（Pointer→base 等）
    LS-5a 未在本片重裁该语义（契约 §10.3 不变量第 6 条前半仍为「须钉死」态——实际由 LS-5a M1
    勘定维持现状，见 DA160）。本片直接继承维持现状的裁定，不在本片另行收紧或放宽；若叶内引用面
    出现新的宽容读路径，登记为风险而非顺带改。
+6. **Enum Values 孤儿行（M1 勘定实证，DA168）**：Enum 类型整行删除后其 Values 行无清理落点成孤儿
+   （§8 第 3 项）。本片 M2 编解码只复刻「删 Enum 本行」的现行落点，不顺带修复；孤儿行对读路径无害
+   （`getValueIdsInEnum` 经索引列按 Enum 行键查，他者不可见）。修复须另立单登记，不得在本片 M2 顺带改。
 
 ## 7 本提案要求的三处登记（立项时同步完成）
 
@@ -182,14 +185,45 @@ ENUM=8，BUILT_IN=0 行归本片）；叶内父子引用（Pointer→base 等）
 
 1. **Typedefs 零行兜底口径**：构造测试方案（程序内建 typedef 后双引擎逐行对拍）还是另找含 typedef
    语料建 digest 对？判据⑤基线数如何计入？（摸底稿 §2/§5；回答落字本项后方可宣称 M1 完成。）
+   **【2026-12-14 已勘定（DA168）】兜底口径钉死为构造测试**：两语料零行不变，digest 对只验「同空」；
+   逐行等价由内存构造测试兜底——`DataTypeLeafAdapterOracleTest#testTypedefFallbackRowsRoundTripExactly`
+   经 `TypedefDBAdapterV2.createRecord` 建行后八列全断言（Data Type ID/Flags/Name/Category ID/
+   Source Archive ID/Universal Data Type ID/Source Sync Time/Last Change Time）+ 类别索引 + 迭代计数 +
+   删后 miss；空表腿由 `testEmptyTablesReadBackEmpty` 覆盖（本片 §9.5 基线数已钉）。
+   M2 原生行回来后同一构造测试须在双引擎下复跑（开关开/关两态），不另找含 typedef 语料。
 2. **逐表 digest 差分对补齐**：叶类型五表逐表对的工具链与期望基线（摸底稿 §7；DA148 补齐路径本片分摊）。
    工具复用 LS-5a 已验双腿钉法（`tools/run-l2-baseline-pair.ps1`），native 腿开关换
    `ghidra.db.nativeDataTypeLeafRowCodec.enabled`。
+   **【2026-12-14 已勘定（DA168）】工具链可直接复用**：`run-l2-baseline-pair.ps1` 表清单由 `-Tables`
+   参数传入（缺省为 LS-2 六表），本片传叶类型五表名即可（Typedefs 按第 1 项兜底口径不入表清单）；
+   脚本已含三开关双腿钉法与 ACTIVE 活性自证，本片须在 M2 时给脚本增第四开关
+   （`nativeDataTypeLeafRowCodec`）的双腿钉法与活性行，此增补随 M2 代码同批登记、不在本 M1 单预占。
+   M1 出口基线数已实测钉死（§9.5）。
 3. **叶内引用删除/替换传播实际行为**：基类型被删（允许路径）时 Pointer/Array/Typedef 父行现行处置
    （级联删/保留悬空/拒绝），替换时三引用列同步改写口径；与 LS-5a 跨片契约的衔接（同命中序是否
    需增补叶内级）。
+   **【2026-12-14 已勘定（DA168）】级联自排队、同命中序无需增补叶内级**：`DataTypeManagerDB.notifyDeleted`
+   （`:2539-2548`，注释 `:2545-2547` 自认 pointers/arrays may invoke addDataTypeToDelete）经
+   `DataTypeDB.notifyDeleted :466-470` 遍历 `getParentDataTypes(key)`；三叶 `dataTypeDeleted`
+   （`PointerDB.java:380-394`、`ArrayDB.java:381-397`、`TypedefDB.java:334-348`）均在
+   `dt == getDataType()`（基类型相等）时 `addDataTypeToDelete(this, key)` 自排队、成功才置
+   `deleting=true`（LS-5a M2 已就地改三处，注释自认跨片拒删时父行保留不动）——衔接点即既有门
+   `addDataTypeToDelete`，同命中序（BAD > id≤0 > 跨片拒绝 > 位域保留）对叶内级联天然成立，
+   本片不增补叶内序。替换三列全覆盖：`dataTypeReplaced` 三叶均已实现（`PointerDB.java:326`、
+   `ArrayDB.java:256`、`TypedefDB.java:296`，基类相等时改写引用列；Typedef `:312` 直改
+   `TYPEDEF_DT_ID_COL` 并换 parent 挂接 `:309-311`）。**实证缺口登记**：Enum 类型整行删除时
+   `deleteDataTypeRecord` ENUM 分支（`:2631-2633`）只删 `enumAdapter` 本行，
+   `deleteDataType :2564-2592` 无 Values 清理段，`EnumDB` 内 Values 删除仅见
+   `remove(String) :220`（单值删）与 `replaceWith :244-246`（全删重建）——整类删除后 Values 行成
+   孤儿行（索引列查不到他者、行永久残留）。此为现行 Java 行为，本片 M2 编解码只复刻「删 Enum 行」
+   的落点，不顺带修复孤儿行；修复另立登记（风险 6）。
 4. **Built-in 播种双引擎一致性**：17 行在两引擎下逐行（Name/Class Name/Category ID）一致否，
    键钳制（`BuiltinDBAdapterV0.java:92-96`）在两引擎路径下同效否。
+   **【2026-12-14 已勘定（DA168）】钳制不变量已由构造测试钉死、逐行一致性待 M2 双腿复跑取证**：
+   `DataTypeLeafAdapterOracleTest#testBuiltinRowsRoundTripAndKeyClamp` 经
+   `BuiltinDBAdapterV0.createRecord` 建首行断言键 = `createKey(BUILT_IN,100)` 且种类解码 0，
+   三列读回精确、次行键 >100 且互异。两语料 17 行播种的逐行 digest 对拍属第 2 项工具链在 M2
+   的出口证据，M1 不宣称（§5 第 2 条 M2/M3 分摊）。
 
 ## 9 侦察结果（2026-12-14，只读；内容源自摸底稿 `l2-slice-datatype.md` 与本轮代码实测）
 
@@ -258,6 +292,12 @@ ENUM=8，BUILT_IN=0 行归本片）；叶内父子引用（Pointer→base 等）
 
 ### 9.5 测试面现状
 
-- 本轮未跑测试（立项轮只改文档）；基线数（`:SoftwareModeling:test` 与 `:DB:test`）随 M1 动工前复跑钉死（§5 第 5 条）。
+- **【2026-12-14 M1 基线已实测钉死（DA168）】**：`:SoftwareModeling:test` 1089 tests / 3 failures（既有
+  环境类：`ParserTest#testLALRWithEpsilon37`、`ParserTest#testEndsOptionalWhitespaceEpsilon`、
+  `SleighPreprocessorTest#testExternal`——干净树复跑同红、本片新文件移走后仍红，证非本片回归）/
+  9 skipped；`:DB:test` 576 tests / 0 failures / 61 skipped；两套 BUILD SUCCESSFUL。
+  出口判据第 5 条「非退化」以此为基线：新增测试全绿、既有失败集不得扩大。
 - LS-5a 已有测试（`DataTypeNativeRowSwitchTest` 等 8 个类）为本片 M1 测试的模板；
-  本片 M1 新增开关测试类与 Typedef 兜底构造测试（§8 第 1 项结论落地时建）。
+  本片 M1 新增开关测试类（`DataTypeLeafNativeRowSwitchTest` 4 测）与 oracle 测试类
+  （`DataTypeLeafAdapterOracleTest` 4 测：空表读回/Builtin 钳制武断言/Typedef 兜底构造逐列对拍/
+  POINTER 悬空兜底）已落盘全绿（§8 第 1/4 项口径落点）。
