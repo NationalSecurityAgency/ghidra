@@ -1,7 +1,7 @@
 # L2 原生行路径性能优化完整记录（截至 2026-12-13）
 
 > 仓库：`D:\prog\github\ghidra`，分支 `master`，HEAD `64df94de3d`
-> 性质：汇总文档。**不产生新测量、不改代码、不跑基准**；所有数字来自 §附录 B 的素材。L2 优化主线自 2026-12-12（DA140 解禁条件）至 2026-12-13（DA154–DA156 五刀），截至本记录：**≤+10% OFF 达标（+3.48%），两开关默认仍关**。
+> 性质：汇总文档。**不产生新测量、不改代码、不跑基准**；所有数字来自 §附录 B 的素材。L2 优化主线自 2026-12-12（DA140 解禁条件）至 2026-12-13（DA154–DA156 五刀），截至本记录：**≤+10% OFF 达标（+3.48%）；两开关已于 2026-12-13 经 DA158 另立单翻默认（默认开），本记录其后的「默认仍关」表述均为翻默认前快照（订正见 DA166）**。
 > 「L2」指 Ghidra DB 业务域纵向切片的原生行路径（`nativeL2IndexRow` 索引行流 + `nativeCodeRowCodec` 代码行编解码）；本记录主体是 LS-3 T2（索引行流）的性能归因链（WinHelloCPP 导入+全分析写路径 A/B，DA152/DA154/DA156 六腿），翻默认须两开关打包另立单；code 行编解码本身无独立写路径 A/B 数字，不在此单独记性能。
 > 标签：`[实测]` 原始计数器/日志/配对墙钟直接读出；`[推算]` 由原始值经公式得到；`[假设]` 含未实测单价、比例或外推。
 > 冲突处理：旧数与本轮数冲突时，旧数标 **作废**，不圆场；作废清单见附录 A。
@@ -37,7 +37,7 @@
 
 - 目标（DA152 §三立项）：**≤+10% OFF**（ON 中位 ≤ OFF 中位×1.10），保持字节等价/行数复原/六腿正确性不回退；达标前 `nativeL2IndexRow` 与 `nativeCodeRowCodec` 默认续关。
 - **最终判定：达标。** +3.48% < +10%，阈值 50.6 s，ON 中位 47.6 s 余量 3.0 s；六腿 `exit=0`、`scriptErrors=0`、`lockedBuffer=0`，ON 腿 `fallbackWarnings=0`，Symbols 1674 / Label History 1881 行数六腿全等 `[实测]`。
-- **达标 ≠ 翻默认。** 两开关默认仍关：`nativeL2IndexRow`（`Ghidra/Framework/DB/src/main/java/db/NativeIndexFieldIterator.java:73`，`Boolean.getBoolean` 默认 false）、`nativeCodeRowCodec`（`Ghidra/Framework/DB/src/main/java/db/NativeCodeRowCodec.java:60`，默认 `"false"`）。翻默认须另立单裁决并跑全门禁，本轮明确未翻（DA156 §三）。
+- **达标 ≠ 翻默认。** 两开关默认仍关：`nativeL2IndexRow`（`Ghidra/Framework/DB/src/main/java/db/NativeIndexFieldIterator.java:73`，`Boolean.getBoolean` 默认 false）、`nativeCodeRowCodec`（`Ghidra/Framework/DB/src/main/java/db/NativeCodeRowCodec.java:60`，默认 `"false"`）。翻默认须另立单裁决并跑全门禁，本轮明确未翻（DA156 §三）。**【2026-12-14 回填（DA166）：翻默认已由 DA158 单独裁决并落地——两开关现行默认均为 `"true"`（`NativeIndexFieldIterator.java:74`、`NativeCodeRowCodec.java:60`、行号以代码树为准），本节文字为 DA158 前快照保留作史，不得作现行默认值依据。】**
 - 噪声边界：剩余 +1.6 s 中位差在 n=3 噪声带内，DA156 条登记「不再逐项拆分」。「达标」是门限判定，不是「ON 已等于 OFF」的证明。
 
 ### 1.3 已量化但没做的项

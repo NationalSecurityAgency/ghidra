@@ -1264,8 +1264,8 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 
 ### 四、未决续存
 
-- ① `releaseNativeHandles()` 接 `DBHandle` close/reload 钩子（须补专门单测）——现保障为 root 键控退休，翻默认不扩大面。
-- ② `prime()` 本体保留（无生产调用点，若测试外无引用可另行单删）。
+- ① `releaseNativeHandles()` 接 `DBHandle` close/reload 钩子（须补专门单测）——现保障为 root 键控退休，翻默认不扩大面。【2026-12-14 复核（DA166）：全仓仍仅定义（`FieldIndexTable.java:374`）零调用点，处置维持「不接钩子」（§二.2 理由不变）；接钩子须补单测另行排期，本轮不动。】
+- ② `prime()` 本体保留（无生产调用点，若测试外无引用可另行单删）。【2026-12-14 订正（DA166）：`prime()` 定义仍在 `NativeIndexFieldIterator.java:335` 与 `NativePrimaryKeyIterator.java:154`，但 `FieldIndexTable` 三构造点自 DA155 起已不再调用（注释 `:456/:744/:853`「no eager prime」），即「无生产调用点」成立、本体未删（DA155 删的是构造期调用而非定义）；若单删须同步处理定义、`primed` 字段与 `advance` fresh 分支，属独立小单，本轮不删。】
 - ③ LS-5a 七项勘定与 M1–M3 门控（DA157 后续，见本次回填：契约 §10.3 第 5 条已回填「不进本片行编解码」）。【注：本条为 DA158 下笔时口径；七项已由 DA159 关账，见下条。】
 - ④ `run-l2-code-ab.ps1` 仍以 `nativeCode.enabled` 切 code 层（与本两开关正交，未动）。
 
@@ -1459,3 +1459,33 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 
 - #1 trace 逐行同 ✅、#2 逐表 digest 差分对（硬门同 + BODY 全归因）✅、#3 双向互读相等 ✅、#4 无 JVM 同库逐字节 ✅、#5 非退化引 DA164（DB 576 例/SM 169 例全绿）✅。**M3 出口判据五条全绿**。
 - 翻默认（`ghidra.db.nativeDataTypeRowCodec.enabled` 默认开）须另立单：六腿复测 + 计数器/活性日志口径复核（DA164 §四续存）；本单未动任何默认与生产语义。不预占 LS-5b/c。
+
+## DA166 `LS-5a` M3 关账复核 + 登记漂移回填与 symbol（`LS-3`）遗留债务清单收口（2026-12-14）
+
+**日期**：2026-12-14　**分支**：`master`　**状态**：目标①②③逐项复核通过（证据见 §一–三）；本条只回填登记快照（5 文件 + 本条），不动任何代码与开关默认。不预占 LS-5b/c、不动 C2-b/master 表迁移、不提前阶段 B/C/D 代码。
+
+### 一、① DA158 翻默认复核
+
+- 代码实测：两开关默认均为 `"true"`——`NativeIndexFieldIterator.java:74`、`NativeCodeRowCodec.java:60`（`Boolean.parseBoolean(System.getProperty(..., "true").trim())` 口径）；DA158 登记的三项钉清（turnaround 故意分歧、releaseNativeHandles 无调用点、codeRowCodec 无独立写路径 A/B）与复测数据（六腿中位 0.0%、DB 565 全绿、`NativeIndexRowStreamTest` 34/34）见 DA158 §二/§三，本条复核不重跑。
+- symbol 分片（`LS-3`）遗留处置（回答「symbol 分片还有未完成的任务或遗留债务吗」）：
+  - **片内无未完成任务**：M1/M2 已完成（DA82）、M3 债务记账完成（DA111，片设计 §4/§5；T2 前置三笔：原生索引、`C2-b`、`UC-C5` 在阶段 B 门槛清单统一复核，片内不再有工作）。契约 §5 LS-3 行与此口径一致，未动。
+  - **T2 后续已全部闭合（曾有开放机理，现已收口）**：机制 B 首偏离 pass 定位（DA147）→ 写路径 A/B + Locked buffer 判据（DA149）→ 构造期 prime 修复（DA150）→ 消费期回退修复（DA151，机理闭合）→ 正式 A/B 裁决不翻（DA152）→ Perfopt 五刀至 ≤+10% 达标（DA154–DA156）→ 翻默认落地（DA158）。DA147「机理未闭」属历史中间态，随 DA151 闭合、DA158 翻默认而终结，不再是现行未决项。
+  - **仍存的登记残余（非功能缺口，未决续存）**：① `releaseNativeHandles()`（`FieldIndexTable.java:374`）全仓仍零调用点——是否接 `DBHandle` close/reload 钩子（须补专门单测）另行排期，DA158 口径「root 键控退休兜底」维持；② `prime()` 定义仍在（`NativeIndexFieldIterator.java:335`、`NativePrimaryKeyIterator.java:154`，`primed` 字段与当前 `advance` fresh 分支耦合），但 `FieldIndexTable` 三构造点已不再调用（DA155「no eager prime」）——若单删须连同 `primed` 语义一并处理，属独立小单，本条只订正登记。
+
+### 二、② LS-5a 七项复核
+
+- 七项全关账：版本表口径（§8-1，契约 §10.3 第 5 条，DA159 一）、逐表 digest 差分对（§8-2，DA159 二 + DA165 一复跑三开关钉法）、拒绝删除承接面（§8-3，DA161 代码关账 + DA162 序 3 跨片面）、同命中顺序（§8-4，DA162 序 3 落地）、悬空 id 兜底（§8-5，DA159 五 + DA160 `DataTypeDanglingIdTest`）、BUILT_IN 首键碰撞（§8-6，DA159 不可达举证 + DA161 确认）、NativeCodeView 一致性（§8-7，DA159 五，差异清单空）。片设计 §8 七项均已回填为「已勘定」态。
+
+### 三、③ M1/M2/M3 阶段门复核
+
+- M1（DA160）：开关缝 + 版本两键对拍 + 悬空 oracle 七测全绿；M2 前置三项（第 3/4/6 项）由 DA161/DA162 关账后开工。M2：脊梁五表行编解码齐备（DA163 三表 + DA164 Composite/Component，开关 `ghidra.db.nativeDataTypeRowCodec.enabled` 默认关，字节等价/跨路互读测试全绿、DB 全量 576 例绿）。M3：出口判据五条全绿（DA165：#1 trace 双引擎逐行全同、#2 双语料 digest 差分对硬门同且 BODY 差异 100% 归因墙钟/UnID 掩码列、#3 双向跨引擎互读相等、#4 无 JVM 同库逐字节两语料 PASS、#5 非退化引 DA164）。片设计 §4 三阶段头与 §5 五判据据此回填（见 §四）。
+- DT 开关翻默认仍须另立单（六腿复测 + 计数器/活性日志口径复核，DA164 §四 / DA165 §五），不在本目标范围内，本条不预占。
+
+### 四、本条回填面（登记订正，不改语义）
+
+- `STAGE-INDEX.md`：§4 第 4 行 LS-5 状态更新至 DA165（M3 关账）；§4.1 LS-3 行尾「达标 ≠ 翻默认…源码缺省仍为 false」快照回填 DA158 翻默认已落地、现行默认 `"true"`（代码行号为准）；§4.1 LS-5 行同步。
+- `rust-core-boundary-contract.md`：§5 LS-5a 行状态由「已立项；M1 未开工」回填至 DA165 关账态；§10.1 第 8 条「默认关」与 §10.2.1 第 4 条「默认 false」回填 DA158 翻默认后默认开。
+- `L2-PERF-RECORD.md`：头部与 §1.2「两开关默认仍关/仍为 false」加 DA166 回填注（正文保留作 DA158 前快照史，权威以 DA158/代码树为准；该文件原声明「只汇总、不另立裁决」不变）。
+- `design/l2-slice-datatype-design.md`：§4 三阶段头「（未开工）」回填为对应 DA 关账态。
+- 本文件（decision-log）：DA158 §四①②加【DA166 复核/订正】注（见 §一末条）；DA163/DA164「已知陈旧登记」两项（契约 :410、PERF :4/:38-40）就此收口。
+- 未动：任何代码、开关默认、生产语义；LS-5b/c 不预占；C2-b/`UC-C5` 阶段 B 复核点不变。

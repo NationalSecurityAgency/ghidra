@@ -1,4 +1,4 @@
-﻿# `LS-5a` 片设计：DataType 脊梁子片（`program.database.data` a 子拆分）
+# `LS-5a` 片设计：DataType 脊梁子片（`program.database.data` a 子拆分）
 
 > 依据：DA64（L2 = 业务域纵向迁移）、DA67（LS 编号与片内 M1/M2/M3）、DA148（LS-5 七片发号登记）、DA157（本片正式立项）、用户 2026-12-13 裁定（「三子片分开立项」+「拒绝删除」）。
 > 前置实测见 `docs/programdb/design/l2-slice-datatype.md`（摸底底稿，9108e1c6de）与 `docs/programdb/evidence/l2-mem/20261209-n8/npp-n9/tables.txt:39-76`。
@@ -87,7 +87,7 @@ M1 若需量化须运行时插桩（摸底稿 §10）。
 
 ## 4 三个阶段
 
-**`M1` 只读投影与脊梁勘定（未开工）**
+**`M1` 只读投影与脊梁勘定（已完成：勘定 DA159、骨架 DA160）**
 - 版本表（`DataTypeManager`，key=4 StringField）读路径单列勘定：只做 `DB Version`/`GHIDRA Version`
   两条记录的读回对拍、不随脊梁「顺带」进来（摸底稿 §4）——对拍口径在 M1 动工前钉死，写进契约 §10.3 第 5 条。
 - 六表逐表 digest 差分对（DA148 补齐路径的本片分摊）：两语料 `-noanalysis` 基线复跑 dbdump 取证
@@ -97,7 +97,7 @@ M1 若需量化须运行时插桩（摸底稿 §10）。
 - BUILT_IN 种类 0 与 DEFAULT=0 碰撞举证（摸底稿 §6.1 `[未知]`）：核 builtin 表是否恒非空；
   若首键=0 可达，登记为风险并在本片裁定处置（不得留给 b 子片）。
 
-**`M2` 写路径与删除收紧（未开工）**
+**`M2` 写路径与删除收紧（已完成：删除收紧 DA161/DA162、脊梁五表行编解码 DA163/DA164）**
 - 脊梁六表行体编解码下沉（形态对齐 LS-2 `nativeCodeRowCodec`：独立开关，例如
   `-Dghidra.db.nativeDataTypeRowCodec.enabled`，默认关；关时字节不变）。
 - **删除拒绝落地**（用户裁定「拒绝删除」）：三处跨片引用存在性扫描新写只读路径（骨架分别复用
@@ -113,7 +113,7 @@ M1 若需量化须运行时插桩（摸底稿 §10）。
   （`SymbolManager.java:2296-2298`）统一为 finally 失效——此项改 LS-3 侧代码，须与 LS-3 边界单独登记，
   不在本片 M2 默认范围内顺带改（摸底稿 §6.5-3）。
 
-**`M3` 表所有权（未开工）**
+**`M3` 表所有权（出口判据五条全绿关账，DA165；DT 开关翻默认另立单待裁决）**
 - 脊梁六表所有权归内核：Java 侧只留 `DataTypeManager` 对象映射（dtCache/builtin 双向映射）与事件翻译；
   内核产结构化变更流 (kind, datatype_id, 旧id→新id 映射)，映射形状沿用 `Map<Long,Long>`（摸底稿 §6.5-5）。
 - 出口证据：「无 JVM 可读」六表行与 Java oracle 逐字节相同（工具复用 DA83 `dbdump --verify`）；
