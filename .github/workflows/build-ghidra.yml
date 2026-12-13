@@ -24,6 +24,19 @@ jobs:
           java-version: '${{ env.JDK_VER }}'
           cache: gradle
 
+      - name: Cache Downloaded Dependencies
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        continue-on-error: true
+        with:
+          path: |
+            dependencies/downloads/*.jar
+            dependencies/downloads/*.tlb
+            dependencies/downloads/*.zip
+            dependencies/downloads/*.tar.gz
+            dependencies/downloads/*.fidb
+            dependencies/downloads/*.whl
+          key: ghidra-downloads-v1-${{ runner.os }}-${{ hashFiles('gradle/support/fetchDependencies.gradle', 'Ghidra/application.properties') }}
+
       - name: Fetch Dependencies
         run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
 
