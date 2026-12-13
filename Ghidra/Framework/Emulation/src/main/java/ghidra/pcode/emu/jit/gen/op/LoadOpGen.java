@@ -185,15 +185,15 @@ public enum LoadOpGen implements OpGen<JitLoadOp> {
 
 		List<SimpleOpnd<TInt, IntJitType>> legs = new ArrayList<>();
 		List<IntJitType> legTypes = type.legTypesLE();
-		int off = 0;
+		int off = type.size();
 		for (IntJitType lt : legTypes) {
+			off -= lt.size();
 			var leg = emStored
 					.emit(Op::aload, arr)
 					.emit(this::genRunConvMpIntLeg, IntAccessGen.BE, off, lt)
 					.emit(Opnd::createInt, lt, "%s_off%d".formatted(name, off), scope);
 			emStored = leg.em();
 			legs.add(leg.opnd());
-			off += lt.size();
 		}
 		return new OpndEm<>(MpIntLocalOpnd.of(type, name, legs), emStored);
 	}
@@ -219,15 +219,15 @@ public enum LoadOpGen implements OpGen<JitLoadOp> {
 
 		List<SimpleOpnd<TInt, IntJitType>> legs = new ArrayList<>();
 		List<IntJitType> legTypes = type.legTypesLE();
-		int off = type.size();
+		int off = 0;
 		for (IntJitType lt : legTypes) {
-			off -= lt.size();
 			var leg = emStored
 					.emit(Op::aload, arr)
 					.emit(this::genRunConvMpIntLeg, IntAccessGen.LE, off, lt)
 					.emit(Opnd::createInt, lt, "%s_off%d".formatted(name, off), scope);
 			emStored = leg.em();
 			legs.add(leg.opnd());
+			off += lt.size();
 		}
 		return new OpndEm<>(MpIntLocalOpnd.of(type, name, legs), emStored);
 	}
