@@ -1,4 +1,4 @@
-# LS-1（`mem` 片）详细设计
+﻿# LS-1（`mem` 片）详细设计
 
 状态：设计稿，待用户批准后进入计划与实现
 日期：2026-12-07
@@ -361,7 +361,18 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 | `rebuild` 留 Java（D8） | 表重建仍由 Java 做 | 重建涉及全表扫描与索引重建，属于「表所有权」深处；M3 只做等价证据 | 迁移字段键表（D3）时；已同时发现其 maxKey 扫描方向写反并登记为已知偏离——该 Java 侧偏离已解耦修复（2026-12-11，DA128：取最大键 + 回归用例红绿验证），本行停车结论（内核 rebuild 不做，DA116）不变 |
 | 字段键表留 Java（D3） | 非长键表仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`） | 内核 `gn_table_open` 只认 `key_type == 3`（`src/db/ffi_table.rs:94-96`），复合键要 UC-C5，当前阶段不做 | 终态要「全库归 Rust」时必须扩 ABI；表本身不会因此丢语义 |
 | 「无 JVM 可读」证据是一次性的 | `native/ghidra-native/tests/mem_rows_no_jvm.rs` 写死三张内存表与它们的字段类型表 | 第 4 项判据只要求「至少一个不经 Java 的读取用例」 | **每一片**的 M3 都要同类证据；每片重写一遍解析器是纯浪费。**已工具化（2026-12-08，DA83）**：`dbdump --verify <oracle.txt>` + `docs/programdb/tools/verify-nojvm-read.ps1`，oracle 由 Java `TableDigest.java` 产出，比对为真值校验（PASS/FAIL + exit code），空表/缺表/篡改一律不漏；真实符号域库四场景证据见 `docs/programdb/evidence/l1-mem/20261208-nojvm-verify-tool/` |
+| `A11/U6 mapped 子块` | 壳侧显式失败（`MemoryMapDB.createByteMappedBlock`/`createBitMappedBlock` 抛 `UnsupportedOperationException`；`MemoryBlockDB` 单点读写抛 `MemoryAccessException`），内核 mapped span 仍返回 `-12`，无产品能力 | DA176 两步裁定 + `check-l1-mem-mapped-zero.ps1` 闸门 PASS（`mappedSubBlocks=0 blocks=8 observedSubTypes=2,4`） | 含 mapped 子块的 `.gbf` 与 `createByteMappedBlock`/`createBitMappedBlock` 调用者；T1 收口前须下沉 `ByteMappingScheme`/地址重入/bit-mapped 逐位路径 |
 | 直写表需回灌 `modCount` | 当前只有 Java 写表，故无第二写者 | §11.7 审计：`MemoryMapDB` 只缓存 `blocks`/`nameBlockMap`，所有写都经 `db.Table` | 阶段 B/P 若由 Rust 直接写表，必须先解决；否则 `nameBlockMap` 会交出陈旧对象。**2026-12-11 表级已回灌**：`gn_table_mod_count`（`Engine.view_epoch`）+ `NativeTableStorage` 双比（DA114），内核直写表时页缓存会失效；`nameBlockMap` 仍由 Java `invalidateCache` 驱动，T3/T4 落地时复核 |
+
+> **T1 LS-1 实现批次残余债务（2026-12-15，DA178）**：上表之外新增七项（D1–D7），详见 `evidence/rust-core/ls1/CONTRACT.md` §4：
+> - D1 壳接线：U1–U5、U7 的 Rust ABI 已落地但 Java 产品壳未接线调用（当前仅测试树/FFI 可达；U0/U6 已接）。
+> - D2 U4 ByteMapped 1:1 split：`gn_mem_struct_plan` 返回 `-2`（需 overlay 链编码），唯一真实功能缺口。
+> - D3 A11 终态：T1 收口前的 mapped 语义下沉未开始（已在上面 `A11/U6` 行与 DA177 登记）。
+> - D4 文件字节级 O1/O2 与无 JVM 真库证据：U1–U5 无全库 `.gbf`/`.prp` 逐字节对拍；U5 R5/R6/R8、U4/U7 壳级对拍未产出；真库 `dbdump --verify` 仅 U0。
+> - D5 U7 事件边界：11（ADDED）无生产者、14（MOVED）永不发、Java 派发与对象型还原、O7 未覆盖。
+> - D6 U2 遗留未取证项：有符号 space 负偏移、64 位近顶块、overlay、`allAddrSet` 身份语义、`getKey` 可见面。
+> - D7 U5 记录生命周期：`reload`/`attach` 后需重推 chain 记录；写非跨节点原子；旧记录 refs 延至 detach/reload 释放。
+
 
 ## §12 `LS-4` `M1`：索引 backing table 的只读落地（2026-12-09 追加）
 

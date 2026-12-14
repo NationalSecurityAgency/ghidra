@@ -457,6 +457,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void putByte(Address addr, byte b) throws MemoryAccessException {
+		rejectMappedWrite();
 		long offset = getBlockOffset(addr);
 		try (Closeable c = memMap.lock.write()) {
 			checkValid();
@@ -474,6 +475,7 @@ public class MemoryBlockDB implements MemoryBlock {
 	@Override
 	public int putBytes(Address addr, byte[] b, int off, int len)
 			throws IndexOutOfBoundsException, MemoryAccessException {
+		rejectMappedWrite();
 		try (Closeable c = memMap.lock.write()) {
 			checkValid();
 			memMap.checkMemoryWrite(this, addr, len);
@@ -494,6 +496,28 @@ public class MemoryBlockDB implements MemoryBlock {
 	@Override
 	public boolean isMapped() {
 		return subBlocks.get(0).isMapped();
+	}
+
+	/**
+	 * T1 LS-1 U6 (A11): mapped sub-blocks are not a product read capability. Keep the fixed
+	 * message so shell-side failure is observable and independent of the native switches.
+	 */
+	private void rejectMappedRead() throws MemoryAccessException {
+		if (isMapped() && !MemoryMapDB.isMappedOracleForTests()) {
+			throw new MemoryAccessException(
+				"T1: mapped sub-block read is not served by the native memory runtime");
+		}
+	}
+
+	/**
+	 * T1 LS-1 U6 (A11): reject mapped writes before checkMemoryWrite recurses into the Java
+	 * mapping oracle or any sub-block write can mutate the source block.
+	 */
+	private void rejectMappedWrite() throws MemoryAccessException {
+		if (isMapped() && !MemoryMapDB.isMappedOracleForTests()) {
+			throw new MemoryAccessException(
+				"T1: mapped sub-block write is not served by the native memory runtime");
+		}
 	}
 
 	@Override
@@ -542,6 +566,7 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	public byte getByte(long offset) throws MemoryAccessException {
+		rejectMappedRead();
 		if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
 			byte[] one = new byte[1];
 			if (readNative(offset, one, 0, 1) == 1) {
@@ -561,6 +586,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	public int getBytes(long offset, byte[] b, int off, int len)
 			throws IndexOutOfBoundsException, MemoryAccessException {
+		rejectMappedRead();
 		if (off < 0 || off + len > b.length) {
 			throw new IndexOutOfBoundsException();
 		}

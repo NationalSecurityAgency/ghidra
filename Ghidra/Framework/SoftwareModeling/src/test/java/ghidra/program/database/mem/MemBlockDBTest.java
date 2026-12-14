@@ -45,6 +45,7 @@ public class MemBlockDBTest extends AbstractGenericTest {
 
 	@Before
 	public void setUp() throws Exception {
+		MemoryMapDB.setMappedOracleForTests(true);
 		Language language = getLanguage("Toy:BE:64:default");
 		CompilerSpec compilerSpec = language.getDefaultCompilerSpec();
 		program = new ProgramDB("Test", language, compilerSpec, this);
@@ -69,6 +70,7 @@ public class MemBlockDBTest extends AbstractGenericTest {
 
 	@After
 	public void tearDown() throws Exception {
+		MemoryMapDB.setMappedOracleForTests(false);
 		program.endTransaction(ptxID, true);
 		handle.endTransaction(txID, true);
 		handle.close();

@@ -59,6 +59,30 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private static volatile boolean nativeMemSwitchOn;
 	private static final AtomicLong memFallbackWarnings = new AtomicLong();
 
+	/**
+	 * T1 LS-1 U6 (A11): the product runtime rejects mapped sub-blocks explicitly (see
+	 * {@link #rejectMappedSubBlocks()}). The Java mapped oracle stays in the test tree; oracle
+	 * tests flip this test-only flag so they can still construct and exercise mapped blocks.
+	 * Product callers never set it, so the product default is always "reject".
+	 */
+	private static volatile boolean mappedOracleForTests = false;
+
+	/** Test-tree only: allow the Java mapped oracle paths for oracle tests. */
+	public static void setMappedOracleForTests(boolean allowed) {
+		mappedOracleForTests = allowed;
+	}
+
+	static boolean isMappedOracleForTests() {
+		return mappedOracleForTests;
+	}
+
+	private static void rejectMappedSubBlocks() {
+		if (!mappedOracleForTests) {
+			throw new UnsupportedOperationException(
+				"T1: mapped sub-blocks are not supported in the product runtime (A11/U6)");
+		}
+	}
+
 	private final DBHandle dbHandle;
 	private final boolean nativeMemEnabled;
 
@@ -776,7 +800,9 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			long length, boolean overlay) throws MemoryConflictException, AddressOverflowException,
 			LockException, IllegalArgumentException {
 
-		checkBlockName(name);
+		// T1 LS-1 U6 (A11): reject before any DB write. The Java mapping body below is only
+		// reachable from oracle tests (mappedOracleForTests), never from the product path.
+		rejectMappedSubBlocks();
 		try (Closeable c = lock.write()) {
 			checkBlockSize(length, false);
 			program.checkExclusiveAccess();
@@ -807,8 +833,9 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			long length, ByteMappingScheme byteMappingScheme, boolean overlay)
 			throws MemoryConflictException, AddressOverflowException, LockException {
 
-		checkBlockName(name);
-
+		// T1 LS-1 U6 (A11): reject before any DB write. The Java mapping body below is only
+		// reachable from oracle tests (mappedOracleForTests), never from the product path.
+		rejectMappedSubBlocks();
 		int mappingScheme = 0; // use for 1:1 mapping
 		if (byteMappingScheme == null) {
 			byteMappingScheme = new ByteMappingScheme(mappingScheme); // 1:1 mapping
@@ -863,6 +890,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			program.checkExclusiveAccess();
 			checkRange(start, length);
 			try {
+				// T1 LS-1 U6 (A11): cloning a mapped block would re-enter the Java mapped oracle.
+				if (block.isMapped()) {
+					rejectMappedSubBlocks();
+				}
 				Address mappedAddr = null;
 				int mappingScheme = 0;
 				if (block.isMapped()) {

@@ -1,0 +1,14 @@
+db: D:\prog\github\ghidra\docs\programdb\evidence\rust-core\u0\nojvm\u0-nojvm.gbf
+db-sha256: 
+db-bytes: 
+tables: U0Keys
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target-l1table\release\dbdump.exe
+command: D:\prog\github\ghidra\docs\programdb\evidence\rust-core\u0\nojvm\u0-nojvm.gbf --verify D:\prog\github\ghidra\docs\programdb\evidence\rust-core\u0\nojvm\u0-nojvm-oracle.txt
+exit: 0
+
+-- stdout --
+ORACLE db=u0-nojvm.gbf bytes=4096 fnv=c44155dbf3250651 sha256=09A9CE8A2EA0BB491325BACE9E7281E42F7FCD032622328551D6250B575FB214
+VERIFY U0Keys PASS count=7
+RESULT: PASS
+-- stderr --
+dbdump: 1 tables in D:\prog\github\ghidra\docs\programdb\evidence\rust-core\u0\nojvm\u0-nojvm.gbf, usable page bytes 1019

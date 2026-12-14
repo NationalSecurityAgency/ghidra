@@ -17,6 +17,10 @@
 //!   snapshot, and the queue is attached to the `gn_handle bm` that G2
 //!   transactions use.
 //! * [`ffi_events`] — the `gn_event_*` C ABI over [`events`] (append-only).
+//! * [`row_codec_memory`] — V3 memory block/sub-block row codec and helpers
+//!   (T1 LS-1 U1, append-only).
+//! * [`mem_addr_index`] — A03 address -> block resolution, addrSet snapshot and
+//!   cache invalidation (T1 LS-1 U2, append-only).
 
 pub mod address_map;
 pub mod bfile;
@@ -40,7 +44,10 @@ pub mod ffi_version;
 pub mod gbf;
 pub mod intint;
 pub mod mem;
+pub mod mem_addr_index;
+pub mod mem_struct;
 pub mod native_reader;
 pub mod recovery;
+pub mod row_codec_memory;
 pub mod table;
 pub mod version_file;

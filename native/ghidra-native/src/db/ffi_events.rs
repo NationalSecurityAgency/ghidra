@@ -14,9 +14,13 @@
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use super::events::{GnEvent, GN_EV_RESTORED};
+use super::events::{GnEvent, GnMemEventDetail, GN_EV_RESTORED};
 use super::ffi_bmgr::{ffi_body, illegal, require_out, with_bm};
 use crate::{set_err, GN_E_INTERNAL, GN_OK};
+
+/// `GN_E_NO_SUCH_ELEMENT` (`ffi_version.rs:19` and siblings): the `seq` names
+/// no queued event. Reused, not added: U7 adds no error code (design §4.3).
+const GN_E_NO_SUCH_ELEMENT: i32 = -5;
 
 /// Events queued on `bm`; `*out_count` is the number of them.
 ///
@@ -152,6 +156,44 @@ pub extern "C" fn gn_event_suppressed_count(bm: u64, out_count: *mut i64) -> i32
                 GN_OK
             }
             Err(c) => c,
+        }
+    })
+}
+
+/// U7 (A14/A15): the full parameters of the memory event with sequence `seq`.
+///
+/// Read-only: it never consumes the queue, so the shell can poll the
+/// dispatchable events and then fetch each detail by `seq` (design §4.3). An
+/// event that carries no detail — every G6 row event — is
+/// `GN_E_NO_SUCH_ELEMENT`, the same code a `seq` that was never produced or
+/// was cleared reports. `out` must be non-NULL and 8-byte aligned.
+#[no_mangle]
+pub extern "C" fn gn_mem_event_detail(bm: u64, seq: i64, out: *mut GnMemEventDetail) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        if out as usize % std::mem::align_of::<GnMemEventDetail>() != 0 {
+            return illegal("misaligned event-detail out");
+        }
+        let detail = match with_bm(bm, |m| Ok(m.events.detail(seq))) {
+            Ok(detail) => detail,
+            Err(c) => return c,
+        };
+        match detail {
+            Some(detail) => {
+                // Safety: `out` was checked non-NULL and aligned; the caller
+                // promised one writable `gn_mem_event_detail`.
+                unsafe { out.write(detail) };
+                GN_OK
+            }
+            None => {
+                set_err(
+                    &format!("no memory event detail for seq {seq}"),
+                    GN_E_NO_SUCH_ELEMENT,
+                );
+                GN_E_NO_SUCH_ELEMENT
+            }
         }
     })
 }

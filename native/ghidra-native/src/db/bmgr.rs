@@ -2431,6 +2431,22 @@ impl Bm {
         self.events.push(kind, table_num, key, len, depth as i32);
     }
 
+    /// U7 (A14/A15): record one memory-domain event together with its full
+    /// parameters (design §4.3). Same stamping as [`Bm::record_event`]: the
+    /// queue assigns `seq`/`txn`/`visible`, the depth is the live G2 depth.
+    pub(crate) fn record_event_detailed(
+        &mut self,
+        kind: i32,
+        table_num: i64,
+        key: i64,
+        len: i32,
+        detail: crate::db::events::GnMemEventDetail,
+    ) -> i64 {
+        let depth = self.txn_depth;
+        self.events
+            .push_detailed(kind, table_num, key, len, depth as i32, Some(detail))
+    }
+
     /// G6 (A13): record a transaction boundary.
     ///
     /// Only the outermost `begin` (`depth == 1`) opens a new transaction

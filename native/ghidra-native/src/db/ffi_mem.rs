@@ -173,6 +173,9 @@ use std::slice;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use super::chained::ChainedBuffer;
+use super::events::{
+    encode_mem_address, GnMemEventDetail, GN_EVENT_NO_KEY, GN_EV_MEM_BYTES_CHANGED,
+};
 use super::ffi_bmgr::{ffi_body, with_bm};
 use super::mem::{BlockImage, Span, SubBlock, SubKind};
 // `ffi_body!` expands to `catch_unwind` / `AssertUnwindSafe` / `set_err` /
@@ -256,6 +259,36 @@ pub struct GnMemSub {
     pub chain_base: u64,
 }
 
+/// One `FileBytes` layer as it crosses the ABI (U5), laid out for a Java
+/// `Arena`-allocated array of structs (`#[repr(C)]`: size 24, align 8, `layer`
+/// at 0, `original_chain_id` at 4, `layered_chain_id` at 8, `layer_size` at 16 —
+/// the four bytes at 12..16 are implicit padding, never read, and what the Java
+/// side zeroes along with the rest of its `Arena` segment).
+///
+/// `original_chain_id` is the id the block image names for that layer's segments
+/// (the chain the read path serves from, and the one a layered write must never
+/// touch); `layered_chain_id` is the chain a write goes to; `layer_size` is the
+/// layer length — the length of both chains, and the window a segment's
+/// `chain_base + len` must fit inside (Java `FileBytes` layers are all equal to
+/// `buffers[0].length()`, `FileBytesAdapterV0.java:153-159`).
+///
+/// The records are **mirror state**, not image state: they are pushed after
+/// [`gn_mem_attach`] and dropped by a replace/detach of the image. A block whose
+/// shell has not pushed them keeps refusing `FileBytes` writes with `-12`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnMemFileBytesChain {
+    pub layer: i32,
+    pub original_chain_id: i32,
+    pub layered_chain_id: i32,
+    pub layer_size: i64,
+}
+
+/// Upper bound on the layer records one block may carry: 65536 layers, far
+/// above the handful a program database has, checked before the array is read so
+/// a corrupt `count` cannot walk past the caller's buffer.
+const MAX_FILE_BYTES_LAYERS: usize = 1 << 16;
+
 /// The block images one manager handle carries.
 ///
 /// `images` is keyed by Java's block id (`MemoryBlockDB` id); [`gn_mem_attach`]
@@ -294,6 +327,18 @@ pub struct MemStore {
     /// a block whose keys were not re-pushed is absent from the projection
     /// rather than served with stale ranges.
     pub span_keys: HashMap<i32, Vec<(i64, i64)>>,
+    /// Per-block `FileBytes` chain records (U5): one entry per layer, in
+    /// ascending layer order, pushed by the shell with
+    /// [`gn_mem_set_file_bytes_chains`] after the image arrives. An entry pairs
+    /// the layer's *original* chain (the one the image names and the read path
+    /// shadows) with its *layered* chain (where a write lands) and the layer
+    /// length both are validated against. Absent for any block whose shell has
+    /// not pushed records: every `FileBytes` write there stays `-12` (R2), and a
+    /// read stays served from the original chain alone.
+    ///
+    /// Cleared by `put_image` and `detach`, so a block whose image was replaced
+    /// never writes through a record that described the old layout.
+    pub file_bytes_chains: HashMap<i32, Vec<GnMemFileBytesChain>>,
 }
 
 /// Address facts of one block for [`gn_mem_initialized_iter`]: which space
@@ -592,6 +637,9 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
         // absent from `gn_mem_initialized_iter`.
         store.block_addr.remove(&block_id);
         store.span_keys.remove(&block_id);
+        // A record set described the *old* layout; it dies with the image (the
+        // layered ids it named are in `previous`, released below).
+        store.file_bytes_chains.remove(&block_id);
         store.generation = store.generation.wrapping_add(1);
         previous
     };
@@ -656,6 +704,7 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
                     let had_image = store.images.remove(&block_id).is_some();
                     store.block_addr.remove(&block_id);
                     store.span_keys.remove(&block_id);
+                    store.file_bytes_chains.remove(&block_id);
                     if had_image {
                         store.generation = store.generation.wrapping_add(1);
                     }
@@ -792,17 +841,19 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
 /// the same thing as the block becoming backed, so refusing is the honest
 /// answer instead of a silent no-op.
 ///
-/// `FileBytes` bytes are the second policy refusal, and the reason is the
-/// mirror image: the image names the segment's *original* chain, because that
-/// is the chain the read path serves from, but the Java shell writes every
-/// `FileBytes` byte into the segment's *layered* chain and leaves the original
-/// untouched (`FileBytes.putByte/putBytes`). A write that followed the image
-/// would overwrite the original chain — silently diverging from what Java
-/// reads back through the layered chain. The kernel has no layered chain to
-/// write to (the image carries one chain id per span), so `-12` is the honest
-/// answer until a caller can mirror both chains; writing the wrong layer is
-/// corrupt data, refusing is a gap the caller falls back across.
-fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
+/// `FileBytes` bytes are the second policy refusal — unless the shell has pushed
+/// a chain record covering that layer (U5, [`gn_mem_set_file_bytes_chains`]).
+/// Without a record the image names the segment's *original* chain, because that
+/// is the chain the read path serves from, while Java writes every `FileBytes`
+/// byte into the segment's *layered* chain and leaves the original untouched
+/// (`FileBytes.putByte/putBytes`): a write that followed the image would
+/// overwrite the original chain — silently diverging from what Java reads back
+/// through the layered chain. Such a write is `-12`: corrupting the original is
+/// not a service the kernel may perform, and refusing is a gap the caller falls
+/// back across. With a record the span is redirected to the layered chain and
+/// marked as shadowed ([`WriteTarget::shadow`]) so the writer prefills the layer
+/// nodes it allocates from the original.
+fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<WriteTarget>, i32> {
     let spans = plan_spans(bm, block_id, offset, len, false)?;
     if let Some(span) = spans
         .iter()
@@ -814,57 +865,85 @@ fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>
             block_id, offset, span.len
         )));
     }
-    if let Some(span) = spans.iter().find(|span| span.kind == SubKind::FileBytes) {
-        return Err(not_in_block(&format!(
-            "block {} offset {} is a file-bytes segment for {} byte(s); its image \
-             names the original chain, but the shell writes that segment to its \
-             layered chain, so writing through this image would corrupt the \
-             original bytes",
-            block_id, offset, span.len
-        )));
+    let records = block_file_bytes_chains(bm, block_id);
+    let mut targets = Vec::with_capacity(spans.len());
+    for span in spans {
+        let shadow = if span.kind == SubKind::FileBytes {
+            // The record is keyed by the *original* chain the image names; a
+            // layer with no record is the U4 refusal, kept verbatim below.
+            match records
+                .iter()
+                .find(|record| record.original_chain_id == span.chain_id)
+            {
+                Some(record) => Some(ShadowSource {
+                    original_chain_id: record.original_chain_id,
+                    layered_chain_id: record.layered_chain_id,
+                    layer_size: record.layer_size,
+                }),
+                None => {
+                    return Err(not_in_block(&format!(
+                        "block {} offset {} is a file-bytes segment for {} byte(s); its image \
+                         names the original chain, but the shell writes that segment to its \
+                         layered chain, so writing through this image would corrupt the \
+                         original bytes",
+                        block_id, offset, span.len
+                    )))
+                }
+            }
+        } else {
+            None
+        };
+        targets.push(WriteTarget { span, shadow });
     }
-    Ok(spans)
+    Ok(targets)
 }
 
-/// Write `src` into `spans`, in block order.
+/// Write `src` into `targets`, in block order.
 ///
 /// The mirror of [`write_spans`]: each span goes to its own chain at its own
-/// chain offset, so a write that straddles a seam lands in two chains. No
-/// `FileBytes` span reaches here ([`plan_write`] refuses it): the seam a write
-/// can cross is between `Buffer` spans of one block.
+/// chain offset, so a write that straddles a seam lands in two chains. A
+/// `FileBytes` target whose layer has a chain record goes to the layer's
+/// *layered* chain and prefills the nodes it allocates ([`put_layered`]); one
+/// without a record never reaches here ([`plan_write`] refuses it, R2).
 ///
 /// A chain that refuses is `-13`, the same story the reader tells: the bytes
 /// are this block's, native just cannot reach them right now. Spans before the
 /// failing one are already written, and the caller is told the count it stored
 /// only on full success — a partial write returns the code, not a short count,
 /// so the Java side can treat "some bytes changed" as a failed operation.
-fn put_spans(bm: u64, spans: &[Span], src: &[u8]) -> Result<(), i32> {
+fn put_spans(bm: u64, targets: &[WriteTarget], src: &[u8]) -> Result<(), i32> {
     let mut position = 0usize;
-    for span in spans {
+    for target in targets {
+        let span = &target.span;
         let end = position + span.len as usize;
-        let offset = span.chain_offset as i32;
         let piece = &src[position..end];
-        let mut reason = String::new();
-        let outcome = with_bm(bm, |m| {
-            m.with_chained(span.chain_id, |m, chained| chained.put(m, offset, piece))
-                .map_err(|error| {
-                    reason = error.message().to_string();
-                    GN_MEM_UNAVAILABLE
-                })
-        });
-        if outcome.is_err() {
-            return Err(unavailable(&format!(
-                "chain {} could not take {} byte(s) at chain offset {}: this manager \
-                 cannot write it right now ({})",
-                span.chain_id,
-                span.len,
-                span.chain_offset,
-                if reason.is_empty() {
-                    "manager closed or unavailable"
-                } else {
-                    reason.as_str()
+        match target.shadow {
+            Some(shadow) => put_layered(bm, span, shadow, piece)?,
+            None => {
+                let offset = span.chain_offset as i32;
+                let mut reason = String::new();
+                let outcome = with_bm(bm, |m| {
+                    m.with_chained(span.chain_id, |m, chained| chained.put(m, offset, piece))
+                        .map_err(|error| {
+                            reason = error.message().to_string();
+                            GN_MEM_UNAVAILABLE
+                        })
+                });
+                if outcome.is_err() {
+                    return Err(unavailable(&format!(
+                        "chain {} could not take {} byte(s) at chain offset {}: this manager \
+                         cannot write it right now ({})",
+                        span.chain_id,
+                        span.len,
+                        span.chain_offset,
+                        if reason.is_empty() {
+                            "manager closed or unavailable"
+                        } else {
+                            reason.as_str()
+                        }
+                    )));
                 }
-            )));
+            }
         }
         position = end;
     }
@@ -881,9 +960,12 @@ fn put_spans(bm: u64, spans: &[Span], src: &[u8]) -> Result<(), i32> {
 ///
 /// Three spans are refused rather than written: `Uninitialized` bytes have no
 /// chain to write (`-12`), `BitMapped`/`ByteMapped` bytes belong to another
-/// block (`-12`), and `FileBytes` bytes would land in the original chain the
-/// read image names instead of the layered chain the shell writes (`-12`,
-/// see [`plan_write`]). `-13` means the chain could not be opened or written
+/// block (`-12`), and `FileBytes` bytes are refused when the shell has not
+/// pushed a chain record for their layer (`-12`, see [`plan_write`]). A
+/// `FileBytes` layer that does carry a record is written into its *layered*
+/// chain, with every node the write allocates prefilled from the original
+/// (U5, [`gn_mem_set_file_bytes_chains`]) so a read through the layer still
+/// sees the whole block. `-13` means the chain could not be opened or written
 /// right now.
 ///
 /// `src` must be either NULL with `len == 0`, or point at `len` readable bytes;
@@ -926,11 +1008,11 @@ fn put_into_checked(bm: u64, block_id: i32, offset: i64, src: *const u8, len: i6
     if len > 0 && src.is_null() {
         return illegal_arg("null source buffer") as i64;
     }
-    let spans = match plan_write(bm, block_id, offset, len) {
-        Ok(spans) => spans,
+    let targets = match plan_write(bm, block_id, offset, len) {
+        Ok(targets) => targets,
         Err(code) => return code as i64,
     };
-    let total: i64 = spans.iter().map(|span| span.len).sum();
+    let total: i64 = targets.iter().map(|target| target.span.len).sum();
     if total == 0 {
         // `len == 0`, or `offset` at/past the block end: nothing to store, and
         // `src` is not even dereferenced (it may be NULL here).
@@ -946,10 +1028,51 @@ fn put_into_checked(bm: u64, block_id: i32, offset: i64, src: *const u8, len: i6
     // checked non-NULL above and the caller promised `len >= total` readable
     // bytes; the span offsets cannot run past the slice's end.
     let source = unsafe { slice::from_raw_parts(src, total as usize) };
-    match put_spans(bm, &spans, source) {
-        Ok(()) => total,
+    match put_spans(bm, &targets, source) {
+        Ok(()) => {
+            // U7 (A14/A15) design §4.4: `fireBytesChanged` after the bytes are
+            // actually stored and before the count is returned; the addresses
+            // are the block's pushed facts, never the Java offset guessed.
+            emit_bytes_changed(bm, block_id, offset, total);
+            total
+        }
         Err(code) => code as i64,
     }
+}
+
+/// U7: publish `GN_EV_MEM_BYTES_CHANGED` for the write [`put_into_checked`]
+/// just completed — `n = total` is the number of bytes actually stored, so a
+/// clamped write (past the block end) reports the clamp, not the request
+/// (design §4.1/§4.4, R7).
+///
+/// `key`/`addr1` are the encoded start address, `addr2` the encoded last byte
+/// (`start + n - 1`); `table_num` is `0` because no block id is part of the
+/// Java event. Without address facts the three addresses are
+/// `GN_EVENT_NO_KEY` — never an unencoded offset. The event is queued through
+/// the manager's own `EventQueue`, so it takes the same `seq`/txn/visibility
+/// mechanism as every G6 event and does not disturb the returned count.
+fn emit_bytes_changed(bm: u64, block_id: i32, offset: i64, n: i64) {
+    let start = mem_event_address(bm, block_id, offset);
+    let end = n
+        .checked_sub(1)
+        .and_then(|last| offset.checked_add(last))
+        .and_then(|last| mem_event_address(bm, block_id, last));
+    let (key, addr1, addr2) = match (start, end) {
+        (Some(first), Some(last)) => (first, first, last),
+        _ => (GN_EVENT_NO_KEY, GN_EVENT_NO_KEY, GN_EVENT_NO_KEY),
+    };
+    let len = i32::try_from(n).unwrap_or(i32::MAX);
+    let detail = GnMemEventDetail {
+        addr1,
+        addr2,
+        ..GnMemEventDetail::default()
+    };
+    // A closed manager mid-call simply records nothing: the events live in the
+    // manager, and by the time it is gone no shell can poll them anyway.
+    let _ = with_bm(bm, |m| {
+        m.record_event_detailed(GN_EV_MEM_BYTES_CHANGED, 0, key, len, detail);
+        Ok(())
+    });
 }
 
 /// Copy `spans` into `dst`, in block order.
@@ -961,7 +1084,11 @@ fn put_into_checked(bm: u64, block_id: i32, offset: i64, src: *const u8, len: i6
 /// this function never owns a handle it has to remember to release. A
 /// `FileBytes` span is the same read: its `chain_offset` already includes the
 /// segment's `chain_base`, so the only difference between the two kinds is which
-/// chain they name and where inside it the window starts.
+/// chain they name and where inside it the window starts. When the shell pushed
+/// a chain record for that layer (U5, [`gn_mem_set_file_bytes_chains`]) the
+/// span is read node by node instead: an allocated data node from the layer's
+/// *layered* chain, an unallocated one from the *original*, which is how Java's
+/// `ChainedBuffer` shadow reads back ([`read_file_bytes_layer`]).
 /// `Uninitialized` is filled with zeros, which is its actual content rather than
 /// a placeholder for something missing — at the kernel storage layer. The Java
 /// shell never routes such a span here (`canRouteToNative`) and throws
@@ -975,7 +1102,7 @@ fn put_into_checked(bm: u64, block_id: i32, offset: i64, src: *const u8, len: i6
 /// `dst` as undefined for `-13`. No crate error code may leak out here either:
 /// the mem namespace is closed over `{0, -1, -2, -12, -13}` (R8, R13) and a Java
 /// caller that got `-5` would read it as `GN_E_ILLEGAL_STATE` from another table.
-fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
+fn write_spans(bm: u64, block_id: i32, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
     let mut position = 0usize;
     for span in spans {
         let end = position + span.len as usize;
@@ -983,6 +1110,22 @@ fn write_spans(bm: u64, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
             SubKind::Buffer | SubKind::FileBytes => {
                 let offset = span.chain_offset as i32;
                 let piece = &mut dst[position..end];
+                let shadow = if span.kind == SubKind::FileBytes {
+                    shadow_source(bm, block_id, span.chain_id)
+                } else {
+                    None
+                };
+                if let Some(shadow) = shadow {
+                    // A FileBytes span whose layer carries a chain record reads
+                    // through the layered chain node by node: an allocated node
+                    // from the layered chain, an unallocated one from the
+                    // original (U5, R3/R4). Java's layered read is exactly
+                    // this: `ChainedBuffer.getBuffer` answers a missing node
+                    // from the shadow without allocating it.
+                    read_file_bytes_layer(bm, span, shadow, piece)?;
+                    position = end;
+                    continue;
+                }
                 let mut reason = String::new();
                 let outcome = with_bm(bm, |m| {
                     m.with_chained(span.chain_id, |m, chained| {
@@ -1110,7 +1253,7 @@ fn get_into_checked(bm: u64, block_id: i32, offset: i64, out: *mut u8, len: i64)
     // writable bytes. The slice is exactly the resolved length, so the span
     // offsets cannot run past its end.
     let dst = unsafe { slice::from_raw_parts_mut(out, total as usize) };
-    match write_spans(bm, &spans, dst) {
+    match write_spans(bm, block_id, &spans, dst) {
         Ok(()) => total,
         Err(code) => code as i64,
     }
@@ -1370,6 +1513,20 @@ pub(crate) fn initialized_segments_snapshot(bm: u64) -> (u64, Vec<GnMemInitSeg>)
     (store.generation, collected)
 }
 
+/// U7 (A14/A15): the encoded address of `block_id`'s `offset`, or `None` when
+/// the shell has not pushed that block's address facts
+/// (`gn_mem_set_block_addr`) or the result does not fit the 15/48 encoding.
+///
+/// This is the only bridge between the memory mirror and the event queue:
+/// `mem_struct` asks it for the address of a *committed* block, so the event
+/// never carries a caller-computed address.
+pub(crate) fn mem_event_address(bm: u64, block_id: i32, offset: i64) -> Option<i64> {
+    let registry = stores();
+    let addr = registry.get(&bm)?.block_addr.get(&block_id)?;
+    let absolute = addr.base_offset.checked_add(offset)?;
+    encode_mem_address(i64::from(addr.space_id), absolute)
+}
+
 /// Serve the initialized segments of every block that currently carries
 /// both address facts and span keys, sorted by `(key_lo, block_id,
 /// off_lo)`. Writes up to `cap` segments into `out` (which may be NULL
@@ -1417,6 +1574,307 @@ pub extern "C" fn gn_mem_initialized_iter(
         }
         GN_OK
     })
+}
+
+/* ------------------------------------------------------------------ *
+ * Cross-block read loop (T1 LS-1 U3, A06)
+ * ------------------------------------------------------------------ *
+ *
+ * Java's `MemoryMapDB.getBytes(Address, ...)` (`MemoryMapDB.java:1340-1367`) is
+ * not one block read: it starts wherever the address lands, advances block by
+ * block with `addr.addNoWrap(lastRead)`, and has three outcomes an FFI caller
+ * cannot reconstruct from this module's block-relative entry points — a silent
+ * short read (`getBlock` returned null, or the block is neither initialized nor
+ * mapped), a mapped run that must stay in Java, and the "no bytes at all" case
+ * the oracle turns into `MemoryAccessException("Unable to read bytes at ...")`.
+ *
+ * [`gn_mem_get_bytes_at`] answers all three in one downcall: it resolves
+ * addresses through the U2 index, reads each block through the same
+ * [`plan_read`] / [`write_spans`] pair [`gn_mem_get_into`] uses (so the clamps
+ * and the `FileBytes` accounting cannot drift), and reports the stopped-at
+ * address so the Java shell can re-create the oracle's message text verbatim.
+ * The kernel has no `MemoryAccessException`: it reports facts, Java translates.
+ */
+
+/// One cross-block read's outcome, 32 bytes with the offsets the Java client
+/// spells out (`ghidra_native_db.h` §U3).
+///
+/// `reserved` stays zero: the 4 bytes after `status` and the 4 bytes of padding
+/// before `end_addr` are named so the Java layout has no unnamed hole.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnCrossReadResult {
+    /// Bytes produced (the oracle's `numRead`).
+    pub count: i64,
+    /// One of the `READ_*` values below.
+    pub status: i32,
+    pub reserved: [i32; 2],
+    /// The address the loop stopped at (the oracle's `addr` when it throws).
+    pub end_addr: i64,
+}
+
+/// The loop stopped because it served the whole request, or because a block was
+/// missing / not initialized after some bytes were already produced (the
+/// oracle's silent short read).
+const READ_OK: i32 = 0;
+/// `numRead == 0 && size > 0`: the oracle throws `MemoryAccessException`
+/// ("Unable to read bytes at " + `end_addr`).
+const READ_NO_BYTES: i32 = 1;
+/// The next byte run lives in a mapped block: Java re-runs the remainder on its
+/// mapped path. `count` may be non-zero (the bytes served before the mapped run).
+const READ_NOT_SERVED: i32 = 2;
+/// A mirror/ABI failure (`-2` block read, `-13` chain, impossible zero progress).
+/// Never reported as a short read: see [`gn_mem_get_bytes_at`].
+const READ_INTERNAL: i32 = 3;
+
+/// Store the outcome and return `rc`.
+///
+/// # Safety
+///
+/// `result` must be non-NULL and 8-byte aligned; every caller checks that
+/// before the loop starts.
+fn write_cross_read_result(
+    result: *mut GnCrossReadResult,
+    count: i64,
+    status: i32,
+    end_addr: i64,
+    rc: i32,
+) -> i32 {
+    let outcome = GnCrossReadResult {
+        count,
+        status,
+        reserved: [0; 2],
+        end_addr,
+    };
+    // Safety: checked by the caller; `write_unaligned` keeps the write sound
+    // regardless and there is no other reader of this object.
+    unsafe { std::ptr::write_unaligned(result, outcome) };
+    rc
+}
+
+/// Fail the loop with `GN_E_INTERNAL`, carrying `message` to `gn_last_error`.
+fn cross_read_internal(
+    result: *mut GnCrossReadResult,
+    count: i64,
+    end_addr: i64,
+    message: String,
+) -> i32 {
+    set_err(&message, GN_E_INTERNAL);
+    write_cross_read_result(result, count, READ_INTERNAL, end_addr, GN_E_INTERNAL)
+}
+
+/// The first sub-block kind of `block_id`'s attached image.
+///
+/// This is the native projection of the `subBlocks.get(0)` the oracle consults
+/// for `isInitialized()` / `isMapped()`: the image kind is the authority, and a
+/// pushed `GnMemBlockDesc.flags` bit can only agree with it.
+fn image_first_kind(bm: u64, block_id: i32) -> Result<SubKind, String> {
+    let registry = stores();
+    let image = registry
+        .get(&bm)
+        .and_then(|store| store.images.get(&block_id))
+        .ok_or_else(|| {
+            format!(
+                "addr index names block {} but no image is attached",
+                block_id
+            )
+        })?;
+    image
+        .sub_blocks()
+        .first()
+        .map(|sub| sub.kind)
+        .ok_or_else(|| format!("block {} has an empty image", block_id))
+}
+
+/// Advance the loop address by `delta`, in the caller's space ordering
+/// (`Address.addNoWrap`).
+///
+/// `None` is `AddressOverflowException`: the signed space uses `i64`, the
+/// unsigned space `u64`, and the caller breaks without assigning, exactly where
+/// the Java `try` block catches.
+fn advance_addr(addr: i64, delta: i64, signed_space: bool) -> Option<i64> {
+    debug_assert!(delta > 0, "the loop only advances by bytes it read");
+    if signed_space {
+        addr.checked_add(delta)
+    } else {
+        (addr as u64)
+            .checked_add(delta as u64)
+            .map(|next| next as i64)
+    }
+}
+
+/// Read one block-relative window into `out`, clamped at the block end.
+///
+/// The body of [`get_into_checked`] without its argument gates: the loop's
+/// destination is `out + num_read`, which is not necessarily 8-byte aligned (the
+/// oracle's `dest` is a plain `byte[]`), and its offset is already known to be
+/// inside the block. Re-using [`plan_read`] and [`write_spans`] keeps the clamp,
+/// the `-12`/`-13` split and the `FileBytes` accounting identical to the
+/// block-relative entrance.
+fn read_block_into(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    out: *mut u8,
+    len: i64,
+) -> Result<i64, i32> {
+    let spans = plan_read(bm, block_id, offset, len)?;
+    let total: i64 = spans.iter().map(|span| span.len).sum();
+    if total == 0 {
+        return Ok(0);
+    }
+    debug_assert!(
+        total <= len,
+        "resolved {} byte(s) for a {}-byte window",
+        total,
+        len
+    );
+    // Safety: `total > 0` implies `len > 0`, so the caller checked `out`
+    // non-NULL and promised `count + len <= the request` writable bytes; the
+    // slice is exactly the resolved length.
+    let dst = unsafe { slice::from_raw_parts_mut(out, total as usize) };
+    write_spans(bm, block_id, &spans, dst)?;
+    Ok(total)
+}
+
+/// Body of [`gn_mem_get_bytes_at`], inside the panic guard.
+fn cross_read_checked(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    out: *mut u8,
+    len: u32,
+    result: *mut GnCrossReadResult,
+) -> i32 {
+    // The handle gate runs first, so a dead handle is `-1` even when the other
+    // arguments are illegal too (same order as `gn_mem_get_into`).
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    let result_align = std::mem::align_of::<GnCrossReadResult>();
+    if result.is_null() || result as usize % result_align != 0 {
+        return illegal_arg("null or misaligned cross-read result");
+    }
+    if len > 0 && out.is_null() {
+        return illegal_arg("null destination buffer");
+    }
+    if len > 0 && out as usize % OUT_ALIGN != 0 {
+        return illegal_arg(&format!(
+            "destination buffer {:#x} is not {}-byte aligned",
+            out as usize, OUT_ALIGN
+        ));
+    }
+
+    let total = len as i64;
+    let mut count: i64 = 0;
+    let mut status = READ_OK;
+    let mut addr = start_offset;
+
+    while count < total {
+        // `getBlock(addr)`: a miss ends the loop with whatever was read.
+        let Some(hit) = crate::db::mem_addr_index::find_block_for_read(bm, space_id, addr) else {
+            break;
+        };
+        let first_kind = match image_first_kind(bm, hit.block_id) {
+            Ok(kind) => kind,
+            Err(message) => return cross_read_internal(result, count, addr, message),
+        };
+        match first_kind {
+            // Neither initialized nor mapped: the oracle breaks without reading.
+            SubKind::Uninitialized => break,
+            // Mapped blocks are Java's path; report where they start.
+            SubKind::BitMapped | SubKind::ByteMapped => {
+                status = READ_NOT_SERVED;
+                break;
+            }
+            SubKind::Buffer | SubKind::FileBytes | SubKind::Unrouted => {}
+        }
+        let remaining = total - count;
+        // Safety: `count < total`, so `out + count` is still inside the
+        // caller's buffer and `remaining` bytes of it are writable.
+        let dst = unsafe { out.add(count as usize) };
+        let read = match read_block_into(bm, hit.block_id, hit.block_offset, dst, remaining) {
+            Ok(read) => read,
+            // A mapped or unrouted span inside an otherwise initialized block:
+            // the same "this path does not serve those bytes" fact.
+            Err(code) if code == GN_MEM_NOT_IN_BLOCK => {
+                status = READ_NOT_SERVED;
+                break;
+            }
+            Err(code) => {
+                return cross_read_internal(
+                    result,
+                    count,
+                    addr,
+                    format!(
+                        "cross-block read of block {} at offset {} failed with {}",
+                        hit.block_id, hit.block_offset, code
+                    ),
+                )
+            }
+        };
+        // Guards for a Java-less mirror inconsistency. Java never sees either:
+        // a negative `getBytes` and a zero-length read on a non-empty window
+        // would spin its loop forever (R-3) or corrupt its `numRead`.
+        if read <= 0 || read > remaining {
+            return cross_read_internal(
+                result,
+                count,
+                addr,
+                format!(
+                    "block {} produced {} byte(s) for a remaining {}-byte window",
+                    hit.block_id, read, remaining
+                ),
+            );
+        }
+        count += read;
+        if count >= total {
+            // The oracle's `addr` is not advanced by the chunks that finished
+            // the request: it exits the loop with the last chunk's address.
+            break;
+        }
+        match advance_addr(addr, read, hit.signed_space) {
+            Some(next) => addr = next,
+            // `AddressOverflowException`: the assignment never happened, so the
+            // loop ends at the last chunk's address.
+            None => break,
+        }
+    }
+
+    if count == 0 && total > 0 && status == READ_OK {
+        status = READ_NO_BYTES;
+    }
+    write_cross_read_result(result, count, status, addr, GN_OK)
+}
+
+/// Java `MemoryMapDB.getBytes(Address, byte[], int, int)` without a JVM: the
+/// address -> block -> next-address loop in one downcall (T1 LS-1 U3, A06).
+///
+/// Returns `GN_OK` for every **loop outcome**, including the two the oracle
+/// turns into Java-level events: `result.status == 1` is
+/// `MemoryAccessException("Unable to read bytes at " + end_addr)`, and
+/// `result.status == 2` is "the mapped run starts at `end_addr`". `-1` (bad
+/// handle), `-2` (bad argument) and `-101` (internal) are ABI failures; an
+/// internal failure never comes back as a short read, because a silent short
+/// read is precisely what the oracle reports as success.
+///
+/// `len == 0` is served without touching `out`: `count = 0`, `status = 0`,
+/// `end_addr = start_offset`.
+///
+/// # Safety
+///
+/// `out` must be NULL or point to `len` writable bytes, and `result` must be
+/// NULL or point to a writable `GnCrossReadResult`; both are checked here.
+#[no_mangle]
+pub extern "C" fn gn_mem_get_bytes_at(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    out: *mut u8,
+    len: u32,
+    result: *mut GnCrossReadResult,
+) -> i32 {
+    ffi_body!({ cross_read_checked(bm, space_id, start_offset, out, len, result) })
 }
 
 /* ------------------------------------------------------------------ *
@@ -2798,4 +3256,667 @@ mod tests {
         );
         assert_eq!(&dst.0[..8], &[0x22u8; 8], "the legal write did store");
     }
+}
+
+/* ------------------------------------------------------------------ *
+ * T1 LS-1 U4 (A12): read-only mirror queries for the structure planner
+ * ------------------------------------------------------------------ */
+
+/// U4: the attached image of `block_id` in wire form, or `None` when the block
+/// has no image in this manager.
+///
+/// The V3 rows do not persist a `FileBytes` segment's *chain* (only the
+/// fileBytes id and the offset inside the layer chain), so the structure
+/// planner reads the chain id back from the image the shell already attached
+/// instead of inventing one. Read-only: it never opens a chain, never takes an
+/// owner reference and never changes the store generation.
+pub(crate) fn struct_image_subs(bm: u64, block_id: i32) -> Option<Vec<GnMemSub>> {
+    let mut registry = stores();
+    let store = registry.get_mut(&bm)?;
+    let image = store.images.get(&block_id)?;
+    Some(
+        image
+            .sub_blocks()
+            .iter()
+            .map(|sub| GnMemSub {
+                kind: sub.kind as u8 as u32,
+                chain_id: sub.chain_id,
+                byte_len: sub.byte_len,
+                block_offset: sub.block_offset as u64,
+                chain_base: sub.chain_base as u64,
+            })
+            .collect(),
+    )
+}
+
+/// U4: every block id that currently has an attached image in this manager.
+///
+/// `initializeBlocks` (`gn_mem_rebuild_from_tables`) uses it to detach the
+/// images whose block row the tables no longer carry, so the mirror never keeps
+/// a block the tables dropped.
+pub(crate) fn struct_attached_blocks(bm: u64) -> Vec<i32> {
+    let mut registry = stores();
+    match registry.get_mut(&bm) {
+        Some(store) => store.images.keys().copied().collect(),
+        None => Vec::new(),
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * FileBytes layered write (U5, A14/A15)
+ * ------------------------------------------------------------------ */
+
+/// One write target: the resolved span, plus — for a `FileBytes` span whose
+/// layer carries a chain record — the original chain it shadows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WriteTarget {
+    span: Span,
+    shadow: Option<ShadowSource>,
+}
+
+/// The layered chain a `FileBytes` write lands in and the original chain it
+/// prefills from, with the layer length that bounds both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ShadowSource {
+    original_chain_id: i32,
+    layered_chain_id: i32,
+    layer_size: i64,
+}
+
+/// The layer record of `block_id` whose *original* chain is `chain_id`.
+///
+/// `None` means no record covers that layer: its `FileBytes` writes stay `-12`
+/// and its reads stay served from the original chain alone.
+fn shadow_source(bm: u64, block_id: i32, chain_id: i32) -> Option<ShadowSource> {
+    let registry = stores();
+    registry
+        .get(&bm)
+        .and_then(|store| store.file_bytes_chains.get(&block_id))
+        .and_then(|records| {
+            records
+                .iter()
+                .find(|record| record.original_chain_id == chain_id)
+        })
+        .map(|record| ShadowSource {
+            original_chain_id: record.original_chain_id,
+            layered_chain_id: record.layered_chain_id,
+            layer_size: record.layer_size,
+        })
+}
+
+/// The layer records of `block_id`, copied out so no registry lock is held
+/// while the chains are used. Empty for an unattached block, or one with no
+/// records.
+fn block_file_bytes_chains(bm: u64, block_id: i32) -> Vec<GnMemFileBytesChain> {
+    let registry = stores();
+    registry
+        .get(&bm)
+        .and_then(|store| store.file_bytes_chains.get(&block_id))
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The real length of chain `id` in `bm`, or why it cannot be asked.
+///
+/// Used only by the record push: it takes no reference and opens nothing, so a
+/// chain the image does not own stays untouched.
+fn chain_length(bm: u64, id: i32) -> Result<i64, String> {
+    let mut reason = String::new();
+    let outcome = with_bm(bm, |m| {
+        m.with_chained(id, |_, chained| Ok(i64::from(chained.length())))
+            .map_err(|error| {
+                reason = error.message().to_string();
+                GN_MEM_UNAVAILABLE
+            })
+    });
+    match outcome {
+        Ok(length) => Ok(length),
+        Err(_) => Err(if reason.is_empty() {
+            format!("chain {} is not open in this manager", id)
+        } else {
+            reason
+        }),
+    }
+}
+
+/// The data nodes `[start, end)` touches in a layer of `layer_size` bytes with
+/// `data_space` payload bytes per node, as `(node index, node start, node end)`
+/// in layer offsets. `node end` is clamped to `layer_size`, because the last
+/// node of a layer is a partial node (Java's `ChainedBuffer` clamps the same
+/// way: `Math.min(size, dataSpace * (index + 1))` via its length check).
+fn layer_nodes(start: i64, end: i64, data_space: i64, layer_size: i64) -> Vec<(i64, i64, i64)> {
+    let mut nodes = Vec::new();
+    if end <= start || data_space <= 0 {
+        return nodes;
+    }
+    let first = start / data_space;
+    let last = (end - 1) / data_space;
+    for node in first..=last {
+        let node_start = node * data_space;
+        if node_start >= layer_size {
+            break;
+        }
+        let node_end = ((node + 1) * data_space).min(layer_size);
+        if node_end > node_start {
+            nodes.push((node, node_start, node_end));
+        }
+    }
+    nodes
+}
+
+/// The layered chain's payload-per-node geometry, checked against the record.
+///
+/// The record's `layer_size` must still be the chain's real length: a chain
+/// that shrank or grew since the push would make the node windows and the
+/// prefill extents describe bytes that are not the layer's. Out of range is
+/// `-13` (the chain is not the layer this block writes to right now), never a
+/// silent write into a chain of another shape.
+fn layer_data_space(bm: u64, layered: i32, layer_size: i64) -> Result<i64, String> {
+    let mut reason = String::new();
+    let outcome = with_bm(bm, |m| {
+        m.with_chained(layered, |_, chained| Ok(chained.shape()))
+            .map_err(|error| {
+                reason = error.message().to_string();
+                GN_MEM_UNAVAILABLE
+            })
+    });
+    match outcome {
+        Ok(shape) => {
+            if i64::from(shape.size) != layer_size || shape.data_space <= 0 {
+                Err(format!(
+                    "layered chain {} is {} byte(s) with {} byte(s) per node, but its \
+                     layer record says {}",
+                    layered, shape.size, shape.data_space, layer_size
+                ))
+            } else {
+                Ok(i64::from(shape.data_space))
+            }
+        }
+        Err(_) => Err(if reason.is_empty() {
+            format!("chain {} is not open in this manager", layered)
+        } else {
+            reason
+        }),
+    }
+}
+
+/// The allocation state of the nodes `nodes` names: one `data_table` slot per
+/// node, `>= 0` when the node is allocated. A slot past the table is reported
+/// as unallocated (`-1`), which is what the `put`/`get` that follows then
+/// refuses or serves from the original — the geometry check above makes that
+/// case unreachable for a chain of the recorded length.
+fn layer_slots(bm: u64, layered: i32, nodes: &[(i64, i64, i64)]) -> Result<Vec<i32>, String> {
+    let first = match nodes.first() {
+        Some(node) => node.0 as usize,
+        None => return Ok(Vec::new()),
+    };
+    let last = match nodes.last() {
+        Some(node) => node.0 as usize,
+        None => return Ok(Vec::new()),
+    };
+    let mut reason = String::new();
+    let outcome = with_bm(bm, |m| {
+        m.with_chained(layered, |_, chained| {
+            let table = chained.data_table();
+            Ok((first..=last)
+                .map(|index| table.get(index).copied().unwrap_or(-1))
+                .collect::<Vec<i32>>())
+        })
+        .map_err(|error| {
+            reason = error.message().to_string();
+            GN_MEM_UNAVAILABLE
+        })
+    });
+    match outcome {
+        Ok(slots) => Ok(slots),
+        Err(_) => Err(if reason.is_empty() {
+            format!("chain {} is not open in this manager", layered)
+        } else {
+            reason
+        }),
+    }
+}
+
+/// Write `piece` into the *layered* chain of `span`, prefilling every data node
+/// it touches that is still unallocated from the layer's original chain (U5,
+/// R3).
+///
+/// Java allocates a missing data node on write inside
+/// `ChainedBuffer.getBuffer(index)`, and for a `FileBytes` layer the new node is
+/// initialized from the original chain over the node's **whole** extent
+/// (`FileBytesAdapterV0.initializeAllocatedBuffer`, `FileBytesAdapterV0.java:
+/// 116-136`). Byte-granular shadowing would give the same bytes for the written
+/// piece but zeros — or stale bytes — for the rest of the node, so the prefill
+/// is node-granular on purpose.
+///
+/// The chain is never written through the original id: that chain is shared,
+/// read-only state of the file, and a write there would be visible outside the
+/// `FileBytes`. A layered chain that cannot be read, is not the recorded length,
+/// or is not open is `-13` — the bytes are this block's but native cannot reach
+/// the layer (R15).
+fn put_layered(bm: u64, span: &Span, shadow: ShadowSource, piece: &[u8]) -> Result<(), i32> {
+    let layered = shadow.layered_chain_id;
+    let original = shadow.original_chain_id;
+    let layer_size = shadow.layer_size;
+    let start = span.chain_offset;
+    let end = start + span.len;
+    let data_space = match layer_data_space(bm, layered, layer_size) {
+        Ok(data_space) => data_space,
+        Err(reason) => {
+            return Err(unavailable(&format!(
+                "layered chain {} could not take {} byte(s) at chain offset {}: {}",
+                layered, span.len, start, reason
+            )))
+        }
+    };
+    let nodes = layer_nodes(start, end, data_space, layer_size);
+    let slots = match layer_slots(bm, layered, &nodes) {
+        Ok(slots) => slots,
+        Err(reason) => {
+            return Err(unavailable(&format!(
+                "layered chain {} could not take {} byte(s) at chain offset {}: {}",
+                layered, span.len, start, reason
+            )))
+        }
+    };
+    // The prefill extents, one per node that is still unallocated. Computed
+    // before the write so the allocation decision and the write are one step.
+    let prefills: Vec<(i64, i64)> = nodes
+        .iter()
+        .zip(&slots)
+        .filter(|(_, slot)| **slot < 0)
+        .map(|((_, node_start, node_end), _)| (*node_start, *node_end))
+        .collect();
+    let mut reason = String::new();
+    let outcome = with_bm(bm, |m| {
+        for (node_start, node_end) in &prefills {
+            let mut shadow_bytes = vec![0u8; (*node_end - *node_start) as usize];
+            m.with_chained(original, |m, source| {
+                source.get_into(m, *node_start as i32, &mut shadow_bytes)
+            })
+            .map_err(|error| {
+                reason = error.message().to_string();
+                GN_MEM_UNAVAILABLE
+            })?;
+            m.with_chained(layered, |m, target| {
+                target.put(m, *node_start as i32, &shadow_bytes)
+            })
+            .map_err(|error| {
+                reason = error.message().to_string();
+                GN_MEM_UNAVAILABLE
+            })?;
+        }
+        m.with_chained(layered, |m, target| target.put(m, start as i32, piece))
+            .map_err(|error| {
+                reason = error.message().to_string();
+                GN_MEM_UNAVAILABLE
+            })?;
+        Ok(())
+    });
+    match outcome {
+        Ok(()) => Ok(()),
+        Err(_) => Err(unavailable(&format!(
+            "layered chain {} could not take {} byte(s) at chain offset {} (original chain \
+             {}): {}",
+            layered,
+            span.len,
+            start,
+            original,
+            if reason.is_empty() {
+                "manager closed or unavailable"
+            } else {
+                reason.as_str()
+            }
+        ))),
+    }
+}
+
+/// Read `piece` from the layered chain of `span`, node by node: an allocated
+/// node is answered by the layered chain, an unallocated one by the original
+/// chain at the same layer offset (U5, R4).
+///
+/// Java's `ChainedBuffer.getBuffer(index)` answers a missing node from its
+/// shadow `DataSource` for exactly the requested range and does not allocate it
+/// (`getBuffer` returns the shadow buffer, no `addBuffer`), so a read never
+/// turns a sparse layer into an allocated one. The node split here is the same
+/// one the write path uses; a layered chain that is not open or no longer has
+/// the recorded length is `-13`, never a silent read of the original (a layered
+/// chain is the only place a write could have landed, so "cannot read the
+/// layered chain" is not the same statement as "the bytes are the original's").
+fn read_file_bytes_layer(
+    bm: u64,
+    span: &Span,
+    shadow: ShadowSource,
+    piece: &mut [u8],
+) -> Result<(), i32> {
+    let layered = shadow.layered_chain_id;
+    let original = shadow.original_chain_id;
+    let layer_size = shadow.layer_size;
+    let start = span.chain_offset;
+    let end = start + span.len;
+    let data_space = match layer_data_space(bm, layered, layer_size) {
+        Ok(data_space) => data_space,
+        Err(reason) => {
+            return Err(unavailable(&format!(
+                "layered chain {} could not serve {} byte(s) at chain offset {}: {}",
+                layered, span.len, start, reason
+            )))
+        }
+    };
+    let nodes = layer_nodes(start, end, data_space, layer_size);
+    let slots = match layer_slots(bm, layered, &nodes) {
+        Ok(slots) => slots,
+        Err(reason) => {
+            return Err(unavailable(&format!(
+                "layered chain {} could not serve {} byte(s) at chain offset {}: {}",
+                layered, span.len, start, reason
+            )))
+        }
+    };
+    let mut reason = String::new();
+    let outcome = with_bm(bm, |m| {
+        for ((_, node_start, node_end), slot) in nodes.iter().zip(&slots) {
+            let low = start.max(*node_start);
+            let high = end.min(*node_end);
+            if low >= high {
+                continue;
+            }
+            let range = (low - start) as usize..(high - start) as usize;
+            if *slot >= 0 {
+                m.with_chained(layered, |m, chained| {
+                    chained.get_into(m, low as i32, &mut piece[range])
+                })
+                .map_err(|error| {
+                    reason = error.message().to_string();
+                    GN_MEM_UNAVAILABLE
+                })?;
+            } else {
+                m.with_chained(original, |m, source| {
+                    source.get_into(m, low as i32, &mut piece[range])
+                })
+                .map_err(|error| {
+                    reason = error.message().to_string();
+                    GN_MEM_UNAVAILABLE
+                })?;
+            }
+        }
+        Ok(())
+    });
+    match outcome {
+        Ok(()) => Ok(()),
+        Err(_) => Err(unavailable(&format!(
+            "layered chain {} could not serve {} byte(s) at chain offset {} (original chain \
+             {}): {}",
+            layered,
+            span.len,
+            start,
+            original,
+            if reason.is_empty() {
+                "manager closed or unavailable"
+            } else {
+                reason.as_str()
+            }
+        ))),
+    }
+}
+
+/// Body of [`gn_mem_set_file_bytes_chains`], inside the panic guard.
+fn set_file_bytes_chains(
+    bm: u64,
+    block_id: i32,
+    chains: *const GnMemFileBytesChain,
+    count: i32,
+) -> i32 {
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    if count < 0 {
+        return illegal_arg(&format!("negative layer count {}", count));
+    }
+    let count = count as usize;
+    if count > MAX_FILE_BYTES_LAYERS {
+        // Bounded before the slice exists, like `decode_image` does for sub-blocks.
+        return illegal_arg(&format!(
+            "layer count {} exceeds the limit of {}",
+            count, MAX_FILE_BYTES_LAYERS
+        ));
+    }
+    if count == 0 {
+        // A push of no layers clears the block's records. Always safe: clearing
+        // only narrows writes back to `-12` and reads back to the original.
+        let mut registry = stores();
+        let store = registry.entry(bm).or_default();
+        if store.file_bytes_chains.remove(&block_id).is_some() {
+            store.generation = store.generation.wrapping_add(1);
+        }
+        return GN_OK;
+    }
+    if chains.is_null() {
+        return illegal_arg("null layer array");
+    }
+    if chains as usize % std::mem::align_of::<GnMemFileBytesChain>() != 0 {
+        return illegal_arg("misaligned layer array");
+    }
+    // Safety: `chains` was checked non-NULL and aligned and `count` is in
+    // `1..=MAX_FILE_BYTES_LAYERS`, so the caller's contract is `count`
+    // initialised records.
+    let raw = unsafe { slice::from_raw_parts(chains, count) };
+    let mut records: Vec<GnMemFileBytesChain> = Vec::with_capacity(raw.len());
+    let mut seen: BTreeSet<i32> = BTreeSet::new();
+    for (index, entry) in raw.iter().enumerate() {
+        if entry.layer < 0 {
+            return illegal_arg(&format!(
+                "layer record {} has negative layer {}",
+                index, entry.layer
+            ));
+        }
+        if let Some(last) = records.last() {
+            if entry.layer <= last.layer {
+                return illegal_arg(&format!(
+                    "layer record {} names layer {}, which is not after the previous layer {}",
+                    index, entry.layer, last.layer
+                ));
+            }
+        }
+        if entry.original_chain_id < 0 || entry.layered_chain_id < 0 {
+            return illegal_arg(&format!(
+                "layer record {} names a negative chain id (original {}, layered {})",
+                index, entry.original_chain_id, entry.layered_chain_id
+            ));
+        }
+        if entry.original_chain_id == entry.layered_chain_id {
+            return illegal_arg(&format!(
+                "layer record {} uses chain {} as both its original and its layered chain",
+                index, entry.original_chain_id
+            ));
+        }
+        if entry.layer_size <= 0 || entry.layer_size > i64::from(i32::MAX) {
+            return illegal_arg(&format!(
+                "layer record {} has layer size {}, which is not a positive ChainedBuffer length",
+                index, entry.layer_size
+            ));
+        }
+        if !seen.insert(entry.original_chain_id) || !seen.insert(entry.layered_chain_id) {
+            return illegal_arg(&format!(
+                "layer record {} reuses a chain id: a chain belongs to exactly one layer role",
+                index
+            ));
+        }
+        records.push(*entry);
+    }
+    // The records must describe the image that is attached right now: the block
+    // must have one at all, and every `FileBytes` segment must lie inside the
+    // layer its record names. A segment whose layer has no record is left alone
+    // (it keeps refusing with `-12`); a segment that runs past its layer's
+    // record would be written where the layer has no bytes.
+    {
+        let registry = stores();
+        let store = match registry.get(&bm) {
+            Some(store) => store,
+            None => return illegal_arg(&format!("block {} is not attached", block_id)),
+        };
+        let image = match store.images.get(&block_id) {
+            Some(image) => image,
+            None => return illegal_arg(&format!("block {} is not attached", block_id)),
+        };
+        for span in image
+            .sub_blocks()
+            .iter()
+            .filter(|span| span.kind == SubKind::FileBytes)
+        {
+            let record = match records
+                .iter()
+                .find(|record| record.original_chain_id == span.chain_id)
+            {
+                Some(record) => record,
+                None => continue,
+            };
+            // A FileBytes sub-block's window in its layer chain starts at
+            // `chain_base` (resolve re-bases to `chain_base + local`, and a
+            // segment's first byte is local 0), so that is what must fit.
+            let fits = span
+                .chain_base
+                .checked_add(span.byte_len)
+                .is_some_and(|end| end <= record.layer_size);
+            if !fits {
+                return illegal_arg(&format!(
+                    "block {} file-bytes segment at chain offset {} for {} byte(s) does not \
+                     fit layer {} (original chain {}) of {} byte(s)",
+                    block_id,
+                    span.chain_base,
+                    span.byte_len,
+                    record.layer,
+                    record.original_chain_id,
+                    record.layer_size
+                ));
+            }
+        }
+    }
+    // Take one owner reference per layered chain first. The original chains are
+    // already owned by the image; the layered ones are new to the store, so they
+    // must stay open for as long as the records do (a detach or a replaced image
+    // releases them through `owned`). Opening first also means a layered chain
+    // the shell has closed can be rebuilt from its pages, exactly like a chain
+    // the image names.
+    let layered_ids: BTreeSet<i32> = records
+        .iter()
+        .map(|record| record.layered_chain_id)
+        .collect();
+    let (owned, unavailable_ids) = match open_chains(bm, &layered_ids) {
+        Ok(sets) => sets,
+        Err(code) => return code,
+    };
+    if let Some(missing) = unavailable_ids.iter().next() {
+        // Nothing was kept: every ref this call took is given back, and the
+        // records are not stored, so a half-configured layer set never applies.
+        release_chains(bm, &owned);
+        return illegal_arg(&format!("layered chain {} could not be opened", missing));
+    }
+    // Both chains of every record must be readable and really as long as the
+    // record says: a write prefills from the original and lands in the layered
+    // chain over exactly `layer_size` bytes, so a chain of another length would
+    // put the layer's tail in the wrong place.
+    for record in &records {
+        for (id, named) in [
+            (record.original_chain_id, "original"),
+            (record.layered_chain_id, "layered"),
+        ] {
+            match chain_length(bm, id) {
+                Ok(length) if length == record.layer_size => {}
+                Ok(length) => {
+                    release_chains(bm, &owned);
+                    return illegal_arg(&format!(
+                        "layer {} {} chain {} is {} byte(s), but its record says {}",
+                        record.layer, named, id, length, record.layer_size
+                    ));
+                }
+                Err(reason) => {
+                    release_chains(bm, &owned);
+                    return illegal_arg(&format!(
+                        "layer {} {} chain {} cannot be read: {}",
+                        record.layer, named, id, reason
+                    ));
+                }
+            }
+        }
+    }
+    let stored = {
+        let mut registry = stores();
+        let store = registry.entry(bm).or_default();
+        if !store.images.contains_key(&block_id) {
+            // The image went away between validation and here; `detach` would
+            // have removed the records anyway.
+            false
+        } else {
+            store
+                .owned
+                .entry(block_id)
+                .or_default()
+                .extend(owned.iter().copied());
+            store.file_bytes_chains.insert(block_id, records);
+            store.generation = store.generation.wrapping_add(1);
+            true
+        }
+    };
+    if !stored {
+        release_chains(bm, &owned);
+        return illegal_arg(&format!("block {} is not attached", block_id));
+    }
+    GN_OK
+}
+
+/// Push (or clear) the `FileBytes` layer records of `block_id` (U5).
+///
+/// `chains[0..count]` is the block's layers, in strictly ascending `layer`
+/// order; each record pairs the layer's original chain (what the image names and
+/// the read path shadows) with its layered chain (where a write lands) and the
+/// layer length both chains must have. The array is copied: the caller's
+/// storage is not held after the call.
+///
+/// `count == 0` clears the block's records (writes fall back to `-12`, reads to
+/// the original alone); any `count` is accepted for an attached block whose
+/// older records it replaces. A block that is not attached, a negative `count`,
+/// a misaligned or NULL array, a record with a negative layer or chain id, a
+/// repeated layer, a non-ascending layer, a chain id used twice, a non-positive
+/// or over-`i32` layer size, a segment that does not fit its layer's record, or
+/// a chain whose length differs from the record is `-2` and leaves the previous
+/// records in place. A layered chain that cannot be opened is `-2` too.
+///
+/// This is mirror state: it is dropped by the next [`gn_mem_attach`] /
+/// [`gn_mem_reload`] of the block, by [`gn_mem_detach`], and by a later call
+/// with `count == 0`.
+#[no_mangle]
+pub extern "C" fn gn_mem_set_file_bytes_chains(
+    bm: u64,
+    block_id: i32,
+    chains: *const GnMemFileBytesChain,
+    count: i32,
+) -> i32 {
+    ffi_body!({ set_file_bytes_chains(bm, block_id, chains, count) })
+}
+
+/// Whether `block_id` currently carries `FileBytes` layer records (U5).
+///
+/// `1` when at least one record is stored, `0` when it is not (including a block
+/// with no image), and `-1` for a handle that does not resolve. A probe, not a
+/// guarantee: the shell compares it with its own
+/// `canRouteFileBytesWrite` state to know whether a write can be routed at all.
+#[no_mangle]
+pub extern "C" fn gn_mem_has_file_bytes_chains(bm: u64, block_id: i32) -> i32 {
+    ffi_body!({
+        if let Err(code) = check_handle(bm) {
+            return code;
+        }
+        let present = stores().get(&bm).is_some_and(|store| {
+            store
+                .file_bytes_chains
+                .get(&block_id)
+                .is_some_and(|records| !records.is_empty())
+        });
+        if present {
+            1
+        } else {
+            0
+        }
+    })
 }

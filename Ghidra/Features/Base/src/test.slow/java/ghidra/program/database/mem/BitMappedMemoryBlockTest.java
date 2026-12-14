@@ -48,6 +48,7 @@ public class BitMappedMemoryBlockTest extends AbstractGhidraHeadedIntegrationTes
 
 	@Before
 	public void setUp() throws Exception {
+		MemoryMapDB.setMappedOracleForTests(true);
 		program = createDefaultProgram(testName.getMethodName(), ProgramBuilder._8051, this);
 		memory = program.getMemory();
 
@@ -66,6 +67,7 @@ public class BitMappedMemoryBlockTest extends AbstractGhidraHeadedIntegrationTes
 
 	@After
 	public void tearDown() {
+		MemoryMapDB.setMappedOracleForTests(false);
 		program.endTransaction(transactionID, true);
 		program.release(this);
 	}

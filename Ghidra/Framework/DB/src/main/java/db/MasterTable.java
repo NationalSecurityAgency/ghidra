@@ -143,6 +143,21 @@ class MasterTable {
 	}
 
 	/**
+	 * Test hook: find the master record by table number without going through
+	 * the Java master B+ tree (the master table itself never becomes native).
+	 * @param tableNum table number
+	 * @return matching table record
+	 */
+	TableRecord tableRecordForTest(long tableNum) {
+		for (TableRecord tr : tableRecords) {
+			if (tr.getTableNum() == tableNum) {
+				return tr;
+			}
+		}
+		throw new AssertionError("missing table record: " + tableNum);
+	}
+
+	/**
 	 * Refresh table data from the master table.
 	 * Records are returned in the list ordered by their table number key.
 	 * @return the update list of master table records.

@@ -31,9 +31,13 @@ def sha256 = { File f ->
 // table engine on would route the same rows through a second native code path in one test run.
 allprojects { p ->
     p.tasks.withType(Test).configureEach { t ->
+        // Most LS-1 native memory tests require the switch on; U6's explicit-failure regression
+        // proves the guard is switch-independent by managing its own system property.
         systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
         systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
-        systemProperty 'ghidra.db.nativeMem.enabled', 'true'
+        if (!t.filter.includePatterns.any { it.contains('MappedBlockExplicitFailureTest') }) {
+            systemProperty 'ghidra.db.nativeMem.enabled', 'true'
+        }
         // optional: let a test write a database fixture for the no-JVM reader
         if (p.hasProperty('memrowsFixture')) {
             systemProperty 'ghidra.memrows.fixture', p.memrowsFixture

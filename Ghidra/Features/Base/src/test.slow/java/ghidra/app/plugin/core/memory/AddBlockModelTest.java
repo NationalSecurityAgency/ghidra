@@ -64,6 +64,7 @@ public class AddBlockModelTest extends AbstractGhidraHeadedIntegrationTest
 	 */
 	@Before
 	public void setUp() throws Exception {
+		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(true);
 		env = new TestEnv();
 		tool = env.getTool();
 		program = buildProgram("notepad");
@@ -76,6 +77,7 @@ public class AddBlockModelTest extends AbstractGhidraHeadedIntegrationTest
 	 */
 	@After
 	public void tearDown() throws Exception {
+		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(false);
 		env.release(program);
 		env.dispose();
 	}

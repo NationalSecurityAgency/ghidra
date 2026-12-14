@@ -60,6 +60,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 	 */
 	@Before
 	public void setUp() throws Exception {
+		MemoryMapDB.setMappedOracleForTests(true);
 		builder = new ToyProgramBuilder(testName.getMethodName(), false, this);
 		program = builder.getProgram();
 		space = program.getAddressFactory().getDefaultAddressSpace();
@@ -69,6 +70,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 
 	@After
 	public void tearDown() throws Exception {
+		MemoryMapDB.setMappedOracleForTests(false);
 		program.endTransaction(transactionID, true);
 		program.release(this);
 	}

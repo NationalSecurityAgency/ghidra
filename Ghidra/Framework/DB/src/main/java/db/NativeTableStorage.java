@@ -411,6 +411,8 @@ final class NativeTableStorage implements TableStorage {
 	private final Table owner;
 	/** Native table handle; 0 once closed. */
 	private long tableHandle;
+	/** The master row facts handed to the kernel before any key allocation. */
+	private boolean keyBindingBound;
 	/**
 	 * Native session token of the L1′ prototype, or 0 when the switch is off or
 	 * the storage is closed. Owned exclusively here: closed exactly once, before
@@ -929,6 +931,71 @@ final class NativeTableStorage implements TableStorage {
 	@Override
 	public long nativeCalls() {
 		return calls;
+	}
+
+	/**
+	 * Bind this native table to the master row carrying its key high-water mark.
+	 * The kernel reads col7 at bind time; a failure is an open failure, never a
+	 * silent Java fallback (U0 design §4.2/§4.4).
+	 */
+	@Override
+	public void bindMaster(int masterRoot, long tableNum) throws IOException {
+		ensureOpen();
+		int rc;
+		try {
+			rc = (int) lib.bindMasterH.invokeExact(tableHandle, masterRoot, tableNum);
+		}
+		catch (Throwable t) {
+			throw abiFailure("gn_table_bind_master", t);
+		}
+		check(lib, rc, "gn_table_bind_master");
+		keyBindingBound = true;
+	}
+
+	/**
+	 * Peek the next key from the kernel. The value is stable until a put moves the
+	 * high-water mark; no Java arithmetic is involved (U0 design §4.2).
+	 */
+	@Override
+	public long allocKey() throws IOException {
+		ensureOpen();
+		Scratch scratch = SCRATCH.get();
+		int rc;
+		try {
+			++calls;
+			rc = (int) lib.allocKeyH.invokeExact(tableHandle, scratch.handle);
+		}
+		catch (Throwable t) {
+			throw abiFailure("gn_table_alloc_key", t);
+		}
+		check(lib, rc, "gn_table_alloc_key");
+		return scratch.handle.get(ValueLayout.JAVA_LONG, 0);
+	}
+
+	/**
+	 * Pair form of the kernel key state for tests and diagnostics: max key and
+	 * next key. The ABI struct is two consecutive int64 values (G1 header).
+	 * @return {maxKey, nextKey}
+	 */
+	long[] keyState() throws IOException {
+		ensureOpen();
+		Scratch scratch = SCRATCH.get();
+		MemorySegment state = scratch.dataAtLeast(16);
+		int rc;
+		try {
+			rc = (int) lib.keyStateH.invokeExact(tableHandle, state);
+		}
+		catch (Throwable t) {
+			throw abiFailure("gn_table_key_state", t);
+		}
+		check(lib, rc, "gn_table_key_state");
+		return new long[] { state.get(ValueLayout.JAVA_LONG, 0),
+			state.get(ValueLayout.JAVA_LONG, 8) };
+	}
+
+	/** Test hook: whether {@link #bindMaster(int, long)} succeeded on this handle. */
+	boolean keyBindingBound() {
+		return keyBindingBound;
 	}
 
 	@Override
@@ -1481,6 +1548,7 @@ final class NativeTableStorage implements TableStorage {
 		}
 		long handle = tableHandle;
 		tableHandle = 0;
+		keyBindingBound = false;
 		if (handle == 0) {
 			return;
 		}
@@ -1800,6 +1868,10 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle dtLeafEnumValueDecodeH;
 		final MethodHandle dtLeafBuiltinEncodeH;
 		final MethodHandle dtLeafBuiltinDecodeH;
+		/* U0 G1 tail: master key state, allocation and master binding. */
+		final MethodHandle bindMasterH;
+		final MethodHandle allocKeyH;
+		final MethodHandle keyStateH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -1947,6 +2019,13 @@ final class NativeTableStorage implements TableStorage {
 				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, i64, ptr, i32, ptr));
 			this.dtLeafBuiltinDecodeH = bind(lib, "gn_dt_leaf_builtin_decode",
 				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			// U0 G1 tail: the three exports are append-only in the G1 header.
+			this.bindMasterH = bind(lib, "gn_table_bind_master",
+				FunctionDescriptor.of(i32, i64, i32, i64));
+			this.allocKeyH = bind(lib, "gn_table_alloc_key",
+				FunctionDescriptor.of(i32, i64, ptr));
+			this.keyStateH = bind(lib, "gn_table_key_state",
+				FunctionDescriptor.of(i32, i64, ptr));
 		}
 
 

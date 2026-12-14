@@ -1930,7 +1930,18 @@ typedef enum gn_event_type {
     GN_EV_TXN_END = 7,        /* outer transaction committed (depth -> 0) */
     GN_EV_ROLLBACK = 8,       /* outer transaction aborted (depth -> 0) */
     GN_EV_RESTORED = 9,       /* events re-enabled after a suppressed batch */
-    GN_EV_REBUILD = 10        /* reserved: no rebuild export yet, never emitted */
+    GN_EV_REBUILD = 10,       /* reserved: no rebuild export yet, never emitted */
+    /* U7 (A14/A15, design
+     * docs/programdb/design/t1-ls1-u7-events-bytes-changed-design.md §4.1):
+     * append-only values 11..17 in `ProgramEvent.java:26-32` order. 1..10 keep
+     * their values and meanings; new values are only ever appended. */
+    GN_EV_MEM_BLOCK_ADDED = 11,   /* block added (no U7 producer; see U6) */
+    GN_EV_MEM_BLOCK_REMOVED = 12, /* block removed; detail.addr1..2 = first/last */
+    GN_EV_MEM_BLOCK_CHANGED = 13, /* block changed; `len` is 0, detail.addr1 = start */
+    GN_EV_MEM_BLOCK_MOVED = 14,   /* reserved: a move reports GN_EV_MEM_BLOCKS_JOINED */
+    GN_EV_MEM_BLOCK_SPLIT = 15,   /* split; detail ids = original/fresh block */
+    GN_EV_MEM_BLOCKS_JOINED = 16, /* join or move; detail ids = absorbed/merged block */
+    GN_EV_MEM_BYTES_CHANGED = 17  /* bytes written; `len` = bytes actually stored */
 } gn_event_type;
 
 typedef struct gn_event {
@@ -1984,6 +1995,448 @@ GN_API int32_t gn_event_suppressed_count(gn_handle bm, int64_t *out_count);
  * addition (DA175): no existing declaration or struct changes. */
 GN_API int32_t gn_table_schema_version(gn_handle table, int32_t *out_version);
 
+/* ------------------------------------------------------------------ *
+ * T1 LS-1 U1 (A02): append-only V3 memory-block row codec.
+ *
+ * ABI minor 2 (0x00010002) adds only the declarations below. Existing
+ * declarations and structs above are unchanged. Java checks the ABI major
+ * only, so the minor bump is safe.
+ *
+ * Errors introduced here (no existing code is reused or renumbered):
+ *   GN_MEM_BAD_ROW     -14  malformed row body / persisted kind / length
+ *   GN_MEM_BAD_SUB_KEY -15  reserved for a future sub-block key rule
+ * Existing codes still apply: GN_OK 0, GN_E_ILLEGAL_ARG -4,
+ * GN_E_BUFFER_TOO_SMALL -9, GN_MEM_ILLEGAL_ARG -2.
+ *
+ * `GnMemBlockRowV3` mirrors the seven V3 `Memory Blocks` columns; a NULL
+ * string pointer or length < 0 encodes SQL NULL as BE4 -1. The body is
+ * [BE4 len + UTF-8 bytes] x 3, flags u8, start/length BE8, segment BE4.
+ * `GnMemSubRowV3` / `GnMemSubBlockSpec` mirror the six V3
+ * `Sub Memory Blocks` columns; the fixed 37-byte body is parent BE8, type
+ * u8, length/offset/data2 BE8, data1 BE4 (including the FILE_BYTES layered
+ * ID, which Java reads back through a wider `getLongValue`).
+ * ------------------------------------------------------------------ */
+
+typedef struct gn_mem_block_row_v3 {
+    const uint8_t *name;
+    int32_t name_len;
+    const uint8_t *comments;
+    int32_t comments_len;
+    const uint8_t *source;
+    int32_t source_len;
+    uint8_t flags;
+    int64_t start_addr;
+    int64_t length;
+    int32_t segment;
+} gn_mem_block_row_v3;
+
+typedef struct gn_mem_sub_row_v3 {
+    int64_t parent_id;
+    uint8_t kind;
+    int64_t length;
+    int64_t start_offset;
+    int32_t data1;
+    int64_t data2;
+} gn_mem_sub_row_v3;
+
+typedef struct gn_mem_sub_block_spec {
+    int64_t parent_id;
+    uint8_t kind;
+    int64_t length;
+    int64_t start_offset;
+    int32_t data1;
+    int64_t data2;
+} gn_mem_sub_block_spec;
+
+GN_API int32_t gn_mem_encode_block_row_v3(const gn_mem_block_row_v3 *row,
+                                           uint8_t *out_body, int32_t out_cap,
+                                           int32_t *out_len);
+GN_API int32_t gn_mem_decode_block_row_v3(const uint8_t *body, int32_t body_len,
+                                           gn_mem_block_row_v3 *out);
+GN_API int32_t gn_mem_encode_sub_row_v3(const gn_mem_sub_row_v3 *row,
+                                         uint8_t *out_body, int32_t out_cap,
+                                         int32_t *out_len);
+GN_API int32_t gn_mem_decode_sub_row_v3(const uint8_t *body, int32_t body_len,
+                                         gn_mem_sub_row_v3 *out);
+GN_API int32_t gn_mem_sub_block_plan(int64_t total_len, int64_t max_sub_block_size,
+                                     uint8_t kind, int32_t data1, int64_t data2_base,
+                                     gn_mem_sub_block_spec *out_specs, int32_t out_cap,
+                                     int32_t *out_count);
+GN_API int32_t gn_mem_sub_block_commit(gn_handle table, int64_t parent_key,
+                                       const gn_mem_sub_block_spec *specs,
+                                       int32_t spec_count, int32_t *out_root,
+                                       int64_t *out_keys);
+GN_API int32_t gn_mem_sub_block_update_columns(gn_handle table, int64_t sub_key,
+                                               const gn_mem_sub_block_spec *spec,
+                                               int32_t *out_root);
+
+/* T1 LS-1 U2 (A03): address -> block resolution (append-only, ABI minor 2).
+ * GnMemBlockDesc: one attached block's address facts, 32 bytes, 8-byte aligned.
+ * base_offset is the block's first byte in its address space (may be negative
+ * in signed spaces); length is an unsigned 64-bit count and callers must NOT
+ * store an end offset. flags: bit0=mapped, bit1=initialized,
+ * bit2=signed_space (caller fact; the kernel consumes it and never derives
+ * signedness from space_id), bits3..31 reserved=0. */
+typedef struct GnMemBlockDesc {
+    int32_t  block_id;      /* 0 */
+    uint32_t space_id;      /* 4 */
+    int64_t  base_offset;   /* 8 */
+    uint64_t length;        /* 16, > 0 */
+    uint32_t perm;          /* 24, read=1|write=2|execute=4, <= 7 */
+    uint32_t flags;         /* 28, bits 0..2 defined, others reserved=0 */
+} GnMemBlockDesc;           /* sizeof 32, alignof 8 */
+
+/* GnMemAddrBlock: result of gn_mem_find_block, 48 bytes, 8-byte aligned. */
+typedef struct GnMemAddrBlock {
+    uint8_t  found;         /* 0, 1 = address is in [base, base+length) */
+    uint8_t  signed_space;  /* 1, copied from GnMemBlockDesc.flags bit2 */
+    uint16_t reserved0;     /* 2 */
+    int32_t  block_id;      /* 4, -1 when found == 0 */
+    uint32_t space_id;      /* 8 */
+    int64_t  base_offset;   /* 16 */
+    uint64_t length;        /* 24 */
+    int64_t  block_offset;  /* 32, addr - base, never negative on hit */
+    uint32_t perm;          /* 40 */
+    uint32_t flags;         /* 44 */
+} GnMemAddrBlock;            /* sizeof 48, alignof 8 */
+
+/* GnMemAddrRange: one coalesced allAddrSet closed range, 32 bytes/8 aligned. */
+typedef struct GnMemAddrRange {
+    uint32_t space_id;      /* 0 */
+    int32_t  reserved;      /* 4 */
+    int64_t  lo;            /* 8, inclusive */
+    int64_t  hi;            /* 16, inclusive */
+    int32_t  block_count;   /* 24 */
+    int32_t  reserved1;     /* 28 */
+} GnMemAddrRange;            /* sizeof 32, alignof 8 */
+
+/* Atomically replace the sorted address index and allAddrSet snapshot. */
+GN_API int32_t gn_mem_set_addr_index(gn_handle bm, const GnMemBlockDesc *blocks,
+                                     uint32_t count, uint32_t generation_hint);
+/* Pure address -> block lookup; a miss (found=0, block_id=-1) is success. */
+GN_API int32_t gn_mem_find_block(gn_handle bm, uint32_t space_id, int64_t offset,
+                                 GnMemAddrBlock *out);
+/* Read-only coalesced allAddrSet snapshot; cap=0 needs a NULL `out` array. */
+GN_API int32_t gn_mem_addr_set_ranges(gn_handle bm, GnMemAddrRange *out, uint32_t cap,
+                                      uint32_t *out_total, uint32_t *out_written);
+/* Monotonic generation for count/fetch torn-view detection. */
+GN_API int32_t gn_mem_addr_index_generation(gn_handle bm, uint64_t *out_gen);
+/* The only invalidation entrance; `all` is ignored (0 also clears everything). */
+GN_API int32_t gn_mem_invalidate_cache(gn_handle bm, uint32_t all);
+
+/* T1 LS-1 U3 (A06): cross-block getBytes(Address, ...) loop (append-only,
+ * same ABI minor 2; no new error codes).
+ *
+ * Java's MemoryMapDB.getBytes(Address, ...) starts wherever the address lands
+ * and walks block by block with addr.addNoWrap(lastRead). This entrance answers
+ * that loop in one downcall so the kernel, not the shell, decides short reads
+ * and overflow. Address resolution is the U2 index; block content comes from
+ * the same per-block read path as gn_mem_get_into (same clamps, same FileBytes
+ * accounting).
+ *
+ * Return code is the ABI result: 0 = the loop ran (read `result.status`),
+ * -1 = bad handle, -2 = illegal argument, -101 = internal failure. A loop
+ * outcome is never an error code: an internal failure is reported as
+ * status 3 precisely so it cannot be mistaken for a short read, which the
+ * oracle treats as success.
+ *
+ * len == 0 is served without touching `out` (count 0, status 0,
+ * end_addr == start_offset). For len > 0, `out` must be non-NULL and 8-byte
+ * aligned, and `out_result` non-NULL and 8-byte aligned; both are checked.
+ * `start_offset` is a raw offset in `space_id` — negative values are legal in
+ * unsigned spaces (high addresses), exactly as in GnMemBlockDesc.base_offset.
+ */
+typedef struct GnCrossReadResult {
+    int64_t count;          /* 0, bytes produced (oracle numRead) */
+    int32_t status;         /* 8, GN_CROSS_READ_* below */
+    int32_t reserved[2];    /* 12, must be 0 on return */
+    int64_t end_addr;       /* 24, address the loop stopped at */
+} GnCrossReadResult;        /* sizeof 32, alignof 8; 4 bytes pad at 20 */
+
+/* status values */
+#define GN_CROSS_READ_OK           0  /* whole request served, or a short read
+                                       * after some bytes (oracle returns) */
+#define GN_CROSS_READ_NO_BYTES     1  /* count == 0 && len > 0: the oracle
+                                       * throws MemoryAccessException with
+                                       * "Unable to read bytes at " + end_addr */
+#define GN_CROSS_READ_NOT_SERVED   2  /* the next run is mapped: Java re-runs
+                                       * the remainder; count may be > 0 */
+#define GN_CROSS_READ_INTERNAL     3  /* mirror/ABI failure, never a short read */
+
+/* One cross-block read. end_addr on status 0/2 is the last chunk's start (or
+ * the address the missing/uninitialized block would have started at), matching
+ * the oracle's `addr` variable at loop exit. */
+GN_API int32_t gn_mem_get_bytes_at(gn_handle bm, uint32_t space_id,
+                                   int64_t start_offset, uint8_t *out,
+                                   uint32_t len, GnCrossReadResult *out_result);
+
+/* T1 LS-1 U4 (A12): block-structure operations (append-only, same ABI minor
+ * 2; no new error codes, GN_ABI_VERSION stays 0x0001_0002).
+ *
+ * Java performs split / join / convertToInitialized / convertToUninitialized /
+ * removeBlock as a fixed sequence (MemoryMapDB.java:957-1131, 1810-1841):
+ * check the preconditions, rewrite the `Memory Blocks` row and the
+ * `Sub Memory Blocks` rows, cut / append / create+fill / free the backing
+ * chains, rebuild the in-memory block objects, then fire the change events.
+ * These four entrances are that sequence split into plan, commit, abort and
+ * the initializeBlocks() rebuild.
+ *
+ * gn_mem_struct_plan is a pure planner: it reads the current rows from the two
+ * tables, refuses with the oracle's precondition messages and order, and
+ * returns a read-only description of every mutation, event site and mirror
+ * action the commit will perform. It never writes a row, never opens a chain
+ * and never touches the block mirror; every refusal leaves the tables and the
+ * mirror exactly as they were.
+ *
+ * The sub-block rows are authoritative. The two GnMemStructBlockReq values
+ * are read only for their `block_id`; the planner re-reads that block's row and
+ * its sub rows and requires the rows to tile the block (a gap, an overlap, an
+ * empty row set or a wrong total is GN_MEM_BAD_ROW -14). A plan that needs
+ * more fresh keys than the caller supplied is refused with
+ * GN_E_BUFFER_TOO_SMALL (-9), `out.needed_keys` reports the total it needs and
+ * `out.plan` is left untouched, so a caller can retry with a larger pool.
+ *
+ * gn_mem_struct_commit re-verifies that the rows the plan was built from are
+ * still current (-2 when they moved), runs the chain operations (create+fill,
+ * split, append), writes the rows, deletes the rows, reloads or detaches the
+ * mirror image and finally frees the chains the structure dropped. A plan
+ * commits at most once (-1 on a second commit); the plan stays registered
+ * after a successful commit so the arrays gn_mem_struct_result points at stay
+ * readable until gn_mem_struct_abort releases them. gn_mem_struct_abort
+ * discards a plan without writing anything (idempotent: a second abort or an
+ * unknown handle is -1).
+ *
+ * gn_mem_rebuild_from_tables is initializeBlocks(): it reloads every block
+ * image from the two tables, detaches images whose block row is gone and
+ * reports the number of block rows read. Call it after a commit whose
+ * `rebuild` byte is 1 (split, convert, remove); a join does not rebuild.
+ * `split` additionally reports the new block's key in `out_new_block` (-1 for
+ * every other operation) because the new block id only exists after commit.
+ *
+ * Return codes reuse the existing ones only: 0 ok, -1 unknown/aborted plan or
+ * a second commit, -2 illegal argument or a precondition refusal, -9 short
+ * key pool, -14 rows that do not describe a block, plus the codes the table
+ * and chain entrances themselves return.
+ *
+ * Mutations are data, not row bodies: `key_kind` says whether `key` is a
+ * table key or an index into the caller's key pool; `block_id` is the parent
+ * of a sub row (-1 while the parent block key is still fresh); `chain_id` is
+ * -1 for rows whose chain the commit itself creates or that have none;
+ * `fill` is the convertToInitialized byte. Events carry the site and order
+ * only; U7 owns the real event ABI and must not be duplicated here.
+ * ------------------------------------------------------------------ */
+
+/* GnMemStructOp.kind */
+#define GN_MEM_STRUCT_SPLIT            1
+#define GN_MEM_STRUCT_JOIN             2
+#define GN_MEM_STRUCT_TO_INITIALIZED   3
+#define GN_MEM_STRUCT_TO_UNINITIALIZED 4
+#define GN_MEM_STRUCT_REMOVE           5
+
+/* GnMemStructMutation.op */
+#define GN_MEM_STRUCT_MUT_PUT_BLOCK    1
+#define GN_MEM_STRUCT_MUT_PUT_SUB      2
+#define GN_MEM_STRUCT_MUT_DELETE_BLOCK 3
+#define GN_MEM_STRUCT_MUT_DELETE_SUB   4
+
+/* GnMemStructMutation.key_kind */
+#define GN_MEM_STRUCT_KEY_EXISTING   0
+#define GN_MEM_STRUCT_KEY_FRESH_BLOCK 1
+#define GN_MEM_STRUCT_KEY_FRESH_SUB  2
+
+/* GnMemStructMutation.table */
+#define GN_MEM_STRUCT_TABLE_BLOCKS 1
+#define GN_MEM_STRUCT_TABLE_SUBS   2
+
+/* GnMemStructResult.mirror_action */
+#define GN_MEM_STRUCT_MIRROR_NONE                 0
+#define GN_MEM_STRUCT_MIRROR_RELOAD               1
+#define GN_MEM_STRUCT_MIRROR_DETACH               2
+#define GN_MEM_STRUCT_MIRROR_RELOAD_BOTH          3
+#define GN_MEM_STRUCT_MIRROR_RELOAD_AND_DETACH_SECOND 4
+
+/* GnMemStructEvent.kind (provisional sites; U7 owns the event ABI) */
+#define GN_MEM_STRUCT_EVENT_SPLIT         1
+#define GN_MEM_STRUCT_EVENT_JOINED        2
+#define GN_MEM_STRUCT_EVENT_CHANGED       3
+#define GN_MEM_STRUCT_EVENT_BYTES_CHANGED 4
+#define GN_MEM_STRUCT_EVENT_REMOVED       5
+
+/* The block_id a plan-time SPLIT event carries; the commit resolves it to the
+ * fresh key and returns that key through gn_mem_struct_commit. */
+#define GN_MEM_STRUCT_NEW_BLOCK (-1)
+
+/* One structure operation, 32 bytes, 8-byte aligned. split_offset is read only
+ * by SPLIT; other_block_id only by JOIN; initial_value only by
+ * TO_INITIALIZED; space_flags bit 0 (OTHER overlay) only by SPLIT. */
+typedef struct GnMemStructOp {
+    uint32_t kind;          /* 0, GN_MEM_STRUCT_* */
+    int32_t  block_id;      /* 4 */
+    int32_t  other_block_id;/* 8, JOIN only, otherwise -1 */
+    uint32_t _pad;          /* 12 */
+    int64_t  split_offset;  /* 16, SPLIT only */
+    uint8_t  initial_value; /* 24, TO_INITIALIZED only */
+    uint8_t  space_flags;   /* 25, bit 0 = OTHER overlay */
+    uint8_t  _pad2[6];      /* 26 */
+} GnMemStructOp;            /* sizeof 32, alignof 8 */
+
+/* One row the commit writes or deletes, 48 bytes, 8-byte aligned. */
+typedef struct GnMemStructMutation {
+    uint32_t op;            /* 0, GN_MEM_STRUCT_MUT_* */
+    uint32_t key_kind;      /* 4, GN_MEM_STRUCT_KEY_* */
+    uint32_t table;         /* 8, GN_MEM_STRUCT_TABLE_* */
+    int32_t  block_id;      /* 12, parent of a sub row, -1 while fresh */
+    int32_t  chain_id;      /* 16, backing chain or -1 */
+    int32_t  reserved;      /* 20, 0 */
+    int64_t  key;           /* 24, table key or fresh-key index */
+    int64_t  byte_len;      /* 32 */
+    uint8_t  fill;          /* 40, TO_INITIALIZED byte */
+    uint8_t  reserved2[7];  /* 41 */
+} GnMemStructMutation;      /* sizeof 48, alignof 8 */
+
+/* One event site, 32 bytes, 8-byte aligned. */
+typedef struct GnMemStructEvent {
+    uint32_t kind;          /* 0, GN_MEM_STRUCT_EVENT_* */
+    int32_t  block_id;      /* 4 */
+    int32_t  other_block_id;/* 8 */
+    int32_t  reserved;      /* 12, 0 */
+    int64_t  start;         /* 16 */
+    int64_t  length;        /* 24 */
+} GnMemStructEvent;         /* sizeof 32, alignof 8 */
+
+/* Plan result, 48 bytes, 8-byte aligned. `plan` is an opaque handle for
+ * gn_mem_struct_commit / gn_mem_struct_abort. `mutations` / `events` stay
+ * valid until abort; `state` is 0 for a fresh plan. */
+typedef struct GnMemStructResult {
+    uint64_t plan;                        /* 0 */
+    const GnMemStructMutation *mutations; /* 8 */
+    const GnMemStructEvent *events;       /* 16 */
+    uint32_t mutation_count;              /* 24 */
+    uint32_t event_count;                 /* 28 */
+    uint8_t  mirror_action;               /* 32, GN_MEM_STRUCT_MIRROR_* */
+    uint8_t  rebuild;                     /* 33, 1 = call rebuild_from_tables */
+    uint8_t  state;                       /* 34, 0 */
+    uint8_t  _pad[5];                     /* 35 */
+    int32_t  new_block_id;                /* 40, -1 until commit resolves it */
+    uint32_t needed_keys;                 /* 44 */
+} GnMemStructResult;                      /* sizeof 48, alignof 8 */
+
+/* Caller's view of one involved block. Only block_id is authoritative; the
+ * row and sub payloads are ignored by the planner (it re-reads the tables). */
+typedef struct GnMemStructBlockReq {
+    int32_t block_id;                /* 0 */
+    int32_t sub_count;               /* 4 */
+    gn_mem_block_row_v3 row;         /* 8 */
+    const gn_mem_sub_row_v3 *subs;   /* 80 */
+    const int64_t *sub_keys;         /* 88 */
+} GnMemStructBlockReq;               /* sizeof 96, alignof 8 */
+
+/* The planning request. gbyte = 0 means the real Memory.GBYTE (1 GiB); a
+ * smaller value is for tests that keep the trace readable. */
+typedef struct GnMemStructPlanRequest {
+    GnMemStructOp op;                        /* 0 */
+    uint64_t blocks_table;                   /* 32 */
+    uint64_t subs_table;                     /* 40 */
+    const GnMemStructBlockReq *main;         /* 48 */
+    const GnMemStructBlockReq *other;        /* 56, NULL unless JOIN */
+    const int64_t *block_keys;               /* 64 */
+    int32_t  block_key_count;                /* 72 */
+    int32_t  sub_key_count;                  /* 76 */
+    const int64_t *sub_keys;                 /* 80 */
+    int64_t  gbyte;                          /* 88 */
+} GnMemStructPlanRequest;                    /* sizeof 96, alignof 8 */
+
+/* Pure plan; see the section comment. out must be non-NULL. */
+GN_API int32_t gn_mem_struct_plan(gn_handle bm,
+                                  const GnMemStructPlanRequest *request,
+                                  GnMemStructResult *out);
+/* Commit a plan once. out_new_block receives the split's new key, else -1. */
+GN_API int32_t gn_mem_struct_commit(gn_handle bm, uint64_t plan,
+                                    int32_t *out_new_block);
+/* Discard a plan without writing. Second abort / unknown plan = -1. */
+GN_API int32_t gn_mem_struct_abort(gn_handle bm, uint64_t plan);
+/* initializeBlocks(): reload all images from the tables; out_blocks = rows. */
+GN_API int32_t gn_mem_rebuild_from_tables(gn_handle bm, uint64_t blocks_table,
+                                          uint64_t subs_table,
+                                          int32_t *out_blocks);
+
+/* ---------------- T1 LS-1 U5 (A14/A15): FileBytes layered write ---------- *
+ * A FileBytes block writes through a second, sparse chain per layer: reads
+ * still come from the original chain (originalBuffers[layer]), writes land in
+ * the layered one and shadow the original per data node.  The shell owns both
+ * chains and says which ones belong to which layer with the record below;
+ * the kernel owns the per-node pre-fill that makes a layered write read back
+ * as the whole block (Java does it in ChainedBuffer.initializeAllocatedBuffer).
+ */
+
+/* One layer of one FileBytes block.  Size 24, alignment 8, fields at
+ * 0/4/8/16 (bytes 12..16 are implicit padding) — mirrored by Rust's
+ * #[repr(C)] GnMemFileBytesChain.  `layer` is the 0-based layer index into the
+ * image's FileBytes spans and must ascend strictly across the array, so one
+ * record per layer and per original chain; `original_chain_id` came from the
+ * image's span and `layered_chain_id` must differ from it; both chains must be
+ * `layer_size` bytes long and every span of the layer must reach no further
+ * than `layer_size` from its `chain_base`. */
+typedef struct gn_mem_file_bytes_chain {
+  int32_t layer;             /* 0-based layer index, strictly ascending */
+  int32_t original_chain_id; /* the chain the image's span already names */
+  int32_t layered_chain_id;  /* the sparse chain writes go to */
+  int64_t layer_size;        /* bytes; > 0, equal to both chain lengths */
+} gn_mem_file_bytes_chain;   /* sizeof 24, alignof 8 */
+
+/* Record the layered chains of one attached FileBytes block.  `count` == 0
+ * clears the record and ignores `chains`; a negative count, a null or
+ * unaligned array, an oversized count, a bad layer order, a chain id that is
+ * negative or repeated, a layer size that is not positive, a block that is not
+ * attached, a span that would run past `layer_size` and a chain that cannot be
+ * opened or whose length differs are all -2 (GN_MEM_BAD_ROW).  Every refusal
+ * leaves the record that was already accepted in place; an accepted record
+ * keeps the layered chains referenced until it is cleared, replaced or the
+ * block is detached/reloaded.  Returns GN_OK, -1 for a bad handle, -2 as
+ * above. */
+GN_API int32_t gn_mem_set_file_bytes_chains(
+    gn_handle bm, int32_t block_id, const gn_mem_file_bytes_chain *chains,
+    int32_t count);
+
+/* 1 when the attached block carries layered chain records, 0 when it carries
+ * none (including an unattached block), -1 for a bad handle.  Probing never
+ * changes the record. */
+GN_API int32_t gn_mem_has_file_bytes_chains(gn_handle bm, int32_t block_id);
+
+/* ---------------- U7 (A14/A15): memory-domain event detail ---------------- *
+ * Append-only ABI addition (design §4.3): the enum above gained 11..17 and
+ * this struct plus the export below were appended at the end of the header.
+ * `gn_event` keeps its exact 48-byte layout; nothing above this block changed.
+ *
+ * `gn_event` can carry one address and one id, but the Java listeners for
+ * blocks 11..17 take two (`start`/`end`, `oldStartAddr`/`newStart`,
+ * `old`/`new` block). The full parameter set therefore travels beside the
+ * queue, keyed by `gn_event.seq`: poll the events, then ask for each detail.
+ *
+ * `addr1`/`addr2` are addresses the Rust side encoded as
+ * `(address_space_id << 48) | offset` — bit 63 is never set, and
+ * `GN_EVENT_NO_KEY` (INT64_MIN) means "no address". Java decodes this
+ * representation and must never recompute an address itself. `block_id_old`/
+ * `block_id_new` are the two block ids of a SPLIT/JOINED event; `0` means the
+ * column does not apply. All fields are native-endian, same as `gn_event`. */
+typedef struct gn_mem_event_detail {
+    int64_t seq;          /* the `gn_event.seq` this record belongs to */
+    int64_t addr1;        /* start / oldStartAddr, or GN_EVENT_NO_KEY */
+    int64_t addr2;        /* end / new start, or GN_EVENT_NO_KEY */
+    int64_t block_id_old; /* SPLIT original / JOINED absorbed; 0 = n/a */
+    int64_t block_id_new; /* SPLIT fresh / JOINED result; 0 = n/a */
+    uint8_t reserved[8];  /* always zero */
+} gn_mem_event_detail;    /* sizeof 48, alignof 8 */
+
+/* Full parameters of the queued event with sequence `seq` (design §4.3).
+ * Read-only: it never consumes the queue, changes no counter and may be called
+ * repeatedly; an event without a detail (every 1..10 event), a sequence that
+ * was never produced and one already dropped by gn_event_clear are all
+ * GN_E_NO_SUCH_ELEMENT (-5). A NULL `out` is GN_E_ILLEGAL_ARG (-4); a bad
+ * handle is the usual -1/-3/-100. Returns GN_OK and writes exactly one
+ * gn_mem_event_detail on success. */
+GN_API int32_t gn_mem_event_detail(gn_handle bm, int64_t seq,
+                                   gn_mem_event_detail *out);
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

@@ -127,8 +127,26 @@ public class Table {
 		// The flag is only set once the outcome is decided: a failed open keeps the
 		// backend undecided, so every later operation retries (and fails again)
 		// instead of running the Java B+ tree over native pages.
-		nativeStorage = NativeTableStorage.tryOpen(this, db.getBufferMgr(), rootBufferId, schema);
-		storageSelected = true;
+		boolean bound = false;
+		try {
+			nativeStorage = NativeTableStorage.tryOpen(this, db.getBufferMgr(), rootBufferId, schema);
+			if (nativeStorage != null) {
+				int masterRoot = db.getDBParms().get(DBParms.MASTER_TABLE_ROOT_BUFFER_ID_PARM);
+				if (masterRoot < 0) {
+					throw new IOException("master root unavailable for native key binding");
+				}
+				nativeStorage.bindMaster(masterRoot, getTableNum());
+				bound = true;
+			}
+			storageSelected = true;
+		}
+		catch (IOException | RuntimeException e) {
+			if (nativeStorage != null && !bound) {
+				nativeStorage.close();
+				nativeStorage = null;
+			}
+			throw e;
+		}
 	}
 
 	/**
@@ -205,6 +223,18 @@ public class Table {
 		return (storage instanceof NativeTableStorage nativeStorage)
 				? nativeStorage.projectionHandle()
 				: 0;
+	}
+
+	/**
+	 * Test hook: true when the selected native handle was bound to the master
+	 * table before any key allocation.
+	 * @return true when the native storage is bound to its master
+	 * @throws IOException if a native backend exists but cannot be opened
+	 */
+	boolean keyBindingBoundForTest() throws IOException {
+		TableStorage storage = getNativeStorage();
+		return (storage instanceof NativeTableStorage nativeStorage) &&
+			nativeStorage.keyBindingBound();
 	}
 
 	/**
@@ -860,8 +890,26 @@ public class Table {
 	 * @return next available key.
 	 */
 	public long getKey() {
-		long maximum = getMaxKey();
-		long key = maximum == Long.MIN_VALUE ? 0 : maximum + 1;
+		TableStorage storage;
+		try {
+			storage = getNativeStorage();
+		}
+		catch (IOException e) {
+			throw new IllegalStateException("native storage unavailable for getKey", e);
+		}
+		long key;
+		if (storage != null) {
+			try {
+				key = storage.allocKey();
+			}
+			catch (IOException e) {
+				throw new IllegalStateException("native key allocation failed", e);
+			}
+		}
+		else {
+			long maximum = getMaxKey();
+			key = maximum == Long.MIN_VALUE ? 0 : maximum + 1;
+		}
 		if (TraceSink.isEnabled()) {
 			TraceSink.event("getKey", getName(), key, 0);
 		}

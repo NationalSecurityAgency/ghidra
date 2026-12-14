@@ -42,6 +42,27 @@ import ghidra.util.task.TaskMonitor;
 interface TableStorage extends AutoCloseable {
 
 	/**
+	 * Bind this storage to the master row which owns the table's key high-water
+	 * mark. The Java backend keeps the no-op default.
+	 * @param root master table root buffer id
+	 * @param tableNum table number (master row key)
+	 * @throws IOException database IO error
+	 */
+	default void bindMaster(int root, long tableNum) throws IOException {
+		// Java backend has no kernel state to bind.
+	}
+
+	/**
+	 * Allocate the next long key from the bound native kernel. This is a pure
+	 * peek: the high-water mark only moves on a successful put.
+	 * @return next available long key
+	 * @throws IOException database IO error, including an unbound storage
+	 */
+	default long allocKey() throws IOException {
+		throw new UnsupportedOperationException("key allocation is native-only");
+	}
+
+	/**
 	 * Implementation identifier for tests and debug logging.
 	 * @return {@code "NATIVE"} for the native backend
 	 */

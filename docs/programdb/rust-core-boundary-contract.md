@@ -655,7 +655,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 ### 10.6 `LS-1`：`MemoryManager` / `MemoryMapDB` 内存域收口（T1 补片）
 
-片规格：`design/t1-ls1-memory-spec.md`（DA176，已采纳）。状态：**已立项（2026-12-14，DA176）；单元 `U0`–`U7` 未开工**；`M1`/`M1b`/`M2-lite`/`M3` 的已完成阶段不变（`l2-slice-memory-design.md` §10/§11，DA79/DA113–DA118），本节是把 `LS-1` 剩余 9 条发行阻塞（`inventory/2026-12-14-ls1-memory.md` §2，A11 已按 DA176 入列）按 T1 口径收进内核的接口义务。
+片规格：`design/t1-ls1-memory-spec.md`（DA176，已采纳）。状态：**实现批次已收口（2026-12-15，DA178）——`U0`–`U7` 全部落地**（组合复核：lib 633 / 全量 829 passed、`fmt` 0、header 293/293、ABI `0x0001_0002`；汇总 `evidence/rust-core/ls1/CONTRACT.md`，单元证据 `u0`–`u7`）；残余债务 D1–D7（壳接线、U4 ByteMapped 1:1 split、A11 终态、文件字节级对拍、U7 事件边界、U2 未取证项、U5 记录生命周期）登记于该汇总 §4 与 `l2-slice-memory-design.md` §11.10，不阻塞本次收口。`M1`/`M1b`/`M2-lite`/`M3` 的已完成阶段不变（`l2-slice-memory-design.md` §10/§11，DA79/DA113–DA118），本节是把 `LS-1` 剩余 9 条发行阻塞（`inventory/2026-12-14-ls1-memory.md` §2，A11 已按 DA176 入列）按 T1 口径收进内核的接口义务。
 
 **内核必须提供**
 

@@ -4,11 +4,14 @@
 //! `docs/programdb/design/step0-unified-native-kernel.md` §4:
 //!
 //! ```c
-//! GN_API uint32_t    gn_abi_version(void);     // 0x00010001 (major<<16|minor)
+//! GN_API uint32_t    gn_abi_version(void);     // 0x00010002 (major<<16|minor)
 //! GN_API const char *gn_last_error(void);      // thread_local UTF-8, never NULL
 //! GN_API int32_t     gn_last_error_kind(void); // thread_local, 0 = no error
 //! GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);
 //! ```
+//!
+//! ABI minor 2 appends the U1 memory-row codec / sub-block helper exports in
+//! `db/row_codec_memory.rs`; all existing structs and exports are unchanged.
 //!
 //! Rules (l0-abi-draft.md §0): every body runs inside `catch_unwind` — no Rust
 //! panic may cross the FFI boundary; a panic maps to `GN_E_INTERNAL` (-101).
@@ -21,7 +24,7 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-/// ABI version: major 1, minor 1.
+/// ABI version: major 1, minor 2.
 ///
 /// Minor 1 widened the memory-block image entry (`GnMemSub`) from 24 to 32 bytes
 /// by adding `chain_base` and folding the `kind` padding into a `u32` — a
@@ -29,7 +32,15 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 /// bump of a single-crate ABI can say. Every consumer checks the version it was
 /// built against and refuses to run on a mismatch, so a stale DLL is a startup
 /// failure rather than a shifted struct read.
-pub const GN_ABI_VERSION: u32 = 0x0001_0001;
+///
+/// Minor 2 (T1 LS-1 U1) appends only: `gn_mem_encode_block_row_v3`,
+/// `gn_mem_decode_block_row_v3`, `gn_mem_encode_sub_row_v3`,
+/// `gn_mem_decode_sub_row_v3`, `gn_mem_sub_block_plan`,
+/// `gn_mem_sub_block_commit`, `gn_mem_sub_block_update_columns` and their
+/// `GnMemBlockRowV3` / `GnMemSubRowV3` / `GnMemSubBlockSpec` structs. Error
+/// codes `GN_MEM_BAD_ROW = -14` and `GN_MEM_BAD_SUB_KEY = -15` are new; no
+/// existing value, struct layout or export changes.
+pub const GN_ABI_VERSION: u32 = 0x0001_0002;
 
 // Error kinds — mirror the enum in include/ghidra_native.h.
 pub(crate) const GN_OK: i32 = 0;
@@ -110,8 +121,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abi_version_is_v1_1() {
-        assert_eq!(gn_abi_version(), 0x0001_0001);
+    fn abi_version_is_v1_2() {
+        assert_eq!(gn_abi_version(), 0x0001_0002);
     }
 
     #[test]

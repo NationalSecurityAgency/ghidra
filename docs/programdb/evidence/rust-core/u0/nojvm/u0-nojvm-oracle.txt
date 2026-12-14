@@ -1,0 +1,2 @@
+# db basename=u0-nojvm.gbf bytes=4096 fnv=c44155dbf3250651 sha256=09A9CE8A2EA0BB491325BACE9E7281E42F7FCD032622328551D6250B575FB214 produced=2026-12-14T16:00:00Z by=u0-generator
+DIGEST U0Keys count=7 keyfnv=43df9dfd5ac78c67 bodyfnv=e44209ad6b02e95b

@@ -17,7 +17,7 @@
 //! * Nothing is dropped on overflow either: the queue grows on demand and every
 //!   produced event stays readable in order (DA175, Q1: no silent loss).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use super::bmgr::Bm;
@@ -41,6 +41,98 @@ pub const GN_EV_RESTORED: i32 = 9;
 /// Reserved: Java `Table.rebuild` traces (`db/Table.java:510-517`), but no
 /// rebuild export exists yet, so nothing produces this event (design §6.5).
 pub const GN_EV_REBUILD: i32 = 10;
+
+/* ---------------- U7 (A14/A15): memory-domain events ---------------- */
+
+/// Values 11–17 are U7's append-only extension of `gn_event_type`
+/// (`docs/programdb/design/t1-ls1-u7-events-bytes-changed-design.md` §4.1).
+/// They follow `ProgramEvent.java:26-32` order so the Java shell can map the
+/// type statically; 1–10 above keep their values and meanings.
+pub const GN_EV_MEM_BLOCK_ADDED: i32 = 11;
+pub const GN_EV_MEM_BLOCK_REMOVED: i32 = 12;
+pub const GN_EV_MEM_BLOCK_CHANGED: i32 = 13;
+/// Reserved by design §4.1: no Java call site fires `MEMORY_BLOCK_MOVED`
+/// (`ProgramEvent.java:29` vs `MemoryMapDB.java:526-528`), so a moved block is
+/// reported as [`GN_EV_MEM_BLOCKS_JOINED`] (the historical wire behaviour).
+/// Nothing produces this value; it exists so the enum stays 1:1 with Java.
+pub const GN_EV_MEM_BLOCK_MOVED: i32 = 14;
+pub const GN_EV_MEM_BLOCK_SPLIT: i32 = 15;
+pub const GN_EV_MEM_BLOCKS_JOINED: i32 = 16;
+pub const GN_EV_MEM_BYTES_CHANGED: i32 = 17;
+
+/// Bits 0–47 of an encoded memory address are the space offset, bits 48–62 the
+/// address space id; bit 63 is never set, so `GN_EVENT_NO_KEY` (`i64::MIN`)
+/// stays distinguishable from every encoded address.
+///
+/// Design §4.3 leaves the encoding to Rust and forbids Java from recomputing
+/// it: `addr1`/`addr2` and the `key` of a memory event carry
+/// `(space << 48) | offset`, and the Java shell only decodes it. A space id
+/// above [`GN_EVENT_ADDR_MAX_SPACE`] or an offset outside the low 48 bits
+/// cannot be encoded and is reported as `GN_EVENT_NO_KEY` (the fact is
+/// unknown to the kernel, never guessed).
+pub const GN_EVENT_ADDR_OFFSET_BITS: u32 = 48;
+pub const GN_EVENT_ADDR_OFFSET_MASK: i64 = (1i64 << GN_EVENT_ADDR_OFFSET_BITS) - 1;
+pub const GN_EVENT_ADDR_MAX_SPACE: i64 = (1i64 << (63 - GN_EVENT_ADDR_OFFSET_BITS)) - 1;
+
+/// Encode `(space_id, offset)` as the single `i64` memory events carry, or
+/// `None` when the pair does not fit the 15/48 split (design §4.3).
+pub fn encode_mem_address(space_id: i64, offset: i64) -> Option<i64> {
+    if !(0..=GN_EVENT_ADDR_MAX_SPACE).contains(&space_id) {
+        return None;
+    }
+    if !(0..=GN_EVENT_ADDR_OFFSET_MASK).contains(&offset) {
+        return None;
+    }
+    Some((space_id << GN_EVENT_ADDR_OFFSET_BITS) | offset)
+}
+
+/// Inverse of [`encode_mem_address`]; `None` for `GN_EVENT_NO_KEY` and for
+/// negative values that no encoder produced.
+pub fn decode_mem_address(address: i64) -> Option<(i64, i64)> {
+    if address < 0 {
+        return None;
+    }
+    Some((
+        address >> GN_EVENT_ADDR_OFFSET_BITS,
+        address & GN_EVENT_ADDR_OFFSET_MASK,
+    ))
+}
+
+/// The full parameters of one memory event (design §4.3), looked up by `seq`.
+///
+/// This never changes `gn_event`: `addr1`/`addr2` carry the addresses the
+/// two-argument Java listeners need (`start`/`end`, `oldStartAddr`/`newStart`)
+/// and the two block ids the `old`/`new` object arguments need. `0` means "not
+/// applicable" for the ids, `GN_EVENT_NO_KEY` for an address.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GnMemEventDetail {
+    /// The `gn_event.seq` this detail belongs to.
+    pub seq: i64,
+    /// Primary address: `start` / `oldStartAddr`.
+    pub addr1: i64,
+    /// Secondary address: `end` / `newBlock.start`; `GN_EVENT_NO_KEY` when the
+    /// event has only one address.
+    pub addr2: i64,
+    /// SPLIT's original block / JOINED's absorbed block; `0` when not applicable.
+    pub block_id_old: i64,
+    /// SPLIT's new block / JOINED's result block; `0` when not applicable.
+    pub block_id_new: i64,
+    pub reserved: [u8; 8],
+}
+
+impl Default for GnMemEventDetail {
+    fn default() -> Self {
+        Self {
+            seq: 0,
+            addr1: GN_EVENT_NO_KEY,
+            addr2: GN_EVENT_NO_KEY,
+            block_id_old: 0,
+            block_id_new: 0,
+            reserved: [0; 8],
+        }
+    }
+}
 
 /// One row-level event (design §1.2, `gn_event` in `ghidra_native_db.h`).
 ///
@@ -88,6 +180,10 @@ impl Default for GnEvent {
 #[derive(Debug)]
 pub struct EventQueue {
     events: VecDeque<GnEvent>,
+    /// U7 detail payloads by `seq`; only events produced by a memory-domain
+    /// production point have one. Dropped with the events on `clear`, so a
+    /// stale `seq` is "no such element" rather than a stale parameter set.
+    details: HashMap<i64, GnMemEventDetail>,
     /// Last `seq` handed out; `0` before the first event.
     next_seq: i64,
     /// Transaction number of the most recent outermost `begin`
@@ -109,6 +205,7 @@ impl EventQueue {
     pub fn new() -> Self {
         Self {
             events: VecDeque::new(),
+            details: HashMap::new(),
             next_seq: 0,
             txn: 0,
             enabled: true,
@@ -122,13 +219,32 @@ impl EventQueue {
     /// The queue has no capacity cap (DA175, Q1): it grows on demand, so no
     /// produced event is ever dropped or overwritten.
     pub fn push(&mut self, kind: i32, table_num: i64, key: i64, len: i32, depth: i32) {
+        self.push_detailed(kind, table_num, key, len, depth, None);
+    }
+
+    /// Append one memory-domain event together with its full parameters
+    /// (design §4.3/§4.4): the `seq` stamped here is copied into `detail.seq`
+    /// so a shell that polled the event can fetch the very same record.
+    ///
+    /// Everything else (visibility, suppression counter, transaction number,
+    /// production-order monotonicity) is exactly [`EventQueue::push`]'s.
+    pub fn push_detailed(
+        &mut self,
+        kind: i32,
+        table_num: i64,
+        key: i64,
+        len: i32,
+        depth: i32,
+        detail: Option<GnMemEventDetail>,
+    ) -> i64 {
         self.next_seq += 1;
+        let seq = self.next_seq;
         let visible = u8::from(self.enabled);
         if !self.enabled {
             self.suppressed += 1;
         }
         self.events.push_back(GnEvent {
-            seq: self.next_seq,
+            seq,
             kind,
             len,
             table_num,
@@ -138,6 +254,18 @@ impl EventQueue {
             visible,
             reserved: [0; 3],
         });
+        if let Some(mut detail) = detail {
+            detail.seq = seq;
+            self.details.insert(seq, detail);
+        }
+        seq
+    }
+
+    /// The detail of one queued event, by `seq`; read-only and does not
+    /// consume the queue (design §4.3). `None` when the sequence was never
+    /// produced, its event was cleared, or the event carries no detail.
+    pub fn detail(&self, seq: i64) -> Option<GnMemEventDetail> {
+        self.details.get(&seq).copied()
     }
 
     /// Open a new transaction number for the outermost `begin`.
@@ -185,6 +313,9 @@ impl EventQueue {
     /// Empty the queue. `seq`, the transaction number and the counters stand.
     pub fn clear(&mut self) {
         self.events.clear();
+        // A detail without its event would be a parameter set nothing can
+        // dispatch; design §4.3 makes a cleared sequence "no such element".
+        self.details.clear();
     }
 
     /// Switch dispatch on or off; returns `true` when this was a `0 → 1`
@@ -334,6 +465,124 @@ mod tests {
             remaining.last().map(|e| e.key),
             Some(total - 1),
             "no event is dropped or overwritten at any depth"
+        );
+    }
+
+    /// U7 design §4.1: the enum keeps 1–10 and appends 11–17 in
+    /// `ProgramEvent.java:26-32` order.
+    #[test]
+    fn memory_event_types_append_to_the_enum() {
+        assert_eq!(
+            [
+                GN_EV_GET_KEY,
+                GN_EV_PUT,
+                GN_EV_DELETE,
+                GN_EV_PUT_FIELDKEY,
+                GN_EV_DELETE_FIELDKEY,
+                GN_EV_TXN_BEGIN,
+                GN_EV_TXN_END,
+                GN_EV_ROLLBACK,
+                GN_EV_RESTORED,
+                GN_EV_REBUILD,
+            ],
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        );
+        assert_eq!(
+            [
+                GN_EV_MEM_BLOCK_ADDED,
+                GN_EV_MEM_BLOCK_REMOVED,
+                GN_EV_MEM_BLOCK_CHANGED,
+                GN_EV_MEM_BLOCK_MOVED,
+                GN_EV_MEM_BLOCK_SPLIT,
+                GN_EV_MEM_BLOCKS_JOINED,
+                GN_EV_MEM_BYTES_CHANGED,
+            ],
+            [11, 12, 13, 14, 15, 16, 17]
+        );
+    }
+
+    /// U7 design §4.3: the detail struct is the C ABI — 48 bytes, align 8,
+    /// every column at the offset the header documents.
+    #[test]
+    fn detail_layout_matches_the_header() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnMemEventDetail>(), 48);
+        assert_eq!(align_of::<GnMemEventDetail>(), 8);
+        assert_eq!(offset_of!(GnMemEventDetail, seq), 0);
+        assert_eq!(offset_of!(GnMemEventDetail, addr1), 8);
+        assert_eq!(offset_of!(GnMemEventDetail, addr2), 16);
+        assert_eq!(offset_of!(GnMemEventDetail, block_id_old), 24);
+        assert_eq!(offset_of!(GnMemEventDetail, block_id_new), 32);
+        assert_eq!(offset_of!(GnMemEventDetail, reserved), 40);
+        let detail = GnMemEventDetail::default();
+        assert_eq!(detail.addr1, GN_EVENT_NO_KEY);
+        assert_eq!(detail.addr2, GN_EVENT_NO_KEY);
+        assert_eq!(detail.reserved, [0; 8]);
+    }
+
+    /// U7 design §4.3/§7: the address encoding is Rust-owned and pinned by
+    /// goldens; Java only decodes it.
+    #[test]
+    fn memory_address_encoding_golden() {
+        assert_eq!(encode_mem_address(0, 0), Some(0));
+        assert_eq!(encode_mem_address(3, 0x1005), Some(0x0003_0000_0000_1005));
+        assert_eq!(decode_mem_address(0x0003_0000_0000_1005), Some((3, 0x1005)));
+        assert_eq!(
+            encode_mem_address(GN_EVENT_ADDR_MAX_SPACE, GN_EVENT_ADDR_OFFSET_MASK),
+            Some(i64::MAX)
+        );
+        assert_eq!(
+            decode_mem_address(i64::MAX),
+            Some((GN_EVENT_ADDR_MAX_SPACE, GN_EVENT_ADDR_OFFSET_MASK))
+        );
+        assert_eq!(
+            encode_mem_address(4, -1),
+            None,
+            "negative offsets do not fit"
+        );
+        assert_eq!(
+            encode_mem_address(GN_EVENT_ADDR_MAX_SPACE + 1, 0),
+            None,
+            "a space beyond 15 bits is not encoded"
+        );
+        assert_eq!(encode_mem_address(1, GN_EVENT_ADDR_OFFSET_MASK + 1), None);
+        assert_eq!(decode_mem_address(GN_EVENT_NO_KEY), None);
+        assert_eq!(decode_mem_address(i64::MIN), None);
+    }
+
+    /// U7: the detail is keyed by the `seq` stamped at production, survives
+    /// polling (only `clear` drops it) and does not change the event.
+    #[test]
+    fn detail_is_keyed_by_the_produced_sequence() {
+        let mut queue = EventQueue::new();
+        queue.push(GN_EV_PUT, 1, 4, 6, 0);
+        let detail = GnMemEventDetail {
+            addr1: 0x0003_0000_0000_1005,
+            addr2: 0x0003_0000_0000_100a,
+            ..GnMemEventDetail::default()
+        };
+        let seq = queue.push_detailed(GN_EV_MEM_BYTES_CHANGED, 0, 9, 6, 0, Some(detail));
+        assert_eq!(seq, 2, "the sequence is the queue's, not a second counter");
+        assert_eq!(queue.detail(seq).map(|d| d.seq), Some(seq));
+        assert_eq!(queue.detail(1), None, "a plain event carries no detail");
+
+        let polled = queue.poll(8, false);
+        assert_eq!(polled[1].kind, GN_EV_MEM_BYTES_CHANGED);
+        assert_eq!(
+            queue.detail(seq).map(|d| (d.addr1, d.addr2)),
+            Some((0x0003_0000_0000_1005, 0x0003_0000_0000_100a)),
+            "polling does not consume the detail"
+        );
+        queue.clear();
+        assert_eq!(
+            queue.detail(seq),
+            None,
+            "clear drops the detail with the event"
+        );
+        assert_eq!(
+            queue.push_detailed(GN_EV_MEM_BYTES_CHANGED, 0, 9, 6, 0, Some(detail)),
+            3,
+            "clear does not reset the sequence"
         );
     }
 }

@@ -46,6 +46,7 @@ public class AddressIndexPrimaryKeyIteratorTest extends AbstractGhidraHeadedInte
 
 	@Before
 	public void setUp() throws Exception {
+		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(true);
 		TestEnv env = new TestEnv();
 		LanguageService ls = getLanguageService();
 		Language language = ls.getDefaultLanguage(TestProcessorConstants.PROCESSOR_SPARC);
@@ -97,6 +98,7 @@ public class AddressIndexPrimaryKeyIteratorTest extends AbstractGhidraHeadedInte
 
 	@After
 	public void tearDown() throws Exception {
+		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(false);
 		program.endTransaction(transactionID, true);
 		program.release(this);
 	}
