@@ -3544,7 +3544,7 @@ Address TypeSpacebase::getAddress(uintb off,int4 sz,const Address &point) const
 {
   uintb fullEncoding;
   // Currently a constant off of a global spacebase must be a full pointer encoding
-  if (scopeId == 0)
+  if (scopeId == 0 || getMap()->isGlobal())
     sz = -1;	// Set size to -1 to guarantee that full encoding recovery isn't launched
   return glb->resolveConstant(spaceid,off,sz,point,fullEncoding);
 }
