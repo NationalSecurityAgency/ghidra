@@ -143,13 +143,14 @@ class DataTypeComparePanel extends JPanel {
 		DataTypePath path1 = dataType1 != null ? dataType1.getDataTypePath() : null;
 		DataTypePath path2 = dataType2 != null ? dataType2.getDataTypePath() : null;
 
-		CategoryPath catPath1 = path1.getCategoryPath();
-		CategoryPath catPath2 = path2.getCategoryPath();
-		leftNameLabel.setText(localName + ':' + catPath1.getPath());
-		rightNameLabel.setText(sourceName + ':' + catPath2.getPath());
+		// Either data type may be null (e.g., a type that was removed from the source archive)
+		CategoryPath catPath1 = path1 != null ? path1.getCategoryPath() : null;
+		CategoryPath catPath2 = path2 != null ? path2.getCategoryPath() : null;
+		leftNameLabel.setText(localName + ':' + (catPath1 != null ? catPath1.getPath() : ""));
+		rightNameLabel.setText(sourceName + ':' + (catPath2 != null ? catPath2.getPath() : ""));
 
-		leftDescriptionLabel.setText(path1.getDataTypeName());
-		rightDescriptionLabel.setText(path2.getDataTypeName());
+		leftDescriptionLabel.setText(path1 != null ? path1.getDataTypeName() : "");
+		rightDescriptionLabel.setText(path2 != null ? path2.getDataTypeName() : "");
 
 		HTMLDataTypeRepresentation representation1 = ToolTipUtils.getHTMLRepresentation(dataType1);
 		HTMLDataTypeRepresentation representation2 = ToolTipUtils.getHTMLRepresentation(dataType2);
