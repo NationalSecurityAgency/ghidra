@@ -1367,7 +1367,7 @@ void Funcdata::opCollapseIndirectsForCopy(PcodeOp *copyOp)
 	  int4 byteOff = (vn2->getSpace()->isBigEndian()) ? vn2->getSize() - bytesBefore : 0;
 	  PcodeOp *subBefore = newOp(2,op->getAddr());
 	  opSetOpcode(subBefore,CPUI_SUBPIECE);
-	  frontVn = newVarnodeOut(bytesAfter,vn2->getAddr(),subBefore);
+	  frontVn = newVarnodeOut(bytesBefore,vn2->getAddr(),subBefore);
 	  opSetInput(subBefore,invn,0);
 	  opSetInput(subBefore,newConstant(4,byteOff),1);
 	  opInsertAfter(subBefore, insertPoint);
