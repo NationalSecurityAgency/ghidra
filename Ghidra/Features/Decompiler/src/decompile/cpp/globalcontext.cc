@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -371,6 +371,8 @@ void ContextInternal::registerVariable(const string &nm,int4 sbit,int4 ebit)
   if (!database.empty())
     throw LowlevelError("Cannot register new context variables after database is initialized");
 
+  if (sbit < 0 || ebit < sbit)
+    throw LowlevelError("Bad bit range for context variable: "+nm);
   ContextBitRange bitrange(sbit,ebit);
   int4 sz = sbit/(8*sizeof(uintm)) + 1;
   if ((ebit/(8*sizeof(uintm)) + 1) != sz)

@@ -513,6 +513,23 @@ PatternExpression *PatternExpression::decodeExpression(Decoder &decoder,Translat
   return res;
 }
 
+/// \brief Decode a pattern expression that must be a PatternValue
+///
+/// \param decoder is the stream decoder
+/// \param trans is the translator
+/// \return the decoded PatternValue
+PatternValue *PatternExpression::decodeValue(Decoder &decoder,Translate *trans)
+
+{
+  PatternExpression *exp = decodeExpression(decoder,trans);
+  PatternValue *res = dynamic_cast<PatternValue *>(exp);
+  if (res == (PatternValue *)0) {
+    release(exp);
+    throw DecoderError("Expecting a pattern value expression");
+  }
+  return res;
+}
+
 static intb getInstructionBytes(ParserWalker &walker,int4 bytestart,int4 byteend,bool bigendian)
 
 {				// Build a intb from the instruction bytes
@@ -830,10 +847,14 @@ void OperandValue::decode(Decoder &decoder,Translate *trans)
   uintm ctid = decoder.readUnsignedInteger(sla::ATTRIB_CT);
   SleighBase *sleigh = (SleighBase *)trans;
   SubtableSymbol *tab = dynamic_cast<SubtableSymbol *>(sleigh->findSymbol(tabid));
+  if (tab == (SubtableSymbol *)0)
+    throw DecoderError("Operand expression table must be a subtable symbol");
   if (ctid >= tab->getNumConstructors()) {
     throw DecoderError("Invalid constructor id");
   }
   ct = tab->getConstructor(ctid);
+  if (index < 0 || index >= ct->getNumOperands())
+    throw DecoderError("Operand expression index does not refer to an operand");
   decoder.closeElement(el);
 }
 

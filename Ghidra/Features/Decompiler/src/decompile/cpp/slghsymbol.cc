@@ -174,7 +174,7 @@ void SymbolTable::decode(Decoder &decoder,SleighBase *trans)
   int4 el = decoder.openElement(sla::ELEM_SYMBOL_TABLE);
   int8 tableSize = decoder.readSignedInteger(sla::ATTRIB_SCOPESIZE);
   int8 symbolSize = decoder.readSignedInteger(sla::ATTRIB_SYMBOLSIZE);
-  if (tableSize < 0 || symbolSize < 0)
+  if (tableSize <= 0 || symbolSize < 0)
     throw SleighError("Bad symbol table size");
   if (tableSize > MAX_TABLES)
     throw SleighError("Maximum scopes exceeded");
@@ -208,16 +208,30 @@ void SymbolTable::decode(Decoder &decoder,SleighBase *trans)
   for(int4 i=0;i<symbollist.size();++i)
     decodeSymbolHeader(decoder);
 				// Now decode the symbol content
+  vector<bool> decoded(symbollist.size(),false);
   while(decoder.peekElement() != 0) {
     decoder.openElement();
     uintm id = decoder.readUnsignedInteger(sla::ATTRIB_ID);
     SleighSymbol *sym;
     sym = findSymbol(id);
+    if (decoded[id])
+      throw DecoderError("Symbol content decoded more than once");
+    decoded[id] = true;
     sym->decode(decoder,trans);
     // Tag closed by decode method
     // decoder.closeElement(subel);
   }
   decoder.closeElement(el);
+				// Verify operand indices, now that all symbols are decoded
+  for(int4 i=0;i<symbollist.size();++i) {
+    if (!decoded[i])			// Every symbol must have its content filled in
+      throw DecoderError("Missing content for symbol: " + symbollist[i]->getName());
+    if (symbollist[i]->getType() != SleighSymbol::subtable_symbol)
+      continue;
+    SubtableSymbol *sub = (SubtableSymbol *)symbollist[i];
+    for(int4 j=0;j<sub->getNumConstructors();++j)
+      sub->getConstructor(j)->checkIndices();
+  }
 }
 
 void SymbolTable::decodeSymbolHeader(Decoder &decoder)
@@ -544,7 +558,7 @@ void ValueSymbol::decode(Decoder &decoder,SleighBase *trans)
   if (patval)
     throw DecoderError("Already decoded symbol");
 
-  patval = (PatternValue *) PatternExpression::decodeExpression(decoder,trans);
+  patval = PatternExpression::decodeValue(decoder,trans);
   patval->layClaim();
   decoder.closeElement(sla::ELEM_VALUE_SYM.getId());
 }
@@ -628,7 +642,7 @@ void ValueMapSymbol::decode(Decoder &decoder,SleighBase *trans)
   if (patval)
     throw DecoderError("Already decoded symbol");
 
-  patval = (PatternValue *) PatternExpression::decodeExpression(decoder,trans);
+  patval = PatternExpression::decodeValue(decoder,trans);
   patval->layClaim();
   while(decoder.peekElement() != 0) {
     uint4 subel = decoder.openElement();
@@ -710,7 +724,7 @@ void NameSymbol::decode(Decoder &decoder,SleighBase *trans)
   if (patval)
     throw DecoderError("Already decoded symbol");
 
-  patval = (PatternValue *) PatternExpression::decodeExpression(decoder,trans);
+  patval = PatternExpression::decodeValue(decoder,trans);
   patval->layClaim();
   while(decoder.peekElement() != 0) {
     uint4 subel = decoder.openElement();
@@ -826,7 +840,9 @@ void ContextSymbol::decode(Decoder &decoder,SleighBase *trans)
   while(attrib != 0) {
     if (attrib == sla::ATTRIB_VARNODE) {
       uintm id = decoder.readUnsignedInteger();
-      vn = (VarnodeSymbol *)trans->findSymbol(id);
+      vn = dynamic_cast<VarnodeSymbol *>(trans->findSymbol(id));
+      if (vn == (VarnodeSymbol *)0)
+	throw DecoderError("Context symbol must reference a varnode symbol");
     }
     else if (attrib == sla::ATTRIB_LOW) {
       low = decoder.readSignedInteger();
@@ -848,7 +864,7 @@ void ContextSymbol::decode(Decoder &decoder,SleighBase *trans)
   if (patval)
     throw DecoderError("Already decoded symbol");
 
-  patval = (PatternValue *) PatternExpression::decodeExpression(decoder,trans);
+  patval = PatternExpression::decodeValue(decoder,trans);
   patval->layClaim();
   decoder.closeElement(sla::ELEM_CONTEXT_SYM.getId());
 }
@@ -955,13 +971,16 @@ void VarnodeListSymbol::decode(Decoder &decoder,SleighBase *trans)
   if (patval)
     throw DecoderError("Already decoded symbol");
 
-  patval = (PatternValue *) PatternExpression::decodeExpression(decoder,trans);
+  patval = PatternExpression::decodeValue(decoder,trans);
   patval->layClaim();
   while(decoder.peekElement() != 0) {
     uint4 subel = decoder.openElement();
     if (subel == sla::ELEM_VAR) {
       uintm id = decoder.readUnsignedInteger(sla::ATTRIB_ID);
-      varnode_table.push_back( (VarnodeSymbol *)trans->findSymbol(id) );
+      VarnodeSymbol *vsym = dynamic_cast<VarnodeSymbol *>(trans->findSymbol(id));
+      if (vsym == (VarnodeSymbol *)0)
+	throw DecoderError("Varnode list entry must be a varnode symbol");
+      varnode_table.push_back(vsym);
     }
     else
       varnode_table.push_back( (VarnodeSymbol *)0 );
@@ -1118,14 +1137,21 @@ void OperandSymbol::decode(Decoder &decoder,SleighBase *trans)
       minimumlength = decoder.readSignedInteger();
     else if (attrib == sla::ATTRIB_SUBSYM) {
       uintm id = decoder.readUnsignedInteger();
-      triple = (TripleSymbol *)trans->findSymbol(id);
+      triple = dynamic_cast<TripleSymbol *>(trans->findSymbol(id));
+      if (triple == (TripleSymbol *)0)
+	throw DecoderError("Operand subsymbol must be a triple symbol");
     }
     else if (attrib == sla::ATTRIB_CODE) {
       if (decoder.readBool())
 	flags |= code_address;
     }
   }
-  localexp = (OperandValue *)PatternExpression::decodeExpression(decoder,trans);
+  PatternExpression *exp = PatternExpression::decodeExpression(decoder,trans);
+  localexp = dynamic_cast<OperandValue *>(exp);
+  if (localexp == (OperandValue *)0) {
+    PatternExpression::release(exp);
+    throw DecoderError("Operand symbol must have an operand expression");
+  }
   localexp->layClaim();
   if (decoder.peekElement() != 0) {
     defexp = PatternExpression::decodeExpression(decoder,trans);
@@ -1659,12 +1685,63 @@ void Constructor::encode(Encoder &encoder) const
   encoder.closeElement(sla::ELEM_CONSTRUCTOR);
 }
 
+/// \brief Verify that every operand index used by \b this refers to an operand
+///
+/// This must be called after the whole symbol table is decoded, as operand symbols may be
+/// decoded after the constructors that reference them.  An exception is thrown if:
+///   - an operand's index does not match its position, or the operand was never decoded
+///   - an operand's offset is relative to an operand that is not parsed before it
+///   - an operand is defined by another operand
+///   - a print piece, context commit, handle or BUILD directive refers to a non-existent operand
+void Constructor::checkIndices(void) const
+
+{
+  int4 numops = operands.size();
+  for(int4 i=0;i<numops;++i) {
+    OperandSymbol *sym = operands[i];
+    if (sym->getIndex() != i || sym->getPatternExpression() == (PatternExpression *)0)
+      throw DecoderError("Operand index does not match its position in constructor");
+    int4 base = sym->getOffsetBase();
+    if (base < -1 || base >= i)
+      throw DecoderError("Bad operand offset base");
+    TripleSymbol *triple = sym->getDefiningSymbol();
+    if (triple != (TripleSymbol *)0 && triple->getType() == SleighSymbol::operand_symbol)
+      throw DecoderError("Operand cannot be defined by another operand");
+  }
+  for(int4 i=0;i<printpiece.size();++i) {
+    if (printpiece[i].empty() || printpiece[i][0] != '\n')
+      continue;
+    int4 index = printpiece[i][1]-'A';
+    if (index < 0 || index >= numops)
+      throw DecoderError("Print piece does not refer to an operand");
+  }
+  for(int4 i=0;i<context.size();++i) {
+    ContextCommit *commit = dynamic_cast<ContextCommit *>(context[i]);
+    if (commit == (ContextCommit *)0)
+      continue;
+    TripleSymbol *sym = commit->getSymbol();
+    if (sym->getType() != SleighSymbol::operand_symbol)
+      continue;
+    int4 index = ((OperandSymbol *)sym)->getIndex();
+    if (index < 0 || index >= numops || operands[index] != sym)
+      throw DecoderError("Context commit operand is not an operand of its constructor");
+  }
+  if (templ != (ConstructTpl *)0)
+    templ->checkHandleIndex(numops);
+  for(int4 i=0;i<namedtempl.size();++i) {
+    if (namedtempl[i] != (ConstructTpl *)0)
+      namedtempl[i]->checkHandleIndex(numops);
+  }
+}
+
 void Constructor::decode(Decoder &decoder,SleighBase *trans)
 
 {
   uint4 el = decoder.openElement(sla::ELEM_CONSTRUCTOR);
   uintm id = decoder.readUnsignedInteger(sla::ATTRIB_PARENT);
-  parent = (SubtableSymbol *)trans->findSymbol(id);
+  parent = dynamic_cast<SubtableSymbol *>(trans->findSymbol(id));
+  if (parent == (SubtableSymbol *)0)
+    throw DecoderError("Constructor parent must be a subtable symbol");
   firstwhitespace = decoder.readSignedInteger(sla::ATTRIB_FIRST);
   minimumlength = decoder.readSignedInteger(sla::ATTRIB_LENGTH);
   src_index = decoder.readSignedInteger(sla::ATTRIB_SOURCE);
@@ -1674,7 +1751,9 @@ void Constructor::decode(Decoder &decoder,SleighBase *trans)
     if (subel == sla::ELEM_OPER) {
       decoder.openElement();
       uintm id = decoder.readUnsignedInteger(sla::ATTRIB_ID);
-      OperandSymbol *sym = (OperandSymbol *)trans->findSymbol(id);
+      OperandSymbol *sym = dynamic_cast<OperandSymbol *>(trans->findSymbol(id));
+      if (sym == (OperandSymbol *)0)
+	throw DecoderError("Constructor operand must be an operand symbol");
       operands.push_back(sym);
       decoder.closeElement(subel);
     }
@@ -1710,11 +1789,11 @@ void Constructor::decode(Decoder &decoder,SleighBase *trans)
 	templ = cur.release();
       }
       else {
-	while(namedtempl.size() <= sectionid)
-	  namedtempl.push_back((ConstructTpl *)0);
-	if (namedtempl[sectionid] != (ConstructTpl *)0)
-	  throw LowlevelError("Duplicate named section");
-	namedtempl[sectionid] = cur.release();
+	// Named sections are encoded in increasing order, possibly skipping empty sections
+	if (sectionid < namedtempl.size() || sectionid >= trans->getNumSections())
+	  throw DecoderError("Named section is out of order or out of range");
+	namedtempl.resize(sectionid,(ConstructTpl *)0);	// Fill any skipped sections
+	namedtempl.push_back(cur.release());
       }
     }
     subel = decoder.peekElement();
@@ -1951,7 +2030,9 @@ void SubtableSymbol::decode(Decoder &decoder,SleighBase *trans)
 
 {
   int4 numct = decoder.readSignedInteger(sla::ATTRIB_NUMCT);
-  construct.reserve(numct);
+  if (numct < 0)
+    throw DecoderError("Bad constructor count for subtable: " + getName());
+  construct.reserve(numct < 16384 ? numct : 16384);
   uint4 subel = decoder.peekElement();
   while(subel != 0) {
     if (subel == sla::ELEM_CONSTRUCTOR) {
@@ -1960,11 +2041,19 @@ void SubtableSymbol::decode(Decoder &decoder,SleighBase *trans)
       ct->decode(decoder,trans);
     }
     else if (subel == sla::ELEM_DECISION) {
+      if (decisiontree != (DecisionNode *)0)
+	throw DecoderError("Duplicate decision tree");
       decisiontree = new DecisionNode();
       decisiontree->decode(decoder,(DecisionNode *)0,this);
     }
+    else
+      throw DecoderError("Unexpected element in subtable: " + getName());
     subel = decoder.peekElement();
   }
+  if (decisiontree == (DecisionNode *)0)
+    throw DecoderError("Missing decision tree for subtable: " + getName());
+  if (construct.size() != numct)
+    throw DecoderError("Bad constructor count for subtable: " + getName());
   pattern = (TokenPattern *)0;
   beingbuilt = false;
   errors = 0;
@@ -2412,6 +2501,12 @@ void DecisionNode::decode(Decoder &decoder,DecisionNode *par,SubtableSymbol *sub
     subel = decoder.peekElement();
   }
   decoder.closeElement(el);
+  if (bitsize < 0 || bitsize >= 8*sizeof(uintm) || startbit < 0)
+    throw DecoderError("Bad decision node bit range");
+  if (bitsize > 8*sizeof(uintm) - (startbit % 8))	// Bit field must fit in one uintm (see getInstructionBits)
+    throw DecoderError("Decision node bit field spans too many bytes");
+  if (bitsize > 0 && children.size() != ((size_t)1 << bitsize))
+    throw DecoderError("Decision node child count does not match bit size");
 }
 
 static void calc_maskword(int4 sbit,int4 ebit,int4 &num,int4 &shift,uintm &mask)
@@ -2528,7 +2623,9 @@ void ContextCommit::decode(Decoder &decoder,SleighBase *trans)
 {
   uint4 el = decoder.openElement(sla::ELEM_COMMIT);
   uintm id = decoder.readUnsignedInteger(sla::ATTRIB_ID);
-  sym = (TripleSymbol *)trans->findSymbol(id);
+  sym = dynamic_cast<TripleSymbol *>(trans->findSymbol(id));
+  if (sym == (TripleSymbol *)0)
+    throw DecoderError("Context commit must reference a triple symbol");
   num = decoder.readSignedInteger(sla::ATTRIB_NUMBER);
   mask = decoder.readUnsignedInteger(sla::ATTRIB_MASK);
   flow = decoder.readBool(sla::ATTRIB_FLOW);

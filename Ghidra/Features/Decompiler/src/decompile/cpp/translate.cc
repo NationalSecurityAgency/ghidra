@@ -411,6 +411,8 @@ void AddrSpaceManager::insertSpace(AddrSpace *spc)
     break;
   }
 
+  if (spc->index < 0)
+    throw LowlevelError("Space " + spc->getName() + " was assigned a negative index");
   if (baselist.size() <= spc->index)
     baselist.resize(spc->index+1, (AddrSpace *)0);
 

@@ -330,6 +330,17 @@ void ConstTpl::changeHandleIndex(const vector<int4> &handmap)
     value.handle_index = handmap[value.handle_index];
 }
 
+/// An exception is thrown if \b this is a \b handle whose index does not refer to an operand
+/// \param numOperands is the number of operands of the Constructor owning \b this
+void ConstTpl::checkHandleIndex(int4 numOperands) const
+
+{
+  if (type != handle)
+    return;
+  if (value.handle_index < 0 || value.handle_index >= numOperands)
+    throw DecoderError("Handle index does not refer to an operand");
+}
+
 /// \param encoder is the output stream
 void ConstTpl::encode(Encoder &encoder) const
 
@@ -546,6 +557,15 @@ void VarnodeTpl::changeHandleIndex(const vector<int4> &handmap)
   size.changeHandleIndex(handmap);
 }
 
+/// \param numOperands is the number of operands of the Constructor owning \b this
+void VarnodeTpl::checkHandleIndex(int4 numOperands) const
+
+{
+  space.checkHandleIndex(numOperands);
+  offset.checkHandleIndex(numOperands);
+  size.checkHandleIndex(numOperands);
+}
+
 /// The offset piece must be \b v_offset_plus, indicating \b this is truncated.
 /// Compute the final form of the truncation given the final size and endianness.
 /// Also check that the truncation is in bounds for the given final size.
@@ -697,6 +717,19 @@ void HandleTpl::changeHandleIndex(const vector<int4> &handmap)
   temp_offset.changeHandleIndex(handmap);
 }
 
+/// \param numOperands is the number of operands of the Constructor owning \b this
+void HandleTpl::checkHandleIndex(int4 numOperands) const
+
+{
+  space.checkHandleIndex(numOperands);
+  size.checkHandleIndex(numOperands);
+  ptrspace.checkHandleIndex(numOperands);
+  ptroffset.checkHandleIndex(numOperands);
+  ptrsize.checkHandleIndex(numOperands);
+  temp_space.checkHandleIndex(numOperands);
+  temp_offset.checkHandleIndex(numOperands);
+}
+
 /// \param encoder is the output stream
 void HandleTpl::encode(Encoder &encoder) const
 
@@ -772,6 +805,32 @@ void OpTpl::changeHandleIndex(const vector<int4> &handmap)
 
   for(iter=input.begin();iter!=input.end();++iter)
     (*iter)->changeHandleIndex(handmap);
+}
+
+/// For a BUILD directive, the first input must hold the index of an operand.
+/// For any other operation, all handle indices must refer to operands.
+/// \param numOperands is the number of operands of the Constructor owning \b this
+void OpTpl::checkHandleIndex(int4 numOperands,uint4 numLabels) const
+
+{
+  if (opc == BUILD) {		// OpTpl::decode guarantees an input
+    const ConstTpl &index(input[0]->getOffset());
+    if (index.getType() != ConstTpl::real || index.getReal() >= (uintb)numOperands)
+      throw DecoderError("BUILD directive does not refer to an operand");
+    return;
+  }
+  if (opc == LABELBUILD) {
+    const ConstTpl &index(input[0]->getOffset());
+    if (index.getType() != ConstTpl::real || index.getReal() >= numLabels)
+      throw DecoderError("Bad LABEL directive");
+    return;
+  }
+  if (output != (VarnodeTpl *)0)
+    output->checkHandleIndex(numOperands);
+  vector<VarnodeTpl *>::const_iterator iter;
+
+  for(iter=input.begin();iter!=input.end();++iter)
+    (*iter)->checkHandleIndex(numOperands);
 }
 
 /// \param encoder is the output stream
@@ -926,6 +985,19 @@ void ConstructTpl::changeHandleIndex(const vector<int4> &handmap)
     result->changeHandleIndex(handmap);
 }
 
+/// An exception is thrown if any handle or BUILD index does not refer to an operand
+/// \param numOperands is the number of operands of the Constructor owning \b this
+void ConstructTpl::checkHandleIndex(int4 numOperands) const
+
+{
+  vector<OpTpl *>::const_iterator iter;
+
+  for(iter=vec.begin();iter!=vec.end();++iter)
+    (*iter)->checkHandleIndex(numOperands,numlabels);
+  if (result != (HandleTpl *)0)
+    result->checkHandleIndex(numOperands);
+}
+
 /// For use with optimization routines.
 /// \param vn is the new input
 /// \param index is the position of the operation within the sequence
@@ -1003,6 +1075,7 @@ int4 ConstructTpl::decode(Decoder &decoder)
 {
   uint4 el = decoder.openElement(sla::ELEM_CONSTRUCT_TPL);
   int4 sectionid = -1;
+  int4 labelCount = 0;
   uint4 attrib = decoder.getNextAttributeId();
   while(attrib != 0) {
     if (attrib == sla::ATTRIB_DELAY) {
@@ -1030,7 +1103,21 @@ int4 ConstructTpl::decode(Decoder &decoder)
     OpTpl *op = new OpTpl();
     vec.push_back(op);
     op->decode(decoder);
+	// Validate a directive
+    OpCode opc = op->getOpcode();
+
+    if (opc == BUILD && op->numInput() < 1)
+      throw DecoderError("Directive is missing its input");
+    if (opc == LABELBUILD) {
+      if (op->numInput() < 1)
+	throw DecoderError("Directive is missing its input");
+      labelCount += 1;
+    }
+    if (opc == CROSSBUILD && op->numInput() < 2)
+      throw DecoderError("CROSSBUILD directive is missing its inputs");
   }
+  if (labelCount != numlabels)
+    throw DecoderError("Bad LABEL directive count");
   decoder.closeElement(el);
   return sectionid;
 }
