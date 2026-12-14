@@ -1287,6 +1287,7 @@ mod variable_leaf {
                 root_image: None,
                 max_key: i64::MIN,
                 master: None,
+                stored_schema_version: None,
             }
         }
 
@@ -4291,6 +4292,7 @@ mod p1_image_store {
             root_image: None,
             max_key: i64::MIN,
             master: None,
+            stored_schema_version: None,
         }
     }
 
@@ -4719,6 +4721,7 @@ mod p1_image_store {
             root_image: None,
             max_key: i64::MIN,
             master: None,
+            stored_schema_version: None,
         };
 
         assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
@@ -4827,6 +4830,7 @@ mod p5_window_read {
             root_image: None,
             max_key: i64::MIN,
             master: None,
+            stored_schema_version: None,
         }
     }
 

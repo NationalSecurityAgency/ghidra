@@ -1920,6 +1920,12 @@ pub extern "C" fn gn_table_alloc_key(table: u64, out_key: *mut i64) -> i32 {
 /// A missing master record, a non-negative-`master_root` violation or a
 /// field-key table reports `GN_E_ILLEGAL_ARG`; rebinding is allowed and simply
 /// reloads the column.
+///
+/// G5 (A09, DA175): the record's schema version (column 1) is loaded and kept as
+/// the stored value, reported by `gn_table_schema_version`. Binding never
+/// compares it with the `schema_version` passed to `gn_table_open` and never
+/// rewrites the record; the comparison and any upgrade decision stay with the
+/// adapter/shell (`data/CompositeDBAdapterV1.java:58-68`, `OpenMode.UPGRADE`).
 #[no_mangle]
 pub extern "C" fn gn_table_bind_master(table: u64, master_root: i32, table_num: i64) -> i32 {
     ffi_body!({
@@ -1928,6 +1934,36 @@ pub extern "C" fn gn_table_bind_master(table: u64, master_root: i32, table_num: 
         }
         match table::bind_master(table, master_root, table_num) {
             Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
+/// Report the schema version stored in the bound master record's column 1 (G5,
+/// A09, DA175).
+///
+/// This is a read-only value export: the kernel only reports what the record
+/// holds. Comparing it with the adapter's version and deciding whether the data
+/// is upgradable stays with the shell (`data/CompositeDBAdapterV1.java:58-68`),
+/// so nothing here can fail a bind or rewrite the record. A table that has not
+/// been bound to a master record reports `GN_E_ILLEGAL_STATE`, a NULL out
+/// pointer is `GN_E_ILLEGAL_ARG`.
+#[no_mangle]
+pub extern "C" fn gn_table_schema_version(table: u64, out_version: *mut i32) -> i32 {
+    ffi_body!({
+        let out_version = match require_out(out_version) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe { *out_version = 0 };
+        match table::schema_version(table) {
+            Ok(version) => {
+                unsafe { *out_version = version };
+                GN_OK
+            }
             Err(code) => code,
         }
     })

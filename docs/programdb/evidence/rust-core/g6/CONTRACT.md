@@ -1,8 +1,8 @@
 # G6 事件生产 + 引擎自证（A13 + A12）— 单元完成记录
 
-日期：2026-12-14　裁决：DA174（设计稿 `docs/programdb/design/g6-event-design.md`）　状态：**已落地并转绿**
+日期：2026-12-14　裁决：DA174（设计稿 `docs/programdb/design/g6-event-design.md`）　状态：**已落地并转绿（DA175 收口：队列按需扩容，不丢事件）**
 
-> **待改（2026-12-14，DA175）**：`EventQueue` 上限 `EVENT_QUEUE_CAP = 65_536` 溢出丢最旧并累加 `dropped`，与 DA175 `Q1` 补句「事件队列不得丢事件，溢出须显式失败或扩容」不一致；按后续片单改为显式失败或扩容（`dropped` 只作诊断）。
+> **修订（2026-12-14，DA175 收口）**：按 DA175 `Q1` 补句「事件队列不得丢事件，溢出须显式失败或扩容」，本单元选择**扩容**路径——删除 `EVENT_QUEUE_CAP`、`dropped` 计数与丢最旧分支，`VecDeque` 按需增长；`push` 永远保留事件，`seq` 不受影响。无 ABI/导出变化。证据见 `docs/programdb/evidence/rust-core/da175/`。
 
 ## 搬运了什么
 
@@ -12,7 +12,7 @@
   - `GN_EV_GET_KEY=1 … GN_EV_REBUILD=10` 十个事件类型（`GN_EV_REBUILD` 为预留，当前不产生）；
   - `GnEvent`：48 字节 / align 8，字段顺序 `seq, kind, len, table_num, key, txn, depth, visible, reserved[3]`；
     Rust 侧字段名 `kind` 对应 C 头 `type`（`type` 是 Rust 关键字）；
-  - `EventQueue`：`VecDeque` + 上限 `EVENT_QUEUE_CAP = 65_536`（溢出丢最旧并累加 `dropped`），
+  - `EventQueue`：`VecDeque`，按需扩容、不丢事件（DA175），
     `seq` 单调不减、`clear` 不重置；`txn` 在 `TXN_BEGIN` 时自增；`enabled` 门控 + 累计 `suppressed`；
   - `emit(bm, kind, table_num, key, len)`：把事件交给 `Bm::record_event`。
 - `native/ghidra-native/src/db/bmgr.rs`：`Bm` 新增 `pub(crate) events: EventQueue`，并提供
@@ -52,7 +52,7 @@
 - **master 高水位重写 / 内部 seed 写入不产生事件**（设计 §2.2），因此 `.gbf` 布局、日志计数不变；
   本单元不写任何新页格式。
 - **ABI append-only**：`GN_ABI_VERSION` 不变；6 个新导出加到既有头文件末尾，不改任何既有声明/结构。
-- **队列有界**：65536 条/管理器，溢出丢最旧并记账（计数未导出，见「未覆盖」）。
+- **队列不丢事件**：按需扩容（DA175 Q1），每次 `push` 都保留；无容量上限、无 `dropped` 计数。
 - **无 JVM**：全部用例只用内存 bmgr + 引擎，不加载 JVM、不依赖 Java oracle。
 - 未新增错误码：未知句柄 `GN_E_BAD_HANDLE`、已 dispose `GN_E_CLOSED`、空出参/负容量 `GN_E_ILLEGAL_ARG`；
   `cap < count` 不算错——写 `min(cap, count)` 并在 `out_written` 报告条数。
@@ -112,6 +112,14 @@
 - 新增用例 `fieldkey_update_records_a_put_event`（`tests/events_ffi.rs`）：首次 put `inserted == 1`；清空队列后同键 put `inserted == 0`，队列恰为一条 `GN_EV_PUT_FIELDKEY`，`(key, len) == (GN_EVENT_NO_KEY, 新体长 6)`，`seq` 严格递增。
 - 复核后测试状态：`cargo test --offline --test events_ffi` → `9 passed; 0 failed`；全量 `cargo test --offline` 全 target 绿（lib 623）；`cargo fmt -- --check` exit 0；`check-header-exports.ps1` → `declarations=272 exports=272`、`RESULT PASS`。
 
+## 复核修复：队列溢出不再丢弃（2026-12-14，DA175）
+
+- 缺陷：`EventQueue::push` 在达到 `EVENT_QUEUE_CAP = 65_536` 时 `pop_front` 丢最旧并累加 `dropped`，违反 DA175 Q1「事件队列不得丢事件，溢出须显式失败或扩容」。
+- 修复（选择"扩容"）：删除 `EVENT_QUEUE_CAP`、`dropped` 字段/`dropped()` 与丢弃分支——`VecDeque` 按需增长，`push` 永远保留该事件；未新增错误码、未改任何 ABI 与导出。
+- 测试：`the_queue_grows_instead_of_dropping_events`（lib，`native/ghidra-native/src/db/events.rs`）入队 65_538 条后断言全量保留、首条仍为 key 0、末条为 key 65537。
+- 头文件同步：G6 段注释「bounded (65536)… dropped」改为「never drops an event (DA175, Q1): grows on demand」。
+- 复核后测试状态（`docs/programdb/evidence/rust-core/da175/`）：`events-lib.txt`（lib db::events::tests 6 passed）、`events-ffi.txt`（9 passed）、`full-test.txt`（lib 623 passed; 0 failed，全 target ok，exit 0）、`fmt.txt`（exit 0）、`header-check.txt`（declarations=273 exports=273，PASS）。
+
 ## 未覆盖 / 已知偏差
 
 - **域对象层派发**（`DomainObjectAdapter` 的监听器回调、`DomainObjectChangeRecord` 的派发）仍属 Java；
@@ -123,5 +131,5 @@
 - **索引表事件归属**：`Table` 的二级索引回调触发的索引表写也会各自成事件；索引维护顺序与 Java 是否一致
   属 G7/壳的边界，G6 只保证「已发生的表写各产生一条事件」。
 - **`GN_EV_REBUILD` 只预留不产生**：Rust 尚无 rebuild 导出（设计 §6）。
-- **队列溢出计数未导出**：`dropped` 只有内部记账，没有 FFI 读取口（设计未要求，保持 6 个导出不变）。
+- **队列无上限**：按 DA175 Q1 选择"扩容"路径，`EventQueue` 随事件增长（挂在 bm 句柄生命周期内，`poll`/`clear` 释放）；无 `dropped` 计数，也无 FFI 读取口（6 个导出不变）。
 - 竞态/并发派发顺序不在模型内（单写者 per-bm 锁），与 G1/G2 同口径。

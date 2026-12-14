@@ -102,12 +102,15 @@ typedef uint64_t gn_handle; /* 0 = invalid handle */
 #ifndef GN_E_STALE_SNAPSHOT
 #define GN_E_STALE_SNAPSHOT (-10)
 #endif
-/* Added for G5 (A09): the schema version in the master record (column 1,
- * `db/TableRecord.java:29`) differs from the version gn_table_open was asked
- * to open the table with. The kernel reports the fact and does not touch the
- * record: the shell decides whether the data is upgradable and how
- * (`OpenMode.UPGRADE` → upgrade, otherwise the old read-only adapter), exactly
- * as Java's adapters do. */
+/* Added for G5 (A09), registered in the boundary contract §3.2 (DA175): the
+ * schema version in the master record (column 1, `db/TableRecord.java:29`)
+ * differs from the version the adapter expects. The kernel does NOT compare
+ * versions itself: it only exposes the stored value through
+ * gn_table_schema_version (DA175), and the adapter/shell - which has the
+ * Upgradeable / OpenMode.UPGRADE view of `data/CompositeDBAdapterV1.java:58-68`
+ * - decides whether the data is upgradable and how. The kernel never rewrites
+ * the record. This code stays defined for the shell-side check, which reports
+ * it (or maps it to Java VersionException). */
 #ifndef GN_E_SCHEMA_VERSION
 #define GN_E_SCHEMA_VERSION (-11)
 #endif
@@ -882,11 +885,13 @@ GN_API int32_t gn_mem_initialized_iter(gn_handle bm, GnMemInitSeg *out,
  * still reports GN_E_ILLEGAL_ARG first - so the in-memory test engine can never
  * stand in for L1 persistence.
  *
- * G5 (A09): once a table is bound to its master record
- * (gn_table_bind_master), the record's schema version (column 1) is compared
- * with the schema_version passed here; a mismatch reports GN_E_SCHEMA_VERSION
- * with both versions in the message and leaves the record untouched. The
- * upgrade decision belongs to the shell (OpenMode).
+ * G5 (A09, DA175): the schema_version passed here is informational only - the
+ * engine records it at open and never compares it with the master record. Once
+ * a table is bound to its master record (gn_table_bind_master), the record's
+ * stored schema version (column 1) is reported by gn_table_schema_version
+ * (read-only); comparing it with the adapter's version and deciding about an
+ * upgrade (`OpenMode.UPGRADE`) stays with the adapter/shell, exactly as Java's
+ * adapters do. The record is never rewritten by the kernel.
  * ===================================================================== */
 
 typedef struct gn_table_statistics {
@@ -1817,9 +1822,10 @@ GN_API int32_t gn_table_get_shape(gn_handle table, gn_table_shape *out_shape);
  *  - An unbound table has no persisted mark: `gn_table_key_state` reports
  *    `(INT64_MIN, 0)` and puts persist nothing. A missing master record, a
  *    negative `master_root`, or a record body without the nine master columns is
- *    `GN_E_ILLEGAL_ARG`; rebinding reloads the column. A record whose schema
- *    version (column 1) differs from the `schema_version` the table was opened
- *    with is `GN_E_SCHEMA_VERSION` (G5/A09).
+ *    `GN_E_ILLEGAL_ARG`; rebinding reloads the column. A version difference is
+ *    NOT a bind error (DA175): the stored schema version (column 1) is exposed
+ *    read-only by `gn_table_schema_version` and the adapter decides about
+ *    upgrading.
  *
  * The persisted column is rewritten in place - same master key, same record
  * length - through the engine's ordinary long-key write path, so `.gbf` layout
@@ -1896,9 +1902,9 @@ GN_API int32_t gn_txn_can_undo(gn_handle bm, uint8_t *out_can);
  * cumulative number of suppressed events - it is not cleared by
  * `gn_event_clear`.
  *
- * The queue is bounded (65536 events per manager): the oldest entry is dropped
- * when it overflows, and the drop is counted, not reported as an event. Events
- * live only in memory for the lifetime of the handle; `.gbf` layout, journal
+ * The queue never drops an event (DA175, Q1): it grows on demand for the
+ * lifetime of the handle, so every produced event can be polled in order. It
+ * lives only in memory for the lifetime of the handle; `.gbf` layout, journal
  * accounting and `GN_ABI_VERSION` are unchanged.
  *
  * Errors: an unknown manager handle is `GN_E_BAD_HANDLE`, a disposed one
@@ -1963,6 +1969,20 @@ GN_API int32_t gn_events_enabled(gn_handle bm, uint8_t *out_enabled);
 
 /* Cumulative number of events that were enqueued while the gate was closed. */
 GN_API int32_t gn_event_suppressed_count(gn_handle bm, int64_t *out_count);
+
+/* G5/A09 (DA175): read-only schema version of the bound master record.
+ *
+ * gn_table_bind_master loads the record's column 1 (`db/TableRecord.java:29`)
+ * and keeps it; this export reports that stored value and nothing else. The
+ * kernel does not compare it with the schema_version passed to gn_table_open
+ * and never rewrites the record: comparing and deciding about an upgrade
+ * (`OpenMode.UPGRADE`, `data/CompositeDBAdapterV1.java:58-68`) stays with the
+ * adapter/shell, which may report GN_E_SCHEMA_VERSION itself.
+ *
+ * A table that has not been bound to a master record reports
+ * GN_E_ILLEGAL_STATE; a NULL out pointer is GN_E_ILLEGAL_ARG. Append-only
+ * addition (DA175): no existing declaration or struct changes. */
+GN_API int32_t gn_table_schema_version(gn_handle table, int32_t *out_version);
 
 #ifdef __cplusplus
 } /* extern "C" */

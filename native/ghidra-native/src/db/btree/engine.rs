@@ -26,7 +26,7 @@ pub(crate) use super::fieldkey::check_key_type;
 
 use super::node::{NodeImageStore, OpJournal};
 use crate::db::native_reader::MASTER_FIELDS;
-use crate::{set_err, GN_E_INTERNAL, GN_E_SCHEMA_VERSION};
+use crate::{set_err, GN_E_INTERNAL};
 
 /// Owned persistent table state.
 pub(crate) struct Engine {
@@ -82,6 +82,11 @@ pub(crate) struct Engine {
     /// transaction available again (`Table.tableRecordChanged` reloads the
     /// column for the same reason, `db/Table.java:292-308`).
     pub max_key_dirty: bool,
+    /// G5 (A09, DA175): the schema version read from the bound master record's
+    /// column 1 (`db/TableRecord.java:29`). The engine only exposes this stored
+    /// value; comparing it with the adapter's version and deciding about an
+    /// upgrade stays with the shell (adapter), so nothing here rejects a bind.
+    pub stored_schema_version: Option<i32>,
 }
 
 struct TableState {
@@ -721,6 +726,7 @@ pub(crate) fn open_table_typed(
                 max_key: i64::MIN,
                 master: None,
                 max_key_dirty: false,
+                stored_schema_version: None,
             })),
             closed: false,
         },
@@ -2978,6 +2984,21 @@ pub(crate) fn key_state(table: u64) -> Result<(i64, i64), i32> {
     })
 }
 
+/// G5 (A09, DA175): the schema version stored in the bound master record's
+/// column 1 (`db/TableRecord.java:29`). Only this stored value is reported; the
+/// engine never compares it with the version passed to open and never rewrites
+/// the record. A table that has not been bound to a master record has no stored
+/// version to report: `GN_E_ILLEGAL_STATE`.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn schema_version(table: u64) -> Result<i32, i32> {
+    with_engine_mut(table, |engine| {
+        engine.stored_schema_version.ok_or_else(|| {
+            set_err("table has no bound master record", GN_E_ILLEGAL_STATE);
+            GN_E_ILLEGAL_STATE
+        })
+    })
+}
+
 /// `Table.getKey()` (`db/Table.java:862-869`): the next key, without changing any
 /// state. Reserving is the caller's job - a Java `DBRecord` insert raises the
 /// mark only once the record actually reaches the tree.
@@ -3013,23 +3034,16 @@ pub(crate) fn bind_master(table: u64, master_root: i32, table_num: i64) -> Resul
             return Err(illegal("master root buffer id must not be negative"));
         }
         let body = read_master_body(engine, master_root, table_num)?;
-        // G5 (A09): column 1 is the schema version the rows were written under
-        // (`db/TableRecord.java:29`). Java fails fast when the adapter's version
-        // differs (`data/CompositeDBAdapterV1.java:58-68`) and lets `OpenMode`
-        // decide what to do; the kernel reports the fact and does not guess.
+        // G5 (A09, DA175): column 1 is the schema version the rows were written
+        // under (`db/TableRecord.java:29`). The engine only records the stored
+        // value and reports it through `schema_version`; comparing it with the
+        // adapter's version and deciding about an upgrade (`data/
+        // CompositeDBAdapterV1.java:58-68`, `OpenMode.UPGRADE`) stays with the
+        // shell, so a bind never fails on a version difference.
         let stored = decode_schema_version(&body).ok_or_else(|| {
             illegal("master record body is not a v1 table record (no schema version column)")
         })?;
-        let expected = i32::from(engine.schema_version);
-        if stored != expected {
-            set_err(
-                &format!(
-                    "schema version mismatch for table {table_num}: expected {expected}, found {stored}"
-                ),
-                GN_E_SCHEMA_VERSION,
-            );
-            return Err(GN_E_SCHEMA_VERSION);
-        }
+        engine.stored_schema_version = Some(stored);
         let max_key = decode_max_key(&body).ok_or_else(|| {
             illegal("master record body is not a v1 table record (no max key column)")
         })?;
@@ -3103,6 +3117,7 @@ fn master_engine(engine: &Engine, master_root: i32) -> Engine {
         max_key: i64::MIN,
         master: None,
         max_key_dirty: false,
+        stored_schema_version: None,
     }
 }
 

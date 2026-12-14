@@ -1,22 +1,26 @@
-//! G5 (A09): the schema version in the master record is checked when the table
-//! binds, and a mismatch fails with its own code.
+//! G5 (A09, DA175): the schema version stored in the master record's column 1
+//! is exposed read-only by `gn_table_schema_version`.
 //!
 //! Java stores the table's schema version in master-record column 1
 //! (`db/TableRecord.java:29`, `VERSION_COLUMN=1`), reads it back with
 //! `parseSchema` (`:172-178`) and fails fast in the adapter constructor when it
-//! differs (`data/CompositeDBAdapterV1.java:58-68`). The kernel reports the same
-//! fact with `GN_E_SCHEMA_VERSION` and never rewrites the record: the upgrade
-//! decision stays with the shell (`OpenMode.UPGRADE`).
+//! differs (`data/CompositeDBAdapterV1.java:58-68`). DA175 moved that judgement
+//! out of the kernel: binding never compares the stored version with the
+//! version passed to `gn_table_open`, never rewrites the record, and only
+//! reports the stored value. The adapter/shell decides about an upgrade
+//! (`OpenMode.UPGRADE`) and may report `GN_E_SCHEMA_VERSION` itself.
 
 use std::ffi::CStr;
 
 use ghidra_native::db::ffi_bmgr::{gn_bmgr_close, gn_bmgr_open};
 use ghidra_native::db::ffi_table::{
-    gn_table_bind_master, gn_table_close, gn_table_key_state, gn_table_open, GnKeyState,
+    gn_table_bind_master, gn_table_close, gn_table_key_state, gn_table_open,
+    gn_table_schema_version, GnKeyState,
 };
 
 const GN_OK: i32 = 0;
-const GN_E_SCHEMA_VERSION: i32 = -11;
+const GN_E_ILLEGAL_ARG: i32 = -4;
+const GN_E_ILLEGAL_STATE: i32 = -7;
 /// The master table's own nine-column schema (`db/TableRecord.java:39-49`).
 const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
 const TABLE_NUM: i64 = 1;
@@ -57,7 +61,7 @@ fn open_table(bm: u64, schema_version: i32) -> u64 {
 }
 
 #[test]
-fn bind_rejects_a_mismatched_schema_version() {
+fn bind_reports_the_stored_schema_version_without_judging() {
     let mut bm = 0u64;
     assert_eq!(
         gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm),
@@ -100,7 +104,8 @@ fn bind_rejects_a_mismatched_schema_version() {
     );
     assert!(master_root >= 0);
 
-    // Opened with the stored version: binding succeeds and the mark loads.
+    // Opened with the stored version: binding succeeds, the stored version is
+    // reported and the mark loads.
     let data = open_table(bm, 2);
     assert_eq!(
         gn_table_bind_master(data, master_root, TABLE_NUM),
@@ -108,39 +113,52 @@ fn bind_rejects_a_mismatched_schema_version() {
         "bind at the stored version: {}",
         last_error()
     );
+    let mut version = 0i32;
+    assert_eq!(gn_table_schema_version(data, &mut version), GN_OK);
+    assert_eq!(version, 2);
     let mut state = GnKeyState::default();
     assert_eq!(gn_table_key_state(data, &mut state), GN_OK);
     assert_eq!((state.max_key, state.next_key), (42, 43));
     assert_eq!(gn_table_close(data), GN_OK);
 
-    // Opened with a different version: binding reports the mismatch and the
-    // record stays untouched (the shell decides about upgrading).
+    // Opened with a different version: the bind still succeeds (the kernel does
+    // not judge), the stored version is reported, and the record is untouched.
     let data2 = open_table(bm, 3);
     assert_eq!(
         gn_table_bind_master(data2, master_root, TABLE_NUM),
-        GN_E_SCHEMA_VERSION,
-        "a mismatched version must fail: {}",
+        GN_OK,
+        "a version difference must not fail the bind (DA175): {}",
         last_error()
     );
-    let message = last_error();
-    assert!(
-        message.contains("schema version mismatch") && message.contains("expected 3, found 2"),
-        "message names both versions: {message}"
+    assert_eq!(gn_table_schema_version(data2, &mut version), GN_OK);
+    assert_eq!(
+        version, 2,
+        "the report names the stored version, not the open parameter"
     );
     assert_eq!(gn_table_key_state(data2, &mut state), GN_OK);
+    assert_eq!((state.max_key, state.next_key), (42, 43));
     assert_eq!(
-        (state.max_key, state.next_key),
-        (i64::MIN, 0),
-        "a failed bind leaves the table unbound"
+        gn_table_schema_version(data2, std::ptr::null_mut()),
+        GN_E_ILLEGAL_ARG
     );
 
-    // The record itself is unchanged: a table opened with the stored version
-    // still binds and reads the same mark.
+    // An unbound table has no stored version to report.
+    let unbound = open_table(bm, 2);
+    assert_eq!(
+        gn_table_schema_version(unbound, &mut version),
+        GN_E_ILLEGAL_STATE,
+        "an unbound table must not invent a stored version: {}",
+        last_error()
+    );
+    assert_eq!(gn_table_close(unbound), GN_OK);
+
+    // The record itself is unchanged: a fresh table opened with the stored
+    // version still binds and reads the same mark.
     let data3 = open_table(bm, 2);
     assert_eq!(
         gn_table_bind_master(data3, master_root, TABLE_NUM),
         GN_OK,
-        "the failed bind must not rewrite the record: {}",
+        "the earlier bind must not rewrite the record: {}",
         last_error()
     );
     assert_eq!(gn_table_key_state(data3, &mut state), GN_OK);

@@ -631,6 +631,12 @@ mod memory {
         Err(illegal("the in-memory engine has no master table to bind"))
     }
 
+    /// The flat engine has no master record, so there is no stored schema
+    /// version to report (G5, DA175).
+    pub(crate) fn schema_version(_table: u64) -> Result<i32, i32> {
+        Err(illegal("the in-memory engine has no master table to bind"))
+    }
+
     fn next_key_after(max_key: i64) -> i64 {
         if max_key == i64::MIN {
             0

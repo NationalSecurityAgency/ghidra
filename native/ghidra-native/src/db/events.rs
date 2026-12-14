@@ -14,6 +14,8 @@
 //!   (`DomainObjectAdapter.java:57`, `:322`) and is never rewritten afterwards.
 //! * Nothing in the queue is dropped by suppression: a disabled manager still
 //!   records every event and marks it invisible (design §3.2).
+//! * Nothing is dropped on overflow either: the queue grows on demand and every
+//!   produced event stays readable in order (DA175, Q1: no silent loss).
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -39,11 +41,6 @@ pub const GN_EV_RESTORED: i32 = 9;
 /// Reserved: Java `Table.rebuild` traces (`db/Table.java:510-517`), but no
 /// rebuild export exists yet, so nothing produces this event (design §6.5).
 pub const GN_EV_REBUILD: i32 = 10;
-
-/// Most events one manager keeps. The oldest are dropped once the queue is
-/// full, and [`EventQueue::dropped`] counts the loss, so a long-running manager
-/// cannot grow without bound.
-pub const EVENT_QUEUE_CAP: usize = 65_536;
 
 /// One row-level event (design §1.2, `gn_event` in `ghidra_native_db.h`).
 ///
@@ -100,8 +97,6 @@ pub struct EventQueue {
     enabled: bool,
     /// Cumulative count of events produced while disabled.
     suppressed: i64,
-    /// Cumulative count of events dropped by the capacity cap.
-    dropped: i64,
 }
 
 impl Default for EventQueue {
@@ -118,21 +113,19 @@ impl EventQueue {
             txn: 0,
             enabled: true,
             suppressed: 0,
-            dropped: 0,
         }
     }
 
     /// Append one event, stamping its sequence number, transaction and
     /// visibility at the production point.
+    ///
+    /// The queue has no capacity cap (DA175, Q1): it grows on demand, so no
+    /// produced event is ever dropped or overwritten.
     pub fn push(&mut self, kind: i32, table_num: i64, key: i64, len: i32, depth: i32) {
         self.next_seq += 1;
         let visible = u8::from(self.enabled);
         if !self.enabled {
             self.suppressed += 1;
-        }
-        if self.events.len() >= EVENT_QUEUE_CAP {
-            self.events.pop_front();
-            self.dropped += 1;
         }
         self.events.push_back(GnEvent {
             seq: self.next_seq,
@@ -210,11 +203,6 @@ impl EventQueue {
     /// Cumulative count of events produced while disabled.
     pub fn suppressed(&self) -> i64 {
         self.suppressed
-    }
-
-    /// Cumulative count of events dropped by the capacity cap.
-    pub fn dropped(&self) -> i64 {
-        self.dropped
     }
 }
 
@@ -331,14 +319,21 @@ mod tests {
     }
 
     #[test]
-    fn the_capacity_cap_drops_the_oldest_and_counts_the_loss() {
+    fn the_queue_grows_instead_of_dropping_events() {
         let mut queue = EventQueue::new();
-        for key in 0..(EVENT_QUEUE_CAP as i64 + 2) {
+        let total = 65_538i64;
+        for key in 0..total {
             queue.push(GN_EV_PUT, 1, key, 0, 0);
         }
-        assert_eq!(queue.dropped(), 2);
-        assert_eq!(queue.len(false), EVENT_QUEUE_CAP as i32);
+        assert_eq!(queue.len(false), total as i32);
         let events = queue.poll(1, false);
-        assert_eq!(events[0].key, 2, "the two oldest events were dropped");
+        assert_eq!(events[0].key, 0, "the oldest event is still the first one");
+        assert_eq!(queue.len(false), (total - 1) as i32);
+        let remaining = queue.poll(total as usize, false);
+        assert_eq!(
+            remaining.last().map(|e| e.key),
+            Some(total - 1),
+            "no event is dropped or overwritten at any depth"
+        );
     }
 }

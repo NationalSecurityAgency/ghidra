@@ -1,0 +1,1051 @@
+﻿COMMAND: cargo test --offline --lib db::events::tests
+EXIT: 0
+warning: unused variable: `pk_len`
+   --> src\db\btree\fieldnode.rs:954:5
+    |
+954 |     pk_len: usize,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_pk_len`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+System.Management.Automation.RemoteException
+warning: value assigned to `at` is never read
+   --> src\db\code.rs:240:18
+    |
+240 |     let mut at = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+244 |             at = 4;
+    |             ------ `at` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+System.Management.Automation.RemoteException
+warning: variable does not need to be mutable
+    --> src\db\code.rs:1847:13
+     |
+1847 |         let mut neg2 = (-2i32).to_be_bytes().to_vec();
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4028:13
+     |
+4028 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+     |
+     = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4032:20
+     |
+4032 |         assert_eq!(unsafe { gn_code_cursor_close(stale) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4036:13
+     |
+4036 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4051:13
+     |
+4051 |             unsafe { gn_code_inst_iter_next(stale, arr.as_mut_ptr(), 1, &mut n, &mut m2) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4064:13
+     |
+4064 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), i32::MAX, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4069:13
+     |
+4069 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), (1 << 20) + 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4073:13
+     |
+4073 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), -1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4114:13
+     |
+4114 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4135:13
+     |
+4135 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4157:13
+     |
+4157 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4180:13
+     |
+4180 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4202:13
+     |
+4202 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4224:13
+     |
+4224 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4245:13
+     |
+4245 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4286:20
+     |
+4286 |         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 1) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4287:20
+     |
+4287 |         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4292:20
+     |
+4292 |         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 1) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4294:20
+     |
+4294 |         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4303:18
+     |
+4303 |         let rc = unsafe {
+     |                  ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4328:19
+     |
+4328 |         let rc0 = unsafe {
+     |                   ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4348:21
+     |
+4348 |         let rc_ok = unsafe {
+     |                     ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4376:13
+     |
+4376 |             unsafe { gn_code_inst_encode(42, 0x40, out.as_mut_ptr(), 4, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4380:13
+     |
+4380 |             unsafe { gn_code_data_encode(42, out.as_mut_ptr(), 4, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4385:13
+     |
+4385 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4405:13
+     |
+4405 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4419:13
+     |
+4419 |             unsafe { gn_code_context_encode(b"abc".as_ptr(), 3, body4.as_mut_ptr(), 2, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4423:13
+     |
+4423 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4446:13
+     |
+4446 |             unsafe { gn_code_inst_decode(tiny.as_ptr(), 3, &mut proto, &mut flags) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4462:13
+     |
+4462 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4470:18
+     |
+4470 |         let rc = unsafe {
+     |                  ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4485:13
+     |
+4485 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4568:20
+     |
+4568 |         assert_eq!(unsafe { gn_code_inst_get(t, 100, &mut out) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4580:20
+     |
+4580 |         assert_eq!(unsafe { gn_code_inst_get(t, 100, &mut out) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4598:13
+     |
+4598 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 25, 1, 0, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4603:13
+     |
+4603 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 30, 0, 0, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4608:13
+     |
+4608 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 25, 1, 1, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4613:13
+     |
+4613 |             unsafe { gn_code_inst_boundary(t, 10, 20, 100, 1, 1, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4657:20
+     |
+4657 |         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 2) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4658:20
+     |
+4658 |         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4669:20
+     |
+4669 |         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 2) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4671:20
+     |
+4671 |         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4687:22
+     |
+4687 |             let rc = unsafe {
+     |                      ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4754:13
+     |
+4754 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4782:20
+     |
+4782 |         assert_eq!(unsafe { gn_code_data_get(t, 5, &mut o) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4789:20
+     |
+4789 |         assert_eq!(unsafe { gn_code_data_get(bad, 6, &mut o) }, -1);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4810:13
+     |
+4810 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4851:13
+     |
+4851 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4868:13
+     |
+4868 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4887:20
+     |
+4887 |         assert_eq!(unsafe { gn_code_inst_get(0, 1, &mut o) }, -100);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4888:20
+     |
+4888 |         assert_eq!(unsafe { gn_code_inst_get(1, 1, std::ptr::null_mut()) }, -4);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4926:17
+     |
+4926 |                 unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), page, &mut n, &mut more) },
+     |                 ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4946:18
+     |
+4946 |         let rc = unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 3, &mut cur) };
+     |                  ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4949:20
+     |
+4949 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4960:13
+     |
+4960 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 2, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4964:20
+     |
+4964 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4975:13
+     |
+4975 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4978:20
+     |
+4978 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4979:20
+     |
+4979 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4984:13
+     |
+4984 |             unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), 1, &mut n, &mut more) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4987:20
+     |
+4987 |         assert_eq!(unsafe { gn_code_cursor_close((0x01u64 << 56) | 1) }, -100);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4998:13
+     |
+4998 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5006:13
+     |
+5006 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5015:20
+     |
+5015 |         assert_eq!(unsafe { gn_code_cursor_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5031:13
+     |
+5031 |             unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5038:13
+     |
+5038 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5068:13
+     |
+5068 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5084:20
+     |
+5084 |         assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5100:13
+     |
+5100 |             unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5107:13
+     |
+5107 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5127:13
+     |
+5127 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5146:13
+     |
+5146 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5162:20
+     |
+5162 |         assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5179:13
+     |
+5179 |             unsafe { gn_code_proto_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5186:13
+     |
+5186 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5208:13
+     |
+5208 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5224:20
+     |
+5224 |         assert_eq!(unsafe { gn_code_proto_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5236:13
+     |
+5236 |             unsafe { gn_code_context_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5243:13
+     |
+5243 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5264:13
+     |
+5264 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5280:20
+     |
+5280 |         assert_eq!(unsafe { gn_code_context_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+System.Management.Automation.RemoteException
+warning: type `LeafHint` is more private than the item `cursor_hint`
+    --> src\db\btree\engine.rs:2883:1
+     |
+2883 | pub(crate) fn cursor_hint(cursor: u64) -> Option<cursor::LeafHint> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `cursor_hint` is reachable at visibility `pub(crate)`
+     |
+note: but type `LeafHint` is only usable at visibility `pub(in crate::db::btree)`
+    --> src\db\btree\cursor.rs:32:1
+     |
+  32 | pub(super) struct LeafHint {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(private_interfaces)]` on by default
+System.Management.Automation.RemoteException
+warning: type `LeafHint` is more private than the item `set_cursor_hint`
+    --> src\db\btree\engine.rs:2890:1
+     |
+2890 | pub(crate) fn set_cursor_hint(cursor: u64, hint: Option<cursor::LeafHint>) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `set_cursor_hint` is reachable at visibility `pub(crate)`
+     |
+note: but type `LeafHint` is only usable at visibility `pub(in crate::db::btree)`
+    --> src\db\btree\cursor.rs:32:1
+     |
+  32 | pub(super) struct LeafHint {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: constant `GN_E_SCHEMA_VERSION` is never used
+  --> src\lib.rs:40:18
+   |
+40 | pub(crate) const GN_E_SCHEMA_VERSION: i32 = -11;
+   |                  ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+System.Management.Automation.RemoteException
+warning: field `epoch` is never read
+   --> src\db\btree\engine.rs:104:5
+    |
+ 97 | struct CursorSlot {
+    |        ---------- field in this struct
+...
+104 |     epoch: u64,
+    |     ^^^^^
+System.Management.Automation.RemoteException
+warning: fields `epoch` and `state` are never read
+   --> src\db\btree\engine.rs:117:5
+    |
+113 | struct RawIterSlot {
+    |        ----------- fields in this struct
+...
+117 |     epoch: u64,
+    |     ^^^^^
+118 |     state: Arc<Mutex<RawIterState>>,
+    |     ^^^^^
+System.Management.Automation.RemoteException
+warning: fields `iter`, `pending`, `exhausted`, and `reverse` are never read
+   --> src\db\btree\engine.rs:122:5
+    |
+121 | struct RawIterState {
+    |        ------------ fields in this struct
+122 |     iter: FieldIter,
+    |     ^^^^
+123 |     /// Row pulled while establishing that the previous page was the last one.
+124 |     pending: Option<(Vec<u8>, Vec<u8>)>,
+    |     ^^^^^^^
+125 |     exhausted: bool,
+    |     ^^^^^^^^^
+126 |     /// Scan direction the cursor was opened with.
+127 |     reverse: bool,
+    |     ^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `table_mod_count` is never used
+   --> src\db\btree\engine.rs:401:15
+    |
+401 | pub(crate) fn table_mod_count(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `reset_tables_on_bmgr` is never used
+   --> src\db\btree\engine.rs:417:15
+    |
+417 | pub(crate) fn reset_tables_on_bmgr(bmgr: u64) {
+    |               ^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `table_generation` is never used
+   --> src\db\btree\engine.rs:448:15
+    |
+448 | pub(crate) fn table_generation(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `cursor_opened_at` is never used
+   --> src\db\btree\engine.rs:453:4
+    |
+453 | fn cursor_opened_at(cursor: u64) -> Result<(u64, u64), i32> {
+    |    ^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `cursor_generation` is never used
+   --> src\db\btree\engine.rs:469:15
+    |
+469 | pub(crate) fn cursor_generation(cursor: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `cursor_is_stale` is never used
+   --> src\db\btree\engine.rs:477:15
+    |
+477 | pub(crate) fn cursor_is_stale(cursor: u64) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: struct `Session` is never constructed
+   --> src\db\btree\engine.rs:563:19
+    |
+563 | pub(crate) struct Session {
+    |                   ^^^^^^^
+System.Management.Automation.RemoteException
+warning: struct `ViewTable` is never constructed
+   --> src\db\btree\engine.rs:575:8
+    |
+575 | struct ViewTable {
+    |        ^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: associated function `new` is never used
+   --> src\db\btree\engine.rs:581:8
+    |
+580 | impl ViewTable {
+    | -------------- associated function in this implementation
+581 |     fn new() -> Self {
+    |        ^^^
+System.Management.Automation.RemoteException
+warning: struct `ViewEntry` is never constructed
+   --> src\db\btree\engine.rs:589:8
+    |
+589 | struct ViewEntry {
+    |        ^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: constant `SESSION_MAGIC` is never used
+   --> src\db\btree\engine.rs:600:7
+    |
+600 | const SESSION_MAGIC: u64 = 0x4c31_5052_4f54_4f31; // "L1PROTO1"
+    |       ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `with_session` is never used
+   --> src\db\btree\engine.rs:602:4
+    |
+602 | fn with_session<T>(session: u64, body: impl FnOnce(&Session) -> Result<T, i32>) -> Result<T, i32> {
+    |    ^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `with_session_mut` is never used
+   --> src\db\btree\engine.rs:616:4
+    |
+616 | fn with_session_mut<T>(
+    |    ^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_open` is never used
+   --> src\db\btree\engine.rs:796:15
+    |
+796 | pub(crate) fn session_open(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_close` is never used
+   --> src\db\btree\engine.rs:813:15
+    |
+813 | pub(crate) fn session_close(session: u64) -> Result<(), i32> {
+    |               ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `put_fieldkey_body` is never used
+    --> src\db\btree\engine.rs:1066:15
+     |
+1066 | pub(crate) fn put_fieldkey_body(table: u64, key: &[u8], body: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `delete_fieldkey_body` is never used
+    --> src\db\btree\engine.rs:1072:15
+     |
+1072 | pub(crate) fn delete_fieldkey_body(table: u64, key: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: struct `FieldkeyTxn` is never constructed
+    --> src\db\btree\engine.rs:1081:8
+     |
+1081 | struct FieldkeyTxn {
+     |        ^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: enum `TxnImage` is never used
+    --> src\db\btree\engine.rs:1097:6
+     |
+1097 | enum TxnImage<'a> {
+     |      ^^^^^^^^
+System.Management.Automation.RemoteException
+warning: multiple methods are never used
+    --> src\db\btree\engine.rs:1107:8
+     |
+1101 | impl FieldkeyTxn {
+     | ---------------- methods in this implementation
+...
+1107 |     fn load(&mut self, id: i32) -> Result<TxnImage<'_>, i32> {
+     |        ^^^^
+...
+1123 |     fn image(&mut self, id: i32) -> Result<Vec<u8>, i32> {
+     |        ^^^^^
+...
+1132 |     fn stage_image(&mut self, id: i32) {
+     |        ^^^^^^^^^^^
+...
+1138 |     fn stage(&mut self, id: i32, image: Vec<u8>) {
+     |        ^^^^^
+...
+1145 |     fn alloc_zeroed(&mut self) -> Result<(i32, Vec<u8>), i32> {
+     |        ^^^^^^^^^^^^
+...
+1168 |     fn abort(&mut self) {
+     |        ^^^^^
+...
+1192 |     fn commit(&mut self) -> Result<(), i32> {
+     |        ^^^^^^
+...
+1223 |     fn create_chain(&mut self, body: &[u8]) -> Result<i32, i32> {
+     |        ^^^^^^^^^^^^
+...
+1239 |     fn rewrite_chain(&mut self, id: i32, body: &[u8]) -> Result<(), i32> {
+     |        ^^^^^^^^^^^^^
+...
+1254 |     fn release_chain(&mut self, id: i32) -> Result<(), i32> {
+     |        ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `ensure_chain` is never used
+    --> src\db\btree\engine.rs:1265:4
+     |
+1265 | fn ensure_chain(txn: &mut FieldkeyTxn, slot: &mut Option<i32>, body: &[u8]) -> Result<i32, i32> {
+     |    ^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `fieldkey_write` is never used
+    --> src\db\btree\engine.rs:1276:4
+     |
+1276 | fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32> {
+     |    ^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `fieldkey_write_in` is never used
+    --> src\db\btree\engine.rs:1312:4
+     |
+1312 | fn fieldkey_write_in(
+     |    ^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `first_key_in_range` is never used
+    --> src\db\btree\engine.rs:2434:15
+     |
+2434 | pub(crate) fn first_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `last_key_in_range` is never used
+    --> src\db\btree\engine.rs:2445:15
+     |
+2445 | pub(crate) fn last_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `open_cursor_anchored` is never used
+    --> src\db\btree\engine.rs:2781:15
+     |
+2781 | pub(crate) fn open_cursor_anchored(
+     |               ^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_get_body` is never used
+    --> src\db\btree\engine.rs:3218:15
+     |
+3218 | pub(crate) fn session_get_body(session: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+     |               ^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_put_body` is never used
+    --> src\db\btree\engine.rs:3222:15
+     |
+3222 | pub(crate) fn session_put_body(session: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_put_body_observed` is never used
+    --> src\db\btree\engine.rs:3226:15
+     |
+3226 | pub(crate) fn session_put_body_observed(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_has_key` is never used
+    --> src\db\btree\engine.rs:3241:15
+     |
+3241 | pub(crate) fn session_has_key(session: u64, key: i64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_delete_key` is never used
+    --> src\db\btree\engine.rs:3245:15
+     |
+3245 | pub(crate) fn session_delete_key(session: u64, key: i64) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_open_cursor` is never used
+    --> src\db\btree\engine.rs:3251:15
+     |
+3251 | pub(crate) fn session_open_cursor(session: u64, bounds: Bounds) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_read_at` is never used
+    --> src\db\btree\engine.rs:3257:15
+     |
+3257 | pub(crate) fn session_read_at(
+     |               ^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `not_representable` is never used
+    --> src\db\btree\engine.rs:3270:4
+     |
+3270 | fn not_representable() -> i32 {
+     |    ^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_lookup_view` is never used
+    --> src\db\btree\engine.rs:3286:15
+     |
+3286 | pub(crate) fn session_lookup_view(
+     |               ^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_view` is never used
+    --> src\db\btree\engine.rs:3330:15
+     |
+3330 | pub(crate) fn session_view(session: u64, view: u64) -> Result<Option<(u64, u64, i64)>, i32> {
+     |               ^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_view_release` is never used
+    --> src\db\btree\engine.rs:3355:15
+     |
+3355 | pub(crate) fn session_view_release(session: u64, view: u64) -> Result<(), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `session_invalidate_views` is never used
+    --> src\db\btree\engine.rs:3365:15
+     |
+3365 | pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `raw_iter_open` is never used
+    --> src\db\btree\engine.rs:3380:15
+     |
+3380 | pub(crate) fn raw_iter_open(table: u64) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `raw_iter_open_reverse` is never used
+    --> src\db\btree\engine.rs:3389:15
+     |
+3389 | pub(crate) fn raw_iter_open_reverse(table: u64) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `raw_iter_open_range` is never used
+    --> src\db\btree\engine.rs:3398:15
+     |
+3398 | pub(crate) fn raw_iter_open_range(
+     |               ^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `open_raw_iter` is never used
+    --> src\db\btree\engine.rs:3407:4
+     |
+3407 | fn open_raw_iter(
+     |    ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `raw_iter_cell` is never used
+    --> src\db\btree\engine.rs:3468:4
+     |
+3468 | fn raw_iter_cell(cursor: u64) -> Result<Arc<Mutex<RawIterState>>, i32> {
+     |    ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `raw_iter_direction` is never used
+    --> src\db\btree\engine.rs:3482:15
+     |
+3482 | pub(crate) fn raw_iter_direction(cursor: u64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `raw_iter_next_page` is never used
+    --> src\db\btree\engine.rs:3494:15
+     |
+3494 | pub(crate) fn raw_iter_next_page(
+     |               ^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: method `view_span` is never used
+   --> src\db\btree\cursor.rs:165:8
+    |
+124 | impl<'a> Leaf<'a> {
+    | ----------------- method in this implementation
+...
+165 |     fn view_span(&self, index: usize) -> Option<(usize, usize)> {
+    |        ^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `seek_index` is never used
+   --> src\db\btree\cursor.rs:227:4
+    |
+227 | fn seek_index(leaf: &Leaf<'_>, key: i64, inclusive: bool, direction: Direction) -> Option<usize> {
+    |    ^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: enum `ViewLookup` is never used
+   --> src\db\btree\cursor.rs:254:17
+    |
+254 | pub(super) enum ViewLookup {
+    |                 ^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `lookup_view` is never used
+   --> src\db\btree\cursor.rs:273:15
+    |
+273 | pub(super) fn lookup_view(
+    |               ^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `lookup_view_journal` is never used
+   --> src\db\btree\cursor.rs:322:4
+    |
+322 | fn lookup_view_journal(
+    |    ^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: enum `ViewStep` is never used
+   --> src\db\btree\cursor.rs:382:6
+    |
+382 | enum ViewStep {
+    |      ^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `lookup_view_images` is never used
+   --> src\db\btree\cursor.rs:562:4
+    |
+562 | fn lookup_view_images(
+    |    ^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `empty_anchored` is never used
+    --> src\db\btree\cursor.rs:1053:4
+     |
+1053 | fn empty_anchored() -> AnchoredPage {
+     |    ^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `anchored_record_length` is never used
+    --> src\db\btree\cursor.rs:1067:4
+     |
+1067 | fn anchored_record_length(engine: &Engine) -> Result<Option<usize>, i32> {
+     |    ^^^^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `first_key_in_range` is never used
+    --> src\db\btree\cursor.rs:1079:15
+     |
+1079 | pub(super) fn first_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `last_key_in_range` is never used
+    --> src\db\btree\cursor.rs:1115:15
+     |
+1115 | pub(super) fn last_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `open_anchored` is never used
+    --> src\db\btree\cursor.rs:1152:15
+     |
+1152 | pub(super) fn open_anchored(
+     |               ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `read_anchored` is never used
+    --> src\db\btree\cursor.rs:1177:4
+     |
+1177 | fn read_anchored(
+     |    ^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `check_key_type` is never used
+   --> src\db\btree\fieldkey.rs:144:15
+    |
+144 | pub(crate) fn check_key_type(key_type: u8) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: method `find_child` is never used
+    --> src\db\btree\fieldnode.rs:1555:19
+     |
+1434 | impl<'a> FieldInterior<'a> {
+     | -------------------------- method in this implementation
+...
+1555 |     pub(crate) fn find_child(&self, key: &[u8]) -> Result<usize, i32> {
+     |                   ^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: method `body_span` is never used
+  --> src\db\btree\leaf_fixed.rs:36:19
+   |
+10 | impl FixedLeaf<'_> {
+   | ------------------ method in this implementation
+...
+36 |     pub(super) fn body_span(&self, index: usize) -> (usize, usize) {
+   |                   ^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: methods `mark_dirty` and `shared_bytes` are never used
+   --> src\db\btree\node.rs:254:8
+    |
+210 | impl Node {
+    | --------- methods in this implementation
+...
+254 |     fn mark_dirty(&self) {
+    |        ^^^^^^^^^^
+...
+353 |     pub(super) fn shared_bytes(&self) -> Option<Arc<Vec<u8>>> {
+    |                   ^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: method `inline_span` is never used
+   --> src\db\btree\leaf_var.rs:159:19
+    |
+ 51 | impl<'a> VarLeaf<'a> {
+    | -------------------- method in this implementation
+...
+159 |     pub(crate) fn inline_span(&self, index: usize) -> Option<(usize, usize)> {
+    |                   ^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `seed_dirty` is never used
+    --> src\db\ffi_bmgr.rs:1499:8
+     |
+1499 |     fn seed_dirty(h: u64) {
+     |        ^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: function `seed_and_checkpoint` is never used
+    --> src\db\ffi_bmgr.rs:1516:8
+     |
+1516 |     fn seed_and_checkpoint(h: u64) {
+     |        ^^^^^^^^^^^^^^^^^^^
+System.Management.Automation.RemoteException
+warning: calls to `std::mem::drop` with a reference instead of an owned value does nothing
+    --> src\db\ffi_code.rs:1055:21
+     |
+1055 |                     drop(c);
+     |                     ^^^^^-^
+     |                          |
+     |                          argument has type `&mut ProjCursor`
+     |
+     = note: `#[warn(dropping_references)]` on by default
+help: use `let _ = ...` to ignore the expression or result
+     |
+1055 -                     drop(c);
+1055 +                     let _ = c;
+     |
+System.Management.Automation.RemoteException
+warning: `ghidra_native` (lib test) generated 155 warnings (run `cargo fix --lib -p ghidra_native --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src\lib.rs (target\debug\build\ghidra_native/17d106901267c665\out\ghidra_native-17d106901267c665.exe)
+
+running 6 tests
+test db::events::tests::event_layout_matches_the_header ... ok
+test db::events::tests::clear_keeps_the_sequence_and_the_counters ... ok
+test db::events::tests::a_visible_view_skips_invisible_events_without_dropping_them ... ok
+test db::events::tests::sequence_and_visibility_are_stamped_at_production ... ok
+test db::events::tests::transaction_numbers_advance_only_on_an_outermost_begin ... ok
+test db::events::tests::the_queue_grows_instead_of_dropping_events ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 617 filtered out; finished in 0.01s
+

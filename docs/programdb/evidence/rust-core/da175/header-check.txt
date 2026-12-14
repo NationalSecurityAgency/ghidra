@@ -1,0 +1,4 @@
+﻿COMMAND: docs/programdb/tools/check-header-exports.ps1
+EXIT: 0
+declarations=273 exports=273
+RESULT PASS: every export is declared and every declaration is exported
