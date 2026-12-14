@@ -1273,13 +1273,14 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
     validate_bm(&engine)?;
     ensure_usable(&engine)?;
     let outcome = fieldkey_write_in(&mut engine, key, body);
-    // G6 (A13): a field-key write records one event while the table lock is
-    // still held, so the queue order is the write order. A refused write
-    // records nothing, which is what Java does: it traces nothing when the
-    // write throws (`db/Table.java:1319-1321` is reached only after success for
-    // the field-keyed path, `:871-879`). A field-keyed record has no long key,
+    // G6 (A13): every successful field-key write records one event, including
+    // an in-place same-key update (`inserted = false`) — the event names the
+    // operation, not whether a row appeared. A refused write records nothing,
+    // which is what Java does: it traces nothing when the write throws
+    // (`db/Table.java:1319-1321` is reached only after success for the
+    // field-keyed path, `:871-879`). A field-keyed record has no long key,
     // so the event carries `GN_EVENT_NO_KEY` rather than a fabricated number.
-    if let Ok((_, true)) = outcome {
+    if outcome.is_ok() {
         let table_num = table_number(&engine);
         let bm = Arc::clone(&engine.bm);
         match body {
@@ -3051,7 +3052,12 @@ fn refresh_max_key(engine: &mut Engine) -> Result<(), i32> {
         return Ok(());
     };
     let body = read_master_body(engine, master_root, table_num)?;
-    engine.max_key = decode_max_key(&body).unwrap_or(i64::MIN);
+    // Same rule as `bind_master`: a master body that fails to decode must not
+    // silently reset the mark to i64::MIN, which would hand out committed keys.
+    let max_key = decode_max_key(&body).ok_or_else(|| {
+        illegal("master record body is not a v1 table record (no max key column)")
+    })?;
+    engine.max_key = max_key;
     engine.max_key_dirty = false;
     Ok(())
 }

@@ -1,0 +1,1671 @@
+﻿cargo :    Compiling ghidra_native v0.1.0 (D:\prog\github\ghidra\native\ghidra-native)
+At line:1 char:129
++ ... t.UTF8Encoding]::new($false); cargo test --offline --lib 2>&1 | Out-F ...
++                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling gh...\ghidra-native):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: unused variable: `pk_len`
+   --> src\db\btree\fieldnode.rs:954:5
+    |
+954 |     pk_len: usize,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_pk_len`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `at` is never read
+   --> src\db\code.rs:240:18
+    |
+240 |     let mut at = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+244 |             at = 4;
+    |             ------ `at` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src\db\code.rs:1847:13
+     |
+1847 |         let mut neg2 = (-2i32).to_be_bytes().to_vec();
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4028:13
+     |
+4028 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+     |
+     = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4032:20
+     |
+4032 |         assert_eq!(unsafe { gn_code_cursor_close(stale) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4036:13
+     |
+4036 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4051:13
+     |
+4051 |             unsafe { gn_code_inst_iter_next(stale, arr.as_mut_ptr(), 1, &mut n, &mut m2) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4064:13
+     |
+4064 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), i32::MAX, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4069:13
+     |
+4069 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), (1 << 20) + 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4073:13
+     |
+4073 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), -1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4114:13
+     |
+4114 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4135:13
+     |
+4135 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4157:13
+     |
+4157 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4180:13
+     |
+4180 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4202:13
+     |
+4202 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4224:13
+     |
+4224 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4245:13
+     |
+4245 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4286:20
+     |
+4286 |         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 1) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4287:20
+     |
+4287 |         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4292:20
+     |
+4292 |         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 1) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4294:20
+     |
+4294 |         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4303:18
+     |
+4303 |         let rc = unsafe {
+     |                  ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4328:19
+     |
+4328 |         let rc0 = unsafe {
+     |                   ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4348:21
+     |
+4348 |         let rc_ok = unsafe {
+     |                     ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4376:13
+     |
+4376 |             unsafe { gn_code_inst_encode(42, 0x40, out.as_mut_ptr(), 4, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4380:13
+     |
+4380 |             unsafe { gn_code_data_encode(42, out.as_mut_ptr(), 4, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4385:13
+     |
+4385 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4405:13
+     |
+4405 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4419:13
+     |
+4419 |             unsafe { gn_code_context_encode(b"abc".as_ptr(), 3, body4.as_mut_ptr(), 2, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4423:13
+     |
+4423 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4446:13
+     |
+4446 |             unsafe { gn_code_inst_decode(tiny.as_ptr(), 3, &mut proto, &mut flags) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4462:13
+     |
+4462 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4470:18
+     |
+4470 |         let rc = unsafe {
+     |                  ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4485:13
+     |
+4485 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4568:20
+     |
+4568 |         assert_eq!(unsafe { gn_code_inst_get(t, 100, &mut out) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4580:20
+     |
+4580 |         assert_eq!(unsafe { gn_code_inst_get(t, 100, &mut out) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4598:13
+     |
+4598 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 25, 1, 0, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4603:13
+     |
+4603 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 30, 0, 0, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4608:13
+     |
+4608 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 25, 1, 1, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4613:13
+     |
+4613 |             unsafe { gn_code_inst_boundary(t, 10, 20, 100, 1, 1, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4657:20
+     |
+4657 |         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 2) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4658:20
+     |
+4658 |         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4669:20
+     |
+4669 |         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 2) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4671:20
+     |
+4671 |         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4687:22
+     |
+4687 |             let rc = unsafe {
+     |                      ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4754:13
+     |
+4754 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4782:20
+     |
+4782 |         assert_eq!(unsafe { gn_code_data_get(t, 5, &mut o) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4789:20
+     |
+4789 |         assert_eq!(unsafe { gn_code_data_get(bad, 6, &mut o) }, -1);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4810:13
+     |
+4810 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4851:13
+     |
+4851 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4868:13
+     |
+4868 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4887:20
+     |
+4887 |         assert_eq!(unsafe { gn_code_inst_get(0, 1, &mut o) }, -100);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4888:20
+     |
+4888 |         assert_eq!(unsafe { gn_code_inst_get(1, 1, std::ptr::null_mut()) }, -4);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4926:17
+     |
+4926 |                 unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), page, &mut n, &mut more) },
+     |                 ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4946:18
+     |
+4946 |         let rc = unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 3, &mut cur) };
+     |                  ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4949:20
+     |
+4949 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4960:13
+     |
+4960 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 2, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4964:20
+     |
+4964 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4975:13
+     |
+4975 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4978:20
+     |
+4978 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4979:20
+     |
+4979 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4984:13
+     |
+4984 |             unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), 1, &mut n, &mut more) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4987:20
+     |
+4987 |         assert_eq!(unsafe { gn_code_cursor_close((0x01u64 << 56) | 1) }, -100);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4998:13
+     |
+4998 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5006:13
+     |
+5006 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5015:20
+     |
+5015 |         assert_eq!(unsafe { gn_code_cursor_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5031:13
+     |
+5031 |             unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5038:13
+     |
+5038 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5068:13
+     |
+5068 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5084:20
+     |
+5084 |         assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5100:13
+     |
+5100 |             unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5107:13
+     |
+5107 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5127:13
+     |
+5127 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5146:13
+     |
+5146 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5162:20
+     |
+5162 |         assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5179:13
+     |
+5179 |             unsafe { gn_code_proto_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5186:13
+     |
+5186 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5208:13
+     |
+5208 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5224:20
+     |
+5224 |         assert_eq!(unsafe { gn_code_proto_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5236:13
+     |
+5236 |             unsafe { gn_code_context_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5243:13
+     |
+5243 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5264:13
+     |
+5264 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5280:20
+     |
+5280 |         assert_eq!(unsafe { gn_code_context_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: type `LeafHint` is more private than the item `cursor_hint`
+    --> src\db\btree\engine.rs:2877:1
+     |
+2877 | pub(crate) fn cursor_hint(cursor: u64) -> Option<cursor::LeafHint> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `cursor_hint` is reachable at 
+visibility `pub(crate)`
+     |
+note: but type `LeafHint` is only usable at visibility `pub(in crate::db::btree)`
+    --> src\db\btree\cursor.rs:32:1
+     |
+  32 | pub(super) struct LeafHint {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `LeafHint` is more private than the item `set_cursor_hint`
+    --> src\db\btree\engine.rs:2884:1
+     |
+2884 | pub(crate) fn set_cursor_hint(cursor: u64, hint: Option<cursor::LeafHint>) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `set_cursor_hint` 
+is reachable at visibility `pub(crate)`
+     |
+note: but type `LeafHint` is only usable at visibility `pub(in crate::db::btree)`
+    --> src\db\btree\cursor.rs:32:1
+     |
+  32 | pub(super) struct LeafHint {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `epoch` is never read
+  --> src\db\btree\engine.rs:99:5
+   |
+92 | struct CursorSlot {
+   |        ---------- field in this struct
+...
+99 |     epoch: u64,
+   |     ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `epoch` and `state` are never read
+   --> src\db\btree\engine.rs:112:5
+    |
+108 | struct RawIterSlot {
+    |        ----------- fields in this struct
+...
+112 |     epoch: u64,
+    |     ^^^^^
+113 |     state: Arc<Mutex<RawIterState>>,
+    |     ^^^^^
+
+warning: fields `iter`, `pending`, `exhausted`, and `reverse` are never read
+   --> src\db\btree\engine.rs:117:5
+    |
+116 | struct RawIterState {
+    |        ------------ fields in this struct
+117 |     iter: FieldIter,
+    |     ^^^^
+118 |     /// Row pulled while establishing that the previous page was the last one.
+119 |     pending: Option<(Vec<u8>, Vec<u8>)>,
+    |     ^^^^^^^
+120 |     exhausted: bool,
+    |     ^^^^^^^^^
+121 |     /// Scan direction the cursor was opened with.
+122 |     reverse: bool,
+    |     ^^^^^^^
+
+warning: function `table_mod_count` is never used
+   --> src\db\btree\engine.rs:396:15
+    |
+396 | pub(crate) fn table_mod_count(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^
+
+warning: function `reset_tables_on_bmgr` is never used
+   --> src\db\btree\engine.rs:412:15
+    |
+412 | pub(crate) fn reset_tables_on_bmgr(bmgr: u64) {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `table_generation` is never used
+   --> src\db\btree\engine.rs:443:15
+    |
+443 | pub(crate) fn table_generation(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `cursor_opened_at` is never used
+   --> src\db\btree\engine.rs:448:4
+    |
+448 | fn cursor_opened_at(cursor: u64) -> Result<(u64, u64), i32> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `cursor_generation` is never used
+   --> src\db\btree\engine.rs:464:15
+    |
+464 | pub(crate) fn cursor_generation(cursor: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: function `cursor_is_stale` is never used
+   --> src\db\btree\engine.rs:472:15
+    |
+472 | pub(crate) fn cursor_is_stale(cursor: u64) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^^^
+
+warning: struct `Session` is never constructed
+   --> src\db\btree\engine.rs:558:19
+    |
+558 | pub(crate) struct Session {
+    |                   ^^^^^^^
+
+warning: struct `ViewTable` is never constructed
+   --> src\db\btree\engine.rs:570:8
+    |
+570 | struct ViewTable {
+    |        ^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> src\db\btree\engine.rs:576:8
+    |
+575 | impl ViewTable {
+    | -------------- associated function in this implementation
+576 |     fn new() -> Self {
+    |        ^^^
+
+warning: struct `ViewEntry` is never constructed
+   --> src\db\btree\engine.rs:584:8
+    |
+584 | struct ViewEntry {
+    |        ^^^^^^^^^
+
+warning: constant `SESSION_MAGIC` is never used
+   --> src\db\btree\engine.rs:595:7
+    |
+595 | const SESSION_MAGIC: u64 = 0x4c31_5052_4f54_4f31; // "L1PROTO1"
+    |       ^^^^^^^^^^^^^
+
+warning: function `with_session` is never used
+   --> src\db\btree\engine.rs:597:4
+    |
+597 | fn with_session<T>(session: u64, body: impl FnOnce(&Session) -> Result<T, i32>) -> Result<T, i32> {
+    |    ^^^^^^^^^^^^
+
+warning: function `with_session_mut` is never used
+   --> src\db\btree\engine.rs:611:4
+    |
+611 | fn with_session_mut<T>(
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `session_open` is never used
+   --> src\db\btree\engine.rs:790:15
+    |
+790 | pub(crate) fn session_open(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^
+
+warning: function `session_close` is never used
+   --> src\db\btree\engine.rs:807:15
+    |
+807 | pub(crate) fn session_close(session: u64) -> Result<(), i32> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `put_fieldkey_body` is never used
+    --> src\db\btree\engine.rs:1060:15
+     |
+1060 | pub(crate) fn put_fieldkey_body(table: u64, key: &[u8], body: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `delete_fieldkey_body` is never used
+    --> src\db\btree\engine.rs:1066:15
+     |
+1066 | pub(crate) fn delete_fieldkey_body(table: u64, key: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `FieldkeyTxn` is never constructed
+    --> src\db\btree\engine.rs:1075:8
+     |
+1075 | struct FieldkeyTxn {
+     |        ^^^^^^^^^^^
+
+warning: enum `TxnImage` is never used
+    --> src\db\btree\engine.rs:1091:6
+     |
+1091 | enum TxnImage<'a> {
+     |      ^^^^^^^^
+
+warning: multiple methods are never used
+    --> src\db\btree\engine.rs:1101:8
+     |
+1095 | impl FieldkeyTxn {
+     | ---------------- methods in this implementation
+...
+1101 |     fn load(&mut self, id: i32) -> Result<TxnImage<'_>, i32> {
+     |        ^^^^
+...
+1117 |     fn image(&mut self, id: i32) -> Result<Vec<u8>, i32> {
+     |        ^^^^^
+...
+1126 |     fn stage_image(&mut self, id: i32) {
+     |        ^^^^^^^^^^^
+...
+1132 |     fn stage(&mut self, id: i32, image: Vec<u8>) {
+     |        ^^^^^
+...
+1139 |     fn alloc_zeroed(&mut self) -> Result<(i32, Vec<u8>), i32> {
+     |        ^^^^^^^^^^^^
+...
+1162 |     fn abort(&mut self) {
+     |        ^^^^^
+...
+1186 |     fn commit(&mut self) -> Result<(), i32> {
+     |        ^^^^^^
+...
+1217 |     fn create_chain(&mut self, body: &[u8]) -> Result<i32, i32> {
+     |        ^^^^^^^^^^^^
+...
+1233 |     fn rewrite_chain(&mut self, id: i32, body: &[u8]) -> Result<(), i32> {
+     |        ^^^^^^^^^^^^^
+...
+1248 |     fn release_chain(&mut self, id: i32) -> Result<(), i32> {
+     |        ^^^^^^^^^^^^^
+
+warning: function `ensure_chain` is never used
+    --> src\db\btree\engine.rs:1259:4
+     |
+1259 | fn ensure_chain(txn: &mut FieldkeyTxn, slot: &mut Option<i32>, body: &[u8]) -> Result<i32, i32> {
+     |    ^^^^^^^^^^^^
+
+warning: function `fieldkey_write` is never used
+    --> src\db\btree\engine.rs:1270:4
+     |
+1270 | fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32> {
+     |    ^^^^^^^^^^^^^^
+
+warning: function `fieldkey_write_in` is never used
+    --> src\db\btree\engine.rs:1306:4
+     |
+1306 | fn fieldkey_write_in(
+     |    ^^^^^^^^^^^^^^^^^
+
+warning: function `first_key_in_range` is never used
+    --> src\db\btree\engine.rs:2428:15
+     |
+2428 | pub(crate) fn first_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `last_key_in_range` is never used
+    --> src\db\btree\engine.rs:2439:15
+     |
+2439 | pub(crate) fn last_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `open_cursor_anchored` is never used
+    --> src\db\btree\engine.rs:2775:15
+     |
+2775 | pub(crate) fn open_cursor_anchored(
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_get_body` is never used
+    --> src\db\btree\engine.rs:3203:15
+     |
+3203 | pub(crate) fn session_get_body(session: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: function `session_put_body` is never used
+    --> src\db\btree\engine.rs:3207:15
+     |
+3207 | pub(crate) fn session_put_body(session: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: function `session_put_body_observed` is never used
+    --> src\db\btree\engine.rs:3211:15
+     |
+3211 | pub(crate) fn session_put_body_observed(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_has_key` is never used
+    --> src\db\btree\engine.rs:3226:15
+     |
+3226 | pub(crate) fn session_has_key(session: u64, key: i64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^^^
+
+warning: function `session_delete_key` is never used
+    --> src\db\btree\engine.rs:3230:15
+     |
+3230 | pub(crate) fn session_delete_key(session: u64, key: i64) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `session_open_cursor` is never used
+    --> src\db\btree\engine.rs:3236:15
+     |
+3236 | pub(crate) fn session_open_cursor(session: u64, bounds: Bounds) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_read_at` is never used
+    --> src\db\btree\engine.rs:3242:15
+     |
+3242 | pub(crate) fn session_read_at(
+     |               ^^^^^^^^^^^^^^^
+
+warning: function `not_representable` is never used
+    --> src\db\btree\engine.rs:3255:4
+     |
+3255 | fn not_representable() -> i32 {
+     |    ^^^^^^^^^^^^^^^^^
+
+warning: function `session_lookup_view` is never used
+    --> src\db\btree\engine.rs:3271:15
+     |
+3271 | pub(crate) fn session_lookup_view(
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_view` is never used
+    --> src\db\btree\engine.rs:3315:15
+     |
+3315 | pub(crate) fn session_view(session: u64, view: u64) -> Result<Option<(u64, u64, i64)>, i32> {
+     |               ^^^^^^^^^^^^
+
+warning: function `session_view_release` is never used
+    --> src\db\btree\engine.rs:3340:15
+     |
+3340 | pub(crate) fn session_view_release(session: u64, view: u64) -> Result<(), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_invalidate_views` is never used
+    --> src\db\btree\engine.rs:3350:15
+     |
+3350 | pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `raw_iter_open` is never used
+    --> src\db\btree\engine.rs:3365:15
+     |
+3365 | pub(crate) fn raw_iter_open(table: u64) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^
+
+warning: function `raw_iter_open_reverse` is never used
+    --> src\db\btree\engine.rs:3374:15
+     |
+3374 | pub(crate) fn raw_iter_open_reverse(table: u64) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `raw_iter_open_range` is never used
+    --> src\db\btree\engine.rs:3383:15
+     |
+3383 | pub(crate) fn raw_iter_open_range(
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `open_raw_iter` is never used
+    --> src\db\btree\engine.rs:3392:4
+     |
+3392 | fn open_raw_iter(
+     |    ^^^^^^^^^^^^^
+
+warning: function `raw_iter_cell` is never used
+    --> src\db\btree\engine.rs:3453:4
+     |
+3453 | fn raw_iter_cell(cursor: u64) -> Result<Arc<Mutex<RawIterState>>, i32> {
+     |    ^^^^^^^^^^^^^
+
+warning: function `raw_iter_direction` is never used
+    --> src\db\btree\engine.rs:3467:15
+     |
+3467 | pub(crate) fn raw_iter_direction(cursor: u64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `raw_iter_next_page` is never used
+    --> src\db\btree\engine.rs:3479:15
+     |
+3479 | pub(crate) fn raw_iter_next_page(
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: method `view_span` is never used
+   --> src\db\btree\cursor.rs:165:8
+    |
+124 | impl<'a> Leaf<'a> {
+    | ----------------- method in this implementation
+...
+165 |     fn view_span(&self, index: usize) -> Option<(usize, usize)> {
+    |        ^^^^^^^^^
+
+warning: function `seek_index` is never used
+   --> src\db\btree\cursor.rs:227:4
+    |
+227 | fn seek_index(leaf: &Leaf<'_>, key: i64, inclusive: bool, direction: Direction) -> Option<usize> {
+    |    ^^^^^^^^^^
+
+warning: enum `ViewLookup` is never used
+   --> src\db\btree\cursor.rs:254:17
+    |
+254 | pub(super) enum ViewLookup {
+    |                 ^^^^^^^^^^
+
+warning: function `lookup_view` is never used
+   --> src\db\btree\cursor.rs:273:15
+    |
+273 | pub(super) fn lookup_view(
+    |               ^^^^^^^^^^^
+
+warning: function `lookup_view_journal` is never used
+   --> src\db\btree\cursor.rs:322:4
+    |
+322 | fn lookup_view_journal(
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: enum `ViewStep` is never used
+   --> src\db\btree\cursor.rs:382:6
+    |
+382 | enum ViewStep {
+    |      ^^^^^^^^
+
+warning: function `lookup_view_images` is never used
+   --> src\db\btree\cursor.rs:562:4
+    |
+562 | fn lookup_view_images(
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `empty_anchored` is never used
+    --> src\db\btree\cursor.rs:1053:4
+     |
+1053 | fn empty_anchored() -> AnchoredPage {
+     |    ^^^^^^^^^^^^^^
+
+warning: function `anchored_record_length` is never used
+    --> src\db\btree\cursor.rs:1067:4
+     |
+1067 | fn anchored_record_length(engine: &Engine) -> Result<Option<usize>, i32> {
+     |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `first_key_in_range` is never used
+    --> src\db\btree\cursor.rs:1079:15
+     |
+1079 | pub(super) fn first_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `last_key_in_range` is never used
+    --> src\db\btree\cursor.rs:1115:15
+     |
+1115 | pub(super) fn last_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `open_anchored` is never used
+    --> src\db\btree\cursor.rs:1152:15
+     |
+1152 | pub(super) fn open_anchored(
+     |               ^^^^^^^^^^^^^
+
+warning: function `read_anchored` is never used
+    --> src\db\btree\cursor.rs:1177:4
+     |
+1177 | fn read_anchored(
+     |    ^^^^^^^^^^^^^
+
+warning: function `check_key_type` is never used
+   --> src\db\btree\fieldkey.rs:144:15
+    |
+144 | pub(crate) fn check_key_type(key_type: u8) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^^
+
+warning: method `find_child` is never used
+    --> src\db\btree\fieldnode.rs:1555:19
+     |
+1434 | impl<'a> FieldInterior<'a> {
+     | -------------------------- method in this implementation
+...
+1555 |     pub(crate) fn find_child(&self, key: &[u8]) -> Result<usize, i32> {
+     |                   ^^^^^^^^^^
+
+warning: method `body_span` is never used
+  --> src\db\btree\leaf_fixed.rs:36:19
+   |
+10 | impl FixedLeaf<'_> {
+   | ------------------ method in this implementation
+...
+36 |     pub(super) fn body_span(&self, index: usize) -> (usize, usize) {
+   |                   ^^^^^^^^^
+
+warning: methods `mark_dirty` and `shared_bytes` are never used
+   --> src\db\btree\node.rs:254:8
+    |
+210 | impl Node {
+    | --------- methods in this implementation
+...
+254 |     fn mark_dirty(&self) {
+    |        ^^^^^^^^^^
+...
+353 |     pub(super) fn shared_bytes(&self) -> Option<Arc<Vec<u8>>> {
+    |                   ^^^^^^^^^^^^
+
+warning: method `inline_span` is never used
+   --> src\db\btree\leaf_var.rs:159:19
+    |
+ 51 | impl<'a> VarLeaf<'a> {
+    | -------------------- method in this implementation
+...
+159 |     pub(crate) fn inline_span(&self, index: usize) -> Option<(usize, usize)> {
+    |                   ^^^^^^^^^^^
+
+warning: function `seed_dirty` is never used
+    --> src\db\ffi_bmgr.rs:1499:8
+     |
+1499 |     fn seed_dirty(h: u64) {
+     |        ^^^^^^^^^^
+
+warning: function `seed_and_checkpoint` is never used
+    --> src\db\ffi_bmgr.rs:1516:8
+     |
+1516 |     fn seed_and_checkpoint(h: u64) {
+     |        ^^^^^^^^^^^^^^^^^^^
+
+warning: calls to `std::mem::drop` with a reference instead of an owned value does nothing
+    --> src\db\ffi_code.rs:1055:21
+     |
+1055 |                     drop(c);
+     |                     ^^^^^-^
+     |                          |
+     |                          argument has type `&mut ProjCursor`
+     |
+     = note: `#[warn(dropping_references)]` on by default
+help: use `let _ = ...` to ignore the expression or result
+     |
+1055 -                     drop(c);
+1055 +                     let _ = c;
+     |
+
+warning: `ghidra_native` (lib test) generated 154 warnings (run `cargo fix --lib -p ghidra_native --tests` to apply 2 
+suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.59s
+     Running unittests src\lib.rs 
+(target\debug\build\ghidra_native/17d106901267c665\out\ghidra_native-17d106901267c665.exe)
+
+running 623 tests
+test db::address_map::tests::blob_round_trip ... ok
+test db::address_map::tests::memory_relocatable_and_absolute_round_trip ... ok
+test db::address_map::tests::register_and_stack_keys_match_java_goldens ... ok
+test db::address_map::tests::hash_variable_external_and_no_address ... ok
+test db::address_map::tests::decode_register_and_stack_goldens ... ok
+test db::address_map::tests::stack_out_of_range_truncates ... ok
+test db::address_map::tests::old_namespace_uses_key_tags_not_space_types ... ok
+test db::address_map::tests::rejecting_bad_blob ... ok
+test db::address_map::tests::missing_base_is_invalid_without_create ... ok
+test db::address_map::tests::multi_segment_index_and_ranges ... ok
+test db::bfile::tests::bad_buffer_size ... ok
+test db::bfile::tests::empty_buffer_read ... ok
+test db::bfile::tests::delete_removes_file ... ok
+test db::bfile::tests::create_put_get_roundtrip ... ok
+test db::bfile::tests::index_too_large ... ok
+test db::bfile::tests::close_propagates_sync_failure_without_reporting_success ... ok
+test db::bfile::tests::mirror_dedupe_truncate_drops_entries_beyond_the_new_length ... ok
+test db::bfile::tests::set_path_on_closed_file_is_rejected ... ok
+test db::bfile::tests::header_values_survive_reopen ... ok
+test db::bfile::tests::set_path_rejects_missing_path ... ok
+test db::bfile::tests::open_corrupt_file ... ok
+test db::bfile::tests::sync_data_propagates_injected_sync_failure ... ok
+test db::bfile::tests::params_roundtrip_and_order ... ok
+test db::bfile::tests::free_indexes_roundtrip ... ok
+test db::bfile::tests::read_only_blocks_put ... ok
+test db::bfile::tests::mirror_dedupe_off_never_records_or_skips ... ok
+test db::bmgr::tests::index_provider_matches_java_semantics ... ok
+test db::bmgr::tests::buffer_view_writes_straight_into_the_cache_plane ... ok
+test db::bfile::tests::rename_then_get_put_delete ... ok
+test db::bfile::tests::mirror_dedupe_skips_identical_rewrite_then_sync_clears_it ... ok
+test db::bmgr::tests::checkpoint_ids_are_zero_based_like_java ... ok
+test db::bmgr::tests::recommended_buffer_size_matches_java ... ok
+test db::bmgr::tests::checkpoint_rejects_locked_buffers ... ok
+test db::bfile::tests::truncate_grow_on_put ... ok
+test db::bmgr::tests::clear_checkpoints_preserves_the_upstream_plus_one_drift ... ok
+test db::bmgr::tests::corrupted_state_disables_can_save_and_buffer_access ... ok
+test db::bfile::tests::mirror_dedupe_writes_when_payload_differs_or_lies_beyond_known_length ... ok
+test db::bmgr::tests::create_release_roundtrip ... ok
+test db::bmgr::tests::deleting_a_viewed_buffer_is_rejected_before_any_state_change ... ok
+test db::bmgr::tests::dispose_with_a_live_view_is_reported_and_cleared ... ok
+test db::bmgr::tests::fresh_manager_is_not_changed ... ok
+test db::bmgr::tests::pack_checkpoints_marks_non_undoable_changes ... ok
+test db::bmgr::tests::materialised_view_copies_back_exactly_once ... ok
+test db::bmgr::tests::max_undos_truncation_packs_history ... ok
+test db::bmgr::tests::pinned_view_keeps_its_plane_out_of_the_writable_cache ... ok
+test db::bmgr::tests::recovery_cancellation_after_checkpoint_preserves_snapshot_flag ... ok
+test db::bfile::tests::failed_reopen_keeps_read_only_state ... ok
+test db::bmgr::tests::recovery_checkpoints_an_open_target_checkpoint ... ok
+test db::bmgr::tests::recovery_disposes_old_history_and_keeps_reused_version_links_acyclic ... ok
+test db::bmgr::tests::recovery_empties_populated_free_node_and_reuses_its_id ... ok
+test db::bfile::tests::set_path_then_set_read_only_uses_new_path ... ok
+test db::bmgr::tests::recovery_failure_quarantines_every_data_and_history_mutator ... ok
+test db::bmgr::tests::recovery_index_setter_shrink_also_disposes_all_high_versions ... ok
+test db::bmgr::tests::recovery_index_setter_shrink_removes_only_out_of_range_redo_state ... ok
+test db::bmgr::tests::recovery_later_cache_write_failure_keeps_sticky_corruption ... ok
+test db::bmgr::tests::recovery_mid_cancellation_poisons_published_indexes_before_buffers ... ok
+test db::bmgr::tests::recovery_cancellation_and_bad_data_never_publish_partial_state ... ok
+test db::bmgr::tests::recovery_setters_restore_layout_and_reset_snapshot_flag ... ok
+test db::bmgr::tests::recovery_shrink_disposes_high_nodes_and_checkpoint_references ... ok
+test db::bmgr::tests::recycled_id_whose_page_is_still_locked_is_refused_as_a_view ... ok
+test db::bmgr::tests::recycled_pinned_buffer_id_is_reusable_as_a_view ... ok
+test db::bmgr::tests::recycled_id_whose_plane_was_evicted_is_still_allocatable_as_a_view ... ok
+test db::bmgr::tests::recovery_late_cache_io_failure_poisons_target ... ok
+test db::bmgr::tests::recovery_free_id_is_unreadable_even_when_source_still_has_data ... ok
+test db::bmgr::tests::recovery_rejects_size_mismatch_before_changing_target ... ok
+test db::bmgr::tests::redo_of_a_deleted_buffer_frees_the_index_without_reconciling ... ok
+test db::bmgr::tests::recycled_view_id_is_still_refused_while_the_view_is_open ... ok
+test db::bmgr::tests::recovery_rejects_source_id_outside_index_and_free_map_overlap ... ok
+test db::bmgr::tests::recovery_restores_indexes_free_list_buffers_and_snapshot_flag ... ok
+test db::bmgr::tests::redo_replays_a_non_redoable_undo ... ok
+test db::bmgr::tests::released_view_is_rejected_before_any_state_change ... ok
+test db::bmgr::tests::rejected_buffer_view_allocation_does_not_eat_its_index ... ok
+test db::bmgr::tests::recovery_source_cancellation_between_reads_never_publishes ... ok
+test db::bmgr::tests::save_reports_monitor_cancellation ... ok
+test db::bmgr::tests::save_without_a_source_file_is_not_allowed ... ok
+test db::bmgr::tests::status_info_reports_the_java_fields ... ok
+test db::bmgr::tests::undo_and_redo_of_a_reallocated_buffer_do_not_reconcile ... ok
+test db::bmgr::tests::recovery_sorts_direct_input_and_cancels_at_later_boundaries ... ok
+test db::bmgr::tests::undo_false_clears_the_redo_stack ... ok
+test db::bmgr::tests::undo_restores_index_when_previous_version_exists ... ok
+test db::bmgr::tests::undo_reuses_ids_of_buffers_created_in_the_undone_checkpoint ... ok
+test db::bmgr::tests::view_of_existing_buffer_matches_the_copied_read ... ok
+test db::bmgr::tests::view_of_missing_buffer_is_rejected ... ok
+test db::bmgr::tests::save_rejects_locked_buffers ... ok
+test db::bmgr::tests::view_pin_never_swallows_a_transaction_pin ... ok
+test db::bmgr::tests::wrong_sized_view_unpin_keeps_the_view_retryable ... ok
+test db::btree::field_iter::tests::an_unsatisfiable_range_yields_no_rows ... ok
+test db::btree::field_iter::tests::bounded_forward_scan_skips_keys_below_the_lower_bound ... ok
+test db::btree::field_iter::tests::bounded_forward_scan_stops_at_an_exclusive_upper_bound ... ok
+test db::bmgr::tests::source_file_backed_manager_reads_buffers_and_free_indexes ... ok
+test db::btree::field_iter::tests::bounded_reverse_scan_starts_at_the_upper_bound_and_skips_above_it ... ok
+test db::btree::field_iter::tests::bounded_var_scan_finds_exact_value_rows_in_java_order ... ok
+test db::btree::fieldkey::tests::header_sizes_match_the_java_layouts ... ok
+test db::btree::fieldkey::tests::key_shape_maps_every_supported_key_byte ... ok
+test db::bmgr::tests::save_as_requires_an_empty_target ... ok
+test db::btree::fieldkey::tests::key_shape_rejects_types_the_reader_cannot_decode ... ok
+test db::btree::fieldkey::tests::node_family_follows_the_type_byte ... ok
+test db::btree::fieldkey::tests::var_key_compare_uses_java_string_order_then_signed_pk ... ok
+test db::bmgr::tests::save_as_creates_the_header_of_a_fresh_empty_file ... ok
+test db::btree::fieldkey::tests::var_key_len_reads_the_string_prefix_and_primary_key ... ok
+test db::btree::fieldkey::tests::var_key_len_rejects_truncated_keys ... ok
+test db::btree::fieldnode::tests::corrupt_nodes_are_rejected_instead_of_panicking ... ok
+test db::btree::fieldnode::tests::fixed_leaf_insert_matches_the_java_produced_bytes ... ok
+test db::btree::fieldnode::tests::fixed_rec_leaf_exposes_inline_records ... ok
+test db::btree::fieldnode::tests::fixed_leaf_split_and_interior_roundtrip ... ok
+test db::btree::fieldnode::tests::fixed_rec_leaf_supports_zero_column_index_tables ... ok
+test db::btree::fieldnode::tests::fixed_var_rec_leaf_derives_body_lengths_from_neighbouring_offsets ... ok
+test db::btree::fieldnode::tests::fixed_var_rec_leaf_reports_indirect_records ... ok
+test db::btree::fieldnode::tests::interior_nodes_expose_their_children ... ok
+test db::btree::fieldnode::tests::leaf_links_use_family_specific_offsets ... ok
+test db::btree::fieldnode::tests::update_fixed_key_overwrites_the_body_in_place ... ok
+test db::bmgr::tests::save_only_streams_the_modified_buffers ... ok
+test db::btree::fieldnode::tests::update_var_key_inline_grows_shrinks_and_refuses ... ok
+test db::btree::fieldnode::tests::update_var_key_to_indirect_and_back_roundtrip ... ok
+test db::btree::fieldnode::tests::update_var_key_to_inline_refuses_growth_that_does_not_fit ... ok
+test db::btree::fieldnode::tests::var_interior_build_insert_update_split_roundtrip ... ok
+test db::btree::fieldnode::tests::var_key_leaf_reads_index_keys_with_primary_key_tail ... ok
+test db::btree::fieldnode::tests::var_key_leaf_reads_string_keys_and_inline_bodies ... ok
+test db::btree::fieldnode::tests::var_leaf_entry_state_reports_inline_and_indirect ... ok
+test db::btree::fieldnode::tests::var_leaf_indirect_insert_at_front_moves_records_to_the_leaf_tail ... ok
+test db::btree::field_iter::tests::empty_leaf_iterates_to_none ... ok
+test db::btree::fieldnode::tests::var_leaf_indirect_insert_in_the_middle_and_at_the_tail ... ok
+test db::btree::fieldnode::tests::var_leaf_inline_max_matches_the_java_formula ... ok
+test db::btree::fieldnode::tests::var_leaf_insert_delete_roundtrip_through_the_reader ... ok
+test db::btree::fieldnode::tests::var_leaf_insert_matches_the_java_produced_bytes ... ok
+test db::btree::fieldnode::tests::var_leaf_insert_refuses_when_full ... ok
+test db::btree::fieldnode::tests::var_leaf_split_preserves_every_row_in_order ... ok
+test db::btree::field_iter::tests::indirect_records_are_assembled_from_chains ... ok
+test db::btree::field_iter::tests::leaf_chain_is_followed_after_an_interior_descent ... ok
+test db::btree::field_iter::tests::reverse_iteration_descends_to_the_rightmost_var_key_leaf ... ok
+test db::btree::field_iter::tests::negative_root_opens_as_an_empty_table ... ok
+test db::btree::field_iter::tests::reverse_iteration_walks_the_leaf_chain_backwards ... ok
+test db::btree::field_iter::tests::reverse_on_an_empty_root_yields_none ... ok
+test db::btree::field_iter::tests::var_key_leaves_yield_decoded_key_values ... ok
+test db::btree::field_iter::tests::single_fixed_leaf_iterates_in_key_order ... ok
+test db::btree::tests::cursor::corrupt_unvisited_leaf_after_first_page_fails_without_pin_leaks ... ok
+test db::btree::tests::close_table_tolerates_a_disposed_manager_handle ... ok
+test db::btree::tests::cursor::corrupt_root_after_open_fails_without_pin_leaks ... ok
+test db::btree::tests::cursor::cross_leaf_pages_report_partial_page_and_resume_in_both_directions ... ok
+test db::btree::tests::cursor::descent_beyond_the_fixed_stack_fails_with_a_depth_error ... ok
+test db::bmgr::tests::save_restarts_a_target_that_is_not_a_buffer_file_yet ... ok
+test db::btree::tests::cursor::empty_tables_and_empty_ranges_return_empty_pages ... ok
+test db::btree::tests::cursor::direction_switch_ignores_the_stored_hint ... ok
+test db::btree::tests::cursor::explicit_close_is_non_idempotent_and_table_close_dispose_link_cursors ... ok
+test db::bmgr::tests::save_as_writes_buffers_free_chain_and_parameters ... ok
+test db::btree::tests::cursor::first_entry_overflow_keeps_the_leaf_hint_and_the_last_key ... ok
+test db::btree::tests::cursor::first_entry_overflow_probe_and_retry_leave_position_unchanged ... ok
+test db::btree::tests::cursor::fixed_forward_reverse_and_direction_switch_resume_strictly_after_last_key ... ok
+test db::btree::tests::cursor::hint_hit_is_reported_for_a_page_resumed_inside_the_same_leaf ... ok
+test db::btree::tests::cursor::hint_lets_the_next_page_skip_a_corrupt_root ... ok
+test db::btree::tests::cursor::inclusive_exclusive_starts_clamp_bounds_and_handle_i64_overflow ... ok
+test db::btree::tests::cursor::interior_and_leaf_sibling_cycles_fail_without_pin_leaks ... ok
+test db::btree::tests::cursor::partial_page_has_more_without_required_and_keeps_the_unwritten_entry ... ok
+test db::btree::tests::cursor::single_leaf_root_rejects_invalid_next_link_reverse ... ok
+test db::btree::tests::cursor::single_leaf_root_rejects_invalid_previous_link_reverse ... ok
+test db::btree::tests::cursor::single_leaf_root_rejects_invalid_previous_link_forward ... ok
+test db::btree::tests::cursor::single_leaf_root_rejects_invalid_next_link_forward ... ok
+test db::btree::tests::cursor::zero_length_fixed_and_variable_bodies_encode_twelve_byte_entries ... ok
+test db::btree::tests::cursor::variable_bodies_cross_interior_nodes_and_leaf_siblings_without_pins ... ok
+test db::btree::tests::cursor::pages_after_inserts_and_deletes_still_return_the_correct_sequence ... ok
+test db::btree::tests::fixed_delete::delete_to_empty_publishes_root_minus_one_and_frees_all_buffers ... ok
+test db::btree::tests::fixed_delete::deletes_first_middle_and_last_key_and_shifts_bodies ... ok
+test db::btree::tests::fixed_delete::dirty_release_failure_during_delete_commit_is_fail_closed ... ok
+test db::btree::tests::cursor::exhaustion_close_and_errors_clear_the_leaf_hint ... ok
+test db::btree::tests::fixed_delete::dirty_release_failure_skips_staged_physical_deletes_and_is_fail_closed ... ok
+test db::btree::tests::fixed_delete::error_after_staging_leaf_deletion_restores_root_links_and_counts ... ok
+test db::btree::tests::fixed_delete::empty_leaf_unlinks_both_siblings_and_deletes_buffer ... ok
+test db::btree::tests::fixed_delete::error_during_sibling_repair_aborts_leaf_mutation_and_preserves_root ... ok
+test db::btree::tests::fixed_delete::first_key_change_updates_all_ancestor_separators ... ok
+test db::btree::tests::fixed_delete::missing_key_is_a_noop_even_in_single_record_leaf ... ok
+test db::btree::tests::fixed_delete::physical_delete_failure_during_delete_commit_is_fail_closed ... ok
+test db::btree::tests::fixed_delete::interior_merge_at_threshold_eliminates_right_child ... ok
+test db::btree::tests::fixed_delete::interior_merge_prefers_right_sibling_and_deletes_it ... ok
+test db::btree::tests::fixed_delete::physical_delete_failure_of_old_root_is_fail_closed ... ok
+test db::btree::tests::fixed_delete::interior_redistribution_prefers_right_sibling_over_left ... ok
+test db::btree::tests::fixed_delete::two_child_root_collapses_to_surviving_leaf ... ok
+test db::btree::tests::fixed_put::empty_table_insert_and_update_return_root_and_inserted_flag ... ok
+test db::btree::tests::fixed_put::full_nonrightmost_leaf_splits_at_half_and_preserves_links_and_separator ... ok
+test db::btree::tests::fixed_put::full_rightmost_leaf_appends_one_record_leaf ... ok
+test db::btree::tests::node_codec::fixed_leaf_golden_layout_and_insert_space ... ok
+test db::btree::tests::fixed_delete::rightmost_interior_redistributes_with_left_sibling ... ok
+test db::btree::tests::fixed_put::full_interior_splits_and_creates_two_child_root ... ok
+test db::btree::tests::node_codec::fixed_leaf_order_is_not_rescanned_when_opening ... ok
+test db::btree::tests::node_codec::fixed_leaf_supports_zero_length_records_and_validates_offsets ... ok
+test db::btree::tests::fixed_put::full_root_split_updates_new_separator_for_lower_left_minimum ... ok
+test db::btree::tests::node_codec::interior_golden_layout_and_find_child ... ok
+test db::btree::tests::fixed_put::inserts_into_existing_empty_leaf_and_updates_existing_record ... ok
+test db::btree::tests::node_codec::interior_parse_accepts_negative_child_id ... ok
+test db::btree::tests::node_codec::interior_parse_accepts_out_of_order_separators ... ok
+test db::btree::tests::fixed_put::rejects_wrong_record_length_without_changing_root_or_leaking_pins ... ok
+test db::btree::tests::node_codec::aborted_journaled_mutations_restore_page_bytes_exactly ... ok
+test db::btree::tests::node_codec::rejects_bad_type_count_and_computed_offsets ... ok
+test db::btree::tests::fixed_put::java_golden_ascending_sequence_matches_leaf_counts_and_separators ... ok
+test db::btree::tests::node_codec::clean_existing_node_release_without_snapshot_succeeds ... ok
+test db::btree::tests::node_codec::existing_node_snapshot_is_lazy_and_first_mutation_is_retained_for_abort ... ok
+test db::btree::tests::cursor::invalid_type_range_and_incoming_hints_fall_back_to_the_root ... ok
+test db::btree::tests::node_codec::cursor_borrows_fixed_and_inline_variable_bodies_and_owns_indirect ... ok
+test db::btree::tests::fixed_put::failed_leaf_append_and_split_discard_staged_bytes_and_release_pins ... ok
+test db::bmgr::tests::recovery_validation_table_rejects_bad_ids_without_publication ... ok
+test db::btree::tests::node_codec::node_cache_deduplicates_dirty_release_and_checkpoint_has_zero_locks ... ok
+test db::btree::tests::fixed_delete::deterministic_random_put_delete_matches_sorted_model ... ok
+test db::btree::tests::node_codec::node_cache_releases_invalid_nodes_and_created_nodes ... ok
+test db::btree::tests::node_codec::node_cache_repeated_release_is_idempotent ... ok
+test db::btree::tests::node_codec::mixed_leaf_scan_page_bytes_match_borrowed_body_layout ... ok
+test db::btree::tests::node_codec::node_cache_retains_fetched_pin_until_release_all_without_reget ... ok
+test db::btree::tests::p1_image_store::image_store_evicts_by_budget_and_by_id ... ok
+test db::btree::tests::node_codec::node_cache_retains_fetched_pin_until_abort_without_reget ... ok
+test db::btree::tests::node_codec::repeated_interior_get_shares_bytes ... ok
+test db::btree::tests::p1_image_store::a_direct_write_between_operations_is_not_served_from_the_store ... ok
+test db::btree::tests::p1_image_store::a_committed_write_evicts_every_id_it_touched ... ok
+test db::btree::tests::phase0_engine_and_image_store_are_send ... ok
+test db::btree::tests::p1_image_store::a_scoped_store_keeps_its_images_across_an_unrelated_write ... ok
+test db::btree::tests::p1_image_store::a_scoped_commit_evicts_only_the_ids_it_touched ... ok
+test db::btree::tests::p1_image_store::a_write_operation_never_images_a_page_it_reads ... ok
+test db::btree::tests::p1_image_store::a_store_hit_borrows_the_image_for_reads_but_never_for_writes ... ok
+test db::btree::tests::p1_image_store::a_scoped_store_drops_an_image_whose_page_stamp_moved ... ok
+test db::btree::tests::p1_image_store::a_store_hit_skips_buffer_manager_and_parse ... ok
+test db::btree::tests::p1_image_store::a_read_only_miss_images_through_the_same_allocation_it_reads ... ok
+test db::btree::tests::p1_image_store::a_page_stamp_moves_only_for_the_page_that_was_written ... ok
+test db::btree::tests::p1_image_store::an_unattributed_mod_count_inside_an_operation_clears_every_image ... ok
+test db::btree::tests::p5_window_read::cross_leaf_window_touches_pages_per_leaf_not_per_record ... ok
+test db::btree::tests::p5_window_read::one_leaf_window_touches_one_page_regardless_of_record_count ... ok
+test db::btree::tests::p5_window_read::reverse_window_walks_leaves_backwards ... ok
+test db::btree::tests::phase0_lock_count_zero_after_each_engine_operation ... ok
+test db::btree::tests::read_path::child_cycle_is_rejected_without_pins ... ok
+test db::btree::tests::p5_window_read::one_shot_read_and_window_continuation_return_each_record_once ... ok
+test db::btree::tests::read_path::corrupt_root_and_descendant_fail_without_pins ... ok
+test db::btree::tests::read_path::below_minimum_keys_are_misses_without_pins ... ok
+test db::btree::tests::read_path::has_does_not_read_a_corrupt_indirect_chain ... ok
+test db::btree::tests::read_path::get_has_miss_and_pin_release ... ok
+test db::btree::tests::read_path::has_reports_missing_keys_in_fixed_and_variable_trees ... ok
+test db::btree::tests::read_path::has_tracks_put_and_delete_in_fixed_and_variable_trees ... ok
+test db::btree::tests::read_path::root_leaf_and_empty_table_reads ... ok
+test db::btree::tests::statistics::cancellation_during_chained_buffer_work_releases_zero_pins ... ok
+test db::btree::tests::root_split_new_minimum::fixed_root_split_with_new_global_minimum_keeps_separators_consistent ... ok
+test db::btree::tests::root_split_new_minimum::variable_root_split_with_new_global_minimum_keeps_separators_consistent ... ok
+test db::btree::tests::statistics::cancellation_during_node_traversal_releases_zero_pins ... ok
+test db::btree::tests::statistics::chained_buffer_index_cycle_returns_false_without_pins ... ok
+test db::btree::tests::statistics::corrupt_node_type_returns_false_without_panicking ... ok
+test db::btree::tests::statistics::duplicate_child_ownership_returns_false_without_pins ... ok
+test db::btree::tests::p1_image_store::a_disposed_manager_no_longer_counts_as_open ... ok
+test db::btree::tests::statistics::empty_tree_has_zero_statistics_and_is_consistent ... ok
+test db::btree::tests::statistics::first_leaf_rejects_invalid_previous_sibling_id ... ok
+test db::btree::tests::statistics::fixed_leaf_capacity_overflow_returns_false_without_panicking ... ok
+test db::btree::tests::statistics::fixed_leaf_out_of_order_keys_fail_consistency ... ok
+test db::btree::tests::statistics::fixed_leaf_rejects_duplicate_keys ... ok
+test db::btree::tests::statistics::indirect_statistics_count_every_chained_buffer_slot ... ok
+test db::btree::tests::p1_image_store::a_second_manager_on_the_same_file_disables_the_store ... ok
+test db::btree::tests::statistics::initial_leaf_rejects_invalid_next_sibling_id ... ok
+test db::btree::tests::statistics::initial_leaf_rejects_an_unexpected_valid_sibling ... ok
+test db::btree::tests::statistics::multiple_leaves_statistics_classify_interior_and_record_nodes ... ok
+test db::btree::tests::statistics::interior_rejects_overlapping_child_ranges ... ok
+test db::btree::tests::statistics::invalid_and_closed_table_handles_keep_abi_errors ... ok
+test db::btree::tests::statistics::interior_rejects_separator_that_differs_from_child_minimum ... ok
+test db::btree::tests::statistics::interior_child_cycle_returns_false_without_pins ... ok
+test db::btree::tests::statistics::cancellation_inside_chained_index_open_returns_cancelled_not_false ... ok
+test db::btree::tests::statistics::interior_rejects_equal_separators ... ok
+test db::btree::tests::statistics::pre_cancelled_consistency_returns_cancelled_with_zero_pins ... ok
+test db::btree::tests::statistics::nested_interior_rejects_bad_child_minimum ... ok
+test db::btree::tests::statistics::sibling_links_must_agree_with_parent_traversal_in_both_directions ... ok
+test db::btree::tests::statistics::shape_row_count_follows_insert_and_delete_inside_one_leaf ... ok
+test db::btree::tests::statistics::shape_counts_rows_across_leaves_while_statistics_count_nodes ... ok
+test db::btree::tests::statistics::single_leaf_statistics_count_one_tree_buffer ... ok
+test db::btree::tests::statistics::statistics_cycle_is_an_abi_error_and_releases_every_pin ... ok
+test db::btree::tests::statistics::variable_leaf_rejects_duplicate_keys ... ok
+test db::btree::tests::statistics::valid_underfull_leaves_are_not_rejected_or_merged ... ok
+test db::btree::tests::statistics::variable_record_offset_overlap_returns_false_without_panicking ... ok
+test db::btree::tests::variable_leaf::aborted_leaf_deletion_preserves_all_chains_until_publication ... ok
+test db::btree::tests::variable_leaf::abort_cleanup_failure_does_not_replace_the_operation_error_or_leak_buffers ... ok
+test db::btree::tests::variable_leaf::aborted_operation_reclaims_a_successfully_created_chain ... ok
+test db::btree::tests::variable_leaf::aborted_remove_preserves_the_retired_chain_until_publication ... ok
+test db::btree::tests::variable_leaf::aborted_update_preserves_the_retired_chain_until_publication ... ok
+test db::btree::tests::variable_leaf::direct_indirect_updates_replace_storage_and_delete_the_old_chain ... ok
+test db::btree::tests::variable_leaf::empty_variable_delete_reports_not_found ... ok
+test db::btree::tests::variable_leaf::failed_chain_creation_preserves_existing_indirect_record_without_leaks ... ok
+test db::btree::tests::variable_leaf::failed_chain_creation_rolls_back_node_bytes_and_allocation ... ok
+test db::btree::tests::variable_leaf::failed_node_publication_preserves_retired_chains_and_quarantines_table ... ok
+test db::btree::tests::variable_leaf::golden_type1_bytes_and_reverse_payload_round_trip ... ok
+test db::btree::tests::variable_leaf::oversized_update_in_left_half_reinserts_without_losing_neighbors ... ok
+test db::btree::tests::variable_leaf::oversized_update_reinserts_and_splits_without_losing_neighbors ... ok
+test db::btree::tests::variable_leaf::split_uses_payload_midpoint_and_corrects_right_offsets ... ok
+test db::chained::a_run_that_starts_on_a_node_boundary_allocates_only_the_nodes_it_covers ... ok
+test db::btree::tests::variable_leaf::threshold_238_is_direct_and_239_uses_a_chain ... ok
+test db::chained::a_write_across_an_unallocated_region_allocates_only_what_it_covers ... ok
+test db::chained::append_into_an_indexed_chain_extends_both_tables ... ok
+test db::chained::byte_and_range_io_enforce_bounds_without_modifying_data ... ok
+test db::chained::integer_codec_is_big_endian ... ok
+test db::btree::tests::variable_leaf::root_split_propagates_the_new_lower_minimum_and_preserves_bodies ... ok
+test db::btree::tests::variable_leaf::sparse_and_empty_bodies_are_opaque_in_direct_and_indirect_storage ... ok
+test db::chained::node_header_codec_rejects_invalid_types_and_short_input ... ok
+test db::chained::node_header_codecs_preserve_xor_flag_and_index_link ... ok
+test db::btree::tests::variable_leaf::retired_chain_cleanup_failure_occurs_after_publication_and_quarantines_table ... ok
+test db::btree::tests::variable_leaf::removing_records_and_the_last_leaf_deletes_every_indirect_chain ... ok
+test db::chained::create_switches_to_indexed_layout_immediately_above_single_node_capacity ... ok
+test db::chained::append_moves_a_second_chain_onto_the_first_and_invalidates_it ... ok
+test db::chained::create_builds_eager_index_chain_and_allocates_data_nodes_lazily ... ok
+test db::chained::delete_releases_all_data_and_index_buffers_and_invalidates_the_chain ... ok
+test db::chained::delete_releases_every_index_node_and_reused_buffers_are_zero_initialized ... ok
+test db::chained::delete_uses_buffer_manager_undo_and_redo_semantics ... ok
+test db::chained::failed_index_release_does_not_double_release_the_current_buffer ... ok
+test db::chained::lazy_xor_nodes_are_zero_filled_and_reset_the_mask_per_node ... ok
+test db::chained::existing_index_chain_reads_and_writes_across_data_nodes ... ok
+test db::chained::new_allocates_one_nonindexed_data_node_and_reopens ... ok
+test db::chained::new_rejects_zero_and_negative_sizes_without_allocating_buffers ... ok
+test db::chained::failed_next_index_allocation_preserves_the_error_and_cleans_up_with_one_cache_slot ... ok
+test db::chained::open_rejects_corrupt_lengths_index_links_and_data_ids ... ok
+test db::changemap::absent_and_out_of_range_indexes_are_changed ... ok
+test db::chained::open_rejects_cyclic_links_duplicate_data_ids_and_non_index_successors ... ok
+test db::changemap::adding_map_data_ors_the_minimum_length ... ok
+test db::changemap::bitmap_bits_are_lsb_first ... ok
+test db::changemap::changed_and_unchanged_indexes_skip_out_of_range ... ok
+test db::changemap::empty_map_ignores_index_updates ... ok
+test db::chained::open_rejects_invalid_node_and_releases_the_buffer ... ok
+test db::chained::open_rejects_out_of_range_data_ids ... ok
+test db::chained::open_treats_freed_data_id_as_unallocated ... ok
+test db::chained::open_with_cancel_cancels_inside_multi_index_chain_and_releases_pin ... ok
+test db::chained::put_allocates_each_lazy_data_node_crossed_by_the_write ... ok
+test db::chained::set_size_shrinks_an_indexed_chain_by_freeing_whole_tail_nodes ... ok
+test db::chained::split_an_obfuscated_chain_keeps_the_mask ... ok
+test db::chained::split_at_a_node_boundary_frees_the_node_it_leaves_behind ... ok
+test db::chained::split_copies_the_tail_into_a_new_chain_and_shrinks_the_source ... ok
+test db::chained::xor_nodes_round_trip_and_apply_mask_per_data_node ... ok
+test db::changemap::negative_indexes_set_changed_matches_java ... ok
+test db::chained::set_size_shrinks_an_indexed_chain_back_to_a_single_node ... ok
+test db::changemap::negative_indexes_set_unchanged_matches_java ... ok
+test db::changemap::negative_byte_offset_panics_like_java_array_access - should panic ... ok
+test db::changemap::negative_one_has_changed_matches_java ... ok
+test db::code::tests::blob_rejects_negative_lengths_below_minus_one ... ok
+test db::chained::set_size_grows_a_single_node_into_an_indexed_chain ... ok
+test db::code::tests::comment_decodes_real_java_bytes ... ok
+test db::code::tests::comment_encodes_the_decoded_golden_back ... ok
+test db::code::tests::comment_encoding_rejects_a_short_buffer ... ok
+test db::code::tests::comment_rejects_truncated_real_bytes ... ok
+test db::code::tests::component_rejects_bad_length_prefix ... ok
+test db::code::tests::component_round_trips_three_states ... ok
+test db::code::tests::composite_boolean_is_lenient_nonzero ... ok
+test db::code::tests::composite_rejects_bad_length_prefix ... ok
+test db::code::tests::composite_round_trips_three_states ... ok
+test db::code::tests::context_decodes_real_java_bytes ... ok
+test db::code::tests::context_encodes_real_java_bytes ... ok
+test db::changemap::file_tests::cancelled_close_discards_tmp_and_closes_the_map ... ok
+test db::code::tests::data_decodes_exact_eight_bytes ... ok
+test db::code::tests::data_encodes_exact_java_bytes ... ok
+test db::code::tests::history_rejects_truncated_and_trailing ... ok
+test db::code::tests::encode_out_too_small_is_distinct_from_malformed ... ok
+test db::code::tests::history_round_trips_three_states ... ok
+test db::code::tests::history_user_null_round_trip ... ok
+test db::code::tests::instruction_decodes_exact_five_bytes ... ok
+test db::code::tests::instruction_encodes_exact_java_bytes ... ok
+test db::code::tests::instruction_rejects_truncated_and_trailing ... ok
+test db::code::tests::leaf_array_round_trips ... ok
+test db::code::tests::leaf_builtin_rejects_bad_length_prefix ... ok
+test db::code::tests::leaf_builtin_round_trips_three_states ... ok
+test db::code::tests::leaf_enum_rejects_bad_length_prefix ... ok
+test db::code::tests::leaf_enum_round_trips_three_states ... ok
+test db::code::tests::leaf_enum_value_rejects_bad_length_prefix ... ok
+test db::code::tests::leaf_enum_value_round_trips_three_states ... ok
+test db::code::tests::leaf_pointer_round_trips ... ok
+test db::code::tests::leaf_typedef_rejects_bad_length_prefix ... ok
+test db::code::tests::leaf_typedef_round_trips_three_states ... ok
+test db::code::tests::merge_clips_to_bounds ... ok
+test db::code::tests::merge_orders_by_key_then_rank ... ok
+test db::code::tests::merge_resume_pages_concatenate_to_the_full_sequence ... ok
+test db::code::tests::pick_next_applies_the_resume_rule ... ok
+test db::code::tests::prototype_decodes_real_java_bytes ... ok
+test db::code::tests::page_entries_parse_two_records ... ok
+test db::code::tests::prototype_encodes_real_java_bytes ... ok
+test db::events::tests::a_visible_view_skips_invisible_events_without_dropping_them ... ok
+test db::changemap::file_tests::close_rejects_a_stale_tmp_without_deleting_it ... ok
+test db::events::tests::clear_keeps_the_sequence_and_the_counters ... ok
+test db::events::tests::event_layout_matches_the_header ... ok
+test db::events::tests::sequence_and_visibility_are_stamped_at_production ... ok
+test db::events::tests::transaction_numbers_advance_only_on_an_outermost_begin ... ok
+test db::ffi_address_map::tests::cross_domain_and_stale_handles_are_rejected ... ok
+test db::ffi_address_map::tests::key_range_capacity_reports_buffer_too_small ... ok
+test db::ffi_address_map::tests::null_and_bad_inputs ... ok
+test db::ffi_address_map::tests::open_encode_decode_close ... ok
+test db::events::tests::the_capacity_cap_drops_the_oldest_and_counts_the_loss ... ok
+test db::ffi_bfile::tests::null_out_pointer ... ok
+test db::ffi_bfile::tests::create_put_get_dispose ... ok
+test db::ffi_bfile::tests::bad_handle_codes ... ok
+test db::ffi_bfile::tests::close_then_get_returns_closed ... ok
+test db::changemap::file_tests::create_writes_magic_parameters_and_spare_bits ... ok
+test db::ffi_bfile::tests::free_indexes_two_segment ... ok
+test db::ffi_bfile::tests::put_free_block_index_too_large ... ok
+test db::ffi_bfile::tests::set_file_id_roundtrip ... ok
+test db::changemap::file_tests::close_reports_the_exact_rename_failure_message ... ok
+test db::ffi_bfile::tests::concurrent_calls_on_same_handle_queue ... ok
+test db::changemap::file_tests::shrinking_target_is_illegal_state_without_a_message ... ok
+test db::changemap::file_tests::abort_does_not_publish_a_new_or_modified_file ... ok
+test db::ffi_bfile::tests::param_order_via_ffi ... ok
+test db::changemap::file_tests::explicit_parameter_order_is_preserved_on_save ... ok
+test db::ffi_bfile::tests::put_free_block_appends ... ok
+test db::ffi_bfile::tests::truncate_drops_blocks ... ok
+test db::ffi_bfile::tests::set_path_error_codes_via_ffi ... ok
+test db::ffi_bfile::tests::dispose_while_call_in_flight_is_safe ... ok
+test db::ffi_bmgr::tests::ffi_bad_and_closed_handles_report_the_abi_codes ... ok
+test db::ffi_bfile::tests::set_read_only_explicit_state ... ok
+test db::ffi_bmgr::tests::ffi_dispose_with_a_live_view_reports_illegal_state ... ok
+test db::changemap::file_tests::constructors_reject_bad_magic_target_and_missing_parameters ... ok
+test db::ffi_bmgr::tests::dispose_while_call_in_flight_is_safe ... ok
+test db::ffi_bmgr::tests::ffi_corrupted_manager_refuses_buffers_but_reports_can_save ... ok
+test db::ffi_bfile::tests::peek_poke_static ... ok
+test db::ffi_bmgr::tests::ffi_reallocated_buffer_undo_redo_returns_ok ... ok
+test db::ffi_bfile::tests::set_path_then_set_read_only_via_ffi ... ok
+test db::ffi_bmgr::tests::concurrent_calls_on_same_handle_queue ... ok
+test db::ffi_bmgr::tests::ffi_index_count_and_snapshot_flag_reset_cover_logical_extent ... ok
+test db::ffi_bmgr::tests::ffi_fresh_manager_is_not_changed ... ok
+test db::ffi_bmgr::tests::ffi_create_release_checkpoint_undo_roundtrip ... ok
+test db::ffi_bmgr::tests::ffi_save_reports_cancellation ... ok
+test db::ffi_bmgr::tests::ffi_status_info_is_two_phase ... ok
+test db::btree::tests::variable_leaf::deterministic_random_variable_operations_match_model_and_reopen ... ok
+test db::ffi_bmgr::tests::lookup_rejects_stale_and_closed_handles_with_their_abi_codes ... ok
+test db::ffi_chained::tests::ffi_chained_close_and_reopen_reads_stored_bytes ... ok
+test db::ffi_chained::tests::ffi_chained_dispose_with_open_handle_is_safe ... ok
+test db::ffi_chained::tests::ffi_chained_delete_then_open_is_rejected ... ok
+test db::ffi_bmgr::tests::serialized_calls_see_consistent_state ... ok
+test db::ffi_chained::tests::ffi_chained_get_into_matches_get_and_writes_the_plane ... ok
+test db::ffi_chained::tests::ffi_chained_handle_expires_on_external_delete ... ok
+test db::ffi_chained::tests::ffi_chained_handle_expires_on_undo ... ok
+test db::ffi_chained::tests::ffi_chained_indexed_chain_crosses_node_boundaries ... ok
+test db::ffi_chained::tests::ffi_chained_open_is_reentrant_and_close_counts ... ok
+test db::ffi_code::tests::bad_handle_and_null_out ... ok
+test db::ffi_chained::tests::ffi_chained_obfuscated_node_roundtrips_through_open ... ok
+test db::changemap::file_tests::existing_write_updates_target_and_preserves_bitmap ... ok
+test db::ffi_code::tests::blob_arg_rejects_lengths_below_minus_one ... ok
+test db::ffi_bmgr::tests::ffi_save_without_source_is_rejected_and_can_save_is_false ... ok
+test db::ffi_chained::tests::ffi_chained_single_node_roundtrip ... ok
+test db::ffi_bmgr::tests::ffi_save_as_roundtrip_through_path_and_free_indexes ... ok
+test db::ffi_code::tests::cursor_id_encoding_distinguishes_wrap_and_splits ... ok
+test db::ffi_chained::tests::ffi_chained_zero_length_and_out_of_range ... ok
+test db::ffi_changemap::tests::ffi_cancelled_close_is_swallowed_and_leaves_no_file ... ok
+test db::ffi_code::tests::dt_component_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::dt_composite_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::dt_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::dt_leaf_array_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::dt_leaf_builtin_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::dt_leaf_enum_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::comment_get_decodes_real_java_bytes ... ok
+test db::ffi_code::tests::dt_leaf_enum_value_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::dt_leaf_pointer_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::dt_leaf_typedef_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::comment_get_small_buffer_reports_required ... ok
+test db::ffi_code::tests::encode_out_too_small_answers_minus_nine_decode_malformed_minus_one ... ok
+test db::ffi_code::tests::comment_iter_buffer_too_small_does_not_advance ... ok
+test db::ffi_code::tests::history_fields_layout_is_pinned ... ok
+test db::ffi_code::tests::i32_len_guard_refuses_overflow ... ok
+test db::ffi_code::tests::comment_iter_carries_bytes_and_null ... ok
+test db::ffi_code::tests::context_iter_decodes_real_java_bytes ... ok
+test db::ffi_code::tests::cursor_page_engine_open_failure_removes_cursor ... ok
+test db::ffi_code::tests::data_get_and_malformed_body_reports_reason ... ok
+test db::ffi_code::tests::generic_cursor_page_returns_raw_envelope ... ok
+test db::ffi_code::tests::inst_boundary_direction_and_inclusive ... ok
+test db::ffi_code::tests::inst_get_decodes_row ... ok
+test db::ffi_code::tests::inst_get_missing_found_zero ... ok
+test db::ffi_code::tests::repr_c_layouts_are_pinned ... ok
+test db::ffi_code::tests::inst_iter_close_is_idempotent_and_bad_family_rejected ... ok
+test db::ffi_code::tests::inst_iter_disjoint_ranges ... ok
+test db::ffi_changemap::tests::ffi_serializes_concurrent_calls_on_one_handle ... ok
+test db::ffi_code::tests::inst_iter_multi_range_no_dup_miss ... ok
+test db::ffi_code::tests::merge_rejection_paths_answer_illegal_arg ... ok
+test db::ffi_bmgr::tests::second_call_on_one_handle_waits_for_the_first ... ok
+test db::ffi_code::tests::merge_stale_generation_answers_minus_ten ... ok
+test db::ffi_code::tests::open_rejects_huge_range_count_without_reading ... ok
+test db::ffi_code::tests::proto_iter_decodes_real_java_bytes ... ok
+test db::ffi_code::tests::stale_cursor_handle_after_close_is_bad_handle ... ok
+test db::ffi_code::tests::unit_merge_page_merges_tables_and_projection ... ok
+test db::ffi_mem::tests::attach_rejects_bad_arguments ... ok
+test db::ffi_changemap::tests::ffi_create_two_phase_read_update_validate_and_close ... ok
+test db::ffi_mem::tests::attach_rejects_bad_layouts_and_counts ... ok
+test db::ffi_mem::tests::attach_reload_detach_roundtrip ... ok
+test db::ffi_mem::tests::bad_arguments_are_rejected_before_writing ... ok
+test db::ffi_changemap::tests::ffi_rejects_bad_handles_and_null_outputs ... ok
+test db::ffi_mem::tests::gn_mem_sub_layout_is_the_32_byte_wire_format ... ok
+test db::ffi_mem::tests::handle_is_checked_before_arguments ... ok
+test db::ffi_mem::tests::empty_image_is_legal_and_ignores_the_pointer ... ok
+test db::ffi_mem::tests::initialized_projection_layout_is_the_wire_format ... ok
+test db::ffi_mem::tests::expired_chain_is_unavailable_not_missing ... ok
+test db::ffi_mem::tests::file_bytes_accounting_survives_a_beyond_32bit_chain_offset ... ok
+test db::ffi_mem::tests::file_bytes_chain_is_opened_by_attach_and_released_by_detach ... ok
+test db::ffi_mem::tests::attach_keys_images_by_block_id_and_manager ... ok
+test db::ffi_mem::tests::file_bytes_partial_overlap_serves_the_span_only ... ok
+test db::ffi_mem::tests::file_bytes_segment_reads_from_its_chain_base ... ok
+test db::ffi_mem::tests::file_bytes_spans_are_served_and_counted ... ok
+test db::ffi_mem::tests::get_into_fills_uninitialized_with_zeros ... ok
+test db::ffi_mem::tests::get_into_opens_the_chain_it_was_given ... ok
+test db::ffi_mem::tests::get_into_reads_across_spans_and_clamps ... ok
+test db::ffi_mem::tests::initialized_projection_generation_and_reload_clears_keys ... ok
+test db::ffi_mem::tests::initialized_projection_refuses_bad_arguments ... ok
+test db::ffi_mem::tests::initialized_projection_serves_sorted_initialized_spans ... ok
+test db::ffi_mem::tests::mapped_spans_are_refused_without_counting ... ok
+test db::ffi_mem::tests::put_into_refuses_file_bytes_bytes ... ok
+test db::ffi_mem::tests::put_into_refuses_uninitialized_bytes ... ok
+test db::ffi_mem::tests::put_into_rejects_bad_arguments ... ok
+test db::ffi_mem::tests::reload_replaces_the_image_and_keeps_it_on_refusal ... ok
+test db::ffi_mem::tests::put_into_writes_across_spans ... ok
+test db::ffi_changemap::tests::ffi_set_param_order_controls_saved_header_and_validates_arguments ... ok
+test db::ffi_mem::tests::uninitialized_then_file_bytes_serves_zeros_then_bytes ... ok
+test db::ffi_mem::tests::unopenable_file_bytes_chain_is_unavailable_not_missing ... ok
+test db::ffi_recovery::tests::ffi_failed_constructors_never_publish_their_sentinel_output ... ok
+test db::ffi_mem::tests::unrouted_spans_are_refused_while_the_rest_of_the_image_serves ... ok
+test db::ffi_changemap::tests::ffi_constructor_errors_keep_java_codes_and_messages ... ok
+test db::ffi_mem::tests::zero_length_read_is_legal_with_a_null_destination ... ok
+test db::ffi_changemap::tests::ffi_second_call_on_one_handle_waits_for_the_first ... ok
+test db::ffi_recovery::tests::ffi_argument_table_checks_every_export_and_thread_local_error ... ok
+test db::ffi_changemap::tests::ffi_open_read_and_abort_have_distinct_publication_behavior ... ok
+test db::ffi_recovery::tests::ffi_cancellable_close_checks_during_map_finalization_and_remains_retryable ... ok
+test db::ffi_recovery::tests::ffi_rejects_bad_closed_stale_handles_and_null_outputs ... ok
+test db::ffi_recovery::tests::ffi_apply_success_reconciles_complete_populated_target_state ... ok
+test db::ffi_table::tests::buffer_too_small_reports_required_bytes ... ok
+test db::ffi_recovery::tests::ffi_apply_independently_rejects_java_parseable_bad_free_entry ... ok
+test db::ffi_recovery::tests::ffi_apply_rejects_bad_map_without_publishing_bm_state ... ok
+test db::ffi_recovery::tests::ffi_failed_close_sync_remains_retryable_and_handle_errors_precede_cancellation ... ok
+test db::ffi_recovery::tests::ffi_two_phase_enumeration_preserves_map_free_and_all_parameter_names ... ok
+test db::ffi_recovery::tests::ffi_create_read_update_params_close_and_reopen_roundtrip ... ok
+test db::ffi_recovery::tests::ffi_constructor_validity_and_failed_constructors_publish_no_handle ... ok
+test db::ffi_recovery::tests::ffi_failed_apply_disposes_bm_after_releasing_locks ... ok
+test db::ffi_table::tests::iterator_forward_reverse_and_bounds ... ok
+test db::ffi_table::tests::iterator_page_too_small_retries_without_position_change ... ok
+test db::ffi_version::tests::missing_version_file_reports_file_not_found ... ok
+test db::ffi_recovery::tests::ffi_user_params_undersized_probe_is_no_touch_and_empty_result_is_exact ... ok
+test db::ffi_table::tests::open_get_put_has_delete_roundtrip ... ok
+test db::ffi_recovery::tests::ffi_second_call_on_recovery_handle_waits_for_the_first ... ok
+test db::ffi_table::tests::statistics_and_consistency ... ok
+test db::ffi_table::tests::shape_reports_row_count_next_to_node_statistics ... ok
+test db::gbf::tests::bad_block_size ... ok
+test db::gbf::tests::bad_magic ... ok
+test db::gbf::tests::block_prefix_roundtrip ... ok
+test db::gbf::tests::bad_version ... ok
+test db::gbf::tests::file_len_not_multiple ... ok
+test db::gbf::tests::header_roundtrip ... ok
+test db::ffi_table::tests::close_dispose_and_bad_handle ... ok
+test db::gbf::tests::param_order_preserved ... ok
+test db::gbf::tests::duplicate_param_name ... ok
+test db::gbf::tests::param_size_overflow ... ok
+test db::gbf::tests::empty_free_chain ... ok
+test db::gbf::tests::single_free_chain ... ok
+test db::gbf::tests::three_free_chain ... ok
+test db::gbf::tests::truncated_header_no_panic ... ok
+test db::intint::tests::clear_reinsert_and_growth_match_java_fixture_bucket_order ... ok
+test db::intint::tests::duplicate_detection_survives_index_growth ... ok
+test db::intint::tests::java_collision_chain_deletes_head_middle_and_tail_and_reuses_holes ... ok
+test db::intint::tests::java_collision_chain_order_survives_growth_to_131 ... ok
+test db::intint::tests::matches_java_fixture_insert_update_delete_and_hole_reuse ... ok
+test db::mem::tests::resolve_clamp_yields_exactly_the_tail_span ... ok
+test db::mem::tests::resolve_clamps_at_block_end ... ok
+test db::mem::tests::resolve_crosses_boundary ... ok
+test db::mem::tests::resolve_preserves_span_kind_across_sub_blocks ... ok
+test db::mem::tests::resolve_rebases_a_file_bytes_segment_onto_its_chain_base ... ok
+test db::mem::tests::resolve_rejects_an_impossible_chain_base ... ok
+test db::mem::tests::resolve_rejects_gap_and_overlap ... ok
+test db::mem::tests::resolve_rejects_interior_gap ... ok
+test db::mem::tests::resolve_rejects_negative_offset_and_length ... ok
+test db::mem::tests::resolve_restarts_the_chain_base_at_each_file_bytes_segment ... ok
+test db::mem::tests::resolve_single_span ... ok
+test db::mem::tests::resolve_zero_length_writes_nothing ... ok
+test db::mem::tests::sub_kind_from_u8_matches_persisted_java_values ... ok
+test db::native_reader::provenance_tests::a_plain_comment_line_is_skipped_without_being_a_digest ... ok
+test db::native_reader::provenance_tests::a_provenance_field_without_value_is_refused ... ok
+test db::native_reader::provenance_tests::oracle_without_a_header_has_no_provenance ... ok
+test db::native_reader::provenance_tests::provenance_header_is_not_read_as_a_digest ... ok
+test db::native_reader::tests::labels_separate_primary_and_index_tables ... ok
+test db::native_reader::tests::oracle_accepts_an_index_label ... ok
+test db::native_reader::tests::raw_page_entries_decode_keys_and_bodies ... ok
+test db::native_reader::tests::reader_opens_every_supported_key_type ... ok
+test db::ffi_table::tests::put_delete_return_root_and_flags ... ok
+test db::ffi_table::tests::reopen_same_root_restores_rows_on_same_manager ... ok
+test db::ffi_table::tests::persistent_engine_is_linked_by_default ... ok
+test db::ffi_version::tests::illegal_arguments_are_rejected_before_any_file_access ... ok
+test db::ffi_version::tests::open_getters_and_two_phase_metadata_match_the_handler ... ok
+test db::ffi_version::tests::old_buffer_two_phase_found_free_and_missing ... ok
+test db::recovery::tests::create_writes_exact_internal_parameters_and_invalid_flag ... ok
+test db::ffi_recovery::tests::ffi_reused_slot_and_wraparound_never_alias_old_handles ... ok
+test db::ffi_recovery::tests::invalidate_export_replaces_valid_snapshot_with_durable_invalid_file ... ok
+test db::recovery::tests::close_pre_valid_sync_failure_leaves_snapshot_invalid_and_open ... ok
+test db::ffi_recovery::tests::ffi_queued_getter_and_apply_revalidate_after_concurrent_close ... ok
+test db::recovery::tests::close_final_sync_failure_does_not_claim_valid_or_closed ... ok
+test db::recovery::tests::created_parameter_history_matches_java_insertion_sequence_and_reopen ... ok
+test db::recovery::tests::explicit_parameter_order_controls_disk_layout_and_survives_reopen ... ok
+test db::recovery::tests::closed_and_read_only_errors_use_java_messages ... ok
+test db::recovery::tests::invalidation_sync_failure_stops_first_in_place_mutation ... ok
+test db::recovery::tests::close_retry_after_final_sync_failure_reinvalidates_before_saving_chains ... ok
+test db::recovery::tests::selection_ignores_candidates_for_another_source ... ok
+test db::recovery::tests::selection_matches_recovery_mgr_rules ... ok
+test db::recovery::tests::free_array_order_controls_lifo_physical_allocation ... ok
+test db::recovery::tests::new_map_node_leaves_terminator_physical_word_zero ... ok
+test db::table::tests::boolean_index_key_orders_flag_unsigned_and_id_signed ... ok
+test db::table::tests::index_key_orders_both_components_signed ... ok
+test db::table::tests::long_key_orders_signed ... ok
+test db::table::tests::string_key_orders_unsigned ... ok
+test db::recovery::tests::invalidate_snapshot_baseline_sync_failure_prevents_chain_publication ... ok
+test db::recovery::tests::invalidate_snapshot_truncates_and_durably_clears_valid ... ok
+test db::recovery::tests::probe_reads_embedded_timestamp_and_swallows_failures ... ok
+test db::version_file::tests::error_display_strings_are_verbatim ... ok
+test db::recovery::tests::timestamp_is_persisted_and_bounded_by_close ... ok
+test db::recovery::tests::put_update_remove_reopen_and_lifo_reuse_preserve_source_ids ... ok
+test db::recovery::tests::user_parameters_filter_reserved_keys_and_clear_preserves_them ... ok
+test db::recovery::tests::reused_map_node_preserves_terminator_physical_word ... ok
+test db::recovery::tests::map_and_free_chains_grow_reuse_next_and_keep_stale_tails ... ok
+test db::ffi_version::tests::corruption_reports_gn_e_io_with_the_verbatim_design_texts ... ok
+test db::recovery::tests::put_buffer_after_final_sync_failure_reinvalidates_before_mutating ... ok
+test db::version_file::tests::missing_path ... ok
+test db::version_file::tests::lifecycle ... ok
+test db::version_file::tests::earliest_version_wins_and_chain_ids ... ok
+test db::version_file::tests::metadata_and_params_roundtrip ... ok
+test tests::abi_version_is_v1_1 ... ok
+test tests::ping_echo_canary ... ok
+test db::version_file::tests::cyclic_map_and_free_are_rejected ... ok
+test tests::ping_null_sets_illegal_arg ... ok
+test db::version_file::tests::open_rejects_bad_version_range ... ok
+test db::version_file::tests::mapped_block_without_payload_is_empty ... ok
+test db::recovery::tests::valid_and_source_checks_reject_mismatched_or_invalid_snapshots ... ok
+test db::recovery::tests::java_free_list_entry_semantics_are_preserved ... ok
+test db::version_file::tests::open_rejects_path_count_mismatch ... ok
+test db::version_file::tests::free_chain_multiple_blocks ... ok
+test db::version_file::tests::forward_mod_map_bits ... ok
+test db::version_file::tests::single_block_map_and_free ... ok
+test db::version_file::tests::map_chain_multiple_blocks ... ok
+test db::recovery::tests::corrupt_free_cases_are_independent_and_cover_bounds_empty_and_size ... ok
+test db::version_file::tests::exactly_full_chain_blocks ... ok
+test db::recovery::tests::corrupt_map_duplicate_negative_out_of_range_and_cycle_are_rejected ... ok
+test db::recovery::tests::every_required_parameter_is_checked_and_magic_has_java_error ... ok
+test db::version_file::tests::corrupt_cases ... ok
+
+test result: ok. 623 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.19s
+

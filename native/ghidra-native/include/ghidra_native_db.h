@@ -599,20 +599,24 @@ GN_API int32_t gn_recovery_apply(uint64_t recovery, gn_handle bm,
  * Probes snapshotA.grf / snapshotB.grf in `directory`, compares their embedded
  * ~RF.Timestamp values (never the file mtime), and applies the newer valid one
  * through the same staging/publication path as gn_recovery_apply. Two valid
- * candidates with equal timestamps are GN_E_ILLEGAL_STATE. The selected
- * snapshot and its change set are kept; the loser pair is removed best effort
- * (a cleanup failure is reported through gn_last_error with GN_OK).
+ * candidates with equal timestamps are not applied: both pairs (snapshots and
+ * change sets) are removed best effort, no pages are published, and the call
+ * succeeds with out_slot 2 (Java RecoveryMgr.getRecoveryFile:274-284 and
+ * RecoveryMgr.java:99-106). Otherwise the selected snapshot and its change set
+ * are kept; the loser pair is removed best effort (a cleanup failure is
+ * reported through gn_last_error with GN_OK).
  *
  * When require_change_set is non-zero, changeA.grf / changeB.grf must exist for
  * the selected slot (missing -> GN_E_IO); the change-set content itself is
  * still applied by Java.
  *
- * out_slot: 0 for snapshotA, 1 for snapshotB. out_timestamp: the selected
- * snapshot's embedded timestamp. Both out pointers are required and are only
- * written on success.
+ * out_slot: 0 for snapshotA, 1 for snapshotB, 2 when no snapshot was applied
+ * (equal timestamps). out_timestamp: the selected snapshot's embedded
+ * timestamp, or the tied timestamp when out_slot is 2. Both out pointers are
+ * required and are only written on success.
  *
  * Errors: GN_E_ILLEGAL_ARG (NULL out pointer/path), GN_E_BAD_HANDLE (unknown
- * bm), GN_E_ILLEGAL_STATE (equal timestamps or an open transaction), GN_E_IO
+ * bm), GN_E_ILLEGAL_STATE (an open transaction), GN_E_IO
  * (no valid candidate, or a required change set is missing), GN_E_CANCELLED
  * (cancelled monitor). An apply failure poisons and disposes the Bm handle,
  * exactly like gn_recovery_apply. */

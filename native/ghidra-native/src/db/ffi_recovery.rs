@@ -864,14 +864,17 @@ pub extern "C" fn gn_recovery_apply(
 /// winner through the same staging/publication path as `gn_recovery_apply`.
 /// The selected snapshot and its change set are kept; the loser pair is
 /// removed best effort (a cleanup failure is reported through `gn_last_error`
-/// while the call still returns `GN_OK`).
+/// while the call still returns `GN_OK`). When both valid snapshots carry the
+/// same timestamp nothing is applied: both pairs are removed best effort and
+/// the call succeeds with `out_slot = 2`, mirroring
+/// `RecoveryMgr.getRecoveryFile:274-284` + `RecoveryMgr.java:99-106`.
 ///
 /// `require_change_set != 0` requires `changeA.grf` / `changeB.grf` for the
 /// selected slot to exist; the change-set *content* stays Java-owned.
 ///
 /// Errors: `GN_E_ILLEGAL_ARG` for NULL out pointers / path, `GN_E_BAD_HANDLE`
 /// for an unknown Bm handle, `GN_E_CLOSED` for a disposed manager,
-/// `GN_E_ILLEGAL_STATE` for equal timestamps or an open transaction,
+/// `GN_E_ILLEGAL_STATE` for an open transaction,
 /// `GN_E_IO` when no valid candidate exists or a required change set is
 /// missing, `GN_E_CANCELLED` for a cancelled monitor. An apply failure poisons
 /// and disposes the Bm handle exactly like `gn_recovery_apply`.

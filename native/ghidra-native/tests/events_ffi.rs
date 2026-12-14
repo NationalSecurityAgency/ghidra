@@ -418,6 +418,78 @@ fn fieldkey_writes_record_put_and_delete_with_no_long_key() {
     assert_eq!(gn_bmgr_close(bm), GN_OK);
 }
 
+// 4b. A same-key field-key put is an update (`inserted = 0`) but still records
+//     a PUT_FIELDKEY event: DA174 requires the event stream to follow each
+//     operation, not each row that appears.
+#[test]
+fn fieldkey_update_records_a_put_event() {
+    let mut bm = 0u64;
+    assert_eq!(
+        gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, -1, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let mut key = (5i32).to_be_bytes().to_vec();
+    key.extend_from_slice(b"alpha");
+    key.extend_from_slice(&1000i64.to_be_bytes());
+    let body = b"v1v1";
+    let mut root = -1i32;
+    let mut inserted = 0xFFu8;
+    assert_eq!(
+        gn_table_put_fieldkey(
+            table,
+            key.as_ptr(),
+            key.len() as i32,
+            body.as_ptr(),
+            body.len() as i32,
+            &mut root,
+            &mut inserted,
+        ),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(inserted, 1, "first put inserts");
+    assert_eq!(gn_event_clear(bm), GN_OK);
+
+    let updated = b"v2v2v2";
+    assert_eq!(
+        gn_table_put_fieldkey(
+            table,
+            key.as_ptr(),
+            key.len() as i32,
+            updated.as_ptr(),
+            updated.len() as i32,
+            &mut root,
+            &mut inserted,
+        ),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(inserted, 0, "same-key put is an update");
+
+    let events = drain(bm, false);
+    assert_eq!(kinds(&events), [GN_EV_PUT_FIELDKEY]);
+    assert_eq!(
+        (events[0].key, events[0].len),
+        (GN_EVENT_NO_KEY, 6),
+        "the update reports the new body length and no key"
+    );
+    assert_strictly_increasing(&events);
+
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+}
+
 // 5. getKey is a peek that emits on every successful call: two peeks report the
 //    same key twice, and the next peek moves only after the key is stored.
 #[test]

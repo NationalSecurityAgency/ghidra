@@ -103,6 +103,13 @@
 - **O1（`.gbf` 字节）**：本单元不加页格式、不改 journal 记账；事件只在内存队列里。
 - **A12 / A13**：事件产生点是引擎级（session 路径复用同一底层函数），不是仅 FFI 层自证。
 
+## 复核修复：同键更新也产生事件（2026-12-14）
+
+- 缺陷：`engine.rs` 的 `fieldkey_write` 只在 `outcome == Ok((_, true))`（真正插入一行）时发事件，而 `inserted = 0` 的同键更新也走成功路径，于是 `update_fieldkey` 成功后事件流里没有 `GN_EV_PUT_FIELDKEY`，与 DA174「严格逐事件顺序」冲突。
+- 修复：事件条件改为 `if outcome.is_ok()` —— 一次成功的字段键写（插入或同键更新）各产生一条 `PUT_FIELDKEY` / `DELETE_FIELDKEY` 事件，被拒绝的写不产生事件（与 Java `db/Table.java:1319-1321`、`:871-879` 只在成功后 trace 一致）。
+- 新增用例 `fieldkey_update_records_a_put_event`（`tests/events_ffi.rs`）：首次 put `inserted == 1`；清空队列后同键 put `inserted == 0`，队列恰为一条 `GN_EV_PUT_FIELDKEY`，`(key, len) == (GN_EVENT_NO_KEY, 新体长 6)`，`seq` 严格递增。
+- 复核后测试状态：`cargo test --offline --test events_ffi` → `9 passed; 0 failed`；全量 `cargo test --offline` 全 target 绿（lib 623）；`cargo fmt -- --check` exit 0；`check-header-exports.ps1` → `declarations=272 exports=272`、`RESULT PASS`。
+
 ## 未覆盖 / 已知偏差
 
 - **域对象层派发**（`DomainObjectAdapter` 的监听器回调、`DomainObjectChangeRecord` 的派发）仍属 Java；

@@ -617,31 +617,55 @@ fn var_leaf_free(bytes: &[u8], count: usize) -> Result<usize, LeafWriteError> {
 }
 
 /// Move records `from..count` by `delta` bytes (positive = toward the buffer
-/// tail) and rewrite their entry offsets. `data_end` is the offset of record
-/// `count - 1` before the move.
+/// tail) and rewrite their entry offsets (Java `VarKeyRecordNode.moveRecords`).
+/// Returns the byte offset `end + delta` Java uses as the insertion offset of
+/// the new record (Java `moveRecords:543-568`).
 fn var_leaf_move_records(
     bytes: &mut [u8],
     count: usize,
     from: usize,
     delta: isize,
-) -> Result<(), LeafWriteError> {
-    if delta == 0 || from >= count {
-        return Ok(());
+) -> Result<usize, LeafWriteError> {
+    if from > count {
+        return Err(LeafWriteError::Corrupt);
     }
+    // Appended record: nothing to move, the new record lands after the tail.
+    if from == count {
+        let end = if count == 0 {
+            bytes.len()
+        } else {
+            var_leaf_key_offset(bytes, count - 1)?
+        };
+        return (end as isize)
+            .checked_add(delta)
+            .map(|offset| offset as usize)
+            .ok_or(LeafWriteError::Corrupt);
+    }
+    // The moved block runs from the lowest record up to the record before
+    // `from`; for `from == 0` it runs to the leaf tail.
     let start = var_leaf_key_offset(bytes, count - 1)?;
-    let end = var_leaf_key_offset(bytes, from - 1)?;
-    let target = (start as isize)
-        .checked_add(delta)
-        .ok_or(LeafWriteError::Corrupt)? as usize;
-    bytes.copy_within(start..end, target);
-    for i in from..count {
-        let shifted = (var_leaf_key_offset(bytes, i)? as isize)
+    let end = if from == 0 {
+        bytes.len()
+    } else {
+        var_leaf_key_offset(bytes, from - 1)?
+    };
+    if delta != 0 {
+        let target = (start as isize)
             .checked_add(delta)
             .ok_or(LeafWriteError::Corrupt)? as usize;
-        let at = VAR_LEAF_HEADER + i * VAR_LEAF_ENTRY;
-        bytes[at..at + 4].copy_from_slice(&(shifted as u32).to_be_bytes());
+        bytes.copy_within(start..end, target);
+        for i in from..count {
+            let shifted = (var_leaf_key_offset(bytes, i)? as isize)
+                .checked_add(delta)
+                .ok_or(LeafWriteError::Corrupt)? as usize;
+            let at = VAR_LEAF_HEADER + i * VAR_LEAF_ENTRY;
+            bytes[at..at + 4].copy_from_slice(&(shifted as u32).to_be_bytes());
+        }
     }
-    Ok(())
+    (end as isize)
+        .checked_add(delta)
+        .map(|offset| offset as usize)
+        .ok_or(LeafWriteError::Corrupt)
 }
 
 /// Write `key` + `body` at `offset` and point entry `index` at it.
@@ -788,13 +812,7 @@ pub(crate) fn insert_var_key_indirect(
     if total + VAR_LEAF_ENTRY > free {
         return Err(LeafWriteError::Full);
     }
-    let data_end = if count == 0 {
-        bytes.len()
-    } else {
-        var_leaf_key_offset(bytes, count - 1)?
-    };
-    var_leaf_move_records(bytes, count, index, -(total as isize))?;
-    let insert_offset = data_end - total;
+    let insert_offset = var_leaf_move_records(bytes, count, index, -(total as isize))?;
     let entry_at = VAR_LEAF_HEADER + index * VAR_LEAF_ENTRY;
     bytes.copy_within(
         entry_at..VAR_LEAF_HEADER + count * VAR_LEAF_ENTRY,
@@ -1957,6 +1975,298 @@ mod tests {
         assert_eq!(leaf.key(0).unwrap(), idx_key("a", 1).as_slice());
         assert_eq!(leaf.key(1).unwrap(), idx_key("c", 3).as_slice());
         assert_eq!(leaf.inline_body(1).unwrap(), Some(&[9][..]));
+    }
+
+    /// An indirect insert that sorts before every existing record drives
+    /// `var_leaf_move_records` with `from == 0`: the record span ends at the
+    /// leaf tail (`bytes.len()`), not at a predecessor offset.
+    #[test]
+    fn var_leaf_indirect_insert_at_front_moves_records_to_the_leaf_tail() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let shape = KeyShape::Var { pk_len: Some(8) };
+        let mut bytes = empty_var_leaf(256);
+        insert_var_key(&mut bytes, order, &idx_key("b", 2), &[7]).unwrap();
+        insert_var_key_indirect(&mut bytes, order, &idx_key("a", 1), 9).unwrap();
+
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.key_count(), 2);
+        assert_eq!(leaf.key(0).unwrap(), idx_key("a", 1).as_slice());
+        assert_eq!(leaf.key(1).unwrap(), idx_key("b", 2).as_slice());
+        assert_eq!(
+            var_leaf_chain_id(&bytes, order, &idx_key("a", 1)).unwrap(),
+            Some(9)
+        );
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[7][..]));
+    }
+
+    /// An indirect insert between two records and one at the tail: the new
+    /// record must land in the gap opened by `var_leaf_move_records`, not
+    /// over the moved records (both cases once computed `data_end - total`).
+    #[test]
+    fn var_leaf_indirect_insert_in_the_middle_and_at_the_tail() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let shape = KeyShape::Var { pk_len: Some(8) };
+        let mut bytes = empty_var_leaf(256);
+        insert_var_key(&mut bytes, order, &idx_key("a", 1), &[7]).unwrap();
+        insert_var_key(&mut bytes, order, &idx_key("c", 3), &[9]).unwrap();
+        insert_var_key_indirect(&mut bytes, order, &idx_key("b", 2), 5).unwrap();
+        insert_var_key_indirect(&mut bytes, order, &idx_key("d", 4), 6).unwrap();
+
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.key_count(), 4);
+        for (index, (name, value)) in [("a", 1), ("b", 2), ("c", 3), ("d", 4)]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(leaf.key(index).unwrap(), idx_key(name, value).as_slice());
+        }
+        assert_eq!(leaf.inline_body(0).unwrap(), Some(&[7][..]));
+        assert_eq!(leaf.inline_body(1).unwrap(), None);
+        assert_eq!(leaf.inline_body(2).unwrap(), Some(&[9][..]));
+        assert_eq!(leaf.inline_body(3).unwrap(), None);
+        assert_eq!(
+            var_leaf_chain_id(&bytes, order, &idx_key("b", 2)).unwrap(),
+            Some(5)
+        );
+        assert_eq!(
+            var_leaf_chain_id(&bytes, order, &idx_key("d", 4)).unwrap(),
+            Some(6)
+        );
+    }
+
+    /// Java `VarKeyRecordNode.maxRecordLength`: `((bufferSize - 14) >> 2) - 5 - keyLen`.
+    #[test]
+    fn var_leaf_inline_max_matches_the_java_formula() {
+        assert_eq!(var_leaf_inline_max(256, 17), 38);
+        assert_eq!(var_leaf_inline_max(1024, 17), 230);
+        assert_eq!(var_leaf_inline_max(256, 250), 0);
+        assert_eq!(var_leaf_inline_max(256, 251), 0);
+    }
+
+    #[test]
+    fn var_leaf_entry_state_reports_inline_and_indirect() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let mut bytes = empty_var_leaf(256);
+        insert_var_key(&mut bytes, order, &idx_key("a", 1), &[7, 8]).unwrap();
+        insert_var_key_indirect(&mut bytes, order, &idx_key("b", 2), 42).unwrap();
+
+        assert_eq!(
+            var_leaf_entry_state(&bytes, order, &idx_key("a", 1)).unwrap(),
+            Some(VarLeafEntry::Inline { body_len: 2 })
+        );
+        assert_eq!(
+            var_leaf_entry_state(&bytes, order, &idx_key("b", 2)).unwrap(),
+            Some(VarLeafEntry::Indirect { chain_id: 42 })
+        );
+        assert_eq!(
+            var_leaf_entry_state(&bytes, order, &idx_key("z", 9)).unwrap(),
+            None
+        );
+        assert_eq!(
+            var_leaf_chain_id(&bytes, order, &idx_key("a", 1)).unwrap(),
+            None
+        );
+        assert_eq!(
+            var_leaf_chain_id(&bytes, order, &idx_key("b", 2)).unwrap(),
+            Some(42)
+        );
+        assert_eq!(
+            var_leaf_chain_id(&bytes, order, &idx_key("z", 9)).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn update_var_key_inline_grows_shrinks_and_refuses() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let shape = KeyShape::Var { pk_len: Some(8) };
+        let mut bytes = empty_var_leaf(256);
+        insert_var_key(&mut bytes, order, &idx_key("a", 1), &[1, 2]).unwrap();
+        insert_var_key(&mut bytes, order, &idx_key("b", 2), &[3]).unwrap();
+
+        // Grow in place: the record above moves toward the leaf tail.
+        assert!(update_var_key_inline(&mut bytes, order, &idx_key("a", 1), &[9; 20]).unwrap());
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.key(0).unwrap(), idx_key("a", 1).as_slice());
+        assert_eq!(leaf.key(1).unwrap(), idx_key("b", 2).as_slice());
+        assert_eq!(leaf.inline_body(0).unwrap(), Some(&[9u8; 20][..]));
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[3][..]));
+
+        // Shrink back.
+        assert!(update_var_key_inline(&mut bytes, order, &idx_key("a", 1), &[5]).unwrap());
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.inline_body(0).unwrap(), Some(&[5][..]));
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[3][..]));
+
+        // A body beyond the inline ceiling is refused, image untouched.
+        let before = bytes.clone();
+        let too_big = vec![0u8; var_leaf_inline_max(256, idx_key("a", 1).len()) + 1];
+        assert_eq!(
+            update_var_key_inline(&mut bytes, order, &idx_key("a", 1), &too_big),
+            Err(LeafWriteError::TooLarge)
+        );
+        assert_eq!(bytes, before);
+
+        assert_eq!(
+            update_var_key_inline(&mut bytes, order, &idx_key("z", 9), &[1]),
+            Err(LeafWriteError::NotFound)
+        );
+        insert_var_key_indirect(&mut bytes, order, &idx_key("c", 3), 7).unwrap();
+        assert_eq!(
+            update_var_key_inline(&mut bytes, order, &idx_key("c", 3), &[1]),
+            Err(LeafWriteError::Indirect)
+        );
+    }
+
+    #[test]
+    fn update_var_key_to_indirect_and_back_roundtrip() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let shape = KeyShape::Var { pk_len: Some(8) };
+        let mut bytes = empty_var_leaf(256);
+        insert_var_key(&mut bytes, order, &idx_key("a", 1), &[1, 2, 3, 4, 5]).unwrap();
+        insert_var_key(&mut bytes, order, &idx_key("b", 2), &[6]).unwrap();
+
+        update_var_key_to_indirect(&mut bytes, order, &idx_key("a", 1), 0x11223344).unwrap();
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.key(0).unwrap(), idx_key("a", 1).as_slice());
+        assert_eq!(leaf.inline_body(0).unwrap(), None);
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[6][..]));
+        assert_eq!(
+            var_leaf_entry_state(&bytes, order, &idx_key("a", 1)).unwrap(),
+            Some(VarLeafEntry::Indirect {
+                chain_id: 0x11223344
+            })
+        );
+
+        // A chain id needs four bytes of body; a 3-byte body is refused.
+        insert_var_key(&mut bytes, order, &idx_key("c", 3), &[1, 2, 3]).unwrap();
+        let before = bytes.clone();
+        assert_eq!(
+            update_var_key_to_indirect(&mut bytes, order, &idx_key("c", 3), 5),
+            Err(LeafWriteError::Corrupt)
+        );
+        assert_eq!(bytes, before);
+
+        // Back to inline, shrinking the record.
+        assert!(update_var_key_to_inline(&mut bytes, order, &idx_key("a", 1), &[7, 8, 9]).unwrap());
+        let leaf = FieldLeaf::new(&bytes, shape, 0).unwrap();
+        assert_eq!(leaf.inline_body(0).unwrap(), Some(&[7, 8, 9][..]));
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[6][..]));
+        assert_eq!(
+            var_leaf_entry_state(&bytes, order, &idx_key("a", 1)).unwrap(),
+            Some(VarLeafEntry::Inline { body_len: 3 })
+        );
+
+        // `to_inline` on an inline entry is refused.
+        assert_eq!(
+            update_var_key_to_inline(&mut bytes, order, &idx_key("b", 2), &[1]),
+            Err(LeafWriteError::Corrupt)
+        );
+
+        // `to_inline` over the inline ceiling is refused.
+        insert_var_key(&mut bytes, order, &idx_key("d", 4), &[1, 2, 3, 4]).unwrap();
+        update_var_key_to_indirect(&mut bytes, order, &idx_key("d", 4), 9).unwrap();
+        let too_big = vec![0u8; var_leaf_inline_max(256, idx_key("d", 4).len()) + 1];
+        assert_eq!(
+            update_var_key_to_inline(&mut bytes, order, &idx_key("d", 4), &too_big),
+            Err(LeafWriteError::TooLarge)
+        );
+    }
+
+    /// Filling the leaf with 13-byte-key indirect entries leaves fewer than 22
+    /// bytes (one whole entry), so turning one of them into an inline body at
+    /// the ceiling must report "does not fit" (`Ok(false)`) and leave the image
+    /// unchanged.
+    #[test]
+    fn update_var_key_to_inline_refuses_growth_that_does_not_fit() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x34);
+        let mut bytes = empty_var_leaf(256);
+        let mut entries = 0i64;
+        loop {
+            let before = bytes.clone();
+            if insert_var_key_indirect(
+                &mut bytes,
+                order,
+                &idx_key("k", entries),
+                entries as i32 + 1,
+            )
+            .is_err()
+            {
+                bytes = before;
+                break;
+            }
+            entries += 1;
+        }
+        assert!(entries >= 5, "the leaf filled after {entries} entries");
+        let ceiling = var_leaf_inline_max(256, idx_key("k", 0).len());
+        let before = bytes.clone();
+        assert_eq!(
+            update_var_key_to_inline(&mut bytes, order, &idx_key("k", 0), &vec![0u8; ceiling]),
+            Ok(false)
+        );
+        assert_eq!(bytes, before);
+        assert_eq!(
+            var_leaf_entry_state(&bytes, order, &idx_key("k", 0)).unwrap(),
+            Some(VarLeafEntry::Indirect { chain_id: 1 })
+        );
+    }
+
+    #[test]
+    fn update_fixed_key_overwrites_the_body_in_place() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x33);
+        let mut bytes = empty_fixed_leaf(131);
+        insert_fixed_key(
+            &mut bytes,
+            16,
+            4,
+            order,
+            &fixed_idx_key(10, 1000),
+            &[1, 2, 3, 4],
+        )
+        .unwrap();
+        insert_fixed_key(
+            &mut bytes,
+            16,
+            4,
+            order,
+            &fixed_idx_key(20, 1001),
+            &[5, 6, 7, 8],
+        )
+        .unwrap();
+
+        update_fixed_key(
+            &mut bytes,
+            16,
+            4,
+            order,
+            &fixed_idx_key(10, 1000),
+            &[9, 9, 9, 9],
+        )
+        .unwrap();
+        let leaf = FieldLeaf::new(&bytes, KeyShape::Fixed(16), 4).unwrap();
+        assert_eq!(leaf.key_count(), 2);
+        assert_eq!(leaf.key(0).unwrap(), fixed_idx_key(10, 1000).as_slice());
+        assert_eq!(leaf.key(1).unwrap(), fixed_idx_key(20, 1001).as_slice());
+        assert_eq!(leaf.inline_body(0).unwrap(), Some(&[9u8; 4][..]));
+        assert_eq!(leaf.inline_body(1).unwrap(), Some(&[5, 6, 7, 8][..]));
+
+        let before = bytes.clone();
+        assert_eq!(
+            update_fixed_key(
+                &mut bytes,
+                16,
+                4,
+                order,
+                &fixed_idx_key(10, 1000),
+                &[1, 2, 3]
+            ),
+            Err(LeafWriteError::Corrupt)
+        );
+        assert_eq!(bytes, before);
+        assert_eq!(
+            update_fixed_key(&mut bytes, 16, 4, order, &fixed_idx_key(99, 9), &[0; 4]),
+            Err(LeafWriteError::NotFound)
+        );
     }
 
     #[test]

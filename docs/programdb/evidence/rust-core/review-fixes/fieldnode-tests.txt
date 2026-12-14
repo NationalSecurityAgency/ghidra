@@ -1,0 +1,1072 @@
+﻿cargo :    Compiling ghidra_native v0.1.0 (D:\prog\github\ghidra\native\ghidra-native)
+At line:4 char:1
++ cargo test --offline --lib fieldnode::tests 2>&1 | Out-File "$dir\fie ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling gh...\ghidra-native):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: unused variable: `pk_len`
+   --> src\db\btree\fieldnode.rs:954:5
+    |
+954 |     pk_len: usize,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_pk_len`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `at` is never read
+   --> src\db\code.rs:240:18
+    |
+240 |     let mut at = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+244 |             at = 4;
+    |             ------ `at` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src\db\code.rs:1847:13
+     |
+1847 |         let mut neg2 = (-2i32).to_be_bytes().to_vec();
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4028:13
+     |
+4028 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+     |
+     = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4032:20
+     |
+4032 |         assert_eq!(unsafe { gn_code_cursor_close(stale) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4036:13
+     |
+4036 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4051:13
+     |
+4051 |             unsafe { gn_code_inst_iter_next(stale, arr.as_mut_ptr(), 1, &mut n, &mut m2) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4064:13
+     |
+4064 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), i32::MAX, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4069:13
+     |
+4069 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), (1 << 20) + 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4073:13
+     |
+4073 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), -1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4114:13
+     |
+4114 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4135:13
+     |
+4135 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4157:13
+     |
+4157 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4180:13
+     |
+4180 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4202:13
+     |
+4202 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4224:13
+     |
+4224 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4245:13
+     |
+4245 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4286:20
+     |
+4286 |         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 1) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4287:20
+     |
+4287 |         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4292:20
+     |
+4292 |         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 1) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4294:20
+     |
+4294 |         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4303:18
+     |
+4303 |         let rc = unsafe {
+     |                  ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4328:19
+     |
+4328 |         let rc0 = unsafe {
+     |                   ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4348:21
+     |
+4348 |         let rc_ok = unsafe {
+     |                     ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4376:13
+     |
+4376 |             unsafe { gn_code_inst_encode(42, 0x40, out.as_mut_ptr(), 4, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4380:13
+     |
+4380 |             unsafe { gn_code_data_encode(42, out.as_mut_ptr(), 4, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4385:13
+     |
+4385 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4405:13
+     |
+4405 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4419:13
+     |
+4419 |             unsafe { gn_code_context_encode(b"abc".as_ptr(), 3, body4.as_mut_ptr(), 2, &mut used) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4423:13
+     |
+4423 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4446:13
+     |
+4446 |             unsafe { gn_code_inst_decode(tiny.as_ptr(), 3, &mut proto, &mut flags) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4462:13
+     |
+4462 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4470:18
+     |
+4470 |         let rc = unsafe {
+     |                  ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4485:13
+     |
+4485 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4568:20
+     |
+4568 |         assert_eq!(unsafe { gn_code_inst_get(t, 100, &mut out) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4580:20
+     |
+4580 |         assert_eq!(unsafe { gn_code_inst_get(t, 100, &mut out) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4598:13
+     |
+4598 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 25, 1, 0, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4603:13
+     |
+4603 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 30, 0, 0, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4608:13
+     |
+4608 |             unsafe { gn_code_inst_boundary(t, i64::MIN, i64::MAX, 25, 1, 1, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4613:13
+     |
+4613 |             unsafe { gn_code_inst_boundary(t, 10, 20, 100, 1, 1, &mut o) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4657:20
+     |
+4657 |         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 2) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4658:20
+     |
+4658 |         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4669:20
+     |
+4669 |         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 2) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4671:20
+     |
+4671 |         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4687:22
+     |
+4687 |             let rc = unsafe {
+     |                      ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4754:13
+     |
+4754 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4782:20
+     |
+4782 |         assert_eq!(unsafe { gn_code_data_get(t, 5, &mut o) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4789:20
+     |
+4789 |         assert_eq!(unsafe { gn_code_data_get(bad, 6, &mut o) }, -1);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4810:13
+     |
+4810 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4851:13
+     |
+4851 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4868:13
+     |
+4868 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4887:20
+     |
+4887 |         assert_eq!(unsafe { gn_code_inst_get(0, 1, &mut o) }, -100);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4888:20
+     |
+4888 |         assert_eq!(unsafe { gn_code_inst_get(1, 1, std::ptr::null_mut()) }, -4);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4926:17
+     |
+4926 |                 unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), page, &mut n, &mut more) },
+     |                 ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4946:18
+     |
+4946 |         let rc = unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 3, &mut cur) };
+     |                  ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4949:20
+     |
+4949 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4960:13
+     |
+4960 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 2, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4964:20
+     |
+4964 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4975:13
+     |
+4975 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4978:20
+     |
+4978 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4979:20
+     |
+4979 |         assert_eq!(unsafe { gn_code_inst_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4984:13
+     |
+4984 |             unsafe { gn_code_inst_iter_next(cur, arr.as_mut_ptr(), 1, &mut n, &mut more) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4987:20
+     |
+4987 |         assert_eq!(unsafe { gn_code_cursor_close((0x01u64 << 56) | 1) }, -100);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:4998:13
+     |
+4998 |             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5006:13
+     |
+5006 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5015:20
+     |
+5015 |         assert_eq!(unsafe { gn_code_cursor_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5031:13
+     |
+5031 |             unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5038:13
+     |
+5038 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5068:13
+     |
+5068 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5084:20
+     |
+5084 |         assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5100:13
+     |
+5100 |             unsafe { gn_code_comment_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5107:13
+     |
+5107 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5127:13
+     |
+5127 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5146:13
+     |
+5146 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5162:20
+     |
+5162 |         assert_eq!(unsafe { gn_code_comment_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5179:13
+     |
+5179 |             unsafe { gn_code_proto_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5186:13
+     |
+5186 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5208:13
+     |
+5208 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5224:20
+     |
+5224 |         assert_eq!(unsafe { gn_code_proto_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5236:13
+     |
+5236 |             unsafe { gn_code_context_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5243:13
+     |
+5243 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5264:13
+     |
+5264 |             unsafe {
+     |             ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+    --> src\db\ffi_code.rs:5280:20
+     |
+5280 |         assert_eq!(unsafe { gn_code_context_iter_close(cur) }, 0);
+     |                    ^^^^^^ unnecessary `unsafe` block
+
+warning: type `LeafHint` is more private than the item `cursor_hint`
+    --> src\db\btree\engine.rs:2877:1
+     |
+2877 | pub(crate) fn cursor_hint(cursor: u64) -> Option<cursor::LeafHint> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `cursor_hint` is reachable at 
+visibility `pub(crate)`
+     |
+note: but type `LeafHint` is only usable at visibility `pub(in crate::db::btree)`
+    --> src\db\btree\cursor.rs:32:1
+     |
+  32 | pub(super) struct LeafHint {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `LeafHint` is more private than the item `set_cursor_hint`
+    --> src\db\btree\engine.rs:2884:1
+     |
+2884 | pub(crate) fn set_cursor_hint(cursor: u64, hint: Option<cursor::LeafHint>) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `set_cursor_hint` 
+is reachable at visibility `pub(crate)`
+     |
+note: but type `LeafHint` is only usable at visibility `pub(in crate::db::btree)`
+    --> src\db\btree\cursor.rs:32:1
+     |
+  32 | pub(super) struct LeafHint {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `epoch` is never read
+  --> src\db\btree\engine.rs:99:5
+   |
+92 | struct CursorSlot {
+   |        ---------- field in this struct
+...
+99 |     epoch: u64,
+   |     ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `epoch` and `state` are never read
+   --> src\db\btree\engine.rs:112:5
+    |
+108 | struct RawIterSlot {
+    |        ----------- fields in this struct
+...
+112 |     epoch: u64,
+    |     ^^^^^
+113 |     state: Arc<Mutex<RawIterState>>,
+    |     ^^^^^
+
+warning: fields `iter`, `pending`, `exhausted`, and `reverse` are never read
+   --> src\db\btree\engine.rs:117:5
+    |
+116 | struct RawIterState {
+    |        ------------ fields in this struct
+117 |     iter: FieldIter,
+    |     ^^^^
+118 |     /// Row pulled while establishing that the previous page was the last one.
+119 |     pending: Option<(Vec<u8>, Vec<u8>)>,
+    |     ^^^^^^^
+120 |     exhausted: bool,
+    |     ^^^^^^^^^
+121 |     /// Scan direction the cursor was opened with.
+122 |     reverse: bool,
+    |     ^^^^^^^
+
+warning: function `table_mod_count` is never used
+   --> src\db\btree\engine.rs:396:15
+    |
+396 | pub(crate) fn table_mod_count(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^
+
+warning: function `reset_tables_on_bmgr` is never used
+   --> src\db\btree\engine.rs:412:15
+    |
+412 | pub(crate) fn reset_tables_on_bmgr(bmgr: u64) {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `table_generation` is never used
+   --> src\db\btree\engine.rs:443:15
+    |
+443 | pub(crate) fn table_generation(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `cursor_opened_at` is never used
+   --> src\db\btree\engine.rs:448:4
+    |
+448 | fn cursor_opened_at(cursor: u64) -> Result<(u64, u64), i32> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `cursor_generation` is never used
+   --> src\db\btree\engine.rs:464:15
+    |
+464 | pub(crate) fn cursor_generation(cursor: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: function `cursor_is_stale` is never used
+   --> src\db\btree\engine.rs:472:15
+    |
+472 | pub(crate) fn cursor_is_stale(cursor: u64) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^^^
+
+warning: struct `Session` is never constructed
+   --> src\db\btree\engine.rs:558:19
+    |
+558 | pub(crate) struct Session {
+    |                   ^^^^^^^
+
+warning: struct `ViewTable` is never constructed
+   --> src\db\btree\engine.rs:570:8
+    |
+570 | struct ViewTable {
+    |        ^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> src\db\btree\engine.rs:576:8
+    |
+575 | impl ViewTable {
+    | -------------- associated function in this implementation
+576 |     fn new() -> Self {
+    |        ^^^
+
+warning: struct `ViewEntry` is never constructed
+   --> src\db\btree\engine.rs:584:8
+    |
+584 | struct ViewEntry {
+    |        ^^^^^^^^^
+
+warning: constant `SESSION_MAGIC` is never used
+   --> src\db\btree\engine.rs:595:7
+    |
+595 | const SESSION_MAGIC: u64 = 0x4c31_5052_4f54_4f31; // "L1PROTO1"
+    |       ^^^^^^^^^^^^^
+
+warning: function `with_session` is never used
+   --> src\db\btree\engine.rs:597:4
+    |
+597 | fn with_session<T>(session: u64, body: impl FnOnce(&Session) -> Result<T, i32>) -> Result<T, i32> {
+    |    ^^^^^^^^^^^^
+
+warning: function `with_session_mut` is never used
+   --> src\db\btree\engine.rs:611:4
+    |
+611 | fn with_session_mut<T>(
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `session_open` is never used
+   --> src\db\btree\engine.rs:790:15
+    |
+790 | pub(crate) fn session_open(table: u64) -> Result<u64, i32> {
+    |               ^^^^^^^^^^^^
+
+warning: function `session_close` is never used
+   --> src\db\btree\engine.rs:807:15
+    |
+807 | pub(crate) fn session_close(session: u64) -> Result<(), i32> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `put_fieldkey_body` is never used
+    --> src\db\btree\engine.rs:1060:15
+     |
+1060 | pub(crate) fn put_fieldkey_body(table: u64, key: &[u8], body: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `delete_fieldkey_body` is never used
+    --> src\db\btree\engine.rs:1066:15
+     |
+1066 | pub(crate) fn delete_fieldkey_body(table: u64, key: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `FieldkeyTxn` is never constructed
+    --> src\db\btree\engine.rs:1075:8
+     |
+1075 | struct FieldkeyTxn {
+     |        ^^^^^^^^^^^
+
+warning: enum `TxnImage` is never used
+    --> src\db\btree\engine.rs:1091:6
+     |
+1091 | enum TxnImage<'a> {
+     |      ^^^^^^^^
+
+warning: multiple methods are never used
+    --> src\db\btree\engine.rs:1101:8
+     |
+1095 | impl FieldkeyTxn {
+     | ---------------- methods in this implementation
+...
+1101 |     fn load(&mut self, id: i32) -> Result<TxnImage<'_>, i32> {
+     |        ^^^^
+...
+1117 |     fn image(&mut self, id: i32) -> Result<Vec<u8>, i32> {
+     |        ^^^^^
+...
+1126 |     fn stage_image(&mut self, id: i32) {
+     |        ^^^^^^^^^^^
+...
+1132 |     fn stage(&mut self, id: i32, image: Vec<u8>) {
+     |        ^^^^^
+...
+1139 |     fn alloc_zeroed(&mut self) -> Result<(i32, Vec<u8>), i32> {
+     |        ^^^^^^^^^^^^
+...
+1162 |     fn abort(&mut self) {
+     |        ^^^^^
+...
+1186 |     fn commit(&mut self) -> Result<(), i32> {
+     |        ^^^^^^
+...
+1217 |     fn create_chain(&mut self, body: &[u8]) -> Result<i32, i32> {
+     |        ^^^^^^^^^^^^
+...
+1233 |     fn rewrite_chain(&mut self, id: i32, body: &[u8]) -> Result<(), i32> {
+     |        ^^^^^^^^^^^^^
+...
+1248 |     fn release_chain(&mut self, id: i32) -> Result<(), i32> {
+     |        ^^^^^^^^^^^^^
+
+warning: function `ensure_chain` is never used
+    --> src\db\btree\engine.rs:1259:4
+     |
+1259 | fn ensure_chain(txn: &mut FieldkeyTxn, slot: &mut Option<i32>, body: &[u8]) -> Result<i32, i32> {
+     |    ^^^^^^^^^^^^
+
+warning: function `fieldkey_write` is never used
+    --> src\db\btree\engine.rs:1270:4
+     |
+1270 | fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32> {
+     |    ^^^^^^^^^^^^^^
+
+warning: function `fieldkey_write_in` is never used
+    --> src\db\btree\engine.rs:1306:4
+     |
+1306 | fn fieldkey_write_in(
+     |    ^^^^^^^^^^^^^^^^^
+
+warning: function `first_key_in_range` is never used
+    --> src\db\btree\engine.rs:2428:15
+     |
+2428 | pub(crate) fn first_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `last_key_in_range` is never used
+    --> src\db\btree\engine.rs:2439:15
+     |
+2439 | pub(crate) fn last_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `open_cursor_anchored` is never used
+    --> src\db\btree\engine.rs:2775:15
+     |
+2775 | pub(crate) fn open_cursor_anchored(
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_get_body` is never used
+    --> src\db\btree\engine.rs:3203:15
+     |
+3203 | pub(crate) fn session_get_body(session: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: function `session_put_body` is never used
+    --> src\db\btree\engine.rs:3207:15
+     |
+3207 | pub(crate) fn session_put_body(session: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^
+
+warning: function `session_put_body_observed` is never used
+    --> src\db\btree\engine.rs:3211:15
+     |
+3211 | pub(crate) fn session_put_body_observed(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_has_key` is never used
+    --> src\db\btree\engine.rs:3226:15
+     |
+3226 | pub(crate) fn session_has_key(session: u64, key: i64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^^^
+
+warning: function `session_delete_key` is never used
+    --> src\db\btree\engine.rs:3230:15
+     |
+3230 | pub(crate) fn session_delete_key(session: u64, key: i64) -> Result<(i32, bool), i32> {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `session_open_cursor` is never used
+    --> src\db\btree\engine.rs:3236:15
+     |
+3236 | pub(crate) fn session_open_cursor(session: u64, bounds: Bounds) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_read_at` is never used
+    --> src\db\btree\engine.rs:3242:15
+     |
+3242 | pub(crate) fn session_read_at(
+     |               ^^^^^^^^^^^^^^^
+
+warning: function `not_representable` is never used
+    --> src\db\btree\engine.rs:3255:4
+     |
+3255 | fn not_representable() -> i32 {
+     |    ^^^^^^^^^^^^^^^^^
+
+warning: function `session_lookup_view` is never used
+    --> src\db\btree\engine.rs:3271:15
+     |
+3271 | pub(crate) fn session_lookup_view(
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_view` is never used
+    --> src\db\btree\engine.rs:3315:15
+     |
+3315 | pub(crate) fn session_view(session: u64, view: u64) -> Result<Option<(u64, u64, i64)>, i32> {
+     |               ^^^^^^^^^^^^
+
+warning: function `session_view_release` is never used
+    --> src\db\btree\engine.rs:3340:15
+     |
+3340 | pub(crate) fn session_view_release(session: u64, view: u64) -> Result<(), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `session_invalidate_views` is never used
+    --> src\db\btree\engine.rs:3350:15
+     |
+3350 | pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `raw_iter_open` is never used
+    --> src\db\btree\engine.rs:3365:15
+     |
+3365 | pub(crate) fn raw_iter_open(table: u64) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^
+
+warning: function `raw_iter_open_reverse` is never used
+    --> src\db\btree\engine.rs:3374:15
+     |
+3374 | pub(crate) fn raw_iter_open_reverse(table: u64) -> Result<u64, i32> {
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `raw_iter_open_range` is never used
+    --> src\db\btree\engine.rs:3383:15
+     |
+3383 | pub(crate) fn raw_iter_open_range(
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `open_raw_iter` is never used
+    --> src\db\btree\engine.rs:3392:4
+     |
+3392 | fn open_raw_iter(
+     |    ^^^^^^^^^^^^^
+
+warning: function `raw_iter_cell` is never used
+    --> src\db\btree\engine.rs:3453:4
+     |
+3453 | fn raw_iter_cell(cursor: u64) -> Result<Arc<Mutex<RawIterState>>, i32> {
+     |    ^^^^^^^^^^^^^
+
+warning: function `raw_iter_direction` is never used
+    --> src\db\btree\engine.rs:3467:15
+     |
+3467 | pub(crate) fn raw_iter_direction(cursor: u64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `raw_iter_next_page` is never used
+    --> src\db\btree\engine.rs:3479:15
+     |
+3479 | pub(crate) fn raw_iter_next_page(
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: method `view_span` is never used
+   --> src\db\btree\cursor.rs:165:8
+    |
+124 | impl<'a> Leaf<'a> {
+    | ----------------- method in this implementation
+...
+165 |     fn view_span(&self, index: usize) -> Option<(usize, usize)> {
+    |        ^^^^^^^^^
+
+warning: function `seek_index` is never used
+   --> src\db\btree\cursor.rs:227:4
+    |
+227 | fn seek_index(leaf: &Leaf<'_>, key: i64, inclusive: bool, direction: Direction) -> Option<usize> {
+    |    ^^^^^^^^^^
+
+warning: enum `ViewLookup` is never used
+   --> src\db\btree\cursor.rs:254:17
+    |
+254 | pub(super) enum ViewLookup {
+    |                 ^^^^^^^^^^
+
+warning: function `lookup_view` is never used
+   --> src\db\btree\cursor.rs:273:15
+    |
+273 | pub(super) fn lookup_view(
+    |               ^^^^^^^^^^^
+
+warning: function `lookup_view_journal` is never used
+   --> src\db\btree\cursor.rs:322:4
+    |
+322 | fn lookup_view_journal(
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: enum `ViewStep` is never used
+   --> src\db\btree\cursor.rs:382:6
+    |
+382 | enum ViewStep {
+    |      ^^^^^^^^
+
+warning: function `lookup_view_images` is never used
+   --> src\db\btree\cursor.rs:562:4
+    |
+562 | fn lookup_view_images(
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `empty_anchored` is never used
+    --> src\db\btree\cursor.rs:1053:4
+     |
+1053 | fn empty_anchored() -> AnchoredPage {
+     |    ^^^^^^^^^^^^^^
+
+warning: function `anchored_record_length` is never used
+    --> src\db\btree\cursor.rs:1067:4
+     |
+1067 | fn anchored_record_length(engine: &Engine) -> Result<Option<usize>, i32> {
+     |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `first_key_in_range` is never used
+    --> src\db\btree\cursor.rs:1079:15
+     |
+1079 | pub(super) fn first_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `last_key_in_range` is never used
+    --> src\db\btree\cursor.rs:1115:15
+     |
+1115 | pub(super) fn last_key_in_range(
+     |               ^^^^^^^^^^^^^^^^^
+
+warning: function `open_anchored` is never used
+    --> src\db\btree\cursor.rs:1152:15
+     |
+1152 | pub(super) fn open_anchored(
+     |               ^^^^^^^^^^^^^
+
+warning: function `read_anchored` is never used
+    --> src\db\btree\cursor.rs:1177:4
+     |
+1177 | fn read_anchored(
+     |    ^^^^^^^^^^^^^
+
+warning: function `check_key_type` is never used
+   --> src\db\btree\fieldkey.rs:144:15
+    |
+144 | pub(crate) fn check_key_type(key_type: u8) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^^
+
+warning: method `find_child` is never used
+    --> src\db\btree\fieldnode.rs:1555:19
+     |
+1434 | impl<'a> FieldInterior<'a> {
+     | -------------------------- method in this implementation
+...
+1555 |     pub(crate) fn find_child(&self, key: &[u8]) -> Result<usize, i32> {
+     |                   ^^^^^^^^^^
+
+warning: method `body_span` is never used
+  --> src\db\btree\leaf_fixed.rs:36:19
+   |
+10 | impl FixedLeaf<'_> {
+   | ------------------ method in this implementation
+...
+36 |     pub(super) fn body_span(&self, index: usize) -> (usize, usize) {
+   |                   ^^^^^^^^^
+
+warning: methods `mark_dirty` and `shared_bytes` are never used
+   --> src\db\btree\node.rs:254:8
+    |
+210 | impl Node {
+    | --------- methods in this implementation
+...
+254 |     fn mark_dirty(&self) {
+    |        ^^^^^^^^^^
+...
+353 |     pub(super) fn shared_bytes(&self) -> Option<Arc<Vec<u8>>> {
+    |                   ^^^^^^^^^^^^
+
+warning: method `inline_span` is never used
+   --> src\db\btree\leaf_var.rs:159:19
+    |
+ 51 | impl<'a> VarLeaf<'a> {
+    | -------------------- method in this implementation
+...
+159 |     pub(crate) fn inline_span(&self, index: usize) -> Option<(usize, usize)> {
+    |                   ^^^^^^^^^^^
+
+warning: function `seed_dirty` is never used
+    --> src\db\ffi_bmgr.rs:1499:8
+     |
+1499 |     fn seed_dirty(h: u64) {
+     |        ^^^^^^^^^^
+
+warning: function `seed_and_checkpoint` is never used
+    --> src\db\ffi_bmgr.rs:1516:8
+     |
+1516 |     fn seed_and_checkpoint(h: u64) {
+     |        ^^^^^^^^^^^^^^^^^^^
+
+warning: calls to `std::mem::drop` with a reference instead of an owned value does nothing
+    --> src\db\ffi_code.rs:1055:21
+     |
+1055 |                     drop(c);
+     |                     ^^^^^-^
+     |                          |
+     |                          argument has type `&mut ProjCursor`
+     |
+     = note: `#[warn(dropping_references)]` on by default
+help: use `let _ = ...` to ignore the expression or result
+     |
+1055 -                     drop(c);
+1055 +                     let _ = c;
+     |
+
+warning: `ghidra_native` (lib test) generated 154 warnings (run `cargo fix --lib -p ghidra_native --tests` to apply 2 
+suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.43s
+     Running unittests src\lib.rs 
+(target\debug\build\ghidra_native/17d106901267c665\out\ghidra_native-17d106901267c665.exe)
+
+running 24 tests
+test db::btree::fieldnode::tests::leaf_links_use_family_specific_offsets ... ok
+test db::btree::fieldnode::tests::fixed_rec_leaf_supports_zero_column_index_tables ... ok
+test db::btree::fieldnode::tests::fixed_rec_leaf_exposes_inline_records ... ok
+test db::btree::fieldnode::tests::fixed_var_rec_leaf_reports_indirect_records ... ok
+test db::btree::fieldnode::tests::fixed_var_rec_leaf_derives_body_lengths_from_neighbouring_offsets ... ok
+test db::btree::fieldnode::tests::interior_nodes_expose_their_children ... ok
+test db::btree::fieldnode::tests::fixed_leaf_insert_matches_the_java_produced_bytes ... ok
+test db::btree::fieldnode::tests::update_fixed_key_overwrites_the_body_in_place ... ok
+test db::btree::fieldnode::tests::corrupt_nodes_are_rejected_instead_of_panicking ... ok
+test db::btree::fieldnode::tests::var_key_leaf_reads_index_keys_with_primary_key_tail ... ok
+test db::btree::fieldnode::tests::var_key_leaf_reads_string_keys_and_inline_bodies ... ok
+test db::btree::fieldnode::tests::update_var_key_to_indirect_and_back_roundtrip ... ok
+test db::btree::fieldnode::tests::update_var_key_inline_grows_shrinks_and_refuses ... ok
+test db::btree::fieldnode::tests::fixed_leaf_split_and_interior_roundtrip ... ok
+test db::btree::fieldnode::tests::update_var_key_to_inline_refuses_growth_that_does_not_fit ... ok
+test db::btree::fieldnode::tests::var_interior_build_insert_update_split_roundtrip ... ok
+test db::btree::fieldnode::tests::var_leaf_entry_state_reports_inline_and_indirect ... ok
+test db::btree::fieldnode::tests::var_leaf_indirect_insert_at_front_moves_records_to_the_leaf_tail ... ok
+test db::btree::fieldnode::tests::var_leaf_indirect_insert_in_the_middle_and_at_the_tail ... ok
+test db::btree::fieldnode::tests::var_leaf_inline_max_matches_the_java_formula ... ok
+test db::btree::fieldnode::tests::var_leaf_insert_delete_roundtrip_through_the_reader ... ok
+test db::btree::fieldnode::tests::var_leaf_insert_matches_the_java_produced_bytes ... ok
+test db::btree::fieldnode::tests::var_leaf_split_preserves_every_row_in_order ... ok
+test db::btree::fieldnode::tests::var_leaf_insert_refuses_when_full ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 0.00s
+

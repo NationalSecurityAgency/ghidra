@@ -15,7 +15,7 @@
 
 ## 钉住的不变量
 
-- **选择规则与 Java 一致**：候选无效（打不开/解析失败/`is_valid_for` 为假）等同不存在；两候选内嵌时间戳相等 → `AmbiguousEqualTimestamp`（两弃，`GN_E_ILLEGAL_STATE`），不发明 tie-breaker；仅 B 严格更新才选 B，否则选 A（`RecoveryMgr.java:91-106`）。
+- **选择规则与 Java 一致**：候选无效（打不开/解析失败/`is_valid_for` 为假）等同不存在；两候选内嵌时间戳相等 → `AmbiguousEqualTimestamp`（**不应用任何快照**：两对 `snapshotX.grf`/`changeX.grf` 都 best-effort 删除，`out_slot = 2`，调用仍返回 `GN_OK`），不发明 tie-breaker；仅 B 严格更新才选 B，否则选 A（`RecoveryMgr.java:91-106`、`RecoveryMgr.getRecoveryFile:274-284`：等时间戳时 Java 删两份 `File` 后仍选 B 应用，但其两份文件已被删除，外部观察等价于「不恢复且两份都消失」）。
 - **`require_change_set` 门禁**：非 0 时选中 slot 的 `changeX.grf` 必须存在，缺失即 `GN_E_IO`（«不要恢复»，设计 §1.2 末条）；change set 的**内容应用仍在 Java**，本单元不读不写 change 内容。
 - **发布语义未改**：页面仍经 `Bm::apply_recovery` 的「全部校验 → 按 id 升序发布」，失败 sticky `corrupted_state`；epoch 仅在成功时 chained。
 - **失败处理沿用 `gn_recovery_apply`**：apply 失败 → 错误码 `map_bm` + `last_error`，已 poisoned 的 bm 按既有语义 dispose；选择/门禁类错误不 dispose（重试脚注：这是 Java 侧可以重试的错误，非页损坏）。
@@ -36,10 +36,17 @@
   - **O2/O3**：恢复面不改变行返回顺序与 API 错误类型；选择类错误用既有错误码，未新增异常类别。
 - **与任务清单的偏差（按设计为准）**：任务写「A kept on disk, B kept」，但权威设计/Java `RecoveryMgr.java:91-106` 是「保留选中者，best-effort 删除落选者」。实现与用例（`newer_b_is_selected_and_a_is_dropped`、`newer_a_is_selected_and_b_is_dropped`）按设计执行：选中者及其 change set 保留，落选 slot 的 snapshot/change 删除。
 
+## 第二轮复核修复（2026-12-14）
+
+- **等时间戳改为 Java 对齐**：原实现把 `Selection::AmbiguousEqualTimestamp` 映射为 `GN_E_ILLEGAL_STATE` 并保留两份文件，历史旧库（2ms 去重前的等时间戳快照）永远打不开；Java `RecoveryMgr.getRecoveryFile:274-284` + `RecoveryMgr.java:99-106` 是「两份都删、不应用」。现 `restore_from_pair` 在该分支下对 `snapshotA.grf`/`changeA.grf`/`snapshotB.grf`/`changeB.grf` 逐个 best-effort 删除，返回 `Ok(ApplyReport { pages_applied: 0, selected: 2, timestamp, cleanup_error })`；`ApplyReport.selected` 语义扩展为「0 = A，1 = B，2 = 未应用快照（等时间戳，两对已删，manager 未动）」。
+- 同步改写：`ffi_recovery.rs` 的 `gn_recovery_restore` doc（错误列表去掉「等时间戳」，说明 out_slot=2 语义）、`include/ghidra_native_db.h` 的 `gn_recovery_restore` 注释块（同上，含 Java 行号）、`tests/recovery_restore_ffi.rs` 用例改名并补 `changeA.grf`/`changeB.grf` 与四个文件全被删除的断言（rc=GN_OK、slot==2、timestamp==A 的时间戳、allocated==0、!is_corrupted）。
+- 复核后测试状态：`cargo test --offline --test recovery_restore_ffi` → `10 passed; 0 failed`；全量 `cargo test --offline` 全 target 绿（lib 623）；`cargo fmt -- --check` exit 0；`check-header-exports.ps1` → `declarations=272 exports=272`、`RESULT PASS`。
+
 ## 未覆盖 / 已知偏差
 
 - **未做与 Java 的逐字节 oracle 对拍**（设计 §155 第 7 条）：对拍需要 Java 侧产 `.grf` 并跑 Java `RecoveryMgr`，与本单元「测试不得装载 JVM」约束冲突，留待有 JVM 的集成阶段；本单元以「Rust 内部一致性 + 选择规则逐条用例」替代。
 - **change set 的实际应用**仍由 Java 完成，本单元只做「存在性门禁」；未造 change set 内容应用用例。
 - **时间戳相等**只用人工构造的等时间戳 `.grf` 覆盖；真实旧库（2ms sleep 去重前的历史文件）未取样本。
+  - 复核后行为已改为 Java 对齐：两对文件 best-effort 删除、不应用快照、`out_slot = 2`、返回 `GN_OK`；用例 `equal_timestamps_recover_nothing_and_remove_both_pairs`。
 - 恢复失败的注入覆盖面：`apply_failure_poisons_and_disposes_the_manager` 只覆盖「页面数据错配导致 `apply_to_bm` 失败」一种 poison 路径，未覆盖磁盘中途读失败。
 - 清理失败的 `cleanup_error` 需在 Windows 上文件被占用才可稳定触发，未造专门用例（代码路径已在 `restore_from_pair` 中，失败不改变恢复成功码）。

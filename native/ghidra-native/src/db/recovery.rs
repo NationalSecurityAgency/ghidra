@@ -834,7 +834,8 @@ pub(crate) fn probe_candidate(path: &Path, source_file_id: i64) -> Option<Snapsh
 pub(crate) struct ApplyReport {
     /// Pages staged from the selected snapshot (the snapshot's buffer map).
     pub(crate) pages_applied: usize,
-    /// 0 = A, 1 = B.
+    /// 0 = A, 1 = B, 2 = no snapshot applied (equal timestamps: both pairs
+    /// were removed best effort and the manager is untouched).
     pub(crate) selected: usize,
     /// The selected snapshot's embedded timestamp.
     pub(crate) timestamp: i64,
@@ -902,7 +903,30 @@ pub(crate) fn restore_from_pair(
         Selection::A => a.as_ref(),
         Selection::B => b.as_ref(),
         Selection::AmbiguousEqualTimestamp => {
-            return Err(BmError::illegal_state("Recover files have same timestamp"));
+            // `RecoveryMgr.getRecoveryFile` returns null when both snapshots
+            // carry the same embedded timestamp (`RecoveryMgr.java:274-284`,
+            // warning "Recover files have same timestamp"): Java applies no
+            // snapshot, leaves `snapshotIndex` at -1 and then best-effort
+            // deletes both pairs (`:99-106`). The library still opens with the
+            // content of the existing file. Old databases written before the
+            // snapshot dedup can carry such a pair, so this must not be an
+            // error that leaves the unusable pair on disk for every reopen.
+            let timestamp = a
+                .as_ref()
+                .or(b.as_ref())
+                .map(|candidate| candidate.timestamp)
+                .unwrap_or(0);
+            let mut cleanup_error = None;
+            remove_best_effort(dir, SNAPSHOT_A, &mut cleanup_error);
+            remove_best_effort(dir, CHANGE_A, &mut cleanup_error);
+            remove_best_effort(dir, SNAPSHOT_B, &mut cleanup_error);
+            remove_best_effort(dir, CHANGE_B, &mut cleanup_error);
+            return Ok(ApplyReport {
+                pages_applied: 0,
+                selected: 2,
+                timestamp,
+                cleanup_error,
+            });
         }
         Selection::None => return Err(BmError::io("No valid recovery snapshot")),
     };

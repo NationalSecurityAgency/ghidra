@@ -233,7 +233,7 @@ fn is_corrupted(bm: u64) -> bool {
 }
 
 #[test]
-fn equal_timestamps_are_ambiguous_and_apply_nothing() {
+fn equal_timestamps_recover_nothing_and_remove_both_pairs() {
     let dir = TempDir::new("ambiguous");
     let a = dir.path("snapshotA.grf");
     let b = dir.path("snapshotB.grf");
@@ -241,25 +241,33 @@ fn equal_timestamps_are_ambiguous_and_apply_nothing() {
     // Same embedded timestamp and same validity: a byte copy is exactly the
     // state a crashed double-write leaves behind.
     std::fs::copy(&a, &b).expect("copy A to B");
+    let expected = snapshot_timestamp(&a);
+    let change_a = dir.path("changeA.grf");
+    let change_b = dir.path("changeB.grf");
+    std::fs::write(&change_a, b"change-a").unwrap();
+    std::fs::write(&change_b, b"change-b").unwrap();
 
     let bm = open_bm();
     let (rc, slot, timestamp) = restore(bm, &dir, false);
     assert_eq!(
         rc,
-        GN_E_ILLEGAL_STATE,
-        "equal timestamps must be rejected: {}",
+        GN_OK,
+        "equal timestamps must not fail the restore: {}",
         last_error()
     );
-    assert_eq!(slot, 0xEE, "out_slot must not be written on failure");
-    assert_eq!(timestamp, -123, "out_timestamp must not be written");
+    assert_eq!(slot, 2, "no snapshot was applied");
+    assert_eq!(timestamp, expected);
     assert_eq!(allocated(bm), 0, "no pages may be applied");
     assert!(
         !is_corrupted(bm),
         "selection alone must not poison the manager"
     );
-    // Both candidates stay untouched; the caller decides what to do next.
-    assert!(a.exists());
-    assert!(b.exists());
+    // Java deletes both pairs and continues with the file on disk
+    // (RecoveryMgr.java:274-284 + :99-106).
+    assert!(!a.exists(), "snapshot A must be removed");
+    assert!(!b.exists(), "snapshot B must be removed");
+    assert!(!change_a.exists(), "change set A must be removed");
+    assert!(!change_b.exists(), "change set B must be removed");
     assert_eq!(gn_bmgr_dispose(bm), GN_OK);
 }
 

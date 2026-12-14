@@ -42,6 +42,13 @@
   - **边界**：`Comment History#0` 是空体（键-only）索引表，本轮对拍覆盖键序、同键就地更新与 Java 读回；chained body 的编码仍只由 `fieldkey_update_and_chained_bodies_roundtrip` 钉住，未纳入 Java 对拍（该库无带体的 0x34 表，Java `IndexFieldIterator` 也拒绝变长索引列）。复现命令见 `logs/commands.txt`。
 - 无 JVM 证据：测试全程走 `gn_*` 导出，无 JVM 启动；`dbdump --verify` 已随 O1 对拍执行（见上）。`docs/programdb/tools/verify-nojvm-read.ps1 -Database <baseline db.1.gbf> -Tables 'Comment History#0' -Oracle logs/java-to-rust-oracle.txt -Evidence logs/verify-nojvm-read` 实跑 → `VERIFY Comment History#0 PASS count=4399` / `RESULT: PASS` / exit 0（证据 `logs/verify-nojvm-read/{oracle.txt,verify.txt}`）；完整命令与等价 analyzeHeadless + `TableDigest.java` 调用记录见 `logs/commands.txt`。
 
+## 第二轮复核修复（2026-12-14）
+
+- **`var_leaf_move_records` 的 `index == 0` 缺陷**：`insert_var_key_indirect` 原先用 `var_leaf_move_records(bytes, count, index - 1, ...)`，在 `index == 0` 时 `from - 1` 下溢（debug panic / release 静默 `Corrupt`），且插入位移用 `data_end - total` 计算，导致新记录覆盖被下移的旧记录。已重写为 `var_leaf_move_records(bytes, count, from, delta)`（`from > count` 报 `Corrupt`，`from == 0` 按 `end == bytes.len()` 处理，`delta == 0` 只返回 `end`），`insert_var_key_indirect` 改用其返回值作为 `insert_offset`；对齐 Java `VarKeyRecordNode.moveRecords:543-568`（返回 `end + offset`）与 `insertRecord:736-780`（`:755` 调 `moveRecords(index, -(len + keyLen))`、`:763` 写 `offset`、`:771` 间接体链 id 写 `offset + keyLen`）。新增 `var_leaf_indirect_insert_at_front_moves_records_to_the_leaf_tail`、`var_leaf_indirect_insert_in_the_middle_and_at_the_tail`。
+- **新辅助函数单测补齐**：`fieldnode.rs` mod tests 新增 `var_leaf_inline_max_matches_the_java_formula`、`var_leaf_entry_state_reports_inline_and_indirect`、`update_var_key_inline_grows_shrinks_and_refuses`、`update_var_key_to_indirect_and_back_roundtrip`、`update_var_key_to_inline_refuses_growth_that_does_not_fit`、`update_fixed_key_overwrites_the_body_in_place`，覆盖 `var_leaf_inline_max`、`var_leaf_entry_state`、`var_leaf_chain_id`、`update_var_key_inline`、`update_var_key_to_indirect`、`update_var_key_to_inline`、`update_fixed_key`、`insert_var_key_indirect`（含 NotFound / Indirect / Corrupt / TooLarge / 空间不足各分支）。
+- **复核后测试状态**：`cargo test --offline --lib` → `623 passed; 0 failed`；全量 `cargo test --offline` 全 target 绿（lib 623、abi_declarations 1、code_row_codec 38、dbdump_verify 2、events_ffi 9、key_reuse_ffi 1、mem_rows_no_jvm 1、oracle_verify 11、raw_key_ffi 10、recovery_restore_ffi 10、schema_version_ffi 1、table_persistent_engine 9、table_persistent_smoke 1、txn_ffi 9，均 0 failed）；`cargo fmt -- --check` exit 0；`check-header-exports.ps1` → `declarations=272 exports=272`、`RESULT PASS`。
+- **注意**：单测里 `idx_key(value, pk)` 是 13 字节（4 字节长度 + value + 8 字节 pk），内联上限须按 `var_leaf_inline_max(256, key.len())` 计算（= 42），不要沿用 17 字节键的 38。
+
 ## 未覆盖
 
 - `Q1` 事件（`G6`）不在本单元；同键更新产生的 trace 事件顺序属 `G6` 范围。
