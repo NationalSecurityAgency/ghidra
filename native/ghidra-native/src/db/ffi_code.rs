@@ -196,6 +196,102 @@ pub struct GnDtComponentFields {
     pub ordinal: i32,
 }
 
+/// LS-5b M2: decoded `Typedefs` body (8 columns: LONG | SHORT | STRING |
+/// LONG | LONG | LONG | LONG | LONG); `name_len == -1` is a null column.
+/// repr(C) layout (64 B): data_type_id@0, flags@8 (i16), pad@10..11,
+/// name pair@12/16, category_id@24, source_archive_id@32,
+/// universal_data_type_id@40, source_sync_time@48, last_change_time@56.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtLeafTypedefFields {
+    pub data_type_id: i64,
+    pub flags: i16,
+    pub pad0: [u8; 2],
+    pub name_off: i32,
+    pub name_len: i32,
+    pub category_id: i64,
+    pub source_archive_id: i64,
+    pub universal_data_type_id: i64,
+    pub source_sync_time: i64,
+    pub last_change_time: i64,
+}
+
+/// LS-5b M2: decoded `Pointers` body (3 columns: LONG | LONG | BYTE).
+/// repr(C) layout (24 B): data_type_id@0, category_id@8, length@16,
+/// pad1@17..23.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtLeafPointerFields {
+    pub data_type_id: i64,
+    pub category_id: i64,
+    pub length: u8,
+    pub pad0: [u8; 7],
+}
+
+/// LS-5b M2: decoded `Arrays` body (4 columns: LONG | INT | INT | LONG).
+/// repr(C) layout (32 B): data_type_id@0, dimension@8, length@12,
+/// pad0@16..23, category_id@24 (i64, 8-aligned).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtLeafArrayFields {
+    pub data_type_id: i64,
+    pub dimension: i32,
+    pub length: i32,
+    pub pad0: [u8; 8],
+    pub category_id: i64,
+}
+
+/// LS-5b M2: decoded `Enumeration Data Types` body (8 columns: STRING |
+/// STRING | LONG | BYTE | LONG | LONG | LONG | LONG); a blob
+/// `len == -1` is null. repr(C) layout (72 B): name pair@0/4, comment
+/// pair@8/12, category_id@16 (aligned down from 16: i64 needs 8-align,
+/// lands @16), size@24, pad0@25..31, source_archive_id@32,
+/// source_data_type_id@40, source_sync_time@48, last_change_time@56.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtLeafEnumFields {
+    pub name_off: i32,
+    pub name_len: i32,
+    pub comment_off: i32,
+    pub comment_len: i32,
+    pub category_id: i64,
+    pub size: u8,
+    pub pad0: [u8; 7],
+    pub source_archive_id: i64,
+    pub source_data_type_id: i64,
+    pub source_sync_time: i64,
+    pub last_change_time: i64,
+}
+
+/// LS-5b M2: decoded `Enumeration Data Type Values` body (4 columns:
+/// STRING | LONG | LONG | STRING); a blob `len == -1` is null.
+/// repr(C) layout (40 B): name pair@0/4, value@8, enum_id@16,
+/// comment pair@24/28, pad0@32..39.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtLeafEnumValueFields {
+    pub name_off: i32,
+    pub name_len: i32,
+    pub value: i64,
+    pub enum_id: i64,
+    pub comment_off: i32,
+    pub comment_len: i32,
+    pub pad0: [u8; 8],
+}
+
+/// LS-5b M2: decoded `Built-in datatypes` body (3 columns: STRING |
+/// STRING | LONG); a blob `len == -1` is null. repr(C) layout (24 B):
+/// name pair@0/4, class_name pair@8/12, category_id@16.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GnDtLeafBuiltinFields {
+    pub name_off: i32,
+    pub name_len: i32,
+    pub class_name_off: i32,
+    pub class_name_len: i32,
+    pub category_id: i64,
+}
+
 use super::code;
 use super::ffi_mem;
 use super::table::{self, Bounds, Direction};
@@ -2795,6 +2891,568 @@ pub extern "C" fn gn_dt_component_decode(
     })
 }
 
+/* ==================== LS-5b M2 datatype leaf codec ==================== */
+
+/// LS-5b M2: encode one `Typedefs` body (8 columns, schema version 2,
+/// TypedefDBAdapterV2). A null Name passes a null segment with length -1;
+/// an empty Name passes length 0. Flags is a signed SHORT (2 bytes).
+#[allow(clippy::too_many_arguments)]
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_typedef_encode(
+    data_type_id: i64,
+    flags: i16,
+    name: *const u8,
+    name_len: i32,
+    category_id: i64,
+    source_archive_id: i64,
+    universal_data_type_id: i64,
+    source_sync_time: i64,
+    last_change_time: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::LeafTypedefBody {
+            data_type_id,
+            flags,
+            name: match blob_arg(name, name_len, "null typedef name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            category_id,
+            source_archive_id,
+            universal_data_type_id,
+            source_sync_time,
+            last_change_time,
+        };
+        let need = match code::leaf_typedef_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Typedefs", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Typedefs: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_leaf_typedef(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Typedefs", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_typedef_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtLeafTypedefFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_leaf_typedef(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Typedefs", error),
+        };
+        let (name_off, name_len) = match blob_slice(src, fields.name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtLeafTypedefFields {
+                data_type_id: fields.data_type_id,
+                flags: fields.flags,
+                pad0: [0; 2],
+                name_off,
+                name_len,
+                category_id: fields.category_id,
+                source_archive_id: fields.source_archive_id,
+                universal_data_type_id: fields.universal_data_type_id,
+                source_sync_time: fields.source_sync_time,
+                last_change_time: fields.last_change_time,
+            };
+        }
+        GN_OK
+    })
+}
+
+/// LS-5b M2: encode one `Pointers` body (3 columns, schema version 2,
+/// PointerDBAdapterV2). Length is a signed BYTE.
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_pointer_encode(
+    data_type_id: i64,
+    category_id: i64,
+    length: u8,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::LeafPointerBody {
+            data_type_id,
+            category_id,
+            length,
+        };
+        let need = match code::leaf_pointer_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Pointers", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Pointers: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_leaf_pointer(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Pointers", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_pointer_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtLeafPointerFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_leaf_pointer(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Pointers", error),
+        };
+        unsafe {
+            *out = GnDtLeafPointerFields {
+                data_type_id: fields.data_type_id,
+                category_id: fields.category_id,
+                length: fields.length,
+                pad0: [0; 7],
+            };
+        }
+        GN_OK
+    })
+}
+
+/// LS-5b M2: encode one `Arrays` body (4 columns, schema version 1,
+/// ArrayDBAdapterV1): Data Type ID, Dimension, Length, Cat ID.
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_array_encode(
+    data_type_id: i64,
+    dimension: i32,
+    length: i32,
+    category_id: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::LeafArrayBody {
+            data_type_id,
+            dimension,
+            length,
+            category_id,
+        };
+        let need = match code::leaf_array_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Arrays", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Arrays: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_leaf_array(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Arrays", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_array_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtLeafArrayFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_leaf_array(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Arrays", error),
+        };
+        unsafe {
+            *out = GnDtLeafArrayFields {
+                data_type_id: fields.data_type_id,
+                dimension: fields.dimension,
+                length: fields.length,
+                pad0: [0; 8],
+                category_id: fields.category_id,
+            };
+        }
+        GN_OK
+    })
+}
+
+/// LS-5b M2: encode one `Enumeration Data Types` body (8 columns, schema
+/// version 1, EnumDBAdapterV1). Null STRINGs pass a null segment with
+/// length -1; an empty STRING passes length 0. Size is a signed BYTE.
+#[allow(clippy::too_many_arguments)]
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_enum_encode(
+    name: *const u8,
+    name_len: i32,
+    comment: *const u8,
+    comment_len: i32,
+    category_id: i64,
+    size: u8,
+    source_archive_id: i64,
+    source_data_type_id: i64,
+    source_sync_time: i64,
+    last_change_time: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::LeafEnumBody {
+            name: match blob_arg(name, name_len, "null enum name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            comment: match blob_arg(comment, comment_len, "null enum comment bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            category_id,
+            size,
+            source_archive_id,
+            source_data_type_id,
+            source_sync_time,
+            last_change_time,
+        };
+        let need = match code::leaf_enum_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Enumeration Data Types", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Enumeration Data Types: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_leaf_enum(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Enumeration Data Types", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_enum_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtLeafEnumFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_leaf_enum(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Enumeration Data Types", error),
+        };
+        let (name_off, name_len) = match blob_slice(src, fields.name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (comment_off, comment_len) = match blob_slice(src, fields.comment) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtLeafEnumFields {
+                name_off,
+                name_len,
+                comment_off,
+                comment_len,
+                category_id: fields.category_id,
+                size: fields.size,
+                pad0: [0; 7],
+                source_archive_id: fields.source_archive_id,
+                source_data_type_id: fields.source_data_type_id,
+                source_sync_time: fields.source_sync_time,
+                last_change_time: fields.last_change_time,
+            };
+        }
+        GN_OK
+    })
+}
+
+/// LS-5b M2: encode one `Enumeration Data Type Values` body (4 columns,
+/// schema version 1, EnumValueDBAdapterV1): Name, Value, Enum ID,
+/// Comment. Null STRINGs pass a null segment with length -1.
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_enum_value_encode(
+    name: *const u8,
+    name_len: i32,
+    value: i64,
+    enum_id: i64,
+    comment: *const u8,
+    comment_len: i32,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::LeafEnumValueBody {
+            name: match blob_arg(name, name_len, "null enum value name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            value,
+            enum_id,
+            comment: match blob_arg(comment, comment_len, "null enum value comment bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+        };
+        let need = match code::leaf_enum_value_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Enumeration Data Type Values", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Enumeration Data Type Values: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_leaf_enum_value(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Enumeration Data Type Values", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_enum_value_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtLeafEnumValueFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_leaf_enum_value(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Enumeration Data Type Values", error),
+        };
+        let (name_off, name_len) = match blob_slice(src, fields.name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (comment_off, comment_len) = match blob_slice(src, fields.comment) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtLeafEnumValueFields {
+                name_off,
+                name_len,
+                value: fields.value,
+                enum_id: fields.enum_id,
+                comment_off,
+                comment_len,
+                pad0: [0; 8],
+            };
+        }
+        GN_OK
+    })
+}
+
+/// LS-5b M2: encode one `Built-in datatypes` body (3 columns, schema
+/// version 0, BuiltinDBAdapterV0): Name, Class Name, Category ID. Null
+/// STRINGs pass a null segment with length -1.
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_builtin_encode(
+    name: *const u8,
+    name_len: i32,
+    class_name: *const u8,
+    class_name_len: i32,
+    category_id: i64,
+    out: *mut u8,
+    out_cap: i32,
+    out_used: *mut i32,
+) -> i32 {
+    ffi_body!({
+        let dst = match out_slice(out, out_cap) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let used = match require_out(out_used) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = code::LeafBuiltinBody {
+            name: match blob_arg(name, name_len, "null builtin name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            class_name: match blob_arg(class_name, class_name_len, "null builtin class name bytes") {
+                Ok(value) => value,
+                Err(code) => return code,
+            },
+            category_id,
+        };
+        let need = match code::leaf_builtin_body_len(&fields) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Built-in datatypes", error),
+        };
+        if need > dst.len() {
+            set_err(
+                "code Built-in datatypes: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        let n = match code::encode_leaf_builtin(&fields, dst) {
+            Ok(n) => n,
+            Err(error) => return malformed_body("Built-in datatypes", error),
+        };
+        unsafe { *used = n as i32 };
+        GN_OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_dt_leaf_builtin_decode(
+    body: *const u8,
+    body_len: i32,
+    out: *mut GnDtLeafBuiltinFields,
+) -> i32 {
+    ffi_body!({
+        let src = match body_arg(body, body_len) {
+            Ok(slice) => slice,
+            Err(code) => return code,
+        };
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let fields = match code::decode_leaf_builtin(src) {
+            Ok(value) => value,
+            Err(error) => return malformed_body("Built-in datatypes", error),
+        };
+        let (name_off, name_len) = match blob_slice(src, fields.name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        let (class_name_off, class_name_len) = match blob_slice(src, fields.class_name) {
+            Ok(value) => value,
+            Err(code) => return code,
+        };
+        unsafe {
+            *out = GnDtLeafBuiltinFields {
+                name_off,
+                name_len,
+                class_name_off,
+                class_name_len,
+                category_id: fields.category_id,
+            };
+        }
+        GN_OK
+    })
+}
+
 /* ---- code-unit merge starts (LS-2 code-M3-6, DA126) ---- *
  *
  * Stateless page over the three start streams — Instructions table,
@@ -3105,6 +3763,108 @@ mod tests {
         assert_eq!(offset_of!(GnDtComponentFields, comment_len), 36);
         assert_eq!(offset_of!(GnDtComponentFields, component_size), 40);
         assert_eq!(offset_of!(GnDtComponentFields, ordinal), 44);
+    }
+
+    // LS-5b M2 leaf layouts (measured with offset_of on the repr(C) structs
+    // above; see each struct's doc comment for the annotated map):
+    //   GnDtLeafTypedefFields: data_type_id i64@0, flags i16@8, pad0@10..11,
+    //     name_off@12, name_len@16, category_id@24, source_archive_id@32,
+    //     universal_data_type_id@40, source_sync_time@48,
+    //     last_change_time@56, size 64.
+    //   GnDtLeafPointerFields: data_type_id@0, category_id@8, length@16,
+    //     pad0@17..23, size 24.
+    //   GnDtLeafArrayFields: data_type_id@0, dimension@8, length@12,
+    //     pad0@16..23, category_id@24, size 32.
+    //   GnDtLeafEnumFields: name pair@0/4, comment pair@8/12,
+    //     category_id@16, size@24, pad0@25..31, source_archive_id@32,
+    //     source_data_type_id@40, source_sync_time@48,
+    //     last_change_time@56, size 64.
+    //   GnDtLeafEnumValueFields: name pair@0/4, value@8, enum_id@16,
+    //     comment pair@24/28, pad0@32..39, size 40.
+    //   GnDtLeafBuiltinFields: name pair@0/4, class_name pair@8/12,
+    //     category_id@16, size 24.
+    #[test]
+    fn dt_leaf_typedef_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtLeafTypedefFields>(), 64);
+        assert_eq!(align_of::<GnDtLeafTypedefFields>(), 8);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, data_type_id), 0);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, flags), 8);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, pad0), 10);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, name_off), 12);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, name_len), 16);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, category_id), 24);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, source_archive_id), 32);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, universal_data_type_id), 40);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, source_sync_time), 48);
+        assert_eq!(offset_of!(GnDtLeafTypedefFields, last_change_time), 56);
+    }
+
+    #[test]
+    fn dt_leaf_pointer_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtLeafPointerFields>(), 24);
+        assert_eq!(align_of::<GnDtLeafPointerFields>(), 8);
+        assert_eq!(offset_of!(GnDtLeafPointerFields, data_type_id), 0);
+        assert_eq!(offset_of!(GnDtLeafPointerFields, category_id), 8);
+        assert_eq!(offset_of!(GnDtLeafPointerFields, length), 16);
+        assert_eq!(offset_of!(GnDtLeafPointerFields, pad0), 17);
+    }
+
+    #[test]
+    fn dt_leaf_array_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtLeafArrayFields>(), 32);
+        assert_eq!(align_of::<GnDtLeafArrayFields>(), 8);
+        assert_eq!(offset_of!(GnDtLeafArrayFields, data_type_id), 0);
+        assert_eq!(offset_of!(GnDtLeafArrayFields, dimension), 8);
+        assert_eq!(offset_of!(GnDtLeafArrayFields, length), 12);
+        assert_eq!(offset_of!(GnDtLeafArrayFields, pad0), 16);
+        assert_eq!(offset_of!(GnDtLeafArrayFields, category_id), 24);
+    }
+
+    #[test]
+    fn dt_leaf_enum_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtLeafEnumFields>(), 64);
+        assert_eq!(align_of::<GnDtLeafEnumFields>(), 8);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, name_off), 0);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, name_len), 4);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, comment_off), 8);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, comment_len), 12);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, category_id), 16);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, size), 24);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, pad0), 25);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, source_archive_id), 32);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, source_data_type_id), 40);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, source_sync_time), 48);
+        assert_eq!(offset_of!(GnDtLeafEnumFields, last_change_time), 56);
+    }
+
+    #[test]
+    fn dt_leaf_enum_value_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtLeafEnumValueFields>(), 40);
+        assert_eq!(align_of::<GnDtLeafEnumValueFields>(), 8);
+        assert_eq!(offset_of!(GnDtLeafEnumValueFields, name_off), 0);
+        assert_eq!(offset_of!(GnDtLeafEnumValueFields, name_len), 4);
+        assert_eq!(offset_of!(GnDtLeafEnumValueFields, value), 8);
+        assert_eq!(offset_of!(GnDtLeafEnumValueFields, enum_id), 16);
+        assert_eq!(offset_of!(GnDtLeafEnumValueFields, comment_off), 24);
+        assert_eq!(offset_of!(GnDtLeafEnumValueFields, comment_len), 28);
+        assert_eq!(offset_of!(GnDtLeafEnumValueFields, pad0), 32);
+    }
+
+    #[test]
+    fn dt_leaf_builtin_fields_layout_is_pinned() {
+        use std::mem::{align_of, offset_of, size_of};
+        assert_eq!(size_of::<GnDtLeafBuiltinFields>(), 24);
+        assert_eq!(align_of::<GnDtLeafBuiltinFields>(), 8);
+        assert_eq!(offset_of!(GnDtLeafBuiltinFields, name_off), 0);
+        assert_eq!(offset_of!(GnDtLeafBuiltinFields, name_len), 4);
+        assert_eq!(offset_of!(GnDtLeafBuiltinFields, class_name_off), 8);
+        assert_eq!(offset_of!(GnDtLeafBuiltinFields, class_name_len), 12);
+        assert_eq!(offset_of!(GnDtLeafBuiltinFields, category_id), 16);
     }
 
     #[test]

@@ -433,6 +433,8 @@ final class NativeTableStorage implements TableStorage {
 	private final NativeCodeRowCodec rowCodec;
 	/** LS-5a M2 kernel row codec, or null to keep the Java baseline. */
 	private final NativeDataTypeRowCodec dtRowCodec;
+	/** LS-5b M2 kernel leaf row codec, or null to keep the Java baseline. */
+	private final NativeDataTypeLeafRowCodec dtLeafRowCodec;
 
 
 	private NativeTableStorage(Loader lib, Table owner, Schema schema, long tableHandle,
@@ -453,6 +455,11 @@ final class NativeTableStorage implements TableStorage {
 		if (dtRowCodec != null) {
 			Msg.debug(NativeTableStorage.class, "datatype-M2 native row codec ACTIVE table=" +
 				(owner == null ? "?" : owner.getName()) + " kind=" + dtRowCodec.kind());
+		}
+		this.dtLeafRowCodec = NativeDataTypeLeafRowCodec.forSchema(schema);
+		if (dtLeafRowCodec != null) {
+			Msg.debug(NativeTableStorage.class, "datatype-leaf-M2 native row codec ACTIVE table=" +
+				(owner == null ? "?" : owner.getName()) + " kind=" + dtLeafRowCodec.kind());
 		}
 	}
 
@@ -1231,6 +1238,13 @@ final class NativeTableStorage implements TableStorage {
 						" bytes, schema says " + bodyLength);
 				}
 			}
+			else if (dtLeafRowCodec != null) {
+				int encoded = dtLeafRowCodec.encode(lib, record, in, bodyLength);
+				if (encoded != bodyLength) {
+					throw new IOException("native row codec wrote " + encoded +
+						" bytes, schema says " + bodyLength);
+				}
+			}
 			else if (rowCodec != null) {
 				int encoded = rowCodec.encode(lib, record, in, bodyLength);
 				if (encoded != bodyLength) {
@@ -1558,6 +1572,16 @@ final class NativeTableStorage implements TableStorage {
 			}
 			return dtRowCodec.decode(lib, key, body, offset, length);
 		}
+		if (dtLeafRowCodec != null) {
+			// FFM downcalls reject heap segments; the window path carries one.
+			if (!body.isNative()) {
+				Scratch scratch = SCRATCH.get();
+				MemorySegment copy = scratch.dataAtLeast(length);
+				MemorySegment.copy(body, offset, copy, 0, length);
+				return dtLeafRowCodec.decode(lib, key, copy, 0, length);
+			}
+			return dtLeafRowCodec.decode(lib, key, body, offset, length);
+		}
 		if (rowCodec != null) {
 			// FFM downcalls reject heap segments; the window path carries one.
 			if (!body.isNative()) {
@@ -1763,6 +1787,19 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle dtCompositeDecodeH;
 		final MethodHandle dtComponentEncodeH;
 		final MethodHandle dtComponentDecodeH;
+		/* LS-5b M2: row-body contract for the six DataType leaf tables. */
+		final MethodHandle dtLeafTypedefEncodeH;
+		final MethodHandle dtLeafTypedefDecodeH;
+		final MethodHandle dtLeafPointerEncodeH;
+		final MethodHandle dtLeafPointerDecodeH;
+		final MethodHandle dtLeafArrayEncodeH;
+		final MethodHandle dtLeafArrayDecodeH;
+		final MethodHandle dtLeafEnumEncodeH;
+		final MethodHandle dtLeafEnumDecodeH;
+		final MethodHandle dtLeafEnumValueEncodeH;
+		final MethodHandle dtLeafEnumValueDecodeH;
+		final MethodHandle dtLeafBuiltinEncodeH;
+		final MethodHandle dtLeafBuiltinDecodeH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -1881,6 +1918,34 @@ final class NativeTableStorage implements TableStorage {
 				FunctionDescriptor.of(i32, i64, i32, i64, ptr, i32, ptr, i32, i32, i32, ptr, i32,
 					ptr));
 			this.dtComponentDecodeH = bind(lib, "gn_dt_component_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			// LS-5b M2: six leaf tables (Typedef flags travel as i16).
+			ValueLayout.OfShort i16 = ValueLayout.JAVA_SHORT;
+			this.dtLeafTypedefEncodeH = bind(lib, "gn_dt_leaf_typedef_encode",
+				FunctionDescriptor.of(i32, i64, i16, ptr, i32, i64, i64, i64, i64, i64, ptr, i32,
+					ptr));
+			this.dtLeafTypedefDecodeH = bind(lib, "gn_dt_leaf_typedef_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtLeafPointerEncodeH = bind(lib, "gn_dt_leaf_pointer_encode",
+				FunctionDescriptor.of(i32, i64, i64, u8, ptr, i32, ptr));
+			this.dtLeafPointerDecodeH = bind(lib, "gn_dt_leaf_pointer_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtLeafArrayEncodeH = bind(lib, "gn_dt_leaf_array_encode",
+				FunctionDescriptor.of(i32, i64, i32, i32, i64, ptr, i32, ptr));
+			this.dtLeafArrayDecodeH = bind(lib, "gn_dt_leaf_array_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtLeafEnumEncodeH = bind(lib, "gn_dt_leaf_enum_encode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, i64, u8, i64, i64, i64, i64, ptr,
+					i32, ptr));
+			this.dtLeafEnumDecodeH = bind(lib, "gn_dt_leaf_enum_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtLeafEnumValueEncodeH = bind(lib, "gn_dt_leaf_enum_value_encode",
+				FunctionDescriptor.of(i32, ptr, i32, i64, i64, ptr, i32, ptr, i32, ptr));
+			this.dtLeafEnumValueDecodeH = bind(lib, "gn_dt_leaf_enum_value_decode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr));
+			this.dtLeafBuiltinEncodeH = bind(lib, "gn_dt_leaf_builtin_encode",
+				FunctionDescriptor.of(i32, ptr, i32, ptr, i32, i64, ptr, i32, ptr));
+			this.dtLeafBuiltinDecodeH = bind(lib, "gn_dt_leaf_builtin_decode",
 				FunctionDescriptor.of(i32, ptr, i32, ptr));
 		}
 

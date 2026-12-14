@@ -23,6 +23,11 @@
 # L3 M3 追加第三开关 `-Dghidra.db.nativeDataTypeRowCodec.enabled`：同样 java 腿 OFF、
 # native 腿 ON；native 腿活性增检 `datatype-M2 native row codec ACTIVE` 自报行
 # （NativeTableStorage.java:454-455），未命中即 FAIL。
+# LS-5b M2 追加第四开关 `-Dghidra.db.nativeDataTypeLeafRowCodec.enabled`：同样两腿钉死
+# java=false / native=true；native 腿活性增检 `datatype-leaf-M2 native row codec ACTIVE`
+# 自报行（NativeTableStorage.java 叶 codec 构造器自报），未命中即 FAIL。叶开关默认关，
+# 与 spine 开关相互独立；摘要比较语义不变（叶表须经 -Tables 传入才入比较清单，
+# Typedefs 按 LS-5b 片设计 §8 第 1 项兜底口径不入清单）。
 #
 # 为什么有「活性」这一关：摘要相同也可能是**两腿都是 java**。native 腿的原生后端在
 # `verifyBuildId` 失败时是**静默**关闭的（`NativeTableStorage.java:687`
@@ -120,14 +125,16 @@ else {
 ## DA158 后两开关（nativeL2IndexRow/nativeCodeRowCodec）默认 true：两腿显式钉死同值，
 ## 否则 OFF 腿靠不传参即失效（与 run-index-stream-cycle.ps1 同病同治）。
 ## L3 M3 追加第三开关 nativeDataTypeRowCodec：java=false / native=true，同理显式钉死。
+## LS-5b M2 追加第四开关 nativeDataTypeLeafRowCodec（默认关）：同上两腿钉死。
 $engineOptions = @{
-    java   = '-Xmx4g --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeL2IndexRow.enabled=false -Dghidra.db.nativeCodeRowCodec.enabled=false -Dghidra.db.nativeDataTypeRowCodec.enabled=false'
+    java   = '-Xmx4g --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeL2IndexRow.enabled=false -Dghidra.db.nativeCodeRowCodec.enabled=false -Dghidra.db.nativeDataTypeRowCodec.enabled=false -Dghidra.db.nativeDataTypeLeafRowCodec.enabled=false'
     native = ("-Xmx4g -Dghidra.db.nativeBufferMgr.dll={0} -Dghidra.native.kernel.dll={0} " +
         "--enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.enabled=true " +
         "-Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeTable.enabled=true " +
         "-Dghidra.db.nativeMem.enabled=true " +
         "-Dghidra.db.nativeL2IndexRow.enabled=true -Dghidra.db.nativeCodeRowCodec.enabled=true " +
-        "-Dghidra.db.nativeDataTypeRowCodec.enabled=true") -f $dll
+        "-Dghidra.db.nativeDataTypeRowCodec.enabled=true " +
+        "-Dghidra.db.nativeDataTypeLeafRowCodec.enabled=true") -f $dll
 }
 
 $hadOptions = Test-Path Env:\GHIDRA_JAVA_OPTIONS
@@ -205,6 +212,9 @@ foreach ($engine in @('java', 'native')) {
     # L3 M3 活性增检：datatype-M2 native row codec 的自报行须在 native 腿出现
     # （NativeTableStorage.java:454-455 构造器自报），否则第三开关虽钉 true 却未生效。
     $dtCodecActive = [regex]::Matches($text, 'datatype-M2 native row codec ACTIVE')
+    # LS-5b M2 活性增检：datatype-leaf-M2 native row codec 的自报行（叶 codec
+    # 构造器自报），否则第四开关虽钉 true 却未生效。
+    $dtLeafCodecActive = [regex]::Matches($text, 'datatype-leaf-M2 native row codec ACTIVE')
     $activeCount = [regex]::Matches($text, '\bACTIVE\b').Count
     $buildIdWarn = [regex]::Matches($text, 'build-id resource').Count
     $fallback = [regex]::Matches($text, 'falling back').Count
@@ -212,7 +222,7 @@ foreach ($engine in @('java', 'native')) {
     $liveness[$engine] = @{
         active = $activeCount; buildIdWarn = $buildIdWarn
         fallback = $fallback; abiOk = $abiOk; tableActive = $tableActive.Count
-        dtCodecActive = $dtCodecActive.Count
+        dtCodecActive = $dtCodecActive.Count; dtLeafCodecActive = $dtLeafCodecActive.Count
     }
 
     if ($engine -eq 'native') {
@@ -224,6 +234,9 @@ foreach ($engine in @('java', 'native')) {
         }
         if ($dtCodecActive.Count -eq 0) {
             $livenessFailures.Add("native leg: no 'datatype-M2 native row codec ACTIVE' line — nativeDataTypeRowCodec never engaged") | Out-Null
+        }
+        if ($dtLeafCodecActive.Count -eq 0) {
+            $livenessFailures.Add("native leg: no 'datatype-leaf-M2 native row codec ACTIVE' line — nativeDataTypeLeafRowCodec never engaged") | Out-Null
         }
         if ($buildIdWarn -gt 0) {
             $livenessFailures.Add("native leg: $buildIdWarn build-id warning(s) — the DLL was rejected") | Out-Null

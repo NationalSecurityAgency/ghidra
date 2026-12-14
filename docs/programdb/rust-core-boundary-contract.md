@@ -504,7 +504,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 ### 10.4 `LS-5b`：DataType 叶类型（`program.database.data` b 子拆分）
 
-片设计：`design/l2-slice-datatype-leaf-design.md`。状态：**已立项（2026-12-14，DA167）**；
+片设计：`design/l2-slice-datatype-leaf-design.md`。状态：**已立项（2026-12-14，DA167），M1/M2/M3 已关账（DA168/DA169，出口判据五条全绿，叶开关保持默认关、翻默认另立单待裁决）**；
 用户裁定三子片分开立项（a 脊梁 DA165 已关账、b 叶类型本节、c 签名簇后续各自发号）。
 `LS-5` 登记于 DA148；本节只覆盖 b 子拆分叶类型六张物理表，c/Settings 不在本节义务内、后续各立 §10.x 条款。
 
@@ -569,6 +569,6 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 **回退**
 
 开关 `-Dghidra.db.nativeDataTypeLeafRowCodec.enabled`（默认关，与 §10.3 的 DT 脊梁开关相互独立、互不牵连）
-独立回退到 Java 路径；关闭时字节不变。依据 §10 共同不变量第 1 条：本片不改 `.gbf` 字节布局
+独立回退到 Java 路径；关闭时字节不变（M2 已落地，DA169）。依据 §10 共同不变量第 1 条：本片不改 `.gbf` 字节布局
 （六表 schema 与列类型不动），故回退后产物仍可被纯 Java 引擎打开；
 回退路径自证 = 关开关重跑 `-noanalysis` 基线等价。

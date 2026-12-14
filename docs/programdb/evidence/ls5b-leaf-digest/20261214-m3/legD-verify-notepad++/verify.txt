@@ -1,0 +1,18 @@
+db: D:\prog\github\ghidra\build\m3-legd-ls5b\notepad++\project\verify-nojvm.rep\idata\00\~00000000.db\db.4.gbf
+db-sha256: 
+db-bytes: 
+tables: Pointers,Arrays,Enumeration Data Types,Enumeration Values,Built-in datatypes
+dbdump: D:\prog\github\ghidra\native\ghidra-native\build\rust-target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\m3-legd-ls5b\notepad++\project\verify-nojvm.rep\idata\00\~00000000.db\db.4.gbf --verify C:\Users\qiang\AppData\Local\Temp\ls5b-legD-npp-b05118a4a2f44cc3a70ac9e36271f318.txt
+exit: 0
+
+-- stdout --
+ORACLE db=db.4.gbf bytes=19922944 fnv=3f104b09df35ca49 sha256=581FAAC1A770B6A126822B84B48E10897E7F027DE651517200381B44106F96EE
+VERIFY Pointers PASS count=3
+VERIFY Arrays PASS count=13
+VERIFY Enumeration Data Types PASS count=2
+VERIFY Enumeration Values PASS count=53
+VERIFY Built-in datatypes PASS count=17
+RESULT: PASS
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra\build\m3-legd-ls5b\notepad++\project\verify-nojvm.rep\idata\00\~00000000.db\db.4.gbf, usable page bytes 16379

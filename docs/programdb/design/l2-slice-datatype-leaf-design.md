@@ -5,7 +5,7 @@
 > 用户 2026-12-14 裁定（「直接发号 LS-5b，建立目标，开工」）。
 > 前置实测见 `docs/programdb/design/l2-slice-datatype.md`（摸底底稿，9108e1c6de）与 LS-5a 片设计
 > `docs/programdb/design/l2-slice-datatype-design.md`（脊梁六表已立项并关账）。
-> **状态：已立项（DA167，2026-12-14）；M1 未开工。** 本文是正式立项的片设计；摸底稿保留在原位作证据链，不改动。
+> **状态：已立项（DA167，2026-12-14）；M1/M2/M3 已关账（DA168/DA169，2026-12-14），出口判据五条全绿。** 本文是正式立项的片设计；摸底稿保留在原位作证据链，不改动。
 > 本片只覆盖登记子拆分 b（叶类型）五表（六张物理表，Enum Values 独立成表）；c 签名簇、Settings 后续各自发号（LS-5c 待定），本片不预占。
 
 ## 0 一句话
@@ -102,7 +102,7 @@ ENUM=8，BUILT_IN=0 行归本片）；叶内父子引用（Pointer→base 等）
 
 ## 4 三个阶段
 
-**`M1` 只读投影与叶类型勘定（未开工）**
+**`M1` 只读投影与叶类型勘定（已完成，DA168）**
 - 独立开关骨架：新建 `DataTypeLeafNativeRowSwitch`（属性
   `ghidra.db.nativeDataTypeLeafRowCodec.enabled`，默认关），形态对齐 LS-5a `DataTypeNativeRowSwitch`
   （包私有 final 类、`Boolean.parseBoolean(...,"false")` 口径）；M1 只 ship 开关与绑定点，
@@ -117,14 +117,14 @@ ENUM=8，BUILT_IN=0 行归本片）；叶内父子引用（Pointer→base 等）
   跨片拦截已落地，叶内若需新增拦截面在 M2 登记）。
 - Built-in 行体勘定：17 行播种顺序与键钳制（`:92-96`）的双引擎一致性只读复核（§8 第 4 项）。
 
-**`M2` 写路径编解码（未开工）**
+**`M2` 写路径编解码（已完成，DA169）**
 - 叶类型五表行体编解码下沉（形态对齐 LS-5a `NativeDataTypeRowCodec` 的 per-table Kind 选择：
   独立开关 `ghidra.db.nativeDataTypeLeafRowCodec.enabled`，默认关；关时字节不变）。
   Enum Values 作为独立 Kind 纳入（裸键、不合成）。
 - 叶内级联按 M1 钉死口径落地（若需新增壳侧处置，登记后在 `DataTypeManagerDB` 删除队列衔接，
   不改跨片拒绝契约签名）。
 
-**`M3` 表所有权（未开工）**
+**`M3` 表所有权（已关账，DA169）**
 - 叶类型五表所有权归内核：Java 侧只留 `TypedefDB/PointerDB/ArrayDB/EnumDB/BuiltInDataTypeManagerDB`
   对象映射与事件翻译；内核产结构化变更流沿用 `(kind, datatype_id, 旧id→新id 映射)`。
 - 出口证据：「无 JVM 可读」五表行与 Java oracle 逐字节相同（工具复用 DA83 `dbdump --verify`）；

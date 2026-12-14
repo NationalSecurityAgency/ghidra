@@ -1,0 +1,6 @@
+# db basename=db.4.gbf bytes=19922944 fnv=3f104b09df35ca49 sha256=581FAAC1A770B6A126822B84B48E10897E7F027DE651517200381B44106F96EE produced=2026-12-14T05:11:57Z by=ls5b-legD-java-oracle
+DIGEST Pointers count=3 keyfnv=bacb6ceee0b0990 bodyfnv=6de6b42ef8538af5
+DIGEST Arrays count=13 keyfnv=6d2e02dd0658730e bodyfnv=61c16e4149440ab2
+DIGEST Enumeration Data Types count=2 keyfnv=83a94b1a22dd3b2 bodyfnv=68e805e39ccb794
+DIGEST Enumeration Values count=53 keyfnv=39fc808d5acd2f09 bodyfnv=2f6364f44fce73be
+DIGEST Built-in datatypes count=17 keyfnv=6550f5e0f9ec9789 bodyfnv=e23f1419375b20f3

@@ -1,0 +1,18 @@
+db: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf
+db-sha256: 
+db-bytes: 
+tables: Pointers,Arrays,Enumeration Data Types,Enumeration Values,Built-in datatypes
+dbdump: native\ghidra-native\build\rust-target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify C:\Users\qiang\AppData\Local\Temp\ls5b-legD-shell32-462868038c494eb183ac21b024857694.txt
+exit: 0
+
+-- stdout --
+ORACLE db=db.1.gbf bytes=35028992 fnv=6f9cf916bf24c0e2 sha256=81028946CE57C0C298E2660162A85E7714B3DE764881E95D24B328A17E64559C
+VERIFY Pointers PASS count=3
+VERIFY Arrays PASS count=13
+VERIFY Enumeration Data Types PASS count=3
+VERIFY Enumeration Values PASS count=62
+VERIFY Built-in datatypes PASS count=15
+RESULT: PASS
+-- stderr --
+dbdump: 108 tables in D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379

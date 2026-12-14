@@ -1,0 +1,18 @@
+Typedefs|create|1|LongField: 0x64|ShortField: 0x3|StringField: td-alpha|LongField: 0x7|LongField: 0x0|LongField: 0x67932|MASKED|MASKED
+Typedefs|update|1|LongField: 0x65|ShortField: 0xfffb|StringField: td-beta|LongField: 0x8|LongField: 0x1|LongField: 0x67933|MASKED|MASKED
+Typedefs|delete|1|LongField: 0x65|ShortField: 0xfffb|StringField: td-beta|LongField: 0x8|LongField: 0x1|LongField: 0x67933|MASKED|MASKED
+Pointers|create|1|LongField: 0x64|LongField: 0x7|ByteField: 0x8
+Pointers|update|1|LongField: 0x65|LongField: 0x8|ByteField: 0x80
+Pointers|delete|1|LongField: 0x65|LongField: 0x8|ByteField: 0x80
+Arrays|create|1|LongField: 0x64|IntField: 0x3|IntField: 0xc|LongField: 0x7
+Arrays|update|1|LongField: 0x65|IntField: 0xffffffff|IntField: 0x7fffffff|LongField: 0x8
+Arrays|delete|1|LongField: 0x65|IntField: 0xffffffff|IntField: 0x7fffffff|LongField: 0x8
+Enumeration Data Types|create|1|StringField: enum-alpha|StringField: c1|LongField: 0x7|ByteField: 0x4|LongField: 0xb|LongField: 0x16|MASKED|MASKED
+Enumeration Data Types|update|1|StringField: enum-beta|StringField: c2|LongField: 0x8|ByteField: 0x8|LongField: 0xc|LongField: 0x21|MASKED|MASKED
+Enumeration Data Types|delete|1|StringField: enum-beta|StringField: c2|LongField: 0x8|ByteField: 0x8|LongField: 0xc|LongField: 0x21|MASKED|MASKED
+Enumeration Values|create|1|StringField: VAL_A|LongField: 0xa|LongField: 0x1|StringField: first
+Enumeration Values|update|1|StringField: VAL_B|LongField: 0xffffffffffffffec|LongField: 0x2|StringField: null
+Enumeration Values|delete|1|StringField: VAL_B|LongField: 0xffffffffffffffec|LongField: 0x2|StringField: null
+Built-in datatypes|create|1|StringField: byte|StringField: ghidra.program.model.data.BuiltInDataType|LongField: 0x0
+Built-in datatypes|update|1|StringField: int|StringField: java.lang.Integer|LongField: 0x7
+Built-in datatypes|delete|1|StringField: int|StringField: java.lang.Integer|LongField: 0x7

@@ -1472,6 +1472,130 @@ GN_API int32_t gn_dt_component_encode(int64_t parent, int32_t offset,
 GN_API int32_t gn_dt_component_decode(const uint8_t *body, int32_t body_len,
                                       gn_dt_component_fields *out);
 
+/* LS-5b M2 (DA169 proposed): leaf data-type row codecs for the Typedefs,
+ * Pointers, Arrays, Enumeration Data Types, Enumeration Data Type Values
+ * and Built-in datatypes tables. Same conventions as the spine block
+ * above: byte arrays are UTF-8 (-1 = null, empty pointer = empty), a
+ * too-small out reports GN_E_BUFFER_TOO_SMALL, *out_used receives the
+ * body length. Bodies are big-endian; string columns carry a signed
+ * i32 byte-length prefix (-1 = null). Struct layouts are
+ * natural-alignment, pinned by Rust-side dt_leaf_*_fields_layout_is_pinned
+ * tests: typedef 64 B (data_type_id@0, flags@8, pad[2]@10, name pair@12/16,
+ * category_id@24, source_archive_id@32, universal_data_type_id@40,
+ * source_sync_time@48, last_change_time@56); pointer 24 B
+ * (data_type_id@0, category_id@8, length@16, pad[7]); array 32 B
+ * (data_type_id@0, dimension@8, length@12, pad[8]@16, category_id@24);
+ * enum 64 B (name pair@0/4, comment pair@8/12, category_id@16, size@24,
+ * pad[7]@25, source_archive_id@32, source_data_type_id@40,
+ * source_sync_time@48, last_change_time@56); enum value 40 B
+ * (name pair@0/4, value@8, enum_id@16, comment pair@24/28, pad[8]);
+ * builtin 24 B (name pair@0/4, class_name pair@8/12, category_id@16). */
+typedef struct gn_dt_leaf_typedef_fields {
+    int64_t data_type_id;
+    int16_t flags;
+    uint8_t pad0[2];
+    int32_t name_off, name_len;
+    int64_t category_id;
+    int64_t source_archive_id;
+    int64_t universal_data_type_id;
+    int64_t source_sync_time;
+    int64_t last_change_time;
+} gn_dt_leaf_typedef_fields;
+
+typedef struct gn_dt_leaf_pointer_fields {
+    int64_t data_type_id;
+    int64_t category_id;
+    uint8_t length;
+    uint8_t pad0[7];
+} gn_dt_leaf_pointer_fields;
+
+typedef struct gn_dt_leaf_array_fields {
+    int64_t data_type_id;
+    int32_t dimension;
+    int32_t length;
+    uint8_t pad0[8];
+    int64_t category_id;
+} gn_dt_leaf_array_fields;
+
+typedef struct gn_dt_leaf_enum_fields {
+    int32_t name_off, name_len;
+    int32_t comment_off, comment_len;
+    int64_t category_id;
+    uint8_t size;
+    uint8_t pad0[7];
+    int64_t source_archive_id;
+    int64_t source_data_type_id;
+    int64_t source_sync_time;
+    int64_t last_change_time;
+} gn_dt_leaf_enum_fields;
+
+typedef struct gn_dt_leaf_enum_value_fields {
+    int32_t name_off, name_len;
+    int64_t value;
+    int64_t enum_id;
+    int32_t comment_off, comment_len;
+    uint8_t pad0[8];
+} gn_dt_leaf_enum_value_fields;
+
+typedef struct gn_dt_leaf_builtin_fields {
+    int32_t name_off, name_len;
+    int32_t class_name_off, class_name_len;
+    int64_t category_id;
+} gn_dt_leaf_builtin_fields;
+
+GN_API int32_t gn_dt_leaf_typedef_encode(int64_t data_type_id, int16_t flags,
+                                         const uint8_t *name, int32_t name_len,
+                                         int64_t category_id,
+                                         int64_t source_archive_id,
+                                         int64_t universal_data_type_id,
+                                         int64_t source_sync_time,
+                                         int64_t last_change_time,
+                                         uint8_t *out, int32_t out_cap,
+                                         int32_t *out_used);
+GN_API int32_t gn_dt_leaf_typedef_decode(const uint8_t *body, int32_t body_len,
+                                         gn_dt_leaf_typedef_fields *out);
+GN_API int32_t gn_dt_leaf_pointer_encode(int64_t data_type_id,
+                                         int64_t category_id, uint8_t length,
+                                         uint8_t *out, int32_t out_cap,
+                                         int32_t *out_used);
+GN_API int32_t gn_dt_leaf_pointer_decode(const uint8_t *body, int32_t body_len,
+                                         gn_dt_leaf_pointer_fields *out);
+GN_API int32_t gn_dt_leaf_array_encode(int64_t data_type_id, int32_t dimension,
+                                       int32_t length, int64_t category_id,
+                                       uint8_t *out, int32_t out_cap,
+                                       int32_t *out_used);
+GN_API int32_t gn_dt_leaf_array_decode(const uint8_t *body, int32_t body_len,
+                                       gn_dt_leaf_array_fields *out);
+GN_API int32_t gn_dt_leaf_enum_encode(const uint8_t *name, int32_t name_len,
+                                      const uint8_t *comment,
+                                      int32_t comment_len, int64_t category_id,
+                                      uint8_t size, int64_t source_archive_id,
+                                      int64_t source_data_type_id,
+                                      int64_t source_sync_time,
+                                      int64_t last_change_time,
+                                      uint8_t *out, int32_t out_cap,
+                                      int32_t *out_used);
+GN_API int32_t gn_dt_leaf_enum_decode(const uint8_t *body, int32_t body_len,
+                                      gn_dt_leaf_enum_fields *out);
+GN_API int32_t gn_dt_leaf_enum_value_encode(const uint8_t *name,
+                                            int32_t name_len, int64_t value,
+                                            int64_t enum_id,
+                                            const uint8_t *comment,
+                                            int32_t comment_len,
+                                            uint8_t *out, int32_t out_cap,
+                                            int32_t *out_used);
+GN_API int32_t gn_dt_leaf_enum_value_decode(const uint8_t *body,
+                                            int32_t body_len,
+                                            gn_dt_leaf_enum_value_fields *out);
+GN_API int32_t gn_dt_leaf_builtin_encode(const uint8_t *name, int32_t name_len,
+                                         const uint8_t *class_name,
+                                         int32_t class_name_len,
+                                         int64_t category_id,
+                                         uint8_t *out, int32_t out_cap,
+                                         int32_t *out_used);
+GN_API int32_t gn_dt_leaf_builtin_decode(const uint8_t *body, int32_t body_len,
+                                         gn_dt_leaf_builtin_fields *out);
+
 /* LS-2 code-M3-6 (DA126): stateless merged start rows over the Instructions
  * and Data tables plus the initialized projection of bm (0 = no memory
  * stream). Rows are key-sorted with kind ranks 0=instruction, 1=data,

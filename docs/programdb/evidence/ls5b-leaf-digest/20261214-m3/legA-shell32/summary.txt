@@ -1,0 +1,13 @@
+﻿# L2 未分析基线 ON/OFF 等价 — corpus=shell32.dll bytes=8306176
+# generated 2026-12-14 12:49:35
+# liveness: native table ACTIVE=1 abi_ok=True buildid_warn=0 fallback=0; java active=0
+table|verdict|java_count|java_keyfnv|java_bodyfnv|native_keyfnv|native_bodyfnv
+Pointers|SAME|3|0bacb6ceee0b0990|6de6b42ef8538af5|0bacb6ceee0b0990|6de6b42ef8538af5
+Arrays|SAME|13|6d2e02dd0658730e|52c93760c2aa8498|6d2e02dd0658730e|52c93760c2aa8498
+Enumeration Data Types|DIFF|3|a38abc5f15c20b94|de1c5acdde56bc0b|a38abc5f15c20b94|b7a41bd850d5a406
+Enumeration Values|SAME|62|ad584f093e6d0c32|cbbeb67cca03ad4b|ad584f093e6d0c32|cbbeb67cca03ad4b
+Built-in datatypes|SAME|15|90b9161cfc72d25c|87bc6321dde2872b|90b9161cfc72d25c|87bc6321dde2872b
+
+tables=5
+mismatches=1
+verdict=FAIL

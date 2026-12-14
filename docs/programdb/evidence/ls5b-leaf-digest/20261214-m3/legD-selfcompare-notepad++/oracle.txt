@@ -1,0 +1,6 @@
+# db basename=db.1.gbf bytes=19922944 fnv=04784de2702a9d51 sha256=3EBC1431BA7F9E0D8C255BF632BB856B67B269E05D8894590C0C270223E7F41E produced=2026-12-14T03:57:15Z by=verify-nojvm-read.ps1(LS-5b-legD-dbdump-digest-oracle)
+DIGEST Pointers count=3 keyfnv=0bacb6ceee0b0990 bodyfnv=6de6b42ef8538af5
+DIGEST Arrays count=13 keyfnv=6d2e02dd0658730e bodyfnv=61c16e4149440ab2
+DIGEST Enumeration Data Types count=2 keyfnv=083a94b1a22dd3b2 bodyfnv=280aaf015dba9e69
+DIGEST Enumeration Values count=53 keyfnv=39fc808d5acd2f09 bodyfnv=2f6364f44fce73be
+DIGEST Built-in datatypes count=17 keyfnv=6550f5e0f9ec9789 bodyfnv=e23f1419375b20f3

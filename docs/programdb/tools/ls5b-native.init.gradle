@@ -1,0 +1,92 @@
+/*
+ * LS-5b M2 dual-engine oracle gate: all four storage switches plus the leaf
+ * codec switch, with requireNative hard-fail. Mirrors
+ * docs/programdb/tools/native-code.init.gradle (required because SM tests run
+ * on the plain Java engine by default; skipping silently would hide a dead
+ * kernel path).
+ *
+ * Usage:
+ *   .\gradlew.bat --offline --no-daemon \
+ *       -I docs/programdb/tools/ls5b-native.init.gradle \
+ *       :SoftwareModeling:test --tests "...DataTypeLeafAdapterOracleTest"
+ */
+import groovy.xml.XmlParser
+
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int n
+        while ((n = input.read(buffer)) > 0) {
+            md.update(buffer, 0, n)
+        }
+    }
+    md.digest().collect { String.format('%02x', it) }.join('')
+}
+
+allprojects { p ->
+    p.tasks.withType(Test).configureEach { t ->
+        t.systemProperty 'ghidra.db.nativeBufferMgr.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeManaged.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeTable.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeCode.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeCodeRowCodec.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeAddressMap.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeMem.enabled', 'true'
+        // LS-5b M2: route the six leaf-table row bodies through the kernel.
+        t.systemProperty 'ghidra.db.nativeDataTypeLeafRowCodec.enabled', 'true'
+        t.systemProperty 'ghidra.db.nativeCode.requireNative', 'true'
+        t.systemProperty 'ghidra.db.nativeDataTypeLeafRowCodec.requireNative', 'true'
+        if (t.project.path == ':DB') {
+            t.dependsOn ':ghidra-native:copyNativeToModule'
+        }
+        else {
+            t.dependsOn ':DB:jar'
+        }
+
+        t.doFirst {
+            def testDll = p.rootProject.file(
+                'Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll')
+            if (!testDll.isFile()) {
+                throw new GradleException('native DLL missing: ' + testDll +
+                    ' (run :DB:processResources or ghidra-native:cargoBuild first)')
+            }
+            t.systemProperty 'ghidra.db.nativeBufferMgr.dll', testDll.absolutePath
+            t.systemProperty 'ghidra.db.nativeTable.dll', testDll.absolutePath
+            t.systemProperty 'ghidra.db.nativeCode.dll', testDll.absolutePath
+            t.systemProperty 'ghidra.db.native.buffers.dll', testDll.absolutePath
+            def hash = sha256(testDll)
+            def resourceDir = new File(p.projectDir, 'build/resources/main')
+            resourceDir.mkdirs()
+            new File(resourceDir, 'ghidra_native_build.properties').text =
+                'ghidra.native.kernel.sha256=' + hash + '\n'
+            t.systemProperty 'ghidra.db.nativeCode.expectedSha256', hash
+            t.logger.lifecycle('ls5b native test DLL ' + testDll + ' sha256=' + hash)
+        }
+        t.testLogging {
+            showStandardStreams = true
+            events 'passed', 'failed', 'skipped'
+        }
+        t.doLast {
+            def xmlDir = t.reports.junitXml.outputLocation.get().asFile
+            def skippedCases = []
+            xmlDir.eachFileRecurse { File f ->
+                if (f.name.endsWith('.xml')) {
+                    def suite = new XmlParser().parse(f)
+                    suite.'testcase'.each { tc ->
+                        if (tc.'skipped'.size() > 0) {
+                            skippedCases.add(suite.@name + '#' + tc.@name)
+                        }
+                    }
+                }
+            }
+            if (!skippedCases.isEmpty()) {
+                throw new GradleException('ls5b acceptance gate: ' +
+                    skippedCases.size() + ' skipped case(s): ' +
+                    skippedCases.take(20).join(', ') +
+                    (skippedCases.size() > 20 ? ', ...' : ''))
+            }
+            t.logger.lifecycle('ls5b acceptance gate: 0 skipped cases')
+        }
+    }
+}

@@ -1539,3 +1539,27 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - DT 脊梁开关（`ghidra.db.nativeDataTypeRowCodec.enabled`）翻默认仍另立单待裁决（DA164 §四 / DA165 §五），
   本单不预占、不动任何开关默认；不动 C2-b/master 表迁移；不提前阶段 B/C/D 代码。
 - 本单只改文档（片设计新建 + 契约/STAGE-INDEX/decision-log 回填），未动任何代码与生产语义。
+
+## DA169 `LS-5b` M2+M3 关账：叶类型六表行编解码下沉内核，出口判据五条全绿（2026-12-14）
+
+**日期**：2026-12-14　**分支**：`master`　**状态**：M2/M3 完成并关账。依据 DA167（LS-5b 发号）、DA168（M1 开关骨架+四项待勘定落字）、用户 2026-12-14 目标单（「完成 LS-5b 叶类型子片 M2+M3 关账」）。
+
+### 一、裁决
+
+- **M2 叶类型六表行编解码下沉内核（形态对齐 LS-5a spine codec）**：`Typedefs`/`Pointers`/`Arrays`/`Enumeration Data Types`/`Enumeration Values`/`Built-in datatypes` 六表行体编解码归内核（Java `db.NativeDataTypeLeafRowCodec` 壳 + Rust `native/ghidra-native/src/db/code.rs`/`ffi_code.rs` + 头文件 `include/ghidra_native_db.h`），`NativeTableStorage.java` 接线（`put()` 编码分支、`decodeBody` 解码分支在 spine 与 rowCodec 之间）；独立开关 `ghidra.db.nativeDataTypeLeafRowCodec.enabled` 默认关（`DataTypeLeafNativeRowSwitch.java:32` 与 codec 类注释双证），关时字节不变，与 DT 脊梁开关互不牵连。datatype_id 种类合成/解析分发仍归 LS-5a 壳侧（契约 §10.3 范围第 2 条），叶 codec 不引 typeId 逻辑（grep 零命中）。
+- **M2 接线纠错（本单实证）**：`NativeTableStorage.put()` 曾缺 dtLeafRowCodec 编码分支，叶行静默走 Java `DBRecordCodec.encode`（`encodes()=0`）；补分支后 `NativeDataTypeLeafRowCodecTest` 10/0/0/0、`:DB:test` 全量 586/0 非退化。
+- **M3 出口判据五条全绿**：#1 腿 C trace PASS（`DataTypeLeafOperationTraceTest` 双引擎 18 行逐条同，`evidence/ls5b-leaf-digest/20261214-m3/legC-trace/`）；#2 腿 A digest PASS-WITH-ATTRIBUTION（五表两语料：Pointers/Arrays/EnumValues/Builtin 双腿 SAME，Enum 仅 bodyfnv 异、keyfnv 同，列级归因仅 col5 SourceDataTypeID/UnID、col6 SourceSyncTime、col7 LastChangeTime 墙钟轴，cols0-4 字节同；Typedefs 双腿 count=0 同空，`legA-{notepad++,shell32}/summary.txt`+`masked-diff-enum.txt`）；#3 腿 B 跨引擎互读 PASS（`DataTypeLeafRecordDiffTest` 1/0/0/0，四方相等）；#4 腿 D 无 JVM PASS（Java-oracle 口径双语料五表逐字节同：npp `db.4.gbf` sha256=581FAAC1…、shell32 `db.1.gbf` sha256=23B3A9A1…，证据 `legD-verify-{notepad++,shell32}/`；先行 dbdump 自比版归档 `legD-selfcompare-*/` 保留审计链）；#5 非退化 PASS（`:SoftwareModeling:test` 1091/3 与基线 1089/3 失败集全同、新增 2 例；`:DB:test` 586/0，基线 576/0 新增 10 例）。
+- **Typedef 兜底双引擎复跑**：`DataTypeLeafAdapterOracleTest`（4 tests）开关开（`docs/programdb/tools/ls5b-native.init.gradle` 全开关+requireNative 模式）/关各 4/4 绿 0 skip；工具链 `docs/programdb/tools/run-l2-baseline-pair.ps1` 已补第四开关双腿钉法与活性自证（查 `datatype-leaf-M2 native row codec ACTIVE`）。
+
+### 二、三处登记落点（本单同步完成）
+
+1. 片设计 `docs/programdb/design/l2-slice-datatype-leaf-design.md`：头部状态行、§4 三阶段标题（M1 DA168 / M2·M3 DA169）、§5 五条判据全绿注记回填。
+2. 契约 `docs/programdb/rust-core-boundary-contract.md`：§5 LS-5b 行状态与 §10.4 状态行/回退段回填为已关账（叶开关保持默认关、翻默认另立单待裁决）。
+3. `STAGE-INDEX.md`：§2 消歧 LS-5 行（DA169 关账注记+出处列补 DA169）、§4 第 4 行首句与 ⑤ 项（补 ⑦ LS-5b 子片范围项）、§4.1 LS-5 行尾回填 M2+M3 关账与证据落点。
+4. 本文件追加本条（DA169）；证据全套落 `docs/programdb/evidence/ls5b-leaf-digest/20261214-m3/`（`legA-*`/`legC-trace`/`legD-verify-*`/`legD-selfcompare-*`）；M3 取证计划 `docs/superpowers/plans/2026-12-14-ls5b-m3-forensic-evidence.md` 入版控；双引擎门工具 `docs/programdb/tools/ls5b-native.init.gradle`（原 `build/ls5b-native.init.gradle`，内 Usage 路径已同步订正）。
+
+### 三、未决与后续
+
+- 叶开关（`nativeDataTypeLeafRowCodec`）翻默认另立单待裁决（与 DT 脊梁开关翻默认同单或分单，由 owner 裁决）；本单不动任何开关默认，不预占 LS-5c/Settings，不动 C2-b/master 表迁移。
+- Enum Values 孤儿行缺口（Enum 整行删除后 Values 行无清理落点，片设计 §6 风险 6 / DA168）不在本单修复，另立单登记；本片编解码只复刻现行落点。
+- 本单代码面：`NativeTableStorage.java`（put 接线补分支）、`NativeDataTypeLeafRowCodec.java`（新）、`NativeDataTypeLeafRowCodecTest.java`（新）、`DataTypeLeafOperationTraceTest.java`/`DataTypeLeafRecordDiffTest.java`（新）、`code.rs`/`ffi_code.rs`/`ghidra_native_db.h`（叶 Kind 与 FFI）、`run-l2-baseline-pair.ps1`（第四开关）；DLL sha256=8fe47176…（构建产物不入库，入库面为源码+build-id 机制）。
