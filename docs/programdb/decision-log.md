@@ -163,6 +163,7 @@
 | DA173 | T1 补地基规格采纳：存储内核 10 条阻塞收口为 `G1`–`G7`，`Q1`–`Q3` 在途（2026-12-14） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 规格 `design/t1-foundation-spec.md` 采纳；`t1-target-spec.md` §5.1 缺口表订正；契约 §5 `LS-4` 行订正注记；不含各 `LS` 域 61 条阻塞 |
 | DA174 | T1 补地基四项裁决：事件严格逐事件、恢复以 `.grf` 为准、schema 版本对齐 Java、`G3` 取引擎自证（2026-12-14） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 解除 `G6`/`G4`/`G5`/`G3` 阻塞；契约 §10 共同不变量第 2 条加订正注记 |
 | DA175 | T1 补地基三项修订：`Q3` 引擎只暴露存储版本值、`Q1` 事件队列不得丢事件、`Q2` 理由改写（2026-12-14） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 修订 DA174 的 Q1/Q2/Q3 落法；`GN_E_SCHEMA_VERSION` 登记契约 §3.2；规格 §3 裁决列与 `t1-target-spec.md` §5.1 缺口表同步 |
+| DA176 | T1 补片三项裁决：A11 mapped 进首版、A17/A18/A19 终态登记、A13 壳侧尾巴独立小片（2026-12-14） | [decision-log-da153-slices](decision-log-da153-slices.md) | 规格 `design/t1-ls1-memory-spec.md` 采纳；`t1-target-spec.md` §9.2 增设「终态归属登记」；契约 §10.6；`uc-c2-record-keys.md` 状态/D1 订正 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

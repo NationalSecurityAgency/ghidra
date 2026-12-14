@@ -1,6 +1,6 @@
-﻿# UC-C2 设计：记录号与字段键
+# UC-C2 设计：记录号与字段键
 
-状态：**设计草案（待裁决；代码未动）**。本文是 `M3`（`LS-1` 的表所有权阶段）的硬前置——契约的 D8 要求「M2 开始写之前必须先有 C2 设计文档」，`M3` 同理（`docs/programdb/design/l2-slice-memory-design.md:154`、`docs/programdb/decision-log.md` DA68）。
+状态：**设计已落地（G1/G2/G3/G5/G6 已关账，DA173–DA176）；原「设计草案（待裁决；代码未动）」过期**。D1 记录号自持、D2 删除不回收、D6 回滚可复用 key 已由 G1/G3 实现；D3（字段键复合键比较）/D5（游标代际）/D7（引擎自证）由 G7/G2/G6 关账。本文仍是 `M3`（`LS-1` 的表所有权阶段）的硬前置——契约的 D8 要求「M2 开始写之前必须先有 C2 设计文档」，`M3` 同理（`docs/programdb/design/l2-slice-memory-design.md:154`、`docs/programdb/decision-log.md` DA68）。残余：壳侧 bind/alloc 接线 + master 第 7 列双写定序（`t1-ls1-memory-spec.md` U0，DA176）；A19 字段键表点查 ABI + 接线归 `UC-C2`，与 G7 同片收口。
 
 写作口径：`db/X.java` = `Ghidra/Framework/DB/src/main/java/db/X.java`；`program/X.java` = `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/X.java`；`native/…` = `native/ghidra-native/src/…`。
 
@@ -122,7 +122,7 @@ Java 现状不回收（`:1422-1467`），内核现状无墓碑（`table.rs:335-3
 
 | 决定 | 本轮（M3）够用吗 | 终态要求 | 阻塞点 / 后续单元 |
 |---|---|---|---|
-| D1 记录号归壳 | 够用（壳代算，key 是参数） | 引擎自持计数；壳可以代算，但不得是唯一实现 | 计数器住在 master record（`db/TableRecord.java:236`），master 表被白名单排除（`db/NativeTableStorage.java:548-553`）⇒ 需 **C2-b：master 表 + 记录号计数器迁移** |
+| D1 记录号归壳 | 够用（壳代算，key 是参数） | 引擎自持计数；壳可以代算，但不得是唯一实现 | 原阻塞点（计数器住在 master record（`db/TableRecord.java:236`），master 表被白名单排除（`db/NativeTableStorage.java:548-553`）⇒ 需 **C2-b：master 表 + 记录号计数器迁移**）**已解除**（DA173–DA176：G1 落地 `gn_table_key_state`/`gn_table_alloc_key`/`gn_table_bind_master`，master 表脱离白名单、计数器归引擎）⇒ 残余：**壳侧 bind/alloc 接线 + master 第 7 列（`maxKey`）双写定序**（独立小片 `t1-ls1-memory-spec.md` U0） |
 | D2 删除不回收 | 够用 | 同（由引擎维护，壳侧只断言） | 无；现状即终态 |
 | D3 字段键表留 Java | 够用（M3 用不到） | T3 要能打开带索引表的库 ⇒ 内核需复合键比较 | 内核只认 `key_type == 3`（`ffi_table.rs:94-96`）⇒ 需内核复合键能力 |
 | D4 schema_version 只记账 | 够用 | 引擎必须校验（T3 无 Java 兜底） | 需定义错误码与旧库策略 ⇒ 未决项 1 |

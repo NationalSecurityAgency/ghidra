@@ -652,3 +652,48 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 §10.4 叶开关相互独立、互不牵连）回退到 Java 路径；关闭时字节不变（本片不改 `.gbf` 字节布局，三表 schema 与列类型不动，
 `M0` 只新增 Ghidra 脚本与工具链，未动内核源码与生产语义）。依据 §10 共同不变量第 1 条：回退后产物仍可被纯 Java 引擎打开；
 回退路径自证 = 关开关重跑 `-noanalysis` 基线等价。
+
+### 10.6 `LS-1`：`MemoryManager` / `MemoryMapDB` 内存域收口（T1 补片）
+
+片规格：`design/t1-ls1-memory-spec.md`（DA176，已采纳）。状态：**已立项（2026-12-14，DA176）；单元 `U0`–`U7` 未开工**；`M1`/`M1b`/`M2-lite`/`M3` 的已完成阶段不变（`l2-slice-memory-design.md` §10/§11，DA79/DA113–DA118），本节是把 `LS-1` 剩余 9 条发行阻塞（`inventory/2026-12-14-ls1-memory.md` §2，A11 已按 DA176 入列）按 T1 口径收进内核的接口义务。
+
+**内核必须提供**
+
+1. **A02 块表行写入与列编码**：`Memory Blocks`（V3 7 列）与 `Sub Memory Blocks`（V3 6 列）的行写/更新编码、按 `maxSubBlockSize` 切子块、original/layered 链 ID 列落盘；`createBlock`/`updateBlockRecord`/子块记录 CRUD。
+2. **A03 地址→块解析**：`getBlock(Address)` 命中集与 `getKey` 键序对内核可见；`allAddrSet` 视图与 `invalidateCache(boolean all)` 的唯一失效入口归 Rust（单测 `MirrorReloadTest` 不得迁就 Java `D1`「块查找留 Java」）。
+3. **A06 跨块读取循环**：`getBytes(Address,…)` 的逐块循环、null/未初始化（且非 mapped）静默 break、`AddressOverflowException` break、`numRead==0 && size>0` 抛 `MemoryAccessException` 的时机。
+4. **A12 块结构操作**：`split`/`join`/`convertToInitialized`/`convertToUninitialized`/`removeBlock` 的行与字节重映射、镜像更新；`initializeBlocks` 全量重建。
+5. **A09 `FileBytes` 分层写**：双链镜像（`original`/`layered`）ABI、`FileBytes` 分层写与 `maxBufferSize` 跨链切分；内核 `plan_write` 对 FileBytes 段的 `-12` 拒写语义保持。
+6. **A13 记录号**：壳侧 `bind_master`/`alloc_key` 接线 + master 第 7 列（`maxKey`）双写定序（G1 ABI 已备，壳侧不得再有 `getKey()` 唯一实现）；回滚后 key 复用语义以 G2/G3 为准。
+7. **A14/A15 事件与字节变更**：`MEMORY_BLOCK_*` 类型/顺序/参数、`fireBytesChanged`/`MEMORY_BYTES_CHANGED` 时机归 Rust；Java 只派发（§10 共同不变量 2 的 DA174 订正）。
+8. **A11 mapped 子块**：现在——壳侧对 mapped 创建/读写**显式失败**（不留 Java 语义），并把「语料 mapped=0」固化成回归闸门；T1 收口前——下沉 `ByteMappingScheme` 比例编码 + 地址重入 + bit-mapped 逐位路径（需 append-only 扩 ABI）；依赖 A03 与 A05。
+9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记。
+
+**不变量（内核不得越界）**
+
+1. 不改 `.gbf` 字节布局（§10 共同不变量 1）；需扩 ABI 一律 append-only。
+2. 不引入第二写者、不引入 WAL（G4 口径，DA174/DA175）。
+3. 事件产生、类型、顺序、参数归 Rust；Java 只派发（§10 共同不变量 2）。
+4. 产品内不可用一律**显式失败**，不降级到 Java 引擎（§10 共同不变量 4 注记，DA172）。
+5. 「语料 mapped=0」是闸门不是许可：A11 已改判 T1 必迁，不得以语料为据保留 Java 语义。
+6. 不翻任何开关默认；开关去留与翻默认另立单。
+
+**证据口径**
+
+1. 每单元先红后绿（§1.2），O 判据按单元映射（U0/U1 → O1/O2/O4；U2 → O2/O5；U3 → O2/O3；U4 → O1/O2/O6；U5 → O1/O2；U6 → O2/O3；U7 → O4/O6）。
+2. 无 JVM 证据沿用 `dbdump --verify` + `docs/programdb/tools/verify-nojvm-read.ps1`；每单元至少一条不经 Java 的读取/执行用例。
+3. **A13 判据**：G1 已有 FFI 用例 + 一条 Java 端到端用例（bind → alloc → 写 → 存盘 → 重开 → 再 bind 读到同一 `maxKey`，且 master 行体长度不变）。
+4. **A11 判据**：`ByteMappedMemoryBlockTest`（`test.slow`）+ 构造语料对拍；`mapped` 存在性与 `ByteMappingScheme` 调用方按盘点 §5 未取证口径补齐。
+5. 证据落盘 `docs/programdb/evidence/rust-core/<unit>/CONTRACT.md`（§7 第 5 条）。
+
+**停车条件**
+
+1. 任何要求改 `.gbf` 布局、翻已有开关默认，或改动 `M1`–`M3` 已关账阶段语义的设计 ⇒ 停。
+2. 任何要求把事件产生/类型/顺序/参数留在 Java 的设计 ⇒ 停（DA174）。
+3. 任何以 Java 侧实现充当产品能力的单元 ⇒ 停（DA172）。
+4. 要求把 mapped 退回 Java 语义，或把 A18 登记为「终态留 Java」 ⇒ 停（DA176）。
+5. 需要扩 ABI 但非 append-only ⇒ 停（§1.1 硬约束 4）。
+
+**回退**
+
+独立开关命名以各单元落地为准（默认关；与既有 `ghidra.db.nativeMem.*` 开关相互独立）；回退指**测试树内对拍回退**（§10 前言注，DA172），不构成产品运行时降级路径；关闭时字节不变、产物仍可被纯 Java 引擎打开（§10 共同不变量 1）。
