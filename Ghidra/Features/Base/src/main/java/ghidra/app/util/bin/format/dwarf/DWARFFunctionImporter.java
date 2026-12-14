@@ -211,7 +211,7 @@ public class DWARFFunctionImporter {
 			return;
 		}
 
-		dfunc.runFixups();
+		dfunc.runFixups(monitor);
 
 		String defaultCC = prog.getImportOptions().getDefaultCC();
 		if (defaultCC != null && defaultCC.isBlank()) {

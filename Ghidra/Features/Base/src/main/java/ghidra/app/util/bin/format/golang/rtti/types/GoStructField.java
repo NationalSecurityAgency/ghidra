@@ -70,6 +70,10 @@ public class GoStructField {
 		return programContext.getGoTypes().getType(typ);
 	}
 
+	public long getTypeOffset() {
+		return typ;
+	}
+
 	/**
 	 * Setter called by offsetAnon field's serialization, referred by fieldmapping annotation.
 	 * 

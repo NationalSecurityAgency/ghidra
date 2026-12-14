@@ -74,8 +74,8 @@ public class GolangDWARFFunctionFixup implements DWARFFunctionFixup {
 	private GoRttiMapper goBinary;
 
 	@Override
-	public void fixupDWARFFunction(DWARFFunction dfunc) throws DWARFException {
-		if (!isGolangFunction(dfunc) || !initGoBinaryContext(dfunc, TaskMonitor.DUMMY)) {
+	public void fixupDWARFFunction(DWARFFunction dfunc, TaskMonitor monitor) throws DWARFException {
+		if (!isGolangFunction(dfunc) || !initGoBinaryContext(dfunc, monitor)) {
 			return;
 		}
 

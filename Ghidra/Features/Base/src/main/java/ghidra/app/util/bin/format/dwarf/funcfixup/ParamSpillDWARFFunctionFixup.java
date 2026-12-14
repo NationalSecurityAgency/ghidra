@@ -18,6 +18,7 @@ package ghidra.app.util.bin.format.dwarf.funcfixup;
 import ghidra.app.util.bin.format.dwarf.DWARFFunction;
 import ghidra.app.util.bin.format.dwarf.DWARFVariable;
 import ghidra.util.classfinder.ExtensionPointProperties;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Steal storage location from parameters that are defined in a function's local variable
@@ -30,7 +31,7 @@ import ghidra.util.classfinder.ExtensionPointProperties;
 public class ParamSpillDWARFFunctionFixup implements DWARFFunctionFixup {
 
 	@Override
-	public void fixupDWARFFunction(DWARFFunction dfunc) {
+	public void fixupDWARFFunction(DWARFFunction dfunc, TaskMonitor monitor) {
 		for (DWARFVariable param : dfunc.params) {
 			if (!param.isStackStorage()) {
 				continue;

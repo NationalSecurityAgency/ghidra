@@ -28,6 +28,7 @@ import ghidra.util.Msg;
  */
 @StructureMapping(structureName = {"runtime.uncommontype", "internal/abi.UncommonType"})
 public class GoUncommonType {
+	private static final int MAX_SANE_METHOD_COUNT = 512; // w.a.g.
 
 	@ContextField
 	private GoRttiMapper programContext;
@@ -41,10 +42,10 @@ public class GoUncommonType {
 	long pkgpath_nameOff;
 
 	@FieldMapping
-	int mcount;
+	int mcount; // total number of methods (exported and unexported)
 
 	@FieldMapping
-	int xcount;
+	int xcount;	// number of exported methods
 
 	@FieldMapping
 	long moff;
@@ -102,4 +103,28 @@ public class GoUncommonType {
 			mcount * programContext.getStructureMappingInfo(GoMethod.class).getStructureLength();
 	}
 
+	public boolean isValid() {
+		if (moff < context.getStructureLength() || xcount < 0 || xcount > mcount || mcount < 0 ||
+			mcount > MAX_SANE_METHOD_COUNT) {
+			return false;
+		}
+		GoSlice mslice = getMethodsSlice();
+		if (!mslice.isValid(
+			programContext.getStructureMappingInfo(GoMethod.class).getStructureLength())) {
+			return false;
+		}
+		try {
+			getPkgPath();
+			for (GoMethod method : mslice.readList(GoMethod.class)) {
+				if (!method.isValid()) {
+					return false;
+				}
+			}
+		}
+		catch (IOException e) {
+			return false;
+		}
+
+		return true;
+	}
 }

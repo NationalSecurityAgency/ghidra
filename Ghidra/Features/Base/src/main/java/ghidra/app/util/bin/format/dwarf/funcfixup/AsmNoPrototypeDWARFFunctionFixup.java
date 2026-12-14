@@ -18,6 +18,7 @@ package ghidra.app.util.bin.format.dwarf.funcfixup;
 import ghidra.app.util.bin.format.dwarf.*;
 import ghidra.app.util.bin.format.dwarf.DWARFFunction.CommitMode;
 import ghidra.util.classfinder.ExtensionPointProperties;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Adjust functions in a assembler compile unit to avoid locking asm funcs to an empty param
@@ -27,7 +28,7 @@ import ghidra.util.classfinder.ExtensionPointProperties;
 public class AsmNoPrototypeDWARFFunctionFixup implements DWARFFunctionFixup {
 
 	@Override
-	public void fixupDWARFFunction(DWARFFunction dfunc) throws DWARFException {
+	public void fixupDWARFFunction(DWARFFunction dfunc, TaskMonitor monitor) throws DWARFException {
 		DIEAggregate diea = dfunc.diea;
 		int cuLang = diea.getCompilationUnit().getLanguage();
 		if (cuLang == DWARFSourceLanguage.DW_LANG_Mips_Assembler && dfunc.isBlankSignature() &&

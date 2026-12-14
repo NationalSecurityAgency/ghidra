@@ -169,13 +169,20 @@ public class GoTypeManager {
 	}
 
 	private long getAlignedEndOfTypeInfo(GoType type, int typeStructAlign) {
+		// always return an offset that is larger than the type's starting offset to ensure
+		// we make progress
+		long typeEnd = 0;
 		try {
-			return NumericUtilities.getUnsignedAlignedValue(type.getEndOfTypeInfo(),
-				typeStructAlign);
+			typeEnd = type.getEndOfTypeInfo();
 		}
 		catch (IOException e) {
-			return type.getTypeOffset();
+			// fall thru
 		}
+		long typeStart = type.getStructureContext().getStructureStart();
+		if (typeEnd <= typeStart) {
+			typeEnd = typeStart + typeStructAlign;
+		}
+		return NumericUtilities.getUnsignedAlignedValue(typeEnd, typeStructAlign);
 	}
 
 	record TypeStructRange(long start, long end) {}
@@ -207,6 +214,9 @@ public class GoTypeManager {
 
 			long gapStart = t1.end;
 			while (t2.start - gapStart > typeStructMinSize) {
+				if (monitor.isCancelled()) {
+					throw new IOException("unindexed types cancelled");
+				}
 				GoType goType = readTypeUnchecked(gapStart);
 				if (goType == null) {
 					gapStart += typeStructAlign;
@@ -291,6 +301,16 @@ public class GoTypeManager {
 
 	public List<Long> allTypeOffsets() {
 		return typeOffsetIndex.keySet().stream().sorted().toList();
+	}
+
+	public boolean isProbableTypeOffset(long offset) {
+		try {
+			Class<? extends GoType> typeClass = GoType.getSpecializedTypeClass(goBinary, offset);
+			return typeClass != null;
+		}
+		catch (IOException e) {
+			return false;
+		}
 	}
 
 	private GoType readTypeUnchecked(long offset) {
@@ -762,11 +782,16 @@ public class GoTypeManager {
 	 * @throws IOException if error
 	 */
 	public GoType resolveTypeOff(long ptrInModule, long off) throws IOException {
+		long typeOffset = calcTypeOff(ptrInModule, off);
+		return typeOffset != 0 ? getType(typeOffset, false) : null;
+	}
+
+	public long calcTypeOff(long ptrInModule, long off) {
 		if (off == 0 || off == NumericUtilities.MAX_UNSIGNED_INT32_AS_LONG || off == -1) {
-			return null;
+			return 0;
 		}
 		GoModuledata module = goBinary.findContainingModule(ptrInModule);
-		return getType(module.getTypesOffset() + off, false);
+		return module != null ? module.getTypesOffset() + off : 0;
 	}
 
 	/**

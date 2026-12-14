@@ -647,9 +647,9 @@ public class DWARFProgram implements Closeable {
 		return stackGrowsNegative;
 	}
 
-	public List<DWARFFunctionFixup> getFunctionFixups() {
+	public List<DWARFFunctionFixup> getFunctionFixups(TaskMonitor monitor) {
 		if (functionFixups == null) {
-			functionFixups = DWARFFunctionFixup.findFixups();
+			functionFixups = DWARFFunctionFixup.findFixups(this, monitor);
 		}
 		return functionFixups;
 	}

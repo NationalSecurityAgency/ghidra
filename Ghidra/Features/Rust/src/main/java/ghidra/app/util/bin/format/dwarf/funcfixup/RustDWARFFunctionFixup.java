@@ -24,6 +24,7 @@ import ghidra.program.database.data.ProgramBasedDataTypeManagerDB;
 import ghidra.program.model.listing.Program;
 import ghidra.util.classfinder.ExtensionPointProperties;
 import ghidra.util.exception.InvalidInputException;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Adjust functions in a Rust compile unit to use Rust calling convention, ignore any information
@@ -34,7 +35,7 @@ public class RustDWARFFunctionFixup implements DWARFFunctionFixup {
 	private String rustCC;
 
 	@Override
-	public void fixupDWARFFunction(DWARFFunction dfunc) throws DWARFException {
+	public void fixupDWARFFunction(DWARFFunction dfunc, TaskMonitor monitor) throws DWARFException {
 		DIEAggregate diea = dfunc.diea;
 		int cuLang = diea.getCompilationUnit().getLanguage();
 		if (cuLang == DWARFSourceLanguage.DW_LANG_Rust) {

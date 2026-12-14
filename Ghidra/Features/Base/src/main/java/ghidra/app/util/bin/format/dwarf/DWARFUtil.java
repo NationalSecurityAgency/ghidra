@@ -40,6 +40,8 @@ import ghidra.program.model.listing.*;
 import ghidra.program.model.pcode.Varnode;
 
 public class DWARFUtil {
+	private static final int MAX_SANE_COMMENT = 512;
+
 	/**
 	 * Converts a integer value to its corresponding symbolic name from the set of
 	 * "public static final" member variables in a class.
@@ -348,6 +350,10 @@ public class DWARFUtil {
 		CodeUnit cu = getCodeUnitForComment(program, address);
 		if (cu != null) {
 			String existingComment = cu.getComment(commentType);
+			if (existingComment != null && existingComment.length() > MAX_SANE_COMMENT) {
+				// comment is getting too long.  don't append anything
+				return;
+			}
 			if (existingComment != null && existingComment.contains(comment)) {
 				// don't add same comment twice
 				return;

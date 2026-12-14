@@ -35,6 +35,7 @@ import ghidra.program.model.listing.Function.FunctionUpdateType;
 import ghidra.program.model.symbol.*;
 import ghidra.util.Msg;
 import ghidra.util.exception.*;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Represents a function that was read from DWARF information.
@@ -454,11 +455,11 @@ public class DWARFFunction {
 		return false;
 	}
 
-	public void runFixups() {
+	public void runFixups(TaskMonitor monitor) {
 		// Run all the DWARFFunctionFixup instances
-		for (DWARFFunctionFixup fixup : getProgram().getFunctionFixups()) {
+		for (DWARFFunctionFixup fixup : getProgram().getFunctionFixups(monitor)) {
 			try {
-				fixup.fixupDWARFFunction(this);
+				fixup.fixupDWARFFunction(this, monitor);
 			}
 			catch (DWARFException e) {
 				signatureCommitMode = CommitMode.SKIP;

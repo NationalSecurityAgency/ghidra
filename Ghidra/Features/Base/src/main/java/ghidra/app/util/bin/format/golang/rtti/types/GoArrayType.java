@@ -143,17 +143,8 @@ public class GoArrayType extends GoType {
 
 	@Override
 	public boolean isValid() {
-		try {
-			GoType elementType = getElement();
-			return elementType != null && super.isValid() && isValidSize(elementType);
-		}
-		catch (IOException e) {
-			return false;
-		}
+		return super.isValid() &&
+			(elem == 0 || programContext.getGoTypes().isProbableTypeOffset(elem)) &&
+			(len == 0 || typ.getSize() % len == 0);
 	}
-
-	private boolean isValidSize(GoType elementType) {
-		return typ.getSize() == (elementType.getBaseType().getSize() * len);
-	}
-
 }

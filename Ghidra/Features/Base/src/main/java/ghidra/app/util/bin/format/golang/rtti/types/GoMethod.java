@@ -78,6 +78,17 @@ public class GoMethod implements StructureMarkup<GoMethod> {
 		return mtyp == 0 || mtyp == NumericUtilities.MAX_UNSIGNED_INT32_AS_LONG || mtyp == -1;
 	}
 
+	public boolean isValid() {
+		try {
+			getGoName();
+			return true;
+		}
+		catch (IOException e) {
+			// fail
+		}
+		return false;
+	}
+
 	/**
 	 * Return the {@link GoType} that defines the funcdef / func signature.
 	 * <p>

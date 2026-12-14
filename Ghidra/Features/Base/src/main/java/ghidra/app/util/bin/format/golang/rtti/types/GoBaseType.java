@@ -18,8 +18,7 @@ package ghidra.app.util.bin.format.golang.rtti.types;
 import java.io.IOException;
 import java.util.Set;
 
-import ghidra.app.util.bin.format.golang.rtti.GoName;
-import ghidra.app.util.bin.format.golang.rtti.GoRttiMapper;
+import ghidra.app.util.bin.format.golang.rtti.*;
 import ghidra.app.util.bin.format.golang.structmapping.*;
 
 /**
@@ -148,7 +147,21 @@ public class GoBaseType implements StructureVerifier {
 
 	@Override
 	public boolean isValid() {
-		return 0 <= ptrdata && ptrdata <= size && getKind() != GoKind.invalid &&
-			GoTypeFlag.isValid(tflag, programContext.getGoVer());
+		if ( !(0 <= ptrdata && ptrdata <= size && getKind() != GoKind.invalid &&
+			GoTypeFlag.isValid(tflag, programContext.getGoVer()))) {
+			return false;
+		}
+		GoTypeManager goTypes = programContext.getGoTypes();
+		if (ptrToThis != 0 && !goTypes.isProbableTypeOffset(
+			goTypes.calcTypeOff(context.getStructureStart(), ptrToThis))) {
+			return false;
+		}
+		try {
+			getGoName();
+		}
+		catch (IOException e) {
+			return false;
+		}
+		return true;
 	}
 }
