@@ -42,6 +42,12 @@ public class BSimPostgresDBConnectionManager {
 	private static HashMap<BSimServerInfo, BSimPostgresDataSource> dataSourceMap = new HashMap<>();
 	private static boolean shutdownHookInstalled = false;
 
+	static String jdbcUrl(BSimServerInfo server) {
+		int port = server.getPort();
+		return "jdbc:postgresql://" + server.getServerName() + (port > 0 ? ":" + port : "") +
+			"/" + BSimServerInfo.urlEncode(server.getDBName());
+	}
+
 	public static synchronized BSimPostgresDataSource getDataSource(
 			BSimServerInfo postgresServerInfo) {
 		if (postgresServerInfo.getDBType() != DBType.postgres) {
@@ -194,9 +200,7 @@ public class BSimPostgresDBConnectionManager {
 			bds.setDriverClassName(DRIVER_CLASS_NAME);
 
 			//Set database url
-			int port = serverInfo.getPort();
-			bds.setUrl("jdbc:postgresql://" + serverInfo.getServerName() +
-				(port > 0 ? (":" + Integer.toString(port)) : "") + "/" + serverInfo.getDBName());
+			bds.setUrl(jdbcUrl(serverInfo));
 
 			//Set the connection pool size
 			bds.setInitialSize(CONN_POOL_SIZE);
