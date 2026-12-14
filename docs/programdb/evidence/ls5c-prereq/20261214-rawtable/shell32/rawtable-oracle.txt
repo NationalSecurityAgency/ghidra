@@ -1,0 +1,2 @@
+# db basename=db.2.gbf bytes=35045376 fnv=caab6c85d7f10d59 sha256=7B61D1BC78FDD02F6B1579B2AFF2B8F859BABEDB81D07F0E19C118117ED07D0B produced=2026-12-14T07:03:52Z by=run-ls5c-rawtable-pair.ps1
+DIGEST Calling Conventions count=3 keyfnv=f91a401be4107d65 bodyfnv=7eddb2c8812a9911

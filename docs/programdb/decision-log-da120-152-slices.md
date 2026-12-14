@@ -1563,3 +1563,33 @@ DA65 的门限依据记录（2026-12-06）用 notepad++.exe 8,546,288 B、decomp
 - 叶开关（`nativeDataTypeLeafRowCodec`）翻默认另立单待裁决（与 DT 脊梁开关翻默认同单或分单，由 owner 裁决）；本单不动任何开关默认，不预占 LS-5c/Settings，不动 C2-b/master 表迁移。
 - Enum Values 孤儿行缺口（Enum 整行删除后 Values 行无清理落点，片设计 §6 风险 6 / DA168）不在本单修复，另立单登记；本片编解码只复刻现行落点。
 - 本单代码面：`NativeTableStorage.java`（put 接线补分支）、`NativeDataTypeLeafRowCodec.java`（新）、`NativeDataTypeLeafRowCodecTest.java`（新）、`DataTypeLeafOperationTraceTest.java`/`DataTypeLeafRecordDiffTest.java`（新）、`code.rs`/`ffi_code.rs`/`ghidra_native_db.h`（叶 Kind 与 FFI）、`run-l2-baseline-pair.ps1`（第四开关）；DLL sha256=8fe47176…（构建产物不入库，入库面为源码+build-id 机制）。
+## DA170 `LS-5c` 发号 + 内核前置：非长键表（`Calling Conventions`）「打开」早已具备、「读对」口径补齐并双语料 PASS（2026-12-14）
+
+**日期**：2026-12-14　**分支**：`master`　**状态**：M0（内核前置）完成；M1/M2/M3 未开工。依据 DA148（LS-5 七片发号、§1010 行前置任务）、DA157（三子片分开立项）、DA165（LS-5a 关账）、DA169（LS-5b 关账）、用户 2026-12-14 裁定（「发号 LS-5c 签名簇，但先只做内核前置（非长键表打开）」）。
+
+### 一、裁决
+
+- **发号 `LS-5c` 签名簇子片**（`Function Definitions` / `Function Parameters` / `Calling Conventions` 三表）；Settings 四表仍归属未定、本片不预占。
+- **本轮只做内核前置（M0）**：不做行编解码下沉、不写 codec、不动任何开关默认、不改 `.gbf` 布局。
+- **前置勘定推翻原假设**：契约 §495 所述「非长键 reader 未就绪 ⇒ 不得扩围到 c」已被 LS-4 `M1` 解决——`reader_can_open` 现由 `fieldkey.rs:93 key_shape` 判定，`0x00`（ByteField）与 `0x04`（StringField）均 `reader=ok`，两语料实测 `Calling Conventions ver=0 root=-1 key=0x00 rows=0 reader=ok`（旧证据 `evidence/l2-mem/20261209-n8/*/tables.txt:39` 的 `reader=unsupported` 是 M1 前快照，已过期）。
+- **真缺口是「读对」无对照口径**：Rust `native_reader.rs:430 digest()` 的非长键分支从未对拍（LS-4 `M1` 只对拍了次级索引复合键）；Java `TableDigest.java` 用 `DBRecord.getKey()`，对非长键会静默哈希成 0。本轮补口径并取证：
+  - 新增 Java oracle `Ghidra/Framework/DB/ghidra_scripts/TableRawRowDigest.java`（键取 `DBRecord.getKeyField().getBinaryData()`，体哈希与 `TableDigest.java` 同形；对长键表是同一语义的超集）。
+  - 新增构造语料 `Ghidra/Framework/DB/ghidra_scripts/MakeCallingConventionCorpus.java`（`ls5c_alpha:2,ls5c_beta:3,ls5c_high:255`；0 行表不证 reader；`0xff` 行用于暴露字节序）。
+  - 新增编排 `docs/programdb/tools/run-ls5c-rawtable-pair.ps1`（复制工程→构造→取最新 `.gbf`→Java oracle→`dbdump --verify`，判定只在 Rust）。
+- **取证结果 PASS（双语料）**：npp `db.5.gbf`（19939328 B）与 shell32 `db.2.gbf`（35045376 B）双双
+  `DIGEST Calling Conventions count=3 keyfnv=f91a401be4107d65 bodyfnv=7eddb2c8812a9911`，两语料同值；原始行序同为 `ff,02,03`。`Function Definitions`/`Function Parameters` 仍 0 行，脚本按其 `count=0` 丢弃并记入报告。
+- **键序裁定（登记为风险，本单不改代码）**：`db/ByteField.java:132/:144` 是**有符号** byte 比较，Java 树把 `0xff` 排最前；Rust `table.rs:90 KeyOrder::for_key_type(0x00)` 声明 **无符号** `(1,false)`。顺序读走叶链、实测同序同摘要，故当前无差；但 M1 若引入界读（`bounds` 定位）必须先修该声明，否则错行。
+
+### 二、三处登记落点（本单同步完成）
+
+1. 新建片设计 `docs/programdb/design/l2-slice-datatype-signature-design.md`（§0 一句话 / §1 三类清单 / §2 前置实测含键序裁定 / §3 依赖理由 / §4 三阶段 / §5 出口判据与停车 / §6 风险 / §7 待勘定 / §8 侦察）。
+2. `rust-core-boundary-contract.md`：§5 新增 LS-5c 行（已立项 DA170、M0 完成）；新增 §10.5 条款（范围 3 条 / 不变量 4 条 / 证据口径 3 条 / 停车条件 4 条 / 回退）；§10.1 第 5 条后补「非长键主表读对已完成」注记。
+3. `STAGE-INDEX.md`：§2 消歧 LS-5 行状态更新（a/b/c 三立项、Settings 待定）；§4 第 4 行首句回填 LS-5c 已立项 DA170。
+4. 本文件追加本条（DA170）；证据落 `docs/programdb/evidence/ls5c-prereq/20261214-rawtable/{npp,shell32}/`。
+
+### 三、未决与后续
+
+- M1 未开工：c 三表行编解码骨架、`Calling Conventions` 单字节键编码与键序落地、`Call Conv ID` 跨表引用口径、零行兜底构造负载（片设计 §7 四项须先落字）。
+- 键序风险（§一末条）待 M1 处置：改 `KeyOrder::for_key_type(0x00)` 为有符号，或证明界路径不经该比较。
+- 不动任何开关默认（DT 脊梁 / 叶类型翻默认仍另立单待裁决）；不预占 Settings 四表；不动 `DataTypeManager` 版本表与 C2-b/master 表迁移。
+- 本单代码面仅两个 Ghidra 脚本 + 一个 PowerShell 编排脚本（均在 `Ghidra/Framework/DB/ghidra_scripts/`、`docs/programdb/tools/`），未动内核源码与生产语义。

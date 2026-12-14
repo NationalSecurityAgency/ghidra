@@ -166,7 +166,8 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | LS | `LS-2` `program/database/code`（Listing 记录） | **状态：已立项（2026-12-09，`DA90`；范围收窄，`Comment History` 出片为候选 `LS-2b`）；`M1` 只读投影已落地（2026-12-09，`l2/code`）；`M2` 行体编解码已关账（2026-12-11，`DA105`）；`M3` 已于 2026-12-11 关闭（`DA119`/`DA120`/`DA125`/`DA126`，见 §10.2.1；DA111「M2 停放」已被 DA127 作废）**
 | LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：已立项（2026-12-10，DA101）；`M1` 只读路径已验收（2026-12-10）；`M2` 有界区间/反向起点 2026-12-10 落地（DA104），写侧同停车（DA109）；`M3` 读侧 2026-12-11 收口（DA110，写留 Java 仅初始化期）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
 | LS | `LS-5a` DataType 脊梁（`program.database.data` a 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-13，DA157；a 脊梁先行，b 叶类型/c 签名簇后续各自发号）；M1 骨架 DA160、删除收紧 DA161/DA162、五表编解码 DA163/DA164、M3 出口五条全绿 DA165（DT 开关默认关，翻默认另立单待裁决）；七项待勘定全关账（DA159/DA161/DA162，片设计 §8）；LS-5b 叶类型子片已发号立项（DA167，2026-12-14，见下行）**：范围 = 脊梁六表（Composite/Component/`DT_PARENT_CHILD`/Categories/Archive IDs/版本表）行体编解码 + datatype_id 分配/解析归属 + 跨片拒绝删除契约。片设计 `docs/programdb/design/l2-slice-datatype-design.md`，摸底底稿 `docs/programdb/design/l2-slice-datatype.md`。不变量见 §10.3 | 差分 trace（键序列逐条） + 逐表 digest 差分对（两语料）+ 无 JVM 读回逐字节相同；形态见片设计 §5 |
-| LS | `LS-5b` DataType 叶类型（`program.database.data` b 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-14，DA167；片设计 `docs/programdb/design/l2-slice-datatype-leaf-design.md` + 契约 §10.4 落盘；M1 未开工；Typedefs 两语料零行须兜底口径（片设计 §8 第 1 项 M1 钉死）；独立回退开关 `nativeDataTypeLeafRowCodec` 默认关（最终以 M2 落地为准），与 DT 脊梁开关互不牵连）**：范围 = 叶类型六表（Typedef/Pointer/Array/Enum/Enum Values/Built-in）行体编解码 + 叶内四引用列归属；跨片拒绝/替换契约直接继承 §10.3，叶内级联 M1 勘定（片设计 §8 第 3 项）。不变量见 §10.4 | 差分 trace（键序列逐条） + 逐表 digest 差分对（五表两语料 + Typedefs 兜底口径）+ 无 JVM 读回逐字节相同；形态见片设计 §5 |
+| LS | `LS-5b` DataType 叶类型（`program.database.data` b 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-14，DA167；片设计 `docs/programdb/design/l2-slice-datatype-leaf-design.md` + 契约 §10.4 落盘）；M1/M2/M3 已关账（DA168/DA169，出口判据五条全绿）；Typedefs 两语料零行按兜底口径处理（片设计 §8 第 1 项，`DataTypeLeafAdapterOracleTest` 双引擎 4/4 绿）；独立回退开关 `nativeDataTypeLeafRowCodec` 默认关（M2 已落地），与 DT 脊梁开关互不牵连，翻默认另立单待裁决**：范围 = 叶类型六表（Typedef/Pointer/Array/Enum/Enum Values/Built-in）行体编解码 + 叶内四引用列归属；跨片拒绝/替换契约直接继承 §10.3，叶内级联 M1 勘定（片设计 §8 第 3 项）。不变量见 §10.4 | 差分 trace（键序列逐条） + 逐表 digest 差分对（五表两语料 + Typedefs 兜底口径）+ 无 JVM 读回逐字节相同；形态见片设计 §5 |
+| LS | `LS-5c` DataType 签名簇（`program.database.data` c 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-14，DA170；片设计 `docs/programdb/design/l2-slice-datatype-signature-design.md` + 契约 §10.5 落盘）；M0 内核前置已完成（非长键表读对取证双语料 PASS，2026-12-14）；M1/M2/M3 未开工；三表两语料 `-noanalysis` 基线均 0 行，行编解码须兜底构造负载（片设计 §5 第 2 条/§7）**：范围 = `Function Definitions`/`Function Parameters`/`Calling Conventions` 三表行体编解码 + `Call Conv ID` 跨表引用口径 + 单字节键编码。不变量见 §10.5 | 差分 trace（键序列逐条） + 三表构造负载 digest 差分对 + 无 JVM 读回逐字节相同；形态见片设计 §5 |
 
 > **`UC-*` 是内核单元，`LS-*` 是业务切片，两者不互替**：上表前 6 行的 `UC-C1`…`UC-C4` 是 L0 内核的迁移单元（按存储结构切，
 > 用例见 §6）；末四行 `LS-1`/`LS-3`/`LS-2`/`LS-4` 是 L2 的业务切片编号（按业务域切，编号体系见 `STAGE-INDEX.md` §2 与 §4.1，DA67），
@@ -271,7 +272,8 @@ Java 引擎不得删除、不得降级为「遗留代码」：
    **落地（2026-12-09，`LS-4` `M1`）**：`reader_can_open` 改由 `fieldkey::key_shape` 按 `key_type` 判定，
    100 张表全部 `reader=ok`：46 张索引表之外，`0x00`（`ByteField` 键，1 张）与 `0x04`（`StringField` 键，4 张：
    `Program`/`DataTypeManager`/`Properties`/`Property Table`）也已能按原始字节读——但这 5 张**没有**进对拍，
-   「能读」不等于「读对了」。`0x05`（`BinaryField` 键）之类的键仍按 `GN_E_ILLEGAL_ARG` 拒绝，不硬解。
+   「能读」不等于「读对了」；其中 `0x00` 那张（`Calling Conventions`）已于 2026-12-14 补齐对拍口径并双语料 PASS
+   （`LS-5c` `M0`，DA170，§10.5），余下 4 张 `0x04` 仍未对拍，仍按「能读」计。`0x05`（`BinaryField` 键）之类的键仍按 `GN_E_ILLEGAL_ARG` 拒绝，不硬解。
    npp 基线库的非空索引表 34 张（`0x33`×26、`0x34`×7、`0x36`×1）与 Java 逐字节对拍 PASS，
    90,007 个索引键的键摘要一致；证据 `docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`。
 
@@ -571,4 +573,63 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 开关 `-Dghidra.db.nativeDataTypeLeafRowCodec.enabled`（默认关，与 §10.3 的 DT 脊梁开关相互独立、互不牵连）
 独立回退到 Java 路径；关闭时字节不变（M2 已落地，DA169）。依据 §10 共同不变量第 1 条：本片不改 `.gbf` 字节布局
 （六表 schema 与列类型不动），故回退后产物仍可被纯 Java 引擎打开；
+回退路径自证 = 关开关重跑 `-noanalysis` 基线等价。
+
+### 10.5 `LS-5c`：DataType 签名簇（`program.database.data` c 子拆分）
+
+片设计：`design/l2-slice-datatype-signature-design.md`。状态：**已立项（2026-12-14，DA170）；`M0` 内核前置已完成（`Calling Conventions` 非长键读对取证，双语料 PASS）；`M1`/`M2`/`M3` 未开工**；
+用户裁定三子片分开立项（a 脊梁 DA165 已关账、b 叶类型 DA169 已关账、c 签名簇本节）。`LS-5` 登记于 DA148；
+本节只覆盖 c 子拆分三张主表，Settings 四表（含两个 `* Names` 伴随表）归属未定，不在本节义务内。
+
+**范围（内核可以拿走的）**
+
+1. 签名簇三表行读写原语（行数取 2026-12-14 实测 npp `db.4.gbf` / shell32 `db.1.gbf` 的 `-noanalysis` 基线，两语料三表均 **0 行 `root=-1`**）：
+   `Function Definitions`（10 列，`FunctionDefinitionDBAdapterV2.java:41-46`，key `0x03` LongField）、
+   `Function Parameters`（6 列，`FunctionParameterAdapterV1.java:39-43`，key `0x03` LongField）、
+   `Calling Conventions`（1 列 `V0_CALLING_CONVENTION_NAME_COL=0` STRING，`CallingConventionDBAdapterV0.java:43-44`，key **`0x00` ByteField**）。
+   三表各自带少量 `0x33` 索引 backing table（`Function Definitions#2`/`#7`、`Function Parameters#0`），沿用 LS-4 `M1` 证据，本节不重复取证。
+2. **非长键主表读路径前置已完成（本节 `M0`，DA170）**：`Calling Conventions` 是域内唯一非长键主表，`reader_can_open`→`fieldkey::key_shape`
+   的 `0x00 → Fixed(1)` 判定在 LS-4 `M1` 后即成立（§10.1 第 5 条注记），本轮补的是「读对」的对照口径：构造语料 + `TableRawRowDigest.java`
+   oracle + `dbdump --verify`，两语料 `DIGEST Calling Conventions count=3 keyfnv=f91a401be4107d65 bodyfnv=7eddb2c8812a9911` PASS。
+   `M1` 起对签名簇的行编解码须落在独立开关之后，不得改动长键路径语义。
+3. **`Call Conv ID` 跨表引用列的行体归属（id 定义归 §10.3）**：`Function Definitions` 的 `CALL_CONV_ID_COL` 只存 `Calling Conventions`
+   行键原值（ByteField 原始字节），内核保证原值往返；规范化/解析（`CallingConventionDBAdapterV0` 的 `0x00→__stdcall` 等）与 13 种 `ProgramEvent` 仍归 Java 翻译层。
+4. **结构化变更流与删除/替换契约直接继承 §10.3/§10.4**：跨片拒绝删除（§10.3 不变量第 3 条）、替换全表扫描改写（同节第 4 条）对签名簇同等适用；
+   `Call Conv ID` 被引用方删除时的传播口径须在 `M1` 勘定落字（片设计 §7 第 2 项），不得默认沿用脊梁口径。
+
+**不变量（内核不得越界）**
+
+1. 不持有、不构造、不缓存 `Function`/`FunctionDefinition`/`FunctionParameter`/`CallingConvention` 等 Java 对象；
+   名称/注释的规范化与 map 留 adapter 壳侧（与 §10.3 不变量第 1 条同口径）。
+2. 不解释跨片列的值语义：`Category ID`/`Return Type ID`/`Source Archive ID`/`Source Data Type ID`/`Function Parameters` 的 `ParentId`/`DtId`
+   只存 long，禁止存 UniversalID（与 §10.3 不变量第 2 条同口径）。
+3. **三表零行不冒充通过**：两语料 `-noanalysis` 基线三表恒 0 行（2026-12-14 实测），`M3` 出口判据的行等价只能由兜底构造负载背
+   （片设计 §5 第 1/2 条、§7 第 4 项）；兜底口径落字前不得宣称判据第 1/3/4 条对签名簇通过。
+4. **键序有符号/无符号差异为 `M1` 前置风险**：Java `db/ByteField.java:132/:144` 用有符号 byte 比较（`0xff` 排最前），
+   Rust `KeyOrder::for_key_type(0x00)` 声明无符号 `(1,false)`；顺序读走叶链（实测两语料行序 `ff,02,03` 与 Java 同、摘要同值），
+   故当前读路径无差，`M1` 若改用 bounds 界读必须先修该声明或证明界路径不经该比较（片设计 §2.3、停车条件第 1 条）。
+5. 内核不得引第二个记录键分配器：三表行键仍归 `Table.getKey()` / `CallingConventionDBAdapterV0.removeFirstAvailableKey`（上限 127），
+   内核不得自行分配（与 §10.3 范围第 2 条同口径）。
+
+**证据口径**
+
+1. **门槛 = 构造负载 digest 差分对**（两语料三表 0 行，行等价只能靠构造负载，与 §10.4 不变量第 3 条 Typedefs 同型兜底）：
+   构造 `Function Definitions`→`Function Parameters` 父子 + `Call Conv ID` 回指 `Calling Conventions` 行，两腿逐字节同；
+2. 空表形状等价（`ver` / `root=-1` / `rows=0`）三表两语料逐表一致——`M0` 已实测（`reader=ok`、`rows=0`）；
+3. 两引擎存盘文件互相读回相等；**无 JVM 读签名簇三表行**与 Java oracle 逐字节相同（`Calling Conventions` 已 `M0` 达标，
+   证据 `evidence/ls5c-prereq/20261214-rawtable/`）；
+4. `:DB:test` 与 `:SoftwareModeling:test` 非退化（基线随 `M1` 动工前复跑钉死，片设计 §5 第 5 条）。
+
+**停车条件**
+
+1. 非长键 `KeyOrder` 无符号声明在界读上与 Java 树序不一致且本轮无法修 ⇒ `M1` 不得用界读。
+2. `Calling Conventions` 行编解码需要扩 ABI（既有键形状以外的语义）⇒ 停。
+3. 任何要求改 `.gbf` 布局、翻已有开关默认、或动 `DataTypeManager` 版本表 / Settings 四表的设计 ⇒ 停。
+4. `Call Conv ID` 引用完整性口径未落字（片设计 §7 第 2 项）⇒ 不得进 `M2` 写路径。
+
+**回退**
+
+独立开关 `-Dghidra.db.nativeDataTypeSignatureRowCodec.enabled`（示例名，最终以 `M1`/`M2` 落地为准，默认关；与 §10.3 DT 脊梁开关、
+§10.4 叶开关相互独立、互不牵连）回退到 Java 路径；关闭时字节不变（本片不改 `.gbf` 字节布局，三表 schema 与列类型不动，
+`M0` 只新增 Ghidra 脚本与工具链，未动内核源码与生产语义）。依据 §10 共同不变量第 1 条：回退后产物仍可被纯 Java 引擎打开；
 回退路径自证 = 关开关重跑 `-noanalysis` 基线等价。

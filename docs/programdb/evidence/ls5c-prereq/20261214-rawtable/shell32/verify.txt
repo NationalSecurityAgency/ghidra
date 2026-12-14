@@ -1,0 +1,35 @@
+tag: shell32
+source-project: D:\prog\github\ghidra\build\m3-legd-ls5b\shell32\project
+database: D:\prog\github\ghidra\build\ls5c-prereq\shell32\project\verify-nojvm.rep\idata\00\~00000000.db\db.2.gbf
+db-sha256: 7B61D1BC78FDD02F6B1579B2AFF2B8F859BABEDB81D07F0E19C118117ED07D0B
+db-bytes: 35045376
+corpus: ls5c_alpha:2,ls5c_beta:3,ls5c_high:255
+tables: Calling Conventions,Function Definitions,Function Parameters
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\ls5c-prereq\shell32\project\verify-nojvm.rep\idata\00\~00000000.db\db.2.gbf --verify C:\Users\qiang\AppData\Local\Temp\ls5c-rawtable-oracle-5a005eaae40543138c48710e4a1bdaf0.txt
+oracle digests: 1 kept, 2 dropped for count=0
+dropped: DIGEST Function Definitions count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+dropped: DIGEST Function Parameters count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+exit: 0
+
+-- stdout --
+ORACLE db=db.2.gbf bytes=35045376 fnv=caab6c85d7f10d59 sha256=7B61D1BC78FDD02F6B1579B2AFF2B8F859BABEDB81D07F0E19C118117ED07D0B
+VERIFY Calling Conventions PASS count=3
+RESULT: PASS
+-- stderr --
+dbdump: 108 tables in D:\prog\github\ghidra\build\ls5c-prereq\shell32\project\verify-nojvm.rep\idata\00\~00000000.db\db.2.gbf, usable page bytes 16379
+-- raw rows --
+RAW Calling Conventions key=ff body=000000096c7335635f68696768
+RAW Calling Conventions key=02 body=0000000a6c7335635f616c706861
+RAW Calling Conventions key=03 body=000000096c7335635f62657461
+-- corpus pass --
+INFO  MakeCallingConventionCorpus.java> CORPUS Calling Conventions id=2 name=ls5c_alpha keybytes=1   (MakeCallingConventionCorpus.java:61) 
+INFO  MakeCallingConventionCorpus.java> CORPUS Calling Conventions id=3 name=ls5c_beta keybytes=1   (MakeCallingConventionCorpus.java:61) 
+INFO  MakeCallingConventionCorpus.java> CORPUS Calling Conventions id=255 name=ls5c_high keybytes=1   (MakeCallingConventionCorpus.java:61) 
+INFO  MakeCallingConventionCorpus.java> CORPUS rows=3   (MakeCallingConventionCorpus.java:64) 
+INFO  REPORT: Save succeeded for processed file: /shell32.dll   (HeadlessAnalyzer.java:1238) 
+
+-- digest pass --
+DIGEST Calling Conventions count=3 keyfnv=f91a401be4107d65 bodyfnv=7eddb2c8812a9911
+DIGEST Function Definitions count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+DIGEST Function Parameters count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
