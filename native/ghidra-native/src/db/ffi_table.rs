@@ -14,9 +14,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use super::ffi_bfile::{monitor_cancelled, GnMonitor};
-use super::table::{
-    self, Bounds, Direction, KeyBound, Page, Stats, GN_E_BUFFER_TOO_SMALL,
-};
+use super::table::{self, Bounds, Direction, KeyBound, Page, Stats, GN_E_BUFFER_TOO_SMALL};
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 const GN_E_CANCELLED: i32 = -6;
@@ -502,9 +500,7 @@ pub extern "C" fn gn_table_get(
     out_len: *mut i32,
     out_found: *mut u8,
 ) -> i32 {
-    ffi_body!({
-        get_impl(table, false, key, out_body, out_cap, out_len, out_found)
-    })
+    ffi_body!({ get_impl(table, false, key, out_body, out_cap, out_len, out_found) })
 }
 
 /// Session counterpart of [`gn_table_get`] (L1′ prototype). Same result and
@@ -518,9 +514,7 @@ pub extern "C" fn gn_session_get(
     out_len: *mut i32,
     out_found: *mut u8,
 ) -> i32 {
-    ffi_body!({
-        get_impl(session, true, key, out_body, out_cap, out_len, out_found)
-    })
+    ffi_body!({ get_impl(session, true, key, out_body, out_cap, out_len, out_found) })
 }
 
 fn get_impl(
@@ -862,9 +856,7 @@ pub extern "C" fn gn_table_delete(
     out_root_buffer_id: *mut i32,
     out_deleted: *mut u8,
 ) -> i32 {
-    ffi_body!({
-        delete_impl(table, false, key, out_root_buffer_id, out_deleted)
-    })
+    ffi_body!({ delete_impl(table, false, key, out_root_buffer_id, out_deleted) })
 }
 
 /// Session counterpart of [`gn_table_delete`] (L1′ prototype).
@@ -875,15 +867,14 @@ pub extern "C" fn gn_session_delete(
     out_root_buffer_id: *mut i32,
     out_deleted: *mut u8,
 ) -> i32 {
-    ffi_body!({
-        delete_impl(session, true, key, out_root_buffer_id, out_deleted)
-    })
+    ffi_body!({ delete_impl(session, true, key, out_root_buffer_id, out_deleted) })
 }
 
 /// Insert into a variable-string field-key table (LS-3 T2 Phase 3 probe,
-/// DA132): the table must be a `0x34`/`0x84` index table with a single-leaf
-/// root; splits, updates and chained bodies refuse for now (see the engine).
-/// `key` is the full stored key encoding `[len][value][primaryKey]`.
+/// DA132; splits, same-key updates and chained bodies since G7, DA173): the
+/// table must be a `0x34`/`0x84` index table; a same-key put rewrites the row
+/// and returns `inserted = 0`. `key` is the full stored key encoding
+/// `[len][value][primaryKey]`.
 #[allow(clippy::too_many_arguments)]
 #[no_mangle]
 pub extern "C" fn gn_table_put_fieldkey(
@@ -1693,6 +1684,73 @@ pub extern "C" fn gn_table_iter_close(cursor: u64) -> i32 {
     })
 }
 
+/// A10: the table's view generation (one number shared with
+/// `gn_table_mod_count`). The shell compares it with the generation it cached
+/// to decide whether a view must be rebuilt.
+#[no_mangle]
+pub extern "C" fn gn_table_generation(table: u64, out: *mut i64) -> i32 {
+    ffi_body!({
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::table_generation(table) {
+            Ok(value) => {
+                unsafe { *out = value as i64 };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// A10: the generation this cursor (record or raw-key) anchored on.
+#[no_mangle]
+pub extern "C" fn gn_table_iter_generation(cursor: u64, out: *mut i64) -> i32 {
+    ffi_body!({
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::cursor_generation(cursor) {
+            Ok(value) => {
+                unsafe { *out = value as i64 };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// A10: whether the table moved since this cursor opened. The answer is a
+/// report, not a failure: a stale cursor still steps, and the caller re-anchors
+/// it by its last key (Java `Table.java:2775-2824`).
+#[no_mangle]
+pub extern "C" fn gn_table_iter_is_stale(cursor: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        let out = match require_out(out) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::cursor_is_stale(cursor) {
+            Ok(value) => {
+                unsafe { *out = value as u8 };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
 /// Table node statistics (§7.2).
 #[no_mangle]
 pub extern "C" fn gn_table_get_statistics(table: u64, out_stats: *mut GnTableStatistics) -> i32 {
@@ -1774,6 +1832,102 @@ pub extern "C" fn gn_table_get_shape(table: u64, out_shape: *mut GnTableShape) -
                 }
                 GN_OK
             }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Record-key high-water mark of one table (`gn_table_key_state`).
+///
+/// `max_key` is Java's `Table.maximumKey` (`db/Table.java:46`), persisted as
+/// master-record column 7: `INT64_MIN` means no key was ever used. `next_key` is
+/// the key `Table.getKey()` (`db/Table.java:862-869`) would hand out now -
+/// `max_key + 1`, or 0 when `max_key` is `INT64_MIN`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GnKeyState {
+    pub max_key: i64,
+    pub next_key: i64,
+}
+
+/// Report a table's key high-water mark without reserving anything (G1).
+///
+/// Long-key tables only: a field-key table has no numeric key space to report
+/// here (`GN_E_ILLEGAL_ARG`), because its keys are composed from column values by
+/// the shell. An unbound table reports `(INT64_MIN, 0)`.
+#[no_mangle]
+pub extern "C" fn gn_table_key_state(table: u64, out_state: *mut GnKeyState) -> i32 {
+    ffi_body!({
+        let out_state = match require_out(out_state) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe { *out_state = GnKeyState::default() };
+        match table::key_state(table) {
+            Ok((max_key, next_key)) => {
+                unsafe {
+                    *out_state = GnKeyState { max_key, next_key };
+                }
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Hand out the next record key, exactly like Java `Table.getKey()`: a pure read
+/// that reserves nothing (G1).
+///
+/// Two calls in a row return the same key, and that is faithful: Java raises the
+/// mark only when a record actually reaches the tree (`db/Table.java:1372-1375`),
+/// so a caller that abandons the key leaves no gap behind. Long-key tables only;
+/// a field-key table reports `GN_E_ILLEGAL_ARG`.
+#[no_mangle]
+pub extern "C" fn gn_table_alloc_key(table: u64, out_key: *mut i64) -> i32 {
+    ffi_body!({
+        let out_key = match require_out(out_key) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        unsafe { *out_key = 0 };
+        match table::alloc_key(table) {
+            Ok(key) => {
+                unsafe { *out_key = key };
+                GN_OK
+            }
+            Err(code) => code,
+        }
+    })
+}
+
+/// Bind a table to its master-table record and load the persisted high-water mark
+/// (G1).
+///
+/// `master_root` is the master table's root buffer id and `table_num` the key of
+/// this table's record in it (Java `TableRecord`, `db/TableRecord.java:28-49`);
+/// both are facts the shell already holds. The record body must carry column 7
+/// (`maxKey`); a body that does not is `GN_E_ILLEGAL_ARG`. Once bound, every put
+/// that raises the mark rewrites that column in place - same key, same record
+/// length - through the ordinary long-key write path, so the journal, image store
+/// and root bookkeeping are the ones any other write uses.
+///
+/// A missing master record, a non-negative-`master_root` violation or a
+/// field-key table reports `GN_E_ILLEGAL_ARG`; rebinding is allowed and simply
+/// reloads the column.
+#[no_mangle]
+pub extern "C" fn gn_table_bind_master(table: u64, master_root: i32, table_num: i64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::bind_master(table, master_root, table_num) {
+            Ok(()) => GN_OK,
             Err(code) => code,
         }
     })
@@ -2948,7 +3102,10 @@ mod tests {
         )
         .expect("open empty-table cursor");
         let page = persistent::next_page(cursor, Direction::Forward, 16).unwrap();
-        assert_eq!((page.bytes.len(), page.count, page.has_more), (0usize, 0i32, false));
+        assert_eq!(
+            (page.bytes.len(), page.count, page.has_more),
+            (0usize, 0i32, false)
+        );
         assert_eq!(persistent::close_cursor(cursor), Ok(()));
         assert!(matches!(
             persistent::next_page(cursor, Direction::Forward, 16),

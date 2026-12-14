@@ -1,0 +1,3 @@
+# db basename=db.1.gbf bytes=19922944 fnv=36640c567f3aae72 sha256=84A370D88A2C2256FE861AF72912E94B9E59458199FA47B92447D81077AECE7B produced=2026-12-14T11:44:47Z by=TableRawDigest.java
+# jvm -Dghidra.db.nativeL2IndexRow.enabled=false (forces the Java B-tree, not the native index cursor)
+DIGEST Comment History#0 count=4399 keyfnv=fef9306c3bc31886 bodyfnv=cbf29ce484222325

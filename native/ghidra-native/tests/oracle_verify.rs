@@ -11,7 +11,11 @@ use ghidra_native::db::native_reader::{
 };
 
 fn d(count: usize, key: u64, body: u64) -> TableDigest {
-    TableDigest { count, key_fnv: key, body_fnv: body }
+    TableDigest {
+        count,
+        key_fnv: key,
+        body_fnv: body,
+    }
 }
 
 #[test]
@@ -67,7 +71,10 @@ fn compare_passes_when_every_field_matches() {
     let checks = compare_digest(&oracle, &actual);
     assert_eq!(
         checks,
-        vec![TableCheck::Pass { name: String::from("T"), count: 2 }]
+        vec![TableCheck::Pass {
+            name: String::from("T"),
+            count: 2
+        }]
     );
     assert!(VerifyReport { checks }.passed());
 }
@@ -77,7 +84,10 @@ fn compare_fails_on_count_key_or_body_mismatch() {
     let oracle = parse_oracle_digest("DIGEST T count=2 keyfnv=aa bodyfnv=bb\n").unwrap();
     for bad in [d(3, 0xaa, 0xbb), d(2, 0xab, 0xbb), d(2, 0xaa, 0xbc)] {
         let checks = compare_digest(&oracle, &[(String::from("T"), Ok(bad))]);
-        assert!(matches!(checks[0], TableCheck::Fail { .. }), "{bad:?} must fail");
+        assert!(
+            matches!(checks[0], TableCheck::Fail { .. }),
+            "{bad:?} must fail"
+        );
         assert!(!VerifyReport { checks }.passed());
     }
 }
@@ -104,13 +114,15 @@ fn skips_the_tools_own_progress_lines() {
 #[test]
 fn compare_fails_on_empty_table_even_when_both_sides_are_zero() {
     // The historical false green: an empty table matched an empty oracle.
-    let oracle = parse_oracle_digest(
-        "DIGEST T count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325\n",
-    )
-    .unwrap();
+    let oracle =
+        parse_oracle_digest("DIGEST T count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325\n")
+            .unwrap();
     let checks = compare_digest(
         &oracle,
-        &[(String::from("T"), Ok(d(0, 0xcbf29ce484222325, 0xcbf29ce484222325)))],
+        &[(
+            String::from("T"),
+            Ok(d(0, 0xcbf29ce484222325, 0xcbf29ce484222325)),
+        )],
     );
     assert!(matches!(checks[0], TableCheck::Fail { .. }));
 }

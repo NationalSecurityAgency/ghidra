@@ -1,0 +1,3 @@
+﻿rustfmt --check --edition 2021 examples/g7_rewrite_fieldkeys.rs
+
+rustfmt-example-exit=0

@@ -116,10 +116,7 @@ impl Header {
 
     /// Look up a parameter value by name.
     pub fn param(&self, name: &str) -> Option<i32> {
-        self.params
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, v)| *v)
+        self.params.iter().find(|(n, _)| n == name).map(|(_, v)| *v)
     }
 
     /// Number of blocks in a file of `file_len` bytes (header excluded).
@@ -502,7 +499,10 @@ mod tests {
         assert_eq!(links, vec![(2, -1), (4, 2), (7, 4)]);
         let rebuilt = rebuild_free_indexes(7, &links).expect("rebuild");
         assert_eq!(rebuilt, vec![2, 4, 7]);
-        assert_eq!(rebuild_free_indexes(-1, &links).expect("empty"), Vec::<i32>::new());
+        assert_eq!(
+            rebuild_free_indexes(-1, &links).expect("empty"),
+            Vec::<i32>::new()
+        );
         assert!(rebuild_free_indexes(2, &links).is_ok());
         let missing = rebuild_free_indexes(9, &links).expect_err("missing link");
         assert_eq!(missing.message(), "Corrupt file");

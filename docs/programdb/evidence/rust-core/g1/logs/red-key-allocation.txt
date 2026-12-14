@@ -1,0 +1,17 @@
+﻿# red evidence (G1): note_key_used() no longer raises the master max-key mark
+# command: cargo test --offline --test raw_key_ffi
+# the fix that turns this green is engine.rs note_key_used() (raise the mark, persist column 7)
+test raw_key_table_yields_field_keys_and_rejects_long_entries ... ok
+test raw_key_iteration_rejects_unknown_types_and_bad_pages ... ok
+test raw_range_iteration_honours_bounds_flags_and_direction ... ok
+test reverse_raw_iteration_yields_rows_in_descending_key_order ... ok
+test raw_range_accepts_a_variable_width_key ... ok
+test key_state_tracks_max_key_and_survives_save_reopen ... FAILED
+test fieldkey_update_and_chained_bodies_roundtrip ... ok
+test fieldkey_put_delete_roundtrip_survives_reopen ... ok
+test fixedkey_tree_grows_across_splits_and_survives_save_reopen ... ok
+test fieldkey_tree_grows_across_splits_and_survives_save_reopen ... ok
+thread 'key_state_tracks_max_key_and_survives_save_reopen' (13580) panicked at tests\raw_key_ffi.rs:1186:5:
+  left: (42, 43)
+ right: (50, 51)
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s

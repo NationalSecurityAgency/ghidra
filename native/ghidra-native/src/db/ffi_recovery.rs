@@ -857,6 +857,100 @@ pub extern "C" fn gn_recovery_apply(
     })
 }
 
+/// Select and apply the newest valid snapshot beside a source buffer file.
+///
+/// Probes `snapshotA.grf` / `snapshotB.grf` in `directory`, compares their
+/// embedded `~RF.Timestamp` values (never the file mtime) and applies the
+/// winner through the same staging/publication path as `gn_recovery_apply`.
+/// The selected snapshot and its change set are kept; the loser pair is
+/// removed best effort (a cleanup failure is reported through `gn_last_error`
+/// while the call still returns `GN_OK`).
+///
+/// `require_change_set != 0` requires `changeA.grf` / `changeB.grf` for the
+/// selected slot to exist; the change-set *content* stays Java-owned.
+///
+/// Errors: `GN_E_ILLEGAL_ARG` for NULL out pointers / path, `GN_E_BAD_HANDLE`
+/// for an unknown Bm handle, `GN_E_CLOSED` for a disposed manager,
+/// `GN_E_ILLEGAL_STATE` for equal timestamps or an open transaction,
+/// `GN_E_IO` when no valid candidate exists or a required change set is
+/// missing, `GN_E_CANCELLED` for a cancelled monitor. An apply failure poisons
+/// and disposes the Bm handle exactly like `gn_recovery_apply`.
+#[no_mangle]
+pub extern "C" fn gn_recovery_restore(
+    bm_handle: u64,
+    directory: *const c_char,
+    source_file_id: i64,
+    require_change_set: u8,
+    out_slot: *mut u8,
+    out_timestamp: *mut i64,
+    monitor: *const GnMonitor,
+) -> i32 {
+    ffi_body!({
+        let out_slot = match require_out(out_slot) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let out_timestamp = match require_out(out_timestamp) {
+            Ok(pointer) => pointer,
+            Err(code) => return code,
+        };
+        let directory = match cpath(directory) {
+            Ok(path) => path,
+            Err(code) => return code,
+        };
+        // Only the Bm handle is locked here; this call never touches the
+        // global recovery handle table, so no second lock can deadlock.
+        let bm_cell = match super::ffi_bmgr::lookup_cell(bm_handle) {
+            Ok(cell) => cell,
+            Err(code) => return code,
+        };
+        let mut bm = super::ffi_bmgr::lock_bm(&bm_cell);
+        if bm.is_disposed() {
+            set_err("buffer manager is closed", GN_E_CLOSED);
+            return GN_E_CLOSED;
+        }
+        let cancel = || unsafe { monitor_cancelled(monitor) };
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            super::recovery::restore_from_pair(
+                &mut bm,
+                std::path::Path::new(&directory),
+                source_file_id,
+                require_change_set != 0,
+                &cancel,
+            )
+        }));
+        let code = match result {
+            Ok(Ok(report)) => {
+                unsafe {
+                    *out_slot = report.selected as u8;
+                    *out_timestamp = report.timestamp;
+                }
+                if let Some(message) = report.cleanup_error {
+                    set_err(
+                        &format!("Recovered {} pages, but {message}", report.pages_applied),
+                        GN_OK,
+                    );
+                }
+                GN_OK
+            }
+            Ok(Err(error)) => map_bm(error),
+            Err(_) => {
+                bm.set_corrupted_state();
+                set_err("panic", GN_E_INTERNAL);
+                GN_E_INTERNAL
+            }
+        };
+        // Selection/gate failures leave the manager usable; only a poisoned
+        // manager (failed apply or panic) is disposed, as in `gn_recovery_apply`.
+        let corrupted = bm.is_corrupted();
+        drop(bm);
+        if code != GN_OK && corrupted {
+            super::ffi_bmgr::gn_bmgr_dispose(bm_handle);
+        }
+        code
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1986,13 +2080,19 @@ mod tests {
             is_cancelled: Some(cancel_on_second_check),
             ctx: &checks as *const AtomicUsize as *mut c_void,
         };
-        assert_eq!(gn_recovery_close_cancellable(handle, &monitor), GN_E_CANCELLED);
+        assert_eq!(
+            gn_recovery_close_cancellable(handle, &monitor),
+            GN_E_CANCELLED
+        );
         assert_eq!(last_error(), "cancelled");
         assert_eq!(checks.load(Ordering::SeqCst), 2);
         let mut count = -1;
         assert_eq!(gn_recovery_get_index_count(handle, &mut count), GN_OK);
         assert_eq!(count, 6);
-        assert_eq!(gn_recovery_close_cancellable(handle, std::ptr::null()), GN_OK);
+        assert_eq!(
+            gn_recovery_close_cancellable(handle, std::ptr::null()),
+            GN_OK
+        );
         assert_eq!(gn_recovery_dispose(handle), GN_OK);
     }
 

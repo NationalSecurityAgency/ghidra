@@ -336,7 +336,11 @@ unsafe fn buf_write(file: &mut BufferFile, index: i32, input: *const GnBuf) -> i
  * ------------------------------------------------------------------ */
 
 #[no_mangle]
-pub extern "C" fn gn_bfile_create(path_utf8: *const c_char, buffer_size: i32, out: *mut u64) -> i32 {
+pub extern "C" fn gn_bfile_create(
+    path_utf8: *const c_char,
+    buffer_size: i32,
+    out: *mut u64,
+) -> i32 {
     ffi_body!({
         if let Err(c) = require_out(out) {
             return c;
@@ -738,7 +742,11 @@ pub extern "C" fn gn_bfile_get_param_names(
                 for name in &names {
                     let bytes = name.as_bytes();
                     unsafe {
-                        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.add(off) as *mut u8, bytes.len());
+                        std::ptr::copy_nonoverlapping(
+                            bytes.as_ptr(),
+                            buf.add(off) as *mut u8,
+                            bytes.len(),
+                        );
                         *buf.add(off + bytes.len()) = 0;
                     }
                     off += bytes.len() + 1;
@@ -778,7 +786,11 @@ pub extern "C" fn gn_bfile_set_param_order(f: u64, names: *const c_char, count: 
 }
 
 #[no_mangle]
-pub extern "C" fn gn_bfile_clone(f: u64, dest_path_utf8: *const c_char, mon: *const GnMonitor) -> i32 {
+pub extern "C" fn gn_bfile_clone(
+    f: u64,
+    dest_path_utf8: *const c_char,
+    mon: *const GnMonitor,
+) -> i32 {
     ffi_body!({
         let dest = match cpath(dest_path_utf8) {
             Ok(d) => d,
@@ -1067,7 +1079,10 @@ mod tests {
             GN_OK
         );
         assert_eq!(count, 3);
-        assert_eq!(bytes, ("gamma".len() + 1 + "alpha".len() + 1 + "beta".len() + 1) as u32);
+        assert_eq!(
+            bytes,
+            ("gamma".len() + 1 + "alpha".len() + 1 + "beta".len() + 1) as u32
+        );
 
         let mut buf = vec![0 as c_char; bytes as usize];
         let mut bytes2: u32 = 0;
@@ -1084,7 +1099,10 @@ mod tests {
                 .collect()
         };
         assert_eq!(raws, vec![b"gamma".as_slice(), b"alpha", b"beta"]);
-        assert_eq!(gn_bfile_get_param(h2, CString::new("beta").unwrap().as_ptr(), &mut 0i32), GN_OK);
+        assert_eq!(
+            gn_bfile_get_param(h2, CString::new("beta").unwrap().as_ptr(), &mut 0i32),
+            GN_OK
+        );
         let mut alpha = 0i32;
         assert_eq!(
             gn_bfile_get_param(h2, CString::new("alpha").unwrap().as_ptr(), &mut alpha),
@@ -1211,10 +1229,7 @@ mod tests {
         assert_eq!(changed, 0);
 
         // Back to writable; out_changed may be NULL.
-        assert_eq!(
-            gn_bfile_set_read_only(h, 0, ptr::null_mut()),
-            GN_OK
-        );
+        assert_eq!(gn_bfile_set_read_only(h, 0, ptr::null_mut()), GN_OK);
         assert_eq!(gn_bfile_is_read_only(h, &mut ro), GN_OK);
         assert_eq!(ro, 0);
         changed = 1;
@@ -1378,7 +1393,10 @@ mod tests {
         let h = create_file_sized(&path, 512 - 5);
 
         assert_eq!(gn_bfile_put_free_block(h, 5, -1), GN_E_EOF);
-        assert_eq!(unsafe { last_error() }, "Free buffer index too large (5 > 0)");
+        assert_eq!(
+            unsafe { last_error() },
+            "Free buffer index too large (5 > 0)"
+        );
 
         assert_eq!(gn_bfile_dispose(h), GN_OK);
         let _ = std::fs::remove_file(&path);
@@ -1527,7 +1545,10 @@ mod tests {
         }
 
         let unexpected = unexpected.lock().unwrap().clone();
-        assert!(unexpected.is_empty(), "in-flight call failed: {unexpected:?}");
+        assert!(
+            unexpected.is_empty(),
+            "in-flight call failed: {unexpected:?}"
+        );
 
         let mut bs: i32 = 0;
         assert_eq!(gn_bfile_get_buffer_size(h, &mut bs), GN_E_BAD_HANDLE);

@@ -224,12 +224,7 @@ fn first_index(leaf: &Leaf<'_>, key: i64, direction: Direction) -> Option<usize>
 /// the start key. Unlike [`first_index`], which only implements the inclusive
 /// predicate, this is the exact rule of `getRecordAt`: forward inclusive means
 /// `key >= start`, forward exclusive `key > start`; reverse mirrors it.
-fn seek_index(
-    leaf: &Leaf<'_>,
-    key: i64,
-    inclusive: bool,
-    direction: Direction,
-) -> Option<usize> {
+fn seek_index(leaf: &Leaf<'_>, key: i64, inclusive: bool, direction: Direction) -> Option<usize> {
     let mut low = 0;
     let mut high = leaf.key_count();
     while low < high {
@@ -285,9 +280,9 @@ pub(super) fn lookup_view(
         return Ok(ViewLookup::Missing);
     }
     let record_length = match engine.fixed_length {
-        Some(length) => Some(
-            usize::try_from(length).map_err(|_| internal("invalid fixed record length"))?,
-        ),
+        Some(length) => {
+            Some(usize::try_from(length).map_err(|_| internal("invalid fixed record length"))?)
+        }
         None => None,
     };
     let root = engine.root;
@@ -401,7 +396,8 @@ fn load_image(
     store: &Mutex<NodeImageStore>,
     page_versions: bool,
     id: i32,
-) -> Result<Arc<Vec<u8>>, i32> {    let version = if page_versions {
+) -> Result<Arc<Vec<u8>>, i32> {
+    let version = if page_versions {
         lock(bm).page_version(id)
     } else {
         None
@@ -478,7 +474,8 @@ fn descend_from_image(
         }
         id = read_i32(
             &image,
-            NODE_HEADER_SIZE + interior_child_index(&image, count, key) * INTERIOR_ENTRY_SIZE
+            NODE_HEADER_SIZE
+                + interior_child_index(&image, count, key) * INTERIOR_ENTRY_SIZE
                 + KEY_SIZE,
         );
         image = load_image(bm, store, page_versions, id)?;
@@ -623,9 +620,9 @@ pub(super) fn lookup_record(
         return Ok(FastLookup::Missing);
     }
     let record_length = match engine.fixed_length {
-        Some(length) => Some(
-            usize::try_from(length).map_err(|_| internal("invalid fixed record length"))?,
-        ),
+        Some(length) => {
+            Some(usize::try_from(length).map_err(|_| internal("invalid fixed record length"))?)
+        }
         None => None,
     };
     let root = engine.root;
@@ -716,8 +713,7 @@ fn find_record_in_images(
             image
         }
     };
-    let (mut id, mut image) =
-        descend_from_image(bm, store, page_versions, root, root_image, key)?;
+    let (mut id, mut image) = descend_from_image(bm, store, page_versions, root, root_image, key)?;
     let mut visited = [0i32; MAX_DESCENT];
     let mut depth = 0usize;
     let mut seek = key;
@@ -796,10 +792,13 @@ fn find_record_in_images(
         if !cross {
             return Ok(None);
         }
-        let link = read_i32(&image, match direction {
-            Direction::Forward => 9,
-            Direction::Reverse => 5,
-        });
+        let link = read_i32(
+            &image,
+            match direction {
+                Direction::Forward => 9,
+                Direction::Reverse => 5,
+            },
+        );
         match link {
             -1 => return Ok(None),
             0.. => id = link,
@@ -813,7 +812,6 @@ fn find_record_in_images(
         at_start = false;
     }
 }
-
 
 /// Descend from the root with an allocation-free visited stack. Duplicate
 /// detection stays linear over the current path; a path longer than the fixed

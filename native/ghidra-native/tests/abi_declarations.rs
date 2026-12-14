@@ -27,8 +27,7 @@ fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.expect("dir entry").path();
         if path.is_dir() {
             rust_sources(&path, out);
-        }
-        else if path.extension().is_some_and(|ext| ext == "rs") {
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
             out.push(path);
         }
     }
@@ -166,9 +165,7 @@ fn header_declarations(path: &Path) -> BTreeSet<String> {
             let name = ident_at(&declaration, start);
             let name_len = name.len();
             let mut after = start + name_len;
-            while after < declaration.len()
-                && declaration.as_bytes()[after].is_ascii_whitespace()
-            {
+            while after < declaration.len() && declaration.as_bytes()[after].is_ascii_whitespace() {
                 after += 1;
             }
             if declaration[after..].starts_with('(') {

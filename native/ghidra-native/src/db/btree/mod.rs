@@ -8,13 +8,13 @@ pub(crate) mod engine;
 // reader (`native_reader.rs`) consults it even in `test-table-engine`
 // builds, so it stays compiled there. The stateful engine modules below
 // remain gated out.
+#[cfg(any(test, not(feature = "test-table-engine")))]
+mod cursor;
+#[cfg(any(test, not(feature = "test-table-engine")))]
+pub(crate) mod field_iter;
 pub(crate) mod fieldkey;
 #[cfg(any(test, not(feature = "test-table-engine")))]
 pub(crate) mod fieldnode;
-#[cfg(any(test, not(feature = "test-table-engine")))]
-pub(crate) mod field_iter;
-#[cfg(any(test, not(feature = "test-table-engine")))]
-mod cursor;
 #[cfg(any(test, not(feature = "test-table-engine")))]
 mod interior;
 #[cfg(any(test, not(feature = "test-table-engine")))]

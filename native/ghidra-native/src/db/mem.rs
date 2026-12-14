@@ -283,34 +283,77 @@ mod tests {
 
     #[test]
     fn resolve_single_span() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock {
+            kind: SubKind::Buffer,
+            chain_id: 7,
+            byte_len: 100,
+            block_offset: 0,
+            chain_base: 0,
+        }])
+        .unwrap();
         let spans = img.resolve(10, 20).unwrap();
         assert_eq!(spans.len(), 1);
-        assert_eq!((spans[0].chain_id, spans[0].chain_offset, spans[0].len), (7, 10, 20));
+        assert_eq!(
+            (spans[0].chain_id, spans[0].chain_offset, spans[0].len),
+            (7, 10, 20)
+        );
     }
 
     #[test]
     fn resolve_crosses_boundary() {
         let img = BlockImage::new(vec![
-            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 50, block_offset: 100, chain_base: 0 },
-        ]).unwrap();
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 7,
+                byte_len: 100,
+                block_offset: 0,
+                chain_base: 0,
+            },
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 8,
+                byte_len: 50,
+                block_offset: 100,
+                chain_base: 0,
+            },
+        ])
+        .unwrap();
         let spans = img.resolve(90, 20).unwrap();
         assert_eq!(spans.len(), 2);
-        assert_eq!((spans[0].chain_id, spans[0].chain_offset, spans[0].len), (7, 90, 10));
-        assert_eq!((spans[1].chain_id, spans[1].chain_offset, spans[1].len), (8, 0, 10));
+        assert_eq!(
+            (spans[0].chain_id, spans[0].chain_offset, spans[0].len),
+            (7, 90, 10)
+        );
+        assert_eq!(
+            (spans[1].chain_id, spans[1].chain_offset, spans[1].len),
+            (8, 0, 10)
+        );
     }
 
     #[test]
     fn resolve_clamps_at_block_end() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock {
+            kind: SubKind::Buffer,
+            chain_id: 7,
+            byte_len: 100,
+            block_offset: 0,
+            chain_base: 0,
+        }])
+        .unwrap();
         let spans = img.resolve(95, 100).unwrap();
         assert_eq!(spans.iter().map(|s| s.len).sum::<i64>(), 5);
     }
 
     #[test]
     fn resolve_clamp_yields_exactly_the_tail_span() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock {
+            kind: SubKind::Buffer,
+            chain_id: 7,
+            byte_len: 100,
+            block_offset: 0,
+            chain_base: 0,
+        }])
+        .unwrap();
         let spans = img.resolve(95, 100).unwrap();
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].chain_offset, 95);
@@ -320,16 +363,43 @@ mod tests {
 
     #[test]
     fn resolve_rejects_gap_and_overlap() {
-        assert!(BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 5, chain_base: 0 }]).is_err());
+        assert!(BlockImage::new(vec![SubBlock {
+            kind: SubKind::Buffer,
+            chain_id: 7,
+            byte_len: 10,
+            block_offset: 5,
+            chain_base: 0
+        }])
+        .is_err());
         assert!(BlockImage::new(vec![
-            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0, chain_base: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 5, chain_base: 0 },
-        ]).is_err());
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 7,
+                byte_len: 10,
+                block_offset: 0,
+                chain_base: 0
+            },
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 8,
+                byte_len: 10,
+                block_offset: 5,
+                chain_base: 0
+            },
+        ])
+        .is_err());
     }
 
     #[test]
     fn resolve_zero_length_writes_nothing() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Uninitialized, chain_id: 0, byte_len: 10, block_offset: 0, chain_base: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock {
+            kind: SubKind::Uninitialized,
+            chain_id: 0,
+            byte_len: 10,
+            block_offset: 0,
+            chain_base: 0,
+        }])
+        .unwrap();
         assert!(img.resolve(5, 0).unwrap().is_empty());
     }
 
@@ -348,14 +418,34 @@ mod tests {
     #[test]
     fn resolve_rejects_interior_gap() {
         assert!(BlockImage::new(vec![
-            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 10, block_offset: 0, chain_base: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 8, byte_len: 10, block_offset: 20, chain_base: 0 },
-        ]).is_err());
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 7,
+                byte_len: 10,
+                block_offset: 0,
+                chain_base: 0
+            },
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 8,
+                byte_len: 10,
+                block_offset: 20,
+                chain_base: 0
+            },
+        ])
+        .is_err());
     }
 
     #[test]
     fn resolve_rejects_negative_offset_and_length() {
-        let img = BlockImage::new(vec![SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 100, block_offset: 0, chain_base: 0 }]).unwrap();
+        let img = BlockImage::new(vec![SubBlock {
+            kind: SubKind::Buffer,
+            chain_id: 7,
+            byte_len: 100,
+            block_offset: 0,
+            chain_base: 0,
+        }])
+        .unwrap();
         assert!(img.resolve(-1, 5).is_err());
         assert!(img.resolve(0, -1).is_err());
     }
@@ -363,13 +453,42 @@ mod tests {
     #[test]
     fn resolve_preserves_span_kind_across_sub_blocks() {
         let img = BlockImage::new(vec![
-            SubBlock { kind: SubKind::BitMapped, chain_id: 3, byte_len: 8, block_offset: 0, chain_base: 0 },
-            SubBlock { kind: SubKind::Buffer, chain_id: 4, byte_len: 8, block_offset: 8, chain_base: 0 },
-        ]).unwrap();
+            SubBlock {
+                kind: SubKind::BitMapped,
+                chain_id: 3,
+                byte_len: 8,
+                block_offset: 0,
+                chain_base: 0,
+            },
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 4,
+                byte_len: 8,
+                block_offset: 8,
+                chain_base: 0,
+            },
+        ])
+        .unwrap();
         let spans = img.resolve(7, 2).unwrap();
         assert_eq!(spans.len(), 2);
-        assert_eq!((spans[0].kind, spans[0].chain_id, spans[0].chain_offset, spans[0].len), (SubKind::BitMapped, 3, 7, 1));
-        assert_eq!((spans[1].kind, spans[1].chain_id, spans[1].chain_offset, spans[1].len), (SubKind::Buffer, 4, 0, 1));
+        assert_eq!(
+            (
+                spans[0].kind,
+                spans[0].chain_id,
+                spans[0].chain_offset,
+                spans[0].len
+            ),
+            (SubKind::BitMapped, 3, 7, 1)
+        );
+        assert_eq!(
+            (
+                spans[1].kind,
+                spans[1].chain_id,
+                spans[1].chain_offset,
+                spans[1].len
+            ),
+            (SubKind::Buffer, 4, 0, 1)
+        );
     }
 
     /// A `FileBytes` segment is served from the window its `chain_base` selects:
@@ -378,18 +497,55 @@ mod tests {
     #[test]
     fn resolve_rebases_a_file_bytes_segment_onto_its_chain_base() {
         let img = BlockImage::new(vec![
-            SubBlock { kind: SubKind::Buffer, chain_id: 7, byte_len: 8, block_offset: 0, chain_base: 0 },
-            SubBlock { kind: SubKind::FileBytes, chain_id: 9, byte_len: 10, block_offset: 8, chain_base: 41 },
-        ]).unwrap();
+            SubBlock {
+                kind: SubKind::Buffer,
+                chain_id: 7,
+                byte_len: 8,
+                block_offset: 0,
+                chain_base: 0,
+            },
+            SubBlock {
+                kind: SubKind::FileBytes,
+                chain_id: 9,
+                byte_len: 10,
+                block_offset: 8,
+                chain_base: 41,
+            },
+        ])
+        .unwrap();
         let spans = img.resolve(10, 4).unwrap();
         assert_eq!(spans.len(), 1);
-        assert_eq!((spans[0].kind, spans[0].chain_id, spans[0].chain_offset, spans[0].len), (SubKind::FileBytes, 9, 43, 4));
+        assert_eq!(
+            (
+                spans[0].kind,
+                spans[0].chain_id,
+                spans[0].chain_offset,
+                spans[0].len
+            ),
+            (SubKind::FileBytes, 9, 43, 4)
+        );
 
         // The seam: 2 bytes of the Buffer, then the FileBytes window from 41.
         let seam = img.resolve(6, 6).unwrap();
         assert_eq!(seam.len(), 2);
-        assert_eq!((seam[0].kind, seam[0].chain_id, seam[0].chain_offset, seam[0].len), (SubKind::Buffer, 7, 6, 2));
-        assert_eq!((seam[1].kind, seam[1].chain_id, seam[1].chain_offset, seam[1].len), (SubKind::FileBytes, 9, 41, 4));
+        assert_eq!(
+            (
+                seam[0].kind,
+                seam[0].chain_id,
+                seam[0].chain_offset,
+                seam[0].len
+            ),
+            (SubKind::Buffer, 7, 6, 2)
+        );
+        assert_eq!(
+            (
+                seam[1].kind,
+                seam[1].chain_id,
+                seam[1].chain_offset,
+                seam[1].len
+            ),
+            (SubKind::FileBytes, 9, 41, 4)
+        );
     }
 
     /// Two `FileBytes` segments of one block may restart their base at each
@@ -397,13 +553,32 @@ mod tests {
     #[test]
     fn resolve_restarts_the_chain_base_at_each_file_bytes_segment() {
         let img = BlockImage::new(vec![
-            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: 12 },
-            SubBlock { kind: SubKind::FileBytes, chain_id: 6, byte_len: 4, block_offset: 4, chain_base: 30 },
-        ]).unwrap();
+            SubBlock {
+                kind: SubKind::FileBytes,
+                chain_id: 5,
+                byte_len: 4,
+                block_offset: 0,
+                chain_base: 12,
+            },
+            SubBlock {
+                kind: SubKind::FileBytes,
+                chain_id: 6,
+                byte_len: 4,
+                block_offset: 4,
+                chain_base: 30,
+            },
+        ])
+        .unwrap();
         let spans = img.resolve(3, 3).unwrap();
         assert_eq!(spans.len(), 2);
-        assert_eq!((spans[0].chain_id, spans[0].chain_offset, spans[0].len), (5, 15, 1));
-        assert_eq!((spans[1].chain_id, spans[1].chain_offset, spans[1].len), (6, 30, 2));
+        assert_eq!(
+            (spans[0].chain_id, spans[0].chain_offset, spans[0].len),
+            (5, 15, 1)
+        );
+        assert_eq!(
+            (spans[1].chain_id, spans[1].chain_offset, spans[1].len),
+            (6, 30, 2)
+        );
     }
 
     /// The image rejects what it can prove about `chain_base`: a negative base
@@ -412,16 +587,31 @@ mod tests {
     /// `FileBytesSubMemoryBlock` guarantees that half, see [`BlockImage::new`].
     #[test]
     fn resolve_rejects_an_impossible_chain_base() {
-        assert!(BlockImage::new(vec![
-            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: -1 },
-        ]).is_err());
-        assert!(BlockImage::new(vec![
-            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: i64::MAX },
-        ]).is_err());
+        assert!(BlockImage::new(vec![SubBlock {
+            kind: SubKind::FileBytes,
+            chain_id: 5,
+            byte_len: 4,
+            block_offset: 0,
+            chain_base: -1
+        },])
+        .is_err());
+        assert!(BlockImage::new(vec![SubBlock {
+            kind: SubKind::FileBytes,
+            chain_id: 5,
+            byte_len: 4,
+            block_offset: 0,
+            chain_base: i64::MAX
+        },])
+        .is_err());
         // Non-vacuous: the same layout with a base whose window ends at the last
         // representable byte is accepted.
-        assert!(BlockImage::new(vec![
-            SubBlock { kind: SubKind::FileBytes, chain_id: 5, byte_len: 4, block_offset: 0, chain_base: i64::MAX - 4 },
-        ]).is_ok());
+        assert!(BlockImage::new(vec![SubBlock {
+            kind: SubKind::FileBytes,
+            chain_id: 5,
+            byte_len: 4,
+            block_offset: 0,
+            chain_base: i64::MAX - 4
+        },])
+        .is_ok());
     }
 }

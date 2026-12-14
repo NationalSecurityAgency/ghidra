@@ -266,7 +266,12 @@ pub extern "C" fn gn_bmgr_open(
             Err(c) => return c,
         };
         let path_ref = path.as_deref().map(Path::new);
-        match Bm::open(path_ref, requested_buffer_size, approx_cache_size, max_undos) {
+        match Bm::open(
+            path_ref,
+            requested_buffer_size,
+            approx_cache_size,
+            max_undos,
+        ) {
             Ok(bm) => {
                 unsafe { *out = insert_bm(bm) };
                 GN_OK
@@ -418,11 +423,7 @@ pub extern "C" fn gn_bmgr_unpin_all(bm: u64) -> i32 {
 
 /// Report the number of pinned pages and the pin-flush epoch.
 #[no_mangle]
-pub extern "C" fn gn_bmgr_get_pin_stats(
-    bm: u64,
-    out_pinned: *mut i32,
-    out_epoch: *mut u64,
-) -> i32 {
+pub extern "C" fn gn_bmgr_get_pin_stats(bm: u64, out_pinned: *mut i32, out_epoch: *mut u64) -> i32 {
     ffi_body!({
         if let Err(c) = require_out(out_pinned) {
             return c;
@@ -835,8 +836,19 @@ pub extern "C" fn gn_bmgr_undo(bm: u64, redoable: u8, out_ok: *mut u8) -> i32 {
         if let Err(c) = require_out(out_ok) {
             return c;
         }
-        match with_bm(bm, |m| m.undo(redoable != 0).map_err(map_bm)) {
+        match with_bm(bm, |m| {
+            let undone = m.undo(redoable != 0).map_err(map_bm)?;
+            // Java `DBHandle.undo` refreshes the cached change state after the
+            // manager moved (`DBHandle.java:664-678`).
+            m.txn_cache_changed();
+            Ok(undone)
+        }) {
             Ok(v) => {
+                // The page plane moved: every table on this manager re-checks
+                // its root (`Table.resetNativeStorage`, `Table.java:292-308`).
+                if v {
+                    crate::db::table::reset_tables_on_bmgr(bm);
+                }
                 unsafe { *out_ok = v as u8 };
                 GN_OK
             }
@@ -851,8 +863,17 @@ pub extern "C" fn gn_bmgr_redo(bm: u64, out_ok: *mut u8) -> i32 {
         if let Err(c) = require_out(out_ok) {
             return c;
         }
-        match with_bm(bm, |m| m.redo().map_err(map_bm)) {
+        match with_bm(bm, |m| {
+            let redone = m.redo().map_err(map_bm)?;
+            // Java `DBHandle.redo` refreshes the cached change state
+            // (`DBHandle.java:710-724`).
+            m.txn_cache_changed();
+            Ok(redone)
+        }) {
             Ok(v) => {
+                if v {
+                    crate::db::table::reset_tables_on_bmgr(bm);
+                }
                 unsafe { *out_ok = v as u8 };
                 GN_OK
             }
@@ -984,6 +1005,168 @@ pub extern "C" fn gn_bmgr_is_changed(bm: u64, out: *mut u8) -> i32 {
             return c;
         }
         match with_bm(bm, |m| Ok(m.is_changed() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * G2 (A04): engine-owned transaction boundary
+ * ------------------------------------------------------------------ */
+
+/// Begin (or re-enter) a transaction; `*out_depth` is the depth after the call.
+///
+/// The nesting count is the engine's own (`Bm::txn_begin`), sunk from the
+/// caller-level count A04 asks for; Java `DBHandle.startTransaction`
+/// (`DBHandle.java:480-494`) itself is single-level.
+#[no_mangle]
+pub extern "C" fn gn_txn_begin(bm: u64, out_depth: *mut i64) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_depth) {
+            return c;
+        }
+        match with_bm(bm, |m| {
+            let depth = m.txn_begin();
+            // G6 (A13): only the outermost begin opens a transaction number and
+            // records the boundary, like `TraceSink.txnBegin`
+            // (`TraceSink.java:121-124`). A nested begin is not a boundary.
+            if depth == 1 {
+                m.record_txn_boundary(crate::db::events::GN_EV_TXN_BEGIN);
+            }
+            Ok(depth)
+        }) {
+            Ok(v) => {
+                unsafe { *out_depth = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Close one transaction level; `*out_committed` is 1 only when the outermost
+/// level committed a checkpoint. No open transaction is `GN_E_ILLEGAL_STATE`
+/// (`DBHandle.java:417-424`).
+#[no_mangle]
+pub extern "C" fn gn_txn_commit(bm: u64, out_committed: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_committed) {
+            return c;
+        }
+        match with_bm(bm, |m| {
+            let committed = m.txn_commit().map_err(map_bm)?;
+            // G6 (A13): the end is recorded when the outermost level really
+            // committed a checkpoint, after the call that moved the pages
+            // (`TraceSink.java:130-131`). An inner level, or an outermost level
+            // with nothing pending, closes no boundary.
+            if committed && m.txn_depth() == 0 {
+                m.record_txn_boundary(crate::db::events::GN_EV_TXN_END);
+            }
+            Ok(committed)
+        }) {
+            Ok(v) => {
+                unsafe { *out_committed = v as u8 };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Close one transaction level; the outermost level undoes the pages it wrote.
+#[no_mangle]
+pub extern "C" fn gn_txn_abort(bm: u64, out_undone: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out_undone) {
+            return c;
+        }
+        match with_bm(bm, |m| {
+            let undone = m.txn_abort().map_err(map_bm)?;
+            // G6 (A13): the rollback is recorded whenever the outermost level
+            // closed, whether or not there was anything to undo — Java's
+            // `endTransaction` traces on the rollback path too
+            // (`DBHandle.java:507-519`). The events the aborted writes already
+            // produced are not retracted (design §2.3).
+            if m.txn_depth() == 0 {
+                m.record_txn_boundary(crate::db::events::GN_EV_ROLLBACK);
+            }
+            Ok(undone)
+        }) {
+            Ok(v) => {
+                if v {
+                    // The outermost abort undid the pages: same root re-check
+                    // as a direct `gn_bmgr_undo`.
+                    crate::db::table::reset_tables_on_bmgr(bm);
+                }
+                unsafe { *out_undone = v as u8 };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_txn_depth(bm: u64, out: *mut i64) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.txn_depth())) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gn_txn_is_active(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.txn_is_active() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Java `DBHandle.isChanged` (`DBHandle.java:790-795`).
+#[no_mangle]
+pub extern "C" fn gn_txn_is_changed(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.txn_is_changed() as u8)) {
+            Ok(v) => {
+                unsafe { *out = v };
+                GN_OK
+            }
+            Err(c) => c,
+        }
+    })
+}
+
+/// Java `DBHandle.canUndo` (`DBHandle.java:653-655`).
+#[no_mangle]
+pub extern "C" fn gn_txn_can_undo(bm: u64, out: *mut u8) -> i32 {
+    ffi_body!({
+        if let Err(c) = require_out(out) {
+            return c;
+        }
+        match with_bm(bm, |m| Ok(m.txn_can_undo() as u8)) {
             Ok(v) => {
                 unsafe { *out = v };
                 GN_OK
@@ -1159,7 +1342,9 @@ pub extern "C" fn gn_bmgr_save(
             Err(code) => return code,
         };
         let cancel = || unsafe { monitor_cancelled(mon) };
-        match with_bm(bm, |m| m.save(Path::new(&out_path), &cancel).map_err(map_bm)) {
+        match with_bm(bm, |m| {
+            m.save(Path::new(&out_path), &cancel).map_err(map_bm)
+        }) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
@@ -1181,7 +1366,9 @@ pub extern "C" fn gn_bmgr_save_as(
             Err(code) => return code,
         };
         let cancel = || unsafe { monitor_cancelled(mon) };
-        match with_bm(bm, |m| m.save_as(Path::new(&out_path), &cancel).map_err(map_bm)) {
+        match with_bm(bm, |m| {
+            m.save_as(Path::new(&out_path), &cancel).map_err(map_bm)
+        }) {
             Ok(()) => GN_OK,
             Err(c) => c,
         }
@@ -1240,13 +1427,7 @@ mod tests {
 
     fn open_bm(buffer_size: i32, max_undos: i32) -> u64 {
         let mut h: u64 = 0;
-        let rc = gn_bmgr_open(
-            std::ptr::null(),
-            buffer_size,
-            64 * 1024,
-            max_undos,
-            &mut h,
-        );
+        let rc = gn_bmgr_open(std::ptr::null(), buffer_size, 64 * 1024, max_undos, &mut h);
         assert_eq!(rc, GN_OK, "open failed: {}", last_error());
         assert_ne!(h, 0);
         h
@@ -1384,7 +1565,10 @@ mod tests {
     #[test]
     fn ffi_bad_and_closed_handles_report_the_abi_codes() {
         let mut bs: i32 = 0;
-        assert_eq!(gn_bmgr_get_buffer_size(0xdead_beef, &mut bs), GN_E_BAD_HANDLE);
+        assert_eq!(
+            gn_bmgr_get_buffer_size(0xdead_beef, &mut bs),
+            GN_E_BAD_HANDLE
+        );
         assert_eq!(last_error(), "bad handle");
 
         let h = open_bm(1024, 4);
@@ -1446,10 +1630,7 @@ mod tests {
         assert_eq!(gn_bmgr_save(h, out_c.as_ptr(), std::ptr::null()), GN_E_IO);
         assert_eq!(last_error(), "Save not allowed");
         // saveAs does not need a source (JavaBufferMgr.saveAs:1927-1953).
-        assert_eq!(
-            gn_bmgr_save_as(h, out_c.as_ptr(), std::ptr::null()),
-            GN_OK
-        );
+        assert_eq!(gn_bmgr_save_as(h, out_c.as_ptr(), std::ptr::null()), GN_OK);
         assert!(out.is_file(), "saveAs must create the target file");
         let mut len: u32 = 0;
         assert_eq!(
@@ -1489,10 +1670,7 @@ mod tests {
 
         let out = temp_path("as_path");
         let out_c = CString::new(out.to_string_lossy().into_owned()).expect("path");
-        assert_eq!(
-            gn_bmgr_save_as(h, out_c.as_ptr(), std::ptr::null()),
-            GN_OK
-        );
+        assert_eq!(gn_bmgr_save_as(h, out_c.as_ptr(), std::ptr::null()), GN_OK);
 
         let mut len: u32 = u32::MAX;
         assert_eq!(
@@ -1549,7 +1727,9 @@ mod tests {
         };
         let out = temp_path("cancel");
         let out_c = CString::new(out.to_string_lossy().into_owned()).expect("path");
-        let rc = gn_bmgr_save_as(h, out_c.as_ptr(), &mon); let _ = mon; assert_eq!(rc, GN_E_CANCELLED, "msg={}", last_error());
+        let rc = gn_bmgr_save_as(h, out_c.as_ptr(), &mon);
+        let _ = mon;
+        assert_eq!(rc, GN_E_CANCELLED, "msg={}", last_error());
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
         let _ = std::fs::remove_file(&out);
     }
@@ -1878,7 +2058,10 @@ mod tests {
         }
 
         let unexpected = unexpected.lock().unwrap().clone();
-        assert!(unexpected.is_empty(), "in-flight call failed: {unexpected:?}");
+        assert!(
+            unexpected.is_empty(),
+            "in-flight call failed: {unexpected:?}"
+        );
 
         let mut bs: i32 = 0;
         assert_eq!(gn_bmgr_get_buffer_size(h, &mut bs), GN_E_BAD_HANDLE);

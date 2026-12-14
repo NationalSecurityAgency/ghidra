@@ -2,6 +2,8 @@
 
 > 状态：调研完成（2026-11-25）。范围：`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database` 与 `.../program/model`。
 > 目标：判断"Rust 重写存储引擎、保留 Java 语义层"的可行边界。
+>
+> **修订（2026-12-14，DA171）**：§5 的判定「Rust 重写语义层不可行」被 T1 目标规格改写为「可行，但属重写级工程」——路线是**签名留 Java、语义归 Rust**（`t1-target-spec.md` §3/§4），§5 的三条障碍转为每域必须逐条处置的清单。原文保留以便取证。
 
 # 概览
 

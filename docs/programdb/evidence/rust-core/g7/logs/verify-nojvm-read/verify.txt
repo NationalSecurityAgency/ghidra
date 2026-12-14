@@ -1,0 +1,14 @@
+db: D:\prog\github\ghidra\build\l2-baseline\run-20261214-004328-7636\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf
+db-sha256: 
+db-bytes: 
+tables: Comment History#0
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\l2-baseline\run-20261214-004328-7636\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify D:\prog\github\ghidra\docs\programdb\evidence\rust-core\g7\logs\java-to-rust-oracle.txt
+exit: 0
+
+-- stdout --
+ORACLE db=db.1.gbf bytes=19922944 fnv=36640c567f3aae72 sha256=84A370D88A2C2256FE861AF72912E94B9E59458199FA47B92447D81077AECE7B
+VERIFY Comment History#0 PASS count=4399
+RESULT: PASS
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra\build\l2-baseline\run-20261214-004328-7636\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379

@@ -1,0 +1,2 @@
+﻿cargo fmt (2026-12-14, working tree) -> exit 0, no diff
+cargo fmt --check -> exit 0 (no formatting diff remaining)

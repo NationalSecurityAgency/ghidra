@@ -1,0 +1,120 @@
+# G7 O1 Java <-> Rust field-key byte comparison — exact reproduction commands
+# Host: Windows, pwsh 7. Run from D:\prog\github\ghidra.
+# Java oracle script: Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java (unmodified).
+# Rust reader: native/ghidra-native/target/release/dbdump.exe.
+# All paths below are absolute on the evidence host.
+
+$BASE   = "D:\prog\github\ghidra\build\l2-baseline\run-20261214-004328-7636\baseline-java\project"
+$DB     = "$BASE\p.rep\idata\00\~00000000.db\db.1.gbf"
+$LOGS   = "D:\prog\github\ghidra\docs\programdb\evidence\rust-core\g7\logs"
+$SP     = "D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts"
+$HEAD   = "D:\prog\github\ghidra\Ghidra\RuntimeScripts\support\analyzeHeadless.bat"
+$DBDUMP = "D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe"
+
+# ---------------------------------------------------------------------------
+# 0. Pick the field-key table. dbdump --list shows the backing table name/root:
+#      Comment History          root=587  key=0x03  rows=4399
+#      Comment History#0        root=602  key=0x33  rows=4399   <-- field key
+# (Comment History#0 is the index backing table; TableDigest cannot name it,
+#  TableRawDigest reaches it through the primary table's indexed column.)
+& $DBDUMP $DB --list | Select-String 'Comment History|Data '
+# TableDigest cannot open the backing table by name:
+& $HEAD $BASE p -process "notepad++.exe" -noanalysis -readOnly -scriptPath $SP `
+    -postScript TableDigest.java "Comment History#0" 2>&1 |
+    Tee-Object -FilePath "$LOGS\table-digest-refuses-indexed.txt"
+# observed: DIGEST Comment History#0 missing=1  (hence TableRawDigest below)
+
+# ---------------------------------------------------------------------------
+# 1. Java -> Rust PASS.
+#    Force the Java B-tree so the oracle cannot be the Rust cursor: the
+#    Ghidra script layer defaults ghidra.db.nativeL2IndexRow.enabled=true.
+$env:GHIDRA_JAVA_OPTIONS = "-Dghidra.db.nativeL2IndexRow.enabled=false"
+& $HEAD $BASE p -process "notepad++.exe" -noanalysis -readOnly -scriptPath $SP `
+    -postScript TableRawDigest.java "Comment History" 2>&1 |
+    Tee-Object -FilePath "$LOGS\java-to-rust-headless.txt"
+# observed: INFO TableRawDigest.java> DIGEST Comment History#0 count=4399 keyfnv=fef9306c3bc31886 bodyfnv=cbf29ce484222325
+
+# Write the oracle with provenance (dbdump verifies bytes/fnv/sha before comparing).
+$sha = (Get-FileHash -Algorithm SHA256 $DB).Hash.ToUpperInvariant()
+$produced = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+@(
+  "# db basename=db.1.gbf bytes=19922944 fnv=36640c567f3aae72 sha256=$sha produced=$produced by=TableRawDigest.java",
+  "# jvm -Dghidra.db.nativeL2IndexRow.enabled=false (forces the Java B-tree, not the native index cursor)",
+  "DIGEST Comment History#0 count=4399 keyfnv=fef9306c3bc31886 bodyfnv=cbf29ce484222325"
+) | Set-Content -Path "$LOGS\java-to-rust-oracle.txt" -Encoding Ascii
+
+& $DBDUMP $DB --verify "$LOGS\java-to-rust-oracle.txt"
+# observed: ORACLE db=db.1.gbf bytes=19922944 fnv=36640c567f3aae72 sha256=84A370D8...
+#           VERIFY Comment History#0 PASS count=4399
+#           RESULT: PASS
+# exit 0
+
+# ---------------------------------------------------------------------------
+# 2. Rust -> Java PASS (best effort).
+# Copy the Java project to scratch; the baseline project is never written.
+$SCRATCH = "D:\prog\github\ghidra\build\g7-roundtrip\java-project"
+New-Item -ItemType Directory -Force "D:\prog\github\ghidra\build\g7-roundtrip" | Out-Null
+Copy-Item -Recurse -Force $BASE $SCRATCH
+
+# Helper added under native/ghidra-native/examples/ (no Cargo.toml / dependency change):
+#   g7_rewrite_fieldkeys <db-in> <db-out> <root> <key-type-hex> [page-cap]
+# Opens the table with gn_table_open, streams all keys with the raw-key iterator,
+# then puts every existing key back with gn_table_put_fieldkey (same key, empty body),
+# asserts inserted==0 and the root unchanged, and saves with gn_bmgr_save.
+cd "D:\prog\github\ghidra\native\ghidra-native"
+cargo build --release --offline --example g7_rewrite_fieldkeys
+
+& ".\target\release\examples\g7_rewrite_fieldkeys.exe" `
+    "$SCRATCH\p.rep\idata\00\~00000000.db\db.1.gbf" `
+    "D:\prog\github\ghidra\build\g7-roundtrip\db.rust.gbf" `
+    602 0x33 2>&1 | Tee-Object -FilePath "$LOGS\rust-to-java-rewrite.txt"
+# observed: READ root=602 key_type=0x33 count=4399
+#           UPDATED root=602 updates=4399 inserted=0
+#           SAVED ...\build\g7-roundtrip\db.rust.gbf
+
+# Identity of the Rust-saved copy (differs from the Java source: pages were rewritten):
+& $DBDUMP "D:\prog\github\ghidra\build\g7-roundtrip\db.rust.gbf" --identity
+(Get-FileHash -Algorithm SHA256 "D:\prog\github\ghidra\build\g7-roundtrip\db.rust.gbf").Hash.ToUpperInvariant()
+# observed: IDENTITY basename=db.rust.gbf bytes=19922944 fnv=8803bbaf88db760c
+#           sha256 5499D5999684EEA50E7B6AD1331BA472E8397DD48BAA0770BD7712B5662889F3
+
+# Rust readback of its own output against a headerless oracle (digest line only):
+Copy-Item "$LOGS\java-to-rust-oracle.txt" "$LOGS\rust-to-java-rust-oracle.txt"
+(Get-Content "$LOGS\rust-to-java-rust-oracle.txt" | Select-Object -Last 1) |
+    Set-Content "$LOGS\rust-to-java-rust-oracle.txt"
+& $DBDUMP "D:\prog\github\ghidra\build\g7-roundtrip\db.rust.gbf" --verify "$LOGS\rust-to-java-rust-oracle.txt"
+# observed: VERIFY Comment History#0 PASS count=4399 ; RESULT: PASS ; exit 0
+
+# Install the Rust-written database into the scratch project and let Java re-digest it
+# with the same forced-Java-B-tree setting as step 1.
+Copy-Item -Force "D:\prog\github\ghidra\build\g7-roundtrip\db.rust.gbf" `
+    "$SCRATCH\p.rep\idata\00\~00000000.db\db.1.gbf"
+& $HEAD $SCRATCH p -process "notepad++.exe" -noanalysis -readOnly -scriptPath $SP `
+    -postScript TableRawDigest.java "Comment History" 2>&1 |
+    Tee-Object -FilePath "$LOGS\rust-to-java-headless.txt"
+# observed: INFO TableRawDigest.java> DIGEST Comment History#0 count=4399 keyfnv=fef9306c3bc31886 bodyfnv=cbf29ce484222325
+# identical to the step-1 oracle.
+
+# ---------------------------------------------------------------------------
+# 3. Build hygiene for the added helper.
+cd "D:\prog\github\ghidra\native\ghidra-native"
+cargo fmt
+rustfmt --check --edition 2021 "examples\g7_rewrite_fieldkeys.rs"
+# observed: rustfmt exit 0 (helper-only gate; log: rustfmt-example-check.txt).
+# Package-wide `cargo fmt -- --check` is not used as the G7 gate here because
+# concurrent G6 work leaves native/ghidra-native/tests/events_ffi.rs unformatted.
+cargo build --release --offline --example g7_rewrite_fieldkeys
+cargo test --offline --lib
+# observed: test result: ok. 609 passed; 0 failed; 0 ignored
+
+# ---------------------------------------------------------------------------
+# Notes / failures seen while producing this evidence:
+# - First headless attempt used project name "g7verify"; analyzeHeadless reports
+#   "ERROR Could not find project: ...\baseline-java\project\g7verify -- should
+#   already exist in -process mode." Project name must be "p" (the folder with p.gpr).
+# - Passing "Comment History#0" to TableDigest.java prints "DIGEST Comment History#0 missing=1"
+#   (saved in table-digest-refuses-indexed.txt). The scripts take the PRIMARY table
+#   name ("Comment History"); TableRawDigest appends "#<column>" itself.
+# - An earlier step-1 pass also ran without GHIDRA_JAVA_OPTIONS; the digest was identical,
+#   but that run logged "LS-4 raw-key cursor ACTIVE", so the recorded final pass forces
+#   the Java B-tree to make the oracle's provenance unambiguous.

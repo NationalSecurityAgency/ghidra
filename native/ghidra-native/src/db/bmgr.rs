@@ -515,6 +515,25 @@ pub struct Bm {
     modified_since_snapshot: bool,
     has_non_undoable_changes: bool,
 
+    /// G2 (A04): same-thread transaction nesting. `0` means no transaction is
+    /// open. A `begin` inside a `begin` only raises the count; the checkpoint
+    /// boundary is crossed once, when the count falls back to zero.
+    txn_depth: i64,
+    /// `mod_count` when the outermost `begin` ran — Java
+    /// `DBHandle.txStartingModCount` (`DBHandle.java:489`). Compared with the
+    /// live count by [`Bm::txn_is_changed`], so a write that was refused still
+    /// reports a change.
+    txn_starting_mod_count: i64,
+    /// Java `DBHandle.cachedChangedState` (`DBHandle.java:566-569`): refreshed
+    /// whenever a transaction boundary completes, so `is_changed` outside a
+    /// transaction answers from the last boundary instead of re-deriving it.
+    txn_cached_changed: bool,
+    /// G6 (A13): the row-level event queue of this manager. It lives here, not
+    /// on a table handle, so one manager's events survive across table handles
+    /// and are read through the `gn_event_*` exports on the `gn_handle bm` that
+    /// G2 transactions already use (design §1.3).
+    pub(crate) events: crate::db::events::EventQueue,
+
     source: Option<BufferFile>,
     source_path: Option<PathBuf>,
     /// Registration of `source_path` in [`SHARED_PATHS`]; `None` for an
@@ -664,6 +683,10 @@ impl Bm {
             corrupted_state: false,
             modified_since_snapshot: false,
             has_non_undoable_changes: false,
+            txn_depth: 0,
+            txn_starting_mod_count: 0,
+            txn_cached_changed: false,
+            events: crate::db::events::EventQueue::new(),
             source,
             source_path: source_path.map(|p| p.to_path_buf()),
             share,
@@ -950,7 +973,12 @@ impl Bm {
     ) -> BmResult<T> {
         let mut handle = match self.chained_handles.remove(&id) {
             Some(handle) => handle,
-            None => return Err(BmError::illegal_state(format!("Chained buffer not open: {}", id))),
+            None => {
+                return Err(BmError::illegal_state(format!(
+                    "Chained buffer not open: {}",
+                    id
+                )))
+            }
         };
         if handle.expired || handle.epoch != self.chained_epoch {
             return Err(BmError::illegal_state(format!(
@@ -1023,7 +1051,12 @@ impl Bm {
     pub fn chained_delete(&mut self, id: i32) -> BmResult<()> {
         let mut handle = match self.chained_handles.remove(&id) {
             Some(handle) => handle,
-            None => return Err(BmError::illegal_state(format!("Chained buffer not open: {}", id))),
+            None => {
+                return Err(BmError::illegal_state(format!(
+                    "Chained buffer not open: {}",
+                    id
+                )))
+            }
         };
         if handle.expired || handle.epoch != self.chained_epoch {
             return Err(BmError::illegal_state(format!(
@@ -1060,7 +1093,12 @@ impl Bm {
     ) -> BmResult<()> {
         let plane_len = match self.views.get(&plane_id) {
             Some(plane) => plane.len(),
-            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", plane_id))),
+            None => {
+                return Err(BmError::illegal_state(format!(
+                    "Invalid buffer: {}",
+                    plane_id
+                )))
+            }
         };
         // The destination range is checked before anything leaves `self`, and the
         // chain range is checked by `get_into` before it writes a byte, so a bad
@@ -1074,10 +1112,16 @@ impl Bm {
         let (start, end) = (start as usize, end as usize);
         let mut plane = match self.views.remove(&plane_id) {
             Some(plane) => plane,
-            None => return Err(BmError::illegal_state(format!("Invalid buffer: {}", plane_id))),
+            None => {
+                return Err(BmError::illegal_state(format!(
+                    "Invalid buffer: {}",
+                    plane_id
+                )))
+            }
         };
-        let result =
-            self.with_chained(id, |m, chained| chained.get_into(m, offset, &mut plane[start..end]));
+        let result = self.with_chained(id, |m, chained| {
+            chained.get_into(m, offset, &mut plane[start..end])
+        });
         self.views.insert(plane_id, plane);
         result
     }
@@ -1364,7 +1408,10 @@ impl Bm {
         if let Some(p) = &self.source_path {
             s.push_str(&format!("\n Source file: {}", p.display()));
         }
-        s.push_str(&format!("\n Cache file: {}", self.cache_file_path.display()));
+        s.push_str(&format!(
+            "\n Cache file: {}",
+            self.cache_file_path.display()
+        ));
         s.push_str(&format!("\n Buffer size: {}", self.buffer_size));
         s.push_str(&format!("\n Cache size: {}", self.cache_size));
         s.push_str(&format!("\n Cache hits: {}", self.cache_hits));
@@ -1456,6 +1503,12 @@ impl Bm {
             return None;
         }
         self.buffer_table.get(id as usize).and_then(|v| *v)
+    }
+
+    /// Whether buffer `id` is still in use. A table root id that undo freed
+    /// must not be followed any more (G2/A10).
+    pub fn has_buffer(&self, id: i32) -> bool {
+        self.table_get(id).is_some()
     }
 
     fn table_put(&mut self, id: i32, node: NodeId) {
@@ -1759,12 +1812,14 @@ impl Bm {
         // reads normally never reach here because the image store serves them.
         self.unpin_buffer(id);
         let node = self.get_buffer_node(id, true)?;
-        if self.nodes[node].empty || self.nodes[node].buf_empty || self.nodes[node].buffer.is_none() {
+        if self.nodes[node].empty || self.nodes[node].buf_empty || self.nodes[node].buffer.is_none()
+        {
             return Err(BmError::io(format!("Invalid buffer: {}", id)));
         }
         // Invariant I3: a buffer from an older checkpoint must be flushed to the
         // disk cache before its bytes leave the manager.
-        if self.nodes[node].checkpoint != self.current_checkpoint || self.current_checkpoint_head.is_none()
+        if self.nodes[node].checkpoint != self.current_checkpoint
+            || self.current_checkpoint_head.is_none()
         {
             self.unload_cached_node(node)?;
         }
@@ -2174,12 +2229,7 @@ impl Bm {
         e
     }
 
-    fn release_clean_buffer(
-        &mut self,
-        id: i32,
-        data: &[u8],
-        empty: bool,
-    ) -> BmResult<()> {
+    fn release_clean_buffer(&mut self, id: i32, data: &[u8], empty: bool) -> BmResult<()> {
         if self.views.contains_key(&id) {
             return Err(BmError::illegal_state("Invalid buffer state"));
         }
@@ -2194,12 +2244,7 @@ impl Bm {
         self.return_to_cache(node, plane)
     }
 
-    fn release_dirty_buffer(
-        &mut self,
-        id: i32,
-        data: &[u8],
-        empty: bool,
-    ) -> BmResult<()> {
+    fn release_dirty_buffer(&mut self, id: i32, data: &[u8], empty: bool) -> BmResult<()> {
         if self.views.contains_key(&id) {
             return Err(BmError::illegal_state("Invalid buffer state"));
         }
@@ -2346,6 +2391,133 @@ impl Bm {
     /// `getAvailableRedoCount()`.
     pub fn redo_count(&self) -> i32 {
         self.redo_checkpoint_heads.len() as i32
+    }
+
+    /* ------------------------------------------------------------------ *
+     * G2 (A04): engine-owned transaction boundary
+     * ------------------------------------------------------------------ */
+
+    /// Open (or re-enter) a transaction and return the depth after the call.
+    ///
+    /// Java's `DBHandle.startTransaction` (`DBHandle.java:480-494`) is
+    /// single-level and throws when a transaction is already open; the
+    /// same-thread nesting A04 asks for lives one layer up, in
+    /// `DomainObjectDBTransaction.activeEntries`
+    /// (`DomainObjectDBTransaction.java:37/:129-158`). This is that count sunk
+    /// into the engine: the outermost begin records the starting write count
+    /// and the cached change state, an inner begin only raises the depth, and
+    /// only the outermost commit/abort crosses the checkpoint boundary.
+    pub fn txn_begin(&mut self) -> i64 {
+        if self.txn_depth == 0 {
+            self.txn_starting_mod_count = self.mod_count;
+            self.txn_cached_changed = self.is_changed();
+        }
+        self.txn_depth += 1;
+        self.txn_depth
+    }
+
+    /// Current nesting depth; `0` means no transaction is open.
+    pub fn txn_depth(&self) -> i64 {
+        self.txn_depth
+    }
+
+    /// G6 (A13): record one row-level event at its production point.
+    ///
+    /// The transaction number and the visibility flag are stamped by the queue
+    /// as it appends; the depth is the live G2 depth, so an event produced
+    /// inside a nested transaction proves its own nesting (`design §1.2`).
+    pub(crate) fn record_event(&mut self, kind: i32, table_num: i64, key: i64, len: i32) {
+        let depth = self.txn_depth;
+        self.events.push(kind, table_num, key, len, depth as i32);
+    }
+
+    /// G6 (A13): record a transaction boundary.
+    ///
+    /// Only the outermost `begin` (`depth == 1`) opens a new transaction
+    /// number, mirroring `TraceSink.txnBegin` (`TraceSink.java:121-124`); a
+    /// boundary is never attributed to a table or a row.
+    pub(crate) fn record_txn_boundary(&mut self, kind: i32) {
+        if kind == crate::db::events::GN_EV_TXN_BEGIN {
+            self.events.begin_txn();
+        }
+        self.record_event(kind, 0, crate::db::events::GN_EVENT_NO_KEY, 0);
+    }
+
+    /// Whether a transaction is open (`DBHandle.isTransactionActive`, `:439-441`).
+    pub fn txn_is_active(&self) -> bool {
+        self.txn_depth > 0
+    }
+
+    /// Close one transaction level.
+    ///
+    /// Returns `Ok(true)` when the outermost level committed a checkpoint,
+    /// `Ok(false)` when an inner level closed or nothing was pending (Java
+    /// `DBHandle.doEndTransaction` `:543` skips the checkpoint when the manager
+    /// is already at a checkpoint), and `Err` when no transaction is open
+    /// (`DBHandle.checkTransaction` `:417-424`).
+    pub fn txn_commit(&mut self) -> BmResult<bool> {
+        if self.txn_depth == 0 {
+            return Err(BmError::illegal_state("no transaction is open".to_owned()));
+        }
+        self.txn_depth -= 1;
+        if self.txn_depth > 0 {
+            return Ok(false);
+        }
+        // `DBHandle.doEndTransaction` (`DBHandle.java:532-551`): flush native
+        // pins, skip the checkpoint when nothing moved, and cache the change
+        // state from the checkpoint result.
+        self.unpin_all();
+        let committed = if self.at_checkpoint() {
+            false
+        } else {
+            self.checkpoint()?
+        };
+        self.txn_cached_changed = self.is_changed();
+        Ok(committed)
+    }
+
+    /// Close one transaction level, undoing the outermost level's pages.
+    ///
+    /// Returns `Ok(true)` when an undo ran (`DBHandle.java:554-557`
+    /// `bufferMgr.undo(false)`), `Ok(false)` when there was nothing to undo or
+    /// an inner level closed, and `Err` when no transaction is open.
+    pub fn txn_abort(&mut self) -> BmResult<bool> {
+        if self.txn_depth == 0 {
+            return Err(BmError::illegal_state("no transaction is open".to_owned()));
+        }
+        self.txn_depth -= 1;
+        if self.txn_depth > 0 {
+            return Ok(false);
+        }
+        self.unpin_all();
+        let undone = if self.at_checkpoint() {
+            false
+        } else {
+            self.undo(false)?
+        };
+        self.txn_cached_changed = self.is_changed();
+        Ok(undone)
+    }
+
+    /// Java `DBHandle.isChanged` (`DBHandle.java:790-795`): inside a
+    /// transaction the starting write count decides, outside it the state
+    /// cached by the last boundary does.
+    pub fn txn_is_changed(&self) -> bool {
+        if self.txn_cached_changed {
+            return true;
+        }
+        self.txn_depth > 0 && self.txn_starting_mod_count != self.mod_count
+    }
+
+    /// Java `DBHandle.canUndo` (`DBHandle.java:653-655`).
+    pub fn txn_can_undo(&self) -> bool {
+        self.txn_depth == 0 && self.has_undo()
+    }
+
+    /// Refresh the cached change state — Java `DBHandle.cacheChangedState`
+    /// (`DBHandle.java:566-569`), called after commit, abort, undo and redo.
+    pub fn txn_cache_changed(&mut self) {
+        self.txn_cached_changed = self.is_changed();
     }
 
     /// `startCheckpoint()` (JavaBufferMgr.java:1244-1262).  The pre-increment at
@@ -3124,7 +3296,8 @@ mod tests {
     fn write_dirty(bm: &mut Bm, id: i32, byte: u8) {
         let mut data = vec![0u8; bm.buffer_size() as usize];
         data[0] = byte;
-        bm.release_buffer(id, &data, true, false).expect("release dirty");
+        bm.release_buffer(id, &data, true, false)
+            .expect("release dirty");
     }
 
     #[test]
@@ -3132,7 +3305,10 @@ mod tests {
         assert_eq!(get_recommended_buffer_size(1024), 1024 - 5);
         assert_eq!(get_recommended_buffer_size(0), 507);
         assert_eq!(get_recommended_buffer_size(1), 507);
-        assert_eq!(get_recommended_buffer_size(DEFAULT_BUFFER_SIZE), DEFAULT_BUFFER_SIZE - 5);
+        assert_eq!(
+            get_recommended_buffer_size(DEFAULT_BUFFER_SIZE),
+            DEFAULT_BUFFER_SIZE - 5
+        );
     }
 
     #[test]
@@ -3151,7 +3327,8 @@ mod tests {
         assert!(bm.at_checkpoint());
         let got = bm.get_buffer(id).expect("get");
         assert_eq!(got, buf);
-        bm.release_buffer(id, &got, false, false).expect("clean release");
+        bm.release_buffer(id, &got, false, false)
+            .expect("clean release");
         assert_eq!(bm.allocated_count(), 1);
         assert_eq!(bm.free_count(), 0);
         assert_eq!(bm.mod_count(), 1);
@@ -3319,13 +3496,15 @@ mod tests {
 
         let (reused, buf) = bm.create_buffer().expect("re-create");
         assert_eq!(reused, id, "the freed index is handed out again");
-        bm.release_buffer(reused, &buf, true, false).expect("release");
+        bm.release_buffer(reused, &buf, true, false)
+            .expect("release");
         bm.checkpoint().expect("checkpoint 3");
         assert_eq!(bm.free_count(), 0, "the index is allocated again");
 
         // undo checkpoint 3: new version non-empty, previous version empty.
         assert!(
-            bm.undo(true).expect("undo must not report a reconciliation failure"),
+            bm.undo(true)
+                .expect("undo must not report a reconciliation failure"),
             "undo should have reverted checkpoint 3"
         );
         assert!(bm.index_provider.is_free(0), "buffer 0 is empty again");
@@ -3333,7 +3512,9 @@ mod tests {
         assert_eq!(bm.allocated_count(), 0);
 
         // redo checkpoint 3: node non-empty, current version empty -> allocate.
-        assert!(bm.redo().expect("redo must not report a reconciliation failure"));
+        assert!(bm
+            .redo()
+            .expect("redo must not report a reconciliation failure"));
         assert_eq!(bm.free_count(), 0);
         assert_eq!(bm.allocated_count(), 1);
 
@@ -3364,7 +3545,9 @@ mod tests {
         assert_eq!(bm.allocated_count(), 1);
 
         // Redo the delete: node empty, current version non-empty -> free.
-        assert!(bm.redo().expect("redo must not report a reconciliation failure"));
+        assert!(bm
+            .redo()
+            .expect("redo must not report a reconciliation failure"));
         assert_eq!(bm.free_count(), 1);
         assert!(bm.index_provider.is_free(0));
         assert_eq!(bm.allocated_count(), 0);
@@ -3468,7 +3651,9 @@ mod tests {
         bm.set_corrupted_state();
         assert!(bm.is_corrupted());
         assert!(!bm.can_save());
-        let err = bm.get_buffer(id).expect_err("corrupted manager must refuse");
+        let err = bm
+            .get_buffer(id)
+            .expect_err("corrupted manager must refuse");
         assert_eq!(err.message(), "Corrupted BufferMgr state");
         assert_eq!(err.kind(), BmErrorKind::Io);
         bm.dispose();
@@ -3482,8 +3667,12 @@ mod tests {
         // An *open* checkpoint plus a locked buffer is what the asserts guard
         // (BufferMgr.java:1195-1196 / 1289-1290 / 1379-1380).
         let (_id1, _locked) = bm.create_buffer().expect("create locked");
-        let err = bm.checkpoint().expect_err("checkpoint with a lock must fail");
-        assert!(err.message().starts_with("Can't checkpoint with locked buffers"));
+        let err = bm
+            .checkpoint()
+            .expect_err("checkpoint with a lock must fail");
+        assert!(err
+            .message()
+            .starts_with("Can't checkpoint with locked buffers"));
         assert_eq!(err.kind(), BmErrorKind::IllegalState);
         let err = bm.undo(true).expect_err("undo with a lock must fail");
         assert!(err.message().starts_with("Can't undo with locked buffers"));
@@ -3521,7 +3710,8 @@ mod tests {
 
         let got = bm.get_buffer(0).expect("get buffer 0");
         assert_eq!(got[0], 0x5a);
-        bm.release_buffer(0, &got, false, false).expect("clean release");
+        bm.release_buffer(0, &got, false, false)
+            .expect("clean release");
 
         let err = bm.get_buffer(1).expect_err("empty buffer must be rejected");
         assert_eq!(err.message(), "Invalid buffer: 1");
@@ -3918,7 +4108,8 @@ mod tests {
         assert!(bm.at_checkpoint());
         assert!(!bm.modified_since_snapshot());
         assert_eq!(bm.get_buffer(0).unwrap(), vec![0x44; 1019]);
-        bm.release_buffer(0, &vec![0x44; 1019], false, false).unwrap();
+        bm.release_buffer(0, &vec![0x44; 1019], false, false)
+            .unwrap();
         bm.dispose();
     }
 
@@ -4080,7 +4271,10 @@ mod tests {
             BmErrorKind::Cancelled,
             "poll 3 must cancel before the second source read"
         );
-        assert_eq!(bm.recovery_cache_writes, 0, "no staged buffer was published");
+        assert_eq!(
+            bm.recovery_cache_writes, 0,
+            "no staged buffer was published"
+        );
         assert_eq!(recovery_observable_state(&bm), before);
         assert!(bm.is_corrupted());
         bm.dispose();
@@ -4224,7 +4418,10 @@ mod tests {
         assert_eq!(bm.nodes[redo_tail].id, TAIL);
 
         bm.set_index_count(2).unwrap();
-        assert_eq!(bm.buffer_table.len(), 2 + INITIAL_BUFFER_TABLE_SIZE as usize);
+        assert_eq!(
+            bm.buffer_table.len(),
+            2 + INITIAL_BUFFER_TABLE_SIZE as usize
+        );
         assert_eq!(bm.redo_count(), 1, "in-range redo must survive");
         assert_eq!(bm.redo_checkpoint_heads, [redo_head]);
         assert_eq!(bm.nodes[redo_head].next_in_checkpoint, Some(in_range_redo));
@@ -4254,7 +4451,10 @@ mod tests {
         assert_eq!(bm.get_buffer(1).unwrap(), vec![0x44; 1019]);
         bm.release_buffer(1, &vec![0x44; 1019], false, false)
             .unwrap();
-        assert!(!bm.redo().unwrap(), "high-ID redo must not re-extend the table");
+        assert!(
+            !bm.redo().unwrap(),
+            "high-ID redo must not re-extend the table"
+        );
         assert_eq!(bm.index_provider.index_count(), 2);
         assert!(bm.get_buffer(2).is_err());
         bm.dispose();
@@ -4701,7 +4901,11 @@ mod tests {
         assert!(!bm.is_corrupted());
         assert_eq!(bm.lock_count(), 1);
         assert!(bm.views.contains_key(&id));
-        assert_eq!(bm.pooled_planes.len(), pooled_before, "no plane to the pool");
+        assert_eq!(
+            bm.pooled_planes.len(),
+            pooled_before,
+            "no plane to the pool"
+        );
 
         let full = vec![0x9c; len];
         bm.unpin_buffer_view(id, Some(&full), true, false)
@@ -4754,7 +4958,8 @@ mod tests {
         // and the ordinary path is unchanged: `getBuffer` drops the pin first and
         // the delete goes through, without corruption.
         let (pinned, buf) = bm.create_buffer().expect("create pinned");
-        bm.release_buffer(pinned, &buf, true, false).expect("release");
+        bm.release_buffer(pinned, &buf, true, false)
+            .expect("release");
         bm.checkpoint().expect("checkpoint");
         bm.set_pin_limit(4).expect("pin limit");
         assert!(bm.pin_buffer_cached(pinned));
@@ -4903,7 +5108,8 @@ mod tests {
             .expect("the deleted page keeps its node");
 
         // Exactly the two steps of the eviction walk in `get_cache_buffer`.
-        bm.unload_cached_node(node).expect("flush to the disk cache");
+        bm.unload_cached_node(node)
+            .expect("flush to the disk cache");
         let evicted = bm.take_from_cache(node).expect("plane leaves the cache");
         bm.return_free_buffer(evicted);
         assert!(bm.nodes[node].buffer.is_none());
@@ -4941,7 +5147,10 @@ mod tests {
         bm.return_free_buffer(pushed_out);
         assert!(bm.nodes[node].buffer.is_none());
         let reloaded = bm.get_buffer(reused).expect("reload from the disk cache");
-        assert_eq!(reloaded[0], 0x3c, "the recycled bytes, not the deleted page");
+        assert_eq!(
+            reloaded[0], 0x3c,
+            "the recycled bytes, not the deleted page"
+        );
         assert_eq!(reloaded.len(), size);
         bm.release_buffer(reused, &reloaded, false, false)
             .expect("clean release");

@@ -155,7 +155,10 @@ pub extern "C" fn gn_addr_map_open(blob: *const u8, len: u32, out_handle: *mut u
                 (index, next)
             }
             None => {
-                guard.push(Slot { gen: 1, store: None });
+                guard.push(Slot {
+                    gen: 1,
+                    store: None,
+                });
                 (guard.len() - 1, 1)
             }
         };
@@ -231,7 +234,13 @@ pub extern "C" fn gn_addr_map_encode(
             return illegal("address map index_op must be 0..3");
         }
         let op = index_op as u8;
-        let desc = AddrDesc { rank, type_, offset, flags, namespace };
+        let desc = AddrDesc {
+            rank,
+            type_,
+            offset,
+            flags,
+            namespace,
+        };
         // This entry point is the relative (`getKey`) path; absolute callers use
         // gn_addr_map_encode_absolute below.
         let result = with_store(handle, |store| store.encode_relative(&desc, false, op));
@@ -281,7 +290,13 @@ pub extern "C" fn gn_addr_map_encode_absolute(
             return illegal("address map index_op must be 0..3");
         }
         let op = index_op as u8;
-        let desc = AddrDesc { rank, type_, offset, flags, namespace };
+        let desc = AddrDesc {
+            rank,
+            type_,
+            offset,
+            flags,
+            namespace,
+        };
         let result = with_store(handle, |store| store.encode_absolute(&desc, op));
         match result {
             Ok(outcome) => {
@@ -318,9 +333,13 @@ pub extern "C" fn gn_addr_map_decode(
     out_flags: *mut u32,
 ) -> i32 {
     ffi_body!({
-        for pointer in [out_offset as *mut u8, out_kind as *mut u8, out_base_index as *mut u8,
-            out_namespace as *mut u8, out_flags as *mut u8]
-        {
+        for pointer in [
+            out_offset as *mut u8,
+            out_kind as *mut u8,
+            out_base_index as *mut u8,
+            out_namespace as *mut u8,
+            out_flags as *mut u8,
+        ] {
             if pointer.is_null() {
                 return illegal("null out pointer");
             }
@@ -390,7 +409,9 @@ pub extern "C" fn gn_addr_map_key_range(
             flags: end_flags,
             namespace: end_namespace,
         };
-        let result = with_store(handle, |store| store.key_ranges(&start, &end, absolute != 0));
+        let result = with_store(handle, |store| {
+            store.key_ranges(&start, &end, absolute != 0)
+        });
         match result {
             Ok(pairs) => {
                 let needed = pairs.len().saturating_mul(2);
@@ -404,7 +425,10 @@ pub extern "C" fn gn_addr_map_key_range(
                 if capacity < needed {
                     // Safety: checked above.
                     unsafe { *out_count = pairs.len() as u32 };
-                    set_err("address map key range buffer too small", GN_E_BUFFER_TOO_SMALL);
+                    set_err(
+                        "address map key range buffer too small",
+                        GN_E_BUFFER_TOO_SMALL,
+                    );
                     return GN_E_BUFFER_TOO_SMALL;
                 }
                 for (index, (min, max)) in pairs.iter().enumerate() {
@@ -507,7 +531,10 @@ mod tests {
     fn open_encode_decode_close() {
         let bytes = blob();
         let mut handle = 0u64;
-        assert_eq!(gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle), GN_OK);
+        assert_eq!(
+            gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle),
+            GN_OK
+        );
         assert_ne!(handle, 0);
         let mut key = 0i64;
         let mut status = -1i32;
@@ -547,16 +574,25 @@ mod tests {
     #[test]
     fn null_and_bad_inputs() {
         let mut handle = 0u64;
-        assert_eq!(gn_addr_map_open(std::ptr::null(), 1, &mut handle), GN_E_ILLEGAL_ARG);
+        assert_eq!(
+            gn_addr_map_open(std::ptr::null(), 1, &mut handle),
+            GN_E_ILLEGAL_ARG
+        );
         let bytes = blob();
-        assert_eq!(gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, std::ptr::null_mut()), GN_E_ILLEGAL_ARG);
+        assert_eq!(
+            gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
     }
 
     #[test]
     fn cross_domain_and_stale_handles_are_rejected() {
         let bytes = blob();
         let mut handle = 0u64;
-        assert_eq!(gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle), GN_OK);
+        assert_eq!(
+            gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle),
+            GN_OK
+        );
         let mut key = 0i64;
         let mut status = -1i32;
         // Same slot/gen bits, family 0x03: a cross-domain token must not hit.
@@ -590,13 +626,29 @@ mod tests {
     fn key_range_capacity_reports_buffer_too_small() {
         let bytes = blob();
         let mut handle = 0u64;
-        assert_eq!(gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle), GN_OK);
+        assert_eq!(
+            gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle),
+            GN_OK
+        );
         let mut count = 0u32;
         // Probe with NULL: OK and reports the pair count.
         assert_eq!(
             gn_addr_map_key_range(
-                handle, 0, TYPE_RAM, 0, 8, 0, 0, TYPE_RAM, 0x10, 8, 0, 0,
-                std::ptr::null_mut(), 0, &mut count
+                handle,
+                0,
+                TYPE_RAM,
+                0,
+                8,
+                0,
+                0,
+                TYPE_RAM,
+                0x10,
+                8,
+                0,
+                0,
+                std::ptr::null_mut(),
+                0,
+                &mut count
             ),
             GN_OK
         );
@@ -604,8 +656,21 @@ mod tests {
         let mut one = [0i64; 1];
         assert_eq!(
             gn_addr_map_key_range(
-                handle, 0, TYPE_RAM, 0, 8, 0, 0, TYPE_RAM, 0x10, 8, 0, 0,
-                one.as_mut_ptr(), 1, &mut count
+                handle,
+                0,
+                TYPE_RAM,
+                0,
+                8,
+                0,
+                0,
+                TYPE_RAM,
+                0x10,
+                8,
+                0,
+                0,
+                one.as_mut_ptr(),
+                1,
+                &mut count
             ),
             GN_E_BUFFER_TOO_SMALL
         );

@@ -775,7 +775,6 @@ fn plan_spans(
     Ok(spans)
 }
 
-
 /// Plan a read: the resolver's spans, with the mapped kinds and the chains
 /// that could not be opened refused, and the file-bytes hit counter bumped.
 fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
@@ -815,10 +814,7 @@ fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>
             block_id, offset, span.len
         )));
     }
-    if let Some(span) = spans
-        .iter()
-        .find(|span| span.kind == SubKind::FileBytes)
-    {
+    if let Some(span) = spans.iter().find(|span| span.kind == SubKind::FileBytes) {
         return Err(not_in_block(&format!(
             "block {} offset {} is a file-bytes segment for {} byte(s); its image \
              names the original chain, but the shell writes that segment to its \
@@ -850,13 +846,11 @@ fn put_spans(bm: u64, spans: &[Span], src: &[u8]) -> Result<(), i32> {
         let piece = &src[position..end];
         let mut reason = String::new();
         let outcome = with_bm(bm, |m| {
-            m.with_chained(span.chain_id, |m, chained| {
-                chained.put(m, offset, piece)
-            })
-            .map_err(|error| {
-                reason = error.message().to_string();
-                GN_MEM_UNAVAILABLE
-            })
+            m.with_chained(span.chain_id, |m, chained| chained.put(m, offset, piece))
+                .map_err(|error| {
+                    reason = error.message().to_string();
+                    GN_MEM_UNAVAILABLE
+                })
         });
         if outcome.is_err() {
             return Err(unavailable(&format!(
@@ -1337,11 +1331,13 @@ pub(crate) fn initialized_segments_snapshot(bm: u64) -> (u64, Vec<GnMemInitSeg>)
     };
     let mut collected: Vec<GnMemInitSeg> = Vec::new();
     for (block_id, image) in &store.images {
-        let (addr, keys) =
-            match (store.block_addr.get(block_id), store.span_keys.get(block_id)) {
-                (Some(addr), Some(keys)) => (addr, keys),
-                _ => continue,
-            };
+        let (addr, keys) = match (
+            store.block_addr.get(block_id),
+            store.span_keys.get(block_id),
+        ) {
+            (Some(addr), Some(keys)) => (addr, keys),
+            _ => continue,
+        };
         for (index, sub) in image.sub_blocks().iter().enumerate() {
             if !matches!(sub.kind, SubKind::Buffer | SubKind::FileBytes) {
                 continue;
@@ -1563,24 +1559,51 @@ mod tests {
     fn initialized_projection_serves_sorted_initialized_spans() {
         let h = fresh_handle();
         // ID1: Buffer(64) + Uninitialized(16) + FileBytes(32).
-        attach_image(h, ID1, &[sub(2, 7, 64, 0), sub(3, -1, 16, 64), sub(4, 11, 32, 80)]);
+        attach_image(
+            h,
+            ID1,
+            &[sub(2, 7, 64, 0), sub(3, -1, 16, 64), sub(4, 11, 32, 80)],
+        );
         // ID2: Buffer(32) whose keys sort before ID1's.
         attach_image(h, ID2, &[sub(2, 8, 32, 0)]);
-        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 3, 0x1000, 0b101) }, 0);
+        assert_eq!(
+            unsafe { gn_mem_set_block_addr(h, ID1, 3, 0x1000, 0b101) },
+            0
+        );
         assert_eq!(unsafe { gn_mem_set_block_addr(h, ID2, 3, 0x800, 0b001) }, 0);
         let keys1 = [
-            GnMemSpanKey { key_lo: 1000, key_hi: 1064 },
-            GnMemSpanKey { key_lo: 1064, key_hi: 1080 },
-            GnMemSpanKey { key_lo: 1080, key_hi: 1112 },
+            GnMemSpanKey {
+                key_lo: 1000,
+                key_hi: 1064,
+            },
+            GnMemSpanKey {
+                key_lo: 1064,
+                key_hi: 1080,
+            },
+            GnMemSpanKey {
+                key_lo: 1080,
+                key_hi: 1112,
+            },
         ];
-        let keys2 = [GnMemSpanKey { key_lo: 500, key_hi: 532 }];
-        assert_eq!(unsafe { gn_mem_set_span_keys(h, ID1, keys1.as_ptr(), 3) }, 0);
-        assert_eq!(unsafe { gn_mem_set_span_keys(h, ID2, keys2.as_ptr(), 1) }, 0);
+        let keys2 = [GnMemSpanKey {
+            key_lo: 500,
+            key_hi: 532,
+        }];
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(h, ID1, keys1.as_ptr(), 3) },
+            0
+        );
+        assert_eq!(
+            unsafe { gn_mem_set_span_keys(h, ID2, keys2.as_ptr(), 1) },
+            0
+        );
 
         // Count-only form.
         let (mut total, mut written) = (0u32, 0u32);
         assert_eq!(
-            unsafe { gn_mem_initialized_iter(h, std::ptr::null_mut(), 0, &mut total, &mut written) },
+            unsafe {
+                gn_mem_initialized_iter(h, std::ptr::null_mut(), 0, &mut total, &mut written)
+            },
             0
         );
         assert_eq!((total, written), (3, 0), "Buffer + FileBytes spans only");
@@ -1597,7 +1620,10 @@ mod tests {
         assert_eq!((out[0].off_lo, out[0].off_hi), (0x800, 0x820));
         assert_eq!((out[0].space_id, out[0].perm), (3, 0b001));
         assert_eq!(out[1].block_id, ID1);
-        assert_eq!((out[1].key_lo, out[1].off_lo, out[1].off_hi), (1000, 0x1000, 0x1040));
+        assert_eq!(
+            (out[1].key_lo, out[1].off_lo, out[1].off_hi),
+            (1000, 0x1000, 0x1040)
+        );
         assert_eq!(out[1].perm, 0b101);
 
         // Full fetch: the third segment is the FileBytes span at block
@@ -1621,7 +1647,9 @@ mod tests {
         let total_of = |h: u64| {
             let (mut total, mut written) = (0u32, 0u32);
             assert_eq!(
-                unsafe { gn_mem_initialized_iter(h, std::ptr::null_mut(), 0, &mut total, &mut written) },
+                unsafe {
+                    gn_mem_initialized_iter(h, std::ptr::null_mut(), 0, &mut total, &mut written)
+                },
                 0
             );
             total
@@ -1637,7 +1665,10 @@ mod tests {
         let after_attach = gen_of(h);
         assert!(after_attach > 0);
         assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 0, 0, 0b010) }, 0);
-        let keys = [GnMemSpanKey { key_lo: 42, key_hi: 106 }];
+        let keys = [GnMemSpanKey {
+            key_lo: 42,
+            key_hi: 106,
+        }];
         assert_eq!(unsafe { gn_mem_set_span_keys(h, ID1, keys.as_ptr(), 1) }, 0);
         assert!(gen_of(h) > after_attach);
         assert_eq!(total_of(h), 1);
@@ -1666,16 +1697,31 @@ mod tests {
             "facts for an unattached block are refused"
         );
         attach_image(h, ID1, &[sub(2, 7, 64, 0)]);
-        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 0, 0, 8) }, GN_MEM_ILLEGAL_ARG);
-        assert_eq!(unsafe { gn_mem_set_block_addr(h, ID1, 0, -1, 1) }, GN_MEM_ILLEGAL_ARG);
-        let empty = [GnMemSpanKey { key_lo: 10, key_hi: 10 }];
+        assert_eq!(
+            unsafe { gn_mem_set_block_addr(h, ID1, 0, 0, 8) },
+            GN_MEM_ILLEGAL_ARG
+        );
+        assert_eq!(
+            unsafe { gn_mem_set_block_addr(h, ID1, 0, -1, 1) },
+            GN_MEM_ILLEGAL_ARG
+        );
+        let empty = [GnMemSpanKey {
+            key_lo: 10,
+            key_hi: 10,
+        }];
         assert_eq!(
             unsafe { gn_mem_set_span_keys(h, ID1, empty.as_ptr(), 1) },
             GN_MEM_ILLEGAL_ARG
         );
         let two = [
-            GnMemSpanKey { key_lo: 0, key_hi: 32 },
-            GnMemSpanKey { key_lo: 32, key_hi: 64 },
+            GnMemSpanKey {
+                key_lo: 0,
+                key_hi: 32,
+            },
+            GnMemSpanKey {
+                key_lo: 32,
+                key_hi: 64,
+            },
         ];
         assert_eq!(
             unsafe { gn_mem_set_span_keys(h, ID1, two.as_ptr(), 2) },
@@ -1712,11 +1758,15 @@ mod tests {
         );
         let (mut total, mut written) = (0u32, 0u32);
         assert_eq!(
-            unsafe { gn_mem_initialized_iter(h, std::ptr::null_mut(), 4, &mut total, &mut written) },
+            unsafe {
+                gn_mem_initialized_iter(h, std::ptr::null_mut(), 4, &mut total, &mut written)
+            },
             GN_MEM_ILLEGAL_ARG
         );
         assert_eq!(
-            unsafe { gn_mem_initialized_iter(u64::MAX, std::ptr::null_mut(), 0, &mut total, &mut written) },
+            unsafe {
+                gn_mem_initialized_iter(u64::MAX, std::ptr::null_mut(), 0, &mut total, &mut written)
+            },
             GN_MEM_BAD_HANDLE
         );
     }
@@ -2456,7 +2506,6 @@ mod tests {
         );
     }
 
-
     /// Only the part of the `FileBytes` span the read actually overlaps is
     /// served and counted: a request covering 4 of its 16 bytes returns those 4
     /// bytes from the layer's chain at `chain_base` and adds 4 to the counter.
@@ -2622,7 +2671,11 @@ mod tests {
             unsafe { gn_mem_get_into(bm, ID1, 64, dst.0.as_mut_ptr(), 4) },
             4
         );
-        assert_eq!(&dst.0[..4], &src[2..], "the high chain holds the second half");
+        assert_eq!(
+            &dst.0[..4],
+            &src[2..],
+            "the high chain holds the second half"
+        );
     }
 
     /// A `FileBytes` sub-block write is refused `-12`: the image names the
@@ -2657,8 +2710,7 @@ mod tests {
             GN_OK
         );
         assert_eq!(
-            &chain,
-            &[0u8; 32],
+            &chain, &[0u8; 32],
             "the refused write stored nothing in the original chain"
         );
     }
@@ -2671,7 +2723,10 @@ mod tests {
         attach_image(bm, ID1, &[sub(3, -1, 16, 0)]);
         let src = [0x5Au8; 4];
         let code = unsafe { gn_mem_put_into(bm, ID1, 0, src.as_ptr(), 4) };
-        assert_eq!(code, -12, "an uninitialized range is not in this block's chains");
+        assert_eq!(
+            code, -12,
+            "an uninitialized range is not in this block's chains"
+        );
         let message = last_error();
         assert!(
             message.contains("uninitialized") && message.contains("structural change"),
@@ -2736,10 +2791,7 @@ mod tests {
             8
         );
         assert_eq!(&dst.0[..8], &[0x11u8; 8], "the refusals stored nothing");
-        assert_eq!(
-            unsafe { gn_mem_put_into(bm, ID1, 0, src.as_ptr(), 8) },
-            8
-        );
+        assert_eq!(unsafe { gn_mem_put_into(bm, ID1, 0, src.as_ptr(), 8) }, 8);
         assert_eq!(
             unsafe { gn_mem_get_into(bm, ID1, 0, dst.0.as_mut_ptr(), 8) },
             8

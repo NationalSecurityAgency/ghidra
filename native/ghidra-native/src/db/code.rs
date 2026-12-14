@@ -266,10 +266,7 @@ pub(crate) fn context_body_len(text: Option<&[u8]>) -> Result<usize, ProjectErro
 }
 
 /// Write the `ContextTable` body; the inverse of [`decode_context`].
-pub(crate) fn encode_context(
-    text: Option<&[u8]>,
-    out: &mut [u8],
-) -> Result<usize, ProjectError> {
+pub(crate) fn encode_context(text: Option<&[u8]>, out: &mut [u8]) -> Result<usize, ProjectError> {
     let need = context_body_len(text)?;
     if out.len() < need {
         return Err(ProjectError::MalformedOut("context.out"));
@@ -1127,9 +1124,7 @@ pub(crate) struct LeafEnumValueFields<'a> {
     pub comment: Option<&'a [u8]>,
 }
 
-pub(crate) fn decode_leaf_enum_value(
-    body: &[u8],
-) -> Result<LeafEnumValueFields<'_>, ProjectError> {
+pub(crate) fn decode_leaf_enum_value(body: &[u8]) -> Result<LeafEnumValueFields<'_>, ProjectError> {
     let mut r = Reader::new(body);
     let name = r.blob("leaf_enum_value.name")?;
     let value = r.i64("leaf_enum_value.value")?;
@@ -1161,7 +1156,8 @@ pub(crate) fn leaf_enum_value_body_len(
     let mut total = 4 + 8 + 8 + 4;
     for blob in [fields.name, fields.comment] {
         if let Some(bytes) = blob {
-            i32::try_from(bytes.len()).map_err(|_| ProjectError::Malformed("leaf_enum_value.len"))?;
+            i32::try_from(bytes.len())
+                .map_err(|_| ProjectError::Malformed("leaf_enum_value.len"))?;
             total += bytes.len();
         }
     }
@@ -1242,9 +1238,7 @@ pub(crate) struct LeafBuiltinBody<'a> {
 
 /// Exact body length of a `Built-in datatypes` row, validating the i32
 /// length prefixes.
-pub(crate) fn leaf_builtin_body_len(
-    fields: &LeafBuiltinBody<'_>,
-) -> Result<usize, ProjectError> {
+pub(crate) fn leaf_builtin_body_len(fields: &LeafBuiltinBody<'_>) -> Result<usize, ProjectError> {
     let mut total = 4 + 4 + 8;
     for blob in [fields.name, fields.class_name] {
         if let Some(bytes) = blob {
@@ -1591,7 +1585,10 @@ mod tests {
             decode_prototype(&b),
             Ok((Some(&[0xDE, 0xAD][..]), 0x1000, true))
         );
-        assert_eq!(decode_prototype(&hex(PROTO_NULL_BODY)), Ok((None, 0, false)));
+        assert_eq!(
+            decode_prototype(&hex(PROTO_NULL_BODY)),
+            Ok((None, 0, false))
+        );
         assert!(decode_prototype(&b[..b.len() - 1]).is_err());
     }
 
@@ -1874,7 +1871,13 @@ mod tests {
         );
         assert_eq!(
             encode_comment(
-                &CommentBody { eol: Some(b"x"), pre: None, post: None, plate: None, repeatable: None },
+                &CommentBody {
+                    eol: Some(b"x"),
+                    pre: None,
+                    post: None,
+                    plate: None,
+                    repeatable: None
+                },
                 &mut [0u8; 1],
             )
             .unwrap_err(),
@@ -2254,7 +2257,10 @@ mod tests {
     #[test]
     fn leaf_builtin_round_trips_three_states() {
         let cases: [(Option<&[u8]>, Option<&[u8]>); 3] = [
-            (Some(b"undefined"), Some(b"ghidra.program.model.data.Undefined")),
+            (
+                Some(b"undefined"),
+                Some(b"ghidra.program.model.data.Undefined"),
+            ),
             (None, None),
             (Some(&[][..]), Some(&[][..])),
         ];

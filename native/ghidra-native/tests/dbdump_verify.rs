@@ -19,7 +19,10 @@ fn fixture() -> Option<PathBuf> {
 }
 
 fn run_raw(args: &[&str]) -> std::process::Output {
-    Command::new(dbdump()).args(args).output().expect("spawn dbdump")
+    Command::new(dbdump())
+        .args(args)
+        .output()
+        .expect("spawn dbdump")
 }
 
 fn run(args: &[&str]) -> (i32, String) {
@@ -38,11 +41,15 @@ fn verify_passes_on_a_matching_oracle_and_fails_after_tampering() {
     assert!(db.is_file(), "missing {}", db.display());
 
     // Progress lines go to stderr; only stdout is a valid oracle.
-    let oracle_text = String::from_utf8_lossy(&run_raw(&[
-        db.to_str().unwrap(),
-        "--digest",
-        "Memory Blocks,Sub Memory Blocks,File Bytes",
-    ]).stdout).into_owned();
+    let oracle_text = String::from_utf8_lossy(
+        &run_raw(&[
+            db.to_str().unwrap(),
+            "--digest",
+            "Memory Blocks,Sub Memory Blocks,File Bytes",
+        ])
+        .stdout,
+    )
+    .into_owned();
 
     let oracle = std::env::temp_dir().join("dbdump-verify-oracle.txt");
     std::fs::write(&oracle, &oracle_text).unwrap();

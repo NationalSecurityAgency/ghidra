@@ -450,6 +450,7 @@ GN_API int32_t gn_table_is_consistent(gn_handle table, const gn_monitor *monitor
 | `GN_E_BAD_HANDLE` | `IllegalStateException("Invalid native table handle")` |
 | `GN_E_INTERNAL` / `GN_E_ABI` | `IllegalStateException(gn_last_error)` |
 | `GN_E_BUFFER_TOO_SMALL` | Java 内部重试，最终失败才抛 `IOException("Native table record exceeds buffer limit")` |
+| `GN_E_SCHEMA_VERSION`（G5/A09，`-11`） | `VersionException(gn_last_error)`；`isUpgradable` 由壳按 `OpenMode` 判定，native 不改写 master 版本列（`docs/programdb/evidence/rust-core/g5/CONTRACT.md`） |
 
 ## 8. 开关与回退
 

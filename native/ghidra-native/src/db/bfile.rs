@@ -286,9 +286,7 @@ impl BufferFile {
     /// Mirrors the package-private `LocalBufferFile.setBufferCount(int)`.
     pub fn set_buffer_count(&mut self, count: i32) -> Result<(), GbfError> {
         if count < 0 {
-            return Err(GbfError::IllegalArg(
-                "Bad buffer count".to_string(),
-            ));
+            return Err(GbfError::IllegalArg("Bad buffer count".to_string()));
         }
         self.buffer_count = count;
         Ok(())
@@ -512,8 +510,8 @@ impl BufferFile {
             let len = f.metadata().map_err(io_err)?.len();
             if len < need {
                 f.set_len(need).map_err(io_err)?;
-        self.mirrored.retain(|off, _| *off < need);
-        self.file_len = need;
+                self.mirrored.retain(|off, _| *off < need);
+                self.file_len = need;
             }
         }
         Ok(())
@@ -599,9 +597,7 @@ impl BufferFile {
         let mut next: Vec<i32> = idx.to_vec();
         for &i in next.iter() {
             if i < 0 {
-                return Err(GbfError::IllegalArg(
-                    "Bad buffer index".to_string(),
-                ));
+                return Err(GbfError::IllegalArg("Bad buffer index".to_string()));
             }
         }
         next.sort_unstable();
@@ -642,10 +638,7 @@ impl BufferFile {
     /// When [`BufferFile::set_param_order`] was supplied, that order wins (names
     /// it does not mention keep insertion order at the end).
     pub fn param_names(&self) -> Vec<String> {
-        self.ordered_params()
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect()
+        self.ordered_params().into_iter().map(|(n, _)| n).collect()
     }
 
     /// Set the order in which parameters are written (`Hashtable.keys()` order).
@@ -708,9 +701,7 @@ impl BufferFile {
             .file
             .as_mut()
             .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
-        f.seek(SeekFrom::Start(offset))
-            .map(|_| ())
-            .map_err(io_err)
+        f.seek(SeekFrom::Start(offset)).map(|_| ()).map_err(io_err)
     }
 
     fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), GbfError> {
@@ -750,7 +741,8 @@ impl BufferFile {
                 .file
                 .as_mut()
                 .ok_or_else(|| GbfError::Io("File is closed".to_string()))?;
-            f.seek(SeekFrom::Current(bytes.len() as i64)).map_err(io_err)?;
+            f.seek(SeekFrom::Current(bytes.len() as i64))
+                .map_err(io_err)?;
             return Ok(());
         }
         {
@@ -890,8 +882,8 @@ impl BufferFile {
             let len = f.metadata().map_err(io_err)?.len();
             if len < need {
                 f.set_len(need).map_err(io_err)?;
-        self.mirrored.retain(|off, _| *off < need);
-        self.file_len = need;
+                self.mirrored.retain(|off, _| *off < need);
+                self.file_len = need;
             }
         }
         for (index, next) in links.iter() {
@@ -1345,7 +1337,10 @@ mod tests {
         f.mirror_dedupe = false;
         let data = payload(0x41, 1019);
         f.put_buffer(0, 7, false, Some(&data)).unwrap();
-        assert!(f.mirrored.is_empty(), "a disabled mirror must not keep signatures");
+        assert!(
+            f.mirrored.is_empty(),
+            "a disabled mirror must not keep signatures"
+        );
 
         // Block 0's data starts after the 1024-byte header block and the
         // 5-byte block prefix. Corrupt it externally: the only way the next
@@ -1366,7 +1361,10 @@ mod tests {
         f.mirror_dedupe = true;
         let data = payload(0x42, 1019);
         f.put_buffer(0, 7, false, Some(&data)).unwrap();
-        assert!(!f.mirrored.is_empty(), "an enabled mirror must record signatures");
+        assert!(
+            !f.mirrored.is_empty(),
+            "an enabled mirror must record signatures"
+        );
 
         // Same payload at the same offset, inside the known file length:
         // skipped, so the externally corrupted bytes survive.
@@ -1377,7 +1375,10 @@ mod tests {
         // A sync attempt is a durability boundary: the cache is emptied, so
         // the next identical put writes again.
         f.sync_data().unwrap();
-        assert!(f.mirrored.is_empty(), "sync_data must clear the mirror cache");
+        assert!(
+            f.mirrored.is_empty(),
+            "sync_data must clear the mirror cache"
+        );
         f.put_buffer(0, 7, false, Some(&data)).unwrap();
         assert_eq!(file_range(&path, 1029, 1019), data);
         f.close().unwrap();
@@ -1390,12 +1391,14 @@ mod tests {
         cleanup(&path);
         let mut f = BufferFile::create(&path, 1019).unwrap();
         f.mirror_dedupe = true;
-        f.put_buffer(0, 7, false, Some(&payload(0x43, 1019))).unwrap();
+        f.put_buffer(0, 7, false, Some(&payload(0x43, 1019)))
+            .unwrap();
 
         // A different payload has a different signature: it must be written,
         // not skipped.
         corrupt_range(&path, 1029, 1019, 0xEE);
-        f.put_buffer(0, 7, false, Some(&payload(0x44, 1019))).unwrap();
+        f.put_buffer(0, 7, false, Some(&payload(0x44, 1019)))
+            .unwrap();
         assert_eq!(file_range(&path, 1029, 1019), payload(0x44, 1019));
 
         // A signature recorded for an offset beyond the known file length
@@ -1415,8 +1418,10 @@ mod tests {
         cleanup(&path);
         let mut f = BufferFile::create(&path, 1019).unwrap();
         f.mirror_dedupe = true;
-        f.put_buffer(0, 7, false, Some(&payload(0x45, 1019))).unwrap();
-        f.put_buffer(1, 8, false, Some(&payload(0x46, 1019))).unwrap();
+        f.put_buffer(0, 7, false, Some(&payload(0x45, 1019)))
+            .unwrap();
+        f.put_buffer(1, 8, false, Some(&payload(0x46, 1019)))
+            .unwrap();
         // Block 1's data offset: (1 + 1) blocks of 1024, plus the 5-byte prefix.
         let block1_data = 2 * 1024 + 5;
         assert!(f.mirrored.contains_key(&block1_data));

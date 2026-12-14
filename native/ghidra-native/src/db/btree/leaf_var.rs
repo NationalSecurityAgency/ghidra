@@ -70,10 +70,7 @@ impl<'a> VarLeaf<'a> {
     }
 
     fn record_offset(&self, index: usize) -> usize {
-        read_i32(
-            &self.node.bytes(),
-            self.entry_offset(index) + KEY_SIZE,
-        ) as usize
+        read_i32(&self.node.bytes(), self.entry_offset(index) + KEY_SIZE) as usize
     }
 
     fn indirect(&self, index: usize) -> bool {
@@ -334,10 +331,7 @@ impl<'a> VarLeaf<'a> {
     pub(crate) fn remove(&mut self, index: usize) -> Result<(), i32> {
         assert!(index < self.key_count());
         if self.indirect(index) {
-            self.retire_chain(read_i32(
-                &self.node.bytes(),
-                self.record_offset(index),
-            ));
+            self.retire_chain(read_i32(&self.node.bytes(), self.record_offset(index)));
         }
         let length = self.record_length(index);
         self.move_records(index + 1, length as i32);
@@ -355,10 +349,7 @@ impl<'a> VarLeaf<'a> {
     pub(crate) fn delete_chains(&self) -> Result<(), i32> {
         for index in 0..self.key_count() {
             if self.indirect(index) {
-                self.retire_chain(read_i32(
-                    &self.node.bytes(),
-                    self.record_offset(index),
-                ));
+                self.retire_chain(read_i32(&self.node.bytes(), self.record_offset(index)));
             }
         }
         Ok(())
@@ -396,9 +387,7 @@ impl<'a> VarLeaf<'a> {
         assert_eq!(right.node.bytes().len(), buffer_length);
         {
             let bytes = self.node.bytes();
-            right
-                .node
-                .write_bytes(right_offset, &bytes[start..end]);
+            right.node.write_bytes(right_offset, &bytes[start..end]);
             right.node.write_bytes(
                 VAR_LEAF_HEADER_SIZE,
                 &bytes[VAR_LEAF_HEADER_SIZE + split * VAR_LEAF_ENTRY_SIZE

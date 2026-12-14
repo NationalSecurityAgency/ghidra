@@ -1,0 +1,10 @@
+﻿# red evidence (G7): FieldLeaf::record() reads the chain id at `offset` instead of `offset + key_length`
+# command: cargo test --offline --test raw_key_ffi fieldkey_update_and_chained_bodies_roundtrip
+# the fix that turns this green is in native/ghidra-native/src/db/btree/fieldnode.rs (var-key indirect branch)
+test fieldkey_update_and_chained_bodies_roundtrip ... FAILED
+thread 'fieldkey_update_and_chained_bodies_roundtrip' (22740) panicked at tests\raw_key_ffi.rs:742:9:
+assertion `left == right` failed: page: Buffer index out of range
+  left: -101
+ right: 0
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.02s
+error: test failed, to rerun pass `--test raw_key_ffi`

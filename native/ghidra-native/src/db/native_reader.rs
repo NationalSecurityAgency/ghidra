@@ -38,7 +38,7 @@ pub const LONG_TYPE: u8 = 3;
 const PARMS_BUFFER_ID: i32 = 0;
 const PAGE_CAP: usize = 256 * 1024;
 /// The master table's own schema (`db/TableRecord.java`, nine fields).
-const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
+pub(crate) const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
 
 /// `Schema.FIELD_EXTENSION_INDICATOR`: in a table's encoded field types it separates the
 /// flat column types from the extension bytes that follow.
@@ -55,7 +55,9 @@ fn last_error() -> String {
     if ptr.is_null() {
         return String::from("(no message)");
     }
-    unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+    unsafe { CStr::from_ptr(ptr) }
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn failed<T>(what: &str, rc: i32) -> Result<T, String> {
@@ -91,7 +93,11 @@ impl TableMeta {
     /// writes these first and then the sparse column indexes after `FIELD_EXTENSION_INDICATOR`,
     /// so the types of sparse columns are here too.
     pub fn column_types(&self) -> &[u8] {
-        match self.field_types.iter().position(|t| *t == FIELD_EXTENSION_INDICATOR) {
+        match self
+            .field_types
+            .iter()
+            .position(|t| *t == FIELD_EXTENSION_INDICATOR)
+        {
             Some(at) => &self.field_types[..at],
             None => self.field_types.as_slice(),
         }
@@ -172,7 +178,11 @@ impl Database {
         if rc != crate::GN_OK {
             return failed("buffer size", rc);
         }
-        let mut database = Database { bmgr, buffer_size: size, master_root: 0 };
+        let mut database = Database {
+            bmgr,
+            buffer_size: size,
+            master_root: 0,
+        };
         database.master_root = database.read_master_root()?;
         Ok(database)
     }
@@ -228,7 +238,10 @@ impl Database {
         };
         let mut out = Vec::new();
         for (_key, body) in self.rows(&master)? {
-            let mut b = Body { bytes: &body, at: 0 };
+            let mut b = Body {
+                bytes: &body,
+                at: 0,
+            };
             let name = b
                 .beer_var()?
                 .map(|raw| String::from_utf8_lossy(raw).into_owned())
@@ -429,7 +442,10 @@ impl Database {
     /// key type hashes the node's key bytes verbatim, which is what an `IndexField` is.
     pub fn digest(&self, meta: &TableMeta) -> Result<TableDigest, String> {
         if !meta.reader_can_open() {
-            return Err(format!("{} cannot be laid out by this reader", meta.label()));
+            return Err(format!(
+                "{} cannot be laid out by this reader",
+                meta.label()
+            ));
         }
         let mut key_fnv = FNV_OFFSET;
         let mut body_fnv = FNV_OFFSET;
@@ -449,7 +465,11 @@ impl Database {
                 body_fnv = hash_body(body_fnv, body, meta)?;
             }
         }
-        Ok(TableDigest { count, key_fnv, body_fnv })
+        Ok(TableDigest {
+            count,
+            key_fnv,
+            body_fnv,
+        })
     }
 }
 
@@ -547,7 +567,10 @@ fn entries(page: &[u8], bytes_out: i32) -> Result<Vec<(i64, &[u8])>, String> {
     let mut out = Vec::new();
     let mut at = 0usize;
     if bytes_out < 0 || bytes_out as usize > page.len() {
-        return Err(format!("page reports {bytes_out} bytes, buffer is {}", page.len()));
+        return Err(format!(
+            "page reports {bytes_out} bytes, buffer is {}",
+            page.len()
+        ));
     }
     let end_of_page = bytes_out as usize;
     while at + 12 <= end_of_page {
@@ -576,7 +599,10 @@ fn entries(page: &[u8], bytes_out: i32) -> Result<Vec<(i64, &[u8])>, String> {
 /// Entries of a raw-key page: repeated `[keyLen:u32be][key][bodyLen:i32be][body]`.
 fn raw_entries(page: &[u8], count: i32, bytes_out: i32) -> Result<Vec<(Vec<u8>, Vec<u8>)>, String> {
     if bytes_out < 0 || bytes_out as usize > page.len() {
-        return Err(format!("raw page reports {bytes_out} bytes, buffer is {}", page.len()));
+        return Err(format!(
+            "raw page reports {bytes_out} bytes, buffer is {}",
+            page.len()
+        ));
     }
     let end_of_page = bytes_out as usize;
     let mut at = 0usize;
@@ -798,9 +824,9 @@ pub fn parse_oracle_digest(text: &str) -> Result<Vec<OracleDigest>, String> {
             continue;
         }
         let at = number + 1;
-        let rest = line.strip_prefix("DIGEST ").ok_or_else(|| {
-            format!("oracle line {at} does not start with 'DIGEST ': {line}")
-        })?;
+        let rest = line
+            .strip_prefix("DIGEST ")
+            .ok_or_else(|| format!("oracle line {at} does not start with 'DIGEST ': {line}"))?;
         if rest.contains("missing=") {
             return Err(format!(
                 "oracle line {at} says the Java side has no such table: {line}"
@@ -1000,7 +1026,10 @@ mod tests {
     #[test]
     fn raw_page_entries_decode_keys_and_bodies() {
         let mut page = Vec::new();
-        for (key, body) in [(vec![0x11u8; 16], Vec::new()), (vec![0x22u8; 9], vec![7u8, 8, 9])] {
+        for (key, body) in [
+            (vec![0x11u8; 16], Vec::new()),
+            (vec![0x22u8; 9], vec![7u8, 8, 9]),
+        ] {
             page.extend_from_slice(&(key.len() as u32).to_be_bytes());
             page.extend_from_slice(&key);
             page.extend_from_slice(&(body.len() as i32).to_be_bytes());
@@ -1026,7 +1055,10 @@ mod tests {
     #[test]
     fn reader_opens_every_supported_key_type() {
         for key_type in [3u8, 4, 0x33, 0x34, 0x36] {
-            assert!(meta("t", key_type, -1).reader_can_open(), "key type {key_type:#04x}");
+            assert!(
+                meta("t", key_type, -1).reader_can_open(),
+                "key type {key_type:#04x}"
+            );
         }
         assert!(!meta("t", 0x99, -1).reader_can_open());
     }

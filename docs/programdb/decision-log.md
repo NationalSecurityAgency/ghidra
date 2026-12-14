@@ -158,6 +158,12 @@
 | DA158 | 翻默认收口：两开关默认 true + 点查 Java BufferMgr 回退缺陷修复，六腿中位 0.0%（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA159 | `LS-5a` 七项待勘定关账：第 1/2 项关账、M1 开工门满足；第 3/4/6 项口径定稿待 M2（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
 | DA160 | `LS-5a` M1 开工（只读投影骨架 + 两键对拍/悬空 oracle）：开关默认关、七测全绿，M2 等第 3/4/6 项（2026-12-13） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) |  |
+| DA171 | T1 目标规格立项：Rust 拥有全部非 UI 语义、Java 保留签名级镜像薄壳（2026-12-14） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 修订 DA70/DA72 的 T1 定义；规格 `design/t1-target-spec.md`；§9 九项未决待裁决 |
+| DA172 | T1 规格 §9.1 三项裁决：proxy 工具链定案、Java 引擎 oracle-only、API 全量生成分批开通（2026-12-14） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 修订契约 §1.3 / §4-D1 / §4-D2；规格 §4.6 / §5.5 / §6.2 / §6.5 / §8 / §9 落字；开关去留与翻默认另立单 |
+| DA173 | T1 补地基规格采纳：存储内核 10 条阻塞收口为 `G1`–`G7`，`Q1`–`Q3` 在途（2026-12-14） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 规格 `design/t1-foundation-spec.md` 采纳；`t1-target-spec.md` §5.1 缺口表订正；契约 §5 `LS-4` 行订正注记；不含各 `LS` 域 61 条阻塞 |
+| DA174 | T1 补地基四项裁决：事件严格逐事件、恢复以 `.grf` 为准、schema 版本对齐 Java、`G3` 取引擎自证（2026-12-14） | [decision-log-da120-152-slices](decision-log-da120-152-slices.md) | 解除 `G6`/`G4`/`G5`/`G3` 阻塞；契约 §10 共同不变量第 2 条加订正注记 |
+
+> **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
 ## 编号空洞与预留
 

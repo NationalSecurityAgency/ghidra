@@ -37,7 +37,9 @@ fn reads_the_memory_rows_of_a_java_written_database() {
 
     // `dump` refuses an empty table: an empty table on both sides would let a broken
     // reader pass silently.
-    let (lines, counts) = db.dump(&names).expect("every memory table is readable without Java");
+    let (lines, counts) = db
+        .dump(&names)
+        .expect("every memory table is readable without Java");
     for (name, count) in &counts {
         eprintln!("{name}: {count} rows");
     }

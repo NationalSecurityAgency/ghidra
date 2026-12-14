@@ -85,7 +85,16 @@ impl FieldIter {
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
-        Self::open_bounded(bm, root, shape, record_length, KeyOrder::unsigned(), None, None, false)
+        Self::open_bounded(
+            bm,
+            root,
+            shape,
+            record_length,
+            KeyOrder::unsigned(),
+            None,
+            None,
+            false,
+        )
     }
 
     /// Descend to the rightmost leaf of `root` for a backward scan, mirroring
@@ -97,7 +106,16 @@ impl FieldIter {
         shape: KeyShape,
         record_length: usize,
     ) -> Result<Self, i32> {
-        Self::open_bounded(bm, root, shape, record_length, KeyOrder::unsigned(), None, None, true)
+        Self::open_bounded(
+            bm,
+            root,
+            shape,
+            record_length,
+            KeyOrder::unsigned(),
+            None,
+            None,
+            true,
+        )
     }
 
     /// Open a scan over the keys `lower`/`upper` admit, landing on the leaf that holds
@@ -131,14 +149,16 @@ impl FieldIter {
                 leaves_visited: 0,
             });
         }
-        let seek = if reverse { upper.as_ref() } else { lower.as_ref() };
+        let seek = if reverse {
+            upper.as_ref()
+        } else {
+            lower.as_ref()
+        };
         let mut id = root;
         let mut landed = None;
         for _ in 0..MAX_DESCENT {
             let image = read_node(&bm, id)?;
-            let node_type = *image
-                .first()
-                .ok_or_else(|| internal("empty node buffer"))?;
+            let node_type = *image.first().ok_or_else(|| internal("empty node buffer"))?;
             match node_family(node_type)? {
                 NodeFamily::Interior => {
                     let node = FieldInterior::new(&image, shape)?;
@@ -246,7 +266,11 @@ impl FieldIter {
                 }
             };
             if let Some((key, body)) = entry {
-                self.index = if self.index == 0 { EXHAUSTED } else { self.index - 1 };
+                self.index = if self.index == 0 {
+                    EXHAUSTED
+                } else {
+                    self.index - 1
+                };
                 match self.backward_verdict(&key) {
                     Verdict::Emit => {
                         self.leaf = Some(image);
@@ -274,7 +298,8 @@ impl FieldIter {
                 return Err(internal("leaf chain exceeds the page limit"));
             }
             let previous_image = read_node(&self.bm, previous)?;
-            let count = FieldLeaf::new(&previous_image, self.shape, self.record_length)?.key_count();
+            let count =
+                FieldLeaf::new(&previous_image, self.shape, self.record_length)?.key_count();
             self.index = if count == 0 { EXHAUSTED } else { count - 1 };
             self.leaf = Some(previous_image);
         }
@@ -504,7 +529,12 @@ mod tests {
         bytes
     }
 
-    fn interior(total: usize, key_size: usize, children: &[i32], separators: &[Vec<u8>]) -> Vec<u8> {
+    fn interior(
+        total: usize,
+        key_size: usize,
+        children: &[i32],
+        separators: &[Vec<u8>],
+    ) -> Vec<u8> {
         let mut bytes = vec![0u8; total];
         bytes[0] = 5;
         put_u32(&mut bytes, 1, children.len() as u32);
@@ -586,8 +616,14 @@ mod tests {
         let rows = collect(&mut iter);
         assert_eq!(rows.len(), 2);
         // Full stored encoding (length prefix included, DA130).
-        assert_eq!(rows[0].0, [0, 0, 0, 5, b'a', b'p', b'p', b'l', b'e'].to_vec());
-        assert_eq!(rows[1].0, [0, 0, 0, 6, b'b', b'a', b'n', b'a', b'n', b'a'].to_vec());
+        assert_eq!(
+            rows[0].0,
+            [0, 0, 0, 5, b'a', b'p', b'p', b'l', b'e'].to_vec()
+        );
+        assert_eq!(
+            rows[1].0,
+            [0, 0, 0, 6, b'b', b'a', b'n', b'a', b'n', b'a'].to_vec()
+        );
     }
 
     #[test]
@@ -610,6 +646,8 @@ mod tests {
         image[13..29].copy_from_slice(&[0x5au8; 16]);
         put_u32(&mut image, 29, 900);
         image[33] = 1;
+        // Fixed-key var-record leaves keep the key in the entry table, so the
+        // record at 900 *is* the body (here: the chain id).
         put_i32(&mut image, 900, chain_id);
         let root = test.install(&image);
 
@@ -698,12 +736,7 @@ mod tests {
         let test = TestBm::open();
         let size = test.node_size;
         let leaf = test.install(&var_key_leaf(&["alpha", "beta"], -1, size));
-        let root = test.install(&interior(
-            size,
-            0,
-            &[leaf],
-            &[vec![0x00; 0]],
-        ));
+        let root = test.install(&interior(size, 0, &[leaf], &[vec![0x00; 0]]));
 
         let mut iter =
             FieldIter::open_reverse(test.bm.clone(), root, KeyShape::Var { pk_len: None }, 0)
@@ -913,11 +946,7 @@ mod tests {
     #[test]
     fn bounded_var_scan_finds_exact_value_rows_in_java_order() {
         let test = TestBm::open();
-        let entries = vec![
-            idx_key("ba", 1000),
-            idx_key("ba", 1001),
-            idx_key("c", 1002),
-        ];
+        let entries = vec![idx_key("ba", 1000), idx_key("ba", 1001), idx_key("c", 1002)];
         // Single-leaf tree: the root is the leaf itself, so the seek lands
         // via start_index's compare (interior floor descent shares the same
         // compare_keys and is covered by the fieldkey unit tests).
@@ -965,5 +994,4 @@ mod tests {
         let keys: Vec<Vec<u8>> = collect(&mut iter).into_iter().map(|(key, _)| key).collect();
         assert_eq!(keys, vec![entries[2].clone()]);
     }
-
 }

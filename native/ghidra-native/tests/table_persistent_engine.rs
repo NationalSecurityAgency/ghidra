@@ -117,7 +117,11 @@ fn default_build_opens_real_empty_table_and_rejects_disposed_bmgr() {
     // Teardown is unconditional: closing a table whose manager is already
     // closed (or disposed, below) succeeds. Anything else would force every
     // caller to track the manager's lifetime just to leave a `finally` block.
-    assert_eq!(gn_table_close(table), GN_OK, "close after the manager closed");
+    assert_eq!(
+        gn_table_close(table),
+        GN_OK,
+        "close after the manager closed"
+    );
 
     assert_eq!(gn_bmgr_dispose(fixture.bmgr), GN_OK);
 
@@ -149,7 +153,6 @@ fn default_build_opens_real_empty_table_and_rejects_disposed_bmgr() {
     assert_eq!(gn_table_close(table), GN_E_BAD_HANDLE);
     assert_eq!(gn_table_dispose(table), GN_OK);
 }
-
 
 #[test]
 fn persistent_open_and_mutations_support_variable_table() {
@@ -448,7 +451,9 @@ fn record_view_handles_inline_variable_records() {
     let fixture = Fixture::open();
     let table = fixture.open_table_fields(-1, &[4u8]);
     for key in 0..64i64 {
-        let body: Vec<u8> = (0..100).map(|at| (key as u8).wrapping_add(at as u8)).collect();
+        let body: Vec<u8> = (0..100)
+            .map(|at| (key as u8).wrapping_add(at as u8))
+            .collect();
         put_record(table, key, &body);
     }
     let session = open_session(table);
@@ -509,10 +514,7 @@ fn views_are_invalidated_by_session_write_table_write_delete_and_close() {
 
     let token = lookup(session, 10, true, true).expect("view").0;
     let mut deleted = 0;
-    assert_eq!(
-        gn_table_delete(table, 11, &mut root, &mut deleted),
-        GN_OK
-    );
+    assert_eq!(gn_table_delete(table, 11, &mut root, &mut deleted), GN_OK);
     assert_eq!(
         gn_session_view(session, token, &mut 0, &mut 0, &mut 0),
         GN_E_ILLEGAL_STATE,
@@ -549,11 +551,7 @@ fn transaction_pins_reach_zero_at_checkpoint_and_on_write() {
     assert_eq!(gn_bmgr_get_lock_count(fixture.bmgr, &mut locks), GN_OK);
     assert!(locks > 0, "a read should pin the pages it touched");
     assert_eq!(
-        ghidra_native::db::ffi_bmgr::gn_bmgr_get_pin_stats(
-            fixture.bmgr,
-            &mut pinned,
-            &mut epoch
-        ),
+        ghidra_native::db::ffi_bmgr::gn_bmgr_get_pin_stats(fixture.bmgr, &mut pinned, &mut epoch),
         GN_OK
     );
     assert!(pinned > 0);

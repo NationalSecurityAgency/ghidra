@@ -185,7 +185,11 @@ fn compare_component(left: &[u8], right: &[u8], signed: bool) -> std::cmp::Order
     match (left.first(), right.first()) {
         (Some(left_first), Some(right_first)) => (left_first ^ 0x80)
             .cmp(&(right_first ^ 0x80))
-            .then_with(|| left.get(1..).unwrap_or(&[]).cmp(right.get(1..).unwrap_or(&[]))),
+            .then_with(|| {
+                left.get(1..)
+                    .unwrap_or(&[])
+                    .cmp(right.get(1..).unwrap_or(&[]))
+            }),
         _ => left.cmp(right),
     }
 }
@@ -324,6 +328,10 @@ mod memory {
         /// Root id this table currently reports, so mutations can move the
         /// stored snapshot when the table becomes empty.
         root: i32,
+        /// High-water mark of the keys ever stored (G1). The flat engine has no
+        /// master record, so the mark lives only in this `TableData` and is lost
+        /// with it - the persistent engine is the one that persists it.
+        max_key: i64,
     }
 
     struct TableSlot {
@@ -488,6 +496,7 @@ mod memory {
             fixed_length,
             bmgr,
             root,
+            max_key: i64::MIN,
         }));
         lock(&TABLES).insert(
             handle,
@@ -514,7 +523,13 @@ mod memory {
         if !check_key_type(key_type)? {
             return Err(crate::GN_E_ILLEGAL_ARG);
         }
-        open_table(bmgr, root_buffer_id, schema_version, field_types, fixed_length)
+        open_table(
+            bmgr,
+            root_buffer_id,
+            schema_version,
+            field_types,
+            fixed_length,
+        )
     }
 
     pub(crate) fn close_table(table: u64) -> Result<(), i32> {
@@ -565,10 +580,7 @@ mod memory {
         Err(illegal("field-key tables need the persistent engine"))
     }
 
-    pub(crate) fn delete_fieldkey_body(
-        _table: u64,
-        _key: &[u8],
-    ) -> Result<(i32, bool), i32> {
+    pub(crate) fn delete_fieldkey_body(_table: u64, _key: &[u8]) -> Result<(i32, bool), i32> {
         Err(illegal("field-key tables need the persistent engine"))
     }
 
@@ -590,9 +602,41 @@ mod memory {
             let old = data.rows.get(&key).cloned();
             observer(old.as_deref())?;
             let inserted = data.rows.insert(key, body.to_vec()).is_none();
+            // G1: a successful put raises the mark, insert or replace alike, and
+            // nothing here ever lowers it (`db/Table.java:1372-1375`).
+            if key > data.max_key {
+                data.max_key = key;
+            }
             refresh_root_snapshot(data);
             Ok((root_of(data), inserted))
         })
+    }
+
+    /// Current high-water mark and the key `getKey()` would hand out (G1).
+    pub(crate) fn key_state(table: u64) -> Result<(i64, i64), i32> {
+        with_table(table, |data| {
+            Ok((data.max_key, next_key_after(data.max_key)))
+        })
+    }
+
+    /// Flat-engine copy of `Table.getKey()` (`db/Table.java:862-869`): a pure
+    /// read, so it reserves nothing.
+    pub(crate) fn alloc_key(table: u64) -> Result<i64, i32> {
+        with_table(table, |data| Ok(next_key_after(data.max_key)))
+    }
+
+    /// There is no master table in the flat engine, so there is no persisted
+    /// mark to load; only the persistent engine can bind one.
+    pub(crate) fn bind_master(_table: u64, _master_root: i32, _table_num: i64) -> Result<(), i32> {
+        Err(illegal("the in-memory engine has no master table to bind"))
+    }
+
+    fn next_key_after(max_key: i64) -> i64 {
+        if max_key == i64::MIN {
+            0
+        } else {
+            max_key.wrapping_add(1)
+        }
     }
 
     /// One bump per write entry, mirroring the production engine's
@@ -623,9 +667,7 @@ mod memory {
     pub(crate) fn table_mod_count(table: u64) -> Result<u64, i32> {
         let tables = lock(&TABLES);
         match tables.get(&table) {
-            Some(slot) if slot.generation == generation(table) => {
-                Ok(slot.kernel_mod_count)
-            }
+            Some(slot) if slot.generation == generation(table) => Ok(slot.kernel_mod_count),
             _ => Err(bad_handle()),
         }
     }
@@ -796,7 +838,11 @@ mod memory {
             return Ok(None);
         }
         with_table(table, |data| {
-            Ok(data.rows.range(min_key..=max_key).next().map(|(key, _)| *key))
+            Ok(data
+                .rows
+                .range(min_key..=max_key)
+                .next()
+                .map(|(key, _)| *key))
         })
     }
 
@@ -881,11 +927,7 @@ mod memory {
                 required: None,
             }
         };
-        let anchor_index = if overflow {
-            0
-        } else {
-            anchor_at as i32
-        };
+        let anchor_index = if overflow { 0 } else { anchor_at as i32 };
         if !overflow {
             if let Ok(state_cell) = cursor_cell(handle) {
                 let mut state = lock(&state_cell);
@@ -1052,10 +1094,7 @@ mod memory {
         Err(super::GN_E_ILLEGAL_STATE)
     }
 
-    pub(crate) fn session_view(
-        session: u64,
-        _view: u64,
-    ) -> Result<Option<(u64, u64, i64)>, i32> {
+    pub(crate) fn session_view(session: u64, _view: u64) -> Result<Option<(u64, u64, i64)>, i32> {
         session_table(session)?;
         Err(super::GN_E_ILLEGAL_STATE)
     }
@@ -1068,6 +1107,26 @@ mod memory {
     pub(crate) fn session_invalidate_views(session: u64) -> Result<(), i32> {
         session_table(session)?;
         Ok(())
+    }
+
+    /// G2 (A10) counterpart of the persistent engine's hook: the flat test
+    /// engine keeps rows outside the page plane (`ROOT_ROWS`), so an undo in
+    /// the manager moves nothing it could follow. Present so `ffi_bmgr` can
+    /// call one name in both builds.
+    pub(crate) fn reset_tables_on_bmgr(_bmgr: u64) {}
+
+    /// G2 (A10): the flat engine has no page generation; cursors anchor on
+    /// constant zero and are never stale.
+    pub(crate) fn table_generation(table: u64) -> Result<u64, i32> {
+        table_cell(table).map(|_| 0)
+    }
+
+    pub(crate) fn cursor_generation(_cursor: u64) -> Result<u64, i32> {
+        Ok(0)
+    }
+
+    pub(crate) fn cursor_is_stale(_cursor: u64) -> Result<bool, i32> {
+        Ok(false)
     }
 }
 
@@ -1121,8 +1180,14 @@ mod tests {
             key.extend(long(primary));
             key
         };
-        assert_eq!(compare_keys(&flag(0, 7), &flag(1, -7), order), Ordering::Less);
-        assert_eq!(compare_keys(&flag(1, -3), &flag(0, 4), order), Ordering::Greater);
+        assert_eq!(
+            compare_keys(&flag(0, 7), &flag(1, -7), order),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_keys(&flag(1, -3), &flag(0, 4), order),
+            Ordering::Greater
+        );
         assert_eq!(
             compare_keys(&flag(1, -7), &flag(1, 0), order),
             Ordering::Less
@@ -1134,7 +1199,10 @@ mod tests {
     fn long_key_orders_signed() {
         let order = KeyOrder::for_key_type(0x03);
         assert_eq!(compare_keys(&long(-1), &long(0), order), Ordering::Less);
-        assert_eq!(compare_keys(&long(i64::MIN), &long(i64::MAX), order), Ordering::Less);
+        assert_eq!(
+            compare_keys(&long(i64::MIN), &long(i64::MAX), order),
+            Ordering::Less
+        );
     }
 
     /// Families without integer components keep plain byte order.

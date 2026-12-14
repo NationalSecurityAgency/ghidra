@@ -4,7 +4,7 @@
 //! next physical index, followed by 8-byte map pairs or 4-byte free entries.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::bfile::BufferFile;
@@ -50,7 +50,13 @@ fn write_i32(data: &mut [u8], offset: usize, value: i32) {
     data[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
 }
 
-/// Rust-owned recovery snapshot. Java continues to own A/B orchestration.
+/// Rust-owned recovery snapshot.
+///
+/// Crash recovery for the A/B pair (`snapshotA.grf` / `snapshotB.grf`) is
+/// orchestrated here as well: [`restore_from_pair`] probes both candidates,
+/// selects one with [`select_snapshot`] and applies it through
+/// [`RecoveryFile::apply_to_bm`]. `changeA.grf` / `changeB.grf` *content* is
+/// still applied by Java; this module only enforces the change-set gate.
 #[derive(Debug)]
 pub struct RecoveryFile {
     file: BufferFile,
@@ -430,7 +436,11 @@ impl RecoveryFile {
         self.check_writable()?;
         self.mark_modified()?;
         self.file.set_param(name, value)?;
-        if !self.parameter_insertion_order.iter().any(|stored| stored == name) {
+        if !self
+            .parameter_insertion_order
+            .iter()
+            .any(|stored| stored == name)
+        {
             self.parameter_insertion_order.push(name.to_string());
         }
         Ok(())
@@ -457,8 +467,12 @@ impl RecoveryFile {
         for (name, value) in internal {
             self.file.set_param(&name, value)?;
         }
-        self.parameter_insertion_order =
-            self.parameter_insertion_order.iter().filter(|name| name.starts_with(PREFIX)).cloned().collect();
+        self.parameter_insertion_order = self
+            .parameter_insertion_order
+            .iter()
+            .filter(|name| name.starts_with(PREFIX))
+            .cloned()
+            .collect();
         Ok(())
     }
 
@@ -750,6 +764,178 @@ impl RecoveryFile {
             }
         }
     }
+}
+
+/// A/B snapshot names beside the source buffer file (`LocalBufferFile`).
+pub(crate) const SNAPSHOT_A: &str = "snapshotA.grf";
+pub(crate) const SNAPSHOT_B: &str = "snapshotB.grf";
+pub(crate) const CHANGE_A: &str = "changeA.grf";
+pub(crate) const CHANGE_B: &str = "changeB.grf";
+
+/// Outcome of comparing the two snapshot candidates, mirroring
+/// `RecoveryMgr.java:270-304` (two valid candidates with equal embedded
+/// timestamps are both abandoned with a warning).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Selection {
+    None,
+    AmbiguousEqualTimestamp,
+    A,
+    B,
+}
+
+/// One probed snapshot candidate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SnapshotCandidate {
+    pub(crate) path: PathBuf,
+    /// False when the file parses but belongs to another source buffer file.
+    pub(crate) valid_for_source: bool,
+    /// Embedded `~RF.Timestamp` (wall-clock milliseconds), never the file mtime.
+    pub(crate) timestamp: i64,
+}
+
+/// Pick the snapshot to recover from. Invalid candidates do not compete:
+/// B wins only when it is strictly newer than A, otherwise A wins; equal
+/// timestamps on two valid candidates are ambiguous.
+pub(crate) fn select_snapshot(
+    a: Option<&SnapshotCandidate>,
+    b: Option<&SnapshotCandidate>,
+) -> Selection {
+    let a = a.filter(|candidate| candidate.valid_for_source);
+    let b = b.filter(|candidate| candidate.valid_for_source);
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            if a.timestamp == b.timestamp {
+                Selection::AmbiguousEqualTimestamp
+            } else if b.timestamp > a.timestamp {
+                Selection::B
+            } else {
+                Selection::A
+            }
+        }
+        (Some(_), None) => Selection::A,
+        (None, Some(_)) => Selection::B,
+        (None, None) => Selection::None,
+    }
+}
+
+/// Probe one snapshot path. Any I/O or parse failure yields `None`, which is
+/// the Rust counterpart of Java swallowing the `IOException` per candidate.
+pub(crate) fn probe_candidate(path: &Path, source_file_id: i64) -> Option<SnapshotCandidate> {
+    let recovery = RecoveryFile::open_read(path).ok()?;
+    Some(SnapshotCandidate {
+        path: path.to_path_buf(),
+        valid_for_source: recovery.is_valid_for(source_file_id),
+        timestamp: recovery.timestamp(),
+    })
+}
+
+/// What [`restore_from_pair`] published.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ApplyReport {
+    /// Pages staged from the selected snapshot (the snapshot's buffer map).
+    pub(crate) pages_applied: usize,
+    /// 0 = A, 1 = B.
+    pub(crate) selected: usize,
+    /// The selected snapshot's embedded timestamp.
+    pub(crate) timestamp: i64,
+    /// Best-effort loser cleanup failure after a successful apply. The apply
+    /// itself already succeeded; the loser file is simply still on disk.
+    pub(crate) cleanup_error: Option<String>,
+}
+
+fn snapshot_name(slot: usize) -> &'static str {
+    if slot == 0 {
+        SNAPSHOT_A
+    } else {
+        SNAPSHOT_B
+    }
+}
+
+fn change_name(slot: usize) -> &'static str {
+    if slot == 0 {
+        CHANGE_A
+    } else {
+        CHANGE_B
+    }
+}
+
+fn remove_best_effort(dir: &Path, name: &str, cleanup_error: &mut Option<String>) {
+    match std::fs::remove_file(dir.join(name)) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            if cleanup_error.is_none() {
+                *cleanup_error = Some(format!("Could not remove {name}: {error}"));
+            }
+        }
+    }
+}
+
+/// Crash-recovery orchestration for the A/B pair: probe both snapshots, select
+/// one, enforce the change-set gate, apply it, then best-effort remove the
+/// loser pair (`RecoveryMgr.java:79-106`).
+///
+/// The selected snapshot (and its change set) is always kept. Selection
+/// failures leave `bm` untouched; all validation and page publication still
+/// happen inside [`RecoveryFile::apply_to_bm`], which poisons `bm` on failure.
+pub(crate) fn restore_from_pair(
+    bm: &mut Bm,
+    dir: &Path,
+    source_file_id: i64,
+    require_change_set: bool,
+    monitor: &dyn Fn() -> bool,
+) -> Result<ApplyReport, BmError> {
+    if monitor() {
+        return Err(BmError::cancelled());
+    }
+    // Design G4 §5: recovery is only legal at a transaction boundary.
+    if bm.txn_depth() != 0 || !bm.at_checkpoint() {
+        return Err(BmError::illegal_state(
+            "Attempted recovery while a transaction is open",
+        ));
+    }
+
+    let a = probe_candidate(&dir.join(SNAPSHOT_A), source_file_id);
+    let b = probe_candidate(&dir.join(SNAPSHOT_B), source_file_id);
+    let selected = select_snapshot(a.as_ref(), b.as_ref());
+    let candidate = match selected {
+        Selection::A => a.as_ref(),
+        Selection::B => b.as_ref(),
+        Selection::AmbiguousEqualTimestamp => {
+            return Err(BmError::illegal_state("Recover files have same timestamp"));
+        }
+        Selection::None => return Err(BmError::io("No valid recovery snapshot")),
+    };
+    let candidate = candidate.expect("a selection of A/B always names a probed candidate");
+    let slot = usize::from(selected == Selection::B);
+
+    if require_change_set && !dir.join(change_name(slot)).exists() {
+        // `RecoveryMgr.java:85`: a required change set that is absent means
+        // "do not recover". Presence is all Java checks; content stays Java's.
+        return Err(BmError::io(format!(
+            "Missing required change set: {}",
+            change_name(slot)
+        )));
+    }
+    if monitor() {
+        return Err(BmError::cancelled());
+    }
+
+    let mut recovery = RecoveryFile::open_read(&candidate.path).map_err(recovery_bm_error)?;
+    let pages_applied = recovery.buffer_indexes().map_err(recovery_bm_error)?.len();
+    recovery.apply_to_bm(bm, monitor)?;
+
+    let mut cleanup_error = None;
+    let loser = 1 - slot;
+    remove_best_effort(dir, snapshot_name(loser), &mut cleanup_error);
+    remove_best_effort(dir, change_name(loser), &mut cleanup_error);
+
+    Ok(ApplyReport {
+        pages_applied,
+        selected: slot,
+        timestamp: candidate.timestamp,
+        cleanup_error,
+    })
 }
 
 fn recovery_bm_error(error: GbfError) -> BmError {
@@ -1057,20 +1243,22 @@ mod tests {
             .unwrap()
             .is_valid_for(0x1122_3344_5566_7788));
         crate::db::bfile::fail_next_sync();
-        let error = RecoveryFile::invalidate_snapshot(
-            &path,
-            0x1122_3344_5566_7788,
-            7,
-            512,
-            Vec::new(),
-        )
-        .expect_err("invalid baseline sync failure must propagate");
+        let error =
+            RecoveryFile::invalidate_snapshot(&path, 0x1122_3344_5566_7788, 7, 512, Vec::new())
+                .expect_err("invalid baseline sync failure must propagate");
         assert_eq!(error, GbfError::io("injected sync failure"));
         let head = header(&path);
         assert_eq!(head.param(VALID_KEY), Some(0));
         assert_eq!(head.param(MAP_KEY), None, "map chain must not be published");
-        assert_eq!(head.param(FREE_KEY), None, "free chain must not be published");
-        assert!(stored_data(&path).is_empty(), "no chain blocks may be written");
+        assert_eq!(
+            head.param(FREE_KEY),
+            None,
+            "free chain must not be published"
+        );
+        assert!(
+            stored_data(&path).is_empty(),
+            "no chain blocks may be written"
+        );
         assert!(
             RecoveryFile::open_read(&path).is_err(),
             "an incomplete invalid baseline must not be selectable"
@@ -1672,5 +1860,62 @@ mod tests {
         );
         assert_eq!(write.user_parameter_names().unwrap_err().message(), CLOSED);
         std::fs::remove_file(path).unwrap();
+    }
+
+    fn candidate(tag: &str, timestamp: i64, valid_for_source: bool) -> SnapshotCandidate {
+        SnapshotCandidate {
+            path: PathBuf::from(tag),
+            valid_for_source,
+            timestamp,
+        }
+    }
+
+    #[test]
+    fn selection_matches_recovery_mgr_rules() {
+        let a = candidate("a", 100, true);
+        let b = candidate("b", 200, true);
+        assert_eq!(select_snapshot(None, None), Selection::None);
+        assert_eq!(select_snapshot(Some(&a), None), Selection::A);
+        assert_eq!(select_snapshot(None, Some(&b)), Selection::B);
+        assert_eq!(select_snapshot(Some(&a), Some(&b)), Selection::B);
+        assert_eq!(select_snapshot(Some(&b), Some(&a)), Selection::A);
+        let same = candidate("b2", 100, true);
+        assert_eq!(
+            select_snapshot(Some(&a), Some(&same)),
+            Selection::AmbiguousEqualTimestamp
+        );
+    }
+
+    #[test]
+    fn selection_ignores_candidates_for_another_source() {
+        let a = candidate("a", 100, false);
+        let b = candidate("b", 200, true);
+        assert_eq!(select_snapshot(Some(&a), None), Selection::None);
+        assert_eq!(select_snapshot(Some(&a), Some(&b)), Selection::B);
+        assert_eq!(
+            select_snapshot(Some(&a), Some(&candidate("b2", 100, false))),
+            Selection::None
+        );
+    }
+
+    #[test]
+    fn probe_reads_embedded_timestamp_and_swallows_failures() {
+        let snapshot_path = snapshot("probe", 1019);
+        let probed =
+            probe_candidate(&snapshot_path, 0x1122_3344_5566_7788).expect("valid snapshot");
+        assert!(probed.valid_for_source);
+        assert_eq!(probed.path, snapshot_path);
+        let read = RecoveryFile::open_read(&snapshot_path).unwrap();
+        assert_eq!(probed.timestamp, read.timestamp());
+        drop(read);
+        let wrong_source = probe_candidate(&snapshot_path, 0x1).expect("file still parses");
+        assert!(!wrong_source.valid_for_source);
+        std::fs::remove_file(&snapshot_path).unwrap();
+        assert!(probe_candidate(&snapshot_path, 0x1122_3344_5566_7788).is_none());
+
+        let junk = path("probe-junk");
+        std::fs::write(&junk, b"junk").unwrap();
+        assert!(probe_candidate(&junk, 0x1122_3344_5566_7788).is_none());
+        std::fs::remove_file(junk).unwrap();
     }
 }

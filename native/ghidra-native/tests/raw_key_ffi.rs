@@ -180,7 +180,8 @@ fn raw_key_table_yields_field_keys_and_rejects_long_entries() {
         gn_table_delete(table, 7, &mut out_root, &mut deleted),
         GN_E_ILLEGAL_ARG
     );
-    let mut stats = unsafe { std::mem::zeroed::<ghidra_native::db::ffi_table::GnTableStatistics>() };
+    let mut stats =
+        unsafe { std::mem::zeroed::<ghidra_native::db::ffi_table::GnTableStatistics>() };
     assert_eq!(
         gn_table_get_statistics(table, &mut stats),
         GN_E_ILLEGAL_ARG,
@@ -471,8 +472,10 @@ fn raw_range_accepts_a_variable_width_key() {
         })
         .collect();
     // Rows come back in full stored encoding (length prefix included, DA130).
-    let expected: Vec<(Vec<u8>, Vec<u8>)> =
-        leaf_keys.iter().map(|key| (key.clone(), Vec::new())).collect();
+    let expected: Vec<(Vec<u8>, Vec<u8>)> = leaf_keys
+        .iter()
+        .map(|key| (key.clone(), Vec::new()))
+        .collect();
     let root = write_node(bm, |size| var_key_leaf(size, &leaf_keys));
     let mut table = 0u64;
     assert_eq!(
@@ -575,7 +578,8 @@ fn fieldkey_put_delete_roundtrip_survives_reopen() {
         assert_eq!(inserted, 1);
         assert!(root >= 0);
     }
-    // Duplicate insert refuses (update-in-place is a later batch).
+    // A same-key put is an update, not an error (G7, Java
+    // `VarKeyRecordNode.putRecord:299-311`): `inserted` reports 0.
     let dup = idx_key("alpha", 1000);
     assert_eq!(
         gn_table_put_fieldkey(
@@ -587,22 +591,35 @@ fn fieldkey_put_delete_roundtrip_survives_reopen() {
             &mut root,
             &mut inserted,
         ),
-        GN_E_ILLEGAL_ARG,
+        GN_OK,
         "{}",
         last_error()
     );
+    assert_eq!(inserted, 0);
     // Delete beta; deleting it again reports not-deleted without error.
     let beta = idx_key("beta", 1001);
     let mut deleted = 0u8;
     assert_eq!(
-        gn_table_delete_fieldkey(table, beta.as_ptr(), beta.len() as i32, &mut root, &mut deleted),
+        gn_table_delete_fieldkey(
+            table,
+            beta.as_ptr(),
+            beta.len() as i32,
+            &mut root,
+            &mut deleted
+        ),
         GN_OK,
         "{}",
         last_error()
     );
     assert_eq!(deleted, 1);
     assert_eq!(
-        gn_table_delete_fieldkey(table, beta.as_ptr(), beta.len() as i32, &mut root, &mut deleted),
+        gn_table_delete_fieldkey(
+            table,
+            beta.as_ptr(),
+            beta.len() as i32,
+            &mut root,
+            &mut deleted
+        ),
         GN_OK,
         "{}",
         last_error()
@@ -664,6 +681,164 @@ fn fieldkey_put_delete_roundtrip_survives_reopen() {
         ]
     );
     assert_eq!(gn_table_iter_close(cursor), GN_OK);
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&saved);
+}
+
+/// G7: a same-key put rewrites the row (inline in place, or delete+reinsert
+/// when the body grows past what the neighbours leave free), and bodies above
+/// Java's inline ceiling move into a chained buffer whose id sits in the leaf
+/// (`VarKeyRecordNode.updateRecord:672-726`). Bodies must survive a shrink back
+/// to inline, a grow again, a delete, and a save/reopen.
+#[test]
+fn fieldkey_update_and_chained_bodies_roundtrip() {
+    use std::ffi::CString;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn idx_key(value: &str, pk: i64) -> Vec<u8> {
+        let mut key = (value.len() as i32).to_be_bytes().to_vec();
+        key.extend_from_slice(value.as_bytes());
+        key.extend_from_slice(&pk.to_be_bytes());
+        key
+    }
+    fn open_file_bmgr(path: &std::path::Path) -> u64 {
+        let path_c = CString::new(path.to_string_lossy().into_owned()).unwrap();
+        let mut bm = 0u64;
+        let rc = gn_bmgr_open(path_c.as_ptr(), 1024, 64 * 1024, 10, &mut bm);
+        assert_eq!(rc, GN_OK, "bmgr open failed: {}", last_error());
+        assert_ne!(bm, 0);
+        bm
+    }
+    fn put(table: u64, key: &[u8], body: &[u8], root: &mut i32) -> u8 {
+        let mut inserted = 0u8;
+        let (ptr, len) = if body.is_empty() {
+            (std::ptr::null(), 0)
+        } else {
+            (body.as_ptr(), body.len() as i32)
+        };
+        assert_eq!(
+            gn_table_put_fieldkey(
+                table,
+                key.as_ptr(),
+                key.len() as i32,
+                ptr,
+                len,
+                root,
+                &mut inserted
+            ),
+            GN_OK,
+            "put {} bytes: {}",
+            body.len(),
+            last_error()
+        );
+        inserted
+    }
+    fn read_row(table: u64, key: &[u8]) -> Option<Vec<u8>> {
+        let (rc, cursor) = open_range(table, key, 1, key, 1, 0);
+        assert_eq!(rc, GN_OK, "open: {}", last_error());
+        let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+        assert_eq!(rc, GN_OK, "page: {}", last_error());
+        let rows = decode_page(&page, entries);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        assert!(rows.len() <= 1);
+        rows.into_iter().next().map(|(_, body)| body)
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "gn_fieldkey_update_{}_{nanos}.gbf",
+        std::process::id()
+    ));
+    ghidra_native::db::bfile::BufferFile::create(&path, 1024)
+        .expect("create temporary .gbf")
+        .close()
+        .expect("close temporary .gbf");
+
+    let bm = open_file_bmgr(&path);
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, -1, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let mut root = -1i32;
+    let key = idx_key("alpha", 1000);
+    // A 1024 byte node with a 17 byte key keeps bodies up to 230 bytes inline
+    // ((1024 - 14) / 4 - 5 - 17), so 200 is inline and 600 is chained.
+    let inline_small: Vec<u8> = (0..200u32).map(|i| i as u8).collect();
+    let inline_tiny: Vec<u8> = (0..50u32).map(|i| i as u8).collect();
+    let chained: Vec<u8> = (0..600u32).map(|i| (i % 251) as u8).collect();
+    let chained_big: Vec<u8> = (0..900u32).map(|i| (i % 253) as u8).collect();
+
+    assert_eq!(put(table, &key, &[], &mut root), 1);
+    assert_eq!(read_row(table, &key), Some(Vec::new()));
+
+    // Shrink/grow inside the inline ceiling: in place, `inserted` is 0.
+    assert_eq!(put(table, &key, &inline_small, &mut root), 0);
+    assert_eq!(read_row(table, &key), Some(inline_small.clone()));
+    assert_eq!(put(table, &key, &inline_tiny, &mut root), 0);
+    assert_eq!(read_row(table, &key), Some(inline_tiny.clone()));
+
+    // Cross the ceiling: the body moves to a chained buffer.
+    assert_eq!(put(table, &key, &chained, &mut root), 0);
+    assert_eq!(read_row(table, &key), Some(chained.clone()));
+    assert_eq!(put(table, &key, &chained_big, &mut root), 0);
+    assert_eq!(read_row(table, &key), Some(chained_big.clone()));
+
+    // Back under the ceiling: the chain is released and the body is inline.
+    assert_eq!(put(table, &key, &inline_tiny, &mut root), 0);
+    assert_eq!(read_row(table, &key), Some(inline_tiny.clone()));
+
+    // A chained row deletes like any other, and a second row keeps the tree
+    // readable across the release.
+    let other = idx_key("beta", 1001);
+    assert_eq!(put(table, &other, &chained_big, &mut root), 1);
+    assert_eq!(read_row(table, &other), Some(chained_big.clone()));
+    let mut deleted = 0u8;
+    assert_eq!(
+        gn_table_delete_fieldkey(
+            table,
+            other.as_ptr(),
+            other.len() as i32,
+            &mut root,
+            &mut deleted
+        ),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(deleted, 1);
+    assert_eq!(read_row(table, &other), None);
+    assert_eq!(read_row(table, &key), Some(inline_tiny.clone()));
+
+    // The chained body is storage, not a side table: save and reopen.
+    assert_eq!(put(table, &key, &chained_big, &mut root), 0);
+    let saved = path.with_extension("saved.gbf");
+    let saved_c = CString::new(saved.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(
+        gn_bmgr_save(bm, saved_c.as_ptr(), std::ptr::null()),
+        GN_OK,
+        "save: {}",
+        last_error()
+    );
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+
+    let bm = open_file_bmgr(&saved);
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(bm, root, 0x34, 0, std::ptr::null(), 0, &mut table),
+        GN_OK,
+        "reopen root={root}: {}",
+        last_error()
+    );
+    assert_eq!(read_row(table, &key), Some(chained_big.clone()));
     assert_eq!(gn_table_close(table), GN_OK);
     assert_eq!(gn_bmgr_close(bm), GN_OK);
     let _ = std::fs::remove_file(&path);
@@ -762,7 +937,10 @@ fn fixedkey_tree_grows_across_splits_and_survives_save_reopen() {
             first_root = root;
         }
     }
-    assert_ne!(root, first_root, "200 inserts must have split the root leaf");
+    assert_ne!(
+        root, first_root,
+        "200 inserts must have split the root leaf"
+    );
     assert_eq!(collect_all(table), expected_all);
 
     let mut deleted = 0u8;
@@ -811,6 +989,297 @@ fn fixedkey_tree_grows_across_splits_and_survives_save_reopen() {
     );
     assert_eq!(collect_all(table), expected_remaining);
     assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&saved);
+}
+
+/// G1: single record-key allocator. The engine owns the per-table high-water
+/// mark ("max key ever used", Java `Table.maximumKey`, `db/Table.java:46`):
+/// `gn_table_bind_master` loads it from the master record's column 7
+/// (`db/TableRecord.java:35,47,77,236-246`), `gn_table_alloc_key` is a pure
+/// read like `Table.getKey()` (`db/Table.java:862-869`), a put raises it only
+/// when the stored key is greater (`:1372-1375`), a delete never lowers it
+/// (`:1484-1531`), and every raise is written back into the same master-record
+/// body, so a save plus a fresh-manager reopen reports the same mark.
+#[test]
+fn key_state_tracks_max_key_and_survives_save_reopen() {
+    use std::ffi::CString;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use ghidra_native::db::ffi_table::{
+        gn_table_alloc_key, gn_table_bind_master, gn_table_key_state, GnKeyState,
+    };
+
+    /// The master table's own nine-column schema (`db/TableRecord.java:39-49`):
+    /// String, Int, Int, Byte, Binary, String, Int, Long, Int.
+    const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
+    /// Table number the master table assigns to the data table (`TableNum`).
+    const TABLE_NUM: i64 = 1;
+
+    /// One master-table record body in Java's storage order, all big-endian:
+    /// name, schema version, root, key type, field types, field names, indexed
+    /// column, max key, record count (`db/TableRecord.java:39-49`).
+    fn master_body(
+        name: &str,
+        root: i32,
+        key_type: u8,
+        field_types: &[u8],
+        field_names: &str,
+        max_key: i64,
+        record_count: i32,
+    ) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(&(name.len() as i32).to_be_bytes());
+        body.extend_from_slice(name.as_bytes());
+        body.extend_from_slice(&0i32.to_be_bytes());
+        body.extend_from_slice(&root.to_be_bytes());
+        body.push(key_type);
+        body.extend_from_slice(&(field_types.len() as i32).to_be_bytes());
+        body.extend_from_slice(field_types);
+        body.extend_from_slice(&(field_names.len() as i32).to_be_bytes());
+        body.extend_from_slice(field_names.as_bytes());
+        body.extend_from_slice(&(-1i32).to_be_bytes());
+        body.extend_from_slice(&max_key.to_be_bytes());
+        body.extend_from_slice(&record_count.to_be_bytes());
+        body
+    }
+
+    /// Column 7 of that layout, decoded independently of the engine.
+    fn max_key_of(body: &[u8]) -> i64 {
+        let sized = |at: usize| -> usize {
+            let len = i32::from_be_bytes(body[at..at + 4].try_into().unwrap());
+            at + 4 + len as usize
+        };
+        let at = sized(0); // name
+        let at = sized(at + 4 + 4 + 1); // version, root, key type; then field types
+        let at = sized(at); // field names
+        let at = at + 4; // indexed column
+        i64::from_be_bytes(body[at..at + 8].try_into().unwrap())
+    }
+
+    fn open_file_bmgr(path: &std::path::Path) -> u64 {
+        let path_c = CString::new(path.to_string_lossy().into_owned()).unwrap();
+        let mut bm = 0u64;
+        let rc = gn_bmgr_open(path_c.as_ptr(), 1024, 64 * 1024, 10, &mut bm);
+        assert_eq!(rc, GN_OK, "bmgr open failed: {}", last_error());
+        assert_ne!(bm, 0);
+        bm
+    }
+    fn key_state(table: u64) -> (i64, i64) {
+        let mut state = GnKeyState::default();
+        assert_eq!(
+            gn_table_key_state(table, &mut state),
+            GN_OK,
+            "{}",
+            last_error()
+        );
+        (state.max_key, state.next_key)
+    }
+    fn put(table: u64, key: i64, body: &[u8], root: &mut i32) -> u8 {
+        let mut inserted = 0u8;
+        assert_eq!(
+            gn_table_put(
+                table,
+                key,
+                body.as_ptr(),
+                body.len() as i32,
+                root,
+                &mut inserted,
+            ),
+            GN_OK,
+            "put {key}: {}",
+            last_error()
+        );
+        inserted
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path =
+        std::env::temp_dir().join(format!("gn_key_state_{}_{nanos}.gbf", std::process::id()));
+    ghidra_native::db::bfile::BufferFile::create(&path, 1024)
+        .expect("create temporary .gbf")
+        .close()
+        .expect("close temporary .gbf");
+
+    let bm = open_file_bmgr(&path);
+
+    // The master table itself: long keys, no fixed record length (the nine
+    // columns include strings). It holds the data table's record at
+    // `TABLE_NUM`, seeded with a mark of 42 -- as a Java-produced database
+    // would carry it after 43 keys had been handed out.
+    let mut master = 0u64;
+    assert_eq!(
+        gn_table_open(
+            bm,
+            -1,
+            3,
+            0,
+            MASTER_FIELDS.as_ptr(),
+            MASTER_FIELDS.len() as i32,
+            &mut master,
+        ),
+        GN_OK,
+        "master open: {}",
+        last_error()
+    );
+    let seeded = master_body("Data", -1, 3, &[2], "Value", 42, 0);
+    let mut master_root = -1i32;
+    assert_eq!(
+        put(master, TABLE_NUM, &seeded, &mut master_root),
+        1,
+        "seed master record"
+    );
+    assert!(master_root >= 0);
+
+    // The data table: long keys, one INT column, so 4-byte bodies.
+    let mut data = 0u64;
+    assert_eq!(
+        gn_table_open(bm, -1, 3, 0, [2u8].as_ptr(), 1, &mut data),
+        GN_OK,
+        "data open: {}",
+        last_error()
+    );
+
+    // Unbound, nothing has been handed out: Java's `Long.MIN_VALUE` mark and a
+    // `getKey()` of 0.
+    assert_eq!(key_state(data), (i64::MIN, 0));
+
+    // Binding reads column 7 of the master record.
+    assert_eq!(
+        gn_table_bind_master(data, master_root, TABLE_NUM),
+        GN_OK,
+        "bind: {}",
+        last_error()
+    );
+    assert_eq!(key_state(data), (42, 43));
+
+    // `getKey()` hands the key out without reserving it: the second call sees
+    // the same state (`db/Table.java:862-869`).
+    let mut next = 0i64;
+    assert_eq!(
+        gn_table_alloc_key(data, &mut next),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(next, 43);
+    assert_eq!(
+        gn_table_alloc_key(data, &mut next),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(next, 43);
+    assert_eq!(key_state(data), (42, 43));
+
+    // A key below the mark leaves it alone (`maximumKey < recKey` is false).
+    let mut data_root = -1i32;
+    assert_eq!(put(data, 7, &7i32.to_be_bytes(), &mut data_root), 1);
+    assert_eq!(key_state(data), (42, 43));
+
+    // A greater key raises it and rewrites the master-record body in place.
+    assert_eq!(put(data, 50, &50i32.to_be_bytes(), &mut data_root), 1);
+    assert_eq!(key_state(data), (50, 51));
+    let mut buf = vec![0u8; 256];
+    let mut len = 0i32;
+    let mut found = 0u8;
+    assert_eq!(
+        gn_table_get(
+            master,
+            TABLE_NUM,
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+            &mut len,
+            &mut found,
+        ),
+        GN_OK,
+        "master get: {}",
+        last_error()
+    );
+    assert_eq!(found, 1);
+    assert_eq!(
+        len as usize,
+        seeded.len(),
+        "the master record body must be rewritten at its original length"
+    );
+    assert_eq!(max_key_of(&buf[..len as usize]), 50);
+
+    // A delete never lowers the mark, and deleting it again changes nothing.
+    let mut deleted = 0u8;
+    assert_eq!(
+        gn_table_delete(data, 50, &mut data_root, &mut deleted),
+        GN_OK,
+        "delete: {}",
+        last_error()
+    );
+    assert_eq!(deleted, 1);
+    assert_eq!(
+        gn_table_delete(data, 50, &mut data_root, &mut deleted),
+        GN_OK,
+        "delete again: {}",
+        last_error()
+    );
+    assert_eq!(deleted, 0);
+    assert_eq!(key_state(data), (50, 51));
+
+    assert_eq!(gn_table_close(data), GN_OK);
+    assert_eq!(gn_table_close(master), GN_OK);
+    let saved = path.with_extension("saved.gbf");
+    let saved_c = CString::new(saved.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(
+        gn_bmgr_save(bm, saved_c.as_ptr(), std::ptr::null()),
+        GN_OK,
+        "save: {}",
+        last_error()
+    );
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+
+    // A fresh manager on the saved file: the mark comes back from the master
+    // record, not from any process state.
+    let bm = open_file_bmgr(&saved);
+    let mut master = 0u64;
+    assert_eq!(
+        gn_table_open(
+            bm,
+            master_root,
+            3,
+            0,
+            MASTER_FIELDS.as_ptr(),
+            MASTER_FIELDS.len() as i32,
+            &mut master,
+        ),
+        GN_OK,
+        "master reopen: {}",
+        last_error()
+    );
+    let mut data = 0u64;
+    assert_eq!(
+        gn_table_open(bm, data_root, 3, 0, [2u8].as_ptr(), 1, &mut data),
+        GN_OK,
+        "data reopen root={data_root}: {}",
+        last_error()
+    );
+    assert_eq!(
+        gn_table_bind_master(data, master_root, TABLE_NUM),
+        GN_OK,
+        "rebind: {}",
+        last_error()
+    );
+    assert_eq!(key_state(data), (50, 51));
+    let mut next = 0i64;
+    assert_eq!(
+        gn_table_alloc_key(data, &mut next),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(next, 51);
+    assert_eq!(gn_table_close(data), GN_OK);
+    assert_eq!(gn_table_close(master), GN_OK);
     assert_eq!(gn_bmgr_close(bm), GN_OK);
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&saved);
@@ -915,7 +1384,10 @@ fn fieldkey_tree_grows_across_splits_and_survives_save_reopen() {
             first_root = root;
         }
     }
-    assert_ne!(root, first_root, "200 inserts must have split the root leaf");
+    assert_ne!(
+        root, first_root,
+        "200 inserts must have split the root leaf"
+    );
     assert_eq!(collect_all(table), expected_all);
 
     // Delete every third row; no leaf empties at this density.

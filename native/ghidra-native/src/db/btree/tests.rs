@@ -223,7 +223,10 @@ fn phase0_lock_count_zero_after_each_engine_operation() {
     assert_eq!(lock_count(&fixture), 0, "after put_body");
     assert!(engine::put_body(table, 2, b"cd").expect("put").1);
 
-    assert_eq!(engine::get_body(table, 1).expect("get"), Some(b"ab".to_vec()));
+    assert_eq!(
+        engine::get_body(table, 1).expect("get"),
+        Some(b"ab".to_vec())
+    );
     assert_eq!(lock_count(&fixture), 0, "after get_body");
 
     assert!(engine::has_key(table, 2).expect("has"));
@@ -238,8 +241,8 @@ fn phase0_lock_count_zero_after_each_engine_operation() {
     let cursor = engine::open_cursor(table, bounds).expect("open cursor");
     assert_eq!(lock_count(&fixture), 0, "after open_cursor");
 
-    let page = engine::next_page(cursor, crate::db::table::Direction::Forward, 4096)
-        .expect("next page");
+    let page =
+        engine::next_page(cursor, crate::db::table::Direction::Forward, 4096).expect("next page");
     assert!(page.count > 0);
     assert_eq!(lock_count(&fixture), 0, "after next_page");
 
@@ -1272,6 +1275,7 @@ mod variable_leaf {
                 bm: Arc::clone(&self.fixture.bm),
                 images: Arc::new(Mutex::new(NodeImageStore::new())),
                 scoped_cache: false,
+                max_key_dirty: false,
                 bmgr: self.fixture.handle,
                 root: self.root,
                 commit_failed: false,
@@ -1281,6 +1285,8 @@ mod variable_leaf {
                 field_types: vec![4],
                 view_epoch: 0,
                 root_image: None,
+                max_key: i64::MIN,
+                master: None,
             }
         }
 
@@ -2294,10 +2300,7 @@ mod node_codec {
         drop(snapshot);
         node.bytes_mut()[101] = 0x22;
         assert_eq!(node.original_snapshot().as_ptr(), snapshot_ptr);
-        assert_eq!(
-            &node.original_snapshot()[..original.len()],
-            &original[..]
-        );
+        assert_eq!(&node.original_snapshot()[..original.len()], &original[..]);
         drop(node);
         cache.abort().unwrap();
 
@@ -2728,7 +2731,10 @@ mod cursor {
     }
 
     fn assert_empty(page: &Page) {
-        assert_eq!((page.bytes.len(), page.count, page.has_more), (0usize, 0i32, false));
+        assert_eq!(
+            (page.bytes.len(), page.count, page.has_more),
+            (0usize, 0i32, false)
+        );
         assert_eq!(page.required, None);
     }
 
@@ -2751,7 +2757,10 @@ mod cursor {
             } else {
                 -1
             };
-            fixture.replace(leaves[index], &fixed_leaf_keys(groups[index], previous, next));
+            fixture.replace(
+                leaves[index],
+                &fixed_leaf_keys(groups[index], previous, next),
+            );
         }
         let root = if leaves.len() == 1 {
             leaves[0]
@@ -2779,7 +2788,11 @@ mod cursor {
         assert_no_pins(&fixture);
 
         let page = engine::next_page(cursor, Direction::Reverse, 4096).unwrap();
-        assert_eq!(keys(&page), vec![-8], "reverse excludes the last returned -4");
+        assert_eq!(
+            keys(&page),
+            vec![-8],
+            "reverse excludes the last returned -4"
+        );
         let page = engine::next_page(cursor, Direction::Forward, 4096).unwrap();
         assert_eq!(
             keys(&page),
@@ -2789,11 +2802,8 @@ mod cursor {
         assert_no_pins(&fixture);
         engine::close_cursor(cursor).unwrap();
 
-        let cursor = engine::open_cursor(
-            table,
-            bounds(i64::MIN, i64::MAX, i64::MAX, true),
-        )
-        .unwrap();
+        let cursor =
+            engine::open_cursor(table, bounds(i64::MIN, i64::MAX, i64::MAX, true)).unwrap();
         let page = engine::next_page(cursor, Direction::Reverse, 4096).unwrap();
         assert_eq!(keys(&page), vec![99, 20, 10, 0, -4, -8]);
         assert_eq!(page.has_more, false);
@@ -2814,30 +2824,45 @@ mod cursor {
             (Direction::Reverse, true, vec![0, -10, i64::MIN]),
             (Direction::Reverse, false, vec![-10, i64::MIN]),
         ] {
-            let cursor = engine::open_cursor(table, bounds(i64::MIN, i64::MAX, 0, inclusive)).unwrap();
+            let cursor =
+                engine::open_cursor(table, bounds(i64::MIN, i64::MAX, 0, inclusive)).unwrap();
             let page = engine::next_page(cursor, direction, 4096).unwrap();
             assert_eq!(keys(&page), expected);
             engine::close_cursor(cursor).unwrap();
         }
 
         let cursor = engine::open_cursor(table, bounds(-10, 10, i64::MIN, true)).unwrap();
-        assert_eq!(keys(&engine::next_page(cursor, Direction::Forward, 4096).unwrap()), vec![-10, 0, 10]);
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 4096).unwrap()),
+            vec![-10, 0, 10]
+        );
         engine::close_cursor(cursor).unwrap();
         let cursor = engine::open_cursor(table, bounds(-10, 10, i64::MAX, true)).unwrap();
-        assert_eq!(keys(&engine::next_page(cursor, Direction::Reverse, 4096).unwrap()), vec![10, 0, -10]);
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Reverse, 4096).unwrap()),
+            vec![10, 0, -10]
+        );
         engine::close_cursor(cursor).unwrap();
 
         let cursor = engine::open_cursor(table, bounds(-10, 10, -20, true)).unwrap();
-        assert_eq!(keys(&engine::next_page(cursor, Direction::Forward, 4096).unwrap()), vec![-10, 0, 10]);
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 4096).unwrap()),
+            vec![-10, 0, 10]
+        );
         engine::close_cursor(cursor).unwrap();
         let cursor = engine::open_cursor(table, bounds(-10, 10, 20, true)).unwrap();
-        assert_eq!(keys(&engine::next_page(cursor, Direction::Reverse, 4096).unwrap()), vec![10, 0, -10]);
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Reverse, 4096).unwrap()),
+            vec![10, 0, -10]
+        );
         engine::close_cursor(cursor).unwrap();
 
-        let cursor = engine::open_cursor(table, bounds(i64::MIN, i64::MAX, i64::MAX, false)).unwrap();
+        let cursor =
+            engine::open_cursor(table, bounds(i64::MIN, i64::MAX, i64::MAX, false)).unwrap();
         assert_empty(&engine::next_page(cursor, Direction::Forward, 4096).unwrap());
         engine::close_cursor(cursor).unwrap();
-        let cursor = engine::open_cursor(table, bounds(i64::MIN, i64::MAX, i64::MIN, false)).unwrap();
+        let cursor =
+            engine::open_cursor(table, bounds(i64::MIN, i64::MAX, i64::MIN, false)).unwrap();
         assert_empty(&engine::next_page(cursor, Direction::Reverse, 4096).unwrap());
         engine::close_cursor(cursor).unwrap();
         let cursor = engine::open_cursor(table, bounds(10, -10, 0, true)).unwrap();
@@ -2855,20 +2880,20 @@ mod cursor {
         let table = fixture.open(root);
 
         let cursor = engine::open_cursor(table, all()).unwrap();
-        for (expected, has_more) in [
-            (vec![1, 2], true),
-            (vec![3, 4], true),
-            (vec![5, 6], false),
-        ] {
+        for (expected, has_more) in [(vec![1, 2], true), (vec![3, 4], true), (vec![5, 6], false)] {
             let page = engine::next_page(cursor, Direction::Forward, 28).unwrap();
             assert_eq!(keys(&page), expected);
-            assert_eq!((page.bytes.len(), page.has_more, page.required), (28, has_more, None));
+            assert_eq!(
+                (page.bytes.len(), page.has_more, page.required),
+                (28, has_more, None)
+            );
             assert_no_pins(&fixture);
         }
         assert_empty(&engine::next_page(cursor, Direction::Forward, 28).unwrap());
         engine::close_cursor(cursor).unwrap();
 
-        let cursor = engine::open_cursor(table, bounds(i64::MIN, i64::MAX, i64::MAX, true)).unwrap();
+        let cursor =
+            engine::open_cursor(table, bounds(i64::MIN, i64::MAX, i64::MAX, true)).unwrap();
         for expected in [vec![6, 5], vec![4, 3], vec![2, 1]] {
             let page = engine::next_page(cursor, Direction::Reverse, 28).unwrap();
             assert_eq!(keys(&page), expected);
@@ -2909,17 +2934,26 @@ mod cursor {
         for _ in 0..2 {
             let page = engine::next_page(cursor, Direction::Forward, 50).unwrap();
             assert!(page.bytes.is_empty());
-            assert_eq!((page.count, page.has_more, page.required), (0, true, Some(112)));
+            assert_eq!(
+                (page.count, page.has_more, page.required),
+                (0, true, Some(112))
+            );
             assert_no_pins(&fixture);
         }
         let probe = engine::next_page(cursor, Direction::Forward, 0).unwrap();
-        assert_eq!((probe.count, probe.has_more, probe.required), (0, true, Some(112)));
+        assert_eq!(
+            (probe.count, probe.has_more, probe.required),
+            (0, true, Some(112))
+        );
 
         let page = engine::next_page(cursor, Direction::Forward, 112).unwrap();
         assert_eq!(decode(&page), vec![(1, vec![0x5a; 100])]);
         assert_eq!((page.bytes.len(), page.has_more), (112, true));
         let probe = engine::next_page(cursor, Direction::Forward, 0).unwrap();
-        assert_eq!((probe.count, probe.has_more, probe.required), (0, true, Some(13)));
+        assert_eq!(
+            (probe.count, probe.has_more, probe.required),
+            (0, true, Some(13))
+        );
         let page = engine::next_page(cursor, Direction::Forward, 13).unwrap();
         assert_eq!(decode(&page), vec![(2, b"z".to_vec())]);
         assert_eq!(page.has_more, false);
@@ -2968,7 +3002,10 @@ mod cursor {
             expected.push((key, body));
         }
         let mut cache = OpJournal::new(Arc::clone(&fixture.bm));
-        assert!(cache.get(root).unwrap().as_interior().is_some(), "fixture must have interior descent");
+        assert!(
+            cache.get(root).unwrap().as_interior().is_some(),
+            "fixture must have interior descent"
+        );
         cache.release_all().unwrap();
         assert_no_pins(&fixture);
 
@@ -2992,7 +3029,8 @@ mod cursor {
         }
         assert_eq!(actual, expected);
 
-        let cursor = engine::open_cursor(reopened, bounds(i64::MIN, i64::MAX, i64::MAX, true)).unwrap();
+        let cursor =
+            engine::open_cursor(reopened, bounds(i64::MIN, i64::MAX, i64::MAX, true)).unwrap();
         let page = engine::next_page(cursor, Direction::Reverse, usize::MAX).unwrap();
         let mut reverse: Vec<_> = decode(&page);
         reverse.reverse();
@@ -3032,25 +3070,37 @@ mod cursor {
         let table = fixture.open(root);
         let first = engine::open_cursor(table, all()).unwrap();
         let second = engine::open_cursor(table, all()).unwrap();
-        assert!(matches!(engine::next_page(first ^ 1, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE));
+        assert!(
+            matches!(engine::next_page(first ^ 1, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE)
+        );
 
         assert_eq!(engine::close_cursor(first), Ok(()));
-        assert!(matches!(engine::next_page(first, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE));
+        assert!(
+            matches!(engine::next_page(first, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE)
+        );
         assert!(matches!(engine::close_cursor(first), Err(code) if code == GN_E_BAD_HANDLE));
 
         assert_eq!(engine::close_table(table), Ok(()));
         assert_eq!(engine::close_table(table), Ok(()));
-        assert!(matches!(engine::next_page(second, Direction::Forward, 4096), Err(code) if code == GN_E_CLOSED));
+        assert!(
+            matches!(engine::next_page(second, Direction::Forward, 4096), Err(code) if code == GN_E_CLOSED)
+        );
         assert_eq!(engine::close_cursor(second), Ok(()));
-        assert!(matches!(engine::next_page(second, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE));
+        assert!(
+            matches!(engine::next_page(second, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE)
+        );
         assert!(matches!(engine::open_cursor(table, all()), Err(code) if code == GN_E_CLOSED));
         assert_eq!(engine::dispose_table(table), Ok(()));
-        assert!(matches!(engine::next_page(second, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE));
+        assert!(
+            matches!(engine::next_page(second, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE)
+        );
 
         let table = fixture.open(root);
         let cursor = engine::open_cursor(table, all()).unwrap();
         assert_eq!(engine::dispose_table(table), Ok(()));
-        assert!(matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE));
+        assert!(
+            matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_BAD_HANDLE)
+        );
         assert!(matches!(engine::close_cursor(cursor), Err(code) if code == GN_E_BAD_HANDLE));
         assert_no_pins(&fixture);
     }
@@ -3063,7 +3113,9 @@ mod cursor {
         let cursor = engine::open_cursor(table, all()).unwrap();
         fixture.replace(root, &[0; 64]);
 
-        assert!(matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_INTERNAL));
+        assert!(
+            matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_INTERNAL)
+        );
         assert_no_pins(&fixture);
         assert_eq!(engine::close_cursor(cursor), Ok(()));
         engine::dispose_table(table).unwrap();
@@ -3117,10 +3169,15 @@ mod cursor {
         let (root, leaves) = fixed_tree(&fixture, &[&[1], &[2]]);
         let table = fixture.open(root);
         let cursor = engine::open_cursor(table, all()).unwrap();
-        assert_eq!(keys(&engine::next_page(cursor, Direction::Forward, 14).unwrap()), vec![1]);
+        assert_eq!(
+            keys(&engine::next_page(cursor, Direction::Forward, 14).unwrap()),
+            vec![1]
+        );
         fixture.replace(leaves[1], &[0; 64]);
 
-        assert!(matches!(engine::next_page(cursor, Direction::Forward, 14), Err(code) if code == GN_E_INTERNAL));
+        assert!(
+            matches!(engine::next_page(cursor, Direction::Forward, 14), Err(code) if code == GN_E_INTERNAL)
+        );
         assert_no_pins(&fixture);
         assert_eq!(engine::close_cursor(cursor), Ok(()));
         engine::dispose_table(table).unwrap();
@@ -3134,14 +3191,20 @@ mod cursor {
         put_i64(&mut root_bytes, INTERIOR_HEADER, i64::MIN);
         put_i32(&mut root_bytes, INTERIOR_HEADER + KEY_SIZE, 0);
         put_i64(&mut root_bytes, INTERIOR_HEADER + INTERIOR_ENTRY, 1);
-        put_i32(&mut root_bytes, INTERIOR_HEADER + INTERIOR_ENTRY + KEY_SIZE, 1);
+        put_i32(
+            &mut root_bytes,
+            INTERIOR_HEADER + INTERIOR_ENTRY + KEY_SIZE,
+            1,
+        );
         let root = fixture.install(&root_bytes);
         let mut cycle = root_bytes.clone();
         put_i32(&mut cycle, INTERIOR_HEADER + KEY_SIZE, root);
         fixture.replace(root, &cycle);
         let table = fixture.open(root);
         let cursor = engine::open_cursor(table, all()).unwrap();
-        assert!(matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_INTERNAL));
+        assert!(
+            matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_INTERNAL)
+        );
         assert_no_pins(&fixture);
         engine::close_cursor(cursor).unwrap();
         engine::dispose_table(table).unwrap();
@@ -3152,7 +3215,9 @@ mod cursor {
         let root = fixture.install(&interior_children(&[(1, left), (2, right)]));
         let table = fixture.open(root);
         let cursor = engine::open_cursor(table, all()).unwrap();
-        assert!(matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_INTERNAL));
+        assert!(
+            matches!(engine::next_page(cursor, Direction::Forward, 4096), Err(code) if code == GN_E_INTERNAL)
+        );
         assert_no_pins(&fixture);
         engine::close_cursor(cursor).unwrap();
         engine::dispose_table(table).unwrap();
@@ -3258,8 +3323,7 @@ mod cursor {
             };
             assert!(engine::set_cursor_hint(cursor, Some(bad)));
 
-            let (page, used) =
-                engine::next_page_observed(cursor, Direction::Forward, 30).unwrap();
+            let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 30).unwrap();
             assert_eq!(keys(&page), vec![3, 4], "case {case}");
             assert!(!used, "case {case} must fall back to the root");
             assert_no_pins(&fixture);
@@ -3302,7 +3366,10 @@ mod cursor {
         let cursor = engine::open_cursor(table, all()).unwrap();
 
         let (page, used) = engine::next_page_observed(cursor, Direction::Forward, 50).unwrap();
-        assert_eq!((page.count, page.has_more, page.required), (0, true, Some(112)));
+        assert_eq!(
+            (page.count, page.has_more, page.required),
+            (0, true, Some(112))
+        );
         assert!(!used);
         assert_eq!(
             engine::cursor_hint(cursor),
@@ -3388,7 +3455,11 @@ mod cursor {
         assert!(used);
         assert_eq!(engine::cursor_hint(cursor), None, "the chain ended");
         assert_empty(&engine::next_page(cursor, Direction::Forward, 30).unwrap());
-        assert_eq!(engine::cursor_hint(cursor), None, "exhaustion clears the hint");
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            None,
+            "exhaustion clears the hint"
+        );
         engine::close_cursor(cursor).unwrap();
         assert_eq!(engine::cursor_hint(cursor), None);
         engine::dispose_table(table).unwrap();
@@ -3408,7 +3479,11 @@ mod cursor {
             engine::next_page(cursor, Direction::Forward, 30),
             Err(code) if code == GN_E_INTERNAL
         ));
-        assert_eq!(engine::cursor_hint(cursor), None, "an error clears the hint");
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            None,
+            "an error clears the hint"
+        );
         assert_no_pins(&fixture);
         engine::close_cursor(cursor).unwrap();
         engine::dispose_table(table).unwrap();
@@ -3427,7 +3502,11 @@ mod cursor {
             engine::next_page(cursor, Direction::Forward, 30),
             Err(code) if code == GN_E_CLOSED
         ));
-        assert_eq!(engine::cursor_hint(cursor), None, "table close clears the hint");
+        assert_eq!(
+            engine::cursor_hint(cursor),
+            None,
+            "table close clears the hint"
+        );
         engine::close_cursor(cursor).unwrap();
         engine::dispose_table(table).unwrap();
         assert_no_pins(&fixture);
@@ -3737,10 +3816,7 @@ mod statistics {
         tree.replace(tree.leaves[0], &first);
         tree.assert_consistent(false);
 
-        tree.replace(
-            tree.leaves[0],
-            &fixed_leaf_keys(&[1], -1, tree.leaves[1]),
-        );
+        tree.replace(tree.leaves[0], &fixed_leaf_keys(&[1], -1, tree.leaves[1]));
         let mut middle = tree.raw(tree.leaves[1]);
         put_i32(&mut middle, 5, -1);
         tree.replace(tree.leaves[1], &middle);
@@ -3997,11 +4073,8 @@ mod root_split_new_minimum {
         // 0, the rest one record each, so the interior root is exactly full.
         fn fixed() -> Self {
             let fixture = large_fixture();
-            let mut leaves = vec![fixture.install(&fixed_leaf_keys(
-                &(0..100).collect::<Vec<_>>(),
-                -1,
-                -1,
-            ))];
+            let mut leaves =
+                vec![fixture.install(&fixed_leaf_keys(&(0..100).collect::<Vec<_>>(), -1, -1))];
             for offset in 0..INTERIOR_CAPACITY - 1 {
                 leaves.push(fixture.install(&fixed_leaf_keys(&[100 + offset as i64], -1, -1)));
             }
@@ -4091,17 +4164,15 @@ mod root_split_new_minimum {
         fn root_entries(&self) -> Vec<(i64, i32)> {
             let bytes = self.raw(self.root);
             assert_eq!(bytes[TYPE_OFFSET], 0, "root must be interior");
-            let count = i32::from_be_bytes(
-                bytes[COUNT_OFFSET..COUNT_OFFSET + 4].try_into().unwrap(),
-            ) as usize;
+            let count =
+                i32::from_be_bytes(bytes[COUNT_OFFSET..COUNT_OFFSET + 4].try_into().unwrap())
+                    as usize;
             (0..count)
                 .map(|index| {
                     let offset = INTERIOR_HEADER + index * INTERIOR_ENTRY;
                     (
                         i64::from_be_bytes(bytes[offset..offset + 8].try_into().unwrap()),
-                        i32::from_be_bytes(
-                            bytes[offset + 8..offset + 12].try_into().unwrap(),
-                        ),
+                        i32::from_be_bytes(bytes[offset + 8..offset + 12].try_into().unwrap()),
                     )
                 })
                 .collect()
@@ -4164,14 +4235,8 @@ mod root_split_new_minimum {
         );
         assert_eq!(engine::is_consistent(tree.table), Ok(true));
         assert_eq!(engine::get_body(tree.table, -1), Ok(Some(b"n".to_vec())));
-        assert_eq!(
-            engine::get_body(tree.table, 0),
-            Ok(Some(vec![0x6b; 238]))
-        );
-        assert_eq!(
-            engine::get_body(tree.table, 87),
-            Ok(Some(vec![0x6d]))
-        );
+        assert_eq!(engine::get_body(tree.table, 0), Ok(Some(vec![0x6b; 238])));
+        assert_eq!(engine::get_body(tree.table, 87), Ok(Some(vec![0x6d])));
         tree.check_no_pins();
 
         tree.delete(-1);
@@ -4214,6 +4279,7 @@ mod p1_image_store {
             bm: Arc::clone(&fixture.bm),
             images: Arc::new(Mutex::new(NodeImageStore::new())),
             scoped_cache: false,
+            max_key_dirty: false,
             bmgr: fixture.handle,
             root,
             commit_failed: false,
@@ -4223,6 +4289,8 @@ mod p1_image_store {
             field_types: vec![4],
             view_epoch: 0,
             root_image: None,
+            max_key: i64::MIN,
+            master: None,
         }
     }
 
@@ -4330,7 +4398,9 @@ mod p1_image_store {
         // BufferMgr mutation, i.e. a writer it cannot see.
         engine::with_node_cache(&mut engine, true, |_cache| {
             let mut bm = fixture.bm.lock().unwrap();
-            let (id, plane) = bm.create_buffer().unwrap_or_else(|e| panic!("{}", e.message()));
+            let (id, plane) = bm
+                .create_buffer()
+                .unwrap_or_else(|e| panic!("{}", e.message()));
             bm.release_buffer(id, &plane, true, false)
                 .unwrap_or_else(|e| panic!("{}", e.message()));
             Ok(())
@@ -4389,7 +4459,10 @@ mod p1_image_store {
         let after_first = fixture.bm.lock().unwrap().page_version(first);
         let after_second = fixture.bm.lock().unwrap().page_version(second);
         assert_ne!(after_first, before_first, "the written page is re-stamped");
-        assert_eq!(after_second, before_second, "an unrelated page keeps its stamp");
+        assert_eq!(
+            after_second, before_second,
+            "an unrelated page keeps its stamp"
+        );
     }
 
     #[test]
@@ -4405,7 +4478,9 @@ mod p1_image_store {
         // BufferMgr writer) must not drop this tree's images.
         engine::with_node_cache(&mut engine, true, |_cache| {
             let mut bm = fixture.bm.lock().unwrap();
-            let (id, plane) = bm.create_buffer().unwrap_or_else(|e| panic!("{}", e.message()));
+            let (id, plane) = bm
+                .create_buffer()
+                .unwrap_or_else(|e| panic!("{}", e.message()));
             bm.release_buffer(id, &plane, true, false)
                 .unwrap_or_else(|e| panic!("{}", e.message()));
             Ok(())
@@ -4457,7 +4532,10 @@ mod p1_image_store {
         .expect("write second");
 
         let mut store = engine.images.lock().unwrap();
-        assert!(store.get(first).is_some(), "an untouched image survives the commit");
+        assert!(
+            store.get(first).is_some(),
+            "an untouched image survives the commit"
+        );
         assert!(store.get(second).is_none(), "a touched image is evicted");
     }
 
@@ -4473,7 +4551,10 @@ mod p1_image_store {
         assert!(store.get(0).is_some());
         store.insert(3, Arc::new(vec![0u8; 100]));
         assert_eq!(store.len(), 3, "the byte budget keeps three images");
-        assert!(store.get(1).is_none(), "the least recently used id is evicted");
+        assert!(
+            store.get(1).is_none(),
+            "the least recently used id is evicted"
+        );
 
         assert!(store.remove(0));
         assert_eq!(store.used_bytes(), 200);
@@ -4508,7 +4589,10 @@ mod p1_image_store {
         // copy of that plane.
         let mut cache = OpJournal::with_store(Arc::clone(&fixture.bm), Arc::clone(&store), false);
         let node = cache.get(root).unwrap();
-        assert!(node.owns_bytes(), "a write operation borrowed the shared image");
+        assert!(
+            node.owns_bytes(),
+            "a write operation borrowed the shared image"
+        );
         assert!(!node.has_original_snapshot());
         assert_eq!(&node.buffer()[..original.len()], &original[..]);
         node.bytes_mut()[100] = 0x11;
@@ -4516,13 +4600,20 @@ mod p1_image_store {
         let working_ptr = node.buffer().as_ptr();
         assert_ne!(working_ptr, image.as_ptr());
         node.bytes_mut()[101] = 0x22;
-        assert_eq!(node.buffer().as_ptr(), working_ptr, "second write copied again");
-        assert_eq!(&node.buffer()[..original.len()], &{
-            let mut mutated = original.clone();
-            mutated[100] = 0x11;
-            mutated[101] = 0x22;
-            mutated
-        }[..]);
+        assert_eq!(
+            node.buffer().as_ptr(),
+            working_ptr,
+            "second write copied again"
+        );
+        assert_eq!(
+            &node.buffer()[..original.len()],
+            &{
+                let mut mutated = original.clone();
+                mutated[100] = 0x11;
+                mutated[101] = 0x22;
+                mutated
+            }[..]
+        );
         assert_eq!(&node.original_snapshot()[..original.len()], &original[..]);
         node.write(&mut cache, true).unwrap();
         drop(node);
@@ -4556,8 +4647,15 @@ mod p1_image_store {
 
         let mut cache = OpJournal::with_store(Arc::clone(&fixture.bm), Arc::clone(&store), true);
         let node = cache.get(root).unwrap();
-        let image = store.lock().unwrap().get(root).expect("the miss imaged the leaf");
-        assert!(node.borrows_image(&image), "the read copied the fresh image");
+        let image = store
+            .lock()
+            .unwrap()
+            .get(root)
+            .expect("the miss imaged the leaf");
+        assert!(
+            node.borrows_image(&image),
+            "the read copied the fresh image"
+        );
         assert_eq!(node.buffer().as_ptr(), image.as_ptr());
         drop(node);
         cache.release_all().unwrap();
@@ -4571,14 +4669,26 @@ mod p1_image_store {
         let mut h1 = 0u64;
         let mut h2 = 0u64;
         assert_eq!(
-            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h1),
+            ffi_bmgr::gn_bmgr_open(
+                c_path.as_ptr(),
+                P1_BUFFER_SIZE as i32,
+                64 * 1024,
+                10,
+                &mut h1
+            ),
             crate::GN_OK
         );
         let bm1 = ffi_bmgr::lookup_cell(h1).expect("manager 1");
         assert!(!bm1.lock().unwrap().is_shared());
 
         assert_eq!(
-            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h2),
+            ffi_bmgr::gn_bmgr_open(
+                c_path.as_ptr(),
+                P1_BUFFER_SIZE as i32,
+                64 * 1024,
+                10,
+                &mut h2
+            ),
             crate::GN_OK
         );
         let bm2 = ffi_bmgr::lookup_cell(h2).expect("manager 2");
@@ -4597,6 +4707,7 @@ mod p1_image_store {
             bm: Arc::clone(&bm1),
             images: Arc::new(Mutex::new(NodeImageStore::new())),
             scoped_cache: false,
+            max_key_dirty: false,
             bmgr: h1,
             root,
             commit_failed: false,
@@ -4606,15 +4717,24 @@ mod p1_image_store {
             field_types: vec![4],
             view_epoch: 0,
             root_image: None,
+            max_key: i64::MIN,
+            master: None,
         };
 
         assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
-        assert_eq!(store_len(&engine), 0, "a shared manager never images a page");
+        assert_eq!(
+            store_len(&engine),
+            0,
+            "a shared manager never images a page"
+        );
         assert_eq!(bm1.lock().unwrap().lock_count(), 0);
 
         drop(bm2);
         assert_eq!(ffi_bmgr::gn_bmgr_dispose(h2), crate::GN_OK);
-        assert!(!bm1.lock().unwrap().is_shared(), "the last drop clears the count");
+        assert!(
+            !bm1.lock().unwrap().is_shared(),
+            "the last drop clears the count"
+        );
 
         assert_eq!(read_value(&mut engine, 7), b"ab".to_vec());
         assert_eq!(store_len(&engine), 1, "a single manager images again");
@@ -4636,7 +4756,13 @@ mod p1_image_store {
         let c_path = CString::new(path.to_str().expect("path")).expect("cstring");
         let mut h1 = 0u64;
         assert_eq!(
-            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h1),
+            ffi_bmgr::gn_bmgr_open(
+                c_path.as_ptr(),
+                P1_BUFFER_SIZE as i32,
+                64 * 1024,
+                10,
+                &mut h1
+            ),
             crate::GN_OK
         );
         let bm1 = ffi_bmgr::lookup_cell(h1).expect("manager 1");
@@ -4657,7 +4783,13 @@ mod p1_image_store {
 
         let mut h2 = 0u64;
         assert_eq!(
-            ffi_bmgr::gn_bmgr_open(c_path.as_ptr(), P1_BUFFER_SIZE as i32, 64 * 1024, 10, &mut h2),
+            ffi_bmgr::gn_bmgr_open(
+                c_path.as_ptr(),
+                P1_BUFFER_SIZE as i32,
+                64 * 1024,
+                10,
+                &mut h2
+            ),
             crate::GN_OK
         );
         let bm2 = ffi_bmgr::lookup_cell(h2).expect("manager 2");
@@ -4683,6 +4815,7 @@ mod p5_window_read {
             bm: Arc::clone(&fixture.bm),
             images: Arc::new(Mutex::new(NodeImageStore::new())),
             scoped_cache: false,
+            max_key_dirty: false,
             bmgr: fixture.handle,
             root,
             commit_failed: false,
@@ -4692,6 +4825,8 @@ mod p5_window_read {
             field_types: vec![3, 0],
             view_epoch: 0,
             root_image: None,
+            max_key: i64::MIN,
+            master: None,
         }
     }
 
@@ -4750,10 +4885,20 @@ mod p5_window_read {
         let root = single_leaf(&fixture, &keys);
         let mut engine = standalone_engine(&fixture, root);
 
-        let (count_one, touched_one) =
-            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 1);
-        let (count_64, touched_64) =
-            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 64);
+        let (count_one, touched_one) = read_window(
+            &mut engine,
+            root,
+            0,
+            crate::db::table::Direction::Forward,
+            1,
+        );
+        let (count_64, touched_64) = read_window(
+            &mut engine,
+            root,
+            0,
+            crate::db::table::Direction::Forward,
+            64,
+        );
         assert_eq!(count_one, 1);
         assert_eq!(count_64, 64);
         assert_eq!(touched_one, 1, "one leaf, one get");
@@ -4769,10 +4914,20 @@ mod p5_window_read {
         let root = two_leaves(&fixture);
         let mut engine = standalone_engine(&fixture, root);
 
-        let (count_small, touched_small) =
-            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 8);
-        let (count_large, touched_large) =
-            read_window(&mut engine, root, 0, crate::db::table::Direction::Forward, 64);
+        let (count_small, touched_small) = read_window(
+            &mut engine,
+            root,
+            0,
+            crate::db::table::Direction::Forward,
+            8,
+        );
+        let (count_large, touched_large) = read_window(
+            &mut engine,
+            root,
+            0,
+            crate::db::table::Direction::Forward,
+            64,
+        );
         assert_eq!(count_small, 8);
         assert_eq!(count_large, 64);
         assert_eq!(touched_small, 2, "root + first leaf");
@@ -4789,8 +4944,13 @@ mod p5_window_read {
         let root = two_leaves(&fixture);
         let mut engine = standalone_engine(&fixture, root);
 
-        let (count, touched) =
-            read_window(&mut engine, root, 79, crate::db::table::Direction::Reverse, 64);
+        let (count, touched) = read_window(
+            &mut engine,
+            root,
+            79,
+            crate::db::table::Direction::Reverse,
+            64,
+        );
         assert_eq!(count, 64);
         assert_eq!(touched, 3, "root + last leaf + previous leaf");
     }
@@ -4816,26 +4976,24 @@ mod p5_window_read {
             assert!(engine::put_body(table, key, &body_for(key)).expect("put").1);
         }
 
-        let one = engine::read_at(table, bounds(), crate::db::table::Direction::Forward, 4096, 1)
-            .expect("one-shot read");
+        let one = engine::read_at(
+            table,
+            bounds(),
+            crate::db::table::Direction::Forward,
+            4096,
+            1,
+        )
+        .expect("one-shot read");
         assert_eq!(one.count, 1);
         assert_eq!(page_keys(&one), vec![0]);
 
         let cursor = engine::open_cursor(table, bounds()).expect("cursor");
-        let first = engine::next_page_limited(
-            cursor,
-            crate::db::table::Direction::Forward,
-            4096,
-            64,
-        )
-        .expect("first window");
-        let second = engine::next_page_limited(
-            cursor,
-            crate::db::table::Direction::Forward,
-            4096,
-            64,
-        )
-        .expect("second window");
+        let first =
+            engine::next_page_limited(cursor, crate::db::table::Direction::Forward, 4096, 64)
+                .expect("first window");
+        let second =
+            engine::next_page_limited(cursor, crate::db::table::Direction::Forward, 4096, 64)
+                .expect("second window");
         engine::close_cursor(cursor).expect("close");
 
         let first_keys = page_keys(&first);

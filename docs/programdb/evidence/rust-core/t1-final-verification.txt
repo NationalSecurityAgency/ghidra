@@ -1,0 +1,54 @@
+﻿# T1 地基 G1-G7 final verification  2026-12-14T21:05:10.1654133+09:00
+# host: Windows pwsh, repo D:\prog\github\ghidra
+## cargo test --offline
+     Running unittests src\lib.rs (target\debug\build\ghidra_native/17d106901267c665\out\ghidra_native-17d106901267c665.exe)
+test result: ok. 615 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.17s
+     Running unittests src\dbdump.rs (target\debug\build\ghidra_native/b5ad2e8962384f2b\out\dbdump-b5ad2e8962384f2b.exe)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\abi_declarations.rs (target\debug\build\ghidra_native/c22b188b934ee7be\out\abi_declarations-c22b188b934ee7be.exe)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests\code_row_codec.rs (target\debug\build\ghidra_native/2befbe6a8de33b34\out\code_row_codec-2befbe6a8de33b34.exe)
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\dbdump_verify.rs (target\debug\build\ghidra_native/9ab9ead3d43ef8ee\out\dbdump_verify-9ab9ead3d43ef8ee.exe)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\events_ffi.rs (target\debug\build\ghidra_native/d5aeeb9aa72ab2d2\out\events_ffi-d5aeeb9aa72ab2d2.exe)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests\key_reuse_ffi.rs (target\debug\build\ghidra_native/f0b4772a48694010\out\key_reuse_ffi-f0b4772a48694010.exe)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\mem_rows_no_jvm.rs (target\debug\build\ghidra_native/5606e4f1d073ee9b\out\mem_rows_no_jvm-5606e4f1d073ee9b.exe)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\oracle_verify.rs (target\debug\build\ghidra_native/9ed65331578102cd\out\oracle_verify-9ed65331578102cd.exe)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\raw_key_ffi.rs (target\debug\build\ghidra_native/fc5cadf04f44f389\out\raw_key_ffi-fc5cadf04f44f389.exe)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests\recovery_restore_ffi.rs (target\debug\build\ghidra_native/b283dc58629cea2a\out\recovery_restore_ffi-b283dc58629cea2a.exe)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests\schema_version_ffi.rs (target\debug\build\ghidra_native/000bd37ce11502d3\out\schema_version_ffi-000bd37ce11502d3.exe)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests\table_persistent_engine.rs (target\debug\build\ghidra_native/7a8f21b60899a55f\out\table_persistent_engine-7a8f21b60899a55f.exe)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests\table_persistent_smoke.rs (target\debug\build\ghidra_native/a5711623060050d2\out\table_persistent_smoke-a5711623060050d2.exe)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests\txn_ffi.rs (target\debug\build\ghidra_native/5b2c247ae220e969\out\txn_ffi-5b2c247ae220e969.exe)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+## cargo fmt -- --check  (exit=0)
+(clean)
+## check-header-exports.ps1
+declarations=272 exports=272
+RESULT PASS: every export is declared and every declaration is exported
+## verify-nojvm-read.ps1  (exit=0)
+db: D:\prog\github\ghidra\build\l2-baseline\run-20261214-004328-7636\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf
+db-sha256: 
+db-bytes: 
+tables: Comment History#0
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\l2-baseline\run-20261214-004328-7636\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify D:\prog\github\ghidra\docs\programdb\evidence\rust-core\g7\logs\java-to-rust-oracle.txt
+exit: 0
+
+-- stdout --
+ORACLE db=db.1.gbf bytes=19922944 fnv=36640c567f3aae72 sha256=84A370D88A2C2256FE861AF72912E94B9E59458199FA47B92447D81077AECE7B
+VERIFY Comment History#0 PASS count=4399
+RESULT: PASS
+-- stderr --
+dbdump: 100 tables in D:\prog\github\ghidra\build\l2-baseline\run-20261214-004328-7636\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379

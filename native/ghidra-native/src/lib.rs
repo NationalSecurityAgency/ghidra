@@ -34,6 +34,10 @@ pub const GN_ABI_VERSION: u32 = 0x0001_0001;
 // Error kinds — mirror the enum in include/ghidra_native.h.
 pub(crate) const GN_OK: i32 = 0;
 pub(crate) const GN_E_ILLEGAL_ARG: i32 = -4;
+/// G5 (A09): the table's schema version does not match the version the caller
+/// asked to open it with. The kernel reports the fact and leaves the upgrade
+/// decision to the shell, exactly as Java's adapters do.
+pub(crate) const GN_E_SCHEMA_VERSION: i32 = -11;
 pub(crate) const GN_E_INTERNAL: i32 = -101;
 
 thread_local! {
@@ -51,8 +55,7 @@ static EMPTY_MSG: [u8; 1] = [0];
 /// Record a thread-local error message + kind. Never panics on our inputs.
 pub(crate) fn set_err(msg: &str, kind: i32) {
     LAST_ERR.with(|e| {
-        *e.borrow_mut() =
-            CString::new(msg).unwrap_or_else(|_| CString::new("error").unwrap());
+        *e.borrow_mut() = CString::new(msg).unwrap_or_else(|_| CString::new("error").unwrap());
     });
     LAST_KIND.with(|k| *k.borrow_mut() = kind);
 }

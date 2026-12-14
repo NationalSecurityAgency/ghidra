@@ -1,0 +1,20 @@
+﻿# red evidence (G2): the undo/redo path no longer revalidates table roots (reset_tables_on_bmgr disabled)
+# command: cargo test --offline --test txn_ffi
+# the fix that turns this green is ffi_bmgr.rs calling crate::db::table::reset_tables_on_bmgr after undo/redo/abort
+test can_undo_and_uncommitted_state_across_the_boundary ... FAILED
+test session_views_go_stale_when_undo_moves_the_plane ... FAILED
+test empty_transaction_and_missing_transaction ... ok
+test cursor_generations_report_staleness_without_failing ... ok
+test outer_commit_closes_the_checkpoint_and_clears_is_changed ... ok
+test outer_abort_restores_the_bytes_and_clears_the_redo_stack ... ok
+test begin_nests_without_touching_the_checkpoint_plane ... ok
+test inner_commit_only_lowers_the_depth ... ok
+test save_close_and_reopen_keeps_the_transaction_boundary ... ok
+thread 'can_undo_and_uncommitted_state_across_the_boundary' (21244) panicked at tests\txn_ffi.rs:72:5:
+  left: -101
+ right: 0
+thread 'session_views_go_stale_when_undo_moves_the_plane' (8456) panicked at tests\txn_ffi.rs:72:5:
+  left: -101
+ right: 0
+test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+error: test failed, to rerun pass `--test txn_ffi`

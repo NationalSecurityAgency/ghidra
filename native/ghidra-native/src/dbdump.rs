@@ -25,9 +25,8 @@
 //! `ghidra_native::db::native_reader` so slices do not each grow their own parser.
 
 use ghidra_native::db::native_reader::{
-    compare_digest, lower_hex, parse_oracle_digest, parse_oracle_provenance, Database,
-    TableDigest, VerifyReport,
-    LONG_TYPE,
+    compare_digest, lower_hex, parse_oracle_digest, parse_oracle_provenance, Database, TableDigest,
+    VerifyReport, LONG_TYPE,
 };
 use std::path::PathBuf;
 
@@ -183,7 +182,11 @@ fn run(
                 meta.key_type,
                 fields.join(","),
                 rows,
-                if meta.reader_can_open() { "ok" } else { "unsupported" }
+                if meta.reader_can_open() {
+                    "ok"
+                } else {
+                    "unsupported"
+                }
             );
         }
     }
@@ -191,7 +194,9 @@ fn run(
     let wanted: Vec<String> = if all {
         metas
             .iter()
-            .filter(|m| m.reader_can_open() && m.key_type == LONG_TYPE && m.label() != "Master Table")
+            .filter(|m| {
+                m.reader_can_open() && m.key_type == LONG_TYPE && m.label() != "Master Table"
+            })
             .map(|m| m.label())
             .collect()
     } else {
@@ -219,7 +224,11 @@ fn run(
             }
         } else {
             for (key, body) in database.rows_raw(meta)?.into_iter().take(limit) {
-                println!("RAW {name} key={} body={}", lower_hex(&key), lower_hex(&body));
+                println!(
+                    "RAW {name} key={} body={}",
+                    lower_hex(&key),
+                    lower_hex(&body)
+                );
             }
         }
     }
@@ -276,8 +285,8 @@ fn run(
 /// corpus apart -- a rebuild has the same length, so length alone cannot.
 fn file_fingerprint(path: &PathBuf) -> Result<(u64, u64), String> {
     use std::io::Read;
-    let mut file = std::fs::File::open(path)
-        .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let mut file =
+        std::fs::File::open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
     let mut buf = vec![0u8; 1 << 16];
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let mut total: u64 = 0;
@@ -310,8 +319,8 @@ fn file_fingerprint(path: &PathBuf) -> Result<(u64, u64), String> {
 fn check_provenance(text: &str, oracle_path: &str, db_path: &PathBuf) -> Result<(), String> {
     let provenance = parse_oracle_provenance(text)?;
     let (actual, actual_fnv) = file_fingerprint(db_path)?;
-    let same = provenance.bytes == Some(actual)
-        && provenance.fnv.map(|f| f == actual_fnv).unwrap_or(true);
+    let same =
+        provenance.bytes == Some(actual) && provenance.fnv.map(|f| f == actual_fnv).unwrap_or(true);
     match provenance.bytes {
         Some(bytes) if !same => Err(format!(
             "oracle {oracle_path} was produced from a different database ({} bytes, sha256 \

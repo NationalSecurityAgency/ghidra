@@ -1,0 +1,9 @@
+﻿# red evidence (G3): reset_tables_on_bmgr() no longer marks the persisted max key dirty after undo
+# command: cargo test --offline --test key_reuse_ffi
+# the fix that turns this green is engine.rs:432-435 (G3 max_key_dirty on a moved page plane)
+test aborted_transaction_hands_the_same_key_out_again ... FAILED
+thread 'aborted_transaction_hands_the_same_key_out_again' (300) panicked at tests\key_reuse_ffi.rs:163:5:
+  left: (44, 45)
+ right: (43, 44)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `--test key_reuse_ffi`

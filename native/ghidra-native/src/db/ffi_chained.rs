@@ -370,12 +370,7 @@ pub extern "C" fn gn_chained_set_size(
 /// `ChainedBuffer.split` — the tail becomes a new chain, registered for the
 /// caller with one reference (the shell attaches its new object to it).
 #[no_mangle]
-pub extern "C" fn gn_chained_split(
-    bm: u64,
-    buffer_id: i32,
-    offset: i32,
-    out_id: *mut i32,
-) -> i32 {
+pub extern "C" fn gn_chained_split(bm: u64, buffer_id: i32, offset: i32, out_id: *mut i32) -> i32 {
     ffi_body!({
         if let Err(c) = require_out(out_id) {
             return c;
@@ -517,9 +512,9 @@ mod tests {
     use crate::db::ffi_bfile::GnBuf;
     use crate::db::ffi_bmgr::{
         gn_bmgr_checkpoint, gn_bmgr_close, gn_bmgr_create_buffer_view, gn_bmgr_delete_buffer,
-        gn_bmgr_dispose, gn_bmgr_get_allocated_count, gn_bmgr_get_buffer,
-        gn_bmgr_get_lock_count, gn_bmgr_get_undo_count, gn_bmgr_open, gn_bmgr_release_buffer,
-        gn_bmgr_undo, gn_bmgr_unpin_buffer, lock_bm, lookup_cell, GN_E_BAD_HANDLE, GN_E_CLOSED,
+        gn_bmgr_dispose, gn_bmgr_get_allocated_count, gn_bmgr_get_buffer, gn_bmgr_get_lock_count,
+        gn_bmgr_get_undo_count, gn_bmgr_open, gn_bmgr_release_buffer, gn_bmgr_undo,
+        gn_bmgr_unpin_buffer, lock_bm, lookup_cell, GN_E_BAD_HANDLE, GN_E_CLOSED,
         GN_E_ILLEGAL_STATE, GN_E_IO,
     };
     use crate::GN_E_ILLEGAL_ARG;
@@ -623,10 +618,7 @@ mod tests {
 
         // Tail boundary: the last byte and the empty range that starts at `size`.
         let mut last = [0u8; 1];
-        assert_eq!(
-            gn_chained_get(h, id, size - 1, last.as_mut_ptr(), 1),
-            GN_OK
-        );
+        assert_eq!(gn_chained_get(h, id, size - 1, last.as_mut_ptr(), 1), GN_OK);
         assert_eq!(last[0], bytes[size as usize - 1]);
         assert_eq!(gn_chained_get(h, id, size, std::ptr::null_mut(), 0), GN_OK);
         assert_eq!(gn_chained_put(h, id, size, std::ptr::null(), 0), GN_OK);
@@ -638,7 +630,10 @@ mod tests {
         assert_eq!(gn_chained_put_byte(h, id, 0, 0xAB), GN_OK);
         assert_eq!(gn_chained_get_byte(h, id, 0, &mut byte), GN_OK);
         assert_eq!(byte, 0xAB);
-        assert_eq!(gn_chained_get_byte(h, id, size, &mut byte), GN_E_ILLEGAL_ARG);
+        assert_eq!(
+            gn_chained_get_byte(h, id, size, &mut byte),
+            GN_E_ILLEGAL_ARG
+        );
         assert_eq!(last_error(), "ChainedBuffer offset out of bounds");
         assert_eq!(lock_count(h), 0, "a refused read leaves no lock");
 
@@ -697,12 +692,17 @@ mod tests {
         // A write that starts at the last byte of node 1 and runs into node 2.
         let patch = pattern(9);
         assert_eq!(
-            gn_chained_put(h, id, DATA_SPACE * 2 - 1, patch.as_ptr(), patch.len() as i32),
+            gn_chained_put(
+                h,
+                id,
+                DATA_SPACE * 2 - 1,
+                patch.as_ptr(),
+                patch.len() as i32
+            ),
             GN_OK
         );
         let mut expected = bytes.clone();
-        expected[DATA_SPACE as usize * 2 - 1..DATA_SPACE as usize * 2 + 8]
-            .copy_from_slice(&patch);
+        expected[DATA_SPACE as usize * 2 - 1..DATA_SPACE as usize * 2 + 8].copy_from_slice(&patch);
         assert_eq!(gn_chained_get(h, id, 0, got.as_mut_ptr(), size), GN_OK);
         assert_eq!(got, expected);
         assert_eq!(lock_count(h), 0);
@@ -743,7 +743,10 @@ mod tests {
             GN_E_ILLEGAL_ARG
         );
         assert_eq!(last_error(), "ChainedBuffer offset out of bounds");
-        assert_eq!(gn_chained_get(h, id, -1, dst.as_mut_ptr(), 1), GN_E_ILLEGAL_ARG);
+        assert_eq!(
+            gn_chained_get(h, id, -1, dst.as_mut_ptr(), 1),
+            GN_E_ILLEGAL_ARG
+        );
         assert_eq!(gn_chained_put(h, id, 0, dst.as_ptr(), -1), GN_E_ILLEGAL_ARG);
         assert_eq!(lock_count(h), 0, "no lock survives a refused call");
         assert_eq!(
@@ -753,10 +756,19 @@ mod tests {
         );
 
         // A NULL out pointer is an argument error, not a crash.
-        assert_eq!(gn_chained_get(h, id, 0, std::ptr::null_mut(), 1), GN_E_ILLEGAL_ARG);
+        assert_eq!(
+            gn_chained_get(h, id, 0, std::ptr::null_mut(), 1),
+            GN_E_ILLEGAL_ARG
+        );
         assert_eq!(last_error(), "null out pointer");
-        assert_eq!(gn_chained_put(h, id, 0, std::ptr::null(), 1), GN_E_ILLEGAL_ARG);
-        assert_eq!(gn_chained_get_byte(h, id, 0, std::ptr::null_mut()), GN_E_ILLEGAL_ARG);
+        assert_eq!(
+            gn_chained_put(h, id, 0, std::ptr::null(), 1),
+            GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_chained_get_byte(h, id, 0, std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG
+        );
 
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
     }
@@ -805,7 +817,10 @@ mod tests {
         let mut byte: u8 = 0;
         let patch = [0u8; 1];
         assert_eq!(gn_chained_get(h, id, 0, &mut byte, 1), GN_E_ILLEGAL_STATE);
-        assert_eq!(gn_chained_put(h, id, 0, patch.as_ptr(), 1), GN_E_ILLEGAL_STATE);
+        assert_eq!(
+            gn_chained_put(h, id, 0, patch.as_ptr(), 1),
+            GN_E_ILLEGAL_STATE
+        );
         assert_eq!(gn_chained_get_byte(h, id, 0, &mut byte), GN_E_ILLEGAL_STATE);
         assert_eq!(gn_chained_put_byte(h, id, 0, 1), GN_E_ILLEGAL_STATE);
         assert_eq!(gn_chained_delete(h, id), GN_E_ILLEGAL_STATE);
@@ -879,7 +894,10 @@ mod tests {
         // (contract §9): a checkpoint sees them as changes.
         let mut ok: u8 = 0;
         assert_eq!(gn_bmgr_checkpoint(h, &mut ok), GN_OK);
-        assert_eq!(ok, 1, "chained writes must dirty pages through release_buffer");
+        assert_eq!(
+            ok, 1,
+            "chained writes must dirty pages through release_buffer"
+        );
 
         assert_eq!(gn_chained_close(h, id), GN_OK);
         assert_eq!(gn_chained_open(h, id), GN_OK);
@@ -930,7 +948,10 @@ mod tests {
         // First touch of the stale handle: reported, then gone.
         let mut len: i32 = -1;
         assert_eq!(gn_chained_length(h, id, &mut len), GN_E_ILLEGAL_STATE);
-        assert_eq!(last_error(), format!("Chained buffer handle expired: {}", id));
+        assert_eq!(
+            last_error(),
+            format!("Chained buffer handle expired: {}", id)
+        );
         assert_eq!(with_manager(h, |m| m.chained_handle_count()), 0);
 
         // Reopening re-reads the pages: the chain itself survived the undo.
@@ -939,7 +960,11 @@ mod tests {
         assert_eq!(len, size);
         let mut got = vec![0u8; size as usize];
         assert_eq!(gn_chained_get(h, id, 0, got.as_mut_ptr(), size), GN_OK);
-        assert_eq!(&got[..10], &bytes[..10], "the pre-checkpoint write survived");
+        assert_eq!(
+            &got[..10],
+            &bytes[..10],
+            "the pre-checkpoint write survived"
+        );
         assert_eq!(lock_count(h), 0);
 
         assert_eq!(gn_bmgr_dispose(h), GN_OK);
@@ -980,7 +1005,10 @@ mod tests {
         // Its own root deleted under it: same verdict for `id`.
         assert_eq!(gn_bmgr_delete_buffer(h, id), GN_OK);
         assert_eq!(gn_chained_length(h, id, &mut len), GN_E_ILLEGAL_STATE);
-        assert_eq!(last_error(), format!("Chained buffer handle expired: {}", id));
+        assert_eq!(
+            last_error(),
+            format!("Chained buffer handle expired: {}", id)
+        );
         assert_eq!(with_manager(h, |m| m.chained_handle_count()), 0);
 
         // Reopening finds no chain: the root id is free now.
@@ -1041,7 +1069,11 @@ mod tests {
         assert_eq!(gn_bmgr_close(h), GN_OK);
         {
             let bm = lock_bm(&cell);
-            assert_eq!(bm.chained_handle_count(), 0, "dispose must drop the handles");
+            assert_eq!(
+                bm.chained_handle_count(),
+                0,
+                "dispose must drop the handles"
+            );
             assert!(bm.is_disposed());
             assert_eq!(bm.lock_count(), 0);
         }
@@ -1077,10 +1109,7 @@ mod tests {
 
         // Reference bytes through the copy-based read.
         let mut expected = vec![0u8; size as usize];
-        assert_eq!(
-            gn_chained_get(h, id, 0, expected.as_mut_ptr(), size),
-            GN_OK
-        );
+        assert_eq!(gn_chained_get(h, id, 0, expected.as_mut_ptr(), size), GN_OK);
 
         let mut plane_id: i32 = -1;
         let mut ptr: *mut u8 = std::ptr::null_mut();
@@ -1127,7 +1156,10 @@ mod tests {
 
         // (c) release the page dirty: the page now holds exactly what `put`
         // would have written, i.e. the chain bytes at `[0, size)`.
-        assert_eq!(gn_bmgr_unpin_buffer(h, plane_id, 0, std::ptr::null(), 1, 0), GN_OK);
+        assert_eq!(
+            gn_bmgr_unpin_buffer(h, plane_id, 0, std::ptr::null(), 1, 0),
+            GN_OK
+        );
         let stored = page_bytes(h, plane_id);
         assert_eq!(&stored[..size as usize], &bytes[..]);
         assert_eq!(lock_count(h), 0);
@@ -1178,7 +1210,10 @@ mod tests {
 
         // The write path must re-apply the mask instead of storing plain bytes.
         let patch = pattern(5);
-        assert_eq!(gn_chained_put(h, id, 3, patch.as_ptr(), patch.len() as i32), GN_OK);
+        assert_eq!(
+            gn_chained_put(h, id, 3, patch.as_ptr(), patch.len() as i32),
+            GN_OK
+        );
         let stored = page_bytes(h, id);
         for (index, byte) in patch.iter().enumerate() {
             let at = DATA_BASE_OFFSET_NONINDEXED + 3 + index;

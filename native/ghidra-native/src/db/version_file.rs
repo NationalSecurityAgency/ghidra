@@ -740,7 +740,8 @@ pub(crate) mod tests {
             .unwrap();
         file.set_param("~VF.OriginalIdLow", spec.original_id as i32)
             .unwrap();
-        file.set_param("~VF.OrigBufCnt", spec.original_count).unwrap();
+        file.set_param("~VF.OrigBufCnt", spec.original_count)
+            .unwrap();
         file.set_param("~VF.MapIndex", map_index).unwrap();
         file.set_param("~VF.FreeListIndex", free_index).unwrap();
         file.set_param("~VF.FreeListSize", spec.free.len() as i32)
@@ -773,12 +774,7 @@ pub(crate) mod tests {
     /// Point `block`'s chain link at `next` and clear the `-1` terminator
     /// [`write_chain`] wrote at `terminator_offset`, so the walk reads entries
     /// past the last stored one and has to cross the block boundary.
-    fn patch_chain_block(
-        file: &mut BufferFile,
-        block: i32,
-        next: i32,
-        terminator_offset: usize,
-    ) {
+    fn patch_chain_block(file: &mut BufferFile, block: i32, next: i32, terminator_offset: usize) {
         let mut data = vec![0u8; file.buffer_size()];
         file.get_buffer(block, &mut data).unwrap();
         put_i32(&mut data, NEXT_INDEX_OFFSET, next);
@@ -820,8 +816,14 @@ pub(crate) mod tests {
         let original_id = 0x0101_0202_0303_0404;
         let middle_id = 0x1111_2222_3333_4444;
         let target_id = 0x5555_6666_7777_8888;
-        write_vf(&first, &VfSpec::new(original_id, middle_id).with_map(&[(5, 2)]));
-        write_vf(&second, &VfSpec::new(middle_id, target_id).with_map(&[(5, 9)]));
+        write_vf(
+            &first,
+            &VfSpec::new(original_id, middle_id).with_map(&[(5, 2)]),
+        );
+        write_vf(
+            &second,
+            &VfSpec::new(middle_id, target_id).with_map(&[(5, 9)]),
+        );
 
         let mut h =
             VersionHandler::open(&[first.clone(), second.clone()], target_id, 3, 1).unwrap();
@@ -856,9 +858,15 @@ pub(crate) mod tests {
             h.get_old_buffer(7, Some(&mut data)).unwrap(),
             OldBuffer::Found { id: 70, size: 1024 }
         );
-        assert!(data.iter().all(|&byte| byte == 70), "payload of the owner block");
+        assert!(
+            data.iter().all(|&byte| byte == 70),
+            "payload of the owner block"
+        );
         assert_eq!(h.get_old_buffer(1, None).unwrap(), OldBuffer::Empty);
-        assert_eq!(h.get_old_buffer(1, Some(&mut data)).unwrap(), OldBuffer::Empty);
+        assert_eq!(
+            h.get_old_buffer(1, Some(&mut data)).unwrap(),
+            OldBuffer::Empty
+        );
         assert_eq!(h.get_old_buffer(4, None).unwrap(), OldBuffer::Missing);
         let mut short = vec![0u8; 8];
         assert_eq!(
@@ -877,7 +885,8 @@ pub(crate) mod tests {
         cleanup(&path);
         let layout = write_vf(&path, &VfSpec::new(1, 2).with_map(&[(3, 30)]));
         edit(&path, |file| {
-            file.put_buffer(layout.old_blocks[0], -1, true, None).unwrap();
+            file.put_buffer(layout.old_blocks[0], -1, true, None)
+                .unwrap();
         });
 
         let mut h = VersionHandler::open(&[path.clone()], 2, 2, 1).unwrap();
@@ -956,7 +965,10 @@ pub(crate) mod tests {
                 .with_free(&free);
             let layout = write_vf(&path, &spec);
             let expected = chain_blocks(free.len(), free_entries_per_block(buffer_size));
-            assert!(expected >= 2, "1200 free entries must cross a block boundary");
+            assert!(
+                expected >= 2,
+                "1200 free entries must cross a block boundary"
+            );
             assert_eq!(
                 layout.free_blocks.len(),
                 expected,
@@ -1219,15 +1231,13 @@ pub(crate) mod tests {
         let link_second = temp_path("corrupt-link-2");
         cleanup(&link_first);
         cleanup(&link_second);
-        write_vf(&link_first, &VfSpec::new(original_id, 0x2222_3333_4444_5555));
+        write_vf(
+            &link_first,
+            &VfSpec::new(original_id, 0x2222_3333_4444_5555),
+        );
         write_vf(&link_second, &VfSpec::new(0x6666_7777_8888_9999, target_id));
-        let h = VersionHandler::open(
-            &[link_first.clone(), link_second.clone()],
-            target_id,
-            3,
-            1,
-        )
-        .unwrap_err();
+        let h = VersionHandler::open(&[link_first.clone(), link_second.clone()], target_id, 3, 1)
+            .unwrap_err();
         assert_eq!(h, VersionError::WrongFileId);
         assert_eq!(h.to_string(), "Incorrect version file - wrong file ID");
         cleanup(&link_first);
@@ -1236,7 +1246,10 @@ pub(crate) mod tests {
         // The final target id does not match the buffer file the handler serves.
         let wrong_target = temp_path("corrupt-target");
         cleanup(&wrong_target);
-        write_vf(&wrong_target, &VfSpec::new(original_id, 0x0aaa_bbbb_cccc_dddd));
+        write_vf(
+            &wrong_target,
+            &VfSpec::new(original_id, 0x0aaa_bbbb_cccc_dddd),
+        );
         let h = VersionHandler::open(&[wrong_target.clone()], target_id, 2, 1).unwrap_err();
         assert_eq!(h, VersionError::WrongFileId);
         cleanup(&wrong_target);
@@ -1340,7 +1353,10 @@ pub(crate) mod tests {
             err.to_string(),
             "Illegal version range: 2 version file(s) for versions 1..2"
         );
-        assert!(!absent.exists(), "no version file is opened before the check");
+        assert!(
+            !absent.exists(),
+            "no version file is opened before the check"
+        );
 
         // No paths at all.
         let err = VersionHandler::open(&[], 2, 2, 1).unwrap_err();
@@ -1356,7 +1372,10 @@ pub(crate) mod tests {
     /// text, so these strings are a contract.
     #[test]
     fn error_display_strings_are_verbatim() {
-        assert_eq!(VersionError::CorruptFile.to_string(), "Corrupt version file");
+        assert_eq!(
+            VersionError::CorruptFile.to_string(),
+            "Corrupt version file"
+        );
         assert_eq!(
             VersionError::BadBufferMap.to_string(),
             "Version file is corrupt - bad buffer map"

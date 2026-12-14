@@ -15,8 +15,8 @@
 
 | 阶段 | 定义（一句话） | 内容范围 | 当前状态 | 验收 / 门禁来源 |
 |---|---|---|---|---|
-| **L0** | Rust 内核：把存储的字节与页管起来 | 文件格式（`.gbf` / change-map / 版本文件 / 恢复快照）、buffer manager、table storage（B+ 树/页）、字段键表、索引页、`ChainedBuffer`、undo journal、checkpoint、崩溃恢复 | 进行中。表存储/索引页/`ChainedBuffer` 正在按契约单元 UC-C1…UC-C4 下沉；L0 的 G6 已记 FAIL、已知不再修、生产默认关闭 | G0–G8 定义见 `design/l0-buffer-layer-design.md` §5（索引见 `mvp-plan.md:107`），逐门判定见 `MVP-ACCEPTANCE.md`；L0 G6 处置见 `decision-log.md` DA46 与 `design/l1-design.md:146` |
-| **L1** | Java 兼容壳：`db.*` 的公开外观 | `db.*` 公开类与接口、异常外观、参数校验与适配（门面转发到 Rust 内核）；**Java 引擎代码本身保留**，作为差分 oracle、兼容模式与 G6 OFF 基线 | 进行中（B1/B2/B3 已验收；Table/DBRecord 与原生 B+ 树详细设计已批准） | G1–G5、G7、G8 见 `MVP-ACCEPTANCE.md`；G2-sem 8/8 与 G5 10/10 见 `L1-B2-ACCEPTANCE.md`、`L1-B1-ACCEPTANCE.md`；G6 按 DA65 的 6.0 s / 10 % 口径记 PASS |
+| **L0** | Rust 内核：把存储的字节与页管起来 | 文件格式（`.gbf` / change-map / 版本文件 / 恢复快照）、buffer manager、table storage（B+ 树/页）、字段键表、索引页、`ChainedBuffer`、undo journal、checkpoint、崩溃恢复 | 进行中。表存储/索引页/`ChainedBuffer` 正在按契约单元 UC-C1…UC-C4 下沉；L0 的 G6 已记 FAIL、已知不再修、生产默认关闭（**注（DA172，2026-12-14）：oracle-only 之后产品发行物不含 Java 引擎，「生产默认关闭」只在测试树对拍时成立；开关去留与翻默认另立单**） | G0–G8 定义见 `design/l0-buffer-layer-design.md` §5（索引见 `mvp-plan.md:107`），逐门判定见 `MVP-ACCEPTANCE.md`；L0 G6 处置见 `decision-log.md` DA46 与 `design/l1-design.md:146` |
+| **L1** | Java 兼容壳：`db.*` 的公开外观 | `db.*` 公开类与接口、异常外观、参数校验与适配（门面转发到 Rust 内核）；**Java 引擎代码本身保留**，作为差分 oracle 与 G6 OFF 基线——自 2026-12-14（DA172）起**只存在于测试树、不进产品发行物**，「产品内兼容模式」作废 | 进行中（B1/B2/B3 已验收；Table/DBRecord 与原生 B+ 树详细设计已批准） | G1–G5、G7、G8 见 `MVP-ACCEPTANCE.md`；G2-sem 8/8 与 G5 10/10 见 `L1-B2-ACCEPTANCE.md`、`L1-B1-ACCEPTANCE.md`；G6 按 DA65 的 6.0 s / 10 % 口径记 PASS |
 | **L2** | **业务域纵向迁移**：按业务域把「表 + manager + 频繁调用它的分析逻辑」作为**一个不可拆的片**一起迁 | 一个切片 = 一个业务域（表结构 + 其 manager/adapter + 该域内频繁调用存储的分析逻辑）。不是「语义层整体重写」，不是「只搬消费循环」，不是「manager 上移」 | **进行中（`LS-1` 已完成：M1 只读 / M1b `FileBytes` 子块读 / M1c 写路径差分 / M2-lite 双向读回 / M3 行等价与所有权收口，五条退出判据全满足，DA79；六笔债务见片设计 §11.10；下一片 `LS-3`（符号域，`M1`/`M2` 已完成，DA82））**（定义已定，判据与顺序见 §3/§4/§4.1） | 每片的验收口径来源见 §4「验收口径来源」列；门禁一律含 G6 回归护栏（DA65 口径，不得退化） |
 | **未来（反编译切片）** | `docs/stage2/` 的 Java API 兼容壳与 Rust 进程壳 | 反编译器 API 面（`DecompInterface` / `DecompileCallback` / 返回类型）与 `decompile.exe` 的 Rust 进程壳 | 独立路线，进行中 | `docs/stage2/interface-freeze.md`、`docs/stage2/acceptance-report.md` |
 
@@ -35,7 +35,7 @@
 
 ---
 
-## 2. 命名消歧表（四套 C 编号 + 三套 L 编号 + 一套 LS 片编号）
+## 2. 命名消歧表（四套 C 编号 + 三套 L 编号 + 一套 LS 片编号 + 一套 T 部署形态编号）
 
 | 编号 | 所属体系 | 含义 | 出处（路径:行号） |
 |---|---|---|---|
@@ -61,6 +61,7 @@
 | `L0` / `L1` / `L2` | **programdb 分层**（本文件 §1） | L0 = Rust 内核存储；L1 = Java 兼容壳 + 存储层 Java 实现退场；L2 = 业务域纵向迁移 | `docs/programdb/design/l1-design.md:6` + 本文件 §1 + DA64 |
 | `L0` / `L1` | **契约分层**（契约适用范围） | 契约主体覆盖 L0/L1；L2 条款已部分写入（§10.1 `LS-4`、§10.2 `LS-2`，均已在 master），`LS-1`/`LS-3` 仍缺 | `docs/programdb/rust-core-boundary-contract.md:4`（适用范围）、`:132-137`（§5 单元表） |
 | `L1` / `L2` / `L3` | **stage2 Java API 兼容分层** | L1 = 必须二进制兼容的 public SDK；L2 = 仅源码兼容、可自由演进的内部实现；L3 = 随协议冻结的回调契约 | `docs/stage2/design/java-api-surface.md:143`、`:144`、`:145`（取舍 `:149-152`）；D7 决策 `docs/stage2/decision-log.md:24`；冻结表 `docs/stage2/interface-freeze.md:68-70` |
+| `T1` / `T2` / `T3` | **部署形态编号**（契约 §1.4；DA70/DA72，**DA171 修订 T1**） | T1 = Rust 引擎 + Java 签名级镜像薄壳（过渡；全部非 UI 语义在 Rust）；T2 = Rust 进程 + 内嵌 JVM（终态）；T3 = 纯库（暂缓）。T1→T2 只改进程归属、JVM 生命周期、脚本宿主装载 | `docs/programdb/rust-core-boundary-contract.md` §1.4；DA70/DA72（`docs/programdb/decision-log-da064-091-l2-definition.md:232`、`:301`）；DA171（`docs/programdb/decision-log-da120-152-slices.md`）；规格 `docs/programdb/design/t1-target-spec.md` |
 
 > `GR-C1…C9` 的定义源文件是 `docs/programdb/evidence/PERF-MEASUREMENT-GOVERNANCE-CHECKLIST.md`，该文件未改名；
 > 正文出现裸 `C1` 时按上下文判定并补前缀（`GR-`）。
@@ -76,6 +77,7 @@
 3. 新增编号体系（例如里程碑 `M*`）之前，必须先在本表登记「编号 / 体系 / 含义 / 出处 路径:行号」，
    否则不得在正文使用。
 4. 本表是**消歧**用途，不重新定义任何既有编号的含义；与出处原文冲突时以原文为准，并回头修本表。
+5. 提到 **T1 / T2 / T3** 必须写清是**部署形态编号**（契约 §1.4），不得与 programdb `L1`（存储层 + 兼容壳）混用；T1 的语义归属以 DA171 与 `docs/programdb/design/t1-target-spec.md` 为准。
 
 ---
 

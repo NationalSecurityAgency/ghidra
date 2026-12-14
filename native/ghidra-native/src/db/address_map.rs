@@ -260,7 +260,14 @@ impl Store {
         while low <= high {
             let mid = (low + high) >> 1;
             let base = self.bases[self.sorted[mid as usize]];
-            let cmp = self.cmp_base(base, BaseEntry { rank: desc.rank, signed: base.signed, offset: desc.offset });
+            let cmp = self.cmp_base(
+                base,
+                BaseEntry {
+                    rank: desc.rank,
+                    signed: base.signed,
+                    offset: desc.offset,
+                },
+            );
             if cmp == Ordering::Less {
                 low = mid + 1;
             } else if cmp == Ordering::Greater {
@@ -361,12 +368,17 @@ impl Store {
             BaseLookup::Index(index) => {
                 let offset = (desc.offset as u64) & MAX_OFFSET;
                 EncodeOutcome::Key(
-                    (type_long(KIND_ABSOLUTE) | ((index as u64) << ADDR_OFFSET_SIZE) | offset) as i64,
+                    (type_long(KIND_ABSOLUTE) | ((index as u64) << ADDR_OFFSET_SIZE) | offset)
+                        as i64,
                 )
             }
             BaseLookup::Encoded(encoded) => {
                 let index = (-encoded - 1) as u64;
-                let offset = if op == OP_MATCH_OR_PREVIOUS { MAX_OFFSET } else { 0 };
+                let offset = if op == OP_MATCH_OR_PREVIOUS {
+                    MAX_OFFSET
+                } else {
+                    0
+                };
                 EncodeOutcome::Key(
                     (type_long(KIND_ABSOLUTE) | (index << ADDR_OFFSET_SIZE) | offset) as i64,
                 )
@@ -376,7 +388,12 @@ impl Store {
         }
     }
 
-    fn encode_memory_relative(&self, desc: &AddrDesc, addr_is_normalized: bool, op: u8) -> EncodeOutcome {
+    fn encode_memory_relative(
+        &self,
+        desc: &AddrDesc,
+        addr_is_normalized: bool,
+        op: u8,
+    ) -> EncodeOutcome {
         let normalize = !addr_is_normalized && desc.rank == self.default_rank;
         match self.base_index(desc, normalize, op) {
             BaseLookup::Index(index) => {
@@ -393,7 +410,11 @@ impl Store {
             }
             BaseLookup::Encoded(encoded) => {
                 let index = (-encoded - 1) as u64;
-                let offset = if op == OP_MATCH_OR_PREVIOUS { MAX_OFFSET } else { 0 };
+                let offset = if op == OP_MATCH_OR_PREVIOUS {
+                    MAX_OFFSET
+                } else {
+                    0
+                };
                 EncodeOutcome::Key(
                     (type_long(KIND_RELOCATABLE) | (index << ADDR_OFFSET_SIZE) | offset) as i64,
                 )
@@ -426,9 +447,9 @@ impl Store {
             return self.encode_old_namespace(desc);
         }
         match desc.type_ {
-            TYPE_UNKNOWN if desc.is_hash() => EncodeOutcome::Key(
-                (type_long(KIND_HASH) | (desc.offset as u64)) as i64,
-            ),
+            TYPE_UNKNOWN if desc.is_hash() => {
+                EncodeOutcome::Key((type_long(KIND_HASH) | (desc.offset as u64)) as i64)
+            }
             TYPE_UNKNOWN | TYPE_RAM | TYPE_CODE | TYPE_DELETED | TYPE_OTHER => {
                 self.encode_memory_absolute(desc, op)
             }
@@ -456,7 +477,12 @@ impl Store {
     }
 
     /// Java `AddressMapDB.encodeRelative`.
-    pub fn encode_relative(&self, desc: &AddrDesc, addr_is_normalized: bool, op: u8) -> EncodeOutcome {
+    pub fn encode_relative(
+        &self,
+        desc: &AddrDesc,
+        addr_is_normalized: bool,
+        op: u8,
+    ) -> EncodeOutcome {
         match desc.type_ {
             TYPE_UNKNOWN if desc.is_hash() => {
                 EncodeOutcome::Key((type_long(KIND_HASH) | (desc.offset as u64)) as i64)
@@ -474,7 +500,11 @@ impl Store {
     pub fn decode(&self, value: i64) -> Result<Decoded, String> {
         let bits = value as u64;
         let kind = ((bits >> ADDR_TYPE_SHIFT) & ADDR_TYPE_MASK) as i32;
-        let mut decoded = Decoded { kind, base_index: -1, ..Decoded::default() };
+        let mut decoded = Decoded {
+            kind,
+            base_index: -1,
+            ..Decoded::default()
+        };
         match kind {
             KIND_OLD => Ok(decoded),
             KIND_ABSOLUTE => {
@@ -511,7 +541,11 @@ impl Store {
                 let offset = (bits & MAX_OFFSET) as u32 as i32 as i64;
                 let (offset, truncated) = if offset < self.stack_min || offset > self.stack_max {
                     (
-                        if offset < 0 { self.stack_min } else { self.stack_max },
+                        if offset < 0 {
+                            self.stack_min
+                        } else {
+                            self.stack_max
+                        },
                         true,
                     )
                 } else {
@@ -544,7 +578,13 @@ impl Store {
 
     fn desc_for_space_offset(&self, rank: i32, offset: i64) -> AddrDesc {
         let type_ = self.space(rank).map_or(TYPE_RAM, |s| s.type_);
-        AddrDesc { rank, type_, offset, flags: 0, namespace: 0 }
+        AddrDesc {
+            rank,
+            type_,
+            offset,
+            flags: 0,
+            namespace: 0,
+        }
     }
 
     fn shift_addr(&self, desc: &AddrDesc) -> AddrDesc {
@@ -557,7 +597,10 @@ impl Store {
     }
 
     fn end_offset_of(&self, base: &BaseEntry) -> i64 {
-        let mask = self.space(base.rank).map_or(MAX_OFFSET as i64, |s| s.max_offset) as u64 & MAX_OFFSET;
+        let mask = self
+            .space(base.rank)
+            .map_or(MAX_OFFSET as i64, |s| s.max_offset) as u64
+            & MAX_OFFSET;
         base.offset | mask as i64
     }
 
@@ -615,9 +658,10 @@ impl Store {
                 *end
             };
             if self.cmp_desc(&addr1, &addr2) != Ordering::Greater {
-                if let (Some(min_key), Some(max_key)) =
-                    (encode(&addr1, OP_MATCH_OR_NEXT), encode(&addr2, OP_MATCH_OR_PREVIOUS))
-                {
+                if let (Some(min_key), Some(max_key)) = (
+                    encode(&addr1, OP_MATCH_OR_NEXT),
+                    encode(&addr2, OP_MATCH_OR_PREVIOUS),
+                ) {
                     out.push((min_key, max_key));
                 }
             }
@@ -637,7 +681,10 @@ impl Store {
                 (self.shift_addr(start), self.shift_addr(end))
             };
             if self.cmp_desc(&normalized_start, &normalized_end) == Ordering::Greater {
-                let space = self.space(normalized_start.rank).cloned().unwrap_or_default();
+                let space = self
+                    .space(normalized_start.rank)
+                    .cloned()
+                    .unwrap_or_default();
                 let max_addr = self.desc_for_space_offset(space.rank, space.max_offset);
                 let min_addr = self.desc_for_space_offset(space.rank, space.min_offset);
                 self.add_normalized_range(&mut out, &normalized_start, &max_addr, absolute);
@@ -680,13 +727,20 @@ impl Store {
         let space_count = read_u32(blob, 40)? as usize;
         let base_count = read_u32(blob, 44)? as usize;
         let expected = BLOB_HEADER_LEN
-            .checked_add(space_count.checked_mul(SPACE_REC_LEN).ok_or("space count overflow")?)
+            .checked_add(
+                space_count
+                    .checked_mul(SPACE_REC_LEN)
+                    .ok_or("space count overflow")?,
+            )
             .and_then(|n| n.checked_add(base_count.checked_mul(BASE_REC_LEN)?))
             .ok_or("address map blob length overflow")?;
         if blob.len() != expected {
             return Err(format!(
                 "address map blob length {} does not match {} spaces and {} bases ({})",
-                blob.len(), space_count, base_count, expected
+                blob.len(),
+                space_count,
+                base_count,
+                expected
             ));
         }
         let mut spaces = Vec::with_capacity(space_count);
@@ -765,7 +819,12 @@ mod tests {
     }
 
     fn desc(rank: i32, type_: i32, offset: i64) -> AddrDesc {
-        AddrDesc { rank, type_, offset, ..AddrDesc::default() }
+        AddrDesc {
+            rank,
+            type_,
+            offset,
+            ..AddrDesc::default()
+        }
     }
 
     fn memory_desc(rank: i32, offset: i64) -> AddrDesc {
@@ -791,7 +850,11 @@ mod tests {
         ];
         Store::new(
             spaces,
-            vec![BaseEntry { rank: 0, signed: false, offset: 0 }],
+            vec![BaseEntry {
+                rank: 0,
+                signed: false,
+                offset: 0,
+            }],
             0,
             0,
             2,
@@ -845,7 +908,9 @@ mod tests {
         let decoded = narrow.decode(0x4000_0000_0000_0014u64 as i64).unwrap();
         assert_eq!(decoded.offset, 10);
         assert_ne!(decoded.flags & DECODE_FLAG_TRUNCATED, 0);
-        let decoded = narrow.decode(0x4000_0000_0000_0014u64 as i64 ^ 0x1f).unwrap();
+        let decoded = narrow
+            .decode(0x4000_0000_0000_0014u64 as i64 ^ 0x1f)
+            .unwrap();
         assert_eq!(decoded.offset, 10);
     }
 
@@ -864,7 +929,10 @@ mod tests {
             EncodeOutcome::Key(0x7000_0000_0000_0abcu64 as i64)
         );
         assert_eq!(
-            store.decode(0x7000_0000_0000_0abcu64 as i64).unwrap().offset,
+            store
+                .decode(0x7000_0000_0000_0abcu64 as i64)
+                .unwrap()
+                .offset,
             0xabc
         );
         assert_eq!(
@@ -875,10 +943,24 @@ mod tests {
             store.encode_absolute(&desc(3, TYPE_EXTERNAL, 7), OP_MATCH),
             EncodeOutcome::Key(0x5000_0000_0000_0007u64 as i64)
         );
-        let no = AddrDesc { rank: 0, type_: TYPE_NONE, offset: 0, flags: DESC_FLAG_EXT_FROM, namespace: 0 };
+        let no = AddrDesc {
+            rank: 0,
+            type_: TYPE_NONE,
+            offset: 0,
+            flags: DESC_FLAG_EXT_FROM,
+            namespace: 0,
+        };
         assert_eq!(store.encode_absolute(&no, OP_MATCH), EncodeOutcome::Key(-2));
-        let plain = AddrDesc { rank: 0, type_: TYPE_NONE, offset: 0, ..AddrDesc::default() };
-        assert_eq!(store.encode_absolute(&plain, OP_MATCH), EncodeOutcome::Invalid);
+        let plain = AddrDesc {
+            rank: 0,
+            type_: TYPE_NONE,
+            offset: 0,
+            ..AddrDesc::default()
+        };
+        assert_eq!(
+            store.encode_absolute(&plain, OP_MATCH),
+            EncodeOutcome::Invalid
+        );
         let decoded = store.decode(-2).unwrap();
         assert_eq!(decoded.kind, KIND_NO_ADDRESS);
         assert_ne!(decoded.flags & DECODE_FLAG_EXT_FROM, 0);
@@ -945,8 +1027,14 @@ mod tests {
     fn missing_base_is_invalid_without_create() {
         let store = toy_store();
         let far = memory_desc(0, 0x2_0000_0000);
-        assert_eq!(store.encode_relative(&far, false, OP_MATCH), EncodeOutcome::Invalid);
-        assert_eq!(store.encode_relative(&far, false, OP_CREATE), EncodeOutcome::NeedCreate);
+        assert_eq!(
+            store.encode_relative(&far, false, OP_MATCH),
+            EncodeOutcome::Invalid
+        );
+        assert_eq!(
+            store.encode_relative(&far, false, OP_CREATE),
+            EncodeOutcome::NeedCreate
+        );
     }
 
     #[test]
@@ -954,8 +1042,16 @@ mod tests {
         let store = Store::new(
             vec![space(0, TYPE_RAM, false, 64, -1)],
             vec![
-                BaseEntry { rank: 0, signed: false, offset: 0 },
-                BaseEntry { rank: 0, signed: false, offset: 0x1_0000_0000 },
+                BaseEntry {
+                    rank: 0,
+                    signed: false,
+                    offset: 0,
+                },
+                BaseEntry {
+                    rank: 0,
+                    signed: false,
+                    offset: 0x1_0000_0000,
+                },
             ],
             0,
             0,

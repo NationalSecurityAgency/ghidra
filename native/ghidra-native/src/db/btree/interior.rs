@@ -121,8 +121,10 @@ impl Interior<'_> {
         let right_offset = NODE_HEADER_SIZE + len;
         {
             let bytes = right.node.bytes();
-            self.node
-                .write_bytes(left_offset, &bytes[NODE_HEADER_SIZE..NODE_HEADER_SIZE + len]);
+            self.node.write_bytes(
+                left_offset,
+                &bytes[NODE_HEADER_SIZE..NODE_HEADER_SIZE + len],
+            );
         }
         self.node.set_key_count(left_count + count);
         if count < right.key_count() {

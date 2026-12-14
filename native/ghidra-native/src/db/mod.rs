@@ -12,18 +12,27 @@
 //! * [`native_reader`] — JVM-free table reading for slice evidence (`dbdump`).
 //! * [`btree`] — persistent long-key B+ tree engine; [`table`] selects it by
 //!   default and retains the memory engine only for ABI/FFM contract tests.
+//! * [`events`] — the per-manager row-level event queue (G6, A13): `seq` is
+//!   assigned at the production point, `visible` is the `eventsEnabled`
+//!   snapshot, and the queue is attached to the `gn_handle bm` that G2
+//!   transactions use.
+//! * [`ffi_events`] — the `gn_event_*` C ABI over [`events`] (append-only).
 
 pub mod address_map;
 pub mod bfile;
-pub mod btree;
 pub mod bmgr;
+pub mod btree;
 pub mod chained;
 pub mod changemap;
+pub mod code;
+pub mod events;
 pub mod ffi_address_map;
 pub mod ffi_bfile;
 pub mod ffi_bmgr;
 pub mod ffi_chained;
 pub mod ffi_changemap;
+pub mod ffi_code;
+pub mod ffi_events;
 pub mod ffi_mem;
 pub mod ffi_recovery;
 pub mod ffi_table;
@@ -35,5 +44,3 @@ pub mod native_reader;
 pub mod recovery;
 pub mod table;
 pub mod version_file;
-pub mod code;
-pub mod ffi_code;

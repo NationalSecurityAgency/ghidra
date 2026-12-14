@@ -178,12 +178,7 @@ impl UndoLog {
             if op.id != id {
                 continue;
             }
-            let (a, b, c, at) = (
-                op.a as usize,
-                op.b as usize,
-                op.c as usize,
-                op.at as usize,
-            );
+            let (a, b, c, at) = (op.a as usize, op.b as usize, op.c as usize, op.at as usize);
             match op.kind {
                 0 => {
                     let len = b;
@@ -192,11 +187,7 @@ impl UndoLog {
                 _ => {
                     let len = b - a;
                     bytes.copy_within(c..c + len, a);
-                    let (saved_start, saved_len) = if c > a {
-                        (b, c - a)
-                    } else {
-                        (c, a - c)
-                    };
+                    let (saved_start, saved_len) = if c > a { (b, c - a) } else { (c, a - c) };
                     bytes[saved_start..saved_start + saved_len]
                         .copy_from_slice(&self.arena[at..at + saved_len]);
                 }
@@ -387,8 +378,11 @@ impl Node {
     pub(super) fn save_range(&self, offset: usize, len: usize) {
         if let Some(undo) = &self.undo {
             let bytes = self.bytes();
-            undo.borrow_mut()
-                .record_bytes(self.buffer_id, offset, &bytes.as_slice()[offset..offset + len]);
+            undo.borrow_mut().record_bytes(
+                self.buffer_id,
+                offset,
+                &bytes.as_slice()[offset..offset + len],
+            );
         }
     }
 
@@ -538,10 +532,11 @@ const DEFAULT_IMAGE_PAGES: usize = 1024;
 /// table's store. Enabled by default; `GN_TREE_SCOPED_CACHE=0|off|false`
 /// selects the historical whole-store invalidation as a rollback switch.
 pub(crate) fn tree_scoped_cache_enabled() -> bool {
-    static ENABLED: LazyLock<bool> = LazyLock::new(|| match std::env::var("GN_TREE_SCOPED_CACHE") {
-        Ok(value) => !matches!(value.trim(), "0" | "off" | "false"),
-        Err(_) => true,
-    });
+    static ENABLED: LazyLock<bool> =
+        LazyLock::new(|| match std::env::var("GN_TREE_SCOPED_CACHE") {
+            Ok(value) => !matches!(value.trim(), "0" | "off" | "false"),
+            Err(_) => true,
+        });
     *ENABLED
 }
 
@@ -685,11 +680,7 @@ impl NodeImageStore {
     /// `current`. A stale entry is dropped instead of served, so an invisible
     /// writer self-heals on the page it actually touched while unrelated pages
     /// keep their images.
-    pub(crate) fn get_versioned(
-        &mut self,
-        id: i32,
-        current: Option<u64>,
-    ) -> Option<Arc<Vec<u8>>> {
+    pub(crate) fn get_versioned(&mut self, id: i32, current: Option<u64>) -> Option<Arc<Vec<u8>>> {
         self.lookup(id, Some(current))
     }
 
@@ -1332,16 +1323,15 @@ impl OpJournal {
             // the retained pin cleanly and defer the physical free. New buffers
             // must instead be freed empty, including newly created deleted nodes.
             let cell = cached.cell.borrow();
-            let restored = (!cached.created
-                && cell.original.is_none()
-                && self.undo.borrow().has_ops(id))
-            .then(|| {
-                // Replay the byte-precise undo records over the working page
-                // instead of keeping a 16 KiB snapshot for every mutation.
-                let mut copy = cell.bytes.as_slice().to_vec();
-                self.undo.borrow().restore(id, &mut copy);
-                copy
-            });
+            let restored =
+                (!cached.created && cell.original.is_none() && self.undo.borrow().has_ops(id))
+                    .then(|| {
+                        // Replay the byte-precise undo records over the working page
+                        // instead of keeping a 16 KiB snapshot for every mutation.
+                        let mut copy = cell.bytes.as_slice().to_vec();
+                        self.undo.borrow().restore(id, &mut copy);
+                        copy
+                    });
             let release_bytes: &[u8] = cell
                 .original
                 .as_ref()
@@ -1375,4 +1365,3 @@ impl Drop for OpJournal {
         let _ = self.abort();
     }
 }
-

@@ -456,11 +456,7 @@ fn blob_total(blobs: &[Option<&[u8]>]) -> usize {
 }
 
 /// Copy one optional blob into `dst`; returns `(off, len)`, null -> `(0, -1)`.
-fn put_blob(
-    dst: &mut [u8],
-    at: &mut usize,
-    src: Option<&[u8]>,
-) -> Result<(i32, i32), i32> {
+fn put_blob(dst: &mut [u8], at: &mut usize, src: Option<&[u8]>) -> Result<(i32, i32), i32> {
     match src {
         None => Ok((0, -1)),
         Some(bytes) => {
@@ -682,7 +678,10 @@ pub extern "C" fn gn_code_comment_get(
         ]);
         unsafe { *out_required = total as i32 };
         if total > dst.len() {
-            set_err("code Comments: output byte buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            set_err(
+                "code Comments: output byte buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
             return GN_E_BUFFER_TOO_SMALL;
         }
         let mut at = 0usize;
@@ -774,7 +773,10 @@ pub extern "C" fn gn_code_proto_get(
         let total = blob_total(&[bytes]);
         unsafe { *out_required = total as i32 };
         if total > dst.len() {
-            set_err("code Prototypes: output byte buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            set_err(
+                "code Prototypes: output byte buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
             return GN_E_BUFFER_TOO_SMALL;
         }
         let mut at = 0usize;
@@ -845,7 +847,10 @@ pub extern "C" fn gn_code_context_get(
         let total = blob_total(&[text]);
         unsafe { *out_required = total as i32 };
         if total > dst.len() {
-            set_err("code ContextTable: output byte buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            set_err(
+                "code ContextTable: output byte buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
             return GN_E_BUFFER_TOO_SMALL;
         }
         let mut at = 0usize;
@@ -919,12 +924,7 @@ fn bad_handle() -> i32 {
     GN_E_BAD_HANDLE
 }
 
-fn open_code_cursor(
-    table: u64,
-    ranges: *const i64,
-    range_count: i32,
-    out_cursor: *mut u64,
-) -> i32 {
+fn open_code_cursor(table: u64, ranges: *const i64, range_count: i32, out_cursor: *mut u64) -> i32 {
     let out_cursor = match require_out(out_cursor) {
         Ok(pointer) => pointer,
         Err(code) => return code,
@@ -1069,8 +1069,7 @@ fn cursor_page(
             match table::next_page_limited(engine, Direction::Forward, raw_cap, want) {
                 Ok(page) => match page.required {
                     Some(required) => {
-                        let next_cap = (required.max(1) as usize)
-                            .max(raw_cap.saturating_mul(2));
+                        let next_cap = (required.max(1) as usize).max(raw_cap.saturating_mul(2));
                         if next_cap <= raw_cap {
                             break Err(GN_E_BUFFER_TOO_SMALL);
                         }
@@ -1870,7 +1869,9 @@ fn blob_arg<'a>(ptr: *const u8, len: i32, what: &'static str) -> Result<Option<&
     if ptr.is_null() {
         return Err(illegal(what));
     }
-    Ok(Some(unsafe { std::slice::from_raw_parts(ptr, len as usize) }))
+    Ok(Some(unsafe {
+        std::slice::from_raw_parts(ptr, len as usize)
+    }))
 }
 
 fn body_arg<'a>(body: *const u8, body_len: i32) -> Result<&'a [u8], i32> {
@@ -1910,10 +1911,7 @@ fn malformed_body(table: &'static str, error: code::ProjectError) -> i32 {
 /// `(offset, len)` of a blob inside `body`; null -> `(0, -1)`. Lengths that
 /// do not fit `i32` answer `GN_E_ILLEGAL_ARG` via [`check_i32_len`] instead
 /// of truncating (R5-6); in practice a body is at most one stored record.
-fn blob_slice(
-    body: &[u8],
-    blob: Option<&[u8]>,
-) -> Result<(i32, i32), i32> {
+fn blob_slice(body: &[u8], blob: Option<&[u8]>) -> Result<(i32, i32), i32> {
     match blob {
         None => Ok((0, -1)),
         Some(bytes) => {
@@ -1946,7 +1944,10 @@ pub extern "C" fn gn_code_inst_encode(
             Err(error) => return malformed_body("Instructions", error),
         };
         if n > dst.len() {
-            set_err("code Instructions: output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            set_err(
+                "code Instructions: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
             return GN_E_BUFFER_TOO_SMALL;
         }
         dst[..n].copy_from_slice(&body[..n]);
@@ -1977,7 +1978,10 @@ pub extern "C" fn gn_code_data_encode(
             Err(error) => return malformed_body("Data", error),
         };
         if n > dst.len() {
-            set_err("code Data: output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            set_err(
+                "code Data: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
             return GN_E_BUFFER_TOO_SMALL;
         }
         dst[..n].copy_from_slice(&body[..n]);
@@ -2038,7 +2042,10 @@ pub extern "C" fn gn_code_comment_encode(
             Err(error) => return malformed_body("Comments", error),
         };
         if need > dst.len() {
-            set_err("code Comments: output buffer is too small", GN_E_BUFFER_TOO_SMALL);
+            set_err(
+                "code Comments: output buffer is too small",
+                GN_E_BUFFER_TOO_SMALL,
+            );
             return GN_E_BUFFER_TOO_SMALL;
         }
         let n = match code::encode_comment(&fields, dst) {
@@ -2815,7 +2822,11 @@ pub extern "C" fn gn_dt_component_encode(
             parent,
             offset,
             data_type_id,
-            field_name: match blob_arg(field_name, field_name_len, "null component field name bytes") {
+            field_name: match blob_arg(
+                field_name,
+                field_name_len,
+                "null component field name bytes",
+            ) {
                 Ok(value) => value,
                 Err(code) => return code,
             },
@@ -3387,7 +3398,8 @@ pub extern "C" fn gn_dt_leaf_builtin_encode(
                 Ok(value) => value,
                 Err(code) => return code,
             },
-            class_name: match blob_arg(class_name, class_name_len, "null builtin class name bytes") {
+            class_name: match blob_arg(class_name, class_name_len, "null builtin class name bytes")
+            {
                 Ok(value) => value,
                 Err(code) => return code,
             },
@@ -3608,11 +3620,10 @@ pub extern "C" fn gn_code_unit_merge_page(
                 (data_cand.as_ref().map(|e| e.0), code::MERGE_RANK_DATA),
                 (mem_key, code::MERGE_RANK_MEMORY),
             ];
-            let (key, rank, stream) =
-                match code::pick_merge_next(&cands, cur_key, cur_rank) {
-                    Some(picked) => picked,
-                    None => break,
-                };
+            let (key, rank, stream) = match code::pick_merge_next(&cands, cur_key, cur_rank) {
+                Some(picked) => picked,
+                None => break,
+            };
             let row = match stream {
                 0 => {
                     let body = &inst_cand.expect("inst candidate picked").1;
@@ -3795,7 +3806,10 @@ mod tests {
         assert_eq!(offset_of!(GnDtLeafTypedefFields, name_len), 16);
         assert_eq!(offset_of!(GnDtLeafTypedefFields, category_id), 24);
         assert_eq!(offset_of!(GnDtLeafTypedefFields, source_archive_id), 32);
-        assert_eq!(offset_of!(GnDtLeafTypedefFields, universal_data_type_id), 40);
+        assert_eq!(
+            offset_of!(GnDtLeafTypedefFields, universal_data_type_id),
+            40
+        );
         assert_eq!(offset_of!(GnDtLeafTypedefFields, source_sync_time), 48);
         assert_eq!(offset_of!(GnDtLeafTypedefFields, last_change_time), 56);
     }
@@ -3984,7 +3998,10 @@ mod tests {
     fn cursor_id_encoding_distinguishes_wrap_and_splits() {
         let a = encode_cursor_id(1);
         let b = encode_cursor_id(1 + (1u64 << 24));
-        assert_ne!(a, b, "n and n+2^24 must encode differently (generation differs)");
+        assert_ne!(
+            a, b,
+            "n and n+2^24 must encode differently (generation differs)"
+        );
         assert_eq!(a >> 56, CODE_FAMILY);
         assert_eq!(b >> 56, CODE_FAMILY);
         assert_eq!((a >> 32) & 0x00FF_FFFF, 1, "slot of n=1");
@@ -4007,13 +4024,25 @@ mod tests {
         put_inst_range(t, 10..=10);
         let ranges = [10i64, 10];
         let mut cur = 0u64;
-        assert_eq!(unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) }, 0);
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
         let stale = cur;
         assert_eq!(unsafe { gn_code_cursor_close(stale) }, 0);
         let mut raw = [0u8; 64];
         let (mut used, mut count, mut more) = (0i32, 4i32, 0u8);
         assert_eq!(
-            unsafe { gn_code_cursor_page(stale, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more) },
+            unsafe {
+                gn_code_cursor_page(
+                    stale,
+                    raw.as_mut_ptr(),
+                    64,
+                    &mut used,
+                    &mut count,
+                    &mut more,
+                )
+            },
             -100
         );
         let mut arr = [empty_inst(0); 1];
@@ -4040,7 +4069,10 @@ mod tests {
             unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), (1 << 20) + 1, &mut cur) },
             -4
         );
-        assert_eq!(unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), -1, &mut cur) }, -4);
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), -1, &mut cur) },
+            -4
+        );
     }
 
     // R5-1 (FFI side): blob lengths below -1 are illegal, -1 stays null.
@@ -4069,28 +4101,76 @@ mod tests {
         let bm = open_bmgr();
         let inst = open_table(bm, &[2, 0]);
         let data = open_table(bm, &[3]);
-        let mut rows = [GnCodeUnitRow { key: 0, ref_id: 0, kind: 0, flags: 0, _pad: [0; 6] }; 2];
+        let mut rows = [GnCodeUnitRow {
+            key: 0,
+            ref_id: 0,
+            kind: 0,
+            flags: 0,
+            _pad: [0; 6],
+        }; 2];
         let (mut count, mut more, mut nk, mut nr) = (0i32, 0u8, 0i64, 0u8);
         // cap == 0 and cap < 0.
         assert_eq!(
             unsafe {
-                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
-                    u64::MAX, rows.as_mut_ptr(), 0, &mut count, &mut more, &mut nk, &mut nr)
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    0,
+                    100,
+                    0,
+                    code::MERGE_RESUME_START,
+                    u64::MAX,
+                    rows.as_mut_ptr(),
+                    0,
+                    &mut count,
+                    &mut more,
+                    &mut nk,
+                    &mut nr,
+                )
             },
             -4
         );
         assert_eq!(
             unsafe {
-                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
-                    u64::MAX, rows.as_mut_ptr(), -3, &mut count, &mut more, &mut nk, &mut nr)
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    0,
+                    100,
+                    0,
+                    code::MERGE_RESUME_START,
+                    u64::MAX,
+                    rows.as_mut_ptr(),
+                    -3,
+                    &mut count,
+                    &mut more,
+                    &mut nk,
+                    &mut nr,
+                )
             },
             -4
         );
         // out null.
         assert_eq!(
             unsafe {
-                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
-                    u64::MAX, std::ptr::null_mut(), 2, &mut count, &mut more, &mut nk, &mut nr)
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    0,
+                    100,
+                    0,
+                    code::MERGE_RESUME_START,
+                    u64::MAX,
+                    std::ptr::null_mut(),
+                    2,
+                    &mut count,
+                    &mut more,
+                    &mut nk,
+                    &mut nr,
+                )
             },
             -4
         );
@@ -4098,31 +4178,87 @@ mod tests {
         let misaligned = unsafe { (rows.as_mut_ptr() as *mut u8).add(1) } as *mut GnCodeUnitRow;
         assert_eq!(
             unsafe {
-                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, code::MERGE_RESUME_START,
-                    u64::MAX, misaligned, 2, &mut count, &mut more, &mut nk, &mut nr)
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    0,
+                    100,
+                    0,
+                    code::MERGE_RESUME_START,
+                    u64::MAX,
+                    misaligned,
+                    2,
+                    &mut count,
+                    &mut more,
+                    &mut nk,
+                    &mut nr,
+                )
             },
             -4
         );
         // lo > hi.
         assert_eq!(
             unsafe {
-                gn_code_unit_merge_page(inst, data, bm, 101, 100, 0, code::MERGE_RESUME_START,
-                    u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    101,
+                    100,
+                    0,
+                    code::MERGE_RESUME_START,
+                    u64::MAX,
+                    rows.as_mut_ptr(),
+                    2,
+                    &mut count,
+                    &mut more,
+                    &mut nk,
+                    &mut nr,
+                )
             },
             -4
         );
         // resume_rank outside {0,1,2,255}.
         assert_eq!(
             unsafe {
-                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, 3,
-                    u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    0,
+                    100,
+                    0,
+                    3,
+                    u64::MAX,
+                    rows.as_mut_ptr(),
+                    2,
+                    &mut count,
+                    &mut more,
+                    &mut nk,
+                    &mut nr,
+                )
             },
             -4
         );
         assert_eq!(
             unsafe {
-                gn_code_unit_merge_page(inst, data, bm, 0, 100, 0, 254,
-                    u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+                gn_code_unit_merge_page(
+                    inst,
+                    data,
+                    bm,
+                    0,
+                    100,
+                    0,
+                    254,
+                    u64::MAX,
+                    rows.as_mut_ptr(),
+                    2,
+                    &mut count,
+                    &mut more,
+                    &mut nk,
+                    &mut nr,
+                )
             },
             -4
         );
@@ -4140,32 +4276,92 @@ mod tests {
         let bm = open_bmgr();
         let inst = open_table(bm, &[2, 0]);
         let data = open_table(bm, &[3]);
-        let subs = [GnMemSub { kind: 2, chain_id: -1, byte_len: 64, block_offset: 0, chain_base: 0 }];
+        let subs = [GnMemSub {
+            kind: 2,
+            chain_id: -1,
+            byte_len: 64,
+            block_offset: 0,
+            chain_base: 0,
+        }];
         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 1) }, 0);
         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
-        let keys = [GnMemSpanKey { key_lo: 100, key_hi: 164 }];
+        let keys = [GnMemSpanKey {
+            key_lo: 100,
+            key_hi: 164,
+        }];
         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 1) }, 0);
         let mut gen = 0u64;
         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
-        let mut rows = [GnCodeUnitRow { key: 0, ref_id: 0, kind: 0, flags: 0, _pad: [0; 6] }; 2];
+        let mut rows = [GnCodeUnitRow {
+            key: 0,
+            ref_id: 0,
+            kind: 0,
+            flags: 0,
+            _pad: [0; 6],
+        }; 2];
         let (mut count, mut more, mut nk, mut nr) = (0i32, 0u8, 0i64, 0u8);
         let rc = unsafe {
-            gn_code_unit_merge_page(inst, data, bm, 0, 200, 0, code::MERGE_RESUME_START,
-                gen + 999, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+            gn_code_unit_merge_page(
+                inst,
+                data,
+                bm,
+                0,
+                200,
+                0,
+                code::MERGE_RESUME_START,
+                gen + 999,
+                rows.as_mut_ptr(),
+                2,
+                &mut count,
+                &mut more,
+                &mut nk,
+                &mut nr,
+            )
         };
-        assert_eq!(rc, -10, "stale generation must answer GN_E_STALE_SNAPSHOT (-10)");
+        assert_eq!(
+            rc, -10,
+            "stale generation must answer GN_E_STALE_SNAPSHOT (-10)"
+        );
         assert_eq!(rc, GN_E_STALE_SNAPSHOT);
         assert!(last_error().contains("generation"), "{}", last_error());
         // bm == 0 pins generation 0: a nonzero expectation is stale too.
         let rc0 = unsafe {
-            gn_code_unit_merge_page(inst, data, 0, 0, 200, 0, code::MERGE_RESUME_START,
-                7, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+            gn_code_unit_merge_page(
+                inst,
+                data,
+                0,
+                0,
+                200,
+                0,
+                code::MERGE_RESUME_START,
+                7,
+                rows.as_mut_ptr(),
+                2,
+                &mut count,
+                &mut more,
+                &mut nk,
+                &mut nr,
+            )
         };
         assert_eq!(rc0, -10);
         // u64::MAX still skips the check.
         let rc_ok = unsafe {
-            gn_code_unit_merge_page(inst, data, 0, 0, 200, 0, code::MERGE_RESUME_START,
-                u64::MAX, rows.as_mut_ptr(), 2, &mut count, &mut more, &mut nk, &mut nr)
+            gn_code_unit_merge_page(
+                inst,
+                data,
+                0,
+                0,
+                200,
+                0,
+                code::MERGE_RESUME_START,
+                u64::MAX,
+                rows.as_mut_ptr(),
+                2,
+                &mut count,
+                &mut more,
+                &mut nk,
+                &mut nr,
+            )
         };
         assert_eq!(rc_ok, 0);
     }
@@ -4186,12 +4382,37 @@ mod tests {
         );
         let mut body4 = [0u8; 4];
         assert_eq!(
-            unsafe { gn_code_comment_encode([b'x'].as_ptr(), 1, std::ptr::null(), -1, std::ptr::null(), -1,
-                std::ptr::null(), -1, std::ptr::null(), -1, body4.as_mut_ptr(), 4, &mut used) },
+            unsafe {
+                gn_code_comment_encode(
+                    [b'x'].as_ptr(),
+                    1,
+                    std::ptr::null(),
+                    -1,
+                    std::ptr::null(),
+                    -1,
+                    std::ptr::null(),
+                    -1,
+                    std::ptr::null(),
+                    -1,
+                    body4.as_mut_ptr(),
+                    4,
+                    &mut used,
+                )
+            },
             -9
         );
         assert_eq!(
-            unsafe { gn_code_proto_encode([0xDEu8].as_ptr(), 1, 0x1000, 0, body4.as_mut_ptr(), 4, &mut used) },
+            unsafe {
+                gn_code_proto_encode(
+                    [0xDEu8].as_ptr(),
+                    1,
+                    0x1000,
+                    0,
+                    body4.as_mut_ptr(),
+                    4,
+                    &mut used,
+                )
+            },
             -9
         );
         assert_eq!(
@@ -4199,8 +4420,22 @@ mod tests {
             -9
         );
         assert_eq!(
-            unsafe { gn_code_history_encode(1, 0, 0, 0, [b'x'].as_ptr(), 1, std::ptr::null(), -1, 2,
-                body4.as_mut_ptr(), 4, &mut used) },
+            unsafe {
+                gn_code_history_encode(
+                    1,
+                    0,
+                    0,
+                    0,
+                    [b'x'].as_ptr(),
+                    1,
+                    std::ptr::null(),
+                    -1,
+                    2,
+                    body4.as_mut_ptr(),
+                    4,
+                    &mut used,
+                )
+            },
             -9
         );
         // Decode of a truncated body stays -1 (not -9).
@@ -4223,7 +4458,10 @@ mod tests {
         put_inst_range(t, 10..=20);
         let ranges = [10i64, 20];
         let mut cur = 0u64;
-        assert_eq!(unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) }, 0);
+        assert_eq!(
+            unsafe { gn_code_inst_iter_open(t, ranges.as_ptr(), 1, &mut cur) },
+            0
+        );
         // Kill the table underneath the lazy engine open; the first page
         // must fail and the cursor must be gone afterwards.
         assert_eq!(gn_table_dispose(t), 0);
@@ -4232,7 +4470,10 @@ mod tests {
         let rc = unsafe {
             gn_code_cursor_page(cur, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more)
         };
-        assert_ne!(rc, 0, "page over a disposed table must fail, not return an empty page");
+        assert_ne!(
+            rc, 0,
+            "page over a disposed table must fail, not return an empty page"
+        );
         // Note: the engine answers the disposed table itself with -100, so
         // the first rc may already be -100; the invariant under test is
         // that it is never an empty successful page, and stays -100.
@@ -4241,7 +4482,9 @@ mod tests {
         // missing cursor.
         count = 4;
         assert_eq!(
-            unsafe { gn_code_cursor_page(cur, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more) },
+            unsafe {
+                gn_code_cursor_page(cur, raw.as_mut_ptr(), 64, &mut used, &mut count, &mut more)
+            },
             -100,
             "cursor must be removed after an engine-open failure"
         );
@@ -4335,7 +4578,10 @@ mod tests {
         put(t, 100, &body);
         let mut out = empty_inst(0);
         assert_eq!(unsafe { gn_code_inst_get(t, 100, &mut out) }, 0);
-        assert_eq!((out.key, out.found, out.proto_id, out.flags), (100, 1, 42, 0xA5));
+        assert_eq!(
+            (out.key, out.found, out.proto_id, out.flags),
+            (100, 1, 42, 0xA5)
+        );
     }
 
     #[test]
@@ -4393,24 +4639,42 @@ mod tests {
         // One Buffer span (served) + one Uninitialized span (skipped),
         // keys 100..164 and 164..180, perm 5 (read+execute).
         let subs = [
-            GnMemSub { kind: 2, chain_id: -1, byte_len: 64, block_offset: 0, chain_base: 0 },
-            GnMemSub { kind: 3, chain_id: -1, byte_len: 16, block_offset: 64, chain_base: 0 },
+            GnMemSub {
+                kind: 2,
+                chain_id: -1,
+                byte_len: 64,
+                block_offset: 0,
+                chain_base: 0,
+            },
+            GnMemSub {
+                kind: 3,
+                chain_id: -1,
+                byte_len: 16,
+                block_offset: 64,
+                chain_base: 0,
+            },
         ];
         assert_eq!(unsafe { gn_mem_attach(bm, 1, subs.as_ptr(), 2) }, 0);
         assert_eq!(unsafe { gn_mem_set_block_addr(bm, 1, 0, 0, 5) }, 0);
         let keys = [
-            GnMemSpanKey { key_lo: 100, key_hi: 164 },
-            GnMemSpanKey { key_lo: 164, key_hi: 180 },
+            GnMemSpanKey {
+                key_lo: 100,
+                key_hi: 164,
+            },
+            GnMemSpanKey {
+                key_lo: 164,
+                key_hi: 180,
+            },
         ];
         assert_eq!(unsafe { gn_mem_set_span_keys(bm, 1, keys.as_ptr(), 2) }, 0);
         let mut gen = 0u64;
         assert_eq!(unsafe { gn_mem_initialized_generation(bm, &mut gen) }, 0);
 
         let page = |bm: u64,
-                      resume_key: i64,
-                      resume_rank: u8,
-                      expected: u64,
-                      cap: i32|
+                    resume_key: i64,
+                    resume_rank: u8,
+                    expected: u64,
+                    cap: i32|
          -> (i32, Vec<(i64, u8, i64, u8)>, u8, i64, u8) {
             let mut out = [GnCodeUnitRow {
                 key: 0,
@@ -4468,18 +4732,41 @@ mod tests {
         assert_eq!(rc, 0);
         assert_eq!(
             rows,
-            [(100, 0, 7, 0x40), (100, 1, 55, 0), (120, 1, 56, 0), (130, 0, 8, 0)]
+            [
+                (100, 0, 7, 0x40),
+                (100, 1, 55, 0),
+                (120, 1, 56, 0),
+                (130, 0, 8, 0)
+            ]
         );
         assert_eq!(more, 0);
 
         // Reversed bounds are illegal, not an empty page.
-        let mut row = GnCodeUnitRow { key: 0, ref_id: 0, kind: 0, flags: 0, _pad: [0; 6] };
+        let mut row = GnCodeUnitRow {
+            key: 0,
+            ref_id: 0,
+            kind: 0,
+            flags: 0,
+            _pad: [0; 6],
+        };
         let (mut c, mut m, mut k, mut r) = (0i32, 0u8, 0i64, 0u8);
         assert_ne!(
             unsafe {
                 gn_code_unit_merge_page(
-                    inst, data, bm, 200, 0, 0, code::MERGE_RESUME_START, u64::MAX,
-                    &mut row, 1, &mut c, &mut m, &mut k, &mut r,
+                    inst,
+                    data,
+                    bm,
+                    200,
+                    0,
+                    0,
+                    code::MERGE_RESUME_START,
+                    u64::MAX,
+                    &mut row,
+                    1,
+                    &mut c,
+                    &mut m,
+                    &mut k,
+                    &mut r,
                 )
             },
             0
@@ -4509,7 +4796,7 @@ mod tests {
     fn comment_get_decodes_real_java_bytes() {
         let bm = open_bmgr();
         let t = open_table(bm, &[4, 4, 4, 4, 4]); // five STRING
-        // Captured from db.DBRecord.write: null, "", "中", "a", null.
+                                                  // Captured from db.DBRecord.write: null, "", "中", "a", null.
         let body = [
             0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xe4, 0xb8,
             0xad, 0x00, 0x00, 0x00, 0x01, 0x61, 0xff, 0xff, 0xff, 0xff,
@@ -4521,15 +4808,29 @@ mod tests {
         let (mut used, mut required) = (0i32, 0i32);
         assert_eq!(
             unsafe {
-                gn_code_comment_get(t, 1, &mut meta, bytes.as_mut_ptr(), 64, &mut used, &mut required)
+                gn_code_comment_get(
+                    t,
+                    1,
+                    &mut meta,
+                    bytes.as_mut_ptr(),
+                    64,
+                    &mut used,
+                    &mut required,
+                )
             },
             0
         );
         assert_eq!(meta.found, 1);
         assert_eq!((meta.eol_len, meta.pre_len, meta.post_len), (-1, 0, 3));
         assert_eq!((meta.plate_len, meta.repeat_len), (1, -1));
-        assert_eq!(&bytes[meta.post_off as usize..(meta.post_off + 3) as usize], "中".as_bytes());
-        assert_eq!(&bytes[meta.plate_off as usize..(meta.plate_off + 1) as usize], b"a");
+        assert_eq!(
+            &bytes[meta.post_off as usize..(meta.post_off + 3) as usize],
+            "中".as_bytes()
+        );
+        assert_eq!(
+            &bytes[meta.plate_off as usize..(meta.plate_off + 1) as usize],
+            b"a"
+        );
         assert_eq!(used, 4);
     }
 
@@ -4548,7 +4849,15 @@ mod tests {
         let (mut used, mut required) = (0i32, 0i32);
         assert_eq!(
             unsafe {
-                gn_code_comment_get(t, 1, &mut meta, bytes.as_mut_ptr(), 1, &mut used, &mut required)
+                gn_code_comment_get(
+                    t,
+                    1,
+                    &mut meta,
+                    bytes.as_mut_ptr(),
+                    1,
+                    &mut used,
+                    &mut required,
+                )
             },
             -9
         );
@@ -4557,7 +4866,15 @@ mod tests {
         let mut big = [0u8; 4];
         assert_eq!(
             unsafe {
-                gn_code_comment_get(t, 1, &mut meta, big.as_mut_ptr(), 4, &mut used, &mut required)
+                gn_code_comment_get(
+                    t,
+                    1,
+                    &mut meta,
+                    big.as_mut_ptr(),
+                    4,
+                    &mut used,
+                    &mut required,
+                )
             },
             0
         );
@@ -4568,10 +4885,7 @@ mod tests {
     fn bad_handle_and_null_out() {
         let mut o = empty_inst(0);
         assert_eq!(unsafe { gn_code_inst_get(0, 1, &mut o) }, -100);
-        assert_eq!(
-            unsafe { gn_code_inst_get(1, 1, std::ptr::null_mut()) },
-            -4
-        );
+        assert_eq!(unsafe { gn_code_inst_get(1, 1, std::ptr::null_mut()) }, -4);
     }
 
     fn empty_proto(key: i64) -> GnCodeProto {
@@ -4737,7 +5051,10 @@ mod tests {
             0
         );
         assert_eq!(n, 1);
-        assert_eq!((meta[0].eol_len, meta[0].pre_len, meta[0].post_len), (-1, 0, 3));
+        assert_eq!(
+            (meta[0].eol_len, meta[0].pre_len, meta[0].post_len),
+            (-1, 0, 3)
+        );
         assert_eq!((meta[0].plate_len, meta[0].repeat_len), (1, -1));
         assert_eq!(
             &bytes[meta[0].post_off as usize..(meta[0].post_off + 3) as usize],
@@ -4849,8 +5166,12 @@ mod tests {
     fn proto_iter_decodes_real_java_bytes() {
         let bm = open_bmgr();
         let t = open_table(bm, &[5, 3, 6]); // BINARY, LONG, BOOLEAN
-        // Captured from db.DBRecord.write: {DE,AD}, 0x1000, true.
-        put(t, 7, &[0, 0, 0, 2, 0xde, 0xad, 0, 0, 0, 0, 0, 0, 0x10, 0, 1]);
+                                            // Captured from db.DBRecord.write: {DE,AD}, 0x1000, true.
+        put(
+            t,
+            7,
+            &[0, 0, 0, 2, 0xde, 0xad, 0, 0, 0, 0, 0, 0, 0x10, 0, 1],
+        );
 
         let ranges = [7i64, 7];
         let mut cur = 0u64;

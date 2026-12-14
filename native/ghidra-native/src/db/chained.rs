@@ -159,6 +159,12 @@ pub struct ChainedBuffer {
 }
 
 impl ChainedBuffer {
+    /// Java `ChainedBuffer.getId`: the chain's first buffer id, which is what
+    /// an indirect record stores in place of its body.
+    pub fn buffer_id(&self) -> i32 {
+        self.first_buffer_id
+    }
+
     /// Create a chained buffer without XOR obfuscation.
     pub fn new(size: i32, mgr: &mut Bm) -> Result<Self, BmError> {
         Self::create(size, mgr)
@@ -398,8 +404,7 @@ impl ChainedBuffer {
                     // address it and fail.
                     let id = if id >= 0 && id < mgr.index_count() && !mgr.is_allocated(id) {
                         -1
-                    }
-                    else {
+                    } else {
                         id
                     };
                     if id < -1 || (id >= 0 && !data_ids.insert(id)) {
@@ -592,8 +597,7 @@ impl ChainedBuffer {
                         *byte ^= XOR_MASK_BYTES[(node_offset + index) % XOR_MASK_BYTES.len()];
                     }
                 }
-            }
-            else {
+            } else {
                 // Unallocated node: Java reads zeros here (`ChainedBuffer.getBytes` fills the
                 // destination when the table entry is -1), so the caller's bytes must be
                 // overwritten rather than left as they were. `get` pre-zeroes its vector and
@@ -734,11 +738,7 @@ impl ChainedBuffer {
 
     /// Create a chain using Java's single-node or indexed layout, carrying the
     /// XOR bit into the length field and into the mask fill of a single node.
-    pub fn create_with_xor(
-        size: i32,
-        mgr: &mut Bm,
-        use_xor_mask: bool,
-    ) -> Result<Self, BmError> {
+    pub fn create_with_xor(size: i32, mgr: &mut Bm, use_xor_mask: bool) -> Result<Self, BmError> {
         if !use_xor_mask {
             return Self::create(size, mgr);
         }
@@ -1227,8 +1227,9 @@ impl ChainedBuffer {
 
         let mut data = vec![0u8; other.data_space as usize];
         for index in 0..other.data_buffer_id_table.len() {
-            let data_size =
-                other.data_space.min(other.size - index as i32 * other.data_space);
+            let data_size = other
+                .data_space
+                .min(other.size - index as i32 * other.data_space);
             if data_size <= 0 {
                 continue;
             }
@@ -2258,8 +2259,7 @@ fn split_an_obfuscated_chain_keeps_the_mask() {
     let data_space = bm.buffer_size() - DATA_BASE_OFFSET_INDEXED as i32;
     let size = data_space * 2 + 3;
     let payload = pattern_bytes(size as usize, 229);
-    let mut chained =
-        ChainedBuffer::create_with_xor(size, &mut bm, true).expect("new xor chain");
+    let mut chained = ChainedBuffer::create_with_xor(size, &mut bm, true).expect("new xor chain");
     chained.put(&mut bm, 0, &payload).expect("fill");
 
     let offset = data_space + 5;
@@ -2363,7 +2363,9 @@ fn a_write_across_an_unallocated_region_allocates_only_what_it_covers() {
         .expect("write across the gap");
     // Nodes 1 (new) and 2 (already there) now exist next to the index page.
     assert_eq!(bm.allocated_count(), 4);
-    let got = chained.get(&mut bm, data_space - 2, fill.len() as i32).expect("read back");
+    let got = chained
+        .get(&mut bm, data_space - 2, fill.len() as i32)
+        .expect("read back");
     assert_eq!(got, fill);
     assert_eq!(bm.lock_count(), 0);
     bm.dispose();

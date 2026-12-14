@@ -20,8 +20,8 @@
 
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL};
 
-/// Long keys are the only family the write path supports; kept here so callers have one
-/// place to compare against.
+/// Node type of the long-key family. Field-key tables write the var-key leaf (4) and the
+/// fixed-key fixed-record leaf (7) instead (`engine.rs` G7, DA173).
 pub(crate) const LONG_KEY_TYPE: u8 = 3;
 
 /// `Field.FIELD_TYPE_MASK`.
@@ -303,18 +303,8 @@ mod tests {
         assert_eq!(key_shape(0x03), Ok(KeyShape::Fixed(8))); // LongField
         assert_eq!(key_shape(0x07), Ok(KeyShape::Fixed(10))); // FixedField10
         assert_eq!(key_shape(0x04), Ok(KeyShape::Var { pk_len: None })); // StringField
-        assert_eq!(
-            key_shape(0x34),
-            Ok(KeyShape::Var {
-                pk_len: Some(8)
-            })
-        ); // IndexField(String,Long)
-        assert_eq!(
-            key_shape(0x84),
-            Ok(KeyShape::Var {
-                pk_len: Some(8)
-            })
-        ); // LegacyIndexField(String)
+        assert_eq!(key_shape(0x34), Ok(KeyShape::Var { pk_len: Some(8) })); // IndexField(String,Long)
+        assert_eq!(key_shape(0x84), Ok(KeyShape::Var { pk_len: Some(8) })); // LegacyIndexField(String)
     }
 
     #[test]

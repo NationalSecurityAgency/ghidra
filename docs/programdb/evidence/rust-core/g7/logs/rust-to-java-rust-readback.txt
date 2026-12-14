@@ -1,0 +1,4 @@
+﻿ORACLE warning: D:\prog\github\ghidra\docs\programdb\evidence\rust-core\g7\logs\rust-to-java-rust-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from
+VERIFY Comment History#0 PASS count=4399
+RESULT: PASS
+dbdump-exit=0

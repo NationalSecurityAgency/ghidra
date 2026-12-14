@@ -27,15 +27,19 @@
 
 一个迁移单元只有在 O1–O5 全部通过、且契约用例**先红后绿**的情况下才算完成。任何一项不通过，该单元不得合入，也不得开下一个单元。
 
-### 1.3 Java 引擎永久保留
+### 1.3 Java 引擎的定位：测试树内的 oracle（2026-12-14，DA172 修订）
 
-Java 引擎不得删除、不得降级为「遗留代码」：
+Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 1. 它是差分 oracle（§6）；
-2. 它是产品运行时的「兼容模式」（§4-D2）；
-3. G6 的 OFF 基线依赖它。
+2. ~~它是产品运行时的「兼容模式」（§4-D2）~~ —— 已作废：产品内不再有 Java 引擎可作兼容模式；
+3. G6 的 OFF 基线依赖它（测试树内可用）。
 
-「删除 Java 引擎」不在任何阶段的计划内；若将来考虑，前提是先把它的 oracle 角色用 §6 的契约测试替代，并单独提案。
+原条款中「不得删除、不得降级为遗留代码」的**原意**（不得在没有替代 oracle 的情况下删除）继续有效；删除前提仍是用 §6 的契约测试替代其 oracle 角色并单独提案。
+
+> **原文（2026-12-06）**：Java 引擎不得删除、不得降级为「遗留代码」：①它是差分 oracle（§6）；②它是产品运行时的「兼容模式」（§4-D2）；③G6 的 OFF 基线依赖它。「删除 Java 引擎」不在任何阶段的计划内；若将来考虑，前提是先把它的 oracle 角色用 §6 的契约测试替代，并单独提案。
+>
+> 修订理由（DA172，owner 裁定 oracle-only）：T1 终态是 Rust 拥有全部非 UI 语义、Java 只剩签名级薄壳；产品内保留第二套 Java 实现会让「一个语义两个真相」（§9 第 1 条）长期存在。`design/rust-engine-roadmap.md` §3 早已登记该冲突点（「走到 P 之后，Java 引擎的定位应改为测试树内的 oracle，可以不出现在产品发行物里」），本条即该次修订。
 
 ### 1.4 部署形态（终态）：引擎必须自足
 
@@ -43,7 +47,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 | # | 形态 | 阶段（DA72） | 宿主 | 兼容目标 |
 |---|---|---|---|---|
-| T1 | 引擎 + Java 兼容壳 | **过渡阶段（当前）** | Java 进程为主 | 原版 `GhidraScript` 与插件生态，存储与核心逻辑在 Rust |
+| T1 | Rust 引擎 + Java 签名级镜像薄壳 | **过渡阶段（当前）** | Java 进程为主 | 原版 `GhidraScript` 与插件生态；**全部非 UI 语义在 Rust，Java 只保留签名与编组**（DA171 修订） |
 | T2 | Rust 进程 + 内嵌 JVM | **最终目标** | Rust 进程为主 | 内嵌 JVM 仅用于跑 `GhidraScript`/兼容层 |
 | T3 | 纯库 | **暂缓**（其「可打开原生库」的要求已并入 T2） | 无进程、无 JVM | 任意语言经 FFI/绑定调用 |
 
@@ -59,6 +63,10 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 现状与终态的差距逐条登记在 `design/uc-c2-record-keys.md` §8。
 
+> **修订（2026-12-14，DA171）**：T1 行的兼容目标由「存储与核心逻辑在 Rust」改为「全部非 UI 语义在 Rust、Java 为签名级镜像薄壳」；T1→T2 的差异收敛为进程归属、JVM 生命周期、脚本宿主装载三项，语义零迁移。规格见 `design/t1-target-spec.md`（含 §9 裁决与未决）；该规格未决项裁决前，本节其余条款不变。
+>
+> **追加修订（2026-12-14，DA172）**：规格 §9.1 三项已裁决，其中「oracle-only」改写了 §1.3 与 §4-D1 / §4-D2；本节其余条款（引擎自足、壳只做适配、形态可裁剪、同一份库）不变。
+
 ---
 
 ## 2. 分层与所有权
@@ -69,6 +77,8 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | **L1 Java 壳** | `db.*` 公开类与接口、异常类型的对外表现、参数校验与适配、Ghidra 其余子系统的调用契约 | 存储语义、页字节推断、缓存策略 |
 
 **判定规则**：答案取决于「文件里长什么样」或「顺序/版本/错误分类」→ L0；取决于「Java 调用方看到什么形状」→ L1。
+
+> **修订（2026-12-14，DA171）**：本表只覆盖 L0/L1 存储面。T1 目标态把所有权扩展为四层（Rust 引擎 / Java 薄壳 / C++ 保持 / 数据），语义层与框架服务的归属判定规则见 `design/t1-target-spec.md` §3；owner 裁决该规格 §9 之前，本表不改。
 
 ### 2.1 单向边界规则
 
@@ -128,16 +138,21 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 ## 4. 已拍板的决定
 
-### D1 后端不可用时：默认降级 + 显式报告，门禁内硬失败
+### D1 后端不可用时：显式失败并报告（2026-12-14，DA172 修订；原口径为「默认降级到 Java 引擎」）
 
-- 产品默认：DLL 缺失或 build-id 不匹配 → 按 Java 引擎运行，等同 OFF，并**显式可见**：`WARN` 日志 + 状态查询（`NativeAvailability`：`enabled/active/impl/reason`）。
-- 门禁与 CI：加 `-Dghidra.db.native.required=true` 时硬失败，避免「测的是 Java 却报绿」。
-- 理由：Ghida 面向最终用户，缺 DLL 直接崩会让安装问题变成产品不可用；但测试环境必须能区分「真跑 native」与「回退」。这也修正了 12-04 记录里 `l0OnWithB1OffStillUsesJavaRecovery` 一类「环境缺陷伪装成代码缺陷」的误判空间。
+- 产品：DLL 缺失或 build-id 不匹配 → **不降级**（产品发行物不含 Java 引擎，§1.3），立即显式失败：`NativeAvailability`（`enabled/active/impl/reason`）+ 日志，调用方得到既有 Java 异常。
+- 门禁与 CI：`-Dghidra.db.native.required=true` 时硬失败，避免「测的是 Java 却报绿」——不变。
+- 理由：oracle-only 之后产品内无实现可降；静默换实现会把安装问题伪装成运行正常。
 
-### D2 Java 引擎的定位：产品内「兼容模式」+ 永久测试 oracle
+> **原文（2026-12-06）**：产品默认：DLL 缺失或 build-id 不匹配 → 按 Java 引擎运行，等同 OFF，并显式可见（`WARN` 日志 + `NativeAvailability` 状态查询）；门禁与 CI 加 `-Dghidra.db.native.required=true` 时硬失败。理由：Ghidra 面向最终用户，缺 DLL 直接崩会让安装问题变成产品不可用；但测试环境必须能区分「真跑 native」与「回退」。该「降级到 Java 引擎」的默认随 oracle-only（DA172）作废，测试树内仍可回退用于对拍。
 
-- 三个 `-Dghidra.db.native*.enabled` 保留，用于选择实现，不改变语义。
-- 不得新增「混合模式」（部分结构 native、部分 Java 但共享文件写入），除非该结构已在 C1–C4 中完成迁移且契约测试通过。
+### D2 Java 引擎的定位：测试树内的 oracle（2026-12-14，DA172 修订；原口径为「产品内兼容模式 + 永久测试 oracle」）
+
+- Java 引擎只存在于测试树：差分 oracle、§6 的基准、G6 的 OFF 基线；**不进产品发行物**。
+- 三个 `-Dghidra.db.native*.enabled` 开关在产品内不再表示「回退到 Java 实现」；其去留（删除或降级为测试树专用）以及当前默认关的片的翻默认，须在 T1 收口前**另立单**处置，本单不改代码、不改任何开关默认。
+- 不得新增「混合模式」（部分结构 native、部分 Java 但共享文件写入），除非该结构已在 C1–C4 中完成迁移且契约测试通过——条款原文不变；oracle-only 之后该例外在产品内不再成立（产品内无 Java 实现可混），仅在测试树对拍时仍有意义。
+
+> **原文（2026-12-06）**：Java 引擎的定位＝产品内「兼容模式」+ 永久测试 oracle；三个 `-Dghidra.db.native*.enabled` 保留，用于选择实现，不改变语义；不得新增混合模式。
 
 ### D3 错误码外露范围：不外露到插件层
 
@@ -164,7 +179,7 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 | LS | `LS-1` `program/database`（内存块字节与地址映射） | **状态：LS-1-M1 已交付**（2026-12-07，分支 `l1/mem`）：`getByte`/`getBytes` 读路径下沉 + `ghidra.db.nativeMem` 开关 + 回退计数；附带修复上游既有缺陷 `BitMappedSubMemoryBlock.getBytes` 的偏移错误一行；`M1c` 写路径差分与 `M2-lite` 双向读回已合入 master（`c135ceed55`）；**M3 已完成**（2026-12-08，DA79；`UC-C2` 已裁决，见 `design/uc-c2-record-keys.md`：D7 trace `3f59f73d11`、记录级差分 `3e3247d064`、双向读回 `dae1e289aa`、无 JVM 读库 `4bd99a58df`）。不变量：块字节的 clamp 与跨子块续读语义、地址→字节映射与 `getKey` 顺序（片内 `M1`/`M2` 分别钉死）；表行编码与迭代顺序留到 `M3` | 差分 trace + 字节 golden；形态见 `docs/programdb/design/l2-slice-memory.md` §4（O1–O5 逐条）、§7 |
 | LS | `LS-3` `program/database.symbol.SymbolManager`（符号域） | **状态：`M1`/`M2` 已完成（2026-12-08，DA82）**：跨引擎读回与写后读回均逐字节一致（`Symbols` 五次观测同一摘要），`M3` 只剩债务记账（原生索引、`C2-b`、`UC-C5` → `T2` 前置）。范围 = `Symbols` / `Label History` / `Range Map - SCOPE ADDRESSES` / `Variable Storage` / `Equates` / `Equate References` 六张表（全分析语料实测均已由内核服务）+ `SymbolManager`/`NamespaceManager`/`VariableStorageManager`/`EquateManager` 与 `DbCache` 身份缓存。不变量：符号 id ↔ 行 key 的对应、`DbCache` 在写完成后的失效时机、改名/删除必须写 `Label History` | 差分 trace（D7 驱动）+ 记录级差分 + 无 JVM 读行；形态见 `docs/programdb/design/l2-slice-symbol-design.md` §5 |
 | LS | `LS-2` `program/database/code`（Listing 记录） | **状态：已立项（2026-12-09，`DA90`；范围收窄，`Comment History` 出片为候选 `LS-2b`）；`M1` 只读投影已落地（2026-12-09，`l2/code`）；`M2` 行体编解码已关账（2026-12-11，`DA105`）；`M3` 已于 2026-12-11 关闭（`DA119`/`DA120`/`DA125`/`DA126`，见 §10.2.1；DA111「M2 停放」已被 DA127 作废）**
-| LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：已立项（2026-12-10，DA101）；`M1` 只读路径已验收（2026-12-10）；`M2` 有界区间/反向起点 2026-12-10 落地（DA104），写侧同停车（DA109）；`M3` 读侧 2026-12-11 收口（DA110，写留 Java 仅初始化期）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
+| LS | `LS-4` 索引表 + `File Bytes` 行（`STAGE-INDEX.md` §4 第 1 行） | **状态：已立项（2026-12-10，DA101）；`M1` 只读路径已验收（2026-12-10）；`M2` 有界区间/反向起点 2026-12-10 落地（DA104），写侧同停车（DA109）；`M3` 读侧 2026-12-11 收口（DA110，写留 Java 仅初始化期）**：范围 = `ADDRESS MAP`（V1）行 + `File Bytes`（V0）行 + 45 张 `0x33`/`0x34` 索引 backing table 的**读**；**阻塞在存储侧**——内核 `reader_can_open` 要求 `key_type == 3`，npp 工程 100 张表里 51 张打不开（其中 46 张是索引表：`0x33`×37、`0x34`×8、`0x36`×1）。**（订正 2026-12-14，DA173：本句已被 §10.1 第 5 条落地取代——`key_shape` 判定后 100 张表全部 `reader=ok`、34 张非空索引表逐字节对拍 PASS；原文保留作立项期记录，依据 `docs/programdb/inventory/2026-12-14-SUMMARY.md` §4 第 3 行。）**不变量：两表摘要逐字节相同、索引字段流/主键流顺序与 `db.IndexTable` 一致、`getBaseAddresses(false)` 的 `recordCount` 语义、两 id 数组保序 | 差分 trace（键序列逐条） + 双引擎 `dbdump --digest`（两语料 n≥8）；形态见 `docs/programdb/design/l2-slice-index-filebytes.md` §4 |
 | LS | `LS-5a` DataType 脊梁（`program.database.data` a 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-13，DA157；a 脊梁先行，b 叶类型/c 签名簇后续各自发号）；M1 骨架 DA160、删除收紧 DA161/DA162、五表编解码 DA163/DA164、M3 出口五条全绿 DA165（DT 开关默认关，翻默认另立单待裁决）；七项待勘定全关账（DA159/DA161/DA162，片设计 §8）；LS-5b 叶类型子片已发号立项（DA167，2026-12-14，见下行）**：范围 = 脊梁六表（Composite/Component/`DT_PARENT_CHILD`/Categories/Archive IDs/版本表）行体编解码 + datatype_id 分配/解析归属 + 跨片拒绝删除契约。片设计 `docs/programdb/design/l2-slice-datatype-design.md`，摸底底稿 `docs/programdb/design/l2-slice-datatype.md`。不变量见 §10.3 | 差分 trace（键序列逐条） + 逐表 digest 差分对（两语料）+ 无 JVM 读回逐字节相同；形态见片设计 §5 |
 | LS | `LS-5b` DataType 叶类型（`program.database.data` b 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-14，DA167；片设计 `docs/programdb/design/l2-slice-datatype-leaf-design.md` + 契约 §10.4 落盘）；M1/M2/M3 已关账（DA168/DA169，出口判据五条全绿）；Typedefs 两语料零行按兜底口径处理（片设计 §8 第 1 项，`DataTypeLeafAdapterOracleTest` 双引擎 4/4 绿）；独立回退开关 `nativeDataTypeLeafRowCodec` 默认关（M2 已落地），与 DT 脊梁开关互不牵连，翻默认另立单待裁决**：范围 = 叶类型六表（Typedef/Pointer/Array/Enum/Enum Values/Built-in）行体编解码 + 叶内四引用列归属；跨片拒绝/替换契约直接继承 §10.3，叶内级联 M1 勘定（片设计 §8 第 3 项）。不变量见 §10.4 | 差分 trace（键序列逐条） + 逐表 digest 差分对（五表两语料 + Typedefs 兜底口径）+ 无 JVM 读回逐字节相同；形态见片设计 §5 |
 | LS | `LS-5c` DataType 签名簇（`program.database.data` c 子拆分；`STAGE-INDEX.md` §4 第 4 行） | **状态：已立项（2026-12-14，DA170；片设计 `docs/programdb/design/l2-slice-datatype-signature-design.md` + 契约 §10.5 落盘）；M0 内核前置已完成（非长键表读对取证双语料 PASS，2026-12-14）；M1/M2/M3 未开工；三表两语料 `-noanalysis` 基线均 0 行，行编解码须兜底构造负载（片设计 §5 第 2 条/§7）**：范围 = `Function Definitions`/`Function Parameters`/`Calling Conventions` 三表行体编解码 + `Call Conv ID` 跨表引用口径 + 单字节键编码。不变量见 §10.5 | 差分 trace（键序列逐条） + 三表构造负载 digest 差分对 + 无 JVM 读回逐字节相同；形态见片设计 §5 |
@@ -234,8 +249,11 @@ Java 引擎不得删除、不得降级为「遗留代码」：
 
 1. **不改 `.gbf` 字节布局**；关掉该片开关后，产物必须能被纯 Java 引擎直接打开。
 2. **不改事件面**：`ProgramEvent` / `DomainObjectEvent` 的发出仍由 Java 侧负责；内核只回报「改了什么」。
+   > **订正（2026-12-14，DA174；Q1 已裁）**：按 DA171 §5.3 与「事件严格逐事件顺序」裁决，事件的产生规则、类型、顺序与参数归 Rust，Java 侧只做派发；内核向壳回报的「改了什么」是派发输入，不再是事件面的归属声明。原文其余部分保留。
 3. **不引入第二条写者**：任何「部分 native、部分 Java 共享文件写入」的混合模式仍然禁止（§8）。
 4. **降级必须可观察**：内核侧不可用时按 D1 降级并显式报告，门禁内硬失败。
+
+> **注（2026-12-14，DA172）**：D1 修订后产品内不再降级到 Java 引擎（改为显式失败）；本节及各 §10.x 的「回退」条款自此指**测试树内的对拍回退**（关开关后由 Java 路径产出对照产物），不再构成产品运行时的降级路径。
 
 ### 10.1 `LS-4`：索引表 + `File Bytes` 行
 

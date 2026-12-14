@@ -11,8 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use super::super::bmgr::Bm;
 use super::super::ffi_bmgr::{lock_bm, lookup_cell};
 use super::super::table::{
-    AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED,
-    GN_E_ILLEGAL_STATE,
+    AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED, GN_E_ILLEGAL_STATE,
 };
 use super::cursor::{self, CursorState};
 use super::field_iter::FieldIter;
@@ -26,7 +25,8 @@ use crate::db::table::KeyBound;
 pub(crate) use super::fieldkey::check_key_type;
 
 use super::node::{NodeImageStore, OpJournal};
-use crate::{set_err, GN_E_INTERNAL};
+use crate::db::native_reader::MASTER_FIELDS;
+use crate::{set_err, GN_E_INTERNAL, GN_E_SCHEMA_VERSION};
 
 /// Owned persistent table state.
 pub(crate) struct Engine {
@@ -67,6 +67,21 @@ pub(crate) struct Engine {
     /// version match is the same validity proof the store relies on, so a write
     /// to (or deletion of) the root page can never be served from here.
     pub root_image: Option<(i32, u64, Arc<Vec<u8>>)>,
+    /// G1: the highest primary key ever stored in this table, Java
+    /// `Table.maximumKey` (`db/Table.java:46`). `i64::MIN` is Java's
+    /// `Long.MIN_VALUE` sentinel for "no key was ever used"; every raise is
+    /// persisted to the master record's column 7, a delete never lowers it.
+    pub max_key: i64,
+    /// G1: `(master root buffer, table number)` once the caller bound this table
+    /// to its master record, else `None`. Unbound tables still raise the mark
+    /// in memory; they just have nowhere to persist it.
+    pub master: Option<(i32, i64)>,
+    /// G3: the page plane moved under this table (undo/redo), so the in-memory
+    /// mark may be ahead of the master record's column 7. The next read of the
+    /// mark reloads it, which is what makes a key handed out inside an aborted
+    /// transaction available again (`Table.tableRecordChanged` reloads the
+    /// column for the same reason, `db/Table.java:292-308`).
+    pub max_key_dirty: bool,
 }
 
 struct TableState {
@@ -77,6 +92,11 @@ struct TableState {
 struct CursorSlot {
     table: u64,
     generation: u32,
+    /// The table's `view_epoch` when the cursor opened. A10: a caller compares
+    /// this with the table's current epoch to learn its position may be stale;
+    /// the engine itself never fails a step for it (Java re-anchors instead,
+    /// `Table.java:2775-2824`).
+    epoch: u64,
     state: Arc<Mutex<CursorState>>,
 }
 
@@ -88,6 +108,8 @@ struct CursorSlot {
 struct RawIterSlot {
     table: u64,
     generation: u32,
+    /// Table `view_epoch` at open time; see [`CursorSlot::epoch`].
+    epoch: u64,
     state: Arc<Mutex<RawIterState>>,
 }
 
@@ -99,7 +121,6 @@ struct RawIterState {
     /// Scan direction the cursor was opened with.
     reverse: bool,
 }
-
 
 #[derive(Default)]
 struct Handles {
@@ -145,7 +166,7 @@ fn internal(message: &str) -> i32 {
 // successful results. The caller publishes mutation results only after this
 // returns `Ok`; a release failure leaves the old root published and any physical
 // cleanup/recovery to BufferMgr.
-// 
+//
 // When the table's image store is enabled, the operation brackets `Bm::mod_count`:
 // entry clears the store if another writer moved the count since the last
 // validation, and exit compares the observed growth with the growth this
@@ -257,8 +278,7 @@ pub(super) fn with_node_cache<T>(
                                     }
                                 }
                             }
-                        }
-                        else if pin_limit > 0 {
+                        } else if pin_limit > 0 {
                             // Transaction pin (L1′ step 3): keep the pages this
                             // read touched resident and version-free until the
                             // next boundary flush. Only already-cached pages:
@@ -379,6 +399,89 @@ pub(crate) fn table_mod_count(table: u64) -> Result<u64, i32> {
     Ok(engine.view_epoch)
 }
 
+/// The page plane moved under every table opened on `bmgr` (undo / redo), so
+/// each of them must re-check its root.
+///
+/// Java does this in `Table.tableChanged` → `resetNativeStorage`
+/// (`Table.java:292-308`): the root is re-read from the master record and the
+/// modification count bumps. Here the root id is re-validated against the
+/// manager instead: a root buffer that undo freed becomes `-1` (the table reads
+/// empty until the shell re-binds it), while an in-place update whose root
+/// survived the undo keeps working with its restored bytes. The view epoch
+/// always bumps, so cursors and record views from before the move are refused.
+pub(crate) fn reset_tables_on_bmgr(bmgr: u64) {
+    let tables: Vec<Arc<Mutex<Engine>>> = {
+        let handles = lock(&HANDLES);
+        handles
+            .tables
+            .values()
+            .map(|state| Arc::clone(&state.engine))
+            .collect()
+    };
+    for cell in tables {
+        let mut engine = lock(&cell);
+        if engine.bmgr != bmgr {
+            continue;
+        }
+        let root_alive = engine.root < 0 || lock(&engine.bm).has_buffer(engine.root);
+        if !root_alive {
+            engine.root = -1;
+        }
+        engine.root_image = None;
+        engine.view_epoch += 1;
+        // G3: the persisted mark may have moved with the pages.
+        if engine.master.is_some() {
+            engine.max_key_dirty = true;
+        }
+    }
+}
+
+/// A10: the table's current generation, the same counter `gn_table_mod_count`
+/// reports. One number, one meaning: the shell's cache invalidation and the
+/// cursor staleness check must agree, or `NativeTableStorage.tableChanged`
+/// (`NativeTableStorage.java:2306-2324`) sees two counters drifting.
+pub(crate) fn table_generation(table: u64) -> Result<u64, i32> {
+    table_mod_count(table)
+}
+
+/// The generation a cursor (record or raw-key) was opened at.
+fn cursor_opened_at(cursor: u64) -> Result<(u64, u64), i32> {
+    let handles = lock(&HANDLES);
+    if let Some(slot) = handles.cursors.get(&cursor) {
+        if slot.generation == generation(cursor) {
+            return Ok((slot.table, slot.epoch));
+        }
+    }
+    if let Some(slot) = handles.raw_iters.get(&cursor) {
+        if slot.generation == generation(cursor) {
+            return Ok((slot.table, slot.epoch));
+        }
+    }
+    Err(bad_handle())
+}
+
+/// A10: the generation this cursor anchored on.
+pub(crate) fn cursor_generation(cursor: u64) -> Result<u64, i32> {
+    Ok(cursor_opened_at(cursor)?.1)
+}
+
+/// A10: whether the table moved since the cursor opened. Reported, never fatal:
+/// Java re-anchors a stale iterator by its key (`Table.java:2775-2824`,
+/// `Table.java:3477-3479`) and never raises `ConcurrentModificationException`
+/// anywhere in `Ghidra/Framework/DB`.
+pub(crate) fn cursor_is_stale(cursor: u64) -> Result<bool, i32> {
+    let (table, epoch) = cursor_opened_at(cursor)?;
+    let (cell, is_closed) = known_table_cell(table)?;
+    if is_closed {
+        return Err(closed());
+    }
+    let current = {
+        let engine = lock(&cell);
+        engine.view_epoch
+    };
+    Ok(current != epoch)
+}
+
 fn known_cursor_cell(cursor: u64) -> Result<Arc<Mutex<CursorState>>, i32> {
     let handles = lock(&HANDLES);
     match handles.cursors.get(&cursor) {
@@ -491,10 +594,7 @@ struct ViewEntry {
 
 const SESSION_MAGIC: u64 = 0x4c31_5052_4f54_4f31; // "L1PROTO1"
 
-fn with_session<T>(
-    session: u64,
-    body: impl FnOnce(&Session) -> Result<T, i32>,
-) -> Result<T, i32> {
+fn with_session<T>(session: u64, body: impl FnOnce(&Session) -> Result<T, i32>) -> Result<T, i32> {
     if session == 0 {
         return Err(bad_handle());
     }
@@ -618,6 +718,9 @@ pub(crate) fn open_table_typed(
                 field_types: field_types.to_vec(),
                 view_epoch: 0,
                 root_image: None,
+                max_key: i64::MIN,
+                master: None,
+                max_key_dirty: false,
             })),
             closed: false,
         },
@@ -677,9 +780,7 @@ pub(crate) fn dispose_table(table: u64) -> Result<(), i32> {
     }
     let mut handles = lock(&HANDLES);
     handles.tables.remove(&table);
-    handles
-        .cursors
-        .retain(|_, cursor| cursor.table != table);
+    handles.cursors.retain(|_, cursor| cursor.table != table);
     Ok(())
 }
 
@@ -926,7 +1027,23 @@ pub(crate) fn put_body_observed(
     observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
 ) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| {
-        put_body_observed_in(engine, key, body, observer)
+        // G6 (A13): the put is recorded at its production point, before the
+        // write and before the observer. Java `Table.putRecord` traces before
+        // `storage.put` (`db/Table.java:1319-1321` vs `:1355`), so a refused
+        // write still shows up in the sequence.
+        let table_num = table_number(engine);
+        let bm = Arc::clone(&engine.bm);
+        crate::db::events::emit(
+            &bm,
+            crate::db::events::GN_EV_PUT,
+            table_num,
+            key,
+            body.len() as i32,
+        );
+        let result = put_body_observed_in(engine, key, body, observer)?;
+        // G1: a successful put raises the high-water mark (`db/Table.java:1372-1375`).
+        note_key_used(engine, key)?;
+        Ok(result)
     })
 }
 
@@ -940,11 +1057,7 @@ fn illegal(message: &str) -> i32 {
 /// and splitting leaves/interiors as Java does. Update-in-place and
 /// chained bodies still refuse. `view_epoch` bumps on entry like every
 /// write (DA114: a refused write still counts as "may have moved").
-pub(crate) fn put_fieldkey_body(
-    table: u64,
-    key: &[u8],
-    body: &[u8],
-) -> Result<(i32, bool), i32> {
+pub(crate) fn put_fieldkey_body(table: u64, key: &[u8], body: &[u8]) -> Result<(i32, bool), i32> {
     fieldkey_write(table, key, Some(body))
 }
 
@@ -965,6 +1078,10 @@ struct FieldkeyTxn {
     dirty: Vec<i32>,
     loaded: Vec<i32>,
     created: Vec<i32>,
+    /// Chained buffers created by this transaction (G7). Their bytes live in
+    /// ordinary buffers the txn never stages, so an abort has to delete them
+    /// explicitly or the file keeps an orphan chain.
+    chains: Vec<i32>,
 }
 
 /// Borrowed [`FieldkeyTxn::images`] entry handed out by
@@ -1043,6 +1160,12 @@ impl FieldkeyTxn {
     }
 
     fn abort(&mut self) {
+        for id in std::mem::take(&mut self.chains) {
+            let mut bm = lock_bm(&self.bm);
+            if let Ok(mut chain) = crate::db::chained::ChainedBuffer::open(&mut bm, id) {
+                let _ = chain.delete(&mut bm);
+            }
+        }
         let ids: Vec<i32> = self
             .created
             .iter()
@@ -1084,23 +1207,120 @@ impl FieldkeyTxn {
                 }
             }
         }
+        // Created chains stay live at commit; only the abort list is dropped.
+        self.chains.clear();
+        Ok(())
+    }
+
+    /// Create a chained buffer holding `body` and return its id (G7). The id
+    /// goes into the leaf record in place of the body.
+    fn create_chain(&mut self, body: &[u8]) -> Result<i32, i32> {
+        let id = {
+            let mut bm = lock_bm(&self.bm);
+            let mut chain = crate::db::chained::ChainedBuffer::new(body.len() as i32, &mut bm)
+                .map_err(crate::db::ffi_bmgr::map_bm)?;
+            chain
+                .put(&mut bm, 0, body)
+                .map_err(crate::db::ffi_bmgr::map_bm)?;
+            chain.buffer_id()
+        };
+        self.chains.push(id);
+        Ok(id)
+    }
+
+    /// Resize an existing chain and rewrite its bytes (Java
+    /// `updateRecord` reuse branch, `VarKeyRecordNode.java:690-693`).
+    fn rewrite_chain(&mut self, id: i32, body: &[u8]) -> Result<(), i32> {
+        let mut bm = lock_bm(&self.bm);
+        let mut chain = crate::db::chained::ChainedBuffer::open(&mut bm, id)
+            .map_err(crate::db::ffi_bmgr::map_bm)?;
+        chain
+            .set_size(&mut bm, body.len() as i32, false)
+            .map_err(crate::db::ffi_bmgr::map_bm)?;
+        chain
+            .put(&mut bm, 0, body)
+            .map_err(crate::db::ffi_bmgr::map_bm)?;
+        Ok(())
+    }
+
+    /// Release a chain the leaf no longer references (body shrank back inline,
+    /// or the row was deleted).
+    fn release_chain(&mut self, id: i32) -> Result<(), i32> {
+        let mut bm = lock_bm(&self.bm);
+        let mut chain = crate::db::chained::ChainedBuffer::open(&mut bm, id)
+            .map_err(crate::db::ffi_bmgr::map_bm)?;
+        chain.delete(&mut bm).map_err(crate::db::ffi_bmgr::map_bm)?;
         Ok(())
     }
 }
 
+/// Lazily create the chained buffer for one write call, caching the id in
+/// `slot` so a retried attempt (split, alternate leaf) reuses the chain.
+fn ensure_chain(txn: &mut FieldkeyTxn, slot: &mut Option<i32>, body: &[u8]) -> Result<i32, i32> {
+    match *slot {
+        Some(id) => Ok(id),
+        None => {
+            let id = txn.create_chain(body)?;
+            *slot = Some(id);
+            Ok(id)
+        }
+    }
+}
+
 fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32> {
-    use super::fieldkey::{compare_var_keys, node_family, NodeFamily};
-    use super::fieldnode::LeafWriteError as W;
     let cell = table_cell(table)?;
     let mut engine = lock(&cell);
     validate_bm(&engine)?;
     ensure_usable(&engine)?;
+    let outcome = fieldkey_write_in(&mut engine, key, body);
+    // G6 (A13): a field-key write records one event while the table lock is
+    // still held, so the queue order is the write order. A refused write
+    // records nothing, which is what Java does: it traces nothing when the
+    // write throws (`db/Table.java:1319-1321` is reached only after success for
+    // the field-keyed path, `:871-879`). A field-keyed record has no long key,
+    // so the event carries `GN_EVENT_NO_KEY` rather than a fabricated number.
+    if let Ok((_, true)) = outcome {
+        let table_num = table_number(&engine);
+        let bm = Arc::clone(&engine.bm);
+        match body {
+            Some(body) => crate::db::events::emit(
+                &bm,
+                crate::db::events::GN_EV_PUT_FIELDKEY,
+                table_num,
+                crate::db::events::GN_EVENT_NO_KEY,
+                body.len() as i32,
+            ),
+            None => crate::db::events::emit(
+                &bm,
+                crate::db::events::GN_EV_DELETE_FIELDKEY,
+                table_num,
+                crate::db::events::GN_EVENT_NO_KEY,
+                0,
+            ),
+        }
+    }
+    outcome
+}
+
+fn fieldkey_write_in(
+    engine: &mut Engine,
+    key: &[u8],
+    body: Option<&[u8]>,
+) -> Result<(i32, bool), i32> {
+    use super::fieldkey::{compare_var_keys, node_family, NodeFamily};
+    use super::fieldnode::LeafWriteError as W;
     let order = crate::db::table::KeyOrder::for_key_type(engine.key_type);
     let shape = super::fieldkey::key_shape(engine.key_type)?;
     #[derive(Clone, Copy)]
     enum FkMode {
-        Var { pk_len: usize, signed: bool },
-        Fixed { key_size: usize, record_length: usize },
+        Var {
+            pk_len: usize,
+            signed: bool,
+        },
+        Fixed {
+            key_size: usize,
+            record_length: usize,
+        },
     }
     let mode = if let Some((pk_len, signed)) = order.var_pk() {
         FkMode::Var { pk_len, signed }
@@ -1187,6 +1407,7 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
         dirty: Vec::new(),
         loaded: Vec::new(),
         created: Vec::new(),
+        chains: Vec::new(),
     };
     macro_rules! abort_err {
         ($code:expr) => {{
@@ -1205,16 +1426,30 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
         };
         init_leaf_header(mode, &mut buf, engine.key_type);
         let inserted = match mode {
-            FkMode::Var { .. } => super::fieldnode::insert_var_key(&mut buf, order, key, body),
+            FkMode::Var { .. } => {
+                match super::fieldnode::insert_var_key(&mut buf, order, key, body) {
+                    Err(W::TooLarge) => txn.create_chain(body).and_then(|chain_id| {
+                        super::fieldnode::insert_var_key_indirect(&mut buf, order, key, chain_id)
+                            .map_err(map_write_err)
+                    }),
+                    other => other.map_err(map_write_err),
+                }
+            }
             FkMode::Fixed {
                 key_size,
                 record_length,
             } => super::fieldnode::insert_fixed_key(
-                &mut buf, key_size, record_length, order, key, body,
-            ),
+                &mut buf,
+                key_size,
+                record_length,
+                order,
+                key,
+                body,
+            )
+            .map_err(map_write_err),
         };
-        if let Err(error) = inserted {
-            abort_err!(map_write_err(error));
+        if let Err(code) = inserted {
+            abort_err!(code);
         }
         txn.stage(root_id, buf);
         if let Err(code) = txn.commit() {
@@ -1273,6 +1508,83 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
         }
     };
     let mut cur_root = engine.root;
+    // Bodies above Java's inline ceiling live in a chained buffer (G7). Every
+    // leaf of a table is the same size, so the decision is made once. The
+    // chain itself is created lazily, on the first attempt that actually needs
+    // it, and cached here: a split retry reuses the chain instead of leaking
+    // one per attempt, and an update of a row that already owns a chain never
+    // allocates a spare one (Java reuses the existing chain,
+    // `VarKeyRecordNode.updateRecord:690-693`).
+    let body_chained = matches!(mode, FkMode::Var { .. })
+        && body.is_some_and(|body| {
+            body.len() > super::fieldnode::var_leaf_inline_max(leaf_img.len(), key.len())
+        });
+    let mut chain_id: Option<i32> = None;
+    let update_entry = |txn: &mut FieldkeyTxn,
+                        img: &mut Vec<u8>,
+                        body: &[u8],
+                        slot: &mut Option<i32>|
+     -> Result<(), i32> {
+        use super::fieldnode::{
+            delete_var_key, insert_var_key, update_fixed_key, update_var_key_inline,
+            update_var_key_to_indirect, update_var_key_to_inline, var_leaf_entry_state,
+            var_leaf_inline_max, VarLeafEntry,
+        };
+        match mode {
+            FkMode::Fixed {
+                key_size,
+                record_length,
+            } => update_fixed_key(img, key_size, record_length, order, key, body)
+                .map_err(map_write_err),
+            FkMode::Var { .. } => {
+                let Some(state) = var_leaf_entry_state(img, order, key).map_err(map_write_err)?
+                else {
+                    return Err(illegal("field-key update: key vanished mid-write"));
+                };
+                let too_large = body.len() > var_leaf_inline_max(img.len(), key.len());
+                match (state, too_large) {
+                    (VarLeafEntry::Inline { .. }, false) => {
+                        if update_var_key_inline(img, order, key, body).map_err(map_write_err)? {
+                            return Ok(());
+                        }
+                        // Java `updateRecord:723-725`: the record cannot
+                        // grow in place, so delete and reinsert it.
+                        delete_var_key(img, order, key).map_err(map_write_err)?;
+                        insert_var_key(img, order, key, body).map_err(map_write_err)
+                    }
+                    (VarLeafEntry::Inline { .. }, true) => {
+                        let chain = ensure_chain(txn, slot, body)?;
+                        update_var_key_to_indirect(img, order, key, chain).map_err(map_write_err)
+                    }
+                    (VarLeafEntry::Indirect { chain_id }, true) => {
+                        // A spare chain exists only when an earlier attempt
+                        // in this call created one; the row already owns a
+                        // chain, so drop the spare and reuse the row's.
+                        if let Some(spare) = slot.take() {
+                            if spare != chain_id {
+                                txn.release_chain(spare)?;
+                            }
+                        }
+                        txn.rewrite_chain(chain_id, body)
+                    }
+                    (VarLeafEntry::Indirect { chain_id }, false) => {
+                        if let Some(spare) = slot.take() {
+                            if spare != chain_id {
+                                txn.release_chain(spare)?;
+                            }
+                        }
+                        if update_var_key_to_inline(img, order, key, body).map_err(map_write_err)? {
+                            txn.release_chain(chain_id)
+                        } else {
+                            // Java reuses the chain when the inline copy
+                            // cannot hold the body (`:690-693`).
+                            txn.rewrite_chain(chain_id, body)
+                        }
+                    }
+                }
+            }
+        }
+    };
     match body {
         Some(body) => {
             let original_first = leaf_first(&leaf_img);
@@ -1281,13 +1593,31 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
             loop {
                 let attempt = match mode {
                     FkMode::Var { .. } => {
-                        super::fieldnode::insert_var_key(&mut cur_img, order, key, body)
+                        if body_chained {
+                            let chain = match ensure_chain(&mut txn, &mut chain_id, body) {
+                                Ok(chain) => chain,
+                                Err(code) => abort_err!(code),
+                            };
+                            super::fieldnode::insert_var_key_indirect(
+                                &mut cur_img,
+                                order,
+                                key,
+                                chain,
+                            )
+                        } else {
+                            super::fieldnode::insert_var_key(&mut cur_img, order, key, body)
+                        }
                     }
                     FkMode::Fixed {
                         key_size,
                         record_length,
                     } => super::fieldnode::insert_fixed_key(
-                        &mut cur_img, key_size, record_length, order, key, body,
+                        &mut cur_img,
+                        key_size,
+                        record_length,
+                        order,
+                        key,
+                        body,
                     ),
                 };
                 match attempt {
@@ -1348,7 +1678,24 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                         }
                         return Ok((cur_root, true));
                     }
-                    Err(W::Exists) => abort_err!(map_write_err(W::Exists)),
+                    Err(W::Exists) => {
+                        // Java `putRecord` updates an existing key in place
+                        // (`VarKeyRecordNode.putRecord:299-311`): a same-key
+                        // put is an update, not an error. The updated key does
+                        // not move, so no separator above needs rewriting.
+                        if let Err(code) = update_entry(&mut txn, &mut cur_img, body, &mut chain_id)
+                        {
+                            abort_err!(code);
+                        }
+                        txn.stage(cur_leaf_id, cur_img.clone());
+                        if let Err(code) = txn.commit() {
+                            return Err(code);
+                        }
+                        if cur_root != engine.root {
+                            engine.root = cur_root;
+                        }
+                        return Ok((cur_root, false));
+                    }
                     Err(W::Full) => {
                         // Split the leaf, link the right sibling, insert its
                         // separator upward, then retry into the correct half.
@@ -1361,16 +1708,19 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                         set_prev(mode, &mut right_img, cur_leaf_id);
                         set_next(mode, &mut right_img, old_next);
                         let split_result = match mode {
-                            FkMode::Var { pk_len, .. } => {
-                                super::fieldnode::split_var_leaf(
-                                    &mut cur_img, &mut right_img, pk_len,
-                                )
-                            }
+                            FkMode::Var { pk_len, .. } => super::fieldnode::split_var_leaf(
+                                &mut cur_img,
+                                &mut right_img,
+                                pk_len,
+                            ),
                             FkMode::Fixed {
                                 key_size,
                                 record_length,
                             } => super::fieldnode::split_fixed_leaf(
-                                &mut cur_img, &mut right_img, key_size, record_length,
+                                &mut cur_img,
+                                &mut right_img,
+                                key_size,
+                                record_length,
                             ),
                         };
                         if let Err(error) = split_result {
@@ -1409,13 +1759,11 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                     }
                                 };
                                 let built = match mode {
-                                    FkMode::Var { .. } => {
-                                        super::fieldnode::build_var_interior(
-                                            &mut root_img,
-                                            engine.key_type,
-                                            &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
-                                        )
-                                    }
+                                    FkMode::Var { .. } => super::fieldnode::build_var_interior(
+                                        &mut root_img,
+                                        engine.key_type,
+                                        &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
+                                    ),
                                     FkMode::Fixed { key_size, .. } => {
                                         super::fieldnode::build_fixed_interior(
                                             &mut root_img,
@@ -1487,23 +1835,26 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                     let split_result = match mode {
                                         FkMode::Var { pk_len, .. } => {
                                             super::fieldnode::split_var_interior(
-                                                &mut parent_owned, &mut sib_img, pk_len,
+                                                &mut parent_owned,
+                                                &mut sib_img,
+                                                pk_len,
                                             )
                                         }
                                         FkMode::Fixed { key_size, .. } => {
                                             super::fieldnode::split_fixed_interior(
-                                                &mut parent_owned, &mut sib_img, key_size,
+                                                &mut parent_owned,
+                                                &mut sib_img,
+                                                key_size,
                                             )
                                         }
                                     };
                                     if let Err(error) = split_result {
                                         abort_err!(map_write_err(error));
                                     }
-                                    let sib_first = super::fieldnode::FieldInterior::new(
-                                        &sib_img, shape,
-                                    )
-                                    .ok()
-                                    .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
+                                    let sib_first =
+                                        super::fieldnode::FieldInterior::new(&sib_img, shape)
+                                            .ok()
+                                            .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
                                     let sib_first = match sib_first {
                                         Some(k) => k,
                                         None => abort_err!(internal(
@@ -1512,9 +1863,9 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                     };
                                     let (pk_len, pk_signed) = pk_of(mode);
                                     let cmp = match mode {
-                                        FkMode::Var { .. } => compare_var_keys(
-                                            &up_key, &sib_first, pk_len, pk_signed,
-                                        ),
+                                        FkMode::Var { .. } => {
+                                            compare_var_keys(&up_key, &sib_first, pk_len, pk_signed)
+                                        }
                                         FkMode::Fixed { .. } => crate::db::table::compare_keys(
                                             &up_key, &sib_first, order,
                                         ),
@@ -1533,11 +1884,8 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                     };
                                     // One clone back out of the split path: the
                                     // host image is then mutated and staged.
-                                    let mut host_img = txn
-                                        .images
-                                        .get(&host_id)
-                                        .cloned()
-                                        .unwrap_or_default();
+                                    let mut host_img =
+                                        txn.images.get(&host_id).cloned().unwrap_or_default();
                                     let hidx = match mode {
                                         FkMode::Var { pk_len, signed } => {
                                             super::fieldnode::var_interior_lower_bound(
@@ -1557,12 +1905,20 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                     let host_inserted = match mode {
                                         FkMode::Var { pk_len, .. } => {
                                             super::fieldnode::insert_var_interior_entry(
-                                                &mut host_img, pk_len, hidx, &up_key, up_id,
+                                                &mut host_img,
+                                                pk_len,
+                                                hidx,
+                                                &up_key,
+                                                up_id,
                                             )
                                         }
                                         FkMode::Fixed { key_size, .. } => {
                                             super::fieldnode::insert_fixed_interior_entry(
-                                                &mut host_img, key_size, hidx, &up_key, up_id,
+                                                &mut host_img,
+                                                key_size,
+                                                hidx,
+                                                &up_key,
+                                                up_id,
                                             )
                                         }
                                     };
@@ -1591,22 +1947,14 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                         };
                         match cmp {
                             core::cmp::Ordering::Less => {
-                                cur_img = txn
-                                    .images
-                                    .get(&cur_leaf_id)
-                                    .cloned()
-                                    .unwrap_or_default();
+                                cur_img = txn.images.get(&cur_leaf_id).cloned().unwrap_or_default();
                             }
                             core::cmp::Ordering::Equal => {
                                 abort_err!(map_write_err(W::Exists))
                             }
                             core::cmp::Ordering::Greater => {
                                 cur_leaf_id = right_id;
-                                cur_img = txn
-                                    .images
-                                    .get(&right_id)
-                                    .cloned()
-                                    .unwrap_or_default();
+                                cur_img = txn.images.get(&right_id).cloned().unwrap_or_default();
                             }
                         }
                         continue;
@@ -1619,17 +1967,37 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
             // Delete: single-leaf scope. Emptying a non-root leaf would
             // need parent entry removal (deleteEntry) -- next batch.
             let original_first = leaf_first(&leaf_img);
+            // An indirect row owns a chained buffer; release it once the leaf
+            // entry is gone, so delete and chained writes stay symmetric.
+            let indirect_chain = match mode {
+                FkMode::Var { .. } => {
+                    match super::fieldnode::var_leaf_chain_id(&leaf_img, order, key) {
+                        Ok(chain) => chain,
+                        Err(error) => abort_err!(map_write_err(error)),
+                    }
+                }
+                FkMode::Fixed { .. } => None,
+            };
             let deleted = match mode {
                 FkMode::Var { .. } => super::fieldnode::delete_var_key(&mut leaf_img, order, key),
                 FkMode::Fixed {
                     key_size,
                     record_length,
                 } => super::fieldnode::delete_fixed_key(
-                    &mut leaf_img, key_size, record_length, order, key,
+                    &mut leaf_img,
+                    key_size,
+                    record_length,
+                    order,
+                    key,
                 ),
             };
             match deleted {
                 Ok(()) => {
+                    if let Some(chain) = indirect_chain {
+                        if let Err(code) = txn.release_chain(chain) {
+                            abort_err!(code);
+                        }
+                    }
                     let remaining = super::fieldnode::FieldLeaf::new(&leaf_img, shape, 0)
                         .map(|l| l.key_count())
                         .unwrap_or(0);
@@ -1655,28 +2023,23 @@ fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, b
                                     Ok(TxnImage::Borrowed(img)) => img,
                                     Err(code) => abort_err!(code),
                                 };
-                                let sep0 =
-                                    super::fieldnode::FieldInterior::new(pimg, shape)
-                                        .ok()
-                                        .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
+                                let sep0 = super::fieldnode::FieldInterior::new(pimg, shape)
+                                    .ok()
+                                    .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
                                 if sep0.as_deref() == Some(new_first.as_slice()) {
                                     break;
                                 }
                                 let upd = match mode {
                                     FkMode::Var { pk_len, .. } => {
                                         super::fieldnode::update_var_interior_key(
-                                            pimg,
-                                            pk_len,
-                                            0,
-                                            &new_first,
+                                            pimg, pk_len, 0, &new_first,
                                         )
                                     }
                                     FkMode::Fixed { key_size, .. } => {
                                         if new_first.len() != key_size {
                                             Err(W::Corrupt)
                                         } else {
-                                            pimg[5..5 + key_size]
-                                                .copy_from_slice(&new_first);
+                                            pimg[5..5 + key_size].copy_from_slice(&new_first);
                                             Ok(())
                                         }
                                     }
@@ -2204,6 +2567,13 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
 }
 
 fn delete_key_in(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
+    // G6 (A13): the delete is recorded on entry, before the invalidation bump
+    // below. Java `deleteRecord(long)` traces before the write
+    // (`db/Table.java:1484-1489`), and the event reports the delete even when
+    // the key turns out to be absent.
+    let table_num = table_number(engine);
+    let bm = Arc::clone(&engine.bm);
+    crate::db::events::emit(&bm, crate::db::events::GN_EV_DELETE, table_num, key, 0);
     // Same invalidation rule as `put_body_observed_in`: a delete may republish
     // or free a page, so no view created before it may be read afterwards.
     engine.view_epoch = engine.view_epoch.wrapping_add(1);
@@ -2365,11 +2735,7 @@ pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {
     open_cursor_in(&cell, table, bounds)
 }
 
-fn open_cursor_in(
-    cell: &Arc<Mutex<Engine>>,
-    table: u64,
-    bounds: Bounds,
-) -> Result<u64, i32> {
+fn open_cursor_in(cell: &Arc<Mutex<Engine>>, table: u64, bounds: Bounds) -> Result<u64, i32> {
     let engine = lock(cell);
     validate_bm(&engine)?;
     ensure_usable(&engine)?;
@@ -2389,6 +2755,7 @@ fn open_cursor_in(
         CursorSlot {
             table,
             generation: generation(handle),
+            epoch: engine.view_epoch,
             state: Arc::new(Mutex::new(CursorState {
                 table,
                 closed: false,
@@ -2561,6 +2928,266 @@ pub(crate) fn is_consistent_with_cancel(
     })
 }
 
+/* ==================== G1: record-key allocator ==================== */
+// Java keeps one high-water mark per table - "the max key ever used", held in
+// `Table.maximumKey` (`db/Table.java:46`) and persisted as master-table column 7
+// (`db/TableRecord.java:35,47,77,236-246`). Three rules define it:
+//
+//  * `getKey()` is a pure read: `maximum == Long.MIN_VALUE ? 0 : maximum + 1`
+//    (`db/Table.java:862-869`). It reserves nothing, so two calls return the same
+//    key and an insert that never reaches the tree leaves the mark alone.
+//  * A successful put raises it when the stored key is greater (`db/Table.java`
+//    `:1372-1375`, `:1415-1417`), whether it inserted or replaced; nothing ever
+//    lowers it. Field-key tables have no numeric mark at all - `putFieldKeyRecord`
+//    (`:1330`) does not touch one, the shell composes those keys from column
+//    values - so `key_state`/`alloc_key` refuse them instead of inventing a
+//    second allocator.
+//  * A delete never lowers it (`db/Table.java:1484-1531`, `:1545-1566`); only
+//    `deleteAll` resets it to `Long.MIN_VALUE` (`:778`, `:1588`). This ABI has no
+//    deleteAll export, so there is no reset entry to drive yet; `delete_key`
+//    deliberately leaves the counter alone.
+//
+// The counter lives in the engine because it *is* persisted state: Java reloads
+// it from the master record whenever that record changes
+// (`db/TableRecord.setRecord:118-124` -> `Table.tableRecordChanged:292-308`).
+//
+// The flat engine shadows `db::table` when the crate is built for its own unit
+// tests (`cfg(test)` / `test-table-engine`), so the persistent copies below are
+// unreachable in that build only - like the `session_*` writers beside them, they
+// are marked for that one build instead of silenced everywhere.
+
+/// The key Java's `getKey()` returns for this mark (`db/Table.java:864`): 0 when
+/// no key was ever used, else one past the mark. Java's `+ 1` wraps at
+/// `Long.MAX_VALUE`, and so does this.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+fn next_key_after(max_key: i64) -> i64 {
+    if max_key == i64::MIN {
+        0
+    } else {
+        max_key.wrapping_add(1)
+    }
+}
+
+/// Current high-water mark and the key `getKey()` would hand out.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn key_state(table: u64) -> Result<(i64, i64), i32> {
+    with_engine_mut(table, |engine| {
+        refresh_max_key(engine)?;
+        Ok((engine.max_key, next_key_after(engine.max_key)))
+    })
+}
+
+/// `Table.getKey()` (`db/Table.java:862-869`): the next key, without changing any
+/// state. Reserving is the caller's job - a Java `DBRecord` insert raises the
+/// mark only once the record actually reaches the tree.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn alloc_key(table: u64) -> Result<i64, i32> {
+    with_engine_mut(table, |engine| {
+        refresh_max_key(engine)?;
+        let key = next_key_after(engine.max_key);
+        // G6 (A13): `Table.getKey` traces the key it is about to return
+        // (`db/Table.java:862-868`), so every successful call — a peek, even a
+        // repeated one — records its own event.
+        let table_num = table_number(engine);
+        let bm = Arc::clone(&engine.bm);
+        crate::db::events::emit(&bm, crate::db::events::GN_EV_GET_KEY, table_num, key, 0);
+        Ok(key)
+    })
+}
+
+/// G6 (A13): the table a record event is attributed to — the key of the master
+/// record this handle is bound to. An unbound table has no master record, so
+/// its events carry `0`, the value manager-level events use.
+fn table_number(engine: &Engine) -> i64 {
+    engine.master.map(|(_, table_num)| table_num).unwrap_or(0)
+}
+
+/// Bind this table to its master-table record (`db/TableRecord.java:28-49`) and
+/// load column 7. `table_num` is that record's key and `master_root` the master
+/// table's root buffer id - both facts the shell already holds.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn bind_master(table: u64, master_root: i32, table_num: i64) -> Result<(), i32> {
+    with_engine_mut(table, |engine| {
+        if master_root < 0 {
+            return Err(illegal("master root buffer id must not be negative"));
+        }
+        let body = read_master_body(engine, master_root, table_num)?;
+        // G5 (A09): column 1 is the schema version the rows were written under
+        // (`db/TableRecord.java:29`). Java fails fast when the adapter's version
+        // differs (`data/CompositeDBAdapterV1.java:58-68`) and lets `OpenMode`
+        // decide what to do; the kernel reports the fact and does not guess.
+        let stored = decode_schema_version(&body).ok_or_else(|| {
+            illegal("master record body is not a v1 table record (no schema version column)")
+        })?;
+        let expected = i32::from(engine.schema_version);
+        if stored != expected {
+            set_err(
+                &format!(
+                    "schema version mismatch for table {table_num}: expected {expected}, found {stored}"
+                ),
+                GN_E_SCHEMA_VERSION,
+            );
+            return Err(GN_E_SCHEMA_VERSION);
+        }
+        let max_key = decode_max_key(&body).ok_or_else(|| {
+            illegal("master record body is not a v1 table record (no max key column)")
+        })?;
+        engine.max_key = max_key;
+        engine.master = Some((master_root, table_num));
+        Ok(())
+    })
+}
+
+/// G3: re-read the persisted mark after the page plane moved (undo/redo).
+/// Java reloads column 7 whenever the master record changes
+/// (`Table.tableRecordChanged`, `db/Table.java:292-308`), so a key handed out
+/// inside an aborted transaction becomes available again.
+fn refresh_max_key(engine: &mut Engine) -> Result<(), i32> {
+    if !engine.max_key_dirty {
+        return Ok(());
+    }
+    let Some((master_root, table_num)) = engine.master else {
+        engine.max_key_dirty = false;
+        return Ok(());
+    };
+    let body = read_master_body(engine, master_root, table_num)?;
+    engine.max_key = decode_max_key(&body).unwrap_or(i64::MIN);
+    engine.max_key_dirty = false;
+    Ok(())
+}
+
+/// Raise the mark after a successful put, persists it when the table is bound
+/// (`db/Table.java:1372-1375`: `if (maximumKey < recKey) { maximumKey = recKey;
+/// tableRecord.setMaxKey(maximumKey); }`).
+///
+/// A failed persist keeps the raised mark: handing the same key out twice would
+/// break the invariant the mark exists for, so the error is reported without
+/// rolling the counter back. Java does not face that case - its master-record
+/// write is part of the same undo transaction as the put.
+fn note_key_used(engine: &mut Engine, key: i64) -> Result<(), i32> {
+    refresh_max_key(engine)?;
+    if key <= engine.max_key {
+        return Ok(());
+    }
+    engine.max_key = key;
+    match engine.master {
+        Some((master_root, table_num)) => persist_max_key(engine, master_root, table_num, key),
+        None => Ok(()),
+    }
+}
+
+/// A second engine view over the same manager, aimed at the master table: long
+/// keys, the nine-column master schema, no fixed record length (two of its
+/// columns are strings). The image store is shared with `engine` because both
+/// views write through the same manager and validate every image before use.
+fn master_engine(engine: &Engine, master_root: i32) -> Engine {
+    Engine {
+        bm: Arc::clone(&engine.bm),
+        images: Arc::clone(&engine.images),
+        scoped_cache: engine.scoped_cache,
+        bmgr: engine.bmgr,
+        root: master_root,
+        commit_failed: false,
+        key_type: LONG_KEY_TYPE,
+        fixed_length: None,
+        schema_version: 0,
+        field_types: MASTER_FIELDS.to_vec(),
+        view_epoch: 0,
+        root_image: None,
+        max_key: i64::MIN,
+        master: None,
+        max_key_dirty: false,
+    }
+}
+
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+fn read_master_body(engine: &Engine, master_root: i32, table_num: i64) -> Result<Vec<u8>, i32> {
+    let mut master = master_engine(engine, master_root);
+    lookup_body(&mut master, table_num)
+        .and_then(|body| body.ok_or_else(|| illegal("no master record for this table number")))
+}
+
+/// Rewrite the master record's max-key column in place: same key, same length,
+/// through the ordinary long-key write path, so the journal, image store and root
+/// bookkeeping are the ones every other write uses.
+fn persist_max_key(
+    engine: &Engine,
+    master_root: i32,
+    table_num: i64,
+    max_key: i64,
+) -> Result<(), i32> {
+    let mut master = master_engine(engine, master_root);
+    let mut body = lookup_body(&mut master, table_num)?
+        .ok_or_else(|| illegal("no master record for this table number"))?;
+    if !patch_max_key(&mut body, max_key) {
+        return Err(illegal(
+            "master record body is not a v1 table record (no max key column)",
+        ));
+    }
+    let (root, _inserted) = put_body_observed_in(&mut master, table_num, &body, &mut |_| Ok(()))?;
+    if root != master_root {
+        // Replacing an existing key never moves a tree's root; if this one did,
+        // the binding would point at a stale master root.
+        return Err(internal("master record rewrite moved the master root"));
+    }
+    Ok(())
+}
+
+/// Offset of the `MaxKey` column inside an encoded master-record body, or `None`
+/// when the body does not carry the nine columns this engine knows.
+///
+/// The storage order is the master schema's, all big-endian:
+/// `name (be32 length + bytes)`, `version:be32`, `root:be32`, `keyType:u8`,
+/// `fieldTypes (be32 length + bytes)`, `fieldNames (be32 length + bytes)`,
+/// `indexed:be32`, `maxKey:be64`, `recordCount:be32` - the same order
+/// `db/native_reader.rs::Database::master` decodes for columns 0-6
+/// (`db/TableRecord.java:39-49`).
+fn max_key_offset(body: &[u8]) -> Option<usize> {
+    let at = sized_end(body, 0)?; // name
+    let at = sized_end(body, at + 4 + 4 + 1)?; // version, root, key type; then field types
+    let at = sized_end(body, at)?; // field names
+    let at = at + 4; // indexed column
+    let end = at.checked_add(8 + 4)?; // max key, then record count
+    (end <= body.len()).then_some(at)
+}
+
+/// End offset of a sized column (4-byte big-endian length + that many bytes;
+/// `StringField`/`BinaryField`, `db/TableRecord.java:39-49`) starting at `at`.
+fn sized_end(body: &[u8], at: usize) -> Option<usize> {
+    let len_bytes: [u8; 4] = body.get(at..at + 4)?.try_into().ok()?;
+    let len = i32::from_be_bytes(len_bytes);
+    if len < 0 || (len as usize) > body.len() {
+        return None;
+    }
+    Some(at + 4 + len as usize)
+}
+
+/// Column 1: the schema version the rows were written under
+/// (`db/TableRecord.java:29`, `VERSION_COLUMN=1`; read back by `parseSchema`,
+/// `:172-178`).
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+fn decode_schema_version(body: &[u8]) -> Option<i32> {
+    let at = sized_end(body, 0)?; // after the name column
+    Some(i32::from_be_bytes(body.get(at..at + 4)?.try_into().ok()?))
+}
+
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+fn decode_max_key(body: &[u8]) -> Option<i64> {
+    let at = max_key_offset(body)?;
+    Some(i64::from_be_bytes(body[at..at + 8].try_into().ok()?))
+}
+
+/// Write `max_key` into column 7; the body length is unchanged.
+fn patch_max_key(body: &mut [u8], max_key: i64) -> bool {
+    match max_key_offset(body) {
+        Some(at) => {
+            body[at..at + 8].copy_from_slice(&max_key.to_be_bytes());
+            true
+        }
+        None => false,
+    }
+}
+
 /* ==================== L1′ prototype sessions ==================== */
 // Same operations as the `*_key`/`*_body` functions above, resolved through a
 // session token instead of the table handle registry. Behaviour, error codes
@@ -2571,11 +3198,7 @@ pub(crate) fn session_get_body(session: u64, key: i64) -> Result<Option<Vec<u8>>
     with_session_mut(session, |engine| lookup_body(engine, key))
 }
 
-pub(crate) fn session_put_body(
-    session: u64,
-    key: i64,
-    body: &[u8],
-) -> Result<(i32, bool), i32> {
+pub(crate) fn session_put_body(session: u64, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
     session_put_body_observed(session, key, body, &mut |_| Ok(()))
 }
 
@@ -2586,7 +3209,11 @@ pub(crate) fn session_put_body_observed(
     observer: &mut dyn FnMut(Option<&[u8]>) -> Result<(), i32>,
 ) -> Result<(i32, bool), i32> {
     with_session_mut(session, |engine| {
-        put_body_observed_in(engine, key, body, observer)
+        let result = put_body_observed_in(engine, key, body, observer)?;
+        // G1: same rule as the handle path above; a session write is still a
+        // Java `Table.putNativeRecord`.
+        note_key_used(engine, key)?;
+        Ok(result)
     })
 }
 
@@ -2679,10 +3306,7 @@ pub(crate) fn session_lookup_view(
 
 /// Resolve a view to `(address, length, key)` in the page image. `None` means
 /// the token is unknown or stale; the Java side treats both as "re-read".
-pub(crate) fn session_view(
-    session: u64,
-    view: u64,
-) -> Result<Option<(u64, u64, i64)>, i32> {
+pub(crate) fn session_view(session: u64, view: u64) -> Result<Option<(u64, u64, i64)>, i32> {
     with_session(session, |session| {
         let engine = lock(&session.cell);
         validate_bm(&engine)?;
@@ -2766,7 +3390,7 @@ fn open_raw_iter(
     reverse: bool,
 ) -> Result<u64, i32> {
     let cell = table_cell(table)?;
-    let (bm, root, shape, record_length, order) = {
+    let (bm, root, shape, record_length, order, epoch) = {
         let engine = lock(&cell);
         validate_bm(&engine)?;
         ensure_usable(&engine)?;
@@ -2781,6 +3405,7 @@ fn open_raw_iter(
             shape,
             record_length,
             crate::db::table::KeyOrder::for_key_type(engine.key_type),
+            engine.view_epoch,
         )
     };
     if (lower.is_some() || upper.is_some())
@@ -2807,6 +3432,7 @@ fn open_raw_iter(
         RawIterSlot {
             table,
             generation: generation(handle),
+            epoch,
             state: Arc::new(Mutex::new(RawIterState {
                 iter,
                 pending: None,
@@ -2821,10 +3447,12 @@ fn open_raw_iter(
 fn raw_iter_cell(cursor: u64) -> Result<Arc<Mutex<RawIterState>>, i32> {
     let handles = lock(&HANDLES);
     match handles.raw_iters.get(&cursor) {
-        Some(slot) if slot.generation == generation(cursor) => match handles.tables.get(&slot.table) {
-            Some(table) if !table.closed => Ok(Arc::clone(&slot.state)),
-            _ => Err(closed()),
-        },
+        Some(slot) if slot.generation == generation(cursor) => {
+            match handles.tables.get(&slot.table) {
+                Some(table) if !table.closed => Ok(Arc::clone(&slot.state)),
+                _ => Err(closed()),
+            }
+        }
         _ => Err(bad_handle()),
     }
 }

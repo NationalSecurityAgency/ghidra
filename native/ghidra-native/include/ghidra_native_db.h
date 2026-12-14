@@ -102,6 +102,15 @@ typedef uint64_t gn_handle; /* 0 = invalid handle */
 #ifndef GN_E_STALE_SNAPSHOT
 #define GN_E_STALE_SNAPSHOT (-10)
 #endif
+/* Added for G5 (A09): the schema version in the master record (column 1,
+ * `db/TableRecord.java:29`) differs from the version gn_table_open was asked
+ * to open the table with. The kernel reports the fact and does not touch the
+ * record: the shell decides whether the data is upgradable and how
+ * (`OpenMode.UPGRADE` → upgrade, otherwise the old read-only adapter), exactly
+ * as Java's adapters do. */
+#ifndef GN_E_SCHEMA_VERSION
+#define GN_E_SCHEMA_VERSION (-11)
+#endif
 #ifndef GN_E_BAD_HANDLE
 #define GN_E_BAD_HANDLE (-100)
 #endif
@@ -585,6 +594,33 @@ GN_API int32_t gn_recovery_dispose(uint64_t handle); /* idempotent */
 GN_API int32_t gn_recovery_apply(uint64_t recovery, gn_handle bm,
                                  const gn_monitor *monitor);
 
+/* Crash recovery for the A/B snapshot pair beside a source buffer file.
+ *
+ * Probes snapshotA.grf / snapshotB.grf in `directory`, compares their embedded
+ * ~RF.Timestamp values (never the file mtime), and applies the newer valid one
+ * through the same staging/publication path as gn_recovery_apply. Two valid
+ * candidates with equal timestamps are GN_E_ILLEGAL_STATE. The selected
+ * snapshot and its change set are kept; the loser pair is removed best effort
+ * (a cleanup failure is reported through gn_last_error with GN_OK).
+ *
+ * When require_change_set is non-zero, changeA.grf / changeB.grf must exist for
+ * the selected slot (missing -> GN_E_IO); the change-set content itself is
+ * still applied by Java.
+ *
+ * out_slot: 0 for snapshotA, 1 for snapshotB. out_timestamp: the selected
+ * snapshot's embedded timestamp. Both out pointers are required and are only
+ * written on success.
+ *
+ * Errors: GN_E_ILLEGAL_ARG (NULL out pointer/path), GN_E_BAD_HANDLE (unknown
+ * bm), GN_E_ILLEGAL_STATE (equal timestamps or an open transaction), GN_E_IO
+ * (no valid candidate, or a required change set is missing), GN_E_CANCELLED
+ * (cancelled monitor). An apply failure poisons and disposes the Bm handle,
+ * exactly like gn_recovery_apply. */
+GN_API int32_t gn_recovery_restore(gn_handle bm, const char *directory,
+                                   int64_t source_file_id, uint8_t require_change_set,
+                                   uint8_t *out_slot, int64_t *out_timestamp,
+                                   const gn_monitor *monitor);
+
 /* =====================================================================
  * L1 B3: version file handler (read-only .ver.N.gbf chain)
  *
@@ -841,6 +877,12 @@ GN_API int32_t gn_mem_initialized_iter(gn_handle bm, GnMemInitSeg *out,
  * from every export that gets past argument validation - an invalid argument
  * still reports GN_E_ILLEGAL_ARG first - so the in-memory test engine can never
  * stand in for L1 persistence.
+ *
+ * G5 (A09): once a table is bound to its master record
+ * (gn_table_bind_master), the record's schema version (column 1) is compared
+ * with the schema_version passed here; a mismatch reports GN_E_SCHEMA_VERSION
+ * with both versions in the message and leaves the record untouched. The
+ * upgrade decision belongs to the shell (OpenMode).
  * ===================================================================== */
 
 typedef struct gn_table_statistics {
@@ -1011,6 +1053,19 @@ GN_API int32_t gn_table_iter_next_page(gn_handle cursor, uint8_t direction,
                                        uint8_t *out_has_more);
 
 GN_API int32_t gn_table_iter_close(gn_handle cursor);
+
+/* G2/A10 cursor generations. gn_table_generation is the table's current view
+ * generation, the same counter gn_table_mod_count reports: one number, one
+ * meaning, so the shell's cache bookkeeping and this check cannot drift.
+ * gn_table_iter_generation is the generation a cursor (record or raw-key)
+ * anchored on when it opened, and gn_table_iter_is_stale reports (in *out_stale)
+ * whether the table moved since then. Stale is a report, not a failure: the
+ * cursor still steps and the caller re-anchors it by its last key, which is how
+ * Java behaves (Table.java:2775-2824); the engine never injects a
+ * concurrent-modification error. */
+GN_API int32_t gn_table_generation(gn_handle table, int64_t *out_generation);
+GN_API int32_t gn_table_iter_generation(gn_handle cursor, int64_t *out_generation);
+GN_API int32_t gn_table_iter_is_stale(gn_handle cursor, uint8_t *out_stale);
 
 /* P5 positioned read. Same page envelope and direction rules as
  * gn_table_iter_open. max_records >= 1 bounds the page by record count as well
@@ -1733,6 +1788,177 @@ typedef struct gn_table_shape {
 } gn_table_shape;
 
 GN_API int32_t gn_table_get_shape(gn_handle table, gn_table_shape *out_shape);
+
+/* G1 (2026-12-14): the per-table record-key allocator.
+ *
+ * Java keeps one high-water mark per table - "the max key ever used" - in
+ * `Table.maximumKey` and persists it as master-record column 7 (`MaxKey`). This
+ * block hands that state to the engine: `gn_table_bind_master` loads the column,
+ * a successful put raises it and rewrites the column, and `gn_table_key_state` /
+ * `gn_table_alloc_key` read it.
+ *
+ * Append-only: no struct layout and no existing export changes; this is one new
+ * type and three new symbols, so an old caller keeps its old ABI.
+ *
+ * Semantics, all Java-faithful:
+ *  - `gn_table_alloc_key` is a *peek*: `Table.getKey()` returns
+ *    `maximumKey + 1` (0 when the mark is `INT64_MIN`) and reserves nothing, so
+ *    two calls return the same key. The mark rises only when a put stores a
+ *    greater key, insert or replace alike.
+ *  - A delete never lowers the mark; Java `deleteAll` resets it to `INT64_MIN`,
+ *    but this ABI has no deleteAll export, so there is no reset entry yet.
+ *  - Long-key tables only. A field-key table has no numeric key space here - its
+ *    keys are composed from column values by the shell - so both readers report
+ *    `GN_E_ILLEGAL_ARG` instead of inventing a second allocator.
+ *  - An unbound table has no persisted mark: `gn_table_key_state` reports
+ *    `(INT64_MIN, 0)` and puts persist nothing. A missing master record, a
+ *    negative `master_root`, or a record body without the nine master columns is
+ *    `GN_E_ILLEGAL_ARG`; rebinding reloads the column. A record whose schema
+ *    version (column 1) differs from the `schema_version` the table was opened
+ *    with is `GN_E_SCHEMA_VERSION` (G5/A09).
+ *
+ * The persisted column is rewritten in place - same master key, same record
+ * length - through the engine's ordinary long-key write path, so `.gbf` layout
+ * and journal accounting are unchanged.
+ *
+ * Layout: two `int64_t` marks, `max_key` first (`next_key` at offset 8). */
+typedef struct gn_key_state {
+    int64_t max_key;  /* last key ever stored; INT64_MIN when none was */
+    int64_t next_key; /* max_key + 1, or 0 when max_key is INT64_MIN */
+} gn_key_state;
+
+GN_API int32_t gn_table_key_state(gn_handle table, gn_key_state *out_state);
+GN_API int32_t gn_table_alloc_key(gn_handle table, int64_t *out_key);
+GN_API int32_t gn_table_bind_master(gn_handle table, int32_t master_root,
+                                    int64_t table_num);
+
+/* G2/A04 engine-owned transaction boundary.
+ *
+ * `bm` is a gn_bmgr handle and plays the Java `DBHandle` role for the manager it
+ * already addresses. begin/commit/abort are reentrant exactly as Java's
+ * `DomainObjectDBTransaction` is: the outermost begin records the manager's
+ * write count, every nested begin only deepens the count, and commit/abort act
+ * on the checkpoint plane only when the depth returns to zero. An empty commit
+ * takes no checkpoint (Java `DBHandle.endTransaction` skips `bufferMgr.checkpoint()`
+ * when `modCount == transactionModCount`). commit/abort with no open transaction
+ * return `GN_E_ILLEGAL_STATE`.
+ *
+ * *out_committed / *out_undone report whether the call actually moved the
+ * checkpoint plane: 0 for a nested begin/commit/abort or a commit that saved
+ * nothing, 1 when the outermost commit took a checkpoint or the outermost abort
+ * ran `undo(false)`.
+ *
+ * is_changed mirrors Java `DBHandle.isChanged`: the cached manager change state
+ * really is refreshed after a commit or an abort, so a whole transaction can be
+ * observed as "no change" again when it rolled back to the checkpoint it began
+ * on. can_undo answers `!tx_open && !has_undo()` without a separate call. */
+GN_API int32_t gn_txn_begin(gn_handle bm, int64_t *out_depth);
+GN_API int32_t gn_txn_commit(gn_handle bm, uint8_t *out_committed);
+GN_API int32_t gn_txn_abort(gn_handle bm, uint8_t *out_undone);
+GN_API int32_t gn_txn_depth(gn_handle bm, int64_t *out_depth);
+GN_API int32_t gn_txn_is_active(gn_handle bm, uint8_t *out_active);
+GN_API int32_t gn_txn_is_changed(gn_handle bm, uint8_t *out_changed);
+GN_API int32_t gn_txn_can_undo(gn_handle bm, uint8_t *out_can);
+
+/* G6/A13+A12 record-event queue.
+ *
+ * Append-only: no existing declaration or struct above changes. The queue hangs
+ * off the `gn_handle bm` (a gn_bmgr handle) - the same handle the G2
+ * transaction exports use - so one manager's events are readable through the
+ * handle that produced them, across every table handle bound to that manager.
+ * It mirrors what the Java side reports through `TraceSink.event(String,
+ * String, long, int)` (`TraceSink.java:77-109`): one entry per getKey / put /
+ * delete / transaction boundary, in the order the writes really happened.
+ *
+ * Ordering guarantee: `seq` is assigned at the production point (engine write
+ * path, not the FFI edge), strictly monotonic per manager, and is never
+ * renumbered or reordered by a later call. `gn_event_clear` empties the queue
+ * without resetting the counter, so two reads are always ordered. Nothing here
+ * batches, merges or drops an event because of transaction boundaries: a batch
+ * suppression is a visibility fact (`visible`), not a missing row.
+ *
+ * Production points (G6 §2): key allocation (`Table.getKey`, `Table.java:862`),
+ * row put (`Table.java:1319`), row delete (`Table.java:1487`), field-key put
+ * (`Table.java:871`) and field-key delete (a Rust self-evidence extension - the
+ * Java non-`LongField` branch traces nothing, `Table.java:1670-1685`), plus the
+ * outer transaction boundaries (`TraceSink.java:121-131`). The manager's own
+ * master high-water rewrite and the internal seed writes produce no event.
+ *
+ * Suppression: while events are disabled, new events are still enqueued and
+ * still numbered, marked `visible = 0`. Re-enabling (`0 -> 1`) appends one
+ * `GN_EV_RESTORED` with `visible = 1` and replays nothing
+ * (`DomainObjectAdapter.java:334-340`); suppressed events stay in the queue and
+ * are readable from the full view. `gn_event_suppressed_count` reports the
+ * cumulative number of suppressed events - it is not cleared by
+ * `gn_event_clear`.
+ *
+ * The queue is bounded (65536 events per manager): the oldest entry is dropped
+ * when it overflows, and the drop is counted, not reported as an event. Events
+ * live only in memory for the lifetime of the handle; `.gbf` layout, journal
+ * accounting and `GN_ABI_VERSION` are unchanged.
+ *
+ * Errors: an unknown manager handle is `GN_E_BAD_HANDLE`, a disposed one
+ * `GN_E_CLOSED`, a null out pointer or a negative capacity `GN_E_ILLEGAL_ARG`.
+ * A capacity smaller than the queue is not an error: `gn_event_poll` writes
+ * `min(cap, count)` events and reports how many it wrote.
+ *
+ * Layout: `seq` at 0, `type` at 8, `len` at 12, `table_num` at 16, `key` at 24,
+ * `txn` at 32, `depth` at 40, `visible` at 44, `reserved` at 45 (48 bytes,
+ * align 8). */
+
+/* `key` sentinel for an event with no single row key: `TraceSink.NO_KEY`
+ * (`TraceSink.java:50`). */
+#define GN_EVENT_NO_KEY INT64_MIN
+
+typedef enum gn_event_type {
+    GN_EV_GET_KEY = 1,        /* Table.getKey: the key about to be handed out */
+    GN_EV_PUT = 2,            /* row put; `len` is the body length written */
+    GN_EV_DELETE = 3,         /* row delete; `key` is the deleted key */
+    GN_EV_PUT_FIELDKEY = 4,   /* field-key put (no numeric key: NO_KEY) */
+    GN_EV_DELETE_FIELDKEY = 5,/* field-key delete; Rust extension, not in Java */
+    GN_EV_TXN_BEGIN = 6,      /* outer transaction opened (depth 0 -> 1) */
+    GN_EV_TXN_END = 7,        /* outer transaction committed (depth -> 0) */
+    GN_EV_ROLLBACK = 8,       /* outer transaction aborted (depth -> 0) */
+    GN_EV_RESTORED = 9,       /* events re-enabled after a suppressed batch */
+    GN_EV_REBUILD = 10        /* reserved: no rebuild export yet, never emitted */
+} gn_event_type;
+
+typedef struct gn_event {
+    int64_t seq;         /* per-manager monotonic serial; clear does not reset */
+    int32_t type;        /* one of gn_event_type */
+    int32_t len;         /* payload bytes; 0 when not applicable */
+    int64_t table_num;   /* master record key as the table identity; 0 = manager */
+    int64_t key;         /* row key, or GN_EVENT_NO_KEY */
+    int64_t txn;         /* transaction number, the TraceSink.txn analogue */
+    int32_t depth;       /* G2 transaction depth when the event was produced */
+    uint8_t visible;     /* 1 = the events_enabled gate was open, 0 = suppressed */
+    uint8_t reserved[3]; /* padding; always zero */
+} gn_event;
+
+/* Number of queued events. `visible_only` != 0 counts only the events the
+ * events_enabled gate passed (`visible = 1`). */
+GN_API int32_t gn_event_count(gn_handle bm, int32_t *out_count,
+                              uint8_t visible_only);
+
+/* Read up to `cap` queued events in production order (oldest first) and remove
+ * exactly the ones written. `*out_written` reports how many were copied; a
+ * capacity below the queue length is truncated, not an error. `dst` may be NULL
+ * only when `cap == 0`, and then nothing is removed. */
+GN_API int32_t gn_event_poll(gn_handle bm, gn_event *dst, int32_t cap,
+                             int32_t *out_written, uint8_t visible_only);
+
+/* Drop every queued event; `seq` keeps counting. The suppressed counter is
+ * cumulative and survives a clear. */
+GN_API int32_t gn_event_clear(gn_handle bm);
+
+/* events_enabled gate. false -> true appends one GN_EV_RESTORED with
+ * `visible = 1`; true -> false changes no queued entry; repeating a set is a
+ * no-op (a second false does not append another RESTORED). */
+GN_API int32_t gn_events_set_enabled(gn_handle bm, uint8_t enabled);
+GN_API int32_t gn_events_enabled(gn_handle bm, uint8_t *out_enabled);
+
+/* Cumulative number of events that were enqueued while the gate was closed. */
+GN_API int32_t gn_event_suppressed_count(gn_handle bm, int64_t *out_count);
 
 #ifdef __cplusplus
 } /* extern "C" */
