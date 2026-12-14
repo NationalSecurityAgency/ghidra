@@ -107,6 +107,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 | `io` | 真实 I/O 失败或损坏 | `IOException`；仅损坏允许置粘性 `corruptedState` |
 | `closed` | 句柄已 dispose | `ClosedException` |
 | `unsupported` | 版本/abi 不匹配 | `IOException`，且后端不被启用 |
+| `GN_E_SCHEMA_VERSION`（`-11`，专用错误码；G5/A09，DA175 登记） | schema 版本不匹配（判定在 adapter/壳侧；引擎只暴露存储的版本值，不改写 master 版本列） | `VersionException(gn_last_error)`；`isUpgradable` 由壳按 `OpenMode` 判定 |
 
 规则：只有 `io` 允许把管理器置为不可恢复；参数错与顺序错必须保持管理器可用。
 

@@ -2,6 +2,8 @@
 
 日期：2026-12-14　裁决：DA174　状态：**已完成**（`GN_E_SCHEMA_VERSION` + 绑定时比对 + 红→绿 + 全量绿；旧库升级仍由 Java 侧 `OpenMode` 决定，本片只钉"不符即显式失败"）
 
+> **待改（2026-12-14，DA175）**：本片把比对搬进内核 `bind_master` 并返回 `GN_E_SCHEMA_VERSION`，与 DA175 `Q3` 修订（引擎只暴露存储的版本值，判定与升级留在 adapter/壳侧）不一致；按后续片单把比对移回 adapter/壳侧并补只读版本入口。`GN_E_SCHEMA_VERSION`（`-11`）已登记契约 §3.2。
+
 ## 1. 搬运了什么（Java 语义 → 内核）
 
 - Java 把表的 schema 版本存进 master 记录第 1 列（`db/TableRecord.java:29` 的 `VERSION_COLUMN=1`，`:75` 写入、`:172-178` `parseSchema` 读回），并在 **adapter 构造时 fail-fast**：`data/CompositeDBAdapterV1.java:58-68`（`version != VERSION` → `throw new VersionException(version < VERSION)`），错误文本样例 `oldfunction/OldFunctionDBAdapterV0.java:59-65`「Expected version 0 for table X but got N」。

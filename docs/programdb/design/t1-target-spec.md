@@ -176,12 +176,14 @@ proxy 由工具链**全量生成**，不手写签名镜像的方法体：
 |---|---|---|
 | 字段键表（非长键）写路径 | **已部分落地**：`native/ghidra-native/src/db/ffi_table.rs:889`（`gn_table_put_fieldkey`）、`:944`（`gn_table_delete_fieldkey`）、`native/ghidra-native/src/db/btree/engine.rs:1091`（`fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32>`），DA131–DA136 已对拍双向互读；**未覆盖**就地改写、chained 体写与分裂——`ffi_table.rs:883-885` 原文「splits, updates and chained bodies refuse for now」（盘点 `A02`=`R?`） | 补齐 `A02`：更新就地改写与 chained 体写形态，与 Java 逐字节对拍（地基单元 `G7`） |
 | 跨调用事务 | `native/ghidra-native/src/db/btree/cursor.rs:6-7`：游标不跨 ABI 调用保留 pin，只有操作级 `OpJournal` | 引擎自持事务（开始/提交/回滚/同线程重入计数），不依赖 Java 侧 pin |
-| 崩溃恢复 | `native/ghidra-native/src/db/recovery.rs:1-3`：实现的是 `.grf` 恢复快照 | 明确「恢复语义以 `.grf` 为准」或补 WAL；口径须与 Java 引擎一致（O4/O5） |
+| 崩溃恢复 | `native/ghidra-native/src/db/recovery.rs:1-3`：实现的是 `.grf` 恢复快照 | **已裁决（DA174，理由经 DA175 改写）**：以 `.grf` 快照为准，A/B 选取与逐页应用编排下沉 Rust，**不引入 WAL**（Java 无 WAL，且恢复点粒度不在可观察集）；口径须与 Java 引擎一致（O4/O5）；地基单元 `G4` |
 | 记录号分配（C2-b） | 契约 §1.4 第 1 条、`uc-c2-record-keys.md` §8 | 引擎自持 master 表与记录号计数器 |
 | 复合键比较（C5） | **已覆盖**（盘点 `A08`=`R`，不再列为缺口）：`native/ghidra-native/src/db/table.rs:90-149` 按列符号与 Java `String` 顺序编码键分量；契约 §10.1 第 5 条记 34 张索引表逐字节对拍 PASS（`docs/programdb/rust-core-boundary-contract.md:284-295`） | 不重做、不重新取证 |
 | 游标失效（C6） | 分页迭代靠 `last_key` 续读（`native/ghidra-native/src/db/table.rs:239-249`、`:683-685`，导出 `native/ghidra-native/src/db/ffi_table.rs:1545` `gn_table_last_key_in_range`），无 Java `modCount` 等价代际（盘点 `A10`=`J`） | 引擎侧游标失效代际（地基单元 `G2`） |
 
 > **订正（2026-12-14，DA173）**：①「写路径未实现」原以 `native/ghidra-native/src/db/btree/fieldnode.rs:21-22`、`fieldkey.rs:23-24` 的模块注释为证据，该注释已过期——写路径主体（insert/delete）已落地并对拍，剩余只是就地改写/chained 体/分裂（见 #1 行）；⑤ 复合键比较已由 `table.rs:90-149` 覆盖。两项订正依据 `../inventory/2026-12-14-SUMMARY.md` §4 第 1–2 行与 `../inventory/2026-12-14-storage-kernel.md`。⑥ 原措辞「只有操作级 `OpJournal`」按实测改为「靠 `last_key` 续读」，缺口本身成立。
+
+> **同步（2026-12-14，DA175）**：① 崩溃恢复行按 `Q2` 收口：以 `.grf` 快照为准、A/B 编排下沉 Rust、不引 WAL，理由为「Java 无 WAL + 恢复点粒度不在可观察集」（地基单元 `G4`）；② schema 版本（`G5`）：引擎只暴露存储的版本值（只读版本入口），判定与升级留在 adapter/壳侧，`GN_E_SCHEMA_VERSION`（`-11`）登记契约 §3.2；③ 事件（`G6`）：严格逐事件顺序之外，队列不得丢事件，溢出须显式失败或扩容（`Q1` 补句）。
 
 **判据**：沿用契约 §5/§6/§7 的 UC-C1…UC-C4 单元完成定义与 O1–O5；每片 `M3` 留无 JVM 读证据（roadmap §2 第 3 条）。
 

@@ -2,6 +2,8 @@
 
 日期：2026-12-14　裁决：DA174（设计稿 `docs/programdb/design/g6-event-design.md`）　状态：**已落地并转绿**
 
+> **待改（2026-12-14，DA175）**：`EventQueue` 上限 `EVENT_QUEUE_CAP = 65_536` 溢出丢最旧并累加 `dropped`，与 DA175 `Q1` 补句「事件队列不得丢事件，溢出须显式失败或扩容」不一致；按后续片单改为显式失败或扩容（`dropped` 只作诊断）。
+
 ## 搬运了什么
 
 - 新增 `native/ghidra-native/src/db/events.rs`（344 行）：
