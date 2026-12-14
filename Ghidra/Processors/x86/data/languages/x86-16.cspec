@@ -30,7 +30,7 @@
   <global>
     <range space="ram"/>
   </global>
-  <stackpointer register="SP" space="ram"/>
+  <stackpointer register="SP" space="ram" stacksegment="SS"/>
   <default_proto>
     <prototype name="__stdcall16near" extrapop="unknown" stackshift="2">
       <input>

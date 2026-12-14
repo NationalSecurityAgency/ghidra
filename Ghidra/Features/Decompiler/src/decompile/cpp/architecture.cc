@@ -26,6 +26,8 @@
 
 namespace ghidra {
 
+static AttributeId ATTRIB_STACKSEGMENT = AttributeId("stacksegment",201);
+
 #ifdef CPUI_STATISTICS
 using std::sqrt;
 #endif
@@ -983,6 +985,7 @@ void Architecture::decodeStackPointer(Decoder &decoder)
   uint4 elemId = decoder.openElement(ELEM_STACKPOINTER);
 
   string registerName;
+  string segmentName;
   bool stackGrowth = true;		// Default stack growth is in negative direction
   bool isreversejustify = false;
   AddrSpace *basespace = (AddrSpace *)0;
@@ -997,12 +1000,16 @@ void Architecture::decodeStackPointer(Decoder &decoder)
       basespace = decoder.readSpace();
     else if (attribId == ATTRIB_REGISTER)
       registerName = decoder.readString();
+    else if (attribId == ATTRIB_STACKSEGMENT)
+      segmentName = decoder.readString();
   }
 
   if (basespace == (AddrSpace *)0)
     throw LowlevelError(ELEM_STACKPOINTER.getName() + " element missing \"space\" attribute");
 
   VarnodeData point = translate->getRegister(registerName);
+  if (!segmentName.empty())
+    stackSegment = translate->getRegister(segmentName);
   decoder.closeElement(elemId);
 
   // If creating a stackpointer to a truncated space, make sure to truncate the stackpointer
