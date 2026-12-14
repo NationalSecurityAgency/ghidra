@@ -174,7 +174,11 @@ public class TransientProgramProperties {
 			props.forEach((key, prop) -> prop.close());
 			props.clear();
 			program.removeCloseListener(this);
-			if (aamListenerAdded) {
+			// Don't use getAnalysisManager() unconditionally: when called from domainObjectClosed()
+			// the program's manager has already been disposed, and getAnalysisManager() would
+			// create a new one for the closed program that is never disposed (leaking the
+			// program via AutoAnalysisManager's static manager map).
+			if (aamListenerAdded && AutoAnalysisManager.hasAutoAnalysisManager(program)) {
 				AutoAnalysisManager.getAnalysisManager(program).removeListener(this);
 			}
 		}
