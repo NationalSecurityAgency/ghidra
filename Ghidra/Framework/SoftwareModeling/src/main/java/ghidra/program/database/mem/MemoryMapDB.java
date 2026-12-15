@@ -447,6 +447,20 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		if (blocksTable == 0 || subsTable == 0) {
 			return false;
 		}
+		// The kernel resolves this operation's event addresses (gn_mem_event_detail
+		// addr1/addr2) from the address facts Java pushed for its blocks. A previous
+		// kernel mirror drops those facts (gn_mem_reload/gn_mem_detach), and an
+		// unread block never pushed them at all, so re-push the images of the blocks
+		// this operation names before the plan is built. Without this a SPLIT/JOIN
+		// event after an earlier structure operation would report GN_EVENT_NO_KEY
+		// where the product event needs an address.
+		if (getBlockById(op.blockId()) instanceof MemoryBlockDB mainBlock) {
+			mainBlock.ensureNativeImage();
+		}
+		if (op.otherBlockId() >= 0
+				&& getBlockById(op.otherBlockId()) instanceof MemoryBlockDB otherBlock) {
+			otherBlock.ensureNativeImage();
+		}
 		NativeMemoryView.StructPlan plan = view.structPlan(manager, op, blocksTable, subsTable,
 			0, 0, 0, 0, 0);
 		if (plan.status() == NativeMemoryView.GN_E_BUFFER_TOO_SMALL) {
@@ -851,6 +865,139 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			// shouldn't happen
 			throw new AssertException(e.getMessage());
 		}
+	}
+
+	/** Maximum kernel events taken by one poll round of the U8 dispatcher. */
+	private static final int EVENT_POLL_CAP = 64;
+
+	/**
+	 * T1 LS-1 U8: replay the visible kernel memory events through the existing product
+	 * event methods, each exactly once.
+	 * <p>
+	 * The event parameters come from the kernel's own event and detail records: packed
+	 * addresses are decoded only at the representation level (space id, offset) and block
+	 * objects are looked up by the ids the kernel carried. A suppressed event
+	 * ({@code visible=0}) is left queued and not delivered; types without a memory-side
+	 * product counterpart (1..8, 10, 11, 14) are skipped and never fabricated.
+	 * @return the number of events delivered
+	 */
+	int dispatchNativeEvents() {
+		if (!nativeMemEnabled || program == null) {
+			return 0;
+		}
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		NativeMemoryView view = getNativeView();
+		if (manager == 0 || view == null) {
+			return 0;
+		}
+		int delivered = 0;
+		while (true) {
+			List<NativeMemoryView.EventRecord> batch =
+				view.pollEvents(manager, EVENT_POLL_CAP, true);
+			if (batch == null || batch.isEmpty()) {
+				break;
+			}
+			for (NativeMemoryView.EventRecord event : batch) {
+				if (event.visible() == 0) {
+					continue;
+				}
+				if (dispatchNativeEvent(view, manager, event)) {
+					delivered++;
+				}
+			}
+			if (batch.size() < EVENT_POLL_CAP) {
+				break;
+			}
+		}
+		return delivered;
+	}
+
+	private boolean dispatchNativeEvent(NativeMemoryView view, long manager,
+			NativeMemoryView.EventRecord event) {
+		switch (event.type()) {
+			case NativeMemoryView.GN_EV_RESTORED:
+				program.fireEvent(new DomainObjectChangeRecord(DomainObjectEvent.RESTORED));
+				return true;
+			case NativeMemoryView.GN_EV_MEM_BLOCK_REMOVED:
+			case NativeMemoryView.GN_EV_MEM_BLOCK_CHANGED:
+			case NativeMemoryView.GN_EV_MEM_BLOCK_SPLIT:
+			case NativeMemoryView.GN_EV_MEM_BLOCKS_JOINED:
+			case NativeMemoryView.GN_EV_MEM_BYTES_CHANGED:
+				break;
+			default:
+				return false;
+		}
+		NativeMemoryView.EventDetail detail = view.memEventDetail(manager, event.seq(), new int[1]);
+		if (detail == null) {
+			return false; // no detail for this seq: nothing to restore, not an error
+		}
+		switch (event.type()) {
+			case NativeMemoryView.GN_EV_MEM_BLOCK_REMOVED: {
+				Address addr = decodeNativeEventAddress(detail.addr1());
+				if (addr == null) {
+					return false;
+				}
+				fireBlockRemoved(addr);
+				return true;
+			}
+			case NativeMemoryView.GN_EV_MEM_BLOCK_CHANGED: {
+				MemoryBlock block = getBlockById(event.tableNum());
+				if (block == null) {
+					return false;
+				}
+				fireBlockChanged(block);
+				return true;
+			}
+			case NativeMemoryView.GN_EV_MEM_BLOCK_SPLIT: {
+				MemoryBlock original = getBlockById(detail.blockIdOld());
+				MemoryBlock fresh = getBlockById(detail.blockIdNew());
+				if (original == null || fresh == null) {
+					return false;
+				}
+				fireBlockSplit((MemoryBlockDB) original, (MemoryBlockDB) fresh);
+				return true;
+			}
+			case NativeMemoryView.GN_EV_MEM_BLOCKS_JOINED: {
+				MemoryBlock merged = getBlockById(detail.blockIdNew());
+				Address oldStart = decodeNativeEventAddress(detail.addr1());
+				if (merged == null || oldStart == null) {
+					return false;
+				}
+				fireBlocksJoined(merged, oldStart);
+				return true;
+			}
+			case NativeMemoryView.GN_EV_MEM_BYTES_CHANGED: {
+				Address addr = decodeNativeEventAddress(detail.addr1());
+				if (addr == null) {
+					return false;
+				}
+				fireBytesChanged(addr, event.len());
+				return true;
+			}
+			default:
+				return false;
+		}
+	}
+
+	private Address decodeNativeEventAddress(long packed) {
+		if (NativeMemoryView.isEventNoAddress(packed)) {
+			return null;
+		}
+		NativeMemoryView.DecodedEventAddress decoded = NativeMemoryView.decodeEventAddress(packed);
+		AddressSpace space = program.getAddressFactory().getAddressSpace((int) decoded.spaceId());
+		return space == null ? null : space.getAddress(decoded.offset());
+	}
+
+	private MemoryBlock getBlockById(long id) {
+		if (blocks == null) {
+			return null;
+		}
+		for (MemoryBlockDB block : blocks) {
+			if (block.getID() == id) {
+				return block;
+			}
+		}
+		return null;
 	}
 
 	@Override
@@ -1274,10 +1421,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				MemoryBlockDB newBlock = memBlock.split(addr);
 				initializeBlocks();
 				if (newBlock == null) {
-					// the kernel committed the split: the new Java block is the rebuilt row
-					newBlock = (MemoryBlockDB) getBlockDB(addr);
+					// the kernel committed the split and queued the event; replay it
+					dispatchNativeEvents();
 				}
-				fireBlockSplit(memBlock, newBlock);
+				else {
+					fireBlockSplit(memBlock, newBlock);
+				}
 			}
 			catch (IOException e) {
 				program.dbError(e);
@@ -1313,7 +1462,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 					initializeBlocks();
 				}
 				newBlock = getBlockDB(block1Addr);
-				fireBlocksJoined(newBlock, block2Addr);
+				if (nativeJoin) {
+					// the kernel committed the join and queued the event; replay it
+					dispatchNativeEvents();
+				}
+				else {
+					fireBlocksJoined(newBlock, block2Addr);
+				}
 			}
 			catch (IOException e) {
 				program.dbError(e);
@@ -1378,10 +1533,16 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 			MemoryBlockDB memBlock = (MemoryBlockDB) uninitializedBlock;
 			try {
-				memBlock.initializeBlock(initialValue);
+				boolean nativeConverted = memBlock.initializeBlock(initialValue);
 				initializeBlocks();
-				fireBlockChanged(memBlock);
-				fireBytesChanged(memBlock.getStart(), (int) memBlock.getSize());
+				if (nativeConverted) {
+					// the kernel committed the conversion and queued the events; replay them
+					dispatchNativeEvents();
+				}
+				else {
+					fireBlockChanged(memBlock);
+					fireBytesChanged(memBlock.getStart(), (int) memBlock.getSize());
+				}
 				return memBlock;
 			}
 			catch (IOException e) {
@@ -1409,10 +1570,16 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			MemoryBlockDB memBlock = (MemoryBlockDB) initializedBlock;
 			try {
 // FIXME: clear instructions in initializedBlock or any block which maps to it
-				memBlock.uninitializeBlock();
+				boolean nativeConverted = memBlock.uninitializeBlock();
 				initializeBlocks();
-				fireBlockChanged(memBlock);
-				fireBytesChanged(memBlock.getStart(), (int) memBlock.getSize());
+				if (nativeConverted) {
+					// the kernel committed the conversion and queued the events; replay them
+					dispatchNativeEvents();
+				}
+				else {
+					fireBlockChanged(memBlock);
+					fireBytesChanged(memBlock.getStart(), (int) memBlock.getSize());
+				}
 				return memBlock;
 			}
 			catch (IOException e) {
@@ -2206,6 +2373,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 			Address startAddress = block.getStart();
 			Address endAddress = block.getEnd();
+			boolean nativeDelete = false;
 
 			program.setEventsEnabled(false);// ensure that no domain object change
 			// events go out that would cause screen updates;
@@ -2213,7 +2381,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 			try {
 				program.deleteAddressRange(startAddress, endAddress, monitor);
-				memBlock.delete();
+				nativeDelete = memBlock.delete();
 				removeFromAllAddressSet(startAddress, endAddress);
 				initializeBlocks();
 			}
@@ -2224,7 +2392,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				program.setEventsEnabled(true);
 			}
 
-			fireBlockRemoved(startAddress);
+			if (nativeDelete) {
+				// the kernel committed the removal and queued the event; replay it
+				dispatchNativeEvents();
+			}
+			else {
+				fireBlockRemoved(startAddress);
+			}
 			if (startAddress.getAddressSpace() instanceof OverlayAddressSpace os) {
 				attemptOverlaySpaceRemoval(os);
 			}

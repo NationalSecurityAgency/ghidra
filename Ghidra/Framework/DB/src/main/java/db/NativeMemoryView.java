@@ -23,6 +23,8 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import ghidra.util.Msg;
 
@@ -374,6 +376,38 @@ public final class NativeMemoryView {
 
 	/** Sentinel packed address meaning "no address" (header :1921, :2418). */
 	public static final long GN_EVENT_NO_KEY = Long.MIN_VALUE;
+
+	/** Event types dispatched by the memory shell (header :1905-1917). */
+	public static final int GN_EV_RESTORED = 9;
+	public static final int GN_EV_MEM_BLOCK_ADDED = 11;
+	public static final int GN_EV_MEM_BLOCK_REMOVED = 12;
+	public static final int GN_EV_MEM_BLOCK_CHANGED = 13;
+	public static final int GN_EV_MEM_BLOCK_MOVED = 14;
+	public static final int GN_EV_MEM_BLOCK_SPLIT = 15;
+	public static final int GN_EV_MEM_BLOCKS_JOINED = 16;
+	public static final int GN_EV_MEM_BYTES_CHANGED = 17;
+
+	/** One queued event as read from {@code gn_event_poll}. */
+	public record EventRecord(long seq, int type, int len, long tableNum, long key,
+			long txn, int depth, int visible) {}
+
+	/**
+	 * Decode one raw 48-byte {@code GnEvent} into its record.
+	 * @param buf segment holding the raw event
+	 * @param offset byte offset of the event inside {@code buf}
+	 * @return the event record
+	 */
+	private static EventRecord decodeEvent(MemorySegment buf, long offset) {
+		return new EventRecord(
+			buf.get(ValueLayout.JAVA_LONG, offset + EVENT_SEQ_OFFSET),
+			buf.get(ValueLayout.JAVA_INT, offset + EVENT_TYPE_OFFSET),
+			buf.get(ValueLayout.JAVA_INT, offset + EVENT_LEN_OFFSET),
+			buf.get(ValueLayout.JAVA_LONG, offset + EVENT_TABLE_NUM_OFFSET),
+			buf.get(ValueLayout.JAVA_LONG, offset + EVENT_KEY_OFFSET),
+			buf.get(ValueLayout.JAVA_LONG, offset + EVENT_TXN_OFFSET),
+			buf.get(ValueLayout.JAVA_INT, offset + EVENT_DEPTH_OFFSET),
+			buf.get(ValueLayout.JAVA_INT, offset + EVENT_VISIBLE_OFFSET));
+	}
 
 	/**
 	 * Representation-level decode of one packed event address: a space id in the high
@@ -1617,7 +1651,16 @@ public final class NativeMemoryView {
 		}
 	}
 
-	private int eventsSetEnabled(long manager, boolean enabled) {
+	/**
+	 * Open or close the kernel event gate. Closing only makes later events invisible;
+	 * opening appends one {@code GN_EV_RESTORED} event to the queue. Exposed for the
+	 * memory shell's tests, which drive the kernel gate independently of the product's
+	 * {@code Program.setEventsEnabled}.
+	 * @param manager native manager handle
+	 * @param enabled true to open the gate
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	public int eventsSetEnabled(long manager, boolean enabled) {
 		try {
 			int status = (int) eventsSetEnabled.invokeExact(manager, (byte) (enabled ? 1 : 0));
 			if (status != GN_OK) {
@@ -1667,6 +1710,44 @@ public final class NativeMemoryView {
 			Msg.debug(NativeMemoryView.class, "gn_event_poll failed: " + t);
 			failLocally(GN_MEM_INTERNAL);
 			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Take up to {@code cap} queued events in production order, consuming exactly the
+	 * ones returned. When {@code visibleOnly} is true, events that did not pass the
+	 * events-enabled gate stay queued and are not returned.
+	 * @param manager native manager handle
+	 * @param cap maximum number of events to take
+	 * @param visibleOnly whether to take only visible events
+	 * @return the events taken; an empty list when none, or when {@code cap == 0};
+	 *         null when the kernel call failed
+	 */
+	public List<EventRecord> pollEvents(long manager, int cap, boolean visibleOnly) {
+		if (cap < 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return null;
+		}
+		if (cap == 0) {
+			return new ArrayList<>();
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment buf = arena.allocate((long) cap * GN_EVENT_BYTES, GN_EVENT_ALIGN);
+			int[] written = new int[1];
+			int status = eventPoll(manager, buf, cap, written, visibleOnly);
+			if (status != GN_OK) {
+				return null;
+			}
+			List<EventRecord> events = new ArrayList<>(written[0]);
+			for (int i = 0; i < written[0]; i++) {
+				events.add(decodeEvent(buf, (long) i * GN_EVENT_BYTES));
+			}
+			return events;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_event_poll decode failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return null;
 		}
 	}
 

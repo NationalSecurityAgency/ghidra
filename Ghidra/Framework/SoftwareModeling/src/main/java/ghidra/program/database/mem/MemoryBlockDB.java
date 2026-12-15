@@ -462,8 +462,13 @@ public class MemoryBlockDB implements MemoryBlock {
 		try (Closeable c = memMap.lock.write()) {
 			checkValid();
 			memMap.checkMemoryWrite(this, addr, 1);
-			putByte(offset, b);
-			memMap.fireBytesChanged(addr, 1);
+			if (putByte(offset, b)) {
+				// the kernel served the write and queued the bytes-changed event; replay it
+				memMap.dispatchNativeEvents();
+			}
+			else {
+				memMap.fireBytesChanged(addr, 1);
+			}
 		}
 	}
 
@@ -481,9 +486,15 @@ public class MemoryBlockDB implements MemoryBlock {
 			memMap.checkMemoryWrite(this, addr, len);
 
 			long offset = getBlockOffset(addr);
-			int n = putBytes(offset, b, off, len);
+			boolean[] nativeServed = new boolean[1];
+			int n = putBytes(offset, b, off, len, nativeServed);
 
-			memMap.fireBytesChanged(addr, n);
+			if (nativeServed[0]) {
+				memMap.dispatchNativeEvents();
+			}
+			else {
+				memMap.fireBytesChanged(addr, n);
+			}
 			return n;
 		}
 	}
@@ -1168,13 +1179,17 @@ public class MemoryBlockDB implements MemoryBlock {
 		return offset;
 	}
 
-	private void putByte(long offset, byte b) throws MemoryAccessException {
+	/**
+	 * Writes one byte.
+	 * @return true when the kernel served the write (and queued its event)
+	 */
+	private boolean putByte(long offset, byte b) throws MemoryAccessException {
 		if (isNativeWriteAvailable() && canRouteWriteToNative(offset, 1)) {
 			// one-byte write through the same kernel path as putBytes: the caller here
 			// already holds the memory-map write lock (putByte(Address,...) takes it), and
 			// putNative takes no lock of its own, exactly like readNative on the read side
 			if (putNative(offset, new byte[] { b }, 0, 1) == 1) {
-				return;
+				return true;
 			}
 		}
 		SubMemoryBlock subBlock = getSubBlock(offset);
@@ -1184,9 +1199,10 @@ public class MemoryBlockDB implements MemoryBlock {
 		catch (IOException e) {
 			memMap.dbError(e);
 		}
+		return false;
 	}
 
-	private int putBytes(long offset, byte[] b, int off, int len)
+	private int putBytes(long offset, byte[] b, int off, int len, boolean[] nativeServed)
 			throws IndexOutOfBoundsException, MemoryAccessException {
 		if (off < 0 || off + len > b.length) {
 			throw new IndexOutOfBoundsException();
@@ -1199,6 +1215,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 		if (len > 0 && isNativeWriteAvailable() && canRouteWriteToNative(offset, len)) {
 			if (putNative(offset, b, off, len) == len) {
+				nativeServed[0] = true;
 				return len;
 			}
 		}
