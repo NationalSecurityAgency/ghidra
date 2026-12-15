@@ -1,0 +1,116 @@
+database: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-native\project\p.rep\idata\00\~00000000.db\db.1.gbf
+sha256: 52216A48BDF88BE14EA3CAB3AADB19F1B27FD87CF6BA49F3A5139681D8C3DD39
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+
+-- identity --
+IDENTITY basename=db.1.gbf bytes=36667392 fnv=ebf091d5a025278f
+
+-- list --
+Program	ver=0	root=2	key=0x04	fields=4	rows=7	reader=ok
+ADDRESS MAP	ver=1	root=521	key=0x03	fields=4,2,6	rows=3	reader=ok
+Memory Blocks	ver=3	root=523	key=0x03	fields=4,4,4,0,3,3,2	rows=10	reader=ok
+Sub Memory Blocks	ver=3	root=522	key=0x03	fields=3,0,3,3,2,3	rows=11	reader=ok
+File Bytes	ver=0	root=520	key=0x03	fields=4,3,3,5,5	rows=1	reader=ok
+Instructions	ver=1	root=-1	key=0x03	fields=2,0	rows=0	reader=ok
+Data	ver=0	root=569	key=0x03	fields=3	rows=80826	reader=ok
+Comments	ver=1	root=577	key=0x03	fields=4,4,4,4,4	rows=8564	reader=ok
+Comment History	ver=0	root=579	key=0x03	fields=3,0,2,2,4,4,3	rows=8564	reader=ok
+Comment History#0	ver=0	root=590	key=0x33	fields=	rows=8564	reader=ok
+Prototypes	ver=1	root=-1	key=0x03	fields=5,3,6	rows=0	reader=ok
+ContextTable	ver=1	root=-1	key=0x03	fields=4	rows=0	reader=ok
+Function Data	ver=3	root=639	key=0x03	fields=3,2,2,2,0,0,4	rows=32134	reader=ok
+Thunk Functions	ver=0	root=1840	key=0x03	fields=3	rows=169	reader=ok
+Thunk Functions#0	ver=0	root=1839	key=0x33	fields=	rows=169	reader=ok
+Symbols	ver=6	root=636	key=0x03	fields=4,3,3,0,0,3,3,3,2,4,4,4,4,2,3,255,1,14,13,12,11,10,9,8,7,6,5	rows=36509	reader=ok
+Symbols#1	ver=0	root=660	key=0x33	fields=	rows=36509	reader=ok
+Symbols#0	ver=0	root=656	key=0x34	fields=	rows=36509	reader=ok
+Symbols#2	ver=0	root=662	key=0x33	fields=	rows=36509	reader=ok
+Symbols#5	ver=0	root=1859	key=0x33	fields=	rows=6957	reader=ok
+Symbols#6	ver=0	root=664	key=0x33	fields=	rows=35779	reader=ok
+Symbols#9	ver=0	root=1895	key=0x34	fields=	rows=69	reader=ok
+Symbols#10	ver=0	root=1916	key=0x34	fields=	rows=1111	reader=ok
+Symbols#14	ver=0	root=1922	key=0x33	fields=	rows=3112	reader=ok
+Label History	ver=0	root=632	key=0x03	fields=3,0,4,4,3	rows=37529	reader=ok
+Label History#0	ver=0	root=666	key=0x33	fields=	rows=37529	reader=ok
+Variable Storage	ver=2	root=-1	key=0x03	fields=3,4	rows=0	reader=ok
+Variable Storage#0	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+FROM REFS	ver=0	root=565	key=0x03	fields=2,5	rows=73556	reader=ok
+TO REFS	ver=1	root=567	key=0x03	fields=2,5,0	rows=43416	reader=ok
+Equates	ver=0	root=-1	key=0x03	fields=4,3	rows=0	reader=ok
+Equates#0	ver=0	root=-1	key=0x34	fields=	rows=0	reader=ok
+Equate References	ver=1	root=-1	key=0x03	fields=3,3,1,3	rows=0	reader=ok
+Equate References#0	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Equate References#1	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Calling Conventions	ver=0	root=-1	key=0x00	fields=4	rows=0	reader=ok
+Built-in datatypes	ver=0	root=538	key=0x03	fields=4,4,3	rows=15	reader=ok
+Built-in datatypes#2	ver=0	root=537	key=0x33	fields=	rows=15	reader=ok
+Categories	ver=0	root=533	key=0x03	fields=4,3	rows=4	reader=ok
+Categories#1	ver=0	root=532	key=0x33	fields=	rows=4	reader=ok
+Arrays	ver=1	root=540	key=0x03	fields=3,2,2,3	rows=13	reader=ok
+Arrays#3	ver=0	root=539	key=0x33	fields=	rows=13	reader=ok
+Typedefs	ver=2	root=-1	key=0x03	fields=3,1,4,3,3,3,3,3	rows=0	reader=ok
+Typedefs#3	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Typedefs#5	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Composite Data Types	ver=6	root=536	key=0x03	fields=4,4,6,3,2,2,2,3,3,3,3,2,2	rows=131	reader=ok
+Composite Data Types#3	ver=0	root=534	key=0x33	fields=	rows=131	reader=ok
+Composite Data Types#8	ver=0	root=535	key=0x33	fields=	rows=131	reader=ok
+Component Data Types	ver=0	root=1739	key=0x03	fields=3,2,3,4,4,2,2	rows=427	reader=ok
+Component Data Types#0	ver=0	root=544	key=0x33	fields=	rows=427	reader=ok
+Function Definitions	ver=2	root=-1	key=0x03	fields=4,4,3,3,0,0,3,3,3,3	rows=0	reader=ok
+Function Definitions#2	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Function Definitions#7	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Function Parameters	ver=1	root=-1	key=0x03	fields=3,3,4,4,2,2	rows=0	reader=ok
+Function Parameters#0	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Default Settings	ver=1	root=-1	key=0x03	fields=3,1,3,4	rows=0	reader=ok
+Default Settings#0	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Default Settings Names	ver=1	root=-1	key=0x03	fields=4	rows=0	reader=ok
+Pointers	ver=2	root=549	key=0x03	fields=3,3,0	rows=3	reader=ok
+Pointers#1	ver=0	root=548	key=0x33	fields=	rows=3	reader=ok
+Enumeration Data Types	ver=1	root=554	key=0x03	fields=4,4,3,0,3,3,3,3	rows=3	reader=ok
+Enumeration Data Types#2	ver=0	root=552	key=0x33	fields=	rows=3	reader=ok
+Enumeration Data Types#5	ver=0	root=553	key=0x33	fields=	rows=3	reader=ok
+Enumeration Values	ver=1	root=556	key=0x03	fields=4,3,3,4	rows=62	reader=ok
+Enumeration Values#2	ver=0	root=555	key=0x33	fields=	rows=62	reader=ok
+DT_PARENT_CHILD	ver=0	root=543	key=0x03	fields=3,3	rows=63	reader=ok
+DT_PARENT_CHILD#0	ver=0	root=541	key=0x33	fields=	rows=63	reader=ok
+DT_PARENT_CHILD#1	ver=0	root=542	key=0x33	fields=	rows=63	reader=ok
+Data Type Archive IDs	ver=0	root=3	key=0x03	fields=4,4,0,3,6	rows=1	reader=ok
+Instance Settings	ver=1	root=-1	key=0x03	fields=3,1,3,4	rows=0	reader=ok
+Instance Settings#0	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Instance Settings Names	ver=1	root=-1	key=0x03	fields=4	rows=0	reader=ok
+DataTypeManager	ver=0	root=4	key=0x04	fields=4	rows=10	reader=ok
+Properties	ver=0	root=-1	key=0x04	fields=0,4,2	rows=0	reader=ok
+Bookmark Types	ver=0	root=557	key=0x03	fields=4	rows=1	reader=ok
+Trees	ver=0	root=6	key=0x03	fields=4,3	rows=1	reader=ok
+Trees#0	ver=0	root=5	key=0x34	fields=	rows=1	reader=ok
+Relocations	ver=6	root=2036	key=0x03	fields=3,0,2,5,5,4	rows=36700	reader=ok
+Relocations#0	ver=0	root=2039	key=0x33	fields=	rows=36700	reader=ok
+Parent/Child Relationships0	ver=0	root=528	key=0x03	fields=3,3,2	rows=11	reader=ok
+Parent/Child Relationships0#0	ver=0	root=526	key=0x33	fields=	rows=11	reader=ok
+Parent/Child Relationships0#1	ver=0	root=527	key=0x33	fields=	rows=11	reader=ok
+Module Table0	ver=1	root=8	key=0x03	fields=4,4,2	rows=1	reader=ok
+Module Table0#0	ver=0	root=7	key=0x34	fields=	rows=1	reader=ok
+Fragment Table0	ver=0	root=525	key=0x03	fields=4,4	rows=11	reader=ok
+Fragment Table0#0	ver=0	root=524	key=0x34	fields=	rows=11	reader=ok
+Property Table	ver=0	root=9	key=0x04	fields=4,0	rows=24	reader=ok
+Range Map - Fragment Addresses0	ver=0	root=530	key=0x03	fields=3,3	rows=14	reader=ok
+Range Map - Fragment Addresses0#1	ver=0	root=529	key=0x33	fields=	rows=14	reader=ok
+Property Map - Lengths	ver=0	root=605	key=0x03	fields=2	rows=9281	reader=ok
+Bookmarks0	ver=3	root=560	key=0x03	fields=3,4,4	rows=10	reader=ok
+Bookmarks0#0	ver=0	root=558	key=0x33	fields=	rows=10	reader=ok
+Bookmarks0#1	ver=0	root=559	key=0x34	fields=	rows=10	reader=ok
+Range Map - SCOPE ADDRESSES	ver=0	root=649	key=0x03	fields=3,3	rows=31965	reader=ok
+Range Map - SCOPE ADDRESSES#1	ver=0	root=668	key=0x33	fields=	rows=31965	reader=ok
+BigRefList_20000000005fdaec	ver=1	root=1135	key=0x03	fields=3,0,0,0,3,3	rows=2594	reader=ok
+BigRefList_20000000005fdaec#0	ver=0	root=1138	key=0x33	fields=	rows=2594	reader=ok
+BigRefList_20000000006e5ad8	ver=1	root=1191	key=0x03	fields=3,0,0,0,3,3	rows=2522	reader=ok
+BigRefList_20000000006e5ad8#0	ver=0	root=1194	key=0x33	fields=	rows=2522	reader=ok
+BigRefList_2000000000233d50	ver=1	root=1263	key=0x03	fields=3,0,0,0,3,3	rows=2089	reader=ok
+BigRefList_2000000000233d50#0	ver=0	root=1266	key=0x33	fields=	rows=2089	reader=ok
+BigRefList_20000000006e5bac	ver=1	root=1386	key=0x03	fields=3,0,0,0,3,3	rows=1948	reader=ok
+BigRefList_20000000006e5bac#0	ver=0	root=1389	key=0x33	fields=	rows=1948	reader=ok
+BigRefList_20000000006e5ae0	ver=1	root=1499	key=0x03	fields=3,0,0,0,3,3	rows=1730	reader=ok
+BigRefList_20000000006e5ae0#0	ver=0	root=1502	key=0x33	fields=	rows=1730	reader=ok
+Range Map - AddressSet - CodeMap	ver=0	root=2222	key=0x03	fields=3,6	rows=1	reader=ok
+Range Map - AddressSet - CodeMap#1	ver=0	root=2221	key=0x36	fields=	rows=1	reader=ok
+Metadata	ver=0	root=2236	key=0x03	fields=4,4	rows=43	reader=ok
