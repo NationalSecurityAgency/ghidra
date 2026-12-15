@@ -21,6 +21,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
 import db.DBHandle;
+import db.NativeMemoryView;
 import ghidra.framework.data.OpenMode;
 import ghidra.framework.model.DomainObjectChangeRecord;
 import ghidra.framework.model.DomainObjectEvent;
@@ -58,6 +59,17 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private static volatile String nativeMemSwitchText;
 	private static volatile boolean nativeMemSwitchOn;
 	private static final AtomicLong memFallbackWarnings = new AtomicLong();
+	private static final AtomicLong nativeAddrLookups = new AtomicLong();
+	private static volatile NativeMemoryView nativeView;
+	private static volatile boolean nativeViewResolved;
+
+	/**
+	 * Generation of the address index this shell last pushed through
+	 * {@code gn_mem_set_addr_index}, or {@code -1} when the native index is absent or was
+	 * invalidated since. A read observes the current kernel generation and falls back to
+	 * the Java lookup when it differs (the index was not pushed from this block list).
+	 */
+	private long nativeAddrIndexGeneration = -1;
 
 	/**
 	 * T1 LS-1 U6 (A11): the product runtime rejects mapped sub-blocks explicitly (see
@@ -212,6 +224,19 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		memFallbackWarnings.incrementAndGet();
 	}
 
+	/**
+	 * Test/evidence counter: how many block lookups were answered by the native address
+	 * index (the kernel answered consistently with the pushed generation).
+	 * @return the number of native lookups since the last reset
+	 */
+	static long getNativeAddrLookups() {
+		return nativeAddrLookups.get();
+	}
+
+	static void resetNativeAddrLookups() {
+		nativeAddrLookups.set(0);
+	}
+
 	@Override
 	public Program getProgram() {
 		return program;
@@ -220,7 +245,28 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public void invalidateCache(boolean all) throws IOException {
 		try (Closeable c = lock.write()) {
+			invalidateNativeAddrIndex(all);
 			reloadAll();
+		}
+	}
+
+	/**
+	 * Tells the kernel to drop its address index before the reload's own push. The kernel
+	 * ignores {@code all} (0 clears everything), so the bit is forwarded as documentation.
+	 * @param all the caller's invalidation bit
+	 */
+	private void invalidateNativeAddrIndex(boolean all) {
+		nativeAddrIndexGeneration = -1;
+		if (!nativeMemEnabled) {
+			return;
+		}
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		if (manager == 0) {
+			return;
+		}
+		NativeMemoryView view = getNativeView();
+		if (view != null) {
+			view.invalidateCache(manager, all ? 1 : 0);
 		}
 	}
 
@@ -293,6 +339,66 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		if (program != null) {
 			program.getAddressFactory().invalidateOverlayCache();
 		}
+		pushNativeAddrIndex();
+	}
+
+	/**
+	 * Replaces the kernel's address index with the current block list. The descriptors are
+	 * facts Java owns: id, space id, start offset, length, permissions and the
+	 * mapped/initialized bits; the signed-space bit stays 0 because Java addresses compare
+	 * unsigned ({@code GenericAddress.compareTo}). The switch being off, no native handle,
+	 * an unavailable kernel or a kernel refusal leave the shell on the Java lookup; the
+	 * kernel's atomic refusal never leaves a partial index behind.
+	 */
+	private void pushNativeAddrIndex() {
+		nativeAddrIndexGeneration = -1;
+		if (!nativeMemEnabled || blocks == null) {
+			return;
+		}
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		if (manager == 0) {
+			return;
+		}
+		NativeMemoryView view = getNativeView();
+		if (view == null) {
+			return;
+		}
+		NativeMemoryView.AddrBlockDesc[] descs =
+			new NativeMemoryView.AddrBlockDesc[blocks.size()];
+		for (int i = 0; i < descs.length; i++) {
+			MemoryBlockDB block = blocks.get(i);
+			int perm = (block.isRead() ? 1 : 0) | (block.isWrite() ? 2 : 0) |
+				(block.isExecute() ? 4 : 0);
+			int flags = (block.isMapped() ? 1 : 0) | (block.isInitialized() ? 2 : 0);
+			descs[i] = new NativeMemoryView.AddrBlockDesc((int) block.getID(),
+				block.getStart().getAddressSpace().getSpaceID(), block.getStart().getOffset(),
+				block.getSize(), perm, flags);
+		}
+		Arrays.sort(descs, (a, b) -> {
+			int bySpace = Integer.compareUnsigned(a.spaceId(), b.spaceId());
+			if (bySpace != 0) {
+				return bySpace;
+			}
+			return Long.compareUnsigned(a.baseOffset(), b.baseOffset());
+		});
+		if (view.setAddrIndex(manager, descs, 0)) {
+			long generation = view.addrIndexGeneration(manager);
+			if (generation >= 0) {
+				nativeAddrIndexGeneration = generation;
+			}
+		}
+	}
+
+	private static NativeMemoryView getNativeView() {
+		if (!nativeViewResolved) {
+			synchronized (MemoryMapDB.class) {
+				if (!nativeViewResolved) {
+					nativeView = NativeMemoryView.tryLoad();
+					nativeViewResolved = true;
+				}
+			}
+		}
+		return nativeView;
 	}
 
 	void blockExecuteChanged(MemoryBlockDB block) {
@@ -512,6 +618,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				return lastBlock;
 			}
 		}
+		if (nativeMemEnabled) {
+			MemoryBlock nativeBlock = getBlockDBNative(addr);
+			if (nativeBlock != null) {
+				lastBlock = nativeBlock;
+				return nativeBlock;
+			}
+		}
 		List<MemoryBlockDB> tmpBlocks = blocks;
 		int index = Collections.binarySearch(tmpBlocks, addr, BLOCK_ADDRESS_COMPARATOR);
 		if (index >= 0) {
@@ -523,6 +636,52 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			MemoryBlock block = tmpBlocks.get(index);
 			if (block.contains(addr)) {
 				lastBlock = block;
+				return block;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Resolves an address through the kernel's address index. Returns null whenever the
+	 * shell must stay on the Java lookup: no index pushed, the kernel generation differs
+	 * from the one this block list pushed (a foreign, stale or torn index), the generation
+	 * moved while the kernel was answering, the kernel call failed, or a reported block id
+	 * is not in the current block list. A kernel miss ({@code found=false}) returns null
+	 * too: the caller then runs the Java lookup, which returns null as well, so a miss is
+	 * success and never overrides the Java answer.
+	 * @param addr the address to resolve
+	 * @return the block the kernel's consistent answer names, or null to use the Java path
+	 */
+	private MemoryBlock getBlockDBNative(Address addr) {
+		long pushed = nativeAddrIndexGeneration;
+		if (pushed < 0) {
+			return null;
+		}
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		if (manager == 0) {
+			return null;
+		}
+		NativeMemoryView view = getNativeView();
+		if (view == null) {
+			return null;
+		}
+		long generation = view.addrIndexGeneration(manager);
+		if (generation != pushed) {
+			return null;
+		}
+		AddressSpace space = addr.getAddressSpace();
+		NativeMemoryView.AddrBlockHit hit =
+			view.findBlock(manager, space.getSpaceID(), addr.getOffset());
+		if (hit == null || view.addrIndexGeneration(manager) != generation) {
+			return null;
+		}
+		nativeAddrLookups.incrementAndGet();
+		if (!hit.found()) {
+			return null;
+		}
+		for (MemoryBlockDB block : blocks) {
+			if (block.getID() == hit.blockId()) {
 				return block;
 			}
 		}

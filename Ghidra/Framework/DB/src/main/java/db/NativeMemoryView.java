@@ -671,6 +671,20 @@ public final class NativeMemoryView {
 			int spaceId, int perm, int blockId) {
 	}
 
+	/** {@code GnMemBlockDesc} (header :2077-2089): 32 bytes, 8-byte aligned. */
+	public record AddrBlockDesc(int blockId, int spaceId, long baseOffset, long length,
+			int perm, int flags) {
+	}
+
+	/** {@code GnMemAddrBlock} (header :2091-2102): 48 bytes, 8-byte aligned. */
+	public record AddrBlockHit(boolean found, boolean signedSpace, int blockId, int spaceId,
+			long baseOffset, long length, long blockOffset, int perm, int flags) {
+	}
+
+	/** {@code GnMemAddrRange} (header :2105-2112): 32 bytes, 8-byte aligned. */
+	public record AddrRange(int spaceId, long lo, long hi, int blockCount) {
+	}
+
 	/**
 	 * Push the image of {@code blockId}, replacing any image already attached for it.
 	 * @param manager native manager handle ({@code BufferMgr.getNativeHandle()})
@@ -1129,6 +1143,191 @@ public final class NativeMemoryView {
 			"initialized projection kept moving; returning empty");
 		failLocally(GN_MEM_INTERNAL);
 		return java.util.List.of();
+	}
+
+	/* ==================== U2 address index ==================== */
+
+	/**
+	 * Replace the whole address index of this manager atomically: the block descriptors
+	 * are copied out of the window before the call returns. Any invalid descriptor
+	 * (zero length, unknown flag bit, ordering, overlap) rejects the push and leaves
+	 * the previous index and its generation untouched.
+	 * @param manager native manager handle
+	 * @param blocks block descriptors in any order; the kernel requires strictly
+	 *   ascending, non-overlapping (space_id, base_offset) order
+	 * @param generationHint reserved; pass {@code 0}
+	 * @return true when the kernel accepted the index; on false see {@link #lastError()}
+	 */
+	public boolean setAddrIndex(long manager, AddrBlockDesc[] blocks, int generationHint) {
+		if (blocks == null) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return false;
+		}
+		for (AddrBlockDesc desc : blocks) {
+			if (desc == null) {
+				failLocally(GN_MEM_ILLEGAL_ARG);
+				return false;
+			}
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			int count = blocks.length;
+			MemorySegment array = count == 0 ? MemorySegment.NULL
+					: arena.allocate((long) count * BLOCK_DESC_BYTES, BLOCK_DESC_ALIGN);
+			for (int i = 0; i < count; i++) {
+				AddrBlockDesc desc = blocks[i];
+				long at = (long) i * BLOCK_DESC_BYTES;
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + BLOCK_DESC_BLOCK_ID_OFFSET,
+					desc.blockId());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + BLOCK_DESC_SPACE_ID_OFFSET,
+					desc.spaceId());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + BLOCK_DESC_BASE_OFFSET_OFFSET,
+					desc.baseOffset());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + BLOCK_DESC_LENGTH_OFFSET,
+					desc.length());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + BLOCK_DESC_PERM_OFFSET,
+					desc.perm());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + BLOCK_DESC_FLAGS_OFFSET,
+					desc.flags());
+			}
+			int status = (int) memSetAddrIndex.invokeExact(manager, array, count,
+				generationHint);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return false;
+			}
+			succeed();
+			return true;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_set_addr_index: " + t, t);
+		}
+	}
+
+	/**
+	 * Pure address to block lookup against the pushed address index. A miss
+	 * ({@code found=false, blockId=-1}) is success, not an error.
+	 * @param manager native manager handle
+	 * @param spaceId address-space id of the query
+	 * @param offset offset of the query inside the space
+	 * @return the kernel answer, or null when the call failed (see {@link #lastError()})
+	 */
+	public AddrBlockHit findBlock(long manager, int spaceId, long offset) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment out = arena.allocate(ADDR_BLOCK_BYTES, ADDR_BLOCK_ALIGN);
+			int status = (int) memFindBlock.invokeExact(manager, spaceId, offset, out);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			succeed();
+			return new AddrBlockHit(
+				out.get(ValueLayout.JAVA_BYTE, ADDR_BLOCK_FOUND_OFFSET) != 0,
+				out.get(ValueLayout.JAVA_BYTE, ADDR_BLOCK_SIGNED_SPACE_OFFSET) != 0,
+				out.get(ValueLayout.JAVA_INT_UNALIGNED, ADDR_BLOCK_BLOCK_ID_OFFSET),
+				out.get(ValueLayout.JAVA_INT_UNALIGNED, ADDR_BLOCK_SPACE_ID_OFFSET),
+				out.get(ValueLayout.JAVA_LONG_UNALIGNED, ADDR_BLOCK_BASE_OFFSET_OFFSET),
+				out.get(ValueLayout.JAVA_LONG_UNALIGNED, ADDR_BLOCK_LENGTH_OFFSET),
+				out.get(ValueLayout.JAVA_LONG_UNALIGNED, ADDR_BLOCK_BLOCK_OFFSET_OFFSET),
+				out.get(ValueLayout.JAVA_INT_UNALIGNED, ADDR_BLOCK_PERM_OFFSET),
+				out.get(ValueLayout.JAVA_INT_UNALIGNED, ADDR_BLOCK_FLAGS_OFFSET));
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_find_block: " + t, t);
+		}
+	}
+
+	/**
+	 * Read-only coalesced {@code allAddrSet} snapshot of this manager's address index.
+	 * Test/evidence only: the product path keeps Java's {@code allAddrSet} identity.
+	 * @param manager native manager handle
+	 * @return the ranges, or null when the call failed (see {@link #lastError()})
+	 */
+	public AddrRange[] addrSetRanges(long manager) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment total = arena.allocate(ValueLayout.JAVA_INT);
+			MemorySegment written = arena.allocate(ValueLayout.JAVA_INT);
+			int status = (int) memAddrSetRanges.invokeExact(manager, MemorySegment.NULL, 0,
+				total, written);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			int n = total.get(ValueLayout.JAVA_INT, 0);
+			if (n <= 0) {
+				succeed();
+				return new AddrRange[0];
+			}
+			MemorySegment out = arena.allocate((long) n * ADDR_RANGE_BYTES, ADDR_RANGE_ALIGN);
+			status = (int) memAddrSetRanges.invokeExact(manager, out, n, total, written);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			int m = written.get(ValueLayout.JAVA_INT, 0);
+			if (m < 0 || m > n) {
+				failLocally(GN_MEM_INTERNAL);
+				return null;
+			}
+			AddrRange[] ranges = new AddrRange[m];
+			for (int i = 0; i < m; i++) {
+				long at = (long) i * ADDR_RANGE_BYTES;
+				ranges[i] = new AddrRange(
+					out.get(ValueLayout.JAVA_INT_UNALIGNED, at + ADDR_RANGE_SPACE_ID_OFFSET),
+					out.get(ValueLayout.JAVA_LONG_UNALIGNED, at + ADDR_RANGE_LO_OFFSET),
+					out.get(ValueLayout.JAVA_LONG_UNALIGNED, at + ADDR_RANGE_HI_OFFSET),
+					out.get(ValueLayout.JAVA_INT_UNALIGNED, at + ADDR_RANGE_BLOCK_COUNT_OFFSET));
+			}
+			succeed();
+			return ranges;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_addr_set_ranges: " + t, t);
+		}
+	}
+
+	/**
+	 * Monotonic address-index generation of this manager, moving on every index push
+	 * and every invalidation. Compare it around a count/fetch pair to detect a torn view.
+	 * @param manager native manager handle
+	 * @return the generation, or {@code -1} when the call failed (see {@link #lastError()})
+	 */
+	public long addrIndexGeneration(long manager) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment out = arena.allocate(ValueLayout.JAVA_LONG);
+			int status = (int) memAddrIndexGeneration.invokeExact(manager, out);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return -1L;
+			}
+			succeed();
+			return out.get(ValueLayout.JAVA_LONG, 0L);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_addr_index_generation: " + t, t);
+		}
+	}
+
+	/**
+	 * The single invalidation entrance of the address index: clears the pushed block
+	 * table and coalesced ranges and moves the generation. {@code all} is ignored by the
+	 * kernel (0 also clears everything) and is passed through for documentation only.
+	 * @param manager native manager handle
+	 * @param all caller's request bit, ignored by the kernel
+	 * @return true when the kernel accepted; on false see {@link #lastError()}
+	 */
+	public boolean invalidateCache(long manager, int all) {
+		try {
+			int status = (int) memInvalidateCache.invokeExact(manager, all);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return false;
+			}
+			succeed();
+			return true;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_invalidate_cache: " + t, t);
+		}
 	}
 
 	/* ==================== U7 event detail (read-only by seq) ==================== */
