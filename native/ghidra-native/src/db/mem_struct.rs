@@ -124,6 +124,64 @@ const KIND_FILE_BYTES: u8 = 4;
 /// commit resolves it to the fresh key and reports it in `out_new_block`.
 pub const GN_MEM_STRUCT_NEW_BLOCK: i32 = -1;
 
+/// The overlay-chain encoding carried by the tail half of a split mapped
+/// sub-block: its byte-ratio scheme (`data1`) and encoded source address
+/// (`data2`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OverlayTail {
+    pub scheme: i32,
+    pub encoded_address: i64,
+}
+
+/// Decode a persisted `ByteMappingScheme` integer into its `(m, s)` ratio
+/// (`ByteMappingScheme.java:36-51`). Zero is the compatibility encoding of
+/// 1:1; nonzero values pack `m` in bits 7..14 and `s` in bits 0..7, and only
+/// `1 <= m <= s <= 127` is valid.
+fn decode_byte_scheme(scheme: i32) -> Option<(i32, i32)> {
+    if scheme == 0 {
+        return Some((1, 1));
+    }
+    if scheme < 0 || scheme > 0x3fff {
+        return None;
+    }
+    let m = (scheme >> 7) & 0x7f;
+    let s = scheme & 0x7f;
+    if m < 1 || s < 1 || m > s {
+        return None;
+    }
+    Some((m, s))
+}
+
+/// Whether a persisted byte-mapping scheme decodes to 1:1
+/// (`ByteMappingScheme.isOneToOneMapping` judges `s <= 1`). This accepts the
+/// canonical on-disk 1:1 value `0` (`ByteMappedSubMemoryBlock` writes
+/// `data1 == 0`, never `1`) and the non-canonical equivalent `129`.
+pub fn is_one_to_one_byte_scheme(scheme: i32) -> bool {
+    decode_byte_scheme(scheme).map_or(false, |(_, s)| s <= 1)
+}
+
+/// C4 overlay-chain encoder, shared by consumers that advance a persisted
+/// mapped sub-row across a split (C4's `gn_mem_struct_plan` split and C5's
+/// sub-block plans; design §2.7/§3.4, M-DEC-6). For a 1:1 byte-mapped row it
+/// returns the canonical scheme `0` and the encoded source address advanced by
+/// `advance_bytes` source bytes. Any other mapping is not representable by
+/// this encoder and yields `None`, so callers keep their refusal. This surface
+/// is Rust-internal only; no FFI was added.
+pub fn encode_overlay_split_tail(
+    kind: u8,
+    scheme: i32,
+    encoded_address: i64,
+    advance_bytes: i64,
+) -> Option<OverlayTail> {
+    if kind != KIND_BYTE_MAPPED || !is_one_to_one_byte_scheme(scheme) {
+        return None;
+    }
+    Some(OverlayTail {
+        scheme: 0,
+        encoded_address: encoded_address.saturating_add(advance_bytes),
+    })
+}
+
 /// One structure operation. `split_offset` is only read by `SPLIT`,
 /// `other_block_id` only by `JOIN`, `initial_value` only by
 /// `TO_INITIALIZED`, `space_flags` only by `SPLIT` (bit 0 = OTHER overlay).
@@ -896,20 +954,16 @@ impl Plan {
             return mem_illegal("Split cannot be done on a bit-mapped block");
         }
         if first.kind == KIND_BYTE_MAPPED {
-            if first.data1 != 1 {
+            if !is_one_to_one_byte_scheme(first.data1) {
                 return mem_illegal(&format!(
                     "Split cannot be done on a byte-mapped block with {}",
                     first.data1
                 ));
             }
-            // Java accepts a one-to-one scheme and splits the buffer; the
-            // encoded address of each half belongs to the overlay encoder that
-            // this ABI does not carry yet (U2 boundary), so the pair cannot be
-            // described truthfully from here.
-            return mem_illegal(
-                "Split of a byte-mapped block with a 1:1 scheme needs the overlay \
-                 encoder, which is not part of ABI v1.2",
-            );
+            // C4 (DA186/DA187): a 1:1 byte-mapped block splits like the Java
+            // oracle. The tail row's encoded address is advanced by the
+            // shared overlay encoder below; the canonical on-disk scheme is
+            // 0, so the pre-C4 `data1 != 1` test rejected every 1:1 block.
         }
         let new_start = match main.start.checked_add(offset) {
             Some(value) => value,
@@ -1044,6 +1098,27 @@ impl Plan {
                         // `FileBytesSubMemoryBlock.split` keeps the fileBytes
                         // id and advances the offset inside the layer chain.
                         tail.data2 = row.data2.saturating_add(local);
+                        None
+                    }
+                    KIND_BYTE_MAPPED => {
+                        // C4: the 1:1 gate above accepted this block. The tail
+                        // keeps the canonical scheme and advances its encoded
+                        // source address by the seam offset; it must not lose
+                        // either field (pre-C4 the `_` arm zeroed both).
+                        let encoding = match encode_overlay_split_tail(
+                            row.kind, row.data1, row.data2, local,
+                        ) {
+                            Some(encoding) => encoding,
+                            None => {
+                                return mem_illegal(&format!(
+                                    "Split cannot be done on a byte-mapped block \
+                                     with {}",
+                                    row.data1
+                                ))
+                            }
+                        };
+                        tail.data1 = encoding.scheme;
+                        tail.data2 = encoding.encoded_address;
                         None
                     }
                     _ => {
@@ -2081,6 +2156,38 @@ mod tests {
         assert_eq!(std::mem::size_of::<GnMemStructEvent>(), 32);
         assert_eq!(std::mem::size_of::<GnMemStructOp>(), 32);
         assert_eq!(std::mem::size_of::<GnMemStructResult>(), 48);
+    }
+
+    #[test]
+    fn overlay_encoder_advances_only_the_canonical_one_to_one_byte_mapping() {
+        assert!(is_one_to_one_byte_scheme(0));
+        assert!(is_one_to_one_byte_scheme(129));
+        assert!(!is_one_to_one_byte_scheme(2));
+        assert!(!is_one_to_one_byte_scheme(130));
+
+        // `KIND_BYTE_MAPPED` is in scope via `use super::*`.
+        assert_eq!(
+            encode_overlay_split_tail(KIND_BYTE_MAPPED, 0, 0x9000, 4),
+            Some(OverlayTail {
+                scheme: 0,
+                encoded_address: 0x9004,
+            })
+        );
+        assert_eq!(
+            encode_overlay_split_tail(KIND_BYTE_MAPPED, 129, 0x9000, 4),
+            Some(OverlayTail {
+                scheme: 0,
+                encoded_address: 0x9004,
+            })
+        );
+        assert_eq!(
+            encode_overlay_split_tail(KIND_BYTE_MAPPED, 130, 0x9000, 4),
+            None
+        );
+        assert_eq!(
+            encode_overlay_split_tail(KIND_BIT_MAPPED, 0, 0x9000, 4),
+            None
+        );
     }
 
     #[test]
