@@ -324,6 +324,20 @@ public final class NativeMemoryView {
 	static final int STRUCT_PLAN_REQUEST_SUB_KEYS_OFFSET = 80;
 	static final int STRUCT_PLAN_REQUEST_GBYTE_OFFSET = 88;
 
+	/** {@code GnMemStructOp.kind} (header :2229-2234). */
+	public static final int GN_MEM_STRUCT_SPLIT = 1;
+	public static final int GN_MEM_STRUCT_JOIN = 2;
+	public static final int GN_MEM_STRUCT_TO_INITIALIZED = 3;
+	public static final int GN_MEM_STRUCT_TO_UNINITIALIZED = 4;
+	public static final int GN_MEM_STRUCT_REMOVE = 5;
+
+	/** {@code GnMemStructResult.mirror_action} (header :2251-2256). */
+	public static final int GN_MEM_STRUCT_MIRROR_NONE = 0;
+	public static final int GN_MEM_STRUCT_MIRROR_RELOAD = 1;
+	public static final int GN_MEM_STRUCT_MIRROR_DETACH = 2;
+	public static final int GN_MEM_STRUCT_MIRROR_RELOAD_BOTH = 3;
+	public static final int GN_MEM_STRUCT_MIRROR_RELOAD_AND_DETACH_SECOND = 4;
+
 	/** {@code gn_mem_file_bytes_chain} (header :2380-2385): 24 bytes, 8-byte aligned. */
 	static final int FILE_BYTES_CHAIN_BYTES = 24;
 	static final int FILE_BYTES_CHAIN_ALIGN = 8;
@@ -2086,6 +2100,235 @@ public final class NativeMemoryView {
 				sub.chainBase());
 		}
 		return array;
+	}
+
+	/* ==================== U4 structure operations ==================== */
+
+	/**
+	 * Package-private table projection handle, bridged here because the memory-map
+	 * adapter lives in another package. A zero handle means the table has no native
+	 * projection and the caller must stay on the Java path.
+	 * @param table table to project
+	 * @return native table handle, or 0
+	 * @throws java.io.IOException if the table cannot produce a handle
+	 */
+	public static long nativeTableHandle(Table table) throws java.io.IOException {
+		return table == null ? 0 : table.nativeProjectionHandle();
+	}
+
+	/**
+	 * One structure operation (header {@code GnMemStructOp}).
+	 * @param kind {@code GN_MEM_STRUCT_*}
+	 * @param blockId main block id
+	 * @param otherBlockId second block id for JOIN, else -1
+	 * @param splitOffset split offset for SPLIT
+	 * @param initialValue fill byte for TO_INITIALIZED
+	 * @param spaceFlags bit 0 = OTHER overlay block (SPLIT)
+	 */
+	public record StructOp(int kind, int blockId, int otherBlockId, long splitOffset,
+			byte initialValue, int spaceFlags) {
+	}
+
+	/**
+	 * Result of {@code gn_mem_struct_plan}. {@code status} is 0 on success; a
+	 * refused plan has {@code plan == 0} and, for -9, {@code neededKeys} reports the
+	 * total fresh-key pool needed for a retry.
+	 */
+	public record StructPlan(int status, long plan, int mirrorAction, boolean rebuild, int state,
+			int newBlockId, int neededKeys) {
+		/** @return true when the kernel produced a plan */
+		public boolean ok() {
+			return status == GN_OK;
+		}
+	}
+
+	/** Result of {@code gn_mem_struct_commit}. */
+	public record StructCommit(int status, int newBlockId) {
+		/** @return true when the commit succeeded */
+		public boolean ok() {
+			return status == GN_OK;
+		}
+	}
+
+	/**
+	 * Pure structure planner. Reads rows from the two tables, never writes. A
+	 * short fresh-key pool returns {@code -9} with {@code neededKeys}; retry with a
+	 * larger consecutive pool at the same base.
+	 * @param manager native manager handle
+	 * @param op the operation
+	 * @param blocksTable native block-table projection handle
+	 * @param subsTable native sub-block-table projection handle
+	 * @param blockKeyBase first fresh block key, ignored when count is 0
+	 * @param blockKeyCount number of fresh block keys supplied
+	 * @param subKeyBase first fresh sub-block key, ignored when count is 0
+	 * @param subKeyCount number of fresh sub-block keys supplied
+	 * @param gbyte granularity, 0 means the kernel default (1 GiB)
+	 * @return the plan outcome; failures are described by {@link #lastError()}
+	 */
+	public StructPlan structPlan(long manager, StructOp op, long blocksTable, long subsTable,
+			long blockKeyBase, int blockKeyCount, long subKeyBase, int subKeyCount, long gbyte) {
+		if (op == null || blockKeyCount < 0 || subKeyCount < 0 ||
+			(blockKeyCount > 0 && (blockKeyBase < 0 ||
+				blockKeyBase > Long.MAX_VALUE - (blockKeyCount - 1)))) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return new StructPlan(GN_MEM_ILLEGAL_ARG, 0, 0, false, 0, -1, 0);
+		}
+		if (subKeyCount > 0 && (subKeyBase < 0 ||
+			subKeyBase > Long.MAX_VALUE - (subKeyCount - 1))) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return new StructPlan(GN_MEM_ILLEGAL_ARG, 0, 0, false, 0, -1, 0);
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment request =
+				arena.allocate(STRUCT_PLAN_REQUEST_BYTES, STRUCT_PLAN_REQUEST_ALIGN);
+			request.set(ValueLayout.JAVA_INT_UNALIGNED,
+				STRUCT_PLAN_REQUEST_OP_OFFSET + STRUCT_OP_KIND_OFFSET, op.kind());
+			request.set(ValueLayout.JAVA_INT_UNALIGNED,
+				STRUCT_PLAN_REQUEST_OP_OFFSET + STRUCT_OP_BLOCK_ID_OFFSET, op.blockId());
+			request.set(ValueLayout.JAVA_INT_UNALIGNED,
+				STRUCT_PLAN_REQUEST_OP_OFFSET + STRUCT_OP_OTHER_BLOCK_ID_OFFSET,
+				op.otherBlockId());
+			request.set(ValueLayout.JAVA_LONG_UNALIGNED,
+				STRUCT_PLAN_REQUEST_OP_OFFSET + STRUCT_OP_SPLIT_OFFSET_OFFSET, op.splitOffset());
+			request.set(ValueLayout.JAVA_BYTE,
+				STRUCT_PLAN_REQUEST_OP_OFFSET + STRUCT_OP_INITIAL_VALUE_OFFSET, op.initialValue());
+			request.set(ValueLayout.JAVA_BYTE,
+				STRUCT_PLAN_REQUEST_OP_OFFSET + STRUCT_OP_SPACE_FLAGS_OFFSET,
+				(byte) op.spaceFlags());
+			request.set(ValueLayout.JAVA_LONG, STRUCT_PLAN_REQUEST_BLOCKS_TABLE_OFFSET,
+				blocksTable);
+			request.set(ValueLayout.JAVA_LONG, STRUCT_PLAN_REQUEST_SUBS_TABLE_OFFSET, subsTable);
+			request.set(ValueLayout.ADDRESS, STRUCT_PLAN_REQUEST_MAIN_OFFSET, MemorySegment.NULL);
+			request.set(ValueLayout.ADDRESS, STRUCT_PLAN_REQUEST_OTHER_OFFSET, MemorySegment.NULL);
+			MemorySegment blockKeys = keyPool(arena, blockKeyBase, blockKeyCount);
+			MemorySegment subKeys = keyPool(arena, subKeyBase, subKeyCount);
+			request.set(ValueLayout.ADDRESS, STRUCT_PLAN_REQUEST_BLOCK_KEYS_OFFSET, blockKeys);
+			request.set(ValueLayout.JAVA_INT, STRUCT_PLAN_REQUEST_BLOCK_KEY_COUNT_OFFSET,
+				blockKeyCount);
+			request.set(ValueLayout.JAVA_INT, STRUCT_PLAN_REQUEST_SUB_KEY_COUNT_OFFSET,
+				subKeyCount);
+			request.set(ValueLayout.ADDRESS, STRUCT_PLAN_REQUEST_SUB_KEYS_OFFSET, subKeys);
+			request.set(ValueLayout.JAVA_LONG, STRUCT_PLAN_REQUEST_GBYTE_OFFSET, gbyte);
+			MemorySegment result = arena.allocate(STRUCT_RESULT_BYTES, STRUCT_RESULT_ALIGN);
+			int status = (int) memStructPlan.invokeExact(manager, request, result);
+			int needed = result.get(ValueLayout.JAVA_INT_UNALIGNED,
+				STRUCT_RESULT_NEEDED_KEYS_OFFSET);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return new StructPlan(status, 0, 0, false, 0, -1, needed);
+			}
+			StructPlan plan = new StructPlan(status,
+				result.get(ValueLayout.JAVA_LONG_UNALIGNED, STRUCT_RESULT_PLAN_OFFSET),
+				result.get(ValueLayout.JAVA_BYTE, STRUCT_RESULT_MIRROR_ACTION_OFFSET),
+				result.get(ValueLayout.JAVA_BYTE, STRUCT_RESULT_REBUILD_OFFSET) != 0,
+				result.get(ValueLayout.JAVA_BYTE, STRUCT_RESULT_STATE_OFFSET),
+				result.get(ValueLayout.JAVA_INT_UNALIGNED, STRUCT_RESULT_NEW_BLOCK_ID_OFFSET),
+				needed);
+			succeed();
+			return plan;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_struct_plan failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return new StructPlan(GN_MEM_INTERNAL, 0, 0, false, 0, -1, 0);
+		}
+	}
+
+	private static MemorySegment keyPool(Arena arena, long base, int count) {
+		if (count == 0) {
+			return MemorySegment.NULL;
+		}
+		MemorySegment keys = arena.allocate((long) count * Long.BYTES, Long.BYTES);
+		for (int i = 0; i < count; i++) {
+			keys.setAtIndex(ValueLayout.JAVA_LONG_UNALIGNED, i, base + i);
+		}
+		return keys;
+	}
+
+	/**
+	 * Commit a plan once. The plan remains registered until {@link #structAbort}.
+	 * @param manager native manager handle
+	 * @param plan plan handle from {@link #structPlan}
+	 * @return status and the new split block key (-1 for other operations)
+	 */
+	public StructCommit structCommit(long manager, long plan) {
+		if (plan == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return new StructCommit(GN_MEM_ILLEGAL_ARG, -1);
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment newBlock = arena.allocate(ValueLayout.JAVA_INT);
+			int status = (int) memStructCommit.invokeExact(manager, plan, newBlock);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return new StructCommit(status, -1);
+			}
+			int id = newBlock.get(ValueLayout.JAVA_INT, 0);
+			succeed();
+			return new StructCommit(status, id);
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_struct_commit failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return new StructCommit(GN_MEM_INTERNAL, -1);
+		}
+	}
+
+	/**
+	 * Discard a plan without writing. A second abort or an unknown plan is -1.
+	 * @param manager native manager handle
+	 * @param plan plan handle
+	 * @return the kernel status
+	 */
+	public int structAbort(long manager, long plan) {
+		try {
+			int status = (int) memStructAbort.invokeExact(manager, plan);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_struct_abort failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Rebuild every block image from the two tables and detach images whose block
+	 * row is gone. Call after a commit whose result has {@code rebuild == true}.
+	 * @param manager native manager handle
+	 * @param blocksTable native block-table projection handle
+	 * @param subsTable native sub-block-table projection handle
+	 * @param outBlocks single-element array receiving the block row count
+	 * @return the kernel status
+	 */
+	public int rebuildFromTables(long manager, long blocksTable, long subsTable,
+			int[] outBlocks) {
+		if (outBlocks == null || outBlocks.length == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
+			int status = (int) memRebuildFromTables.invokeExact(manager, blocksTable, subsTable,
+				count);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			outBlocks[0] = count.get(ValueLayout.JAVA_INT, 0);
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_rebuild_from_tables failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
 	}
 
 	/* ==================== downcalls ==================== */

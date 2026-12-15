@@ -568,4 +568,24 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 		return buffer;
 	}
 
+	@Override
+	long nativeBlocksTableHandle() throws IOException {
+		return NativeMemoryView.nativeTableHandle(memBlockTable);
+	}
+
+	@Override
+	long nativeSubsTableHandle() throws IOException {
+		return NativeMemoryView.nativeTableHandle(subBlockTable);
+	}
+
+	@Override
+	long nextNativeBlockKey() {
+		return memBlockTable.getKey();
+	}
+
+	@Override
+	long nextNativeSubKey() {
+		return subBlockTable.getKey();
+	}
+
 }

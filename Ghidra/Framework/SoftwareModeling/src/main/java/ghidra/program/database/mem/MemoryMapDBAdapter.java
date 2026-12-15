@@ -313,4 +313,41 @@ abstract class MemoryMapDBAdapter {
 	protected abstract MemoryBlockDB createFileBytesBlock(String name, Address startAddress,
 			long length, FileBytes fileBytes, long offset, int flags)
 			throws IOException, AddressOverflowException;
+
+	/**
+	 * Native projection handle of the memory-block table, or 0 when this adapter
+	 * cannot expose one (older schema versions). The structure shell stays on the
+	 * Java path for 0.
+	 * @return native handle or 0
+	 * @throws IOException if the handle cannot be obtained
+	 */
+	long nativeBlocksTableHandle() throws IOException {
+		return 0;
+	}
+
+	/**
+	 * Native projection handle of the sub-block table, or 0 when unavailable.
+	 * @return native handle or 0
+	 * @throws IOException if the handle cannot be obtained
+	 */
+	long nativeSubsTableHandle() throws IOException {
+		return 0;
+	}
+
+	/**
+	 * The next fresh key of the memory-block table. Reading it does not consume
+	 * the key; the kernel's row writes raise the table's high-water mark.
+	 * @return next block key
+	 */
+	long nextNativeBlockKey() {
+		return 0;
+	}
+
+	/**
+	 * The next fresh key of the sub-block table.
+	 * @return next sub-block key
+	 */
+	long nextNativeSubKey() {
+		return 0;
+	}
 }

@@ -81,6 +81,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private volatile boolean nativeCrossReadUnusable;
 
 	/**
+	 * Latched when a structure plan reports an unusable native manager or plan handle
+	 * ({@code -1}/{@code -101}); later structure operations stay on the Java path. A
+	 * successful plan does not clear it, because the handle it named is gone.
+	 */
+	private volatile boolean nativeStructureUnusable;
+
+	/**
 	 * T1 LS-1 U6 (A11): the product runtime rejects mapped sub-blocks explicitly (see
 	 * {@link #rejectMappedSubBlocks()}). The Java mapped oracle stays in the test tree; oracle
 	 * tests flip this test-only flag so they can still construct and exercise mapped blocks.
@@ -410,6 +417,83 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			if (generation >= 0) {
 				nativeAddrIndexGeneration = generation;
 			}
+		}
+	}
+
+	/**
+	 * Runs one structure operation through the kernel: plan, commit, the mirror rebuild
+	 * the plan asks for, then a Java-object refresh from the committed rows. The caller
+	 * then runs its existing {@code initializeBlocks()} and {@code fireBlock*} calls in
+	 * the original order. Returns false only when the Java path must run instead, which
+	 * happens before anything is written. Plans are aborted on every exit.
+	 * @param op the operation to perform
+	 * @return true when the kernel committed the operation
+	 * @throws IOException when a committed-row or rebuild failure prevents continuing
+	 */
+	boolean tryNativeStructure(NativeMemoryView.StructOp op) throws IOException {
+		if (!nativeMemEnabled || nativeStructureUnusable) {
+			return false;
+		}
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		if (manager == 0) {
+			return false;
+		}
+		NativeMemoryView view = getNativeView();
+		if (view == null) {
+			return false;
+		}
+		long blocksTable = adapter.nativeBlocksTableHandle();
+		long subsTable = adapter.nativeSubsTableHandle();
+		if (blocksTable == 0 || subsTable == 0) {
+			return false;
+		}
+		NativeMemoryView.StructPlan plan = view.structPlan(manager, op, blocksTable, subsTable,
+			0, 0, 0, 0, 0);
+		if (plan.status() == NativeMemoryView.GN_E_BUFFER_TOO_SMALL) {
+			int needed = plan.neededKeys();
+			if (needed < 0) {
+				throw new IllegalStateException(view.lastError());
+			}
+			plan = view.structPlan(manager, op, blocksTable, subsTable,
+				adapter.nextNativeBlockKey(), needed, adapter.nextNativeSubKey(), needed, 0);
+		}
+		if (!plan.ok()) {
+			switch (plan.status()) {
+				case NativeMemoryView.GN_MEM_ILLEGAL_ARG:
+					throw new IllegalArgumentException(view.lastError());
+				case NativeMemoryView.GN_MEM_BAD_ROW:
+				case NativeMemoryView.GN_MEM_BAD_SUB_KEY:
+					throw new IOException(view.lastError());
+				case NativeMemoryView.GN_MEM_BAD_HANDLE:
+					nativeStructureUnusable = true;
+					return false;
+				case NativeMemoryView.GN_MEM_UNAVAILABLE:
+				case NativeMemoryView.GN_MEM_NOT_IN_BLOCK:
+					return false;
+				case NativeMemoryView.GN_E_BUFFER_TOO_SMALL:
+					throw new IOException(view.lastError());
+				case NativeMemoryView.GN_MEM_INTERNAL:
+				default:
+					throw new IllegalStateException(view.lastError());
+			}
+		}
+		long planHandle = plan.plan();
+		try {
+			NativeMemoryView.StructCommit commit = view.structCommit(manager, planHandle);
+			if (!commit.ok()) {
+				throw new IOException(view.lastError());
+			}
+			if (plan.rebuild()) {
+				int[] outBlocks = new int[1];
+				if (view.rebuildFromTables(manager, blocksTable, subsTable, outBlocks) != 0) {
+					throw new IOException(view.lastError());
+				}
+			}
+			adapter.refreshMemory();
+			return true;
+		}
+		finally {
+			view.structAbort(manager, planHandle);
 		}
 	}
 
@@ -1189,6 +1273,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			try {
 				MemoryBlockDB newBlock = memBlock.split(addr);
 				initializeBlocks();
+				if (newBlock == null) {
+					// the kernel committed the split: the new Java block is the rebuilt row
+					newBlock = (MemoryBlockDB) getBlockDB(addr);
+				}
 				fireBlockSplit(memBlock, newBlock);
 			}
 			catch (IOException e) {
@@ -1218,7 +1306,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 			MemoryBlock newBlock = null;
 			try {
-				memBlock1.join(memBlock2);
+				boolean nativeJoin = memBlock1.join(memBlock2);
+				if (nativeJoin) {
+					// the join plan does not rebuild, but the Java block list must be
+					// rebuilt from the committed rows (the index is pushed again)
+					initializeBlocks();
+				}
 				newBlock = getBlockDB(block1Addr);
 				fireBlocksJoined(newBlock, block2Addr);
 			}

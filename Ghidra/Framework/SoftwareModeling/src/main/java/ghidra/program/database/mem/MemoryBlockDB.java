@@ -1187,13 +1187,18 @@ public class MemoryBlockDB implements MemoryBlock {
 		detachNativeImage(); // this block is gone, so the kernel should not keep its image
 	}
 
-	void delete() throws IOException {
+	boolean delete() throws IOException {
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0))) {
+			return true;
+		}
 		detachNativeImage();
 		for (SubMemoryBlock subBlock : subBlocks) {
 			subBlock.delete();
 		}
 		adapter.deleteMemoryBlock(this);
 		invalidate();
+		return false;
 	}
 
 	void setStartAddress(Address newStartAddr) throws IOException, AddressOverflowException {
@@ -1219,6 +1224,11 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	MemoryBlockDB split(Address addr) throws IOException {
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
+			addr.subtract(startAddress), (byte) 0, 0))) {
+			return null;
+		}
 		lastSubBlock = null;
 		markNativeImageDirty();
 		long offset = addr.subtract(startAddress);
@@ -1258,7 +1268,11 @@ public class MemoryBlockDB implements MemoryBlock {
 		throw new IllegalArgumentException("offset " + offset + " not in this block");
 	}
 
-	void initializeBlock(byte initialValue) throws IOException {
+	boolean initializeBlock(byte initialValue) throws IOException {
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0))) {
+			return true;
+		}
 		lastSubBlock = null;
 		markNativeImageDirty();
 		for (SubMemoryBlock subBlock : subBlocks) {
@@ -1276,6 +1290,7 @@ public class MemoryBlockDB implements MemoryBlock {
 		if (lastSubBlockSize > 0) {
 			createBufferSubBlock(initialValue, blockOffset, lastSubBlockSize);
 		}
+		return false;
 	}
 
 	private void createBufferSubBlock(byte initialValue, long blockOffset, int size)
@@ -1288,7 +1303,11 @@ public class MemoryBlockDB implements MemoryBlock {
 		subBlocks.add(sub);
 	}
 
-	void join(MemoryBlockDB memBlock2) throws IOException {
+	boolean join(MemoryBlockDB memBlock2) throws IOException {
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.id, 0, (byte) 0, 0))) {
+			return true;
+		}
 		lastSubBlock = null;
 		markNativeImageDirty();
 		length += memBlock2.length;
@@ -1301,6 +1320,7 @@ public class MemoryBlockDB implements MemoryBlock {
 		adapter.deleteMemoryBlock(memBlock2);
 		adapter.updateBlockRecord(record);
 
+		return false;
 	}
 
 	private void sequenceSubBlocks() throws IOException {
@@ -1319,7 +1339,11 @@ public class MemoryBlockDB implements MemoryBlock {
 		}
 	}
 
-	void uninitializeBlock() throws IOException {
+	boolean uninitializeBlock() throws IOException {
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0))) {
+			return true;
+		}
 		lastSubBlock = null;
 		markNativeImageDirty();
 		for (SubMemoryBlock subBlock : subBlocks) {
@@ -1330,6 +1354,7 @@ public class MemoryBlockDB implements MemoryBlock {
 			MemoryMapDBAdapter.SUB_TYPE_UNINITIALIZED, 0, 0);
 		subBlocks.add(new UninitializedSubMemoryBlock(adapter, subRecord));
 
+		return false;
 	}
 
 	// used for upgrade from old versions
