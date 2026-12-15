@@ -16,7 +16,7 @@
 package generic.theme;
 
 import java.io.*;
-import java.util.Enumeration;
+import java.util.*;
 
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
@@ -24,7 +24,8 @@ import org.apache.commons.compress.archivers.zip.ZipFile;
 import ghidra.framework.Application;
 import ghidra.util.Msg;
 import ghidra.util.SecureZipExtractor;
-import utilities.util.FileUtilities;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Reads Themes from a file or {@link Reader}
@@ -35,6 +36,8 @@ class ThemeReader extends AbstractThemeReader {
 	 * The maximum number of allowed image files in a theme zip archive
 	 */
 	private static final int MAX_ZIP_ICON_ENTRIES = 3000;
+
+	private static final String IMAGES_DIR = "images/";
 
 	private File file;
 	private GTheme theme;
@@ -76,14 +79,9 @@ class ThemeReader extends AbstractThemeReader {
 
 	private GTheme readZipTheme() throws IOException {
 		try (ZipFile archive = ZipFile.builder().setFile(file).get()) {
+			List<ZipArchiveEntry> iconEntries = new ArrayList<>();
 			Enumeration<ZipArchiveEntry> entries = archive.getEntries();
-			int iconCount = 0;
 			while (entries.hasMoreElements()) {
-				if (iconCount > MAX_ZIP_ICON_ENTRIES) {
-					throw new IOException(
-						"Maximum number of extracted icon files (%d) has been exceeded!"
-								.formatted(MAX_ZIP_ICON_ENTRIES));
-				}
 				ZipArchiveEntry entry = entries.nextElement();
 				String name = entry.getName();
 				if (name.endsWith(".theme")) {
@@ -91,11 +89,11 @@ class ThemeReader extends AbstractThemeReader {
 						processThemeData(name, is);
 					}
 				}
-				else {
-					processIconFile(name, entry, archive);
-					iconCount++;
+				else if (isValidIconEntry(name)) {
+					iconEntries.add(entry);
 				}
 			}
+			extractIconFiles(archive, iconEntries);
 		}
 		return theme;
 	}
@@ -143,25 +141,33 @@ class ThemeReader extends AbstractThemeReader {
 			"Custom sections not allowed in theme files! " + section.getName());
 	}
 
-	private void processIconFile(String path, ZipArchiveEntry entry, ZipFile archive)
-			throws IOException {
-		int indexOf = path.indexOf("images/");
-		if (indexOf < 0) {
+	private boolean isValidIconEntry(String path) {
+		if (path.indexOf(IMAGES_DIR) < 0) {
 			Msg.error(this, "Unknown file: " + path);
-			return;
+			return false;
 		}
 
 		if (path.contains("..")) {
 			// We write the theme images to an 'images' dir under the zip root.  No need for '..'
 			Msg.error(this, "Zip paths with '..' not allowed: " + path);
-			return;
+			return false;
 		}
 
-		String relativePath = path.substring(indexOf, path.length());
+		return true;
+	}
+
+	private void extractIconFiles(ZipFile archive, List<ZipArchiveEntry> iconEntries)
+			throws IOException {
+		// zip name: MyTheme.theme/images/myicon.png; extracted to: <settings dir>/images/myicon.png
 		File dir = Application.getUserSettingsDirectory();
-		File iconFile = FileUtilities.getSecureFile(dir, relativePath);
-		iconFile.getParentFile().mkdirs();
-		SecureZipExtractor.extractSecurely(archive, entry, iconFile);
+		try {
+			SecureZipExtractor.extractSecurely(archive, iconEntries, dir,
+				entry -> entry.getName().substring(entry.getName().indexOf(IMAGES_DIR)),
+				MAX_ZIP_ICON_ENTRIES, TaskMonitor.DUMMY);
+		}
+		catch (CancelledException e) {
+			// can't happen; dummy monitor
+		}
 	}
 
 	private void processThemeData(String name, InputStream is) throws IOException {
