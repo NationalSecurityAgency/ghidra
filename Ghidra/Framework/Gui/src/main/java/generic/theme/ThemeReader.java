@@ -32,11 +32,6 @@ import ghidra.util.task.TaskMonitor;
  */
 class ThemeReader extends AbstractThemeReader {
 
-	/**
-	 * The maximum number of allowed image files in a theme zip archive
-	 */
-	private static final int MAX_ZIP_ICON_ENTRIES = 3000;
-
 	private static final String IMAGES_DIR = "images/";
 
 	private File file;
@@ -163,7 +158,7 @@ class ThemeReader extends AbstractThemeReader {
 		try {
 			SecureZipExtractor.extractSecurely(archive, iconEntries, dir,
 				entry -> entry.getName().substring(entry.getName().indexOf(IMAGES_DIR)),
-				MAX_ZIP_ICON_ENTRIES, TaskMonitor.DUMMY);
+				TaskMonitor.DUMMY);
 		}
 		catch (CancelledException e) {
 			// can't happen; dummy monitor
