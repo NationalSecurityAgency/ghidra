@@ -19,7 +19,10 @@ const FLAG_SIGNED: u32 = 0x4;
 
 fn fresh_handle() -> u64 {
     let mut bm: u64 = 0;
-    assert_eq!(gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm), GN_OK);
+    assert_eq!(
+        gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm),
+        GN_OK
+    );
     bm
 }
 
@@ -177,12 +180,22 @@ fn d6_unsigned_space_uses_unsigned_block_order() {
     assert_eq!(find(bm, 1, 0x100).block_id, 1);
     let (rc, out, total, written) = ranges(bm, 3);
     assert_eq!((rc, total, written), (GN_OK, 2, 2));
-    assert_eq!((out[0].lo, out[0].hi, out[0].block_count), (0x100, 0x10f, 1));
-    assert_eq!((out[1].lo, out[1].hi, out[1].block_count), (-8i64, -1i64, 1));
+    assert_eq!(
+        (out[0].lo, out[0].hi, out[0].block_count),
+        (0x100, 0x10f, 1)
+    );
+    assert_eq!(
+        (out[1].lo, out[1].hi, out[1].block_count),
+        (-8i64, -1i64, 1)
+    );
 
     let mut bad = [desc(2, 1, -8i64, 8, 1, 0), desc(1, 1, 0x100, 0x10, 1, 0)];
     assert_eq!(set_index(bm, &mut bad), GN_MEM_ILLEGAL_ARG);
-    assert_eq!(find(bm, 1, -1).block_id, 2, "rejected push left the index intact");
+    assert_eq!(
+        find(bm, 1, -1).block_id,
+        2,
+        "rejected push left the index intact"
+    );
 }
 
 /// §7(2): overlay spaces are modelled as distinct space ids that may repeat
@@ -245,11 +258,21 @@ fn d6_mixed_signed_and_unsigned_spaces_in_one_index() {
     assert_eq!(set_index(bm, &mut blocks), GN_OK);
 
     let signed = find(bm, 5, -0x81);
-    assert_eq!((signed.found, signed.block_id, signed.signed_space), (1, 1, 1));
+    assert_eq!(
+        (signed.found, signed.block_id, signed.signed_space),
+        (1, 1, 1)
+    );
     assert_eq!(signed.block_offset, 0x7f);
-    assert_eq!(find(bm, 5, -0x80).found, 0, "-0x80 is past the signed block end");
+    assert_eq!(
+        find(bm, 5, -0x80).found,
+        0,
+        "-0x80 is past the signed block end"
+    );
     let unsigned = find(bm, 1, -1);
-    assert_eq!((unsigned.found, unsigned.block_id, unsigned.signed_space), (1, 2, 0));
+    assert_eq!(
+        (unsigned.found, unsigned.block_id, unsigned.signed_space),
+        (1, 2, 0)
+    );
     assert_eq!(unsigned.block_offset, 7);
 
     let (rc, out, total, written) = ranges(bm, 2);
@@ -272,7 +295,15 @@ fn d6_addr_set_view_snapshot_and_generation_semantics() {
     let g1 = generation(bm);
     let (_, snapshot, total, _) = ranges(bm, 4);
     assert_eq!(total, 2);
-    assert_eq!((snapshot[0].lo, snapshot[0].hi, snapshot[1].lo, snapshot[1].hi), (0, 0xf, 0x100, 0x10f));
+    assert_eq!(
+        (
+            snapshot[0].lo,
+            snapshot[0].hi,
+            snapshot[1].lo,
+            snapshot[1].hi
+        ),
+        (0, 0xf, 0x100, 0x10f)
+    );
 
     let mut changed = [desc(3, 1, 0x200, 0x10, 1, 0)];
     assert_eq!(set_index(bm, &mut changed), GN_OK);
@@ -281,7 +312,16 @@ fn d6_addr_set_view_snapshot_and_generation_semantics() {
     let (_, fresh, total, _) = ranges(bm, 4);
     assert_eq!(total, 1);
     assert_eq!((fresh[0].lo, fresh[0].hi), (0x200, 0x20f));
-    assert_eq!((snapshot[0].lo, snapshot[0].hi, snapshot[1].lo, snapshot[1].hi), (0, 0xf, 0x100, 0x10f), "old snapshot must not mutate");
+    assert_eq!(
+        (
+            snapshot[0].lo,
+            snapshot[0].hi,
+            snapshot[1].lo,
+            snapshot[1].hi
+        ),
+        (0, 0xf, 0x100, 0x10f),
+        "old snapshot must not mutate"
+    );
 
     assert_eq!(gn_mem_invalidate_cache(bm, 0), GN_OK);
     let g3 = generation(bm);
@@ -289,5 +329,9 @@ fn d6_addr_set_view_snapshot_and_generation_semantics() {
     let (_, _, total, _) = ranges(bm, 0);
     assert_eq!(total, 0);
     assert_eq!(find(bm, 1, 0x200).found, 0);
-    assert_eq!((snapshot[0].lo, snapshot[0].hi), (0, 0xf), "snapshot survives invalidation");
+    assert_eq!(
+        (snapshot[0].lo, snapshot[0].hi),
+        (0, 0xf),
+        "snapshot survives invalidation"
+    );
 }

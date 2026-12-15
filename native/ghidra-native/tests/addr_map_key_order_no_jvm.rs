@@ -7,7 +7,9 @@
 //! pairs and decode round-trips. Script-visible call order / cache side effects
 //! are not exposed by this ABI and remain registered as a residual gap.
 
-use ghidra_native::db::address_map::{DESC_FLAG_MEMORY, KIND_RELOCATABLE, KIND_REGISTER, KIND_STACK};
+use ghidra_native::db::address_map::{
+    DESC_FLAG_MEMORY, KIND_REGISTER, KIND_RELOCATABLE, KIND_STACK,
+};
 use ghidra_native::db::ffi_address_map::{
     gn_addr_map_close, gn_addr_map_decode, gn_addr_map_encode, gn_addr_map_encode_absolute,
     gn_addr_map_key_range, gn_addr_map_open, STATUS_INVALID, STATUS_NEED_CREATE, STATUS_OK,
@@ -61,14 +63,27 @@ fn snapshot_blob() -> Vec<u8> {
 fn open_map() -> u64 {
     let blob = snapshot_blob();
     let mut handle = 0u64;
-    assert_eq!(gn_addr_map_open(blob.as_ptr(), blob.len() as u32, &mut handle), GN_OK);
+    assert_eq!(
+        gn_addr_map_open(blob.as_ptr(), blob.len() as u32, &mut handle),
+        GN_OK
+    );
     handle
 }
 
 fn encode(handle: u64, rank: i32, type_: i32, offset: i64, flags: u32, op: i32) -> (i32, i64, i32) {
     let mut key = 0i64;
     let mut status = -1i32;
-    let rc = gn_addr_map_encode(handle, rank, type_, offset, flags, 0, op, &mut key, &mut status);
+    let rc = gn_addr_map_encode(
+        handle,
+        rank,
+        type_,
+        offset,
+        flags,
+        0,
+        op,
+        &mut key,
+        &mut status,
+    );
     (rc, key, status)
 }
 
@@ -84,8 +99,21 @@ fn key_range(
 ) -> (i32, u32) {
     let mut count = 0u32;
     let rc = gn_addr_map_key_range(
-        handle, rank, type_, from, flags, 0, rank, type_, to, flags, 0, absolute,
-        out.as_mut_ptr(), out.len() as u32, &mut count,
+        handle,
+        rank,
+        type_,
+        from,
+        flags,
+        0,
+        rank,
+        type_,
+        to,
+        flags,
+        0,
+        absolute,
+        out.as_mut_ptr(),
+        out.len() as u32,
+        &mut count,
     );
     (rc, count)
 }
@@ -126,7 +154,16 @@ fn d6_get_key_ram_keys_are_monotone_across_base_boundary() {
 fn d6_get_key_range_pairs_span_bases_in_order() {
     let h = open_map();
     let mut out = [0i64; 4];
-    let (rc, count) = key_range(h, 0, TYPE_RAM, 0xffff_fff0, 0x1_0000_0010, DESC_FLAG_MEMORY, 0, &mut out);
+    let (rc, count) = key_range(
+        h,
+        0,
+        TYPE_RAM,
+        0xffff_fff0,
+        0x1_0000_0010,
+        DESC_FLAG_MEMORY,
+        0,
+        &mut out,
+    );
     assert_eq!((rc, count), (GN_OK, 2));
     assert_eq!(
         out,
@@ -142,8 +179,21 @@ fn d6_get_key_range_pairs_span_bases_in_order() {
     let mut count_probe = 99u32;
     assert_eq!(
         gn_addr_map_key_range(
-            h, 0, TYPE_RAM, 0, DESC_FLAG_MEMORY, 0, 0, TYPE_RAM, 0xffff_ffff, DESC_FLAG_MEMORY, 0,
-            0, std::ptr::null_mut(), 0, &mut count_probe,
+            h,
+            0,
+            TYPE_RAM,
+            0,
+            DESC_FLAG_MEMORY,
+            0,
+            0,
+            TYPE_RAM,
+            0xffff_ffff,
+            DESC_FLAG_MEMORY,
+            0,
+            0,
+            std::ptr::null_mut(),
+            0,
+            &mut count_probe,
         ),
         GN_OK
     );
@@ -153,8 +203,21 @@ fn d6_get_key_range_pairs_span_bases_in_order() {
     let mut short_count = 0u32;
     assert_eq!(
         gn_addr_map_key_range(
-            h, 0, TYPE_RAM, 0, DESC_FLAG_MEMORY, 0, 0, TYPE_RAM, 0xffff_ffff, DESC_FLAG_MEMORY, 0,
-            0, short.as_mut_ptr(), 1, &mut short_count,
+            h,
+            0,
+            TYPE_RAM,
+            0,
+            DESC_FLAG_MEMORY,
+            0,
+            0,
+            TYPE_RAM,
+            0xffff_ffff,
+            DESC_FLAG_MEMORY,
+            0,
+            0,
+            short.as_mut_ptr(),
+            1,
+            &mut short_count,
         ),
         GN_E_BUFFER_TOO_SMALL
     );
@@ -179,7 +242,10 @@ fn d6_get_key_register_and_stack_tags_and_decode_round_trip() {
     assert_eq!((rc, status), (GN_OK, STATUS_OK));
     assert_eq!(stack_zero, 0x4000_0000_0000_0000i64);
     assert_eq!(stack_minus_one, 0x4000_0000_ffff_ffffi64);
-    assert!(stack_minus_one > stack_zero, "stack key order is not address order");
+    assert!(
+        stack_minus_one > stack_zero,
+        "stack key order is not address order"
+    );
 
     let mut offset = 0i64;
     let mut kind = 0i32;
@@ -188,7 +254,13 @@ fn d6_get_key_register_and_stack_tags_and_decode_round_trip() {
     let mut flags = 0u32;
     assert_eq!(
         gn_addr_map_decode(
-            h, stack_minus_one, &mut offset, &mut kind, &mut base_index, &mut namespace, &mut flags,
+            h,
+            stack_minus_one,
+            &mut offset,
+            &mut kind,
+            &mut base_index,
+            &mut namespace,
+            &mut flags,
         ),
         GN_OK
     );
@@ -224,9 +296,7 @@ fn d6_get_key_match_and_create_statuses() {
     let mut key = 0i64;
     let mut status = -1i32;
     assert_eq!(
-        gn_addr_map_encode_absolute(
-            h, 2, TYPE_STACK, 10, 0, 0, 1, &mut key, &mut status,
-        ),
+        gn_addr_map_encode_absolute(h, 2, TYPE_STACK, 10, 0, 0, 1, &mut key, &mut status,),
         GN_OK
     );
     assert_eq!((status, key), (STATUS_OK, 0x4000_0000_0000_000ai64));
@@ -234,8 +304,21 @@ fn d6_get_key_match_and_create_statuses() {
     let mut count = 0u32;
     assert_eq!(
         gn_addr_map_key_range(
-            h, 0, TYPE_RAM, 0, DESC_FLAG_MEMORY, 0, 0, TYPE_RAM, 0xffff_ffff, DESC_FLAG_MEMORY, 0,
-            2, std::ptr::null_mut(), 0, &mut count,
+            h,
+            0,
+            TYPE_RAM,
+            0,
+            DESC_FLAG_MEMORY,
+            0,
+            0,
+            TYPE_RAM,
+            0xffff_ffff,
+            DESC_FLAG_MEMORY,
+            0,
+            2,
+            std::ptr::null_mut(),
+            0,
+            &mut count,
         ),
         GN_E_ILLEGAL_ARG
     );
