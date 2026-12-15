@@ -110,7 +110,7 @@ uintm ParserContext::getInstructionBytes(int4 bytestart,int4 size,uint4 off) con
 
 {
   off += bytestart;
-  if (off >= MAX_INSTRUCTION_LEN)
+  if (off >= MAX_INSTRUCTION_LEN || size > MAX_INSTRUCTION_LEN - (int4)off)
     throw BadDataError("Instruction is using more than " + to_string(MAX_INSTRUCTION_LEN) + " bytes");
   const uint1 *ptr = buf + off;
   uintm res = 0;
@@ -132,9 +132,11 @@ uintm ParserContext::getInstructionBits(int4 startbit,int4 size,uint4 off) const
   off += (startbit/8);
   if (off >= MAX_INSTRUCTION_LEN)
     throw BadDataError("Instruction is using more than " + to_string(MAX_INSTRUCTION_LEN) + " bytes");
-  const uint1 *ptr = buf + off;
-  startbit = startbit % 8;
+  startbit = startbit % 8;		// DecisionNode::decode guarantees startbit + size <= 8*sizeof(uintm)
   int4 bytesize = (startbit+size-1)/8 + 1;
+  if (bytesize > MAX_INSTRUCTION_LEN - (int4)off)
+    throw BadDataError("Instruction is using more than " + to_string(MAX_INSTRUCTION_LEN) + " bytes");
+  const uint1 *ptr = buf + off;
   uintm res = 0;
   for(int4 i=0;i<bytesize;++i) {
     res <<= 8;
@@ -152,6 +154,7 @@ uintm ParserContext::getContextBytes(int4 bytestart,int4 size) const
 
 {
   int4 intstart = bytestart / sizeof(uintm);
+  checkContextIndex(intstart);
   uintm res = context[ intstart ];
   int4 byteOffset = bytestart % sizeof(uintm);
   int4 unusedBytes = sizeof(uintm) - size;
@@ -174,6 +177,7 @@ uintm ParserContext::getContextBits(int4 startbit,int4 size) const
 
 {
   int4 intstart = startbit / (8*sizeof(uintm));
+  checkContextIndex(intstart);
   uintm res = context[ intstart ]; // Get intm containing highest bit
   int4 bitOffset = startbit % (8*sizeof(uintm));
   int4 unusedBits = 8*sizeof(uintm) - size;
@@ -197,6 +201,7 @@ uintm ParserContext::getContextBits(int4 startbit,int4 size) const
 void ParserContext::addCommit(TripleSymbol *sym,int4 num,uintm mask,bool flow,ConstructState *point)
 
 {
+  checkContextIndex(num);
   contextcommit.emplace_back();
   ContextSet &set(contextcommit.back());
 
@@ -293,8 +298,11 @@ void ParserWalker::setOutOfBandState(Constructor *ct,int4 index,ConstructState *
   // So we have to construct the offset explicitly.
   if (i<0)
     tempstate->offset = pt->offset + sym->getRelativeOffset();
-  else
+  else {
+    if (index >= ParserContext::MAX_OPERAND || pt->resolve[index] == (ConstructState *)0)
+      throw LowlevelError("Operand expression refers to an unparsed operand");
     tempstate->offset = pt->resolve[index]->offset;
+  }
 
   tempstate->ct = ct;
   tempstate->length = pt->length;

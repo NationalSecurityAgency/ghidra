@@ -147,10 +147,15 @@ public:
   AddrSpace *getCurSpace(void) const { return addr.getSpace(); }	///< Get the address space of the current instruction
   AddrSpace *getConstSpace(void) const { return const_space; }		///< Get the address space for constants
   uintm getInstructionBytes(int4 byteoff,int4 numbytes,uint4 off) const;	///< Get the specified instruction bytes
+  /// \brief Throw an exception if the given index does not refer to a word in the local context array
+  void checkContextIndex(int4 i) const {
+    if ((uint4)i >= (uint4)contextsize)		// Also catches negative i (contextsize is never negative)
+      throw LowlevelError("Context word index out of range");
+  }
   uintm getContextBytes(int4 byteoff,int4 numbytes) const;		///< Get bytes from the local context
   uintm getInstructionBits(int4 startbit,int4 size,uint4 off) const;	///< Get the specific range of bits from the instruction stream
   uintm getContextBits(int4 startbit,int4 size) const;			///< Get the specific range of bits from the local context
-  void setContextWord(int4 i,uintm val,uintm mask) { context[i] = (context[i]&(~mask))|(mask&val); }	///< Modify a context word, using given mask and value
+  void setContextWord(int4 i,uintm val,uintm mask) { checkContextIndex(i); context[i] = (context[i]&(~mask))|(mask&val); }	///< Modify a context word, using given mask and value
   void loadContext(void) { contcache->getContext(addr,context); }	///< Pull context words associated with the starting address into the local array
   int4 getLength(void) const { return base_state->length; }		///< Get the length of the current instruction
   void setDelaySlot(int4 val) { delayslot = val; }			///< Set (the number of instruction bytes) in the delay slot

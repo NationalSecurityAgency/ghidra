@@ -18,6 +18,7 @@
 namespace ghidra {
 
 const uint4 SleighBase::MAX_UNIQUE_SIZE = 256;
+const uint4 SleighBase::MAX_SECTIONS = 256;
 
 int4 SourceFileIndexer::index(const string filename){
 	auto it = fileToIndex.find(filename);
@@ -96,13 +97,17 @@ void SleighBase::buildXrefs(vector<string> &errorPairs)
     }
     else if (sym->getType() == SleighSymbol::userop_symbol) {
       int4 index = ((UserOpSymbol *)sym)->getIndex();
+      if (index < 0)
+	throw SleighError("Bad userop index");
       while(userop.size() <= index)
 	userop.push_back("");
       userop[index] = sym->getName();
     }
     else if (sym->getType() == SleighSymbol::context_symbol) {
       ContextSymbol *csym = (ContextSymbol *)sym;
-      ContextField *field = (ContextField *)csym->getPatternValue();
+      ContextField *field = dynamic_cast<ContextField *>(csym->getPatternValue());
+      if (field == (ContextField *)0)
+	throw SleighError("Context symbol is not backed by a context field");
       int4 startbit = field->getStartBit();
       int4 endbit = field->getEndBit();
       registerContext(csym->getName(),startbit,endbit);
@@ -122,7 +127,9 @@ void SleighBase::reregisterContext(void)
     sym = *iter;
     if (sym->getType() == SleighSymbol::context_symbol) {
       ContextSymbol *csym = (ContextSymbol *)sym;
-      ContextField *field = (ContextField *)csym->getPatternValue();
+      ContextField *field = dynamic_cast<ContextField *>(csym->getPatternValue());
+      if (field == (ContextField *)0)
+	throw SleighError("Context symbol is not backed by a context field");
       int4 startbit = field->getStartBit();
       int4 endbit = field->getEndBit();
       registerContext(csym->getName(),startbit,endbit);
@@ -298,8 +305,10 @@ AddrSpace *SleighBase::decodeSlaSpace(Decoder &decoder,const Translate *trans)
   decoder.closeElement(elemId);
   if (deadcodedelay == -1)
     deadcodedelay = delay;	// If deadcodedelay attribute not present, set it to delay
-  if (index == 0)
-    throw LowlevelError("Expecting index attribute");
+  if (index <= 0)
+    throw LowlevelError("Expecting positive index attribute");
+  if (wordsize <= 0)
+    throw LowlevelError("Bad wordsize attribute");
   if (elemId == sla::ELEM_SPACE_UNIQUE)
     res = new UniqueSpace(this,trans,index,flags);
   else if (elemId == sla::ELEM_SPACE_OTHER)
@@ -367,11 +376,17 @@ void SleighBase::decode(Decoder &decoder)
   }
   if (version != sla::FORMAT_VERSION)
     throw LowlevelError(".sla file has wrong format");
+  if (alignment <= 0)
+    throw LowlevelError("Bad alignment attribute");
+  if (numSections > MAX_SECTIONS)
+    throw LowlevelError("Too many named sections");
   indexer.decode(decoder);
   decodeSlaSpaces(decoder,this);
   symtab.decode(decoder,this);
   decoder.closeElement(el);
-  root = (SubtableSymbol *)symtab.getGlobalScope()->findSymbol("instruction");
+  root = dynamic_cast<SubtableSymbol *>(symtab.getGlobalScope()->findSymbol("instruction"));
+  if (root == (SubtableSymbol *)0)
+    throw SleighError("Missing or bad \"instruction\" subtable");
   vector<string> errorPairs;
   buildXrefs(errorPairs);
   if (!errorPairs.empty())

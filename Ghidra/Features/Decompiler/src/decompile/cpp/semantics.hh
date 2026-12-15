@@ -105,6 +105,7 @@ public:
   void transfer(const vector<HandleTpl *> &params);			///< Copy a \b handle into \b this based on the \b handle_index
   bool isZero(void) const { return ((type==real)&&(value_real==0)); }	///< Return \b true if \b this is a literal zero
   void changeHandleIndex(const vector<int4> &handmap);			///< Remap the \b handle index for \b this
+  void checkHandleIndex(int4 numOperands) const;			///< Verify any \b handle index refers to an operand
   void fillinSpace(FixedHandle &hand,const ParserWalker &walker) const;	///< Fill in the address space of a FixedHandle, based on \b this
   void fillinOffset(FixedHandle &hand,const ParserWalker &walker) const;	///< Fill in the offset of a FixedHandle, based on \b this
   void encode(Encoder &encoder) const;					///< Encode \b this SLEIGH constant to an output stream
@@ -145,6 +146,7 @@ public:
   bool isLocalTemp(void) const;					///< Return \b true if \b this is a temporary register
   bool isRelative(void) const { return (offset.getType() == ConstTpl::j_relative); }	///< Return \b true if \b this is a relative branch offset
   void changeHandleIndex(const vector<int4> &handmap);		///< Remap any handle indices for \b this
+  void checkHandleIndex(int4 numOperands) const;		///< Verify any handle indices refer to operands
   bool adjustTruncation(int4 sz,bool isbigendian);		///< Adjust truncation given final size of the Varnode
   void encode(Encoder &encoder) const;				///< Encode \b this VarnodeTpl to an output stream
   void decode(Decoder &decoder);				///< Decode \b this VarnodeTpl from a stream
@@ -183,6 +185,7 @@ public:
   void setTempOffset(uintb val) { temp_offset = ConstTpl(ConstTpl::real,val); }	///< Set the temporary register offset
   void fix(FixedHandle &hand,const ParserWalker &walker) const;			///< Calculate final fixed values for \b this
   void changeHandleIndex(const vector<int4> &handmap);				///< Remap any handle indices for \b this
+  void checkHandleIndex(int4 numOperands) const;				///< Verify any handle indices refer to operands
   void encode(Encoder &encoder) const;						///< Encode \b this HandleTpl to an output stream
   void decode(Decoder &decoder);						///< Decode \b this HandleTpl from a stream
 };
@@ -210,6 +213,7 @@ public:
   void setInput(VarnodeTpl *vt,int4 slot) { input[slot] = vt; }	///< Set the VarnodeTpl for a specific input slot
   void removeInput(int4 index);					///< Remove the indicated input
   void changeHandleIndex(const vector<int4> &handmap);		///< Remap any handle indices for inputs and outputs to \b this
+  void checkHandleIndex(int4 numOperands,uint4 numLabels) const;	///< Verify handle and BUILD operand indices refer to operands
   void encode(Encoder &encoder) const;				///< Encode \b this OpTpl to an output stream
   void decode(Decoder &decoder);				///< Decode \b this OpTpl from a stream
 };
@@ -240,6 +244,7 @@ public:
   int4 fillinBuild(vector<int4> &check,AddrSpace *const_space); ///< Make sure there is a \b build directive for all sub-constructors
   bool buildOnly(void) const;					///< Check if all operations are \b build directives
   void changeHandleIndex(const vector<int4> &handmap);		///< Remap handle indices for all operations
+  void checkHandleIndex(int4 numOperands) const;		///< Verify handle and BUILD operand indices for all operations
   void setInput(VarnodeTpl *vn,int4 index,int4 slot);		///< Set the VarnodeTpl input for a particular OpTpl in the sequence
   void setOutput(VarnodeTpl *vn,int4 index);			///< Set the VarnodeTpl output for a particular OpTpl in the sequence
   void deleteOps(const vector<int4> &indices);			///< Delete the given set of operations

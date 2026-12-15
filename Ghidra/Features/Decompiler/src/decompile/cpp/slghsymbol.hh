@@ -331,7 +331,7 @@ private:
   void setVariableLength(void) { flags |= variable_len; }
   bool isVariableLength(void) const { return ((flags&variable_len)!=0); }
 public:
-  OperandSymbol(void) : localexp(nullptr), defexp(nullptr) {}	// For use with decode
+  OperandSymbol(void) : reloffset(0), offsetbase(-1), minimumlength(0), hand(-1), localexp(nullptr), triple(nullptr), defexp(nullptr) { flags = 0; }	// For use with decode
   OperandSymbol(const string &nm,int4 index,Constructor *ct);
   uint4 getRelativeOffset(void) const { return reloffset; }
   int4 getOffsetBase(void) const { return offsetbase; }
@@ -470,6 +470,7 @@ class ContextCommit : public ContextChange {
 public:
   ContextCommit(void) {}	// For use with decode
   ContextCommit(TripleSymbol *s,int4 sbit,int4 ebit,bool fl);
+  TripleSymbol *getSymbol(void) const { return sym; }
   virtual void validate(void) const {}
   virtual void encode(Encoder &encoder) const;
   virtual void decode(Decoder &decoder,SleighBase *trans);
@@ -528,6 +529,7 @@ public:
   void printMnemonic(ostream &s,ParserWalker &walker) const;
   void printBody(ostream &s,ParserWalker &walker) const;
   void removeTrailingSpace(void);
+  void checkIndices(void) const;	// Verify all operand indices after decoding
   void applyContext(ParserWalkerChange &walker) const {
     vector<ContextChange *>::const_iterator iter;
     for(iter=context.begin();iter!=context.end();++iter)
