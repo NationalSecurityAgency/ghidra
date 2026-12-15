@@ -49,6 +49,8 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 
 	/** The switch the production code reads; also the engine under test. */
 	static final String SWITCH = "ghidra.db.nativeMem.enabled";
+	/** The native table engine gate: the native run needs the table projection. */
+	static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
 
 	private static final long BASE = 0x20000000L;
 	private static final long STRIDE = 0x10000L;
@@ -500,15 +502,23 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 
 	private Opened open(boolean nativeOn) throws Exception {
 		System.setProperty(SWITCH, Boolean.toString(nativeOn));
+		// the native run routes the structure operations through the kernel, which needs
+		// the table projection; select it with the engine so both halves see one world
+		System.setProperty(TABLE_SWITCH, Boolean.toString(nativeOn));
 		DBHandle handle = new DBHandle();
 		// the adapter creates its tables in the constructor, so the transaction must be open first
 		long txID = handle.startTransaction();
 		long mgr = handle.getNativeBufferMgrHandle();
 		MemoryMapDB memory = new MemoryMapDB(handle, addrMap, true, lock);
+		if (!nativeOn) {
+			// the Java engine environment runs the original Java structure algorithms as the oracle
+			memory.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
+		}
 		MemoryMapDBAdapter adapter = new MemoryMapDBAdapterV3(handle, memory, 16, true);
 		memory.init(adapter, new FileBytesAdapterV0(handle, true));
 		memory.setDomainObject(program);
 		System.clearProperty(SWITCH);
+		System.clearProperty(TABLE_SWITCH);
 		return new Opened(memory, adapter, handle, mgr, txID);
 	}
 

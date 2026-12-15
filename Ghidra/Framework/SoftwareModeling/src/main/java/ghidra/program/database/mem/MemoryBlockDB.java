@@ -1269,17 +1269,62 @@ public class MemoryBlockDB implements MemoryBlock {
 		detachNativeImage(); // this block is gone, so the kernel should not keep its image
 	}
 
+	// ---- package-private state adapters used only by the test-tree structure oracle ----
+
+	MemoryMapDBAdapter getStructureAdapter() {
+		return adapter;
+	}
+
+	DBRecord getStructureRecord() {
+		return record;
+	}
+
+	long getStructureLength() {
+		return length;
+	}
+
+	void setStructureLength(long value) {
+		length = value;
+	}
+
+	List<SubMemoryBlock> getStructureSubBlocks() {
+		return subBlocks;
+	}
+
+	void clearStructureSubBlockCache() {
+		lastSubBlock = null;
+		markNativeImageDirty();
+	}
+
+	void markStructureNativeImageDirty() {
+		markNativeImageDirty();
+	}
+
+	void detachStructureNativeImage() {
+		detachNativeImage();
+	}
+
+	void invalidateStructureBlock() {
+		invalidate();
+	}
+
+	void addStructureSubBlock(SubMemoryBlock sub) {
+		subBlocks.add(sub);
+	}
+
+	/**
+	 * T1 LS-1 C2b (A4): the Java structure algorithms live only in the test tree. A product
+	 * runtime never installs one, so a structure operation with the native engine unavailable
+	 * fails explicitly instead of silently running a Java algorithm. The oracle is injected by
+	 * switch-off tests that still need to compare kernel rows against the original Java result.
+	 */
 	boolean delete() throws IOException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0))) {
+		if (memMap.isNativeMemEnabled()) {
+			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+				NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0));
 			return true;
 		}
-		detachNativeImage();
-		for (SubMemoryBlock subBlock : subBlocks) {
-			subBlock.delete();
-		}
-		adapter.deleteMemoryBlock(this);
-		invalidate();
+		memMap.requireStructureOracle().delete(this);
 		return false;
 	}
 
@@ -1305,137 +1350,43 @@ public class MemoryBlockDB implements MemoryBlock {
 		adapter.updateBlockRecord(record);
 	}
 
-	MemoryBlockDB split(Address addr) throws IOException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
-			addr.subtract(startAddress), (byte) 0, 0))) {
+	MemoryBlockDB split(Address addr) throws IOException, MemoryBlockException {
+		if (memMap.isNativeMemEnabled()) {
+			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+				NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
+				addr.subtract(startAddress), (byte) 0, 0));
 			return null;
 		}
-		lastSubBlock = null;
-		markNativeImageDirty();
-		long offset = addr.subtract(startAddress);
-		long newLength = length - offset;
-
-		length = offset;
-		record.setLongValue(MemoryMapDBAdapter.LENGTH_COL, length);
-		adapter.updateBlockRecord(record);
-
-		List<SubMemoryBlock> splitBlocks = new ArrayList<>();
-
-		int index = getIndexOfSubBlockToSplit(offset);
-		SubMemoryBlock subMemoryBlock = subBlocks.get(index);
-		if (subMemoryBlock.getStartingOffset() == offset) {
-			// move the sub blocks after the split point to the new split off memory block
-			List<SubMemoryBlock> subList = subBlocks.subList(index, subBlocks.size());
-			splitBlocks.addAll(subList);
-			subList.clear();
-		}
-		else {
-			SubMemoryBlock split = subMemoryBlock.split(offset);
-			splitBlocks.add(split);
-			// move the sub blocks after the split point to the new split off memory block
-			List<SubMemoryBlock> subList = subBlocks.subList(index + 1, subBlocks.size());
-			splitBlocks.addAll(subList);
-			subList.clear();
-		}
-		return adapter.createBlock(getName() + ".split", addr, newLength, getFlags(), splitBlocks);
+		return memMap.requireStructureOracle().split(this, addr);
 	}
 
-	private int getIndexOfSubBlockToSplit(long offset) {
-		for (int i = 0; i < subBlocks.size(); i++) {
-			if (subBlocks.get(i).contains(offset)) {
-				return i;
-			}
-		}
-		throw new IllegalArgumentException("offset " + offset + " not in this block");
-	}
-
-	boolean initializeBlock(byte initialValue) throws IOException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0))) {
+	boolean initializeBlock(byte initialValue) throws IOException, MemoryBlockException {
+		if (memMap.isNativeMemEnabled()) {
+			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+				NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0));
 			return true;
 		}
-		lastSubBlock = null;
-		markNativeImageDirty();
-		for (SubMemoryBlock subBlock : subBlocks) {
-			subBlock.delete();
-		}
-		subBlocks.clear();
-
-		int numFullBlocks = (int) (length / Memory.GBYTE);
-		int lastSubBlockSize = (int) (length % Memory.GBYTE);
-		long blockOffset = 0;
-		for (int i = 0; i < numFullBlocks; i++) {
-			createBufferSubBlock(initialValue, blockOffset, (int) Memory.GBYTE);
-			blockOffset += Memory.GBYTE;
-		}
-		if (lastSubBlockSize > 0) {
-			createBufferSubBlock(initialValue, blockOffset, lastSubBlockSize);
-		}
+		memMap.requireStructureOracle().initializeBlock(this, initialValue);
 		return false;
 	}
 
-	private void createBufferSubBlock(byte initialValue, long blockOffset, int size)
-			throws IOException {
-		DBBuffer buffer = adapter.createBuffer(size, initialValue);
-		DBRecord subBlockRecord = adapter.createSubBlockRecord(id, blockOffset, size,
-			MemoryMapDBAdapter.SUB_TYPE_BUFFER, buffer.getId(), 0);
-
-		BufferSubMemoryBlock sub = new BufferSubMemoryBlock(adapter, subBlockRecord);
-		subBlocks.add(sub);
-	}
-
-	boolean join(MemoryBlockDB memBlock2) throws IOException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.id, 0, (byte) 0, 0))) {
+	boolean join(MemoryBlockDB memBlock2) throws IOException, MemoryBlockException {
+		if (memMap.isNativeMemEnabled()) {
+			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+				NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.id, 0, (byte) 0, 0));
 			return true;
 		}
-		lastSubBlock = null;
-		markNativeImageDirty();
-		length += memBlock2.length;
-		record.setLongValue(MemoryMapDBAdapter.LENGTH_COL, length);
-		int n = subBlocks.size();
-		subBlocks.addAll(memBlock2.subBlocks);
-		possiblyMergeSubBlocks(n - 1, n);
-		sequenceSubBlocks();
-		memBlock2.detachNativeImage();
-		adapter.deleteMemoryBlock(memBlock2);
-		adapter.updateBlockRecord(record);
-
+		memMap.requireStructureOracle().join(this, memBlock2);
 		return false;
 	}
 
-	private void sequenceSubBlocks() throws IOException {
-		long startingOffset = 0;
-		for (SubMemoryBlock subBlock : subBlocks) {
-			subBlock.setParentIdAndStartingOffset(id, startingOffset);
-			startingOffset += subBlock.subBlockLength;
-		}
-	}
-
-	private void possiblyMergeSubBlocks(int lastOld, int firstNew) throws IOException {
-		SubMemoryBlock sub1 = subBlocks.get(lastOld);
-		SubMemoryBlock sub2 = subBlocks.get(firstNew);
-		if (sub1.join(sub2)) {
-			subBlocks.remove(firstNew);
-		}
-	}
-
-	boolean uninitializeBlock() throws IOException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0))) {
+	boolean uninitializeBlock() throws IOException, MemoryBlockException {
+		if (memMap.isNativeMemEnabled()) {
+			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+				NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0));
 			return true;
 		}
-		lastSubBlock = null;
-		markNativeImageDirty();
-		for (SubMemoryBlock subBlock : subBlocks) {
-			subBlock.delete();
-		}
-		subBlocks.clear();
-		DBRecord subRecord = adapter.createSubBlockRecord(id, 0, length,
-			MemoryMapDBAdapter.SUB_TYPE_UNINITIALIZED, 0, 0);
-		subBlocks.add(new UninitializedSubMemoryBlock(adapter, subRecord));
-
+		memMap.requireStructureOracle().uninitializeBlock(this);
 		return false;
 	}
 

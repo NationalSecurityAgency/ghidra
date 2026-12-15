@@ -186,6 +186,7 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 		env.txID = env.handle.startTransaction();
 
 		env.mem = new MemoryMapDB(env.handle, env.program.getAddressMap(), true, new Lock("Test"));
+		env.mem.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
 		MemoryMapDBAdapter adapter = new MemoryMapDBAdapterV3(env.handle, env.mem, 16, true);
 		env.mem.init(adapter, new FileBytesAdapterV0(env.handle, true));
 		env.mem.setDomainObject(env.program);
@@ -350,5 +351,52 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 		assertNotNull(oracleEnv.mem.join(oleft, oright));
 		assertEquals("join kernel event consumed by dispatch", 0, nativeEnv.visibleEventCount());
 		assertSameEvents("join", oracleEnv.events(), nativeEnv.events());
+	}
+
+	/**
+	 * C2b (A4, DA187 D-5): a native structure commit produces its product event only by
+	 * the dispatcher consuming the queued kernel event. The shell must not fire a direct
+	 * split/join/... branch alongside (or instead of) it: the counts equal the oracle and
+	 * the queue is empty afterwards, so a direct-fire implementation would show a doubled
+	 * event list or a leftover kernel event.
+	 */
+	@Test
+	public void testNoDirectFireOnNativeCommit() throws Exception {
+		Env nativeEnv = open(true);
+		Env oracleEnv = open(false);
+
+		MemoryBlock nb = nativeEnv.mem.createInitializedBlock("blk", nativeEnv.addr(0x1000), 64,
+			(byte) 0x33, TaskMonitor.DUMMY, false);
+		MemoryBlock ob = oracleEnv.mem.createInitializedBlock("blk", oracleEnv.addr(0x1000), 64,
+			(byte) 0x33, TaskMonitor.DUMMY, false);
+		// this scratch environment links the memory manager to the program by hand, so the
+		// manager-scoped dispatch is the equivalent of the production program-level call
+		nativeEnv.program.dispatchNativeEvents(nativeEnv.mem);
+		nativeEnv.clearEvents();
+		oracleEnv.clearEvents();
+
+		long degradedBefore = nativeEnv.program.getNativeEventDegradedCount();
+		long droppedDetailBefore = nativeEnv.program.getNativeEventDroppedDetailCount();
+		assertEquals("no kernel structure event exists before the commit", 0,
+			nativeEnv.visibleEventCount());
+
+		nativeEnv.mem.split(nb, nativeEnv.addr(0x1020));
+		oracleEnv.mem.split(ob, oracleEnv.addr(0x1020));
+
+		assertEquals("the kernel event must be consumed by dispatch", 0,
+			nativeEnv.visibleEventCount());
+		// row events (kinds 1-8) queued by the native table writes are unhandled by design
+		// (§5.2), so the unhandled counter is expected to grow; only those two counters
+		// must stay put for the block-split event itself
+		assertEquals("the dispatcher must not have degraded the kernel split event",
+			degradedBefore, nativeEnv.program.getNativeEventDegradedCount());
+		assertEquals("the dispatcher must not have lost the kernel split detail",
+			droppedDetailBefore, nativeEnv.program.getNativeEventDroppedDetailCount());
+		assertEquals("exactly one product split event", 1,
+			nativeEnv.events(ProgramEvent.MEMORY_BLOCK_SPLIT).size());
+		assertSameEvents("the native commit event must equal the oracle event",
+			oracleEnv.events(), nativeEnv.events());
+		assertEquals("a second dispatch after the commit must find nothing to replay", 0,
+			nativeEnv.program.dispatchNativeEvents(nativeEnv.mem));
 	}
 }

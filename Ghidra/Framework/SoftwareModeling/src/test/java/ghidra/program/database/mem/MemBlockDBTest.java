@@ -35,6 +35,7 @@ import ghidra.util.Lock;
 import ghidra.util.task.TaskMonitor;
 
 public class MemBlockDBTest extends AbstractGenericTest {
+	private static final String SWITCH = "ghidra.db.nativeMem.enabled";
 	private static final long MAX_SUB_BLOCK_SIZE = 16;
 	private MemoryMapDB mem;
 	private long txID;
@@ -58,7 +59,24 @@ public class MemBlockDBTest extends AbstractGenericTest {
 		addressFactory = language.getAddressFactory();
 		AddressMapDB addrMap = program.getAddressMap();
 		Lock lock = new Lock("Test");
-		mem = new MemoryMapDB(handle, addrMap, true, lock);
+		// The product no longer carries the Java structure algorithms: every test in this
+		// class exercises the oracle environment (the switch is sampled false here). The
+		// shared test init script turns the native memory switch on for the other classes,
+		// so select the oracle environment explicitly for this construction.
+		String ambientSwitch = System.getProperty(SWITCH);
+		System.setProperty(SWITCH, "false");
+		try {
+			mem = new MemoryMapDB(handle, addrMap, true, lock);
+		}
+		finally {
+			if (ambientSwitch == null) {
+				System.clearProperty(SWITCH);
+			}
+			else {
+				System.setProperty(SWITCH, ambientSwitch);
+			}
+		}
+		mem.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
 		MemoryMapDBAdapter adapter =
 			new MemoryMapDBAdapterV3(handle, mem, MAX_SUB_BLOCK_SIZE, true);
 		FileBytesAdapter fileBytesAdapter = new FileBytesAdapterV0(handle, true);

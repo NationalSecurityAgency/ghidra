@@ -47,6 +47,8 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 
 	private static final String SWITCH = "ghidra.db.nativeMem.enabled";
 	private static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
+	private static final String BUFFER_SWITCH = "ghidra.db.nativeBufferMgr.enabled";
+	private static final String MANAGED_SWITCH = "ghidra.db.nativeManaged.enabled";
 
 	private static NativeMemoryView view;
 	private static String ambientSwitch;
@@ -110,11 +112,22 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 	}
 
 	private Env open(boolean nativeOn) throws Exception {
-		System.setProperty(SWITCH, nativeOn ? "true" : "false");
+		return open(nativeOn, nativeOn);
+	}
+
+	private Env open(boolean nativeOn, boolean nativeTablesOn) throws Exception {
+		System.setProperty(SWITCH, Boolean.toString(nativeOn));
 		// The kernel planner reads the two memory tables through the native table
 		// projection. The LS-1 gate script keeps that engine off, so the structure
 		// tests select it locally: the oracle environment keeps both engines off.
-		System.setProperty(TABLE_SWITCH, nativeOn ? "true" : "false");
+		System.setProperty(TABLE_SWITCH, Boolean.toString(nativeTablesOn));
+		Env env = buildEnv(nativeOn);
+		assumeTrue("native buffer manager is not active in this JVM",
+			env.handle.getNativeBufferMgrHandle() != 0);
+		return env;
+	}
+
+	private Env buildEnv(boolean nativeOn) throws Exception {
 		Language language = getLanguage("Toy:BE:64:default");
 		CompilerSpec compilerSpec = language.getDefaultCompilerSpec();
 		Env env = new Env();
@@ -124,11 +137,12 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		env.addressFactory = language.getAddressFactory();
 
 		env.handle = new DBHandle();
-		assumeTrue("native buffer manager is not active in this JVM",
-			env.handle.getNativeBufferMgrHandle() != 0);
 		env.txID = env.handle.startTransaction();
 
 		env.mem = new MemoryMapDB(env.handle, env.program.getAddressMap(), true, new Lock("Test"));
+		if (!nativeOn) {
+			env.mem.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
+		}
 		MemoryMapDBAdapter adapter =
 			new MemoryMapDBAdapterV3(env.handle, env.mem, 16, true);
 		env.mem.init(adapter, new FileBytesAdapterV0(env.handle, true));
@@ -217,6 +231,20 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 			images.add(sb.toString());
 		}
 		return images;
+	}
+
+	/** The two structure tables only: readable even when no image/read path exists. */
+	private static List<String> tableState(Env e) throws Exception {
+		List<String> state = new ArrayList<>();
+		state.add("blocks-key=" + e.handle.getTable("Memory Blocks").getKey());
+		state.add("subs-key=" + e.handle.getTable("Sub Memory Blocks").getKey());
+		for (String row : tableRows(e, "Memory Blocks")) {
+			state.add("block-row:" + row);
+		}
+		for (String row : tableRows(e, "Sub Memory Blocks")) {
+			state.add("sub-row:" + row);
+		}
+		return state;
 	}
 
 	private static List<String> structureState(Env e) throws Exception {
@@ -417,5 +445,73 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		}
 		assertEquals("the refused byte-mapped split must leave rows untouched", before,
 			structureState(e));
+	}
+
+	private static void restoreProperty(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		}
+		else {
+			System.setProperty(name, value);
+		}
+	}
+
+	/**
+	 * DA187 D-5/O3: a structure request whose native runtime is unavailable must fail
+	 * explicitly and leave both tables untouched; the old paths quietly returned false and
+	 * ran the Java algorithm (the switch being off is the only remaining Java route).
+	 */
+	@Test
+	public void testUnavailableStructureFailsExplicitly() throws Exception {
+		// (a) switch on, native buffer manager present, but the table projection is off
+		Env missingTables = open(true, false);
+		MemoryBlock block = missingTables.mem.createInitializedBlock("a",
+			missingTables.addr(0x1000), 32, (byte) 0x11, TaskMonitor.DUMMY, false);
+		List<String> before = tableState(missingTables);
+		try {
+			missingTables.mem.split(block, missingTables.addr(0x1010));
+			fail("a structure operation without the table projection must fail explicitly");
+		}
+		catch (UnsupportedOperationException expected) {
+			assertTrue("unexpected message: " + expected.getMessage(),
+				expected.getMessage().contains("table"));
+		}
+		assertEquals("the explicit failure must leave the rows untouched", before,
+			tableState(missingTables));
+
+		// (b) switch on but the handle has no native buffer manager
+		String ambientBuffer = System.getProperty(BUFFER_SWITCH);
+		String ambientManaged = System.getProperty(MANAGED_SWITCH);
+		String ambientSwitch = System.getProperty(SWITCH);
+		String ambientTable = System.getProperty(TABLE_SWITCH);
+		Env bare;
+		try {
+			System.setProperty(BUFFER_SWITCH, "false");
+			System.setProperty(MANAGED_SWITCH, "false");
+			System.setProperty(SWITCH, "true");
+			System.setProperty(TABLE_SWITCH, "false");
+			bare = buildEnv(true);
+		}
+		finally {
+			restoreProperty(SWITCH, ambientSwitch);
+			restoreProperty(TABLE_SWITCH, ambientTable);
+			restoreProperty(BUFFER_SWITCH, ambientBuffer);
+			restoreProperty(MANAGED_SWITCH, ambientManaged);
+		}
+		assertEquals("the handle must really have no native buffer manager",
+			0, bare.handle.getNativeBufferMgrHandle());
+		MemoryBlock bareBlock = bare.mem.createInitializedBlock("bare",
+			bare.addr(0x1000), 32, (byte) 0x22, TaskMonitor.DUMMY, false);
+		List<String> bareBefore = tableState(bare);
+		try {
+			bare.mem.split(bareBlock, bare.addr(0x1010));
+			fail("a structure operation without a native buffer manager must fail explicitly");
+		}
+		catch (UnsupportedOperationException expected) {
+			assertTrue("unexpected message: " + expected.getMessage(),
+				expected.getMessage().contains("no native buffer manager"));
+		}
+		assertEquals("the explicit failure must leave the rows untouched", bareBefore,
+			tableState(bare));
 	}
 }

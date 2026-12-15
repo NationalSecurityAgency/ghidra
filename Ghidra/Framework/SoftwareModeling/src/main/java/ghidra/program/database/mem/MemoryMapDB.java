@@ -105,6 +105,43 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		return mappedOracleForTests;
 	}
 
+	/**
+	 * T1 LS-1 C2b (A4): the Java structure algorithms live only in the test tree. A product
+	 * runtime never installs one, so a structure operation with the native engine unavailable
+	 * fails explicitly instead of silently running a Java algorithm. The oracle is injected by
+	 * switch-off tests that still need to compare kernel rows against the original Java result.
+	 */
+	public interface StructureOracle {
+		void delete(MemoryBlockDB block) throws IOException;
+
+		MemoryBlockDB split(MemoryBlockDB block, Address addr)
+				throws IOException, MemoryBlockException;
+
+		void initializeBlock(MemoryBlockDB block, byte initialValue)
+				throws IOException, MemoryBlockException;
+
+		void join(MemoryBlockDB block, MemoryBlockDB other)
+				throws IOException, MemoryBlockException;
+
+		void uninitializeBlock(MemoryBlockDB block) throws IOException, MemoryBlockException;
+	}
+
+	private volatile StructureOracle structureOracle;
+
+	/** Test-tree only: install the Java structure oracle for switch-off environments. */
+	public void setStructureOracleForTests(StructureOracle oracle) {
+		structureOracle = oracle;
+	}
+
+	StructureOracle requireStructureOracle() {
+		StructureOracle oracle = structureOracle;
+		if (oracle == null) {
+			throw new UnsupportedOperationException(
+				"T1: native structure runtime is unavailable and no Java oracle is installed");
+		}
+		return oracle;
+	}
+
 	private static void rejectMappedSubBlocks() {
 		if (!mappedOracleForTests) {
 			throw new UnsupportedOperationException(
@@ -503,29 +540,34 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	/**
 	 * Runs one structure operation through the kernel: plan, commit, the mirror rebuild
 	 * the plan asks for, then a Java-object refresh from the committed rows. The caller
-	 * then runs its existing {@code initializeBlocks()} and {@code fireBlock*} calls in
-	 * the original order. Returns false only when the Java path must run instead, which
-	 * happens before anything is written. Plans are aborted on every exit.
+	 * then runs its existing {@code initializeBlocks()} and {@code dispatchNativeEvents()}.
+	 * There is no Java fallback: an unavailable engine, a latched handle or a kernel outcome
+	 * that means the engine/mirror is broken fails explicitly (DA187 D-2/D-5/D-6). Plans are
+	 * aborted on every exit.
 	 * @param op the operation to perform
-	 * @return true when the kernel committed the operation
 	 * @throws IOException when a committed-row or rebuild failure prevents continuing
 	 */
-	boolean tryNativeStructure(NativeMemoryView.StructOp op) throws IOException {
+	void tryNativeStructure(NativeMemoryView.StructOp op) throws IOException {
 		if (!nativeMemEnabled || nativeStructureUnusable) {
-			return false;
+			throw new UnsupportedOperationException(
+				"T1: native structure runtime is not available" +
+					(nativeStructureUnusable ? " (kernel handle latched unusable)" : " (switch off)"));
 		}
 		long manager = dbHandle.getNativeBufferMgrHandle();
 		if (manager == 0) {
-			return false;
+			throw new UnsupportedOperationException(
+				"T1: native structure runtime is not available (no native buffer manager)");
 		}
 		NativeMemoryView view = getNativeView();
 		if (view == null) {
-			return false;
+			throw new UnsupportedOperationException(
+				"T1: native structure runtime is not available (native memory view missing)");
 		}
 		long blocksTable = adapter.nativeBlocksTableHandle();
 		long subsTable = adapter.nativeSubsTableHandle();
 		if (blocksTable == 0 || subsTable == 0) {
-			return false;
+			throw new UnsupportedOperationException(
+				"T1: native structure runtime is not available (table projection missing)");
 		}
 		// The kernel resolves this operation's event addresses (gn_mem_event_detail
 		// addr1/addr2) from the address facts Java pushed for its blocks. A previous
@@ -560,10 +602,15 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 					throw new IOException(view.lastError());
 				case NativeMemoryView.GN_MEM_BAD_HANDLE:
 					nativeStructureUnusable = true;
-					return false;
+					throw new UnsupportedOperationException(
+						"T1: native structure runtime latched unusable: " + view.lastError());
 				case NativeMemoryView.GN_MEM_UNAVAILABLE:
 				case NativeMemoryView.GN_MEM_NOT_IN_BLOCK:
-					return false;
+					// DA187 D-6: neither is reachable from the structure plan for a valid
+					// block; if the kernel or mirror reports one it is a kernel/mirror fault.
+					throw new UnsupportedOperationException(
+						"T1: native structure runtime reported a kernel/mirror fault (" +
+							plan.status() + "): " + view.lastError());
 				case NativeMemoryView.GN_E_BUFFER_TOO_SMALL:
 					throw new IOException(view.lastError());
 				case NativeMemoryView.GN_MEM_INTERNAL:
@@ -584,7 +631,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				}
 			}
 			adapter.refreshMemory();
-			return true;
 		}
 		finally {
 			view.structAbort(manager, planHandle);
@@ -1439,32 +1485,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			program.checkExclusiveAccess();
 			checkBlock(block);
 			MemoryBlockDB memBlock = (MemoryBlockDB) block;
-			if (!memBlock.contains(addr)) {
-				throw new IllegalArgumentException("Block must contain split address");
-			}
-			if (addr.equals(memBlock.getStart())) {
-				throw new IllegalArgumentException("Split cannot be done on block start address");
-			}
-			if (memBlock.isOverlay() && memBlock.getStart().isNonLoadedMemoryAddress()) {
-				// impose convention-based restriction
-				throw new IllegalArgumentException(
-					"Split cannot be done on an OTHER overlay block");
-			}
-			if (memBlock.isMapped()) {
-				if (memBlock.getType() == MemoryBlockType.BIT_MAPPED) {
-					throw new IllegalArgumentException(
-						"Split cannot be done on a bit-mapped block");
-				}
-				ByteMappingScheme byteMappingScheme =
-					memBlock.getSourceInfos().get(0).getByteMappingScheme().get();
-				if (!byteMappingScheme.isOneToOneMapping()) {
-					throw new IllegalArgumentException(
-						"Split cannot be done on a byte-mapped block with " + byteMappingScheme);
-				}
-			}
-			if (memBlock.getType() == MemoryBlockType.BIT_MAPPED) {
-				throw new IllegalArgumentException("Split cannot be done on a bit mapped block");
-			}
 			try {
 				MemoryBlockDB newBlock = memBlock.split(addr);
 				initializeBlocks();
@@ -1527,28 +1547,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	private void checkPreconditionsForJoining(MemoryBlock block1, MemoryBlock block2)
 			throws MemoryBlockException, LockException {
-
 		program.checkExclusiveAccess();
-
 		checkBlockForJoining(block1);
 		checkBlockForJoining(block2);
-
-		if (block1.isInitialized() != block2.isInitialized()) {
-			throw new MemoryBlockException(
-				"Both blocks must be either initialized or uninitialized");
-		}
-
-		if (!(block1.getEnd().isSuccessor(block2.getStart()))) {
-			throw new MemoryBlockException("Blocks are not contiguous");
-		}
-
 	}
 
 	private void checkBlockForJoining(MemoryBlock block) {
 		checkBlock(block);
-		if (block.isMapped()) {
-			throw new IllegalArgumentException("Cannot join mapped blocks");
-		}
 	}
 
 	private void checkBlock(MemoryBlock block) {
@@ -1568,17 +1573,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		try (Closeable c = lock.write()) {
 			checkBlock(uninitializedBlock);
 			program.checkExclusiveAccess();
-			if (uninitializedBlock.isInitialized()) {
-				throw new IllegalArgumentException(
-					"Only an Uninitialized Block may be converted to an Initialized Block");
-			}
-			if (uninitializedBlock.getType() != MemoryBlockType.DEFAULT) {
-				throw new IllegalArgumentException("Block is of a type that cannot be initialized");
-			}
-			long size = uninitializedBlock.getSize();
-			if (size > MAX_BLOCK_SIZE) {
-				throw new MemoryBlockException("Block too large to initialize");
-			}
 			MemoryBlockDB memBlock = (MemoryBlockDB) uninitializedBlock;
 			try {
 				boolean nativeConverted = memBlock.initializeBlock(initialValue);
@@ -1607,14 +1601,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		try (Closeable c = lock.write()) {
 			program.checkExclusiveAccess();
 			checkBlock(initializedBlock);
-			if (!initializedBlock.isInitialized()) {
-				throw new IllegalArgumentException(
-					"Only an Initialized Block may be converted to an Uninitialized Block");
-			}
-			if (initializedBlock.getType() != MemoryBlockType.DEFAULT) {
-				throw new IllegalArgumentException(
-					"Block is of a type that cannot be uninitialized");
-			}
 			MemoryBlockDB memBlock = (MemoryBlockDB) initializedBlock;
 			try {
 // FIXME: clear instructions in initializedBlock or any block which maps to it

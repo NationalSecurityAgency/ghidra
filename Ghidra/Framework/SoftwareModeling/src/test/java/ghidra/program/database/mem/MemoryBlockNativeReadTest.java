@@ -52,11 +52,13 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 
 	/** The switch the production code reads, kept here so one place changes if it moves. */
 	static final String SWITCH = "ghidra.db.nativeMem.enabled";
+	private static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
 
 	private static final long MAX_SUB_BLOCK_SIZE = 16;
 
 	private static NativeMemoryView view;
 	private static String ambientSwitch;
+	private static String ambientTableSwitch;
 
 	private MemoryMapDB mem;
 	private MemoryMapDBAdapter adapter;
@@ -75,6 +77,7 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		view = NativeMemoryView.tryLoad();
 		assumeTrue("native memory kernel is not available", view != null);
 		ambientSwitch = System.getProperty(SWITCH);
+		ambientTableSwitch = System.getProperty(TABLE_SWITCH);
 	}
 
 	@Before
@@ -106,6 +109,12 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		}
 		else {
 			System.setProperty(SWITCH, ambientSwitch);
+		}
+		if (ambientTableSwitch == null) {
+			System.clearProperty(TABLE_SWITCH);
+		}
+		else {
+			System.setProperty(TABLE_SWITCH, ambientTableSwitch);
 		}
 		program.endTransaction(ptxID, true);
 		handle.endTransaction(txID, true);
@@ -415,7 +424,10 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertTrue("a latched block must never push a new image",
 			view.getInto(mgr, blockId(block), 0, probe, 0, 16) < 0);
 
-		// a structural change clears the latch and allows exactly one more attempt
+		// a structural change clears the latch and allows exactly one more attempt; an initialized
+		// block cannot be initialized again (DA187 D-5: explicit failure, no Java fallback), so
+		// the block goes through the legal uninitialized -> initialized path
+		block.uninitializeBlock();
 		block.initializeBlock((byte) 0x66);
 		byte[] refreshed = new byte[16];
 		assertEquals(16, block.getBytes(0, refreshed, 0, refreshed.length));
@@ -721,9 +733,13 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	private MemoryMapDB openMemory(boolean nativeOn) throws Exception {
 		if (nativeOn) {
 			System.setProperty(SWITCH, "true");
+			// The native structure operations run on the native table projection, so
+			// an environment with native reads on also needs that engine on.
+			System.setProperty(TABLE_SWITCH, "true");
 		}
 		else {
 			System.clearProperty(SWITCH);
+			System.clearProperty(TABLE_SWITCH);
 		}
 		MemoryMapDB memory = new MemoryMapDB(handle, addrMap, true, lock);
 		adapter = new MemoryMapDBAdapterV3(handle, memory, MAX_SUB_BLOCK_SIZE, true);
