@@ -2459,8 +2459,8 @@ GN_API int32_t gn_table_clear_keys(gn_handle table);
  * Append-only ABI addition: types 18/19/20 join gn_event_type, and this
  * struct plus the four exports below sit at the end of the header. Nothing
  * above this block moves: gn_event and gn_mem_event_detail keep their exact
- * 48-byte layouts and 1..17 keep their values. GN_ABI_VERSION is not bumped
- * here; the lead bumps it once when E0/E1 close out.
+ * 48-byte layouts and 1..17 keep their values. GN_ABI_VERSION bumps to
+ * 0x0001_0003 (major 1, minor 3) for this add-only block (DA182 §一.2).
  *
  * `addr1`/`addr2` use the LS-1 `(space << 48) | offset` encoding, or
  * GN_EVENT_NO_KEY when the fact names no address. `row_key` is NO_KEY when

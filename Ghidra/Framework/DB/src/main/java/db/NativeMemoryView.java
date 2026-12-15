@@ -95,11 +95,12 @@ public final class NativeMemoryView {
 	/**
 	 * ABI minor this tree was compiled against. Minor 1 widened {@code GnMemSub} from 24
 	 * to 32 bytes; minor 2 appended the U1-U7 memory ABI (row codec, address index,
-	 * cross-block read, structure ops, FileBytes chains, event detail). The version stays
-	 * compared exactly, so a stale DLL is refused at load instead of decoding a shifted
-	 * entry.
+	 * cross-block read, structure ops, FileBytes chains, event detail). Minor 3 appended
+	 * the LS-2 E1 code-domain event ABI (types 18/19/20, GnCodeEventDetail, three
+	 * commit exports and gn_code_event_detail; DA182). The version stays compared
+	 * exactly, so a stale DLL is refused at load instead of decoding a shifted entry.
 	 */
-	private static final int EXPECTED_MINOR = 2;
+	private static final int EXPECTED_MINOR = 3;
 	private static final int MAX_TEXT_BYTES = 4096;
 
 	/** Success. */
