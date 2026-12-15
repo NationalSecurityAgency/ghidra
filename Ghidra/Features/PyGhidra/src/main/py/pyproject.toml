@@ -31,7 +31,7 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
-    "Jpype1 >=1.5.2, !=1.6.0, !=1.7.0",
+    "Jpype1 >=1.5.2, !=1.6.0, !=1.7.0, !=1.8.0, !=1.8.1",
     "typing_extensions ~=4.16",
     "packaging"
 ]

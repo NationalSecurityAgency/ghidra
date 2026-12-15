@@ -567,6 +567,9 @@ import pdb   # imports Python's pdb
 import pdb_  # imports Ghidra's pdb
 ```
 ## Change History
+__3.2.1__
+* PyGhidra now depends on `JPype >=1.5.2, != 1.6.0, != 1.7.0, != 1.8.0, != 1.8.1`.
+
 __3.2.0__
 * PyGhidra's `help()` override can now show `public/private/protected` on Ghidra Java fields and 
   methods (available in Ghidra 12.2 and later).
