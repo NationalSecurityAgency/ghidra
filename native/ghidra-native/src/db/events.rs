@@ -60,6 +60,16 @@ pub const GN_EV_MEM_BLOCK_SPLIT: i32 = 15;
 pub const GN_EV_MEM_BLOCKS_JOINED: i32 = 16;
 pub const GN_EV_MEM_BYTES_CHANGED: i32 = 17;
 
+/* ---------------- LS-2 E1 (DA182): code-domain events ---------------- */
+
+/// Values 18–20 are the append-only code-domain extension of `gn_event_type`
+/// (`docs/programdb/design/t1-ls2-code-events-design.md` §3.1). 1–17 keep
+/// their values and meanings; the Java shell maps these to
+/// `ProgramEvent.CODE_ADDED` / `CODE_REMOVED` / `CODE_REPLACED`.
+pub const GN_EV_CODE_BLOCK_ADDED: i32 = 18;
+pub const GN_EV_CODE_RANGE_REMOVED: i32 = 19;
+pub const GN_EV_CODE_ROW_REPLACED: i32 = 20;
+
 /// Bits 0–47 of an encoded memory address are the space offset, bits 48–62 the
 /// address space id; bit 63 is never set, so `GN_EVENT_NO_KEY` (`i64::MIN`)
 /// stays distinguishable from every encoded address.
@@ -134,6 +144,40 @@ impl Default for GnMemEventDetail {
     }
 }
 
+/// The full parameters of one code-domain event (LS-2 design §3.2), looked
+/// up by `seq`. This is a separate 48-byte C record: it never adds a field
+/// to `GnMemEventDetail` and never changes `gn_event`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GnCodeEventDetail {
+    /// The `gn_event.seq` this detail belongs to.
+    pub seq: i64,
+    /// Encoded start address, or `GN_EVENT_NO_KEY` (offset 8).
+    pub addr1: i64,
+    /// Encoded end address (inclusive), or `GN_EVENT_NO_KEY` (offset 16).
+    pub addr2: i64,
+    /// Master table number of the row (offset 24).
+    pub table_num: i64,
+    /// Row key, or `GN_EVENT_NO_KEY` when there is no single row (offset 32).
+    pub row_key: i64,
+    /// Fact flags: bit0 range pre-extension, bit1 clearComments hit,
+    /// bit2 `DataType.DEFAULT` no-event marker; others zero (offset 40).
+    pub flags: u64,
+}
+
+impl Default for GnCodeEventDetail {
+    fn default() -> Self {
+        Self {
+            seq: 0,
+            addr1: GN_EVENT_NO_KEY,
+            addr2: GN_EVENT_NO_KEY,
+            table_num: 0,
+            row_key: GN_EVENT_NO_KEY,
+            flags: 0,
+        }
+    }
+}
+
 /// One row-level event (design §1.2, `gn_event` in `ghidra_native_db.h`).
 ///
 /// The field order and the 8-byte alignment are part of the C ABI; the `type`
@@ -184,6 +228,9 @@ pub struct EventQueue {
     /// production point have one. Dropped with the events on `clear`, so a
     /// stale `seq` is "no such element" rather than a stale parameter set.
     details: HashMap<i64, GnMemEventDetail>,
+    /// LS-2 E1 detail payloads by `seq`; code facts get one, no other event
+    /// type does. Same lifetime as `details`: clear drops both maps.
+    code_details: HashMap<i64, GnCodeEventDetail>,
     /// Last `seq` handed out; `0` before the first event.
     next_seq: i64,
     /// Transaction number of the most recent outermost `begin`
@@ -206,6 +253,7 @@ impl EventQueue {
         Self {
             events: VecDeque::new(),
             details: HashMap::new(),
+            code_details: HashMap::new(),
             next_seq: 0,
             txn: 0,
             enabled: true,
@@ -261,11 +309,51 @@ impl EventQueue {
         seq
     }
 
+    /// Append one code-domain fact together with its full parameters. The
+    /// queue stamps `seq`/`txn`/`visible` exactly as it does for every other
+    /// event; only the detail map differs from [`EventQueue::push_detailed`].
+    pub fn push_code_detailed(
+        &mut self,
+        kind: i32,
+        table_num: i64,
+        key: i64,
+        depth: i32,
+        detail: GnCodeEventDetail,
+    ) -> i64 {
+        self.next_seq += 1;
+        let seq = self.next_seq;
+        let visible = u8::from(self.enabled);
+        if !self.enabled {
+            self.suppressed += 1;
+        }
+        self.events.push_back(GnEvent {
+            seq,
+            kind,
+            len: 0,
+            table_num,
+            key,
+            txn: self.txn,
+            depth,
+            visible,
+            reserved: [0; 3],
+        });
+        let mut detail = detail;
+        detail.seq = seq;
+        self.code_details.insert(seq, detail);
+        seq
+    }
+
     /// The detail of one queued event, by `seq`; read-only and does not
     /// consume the queue (design §4.3). `None` when the sequence was never
     /// produced, its event was cleared, or the event carries no detail.
     pub fn detail(&self, seq: i64) -> Option<GnMemEventDetail> {
         self.details.get(&seq).copied()
+    }
+
+    /// The code detail of one queued event, by `seq`; `None` for every event
+    /// that was not produced by a code fact (LS-2 design §3.4).
+    pub fn code_detail(&self, seq: i64) -> Option<GnCodeEventDetail> {
+        self.code_details.get(&seq).copied()
     }
 
     /// Open a new transaction number for the outermost `begin`.
@@ -316,6 +404,7 @@ impl EventQueue {
         // A detail without its event would be a parameter set nothing can
         // dispatch; design §4.3 makes a cleared sequence "no such element".
         self.details.clear();
+        self.code_details.clear();
     }
 
     /// Switch dispatch on or off; returns `true` when this was a `0 → 1`
@@ -344,6 +433,14 @@ impl EventQueue {
 /// a table call.
 pub(crate) fn emit(bm: &Arc<Mutex<Bm>>, kind: i32, table_num: i64, key: i64, len: i32) {
     crate::db::ffi_bmgr::lock_bm(bm).record_event(kind, table_num, key, len);
+}
+
+/// A code address is `GN_EVENT_NO_KEY` or a value the LS-1 encoder could have
+/// produced. `(space << 48) | offset` with a 15-bit space and a 48-bit offset
+/// covers exactly `0..=i64::MAX`, so every non-negative value is a valid
+/// encoding and every other negative value is rejected.
+pub fn is_valid_code_address(addr: i64) -> bool {
+    addr == GN_EVENT_NO_KEY || addr >= 0
 }
 
 #[cfg(test)]
@@ -548,6 +645,63 @@ mod tests {
         assert_eq!(encode_mem_address(1, GN_EVENT_ADDR_OFFSET_MASK + 1), None);
         assert_eq!(decode_mem_address(GN_EVENT_NO_KEY), None);
         assert_eq!(decode_mem_address(i64::MIN), None);
+    }
+
+    /// LS-2 E1: the code detail map is disjoint from the memory detail map.
+    /// Every 1–17 event reports no code detail; a code event reports no
+    /// memory detail. `clear` drops both and leaves `seq` standing.
+    #[test]
+    fn code_detail_is_only_for_code_events() {
+        let mut queue = EventQueue::new();
+        let kinds = [
+            GN_EV_GET_KEY,
+            GN_EV_PUT,
+            GN_EV_DELETE,
+            GN_EV_PUT_FIELDKEY,
+            GN_EV_DELETE_FIELDKEY,
+            GN_EV_TXN_BEGIN,
+            GN_EV_TXN_END,
+            GN_EV_ROLLBACK,
+            GN_EV_RESTORED,
+            GN_EV_REBUILD,
+            GN_EV_MEM_BLOCK_ADDED,
+            GN_EV_MEM_BLOCK_REMOVED,
+            GN_EV_MEM_BLOCK_CHANGED,
+            GN_EV_MEM_BLOCK_MOVED,
+            GN_EV_MEM_BLOCK_SPLIT,
+            GN_EV_MEM_BLOCKS_JOINED,
+            GN_EV_MEM_BYTES_CHANGED,
+        ];
+        for kind in kinds {
+            let seq = queue.push_detailed(kind, 1, 1, 0, 0, None);
+            assert_eq!(
+                queue.code_detail(seq),
+                None,
+                "kind {kind} has no code detail"
+            );
+        }
+        let detail = GnCodeEventDetail {
+            addr1: 3,
+            addr2: 4,
+            table_num: 7,
+            row_key: 9,
+            flags: 1,
+            ..GnCodeEventDetail::default()
+        };
+        let seq = queue.push_code_detailed(GN_EV_CODE_BLOCK_ADDED, 7, 9, 0, detail);
+        assert_eq!(seq, 18);
+        assert_eq!(queue.detail(seq), None, "a code event has no memory detail");
+        assert_eq!(
+            queue.code_detail(seq).map(|d| (d.seq, d.addr1, d.flags)),
+            Some((seq, 3, 1))
+        );
+        queue.clear();
+        assert_eq!(queue.code_detail(seq), None);
+        assert_eq!(
+            queue.push_code_detailed(GN_EV_CODE_ROW_REPLACED, 1, 2, 0, detail),
+            19,
+            "clear does not reset the sequence"
+        );
     }
 
     /// U7: the detail is keyed by the `seq` stamped at production, survives

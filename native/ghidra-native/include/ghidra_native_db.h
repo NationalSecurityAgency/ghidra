@@ -2454,6 +2454,50 @@ GN_API int32_t gn_mem_event_detail(gn_handle bm, int64_t seq,
  * no numeric key space and report GN_E_ILLEGAL_ARG (-4); a bad or closed
  * handle reports the usual -100/-3. Emits no event. */
 GN_API int32_t gn_table_clear_keys(gn_handle table);
+
+/* ---------------- LS-2 E1 (DA182): code-domain events ------------------ *
+ * Append-only ABI addition: types 18/19/20 join gn_event_type, and this
+ * struct plus the four exports below sit at the end of the header. Nothing
+ * above this block moves: gn_event and gn_mem_event_detail keep their exact
+ * 48-byte layouts and 1..17 keep their values. GN_ABI_VERSION is not bumped
+ * here; the lead bumps it once when E0/E1 close out.
+ *
+ * `addr1`/`addr2` use the LS-1 `(space << 48) | offset` encoding, or
+ * GN_EVENT_NO_KEY when the fact names no address. `row_key` is NO_KEY when
+ * the fact has no single row. `flags`: bit0 = range pre-extension, bit1 =
+ * clearComments condition hit, bit2 = DataType.DEFAULT no-event marker. */
+typedef struct gn_code_event_detail {
+    int64_t seq;       /* offset  0: the gn_event.seq this record belongs to */
+    int64_t addr1;     /* offset  8: encoded start, or GN_EVENT_NO_KEY */
+    int64_t addr2;     /* offset 16: encoded inclusive end, or NO_KEY */
+    int64_t table_num; /* offset 24: master table number */
+    int64_t row_key;   /* offset 32: row key, or GN_EVENT_NO_KEY */
+    uint64_t flags;    /* offset 40: fact flags (bit0/1/2 defined above) */
+} gn_code_event_detail; /* sizeof 48, alignof 8 */
+
+/* Commit one operation-level code fact; each call appends exactly one event
+ * (type 18/19/20) to bm's queue and writes *err = 0 on success. The kernel
+ * only records the fact: no table write, no cache change, no object. A NULL
+ * `err`, or an address that is neither GN_EVENT_NO_KEY nor a valid LS-1
+ * encoding, is GN_E_ILLEGAL_ARG (-4) and enqueues nothing; bad/closed handles
+ * report -100/-3. All other failures use the existing error codes. */
+GN_API int32_t gn_code_commit_block_added(
+    gn_handle bm, int64_t table_num, int64_t key,
+    int64_t addr1, int64_t addr2, uint64_t flags, int32_t *err);
+GN_API int32_t gn_code_commit_range_removed(
+    gn_handle bm, int64_t table_num, int64_t key,
+    int64_t addr1, int64_t addr2, uint64_t flags, int32_t *err);
+GN_API int32_t gn_code_commit_row_replaced(
+    gn_handle bm, int64_t table_num, int64_t key,
+    int64_t addr1, int64_t addr2, uint64_t flags, int32_t *err);
+
+/* Read-only full parameters of the code event with sequence `seq`. It never
+ * consumes the queue. An event with no code detail (every 1..17 event), an
+ * unknown sequence and one dropped by gn_event_clear are
+ * GN_E_NO_SUCH_ELEMENT (-5); NULL/unaligned `out` is GN_E_ILLEGAL_ARG (-4);
+ * bad/closed handles report -100/-3. On success writes one 48-byte record. */
+GN_API int32_t gn_code_event_detail(gn_handle bm, int64_t seq,
+                                    gn_code_event_detail *out);
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

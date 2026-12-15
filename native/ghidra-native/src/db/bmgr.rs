@@ -2447,6 +2447,22 @@ impl Bm {
             .push_detailed(kind, table_num, key, len, depth as i32, Some(detail))
     }
 
+    /// LS-2 E1: record one code-domain fact. Same stamping rule as
+    /// [`Bm::record_event`] and [`Bm::record_event_detailed`]: `seq`, `txn`,
+    /// `visible` and suppression come from the queue, and the depth is the
+    /// live G2 depth. Writes no table and changes no cache.
+    pub(crate) fn record_code_event_detailed(
+        &mut self,
+        kind: i32,
+        table_num: i64,
+        key: i64,
+        detail: crate::db::events::GnCodeEventDetail,
+    ) -> i64 {
+        let depth = self.txn_depth;
+        self.events
+            .push_code_detailed(kind, table_num, key, depth as i32, detail)
+    }
+
     /// G6 (A13): record a transaction boundary.
     ///
     /// Only the outermost `begin` (`depth == 1`) opens a new transaction
