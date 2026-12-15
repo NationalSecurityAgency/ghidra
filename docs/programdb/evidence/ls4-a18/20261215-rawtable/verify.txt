@@ -1,0 +1,82 @@
+db: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf
+db-sha256: 81028946CE57C0C298E2660162A85E7714B3DE764881E95D24B328A17E64559C
+db-bytes: 35028992
+tables: Program,DataTypeManager,Properties,Property Table
+table-script: TableRawRowDigest.java
+dbdump: D:\prog\github\ghidra\native\ghidra-native\target\release\dbdump.exe
+command: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf --verify C:\Users\qiang\AppData\Local\Temp\rawkey-oracle-1578a78467104af9a9f5ac2d1c9294eb.txt
+oracle digests: 3 kept, 1 dropped for count=0
+dropped: DIGEST Properties count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+exit: 0
+
+-- stdout --
+ORACLE db=db.1.gbf bytes=35028992 fnv=6f9cf916bf24c0e2 sha256=81028946CE57C0C298E2660162A85E7714B3DE764881E95D24B328A17E64559C
+VERIFY Program PASS count=7
+VERIFY DataTypeManager PASS count=10
+VERIFY Property Table PASS count=24
+RESULT: PASS
+-- stderr --
+dbdump: 108 tables in D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf, usable page bytes 16379
+-- headless --
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ls3-t2-native-index\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1089 ms)   (ClassSearcher.java:135) 
+INFO  Headless startup complete (2937 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 10 extension points (13 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p   (DefaultProject.java:118) 
+DEBUG Initialize Language 590ms (229ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+DEBUG LS-4 raw-key cursor ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll   (NativeRawKeyCursor.java:510) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  REPORT: Processing read-only project file: /shell32.dll   (HeadlessAnalyzer.java:1202) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728) 
+INFO  REPORT: Execute script: TableRawRowDigest.java 'Program,DataTypeManager,Properties,Property Table'    (HeadlessAnalyzer.java:895) 
+INFO  SCRIPT: D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts\TableRawRowDigest.java   (HeadlessAnalyzer.java:594) 
+INFO  TableRawRowDigest.java> DIGEST Program count=7 keyfnv=dfd6f4364d2c9679 bodyfnv=7945f7cfa9a4b438   (TableRawRowDigest.java:113) 
+INFO  TableRawRowDigest.java> DIGEST DataTypeManager count=10 keyfnv=98a4204ebd0746b7 bodyfnv=d9713395c212fdcb   (TableRawRowDigest.java:113) 
+INFO  TableRawRowDigest.java> DIGEST Properties count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325   (TableRawRowDigest.java:113) 
+INFO  TableRawRowDigest.java> DIGEST Property Table count=24 keyfnv=fa7f0bc0fdc8d506 bodyfnv=37566088b9f5563c   (TableRawRowDigest.java:113) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=db.buffers.LocalManagedBufferFile handleCalls=0   (BufferMgr.java:728) 
+DEBUG L1-B1 BufferMgr dispose impl=JAVA sourceClass=null handleCalls=0   (BufferMgr.java:728)

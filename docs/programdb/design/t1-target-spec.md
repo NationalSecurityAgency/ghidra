@@ -174,7 +174,7 @@ proxy 由工具链**全量生成**，不手写签名镜像的方法体：
 
 | 缺口 | 证据 | T1 目标 |
 |---|---|---|
-| 字段键表（非长键）写路径 | **已部分落地**：`native/ghidra-native/src/db/ffi_table.rs:889`（`gn_table_put_fieldkey`）、`:944`（`gn_table_delete_fieldkey`）、`native/ghidra-native/src/db/btree/engine.rs:1091`（`fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32>`），DA131–DA136 已对拍双向互读；**未覆盖**就地改写、chained 体写与分裂——`ffi_table.rs:883-885` 原文「splits, updates and chained bodies refuse for now」（盘点 `A02`=`R?`） | 补齐 `A02`：更新就地改写与 chained 体写形态，与 Java 逐字节对拍（地基单元 `G7`） |
+| 字段键表（非长键）写路径 | **已部分落地**：`native/ghidra-native/src/db/ffi_table.rs:889`（`gn_table_put_fieldkey`）、`:944`（`gn_table_delete_fieldkey`）、`native/ghidra-native/src/db/btree/engine.rs:1091`（`fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32>`），DA131–DA136 已对拍双向互读；**未覆盖**就地改写、chained 体写与分裂——`ffi_table.rs:883-885` 原文「splits, updates and chained bodies refuse for now」（盘点 `A02`=`R?`）**【2026-12-15 回填：T1 G7 已收口，`A02` 已转 `R`（更新就地改写与 chained 体写已对拍），本行「未覆盖」为 DA173 时快照；证据见 `docs/programdb/evidence/rust-core/g7/CONTRACT.md`】** | 补齐 `A02`：更新就地改写与 chained 体写形态，与 Java 逐字节对拍（地基单元 `G7`） |
 | 跨调用事务 | `native/ghidra-native/src/db/btree/cursor.rs:6-7`：游标不跨 ABI 调用保留 pin，只有操作级 `OpJournal` | 引擎自持事务（开始/提交/回滚/同线程重入计数），不依赖 Java 侧 pin |
 | 崩溃恢复 | `native/ghidra-native/src/db/recovery.rs:1-3`：实现的是 `.grf` 恢复快照 | **已裁决（DA174，理由经 DA175 改写）**：以 `.grf` 快照为准，A/B 选取与逐页应用编排下沉 Rust，**不引入 WAL**（Java 无 WAL，且恢复点粒度不在可观察集）；口径须与 Java 引擎一致（O4/O5）；地基单元 `G4` |
 | 记录号分配（C2-b） | 契约 §1.4 第 1 条、`uc-c2-record-keys.md` §8 | 引擎自持 master 表与记录号计数器 |

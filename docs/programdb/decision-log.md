@@ -166,6 +166,7 @@
 | DA176 | T1 补片三项裁决：A11 mapped 进首版、A17/A18/A19 终态登记、A13 壳侧尾巴独立小片（2026-12-14） | [decision-log-da153-slices](decision-log-da153-slices.md) | 规格 `design/t1-ls1-memory-spec.md` 采纳；`t1-target-spec.md` §9.2 增设「终态归属登记」；契约 §10.6；`uc-c2-record-keys.md` 状态/D1 订正 |
 | DA177 | T1 LS-1 实现批次技术裁定：ABI minor 2 与 `-14/-15` 一次性分配、U2 `flags` bit2=signed_space、end-based 溢出判定、U6 现在一步与 mapped=0 闸门（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 头文件尾部追加 U1/U2 区段；`check-l1-mem-mapped-zero.ps1` 新增；§11.10 与规格 §1.3 新增 A11/U6 债务行 |
 | DA178 | T1 LS-1 内存片实现批次收口：U0–U7 全部落地、组合复核通过、残余债务 D1–D7 登记（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 汇总 `evidence/rust-core/ls1/CONTRACT.md`；契约 §10.6 状态行、规格状态行、片设计 §11.10 债务行、STAGE-INDEX 追记同步 |
+| DA179 | LS-4 A13 写侧残余归属裁决：另立下沉单，排在 LS-2 之后（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | A13 保持阻塞判定不阻断 LS-2；下沉单规格/排期待立 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

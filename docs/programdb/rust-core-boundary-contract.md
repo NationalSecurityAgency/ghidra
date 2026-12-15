@@ -292,7 +292,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
    100 张表全部 `reader=ok`：46 张索引表之外，`0x00`（`ByteField` 键，1 张）与 `0x04`（`StringField` 键，4 张：
    `Program`/`DataTypeManager`/`Properties`/`Property Table`）也已能按原始字节读——但这 5 张**没有**进对拍，
    「能读」不等于「读对了」；其中 `0x00` 那张（`Calling Conventions`）已于 2026-12-14 补齐对拍口径并双语料 PASS
-   （`LS-5c` `M0`，DA170，§10.5），余下 4 张 `0x04` 仍未对拍，仍按「能读」计。`0x05`（`BinaryField` 键）之类的键仍按 `GN_E_ILLEGAL_ARG` 拒绝，不硬解。
+   （`LS-5c` `M0`，DA170，§10.5），余下 4 张 `0x04` 已于 2026-12-15 补齐逐字节对拍——非空 3 张 PASS（`Properties` 0 行无正证据除外），oracle 见 `evidence/ls4-a18/20261215-rawtable/`（`TableRawRowDigest.java` 已修 StringField 键为 BE4 前缀 + UTF-8）。`0x05`（`BinaryField` 键）之类的键仍按 `GN_E_ILLEGAL_ARG` 拒绝，不硬解。
    npp 基线库的非空索引表 34 张（`0x33`×26、`0x34`×7、`0x36`×1）与 Java 逐字节对拍 PASS，
    90,007 个索引键的键摘要一致；证据 `docs/programdb/evidence/ls4-m1/20261209-rawkey-oracle/npp-java-oracle/`。
 
@@ -348,7 +348,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 1. 自行构造/解析 `Address` 对象（`AddressFactory` 归 Java）；
 2. 自行合并或拆分 `Chain Buffer IDs` 与 `Layered Chain Buffer IDs`（层化是语义决策，不是存储优化）；
-3. 对该片两表发事件。
+3. 对该片两表发事件（**2026-12-15 订正**：按 §10 共同不变量 2 的 2026-12-14 DA174 订正，事件的产生规则、类型、顺序与参数归 Rust、Java 侧只做派发；本句为 2026-12-09 旧口径，现行语义以 DA174 为准）。
 4. 复制 `AddressMapDB` 的地址键算术（`encodeRelative`/`encodeAbsolute`/`getBaseAddressIndex`/
    `getKeyRanges` 的归一化与合成）——2026-12-09 裁定：这些留在 Java，内核只做行与流；
    否则会出现第二套地址语义。
@@ -492,7 +492,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
    （`DataTypeManagerDB.java:98-102,477-519`）、非 adapter 直管，不沿长键行编解码路线；M1 只做
    `DB Version`/`GHIDRA Version` 两条记录的读回对拍（DA158 回填：不进本片行编解码，
    出片后另立；两键对拍须新写小 oracle——`TableDigest.java:70` 对 StringField 键调
-   `getLongValue()` 与 Rust 原始字节 hash 无法对齐，不得用逐表 digest 冒充对拍）。
+   `getLongValue()` 与 Rust 原始字节 hash 无法对齐，不得用逐表 digest 冒充对拍）。**2026-12-15 回填：该小 oracle 已由 `TableRawRowDigest.java` 承担且已修 StringField 键为 BE4 前缀 + UTF-8（与 Rust `rows_raw` 字节一致），`DataTypeManager` 两键行随 A18 对拍 PASS（见 `evidence/ls4-a18/20261215-rawtable/`），不再是待写项。**
 6. `getID` 宽容语义（`DataTypeManagerDB.java:2019-2027`，注释 `:2020-2022` 自认存疑）是否保留须在本片 M1 钉死，
    不得在内核侧默认沿用或默认收紧；BUILT_IN 种类 0 与 DEFAULT=0 的碰撞
    （`createKey(0, tableKey)=tableKey`，空表首键=0 即与 DEFAULT 重合）**已举证不可达（DA159）**：

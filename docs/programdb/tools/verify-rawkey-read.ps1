@@ -9,11 +9,18 @@ param(
     [string]$Project = '',
     [string]$ProjectName = 'p',
     [string]$Program = '',
-    [string]$Headless = ''
+    [string]$Headless = '',
+    # PostScript that prints the DIGEST lines. TableRawDigest.java covers the index
+    # backing tables; TableRawRowDigest.java covers non-long primary tables (the
+    # byte/string-keyed ones, e.g. Calling Conventions and the 0x04 tables).
+    [string]$TableScript = 'TableRawDigest.java',
+    # Oracle file name written under -Evidence.
+    [string]$OracleName = 'rawkey-oracle.txt'
 )
 
 # One command for the LS-4 M1 "raw keys read correctly" gate:
-#   1. digest the index backing tables with analyzeHeadless + TableRawDigest.java;
+#   1. digest the tables with analyzeHeadless + $TableScript (TableRawDigest.java for
+#      index backing tables, TableRawRowDigest.java for non-long primary tables);
 #   2. drop zero-row digests - a table with no rows can not prove a reader;
 #   3. run `dbdump <Db> --verify <oracle>` and keep its exit code;
 #   4. write both inputs and the result under -Evidence.
@@ -46,7 +53,7 @@ $scriptPath = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
 # trustworthy if both sides read the same bytes, so the DB hash is checked afterwards.
 $headlessArgs = @(
     (Quote $Project), $ProjectName, '-process', (Quote $Program), '-noanalysis', '-readOnly',
-    '-scriptPath', (Quote $scriptPath), '-postScript', 'TableRawDigest.java', (Quote $Tables)
+    '-scriptPath', (Quote $scriptPath), '-postScript', $TableScript, (Quote $Tables)
 )
 $dbBefore = (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash
 $pinfo = New-Object System.Diagnostics.ProcessStartInfo
@@ -68,9 +75,9 @@ if ($dbAfter -ne $dbBefore) {
 }
 
 $digestLines = @($headlessLog -split "`r?`n" | Where-Object { $_ -match 'DIGEST ' } |
-    ForEach-Object { if ($_ -match '(DIGEST .+?)\s*\((?:TableRawDigest\.java|\w+\.java):\d+\)\s*$') { $Matches[1] } elseif ($_ -match '(DIGEST .+)$') { $Matches[1].Trim() } })
+    ForEach-Object { if ($_ -match '(DIGEST .+?)\s*\((?:[\w$]+\.java):\d+\)\s*$') { $Matches[1] } elseif ($_ -match '(DIGEST .+)$') { $Matches[1].Trim() } })
 $digestLines = @($digestLines | Where-Object { $_ })
-if (-not $digestLines) { throw "TableRawDigest.java produced no DIGEST line; see headless output`n$headlessLog" }
+if (-not $digestLines) { throw "$TableScript produced no DIGEST line; see headless output`n$headlessLog" }
 $kept = @($digestLines | Where-Object { $_ -notmatch 'count=0 ' })
 $dropped = @($digestLines | Where-Object { $_ -match 'count=0 ' })
 if (-not $kept) { throw "every index digest has count=0, nothing to verify`n$headlessLog" }
@@ -120,12 +127,13 @@ if ($Evidence) {
     if (-not [IO.Path]::IsPathRooted($Evidence)) { $Evidence = Join-Path $repo $Evidence }
     $Evidence = [IO.Path]::GetFullPath($Evidence)
     New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
-    Copy-Item -LiteralPath $oracle -Destination (Join-Path $Evidence 'rawkey-oracle.txt') -Force
+    Copy-Item -LiteralPath $oracle -Destination (Join-Path $Evidence $OracleName) -Force
     $report = @()
     $report += "db: $Database"
     $report += "db-sha256: $dbSha"
     $report += "db-bytes: $dbBytes"
     $report += "tables: $Tables"
+    $report += "table-script: $TableScript"
     $report += "dbdump: $Dbdump"
     $report += "command: $($pinfo.Arguments)"
     $report += "oracle digests: $($kept.Count) kept, $($dropped.Count) dropped for count=0"

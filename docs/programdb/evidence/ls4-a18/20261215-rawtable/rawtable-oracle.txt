@@ -1,0 +1,4 @@
+# db basename=db.1.gbf bytes=35028992 fnv=6f9cf916bf24c0e2 sha256=81028946CE57C0C298E2660162A85E7714B3DE764881E95D24B328A17E64559C produced=2026-12-15T09:22:27Z by=verify-rawkey-read.ps1
+DIGEST Program count=7 keyfnv=dfd6f4364d2c9679 bodyfnv=7945f7cfa9a4b438
+DIGEST DataTypeManager count=10 keyfnv=98a4204ebd0746b7 bodyfnv=d9713395c212fdcb
+DIGEST Property Table count=24 keyfnv=fa7f0bc0fdc8d506 bodyfnv=37566088b9f5563c

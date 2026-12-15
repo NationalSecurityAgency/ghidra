@@ -8,8 +8,13 @@
 // keyfnv is FNV-1a 64 over every key field's bytes, in table order:
 //   * LongField -> the same 8 big-endian bytes TableDigest.java hashes, so this script is a
 //     superset oracle for long-key tables;
-//   * ByteField / StringField -> Field.getBinaryData() verbatim, which is what the Rust
-//     reader feeds to its hash for a raw-key table (native_reader.rs digest()).
+//   * ByteField -> Field.getBinaryData() verbatim, which is what the Rust
+//     reader feeds to its hash for a raw-key table (native_reader.rs digest());
+//   * StringField -> the record key's stored bytes, i.e. 4-byte big-endian UTF-8 length
+//     (-1 for null) + the bytes StringField.getBinaryData() returns. The Rust reader
+//     hashes the laid-out key bytes (native_reader.rs digest() over rows_raw), and
+//     StringField.write() puts that length prefix first (StringField.java:108-114).
+//     getBinaryData() alone drops it, so it would never match for the 0x04 tables.
 // bodyfnv is FNV-1a 64 over every record's column values: per column a 4-byte big-endian
 // length (-1 for "no value") followed by the value bytes, in schema order -- identical to
 // TableDigest.java, so both sides of the pair describe the same shape.
@@ -48,6 +53,22 @@ public class TableRawRowDigest extends GhidraScript {
 			(byte) (value >>> 24), (byte) (value >>> 16), (byte) (value >>> 8), (byte) value }, 4);
 	}
 
+	// The key as laid out in the record: StringField stores a 4-byte big-endian length
+	// (-1 for null) before its UTF-8 bytes, and that is what the Rust reader hashes for
+	// a 0x04 table. Every other key type hashes its getBinaryData() bytes untouched.
+	private static long fnvKey(long state, db.Field keyField) {
+		if (keyField instanceof db.StringField) {
+			byte[] bytes = keyField.getBinaryData();
+			state = fnvInt(state, bytes == null ? -1 : bytes.length);
+			if (bytes != null) {
+				state = fnv(state, bytes, bytes.length);
+			}
+			return state;
+		}
+		byte[] bytes = keyField.getBinaryData();
+		return bytes == null ? state : fnv(state, bytes, bytes.length);
+	}
+
 	@Override
 	public void run() throws Exception {
 		List<String> names = new ArrayList<>();
@@ -76,8 +97,7 @@ public class TableRawRowDigest extends GhidraScript {
 			RecordIterator it = table.iterator();
 			while (it.hasNext()) {
 				DBRecord rec = it.next();
-				byte[] key = rec.getKeyField().getBinaryData();
-				keyFnv = fnv(keyFnv, key, key.length);
+				keyFnv = fnvKey(keyFnv, rec.getKeyField());
 				for (int i = 0; i < columns; i++) {
 					byte[] value = rec.getBinaryData(i);
 					if (value == null) {
