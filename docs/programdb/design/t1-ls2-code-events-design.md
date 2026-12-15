@@ -1,6 +1,6 @@
 # LS-2 #17/#18 `CODE_*` 与批量禁事件单元设计（设计草案，未落地）
 
-> 状态：**E0/E1/E2 已落地**（证据见 `docs/programdb/evidence/rust-core/e0/CONTRACT.md`、`e1/CONTRACT.md`、`e2/CONTRACT.md`；ABI minor 3 与 DLL 重建见 `4d4007063a`）；**E3 待做**。本文只做设计，不改任何 Java/Rust 源码、测试、头文件、`.gbf`、产品开关默认值，不 commit，不写 `CONTRACT.md`。
+> 状态：**E0/E1/E2/E3 已落地**（证据见 `docs/programdb/evidence/rust-core/e0/CONTRACT.md`、`e1/CONTRACT.md`、`e2/CONTRACT.md`、`e3/CONTRACT.md`；ABI minor 3 与 DLL 重建见 `4d4007063a`）。本文只做设计，不改任何 Java/Rust 源码、测试、头文件、`.gbf`、产品开关默认值，不 commit，不写 `CONTRACT.md`。
 > 范围：LS-2 Listing 片 #17（六处 `CODE_*` 发点）与 #18（`setEventsEnabled(false/true)` 批量禁事件）。
 > 日期：2026-12-15（Asia/Tokyo）。工作树基线：`c0f4f17a8a` 之后。所有 `file:line` 以本仓库当前工作树为准，实施时须重新核实，但不得改变本文确定的落点语义。
 > 依据：DA174-Q1（`docs/programdb/decision-log-da120-152-slices.md:1762`）、DA175（队列不丢事件）、DA180（`docs/programdb/decision-log-da153-slices.md:164-191`；索引 `docs/programdb/decision-log.md:170`）、契约 §10.2 订正（`docs/programdb/rust-core-boundary-contract.md:380-390`）、目标规格 O6/§9.2（`docs/programdb/design/t1-target-spec.md:263,348`）。
