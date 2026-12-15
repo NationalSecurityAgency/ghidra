@@ -40,9 +40,9 @@
 
 ## 偏差与未决
 
-- **ABI minor 未 bump**：`GN_ABI_VERSION` 仍 `0x0001_0002`（`native/ghidra-native/src/lib.rs:43` 未动），
-  Java `NativeMemoryView.EXPECTED_MINOR` 仍 2；按 DA182 在 E0/E1 收口时由 lead 统一 bump 到 `0x0001_0003` 并重建复制 DLL。
-  E1 未跑 Java 测试（E0 子代理当时正在用现有 Java 测试，DLL 不可换），也未复制 DLL 到 `Ghidra/Framework/DB/build/os/win_x86_64/`。
+- **ABI minor**：已在 E0/E1 收口时由 lead 于 `4d4007063a` bump 到 `0x0001_0003`（`GN_ABI_VERSION` 与 Java
+  `NativeMemoryView.EXPECTED_MINOR=3` 同步，DLL 重建并复制到 `Ghidra/Framework/DB/build/os/win_x86_64/`），
+  本条为当时状态记录。
 - **地址非法判据**：编码空间为 `0..=i64::MAX`（位 63 永不复用），因此「编码越界」等价于「负值且非 `GN_EVENT_NO_KEY`」，
   没有额外的 space/offset 分字段校验（与 LS-1 解码函数口径一致）。
 - 未做 E2 Java 壳接线（`NativeMemoryView` 绑定、`CodeManager` 六处、`ProgramDB` old-cu 侧通道、二选一开关），按设计另行派发。

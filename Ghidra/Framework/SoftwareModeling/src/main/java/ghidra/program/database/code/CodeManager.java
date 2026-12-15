@@ -626,8 +626,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 						}
 					}
 					set.addRange(block.getStartAddress(), maxAddr);
-					program.setChanged(ProgramEvent.CODE_ADDED, block.getStartAddress(), maxAddr,
-						null, null);
+					fireCodeEvent(NativeMemoryView.GN_EV_CODE_BLOCK_ADDED,
+						InstDBAdapter.INSTRUCTION_TABLE_NAME, NativeMemoryView.GN_EVENT_NO_KEY,
+						block.getStartAddress(), maxAddr, 0L, ProgramEvent.CODE_ADDED,
+						block.getStartAddress(), maxAddr, null, null);
 				}
 			}
 
@@ -680,7 +682,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			}
 
 			// fire event
-			program.setChanged(ProgramEvent.CODE_ADDED, address, endAddr, null, inst);
+			fireCodeEvent(NativeMemoryView.GN_EV_CODE_BLOCK_ADDED,
+				InstDBAdapter.INSTRUCTION_TABLE_NAME, addrMap.getKey(address, true), address,
+				endAddr, 0L, ProgramEvent.CODE_ADDED, address, endAddr, null, inst);
 
 			return inst;
 		}
@@ -1968,7 +1972,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			baseDt = data.getBaseDataType();
 
 			// fire event
-			program.setChanged(ProgramEvent.CODE_ADDED, addr, endAddr, null, data);
+			fireCodeEvent(NativeMemoryView.GN_EV_CODE_BLOCK_ADDED,
+				DataDBAdapter.DATA_TABLE_NAME, record.getKey(), addr, endAddr, 0L,
+				ProgramEvent.CODE_ADDED, addr, endAddr, null, data);
 
 			addDataReferences(data, new ArrayList<Address>());
 
@@ -2124,7 +2130,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				boolean commentRemoved = commentAdapter.deleteRecords(start, end);
 				if (commentRemoved) {
 					// fire event
-					program.setChanged(ProgramEvent.CODE_REMOVED, start, end, null, null);
+					fireCodeEvent(NativeMemoryView.GN_EV_CODE_RANGE_REMOVED,
+						CommentsDBAdapter.COMMENTS_TABLE_NAME,
+						NativeMemoryView.GN_EVENT_NO_KEY, start, end, 2L,
+						ProgramEvent.CODE_REMOVED, start, end, null, null);
 				}
 			}
 			catch (IOException e) {
@@ -2236,7 +2245,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				}
 			}
 
-			program.setChanged(ProgramEvent.CODE_REMOVED, start, end, cu, null);
+			fireCodeEvent(NativeMemoryView.GN_EV_CODE_RANGE_REMOVED,
+				InstDBAdapter.INSTRUCTION_TABLE_NAME, NativeMemoryView.GN_EVENT_NO_KEY, start,
+				end, 1L, ProgramEvent.CODE_REMOVED, start, end, cu, null);
 		}
 	}
 
@@ -3431,7 +3442,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 					rec.setLongValue(DataDBAdapter.DATA_TYPE_ID_COL, replacementId);
 					dataAdapter.putRecord(rec);
 					Address addr = addrMap.decodeAddress(rec.getKey());
-					program.setChanged(ProgramEvent.CODE_REPLACED, addr, addr, null, null);
+					fireCodeEvent(NativeMemoryView.GN_EV_CODE_ROW_REPLACED,
+						DataDBAdapter.DATA_TABLE_NAME, rec.getKey(), addr, addr, 0L,
+						ProgramEvent.CODE_REPLACED, addr, addr, null, null);
 				}
 			}
 			cache.invalidate();
@@ -3440,6 +3453,63 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			cache.invalidate();
 			dbError(e);
 		}
+	}
+
+	/**
+	 * E2 (#17/#18, DA180/DA182): submit one operation-level code fact to the kernel
+	 * event face and deliver it in the same write lock, or fall back to the Java
+	 * {@code setChanged} path when the native route is unavailable or unrepresentable.
+	 * The caller has already done the write and cache work; start/end are the values
+	 * the shell computed for the product event, never reverse-computed from the packed
+	 * addresses.
+	 */
+	private void fireCodeEvent(int kind, String tableName, long key, Address addr1,
+			Address addr2, long flags, ProgramEvent event, Address start, Address end,
+			Object oldValue, Object newValue) {
+		if (program.isNativeCodeEventsEnabled()) {
+			long tableNum = codeTableNum(tableName);
+			long packed1 = packEventAddress(addr1);
+			long packed2 = packEventAddress(addr2);
+			if (tableNum >= 0 && packed1 != UNPACKABLE_ADDRESS &&
+				packed2 != UNPACKABLE_ADDRESS) {
+				program.pushCodeEventValue(oldValue, newValue);
+				long seq =
+					program.commitCodeFact(kind, tableNum, key, packed1, packed2, flags);
+				if (seq >= 0) {
+					program.dispatchCodeEventNow(seq, event, start, end);
+					return;
+				}
+				program.discardCodeEventValue();
+			}
+		}
+		program.setChanged(event, start, end, oldValue, newValue);
+	}
+
+	/** Sentinel for an address that cannot be encoded as a 48-bit LS-1 packed address. */
+	private static final long UNPACKABLE_ADDRESS = Long.MIN_VALUE;
+
+	private long codeTableNum(String tableName) {
+		Table table = dbHandle.getTable(tableName);
+		return table == null ? -1 : NativeMemoryView.tableNumber(table);
+	}
+
+	/**
+	 * Pack an address the way the kernel's event detail expects
+	 * ({@code (spaceId << 48) | offset}); an address that does not fit answers the
+	 * sentinel, so the caller falls back to the Java path instead of silently sending
+	 * a no-address event (DA180 §3).
+	 */
+	private static long packEventAddress(Address addr) {
+		if (addr == null) {
+			return UNPACKABLE_ADDRESS;
+		}
+		long spaceId = addr.getAddressSpace().getSpaceID();
+		long offset = addr.getOffset();
+		if (spaceId < 0 || spaceId > 0xFFFF || offset < 0 ||
+			offset > 0x0000_FFFF_FFFF_FFFFL) {
+			return UNPACKABLE_ADDRESS;
+		}
+		return (spaceId << 48) | offset;
 	}
 
 	/**

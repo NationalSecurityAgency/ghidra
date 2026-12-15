@@ -388,6 +388,21 @@ public final class NativeMemoryView {
 	public static final int GN_EV_MEM_BLOCKS_JOINED = 16;
 	public static final int GN_EV_MEM_BYTES_CHANGED = 17;
 
+	/** Code-change fact kinds owned by the kernel (#17/#18, DA180; header :2480). */
+	public static final int GN_EV_CODE_BLOCK_ADDED = 18;
+	public static final int GN_EV_CODE_RANGE_REMOVED = 19;
+	public static final int GN_EV_CODE_ROW_REPLACED = 20;
+
+	/** {@code gn_code_event_detail} (header :2469-2476): 48 bytes, 8-byte aligned. */
+	static final int CODE_DETAIL_BYTES = 48;
+	static final int CODE_DETAIL_ALIGN = 8;
+	static final int CODE_DETAIL_SEQ_OFFSET = 0;
+	static final int CODE_DETAIL_ADDR1_OFFSET = 8;
+	static final int CODE_DETAIL_ADDR2_OFFSET = 16;
+	static final int CODE_DETAIL_TABLE_NUM_OFFSET = 24;
+	static final int CODE_DETAIL_ROW_KEY_OFFSET = 32;
+	static final int CODE_DETAIL_FLAGS_OFFSET = 40;
+
 	/** One queued event as read from {@code gn_event_poll}. */
 	public record EventRecord(long seq, int type, int len, long tableNum, long key,
 			long txn, int depth, int visible) {}
@@ -426,6 +441,14 @@ public final class NativeMemoryView {
 	 */
 	public record EventDetail(long seq, long addr1, long addr2, long blockIdOld,
 			long blockIdNew) {}
+
+	/**
+	 * Full parameters of one code event (kind 18/19/20) as read from
+	 * {@code gn_code_event_detail}. Addresses stay packed; use
+	 * {@link #decodeEventAddress(long)} to split them.
+	 */
+	public record CodeEventDetail(long seq, long addr1, long addr2, long tableNum,
+			long rowKey, long flags) {}
 
 	private static volatile NativeMemoryView instance;
 	private static volatile boolean loadAttempted;
@@ -470,6 +493,10 @@ public final class NativeMemoryView {
 	private final MethodHandle eventsEnabled;
 	private final MethodHandle eventSuppressedCount;
 	private final MethodHandle memEventDetailH;
+	private final MethodHandle codeCommitBlockAddedH;
+	private final MethodHandle codeCommitRangeRemovedH;
+	private final MethodHandle codeCommitRowReplacedH;
+	private final MethodHandle codeEventDetailH;
 
 	private final MethodHandle lastErrorH;
 	private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
@@ -600,6 +627,21 @@ public final class NativeMemoryView {
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.ADDRESS));
 		this.memEventDetailH = NativeDll.bind(symbols, "gn_mem_event_detail",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.codeCommitBlockAddedH = NativeDll.bind(symbols, "gn_code_commit_block_added",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.codeCommitRangeRemovedH = NativeDll.bind(symbols, "gn_code_commit_range_removed",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.codeCommitRowReplacedH = NativeDll.bind(symbols, "gn_code_commit_row_replaced",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.codeEventDetailH = NativeDll.bind(symbols, "gn_code_event_detail",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
 
@@ -1821,6 +1863,140 @@ public final class NativeMemoryView {
 			outErr[0] = GN_MEM_INTERNAL;
 			return null;
 		}
+	}
+
+	/* ==================== LS-2 E1 (DA182): code-change facts ==================== */
+
+	/**
+	 * Commit one operation-level code fact (kind 18) to the kernel event queue. The
+	 * kernel only records the fact and appends one event; it never writes a table.
+	 * @param manager native manager handle
+	 * @param tableNum table number of the table the fact relates to
+	 * @param key record key, or {@link #GN_EVENT_NO_KEY}
+	 * @param addr1 packed start address
+	 * @param addr2 packed end address
+	 * @param flags GnCodeEventDetail flags
+	 * @param outErr single-element array receiving the kernel/out error code
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	public int commitCodeBlockAdded(long manager, long tableNum, long key, long addr1,
+			long addr2, long flags, int[] outErr) {
+		return commitCodeFact(codeCommitBlockAddedH, "gn_code_commit_block_added", manager,
+			tableNum, key, addr1, addr2, flags, outErr);
+	}
+
+	/**
+	 * Commit one operation-level code fact (kind 19) to the kernel event queue.
+	 * @param manager native manager handle
+	 * @param tableNum table number of the table the fact relates to
+	 * @param key record key, or {@link #GN_EVENT_NO_KEY}
+	 * @param addr1 packed start address
+	 * @param addr2 packed end address
+	 * @param flags GnCodeEventDetail flags
+	 * @param outErr single-element array receiving the kernel/out error code
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	public int commitCodeRangeRemoved(long manager, long tableNum, long key, long addr1,
+			long addr2, long flags, int[] outErr) {
+		return commitCodeFact(codeCommitRangeRemovedH, "gn_code_commit_range_removed", manager,
+			tableNum, key, addr1, addr2, flags, outErr);
+	}
+
+	/**
+	 * Commit one operation-level code fact (kind 20) to the kernel event queue.
+	 * @param manager native manager handle
+	 * @param tableNum table number of the table the fact relates to
+	 * @param key record key, or {@link #GN_EVENT_NO_KEY}
+	 * @param addr1 packed start address
+	 * @param addr2 packed end address
+	 * @param flags GnCodeEventDetail flags
+	 * @param outErr single-element array receiving the kernel/out error code
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	public int commitCodeRowReplaced(long manager, long tableNum, long key, long addr1,
+			long addr2, long flags, int[] outErr) {
+		return commitCodeFact(codeCommitRowReplacedH, "gn_code_commit_row_replaced", manager,
+			tableNum, key, addr1, addr2, flags, outErr);
+	}
+
+	private int commitCodeFact(MethodHandle handle, String symbol, long manager, long tableNum,
+			long key, long addr1, long addr2, long flags, int[] outErr) {
+		if (outErr == null || outErr.length == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment errPtr = arena.allocate(ValueLayout.JAVA_INT);
+			int status = (int) handle.invokeExact(manager, tableNum, key, addr1, addr2, flags,
+				errPtr);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				outErr[0] = status;
+				return status;
+			}
+			outErr[0] = errPtr.get(ValueLayout.JAVA_INT, 0);
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, symbol + " failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			outErr[0] = GN_MEM_INTERNAL;
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Read the full parameters of the code event with sequence {@code seq}. A seq with
+	 * no detail returns {@code null} and reports {@link #GN_E_NO_SUCH_ELEMENT}.
+	 * @param manager native manager handle
+	 * @param seq the {@code gn_event.seq} to look up
+	 * @param outErr single-element array receiving the return code
+	 * @return the detail, or null when this seq has no code detail
+	 */
+	public CodeEventDetail codeEventDetail(long manager, long seq, int[] outErr) {
+		if (outErr == null || outErr.length == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return null;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment detail = arena.allocate(CODE_DETAIL_BYTES, CODE_DETAIL_ALIGN);
+			int status = (int) codeEventDetailH.invokeExact(manager, seq, detail);
+			outErr[0] = status;
+			if (status == GN_E_NO_SUCH_ELEMENT) {
+				failFromKernel(status);
+				return null;
+			}
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			succeed();
+			return new CodeEventDetail(
+				detail.get(ValueLayout.JAVA_LONG, CODE_DETAIL_SEQ_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, CODE_DETAIL_ADDR1_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, CODE_DETAIL_ADDR2_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, CODE_DETAIL_TABLE_NUM_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, CODE_DETAIL_ROW_KEY_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, CODE_DETAIL_FLAGS_OFFSET));
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_code_event_detail failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			outErr[0] = GN_MEM_INTERNAL;
+			return null;
+		}
+	}
+
+	/**
+	 * Package-private table number, bridged here because the code manager lives in
+	 * another package. The returned number is the persisted table number used by
+	 * code-event facts.
+	 * @param table table to number
+	 * @return the table number, or -1 when {@code table} is null
+	 */
+	public static long tableNumber(Table table) {
+		return table == null ? -1 : table.getTableNum();
 	}
 
 	/* ==================== U1 (A02) V3 row codec ==================== */

@@ -15,6 +15,7 @@
  */
 package ghidra.program.database;
 
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ import ghidra.framework.model.DomainObjectEvent;
 import ghidra.program.database.mem.MemoryMapDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.mem.MemoryBlock;
+import ghidra.program.util.ProgramEvent;
 
 /**
  * E0 (§5/§6, DA182 O-A): the single consumer of the native kernel event queue for one
@@ -331,6 +333,84 @@ class NativeEventDispatcher {
 		}
 		memory.fireBlocksJoinedFromNative(merged, oldStart);
 		return true;
+	}
+
+	/** One committed code fact located in the queue: the polled record and its detail. */
+	record LocatedCodeEvent(NativeMemoryView.EventRecord event,
+			NativeMemoryView.CodeEventDetail detail) {}
+
+	private final ThreadLocal<ArrayDeque<LocatedCodeEvent>> locatedCodeEvents =
+		ThreadLocal.withInitial(ArrayDeque::new);
+
+	/**
+	 * E2 (§7.2): locate the code event just committed by {@code ProgramDB.commitCodeFact}.
+	 * The kernel export does not return the sequence (DA182 O-B), so single events are
+	 * taken in production order until the one matching kind+table+key is found; earlier
+	 * events are routed through the normal path. The matched record and its
+	 * {@code gn_code_event_detail} are pushed for
+	 * {@link #dispatchCodeEventNow(long, ProgramEvent, Address, Address)} in the same
+	 * lock and thread.
+	 * @return the event sequence, or {@link ProgramDB#SEQUENCE_UNAVAILABLE} when the
+	 *         event cannot be located (never silently dropped: the caller falls back to
+	 *         the Java path only before any fact was recorded)
+	 */
+	long locateCommittedCodeEvent(MemoryMapDB memory, NativeMemoryView view, long manager,
+			int kind, long tableNum, long key) {
+		for (int i = 0; i < EVENT_POLL_CAP * 8; i++) {
+			List<NativeMemoryView.EventRecord> batch = view.pollEvents(manager, 1, false);
+			if (batch == null || batch.isEmpty()) {
+				return ProgramDB.SEQUENCE_UNAVAILABLE;
+			}
+			NativeMemoryView.EventRecord event = batch.get(0);
+			if (event.type() != kind || event.tableNum() != tableNum || event.key() != key) {
+				route(memory, view, manager, event);
+				continue;
+			}
+			NativeMemoryView.CodeEventDetail detail =
+				view.codeEventDetail(manager, event.seq(), new int[1]);
+			if (detail == null) {
+				return ProgramDB.SEQUENCE_UNAVAILABLE;
+			}
+			locatedCodeEvents.get().push(new LocatedCodeEvent(event, detail));
+			return event.seq();
+		}
+		return ProgramDB.SEQUENCE_UNAVAILABLE;
+	}
+
+	/**
+	 * E2 (§4.2/§7.3): deliver the located code event in the same write lock as the
+	 * commit. The side-channel value must be present and match the event: an empty or
+	 * mismatched stack, or a kind/event mismatch, parks the call with an exception
+	 * rather than degrading to a null oldValue. An invisible event is consumed without
+	 * product delivery and counted suppressed.
+	 * @param seq sequence returned by {@code ProgramDB.commitCodeFact}
+	 * @param event product event to fire when visible
+	 * @param start event start address
+	 * @param end event end address
+	 */
+	void dispatchCodeEventNow(long seq, ProgramEvent event, Address start, Address end) {
+		LocatedCodeEvent located = locatedCodeEvents.get().poll();
+		ProgramDB.CodeEventValue value = program.pollCodeEventValue();
+		if (located == null || value == null || located.event().seq() != seq) {
+			locatedCodeEvents.get().clear();
+			throw new IllegalStateException(
+				"native code event side channel mismatch for seq " + seq);
+		}
+		int expectedKind = switch (event) {
+			case CODE_ADDED -> NativeMemoryView.GN_EV_CODE_BLOCK_ADDED;
+			case CODE_REMOVED -> NativeMemoryView.GN_EV_CODE_RANGE_REMOVED;
+			case CODE_REPLACED -> NativeMemoryView.GN_EV_CODE_ROW_REPLACED;
+			default -> -1;
+		};
+		if (located.event().type() != expectedKind) {
+			throw new IllegalStateException("native code event kind " + located.event().type() +
+				" does not match " + event);
+		}
+		if (located.event().visible() == 0) {
+			suppressedCount.incrementAndGet();
+			return;
+		}
+		program.setChanged(event, start, end, value.oldValue(), value.newValue());
 	}
 
 	/**

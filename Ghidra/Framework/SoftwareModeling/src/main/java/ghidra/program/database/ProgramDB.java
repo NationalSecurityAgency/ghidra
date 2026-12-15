@@ -670,6 +670,119 @@ public class ProgramDB extends DomainObjectAdapterDB implements Program, ChangeM
 		return getNativeEventDispatcher().dispatchOneForTests(event, detail);
 	}
 
+	/** E2 gate property (#17/#18, DA182); unset follows the nativeMem gate. */
+	public static final String NATIVE_CODE_EVENTS_PROPERTY = "ghidra.db.nativeCodeEvents.enabled";
+
+	/** Returned by {@link #commitCodeFact} when the native route is unavailable. */
+	public static final long SEQUENCE_UNAVAILABLE = Long.MIN_VALUE;
+
+	/** Old/new references carried beside one committed code event (§7.2 side channel). */
+	record CodeEventValue(Object oldValue, Object newValue) {}
+
+	private final ThreadLocal<ArrayDeque<CodeEventValue>> pendingCodeValues =
+		ThreadLocal.withInitial(ArrayDeque::new);
+
+	/**
+	 * Whether code-change facts should take the kernel event route. The
+	 * {@code ghidra.db.nativeCodeEvents.enabled} property overrides the decision; when
+	 * it is unset the native memory gate decides (DA182: one switch, default off).
+	 * @return true when the native code-event route is enabled
+	 */
+	public boolean isNativeCodeEventsEnabled() {
+		String value = System.getProperty(NATIVE_CODE_EVENTS_PROPERTY);
+		if (value == null) {
+			MemoryMapDB memory = getMemory();
+			return memory != null && memory.isNativeMemEnabled();
+		}
+		return Boolean.parseBoolean(value.trim());
+	}
+
+	/**
+	 * Carry the old/new references of one code event across the commit/dispatch pair.
+	 * Called by {@code CodeManager} in the same write lock, before the fact is
+	 * committed, and popped by the dispatcher in that same lock.
+	 * @param oldValue previous code unit (may be null)
+	 * @param newValue new code unit (may be null)
+	 */
+	public void pushCodeEventValue(Object oldValue, Object newValue) {
+		pendingCodeValues.get().push(new CodeEventValue(oldValue, newValue));
+	}
+
+	/** Drop the most recently pushed value after a failed commit (Java path follows). */
+	public void discardCodeEventValue() {
+		pendingCodeValues.get().poll();
+	}
+
+	CodeEventValue pollCodeEventValue() {
+		return pendingCodeValues.get().poll();
+	}
+
+	/**
+	 * Commit one code-change fact (kind 18/19/20) to the kernel event queue. The
+	 * caller must hold the program write lock and, when this returns a non-negative
+	 * sequence, must call {@link #dispatchCodeEventNow} in that same lock. A negative
+	 * answer means the Java {@code setChanged} path must be taken instead.
+	 * @param kind {@code GN_EV_CODE_BLOCK_ADDED}, {@code GN_EV_CODE_RANGE_REMOVED} or
+	 *   {@code GN_EV_CODE_ROW_REPLACED}
+	 * @param tableNum table number of the table the fact relates to
+	 * @param key record key, or {@code NativeMemoryView.GN_EVENT_NO_KEY}
+	 * @param addr1 packed start address
+	 * @param addr2 packed end address
+	 * @param flags detail flags
+	 * @return the kernel event sequence (>= 0), or a negative status
+	 */
+	public long commitCodeFact(int kind, long tableNum, long key, long addr1, long addr2,
+			long flags) {
+		if (!isNativeCodeEventsEnabled()) {
+			return SEQUENCE_UNAVAILABLE;
+		}
+		getLock().expectWriteLock();
+		MemoryMapDB memory = getMemory();
+		if (memory == null || !memory.isNativeMemEnabled()) {
+			return SEQUENCE_UNAVAILABLE;
+		}
+		long manager = memory.getNativeBufferMgrHandle();
+		db.NativeMemoryView view = memory.getNativeViewHandle();
+		if (manager == 0 || view == null) {
+			return SEQUENCE_UNAVAILABLE;
+		}
+		int[] outErr = new int[1];
+		int status;
+		switch (kind) {
+			case db.NativeMemoryView.GN_EV_CODE_BLOCK_ADDED:
+				status = view.commitCodeBlockAdded(manager, tableNum, key, addr1, addr2,
+					flags, outErr);
+				break;
+			case db.NativeMemoryView.GN_EV_CODE_RANGE_REMOVED:
+				status = view.commitCodeRangeRemoved(manager, tableNum, key, addr1, addr2,
+					flags, outErr);
+				break;
+			case db.NativeMemoryView.GN_EV_CODE_ROW_REPLACED:
+				status = view.commitCodeRowReplaced(manager, tableNum, key, addr1, addr2,
+					flags, outErr);
+				break;
+			default:
+				return SEQUENCE_UNAVAILABLE;
+		}
+		if (status != 0) {
+			return status;
+		}
+		return getNativeEventDispatcher().locateCommittedCodeEvent(memory, view, manager,
+			kind, tableNum, key);
+	}
+
+	/**
+	 * Deliver the code event just committed by {@link #commitCodeFact} in this same
+	 * write lock, paired with the value pushed before the commit.
+	 * @param seq sequence returned by {@link #commitCodeFact}
+	 * @param event product event to fire when the event is visible
+	 * @param start event start address
+	 * @param end event end address
+	 */
+	public void dispatchCodeEventNow(long seq, ProgramEvent event, Address start, Address end) {
+		getNativeEventDispatcher().dispatchCodeEventNow(seq, event, start, end);
+	}
+
 	@Override
 	public void setEventsEnabled(boolean enabled) {
 		// §6.2/DA182 O-A: no gate mirror. The Java-side transition is the sole
