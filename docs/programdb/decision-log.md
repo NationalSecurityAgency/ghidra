@@ -167,6 +167,8 @@
 | DA177 | T1 LS-1 实现批次技术裁定：ABI minor 2 与 `-14/-15` 一次性分配、U2 `flags` bit2=signed_space、end-based 溢出判定、U6 现在一步与 mapped=0 闸门（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 头文件尾部追加 U1/U2 区段；`check-l1-mem-mapped-zero.ps1` 新增；§11.10 与规格 §1.3 新增 A11/U6 债务行 |
 | DA178 | T1 LS-1 内存片实现批次收口：U0–U7 全部落地、组合复核通过、残余债务 D1–D7 登记（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 汇总 `evidence/rust-core/ls1/CONTRACT.md`；契约 §10.6 状态行、规格状态行、片设计 §11.10 债务行、STAGE-INDEX 追记同步 |
 | DA179 | LS-4 A13 写侧残余归属裁决：另立下沉单，排在 LS-2 之后（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | A13 保持阻塞判定不阻断 LS-2；下沉单规格/排期待立 |
+| DA180 | LS-2 #17/#18 事件路线：壳提交完成事实、内核拥有事件面；oldValue 壳侧同次调用保留（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不选全量编排下沉、不选 oldValue=null/重建对象；ABI/详情/统一派发待设计稿 |
+| DA181 | LS-2 #10 记录键账目两项裁决：`deleteAll` 新增清表重置导出回到 0；范围只收 native 白名单表（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不选「内核不回退/Java 也不重置」与「登记冲突暂不动」；非白名单表键分配归各自片；门禁重定义与用例待单元设计 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

@@ -160,3 +160,56 @@ owner 裁定（2026-12-15，选「另立下沉单，排在 LS-2 之后」）：L
 ### 五、不动的东西
 
 - 不改代码、不改 `.gbf` 布局、不翻开关默认、不新增 ABI；LS-4 A13 的阻塞状态不改写为已解。
+
+## DA180 LS-2 #17/#18 事件路线 owner 裁决：壳提交完成事实、内核拥有事件面；已删对象 oldValue 由壳侧同次调用保留（2026-12-15）
+
+### 一、裁决（owner，2026-12-15）
+
+1. **#17 `CODE_*` 产生路线**：选「**壳提交完成事实，内核拥有事件面**」——内核新增操作级导出（块聚合 `block_added`、区间删除 `range_removed`、逐行替换 `row_replaced` 三个事实提交），类型（18/19/20）、顺序、`visible` 快照、队列、详情归内核；Java 壳在六处既有调用点提交「哪块/哪段/哪行变了」（键 + 打包地址），不新增第二套编排。不选「全量编排下沉 Rust」，不绑定 #9/#10/#15。
+2. **#2239 `clearCodeUnits` 的 `CODE_REMOVED` oldValue**：选「**壳侧同次调用内保留旧对象引用**」——派发在同一写锁内同步完成，壳把删前 `CodeUnit` 引用带进 `ProgramChangeRecord`；不选 `oldValue=null` 偏离，不选「壳侧重构只读对象」。
+
+### 二、理由
+
+- 六处发点的操作级语义（块聚合、delay-slot `maxAddr` 修正、条件删除、区间预扩展、逐行替换）无法由行级 PUT/DELETE 事件还原（`CodeManager.java:629/683/1971/2127/2239/3423`）。
+- 路线一（壳提交事实）与 DA174「产生规则/类型/顺序/参数归 Rust、Java 只派发」相容的最低成本落法：事件面在 Rust，壳只传自己已经算好的地址键/范围；全量编排下沉会牵动 #9 地址键（DA123 留 Java）、#10 键分配、#15 cache。
+- oldValue 身份不可跨 FFI 传递；同一次写锁内同步派发时壳持有 `cu` 引用，`assertSame` 级对拍可实现，且不需要新增 Java 语义。
+
+### 三、技术裁量（lead，待单元设计稿确认）
+
+- 详情载体：两端打包地址（LS-1 同款 `(space<<48)|offset`）+ 主行 key 兜底；超限不得静默变无地址事件。
+- `RESTORED` 单侧派发与 `ProgramDB.setEventsEnabled` 双轨 gate 同步点。
+- 统一单 poll 消费者落点（现 `MemoryMapDB.dispatchNativeEvents` 已在消费并丢弃 1–8/10/11/14 型）：须在 #17 接入前统一，不得起第二个 poll 消费者。
+- 抑制期留队（DA175 不丢）的清理协议与边界。
+
+### 四、未决
+
+- 单元拆法（勘察建议 E1 内核事件面 / E2 壳接线与 gate 同步）与设计单立项待落。
+- #18 gate 同步、统一派发器是否先于 E1 先行，由 lead 按排期定。
+
+### 五、不动的东西
+
+- 不改既有 1–17 事件类型编号与 `gn_event` 48B / `GnMemEventDetail` 48B 布局；不改 `.gbf`；不翻开关默认；不把 `CodeUnit` 构造搬进内核。
+
+---
+
+## DA181 · LS-2 #10 记录键账目两项裁决（owner，2026-12-15）
+
+### 一、裁决
+
+1. **`deleteAll` 整表清空后的键高水位**：选「**新增清表重置导出，整表清空后高水位回到 0**」——与 Java `Table.deleteAll()` 口径一致（`db/Table.java:778,1636`：`maximumKey = Long.MIN_VALUE`，下次 `getKey()` 返 0）；只对「整表清空」这样一次显式操作重置，不违反「删除单行不回退」不变量（`db/Table.java:1484-1566`）。选它而不是「内核不回退、Java 也不重置」或「登记冲突暂不动」。
+2. **#10 收口范围**：选「**只收 native 白名单表**」——白名单 = `DBRecordCodec.isSupported(schema)` 的长键表且排除 master schema（`Ghidra/Framework/DB/src/main/java/db/NativeTableStorage.java:573-578`）；非白名单表（非长键表 / 索引表 / 主表）的记录键分配归各自片（LS-4 / LS-5c 等），在本片证据里登记「范围外」，不阻断 #10。
+
+### 二、理由
+
+- 现行 native `deleteAll`（`db/Table.java:1625-1637`）只把 Java 镜像 `maximumKey` 写成 `Long.MIN_VALUE`，内核 `Engine.max_key` 只有 `max_key_dirty` 标记（`native/ghidra-native/src/db/btree/engine.rs:3060-3077`，仅 undo/redo 路径置脏）才重读 master col7；整表清空后内核缓存仍是旧高水位，两条路径账目分叉。新增内核重置导出让「整表清空 + 高水位归 MIN + master col7 持久化」三步在同一处原子完成。
+- #10 的账面义务对象是 LS-2 三张长键表（Listing/Instructions/Data 等都在 native 白名单内）；把非白名单表拉进来会牵出表级 create/delete ABI 与 LS-4/LS-5c 的键形态问题，超出 #10 范围。
+
+### 三、技术裁量（lead，待单元设计稿落定）
+
+- 新导出形态：append-only 增加 `gn_table_clear_keys(table)`（候选名，最终名由设计稿定），语义 = 把该表 `max_key` 置 `i64::MIN` 并在已绑定 master 时把 master col7 写为 MIN（走普通长键写路径，进同一 Bmgr 事务 / journal）；未绑定表只清引擎缓存。错误码沿用既有，不 bump `GN_ABI_VERSION`。
+- Java 接线：`Table.deleteNativeAll`（`db/Table.java:1625-1637`）在内核导出接入后走该导出，不再只改 Java 镜像；`Table.getKey()` native 分支继续只调 `storage.allocKey()`。
+- 门禁重定义：`docs/programdb/tools/verify-code-m1.ps1:217-234` 的 `rowcodec-key-allocation-single` 判据已过期（现判据查 `gn_code_*key*` 零命中 + `Table.getKey()` 内含 `getMaxKey()`），重定义为：native 分支必须调 `allocKey()`、`maximum+1` 只允许在 `storage == null` 分支、master col7 持久化点唯一（`engine.rs:3087-3097`）、并加变异红测。
+- 测试补齐：undo/redo 键复用用例（现只有 abort：`native/ghidra-native/src/tests/key_reuse_ffi.rs`）、`deleteAll` 后 `getKey()==0` 且跨 reload 保持、put 与 col7 在异常路径下的账目一致性用例、`i64::MAX` 回绕用例（`Table.java:911`）。
+- 本单元不动：是否切 `getMaxKey()`（保持 U0 裁定 D1 不切）、`alloc_key` 仍是 peek 不预留、多 handle/多线程协调（另立）、双事件源（`alloc_key` 发 `GN_EV_GET_KEY` + Java `TraceSink.event`）留待 #17 统一派发时处理。
+
+

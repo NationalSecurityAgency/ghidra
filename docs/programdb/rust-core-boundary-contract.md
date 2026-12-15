@@ -379,7 +379,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 3. 表内迭代顺序：按记录键序，不得依赖 `CodeUnitCache` 的加载顺序。
 4. 变更回报三件（added / removed / replaced）：`CodeManager` 现有 6 处 `ProgramEvent.CODE_*`
    发点（`CodeManager.java`：`CODE_ADDED` ×3、`CODE_REMOVED` ×2、`CODE_REPLACED` ×1）
-   仍由 Java 发，内核只回报「哪一行变了」。
+   仍由 Java 发，内核只回报「哪一行变了」（**2026-12-15 订正**：按 §10 共同不变量 2 的 2026-12-14 DA174 订正，事件的产生规则、类型、顺序与参数归 Rust、Java 侧只做派发；本句为 2026-12-09 旧口径，现行语义以 DA174 为准。§10.2 不变量 1「不持有/不构造/不缓存 CodeUnit」仍成立：详情只带键/打包地址，对象由 Java 壳构造。）。
 
 **不变量（内核不得越界）**
 
@@ -432,7 +432,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 4. 开关：`-Dghidra.db.nativeCodeRowCodec.enabled`（2026-12-13 DA158 翻默认后默认开）。关闭时 `rowCodec == null`，
    五表全部回 `DBRecordCodec`，字节不变。
 5. 键分配**不属内核义务**：`Table.getKey() = TableRecord.maxKey + 1`，`putNativeRecord` 维护同一笔账；
-   内核不得引出第二个分配器（门禁 `rowcodec-key-allocation-single`）。
+   内核不得引出第二个分配器（门禁 `rowcodec-key-allocation-single`）。（**2026-12-15 订正**：G1/U0 已落地，记录键分配归内核 `gn_table_alloc_key`/`gn_table_key_state`/`gn_table_bind_master`，高水位来自 master 行 col7；Java `Table.getKey()` 只是壳侧调用与镜像；本句为 2026-12-09 旧口径。）
 
 **仍待内核交付（不属已落地条款）**
 
@@ -463,7 +463,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
    （`DataTypeManagerDB.java:3337-3340`，种类常量 `:85-94`：BUILT_IN=0、COMPOSITE=1、COMPONENT=2、
    ARRAY=3、POINTER=4、TYPEDEF=5、FUNCTION_DEF=6、PARAMETER=7、ENUM=8、BITFIELD=9）、
    解码 `getTableID :2597-2598`（`>> 56`）、记录键分配仍归 `Table.getKey()`（`db/Table.java:862-869`，
-   maxKey+1、空表返 0、删除不回收）——**内核不得引第二个分配器**（与 §10.2.1 第 5 条同口径）。
+   maxKey+1、空表返 0、删除不回收）——**内核不得引第二个分配器**（与 §10.2.1 第 5 条同口径）。（**2026-12-15 订正**：记录键分配已归内核（G1/U0，见 §10.2.1 第 5 条订正注），Java `Table.getKey()` 为壳侧入口；本句为 2026-12-09 旧口径。）
    哨兵语义（`DataTypeManager.java:52,57,62`：DEFAULT=0、NULL=-1、BAD=-2）与 `getDataType(long)` 解析分发
    （`DataTypeManagerDB.java:2038-2055`）由内核保证原值往返；`Built-in datatypes` 表行本身归 b 子片，
    BUILT_IN 种类参与合成/解码在本片钉死。
