@@ -92,6 +92,9 @@ function Compute-Gdb-Remote-Args {
 	Add-Gdb-Connect-And-Sync -ArgList ([ref]$arglist) -Address $RmiAddress
 	$arglist+=("-ex", "`"ghidra trace sync-synth-stopped`"")
 	Add-Gdb-Tail-Args -ArgList ([ref]$arglist)
+	if ("$Env:OPT_START_CMD" -ne "") {
+		$arglist+=("-ex", "`"$Env:OPT_START_CMD`"")
+	}
 
 	return $arglist
 }
