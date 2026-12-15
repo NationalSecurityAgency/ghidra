@@ -3,6 +3,8 @@
 依据：`docs/programdb/design/t1-ls1-memory-spec.md`（DA176 已采纳）、`docs/programdb/rust-core-boundary-contract.md` §10.6、单元证据 `docs/programdb/evidence/rust-core/u0..u7/CONTRACT.md`。
 日期：2026-12-15（Asia/Tokyo）。状态：**实现批次收口（DA178）**——U0–U7 八个单元已落地，各单元证据在 `u0`–`u7`；本记录只做汇总与残余登记，不改代码、不改开关默认、不改 `.gbf` 布局。
 
+> **订正（2026-12-16，DA185）**：① **D1 壳接线已闭环**（2026-12-15，单元 0–8 全绿并提交，证据 `D1-shell-wiring/CONTRACT.md`），§4 D1 的「未接线」为当时事实、现已过期；② **A18 已裁未做**，补登记为 **D8**（DA176 终态裁定不变）；③ D4/D5/D7 随 D1 批次部分闭环。本文 DA178 正文与历史数字（633/829/293、ABI `0x0001_0002`）保留不回改；2026-12-16 复核读数见 §4.1（日志 `recheck-20261216/`）。
+
 ## 1. 结论
 
 - 9 条发行阻塞（A02/A03/A06/A09/A11/A12/A13/A14/A15）→ 8 个单元（U0–U7）**全部落地**：U0（A13 壳侧尾巴）、U1（A02 块表行与列义）、U2（A03 地址→块解析）、U3（A06 跨块读取循环）、U4（A12 块结构操作）、U5（A09 FileBytes 分层写）、U6（A11 mapped 子块「现在」一步）、U7（A14/A15 事件与字节变更）。
@@ -40,15 +42,39 @@
 | 7 | 证据落盘 `CONTRACT.md` | 满足 | `u0`–`u7` 各一份 + 本汇总 `ls1/CONTRACT.md`。 |
 | 8 | 终态归属登记 | 满足 | A17/A18/A19 已按 DA176 填入规格 §1.3 与 `t1-target-spec.md` §9.2。 |
 
-## 4. 残余缺口 / 债务（不阻塞本次收口；登记于 DA178 与 `l2-slice-memory-design.md` §11.10）
+## 4. 残余缺口 / 债务（不阻塞本次收口；登记于 DA178 与 `l2-slice-memory-design.md` §11.10；D8 与 D1/D4/D5/D7 订正由 DA185 追加）
 
 - **D1 壳接线**：U1–U5、U7 的 Rust ABI 已落地，但 Java 产品壳（`NativeMemoryView`/`MemoryMapDB`/`MemoryBlockDB` 等）未接线调用（U3 的 `gn_mem_get_bytes_at`、U5 的 file-bytes 链记录推送、U7 的事件 poll/派发等仍无调用方）；当前只在测试树/Rust FFI 可达。`A13`（U0）与 `A11`（U6 现在一步）已接。
+  - **已闭环（2026-12-15，DA185 回填）**：D1 壳接线批次单元 0–8 全部落地并提交——`4d33ec76d3`（0/1/2/7：ABI minor 前置、绑定骨架、U1 行编解码、U7 事件详情）、`4cd0d66eb0`（3：U2 地址索引）、`97e2db18c1`（4：U3 跨块读）、`a0e17d83d4`（5：U4 结构操作）、`79459f56b1`（6：U5 链记录）、`92efb935a1`（8：U7 事件派发）。证据与落点/偏差见 `D1-shell-wiring/CONTRACT.md` §1/§2 与 `D1-shell-wiring/logs/unit*-green.log`。上句保留为 DA178 当时事实。
 - **D2 U4 ByteMapped 1:1 split**：`gn_mem_struct_plan` 对 ByteMapped 1:1 split 返回 `-2`（需要 overlay 链编码），为 U4 唯一真实功能缺口（`u4/CONTRACT.md` §6.1）。
 - **D3 A11 终态**：T1 收口前的 mapped 语义下沉（`ByteMappingScheme`/地址重入/bit-mapped 逐位路径 + `-20..-23` 错误码 + `gn_mem_mapped_*` ABI）未开始（DA177）。
 - **D4 文件字节级 O1/O2 与无 JVM 真库证据**：U1–U5 没有全库 `.gbf`/`.prp` 逐字节对拍；U5 R5/R6 的 Java 差分与 R8 `dbdump --verify` 未产出；U4/U7 的壳级事件/镜像对拍未产出。各单元已有内核级 golden/行程断言。
+  - **部分闭环（DA185 回填）**：U4/U7 的壳级对拍已由 D1 批次产出——`MemoryMapStructureNativeTest` 4 例（split/join/plan 拒绝/1:1 ByteMapped 拒绝，`D1-shell-wiring/logs/unit5-green.log`）、`MemoryEventDispatchNativeTest` 3 例（native 与 oracle 双环境逐条对拍，`logs/unit8-green.log`）；U5 链记录 reload 存活由 `FileBytesWritePathTest` 6 例覆盖（`logs/unit6-green.log`）。**仍缺**：全库 `.gbf`/`.prp` 逐字节对拍、U5 R8 `dbdump --verify`、真库无 JVM 复验（仍只有 U0 的 `u0/nojvm/`）。
 - **D5 U7 事件边界**：事件 11（ADDED）无生产者（需 U6/shell add-block 路径）；14（MOVED）保留永不发；Java 派发、`fireBlockAdded` 树投影、对象型 old/new 还原、O7 未覆盖（`u7/CONTRACT.md`）。
+  - **部分闭环（DA185 回填）**：Java 派发已落地（D1 单元 8：`MemoryMapDB.dispatchNativeEvents` poll → detail → 既有 `fire*`，suppressed 不派发、内核门独立、`NO_KEY` 地址跳过不猜测）。**残余**：11 无生产者、14 永不发、`fireBlockAdded` 树投影、对象型 old/new 还原、O7。
 - **D6 U2 遗留未取证项**：有符号 space 负偏移/64 位近顶块/overlay 空间/`allAddrSet` 身份语义/`getKey` 键序可观察面（`t1-ls1-u2-address-block-design.md` §7）。
+  - **部分闭环（2026-12-16，C3）**：新增 `native/ghidra-native/tests/mem_addr_index_d6_no_jvm.rs`（8 测：signed 负偏移跨 0、signed/u64 近顶块、无符号排序、混装 space、overlay 类独立 space、addr-set 快照/代际）与 `native/ghidra-native/tests/addr_map_key_order_no_jvm.rs`（4 测：RAM key 跨 base 单调、范围键有序、register/stack 标签与解码往返、MATCH/CREATE 状态），均过（`d6/logs/d6-addr-index.log` 8 passed、`d6/logs/d6-key-order.log` 4 passed，详见 `d6/CONTRACT.md`）。**残余**：`getKey` 调用顺序/缓存副作用不经该 ABI 暴露（未申请新导出）；Java `allAddrSet` 视图对象身份属壳侧，由既有 Java 测试覆盖。
 - **D7 U5 记录生命周期**：`gn_mem_reload`/`gn_mem_attach` 后需壳重推 chain 记录；写非跨节点原子（失败 `-13`）；旧记录 refs 延至 detach/reload 释放（`u5/CONTRACT.md`）。
+  - **部分闭环（DA185 回填）**：重推已由 D1 单元 6 落在 `MemoryBlockDB.pushNativeImage()`（attach/reload 的既有唯一推点，reload 自动重推；记录只覆盖镜像实际引用的层）。**残余**：写非跨节点原子、旧记录 refs 延至 detach/reload 释放。
+- **D8 A18 `rebuild` 产品内显式失败未实施（DA185 新增，2026-12-16）**：DA176 已裁 A18 终态为「产品内显式失败」（规格 §1.3、`t1-target-spec.md` §9.2、契约 §10.6 内核必须提供第 9 条），但截至 HEAD `feae61c345` 三处产品行为均未落地：
+  - `Ghidra/Framework/DB/src/main/java/db/Table.java:540` `rebuild(TaskMonitor)` 无 `UnsupportedOperationException`（native 分支走 `storage.isConsistent(monitor)`）；
+  - `Ghidra/Framework/DB/src/main/java/db/DBHandle.java:201` `rebuild(TaskMonitor)` 仍逐表 `table.rebuild(monitor)`（`:204`）；
+  - `Ghidra/Features/Base/developer_scripts/ConsistencyCheck.java:82` 仍 `success = dbh.rebuild(monitor);`，未改为「报告本构建不支持 rebuild 并停止、不提供 rebuild 分支」。
+  - 口径：终态归属**不改判**（不得登记「终态留 Java」，契约 §10.6 停车 4）；本条只登记「已裁未做」。Java 引擎的 rebuild 仍只在测试树 oracle。实施须另立单元并按契约 §1.2 先红后绿、§10.6 证据口径取证；本条不构成开工授权。
+   - **实施进展（2026-12-16，D8/C1 接管在制改动）**：三处产品行为已改（工作树未提交）——`Table.java:570-571` `rebuild` 首行 `rejectRebuildInProduct()` 显式抛 `UnsupportedOperationException`（测试位 `Table.java:80-96` 默认 false，产品无调用点）；`DBHandle.java:207-215` 首表抛时原样上抛、不回退；`ConsistencyCheck.java:49-62` 不一致时报告 `This build does not support rebuild.` 并停止、无 rebuild 分支。Java rebuild 仅测试树 oracle（4 个测试类以 try/finally 复位）；新 `RebuildExplicitFailureTest` 6 例绿、oracle 路由/表用例绿、`:Base:compileScripts` 绿，红→绿日志与四元组见 `d8/CONTRACT.md`。**尚未完成**：lead 统一 git add/commit；`DBIndexedTableTest` 22 例失败为 native 键类型不兼容的既有基线（D8 前后逐例一致），不在本单元修复。
+
+### 4.1 订正日复核（2026-12-16，DA185，日志 `recheck-20261216/`）
+
+| 项 | 读数 | 日志 |
+|---|---|---|
+| `cargo test --offline --lib` | 634 passed; 0 failed（exit 0） | `recheck-20261216/lib-test.txt` |
+| `cargo test --offline` | 843 passed; 0 failed（24 个 `test result` 块，exit 0） | `recheck-20261216/all-tests.txt` |
+| `cargo fmt --check` | exit 0 | `recheck-20261216/fmt-check.txt` |
+| `check-header-exports.ps1` | `declarations=298 exports=298`、`RESULT PASS` | `recheck-20261216/header-check.txt` |
+| `check-l1-mem-mapped-zero.ps1` | `RESULT PASS: mappedSubBlocks=0 blocks=8 observedSubTypes=2,4` | `recheck-20261216/mapped-gate.txt` |
+
+- `GN_ABI_VERSION` 现值 `0x0001_0003`（`native/ghidra-native/src/lib.rs:52`，LS-2 E1 按 DA182 bump）；§1/§2 的 `0x0001_0002` 与 633/829/293 是 DA178 当时读数，保留不回改。
+- **Gradle 未重跑**：D1 的 Java 四元组取 `D1-shell-wiring/logs/unit*-green.log` 与当时 XML（测试期 XML 会被后续运行覆盖）。
 
 ## 5. 未做 / 禁止项确认
 
@@ -58,6 +84,7 @@
 ## 6. 证据索引
 
 - 单元证据：`docs/programdb/evidence/rust-core/u0/CONTRACT.md` … `u7/CONTRACT.md`（各含 `logs/`）。
-- 汇总日志：`docs/programdb/evidence/rust-core/ls1/logs/{lib-test.txt,all-tests.txt,fmt-check.txt,header-check.txt}`。
+- D1 壳接线证据（DA185 回填）：`docs/programdb/evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md`（单元 0–8 红/绿日志、XML 四元组、落点与偏差）；设计稿 `docs/programdb/design/t1-ls1-d1-shell-wiring-design.md`。
+- 汇总日志：`docs/programdb/evidence/rust-core/ls1/logs/{lib-test.txt,all-tests.txt,fmt-check.txt,header-check.txt}`（DA178）；订正日复核 `docs/programdb/evidence/rust-core/ls1/recheck-20261216/{command.txt,lib-test.txt,all-tests.txt,fmt-check.txt,header-check.txt,mapped-gate.txt}`（DA185）。
 - 设计稿：`docs/programdb/design/t1-ls1-u0-g1-shell-tail-design.md` … `t1-ls1-u7-events-bytes-changed-design.md`。
-- 规格：`docs/programdb/design/t1-ls1-memory-spec.md`；契约：`docs/programdb/rust-core-boundary-contract.md` §10.6；裁决：`docs/programdb/decision-log-da153-slices.md` DA176/DA177/DA178。
+- 规格：`docs/programdb/design/t1-ls1-memory-spec.md`；契约：`docs/programdb/rust-core-boundary-contract.md` §10.6；裁决：`docs/programdb/decision-log-da153-slices.md` DA176/DA177/DA178/DA185。
