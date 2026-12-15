@@ -97,10 +97,12 @@ public final class NativeMemoryView {
 	 * to 32 bytes; minor 2 appended the U1-U7 memory ABI (row codec, address index,
 	 * cross-block read, structure ops, FileBytes chains, event detail). Minor 3 appended
 	 * the LS-2 E1 code-domain event ABI (types 18/19/20, GnCodeEventDetail, three
-	 * commit exports and gn_code_event_detail; DA182). The version stays compared
-	 * exactly, so a stale DLL is refused at load instead of decoding a shifted entry.
+	 * commit exports and gn_code_event_detail; DA182). Minor 4 added the wire-only
+	 * FileBytes-live sub kind 6 (C2d: written layers served from the layered chain).
+	 * The version stays compared exactly, so a stale DLL is refused at load instead of
+	 * decoding a shifted entry.
 	 */
-	private static final int EXPECTED_MINOR = 3;
+	private static final int EXPECTED_MINOR = 4;
 	private static final int MAX_TEXT_BYTES = 4096;
 
 	/** Success. */
@@ -133,17 +135,29 @@ public final class NativeMemoryView {
 	public static final int GN_MEM_BAD_SUB_KEY = -15;
 
 	/**
-	 * Sub-block kind for a span the shell could name no chain window for (a
-	 * {@code FileBytes} sub-block whose storage layers were written, so only
-	 * the layered chain holds the truth). The image must tile the block, so
-	 * the span still occupies one entry — but with this kind the kernel
-	 * refuses it with {@link #GN_MEM_NOT_IN_BLOCK} and keeps it out of the
-	 * initialized projection, instead of lending the true kind a forged
-	 * window at chain offset 0 (J-M3). Wire-only: never persisted to the
-	 * sub-block type column (the persisted values stay 0..4). Mirrors
+	 * Sub-block kind for a span the shell could name no chain window for (for
+	 * example a {@code FileBytes} sub-block whose record cannot be described
+	 * by its chains: an invalid layer count or size, or a span outside the
+	 * file). The image must tile the block, so the span still occupies one
+	 * entry — but with this kind the kernel refuses it with
+	 * {@link #GN_MEM_NOT_IN_BLOCK} and keeps it out of the initialized
+	 * projection, instead of lending the true kind a forged window at chain
+	 * offset 0 (J-M3). Wire-only: never persisted to the sub-block type
+	 * column (the persisted values stay 0..4). Mirrors
 	 * {@code SubKind::Unrouted} in the kernel.
 	 */
 	public static final int SUB_KIND_UNROUTED = 5;
+
+	/**
+	 * Sub-block kind for a {@code FileBytes} span whose storage layer has been written: its bytes
+	 * now live in the layered chain, which the kernel reaches through that file's {@code
+	 * GnMemFileBytesChain} record (the original chain id is the record key). The segment carries
+	 * the offset of the span inside its storage layer as {@code chainBase}; reads go through
+	 * {@code read_file_bytes_layer} and writes through {@code put_layered}. Mirrors {@code
+	 * SubKind::FileBytesLive} in the kernel. Wire-only: never persisted to the sub-block type
+	 * column (the persisted values stay 0..4).
+	 */
+	public static final int SUB_KIND_FILE_BYTES_LIVE = 6;
 
 	/** Size of one {@code GnMemSub} as it crosses the ABI. */
 	static final int SUB_BYTES = 32;
@@ -730,9 +744,10 @@ public final class NativeMemoryView {
 
 	/**
 	 * One sub-block as it crosses the ABI, i.e. one {@code GnMemSub}.
-	 * @param kind persisted sub-block type: {@code 0} BitMapped, {@code 1} ByteMapped,
-	 *   {@code 2} Buffer, {@code 3} Uninitialized, {@code 4} FileBytes, or {@code 5}
-	 *   ({@link #SUB_KIND_UNROUTED}) for a span with no chain window
+	 * @param kind wire sub-block kind: {@code 0} BitMapped, {@code 1} ByteMapped,
+	 *   {@code 2} Buffer, {@code 3} Uninitialized, {@code 4} FileBytes (untouched layer),
+	 *   {@code 5} ({@link #SUB_KIND_UNROUTED}) for a span with no chain window, or
+	 *   {@code 6} ({@link #SUB_KIND_FILE_BYTES_LIVE}) for a written FileBytes layer
 	 * @param chainId first node id of the {@code ChainedBuffer} that serves the span, or
 	 *   {@code -1} for a span that has no chain
 	 * @param byteLen span length in bytes, positive

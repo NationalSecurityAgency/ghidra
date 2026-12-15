@@ -197,6 +197,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		nativeMemEnabled = sampleNativeMemSwitch();
 		adapter = MemoryMapDBAdapter.getAdapter(handle, openMode, this, monitor);
 		fileBytesAdapter = FileBytesAdapter.getAdapter(handle, openMode, monitor);
+		fileBytesAdapter.memMap = this;
 		initializeBlocks();
 		allAddrSet = buildFullMemoryAddressSetView();
 	}
@@ -214,6 +215,25 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	void init(MemoryMapDBAdapter memoryAdapter, FileBytesAdapter bytesAdapter) {
 		this.adapter = memoryAdapter;
 		this.fileBytesAdapter = bytesAdapter;
+		bytesAdapter.memMap = this;
+	}
+
+	/**
+	 * C2d: called after a FileBytes layered write.  Every block that uses the file may have
+	 * projected its span as untouched (kind 4) in an already attached native image; marking it
+	 * dirty makes the next native read re-push the image so the kernel routes the written layer
+	 * as kind 6 from the layered chain.  The write paths already hold the memory map lock, so
+	 * this only touches volatile flags and must not acquire it again.
+	 */
+	void fileBytesModified(FileBytes fileBytes) {
+		if (blocks == null) {
+			return;
+		}
+		for (MemoryBlockDB block : blocks) {
+			if (block.uses(fileBytes)) {
+				block.markNativeImageDirtyForFileBytes();
+			}
+		}
 	}
 
 	/**

@@ -298,6 +298,7 @@ public class FileBytes {
 		int dbBufferIndex = (int) (offset / maxBufferSize);
 		int localOffset = (int) (offset % maxBufferSize);
 		layeredBuffers[dbBufferIndex].putByte(localOffset, b);
+		adapter.fileBytesModified(this);
 	}
 
 	/**
@@ -366,6 +367,7 @@ public class FileBytes {
 			fileBytesOffset += writeLen;
 			byteArrayOffset += writeLen;
 		}
+		adapter.fileBytesModified(this);
 		return length;
 	}
 

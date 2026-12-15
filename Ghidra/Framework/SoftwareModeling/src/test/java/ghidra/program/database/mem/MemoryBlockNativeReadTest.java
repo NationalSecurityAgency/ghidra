@@ -221,13 +221,12 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * The first write to a file's bytes ends native reads of that whole file: from then on the
-	 * layered chain holds the truth and the kernel, which only has the original chain, would
-	 * answer stale bytes. The read must stay in Java, answer the modified bytes, and be counted
-	 * as an expected gap instead of a fallback fault.
+	 * C2d: the first write to a file's bytes moves that file's spans to the layered chain, and the
+	 * kernel now serves them as FileBytes-live (kind 6) instead of falling back to Java. The read
+	 * must answer the modified bytes from the kernel and must not be counted as an expected gap.
 	 */
 	@Test
-	public void testFileBytesSpanIsNotServedOnceItHasBeenWritten() throws Exception {
+	public void testFileBytesSpanIsServedOnceItHasBeenWritten() throws Exception {
 		mem = openMemory(true);
 		byte[] content = sequence(0x21, 0x10000);
 		FileBytes fileBytes = mem.createFileBytes("written.bytes", 0, content.length,
@@ -252,23 +251,23 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertEquals(size, block.getBytes(0, after, 0, size));
 		assertArrayEquals("a written FileBytes span must answer the modified bytes", expected,
 			after);
-		assertEquals("a written FileBytes span must not reach the kernel", hitsBefore,
-			view.fileBytesHits(mgr));
-		assertEquals("a written FileBytes span is an expected gap, counted once", 1L,
+		assertEquals("a written FileBytes span is now served through the layered chain",
+			hitsBefore + (long) size, view.fileBytesHits(mgr));
+		assertEquals("a live-served written span is not an expected gap", 0L,
 			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
-		assertEquals("an expected gap is not a fallback fault", 0L,
+		assertEquals("a live-served read is not a fallback fault", 0L,
 			MemoryMapDB.getMemFallbackWarnings());
-		assertEquals("an expected gap is not a fault", 0, block.getNativeFaultCode());
+		assertEquals("a live-served read is not a block fault", 0, block.getNativeFaultCode());
 	}
 
 	/**
-	 * A file whose whole content fits in one database buffer keeps that buffer allocated from the
-	 * moment it is created, so its layered chain is never sparse and the file can never be served
-	 * from the original chain: its reads stay in Java and are counted as expected gaps. The buffer
-	 * span joined to it is still served, and it is that read that pushes the block's image.
+	 * A file whose whole content fits in one database buffer has an allocated layered buffer from
+	 * its creation, so C2d serves it as FileBytes-live (kind 6) from that layered chain rather than
+	 * keeping it on the Java path as an expected gap. The buffer span joined to it is still served
+	 * from its own chain.
 	 */
 	@Test
-	public void testSmallFileBytesAreNeverServed() throws Exception {
+	public void testSmallFileBytesAreServedFromLayeredChain() throws Exception {
 		mem = openMemory(true);
 		FileBytes fileBytes = mem.createFileBytes("joined.bytes", 0, 16,
 			new ByteArrayInputStream(sequence(0x40, 16)), TaskMonitor.DUMMY);
@@ -288,35 +287,33 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertEquals(32, joined.getBytes(0, actual, 0, actual.length));
 		assertArrayEquals("a FileBytes read must answer what the java path answers", expected,
 			actual);
-		assertEquals("a file that fits one buffer can never be served from its original chain",
-			hitsBefore, view.fileBytesHits(mgr));
-		assertEquals("that read is an expected gap, not a fault", 1L,
+		assertEquals("a one-buffer file is still served through the layered chain", hitsBefore + 16L,
+			view.fileBytesHits(mgr));
+		assertEquals("a live-served FileBytes span is not an expected gap", 0L,
 			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 
-		// the buffer half is still served, and the FileBytes half is still not
-		long hitsAfterGap = view.fileBytesHits(mgr);
+		// the buffer half is still served, and the FileBytes half is now served too
+		long hitsAfterBoth = view.fileBytesHits(mgr);
 		byte[] tail = new byte[16];
 		assertEquals(16, joined.getBytes(16, tail, 0, tail.length));
 		assertArrayEquals(filled(16, (byte) 0x5a), tail);
-		assertEquals("a served buffer read must not be counted", hitsAfterGap,
+		assertEquals("a served buffer read must not be counted", hitsAfterBoth,
 			view.fileBytesHits(mgr));
 		assertEquals((byte) 0x40, joined.getByte(0));
-		assertEquals("no FileBytes byte may reach the kernel", hitsAfterGap,
+		assertEquals("the FileBytes half is served from its layered chain", hitsAfterBoth + 1L,
 			view.fileBytesHits(mgr));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 
-		// J-M3: the image pushed for the buffer read tiles the part beyond the buffer span
-		// (here the FileBytes half) with an unrouted marker, so the initialized projection
-		// carries only the buffer half: a forged FileBytes window would have leaked the
-		// unroutable half into LS-2.
+		// J-M3: the image pushed for the buffer read tiles the uninitialized span with
+		// an unrouted marker, so only the buffer and FileBytes spans enter the projection.
 		List<NativeMemoryView.InitSegment> joinedSegments = new ArrayList<>();
 		for (NativeMemoryView.InitSegment segment : view.initializedSegments(mgr)) {
 			if (segment.blockId() == blockId(joined)) {
 				joinedSegments.add(segment);
 			}
 		}
-		assertEquals("only the routable buffer half may enter the projection", 1,
+		assertEquals("only the two initialized spans may enter the projection", 2,
 			joinedSegments.size());
 		assertEquals(16L, joinedSegments.get(0).offHi() - joinedSegments.get(0).offLo());
 	}
@@ -337,9 +334,9 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertEquals((byte) 0x77, mixed.getByte(8));
 		assertEquals(hitsBefore, view.fileBytesHits(mgr));
 
-		// FileBytes segment: the gate keeps the read in Java, so nothing reaches the kernel
+		// FileBytes segment: now served through the layered chain (C2d)
 		assertEquals((byte) 0x40, mixed.getByte(0));
-		assertEquals("a FileBytes read must not reach the kernel", hitsBefore,
+		assertEquals("the FileBytes span reaches the kernel", hitsBefore + 1L,
 			view.fileBytesHits(mgr));
 
 		// uninitialized segment: Java's exception, and the kernel is never asked
@@ -375,7 +372,8 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 				mixedSegments.add(segment);
 			}
 		}
-		assertEquals("only the buffer span may enter the projection", 1, mixedSegments.size());
+		assertEquals("only the two initialized spans may enter the projection", 2,
+			mixedSegments.size());
 		assertEquals(8L, mixedSegments.get(0).offHi() - mixedSegments.get(0).offLo());
 	}
 

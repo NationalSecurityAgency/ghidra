@@ -138,4 +138,16 @@ abstract class FileBytesAdapter {
 
 	abstract boolean deleteFileBytes(FileBytes fileBytes) throws IOException;
 
+	/**
+	 * C2d: a FileBytes layered write changes bytes that a native image may already have
+	 * projected as an untouched (kind 4) span. Mark every block using that file so its
+	 * next native read re-pushes the image and the kernel can route the span as kind 6.
+	 * Called under the memory map lock from the existing write paths; do not take that lock again.
+	 */
+	void fileBytesModified(FileBytes fileBytes) {
+		if (memMap != null) {
+			memMap.fileBytesModified(fileBytes);
+		}
+	}
+
 }

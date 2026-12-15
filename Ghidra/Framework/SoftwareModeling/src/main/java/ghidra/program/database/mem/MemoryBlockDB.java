@@ -958,7 +958,10 @@ public class MemoryBlockDB implements MemoryBlock {
 			}
 			NativeMemoryView.SubSpec[] subs = buildNativeImage();
 			// an image pushed under a handle that has since been replaced belongs to a buffer
-			// manager that is gone, so it can only be attached again, never reloaded
+			// manager that is gone, so it can only be attached again, never reloaded.
+			// A C2d layered write is a byte change, not a shape change: reload mutates the
+			// already attached image in place, so the manager's stale cross-read image is
+			// refreshed without changing the block id the address index already carries.
 			boolean pushed = sameManager ? view.reload(mgr, blockId, subs)
 					: view.attach(mgr, blockId, subs);
 			if (pushed) {
@@ -1064,9 +1067,8 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * A layer is described only when the image actually names one of its spans: the kernel
 	 * opens the chains the image names, and a record naming a layer the block never reaches
 	 * (an untouched memory image of a file larger than the block) would name a chain this
-	 * manager has not opened. A layer whose span can name no window (a written layer) is
-	 * described too when the image still names it, and stays unused because the Java gate
-	 * serves it. A FileBytes block with several files gets one record per used layer of each,
+	 * manager has not opened. A written layer is named by a FileBytes-live segment (kind 6),
+	 * so it gets a record too and the kernel can follow its layered chain. A FileBytes block with several files gets one record per used layer of each,
 	 * numbered in the array's strictly ascending order.
 	 * <p>
 	 * Best-effort like {@link #pushNativeProjectionKeys}: a refused record push leaves the
@@ -1080,7 +1082,8 @@ public class MemoryBlockDB implements MemoryBlock {
 			NativeMemoryView.SubSpec[] subs) {
 		Set<Integer> usedOriginals = new HashSet<>();
 		for (NativeMemoryView.SubSpec sub : subs) {
-			if (sub.kind() == MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES && sub.chainId() >= 0) {
+			if ((sub.kind() == MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES
+					|| sub.kind() == NativeMemoryView.SUB_KIND_FILE_BYTES_LIVE) && sub.chainId() >= 0) {
 				usedOriginals.add(sub.chainId());
 			}
 		}
@@ -1139,6 +1142,15 @@ public class MemoryBlockDB implements MemoryBlock {
 		// a structural change gives the block a new shape, so a fault latched against the old
 		// shape is worth exactly one more attempt
 		nativeUnusable = false;
+	}
+
+	/**
+	 * C2d: a FileBytes layered write changes the bytes behind this block without changing its
+	 * shape.  Mark the attached image stale so the next native read re-pushes the written layer
+	 * as a kind 6 segment keyed by the original chain; the write path already holds the map lock.
+	 */
+	void markNativeImageDirtyForFileBytes() {
+		nativeImageStale = true;
 	}
 
 	private static NativeMemoryView getNativeView() {

@@ -40,12 +40,12 @@ import ghidra.util.task.TaskMonitor;
 /**
  * Pins the M1c write semantics of {@link FileBytes} against the Java oracle: a write goes into the
  * layered chain only, it is visible through the memory block and through the modified-byte API on
- * both the Java and native read paths, and the first write makes every span cut from that file stop
- * being served from the original chain.
+ * both the Java and native read paths, and after C2d a span cut from a written layer is still
+ * served by the kernel — through the wire-only FileBytes-live kind — instead of being gated.
  * <p>
  * No write FFI is added here: {@code FileBytes.putByte/putBytes} already reach the native kernel
  * through the C1 {@code ChainedBuffer} backend when the manager is native. What this class pins is
- * the consequence of those writes on M1b's routing gate and on the bytes a caller sees afterwards.
+ * the consequence of those writes on the native read routing and on the bytes a caller sees afterwards.
  * Each test builds the same file twice, once with {@code ghidra.db.nativeMem.enabled} off (oracle)
  * and once with it on (candidate), in two maps with two separate handles so their counters do not
  * mix, and compares the modified bytes, original bytes, the kernel's file-bytes hit counter and the
@@ -126,8 +126,8 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 
 	/**
 	 * One byte written into an untouched layer: the modified byte must change, the original byte
-	 * must not, and a block span cut from the same file must stop being served by the kernel while
-	 * still answering what the Java path answers.
+	 * must not, and a block span cut from the same file must then be served by the kernel through
+	 * the FileBytes-live kind while still answering what the Java path answers.
 	 */
 	@Test
 	public void testSingleByteWriteKeepsTheOriginalAndRefusesFurtherNativeService()
@@ -177,18 +177,19 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 		byte[] expected = Arrays.copyOfRange(javaFix.original, fileOffset, fileOffset + 4);
 		expected[2] = written;
 		assertArrayEquals("the answer must include the write", expected, afterNative);
-		assertEquals("the kernel must not serve any further byte of the written file", hitsBefore + 4,
+		assertEquals("the kernel must serve the written layer's bytes natively", hitsBefore + 8,
 			view.fileBytesHits(nativeSide.mgr));
-		assertEquals("the gated read must be counted as one expected gap", skipsBefore + 1,
+		assertEquals("a live-served read is not an expected gap", skipsBefore,
 			MemoryBlockDB.getFileBytesSkipped());
-		assertEquals("a gated read is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
+		assertEquals("a live-served read is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
 	/**
 	 * One batch write that crosses a layer boundary: FileBytes splits it into per-layer
 	 * {@code DBBuffer.put} calls, each of which reaches the C1 native chain on the candidate side.
 	 * The modified bytes must agree with the oracle across the seam, the original bytes must be
-	 * unchanged on both sides of it, and the block route must fall back in Java.
+	 * unchanged on both sides of it, and the block read is served by the kernel through the
+	 * FileBytes-live kind.
 	 */
 	@Test
 	public void testCrossLayerWriteAgreesWithTheJavaPath() throws Exception {
@@ -235,7 +236,7 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 		assertArrayEquals("the original chain must still hold the input bytes",
 			Arrays.copyOfRange(javaFix.original, writeOffset - 3, writeOffset + 13), nativeOriginal);
 
-		// The gate refuses a span of a file with any written layer, even one outside the window.
+		// The block read is served through the FileBytes-live kind: no expected gap.
 		long skipsBefore = MemoryBlockDB.getFileBytesSkipped();
 		byte[] blockJava = new byte[8];
 		byte[] blockNative = new byte[8];
@@ -244,15 +245,14 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 		assertEquals("native block read after the write", 8,
 			nativeFix.block.getBytes(4, blockNative, 0, 8));
 		assertArrayEquals("the block must answer the written bytes", blockJava, blockNative);
-		assertEquals("the read must be counted as one expected gap", skipsBefore + 1,
+		assertEquals("a live-served read must not be counted as an expected gap", skipsBefore,
 			MemoryBlockDB.getFileBytesSkipped());
 	}
 
 	/**
 	 * A write through the memory block's public {@code putBytes} reaches the same layered chain and
-	 * is immediately visible through the M1b read paths. The original chain stays intact, and once
-	 * the file has been written a kernel image can no longer answer for the block: dropping one has
-	 * no effect on what the caller sees.
+	 * is immediately visible through the native read paths. The original chain stays intact, and
+	 * detaching the kernel image has no effect on what the caller sees.
 	 */
 	@Test
 	public void testWriteThenReadThroughTheBlockKeepsTheOriginalChain() throws Exception {
@@ -291,14 +291,16 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 			nativeFix.file.getOriginalBytes(writeOffset, nativeOriginal));
 		assertArrayEquals("the native path must see the same original chain", original, nativeOriginal);
 
-		// After a write the kernel no longer holds this block's image, so a detach is a no-op.
+		// Detach drops the kernel's image: the next native read must re-attach it with the
+		// written layer described as FileBytes-live and answer the same bytes.
 		view.detach(nativeSide.mgr, (int) nativeFix.block.getID());
+		nativeFix.block.markStructureNativeImageDirty();
 		byte[] afterDetach = new byte[32];
 		assertEquals("the native block must still answer", 32,
 			nativeFix.block.getBytes(writeOffset, afterDetach, 0, 32));
-		assertArrayEquals("detaching an unused image must not change the answer", nativeRead,
+		assertArrayEquals("detaching and re-attaching must not change the answer", nativeRead,
 			afterDetach);
-		assertEquals("a no-op detach is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
+		assertEquals("a re-attached image is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
 	/**
@@ -443,6 +445,63 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 			nativeOriginal);
 	}
 
+	/**
+	 * C2d: once a layer has been written its bytes live in the layered chain, but the kernel must
+	 * still describe the span — as FileBytes-live segments — and serve a cross-block read from
+	 * that chain instead of answering NOT_SERVED. The block starts near the layer seam so one
+	 * read window touches the written layer, the untouched layer and the following block.
+	 */
+	@Test
+	public void testWrittenLayerIsServedNativelyAcrossBlocks() throws Exception {
+		long slot = BASE + 6 * BLOCK_STRIDE;
+		int fileOffset = LAYER_SIZE - 16;
+		int blockLen = 32;
+		Fixture javaFix = build(javaSide, slot, fileOffset, blockLen, "lv-j");
+		Fixture nativeFix = build(nativeSide, slot, fileOffset, blockLen, "lv-n");
+		buildBlock(javaSide, javaFix, slot, fileOffset, blockLen, "lv-j");
+		buildBlock(nativeSide, nativeFix, slot, fileOffset, blockLen, "lv-n");
+		// a following block turns the FileBytes read into the kernel's cross-block walk.
+		// These blocks were created through the adapter, so refresh the pushed address index.
+		createBufferBlock(nativeSide, slot + blockLen, 16, "lv-tail-n", (byte) 0x77);
+		createBufferBlock(javaSide, slot + blockLen, 16, "lv-tail-j", (byte) 0x77);
+		javaSide.mem.invalidateCache(true);
+		nativeSide.mem.invalidateCache(true);
+
+		int writeInFile = LAYER_SIZE - 8; // first byte of the cross-block read window
+		byte[] written = new byte[6];
+		for (int i = 0; i < written.length; i++) {
+			written[i] = (byte) (0xd0 + i);
+		}
+		assertEquals("java layered write", written.length,
+			javaFix.file.putBytes(writeInFile, written));
+		assertEquals("native layered write", written.length,
+			nativeFix.file.putBytes(writeInFile, written));
+		assertTrue("the written layer must no longer be sparse",
+			!nativeFix.file.isShadowSparse(writeInFile / LAYER_SIZE));
+		int readStart = 8; // block-relative start, inside the written window
+		int readLen = 40; // 24 bytes from the FileBytes block + 16 from the following block
+		byte[] javaRead = new byte[readLen];
+		byte[] nativeRead = new byte[readLen];
+		assertEquals("java oracle read", readLen,
+			javaSide.mem.getBytes(javaFix.blockAddr.add(readStart), javaRead, 0, readLen));
+		assertEquals("the kernel must serve a written-layer cross-block read", readLen,
+			nativeSide.mem.getBytes(nativeFix.blockAddr.add(readStart), nativeRead, 0, readLen));
+		byte[] expected = new byte[readLen];
+		System.arraycopy(javaFix.original, fileOffset + readStart, expected, 0, blockLen - readStart);
+		System.arraycopy(written, 0, expected, writeInFile - (fileOffset + readStart),
+			written.length);
+		Arrays.fill(expected, blockLen - readStart, readLen, (byte) 0x77);
+		assertArrayEquals("the write must be visible in the cross-block answer", expected,
+			nativeRead);
+		assertArrayEquals("native and java must agree across the written layer", javaRead,
+			nativeRead);
+
+		byte[] again = new byte[readLen];
+		assertEquals("a second cross-block read must stay servable", readLen,
+			nativeSide.mem.getBytes(nativeFix.blockAddr.add(readStart), again, 0, readLen));
+		assertArrayEquals("the same bytes must be served twice", nativeRead, again);
+	}
+
 	/* ==================== fixtures ==================== */
 
 	private static final class Opened {
@@ -523,6 +582,19 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 		fixture.block = block;
 		fixture.blockAddr = start;
 		return block;
+	}
+
+	private MemoryBlockDB createBufferBlock(Opened side, long slot, int len, String tag, byte fill)
+			throws Exception {
+		DBBuffer buffer = side.handle.createBuffer(len);
+		for (int i = 0; i < len; i++) {
+			buffer.putByte(i, fill);
+		}
+		Address start = address(slot);
+		SubMemoryBlock sub = new BufferSubMemoryBlock(side.adapter,
+			side.adapter.createSubBlockRecord(0, 0, len, MemoryMapDBAdapter.SUB_TYPE_BUFFER,
+				(int) buffer.getId(), 0));
+		return side.adapter.createBlock(tag + "-blk", start, len, 0, Arrays.asList(sub));
 	}
 
 	private Address address(long offset) {

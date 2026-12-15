@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import db.DBRecord;
+import db.NativeMemoryView;
 import ghidra.program.model.mem.MemoryAccessException;
 
 /**
@@ -47,18 +48,20 @@ class FileBytesSubMemoryBlock extends SubMemoryBlock {
 	}
 
 	/**
-	 * Describes this sub-block as windows of the file's unmodified chains, or returns null when
-	 * that cannot be done.
+	 * Describes this sub-block as windows of the file's chains, or returns null when that cannot
+	 * be done.
 	 * <p>
 	 * The bytes of a file are stored layer by layer, each layer a chain of its own, and a sub-block
 	 * may start anywhere in the file and run over a layer boundary, so one sub-block can need more
-	 * than one window. The bytes a window names are the ones the layered chain has not replaced:
-	 * as long as every layer of the file is untouched, the original chains answer for all of them.
-	 * The first write to any layer of the file ends that, for every window and every sub-block cut
-	 * from that file, because the layered chain only holds what was written and reads everything
-	 * else from the original.
-	 * 
-	 * @return the windows of the file's original chains, or null if this sub-block has none
+	 * than one window. An untouched layer is served from its original chain (kind 4). Once a layer
+	 * has been written its bytes live in the layered chain instead, but the kernel can still serve
+	 * the span: the shell names it with the wire-only FileBytes-live kind 6, keyed by that layer's
+	 * original chain id and based at the span's offset inside the layer, and the kernel follows the
+	 * {@code GnMemFileBytesChain} record for that original chain. Null is reserved for a span that
+	 * genuinely cannot be described: a bad layer count/size, an offset outside the file, a span
+	 * beyond its end, or a layer index outside the file's layers.
+	 *
+	 * @return the windows of the file's chains, or null if this sub-block has none
 	 */
 	@Override
 	public SubNativeSegment[] getNativeSegments() {
@@ -71,11 +74,6 @@ class FileBytesSubMemoryBlock extends SubMemoryBlock {
 			// a record that claims bytes the file does not hold cannot be described by its chains
 			return null;
 		}
-		for (int layer = 0; layer < layerCount; layer++) {
-			if (!fileBytes.isShadowSparse(layer)) {
-				return null;
-			}
-		}
 		List<SubNativeSegment> segments = new ArrayList<>();
 		long remaining = subBlockLength;
 		long offsetInFile = fileBytesOffset;
@@ -87,8 +85,11 @@ class FileBytesSubMemoryBlock extends SubMemoryBlock {
 			}
 			long withinLayer = offsetInFile % layerSize;
 			long take = Math.min(remaining, layerSize - withinLayer);
-			segments.add(new SubNativeSegment(MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES,
-				fileBytes.getOriginalChainId(layer), take, blockOffset, withinLayer));
+			int kind = fileBytes.isShadowSparse(layer)
+				? MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES
+				: NativeMemoryView.SUB_KIND_FILE_BYTES_LIVE;
+			segments.add(new SubNativeSegment(kind, fileBytes.getOriginalChainId(layer), take,
+				blockOffset, withinLayer));
 			remaining -= take;
 			offsetInFile += take;
 			blockOffset += take;
