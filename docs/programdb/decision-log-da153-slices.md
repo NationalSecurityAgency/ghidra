@@ -394,3 +394,44 @@ owner 就 `design/t1-ls1-closeout-spec.md` §5 三问与 D4 对拍口径作出�
 - 不把 Q1 登记为「终态留 Java」；不把 Q2 裁为「产品拒绝」；不把 O7/事件 11/14 纳入 LS-1 收口判据；不沿用 DA27 的永久整文件 sha 门禁口径。
 
 ---
+
+## DA187 C2/C5 实施裁决：D-1..D-6 方案 A、M-DEC-1..7 按设计建议（2026-12-16）
+
+### 一、背景与裁决
+
+owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.md` §5）与 C5 mapped 下沉设计（`design/t1-ls1-c5-mapped-sink-design.md` §5）的待裁点作出裁决：
+
+| 问 | 裁决 |
+|---|---|
+| C2 D-1 ABI 形态与 minor bump | **方案 A**：append-only 新导出 + 结构体追加 + `GN_ABI_VERSION` minor bump 到 `0x0001_0004`（同步头文件、`NativeMemoryView.EXPECTED_MINOR=4`、header 基线） |
+| C2 D-2 结构路径内核不可用/`-1`/`-12`/`-13` 异常类型 | **UnsupportedOperationException**（A18 同型显式失败） |
+| C2 D-3 跨块读块内 Uninitialized span 内核表示 | **新增独立 status**（不复用 NOT_SERVED） |
+| C2 D-4 薄壳门禁白名单 | **登记四项**：`lastBlock` 身份缓存、`ensureNativeReadImages`/`ensureNativeImage` 镜像预挂载、代际记账、句柄映射 |
+| C2 D-5 C2/C5 过渡口径 | **接受显式失败过渡**（C5 落地前 mapped 读写与 FileBytes-live 未覆盖段显式失败） |
+| C2 D-6 结构路径 `-12/-13` 口径 | 确认其在 `mem_struct.rs` 实测不可达，按**内核错误→显式失败**处理 |
+| C5 M-DEC-1 mapped 源地址进内核 | **(a) 壳侧解码**传 `(space_id, offset)` |
+| C5 M-DEC-2 minor bump | 升到 `0x0001_0004`（与 C2 D-1 同一 bump） |
+| C5 M-DEC-3 bit-mapped 位序 | **LSB-first**（以 oracle 源码为准） |
+| C5 M-DEC-4 mapped=0 闸门改判 | **owner 签字后**执行，签字前不改脚本/判定结果 |
+| C5 M-DEC-5 `-20` 语义边界 | `-12`＝旧路径不服务，`-20`＝新路径能力缺失（单一映射） |
+| C5 M-DEC-6 C4/C5 编码面归属 | 编码器落 **C4**，C5 复用，禁止双写 |
+| C5 M-DEC-7 环检测差异 | native 显式 `-21` 为准，登记 oracle 构造未抛差异，不改 oracle 源码 |
+
+### 二、落字位置
+
+- `design/t1-ls1-c2-fallback-disposition-design.md` 状态行（owner 已裁，实施立项）
+- `design/t1-ls1-c5-mapped-sink-design.md` 状态行（owner 已裁，实施立项）
+
+### 三、现状（落字时）
+
+- C0（DA186）落字 `56f779f3d4`；C1（D8）`d80879682e`；C3 之 D6 `c1dfbc3297`、真库无 JVM 证据 `2bb566b3b9` + 状态回填 `48e6a4b021`（HEAD）；D4 部分 `2ee91b48f7`。
+- C2 设计稿、C5 设计稿、薄壳门禁 `check-thin-shell.ps1` 与豁免表、`evidence/rust-core/c2/CONTRACT.md` 随本轮裁决一并提交；门禁基线 FAIL：total=743 exempted=157 unexempted=586（R1=252 R2=81 R3=89 R4=44 R5=51 R7=226）。
+- 待开工：C4 overlay 编码先行；C2a/C2b/C2c（可并行）→ C2d → C2e → C5 → C2f；C3 剩余（D4 第二语料 + 真库 `dbdump --verify` + U5 R8）；C6 按 Q3=b 登记后续片。
+
+### 四、不动的东西
+
+- 不改 `.gbf`/`.prp` 布局；不翻 `ghidra.db.nativeMem.enabled` 默认 false；不新增第二写者/WAL。
+- 不改 DA176/DA186 裁定；不把 Java oracle 当产品能力。
+- 本次落字不改产品代码/ABI 值（ABI 变更随实现单元 append-only + bump）。
+
+---

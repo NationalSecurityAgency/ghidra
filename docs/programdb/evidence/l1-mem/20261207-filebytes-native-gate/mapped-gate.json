@@ -1,0 +1,14 @@
+﻿{
+    "corpus":  "docs/programdb/evidence/l1-mem/20261207-filebytes-native-gate/mem-slice-on.json",
+    "blocks":  8,
+    "mappedSubBlocks":  0,
+    "observedSubTypes":  [
+                             2,
+                             4
+                         ],
+    "unknownSubTypes":  [
+
+                        ],
+    "gatePass":  true,
+    "timestamp":  "2026-12-16T00:32:10+09:00"
+}
