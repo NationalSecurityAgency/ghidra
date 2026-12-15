@@ -60,6 +60,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private static volatile boolean nativeMemSwitchOn;
 	private static final AtomicLong memFallbackWarnings = new AtomicLong();
 	private static final AtomicLong nativeAddrLookups = new AtomicLong();
+	private static final AtomicLong nativeAddrJavaSearches = new AtomicLong();
 	private static final AtomicLong nativeCrossReads = new AtomicLong();
 	private static volatile NativeMemoryView nativeView;
 	private static volatile boolean nativeViewResolved;
@@ -67,8 +68,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	/**
 	 * Generation of the address index this shell last pushed through
 	 * {@code gn_mem_set_addr_index}, or {@code -1} when the native index is absent or was
-	 * invalidated since. A read observes the current kernel generation and falls back to
-	 * the Java lookup when it differs (the index was not pushed from this block list).
+	 * invalidated since. A read compares the kernel generation with this one; a difference is
+	 * an explicit failure (torn/foreign index), never a silent Java fallback.
 	 */
 	private long nativeAddrIndexGeneration = -1;
 
@@ -316,6 +317,20 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	static void resetNativeAddrLookups() {
 		nativeAddrLookups.set(0);
+	}
+
+	/**
+	 * Test/evidence counter: how many block lookups entered the Java binary search in
+	 * {@link #getBlockDB(Address)}. With the native switch on and the kernel address index
+	 * consistent a lookup is answered by the kernel, hit or miss, so this stays at zero.
+	 * @return the number of Java binary searches since the last reset
+	 */
+	static long getNativeAddrJavaSearches() {
+		return nativeAddrJavaSearches.get();
+	}
+
+	static void resetNativeAddrJavaSearches() {
+		nativeAddrJavaSearches.set(0);
 	}
 
 	/**
@@ -799,6 +814,42 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		return null;
 	}
 
+	/**
+	 * Result of a native address-index lookup: a definite hit (with its Java block), a definite
+	 * kernel miss, or an inconsistent/unusable index that must fail explicitly instead of
+	 * falling back to the Java binary search.
+	 */
+	private static final class NativeBlockLookup {
+		static final int HIT = 0;
+		static final int MISS = 1;
+		static final int INCONSISTENT = 2;
+		static final int USE_JAVA = 3;
+
+		final int kind;
+		final MemoryBlock block;
+
+		NativeBlockLookup(int kind, MemoryBlock block) {
+			this.kind = kind;
+			this.block = block;
+		}
+
+		static NativeBlockLookup hit(MemoryBlock block) {
+			return new NativeBlockLookup(HIT, block);
+		}
+
+		static NativeBlockLookup miss() {
+			return new NativeBlockLookup(MISS, null);
+		}
+
+		static NativeBlockLookup inconsistent() {
+			return new NativeBlockLookup(INCONSISTENT, null);
+		}
+
+		static NativeBlockLookup useJava() {
+			return new NativeBlockLookup(USE_JAVA, null);
+		}
+	}
+
 	private synchronized MemoryBlock getBlockDB(Address addr) {
 		if (lastBlock != null) {
 			if (lastBlock.contains(addr)) {
@@ -806,13 +857,26 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 		}
 		if (nativeMemEnabled) {
-			MemoryBlock nativeBlock = getBlockDBNative(addr);
-			if (nativeBlock != null) {
-				lastBlock = nativeBlock;
-				return nativeBlock;
+			NativeBlockLookup lookup = getBlockDBNative(addr);
+			switch (lookup.kind) {
+				case NativeBlockLookup.HIT:
+					lastBlock = lookup.block;
+					return lookup.block;
+				case NativeBlockLookup.MISS:
+					// A consistent kernel miss is a definitive null: the Java parser must not run.
+					return null;
+				case NativeBlockLookup.INCONSISTENT:
+					throw new IllegalStateException(
+						"native address index generation mismatch (torn or foreign index)");
+				case NativeBlockLookup.USE_JAVA:
+				default:
+					// The shell has no index pushed at all (e.g. an uninitialised map): keep
+					// the historical Java lookup for this setup-only case.
+					break;
 			}
 		}
 		List<MemoryBlockDB> tmpBlocks = blocks;
+		nativeAddrJavaSearches.incrementAndGet();
 		int index = Collections.binarySearch(tmpBlocks, addr, BLOCK_ADDRESS_COMPARATOR);
 		if (index >= 0) {
 			lastBlock = tmpBlocks.get(index);
@@ -830,49 +894,55 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
-	 * Resolves an address through the kernel's address index. Returns null whenever the
-	 * shell must stay on the Java lookup: no index pushed, the kernel generation differs
-	 * from the one this block list pushed (a foreign, stale or torn index), the generation
-	 * moved while the kernel was answering, the kernel call failed, or a reported block id
-	 * is not in the current block list. A kernel miss ({@code found=false}) returns null
-	 * too: the caller then runs the Java lookup, which returns null as well, so a miss is
-	 * success and never overrides the Java answer.
+	 * Resolves an address through the kernel's address index as the single resolver on the
+	 * switched path. The generation is sampled before and after the find so a torn or foreign
+	 * index is detected and reported as {@link NativeBlockLookup#INCONSISTENT}; a consistent
+	 * kernel miss is a definitive {@link NativeBlockLookup#MISS}. No caller falls back to the
+	 * Java binary search on this path.
+	 *
+	 * <p>When the shell itself has no index pushed (no manager, no view, no index) the lookup
+	 * returns {@link NativeBlockLookup#USE_JAVA} so this setup-only case keeps the historical
+	 * Java lookup; the switch-off path is likewise unchanged.
+	 *
 	 * @param addr the address to resolve
-	 * @return the block the kernel's consistent answer names, or null to use the Java path
+	 * @return the kernel's answer: hit with the Java block, definitive miss, inconsistent, or
+	 *         use-Java when no index was ever pushed
 	 */
-	private MemoryBlock getBlockDBNative(Address addr) {
+	private NativeBlockLookup getBlockDBNative(Address addr) {
 		long pushed = nativeAddrIndexGeneration;
 		if (pushed < 0) {
-			return null;
+			return NativeBlockLookup.useJava();
 		}
 		long manager = dbHandle.getNativeBufferMgrHandle();
 		if (manager == 0) {
-			return null;
+			return NativeBlockLookup.useJava();
 		}
 		NativeMemoryView view = getNativeView();
 		if (view == null) {
-			return null;
+			return NativeBlockLookup.useJava();
 		}
 		long generation = view.addrIndexGeneration(manager);
 		if (generation != pushed) {
-			return null;
+			return NativeBlockLookup.inconsistent();
 		}
 		AddressSpace space = addr.getAddressSpace();
 		NativeMemoryView.AddrBlockHit hit =
 			view.findBlock(manager, space.getSpaceID(), addr.getOffset());
 		if (hit == null || view.addrIndexGeneration(manager) != generation) {
-			return null;
+			return NativeBlockLookup.inconsistent();
 		}
 		nativeAddrLookups.incrementAndGet();
 		if (!hit.found()) {
-			return null;
+			return NativeBlockLookup.miss();
 		}
 		for (MemoryBlockDB block : blocks) {
 			if (block.getID() == hit.blockId()) {
-				return block;
+				return NativeBlockLookup.hit(block);
 			}
 		}
-		return null;
+		// The kernel named a block id that is not in the current Java block list: a foreign
+		// or stale answer, not something the Java parser should paper over.
+		return NativeBlockLookup.inconsistent();
 	}
 
 	private void fireBlockAdded(MemoryBlock newBlock) {
