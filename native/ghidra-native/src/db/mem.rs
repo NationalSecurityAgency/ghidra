@@ -23,13 +23,16 @@ use std::cmp::{min, Ordering};
 /// `0 = BitMapped`, `1 = ByteMapped`, `2 = Buffer`, `3 = Uninitialized`,
 /// `4 = FileBytes`. Changing one side requires changing the other.
 ///
-/// Value `5` (`Unrouted`) is the one exception: it is never persisted to the
-/// `V3_SUB_TYPE_COL`, it exists only on the wire. The image must tile the
-/// block without a gap, so a sub-block that can name no chain window (the
-/// `FileBytes` layer was written, so only the layered chain holds the truth)
-/// still needs one entry — but `Unrouted` makes the kernel refuse that entry
-/// (`-12`) and keep it out of the initialized projection instead of lending
-/// its true kind a forged window at chain offset 0 (J-M3).
+/// Values `5` (`Unrouted`) and `6` (`FileBytesLive`) are the exceptions: they
+/// are never persisted to the `V3_SUB_TYPE_COL`, they exist only on the
+/// wire. The image must tile the block without a gap, so a sub-block that
+/// can name no chain window (the `FileBytes` layer was written, so only the
+/// layered chain holds the truth) still needs one entry — `Unrouted` makes
+/// the kernel refuse that entry (`-12`) and keep it out of the initialized
+/// projection instead of lending its true kind a forged window at chain
+/// offset 0 (J-M3), while `FileBytesLive` (T1 LS-1 C2d) names the written
+/// layer's original chain so the kernel can find its layered chain through
+/// the `gn_mem_set_file_bytes_chains` record and answer from there.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SubKind {
@@ -55,6 +58,19 @@ pub enum SubKind {
     /// layout contiguous, never to answer a byte. Wire-only (see the enum
     /// docs); the Java mirror is `NativeMemoryView.SUB_KIND_UNROUTED`.
     Unrouted = 5,
+    /// A `FileBytes` segment whose layer has been written
+    /// (`isShadowSparse(layer) == false` on the Java side), so the layered
+    /// chain, not the original chain, holds the bytes. Wire form is
+    /// identical to kind 4: `chain_id` still names the layer's original
+    /// chain and `chain_base` its offset inside that layer. What changes is
+    /// the authority — the kernel answers from the layered chain located
+    /// through the `gn_mem_set_file_bytes_chains` record for that original
+    /// chain (T1 LS-1 C2d, DA187 D-1 scheme A), attempts a layered write
+    /// with the original as prefill source, and refuses (`-12`) when no
+    /// record exists instead of silently serving the original bytes.
+    /// Wire-only; the Java mirror is
+    /// `NativeMemoryView.SUB_KIND_FILE_BYTES_LIVE`.
+    FileBytesLive = 6,
 }
 
 impl SubKind {
@@ -68,6 +84,7 @@ impl SubKind {
             3 => Some(SubKind::Uninitialized),
             4 => Some(SubKind::FileBytes),
             5 => Some(SubKind::Unrouted),
+            6 => Some(SubKind::FileBytesLive),
             _ => None,
         }
     }
@@ -411,7 +428,8 @@ mod tests {
         assert_eq!(SubKind::from_u8(3), Some(SubKind::Uninitialized));
         assert_eq!(SubKind::from_u8(4), Some(SubKind::FileBytes));
         assert_eq!(SubKind::from_u8(5), Some(SubKind::Unrouted));
-        assert_eq!(SubKind::from_u8(6), None);
+        assert_eq!(SubKind::from_u8(6), Some(SubKind::FileBytesLive));
+        assert_eq!(SubKind::from_u8(7), None);
         assert_eq!(SubKind::from_u8(u8::MAX), None);
     }
 

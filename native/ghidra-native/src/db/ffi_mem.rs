@@ -516,10 +516,14 @@ fn decode_image(subs: *const GnMemSub, count: i32) -> Result<BlockImage, i32> {
 /// The distinct chain ids of `image`: the chains a read of that block may need
 /// to open.
 ///
-/// `Buffer` and `FileBytes` both read through a chain the image names, so both
-/// kinds are collected: a `FileBytes` segment's bytes live in the layer's
-/// `originalBuffers[layer]` chain, and an image whose only spans are
-/// `FileBytes` must still take its owner reference or the read would be `-13`.
+/// `Buffer`, `FileBytes` and `FileBytesLive` all read through a chain the
+/// image names, so they are collected: a plain `FileBytes` segment's bytes
+/// live in the layer's `originalBuffers[layer]` chain, and a live segment
+/// (kind 6) names that same original chain even though its bytes come from
+/// the layered chain found through the layer record. Keeping the original
+/// chain opened is required both as the prefill source for a layered write
+/// and to keep the chain alive; an image whose only spans are file-bytes
+/// must still take its owner reference or the read would be `-13`.
 /// `Uninitialized` names no chain, and the mapped kinds are never served by
 /// this ABI, so neither contributes.
 ///
@@ -529,7 +533,12 @@ fn image_chain_ids(image: &BlockImage) -> BTreeSet<i32> {
     image
         .sub_blocks()
         .iter()
-        .filter(|sub| matches!(sub.kind, SubKind::Buffer | SubKind::FileBytes))
+        .filter(|sub| {
+            matches!(
+                sub.kind,
+                SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive
+            )
+        })
         .map(|sub| sub.chain_id)
         .collect()
 }
@@ -775,7 +784,7 @@ fn plan_spans(
     };
     let file_bytes: i64 = spans
         .iter()
-        .filter(|span| span.kind == SubKind::FileBytes)
+        .filter(|span| matches!(span.kind, SubKind::FileBytes | SubKind::FileBytesLive))
         .map(|span| span.len)
         .sum();
     if count_file_bytes && file_bytes > 0 {
@@ -800,10 +809,37 @@ fn plan_spans(
             block_id, offset
         )));
     }
+    // T1 LS-1 C2d: a *written* FileBytes layer (kind 6) is only answerable
+    // through the layered chain. Without a chain record the kernel must not
+    // fall back to the original chain it names — that would resurrect the
+    // pre-write bytes instead of reporting "not served" (DA187 D-5).
+    if spans.iter().any(|span| {
+        span.kind == SubKind::FileBytesLive
+            && !store
+                .file_bytes_chains
+                .get(&block_id)
+                .is_some_and(|records| {
+                    records.iter().any(|record| {
+                        record.original_chain_id == span.chain_id
+                            && span
+                                .chain_offset
+                                .checked_add(span.len)
+                                .is_some_and(|end| end <= record.layer_size)
+                    })
+                })
+    }) {
+        return Err(not_in_block(&format!(
+            "block {} offset {} needs a layered chain record for its file-bytes layer; \
+             the written layer has no record, so this kernel cannot serve its bytes",
+            block_id, offset
+        )));
+    }
     if let Some(closed) = store.unavailable.get(&block_id).and_then(|ids| {
         spans.iter().find(|span| {
-            matches!(span.kind, SubKind::Buffer | SubKind::FileBytes)
-                && ids.contains(&span.chain_id)
+            matches!(
+                span.kind,
+                SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive
+            ) && ids.contains(&span.chain_id)
         })
     }) {
         return Err(unavailable(&format!(
@@ -868,9 +904,10 @@ fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Write
     let records = block_file_bytes_chains(bm, block_id);
     let mut targets = Vec::with_capacity(spans.len());
     for span in spans {
-        let shadow = if span.kind == SubKind::FileBytes {
+        let shadow = if matches!(span.kind, SubKind::FileBytes | SubKind::FileBytesLive) {
             // The record is keyed by the *original* chain the image names; a
-            // layer with no record is the U4 refusal, kept verbatim below.
+            // layer with no record is the U4 refusal (kind 4) or was already
+            // refused by `plan_spans` (kind 6).
             match records
                 .iter()
                 .find(|record| record.original_chain_id == span.chain_id)
@@ -885,8 +922,15 @@ fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Write
                         "block {} offset {} is a file-bytes segment for {} byte(s); its image \
                          names the original chain, but the shell writes that segment to its \
                          layered chain, so writing through this image would corrupt the \
-                         original bytes",
-                        block_id, offset, span.len
+                         original bytes (no layered chain record for {})",
+                        block_id,
+                        offset,
+                        span.len,
+                        if span.kind == SubKind::FileBytesLive {
+                            "a written layer"
+                        } else {
+                            "this layer"
+                        }
                     )))
                 }
             }
@@ -1107,14 +1151,18 @@ fn write_spans(bm: u64, block_id: i32, spans: &[Span], dst: &mut [u8]) -> Result
     for span in spans {
         let end = position + span.len as usize;
         match span.kind {
-            SubKind::Buffer | SubKind::FileBytes => {
+            SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive => {
                 let offset = span.chain_offset as i32;
                 let piece = &mut dst[position..end];
-                let shadow = if span.kind == SubKind::FileBytes {
+                let shadow = if matches!(span.kind, SubKind::FileBytes | SubKind::FileBytesLive) {
                     shadow_source(bm, block_id, span.chain_id)
                 } else {
                     None
                 };
+                // T1 LS-1 C2d: a written layer must be answered through its
+                // layered chain; `plan_spans` already refused it when the
+                // record is absent, so None here is impossible for kind 6.
+                let written_layer = span.kind == SubKind::FileBytesLive;
                 if let Some(shadow) = shadow {
                     // A FileBytes span whose layer carries a chain record reads
                     // through the layered chain node by node: an allocated node
@@ -1125,6 +1173,12 @@ fn write_spans(bm: u64, block_id: i32, spans: &[Span], dst: &mut [u8]) -> Result
                     read_file_bytes_layer(bm, span, shadow, piece)?;
                     position = end;
                     continue;
+                }
+                if written_layer {
+                    return Err(not_in_block(&format!(
+                        "block {} offset {} has no layered chain record for its written file-bytes layer",
+                        block_id, offset
+                    )));
                 }
                 let mut reason = String::new();
                 let outcome = with_bm(bm, |m| {
@@ -1482,7 +1536,10 @@ pub(crate) fn initialized_segments_snapshot(bm: u64) -> (u64, Vec<GnMemInitSeg>)
             _ => continue,
         };
         for (index, sub) in image.sub_blocks().iter().enumerate() {
-            if !matches!(sub.kind, SubKind::Buffer | SubKind::FileBytes) {
+            if !matches!(
+                sub.kind,
+                SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive
+            ) {
                 continue;
             }
             let &(key_lo, key_hi) = match keys.get(index) {
@@ -1807,7 +1864,7 @@ fn cross_read_checked(
                 status = READ_NOT_SERVED;
                 break;
             }
-            SubKind::Buffer | SubKind::FileBytes | SubKind::Unrouted => {}
+            SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive | SubKind::Unrouted => {}
         }
         let remaining = total - count;
         // Safety: `count < total`, so `out + count` is still inside the
@@ -2391,7 +2448,8 @@ mod tests {
     /// negative count and an absurd count. The last one must be refused before
     /// the array is read (the array here holds a single element). Kind `5`
     /// is not unknown any more — it is the wire-only `Unrouted` tile (J-M3);
-    /// kind `6` takes its place as the refusal probe.
+    /// kind `6` is the wire-only `FileBytesLive` tile (T1 LS-1 C2d); kind `7`
+    /// takes its place as the refusal probe.
     #[test]
     fn attach_rejects_bad_layouts_and_counts() {
         let h = fresh_handle();
@@ -2403,7 +2461,7 @@ mod tests {
             "a refused layout stores nothing"
         );
 
-        let unknown_kind = [sub(6, 7, 64, 0)];
+        let unknown_kind = [sub(7, 7, 64, 0)];
         assert_eq!(
             unsafe { gn_mem_attach(h, ID1, unknown_kind.as_ptr(), 1) },
             -2
@@ -3805,7 +3863,7 @@ fn set_file_bytes_chains(
         for span in image
             .sub_blocks()
             .iter()
-            .filter(|span| span.kind == SubKind::FileBytes)
+            .filter(|span| matches!(span.kind, SubKind::FileBytes | SubKind::FileBytesLive))
         {
             let record = match records
                 .iter()

@@ -762,6 +762,26 @@ GN_API int32_t gn_version_handler_dispose(uint64_t handle); /* idempotent */
 #define GN_MEM_KIND_FILE_BYTES    4   /* bytes live in the layer chain at
                                        * `chain_base` (originalBuffers[layer]) */
 #endif
+/* T1 LS-1 C2d (DA187 D-1, append-only): two wire-only kinds, never persisted
+ * to V3_SUB_TYPE_COL, that tile a block whose sub-block names no chain window
+ * the kernel may serve directly.  Neither changes any struct or export above.
+ * GN_MEM_KIND_UNROUTED: the shell could name no window; the kernel refuses it
+ * (-12) and never projects it into the initialized set.
+ * GN_MEM_KIND_FILE_BYTES_LIVE: a FileBytes segment whose layer has been
+ * written (`isShadowSparse(layer) == false`).  The GnMemSub fields mean
+ * exactly what they mean for kind 4 — `chain_id` is the layer's ORIGINAL
+ * chain, `chain_base` the offset inside that layer — but the bytes are
+ * answered from the layer's LAYERED chain located through the
+ * `gn_mem_set_file_bytes_chains` record keyed by that original chain; writes
+ * go to the layered chain with the original as prefill source.  With no
+ * record for the layer the kernel refuses (-12, read and write) instead of
+ * serving the original bytes. */
+#ifndef GN_MEM_KIND_UNROUTED
+#define GN_MEM_KIND_UNROUTED      5
+#endif
+#ifndef GN_MEM_KIND_FILE_BYTES_LIVE
+#define GN_MEM_KIND_FILE_BYTES_LIVE 6
+#endif
 
 /* One sub-block.  Size 32, alignment 8, fields at 0/4/8/16/24 — mirrored by
  * Rust's #[repr(C)] GnMemSub and by db.NativeMemoryView.SubSpec. */
@@ -2383,7 +2403,9 @@ GN_API int32_t gn_mem_rebuild_from_tables(gn_handle bm, uint64_t blocks_table,
  * record per layer and per original chain; `original_chain_id` came from the
  * image's span and `layered_chain_id` must differ from it; both chains must be
  * `layer_size` bytes long and every span of the layer must reach no further
- * than `layer_size` from its `chain_base`. */
+ * than `layer_size` from its `chain_base`.  T1 LS-1 C2d: the same fit rule now
+ * also applies to GN_MEM_KIND_FILE_BYTES_LIVE spans; a record is mandatory for
+ * those spans on both the read and the write path. */
 typedef struct gn_mem_file_bytes_chain {
   int32_t layer;             /* 0-based layer index, strictly ascending */
   int32_t original_chain_id; /* the chain the image's span already names */
