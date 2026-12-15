@@ -304,6 +304,10 @@ public class TableTest extends AbstractGenericTest {
 	 */
 	@Test
 	public void testRebuildRestoresStaleMaxKey() throws Exception {
+		// LS-1 D8 (A18): product rebuild fails explicitly; enable the
+		// test-tree Java rebuild oracle for this regression test.
+		Table.setRebuildOracleForTests(true);
+		try {
 		initializeDatabase(1, true); // keys 0, 10, ..., 90
 
 		java.lang.reflect.Field recField = Table.class.getDeclaredField("tableRecord");
@@ -320,6 +324,10 @@ public class TableTest extends AbstractGenericTest {
 		assertEquals("next issued key must not collide with a live record", 91L,
 			table.getKey());
 		closeDatabase();
+		}
+		finally {
+			Table.setRebuildOracleForTests(false);
+		}
 	}
 
 	private void closeDatabase() throws Exception {

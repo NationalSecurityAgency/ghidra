@@ -194,14 +194,23 @@ public class DBHandle {
 	 * Rebuild database tables to resolve certain consistency problems.  Use of this
 	 * method does not recover lost data which may have occurred during original 
 	 * database corruption.
+	 * <p>
+	 * LS-1 D8 (A18): in the product runtime this fails explicitly with
+	 * {@link UnsupportedOperationException} (propagated from the first table
+	 * rebuild) and never falls back to the Java rebuild. The delegated Java
+	 * path stays reachable only through the test-tree rebuild oracle
+	 * ({@link Table#setRebuildOracleForTests(boolean)}).
 	 * @param monitor task monitor
-	 * @return true if rebuild succeeded, else false
+	 * @return true if rebuild succeeded, else false (oracle only)
 	 * @throws CancelledException if rebuild is cancelled
 	 */
 	public boolean rebuild(TaskMonitor monitor) throws CancelledException {
 		for (Table table : getTables()) {
 			try {
 				table.rebuild(monitor);
+			}
+			catch (UnsupportedOperationException e) {
+				throw e; // D8: product rebuild fails explicitly, no fallback
 			}
 			catch (IOException e) {
 				Msg.error(this, "Rebuild failed while processing table: " + table.getName(), e);

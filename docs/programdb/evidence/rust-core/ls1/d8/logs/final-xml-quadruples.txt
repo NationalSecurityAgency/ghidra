@@ -1,0 +1,5 @@
+db.RebuildExplicitFailureTest (from green run 01:29, later XML overwritten): tests=6 failures=0 errors=0 skipped=0
+db.TableStorageRoutingTest (from green run 01:16 XML): tests=22 failures=0 errors=0 skipped=4
+db.TableTest (from green run 01:16 XML): tests=3 failures=0 errors=0 skipped=0
+db.DBIndexedTableTest.testConsistencyAndIndexRebuild (isolated run 01:30 XML): tests=1 failures=1 errors=0 skipped=0 -- pre-existing native key-type mismatch, see baseline 01:23
+db.DBIndexedTableTest baseline (pre-D8, 01:23 XML): tests=24 failures=22 errors=0 skipped=0

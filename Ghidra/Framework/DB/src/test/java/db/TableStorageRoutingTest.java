@@ -444,6 +444,10 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 
 	@Test
 	public void testRebuildIteratesNativeStorage() throws Exception {
+		// LS-1 D8 (A18): product rebuild fails explicitly; this oracle test
+		// enables the test-tree Java rebuild oracle for its rebuild calls.
+		Table.setRebuildOracleForTests(true);
+		try {
 		// Records the table does not know about, so rebuild has to find them by
 		// iterating the storage.
 		storage.put(newRecord(10, 1, "ten"));
@@ -461,10 +465,16 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 		assertTrue("rebuild self checks the native tree", storage.calls.contains("isConsistent"));
 		// Existing Java rebuild semantics are kept: the stored maximum is only raised.
 		assertEquals(30L, table.getMaxKey());
+		}
+		finally {
+			Table.setRebuildOracleForTests(false);
+		}
 	}
 
 	@Test
 	public void testRebuildKeepsCountForRoutedWrites() throws Exception {
+		Table.setRebuildOracleForTests(true);
+		try {
 		// Records only the storage knows about, so rebuild has to change the count.
 		storage.put(newRecord(10, 1, "ten"));
 		storage.put(newRecord(20, 2, "twenty"));
@@ -487,10 +497,16 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 
 		assertTrue("the rebuilt count matches the native table", table.isConsistent(
 			TaskMonitor.DUMMY));
+		}
+		finally {
+			Table.setRebuildOracleForTests(false);
+		}
 	}
 
 	@Test
 	public void testRebuildKeepsMaxKeyForRoutedWrites() throws Exception {
+		Table.setRebuildOracleForTests(true);
+		try {
 		// rebuild returns early for a rootless table, so give the table the root of a
 		// storage which holds a record the table does not know about.
 		TableRecord masterRecord = masterRecord(TABLE_NAME);
@@ -510,6 +526,10 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 			table.getMaxKey());
 		assertEquals("the key allocator must not hand out an existing key", 11L,
 			table.getKey());
+		}
+		finally {
+			Table.setRebuildOracleForTests(false);
+		}
 	}
 
 	private TableRecord masterRecord(String name) {

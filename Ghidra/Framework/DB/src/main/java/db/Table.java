@@ -71,6 +71,31 @@ public class Table {
 	private IOException selectionFailureForTest;
 
 	/**
+	 * LS-1 D8 (A18, DA116/DA176/DA185): the product runtime rejects rebuild
+	 * explicitly (see {@link #rejectRebuildInProduct()}). The Java rebuild keeps
+	 * its body below purely as a test-tree oracle; oracle tests flip this
+	 * test-only flag so they can still exercise rebuild. Product callers never
+	 * set it, so the product default is always "reject".
+	 */
+	private static volatile boolean rebuildOracleForTests = false;
+
+	/** Test-tree only: allow the Java rebuild oracle paths for oracle tests. */
+	public static void setRebuildOracleForTests(boolean allowed) {
+		rebuildOracleForTests = allowed;
+	}
+
+	static boolean isRebuildOracleForTests() {
+		return rebuildOracleForTests;
+	}
+
+	private static void rejectRebuildInProduct() {
+		if (!rebuildOracleForTests) {
+			throw new UnsupportedOperationException(
+				"T1: rebuild is not supported in the product runtime (A18/D8)");
+		}
+	}
+
+	/**
 	 * Modification counter
 	 */
 	int modCount = 0;
@@ -533,11 +558,17 @@ public class Table {
 
 	/**
 	 * Rebuild table and associated indexes to ensure consistent state.
+	 * <p>
+	 * LS-1 D8 (A18): in the product runtime this fails explicitly with
+	 * {@link UnsupportedOperationException} and never falls back to the Java
+	 * rebuild below. The Java body stays only as a test-tree oracle, reachable
+	 * when {@link #setRebuildOracleForTests(boolean)} is enabled by tests.
 	 * @param monitor task monitor
-	 * @throws IOException if unable to rebuild
+	 * @throws IOException if unable to rebuild (oracle only)
 	 * @throws CancelledException if task was cancelled
 	 */
 	public void rebuild(TaskMonitor monitor) throws IOException, CancelledException {
+		rejectRebuildInProduct();
 		synchronized (db) {
 
 			db.checkTransaction();

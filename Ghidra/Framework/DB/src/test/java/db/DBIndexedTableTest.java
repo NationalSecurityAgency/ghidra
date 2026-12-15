@@ -1222,6 +1222,9 @@ public class DBIndexedTableTest extends AbstractGenericTest {
 
 		DBRecord[] recs = createRandomTableRecords(DBTestUtils.ALL_TYPES, ITER_REC_CNT, 10);
 
+		// LS-1 D8 (A18): product rebuild fails explicitly; enable the
+		// test-tree Java rebuild oracle for this index-rebuild test.
+		Table.setRebuildOracleForTests(true);
 		long txId = dbh.startTransaction();
 		try {
 			assertTrue(dbh.isConsistent(TaskMonitor.DUMMY));
@@ -1231,6 +1234,7 @@ public class DBIndexedTableTest extends AbstractGenericTest {
 			fail("unexpected cancel exception");
 		}
 		finally {
+			Table.setRebuildOracleForTests(false);
 			dbh.endTransaction(txId, true);
 		}
 

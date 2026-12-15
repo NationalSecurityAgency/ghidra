@@ -17,7 +17,6 @@
 import db.DBHandle;
 import ghidra.app.script.GhidraScript;
 import ghidra.app.services.ProgramManager;
-import ghidra.framework.model.DomainFile;
 import ghidra.program.database.ProgramDB;
 
 public class ConsistencyCheck extends GhidraScript {
@@ -47,62 +46,18 @@ public class ConsistencyCheck extends GhidraScript {
 			return;
 		}
 
-		DomainFile df = currentProgram.getDomainFile();
-
 		if (dbh.isConsistent(monitor)) {
 			popup("Program database is consistent!");
 			return;
 		}
 
-		monitor.checkCancelled();
-
-		if (!df.canSave() || !currentProgram.hasExclusiveAccess()) {
-			popup("Program database is NOT consistent!\nRebuild requires exclusive checkout.");
-			return;
-		}
-
-		if (!askYesNo("Rebuild Database?",
-			"Program database is NOT consistent!\nWould you like to rebuild?")) {
-			return;
-		}
-
-		end(false);
-
-		ProgramDB program = (ProgramDB) df.getDomainObject(this, false, false, monitor);
-
-		programMgr.closeProgram(currentProgram, true);
-
-		monitor.clearCancelled(); // compensate for Script Manager cancelling task on program close
-
-		dbh = program.getDBHandle();
-		try {
-			boolean success = false;
-			int txId = program.startTransaction("Rebuild DB Indexes");
-			try {
-				success = dbh.rebuild(monitor);
-			}
-			finally {
-				program.endTransaction(txId, success);
-			}
-
-			if (!success) {
-				popup("Rebuild Failed!");
-				return;
-			}
-
-			if (!askYesNo("Save Database?",
-				"Program database rebuilt successfully!\nWould you like to save?")) {
-				return;
-			}
-
-			program.save("DB Rebuild", monitor);
-		}
-		finally {
-			programMgr.openProgram(program);
-			program.release(this);
-			currentProgram = program;
-			start();
-		}
+		// LS-1 D8 (A18, DA176): when the kernel consistency check fails, this
+		// build reports that rebuild is unsupported and stops. There is no
+		// rebuild branch: DBHandle.rebuild fails explicitly in the product
+		// runtime and the Java rebuild survives only as a test-tree oracle.
+		popup("Program database is NOT consistent!\n" +
+			"This build does not support rebuild.");
+		return;
 	}
 
 }
