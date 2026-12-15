@@ -367,6 +367,22 @@ Java 引擎是 oracle，但自 DA172 起**只存在于测试树**、不进产品
 
 > **实施状态（2026-12-16，DA185）**：A18 的终态行为截至 HEAD `feae61c345` **未实施**——`Ghidra/Framework/DB/src/main/java/db/Table.java:540`、`db/DBHandle.java:201`、`Ghidra/Features/Base/developer_scripts/ConsistencyCheck.java:82` 三处均无显式失败守卫，脚本仍调 `dbh.rebuild(monitor)`。现登记为 LS-1 残余债务 **D8**（`../evidence/rust-core/ls1/CONTRACT.md` §4）；**裁定不变**（不得改登记为「终态留 Java」），实施另立单元并按契约 §1.2 先红后绿取证。A17/A19 的登记口径不变。
 
+#### 9.2.2 LS-1 收口裁决（DA186，2026-12-16）
+
+owner 对 `design/t1-ls1-closeout-spec.md` §5 三问及 D4 对拍口径的裁决，落字如下：
+
+| 问 | 裁决 |
+|---|---|
+| **Q1** 产品壳内 Java 回退通道（收口单 §1.2 A 类六处）终态 | **下沉内核**：语义彻底归 Rust；不登记「终态留 Java」T1 例外。C2 按此逐条处置（`getBytesJava` 循环、`tryNativeStructure` false 分支、`getBlockDBNative` 交回 Java、结构操作 Java oracle、写路由 Java 分发）；默认 false 开关翻另立单。 |
+| **Q2** D2 语义分叉（`native/ghidra-native/src/db/mem_struct.rs:909-912` ByteMapped 1:1 split 返回 -2） | **补 overlay 链编码**：内核接受 1:1 split，产品与 oracle 归一（C4）。 |
+| **Q3** O7 与事件 11/14 是否在 LS-1 内覆盖 | **登记后续片依赖**（按 DA184 同型口径），不阻断 LS-1 收口。 |
+| **Q4** D4 全库 `.gbf`/`.prp` 逐字节对拍口径（与 DA27 冲突） | **掩码后逐字节比较**：掩码墙钟时间戳、随机 fileId、程序 id、日期文本等已知非确定字段后逐字节比较。 |
+
+约束 5 登记（Q3=b，后续片依赖）：
+- **O7（分析产出）**：终态归属＝分析调度/内置分析器片（T1 分析流水线）；解除条件＝该片落地 O7 判据并取证。LS-1 收口不依赖。
+- **事件 11（`BLOCK_ADDED` 无生产者）**：终态归属＝`addBlock` 内核路径（C6 后续或事件模型片）；解除条件＝addBlock 接内核并产生事件 11、补齐树投影与对象型 old/new 还原。
+- **事件 14（`MOVED` 永不发，现网实发 `JOINED`）**：现网保真项，改判须单独定调；登记为后续事件模型片依赖，解除条件＝owner 单独定调。
+
 ---
 
 ## 10. 依赖顺序（不排期）

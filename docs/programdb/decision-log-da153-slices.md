@@ -360,3 +360,37 @@ owner 裁定（2026-12-15，选「另立下沉单，排在 LS-2 之后」）：L
 ---
 
 
+
+## DA186 LS-1 收口裁决落字：Q1 下沉内核、Q2 补 overlay 链编码、Q3 登记后续片依赖、Q4 掩码后逐字节（2026-12-16）
+
+### 一、背景与裁决
+
+owner 就 `design/t1-ls1-closeout-spec.md` §5 三问与 D4 对拍口径作出裁决：
+
+| 问 | 裁决 |
+|---|---|
+| Q1 产品壳内 Java 回退通道（收口单 §1.2 A 类六处）终态 | **下沉内核（a）**：语义彻底归 Rust；不登记「终态留 Java」T1 例外。C2 逐条处置（`getBytesJava` 循环、`tryNativeStructure` false 分支、`getBlockDBNative` 交回 Java、结构操作 Java oracle、写路由 Java 分发；默认 false 开关翻另立单）。 |
+| Q2 D2 语义分叉（`native/ghidra-native/src/db/mem_struct.rs:909-912` ByteMapped 1:1 split 返回 -2） | **补 overlay 链编码（a）**：内核接受 1:1 split，产品与 oracle 归一（C4）。 |
+| Q3 O7 与事件 11/14 是否在 LS-1 内覆盖 | **登记后续片依赖（b）**：不阻断 LS-1 收口，按 DA184 同型口径登记（须给依赖片与解除条件）。 |
+| Q4 D4 全库逐字节对拍口径（与 DA27 冲突） | **掩码后逐字节比较（a）**：掩码墙钟时间戳、随机 fileId、程序 id、日期文本等已知非确定字段后逐字节比较。 |
+
+### 二、落字位置
+
+- `design/t1-target-spec.md` §9.2.2（新增：Q1–Q4 表 + 约束 5 登记三条）
+- `rust-core-boundary-contract.md` §10.6（新增「回退处置与后续片登记」四条）
+- `design/l2-slice-memory-design.md` §11.10（追加 DA186 注）
+- `STAGE-INDEX.md` §4.1（追加 DA186 更新注）
+- `evidence/rust-core/ls1/CONTRACT.md` §4（D2/D3/D4/D5 行加注）
+
+### 三、现状（落字时）
+
+- C1（D8 A18 显式失败）已实施，提交 `d80879682e`；C3 之 D6 已补，提交 `c1dfbc3297`；D4 已产出 cmd.exe 语料差异归因（部分），提交 `2ee91b48f7`（HEAD）。
+- 待开工：C2（A 类六处下沉内核）、C4（overlay 链编码）、C5（mapped 下沉）、C3 剩余（D4 第二语料 + 真库 `dbdump --verify` + U5 R8）；C6 按 Q3=b 登记。
+- 按约束 5，Q3 登记须给依赖片与解除条件：O7→分析调度/内置分析器片（解除：该片落地 O7 判据并取证）；事件 11→addBlock 内核路径（解除：addBlock 接内核产生 11 并补齐树投影/对象型还原）；事件 14→事件模型片（改判须单独定调）。
+
+### 四、不动的东西
+
+- 本次为 C0 文档落字；不改代码/ABI/默认开关/`.gbf` 布局。
+- 不把 Q1 登记为「终态留 Java」；不把 Q2 裁为「产品拒绝」；不把 O7/事件 11/14 纳入 LS-1 收口判据；不沿用 DA27 的永久整文件 sha 门禁口径。
+
+---

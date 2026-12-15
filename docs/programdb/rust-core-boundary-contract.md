@@ -669,6 +669,13 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 8. **A11 mapped 子块**：现在——壳侧对 mapped 创建/读写**显式失败**（不留 Java 语义），并把「语料 mapped=0」固化成回归闸门；T1 收口前——下沉 `ByteMappingScheme` 比例编码 + 地址重入 + bit-mapped 逐位路径（需 append-only 扩 ABI）；依赖 A03 与 A05。
 9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记。**实施状态（2026-12-16，DA185）**：A18 的三处产品行为（`Table.rebuild`、`DBHandle.rebuild` 抛 `UnsupportedOperationException`；`ConsistencyCheck` 不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支）**截至 HEAD `feae61c345` 未实施**，登记为残余债务 **D8**（`evidence/rust-core/ls1/CONTRACT.md` §4）；终态裁定不变，实施另立单元。
 
+**回退处置与后续片登记（DA186，2026-12-16）**
+
+1. **A 类 Java 回退通道终态（Q1=a）**：产品壳内六处回退通道（`MemoryMapDB.getBytesJava` 循环、`tryNativeStructure` false 分支、`getBlockDBNative` 交回 Java、结构操作 Java oracle、写路由 Java 分发；默认 false 开关翻另立单）语义彻底归 Rust，C2 逐条下沉，**不登记** T1 例外。
+2. **D2 overlay 1:1 split（Q2=a）**：内核补 overlay 链编码接受 1:1 split（C4），产品与 oracle 归一。
+3. **后续片依赖登记（Q3=b）**：O7（分析产出）归分析调度/内置分析器片；事件 11（`BLOCK_ADDED` 无生产者）归 `addBlock` 内核路径（C6 后续）；事件 14（`MOVED` 永不发，现网实发 `JOINED`，改判须单独定调）归事件模型片。三者均不阻断 LS-1 收口；终态归属与解除条件见 `design/t1-target-spec.md` §9.2.2。
+4. **D4 对拍口径（Q4=a）**：全库 `.gbf`/`.prp` 逐字节对拍＝**掩码**墙钟时间戳、随机 fileId、程序 id、日期文本等已知非确定字段后逐字节比较；实测差异归因见 `evidence/rust-core/ls1/d4/CONTRACT.md`。
+
 **不变量（内核不得越界）**
 
 1. 不改 `.gbf` 字节布局（§10 共同不变量 1）；需扩 ABI 一律 append-only。

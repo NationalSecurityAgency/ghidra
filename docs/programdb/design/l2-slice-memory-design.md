@@ -1,4 +1,4 @@
-﻿# LS-1（`mem` 片）详细设计
+# LS-1（`mem` 片）详细设计
 
 状态：设计稿，待用户批准后进入计划与实现
 日期：2026-12-07
@@ -375,6 +375,13 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 >
 > **订正（2026-12-16，DA185）**：D1 已闭环（见上）；D4 的「U4/U7 壳级对拍」、D5 的「Java 派发」、D7 的「重推 chain 记录」三项随 D1 批次部分闭环（`MemoryMapStructureNativeTest` 4 例、`MemoryEventDispatchNativeTest` 3 例双环境、`MemoryBlockDB.pushNativeImage()` 推点），**全库 `.gbf`/`.prp` 逐字节对拍与真库 `dbdump --verify` 仍缺**。另新增第八项：
 > - **D8 A18 `rebuild` 产品内显式失败未实施**：DA176 已裁终态为产品内显式失败（`t1-ls1-memory-spec.md` §1.3、`t1-target-spec.md` §9.2、契约 §10.6 第 9 条），但 `Table.java:540`、`DBHandle.java:201`、`ConsistencyCheck.java:82` 三处均未落地（HEAD `feae61c345` 复核）。终态归属不改判、不得登记「终态留 Java」；实施另立单元。上表 `rebuild` 留 Java（D8）行与 §11.11 的「按收益停车」结论均以本条为现行口径。
+
+> **收口裁决（2026-12-16，DA186）**：owner 对 `../design/t1-ls1-closeout-spec.md` §5 三问与 D4 对拍口径的裁决：
+> - **Q1＝下水（a）**：产品壳内 A 类六处 Java 回退通道终态＝**下沉内核**（不登记「终态留 Java」T1 例外）；C2 逐条处置。
+> - **Q2＝(a)**：D2 ByteMapped 1:1 split 的处置＝**补 overlay 链编码**使内核接受 1:1 split，产品与 oracle 归一（C4）；不裁「产品拒绝」。
+> - **Q3＝(b)**：O7 与事件 11/14＝**登记后续片依赖**，不阻断 LS-1 收口（O7 归分析调度/内置分析器片；事件 11 归 addBlock 内核路径；事件 14 现网保真、改判须单独定调）。
+> - **Q4＝(a)**：D4 全库 `.gbf`/`.prp` 逐字节对拍口径＝**掩码**墙钟时间戳/随机 fileId/程序 id/日期文本等已知非确定字段后逐字节比较。
+> - 现状：C0 落字；C1（D8）已实施（`d80879682e`）、C3 之 D6 已补（`c1dfbc3297`）、D4 已产出 cmd.exe 语料差异归因（`2ee91b48f7`，部分）；C2/C4/C5/C6 待开工。落字见 `t1-target-spec.md` §9.2.2、`rust-core-boundary-contract.md` §10.6。
 
 
 ## §12 `LS-4` `M1`：索引 backing table 的只读落地（2026-12-09 追加）
