@@ -21,6 +21,7 @@ use ghidra_native::db::ffi_bmgr::gn_bmgr_open;
 use ghidra_native::db::ffi_chained::{gn_chained_create, gn_chained_put};
 use ghidra_native::db::ffi_mem::{
     gn_mem_attach, gn_mem_file_bytes_hits, gn_mem_get_bytes_at, GnCrossReadResult, GnMemSub,
+    GN_CROSS_READ_UNINITIALIZED,
 };
 use ghidra_native::db::mem_addr_index::{gn_mem_set_addr_index, GnMemBlockDesc};
 use std::ffi::CStr;
@@ -414,6 +415,81 @@ fn r8_partial_read_then_uninitialized_block_returns_the_part() {
     assert_eq!(result.count, 0x10, "a partial read is returned, not thrown");
     assert_eq!(result.status, READ_OK);
     assert_eq!(&out.0[..0x10], b"ABCDEFGHIJKLMNOP");
+}
+
+#[test]
+fn r8c_buffer_then_block_interior_uninitialized_returns_status_4() {
+    let bm = fresh_handle();
+    let data = chain(bm, b"ABCDEFGH");
+    // The block's first sub-block is initialized, so the existing block-head
+    // gate does not fire; the second sub-block is the Java oracle's throwing
+    // `UninitializedSubMemoryBlock` at offset 8.
+    attach(bm, 1, &[sub(2, data, 8, 0), sub(3, -1, 8, 8)]);
+    let mut blocks = [desc(1, 1, 0x1000, 0x10, FLAG_INITIALIZED)];
+    push_index(bm, &mut blocks);
+
+    let mut out = Dst([0xAAu8; 24]);
+    let (rc, result) = read_at(bm, 1, 0x1000, out.0.as_mut_ptr(), 24);
+    assert_eq!(rc, GN_OK);
+    assert_eq!(result.count, 8, "only the Buffer bytes were produced");
+    assert_eq!(
+        result.status, GN_CROSS_READ_UNINITIALIZED,
+        "a block-interior Uninitialized span must not be served as zeros"
+    );
+    assert_eq!(
+        result.end_addr, 0x1008,
+        "the loop stops at the first Uninitialized byte"
+    );
+    assert_eq!(&out.0[..8], b"ABCDEFGH");
+    for byte in &out.0[8..] {
+        assert_eq!(*byte, 0xAA, "the Uninitialized span was never written");
+    }
+    assert_eq!(result.reserved, [0, 0]);
+}
+
+#[test]
+fn r8d_single_byte_request_hits_block_interior_uninitialized_without_partial_read() {
+    let bm = fresh_handle();
+    let data = chain(bm, b"ABCDEFGH");
+    attach(bm, 1, &[sub(2, data, 8, 0), sub(3, -1, 8, 8)]);
+    let mut blocks = [desc(1, 1, 0x1000, 0x10, FLAG_INITIALIZED)];
+    push_index(bm, &mut blocks);
+
+    let mut out = Dst([0xAAu8; 8]);
+    let (rc, result) = read_at(bm, 1, 0x1008, out.0.as_mut_ptr(), 1);
+    assert_eq!(rc, GN_OK);
+    assert_eq!(result.count, 0);
+    assert_eq!(
+        result.status, GN_CROSS_READ_UNINITIALIZED,
+        "status 4 is distinct from NO_BYTES: the byte exists but is unreadable"
+    );
+    assert_eq!(result.end_addr, 0x1008);
+    assert_eq!(&out.0[..], &[0xAA; 8], "nothing was written");
+    assert_eq!(result.reserved, [0, 0]);
+}
+
+#[test]
+fn r8e_buffer_read_through_the_same_block_stays_ok() {
+    let bm = fresh_handle();
+    let data = chain(bm, b"ABCDEFGH");
+    attach(bm, 1, &[sub(2, data, 8, 0), sub(3, -1, 8, 8)]);
+    let mut blocks = [desc(1, 1, 0x1000, 0x10, FLAG_INITIALIZED)];
+    push_index(bm, &mut blocks);
+
+    let mut out = Dst([0xAAu8; 8]);
+    let (rc, result) = read_at(bm, 1, 0x1000, out.0.as_mut_ptr(), 8);
+    assert_eq!(rc, GN_OK);
+    assert_eq!(result.count, 8);
+    assert_eq!(
+        result.status, READ_OK,
+        "Buffer bytes are still an ordinary short read"
+    );
+    assert_eq!(
+        result.end_addr, 0x1000,
+        "the completed chunk's start is the stop address"
+    );
+    assert_eq!(&out.0[..], b"ABCDEFGH");
+    assert_eq!(result.reserved, [0, 0]);
 }
 
 #[test]

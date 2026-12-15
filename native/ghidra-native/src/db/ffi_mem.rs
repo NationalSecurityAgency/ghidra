@@ -1626,6 +1626,12 @@ const READ_NOT_SERVED: i32 = 2;
 /// A mirror/ABI failure (`-2` block read, `-13` chain, impossible zero progress).
 /// Never reported as a short read: see [`gn_mem_get_bytes_at`].
 const READ_INTERNAL: i32 = 3;
+/// A span inside an otherwise initialized block is Uninitialized: Java's
+/// `UninitializedSubMemoryBlock.getBytes` throws immediately, so this is a
+/// distinct loop outcome (`GN_CROSS_READ_UNINITIALIZED`), not a short read and
+/// not the mapped `NOT_SERVED` disposition. `count` may be non-zero (the bytes
+/// served before the first Uninitialized byte).
+pub const GN_CROSS_READ_UNINITIALIZED: i32 = 4;
 
 /// Store the outcome and return `rc`.
 ///
@@ -1711,17 +1717,31 @@ fn advance_addr(addr: i64, delta: i64, signed_space: bool) -> Option<i64> {
 /// inside the block. Re-using [`plan_read`] and [`write_spans`] keeps the clamp,
 /// the `-12`/`-13` split and the `FileBytes` accounting identical to the
 /// block-relative entrance.
+///
+/// Returns `(bytes_written, hit_uninitialized)`. The storage layer zero-fills
+/// an `Uninitialized` span, but Java's `MemoryBlockDB.getBytes` asks each
+/// `SubMemoryBlock` and an `UninitializedSubMemoryBlock` throws. In that case
+/// only the initialized prefix is copied, so the cross-read loop can report the
+/// independent status 4 at the first byte of the span instead of returning
+/// zeros. The initialized prefix before the span is still valid Java output.
 fn read_block_into(
     bm: u64,
     block_id: i32,
     offset: i64,
     out: *mut u8,
     len: i64,
-) -> Result<i64, i32> {
+) -> Result<(i64, bool), i32> {
     let spans = plan_read(bm, block_id, offset, len)?;
-    let total: i64 = spans.iter().map(|span| span.len).sum();
+    let (served, hit_uninitialized) = match spans
+        .iter()
+        .position(|span| span.kind == SubKind::Uninitialized)
+    {
+        Some(index) => (&spans[..index], true),
+        None => (&spans[..], false),
+    };
+    let total: i64 = served.iter().map(|span| span.len).sum();
     if total == 0 {
-        return Ok(0);
+        return Ok((0, hit_uninitialized));
     }
     debug_assert!(
         total <= len,
@@ -1733,8 +1753,8 @@ fn read_block_into(
     // non-NULL and promised `count + len <= the request` writable bytes; the
     // slice is exactly the resolved length.
     let dst = unsafe { slice::from_raw_parts_mut(out, total as usize) };
-    write_spans(bm, block_id, &spans, dst)?;
-    Ok(total)
+    write_spans(bm, block_id, served, dst)?;
+    Ok((total, hit_uninitialized))
 }
 
 /// Body of [`gn_mem_get_bytes_at`], inside the panic guard.
@@ -1793,29 +1813,49 @@ fn cross_read_checked(
         // Safety: `count < total`, so `out + count` is still inside the
         // caller's buffer and `remaining` bytes of it are writable.
         let dst = unsafe { out.add(count as usize) };
-        let read = match read_block_into(bm, hit.block_id, hit.block_offset, dst, remaining) {
-            Ok(read) => read,
-            // A mapped or unrouted span inside an otherwise initialized block:
-            // the same "this path does not serve those bytes" fact.
-            Err(code) if code == GN_MEM_NOT_IN_BLOCK => {
-                status = READ_NOT_SERVED;
-                break;
+        let (read, hit_uninitialized) =
+            match read_block_into(bm, hit.block_id, hit.block_offset, dst, remaining) {
+                Ok(pair) => pair,
+                // A mapped or unrouted span inside an otherwise initialized block:
+                // the same "this path does not serve those bytes" fact.
+                Err(code) if code == GN_MEM_NOT_IN_BLOCK => {
+                    status = READ_NOT_SERVED;
+                    break;
+                }
+                Err(code) => {
+                    return cross_read_internal(
+                        result,
+                        count,
+                        addr,
+                        format!(
+                            "cross-block read of block {} at offset {} failed with {}",
+                            hit.block_id, hit.block_offset, code
+                        ),
+                    )
+                }
+            };
+        if hit_uninitialized {
+            // `read` is the initialized prefix of this block's window. The
+            // Java oracle has copied it and then thrown on the first byte of
+            // the Uninitialized span; `count` plus the current loop address
+            // reproduce that stop point exactly.
+            status = GN_CROSS_READ_UNINITIALIZED;
+            count += read;
+            if read > 0 {
+                match advance_addr(addr, read, hit.signed_space) {
+                    Some(next) => addr = next,
+                    // `AddressOverflowException`: the assignment never happened,
+                    // so the loop ends at the last successfully read byte.
+                    None => {}
+                }
             }
-            Err(code) => {
-                return cross_read_internal(
-                    result,
-                    count,
-                    addr,
-                    format!(
-                        "cross-block read of block {} at offset {} failed with {}",
-                        hit.block_id, hit.block_offset, code
-                    ),
-                )
-            }
-        };
+            break;
+        }
         // Guards for a Java-less mirror inconsistency. Java never sees either:
         // a negative `getBytes` and a zero-length read on a non-empty window
-        // would spin its loop forever (R-3) or corrupt its `numRead`.
+        // would spin its loop forever (R-3) or corrupt its `numRead`. The
+        // Uninitialized branch above legitimately has `read == 0` when the
+        // window starts on the span.
         if read <= 0 || read > remaining {
             return cross_read_internal(
                 result,
@@ -1850,13 +1890,16 @@ fn cross_read_checked(
 /// Java `MemoryMapDB.getBytes(Address, byte[], int, int)` without a JVM: the
 /// address -> block -> next-address loop in one downcall (T1 LS-1 U3, A06).
 ///
-/// Returns `GN_OK` for every **loop outcome**, including the two the oracle
+/// Returns `GN_OK` for every **loop outcome**, including the three the oracle
 /// turns into Java-level events: `result.status == 1` is
-/// `MemoryAccessException("Unable to read bytes at " + end_addr)`, and
-/// `result.status == 2` is "the mapped run starts at `end_addr`". `-1` (bad
-/// handle), `-2` (bad argument) and `-101` (internal) are ABI failures; an
-/// internal failure never comes back as a short read, because a silent short
-/// read is precisely what the oracle reports as success.
+/// `MemoryAccessException("Unable to read bytes at " + end_addr)`,
+/// `result.status == 2` is "the mapped run starts at `end_addr`", and
+/// `result.status == 4` is a block-interior Uninitialized span (the oracle's
+/// `UninitializedSubMemoryBlock.getBytes` throws at `end_addr`; `count` is the
+/// initialized prefix already copied). `-1` (bad handle), `-2` (bad argument)
+/// and `-101` (internal) are ABI failures; an internal failure never comes back
+/// as a short read, because a silent short read is precisely what the oracle
+/// reports as success.
 ///
 /// `len == 0` is served without touching `out`: `count = 0`, `status = 0`,
 /// `end_addr = start_offset`.
