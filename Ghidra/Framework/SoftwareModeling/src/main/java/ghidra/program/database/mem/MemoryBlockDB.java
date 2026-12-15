@@ -1073,6 +1073,25 @@ public class MemoryBlockDB implements MemoryBlock {
 		return nativeView;
 	}
 
+	/**
+	 * Ensures the kernel holds an image of this block without reading any byte. A routed
+	 * block read pushes the image itself; the kernel's cross-block read walk
+	 * ({@code gn_mem_get_bytes_at}) needs an image for every block it walks, and images
+	 * attach lazily (J-M6), so the shell primes the blocks a read window touches first.
+	 * @return true when the kernel holds an image of the current sub-block list
+	 */
+	boolean ensureNativeImage() {
+		if (nativeUnusable) {
+			return false;
+		}
+		NativeMemoryView view = getNativeView();
+		long mgr = memMap.getNativeBufferMgrHandle();
+		if (view == null || mgr == 0) {
+			return false;
+		}
+		return pushNativeImage(view, mgr, (int) id);
+	}
+
 	protected long getBlockOffset(Address addr) throws MemoryAccessException {
 		if (!addr.hasSameAddressSpace(startAddress)) {
 			throw new MemoryAccessException("Address not contained in block: " + addr);

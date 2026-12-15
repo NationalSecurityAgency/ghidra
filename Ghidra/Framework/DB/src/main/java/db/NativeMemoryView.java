@@ -247,6 +247,15 @@ public final class NativeMemoryView {
 	static final int CROSS_READ_RESULT_RESERVED_OFFSET = 12;
 	static final int CROSS_READ_RESULT_END_ADDR_OFFSET = 24;
 
+	/** {@code GnCrossReadResult.status} (header :2157-2164). */
+	public static final int GN_CROSS_READ_OK = 0;
+	/** {@code count == 0 && len > 0}: the oracle throws {@code MemoryAccessException}. */
+	public static final int GN_CROSS_READ_NO_BYTES = 1;
+	/** The next run is mapped: the shell resumes on the Java path from {@code endAddr}. */
+	public static final int GN_CROSS_READ_NOT_SERVED = 2;
+	/** Mirror or ABI failure; never a short read. */
+	public static final int GN_CROSS_READ_INTERNAL = 3;
+
 	/** {@code GnMemStructOp} (header :2272-2281): 32 bytes, 8-byte aligned. */
 	static final int STRUCT_OP_BYTES = 32;
 	static final int STRUCT_OP_ALIGN = 8;
@@ -683,6 +692,10 @@ public final class NativeMemoryView {
 
 	/** {@code GnMemAddrRange} (header :2105-2112): 32 bytes, 8-byte aligned. */
 	public record AddrRange(int spaceId, long lo, long hi, int blockCount) {
+	}
+
+	/** {@code GnCrossReadResult} (header :2149-2164): count, loop outcome, end address. */
+	public record CrossReadResult(long count, int status, long endAddr) {
 	}
 
 	/**
@@ -1327,6 +1340,66 @@ public final class NativeMemoryView {
 		}
 		catch (Throwable t) {
 			throw new IllegalStateException("gn_mem_invalidate_cache: " + t, t);
+		}
+	}
+
+	/** ==================== U3 cross-block read ==================== */
+
+	/**
+	 * Read across blocks in one downcall, the kernel's mirror of the
+	 * {@code MemoryMapDB.getBytes} address walk: from {@code startOffset} in space
+	 * {@code spaceId}, the kernel resolves address -> block -> next address until
+	 * {@code size} bytes are served, an address gap or an uninitialized block is
+	 * reached, or a mapped span is met. {@code status} carries the loop outcome
+	 * ({@link #GN_CROSS_READ_OK} and friends); {@code endAddr} is the address the
+	 * loop stopped at.
+	 * @param manager native manager handle
+	 * @param spaceId address-space id
+	 * @param startOffset first address offset
+	 * @param dst destination array; may be null only when {@code size == 0}
+	 * @param dstOff index in {@code dst} to start at
+	 * @param size number of bytes asked for
+	 * @return the loop result, or null on an ABI failure (see {@link #lastError()})
+	 */
+	public CrossReadResult getBytesAt(long manager, int spaceId, long startOffset,
+			byte[] dst, int dstOff, int size) {
+		if (size < 0 || dstOff < 0 || (size > 0 && (dst == null || dstOff > dst.length ||
+			size > dst.length - dstOff))) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return null;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment out = MemorySegment.NULL;
+			if (size > 0) {
+				out = scratch().outAtLeast(size);
+			}
+			MemorySegment result =
+				arena.allocate(CROSS_READ_RESULT_BYTES, CROSS_READ_RESULT_ALIGN);
+			int status = (int) memGetBytesAt.invokeExact(manager, spaceId, startOffset, out,
+				size, result);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			long count = result.get(ValueLayout.JAVA_LONG, CROSS_READ_RESULT_COUNT_OFFSET);
+			int loopStatus = result.get(ValueLayout.JAVA_INT, CROSS_READ_RESULT_STATUS_OFFSET);
+			long endAddr = result.get(ValueLayout.JAVA_LONG, CROSS_READ_RESULT_END_ADDR_OFFSET);
+			if (count < 0 || count > size) {
+				Msg.debug(NativeMemoryView.class,
+					"gn_mem_get_bytes_at returned count " + count + " for a request of " + size);
+				failLocally(GN_MEM_INTERNAL);
+				return null;
+			}
+			if (count > 0) {
+				MemorySegment.copy(out, 0L, MemorySegment.ofArray(dst), dstOff, count);
+			}
+			succeed();
+			return new CrossReadResult(count, loopStatus, endAddr);
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_get_bytes_at failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return null;
 		}
 	}
 

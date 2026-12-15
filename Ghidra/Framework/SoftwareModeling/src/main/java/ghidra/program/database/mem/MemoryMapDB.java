@@ -60,6 +60,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private static volatile boolean nativeMemSwitchOn;
 	private static final AtomicLong memFallbackWarnings = new AtomicLong();
 	private static final AtomicLong nativeAddrLookups = new AtomicLong();
+	private static final AtomicLong nativeCrossReads = new AtomicLong();
 	private static volatile NativeMemoryView nativeView;
 	private static volatile boolean nativeViewResolved;
 
@@ -70,6 +71,14 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * the Java lookup when it differs (the index was not pushed from this block list).
 	 */
 	private long nativeAddrIndexGeneration = -1;
+
+	/**
+	 * Latched when the kernel's cross-block read path failed at the ABI level
+	 * ({@code -1}/{@code -101}) or reported an internal outcome: a failed walk falls back
+	 * to the Java loop and its warning is counted once, never retried per read. A fresh
+	 * index push or invalidate clears it.
+	 */
+	private volatile boolean nativeCrossReadUnusable;
 
 	/**
 	 * T1 LS-1 U6 (A11): the product runtime rejects mapped sub-blocks explicitly (see
@@ -237,6 +246,19 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		nativeAddrLookups.set(0);
 	}
 
+	/**
+	 * Test/evidence counter: how many cross-block read walks were answered by the
+	 * kernel's {@code gn_mem_get_bytes_at}.
+	 * @return the number of native cross-block reads since the last reset
+	 */
+	static long getNativeCrossReads() {
+		return nativeCrossReads.get();
+	}
+
+	static void resetNativeCrossReads() {
+		nativeCrossReads.set(0);
+	}
+
 	@Override
 	public Program getProgram() {
 		return program;
@@ -257,6 +279,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 */
 	private void invalidateNativeAddrIndex(boolean all) {
 		nativeAddrIndexGeneration = -1;
+		nativeCrossReadUnusable = false;
 		if (!nativeMemEnabled) {
 			return;
 		}
@@ -352,6 +375,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 */
 	private void pushNativeAddrIndex() {
 		nativeAddrIndexGeneration = -1;
+		nativeCrossReadUnusable = false;
 		if (!nativeMemEnabled || blocks == null) {
 			return;
 		}
@@ -1529,6 +1553,54 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public int getBytes(Address addr, byte[] dest, int dIndex, int size)
 			throws MemoryAccessException {
+		if (size > 0 && nativeMemEnabled && dest != null && dIndex >= 0 &&
+			dIndex <= dest.length && size <= dest.length - dIndex) {
+			long manager = dbHandle.getNativeBufferMgrHandle();
+			long pushed = nativeAddrIndexGeneration;
+			NativeMemoryView view = getNativeView();
+			if (manager != 0 && view != null && pushed >= 0 && !nativeCrossReadUnusable &&
+				view.addrIndexGeneration(manager) == pushed &&
+				ensureNativeReadImages(addr, size)) {
+				NativeMemoryView.CrossReadResult result = view.getBytesAt(manager,
+					addr.getAddressSpace().getSpaceID(), addr.getOffset(), dest, dIndex,
+					size);
+				if (result == null) {
+					latchNativeCrossReadUnusable();
+				}
+				else {
+					int count = (int) result.count();
+					switch (result.status()) {
+						case NativeMemoryView.GN_CROSS_READ_OK:
+							nativeCrossReads.incrementAndGet();
+							return count;
+						case NativeMemoryView.GN_CROSS_READ_NO_BYTES:
+							nativeCrossReads.incrementAndGet();
+							throw new MemoryAccessException("Unable to read bytes at " +
+								addr.getAddressSpace().getAddress(result.endAddr())
+										.toString(true));
+						case NativeMemoryView.GN_CROSS_READ_NOT_SERVED:
+							nativeCrossReads.incrementAndGet();
+							return count + getBytesJava(
+								addr.getAddressSpace().getAddress(result.endAddr()), dest,
+								dIndex + count, size - count);
+						default:
+							// A loop outcome the shell cannot interpret is an internal
+							// failure, never a short read: fall back to the Java loop.
+							latchNativeCrossReadUnusable();
+							break;
+					}
+				}
+			}
+		}
+		return getBytesJava(addr, dest, dIndex, size);
+	}
+
+	/**
+	 * The Java reference implementation of {@link #getBytes}: the oracle's address walk,
+	 * kept for the fallback and for the {@code NOT_SERVED} resume of a mapped run.
+	 */
+	private int getBytesJava(Address addr, byte[] dest, int dIndex, int size)
+			throws MemoryAccessException {
 		int numRead = 0;
 		long lastRead = 0;
 		while (numRead < size) {
@@ -1554,6 +1626,56 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			throw new MemoryAccessException("Unable to read bytes at " + addr.toString(true));
 		}
 		return numRead;
+	}
+
+	/**
+	 * Primes the kernel images of every block a native cross-block read window touches.
+	 * Images attach lazily (J-M6), while the kernel's walk resolves each block from the
+	 * address index and then needs that block's image; priming is shell bookkeeping only,
+	 * not a re-implementation of the walk: the kernel still decides every byte and the
+	 * loop outcome.
+	 * @param addr first address of the read
+	 * @param size requested byte count (positive)
+	 * @return true when every touched block's image is attached
+	 */
+	private boolean ensureNativeReadImages(Address addr, int size) {
+		Address last;
+		try {
+			last = addr.addNoWrap(size - 1);
+		}
+		catch (AddressOverflowException e) {
+			last = addr.getAddressSpace().getMaxAddress();
+		}
+		AddressSpace space = addr.getAddressSpace();
+		List<MemoryBlockDB> snapshot = blocks;
+		if (snapshot == null) {
+			return false;
+		}
+		for (MemoryBlockDB block : snapshot) {
+			if (!space.equals(block.getStart().getAddressSpace())) {
+				continue;
+			}
+			if (block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0) {
+				continue;
+			}
+			if (!block.ensureNativeImage()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Records that the kernel's cross-block read path failed at the ABI level and counts
+	 * one fallback warning. The latch holds until the index is pushed or invalidated
+	 * again, so a broken native path is not retried on every read.
+	 */
+	private void latchNativeCrossReadUnusable() {
+		if (nativeCrossReadUnusable) {
+			return;
+		}
+		nativeCrossReadUnusable = true;
+		countMemFallbackWarning();
 	}
 
 	@Override

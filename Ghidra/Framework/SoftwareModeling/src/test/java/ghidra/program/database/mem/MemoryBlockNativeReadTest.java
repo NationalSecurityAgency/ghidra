@@ -96,6 +96,7 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 
 		System.clearProperty(SWITCH);
 		MemoryMapDB.resetMemFallbackWarnings();
+		MemoryMapDB.resetNativeCrossReads();
 	}
 
 	@After
@@ -530,6 +531,97 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertArrayEquals("only the bytes that fit in the block are written",
 			Arrays.copyOfRange(filled(16, (byte) 0x11), 12, 16), Arrays.copyOf(tail, 4));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+	}
+
+	/* ==================== unit 4: cross-block read (U3) ==================== */
+
+	/**
+	 * A window that spans two adjacent initialized blocks is one kernel walk: the bytes and
+	 * the count must be the Java loop's answer, and the read is counted as a native
+	 * cross-block read (O2/O3).
+	 */
+	@Test
+	public void testCrossBlockReadMatchesJavaLoop() throws Exception {
+		mem = openMemory(true);
+		createBufferBlock("first", addr(0x3000), 8, (byte) 0x11);
+		createBufferBlock("second", addr(0x3008), 8, (byte) 0x22);
+
+		byte[] actual = new byte[16];
+		assertEquals("the whole window must be served by the kernel", 16,
+			mem.getBytes(addr(0x3000), actual, 0, actual.length));
+		byte[] expected = new byte[16];
+		System.arraycopy(filled(8, (byte) 0x11), 0, expected, 0, 8);
+		System.arraycopy(filled(8, (byte) 0x22), 0, expected, 8, 8);
+		assertArrayEquals("both blocks' bytes must match the Java loop", expected, actual);
+		assertEquals(1L, MemoryMapDB.getNativeCrossReads());
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+	}
+
+	/**
+	 * A read whose first byte is in a gap reports the same exception type and the same
+	 * message text as the Java loop, from the kernel's no-bytes outcome (O2).
+	 */
+	@Test
+	public void testNoBytesThrowsSameMemoryAccessException() throws Exception {
+		mem = openMemory(true);
+		createBufferBlock("later", addr(0x5000), 8, (byte) 0x11);
+
+		byte[] dst = new byte[16];
+		try {
+			mem.getBytes(addr(0x4ff8), dst, 0, dst.length);
+			fail("a read that starts in a gap must throw");
+		}
+		catch (MemoryAccessException e) {
+			assertEquals("Unable to read bytes at " + addr(0x4ff8).toString(true),
+				e.getMessage());
+		}
+		assertEquals(1L, MemoryMapDB.getNativeCrossReads());
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+	}
+
+	/**
+	 * A window that runs from an initialized block into a mapped block is split by the
+	 * kernel at the mapped block's first byte (NOT_SERVED), and the shell resumes the
+	 * existing Java loop at that address; the whole window still answers Java's bytes (O3).
+	 */
+	@Test
+	public void testNotServedResumesFromEndAddr() throws Exception {
+		mem = openMemory(true);
+		createBufferBlock("first", addr(0x3000), 8, (byte) 0x11);
+		createBufferBlock("mapped.source", addr(0x4000), 8, (byte) 0x33);
+
+		MemoryMapDB.setMappedOracleForTests(true);
+		try {
+			mem.createByteMappedBlock("mapped", addr(0x3008), addr(0x4000), 8, false);
+
+			byte[] actual = new byte[16];
+			long before = MemoryMapDB.getNativeCrossReads();
+			assertEquals("the shell resumes the Java loop at the mapped run", 16,
+				mem.getBytes(addr(0x3000), actual, 0, actual.length));
+			byte[] expected = new byte[16];
+			System.arraycopy(filled(8, (byte) 0x11), 0, expected, 0, 8);
+			System.arraycopy(filled(8, (byte) 0x33), 0, expected, 8, 8);
+			assertArrayEquals(expected, actual);
+			// the outer walk plus the mapped source read it resumes are both kernel walks
+			assertTrue("the kernel must serve the outer walk and the mapped source read",
+				MemoryMapDB.getNativeCrossReads() > before);
+			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+
+			// the same window seen by the kernel alone: it serves the prefix and stops
+			// at the mapped block, reporting where the Java loop must resume
+			byte[] probe = new byte[16];
+			NativeMemoryView.CrossReadResult result = view.getBytesAt(mgr,
+				addr(0x3000).getAddressSpace().getSpaceID(), 0x3000, probe, 0, probe.length);
+			assertNotNull("the kernel must answer the loop outcome", result);
+			assertEquals(NativeMemoryView.GN_CROSS_READ_NOT_SERVED, result.status());
+			assertEquals("only the initialized prefix is served by the kernel", 8,
+				result.count());
+			assertEquals("the mapped run is handed back at its own start", 0x3008L,
+				result.endAddr());
+		}
+		finally {
+			MemoryMapDB.setMappedOracleForTests(false);
+		}
 	}
 
 	/* ==================== helpers ==================== */
