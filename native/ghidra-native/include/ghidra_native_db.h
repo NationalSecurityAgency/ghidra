@@ -2197,6 +2197,57 @@ GN_API int32_t gn_mem_get_bytes_at(gn_handle bm, uint32_t space_id,
                                    int64_t start_offset, uint8_t *out,
                                    uint32_t len, GnCrossReadResult *out_result);
 
+/* T1 LS-1 C2e (A5, append-only, ABI minor 5): cross-block setBytes(Address,
+ * ...) loop — the write mirror of gn_mem_get_bytes_at above. Reuses
+ * GnCrossReadResult verbatim (count = bytes actually written, status,
+ * end_addr, reserved cleared); only the status vocabulary is new.
+ *
+ * status values */
+#define GN_CROSS_WRITE_OK           0  /* whole request written, or a short
+                                        * write after some bytes */
+#define GN_CROSS_WRITE_NO_BYTES     1  /* count == 0 && len > 0: the oracle
+                                        * throws MemoryAccessException with
+                                        * "Address " + end_addr + " does not
+                                        * exist in memory" */
+#define GN_CROSS_WRITE_NOT_SERVED   2  /* the next run is not this path's to
+                                        * write — a mapped block or span, an
+                                        * Unrouted span, a kind 4/6 layer with
+                                        * no FileBytes chain record, or a span
+                                        * past a 2 GiB chain offset; reported
+                                        * as an explicit failure until C5 (count
+                                        * may be > 0: see the deviation note) */
+#define GN_CROSS_WRITE_INTERNAL     3  /* a chain the manager cannot reach
+                                        * right now (-13) or a mirror/ABI
+                                        * failure; with GN_OK the written
+                                        * prefix in count is real */
+#define GN_CROSS_WRITE_UNINITIALIZED 4 /* a block-interior Uninitialized span:
+                                        * Java throws MemoryAccessException
+                                        * with "Attempted to write to an
+                                        * uninitialized block"; count is the
+                                        * writable prefix already written (may
+                                        * be 0) */
+
+/* One deliberate deviation from the oracle: Java's setBytes pre-scans the
+ * whole range, so a missing or not-served second block means zero bytes are
+ * written before it throws. This loop is single-pass (like the read loop):
+ * the bytes of the earlier blocks are really on disk when it stops, `count`
+ * reports that written prefix truthfully, and the shell must never re-run
+ * the remainder after a partial write. Each block whose spans were all
+ * written fires one GN_EV_MEM_BYTES_CHANGED event for exactly its bytes
+ * (a refused block fires nothing); the shell dispatches those and must not
+ * fire the whole range again.
+ *
+ * Return code is the loop outcome: 0 = the loop ran (read status; status 3
+ * with a written prefix still returns 0), -1 = bad handle, -2 = illegal
+ * argument (result NULL/misaligned, or src NULL with len > 0), -101 =
+ * internal failure (mirror inconsistency or panic; writes nothing).
+ * len == 0 is served without touching src (count 0, status 0,
+ * end_addr == start_offset). src needs no alignment — a byte copy; only
+ * out_result must be non-NULL and 8-byte aligned. */
+GN_API int32_t gn_mem_put_bytes_at(gn_handle bm, uint32_t space_id,
+                                   int64_t start_offset, const uint8_t *src,
+                                   uint32_t len, GnCrossReadResult *out_result);
+
 /* T1 LS-1 U4 (A12): block-structure operations (append-only, same ABI minor
  * 2; no new error codes, GN_ABI_VERSION stays 0x0001_0002).
  *

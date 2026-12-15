@@ -4,7 +4,7 @@
 //! `docs/programdb/design/step0-unified-native-kernel.md` §4:
 //!
 //! ```c
-//! GN_API uint32_t    gn_abi_version(void);     // 0x00010004 (major<<16|minor)
+//! GN_API uint32_t    gn_abi_version(void);     // 0x00010005 (major<<16|minor)
 //! GN_API const char *gn_last_error(void);      // thread_local UTF-8, never NULL
 //! GN_API int32_t     gn_last_error_kind(void); // thread_local, 0 = no error
 //! GN_API int32_t     gn_native_ping(int32_t seed, int32_t *out_echo);
@@ -14,8 +14,10 @@
 //! `db/row_codec_memory.rs`; minor 3 appended the LS-2 E1 code-domain event
 //! exports in `db/ffi_events.rs` (`gn_code_commit_*`, `gn_code_event_detail`,
 //! `GnCodeEventDetail`); minor 4 appended the wire-only FileBytes-live sub
-//! kind 6 (C2d: a written FileBytes layer served from its layered chain). All
-//! existing structs and exports are unchanged.
+//! kind 6 (C2d: a written FileBytes layer served from its layered chain);
+//! minor 5 appended the cross-block write loop `gn_mem_put_bytes_at` (C2e) and
+//! its `GN_CROSS_WRITE_*` status vocabulary. All existing structs and exports
+//! are unchanged.
 //!
 //! Rules (l0-abi-draft.md §0): every body runs inside `catch_unwind` — no Rust
 //! panic may cross the FFI boundary; a panic maps to `GN_E_INTERNAL` (-101).
@@ -52,7 +54,11 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 /// exact layouts and values. The lead bumped the version to minor 3 once E0/E1
 /// closed out (DA182 §一.2); minor 4 (C2d) adds only the wire-only sub kind 6
 /// for a written FileBytes layer — no struct, export or persisted value changes.
-pub const GN_ABI_VERSION: u32 = 0x0001_0004;
+/// Minor 5 (C2e) appends only: the cross-block write loop `gn_mem_put_bytes_at`
+/// and the `GN_CROSS_WRITE_*` status constants (values aligned with the read
+/// side's, prefix distinct) — no struct layout, error-code value or existing
+/// export changes.
+pub const GN_ABI_VERSION: u32 = 0x0001_0005;
 
 // Error kinds — mirror the enum in include/ghidra_native.h.
 pub(crate) const GN_OK: i32 = 0;
@@ -133,8 +139,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abi_version_is_v1_4() {
-        assert_eq!(gn_abi_version(), 0x0001_0004);
+    fn abi_version_is_v1_5() {
+        assert_eq!(gn_abi_version(), 0x0001_0005);
     }
 
     #[test]

@@ -942,6 +942,84 @@ fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Write
     Ok(targets)
 }
 
+/// Plan a write prefix: like [`plan_write`], except an `Uninitialized` span
+/// truncates the plan instead of refusing the whole window.
+///
+/// `put_spans` stops at the first span it cannot write, so a window that
+/// runs into an `Uninitialized` span has a writable prefix the oracle
+/// (`MemoryBlockDB.putBytes` → `UninitializedSubMemoryBlock.putBytes`
+/// throws at the span) writes before it throws. `plan_write` refuses that
+/// whole window `-12` before writing anything, which is the right answer for
+/// the single-block entrance (`gn_mem_put_into` never writes a partial
+/// block). The cross-block write (T1 LS-1 C2e) stops *in* blocks, so it
+/// needs the writable prefix and the stop reason separately: the returned
+/// targets are exactly the spans before the first `Uninitialized` span (empty
+/// when the window starts on one), and `Some(WriteStop::Uninitialized)`
+/// marks the stop. A window with no `Uninitialized` span returns the same
+/// targets [`plan_write`] would, with `None`.
+///
+/// Everything else refuses exactly as [`plan_write`] does — mapped/`Unrouted`
+/// spans, a `FileBytes` span without a chain record, an unavailable chain
+/// (`-13`), a chain offset past `i32` — including when the refusal sits
+/// *after* the `Uninitialized` span: spans are resolved over the whole
+/// window first ([`plan_spans`]), so a window the reader would refuse stays
+/// refused here rather than silently stopping at the hole.
+fn plan_write_prefix(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    len: i64,
+) -> Result<(Vec<WriteTarget>, Option<WriteStop>), i32> {
+    let spans = plan_spans(bm, block_id, offset, len, false)?;
+    let (kept, stop) = match spans
+        .iter()
+        .position(|span| span.kind == SubKind::Uninitialized)
+    {
+        Some(index) => (spans[..index].to_vec(), Some(WriteStop::Uninitialized)),
+        None => (spans, None),
+    };
+    let records = block_file_bytes_chains(bm, block_id);
+    let mut targets = Vec::with_capacity(kept.len());
+    for span in kept {
+        let shadow = if matches!(span.kind, SubKind::FileBytes | SubKind::FileBytesLive) {
+            // Same record rule as `plan_write`: the record is keyed by the
+            // *original* chain the image names; a layer with no record is the
+            // U4 refusal (kind 4) or was already refused by `plan_spans`
+            // (kind 6).
+            match records
+                .iter()
+                .find(|record| record.original_chain_id == span.chain_id)
+            {
+                Some(record) => Some(ShadowSource {
+                    original_chain_id: record.original_chain_id,
+                    layered_chain_id: record.layered_chain_id,
+                    layer_size: record.layer_size,
+                }),
+                None => {
+                    return Err(not_in_block(&format!(
+                        "block {} offset {} is a file-bytes segment for {} byte(s); its image \
+                         names the original chain, but the shell writes that segment to its \
+                         layered chain, so writing through this image would corrupt the \
+                         original bytes (no layered chain record for {})",
+                        block_id,
+                        offset,
+                        span.len,
+                        if span.kind == SubKind::FileBytesLive {
+                            "a written layer"
+                        } else {
+                            "this layer"
+                        }
+                    )))
+                }
+            }
+        } else {
+            None
+        };
+        targets.push(WriteTarget { span, shadow });
+    }
+    Ok((targets, stop))
+}
+
 /// Write `src` into `targets`, in block order.
 ///
 /// The mirror of [`write_spans`]: each span goes to its own chain at its own
@@ -1690,6 +1768,56 @@ const READ_INTERNAL: i32 = 3;
 /// served before the first Uninitialized byte).
 pub const GN_CROSS_READ_UNINITIALIZED: i32 = 4;
 
+/// T1 LS-1 C2e: `gn_mem_put_bytes_at`'s status values, placed in the same
+/// `GnCrossReadResult` the read loop reports through. The numeric values
+/// deliberately mirror the read side (`GN_CROSS_READ_*`) so one shell switch
+/// can read both; the `GN_CROSS_WRITE_*` names are the write loop's own —
+/// status 1 on this side means "nothing was written and the oracle reported
+/// the address as missing" (`NO_BYTES`), not the read side's "unable to read"
+/// message. See the header for the per-value oracle text.
+pub const GN_CROSS_WRITE_OK: i32 = 0;
+/// Nothing written (`count == 0 && len > 0`) because no block covers the
+/// address: the oracle throws `MemoryAccessException` with
+/// `"Address " + end_addr + " does not exist in memory"`.
+pub const GN_CROSS_WRITE_NO_BYTES: i32 = 1;
+/// The next run is not served by this path (a mapped block or span, an
+/// `Unrouted` span, a kind 4/6 span with no valid layered-chain record, or
+/// the plan's `-12` refusals): an explicit failure until the later units own
+/// those spans. `count` is the bytes already written before the run — they
+/// are on disk and must never be re-written by the shell.
+pub const GN_CROSS_WRITE_NOT_SERVED: i32 = 2;
+/// A mirror/chain failure (`-13`, or the loop's zero-progress guard). Never a
+/// short write: the shell latches and reports an internal failure; the
+/// prefix in `count` is already written and is never rolled back.
+pub const GN_CROSS_WRITE_INTERNAL: i32 = 3;
+/// The first unwritten span is `Uninitialized`: the oracle throws at
+/// `UninitializedSubMemoryBlock.putBytes` (`"Attempted to write to an
+/// uninitialized block"`). `count` is the writable prefix already written
+/// (possibly 0 inside a later block).
+pub const GN_CROSS_WRITE_UNINITIALIZED: i32 = 4;
+
+/// Private aliases for the write statuses, mirroring the read side's `READ_*`.
+const WRITE_OK: i32 = GN_CROSS_WRITE_OK;
+const WRITE_NO_BYTES: i32 = GN_CROSS_WRITE_NO_BYTES;
+const WRITE_NOT_SERVED: i32 = GN_CROSS_WRITE_NOT_SERVED;
+const WRITE_INTERNAL: i32 = GN_CROSS_WRITE_INTERNAL;
+const WRITE_UNINITIALIZED: i32 = GN_CROSS_WRITE_UNINITIALIZED;
+
+/// Why one block's write stopped before its window was exhausted. The
+/// cross-block loop maps this onto `WRITE_UNINITIALIZED`; the plan's `-12`
+/// refusals for the other non-writable spans (mapped / `Unrouted` / no chain
+/// record / past a 2 GiB chain offset) ride the error channel instead, and
+/// `put_spans` failures and the plan's `-13` never become a `WriteStop` —
+/// they are internal failures, not loop outcomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WriteStop {
+    /// An `Uninitialized` span sits inside this block's window: the writable
+    /// prefix before it was written, and Java throws on the span itself.
+    /// (`plan_write` refuses the whole window `-12` for this; the prefix is
+    /// recovered by [`plan_write_prefix`].)
+    Uninitialized,
+}
+
 /// Store the outcome and return `rc`.
 ///
 /// # Safety
@@ -1975,6 +2103,292 @@ pub extern "C" fn gn_mem_get_bytes_at(
     result: *mut GnCrossReadResult,
 ) -> i32 {
     ffi_body!({ cross_read_checked(bm, space_id, start_offset, out, len, result) })
+}
+
+/* ------------------------------------------------------------------ *
+ * Cross-block write loop (T1 LS-1 C2e, A5)
+ * ------------------------------------------------------------------ *
+ *
+ * Java's `MemoryMapDB.setBytes(Address, ...)` (`MemoryMapDB.java:2228-2268`)
+ * is not one block write: it pre-scans the whole range for block existence,
+ * then writes block by block (`block.putBytes`), and a block-interior
+ * `Uninitialized` sub-block throws after the prefix before it was written.
+ * [`gn_mem_put_bytes_at`] answers that loop in one downcall: it resolves
+ * addresses through the same U2 index the read loop uses, writes each block
+ * through the same [`plan_write_prefix`] / [`put_spans`] pair
+ * [`gn_mem_put_into`] uses (so the clamps, the layered-chain prefill and the
+ * `-12`/`-13` split cannot drift), and reports the stopped-at address so the
+ * Java shell can re-create the oracle's message text verbatim.
+ *
+ * One deliberate deviation from the oracle, registered in the C2e CONTRACT:
+ * the oracle pre-scans, so a missing or not-served *second* block means zero
+ * bytes are written before it throws. This loop is single-pass (like the
+ * read loop): the earlier blocks' bytes are really on disk when it stops,
+ * and `count` reports that written prefix truthfully. The shell must never
+ * re-run the remainder after a partial write — the bytes are stored, not
+ * staged.
+ */
+
+/// Write one block-relative window from `src`, clamped at the block end.
+///
+/// The write mirror of [`read_block_into`]: the loop's source is
+/// `src + count`, which is not necessarily word-aligned (the oracle's
+/// source is a plain `byte[]`), and its offset is already known to be inside
+/// the block. Re-using [`plan_write_prefix`] and [`put_spans`] keeps the
+/// clamp, the layered-chain shadow write and the `-12`/`-13` split identical
+/// to the block-relative entrance. The whole-window plan is
+/// [`plan_write`]'s; the prefix form only separates the
+/// `Uninitialized`-span stop, which stops *after* the writable prefix (the
+/// oracle's per-sub-block write order) instead of refusing the window
+/// up front.
+///
+/// Returns `(bytes_written, stop)`. `bytes_written` is the prefix actually
+/// stored — the full window when `stop` is `None`. A `GN_EV_MEM_BYTES_CHANGED`
+/// event is emitted for every block whose `put_spans` succeeded, with the
+/// block-relative `offset` and the bytes just written — the same event
+/// [`put_into_checked`] fires, once per block instead of once per call, so
+/// the shell must not fire the whole range again. A failed block emits
+/// nothing, and an `Uninitialized` stop emits for the prefix it wrote (the
+/// bytes really changed). `put_spans`'s `-13` failures return as `Err` with
+/// no event, and the bytes of any spans before the failing one are already
+/// written without a written count — the single-block entrance's documented
+/// partial-write window, carried into the loop unchanged.
+fn write_block_into(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    src: *const u8,
+    len: i64,
+) -> Result<(i64, Option<WriteStop>), i32> {
+    let (targets, stop) = plan_write_prefix(bm, block_id, offset, len)?;
+    let total: i64 = targets.iter().map(|target| target.span.len).sum();
+    if total == 0 {
+        return Ok((0, stop));
+    }
+    debug_assert!(
+        total <= len,
+        "resolved {} byte(s) for a {}-byte window",
+        total,
+        len
+    );
+    // Safety: `total > 0` implies `len > 0`, so the caller checked `src`
+    // non-NULL and promised `count + len <= the request` readable bytes; the
+    // slice is exactly the resolved length.
+    let source = unsafe { slice::from_raw_parts(src, total as usize) };
+    put_spans(bm, &targets, source)?;
+    emit_bytes_changed(bm, block_id, offset, total);
+    Ok((total, stop))
+}
+
+/// Fail the write loop with status `WRITE_INTERNAL` and return `rc`.
+///
+/// The write-side mirror of [`cross_read_internal`], except the caller
+/// chooses `rc`: a `-13` the loop has already turned into a written prefix
+/// is still a *loop outcome* (`rc == GN_OK`, status `WRITE_INTERNAL`) —
+/// `count` tells the shell exactly how much landed — while a mirror
+/// inconsistency with nothing written keeps the read side's `GN_E_INTERNAL`
+/// ABI failure. The message is published through `gn_last_error` either way.
+fn cross_write_internal(
+    result: *mut GnCrossReadResult,
+    count: i64,
+    end_addr: i64,
+    message: String,
+    rc: i32,
+) -> i32 {
+    set_err(&message, GN_E_INTERNAL);
+    write_cross_read_result(result, count, WRITE_INTERNAL, end_addr, rc)
+}
+
+/// Body of [`gn_mem_put_bytes_at`], inside the panic guard.
+fn cross_write_checked(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    src: *const u8,
+    len: u32,
+    result: *mut GnCrossReadResult,
+) -> i32 {
+    // The handle gate runs first, so a dead handle is `-1` even when the other
+    // arguments are illegal too (same order as the read loop).
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    let result_align = std::mem::align_of::<GnCrossReadResult>();
+    if result.is_null() || result as usize % result_align != 0 {
+        return illegal_arg("null or misaligned cross-write result");
+    }
+    // No `src` alignment gate: a byte copy has none (the write side of
+    // `gn_mem_put_into` documents the same asymmetry against the read side).
+    if len > 0 && src.is_null() {
+        return illegal_arg("null source buffer");
+    }
+
+    let total = len as i64;
+    let mut count: i64 = 0;
+    let mut status = WRITE_OK;
+    let mut addr = start_offset;
+
+    while count < total {
+        // `getBlock(addr)`: a miss ends the loop with whatever was written.
+        // Unlike the oracle's pre-scan this is a short write after a written
+        // prefix (see the section header above): the bytes before the gap
+        // are on disk either way.
+        let Some(hit) = crate::db::mem_addr_index::find_block_for_read(bm, space_id, addr) else {
+            break;
+        };
+        let first_kind = match image_first_kind(bm, hit.block_id) {
+            Ok(kind) => kind,
+            Err(message) => {
+                return cross_write_internal(result, count, addr, message, GN_E_INTERNAL)
+            }
+        };
+        match first_kind {
+            // Neither initialized nor mapped: the loop breaks without writing
+            // (the read side's silent-short mirror; the oracle's pre-scan
+            // would have caught the hole before writing anything — the
+            // deviation the section header above registers).
+            SubKind::Uninitialized => break,
+            // Mapped blocks are not this path's to write (C5 owns their
+            // sinking); report where they start as an explicit failure.
+            SubKind::BitMapped | SubKind::ByteMapped => {
+                status = WRITE_NOT_SERVED;
+                break;
+            }
+            SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive | SubKind::Unrouted => {}
+        }
+        let remaining = total - count;
+        // Safety: `count < total`, so `src + count` is still inside the
+        // caller's buffer and `remaining` bytes of it are readable.
+        let source = unsafe { src.add(count as usize) };
+        let (written, stop) =
+            match write_block_into(bm, hit.block_id, hit.block_offset, source, remaining) {
+                Ok(pair) => pair,
+                // The window's spans are not this path's to write (a mapped or
+                // unrouted span inside the block, a kind 4/6 layer with no
+                // record, a >2GiB chain offset): the same explicit failure
+                // as a mapped head, with the earlier blocks' prefix kept.
+                Err(code) if code == GN_MEM_NOT_IN_BLOCK => {
+                    status = WRITE_NOT_SERVED;
+                    break;
+                }
+                // A chain the manager cannot reach right now (`-13`): the
+                // prefix before it is really written, so report it in
+                // `count` instead of flattening the failure into a no-write.
+                Err(code) => {
+                    return cross_write_internal(
+                        result,
+                        count,
+                        addr,
+                        format!(
+                            "cross-block write of block {} at offset {} failed with {}",
+                            hit.block_id, hit.block_offset, code
+                        ),
+                        GN_OK,
+                    )
+                }
+            };
+        if stop == Some(WriteStop::Uninitialized) {
+            // `written` is this block's writable prefix before the
+            // `Uninitialized` span. The oracle has written it and then throws
+            // on the span's first byte; `count` plus the current loop address
+            // reproduce that stop point exactly.
+            status = WRITE_UNINITIALIZED;
+            count += written;
+            if written > 0 {
+                match advance_addr(addr, written, hit.signed_space) {
+                    Some(next) => addr = next,
+                    // `AddressOverflowException`: the assignment never happened,
+                    // so the loop ends at the last successfully written byte.
+                    None => {}
+                }
+            }
+            break;
+        }
+        // Guards for a Java-less mirror inconsistency. `written == 0` with no
+        // stop would spin the loop forever on a non-empty window (the read
+        // side's R-3, mirrored): this path never produces it, but the guard
+        // keeps a mirror bug from hanging the shell.
+        if written <= 0 || written > remaining {
+            return cross_write_internal(
+                result,
+                count,
+                addr,
+                format!(
+                    "block {} produced {} byte(s) for a remaining {}-byte window",
+                    hit.block_id, written, remaining
+                ),
+                GN_E_INTERNAL,
+            );
+        }
+        count += written;
+        if count >= total {
+            // The oracle's `addr` is not advanced by the chunks that finished
+            // the request: it exits the loop with the last chunk's address.
+            break;
+        }
+        match advance_addr(addr, written, hit.signed_space) {
+            Some(next) => addr = next,
+            // `AddressOverflowException`: the assignment never happened, so the
+            // loop ends at the last chunk's address.
+            None => break,
+        }
+    }
+
+    if count == 0 && total > 0 && status == WRITE_OK {
+        status = WRITE_NO_BYTES;
+    }
+    write_cross_read_result(result, count, status, addr, GN_OK)
+}
+
+/// Java `MemoryMapDB.setBytes(Address, ...)` without a JVM: the
+/// address -> block -> next-address write loop in one downcall (T1 LS-1 C2e,
+/// A5).
+///
+/// Returns `GN_OK` for every **loop outcome**, and the loop outcome carries
+/// the truth about the bytes: the write is **not atomic**. Blocks are written
+/// in address order and a stop — missing block after a written prefix,
+/// mapped/`Unrouted` run, block-interior `Uninitialized` span, unreachable
+/// chain — leaves the earlier bytes on disk; `result.count` is exactly the
+/// written prefix and the shell must never re-run the remainder.
+/// `result.status == WRITE_NO_BYTES` is
+/// `count == 0 && len > 0` with nothing written (the oracle throws
+/// `"Address " + end_addr + " does not exist in memory"`);
+/// `WRITE_NOT_SERVED` is an explicit failure at `end_addr` (a mapped run,
+/// an `Unrouted` span, a kind 4/6 layer without its chain record, or a
+/// span past a 2 GiB chain offset); `WRITE_UNINITIALIZED` is the oracle's
+/// `"Attempted to write to an uninitialized block"` at `end_addr` with the
+/// writable prefix in `count`. `-1` (bad handle), `-2` (bad argument) and
+/// `-101` (internal: a mirror inconsistency or a panic) are ABI failures
+/// and write nothing. A `-13` chain failure inside the loop is *not* an ABI
+/// failure: it comes back as `rc == GN_OK` with `status == WRITE_INTERNAL`,
+/// because the bytes before it really landed and flattening it into `-101`
+/// would hide the prefix (the read side's `-13` flattens into `-101`
+/// because a short read is indistinguishable from success there; a write
+/// prefix is not).
+///
+/// `len == 0` is served without touching `src`: `count = 0`, `status = 0`,
+/// `end_addr = start_offset`.
+///
+/// Each block whose spans were all written fires one
+/// `GN_EV_MEM_BYTES_CHANGED` event for exactly the bytes that block stored,
+/// after the write; a block the loop stops in fires for its written prefix
+/// only, and a refused block fires nothing. The shell dispatches those
+/// events once and must not fire the whole range again.
+///
+/// # Safety
+///
+/// `src` must be NULL or point to `len` readable bytes, and `result` must be
+/// NULL or point to a writable `GnCrossReadResult`; both are checked here.
+#[no_mangle]
+pub extern "C" fn gn_mem_put_bytes_at(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    src: *const u8,
+    len: u32,
+    result: *mut GnCrossReadResult,
+) -> i32 {
+    ffi_body!({ cross_write_checked(bm, space_id, start_offset, src, len, result) })
 }
 
 /* ------------------------------------------------------------------ *
