@@ -1861,51 +1861,84 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public int getBytes(Address addr, byte[] dest, int dIndex, int size)
 			throws MemoryAccessException {
-		if (size > 0 && nativeMemEnabled && dest != null && dIndex >= 0 &&
-			dIndex <= dest.length && size <= dest.length - dIndex) {
-			long manager = dbHandle.getNativeBufferMgrHandle();
-			long pushed = nativeAddrIndexGeneration;
-			NativeMemoryView view = getNativeView();
-			if (manager != 0 && view != null && pushed >= 0 && !nativeCrossReadUnusable &&
-				view.addrIndexGeneration(manager) == pushed &&
-				ensureNativeReadImages(addr, size)) {
-				NativeMemoryView.CrossReadResult result = view.getBytesAt(manager,
-					addr.getAddressSpace().getSpaceID(), addr.getOffset(), dest, dIndex,
-					size);
-				if (result == null) {
-					latchNativeCrossReadUnusable();
-				}
-				else {
-					int count = (int) result.count();
-					switch (result.status()) {
-						case NativeMemoryView.GN_CROSS_READ_OK:
-							nativeCrossReads.incrementAndGet();
-							return count;
-						case NativeMemoryView.GN_CROSS_READ_NO_BYTES:
-							nativeCrossReads.incrementAndGet();
-							throw new MemoryAccessException("Unable to read bytes at " +
-								addr.getAddressSpace().getAddress(result.endAddr())
-										.toString(true));
-						case NativeMemoryView.GN_CROSS_READ_NOT_SERVED:
-							nativeCrossReads.incrementAndGet();
-							return count + getBytesJava(
-								addr.getAddressSpace().getAddress(result.endAddr()), dest,
-								dIndex + count, size - count);
-						default:
-							// A loop outcome the shell cannot interpret is an internal
-							// failure, never a short read: fall back to the Java loop.
-							latchNativeCrossReadUnusable();
-							break;
-					}
-				}
-			}
+		if (!nativeMemEnabled) {
+			// Switch off (the product default): the historical Java walk is this state's
+			// product path and stays byte-identical (DA186 Q1=a: C2 only removes Java
+			// semantic fallback from the switch-on path).
+			return getBytesJava(addr, dest, dIndex, size);
 		}
-		return getBytesJava(addr, dest, dIndex, size);
+		if (isMappedOracleForTests()) {
+			// U6 A11 test-tree oracle mode: mapped sub-block semantics are exercised through
+			// the Java walk only while the oracle flag is on; the product path (flag off)
+			// never resumes it (DA187 D-5).
+			return getBytesJava(addr, dest, dIndex, size);
+		}
+		if (size <= 0) {
+			// The Java loop never enters for a non-positive request: no walk, no error.
+			return 0;
+		}
+		if (dest == null || dIndex < 0 || dIndex > dest.length ||
+			size > dest.length - dIndex) {
+			// An argument-window error is not a memory question; keep the historical Java
+			// answer for this call (NPE / AIOOBE / the block's own exception).
+			return getBytesJava(addr, dest, dIndex, size);
+		}
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		long pushed = nativeAddrIndexGeneration;
+		NativeMemoryView view = getNativeView();
+		if (manager == 0 || view == null || pushed < 0) {
+			// Switch on but the shell has not pushed an index yet (e.g. an uninitialised
+			// map): the setup-only case keeps the historical Java walk (as C2a USE_JAVA).
+			return getBytesJava(addr, dest, dIndex, size);
+		}
+		if (nativeCrossReadUnusable) {
+			throw new IllegalStateException(
+				"native cross-block read is latched unusable; invalidate the address index to retry");
+		}
+		if (view.addrIndexGeneration(manager) != pushed) {
+			throw new IllegalStateException(
+				"native address index generation mismatch (torn or foreign index)");
+		}
+		if (!ensureNativeReadImages(addr, size)) {
+			throw new IllegalStateException(
+				"native cross-block read image unavailable at " + addr.toString(true));
+		}
+		NativeMemoryView.CrossReadResult result = view.getBytesAt(manager,
+			addr.getAddressSpace().getSpaceID(), addr.getOffset(), dest, dIndex, size);
+		if (result == null) {
+			latchNativeCrossReadUnusable();
+			throw new IllegalStateException(
+				"native cross-block read returned no result at " + addr.toString(true));
+		}
+		int count = (int) result.count();
+		switch (result.status()) {
+			case NativeMemoryView.GN_CROSS_READ_OK:
+				nativeCrossReads.incrementAndGet();
+				return count;
+			case NativeMemoryView.GN_CROSS_READ_NO_BYTES:
+				nativeCrossReads.incrementAndGet();
+				throw new MemoryAccessException("Unable to read bytes at " +
+					addr.getAddressSpace().getAddress(result.endAddr()).toString(true));
+			case NativeMemoryView.GN_CROSS_READ_UNINITIALIZED:
+				nativeCrossReads.incrementAndGet();
+				throw new MemoryAccessException(
+					"Attempted to read from uninitialized block");
+			case NativeMemoryView.GN_CROSS_READ_NOT_SERVED:
+				// DA187 D-5: a mapped / unrouted span is an explicit failure until C5 serves
+				// it in the kernel; there is no second Java walk of the remainder.
+				nativeCrossReads.incrementAndGet();
+				throw new MemoryAccessException(
+					"T1: mapped sub-block read is not served by the native memory runtime");
+			default:
+				latchNativeCrossReadUnusable();
+				throw new IllegalStateException(
+					"native cross-block read failed with status " + result.status());
+		}
 	}
 
 	/**
-	 * The Java reference implementation of {@link #getBytes}: the oracle's address walk,
-	 * kept for the fallback and for the {@code NOT_SERVED} resume of a mapped run.
+	 * The switch-off product walk of {@link #getBytes}, kept byte-identical to the historical
+	 * Java implementation (DA186 Q1=a; the switch-on path never uses it as a fallback).
 	 */
 	private int getBytesJava(Address addr, byte[] dest, int dIndex, int size)
 			throws MemoryAccessException {

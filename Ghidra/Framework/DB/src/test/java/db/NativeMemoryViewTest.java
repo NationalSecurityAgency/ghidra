@@ -111,13 +111,14 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	 * native/ghidra-native/src/db/ffi_mem.rs}.
 	 */
 	/**
-	 * The kernel reports ABI 0x0001_0002 since the LS-1 U1-U7 ABI append; the client's
-	 * exact minor comparison must accept it or every native-memory test is silently skipped.
+	 * The kernel reports ABI 0x0001_0003 since the E2 code-event ABI append (DA182); the
+	 * client's exact minor comparison must accept it or every native-memory test is
+	 * silently skipped.
 	 */
 	@Test
-	public void testTryLoadAcceptsAbiMinorTwo() {
+	public void testTryLoadAcceptsAbiMinorThree() {
 		assertNotNull(view);
-		assertEquals(0x0001_0002, view.abiVersion());
+		assertEquals(0x0001_0003, view.abiVersion());
 	}
 
 	@Test

@@ -2159,9 +2159,16 @@ typedef struct GnCrossReadResult {
 #define GN_CROSS_READ_NO_BYTES     1  /* count == 0 && len > 0: the oracle
                                        * throws MemoryAccessException with
                                        * "Unable to read bytes at " + end_addr */
-#define GN_CROSS_READ_NOT_SERVED   2  /* the next run is mapped: Java re-runs
-                                       * the remainder; count may be > 0 */
+#define GN_CROSS_READ_NOT_SERVED   2  /* the next run is mapped: no longer
+                                       * re-run by the shell; reported as an
+                                       * explicit failure until C5 (count may
+                                       * be > 0) */
 #define GN_CROSS_READ_INTERNAL     3  /* mirror/ABI failure, never a short read */
+#define GN_CROSS_READ_UNINITIALIZED 4 /* the first unconsumed span is Uninitialized:
+                                       * Java throws MemoryAccessException with
+                                       * "Attempted to read from uninitialized
+                                       * block"; count is the initialized prefix
+                                       * already copied (may be 0) */
 
 /* One cross-block read. end_addr on status 0/2 is the last chunk's start (or
  * the address the missing/uninitialized block would have started at), matching

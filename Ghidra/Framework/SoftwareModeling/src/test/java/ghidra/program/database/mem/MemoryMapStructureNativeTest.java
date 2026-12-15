@@ -372,25 +372,48 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A 1:1 byte-mapped block is refused by the kernel with -2; the shell rejects the split
-	 * exactly like the Java precondition and leaves the rows untouched.
+	 * DA186 Q2=a (C4): a 1:1 byte-mapped block splits like the Java oracle (the kernel
+	 * accepts it and advances the tail overlay encoding); a non-1:1 byte mapping is still
+	 * refused with the Java precondition error and leaves the rows untouched.
 	 */
 	@Test
-	public void testByteMappedOneToOneSplitRefused() throws Exception {
+	public void testByteMappedOneToOneSplitMatchesOracle() throws Exception {
+		Env nativeEnv = open(true);
+		Env oracleEnv = open(false);
+		MemoryBlock nativeSource =
+			nativeEnv.mem.createInitializedBlock("src", nativeEnv.addr(0x1000), 32, (byte) 0x55,
+				TaskMonitor.DUMMY, false);
+		MemoryBlock oracleSource =
+			oracleEnv.mem.createInitializedBlock("src", oracleEnv.addr(0x1000), 32, (byte) 0x55,
+				TaskMonitor.DUMMY, false);
+		MemoryBlock nativeMapped = nativeEnv.mem.createByteMappedBlock("mapped",
+			nativeEnv.addr(0x2000), nativeSource.getStart(), 32, null, false);
+		MemoryBlock oracleMapped = oracleEnv.mem.createByteMappedBlock("mapped",
+			oracleEnv.addr(0x2000), oracleSource.getStart(), 32, null, false);
+
+		nativeEnv.mem.split(nativeMapped, nativeEnv.addr(0x2010));
+		oracleEnv.mem.split(oracleMapped, oracleEnv.addr(0x2010));
+
+		assertEquals("the C4 1:1 byte-mapped split must match the Java oracle",
+			structureState(oracleEnv), structureState(nativeEnv));
+	}
+
+	@Test
+	public void testByteMappedNonOneToOneSplitRefused() throws Exception {
 		Env e = open(true);
 		MemoryBlock source =
-			e.mem.createInitializedBlock("src", e.addr(0x1000), 32, (byte) 0x55,
+			e.mem.createInitializedBlock("src", e.addr(0x1000), 64, (byte) 0x55,
 				TaskMonitor.DUMMY, false);
 		MemoryBlock mapped = e.mem.createByteMappedBlock("mapped", e.addr(0x2000),
-			source.getStart(), 32, null, false);
+			source.getStart(), 32, new ByteMappingScheme(1, 2), false);
 
 		List<String> before = structureState(e);
 		try {
 			e.mem.split(mapped, e.addr(0x2010));
-			fail("a 1:1 byte-mapped split must be refused");
+			fail("a 1:2 byte-mapped split must be refused");
 		}
 		catch (IllegalArgumentException expected) {
-			// refusal contract: no Java implementation is supplied for this kernel gap
+			// refusal contract: only the 1:1 byte mapping has an overlay encoder
 		}
 		assertEquals("the refused byte-mapped split must leave rows untouched", before,
 			structureState(e));

@@ -254,10 +254,16 @@ public final class NativeMemoryView {
 	public static final int GN_CROSS_READ_OK = 0;
 	/** {@code count == 0 && len > 0}: the oracle throws {@code MemoryAccessException}. */
 	public static final int GN_CROSS_READ_NO_BYTES = 1;
-	/** The next run is mapped: the shell resumes on the Java path from {@code endAddr}. */
+	/** The next run is mapped: reported to the caller as an explicit failure. */
 	public static final int GN_CROSS_READ_NOT_SERVED = 2;
 	/** Mirror or ABI failure; never a short read. */
 	public static final int GN_CROSS_READ_INTERNAL = 3;
+	/**
+	 * The first unconsumed span is Uninitialized: the oracle throws
+	 * {@code MemoryAccessException("Attempted to read from uninitialized block")};
+	 * {@code count} is the initialized prefix already copied.
+	 */
+	public static final int GN_CROSS_READ_UNINITIALIZED = 4;
 
 	/** {@code GnMemStructOp} (header :2272-2281): 32 bytes, 8-byte aligned. */
 	static final int STRUCT_OP_BYTES = 32;

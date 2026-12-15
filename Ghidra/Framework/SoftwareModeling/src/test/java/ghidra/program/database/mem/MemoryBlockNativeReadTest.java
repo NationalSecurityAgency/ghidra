@@ -580,12 +580,13 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A window that runs from an initialized block into a mapped block is split by the
-	 * kernel at the mapped block's first byte (NOT_SERVED), and the shell resumes the
-	 * existing Java loop at that address; the whole window still answers Java's bytes (O3).
+	 * C2c (DA187 D-5): a window that runs from an initialized block into a mapped block is
+	 * split by the kernel at the mapped block's first byte (NOT_SERVED); the shell reports the
+	 * mapped run as an explicit failure instead of resuming a second Java walk, until C5 serves
+	 * mapped natively. The kernel probe still reports the prefix count and the stop address.
 	 */
 	@Test
-	public void testNotServedResumesFromEndAddr() throws Exception {
+	public void testNotServedFailsExplicitlyInsteadOfResumingJava() throws Exception {
 		mem = openMemory(true);
 		createBufferBlock("first", addr(0x3000), 8, (byte) 0x11);
 		createBufferBlock("mapped.source", addr(0x4000), 8, (byte) 0x33);
@@ -593,22 +594,33 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		MemoryMapDB.setMappedOracleForTests(true);
 		try {
 			mem.createByteMappedBlock("mapped", addr(0x3008), addr(0x4000), 8, false);
+		}
+		finally {
+			// product path from here on: the oracle flag only guards the fixture creation
+			MemoryMapDB.setMappedOracleForTests(false);
+		}
 
-			byte[] actual = new byte[16];
+		try {
+			// the shell read: the kernel serves the prefix, stops at the mapped block and
+			// the shell fails explicitly instead of re-running the walk in Java.  It also
+			// attaches the images the raw probe below needs.
 			long before = MemoryMapDB.getNativeCrossReads();
-			assertEquals("the shell resumes the Java loop at the mapped run", 16,
-				mem.getBytes(addr(0x3000), actual, 0, actual.length));
-			byte[] expected = new byte[16];
-			System.arraycopy(filled(8, (byte) 0x11), 0, expected, 0, 8);
-			System.arraycopy(filled(8, (byte) 0x33), 0, expected, 8, 8);
-			assertArrayEquals(expected, actual);
-			// the outer walk plus the mapped source read it resumes are both kernel walks
-			assertTrue("the kernel must serve the outer walk and the mapped source read",
-				MemoryMapDB.getNativeCrossReads() > before);
-			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+			byte[] actual = new byte[16];
+			Arrays.fill(actual, (byte) 0xCC);
+			try {
+				mem.getBytes(addr(0x3000), actual, 0, actual.length);
+				fail("a mapped run must be an explicit failure, not a second Java walk");
+			}
+			catch (MemoryAccessException e) {
+				assertEquals(
+					"T1: mapped sub-block read is not served by the native memory runtime",
+					e.getMessage());
+			}
+			assertEquals("exactly one kernel read is counted (no Java resume)", before + 1,
+				MemoryMapDB.getNativeCrossReads());
 
-			// the same window seen by the kernel alone: it serves the prefix and stops
-			// at the mapped block, reporting where the Java loop must resume
+			// the same window seen by the kernel alone: it serves the prefix and stops at the
+			// mapped block, reporting where the walk stopped
 			byte[] probe = new byte[16];
 			NativeMemoryView.CrossReadResult result = view.getBytesAt(mgr,
 				addr(0x3000).getAddressSpace().getSpaceID(), 0x3000, probe, 0, probe.length);
@@ -618,10 +630,82 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 				result.count());
 			assertEquals("the mapped run is handed back at its own start", 0x3008L,
 				result.endAddr());
+			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 		}
 		finally {
 			MemoryMapDB.setMappedOracleForTests(false);
 		}
+	}
+
+	/**
+	 * C2c (DA187 D-3): a window that reaches an Uninitialized span inside an initialized block
+	 * throws the same {@code MemoryAccessException} as the Java oracle, from the kernel's
+	 * status 4; the bytes before the span are the valid prefix, and the span is never zero-filled.
+	 */
+	@Test
+	public void testMidBlockUninitializedThrowsSameAsOracle() throws Exception {
+		mem = openMemory(true);
+		createThreeKindBlock("threeKind", addr(0x3000));
+		// the block came through the adapter, so nothing has re-pushed the address index yet
+		mem.invalidateCache(true);
+		MemoryBlockDB mixed = (MemoryBlockDB) mem.getBlock("threeKind");
+
+		String oracleMessage = null;
+		try {
+			mixed.getBytes(16, new byte[8], 0, 8);
+			fail("the Java oracle must throw on an uninitialized span");
+		}
+		catch (MemoryAccessException e) {
+			oracleMessage = e.getMessage();
+		}
+		assertNotNull("the Java oracle has a fixed message", oracleMessage);
+
+		// first shell read: attaches the images, hits the kernel and throws the oracle's
+		// exception.  It is the only counted kernel read in this method.
+		long before = MemoryMapDB.getNativeCrossReads();
+		byte[] attempt = new byte[8];
+		try {
+			mem.getBytes(addr(0x3010), attempt, 0, attempt.length);
+			fail("a read starting on an uninitialized span must throw");
+		}
+		catch (MemoryAccessException e) {
+			assertEquals(oracleMessage, e.getMessage());
+		}
+		assertEquals(before + 1, MemoryMapDB.getNativeCrossReads());
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
+
+		// a window that starts on the uninitialized span: status 4 with count 0
+		byte[] prefix = new byte[8];
+		NativeMemoryView.CrossReadResult startProbe = view.getBytesAt(mgr,
+			addr(0x3000).getAddressSpace().getSpaceID(), 0x3010, prefix, 0, prefix.length);
+		assertNotNull("the kernel must answer the loop outcome", startProbe);
+		assertEquals(NativeMemoryView.GN_CROSS_READ_UNINITIALIZED, startProbe.status());
+		assertEquals(0L, startProbe.count());
+		assertEquals(0x3010L, startProbe.endAddr());
+
+		// a window that crosses an initialized buffer prefix into the uninitialized span:
+		// the kernel reports the prefix count and the stop address, the shell throws the
+		// oracle's exception
+		byte[] crossing = new byte[16];
+		Arrays.fill(crossing, (byte) 0xCC);
+		NativeMemoryView.CrossReadResult crossProbe = view.getBytesAt(mgr,
+			addr(0x3000).getAddressSpace().getSpaceID(), 0x3008, crossing, 0,
+			crossing.length);
+		assertNotNull(crossProbe);
+		assertEquals(NativeMemoryView.GN_CROSS_READ_UNINITIALIZED, crossProbe.status());
+		assertEquals("the initialized prefix is the served count", 8L, crossProbe.count());
+		assertEquals("the walk stopped at the first uninitialized byte", 0x3010L,
+			crossProbe.endAddr());
+		assertEquals("the prefix bytes are the buffer's own", 0x77, crossing[0] & 0xFF);
+
+		try {
+			mem.getBytes(addr(0x3008), new byte[16], 0, 16);
+			fail("a window crossing into an uninitialized span must throw");
+		}
+		catch (MemoryAccessException e) {
+			assertEquals(oracleMessage, e.getMessage());
+		}
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
 	/* ==================== helpers ==================== */
