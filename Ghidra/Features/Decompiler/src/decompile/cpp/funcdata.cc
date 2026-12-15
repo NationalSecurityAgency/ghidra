@@ -908,8 +908,9 @@ void PcodeEmitFd::dump(const Address &addr,OpCode opc,VarnodeData *outvar,Varnod
 
 /// \brief Get the resolution (union field) associated with an unresolved data-type and the given edge
 ///
-/// If there is no field associated with the edge, or the resolved data-type is not
-/// the same size as the given data-type, null is returned.
+/// If there is no field associated with the edge, if the edge has no resolved
+/// data-type, or if the resolved data-type is not the same size as the given
+/// data-type, null is returned.
 /// \param unresType is the given data-type being resolved
 /// \param op is the PcodeOp component of the given edge
 /// \param slot is the slot component of the given edge
@@ -924,7 +925,7 @@ const ResolvedUnion *Funcdata::getUnionField(const Datatype *unresType,const Pco
     const ResolvedUnion *res = &(*iter).second;
     Datatype *dt = res->getDatatype();
     // Check that the Varnode size matches the data-type
-    if (unresType->getSize() == dt->getSize())
+    if (dt != (Datatype *)0 && unresType->getSize() == dt->getSize())
       return res;
   }
   return (const ResolvedUnion *)0;
