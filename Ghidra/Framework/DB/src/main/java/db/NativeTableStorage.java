@@ -973,6 +973,29 @@ final class NativeTableStorage implements TableStorage {
 	}
 
 	/**
+	 * Reset the kernel high-water mark to {@code Long.MIN_VALUE} (LS-2 #10,
+	 * DA181): the kernel half of {@code Table.deleteAll}, which has already
+	 * deleted every row. A bound storage rewrites master column 7 to
+	 * {@code Long.MIN_VALUE} in the caller's transaction, so the reset is
+	 * persisted state a rebind reloads and an abort rolls back; an unbound
+	 * storage clears only the kernel cache.
+	 * @throws IOException database IO error
+	 */
+	@Override
+	public void clearKeys() throws IOException {
+		ensureOpen();
+		int rc;
+		try {
+			++calls;
+			rc = (int) lib.clearKeysH.invokeExact(tableHandle);
+		}
+		catch (Throwable t) {
+			throw abiFailure("gn_table_clear_keys", t);
+		}
+		check(lib, rc, "gn_table_clear_keys");
+	}
+
+	/**
 	 * Pair form of the kernel key state for tests and diagnostics: max key and
 	 * next key. The ABI struct is two consecutive int64 values (G1 header).
 	 * @return {maxKey, nextKey}
@@ -1872,6 +1895,8 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle bindMasterH;
 		final MethodHandle allocKeyH;
 		final MethodHandle keyStateH;
+		/* LS-2 #10 (DA181): whole-table key reset, appended after the G1 tail. */
+		final MethodHandle clearKeysH;
 
 		Loader(Arena arena, int abi, SymbolLookup lib) {
 			this.abi = abi;
@@ -2026,6 +2051,9 @@ final class NativeTableStorage implements TableStorage {
 				FunctionDescriptor.of(i32, i64, ptr));
 			this.keyStateH = bind(lib, "gn_table_key_state",
 				FunctionDescriptor.of(i32, i64, ptr));
+			// LS-2 #10 (DA181): append-only whole-table key reset.
+			this.clearKeysH = bind(lib, "gn_table_clear_keys",
+				FunctionDescriptor.of(i32, i64));
 		}
 
 

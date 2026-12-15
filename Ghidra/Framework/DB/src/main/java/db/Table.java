@@ -1634,6 +1634,11 @@ public class Table {
 		tableRecord.setRootBufferId(rootBufferId = -1);
 		tableRecord.setRecordCount(recordCount = 0);
 		tableRecord.setMaxKey(maximumKey = Long.MIN_VALUE);
+		// LS-2 #10 (DA181): the Java mirror above moves only this shell's
+		// copy of the mark; the kernel owns the persisted column 7, so the
+		// reset must reach it or the next getKey() would hand out a stale
+		// key. The rows are already gone, mirroring the Java order.
+		storage.clearKeys();
 	}
 
 	/**

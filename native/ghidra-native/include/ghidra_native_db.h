@@ -2437,6 +2437,23 @@ typedef struct gn_mem_event_detail {
  * gn_mem_event_detail on success. */
 GN_API int32_t gn_mem_event_detail(gn_handle bm, int64_t seq,
                                    gn_mem_event_detail *out);
+
+/* ---------------- LS-2 #10 (UC-C2, DA181): whole-table key reset --------- *
+ * Append-only ABI addition: no existing declaration, struct or layout moves,
+ * and GN_ABI_VERSION stays 0x0001_0002 - this export only widens the surface
+ * by one function, like the blocks before it.
+ *
+ * Resets a long-key table's key high-water mark to INT64_MIN, the kernel
+ * half of Java Table.deleteAll (which resets maximumKey to Long.MIN_VALUE
+ * so the next getKey() is 0). The shell calls this after the rows are gone;
+ * a single-row delete never lowers the mark and must not call it. A table
+ * bound to a master record rewrites master column 7 (maxKey) to INT64_MIN
+ * in the caller's current transaction, through the same single write point
+ * a raising put uses, so an abort rolls the reset back and a rebind reloads
+ * it; an unbound table clears only the engine cache. Field-key tables have
+ * no numeric key space and report GN_E_ILLEGAL_ARG (-4); a bad or closed
+ * handle reports the usual -100/-3. Emits no event. */
+GN_API int32_t gn_table_clear_keys(gn_handle table);
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

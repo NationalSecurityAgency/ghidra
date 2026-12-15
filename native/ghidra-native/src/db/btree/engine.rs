@@ -2950,9 +2950,10 @@ pub(crate) fn is_consistent_with_cancel(
 //    values - so `key_state`/`alloc_key` refuse them instead of inventing a
 //    second allocator.
 //  * A delete never lowers it (`db/Table.java:1484-1531`, `:1545-1566`); only
-//    `deleteAll` resets it to `Long.MIN_VALUE` (`:778`, `:1588`). This ABI has no
-//    deleteAll export, so there is no reset entry to drive yet; `delete_key`
-//    deliberately leaves the counter alone.
+//    `deleteAll` resets it to `Long.MIN_VALUE` (`:778`, `:1588`) - `clear_keys`
+//    below is that reset: it rewrites a bound table's column 7 to `i64::MIN`
+//    through the same journaled `persist_max_key` path a put uses, while
+//    `delete_key` deliberately leaves the counter alone.
 //
 // The counter lives in the engine because it *is* persisted state: Java reloads
 // it from the master record whenever that record changes
@@ -3022,6 +3023,32 @@ pub(crate) fn alloc_key(table: u64) -> Result<i64, i32> {
 /// its events carry `0`, the value manager-level events use.
 fn table_number(engine: &Engine) -> i64 {
     engine.master.map(|(_, table_num)| table_num).unwrap_or(0)
+}
+
+/// Reset this table's high-water mark to `i64::MIN` (LS-2 #10, DA181): the
+/// kernel half of Java's `Table.deleteAll`, which resets `maximumKey` to
+/// `Long.MIN_VALUE` so the next `getKey()` is 0 (`db/Table.java:782-808`).
+///
+/// A bound table rewrites master column 7 to `i64::MIN` through
+/// `persist_max_key` - the same single write point (and the same Bmgr
+/// transaction/journal) a raising put uses - so the reset is persisted state
+/// an abort rolls back and a rebind reloads. An unbound table clears only
+/// the engine cache. No event is emitted: `deleteAll` does not trace a key.
+/// The mark is lowered only after the persist succeeds (or there is nothing
+/// to persist), so a failed clear leaves the counter answering `getKey()`
+/// exactly as before. Callers clear only after the rows are gone: the engine
+/// does not verify the table is empty - that order is the shell's, mirroring
+/// Java where the reset follows the row deletions.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn clear_keys(table: u64) -> Result<(), i32> {
+    with_engine_mut(table, |engine| {
+        if let Some((master_root, table_num)) = engine.master {
+            persist_max_key(engine, master_root, table_num, i64::MIN)?;
+        }
+        engine.max_key = i64::MIN;
+        engine.max_key_dirty = false;
+        Ok(())
+    })
 }
 
 /// Bind this table to its master-table record (`db/TableRecord.java:28-49`) and

@@ -214,23 +214,40 @@ else {
     Fail 'rowcodec-proto-context-schemas' 'schema match for Prototypes/ContextTable is missing'
 }
 
-# 12. Key allocation stays the table record ledger, not a kernel allocator.
+# 12. LS-2 #10 (UC-C2 residual, DA181): the key high-water mark has ONE ledger,
+# owned by the kernel for bound native tables.
 #
-# `Table.getKey()` is `maxKey + 1` from `TableRecord`; `putNativeRecord` keeps
-# that ledger current. A `gn_code_*key*` export, or a `getKey` that no longer
-# reads `getMaxKey()`, would be the second ledger.
-$keyExports = @(Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]*key') +
-    @(Select-String -Path $ffi -Pattern '\bgn_code_[a-z0-9_]*key')
+# Evidence bar: master column 7 is written only through `persist_max_key` in
+# engine.rs, and `Table.getKey()` reads it through the kernel on the native
+# branch. `maximum + 1` / `getMaxKey() + 1` remain legal only in the
+# `storage == null` (Java oracle) branch and in `getMaxKey()` itself.
+$engineRs = Join-Path $Repo 'native\ghidra-native\src\db\btree\engine.rs'
+$engineText = Get-Content -Path $engineRs -Raw
 $tableText = Get-Content -Path (Join-Path $Repo 'Ghidra\Framework\DB\src\main\java\db\Table.java') -Raw
-# The ledger check must see getMaxKey() inside getKey()'s body, not anywhere in
-# the file (2026-12-12 review: whole-file match was a weak gate).
-$getKeyMatch = [regex]::Match($tableText, 'long\s+getKey\s*\(\s*\)\s*\{([\s\S]*?)\n\t\}', 'Singleline')
-$ledgerOk = $getKeyMatch.Success -and ($getKeyMatch.Groups[1].Value -match 'getMaxKey\(\)')
-if (($keyExports.Count -eq 0) -and $ledgerOk) {
+$getKeyMatch = [regex]::Match($tableText,
+    'long\s+getKey\s*\(\s*\)\s*\{([\s\S]*?)\n\t\}', 'Singleline')
+$getKeyBody = if ($getKeyMatch.Success) { $getKeyMatch.Groups[1].Value } else { '' }
+$nativeBranchOk = $getKeyBody -match 'storage\s*!=\s*null' -and
+    $getKeyBody -match 'storage\.allocKey\(\)'
+$nativeArithmetic = [regex]::Matches($getKeyBody, '(?:maximum|getMaxKey\(\))\s*\+\s*1')
+$nativeElseArithmeticOk = $getKeyBody -match 'else\s*\{[^}]*maximum\s*==\s*Long\.MIN_VALUE[^}]*maximum\s*\+\s*1'
+$elseIndex = $getKeyBody.IndexOf('else')
+$arithBeforeElse = @($nativeArithmetic | Where-Object { $getKeyBody.IndexOf($_.Value) -lt $elseIndex })
+$inElseOnly = $nativeElseArithmeticOk -and ($arithBeforeElse.Count -eq 0)
+$persistCount = ([regex]::Matches($engineText, 'persist_max_key\s*\(')).Count
+# Exactly one definition + the two raising/clearing callers (note_key_used,
+# clear_keys). A new call site would be a second ledger write point.
+$col7Unique = $persistCount -eq 3 -and
+    ($engineText -match 'fn persist_max_key') -and
+    ($engineText -match 'fn note_key_used') -and
+    ($engineText -match 'fn clear_keys')
+$deleteAllOk = $tableText -match 'deleteNativeAll[\s\S]*?storage\.clearKeys\(\)'
+$noKeyExporter = @(Select-String -Path $header -Pattern '\bgn_code_[a-z0-9_]*key').Count -eq 0
+if ($nativeBranchOk -and $inElseOnly -and $col7Unique -and $deleteAllOk -and $noKeyExporter) {
     Pass 'rowcodec-key-allocation-single'
 }
 else {
-    Fail 'rowcodec-key-allocation-single' ("key exports={0} ledgerInGetKey={1}" -f $keyExports.Count, $ledgerOk)
+    Fail 'rowcodec-key-allocation-single' ("native allocKey={0} arithmetic-in-else-only={1} col7-writes(persist_max_key calls incl. def)={2} deleteAll-clears={3} no-gn_code-key={4}" -f $nativeBranchOk, $inElseOnly, $persistCount, $deleteAllOk, $noKeyExporter)
 }
 
 if ($failed -eq 0) {

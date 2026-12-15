@@ -625,6 +625,16 @@ mod memory {
         with_table(table, |data| Ok(next_key_after(data.max_key)))
     }
 
+    /// Reset the mark to `i64::MIN` (LS-2 #10): the flat engine never binds a
+    /// master record, so - like `note_key_used`'s cache-only raise - only the
+    /// in-memory mark moves and the next `alloc_key` is 0 again.
+    pub(crate) fn clear_keys(table: u64) -> Result<(), i32> {
+        with_table(table, |data| {
+            data.max_key = i64::MIN;
+            Ok(())
+        })
+    }
+
     /// There is no master table in the flat engine, so there is no persisted
     /// mark to load; only the persistent engine can bind one.
     pub(crate) fn bind_master(_table: u64, _master_root: i32, _table_num: i64) -> Result<(), i32> {

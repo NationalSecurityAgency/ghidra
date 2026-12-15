@@ -1906,6 +1906,31 @@ pub extern "C" fn gn_table_alloc_key(table: u64, out_key: *mut i64) -> i32 {
     })
 }
 
+/// Reset a table's key high-water mark to `INT64_MIN` (LS-2 #10, DA181): the
+/// kernel half of Java `Table.deleteAll` (`db/Table.java:782-808`), whose
+/// reset leaves the next `getKey()` at 0.
+///
+/// The shell calls this after deleting the rows, never as part of a
+/// single-row delete (which never lowers the mark). A bound table rewrites
+/// master column 7 to `INT64_MIN` in the caller's current transaction -
+/// the same single `persist_max_key` write point a raising put uses - so an
+/// abort rolls the reset back and a rebind reloads it; an unbound table
+/// clears only the engine cache. Long-key tables only: a field-key table
+/// has no numeric key space and reports `GN_E_ILLEGAL_ARG`, like
+/// `gn_table_key_state`/`gn_table_alloc_key`. No event is emitted.
+#[no_mangle]
+pub extern "C" fn gn_table_clear_keys(table: u64) -> i32 {
+    ffi_body!({
+        if let Err(code) = table::ensure_linked() {
+            return code;
+        }
+        match table::clear_keys(table) {
+            Ok(()) => GN_OK,
+            Err(code) => code,
+        }
+    })
+}
+
 /// Bind a table to its master-table record and load the persisted high-water mark
 /// (G1).
 ///

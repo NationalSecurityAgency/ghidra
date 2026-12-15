@@ -63,6 +63,20 @@ interface TableStorage extends AutoCloseable {
 	}
 
 	/**
+	 * Reset the key high-water mark to {@code Long.MIN_VALUE}, so the next
+	 * allocated key is 0. Called only by {@link Table#deleteAll()} after the
+	 * rows are gone: a single-row delete never lowers the mark
+	 * ({@link Table#deleteRecord(long)}). The Java backend keeps the no-op
+	 * default because the mark it reads lives in the master record, which
+	 * {@code deleteAll} already resets; a bound native storage instead
+	 * rewrites master column 7 in the kernel (LS-2 #10, design DA181).
+	 * @throws IOException database IO error
+	 */
+	default void clearKeys() throws IOException {
+		// Java backend: the master-record reset in deleteAll is the whole job.
+	}
+
+	/**
 	 * Implementation identifier for tests and debug logging.
 	 * @return {@code "NATIVE"} for the native backend
 	 */

@@ -354,6 +354,11 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 		assertEquals(0, table.getRecordCount());
 		assertEquals(-1, table.getRootBufferIdForTest());
 		assertEquals(Long.MIN_VALUE, table.getMaxKey());
+		// LS-2 #10 (DA181): deleteAll must also reset the kernel-owned mark,
+		// after the row deletes - the Java mirror alone would leave the
+		// native high-water mark stale while getKey() reads it.
+		assertTrue("deleteAll routes the key reset to the storage",
+			storage.calls.contains("clearKeys"));
 		assertEquals("deleteAll releases its iterator too", 2,
 			storage.closedIterators - closedBefore);
 
@@ -887,14 +892,29 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 			return records.containsKey(key);
 		}
 
+		// The fake mirrors the kernel's high-water mark: put raises it,
+		// clearKeys (deleteAll) resets it to Long.MIN_VALUE, and allocKey is
+		// a pure peek (mark + 1, or 0 when the mark is Long.MIN_VALUE).
+		private long maxKey = Long.MIN_VALUE;
+
 		@Override
 		public PutResult put(DBRecord record) throws IOException {
 			calls.add("put:" + record.getKey());
 			checkFailure("put");
 			boolean inserted = !records.containsKey(record.getKey());
 			records.put(record.getKey(), record);
+			if (record.getKey() > maxKey) {
+				maxKey = record.getKey();
+			}
 			rootBufferId = records.isEmpty() ? -1 : ROOT_ID;
 			return new PutResult(rootBufferId, inserted);
+		}
+
+		@Override
+		public long allocKey() throws IOException {
+			calls.add("allocKey");
+			checkFailure("allocKey");
+			return maxKey == Long.MIN_VALUE ? 0 : maxKey + 1;
 		}
 
 		@Override
@@ -904,6 +924,15 @@ public class TableStorageRoutingTest extends AbstractGenericTest {
 			boolean deleted = records.remove(key) != null;
 			rootBufferId = records.isEmpty() ? emptyRootId : ROOT_ID;
 			return new DeleteResult(rootBufferId, deleted);
+		}
+
+		@Override
+		public void clearKeys() throws IOException {
+			// LS-2 #10: record the kernel-half reset so the deleteAll routing
+			// test can pin that Table reaches the storage after the rows.
+			calls.add("clearKeys");
+			checkFailure("clearKeys");
+			maxKey = Long.MIN_VALUE;
 		}
 
 		@Override
