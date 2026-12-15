@@ -238,4 +238,26 @@ owner 裁定（2026-12-15，选「另立下沉单，排在 LS-2 之后」）：L
 
 ---
 
+## DA183 · LS-2 #5 `ContextTable` 版本升级 owner 裁决：登记为壳侧编排，暂不迁内核（owner，2026-12-16）
+
+### 一、裁决
+
+- 选「**登记为壳侧编排，暂不迁内核**」：`ContextTable` 是否存在、缺失时按需 `createTable`、schema 版本检查与 `VersionException(upgradable)` 抛出入时机继续归壳侧 adapter（`PrototypeManager`），不作为内核缺口立项；LS-2 本片此条按「登记」收口，盘点表 #5 状态改为「不阻塞（登记）」，依赖登记为 `LS-5` schema 版本语义。
+
+### 二、理由
+
+- DA175 已裁：引擎只暴露存储版本值（只读版本入口），判定与升级留在 adapter/壳侧；`ContextTable` 的版本检查（`PrototypeManager.java:531-534`）本身就是壳侧判定，迁入内核会与 DA175 冲突。
+- 契约 §10.2 不变量 4：不替 Java 决定 `ContextTable` 是否存在（按需 `createTable` 是 Java 侧语义）；片设计 §1.2 记本语料（npp/shell32 62 张表）`ContextTable` 不存在，片设计 §5 停车 3 已把「新语料出现 `ContextTable`」列为停车复核条件。
+- 现状证据：`PrototypeManager.java:110`（CREATE 建表）、`:525-535`（缺失即建表；UPDATE 且版本≠1 抛 `VersionException(true)`；不可升级抛 false）、`:122-165`（UPGRADE 经 scratch-pad 重建 + `convertString`）。
+
+### 三、不动的东西
+
+- 不改 `PrototypeManager.java` / 内核；Rust 侧不新增建表/版本升级导出、不 bump `GN_ABI_VERSION`；不改 `.gbf`；不把「无 Java 引擎」的壳侧编排问题转成内核工作。
+
+### 四、未决
+
+- 无。若后续语料出现 `ContextTable`，按契约 §10.2 停车 3 停并复核；LS-5 做 schema 版本语义时若需要下沉，另立单。
+
+---
+
 
