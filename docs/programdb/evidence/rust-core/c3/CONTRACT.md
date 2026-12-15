@@ -65,4 +65,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/verify-
 - 本文件：`docs/programdb/evidence/rust-core/c3/CONTRACT.md`
 - 工具修正：`docs/programdb/tools/verify-nojvm-read.ps1`（`-ProjectName`/`-ReadOnly`/DIGEST 剥行）
 
-未提交 git（按任务要求）；未改 `.gbf`、未翻开关默认。
+已提交 git `2bb566b3b9`（lead）；未改 `.gbf`、未翻开关默认。
