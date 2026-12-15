@@ -115,12 +115,16 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 			events().clear();
 		}
 
-		/** Number of visible kernel events still queued (0 after the shell dispatched). */
-		int visibleEventCount() {
-			int[] n = new int[1];
-			assertEquals(0, view.eventCount(mem.getNativeBufferMgrHandle(), n, true));
-			return n[0];
-		}
+	/**
+	 * Number of kernel events still queued. {@code visibleOnly=false} counts all events:
+	 * the visible ones must be consumed by dispatch, and E0 additionally consumes
+	 * suppressed BYTES events (invalidate-only, §6.3) rather than leaving them queued.
+	 */
+	int visibleEventCount() {
+		int[] n = new int[1];
+		assertEquals(0, view.eventCount(mem.getNativeBufferMgrHandle(), n, false));
+		return n[0];
+	}
 
 		void close() throws Exception {
 			program.endTransaction(ptxID, true);
@@ -276,13 +280,16 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 			e.events(ProgramEvent.MEMORY_BYTES_CHANGED).size());
 		assertEquals("no restored event while suppressed", 0, e.restoredCount());
 
-		// the write itself reached the kernel: the event is queued but invisible
+		// the write itself reached the kernel: its event was queued invisible, but E0's
+		// unified dispatcher consumes suppressed BYTES events (invalidate-only, §6.3)
+		// instead of leaving them queued. Only this queue-residue assertion changes;
+		// the product-event assertions below are untouched.
 		int[] visible = new int[1];
 		int[] all = new int[1];
 		assertEquals(0, view.eventCount(manager, visible, true));
 		assertEquals(0, view.eventCount(manager, all, false));
 		assertEquals(0, visible[0]);
-		assertTrue("the suppressed event stays queued", all[0] >= 1);
+		assertEquals("E0 consumes the suppressed event (invalidate-only)", 0, all[0]);
 
 		// opening the gate appends one RESTORED; the next write's dispatch delivers the
 		// restored event once, then that write's own bytes-changed event, in that order

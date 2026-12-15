@@ -204,6 +204,71 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
+	 * E0 (§5.1): public bridge for {@code NativeEventDispatcher}. This class
+	 * keeps the fire/decode logic; the dispatcher owns the poll loop and the
+	 * {@code visible} routing, so this accessor is the only view handle it needs.
+	 * Public only because the dispatcher lives in the parent package and Java
+	 * package-private access does not cross package boundaries.
+	 */
+	public NativeMemoryView getNativeViewHandle() {
+		return getNativeView();
+	}
+
+	/** E0 bridge: whether the dispatcher should drain this program's kernel queue. */
+	public boolean isNativeMemEnabled() {
+		return nativeMemEnabled;
+	}
+
+	/** E0 bridge: decode a packed native event address (representation-level only). */
+	public Address decodeNativeEventAddressForDispatch(long packed) {
+		return decodeNativeEventAddress(packed);
+	}
+
+	/** E0 bridge: resolve an event-carried block id to the Java block object. */
+	public MemoryBlock findBlockByIdForDispatch(long id) {
+		return getBlockById(id);
+	}
+
+	/** E0 bridge: fire a native block-changed notification (existing semantics). */
+	public void fireBlockChangedFromNative(MemoryBlock block) {
+		fireBlockChanged(block);
+	}
+
+	/** E0 bridge: fire a native block-removed notification (existing semantics). */
+	public void fireBlockRemovedFromNative(Address blockStartAddr) {
+		fireBlockRemoved(blockStartAddr);
+	}
+
+	/** E0 bridge: fire a native block-split notification (existing semantics). */
+	public void fireBlockSplitFromNative(MemoryBlock originalBlock, MemoryBlock newBlock) {
+		fireBlockSplit((MemoryBlockDB) originalBlock, (MemoryBlockDB) newBlock);
+	}
+
+	/** E0 bridge: fire a native blocks-joined notification (existing semantics). */
+	public void fireBlocksJoinedFromNative(MemoryBlock newBlock, Address oldBlockStartAddr) {
+		fireBlocksJoined(newBlock, oldBlockStartAddr);
+	}
+
+	/**
+	 * E0 test bridge: read the code-unit cache's modification generation after a point
+	 * read, so a full invalidate can be asserted even when cached objects refresh in
+	 * place (native rows deliberately reuse instances that can refresh themselves).
+	 */
+	public int getCodeUnitCacheModificationCount() {
+		return program.getCodeManager().getCodeUnitCacheModificationCount();
+	}
+
+	/**
+	 * E0 bridge: fire the visible BYTES_CHANGED notification exactly as
+	 * {@link #fireBytesChanged} does (invalidate first, then setChanged) and report
+	 * whether it was delivered.
+	 */
+	public boolean fireBytesChangedAndReport(Address addr, int count) {
+		fireBytesChanged(addr, count);
+		return true;
+	}
+
+	/**
 	 * Samples the native memory switch once, remembering the parsed value for the next memory
 	 * map so that memory maps created in the same process agree.
 	 * 
@@ -867,116 +932,29 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		}
 	}
 
-	/** Maximum kernel events taken by one poll round of the U8 dispatcher. */
-	private static final int EVENT_POLL_CAP = 64;
-
 	/**
-	 * T1 LS-1 U8: replay the visible kernel memory events through the existing product
-	 * event methods, each exactly once.
+	 * E0 (§5.1): one-line delegate to the program's unique {@code NativeEventDispatcher},
+	 * the sole poll consumer. Signature kept for the existing callers
+	 * ({@code MemoryBlockDB} write paths); the former poll loop, visible filtering and
+	 * 11–17 dispatch now live in the dispatcher, which routes by the kernel
+	 * {@code visible} bit and calls back into the {@code fireBlock*}/{@code fireBytesChanged}
+	 * methods above. Suppressed ({@code visible=0}) BYTES events are consumed here for
+	 * invalidate-only delivery (§6.3) instead of being left queued.
 	 * <p>
-	 * The event parameters come from the kernel's own event and detail records: packed
-	 * addresses are decoded only at the representation level (space id, offset) and block
-	 * objects are looked up by the ids the kernel carried. A suppressed event
-	 * ({@code visible=0}) is left queued and not delivered; types without a memory-side
-	 * product counterpart (1..8, 10, 11, 14) are skipped and never fabricated.
+	 * The manager used is THIS map (§5.2: events are generated and consumed by the same
+	 * manager). The program's own memory manager is normally this instance; the LS-1
+	 * detached-map scaffold (a second {@code MemoryMapDB} on its own handle feeding a
+	 * {@code RecordingProgram}) dispatches through this path too.
 	 * @return the number of events delivered
 	 */
 	int dispatchNativeEvents() {
 		if (!nativeMemEnabled || program == null) {
 			return 0;
 		}
-		long manager = dbHandle.getNativeBufferMgrHandle();
-		NativeMemoryView view = getNativeView();
-		if (manager == 0 || view == null) {
-			return 0;
+		if (program.getMemory() == this) {
+			return program.dispatchNativeEvents();
 		}
-		int delivered = 0;
-		while (true) {
-			List<NativeMemoryView.EventRecord> batch =
-				view.pollEvents(manager, EVENT_POLL_CAP, true);
-			if (batch == null || batch.isEmpty()) {
-				break;
-			}
-			for (NativeMemoryView.EventRecord event : batch) {
-				if (event.visible() == 0) {
-					continue;
-				}
-				if (dispatchNativeEvent(view, manager, event)) {
-					delivered++;
-				}
-			}
-			if (batch.size() < EVENT_POLL_CAP) {
-				break;
-			}
-		}
-		return delivered;
-	}
-
-	private boolean dispatchNativeEvent(NativeMemoryView view, long manager,
-			NativeMemoryView.EventRecord event) {
-		switch (event.type()) {
-			case NativeMemoryView.GN_EV_RESTORED:
-				program.fireEvent(new DomainObjectChangeRecord(DomainObjectEvent.RESTORED));
-				return true;
-			case NativeMemoryView.GN_EV_MEM_BLOCK_REMOVED:
-			case NativeMemoryView.GN_EV_MEM_BLOCK_CHANGED:
-			case NativeMemoryView.GN_EV_MEM_BLOCK_SPLIT:
-			case NativeMemoryView.GN_EV_MEM_BLOCKS_JOINED:
-			case NativeMemoryView.GN_EV_MEM_BYTES_CHANGED:
-				break;
-			default:
-				return false;
-		}
-		NativeMemoryView.EventDetail detail = view.memEventDetail(manager, event.seq(), new int[1]);
-		if (detail == null) {
-			return false; // no detail for this seq: nothing to restore, not an error
-		}
-		switch (event.type()) {
-			case NativeMemoryView.GN_EV_MEM_BLOCK_REMOVED: {
-				Address addr = decodeNativeEventAddress(detail.addr1());
-				if (addr == null) {
-					return false;
-				}
-				fireBlockRemoved(addr);
-				return true;
-			}
-			case NativeMemoryView.GN_EV_MEM_BLOCK_CHANGED: {
-				MemoryBlock block = getBlockById(event.tableNum());
-				if (block == null) {
-					return false;
-				}
-				fireBlockChanged(block);
-				return true;
-			}
-			case NativeMemoryView.GN_EV_MEM_BLOCK_SPLIT: {
-				MemoryBlock original = getBlockById(detail.blockIdOld());
-				MemoryBlock fresh = getBlockById(detail.blockIdNew());
-				if (original == null || fresh == null) {
-					return false;
-				}
-				fireBlockSplit((MemoryBlockDB) original, (MemoryBlockDB) fresh);
-				return true;
-			}
-			case NativeMemoryView.GN_EV_MEM_BLOCKS_JOINED: {
-				MemoryBlock merged = getBlockById(detail.blockIdNew());
-				Address oldStart = decodeNativeEventAddress(detail.addr1());
-				if (merged == null || oldStart == null) {
-					return false;
-				}
-				fireBlocksJoined(merged, oldStart);
-				return true;
-			}
-			case NativeMemoryView.GN_EV_MEM_BYTES_CHANGED: {
-				Address addr = decodeNativeEventAddress(detail.addr1());
-				if (addr == null) {
-					return false;
-				}
-				fireBytesChanged(addr, event.len());
-				return true;
-			}
-			default:
-				return false;
-		}
+		return program.dispatchNativeEvents(this);
 	}
 
 	private Address decodeNativeEventAddress(long packed) {

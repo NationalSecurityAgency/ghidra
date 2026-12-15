@@ -3117,6 +3117,17 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	}
 
 	/**
+	 * E0 test hook: the code-unit cache's current modification generation. Each
+	 * {@link #memoryChanged} / {@link #invalidateCodeUnitCache} bumps it, so tests can
+	 * observe a full invalidate even when the native adapter refreshes cached objects
+	 * in place (identity then stays the same by design).
+	 * @return the cache modification count
+	 */
+	public int getCodeUnitCacheModificationCount() {
+		return cache.getModificationCount();
+	}
+
+	/**
 	 * Notification that memory has changed, so clear the cache for the affected code units.
 	 * @param addr start of change
 	 * @param end end address of change

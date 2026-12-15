@@ -206,6 +206,7 @@ public class ProgramDB extends DomainObjectAdapterDB implements Program, ChangeM
 	private ProgramDBModule[] managers = new ProgramDBModule[NUM_MANAGERS];
 	private OldFunctionManager oldFunctionMgr;
 	private MemoryMapDB memoryManager;
+	private NativeEventDispatcher nativeEventDispatcher;
 	private GlobalNamespace globalNamespace;
 
 	private boolean changeable = true;
@@ -257,6 +258,7 @@ public class ProgramDB extends DomainObjectAdapterDB implements Program, ChangeM
 
 		this.language = language;
 		this.compilerSpec = ProgramCompilerSpec.getProgramCompilerSpec(this, compilerSpec);
+		this.nativeEventDispatcher = new NativeEventDispatcher(this);
 
 		languageID = language.getLanguageID();
 		compilerSpecID = compilerSpec.getCompilerSpecID();
@@ -590,6 +592,93 @@ public class ProgramDB extends DomainObjectAdapterDB implements Program, ChangeM
 	@Override
 	public MemoryMapDB getMemory() {
 		return memoryManager;
+	}
+
+	/**
+	 * The one native-event dispatcher for this program (§5.1/DA182): the sole consumer
+	 * of the kernel event queue. Lazily created so programs constructed before this
+	 * field existed (and any reflective construction) still get the unique instance.
+	 * <p>
+	 * {@code MemoryMapDB} lives in the {@code .mem} subpackage and cannot see the
+	 * package-private dispatcher type, so cross-package callers go through the
+	 * {@code dispatchNativeEvents()}/{@code ...Count()} facade methods below instead of
+	 * holding the dispatcher directly.
+	 */
+	public NativeEventDispatcher getNativeEventDispatcher() {
+		NativeEventDispatcher dispatcher = nativeEventDispatcher;
+		if (dispatcher == null) {
+			synchronized (this) {
+				dispatcher = nativeEventDispatcher;
+				if (dispatcher == null) {
+					dispatcher = new NativeEventDispatcher(this);
+					nativeEventDispatcher = dispatcher;
+				}
+			}
+		}
+		return dispatcher;
+	}
+
+	/**
+	 * E0 facade (§5.1): drain and route this program's own memory manager's native
+	 * kernel event queue exactly once through the unique dispatcher.
+	 * @return the number of events delivered/invalidate-handled by the dispatcher
+	 */
+	public int dispatchNativeEvents() {
+		return getNativeEventDispatcher().dispatchAll();
+	}
+
+	/**
+	 * E0 facade (§5.1): drain and route the given memory instance's native kernel
+	 * event queue exactly once through the unique dispatcher. Called from
+	 * {@code MemoryMapDB}'s native write paths; the dispatcher owns the sole
+	 * {@code pollEvents} loop and routes against the dispatching instance.
+	 * @param memory the memory manager whose queue is drained
+	 * @return the number of events delivered/invalidate-handled by the dispatcher
+	 */
+	public int dispatchNativeEvents(ghidra.program.database.mem.MemoryMapDB memory) {
+		return getNativeEventDispatcher().dispatchAll(memory);
+	}
+
+	/** E0 facade (§6.3): BYTES events taken via the no-address/no-detail degrade path. */
+	public long getNativeEventDegradedCount() {
+		return getNativeEventDispatcher().degradedCount();
+	}
+
+	/** E0 facade (§5.2): events whose kind has no handler (dropped but counted). */
+	public long getNativeEventUnhandledKindCount() {
+		return getNativeEventDispatcher().unhandledKindCount();
+	}
+
+	/** E0 facade: handled-kind events dropped because their detail could not be resolved. */
+	public long getNativeEventDroppedDetailCount() {
+		return getNativeEventDispatcher().droppedDetailCount();
+	}
+
+	/** E0 facade (§6.2/§6.3): consumed without product delivery (dedup/suppressed). */
+	public long getNativeEventSuppressedCount() {
+		return getNativeEventDispatcher().suppressedCount();
+	}
+
+	/**
+	 * E0 test seam (§6.3 #16 residual 2): route one already-polled record through the
+	 * dispatcher's visible split without touching the kernel queue. A real NO_KEY BYTES
+	 * event cannot be produced through the public write path, so tests drive this
+	 * directly with the kernel's exact sentinel.
+	 */
+	public boolean dispatchOneNativeEventForTests(db.NativeMemoryView.EventRecord event,
+			db.NativeMemoryView.EventDetail detail) {
+		return getNativeEventDispatcher().dispatchOneForTests(event, detail);
+	}
+
+	@Override
+	public void setEventsEnabled(boolean enabled) {
+		// §6.2/DA182 O-A: no gate mirror. The Java-side transition is the sole
+		// authoritative product RESTORED source; tell the dispatcher (before super
+		// fires it) so the kernel's own kind-9 copy is deduplicated, never double-sent.
+		if (enabled && !isSendingEvents()) {
+			getNativeEventDispatcher().noteJavaRestored();
+		}
+		super.setEventsEnabled(enabled);
 	}
 
 	public NamespaceManager getNamespaceManager() {
