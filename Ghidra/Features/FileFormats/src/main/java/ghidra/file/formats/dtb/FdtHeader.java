@@ -278,6 +278,10 @@ public class FdtHeader implements StructConverter {
 					address = address.add(4);
 					return;
 				}
+				default: {
+					throw new IOException("Unknown FDT token 0x" +
+						Integer.toHexString(reader.peekNextInt()) + " at " + address);
+				}
 			}
 		}
 	}
