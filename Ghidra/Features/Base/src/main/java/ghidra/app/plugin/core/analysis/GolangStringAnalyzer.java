@@ -194,6 +194,9 @@ public class GolangStringAnalyzer extends AbstractAnalyzer {
 				}
 
 				Instruction instr = listing.getInstructionContaining(ref.getFromAddress());
+				if (instr == null) {
+					continue;
+				}
 				GoString inlineStr = tryCreateInlineString(funcBody, stringDataRange, addr, instr,
 					this::isValidStringData);
 				if (inlineStr != null) {
