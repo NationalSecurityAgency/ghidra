@@ -427,6 +427,7 @@ public class DbgEngCommandsTest extends AbstractDbgEngTraceRmiTest {
 				ghidra_trace_kill()
 				quit()
 				""".formatted(PREAMBLE, addr, count));
+		waitDomainObjectClosed("/New Traces/pydbg/notepad.exe");
 		try (ManagedDomainObject<Trace> mdo = openTrace("/New Traces/pydbg/notepad.exe")) {
 			tb = new ToyDBTraceBuilder(mdo.get());
 			long snap = Unique.assertOne(tb.trace.getTimeManager().getAllSnapshots()).getKey();
@@ -867,24 +868,25 @@ public class DbgEngCommandsTest extends AbstractDbgEngTraceRmiTest {
 
 	@Test
 	public void testActivateObject() throws Exception {
-		runThrowError(addr -> """
-				%s
-				ghidra_trace_connect('%s')
-				ghidra_trace_create('notepad.exe', wait=True)
-				#set language c++
-				ghidra_trace_txstart('Create Object')
-				ghidra_trace_create_obj('Test.Objects[1]')
-				ghidra_trace_insert_obj('Test.Objects[1]')
-				ghidra_trace_txcommit()
-				ghidra_trace_activate('Test.Objects[1]')
-				ghidra_trace_kill()
-				quit()
-				""".formatted(PREAMBLE, addr));
-		try (ManagedDomainObject<Trace> mdo = openTrace("/New Traces/pydbg/notepad.exe")) {
-			// NB: we're losing a race here, regularly
-			//assertSame(mdo.get(), traceManager.getCurrentTrace());
-			assertEquals("Test.Objects[1]",
-				traceManager.getCurrentObject().getCanonicalPath().toString());
+		try (PythonAndConnection conn = startAndConnectPython()) {
+			conn.execute("""
+					from ghidradbg.commands import *
+					ghidra_trace_create('notepad.exe', wait=True)
+					ghidra_trace_txstart('Create Object')
+					ghidra_trace_create_obj('Test.Objects[1]')
+					ghidra_trace_insert_obj('Test.Objects[1]')
+					ghidra_trace_txcommit()
+					ghidra_trace_activate('Test.Objects[1]')
+					""");
+			try (ManagedDomainObject<Trace> mdo = openTrace("/New Traces/pydbg/notepad.exe")) {
+				waitForPass(() -> {
+					assertSame(mdo.get(), traceManager.getCurrentTrace());
+					TraceObject object = traceManager.getCurrentObject();
+					assertNotNull(object);
+					assertEquals("Test.Objects[1]", object.getCanonicalPath().toString());
+				});
+			}
+			conn.execute("ghidra_trace_kill()");
 		}
 	}
 

@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -54,6 +55,7 @@ import ghidra.app.plugin.core.debug.gui.model.ObjectTableModel.ValueRow;
 import ghidra.app.plugin.core.debug.gui.model.columns.TraceValueObjectPropertyColumn;
 import ghidra.app.plugin.core.debug.service.target.DebuggerTargetServicePlugin;
 import ghidra.app.plugin.core.debug.service.tracemgr.DebuggerTraceManagerServicePlugin;
+import ghidra.app.plugin.core.debug.utils.ManagedDomainObject;
 import ghidra.app.services.*;
 import ghidra.app.util.viewer.listingpanel.ListingPanel;
 import ghidra.async.AsyncTestUtils;
@@ -78,6 +80,7 @@ import ghidra.util.*;
 import ghidra.util.datastruct.TestDataStructureErrorHandlerInstaller;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.ConsoleTaskMonitor;
+import junit.framework.AssertionFailedError;
 import utility.application.ApplicationLayout;
 
 public abstract class AbstractGhidraHeadedDebuggerTest
@@ -129,6 +132,8 @@ public abstract class AbstractGhidraHeadedDebuggerTest
 	}
 
 	public static final String LANGID_TOYBE64 = "Toy:BE:64:default";
+	private static final int TRACE_FILE_TIMEOUT_MS = 30000;
+	private static final int TRACE_FILE_RETRY_MS = 1000;
 
 	public static void assertVersionMatchesApplication(String version) {
 		String applicationVersion = Application.getApplicationVersion();
@@ -771,6 +776,73 @@ public abstract class AbstractGhidraHeadedDebuggerTest
 
 	protected void useTrace(Trace trace) {
 		tb = new ToyDBTraceBuilder(trace);
+	}
+
+	/**
+	 * Wait for all consumers of an existing project file to release its domain object.
+	 * Do this before reopening a saved trace, without holding a consumer of our own.
+	 *
+	 * @param path the project path of the existing domain file
+	 */
+	protected void waitDomainObjectClosed(String path) {
+		waitDomainObjectClosed(path, DEFAULT_WAIT_TIMEOUT, DEFAULT_WAIT_DELAY);
+	}
+
+	/**
+	 * Wait for closure without acquiring a consumer, using the given polling limits.
+	 *
+	 * @param path the project path of the existing domain file
+	 * @param timeoutMs the maximum accumulated sleep time in milliseconds
+	 * @param retryDelayMs the delay between closure checks in milliseconds
+	 */
+	protected void waitDomainObjectClosed(String path, int timeoutMs, int retryDelayMs) {
+		DomainFile df = env.getProject().getProjectData().getFile(path);
+		assertNotNull("No domain file at " + path, df);
+		int totalTime = 0;
+		while (totalTime <= timeoutMs) {
+			if (!df.isOpen()) {
+				return;
+			}
+			totalTime += sleep(retryDelayMs);
+		}
+		throw new AssertionFailedError("Domain object still open: " + path);
+	}
+
+	/**
+	 * Open an existing project trace with a consumer released by the returned handle.
+	 * This does not open the trace in the trace manager or wait for prior consumers to release it.
+	 *
+	 * @param path the project path of the existing trace file
+	 * @return the managed trace consumer
+	 * @throws Exception if the trace cannot be opened
+	 */
+	protected ManagedDomainObject<Trace> openTrace(String path) throws Exception {
+		DomainFile df = env.getProject().getProjectData().getFile(path);
+		assertNotNull("No domain file at " + path, df);
+		return new ManagedDomainObject<>(df, Trace.class, monitor);
+	}
+
+	/**
+	 * Wait up to 30 seconds for a project file, then acquire a managed trace consumer.
+	 * Opening errors propagate immediately; only absence of the file is retried.
+	 *
+	 * @param path the project path of the trace file
+	 * @return the managed trace consumer
+	 * @throws Exception if the wait is interrupted, times out, or the trace cannot be opened
+	 */
+	protected ManagedDomainObject<Trace> waitTrace(String path) throws Exception {
+		DomainFile df;
+		long start = System.currentTimeMillis();
+		while (true) {
+			df = env.getProject().getProjectData().getFile(path);
+			if (df != null) {
+				return new ManagedDomainObject<>(df, Trace.class, monitor);
+			}
+			Thread.sleep(TRACE_FILE_RETRY_MS);
+			if (System.currentTimeMillis() - start > TRACE_FILE_TIMEOUT_MS) {
+				throw new TimeoutException("30 seconds expired waiting for domain file: " + path);
+			}
+		}
 	}
 
 	protected void createAndOpenTrace(String langID) throws IOException {

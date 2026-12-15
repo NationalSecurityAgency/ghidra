@@ -15,7 +15,6 @@
  */
 package agent.drgn.rmi;
 
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -36,17 +35,14 @@ import org.junit.BeforeClass;
 import generic.jar.ResourceFile;
 import ghidra.app.plugin.core.debug.gui.AbstractGhidraHeadedDebuggerTest;
 import ghidra.app.plugin.core.debug.service.tracermi.TraceRmiPlugin;
-import ghidra.app.plugin.core.debug.utils.ManagedDomainObject;
 import ghidra.app.services.TraceRmiService;
 import ghidra.debug.api.tracermi.*;
 import ghidra.framework.*;
 import ghidra.framework.main.ApplicationLevelOnlyPlugin;
-import ghidra.framework.model.DomainFile;
 import ghidra.framework.plugintool.Plugin;
 import ghidra.framework.plugintool.PluginsConfiguration;
 import ghidra.framework.plugintool.util.*;
 import ghidra.pty.testutil.DummyProc;
-import ghidra.trace.model.Trace;
 import ghidra.util.Msg;
 import ghidra.util.SystemUtilities;
 import junit.framework.AssertionFailedError;
@@ -321,25 +317,10 @@ public abstract class AbstractDrgnTraceRmiTest extends AbstractGhidraHeadedDebug
 		return xout.split(head)[1].split("---")[0].replace("(python)", "").trim();
 	}
 
-	protected ManagedDomainObject<Trace> openTrace(String path) throws Exception {
-		DomainFile df = env.getProject().getProjectData().getFile(path);
-		assertNotNull(df);
-		return new ManagedDomainObject<>(df, Trace.class, monitor);
-	}
-
-	protected ManagedDomainObject<Trace> waitTrace(String path) throws Exception {
-		DomainFile df;
-		long start = System.currentTimeMillis();
-		while (true) {
-			df = env.getProject().getProjectData().getFile(path);
-			if (df != null) {
-				return new ManagedDomainObject<>(df, Trace.class, monitor);
-			}
-			Thread.sleep(1000);
-			if (System.currentTimeMillis() - start > 30000) {
-				throw new TimeoutException("30 seconds expired waiting for domain file");
-			}
-		}
+	// Preserve the 10x timeout and poll delay of drgn's statically bound waitForPass.
+	@Override
+	protected void waitDomainObjectClosed(String path) {
+		waitDomainObjectClosed(path, DEFAULT_WAIT_TIMEOUT * 10, DEFAULT_WAIT_DELAY * 10);
 	}
 
 	protected long getMaxSnap() {

@@ -795,18 +795,24 @@ public class JavaCommandsTest extends AbstractJavaTraceRmiTest {
 
 	@Test
 	public void testActivateObject() throws Exception {
-		runThrowError(addr -> """
-				%s
-				cmds.ghidraTraceConnect("%s");
-				%s
-				cmds.ghidraTraceActivate("VMs[OpenJDK 64-Bit Server VM].Threads[Finalizer]")
-				cmds.ghidraTraceTxCommit();
-				cmds.ghidraTraceSave();
-				/exit
-				""".formatted(PREAMBLE, addr, HWSETUP_W_STATE));
-		try (ManagedDomainObject<Trace> mdo = openTrace("/New Traces/HelloWorld.class")) {
-			assertEquals("VMs[OpenJDK 64-Bit Server VM].Threads[Finalizer]",
-				traceManager.getCurrentObject().getCanonicalPath().toString());
+		try (JshellAndConnection conn = startAndConnectJshell()) {
+			conn.execute("""
+					%s
+					cmds.ghidraTraceActivate("VMs[OpenJDK 64-Bit Server VM].Threads[Finalizer]");
+					cmds.ghidraTraceTxCommit();
+					cmds.ghidraTraceSave();
+					""".formatted(HWSETUP_W_STATE));
+			waitForPass(() -> assertNotNull(
+				env.getProject().getProjectData().getFile("/New Traces/HelloWorld.class")));
+			try (ManagedDomainObject<Trace> mdo = openTrace("/New Traces/HelloWorld.class")) {
+				waitForPass(() -> {
+					assertSame(mdo.get(), traceManager.getCurrentTrace());
+					TraceObject object = traceManager.getCurrentObject();
+					assertNotNull(object);
+					assertEquals("VMs[OpenJDK 64-Bit Server VM].Threads[Finalizer]",
+						object.getCanonicalPath().toString());
+				});
+			}
 		}
 	}
 
