@@ -712,6 +712,11 @@ public final class NativeMemoryView {
 	public record CrossReadResult(long count, int status, long endAddr) {
 	}
 
+	/** {@code gn_mem_file_bytes_chain} (header :2380-2385): 24 bytes, 8-byte aligned. */
+	public record FileBytesChain(int layer, int originalChainId, int layeredChainId,
+			long layerSize) {
+	}
+
 	/**
 	 * Push the image of {@code blockId}, replacing any image already attached for it.
 	 * @param manager native manager handle ({@code BufferMgr.getNativeHandle()})
@@ -789,6 +794,89 @@ public final class NativeMemoryView {
 			Msg.debug(NativeMemoryView.class, "gn_mem_detach failed: " + e);
 			failLocally(GN_MEM_INTERNAL);
 			return false;
+		}
+	}
+
+	/* ==================== U5 FileBytes layer records ==================== */
+
+	/**
+	 * Records the layered chains of one attached FileBytes block (U5). The kernel reads a
+	 * FileBytes span from the chain its image names (the original) and writes it into the
+	 * layered chain, prefilling newly allocated nodes from the original; this call only says
+	 * which existing chains belong to which layer and never computes that prefill in Java.
+	 * <p>
+	 * The record is mirror state: attach, reload and detach drop it, so the shell must push
+	 * it again after either. The kernel validates the array (strictly ascending layers,
+	 * non-negative and distinct chain ids, positive layer sizes equal to both chain lengths,
+	 * block attached, every matching span inside its layer) and answers {@code -2} for a
+	 * violation, leaving the previously accepted record in place. An empty array clears it.
+	 * @param manager native manager handle
+	 * @param blockId Java memory-block id
+	 * @param chains the layer records in strictly ascending layer order, or an empty array
+	 *   to clear
+	 * @return true when the kernel accepted the records; on false see {@link #lastError()}
+	 */
+	public boolean setFileBytesChains(long manager, int blockId, FileBytesChain[] chains) {
+		if (chains == null) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return false;
+		}
+		for (FileBytesChain chain : chains) {
+			if (chain == null) {
+				failLocally(GN_MEM_ILLEGAL_ARG);
+				return false;
+			}
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			int count = chains.length;
+			MemorySegment array = count == 0 ? MemorySegment.NULL
+					: arena.allocate((long) count * FILE_BYTES_CHAIN_BYTES,
+						FILE_BYTES_CHAIN_ALIGN);
+			for (int i = 0; i < count; i++) {
+				FileBytesChain chain = chains[i];
+				long at = (long) i * FILE_BYTES_CHAIN_BYTES;
+				array.set(ValueLayout.JAVA_INT_UNALIGNED,
+					at + FILE_BYTES_CHAIN_LAYER_OFFSET, chain.layer());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED,
+					at + FILE_BYTES_CHAIN_ORIGINAL_CHAIN_ID_OFFSET, chain.originalChainId());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED,
+					at + FILE_BYTES_CHAIN_LAYERED_CHAIN_ID_OFFSET, chain.layeredChainId());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED,
+					at + FILE_BYTES_CHAIN_LAYER_SIZE_OFFSET, chain.layerSize());
+			}
+			int status = (int) memSetFileBytesChains.invokeExact(manager, blockId, array, count);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return false;
+			}
+			succeed();
+			return true;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_set_file_bytes_chains: " + t, t);
+		}
+	}
+
+	/**
+	 * Whether the attached block currently carries FileBytes layer records (U5). A probe,
+	 * not a guarantee: a span whose layer has no record stays on the Java path.
+	 * @param manager native manager handle
+	 * @param blockId Java memory-block id
+	 * @return 1 when records are present, 0 when none (including an unattached block), or
+	 *   {@code -1} when the call failed (see {@link #lastError()})
+	 */
+	public int hasFileBytesChains(long manager, int blockId) {
+		try {
+			int status = (int) memHasFileBytesChains.invokeExact(manager, blockId);
+			if (status < 0) {
+				failFromKernel(status);
+				return status;
+			}
+			succeed();
+			return status;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_has_file_bytes_chains: " + t, t);
 		}
 	}
 

@@ -301,6 +301,148 @@ public class FileBytesWritePathTest extends AbstractGenericTest {
 		assertEquals("a no-op detach is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
+	/**
+	 * The layered chain record of a FileBytes block must follow every image attach and reload:
+	 * the kernel drops it with the image, and the shell pushes it again from the file's existing
+	 * chains. A reload must not change what the block answers.
+	 */
+	@Test
+	public void testLayeredChainRecordSurvivesReload() throws Exception {
+		long slot = BASE + 3 * BLOCK_STRIDE;
+		Fixture javaFix = build(javaSide, slot, 0, 64, "lr-j");
+		Fixture nativeFix = build(nativeSide, slot, 0, 64, "lr-n");
+		buildBlock(javaSide, javaFix, slot, 0, 64, "lr-j");
+		buildBlock(nativeSide, nativeFix, slot, 0, 64, "lr-n");
+		int blockId = (int) nativeFix.block.getID();
+
+		assertTrue("the fixture must really span two layers", nativeFix.file.getLayerCount() > 1);
+		for (int layer = 0; layer < nativeFix.file.getLayerCount(); layer++) {
+			assertTrue("a layered chain must be distinct from its original",
+				nativeFix.file.getOriginalChainId(layer) != nativeFix.file.getLayeredChainId(layer));
+			assertTrue("every layer must have a positive size",
+				nativeFix.file.getLayerLength(layer) > 0);
+		}
+
+		byte[] first = new byte[8];
+		assertEquals("native read to push the image", 8,
+			nativeFix.block.getBytes(0, first, 0, 8));
+		assertEquals("the image push must also record the file's layered chains", 1,
+			view.hasFileBytesChains(nativeSide.mgr, blockId));
+		assertArrayEquals("the served bytes must be the file's original bytes",
+			Arrays.copyOfRange(javaFix.original, 0, 8), first);
+
+		// refreshMemory re-reads the block rows and marks its image stale, so the next read
+		// reloads the image (gn_mem_reload) and the kernel's chain record is dropped with it.
+		nativeSide.adapter.refreshMemory();
+		byte[] afterReload = new byte[8];
+		assertEquals("native read after the image was marked stale", 8,
+			nativeFix.block.getBytes(0, afterReload, 0, 8));
+		assertEquals("the reload must be followed by a fresh chain record", 1,
+			view.hasFileBytesChains(nativeSide.mgr, blockId));
+		assertArrayEquals("a reload must not change what the block answers", first, afterReload);
+	}
+
+	/**
+	 * The kernel is the one that validates a chain record: an array whose layers do not ascend
+	 * is refused with -2 and leaves the accepted record in place. An empty array clears the
+	 * record (count == 0).
+	 */
+	@Test
+	public void testSetChainsRefusesBadLayerOrder() throws Exception {
+		long slot = BASE + 4 * BLOCK_STRIDE;
+		Fixture nativeFix = build(nativeSide, slot, 0, 64, "bo-n");
+		buildBlock(nativeSide, nativeFix, slot, 0, 64, "bo-n");
+		int blockId = (int) nativeFix.block.getID();
+
+		byte[] before = new byte[16];
+		assertEquals("native read to push the image", 16,
+			nativeFix.block.getBytes(0, before, 0, 16));
+		assertEquals("the image push must record the layered chains", 1,
+			view.hasFileBytesChains(nativeSide.mgr, blockId));
+
+		NativeMemoryView.FileBytesChain layerOne = new NativeMemoryView.FileBytesChain(1,
+			nativeFix.file.getOriginalChainId(1), nativeFix.file.getLayeredChainId(1),
+			nativeFix.file.getLayerLength(1));
+		NativeMemoryView.FileBytesChain layerZero = new NativeMemoryView.FileBytesChain(0,
+			nativeFix.file.getOriginalChainId(0), nativeFix.file.getLayeredChainId(0),
+			nativeFix.file.getLayerLength(0));
+		assertFalse("a layer array that does not ascend must be refused",
+			view.setFileBytesChains(nativeSide.mgr, blockId,
+				new NativeMemoryView.FileBytesChain[] { layerOne, layerZero }));
+		assertEquals("the kernel's refusal is -2", NativeMemoryView.GN_MEM_ILLEGAL_ARG,
+			view.lastErrorCode());
+		assertEquals("a refusal must keep the accepted record", 1,
+			view.hasFileBytesChains(nativeSide.mgr, blockId));
+
+		byte[] after = new byte[16];
+		assertEquals("native read after the refusal", 16,
+			nativeFix.block.getBytes(0, after, 0, 16));
+		assertArrayEquals("a refused record push must not change the served bytes", before,
+			after);
+
+		assertTrue("an empty array clears the record", view.setFileBytesChains(nativeSide.mgr,
+			blockId, new NativeMemoryView.FileBytesChain[0]));
+		assertEquals("the cleared block carries no record", 0,
+			view.hasFileBytesChains(nativeSide.mgr, blockId));
+	}
+
+	/**
+	 * A layered write must be answered by the block exactly as the Java path answers, the
+	 * original chain must keep the file's original bytes, and the chain record must stay in
+	 * place across the write (only a reload or detach drops it).
+	 */
+	@Test
+	public void testOriginalChainReadsUnchanged() throws Exception {
+		long slot = BASE + 5 * BLOCK_STRIDE;
+		Fixture javaFix = build(javaSide, slot, 0, 512, "or-j");
+		Fixture nativeFix = build(nativeSide, slot, 0, 512, "or-n");
+		buildBlock(javaSide, javaFix, slot, 0, 512, "or-j");
+		buildBlock(nativeSide, nativeFix, slot, 0, 512, "or-n");
+		int blockId = (int) nativeFix.block.getID();
+
+		byte[] before = new byte[16];
+		assertEquals("native read to push the image", 16,
+			nativeFix.block.getBytes(0, before, 0, 16));
+		assertEquals("the image push must record the layered chains", 1,
+			view.hasFileBytesChains(nativeSide.mgr, blockId));
+
+		int writeOffset = 100;
+		byte[] written = new byte[24];
+		for (int i = 0; i < written.length; i++) {
+			written[i] = (byte) (0xc0 + i);
+		}
+		assertEquals("java block write", written.length,
+			javaFix.block.putBytes(javaFix.blockAddr.add(writeOffset), written));
+		assertEquals("native block write", written.length,
+			nativeFix.block.putBytes(nativeFix.blockAddr.add(writeOffset), written));
+		assertEquals("the layered chain record must stay after the write", 1,
+			view.hasFileBytesChains(nativeSide.mgr, blockId));
+
+		int window = 48;
+		int start = writeOffset - 8;
+		byte[] javaRead = new byte[window];
+		byte[] nativeRead = new byte[window];
+		assertEquals("java block read", window, javaFix.block.getBytes(start, javaRead, 0, window));
+		assertEquals("native block read", window,
+			nativeFix.block.getBytes(start, nativeRead, 0, window));
+		assertArrayEquals("the read after a layered write must agree with the java path",
+			javaRead, nativeRead);
+		byte[] expected = Arrays.copyOfRange(javaFix.original, start, start + window);
+		System.arraycopy(written, 0, expected, 8, written.length);
+		assertArrayEquals("the read must be the original bytes with the written window replaced",
+			expected, nativeRead);
+
+		byte[] javaOriginal = new byte[window];
+		byte[] nativeOriginal = new byte[window];
+		assertEquals("java original read", window, javaFix.file.getOriginalBytes(start, javaOriginal));
+		assertEquals("native original read", window,
+			nativeFix.file.getOriginalBytes(start, nativeOriginal));
+		assertArrayEquals("the original chain must stay unchanged by the layered write",
+			Arrays.copyOfRange(javaFix.original, start, start + window), nativeOriginal);
+		assertArrayEquals("both sides must see the same original chain", javaOriginal,
+			nativeOriginal);
+	}
+
 	/* ==================== fixtures ==================== */
 
 	private static final class Opened {

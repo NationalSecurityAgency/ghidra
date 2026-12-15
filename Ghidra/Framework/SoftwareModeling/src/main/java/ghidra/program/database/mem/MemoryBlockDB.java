@@ -955,6 +955,7 @@ public class MemoryBlockDB implements MemoryBlock {
 				nativeImageHandle = mgr;
 				nativeImageStale = false;
 				pushNativeProjectionKeys(view, mgr, blockId, subs);
+				pushNativeFileBytesChains(view, mgr, blockId, subs);
 			}
 			else {
 				nativeImageAttached = false;
@@ -1041,6 +1042,70 @@ public class MemoryBlockDB implements MemoryBlock {
 			}
 		}
 		return subs.toArray(new NativeMemoryView.SubSpec[0]);
+	}
+
+	/**
+	 * Re-pushes this block's FileBytes layer records after an image attach or reload (U5/D7).
+	 * The kernel drops the records with the image, so they must follow every successful push.
+	 * The shell only names the existing original and layered chains of each storage layer of
+	 * every FileBytes the block is cut from; it never computes the kernel's per-node prefill.
+	 * <p>
+	 * A layer is described only when the image actually names one of its spans: the kernel
+	 * opens the chains the image names, and a record naming a layer the block never reaches
+	 * (an untouched memory image of a file larger than the block) would name a chain this
+	 * manager has not opened. A layer whose span can name no window (a written layer) is
+	 * described too when the image still names it, and stays unused because the Java gate
+	 * serves it. A FileBytes block with several files gets one record per used layer of each,
+	 * numbered in the array's strictly ascending order.
+	 * <p>
+	 * Best-effort like {@link #pushNativeProjectionKeys}: a refused record push leaves the
+	 * image in place and the Java read path still answers every byte, so it must not fail the
+	 * read that pushed the image.
+	 * <p>
+	 * Must be called while holding the lock of this block, immediately after a successful image
+	 * push.
+	 */
+	private void pushNativeFileBytesChains(NativeMemoryView view, long mgr, int blockId,
+			NativeMemoryView.SubSpec[] subs) {
+		Set<Integer> usedOriginals = new HashSet<>();
+		for (NativeMemoryView.SubSpec sub : subs) {
+			if (sub.kind() == MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES && sub.chainId() >= 0) {
+				usedOriginals.add(sub.chainId());
+			}
+		}
+		if (usedOriginals.isEmpty()) {
+			return; // no FileBytes span: nothing this image could carry a record for
+		}
+		List<NativeMemoryView.FileBytesChain> chains = new ArrayList<>();
+		Set<FileBytes> files = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (SubMemoryBlock subBlock : subBlocks) {
+			if (!(subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock)) {
+				continue;
+			}
+			FileBytes fileBytes = fileBytesSubBlock.getFileBytes();
+			if (!files.add(fileBytes)) {
+				continue;
+			}
+			int layerCount = fileBytes.getLayerCount();
+			for (int layer = 0; layer < layerCount; layer++) {
+				int originalChainId = fileBytes.getOriginalChainId(layer);
+				if (!usedOriginals.contains(originalChainId)) {
+					continue;
+				}
+				chains.add(new NativeMemoryView.FileBytesChain(chains.size(), originalChainId,
+					fileBytes.getLayeredChainId(layer), fileBytes.getLayerLength(layer)));
+			}
+		}
+		if (chains.isEmpty()) {
+			return;
+		}
+		try {
+			view.setFileBytesChains(mgr, blockId,
+				chains.toArray(new NativeMemoryView.FileBytesChain[0]));
+		}
+		catch (RuntimeException e) {
+			// best-effort (see above): the Java path still answers for this block
+		}
 	}
 
 	/**

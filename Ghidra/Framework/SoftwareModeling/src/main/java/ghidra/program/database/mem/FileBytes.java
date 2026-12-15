@@ -137,6 +137,28 @@ public class FileBytes {
 	}
 
 	/**
+	 * Returns the id of the sparse layered chain of the given storage layer, which is the chain
+	 * writes go to. It shadows the original chain per data node.
+	 * 
+	 * @param layer the layer index, from 0 to {@link #getLayerCount()} - 1
+	 * @return the buffer id of that layer's layered chain
+	 */
+	int getLayeredChainId(int layer) {
+		return layeredBuffers[layer].getId();
+	}
+
+	/**
+	 * Returns the length of the given storage layer's chains. Every layer but the last holds
+	 * {@link #getLayerSize()} bytes; the last may be shorter.
+	 * 
+	 * @param layer the layer index, from 0 to {@link #getLayerCount()} - 1
+	 * @return the length of that layer's original and layered chains, in bytes
+	 */
+	long getLayerLength(int layer) {
+		return originalBuffers[layer].length();
+	}
+
+	/**
 	 * Returns whether the given storage layer has never been written to, so that the layer's
 	 * shadow chain holds no data of its own and the original chain still answers for every byte
 	 * of that layer.
