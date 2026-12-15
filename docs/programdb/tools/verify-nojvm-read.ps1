@@ -6,6 +6,11 @@ param(
     [string]$Evidence = '',
     [string]$Dbdump = '',
     [string]$Project = '',
+    [string]$ProjectName = 'verify-nojvm',
+    # Pass -readOnly so opening the saved program cannot rewrite the database
+    # between the Java oracle digest and the Rust verify (same guard as
+    # verify-rawkey-read.ps1; the sha256 before/after check below enforces it).
+    [switch]$ReadOnly,
     [string]$Program = '',
     [string]$Headless = ''
 )
@@ -43,8 +48,12 @@ if (-not $Oracle) {
     if (-not $Headless) { $Headless = Join-Path $repo 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat' }
     if (-not (Test-Path -LiteralPath $Headless)) { throw "analyzeHeadless not found: $Headless" }
     $scriptPath = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
+    $dbBefore = (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash
     $args = @(
-        (Quote $Project), 'verify-nojvm', '-process', (Quote $Program), '-noanalysis',
+        (Quote $Project), (Quote $ProjectName), '-process', (Quote $Program), '-noanalysis'
+    )
+    if ($ReadOnly) { $args += '-readOnly' }
+    $args += @(
         '-scriptPath', (Quote $scriptPath), '-postScript', 'TableDigest.java', (Quote $Tables)
     )
     $pinfo = New-Object System.Diagnostics.ProcessStartInfo
@@ -58,8 +67,15 @@ if (-not $Oracle) {
     $se = $proc.StandardError.ReadToEndAsync()
     $proc.WaitForExit()
     $headlessLog = $so.Result + $se.Result
+    $dbAfter = if (Test-Path -LiteralPath $Database) { (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash } else { '' }
+    if ($dbAfter -ne $dbBefore) {
+        throw ("the Java pass changed $Database (hash $dbBefore -> '$dbAfter'): a saved program rewrote the " +
+            "database, so the two digests would describe different bytes. Re-run with -ReadOnly or on a copy of the project.")
+    }
     $oracle = Join-Path ([IO.Path]::GetTempPath()) ("nojvm-oracle-" + [guid]::NewGuid().ToString('N') + '.txt')
-    $digestLines = @($headlessLog -split "`r?`n" | Where-Object { $_ -match '^DIGEST ' })
+    $digestLines = @($headlessLog -split "`r?`n" |
+        ForEach-Object { if ($_ -match '(DIGEST .+?)\s*\((?:[\w$]+\.java):\d+\)\s*$') { $Matches[1] } elseif ($_ -match '(DIGEST .+)$') { $Matches[1].Trim() } } |
+        Where-Object { $_ })
     if (-not $digestLines) { throw "TableDigest.java produced no DIGEST line; see headless output`n$headlessLog" }
     # A digest is only comparable with the database file it was produced from: a fresh import
     # of the same corpus is a different file, and some keys embed wall-clock values. Stamp the
