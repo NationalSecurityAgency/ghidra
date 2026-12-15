@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -19,6 +19,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.*;
+import java.nio.file.Files;
 import java.util.Arrays;
 
 import org.junit.*;
@@ -136,6 +137,80 @@ public class LocalBufferFileTest extends AbstractGenericTest {
 			}
 			file.delete();
 		}
+	}
+
+	@Test
+	public void testInputBlockStreamAfterFileDeleted() throws Exception {
+		File file = new File(testDir, "test.bf");
+		LocalBufferFile bf = createReadOnlyBufferFile(file);
+		try {
+			byte[] expected = Files.readAllBytes(file.toPath());
+			Assume.assumeTrue("Requires an OS that permits deletion of open files", file.delete());
+			try (InputBlockStream in = bf.getInputBlockStream()) {
+				checkBlockStream(bf, in, expected);
+			}
+			// Closing the stream must not close the buffer file.
+			doReadTest2(bf);
+		}
+		finally {
+			bf.close();
+		}
+	}
+
+	@Test
+	public void testIndependentInputBlockStreams() throws Exception {
+		File file = new File(testDir, "test.bf");
+		LocalBufferFile bf = createReadOnlyBufferFile(file);
+		try {
+			byte[] expected = Files.readAllBytes(file.toPath());
+			try (InputBlockStream first = bf.getInputBlockStream();
+					InputBlockStream second = bf.getInputBlockStream()) {
+				assertEquals(0, first.readBlock().getIndex());
+				checkBlockStream(bf, second, expected);
+				for (int i = 1; i < first.getBlockCount(); i++) {
+					BufferFileBlock block = first.readBlock();
+					assertEquals(i, block.getIndex());
+					int offset = i * first.getBlockSize();
+					Assert.assertArrayEquals(
+						Arrays.copyOfRange(expected, offset, offset + first.getBlockSize()),
+						block.getData());
+				}
+				Assert.assertNull(first.readBlock());
+			}
+			doReadTest2(bf);
+		}
+		finally {
+			bf.close();
+		}
+	}
+
+	private LocalBufferFile createReadOnlyBufferFile(File file) throws Exception {
+		LocalBufferFile bf = new LocalBufferFile(file, BUFFER_SIZE);
+		try {
+			bf.setFreeIndexes(doWriteReadTest(bf));
+			bf.setReadOnly();
+			return bf;
+		}
+		catch (Exception e) {
+			bf.close();
+			throw e;
+		}
+	}
+
+	private void checkBlockStream(LocalBufferFile bf, InputBlockStream in, byte[] expected)
+			throws Exception {
+		assertTrue(in.includesHeaderBlock());
+		assertEquals(expected.length, in.getBlockCount() * in.getBlockSize());
+		for (int i = 0; i < in.getBlockCount(); i++) {
+			// Interleave random buffer access with sequential stream reads.
+			doReadTest2(bf);
+			BufferFileBlock block = in.readBlock();
+			assertEquals(i, block.getIndex());
+			int offset = i * in.getBlockSize();
+			Assert.assertArrayEquals(
+				Arrays.copyOfRange(expected, offset, offset + in.getBlockSize()), block.getData());
+		}
+		Assert.assertNull(in.readBlock());
 	}
 
 	@Test
