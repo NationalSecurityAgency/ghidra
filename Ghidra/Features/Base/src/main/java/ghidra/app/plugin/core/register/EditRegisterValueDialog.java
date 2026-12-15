@@ -64,8 +64,6 @@ class EditRegisterValueDialog extends DialogComponentProvider {
 
 		registerValueField = new FixedSizeIntegerTextField(16, register.getBitLength());
 	    registerValueField.setFormat(IntegerFormat.U_HEX);
-
-		
 		registerValueField.getComponent()
 				.getAccessibleContext()
 				.setAccessibleName("Register Value");
