@@ -19,6 +19,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.*;
+import java.util.function.Function;
 
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
@@ -56,44 +57,71 @@ public class SecureZipExtractor {
 	 */
 	public static void extractSecurely(File zipFile, File targetDir, int maxFiles,
 			TaskMonitor monitor) throws IOException, CancelledException {
-		int remaining = maxFiles;
-
 		try (ZipFile archive = ZipFile.builder().setFile(zipFile).get()) {
-			long total = 0;
-			Enumeration<ZipArchiveEntry> entries = archive.getEntries();
-			while (entries.hasMoreElements()) {
-				monitor.checkCancelled();
-
-				ZipArchiveEntry entry = entries.nextElement();
-				File outputFile = FileUtilities.getSecureFile(targetDir, entry.getName());
-
-				if (entry.isDirectory()) {
-					outputFile.mkdirs();
-				}
-				else {
-					if (remaining-- <= 0) {
-						throw new IOException(
-							"Maximum number of extracted files (%d) has been exceeded!"
-									.formatted(maxFiles));
-					}
-					total += extractSecurely(archive, entry, outputFile.toPath(), total);
-				}
-			}
+			extractSecurely(archive, Collections.list(archive.getEntries()), targetDir, maxFiles,
+				monitor);
 		}
 	}
 
 	/**
-	 * Securely writes the given zip entry to the given output file. Assumes that the output file's
-	 * directory exists.
+	 * Securely extracts the given entries of the given zip archive to the given directory.  Each
+	 * entry is extracted to a path relative to the target directory that matches its name in the
+	 * archive.
 	 * 
 	 * @param archive The original {@link ZipFile} to extract from
-	 * @param entry The {@link ZipArchiveEntry entry} to extract
-	 * @param outputFile The {@link File} to extract the entry to
-	 * @throws IOException if a zip bomb or other IO-related error occurred
+	 * @param entries The {@link ZipArchiveEntry entries} to extract
+	 * @param targetDir The directory to unzip to
+	 * @param maxFiles The maximum number of files that will be unzipped before an 
+	 *   {@link IOException} is thrown
+	 * @param monitor A cancellable {@link TaskMonitor}
+	 * @throws IOException if a zip slip, zip bomb, or other IO-related error occurred
+	 * @throws CancelledException if the operation was cancelled
 	 */
-	public static void extractSecurely(ZipFile archive, ZipArchiveEntry entry, File outputFile)
-			throws IOException {
-		extractSecurely(archive, entry, outputFile.toPath(), 0);
+	public static void extractSecurely(ZipFile archive, List<ZipArchiveEntry> entries,
+			File targetDir, int maxFiles, TaskMonitor monitor)
+			throws IOException, CancelledException {
+		extractSecurely(archive, entries, targetDir, ZipArchiveEntry::getName, maxFiles, monitor);
+	}
+
+	/**
+	 * Securely extracts the given entries of the given zip archive to the given directory.  Each
+	 * entry is extracted to the path relative to the target directory that is returned by the 
+	 * given path mapper.
+	 * 
+	 * @param archive The original {@link ZipFile} to extract from
+	 * @param entries The {@link ZipArchiveEntry entries} to extract
+	 * @param targetDir The directory to unzip to
+	 * @param pathMapper A {@link Function} that maps an entry to its output path, relative to the
+	 *   target directory
+	 * @param maxFiles The maximum number of files that will be unzipped before an 
+	 *   {@link IOException} is thrown
+	 * @param monitor A cancellable {@link TaskMonitor}
+	 * @throws IOException if a zip slip, zip bomb, or other IO-related error occurred
+	 * @throws CancelledException if the operation was cancelled
+	 */
+	public static void extractSecurely(ZipFile archive, List<ZipArchiveEntry> entries,
+			File targetDir, Function<ZipArchiveEntry, String> pathMapper, int maxFiles,
+			TaskMonitor monitor) throws IOException, CancelledException {
+		int remaining = maxFiles;
+		long total = 0;
+		for (ZipArchiveEntry entry : entries) {
+			monitor.checkCancelled();
+
+			File outputFile = FileUtilities.getSecureFile(targetDir, pathMapper.apply(entry));
+
+			if (entry.isDirectory()) {
+				outputFile.mkdirs();
+			}
+			else {
+				if (remaining-- <= 0) {
+					throw new IOException(
+						"Maximum number of extracted files (%d) has been exceeded!"
+								.formatted(maxFiles));
+				}
+				outputFile.getParentFile().mkdirs();
+				total += extractSecurely(archive, entry, outputFile.toPath(), total);
+			}
+		}
 	}
 
 	/**
