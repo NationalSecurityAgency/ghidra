@@ -110,6 +110,16 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	 * u32}. The Rust side is {@code #[repr(C)] GnMemSub} in {@code
 	 * native/ghidra-native/src/db/ffi_mem.rs}.
 	 */
+	/**
+	 * The kernel reports ABI 0x0001_0002 since the LS-1 U1-U7 ABI append; the client's
+	 * exact minor comparison must accept it or every native-memory test is silently skipped.
+	 */
+	@Test
+	public void testTryLoadAcceptsAbiMinorTwo() {
+		assertNotNull(view);
+		assertEquals(0x0001_0002, view.abiVersion());
+	}
+
 	@Test
 	public void testSubSpecLayoutMatchesTheKernelStruct() {
 		assertEquals("GnMemSub is 32 bytes", 32, NativeMemoryView.SUB_BYTES);

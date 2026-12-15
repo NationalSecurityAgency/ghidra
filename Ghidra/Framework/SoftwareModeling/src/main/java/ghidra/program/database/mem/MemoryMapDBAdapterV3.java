@@ -120,9 +120,13 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 				.collect(Collectors.toMap(MemoryBlockDB::getID, Function.identity()));
 
 		List<MemoryBlockDB> newBlocks = new ArrayList<>();
+		NativeMemoryView view = nativeRowCodec();
 		RecordIterator it = memBlockTable.iterator();
 		while (it.hasNext()) {
 			DBRecord record = it.next();
+			if (view != null) {
+				verifyBlockRow(view, record);
+			}
 			long key = record.getKey();
 			MemoryBlockDB block = blockMap.remove(key);
 			if (block != null) {
@@ -349,12 +353,77 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 
 	@Override
 	void updateBlockRecord(DBRecord record) throws IOException {
+		NativeMemoryView view = nativeRowCodec();
+		if (view != null) {
+			verifyBlockRow(view, record);
+		}
 		memBlockTable.putRecord(record);
 	}
 
 	@Override
 	protected void updateSubBlockRecord(DBRecord record) throws IOException {
+		NativeMemoryView view = nativeRowCodec();
+		if (view != null) {
+			verifySubBlockRow(view, record);
+		}
 		subBlockTable.putRecord(record);
+	}
+
+	/**
+	 * The native row codec when the native memory switch is on and the kernel is
+	 * loaded; {@code null} keeps the shell on its Java path.
+	 */
+	private NativeMemoryView nativeRowCodec() {
+		if (!memMap.isNativeMemSwitchOn()) {
+			return null;
+		}
+		return NativeMemoryView.tryLoad();
+	}
+
+	/**
+	 * T1 A02: the kernel decodes the V3 block row body and the shell compares the
+	 * decoded columns with the row it holds.  A body the kernel refuses ({@code -14})
+	 * becomes an {@link IOException}, the same failure timing as the oracle.
+	 */
+	private void verifyBlockRow(NativeMemoryView view, DBRecord record) throws IOException {
+		byte[] body = NativeMemoryView.recordBody(V3_BLOCK_SCHEMA, record);
+		NativeMemoryView.DecodedBlockRow d = view.decodeBlockRowV3(body);
+		if (d == null) {
+			throw new IOException("T1 A02 native Memory Blocks row decode failed: " +
+				view.lastError());
+		}
+		if (!Objects.equals(record.getString(V3_NAME_COL), d.name())
+				|| !Objects.equals(record.getString(V3_COMMENTS_COL), d.comments())
+				|| !Objects.equals(record.getString(V3_SOURCE_COL), d.source())
+				|| (record.getByteValue(V3_FLAGS_COL) & 0xff) != d.flags()
+				|| record.getLongValue(V3_START_ADDR_COL) != d.startAddr()
+				|| record.getLongValue(V3_LENGTH_COL) != d.length()
+				|| record.getIntValue(V3_SEGMENT_COL) != d.segment()) {
+			throw new IOException(
+				"T1 A02 native Memory Blocks row disagrees with the table row");
+		}
+	}
+
+	/**
+	 * T1 A02: the kernel decodes the V3 sub-block row body and the shell compares
+	 * the decoded columns with the row it holds.
+	 */
+	private void verifySubBlockRow(NativeMemoryView view, DBRecord record) throws IOException {
+		byte[] body = NativeMemoryView.recordBody(V3_SUB_BLOCK_SCHEMA, record);
+		NativeMemoryView.DecodedSubRow d = view.decodeSubRowV3(body);
+		if (d == null) {
+			throw new IOException("T1 A02 native Sub Memory Blocks row decode failed: " +
+				view.lastError());
+		}
+		if (record.getLongValue(V3_SUB_PARENT_ID_COL) != d.parentId()
+				|| (record.getByteValue(V3_SUB_TYPE_COL) & 0xff) != d.kind()
+				|| record.getLongValue(V3_SUB_LENGTH_COL) != d.length()
+				|| record.getLongValue(V3_SUB_START_OFFSET_COL) != d.startOffset()
+				|| record.getIntValue(V3_SUB_INT_DATA1_COL) != d.data1()
+				|| record.getLongValue(V3_SUB_LONG_DATA2_COL) != d.data2()) {
+			throw new IOException(
+				"T1 A02 native Sub Memory Blocks row disagrees with the table row");
+		}
 	}
 
 	@Override
@@ -374,34 +443,65 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 	DBRecord createSubBlockRecord(long parentKey, long startingOffset, long length, byte type,
 			int data1, long data2) throws IOException {
 
-		DBRecord record = V3_SUB_BLOCK_SCHEMA.createRecord(subBlockTable.getKey());
-		record.setLongValue(V3_SUB_PARENT_ID_COL, parentKey);
-		record.setByteValue(V3_SUB_TYPE_COL, type);
-		record.setLongValue(V3_SUB_LENGTH_COL, length);
-		record.setLongValue(V3_SUB_START_OFFSET_COL, startingOffset);
-		record.setIntValue(V3_SUB_INT_DATA1_COL, data1);
-		record.setLongValue(V3_SUB_LONG_DATA2_COL, data2);
+		DBRecord record;
+		NativeMemoryView view = nativeRowCodec();
+		if (view != null) {
+			byte[] body = view.encodeSubRowV3(parentKey, type & 0xff, length, startingOffset,
+				data1, data2);
+			if (body == null) {
+				throw new IOException("T1 A02 native Sub Memory Blocks row encode failed: " +
+					view.lastError());
+			}
+			record = NativeMemoryView.recordFromBody(V3_SUB_BLOCK_SCHEMA,
+				subBlockTable.getKey(), body);
+		}
+		else {
+			record = V3_SUB_BLOCK_SCHEMA.createRecord(subBlockTable.getKey());
+			record.setLongValue(V3_SUB_PARENT_ID_COL, parentKey);
+			record.setByteValue(V3_SUB_TYPE_COL, type);
+			record.setLongValue(V3_SUB_LENGTH_COL, length);
+			record.setLongValue(V3_SUB_START_OFFSET_COL, startingOffset);
+			record.setIntValue(V3_SUB_INT_DATA1_COL, data1);
+			record.setLongValue(V3_SUB_LONG_DATA2_COL, data2);
+		}
 		subBlockTable.putRecord(record);
 
 		return record;
 	}
 
 	private DBRecord createMemoryBlockRecord(String name, Address startAddr, long length,
-			int flags) {
+			int flags) throws IOException {
+		long startAddrKey = addrMap.getKey(startAddr, true);
+		int segment = getSegment(startAddr);
+		NativeMemoryView view = nativeRowCodec();
+		if (view != null) {
+			byte[] body = view.encodeBlockRowV3(name, null, null, flags, startAddrKey, length,
+				segment);
+			if (body == null) {
+				throw new IOException("T1 A02 native Memory Blocks row encode failed: " +
+					view.lastError());
+			}
+			return NativeMemoryView.recordFromBody(V3_BLOCK_SCHEMA, memBlockTable.getKey(),
+				body);
+		}
 		DBRecord record = V3_BLOCK_SCHEMA.createRecord(memBlockTable.getKey());
 		record.setString(V3_NAME_COL, name);
-		record.setLongValue(V3_START_ADDR_COL, addrMap.getKey(startAddr, true));
+		record.setLongValue(V3_START_ADDR_COL, startAddrKey);
 		record.setLongValue(V3_LENGTH_COL, length);
 		record.setByteValue(V3_FLAGS_COL, (byte) flags);
-		record.setIntValue(V3_SEGMENT_COL, getSegment(startAddr));
+		record.setIntValue(V3_SEGMENT_COL, segment);
 		return record;
 	}
 
 	private Map<Long, List<SubMemoryBlock>> getSubBlockMap() throws IOException {
 		List<SubMemoryBlock> subBlocks = new ArrayList<>(subBlockTable.getRecordCount());
+		NativeMemoryView view = nativeRowCodec();
 		RecordIterator it = subBlockTable.iterator();
 		while (it.hasNext()) {
 			DBRecord record = it.next();
+			if (view != null) {
+				verifySubBlockRow(view, record);
+			}
 			subBlocks.add(createSubBlock(record));
 		}
 		return subBlocks.stream().collect(Collectors.groupingBy(SubMemoryBlock::getParentBlockID));

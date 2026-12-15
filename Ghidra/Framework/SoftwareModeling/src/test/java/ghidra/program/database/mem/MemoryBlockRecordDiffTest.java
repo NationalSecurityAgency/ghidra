@@ -210,6 +210,133 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 		assertEquals("the native file must read back the same through the native engine",
 			String.join("\n", javaReadByJava), String.join("\n", nativeReadByNative));
 	}
+
+	/**
+	 * D1 unit 2 (A02): with the native switch on, every stored {@code Memory Blocks} and
+	 * {@code Sub Memory Blocks} row body must be read by the kernel codec: the kernel decodes
+	 * the body, its columns equal the row's columns, and encoding those columns again must
+	 * reproduce the stored body byte for byte.
+	 */
+	@Test
+	public void testEncodeDecodeRoundTripMatchesJavaRows() throws Exception {
+		NativeMemoryView view = NativeMemoryView.tryLoad();
+		assumeTrue("native memory kernel is not available", view != null);
+		try (Opened side = open(true)) {
+			assumeTrue("the native buffer manager must be active", side.mgr != 0);
+			workload(side.mem);
+			side.commit();
+			assertBlockRowsMatchKernel(view, side.handle.getTable(MEMORY_BLOCKS));
+			assertSubRowsMatchKernel(view, side.handle.getTable("Sub Memory Blocks"));
+		}
+	}
+
+	/**
+	 * D1 unit 2 (A02): the row key is never part of a row body, and a sub-block row's parent
+	 * column must survive the kernel decode/encode round trip unchanged.
+	 */
+	@Test
+	public void testSubRowKeyAndParentColumnUnchanged() throws Exception {
+		NativeMemoryView view = NativeMemoryView.tryLoad();
+		assumeTrue("native memory kernel is not available", view != null);
+		try (Opened side = open(true)) {
+			assumeTrue("the native buffer manager must be active", side.mgr != 0);
+			MemoryBlock block = side.mem.createInitializedBlock("PARENT", address(BASE),
+				new ByteArrayInputStream(fill(0x5a, 0x30)), 0x30, TaskMonitor.DUMMY, false);
+			long blockId = ((MemoryBlockDB) block).getID();
+			side.commit();
+			Table subTable = side.handle.getTable("Sub Memory Blocks");
+			int rows = 0;
+			for (RecordIterator it = subTable.iterator(); it.hasNext();) {
+				DBRecord record = it.next();
+				byte[] body = NativeMemoryView.recordBody(
+					MemoryMapDBAdapterV3.V3_SUB_BLOCK_SCHEMA, record);
+				NativeMemoryView.DecodedSubRow d = view.decodeSubRowV3(body);
+				assertNotNull("the kernel must decode the sub row body", d);
+				assertEquals("the parent column must match the parent block",
+					blockId, d.parentId());
+				assertEquals(record.getLongValue(MemoryMapDBAdapterV3.V3_SUB_PARENT_ID_COL),
+					d.parentId());
+				DBRecord rebuilt = NativeMemoryView.recordFromBody(
+					MemoryMapDBAdapterV3.V3_SUB_BLOCK_SCHEMA, record.getKey(), body);
+				assertEquals("the row key is never part of the body", record.getKey(),
+					rebuilt.getKey());
+				assertEquals(blockId,
+					rebuilt.getLongValue(MemoryMapDBAdapterV3.V3_SUB_PARENT_ID_COL));
+				byte[] again = view.encodeSubRowV3(d.parentId(), d.kind(), d.length(),
+					d.startOffset(), d.data1(), d.data2());
+				assertNotNull("the kernel must encode the decoded sub row", again);
+				assertArrayEquals("the kernel encode must reproduce the stored body", body,
+					again);
+				rows++;
+			}
+			assertTrue("the block must leave sub-block rows", rows > 0);
+		}
+	}
+
+	private void assertBlockRowsMatchKernel(NativeMemoryView view, Table table)
+			throws Exception {
+		int rows = 0;
+		for (RecordIterator it = table.iterator(); it.hasNext();) {
+			DBRecord record = it.next();
+			byte[] body = NativeMemoryView.recordBody(MemoryMapDBAdapterV3.V3_BLOCK_SCHEMA,
+				record);
+			NativeMemoryView.DecodedBlockRow d = view.decodeBlockRowV3(body);
+			assertNotNull("the kernel must decode the block row body: " + view.lastError(),
+				d);
+			assertEquals(record.getString(MemoryMapDBAdapterV3.V3_NAME_COL), d.name());
+			assertEquals(record.getString(MemoryMapDBAdapterV3.V3_COMMENTS_COL),
+				d.comments());
+			assertEquals(record.getString(MemoryMapDBAdapterV3.V3_SOURCE_COL), d.source());
+			assertEquals(record.getByteValue(MemoryMapDBAdapterV3.V3_FLAGS_COL) & 0xff,
+				d.flags());
+			assertEquals(record.getLongValue(MemoryMapDBAdapterV3.V3_START_ADDR_COL),
+				d.startAddr());
+			assertEquals(record.getLongValue(MemoryMapDBAdapterV3.V3_LENGTH_COL),
+				d.length());
+			assertEquals(record.getIntValue(MemoryMapDBAdapterV3.V3_SEGMENT_COL),
+				d.segment());
+			byte[] again = view.encodeBlockRowV3(d.name(), d.comments(), d.source(),
+				d.flags(), d.startAddr(), d.length(), d.segment());
+			assertNotNull("the kernel must encode the decoded block row", again);
+			assertArrayEquals("the kernel encode must reproduce the stored body", body,
+				again);
+			rows++;
+		}
+		assertTrue("the workload must leave block rows", rows > 0);
+	}
+
+	private void assertSubRowsMatchKernel(NativeMemoryView view, Table table)
+			throws Exception {
+		int rows = 0;
+		for (RecordIterator it = table.iterator(); it.hasNext();) {
+			DBRecord record = it.next();
+			byte[] body = NativeMemoryView.recordBody(
+				MemoryMapDBAdapterV3.V3_SUB_BLOCK_SCHEMA, record);
+			NativeMemoryView.DecodedSubRow d = view.decodeSubRowV3(body);
+			assertNotNull("the kernel must decode the sub row body: " + view.lastError(),
+				d);
+			assertEquals(record.getLongValue(MemoryMapDBAdapterV3.V3_SUB_PARENT_ID_COL),
+				d.parentId());
+			assertEquals(record.getByteValue(MemoryMapDBAdapterV3.V3_SUB_TYPE_COL) & 0xff,
+				d.kind());
+			assertEquals(record.getLongValue(MemoryMapDBAdapterV3.V3_SUB_LENGTH_COL),
+				d.length());
+			assertEquals(record.getLongValue(MemoryMapDBAdapterV3.V3_SUB_START_OFFSET_COL),
+				d.startOffset());
+			assertEquals(record.getIntValue(MemoryMapDBAdapterV3.V3_SUB_INT_DATA1_COL),
+				d.data1());
+			assertEquals(record.getLongValue(MemoryMapDBAdapterV3.V3_SUB_LONG_DATA2_COL),
+				d.data2());
+			byte[] again = view.encodeSubRowV3(d.parentId(), d.kind(), d.length(),
+				d.startOffset(), d.data1(), d.data2());
+			assertNotNull("the kernel must encode the decoded sub row", again);
+			assertArrayEquals("the kernel encode must reproduce the stored body", body,
+				again);
+			rows++;
+		}
+		assertTrue("the workload must leave sub-block rows", rows > 0);
+	}
+
 	/* ==================== workload ==================== */
 
 	private List<String> dumpWith(File file, boolean nativeEngine) throws Exception {

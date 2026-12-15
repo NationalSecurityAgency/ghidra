@@ -92,10 +92,12 @@ public final class NativeMemoryView {
 	private static final int EXPECTED_MAJOR = 1;
 	/**
 	 * ABI minor this tree was compiled against. Minor 1 widened {@code GnMemSub} from 24
-	 * to 32 bytes, which is not compatible with a 1.0 kernel: the version is compared
-	 * exactly, so a stale DLL is refused at load instead of decoding a shifted entry.
+	 * to 32 bytes; minor 2 appended the U1-U7 memory ABI (row codec, address index,
+	 * cross-block read, structure ops, FileBytes chains, event detail). The version stays
+	 * compared exactly, so a stale DLL is refused at load instead of decoding a shifted
+	 * entry.
 	 */
-	private static final int EXPECTED_MINOR = 1;
+	private static final int EXPECTED_MINOR = 2;
 	private static final int MAX_TEXT_BYTES = 4096;
 
 	/** Success. */
@@ -118,6 +120,14 @@ public final class NativeMemoryView {
 	public static final int GN_MEM_UNAVAILABLE = -13;
 	/** The kernel panicked, or the downcall did not reach it. */
 	public static final int GN_MEM_INTERNAL = -101;
+	/** A caller-supplied output buffer cannot hold the encoded body; retry larger. */
+	public static final int GN_E_BUFFER_TOO_SMALL = -9;
+	/** No such element (generic table ABI code), reused by the event-detail path. */
+	public static final int GN_E_NO_SUCH_ELEMENT = -5;
+	/** A persisted row body, kind or length is malformed. */
+	public static final int GN_MEM_BAD_ROW = -14;
+	/** Reserved for a future sub-block key rule. */
+	public static final int GN_MEM_BAD_SUB_KEY = -15;
 
 	/**
 	 * Sub-block kind for a span the shell could name no chain window for (a
@@ -167,8 +177,197 @@ public final class NativeMemoryView {
 	 */
 	static final int MAX_SEGMENTS = 1_000_000;
 
+	/* ---- D1 shell-wiring: ABI minor-2 structure layouts (header ghidra_native_db.h) ---- */
+
+	/** {@code GnMemBlockRowV3} (header :2020-2031): 72 bytes, 8-byte aligned. */
+	static final int BLOCK_ROW_V3_BYTES = 72;
+	static final int BLOCK_ROW_V3_ALIGN = 8;
+	static final int BLOCK_ROW_V3_NAME_OFFSET = 0;
+	static final int BLOCK_ROW_V3_NAME_LEN_OFFSET = 8;
+	static final int BLOCK_ROW_V3_COMMENTS_OFFSET = 16;
+	static final int BLOCK_ROW_V3_COMMENTS_LEN_OFFSET = 24;
+	static final int BLOCK_ROW_V3_SOURCE_OFFSET = 32;
+	static final int BLOCK_ROW_V3_SOURCE_LEN_OFFSET = 40;
+	static final int BLOCK_ROW_V3_FLAGS_OFFSET = 44;
+	static final int BLOCK_ROW_V3_START_ADDR_OFFSET = 48;
+	static final int BLOCK_ROW_V3_LENGTH_OFFSET = 56;
+	static final int BLOCK_ROW_V3_SEGMENT_OFFSET = 64;
+
+	/** {@code GnMemSubRowV3} / {@code GnMemSubBlockSpec} (header :2033-2049): 48/8. */
+	static final int SUB_ROW_V3_BYTES = 48;
+	static final int SUB_ROW_V3_ALIGN = 8;
+	static final int SUB_ROW_V3_PARENT_ID_OFFSET = 0;
+	static final int SUB_ROW_V3_KIND_OFFSET = 8;
+	static final int SUB_ROW_V3_LENGTH_OFFSET = 16;
+	static final int SUB_ROW_V3_START_OFFSET_OFFSET = 24;
+	static final int SUB_ROW_V3_DATA1_OFFSET = 32;
+	static final int SUB_ROW_V3_DATA2_OFFSET = 40;
+	static final int SUB_BLOCK_SPEC_BYTES = 48;
+	static final int SUB_BLOCK_SPEC_ALIGN = 8;
+
+	/** {@code GnMemBlockDesc} (header :2080-2087): 32 bytes, 8-byte aligned. */
+	static final int BLOCK_DESC_BYTES = 32;
+	static final int BLOCK_DESC_ALIGN = 8;
+	static final int BLOCK_DESC_BLOCK_ID_OFFSET = 0;
+	static final int BLOCK_DESC_SPACE_ID_OFFSET = 4;
+	static final int BLOCK_DESC_BASE_OFFSET_OFFSET = 8;
+	static final int BLOCK_DESC_LENGTH_OFFSET = 16;
+	static final int BLOCK_DESC_PERM_OFFSET = 24;
+	static final int BLOCK_DESC_FLAGS_OFFSET = 28;
+
+	/** {@code GnMemAddrBlock} (header :2090-2101): 48 bytes, 8-byte aligned. */
+	static final int ADDR_BLOCK_BYTES = 48;
+	static final int ADDR_BLOCK_ALIGN = 8;
+	static final int ADDR_BLOCK_FOUND_OFFSET = 0;
+	static final int ADDR_BLOCK_SIGNED_SPACE_OFFSET = 1;
+	static final int ADDR_BLOCK_RESERVED0_OFFSET = 2;
+	static final int ADDR_BLOCK_BLOCK_ID_OFFSET = 4;
+	static final int ADDR_BLOCK_SPACE_ID_OFFSET = 8;
+	static final int ADDR_BLOCK_BASE_OFFSET_OFFSET = 16;
+	static final int ADDR_BLOCK_LENGTH_OFFSET = 24;
+	static final int ADDR_BLOCK_BLOCK_OFFSET_OFFSET = 32;
+	static final int ADDR_BLOCK_PERM_OFFSET = 40;
+	static final int ADDR_BLOCK_FLAGS_OFFSET = 44;
+
+	/** {@code GnMemAddrRange} (header :2104-2111): 32 bytes, 8-byte aligned. */
+	static final int ADDR_RANGE_BYTES = 32;
+	static final int ADDR_RANGE_ALIGN = 8;
+	static final int ADDR_RANGE_SPACE_ID_OFFSET = 0;
+	static final int ADDR_RANGE_RESERVED_OFFSET = 4;
+	static final int ADDR_RANGE_LO_OFFSET = 8;
+	static final int ADDR_RANGE_HI_OFFSET = 16;
+	static final int ADDR_RANGE_BLOCK_COUNT_OFFSET = 24;
+	static final int ADDR_RANGE_RESERVED1_OFFSET = 28;
+
+	/** {@code GnCrossReadResult} (header :2149-2154): 32 bytes, 8-byte aligned. */
+	static final int CROSS_READ_RESULT_BYTES = 32;
+	static final int CROSS_READ_RESULT_ALIGN = 8;
+	static final int CROSS_READ_RESULT_COUNT_OFFSET = 0;
+	static final int CROSS_READ_RESULT_STATUS_OFFSET = 8;
+	static final int CROSS_READ_RESULT_RESERVED_OFFSET = 12;
+	static final int CROSS_READ_RESULT_END_ADDR_OFFSET = 24;
+
+	/** {@code GnMemStructOp} (header :2272-2281): 32 bytes, 8-byte aligned. */
+	static final int STRUCT_OP_BYTES = 32;
+	static final int STRUCT_OP_ALIGN = 8;
+	static final int STRUCT_OP_KIND_OFFSET = 0;
+	static final int STRUCT_OP_BLOCK_ID_OFFSET = 4;
+	static final int STRUCT_OP_OTHER_BLOCK_ID_OFFSET = 8;
+	static final int STRUCT_OP_SPLIT_OFFSET_OFFSET = 16;
+	static final int STRUCT_OP_INITIAL_VALUE_OFFSET = 24;
+	static final int STRUCT_OP_SPACE_FLAGS_OFFSET = 25;
+
+	/** {@code GnMemStructMutation} (header :2284-2295): 48 bytes, 8-byte aligned. */
+	static final int STRUCT_MUTATION_BYTES = 48;
+	static final int STRUCT_MUTATION_ALIGN = 8;
+	static final int STRUCT_MUTATION_OP_OFFSET = 0;
+	static final int STRUCT_MUTATION_KEY_KIND_OFFSET = 4;
+	static final int STRUCT_MUTATION_TABLE_OFFSET = 8;
+	static final int STRUCT_MUTATION_BLOCK_ID_OFFSET = 12;
+	static final int STRUCT_MUTATION_CHAIN_ID_OFFSET = 16;
+	static final int STRUCT_MUTATION_KEY_OFFSET = 24;
+	static final int STRUCT_MUTATION_BYTE_LEN_OFFSET = 32;
+	static final int STRUCT_MUTATION_FILL_OFFSET = 40;
+
+	/** {@code GnMemStructEvent} (header :2298-2305): 32 bytes, 8-byte aligned. */
+	static final int STRUCT_EVENT_BYTES = 32;
+	static final int STRUCT_EVENT_ALIGN = 8;
+	static final int STRUCT_EVENT_KIND_OFFSET = 0;
+	static final int STRUCT_EVENT_BLOCK_ID_OFFSET = 4;
+	static final int STRUCT_EVENT_OTHER_BLOCK_ID_OFFSET = 8;
+	static final int STRUCT_EVENT_START_OFFSET = 16;
+	static final int STRUCT_EVENT_LENGTH_OFFSET = 24;
+
+	/** {@code GnMemStructResult} (header :2310-2322): 48 bytes, 8-byte aligned. */
+	static final int STRUCT_RESULT_BYTES = 48;
+	static final int STRUCT_RESULT_ALIGN = 8;
+	static final int STRUCT_RESULT_PLAN_OFFSET = 0;
+	static final int STRUCT_RESULT_MUTATIONS_OFFSET = 8;
+	static final int STRUCT_RESULT_EVENTS_OFFSET = 16;
+	static final int STRUCT_RESULT_MUTATION_COUNT_OFFSET = 24;
+	static final int STRUCT_RESULT_EVENT_COUNT_OFFSET = 28;
+	static final int STRUCT_RESULT_MIRROR_ACTION_OFFSET = 32;
+	static final int STRUCT_RESULT_REBUILD_OFFSET = 33;
+	static final int STRUCT_RESULT_STATE_OFFSET = 34;
+	static final int STRUCT_RESULT_NEW_BLOCK_ID_OFFSET = 40;
+	static final int STRUCT_RESULT_NEEDED_KEYS_OFFSET = 44;
+
+	/** {@code GnMemStructBlockReq} (header :2326-2332): 96 bytes, 8-byte aligned. */
+	static final int STRUCT_BLOCK_REQ_BYTES = 96;
+	static final int STRUCT_BLOCK_REQ_ALIGN = 8;
+	static final int STRUCT_BLOCK_REQ_BLOCK_ID_OFFSET = 0;
+	static final int STRUCT_BLOCK_REQ_SUB_COUNT_OFFSET = 4;
+	static final int STRUCT_BLOCK_REQ_ROW_OFFSET = 8;
+	static final int STRUCT_BLOCK_REQ_SUBS_OFFSET = 80;
+	static final int STRUCT_BLOCK_REQ_SUB_KEYS_OFFSET = 88;
+
+	/** {@code GnMemStructPlanRequest} (header :2336-2347): 96 bytes, 8-byte aligned. */
+	static final int STRUCT_PLAN_REQUEST_BYTES = 96;
+	static final int STRUCT_PLAN_REQUEST_ALIGN = 8;
+	static final int STRUCT_PLAN_REQUEST_OP_OFFSET = 0;
+	static final int STRUCT_PLAN_REQUEST_BLOCKS_TABLE_OFFSET = 32;
+	static final int STRUCT_PLAN_REQUEST_SUBS_TABLE_OFFSET = 40;
+	static final int STRUCT_PLAN_REQUEST_MAIN_OFFSET = 48;
+	static final int STRUCT_PLAN_REQUEST_OTHER_OFFSET = 56;
+	static final int STRUCT_PLAN_REQUEST_BLOCK_KEYS_OFFSET = 64;
+	static final int STRUCT_PLAN_REQUEST_BLOCK_KEY_COUNT_OFFSET = 72;
+	static final int STRUCT_PLAN_REQUEST_SUB_KEY_COUNT_OFFSET = 76;
+	static final int STRUCT_PLAN_REQUEST_SUB_KEYS_OFFSET = 80;
+	static final int STRUCT_PLAN_REQUEST_GBYTE_OFFSET = 88;
+
+	/** {@code gn_mem_file_bytes_chain} (header :2380-2385): 24 bytes, 8-byte aligned. */
+	static final int FILE_BYTES_CHAIN_BYTES = 24;
+	static final int FILE_BYTES_CHAIN_ALIGN = 8;
+	static final int FILE_BYTES_CHAIN_LAYER_OFFSET = 0;
+	static final int FILE_BYTES_CHAIN_ORIGINAL_CHAIN_ID_OFFSET = 4;
+	static final int FILE_BYTES_CHAIN_LAYERED_CHAIN_ID_OFFSET = 8;
+	static final int FILE_BYTES_CHAIN_LAYER_SIZE_OFFSET = 16;
+
 	/** First allocation of a scratch destination plane, in bytes. */
 	private static final int SCRATCH_BYTES = 256;
+
+	/* ---- U7 event queue / detail ABI (header ghidra_native_db.h :1915-1982, :2416-2439) ---- */
+
+	/** {@code gn_event}: 48 bytes, 8-byte aligned; offsets per header :1915-1917. */
+	static final int GN_EVENT_BYTES = 48;
+	static final int GN_EVENT_ALIGN = 8;
+	static final int EVENT_SEQ_OFFSET = 0;
+	static final int EVENT_TYPE_OFFSET = 8;
+	static final int EVENT_LEN_OFFSET = 12;
+	static final int EVENT_TABLE_NUM_OFFSET = 16;
+	static final int EVENT_KEY_OFFSET = 24;
+	static final int EVENT_TXN_OFFSET = 32;
+	static final int EVENT_DEPTH_OFFSET = 40;
+	static final int EVENT_VISIBLE_OFFSET = 44;
+
+	/** {@code GnMemEventDetail} (header :2422-2429): 48 bytes, 8-byte aligned. */
+	static final int DETAIL_BYTES = 48;
+	static final int DETAIL_ALIGN = 8;
+	static final int DETAIL_SEQ_OFFSET = 0;
+	static final int DETAIL_ADDR1_OFFSET = 8;
+	static final int DETAIL_ADDR2_OFFSET = 16;
+	static final int DETAIL_BLOCK_ID_OLD_OFFSET = 24;
+	static final int DETAIL_BLOCK_ID_NEW_OFFSET = 32;
+
+	/** Sentinel packed address meaning "no address" (header :1921, :2418). */
+	public static final long GN_EVENT_NO_KEY = Long.MIN_VALUE;
+
+	/**
+	 * Representation-level decode of one packed event address: a space id in the high
+	 * 16 bits and a 48-bit offset. No block or space semantics are inferred here.
+	 * @param packed the packed address as carried in {@code detail.addr1/addr2}
+	 * @return the space id and offset; bit 63 is simply part of the high field
+	 */
+	public record DecodedEventAddress(long spaceId, long offset) {}
+
+	private static final long EVENT_OFFSET_MASK = 0x0000_FFFF_FFFF_FFFFL;
+
+	/**
+	 * Full parameters of one memory event, keyed by {@code gn_event.seq}. Addresses
+	 * are kept packed; use {@link #decodeEventAddress(long)} to split them.
+	 */
+	public record EventDetail(long seq, long addr1, long addr2, long blockIdOld,
+			long blockIdNew) {}
 
 	private static volatile NativeMemoryView instance;
 	private static volatile boolean loadAttempted;
@@ -185,6 +384,35 @@ public final class NativeMemoryView {
 	private final MethodHandle memSetSpanKeys;
 	private final MethodHandle memInitGeneration;
 	private final MethodHandle memInitIter;
+
+	private final MethodHandle memEncodeBlockRowV3;
+	private final MethodHandle memDecodeBlockRowV3;
+	private final MethodHandle memEncodeSubRowV3;
+	private final MethodHandle memDecodeSubRowV3;
+	private final MethodHandle memSubBlockPlan;
+	private final MethodHandle memSubBlockCommit;
+	private final MethodHandle memSubBlockUpdateColumns;
+	private final MethodHandle memSetAddrIndex;
+	private final MethodHandle memFindBlock;
+	private final MethodHandle memAddrSetRanges;
+	private final MethodHandle memAddrIndexGeneration;
+	private final MethodHandle memInvalidateCache;
+	private final MethodHandle memGetBytesAt;
+	private final MethodHandle memStructPlan;
+	private final MethodHandle memStructCommit;
+	private final MethodHandle memStructAbort;
+	private final MethodHandle memRebuildFromTables;
+	private final MethodHandle memSetFileBytesChains;
+	private final MethodHandle memHasFileBytesChains;
+
+	private final MethodHandle eventCountH;
+	private final MethodHandle eventPoll;
+	private final MethodHandle eventClear;
+	private final MethodHandle eventsSetEnabled;
+	private final MethodHandle eventsEnabled;
+	private final MethodHandle eventSuppressedCount;
+	private final MethodHandle memEventDetailH;
+
 	private final MethodHandle lastErrorH;
 	private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
 
@@ -225,6 +453,98 @@ public final class NativeMemoryView {
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
 				ValueLayout.ADDRESS));
+
+		/* D1 shell wiring: ABI minor-2 exports (header ghidra_native_db.h :2051-2404). */
+		this.memEncodeBlockRowV3 = NativeDll.bind(symbols, "gn_mem_encode_block_row_v3",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.memDecodeBlockRowV3 = NativeDll.bind(symbols, "gn_mem_decode_block_row_v3",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.memEncodeSubRowV3 = NativeDll.bind(symbols, "gn_mem_encode_sub_row_v3",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.memDecodeSubRowV3 = NativeDll.bind(symbols, "gn_mem_decode_sub_row_v3",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.memSubBlockPlan = NativeDll.bind(symbols, "gn_mem_sub_block_plan",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_BYTE, ValueLayout.JAVA_INT,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS));
+		this.memSubBlockCommit = NativeDll.bind(symbols, "gn_mem_sub_block_commit",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+		this.memSubBlockUpdateColumns = NativeDll.bind(symbols,
+			"gn_mem_sub_block_update_columns",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+		this.memSetAddrIndex = NativeDll.bind(symbols, "gn_mem_set_addr_index",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+		this.memFindBlock = NativeDll.bind(symbols, "gn_mem_find_block",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.memAddrSetRanges = NativeDll.bind(symbols, "gn_mem_addr_set_ranges",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.ADDRESS));
+		this.memAddrIndexGeneration = NativeDll.bind(symbols,
+			"gn_mem_addr_index_generation",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS));
+		this.memInvalidateCache = NativeDll.bind(symbols, "gn_mem_invalidate_cache",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT));
+		this.memGetBytesAt = NativeDll.bind(symbols, "gn_mem_get_bytes_at",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.memStructPlan = NativeDll.bind(symbols, "gn_mem_struct_plan",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+		this.memStructCommit = NativeDll.bind(symbols, "gn_mem_struct_commit",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.memStructAbort = NativeDll.bind(symbols, "gn_mem_struct_abort",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG));
+		this.memRebuildFromTables = NativeDll.bind(symbols, "gn_mem_rebuild_from_tables",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.memSetFileBytesChains = NativeDll.bind(symbols,
+			"gn_mem_set_file_bytes_chains",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+		this.memHasFileBytesChains = NativeDll.bind(symbols,
+			"gn_mem_has_file_bytes_chains",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT));
+
+		/* U7 event queue: header :1961-1982; uint8_t maps to JAVA_BYTE. */
+		this.eventCountH = NativeDll.bind(symbols, "gn_event_count",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
+		this.eventPoll = NativeDll.bind(symbols, "gn_event_poll",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_BYTE));
+		this.eventClear = NativeDll.bind(symbols, "gn_event_clear",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG));
+		this.eventsSetEnabled = NativeDll.bind(symbols, "gn_events_set_enabled",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_BYTE));
+		this.eventsEnabled = NativeDll.bind(symbols, "gn_events_enabled",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS));
+		this.eventSuppressedCount = NativeDll.bind(symbols, "gn_event_suppressed_count",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS));
+		this.memEventDetailH = NativeDll.bind(symbols, "gn_mem_event_detail",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+
 		this.lastErrorH = NativeDll.bind(symbols, "gn_last_error",
 			FunctionDescriptor.of(ValueLayout.ADDRESS));
 	}
@@ -811,6 +1131,557 @@ public final class NativeMemoryView {
 		return java.util.List.of();
 	}
 
+	/* ==================== U7 event detail (read-only by seq) ==================== */
+
+	/**
+	 * Number of queued events, without consuming any. {@code visibleOnly} selects only
+	 * the events that passed the events-enabled gate.
+	 * @param manager native manager handle
+	 * @param outCount single-element array receiving the count
+	 * @param visibleOnly whether to count only visible events
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	public int eventCount(long manager, int[] outCount, boolean visibleOnly) {
+		if (outCount == null || outCount.length == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment countPtr = arena.allocate(ValueLayout.JAVA_INT);
+			int status = (int) eventCountH.invokeExact(manager, countPtr,
+				(byte) (visibleOnly ? 1 : 0));
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			outCount[0] = countPtr.get(ValueLayout.JAVA_INT, 0);
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_event_count failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Whether the events-enabled gate is open. Query only; no queue mutation.
+	 * @param manager native manager handle
+	 * @param outEnabled single-element array receiving 1 (open) or 0 (closed)
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	public int eventsEnabled(long manager, int[] outEnabled) {
+		if (outEnabled == null || outEnabled.length == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment flag = arena.allocate(ValueLayout.JAVA_BYTE);
+			int status = (int) eventsEnabled.invokeExact(manager, flag);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			outEnabled[0] = flag.get(ValueLayout.JAVA_BYTE, 0) & 0xff;
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_events_enabled failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Cumulative number of events enqueued while the gate was closed. This counter
+	 * survives {@code gn_event_clear}; it is a read-only query.
+	 * @param manager native manager handle
+	 * @param outCount single-element array receiving the count
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	public int eventSuppressedCount(long manager, long[] outCount) {
+		if (outCount == null || outCount.length == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment countPtr = arena.allocate(ValueLayout.JAVA_LONG);
+			int status = (int) eventSuppressedCount.invokeExact(manager, countPtr);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			outCount[0] = countPtr.get(ValueLayout.JAVA_LONG, 0);
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_event_suppressed_count failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/* ---- queue mutators: bound here for unit 8; not called by unit 7's tests ---- */
+
+	private int eventClear(long manager) {
+		try {
+			int status = (int) eventClear.invokeExact(manager);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_event_clear failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	private int eventsSetEnabled(long manager, boolean enabled) {
+		try {
+			int status = (int) eventsSetEnabled.invokeExact(manager, (byte) (enabled ? 1 : 0));
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_events_set_enabled failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Read up to {@code cap} queued events in production order, consuming exactly the
+	 * ones written. {@code dst} must hold {@code cap} {@link #GN_EVENT_BYTES}-byte
+	 * entries. Kept package-private for unit 8's dispatcher; unit 7 is bind-only.
+	 * @param manager native manager handle
+	 * @param dst destination segment (may be NULL when {@code cap == 0})
+	 * @param cap maximum number of events to take
+	 * @param outWritten single-element array receiving the number copied
+	 * @param visibleOnly whether to take only visible events
+	 * @return {@code 0}, or the kernel code (see {@link #lastError()})
+	 */
+	int eventPoll(long manager, MemorySegment dst, int cap, int[] outWritten,
+			boolean visibleOnly) {
+		if (dst == null || outWritten == null || outWritten.length == 0 || cap < 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return GN_MEM_ILLEGAL_ARG;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment writtenPtr = arena.allocate(ValueLayout.JAVA_INT);
+			int status = (int) eventPoll.invokeExact(manager, dst, cap, writtenPtr,
+				(byte) (visibleOnly ? 1 : 0));
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return status;
+			}
+			outWritten[0] = writtenPtr.get(ValueLayout.JAVA_INT, 0);
+			succeed();
+			return GN_OK;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_event_poll failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Representation-level address decode. A packed event address is
+	 * {@code (spaceId << 48) | offset} with bit 63 never set in a real address and
+	 * {@link #GN_EVENT_NO_KEY} meaning "no address"; this method only splits the bits,
+	 * it never resolves a space or computes a block.
+	 * @param packed the packed address carried in a detail record
+	 * @return the decoded space id and 48-bit offset
+	 */
+	public static DecodedEventAddress decodeEventAddress(long packed) {
+		return new DecodedEventAddress(packed >>> 48, packed & EVENT_OFFSET_MASK);
+	}
+
+	/** @return the space-id field of {@code packed}, see {@link #decodeEventAddress(long)} */
+	public static long eventAddressSpace(long packed) {
+		return packed >>> 48;
+	}
+
+	/** @return the 48-bit offset field of {@code packed}, see {@link #decodeEventAddress(long)} */
+	public static long eventAddressOffset(long packed) {
+		return packed & EVENT_OFFSET_MASK;
+	}
+
+	/** @return true when {@code packed} is the no-address sentinel */
+	public static boolean isEventNoAddress(long packed) {
+		return packed == GN_EVENT_NO_KEY;
+	}
+
+	/**
+	 * Read the full parameters of the memory event with sequence {@code seq}. This is a
+	 * query: it never consumes the queue, changes no counter and may be repeated. A seq
+	 * with no detail (including a never-produced or cleared seq) is not a failure: it
+	 * returns {@code null} and reports {@link #GN_E_NO_SUCH_ELEMENT} through
+	 * {@code outErr} (and {@link #lastErrorCode()}).
+	 * @param manager native manager handle
+	 * @param seq the {@code gn_event.seq} to look up
+	 * @param outErr single-element array receiving the return code
+	 * @return the detail, or null when this seq has no detail
+	 */
+	public EventDetail memEventDetail(long manager, long seq, int[] outErr) {
+		if (outErr == null || outErr.length == 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return null;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment detail = arena.allocate(DETAIL_BYTES, DETAIL_ALIGN);
+			int status = (int) memEventDetailH.invokeExact(manager, seq, detail);
+			outErr[0] = status;
+			if (status == GN_E_NO_SUCH_ELEMENT) {
+				failFromKernel(status);
+				return null;
+			}
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			succeed();
+			return new EventDetail(
+				detail.get(ValueLayout.JAVA_LONG, DETAIL_SEQ_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, DETAIL_ADDR1_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, DETAIL_ADDR2_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, DETAIL_BLOCK_ID_OLD_OFFSET),
+				detail.get(ValueLayout.JAVA_LONG, DETAIL_BLOCK_ID_NEW_OFFSET));
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_event_detail failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			outErr[0] = GN_MEM_INTERNAL;
+			return null;
+		}
+	}
+
+	/* ==================== U1 (A02) V3 row codec ==================== */
+
+	/** Decoded {@code GnMemBlockRowV3}: the seven V3 {@code Memory Blocks} columns. */
+	public record DecodedBlockRow(String name, String comments, String source, int flags,
+			long startAddr, long length, int segment) {
+	}
+
+	/** Decoded {@code GnMemSubRowV3}: the six V3 {@code Sub Memory Blocks} columns. */
+	public record DecodedSubRow(long parentId, int kind, long length, long startOffset,
+			int data1, long data2) {
+	}
+
+	/**
+	 * Encode one V3 {@code Memory Blocks} row body through the kernel
+	 * ({@code gn_mem_encode_block_row_v3}, header :2051-2053).  The shell hands over
+	 * the seven column values as they are; the kernel owns the byte layout (UTF-8
+	 * strings with BE4 length, SQL NULL as -1, flags u8, BE8 start/length, BE4
+	 * segment).  A {@code GN_E_BUFFER_TOO_SMALL} (-9) answer names the required
+	 * capacity in {@code out_len}, so the retry uses that answer instead of a size
+	 * computed in the shell.
+	 * @param name block name, or null for SQL NULL
+	 * @param comments comments, or null for SQL NULL
+	 * @param source source name, or null for SQL NULL
+	 * @param flags flags byte
+	 * @param startAddr start address key
+	 * @param length block length
+	 * @param segment segment id
+	 * @return the row body, or null when the kernel refused it ({@link #lastError()})
+	 */
+	public byte[] encodeBlockRowV3(String name, String comments, String source, int flags,
+			long startAddr, long length, int segment) {
+		byte[] nb = name == null ? null : name.getBytes(StandardCharsets.UTF_8);
+		byte[] cb = comments == null ? null : comments.getBytes(StandardCharsets.UTF_8);
+		byte[] sb = source == null ? null : source.getBytes(StandardCharsets.UTF_8);
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment row = arena.allocate(BLOCK_ROW_V3_BYTES, BLOCK_ROW_V3_ALIGN);
+			putUtf8(arena, row, BLOCK_ROW_V3_NAME_OFFSET, BLOCK_ROW_V3_NAME_LEN_OFFSET, nb);
+			putUtf8(arena, row, BLOCK_ROW_V3_COMMENTS_OFFSET,
+				BLOCK_ROW_V3_COMMENTS_LEN_OFFSET, cb);
+			putUtf8(arena, row, BLOCK_ROW_V3_SOURCE_OFFSET, BLOCK_ROW_V3_SOURCE_LEN_OFFSET,
+				sb);
+			row.set(ValueLayout.JAVA_BYTE, BLOCK_ROW_V3_FLAGS_OFFSET, (byte) flags);
+			row.set(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_START_ADDR_OFFSET, startAddr);
+			row.set(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_LENGTH_OFFSET, length);
+			row.set(ValueLayout.JAVA_INT, BLOCK_ROW_V3_SEGMENT_OFFSET, segment);
+			MemorySegment lenOut = arena.allocate(ValueLayout.JAVA_INT, 4);
+			int cap = 64;
+			for (int attempt = 0; attempt < 2; attempt++) {
+				MemorySegment out = arena.allocate(cap, 8);
+				int rc = callEncodeBlockRow(row, out, cap, lenOut);
+				if (rc == GN_OK) {
+					int n = lenOut.get(ValueLayout.JAVA_INT, 0);
+					byte[] body = out.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE);
+					succeed();
+					return body;
+				}
+				if (rc == GN_E_BUFFER_TOO_SMALL && attempt == 0) {
+					int need = lenOut.get(ValueLayout.JAVA_INT, 0);
+					if (need > cap) {
+						cap = need;
+						continue;
+					}
+				}
+				failFromKernel(rc);
+				return null;
+			}
+			failLocally(GN_MEM_INTERNAL);
+			return null;
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_encode_block_row_v3 failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return null;
+		}
+	}
+
+	/**
+	 * Decode a V3 {@code Memory Blocks} row body through the kernel
+	 * ({@code gn_mem_decode_block_row_v3}, header :2054-2055).  A malformed body is
+	 * refused with {@code -14} ({@code GN_MEM_BAD_ROW}) in {@link #lastErrorCode()};
+	 * the strings are read through the kernel's pointers while the caller's body
+	 * plane is still alive.  The row key is not part of the body and is never read.
+	 * @param body row body bytes
+	 * @return the decoded row, or null on failure
+	 */
+	public DecodedBlockRow decodeBlockRowV3(byte[] body) {
+		if (body == null) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return null;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment in = arena.allocate(Math.max(1, body.length), 8);
+			MemorySegment.copy(body, 0, in, ValueLayout.JAVA_BYTE, 0, body.length);
+			MemorySegment out = arena.allocate(BLOCK_ROW_V3_BYTES, BLOCK_ROW_V3_ALIGN);
+			int rc = callDecodeBlockRow(in, body.length, out);
+			if (rc != GN_OK) {
+				failFromKernel(rc);
+				return null;
+			}
+			DecodedBlockRow decoded = new DecodedBlockRow(
+				outString(out, BLOCK_ROW_V3_NAME_OFFSET, BLOCK_ROW_V3_NAME_LEN_OFFSET),
+				outString(out, BLOCK_ROW_V3_COMMENTS_OFFSET,
+					BLOCK_ROW_V3_COMMENTS_LEN_OFFSET),
+				outString(out, BLOCK_ROW_V3_SOURCE_OFFSET,
+					BLOCK_ROW_V3_SOURCE_LEN_OFFSET),
+				out.get(ValueLayout.JAVA_BYTE, BLOCK_ROW_V3_FLAGS_OFFSET) & 0xff,
+				out.get(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_START_ADDR_OFFSET),
+				out.get(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_LENGTH_OFFSET),
+				out.get(ValueLayout.JAVA_INT, BLOCK_ROW_V3_SEGMENT_OFFSET));
+			succeed();
+			return decoded;
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_decode_block_row_v3 failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return null;
+		}
+	}
+
+	/**
+	 * Encode one V3 {@code Sub Memory Blocks} row body through the kernel
+	 * ({@code gn_mem_encode_sub_row_v3}, header :2056-2058).  The fixed 37-byte body
+	 * layout is the kernel's; the shell only supplies the six column values.
+	 * @param parentId parent block id
+	 * @param kind sub-block type
+	 * @param length sub-block length
+	 * @param startOffset sub-block starting offset
+	 * @param data1 first data column
+	 * @param data2 second data column
+	 * @return the row body, or null when the kernel refused it ({@link #lastError()})
+	 */
+	public byte[] encodeSubRowV3(long parentId, int kind, long length, long startOffset,
+			int data1, long data2) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment row = arena.allocate(SUB_ROW_V3_BYTES, SUB_ROW_V3_ALIGN);
+			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_PARENT_ID_OFFSET, parentId);
+			row.set(ValueLayout.JAVA_BYTE, SUB_ROW_V3_KIND_OFFSET, (byte) kind);
+			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_LENGTH_OFFSET, length);
+			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_START_OFFSET_OFFSET, startOffset);
+			row.set(ValueLayout.JAVA_INT, SUB_ROW_V3_DATA1_OFFSET, data1);
+			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_DATA2_OFFSET, data2);
+			MemorySegment lenOut = arena.allocate(ValueLayout.JAVA_INT, 4);
+			int cap = 64;
+			for (int attempt = 0; attempt < 2; attempt++) {
+				MemorySegment out = arena.allocate(cap, 8);
+				int rc = callEncodeSubRow(row, out, cap, lenOut);
+				if (rc == GN_OK) {
+					int n = lenOut.get(ValueLayout.JAVA_INT, 0);
+					byte[] body = out.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE);
+					succeed();
+					return body;
+				}
+				if (rc == GN_E_BUFFER_TOO_SMALL && attempt == 0) {
+					int need = lenOut.get(ValueLayout.JAVA_INT, 0);
+					if (need > cap) {
+						cap = need;
+						continue;
+					}
+				}
+				failFromKernel(rc);
+				return null;
+			}
+			failLocally(GN_MEM_INTERNAL);
+			return null;
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_encode_sub_row_v3 failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return null;
+		}
+	}
+
+	/**
+	 * Decode a V3 {@code Sub Memory Blocks} row body through the kernel
+	 * ({@code gn_mem_decode_sub_row_v3}, header :2059-2060).
+	 * @param body row body bytes
+	 * @return the decoded row, or null on failure ({@link #lastErrorCode()})
+	 */
+	public DecodedSubRow decodeSubRowV3(byte[] body) {
+		if (body == null) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return null;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment in = arena.allocate(Math.max(1, body.length), 8);
+			MemorySegment.copy(body, 0, in, ValueLayout.JAVA_BYTE, 0, body.length);
+			MemorySegment out = arena.allocate(SUB_ROW_V3_BYTES, SUB_ROW_V3_ALIGN);
+			int rc = callDecodeSubRow(in, body.length, out);
+			if (rc != GN_OK) {
+				failFromKernel(rc);
+				return null;
+			}
+			DecodedSubRow decoded = new DecodedSubRow(
+				out.get(ValueLayout.JAVA_LONG, SUB_ROW_V3_PARENT_ID_OFFSET),
+				out.get(ValueLayout.JAVA_BYTE, SUB_ROW_V3_KIND_OFFSET) & 0xff,
+				out.get(ValueLayout.JAVA_LONG, SUB_ROW_V3_LENGTH_OFFSET),
+				out.get(ValueLayout.JAVA_LONG, SUB_ROW_V3_START_OFFSET_OFFSET),
+				out.get(ValueLayout.JAVA_INT, SUB_ROW_V3_DATA1_OFFSET),
+				out.get(ValueLayout.JAVA_LONG, SUB_ROW_V3_DATA2_OFFSET));
+			succeed();
+			return decoded;
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_decode_sub_row_v3 failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return null;
+		}
+	}
+
+	/* ==================== U1 row codec: record body glue ==================== */
+
+	/**
+	 * The record body exactly as the table stores it (schema field layout through
+	 * {@link DBRecordCodec}); the shell hands this body to the kernel codec instead
+	 * of interpreting it.
+	 * @param schema the table's record schema
+	 * @param record the record to flatten
+	 * @return flat record body
+	 * @throws java.io.IOException if the record cannot be encoded
+	 */
+	public static byte[] recordBody(Schema schema, DBRecord record) throws java.io.IOException {
+		return DBRecordCodec.encode(schema, record);
+	}
+
+	/**
+	 * Build a {@code DBRecord} from a row body the kernel produced.  The columns come
+	 * from the kernel's bytes, never from a shell-side encoder.
+	 * @param schema the table's record schema
+	 * @param key row key (not part of the body)
+	 * @param body kernel-produced row body
+	 * @return the decoded record
+	 * @throws java.io.IOException if the body does not decode for the schema
+	 */
+	public static DBRecord recordFromBody(Schema schema, long key, byte[] body)
+			throws java.io.IOException {
+		return DBRecordCodec.decode(schema, key, body);
+	}
+
+	/**
+	 * Put one string (UTF-8 bytes, BE4 length, NULL as -1) at the given struct
+	 * offsets.  The kernel reads the pointer while the arena is alive.
+	 */
+	private static void putUtf8(Arena arena, MemorySegment struct, long ptrOff, long lenOff,
+			byte[] bytes) {
+		if (bytes == null) {
+			struct.set(ValueLayout.ADDRESS, ptrOff, MemorySegment.NULL);
+			struct.set(ValueLayout.JAVA_INT, lenOff, -1);
+			return;
+		}
+		MemorySegment seg = arena.allocate(Math.max(1, bytes.length), 1);
+		if (bytes.length > 0) {
+			MemorySegment.copy(bytes, 0, seg, ValueLayout.JAVA_BYTE, 0, bytes.length);
+		}
+		struct.set(ValueLayout.ADDRESS, ptrOff, seg);
+		struct.set(ValueLayout.JAVA_INT, lenOff, bytes.length);
+	}
+
+	/**
+	 * Read a string the kernel's decode pointed at inside the caller's body plane.
+	 * A negative length is SQL NULL; a zero length is the empty string.
+	 */
+	private static String outString(MemorySegment row, long ptrOff, long lenOff) {
+		int len = row.get(ValueLayout.JAVA_INT, lenOff);
+		if (len < 0) {
+			return null;
+		}
+		if (len == 0) {
+			return "";
+		}
+		MemorySegment ptr = row.get(ValueLayout.ADDRESS, ptrOff);
+		if (ptr == null || ptr.address() == 0) {
+			return null;
+		}
+		return new String(ptr.reinterpret(len).toArray(ValueLayout.JAVA_BYTE),
+			StandardCharsets.UTF_8);
+	}
+
+	private int callEncodeBlockRow(MemorySegment row, MemorySegment out, int cap,
+			MemorySegment lenOut) {
+		try {
+			return (int) memEncodeBlockRowV3.invokeExact(row, out, cap, lenOut);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_encode_block_row_v3: " + t, t);
+		}
+	}
+
+	private int callDecodeBlockRow(MemorySegment body, int bodyLen, MemorySegment out) {
+		try {
+			return (int) memDecodeBlockRowV3.invokeExact(body, bodyLen, out);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_decode_block_row_v3: " + t, t);
+		}
+	}
+
+	private int callEncodeSubRow(MemorySegment row, MemorySegment out, int cap,
+			MemorySegment lenOut) {
+		try {
+			return (int) memEncodeSubRowV3.invokeExact(row, out, cap, lenOut);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_encode_sub_row_v3: " + t, t);
+		}
+	}
+
+	private int callDecodeSubRow(MemorySegment body, int bodyLen, MemorySegment out) {
+		try {
+			return (int) memDecodeSubRowV3.invokeExact(body, bodyLen, out);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_decode_sub_row_v3: " + t, t);
+		}
+	}
+
 	/* ==================== diagnostics ==================== */
 
 	/**
@@ -852,6 +1723,14 @@ public final class NativeMemoryView {
 			case GN_MEM_UNAVAILABLE:
 				return "mem: the kernel could not serve this read " +
 					"(manager closed, chain expired, or a chain read failed)";
+			case GN_E_BUFFER_TOO_SMALL:
+				return "output buffer too small (retry with the reported size)";
+			case GN_MEM_BAD_ROW:
+				return "malformed memory row body, kind, or length";
+			case GN_MEM_BAD_SUB_KEY:
+				return "invalid sub-block key";
+			case GN_E_NO_SUCH_ELEMENT:
+				return "no such element";
 			case GN_MEM_INTERNAL:
 				return "native memory call failed";
 			default:
