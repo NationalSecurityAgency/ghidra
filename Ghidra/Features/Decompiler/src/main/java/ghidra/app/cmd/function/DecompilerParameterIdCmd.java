@@ -150,12 +150,12 @@ public class DecompilerParameterIdCmd extends BackgroundCommand<Program> {
 				// since decompile could fail and leave the source types changed.
 				Parameter retParam = func.getReturn();
 				if (retParam != null) {
-					if (retParam.getSource().isLowerOrEqualPriorityThan(sourceTypeClearLevel)) {
+					if (isClearedSource(retParam.getSource())) {
 						func.setReturn(retParam.getDataType(), retParam.getVariableStorage(),
 							SourceType.DEFAULT);
 					}
 				}
-				if (func.getSignatureSource().isLowerOrEqualPriorityThan(sourceTypeClearLevel)) {
+				if (isClearedSource(func.getSignatureSource())) {
 					func.setSignatureSource(SourceType.DEFAULT);
 				}
 			}
@@ -163,6 +163,23 @@ public class DecompilerParameterIdCmd extends BackgroundCommand<Program> {
 				Msg.warn(this, "Error changing signature SourceType on " + func.getName(), e);
 			}
 		}
+	}
+
+	/**
+	 * Determine if the given source type is cleared at the current clear level.
+	 * <p>
+	 * {@link SourceType#AI} has the same priority as {@link SourceType#ANALYSIS}, so a plain
+	 * priority comparison would clear AI-sourced signatures at the default ANALYSIS level and
+	 * make the ANALYSIS and AI clear levels behave the same.  The ANALYSIS level therefore
+	 * keeps AI-sourced content, while the AI level (or any higher level) clears it.
+	 * @param source source type of a function signature or return
+	 * @return true if the source type should be reset to {@link SourceType#DEFAULT}
+	 */
+	private boolean isClearedSource(SourceType source) {
+		if (source == SourceType.AI && sourceTypeClearLevel == SourceType.ANALYSIS) {
+			return false;
+		}
+		return source.isLowerOrEqualPriorityThan(sourceTypeClearLevel);
 	}
 
 	private void analyzeFunction(DecompInterface decomplib, Function f, TaskMonitor monitor) {
