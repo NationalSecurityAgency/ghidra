@@ -212,4 +212,30 @@ owner 裁定（2026-12-15，选「另立下沉单，排在 LS-2 之后」）：L
 - 测试补齐：undo/redo 键复用用例（现只有 abort：`native/ghidra-native/src/tests/key_reuse_ffi.rs`）、`deleteAll` 后 `getKey()==0` 且跨 reload 保持、put 与 col7 在异常路径下的账目一致性用例、`i64::MAX` 回绕用例（`Table.java:911`）。
 - 本单元不动：是否切 `getMaxKey()`（保持 U0 裁定 D1 不切）、`alloc_key` 仍是 peek 不预留、多 handle/多线程协调（另立）、双事件源（`alloc_key` 发 `GN_EV_GET_KEY` + Java `TraceSink.event`）留待 #17 统一派发时处理。
 
+---
+
+## DA182 · LS-2 #17/#18 事件片单元设计定稿与 ABI／派发裁量（lead，2026-12-15）
+
+### 一、决定
+
+1. **单元拆分采用设计稿四单元**（`docs/programdb/design/t1-ls2-code-events-design.md`）：E0 统一单消费者派发器 + gate 分流（`ProgramDB` 级 `NativeEventDispatcher`，`MemoryMapDB.dispatchNativeEvents` 改委托）；E1 内核事件面（类型 18/19/20、三个操作级事实提交导出、`gn_code_event_detail` + `GnCodeEventDetail` 48B）；E2 Java 壳接线（`NativeMemoryView` 绑定、`CodeManager` 六处提交事实、old cu 同锁侧通道、二选一开关）；E3 测试与证据。路线仍按 DA180（壳提交完成事实、内核拥有事件面），不开新题。
+2. **ABI minor bump**：`GN_ABI_VERSION` 由 `0x0001_0002` bump 到 `0x0001_0003`，Java `NativeMemoryView.EXPECTED_MINOR=3` 同步；major 不变。理由：add-only 新增 4 个符号与 1 个 48B 结构体，精确版本比较本是拒绝陈旧 DLL 的机制；不选「与 0x0001_0002 DLL 共存的可选绑定」路线。既有 `gn_event` 48B / `GnMemEventDetail` 48B / 1–17 类型编号一字不动。
+3. **O-A gate 薄镜像：不做**。`DomainObjectAdapter.setEventsEnabled` 与内核 `gn_events_set_enabled` 本体不动；统一派发器以 `gn_event.visible` 为唯一派发依据；RESTORED 以 Java 侧为唯一产品来源，内核 kind=9 去重规则见设计 §6.2（只允许一条到监听器）。#16 残差并入 E0：`visible=0` 的 BYTES 事件走失效-only（`memoryChanged`，不调 `setChanged`），`GN_EVENT_NO_KEY`/无 detail 的 BYTES 也失效-only + 降级计数；派发器以 `pollEvents(...,false)` 全量取批再按 `visible` 自筛（`visibleOnly=true` 会让抑制期 BYTES 不可见）。
+4. **O-B 导出签名：保持** `int32_t` 返回 + `int32_t *err`（成功写 `*err=0`），**不改成直接返回 int64 seq**；seq 由提交后同锁内 detail 取回。
+5. **O-D 1–8 行事件：维持丢弃但计数**，不在本片扩大到监听器；若后续片需要另立单。
+6. **顺序**：E0 先行、E1 可并行；E2 等 E0+E1 绿；E2 第 6 处（`replaceDataTypes`）等 #10 当前批次收口后再动。
+
+### 二、证据与依据
+
+- 设计稿：`docs/programdb/design/t1-ls2-code-events-design.md`（12 节、352 行）。
+- 依据：DA174（Q1 严格逐事件顺序）、DA175（队列不丢）、DA180（路线）、契约 §10.2 订正（`docs/programdb/rust-core-boundary-contract.md:360-404`）、#16 勘察（LS-2 盘点 #16 行回填）。
+- 测试开关：仍挂 `ghidra.db.nativeMem.enabled`（默认 false），测试经 `docs/programdb/tools/native-mem.init.gradle` 打开；不改默认、不改 `.gbf`。
+
+### 三、未决／留待实现
+
+- E0/E1 实现派发与红绿证据（`docs/programdb/evidence/rust-core/{e0,e1,e2,e3}/CONTRACT.md`）。
+- `ProgramDB.commitCodeFact` 的 `ThreadLocal` 侧通道同锁/同线程断言与栈空即停车的实现细节由 E2 落地时钉死。
+
+---
+
 

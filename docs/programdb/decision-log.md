@@ -169,6 +169,7 @@
 | DA179 | LS-4 A13 写侧残余归属裁决：另立下沉单，排在 LS-2 之后（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | A13 保持阻塞判定不阻断 LS-2；下沉单规格/排期待立 |
 | DA180 | LS-2 #17/#18 事件路线：壳提交完成事实、内核拥有事件面；oldValue 壳侧同次调用保留（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不选全量编排下沉、不选 oldValue=null/重建对象；ABI/详情/统一派发待设计稿 |
 | DA181 | LS-2 #10 记录键账目两项裁决：`deleteAll` 新增清表重置导出回到 0；范围只收 native 白名单表（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不选「内核不回退/Java 也不重置」与「登记冲突暂不动」；非白名单表键分配归各自片；门禁重定义与用例待单元设计 |
+| DA182 | LS-2 #17/#18 事件片单元设计定稿：E0 统一派发器（先行）+ E1 内核事件面 + E2 壳接线 + E3 证据；ABI minor bump 0x00010003；gate 不做薄镜像、按 visible 分流、RESTORED 单侧；导出保持 err-out 签名（2026-12-15） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不选共存旧 DLL 可选绑定、不选直接返回 seq、1–8 行事件仍丢弃但计数（另立单）；E2 第 6 处等 #10 收口 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
