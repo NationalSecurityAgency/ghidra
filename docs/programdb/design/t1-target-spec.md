@@ -365,6 +365,8 @@ Java 引擎是 oracle，但自 DA172 起**只存在于测试树**、不进产品
 
 > 口径：进入本登记的是「T1 阶段先留 Java、后补 Rust」的语义项；被判「T1 必迁」的语义项不入本表（A11 按 DA176 改判「T1 必迁」，归属 `t1-ls1-memory-spec.md` U6；A13 由 G1 解除、壳侧尾巴为 `t1-ls1-memory-spec.md` U0）。对照口径与逐项说明见该规格 §1.3 与 DA176。
 
+> **实施状态（2026-12-16，DA185）**：A18 的终态行为截至 HEAD `feae61c345` **未实施**——`Ghidra/Framework/DB/src/main/java/db/Table.java:540`、`db/DBHandle.java:201`、`Ghidra/Features/Base/developer_scripts/ConsistencyCheck.java:82` 三处均无显式失败守卫，脚本仍调 `dbh.rebuild(monitor)`。现登记为 LS-1 残余债务 **D8**（`../evidence/rust-core/ls1/CONTRACT.md` §4）；**裁定不变**（不得改登记为「终态留 Java」），实施另立单元并按契约 §1.2 先红后绿取证。A17/A19 的登记口径不变。
+
 ---
 
 ## 10. 依赖顺序（不排期）

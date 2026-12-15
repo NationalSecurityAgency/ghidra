@@ -1,7 +1,7 @@
 # T1 补片规格：LS-1 内存域收口（草案）
 
 日期：2026-12-14（Asia/Tokyo）
-状态：**已采纳（DA176，2026-12-14）；实现批次已收口（DA178，2026-12-15）**——`U0`–`U7` 全部落地，汇总证据 `../evidence/rust-core/ls1/CONTRACT.md`（残余债务 D1–D7 见其 §4）。本文只定 LS-1 内存片的范围、单元划分与出口判据，**不改代码、不改任何开关默认、不改 `.gbf` 布局、不排期**。owner 于 2026-12-14 裁决本片 §6 三项问题并指示「按顺序推进，直到完成 LS-1 内存片」，裁决记录见 `../decision-log-da153-slices.md` DA176 与 `../decision-log.md` 索引行。
+状态：**已采纳（DA176，2026-12-14）；实现批次已收口（DA178，2026-12-15）**——`U0`–`U7` 全部落地，汇总证据 `../evidence/rust-core/ls1/CONTRACT.md`（残余债务见其 §4；**2026-12-16 DA185 订正**：D1 壳接线已闭环，现行残余 **D2–D8**，新增 D8 = A18 产品内显式失败未实施）。本文只定 LS-1 内存片的范围、单元划分与出口判据，**不改代码、不改任何开关默认、不改 `.gbf` 布局、不排期**。owner 于 2026-12-14 裁决本片 §6 三项问题并指示「按顺序推进，直到完成 LS-1 内存片」，裁决记录见 `../decision-log-da153-slices.md` DA176 与 `../decision-log.md` 索引行。
 依据：DA171（T1 目标规格）、DA172（T1 §9.1 三项裁决）、DA173–DA175（T1 地基 G1–G7）、盘点记录 `../inventory/2026-12-14-ls1-memory.md`。
 关系文档：`t1-target-spec.md`（§1.1 硬约束、§5.1 存储域、§6 可观察集、§9.2 终态归属登记）、`t1-foundation-spec.md`（地基单元 G1–G7 与已落地 ABI）、`../rust-core-boundary-contract.md`（§1.2 门槛、§1.4 引擎自足、§3 错误码、§10.6 本片条款）、`l2-slice-memory-design.md`（M1–M3 已完成阶段与 D1–D13）、`uc-c2-record-keys.md` §8、`../STAGE-INDEX.md` §4.1。
 路径约定：`docs/...`、`Ghidra/...`、`native/...` 为仓库根相对；无前缀文件名指本目录（`docs/programdb/design/`）同级文档。
@@ -48,7 +48,7 @@
 | 项 | 原停车理由 | DA176 裁定 | 终态归属（产品行为） |
 |---|---|---|---|
 | A17 增量镜像 | DA117/DA118：40.3% 命中率无提速，开关默认关 | **拆条**、不登记、不阻塞（非语义项；证据错配已订正） | 非语义项，不适用约束 5；`gn_mem_reload` 全量重建为现状，增量镜像留作性能优化（若解冻另立单） |
-| A18 `rebuild` | DA116：真实周期 0 调用，不实现内核 `rebuild` | 不能登记「终态留 Java」；判 **产品内显式失败** | 产品内 `DBHandle.rebuild` 与 `Table.rebuild` 显式失败（抛 `UnsupportedOperationException`，不降级到 Java 引擎）；`ConsistencyCheck` 脚本的 `isConsistent` 仍走内核 `gn_table_is_consistent`，不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支；Java 引擎的 rebuild 只保留在测试树 oracle |
+| A18 `rebuild` | DA116：真实周期 0 调用，不实现内核 `rebuild` | 不能登记「终态留 Java」；判 **产品内显式失败** | 产品内 `DBHandle.rebuild` 与 `Table.rebuild` 显式失败（抛 `UnsupportedOperationException`，不降级到 Java 引擎）；`ConsistencyCheck` 脚本的 `isConsistent` 仍走内核 `gn_table_is_consistent`，不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支；Java 引擎的 rebuild 只保留在测试树 oracle。**实施状态（2026-12-16，DA185）：未实施**——`Table.java:540`、`DBHandle.java:201`、`ConsistencyCheck.java:82` 三处均无显式失败守卫（HEAD `feae61c345`），登记为残余债务 **D8**（`../evidence/rust-core/ls1/CONTRACT.md` §4）；终态裁定不变 |
 | A19 字段键表（`key_type≠3`） | DA115：收益 0.035% | **移出 LS-1 计数 → `UC-C2`**（归属错位；能力已在 Rust） | 终态归 `UC-C2`；G7 已交付字段键写形态，残余「点查 ABI + 接线」与 G7 同片收口 |
 | A11 mapped 子块 | 语料 `mapped=0`（`mem-slice-on.json` observedSubTypes=2,4） | **进 T1 首版，两步**（DA176）：现在＝壳侧显式失败 + mapped=0 回归闸门；T1 收口前＝下沉内核 | 现在：`MemoryMapDB.createByteMappedBlock`/`createBitMappedBlock` 抛 `UnsupportedOperationException("T1: mapped sub-blocks are not supported in the product runtime (A11/U6)")`，`MemoryBlockDB` 单点读写抛 `MemoryAccessException("T1: mapped sub-block read|write is not served by the native memory runtime")`，内核 mapped span 仍 `-12`；闸门 `docs/programdb/tools/check-l1-mem-mapped-zero.ps1`；终态：`ByteMappingScheme` + 地址重入 + bit-mapped 逐位路径下沉内核（待排期） |
 

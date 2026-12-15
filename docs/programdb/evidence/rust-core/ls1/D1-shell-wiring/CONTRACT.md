@@ -1,7 +1,7 @@
-# LS-1 D1 壳接线：证据契约（进行中）
+# LS-1 D1 壳接线：证据契约（已收口）
 
-> 状态：**进行中（部分单元已绿）**。本目录由 D1 实施批次维护；设计依据 `docs/programdb/design/t1-ls1-d1-shell-wiring-design.md`。
-> 口径：Gradle 退出码不可信；结论一律取 `Ghidra/Framework/DB/build/test-results/test/TEST-*.xml` 与 `Ghidra/Framework/SoftwareModeling/build/test-results/test/TEST-*.xml` 的 `tests/failures/errors/skipped` 四元组。
+> 状态：**已收口（2026-12-15 落地，2026-12-16 由 DA185 回填状态）**——单元 0–8 全部绿并提交：`4d33ec76d3`（0/1/2/7）、`4cd0d66eb0`（3）、`97e2db18c1`（4）、`a0e17d83d4`（5）、`79459f56b1`（6）、`92efb935a1`（8）。本目录由 D1 实施批次维护；设计依据 `docs/programdb/design/t1-ls1-d1-shell-wiring-design.md`。
+> 口径：Gradle 退出码不可信；结论一律取 `Ghidra/Framework/DB/build/test-results/test/TEST-*.xml` 与 `Ghidra/Framework/SoftwareModeling/build/test-results/test/TEST-*.xml` 的 `tests/failures/errors/skipped` 四元组。**DA185 订正日未重跑 Gradle**：下表四元组以本批 `logs/unit*-green.log` 与当时 XML 为准（测试期 XML 会被后续运行覆盖）。
 
 ## 1 单元进度
 
@@ -41,4 +41,6 @@
 
 ## 3 剩余债务（本批不改）
 
-- D2–D7 见 `docs/programdb/evidence/rust-core/ls1/CONTRACT.md` §4。
+- D2–D8 见 `docs/programdb/evidence/rust-core/ls1/CONTRACT.md` §4（D8 = A18 `rebuild` 产品内显式失败未实施，DA185 新增）。
+- 本批闭环 **D1**，并部分闭环 **D4**（U4/U7 壳级对拍：`MemoryMapStructureNativeTest` 4 例、`MemoryEventDispatchNativeTest` 3 例双环境）、**D5**（Java 派发）、**D7**（chain 记录随 attach/reload 重推）；全库逐字节对拍与真库 `dbdump --verify` 仍缺（D4）。
+- 本批未碰 A18：`Table.rebuild`/`DBHandle.rebuild`/`ConsistencyCheck` 的产品内显式失败仍待另立单元（D8）。

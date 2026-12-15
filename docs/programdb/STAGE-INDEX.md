@@ -215,6 +215,7 @@
 > **更新（2026-12-11，DA127）**：上注两处已过时——`LS-1` 四笔债务已按 T1–T5 处置完毕（DA113–DA118，终态见片设计 §11.11）；`code-M2`「停放（DA111，前置 UC-C2/C3/C4）」已由 M2 关账（DA105）与 M3 收口（DA126）取代。阶段 B 复核以 DA126 §三限制登记与片设计 §11.11 为准。
 > **更新（2026-12-15，DA177）**：`LS-1` 新增债务 `A11/U6 mapped 子块`（现在＝壳侧显式失败 + `check-l1-mem-mapped-zero.ps1` 闸门；终态＝T1 收口前下沉内核），登记见片设计 §11.10 与 `design/t1-ls1-memory-spec.md` §1.3。
 > **更新（2026-12-15，DA178）**：`LS-1` T1 补片实现批次收口——`U0`–`U7` 全部落地（A02/A03/A06/A09/A11/A12/A13/A14/A15），组合复核 lib 633 / 全量 829 passed、`fmt` 0、header 293/293、ABI `0x0001_0002`；汇总证据 `evidence/rust-core/ls1/CONTRACT.md`，残余债务 D1–D7 见其 §4 与片设计 §11.10；`M1`–`M3` 状态不变。
+> **更新（2026-12-16，DA185）**：`LS-1` 文档订正（docs-only）——① **D1 壳接线已闭环**（2026-12-15，单元 0–8 全绿并提交 `4d33ec76d3`/`4cd0d66eb0`/`97e2db18c1`/`a0e17d83d4`/`79459f56b1`/`92efb935a1`，证据 `evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md`），上条 DA178 注与契约 §10.6、片设计 §11.10、汇总 §4 的「未接线」表述均已加订正注；② **新增残余 D8**：A18 `rebuild` 的「产品内显式失败」（DA176 裁定）截至 HEAD `feae61c345` 零实施（`Table.java:540`、`DBHandle.java:201`、`ConsistencyCheck.java:82`），终态裁定不变、实施另立单元；③ 现行残余为 **D2–D8**，D4/D5/D7 随 D1 批次部分闭环（全库逐字节对拍与真库 `dbdump --verify` 仍缺）。订正日复核：lib 634 / 全量 843 passed、`fmt` 0、header 298/298、mapped 闸门 PASS（`evidence/rust-core/ls1/recheck-20261216/`）；ABI 现值 `0x0001_0003` 由 LS-2 E1（DA182）bump。`U0`–`U7` 与 `M1`–`M3` 状态不变。
 
 > **`LS-4` 状态备注（2026-12-10 立项后；上表状态单元格已随 DA101 更新）**：
 > 上表 `LS-4` 行的「前置第 5 条未满足」与引用列 `rust-core-boundary-contract.md:132-133` 已过时/错位。

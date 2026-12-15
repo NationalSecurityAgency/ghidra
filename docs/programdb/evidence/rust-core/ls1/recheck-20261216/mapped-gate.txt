@@ -1,0 +1,2 @@
+RESULT PASS: mappedSubBlocks=0 blocks=8 observedSubTypes=2,4
+mapped_exit=0

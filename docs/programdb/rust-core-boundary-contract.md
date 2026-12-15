@@ -655,7 +655,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 ### 10.6 `LS-1`：`MemoryManager` / `MemoryMapDB` 内存域收口（T1 补片）
 
-片规格：`design/t1-ls1-memory-spec.md`（DA176，已采纳）。状态：**实现批次已收口（2026-12-15，DA178）——`U0`–`U7` 全部落地**（组合复核：lib 633 / 全量 829 passed、`fmt` 0、header 293/293、ABI `0x0001_0002`；汇总 `evidence/rust-core/ls1/CONTRACT.md`，单元证据 `u0`–`u7`）；残余债务 D1–D7（壳接线、U4 ByteMapped 1:1 split、A11 终态、文件字节级对拍、U7 事件边界、U2 未取证项、U5 记录生命周期）登记于该汇总 §4 与 `l2-slice-memory-design.md` §11.10，不阻塞本次收口。`M1`/`M1b`/`M2-lite`/`M3` 的已完成阶段不变（`l2-slice-memory-design.md` §10/§11，DA79/DA113–DA118），本节是把 `LS-1` 剩余 9 条发行阻塞（`inventory/2026-12-14-ls1-memory.md` §2，A11 已按 DA176 入列）按 T1 口径收进内核的接口义务。
+片规格：`design/t1-ls1-memory-spec.md`（DA176，已采纳）。状态：**实现批次已收口（2026-12-15，DA178）——`U0`–`U7` 全部落地**（组合复核：lib 633 / 全量 829 passed、`fmt` 0、header 293/293、ABI `0x0001_0002`；汇总 `evidence/rust-core/ls1/CONTRACT.md`，单元证据 `u0`–`u7`）；残余债务 D1–D7（壳接线、U4 ByteMapped 1:1 split、A11 终态、文件字节级对拍、U7 事件边界、U2 未取证项、U5 记录生命周期）登记于该汇总 §4 与 `l2-slice-memory-design.md` §11.10，不阻塞本次收口。**订正（2026-12-16，DA185）**：**D1 壳接线已闭环**（2026-12-15，单元 0–8 全绿并提交，证据 `evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md`），现行残余为 **D2–D8**；新增 **D8 = A18 `rebuild` 产品内显式失败未实施**（下文第 9 条），D4/D5/D7 随 D1 批次部分闭环。订正日复核：lib 634 / 全量 843 passed、`fmt` 0、header 298/298、mapped 闸门 PASS（`evidence/rust-core/ls1/recheck-20261216/`）；ABI 现值 `0x0001_0003` 由 LS-2 E1（DA182）bump，非本片。`M1`/`M1b`/`M2-lite`/`M3` 的已完成阶段不变（`l2-slice-memory-design.md` §10/§11，DA79/DA113–DA118），本节是把 `LS-1` 剩余 9 条发行阻塞（`inventory/2026-12-14-ls1-memory.md` §2，A11 已按 DA176 入列）按 T1 口径收进内核的接口义务。
 
 **内核必须提供**
 
@@ -667,7 +667,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 6. **A13 记录号**：壳侧 `bind_master`/`alloc_key` 接线 + master 第 7 列（`maxKey`）双写定序（G1 ABI 已备，壳侧不得再有 `getKey()` 唯一实现）；回滚后 key 复用语义以 G2/G3 为准。
 7. **A14/A15 事件与字节变更**：`MEMORY_BLOCK_*` 类型/顺序/参数、`fireBytesChanged`/`MEMORY_BYTES_CHANGED` 时机归 Rust；Java 只派发（§10 共同不变量 2 的 DA174 订正）。
 8. **A11 mapped 子块**：现在——壳侧对 mapped 创建/读写**显式失败**（不留 Java 语义），并把「语料 mapped=0」固化成回归闸门；T1 收口前——下沉 `ByteMappingScheme` 比例编码 + 地址重入 + bit-mapped 逐位路径（需 append-only 扩 ABI）；依赖 A03 与 A05。
-9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记。
+9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记。**实施状态（2026-12-16，DA185）**：A18 的三处产品行为（`Table.rebuild`、`DBHandle.rebuild` 抛 `UnsupportedOperationException`；`ConsistencyCheck` 不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支）**截至 HEAD `feae61c345` 未实施**，登记为残余债务 **D8**（`evidence/rust-core/ls1/CONTRACT.md` §4）；终态裁定不变，实施另立单元。
 
 **不变量（内核不得越界）**
 

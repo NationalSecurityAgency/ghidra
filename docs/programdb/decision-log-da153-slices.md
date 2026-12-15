@@ -130,6 +130,8 @@ owner 于 2026-12-15 指示「建立目标，按顺序推进，直到完成 LS-1
 - D6 U2 遗留未取证项（有符号 space 负偏移、64 位近顶块、overlay、`allAddrSet` 身份、`getKey` 可见面）。
 - D7 U5 记录生命周期（`reload`/`attach` 后需重推 chain 记录；写非跨节点原子；旧记录 refs 延至 detach/reload 释放）。
 
+> **订正（2026-12-16，DA185）**：本节 D1 已于 2026-12-15 由 D1 壳接线批次闭环（单元 0–8 全绿，证据 `evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md`），上句「尚未接线调用」为当时事实、现已过期；D5 的「Java 派发」与 D4 的「U4/U7 壳级对拍」两项亦随该批次部分闭环。另：本节遗漏 **A18**（DA176 已裁「产品内显式失败」但三处产品行为零实施），现补登记为 **D8**，详见 DA185 与 `ls1/CONTRACT.md` §4。本节其余各条与历史数字不改。
+
 ### 六、不动的东西
 
 - 不改 `.gbf` 字节布局、不翻开关默认；未新增 WAL/第二写者；未新增错误码（仅 U1 的 `-14/-15`）；未把 Java 实现当产品能力；既有 `LS-n`/`M1`–`M3` 状态不变。
@@ -287,6 +289,73 @@ owner 裁定（2026-12-15，选「另立下沉单，排在 LS-2 之后」）：L
 ### 四、未决
 
 - 各依赖片按各自立项收口；#7/#8 若进入产品路径，另立裁决/单。
+
+---
+
+## DA185 LS-1 文档订正：D1 壳接线闭环回填、A18 终态未实施登记为 D8（2026-12-16）
+
+### 一、背景
+
+按 T1 目标复核 LS-1 实现（owner 指示「根据 t1 目标，现在检查一下 ls-1 的设计有实现」）时发现两处账实不符，本次只做文档订正，不改代码：
+
+1. **D1 已闭环但四处仍写「未接线」**：D1 壳接线批次（设计 `design/t1-ls1-d1-shell-wiring-design.md`，单元 0–8）已于 2026-12-15 全部落地并提交，而 `ls1/CONTRACT.md` §4、片设计 §11.10 注、契约 §10.6 状态行、DA178 §五仍写「Java 产品壳未接线调用」；`D1-shell-wiring/CONTRACT.md` 头部仍写「进行中（部分单元已绿）」，设计稿头部仍写「设计草案，未落地」。
+2. **A18 已裁终态却零实施、且无残余登记**：DA176 判 A18 `rebuild` 为「产品内显式失败」（规格 §1.3、`t1-target-spec.md` §9.2、契约 §10.6 内核必须提供第 9 条），但三处产品行为均未落地，DA178 §五与 `ls1/CONTRACT.md` §4 的残余清单只有 D1–D7，A18 不在其中——既不是「已做」，也没有「待做」的账。
+
+### 二、事实核实（HEAD `feae61c345`，2026-12-16）
+
+**D1 闭环**（九单元全绿，四元组取本批绿日志与当时 XML）：
+
+| 单元 | 内容 | 提交 |
+|---|---|---|
+| 0/1/2/7 | ABI minor 前置（`EXPECTED_MINOR=2`）、绑定骨架与结构体常量、U1 行编解码、U7 事件详情绑定 | `4d33ec76d3` |
+| 3 | U2 地址索引（推索引 / 命中还原 / 失效重推） | `4cd0d66eb0` |
+| 4 | U3 跨块读（`gn_mem_get_bytes_at`，`NO_BYTES` 同型同文异常、`NOT_SERVED` 按 `end_addr` 恢复 Java 循环） | `97e2db18c1` |
+| 5 | U4 结构操作（`structPlan/Commit/Abort` + `rebuild_from_tables` 接 split/join/convert/remove） | `a0e17d83d4` |
+| 6 | U5 FileBytes 链记录（随镜像 attach/reload 重推） | `79459f56b1` |
+| 8 | U7 事件派发（poll → detail → 既有 `fire*`，suppressed 不派发、内核门独立） | `92efb935a1` |
+
+证据：`evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md` §1/§2 与 `logs/unit*-green.log`、`logs/unit*-regression.log`。
+
+**A18 未实施**（产品源码三处均无显式失败守卫）：
+
+- `Ghidra/Framework/DB/src/main/java/db/Table.java:540` `rebuild(TaskMonitor)`：无 `UnsupportedOperationException`，native 分支走 `storage.isConsistent(monitor)`。
+- `Ghidra/Framework/DB/src/main/java/db/DBHandle.java:201` `rebuild(TaskMonitor)`：仍逐表 `table.rebuild(monitor)`（`:204`）。
+- `Ghidra/Features/Base/developer_scripts/ConsistencyCheck.java:82`：仍 `success = dbh.rebuild(monitor);`，未改为「报告本构建不支持 rebuild 并停止」。
+
+### 三、订正项（本次落字）
+
+| # | 文件 | 原表述 | 订正后口径 |
+|---|---|---|---|
+| 1 | `evidence/rust-core/ls1/CONTRACT.md` §4 D1 | 「Java 产品壳未接线调用…只在测试树/Rust FFI 可达」 | 保留原文 + 订正注：**D1 已闭环**（2026-12-15，单元 0–8，证据与提交见上） |
+| 2 | 同上 §4 | 残余只有 D1–D7 | **新增 D8**：A18 产品内显式失败三处未实施（终态归属仍按 DA176，不改判） |
+| 3 | 同上 §4 D4/D5 | 「U4/U7 壳级对拍未产出」「Java 派发…未覆盖」 | 部分闭环：`MemoryMapStructureNativeTest` 4 例、`MemoryEventDispatchNativeTest` 3 例（native/oracle 双环境）已产出；**全库 `.gbf`/`.prp` 逐字节对拍仍缺**；D5 残余收窄为 11 无生产者、14 永不发、`fireBlockAdded` 树投影、对象型 old/new 还原、O7 |
+| 4 | `evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md:1,3` | 「进行中（部分单元已绿）」 | **已收口**：九单元全绿并提交；Gradle 本次未重跑，四元组以本批绿日志为准 |
+| 5 | `design/t1-ls1-d1-shell-wiring-design.md:1,3` | 「设计草案，未落地」 | **已落地**；落点/偏差以证据契约 §2 为准（含 `GnMemBlockRowV3` 72B/align8 订正、单元 4/5/6/8 偏差） |
+| 6 | `design/l2-slice-memory-design.md` §11.10 注 + §11.10 `rebuild` 行 + §11.11 | D1「未接线」；`rebuild` 留 Java / 按收益停车 | D1 标已闭环；新增 D8 行；`rebuild` 两处加订正注（DA176 改判产品内显式失败，实施未做） |
+| 7 | `rust-core-boundary-contract.md` §10.6 状态行 + 第 9 条 | 残余 D1–D7（含壳接线） | 残余 **D2–D8**（D1 已闭环）；第 9 条 A18 标「截至 2026-12-16 未实施，登记 D8」 |
+| 8 | `design/t1-ls1-memory-spec.md` §1.3 A18 行、`design/t1-target-spec.md` §9.2 A18 行 | 只写终态行为 | 各加实施状态注：**未实施**，残余登记 D8（DA185） |
+| 9 | `inventory/2026-12-14-ls1-memory.md` A18 行、`inventory/2026-12-14-SUMMARY.md` §2.2 与 §3 第 11 项 | A18「不阻塞（测试树可用即可）」；三项停车仍列待裁决 | 加回填注：DA176 已裁、A18 终态为产品内显式失败且未实施（D8）；LS-1 阻塞 9 条（A11 入列）、U0–U7 已落地、D1 已闭环 |
+| 10 | `decision-log-da153-slices.md` DA178 §五、`STAGE-INDEX.md` §4.1 注 | D1 未接线 / 残余 D1–D7 | DA178 加订正注（正文与历史数字不改）；STAGE-INDEX 追加 DA185 更新注 |
+
+### 四、复核证据（2026-12-16，lead 亲自运行，日志 `evidence/rust-core/ls1/recheck-20261216/`）
+
+- `cargo test --offline --lib` → **634 passed; 0 failed**（`lib-test.txt`，exit 0）
+- `cargo test --offline` → **843 passed; 0 failed**（24 个 `test result` 块，`all-tests.txt`，exit 0）
+- `cargo fmt --check` → exit 0（`fmt-check.txt`）
+- `check-header-exports.ps1` → `declarations=298 exports=298`、`RESULT PASS`（`header-check.txt`）
+- `check-l1-mem-mapped-zero.ps1` → `RESULT PASS: mappedSubBlocks=0 blocks=8 observedSubTypes=2,4`（`mapped-gate.txt`）
+- `GN_ABI_VERSION` 现值 **`0x0001_0003`**（`native/ghidra-native/src/lib.rs:52`，LS-2 E1 按 DA182 bump）；LS-1 批次当时的 `0x0001_0002` 与 633/829/293 为 DA178 历史读数，不回改。
+- **Gradle 未重跑**：D1 的 Java 四元组取本批 `logs/unit*-green.log` 与当时 XML（测试期 XML 会被后续运行覆盖，现盘上仅存 LS-2 事件片与 `MemoryEventDispatchNativeTest` 等最近一次运行的结果）。
+
+### 五、同类滞后（本次未改，登记待裁）
+
+`U0`–`U7` 八份单元设计稿的状态行仍写「设计 / 设计草案 / 先红后绿尚未执行」（`design/t1-ls1-u0-g1-shell-tail-design.md:3`、`u1:3`、`u2:5`、`u3:5`、`u4:3`、`u5:4`、`u6:4`、`u7:4`），而 DA178 已记其全部落地。这与本次订正的 D1 设计稿头部属同一类滞后，但不在 owner 本次指定的两项（A18 漏登记 + D1 四处滞后）范围内，故只登记不改；是否一并回填由 owner 决定。各单元的实施事实与证据以 `evidence/rust-core/u0..u7/CONTRACT.md` 为准，不受设计稿状态行影响。
+
+### 六、不动的东西
+
+- 不改代码、不改 ABI、不翻开关默认、不改 `.gbf` 布局；不改 DA176 对 A18 的终态裁定（仍为产品内显式失败，不得登记「终态留 Java」）。
+- 不改 DA178 正文与历史数字、不改 `U0`–`U7`/`M1`–`M3` 的完成状态、不改 `LS-n` 编号。
+- D8 只是「已裁未做」的残余登记，**不构成开工授权**：实施仍须按契约 §1.2 先红后绿与 §10.6 证据口径另立单元。
 
 ---
 

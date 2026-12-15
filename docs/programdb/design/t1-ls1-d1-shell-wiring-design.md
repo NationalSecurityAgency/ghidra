@@ -1,6 +1,7 @@
-# T1 LS-1 D1 壳接线设计（设计草案，未落地）
+# T1 LS-1 D1 壳接线设计（已落地）
 
-> 状态：**设计草案，未落地**。本文只做设计，不改任何源码/测试/头文件，不 commit，不改 `.gbf` 布局，不翻产品开关默认，ABI 只 append-only。
+> 状态：**已落地（2026-12-15；2026-12-16 由 DA185 回填状态）**——单元 0–8 全部绿并提交（`4d33ec76d3`、`4cd0d66eb0`、`97e2db18c1`、`a0e17d83d4`、`79459f56b1`、`92efb935a1`）。实施记录、落点与偏差以证据契约 `docs/programdb/evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md` §1/§2 为准（含 `GnMemBlockRowV3` 72B/align8 布局订正、单元 4/5/6/8 偏差）；本文保留设计当时的落点与锚点，不回改。
+> 原状态行（设计期）：「**设计草案，未落地**。本文只做设计，不改任何源码/测试/头文件，不 commit，不改 `.gbf` 布局，不翻产品开关默认，ABI 只 append-only。」
 > 范围：把已落地的 U1–U5、U7 的 Rust ABI 接到 Java 产品壳；U0（A13）、U6（A11 现在一步）已接，不在本文重复设计。
 > 口径：所有 file:line 均以本仓库当前工作树为准（2026-12-15，commit `a083566454` 之后的工作树）。行号是实施时的**锚点**，实施时须重新核实，但不得改变本文确定的落点语义。
 > 边界：**Java 壳只做适配**（绑符号、组结构体、转错误码、搬运已有数据、调用既有事件方法）；**不得在 Java 里实现语义/算法**，不得新增 Java 语义作为产品能力。Java 引擎继续只存在于测试树，作为 oracle（`docs/programdb/design/t1-target-spec.md:266-268`）。
@@ -292,7 +293,7 @@
 - 新建 `docs/programdb/evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md`：记录每单元的红/绿命令、目标 XML 路径与 `failures/errors/skipped/tests` 四元组、DLL sha256（由 `native-mem.init.gradle:46-61` 在测试期写入 `build/resources/main/ghidra_native_build.properties`）、`GN_ABI_VERSION` 实测值、O 判据映射、与 `ls1/CONTRACT.md:43-51` 债务条目的对应关系。
 - 同目录 `logs/`：`unit0-red.log` / `unit0-green.log` … `unit8-red.log` / `unit8-green.log`，每个至少含命令行、Gradle 摘要、XML 聚合摘录；红阶段必须能看到失败用例名，绿阶段必须能看到用例数。
 - 与既有单元证据的关系：D1 引用 `docs/programdb/evidence/rust-core/u1/CONTRACT.md` … `u7/CONTRACT.md` 与 `ls1/CONTRACT.md`，**不覆盖/修改**它们；单元 8 若停车，在 D1 CONTRACT 中登记停车原因与未派发事件清单。
-- 本设计文档本身（`docs/programdb/design/t1-ls1-d1-shell-wiring-design.md`）保持「设计草案，未落地」状态，落地时由实施者另开文档或在本文件追加「实施记录」章节，不在本次改动。
+- 本设计文档本身（`docs/programdb/design/t1-ls1-d1-shell-wiring-design.md`）在设计期保持「设计草案，未落地」状态；**实施已按本节第一条走证据契约路线**（`ls1/D1-shell-wiring/CONTRACT.md` 记录落点、偏差与四元组），本文头部状态由 DA185 回填为「已落地」，正文锚点与行号保留设计期口径（实施时须重新核实）。
 
 ---
 

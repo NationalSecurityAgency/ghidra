@@ -358,20 +358,23 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 |---|---|---|---|
 | `gn_mem_put_into` 未实现 | 没有按块批量写字节的 ABI；写入只走 `ChainedBuffer` 的链级原语 | 探针实测：`MemoryBlockDB.putByte/putBytes` 在 import 与打开中 **0 次 / 0 B**，8.5 MB 语料与全分析多写的 98 MB 全在链级（169–267 MB），故批写原语对门禁与常见负载无收益（DA68 §10.1、§10.4）；2026-12-11 ABI 已落地（`gn_mem_put_into`，DA113），Java 侧仍无调用方 | 任何**非 Java** 调用方想按块写字节时（T2/T3）；届时补一条 ABI 即可，语义已在 `MemoryBlockDB` 里被钉住 |
 | 增量镜像未做（D13） | 结构操作后仍走 `gn_mem_reload` 全量重建 | 结构操作在 import 里不出现，成本未测量；先做增量会在没有基线的位置上引入新复杂度 | 带大量 `split`/`setLength` 的工程（阶段 B 的对象模型会频繁改块结构） |
-| `rebuild` 留 Java（D8） | 表重建仍由 Java 做 | 重建涉及全表扫描与索引重建，属于「表所有权」深处；M3 只做等价证据 | 迁移字段键表（D3）时；已同时发现其 maxKey 扫描方向写反并登记为已知偏离——该 Java 侧偏离已解耦修复（2026-12-11，DA128：取最大键 + 回归用例红绿验证），本行停车结论（内核 rebuild 不做，DA116）不变 |
+| `rebuild` 留 Java（D8） | 表重建仍由 Java 做 | 重建涉及全表扫描与索引重建，属于「表所有权」深处；M3 只做等价证据 | 迁移字段键表（D3）时；已同时发现其 maxKey 扫描方向写反并登记为已知偏离——该 Java 侧偏离已解耦修复（2026-12-11，DA128：取最大键 + 回归用例红绿验证），本行停车结论（内核 rebuild 不做，DA116）不变。**订正（2026-12-16，DA185）**：DA176 已把 A18 终态改判为「产品内显式失败」（不再登记「留 Java」），但产品侧三处（`Table.java:540`、`DBHandle.java:201`、`ConsistencyCheck.java:82`）截至 HEAD `feae61c345` 均未实施，登记为 LS-1 残余债务 **D8**（LS-1 债务编号，与本行左列的片内决策 `D8` 属不同命名空间）；「内核 rebuild 不做」仍不变 |
 | 字段键表留 Java（D3） | 非长键表仍在 Java：`Calling Conventions`（`ByteField`）、`DataTypeManager`/`Program`/`Properties`/`Property Table`（`StringField`） | 内核 `gn_table_open` 只认 `key_type == 3`（`src/db/ffi_table.rs:94-96`），复合键要 UC-C5，当前阶段不做 | 终态要「全库归 Rust」时必须扩 ABI；表本身不会因此丢语义 |
 | 「无 JVM 可读」证据是一次性的 | `native/ghidra-native/tests/mem_rows_no_jvm.rs` 写死三张内存表与它们的字段类型表 | 第 4 项判据只要求「至少一个不经 Java 的读取用例」 | **每一片**的 M3 都要同类证据；每片重写一遍解析器是纯浪费。**已工具化（2026-12-08，DA83）**：`dbdump --verify <oracle.txt>` + `docs/programdb/tools/verify-nojvm-read.ps1`，oracle 由 Java `TableDigest.java` 产出，比对为真值校验（PASS/FAIL + exit code），空表/缺表/篡改一律不漏；真实符号域库四场景证据见 `docs/programdb/evidence/l1-mem/20261208-nojvm-verify-tool/` |
 | `A11/U6 mapped 子块` | 壳侧显式失败（`MemoryMapDB.createByteMappedBlock`/`createBitMappedBlock` 抛 `UnsupportedOperationException`；`MemoryBlockDB` 单点读写抛 `MemoryAccessException`），内核 mapped span 仍返回 `-12`，无产品能力 | DA176 两步裁定 + `check-l1-mem-mapped-zero.ps1` 闸门 PASS（`mappedSubBlocks=0 blocks=8 observedSubTypes=2,4`） | 含 mapped 子块的 `.gbf` 与 `createByteMappedBlock`/`createBitMappedBlock` 调用者；T1 收口前须下沉 `ByteMappingScheme`/地址重入/bit-mapped 逐位路径 |
 | 直写表需回灌 `modCount` | 当前只有 Java 写表，故无第二写者 | §11.7 审计：`MemoryMapDB` 只缓存 `blocks`/`nameBlockMap`，所有写都经 `db.Table` | 阶段 B/P 若由 Rust 直接写表，必须先解决；否则 `nameBlockMap` 会交出陈旧对象。**2026-12-11 表级已回灌**：`gn_table_mod_count`（`Engine.view_epoch`）+ `NativeTableStorage` 双比（DA114），内核直写表时页缓存会失效；`nameBlockMap` 仍由 Java `invalidateCache` 驱动，T3/T4 落地时复核 |
 
 > **T1 LS-1 实现批次残余债务（2026-12-15，DA178）**：上表之外新增七项（D1–D7），详见 `evidence/rust-core/ls1/CONTRACT.md` §4：
-> - D1 壳接线：U1–U5、U7 的 Rust ABI 已落地但 Java 产品壳未接线调用（当前仅测试树/FFI 可达；U0/U6 已接）。
+> - D1 壳接线：U1–U5、U7 的 Rust ABI 已落地但 Java 产品壳未接线调用（当前仅测试树/FFI 可达；U0/U6 已接）。**已闭环（2026-12-15，DA185 回填）**：D1 批次单元 0–8 全绿并提交，证据 `evidence/rust-core/ls1/D1-shell-wiring/CONTRACT.md`；本句保留为 DA178 当时事实。
 > - D2 U4 ByteMapped 1:1 split：`gn_mem_struct_plan` 返回 `-2`（需 overlay 链编码），唯一真实功能缺口。
 > - D3 A11 终态：T1 收口前的 mapped 语义下沉未开始（已在上面 `A11/U6` 行与 DA177 登记）。
 > - D4 文件字节级 O1/O2 与无 JVM 真库证据：U1–U5 无全库 `.gbf`/`.prp` 逐字节对拍；U5 R5/R6/R8、U4/U7 壳级对拍未产出；真库 `dbdump --verify` 仅 U0。
 > - D5 U7 事件边界：11（ADDED）无生产者、14（MOVED）永不发、Java 派发与对象型还原、O7 未覆盖。
 > - D6 U2 遗留未取证项：有符号 space 负偏移、64 位近顶块、overlay、`allAddrSet` 身份语义、`getKey` 可见面。
 > - D7 U5 记录生命周期：`reload`/`attach` 后需重推 chain 记录；写非跨节点原子；旧记录 refs 延至 detach/reload 释放。
+>
+> **订正（2026-12-16，DA185）**：D1 已闭环（见上）；D4 的「U4/U7 壳级对拍」、D5 的「Java 派发」、D7 的「重推 chain 记录」三项随 D1 批次部分闭环（`MemoryMapStructureNativeTest` 4 例、`MemoryEventDispatchNativeTest` 3 例双环境、`MemoryBlockDB.pushNativeImage()` 推点），**全库 `.gbf`/`.prp` 逐字节对拍与真库 `dbdump --verify` 仍缺**。另新增第八项：
+> - **D8 A18 `rebuild` 产品内显式失败未实施**：DA176 已裁终态为产品内显式失败（`t1-ls1-memory-spec.md` §1.3、`t1-target-spec.md` §9.2、契约 §10.6 第 9 条），但 `Table.java:540`、`DBHandle.java:201`、`ConsistencyCheck.java:82` 三处均未落地（HEAD `feae61c345` 复核）。终态归属不改判、不得登记「终态留 Java」；实施另立单元。上表 `rebuild` 留 Java（D8）行与 §11.11 的「按收益停车」结论均以本条为现行口径。
 
 
 ## §12 `LS-4` `M1`：索引 backing table 的只读落地（2026-12-09 追加）
@@ -450,3 +453,12 @@ MEMROWS_FIXTURE='<dir>\db' cargo test --release --offline --test mem_rows_no_jvm
 > 段仍由 Java 分发写 layered 链，kernel `plan_write -12` 拒写语义不变。双链镜像契约未做、亦非接线前置
 > （量测 0 次/0B，无性能收益，价值在删 Java 分发层的第二套写实现）。证据：`MemoryBlockWriteEquivalenceTest`
 > tests=5（新增 Buffer 段 kernel-served 与 FileBytes 段零写两守卫），六类闸门 PASS。
+
+> **订正（2026-12-16，DA185）**：上表 `rebuild` 归内核行的「按收益停车」不再是 A18 的终态口径。DA176 已判
+> **产品内显式失败**（`DBHandle.rebuild`/`Table.rebuild` 抛 `UnsupportedOperationException`、不降级到 Java 引擎；
+> `ConsistencyCheck` 的 `isConsistent` 仍走内核 `gn_table_is_consistent`，不一致时报告「本构建不支持 rebuild」
+> 并停止、不提供 rebuild 分支；Java 引擎 rebuild 只留测试树 oracle）。该裁定**截至 HEAD `feae61c345` 零实施**
+> （`Table.java:540`、`DBHandle.java:201`、`ConsistencyCheck.java:82`），现登记为 LS-1 残余债务 **D8**
+> （`evidence/rust-core/ls1/CONTRACT.md` §4）。「内核 rebuild 不做」（DA116）与 0 调用的量测事实不变。
+> 另：上表「增量镜像」行的 40.3% 命中率证据错配已由 DA176 订正（该读数属 `BufferFile::write_all` 载荷去重，
+> 不是内存镜像增量收益），见 `t1-ls1-memory-spec.md` §1.2/§1.3。
