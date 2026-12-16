@@ -538,3 +538,26 @@ owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.
 
 - DA190 已提交 `7787414b2e`/`da543e1409`；C2h 待实施（默认模型子代理实施、lead 复核后提交）。
 - 不动的东西：不改豁免表/门禁规则；不 bump ABI；不翻开关默认；不推翻 DA176/DA186/DA187/DA188/DA189/DA190。
+
+## DA192 LS-1 C2h 可行性退回与 owner 改判：允许 additive 新导出做方案 A（FileBytes 16 + mapped 11，604→577），投影 5 条留壳后续单独立项（2026-12-16）
+
+### 一、调查结论（`docs/programdb/evidence/rust-core/c2/C2h/CONTRACT.md`，lead 已复核）
+
+- DA191 的"无新导出、内核自解 32 条→572"不可实施：三方法所需数据所有权都在 Java——FileBytes 层链映射与层长只在 File Bytes 表两个 BinaryCodedField 列（`FileBytesAdapterV0.java` `V0_BUF_IDS_COL=3`/`V0_LAYERED_BUF_IDS_COL=4`，`FileBytes.java:60-73`），`GnMemSub` 只有原始链 id（kind 4/6），内核链/缓冲管理器无 shadow/layered 概念（`ChainedBuffer.java:180-192` shadow 链由 Java 拥有），mem store 无表句柄（唯一行入口 `mem_struct.rs:2071 gn_mem_rebuild_from_tables(bm, blocks_table, subs_table, out_blocks)` 由 Java 传句柄）；mapped 源地址/scheme 只在 V3 子行 data1=scheme/data2=地址图编码 key（`MemoryMapDBAdapterV3.java:320-341`），不经过 `GnMemSub`，且 mapped 产品创建被 `MemoryMapDB.isMappedOracleForTests()` 守卫（L325-328，switch-on 下仅旧库或 oracle 测试可达）；投影 key 来自 `AddressMapDB.getKey(...,true)`，地址图是独立句柄族 0x01、不可变快照（`ffi_address_map.rs:2-9/30/46-58`），`create=true` 可能写 ADDRESS MAP 表并 reload，`MemStore.span_keys` 文档明示内核 "never derives a key"（`ffi_mem.rs:323-330`）。
+- 实测门禁仍 `total=824 exempted=220 unexempted=604`（`C2h/logs/thin-shell-baseline.log`）；目标 32 条 = R1×11/R2×5/R3×16；无代码改动。
+
+### 二、owner 裁决（2026-12-16）
+
+| 项 | 裁决 |
+|---|---|
+| C2h 路径 | **允许 additive 新导出，做方案 A**：新导出把 blocks/subs/file_bytes 表句柄与地址图快照句柄绑定到 bm 的 mem store；内核加 File Bytes 行编组（BinaryCodedField int[]）、V3 子行按块读取、地址图 decode；**不改既有结构/既有导出签名、不 bump `GN_ABI_VERSION`**（append-only 惯例）；消减 FileBytes 16 + mapped 11 → **604→577**。工作树/产品仅 switch-on 路径。 |
+| mapped 11 条 | 纳入本轮（同方案 A），注明 switch-on 下仅旧库/oracle 测试可达。 |
+| 投影 5 条（`pushNativeProjectionKeys`） | **留在壳内、登记**；后续单独立「地址图 key 创建/持久化下沉」单元（A3），不并入 C2h。 |
+
+### 三、落字位置
+
+- 本条；`ls1/CONTRACT.md` §4.3 仍开行；`STAGE-INDEX.md`；`l2-slice-memory-design.md` §11.11；证据 `docs/programdb/evidence/rust-core/c2/C2h/CONTRACT.md`。
+
+### 四、不动的东西
+
+- 不改豁免表/门禁规则；不改既有结构/导出签名；不 bump ABI 版本（仅 additive 追加导出并更新头文件声明）；不翻开关默认；不推翻 DA176/DA186/DA187/DA188/DA189/DA190/DA191；投影 5 条本轮不消减。

@@ -1,0 +1,292 @@
+THIN-SHELL STATIC SCAN (C2 / LS-1 closeout)
+Root: D:\prog\github\ghidra
+Sources: 5 files
+  [shell-proxy] Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryMapDB.java (3208 lines)
+  [shell-proxy] Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryBlockDB.java (1560 lines)
+  [shell-proxy] Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryMapDBAdapterV3.java (592 lines)
+  [shell-proxy] Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\JavaMemBlockStructureOracle.java (259 lines)
+  [marshalling-tool] Ghidra\Framework\DB\src\main\java\db\NativeMemoryView.java (3022 lines)
+Register: docs\programdb\tools\thin-shell-exemptions.md (10 entries)
+Rules: R1 semantic-branch  R2 loop  R3 db.*  R4 schema-constant  R5 mutable-state  R6 cache-policy-class  R7 java-fallback
+
+SUMMARY total=824 exempted=220 unexempted=604 files=5 registerEntries=10 staleEntries=0
+BY_RULE R1=296 R2=91 R3=117 R4=44 R5=48 R7=228
+BY_FILE JavaMemBlockStructureOracle.java=33 MemoryBlockDB.java=220 MemoryMapDB.java=311 MemoryMapDBAdapterV3.java=46 NativeMemoryView.java=214
+
+EXEMPTIONS USED (id x hits):
+  C2-01  x33  landing=C2 读回退通道：跨读未命中后 getBytesJava 逐块 Java 读取，跨读失效时锁存 nativeCrossReadUnusable  terminal=C2 下沉内核，Q1=a，DA186：读回退与失效标志下沉 Rust 内核，Java 侧只保留签名镜像与编组  release=内核提供等价的跨读溢出/逐块读取及失效标志接口，Java 回退与字段删除后复扫无此符号命中
+  C2-02  x42  landing=C2 结构操作回退通道：tryNativeStructure 不可用分支（未开通/句柄缺失/表缺失/内核不可用）以显式失败结束，C2b 后不再交回 Java oracle  terminal=C2 下沉内核，Q1=a，DA186：结构操作由内核终态承载，Java 仅保留编组与显式失败  release=内核覆盖 delete/split/join/initialize/uninitialize 全部结构路径，Java oracle 与三态字段删除后复扫无此符号命中
+  C2-03  x15  landing=C2 块定位回退通道：getBlockDBNative 的 USE_JAVA（壳侧从未 push 索引）/未找到/代际不一致分支，getBlockDB 交回 Java 二分查找  terminal=C2 下沉内核，Q1=a，DA186：块定位索引与代次下沉内核，Java 不保留可命中分支  release=内核块定位覆盖全部代次/缺失路径并移除 Java 二分回退与代次字段后复扫无此符号命中
+  C2-04  x25  landing=C2 结构操作 Java oracle：五个结构操作只在开关关由产品 Java 实现执行（C2g/DA188 回迁至 JavaMemBlockStructureOracle；测试树 oracle 委托它），产品 MemoryBlockDB 仅保留子块记录薄包装  terminal=C2 下沉内核，Q1=a；C2g/DA188 裁定：开关关保留 Java 结构语义，开关开纯内核无 Java 回退  release=内核覆盖结构路径且开关关对拍不再需要 Java 结构算法（新 owner 裁定）后复扫无此符号命中
+  C2-05  x10  landing=C2 写通道（C2e 后）：putByte/putBytes 在 isNativeWritePath() 为假时走 Java subBlock 写路径；开关开写分发 Java 已由 C2e 删除，canRouteWriteToNative/putNative 已不存在  terminal=C2 写路径终态在内核（C2e ABI 0x0001_0006）；开关关默认路径与映射测试树保留 Java oracle 以维持逐字节一致（DA186 Q1=a）  release=内核覆盖非字节映射 sub-block 写与 GAP 补齐且开关关回归证据固定，产品删除写 Java oracle 后复扫无此符号命中
+  C2-06  x1  landing=DA187 D-4 白名单 1：getBlockDB 的 lastBlock 身份缓存（命中即返回同一 Java 对象）  terminal=终态保留：薄壳身份缓存，不承载读写/结构语义  release=getBlockDB 移除身份缓存、改由内核索引直接给出 Java 对象后复扫无此符号命中
+  C2-07  x14  landing=DA187 D-4 白名单 2：跨块读前镜像预挂载（逐块 ensureNativeImage；mapped 源块递归预挂载，visited 防环）  terminal=终态保留：镜像预挂载簿记；字节裁定与循环结果仍在内核  release=内核在一次调用内自行 attach 所需镜像（或预挂载由内核完成）后删除这两个方法并复扫无此符号命中
+  C2-08  x21  landing=DA187 D-4 白名单 3/4：地址索引代际记账（push/invalidate 写 nativeAddrIndexGeneration）与原生句柄映射（DBHandle→manager/view 句柄，视图懒加载）  terminal=终态保留：代际与句柄记账，属薄壳必要状态；不含读写/结构语义分支  release=内核直接持有代际与句柄（壳侧无本地代际/视图字段）后复扫无此符号命中
+  C2-09  x26  landing=DA187 D-4 白名单 2/4：块镜像预挂载（ensureNativeImage/pushNativeImage/buildNativeImage）与镜像句柄记账（attach/reload/detach 状态、nativeImage* 与视图字段）  terminal=终态保留：镜像 pre-mount 与句柄记账；块内字节语义在内核  release=内核自行 attach 所需镜像且壳侧不再记录镜像句柄后删除相关方法与字段并复扫无此符号命中
+  C2-10  x33  landing=DA188：开关关 Java 结构路径（原测试树 MemBlockStructureOracle 的五个结构算法迁回产品码；MemoryMapDB.requireStructureOracle 仅在 nativeMemEnabled=false 时返回本实现，开关开不调用本类）  terminal=终态保留（开关关专用）：C2b 前产品 Java 结构语义原样；开关开为纯内核、tryNativeStructure 显式失败，无 Java 回退  release=后续 owner 裁定删除开关关 Java 结构路径（或内核覆盖且开关关逐字节对拍不再需要 Java 结构算法）后删除本文件并复扫无此符号命中
+
+UNEXEMPTED HITS (604):
+  [R3] MemoryMapDB.java:23 owner=<class> role=shell-proxy :: R3 db.DBHandle :: import db.DBHandle;
+  [R3] MemoryMapDB.java:24 owner=<class> role=shell-proxy :: R3 db.NativeMemoryView :: import db.NativeMemoryView;
+  [R5] MemoryMapDB.java:48 owner=field:program role=shell-proxy :: R5 mutable program :: private ProgramDB program;
+  [R5] MemoryMapDB.java:49 owner=field:addrMap role=shell-proxy :: R5 mutable addrMap :: private AddressMapDB addrMap;
+  [R5] MemoryMapDB.java:50 owner=field:adapter role=shell-proxy :: R5 mutable adapter :: private MemoryMapDBAdapter adapter;
+  [R5] MemoryMapDB.java:51 owner=field:fileBytesAdapter role=shell-proxy :: R5 mutable fileBytesAdapter :: private FileBytesAdapter fileBytesAdapter;
+  [R5] MemoryMapDB.java:59 owner=field:nativeMemSwitchText role=shell-proxy :: R5 mutable nativeMemSwitchText :: private static volatile String nativeMemSwitchText;
+  [R5] MemoryMapDB.java:60 owner=field:nativeMemSwitchOn role=shell-proxy :: R5 mutable nativeMemSwitchOn :: private static volatile boolean nativeMemSwitchOn;
+  [R5] MemoryMapDB.java:91 owner=field:nativeCrossWriteUnusable role=shell-proxy :: R5 mutable nativeCrossWriteUnusable :: private volatile boolean nativeCrossWriteUnusable;
+  [R5] MemoryMapDB.java:108 owner=field:mappedOracleForTests role=shell-proxy :: R5 mutable mappedOracleForTests :: private static volatile boolean mappedOracleForTests = false;
+  [R5] MemoryMapDB.java:142 owner=field:structureOracle role=shell-proxy :: R5 mutable structureOracle :: private volatile StructureOracle structureOracle;
+  [R1] MemoryMapDB.java:160 owner=requireStructureOracle role=shell-proxy :: R1 cond=!nativeMemEnabled :: if (!nativeMemEnabled) {
+  [R7] MemoryMapDB.java:160 owner=requireStructureOracle role=shell-proxy :: R7 nativeMemEnabled :: if (!nativeMemEnabled) {
+  [R3] MemoryMapDB.java:167 owner=field:dbHandle role=shell-proxy :: R3 unqualified DBHandle :: private final DBHandle dbHandle;
+  [R7] MemoryMapDB.java:168 owner=field:nativeMemEnabled role=shell-proxy :: R7 nativeMemEnabled :: private final boolean nativeMemEnabled;
+  [R5] MemoryMapDB.java:173 owner=field:defaultEndian role=shell-proxy :: R5 mutable defaultEndian :: private DataConverter defaultEndian;
+  [R5] MemoryMapDB.java:174 owner=field:blocks role=shell-proxy :: R5 mutable blocks :: private List<MemoryBlockDB> blocks;
+  [R5] MemoryMapDB.java:175 owner=field:allAddrSet role=shell-proxy :: R5 mutable allAddrSet :: private AddressSetView allAddrSet = new AddressSetViewAdapter();
+  [R5] MemoryMapDB.java:177 owner=field:addrSetViews role=shell-proxy :: R5 mutable addrSetViews :: private MemoryAddressSetViews addrSetViews;
+  [R5] MemoryMapDB.java:182 owner=field:nameBlockMap role=shell-proxy :: R5 mutable nameBlockMap :: private HashMap<String, MemoryBlock> nameBlockMap = new HashMap<>();
+  [R3] MemoryMapDB.java:205 owner=MemoryMapDB role=shell-proxy :: R3 unqualified DBHandle :: public MemoryMapDB(DBHandle handle, AddressMapDB addrMap, OpenMode openMode,
+  [R1] MemoryMapDB.java:210 owner=MemoryMapDB role=shell-proxy :: R1 cond=defaultEndian = isBigEndian :: defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+  [R3] MemoryMapDB.java:211 owner=MemoryMapDB role=shell-proxy :: R3 unqualified DBHandle :: dbHandle = handle;
+  [R7] MemoryMapDB.java:212 owner=MemoryMapDB role=shell-proxy :: R7 nativeMemEnabled :: nativeMemEnabled = sampleNativeMemSwitch();
+  [R3] MemoryMapDB.java:221 owner=MemoryMapDB role=shell-proxy :: R3 unqualified DBHandle :: MemoryMapDB(DBHandle handle, AddressMapDB addrMap, boolean isBigEndian, Lock lock) {
+  [R1] MemoryMapDB.java:224 owner=MemoryMapDB role=shell-proxy :: R1 cond=defaultEndian = isBigEndian :: defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+  [R3] MemoryMapDB.java:225 owner=MemoryMapDB role=shell-proxy :: R3 unqualified DBHandle :: dbHandle = handle;
+  [R7] MemoryMapDB.java:226 owner=MemoryMapDB role=shell-proxy :: R7 nativeMemEnabled :: nativeMemEnabled = sampleNativeMemSwitch();
+  [R2] MemoryMapDB.java:247 owner=fileBytesModified role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+  [R1] MemoryMapDB.java:248 owner=fileBytesModified role=shell-proxy :: R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+  [R2] MemoryMapDB.java:267 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R2 loop x1 :: for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+  [R1] MemoryMapDB.java:268 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R1 cond=written.uses(fileBytes) :: if (written.uses(fileBytes)) {
+  [R1] MemoryMapDB.java:286 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R1 cond=snapshot == null || fileBytesAdapter == null :: if (snapshot == null || fileBytesAdapter == null) {
+  [R2] MemoryMapDB.java:291 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R2 loop x1 :: for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+  [R2] MemoryMapDB.java:292 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : snapshot) {
+  [R1] MemoryMapDB.java:293 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R1 cond=!space.equals(block.getStart().getAddressSpace()) :: if (!space.equals(block.getStart().getAddressSpace())) {
+  [R1] MemoryMapDB.java:296 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R1 cond=block.getEnd().compareTo(start) < 0 || :: if (block.getEnd().compareTo(start) < 0 ||
+  [R1] MemoryMapDB.java:300 owner=refreshFileBytesAfterNativeWrite role=shell-proxy :: R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+  [R7] MemoryMapDB.java:334 owner=isNativeMemSwitchOn role=shell-proxy :: R7 nativeMemEnabled :: return nativeMemEnabled;
+  [R7] MemoryMapDB.java:349 owner=isNativeMemEnabled role=shell-proxy :: R7 nativeMemEnabled :: public boolean isNativeMemEnabled() {
+  [R7] MemoryMapDB.java:350 owner=isNativeMemEnabled role=shell-proxy :: R7 nativeMemEnabled :: return nativeMemEnabled;
+  [R1] MemoryMapDB.java:410 owner=sampleNativeMemSwitch role=shell-proxy :: R1 cond=!text.equals(nativeMemSwitchText) :: if (!text.equals(nativeMemSwitchText)) {
+  [R2] MemoryMapDB.java:530 owner=buildFullMemoryAddressSetView role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+  [R1] MemoryMapDB.java:777 owner=blockExecuteChanged role=shell-proxy :: R1 cond=block.isExecute() :: if (block.isExecute()) {
+  [R1] MemoryMapDB.java:787 owner=setLanguage role=shell-proxy :: R1 cond=defaultEndian = newLanguage.isBigEndian() :: defaultEndian = newLanguage.isBigEndian() ? BIG_ENDIAN : LITTLE_ENDIAN;
+  [R2] MemoryMapDB.java:811 owner=domainObjectReady role=shell-proxy :: R2 loop x1 :: for (MemoryBlock block : blocks) {
+  [R1] MemoryMapDB.java:866 owner=checkMemoryWrite role=shell-proxy :: R1 cond=!block.contains(start) :: if (!block.contains(start)) {
+  [R1] MemoryMapDB.java:876 owner=checkMemoryWrite role=shell-proxy :: R1 cond=!block.contains(start) :: if (!block.contains(start)) {
+  [R1] MemoryMapDB.java:881 owner=checkMemoryWrite role=shell-proxy :: R1 cond=block.isMapped() :: if (block.isMapped()) {
+  [R1] MemoryMapDB.java:905 owner=checkMemoryWriteMappedBlock role=shell-proxy :: R1 cond=mappedBlock.getType() == MemoryBlockType.BIT_MAPPED :: if (mappedBlock.getType() == MemoryBlockType.BIT_MAPPED) {
+  [R2] MemoryMapDB.java:917 owner=checkMemoryWriteMappedBlock role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB b : getBlocks(mappedStartAddress, mappedEndAddress)) {
+  [R2] MemoryMapDB.java:934 owner=checkMemoryWriteNonMappedBlock role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB mappedBlock : mappedBlocks) {
+  [R2] MemoryMapDB.java:969 owner=getBlock role=shell-proxy :: R2 loop x1 :: for (MemoryBlock block : blocks) {
+  [R1] MemoryMapDB.java:970 owner=getBlock role=shell-proxy :: R1 cond=block.getName().equals(blockName) :: if (block.getName().equals(blockName)) {
+  [R1] MemoryMapDB.java:1185 owner=dispatchNativeEvents role=shell-proxy :: R1 cond=!nativeMemEnabled || program == null :: if (!nativeMemEnabled || program == null) {
+  [R7] MemoryMapDB.java:1185 owner=dispatchNativeEvents role=shell-proxy :: R7 nativeMemEnabled :: if (!nativeMemEnabled || program == null) {
+  [R1] MemoryMapDB.java:1188 owner=dispatchNativeEvents role=shell-proxy :: R1 cond=program.getMemory() == this :: if (program.getMemory() == this) {
+  [R1] MemoryMapDB.java:1195 owner=decodeNativeEventAddress role=shell-proxy :: R1 cond=NativeMemoryView.isEventNoAddress(packed) :: if (NativeMemoryView.isEventNoAddress(packed)) {
+  [R3] MemoryMapDB.java:1195 owner=decodeNativeEventAddress role=shell-proxy :: R3 unqualified NativeMemoryView :: if (NativeMemoryView.isEventNoAddress(packed)) {
+  [R3] MemoryMapDB.java:1198 owner=decodeNativeEventAddress role=shell-proxy :: R3 unqualified NativeMemoryView :: NativeMemoryView.DecodedEventAddress decoded = NativeMemoryView.decodeEventAddress(packed);
+  [R1] MemoryMapDB.java:1200 owner=decodeNativeEventAddress role=shell-proxy :: R1 cond=return space == null :: return space == null ? null : space.getAddress(decoded.offset());
+  [R2] MemoryMapDB.java:1207 owner=getBlockById role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+  [R1] MemoryMapDB.java:1208 owner=getBlockById role=shell-proxy :: R1 cond=block.getID() == id :: if (block.getID() == id) {
+  [R2] MemoryMapDB.java:1266 owner=createUniqueOverlaySpace role=shell-proxy :: R2 loop x1 :: while (addressFactory.getAddressSpace(spaceName) != null) {
+  [R2] MemoryMapDB.java:1288 owner=fixupOverlaySpaceName role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < len; i++) {
+  [R1] MemoryMapDB.java:1290 owner=fixupOverlaySpaceName role=shell-proxy :: R1 cond=c == || c <= 0x20 :: if (c ==     || c <= 0x20) {
+  [R1] MemoryMapDB.java:1309 owner=createInitializedBlock role=shell-proxy :: R1 cond=monitor != null && is != null :: if (monitor != null && is != null) {
+  [R1] MemoryMapDB.java:1313 owner=createInitializedBlock role=shell-proxy :: R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+  [R1] MemoryMapDB.java:1330 owner=createInitializedBlock role=shell-proxy :: R1 cond=createdOverlaySpace :: if (createdOverlaySpace) {
+  [R1] MemoryMapDB.java:1354 owner=createInitializedBlock role=shell-proxy :: R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+  [R1] MemoryMapDB.java:1380 owner=checkFileBytesRange role=shell-proxy :: R1 cond=offset < 0 || offset >= fileBytes.getSize() :: if (offset < 0 || offset >= fileBytes.getSize()) {
+  [R1] MemoryMapDB.java:1385 owner=checkFileBytesRange role=shell-proxy :: R1 cond=offset + length > fileBytes.getSize() :: if (offset + length > fileBytes.getSize()) {
+  [R1] MemoryMapDB.java:1403 owner=createUninitializedBlock role=shell-proxy :: R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+  [R1] MemoryMapDB.java:1433 owner=createBitMappedBlock role=shell-proxy :: R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+  [R1] MemoryMapDB.java:1466 owner=createByteMappedBlock role=shell-proxy :: R1 cond=!byteMappingScheme.isOneToOneMapping() :: else if (!byteMappingScheme.isOneToOneMapping()) {
+  [R1] MemoryMapDB.java:1474 owner=createByteMappedBlock role=shell-proxy :: R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+  [R1] MemoryMapDB.java:1502 owner=checkBlockName role=shell-proxy :: R1 cond=!Memory.isValidMemoryBlockName(name) :: if (!Memory.isValidMemoryBlockName(name)) {
+  [R1] MemoryMapDB.java:1518 owner=createBlock role=shell-proxy :: R1 cond=block.isMapped() :: if (block.isMapped()) {
+  [R1] MemoryMapDB.java:1520 owner=createBlock role=shell-proxy :: R1 cond=block.getType() == MemoryBlockType.BYTE_MAPPED :: if (block.getType() == MemoryBlockType.BYTE_MAPPED) {
+  [R1] MemoryMapDB.java:1560 owner=moveBlock role=shell-proxy :: R1 cond=block.isOverlay() && block.getStart().isNonLoadedMemoryAddress() :: if (block.isOverlay() && block.getStart().isNonLoadedMemoryAddress()) {
+  [R1] MemoryMapDB.java:1571 owner=moveBlock role=shell-proxy :: R1 cond=set.intersects(newStartAddr, newEndAddr) :: if (set.intersects(newStartAddr, newEndAddr)) {
+  [R1] MemoryMapDB.java:1621 owner=join role=shell-proxy :: R1 cond=blockOne.getStart().compareTo(blockTwo.getStart()) > 0 :: if (blockOne.getStart().compareTo(blockTwo.getStart()) > 0) {
+  [R1] MemoryMapDB.java:1638 owner=join role=shell-proxy :: R1 cond=nativeJoin :: if (nativeJoin) {
+  [R1] MemoryMapDB.java:1644 owner=join role=shell-proxy :: R1 cond=nativeJoin :: if (nativeJoin) {
+  [R1] MemoryMapDB.java:1671 owner=checkBlock role=shell-proxy :: R1 cond=!(block instanceof MemoryBlockDB) :: if (!(block instanceof MemoryBlockDB)) {
+  [R1] MemoryMapDB.java:1691 owner=convertToInitialized role=shell-proxy :: R1 cond=nativeConverted :: if (nativeConverted) {
+  [R1] MemoryMapDB.java:1720 owner=convertToUninitialized role=shell-proxy :: R1 cond=nativeConverted :: if (nativeConverted) {
+  [R1] MemoryMapDB.java:1747 owner=findBytes role=shell-proxy :: R1 cond=forward :: if (forward) {
+  [R2] MemoryMapDB.java:1748 owner=findBytes role=shell-proxy :: R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+  [R1] MemoryMapDB.java:1754 owner=findBytes role=shell-proxy :: R1 cond=jumpAddr.hasSameAddressSpace(addr2) :: if (jumpAddr.hasSameAddressSpace(addr2)) {
+  [R2] MemoryMapDB.java:1772 owner=findBytes role=shell-proxy :: R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+  [R1] MemoryMapDB.java:1794 owner=findBytes role=shell-proxy :: R1 cond=forward :: if (forward) {
+  [R2] MemoryMapDB.java:1795 owner=findBytes role=shell-proxy :: R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+  [R1] MemoryMapDB.java:1797 owner=findBytes role=shell-proxy :: R1 cond=addr2.compareTo(endAddr) > 0 :: if (addr2.compareTo(endAddr) > 0) {
+  [R1] MemoryMapDB.java:1804 owner=findBytes role=shell-proxy :: R1 cond=jumpAddr.hasSameAddressSpace(addr2) :: if (jumpAddr.hasSameAddressSpace(addr2)) {
+  [R2] MemoryMapDB.java:1811 owner=findBytes role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < moffset; i++) {
+  [R1] MemoryMapDB.java:1812 owner=findBytes role=shell-proxy :: R1 cond=it.hasNext() :: if (it.hasNext()) {
+  [R2] MemoryMapDB.java:1833 owner=findBytes role=shell-proxy :: R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+  [R1] MemoryMapDB.java:1835 owner=findBytes role=shell-proxy :: R1 cond=addr2.compareTo(endAddr) < 0 :: if (addr2.compareTo(endAddr) < 0) {
+  [R1] MemoryMapDB.java:1873 owner=match role=shell-proxy :: R1 cond=getBytes(addr, data) < data.length :: if (getBytes(addr, data) < data.length) {
+  [R1] MemoryMapDB.java:1882 owner=match role=shell-proxy :: R1 cond=Arrays.equals(data, bytes) :: if (Arrays.equals(data, bytes)) {
+  [R1] MemoryMapDB.java:1886 owner=match role=shell-proxy :: R1 cond=!forward :: if (!forward) {
+  [R2] MemoryMapDB.java:1893 owner=match role=shell-proxy :: R2 loop x1 :: for (int j = 1; j < bytes.length; j++) {
+  [R2] MemoryMapDB.java:1895 owner=match role=shell-proxy :: R2 loop x1 :: for (; off < (data.length - j); off++) {
+  [R2] MemoryMapDB.java:1909 owner=match role=shell-proxy :: R2 loop x1 :: for (i = 0; i < bytes.length; i++) {
+  [R1] MemoryMapDB.java:1918 owner=match role=shell-proxy :: R1 cond=!forward :: if (!forward) {
+  [R2] MemoryMapDB.java:1925 owner=match role=shell-proxy :: R2 loop x1 :: for (int j = 1; j < bytes.length; j++) {
+  [R2] MemoryMapDB.java:1927 owner=match role=shell-proxy :: R2 loop x1 :: for (; off < (data.length - j); off++) {
+  [R1] MemoryMapDB.java:2175 owner=getShort role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R2] MemoryMapDB.java:2196 owner=getShorts role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+  [R1] MemoryMapDB.java:2212 owner=getShorts role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R2] MemoryMapDB.java:2213 owner=getShorts role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+  [R2] MemoryMapDB.java:2218 owner=getShorts role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+  [R1] MemoryMapDB.java:2242 owner=getInt role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R2] MemoryMapDB.java:2263 owner=getInts role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+  [R1] MemoryMapDB.java:2279 owner=getInts role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R2] MemoryMapDB.java:2280 owner=getInts role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+  [R2] MemoryMapDB.java:2285 owner=getInts role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+  [R1] MemoryMapDB.java:2309 owner=getLong role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R2] MemoryMapDB.java:2330 owner=getLongs role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+  [R1] MemoryMapDB.java:2346 owner=getLongs role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R2] MemoryMapDB.java:2347 owner=getLongs role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+  [R2] MemoryMapDB.java:2352 owner=getLongs role=shell-proxy :: R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+  [R1] MemoryMapDB.java:2381 owner=setBytes role=shell-proxy :: R1 cond=!nativeMemEnabled :: if (!nativeMemEnabled) {
+  [R7] MemoryMapDB.java:2381 owner=setBytes role=shell-proxy :: R7 nativeMemEnabled :: if (!nativeMemEnabled) {
+  [R1] MemoryMapDB.java:2387 owner=setBytes role=shell-proxy :: R1 cond=isMappedOracleForTests() :: if (isMappedOracleForTests()) {
+  [R1] MemoryMapDB.java:2398 owner=setBytes role=shell-proxy :: R1 cond=source == null || sIndex < 0 || sIndex > source.length || :: if (source == null || sIndex < 0 || sIndex > source.length ||
+  [R3] MemoryMapDB.java:2405 owner=setBytes role=shell-proxy :: R3 unqualified DBHandle :: long manager = dbHandle.getNativeBufferMgrHandle();
+  [R3] MemoryMapDB.java:2407 owner=setBytes role=shell-proxy :: R3 unqualified NativeMemoryView :: NativeMemoryView view = getNativeView();
+  [R1] MemoryMapDB.java:2408 owner=setBytes role=shell-proxy :: R1 cond=manager == 0 || view == null || pushed < 0 :: if (manager == 0 || view == null || pushed < 0) {
+  [R1] MemoryMapDB.java:2414 owner=setBytes role=shell-proxy :: R1 cond=nativeCrossWriteUnusable :: if (nativeCrossWriteUnusable) {
+  [R1] MemoryMapDB.java:2418 owner=setBytes role=shell-proxy :: R1 cond=view.addrIndexGeneration(manager) != pushed :: if (view.addrIndexGeneration(manager) != pushed) {
+  [R1] MemoryMapDB.java:2422 owner=setBytes role=shell-proxy :: R1 cond=!prepareNativeWrite(address, size) :: if (!prepareNativeWrite(address, size)) {
+  [R3] MemoryMapDB.java:2426 owner=setBytes role=shell-proxy :: R3 unqualified NativeMemoryView :: NativeMemoryView.CrossReadResult result = view.putBytesAt(manager,
+  [R3] MemoryMapDB.java:2447 owner=setBytes role=shell-proxy :: R3 unqualified NativeMemoryView :: case NativeMemoryView.GN_CROSS_WRITE_OK:
+  [R3] MemoryMapDB.java:2454 owner=setBytes role=shell-proxy :: R3 unqualified NativeMemoryView :: case NativeMemoryView.GN_CROSS_WRITE_NO_BYTES:
+  [R3] MemoryMapDB.java:2460 owner=setBytes role=shell-proxy :: R3 unqualified NativeMemoryView :: case NativeMemoryView.GN_CROSS_WRITE_UNINITIALIZED:
+  [R3] MemoryMapDB.java:2465 owner=setBytes role=shell-proxy :: R3 unqualified NativeMemoryView :: case NativeMemoryView.GN_CROSS_WRITE_NOT_SERVED:
+  [R2] MemoryMapDB.java:2496 owner=setBytesJava role=shell-proxy :: R2 loop x1 :: while (n > 0) {
+  [R2] MemoryMapDB.java:2518 owner=setBytesJava role=shell-proxy :: R2 loop x1 :: while (n > 0) {
+  [R2] MemoryMapDB.java:2560 owner=prepareNativeWrite role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : snapshot) {
+  [R1] MemoryMapDB.java:2561 owner=prepareNativeWrite role=shell-proxy :: R1 cond=!space.equals(block.getStart().getAddressSpace()) :: if (!space.equals(block.getStart().getAddressSpace())) {
+  [R1] MemoryMapDB.java:2564 owner=prepareNativeWrite role=shell-proxy :: R1 cond=block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0 :: if (block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0) {
+  [R1] MemoryMapDB.java:2571 owner=prepareNativeWrite role=shell-proxy :: R1 cond=!block.ensureNativeImage() :: if (!block.ensureNativeImage()) {
+  [R1] MemoryMapDB.java:2574 owner=prepareNativeWrite role=shell-proxy :: R1 cond=block.isMapped() && !ensureMappedSourceImages(block) :: if (block.isMapped() && !ensureMappedSourceImages(block)) {
+  [R1] MemoryMapDB.java:2588 owner=latchNativeCrossWriteUnusable role=shell-proxy :: R1 cond=nativeCrossWriteUnusable :: if (nativeCrossWriteUnusable) {
+  [R1] MemoryMapDB.java:2606 owner=setShort role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R1] MemoryMapDB.java:2625 owner=setInt role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R1] MemoryMapDB.java:2645 owner=setLong role=shell-proxy :: R1 cond=isBigEndian :: if (isBigEndian) {
+  [R1] MemoryMapDB.java:2787 owner=removeBlock role=shell-proxy :: R1 cond=nativeDelete :: if (nativeDelete) {
+  [R1] MemoryMapDB.java:2794 owner=removeBlock role=shell-proxy :: R1 cond=startAddress.getAddressSpace() instanceof OverlayAddressSpace os :: if (startAddress.getAddressSpace() instanceof OverlayAddressSpace os) {
+  [R1] MemoryMapDB.java:2818 owner=checkRange role=shell-proxy :: R1 cond=!space.isMemorySpace() :: if (!space.isMemorySpace()) {
+  [R1] MemoryMapDB.java:2823 owner=checkRange role=shell-proxy :: R1 cond=mySpace == null || !mySpace.equals(space) :: if (mySpace == null || !mySpace.equals(space)) {
+  [R1] MemoryMapDB.java:2831 owner=checkRange role=shell-proxy :: R1 cond=space == program.getAddressFactory().getDefaultAddressSpace() :: if (space == program.getAddressFactory().getDefaultAddressSpace()) {
+  [R1] MemoryMapDB.java:2833 owner=checkRange role=shell-proxy :: R1 cond=start.compareTo(imageBase) < 0 && end.compareTo(imageBase) >= 0 :: if (start.compareTo(imageBase) < 0 && end.compareTo(imageBase) >= 0) {
+  [R1] MemoryMapDB.java:2838 owner=checkRange role=shell-proxy :: R1 cond=allAddrSet.intersects(start, end) :: if (allAddrSet.intersects(start, end)) {
+  [R2] MemoryMapDB.java:2859 owner=getMappedIntersection role=shell-proxy :: R2 loop x1 :: for (AddressRange resolvedRange : resolvedIntersection) {
+  [R1] MemoryMapDB.java:2890 owner=getMappedRange role=shell-proxy :: R1 cond=isBitMapped :: if (isBitMapped) {
+  [R1] MemoryMapDB.java:2904 owner=getMappedRange role=shell-proxy :: R1 cond=start == null || start.compareTo(end) > 0 :: if (start == null || start.compareTo(end) > 0) {
+  [R1] MemoryMapDB.java:2930 owner=toString role=shell-proxy :: R1 cond=blocks == null || blocks.isEmpty() :: if (blocks == null || blocks.isEmpty()) {
+  [R2] MemoryMapDB.java:2934 owner=toString role=shell-proxy :: R2 loop x1 :: for (MemoryBlock block : blocks) {
+  [R1] MemoryMapDB.java:2948 owner=equals role=shell-proxy :: R1 cond=obj instanceof Memory :: if (obj instanceof Memory) {
+  [R1] MemoryMapDB.java:2951 owner=equals role=shell-proxy :: R1 cond=obj instanceof AddressSetView :: if (obj instanceof AddressSetView) {
+  [R1] MemoryMapDB.java:3015 owner=checkBlockSize role=shell-proxy :: R1 cond=newSize < 0 || newSize > Memory.MAX_BINARY_SIZE :: if (newSize < 0 || newSize > Memory.MAX_BINARY_SIZE) {
+  [R1] MemoryMapDB.java:3064 owner=deleteFileBytes role=shell-proxy :: R1 cond=inUse(fileBytes) :: if (inUse(fileBytes)) {
+  [R2] MemoryMapDB.java:3073 owner=inUse role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+  [R1] MemoryMapDB.java:3074 owner=inUse role=shell-proxy :: R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+  [R2] MemoryMapDB.java:3083 owner=getLayeredFileBytes role=shell-proxy :: R2 loop x1 :: for (FileBytes layeredFileBytes : allFileBytes) {
+  [R1] MemoryMapDB.java:3084 owner=getLayeredFileBytes role=shell-proxy :: R1 cond=layeredFileBytes.getId() == fileBytesID :: if (layeredFileBytes.getId() == fileBytesID) {
+  [R1] MemoryMapDB.java:3108 owner=getBlocks role=shell-proxy :: R1 cond=block.contains(start) :: if (block.contains(start)) {
+  [R2] MemoryMapDB.java:3113 owner=getBlocks role=shell-proxy :: R2 loop x1 :: while (++index < tmpBlocks.size()) {
+  [R1] MemoryMapDB.java:3115 owner=getBlocks role=shell-proxy :: R1 cond=block.getStart().compareTo(end) > 0 :: if (block.getStart().compareTo(end) > 0) {
+  [R1] MemoryMapDB.java:3131 owner=checkRangeForInstructions role=shell-proxy :: R1 cond=!end.equals(start) :: if (!end.equals(start)) {
+  [R1] MemoryMapDB.java:3134 owner=checkRangeForInstructions role=shell-proxy :: R1 cond=instr.getMinAddress().compareTo(end) <= 0 :: if (instr.getMinAddress().compareTo(end) <= 0) {
+  [R2] MemoryMapDB.java:3155 owner=<class> role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+  [R1] MemoryMapDB.java:3157 owner=<class> role=shell-proxy :: R1 cond=!block.isMapped() :: if (!block.isMapped()) {
+  [R2] MemoryMapDB.java:3162 owner=<class> role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+  [R1] MemoryMapDB.java:3163 owner=<class> role=shell-proxy :: R1 cond=block.isMapped() :: if (block.isMapped()) {
+  [R1] MemoryMapDB.java:3179 owner=<class> role=shell-proxy :: R1 cond=block.isExternalBlock() :: if (block.isExternalBlock()) {
+  [R1] MemoryMapDB.java:3182 owner=<class> role=shell-proxy :: R1 cond=block.isExecute() :: else if (block.isExecute()) {
+  [R1] MemoryMapDB.java:3185 owner=<class> role=shell-proxy :: R1 cond=block.isMapped() :: if (block.isMapped()) {
+  [R2] MemoryMapDB.java:3188 owner=<class> role=shell-proxy :: R2 loop x1 :: for (MemoryBlockDB b : getBlocks(mappedRange.getMinAddress(),
+  [R1] MemoryMapDB.java:3190 owner=<class> role=shell-proxy :: R1 cond=!b.isMapped() :: if (!b.isMapped()) {
+  [R1] MemoryMapDB.java:3198 owner=<class> role=shell-proxy :: R1 cond=block.isInitialized() :: else if (block.isInitialized()) {
+  [R1] MemoryMapDB.java:3200 owner=<class> role=shell-proxy :: R1 cond=block.isLoaded() :: if (block.isLoaded()) {
+  [R3] MemoryBlockDB.java:24 owner=<class> role=shell-proxy :: R3 db.DBBuffer :: import db.DBBuffer;
+  [R3] MemoryBlockDB.java:25 owner=<class> role=shell-proxy :: R3 db.DBRecord :: import db.DBRecord;
+  [R3] MemoryBlockDB.java:26 owner=<class> role=shell-proxy :: R3 db.NativeMemoryView :: import db.NativeMemoryView;
+  [R5] MemoryBlockDB.java:38 owner=field:adapter role=shell-proxy :: R5 mutable adapter :: private MemoryMapDBAdapter adapter;
+  [R3] MemoryBlockDB.java:39 owner=field:record role=shell-proxy :: R3 unqualified DBRecord :: protected DBRecord record;
+  [R5] MemoryBlockDB.java:39 owner=field:record role=shell-proxy :: R5 mutable record :: protected DBRecord record;
+  [R5] MemoryBlockDB.java:40 owner=field:startAddress role=shell-proxy :: R5 mutable startAddress :: private Address startAddress;
+  [R5] MemoryBlockDB.java:41 owner=field:length role=shell-proxy :: R5 mutable length :: private long length;
+  [R5] MemoryBlockDB.java:42 owner=field:subBlocks role=shell-proxy :: R5 mutable subBlocks :: private List<SubMemoryBlock> subBlocks;
+  [R5] MemoryBlockDB.java:43 owner=field:memMap role=shell-proxy :: R5 mutable memMap :: protected MemoryMapDB memMap;
+  [R5] MemoryBlockDB.java:44 owner=field:invalid role=shell-proxy :: R5 mutable invalid :: private volatile boolean invalid;
+  [R5] MemoryBlockDB.java:45 owner=field:id role=shell-proxy :: R5 mutable id :: private long id;
+  [R5] MemoryBlockDB.java:46 owner=field:lastSubBlock role=shell-proxy :: R5 mutable lastSubBlock :: private SubMemoryBlock lastSubBlock;
+  [R5] MemoryBlockDB.java:84 owner=field:mappedBlocks role=shell-proxy :: R5 mutable mappedBlocks :: private List<MemoryBlockDB> mappedBlocks;
+  [R3] MemoryBlockDB.java:86 owner=MemoryBlockDB role=shell-proxy :: R3 unqualified DBRecord :: MemoryBlockDB(MemoryMapDBAdapter adapter, DBRecord record, List<SubMemoryBlock> subBlocks) {
+  [R3] MemoryBlockDB.java:173 owner=refresh role=shell-proxy :: R3 unqualified DBRecord :: void refresh(DBRecord lRecord, List<SubMemoryBlock> list) {
+  [R1] MemoryBlockDB.java:174 owner=refresh role=shell-proxy :: R1 cond=id != lRecord.getKey() :: if (id != lRecord.getKey()) {
+  [R1] MemoryBlockDB.java:181 owner=refresh role=shell-proxy :: R1 cond=startAddress instanceof SegmentedAddress :: if (startAddress instanceof SegmentedAddress) {
+  [R1] MemoryBlockDB.java:242 owner=contains role=shell-proxy :: R1 cond=addr.hasSameAddressSpace(startAddress) :: if (addr.hasSameAddressSpace(startAddress)) {
+  [R1] MemoryBlockDB.java:293 owner=setName role=shell-proxy :: R1 cond=oldName.equals(name) :: if (oldName.equals(name)) {
+  [R1] MemoryBlockDB.java:337 owner=setRead role=shell-proxy :: R1 cond=setFlagBit(READ, r) :: if (setFlagBit(READ, r)) {
+  [R1] MemoryBlockDB.java:352 owner=setWrite role=shell-proxy :: R1 cond=setFlagBit(WRITE, w) :: if (setFlagBit(WRITE, w)) {
+  [R1] MemoryBlockDB.java:367 owner=setExecute role=shell-proxy :: R1 cond=setFlagBit(EXECUTE, x) :: if (setFlagBit(EXECUTE, x)) {
+  [R1] MemoryBlockDB.java:381 owner=setPermissions role=shell-proxy :: R1 cond=changed :: if (changed) {
+  [R1] MemoryBlockDB.java:397 owner=setVolatile role=shell-proxy :: R1 cond=setFlagBit(VOLATILE, v) :: if (setFlagBit(VOLATILE, v)) {
+  [R1] MemoryBlockDB.java:412 owner=setArtificial role=shell-proxy :: R1 cond=setFlagBit(ARTIFICIAL, a) :: if (setFlagBit(ARTIFICIAL, a)) {
+  [R1] MemoryBlockDB.java:532 owner=rejectMappedSideState role=shell-proxy :: R1 cond=!isMapped() || !memMap.isNativeMemSwitchOn() :: if (!isMapped() || !memMap.isNativeMemSwitchOn()
+  [R1] MemoryBlockDB.java:536 owner=rejectMappedSideState role=shell-proxy :: R1 cond=nativeUnusable || memMap.getNativeBufferMgrHandle() == 0 :: if (nativeUnusable || memMap.getNativeBufferMgrHandle() == 0
+  [R7] MemoryBlockDB.java:536 owner=rejectMappedSideState role=shell-proxy :: R7 nativeUnusable :: if (nativeUnusable || memMap.getNativeBufferMgrHandle() == 0
+  [R3] MemoryBlockDB.java:538 owner=rejectMappedSideState role=shell-proxy :: R3 unqualified NativeMemoryView :: throw mappedFailure(op, NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+  [R7] MemoryBlockDB.java:538 owner=rejectMappedSideState role=shell-proxy :: R7 gn_mem_ :: throw mappedFailure(op, NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+  [R3] MemoryBlockDB.java:545 owner=mappedFailure role=shell-proxy :: R3 unqualified NativeMemoryView :: + NativeMemoryView.describe(code) +    );
+  [R1] MemoryBlockDB.java:554 owner=checkValid role=shell-proxy :: R1 cond=invalid :: if (invalid) {
+  [R1] MemoryBlockDB.java:561 owner=setFlagBit role=shell-proxy :: R1 cond=enable :: if (enable) {
+  [R1] MemoryBlockDB.java:595 owner=getByte role=shell-proxy :: R1 cond=isNativeReadAvailable() && canRouteToNative(offset, 1) :: if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+  [R7] MemoryBlockDB.java:595 owner=getByte role=shell-proxy :: R7 canRouteToNative :: if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+  [R1] MemoryBlockDB.java:597 owner=getByte role=shell-proxy :: R1 cond=readNative(offset, one, 0, 1) == 1 :: if (readNative(offset, one, 0, 1) == 1) {
+  [R1] MemoryBlockDB.java:615 owner=getBytes role=shell-proxy :: R1 cond=off < 0 || off + len > b.length :: if (off < 0 || off + len > b.length) {
+  [R1] MemoryBlockDB.java:618 owner=getBytes role=shell-proxy :: R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+  [R1] MemoryBlockDB.java:624 owner=getBytes role=shell-proxy :: R1 cond=len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len) :: if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+  [R7] MemoryBlockDB.java:624 owner=getBytes role=shell-proxy :: R7 canRouteToNative :: if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+  [R1] MemoryBlockDB.java:625 owner=getBytes role=shell-proxy :: R1 cond=readNative(offset, b, off, len) == len :: if (readNative(offset, b, off, len) == len) {
+  [R2] MemoryBlockDB.java:633 owner=getBytes role=shell-proxy :: R2 loop x1 :: while (totalCopied < len) {
+  [R1] MemoryBlockDB.java:658 owner=isNativeReadAvailable role=shell-proxy :: R1 cond=nativeUnusable || !memMap.isNativeMemSwitchOn() :: if (nativeUnusable || !memMap.isNativeMemSwitchOn()) {
+  [R7] MemoryBlockDB.java:658 owner=isNativeReadAvailable role=shell-proxy :: R7 nativeUnusable :: if (nativeUnusable || !memMap.isNativeMemSwitchOn()) {
+  [R7] MemoryBlockDB.java:659 owner=isNativeReadAvailable role=shell-proxy :: R7 native-return-fallback :: return false;
+  [R1] MemoryBlockDB.java:661 owner=isNativeReadAvailable role=shell-proxy :: R1 cond=memMap.getNativeBufferMgrHandle() == 0 :: if (memMap.getNativeBufferMgrHandle() == 0) {
+  [R7] MemoryBlockDB.java:662 owner=isNativeReadAvailable role=shell-proxy :: R7 native-return-fallback :: return false;
+  [R1] MemoryBlockDB.java:664 owner=isNativeReadAvailable role=shell-proxy :: R1 cond=!isInitialized() && !isMapped() :: if (!isInitialized() && !isMapped()) {
+  [R7] MemoryBlockDB.java:665 owner=isNativeReadAvailable role=shell-proxy :: R7 native-return-fallback :: return false;
+  [R1] MemoryBlockDB.java:667 owner=isNativeReadAvailable role=shell-proxy :: R1 cond=isMapped() && MemoryMapDB.isMappedOracleForTests() :: if (isMapped() && MemoryMapDB.isMappedOracleForTests()) {
+  [R7] MemoryBlockDB.java:670 owner=isNativeReadAvailable role=shell-proxy :: R7 native-return-fallback :: return false;
+  [R7] MemoryBlockDB.java:693 owner=canRouteToNative role=shell-proxy :: R7 canRouteToNative :: private boolean canRouteToNative(long offset, int len) {
+  [R7] MemoryBlockDB.java:697 owner=canRouteToNative role=shell-proxy :: R7 native-return-fallback :: return false;
+  [R2] MemoryBlockDB.java:699 owner=canRouteToNative role=shell-proxy :: R2 loop x1 :: for (; index < subBlocks.size(); index++) {
+  [R1] MemoryBlockDB.java:701 owner=canRouteToNative role=shell-proxy :: R1 cond=subBlock.getStartingOffset() >= end :: if (subBlock.getStartingOffset() >= end) {
+  [R1] MemoryBlockDB.java:704 owner=canRouteToNative role=shell-proxy :: R1 cond=!subBlock.isMapped() && !subBlock.isInitialized() :: if (!subBlock.isMapped() && !subBlock.isInitialized()) {
+  [R7] MemoryBlockDB.java:705 owner=canRouteToNative role=shell-proxy :: R7 native-return-fallback :: return false;
+  [R1] MemoryBlockDB.java:707 owner=canRouteToNative role=shell-proxy :: R1 cond=subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock && :: if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
+  [R7] MemoryBlockDB.java:710 owner=canRouteToNative role=shell-proxy :: R7 native-return-fallback :: return false;
+  [R2] MemoryBlockDB.java:726 owner=indexOfSubBlockAt role=shell-proxy :: R2 loop x1 :: while (min <= max) {
+  [R1] MemoryBlockDB.java:729 owner=indexOfSubBlockAt role=shell-proxy :: R1 cond=subBlock.contains(offset) :: if (subBlock.contains(offset)) {
+  [R1] MemoryBlockDB.java:732 owner=indexOfSubBlockAt role=shell-proxy :: R1 cond=offset < subBlock.getStartingOffset() :: if (offset < subBlock.getStartingOffset()) {
+  [R3] MemoryBlockDB.java:756 owner=readNative role=shell-proxy :: R3 unqualified NativeMemoryView :: NativeMemoryView view = getNativeView();
+  [R1] MemoryBlockDB.java:757 owner=readNative role=shell-proxy :: R1 cond=!pushNativeImage(view, mgr, blockId) :: if (!pushNativeImage(view, mgr, blockId)) {
+  ... 354 more hits omitted; see -ReportPath for the summary counts.
+
+REGISTER C2-01 | file=MemoryMapDB.java | symbols=getBytes,getBytesJava,latchNativeCrossReadUnusable,field:nativeCrossReadUnusable | rules=ALL | lines=1934-2049;2130-2136;:83 | landing=C2 读回退通道：跨读未命中后 getBytesJava 逐块 Java 读取，跨读失效时锁存 nativeCrossReadUnusable | terminal=C2 下沉内核，Q1=a，DA186：读回退与失效标志下沉 Rust 内核，Java 侧只保留签名镜像与编组 | release=内核提供等价的跨读溢出/逐块读取及失效标志接口，Java 回退与字段删除后复扫无此符号命中
+REGISTER C2-02 | file=MemoryMapDB.java | symbols=tryNativeStructure,getNativeView,field:nativeStructureUnusable,field:nativeViewResolved,field:nativeView | rules=ALL | lines=648-700;738-748;:98;:67;:66 | landing=C2 结构操作回退通道：tryNativeStructure 不可用分支（未开通/句柄缺失/表缺失/内核不可用）以显式失败结束，C2b 后不再交回 Java oracle | terminal=C2 下沉内核，Q1=a，DA186：结构操作由内核终态承载，Java 仅保留编组与显式失败 | release=内核覆盖 delete/split/join/initialize/uninitialize 全部结构路径，Java oracle 与三态字段删除后复扫无此符号命中
+REGISTER C2-03 | file=MemoryMapDB.java | symbols=getBlockDB,getBlockDBNative,field:nativeAddrIndexGeneration | rules=ALL | lines=997-1048;1055-1120;:75 | landing=C2 块定位回退通道：getBlockDBNative 的 USE_JAVA（壳侧从未 push 索引）/未找到/代际不一致分支，getBlockDB 交回 Java 二分查找 | terminal=C2 下沉内核，Q1=a，DA186：块定位索引与代次下沉内核，Java 不保留可命中分支 | release=内核块定位覆盖全部代次/缺失路径并移除 Java 二分回退与代次字段后复扫无此符号命中
+REGISTER C2-04 | file=MemoryBlockDB.java | symbols=delete,split,initializeBlock,join,uninitializeBlock | rules=ALL | lines=1441/1473/1483/1493/1503 | landing=C2 结构操作 Java oracle：五个结构操作只在开关关由产品 Java 实现执行（C2g/DA188 回迁至 JavaMemBlockStructureOracle；测试树 oracle 委托它），产品 MemoryBlockDB 仅保留子块记录薄包装 | terminal=C2 下沉内核，Q1=a；C2g/DA188 裁定：开关关保留 Java 结构语义，开关开纯内核无 Java 回退 | release=内核覆盖结构路径且开关关对拍不再需要 Java 结构算法（新 owner 裁定）后复扫无此符号命中
+REGISTER C2-05 | file=MemoryBlockDB.java | symbols=putByte,putBytes,field:nativeUnusable,field:nativeFaultCode | rules=ALL | lines=1273-1294;1296-1340;:54;:55 | landing=C2 写通道（C2e 后）：putByte/putBytes 在 isNativeWritePath() 为假时走 Java subBlock 写路径；开关开写分发 Java 已由 C2e 删除，canRouteWriteToNative/putNative 已不存在 | terminal=C2 写路径终态在内核（C2e ABI 0x0001_0006）；开关关默认路径与映射测试树保留 Java oracle 以维持逐字节一致（DA186 Q1=a） | release=内核覆盖非字节映射 sub-block 写与 GAP 补齐且开关关回归证据固定，产品删除写 Java oracle 后复扫无此符号命中
+REGISTER C2-06 | file=MemoryMapDB.java | symbols=lastBlock | rules=R5 | lines=:168 | landing=DA187 D-4 白名单 1：getBlockDB 的 lastBlock 身份缓存（命中即返回同一 Java 对象） | terminal=终态保留：薄壳身份缓存，不承载读写/结构语义 | release=getBlockDB 移除身份缓存、改由内核索引直接给出 Java 对象后复扫无此符号命中
+REGISTER C2-07 | file=MemoryMapDB.java | symbols=ensureNativeReadImages,ensureMappedSourceImages | rules=ALL | lines=2061-2123 | landing=DA187 D-4 白名单 2：跨块读前镜像预挂载（逐块 ensureNativeImage；mapped 源块递归预挂载，visited 防环） | terminal=终态保留：镜像预挂载簿记；字节裁定与循环结果仍在内核 | release=内核在一次调用内自行 attach 所需镜像（或预挂载由内核完成）后删除这两个方法并复扫无此符号命中
+REGISTER C2-08 | file=MemoryMapDB.java | symbols=pushNativeAddrIndex,invalidateNativeAddrIndex,getNativeBufferMgrHandle,getNativeViewHandle,nativeView,nativeViewResolved | rules=ALL | lines=:66;:67;310-333;500-515;597-636 | landing=DA187 D-4 白名单 3/4：地址索引代际记账（push/invalidate 写 nativeAddrIndexGeneration）与原生句柄映射（DBHandle→manager/view 句柄，视图懒加载） | terminal=终态保留：代际与句柄记账，属薄壳必要状态；不含读写/结构语义分支 | release=内核直接持有代际与句柄（壳侧无本地代际/视图字段）后复扫无此符号命中
+REGISTER C2-09 | file=MemoryBlockDB.java | symbols=ensureNativeImage,pushNativeImage,buildNativeImage,releaseNativeImage,markNativeImageDirty,nativeImageAttached,nativeImageHandle,nativeImageStale,nativeView,nativeViewResolved | rules=ALL | lines=:51-:57;962-970;986-1015;1076-1093;1212-1217;1243-1253 | landing=DA187 D-4 白名单 2/4：块镜像预挂载（ensureNativeImage/pushNativeImage/buildNativeImage）与镜像句柄记账（attach/reload/detach 状态、nativeImage* 与视图字段） | terminal=终态保留：镜像 pre-mount 与句柄记账；块内字节语义在内核 | release=内核自行 attach 所需镜像且壳侧不再记录镜像句柄后删除相关方法与字段并复扫无此符号命中
+REGISTER C2-10 | file=JavaMemBlockStructureOracle.java | symbols=delete,split,initializeBlock,join,uninitializeBlock,getIndexOfSubBlockToSplit,createBufferSubBlock,sequenceSubBlocks,possiblyMergeSubBlocks,<class> | rules=ALL | lines=22-259 | landing=DA188：开关关 Java 结构路径（原测试树 MemBlockStructureOracle 的五个结构算法迁回产品码；MemoryMapDB.requireStructureOracle 仅在 nativeMemEnabled=false 时返回本实现，开关开不调用本类） | terminal=终态保留（开关关专用）：C2b 前产品 Java 结构语义原样；开关开为纯内核、tryNativeStructure 显式失败，无 Java 回退 | release=后续 owner 裁定删除开关关 Java 结构路径（或内核覆盖且开关关逐字节对拍不再需要 Java 结构算法）后删除本文件并复扫无此符号命中
+
+RESULT FAIL: 604 unexempted thin-shell hit(s); C2 baseline remains open (no silent exemption).

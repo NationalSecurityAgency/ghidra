@@ -1,0 +1,156 @@
+﻿C2h kernel data-channel inventory (read-only investigation)
+date=2026-12-16 22:36:19
+
+## 1. mem store has no table / address-map handle (field list + docs)
+ffi_mem.rs:310: pub images: HashMap<i32, BlockImage>,
+ffi_mem.rs:311: pub file_bytes_hits: u64,
+ffi_mem.rs:312: pub owned: HashMap<i32, BTreeSet<i32>>,
+ffi_mem.rs:313: pub unavailable: HashMap<i32, BTreeSet<i32>>,
+ffi_mem.rs:319: pub generation: u64,
+ffi_mem.rs:322: pub block_addr: HashMap<i32, BlockAddrInfo>,
+ffi_mem.rs:330: pub span_keys: HashMap<i32, Vec<(i64, i64)>>,
+ffi_mem.rs:342: pub file_bytes_chains: HashMap<i32, Vec<GnMemFileBytesChain>>,
+ffi_mem.rs:350: pub mapped: HashMap<i32, Vec<crate::db::mem_mapped::GnMemMappedSub>>,
+-- span_keys doc:
+    /// Per-block opaque long-key ranges, one `(key_lo, key_hi)` pair per
+    /// sub-block entry, aligned with the image's block-offset order. Java
+    /// computes them with its single `AddressMapDB` implementation; the
+    /// kernel only stores, sorts and compares them, never derives a key.
+    /// Cleared whenever `put_image`/`detach` replaces or drops the image, so
+    /// a block whose keys were not re-pushed is absent from the projection
+    /// rather than served with stale ranges.
+    pub span_keys: HashMap<i32, Vec<(i64, i64)>>,
+-- mapped/file_bytes_chains doc:
+ffi_mem.rs:326: /// kernel only stores, sorts and compares them, never derives a key.
+ffi_mem.rs:332: /// ascending layer order, pushed by the shell with
+ffi_mem.rs:344: /// semantics the shell pushes with `gn_mem_mapped_register` after the
+ffi_mem.rs:1614: pub extern "C" fn gn_mem_set_block_addr(
+ffi_mem.rs:1658: pub extern "C" fn gn_mem_set_span_keys(
+ffi_mem.rs:4626: pub extern "C" fn gn_mem_set_file_bytes_chains(
+
+## 2. no shadow/layered concept in kernel bmgr/chained
+matches(shadow|layered)=0
+
+## 3. kernel imports in ffi_mem.rs (who it can talk to)
+ffi_mem.rs:171: use std::collections::{BTreeSet, HashMap};
+ffi_mem.rs:172: use std::panic::{catch_unwind, AssertUnwindSafe};
+ffi_mem.rs:173: use std::slice;
+ffi_mem.rs:174: use std::sync::{LazyLock, Mutex, MutexGuard};
+ffi_mem.rs:176: use super::chained::ChainedBuffer;
+ffi_mem.rs:177: use super::events::{
+ffi_mem.rs:180: use super::ffi_bmgr::{ffi_body, with_bm};
+ffi_mem.rs:181: use super::mem::{BlockImage, Span, SubBlock, SubKind};
+ffi_mem.rs:184: use crate::{set_err, GN_E_INTERNAL, GN_OK};
+
+## 4. address map registry is a separate handle family, no bm link
+ffi_address_map.rs:46: static STORES: Mutex<Vec<Slot>> = Mutex::new(Vec::new());
+ffi_address_map.rs:48: fn make_handle(slot: usize, gen: u32) -> u64 {
+ffi_address_map.rs:52: fn parse_handle(handle: u64) -> Option<(usize, u32)> {
+ffi_address_map.rs:120: pub extern "C" fn gn_addr_map_open(blob: *const u8, len: u32, out_handle: *mut u64) -> i32 {
+ffi_address_map.rs:215: pub extern "C" fn gn_addr_map_encode(
+ffi_address_map.rs:535: gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle),
+ffi_address_map.rs:542: gn_addr_map_encode(handle, 1, TYPE_REGISTER, 10, 0, 0, 1, &mut key, &mut status),
+ffi_address_map.rs:569: gn_addr_map_encode(handle, 1, TYPE_REGISTER, 10, 0, 0, 1, &mut key, &mut status),
+ffi_address_map.rs:578: gn_addr_map_open(std::ptr::null(), 1, &mut handle),
+ffi_address_map.rs:583: gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, std::ptr::null_mut()),
+ffi_address_map.rs:593: gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle),
+ffi_address_map.rs:601: gn_addr_map_encode(cross, 1, TYPE_REGISTER, 0, 0, 0, 1, &mut key, &mut status),
+ffi_address_map.rs:607: gn_addr_map_encode(stale, 1, TYPE_REGISTER, 0, 0, 0, 1, &mut key, &mut status),
+ffi_address_map.rs:613: gn_addr_map_encode(unknown, 1, TYPE_REGISTER, 0, 0, 0, 1, &mut key, &mut status),
+ffi_address_map.rs:620: gn_addr_map_encode(handle, 1, TYPE_REGISTER, 0, 0, 0, 1, &mut key, &mut status),
+ffi_address_map.rs:630: gn_addr_map_open(bytes.as_ptr(), bytes.len() as u32, &mut handle),
+-- other native modules referencing address_map: (recomputed with .NET file enumeration; Select-String -Recurse is not a parameter in this PowerShell)
+  addr_map refs=1
+  mod.rs:36: pub mod ffi_address_map;
+  (no node/store/mem module touches the address-map store; the only link is the module declaration)
+
+## 5. table engine is handle-based; only V3 path is gn_mem_rebuild_from_tables (caller passes table handles)
+ffi_table.rs:209: pub extern "C" fn gn_table_open(
+ffi_table.rs:295: pub extern "C" fn gn_session_open(table: u64, out_session: *mut u64) -> i32 {
+mem_struct.rs:2071: pub extern "C" fn gn_mem_rebuild_from_tables(
+        bm: u64,
+        blocks_table: u64,
+        subs_table: u64,
+        out_blocks: *mut i32,
+-- kernel FileBytes-table references (File Bytes|BUF_IDS|LAYERED_BUF|layeredBuf|Layered Chain): 39 matches, all are the runtime "layered chain record" concept in ffi_mem.rs / lib.rs (the GnMemFileBytesChain mirror), not the Java File Bytes table schema (File Bytes / BUF_IDS / LAYERED_BUF_IDS). No kernel codec exists for the "File Bytes" table.
+  ffi_mem.rs:532/859/878/939/941/981/982/1060/1061: comments and error text about the layered chain record required for FileBytes writes (-12 when absent)
+
+## 6. Java layered chain provenance (File Bytes table row is the only carrier)
+FileBytesAdapterV0.java:38: public static final int V0_BUF_IDS_COL = 3;
+FileBytesAdapterV0.java:39: public static final int V0_LAYERED_BUF_IDS_COL = 4;
+FileBytesAdapterV0.java:79: DBBuffer[] layeredBuffers = createLayeredBuffers(buffers);
+FileBytesAdapterV0.java:87: record.setField(V0_BUF_IDS_COL, new BinaryCodedField(bufIds));
+FileBytesAdapterV0.java:88: record.setField(V0_LAYERED_BUF_IDS_COL, new BinaryCodedField(layeredBufIds));
+FileBytesAdapterV0.java:161: private DBBuffer[] createLayeredBuffers(DBBuffer[] buffers) throws IOException {
+FileBytesAdapterV0.java:164: layeredBuffers[i] = handle.createBuffer(buffers[i]);
+FileBytesAdapterV0.java:204: buffers[i] = handle.createBuffer(maxBufSize);
+FileBytesAdapterV0.java:206: buffers[bufCount - 1] = handle.createBuffer(sizeLastBuf);
+DBHandle.java:1058: new ChainedBuffer(shadowBuffer.length(), true, shadowBuffer.buf, 0, bufferMgr));
+DBHandle.java:1087: return new DBBuffer(this, new ChainedBuffer(bufferMgr, id, shadowBuffer.buf, 0));
+ChainedBuffer.java:184: // chained ABI has no obfuscation flag) and chains over an uninitialized data source
+ChainedBuffer.java:186: if (!enableObfuscation && uninitializedDataSource == null) {
+
+## 7. FileBytesSubMemoryBlock.getNativeSegments only names original chains and kind 4/6
+FileBytesSubMemoryBlock.java:88: int kind = fileBytes.isShadowSparse(layer)
+FileBytesSubMemoryBlock.java:90: : NativeMemoryView.SUB_KIND_FILE_BYTES_LIVE;
+FileBytesSubMemoryBlock.java:91: segments.add(new SubNativeSegment(kind, fileBytes.getOriginalChainId(layer), take,
+FileBytesSubMemoryBlock.java:97: return segments.toArray(new SubNativeSegment[0]);
+
+## 8. V3 sub rows: data1/data2 carry FileBytes id+mapped scheme; encoded address key for mapped source
+MemoryMapDBAdapterV3.java:51: static final int V3_SUB_INT_DATA1_COL = 4;
+MemoryMapDBAdapterV3.java:52: static final int V3_SUB_LONG_DATA2_COL = 5;
+MemoryMapDBAdapterV3.java:54: static final byte V3_SUB_TYPE_BIT_MAPPED = 0;
+MemoryMapDBAdapterV3.java:55: static final byte V3_SUB_TYPE_BYTE_MAPPED = 1;
+MemoryMapDBAdapterV3.java:58: static final byte V3_SUB_TYPE_FILE_BYTES = 4;
+MemoryMapDBAdapterV3.java:333: long encoded = addrMap.getKey(mappedAddress, true);
+MemoryMapDBAdapterV3.java:422: || record.getIntValue(V3_SUB_INT_DATA1_COL) != d.data1()
+MemoryMapDBAdapterV3.java:423: || record.getLongValue(V3_SUB_LONG_DATA2_COL) != d.data2()) {
+MemoryMapDBAdapterV3.java:464: record.setIntValue(V3_SUB_INT_DATA1_COL, data1);
+MemoryMapDBAdapterV3.java:465: record.setLongValue(V3_SUB_LONG_DATA2_COL, data2);
+
+## 9. address-map key creation is Java-owned (NEED_CREATE -> Java table create + reload)
+AddressMapDB.java:229: private void reloadNativeSnapshot() {
+AddressMapDB.java:314: reloadNativeSnapshot();
+AddressMapDB.java:348: private long nativeGetKey(Address addr, boolean create) {
+AddressMapDB.java:353: if (result.status == NativeAddressMap.STATUS_NEED_CREATE) {
+AddressMapDB.java:354: getBaseAddressIndex(checked, normalize, INDEX_CREATE);
+AddressMapDB.java:355: reloadNativeSnapshot();
+AddressMapDB.java:365: if (result.status == NativeAddressMap.STATUS_NEED_CREATE) {
+AddressMapDB.java:367: reloadNativeSnapshot();
+AddressMapDB.java:526: reloadNativeSnapshot();
+AddressMapDB.java:1025: reloadNativeSnapshot();
+AddressMapDB.java:1060: reloadNativeSnapshot();
+AddressMapDB.java:1100: reloadNativeSnapshot();
+AddressMapDB.java:1311: reloadNativeSnapshot();
+
+## 10. the three shell methods and their call sites
+MemoryBlockDB.java:1004: pushNativeProjectionKeys(view, mgr, blockId, subs);
+MemoryBlockDB.java:1005: pushNativeFileBytesChains(view, mgr, blockId, subs);
+MemoryBlockDB.java:1006: pushNativeMappedSubs(view, mgr, blockId, subs);
+MemoryBlockDB.java:1036: private void pushNativeProjectionKeys(NativeMemoryView view, long mgr, int blockId,
+MemoryBlockDB.java:1115: private void pushNativeFileBytesChains(NativeMemoryView view, long mgr, int blockId,
+MemoryBlockDB.java:1168: private void pushNativeMappedSubs(NativeMemoryView view, long mgr, int blockId,
+
+## 11. native memory view record input shapes (Java side)
+NativeMemoryView.java:847: public record SubSpec(int kind, int chainId, long byteLen, long blockOffset,
+NativeMemoryView.java:900: public record FileBytesChain(int layer, int originalChainId, int layeredChainId,
+NativeMemoryView.java:918: public record MappedSub(int kind, int flags, int blockId, int subIndex, long subOffset,
+
+## 12. kernel chained exports (no shadow/layer API)
+ffi_chained.rs:60: pub extern "C" fn gn_chained_create(bm: u64, size: i32, out_id: *mut i32) -> i32 {
+ffi_chained.rs:94: pub extern "C" fn gn_chained_open(bm: u64, buffer_id: i32) -> i32 {
+ffi_chained.rs:115: pub extern "C" fn gn_chained_close(bm: u64, buffer_id: i32) -> i32 {
+ffi_chained.rs:142: pub extern "C" fn gn_chained_delete(bm: u64, buffer_id: i32) -> i32 {
+ffi_chained.rs:162: pub extern "C" fn gn_chained_length(bm: u64, buffer_id: i32, out_len: *mut i32) -> i32 {
+ffi_chained.rs:186: pub extern "C" fn gn_chained_get(
+ffi_chained.rs:226: pub extern "C" fn gn_chained_put(
+ffi_chained.rs:263: pub extern "C" fn gn_chained_get_byte(
+ffi_chained.rs:288: pub extern "C" fn gn_chained_put_byte(bm: u64, buffer_id: i32, offset: i32, value: u8) -> i32 {
+ffi_chained.rs:317: pub extern "C" fn gn_chained_get_into(
+ffi_chained.rs:351: pub extern "C" fn gn_chained_set_size(
+ffi_chained.rs:373: pub extern "C" fn gn_chained_split(bm: u64, buffer_id: i32, offset: i32, out_id: *mut i32) -> i32 {
+ffi_chained.rs:400: pub extern "C" fn gn_chained_append(bm: u64, buffer_id: i32, src_id: i32) -> i32 {
+ffi_chained.rs:421: pub extern "C" fn gn_chained_shape(bm: u64, buffer_id: i32, out: *mut i32) -> i32 {
+ffi_chained.rs:457: pub extern "C" fn gn_chained_tables(
+
+RESULT: no kernel data channel exists for FileBytes layer ids/sizes, mapped source+scheme, or address-map keys; C2h cannot self-derive without ABI/export change.
