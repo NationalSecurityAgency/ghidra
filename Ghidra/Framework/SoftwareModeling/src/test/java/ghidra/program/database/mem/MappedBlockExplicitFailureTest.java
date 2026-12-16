@@ -37,13 +37,16 @@ import ghidra.util.Lock;
 import ghidra.util.task.TaskMonitor;
 
 /**
- * T1 LS-1 U6 / A11 "now" step: mapped sub-blocks are refused on the product path.
+ * T1 LS-1 U6 / A11 "now" step, re-baselined by C5d: mapped sub-block <em>creation</em> is still
+ * refused on the product path, while mapped <em>reads and writes</em> are now served by the
+ * kernel when the native memory switch is on (the mapped side state is pushed and the source
+ * image attached on demand), and by the Java {@code SubMemoryBlock} walk when the switch is off.
  * <p>
- * The Java {@code SubMemoryBlock} mapping semantics stay in the source tree as the oracle, but a
- * product caller must get a deterministic exception instead of silently reading through them.
- * These tests check the exception type/message and the "no DB row written / no source byte
- * changed" side-effect guards with the native memory switch off and on (the switch must not
- * bring mapped semantics back).
+ * A mapped block that was assembled directly through the adapter (the oracle fixture shape)
+ * therefore serves both switches identically.  The explicit-failure coverage that remains is a
+ * mapped block whose source address no block covers: the kernel has no terminal extent and the
+ * read/write fails with the {@code gn_mem} -23 message — never a silent Java fallback.  The
+ * creation guards keep the "no DB row written" side-effect check.
  */
 public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 
@@ -55,6 +58,8 @@ public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 		"T1: mapped sub-block read is not served by the native memory runtime";
 	private static final String WRITE_DENIED =
 		"T1: mapped sub-block write is not served by the native memory runtime";
+	private static final String MISSING_SOURCE =
+		" (gn_mem code -13: mem: the kernel could not serve this read (manager closed, chain expired, or a chain read failed))";
 
 	private static String ambientSwitch;
 
@@ -143,41 +148,99 @@ public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * R3: a mapped sub-block assembled directly through the adapter (the oracle fixture shape)
-	 * cannot be read through the product {@code MemoryBlockDB} path, switch off or on.
+	 * R3 re-baselined by C5d: a mapped sub-block assembled directly through the adapter reads
+	 * through the Java baseline with the native switch off and through the kernel with the
+	 * switch on; both answer the source block's byte.
 	 */
 	@Test
-	public void testMappedReadFailsWithSwitchOffAndOn() throws Exception {
+	public void testMappedReadIsServedWithSwitchOffAndOn() throws Exception {
 		for (boolean nativeOn : new boolean[] { false, true }) {
 			openMemory(nativeOn);
 			MemoryBlockDB mapped = createMappedBlock("mapped.read." + nativeOn, addr(0x1000));
-			assertReadDenied(() -> mapped.getByte(0));
-			assertReadDenied(() -> mapped.getBytes(0, new byte[8], 0, 8));
-			// Address-based overloads must not route around the offset-based guards.
-			assertReadDenied(() -> mapped.getByte(addr(0x1000)));
-			assertReadDenied(() -> mapped.getBytes(addr(0x1000), new byte[8], 0, 8));
+			long readsBefore = MemoryBlockDB.getNativeServedReads();
+			assertEquals("switch " + (nativeOn ? "on" : "off") + ": mapped byte", (byte) 0x44,
+				mapped.getByte(0));
+			byte[] actual = new byte[8];
+			assertEquals(8, mapped.getBytes(0, actual, 0, 8));
+			assertArrayEquals(filled(8, (byte) 0x44), actual);
+			assertEquals((byte) 0x44, mapped.getByte(addr(0x1000)));
+			actual = new byte[8];
+			assertEquals(8, mapped.getBytes(addr(0x1000), actual, 0, 8));
+			assertArrayEquals(filled(8, (byte) 0x44), actual);
+			long served = MemoryBlockDB.getNativeServedReads() - readsBefore;
+			if (nativeOn) {
+				assertEquals("the mapped reads must be served by the kernel", 4, served);
+			}
+			else {
+				assertEquals("switch off keeps the Java mapped baseline", 0, served);
+			}
+			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 		}
 	}
 
 	/**
-	 * R4: mapped writes fail without reaching the source block, so the oracle's re-entrant write
-	 * semantics can never be invoked by a product caller.
+	 * R4 re-baselined by C5d: the mapped fixture writes through the Java baseline with the
+	 * switch off and through the kernel with the switch on; both land in the source block.
 	 */
 	@Test
-	public void testMappedWriteFailsWithoutChangingSource() throws Exception {
+	public void testMappedWriteIsServedWithSwitchOffAndOn() throws Exception {
 		for (boolean nativeOn : new boolean[] { false, true }) {
 			openMemory(nativeOn);
-			MemoryBlockDB source = (MemoryBlockDB) mem.createInitializedBlock("write.source",
-				addr(0x8000), 8, (byte) 0x33, TaskMonitor.DUMMY, false);
 			MemoryBlockDB mapped = createMappedBlock("mapped.write." + nativeOn, addr(0x1000));
-			byte[] before = new byte[8];
-			assertEquals(8, source.getBytes(0, before, 0, before.length));
-
-			assertWriteDenied(() -> mapped.putByte(addr(0x1000), (byte) 0x77));
-			assertWriteDenied(() -> mapped.putBytes(addr(0x1000), filled(8, (byte) 0x77), 0, 8));
-			assertArrayEquals("a denied mapped write must not touch the source block", before,
+			MemoryBlockDB source = mappedSource;
+			byte[] before = readFully(source, 8);
+			long writesBefore = MemoryBlockDB.getNativeServedWrites();
+			mapped.putByte(addr(0x1000), (byte) 0x77);
+			assertEquals("switch " + (nativeOn ? "on" : "off") + ": mapped byte", (byte) 0x77,
+				mapped.getByte(0));
+			mapped.putBytes(addr(0x1001), filled(2, (byte) 0x66), 0, 2);
+			byte[] expected = before.clone();
+			expected[0] = (byte) 0x77;
+			expected[1] = (byte) 0x66;
+			expected[2] = (byte) 0x66;
+			assertArrayEquals("the mapped write lands in the source block", expected,
 				readFully(source, 8));
+			long served = MemoryBlockDB.getNativeServedWrites() - writesBefore;
+			if (nativeOn) {
+				assertEquals("the mapped writes must be served by the kernel", 2, served);
+			}
+			else {
+				assertEquals("switch off keeps the Java mapped write baseline", 0, served);
+			}
+			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 		}
+	}
+
+	/**
+	 * C5d explicit failure: a mapped block whose source address no block covers has no terminal
+	 * extent for the kernel; the read and the write fail deterministically with the gn_mem -13
+	 * meaning, and neither counts as a served access.
+	 */
+	@Test
+	public void testMappedBlockWithMissingSourceFailsExplicitly() throws Exception {
+		openMemory(true);
+		MemoryBlockDB mapped = createMappedBlockToSource("mapped.missing", addr(0x1000),
+			addr(0x9100));
+		long readsBefore = MemoryBlockDB.getNativeServedReads();
+		long writesBefore = MemoryBlockDB.getNativeServedWrites();
+		try {
+			mapped.getByte(0);
+			fail("a mapped block whose source is not in the map must fail explicitly");
+		}
+		catch (MemoryAccessException e) {
+			assertEquals(READ_DENIED + MISSING_SOURCE, e.getMessage());
+		}
+		try {
+			mapped.putByte(addr(0x1000), (byte) 0x77);
+			fail("a mapped block whose source is not in the map must fail explicitly");
+		}
+		catch (MemoryAccessException e) {
+			assertEquals(WRITE_DENIED + MISSING_SOURCE, e.getMessage());
+		}
+		assertEquals("the failure must not be a served read", readsBefore,
+			MemoryBlockDB.getNativeServedReads());
+		assertEquals("the failure must not be a served write", writesBefore,
+			MemoryBlockDB.getNativeServedWrites());
 	}
 
 	/** A non-mapped block still writes through both paths; the guard must be mapped-only. */
@@ -217,14 +280,22 @@ public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 
 	/**
 	 * Builds a byte-mapped block through the adapter, i.e. the same on-disk shape the Java oracle
-	 * uses. The guard in {@link MemoryBlockDB} is what must reject the read/write, not the absence
-	 * of a mapped row.
+	 * uses, resolving into an initialized source block at 0x9000.
 	 */
 	private MemoryBlockDB mappedSource;
 	private MemoryBlockDB createMappedBlock(String name, Address start) throws Exception {
 		mappedSource = (MemoryBlockDB) mem.createInitializedBlock(name + ".source",
 			addr(0x9000), 8, (byte) 0x44, TaskMonitor.DUMMY, false);
-		long encoded = addrMap.getKey(mappedSource.getStart(), true);
+		return createMappedBlockToSource(name, start, mappedSource.getStart());
+	}
+
+	/**
+	 * Builds a byte-mapped block through the adapter whose mapped source starts at the given
+	 * address; the caller decides whether a block exists there.
+	 */
+	private MemoryBlockDB createMappedBlockToSource(String name, Address start,
+			Address sourceStart) throws Exception {
+		long encoded = addrMap.getKey(sourceStart, true);
 		List<SubMemoryBlock> subBlocks = Arrays.asList(new ByteMappedSubMemoryBlock(adapter,
 			adapter.createSubBlockRecord(0, 0, 8, MemoryMapDBAdapter.SUB_TYPE_BYTE_MAPPED, 0,
 				encoded)));
@@ -239,26 +310,6 @@ public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 		}
 		catch (UnsupportedOperationException e) {
 			assertEquals(UNSUPPORTED, e.getMessage());
-		}
-	}
-
-	private void assertReadDenied(ThrowingRunnable action) throws Exception {
-		try {
-			action.run();
-			fail("mapped block read must be rejected on the product path");
-		}
-		catch (MemoryAccessException e) {
-			assertEquals(READ_DENIED, e.getMessage());
-		}
-	}
-
-	private void assertWriteDenied(ThrowingRunnable action) throws Exception {
-		try {
-			action.run();
-			fail("mapped block write must be rejected on the product path");
-		}
-		catch (MemoryAccessException e) {
-			assertEquals(WRITE_DENIED, e.getMessage());
 		}
 	}
 

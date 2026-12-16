@@ -49,6 +49,16 @@ class ByteMappedSubMemoryBlock extends SubMemoryBlock {
 		return byteMappingScheme;
 	}
 
+	/** The source address the mapping starts at, for the native mapped record. */
+	Address getMappedAddress() {
+		return mappedAddress;
+	}
+
+	/** The persisted encoded mapping scheme (0 for 1:1), for the native mapped record. */
+	int getEncodedMappingScheme() {
+		return record.getIntValue(MemoryMapDBAdapter.SUB_INT_DATA1_COL);
+	}
+
 	@Override
 	public boolean isInitialized() {
 		return false;

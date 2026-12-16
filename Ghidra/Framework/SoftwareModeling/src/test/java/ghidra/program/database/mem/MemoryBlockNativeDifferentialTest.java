@@ -1004,8 +1004,9 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		/**
 		 * What the gate does with a read window, walked the way {@code canRouteToNative} walks the
 		 * sub-blocks: from the span that holds the window's first byte forward, stopping at the
-		 * first span it refuses. The order matters: a window that reaches an uninitialized or
-		 * mapped span is refused for that reason, not for a file-bytes gap further on.
+		 * first span it refuses. The order matters: a window that reaches an uninitialized span is
+		 * refused for that reason, not for a file-bytes gap further on. C5d serves mapped spans
+		 * through the kernel, so they no longer refuse a window.
 		 * @param from first block offset of the read window
 		 * @param to end of the read window
 		 * @return {@link #ROUTING_SERVED}, {@link #ROUTING_NOT_A_BUFFER} or
@@ -1042,8 +1043,9 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		}
 
 		private static boolean isInitializedKernelSpan(Span span) {
-			return span.kind != KIND_UNINITIALIZED && span.kind != KIND_BYTE_MAPPED &&
-				span.kind != KIND_BIT_MAPPED;
+			// C5d: mapped spans are kernel-routable once their source images are attached, so
+			// only an uninitialized span keeps a window on the Java side.
+			return span.kind != KIND_UNINITIALIZED;
 		}
 
 		String describe() {

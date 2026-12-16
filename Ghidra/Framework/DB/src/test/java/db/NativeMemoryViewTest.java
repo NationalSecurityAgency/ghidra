@@ -111,14 +111,13 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	 * native/ghidra-native/src/db/ffi_mem.rs}.
 	 */
 	/**
-	 * The kernel reports ABI 0x0001_0005 since the C2e cross-block write append; the
-	 * client's exact minor comparison must accept it or every native-memory test is
-	 * silently skipped.
+	 * The kernel reports ABI 0x0001_0006 since the C5d mapped sink append; the client's exact
+	 * minor comparison must accept it or every native-memory test is silently skipped.
 	 */
 	@Test
-	public void testTryLoadAcceptsAbiMinorFive() {
+	public void testTryLoadAcceptsAbiMinorSix() {
 		assertNotNull(view);
-		assertEquals(0x0001_0005, view.abiVersion());
+		assertEquals(0x0001_0006, view.abiVersion());
 	}
 
 	@Test

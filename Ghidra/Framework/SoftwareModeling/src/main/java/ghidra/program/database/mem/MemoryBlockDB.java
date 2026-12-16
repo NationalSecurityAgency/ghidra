@@ -510,25 +510,39 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * T1 LS-1 U6 (A11): mapped sub-blocks are not a product read capability. Keep the fixed
-	 * message so shell-side failure is observable and independent of the native switches.
+	 * T1 LS-1 C5d: mapped sub-blocks are served by the native resolver when the switch is on
+	 * and the native side state exists.  When that side state is missing the failure is
+	 * explicit and names the mapped code (-20, unsupported); it never falls back to the Java
+	 * path.  The switch-off state keeps the historical Java path, so this guard is a no-op
+	 * there (and in the test-tree oracle mode, where Java is the intended reader).
 	 */
 	private void rejectMappedRead() throws MemoryAccessException {
-		if (isMapped() && !MemoryMapDB.isMappedOracleForTests()) {
-			throw new MemoryAccessException(
-				"T1: mapped sub-block read is not served by the native memory runtime");
-		}
+		rejectMappedSideState("read");
 	}
 
 	/**
-	 * T1 LS-1 U6 (A11): reject mapped writes before checkMemoryWrite recurses into the Java
-	 * mapping oracle or any sub-block write can mutate the source block.
+	 * T1 LS-1 C5d: mapped writes are served by the kernel once the side state exists; a
+	 * missing side state is an explicit failure (same rule as {@link #rejectMappedRead()}).
 	 */
 	private void rejectMappedWrite() throws MemoryAccessException {
-		if (isMapped() && !MemoryMapDB.isMappedOracleForTests()) {
-			throw new MemoryAccessException(
-				"T1: mapped sub-block write is not served by the native memory runtime");
+		rejectMappedSideState("write");
+	}
+
+	private void rejectMappedSideState(String op) throws MemoryAccessException {
+		if (!isMapped() || !memMap.isNativeMemSwitchOn()
+			|| MemoryMapDB.isMappedOracleForTests()) {
+			return;
 		}
+		if (nativeUnusable || memMap.getNativeBufferMgrHandle() == 0
+			|| getNativeView() == null) {
+			throw mappedFailure(op, NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+		}
+	}
+
+	private static MemoryAccessException mappedFailure(String op, int code) {
+		return new MemoryAccessException("T1: mapped sub-block " + op
+			+ " is not served by the native memory runtime (gn_mem code " + code + ": "
+			+ NativeMemoryView.describe(code) + ")");
 	}
 
 	@Override
@@ -632,9 +646,11 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	/**
 	 * Returns whether the native resolver may serve reads of this block: the switch is on, the
-	 * kernel is loaded, a native buffer manager exists, the block is a plain initialized block,
-	 * and this block has not already been given up on.  A block whose first sub-block is
-	 * uninitialized or mapped never qualifies, because the Java path owns those semantics.
+	 * kernel is loaded, a native buffer manager exists, the block is initialized or mapped, and
+	 * this block has not already been given up on.  A block whose first sub-block is
+	 * uninitialized never qualifies, because the Java path owns that semantic.  A mapped block
+	 * qualifies since C5d: the kernel serves its mapped spans through the registered mapped
+	 * records (see {@link #pushNativeMappedSubs}).
 	 * 
 	 * @return true if reads of this block may be attempted through the native resolver
 	 */
@@ -645,17 +661,22 @@ public class MemoryBlockDB implements MemoryBlock {
 		if (memMap.getNativeBufferMgrHandle() == 0) {
 			return false;
 		}
-		if (!isInitialized() || isMapped()) {
+		if (!isInitialized() && !isMapped()) {
+			return false;
+		}
+		if (isMapped() && MemoryMapDB.isMappedOracleForTests()) {
+			// Test-tree oracle mode: mapped spans read through the Java walk only (the
+			// cross-block walk in MemoryMapDB.getBytes makes the same choice).
 			return false;
 		}
 		return getNativeView() != null;
 	}
 
 	/**
-	 * Returns whether a range may be served by the kernel.  A span that is uninitialized or
-	 * mapped forces the Java path: the kernel answers an uninitialized span with zeros, which is
-	 * not what the Java path reports, and a mapped span reads through this memory map instead of
-	 * through a buffer.
+	 * Returns whether a range may be served by the kernel.  An uninitialized span forces the
+	 * Java path: the kernel answers an uninitialized span with zeros, which is not what the
+	 * Java path reports.  A mapped span is served by the kernel since C5d through its
+	 * registered mapped records.
 	 * <p>
 	 * A file-bytes span is served from the unmodified chain of the file it was cut from, which
 	 * only answers for the bytes that were never overwritten: as soon as any byte of any storage
@@ -680,7 +701,7 @@ public class MemoryBlockDB implements MemoryBlock {
 			if (subBlock.getStartingOffset() >= end) {
 				break;
 			}
-			if (subBlock.isMapped() || !subBlock.isInitialized()) {
+			if (!subBlock.isMapped() && !subBlock.isInitialized()) {
 				return false;
 			}
 			if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
@@ -728,14 +749,21 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * @param len requested length
 	 * @return the number of bytes the kernel wrote, or -1 if the caller must read from Java
 	 */
-	private int readNative(long offset, byte[] b, int off, int len) {
+	private int readNative(long offset, byte[] b, int off, int len)
+			throws MemoryAccessException {
 		long mgr = memMap.getNativeBufferMgrHandle();
 		int blockId = (int) id;
 		NativeMemoryView view = getNativeView();
 		if (!pushNativeImage(view, mgr, blockId)) {
 			nativeFaultCode = view.lastErrorCode();
+			if (isMapped()) {
+				throw mappedFailure("read", nativeFaultCode);
+			}
 			latchNativeUnusable();
 			return -1;
+		}
+		if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+			throw mappedFailure("read", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 		}
 		int count = view.getInto(mgr, blockId, offset, b, off, len);
 		switch (nativeOutcome(count, len)) {
@@ -746,10 +774,18 @@ public class MemoryBlockDB implements MemoryBlock {
 			case NATIVE_OUTCOME_GAP:
 				// expected gap, not a fault: the kernel answered that the request lies outside what
 				// the image can serve, writing nothing; the Java path answers it and this read is
-				// not counted as a fallback
+				// not counted as a fallback.  For a mapped block the gap means the mapped side
+				// state is missing (-12 on a registered mapped block never appears): an explicit
+				// failure, never a silent Java re-read (C5d).
+				if (isMapped()) {
+					throw mappedFailure("read", count);
+				}
 				return -1;
 			default:
 				nativeFaultCode = count;
+				if (isMapped()) {
+					throw mappedFailure("read", count);
+				}
 				latchNativeUnusable();
 				return -1;
 		}
@@ -818,14 +854,23 @@ public class MemoryBlockDB implements MemoryBlock {
 		if (view == null || mgr == 0 || nativeUnusable) {
 			// switch on but the kernel was never made usable: an explicit failure, never
 			// a Java rewrite (C2e deleted the switch-on fallback)
+			if (isMapped()) {
+				throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+			}
 			throw new IllegalStateException(
 				"native single-block write unavailable for block " + blockId);
 		}
 		if (!pushNativeImage(view, mgr, blockId)) {
 			nativeFaultCode = view.lastErrorCode();
+			if (isMapped()) {
+				throw mappedFailure("write", nativeFaultCode);
+			}
 			latchNativeUnusable();
 			throw new IllegalStateException(
 				"native write image unavailable for block " + blockId);
+		}
+		if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+			throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 		}
 		int count = view.putInto(mgr, blockId, offset, b, off, len);
 		if (count == len) {
@@ -836,16 +881,26 @@ public class MemoryBlockDB implements MemoryBlock {
 		}
 		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
 			// -12: the whole window was refused before anything was stored.  Keep the
-			// oracle's message for the uninitialized case the kernel names; every other
-			// defined refusal (mapped / unrouted / FileBytes without a record) is an
-			// explicit failure in the same not-served wording the shell uses elsewhere.
+			// oracle's message for the uninitialized case the kernel names; a mapped block
+			// here means the mapped side state is missing (an explicit mapped failure with
+			// the code's meaning), and every other defined refusal (unrouted / FileBytes
+			// without a record) is an explicit not-served failure naming the code.
 			if (touchesUninitialized(offset, len)) {
 				throw new MemoryAccessException("Attempted to write to an uninitialized block");
 			}
+			if (isMapped()) {
+				throw mappedFailure("write", count);
+			}
 			throw new MemoryAccessException(
-				"T1: mapped sub-block write is not served by the native memory runtime");
+				"native single-block write is not served at block " + blockId
+					+ " (gn_mem code " + count + ": " + NativeMemoryView.describe(count) + ")");
 		}
 		nativeFaultCode = count;
+		if (isMapped()) {
+			// C5d: a mapped write the kernel refuses (cycle, bad scheme, missing source, ...) is
+			// an explicit mapped failure naming the code, never a silent Java write.
+			throw mappedFailure("write", count);
+		}
 		latchNativeUnusable();
 		throw new IllegalStateException(
 			"native write failed with status " + count + " for block " + blockId);
@@ -948,6 +1003,7 @@ public class MemoryBlockDB implements MemoryBlock {
 				nativeImageStale = false;
 				pushNativeProjectionKeys(view, mgr, blockId, subs);
 				pushNativeFileBytesChains(view, mgr, blockId, subs);
+				pushNativeMappedSubs(view, mgr, blockId, subs);
 			}
 			else {
 				nativeImageAttached = false;
@@ -1098,6 +1154,44 @@ public class MemoryBlockDB implements MemoryBlock {
 		catch (RuntimeException e) {
 			// best-effort (see above): the Java path still answers for this block
 		}
+	}
+
+	/**
+	 * Re-pushes this block's mapped sub-block records after an image attach or reload (C5d).
+	 * The kernel drops the records with the image, so they must follow every successful push.
+	 * Only a mapped block has records: the kernel's empty array clears the records of the
+	 * whole handle, so a non-mapped block must not call it.
+	 * <p>
+	 * Must be called while holding the lock of this block, immediately after a successful image
+	 * push.
+	 */
+	private void pushNativeMappedSubs(NativeMemoryView view, long mgr, int blockId,
+			NativeMemoryView.SubSpec[] subs) {
+		if (!isMapped()) {
+			return;
+		}
+		List<NativeMemoryView.MappedSub> mapped = new ArrayList<>();
+		for (int index = 0; index < subBlocks.size(); index++) {
+			SubMemoryBlock subBlock = subBlocks.get(index);
+			if (subBlock instanceof ByteMappedSubMemoryBlock byteMapped) {
+				Address source = byteMapped.getMappedAddress();
+				mapped.add(new NativeMemoryView.MappedSub(NativeMemoryView.MAPPED_KIND_BYTE_MAPPED,
+					0, blockId, index, subBlock.getStartingOffset(), subBlock.getLength(),
+					source.getOffset(), source.getAddressSpace().getSpaceID(),
+					byteMapped.getEncodedMappingScheme(), 0L));
+			}
+			else if (subBlock instanceof BitMappedSubMemoryBlock bitMapped) {
+				Address source = bitMapped.getMappedAddress();
+				mapped.add(new NativeMemoryView.MappedSub(NativeMemoryView.MAPPED_KIND_BIT_MAPPED,
+					0, blockId, index, subBlock.getStartingOffset(), subBlock.getLength(),
+					source.getOffset(), source.getAddressSpace().getSpaceID(), 0,
+					subBlock.getLength()));
+			}
+		}
+		if (mapped.isEmpty()) {
+			return;
+		}
+		view.setMappedSubs(mgr, mapped.toArray(new NativeMemoryView.MappedSub[0]));
 	}
 
 	/**

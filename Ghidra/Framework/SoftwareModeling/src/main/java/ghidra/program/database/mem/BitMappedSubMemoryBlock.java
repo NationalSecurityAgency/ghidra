@@ -72,6 +72,11 @@ class BitMappedSubMemoryBlock extends SubMemoryBlock {
 		return new AddressRangeImpl(mappedAddress, endMappedAddress);
 	}
 
+	/** The source address the mapping starts at, for the native mapped record. */
+	Address getMappedAddress() {
+		return mappedAddress;
+	}
+
 	@Override
 	public int getBytes(long offsetInMemBlock, byte[] b, int off, int len)
 			throws MemoryAccessException, IOException {

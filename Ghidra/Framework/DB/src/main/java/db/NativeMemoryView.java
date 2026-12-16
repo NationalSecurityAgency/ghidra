@@ -100,11 +100,13 @@ public final class NativeMemoryView {
 	 * commit exports and gn_code_event_detail; DA182). Minor 4 added the wire-only
 	 * FileBytes-live sub kind 6 (C2d: written layers served from the layered chain). Minor 5
 	 * appended the cross-block write export (C2e: gn_mem_put_bytes_at with GN_CROSS_WRITE_*
-	 * statuses, reusing GnCrossReadResult).
+	 * statuses, reusing GnCrossReadResult). Minor 6 appended the mapped sub-block ABI (C5a-C5c:
+	 * GnMemMappedSub, gn_mem_mapped_* exports, gn_mem_sub_block_plan_mapped, negative codes
+	 * -20..-23; DA187 M-DEC-2).
 	 * The version stays compared exactly, so a stale DLL is refused at load instead of
 	 * decoding a shifted entry.
 	 */
-	private static final int EXPECTED_MINOR = 5;
+	private static final int EXPECTED_MINOR = 6;
 	private static final int MAX_TEXT_BYTES = 4096;
 
 	/** Success. */
@@ -135,6 +137,18 @@ public final class NativeMemoryView {
 	public static final int GN_MEM_BAD_ROW = -14;
 	/** Reserved for a future sub-block key rule. */
 	public static final int GN_MEM_BAD_SUB_KEY = -15;
+	/**
+	 * The mapped surface cannot serve this request: the block is not registered in the
+	 * mapped image, or the map lands past the source extent with nothing left to copy
+	 * (C5a, DA187 M-DEC-5; the old path's "not served" stays {@link #GN_MEM_NOT_IN_BLOCK}).
+	 */
+	public static final int GN_MEM_MAPPED_UNSUPPORTED = -20;
+	/** A mapped chain re-enters a block already on the resolution stack (M-DEC-7). */
+	public static final int GN_MEM_MAPPED_CYCLE = -21;
+	/** A mapping scheme (or sub-block kind) is illegal, or not 1:1 where 1:1 is required. */
+	public static final int GN_MEM_MAPPED_BAD_SCHEME = -22;
+	/** A mapped address leaves the mapped view or the source extent (addNoWrap overflow). */
+	public static final int GN_MEM_MAPPED_OVERFLOW = -23;
 
 	/**
 	 * Sub-block kind for a span the shell could name no chain window for (for
@@ -386,6 +400,26 @@ public final class NativeMemoryView {
 	static final int FILE_BYTES_CHAIN_LAYERED_CHAIN_ID_OFFSET = 8;
 	static final int FILE_BYTES_CHAIN_LAYER_SIZE_OFFSET = 16;
 
+	/** {@code GnMemMappedSub} (header :2619-2631): 64 bytes, 8-byte aligned. */
+	static final int MAPPED_SUB_BYTES = 64;
+	static final int MAPPED_SUB_ALIGN = 8;
+	static final int MAPPED_SUB_KIND_OFFSET = 0;
+	static final int MAPPED_SUB_FLAGS_OFFSET = 4;
+	static final int MAPPED_SUB_BLOCK_ID_OFFSET = 8;
+	static final int MAPPED_SUB_SUB_INDEX_OFFSET = 12;
+	static final int MAPPED_SUB_SUB_OFFSET_OFFSET = 16;
+	static final int MAPPED_SUB_SUB_LENGTH_OFFSET = 24;
+	static final int MAPPED_SUB_SOURCE_BASE_OFFSET = 32;
+	static final int MAPPED_SUB_SOURCE_SPACE_ID_OFFSET = 40;
+	static final int MAPPED_SUB_MAPPING_SCHEME_OFFSET = 44;
+	static final int MAPPED_SUB_LENGTH_BITS_OFFSET = 48;
+	static final int MAPPED_SUB_RESERVED_OFFSET = 56;
+	/** {@code GnMemMappedSub.kind}: {@code 0 = BitMapped}, {@code 1 = ByteMapped}. */
+	public static final int MAPPED_KIND_BIT_MAPPED = 0;
+	public static final int MAPPED_KIND_BYTE_MAPPED = 1;
+	/** {@code GN_MEM_MAPPED_FLAG_LENGTH_BITS}: {@code sub_length} counts bits. */
+	public static final int MAPPED_FLAG_LENGTH_BITS = 1;
+
 	/** First allocation of a scratch destination plane, in bytes. */
 	private static final int SCRATCH_BYTES = 256;
 
@@ -523,6 +557,12 @@ public final class NativeMemoryView {
 	private final MethodHandle memRebuildFromTables;
 	private final MethodHandle memSetFileBytesChains;
 	private final MethodHandle memHasFileBytesChains;
+	private final MethodHandle memMappedSchemeEncode;
+	private final MethodHandle memMappedRegister;
+	private final MethodHandle memMappedResolve;
+	private final MethodHandle memMappedUnmap;
+	private final MethodHandle memMappedGet;
+	private final MethodHandle memMappedPut;
 
 	private final MethodHandle eventCountH;
 	private final MethodHandle eventPoll;
@@ -648,6 +688,30 @@ public final class NativeMemoryView {
 			"gn_mem_has_file_bytes_chains",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT));
+
+		/* C5 mapped sub-block records (header :2587-2697). */
+		this.memMappedSchemeEncode = NativeDll.bind(symbols, "gn_mem_mapped_scheme_encode",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.memMappedRegister = NativeDll.bind(symbols, "gn_mem_mapped_register",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+		this.memMappedResolve = NativeDll.bind(symbols, "gn_mem_mapped_resolve",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
+				ValueLayout.ADDRESS));
+		this.memMappedUnmap = NativeDll.bind(symbols, "gn_mem_mapped_unmap",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS));
+		this.memMappedGet = NativeDll.bind(symbols, "gn_mem_mapped_get",
+			FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_LONG));
+		this.memMappedPut = NativeDll.bind(symbols, "gn_mem_mapped_put",
+			FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_LONG));
 
 		/* U7 event queue: header :1961-1982; uint8_t maps to JAVA_BYTE. */
 		this.eventCountH = NativeDll.bind(symbols, "gn_event_count",
@@ -838,6 +902,25 @@ public final class NativeMemoryView {
 	}
 
 	/**
+	 * One mapped sub-block record as it crosses the ABI ({@code GnMemMappedSub},
+	 * header :2619-2631): 64 bytes, 8-byte aligned.
+	 * @param kind {@link #MAPPED_KIND_BIT_MAPPED} or {@link #MAPPED_KIND_BYTE_MAPPED}
+	 * @param flags {@link #MAPPED_FLAG_LENGTH_BITS} or 0
+	 * @param blockId Java memory-block id owning the mapped sub-block
+	 * @param subIndex index of the sub-block in the owning block's sub-block list
+	 * @param subOffset block-relative offset of the mapped sub-block
+	 * @param subLength mapped view length in bytes
+	 * @param sourceBase source address offset the sub-block maps from
+	 * @param sourceSpaceId source address-space id
+	 * @param mappingScheme persisted byte-mapping scheme, 0 for a bit-mapped sub-block
+	 * @param lengthBits bit-mapped view length in bits, 0 for a byte-mapped sub-block
+	 */
+	public record MappedSub(int kind, int flags, int blockId, int subIndex, long subOffset,
+			long subLength, long sourceBase, int sourceSpaceId, int mappingScheme,
+			long lengthBits) {
+	}
+
+	/**
 	 * Push the image of {@code blockId}, replacing any image already attached for it.
 	 * @param manager native manager handle ({@code BufferMgr.getNativeHandle()})
 	 * @param blockId Java memory-block id
@@ -997,6 +1080,78 @@ public final class NativeMemoryView {
 		}
 		catch (Throwable t) {
 			throw new IllegalStateException("gn_mem_has_file_bytes_chains: " + t, t);
+		}
+	}
+
+	/* ==================== C5 mapped sub-block records ==================== */
+
+	/**
+	 * Records the mapped sub-blocks of the attached block (C5). The kernel resolves reads
+	 * and writes of a mapped span through these records: a mapped span without a covering
+	 * record is refused with {@code -12} (unserved), a re-entering chain with {@code -21},
+	 * an illegal scheme or kind with {@code -22}, and an address leaving the source extent
+	 * with {@code -23}.
+	 * <p>
+	 * The records are mirror state: every attach, reload and detach of the block drops
+	 * them, so the shell must push them again after every successful image push. The
+	 * kernel validates the whole array and answers {@code -2} for a violation, leaving the
+	 * previously accepted records in place. An empty array clears the whole handle's
+	 * records, not one block's, so the shell must not call this with no sub-blocks.
+	 * @param manager native manager handle
+	 * @param subs the mapped sub-block records, all belonging to attached blocks
+	 * @return true when the kernel accepted the records; on false see {@link #lastError()}
+	 */
+	public boolean setMappedSubs(long manager, MappedSub[] subs) {
+		if (subs == null) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return false;
+		}
+		for (MappedSub sub : subs) {
+			if (sub == null) {
+				failLocally(GN_MEM_ILLEGAL_ARG);
+				return false;
+			}
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			int count = subs.length;
+			MemorySegment array = count == 0 ? MemorySegment.NULL
+					: arena.allocate((long) count * MAPPED_SUB_BYTES, MAPPED_SUB_ALIGN);
+			for (int i = 0; i < count; i++) {
+				MappedSub sub = subs[i];
+				long at = (long) i * MAPPED_SUB_BYTES;
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + MAPPED_SUB_KIND_OFFSET,
+					sub.kind());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + MAPPED_SUB_FLAGS_OFFSET,
+					sub.flags());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + MAPPED_SUB_BLOCK_ID_OFFSET,
+					sub.blockId());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED, at + MAPPED_SUB_SUB_INDEX_OFFSET,
+					sub.subIndex());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + MAPPED_SUB_SUB_OFFSET_OFFSET,
+					sub.subOffset());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + MAPPED_SUB_SUB_LENGTH_OFFSET,
+					sub.subLength());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + MAPPED_SUB_SOURCE_BASE_OFFSET,
+					sub.sourceBase());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED,
+					at + MAPPED_SUB_SOURCE_SPACE_ID_OFFSET, sub.sourceSpaceId());
+				array.set(ValueLayout.JAVA_INT_UNALIGNED,
+					at + MAPPED_SUB_MAPPING_SCHEME_OFFSET, sub.mappingScheme());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED,
+					at + MAPPED_SUB_LENGTH_BITS_OFFSET, sub.lengthBits());
+				array.set(ValueLayout.JAVA_LONG_UNALIGNED, at + MAPPED_SUB_RESERVED_OFFSET,
+					0L);
+			}
+			int status = (int) memMappedRegister.invokeExact(manager, array, count);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return false;
+			}
+			succeed();
+			return true;
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_mapped_register: " + t, t);
 		}
 	}
 
@@ -2462,6 +2617,14 @@ public final class NativeMemoryView {
 				return "malformed memory row body, kind, or length";
 			case GN_MEM_BAD_SUB_KEY:
 				return "invalid sub-block key";
+			case GN_MEM_MAPPED_UNSUPPORTED:
+				return "mapped sub-block is not served by this image";
+			case GN_MEM_MAPPED_CYCLE:
+				return "mapped sub-block chain re-enters a block on the resolution stack";
+			case GN_MEM_MAPPED_BAD_SCHEME:
+				return "illegal mapped sub-block scheme or kind";
+			case GN_MEM_MAPPED_OVERFLOW:
+				return "mapped address leaves the mapped view or its source extent";
 			case GN_E_NO_SUCH_ELEMENT:
 				return "no such element";
 			case GN_MEM_INTERNAL:

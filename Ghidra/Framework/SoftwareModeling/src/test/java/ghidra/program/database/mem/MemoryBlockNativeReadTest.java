@@ -590,13 +590,13 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * C2c (DA187 D-5): a window that runs from an initialized block into a mapped block is
-	 * split by the kernel at the mapped block's first byte (NOT_SERVED); the shell reports the
-	 * mapped run as an explicit failure instead of resuming a second Java walk, until C5 serves
-	 * mapped natively. The kernel probe still reports the prefix count and the stop address.
+	 * C5d: a window that runs from an initialized block into a mapped block is served in one
+	 * kernel read; the mapped span resolves through the registered mapped records (1:1 byte
+	 * mapping) and the probe reports the whole window served. Until C5 this was the C2c
+	 * explicit-failure case (NOT_SERVED at the mapped block's first byte).
 	 */
 	@Test
-	public void testNotServedFailsExplicitlyInsteadOfResumingJava() throws Exception {
+	public void testMappedRunIsServedByKernel() throws Exception {
 		mem = openMemory(true);
 		createBufferBlock("first", addr(0x3000), 8, (byte) 0x11);
 		createBufferBlock("mapped.source", addr(0x4000), 8, (byte) 0x33);
@@ -610,36 +610,30 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 			MemoryMapDB.setMappedOracleForTests(false);
 		}
 
+		byte[] expected = new byte[16];
+		System.arraycopy(filled(8, (byte) 0x11), 0, expected, 0, 8);
+		System.arraycopy(filled(8, (byte) 0x33), 0, expected, 8, 8);
+
 		try {
-			// the shell read: the kernel serves the prefix, stops at the mapped block and
-			// the shell fails explicitly instead of re-running the walk in Java.  It also
-			// attaches the images the raw probe below needs.
+			// the shell read: one kernel read serves the initialized prefix and the mapped run
 			long before = MemoryMapDB.getNativeCrossReads();
 			byte[] actual = new byte[16];
 			Arrays.fill(actual, (byte) 0xCC);
-			try {
-				mem.getBytes(addr(0x3000), actual, 0, actual.length);
-				fail("a mapped run must be an explicit failure, not a second Java walk");
-			}
-			catch (MemoryAccessException e) {
-				assertEquals(
-					"T1: mapped sub-block read is not served by the native memory runtime",
-					e.getMessage());
-			}
-			assertEquals("exactly one kernel read is counted (no Java resume)", before + 1,
+			assertEquals("the whole window must be served by the kernel", 16,
+				mem.getBytes(addr(0x3000), actual, 0, actual.length));
+			assertArrayEquals("the mapped span must read through to its source", expected,
+				actual);
+			assertEquals("exactly one kernel read is counted", before + 1,
 				MemoryMapDB.getNativeCrossReads());
 
-			// the same window seen by the kernel alone: it serves the prefix and stops at the
-			// mapped block, reporting where the walk stopped
+			// the same window seen by the kernel alone (the shell read attached the images)
 			byte[] probe = new byte[16];
 			NativeMemoryView.CrossReadResult result = view.getBytesAt(mgr,
 				addr(0x3000).getAddressSpace().getSpaceID(), 0x3000, probe, 0, probe.length);
 			assertNotNull("the kernel must answer the loop outcome", result);
-			assertEquals(NativeMemoryView.GN_CROSS_READ_NOT_SERVED, result.status());
-			assertEquals("only the initialized prefix is served by the kernel", 8,
-				result.count());
-			assertEquals("the mapped run is handed back at its own start", 0x3008L,
-				result.endAddr());
+			assertEquals(NativeMemoryView.GN_CROSS_READ_OK, result.status());
+			assertEquals(16, result.count());
+			assertArrayEquals(expected, probe);
 			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 		}
 		finally {

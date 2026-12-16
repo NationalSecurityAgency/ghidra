@@ -98,10 +98,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private volatile boolean nativeStructureUnusable;
 
 	/**
-	 * T1 LS-1 U6 (A11): the product runtime rejects mapped sub-blocks explicitly (see
-	 * {@link #rejectMappedSubBlocks()}). The Java mapped oracle stays in the test tree; oracle
-	 * tests flip this test-only flag so they can still construct and exercise mapped blocks.
-	 * Product callers never set it, so the product default is always "reject".
+	 * T1 LS-1 C5d: the product-wide mapped refusal was removed from the creation and clone
+	 * paths; mapped sub-blocks are served by the kernel now. This test-only flag stays: oracle
+	 * tests flip it to read mapped spans through the Java walk, and the adapter's test-bit
+	 * backstop ({@code MemoryMapDBAdapterV3.createBlock/createMappedBlock}) still refuses
+	 * mapped creation while the flag is off. Product callers never set it, so the default is
+	 * always false.
 	 */
 	private static volatile boolean mappedOracleForTests = false;
 
@@ -149,13 +151,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				"T1: native structure runtime is unavailable and no Java oracle is installed");
 		}
 		return oracle;
-	}
-
-	private static void rejectMappedSubBlocks() {
-		if (!mappedOracleForTests) {
-			throw new UnsupportedOperationException(
-				"T1: mapped sub-blocks are not supported in the product runtime (A11/U6)");
-		}
 	}
 
 	private final DBHandle dbHandle;
@@ -1411,9 +1406,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			long length, boolean overlay) throws MemoryConflictException, AddressOverflowException,
 			LockException, IllegalArgumentException {
 
-		// T1 LS-1 U6 (A11): reject before any DB write. The Java mapping body below is only
-		// reachable from oracle tests (mappedOracleForTests), never from the product path.
-		rejectMappedSubBlocks();
 		try (Closeable c = lock.write()) {
 			checkBlockSize(length, false);
 			program.checkExclusiveAccess();
@@ -1444,9 +1436,9 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			long length, ByteMappingScheme byteMappingScheme, boolean overlay)
 			throws MemoryConflictException, AddressOverflowException, LockException {
 
-		// T1 LS-1 U6 (A11): reject before any DB write. The Java mapping body below is only
-		// reachable from oracle tests (mappedOracleForTests), never from the product path.
-		rejectMappedSubBlocks();
+		// T1 LS-1 C5d: the shell no longer refuses mapped creation here; the adapter-level
+		// test-bit backstop (mappedOracleForTests) is the remaining guard. Creation timing and
+		// the fit checks below are unchanged.
 		int mappingScheme = 0; // use for 1:1 mapping
 		if (byteMappingScheme == null) {
 			byteMappingScheme = new ByteMappingScheme(mappingScheme); // 1:1 mapping
@@ -1501,10 +1493,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			program.checkExclusiveAccess();
 			checkRange(start, length);
 			try {
-				// T1 LS-1 U6 (A11): cloning a mapped block would re-enter the Java mapped oracle.
-				if (block.isMapped()) {
-					rejectMappedSubBlocks();
-				}
 				Address mappedAddr = null;
 				int mappingScheme = 0;
 				if (block.isMapped()) {
@@ -2013,11 +2001,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				throw new MemoryAccessException(
 					"Attempted to read from uninitialized block");
 			case NativeMemoryView.GN_CROSS_READ_NOT_SERVED:
-				// DA187 D-5: a mapped / unrouted span is an explicit failure until C5 serves
-				// it in the kernel; there is no second Java walk of the remainder.
+				// C5d: a registered mapped span is served by the kernel, so -12 here means a
+				// span with no registration or no owner; explicit failure, never a silent
+				// second Java walk of the remainder (DA187 D-5).
 				nativeCrossReads.incrementAndGet();
 				throw new MemoryAccessException(
-					"T1: mapped sub-block read is not served by the native memory runtime");
+					"native cross-block read is not served at " + addr.toString(true)
+						+ " (the span has no registered mapped state or no owner)");
 			default:
 				latchNativeCrossReadUnusable();
 				throw new IllegalStateException(
@@ -2090,6 +2080,43 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 			if (!block.ensureNativeImage()) {
 				return false;
+			}
+			if (block.isMapped() && !ensureMappedSourceImages(block)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Attaches the kernel image of every block this block's mapped sub-blocks resolve into,
+	 * recursively (C5d): the kernel stages a mapped copy through the source block's image, so
+	 * a source outside the request window still needs an image. Each block is visited once, so
+	 * a mapped cycle terminates here and is reported by the kernel (-21).
+	 * @param block the block whose mapped sources to attach
+	 * @return true when every mapped source image is attached
+	 */
+	boolean ensureMappedSourceImages(MemoryBlockDB block) {
+		return ensureMappedSourceImages(block, new HashSet<>());
+	}
+
+	private boolean ensureMappedSourceImages(MemoryBlockDB block, Set<Long> visited) {
+		if (!block.isMapped() || !visited.add(block.getID())) {
+			return true;
+		}
+		for (MemoryBlockSourceInfo info : block.getSourceInfos()) {
+			Optional<AddressRange> mappedRange = info.getMappedRange();
+			if (mappedRange.isEmpty()) {
+				continue;
+			}
+			AddressRange range = mappedRange.get();
+			for (MemoryBlockDB source : getBlocks(range.getMinAddress(), range.getMaxAddress())) {
+				if (!source.ensureNativeImage()) {
+					return false;
+				}
+				if (!ensureMappedSourceImages(source, visited)) {
+					return false;
+				}
 			}
 		}
 		return true;
@@ -2416,12 +2443,14 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 					throw new MemoryAccessException(
 						"Attempted to write to an uninitialized block");
 				case NativeMemoryView.GN_CROSS_WRITE_NOT_SERVED:
-					// DA187 D-5: a mapped / unrouted span is an explicit failure until C5
-					// serves it in the kernel; there is no second Java walk.
+					// C5d: a registered mapped span is served by the kernel, so -12 here
+					// means a span with no registration or no owner; explicit failure,
+					// never a second Java walk.
 					nativeCrossWrites.incrementAndGet();
 					dispatchNativeEvents();
 					throw new MemoryAccessException(
-						"T1: mapped sub-block write is not served by the native memory runtime");
+						"native cross-block write is not served at " + address.toString(true)
+							+ " (the span has no registered mapped state or no owner)");
 				default:
 					latchNativeCrossWriteUnusable();
 					dispatchNativeEvents();
@@ -2482,13 +2511,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	/**
 	 * Primes the kernel images of every block a native cross-block write window touches
-	 * and runs the instruction-overlap check on every touched non-mapped block before the
-	 * single downcall (C2e §5: the check moves ahead of the write, so a later block's
-	 * instruction conflict refuses the request with nothing written — stricter than the
-	 * oracle's per-block order, where earlier blocks are already stored; registered as a
-	 * known deviation in the C2e-shell CONTRACT). The first touched block, when it holds
-	 * the start address and is mapped, fails with the same explicit message as
-	 * {@code MemoryBlockDB}'s mapped write rejection; a head block whose first sub-block is
+	 * and runs the instruction-overlap check on every touched block before the single
+	 * downcall (C2e §5: the check moves ahead of the write, so a later block's instruction
+	 * conflict refuses the request with nothing written — stricter than the oracle's
+	 * per-block order, where earlier blocks are already stored; registered as a known
+	 * deviation in the C2e-shell CONTRACT). C5d: mapped blocks are included; the check
+	 * recurses into the mapped source blocks (OQ-10: the check stays shell-side; the
+	 * kernel only serves the pure read/write). A head block whose first sub-block is
 	 * uninitialized fails with the oracle's uninitialized message (the kernel reports a
 	 * block-interior Uninitialized span itself, as {@code WRITE_UNINITIALIZED}).
 	 * @param addr first address of the write
@@ -2518,23 +2547,11 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			Address blockStart = Address.max(block.getStart(), addr);
 			Address blockEnd = Address.min(block.getEnd(), last);
 			long len = blockEnd.subtract(blockStart) + 1;
-			boolean holdsStart = block.contains(addr);
-			if (holdsStart && block.isMapped()) {
-				throw new MemoryAccessException(
-					"T1: mapped sub-block write is not served by the native memory runtime");
-			}
-			if (!block.isMapped()) {
-				checkMemoryWrite(block, blockStart, len);
-			}
-			else if (holdsStart && !block.isInitialized()) {
-				// a mapped first block whose first span is also uninitialized is a data
-				// refusal the kernel would report as NO_BYTES; the oracle's putBytes path
-				// surfaces the uninitialized message for it before any mapped check, so
-				// keep that wording here.  (A first mapped block of initialized spans is
-				// already refused above with the mapped wording.)
-				throw new MemoryAccessException("Attempted to write to an uninitialized block");
-			}
+			checkMemoryWrite(block, blockStart, len);
 			if (!block.ensureNativeImage()) {
+				return false;
+			}
+			if (block.isMapped() && !ensureMappedSourceImages(block)) {
 				return false;
 			}
 		}

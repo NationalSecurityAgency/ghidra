@@ -59,8 +59,6 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 	private static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
 	private static final int MAX_SUB_BLOCK_SIZE = 16;
 	private static final int LAYER_SIZE = 0x4000;
-	private static final String MAPPED_DENIED =
-		"T1: mapped sub-block write is not served by the native memory runtime";
 	private static final String UNINITIALIZED_DENIED = "Attempted to write to an uninitialized block";
 
 	private static NativeMemoryView view;
@@ -322,11 +320,12 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * W5: a mapped first block refuses the whole write; a mapped later block still lets the
-	 * kernel store the earlier block's bytes (single-pass prefix) before the shell throws.
+	 * W5 (C5d): a write crossing from an initialized block into a mapped block is served in one
+	 * kernel write — the mapped span resolves through the registered mapped records (1:1 byte
+	 * mapping) and lands in its source block. A first block that is itself mapped does the same.
 	 */
 	@Test
-	public void testWriteToMappedBlockFailsExplicitly() throws Exception {
+	public void testWriteAcrossMappedBlockIsServed() throws Exception {
 		env = open(true);
 		MemoryBlockDB first = createBufferBlock(env, "mapped.first", 0x5000, 4, (byte) 0x11);
 		MemoryBlockDB source = createBufferBlock(env, "mapped.source", 0x9000, 4, (byte) 0x44);
@@ -343,37 +342,23 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 		assertNotNull(mapped);
 
 		byte[] written = { 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78 };
-		try {
-			env.mem.setBytes(env.addr(0x5000), written);
-			fail("a write reaching a mapped block must throw");
-		}
-		catch (MemoryAccessException e) {
-			assertEquals(MAPPED_DENIED, e.getMessage());
-		}
-		assertArrayEquals("the kernel stops after the initialized prefix",
-			Arrays.copyOf(written, 4), readFully(first, 4));
+		env.mem.setBytes(env.addr(0x5000), written);
+		assertArrayEquals("the initialized block stores its part", Arrays.copyOf(written, 4),
+			readFully(first, 4));
+		assertArrayEquals("the mapped span writes through to its source",
+			new byte[] { 0x75, 0x76, 0x77, 0x78 }, readFully(source, 4));
 		assertEquals(1L, MemoryMapDB.getNativeCrossWrites());
 		List<DomainObjectChangeRecord> changed = env.events(ProgramEvent.MEMORY_BYTES_CHANGED);
-		assertEquals(1, changed.size());
+		assertEquals("one event per touched kernel block", 2, changed.size());
 		ProgramChangeRecord r0 = (ProgramChangeRecord) changed.get(0);
 		assertEquals(0x5000L, r0.getStart().getOffset());
 		assertEquals(0x5003L, r0.getEnd().getOffset());
 
-		// a first block that is itself mapped refuses the whole request with no byte written
-		byte[] sourceBefore = readFully(source, 4);
-		try {
-			env.mem.setBytes(env.addr(0x5004), new byte[] { 0x66, 0x66, 0x66, 0x66 });
-			fail("a mapped first block must refuse the whole write");
-		}
-		catch (MemoryAccessException e) {
-			assertEquals(MAPPED_DENIED, e.getMessage());
-		}
-		assertArrayEquals("a mapped head write must store zero bytes", sourceBefore,
-			readFully(source, 4));
-		assertEquals("the mapped-head refusal happens before the downcall", 1L,
-			MemoryMapDB.getNativeCrossWrites());
-		assertEquals("the refusal must not queue an event", 1,
-			env.events(ProgramEvent.MEMORY_BYTES_CHANGED).size());
+		// a first block that is itself mapped writes through to its source as well
+		env.mem.setBytes(env.addr(0x5004), new byte[] { 0x66, 0x66, 0x66, 0x66 });
+		assertArrayEquals("a mapped head write lands in the source block",
+			new byte[] { 0x66, 0x66, 0x66, 0x66 }, readFully(source, 4));
+		assertEquals(2L, MemoryMapDB.getNativeCrossWrites());
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
@@ -423,8 +408,9 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * W8: a 1:1 byte-mapped block can be split, and a write through its source address is
-	 * served by the kernel; the mapped address itself still refuses a write.
+	 * W8 (C5d): a 1:1 byte-mapped block can be split; a write through its source address and a
+	 * write through the mapped address are both served by the kernel, and the mapped write
+	 * lands in the source block.
 	 */
 	@Test
 	public void testByteMappedSplitThenWriteThroughSource() throws Exception {
@@ -458,16 +444,12 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 			Arrays.copyOfRange(sourceAfter, 4, 8));
 		assertEquals(1L, MemoryMapDB.getNativeCrossWrites());
 
-		try {
-			env.mem.setBytes(env.addr(0x8000), new byte[] { (byte) 0xee, (byte) 0xee,
-				(byte) 0xee, (byte) 0xee });
-			fail("a mapped write must still be refused after the split");
-		}
-		catch (MemoryAccessException e) {
-			assertEquals(MAPPED_DENIED, e.getMessage());
-		}
-		assertArrayEquals("a mapped write must store nothing", sourceAfter, readFully(source, 8));
-		assertEquals(1L, MemoryMapDB.getNativeCrossWrites());
+		env.mem.setBytes(env.addr(0x8000), new byte[] { (byte) 0xee, (byte) 0xee,
+			(byte) 0xee, (byte) 0xee });
+		assertArrayEquals("a mapped write lands in the source block",
+			new byte[] { (byte) 0xee, (byte) 0xee, (byte) 0xee, (byte) 0xee, (byte) 0x44,
+				(byte) 0x44, (byte) 0x44, (byte) 0x44 }, readFully(source, 8));
+		assertEquals(2L, MemoryMapDB.getNativeCrossWrites());
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
