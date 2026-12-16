@@ -435,3 +435,60 @@ owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.
 - 本次落字不改产品代码/ABI 值（ABI 变更随实现单元 append-only + bump）。
 
 ---
+
+---
+
+## DA188 LS-1 收口两项 owner 裁决：C2b 开关关结构回归恢复 Java 路径、C5 M-DEC-4 闸门改判签字（2026-12-16）
+
+### 一、背景与裁决
+
+| 问 | 裁决 |
+|---|---|
+| C2b 开关关结构操作回归（C2f 实测：开关关导入 PE 时 `PeLoader.java:670` 的 join 被 catch 吞掉，.data 拆成两个块，与旧基线全库对拍 db.1/db.2 出现 11034/16464 字节差异；设计 §A6/§6 要求「开关关行为逐字节不变」） | **恢复开关关的 Java 结构路径**：Java 结构算法回到产品码，仅开关关（`ghidra.db.nativeMem.enabled=false`）使用；开关开仍纯内核、不可用即显式失败；重跑 D4 开关关逐字节对拍与 C2b 测试。 |
+| C5 M-DEC-4 mapped=0 闸门改判 | **签字，按 `docs/programdb/evidence/rust-core/ls1/C5e/gate-rewrite-proposal.md` 提案执行**：保留 unknown∉{0,1,2,3,4} 与 blocks>0 硬判定；mapped 出现须 `-CrossCheck` 对拍证据一致（corpus 同一、mappedSubBlocks 计数相等、schemes 集合、compared=true/result=PASS/dbSha256）；保留 `-SelfTest` 并新增 mapped 无证据→FAIL 与 mapped 有证据→PASS 两例；mapped-gate.json 增 `mode=negative|positive`。 |
+
+### 二、落字位置
+
+- `decision-log-da153-slices.md`（本条）
+- 前置证据：`docs/programdb/evidence/rust-core/c2/C2f/`（C2b 开关关回归证据 d4-switchoff-workload/）、`docs/programdb/evidence/rust-core/ls1/C5e/`（提案与对拍证据）
+
+### 三、现状（落字时）
+
+- HEAD `533b9ff22f`（C5d）；C5e/C2f/C3 证据与工具改动尚未提交。
+- C2f 门禁读数（豁免表更新后）：total=793 exempted=191 unexempted=602；R1=276 R2=85 R3=109 R4=44 R5=48 R7=231；RESULT FAIL。
+- 待做：C2b 开关关结构修复（新单元 C2g）→ 重跑 D4 开关关逐字节对拍（原负载含 split/join）→ C5e 闸门改判执行与两语料闸门 → C3 剩余（D4 第二语料、真库 `dbdump --verify`、U5 R8）→ 台账回填。
+
+### 四、不动的东西
+
+- 不改 `.gbf`/`.prp` 布局；不翻 `ghidra.db.nativeMem.enabled` 默认 false。
+- 不把 Java oracle 当开关开时的产品能力；不推翻 DA176/DA186/DA187。
+
+---
+
+## DA189 LS-1 收口两项 owner 裁决：D10 登记 Java oracle 缺陷、npp 容器 4 页差须定位修复（2026-12-16）
+
+### 一、背景与裁决
+
+| 问 | 裁决 |
+|---|---|
+| C5e D10：Java oracle `ByteMappingScheme.java:290-296` 对 127:127 块短写（2 字节）抛 `IndexOutOfBoundsException`（未截到 `len-cnt`），源未改；native 写成功且读回正确 | **登记为已知 Java oracle 缺陷，native 保持更宽松，不改 Java/产品码**；workload 以合法 0x7F 整模式写保持两腿一致，差异证据 `ls1/C5e/full-db-bytecompare-mapped/attempt1-partial-127-write/` |
+| C3 第二语料 notepad++.exe 开关开腿（内核写）`.gbf` 确定性比开关关腿（Java 写）少 16384 B（4 页）：db.1 20267008 vs 20250624、db.2 20283392 vs 20267008；行内容掩码/digest 全一致，DB.jar 未变，成因未定位 | **要求定位/修复后再收口**（不接受为非语义分配差异） |
+
+### 二、落字位置
+
+- `decision-log-da153-slices.md`（本条）
+- 证据：`docs/programdb/evidence/rust-core/ls1/C5e/CONTRACT.md` §4 D10（已注明裁定）；`docs/programdb/evidence/rust-core/ls1/d4/full-db-bytecompare-npp-c2g/`；后续定位证据落 `docs/programdb/evidence/rust-core/ls1/d4/npp-page-diff/`
+
+### 三、现状（落字时）
+
+- HEAD `533b9ff22f`（C5d）；C2g/C5e/C3 证据与工具改动未提交；C5e D6（实库 native mapped 读腿 `realdb-native/`）已补。
+- 待做：npp 4 页差定位/修复与复跑 → 台账回填（ls1/CONTRACT.md、STAGE-INDEX、l2-slice-memory-design.md §11.10/§11.11）→ 统一提交 → goal 收口。
+
+### 四、结果（2026-12-16 同日）
+
+- npp 4 页差已定位并修复：根因＝内核变长 B-tree `put_variable_body` 更新放不下时同叶 remove+重插，未按 Java `VarRecNode.updateRecord`（`db/VarRecNode.java:326-330`）删除（含 unlink/根收缩/父键修复）后从根重新下降；修复 `native/ghidra-native/src/db/btree/engine.rs`（`put_variable_body` + `delete_variable_in_cache`），回归 `btree/tests.rs` `oversized_update_redescends_into_the_previous_leaf`，lib 636 passed，修复后 npp 两腿 `.gbf` 尺寸相等 20267008/20283392、cmd 回归一致、掩码 `MASKED-IDENTICAL`、R8 PASS。证据 `ls1/d4/npp-page-diff/`、`full-db-bytecompare-cmd-pagefix/`、`c3/nojvm-postwrite-npp-pagefix/`。
+- 台账已回填：`ls1/CONTRACT.md` §4.2、`STAGE-INDEX.md`、`l2-slice-memory-design.md` §11.11；随后统一提交并收口 goal。
+
+### 四、不动的东西
+
+- 不改 `.gbf`/`.prp` 布局；不翻开关默认；不把 Java oracle 当开关开时的产品能力；不推翻 DA176/DA186/DA187/DA188。
