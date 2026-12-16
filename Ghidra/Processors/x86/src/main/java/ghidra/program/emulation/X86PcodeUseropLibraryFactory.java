@@ -125,7 +125,7 @@ public class X86PcodeUseropLibraryFactory implements PcodeUseropLibraryFactory {
 		}
 
 		protected static final CpuidResponse CPUID_EAX1 =
-			new CpuidResponse(0x00a10f11, 0x060808000, 0x178bfbff, 0xfefa320b);
+			new CpuidResponse(0x00a10f11, 0x06080800, 0x178bfbff, 0xfefa320b);
 
 		@PcodeUserop(canInline = true) // eax=0x1
 		public SleighPcodeUseropDefinition cpuid_Version_info(BuilderStage1 builder) {
