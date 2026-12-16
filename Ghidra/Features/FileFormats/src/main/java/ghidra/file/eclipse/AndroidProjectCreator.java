@@ -79,7 +79,7 @@ public class AndroidProjectCreator {
 		try (ZipFileSystem fs =
 			fsService.mountSpecificFileSystem(apkFileFSRL, ZipFileSystem.class, monitor)) {
 			List<GFile> listing = fs.getListing(null);
-			processListing(eclipseProjectDirectory, fs, listing, monitor);
+			processListing(eclipseProjectDirectory, fs, listing, true, monitor);
 		}
 
 		File destProjectFile =
@@ -114,8 +114,23 @@ public class AndroidProjectCreator {
 		assetDirectory = FileUtilities.checkedMkdirs(new File(eclipseProjectDirectory, "asset"));
 	}
 
+	/**
+	 * {@return true if the specified name, at the root of the project, is reserved for Eclipse
+	 * project metadata}
+	 * <p>
+	 * Eclipse reads project configuration from files and folders at the root of the project
+	 * (.project, .classpath, .factorypath, .settings, etc).  Some of this configuration, such as
+	 * annotation processor factory paths, can cause code to be executed when the project is
+	 * built, so it must never come from the untrusted APK.
+	 *
+	 * @param name name of a file or folder at the root of the project
+	 */
+	private static boolean isEclipseMetadata(String name) {
+		return name.startsWith(".");
+	}
+
 	private void processListing(File outputDirectory, GFileSystem fs, List<GFile> listing,
-			TaskMonitor monitor) throws IOException, CancelledException {
+			boolean isProjectRoot, TaskMonitor monitor) throws IOException, CancelledException {
 		for (GFile child : listing) {
 
 			String childName = child.getName();
@@ -125,13 +140,18 @@ public class AndroidProjectCreator {
 			}
 			monitor.setIndeterminate(true);
 
+			if (isProjectRoot && isEclipseMetadata(childName)) {
+				log.appendMsg("Skipped Eclipse project metadata from APK: " + child.getFSRL());
+				continue;
+			}
+
 			if (child.isDirectory()) {
 				if (childName.equals("META-INF")) {
 					continue;
 				}
 				File subDir = FileUtilities.getSecureFile(outputDirectory, childName);
 				FileUtilities.checkedMkdir(subDir);
-				processListing(subDir, fs, child.getListing(), monitor);
+				processListing(subDir, fs, child.getListing(), false, monitor);
 				continue;
 			}
 
