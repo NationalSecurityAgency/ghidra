@@ -111,14 +111,14 @@ public class NativeMemoryViewTest extends AbstractGenericTest {
 	 * native/ghidra-native/src/db/ffi_mem.rs}.
 	 */
 	/**
-	 * The kernel reports ABI 0x0001_0004 since the C2d FileBytes-live kind-6 append; the
+	 * The kernel reports ABI 0x0001_0005 since the C2e cross-block write append; the
 	 * client's exact minor comparison must accept it or every native-memory test is
 	 * silently skipped.
 	 */
 	@Test
-	public void testTryLoadAcceptsAbiMinorFour() {
+	public void testTryLoadAcceptsAbiMinorFive() {
 		assertNotNull(view);
-		assertEquals(0x0001_0004, view.abiVersion());
+		assertEquals(0x0001_0005, view.abiVersion());
 	}
 
 	@Test

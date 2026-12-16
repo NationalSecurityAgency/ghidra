@@ -62,6 +62,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private static final AtomicLong nativeAddrLookups = new AtomicLong();
 	private static final AtomicLong nativeAddrJavaSearches = new AtomicLong();
 	private static final AtomicLong nativeCrossReads = new AtomicLong();
+	private static final AtomicLong nativeCrossWrites = new AtomicLong();
 	private static volatile NativeMemoryView nativeView;
 	private static volatile boolean nativeViewResolved;
 
@@ -80,6 +81,14 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * index push or invalidate clears it.
 	 */
 	private volatile boolean nativeCrossReadUnusable;
+
+	/**
+	 * Latched when the kernel's cross-block write path failed at the ABI level
+	 * ({@code -1}/{@code -101}) or reported an internal outcome: the failed call is an explicit
+	 * failure and later switch-on writes fail the same way, never silently retrying through
+	 * the Java walk. A fresh index push or invalidate clears it, mirroring the read latch.
+	 */
+	private volatile boolean nativeCrossWriteUnusable;
 
 	/**
 	 * Latched when a structure plan reports an unusable native manager or plan handle
@@ -233,6 +242,64 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			if (block.uses(fileBytes)) {
 				block.markNativeImageDirtyForFileBytes();
 			}
+		}
+	}
+
+	/**
+	 * C2e: rebuilds the Java views of the FileBytes objects sourced by a block that received
+	 * kernel-written bytes.  The layered chain is a Java shadow chain (it carries the
+	 * original chain as its uninitialized data source, so it never attaches to the kernel);
+	 * its node table stays cached from before the kernel allocated new nodes.  Rebuilding
+	 * the views from the rows makes a later FileBytes.getModifiedBytes agree with the bytes
+	 * the kernel serves.  Called under the memory map lock from the write paths.
+	 */
+	void refreshFileBytesAfterNativeWrite(MemoryBlockDB written) {
+		if (fileBytesAdapter == null) {
+			return;
+		}
+		try {
+			for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+				if (written.uses(fileBytes)) {
+					fileBytesAdapter.refreshFileBytesAfterNativeWrite(fileBytes);
+				}
+			}
+		}
+		catch (IOException e) {
+			dbError(e);
+		}
+	}
+
+	/**
+	 * C2e: window form of {@link #refreshFileBytesAfterNativeWrite(MemoryBlockDB)} for the
+	 * cross-block kernel write.  Every FileBytes sourced by a block intersecting
+	 * {@code [start, last]} gets its views rebuilt, because a kernel outcome may have stored
+	 * only a prefix of the requested window.
+	 */
+	private void refreshFileBytesAfterNativeWrite(Address start, Address last) {
+		List<MemoryBlockDB> snapshot = blocks;
+		if (snapshot == null || fileBytesAdapter == null) {
+			return;
+		}
+		AddressSpace space = start.getAddressSpace();
+		try {
+			for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+				for (MemoryBlockDB block : snapshot) {
+					if (!space.equals(block.getStart().getAddressSpace())) {
+						continue;
+					}
+					if (block.getEnd().compareTo(start) < 0 ||
+						block.getStart().compareTo(last) > 0) {
+						continue;
+					}
+					if (block.uses(fileBytes)) {
+						fileBytesAdapter.refreshFileBytesAfterNativeWrite(fileBytes);
+						break;
+					}
+				}
+			}
+		}
+		catch (IOException e) {
+			dbError(e);
 		}
 	}
 
@@ -403,6 +470,20 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		nativeCrossReads.set(0);
 	}
 
+	/**
+	 * Test/evidence counter: how many cross-block write walks were answered by the
+	 * kernel's {@code gn_mem_put_bytes_at} with a defined loop outcome (OK, NO_BYTES,
+	 * UNINITIALIZED or NOT_SERVED). INTERNAL/ABI failures latch instead of counting.
+	 * @return the number of native cross-block writes since the last reset
+	 */
+	static long getNativeCrossWrites() {
+		return nativeCrossWrites.get();
+	}
+
+	static void resetNativeCrossWrites() {
+		nativeCrossWrites.set(0);
+	}
+
 	@Override
 	public Program getProgram() {
 		return program;
@@ -424,6 +505,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private void invalidateNativeAddrIndex(boolean all) {
 		nativeAddrIndexGeneration = -1;
 		nativeCrossReadUnusable = false;
+		nativeCrossWriteUnusable = false;
 		if (!nativeMemEnabled) {
 			return;
 		}
@@ -520,6 +602,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private void pushNativeAddrIndex() {
 		nativeAddrIndexGeneration = -1;
 		nativeCrossReadUnusable = false;
+		nativeCrossWriteUnusable = false;
 		if (!nativeMemEnabled || blocks == null) {
 			return;
 		}
@@ -2248,6 +2331,116 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	public void setBytes(Address address, byte[] source, int sIndex, int size)
 			throws MemoryAccessException {
 		try (Closeable c = lock.write()) {
+			if (!nativeMemEnabled) {
+				// Switch off (the product default): the historical Java two-pass loop is
+				// this state's product path and stays byte-identical (DA186 Q1=a).
+				setBytesJava(address, source, sIndex, size);
+				return;
+			}
+			if (isMappedOracleForTests()) {
+				// U6 A11 test-tree oracle mode: mapped sub-block semantics are exercised
+				// through the Java walk only while the oracle flag is on; the product
+				// path never resumes it (DA187 D-5).
+				setBytesJava(address, source, sIndex, size);
+				return;
+			}
+			if (size <= 0) {
+				// The Java loop never enters for a non-positive request: no walk, no error.
+				return;
+			}
+			if (source == null || sIndex < 0 || sIndex > source.length ||
+				size > source.length - sIndex) {
+				// An argument-window error is not a memory question; keep the historical
+				// Java answer for this call (NPE / AIOOBE / the block's own exception).
+				setBytesJava(address, source, sIndex, size);
+				return;
+			}
+			long manager = dbHandle.getNativeBufferMgrHandle();
+			long pushed = nativeAddrIndexGeneration;
+			NativeMemoryView view = getNativeView();
+			if (manager == 0 || view == null || pushed < 0) {
+				// Switch on but the shell has not pushed an index yet (e.g. an
+				// uninitialised map): the setup-only case keeps the historical Java walk.
+				setBytesJava(address, source, sIndex, size);
+				return;
+			}
+			if (nativeCrossWriteUnusable) {
+				throw new IllegalStateException(
+					"native cross-block write is latched unusable; invalidate the address index to retry");
+			}
+			if (view.addrIndexGeneration(manager) != pushed) {
+				throw new IllegalStateException(
+					"native address index generation mismatch (torn or foreign index)");
+			}
+			if (!prepareNativeWrite(address, size)) {
+				throw new IllegalStateException(
+					"native cross-block write image unavailable at " + address.toString(true));
+			}
+			NativeMemoryView.CrossReadResult result = view.putBytesAt(manager,
+				address.getAddressSpace().getSpaceID(), address.getOffset(), source, sIndex,
+				size);
+			if (result == null) {
+				latchNativeCrossWriteUnusable();
+				dispatchNativeEvents();
+				throw new IllegalStateException(
+					"native cross-block write returned no result at " + address.toString(true));
+			}
+			// C2e: the kernel may have stored bytes (full success or a written prefix);
+			// a FileBytes-sourced block's Java shadow chain must be rebuilt before the
+			// caller can read it back through the FileBytes API.
+			Address last;
+			try {
+				last = address.addNoWrap(size - 1);
+			}
+			catch (AddressOverflowException e) {
+				last = address.getAddressSpace().getMaxAddress();
+			}
+			refreshFileBytesAfterNativeWrite(address, last);
+			switch (result.status()) {
+				case NativeMemoryView.GN_CROSS_WRITE_OK:
+					// A short OK is a defined kernel outcome (a gap after a written
+					// prefix); the bytes before it really landed, so no exception and
+					// no second walk of the remainder.
+					nativeCrossWrites.incrementAndGet();
+					dispatchNativeEvents();
+					return;
+				case NativeMemoryView.GN_CROSS_WRITE_NO_BYTES:
+					nativeCrossWrites.incrementAndGet();
+					dispatchNativeEvents();
+					throw new MemoryAccessException("Address " +
+						address.getAddressSpace().getAddress(result.endAddr()).toString(true) +
+						" does not exist in memory");
+				case NativeMemoryView.GN_CROSS_WRITE_UNINITIALIZED:
+					nativeCrossWrites.incrementAndGet();
+					dispatchNativeEvents();
+					throw new MemoryAccessException(
+						"Attempted to write to an uninitialized block");
+				case NativeMemoryView.GN_CROSS_WRITE_NOT_SERVED:
+					// DA187 D-5: a mapped / unrouted span is an explicit failure until C5
+					// serves it in the kernel; there is no second Java walk.
+					nativeCrossWrites.incrementAndGet();
+					dispatchNativeEvents();
+					throw new MemoryAccessException(
+						"T1: mapped sub-block write is not served by the native memory runtime");
+				default:
+					latchNativeCrossWriteUnusable();
+					dispatchNativeEvents();
+					throw new IllegalStateException(
+						"native cross-block write failed with status " + result.status());
+			}
+		}
+	}
+
+	/**
+	 * The switch-off product walk of {@link #setBytes}, kept byte-identical to the
+	 * historical Java two-pass implementation (DA186 Q1=a; the switch-on path never uses
+	 * it as a fallback). The first pass proves the whole range exists before any byte is
+	 * stored; the second pass stores block by block through
+	 * {@link MemoryBlock#putBytes(Address, byte[], int, int)}.
+	 */
+	private void setBytesJava(Address address, byte[] source, int sIndex, int size)
+			throws MemoryAccessException {
+		try (Closeable c = lock.write()) {
 			Address addr = address;
 			int n = size;
 			// loop first just to make sure the operation can complete before making any changes
@@ -2285,6 +2478,81 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 
 		}
+	}
+
+	/**
+	 * Primes the kernel images of every block a native cross-block write window touches
+	 * and runs the instruction-overlap check on every touched non-mapped block before the
+	 * single downcall (C2e §5: the check moves ahead of the write, so a later block's
+	 * instruction conflict refuses the request with nothing written — stricter than the
+	 * oracle's per-block order, where earlier blocks are already stored; registered as a
+	 * known deviation in the C2e-shell CONTRACT). The first touched block, when it holds
+	 * the start address and is mapped, fails with the same explicit message as
+	 * {@code MemoryBlockDB}'s mapped write rejection; a head block whose first sub-block is
+	 * uninitialized fails with the oracle's uninitialized message (the kernel reports a
+	 * block-interior Uninitialized span itself, as {@code WRITE_UNINITIALIZED}).
+	 * @param addr first address of the write
+	 * @param size requested byte count (positive)
+	 * @return true when every touched block's image is attached
+	 */
+	private boolean prepareNativeWrite(Address addr, int size) throws MemoryAccessException {
+		Address last;
+		try {
+			last = addr.addNoWrap(size - 1);
+		}
+		catch (AddressOverflowException e) {
+			last = addr.getAddressSpace().getMaxAddress();
+		}
+		AddressSpace space = addr.getAddressSpace();
+		List<MemoryBlockDB> snapshot = blocks;
+		if (snapshot == null) {
+			return false;
+		}
+		for (MemoryBlockDB block : snapshot) {
+			if (!space.equals(block.getStart().getAddressSpace())) {
+				continue;
+			}
+			if (block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0) {
+				continue;
+			}
+			Address blockStart = Address.max(block.getStart(), addr);
+			Address blockEnd = Address.min(block.getEnd(), last);
+			long len = blockEnd.subtract(blockStart) + 1;
+			boolean holdsStart = block.contains(addr);
+			if (holdsStart && block.isMapped()) {
+				throw new MemoryAccessException(
+					"T1: mapped sub-block write is not served by the native memory runtime");
+			}
+			if (!block.isMapped()) {
+				checkMemoryWrite(block, blockStart, len);
+			}
+			else if (holdsStart && !block.isInitialized()) {
+				// a mapped first block whose first span is also uninitialized is a data
+				// refusal the kernel would report as NO_BYTES; the oracle's putBytes path
+				// surfaces the uninitialized message for it before any mapped check, so
+				// keep that wording here.  (A first mapped block of initialized spans is
+				// already refused above with the mapped wording.)
+				throw new MemoryAccessException("Attempted to write to an uninitialized block");
+			}
+			if (!block.ensureNativeImage()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Records that the kernel's cross-block write path failed at the ABI level and counts
+	 * one fallback warning. The latch holds until the index is pushed or invalidated
+	 * again, so a broken native path is not retried on every write (mirror of the read
+	 * latch in {@link #latchNativeCrossReadUnusable()}).
+	 */
+	private void latchNativeCrossWriteUnusable() {
+		if (nativeCrossWriteUnusable) {
+			return;
+		}
+		nativeCrossWriteUnusable = true;
+		countMemFallbackWarning();
 	}
 
 	@Override

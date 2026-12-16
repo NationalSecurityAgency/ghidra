@@ -144,7 +144,9 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 
 	@Before
 	public void setUp() {
-		MemoryMapDB.setMappedOracleForTests(true);
+		// C2e: writer routing (like reads) goes through the Java walk while the mapped
+		// oracle flag is on; this class exercises the kernel write/dispatch path, so the
+		// flag stays off here (the switch-off oracle Env still uses setStructureOracleForTests).
 	}
 
 	@After
@@ -153,7 +155,6 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 			env.close();
 		}
 		envs.clear();
-		MemoryMapDB.setMappedOracleForTests(false);
 		if (ambientSwitch == null) {
 			System.clearProperty(SWITCH);
 		}

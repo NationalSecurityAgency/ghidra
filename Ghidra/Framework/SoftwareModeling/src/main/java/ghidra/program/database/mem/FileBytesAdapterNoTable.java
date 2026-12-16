@@ -54,6 +54,11 @@ class FileBytesAdapterNoTable extends FileBytesAdapter {
 	}
 
 	@Override
+	void refreshFileBytesAfterNativeWrite(FileBytes fileBytes) {
+		// no table: nothing was written natively
+	}
+
+	@Override
 	boolean deleteFileBytes(FileBytes fileBytes) {
 		return false;
 	}

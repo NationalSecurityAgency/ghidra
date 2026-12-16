@@ -150,4 +150,16 @@ abstract class FileBytesAdapter {
 		}
 	}
 
+	/**
+	 * C2e: rebuilds one FileBytes object's buffer views from its row after a kernel write
+	 * changed the pages of its original or layered chain behind the Java shadow chain. The
+	 * layered chain is a shadow buffer (its constructor carries the original chain as the
+	 * uninitialized data source), so it never attaches to the kernel and keeps its node
+	 * tables cached until its views are reconstructed in place, the same thing
+	 * {@link #refresh()} does on a table reload.
+	 * @param fileBytes the file whose views must be rebuilt
+	 * @throws IOException if the row cannot be read or a buffer cannot be reopened
+	 */
+	abstract void refreshFileBytesAfterNativeWrite(FileBytes fileBytes) throws IOException;
+
 }

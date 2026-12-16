@@ -793,103 +793,81 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Returns whether the native resolver may store writes of this block: the switch is on, the
-	 * kernel is loaded, a native buffer manager exists, and this block has not already been
-	 * given up on.  There is deliberately no block-level initialized/mapped gate here (unlike
-	 * {@link #isNativeReadAvailable()}): whether a write may go through the kernel depends on
-	 * the spans the range touches, which {@link #canRouteWriteToNative(long, int)} decides.
-	 *
-	 * @return true if writes of this block may be attempted through the native resolver
-	 */
-	private boolean isNativeWriteAvailable() {
-		if (nativeUnusable || !memMap.isNativeMemSwitchOn()) {
-			return false;
-		}
-		if (memMap.getNativeBufferMgrHandle() == 0) {
-			return false;
-		}
-		return getNativeView() != null;
-	}
-
-	/**
-	 * Returns whether a write range may be stored by the kernel.  Only plain buffer spans
-	 * qualify: a buffer's bytes live in exactly the chain the image names, so the kernel
-	 * stores into the right place by construction.  Every other kind stays in Java:
-	 * <ul>
-	 * <li>{@code FileBytes} — the image names the <em>original</em> chain, but the shell
-	 * writes file-bytes bytes into the <em>layered</em> chain; routing the write would
-	 * corrupt the original bytes (the kernel refuses such a span with {@code -12}, and
-	 * this gate keeps the refusal from being needed at all).</li>
-	 * <li>{@code Uninitialized} — there is no chain to write into; giving the span storage
-	 * is a structural change the shell owns.</li>
-	 * <li>mapped — the bytes belong to another block.</li>
-	 * <li>unrouted (no native window) — the image carries no chain for the span.</li>
-	 * </ul>
-	 * The check is per sub-block over the intersected range, mirroring
-	 * {@link #canRouteToNative(long, int)} on the read side.
-	 *
-	 * @param offset offset of the write within this block
-	 * @param len length of the write
-	 * @return true if every touched span is a buffer span the kernel may store into
-	 */
-	private boolean canRouteWriteToNative(long offset, int len) {
-		long end = offset + len;
-		int index = indexOfSubBlockAt(offset);
-		if (index < 0) {
-			return false;
-		}
-		for (; index < subBlocks.size(); index++) {
-			SubMemoryBlock subBlock = subBlocks.get(index);
-			if (subBlock.getStartingOffset() >= end) {
-				break;
-			}
-			if (!(subBlock instanceof BufferSubMemoryBlock)) {
-				return false;
-			}
-			if (subBlock.getNativeSegments() == null) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * Stores a range through the kernel.  The caller falls back to the Java path for any
-	 * result other than the full requested length, and re-writing the whole range there is
-	 * safe even when the kernel stopped part-way ({@code -13} after earlier spans were
-	 * stored): the fallback stores the same bytes again, so the block ends with exactly the
-	 * bytes the caller asked for either way.
+	 * Stores a range through the kernel's single-block write.  C2e deletes the old
+	 * Java-write fallback: a refusal is an explicit failure, never a second walk.  A
+	 * {@code -12} refusal means the window touches an uninitialized span, a mapped span, an
+	 * unrouted span, or a FileBytes span without its chain record — the oracle's
+	 * uninitialized message is kept for the uninitialized case, while the other defined
+	 * refusals fail with the not-served wording the shell uses elsewhere.  Any other
+	 * negative code latches this block unusable (so the fault is counted once) and fails
+	 * explicitly; a short count is a kernel contract break and fails the same way.  Full
+	 * successes keep the {@code NATIVE_SERVED_WRITES}/{@code WRITE_BYTES} probe counts; the
+	 * cross-block fast path in {@code MemoryMapDB.setBytes} does not use them.
 	 *
 	 * @param offset offset of the write within this block
 	 * @param b source array
 	 * @param off source offset
-	 * @param len requested length
-	 * @return the number of bytes the kernel stored, or -1 if the caller must write from Java
+	 * @param len requested length (already clamped to the block by the caller)
+	 * @return the number of bytes the kernel stored
 	 */
-	private int putNative(long offset, byte[] b, int off, int len) {
+	private int storeSingleBlockNative(long offset, byte[] b, int off, int len)
+			throws MemoryAccessException {
 		long mgr = memMap.getNativeBufferMgrHandle();
 		int blockId = (int) id;
 		NativeMemoryView view = getNativeView();
+		if (view == null || mgr == 0 || nativeUnusable) {
+			// switch on but the kernel was never made usable: an explicit failure, never
+			// a Java rewrite (C2e deleted the switch-on fallback)
+			throw new IllegalStateException(
+				"native single-block write unavailable for block " + blockId);
+		}
 		if (!pushNativeImage(view, mgr, blockId)) {
 			nativeFaultCode = view.lastErrorCode();
 			latchNativeUnusable();
-			return -1;
+			throw new IllegalStateException(
+				"native write image unavailable for block " + blockId);
 		}
 		int count = view.putInto(mgr, blockId, offset, b, off, len);
-		switch (nativeOutcome(count, len)) {
-			case NATIVE_OUTCOME_SERVED:
-				NATIVE_SERVED_WRITES.incrementAndGet();
-				NATIVE_SERVED_WRITE_BYTES.addAndGet(len);
-				return count;
-			case NATIVE_OUTCOME_GAP:
-				// expected refusal, not a fault: the kernel wrote nothing, the Java
-				// dispatch answers the write and this is not counted as a fallback
-				return -1;
-			default:
-				nativeFaultCode = count;
-				latchNativeUnusable();
-				return -1;
+		if (count == len) {
+			NATIVE_SERVED_WRITES.incrementAndGet();
+			NATIVE_SERVED_WRITE_BYTES.addAndGet(len);
+			memMap.refreshFileBytesAfterNativeWrite(this);
+			return count;
 		}
+		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
+			// -12: the whole window was refused before anything was stored.  Keep the
+			// oracle's message for the uninitialized case the kernel names; every other
+			// defined refusal (mapped / unrouted / FileBytes without a record) is an
+			// explicit failure in the same not-served wording the shell uses elsewhere.
+			if (touchesUninitialized(offset, len)) {
+				throw new MemoryAccessException("Attempted to write to an uninitialized block");
+			}
+			throw new MemoryAccessException(
+				"T1: mapped sub-block write is not served by the native memory runtime");
+		}
+		nativeFaultCode = count;
+		latchNativeUnusable();
+		throw new IllegalStateException(
+			"native write failed with status " + count + " for block " + blockId);
+	}
+
+	/**
+	 * Returns whether the block-relative range touches an uninitialized sub-block span;
+	 * used only to keep the single-block kernel refusal message aligned with the
+	 * historical Java message for that case.  It decides no byte and no routing.
+	 */
+	private boolean touchesUninitialized(long offset, int len) {
+		long end = offset + len;
+		for (SubMemoryBlock subBlock : subBlocks) {
+			long start = subBlock.getStartingOffset();
+			if (start >= end) {
+				break;
+			}
+			if (start + subBlock.getLength() > offset && !subBlock.isInitialized()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1192,18 +1170,26 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Writes one byte.
+	 * Writes one byte.  With the native switch on (and no mapped-oracle test tree) the byte
+	 * is stored by the kernel's single-block write and a refusal is an explicit failure; the
+	 * Java dispatch below is the switch-off / oracle product path only (C2e deleted the
+	 * switch-on Java fallback).
 	 * @return true when the kernel served the write (and queued its event)
 	 */
 	private boolean putByte(long offset, byte b) throws MemoryAccessException {
-		if (isNativeWriteAvailable() && canRouteWriteToNative(offset, 1)) {
-			// one-byte write through the same kernel path as putBytes: the caller here
-			// already holds the memory-map write lock (putByte(Address,...) takes it), and
-			// putNative takes no lock of its own, exactly like readNative on the read side
-			if (putNative(offset, new byte[] { b }, 0, 1) == 1) {
-				return true;
-			}
+		if (isNativeWritePath()) {
+			storeSingleBlockNative(offset, new byte[] { b }, 0, 1);
+			return true;
 		}
+		putByteJava(offset, b);
+		return false;
+	}
+
+	/**
+	 * The Java single-byte dispatch: the historical sub-block write, kept byte-identical
+	 * for the switch-off path and the mapped-oracle test tree (DA186 Q1=a).
+	 */
+	private void putByteJava(long offset, byte b) throws MemoryAccessException {
 		SubMemoryBlock subBlock = getSubBlock(offset);
 		try (Closeable c = memMap.lock.write()) {
 			subBlock.putByte(offset, b);
@@ -1211,7 +1197,6 @@ public class MemoryBlockDB implements MemoryBlock {
 		catch (IOException e) {
 			memMap.dbError(e);
 		}
-		return false;
 	}
 
 	private int putBytes(long offset, byte[] b, int off, int len, boolean[] nativeServed)
@@ -1225,13 +1210,22 @@ public class MemoryBlockDB implements MemoryBlock {
 
 		len = (int) Math.min(len, length - offset);
 
-		if (len > 0 && isNativeWriteAvailable() && canRouteWriteToNative(offset, len)) {
-			if (putNative(offset, b, off, len) == len) {
-				nativeServed[0] = true;
-				return len;
-			}
+		if (len > 0 && isNativeWritePath()) {
+			int n = storeSingleBlockNative(offset, b, off, len);
+			nativeServed[0] = true;
+			return n;
 		}
+		return putBytesJava(offset, b, off, len);
+	}
 
+	/**
+	 * The Java range dispatch: the historical per-sub-block write loop, kept byte-identical
+	 * for the switch-off path and the mapped-oracle test tree (DA186 Q1=a).  With the
+	 * switch on the caller never reaches it: {@link #storeSingleBlockNative(long, byte[], int, int)}
+	 * either stores the whole clamped range or fails explicitly.
+	 */
+	private int putBytesJava(long offset, byte[] b, int off, int len)
+			throws IndexOutOfBoundsException, MemoryAccessException {
 		int totalCopied = 0;
 		try {
 			while (totalCopied < len) {
@@ -1246,6 +1240,26 @@ public class MemoryBlockDB implements MemoryBlock {
 		}
 
 		return totalCopied;
+	}
+
+	/**
+	 * Returns whether this single-block write takes the kernel path.  With the native
+	 * switch on (and no mapped-oracle test tree) the Java dispatch never runs: the write
+	 * goes to the kernel's single-block store, and any block the kernel cannot serve —
+	 * latched-unusable, no manager, no loaded kernel, or a {@code -12} refusal — fails
+	 * explicitly instead of being rewritten from Java (C2e).  The Java pair
+	 * ({@code putByteJava}/{@code putBytesJava}) is reached only with the switch off or
+	 * on the mapped-oracle test tree.  There is deliberately no span-kind gate (the old
+	 * buffer-only routing is deleted): the kernel decides which spans it can store and
+	 * refuses the rest explicitly ({@code -12}).
+	 *
+	 * @return true if the write is stored by the kernel
+	 */
+	private boolean isNativeWritePath() {
+		if (!memMap.isNativeMemSwitchOn()) {
+			return false;
+		}
+		return !MemoryMapDB.isMappedOracleForTests();
 	}
 
 	private SubMemoryBlock getSubBlock(long offset) {
@@ -1453,3 +1467,4 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 }
+

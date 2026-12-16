@@ -132,6 +132,14 @@ class FileBytesAdapterV0 extends FileBytesAdapter {
 	}
 
 	@Override
+	void refreshFileBytesAfterNativeWrite(FileBytes fileBytes) throws IOException {
+		DBRecord record = table.getRecord(fileBytes.getId());
+		if (record == null || !fileBytes.refresh(record)) {
+			fileBytes.invalidate();
+		}
+	}
+
+	@Override
 	boolean deleteFileBytes(FileBytes fileBytes) throws IOException {
 		if (fileBytesList.remove(fileBytes)) {
 			table.deleteRecord(fileBytes.getId());
