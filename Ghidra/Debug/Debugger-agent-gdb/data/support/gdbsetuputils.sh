@@ -113,6 +113,9 @@ compute-gdb-remote-args() {
 	add-gdb-connect-and-sync "$rmi_address"
 	args+=(-ex "ghidra trace sync-synth-stopped")
 	add-gdb-tail-args
+	if [ -n "$OPT_START_CMD" ]; then
+		args+=(-ex "$OPT_START_CMD")
+	fi
 }
 
 compute-gdb-pipinstall-args() {

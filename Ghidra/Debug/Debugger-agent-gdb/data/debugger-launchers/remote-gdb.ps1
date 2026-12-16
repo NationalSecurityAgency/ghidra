@@ -36,6 +36,7 @@
 #@env OPT_GDB_ARGS:str="" "gdb cmd args" "Arguments passed to gdb (versus the target)"
 #@env OPT_ARCH:str="auto" "Architecture" "Target architecture override"
 #@env OPT_ENDIAN:Endian="auto" "Endian" "Target byte order"
+#@env OPT_START_CMD:str="" "Run command" "Gdb command to execute after connecting."
 
 . ..\support\gdbsetuputils.ps1
 
