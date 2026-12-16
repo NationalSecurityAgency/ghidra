@@ -36,15 +36,18 @@ public class FdtProperty implements StructConverter {
 	private int length;
 	private int nameOffset;
 	private byte[] data;
+	private int paddingLength;
 
 	public FdtProperty(BinaryReader reader) throws IOException {
 		tag = reader.readNextInt();
 		length = reader.readNextInt();
 		nameOffset = reader.readNextInt();
 
-		length = (int) NumericUtilities.getUnsignedAlignedValue(length, 4);
-
 		data = (length == 0) ? new byte[0] : reader.readNextByteArray(length);
+
+		// the value is padded to a 4-byte boundary, the padding is not part of the value
+		paddingLength = (int) NumericUtilities.getUnsignedAlignedValue(length, 4) - length;
+		reader.setPointerIndex(reader.getPointerIndex() + paddingLength);
 	}
 
 	/**
@@ -89,9 +92,7 @@ public class FdtProperty implements StructConverter {
 			if (StringUtilities.isAsciiChar(data[0])) {
 				return new String(data).trim();
 			}
-			else {
-				return HexFormat.of().formatHex(data);
-			}
+			return HexFormat.of().formatHex(data);
 		}
 		return "<empty>";
 	}
@@ -111,6 +112,10 @@ public class FdtProperty implements StructConverter {
 				DataType array = new ArrayDataType(BYTE, length, BYTE.getLength());
 				structure.add(array, length, "data", null);
 			}
+		}
+		if (paddingLength > 0) {
+			DataType padding = new ArrayDataType(BYTE, paddingLength, BYTE.getLength());
+			structure.add(padding, paddingLength, "padding", null);
 		}
 		return structure;
 	}
