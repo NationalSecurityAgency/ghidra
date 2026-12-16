@@ -1881,13 +1881,13 @@ cpyType: "wtwn"	is b_1015=0x13 {export 0x13:1; }
 define pcodeop MemoryCopyForward;
 # Memory Copy Forward-only
 :cpyf^cpyPhase^cpyType [Rd_GPR64]!, [Rs_GPR64]!, Rn_GPR64^"!"
-is size.ldstr & b_2429=0x19 & opt != 3 & cpyPhase & b_2121=0 & Rs_GPR64 & cpyType & Rn_GPR64 & Rd_GPR64
+is size.ldstr=0 & b_2429=0x19 & opt != 3 & cpyPhase & b_2121=0 & Rs_GPR64 & cpyType & Rn_GPR64 & Rd_GPR64
 {
 	MemoryCopyForward(Rd_GPR64, Rs_GPR64, Rn_GPR64, cpyType, cpyPhase);
 }
 define pcodeop MemoryCopy;
 :cpy^cpyPhase^cpyType [Rd_GPR64]!, [Rs_GPR64]!, Rn_GPR64^"!"
-is size.ldstr & b_2429=0x1d & opt != 3 & cpyPhase & b_2121=0 & Rs_GPR64 & cpyType & Rn_GPR64 & Rd_GPR64
+is size.ldstr=0 & b_2429=0x1d & opt != 3 & cpyPhase & b_2121=0 & Rs_GPR64 & cpyType & Rn_GPR64 & Rd_GPR64
 {
 	MemoryCopy(Rd_GPR64, Rs_GPR64, Rn_GPR64, cpyType, cpyPhase);
 }
@@ -5460,7 +5460,7 @@ setType: "tn"	is b_1013=0xd {export 13:1; }
 
 define pcodeop memorySetTag;
 :setg^setPhase^setType [Rd_GPR64]!, Rn_GPR64!, Rs_GPR64
-is size.ldstr & b_2129=0xee & Rs_GPR64 & b_1415 <3 & setPhase & setType & Rn_GPR64 & Rd_GPR64 {
+is size.ldstr=0 & b_2129=0xee & Rs_GPR64 & b_1415 <3 & setPhase & setType & Rn_GPR64 & Rd_GPR64 {
 	memorySetTag(Rd_GPR64, Rn_GPR64, Rs_GPR64, setPhase, setType);
 }
 
@@ -5469,7 +5469,7 @@ is size.ldstr & b_2129=0xee & Rs_GPR64 & b_1415 <3 & setPhase & setType & Rn_GPR
 # CONSTRUCT x19c00400/mask=x3fe03c00 MATCHED 5 DOCUMENTED OPCODES
 define pcodeop memorySet;
 :setp^setPhase^setType [Rd_GPR64]!, Rn_GPR64!, Rs_GPR64
-is size.ldstr & b_2129=0xce & Rs_GPR64 & b_1415 <3 & setPhase & setType & Rn_GPR64 & Rd_GPR64 {
+is size.ldstr=0 & b_2129=0xce & Rs_GPR64 & b_1415 <3 & setPhase & setType & Rn_GPR64 & Rd_GPR64 {
 	memorySet(Rd_GPR64, Rn_GPR64, Rs_GPR64, setPhase, setType);
 }
 
