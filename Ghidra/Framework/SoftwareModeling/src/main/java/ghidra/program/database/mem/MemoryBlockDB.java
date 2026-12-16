@@ -1433,15 +1433,14 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * T1 LS-1 C2b (A4): the Java structure algorithms live only in the test tree. A product
-	 * runtime never installs one, so a structure operation with the native engine unavailable
-	 * fails explicitly instead of silently running a Java algorithm. The oracle is injected by
-	 * switch-off tests that still need to compare kernel rows against the original Java result.
+	 * T1 LS-1 C2b (A4), re-baselined by C2g (DA188): with the native switch on the structure
+	 * operation runs through the kernel and an unavailable engine fails explicitly. With the
+	 * switch off {@link MemoryMapDB#tryNativeStructure} returns false and the product Java
+	 * algorithm runs; the switch is the only selector, never a switch-on fallback.
 	 */
 	boolean delete() throws IOException {
-		if (memMap.isNativeMemEnabled()) {
-			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-				NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0));
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0))) {
 			return true;
 		}
 		memMap.requireStructureOracle().delete(this);
@@ -1471,19 +1470,17 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	MemoryBlockDB split(Address addr) throws IOException, MemoryBlockException {
-		if (memMap.isNativeMemEnabled()) {
-			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-				NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
-				addr.subtract(startAddress), (byte) 0, 0));
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
+			addr.subtract(startAddress), (byte) 0, 0))) {
 			return null;
 		}
 		return memMap.requireStructureOracle().split(this, addr);
 	}
 
 	boolean initializeBlock(byte initialValue) throws IOException, MemoryBlockException {
-		if (memMap.isNativeMemEnabled()) {
-			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-				NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0));
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0))) {
 			return true;
 		}
 		memMap.requireStructureOracle().initializeBlock(this, initialValue);
@@ -1491,9 +1488,8 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	boolean join(MemoryBlockDB memBlock2) throws IOException, MemoryBlockException {
-		if (memMap.isNativeMemEnabled()) {
-			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-				NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.id, 0, (byte) 0, 0));
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.id, 0, (byte) 0, 0))) {
 			return true;
 		}
 		memMap.requireStructureOracle().join(this, memBlock2);
@@ -1501,9 +1497,8 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	boolean uninitializeBlock() throws IOException, MemoryBlockException {
-		if (memMap.isNativeMemEnabled()) {
-			memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-				NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0));
+		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0))) {
 			return true;
 		}
 		memMap.requireStructureOracle().uninitializeBlock(this);

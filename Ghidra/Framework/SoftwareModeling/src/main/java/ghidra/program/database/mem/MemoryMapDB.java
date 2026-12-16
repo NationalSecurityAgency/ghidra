@@ -117,10 +117,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
-	 * T1 LS-1 C2b (A4): the Java structure algorithms live only in the test tree. A product
-	 * runtime never installs one, so a structure operation with the native engine unavailable
-	 * fails explicitly instead of silently running a Java algorithm. The oracle is injected by
-	 * switch-off tests that still need to compare kernel rows against the original Java result.
+	 * T1 LS-1 C2b (A4), re-baselined by C2g (DA188): the Java structure algorithms live in the
+	 * product tree as {@link JavaMemBlockStructureOracle} and are used only while the native
+	 * memory switch is off. With the switch on every structure operation runs through the
+	 * kernel; an unavailable engine fails explicitly and never reaches a Java algorithm. Tests
+	 * may install an oracle through {@link #setStructureOracleForTests(StructureOracle)} to
+	 * compare kernel rows with the original Java result.
 	 */
 	public interface StructureOracle {
 		void delete(MemoryBlockDB block) throws IOException;
@@ -144,13 +146,22 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		structureOracle = oracle;
 	}
 
+	/**
+	 * DA188: with the native switch off the product supplies the original Java structure
+	 * algorithms; with the switch on the structure entries never get here (they run
+	 * {@link #tryNativeStructure} and fail explicitly when the kernel is unavailable), so a
+	 * missing oracle is an explicit failure, not a switch-on Java fallback.
+	 */
 	StructureOracle requireStructureOracle() {
 		StructureOracle oracle = structureOracle;
-		if (oracle == null) {
-			throw new UnsupportedOperationException(
-				"T1: native structure runtime is unavailable and no Java oracle is installed");
+		if (oracle != null) {
+			return oracle;
 		}
-		return oracle;
+		if (!nativeMemEnabled) {
+			return JavaMemBlockStructureOracle.INSTANCE;
+		}
+		throw new UnsupportedOperationException(
+			"T1: native structure runtime is unavailable and no Java oracle is installed");
 	}
 
 	private final DBHandle dbHandle;
@@ -639,17 +650,25 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * Runs one structure operation through the kernel: plan, commit, the mirror rebuild
 	 * the plan asks for, then a Java-object refresh from the committed rows. The caller
 	 * then runs its existing {@code initializeBlocks()} and {@code dispatchNativeEvents()}.
-	 * There is no Java fallback: an unavailable engine, a latched handle or a kernel outcome
-	 * that means the engine/mirror is broken fails explicitly (DA187 D-2/D-5/D-6). Plans are
-	 * aborted on every exit.
+	 * There is no switch-on Java fallback: an unavailable engine, a latched handle or a kernel
+	 * outcome that means the engine/mirror is broken fails explicitly (DA187 D-2/D-5/D-6).
+	 * Plans are aborted on every exit.
+	 * <p>
+	 * DA188: returns {@code false} without calling the kernel while the native switch is off;
+	 * the caller then runs the product Java structure algorithm
+	 * ({@link JavaMemBlockStructureOracle}). Returns {@code true} when the kernel committed the
+	 * operation.
 	 * @param op the operation to perform
+	 * @return true if the kernel executed the operation, false for the switch-off Java path
 	 * @throws IOException when a committed-row or rebuild failure prevents continuing
 	 */
-	void tryNativeStructure(NativeMemoryView.StructOp op) throws IOException {
-		if (!nativeMemEnabled || nativeStructureUnusable) {
+	boolean tryNativeStructure(NativeMemoryView.StructOp op) throws IOException {
+		if (!nativeMemEnabled) {
+			return false;
+		}
+		if (nativeStructureUnusable) {
 			throw new UnsupportedOperationException(
-				"T1: native structure runtime is not available" +
-					(nativeStructureUnusable ? " (kernel handle latched unusable)" : " (switch off)"));
+				"T1: native structure runtime is not available (kernel handle latched unusable)");
 		}
 		long manager = dbHandle.getNativeBufferMgrHandle();
 		if (manager == 0) {
@@ -733,6 +752,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		finally {
 			view.structAbort(manager, planHandle);
 		}
+		return true;
 	}
 
 	private static NativeMemoryView getNativeView() {

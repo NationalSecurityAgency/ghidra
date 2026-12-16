@@ -1,0 +1,13 @@
+A=D:\prog\github\ghidra\build\ls1-d4-c2f-reduced\false\project
+B=D:\prog\github\ghidra\build\ls1-d4-c2f-reduced\true\project
+SAME d4proj.gpr len=0
+DIFF d4proj.rep\idata\~index.bak len=109 first=0x28 shaA=e833d37f344146f53899f85df01a967d3887df7ddbb7e2c95cd1d695d9bfeb27 shaB=bae80ed06795e486acf2cc2a5145e27bf35b5b4bd666ed356be8a938addc7c29
+DIFF d4proj.rep\idata\~index.dat len=109 first=0x28 shaA=e833d37f344146f53899f85df01a967d3887df7ddbb7e2c95cd1d695d9bfeb27 shaB=bae80ed06795e486acf2cc2a5145e27bf35b5b4bd666ed356be8a938addc7c29
+DIFF d4proj.rep\idata\00\~00000000.db\db.1.gbf len=2457600 first=0x8 shaA=8c6bac7c630154e97026a028acdb09972419c504d0bd892cba1aec1bf0b2464b shaB=457adaf436e7a5e18e6f76484d541b45de191caa5225d5c29a85236494df34ca
+DIFF d4proj.rep\idata\00\~00000000.db\db.2.gbf len=2473984 first=0x8 shaA=d7fee2f722fa5415d2314f88a8511478b18c0f9312e63310b015aeb8fff2dbf4 shaB=24beb28985715eb9d2508dd5fa8c90a93d71a52d45871518842b78ad5809fce5
+DIFF d4proj.rep\idata\00\00000000.prp len=495 first=0xff shaA=6b402e99f0be2f90a12e1120421331605a0e88a7220211dacc0603f71495c4d0 shaB=e5ec96a05a84e388c1a1b77c90469d0a4c187200725d9df40bba08f903d4cd42
+SAME d4proj.rep\project.prp len=164
+SAME d4proj.rep\user\~index.dat len=63
+SAME d4proj.rep\versioned\~index.bak len=63
+SAME d4proj.rep\versioned\~index.dat len=63
+RESULT identical=5 differing=5

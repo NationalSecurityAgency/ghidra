@@ -1,0 +1,47 @@
+﻿=== reduced workload: switch-off vs switch-on ===
+fileA=db.1.gbf lenA=2457600
+fileB=db.1.gbf lenB=2457600
+diffBytes=7296 diffRanges=2363
+  0x8-0xf
+  0x4012-0x4016
+  0xb9ea-0xb9f3
+  0x13ffc-0x13ffe
+  0x2bf84-0x2bf89
+  0xc2e3f-0xc2e43
+  ... 2357 more ranges
+fileA=db.2.gbf lenA=2473984
+fileB=db.2.gbf lenB=2473984
+diffBytes=7296 diffRanges=2363
+  0x8-0xf
+  0x4012-0x4016
+  0xb9ea-0xb9f3
+  0x13ffc-0x13ffe
+  0x2bf84-0x2bf89
+  0xc2e3f-0xc2e43
+  ... 2357 more ranges
+fileA=00000000.prp lenA=495
+fileB=00000000.prp lenB=495
+diffBytes=12 diffRanges=2
+  0xff-0x101
+  0x106-0x10e
+fileA=~index.dat lenA=109
+fileB=~index.dat lenB=109
+diffBytes=12 diffRanges=2
+  0x28-0x2a
+  0x2f-0x37
+=== baseline pair: switch-off vs switch-on (old) ===
+fileA=db.1.gbf lenA=2457600
+fileB=db.1.gbf lenB=2457600
+diffBytes=5057 diffRanges=2365
+  0x8-0xf
+  0x4012-0x4016
+  0xb9ea-0xb9eb
+  0xb9ed-0xb9f0
+  0xb9f2-0xb9f3
+  0x13ffd-0x13ffe
+  ... 2359 more ranges
+fileA=00000000.prp lenA=495
+fileB=00000000.prp lenB=495
+diffBytes=13 diffRanges=2
+  0xfe-0x101
+  0x106-0x10e

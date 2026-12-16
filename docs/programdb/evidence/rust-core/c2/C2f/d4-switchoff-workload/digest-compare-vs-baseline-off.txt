@@ -1,0 +1,26 @@
+﻿old-off=build\ls1-d4-bytecompare\false\project\d4proj.rep\idata\00\~00000000.db\db.1.gbf
+new-off=build\ls1-d4-c2f-reduced\false\project\d4proj.rep\idata\00\~00000000.db\db.1.gbf
+tables=98 digestOld=98 digestNew=98
+DIFF old=DIGEST Memory Blocks count=9 keyfnv=5e380761ba674b79 bodyfnv=f6427c9993e3fc0f
+     new=DIGEST Memory Blocks count=10 keyfnv=de4656ffb2d8acb2 bodyfnv=1f43bc1ce110cf29
+DIFF old=DIGEST Sub Memory Blocks count=10 keyfnv=de4656ffb2d8acb2 bodyfnv=50318aa826ca4836
+     new=DIGEST Sub Memory Blocks count=10 keyfnv=de4656ffb2d8acb2 bodyfnv=1ebe03810fac4c47
+DIFF old=DIGEST Comment History count=1022 keyfnv=059f719cb1fdfd26 bodyfnv=4da66e3f2c303d79
+     new=DIGEST Comment History count=1022 keyfnv=059f719cb1fdfd26 bodyfnv=58010c5499f338f3
+DIFF old=DIGEST Label History count=1122 keyfnv=55d4cd74fd2c9972 bodyfnv=8c10a10af56391db
+     new=DIGEST Label History count=1122 keyfnv=55d4cd74fd2c9972 bodyfnv=83b7280703ac5949
+DIFF old=DIGEST Composite Data Types count=50 keyfnv=275b459e626e7782 bodyfnv=39d4188975976ae4
+     new=DIGEST Composite Data Types count=50 keyfnv=275b459e626e7782 bodyfnv=69bbf1d03928e98d
+DIFF old=DIGEST Composite Data Types#8 count=50 keyfnv=40f72e24154c7373 bodyfnv=cbf29ce484222325
+     new=DIGEST Composite Data Types#8 count=50 keyfnv=2bdb0c674ea88ca6 bodyfnv=cbf29ce484222325
+DIFF old=DIGEST Enumeration Data Types count=3 keyfnv=a38abc5f15c20b94 bodyfnv=d07325c55a79f596
+     new=DIGEST Enumeration Data Types count=3 keyfnv=a38abc5f15c20b94 bodyfnv=eb1cad5bffef46e3
+DIFF old=DIGEST Enumeration Data Types#5 count=3 keyfnv=1750b242b831f482 bodyfnv=cbf29ce484222325
+     new=DIGEST Enumeration Data Types#5 count=3 keyfnv=be20c0f05128d237 bodyfnv=cbf29ce484222325
+DIFF old=DIGEST Data Type Archive IDs count=1 keyfnv=a8c7f832281a39c5 bodyfnv=81c66891bde7eb87
+     new=DIGEST Data Type Archive IDs count=1 keyfnv=a8c7f832281a39c5 bodyfnv=3e86448954585fbe
+DIFF old=DIGEST Property Table count=24 keyfnv=fa7f0bc0fdc8d506 bodyfnv=657b20db6d227fe9
+     new=DIGEST Property Table count=24 keyfnv=fa7f0bc0fdc8d506 bodyfnv=3b80eb7b93e1a55f
+DIFF old=DIGEST Metadata count=43 keyfnv=6f09b3fec00b2cc5 bodyfnv=addb3ec977108ccf
+     new=DIGEST Metadata count=43 keyfnv=6f09b3fec00b2cc5 bodyfnv=ab0df3c94ffa8101
+RESULT differingDigestLines=11

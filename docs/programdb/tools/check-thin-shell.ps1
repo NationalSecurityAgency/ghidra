@@ -43,6 +43,7 @@ $DefaultSources = @(
     'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryMapDB.java',
     'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryBlockDB.java',
     'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryMapDBAdapterV3.java',
+    'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\JavaMemBlockStructureOracle.java',
     'Ghidra\Framework\DB\src\main\java\db\NativeMemoryView.java'
 )
 
@@ -275,17 +276,19 @@ try {
         for ($i = 0; $i -lt $codeLines.Count; $i++) {
             $line = $codeLines[$i]
             $depthAtStart = $depth
+            $skipHeaderLine = $false
             if (-not $currentMethod -and $depthAtStart -eq 1) {
-                if ($line -match '^\s*@') { $header = ''; continue }
-                if ($line -match '^\s*(?:(?:private|protected|public|static|final|abstract|strictfp)\s+)*(?:class|interface|enum|record)\b') { $header = ''; continue }
-                if ($line -match ';\s*$') {
+                if ($line -match '^\s*@') { $header = ''; $skipHeaderLine = $true }
+                elseif ($line -match '^\s*(?:(?:private|protected|public|static|final|abstract|strictfp)\s+)*(?:class|interface|enum|record)\b') { $header = ''; $skipHeaderLine = $true }
+                elseif ($line -match ';\s*$') {
                     $fi = Get-FieldInfo $line
                     if ($fi) { $fields[$i] = $fi }
-                    $header = ''
-                    continue
+                    $header = ''; $skipHeaderLine = $true
                 }
-                if ($header -eq '') { $headerStart = $i + 1 }
-                $header += ' ' + $line.Trim()
+                if (-not $skipHeaderLine) {
+                    if ($header -eq '') { $headerStart = $i + 1 }
+                    $header += ' ' + $line.Trim()
+                }
             }
             $braceOpenIndex = -1
             for ($k = 0; $k -lt $line.Length; $k++) {
