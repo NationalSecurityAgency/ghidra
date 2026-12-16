@@ -191,6 +191,16 @@ impl Database {
         self.buffer_size
     }
 
+    /// The buffer-manager handle this database is open on.
+    ///
+    /// A caller that wants to read the same database through the kernel's
+    /// memory view (for example `gn_mem_attach`) must use this handle rather
+    /// than opening the file a second time: the memory view only serves chains
+    /// the handle already owns. No ownership is transferred.
+    pub fn bmgr(&self) -> u64 {
+        self.bmgr
+    }
+
     /// Read one buffer's bytes, copying them out of the kernel's page.
     pub fn read_buffer(&self, id: i32) -> Result<Vec<u8>, String> {
         let mut data = vec![0u8; self.buffer_size.max(0) as usize];

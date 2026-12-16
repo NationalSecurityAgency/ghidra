@@ -1,0 +1,28 @@
+﻿{
+    "corpus":  "D:/prog/github/ghidra/docs/programdb/evidence/rust-core/ls1/C5e/gate/corpus-mapped-slice.json",
+    "blocks":  10,
+    "mappedSubBlocks":  9,
+    "observedSubTypes":  [
+                             0,
+                             1,
+                             2
+                         ],
+    "observedSchemes":  [
+                            0,
+                            129,
+                            130,
+                            260,
+                            16383
+                        ],
+    "unknownSubTypes":  [
+
+                        ],
+    "mode":  "positive",
+    "crossCheck":  null,
+    "crossCheckPass":  false,
+    "gatePass":  false,
+    "reasons":  [
+                    "mapped subtype present but no -CrossCheck evidence supplied"
+                ],
+    "timestamp":  "2026-12-16T20:20:48+09:00"
+}

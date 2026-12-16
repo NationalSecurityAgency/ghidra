@@ -1,0 +1,24 @@
+﻿{
+    "corpus":  "docs/programdb/evidence/rust-core/ls1/C5e/gate/corpus-mapped-slice.json",
+    "corpusSha256":  "8ce8874310e61cbbca68407ced0d948cdda5284f739f524dfd81363ac64c2780",
+    "schema":  "docs/programdb/evidence/rust-core/ls1/C5e/schema.json",
+    "schemaSha256":  "b1e75b69eaea73703d5f46cf016b4515ca35941b0c558bdaf90294e988633b4b",
+    "dbSha256":  "508B888386429DE69EE8D47A899EB7042AFC7D94179FFD5DDBBF1292F68595DE",
+    "mappedSubBlocks":  9,
+    "schemes":  [
+                    0,
+                    129,
+                    130,
+                    260,
+                    16383
+                ],
+    "tables":  [
+                   "Memory Blocks",
+                   "Sub Memory Blocks",
+                   "File Bytes"
+               ],
+    "oracle":  "TableDigest (Java)",
+    "noujvm":  "dbdump --verify",
+    "compared":  true,
+    "result":  "PASS"
+}

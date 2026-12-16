@@ -1,0 +1,36 @@
+{
+  "patchedEnc129Rows": 1,
+  "blocks": [
+    {"key":1,"name":"C5E_SRC","flags":4,"startKey":2305843009213698048,"length":256},
+    {"key":2,"name":"C5E_BM_1_1","flags":4,"startKey":2305843009213702144,"length":64},
+    {"key":3,"name":"C5E_BM_1_2","flags":4,"startKey":2305843009213702208,"length":32},
+    {"key":4,"name":"C5E_BM_2_4","flags":4,"startKey":2305843009213702272,"length":32},
+    {"key":5,"name":"C5E_BM_127_127","flags":4,"startKey":2305843009213702336,"length":64},
+    {"key":6,"name":"C5E_BIT","flags":4,"startKey":2305843009213702400,"length":8},
+    {"key":7,"name":"C5E_SELF","flags":4,"startKey":2305843009213702656,"length":32},
+    {"key":8,"name":"C5E_NOSRC","flags":4,"startKey":2305843009213702912,"length":32},
+    {"key":9,"name":"C5E_MUT_A","flags":4,"startKey":2305843009213703168,"length":32},
+    {"key":10,"name":"C5E_MUT_B","flags":4,"startKey":2305843009213703200,"length":32}
+  ],
+  "subBlocks": [
+    {"key":0,"parentId":0,"subType":4,"length":64,"startOffset":0,"data1":0,"data2":0},
+    {"key":1,"parentId":1,"subType":2,"length":256,"startOffset":0,"data1":23,"data2":0},
+    {"key":2,"parentId":2,"subType":1,"length":64,"startOffset":0,"data1":129,"data2":2305843009213698048},
+    {"key":3,"parentId":3,"subType":1,"length":32,"startOffset":0,"data1":130,"data2":2305843009213698048},
+    {"key":4,"parentId":4,"subType":1,"length":32,"startOffset":0,"data1":260,"data2":2305843009213698048},
+    {"key":5,"parentId":5,"subType":1,"length":64,"startOffset":0,"data1":16383,"data2":2305843009213698048},
+    {"key":6,"parentId":6,"subType":0,"length":8,"startOffset":0,"data1":0,"data2":2305843009213698176},
+    {"key":7,"parentId":7,"subType":1,"length":32,"startOffset":0,"data1":0,"data2":2305843009213702656},
+    {"key":8,"parentId":8,"subType":1,"length":32,"startOffset":0,"data1":0,"data2":2305843009213706240},
+    {"key":9,"parentId":9,"subType":1,"length":32,"startOffset":0,"data1":0,"data2":2305843009213703200},
+    {"key":10,"parentId":10,"subType":1,"length":32,"startOffset":0,"data1":0,"data2":2305843009213703168}
+  ],
+  "javaReads": [
+    {"name":"C5E_BM_1_1","readCount":64,"bytes":[1,8,15,22,29,36,43,50,57,64,71,78,85,92,99,106,113,120,127,134,141,148,155,162,169,176,183,190,197,204,211,218,225,232,239,246,253,4,11,18,25,32,39,46,53,60,67,74,81,88,95,102,109,116,123,130,137,144,151,158,165,172,179,186]},
+    {"name":"C5E_BM_1_2","readCount":32,"bytes":[1,15,29,43,57,71,85,99,113,127,141,155,169,183,197,211,225,239,253,11,25,39,53,67,81,95,109,123,137,151,165,179]},
+    {"name":"C5E_BM_2_4","readCount":32,"bytes":[1,8,29,36,57,64,85,92,113,120,141,148,169,176,197,204,225,232,253,4,25,32,53,60,81,88,109,116,137,144,165,172]},
+    {"name":"C5E_BM_127_127","readCount":64,"bytes":[1,8,15,22,29,36,43,50,57,64,71,78,85,92,99,106,113,120,127,134,141,148,155,162,169,176,183,190,197,204,211,218,225,232,239,246,253,4,11,18,25,32,39,46,53,60,67,74,81,88,95,102,109,116,123,130,137,144,151,158,165,172,179,186]},
+    {"name":"C5E_BIT","readCount":8,"bytes":[1,0,0,0,0,0,0,1]},
+    {"name":"C5E_NOSRC","exception":"MemoryAccessException","message":"Unable to read bytes at ram:00003000","bytes":[]}
+  ]
+}

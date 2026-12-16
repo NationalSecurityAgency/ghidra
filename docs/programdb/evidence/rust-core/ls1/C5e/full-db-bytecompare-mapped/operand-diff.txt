@@ -1,0 +1,11 @@
+﻿legs: false=Java (MemMappedWorkload.java:66 nativeMem=false onMap=false), true=native (nativeMem=true onMap=true)
+ops false=43 true=43; result=ok false=34 true=34; ok-lines identical=yes
+differing lines (normalized: Java 'illegal argument: ' prefix removed; native error text normalized to 'gn_mem code N'):
+  true  read name=C5E_NOSRC offset=0x0 len=8 result=error class=ghidra.program.model.mem.MemoryAccessException message=gn_mem code -13)   (MemMappedWorkload.java:289) 
+  true  read name=C5E_SELF offset=0x0 len=8 result=error class=ghidra.program.model.mem.MemoryAccessException message=gn_mem code -21   (MemMappedWorkload.java:289) 
+  true  read name=C5E_MUT_A offset=0x0 len=8 result=error class=ghidra.program.model.mem.MemoryAccessException message=gn_mem code -21   (MemMappedWorkload.java:289) 
+  false read name=C5E_NOSRC offset=0x0 len=8 result=error class=ghidra.program.model.mem.MemoryAccessException message=Unable to read bytes at ram:140073800   (MemMappedWorkload.java:289) 
+  false read name=C5E_SELF offset=0x0 len=8 result=error class=java.lang.StackOverflowError message=null   (MemMappedWorkload.java:289) 
+  false read name=C5E_MUT_A offset=0x0 len=8 result=error class=java.lang.StackOverflowError message=null   (MemMappedWorkload.java:289) 
+
+Expected O3 error-class differences only: NOSRC (Java MemoryAccessException 'Unable to read...' vs native -13), SELF/MUT ring (Java StackOverflowError vs native -21).

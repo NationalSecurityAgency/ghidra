@@ -1,0 +1,137 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ls3-t2-native-index\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1885 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeBufferMgrBackend.java:389) 
+INFO  Headless startup complete (4309 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 10 extension points (14 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\docs\programdb\tools
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra\build\ls1-d4-bytecompare-c5e-mapped\true\project\d4proj   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra\build\ls1-d4-bytecompare-c5e-mapped\true\project\d4proj   (DefaultProject.java:118) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeTableStorage.java:739) 
+DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Comment History kind=HISTORY   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Prototypes kind=PROTOTYPE   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=ContextTable kind=CONTEXT   (NativeTableStorage.java:453) 
+DEBUG Initialize Language 914ms (300ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeChainedBackend.java:194) 
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeMemoryView.java:806) 
+DEBUG LS-4 raw-key cursor ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll   (NativeRawKeyCursor.java:510) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=11 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=306 bufferWrappers=306 nodeObjects=143 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  REPORT: Processing project file: /cmd.exe   (HeadlessAnalyzer.java:1202) 
+INFO  REPORT: Execute script: MemMappedWorkload.java    (HeadlessAnalyzer.java:895) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=431 bufferWrappers=431 nodeObjects=143 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  SCRIPT: D:\prog\github\ghidra\docs\programdb\tools\MemMappedWorkload.java   (HeadlessAnalyzer.java:594) 
+INFO  MemMappedWorkload.java> MEMD4_SWITCH nativeMem=true onMap=true   (MemMappedWorkload.java:66) 
+INFO  MemMappedWorkload.java> MEMD4_REGION base=0x140070000   (MemMappedWorkload.java:69) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_SRC start=0x140070000 size=0x100 initialized=true   (MemMappedWorkload.java:226) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_BM_1_1 start=0x140071000 source=0x140070000 size=0x40 scheme=1:1(null) type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_BM_129 start=0x140071040 source=0x140070040 size=0x40 scheme=1:1(null) type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_BM_1_2 start=0x140071080 source=0x140070000 size=0x20 scheme=1:2 mapping type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_BM_2_4 start=0x1400710c0 source=0x140070000 size=0x20 scheme=2:4 mapping type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_BM_127_127 start=0x140071100 source=0x140070000 size=0x7f scheme=127:127 mapping type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_BIT start=0x140071200 size=0x8 source=0x140070080 type=Bit Mapped   (MemMappedWorkload.java:238) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_SELF start=0x140072000 source=0x140072000 size=0x20 scheme=1:1(null) type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_MUT_A start=0x140072020 source=0x140072040 size=0x20 scheme=1:1(null) type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_MUT_B start=0x140072040 source=0x140072020 size=0x20 scheme=1:1(null) type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_NOSRC start=0x140073000 source=0x140073800 size=0x20 scheme=1:1(null) type=Byte Mapped   (MemMappedWorkload.java:266) 
+INFO  MemMappedWorkload.java> MEMD4_CREATE name=C5E_UNINIT start=0x140074000 size=0x100 initialized=false   (MemMappedWorkload.java:252) 
+INFO  MemMappedWorkload.java> MEMD4_PATCH block=C5E_BM_129 data1=129 rows=1   (MemMappedWorkload.java:257) 
+INFO  MemMappedWorkload.java> MEMD4_PATCH block=C5E_BM_1_1 data1=0 rows=1   (MemMappedWorkload.java:258) 
+INFO  MemMappedWorkload.java> MEMD4_ORACLE creation=true post=cleared   (MemMappedWorkload.java:85) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SRC offset=0x0 len=256 result=ok n=256 hex=01 08 0f 16 1d 24 2b 32 39 40 47 4e 55 5c 63 6a 71 78 7f 86 8d 94 9b a2 a9 b0 b7 be c5 cc d3 da e1 e8 ef f6 fd 04 0b 12 19 20 27 2e 35 3c 43 4a 51 58 5f 66 6d 74 7b 82 89 90 97 9e a5 ac b3 ba c1 c8 cf d6 dd e4 eb f2 f9 00 07 0e 15 1c 23 2a 31 38 3f 46 4d 54 5b 62 69 70 77 7e 85 8c 93 9a a1 a8 af b6 bd c4 cb d2 d9 e0 e7 ee f5 fc 03 0a 11 18 1f 26 2d 34 3b 42 49 50 57 5e 65 6c 73 7a 81 88 8f 96 9d a4 ab b2 b9 c0 c7 ce d5 dc e3 ea f1 f8 ff 06 0d 14 1b 22 29 30 37 3e 45 4c 53 5a 61 68 6f 76 7d 84 8b 92 99 a0 a7 ae b5 bc c3 ca d1 d8 df e6 ed f4 fb 02 09 10 17 1e 25 2c 33 3a 41 48 4f 56 5d 64 6b 72 79 80 87 8e 95 9c a3 aa b1 b8 bf c6 cd d4 db e2 e9 f0 f7 fe 05 0c 13 1a 21 28 2f 36 3d 44 4b 52 59 60 67 6e 75 7c 83 8a 91 98 9f a6 ad b4 bb c2 c9 d0 d7 de e5 ec f3 fa   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_1_1 offset=0x0 len=64 result=ok n=64 hex=01 08 0f 16 1d 24 2b 32 39 40 47 4e 55 5c 63 6a 71 78 7f 86 8d 94 9b a2 a9 b0 b7 be c5 cc d3 da e1 e8 ef f6 fd 04 0b 12 19 20 27 2e 35 3c 43 4a 51 58 5f 66 6d 74 7b 82 89 90 97 9e a5 ac b3 ba   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_129 offset=0x0 len=64 result=ok n=64 hex=c1 c8 cf d6 dd e4 eb f2 f9 00 07 0e 15 1c 23 2a 31 38 3f 46 4d 54 5b 62 69 70 77 7e 85 8c 93 9a a1 a8 af b6 bd c4 cb d2 d9 e0 e7 ee f5 fc 03 0a 11 18 1f 26 2d 34 3b 42 49 50 57 5e 65 6c 73 7a   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_1_2 offset=0x0 len=32 result=ok n=32 hex=01 0f 1d 2b 39 47 55 63 71 7f 8d 9b a9 b7 c5 d3 e1 ef fd 0b 19 27 35 43 51 5f 6d 7b 89 97 a5 b3   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_2_4 offset=0x0 len=32 result=ok n=32 hex=01 08 1d 24 39 40 55 5c 71 78 8d 94 a9 b0 c5 cc e1 e8 fd 04 19 20 35 3c 51 58 6d 74 89 90 a5 ac   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_127_127 offset=0x0 len=64 result=ok n=64 hex=01 08 0f 16 1d 24 2b 32 39 40 47 4e 55 5c 63 6a 71 78 7f 86 8d 94 9b a2 a9 b0 b7 be c5 cc d3 da e1 e8 ef f6 fd 04 0b 12 19 20 27 2e 35 3c 43 4a 51 58 5f 66 6d 74 7b 82 89 90 97 9e a5 ac b3 ba   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BIT offset=0x0 len=8 result=ok n=8 hex=01 00 00 00 00 00 00 01   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_NOSRC offset=0x0 len=8 result=error class=ghidra.program.model.mem.MemoryAccessException message=T1: mapped sub-block read is not served by the native memory runtime (gn_mem code -13: mem: the kernel could not serve this read (manager closed, chain expired, or a chain read failed))   (MemMappedWorkload.java:289) 
+INFO  MemMappedWorkload.java> MEMD4_OP ringread begin name=C5E_SELF   (MemMappedWorkload.java:96) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SELF offset=0x0 len=8 result=error class=ghidra.program.model.mem.MemoryAccessException message=T1: mapped sub-block read is not served by the native memory runtime (gn_mem code -21: mapped sub-block chain re-enters a block on the resolution stack)   (MemMappedWorkload.java:289) 
+INFO  MemMappedWorkload.java> MEMD4_OP ringread begin name=C5E_MUT_A   (MemMappedWorkload.java:98) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_MUT_A offset=0x0 len=8 result=error class=ghidra.program.model.mem.MemoryAccessException message=T1: mapped sub-block read is not served by the native memory runtime (gn_mem code -21: mapped sub-block chain re-enters a block on the resolution stack)   (MemMappedWorkload.java:289) 
+INFO  MemMappedWorkload.java> MEMD4_OP write name=C5E_SRC offset=0x10 len=4 result=ok written=4   (MemMappedWorkload.java:304) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_1_1 offset=0x10 len=4 result=ok n=4 hex=de ad be ef   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_129 offset=0x10 len=4 result=ok n=4 hex=31 38 3f 46   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP write name=C5E_BM_1_1 offset=0x20 len=4 result=ok written=4   (MemMappedWorkload.java:304) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_1_1 offset=0x20 len=4 result=ok n=4 hex=01 02 03 04   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SRC offset=0x20 len=4 result=ok n=4 hex=01 02 03 04   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP write name=C5E_BM_129 offset=0x8 len=4 result=ok written=4   (MemMappedWorkload.java:304) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_129 offset=0x8 len=4 result=ok n=4 hex=05 06 07 08   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SRC offset=0x48 len=4 result=ok n=4 hex=05 06 07 08   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP write name=C5E_BM_1_2 offset=0x0 len=2 result=ok written=2   (MemMappedWorkload.java:304) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_1_2 offset=0x0 len=4 result=ok n=4 hex=11 12 1d 2b   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SRC offset=0x0 len=8 result=ok n=8 hex=11 08 12 16 1d 24 2b 32   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP write name=C5E_BM_2_4 offset=0x0 len=2 result=ok written=2   (MemMappedWorkload.java:304) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_2_4 offset=0x0 len=4 result=ok n=4 hex=21 22 1d 24   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SRC offset=0x0 len=8 result=ok n=8 hex=21 22 12 16 1d 24 2b 32   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP write name=C5E_BM_127_127 offset=0x0 len=127 result=ok written=127   (MemMappedWorkload.java:304) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_127_127 offset=0x0 len=64 result=ok n=64 hex=40 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 50 51 52 53 54 55 56 57 58 59 5a 5b 5c 5d 5e 5f 60 61 62 63 64 65 66 67 68 69 6a 6b 6c 6d 6e 6f 70 71 72 73 74 75 76 77 78 79 7a 7b 7c 7d 7e 7f   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SRC offset=0x0 len=8 result=ok n=8 hex=40 41 42 43 44 45 46 47   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP write name=C5E_BIT offset=0x1 len=1 result=ok written=1   (MemMappedWorkload.java:304) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BIT offset=0x0 len=8 result=ok n=8 hex=01 01 00 00 00 00 00 01   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_SRC offset=0x80 len=1 result=ok n=1 hex=83   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP split name=C5E_BM_1_1 at=+0x20 result=ok first=C5E_BM_1_1@0x140071000+0x20 second=C5E_BM_1_1.split@0x140071020+0x20   (MemMappedWorkload.java:320) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_1_1 offset=0x0 len=32 result=ok n=32 hex=40 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 50 51 52 53 54 55 56 57 58 59 5a 5b 5c 5d 5e 5f   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_BM_1_1.split offset=0x0 len=32 result=ok n=32 hex=60 61 62 63 64 65 66 67 68 69 6a 6b 6c 6d 6e 6f 70 71 72 73 74 75 76 77 78 79 7a 7b 7c 7d 7e 7f   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP join first=C5E_BM_1_1 second=C5E_BM_1_1.split result=error class=java.lang.IllegalArgumentException message=illegal argument: Cannot join mapped blocks   (MemMappedWorkload.java:338) 
+INFO  MemMappedWorkload.java> MEMD4_OP uninit name=C5E_BM_2_4 result=error class=java.lang.IllegalArgumentException message=illegal argument: Only an Initialized Block may be converted to an Uninitialized Block   (MemMappedWorkload.java:364) 
+INFO  MemMappedWorkload.java> MEMD4_OP init name=C5E_BM_127_127 value=0x5a result=error class=java.lang.IllegalArgumentException message=illegal argument: Block is of a type that cannot be initialized   (MemMappedWorkload.java:351) 
+INFO  MemMappedWorkload.java> MEMD4_OP init name=C5E_UNINIT value=0x5a result=ok initialized=true   (MemMappedWorkload.java:348) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_UNINIT offset=0x0 len=16 result=ok n=16 hex=5a 5a 5a 5a 5a 5a 5a 5a 5a 5a 5a 5a 5a 5a 5a 5a   (MemMappedWorkload.java:286) 
+INFO  MemMappedWorkload.java> MEMD4_OP uninit name=C5E_UNINIT result=ok initialized=false   (MemMappedWorkload.java:361) 
+INFO  MemMappedWorkload.java> MEMD4_OP read name=C5E_UNINIT offset=0x0 len=16 result=error class=ghidra.program.model.mem.MemoryAccessException message=Attempted to read from uninitialized block   (MemMappedWorkload.java:289) 
+INFO  MemMappedWorkload.java> MEMD4_SAVE ok=true   (MemMappedWorkload.java:173) 
+INFO  MemMappedWorkload.java> MEMD4_DONE blocks=22 bytesChanged=144   (MemMappedWorkload.java:174) 
+INFO  MemMappedWorkload.java> MEMD4_FILEBYTES true   (MemMappedWorkload.java:176) 
+INFO  MemMappedWorkload.java> MEMD4_MAPPEDBLOCKS 11   (MemMappedWorkload.java:177) 
+INFO  REPORT: Save succeeded for processed file: /cmd.exe   (HeadlessAnalyzer.java:1238) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=795 viewReleases=395 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=509 bufferWrappers=509 nodeObjects=149 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=1073
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=222 viewReleases=109 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=509 bufferWrappers=509 nodeObjects=149 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=1073

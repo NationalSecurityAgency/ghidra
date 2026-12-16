@@ -1,0 +1,23 @@
+﻿{
+    "corpus":  "D:/prog/github/ghidra/docs/programdb/evidence/l1-mem/20261207-filebytes-native-gate/mem-slice-on.json",
+    "blocks":  8,
+    "mappedSubBlocks":  0,
+    "observedSubTypes":  [
+                             2,
+                             4
+                         ],
+    "observedSchemes":  [
+
+                        ],
+    "unknownSubTypes":  [
+
+                        ],
+    "mode":  "negative",
+    "crossCheck":  null,
+    "crossCheckPass":  null,
+    "gatePass":  true,
+    "reasons":  [
+
+                ],
+    "timestamp":  "2026-12-16T20:20:47+09:00"
+}

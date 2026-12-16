@@ -1,0 +1,95 @@
+﻿{
+    "schema":  "c5e-mapped-slice/1",
+    "blocks":  [
+                   {
+                       "blockId":  1,
+                       "name":  "C5E_SRC",
+                       "subType":  2,
+                       "scheme":  null,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  2,
+                       "name":  "C5E_BM_1_1",
+                       "subType":  1,
+                       "scheme":  129,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  3,
+                       "name":  "C5E_BM_1_2",
+                       "subType":  1,
+                       "scheme":  130,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  4,
+                       "name":  "C5E_BM_2_4",
+                       "subType":  1,
+                       "scheme":  260,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  5,
+                       "name":  "C5E_BM_127_127",
+                       "subType":  1,
+                       "scheme":  16383,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  6,
+                       "name":  "C5E_BIT",
+                       "subType":  0,
+                       "scheme":  0,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  7,
+                       "name":  "C5E_SELF",
+                       "subType":  1,
+                       "scheme":  0,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  8,
+                       "name":  "C5E_NOSRC",
+                       "subType":  1,
+                       "scheme":  0,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  9,
+                       "name":  "C5E_MUT_A",
+                       "subType":  1,
+                       "scheme":  0,
+                       "sources":  [
+
+                                   ]
+                   },
+                   {
+                       "blockId":  10,
+                       "name":  "C5E_MUT_B",
+                       "subType":  1,
+                       "scheme":  0,
+                       "sources":  [
+
+                                   ]
+                   }
+               ]
+}
