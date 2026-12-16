@@ -137,7 +137,7 @@ pub struct OverlayTail {
 /// (`ByteMappingScheme.java:36-51`). Zero is the compatibility encoding of
 /// 1:1; nonzero values pack `m` in bits 7..14 and `s` in bits 0..7, and only
 /// `1 <= m <= s <= 127` is valid.
-fn decode_byte_scheme(scheme: i32) -> Option<(i32, i32)> {
+pub(crate) fn decode_byte_scheme(scheme: i32) -> Option<(i32, i32)> {
     if scheme == 0 {
         return Some((1, 1));
     }

@@ -58,7 +58,10 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 /// and the `GN_CROSS_WRITE_*` status constants (values aligned with the read
 /// side's, prefix distinct) — no struct layout, error-code value or existing
 /// export changes.
-pub const GN_ABI_VERSION: u32 = 0x0001_0005;
+/// Minor 6 (C5a) appends only: the `gn_mem_mapped_*` entry points, the
+/// `GnMemMappedSub` record (64 bytes, align 8) and the mapped sub-code
+/// constants -20..-23 — no existing export, struct layout or value changes.
+pub const GN_ABI_VERSION: u32 = 0x0001_0006;
 
 // Error kinds — mirror the enum in include/ghidra_native.h.
 pub(crate) const GN_OK: i32 = 0;
@@ -139,8 +142,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abi_version_is_v1_5() {
-        assert_eq!(gn_abi_version(), 0x0001_0005);
+    fn abi_version_is_v1_6() {
+        assert_eq!(gn_abi_version(), 0x0001_0006);
     }
 
     #[test]

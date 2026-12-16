@@ -2580,6 +2580,99 @@ GN_API int32_t gn_code_commit_row_replaced(
  * bad/closed handles report -100/-3. On success writes one 48-byte record. */
 GN_API int32_t gn_code_event_detail(gn_handle bm, int64_t seq,
                                     gn_code_event_detail *out);
+/* ---------------- T1 LS-1 C5a (A11): mapped sub-block kernel ABI -------- *
+ * Append-only block. Every declaration and layout above this comment keeps
+ * its exact value. Minor version bumped to 0x0001_0006: C5a adds only the
+ * `gn_mem_mapped_*` entry points, the `GnMemMappedSub` record and the four
+ * mapped error codes below; the existing `GnMemSub`/`gn_mem_*` surface is
+ * unchanged. The read/write plans of `ffi_mem` still refuse mapped spans
+ * with -12 until C5c wires those paths through these entry points.
+ *
+ * Mapped sub-code space (append-only, distinct from the global GN_E_*):
+ *   -20 GN_MEM_MAPPED_UNSUPPORTED  no registration / no owner for this byte
+ *                                  (the oracle's reverse-map null); -12 is
+ *                                  still the old path's "mapped not served".
+ *   -21 GN_MEM_MAPPED_CYCLE        mapped source chain resolves into itself.
+ *   -22 GN_MEM_MAPPED_BAD_SCHEME   invalid `m:s` ratio or mapped kind/fields.
+ *   -23 GN_MEM_MAPPED_OVERFLOW     addNoWrap overflow / source out of bounds. */
+#define GN_MEM_MAPPED_UNSUPPORTED (-20)
+#define GN_MEM_MAPPED_CYCLE       (-21)
+#define GN_MEM_MAPPED_BAD_SCHEME  (-22)
+#define GN_MEM_MAPPED_OVERFLOW    (-23)
+
+/* `GnMemMappedSub::flags` bit 0: `sub_length` is expressed in bits rather
+ * than bytes (bit-mapped records). All other bits are reserved. */
+#define GN_MEM_MAPPED_FLAG_LENGTH_BITS 0x1u
+
+/* A11 mapped sub-block registration, 64 bytes, 8-byte aligned. Field offsets
+ * are fixed by the design (§3.2); `kind` is the persisted sub type (0 =
+ * BitMapped, 1 = ByteMapped). For a byte-mapped record `mapping_scheme` is
+ * the persisted `ByteMappingScheme` integer (0 canonical 1:1, 129 the
+ * non-canonical 1:1, otherwise `(m << 7) | s`), `sub_length` is the view
+ * length in bytes and `length_bits` is 0. For a bit-mapped record
+ * `mapping_scheme` is 0 and `length_bits` (when nonzero) carries the bit
+ * length; flags bit 0 says whether `sub_length` itself is in bits. */
+typedef struct GnMemMappedSub {
+    uint32_t kind;           /* offset  0: 0 = BitMapped, 1 = ByteMapped */
+    uint32_t flags;          /* offset  4: GN_MEM_MAPPED_FLAG_LENGTH_BITS */
+    int32_t  block_id;       /* offset  8: owning Java MemoryBlock id */
+    int32_t  sub_index;      /* offset 12: sub-block index in the block list */
+    int64_t  sub_offset;     /* offset 16: view offset inside the block */
+    int64_t  sub_length;     /* offset 24: view length (bytes, or bits) */
+    int64_t  source_base;    /* offset 32: mapped source range start offset */
+    uint32_t source_space_id;/* offset 40: source address space id */
+    uint32_t mapping_scheme; /* offset 44: persisted (m<<7)|s, or 0 */
+    int64_t  length_bits;    /* offset 48: bit length when nonzero */
+    uint64_t reserved;       /* offset 56: always zero */
+} GnMemMappedSub;            /* sizeof 64, alignof 8 */
+
+/* Encode a byte-mapping ratio `m:s`. Valid ranges are 1 <= m <= s <= 127;
+ * any other ratio is GN_MEM_MAPPED_BAD_SCHEME (-22). Any 1:1 ratio is
+ * normalized to the canonical 0 (129 decodes as 1:1 but is written as 0).
+ * On success writes the packed scheme to `*out` and returns GN_OK; a NULL
+ * `out` is GN_E_ILLEGAL_ARG (-4). */
+GN_API int32_t gn_mem_mapped_scheme_encode(uint32_t m, uint32_t s,
+                                           uint32_t *out);
+
+/* Replace the per-block mapped registration mirror with `count` records.
+ * Records are keyed by (block_id, sub_offset) and validated as a whole before
+ * anything is stored: a rejected call leaves the previous registration in
+ * place. `count == 0` clears the whole handle's mirror; a negative count,
+ * NULL/misaligned array, bad kind, bad scheme or field cross-use are refused.
+ * Returns GN_OK, a bad-handle code, GN_MEM_ILLEGAL_ARG (-2), or -22. The
+ * records are cleared by every put_image/detach of their block. */
+GN_API int32_t gn_mem_mapped_register(gn_handle bm,
+                                     const GnMemMappedSub *subs,
+                                     int32_t count);
+
+/* Resolve the fully mapped source address of view byte `block_id:offset`.
+ * On success writes `*out_addr`/`out_space` and returns GN_OK; failures
+ * write nothing: -1 bad handle, -2 illegal arg, -20 unregistered/out of view,
+ * -21 cycle, -23 address overflow or out-of-source-bounds. */
+GN_API int32_t gn_mem_mapped_resolve(gn_handle bm, int32_t block_id,
+                                    int64_t offset, int64_t *out_addr,
+                                    uint32_t *out_space);
+
+/* Reverse-map source byte `src_offset` (relative to the source range start)
+ * into the view of `block_id`. `skip_back` mirrors the oracle's flag: when
+ * nonzero, a skipped copy position is attributed to the preceding mapped
+ * view byte. On success writes `*out_block_offset` (block-relative) and
+ * returns GN_OK; a source byte with no view owner, an unregistered block and
+ * a non-skipped skipped copy are -20, negative offsets are -2. */
+GN_API int32_t gn_mem_mapped_unmap(gn_handle bm, int32_t block_id,
+                                  int64_t src_offset, int32_t skip_back,
+                                  int64_t *out_block_offset);
+
+/* Read/write `len` view bytes of `block_id` at `offset` through the mapped
+ * record. Reads clamp at the view end (a read starting there copies 0);
+ * writes crossing the view end are -23. Success returns the byte count,
+ * failures a negative code (-20 unregistered, -21 cycle, -22 scheme, -23
+ * overflow/out-of-bounds, -2 illegal arg, -1 bad handle). */
+GN_API int64_t gn_mem_mapped_get(gn_handle bm, int32_t block_id,
+                                int64_t offset, uint8_t *dst, int64_t len);
+GN_API int64_t gn_mem_mapped_put(gn_handle bm, int32_t block_id,
+                                int64_t offset, const uint8_t *src,
+                                int64_t len);
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

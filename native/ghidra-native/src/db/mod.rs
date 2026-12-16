@@ -21,6 +21,9 @@
 //!   (T1 LS-1 U1, append-only).
 //! * [`mem_addr_index`] — A03 address -> block resolution, addrSet snapshot and
 //!   cache invalidation (T1 LS-1 U2, append-only).
+//! * [`mem_mapped`] — A11 mapped-semantics sink: byte/bit scheme codec,
+//!   forward/reverse offset mapping and the `gn_mem_mapped_*` ABI (T1 LS-1
+//!   C5a, append-only).
 
 pub mod address_map;
 pub mod bfile;
@@ -45,6 +48,7 @@ pub mod gbf;
 pub mod intint;
 pub mod mem;
 pub mod mem_addr_index;
+pub mod mem_mapped;
 pub mod mem_struct;
 pub mod native_reader;
 pub mod recovery;

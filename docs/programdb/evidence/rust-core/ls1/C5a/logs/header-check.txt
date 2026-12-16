@@ -1,0 +1,2 @@
+﻿declarations=305 exports=305
+RESULT PASS: every export is declared and every declaration is exported

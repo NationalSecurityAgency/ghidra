@@ -339,6 +339,14 @@ pub struct MemStore {
     /// Cleared by `put_image` and `detach`, so a block whose image was replaced
     /// never writes through a record that described the old layout.
     pub file_bytes_chains: HashMap<i32, Vec<GnMemFileBytesChain>>,
+    /// Per-block mapped sub-block registrations (T1 LS-1 C5a): the A11 mapped
+    /// semantics the shell pushes with `gn_mem_mapped_register` after the
+    /// image arrives, one record per mapped sub-block in the block's list.
+    /// Mirror state like `file_bytes_chains`: cleared by `put_image` and
+    /// `detach`, so a block whose image was replaced never resolves through a
+    /// registration that described the old layout. This module only stores
+    /// the records; `db::mem_mapped` owns the mapping arithmetic.
+    pub mapped: HashMap<i32, Vec<crate::db::mem_mapped::GnMemMappedSub>>,
 }
 
 /// Address facts of one block for [`gn_mem_initialized_iter`]: which space
@@ -361,7 +369,7 @@ static STORES: LazyLock<Mutex<HashMap<u64, MemStore>>> =
 
 /// Take the store registry, recovering from a poisoned mutex (a panic in one
 /// call must not brick the images of every other block).
-fn stores() -> MutexGuard<'static, HashMap<u64, MemStore>> {
+pub(crate) fn stores() -> MutexGuard<'static, HashMap<u64, MemStore>> {
     STORES.lock().unwrap_or_else(|error| error.into_inner())
 }
 
@@ -649,6 +657,9 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
         // A record set described the *old* layout; it dies with the image (the
         // layered ids it named are in `previous`, released below).
         store.file_bytes_chains.remove(&block_id);
+        // C5a: the mapped registration described the old layout too; it dies
+        // with the image and the shell re-pushes it (same generation rule).
+        store.mapped.remove(&block_id);
         store.generation = store.generation.wrapping_add(1);
         previous
     };
@@ -714,6 +725,7 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
                     store.block_addr.remove(&block_id);
                     store.span_keys.remove(&block_id);
                     store.file_bytes_chains.remove(&block_id);
+                    store.mapped.remove(&block_id);
                     if had_image {
                         store.generation = store.generation.wrapping_add(1);
                     }
@@ -862,7 +874,7 @@ fn plan_spans(
 
 /// Plan a read: the resolver's spans, with the mapped kinds and the chains
 /// that could not be opened refused, and the file-bytes hit counter bumped.
-fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
+pub(crate) fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>, i32> {
     plan_spans(bm, block_id, offset, len, true)
 }
 
@@ -889,7 +901,12 @@ fn plan_read(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<Span>,
 /// back across. With a record the span is redirected to the layered chain and
 /// marked as shadowed ([`WriteTarget::shadow`]) so the writer prefills the layer
 /// nodes it allocates from the original.
-fn plan_write(bm: u64, block_id: i32, offset: i64, len: i64) -> Result<Vec<WriteTarget>, i32> {
+pub(crate) fn plan_write(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    len: i64,
+) -> Result<Vec<WriteTarget>, i32> {
     let spans = plan_spans(bm, block_id, offset, len, false)?;
     if let Some(span) = spans
         .iter()
@@ -1033,7 +1050,7 @@ fn plan_write_prefix(
 /// failing one are already written, and the caller is told the count it stored
 /// only on full success — a partial write returns the code, not a short count,
 /// so the Java side can treat "some bytes changed" as a failed operation.
-fn put_spans(bm: u64, targets: &[WriteTarget], src: &[u8]) -> Result<(), i32> {
+pub(crate) fn put_spans(bm: u64, targets: &[WriteTarget], src: &[u8]) -> Result<(), i32> {
     let mut position = 0usize;
     for target in targets {
         let span = &target.span;
@@ -1224,7 +1241,12 @@ fn emit_bytes_changed(bm: u64, block_id: i32, offset: i64, n: i64) {
 /// `dst` as undefined for `-13`. No crate error code may leak out here either:
 /// the mem namespace is closed over `{0, -1, -2, -12, -13}` (R8, R13) and a Java
 /// caller that got `-5` would read it as `GN_E_ILLEGAL_STATE` from another table.
-fn write_spans(bm: u64, block_id: i32, spans: &[Span], dst: &mut [u8]) -> Result<(), i32> {
+pub(crate) fn write_spans(
+    bm: u64,
+    block_id: i32,
+    spans: &[Span],
+    dst: &mut [u8],
+) -> Result<(), i32> {
     let mut position = 0usize;
     for span in spans {
         let end = position + span.len as usize;
@@ -3824,8 +3846,8 @@ pub(crate) fn struct_attached_blocks(bm: u64) -> Vec<i32> {
 /// One write target: the resolved span, plus — for a `FileBytes` span whose
 /// layer carries a chain record — the original chain it shadows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct WriteTarget {
-    span: Span,
+pub(crate) struct WriteTarget {
+    pub(crate) span: Span,
     shadow: Option<ShadowSource>,
 }
 
