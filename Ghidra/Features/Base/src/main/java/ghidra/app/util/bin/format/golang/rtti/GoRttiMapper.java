@@ -350,46 +350,26 @@ public class GoRttiMapper extends DataTypeMapper implements DataTypeMapperContex
 	private record FallbackInfo(GoVerRange range, Address pcHeaderAddr) {}
 
 	private static FallbackInfo getFallbackBuildInfo(Program program, TaskMonitor monitor) {
-		// If user manually specified a version in analysis options, use that, otherwise
-		// look for a GoPcHeader struct and pull out an approximate version number from its magic
-		// signature value.
-
-		GoVerRange fallbackGoVerRange = GoVerRange.EMPTY;
-
 		String fallbackGoVerStr =
 			program.getOptions(Program.PROGRAM_INFO).getString(FALLBACK_GOVER_OPTION, "");
-		if (!fallbackGoVerStr.isEmpty()) {
-			fallbackGoVerRange = GoVerRange.parse(fallbackGoVerStr);
+		GoVerRange range = GoVerRange.parse(fallbackGoVerStr);
+		if (!range.isEmpty()) {
+			return new FallbackInfo(range, null);
 		}
 
-		Address pcHeaderAddress = null;
-		if (fallbackGoVerRange.isEmpty()) {
-			// search
-			pcHeaderAddress = GoPcHeader.getPcHeaderAddress(program);
-			if (pcHeaderAddress == null) {
-				monitor.initialize(0, "Searching for Go pclntab structure");
-				try {
-					pcHeaderAddress = GoPcHeader.findPcHeaderAddress(program,
-						GoRttiMapper.getPclntabSearchRange(program), monitor);
-					if (pcHeaderAddress != null) {
-						fallbackGoVerRange =
-							GoPcHeader.getPcHeaderVersionRange(program, pcHeaderAddress);
-						Msg.warn(GoRttiMapper.class,
-							"Using approximate Go version number from Pclntab magic: %s, found at 0x%s"
-									.formatted(fallbackGoVerRange, pcHeaderAddress));
-					}
-				}
-				catch (IOException e) {
-					// fail, fall thru
-				}
+		Address pcHeaderAddress = GoPcHeader.getPcHeaderAddress(program);
+		if (pcHeaderAddress == null) {
+			monitor.initialize(0, "Searching for Go pclntab structure");
+			try {
+				pcHeaderAddress = GoPcHeader.findPcHeaderAddress(program,
+					getPclntabSearchRange(program), monitor);
+			}
+			catch (IOException e) {
+				return null;
 			}
 		}
-
-		if (fallbackGoVerRange.isEmpty()) {
-			return null;
-		}
-
-		return new FallbackInfo(fallbackGoVerRange, pcHeaderAddress);
+		range = GoPcHeader.getPcHeaderVersionRange(program, pcHeaderAddress);
+		return range.isEmpty() ? null : new FallbackInfo(range, pcHeaderAddress);
 	}
 
 	private static final CategoryPath GOLANG_CP = GoConstants.GOLANG_CATEGORYPATH;
@@ -565,8 +545,6 @@ public class GoRttiMapper extends DataTypeMapper implements DataTypeMapperContex
 						"Mismatched ptrSize: %d vs %d".formatted(pcHeader.getPtrSize(), ptrSize));
 				}
 				if (pcHeader.getGoVersion().isInvalid()) {
-					// we can get here if the firstmoduledata was located via symbolname instead of
-					// relying on bootstraping via the pcheader
 					Msg.warn(this,
 						"Unknown Go pcheader magic value: 0x%x".formatted(pcHeader.getMagic()));
 				}
@@ -1253,6 +1231,9 @@ public class GoRttiMapper extends DataTypeMapper implements DataTypeMapperContex
 				getModuledataSearchRange(), monitor);
 		}
 
+		if (result == null && defaultPcHeaderAddr != null) {
+			throw new IOException("No Go moduledata for pcHeader at " + defaultPcHeaderAddr);
+		}
 		if (result != null && !result.isValid()) {
 			throw new IOException("Invalid Go moduledata at %s"
 					.formatted(result.getStructureContext().getStructureAddress()));
