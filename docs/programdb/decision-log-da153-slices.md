@@ -492,3 +492,30 @@ owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.
 ### 四、不动的东西
 
 - 不改 `.gbf`/`.prp` 布局；不翻开关默认；不把 Java oracle 当开关开时的产品能力；不推翻 DA176/DA186/DA187/DA188。
+
+---
+
+## DA190 LS-1 收口残余债务处理轮：B-tree 边界修复、C2 604 分桶、D5/D6/D7 取证与登记（2026-12-16）
+
+### 一、处理结果
+
+| 残余项 | 结论 | 证据 |
+|---|---|---|
+| 变长 B-tree 其它边界（叶合并/根收缩/连续分裂） | **闭合**。反查出 1 处与 Java 不一致：叶分裂后目标叶仍放不下时 Java `LongKeyRecordNode.putRecord`（`db/LongKeyRecordNode.java:353-354`）递归重试并再分裂，Rust 原直接 `Err(-101)`。修 `native/ghidra-native/src/db/btree/engine.rs`（`put_variable_body` 分裂后失败则 `notify_insert=false; id=root; path.clear(); continue;` 从新根重下降）。5 个新测（`btree/tests.rs:2144/2176/2260/2319/2399`），红 25 passed/1 failed（`Err(-101)`）→ 绿 26 passed，lib **641 passed**，fmt exit 0。其余边界对照 Java 一致并测试钉住 | `ls1/btree-boundaries/CONTRACT.md` |
+| C2 薄壳门禁未豁免 604 处 | **已全量分桶，待 owner 裁决与后续单元**（只盘点，未改工具/豁免表/产品码）。A 真实剩余 Java 语义/回退 280（46.4%）、B 门禁过度计入壳侧编组/簿记 299（49.5%）、C 开关采样/测试注入 25（4.1%）。第一刀（无需 owner）C2h「镜像编组下沉内核」`pushNativeFileBytesChains`(16)+`pushNativeMappedSubs`(11)+`pushNativeProjectionKeys`(5)，预期 604→572。owner 裁决 6 项见 CONTRACT | `c2/C2-debt/CONTRACT.md`、`thin-shell-allhits.log` |
+| D5 事件边界 | 事件 11 无生产者、事件 14 永不发、`fireBlockAdded` native 树投影——按 DA186 Q3=b 归后续 addBlock 内核路径/事件模型片（仅方案未实施）；O7 归分析调度片。对象型 old/new 还原现有派发已实现，补 3 测（`MemoryEventDispatchNativeTest.java` 4→7 例），XML 7/0/0/0 | `ls1/events-debt/CONTRACT.md` |
+| D6 残余 | D6-b `allAddrSet` 身份：原注「既有 Java 测试覆盖」不成立，新增 `MemoryMapAddressSetViewNativeTest.java:114`（XML 1/0/0/0），闭合。D6-a `getKey` 调用顺序/缓存副作用：**仍开**，需 append-only 新导出（如 `gn_addr_map_stats` 计数）或 Java 侧取证，方案见 CONTRACT §1.1，归接口 owner | `ls1/d6d7-debt/CONTRACT.md` |
+| D7 残余 | D7-a 写非跨节点原子（失败 -13）、D7-b 旧记录 refs 延至 detach/reload 释放：补证闭合，`native/ghidra-native/tests/mem_file_bytes_layered_no_jvm.rs:677/:745`，11 passed | `ls1/d6d7-debt/CONTRACT.md` |
+
+### 二、落字位置
+
+- `ls1/CONTRACT.md` §4.3（新增）、§4.2（指针）；`docs/programdb/STAGE-INDEX.md`；`l2-slice-memory-design.md` §11.11；本条。
+
+### 三、现状（落字时）
+
+- 台账回填后统一提交；不翻开关默认、不改 `.gbf` 布局、无 ABI 变更。
+- 仍开：C2 604（待 owner 裁决 + 后续 C2h+ 单元）、事件 11/14/O7（归后续片）、D6-a（需新导出或裁定）。
+
+### 四、不动的东西
+
+- 不改 `.gbf`/`.prp` 布局；不翻开关默认；不把 Java oracle 当开关开时的产品能力；不推翻 DA176/DA186/DA187/DA188/DA189。
