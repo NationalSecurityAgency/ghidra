@@ -117,3 +117,7 @@ docs/programdb/evidence/**/headless*.txt
 docs/programdb/evidence/**/run.txt
 docs/programdb/evidence/**/rows.txt
 docs/programdb/evidence/**/command.txt
+
+# oversized artifacts removed from history for the GitHub push (kept locally only)
+docs/stage1/impl/cpp-ffi/out/
+docs/programdb/evidence/ls5a-spine-digest/20261213-npp/import-java.txt
