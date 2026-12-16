@@ -33,15 +33,7 @@ public class ChannelLocker extends FileLocker {
 	}
 
 	@Override
-	public boolean lock() {
-		if (canLock()) {
-			return createLockFile();
-		}
-
-		return false;
-	}
-
-	private boolean canLock() {
+	public boolean canLock() {
 		// if there is no existing lock type, then there is no lock.
 		if (existingLockType == null) {
 			return true;

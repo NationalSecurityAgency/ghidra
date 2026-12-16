@@ -54,7 +54,8 @@ class ProjectLock {
 	}
 
 	boolean isLocked() {
-		return locker.isLocked();
+		// A fresh locker does not own the lock, but another writer may hold it.
+		return locker.isLocked() || !locker.canLock();
 	}
 
 	String getExistingLockFileInformation() {
