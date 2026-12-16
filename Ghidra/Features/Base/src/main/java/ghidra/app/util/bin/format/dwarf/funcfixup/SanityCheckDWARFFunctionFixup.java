@@ -19,6 +19,7 @@ import ghidra.app.util.bin.format.dwarf.DWARFException;
 import ghidra.app.util.bin.format.dwarf.DWARFFunction;
 import ghidra.app.util.bin.format.dwarf.DWARFFunction.CommitMode;
 import ghidra.util.classfinder.ExtensionPointProperties;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Check for errors and prevent probable bad function info from being locked in
@@ -27,7 +28,7 @@ import ghidra.util.classfinder.ExtensionPointProperties;
 public class SanityCheckDWARFFunctionFixup implements DWARFFunctionFixup {
 
 	@Override
-	public void fixupDWARFFunction(DWARFFunction dfunc) throws DWARFException {
+	public void fixupDWARFFunction(DWARFFunction dfunc, TaskMonitor monitor) throws DWARFException {
 		// if there were no defined parameters and we had problems decoding local variables,
 		// don't force the method to have an empty param signature because there are other
 		// issues afoot.

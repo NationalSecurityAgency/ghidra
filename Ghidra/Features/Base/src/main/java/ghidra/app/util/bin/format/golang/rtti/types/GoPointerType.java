@@ -114,7 +114,8 @@ public class GoPointerType extends GoType {
 		long ptrBytesSize = typ.getPtrBytes();
 		// Future: ptrbytessize will occasionally be 0 instead of ptrSize.  Need to nail down why
 		return typ.getSize() == programContext.getPtrSize() &&
-			(ptrBytesSize == 0 || ptrBytesSize == programContext.getPtrSize());
+			(ptrBytesSize == 0 || ptrBytesSize == programContext.getPtrSize()) &&
+			(elem == 0 || programContext.getGoTypes().isProbableTypeOffset(elem));
 	}
 
 }

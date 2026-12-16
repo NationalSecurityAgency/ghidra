@@ -83,7 +83,8 @@ public class GoChanType extends GoType {
 
 	@Override
 	public boolean isValid() {
-		return super.isValid() && isValidSize();
+		return super.isValid() && isValidSize() &&
+			programContext.getGoTypes().isProbableTypeOffset(elem);
 	}
 
 	private boolean isValidSize() {

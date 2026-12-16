@@ -32,7 +32,7 @@ import ghidra.util.exception.CancelledException;
 @PlateComment()
 public abstract class GoType implements StructureMarkup<GoType>, StructureVerifier {
 	//@formatter:off
-	private static final Map<GoKind, Class<? extends GoType>> specializedTypeClasses =
+	private static final Map<GoKind, Class<? extends GoType>> SPECIALIZED_TYPE_CLASSES =
 		Map.ofEntries(
 			Map.entry(GoKind.Struct, GoStructType.class),
 			Map.entry(GoKind.Pointer, GoPointerType.class),
@@ -57,7 +57,7 @@ public abstract class GoType implements StructureMarkup<GoType>, StructureVerifi
 			long offset) throws IOException {
 		GoTypeDetector typeDetector = programContext.readStructure(GoTypeDetector.class, offset);
 		Class<? extends GoType> result =
-			specializedTypeClasses.getOrDefault(typeDetector.getKind(), GoPlainType.class);
+			SPECIALIZED_TYPE_CLASSES.getOrDefault(typeDetector.getKind(), GoPlainType.class);
 		return result;
 	}
 
@@ -341,7 +341,21 @@ public abstract class GoType implements StructureMarkup<GoType>, StructureVerifi
 
 	@Override
 	public boolean isValid() {
-		return typ.isValid();
+		if (!typ.isValid()) {
+			return false;
+		}
+		if (typ.hasUncommonType()) {
+			try {
+				getUncommonType(); // side effect sets uncommonType value
+				if (uncommonType == null || !uncommonType.isValid()) {
+					return false;
+				}
+			}
+			catch (IOException e) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 }

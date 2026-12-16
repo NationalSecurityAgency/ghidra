@@ -18,6 +18,7 @@ package ghidra.app.util.bin.format.dwarf.funcfixup;
 import ghidra.app.util.bin.format.dwarf.*;
 import ghidra.app.util.bin.format.dwarf.DWARFFunction.CommitMode;
 import ghidra.util.classfinder.ExtensionPointProperties;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Downgrades the function's signature commit mode to FORMAL-param-info-only if there are
@@ -30,7 +31,7 @@ import ghidra.util.classfinder.ExtensionPointProperties;
 public class StorageVerificationDWARFFunctionFixup implements DWARFFunctionFixup {
 
 	@Override
-	public void fixupDWARFFunction(DWARFFunction dfunc) {
+	public void fixupDWARFFunction(DWARFFunction dfunc, TaskMonitor monitor) {
 		if (dfunc.signatureCommitMode == CommitMode.NO_PARAMS) {
 			// storage will already be ignored
 			return;

@@ -188,7 +188,31 @@ public class GoStructType extends GoType {
 
 	@Override
 	public boolean isValid() {
-		return super.isValid() && fields.isFull();
+		return super.isValid() && fields.isFull() &&
+			fields.isValid(
+				programContext.getStructureMappingInfo(GoStructField.class).getStructureLength()) &&
+			isValidFieldInfo();
+	}
+
+	private boolean isValidFieldInfo() {
+		try {
+			List<GoStructField> fieldList = getFields();
+			if (fieldList.isEmpty() &&
+				typ.getSize() > programContext.getPtrSize() /* allow an empty alignment struct */) {
+				return false;
+			}
+
+			for (GoStructField field : fieldList) {
+				field.getGoName();
+				if (!programContext.getGoTypes().isProbableTypeOffset(field.getTypeOffset())) {
+					return false;
+				}
+			}
+			return true;
+		}
+		catch (IOException e) {
+			return false;
+		}
 	}
 
 	public boolean isClosureContextType() {

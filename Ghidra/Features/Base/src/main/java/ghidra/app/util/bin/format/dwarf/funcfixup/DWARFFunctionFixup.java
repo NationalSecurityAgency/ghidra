@@ -18,10 +18,10 @@ package ghidra.app.util.bin.format.dwarf.funcfixup;
 import java.io.Closeable;
 import java.util.List;
 
-import ghidra.app.util.bin.format.dwarf.DWARFException;
-import ghidra.app.util.bin.format.dwarf.DWARFFunction;
+import ghidra.app.util.bin.format.dwarf.*;
 import ghidra.util.classfinder.ClassSearcher;
 import ghidra.util.classfinder.ExtensionPoint;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Interface for add-in logic to fix/modify/tweak DWARF functions before they are written 
@@ -48,24 +48,39 @@ public interface DWARFFunctionFixup extends ExtensionPoint {
 	public static final int PRIORITY_LAST = 1000;
 
 	/**
+	 * Called after a function fixup instance is created.
+	 * 
+	 * @param dprog {@link DWARFProgram} instance that will be using this fixup
+	 * @param monitor {@link TaskMonitor} to use when initializing
+	 */
+	default void init(DWARFProgram dprog, TaskMonitor monitor) {
+		// override if needed.  base method does nothing
+	}
+
+	/**
 	 * Called before a {@link DWARFFunction} is used to create a Ghidra Function.
 	 * <p>
 	 * If processing of the function should terminate (and the function be skipped), throw
 	 * a {@link DWARFException}.
 	 *  
 	 * @param dfunc {@link DWARFFunction} info read from DWARF about the function
+	 * @param monitor {@link TaskMonitor} to use when fixing function
 	 * @throws DWARFException if error fixing function
 	 */
-	void fixupDWARFFunction(DWARFFunction dfunc) throws DWARFException;
+	void fixupDWARFFunction(DWARFFunction dfunc, TaskMonitor monitor) throws DWARFException;
 
 	/**
 	 * Return a list of all current {@link DWARFFunctionFixup fixups} found in the classpath
 	 * by ClassSearcher.
+	 * @param dprog The {@link DWARFProgram} instance that will be using this fixup
+	 * @param monitor {@link TaskMonitor} to use during init
 	 * 
 	 * @return list of all current fixups found in the classpath
 	 */
-	public static List<DWARFFunctionFixup> findFixups() {
-		return ClassSearcher.getInstances(DWARFFunctionFixup.class);
+	public static List<DWARFFunctionFixup> findFixups(DWARFProgram dprog, TaskMonitor monitor) {
+		List<DWARFFunctionFixup> results = ClassSearcher.getInstances(DWARFFunctionFixup.class);
+		results.forEach(dff -> dff.init(dprog, monitor));
+		return results;
 	}
 
 }
