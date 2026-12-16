@@ -5,7 +5,7 @@
 * _Basic Infrastructure_. Updated Guava to 33.8.0. (GP-7482)
 * _Basic Infrastructure_. Ghidra now starts with `-XX:-UseBASE64Intrinsics` to mitigate the potential for Java4Shell (CVE-2026-114938) on unpatched JDKs. (GP-7518)
 * _Basic Infrastructure_. The security limits imposed by the `SecureZipExtractor` (used by extension and theme extraction) can now be overridden in `support/launch.properties`. (GP-7648, Issue #10042)
-* _Processors_. Added PPC Cell instructions `lvlx` and `lvrx`. (GP-2857, Issue #4653)
+* _Processors_. Added PowerPC Cell instructions `lvlx` and `lvrx`. (GP-2857, Issue #4653)
 * _Scripting_. Updated the Windows `RecoverClassesFromRTTIScript` to not throw an exception and instead skip namespaces with duplicate RTTI artifacts. (GP-7370, Issue #9747)
 
 ### Bugs
@@ -19,7 +19,7 @@
 * _Data Types_. Corrected `PointerTypedef.copy` which was not using the specified datatype manager instance. (GP-7507, Issue #9819)
 * _Data Types_. Corrected a write lock failure encountered when saving edited data types. (GP-7567, Issue #10335)
 * _DB_. Added disk space safeguards when expanding packed Ghidra DB files (`*.gzf,*.gdt,*.gzt`). (GP-7286)
-* _DB_. Corrected a project buffer file removal issue that could produce a corrupt file error during concurrent save or checkin operations. (GP-7651, Issue #10419)
+* _DB_. Corrected a project buffer file removal issue that could produce a corrupt file error during concurrent save or check-in operations. (GP-7651, Issue #10419)
 * _Decompiler_. Addressed a regression in switch recovery encountered when case labels do not start at zero. (GP-7412, Issue #9996)
 * _Decompiler_. Fixed crash in the Decompiler triggered by instructions that truncate vector registers. (GP-7434, Issue #10035)
 * _Decompiler_. Fixed Decompiler crash triggered by union data-types with fields of varying size. (GP-7476, Issue #10065)
@@ -96,7 +96,7 @@
 * _Processors_. Fixed SparcV9 `fqtos` instruction to user quad register input. (GP-7597, Issue #10371)
 * _Processors_. Corrected CR16C `excp` instruction stack offsets and return address. (GP-7599, Issue #10410, #10418)
 * _Processors_. Corrected M68000 `movec` register mapping for `BUSCR`. (GP-7600, Issue #10315)
-* _Processors_. Corrected M16C/60 `base:8/16[An]` bit-addressing  mode decoding. (GP-7601, Issue #10050, #10069)
+* _Processors_. Corrected M16C/60 `base:8/16[An]` bit-addressing mode decoding. (GP-7601, Issue #10050, #10069)
 * _Version Tracking_. Fixed a flaw in Version Tracking, making it no longer valid to reject a match that is already blocked. (GP-7404)
 
 # Ghidra 12.2 Change History (October 2026)
